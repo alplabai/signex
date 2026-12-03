@@ -245,6 +245,7 @@ new_document	-	f2929686b07ef725
 new_library	-	4e7c417219dca1bf
 new_output_job	OpenProject	ee0317ecaf5bfb5b
 new_pcb_document	OpenProject	fd5f130d7951332e
+new_pcb_with_different_setup	OpenProject	ee0317ecaf5bfb5b
 new_project_with_profile	-	f2929686b07ef725
 new_schematic_sheet	OpenProject	fd5f130d7951332e
 next_document_tab	-	f2929686b07ef725

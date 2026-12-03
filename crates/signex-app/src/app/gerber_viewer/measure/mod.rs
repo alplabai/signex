@@ -16,6 +16,7 @@ mod facts;
 mod keys;
 mod list;
 mod pick;
+mod readout;
 mod state;
 mod update;
 
@@ -34,6 +35,7 @@ pub(super) use draw::{Style, paint};
 pub(super) use facts::{Notes, notes};
 pub(super) use keys::measure_key;
 pub(super) use list::list;
+pub(super) use readout::readout;
 pub use state::{MeasureMode, MeasureState, Measurement};
 
 /// What happened to a measurement. Namespaced under
@@ -57,6 +59,8 @@ pub enum MeasureMsg {
     RowPicked(usize),
     /// Delete: the selected measurement goes.
     DeletePressed,
+    /// A row's trash button: that measurement goes, by its place.
+    RowDeletePressed(usize),
     /// Clear all.
     ClearPressed,
     /// Done: measuring stops; what was measured stays.

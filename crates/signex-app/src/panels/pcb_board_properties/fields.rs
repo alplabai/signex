@@ -50,6 +50,36 @@ pub(super) fn text<'a>(
     )
 }
 
+/// [`length`] that leaving the field applies too, as every Grid Manager
+/// field does (#3477).
+pub(super) fn length_on_leave<'a>(
+    form: &Form<'a>,
+    board: &PcbBoardSummary,
+    field: BoardField,
+    label: Localized,
+    mm: f64,
+) -> Element<'a, PanelMsg> {
+    let shown = length_field_text(mm, shown_unit(form));
+    text_on_leave(form, board, field, label, shown)
+}
+
+/// [`text`] that leaving the field applies too (#3477).
+pub(super) fn text_on_leave<'a>(
+    form: &Form<'a>,
+    board: &PcbBoardSummary,
+    field: BoardField,
+    label: Localized,
+    value: String,
+) -> Element<'a, PanelMsg> {
+    let value = board.view.drafts.get(&field).cloned().unwrap_or(value);
+    form.input_applied_on_leave(
+        label,
+        value,
+        move |s| msg(PcbBoardMsg::FieldTyped(field, s)),
+        msg(PcbBoardMsg::FieldSubmitted(field)),
+    )
+}
+
 /// A square of `color` that sends `on_press`: the next swatch colour.
 pub(super) fn swatch<'a>(
     form: &Form<'a>,

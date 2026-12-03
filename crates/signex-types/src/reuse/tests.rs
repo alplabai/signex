@@ -82,6 +82,110 @@ fn a_sheet_takes_the_templates_frame_with_new_ids_and_not_its_circuit() {
     assert!(sheet.wires.is_empty(), "a circuit fragment is a snippet");
 }
 
+/// #3456, mockup row 216: a sheet made from a template takes its circuit
+/// too, numbered on from the project's highest designators; units of one
+/// part keep one number, and `R?` and power ports keep theirs.
+#[test]
+fn a_sheet_takes_the_templates_circuit_numbered_on_from_the_project() {
+    use crate::schematic::Symbol;
+    let part = |n: u128, reference: &str, unit: u32, is_power: bool| Symbol {
+        uuid: id(n),
+        reference: reference.into(),
+        unit,
+        is_power,
+        ..Default::default()
+    };
+    let mut template = template_sheet();
+    template.symbols = vec![
+        part(10, "R1", 1, false),
+        part(11, "U1", 1, false),
+        part(12, "U1", 2, false),
+        part(13, "R?", 1, false),
+        part(14, "#PWR1", 1, true),
+        part(15, "R2", 1, false),
+    ];
+    let mut sheet = SchematicSheet {
+        uuid: id(50),
+        ..Default::default()
+    };
+    let mut counters = crate::designator::seed_counters(["R7", "C3"]);
+    super::template::apply_sheet_template_content(
+        &template,
+        &mut sheet,
+        &mut SequentialIds::default(),
+        &mut counters,
+    );
+    assert_eq!(sheet.uuid, id(50), "the sheet keeps its own id");
+    assert_eq!(
+        sheet.title_block["company"], "Alp Lab",
+        "the frame comes too"
+    );
+    assert_eq!(sheet.wires.len(), 1);
+    let references: Vec<&str> = sheet.symbols.iter().map(|s| s.reference.as_str()).collect();
+    assert_eq!(references, ["R8", "U1", "U1", "R?", "#PWR1", "R9"]);
+    assert_eq!(counters["R"], 9, "the next sheet numbers on from R9");
+}
+
+/// #3456 review: a sheet made from a template shares no id with it, so two
+/// sheets from one template never hold the same part, pin or wire.
+#[test]
+fn a_sheet_from_a_template_shares_no_id_with_it() {
+    use std::collections::HashSet;
+
+    use crate::schematic::{Symbol, SymbolInstance};
+    let mut template = template_sheet();
+    template.symbols = vec![Symbol {
+        uuid: id(10),
+        reference: "R1".into(),
+        pin_uuids: [("1".to_string(), id(20)), ("2".to_string(), id(21))].into(),
+        instances: vec![SymbolInstance {
+            project: "T".into(),
+            path: "/".into(),
+            reference: "R4".into(),
+            unit: 1,
+        }],
+        ..Default::default()
+    }];
+    template
+        .net_colors
+        .insert(id(3), crate::theme::Color::new(255, 0, 0, 255));
+    let mut seen: HashSet<Uuid> = template
+        .symbols
+        .iter()
+        .flat_map(|s| std::iter::once(s.uuid).chain(s.pin_uuids.values().copied()))
+        .chain(template.wires.iter().map(|w| w.uuid))
+        .collect();
+    let mut ids = SequentialIds::default();
+    let made: Vec<SchematicSheet> = (0..2)
+        .map(|_| {
+            let mut sheet = SchematicSheet::default();
+            let mut counters = std::collections::HashMap::new();
+            super::template::apply_sheet_template_content(
+                &template,
+                &mut sheet,
+                &mut ids,
+                &mut counters,
+            );
+            sheet
+        })
+        .collect();
+    for sheet in &made {
+        let symbol = &sheet.symbols[0];
+        assert!(symbol.instances.is_empty(), "the template's paths stay");
+        let wire = sheet.wires[0].uuid;
+        assert!(
+            sheet.net_colors.contains_key(&wire),
+            "the net colour follows its wire"
+        );
+        for made_id in std::iter::once(symbol.uuid)
+            .chain(symbol.pin_uuids.values().copied())
+            .chain(std::iter::once(wire))
+        {
+            assert!(seen.insert(made_id), "id {made_id} is shared");
+        }
+    }
+}
+
 fn project(json: serde_json::Value) -> ProjectData {
     let mut base = json!({"name": "P", "dir": "", "schematic_root": null, "pcb_file": null});
     if let (Some(base), Some(extra)) = (base.as_object_mut(), json.as_object()) {

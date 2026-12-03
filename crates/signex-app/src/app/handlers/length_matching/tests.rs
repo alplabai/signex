@@ -6,19 +6,23 @@
 
 use std::path::{Path, PathBuf};
 
+use pcb_geom::ClickMode;
 use serde_json::json;
-use signex_types::pcb::PcbBoard;
+use signex_drc_dsl::table::catalog::Domain;
+use signex_types::pcb::{PcbBoard, Point};
 use signex_types::pcb_length::LengthTopology;
+use signex_types::project::{DrcRuleSet, ProjectRules};
 use uuid::Uuid;
 
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::menu::export::tests::app_workspace;
-use crate::app::{EditMsg, Message, Signex};
+use crate::app::{EditMsg, Message, Signex, TabKind};
 use crate::dock::DockMessage;
 use crate::keymap::AppCommandId;
 use crate::menu_bar::MenuMessage;
 use crate::panels::PanelMsg;
 use crate::panels::length_matching::{LengthField, LengthMatchingMsg};
+use crate::pcb_canvas::PcbCanvasMsg;
 
 /// DQ0 28.40 mm, DQ6 28.91 mm, CLK 10 mm; DQ7 has no copper.
 fn app() -> (Signex, PathBuf, tempfile::TempDir) {
@@ -287,4 +291,247 @@ fn an_agent_makes_reads_and_removes_a_group() {
     assert_eq!(left["removed"], "DDR_DQ");
     assert_eq!(left["groups"].as_array().map(Vec::len), Some(0));
     assert!(board(&app, &path).options.length_groups.is_empty());
+}
+
+// #3462: drag between groups, Show on board, the Delete group confirm.
+
+/// A second group, CLK at 10 ± 0.5 mm; the DDR group stays.
+fn add_clk(app: &mut Signex) -> Uuid {
+    type_in(app, LengthField::NewName, "CLK");
+    type_in(app, LengthField::NewTarget, "10");
+    type_in(app, LengthField::NewTolerance, "0.5");
+    send(app, LengthMatchingMsg::GroupAdded);
+    app.document_view
+        .panel_ctx
+        .length_matching_ui
+        .current
+        .expect("the new group is picked")
+}
+
+#[test]
+fn a_member_dragged_onto_another_group_moves_there_in_one_step() {
+    let (mut app, path, _dir) = app();
+    send(&mut app, LengthMatchingMsg::TabOpened);
+    let ddr = add_ddr(&mut app);
+    send(
+        &mut app,
+        LengthMatchingMsg::NetAdded {
+            group: ddr,
+            net: "DDR_DQ6".into(),
+        },
+    );
+    let clk = add_clk(&mut app);
+    let before = board(&app, &path).options.clone();
+    send(
+        &mut app,
+        LengthMatchingMsg::MemberDragged {
+            group: ddr,
+            net: "DDR_DQ6".into(),
+        },
+    );
+    send(&mut app, LengthMatchingMsg::MemberDropped(clk));
+    send(&mut app, LengthMatchingMsg::DragEnded);
+    let groups = board(&app, &path).options.length_groups;
+    let members = |uuid: Uuid| {
+        groups
+            .iter()
+            .find(|g| g.uuid == uuid)
+            .map(|g| g.members.clone())
+            .unwrap_or_default()
+    };
+    assert!(members(ddr).is_empty(), "{groups:?}");
+    assert_eq!(members(clk), ["DDR_DQ6"]);
+    assert_eq!(
+        app.document_view.panel_ctx.length_matching_ui.dragging,
+        None
+    );
+    let _ = app.update(Message::Edit(EditMsg::Undo));
+    assert_eq!(board(&app, &path).options, before, "one undo step");
+
+    // Let go over its own group, it stays where it is.
+    send(
+        &mut app,
+        LengthMatchingMsg::MemberDragged {
+            group: ddr,
+            net: "DDR_DQ6".into(),
+        },
+    );
+    send(&mut app, LengthMatchingMsg::MemberDropped(ddr));
+    assert_eq!(board(&app, &path).options, before);
+}
+
+#[test]
+fn show_on_board_brings_the_board_tab_forward_with_the_net_highlighted() {
+    let (mut app, path, _dir) = app();
+    send(&mut app, LengthMatchingMsg::TabOpened);
+    assert!(
+        app.document_state.tabs[app.document_state.active_tab]
+            .kind
+            .is_length_matching()
+    );
+    send(
+        &mut app,
+        LengthMatchingMsg::MemberShown {
+            net: "DDR_DQ6".into(),
+        },
+    );
+    let docs = &app.document_state;
+    assert!(matches!(
+        docs.tabs[docs.active_tab].kind,
+        crate::app::TabKind::Pcb
+    ));
+    let lit = app.interaction_state.pcb_query.net_highlight.as_ref();
+    assert!(
+        lit.is_some_and(|h| h.path == path && h.net == 2 && h.name == "DDR_DQ6"),
+        "{lit:?}"
+    );
+}
+
+#[test]
+fn delete_group_waits_for_the_confirm() {
+    let (mut app, path, _dir) = app();
+    send(&mut app, LengthMatchingMsg::TabOpened);
+    let group = add_ddr(&mut app);
+    send(&mut app, LengthMatchingMsg::GroupDeleteAsked(group));
+    assert_eq!(board(&app, &path).options.length_groups.len(), 1);
+    send(&mut app, LengthMatchingMsg::GroupDeleteCancelled);
+    assert_eq!(board(&app, &path).options.length_groups.len(), 1);
+    send(&mut app, LengthMatchingMsg::GroupDeleteAsked(group));
+    send(&mut app, LengthMatchingMsg::GroupDeleted(group));
+    assert!(board(&app, &path).options.length_groups.is_empty());
+    assert_eq!(
+        app.document_view.panel_ctx.length_matching_ui.deleting,
+        None
+    );
+}
+
+#[test]
+fn esc_cancels_the_delete_confirm_and_not_the_tool_behind_it() {
+    let (mut app, path, _dir) = app();
+    send(&mut app, LengthMatchingMsg::TabOpened);
+    let group = add_ddr(&mut app);
+    // A fresh process opens the first-run tour, and its rung takes every Esc.
+    app.ui_state.first_run_tour_open = false;
+    assert!(app.escape_overlay_message().is_none(), "nothing is up");
+    send(&mut app, LengthMatchingMsg::GroupDeleteAsked(group));
+    assert!(app.has_locking_confirm_modal());
+    let esc = app.escape_overlay_message();
+    assert!(
+        matches!(
+            esc,
+            Some(Message::Dock(DockMessage::Panel(PanelMsg::LengthMatching(
+                LengthMatchingMsg::GroupDeleteCancelled
+            ))))
+        ),
+        "{esc:?}"
+    );
+    let _ = app.update(esc.expect("a rung"));
+    assert_eq!(
+        app.document_view.panel_ctx.length_matching_ui.deleting,
+        None
+    );
+    assert_eq!(board(&app, &path).options.length_groups.len(), 1);
+}
+
+/// The DDR group's rule and one other, as the project's rule text.
+const RULES: &str = "rule MatchedLengths_DDR_DQ on clearance when net == \"DDR_DQ0\" require clearance >= 0.2mm then warning\nrule keep_me on clearance when net == \"CLK\" require clearance >= 0.3mm then error\n";
+
+/// The project stores [`RULES`] and names the board as its own.
+fn with_rules(app: &mut Signex) {
+    let project = &mut app.document_state.projects[0].data;
+    project.pcb_file = Some("board.snxpcb".into());
+    project.rules = Some(ProjectRules {
+        drc: DrcRuleSet {
+            dsl: Some(RULES.into()),
+            ..DrcRuleSet::default()
+        },
+        ..ProjectRules::default()
+    });
+}
+
+fn project_rule_text(app: &Signex) -> String {
+    app.document_state.projects[0]
+        .data
+        .rules
+        .as_ref()
+        .and_then(|r| r.drc.dsl.clone())
+        .unwrap_or_default()
+}
+
+#[test]
+fn delete_group_with_also_delete_rule_takes_the_rule_from_the_project() {
+    let (mut app, path, _dir) = app();
+    with_rules(&mut app);
+    send(&mut app, LengthMatchingMsg::TabOpened);
+    let group = add_ddr(&mut app);
+    let facts = app.document_view.panel_ctx.length_matching.clone();
+    assert!(
+        facts.is_some_and(|f| f.groups[0].has_rule),
+        "the project writes the group's rule"
+    );
+    send(&mut app, LengthMatchingMsg::GroupDeleteAsked(group));
+    send(&mut app, LengthMatchingMsg::DeleteRuleToggled(true));
+    send(&mut app, LengthMatchingMsg::GroupDeleted(group));
+
+    assert!(board(&app, &path).options.length_groups.is_empty());
+    let text = project_rule_text(&app);
+    assert!(!text.contains("MatchedLengths_DDR_DQ"), "{text}");
+    assert!(
+        text.contains("rule keep_me"),
+        "the other rule stays: {text}"
+    );
+    let project = app.document_state.projects[0].path.clone();
+    assert!(app.document_state.is_document_dirty(&project));
+    assert!(!project.exists(), "nothing is written to disk");
+    assert!(!path.exists(), "nothing is written to disk");
+}
+
+#[test]
+fn delete_group_without_the_tick_keeps_the_rule() {
+    let (mut app, path, _dir) = app();
+    with_rules(&mut app);
+    send(&mut app, LengthMatchingMsg::TabOpened);
+    let group = add_ddr(&mut app);
+    send(&mut app, LengthMatchingMsg::GroupDeleteAsked(group));
+    send(&mut app, LengthMatchingMsg::GroupDeleted(group));
+    assert!(board(&app, &path).options.length_groups.is_empty());
+    assert_eq!(project_rule_text(&app), RULES);
+}
+
+#[test]
+fn open_in_rules_shows_high_speed_with_the_groups_rule_selected() {
+    let (mut app, _path, _dir) = app();
+    with_rules(&mut app);
+    send(&mut app, LengthMatchingMsg::TabOpened);
+    let group = add_ddr(&mut app);
+    send(&mut app, LengthMatchingMsg::RulesOpened(group));
+    let id = app.document_state.projects[0].id;
+    let docs = &app.document_state;
+    assert!(
+        matches!(docs.tabs[docs.active_tab].kind, TabKind::Rules(held) if held == id),
+        "the project's Rules tab is in front"
+    );
+    let rules = &app.document_view.project_tabs[&id].rules;
+    assert_eq!(rules.grid.domain(), Domain::HighSpeed);
+    assert_eq!(rules.selected.as_deref(), Some("MatchedLengths_DDR_DQ"));
+}
+
+#[test]
+fn the_net_being_routed_is_marked_routing() {
+    let (mut app, _path, _dir) = app();
+    // The grid alone holds the click, as in the board tool tests.
+    app.ui_state.pcb_snap.objects.clear();
+    app.ui_state.pcb_snap.to_axes = false;
+    let facts = app.length_matching_facts().expect("the board is in view");
+    assert!(facts.routing.is_empty(), "{:?}", facts.routing);
+    let id = AppCommandId::new("place_board_track").expect("a catalog id");
+    let _ = app.update(Message::Menu(MenuMessage::Command(id)));
+    // On the DDR_DQ0 track: the run starts on its net.
+    let _ = app.update(Message::PcbCanvas(PcbCanvasMsg::Clicked {
+        at: Point::new(2.0, 0.0),
+        tolerance_mm: 0.05,
+        mode: ClickMode::Replace,
+    }));
+    let facts = app.length_matching_facts().expect("the board is in view");
+    assert_eq!(facts.routing, ["DDR_DQ0"]);
 }

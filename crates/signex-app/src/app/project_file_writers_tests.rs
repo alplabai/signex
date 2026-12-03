@@ -85,6 +85,7 @@ const WRITERS: &[(&str, &str, Writer)] = &[
     (ADD, "register_project_file", Asked(&[
         (ADD, "register_written_schematic"),
         (ADD, "handle_add_existing_files_copied"),
+        ("app/document_setup/template_sheet.rs", "template_sheet_made"),
     ])),
     ("app/handlers/dock/project_navigation/project_rename.rs", "rekey_project_folder",
         Asked(ON_RENAME)),
@@ -154,8 +155,8 @@ const WRITERS: &[(&str, &str, Writer)] = &[
         Exempt("the volume's case rule, which is not saved")),
     ("app/state/project_extension_data.rs", "apply_project_extension_data",
         Asked(&[("app/project_tab/extension_sections.rs", "store_extension_data")])),
-    ("app/update_pcb/new_pcb.rs", "new_pcb_path_checked",
-        Asked(&[("app/update_pcb/new_pcb.rs", "new_pcb_path_checked")])),
+    ("app/update_pcb/new_pcb.rs", "make_new_pcb",
+        Asked(&[("app/update_pcb/new_pcb.rs", "make_new_pcb")])),
     ("persist/project_save.rs", "run_project_write", SAVE),
 ];
 

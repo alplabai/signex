@@ -147,8 +147,10 @@ Validate and Execute say why, the dialog stays open and nothing is applied.
 ## New PCB
 
 `new_pcb_document` (File ▸ New ▸ PCB, Projects ▸ Add New ▸ PCB, Create PCB in
-the dialog) gives a project its one board. In the app it first opens the New
-PCB setup dialog (#2232, `PROJECT_SETUP.md`); its Create PCB runs the steps
+the dialog) gives a project its one board. In the app, a project that saved a
+setup gets the board from it with no dialog and a toast naming the setup
+(#3475, `MENU_BAR.md#design-update-pcb`); otherwise it first opens the New
+PCB setup dialog (#2232, `PROJECT_SETUP.md`), whose Create PCB runs the steps
 below with the values shown, and Cancel or Esc makes nothing. A headless run
 makes the board directly, from `profile=` or else the project's own setup.
 

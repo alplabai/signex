@@ -3,9 +3,11 @@
 //! toolbar, and the mouse on the board (click, live move, right-click).
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use iced::widget::canvas;
 use iced::{Color, Point, Rectangle, Size, mouse};
+use signex_gerber::{assemble, read_file};
 use signex_i18n::I18n;
 
 use super::tests::{TOLERANCE, measuring, mm, package};
@@ -59,14 +61,18 @@ fn the_measure_bar_and_the_measurements_list_show_while_measuring() {
     for text in [
         "Point to point",
         "Object to object",
-        "Snap",
+        "Snap to centres and edges",
         "Clear all",
         "Done",
         "Measurements",
-        "M1",
+        "M1 · Point to point",
         "10.000 mm",
+        "Kept in this tab only. Nothing is written to a file.",
+        "M1 details",
         "Copy",
-        "Delete",
+        // The readout corner over the board, for the selected result.
+        "dX",
+        "Angle",
     ] {
         assert!(shows(&app, text), "{text}: {:?}", shown(&app));
     }
@@ -114,14 +120,60 @@ fn lengths_follow_the_toolbar_unit() {
     let viewer = &app.document_view.gerber_viewer;
     let open = viewer.open.as_ref().expect("a package");
     let i18n = I18n::en_us_ref();
+    // Each pinned label names its result: "M1 393.7 mil".
     assert_eq!(
         notes(i18n, viewer.unit, open).pinned,
-        vec!["393.7 mil".to_string()]
+        vec!["M1 393.7 mil".to_string()]
     );
     assert_eq!(
         notes(i18n, LengthUnit::Mm, open).pinned,
-        vec!["10.000 mm".to_string()]
+        vec!["M1 10.000 mm".to_string()]
     );
+}
+
+#[test]
+fn the_readout_reads_the_selected_result_then_the_live_one() {
+    let mut open = measuring();
+    let i18n = I18n::en_us_ref();
+    assert_eq!(super::facts::readout(i18n, LengthUnit::Mm, &open), None);
+    for (x, y) in [(0.0, 0.0), (10.0, 0.0)] {
+        open.measure_update(MeasureMsg::Clicked {
+            at: mm(x, y),
+            tolerance: TOLERANCE,
+        });
+    }
+    let selected = super::facts::readout(i18n, LengthUnit::Mm, &open).expect("M1");
+    assert_eq!(selected.value, "10.000 mm");
+    assert_eq!(selected.tag, "M1");
+    assert!(
+        selected.ends.starts_with("C1-1 centre → "),
+        "{}",
+        selected.ends
+    );
+    let names: Vec<_> = selected.facts.iter().map(|(name, _)| *name).collect();
+    assert_eq!(
+        names,
+        vec![
+            signex_i18n::ids::GERBER_MEASURE_FACT_DX,
+            signex_i18n::ids::GERBER_MEASURE_FACT_DY,
+            signex_i18n::ids::GERBER_MEASURE_FACT_ANGLE,
+        ]
+    );
+    // A first point placed and the pointer moved: the live one wins.
+    open.measure_update(MeasureMsg::Clicked {
+        at: mm(0.0, 0.0),
+        tolerance: TOLERANCE,
+    });
+    open.measure_update(MeasureMsg::Moved {
+        at: mm(1.7, 0.0),
+        tolerance: TOLERANCE,
+    });
+    let live = super::facts::readout(i18n, LengthUnit::Mm, &open).expect("live");
+    assert_eq!(
+        (live.tag.as_str(), live.value.as_str()),
+        ("Live", "1.700 mm")
+    );
+    assert_eq!(live.ends, "C1-1 centre → C2-1 centre");
 }
 
 #[test]
@@ -136,13 +188,75 @@ fn an_object_pair_is_labelled_with_its_gap_and_listed_by_pin() {
     }
     let i18n = I18n::en_us_ref();
     let pinned = notes(i18n, LengthUnit::Mm, &open).pinned;
-    assert_eq!(pinned, vec!["gap 0.700 mm".to_string()]);
+    assert_eq!(pinned, vec!["M1 gap 0.700 mm".to_string()]);
     let item = open.measure.items[0];
-    let summary = super::facts::row_summary(i18n, LengthUnit::Mm, &open, &item);
-    assert_eq!(summary, "C1-1 ↔ C2-1 · gap 0.700 mm");
+    // The list row: its head, the two objects by pin, and the gap.
+    assert_eq!(
+        super::facts::row_head(i18n, 0, &item),
+        "M1 · Object to object"
+    );
+    assert_eq!(super::facts::row_ends(i18n, &open, &item), "C1-1 ↔ C2-1");
+    assert_eq!(
+        super::facts::row_value(i18n, LengthUnit::Mm, &item),
+        "gap 0.700 mm"
+    );
     let copied = super::facts::copy_text(i18n, LengthUnit::Mm, &open).expect("selected");
     assert!(copied.contains("Edge to edge: 0.700 mm"), "{copied}");
     assert!(copied.contains("Centre to centre: 1.700 mm"), "{copied}");
+}
+
+/// The ruler, the name and the M key cap on the toolbar button (mockup row
+/// 193c): the cap sits on the button's line, after its name.
+#[test]
+fn the_measure_button_carries_its_m_key_cap() {
+    let app = app_measuring();
+    let laid = crate::layout_probe::lay_out_texts(app.view_gerber_viewer_tab(), TAB);
+    let name = laid
+        .iter()
+        .find(|text| text.text == "Measure")
+        .expect("the button's name");
+    let cap = laid
+        .iter()
+        .find(|text| text.text == "M" && text.bounds.x > name.bounds.x)
+        .expect("the M key cap after the name");
+    let (name_mid, cap_mid) = (name.bounds.center_y(), cap.bounds.center_y());
+    assert!(
+        (name_mid - cap_mid).abs() < name.bounds.height,
+        "{name:?} {cap:?}"
+    );
+}
+
+/// A drill hit carries no pin: a point snapped to it reads the pin of the
+/// copper pad it is drilled through, not "Hole".
+#[test]
+fn a_point_on_a_drill_hit_under_a_pinned_pad_reads_the_pin() {
+    let copper = "%FSLAX46Y46*%\n%MOMM*%\n%TF.FileFunction,Copper,L1,Top*%\n\
+                  %ADD10C,1.600000*%\nD10*\n%TO.P,J1,1*%\nX0Y0D03*\n%TD*%\nM02*\n";
+    let drill = "M48\n; #@! TF.FileFunction,Plated,1,2,PTH\nFMAT,2\nMETRIC\nT1C0.800\n%\n\
+                 G90\nG05\nT1\nX0.0Y0.0\nT0\nM30\n";
+    let package = assemble(vec![
+        read_file("h-L1.gbr", copper.as_bytes()),
+        read_file("h-PTH.drl", drill.as_bytes()),
+    ]);
+    let mut open = OpenPackage::new(Arc::new(package), vec![PathBuf::from("/fab/h")]);
+    open.measure.active = true;
+    // The pad hidden, so the click can only snap to the hole.
+    let copper_layer = open.layer_of_file("h-L1.gbr").expect("the copper layer");
+    open.toggle_visible(copper_layer);
+    for (x, y) in [(0.02, 0.01), (3.0, 0.0)] {
+        open.measure_update(MeasureMsg::Clicked {
+            at: mm(x, y),
+            tolerance: TOLERANCE,
+        });
+    }
+    let i18n = I18n::en_us_ref();
+    let readout = super::facts::readout(i18n, LengthUnit::Mm, &open).expect("M1");
+    assert!(
+        readout.ends.starts_with("J1-1 centre → "),
+        "{}",
+        readout.ends
+    );
+    assert!(!readout.ends.contains("Hole"), "{}", readout.ends);
 }
 
 /// The board view over `open`.
@@ -155,6 +269,7 @@ fn board(open: &OpenPackage) -> BoardView<'_> {
         line: 20.0,
         dash: [3.0, 2.0],
         notes: Notes::default(),
+        compare_notes: crate::app::gerber_viewer::compare::Notes::default(),
     }
 }
 

@@ -89,11 +89,7 @@ impl Signex {
         tree_path: &[usize],
         new_pcb: bool,
     ) -> iced::Task<crate::app::Message> {
-        let Some(project) = tree_path
-            .first()
-            .and_then(|idx| self.document_state.projects.get(*idx))
-            .map(|p| p.id)
-        else {
+        let Some(project) = self.project_at_tree_path(tree_path) else {
             return iced::Task::none();
         };
         self.dispatch_update_pcb_message(if new_pcb {
@@ -101,6 +97,26 @@ impl Signex {
         } else {
             super::UpdatePcbMsg::RequestedForProject(project)
         })
+    }
+
+    /// Projects tree, project row: Add New ▸ PCB with different setup...,
+    /// the New PCB dialog for the project at `tree_path[0]` (#3475).
+    pub(crate) fn new_pcb_dialog_from_tree(
+        &mut self,
+        tree_path: &[usize],
+    ) -> iced::Task<crate::app::Message> {
+        let Some(project) = self.project_at_tree_path(tree_path) else {
+            return iced::Task::none();
+        };
+        self.dispatch_update_pcb_message(super::UpdatePcbMsg::NewPcbDialogRequested(Some(project)))
+    }
+
+    /// The project of the Projects tree row at `tree_path[0]`.
+    fn project_at_tree_path(&self, tree_path: &[usize]) -> Option<crate::app::state::ProjectId> {
+        tree_path
+            .first()
+            .and_then(|idx| self.document_state.projects.get(*idx))
+            .map(|p| p.id)
     }
 
     /// The document an undocked tab window shows.

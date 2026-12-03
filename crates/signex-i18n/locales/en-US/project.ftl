@@ -631,6 +631,15 @@ project-fonts-col-family = Family
 project-fonts-col-styles = Styles
 project-fonts-col-embedding = Embedding
 project-fonts-col-license = License
+# What uses the family (mockup row 205): the defaults it is, then how many
+# sheet texts are drawn in it.
+project-fonts-col-used-by = Used by
+project-fonts-used-texts = { $count ->
+    [one] 1 text
+   *[other] { $count } texts
+}
+# A family no default names and no sheet text is drawn in.
+project-fonts-unused = Not used
 # The file count under a family's name.
 project-fonts-files = { $count ->
     [one] 1 file

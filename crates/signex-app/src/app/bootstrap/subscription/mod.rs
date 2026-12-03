@@ -106,6 +106,9 @@ struct OpenOverlays {
     close_library_confirm_open: bool,
     /// "Delete Symbol?" (mockup row 137): the active symbol editor's warning.
     symbol_delete_open: bool,
+    /// "Delete group X?" (mockup row 107) up in the Length Matching tab
+    /// in front.
+    length_group_delete_confirm_open: bool,
     /// `None` while no library-recovery dialog is open. `RecoveryDialog`
     /// (`crate::library::recovery`) itself carries a `PathBuf` (and, for
     /// the broken-binding case, a `String`/`Uuid`), so it can't be

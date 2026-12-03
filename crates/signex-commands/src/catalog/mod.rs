@@ -531,6 +531,8 @@ const GLOBAL_COMMANDS: &[&str] = &[
     "compare_board_with_schematic",
     "back_annotate_schematics",
     "new_pcb_document",
+    // #3475: the New PCB dialog, offered wherever Add PCB is.
+    "new_pcb_with_different_setup",
     "new_schematic_sheet",
     "open_rules",
     "open_design_checklist",

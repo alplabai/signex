@@ -110,6 +110,8 @@ const SURFACE_LOCAL: &[(&str, &str)] = &[
     ("Schematic", "tree-addressed"),
     ("Schematic from template...", "tree-addressed"),
     ("PCB", "tree-addressed"),
+    // #3475: the New PCB dialog for the clicked project.
+    ("PCB with different setup...", "tree-addressed"),
     ("Component Library", "project action"),
     ("PCB Library", "tree-addressed"),
     ("Design Notebook", "tree-addressed"),

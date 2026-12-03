@@ -25,6 +25,16 @@ impl ScreenAxes {
         }
     }
 
+    /// The footprint editor's canvas: it never turns, and its cursor and
+    /// pad positions read the model's y as it grows down the screen, so +Y
+    /// points down (#3474).
+    pub fn of_footprint() -> Self {
+        Self {
+            x: [1.0, 0.0],
+            y: [0.0, 1.0],
+        }
+    }
+
     /// A sheet whose shown Y counts from `origin`: up from a lower-left
     /// origin, down from an upper-left one. A sheet never turns.
     pub fn of_sheet(origin: PageOrigin) -> Self {

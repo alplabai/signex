@@ -1,15 +1,19 @@
 //! The template picker of New Project (Start from: Template) and of New
-//! Schematic from template (#3150, mockup row 216): the templates
-//! `list_templates` lists, read off the update thread and grouped into
-//! cards, and the card picked. Nothing is written here: Create reads the
-//! picked template as the `template=` operand of the commands does.
+//! Schematic from template (#3150, #3456, mockup row 216): the templates of
+//! the project, the user's library and the open libraries, read off the
+//! update thread with their facts and grouped into cards, the search over
+//! them and the card picked. Nothing is written here: Create reads the
+//! picked template as the `template=` operand of the commands does; Save
+//! current as template… is `save_template.rs`.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::Task;
 use signex_types::reuse::{ReuseEntry, ReuseKind, ReuseListing, ReuseScope};
 
+use super::template_read::{TemplateFacts, TemplateRead, TemplateRoot, read_templates};
 use crate::app::Message;
 
 /// What the picked template makes.
@@ -36,7 +40,7 @@ pub enum TemplateGroupKind {
     BuiltIn,
     /// The sheet templates of the project the sheet goes into.
     Project,
-    /// The templates of the user's library.
+    /// The templates of the open libraries and the user's library.
     Library,
 }
 
@@ -60,16 +64,29 @@ pub struct TemplateGroup {
 pub enum TemplatePickerMsg {
     /// The template folders were read.
     Listed(Arc<ReuseListing>),
+    /// The template folders were read with each template's facts.
+    Read(Arc<TemplateRead>),
     /// A card was picked: a template's file, or `None` for the blank one.
     Picked(Option<PathBuf>),
+    /// The search text changed.
+    SearchEdited(String),
+    /// Save current as template… was pressed (#3456).
+    SaveCurrentRequested,
+    /// The save finished: the template's name, or why it was not saved.
+    Saved(Result<String, String>),
 }
 
-/// The picker's state: the listing once read and the card picked.
+/// The picker's state: the listing once read, the facts of each template,
+/// the search text and the card picked.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TemplatePicker {
     pub(crate) target: TemplateFor,
     /// `None` while the folders are being read.
     pub(crate) listing: Option<Arc<ReuseListing>>,
+    /// Each listed template's facts, by its file.
+    pub(crate) facts: HashMap<PathBuf, TemplateFacts>,
+    /// Cards whose name holds this text show, without case; empty shows all.
+    pub(crate) query: String,
     /// The picked template; `None` is the blank built-in.
     pub(crate) picked: Option<PathBuf>,
 }
@@ -80,23 +97,35 @@ impl TemplatePicker {
         Self {
             target,
             listing: None,
+            facts: HashMap::new(),
+            query: String::new(),
             picked: None,
         }
     }
 
+    /// Apply what the picker itself answers; Save current as template… and
+    /// its result are the dialog's (`Signex::template_picker_message`).
     pub(crate) fn apply(&mut self, msg: TemplatePickerMsg) {
         match msg {
-            TemplatePickerMsg::Listed(listing) => {
-                // A pick the new listing no longer holds falls back to blank.
-                if let Some(picked) = &self.picked
-                    && !self.entries_in(&listing).any(|entry| &entry.file == picked)
-                {
-                    self.picked = None;
-                }
-                self.listing = Some(listing);
+            TemplatePickerMsg::Listed(listing) => self.take_listing(listing),
+            TemplatePickerMsg::Read(read) => {
+                self.facts = read.facts.clone();
+                self.take_listing(Arc::new(read.listing.clone()));
             }
             TemplatePickerMsg::Picked(file) => self.picked = file,
+            TemplatePickerMsg::SearchEdited(query) => self.query = query,
+            TemplatePickerMsg::SaveCurrentRequested | TemplatePickerMsg::Saved(_) => {}
         }
+    }
+
+    fn take_listing(&mut self, listing: Arc<ReuseListing>) {
+        // A pick the new listing no longer holds falls back to blank.
+        if let Some(picked) = &self.picked
+            && !self.entries_in(&listing).any(|entry| &entry.file == picked)
+        {
+            self.picked = None;
+        }
+        self.listing = Some(listing);
     }
 
     pub(crate) fn is_listed(&self) -> bool {
@@ -115,6 +144,11 @@ impl TemplatePicker {
         self.entries_in(listing).find(|entry| &entry.file == picked)
     }
 
+    /// The facts of the template at `file`, once read.
+    pub(crate) fn facts_of(&self, file: &Path) -> Option<&TemplateFacts> {
+        self.facts.get(file)
+    }
+
     /// What could not be read, each with why.
     pub(crate) fn unreadable(&self) -> &[String] {
         self.listing
@@ -126,23 +160,35 @@ impl TemplatePicker {
         listing.of_kind(self.target.kind())
     }
 
+    /// Whether a card named `name` shows under the search text.
+    fn shows(&self, name: &str) -> bool {
+        let query = self.query.trim().to_lowercase();
+        query.is_empty() || name.to_lowercase().contains(&query)
+    }
+
     /// The groups the picker draws: the blank built-in first, then this
-    /// project's sheet templates (sheet picker only), then the library's.
-    /// The project and library groups are empty until the folders are read.
+    /// project's sheet templates (sheet picker only), then the libraries'.
+    /// The project and library groups are empty until the folders are read;
+    /// a search leaves only the cards whose name holds its text.
     pub(crate) fn groups(&self, blank_name: &str) -> Vec<TemplateGroup> {
+        let blank = TemplateCard {
+            name: blank_name.to_string(),
+            file: None,
+        };
         let built_in = TemplateGroup {
             kind: TemplateGroupKind::BuiltIn,
-            cards: vec![TemplateCard {
-                name: blank_name.to_string(),
-                file: None,
-            }],
+            cards: self
+                .shows(blank_name)
+                .then_some(blank)
+                .into_iter()
+                .collect(),
         };
         let of_scope = |scope: ReuseScope| -> Vec<TemplateCard> {
             self.listing
                 .as_deref()
                 .map(|listing| {
                     self.entries_in(listing)
-                        .filter(|entry| entry.scope == scope)
+                        .filter(|entry| entry.scope == scope && self.shows(&entry.name))
                         .map(|entry| TemplateCard {
                             name: entry.name.clone(),
                             file: Some(entry.file.clone()),
@@ -167,46 +213,65 @@ impl TemplatePicker {
 }
 
 impl crate::app::Signex {
-    /// The folders a picker reads: the library's, and for a sheet the
-    /// folder of `project` too. A project template lives in the library
-    /// only (`ReuseKind::kept_in`).
+    /// The folders a picker reads: for a sheet the folder of `project`, then
+    /// the user's library and each open library's folder (#3456). A project
+    /// template lives in a library only (`ReuseKind::kept_in`).
     pub(crate) fn template_roots(
         &self,
         target: TemplateFor,
         project: Option<crate::app::state::ProjectId>,
-    ) -> Vec<(ReuseScope, PathBuf)> {
+    ) -> Vec<TemplateRoot> {
         let project_dir = match target {
             TemplateFor::Project => None,
             TemplateFor::Sheet => project
                 .and_then(|id| self.document_state.project_by_id(id))
                 .map(|loaded| loaded.dir().to_path_buf()),
         };
-        let library = super::user_library_root();
+        let user = super::user_library_root().map(|root| TemplateRoot {
+            scope: ReuseScope::Library,
+            root,
+            library: None,
+        });
+        let open = self.library.open_libraries.iter().filter_map(|library| {
+            Some(TemplateRoot {
+                scope: ReuseScope::Library,
+                root: library.root_dir()?.to_path_buf(),
+                library: Some(library.display_name.clone()),
+            })
+        });
         project_dir
-            .map(|dir| (ReuseScope::Project, dir))
+            .map(|root| TemplateRoot {
+                scope: ReuseScope::Project,
+                root,
+                library: None,
+            })
             .into_iter()
-            .chain(library.map(|dir| (ReuseScope::Library, dir)))
+            .chain(user)
+            .chain(open)
             .collect()
     }
 }
 
-/// Read the `target`'s templates under `roots` off the update thread;
-/// `wrap` routes the listing back to the dialog that asked.
+/// Read the `target`'s templates under `roots` with their facts off the
+/// update thread; `wrap` routes the result back to the dialog that asked.
 pub(crate) fn list_templates_task(
-    roots: Vec<(ReuseScope, PathBuf)>,
+    roots: Vec<TemplateRoot>,
     target: TemplateFor,
     wrap: impl Fn(TemplatePickerMsg) -> Message + Send + 'static,
 ) -> Task<Message> {
-    let kinds = vec![target.kind()];
+    let kind = target.kind();
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || signex_types::reuse::list(&roots, &kinds))
+            tokio::task::spawn_blocking(move || read_templates(&roots, kind))
                 .await
-                .unwrap_or_else(|error| ReuseListing {
-                    unreadable: vec![format!("the listing did not finish: {error}")],
-                    ..ReuseListing::default()
+                .unwrap_or_else(|error| TemplateRead {
+                    listing: ReuseListing {
+                        unreadable: vec![format!("the listing did not finish: {error}")],
+                        ..ReuseListing::default()
+                    },
+                    ..TemplateRead::default()
                 })
         },
-        move |listing| wrap(TemplatePickerMsg::Listed(Arc::new(listing))),
+        move |read| wrap(TemplatePickerMsg::Read(Arc::new(read))),
     )
 }

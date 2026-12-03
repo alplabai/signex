@@ -335,6 +335,13 @@ impl Signex {
         // autosave back and let `update` start the check, as for a sheet.
         self.document_state.autosave.begin_check(&path);
         self.document_state.recovery_check_due.push(path.clone());
+        let awaiting_fit = &mut self.interaction_state.boards_awaiting_fit;
+        if front {
+            awaiting_fit.remove(&path);
+        } else {
+            // It fits when its tab first shows (#3474).
+            awaiting_fit.insert(path.clone());
+        }
         let dirty_path = path;
         if front {
             self.document_state.active_tab = self.document_state.tabs.len() - 1;
@@ -388,7 +395,11 @@ impl Signex {
                 self.apply_loaded_schematic(None, true, false, false);
             }
         } else if is_pcb {
-            self.apply_loaded_pcb_document(false, false);
+            // A board opened behind fits when its tab first shows (#3474).
+            let first_show = active_path
+                .as_ref()
+                .is_some_and(|path| self.interaction_state.boards_awaiting_fit.remove(path));
+            self.apply_loaded_pcb_document(first_show, false);
         } else {
             self.apply_loaded_empty_document(false);
         }
@@ -631,6 +642,10 @@ fn logged_active_install(install: super::state::SheetInstall) -> bool {
 #[cfg(test)]
 #[path = "load_seam_tests.rs"]
 mod load_seam_tests;
+
+#[cfg(test)]
+#[path = "board_first_fit_tests.rs"]
+mod board_first_fit_tests;
 
 #[cfg(test)]
 mod sheet_size_report_tests {

@@ -14,15 +14,28 @@ thread, the commands). Board reuse blocks are a separate store
   its parts use. It is placed again the way a design block is: designators
   are numbered as a paste numbers them, and the placement is one undo step.
   Sheet symbols are not saved into a snippet.
-- A **sheet template** is a `.snxsch` whose frame a new sheet starts from:
-  paper size and font, border and title block, page settings, title block
-  values, sheet parameters, and its drawings and text (with new ids). Parts,
-  wires and labels in the template stay behind; a circuit is a snippet.
+- A **sheet template** is a `.snxsch` a new sheet starts from (#3456): its
+  frame (paper size and font, border and title block, page settings, title
+  block values, sheet parameters, its drawings and text with new ids) and
+  its circuit (parts, wires, junctions, labels, no-connects, buses, bus
+  entries, rule directives and the bodies its parts use). Every copied
+  object and pin takes a new id and the parts drop their per-placement
+  designators, so a sheet never shares an id with its template or with
+  another sheet made from it. Each numbered part takes the next free
+  number of its prefix in the project (open sheets with their unsaved
+  edits, the rest from disk; the designators of every placement of a child
+  sheet placed more than once count too); the units of one part keep one
+  number, and `R?` and power ports keep theirs. Sheet symbols, harnesses
+  and unions stay behind.
 - A **project template** is a project folder holding one `.snxprj`. A new
   project takes the settings it sets (parameters, net classes, designator
   standard, schematic defaults, channel naming, harness and differential
-  pair classes, sheet, board and profile defaults); its first sheet takes
-  the frame of the template's root sheet (else its first listed sheet).
+  pair classes, sheet, board and profile defaults) and its files (#3456):
+  its first sheet becomes the template's root sheet (else its first listed
+  sheet) whole, the other listed sheets are copied under their names with
+  new ids and listed, and the board is copied as `<project>.snxpcb`. A
+  listed file that is missing or outside the template folder refuses the
+  template.
 
 ## Where they are kept
 
@@ -107,28 +120,59 @@ View ▸ Panels ▸ Snippets (#3141, mockup row 212; code:
 
 ## Template pickers
 
-Mockup row 216 (#3150). New Project has **Start from: Profile | Template**.
-Template swaps the profile cards and Customize for template cards: Built-in
-(Blank project) and Library templates (the project templates of the user's
-library). Create passes the picked folder as the `template` of the plan,
-as `new_project_with_profile template=..` does; Blank project, or Profile,
-passes none.
+Mockup row 216 (#3150, #3456). New Project has **Start from: Profile |
+Template**. Template swaps the profile cards and Customize for template
+cards: Built-in (Blank project) and Library templates. Create passes the
+picked folder as the `template` of the plan, as `new_project_with_profile
+template=..` does; Blank project, or Profile, passes none.
 
 Add New to Project ▸ **Schematic from template...** opens the New
 Schematic dialog with sheet cards instead of the profile cards and fields:
-Built-in (Blank sheet), This project and Library templates. The picked file
-becomes the `SheetChoice` template, read when the sheet is written.
+Built-in (Blank sheet), This project and Library templates. Create
+("Create schematic", no file dialog) makes the sheet off the update thread
+under the first free `Sheet<n>` name and opens it unsaved, listed in the
+project, which is then unsaved too, as New PCB opens its board. The plain
+New Schematic still asks where to save.
+
+- **Library templates** are those of the user's library folder and of each
+  open library's folder (`templates/projects/`, `templates/sheets/` under
+  the folder that holds the `.snxlib`). A card from an open library names
+  it ("· from sensor-node-r3").
+- **Cards** show a thumbnail of the sheet the template starts at (its wires
+  and parts, as a snippet card draws them) and what it brings: sheets and
+  board for a project template, parts for a sheet template.
+- **Search templates** keeps the cards whose name holds the text, the blank
+  card included, in every group.
+- **Preview** draws the picked card's thumbnail larger (an empty frame for
+  the blank card), then lists the files a project template brings and its
+  paper; a sheet template's says its designators continue from the next
+  free number.
+- **Save current as template…**, the save glyph before it, at the left of
+  both footers: New Project's
+  copies the project in view, as saved on disk (its `.snxprj`, listed
+  sheets and board), into `templates/projects/<project name>/` of the
+  user's library; the sheet picker's writes the sheet in view of that
+  project, unsaved edits included, as `templates/sheets/<sheet name>.snxsch`
+  of the project. A name already taken is refused; nothing is replaced. The
+  picker is read again after it.
 
 The folders are read off the update thread when a picker first shows
-(`app/design_reuse/picker.rs`); until then the non-built-in groups say they
-are reading, and an empty group says it holds none. A pick the next listing
-no longer holds falls back to the blank card. Nothing is written until
-Create.
+(`app/design_reuse/picker.rs`, `template_read.rs`); until then the
+non-built-in groups say they are reading, and an empty group says it holds
+none. A pick the next listing no longer holds falls back to the blank card.
+Nothing of the new project or sheet is written until Create (New Project) or
+Save (the sheet).
 
 ## Not drawn yet
 
 - Snippets panel: the card context menu (Rename, Delete, Show in folder) is
   not built (mockup row 212 draws none); a drag started in a panel of an
   undocked window places nothing.
-- Template pickers: the search field, the thumbnails and Save current as
-  template... of mockup row 216 are not built yet.
+- Template pickers: the circuit built-ins of mockup row 216 (Buck converter,
+  MCU breakout, USB-C sink; Power entry, MCU core) do not ship; Built-in
+  holds the blank card only (`docs/DECISIONS.md`, 2026-12-03, to confirm).
+- Template pickers: a sheet card's caption gives its parts but not the sheet
+  it was saved from (the mockup's "from power.snxsch · 7 parts": a template
+  does not record its source), and the project preview's setup line gives
+  the paper only (the mockup's "Standard tier · 4 layers · A4 landscape").
+  Save current as template… does not let the user pick a library.

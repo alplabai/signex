@@ -113,15 +113,18 @@ impl Signex {
                 Task::none()
             }
             M::ReopenRequested => self.reopen_update_pcb_board(),
+            // Add PCB's path (#3475): the board from the project setup, or
+            // the New PCB dialog when the project has none.
             M::CreatePcbRequested => {
                 let project = self.ui_state.update_pcb.as_ref().map(|s| s.project);
-                self.open_document_setup(crate::app::SetupKind::Pcb, project)
+                self.add_pcb(project)
             }
             M::CloseRequested => {
                 self.ui_state.update_pcb = None;
                 Task::none()
             }
-            M::NewPcbRequested(project) => {
+            M::NewPcbRequested(project) => self.add_pcb(project),
+            M::NewPcbDialogRequested(project) => {
                 self.open_document_setup(crate::app::SetupKind::Pcb, project)
             }
             M::NewPcbPathChecked {
@@ -130,10 +133,8 @@ impl Signex {
                 exists,
                 rules,
                 fab,
-            } => {
-                self.new_pcb_path_checked(project, path, exists, rules, fab);
-                Task::none()
-            }
+                setup_summary,
+            } => self.new_pcb_path_checked(project, path, exists, rules, fab, setup_summary),
         }
     }
 

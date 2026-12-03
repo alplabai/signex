@@ -1,12 +1,13 @@
-//! The files of snippets and templates (#1283). Every function here blocks:
-//! run it off the update thread.
+//! The files of snippets and templates (#1283, #3456). Every function here
+//! blocks: run it off the update thread.
 
+use std::collections::HashMap;
 use std::io::Write;
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 
 use signex_types::object_id::UuidV7Ids;
-use signex_types::project::ProjectData;
-use signex_types::reuse::template::{apply_project_template, apply_sheet_template};
+use signex_types::project::{ProjectData, SheetEntry};
+use signex_types::reuse::template::{apply_project_template, apply_sheet_template_content};
 use signex_types::schematic::SchematicSheet;
 
 use crate::app::handlers::dock::project_navigation::add_io::create_noclobber;
@@ -32,27 +33,51 @@ pub(crate) fn write_snippet(file: &Path, text: &str, overwrite: bool) -> Result<
     })
 }
 
-/// `sheet` with the frame of the sheet template at `template` on it.
+/// `sheet` with the sheet template at `template` on it: its frame and its
+/// circuit, the parts numbered on from `counters` (#3456).
 pub(crate) fn sheet_from_template(
     mut sheet: SchematicSheet,
     template: &Path,
+    counters: &mut HashMap<String, u32>,
 ) -> Result<SchematicSheet, String> {
-    let frame = load_sheet_file(template)?
+    let source = load_sheet_file(template)?
         .ok_or_else(|| format!("there is no sheet template at {}", template.display()))?;
-    apply_sheet_template(&frame, &mut sheet, &mut UuidV7Ids);
+    apply_sheet_template_content(&source, &mut sheet, &mut UuidV7Ids, counters);
     Ok(sheet)
 }
 
 /// What a project template gives a new project, read before the project is
-/// made: its settings, and its first sheet when it has one.
+/// made: its settings, the sheet it starts at, its other sheets and its
+/// board (#3456).
 #[derive(Debug, Clone)]
 pub(crate) struct ProjectTemplate {
     data: ProjectData,
     sheet: Option<SchematicSheet>,
+    /// The other listed sheets, by the file name the template lists.
+    others: Vec<(SheetEntry, SchematicSheet)>,
+    /// The board file's bytes, when the template names one.
+    board: Option<Vec<u8>>,
 }
 
-/// Read the project template in `folder`: its one `.snxprj` and the sheet
-/// it starts at (its root, else its first listed sheet).
+/// A file name a template lists, as a path inside the template folder:
+/// relative and never above it.
+pub(super) fn inside(folder: &Path, name: &str) -> Result<PathBuf, String> {
+    let relative = Path::new(name);
+    let stays = relative
+        .components()
+        .all(|part| matches!(part, Component::Normal(_)));
+    if name.trim().is_empty() || !stays {
+        return Err(format!(
+            "{}: `{name}` is not a file inside the template",
+            folder.display()
+        ));
+    }
+    Ok(folder.join(relative))
+}
+
+/// Read the project template in `folder`: its one `.snxprj`, the sheet it
+/// starts at (its root, else its first listed sheet), its other sheets and
+/// its board. A listed file that cannot be read refuses the template.
 pub(crate) fn read_project_template(folder: &Path) -> Result<ProjectTemplate, String> {
     if !folder.is_dir() {
         return Err(format!(
@@ -67,34 +92,106 @@ pub(crate) fn read_project_template(folder: &Path) -> Result<ProjectTemplate, St
         .schematic_root
         .clone()
         .or_else(|| data.sheets.first().map(|sheet| sheet.filename.clone()));
-    let sheet = match first {
-        Some(name) => load_sheet_file(&folder.join(name))?,
+    let sheet = match &first {
+        Some(name) => load_sheet_file(&inside(folder, name)?)?,
         None => None,
     };
-    Ok(ProjectTemplate { data, sheet })
+    let mut others = Vec::new();
+    for entry in data
+        .sheets
+        .iter()
+        .filter(|e| Some(&e.filename) != first.as_ref())
+    {
+        let path = inside(folder, &entry.filename)?;
+        let other = load_sheet_file(&path)?
+            .ok_or_else(|| format!("{} is listed but missing", path.display()))?;
+        others.push((entry.clone(), other));
+    }
+    let board = match &data.pcb_file {
+        Some(name) => {
+            let path = inside(folder, name)?;
+            Some(std::fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?)
+        }
+        None => None,
+    };
+    Ok(ProjectTemplate {
+        data,
+        sheet,
+        others,
+        board,
+    })
 }
 
 /// Put `template` on the project just made at `project_file` and on its
-/// first sheet `sheet_file`.
+/// first sheet `sheet_file`: its settings, the content of the sheet it
+/// starts at, its other sheets copied under their names, and its board as
+/// `<project>.snxpcb`. Each file written is new (never over another) and is
+/// pushed to `created`, so a failed creation takes it back.
 pub(crate) fn apply_project_template_to(
     template: &ProjectTemplate,
     project_file: &Path,
     sheet_file: &Path,
+    created: &mut Vec<PathBuf>,
 ) -> Result<(), String> {
+    let dir = project_file
+        .parent()
+        .ok_or_else(|| format!("{} has no folder", project_file.display()))?;
     let mut data = signex_types::project::parse_project(project_file)
         .map_err(|error| format!("{}: {error}", project_file.display()))?;
     apply_project_template(&template.data, &mut data);
+    for (entry, sheet) in &template.others {
+        let path = inside(dir, &entry.filename)?;
+        let mut copy = sheet.clone();
+        copy.uuid = uuid::Uuid::now_v7();
+        write_new(&path, encode(copy, &path)?.as_bytes(), created)?;
+        let listed = data
+            .sheets
+            .iter()
+            .any(|e| e.filename.eq_ignore_ascii_case(&entry.filename));
+        if !listed {
+            data.sheets.push(entry.clone());
+        }
+    }
+    if let Some(board) = &template.board {
+        let stem = project_file
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("board");
+        let name = format!("{stem}.snxpcb");
+        write_new(&dir.join(&name), board, created)?;
+        data.pcb_file = Some(name);
+    }
     signex_types::project::write_project(project_file, &data)
         .map_err(|error| format!("{}: {error}", project_file.display()))?;
-    let Some(frame) = &template.sheet else {
+    let Some(source) = &template.sheet else {
         return Ok(());
     };
-    let mut sheet = load_sheet_file(sheet_file)?
+    let made = load_sheet_file(sheet_file)?
         .ok_or_else(|| format!("{} was not written", sheet_file.display()))?;
-    apply_sheet_template(frame, &mut sheet, &mut UuidV7Ids);
-    let text = signex_types::format::SnxSchematic::new(sheet)
-        .write_string()
-        .map_err(|error| format!("{}: {error}", sheet_file.display()))?;
+    // The whole sheet, numbered as the template numbers it: the other
+    // sheets keep their designators too. Only its own id is new.
+    let mut root = source.clone();
+    root.uuid = made.uuid;
+    let text = encode(root, sheet_file)?;
     signex_types::atomic_io::atomic_write(sheet_file, text.as_bytes())
         .map_err(|error| format!("{}: {error}", sheet_file.display()))
+}
+
+fn encode(sheet: SchematicSheet, path: &Path) -> Result<String, String> {
+    signex_types::format::SnxSchematic::new(sheet)
+        .write_string()
+        .map_err(|error| format!("{}: {error}", path.display()))
+}
+
+/// Write `bytes` as the new file `path`, its folder made when missing;
+/// refused when a file is there.
+fn write_new(path: &Path, bytes: &[u8], created: &mut Vec<PathBuf>) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|error| format!("{}: {error}", parent.display()))?;
+    }
+    create_noclobber(path, |out| out.write_all(bytes))
+        .map_err(|error| format!("{}: {error}", path.display()))?;
+    created.push(path.to_path_buf());
+    Ok(())
 }

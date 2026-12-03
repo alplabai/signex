@@ -106,6 +106,11 @@ impl Signex {
             .filter(|s| s.stats_key.as_ref() == Some(&key))
             .map_or_else(|| pcb_geom::BoardStats::of(board), |s| s.stats.clone());
         let ratsnest = &self.interaction_state.pcb_ratsnest;
+        // A step typed on another board is not this board's to show (#3477).
+        let mut view = self.ui_state.pcb_board_panel.clone();
+        if view.grid_draft_board.as_ref() != Some(&tab.path) {
+            view.grid_draft = None;
+        }
         let summary = crate::panels::PcbBoardSummary {
             unrouted_nets: ratsnest.unrouted_nets(&key),
             hidden_nets: ratsnest.hidden_net_count(&tab.path),
@@ -114,7 +119,7 @@ impl Signex {
             preset_editing: self.ui_state.pcb_filter_preset_editing,
             snap: self.ui_state.pcb_snap.clone(),
             fast_grids_mm: self.ui_state.fast_grids_mm,
-            view: self.ui_state.pcb_board_panel.clone(),
+            view,
             stats_key: Some(key),
             ..crate::panels::PcbBoardSummary::with_stats(board, tab.title.clone(), selected, stats)
         };

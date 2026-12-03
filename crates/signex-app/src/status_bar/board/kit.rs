@@ -57,6 +57,8 @@ pub(super) enum Glyph {
     Chevron,
     /// The Variant segment's mark (mockup row 59 a).
     Variants,
+    /// Compare variants… in the Variant popover (mockup row 59 a).
+    VariantDiff,
 }
 
 impl Glyph {
@@ -71,6 +73,7 @@ impl Glyph {
             Self::Layers => include_bytes!("../../../assets/icons/status/layers.svg"),
             Self::Part => include_bytes!("../../../assets/icons/status/part.svg"),
             Self::Variants => include_bytes!("../../../assets/icons/status/variants.svg"),
+            Self::VariantDiff => include_bytes!("../../../assets/icons/status/variant_diff.svg"),
             Self::Check => return crate::icons::icon_chrome_check(GLYPH_THEME),
             Self::Chevron => return crate::icons::icon_chrome_chevron_down(GLYPH_THEME),
         };

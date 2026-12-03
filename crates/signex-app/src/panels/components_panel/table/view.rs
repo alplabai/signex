@@ -212,7 +212,8 @@ pub(crate) fn table_block<'a>(
 }
 
 /// "Stock library not found…" while the bundled stock library is missing,
-/// in the status line's look; an empty slot otherwise.
+/// in the status line's look; an empty slot otherwise. It keeps a section
+/// gap ([`NOTICE_GAP`]) above the group bar (#3473).
 fn stock_notice<'a>(
     state: &LibraryState,
     tokens: &ThemeTokens,
@@ -226,10 +227,18 @@ fn stock_notice<'a>(
             .size(HINT_TEXT_SIZE)
             .color(resolve(tokens).ink3),
     )
-    .padding([SP.xs, 10.0])
+    .padding(iced::Padding {
+        top: SP.s,
+        right: look::EDGE,
+        bottom: NOTICE_GAP,
+        left: look::EDGE,
+    })
     .width(Length::Fill)
     .boxed()
 }
+
+/// Gap under the stock notice, before the group bar's own padding.
+pub(super) const NOTICE_GAP: f32 = SP.m;
 
 /// "Results 120 of 340 · Sort: Voltage ↑, Value ↓".
 fn status_line<'a>(

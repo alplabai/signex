@@ -11,7 +11,7 @@ use signex_i18n::{I18n, UserText, ids, t};
 use signex_types::schematic::HarnessConnector;
 use signex_widgets::property_illustration::{
     Anchor, Callout, Illustration, Ink, Paint, Part, Primitive, Style, Text, TextLabel, TextRole,
-    Tint, Weight,
+    Tint, Weight, label_width_em,
 };
 
 use super::{HEIGHT_EM, fields};
@@ -37,6 +37,31 @@ const ENTRY_LEN: f32 = 10.0;
 const ENTRY_HALF: f32 = 4.0;
 /// Where the nets come in from.
 const NET_X: f32 = 8.0;
+/// Where an entry's name starts, right of its glyph.
+const NAME_X: f32 = BODY_X + ENTRY_LEN + 3.0;
+/// The drawing's width in the narrowest Properties dock (220 px less the
+/// panel insets), where the fit is width-limited.
+const NARROWEST_DRAWING_W: f32 = 194.0;
+/// The furthest right the Entry pitch line goes, so it and its extensions
+/// end at the harness wire's end, inside the drawing.
+const PITCH_X_MAX: f32 = VIEW_W - NET_X - 3.0;
+
+/// One caption in view units at its largest: the height-limited fit of the
+/// wide docks or the width-limited fit of the narrowest one.
+fn caption_in_view() -> f32 {
+    (VIEW_H / HEIGHT_EM).max(VIEW_W * super::TS.caption / NARROWEST_DRAWING_W)
+}
+
+/// The view width of the label `text` in `role`, as the widget's fit pass
+/// measures it, at the largest caption.
+fn label_width(text: &str, role: TextRole) -> f32 {
+    label_width_em(text, role) * caption_in_view()
+}
+
+/// Where the name `name` drawn at [`NAME_X`] ends.
+fn name_end_x(name: &str) -> f32 {
+    NAME_X + label_width(name, TextRole::Caption)
+}
 
 /// What the drawing shows of a connector beyond the connector itself.
 #[derive(Debug, Clone, Copy)]
@@ -150,10 +175,15 @@ pub fn harness_connector(c: &HarnessConnector, art: HarnessArt<'_>, i18n: &I18n)
             Point::new(right, top + tip - 2.0),
             Point::new(right, width_y - 3.0),
         );
-    // From the top edge to the first entry: one pitch, as on the sheet.
-    let pitch_x = right + 14.0;
+    // From the top edge to the first entry: one pitch, as on the sheet. The
+    // lower extension starts past the first entry's name, so it never
+    // strikes through it (mockup row 152, #3460). The line stops at
+    // `PITCH_X_MAX`; a name reaching past it gets no lower extension.
     let first = top + step;
-    let pitch_callout = Callout::new(Point::new(pitch_x, top), Point::new(pitch_x, first))
+    let name_end = c.entries.first().map_or(right, |e| name_end_x(&e.name));
+    let reach = right.max(name_end);
+    let pitch_x = (right + 14.0).max(name_end + 8.0).min(PITCH_X_MAX);
+    let mut pitch_callout = Callout::new(Point::new(pitch_x, top), Point::new(pitch_x, first))
         .label(t!(i18n, ids::PANELS_HARNESS_PITCH))
         .label_at(
             Point::new(pitch_x + 6.0, (top + first) / 2.0),
@@ -162,11 +192,13 @@ pub fn harness_connector(c: &HarnessConnector, art: HarnessArt<'_>, i18n: &I18n)
         .extension(
             Point::new(right - tip + 2.0, top),
             Point::new(pitch_x + 3.0, top),
-        )
-        .extension(
-            Point::new(left + ENTRY_LEN + 2.0, first),
+        );
+    if reach + 2.0 < pitch_x {
+        pitch_callout = pitch_callout.extension(
+            Point::new(reach + 2.0, first),
             Point::new(pitch_x + 3.0, first),
         );
+    }
     Illustration::new(VIEW_W, VIEW_H)
         .height_em(HEIGHT_EM)
         .parts(parts)
@@ -199,7 +231,7 @@ fn entry_parts(name: &str, row: EntryRow, y: f32) -> Vec<Part> {
     );
     let entry = Part::new(
         Primitive::Label(TextLabel {
-            at: Point::new(BODY_X + ENTRY_LEN + 3.0, y),
+            at: Point::new(NAME_X, y),
             text: UserText::new(name.to_string()).into(),
             anchor: Anchor::Start,
             role: TextRole::Caption,
@@ -367,6 +399,74 @@ mod tests {
         let bad = connector(f64::NAN, 0.0, &["SCK"]);
         let w = callout(&harness_connector(&bad, art(&[], &[]), &en), &fields::WIDTH);
         assert!((w.to.x - w.from.x).is_finite() && w.to.x > w.from.x);
+    }
+
+    /// Mockup row 152 (#3460): the Entry pitch callout, its line and both
+    /// extensions, crosses no entry name, at the default and the narrow
+    /// dock, for short and long names.
+    #[test]
+    fn the_entry_pitch_callout_crosses_no_entry_name() {
+        use signex_widgets::property_illustration::{Fit, fitted_label_boxes};
+        let en = I18n::en_us();
+        let caption = crate::styles::TypeScale::DEFAULT.caption;
+        for names in [
+            ["SCK", "MOSI", "MISO", "CS"],
+            ["ENTRY_1", "ENTRY_2", "ENTRY_3", "ENTRY_4"],
+        ] {
+            let drawing = harness_connector(&connector(10.16, 5.08, &names), art(&[], &[]), &en);
+            let pitch = callout(&drawing, &fields::ENTRY_PITCH);
+            for dock in [220.0, 300.0] {
+                let bounds = iced::Size::new(dock - 26.0, HEIGHT_EM * caption);
+                let fit = Fit::new(drawing.view_size(), bounds);
+                let boxes = fitted_label_boxes(&drawing, bounds, caption);
+                let mut lines = pitch.extensions.clone();
+                lines.push((pitch.from, pitch.to));
+                for (from, to) in lines {
+                    let (a, b) = (fit.point(from), fit.point(to));
+                    for (text, rect) in boxes.iter().filter(|(t, _)| names.contains(&t.as_str())) {
+                        let crossed = (0..=40).any(|i| {
+                            let s = i as f32 / 40.0;
+                            rect.contains(Point::new(a.x + (b.x - a.x) * s, a.y + (b.y - a.y) * s))
+                        });
+                        assert!(
+                            !crossed,
+                            "{text} {rect:?} crossed by {a:?}-{b:?} at {dock} px"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// #3460 review: a 16 to 20 character first name keeps the Entry pitch
+    /// line and its extensions inside the drawing, ending at the harness
+    /// wire's end; a lower extension, when drawn, starts past the name.
+    #[test]
+    fn a_long_first_name_keeps_the_entry_pitch_callout_in_the_drawing() {
+        let en = I18n::en_us();
+        for len in [16, 17, 18, 20] {
+            let long = "N".repeat(len);
+            let names = [long.as_str(), "MOSI", "MISO", "CS"];
+            let drawing = harness_connector(&connector(10.16, 5.08, &names), art(&[], &[]), &en);
+            let pitch = callout(&drawing, &fields::ENTRY_PITCH);
+            let mut lines = pitch.extensions.clone();
+            lines.push((pitch.from, pitch.to));
+            for (from, to) in &lines {
+                for p in [from, to] {
+                    assert!(
+                        (0.0..=VIEW_W - NET_X).contains(&p.x),
+                        "{len} chars: {p:?} leaves the drawing"
+                    );
+                }
+            }
+            let name_end = name_end_x(&long);
+            for (from, to) in pitch.extensions.iter().filter(|(f, _)| f.y == pitch.to.y) {
+                assert!(from.x.min(to.x) > name_end, "{len} chars: {from:?}-{to:?}");
+            }
+            if len == 16 {
+                assert_eq!(pitch.extensions.len(), 2, "a 16 character name clears");
+            }
+        }
     }
 
     fn in_paint(drawing: &Illustration, paint: Paint) -> Vec<&Primitive> {

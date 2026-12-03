@@ -8,6 +8,8 @@
 
 mod thumb;
 
+pub(crate) use thumb::thumbnail_canvas;
+
 use iced::widget::{Column, Space, column, container, mouse_area, row, svg};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, UserText, ids, t};

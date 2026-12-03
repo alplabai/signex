@@ -1,7 +1,7 @@
 //! Mockup row 165, laid out in Light and Dark. #3187: the live New
 //! annotation, the empty card's New Notebook and Import .typ…, and Open in
 //! notebook, live or greyed with its reason (decision 2026-11-27). #3188: at the
-//! narrowest dock, 240 px and the 300 px default, nothing runs past the
+//! narrowest dock and the left and right docks' defaults, nothing runs past the
 //! panel: the title and snippet give way, the date, the file's count and
 //! the + stay whole.
 
@@ -18,7 +18,11 @@ use crate::layout_probe::{find, lay_out_texts, messages_on_click, messages_on_cl
 
 const THEMES: [ThemeId; 2] = [ThemeId::GraphiteLight, ThemeId::GraphiteDark];
 /// The narrowest dock, the left dock's and the right dock's default width.
-const WIDTHS: [f32; 3] = [crate::dock::MIN_SIDE_DOCK_WIDTH, 240.0, 300.0];
+const WIDTHS: [f32; 3] = [
+    crate::dock::MIN_SIDE_DOCK_WIDTH,
+    crate::dock::DEFAULT_LEFT_DOCK_WIDTH,
+    crate::dock::DEFAULT_RIGHT_DOCK_WIDTH,
+];
 /// Short enough that the list scrolls, so its scrollbar shows.
 const HEIGHT: f32 = 320.0;
 /// The default scrollbar's width; the rows end before it.

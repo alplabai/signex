@@ -9,9 +9,11 @@ const BODY: f32 = TypeScale::DEFAULT.body;
 
 /// Width a fresh layout gives the left dock.
 pub const DEFAULT_LEFT_DOCK_WIDTH: f32 = 240.0;
-/// Width a fresh layout gives the right dock (mockup rows 40 to 57 are drawn
-/// at 300 px). A saved layout keeps the width it stored.
-pub const DEFAULT_RIGHT_DOCK_WIDTH: f32 = 300.0;
+/// Width a fresh layout gives the right dock. The mockup draws it at 300 px;
+/// with the 13 px Properties inset an X / Y pair needs about 311 px, so it
+/// is the next 20 px step (#3473, docs/DECISIONS.md 2026-12-03). A saved
+/// layout keeps the width it stored.
+pub const DEFAULT_RIGHT_DOCK_WIDTH: f32 = 320.0;
 
 impl DockArea {
     /// The width the user dragged the `side` dock to (#2395). Only a dock

@@ -46,6 +46,11 @@ pub(crate) enum OverlayId {
     BomPreview,
     NetColorCustom,
 
+    /// The Length Matching tab's Delete group confirm (mockup row 107). The
+    /// tab paints it inside its own page, so it has no builder here; it is
+    /// listed for its Esc rung, under every floating overlay.
+    LengthGroupDeleteConfirm,
+
     // Editor-surface chrome.
     PlacementPaused,
     /// The agent approval line above the status bar (#2274): not a modal,
@@ -215,12 +220,14 @@ const PRE_BLOCKING: usize = 5;
 /// behaviour change to both the paint stack and the Esc precedence, and
 /// `paint_order_is_exhaustive_and_unique` keeps it honest about covering
 /// every [`OverlayId`] exactly once.
-pub(crate) const PAINT_ORDER: [OverlayId; 99] = [
+pub(crate) const PAINT_ORDER: [OverlayId; 100] = [
     OverlayId::ErrorNotice,
     OverlayId::NetlistIncompletePrompt,
     OverlayId::PrintPreview,
     OverlayId::BomPreview,
     OverlayId::NetColorCustom,
+    // In the tab's page, so under every floating overlay.
+    OverlayId::LengthGroupDeleteConfirm,
     OverlayId::PlacementPaused,
     OverlayId::SchematicActiveBar,
     OverlayId::CanvasZoomPill,
@@ -373,6 +380,8 @@ pub(crate) fn swallows_scroll(id: OverlayId) -> bool {
         // guard around the layer would swallow every wheel in the window:
         // no panel would scroll. The pill guards its own bounds instead.
         OverlayId::CanvasZoomPill | OverlayId::CanvasOrientation => false,
+        // No layer here: the tab paints it in its page.
+        OverlayId::LengthGroupDeleteConfirm => false,
 
         // Their layers are window-sized positioners (a `Fill` column, the zoom
         // pill's `Translate`): a guard there took the wheel over the whole
@@ -607,6 +616,8 @@ impl Signex {
             OverlayId::PrintPreview => layers.extend(self.print_preview_overlay()),
             OverlayId::BomPreview => layers.extend(self.bom_preview_overlay()),
             OverlayId::NetColorCustom => layers.extend(self.net_color_custom_overlay()),
+            // Painted by the Length Matching tab in its page.
+            OverlayId::LengthGroupDeleteConfirm => {}
             OverlayId::PlacementPaused => layers.extend(self.placement_paused_overlay(window_id)),
             OverlayId::AgentApproval => layers.extend(self.agent_approval_overlay(window_id)),
             OverlayId::SchematicActiveBar => layers.extend(scoped_to_window(

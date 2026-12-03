@@ -158,7 +158,7 @@ impl Signex {
 
     /// Open the Rules tab of the board's project on `domain`, with `rule`
     /// (a written rule's name) selected.
-    fn open_rules_at(&mut self, domain: Domain, rule: Option<String>) -> Task<Message> {
+    pub(crate) fn open_rules_at(&mut self, domain: Domain, rule: Option<String>) -> Task<Message> {
         let Some(project_id) = self.rules_project_for(None) else {
             crate::diagnostics::log_info("Rules: no project is open");
             return Task::none();
