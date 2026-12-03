@@ -196,7 +196,7 @@ dialog-new-project-pick-rules-title = Import rules
 dialog-new-project-pick-rules-filter = Rule file
 
 # Projects panel, empty-area context menu row that opens this dialog.
-dialog-new-project-entry-row = New Project...
+dialog-new-project-entry-row = New Project…
 
 dialog-new-project-field-thickness = Board thickness
 

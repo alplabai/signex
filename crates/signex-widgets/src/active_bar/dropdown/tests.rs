@@ -210,13 +210,13 @@ fn the_new_builders_set_their_fields() {
 fn a_new_row_is_neither_strong_nor_danger_and_has_no_badge() {
     let item = DropdownItem::new("Open", ());
     assert!(!item.strong && !item.danger && item.badge.is_none());
-    let item = DropdownItem::<()>::passive("Share...");
+    let item = DropdownItem::<()>::passive("Share…");
     assert!(!item.strong && !item.danger && item.badge.is_none());
 }
 
 #[test]
 fn the_builders_set_strong_danger_and_badge() {
-    let item = DropdownItem::new("Remove from Project...", ())
+    let item = DropdownItem::new("Remove from Project…", ())
         .danger()
         .strong()
         .badge(pill());
@@ -269,7 +269,7 @@ fn a_strong_row_uses_the_semibold_weight() {
 #[test]
 fn a_badge_is_part_of_the_fitted_width() {
     let m = MenuMetrics::GRAPHITE;
-    let label = "Project Releaser...";
+    let label = "Project Releaser…";
     let plain = m.fitted_width(&labelled(label), f32::MAX, "");
     let badged = m.fitted_width(
         &[DropdownEntry::Item(
@@ -290,7 +290,7 @@ fn a_card_with_strong_danger_and_badge_rows_builds() {
             DropdownEntry::Item(DropdownItem::new("Open", ()).strong()),
             DropdownEntry::Item(DropdownItem::new("Remove", ()).danger()),
             DropdownEntry::Item(
-                DropdownItem::passive("Share...")
+                DropdownItem::passive("Share…")
                     .disabled(true)
                     .badge(pill()),
             ),

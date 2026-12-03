@@ -125,7 +125,7 @@ pub(super) const SELECT: &[EntrySpec] = &[
     ),
     EntrySpec::item(
         ic::icon_dd_move_xy,
-        "Move Selection by X, Y...",
+        "Move Selection by X, Y…",
         ActiveBarAction::MoveSelectionXY,
     ),
     EntrySpec::item(
@@ -369,7 +369,7 @@ pub(super) const SHEET_SYMBOL: &[EntrySpec] = &[
     ),
     EntrySpec::item(
         ic::icon_dd_reuse_block,
-        "Reuse Block...",
+        "Reuse Block…",
         ActiveBarAction::PlaceReuseBlock,
     ),
 ];
@@ -468,7 +468,7 @@ pub(super) const SHAPES: &[EntrySpec] = &[
     EntrySpec::Separator,
     EntrySpec::item(
         ic::icon_dd_graphic,
-        "Graphic...",
+        "Graphic…",
         ActiveBarAction::PlaceGraphic,
     ),
 ];

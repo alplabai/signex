@@ -840,19 +840,19 @@ fn reports_and_window_are_submenus_of_tools_and_view() {
         entry_titles(&submenu(root("Tools"), "Reports")),
         [
             "Bill of Materials…",
-            "Netlist (.NET)...",
+            "Netlist (.NET)…",
             "ERC Report…",
             "---",
             // #2923, mockup row 4 (Caner 2026-11-30): Board Print first,
             // the net lengths CSV after Net Lengths.
             "Board Print…",
-            "Board Bill of Materials…",
-            "Board Netlist…",
+            "Board BOM",
+            "Board Netlist",
             "Net Lengths…",
             "Export Net Lengths (CSV)…",
-            "Component Report…",
+            "Components",
             "Export Report as CSV…",
-            "Assembly Drawings as SVG…",
+            "Assembly SVG",
         ]
     );
     assert_eq!(

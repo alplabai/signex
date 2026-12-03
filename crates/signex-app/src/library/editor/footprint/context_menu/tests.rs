@@ -193,11 +193,11 @@ fn the_selection_menu_lists_the_transforms_and_ends_with_delete() {
     );
     // The shipped rows stay.
     for kept in [
-        "Properties...",
+        "Properties…",
         "Pad Actions",
         "Cut",
         "Copy",
-        "Find Similar Objects...",
+        "Find Similar Objects…",
     ] {
         position(&rows, kept);
     }
@@ -611,7 +611,7 @@ fn properties_on_a_pad_shows_the_properties_panel() {
     let rows = items_on(FootprintContextTarget::Pad(0), true, &[]);
     let properties = rows
         .iter()
-        .find(|i| i.label == "Properties...")
+        .find(|i| i.label == "Properties…")
         .expect("row");
     assert!(!app.is_panel_open(crate::panels::PanelKind::Properties));
     press(&mut app, &path, footprint_msg(properties).expect("live"));

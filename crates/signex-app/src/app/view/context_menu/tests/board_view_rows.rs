@@ -125,8 +125,8 @@ fn the_object_menu_shows_the_rows_of_the_selected_kind() {
         ..footprint_picked()
     });
     for label in [
-        "Find Similar Objects...",
-        "Change Footprint...",
+        "Find Similar Objects…",
+        "Change Footprint…",
         "Swap Pins",
         "Swap Gates",
         "Arrange in Box",
@@ -149,7 +149,7 @@ fn the_object_menu_shows_the_rows_of_the_selected_kind() {
     for label in ["Gloss Selected Routes", "Add Teardrops", "Lock", "Unlock"] {
         assert!(!absent(&track, label), "{label} on a track");
     }
-    for label in ["Change Footprint...", "Swap Pins", "Select Net"] {
+    for label in ["Change Footprint…", "Swap Pins", "Select Net"] {
         assert!(absent(&track, label), "{label} on a track without a net");
     }
     // Only the pointer over an object: the object rows, no selection rows.
@@ -159,7 +159,7 @@ fn the_object_menu_shows_the_rows_of_the_selected_kind() {
         net: true,
         ..PcbTargets::default()
     });
-    assert!(!absent(&hovered, "Find Similar Objects..."));
+    assert!(!absent(&hovered, "Find Similar Objects…"));
     assert!(!absent(&hovered, "Select Net"));
     assert!(absent(&hovered, "Delete"));
 }
@@ -226,14 +226,14 @@ fn the_board_menu_properties_row_is_live_with_a_selection() {
     };
     let rows_picked = rows(picked);
     assert!(runs(
-        row_message(&rows_picked, "Properties..."),
+        row_message(&rows_picked, "Properties…"),
         "edit_selected_object_properties"
     ));
     let empty = PcbTargets {
         shown: true,
         ..PcbTargets::default()
     };
-    assert!(absent(&rows(empty), "Properties..."));
+    assert!(absent(&rows(empty), "Properties…"));
 }
 
 /// #2366: Change Footprint... runs `change_footprint` with an unlocked
@@ -248,7 +248,7 @@ fn the_board_menu_change_footprint_row_needs_an_unlocked_footprint() {
         ..PcbTargets::default()
     };
     assert!(runs(
-        row_message(&rows(placeable), "Change Footprint..."),
+        row_message(&rows(placeable), "Change Footprint…"),
         "change_footprint"
     ));
     let locked = PcbTargets {
@@ -258,10 +258,10 @@ fn the_board_menu_change_footprint_row_needs_an_unlocked_footprint() {
         ..PcbTargets::default()
     };
     let rows = rows(locked);
-    assert!(row_message(&rows, "Change Footprint...").is_none());
+    assert!(row_message(&rows, "Change Footprint…").is_none());
     assert!(
         rows.iter()
-            .any(|row| matches!(row, DropdownEntry::Item(it) if it.label == "Change Footprint...")),
+            .any(|row| matches!(row, DropdownEntry::Item(it) if it.label == "Change Footprint…")),
         "the row is there, greyed"
     );
 }
@@ -332,7 +332,7 @@ fn the_board_menu_has_find_similar_net_and_mirror_rows_that_run_their_commands()
         ..footprint_picked()
     });
     for (label, command) in [
-        ("Find Similar Objects...", "find_similar_objects"),
+        ("Find Similar Objects…", "find_similar_objects"),
         ("Find", "find"),
         ("Select Net", "select_board_net"),
         ("Highlight Net", "highlight_board_net"),
@@ -416,7 +416,7 @@ fn a_read_only_board_greys_every_editing_row() {
         "Flip Selection",
         "Mirror X",
         "Mirror Y",
-        "Change Footprint...",
+        "Change Footprint…",
         "Delete",
         "Board Sketch",
     ] {
@@ -454,7 +454,7 @@ fn the_board_place_flyout_runs_the_tools_and_greys_them_when_read_only() {
     // yet" before, opens the part picker since #2505.
     assert!(runs(row_message(&place, "Pad"), "place_board_pad"));
     assert!(runs(
-        row_message(&place, "Component..."),
+        row_message(&place, "Component…"),
         "place_board_component"
     ));
     let read_only = board_ctx(PcbTargets {
@@ -463,7 +463,7 @@ fn the_board_place_flyout_runs_the_tools_and_greys_them_when_read_only() {
         ..PcbTargets::default()
     });
     let place = board_place_entries(i18n, &read_only, &hint);
-    for label in ["Component...", "Via", "Track", "Keepout", "Board Sketch"] {
+    for label in ["Component…", "Via", "Track", "Keepout", "Board Sketch"] {
         assert!(disabled_of(&place, label), "{label}");
     }
 }
@@ -541,7 +541,7 @@ fn the_board_menu_compares_with_the_schematic_in_a_project() {
             .unwrap_or_else(|| panic!("missing row {label:?}"))
     };
     let compare = at("Compare with Schematic");
-    assert_eq!(compare, at("Properties...") + 1);
+    assert_eq!(compare, at("Properties…") + 1);
     assert!(matches!(in_project[compare + 1], DropdownEntry::Separator));
     assert_eq!(compare + 2, at("Toggle Ratsnest"));
 }
@@ -568,7 +568,7 @@ fn the_pour_menu_has_a_live_unfill_row_before_polygon_manager() {
     ));
     let names = labels(&on_pour);
     let unfill = names.iter().position(|l| l == "Unfill Selected");
-    let manager = names.iter().position(|l| l == "Polygon Manager...");
+    let manager = names.iter().position(|l| l == "Polygon Manager…");
     assert_eq!(unfill.map(|at| at + 1), manager, "{names:?}");
     assert!(absent(&rows(picked), "Unfill Selected"));
 }

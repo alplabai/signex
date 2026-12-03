@@ -377,8 +377,8 @@ project-preview-hint-sheet = Esc closes
 # "<project> — Variants" and its short kind code in the tab strip.
 variant-manager-tab-title = Variants
 variant-manager-tab-kind = VAR
-variant-manager-settings = Settings...
-variant-manager-compare = Compare variants...
+variant-manager-settings = Settings…
+variant-manager-compare = Compare variants…
 variant-manager-open-bom = Open in BOM Studio
 # Compare variants (mockup row 59, view d): the button between the two
 # sides, its tooltip, a parameter other than the value, the line shown when
@@ -401,7 +401,7 @@ variant-manager-compare-close = Close
 # the "Fitted, marked" preview, and the designator and value of the sample
 # part every preview draws. A click on a card chooses the project's style.
 variant-manager-settings-heading = Not-fitted parts on the canvas
-variant-manager-settings-where = Variant Manager ▸ Settings...
+variant-manager-settings-where = Variant Manager ▸ Settings…
 variant-manager-settings-note = One style per project, stored in the project file. Sheets, the board, and SVG and PDF export draw a part that is not fitted in the active variant in it while Cross out not-fitted parts is on (Preferences ▸ Schematic ▸ Display). Click a card to choose; Grey + cross is the default.
 variant-manager-settings-close = Close
 variant-manager-style-number = { $number }
@@ -437,7 +437,7 @@ variant-manager-copy-name-n = { $name } copy { $n }
 variant-manager-detail-in = { $designator } in { $variant }
 variant-manager-detail-empty = Click a cell in the matrix to see that part in that variant.
 variant-manager-fitting = Fitting in { $variant }
-variant-manager-alternate = Alternate...
+variant-manager-alternate = Alternate…
 # Back to the fit the sheets give the part in this variant.
 variant-manager-as-on-sheets = As on the sheets
 variant-manager-base-fitting = Base fits what the sheets say: change it on the sheets.
@@ -625,8 +625,8 @@ project-fonts-summary = { $families ->
     [one] 1 font file
    *[other] { $files } font files
 }
-project-fonts-add = Add font file...
-project-fonts-adding = Adding...
+project-fonts-add = Add font file…
+project-fonts-adding = Adding…
 project-fonts-empty = No fonts are stored with this project. Add a .ttf, .otf or .ttc file to keep a font that is not installed everywhere with the project.
 project-fonts-col-family = Family
 project-fonts-col-styles = Styles
@@ -686,7 +686,7 @@ project-fonts-not-loaded-reserved = { $family } is a bundled or installed font, 
 project-fonts-not-loaded-unreadable = it is not a font this build can read
 project-fonts-not-loaded-too-many = a project loads at most { $max } font files
 project-fonts-not-loaded-too-big = a project loads at most { $mib } MiB of fonts
-project-fonts-not-loaded-not-hashed = its name is not the SHA-256 of its content, which Add font file... gives every project font
+project-fonts-not-loaded-not-hashed = its name is not the SHA-256 of its content, which Add font file… gives every project font
 project-fonts-not-loaded-family-absent = the font inside does not contain the family { $family } the project lists for it, so that name is not registered
 # Block diagram from the sheet hierarchy (#2968), said in Messages. $path is
 # the .snxblk file, $blocks and $connections what it holds, $changes how many

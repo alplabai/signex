@@ -14,7 +14,7 @@ fn dirty_app_in(dir: &std::path::Path) -> (Signex, std::path::PathBuf) {
 fn new_project_and_open_ask_for_a_file_and_move_nothing() {
     for path in [
         "File/New Project",
-        "File/Open...",
+        "File/Open…",
         "File/Import/Altium Project...",
     ] {
         let mut app = one_symbol_selected();
@@ -96,14 +96,14 @@ fn close_project_closes_the_active_project() {
 
 #[test]
 fn project_options_opens_the_project_tab_and_is_greyed_without_a_project() {
-    assert!(!row_is_live(&bare_app(), "Project/Project Options..."));
+    assert!(!row_is_live(&bare_app(), "Project/Project Options…"));
     let mut app = one_symbol_selected();
     open_project(&mut app, "P.snxprj");
     // The fixture sheet lives outside the project folder; with no active path
     // the command falls back to the active project, as it does for a project tab.
     app.document_state.active_path = None;
     let tabs = app.document_state.tabs.len();
-    let _ = click(&mut app, "Project/Project Options...");
+    let _ = click(&mut app, "Project/Project Options…");
     assert_eq!(app.document_state.tabs.len(), tabs + 1, "no Project tab");
 }
 
@@ -142,7 +142,7 @@ fn save_as_asks_where_to_save_and_writes_nothing() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, path) = dirty_app_in(dir.path());
     let before = probe(&app);
-    let task = click(&mut app, "File/Save As...");
+    let task = click(&mut app, "File/Save As…");
     assert!(has_work(&task), "no dialog");
     assert!(!path.exists());
     assert_eq!(probe(&app), before);
@@ -162,11 +162,11 @@ fn save_all_writes_every_dirty_document() {
 fn library_rows_open_the_library_dialog_and_the_part_picker() {
     let mut app = one_symbol_selected();
     let before = probe(&app);
-    let task = click(&mut app, "File/Library/Open Library...");
+    let task = click(&mut app, "File/Library/Open Library…");
     assert!(has_work(&task), "no dialog");
     assert_eq!(probe(&app), before);
 
-    let _ = click(&mut app, "File/Library/Place Component...");
+    let _ = click(&mut app, "File/Library/Place Component…");
     assert_eq!(
         probe(&app),
         Probe {
@@ -178,7 +178,7 @@ fn library_rows_open_the_library_dialog_and_the_part_picker() {
 
 #[test]
 fn print_and_export_pdf_open_the_print_preview() {
-    for path in ["File/Print...", "File/Export/PDF…"] {
+    for path in ["File/Print…", "File/Export/PDF…"] {
         let mut app = one_symbol_selected();
         let before = probe(&app);
         let _ = click(&mut app, path);
@@ -197,7 +197,7 @@ fn print_and_export_pdf_open_the_print_preview() {
 fn export_netlist_asks_where_to_save() {
     let mut app = one_symbol_selected();
     let before = probe(&app);
-    let task = click(&mut app, "Tools/Reports/Netlist (.NET)...");
+    let task = click(&mut app, "Tools/Reports/Netlist (.NET)…");
     assert!(has_work(&task), "no dialog");
     assert_eq!(probe(&app), before);
 }
@@ -327,21 +327,21 @@ fn rows_without_a_document_are_greyed() {
         "File/Close Document",
         "Project/Close Project",
         "File/Save",
-        "File/Save As...",
+        "File/Save As…",
         "File/Save All",
-        "File/Library/Place Component...",
+        "File/Library/Place Component…",
         "File/Export/PDF…",
-        "Tools/Reports/Netlist (.NET)...",
+        "Tools/Reports/Netlist (.NET)…",
         "Tools/Reports/Bill of Materials…",
         "Tools/Reports/ERC Report…",
-        "File/Print...",
+        "File/Print…",
     ] {
         assert!(!row_is_live(&app, path), "{path} is live with no document");
     }
     for path in [
         "File/New Project",
-        "File/Open...",
-        "File/Library/Open Library...",
+        "File/Open…",
+        "File/Library/Open Library…",
         "File/Import/Altium Project...",
         "File/Exit",
     ] {

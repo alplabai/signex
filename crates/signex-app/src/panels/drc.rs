@@ -261,10 +261,10 @@ mod tests {
         // and pressing it sends nothing.
         let busy = context(true);
         let busy_texts = texts(&busy);
-        assert!(busy_texts.iter().any(|t| t == "Checking the board..."));
+        assert!(busy_texts.iter().any(|t| t == "Checking the board…"));
         assert!(busy_texts.iter().all(|t| t != "Run DRC"), "{busy_texts:?}");
         let busy_section = super::super::drc_results::view(&busy);
-        assert!(messages_on_click(busy_section, window, "Checking the board...").is_empty());
+        assert!(messages_on_click(busy_section, window, "Checking the board…").is_empty());
     }
 
     /// #3057 (mockup row 87): the Run DRC label is in the middle of its

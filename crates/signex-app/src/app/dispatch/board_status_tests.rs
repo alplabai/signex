@@ -661,8 +661,8 @@ fn the_layer_dropdown_lists_the_sets_and_a_pick_shows_the_set() {
     for label in [
         "All Layers",
         "Signal Layers",
-        "Save current as set...",
-        "Manage sets...",
+        "Save current as set…",
+        "Manage sets…",
     ] {
         assert!(texts.iter().any(|t| t.text == label), "{label}");
     }
@@ -743,7 +743,7 @@ fn the_layer_dropdown_stays_inside_a_short_window() {
 fn save_from_the_layer_dropdown_opens_the_naming_card() {
     let (mut app, _path, main) = app_with_board();
     open_dropdown(&mut app, main);
-    for message in dropdown_row_click(&app, main, "Save current as set...") {
+    for message in dropdown_row_click(&app, main, "Save current as set…") {
         let _ = app.update(message);
     }
     let menu = app
