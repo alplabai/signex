@@ -17,11 +17,11 @@ use signex_widgets::enable_section::EnableSection;
 use signex_widgets::{CheckboxLabel as _, Label, checkbox, text};
 
 use super::drawing::pad as drawing;
-use super::linked::{Segment, segments};
+use super::linked::{Segment, mm_point, segments, unit, with_unit};
 use super::mask::{greyed_unless, subhead};
 use super::rows::{
-    Look, Section, dropdown, field, fixed_mm, labelled, mm_field, net_row, pair, stack, sunken_box,
-    sunken_ink, sunken_value, with_tip,
+    Look, Section, dropdown, field, fixed_degrees, fixed_mm, labelled, mm_field, net_row, stack,
+    sunken_box, sunken_ink, sunken_value, with_tip,
 };
 use super::stack_rows::{illustration, linked, mode_tiles, rows_column, unstored, unstored_row};
 use super::{
@@ -89,20 +89,20 @@ fn properties<'a>(look: Look<'a>, f: &'a PadFacts) -> Option<Element<'a, PanelMs
         labelled(
             look,
             ids::PCB_PRIM_POSITION,
-            pair(
-                mm_field(common, F::X, f.x, look),
-                mm_field(common, F::Y, f.y, look),
-            ),
+            mm_point(look, common, (F::X, F::Y), (f.x, f.y)),
         ),
     );
-    let degrees = f.rotation.map(format_number);
+    let degrees = f.rotation.map(fixed_degrees);
     s.push(
         common,
         ids::PCB_PRIM_ROTATION,
         labelled(
             look,
             ids::PCB_PRIM_ROTATION,
-            field(common, F::Rotation, degrees, None, look),
+            with_unit(
+                field(common, F::Rotation, degrees, None, look),
+                unit(look, ids::PCB_PRIM_UNIT_DEGREES),
+            ),
         ),
     );
     s.finish()

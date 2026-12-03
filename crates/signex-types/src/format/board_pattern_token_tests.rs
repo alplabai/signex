@@ -255,3 +255,29 @@ fn a_build_that_knows_only_1_7_opens_a_patterned_board_read_only() {
     assert!(one_seven.refuse_save(token).is_err(), "{token}");
     assert!(!SNXPCB_VERSION.is_newer_minor(token), "this build reads it");
 }
+
+/// Mockup row 221: a counter-clockwise sweep writes `snxpcb/1.18` and
+/// round-trips; going back to another sweep writes the lower token again,
+/// and a build that knows up to 1.17 opens the board read-only.
+#[test]
+fn a_counter_clockwise_sweep_writes_1_18_and_a_1_17_build_opens_it_read_only() {
+    let board = board_without_targets(|id| swept(id, GridSweep::CounterClockwise));
+    let text = write(&board);
+    assert_eq!(token_of(&text), SNXPCB_FORMAT_V1_18, "{text}");
+    let back = SnxPcb::parse(&text).expect("parse");
+    assert!(!back.is_from_newer_minor(), "this build edits it");
+    assert_eq!(back.board.sketch, board.sketch, "the sweep round-trips");
+
+    let up_to_1_17 = FormatVersion {
+        current: SNXPCB_FORMAT_V1_17,
+        readable: &SNXPCB_VERSION.readable[..SNXPCB_VERSION.readable.len() - 1],
+        ..SNXPCB_VERSION
+    };
+    assert!(up_to_1_17.is_newer_minor(SNXPCB_FORMAT_V1_18));
+    assert!(up_to_1_17.refuse_save(SNXPCB_FORMAT_V1_18).is_err());
+
+    let down = board_without_targets(|id| swept(id, GridSweep::DownThenUp));
+    assert_eq!(token_of(&write(&down)), SNXPCB_FORMAT_V1_8);
+    let plain = board_without_targets(|id| swept(id, GridSweep::RowByRow));
+    assert_eq!(token_of(&write(&plain)), SNXPCB_FORMAT_V1);
+}

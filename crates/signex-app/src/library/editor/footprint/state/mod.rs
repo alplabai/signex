@@ -59,7 +59,7 @@ pub use board_backdrop::{BackdropTrack, BoardBackdrop};
 pub use board_checks::{CheckLine, CheckStatus, check_lines, check_lines_against};
 pub use context_menu::{
     FootprintContextAction, FootprintContextMenuState, FootprintContextSubmenu,
-    FootprintContextTarget, PadClipboardOp,
+    FootprintContextTarget, PadClipboardOp, PatternInstance,
 };
 pub use grid_manager::GridManagerView;
 pub use mode::{EditorMode, FpActiveBarMenu, PadStackTab};
@@ -276,6 +276,9 @@ pub struct FootprintEditorState {
     pub selection_mode_2d: FpSelectionMode,
     /// v0.18.13 — active sub-tab in the Snap Options section.
     pub snap_subtab: SnapSubTab,
+    /// The Properties page picked for this editor tab; `None` until one is
+    /// (the page then follows the editor mode).
+    pub props_page: Option<crate::panels::FootprintPropsPage>,
     /// v0.18.13 — Snapping 3-state.
     pub snapping_mode: SnappingMode,
     /// v0.13 — Open active-bar dropdown menu. `None` = no menu open.
@@ -452,6 +455,7 @@ impl FootprintEditorState {
             selection_filter: SelectionFilter::default(),
             selection_mode_2d: FpSelectionMode::default(),
             snap_subtab: SnapSubTab::default(),
+            props_page: None,
             snapping_mode: SnappingMode::default(),
             active_bar_menu: None,
             pad_stack_tab: PadStackTab::default(),

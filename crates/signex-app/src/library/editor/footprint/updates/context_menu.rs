@@ -34,7 +34,7 @@ fn show(
     // pad) without losing prior selection on bare-canvas
     // right-click.
     match target {
-        FootprintContextTarget::Pad(idx) => {
+        FootprintContextTarget::Pad(idx) | FootprintContextTarget::PatternPad { pad: idx, .. } => {
             if editor.gui.state.selected_pad != Some(idx) {
                 editor.gui.state.selected_pad = Some(idx);
                 // #146 — a context click that changes the primary
@@ -58,7 +58,7 @@ fn show(
                 editor.gui.canvas_cache.clear();
             }
         }
-        FootprintContextTarget::Empty => {}
+        FootprintContextTarget::Empty | FootprintContextTarget::PatternSlot(_) => {}
     }
     editor.gui.state.context_menu = Some(
         crate::library::editor::footprint::state::FootprintContextMenuState {
@@ -138,7 +138,7 @@ fn run_action(
         }
         // The dispatcher opens the step list, shows the Properties panel or
         // runs the clipboard op before routing here.
-        Act::OpenGridPicker | Act::OpenProperties | Act::Clipboard(_) => {
+        Act::OpenGridPicker | Act::OpenProperties | Act::Clipboard(_) | Act::ToggleInstance(_) => {
             editor.gui.state.context_menu = None;
         }
         Act::OnSelection(_) => {

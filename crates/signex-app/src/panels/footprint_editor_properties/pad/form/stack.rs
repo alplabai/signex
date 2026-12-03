@@ -5,11 +5,11 @@
 //! per-layer modes show the copper table. A non-plated hole has no copper,
 //! so no section.
 
-use iced::widget::{Column, Space, container};
+use iced::widget::{Column, Space, column, container};
 use iced::{Element, Length, Widget as _};
 use signex_i18n::{MessageId, UserText, ids, t};
 use signex_types::pcb_layer::CopperLayer;
-use signex_widgets::{Label, raw, segmented};
+use signex_widgets::{Label, raw, segmented, text};
 
 use super::super::super::super::{PadShapeParamSummary, PanelMsg};
 use super::super::super::body::{caption, ghost};
@@ -221,7 +221,30 @@ fn push_shape_and_size<'a>(
     ))
 }
 
-/// The shape and size of a custom pad (mockup row 219): read-only, with Edit
+/// The width and height of a custom pad's outline, mm: its polygon's bounding
+/// box, else the pad's stored size.
+pub(in crate::panels::footprint_editor_properties) fn bounds_mm(
+    v: &super::PadFormValues,
+) -> (f64, f64) {
+    let signex_library::PadShape::Custom(polygon) = &v.shape else {
+        return (v.size_x_mm, v.size_y_mm);
+    };
+    if polygon.points.len() < 3 {
+        return (v.size_x_mm, v.size_y_mm);
+    }
+    let span = |axis: usize| {
+        let (lo, hi) = polygon
+            .points
+            .iter()
+            .fold((f64::MAX, f64::MIN), |(lo, hi), p| {
+                (lo.min(p[axis]), hi.max(p[axis]))
+            });
+        hi - lo
+    };
+    (span(0), span(1))
+}
+
+/// The shape and bounds of a custom pad (mockup row 219): read-only, with Edit
 /// in sketch ▸ to the profile that is the pad's outline. Its other fields
 /// edit as for any pad and keep the outline.
 fn push_custom_shape<'a>(
@@ -236,10 +259,32 @@ fn push_custom_shape<'a>(
         fw,
         muted,
     ));
-    let cell = |mm: f64| read_only_cell(UserText::new(fixed(mm, 3)), tokens);
+    // The profile that outlines the pad, named by its pad and edge count.
+    if let Some(source) = v.sketch_source.filter(|source| source.edges > 0) {
+        col = col.push(labelled_row(
+            t!(i18n, ids::EDITORS_FP_PAD_DRIVEN_SOURCE),
+            read_only_cell(
+                t!(i18n, ids::EDITORS_PAD_SOURCE_PROFILE,
+                    "number" => v.designator.as_str(), "edges" => source.edges),
+                tokens,
+            ),
+            fw,
+            muted,
+        ));
+    }
+    // The outline's bounding box, not a size to type: Size X / Y would read
+    // as an editable rectangle.
+    let (w, h) = bounds_mm(v);
+    let bounds = format!("{} × {} mm", fixed(w, 3), fixed(h, 3));
+    let tag = text(t!(i18n, ids::EDITORS_PAD_BOUNDS_FROM_SKETCH))
+        .size(crate::styles::TypeScale::DEFAULT.caption)
+        .color(muted)
+        .wrapping(iced::widget::text::Wrapping::None);
     col = col.push(labelled_row(
-        t!(i18n, ids::EDITORS_FP_PAD_SIZE),
-        pair(cell(v.size_x_mm), cell(v.size_y_mm)),
+        t!(i18n, ids::EDITORS_PAD_BOUNDS),
+        column![read_only_cell(UserText::new(bounds), tokens), tag]
+            .spacing(SP.xs)
+            .boxed(),
         fw,
         muted,
     ));

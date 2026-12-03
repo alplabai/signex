@@ -28,8 +28,19 @@ pub(super) fn view_pad_stack_check<'a>(
     fp: &'a FootprintEditorPanelContext,
     i18n: &I18n,
 ) -> Column<Element<'a, PanelMsg>> {
+    match card(fp, i18n) {
+        Some(card) => col.push(card),
+        None => col,
+    }
+}
+
+/// The card in its padded slot, or `None` when nothing is reported.
+pub(super) fn card<'a>(
+    fp: &'a FootprintEditorPanelContext,
+    i18n: &I18n,
+) -> Option<Element<'a, PanelMsg>> {
     if fp.legacy_pad_stack_offer.is_none() && fp.paste_disabled_smd_pads.is_empty() {
-        return col;
+        return None;
     }
     let bold = iced::Font {
         weight: iced::font::Weight::Semibold,
@@ -48,22 +59,27 @@ pub(super) fn view_pad_stack_check<'a>(
                 .size(TS.caption)
                 .boxed(),
         );
+        // Restore is a long sentence: it takes its own full-width row and may
+        // wrap inside it; Fix and Keep as is stay short, one line each.
+        body = body.push(action_button(
+            t!(i18n, ids::EDITORS_FP_PROPS_PAD_STACK_RESTORE, "count" => n),
+            PanelMsg::FpEditorRestorePadStackDefaults,
+            false,
+            true,
+        ));
         body = body.push(
             row![
                 action_button(
                     t!(i18n, ids::EDITORS_FP_PROPS_PAD_STACK_FIX),
                     PanelMsg::FpEditorFixPadStack,
                     false,
-                ),
-                action_button(
-                    t!(i18n, ids::EDITORS_FP_PROPS_PAD_STACK_RESTORE, "count" => n),
-                    PanelMsg::FpEditorRestorePadStackDefaults,
                     false,
                 ),
                 action_button(
                     t!(i18n, ids::EDITORS_FP_PROPS_PAD_STACK_KEEP),
                     PanelMsg::FpEditorDismissPadStackOffer,
                     true,
+                    false,
                 ),
             ]
             .spacing(SP.s)
@@ -100,6 +116,7 @@ pub(super) fn view_pad_stack_check<'a>(
             t!(i18n, ids::EDITORS_FP_PROPS_PAD_STACK_FIX),
             PanelMsg::FpEditorFixPadStack,
             false,
+            false,
         ));
     }
     let card = container(body)
@@ -120,7 +137,7 @@ pub(super) fn view_pad_stack_check<'a>(
                 ..container::Style::default()
             }
         });
-    col.push(
+    Some(
         container(card)
             .padding([SP.s, SP.m])
             .width(Length::Fill)
@@ -135,8 +152,22 @@ fn warning_ink(theme: &Theme) -> Color {
 }
 
 /// A small card action: outlined, or quiet (no outline) for "Keep as is".
-fn action_button<'a>(label: Localized, msg: PanelMsg, quiet: bool) -> Element<'a, PanelMsg> {
-    button(text(label).size(TS.caption))
+/// A short label stays on one line; a `wide` one fills the card's width and
+/// may wrap inside it.
+fn action_button<'a>(
+    label: Localized,
+    msg: PanelMsg,
+    quiet: bool,
+    wide: bool,
+) -> Element<'a, PanelMsg> {
+    let label = text(label).size(TS.caption);
+    let label = if wide {
+        label
+    } else {
+        label.wrapping(iced::widget::text::Wrapping::None)
+    };
+    button(label)
+        .width(if wide { Length::Fill } else { Length::Shrink })
         .padding([SP.xs, SP.m])
         .on_press(msg)
         .style(move |theme: &Theme, status: button::Status| {

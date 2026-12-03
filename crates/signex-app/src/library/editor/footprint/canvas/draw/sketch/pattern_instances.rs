@@ -107,17 +107,21 @@ struct InstanceCircle {
     suppressed: bool,
 }
 
+/// The radius a suppressed pad slot draws and is hit at, mm: the bake leaves
+/// no pad there to show its size.
+pub(in crate::library::editor::footprint::canvas) const PAD_GHOST_RADIUS_MM: f64 = 0.3;
+
 /// Every further instance a pattern of a Circle source places, suppressed
-/// ones included; the source itself is left out. Empty for any other
-/// source (a pad pattern draws as baked pads).
+/// ones included; the source itself is left out. Any other source (a pad
+/// pattern draws as baked pads) gives its suppressed slots only, so a
+/// right-click can find them to restore.
 fn instance_slots(found: &SourceSlots) -> Vec<InstanceCircle> {
-    let Some(radius) = found.radius else {
-        return Vec::new();
-    };
+    let radius = found.radius.unwrap_or(PAD_GHOST_RADIUS_MM);
     found
         .slots
         .iter()
         .filter(|slot| (slot.i, slot.j) != (0, 0))
+        .filter(|slot| found.radius.is_some() || slot.suppressed)
         .map(|slot| InstanceCircle {
             at: slot.at,
             radius,

@@ -46,6 +46,9 @@ mod suppressed_section;
 mod conflict_count_tests;
 #[cfg(test)]
 mod header_tests;
+// A custom pad's Properties: Source, Bounds, the Custom pill, the outline (mockup row 219).
+#[cfg(test)]
+mod custom_pad_tests;
 
 /// The Properties panel of the active footprint editor. Pads mode with a
 /// pad selected (outside placement), or a placement running, shows the pad

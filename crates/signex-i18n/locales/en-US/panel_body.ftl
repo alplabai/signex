@@ -212,6 +212,20 @@ panels-snippets-foot = { $count ->
         [one] { $count } snippet
        *[other] { $count } snippets
     }
+# The foot's right side: which folders the snippets come from. $project and
+# $library are 1 when that scope lists a snippet, else 0.
+panels-snippets-foot-sources = { $project ->
+        [1] { $library ->
+            [1] project + 1 library
+           *[other] project
+        }
+       *[other] { $library ->
+            [1] 1 library
+           *[other] {""}
+        }
+    }
+# The tooltip of the title-bar button that folds every group.
+panels-snippets-collapse-all = Collapse all
 panels-snippets-empty-title = No snippets yet
 panels-snippets-empty-body = Save a selection as a snippet (Edit ▸ Save as Snippet)
 # $filter is the search text.

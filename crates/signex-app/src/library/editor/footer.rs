@@ -16,6 +16,9 @@ use crate::library::edit_locks::Block;
 use crate::library::messages::{EditorMsg, LibraryMessage};
 use crate::library::state::{EditorAddress, RowEditor};
 
+/// The width, in body text heights, the unparsed-field tooltip wraps at.
+const TIP_WIDTH_EMS: f32 = 30.0;
+
 /// What each footer action does now: `None` leaves the button disabled.
 #[derive(Debug, Clone)]
 pub(super) struct FooterActions {
@@ -159,18 +162,31 @@ fn editable_line<'a>(
     // The inline error sits under the field; this is the one-line
     // summary.
     if let Some((field, why)) = state.first_unparsed_field() {
-        // Clipped to the room left, so a long reason never pushes Save out.
-        let summary = text(t!(
-            i18n,
-            ids::EDITORS_COMPONENT_FOOTER_UNPARSED,
-            "count" => state.gui.params_error.len(),
-            "field" => field,
-            "reason" => why
-        ))
-        .size(TS.caption)
-        .color(theme_ext::error_color(tokens))
-        .wrapping(iced::widget::text::Wrapping::None);
-        line = line.push(container(summary).width(Length::Fill).clip(true).boxed());
+        let words = || {
+            t!(
+                i18n,
+                ids::EDITORS_COMPONENT_FOOTER_UNPARSED,
+                "count" => state.gui.params_error.len(),
+                "field" => field,
+                "reason" => why
+            )
+        };
+        // One line in the room left, ending in an ellipsis, so a long reason
+        // never pushes Save out nor is cut mid-word; the tooltip has it all.
+        let summary = text(words())
+            .size(TS.caption)
+            .color(theme_ext::error_color(tokens))
+            .wrapping(iced::widget::text::Wrapping::None)
+            .ellipsis(iced::widget::text::Ellipsis::End);
+        let summary = tooltip(
+            container(summary).width(Length::Fill).clip(true),
+            container(text(words()).size(TS.caption))
+                .width(Length::Fixed(TS.body * TIP_WIDTH_EMS))
+                .padding([SP.xs, SP.s])
+                .style(crate::styles::context_menu(tokens)),
+            iced::widget::tooltip::Position::Top,
+        );
+        line = line.push(container(summary).width(Length::Fill).boxed());
     }
     line = line
         .push(Space::new().width(Length::Fill).boxed())
@@ -356,6 +372,50 @@ mod tests {
                 found.bounds.x + found.bounds.width <= width,
                 "{label:?} at {:?} in {width}",
                 found.bounds
+            );
+        }
+    }
+
+    /// #3464: a long unparsed-field summary keeps to the room left of the
+    /// Ctrl+S hint (it ends in an ellipsis there, never cut mid-word) and a
+    /// hover shows the whole reason, in Graphite Light and Dark.
+    #[test]
+    fn a_long_unparsed_summary_keeps_its_room_and_hovers_in_full() {
+        use signex_types::theme::{ThemeId, theme_tokens};
+        let reason = "\"4k7\" contains letters; type only the number, no unit".repeat(3);
+        for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let (mut state, address) = editor();
+            state
+                .gui
+                .params_error
+                .insert("value".into(), reason.clone());
+            let tokens = theme_tokens(theme);
+            let i18n = I18n::en_us();
+            let width = super::super::MIN_EDITOR_W;
+            let window = iced::Size::new(width, 80.0);
+            let full = t!(
+                i18n,
+                ids::EDITORS_COMPONENT_FOOTER_UNPARSED,
+                "count" => 1usize,
+                "field" => "value",
+                "reason" => reason.as_str()
+            )
+            .to_string();
+            let build = || view(state.editor(), &tokens, &i18n, &address, false, None);
+            let texts = crate::layout_probe::lay_out_texts(build(), window);
+            let summary = crate::layout_probe::find(&texts, &full).bounds;
+            let hint = t!(i18n, ids::EDITORS_COMPONENT_SAVE_SHORTCUT).to_string();
+            let hint = crate::layout_probe::find(&texts, &hint).bounds;
+            assert!(
+                summary.x + summary.width <= hint.x,
+                "{theme:?}: summary {summary:?} stays left of the hint {hint:?}"
+            );
+            let at = iced::Point::new(summary.x + summary.width / 2.0, summary.y + 2.0);
+            let probes = crate::layout_probe::probe_points(build(), window, &[at]);
+            assert!(
+                probes[0].tips.contains(&full),
+                "{theme:?}: tooltip {:?}",
+                probes[0].tips
             );
         }
     }

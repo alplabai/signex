@@ -246,6 +246,7 @@ impl PanelMsg {
             | Self::FpEditorToggleSelectionFilter { .. }
             | Self::FpEditorOpenSelectionFilterCustom { .. }
             | Self::FpEditorSetSnapSubTab { .. }
+            | Self::FpEditorSetPropsPage { .. }
             | Self::FpEditorSetSnappingMode { .. }
             | Self::FpEditorGrid { .. }
             | Self::FpEditorSetSilkText { .. }
