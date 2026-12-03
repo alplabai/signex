@@ -181,6 +181,7 @@ fn a_class_only_apply_lists_its_class_and_takes_no_pad_lock() {
             ..NetRules::default()
         },
         show_on_flag: false,
+        display: Default::default(),
     });
     let mut app = fixture(tmp.path(), sheet);
     let before = revision(&app, tmp.path());

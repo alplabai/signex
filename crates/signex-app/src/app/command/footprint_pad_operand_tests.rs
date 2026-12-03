@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 use signex_i18n::RenderTranslatable;
 
 use super::{CommandArgs, CommandOutcome};
-use crate::app::{FootprintDocument, Message, Signex};
+use crate::app::{FootprintContent, FootprintDocument, Message, Signex};
 use crate::keymap::AppCommandId;
-use crate::library::editor::footprint::{AlignOp, FootprintContent};
+use crate::library::editor::footprint::AlignOp;
 use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
 
 /// Pads 1, 2 and 3 at (0, 0), (4, 6) and (10, 2).

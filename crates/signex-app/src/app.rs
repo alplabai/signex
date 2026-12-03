@@ -162,18 +162,20 @@ mod draft_save_point_tests;
 #[cfg(test)]
 mod footprint_content_tests;
 pub(crate) mod footprint_draft;
+#[cfg(test)]
+pub(crate) mod footprint_fixture_tests;
 mod footprint_history;
 pub(crate) mod footprint_pad;
 #[cfg(test)]
 mod footprint_paths_tests;
 mod footprint_provenance;
 #[cfg(test)]
+mod footprint_save_sync_tests;
+#[cfg(test)]
 mod footprint_selection_undo_tests;
 pub(crate) mod footprint_solve;
 #[cfg(test)]
 mod footprint_split_tests;
-#[cfg(test)]
-pub(crate) mod footprint_test_support;
 pub(crate) mod stitched_netlist;
 mod symbol_draft;
 mod symbol_history;

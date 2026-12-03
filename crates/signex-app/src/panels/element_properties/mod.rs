@@ -70,6 +70,8 @@ pub use image::{ImagePanelField, ImagePanelState};
 mod blanket;
 // #2664: a Net Blanket's board pour.
 mod blanket_pour;
+// #3397: a directive's Display row.
+mod directive_display;
 #[cfg(test)]
 mod net_directive_tests;
 mod net_parameters;

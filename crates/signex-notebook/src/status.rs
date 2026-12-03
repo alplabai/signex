@@ -20,8 +20,31 @@ pub struct BlockCounts {
     pub measurements: usize,
     pub issues: usize,
     pub decisions: usize,
-    /// The Issue blocks whose status is `open`, as their badge reads them.
+    pub bugs: usize,
+    pub hazards: usize,
+    pub warnings: usize,
+    /// The Issue, Bug and Warning blocks whose status is `open`: the
+    /// blocks a badge card reads as an open issue (`BadgeTone::OpenIssue`).
     pub open_issues: usize,
+    /// The Hazard blocks whose status is `open` (the safety-yellow flag).
+    pub open_hazards: usize,
+}
+
+impl BlockCounts {
+    /// The count of blocks of `kind`; a new kind fails to compile here
+    /// until it has one.
+    fn of_kind(&mut self, kind: AnnotationKind) -> &mut usize {
+        match kind {
+            AnnotationKind::Note => &mut self.notes,
+            AnnotationKind::Calculation => &mut self.calculations,
+            AnnotationKind::Measurement => &mut self.measurements,
+            AnnotationKind::Issue => &mut self.issues,
+            AnnotationKind::Decision => &mut self.decisions,
+            AnnotationKind::Bug => &mut self.bugs,
+            AnnotationKind::Hazard => &mut self.hazards,
+            AnnotationKind::Warning => &mut self.warnings,
+        }
+    }
 }
 
 /// One compile of a notebook, as the status bar and the CLI report it.
@@ -47,14 +70,9 @@ impl NotebookStatus {
         let outline = outline(sources);
         let mut blocks = BlockCounts::default();
         for block in &outline.blocks {
-            let count = match block.kind {
-                "note" => &mut blocks.notes,
-                "calculation" => &mut blocks.calculations,
-                "measurement" => &mut blocks.measurements,
-                "issue" => &mut blocks.issues,
-                _ => &mut blocks.decisions,
-            };
-            *count += 1;
+            if let Some(kind) = AnnotationKind::parse(block.kind) {
+                *blocks.of_kind(kind) += 1;
+            }
         }
         let mut references: Vec<Reference> = Vec::new();
         for path in sources.paths() {
@@ -64,13 +82,21 @@ impl NotebookStatus {
                     references.push(reference);
                 }
             }
-            blocks.open_issues += scan(&text)
-                .0
-                .iter()
-                .filter(|block| {
-                    block.kind == AnnotationKind::Issue && block.status == Some(Status::Open)
-                })
-                .count();
+            for block in &scan(&text).0 {
+                if block.status != Some(Status::Open) {
+                    continue;
+                }
+                match block.kind {
+                    AnnotationKind::Issue | AnnotationKind::Bug | AnnotationKind::Warning => {
+                        blocks.open_issues += 1;
+                    }
+                    AnnotationKind::Hazard => blocks.open_hazards += 1,
+                    AnnotationKind::Note
+                    | AnnotationKind::Calculation
+                    | AnnotationKind::Measurement
+                    | AnnotationKind::Decision => {}
+                }
+            }
         }
         let count = |severity| {
             compilation
@@ -159,8 +185,36 @@ mod tests {
                 measurements: 1,
                 issues: 1,
                 decisions: 0,
+                bugs: 0,
+                hazards: 0,
+                warnings: 0,
                 open_issues: 0,
+                open_hazards: 0,
             }
+        );
+    }
+
+    #[test]
+    fn bugs_hazards_and_warnings_are_counted_and_open_ones_read_as_their_badge() {
+        let text = NOTEBOOK.replace(
+            "#issue(id: \"ISS-001\", title: [Droop])[x]\n",
+            "#issue(id: \"ISS-001\", title: [Droop], status: \"open\")[x]\n\
+             #bug(id: \"BUG-001\", title: [Swapped pins], status: \"open\")[x]\n\
+             #bug(id: \"BUG-002\", title: [Footprint], status: \"fixed\")[x]\n\
+             #hazard(id: \"HAZ-001\", title: [No fuse], status: \"open\")[x]\n\
+             #hazard(id: \"HAZ-002\", title: [Hot], status: \"mitigated\")[x]\n\
+             #warning(id: \"WARN-001\", title: [Derating], status: \"open\")[x]\n\
+             #warning(id: \"WARN-002\", title: [Margin], status: \"accepted\")[x]\n",
+        );
+        let blocks = status(&text).blocks;
+        assert_eq!(
+            (blocks.issues, blocks.bugs, blocks.hazards, blocks.warnings),
+            (1, 2, 2, 2)
+        );
+        assert_eq!(
+            (blocks.open_issues, blocks.open_hazards),
+            (3, 1),
+            "an open issue, bug or warning reads amber; an open hazard on its own"
         );
     }
 

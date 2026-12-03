@@ -45,5 +45,15 @@ pub fn new_block_source(id: &BlockId, today: IsoDate) -> String {
             "{head}{}{date}  chosen: [],\n  alternatives: (),\n)[\n  \n]",
             status(Status::Proposed)
         ),
+        AnnotationKind::Bug => format!("{head}{}{date})[\n  \n]", status(Status::Open)),
+        AnnotationKind::Hazard => {
+            format!(
+                "{head}{}{date}  risk: [],\n  mitigation: [],\n)[\n  \n]",
+                status(Status::Open)
+            )
+        }
+        AnnotationKind::Warning => {
+            format!("{head}{}{date}  rule: [],\n)[\n  \n]", status(Status::Open))
+        }
     }
 }

@@ -226,6 +226,9 @@ impl SvgRenderContext {
         let harness_start = elements.len();
         super::harness::push_harness(&mut elements, &sheet.schematic, &xform, palette, opts);
         layers.mark(PdfLayer::SignalHarnesses, harness_start..elements.len());
+        // Directives go over the wires and under the dots, so a Tag or Glyph
+        // plate never covers a stem's junction dot (DECISIONS 2026-11-21).
+        super::directives::push_directives(&mut elements, &sheet.schematic, &xform, palette, opts);
         let junctions_start = elements.len();
 
         let from_wires = signex_types::schematic::junction_wire_colors(&sheet.schematic, |wire| {
@@ -273,7 +276,6 @@ impl SvgRenderContext {
                 );
             }
         }
-        super::directives::push_directives(&mut elements, &sheet.schematic, &xform, palette, opts);
 
         let document_family = sheet.schematic.font_family.as_deref();
         for label in &sheet.schematic.labels {

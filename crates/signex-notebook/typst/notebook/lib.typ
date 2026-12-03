@@ -110,11 +110,13 @@
 }
 
 // One function per kind, each with a typed id (NOTE-, CALC-, MEAS-, ISS-,
-// DEC-), printed as a review record; the earlier #annotation(kind: ...)
-// form; the verdict rule; the page block. See blocks.typ.
+// DEC-, BUG-, HAZ-, WARN-), printed as a review record; the earlier
+// #annotation(kind: ...) form; the verdict rule; the page block. See
+// blocks.typ.
 #import "blocks.typ": verdict, page-info
 #import "blocks.typ": note as _note, calculation as _calculation, issue as _issue
 #import "blocks.typ": decision as _decision, annotation as _annotation
+#import "blocks.typ": bug as _bug, hazard as _hazard, warning as _warning
 #import "blocks.typ": measurement as _record-measurement
 // Bench readings and attachments (mockup row 199): measure.typ.
 #import "measure.typ": attachment, measurement as _bench-measurement
@@ -125,6 +127,9 @@
 #let calculation = _shown("calculation", _calculation)
 #let issue = _shown("issue", _issue)
 #let decision = _shown("decision", _decision)
+#let bug = _shown("bug", _bug)
+#let hazard = _shown("hazard", _hazard)
+#let warning = _shown("warning", _warning)
 #let annotation(kind: "note", ..args) = if kind in _hidden-kinds { none } else {
   _annotation(kind: kind, ..args)
 }

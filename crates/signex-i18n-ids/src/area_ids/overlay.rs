@@ -9,6 +9,10 @@ define_ids! {
     OVERLAY_NET_CARD_CLASS = "overlay-net-card-class";
     OVERLAY_NET_CARD_MORE = "overlay-net-card-more";
     OVERLAY_NET_CARD_PIN_COUNT = "overlay-net-card-pin-count";
+    OVERLAY_NET_CARD_PAIR = "overlay-net-card-pair";
+    OVERLAY_NET_CARD_PAIR_UNNAMED = "overlay-net-card-pair-unnamed";
+    OVERLAY_NET_CARD_PARAMETERS = "overlay-net-card-parameters";
+    OVERLAY_NET_CARD_PARAMETERS_NO_CLASS = "overlay-net-card-parameters-no-class";
     OVERLAY_READ_ONLY_BADGE = "overlay-read-only-badge";
     OVERLAY_LOCKED_WINDOW_HINT = "overlay-locked-window-hint";
     OVERLAY_READ_ONLY_BADGE_TOOLTIP = "overlay-read-only-badge-tooltip";

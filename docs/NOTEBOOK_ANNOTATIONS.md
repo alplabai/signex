@@ -53,11 +53,19 @@ One Typst function per kind (mockup row 198, decided as drawn):
 #measurement(id: "MEAS-010", ...)
 #issue(id: "ISS-004", ...)[ body ]
 #decision(id: "DEC-002", ...)
+#bug(id: "BUG-003", ...)[ body ]
+#hazard(id: "HAZ-001", ...)[ body ]
+#warning(id: "WARN-002", ...)[ body ]
 ```
+
+Bug, Hazard and Warning (#3398, mockup rows 165 and 198) record a defect
+in the design data (a wrong footprint, a swapped pin), a risk to people or
+equipment (heat, high voltage, no fuse, creepage) and a margin or rule
+concern that is not a fault yet (derating).
 
 | Argument | Meaning |
 |---|---|
-| `id` | The typed id: the kind's prefix (`NOTE`, `CALC`, `MEAS`, `ISS`, `DEC`), a dash and a number (`MEAS-009`) or dotted numbers within a section (`CALC-2.1`). Reviews and the command line cite the block by it. |
+| `id` | The typed id: the kind's prefix (`NOTE`, `CALC`, `MEAS`, `ISS`, `DEC`, `BUG`, `HAZ`, `WARN`), a dash and a number (`MEAS-009`) or dotted numbers within a section (`CALC-2.1`). Reviews and the command line cite the block by it. |
 | `title` | The row's title, a string or content (`[Output voltage]`). Without it, the first text line of the body, cut at its first `:`, at most 60 characters. |
 | `status` | One of the kind's statuses (below). |
 | `date` | The day it was written (an Issue's raised date, a Decision's decided date), `YYYY-MM-DD`. Undated blocks sort last. |
@@ -86,6 +94,9 @@ required, and it has no id and no record fields.
 | Measurement | `planned`: Planned, `done`: Done |
 | Issue | `open`: Open, `resolved`: Resolved |
 | Decision | `proposed`: Proposed, `accepted`: Accepted, `superseded`: Superseded |
+| Bug | `open`: Open, `fixed`: Fixed |
+| Hazard | `open`: Open, `mitigated`: Mitigated |
+| Warning | `open`: Open, `accepted`: Accepted |
 
 ### References
 
@@ -117,6 +128,14 @@ page break. The fields each kind takes (`signex_notebook::Record`):
 | Measurement | `rows: ((net("VBUS"), 5.00, 5%, 4.78), ...)` (what, nominal, tolerance, measured; or what, `(max: ..)`, measured), or one row of `target`, `value` and `limit`; `unit`, `conditions`, `instrument`, `operator`, `requirement` |
 | Issue | `owner`, `severity` (`minor`, `major` or `critical`), `due` (a revision), `from` (the block that raised it), `requirement`, `closes` (what closes it, the footer) |
 | Decision | `owner`, `review`, `requirement`, `chosen`, `alternatives: ((option, why it was dropped), ...)`, `supersedes`, `approver` |
+| Bug | `owner`, `requirement` |
+| Hazard | `owner`, `risk`, `mitigation` (both printed in the footer), `requirement` |
+| Warning | `owner`, `rule` (the rule it breaks, printed in the footer), `requirement` |
+
+A Bug, Hazard or Warning block prints a small icon before its kind label,
+the kind's glyph on its colour, so it reads without colour: Bug teal,
+Hazard safety yellow with a dark glyph, edge and label (never Issue's red),
+Warning amber.
 
 `requirement` is one id or an array of them. A field the kind does not
 take, or a value it cannot use, is reported and ignored.
@@ -315,7 +334,8 @@ Design Notebook tab's toolbar (#3386), which runs the same menu message.
 
 - **Tools:** a search field (title, typed id, snippet and reference names,
   any case),
-  Refresh, one chip per kind with its count over all annotations, and the
+  Refresh, one chip per kind (the kind's icon on its colour box, its name
+  and its count over all annotations, #3398), and the
   Part, Status and Date fields. Part lists the parts the annotations name;
   Status lists the statuses they carry; Date offers Any date, Last 7 days
   (today and the six days before) and Last 30 days. A field with a value
@@ -403,51 +423,71 @@ The panel also lists the notes placed on the design itself (#2679, decision
 
 Kind colours: Note the secondary ink, Calculation the info blue,
 Measurement the success green, Issue the error red, Decision purple (Light
-`#7A3EA8`, Dark `#D2A8F0`); `signex_widgets::theme_ext::annotation_kind_colour`.
+`#7A3EA8`, Dark `#D2A8F0`), Bug teal (`#0F6B70`, `#7FD3D9`), Hazard safety
+yellow (`#E5B417`, `#F2C94C`) with a dark glyph and edge (`#15171A`,
+`#111214`), Warning the warning amber;
+`signex_widgets::theme_ext::annotation_kind_colour`. Every kind's icon is
+an SVG in `crates/signex-app/assets/icons/annotations/`, shown on the kind
+chips, the list rows, the badge card lines and the badges (#3398).
 
 ## Notebook badges
 
-A part or net the notebook writes about carries a Notebook badge on the
-schematic canvas (mockup row 197; the annotation flags of mockup row 165,
-renamed). The badges are on by default; View ▸ Notebook Badges (B in the
+A part or net the notebook writes about carries Notebook badges, its
+flags, on the schematic canvas (mockup rows 165 and 197). The badges are
+on by default; View ▸ Notebook Badges (B in the
 Signex Standard profile) hides or shows them on every sheet.
 
-- One badge per part and one on each label of a net. A badge is a pole with a notched pennant that holds how many blocks
-  name the part (or one of its pins) or the net. A block naming the part
-  twice (`#component("U1")` and `#pin("U1", "3")`) counts once, and so do
-  blocks under one id in several files; of those, the worst is the one the
-  badge shows (#3021, #3082). Worst runs failing, open issue, Warn or
-  unchecked measurement, passing measurement, the rest; a superseded
-  measurement ranks last, since `supersedes:` is marked first. So copies
-  mixing Warn and Pass keep the badge blue until every copy passes
-  (decision 2026-12-01). Power ports carry none.
-- Placement (#3210): a badge stands just outside a corner of its part's or
-  label's box, tried in the order top-right, top-left, bottom-right,
-  bottom-left. It takes the first corner where it covers no part (a part's
-  box holds its pins and pin names), no net label and no badge placed
-  before it; parts are placed before labels, each in sheet order. With no
-  free corner it stays at the top-right. The corners are chosen at the
-  size the badges have when the sheet's paper is fitted into a 1000 x 700 px
-  canvas, so they never change while panning or zooming, only when the
-  sheet changes; zoomed in a badge only gets smaller towards its corner,
-  so two badges that do not overlap there never do. Hover and click find
-  the badge where it is drawn.
-- The colour is the worst of those blocks: red for a failing measurement,
-  else amber for an open issue, else green when there are measurements and
-  every one passes, else blue (notes and calculations only). A measurement
-  goes by its verdict, not its status: a Pass verdict counts as passing
-  whether the block says `planned`, `done` or nothing; a Warn verdict, or a
-  measurement with no limit to judge it against (unchecked, the earlier
-  `#annotation(kind: "measurement")` form included), keeps the badge blue.
-  A measurement that a later one `supersedes:` stays on the badge and in
-  its card but no longer counts for the colour.
-- The pennant shows the block count in the count ink (white in Light, the
-  background colour in Dark), drawn after the pennant so the fill never
-  covers it.
-- Hovering a badge shows its card: the part or net with the block count,
-  what the colour says, and one line per block (kind, title, status,
-  date). Clicking a badge with the Select tool opens the notebook at its
-  first block.
+- One flag per block kind on each part and on each label of a net (Caner,
+  2026-12-02, #3398): a part with an Issue, a Bug and a Decision carries
+  three flags side by side, in the kind order of the panel's chips. A flag
+  is a pole with a notched pennant holding its kind's glyph; when the part
+  or net has more than one block of that kind, the count stands before the
+  glyph. A block naming the part twice (`#component("U1")` and
+  `#pin("U1", "3")`) counts once, and so do blocks under one id in several
+  files; of those, the worst is the one the flag shows (#3021, #3082).
+  Worst runs failing, open issue, Warn or unchecked measurement, passing
+  measurement, the rest; a superseded measurement ranks last, since
+  `supersedes:` is marked first. So copies mixing Warn and Pass keep the
+  Measurement flag blue until every copy passes (decision 2026-12-01).
+  Power ports carry none.
+- Placement (#3210): a part's or label's row of flags is placed as one
+  badge, just outside a corner of its box, tried in the order top-right,
+  top-left, bottom-right, bottom-left. It takes the first corner where it
+  covers no part (a part's box holds its pins and pin names), no net label
+  and no row placed before it; parts are placed before labels, each in
+  sheet order. With no free corner it stays at the top-right. The flags of
+  a row stand a 5 px gap apart. The corners are chosen at the size the
+  rows have when the sheet's paper is fitted into a 1000 x 700 px canvas,
+  so they never change while panning or zooming, only when the sheet
+  changes; zoomed in a row only gets smaller towards its corner, so two
+  rows that do not overlap there never do. Hover and click find the flag
+  where it is drawn.
+- Each flag takes its own colour from its kind's blocks alone; no ranking
+  across kinds picks one colour for the part. A flag is its kind's colour
+  (the chip colours above), except: a Measurement flag is red when a
+  reading fails and blue when no reading passes or fails; an Issue, Bug,
+  Hazard or Warning flag is blue when none of its blocks is open. A
+  measurement goes by its verdict, not its status: a Pass verdict counts
+  as passing whether the block says `planned`, `done` or nothing; a Warn
+  verdict, or a measurement with no limit to judge it against (unchecked,
+  the earlier `#annotation(kind: "measurement")` form included), keeps the
+  flag blue. A measurement that a later one `supersedes:` stays in the
+  count and the card but no longer counts for the colour. An open
+  Hazard's flag is safety yellow with its glyph, count and pennant edge
+  dark and its pole in the sheet's symbol ink from the canvas palette, so
+  it reads on a dark sheet.
+- The glyph and count are in the count ink (white in Light, the background
+  colour in Dark), drawn after the pennant so the fill never covers them.
+  From a two-digit count on, the pennant widens so the count and the glyph
+  stay clear of its notch; placement, hover and click use the widened
+  pennant.
+- Hovering a flag shows its part's or net's card: the part or net with
+  its block count, what the worst status of all its blocks says (an open
+  hazard, then a failing measurement, then an open issue, bug or warning),
+  and one line per block (the kind's icon in its colour, kind, title,
+  status, date). Clicking a flag with the Select tool opens the notebook
+  at the first block of the flag's kind; the banner then steps through all
+  the part's blocks from there.
 - A part is matched by the designator the canvas draws for it, so a sheet
   reused under several placements badges each placement's own parts.
 - The badges come from the last read, which runs whether or not the

@@ -621,7 +621,7 @@ impl FootprintEditorState {
     /// pad NOT in `old_links` — one that first appears from the sketch
     /// side (e.g. "Make Pad from Profile", which mints a `PadAttr`-
     /// carrying entity directly on the sketch and only reaches
-    /// `state.pads` after the next bake) — is relinked from the
+    /// `content.pads` after the next bake) — is relinked from the
     /// authoritative source: the sketch entity whose `PadAttr.number`
     /// matches. Without this fallback such a pad stays permanently
     /// `sketch_entity_id: None`, so a Pads-mode move can't mirror into
@@ -741,8 +741,8 @@ mod tests {
 
     /// A pad that first appears from the SKETCH side — "Make Pad from
     /// Profile" mints a centre Point carrying a `PadAttr` directly on the
-    /// sketch, and the pad only reaches `state.pads` after the next
-    /// bake. Its number never existed in the prior `state.pads`, so the
+    /// sketch, and the pad only reaches `content.pads` after the next
+    /// bake. Its number never existed in the prior `content.pads`, so the
     /// number-vs-old-pads relink misses and it would stay permanently
     /// unlinked (`sketch_entity_id: None`). An unlinked pad can't
     /// mirror a move into the sketch, so dragging it in Pads mode leaves
@@ -778,7 +778,7 @@ mod tests {
             ..Pad::default()
         });
 
-        // state.pads is empty — the pad first appears from the sketch.
+        // content.pads is empty — the pad first appears from the sketch.
         let mut s = FootprintEditorState::empty();
         let mut content = crate::library::editor::footprint::state::FootprintContent::empty();
         s.refresh_pads_from_primitive(&mut content, &fp);

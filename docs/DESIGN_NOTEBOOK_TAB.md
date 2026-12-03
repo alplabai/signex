@@ -28,7 +28,7 @@ preview, then the status footer.
 
 **Toolbar.** Source | Split | Preview. Insert reference, Calculation,
 Measurement, Figure, Block (a dropdown under the button: Note, Issue,
-Decision, Python cell; a Python cell is written even before a runtime can
+Decision, Bug, Hazard, Warning (#3398), Python cell; a Python cell is written even before a runtime can
 run it, and its page says it has not run). At the end: Annotations,
 Export PDF… and Save. Annotations opens the Annotations panel, as View ▸
 Panels ▸ Annotations does; it is shown on a read-only notebook too
@@ -131,7 +131,9 @@ fixed." with Go to error.
 **Footer.** The compile result (`Compiled in 41 ms · 12 pages`, or
 `Compile failed · 1 error · preview from 14:02:18`), the references, one
 count per kind (`3 calculations · 9 measurements · 2 open issues`, the
-Measurement blocks and the Issue blocks marked open), then `· 1 fail` when
+Measurement blocks and the Issue, Bug and Warning blocks marked open, as a
+badge card's open-issue status reads them), then `· 1 open hazard` when a Hazard block is
+marked open (#3398), then `· 1 fail` when
 a reading fails and `· 1 stale attachment` when there are any (the
 readings are not counted again), the save state (`Unsaved,
 written on Save`, `Saved 14:02`, read-only), and `Ln 48, Col 45 · Typst ·
@@ -318,7 +320,10 @@ the project). JSON shapes:
   path), `exists`, `unsaved`, `compiled`, `compile_ms`, `pages` (number and
   size in points), `problems` (`severity`, `file`, `line`, `column`,
   `message`, `hints`), `errors`, `warnings`, `outline` (`sections`,
-  `figures`, `blocks`), `references` and `blocks` (counts per kind). With
+  `figures`, `blocks`), `references` and `blocks` (counts per kind:
+  `notes`, `calculations`, `measurements`, `issues`, `decisions`, `bugs`,
+  `hazards`, `warnings`, then `open_issues`, the open Issue, Bug and
+  Warning blocks, and `open_hazards`). With
   no notebook file: `{"notebook": "...", "exists": false}`. A headless or
   agent compile reads and compiles only files inside the project, through
   no link out of it; with the tab open, a chapter the tab's read took from
@@ -330,7 +335,8 @@ the project). JSON shapes:
   device name (`con.snxnbk`) leaves the notebook folder and is not read.
 - `notebook_insert {document, kind, name?, line?}` writes what an insert
   button writes into the open tab: `kind` is `calculation`, `measurement`,
-  `figure`, `note`, `issue` or `decision`, or `component`, `pin` or `net`
+  `figure`, `note`, `issue`, `decision`, `bug`, `hazard` or `warning`, or
+  `component`, `pin` or `net`
   with `name` (`R7`, `U3.12`, `+3V3`). `line` (from 1, in the file) moves
   the cursor there first. Answers `inserted`, `id` and `line`.
 - `notebook_view {document, view?, panel?, next_problem?}` picks the view
