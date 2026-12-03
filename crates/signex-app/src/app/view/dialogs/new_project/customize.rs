@@ -48,15 +48,13 @@ pub(super) fn section<'a>(
             "sheet" => state.setup.sheet_line(),
             "designators" => state.setup.designators.label()
         );
-        line = line
-            .push(Space::new().width(Length::Fill).boxed())
-            .push(
-                text(summary)
-                    .size(TS.caption)
-                    .font(super::super::graphite::mono())
-                    .color(ink)
-                    .boxed(),
-            );
+        line = line.push(Space::new().width(Length::Fill).boxed()).push(
+            text(summary)
+                .size(TS.caption)
+                .font(super::super::graphite::mono())
+                .color(ink)
+                .boxed(),
+        );
     }
     let header = button(line)
         .padding([SP.l, SP.l])
