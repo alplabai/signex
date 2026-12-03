@@ -33,6 +33,17 @@ use crate::library::messages::{
     SymbolToolMsg,
 };
 
+/// The editor state the dropdown rows show: the selection filter, the
+/// active tool, the pin type picked for the next pin, and what the
+/// selection allows.
+#[derive(Debug, Clone, Copy)]
+pub struct MenuState {
+    pub selection_filter: SymbolSelectionFilter,
+    pub active_tool: SymbolTool,
+    pub pin_type: Option<PinDirection>,
+    pub facts: SelectionFacts,
+}
+
 /// What the selection allows, for the rows that act on it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct SelectionFacts {
@@ -111,14 +122,17 @@ fn section_header(i18n: &I18n, id: MessageId) -> DropdownEntry<LibraryMessage> {
 /// editors).
 pub fn entries(
     menu: SymActiveBarMenu,
-    selection_filter: SymbolSelectionFilter,
-    active_tool: SymbolTool,
-    pin_type: Option<PinDirection>,
-    facts: SelectionFacts,
+    state: MenuState,
     path: PathBuf,
     tid: ThemeId,
     i18n: &I18n,
 ) -> Vec<DropdownEntry<LibraryMessage>> {
+    let MenuState {
+        selection_filter,
+        active_tool,
+        pin_type,
+        facts,
+    } = state;
     match menu {
         SymActiveBarMenu::Filter => filter_entries(selection_filter, path),
         SymActiveBarMenu::Snap => snap_entries(path),

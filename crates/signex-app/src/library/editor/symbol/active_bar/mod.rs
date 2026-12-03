@@ -120,10 +120,16 @@ pub fn dropdown_overlay<'a>(
     let menu = editor.gui.active_bar_menu?;
     let entries = dropdowns::entries(
         menu,
-        editor.gui.selection_filter,
-        editor.gui.tool,
-        editor.gui.pin_type,
-        dropdowns::SelectionFacts::of(editor.primitive(), &editor.gui.selected, editor.view()),
+        dropdowns::MenuState {
+            selection_filter: editor.gui.selection_filter,
+            active_tool: editor.gui.tool,
+            pin_type: editor.gui.pin_type,
+            facts: dropdowns::SelectionFacts::of(
+                editor.primitive(),
+                &editor.gui.selected,
+                editor.view(),
+            ),
+        },
         editor.path.clone(),
         theme_id,
         i18n,

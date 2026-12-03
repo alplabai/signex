@@ -35,10 +35,12 @@ fn menu_rows(
 ) -> Vec<DropdownEntry<LibraryMessage>> {
     entries(
         menu,
-        editor.gui.selection_filter,
-        editor.gui.tool,
-        editor.gui.pin_type,
-        SelectionFacts::of(editor.primitive(), &editor.gui.selected, editor.view()),
+        MenuState {
+            selection_filter: editor.gui.selection_filter,
+            active_tool: editor.gui.tool,
+            pin_type: editor.gui.pin_type,
+            facts: SelectionFacts::of(editor.primitive(), &editor.gui.selected, editor.view()),
+        },
         PathBuf::from(TAB),
         tid,
         &I18n::en_us(),

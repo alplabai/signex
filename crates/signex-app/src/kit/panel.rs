@@ -209,19 +209,28 @@ fn band(
     }
 }
 
+/// What a title bar shows: the title, the document under it, the actions
+/// and the window controls.
+struct TitleBar<'a, M> {
+    title: Label<'a>,
+    subtitle: Option<Label<'a>>,
+    actions: Vec<Element<'a, M>>,
+    end_controls: Vec<Element<'a, M>>,
+}
+
 /// The title bar: the chrome fill with a hairline under it, the title, the
 /// document, the actions, the window controls.
 fn title_bar<'a, M: Clone + 'a>(
     tokens: &ThemeTokens,
-    spec: (
-        Label<'a>,
-        Option<Label<'a>>,
-        Vec<Element<'a, M>>,
-        Vec<Element<'a, M>>,
-    ),
+    spec: TitleBar<'a, M>,
     drag: (Option<M>, Option<M>),
 ) -> Element<'a, M> {
-    let (title, subtitle, actions, end_controls) = spec;
+    let TitleBar {
+        title,
+        subtitle,
+        actions,
+        end_controls,
+    } = spec;
     let (fill, ink, line) = (ti(tokens.toolbar_bg), ti(tokens.text), ti(tokens.border));
     let mut row = Row::<Element<'a, M>>::new()
         .align_y(Alignment::Center)
@@ -432,7 +441,12 @@ pub fn panel<'a, M: Clone + 'a>(tokens: &ThemeTokens, spec: Panel<'a, M>) -> Ele
         Some(title) => {
             column = column.push(title_bar(
                 tokens,
-                (title, spec.subtitle, spec.actions, spec.end_controls),
+                TitleBar {
+                    title,
+                    subtitle: spec.subtitle,
+                    actions: spec.actions,
+                    end_controls: spec.end_controls,
+                },
                 (spec.on_title_press, spec.on_title_release),
             ));
         }
