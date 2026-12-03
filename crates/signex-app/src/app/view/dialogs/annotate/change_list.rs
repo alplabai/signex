@@ -345,7 +345,7 @@ impl Signex {
         };
         let lock: Element<'a, Message> = button(ga::checkbox_pip(tokens, is_locked))
             .on_press(Message::Annotate(AnnotateMsg::ToggleLock(entry.uuid)))
-            .padding(0.0)
+            .padding(iced::Padding::ZERO)
             .style(ga::bare_button_style)
             .boxed();
         let proposed = if changing {
@@ -365,7 +365,7 @@ impl Signex {
             mono(format!("{x:.2}, {y:.2}"), body_ink),
         );
         container(line)
-            .padding([0.0, SP.m])
+            .padding(crate::kit::inset::horizontal(SP.m))
             .height(Length::Fixed(ROW_H))
             .width(Length::Fill)
             .align_y(iced::alignment::Vertical::Center)
