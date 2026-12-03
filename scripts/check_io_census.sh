@@ -68,8 +68,10 @@
 # and every module declared in such a file, to a fixed point. The shell-own
 # paths in scripts/io-census/shell-own.txt are left out too, and so are the
 # crates/signex-io-* crates (hits, fns, calls), where ADR-0006 puts core-scope
-# IO; instead a crate may depend on one (normal or build dependency) only when
-# scripts/io-census/adapter-users.txt lists it (the configurators). io-launch (OS
+# IO; instead only the configurator files listed in
+# scripts/io-census/adapter-users.txt may name one (a dependency edge, found
+# by its resolved path, and a `signex_io_<x>` token; see "adapter edges"
+# below). io-launch (OS
 # dialogs, browsers, launchers) also counts test code and shell-own paths;
 # only crates/signex-app/src/io_ports/native.rs may do it.
 #
@@ -400,44 +402,121 @@ fns="$(awk -F'\t' -v OFS='\t' '
     row[++r] = $1 OFS $2 OFS $3 OFS n OFS t; at[r] = $1 SUBSEP $2
   }
   END { for (i = 1; i <= r; i++) print row[i], (at[i] in pub ? "pub" : "-") }' <<<"$all_fns" | in_scope test)"
-# `<crate>\t<dependency>\t<dep|build>` per name a crate's Cargo.toml lists
-# under [dependencies] or [build-dependencies], or their [target.*.] forms
-# (`package = ".."` renames followed; dev-dependencies are left out).
-# shortcut: a crate's folder is taken as its package name (true for every
-# crate today); read `[package] name` once one differs.
-crate_deps="$(for toml in crates/*/Cargo.toml; do
-  [[ -f "$toml" ]] || continue
-  c="${toml#crates/}"
-  c="${c%/Cargo.toml}"
-  tr -d '\r' < "$toml" | awk -v c="$c" -v OFS='\t' '
+# toml_deps <Cargo.toml> <crate|@>: `<crate>\t<key>\t<package>\t<path>\t<ws>\t<dep|build>`
+# per dependency under [dependencies], [build-dependencies] and their
+# [target.*.] forms (dev-dependencies left out), or with `@` under the root's
+# [workspace.dependencies]; `-` for an absent `package =` / `path =`, `ws`
+# for `workspace = true`. Inline entries and `[..dependencies.<key>]` tables.
+toml_deps() {
+  tr -d '\r' < "$1" | awk -v c="$2" -v OFS='\t' '
+    function val(line, key,   v) {
+      if (!match(line, "(^|[^A-Za-z0-9_-])" key "[[:space:]]*=[[:space:]]*\"[^\"]*\"")) return ""
+      v = substr(line, RSTART, RLENGTH); sub(/^[^"]*"/, "", v); sub(/"$/, "", v); return v
+    }
+    function flush() { if (name != "") print c, name, (pkg == "" ? "-" : pkg), (pth == "" ? "-" : pth), (ws ? "ws" : "-"), k; name = "" }
     /^[[:space:]]*\[/ {
+      flush()
       s = $0; gsub(/[[:space:]]/, "", s); sub(/#.*/, "", s); sec = ""
       k = (s ~ /build-dependencies/) ? "build" : "dep"
-      if (s ~ /^\[(target\..*\.)?(build-)?dependencies\]$/) sec = "deps"
-      else if (s ~ /^\[(target\..*\.)?(build-)?dependencies\.[^].]+\]$/) { sec = "table"; d = s; sub(/^.*dependencies\./, "", d); sub(/\]$/, "", d); print c, d, k }
+      if (c == "@") { if (s == "[workspace.dependencies]") sec = "deps"; else if (s ~ /^\[workspace\.dependencies\.[^].]+\]$/) sec = "table" }
+      else if (s ~ /^\[(target\..*\.)?(build-)?dependencies\]$/) sec = "deps"
+      else if (s ~ /^\[(target\..*\.)?(build-)?dependencies\.[^].]+\]$/) sec = "table"
+      if (sec == "table") { name = s; sub(/^.*dependencies\./, "", name); sub(/\]$/, "", name); pkg = ""; pth = ""; ws = 0 }
       next
     }
     sec == "deps" && /^[[:space:]]*[A-Za-z0-9_-]+[[:space:]]*[.=]/ {
-      d = $0; sub(/^[[:space:]]*/, "", d); sub(/[[:space:]]*[.=].*/, "", d)
-      if (match($0, /package[[:space:]]*=[[:space:]]*"[^"]+"/)) { d = substr($0, RSTART, RLENGTH); sub(/^[^"]*"/, "", d); sub(/"$/, "", d) }
-      print c, d, k
+      name = $0; sub(/^[[:space:]]*/, "", name); sub(/[[:space:]]*[.=].*/, "", name)
+      pkg = val($0, "package"); pth = val($0, "path"); ws = ($0 ~ /workspace[[:space:]]*=[[:space:]]*true/)
+      flush(); next
     }
-    sec == "table" && /^[[:space:]]*package[[:space:]]*=/ { d = $0; sub(/^[^"]*"/, "", d); sub(/".*/, "", d); print c, d, k }'
+    sec == "table" {
+      if ((v = val($0, "package")) != "") pkg = v
+      if ((v = val($0, "path")) != "") pth = v
+      if ($0 ~ /^[[:space:]]*workspace[[:space:]]*=[[:space:]]*true/) ws = 1
+    }
+    END { flush() }'
+}
+# `<folder>\t<package name>` per crate under crates/.
+pkg_names="$(for toml in crates/*/Cargo.toml; do
+  [[ -f "$toml" ]] || continue
+  c="${toml#crates/}"
+  c="${c%/Cargo.toml}"
+  n="$(tr -d '\r' < "$toml" | awk '/^[[:space:]]*\[/ { p = ($0 ~ /^[[:space:]]*\[package\][[:space:]]*$/); next } p && /^[[:space:]]*name[[:space:]]*=/ { v = $0; sub(/^[^"]*"/, "", v); sub(/".*/, "", v); print v; exit }')"
+  printf '%s\t%s\n' "$c" "${n:-$c}"
 done)"
+root_deps=""
+[[ -f Cargo.toml ]] && root_deps="$(toml_deps Cargo.toml @)"
+member_deps="$(for toml in crates/*/Cargo.toml; do
+  [[ -f "$toml" ]] || continue
+  c="${toml#crates/}"
+  toml_deps "$toml" "${c%/Cargo.toml}"
+done)"
+# `<crate>\t<target folder>\t<dep|build>\t<key>\t<package name>` per
+# dependency: the folder under crates/ it resolves to by its path (a member's
+# path is relative to the crate, a `workspace = true` entry takes the root
+# entry's path and package), else by package name, else the name itself.
+crate_deps="$(awk -F'\t' -v OFS='\t' '
+  function norm(p,   n, a, i, m, o, out) {
+    gsub(/\\/, "/", p); n = split(p, a, "/"); m = 0
+    for (i = 1; i <= n; i++) { if (a[i] == "" || a[i] == ".") continue; if (a[i] == "..") { if (m > 0) m--; continue } o[++m] = a[i] }
+    out = ""; for (i = 1; i <= m; i++) out = out (i > 1 ? "/" : "") o[i]; return out
+  }
+  FNR == 1 { part++ }
+  part == 1 { if (NF == 2) folder[$2] = $1; next }
+  part == 2 { if (NF == 6) { rpkg[$2] = $3; rpath[$2] = $4 } next }
+  NF == 6 {
+    c = $1; key = $2; pkg = $3; full = ""
+    if ($5 == "ws") { if (pkg == "-" && (key in rpkg)) pkg = rpkg[key]; if ((key in rpath) && rpath[key] != "-") full = norm(rpath[key]) }
+    else if ($4 != "-") full = norm("crates/" c "/" $4)
+    name = (pkg != "-") ? pkg : key
+    if (full ~ /^crates\/[^\/]+$/) t = substr(full, 8)
+    else if (name in folder) t = folder[name]
+    else t = name
+    print c, t, $6, key, name
+  }' <(printf '%s\n' "$pkg_names") <(printf '%s\n' "$root_deps") <(printf '%s\n' "$member_deps"))"
 # ---- adapter edges (ADR-0006, "Where the adapters live": only configurators
-# name an adapter crate). A crate that depends on a signex-io-* crate (a
-# normal or build dependency) must be listed in adapter-users.txt; the
-# signex-io-* crates are out of the census, so this edge is what keeps their
-# IO from being called around a port. An adapter may depend on a shared
-# signex-io-* building block (ADR-0006) without a listing.
+# name an adapter crate; GUI and CLI adapter code never do). The signex-io-*
+# crates are out of the census, so these checks keep their IO from being
+# called around a port:
+#   - adapter-users.txt lists the configurator files (paths); a crate may
+#     depend on a signex-io-* crate (normal or build dependency, found by the
+#     dependency's resolved path) only when a listed file is in it, or when it
+#     is a signex-io-* crate itself (an adapter on a shared building block;
+#     so an adapter-to-adapter edge also passes, a documented limit);
+#   - an adapter dependency keeps its package name as its key (no rename), so
+#     the token check below sees its uses;
+#   - a `signex_io_<x>` token in crates/*/src outside the signex-io-* crates
+#     appears only in a listed file (comments left out);
+#   - a crates/signex-io-* folder's package name is the folder name.
 ADAPTER_USERS="scripts/io-census/adapter-users.txt"
 adapter_users=""
 [[ -f "$ADAPTER_USERS" ]] && adapter_users="$(tr -d '\r' < "$ADAPTER_USERS" | grep -vE '^[[:space:]]*(#|$)' | awk '{ print $1 }' || true)"
-bad_edges="$(awk -F'\t' 'FNR == NR { if (NF) ok[$1] = 1; next } index($2, "signex-io-") == 1 && index($1, "signex-io-") != 1 && !($1 in ok) { print "    " $1 " -> " $2 (($3 == "build") ? " (build)" : "") }' \
-  <(printf '%s\n' "$adapter_users") <(printf '%s\n' "$crate_deps") | sort -u)"
-if [[ -n "$bad_edges" ]]; then
-  fail "a crate depends on a signex-io-* adapter crate; only the configurators listed in $ADAPTER_USERS may (ADR-0006); reach the IO through its port:"
-  printf '%s\n' "$bad_edges"
+while IFS= read -r p; do
+  [[ -z "$p" || -f "$p" ]] || fail "$ADAPTER_USERS lists $p, which is not a file; delete the line."
+done <<<"$adapter_users"
+adapter_problems="$(awk -F'\t' '
+  FNR == 1 { part++ }
+  part == 1 { if (NF) { split($1, p, "/"); if (p[1] == "crates" && p[2] != "") ok[p[2]] = 1 } next }
+  part == 2 { if (NF == 2 && index($1, "signex-io-") == 1 && $2 != $1) print "    crates/" $1 ": [package] name is " $2 ", not the folder name"; next }
+  NF == 5 && index($2, "signex-io-") == 1 && index($1, "signex-io-") != 1 {
+    if (!($1 in ok)) print "    " $1 " -> " $2 (($3 == "build") ? " (build)" : "") ": no file of " $1 " is listed"
+    else if ($4 != $5) print "    " $1 " -> " $2 ": renamed to `" $4 "`; keep the package name as the key"
+  }' <(printf '%s\n' "$adapter_users") <(printf '%s\n' "$pkg_names") <(printf '%s\n' "$crate_deps") | sort -u)"
+if [[ -n "$adapter_problems" ]]; then
+  fail "a signex-io-* adapter crate is reached outside the configurators listed in $ADAPTER_USERS (ADR-0006); reach the IO through its port:"
+  printf '%s\n' "$adapter_problems"
+fi
+adapter_tokens="$({ grep -rnE --include='*.rs' 'signex_io_[A-Za-z0-9_]' crates/*/src || true; } | awk -F: '
+  FNR == NR { if (NF) ok[$0] = 1; next }
+  {
+    f = $1; gsub(/\\/, "/", f)
+    if (index(f, "crates/signex-io-") == 1 || (f in ok)) next
+    t = $0; sub(/^[^:]*:[^:]*:/, "", t); sub(/\/\/.*/, "", t)
+    if (t ~ /(^|[^A-Za-z0-9_])signex_io_[A-Za-z0-9_]/) print "    " f ":" $2
+  }' <(printf '%s\n' "$adapter_users") - | sort -u)"
+if [[ -n "$adapter_tokens" ]]; then
+  fail "code outside the configurators listed in $ADAPTER_USERS names a signex-io-* crate (ADR-0006: GUI and CLI adapter code never do); reach the IO through its port:"
+  printf '%s\n' "$adapter_tokens"
 fi
 # `<file>\t<start>\t<end>\t<name> [<path>]\t<form>` per call by name, the
 # start and end lines of the whole call: `f(..)` (census-call), `p::f(..)`
@@ -901,6 +980,15 @@ $report" | sort -u)"
       printf '%s\n' "$scope_changes"
       git -c core.quotepath=false diff -U0 --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ "$growth_ref" -- "$SHELL_OWN" \
         | awk '/^[-+][^-+#]/ { print "    shell-own path " (substr($0, 1, 1) == "+" ? "added: " : "removed: ") substr($0, 2) }'
+    fi
+    # A new adapter crate leaves the census by its folder name alone, so its
+    # arrival is shown for review.
+    new_adapters="$(awk 'FNR == NR { had[$0] = 1; next } NF && !($0 in had) { print "    " $0 }' \
+      <(git ls-tree -d --name-only "$growth_ref" crates/ 2>/dev/null || true) \
+      <(for d in crates/signex-io-*/; do [[ -d "$d" ]] && printf '%s\n' "${d%/}"; done))"
+    if [[ -n "$new_adapters" ]]; then
+      echo "IO census: notice — new signex-io-* crates against $growth_ref, out of the census; check each is an adapter or a shared IO building block (ADR-0006):"
+      printf '%s\n' "$new_adapters"
     fi
     # A name new to helpers.txt is a fn that took an IO function's name, which
     # hides that function's callers a text census cannot tell apart.

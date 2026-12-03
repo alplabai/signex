@@ -473,14 +473,49 @@ fs = { package = "signex-io-fs", path = "../signex-io-fs" }'; do
   expect "adapter_dependency_$n" 1 "$t"
   said "adapter_dependency_$n" 'demo -> signex-io-fs'
 done
-# A listed configurator passes, and so does a dev-dependency.
+# Edges found by resolved path: a root [workspace.dependencies] rename, and an
+# adapter folder whose package has another name (which fails on its own too).
+t="$(tree adapter_workspace_rename)"
+put "$t" "$LIB" 'fn f() { fs::go(); }'
+put "$t" crates/signex-io-fs/src/lib.rs "$ADAPTER_FS"
+put "$t" Cargo.toml '[workspace.dependencies]
+fs = { package = "signex-io-fs", path = "crates/signex-io-fs" }'
+put "$t" crates/demo/Cargo.toml '[dependencies]
+fs.workspace = true'
+expect adapter_workspace_rename 1 "$t"
+said adapter_workspace_rename 'demo -> signex-io-fs'
+t="$(tree adapter_package_renamed)"
+put "$t" "$LIB" 'fn f() { fsio::go(); }'
+put "$t" crates/signex-io-fs/src/lib.rs "$ADAPTER_FS"
+put "$t" crates/signex-io-fs/Cargo.toml '[package]
+name = "fsio"'
+put "$t" crates/demo/Cargo.toml '[dependencies]
+fsio = { path = "../signex-io-fs" }'
+expect adapter_package_renamed 1 "$t"
+said adapter_package_renamed 'demo -> signex-io-fs'
+said adapter_package_renamed 'crates/signex-io-fs: [package] name is fsio'
+# A listed configurator file passes; another file of its crate that names
+# the adapter fails, and so does a renamed adapter dependency.
 t="$(tree adapter_user_listed)"
-put "$t" "$LIB" 'fn f() { signex_io_fs::go(); }'
+put "$t" crates/demo/src/main.rs '// Wires signex_io_fs in.
+fn main() { signex_io_fs::go(); }'
 put "$t" crates/signex-io-fs/src/lib.rs "$ADAPTER_FS"
 put "$t" crates/demo/Cargo.toml '[dependencies]
 signex-io-fs = { path = "../signex-io-fs" }'
-printf '%s\n' '# configurators' 'demo' > "$t/scripts/io-census/adapter-users.txt"
+printf '%s\n' '# configurators' 'crates/demo/src/main.rs' > "$t/scripts/io-census/adapter-users.txt"
 expect adapter_user_listed 0 "$t"
+put "$t" crates/demo/src/wiring.rs '// signex_io_fs in a comment is fine.
+use signex_io_fs::Store;'
+expect adapter_token_outside_listed_file 1 "$t"
+said adapter_token_outside_listed_file 'crates/demo/src/wiring.rs:2'
+rm "$t/crates/demo/src/wiring.rs"
+put "$t" crates/demo/Cargo.toml '[dependencies]
+fs = { package = "signex-io-fs", path = "../signex-io-fs" }'
+expect adapter_listed_renamed 1 "$t"
+said adapter_listed_renamed 'renamed to `fs`'
+printf '%s\n' 'crates/demo/src/gone.rs' > "$t/scripts/io-census/adapter-users.txt"
+expect adapter_users_missing_file 1 "$t"
+said adapter_users_missing_file 'lists crates/demo/src/gone.rs, which is not a file'
 t="$(tree adapter_dev_dependency)"
 put "$t" "$LIB" 'fn f() {}'
 put "$t" crates/signex-io-fs/src/lib.rs "$ADAPTER_FS"
@@ -505,6 +540,9 @@ commit_base "$t"
 put "$t" crates/signex-io-fs/src/lib.rs 'pub struct FsStore;
 impl FsStore { pub fn new() -> FsStore { FsStore } fn raw(&self) { std::fs::read("a"); } }'
 expect adapter_common_names 0 "$t" --no-growth HEAD
+# A new adapter crate against the base is shown for review.
+said adapter_common_names 'notice — new signex-io-* crates against HEAD'
+said adapter_common_names '    crates/signex-io-fs'
 # A site moved into the adapter crate with no new direct caller passes.
 t="$(repo no_growth_moved_to_io_crate)"
 put "$t" "$LIB" 'fn f() {

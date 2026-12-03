@@ -1,5 +1,7 @@
-# Crates that may depend on a signex-io-* adapter crate (scripts/check_io_census.sh,
-# #3478, ADR-0006 "Where the adapters live"). Only the configurators name an
-# adapter crate: the desktop `main` and the CLI `main` (H6) go here when
-# they gain that dependency. Any other crate reaches adapter IO through its
-# port. One crate (folder name) per line; dev-dependencies need no line.
+# Configurator files that may name a signex-io-* adapter crate
+# (scripts/check_io_census.sh, #3478, ADR-0006 "Where the adapters live").
+# Only the configurators name an adapter crate; GUI and CLI adapter code never
+# do. The desktop and CLI `main.rs` join this list at 5a. A crate may depend
+# on a signex-io-* crate only when one of its files is listed here, and a
+# `signex_io_<x>` token outside the signex-io-* crates may appear only in a
+# listed file. One file path per line; dev-dependencies need no line.

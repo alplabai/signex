@@ -140,18 +140,33 @@ only dev-dependencies enable those features, so it never ships. Comments
 never count. The `crates/signex-io-*` crates are out of the census (ADR-0006
 puts core-scope IO there): their direct IO, their fns and their calls are
 not counted, so moving a site into one lowers a total. What keeps adapter
-IO from being called around a port is a dependency edge check instead
-(ADR-0006, "Where the adapters live": only configurators name an adapter
-crate): a crate whose `Cargo.toml` depends on a `signex-io-*` crate, as a
-normal or build dependency (`[dependencies]`, `[build-dependencies]` or a
-`[target.*.]` form; dev-dependencies are free), fails unless
-`scripts/io-census/adapter-users.txt` lists it. That list is empty today;
-the desktop and CLI `main` (H6) join it when they wire an adapter. A
-`signex-io-*` crate may depend on another one (a shared building block,
-ADR-0006) without a listing. An edge
-says nothing about which fns are called, so a wrapper or trait method cannot
-get around it, and an adapter's common fn names (`new`) never join
-helpers.txt. The paths in
+IO from being called around a port are the adapter checks instead (ADR-0006,
+"Where the adapters live": only configurators name an adapter crate; GUI and
+CLI adapter code never do). `scripts/io-census/adapter-users.txt` lists the
+configurator files; it is empty today, and the desktop and CLI `main.rs`
+(H6) join it at 5a.
+
+- A crate whose `Cargo.toml` depends on a `signex-io-*` crate, as a normal or
+  build dependency (`[dependencies]`, `[build-dependencies]` or a
+  `[target.*.]` form; dev-dependencies are free), fails unless one of its
+  files is listed. The edge is found by the dependency's resolved path (a
+  member's `path` relative to the crate; a `workspace = true` entry through
+  the root `[workspace.dependencies]` entry, its path and `package`), so a
+  rename at either level does not hide it.
+- An adapter dependency keeps its package name as its key (no rename), and a
+  `crates/signex-io-*` folder's `[package] name` is the folder name.
+- A `signex_io_<x>` token (a path, `use`, `extern crate`) in
+  `crates/*/src/**/*.rs` outside the `signex-io-*` crates may appear only in
+  a listed file; comments do not count, test code in `src` does.
+- A `signex-io-*` crate may depend on another one without a listing (an
+  adapter on a shared building block, ADR-0006). The accepted limit: the
+  census cannot tell an adapter from a building block, so an adapter-to-adapter
+  edge passes too; review catches it, and with `--no-growth` every new
+  `crates/signex-io-*` folder is printed as a notice (CODEOWNERS owns them).
+
+An edge says nothing about which fns are called, so a wrapper or trait
+method cannot get around it, and an adapter's common fn names (`new`) never
+join helpers.txt. The paths in
 `scripts/io-census/shell-own.txt` are left out; each carries a `what:`,
 `evidence:` and `principle:` block, and a path joins only when all of its IO is
 shell-own in the sense of ADR-0006 (it changes nothing the core computes,

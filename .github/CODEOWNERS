@@ -51,6 +51,8 @@
 /scripts/io-census-baseline.txt                  @hkngln @alpCaner
 /scripts/io-census/                              @hkngln @alpCaner
 /scripts/io-census/adapter-users.txt             @hkngln @alpCaner
+# The adapter crates are out of the census; a new one is a maintainer's call.
+/crates/signex-io-*/                             @hkngln @alpCaner
 /scripts/check_domain_io.sh                      @hkngln @alpCaner
 /scripts/test_check_domain_io.sh                 @hkngln @alpCaner
 /scripts/domain-clippy/                          @hkngln @alpCaner
