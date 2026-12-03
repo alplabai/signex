@@ -1,6 +1,6 @@
 //! The native adapters: the only code that opens an OS file dialog, a
-//! browser or a launcher process (`scripts/check_io_ports.sh`), or moves a
-//! file to the OS bin (#2652).
+//! browser or a launcher process (rule io-launch of
+//! `scripts/check_io_census.sh`), or moves a file to the OS bin (#2652).
 
 #![allow(
     clippy::disallowed_methods,

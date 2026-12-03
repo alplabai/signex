@@ -7,7 +7,7 @@
 # `io_ports` (#1931), which a headless run answers or refuses. Only
 # `io_ports/native.rs` and a few named tool spawns carry an `allow` with a
 # reason. `allow-invalid` where a path may not resolve in every build.
-# scripts/check_io_ports.sh is the second layer.
+# The io-launch rule of scripts/check_io_census.sh is the second layer.
 #
 # UI text goes through the house widgets in `signex_widgets` (#2056): their
 # labels are a `Localized`, a `UserText` or `raw("…")`, so no literal skips the

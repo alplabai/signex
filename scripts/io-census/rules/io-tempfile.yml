@@ -1,0 +1,18 @@
+id: io-tempfile
+language: rust
+severity: info
+message: a temporary file or folder on disk
+rule:
+  all:
+    - any:
+        - kind: call_expression
+          has:
+            field: function
+            kind: scoped_identifier
+            regex: '^tempfile::|^(NamedTempFile::(new|new_in|with_prefix)|TempDir::(new|new_in))$'
+        - kind: call_expression
+          has:
+            field: function
+            kind: identifier
+            regex: '^(tempdir|tempdir_in|tempfile|tempfile_in)$'
+    - not: { matches: in-test }

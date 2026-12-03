@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
-# Controls for scripts/check_domain_io.sh: canned clippy JSON against a canned
-# allowlist, so each ratchet rule is watched failing and passing without a build.
+# Controls for scripts/check_domain_io.sh, the type-resolved half of the IO
+# census: canned clippy JSON against canned census hits, so each rule is
+# watched failing and passing without a build.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -10,18 +11,18 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 failures=0
 
-# hit <file> <line> <method>: one clippy disallowed_methods message.
+# hit <file> <line> <method> [column]: one clippy disallowed_methods message.
 hit() {
   # shellcheck disable=SC2016 # the backticks are clippy's, not a command
-  printf '{"reason":"compiler-message","message":{"code":{"code":"clippy::disallowed_methods"},"message":"use of a disallowed method `%s`","spans":[{"is_primary":true,"file_name":"%s","line_start":%s,"column_start":5}]}}\n' "$3" "$1" "$2"
+  printf '{"reason":"compiler-message","message":{"code":{"code":"clippy::disallowed_methods"},"message":"use of a disallowed method `%s`","spans":[{"is_primary":true,"file_name":"%s","line_start":%s,"column_start":%s}]}}\n' "$3" "$1" "$2" "${4:-5}"
 }
 
-# run_case <name> <expected exit> <allowlist body> <clippy JSON lines>
+# run_case <name> <expected exit> <census hits, `file<TAB>line<TAB>kind<TAB>end line` rows> <clippy JSON lines>
 run_case() {
-  local name="$1" expect="$2" list="$3" json="$4" status=0
-  printf '%s\n' "$list" > "$TMP/$name.list"
+  local name="$1" expect="$2" hits="$3" json="$4" status=0
+  printf '%s\n' "$hits" > "$TMP/$name.hits"
   printf '%s\n' "$json" > "$TMP/$name.json"
-  DOMAIN_IO_ALLOWLIST="$TMP/$name.list" DOMAIN_IO_CLIPPY_JSON="$TMP/$name.json" \
+  DOMAIN_IO_CENSUS_HITS="$TMP/$name.hits" DOMAIN_IO_CLIPPY_JSON="$TMP/$name.json" \
     bash "$GATE" >/dev/null 2>&1 || status=$?
   if [[ $status -ne $expect ]]; then
     echo "FAIL  $name — expected exit $expect, gate exit $status"
@@ -32,24 +33,34 @@ run_case() {
 }
 
 A=crates/signex-types/src/a.rs
-ENG=crates/signex-engine/src/b.rs
-two="$(hit $A 1 std::fs::read; hit $A 9 std::time::Instant::now)"
+T=$'\t'
 
 run_case clean 0 '' '{"reason":"build-finished","success":true}'
-run_case unlisted_hit 1 '' "$(hit $A 1 std::fs::read)"
-run_case listed_exact 0 "$A 2  # reason" "$two"
-run_case listed_grew 1 "$A 1  # reason" "$two"
-run_case listed_shrank 1 "$A 3  # reason" "$two"
-run_case stale_entry 1 "$A 1  # reason" ''
-run_case duplicate_site_counts_once 0 "$A 1  # reason" "$(hit $A 1 std::fs::read; hit $A 1 std::fs::read)"
-run_case engine_uuid_left_to_engine_gate 0 '' "$(hit $ENG 3 uuid::Uuid::now_v7)"
-run_case engine_fs_counted 1 '' "$(hit $ENG 3 std::fs::read)"
-run_case comments_ignored 0 "# $A 5
-$A 1  # reason" "$(hit $A 1 std::path::Path::exists)"
+run_case counted_by_census 0 "$A${T}1${T}file${T}1" "$(hit $A 1 std::fs::read)"
+run_case renamed_import_unseen 1 '' "$(hit $A 1 std::fs::read)"
+run_case other_line_unseen 1 "$A${T}2${T}file${T}2" "$(hit $A 1 std::fs::read)"
+run_case two_kinds_one_line 0 "$A${T}1${T}file${T}1
+$A${T}1${T}clock${T}1" "$(hit $A 1 std::fs::read; hit $A 1 std::time::Instant::now 30)"
+run_case uncounted_kind_on_the_line 1 "$A${T}1${T}file${T}1" "$(hit $A 1 std::fs::read; hit $A 1 std::time::Instant::now 30)"
+run_case second_call_on_the_line 1 "$A${T}1${T}file${T}1" "$(hit $A 1 std::fs::read; hit $A 1 std::fs::read 30)"
+run_case each_kind_mapped 0 "$A${T}1${T}file${T}1
+$A${T}2${T}clock${T}2
+$A${T}3${T}random${T}3
+$A${T}4${T}network${T}4" "$(hit $A 1 std::path::Path::exists; hit $A 2 chrono::Utc::now; hit $A 3 uuid::Uuid::now_v7; hit $A 4 reqwest::blocking::Client::post)"
+# `use std::fs as f;` then `std::thread::spawn(move || { f::read(..) })`: the
+# read sits inside the counted thread call, which must not count it.
+run_case renamed_read_inside_thread_span 1 "$A${T}1${T}thread${T}3" "$(hit $A 2 std::fs::read)"
+run_case innermost_leaves_outer_free 0 "$A${T}1${T}file${T}3
+$A${T}2${T}file${T}2" "$(hit $A 2 std::fs::read; hit $A 3 std::fs::write)"
+run_case each_census_hit_counts_once 1 "$A${T}1${T}file${T}3
+$A${T}2${T}file${T}2" "$(hit $A 2 std::fs::read; hit $A 2 std::fs::write 30; hit $A 2 std::fs::read 50)"
+run_case method_on_a_later_line 0 "$A${T}3${T}file${T}4" "$(hit $A 4 std::path::Path::canonicalize)"
+run_case after_the_census_hit 1 "$A${T}3${T}file${T}4" "$(hit $A 5 std::path::Path::canonicalize)"
+run_case census_only_hit 0 "$A${T}7${T}process${T}7" '{"reason":"build-finished","success":true}'
 
 # A clippy run that fails (here: no output at all) is an error, never a pass.
 status=0
-DOMAIN_IO_CLIPPY_JSON="$TMP/missing.json" bash "$GATE" >/dev/null 2>&1 || status=$?
+DOMAIN_IO_CENSUS_HITS=/dev/null DOMAIN_IO_CLIPPY_JSON="$TMP/missing.json" bash "$GATE" >/dev/null 2>&1 || status=$?
 if [[ $status -ne 2 ]]; then
   echo "FAIL  clippy_error — expected exit 2, gate exit $status"
   failures=$((failures + 1))
