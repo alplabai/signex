@@ -368,9 +368,7 @@ fn stat_tile<'a>(form: &Form<'a>, tile: Tile<'a>) -> Element<'a, PanelMsg> {
         Some(field) => form.hover_zone(field, shown),
         None => shown,
     };
-    container(shown)
-        .width(Length::FillPortion(1))
-        .boxed()
+    container(shown).width(Length::FillPortion(1)).boxed()
 }
 
 /// The fold under the tiles: Layers and Signal, the hidden nets, and the
