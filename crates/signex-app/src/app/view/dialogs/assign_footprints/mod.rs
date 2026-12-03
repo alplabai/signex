@@ -45,14 +45,8 @@ fn s(i18n: &I18n, id: MessageId) -> String {
 }
 
 /// A monochrome glyph tinted `ink`.
-fn glyph<'a>(bytes: &'static [u8], ink: Color) -> iced::widget::Svg<'a> {
-    svg(svg::Handle::from_memory(bytes))
-        .width(GLYPH)
-        .height(GLYPH)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        })
+fn glyph<'a>(bytes: &'static [u8], ink: Color) -> Element<'a, Message> {
+    crate::styles::tinted_glyph(svg::Handle::from_memory(bytes), GLYPH, ink)
 }
 
 /// The semibold face of the default font.
@@ -74,7 +68,7 @@ fn pill<'a>(
             .size(TS.caption)
             .wrapping(iced::widget::text::Wrapping::None),
     )
-    .padding([0.0, SP.s])
+    .padding(crate::kit::inset::horizontal(SP.s))
     .style(crate::styles::pill(tokens, tone))
     .boxed()
 }
@@ -300,7 +294,7 @@ fn filter_row<'a>(
             selection: Color { a: 0.4, ..accent },
         });
     let field = container(
-        row![glyph(SEARCH_GLYPH, ink4).boxed(), input.boxed()]
+        row![glyph(SEARCH_GLYPH, ink4), input.boxed()]
             .spacing(SP.s)
             .align_y(Alignment::Center),
     )

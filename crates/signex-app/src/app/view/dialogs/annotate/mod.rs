@@ -104,7 +104,6 @@ impl Signex {
                 .width(Length::Fill)
                 .height(Length::Fill),
         ]
-        .spacing(0)
         .height(Length::Fill);
 
         // In-window: the window-capped modal. Detached: fill the OS window.

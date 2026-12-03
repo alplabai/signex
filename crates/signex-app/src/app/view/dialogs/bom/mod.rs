@@ -66,7 +66,7 @@ impl Signex {
         };
         let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = self.ui_state.i18n.as_ref();
-        let line = crate::styles::tokens::resolve(tokens).line_soft;
+        let across = || crate::kit::divider::horizontal::<Message>(tokens);
 
         let header_content: Element<'_, Message> = super::graphite::titled_header(
             t!(i18n, ids::DIALOG_TITLE_BOM).into_string(),
@@ -89,7 +89,7 @@ impl Signex {
             container(self.bom_table())
                 .width(Length::Fill)
                 .height(Length::Fill),
-            hairline(line, true),
+            crate::kit::divider::vertical(tokens),
             container(self.bom_sidebar())
                 .width(Length::Fixed(SIDEBAR_W))
                 .height(Length::Fill),
@@ -105,14 +105,13 @@ impl Signex {
         let dialog = container(
             column![
                 header,
-                hairline(line, false),
+                across(),
                 self.bom_toolbar(),
-                hairline(line, false),
+                across(),
                 main_row,
-                hairline(line, false),
+                across(),
                 self.bom_footer(),
             ]
-            .spacing(0)
             .width(modal_w)
             .height(modal_h),
         )
@@ -120,21 +119,4 @@ impl Signex {
         .clip(true);
         dialog.boxed()
     }
-}
-
-/// A 1 px rule in `color`: across the dialog, or down it when `vertical`.
-fn hairline<'a>(color: iced::Color, vertical: bool) -> Element<'a, Message> {
-    let (w, h) = if vertical {
-        (Length::Fixed(crate::styles::HAIRLINE), Length::Fill)
-    } else {
-        (Length::Fill, Length::Fixed(crate::styles::HAIRLINE))
-    };
-    container(Space::new().width(Length::Fill).height(Length::Fill))
-        .width(w)
-        .height(h)
-        .style(move |_: &iced::Theme| iced::widget::container::Style {
-            background: Some(iced::Background::Color(color)),
-            ..iced::widget::container::Style::default()
-        })
-        .boxed()
 }

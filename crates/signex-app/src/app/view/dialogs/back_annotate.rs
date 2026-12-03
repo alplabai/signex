@@ -274,7 +274,7 @@ pub(super) fn footer_left<'a>(
                 .size(TS.caption)
                 .color(ink),
             )
-            .padding([0.0, SP.s])
+            .padding(crate::kit::inset::horizontal(SP.s))
             .style(pill(tokens, PillTone::Neutral))
             .boxed(),
         );

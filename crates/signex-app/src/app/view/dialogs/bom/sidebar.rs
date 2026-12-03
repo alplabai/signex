@@ -66,7 +66,6 @@ pub(super) fn section<'a>(
     first: bool,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
-    let r = resolve(tokens);
     let words = t!(i18n, label).into_string();
     // raw: catalog text already rendered, then upper-cased for the locale.
     let mut line: Row<Element<'a, Message>> = Row::new().align_y(iced::Alignment::Center).push(
@@ -83,13 +82,7 @@ pub(super) fn section<'a>(
         Space::new().height(if first { SP.m } else { SECTION_GAP }),
         line,
         Space::new().height(SP.s),
-        container(Space::new())
-            .width(Length::Fill)
-            .height(HAIRLINE)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(r.line_soft)),
-                ..container::Style::default()
-            }),
+        crate::kit::divider::horizontal(tokens),
         Space::new().height(SP.xs),
     ]
     .boxed()
@@ -112,7 +105,7 @@ pub(super) fn check_row<'a>(
         .align_y(iced::Alignment::Center),
     )
     .on_press(on_press)
-    .padding(0)
+    .padding(iced::Padding::ZERO)
     .width(Length::Fill)
     .height(CHECK_ROW_H)
     .style(move |_: &Theme, _: button::Status| button::Style {
@@ -229,7 +222,6 @@ impl Signex {
             .width(Length::Fill)
             .height(Length::Fill),
         ]
-        .spacing(0)
         .boxed()
     }
 }
@@ -273,7 +265,6 @@ fn general_pane<'a>(
         format_row,
         prices(preview, i18n, tokens),
     ]
-    .spacing(0)
     .boxed()
 }
 
@@ -310,7 +301,6 @@ fn prices<'a>(
         Space::new().height(SP.s),
         caption(t!(i18n, ids::BOM_PRICES_NOTE, "count" => unpriced), tokens),
     ]
-    .spacing(0)
     .boxed()
 }
 
@@ -392,7 +382,6 @@ fn columns_pane<'a>(
         Space::new().height(SP.m),
         super::computed::below_list(&preview.column_set, i18n, tokens),
     ]
-    .spacing(0)
     .boxed()
 }
 
@@ -430,7 +419,7 @@ fn column_row<'a>(
         .align_y(iced::Alignment::Center),
     )
     .on_press(Message::BomPreview(BomPreviewMsg::ToggleColumn(col)))
-    .padding(0)
+    .padding(iced::Padding::ZERO)
     .width(Length::Fill)
     .style(move |_: &Theme, _: button::Status| button::Style {
         text_color: ink,
@@ -443,7 +432,7 @@ fn column_row<'a>(
         line_items = line_items.push(trail);
     }
     let body = container(line_items)
-        .padding([0.0, SP.m])
+        .padding(crate::kit::inset::horizontal(SP.m))
         .width(Length::Fill)
         .height(COLUMN_ROW_H)
         .align_y(iced::alignment::Vertical::Center);

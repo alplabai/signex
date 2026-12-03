@@ -36,18 +36,12 @@ fn icon_button<'a>(
         crate::styles::tokens::resolve(theme_tokens).ink4
     };
     let side = crate::kit::metrics::BUTTON_HEIGHT;
-    let glyph = svg(handle)
-        .width(side * ICON_IN_BUTTON)
-        .height(side * ICON_IN_BUTTON)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        });
+    let glyph = crate::styles::tinted_glyph(handle, side * ICON_IN_BUTTON, ink);
     let face = container(glyph)
         .center_x(Length::Fill)
         .center_y(Length::Fill);
     let btn = button(face)
-        .padding(0)
+        .padding(Padding::ZERO)
         .width(side)
         .height(side)
         .on_press_maybe(on_press)
@@ -70,15 +64,11 @@ impl Signex {
             ti(theme_tokens.text_secondary)
         };
         let chevron_side = TS.caption;
-        let chevron = svg(crate::icons::icon_collapse_down(
-            self.ui_state.effective_theme_id(),
-        ))
-        .width(chevron_side)
-        .height(chevron_side)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        });
+        let chevron = crate::styles::tinted_glyph(
+            crate::icons::icon_collapse_down(self.ui_state.effective_theme_id()),
+            chevron_side,
+            ink,
+        );
         let face: Row<Element<'a, Message>> = Row::new()
             .push(
                 text(t!(i18n, ids::DIALOG_ERC_PROFILE_MENU))
@@ -86,11 +76,11 @@ impl Signex {
                     .color(ink)
                     .boxed(),
             )
-            .push(chevron.boxed())
+            .push(chevron)
             .spacing(SP.s)
             .align_y(Alignment::Center);
         button(container(face).center_y(Length::Fill))
-            .padding([0.0, SP.l])
+            .padding(crate::kit::inset::horizontal(SP.l))
             .height(crate::kit::metrics::BUTTON_HEIGHT)
             .on_press_maybe(enabled.then(|| erc(ErcMsg::ProfileMenuToggled)))
             .style(outline_button(theme_tokens))
@@ -172,7 +162,7 @@ impl Signex {
             return None;
         }
         let i18n: &I18n = &self.ui_state.i18n;
-        let mut rows: Column<Element<'a, Message>> = Column::new().spacing(0);
+        let mut rows: Column<Element<'a, Message>> = Column::new();
         for action in actions {
             rows = rows.push(
                 button(text(t!(i18n, action.label())).size(TS.body))

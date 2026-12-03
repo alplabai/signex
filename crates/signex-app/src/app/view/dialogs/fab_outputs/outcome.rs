@@ -197,7 +197,6 @@ fn notes_list<'a>(
     notes: Vec<(NoteSeverity, Localized)>,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
-    let r = tokens::resolve(tokens);
     let count = notes.len();
     let mut list: Column<Element<'a, Message>> = Column::new().width(Length::Fill);
     for (index, (severity, words)) in notes.into_iter().enumerate() {
@@ -214,7 +213,7 @@ fn notes_list<'a>(
                 .boxed(),
         );
         if index + 1 < count {
-            list = list.push(kit::rule(r.line_soft));
+            list = list.push(crate::kit::divider::horizontal(tokens));
         }
     }
     let border = ti(tokens.border);

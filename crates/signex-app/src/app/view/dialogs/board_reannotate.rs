@@ -204,18 +204,7 @@ pub(super) fn radio_mark<'a>(on: bool, tokens: &ThemeTokens) -> Element<'a, Mess
     let edge = if on { accent } else { r.line_strong };
     let dot_side = RADIO / 2.0;
     let dot: Element<'a, Message> = if on {
-        container(Space::new())
-            .width(dot_side)
-            .height(dot_side)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(accent)),
-                border: Border {
-                    radius: (dot_side / 2.0).into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            })
-            .boxed()
+        crate::kit::dot(tokens, Some(accent), dot_side)
     } else {
         Space::new().boxed()
     };
