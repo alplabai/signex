@@ -429,6 +429,15 @@ impl Signex {
                 if let Some(pp) = &mut self.document_view.panel_ctx.pre_placement {
                     pp.font = font.clone();
                 }
+                // The ghost shows the family the click will store (#3482).
+                let family = self.document_state.placed_font_family_from_form(font);
+                let canvas = self.interaction_state.active_canvas_mut();
+                if let Some(g) = &mut canvas.ghost_label {
+                    g.font_family = family.clone();
+                }
+                if let Some(g) = &mut canvas.ghost_text {
+                    g.font_family = family;
+                }
             }
             crate::panels::PanelMsg::SetPrePlacementFontSize(pt) => {
                 if let Some(pp) = &mut self.document_view.panel_ctx.pre_placement {
@@ -660,7 +669,13 @@ impl Signex {
                 }
             }
             crate::panels::PanelMsg::SetPageFormatMode(mode) => {
+                // Stored in the sheet, so it is saved and undoes (#3482).
                 self.document_view.panel_ctx.page_format_mode = *mode;
+                self.apply_engine_command(
+                    signex_engine::Command::SetPageFormat { format: *mode },
+                    false,
+                    false,
+                );
                 self.apply_page_dimensions_to_canvas();
             }
             crate::panels::PanelMsg::SetPaperSize(size) => {

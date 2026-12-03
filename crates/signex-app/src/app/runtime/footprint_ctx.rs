@@ -517,7 +517,6 @@ pub(super) fn build_footprint_editor_panel_ctx(
                     dy_expr: dy_expr.clone(),
                     mask_expr,
                     suppressed_instances,
-                    count_value: count_expr.trim().parse::<u32>().ok(),
                 }
             }
             ArrayKind::Grid {
@@ -539,8 +538,6 @@ pub(super) fn build_footprint_editor_panel_ctx(
                     dy_expr: dy_expr.clone(),
                     mask_expr,
                     suppressed_instances,
-                    nx_value: nx_expr.trim().parse::<u32>().ok(),
-                    ny_value: ny_expr.trim().parse::<u32>().ok(),
                 }
             }
             ArrayKind::Polar {
@@ -566,7 +563,6 @@ pub(super) fn build_footprint_editor_panel_ctx(
                     center_position_mm,
                     mask_expr,
                     suppressed_instances,
-                    count_value: count_expr.trim().parse::<u32>().ok(),
                 }
             }
         };
@@ -622,6 +618,14 @@ pub(super) fn build_footprint_editor_panel_ctx(
             bga_config,
             sweep: match &array.numbering {
                 NumberingScheme::LinearIncrement { sweep, .. } => Some(*sweep),
+                _ => None,
+            },
+            increment: match &array.numbering {
+                NumberingScheme::LinearIncrement {
+                    start_expr,
+                    step_expr,
+                    ..
+                } => Some((start_expr.clone(), step_expr.clone())),
                 _ => None,
             },
             preview,
@@ -774,6 +778,7 @@ pub(super) fn build_footprint_editor_panel_ctx(
         snap_options: editor.gui.state.snap_options,
         selection_filter: editor.gui.state.selection_filter,
         snap_subtab: editor.gui.state.snap_subtab,
+        props_page: editor.gui.state.props_page,
         snapping_mode: editor.gui.state.snapping_mode,
         // As the user reads them; the state keeps model coordinates.
         guides: editor

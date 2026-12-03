@@ -83,12 +83,17 @@ View ▸ Panels ▸ Snippets (#3141, mockup row 212; code:
 - It lists what `list_snippets` lists, from the same folders: the project
   in view's, then the user library's, one group per scope with its count.
   A group heading folds the group. A file that cannot be read is still
-  listed, with why on its card.
+  listed, with why on its card. The title bar's Collapse all button folds
+  every group (disabled once all are folded). The foot reads the snippet
+  count on the left and the sources on the right ("project + 1 library",
+  "project" or "1 library", by the scopes that list a snippet).
 - The folders are read off the update thread when the panel is shown,
   when the project in view changes, and after a snippet is saved. Each file
   is read once per listing for its card: the part count (power ports left
-  out), the wire count, the net label count (power labels left out) and a
-  thumbnail of its wires and parts (`signex_types::reuse::summary`).
+  out), the wire count, the net label count (power labels left out) and the
+  line art of its symbols and wires, the same lowering the Start screen's
+  sheet tile uses (`project_thumbnail::snapshot::sheet`), drawn on the paper
+  in the canvas inks of the theme.
 - The search keeps the snippets whose name holds the text, in every group.
 - A card pressed and dragged onto a schematic sheet in the main window puts
   the snippet on the cursor as soon as the pointer reaches the sheet; the

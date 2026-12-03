@@ -157,3 +157,65 @@ fn a_linear_mask_edit_keeps_the_suppression_list_and_an_empty_one_clears() {
     );
     assert_eq!(baked_numbers(&cleared), ["1", "2", "3", "4", "5"]);
 }
+
+/// Mockup row 126 (Caner 2026-12-02): the Instances checkboxes are gone, so
+/// the Numbering Mask suppresses an instance and its chip restores it; both
+/// are one undo step each.
+#[test]
+fn without_the_checkboxes_the_mask_suppresses_and_the_chip_restores() {
+    let (mut app, path, array) = app_with_linear("linear-chips");
+    send(
+        &mut app,
+        PanelMsg::FpEditorEditArrayParam {
+            array_id: array,
+            field: ArrayParamField::NumberMask,
+            value: "3".into(),
+        },
+    );
+    assert!(
+        sketch(&app, &path).arrays[0]
+            .kind
+            .is_instance_suppressed(2, 0)
+    );
+    send(
+        &mut app,
+        PanelMsg::FpEditorToggleArrayInstance {
+            array_id: array,
+            i: 2,
+            j: 0,
+            value: true,
+        },
+    );
+    assert!(
+        !sketch(&app, &path).arrays[0]
+            .kind
+            .is_instance_suppressed(2, 0)
+    );
+}
+
+/// Mockup row 221: Increment numbering takes a Start and a Step, stored in
+/// the scheme's own `start_expr` / `step_expr`.
+#[test]
+fn increment_numbering_takes_a_start_and_a_step() {
+    let (mut app, path, array) = app_with_linear("linear-start-step");
+    for (field, value) in [
+        (ArrayParamField::NumberStartExpr, "10"),
+        (ArrayParamField::NumberStepExpr, "2"),
+    ] {
+        send(
+            &mut app,
+            PanelMsg::FpEditorEditArrayParam {
+                array_id: array,
+                field,
+                value: value.into(),
+            },
+        );
+    }
+    let edited = sketch(&app, &path);
+    assert_eq!(baked_numbers(&edited), ["10", "12", "14", "16", "18"]);
+    assert!(matches!(
+        &edited.arrays[0].numbering,
+        NumberingScheme::LinearIncrement { start_expr, step_expr, .. }
+            if start_expr == "10" && step_expr == "2"
+    ));
+}

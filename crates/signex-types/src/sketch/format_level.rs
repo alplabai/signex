@@ -66,6 +66,18 @@ impl SketchData {
         })
     }
 
+    /// Whether an array numbers counter-clockwise from pin 1 (mockup row
+    /// 221): the trigger of `snxfpt/1.12` and `snxpcb/1.18`. An older build
+    /// cannot read the sweep value, so it must not open the file for save.
+    pub fn has_counter_clockwise_sweep(&self) -> bool {
+        self.arrays.iter().any(|array| {
+            matches!(
+                &array.numbering,
+                NumberingScheme::LinearIncrement { sweep, .. } if sweep.is_counter_clockwise()
+            )
+        })
+    }
+
     /// Whether a pad carries a name (#3255): an older build does not know
     /// the key and would drop it on save. A trigger of `snxfpt/1.9`:
     /// `FootprintFile::needs_1_9` (owned by the numbering change) calls this.

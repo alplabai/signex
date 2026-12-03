@@ -388,6 +388,15 @@ editors-fp-props-status-solved = { $pads ->
         [one] { $pads } pad
        *[other] { $pads } pads
     } · { $state }
+# Status line once the sketch was solved, with its free degrees of freedom.
+editors-fp-props-status-solved-dof = { $pads ->
+        [one] { $pads } pad
+       *[other] { $pads } pads
+    } · { $state } · DOF { $dof }
+# The page switch under the footprint Properties header.
+editors-fp-props-page-footprint = Footprint
+editors-fp-props-page-snap-grid = Snap & Grid
+editors-fp-props-page-sketch = Sketch
 editors-fp-props-section-footprint = Footprint
 editors-fp-props-name = Name
 editors-fp-props-description = Description
@@ -1008,16 +1017,17 @@ editors-role-pattern-centre-value = { $x }, { $y }
 editors-role-pattern-centre-lost = (centre lost)
 editors-role-pattern-repick = Re-pick
 editors-role-pattern-repicking = Click a Point… (Esc to cancel)
-editors-role-pattern-instance-grid = Instances (untick one to skip it)
 editors-role-pattern-numbering = Numbering
 editors-role-pattern-scheme = Scheme
-editors-role-pattern-scheme-linear = Linear (1, 2, 3, …)
-editors-role-pattern-scheme-bga = BGA (A1, A2, …)
-editors-role-pattern-scheme-explicit = Explicit list
+editors-role-pattern-scheme-linear = Increment
+editors-role-pattern-scheme-bga = BGA
+editors-role-pattern-scheme-explicit = List
+editors-role-pattern-start-step = Start / Step
 editors-role-pattern-sweep = Sweep
 editors-role-pattern-sweep-row = Row by row
 editors-role-pattern-sweep-column = Column by column
 editors-role-pattern-sweep-dip = Down then up (DIP)
+editors-role-pattern-sweep-ccw = Counter-clockwise from pin 1
 editors-role-pattern-start-row-col = Start row / col
 editors-role-pattern-delete = Delete pattern
 # Drawing callouts; $value is a length in mm.
@@ -1138,6 +1148,15 @@ editors-sketch-bake-list-custom = Custom
 editors-sketch-bake-list-caption = A plain rectangle or slot bakes as a standard shape; any other outline bakes as a custom pad.
 editors-pad-shape-custom-from-sketch = Custom (from sketch)
 editors-pad-shape-custom-caption = The outline and its size are edited in sketch mode only.
+# The sketch profile that outlines a custom pad. $number is the pad's designator.
+editors-pad-source-profile = Pad { $number } profile · { $edges ->
+        [one] 1 edge
+       *[other] { $edges } edges
+    }
+editors-pad-bounds = Bounds
+editors-pad-bounds-from-sketch = from sketch
+# Kind pill of a pad whose outline is a sketch profile.
+editors-fp-pad-pill-custom = Custom
 editors-pad-edit-in-sketch = Edit in sketch ▸
 editors-pad-shape-change-question = Pad { $designator }: changing the shape replaces the outline drawn in the sketch.
 editors-pad-shape-change-replace = Replace outline

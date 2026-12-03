@@ -7,7 +7,11 @@ define_ids! {
     EDITORS_FP_PROPS_TITLE = "editors-fp-props-title";
     EDITORS_FP_PROPS_STATUS = "editors-fp-props-status";
     EDITORS_FP_PROPS_STATUS_SOLVED = "editors-fp-props-status-solved";
-    EDITORS_FP_PROPS_SECTION_FOOTPRINT = "editors-fp-props-section-footprint";
+    EDITORS_FP_PROPS_STATUS_SOLVED_DOF = "editors-fp-props-status-solved-dof";
+    EDITORS_FP_PROPS_PAGE_FOOTPRINT = "editors-fp-props-page-footprint";
+    EDITORS_FP_PROPS_PAGE_SNAP_GRID = "editors-fp-props-page-snap-grid";
+    EDITORS_FP_PROPS_PAGE_SKETCH = "editors-fp-props-page-sketch";
+    EDITORS_FP_PROPS_SECTION_FOOTPRINT ="editors-fp-props-section-footprint";
     EDITORS_FP_PROPS_NAME = "editors-fp-props-name";
     EDITORS_FP_PROPS_DESCRIPTION = "editors-fp-props-description";
     EDITORS_FP_PROPS_DESIGNATOR = "editors-fp-props-designator";

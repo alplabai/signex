@@ -418,10 +418,28 @@ impl FootprintCanvas<'_> {
             // then Empty.
             use crate::library::editor::footprint::state::FootprintContextTarget;
             let world = cstate.screen_to_world(cursor_pos);
+            let tol = 4.0_f64 / (cstate.scale.max(1.0) as f64);
+            // A pattern instance, by its slot: a pad of a pattern gets
+            // Suppress instance in its menu, a suppressed slot (no pad
+            // there) Restore instance (mockup row 221).
+            use super::pattern_hit::Reach;
+            let instance_at = |at: (f64, f64), reach: Reach| {
+                let (sketch, solve) = (self.sketch?, self.content.last_solve.as_ref()?);
+                super::pattern_hit::instance_at(sketch, solve, at, reach)
+            };
             let target = if let Some(idx) = self.state.pad_at(self.content, world.0, world.1) {
-                FootprintContextTarget::Pad(idx)
+                let on_pattern = self
+                    .content
+                    .pads
+                    .get(idx)
+                    .and_then(|pad| instance_at(pad.position_mm, Reach::Pad));
+                match on_pattern {
+                    Some(instance) => FootprintContextTarget::PatternPad { pad: idx, instance },
+                    None => FootprintContextTarget::Pad(idx),
+                }
+            } else if let Some(instance) = instance_at(world, Reach::Click(tol)) {
+                FootprintContextTarget::PatternSlot(instance)
             } else {
-                let tol = 4.0_f64 / (cstate.scale.max(1.0) as f64);
                 match silk_f_hit_at(self.silk_f, world.0, world.1, tol) {
                     Some(idx) => FootprintContextTarget::SilkF(idx),
                     None => FootprintContextTarget::Empty,

@@ -23,6 +23,17 @@ fn field_key(field: &'static str, idx: usize) -> Option<(&'static str, u128)> {
 }
 
 impl Signex {
+    pub(in crate::app::handlers::dock::sch_library) fn handle_fp_editor_set_props_page(
+        &mut self,
+        page: &crate::panels::FootprintPropsPage,
+    ) -> bool {
+        if let Some(editor) = self.active_footprint_editor_mut() {
+            editor.gui.state.props_page = Some(*page);
+        }
+        self.refresh_panel_ctx();
+        true
+    }
+
     pub(in crate::app::handlers::dock::sch_library) fn handle_fp_editor_set_snap_subtab(
         &mut self,
         tab: &crate::library::editor::footprint::state::SnapSubTab,

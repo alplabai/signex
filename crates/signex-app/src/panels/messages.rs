@@ -586,6 +586,8 @@ pub enum PanelMsg {
     FpEditorOpenSelectionFilterCustom,
     /// v0.18.13 — Snap Options sub-tab switch (Grids / Guides / Axes).
     FpEditorSetSnapSubTab(crate::library::editor::footprint::state::SnapSubTab),
+    /// The footprint Properties page switch (Footprint | Snap & Grid | Sketch).
+    FpEditorSetPropsPage(crate::panels::FootprintPropsPage),
     /// v0.18.13 — Snapping mode 3-state toggle.
     FpEditorSetSnappingMode(crate::library::editor::footprint::state::SnappingMode),
     /// The footprint editor's Grid Manager table.

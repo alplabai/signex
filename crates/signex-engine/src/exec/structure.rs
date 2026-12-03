@@ -427,6 +427,13 @@ impl Engine {
                 };
                 self.set_sheet_page(before, page, "origin")
             }
+            Command::SetPageFormat { format } => {
+                let page = signex_types::schematic::SheetPageSettings {
+                    format,
+                    ..self.document.page
+                };
+                self.set_sheet_page(before, page, "format")
+            }
             Command::SetTitleBlockField { key, value } => {
                 let current = self.document.title_block.get(&key);
                 if current.map(String::as_str).unwrap_or_default() == value {

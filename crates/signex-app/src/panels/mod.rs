@@ -90,6 +90,8 @@ pub use validation_state::ValidationPanels;
 mod waiver_form;
 pub use waiver_form::{UserIdentity, WaiverReason};
 mod footprint_context;
+mod footprint_props_page;
+pub use footprint_props_page::FootprintPropsPage;
 mod fp_grid_msg;
 pub use fp_grid_msg::FpGridMsg;
 mod footprint_model;
@@ -211,8 +213,8 @@ pub use footprint_context::{
     CutoutSummary, FootprintEditorPanelContext, FootprintLibInternalRow, FootprintLibSibling,
     FootprintModeKind, FootprintPadSummary, FootprintSelectedSilkSummary,
     FootprintSketchEntitySummary, FootprintSolveSummary, KeepoutKindFlag, KeepoutSummary,
-    NumberingSchemeKindUi, OverConstraintSummary, PadShapeParamSummary, PourSummary,
-    RejectedConflictSummary, SilkKindGeometry, SketchPadAttrSummary, SnapOptionFlag,
+    NumberingSchemeKindUi, OverConstraintSummary, PadShapeParamSummary, PadSketchSource,
+    PourSummary, RejectedConflictSummary, SilkKindGeometry, SketchPadAttrSummary, SnapOptionFlag,
     SuppressedConstraintSummary,
 };
 pub use footprint_context::{
@@ -603,6 +605,18 @@ pub fn title_actions(kind: PanelKind, ctx: &PanelContext) -> Vec<TitleAction> {
             on_press: ctx.unions.can_create.then_some(PanelMsg::Unions(
                 crate::app::unions::UnionsMsg::CreateRequested,
             )),
+        }],
+        PanelKind::Snippets => vec![TitleAction {
+            icon: crate::icons::icon_chrome_collapse(tid),
+            tip: t!(ctx.i18n, ids::PANELS_SNIPPETS_COLLAPSE_ALL),
+            on_press: ctx
+                .snippets
+                .groups
+                .iter()
+                .any(|group| !group.folded)
+                .then_some(PanelMsg::Snippets(
+                    crate::app::snippets_panel::SnippetsMsg::AllGroupsCollapsed,
+                )),
         }],
         _ => Vec::new(),
     }

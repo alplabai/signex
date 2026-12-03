@@ -9,8 +9,9 @@ use std::sync::Arc;
 use signex_erc::live::{EditScope, edit_scope};
 use signex_types::schematic::SchematicSheet;
 
-use super::super::erc_job::{ErcRunInputs, PageFrames, run_erc_check_job};
+use super::super::erc_job::{ErcRunInputs, run_erc_check_job};
 use super::Baseline;
+use crate::app::core::checks::erc::PageFrames;
 
 /// What a live check reads.
 pub(super) struct LiveErcInputs {

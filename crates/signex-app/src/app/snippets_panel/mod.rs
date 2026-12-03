@@ -39,6 +39,8 @@ pub enum SnippetsMsg {
     QueryChanged(String),
     /// A group heading was pressed: it folds, or unfolds.
     GroupToggled(ReuseScope),
+    /// The title bar's Collapse all was pressed: every group folds.
+    AllGroupsCollapsed,
     /// The pointer went down on a card: a drag onto a sheet is armed.
     CardPressed(PathBuf),
     /// A card was double-clicked: its snippet goes onto the cursor.
@@ -165,6 +167,12 @@ impl Signex {
                 if !state.folded.remove(&scope) {
                     state.folded.insert(scope);
                 }
+                Task::none()
+            }
+            SnippetsMsg::AllGroupsCollapsed => {
+                state
+                    .folded
+                    .extend([ReuseScope::Project, ReuseScope::Library]);
                 Task::none()
             }
             SnippetsMsg::CardEntered(file) => {

@@ -666,6 +666,7 @@ impl Signex {
                 true
             }
             PanelMsg::FpEditorSetSnapSubTab(tab) => self.handle_fp_editor_set_snap_subtab(tab),
+            PanelMsg::FpEditorSetPropsPage(page) => self.handle_fp_editor_set_props_page(page),
             PanelMsg::FpEditorSetSnappingMode(mode) => {
                 self.handle_fp_editor_set_snapping_mode(mode)
             }

@@ -24,5 +24,7 @@ pub(super) use form::{PadEditTarget, view_pad_form};
 #[cfg(test)]
 pub(super) use header::selected_pad_heading;
 pub(super) use header::view_pad_header;
+#[cfg(test)]
+pub(super) use illustration::custom_outline;
 pub(in crate::panels::footprint_editor_properties) use layer_titles::layer_title;
 pub(in crate::panels::footprint_editor_properties) use rule_row::rule_or_manual_row;

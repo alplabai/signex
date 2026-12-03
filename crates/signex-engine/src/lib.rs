@@ -938,6 +938,7 @@ impl Engine {
             | Command::SetSheetFrame { .. }
             | Command::SetSheetColor { .. }
             | Command::SetPageOrigin { .. }
+            | Command::SetPageFormat { .. }
             | Command::SetTitleBlockField { .. }
             | Command::SetSheetVariable { .. }
             | Command::SetDocumentFontFamily { .. }

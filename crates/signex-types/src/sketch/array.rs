@@ -268,13 +268,49 @@ pub enum GridSweep {
     ColumnByColumn,
     /// Down the first column, up the next: the DIP order.
     DownThenUp,
+    /// Around the outline counter-clockwise from pin 1 (QFP, QFN): down the
+    /// first column, along the last row, up the last column and back along
+    /// the first row; inner rings follow, each from its own corner. The
+    /// stored token raises the file format (`docs/FORMAT_VERSIONS.md`).
+    CounterClockwise,
 }
 
 impl GridSweep {
-    pub const ALL: [Self; 3] = [Self::RowByRow, Self::ColumnByColumn, Self::DownThenUp];
+    pub const ALL: [Self; 4] = [
+        Self::RowByRow,
+        Self::ColumnByColumn,
+        Self::DownThenUp,
+        Self::CounterClockwise,
+    ];
 
     pub fn is_row_by_row(&self) -> bool {
         *self == Self::RowByRow
+    }
+
+    /// Whether this is the sweep only the newest file tokens carry.
+    pub fn is_counter_clockwise(&self) -> bool {
+        *self == Self::CounterClockwise
+    }
+
+    /// The 0-based place of cell `(i, j)` along the rings of an `nx` × `ny`
+    /// grid, row 0 at the top: ring 0 runs down the left column, along the
+    /// bottom row, up the right column and back along the top row, then the
+    /// next ring starts at its own top-left cell.
+    fn ring_sequence(i: usize, j: usize, nx: usize, ny: usize) -> usize {
+        let ring = i.min(j).min(nx - 1 - i).min(ny - 1 - j);
+        let (w, h) = (nx - 2 * ring, ny - 2 * ring);
+        let before = nx * ny - w * h;
+        let (a, b) = (i - ring, j - ring);
+        let along = if a == 0 {
+            b
+        } else if b == h - 1 {
+            h - 1 + a
+        } else if a == w - 1 {
+            (h - 1) + (w - 1) + (h - 1 - b)
+        } else {
+            2 * (h - 1) + (w - 1) + (w - 1 - a)
+        };
+        before + along
     }
 
     /// The 0-based place of cell `(i, j)` in the numbering of an `nx` × `ny`
@@ -289,6 +325,8 @@ impl GridSweep {
             Self::ColumnByColumn => i * ny + j,
             Self::DownThenUp if i % 2 == 1 => i * ny + (ny - 1 - j),
             Self::DownThenUp => i * ny + j,
+            Self::CounterClockwise if i < nx => Self::ring_sequence(i, j, nx, ny),
+            Self::CounterClockwise => j * nx + i,
         }
     }
 }

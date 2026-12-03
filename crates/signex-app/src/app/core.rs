@@ -7,6 +7,7 @@ pub(crate) mod block_diagram_export_vocab;
 pub(crate) mod case_fold;
 pub(crate) mod case_probe;
 pub(crate) mod check_runs;
+pub(crate) mod checks;
 pub(crate) mod compiled_design;
 pub(crate) mod dir_case;
 pub(crate) mod dirty_documents;

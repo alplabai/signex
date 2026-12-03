@@ -96,6 +96,9 @@ pub(in crate::panels::footprint_editor_properties) struct PadFormValues {
     pub(super) numeric_buffers: std::collections::HashMap<String, String>,
     /// The selected pad's position, mm; `None` for the next pad placed.
     pub(super) position_mm: Option<[f64; 2]>,
+    /// The sketch profile behind the selected pad (mockup row 219); `None`
+    /// for the next pad placed or a pad with no sketch geometry.
+    pub(super) sketch_source: Option<crate::panels::PadSketchSource>,
     /// What the Template dropdown offers (mockup row 125).
     pub(super) template_choices: template::TemplateChoices,
 }
@@ -130,6 +133,7 @@ impl PadFormValues {
             copper_offset_y_mm: fp.next_pad_copper_offset_y_mm,
             numeric_buffers: fp.numeric_buffers.clone(),
             position_mm: None,
+            sketch_source: None,
             template_choices: template::choices(
                 &fp.pad_outlines,
                 None,
@@ -173,6 +177,7 @@ impl PadFormValues {
             copper_offset_y_mm: pad.copper_offset_y_mm,
             numeric_buffers: fp.numeric_buffers.clone(),
             position_mm: Some(pad.position_mm),
+            sketch_source: pad.sketch_source,
             template_choices: template::choices(
                 &fp.pad_outlines,
                 Some(pad.idx),

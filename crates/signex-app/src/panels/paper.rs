@@ -48,14 +48,9 @@ impl std::fmt::Display for SheetColor {
     }
 }
 
-/// Altium-style page formatting mode.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum PageFormatMode {
-    Template,
-    #[default]
-    Standard,
-    Custom,
-}
+/// Page Options' Format mode, stored per sheet (#3482); the model lives in
+/// signex-types.
+pub use signex_types::schematic::PageFormatMode;
 
 /// A schematic sheet's Sheet Color (#2034). `Default` stores nothing and
 /// follows the theme's paper colour; the presets are the symbol editor's.
