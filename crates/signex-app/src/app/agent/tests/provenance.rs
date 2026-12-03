@@ -86,7 +86,7 @@ fn three_origins() -> Signex {
     let canvas = app.interaction_state.active_canvas_mut();
     canvas.wire_preview.clear();
     canvas.drawing_mode = false;
-    assert_eq!(gui(&mut app, "delete_selection"), RequestOutcome::Ran);
+    assert_eq!(gui(&mut app, "delete_selection"), RequestOutcome::ran());
     junction_at(&mut app, CLI_PID, "signex-cli", [20, 20]);
     junction_at(&mut app, BOT_PID, "bot", [30, 30]);
     app
@@ -150,7 +150,7 @@ fn undo_and_redo_keep_the_list_consistent() {
     let mut app = three_origins();
     let before = provenance(&mut app, &doc("b.snxsch"), None);
 
-    assert_eq!(gui(&mut app, "undo"), RequestOutcome::Ran);
+    assert_eq!(gui(&mut app, "undo"), RequestOutcome::ran());
     let undone = provenance(&mut app, &doc("b.snxsch"), None);
     assert_eq!(
         steps(&undone)[..],
@@ -158,7 +158,7 @@ fn undo_and_redo_keep_the_list_consistent() {
         "the undone step left"
     );
 
-    assert_eq!(gui(&mut app, "redo"), RequestOutcome::Ran);
+    assert_eq!(gui(&mut app, "redo"), RequestOutcome::ran());
     let redone = provenance(&mut app, &doc("b.snxsch"), None);
     let (was, is) = (&steps(&before)[2], &steps(&redone)[2]);
     assert_eq!(steps(&redone).len(), 3);

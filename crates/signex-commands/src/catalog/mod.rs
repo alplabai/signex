@@ -7,6 +7,7 @@ use signex_i18n_ids::{MessageId, command_ids};
 pub use categories::{category_title_id, title_words};
 pub use closest::closest_command_ids;
 pub use operands::{MAX_TARGETS, Operand, OperandKind};
+pub use path_keys::{PathKey, PathShape};
 
 mod annotate;
 mod arrange;
@@ -34,6 +35,7 @@ mod library;
 mod nets;
 mod notebook;
 mod operands;
+mod path_keys;
 mod pcb_sync;
 mod placement;
 mod properties;
@@ -266,6 +268,16 @@ pub struct CommandMetadata {
     /// documents to name otherwise, instead of acting on the active tab
     /// behind its enablement gate (#2470, #2987). Defaults to `false`.
     pub picks_own_project: bool,
+    /// The capability group the command needs when its flags and category do
+    /// not already say: a file write (`save`), an export outside the
+    /// `reports` category, a `reports` row that only reads, running
+    /// notebook cells. `None`: [`crate::capability::capability_of`] derives
+    /// it from `mutates_doc`, the category and `needs_network` (#2959).
+    pub capability: Option<crate::capability::Capability>,
+    /// The answer keys that hold file paths or name documents, so a front end
+    /// that shows the answer outside the project folder (the CLI's scrub)
+    /// judges exactly these. Empty: the answer holds none (#2959).
+    pub path_keys: &'static [PathKey],
 }
 
 impl CommandMetadata {
@@ -293,6 +305,8 @@ impl CommandMetadata {
         operands: &[],
         needs_network: false,
         picks_own_project: false,
+        capability: None,
+        path_keys: &[],
     };
 
     /// How a headless caller may use this command, or `None` while nobody

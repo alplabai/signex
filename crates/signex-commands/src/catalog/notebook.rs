@@ -84,6 +84,7 @@ pub(super) const NOTEBOOK: &[CommandMetadata] = &[
     // opens the options dialog for the project in view.
     CommandMetadata {
         id: "generate_design_notebook",
+        capability: Some(crate::capability::Capability::Save),
         category: "design",
         label: command_ids::CMD_GENERATE_DESIGN_NOTEBOOK,
         menu_label: Some(command_ids::CMD_MENU_GENERATE_DESIGN_NOTEBOOK),
@@ -99,6 +100,7 @@ pub(super) const NOTEBOOK: &[CommandMetadata] = &[
     // `document`'s project to `path`.
     CommandMetadata {
         id: "export_notebook_pdf",
+        capability: Some(crate::capability::Capability::Export),
         category: "file",
         label: command_ids::CMD_EXPORT_NOTEBOOK_PDF,
         menu_label: Some(command_ids::CMD_MENU_EXPORT_NOTEBOOK_PDF),
@@ -182,6 +184,7 @@ pub(super) const NOTEBOOK: &[CommandMetadata] = &[
     // The notebook tab (mockup row 195).
     CommandMetadata {
         id: "notebook_compile",
+        capability: Some(crate::capability::Capability::Read),
         category: "reports",
         label: command_ids::CMD_NOTEBOOK_COMPILE,
         menu_label: None,
@@ -219,6 +222,7 @@ pub(super) const NOTEBOOK: &[CommandMetadata] = &[
     // Notebook allows it, and a CLI run needs the `run-cells` capability.
     CommandMetadata {
         id: "run_notebook_cells",
+        capability: Some(crate::capability::Capability::RunCells),
         category: "design",
         label: command_ids::CMD_RUN_NOTEBOOK_CELLS,
         menu_label: None,
@@ -280,6 +284,7 @@ pub(super) const NOTEBOOK: &[CommandMetadata] = &[
     // Writes the notebook file: the save capability (signex-cli `SAVES`).
     CommandMetadata {
         id: "mark_notebook_attachment_valid",
+        capability: Some(crate::capability::Capability::Save),
         category: "design",
         label: command_ids::CMD_MARK_NOTEBOOK_ATTACHMENT_VALID,
         menu_label: None,
@@ -292,6 +297,7 @@ pub(super) const NOTEBOOK: &[CommandMetadata] = &[
     // Writes the copy and the notebook file: the save capability.
     CommandMetadata {
         id: "attach_notebook_file",
+        capability: Some(crate::capability::Capability::Save),
         category: "design",
         label: command_ids::CMD_ATTACH_NOTEBOOK_FILE,
         menu_label: None,

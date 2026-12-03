@@ -41,6 +41,11 @@ pub use signex_commands::catalog::{CommandFlags, CommandMetadata};
 pub use signex_commands::is_extension_id;
 pub use signex_i18n_ids::Translatable;
 
+/// The `iced` this API is built on: the trait signatures name its `Task` and
+/// `Element`, so an extension crate names these through this re-export and
+/// cannot drift to another iced (`docs/EXTENSION_API.md`, "Depending on
+/// `signex-app`").
+pub use iced;
 use iced::Task;
 
 /// The application's message: an extension's `update` returns a `Task` of
@@ -77,8 +82,9 @@ pub trait Extension: Send + 'static {
 
     /// Called with each `Message::Extension` addressed to this extension,
     /// and with no other message, among them a [`ContextChanged`] when the
-    /// active project, document or selection changed. Does nothing by
-    /// default.
+    /// active project, document or selection changed. The returned `Task`
+    /// may send any root [`Message`]; only `Message::Extension` is part of
+    /// the versioned API. Does nothing by default.
     fn update(&mut self, _message: ExtensionMsg) -> Task<Message> {
         Task::none()
     }
@@ -108,6 +114,8 @@ mod context_tests;
 mod listing_tests;
 #[cfg(test)]
 mod marks_tests;
+#[cfg(test)]
+mod root_message_tests;
 #[cfg(test)]
 mod slot_tests;
 #[cfg(test)]

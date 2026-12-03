@@ -41,6 +41,7 @@ pub(super) const START_SCREEN: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "remove_recent_project",
+        capability: Some(crate::capability::Capability::Save),
         category: "file",
         label: command_ids::CMD_REMOVE_RECENT_PROJECT,
         menu_label: None,
@@ -52,6 +53,7 @@ pub(super) const START_SCREEN: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "locate_project",
+        capability: Some(crate::capability::Capability::Save),
         category: "file",
         label: command_ids::CMD_LOCATE_PROJECT,
         menu_label: None,

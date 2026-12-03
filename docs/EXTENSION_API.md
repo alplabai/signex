@@ -20,6 +20,21 @@ The code is `crates/signex-app/src/extension/` (`signex_app::extension`) and
   `signex_app::launch::run(Vec::new())`; with no extension installed every
   menu, command, panel, keymap and golden fixture is unchanged.
 
+## Depending on signex-app
+
+A crate outside this workspace that depends on `signex-app` by git rev must
+also copy the root `Cargo.toml`'s `[patch.crates-io]` block: the
+`alplabai/iced` fork rev and the vendored `iced_fonts`. Cargo applies
+`[patch]` only from the root of the workspace being built, so without the
+block the downstream resolves `iced = "0.15.0-dev"` from crates.io and the
+build fails. The trait signatures name `iced::Task` and `iced::Element`, so
+the downstream must use the same iced. The block moves with the pinned rev:
+when the rev changes, copy the new block from that rev's `Cargo.toml`.
+`signex_app::extension::iced` re-exports the iced the API is built on, so an
+extension crate can name its types without a dependency line of its own.
+This repository does not build such a crate, so the failure is loud and at
+build time, not silent.
+
 ## Running with extensions
 
 ```rust
@@ -113,6 +128,17 @@ The update loop hands the message to the one installed extension of that id.
 A message for an id that is not installed is dropped with a log line. Name
 payload variants as past-tense events, as the rest of the application does
 (`FileLoaded`, not `LoadFile`). A payload is `Debug + Send + Sync + 'static`.
+
+**What `update` may send.** The `Task` an `update` returns (the extension's,
+a panel's or a title bar item's) is a `Task<Message>` of the whole root
+`Message`, and the application runs what it sends as it runs any message.
+An extension can therefore send `Message::Edit(EditMsg::DeleteSelected)` and
+the selection is deleted, whatever its commands declare: a command registered
+with `mutates_doc = false` promises nothing about its `update`. Extensions
+are trusted, linked code, so this is a statement of the contract, not a
+fence. Only `Message::Extension` and the items named under "Changes by
+version" are versioned; any other root variant may change in any release
+without a version bump, and a downstream that sends one carries that risk.
 
 While a branch switch's checkout runs, every `Message::Extension` is held and
 reaches `update` once the checkout has reported back, in the order it came.
@@ -530,8 +556,11 @@ a document that changes passes its revision.
 Every surface runs a catalog command through one function,
 `Signex::run_command_request(surface, request)` in
 `crates/signex-app/src/app/command/request/` (also exported from
-`signex_app::headless`). An extension that runs a command from its own code
-uses it too, so its commands run as a menu row or a key runs them.
+`signex_app::headless`). The application's surfaces and its tests call it. No
+extension hook receives a `&mut Signex`, so an extension cannot, and it is
+not part of the extension contract (ADR-0006 plans one core `execute` for it).
+An extension runs a command by returning `Message::Menu(MenuMessage::Command(id))`
+from `update`, which takes the same path a menu click does.
 
 - **`CommandRequest`**: the command id, its `CommandArgs` and an optional
   `if_revision`.
@@ -694,8 +723,7 @@ impl Extension for Sample {
   run refuses a GUI-only command with the reason every headless surface
   gives (`` `<id>` only works in a window ``) and runs the other.
 - **What `add` refuses**, with a `RegisterError`:
-  - `ShadowsBuiltIn`: the id is a built-in id, or its `<command>` part is
-    one (`ext.sample.undo`);
+  - `ShadowsBuiltIn`: the id is a built-in id;
   - `NotOwned`: the id is not under the extension's own `ext.<name>.`
     prefix;
   - `InvalidId`: the `<command>` part is not one snake_case segment
@@ -704,7 +732,8 @@ impl Extension for Sample {
   - `HeadlessUndecided`: the flags set neither or both of `gui_only` and
     `runs_headless`;
   - `TakesOperands` and `MutatesDocument`: this version gives an extension
-    command no operands and no document access.
+    command no operands and `mutates_doc = false` (see "Messages" for what
+    its `update` may still send).
 
   A refused row is not added, and install then refuses the whole set with
   `InstallError::Refused`, naming the extension and the first refusal.
@@ -747,7 +776,10 @@ impl Extension for Sample {
 extension written against the public API only, as a binary built on
 `signex-app` would write it; `crates/signex-app/tests/example_extension.rs`
 drives it and runs under `cargo test --workspace`. It adds one dock panel,
-one Tools menu row and one catalog command, and its tests drive each one.
+one Tools menu row, one catalog command, an Active Bar row in the Text
+group, a Start-screen section and a preference it saves with
+`PreferenceValues::save`, and its tests drive each one through
+`Signex::update`.
 
 The extension names `signex_app` only through `signex_app::extension`: its
 `Message`, `PanelPosition` and `MessageId` come from there too (#3086). The
@@ -761,7 +793,7 @@ is `ext.example.` and one snake_case segment: the panel key
 `ext.example.notes` and the command `ext.example.say_hello`.
 
 **2. The command's row and message.** The command is a `static`
-`CommandMetadata` with no operands, no document access and
+`CommandMetadata` with no operands, `mutates_doc = false` and
 `CommandFlags::RUNS_HEADLESS`, so it runs from a window and headless alike.
 Its handler returns the past-tense payload `HelloSaid`.
 
@@ -808,7 +840,17 @@ host to `Signex::new()` through `with_extensions`; a binary passes the same
   separator and the row, "Say hello". The
   row's `MenuMessage::Command` is what a click sends; `app.update` runs the
   command through `dispatch_command`, and the extension receives `HelloSaid`.
-- *Run the command through the request path.*
+- *Add a Start-screen section, an Active Bar row and a saved preference.*
+  The section registers under `StartScreenSlot::HomeEnd`, and a message for
+  its key reaches its own `update`. The Active Bar row (Text group) is
+  picked with `Message::Pcb(PcbMsg::Bar(PcbBarMsg::CommandPicked(id)))` and
+  runs the command. The extension keeps the `PreferenceValues` of
+  `preferences_loaded`, saves with `values.save(GREETING, value)` and returns
+  the `Task`; the `PreferenceSaved` that comes back reaches its `update`
+  and the Preferences page shows the value. That test runs in the child
+  process too, since the save writes `prefs.json`.
+- *Run the command through the request path (the test driver's, not the
+  extension's).*
   `run_command_request(RequestSurface::Gui { window: None }, request)`
   answers `RequestOutcome::Ran`. An id in the extension's namespace that it
   did not add is refused with `RefusalCause::NoSuchCommand`.
@@ -826,6 +868,16 @@ Adding to the API (a new point, a new method with a default) does not raise it.
 Each version has a section below, and the release's changelog names the
 change.
 
+`InstallError`, `MenuRoot` and `PcbBarGroup` are `#[non_exhaustive]`, like
+the rest of the API's enums, so a new variant is an addition: a `match` on one of them from another crate needs a `_` arm, and
+one without it does not compile. (The repository has no `compile_fail`
+doctest for this; the attribute is the guard.)
+
+A new built-in command is a catalog addition and does not raise the version.
+It cannot refuse an installed extension: install compares a command id whole
+against the catalog, and an extension id starts with `ext.<name>.`, which no
+built-in id does.
+
 An extension that wants to fail its build on a version it was not written for
 can check the constant at compile time:
 
@@ -838,8 +890,11 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
 ### Version 1
 
 - The `Extension` trait (`name`, `register`, `update`), `ExtensionId` (no
-  public constructor), `ExtensionMsg`, `ExtensionHost`, `InstallError`, `launch::run` and
-  `Signex::with_extensions`.
+  public constructor), `ExtensionMsg`, `ExtensionHost`, `InstallError`, `launch::run`,
+  `launch::run_with`, `Branding` (`Branding::new`) and `Signex::with_extensions`.
+- Only `Message::Extension` of the root `Message` is versioned. `update` may
+  send any `Message`, but a variant other than `Message::Extension` (and the
+  items named in this list) can change in any release without a version bump.
 - `Message::Extension`, routed to the owning extension alone.
 - `ExtensionPoints` with seven points: catalog commands, dock panels,
   menu rows, Start-screen sections, preferences, message files and canvas
@@ -880,8 +935,11 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
 - `MenuContext::with_extension_rows`, so code outside the crate builds the
   menu model a window draws; and the example extension
   (`crates/signex-app/tests/example_extension.rs`).
-- One request path: `Signex::run_command_request`, `CommandRequest`,
-  `RequestSurface`, `RequestOutcome` and `RefusalCause`, with `if_revision`.
+- An extension runs a command by returning
+  `Message::Menu(MenuMessage::Command(id))` from `update`. The request path
+  (`Signex::run_command_request` and its types) is for the surfaces of the
+  application and its tests; it is not part of the extension contract (see
+  "One request path").
 - Canvas marks (#3068): `ExtensionPoints::canvas_marks`, `CanvasMarks::add`,
   `CanvasMarkLayer` with `set`, `clear` and `clear_all`, `CanvasMark`,
   `MarkAnchor`, `MarkStyle` and `MarkTone`. Added without raising the
@@ -940,9 +998,9 @@ rule.
 - **Name rules.** A name is a lowercase ASCII identifier; no name is
   reserved.
 - **Which bars.** Rows go to the end of a root menu and of a PCB Active Bar
-  tool group's dropdown. A group with one row (Text) shows no dropdown, so a
-  row added there is not reachable; the schematic Active Bar and the context
-  menus take no rows.
+  tool group's dropdown. A group with one row of its own (Text) gets its
+  dropdown once an extension adds a row, so the row is reachable; the
+  schematic Active Bar and the context menus take no rows.
 - **Slots.** The Start screen has one slot, at the end of Home.
 - **Kept keys and workspace layouts.** Applying a workspace layout replaces
   the dock, so the keys the old arrangement kept are not carried over; a
@@ -961,14 +1019,27 @@ rule.
 - **The GUI's revision refusal.** No GUI surface sets `if_revision`; a GUI
   refusal for the revision would add no Command Log row and log no Messages
   line.
-- **A command id that reads as a built-in one** (`ext.sample.undo`) is
-  refused as well as `undo`, so a palette or log line never shows two
-  commands with one name.
+- **A command id is compared whole against the catalog.** `undo` is
+  refused; `ext.sample.undo` is not, so a built-in command added later never
+  refuses an installed extension at launch. The palette and the Command Log
+  show an extension command as `<extension>: <label>`, which keeps the two
+  names apart.
 - **Operands and document access.** An extension command takes no operands
-  and cannot mutate a document.
+  and is registered with `mutates_doc = false`. That is a rule about the
+  command's row, not a fence: the `Task` its `update` returns may send any
+  root `Message`, `Message::Edit(EditMsg::DeleteSelected)` among them, and
+  the application runs it as it runs one from a menu (see "Messages").
 - **Enablement.** A row's `enable` predicate is carried, not evaluated, as for
   every built-in row.
 - **Extension commands on the agent socket** are refused.
-- **Product name.** A binary built on `signex-app` still shows "Signex" in
-  the window title, the help and version text and the catalog's
-  `-brand-name` term; the extension API sets no product name.
+- **Product name.** A binary names itself by launching through
+  `signex_app::launch::run_with(Branding::new("Acme EDA", "acme-eda"), extensions)`
+  instead of `run`. The product name replaces the `-brand-name` catalog term,
+  so the window title, the macOS app menu, dialog titles such as Quit and
+  Exit, About and every message that names the app show it. It also names the
+  app in the first log line, About's copied version block and the
+  read-only-document warning. The binary name is what `--help`, `--version`
+  and the `[name]` prefix of a refused launch show. `run(extensions)` keeps
+  the Signex defaults. A blank name falls back to the default. An extension's
+  messages cannot define `-brand-name`: registration refuses it, and the
+  launch's product name is the only override.

@@ -44,7 +44,8 @@ impl Signex {
                 Task::none()
             }
             OverlayMsg::CopyAboutInfo => {
-                iced::clipboard::write(crate::about::version_info_text()).discard()
+                let text = crate::about::version_info_text(&self.ui_state.branding.product_name);
+                iced::clipboard::write(text).discard()
             }
             OverlayMsg::OpenLink(link) => {
                 crate::about::open_link(self.ui_state.io.opener, link, |detail| {

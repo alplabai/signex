@@ -7,55 +7,84 @@
 //! "unknown", as for an id that does not exist).
 
 use serde_json::{Map, Value, json};
+use signex_app::command::catalog::{
+    CommandMetadata, PathKey, PathShape, all_command_ids, metadata_for_str,
+};
 
 /// Whether a listed object may be shown, given what is inside.
 type Judge = fn(&Map<String, Value>, &dyn Fn(&str) -> bool) -> bool;
 
-/// `data` without what names a document or file `inside` does not accept, or
-/// `None` when the answer itself is such a document or element. Only the keys
-/// the queries use for documents are judged: the answer's `document`,
-/// `element` and `project`, and the lists `documents`, `sheets`, `elements` and
-/// `not_loaded`. Everything else is the answer's own data and is left whole: a
-/// `path` inside it (an instance path, a library's relative path) is not a
-/// file. A `count` beside a `documents` or `elements` list is recomputed.
-pub(crate) fn scrub_data(data: Value, inside: &dyn Fn(&str) -> bool) -> Option<Value> {
+/// [`scrub_command`] for an answer whose command is not known to the caller:
+/// the path keys of every catalog command together. Fail closed, so a key one
+/// command declares is judged in every answer.
+pub fn scrub_data(data: Value, inside: &dyn Fn(&str) -> bool) -> Option<Value> {
+    let mut keys: Vec<PathKey> = Vec::new();
+    for key in all_command_ids()
+        .filter_map(metadata_for_str)
+        .flat_map(|command| command.path_keys.iter().copied())
+    {
+        if !keys.contains(&key) {
+            keys.push(key);
+        }
+    }
+    scrub_keys(&keys, data, inside)
+}
+
+/// `data`, the answer of `command`, without what names a document or file
+/// `inside` does not accept, or `None` when the answer itself is such a
+/// document or element. Only the keys the command's catalog row declares in
+/// `path_keys` are judged; everything else is the answer's own data and is
+/// left whole: a `path` inside it (an instance path, a library's relative
+/// path) is not a file.
+pub fn scrub_command(
+    command: &CommandMetadata,
+    data: Value,
+    inside: &dyn Fn(&str) -> bool,
+) -> Option<Value> {
+    scrub_keys(command.path_keys, data, inside)
+}
+
+/// What the declared `keys` of `data` hold, kept only if inside. A `count`
+/// beside exactly one `Documents` or `Elements` list is recomputed.
+fn scrub_keys(keys: &[PathKey], data: Value, inside: &dyn Fn(&str) -> bool) -> Option<Value> {
     let Value::Object(mut map) = data else {
         return Some(data);
     };
-    for key in ["document", "project"] {
-        if let Some(Value::Object(document)) = map.get(key)
-            && !document_ok(document, inside)
+    for PathKey { key, shape } in keys {
+        let judged: Option<Judge> = match shape {
+            PathShape::Document => Some(document_ok),
+            PathShape::Element => Some(element_ok),
+            _ => None,
+        };
+        if let (Some(keep), Some(Value::Object(object))) = (judged, map.get(*key))
+            && !keep(object, inside)
         {
             return None;
         }
     }
-    if let Some(Value::Object(element)) = map.get("element")
-        && !element_ok(element, inside)
-    {
-        return None;
-    }
     // Fail closed: a listed document or element is kept only if it says whose
     // it is, and what it says is then proven.
-    let lists: [(&str, Judge); 3] = [
-        ("documents", document_ok),
-        ("sheets", document_ok),
-        ("elements", element_ok),
-    ];
-    for (key, keep) in lists {
-        if let Some(Value::Array(items)) = map.get_mut(key) {
-            items.retain(|item| item.as_object().is_some_and(|object| keep(object, inside)));
+    for PathKey { key, shape } in keys {
+        let Some(Value::Array(items)) = map.get_mut(*key) else {
+            continue;
+        };
+        match shape {
+            PathShape::Documents | PathShape::Sheets => items.retain(|item| {
+                item.as_object()
+                    .is_some_and(|object| document_ok(object, inside))
+            }),
+            PathShape::Elements => items.retain(|item| {
+                item.as_object()
+                    .is_some_and(|object| element_ok(object, inside))
+            }),
+            PathShape::Files => items.retain(|item| item.as_str().is_some_and(inside)),
+            PathShape::Document | PathShape::Element => {}
         }
     }
-    if let Some(Value::Array(items)) = map.get_mut("not_loaded") {
-        items.retain(|item| item.as_str().is_none_or(inside));
-    }
-    // The files a project's save would write (never printed, see `attach.rs`).
-    if let Some(Value::Array(items)) = map.get_mut("save_writes") {
-        items.retain(|item| item.as_str().is_some_and(inside));
-    }
-    let listed = ["documents", "elements"]
-        .into_iter()
-        .filter_map(|key| map.get(key).and_then(Value::as_array))
+    let listed = keys
+        .iter()
+        .filter(|path| matches!(path.shape, PathShape::Documents | PathShape::Elements))
+        .filter_map(|path| map.get(path.key).and_then(Value::as_array))
         .map(Vec::len)
         .collect::<Vec<_>>();
     if let ([len], true) = (
@@ -93,7 +122,7 @@ fn document_ok(document: &Map<String, Value>, inside: &dyn Fn(&str) -> bool) -> 
 }
 
 /// The files a `changed` list names that `inside` accepts.
-pub(crate) fn scrub_changed(changed: Vec<String>, inside: &dyn Fn(&str) -> bool) -> Vec<String> {
+pub fn scrub_changed(changed: Vec<String>, inside: &dyn Fn(&str) -> bool) -> Vec<String> {
     changed.into_iter().filter(|path| inside(path)).collect()
 }
 
@@ -179,6 +208,99 @@ mod tests {
         assert!(!kept.to_string().contains("SECRET"));
         let unsaved = json!({"found": true, "what": "element", "element": element("SECRET")});
         assert!(scrub_data(unsaved, &inside).is_none());
+    }
+
+    fn command(id: &str) -> &'static CommandMetadata {
+        metadata_for_str(id).expect("a catalog command")
+    }
+
+    /// #2959: the keys the scrub judges are declared on the catalog rows, and
+    /// these are the rows that declare any (the keys the scrub judged before
+    /// the catalog held them).
+    #[test]
+    fn the_catalog_declares_the_path_keys_the_scrub_judged_before() {
+        let document = PathKey::document;
+        let sheets = PathKey::sheets("sheets");
+        let expected: Vec<(&str, Vec<PathKey>)> = vec![
+            ("list_documents", vec![PathKey::documents("documents")]),
+            (
+                "document_info",
+                vec![document("project"), sheets, PathKey::files("save_writes")],
+            ),
+            (
+                "resolve",
+                vec![document("document"), PathKey::element("element")],
+            ),
+            (
+                "find_items",
+                vec![
+                    PathKey::documents("documents"),
+                    PathKey::elements("elements"),
+                    PathKey::files("not_loaded"),
+                ],
+            ),
+            ("read_document", vec![document("document")]),
+            ("apply_edits", vec![sheets]),
+            ("revert", vec![sheets]),
+            ("relink_image", vec![sheets]),
+            ("project_settings", vec![sheets]),
+        ];
+        let mut declared: Vec<(&str, Vec<PathKey>)> = all_command_ids()
+            .filter(|id| !command(id).path_keys.is_empty())
+            .map(|id| (id, command(id).path_keys.to_vec()))
+            .collect();
+        declared.sort_by_key(|(id, _)| *id);
+        let mut expected = expected;
+        expected.sort_by_key(|(id, _)| *id);
+        assert_eq!(declared, expected);
+    }
+
+    /// A command's answer is judged by its own declared keys: `list_documents`
+    /// filters `documents`, and leaves a key only another command declares.
+    #[test]
+    fn a_command_scrubs_only_the_keys_its_row_declares() {
+        let data = json!({"count": 2, "documents": [
+            {"id": "1", "path": "/a/x.snxsch"},
+            {"id": "2", "path": "/b/y.snxsch"},
+        ], "sheets": [{"path": "/b/z"}]});
+        let kept = scrub_command(command("list_documents"), data.clone(), &inside).unwrap();
+        assert_eq!(kept["count"], 1);
+        assert_eq!(kept["documents"].as_array().unwrap().len(), 1);
+        // `sheets` is not a key of this command: left whole.
+        assert_eq!(kept["sheets"], data["sheets"]);
+        // A command that declares none leaves everything whole.
+        let own = json!({"documents": [{"path": "/b/y"}], "element": {"id": "e"}});
+        assert_eq!(
+            scrub_command(command("save_all"), own.clone(), &inside),
+            Some(own)
+        );
+    }
+
+    /// `resolve` declares `document` and `element`: an answer outside is gone;
+    /// `document_info` judges `project` and filters the save writes and sheets.
+    #[test]
+    fn declared_object_keys_drop_the_answer_and_declared_lists_are_filtered() {
+        let outside = json!({"found": true, "what": "document", "document": {"path": "/b/y"}});
+        assert!(scrub_command(command("resolve"), outside, &inside).is_none());
+        let info = json!({"path": "/a/x", "project": {"path": "/b/Q.snxprj"}});
+        assert!(scrub_command(command("document_info"), info, &inside).is_none());
+        let project = json!({"path": "/a/P.snxprj", "project": null,
+            "sheets": [{"path": "/a/s"}, {"path": "/b/s"}],
+            "save_writes": ["/a/l", "/b/l"]});
+        let kept = scrub_command(command("document_info"), project, &inside).unwrap();
+        assert_eq!(kept["sheets"], json!([{"path": "/a/s"}]));
+        assert_eq!(kept["save_writes"], json!(["/a/l"]));
+    }
+
+    /// `find_items` filters its not-loaded files and recounts its elements.
+    #[test]
+    fn find_items_filters_not_loaded_and_recounts() {
+        let element = |path: &str| json!({"id": "e", "document": {"id": "d", "path": path}});
+        let data = json!({"count": 2, "elements": [element("/a/x"), element("/b/y")],
+            "not_loaded": ["/a/p", "/b/q"]});
+        let kept = scrub_command(command("find_items"), data, &inside).unwrap();
+        assert_eq!(kept["count"], 1);
+        assert_eq!(kept["not_loaded"], json!(["/a/p"]));
     }
 
     #[test]

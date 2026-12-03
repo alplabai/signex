@@ -108,6 +108,7 @@ pub(super) const LAYERS: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "save_layer_set",
+        capability: Some(crate::capability::Capability::Save),
         category: "view",
         label: command_ids::CMD_SAVE_LAYER_SET,
         menu_label: Some(command_ids::CMD_MENU_SAVE_LAYER_SET),

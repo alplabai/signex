@@ -78,12 +78,23 @@ struct SignexLogger {
 }
 
 pub fn init_logging() -> Result<()> {
+    init_logging_as(crate::branding::Branding::default().product_name.as_str())
+}
+
+/// [`init_logging`] for a binary launched under the product name
+/// `product_name` (#2958): the first line names it.
+pub fn init_logging_as(product_name: &str) -> Result<()> {
     let level = configured_level();
     log::set_boxed_logger(Box::new(SignexLogger { level }))
         .map_err(|error| anyhow::anyhow!("initialize application logger: {error}"))?;
     log::set_max_level(level);
-    info!("Signex logging initialized");
+    info!("{}", logging_initialized_line(product_name));
     Ok(())
+}
+
+/// The first line the log carries.
+fn logging_initialized_line(product_name: &str) -> String {
+    format!("{product_name} logging initialized")
 }
 
 pub fn log_debug(message: impl AsRef<str>) {
@@ -720,6 +731,20 @@ mod ring_order_tests {
         assert_eq!(said_on_this_thread(), before);
         log_warning("said on this thread (#2544)");
         assert_eq!(said_on_this_thread(), before + 1);
+    }
+
+    /// #2958: the line `init_logging_as` logs names the launch's product;
+    /// the zero-argument form still says Signex.
+    #[test]
+    fn the_first_log_line_names_the_product() {
+        assert_eq!(
+            logging_initialized_line("Acme EDA"),
+            "Acme EDA logging initialized"
+        );
+        assert_eq!(
+            logging_initialized_line(&crate::branding::Branding::default().product_name),
+            "Signex logging initialized"
+        );
     }
 }
 

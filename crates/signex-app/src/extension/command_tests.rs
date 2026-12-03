@@ -251,13 +251,15 @@ const WITH_OPERAND: CommandMetadata = CommandMetadata {
 };
 
 #[test]
-fn an_id_that_is_or_reads_as_a_built_in_is_refused() {
+fn an_id_that_is_a_built_in_is_refused_but_a_local_part_that_reads_as_one_is_not() {
     use RegisterError::ShadowsBuiltIn;
     assert_eq!(refusal(&[&BUILT_IN_UNDO]), ShadowsBuiltIn("undo".into()));
-    assert_eq!(
-        refusal(&[&LOCAL_UNDO]),
-        ShadowsBuiltIn("ext.sample.undo".into())
-    );
+    // Only the whole id is compared, so a later catalog addition cannot
+    // refuse an installed extension (#3034).
+    let (answers, installed) = offer(&[&LOCAL_UNDO]);
+    assert_eq!(answers, [Ok(())]);
+    let host = installed.expect("install");
+    assert!(host.command("ext.sample.undo").is_some());
 }
 
 #[test]

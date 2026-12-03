@@ -318,3 +318,28 @@ fn a_row_dirtied_behind_the_quit_prompt_is_not_discarded_and_is_listed_again() {
     assert_eq!(modal.dirty_rows.len(), 1);
     assert!(app.ui_state.quit_confirm_refreshed);
 }
+
+/// #2958: a branded launch names its product in the window title, in the
+/// quit dialog's title and through a language switch; the default launch
+/// (the cases above) still says Signex.
+#[test]
+fn a_branded_launch_names_its_product_in_the_title_and_the_quit_dialog() {
+    use crate::branding::Branding;
+    use signex_i18n::{LanguagePref, ids};
+
+    let dir = tempfile::tempdir().unwrap();
+    let app = manifest_only(dir.path()).with_branding(Branding::new("Acme EDA", "acme"));
+    let version = env!("CARGO_PKG_VERSION");
+    assert_eq!(title(&app), format!("• Acme EDA {version} — 1 unsaved"));
+    assert_eq!(
+        app.ui_state.i18n.message_plain(ids::DIALOG_TITLE_QUIT, &[]),
+        "Quit Acme EDA"
+    );
+
+    // A language switch builds a fresh catalog; it keeps the name.
+    let switched = app.i18n_for(&LanguagePref::Locale("en-US".to_owned()));
+    assert_eq!(
+        switched.message_plain(ids::DIALOG_TITLE_EXIT, &[]),
+        "Exit Acme EDA"
+    );
+}

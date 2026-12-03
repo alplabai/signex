@@ -107,6 +107,7 @@ impl Signex {
             open,
             &self.ui_state.pcb_bar_last_tools,
             self.main_window_board_tool(),
+            &self.extensions,
         );
         let size = self.ui_state.active_bar_size;
         let metrics = size.metrics();
@@ -296,17 +297,25 @@ fn dropdown_button(
 
 /// The PCB Active Bar's slots in order. `open` is the open dropdown, whose
 /// button is drawn selected; `last` is the row each tool group shows;
-/// `armed` is the tool armed on the board, whose group is drawn selected.
+/// `armed` is the tool armed on the board, whose group is drawn selected;
+/// `extensions` adds its rows to the group dropdowns, so a group with one
+/// row of its own still gets a dropdown for them.
 pub(in crate::app::view) fn pcb_bar_items(
     tid: ThemeId,
     i18n: &I18n,
     open: Option<PcbBarMenu>,
     last: &PcbBarLastTools,
     armed: Option<BoardPlaceTool>,
+    extensions: &crate::extension::ExtensionHost,
 ) -> Vec<ActiveBarItem<Message>> {
     let svg = ActiveBarIcon::Svg;
     let group = |group: PcbBarGroup| {
-        let state = groups::GroupState { open, last, armed };
+        let state = groups::GroupState {
+            open,
+            last,
+            armed,
+            extensions,
+        };
         groups::group_button(group, &state, tid, i18n)
     };
     let mut items = vec![

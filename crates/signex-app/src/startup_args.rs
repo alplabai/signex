@@ -101,17 +101,17 @@ where
     }
 }
 
-/// Text printed by `--version`.
-pub fn version_text() -> String {
-    format!("signex {}", env!("CARGO_PKG_VERSION"))
+/// Text printed by `--version`, led by the binary's name `binary_name`.
+pub fn version_text(binary_name: &str) -> String {
+    format!("{binary_name} {}", env!("CARGO_PKG_VERSION"))
 }
 
-/// Text printed by `--help`.
-pub fn help_text() -> String {
+/// Text printed by `--help`, naming the binary `binary_name`.
+pub fn help_text(binary_name: &str) -> String {
     [
-        version_text().as_str(),
+        version_text(binary_name).as_str(),
         "",
-        "Usage: signex [OPTIONS] [FILE]...",
+        &format!("Usage: {binary_name} [OPTIONS] [FILE]..."),
         "",
         "Arguments:",
         "  [FILE]...  Documents to open at startup (.snxsch, .snxpcb, .snxprj, ...)",
@@ -302,7 +302,26 @@ mod tests {
 
     #[test]
     fn version_text_carries_the_crate_version() {
-        assert!(version_text().ends_with(env!("CARGO_PKG_VERSION")));
-        assert!(help_text().contains("--version"));
+        assert!(version_text("signex").ends_with(env!("CARGO_PKG_VERSION")));
+        assert!(help_text("signex").contains("--version"));
+    }
+
+    /// #2958: the Community names are what they were, and another binary's
+    /// name replaces them in the version and the usage line.
+    #[test]
+    fn help_and_version_name_the_binary() {
+        assert_eq!(
+            version_text("signex"),
+            format!("signex {}", env!("CARGO_PKG_VERSION"))
+        );
+        assert!(help_text("signex").contains("Usage: signex [OPTIONS] [FILE]..."));
+
+        let help = help_text("acme-eda");
+        assert!(help.starts_with(&version_text("acme-eda")), "{help}");
+        assert!(
+            help.contains("Usage: acme-eda [OPTIONS] [FILE]..."),
+            "{help}"
+        );
+        assert!(!help.contains("signex"), "{help}");
     }
 }

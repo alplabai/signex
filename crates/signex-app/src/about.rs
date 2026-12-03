@@ -39,9 +39,9 @@ impl ExternalLink {
 
 /// Plain-text block the About dialog's "Copy version info" button puts on
 /// the clipboard — what a bug report needs first.
-pub fn version_info_text() -> String {
+pub fn version_info_text(product_name: &str) -> String {
     format!(
-        "Signex {VERSION}\nLicense: {LICENSE_NAME}\nOS: {}",
+        "{product_name} {VERSION}\nLicense: {LICENSE_NAME}\nOS: {}",
         os_text()
     )
 }
@@ -107,7 +107,10 @@ mod tests {
 
     #[test]
     fn version_info_names_version_licence_and_os() {
-        let text = version_info_text();
+        let text = version_info_text("Signex");
+        assert!(text.starts_with(&format!("Signex {VERSION}\n")), "{text}");
+        // #2958: a branded launch's block leads with its product name.
+        assert!(version_info_text("Acme EDA").starts_with(&format!("Acme EDA {VERSION}\n")));
         assert!(text.contains(VERSION));
         assert!(text.contains(LICENSE_NAME));
         assert!(text.contains(std::env::consts::OS));
