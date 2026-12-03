@@ -41,10 +41,6 @@ struct Ruled<'a, M> {
 impl<M> widget::Meta for Ruled<'_, M> {}
 
 impl<M> Widget<M, Theme, iced::Renderer> for Ruled<'_, M> {
-    fn children(&self) -> Vec<Tree> {
-        vec![Tree::new(&self.content)]
-    }
-
     fn diff(&mut self, tree: &mut Tree) {
         tree.diff_children(std::slice::from_mut(&mut self.content));
     }
