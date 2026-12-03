@@ -174,7 +174,7 @@ fn measure<'a>(look: Look<'a>, viewer: &GerberViewerState) -> Element<'a, Gerber
     .spacing(SP.xs)
     .align_y(Alignment::Center);
     // A bordered small button, as every tool of this bar (U14).
-    let face = crate::kit::button::small_face(look.tokens, face, press);
+    let face = crate::kit::button::small_face(look.tokens, face.boxed(), press);
     hint_tooltip(
         face,
         tip,

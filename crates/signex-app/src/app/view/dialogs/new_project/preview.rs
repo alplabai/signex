@@ -174,7 +174,7 @@ pub(super) fn stack_card<'a>(state: &NewProjectState, i18n: &I18n) -> Element<'a
     }
     // A tall stack's scrollbar sits beside the layer names, not over them.
     container(
-        super::pane_scroll(&ground_tokens, stack)
+        super::pane_scroll(&ground_tokens, stack.boxed())
             .width(Length::Fill)
             .height(stack_h),
     )
@@ -280,7 +280,7 @@ pub(crate) fn pane<'a>(
             .boxed(),
     );
     // The pane scrolls on a short window, so nothing in it is `Fill`.
-    container(super::pane_scroll(tokens, parts))
+    container(super::pane_scroll(tokens, parts.boxed()))
         .padding([SP.xl + SP.s, SP.xl])
         .width(Length::Fixed(PREVIEW_W))
         .height(Length::Fill)

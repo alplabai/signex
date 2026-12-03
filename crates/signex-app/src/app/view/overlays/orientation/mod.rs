@@ -183,7 +183,6 @@ impl Signex {
         let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = &self.ui_state.i18n;
         let caption = orientation.caption(i18n);
-        let away = orientation.away_from_home(i18n);
         let on_board = matches!(orientation, ViewOrientation::Board { .. });
         let hint = if on_board {
             menu_ids::HOME_VIEW_HINT_BOARD
