@@ -510,7 +510,8 @@ if [[ -n "$adapter_problems" ]]; then
 fi
 # Names of an adapter crate in production code, read as syntax (so comments
 # and strings never count): a `signex_io_<x>` identifier that is not the last
-# segment of a path (a crate path, `use`, `extern crate`, `use .. as`), and a
+# segment of a path after another segment (a crate path, `::`-rooted or not,
+# `use`, `extern crate`, `use .. as`), and a
 # `pub use` of one. Test modules, test items and the signex-io-* crates are
 # left out, as for the census.
 adapter_names="$(gh_scan '
@@ -521,7 +522,7 @@ message: name
 rule:
   kind: identifier
   regex: "^signex_io_"
-  not: {inside: {kind: scoped_identifier, field: name}}
+  not: {inside: {kind: scoped_identifier, field: name, has: {field: path, regex: "."}}}
 ---
 id: census-adapter-reexport
 language: rust

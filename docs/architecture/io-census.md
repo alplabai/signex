@@ -162,7 +162,12 @@ configurator files; it is empty today, and the desktop and CLI `main.rs`
   crates may appear only in a listed file. It is read as syntax by an
   ast-grep rule, so comments and strings never count, and test modules and
   test items are left out as in the census (a test may use an adapter
-  through a dev-dependency).
+  through a dev-dependency). A `::`-rooted path (`::signex_io_<x>::..`)
+  counts too. Any identifier named `signex_io_*` counts, so a local binding
+  such as `let signex_io_count` fails the check; rename it.
+- A private alias in a listed file (`use signex_io_fs::{self as io};`) is
+  reachable from the file's child modules as `super::io::..`, which the name
+  check cannot see; so a listed file declares no modules (`mod cmd;`).
 - No file re-exports an adapter crate (`pub use signex_io_<x> ..`), listed
   files included: a re-export would hand the adapter to files that are not
   listed, under a name the check above cannot see.

@@ -517,6 +517,16 @@ said adapter_name_after_url 'crates/demo/src/wiring.rs:1'
 put "$t" crates/demo/src/wiring.rs '/* see signex_io_fs */
 pub fn f() -> &'"'"'static str { "signex_io_fs" }'
 expect adapter_name_in_comment_or_string 0 "$t"
+# A leading `::` roots the path at the crate name, which is still a name.
+put "$t" crates/demo/src/wiring.rs 'pub fn f() { ::signex_io_fs::load(); }'
+expect adapter_leading_colon_call 1 "$t"
+said adapter_leading_colon_call 'crates/demo/src/wiring.rs:1'
+put "$t" crates/demo/src/wiring.rs 'use ::signex_io_fs::load;'
+expect adapter_leading_colon_use 1 "$t"
+said adapter_leading_colon_use 'crates/demo/src/wiring.rs:1'
+put "$t" crates/demo/src/wiring.rs 'use ::signex_io_fs::{load, save};'
+expect adapter_leading_colon_use_list 1 "$t"
+said adapter_leading_colon_use_list 'crates/demo/src/wiring.rs:1'
 rm "$t/crates/demo/src/wiring.rs"
 # A listed file may not re-export the adapter (it would hand it to files
 # that are not listed).
