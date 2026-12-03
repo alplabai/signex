@@ -165,7 +165,7 @@ configurator files; it is empty today, and the desktop and CLI `main.rs`
   through a dev-dependency). A `::`-rooted path (`::signex_io_<x>::..`)
   and a raw identifier (`r#signex_io_<x>`) count too. Any identifier named `signex_io_*` counts, so a local binding
   such as `let signex_io_count` fails the check; rename it.
-- A private alias in a listed file (`use signex_io_fs::{self as io};`) is
+- A private alias in a listed file (`use signex_io_native::{self as io};`) is
   reachable from the file's child modules as `super::io::..`, which the name
   check cannot see; so a listed file declares no modules (`mod cmd;`). In a
   crate root the alias is reachable crate-wide as `crate::io::..`. This rule

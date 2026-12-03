@@ -170,6 +170,7 @@ ambiguous switch
 ambiguous sync
 ambiguous sync_dir
 ambiguous take
+ambiguous take_back
 ambiguous tessellate
 ambiguous today
 ambiguous touch
