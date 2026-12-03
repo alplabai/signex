@@ -14,6 +14,7 @@ use super::run::CompareFailure;
 use super::state::{CompareState, NeedBoard, Phase, file_name};
 use super::{CompareMsg, stale, tolerance};
 use crate::app::gerber_viewer::view::Look;
+use crate::app::gerber_viewer::view::icons::{Icon, icon};
 use crate::app::gerber_viewer::{GerberViewerMsg, LengthUnit};
 use crate::panels::graphite::hint_tooltip;
 use crate::styles::tokens::{on_accent, resolve};
@@ -143,12 +144,7 @@ fn ready<'a>(
         CompareMsg::DifferencesOnlyToggled,
     ))
     .push(Space::new().width(Length::Fill).boxed())
-    .push(ghost(
-        look,
-        look.t(ids::GERBER_COMPARE_BAR_AGAIN),
-        Some(look.t(ids::GERBER_COMPARE_BAR_AGAIN_TIP)),
-        msg(CompareMsg::AgainPressed),
-    ))
+    .push(again(look))
     .push(stop)
 }
 
@@ -231,7 +227,8 @@ fn switch<'a>(
         toggle_switch(on, style, Some(msg(press.clone()))),
         text(look.t(label))
             .size(TS.dense)
-            .color(ti(look.tokens.text)),
+            .color(ti(look.tokens.text))
+            .wrapping(iced::widget::text::Wrapping::None),
     ]
     .spacing(SP.xs)
     .align_y(Alignment::Center);
@@ -239,13 +236,44 @@ fn switch<'a>(
     hint_tooltip(face.boxed(), look.t(tip), look.tokens, tip_below())
 }
 
+/// A bar button on one line: its words never wrap.
 fn ghost<'a>(
     look: Look<'a>,
     words: signex_i18n::Localized,
     tip: Option<signex_i18n::Localized>,
     press: GerberViewerMsg,
 ) -> Element<'a, GerberViewerMsg> {
-    let face: Element<'a, GerberViewerMsg> = button(text(words).size(TS.dense))
+    let words = text(words)
+        .size(TS.dense)
+        .wrapping(iced::widget::text::Wrapping::None);
+    ghost_face(look, words.boxed(), tip, press)
+}
+
+/// Compare again, with its refresh icon.
+fn again<'a>(look: Look<'a>) -> Element<'a, GerberViewerMsg> {
+    let face = row![
+        icon(Icon::Refresh, TS.body, ti(look.tokens.text)),
+        text(look.t(ids::GERBER_COMPARE_BAR_AGAIN))
+            .size(TS.dense)
+            .wrapping(iced::widget::text::Wrapping::None),
+    ]
+    .spacing(SP.xs)
+    .align_y(Alignment::Center);
+    ghost_face(
+        look,
+        face.boxed(),
+        Some(look.t(ids::GERBER_COMPARE_BAR_AGAIN_TIP)),
+        msg(CompareMsg::AgainPressed),
+    )
+}
+
+fn ghost_face<'a>(
+    look: Look<'a>,
+    content: Element<'a, GerberViewerMsg>,
+    tip: Option<signex_i18n::Localized>,
+    press: GerberViewerMsg,
+) -> Element<'a, GerberViewerMsg> {
+    let face: Element<'a, GerberViewerMsg> = button(content)
         .padding([SP.xs, SP.s])
         .style(crate::styles::ghost_button(look.tokens))
         .on_press(press)

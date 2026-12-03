@@ -66,6 +66,35 @@ fn picking_a_variant_in_the_panel_makes_it_active() {
     );
 }
 
+/// #3455, mockup row 59: a double click on a variant row opens the Variant
+/// Manager with that variant selected; a single click opens nothing.
+#[test]
+fn double_clicking_a_variant_opens_it_in_the_variant_manager() {
+    let (mut app, id, _dir) = app();
+    let panel = |msg| Message::Dock(DockMessage::Panel(PanelMsg::Variants(msg)));
+    let manager_open = |app: &Signex| {
+        app.document_state
+            .tabs
+            .iter()
+            .any(|tab| tab.kind.as_variant_manager() == Some(id))
+    };
+    let _ = app.update(panel(picked(id, Some("Lite"))));
+    assert!(!manager_open(&app), "one click only picks");
+    let _ = app.update(panel(picked(id, Some("Lite"))));
+    assert!(
+        manager_open(&app),
+        "the second click opens the Variant Manager"
+    );
+    let active = &app.document_state.tabs[app.document_state.active_tab];
+    assert_eq!(active.kind.as_variant_manager(), Some(id));
+    assert_eq!(
+        app.document_view.project_tabs[&id]
+            .variant_selected
+            .as_deref(),
+        Some("Lite")
+    );
+}
+
 fn row(designator: &str, fitted: [bool; 2]) -> VariantRow {
     VariantRow {
         designator: designator.into(),

@@ -1,7 +1,6 @@
 //! Graphite paint of the Selection Filter dropdown: its toggle chips and
 //! All / None segmented control. Legacy themes never reach this module.
 
-use iced::widget::container;
 use iced::{Background, Border, Color, Element, Theme, Widget};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, raw, text};
@@ -106,15 +105,12 @@ pub(super) fn chip<M: Clone + 'static>(
     let Some(why) = why else {
         return chip.boxed();
     };
-    let hint = container(text(why).size(TS.caption).color(styles::ti(t.text)))
-        .padding([SP.xs, SP.m])
-        .style(signex_widgets::active_bar_dropdown::tooltip_style(
-            tokens::hover_overlay(t),
-            styles::ti(t.border),
-        ));
-    signex_widgets::tooltip(chip.boxed(), hint, iced::widget::tooltip::Position::Bottom)
-        .gap(SP.xs)
-        .boxed()
+    crate::kit::tooltip::tooltip(
+        chip.boxed(),
+        why,
+        t,
+        iced::widget::tooltip::Position::Bottom,
+    )
 }
 
 /// The All / None segmented control that replaces the legacy "All - On"

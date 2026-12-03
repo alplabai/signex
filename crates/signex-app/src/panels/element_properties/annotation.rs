@@ -449,7 +449,11 @@ impl<'a> Rows<'a> {
         self.field(label, pair.boxed())
     }
 
-    /// A segmented control: one cell per `(label, is chosen, edit)`.
+    /// A segmented control: one cell per `(label, is chosen, edit)`. Caption
+    /// text and the narrow side padding, as the other Properties segmented
+    /// rows, so every annotation picker (Dimension Direction, Units and
+    /// Precision, Table Borders, Bezier Style, Curve Fill) stays on one line
+    /// at the default dock (mockup row 157, #3460).
     pub fn segmented(
         &self,
         options: Vec<(MessageId, bool, AnnotationEdit)>,
@@ -465,9 +469,7 @@ impl<'a> Rows<'a> {
             labels.push((index, Label::from(self.t(label))));
             edits.push(edit);
         }
-        let style = resolve(&self.ctx.tokens)
-            .segmented(TS.body)
-            .fill_width(true);
+        let style = super::rows::segmented_style(&self.ctx.tokens).compact(true);
         signex_widgets::segmented(labels, chosen, style, move |index| {
             picked(edits[index].clone())
         })

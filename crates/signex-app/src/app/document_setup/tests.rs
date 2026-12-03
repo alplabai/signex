@@ -447,3 +447,141 @@ fn schematic_from_template_lists_the_project_templates_and_takes_the_pick() {
     assert!(!state.picks_a_template());
     assert_eq!(state.sheet_choice().template, None);
 }
+
+/// #3456, mockup row 216: Create in New Schematic from template makes the
+/// sheet from the picked template, its parts numbered on from the project's
+/// designators, and opens it unsaved: no file is written, the project lists
+/// the sheet and both are unsaved.
+#[test]
+fn a_sheet_from_a_template_opens_unsaved_numbered_on_from_the_project() {
+    use crate::app::design_reuse::TemplatePickerMsg;
+    use signex_types::schematic::{SchematicSheet, Symbol};
+    let mut f = fixture(ProjectDefaults::default());
+    let encode = |reference: &str| {
+        let sheet = SchematicSheet {
+            uuid: uuid::Uuid::now_v7(),
+            version: 1,
+            paper_size: "A3".to_string(),
+            symbols: vec![Symbol {
+                uuid: uuid::Uuid::now_v7(),
+                reference: reference.to_string(),
+                unit: 1,
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        signex_types::format::SnxSchematic::new(sheet)
+            .write_string()
+            .expect("encodes")
+    };
+    std::fs::write(f.dir.join("demo.snxsch"), encode("R3")).expect("the project's sheet");
+    let template = signex_types::reuse::ReuseKind::SheetTemplate.entry_path(&f.dir, "Divider");
+    std::fs::create_dir_all(template.parent().expect("folder")).expect("folder");
+    std::fs::write(&template, encode("R1")).expect("the template");
+
+    let project = f.app.project_in_view().expect("project");
+    let task = f.app.open_sheet_template_setup(project);
+    crate::task_driver::TaskDriver::new()
+        .settle(&mut f.app, task)
+        .expect("the listing landed");
+    let _ = f
+        .app
+        .update(Message::from(super::DocumentSetupMsg::Template(
+            TemplatePickerMsg::Picked(Some(template.clone())),
+        )));
+    let task = f
+        .app
+        .update(Message::from(super::DocumentSetupMsg::SubmitRequested));
+    crate::task_driver::TaskDriver::new()
+        .settle(&mut f.app, task)
+        .expect("the sheet was made");
+
+    let path = f.dir.join("Sheet1.snxsch");
+    assert!(!path.exists(), "nothing is written until the user saves");
+    let docs = &f.app.document_state;
+    let engine = docs.engines.get(&path).expect("the sheet is open");
+    let sheet = engine.document();
+    assert_eq!(sheet.paper_size, "A3", "the template's frame");
+    assert_eq!(sheet.symbols[0].reference, "R4", "numbered on from R3");
+    assert!(docs.is_document_dirty(&path), "the sheet is unsaved");
+    let loaded = docs.project_by_id(project).expect("project");
+    assert!(
+        loaded
+            .data
+            .sheets
+            .iter()
+            .any(|s| s.filename == "Sheet1.snxsch"),
+        "the project lists it"
+    );
+    assert!(
+        docs.is_document_dirty(&loaded.path),
+        "the project is unsaved"
+    );
+}
+
+/// #3456 review: a child sheet placed twice keeps a designator per placement
+/// (R1 at one, R5 at the other); the template's part numbers on from the
+/// highest of them, never reusing R5.
+#[test]
+fn a_sheet_from_a_template_numbers_on_from_every_placement() {
+    use crate::app::design_reuse::TemplatePickerMsg;
+    use signex_types::schematic::{SchematicSheet, Symbol, SymbolInstance};
+    let mut f = fixture(ProjectDefaults::default());
+    let encode = |reference: &str, placements: &[&str]| {
+        let instances = placements
+            .iter()
+            .map(|placed| SymbolInstance {
+                project: "demo".to_string(),
+                path: format!("/{}", uuid::Uuid::now_v7()),
+                reference: (*placed).to_string(),
+                unit: 1,
+            })
+            .collect();
+        let sheet = SchematicSheet {
+            uuid: uuid::Uuid::now_v7(),
+            version: 1,
+            paper_size: "A3".to_string(),
+            symbols: vec![Symbol {
+                uuid: uuid::Uuid::now_v7(),
+                reference: reference.to_string(),
+                unit: 1,
+                instances,
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        signex_types::format::SnxSchematic::new(sheet)
+            .write_string()
+            .expect("encodes")
+    };
+    std::fs::write(f.dir.join("demo.snxsch"), encode("R1", &["R1", "R5"]))
+        .expect("the project's sheet");
+    let template = signex_types::reuse::ReuseKind::SheetTemplate.entry_path(&f.dir, "Divider");
+    std::fs::create_dir_all(template.parent().expect("folder")).expect("folder");
+    std::fs::write(&template, encode("R1", &[])).expect("the template");
+
+    let project = f.app.project_in_view().expect("project");
+    let task = f.app.open_sheet_template_setup(project);
+    crate::task_driver::TaskDriver::new()
+        .settle(&mut f.app, task)
+        .expect("the listing landed");
+    let _ = f
+        .app
+        .update(Message::from(super::DocumentSetupMsg::Template(
+            TemplatePickerMsg::Picked(Some(template.clone())),
+        )));
+    let task = f
+        .app
+        .update(Message::from(super::DocumentSetupMsg::SubmitRequested));
+    crate::task_driver::TaskDriver::new()
+        .settle(&mut f.app, task)
+        .expect("the sheet was made");
+
+    let path = f.dir.join("Sheet1.snxsch");
+    let engine = f.app.document_state.engines.get(&path).expect("open");
+    assert_eq!(
+        engine.document().symbols[0].reference,
+        "R6",
+        "numbered on from R5, the second placement's designator"
+    );
+}

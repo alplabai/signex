@@ -897,13 +897,25 @@ library-change-component-apply-anyway = { $count ->
     }
 # Footer caption of Change Component.
 library-change-component-footer = One undo step. The PCB footprint changes on Update PCB.
-# Change Component warnings; $unit is a whole number, $pins a comma-separated list of pin numbers.
+# Change Component warnings; $unit is a whole number, $pins a comma-separated list of pin numbers and $count how many there are. Each names the pins as pins, so a pin number never reads as a count.
 library-change-component-warn-unit = The new part has no drawing for unit { $unit }.
-library-change-component-warn-dangling = Connected pins with no match, their wires will dangle: { $pins }
-library-change-component-warn-moved = Connected pins that sit elsewhere on the new part, their wires will no longer reach them: { $pins }
-library-change-component-warn-gained = New pins landing on a wire they were not mapped to: { $pins }
+library-change-component-warn-dangling = { $count ->
+        [one] Pin { $pins } is connected and has no match on the new part; its wire will dangle.
+       *[other] Pins { $pins } are connected and have no match on the new part; their wires will dangle.
+    }
+library-change-component-warn-moved = { $count ->
+        [one] Pin { $pins } sits elsewhere on the new part; its wire will no longer reach it.
+       *[other] Pins { $pins } sit elsewhere on the new part; their wires will no longer reach them.
+    }
+library-change-component-warn-gained = { $count ->
+        [one] New pin { $pins } lands on a wire it was not mapped to.
+       *[other] New pins { $pins } land on wires they were not mapped to.
+    }
 # A hand pin mapping carries these connected pins' wires to their new pins.
-library-change-component-warn-carried = Connected pins whose wires move with them to the new pin: { $pins }
+library-change-component-warn-carried = { $count ->
+        [one] The wire of pin { $pins } moves with it to its new pin.
+       *[other] The wires of pins { $pins } move with them to their new pins.
+    }
 # A hand pin mapping the sheet cannot follow; $reason says why. Change is refused.
 library-change-component-warn-refused = The pin mapping cannot be followed: { $reason }
 # range-filter-chip glyph
@@ -1354,6 +1366,10 @@ library-change-component-pin-no-net = not connected
 library-change-component-pin-unnamed-net = unnamed net
 # Tag on a row whose net would lose its only connection to the part.
 library-change-component-net-dropped = net dropped
+# Tooltip on a net-dropped row's warning icon; $net is a net name, $reference the designator.
+library-change-component-net-dropped-tip = { $net } is dropped from { $reference }
+# The same for a net no label names.
+library-change-component-net-dropped-tip-unnamed = An unnamed net is dropped from { $reference }
 # Table footer; $mapped and $unconnected are whole numbers of old pins.
 library-change-component-pin-counts = { $mapped ->
         [one] { $mapped } pin mapped

@@ -370,7 +370,7 @@ Design Notebook tab's toolbar (#3386), which runs the same menu message.
   runs under it. In a row the title ends in an ellipsis and the snippet
   wraps, breaking a long word too; the date, the file header's count and
   the + keep their width. Checked at the narrowest dock
-  (`MIN_SIDE_DOCK_WIDTH`), 240 px and the 300 px default, in Light and Dark
+  (`MIN_SIDE_DOCK_WIDTH`), the 240 px left and 320 px right defaults, in Light and Dark
   (`panels/annotations/view_tests.rs`).
 
 ## From the panel to the notebook

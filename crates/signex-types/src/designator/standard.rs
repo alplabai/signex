@@ -44,8 +44,8 @@ impl DesignatorStandard {
         match self {
             Self::Ieee315 => "IEEE 315",
             Self::Din40719_2 => "DIN 40719-2",
-            Self::Iec81346_2 => "EN IEC 81346-2",
-            Self::Iec81346_2Full => "EN IEC 81346-2 (full codes)",
+            Self::Iec81346_2 => "IEC 81346-2",
+            Self::Iec81346_2Full => "IEC 81346-2 (full)",
         }
     }
 
@@ -263,10 +263,10 @@ mod tests {
     fn labels_name_the_standards() {
         assert_eq!(DesignatorStandard::Ieee315.to_string(), "IEEE 315");
         assert_eq!(DesignatorStandard::Din40719_2.to_string(), "DIN 40719-2");
-        assert_eq!(DesignatorStandard::Iec81346_2.to_string(), "EN IEC 81346-2");
+        assert_eq!(DesignatorStandard::Iec81346_2.to_string(), "IEC 81346-2");
         assert_eq!(
             DesignatorStandard::Iec81346_2Full.to_string(),
-            "EN IEC 81346-2 (full codes)"
+            "IEC 81346-2 (full)"
         );
     }
 

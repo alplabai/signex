@@ -6,6 +6,8 @@
 //! (`LayerStack::derived`). Zone fill reads it: `docs/PCB_TOOLS.md`,
 //! "Polygon Pour".
 
+use std::borrow::Cow;
+
 use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::PcbBoard;
 use signex_types::pcb_sketch::PcbCutout;
@@ -50,15 +52,8 @@ pub fn pocket_copper(board: &PcbBoard, cutout: &PcbCutout) -> Option<PocketCoppe
     let depth = cutout
         .pocket_cut_depth(board.effective_thickness_mm())
         .ok()?;
-    let derived;
-    let stack = match board.stackup.as_ref().filter(|s| !s.layers.is_empty()) {
-        Some(stored) => stored,
-        None => {
-            derived = LayerStack::derived(&board.layers, board.thickness);
-            &derived
-        }
-    };
-    Some(match copper_spans(stack) {
+    let stack = shown_stack(board);
+    Some(match copper_spans(&stack) {
         Some(spans) => reached_from(&spans, cutout.side, depth),
         None => PocketCopper::Unresolved,
     })
@@ -75,12 +70,21 @@ pub fn unresolved_pockets(board: &PcbBoard) -> Vec<Uuid> {
         .collect()
 }
 
+/// The board's stored stack, or the stack it shows when none is stored.
+/// Pockets and via barrels (`via_barrel`) both measure in it.
+pub(crate) fn shown_stack(board: &PcbBoard) -> Cow<'_, LayerStack> {
+    match board.stackup.as_ref().filter(|s| !s.layers.is_empty()) {
+        Some(stored) => Cow::Borrowed(stored),
+        None => Cow::Owned(LayerStack::derived(&board.layers, board.thickness)),
+    }
+}
+
 /// One copper row: its [`layer_bit`], and the depth of its top and bottom
 /// below the top face, mm.
-struct CopperSpan {
-    bit: u32,
-    top: f64,
-    bottom: f64,
+pub(crate) struct CopperSpan {
+    pub(crate) bit: u32,
+    pub(crate) top: f64,
+    pub(crate) bottom: f64,
 }
 
 /// Every copper row of `stack` with its depth, and the stack's total
@@ -88,7 +92,7 @@ struct CopperSpan {
 /// thickness, a mask row a negative or unreadable one, a copper row names
 /// no copper layer, or there is no copper row. Overlay and paste rows take
 /// no room.
-fn copper_spans(stack: &LayerStack) -> Option<(Vec<CopperSpan>, f64)> {
+pub(crate) fn copper_spans(stack: &LayerStack) -> Option<(Vec<CopperSpan>, f64)> {
     let mut spans = Vec::new();
     let mut at = 0.0;
     for row in &stack.layers {

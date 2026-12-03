@@ -23,6 +23,14 @@ define_ids! {
     GERBER_MEASURE_ROW_OBJECTS_GAP = "gerber-measure-row-objects-gap";
     GERBER_MEASURE_LIVE = "gerber-measure-live";
     GERBER_MEASURE_LABEL_GAP = "gerber-measure-label-gap";
+    GERBER_MEASURE_LABEL = "gerber-measure-label";
+    GERBER_MEASURE_ROW_HEAD = "gerber-measure-row-head";
+    GERBER_MEASURE_ROW_ENDS = "gerber-measure-row-ends";
+    GERBER_MEASURE_KEPT = "gerber-measure-kept";
+    GERBER_MEASURE_DETAILS = "gerber-measure-details";
+    GERBER_MEASURE_REMOVE_TIP = "gerber-measure-remove-tip";
+    GERBER_MEASURE_READOUT_LIVE = "gerber-measure-readout-live";
+    GERBER_MEASURE_READOUT_CENTRES = "gerber-measure-readout-centres";
     GERBER_MEASURE_END = "gerber-measure-end";
     GERBER_MEASURE_PIN = "gerber-measure-pin";
     GERBER_MEASURE_SUBJECT_CENTRE = "gerber-measure-subject-centre";

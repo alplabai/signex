@@ -162,6 +162,9 @@ new-pcb-exists = A file named { $file } is already in the project folder.
 new-pcb-check-failed = Could not check whether { $file } is already in the project folder: { $why }
 new-pcb-no-project = Open a project to add a PCB to it.
 new-pcb-created = Created { $board } in { $project }. It is written when you save it.
+# The toast of Add PCB made from the project setup without the dialog
+# (#3475). $setup is the setup's summary line, as the New PCB dialog shows it.
+new-pcb-created-from-setup = { $board } created from project setup: { $setup }
 
 ## Update PCB: the rules the schematic's Net Parameters directives ask for (#1489).
 

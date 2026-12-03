@@ -1,7 +1,7 @@
 //! The preview pane: the board rules drawing, the board line, the stack-up
 //! on the board ground, the sheet and the note.
 
-use iced::widget::{Space, column, container, row, scrollable};
+use iced::widget::{Space, column, container, row};
 use iced::{Alignment, Color, Element, Length, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_types::theme::{CanvasColors, ThemeId, ThemeTokens, theme_tokens};
@@ -95,6 +95,17 @@ fn bar<'a>(color: Color, height: f32) -> Element<'a, NewProjectMsg> {
         .boxed()
 }
 
+/// A copper row's name by its stack place, as the board names it (#2569,
+/// mockup rows 21 and 22): `L1 (Top)`, `L2` .. and `Ln (Bottom)`.
+pub(in crate::app::view) fn copper_name(layer: Layer, copper: u8, i18n: &I18n) -> Localized {
+    let (id, number) = match layer {
+        Layer::TopCopper => (ids::PCB_LAYER_COPPER_TOP, 1),
+        Layer::InnerCopper(n) => (ids::PCB_LAYER_COPPER_INNER, u32::from(n) + 1),
+        _ => (ids::PCB_LAYER_COPPER_BOTTOM, u32::from(copper.max(1))),
+    };
+    i18n.name_plain(id, &[("number", number.into())])
+}
+
 fn layer_row<'a>(layer: Layer, copper: u8, i18n: &I18n, ink: Color) -> Element<'a, NewProjectMsg> {
     let (color, height, name): (Color, f32, Localized) = match layer {
         Layer::Silk => (
@@ -107,21 +118,9 @@ fn layer_row<'a>(layer: Layer, copper: u8, i18n: &I18n, ink: Color) -> Element<'
             4.0,
             t!(i18n, ids::DIALOG_NEW_PROJECT_STACK_MASK_TOP),
         ),
-        Layer::TopCopper => (
-            MATERIALS.copper,
-            5.0,
-            t!(i18n, ids::DIALOG_NEW_PROJECT_STACK_COPPER_TOP),
-        ),
-        Layer::InnerCopper(n) => (
-            MATERIALS.copper,
-            5.0,
-            t!(i18n, ids::DIALOG_NEW_PROJECT_STACK_COPPER_INNER, "n" => u32::from(n)),
-        ),
-        Layer::BottomCopper => (
-            MATERIALS.copper,
-            5.0,
-            t!(i18n, ids::DIALOG_NEW_PROJECT_STACK_COPPER_BOTTOM),
-        ),
+        Layer::TopCopper | Layer::InnerCopper(_) | Layer::BottomCopper => {
+            (MATERIALS.copper, 5.0, copper_name(layer, copper, i18n))
+        }
         Layer::Prepreg => (
             MATERIALS.dielectric,
             dielectric_h(copper),
@@ -158,7 +157,8 @@ fn layer_row<'a>(layer: Layer, copper: u8, i18n: &I18n, ink: Color) -> Element<'
 /// The stack-up on the board ground; a tall one scrolls.
 pub(super) fn stack_card<'a>(state: &NewProjectState, i18n: &I18n) -> Element<'a, NewProjectMsg> {
     let ground = ti(crate::styles::board_canvas_colors().background);
-    let ink = tokens::resolve(&theme_tokens(ThemeId::GraphiteDark)).ink3;
+    let ground_tokens = theme_tokens(ThemeId::GraphiteDark);
+    let ink = tokens::resolve(&ground_tokens).ink3;
     let copper = state.setup.pcb.copper_layers;
     let rows = stack_rows(copper);
     // Rows are about a caption line high; a tall stack scrolls.
@@ -172,18 +172,23 @@ pub(super) fn stack_card<'a>(state: &NewProjectState, i18n: &I18n) -> Element<'a
     for layer in rows {
         stack = stack.push(layer_row(layer, copper, i18n, ink));
     }
-    container(scrollable(stack).width(Length::Fill).height(stack_h))
-        .padding([SP.xl, SP.l])
-        .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(ground.into()),
-            border: iced::Border {
-                radius: Radii::GRAPHITE.card.into(),
-                ..iced::Border::default()
-            },
-            ..container::Style::default()
-        })
-        .boxed()
+    // A tall stack's scrollbar sits beside the layer names, not over them.
+    container(
+        super::pane_scroll(stack, &ground_tokens)
+            .width(Length::Fill)
+            .height(stack_h),
+    )
+    .padding([SP.xl, SP.l])
+    .width(Length::Fill)
+    .style(move |_: &Theme| container::Style {
+        background: Some(ground.into()),
+        border: iced::Border {
+            radius: Radii::GRAPHITE.card.into(),
+            ..iced::Border::default()
+        },
+        ..container::Style::default()
+    })
+    .boxed()
 }
 
 /// The board line: the copper layer count in bold, then the thickness, in
@@ -275,7 +280,7 @@ pub(crate) fn pane<'a>(
             .boxed(),
     );
     // The pane scrolls on a short window, so nothing in it is `Fill`.
-    container(scrollable(parts))
+    container(super::pane_scroll(parts, tokens))
         .padding([SP.xl + SP.s, SP.xl])
         .width(Length::Fixed(PREVIEW_W))
         .height(Length::Fill)

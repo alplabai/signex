@@ -7,6 +7,8 @@ mod detail;
 mod list;
 mod matching;
 
+pub(super) use list::kind_title;
+
 use iced::widget::{column, container, scrollable};
 use iced::{Element, Length, Widget as _};
 use signex_i18n::{ids, t};

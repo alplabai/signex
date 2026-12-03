@@ -177,12 +177,34 @@ pub fn zoom_pill_overlay<'a>(
         fp(FootprintEditorMsg::ZoomPillFitClicked),
     );
     container(pill)
-        .padding(SP.l)
+        .padding(CORNER_INSET)
         .width(Length::Fill)
         .height(Length::Fill)
         .align_x(iced::alignment::Horizontal::Right)
         .align_y(iced::alignment::Vertical::Bottom)
         .boxed()
+}
+
+/// Inset of the canvas's corner overlays: the zoom pill bottom right, the
+/// orientation tile bottom left (#3474).
+pub(super) const CORNER_INSET: f32 = SP.l;
+
+/// The orientation tile in the canvas's bottom-left corner, at the zoom
+/// pill's inset (#3474).
+pub fn axis_tile_overlay<'a>(tokens: &ThemeTokens, i18n: &I18n) -> Element<'a, LibraryMessage> {
+    let tile = container(crate::app::view::footprint_axis_tile(tokens, i18n)).id(axis_tile_id());
+    container(tile)
+        .padding(CORNER_INSET)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .align_x(iced::alignment::Horizontal::Left)
+        .align_y(iced::alignment::Vertical::Bottom)
+        .boxed()
+}
+
+/// The id of the footprint canvas's orientation tile.
+pub(super) fn axis_tile_id() -> iced::widget::Id {
+    iced::widget::Id::new("signex.footprint.axis_tile")
 }
 
 #[cfg(test)]

@@ -1431,9 +1431,11 @@ new_project_with_profile name=.. location=.. [..] [template=..]
   `"kind"` (`sheet` or `project`). A folder that is not there lists nothing;
   one that cannot be read is named in `unreadable`. `folders` is `null` for
   a scope with no folder (no project open, no user config folder).
-- `new_schematic_sheet template=..` gives the new sheet the frame of the
-  sheet template of `scope`; `new_project_with_profile template=..` starts
-  the project from the library's project template. A template name that
+- `new_schematic_sheet template=..` gives the new sheet the frame and the
+  circuit of the sheet template of `scope`, its parts numbered on from the
+  project's designators; `new_project_with_profile template=..` starts the
+  project from the library's project template, with its settings, sheets
+  and board (#3456). A template name that
   fails the name rules is refused; a template that cannot be read makes
   nothing (the write fails and Messages says why).
 

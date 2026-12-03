@@ -153,8 +153,11 @@ and Rules... (the project's design rules as a document tab,
 greyed with no project open; see [DRC_RULES.md](DRC_RULES.md#rules-manager), #2398),
 then, after a separator, Create Sheet Symbol From Sheet... and Synchronize
 Sheet Entries and Ports..., greyed with no sheet in view (see
-[Bottom-up hierarchy](#bottom-up-hierarchy), #1276). **File ▸ New** has Schematic (`new_schematic_sheet`) and PCB
-(`new_pcb_document`), each opening its setup dialog (#2232), and Block
+[Bottom-up hierarchy](#bottom-up-hierarchy), #1276). **File ▸ New** has Schematic (`new_schematic_sheet`, through its
+setup dialog, #2232), PCB (`new_pcb_document`, made from the project setup,
+or through the New PCB dialog when the project has none, #3475), PCB with
+Different Setup… (`new_pcb_with_different_setup`, the New PCB dialog, #3475;
+see [File ▸ New ▸ PCB](#design-update-pcb)), and Block
 Diagram (`new_block_diagram`, mockup row 171, #2796): an empty `.snxblk`
 named after the project, in its folder, opened unsaved; greyed with no
 project open. **File ▸
@@ -480,12 +483,25 @@ callout in Schematic Reference Information carries an Update PCB button,
 greyed on a read-only board (#2523). No keymap preset binds it. The dialog:
 [UPDATE_PCB.md](UPDATE_PCB.md).
 
-File ▸ New ▸ PCB runs `new_pcb_document`: it opens the New PCB setup dialog
-for the project in view, prefilled from the project's setup (#2232); its
-Create PCB makes the project's board, named after the project, with the values
-shown. It is greyed with no project open. Projects ▸ Add New ▸ PCB does the
-same for the clicked project. The board opens as an unsaved tab; nothing is
-written until Save. File ▸ New ▸ Schematic runs `new_schematic_sheet`: the New
+File ▸ New ▸ PCB runs `new_pcb_document` (Add PCB) for the project in view
+(#3475). When the project saved a setup (a profile, or board rules), it makes
+the project's board, named after the project, from that setup with no dialog,
+through the same path as the dialog's Create PCB. A toast names the setup
+("`<board>` created from project setup: Standard · 4 layers · 0.15 mm
+clearance · 0.2 mm tracks"), and its Change… link opens the project's Rules
+tab; every value stays editable there and in the layer stack. When the
+project has no setup, or its stored board rules are not valid, Add PCB opens
+the New PCB setup dialog, prefilled from the project (#2232), whose Create
+PCB makes the board with the values shown. File ▸ New ▸ PCB with Different
+Setup… runs `new_pcb_with_different_setup`: the New PCB dialog, unchanged,
+whatever setup the project has, for a board unlike the project setup. It is
+in the command palette and can be bound to a key; no preset binds it. Both
+rows are greyed with no project open. Projects ▸ Add New ▸ PCB and PCB with
+different setup... do the same for the clicked project, and the Update PCB
+dialog's Create PCB (no board yet) runs Add PCB for its project. The board
+opens as an unsaved tab; nothing is written until Save. A new board has no
+undo step; it is removed from the project tree (Caner, 2026-12-02). File ▸ New ▸ Schematic
+runs `new_schematic_sheet`: the New
 Schematic setup dialog, whose Create asks where to save the sheet; also greyed
 with no project. Both dialogs: `PROJECT_SETUP.md`, "New PCB and New
 Schematic".
@@ -1588,7 +1604,8 @@ window route through `UiMsg::MenuInWindow`, as the in-window row does (#1546,
 **Confirm dialogs lock the bar.** While a confirm or warning dialog is open
 (`Signex::has_locking_confirm_modal`: quit and project-close confirms, error
 notice, netlist-incomplete prompt, rename, remove, annotate-reset, close-library
-and library-delete confirms, library and autosave recovery) the model rows are
+and library-delete confirms, the Length Matching tab's Delete group confirm,
+library and autosave recovery) the model rows are
 greyed and refuse activation; About, Preferences and Quit stay live. Tool
 windows (ERC, BOM, Preferences, Annotate, Print Preview, calculator, find /
 replace, shortcuts) do not lock it.

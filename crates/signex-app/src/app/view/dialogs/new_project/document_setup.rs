@@ -8,7 +8,7 @@ use signex_i18n::{I18n, ids, t};
 use signex_widgets::text;
 
 use super::{SP, TS, board_rules, cards, customize, preview, s, summary, templates, user_cards};
-use crate::app::design_reuse::{TemplatePicker, TemplatePickerMsg};
+use crate::app::design_reuse::{PickerOwner, TemplatePicker, TemplatePickerMsg};
 use crate::app::new_project::NewProjectMsg;
 use crate::app::{DocumentSetupMsg, DocumentSetupState, Message, SetupKind, Signex};
 use crate::styles::{DialogButtonKind, dialog_button, dialog_footer_split, ti, tokens};
@@ -84,9 +84,10 @@ impl Signex {
         let i18n = self.ui_state.i18n.as_ref();
         let (title, create) = match state.kind {
             SetupKind::Pcb => (ids::NEW_PCB_TITLE, ids::SETUP_CREATE_PCB),
-            SetupKind::Sheet if state.picks_a_template() => {
-                (ids::SETUP_SHEET_TEMPLATE_TITLE, ids::SETUP_CREATE_SHEET)
-            }
+            SetupKind::Sheet if state.picks_a_template() => (
+                ids::SETUP_SHEET_TEMPLATE_TITLE,
+                ids::SETUP_CREATE_SHEET_FROM_TEMPLATE,
+            ),
             SetupKind::Sheet => (ids::SETUP_SHEET_TITLE, ids::SETUP_CREATE_SHEET),
         };
         let cancel = Some(ds(DocumentSetupMsg::CancelRequested));
@@ -102,12 +103,25 @@ impl Signex {
             Some(picker) => template_body(state, picker, i18n, tokens),
             None => self.setup_body(state),
         };
-        let hint = text(t!(i18n, ids::DIALOG_NEW_PROJECT_FOOTER_HINT))
-            .size(TS.body)
-            .color(tokens::muted_text(tokens))
-            .boxed();
+        // The template picker's footer starts with Save current as
+        // template… (mockup row 216); the setup dialogs keep the hint.
+        let extras = if state.picks_a_template() {
+            let can_save = self.can_save_template(PickerOwner::DocumentSetup);
+            vec![
+                templates::save_current_button(can_save, i18n, tokens)
+                    .map(template)
+                    .boxed(),
+            ]
+        } else {
+            vec![
+                text(t!(i18n, ids::DIALOG_NEW_PROJECT_FOOTER_HINT))
+                    .size(TS.body)
+                    .color(tokens::muted_text(tokens))
+                    .boxed(),
+            ]
+        };
         let footer = dialog_footer_split(
-            vec![hint],
+            extras,
             vec![
                 dialog_button(
                     t!(i18n, ids::DIALOG_NEW_PROJECT_CANCEL),

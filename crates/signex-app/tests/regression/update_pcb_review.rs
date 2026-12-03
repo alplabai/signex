@@ -165,6 +165,7 @@ fn a_failed_disk_check_refuses_new_pcb_with_why() {
             exists: Err("s4-denied-2271".to_string()),
             rules: None,
             fab: None,
+            setup_summary: None,
         },
     );
     assert!(f.app.document_state.tabs.iter().all(|t| t.path != f.board));
@@ -192,6 +193,7 @@ fn a_new_board_with_a_fab_tier_seeds_its_fab_rules() {
             exists: Ok(false),
             rules: None,
             fab: Some(FabTemplate::Hdi),
+            setup_summary: None,
         },
     );
     let rules = f.app.document_state.projects[0].data.rules.clone();

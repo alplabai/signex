@@ -112,6 +112,8 @@ impl Signex {
                     .symbol_editor
                     .as_ref()
                     .is_some_and(|ctx| ctx.delete_warning.is_some()),
+            // The same read `tab_view` paints the confirm from.
+            length_group_delete_confirm_open: self.length_group_delete_confirm_shown(),
             recovery_kind: self
                 .library
                 .recovery

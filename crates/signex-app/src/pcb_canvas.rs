@@ -438,9 +438,11 @@ impl PcbCanvas {
             .center_on(iced::Point::new(x, y), bounds);
     }
 
+    /// Queue a fit to the board. A board with nothing on it and no outline
+    /// yet fits the empty board area the canvas draws for it (#3474).
     pub fn fit_to_board(&mut self) {
         if let Some(snapshot) = self.active_renderer_snapshot()
-            && let Some(bounds) = renderer_snapshot_bounds(snapshot)
+            && let Some(bounds) = renderer_snapshot_bounds(snapshot).or_else(empty_board_area)
         {
             self.pending_fit.set(Some(Rectangle::new(
                 iced::Point::new(bounds.x, bounds.y),
@@ -651,6 +653,16 @@ pub(crate) fn renderer_snapshot_bounds(snapshot: &PcbSnapshot) -> Option<Rectang
             iced::Size::new((max_x - min_x).max(0.1), (max_y - min_y).max(0.1)),
         )
     })
+}
+
+/// The board area the canvas draws for a board with no outline yet
+/// (`signex_types::pcb_origin::EMPTY_BOARD_AREA`), in world mm.
+fn empty_board_area() -> Option<Rectangle> {
+    let (min, max) = signex_types::pcb_origin::EMPTY_BOARD_AREA;
+    Some(Rectangle::new(
+        iced::Point::new(min.x as f32, min.y as f32),
+        iced::Size::new((max.x - min.x) as f32, (max.y - min.y) as f32),
+    ))
 }
 
 impl canvas::Program<Message> for PcbCanvas {

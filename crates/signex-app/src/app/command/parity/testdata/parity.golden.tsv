@@ -879,6 +879,10 @@ new_pcb_document	in_window_rewrite	document_window	gui	window	routing
 new_pcb_document	refusal_needs	OpenProject	gui	active document,window	routing
 new_pcb_document	headless_without_operands	run_operands	core	active document	handler
 new_pcb_document	headless_new_document	settle_and_answer_new_document	core	active document,dialog answer	handler
+new_pcb_with_different_setup	bridge	UpdatePcb(NewPcbDialogRequested(None))	gui	active document	gate
+new_pcb_with_different_setup	in_window_rewrite	document_window	gui	window	routing
+new_pcb_with_different_setup	refusal_needs	OpenProject	gui	active document	routing
+new_pcb_with_different_setup	headless_refusal	headless_refusal	gui	none	routing
 new_project_with_profile	bridge	Menu(NewProject)	gui	none	handler
 new_project_with_profile	operand_handler	run_operands: active-tab gate unless a document is named	core	settings	handler
 new_project_with_profile	in_window_rewrite	document_window	gui	window	routing

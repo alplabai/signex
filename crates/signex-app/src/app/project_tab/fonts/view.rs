@@ -7,6 +7,7 @@ use iced::widget::row;
 use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{I18n, RenderTranslatable, UserText, ids, t};
 use signex_types::project::{FontEmbedding, ProjectFontFamily};
+use signex_types::schematic::FontUses;
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{text, text_input};
 
@@ -163,10 +164,19 @@ fn font_table<'a>(
             Length::Fixed(EMBEDDING_W),
         ),
         (Some(ids::PROJECT_FONTS_COL_LICENSE), Length::FillPortion(3)),
+        (Some(ids::PROJECT_FONTS_COL_USED_BY), Length::FillPortion(3)),
     ];
+    let uses = state
+        .and_then(|state| state.uses.as_ref())
+        .map(|(_, uses)| &**uses);
     let lines = fonts
         .iter()
         .map(|family| {
+            let marks = FamilyMarks {
+                is_default: is_default_family(family, defaults.schematic.as_deref()),
+                is_board_default: is_default_family(family, defaults.board.as_deref()),
+                file_missing: load::family_file_missing(family, missing),
+            };
             let remove = icon_button(
                 Glyph::Trash,
                 t!(i18n, ids::PROJECT_FONTS_REMOVE),
@@ -180,20 +190,11 @@ fn font_table<'a>(
             );
             TableRow {
                 cells: vec![
-                    family_cell(
-                        project_id,
-                        family,
-                        FamilyMarks {
-                            is_default: is_default_family(family, defaults.schematic.as_deref()),
-                            is_board_default: is_default_family(family, defaults.board.as_deref()),
-                            file_missing: load::family_file_missing(family, missing),
-                        },
-                        i18n,
-                        tokens,
-                    ),
+                    family_cell(project_id, family, marks, i18n, tokens),
                     styles_cell(family, i18n, tokens),
                     word_cell(t!(i18n, embedding_word(strictest(family))), tokens),
                     license_cell(project_id, family, state, i18n),
+                    used_by_cell(family, marks, uses, i18n, tokens),
                 ],
                 actions: Some(remove),
                 is_error: false,
@@ -388,6 +389,54 @@ fn license_cell<'a>(
         .padding([SP.xs, SP.s])
         .width(Length::Fill)
         .boxed()
+}
+
+/// What uses the family (mockup row 205): the defaults it is, "Schematic
+/// default · Board default", and under them how many sheet texts are drawn
+/// in it once the count is read; "Not used" when nothing does.
+fn used_by_cell<'a>(
+    family: &ProjectFontFamily,
+    marks: FamilyMarks,
+    uses: Option<&FontUses>,
+    i18n: &I18n,
+    tokens: &ThemeTokens,
+) -> Element<'a, Message> {
+    let mut roles: Vec<String> = Vec::new();
+    if marks.is_default {
+        roles.push(t!(i18n, ids::PROJECT_FONTS_SCHEMATIC_DEFAULT).into_string());
+    }
+    if marks.is_board_default {
+        roles.push(t!(i18n, ids::PROJECT_FONTS_BOARD_DEFAULT).into_string());
+    }
+    let texts = uses.map(|uses| uses.texts_in(&family.family));
+    let mut lines = iced::widget::column![].spacing(SP.xs);
+    if !roles.is_empty() {
+        lines = lines.push(
+            text(UserText::new(roles.join(" · ")))
+                .size(TS.body)
+                .color(ti(tokens.text_secondary))
+                .wrapping(iced::widget::text::Wrapping::None)
+                .ellipsis(iced::widget::text::Ellipsis::End),
+        );
+    }
+    match texts {
+        Some(0) if roles.is_empty() => {
+            lines = lines.push(
+                text(t!(i18n, ids::PROJECT_FONTS_UNUSED))
+                    .size(TS.body)
+                    .color(resolve(tokens).ink3),
+            );
+        }
+        Some(count) if count > 0 => {
+            lines = lines.push(
+                text(t!(i18n, ids::PROJECT_FONTS_USED_TEXTS, "count" => count))
+                    .size(TS.caption)
+                    .color(resolve(tokens).ink3),
+            );
+        }
+        _ => {}
+    }
+    lines.boxed()
 }
 
 /// The strictest embedding permission of the family's files.

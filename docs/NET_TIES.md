@@ -18,7 +18,8 @@ ERC and DRC treat the tie as an intended short.
   note when the tie joins nothing or is open. A power port shows no switch.
 - The canvas draws a small bridge, an arc between two dots, right of the
   designator of every net-tie part (above its body when the designator is
-  hidden), in the selection colour. It keeps its screen size and never
+  hidden), in the accent, whether or not the part is selected. It is sized
+  by the designator's text height, so it zooms with the sheet, and it never
   reaches a print or an export.
 - Connectivity is unchanged: each pin of a tie is on its own net, so a tie
   between `GND` and `AGND` leaves both nets in the netlist. The flag changes

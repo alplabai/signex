@@ -14,6 +14,7 @@ mod loading;
 mod reach;
 mod store;
 mod tab_state;
+mod uses;
 mod view;
 
 #[cfg(test)]
@@ -91,6 +92,12 @@ pub enum ProjectFontsMsg {
     /// Use this family for new board text (#3379); `None` clears it.
     SetBoardDefault {
         family: Option<String>,
+    },
+    /// The project's texts were counted by family off the UI thread, at
+    /// sheet content `epoch` (#3455, the Used by column).
+    UsesRead {
+        epoch: u64,
+        uses: Arc<signex_types::schematic::FontUses>,
     },
 }
 
@@ -178,6 +185,9 @@ impl Signex {
                 return self.finish_project_fonts_read(project_id, read);
             }
             ProjectFontsMsg::FaceLoaded { loaded } => self.finish_project_face_load(loaded),
+            ProjectFontsMsg::UsesRead { epoch, uses } => {
+                self.install_font_uses(project_id, epoch, uses);
+            }
             ProjectFontsMsg::SetSchematicDefault { family } => {
                 self.set_family_as_schematic_default(project_id, family);
             }

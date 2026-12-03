@@ -59,4 +59,7 @@ define_ids! {
     OVERLAY_RICH_NOTE_EXPORT_UNFINISHED = "overlay-rich-note-export-unfinished";
     // The Undo of the shell's toasts (#3350).
     OVERLAY_TOAST_UNDO = "overlay-toast-undo";
+    // A shell toast's link to the project's rules (#3475).
+    OVERLAY_TOAST_CHANGE = "overlay-toast-change";
+    OVERLAY_TOAST_CHANGE_TIP = "overlay-toast-change-tip";
 }

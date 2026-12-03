@@ -1,7 +1,7 @@
 //! #2751, #2752, #2753: the Properties rows at the narrow (220 px) and the
-//! default (300 px) dock: segment labels never overlap, a paired value stays
-//! readable, a read-only value is sunken, and the Pins table fits with no
-//! Hidden column (mockup row 42).
+//! default (`DEFAULT_RIGHT_DOCK_WIDTH`, #3473) dock: segment labels never
+//! overlap, a paired value stays readable, a read-only value is sunken, and
+//! the Pins table fits with no Hidden column (mockup row 42).
 
 use iced::{Background, Element, Size, Theme, Widget as _};
 use signex_i18n::UserText;
@@ -21,7 +21,10 @@ fn fixture_label(text: &str) -> Label<'static> {
     UserText::new(text).into()
 }
 
-const DOCKS: [f32; 2] = [220.0, 300.0];
+/// The narrow dock, where a pair stacks.
+const NARROW_DOCK: f32 = 220.0;
+const DEFAULT_DOCK: f32 = crate::dock::DEFAULT_RIGHT_DOCK_WIDTH;
+const DOCKS: [f32; 2] = [NARROW_DOCK, DEFAULT_DOCK];
 const FORMATS: [&str; 3] = ["Template", "Standard", "Custom"];
 const VALUE: &str = "88.900";
 
@@ -97,7 +100,7 @@ fn a_paired_value_fits_side_by_side_at_300_px_and_stacks_at_220_px() {
         }
         let (x, y) = (inputs[0].bounds, inputs[1].bounds);
         assert!(!x.intersects(&y), "{x:?} {y:?}");
-        if dock == 300.0 {
+        if dock == DEFAULT_DOCK {
             assert_eq!(x.y, y.y, "side by side at the default dock");
         } else {
             assert!(y.y >= x.y + x.height, "stacked at 220 px: {x:?} {y:?}");
@@ -106,7 +109,7 @@ fn a_paired_value_fits_side_by_side_at_300_px_and_stacks_at_220_px() {
 }
 
 /// Mockup row 43: a seven-character value keeps its last digit beside the
-/// unit, with X and Y still side by side at the 300 px dock.
+/// unit, with X and Y still side by side at the default dock.
 #[test]
 fn a_seven_character_value_fits_side_by_side_at_300_px() {
     const LONG: &str = "110.940";
@@ -120,7 +123,7 @@ fn a_seven_character_value_fits_side_by_side_at_300_px() {
         )
     };
     let view = pair_row(fixture_label("Start"), field("X"), field("Y"));
-    let inputs = lay_out_inputs(view, Size::new(300.0, 400.0));
+    let inputs = lay_out_inputs(view, Size::new(DEFAULT_DOCK, 400.0));
     assert_eq!(inputs.len(), 2, "{inputs:?}");
     assert_eq!(inputs[0].bounds.y, inputs[1].bounds.y, "side by side");
     let value = natural::<PanelMsg>(
@@ -154,12 +157,12 @@ fn pins_view<'a>(ctx: &crate::panels::PanelContext) -> Element<'a, PanelMsg> {
     super::pins::pins_table(ctx, iced::Color::WHITE, crate::styles::ti(tokens.border))
 }
 
-/// Mockup row 42: at the 300 px dock the Pins table has its four columns
+/// Mockup row 42: at the default dock the Pins table has its four columns
 /// and no Hidden column, every cell inside the dock; a hidden pin is a
 /// dimmed row, so it draws differently from the same pin shown.
 #[test]
 fn the_pins_table_fits_300_px_and_dims_a_hidden_pin() {
-    const DOCK: Size = Size::new(300.0, 400.0);
+    const DOCK: Size = Size::new(DEFAULT_DOCK, 400.0);
     let hidden = two_pin_ctx("Yes");
     let shown: Vec<_> = lay_out_texts(pins_view(&hidden), DOCK);
     for heading in ["PIN", "NAME", "TYPE", "NET", "K", "+3V3"] {

@@ -102,6 +102,7 @@ impl CompactGroupSample {
                 name: UserText::new(member).into(),
                 caption: pair
                     .map(|pair| t!(i18n, ids::PANELS_COMPACT_GROUP_PAIR, "pair" => pair).into()),
+                tag: None,
                 length,
                 target,
                 tolerance,

@@ -891,6 +891,10 @@ mod selected_objects;
 pub use selected_objects::selected_objects;
 mod sheet;
 pub use sheet::*;
+mod font_uses;
+pub use font_uses::FontUses;
+#[cfg(test)]
+mod font_uses_tests;
 mod sheet_frame;
 pub use sheet_frame::{MAX_ZONES, SheetFrameSettings};
 mod sheet_page;
