@@ -791,8 +791,8 @@ project-fonts-copy-left = { $path } was copied for a font that was not added and
 ## line (#3401, mockup row 205). $family is the font the texts ask for,
 ## $standin the bundled font drawn instead, $document a sheet's file name,
 ## $with the font picked to replace it.
-project-fonts-locate = Locate font files...
-project-fonts-replace = Replace with another font...
+project-fonts-locate = Locate font files…
+project-fonts-replace = Replace with another font…
 project-fonts-show-texts = Show texts
 project-fonts-sheet-not-open = { $document } is not open; open it to change its texts
 project-fonts-no-texts = No text on { $document } uses { $family } now
@@ -838,7 +838,7 @@ project-fonts-replace-why-not-changed = { $path } refused the change: it is lock
 ## added, $path the project's file it would be copied to, $family the
 ## installed font.
 project-fonts-target-exists = { $path } is a font file the project lists, with other content, so it was left as it is and { $file } was not copied.
-project-fonts-no-installed-files = No font files of { $family } were found on this computer, so nothing was added; use Add font file... to pick its files
+project-fonts-no-installed-files = No font files of { $family } were found on this computer, so nothing was added; use Add font file… to pick its files
 
 ## A project-wide Replace refused because a sheet is also part of another
 ## open project (Caner, 2026-12-02, #3401 Q11). $path is the sheet, $project
@@ -850,6 +850,6 @@ project-fonts-replace-another-project = another project
 ## machine's font families. $why is the system's reason.
 project-fonts-picker-title = Add installed font
 project-fonts-picker-filter = Filter fonts
-project-fonts-picker-scanning = Reading this computer's fonts...
+project-fonts-picker-scanning = Reading this computer's fonts…
 project-fonts-picker-empty = No installed font can be added.
 project-fonts-scan-failed = The installed fonts could not be listed: { $why }

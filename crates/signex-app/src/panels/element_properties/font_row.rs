@@ -640,8 +640,8 @@ mod tests {
 
         let en = signex_i18n::I18n::en_us();
         // Caner (2026-12-02), #3401 Q9: was "Add to project...".
-        assert_eq!(option_label(&en, &add), "Add font file...");
-        assert_eq!(option_label(&en, &manage), "Manage project fonts...");
+        assert_eq!(option_label(&en, &add), "Add font file…");
+        assert_eq!(option_label(&en, &manage), "Manage project fonts…");
     }
 
     /// Caner (2026-12-02), #3401 Q3: Add <family> to project is offered
@@ -702,7 +702,7 @@ mod tests {
             PanelMsg::InstalledFontPickerRequested
         ));
         let en = signex_i18n::I18n::en_us();
-        assert_eq!(option_label(&en, &entry), "Add installed font...");
+        assert_eq!(option_label(&en, &entry), "Add installed font…");
     }
 
     /// #3401: Replace with another font... offers every family but the

@@ -64,7 +64,7 @@ fn add_new_offers_pcb_with_a_different_setup_for_that_project() {
     let key = key_of(&app.document_view.panel_ctx.project_tree, &[0]).expect("the project row");
     let inks = KindInks::of(&app.document_view.panel_ctx.tokens);
     let rows = add_new_entries(signex_i18n::I18n::en_us_ref(), TID, inks, key.clone());
-    let press = press_of(&rows, "PCB with different setup...").expect("a live row");
+    let press = press_of(&rows, "PCB with different setup…").expect("a live row");
     assert!(matches!(
         press,
         Message::ContextMenu(ContextMenuMsg::ProjectTreeAction(
