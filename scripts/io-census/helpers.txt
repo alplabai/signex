@@ -33,6 +33,7 @@ ambiguous copy
 ambiguous copy_for_library
 ambiguous copy_project_path
 ambiguous create
+ambiguous create_temp
 ambiguous default
 ambiguous delete_library
 ambiguous delete_row
@@ -60,8 +61,10 @@ ambiguous from_footprint
 ambiguous from_symbol
 ambiguous generate
 ambiguous get
+ambiguous head_of
 ambiguous history
 ambiguous id
+ambiguous identity
 ambiguous insert_row
 ambiguous into_parts
 ambiguous invalidate
@@ -71,6 +74,7 @@ ambiguous is_link
 ambiguous is_real_dir
 ambiguous is_stale
 ambiguous is_unused
+ambiguous junction
 ambiguous kind_of
 ambiguous list_primitive_summaries
 ambiguous list_row_locks
@@ -176,6 +180,7 @@ ambiguous upsert
 ambiguous uses
 ambiguous walk
 ambiguous within
+ambiguous write
 ambiguous write_file
 ambiguous write_footprint
 ambiguous write_if_changed
@@ -184,4 +189,5 @@ ambiguous write_new
 ambiguous write_package
 ambiguous write_report
 ambiguous write_task
+ambiguous write_temp_and_rename
 ambiguous write_update

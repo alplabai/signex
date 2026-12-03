@@ -8,7 +8,10 @@
 # standard streams, threads), each also matched token by token inside a
 # macro's arguments. On top, the callers of IO functions, one level: a fn
 # whose body holds a direct hit is an IO function and every call of it from
-# another fn is a `helper` hit. Two tiers: certain (direct hits; helper calls
+# another fn is a `helper` hit, when the caller's crate is the IO function's
+# crate, or declares that crate under [dependencies] (or a
+# [target.*.dependencies] table) of its Cargo.toml and the fn is `pub` (or a
+# trait method). Two tiers: certain (direct hits; helper calls
 # of a uniquely named IO function, or of a shared name through its type or
 # module or `self`) and guessed (`helper?`: a bare or `super`/`crate` call of
 # a name an IO function shares with another fn, listed in
@@ -20,12 +23,14 @@
 #
 # The gated baseline, scripts/io-census-baseline.txt, holds totals:
 #   <crate> <kind> <count>
-# so renaming or moving code inside a crate does not touch it. The gate fails on
+# so renaming or moving code inside a crate does not touch the totals (the
+# edit rule below still flags the call lines of an IO function that is
+# renamed or moved to another module, since their text changes). The gate
+# fails on
 #   - a total that is not on the baseline, or above its line;
-#   - a total below its line, or a line with no hit left (lower or delete it
-#     in the same change);
 #   - with `--no-growth <ref>`: a baseline line that is new or higher than in
-#     <ref>'s baseline, and a certain-tier hit on a line this change added or
+#     <ref>'s baseline (the functions whose count rose against <ref> are
+#     named), and a certain-tier hit on a line this change added or
 #     modified (ADR-0006: an edited IO site moves behind a port). An added
 #     line is a move, not an edit, only when it pairs 1:1 (same text, only
 #     indentation and trailing whitespace ignored) with a removed line that
@@ -43,6 +48,11 @@
 #   - scripts/io-census/helpers.txt not listing exactly the IO functions with
 #     a shared name, and with `--no-growth <ref>` a name in it that <ref>'s
 #     list lacks (a fn that took an IO function's name).
+# A total below its line, or a line with no hit left, is a notice, not a
+# failure: two queued changes that each lower one total would otherwise eject
+# each other (lower it with --generate, now or in a later change). With
+# `--no-growth`, changes to shell-own.txt and the rule files against <ref>
+# are printed as a notice for review.
 # There is no override. `--generate` rewrites the baseline and refuses to add a
 # line or raise a total, so it only shrinks it; it rewrites helpers.txt.
 # `--report [file]` prints each hit's crate, file, enclosing fn and kind
@@ -53,7 +63,8 @@
 # items under a test attribute (scripts/io-census/utils/in-test.yml), the file
 # of an outline module under one (`#[cfg(test)] mod x;`, `#[path]` followed),
 # and every module declared in such a file, to a fixed point. The shell-own
-# paths in scripts/io-census/shell-own.txt are left out too. io-launch (OS
+# paths in scripts/io-census/shell-own.txt are left out too, and so are the
+# crates/signex-io-* crates, where ADR-0006 puts core-scope IO. io-launch (OS
 # dialogs, browsers, launchers) also counts test code and shell-own paths;
 # only crates/signex-app/src/io_ports/native.rs may do it.
 #
@@ -75,7 +86,11 @@
 # item ranges, and a statement is no item). In --report, two fns with one
 # name in one file share a key. The edit rule compares lines, so it cannot tell
 # a reformat inside a line from a change, and a moved line whose text changed
-# beyond indentation counts as edited.
+# beyond indentation counts as edited; so renaming an IO function or moving it
+# to another module (`a::save(` to `b::save(`) fails on each call line.
+# Callers in another crate count only through its Cargo.toml dependencies
+# (direct ones, a crate's folder name taken as its package name); a `pub fn`
+# in a private module counts as `pub`.
 #
 # Usage: scripts/check_io_census.sh                    # check
 #        scripts/check_io_census.sh --no-growth <ref>  # check, and the <ref> rules above (CI)
@@ -130,6 +145,14 @@ cd "$ROOT"
 for tool in ast-grep jq git; do
   command -v "$tool" >/dev/null 2>&1 || stop "$tool is not installed."
 done
+# The version CI pins (.github/workflows/ci.yml, `ast-grep@`): another grammar
+# version can change the counts. The base runs inherit the parent's warning.
+AST_GREP_VERSION=0.51.1
+if [[ -z "${IO_CENSUS_BASE_RUN:-}" ]]; then
+  have_version="$(ast-grep --version 2>/dev/null | awk '{ print $2 }')"
+  [[ "$have_version" == "$AST_GREP_VERSION" ]] \
+    || echo "IO census: warning — ast-grep ${have_version:-unknown} here, CI pins $AST_GREP_VERSION; counts may differ." >&2
+fi
 compgen -G "crates/*/src" >/dev/null || stop "no crates/*/src under $ROOT."
 [[ -f "$SHELL_OWN" ]] || stop "no $SHELL_OWN under $ROOT."
 
@@ -217,7 +240,7 @@ own="$(jq -Rn '[inputs | select(. != "") | {key: sub("/$"; ""), value: true}] | 
 SCOPE='def norm: gsub("\\\\"; "/");
   def folders: split("/") | range(1; length) as $i | .[0:$i] | join("/");
   def in_test: any(sub("\\.rs$"; ""), folders; $testmods[0][.]);
-  def in_own: any(., folders; $own[0][.]);
+  def in_own: startswith("crates/signex-io-") or any(., folders; $own[0][.]);
 '
 # `<file>\t<line>\t<kind>\t<end line>\t<column>` per production hit, 1-based.
 hits="$(jq -nr --slurpfile testmods <(printf '%s' "$testmods") --slurpfile own <(printf '%s' "$own") --arg adapter "$LAUNCH_ADAPTER" "$SCOPE"'
@@ -257,7 +280,7 @@ gh_scan() {
     }'
 }
 # in_scope <test|code>: keep rows whose file (column 1) is not a test module's
-# file, and with `code` also not under a shell-own path.
+# file, and with `code` also not under a shell-own path or a signex-io-* crate.
 scope_keys="$(jq -r '"T\t" + keys[]' <<<"$testmods"; jq -r '"O\t" + keys[]' <<<"$own")"
 in_scope() {
   awk -F'\t' -v OFS='\t' -v want="$1" '
@@ -270,7 +293,7 @@ in_scope() {
     }
     FNR == NR { if (NF == 2) key[$1, $2] = 1; next }
     NF {
-      if (!($1 in keep)) keep[$1] = !covered($1, "T") && (want != "code" || !covered($1, "O"))
+      if (!($1 in keep)) keep[$1] = !covered($1, "T") && (want != "code" || (!covered($1, "O") && index($1, "crates/signex-io-") != 1))
       if (keep[$1]) print
     }
   ' <(printf '%s\n' "$scope_keys") -
@@ -325,6 +348,16 @@ rule:
   has: {field: name, pattern: $NAME}
   matches: in-test
 ---
+id: census-pub
+language: rust
+severity: info
+message: pub
+rule:
+  kind: function_item
+  any:
+    - has: {kind: visibility_modifier, regex: "^pub$"}
+    - inside: {kind: declaration_list, inside: {any: [{kind: trait_item}, {kind: impl_item, has: {field: trait, regex: "."}}]}}
+---
 id: census-test-item
 language: rust
 severity: info
@@ -340,17 +373,42 @@ rule:
   not: {inside: {stopBy: end, matches: in-test}}')" || stop "ast-grep could not list the functions."
 # `<file>\t<start>\t<end>` of each outermost item under a test attribute.
 test_items="$(awk -F'\t' -v OFS='\t' '$5 == "census-test-item" { print $1, $2, $3 }' <<<"$all_fns")"
-# `<file>\t<start>\t<end>\t<name>\t<owner>` per production fn: <owner> is the
-# impl type of a method, `-` for a free fn of the file's module, `@<mod>` for
-# a free fn of an inline `mod <mod> { .. }`.
+# `<file>\t<start>\t<end>\t<name>\t<owner>\t<pub|->` per production fn: <owner>
+# is the impl type of a method, `-` for a free fn of the file's module,
+# `@<mod>` for a free fn of an inline `mod <mod> { .. }`; `pub` for a plain
+# `pub` fn or a trait method (reachable from another crate).
 fns="$(awk -F'\t' -v OFS='\t' '
-  $5 == "census-fn" { print $1, $2, $3, $4, "-" }
-  $5 == "census-modfn" { n = $4; m = $4; sub(/ .*/, "", n); sub(/^[^ ]* /, "", m); print $1, $2, $3, n, "@" m }
+  $5 == "census-pub" { pub[$1, $2] = 1; next }
+  $5 == "census-fn" { row[++r] = $1 OFS $2 OFS $3 OFS $4 OFS "-"; at[r] = $1 SUBSEP $2 }
+  $5 == "census-modfn" { n = $4; m = $4; sub(/ .*/, "", n); sub(/^[^ ]* /, "", m); row[++r] = $1 OFS $2 OFS $3 OFS n OFS "@" m; at[r] = $1 SUBSEP $2 }
   $5 == "census-method" {
     n = $4; t = $4; sub(/ .*/, "", n); sub(/^[^ ]* /, "", t)
     sub(/<.*/, "", t); sub(/.*::/, "", t); gsub(/[^A-Za-z0-9_]/, "", t)
-    print $1, $2, $3, n, t
-  }' <<<"$all_fns" | in_scope test)"
+    row[++r] = $1 OFS $2 OFS $3 OFS n OFS t; at[r] = $1 SUBSEP $2
+  }
+  END { for (i = 1; i <= r; i++) print row[i], (at[i] in pub ? "pub" : "-") }' <<<"$all_fns" | in_scope test)"
+# `<crate>\t<dependency>` per name a crate's Cargo.toml lists under
+# [dependencies] or a [target.*.dependencies] table (`package = ".."` renames
+# followed). shortcut: a crate's folder is taken as its package name (true for
+# every crate today); read `[package] name` once one differs.
+crate_deps="$(for toml in crates/*/Cargo.toml; do
+  [[ -f "$toml" ]] || continue
+  c="${toml#crates/}"
+  c="${c%/Cargo.toml}"
+  tr -d '\r' < "$toml" | awk -v c="$c" -v OFS='\t' '
+    /^[[:space:]]*\[/ {
+      s = $0; gsub(/[[:space:]]/, "", s); sub(/#.*/, "", s); sec = ""
+      if (s == "[dependencies]" || s ~ /^\[target\..*\.dependencies\]$/) sec = "deps"
+      else if (s ~ /^\[(target\..*\.)?dependencies\.[^].]+\]$/) { sec = "table"; d = s; sub(/^.*dependencies\./, "", d); sub(/\]$/, "", d); print c, d }
+      next
+    }
+    sec == "deps" && /^[[:space:]]*[A-Za-z0-9_-]+[[:space:]]*[.=]/ {
+      d = $0; sub(/^[[:space:]]*/, "", d); sub(/[[:space:]]*[.=].*/, "", d)
+      if (match($0, /package[[:space:]]*=[[:space:]]*"[^"]+"/)) { d = substr($0, RSTART, RLENGTH); sub(/^[^"]*"/, "", d); sub(/"$/, "", d) }
+      print c, d
+    }
+    sec == "table" && /^[[:space:]]*package[[:space:]]*=/ { d = $0; sub(/^[^"]*"/, "", d); sub(/".*/, "", d); print c, d }'
+done)"
 # `<file>\t<start>\t<end>\t<name> [<path>]\t<form>` per call by name, the
 # start and end lines of the whole call: `f(..)` (census-call), `p::f(..)`
 # (census-call-path, with the segment before f), `x.f(..)`
@@ -415,10 +473,11 @@ rule:
   }' <(printf '\n%s\n' "$test_items") -)" || stop "ast-grep could not list the calls."
 
 # ---- callers of IO functions, one level (ADR-0006: the census "also counts
-# the callers of public IO functions, as the engine-ids allowlist counts
-# callers"). An IO function is a fn whose body holds a direct hit (any kind
-# but `helper`), whatever its visibility; every call of it from another fn is
-# a `helper` hit. A helper hit does not make its caller an IO function. Calls
+# the callers of IO functions, as the engine-ids allowlist counts callers").
+# An IO function is a fn whose body holds a direct hit (any kind but
+# `helper`); every call of it from another fn of its crate, whatever its
+# visibility, or, when it is `pub` or a trait method, from a crate that
+# declares its crate as a dependency (`reach`), is a `helper` hit. A helper hit does not make its caller an IO function. Calls
 # are matched by name. When the name is shared with another fn, the calls that
 # can be the IO fn still count (see below; an over-count, since a call of the
 # other fn of that name counts too), and scripts/io-census/helpers.txt lists
@@ -437,16 +496,29 @@ derived="$(awk -F'\t' -v OFS='\t' '
     if (m ~ /\/(mod|lib|main)$/) sub(/\/[^\/]*$/, "", m)
     sub(/.*\//, "", m); return m
   }
+  function crate(f,   p) { split(f, p, "/"); return p[2] }
+  # reach(n, c): an IO fn named n is in crate c, or is pub in a crate c
+  # depends on, so a call of n from crate c can be it.
+  function reach(n, c,   k, a, j) {
+    if ((n, c) in iocr) return 1
+    k = split(iocrates[n], a, " ")
+    for (j = 1; j <= k; j++) if (((n, a[j]) in iopub) && ((c, a[j]) in dep)) return 1
+    return 0
+  }
   FNR == 1 { part++ }
   part == 1 {
-    if (NF) { nf[$1]++; fs[$1, nf[$1]] = $2 + 0; fe[$1, nf[$1]] = $3 + 0; fname[$1, nf[$1]] = $4; fown[$1, nf[$1]] = $5; defs[$4]++ }
+    if (NF) { nf[$1]++; fs[$1, nf[$1]] = $2 + 0; fe[$1, nf[$1]] = $3 + 0; fname[$1, nf[$1]] = $4; fown[$1, nf[$1]] = $5; fpub[$1, nf[$1]] = ($6 == "pub"); defs[$4]++ }
     next
   }
+  part == 3 { if (NF == 2) dep[$1, $2] = 1; next }
   part == 2 {
     if (NF && $3 != "helper") {
       i = inner($1, $2 + 0)
       if (i != "") {
         n = fname[$1, i]; io[n] = 1; home[n, $1 SUBSEP i] = 1
+        c = crate($1)
+        if (!((n, c) in iocr)) { iocr[n, c] = 1; iocrates[n] = iocrates[n] " " c }
+        if (fpub[$1, i]) iopub[n, c] = 1
         o = fown[$1, i]
         if (o == "-") { free[n] = 1; owner[n, module($1)] = 1 }
         else if (substr(o, 1, 1) == "@") { free[n] = 1; owner[n, substr(o, 2)] = 1 }
@@ -465,6 +537,8 @@ derived="$(awk -F'\t' -v OFS='\t' '
       for (j = 1; j <= k; j++) {
         x = r[j]
         if ((n, cf[x] SUBSEP inner(cf[x], cl[x])) in home) continue
+        # Another crate reaches the IO fn only through a declared dependency.
+        if (!reach(n, crate(cf[x]))) continue
         # A shared name: a call the text ties to the IO fn is certain
         # (`helper`): a path call through its impl type or module (the last
         # path segment, so `super::compile::today` names module `compile`),
@@ -488,7 +562,7 @@ derived="$(awk -F'\t' -v OFS='\t' '
         print "hit", cf[x], cl[x], kind, ce[x], 0, n
       }
     }
-  }' <(printf '%s\n' "$fns") <(printf '%s\n' "$hits") <(printf '%s\n' "$callees"))"
+  }' <(printf '%s\n' "$fns") <(printf '%s\n' "$hits") <(printf '%s\n' "$crate_deps") <(printf '%s\n' "$callees"))"
 # Hit rows: `<file>\t<line>\t<kind>\t<end>\t<col>\t<callee name or ->\t<edit end>`.
 hits="$(printf '%s\n%s\n' "$hits" "$(awk -F'\t' -v OFS='\t' '$1 == "hit" { print $2, $3, $4, $5, $6, $7, $5 }' <<<"$derived")" | grep -v '^$' || true)"
 catalogue="$(awk -F'\t' -v OFS='\t' '$1 == "ambiguous" { print $1, $2 }' <<<"$derived" | sort -u)"
@@ -555,14 +629,17 @@ located="$(awk -F'\t' -v OFS='\t' '
     for (i = 1; i <= n[$1]; i++)
       if (fs[$1, i] <= $2 && $2 <= fe[$1, i] && fs[$1, i] >= bs) { best = fname[$1, i]; bs = fs[$1, i]; be = fe[$1, i] }
     print $1, $2, $3, best, bs, be
-  }' <(printf '\n'; awk -F'\t' -v OFS='\t' 'NF && $5 != "census-test-item" { n = $4; sub(/ .*/, "", n); print $1, $2, $3, n }' <<<"$all_fns") <(printf '%s\n' "$hits"))"
+  }' <(printf '\n'; awk -F'\t' -v OFS='\t' 'NF && $5 != "census-test-item" && $5 != "census-pub" { n = $4; sub(/ .*/, "", n); print $1, $2, $3, n }' <<<"$all_fns") <(printf '%s\n' "$hits"))"
 
 
 # ---- --report: `<crate> <path>::<fn> <kind> <count>` per enclosing fn, the
 # list to pick the next site to port from. Not gated, not committed.
+per_fn_rows() {
+  awk -F'\t' 'NF { split($1, p, "/"); path = substr($1, length(p[1]) + length(p[2]) + 3); print p[2] " " path "::" $4 " " $3 }' <<<"$located" \
+    | sort | uniq -c | awk '{ print $2, $3, $4, $1 }'
+}
 if [[ "$mode" == report ]]; then
-  per_fn="$(awk -F'\t' 'NF { split($1, p, "/"); path = substr($1, length(p[1]) + length(p[2]) + 3); print p[2] " " path "::" $4 " " $3 }' <<<"$located" \
-    | sort | uniq -c | awk '{ print $2, $3, $4, $1 }')"
+  per_fn="$(per_fn_rows)"
   if [[ -n "$report_file" ]]; then printf '%s\n' "$per_fn" > "$report_file"; else printf '%s\n' "$per_fn"; fi
   verdict=ok
   (( status )) && exit 1
@@ -607,7 +684,13 @@ section() {
   local kind="$1" title="$2" which="${3:-}" rows
   rows="$(awk -v k="$kind" -v w="$which" '$1 == k && (w == "" || (w == "helper") == ($3 == "helper")) { print "    " $2, $3, "(listed " $4 ", found " $5 ")" }' <<<"$report")"
   [[ -z "$rows" ]] && return 0
-  fail "$title"
+  # A total above the tree is a notice: in the merge queue two changes that
+  # each lower one total both write the same line, and the second would fail.
+  if [[ "$kind" == shrunk || "$kind" == stale ]]; then
+    printf 'IO census: notice — %s\n' "$title"
+  else
+    fail "$title"
+  fi
   printf '%s\n' "$rows"
 }
 # The helper total holds guessed calls (a shared name, maybe not IO), so its
@@ -655,8 +738,25 @@ section new "IO in production code that $BASELINE has no total for; do it throug
 section grown "more IO than $BASELINE lists; do the new IO through a port (crate, kind; \`--report\` lists the sites):" direct
 section new "helper calls that $BASELINE has no total for: $HELPER_ADVICE (crate, kind):" helper
 section grown "more helper calls than $BASELINE lists: $HELPER_ADVICE (crate, kind):" helper
-section shrunk "less IO than listed; lower the total in this change with \`bash scripts/check_io_census.sh --generate\` (crate, kind):"
-section stale "no IO left for these totals; delete them in this change with \`bash scripts/check_io_census.sh --generate\` (crate, kind):"
+section shrunk "less IO than listed; lower the total with \`bash scripts/check_io_census.sh --generate\`, in this change or a later one (crate, kind):"
+section stale "no IO left for these totals; delete them with \`bash scripts/check_io_census.sh --generate\`, in this change or a later one (crate, kind):"
+
+# unpack_base: <ref>'s crates and scripts in $base_tree, once (the trap removes it).
+unpack_base() {
+  [[ -n "$base_tree" ]] && return 0
+  base_tree="$(mktemp -d)"
+  git archive "$growth_ref" -- crates scripts | tar -x -C "$base_tree" \
+    || stop "--no-growth: could not unpack $growth_ref's tree."
+}
+# base_run <args..>: this census, with this script's rules, on <ref>'s tree.
+# Its stdout goes to $base_out; on failure it and stderr are printed.
+base_run() {
+  unpack_base
+  if ! base_out="$(IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 bash "$HERE/check_io_census.sh" "$@" 2>"$base_tree/.census-stderr")"; then
+    awk 'NF { print "    " $0 }' - "$base_tree/.census-stderr" <<<"$base_out"
+    return 1
+  fi
+}
 
 # ---- against <ref>: the baseline only shrinks, and a baselined IO line is not edited.
 if [[ -n "$growth_ref" ]]; then
@@ -682,10 +782,58 @@ if [[ -n "$growth_ref" ]]; then
       fail "$BASELINE gained helper calls against $growth_ref, and it only shrinks: $HELPER_ADVICE:"
       printf '%s\n' "$helper_grew"
     fi
-    # Crates whose totals fell: a counted call may have gone through a shape
-    # the census does not see (f::<T>(), a fn pointer, a renamed import), so
-    # the fns this change edited there are named for review below.
-    fell="$(awk '$1 == "shrunk" || $1 == "stale" { print $2 }' <<<"$base_diff" | sort -u)"
+    # A total that grew (against the base's baseline, or above this
+    # baseline): name the fns whose count rose, from --report on both trees.
+    grown_keys="$(awk '$1 == "new" || $1 == "grown" { print $2, $3 }' <<<"$base_diff
+$report" | sort -u)"
+    if [[ -n "$grown_keys" ]]; then
+      unpack_base
+      # The base's --report fails on a helpers.txt the rules no longer
+      # match, after writing the list; only a missing list is an error.
+      IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 bash "$HERE/check_io_census.sh" --report "$base_tree/.census-report" \
+        >"$base_tree/.census-stderr" 2>&1 || true
+      if [[ ! -f "$base_tree/.census-report" ]]; then
+        echo "IO census: the census could not list $growth_ref's functions, so the growth above is not named per function:"
+        awk 'NF { print "    " $0 }' "$base_tree/.census-stderr"
+      else
+        rose="$(awk '
+          function kind(k) { return k == "helper?" ? "helper" : k }
+          FNR == 1 { part++ }
+          part == 1 { if (NF == 2) want[$1 " " $2] = 1; next }
+          part == 2 { if (NF == 4) was[$1 " " $2 " " kind($3)] += $4; next }
+          NF == 4 { now[$1 " " $2 " " kind($3)] += $4 }
+          END {
+            for (r in now) {
+              split(r, p, " ")
+              if (!((p[1] " " p[3]) in want)) continue
+              b = (r in was) ? was[r] : 0
+              if (now[r] > b) print "    " p[1], p[2], p[3], "(" b " in the base, " now[r] " now)"
+            }
+          }' <(printf '%s\n' "$grown_keys") "$base_tree/.census-report" <(per_fn_rows) | sort)"
+        if [[ -n "$rose" ]]; then
+          echo "IO census: the fns whose count rose against $growth_ref, in the totals that grew (a renamed or moved fn shows here too):"
+          printf '%s\n' "$rose"
+        fi
+      fi
+    fi
+    # Crates whose totals fell (against the base's baseline, or below this
+    # baseline): a counted call may have gone through a shape the census does
+    # not see (f::<T>(), a fn pointer, a renamed import), so the fns this
+    # change edited there are named for review below.
+    fell="$(awk '$1 == "shrunk" || $1 == "stale" { print $2 }' <<<"$base_diff
+$report" | sort -u)"
+    # The scope and the rules decide what counts, so a change to them against
+    # the base is shown for review (CODEOWNERS covers these files, but an
+    # admin merge bypasses it).
+    scope_changes="$(git -c core.quotepath=false diff --no-color --no-ext-diff --no-textconv --name-status "$growth_ref" -- \
+        "$SHELL_OWN" scripts/io-census/rules scripts/io-census/utils scripts/io-census/sgconfig.yml scripts/check_io_census.sh \
+      | awk '{ print "    " $0 }')" || stop "git diff against $growth_ref failed."
+    if [[ -n "$scope_changes" ]]; then
+      echo "IO census: notice — this change edits the census scope or rules against $growth_ref; check it does not hide IO:"
+      printf '%s\n' "$scope_changes"
+      git -c core.quotepath=false diff -U0 --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ "$growth_ref" -- "$SHELL_OWN" \
+        | awk '/^[-+][^-+#]/ { print "    shell-own path " (substr($0, 1, 1) == "+" ? "added: " : "removed: ") substr($0, 2) }'
+    fi
     # A name new to helpers.txt is a fn that took an IO function's name, which
     # hides that function's callers a text census cannot tell apart.
     old_names="$({ git show "$growth_ref:$HELPERS" 2>/dev/null || true; } | tr -d '\r' | awk '$1 == "ambiguous" { print $2 }' | sort -u)"
@@ -700,13 +848,17 @@ if [[ -n "$growth_ref" ]]; then
     # per removed line (<file>:<line> is its place in the new file). The
     # prefixes, colour, external diff and textconv are pinned, so a user's git
     # config (diff.noprefix, diff.external, color.ui) cannot change what is
-    # parsed.
+    # parsed. Only Rust files are read, and `---`/`+++` are file headers only
+    # between `diff --git` and the first hunk (a removed `-- x` line reads
+    # `--- x`, an added `++ x` line `+++ x`).
     changed="$(git -c core.quotepath=false diff -U0 --no-renames --no-color --no-ext-diff --no-textconv \
-        --src-prefix=a/ --dst-prefix=b/ "$growth_ref" -- crates \
+        --src-prefix=a/ --dst-prefix=b/ "$growth_ref" -- ':(glob)crates/**/*.rs' \
       | awk -v OFS='\t' '
-        substr($0, 1, 4) == "--- " { o = substr($0, 7); next }
-        substr($0, 1, 4) == "+++ " { f = substr($0, 7); next }
-        substr($0, 1, 2) == "@@" { hunk++; split($0, h, " "); split(h[2], d, ","); old = substr(d[1], 2) + 0; split(h[3], a, ","); cur = substr(a[1], 2) + 0; next }
+        substr($0, 1, 11) == "diff --git " { head = 1; next }
+        head && substr($0, 1, 4) == "--- " { o = substr($0, 7); next }
+        head && substr($0, 1, 4) == "+++ " { f = substr($0, 7); next }
+        head && substr($0, 1, 2) != "@@" { next }
+        substr($0, 1, 2) == "@@" { head = 0; hunk++; split($0, h, " "); split(h[2], d, ","); old = substr(d[1], 2) + 0; split(h[3], a, ","); cur = substr(a[1], 2) + 0; next }
         substr($0, 1, 1) == "+" { print "A", f, cur, hunk, substr($0, 2); cur++; next }
         substr($0, 1, 1) == "-" { print "R", o, old, f, cur, hunk, substr($0, 2); old++; next }
       ')" || stop "git diff against $growth_ref failed."
@@ -722,13 +874,8 @@ if [[ -n "$growth_ref" ]]; then
       # The base's watched lines come from this census run on the base tree
       # (`--hits-all`).
       watched="$(watched_rows)"
-      base_tree="$(mktemp -d)"
-      git archive "$growth_ref" -- crates scripts | tar -x -C "$base_tree" \
-        || stop "--no-growth: could not unpack $growth_ref's tree."
-      base_hits="$(IO_CENSUS_ROOT="$base_tree" bash "$HERE/check_io_census.sh" --hits-all)" \
-        || stop "--no-growth: the census could not run on $growth_ref's tree."
-      rm -rf "$base_tree"
-      base_tree=""
+      base_run --hits-all || stop "--no-growth: the census could not run on $growth_ref's tree (its output is above)."
+      base_hits="$base_out"
       edited="$(awk -F'\t' -v OFS='\t' '
         function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
         # text <first field>: the line text, tabs inside it kept.
@@ -755,7 +902,7 @@ if [[ -n "$growth_ref" ]]; then
         review="$(awk -F'\t' '
           FNR == 1 { part++ }
           part == 1 { if (NF) want[$1] = 1; next }
-          part == 2 { if (NF && $5 != "census-test-item") { n[$1]++; fs[$1, n[$1]] = $2 + 0; fe[$1, n[$1]] = $3 + 0; nm = $4; sub(/ .*/, "", nm); fname[$1, n[$1]] = nm } next }
+          part == 2 { if (NF && $5 != "census-test-item" && $5 != "census-pub") { n[$1]++; fs[$1, n[$1]] = $2 + 0; fe[$1, n[$1]] = $3 + 0; nm = $4; sub(/ .*/, "", nm); fname[$1, n[$1]] = nm } next }
           NF {
             # The place in the new file: column 2-3 of an added line, 4-5 of a removed one.
             if ($1 == "A") { f = $2; l = $3 + 0 } else { f = $4; l = $5 + 0 }

@@ -856,6 +856,20 @@ jobs:
           fi
           bash scripts/check_io_census.sh --no-growth "$base"
 
+      # Smoke run of the --no-growth path on the real tree: a scratch worktree
+      # of HEAD with one comment line appended, so the base run (git archive,
+      # --hits-all) and the edit rule always run here, also when the base has
+      # no census yet.
+      - name: IO census, --no-growth smoke run
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        shell: bash
+        run: |
+          smoke="$(mktemp -d)/tree"
+          git worktree add -q --detach "$smoke" HEAD
+          trap 'git worktree remove --force "$smoke"' EXIT
+          printf '\n// IO census smoke run\n' >> "$smoke/crates/signex-types/src/lib.rs"
+          IO_CENSUS_ROOT="$smoke" bash scripts/check_io_census.sh --no-growth HEAD
+
       - name: IO census controls
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
         run: bash scripts/test_check_io_census.sh
