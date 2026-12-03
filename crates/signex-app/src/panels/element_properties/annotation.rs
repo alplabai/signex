@@ -175,7 +175,8 @@ pub(in crate::panels) fn view_dimension_tool_properties<'a>(
     ctx: &'a PanelContext,
     form: &DimensionToolForm,
 ) -> Element<'a, PanelMsg> {
-    crate::panels::panel_scrollable(super::dimension::view_dimension_tool(ctx, form)).boxed()
+    // The pane scroller wraps this (`panel_body`).
+    super::dimension::view_dimension_tool(ctx, form)
 }
 
 /// The Properties of the selected Bezier, dimension or table; `None` for

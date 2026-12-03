@@ -158,7 +158,7 @@ pub(in crate::panels) fn view_harness_definitions<'a>(
         .padding(SP.m)
         .boxed(),
     );
-    panel_scrollable(col.boxed()).height(Length::Shrink).boxed()
+    col.boxed()
 }
 
 /// `4` or `2 + UART`: the entry count, nested types named.

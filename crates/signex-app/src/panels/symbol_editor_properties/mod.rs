@@ -54,14 +54,11 @@ pub(super) fn view_symbol_editor_properties<'a>(
         SymbolEditorSelection::FieldReference => field_view(sym, &form, true),
         SymbolEditorSelection::FieldValue => field_view(sym, &form, false),
     };
-    super::panel_scrollable(
-        Column::with_children(body)
-            .spacing(0)
-            .width(Length::Fill)
-            .boxed(),
-    )
-    .height(Length::Shrink)
-    .boxed()
+    // The pane scroller wraps this (`panel_body`).
+    Column::with_children(body)
+        .spacing(0)
+        .width(Length::Fill)
+        .boxed()
 }
 
 /// The name of part `part`: "Part 0 (shared)", "Part 1 (A)", or past Z

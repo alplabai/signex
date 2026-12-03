@@ -112,9 +112,10 @@ fn pad_target(fp: &FootprintEditorPanelContext) -> Option<PadEditTarget> {
         .map(|pad| PadEditTarget::Selected(pad.idx))
 }
 
-/// `col` in the panel's scroller, which keeps the right inset and the bar's room.
+/// `col` as the panel body; the pane scroller (`panel_body`) keeps the
+/// side inset and the bar's room.
 fn scrolled<'a>(col: Column<Element<'a, PanelMsg>>) -> Element<'a, PanelMsg> {
-    crate::panels::panel_scrollable(col.boxed()).boxed()
+    col.boxed()
 }
 
 /// Read-only key-value row — delegates to the schematic Properties

@@ -194,10 +194,7 @@ fn coordinate<'a>(
         .style(move |theme: &Theme, status| {
             let mut style = form_look::text_input_style(theme, status);
             if invalid {
-                // Two pixels: a hairline at a fractional position never
-                // reaches the full error colour, a pair does.
                 style.border.color = error;
-                style.border.width = 2.0;
             }
             style
         })

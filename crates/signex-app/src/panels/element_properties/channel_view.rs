@@ -97,15 +97,12 @@ pub(in crate::panels) fn channel_view_properties<'a>(
         move || column![super::channel_variant::section(ctx, strip)],
     );
     Some(
-        crate::panels::panel_scrollable(
-            column![
-                container(header).padding([SP.m, SP.m]).width(Length::Fill),
-                section,
-                variant,
-            ]
-            .width(Length::Fill)
-            .boxed(),
-        )
+        column![
+            container(header).padding([SP.m, SP.m]).width(Length::Fill),
+            section,
+            variant,
+        ]
+        .width(Length::Fill)
         .boxed(),
     )
 }

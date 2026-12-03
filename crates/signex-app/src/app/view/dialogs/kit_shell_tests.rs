@@ -241,7 +241,8 @@ fn the_keys_come_from_the_dialogs_own_spec() {
     let by_modal = |modal: ModalId| dialogs().into_iter().find(|d| d.modal == modal).unwrap();
     for (modal, enter) in [
         (ModalId::AppQuitConfirm, false),
-        (ModalId::ProjectCloseConfirm, false),
+        // Enter is Save All, as shipped (remove_choice_tests).
+        (ModalId::ProjectCloseConfirm, true),
         (ModalId::CreateChildSheet, true),
     ] {
         let dialog = by_modal(modal);
