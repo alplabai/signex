@@ -487,7 +487,7 @@ fn a_board_sketch_leads_with_the_sketch_dof_section() {
     let dof = top_of(&texts, "SKETCH: 2 DOF");
     assert!(top_of(&texts, "Board Sketch") < dof, "{texts:#?}");
     assert!(dof < top_of(&texts, "Under-constrained · 2 DOF"));
-    for below in ["Name", "Outline checks", "SNAP OPTIONS", "PARAMETERS"] {
+    for below in ["Name", "OUTLINE CHECKS", "SNAP OPTIONS", "PARAMETERS"] {
         assert!(dof < top_of(&texts, below), "{below:?}: {texts:#?}");
     }
     let solves = texts.iter().filter(|t| t.text == "SKETCH: 2 DOF").count();
@@ -531,14 +531,14 @@ fn a_failing_outline_check_and_add_fillets_lead_the_board_sketch() {
     let texts = texts(&app, &fp);
     let dof = top_of(&texts, "SKETCH: 2 DOF");
     for above in [
-        "Outline checks",
+        "OUTLINE CHECKS",
         "Inside corner R 0.00 < R 1.00 at (25.00, 0.00)",
         "Add fillets R 1.00",
     ] {
         assert!(top_of(&texts, above) < dof, "{above:?}: {texts:#?}");
     }
-    assert!(top_of(&texts, "Board Sketch") < top_of(&texts, "Outline checks"));
-    let sections = texts.iter().filter(|t| t.text == "Outline checks").count();
+    assert!(top_of(&texts, "Board Sketch") < top_of(&texts, "OUTLINE CHECKS"));
+    let sections = texts.iter().filter(|t| t.text == "OUTLINE CHECKS").count();
     assert_eq!(sections, 1, "{texts:#?}");
 }
 
@@ -666,7 +666,7 @@ fn a_board_sketch_shows_parameters_and_bake_as_under_the_sketch_dof_section() {
         assert!(above < below, "{pair:?}: {texts:#?}");
     }
     assert!(top_of(&texts, "Profile 1 · 4 edges") > top_of(&texts, "BAKE AS"));
-    for below in ["Name", "Outline checks", "SNAP OPTIONS"] {
+    for below in ["Name", "OUTLINE CHECKS", "SNAP OPTIONS"] {
         assert!(
             top_of(&texts, "Profile 2 · 4 edges") < top_of(&texts, below),
             "{below:?}: {texts:#?}"

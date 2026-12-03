@@ -520,9 +520,6 @@ pub(in crate::panels) fn section_label<'a, 'b, M: 'a>(
     .boxed()
 }
 
-/// Side inset of a Graphite form's body rows.
-pub(in crate::panels) const SECTION_SIDE: f32 = 12.0;
-
 /// The header of a Graphite form section: the shared section header, with
 /// `action` (a small header button) at its right end.
 fn graphite_section_header<'a>(

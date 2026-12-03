@@ -656,8 +656,8 @@ mod add_entry_tests {
             .upper_for_display(&t!(ctx.i18n, ids::PANELS_HARNESS_ENTRIES).into_string());
         let texts = crate::layout_probe::lay_out_texts(entries_section(ctx, &c), DOCK);
         let at = crate::layout_probe::find(&texts, &title).bounds;
-        let side = crate::panels::form_look::SECTION_SIDE;
-        let plus = iced::Point::new(DOCK.width - side - SP.xs - TS.body / 2.0, at.center_y());
+        // The header's trailing control ends one `SP.s` inside the right edge.
+        let plus = iced::Point::new(DOCK.width - SP.s - SP.xs, at.center_y());
         let pressed =
             crate::layout_probe::messages_on_click_at(entries_section(ctx, &c), DOCK, None, plus);
         assert!(

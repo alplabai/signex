@@ -728,6 +728,23 @@ fn the_manager_cards_do_not_wrap_at_the_narrow_dock_width() {
         "Width",
     ] {
         let found = crate::layout_probe::find(&texts, label);
+        if label == "+ Add Grid" {
+            // The label sits in a 26 px link row (mockup row 93 `.addrow`),
+            // so its box is the row's height; one line is its natural width,
+            // whole and inside the dock.
+            use iced::Widget as _;
+            let one = iced::widget::text(label)
+                .size(crate::styles::TypeScale::DEFAULT.body)
+                .wrapping(iced::widget::text::Wrapping::None)
+                .boxed();
+            let natural = crate::layout_probe::natural::<()>(one, label);
+            assert!(
+                (found.bounds.width - natural.width).abs() < 1.0
+                    && found.bounds.x + found.bounds.width <= NARROW_DOCK,
+                "{label} wraps or is cut: {found:?} against {natural:?}"
+            );
+            continue;
+        }
         assert!(
             found.bounds.height < one_line * 1.5,
             "{label} wraps: {found:?}"
@@ -1079,7 +1096,15 @@ fn the_design_rules_card_shows_when_drc_last_ran() {
 #[test]
 fn a_board_section_has_the_shared_hairline() {
     use crate::panels::section_header_tests::{assert_sections_ruled, caps};
-    let ctx = context(0);
+    let mut ctx = context(0);
+    // The Panel section only exists on a panelized board.
+    let mut panelized = board();
+    panelized.options.panel = Some(signex_types::pcb_panel::BoardPanel::default());
+    ctx.pcb_board = Some(Box::new(PcbBoardSummary::of(
+        &panelized,
+        "panelized".into(),
+        0,
+    )));
     let title = caps(
         &ctx.i18n,
         &signex_i18n::t!(ctx.i18n, signex_i18n::ids::BOARD_PANEL_SECTION).into_string(),
@@ -1145,8 +1170,8 @@ fn reports_is_a_link_and_the_footer_buttons_are_small_bordered() {
     );
 }
 
-/// An inert kind (3D Bodies, Rooms: the board editor cannot pick them) is
-/// drawn dimmed, not as a plain off chip.
+/// An inert kind (3D Bodies: the board editor cannot pick them) is drawn
+/// dimmed, not as a plain off chip.
 #[test]
 fn an_inert_filter_chip_is_dimmed() {
     use signex_widgets::chips::{CHIP_DIM_OPACITY, chip_paint};
@@ -1156,7 +1181,8 @@ fn an_inert_filter_chip_is_dimmed() {
     let live = chip_paint(style, false, false, 1.0, 11.0);
     assert!(inert.text_color.a < live.text_color.a);
     assert_eq!(inert.text_color.a, CHIP_DIM_OPACITY * live.text_color.a);
-    assert!(!PickKind::Bodies3d.is_pickable() && !PickKind::Rooms.is_pickable());
+    assert!(!PickKind::Bodies3d.is_pickable() && PickKind::Rooms.is_pickable());
 }
 
 mod drawing_layout;
+mod info_tiles;

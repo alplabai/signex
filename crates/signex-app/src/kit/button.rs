@@ -143,7 +143,7 @@ pub fn link(tokens: &ThemeTokens) -> impl Fn(&Theme, button::Status) -> button::
     move |_: &Theme, status: button::Status| {
         let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
         button::Style {
-            background: hovered.then(|| Background::Color(hover)),
+            background: hovered.then_some(Background::Color(hover)),
             text_color: if status == button::Status::Disabled {
                 disabled
             } else {
