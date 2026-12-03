@@ -72,32 +72,13 @@ pub(crate) fn assert_sections_ruled<'a>(
             (row_top - y as f32 - 1.0).abs() < 1.0,
             "{title:?}: the hairline is not on the pixel row above the header row"
         );
-        // A hairline at a fractional y covers two pixel rows by their share
-        // of its 1 px, blended over the margin above it; at a whole y it
-        // covers one row in full.
-        let top = row_top - 1.0;
-        let first = top.floor();
-        let share = (first + 1.0 - top).min(1.0);
-        let (first, next) = (first as usize, first as usize + 1);
-        let blended = |x: usize, row: usize, share: f32| {
-            let bg = pixel(&pixels, width, x, first - 1);
-            let want = [rule.r, rule.g, rule.b]
-                .iter()
-                .zip(bg)
-                .map(|(r, b)| (f32::from(b) + (channel(*r) as f32 - f32::from(b)) * share).round())
-                .collect::<Vec<_>>();
-            pixel(&pixels, width, x, row)
-                .iter()
-                .zip(want)
-                .all(|(a, b)| (f32::from(*a) - b).abs() <= 4.0)
-        };
         for x in [1, width - 8] {
-            let whole = is_rule(pixel(&pixels, width, x, first), rule)
-                || is_rule(pixel(&pixels, width, x, next), rule);
-            let split = blended(x, first, share) && (share > 0.98 || blended(x, next, 1.0 - share));
-            assert!(whole || split, "{title:?}: no hairline at ({x}, {first})");
             assert!(
-                !is_rule(pixel(&pixels, width, x, next + 1), rule),
+                is_rule(pixel(&pixels, width, x, y), rule),
+                "{title:?}: no hairline at ({x}, {y})"
+            );
+            assert!(
+                !is_rule(pixel(&pixels, width, x, y + 2), rule),
                 "{title:?}: the rule is thicker than one pixel at x={x}"
             );
         }

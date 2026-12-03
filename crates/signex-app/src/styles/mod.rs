@@ -21,6 +21,7 @@ pub mod disabled;
 mod graphite;
 mod graphite_buttons;
 pub mod metrics;
+mod pixel_snap;
 pub mod radii;
 pub mod scrollbar;
 pub mod selected_look;
@@ -28,6 +29,7 @@ pub mod tokens;
 pub mod typography;
 
 pub use dashed_outline::dashed_frame;
+pub(crate) use pixel_snap::pixel_snap;
 pub use disabled::{DISABLED_OPACITY, dimmed, dimmed_button, read_only_field, read_only_row};
 pub use graphite::{
     PillTone, card, chip_style, field, floating_shadow, key_cap, key_cap_of, pill, pill_colors,
