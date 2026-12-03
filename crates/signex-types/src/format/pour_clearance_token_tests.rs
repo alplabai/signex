@@ -109,7 +109,11 @@ fn the_pour_clearance_outranks_every_lower_need() {
 fn a_pour_falls_back_zone_then_pour_clearance_then_clearance_then_default() {
     let mut board = board_with(Some(0.4));
     let mut zone = pour();
-    assert_eq!(zone.pour_clearance_mm(&board), 0.4, "the board's pour value");
+    assert_eq!(
+        zone.pour_clearance_mm(&board),
+        0.4,
+        "the board's pour value"
+    );
     zone.clearance = 0.3;
     assert_eq!(zone.pour_clearance_mm(&board), 0.3, "its own value wins");
     zone.clearance = 0.0;

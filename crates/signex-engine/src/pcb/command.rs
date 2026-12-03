@@ -23,8 +23,8 @@ use super::lock;
 use super::options;
 use super::panel;
 use super::replace::{self, FootprintPad, Values};
-use super::setup;
 use super::rooms;
+use super::setup;
 use super::stack::{self, StackSnapshot};
 
 /// One edit of a board. Targets are absolute so the inverse is exact.

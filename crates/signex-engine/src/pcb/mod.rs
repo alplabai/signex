@@ -82,9 +82,9 @@ mod pad_shape_tests;
 #[cfg(test)]
 mod replace_tests;
 #[cfg(test)]
-mod setup_tests;
-#[cfg(test)]
 mod replay_guard_tests;
+#[cfg(test)]
+mod setup_tests;
 #[cfg(test)]
 mod tests;
 

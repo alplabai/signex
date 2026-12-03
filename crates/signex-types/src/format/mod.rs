@@ -84,8 +84,6 @@ mod board_pattern_token_tests;
 #[cfg(test)]
 mod board_pour_corner_tests;
 #[cfg(test)]
-mod pour_clearance_token_tests;
-#[cfg(test)]
 mod board_sketch_targets_tests;
 #[cfg(test)]
 mod board_sketch_tests;
@@ -164,6 +162,8 @@ mod pin_inside_mark_tests;
 #[cfg(test)]
 mod pocket_depth_tests;
 #[cfg(test)]
+mod pour_clearance_token_tests;
+#[cfg(test)]
 mod pour_cutouts_tests;
 #[cfg(test)]
 mod refinement_tests;
@@ -214,7 +214,8 @@ pub use pcb_token::{
     SNXPCB_FORMAT_ROOMS, SNXPCB_FORMAT_V1, SNXPCB_FORMAT_V1_8, SNXPCB_FORMAT_V1_9,
     SNXPCB_FORMAT_V1_10, SNXPCB_FORMAT_V1_11, SNXPCB_FORMAT_V1_12, SNXPCB_FORMAT_V1_13,
     SNXPCB_FORMAT_V1_15, SNXPCB_FORMAT_V1_16, SNXPCB_FORMAT_V1_17, SNXPCB_FORMAT_V1_18,
-    SNXPCB_FORMAT_V1_19, SNXPCB_VERSION, snxpcb_opens_read_only, snxpcb_read, snxpcb_refuse_save, snxpcb_token,
+    SNXPCB_FORMAT_V1_19, SNXPCB_VERSION, snxpcb_opens_read_only, snxpcb_read, snxpcb_refuse_save,
+    snxpcb_token,
 };
 pub use sch_rows::{SchComponentRow, SchJunctionRow, SchLabelRow, SchWireRow};
 pub use sch_token::{
