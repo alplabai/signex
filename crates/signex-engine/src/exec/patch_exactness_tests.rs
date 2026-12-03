@@ -322,6 +322,14 @@ fn fixture() -> SchematicSheet {
         members: vec![uid(TEXT_NOTE, 1), uid(LABEL, 1)],
         locked: false,
     });
+    // One parameter for the update and remove samples to act on.
+    s.net_parameters.insert(
+        "VCC".into(),
+        vec![signex_types::schematic::NetParameter {
+            name: "Z0".into(),
+            value: "50".into(),
+        }],
+    );
     s
 }
 
@@ -453,7 +461,7 @@ fn assert_covers(
     );
 }
 
-const ALL_KINDS: [CommandKind; 79] = [
+const ALL_KINDS: [CommandKind; 82] = [
     CommandKind::SetRunEnd,
     CommandKind::UpdateTextNoteProps,
     CommandKind::ReplaceDocument,
@@ -533,6 +541,9 @@ const ALL_KINDS: [CommandKind; 79] = [
     CommandKind::UpdateUnion,
     CommandKind::SetUnionMembers,
     CommandKind::BreakUnion,
+    CommandKind::AddNetParameter,
+    CommandKind::UpdateNetParameter,
+    CommandKind::RemoveNetParameter,
 ];
 
 /// Adding a `CommandKind` breaks this match: add a sample below and list the
@@ -618,7 +629,10 @@ fn every_kind_is_listed(kind: CommandKind) {
         | CommandKind::CreateUnion
         | CommandKind::UpdateUnion
         | CommandKind::SetUnionMembers
-        | CommandKind::BreakUnion => {}
+        | CommandKind::BreakUnion
+        | CommandKind::AddNetParameter
+        | CommandKind::UpdateNetParameter
+        | CommandKind::RemoveNetParameter => {}
     }
 }
 
@@ -1400,6 +1414,30 @@ fn samples() -> Vec<(String, Command)> {
         "BreakUnion",
         Command::BreakUnion {
             uuid: uid(UNION, 1),
+        },
+    );
+    add(
+        "AddNetParameter",
+        Command::AddNetParameter {
+            net: "VCC".into(),
+            name: "Tol".into(),
+            value: "5%".into(),
+        },
+    );
+    add(
+        "UpdateNetParameter",
+        Command::UpdateNetParameter {
+            net: "VCC".into(),
+            name: "Z0".into(),
+            new_name: None,
+            value: Some("75".into()),
+        },
+    );
+    add(
+        "RemoveNetParameter",
+        Command::RemoveNetParameter {
+            net: "VCC".into(),
+            name: "Z0".into(),
         },
     );
     out

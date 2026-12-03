@@ -86,7 +86,7 @@ pub(super) fn view<'a>(
         rows = rows.push(pour_row(ctx, facts, pour));
     }
     let table = container(rows).width(Length::Fixed(TS.body * TABLE_EMS));
-    container(crate::kit::pane_scroll::pane_scroll_x(&ctx.tokens, table))
+    container(crate::kit::pane_scroll::pane_scroll_x(&ctx.tokens, table.boxed()))
     .padding([0.0, SP.l])
     .width(Length::Fill)
     .boxed()

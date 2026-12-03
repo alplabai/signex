@@ -52,7 +52,7 @@ pub use form_rows::{
 };
 pub(crate) use general::seg_text;
 pub use general::view_properties_general;
-pub use net_params::{empty_section_row, justification_grid, label_anchor};
+pub use net_params::{justification_grid, label_anchor};
 pub use parameters_tab::{BuiltinParameter, view_properties_parameters};
 pub use port_net_params::{
     NetParamsTab, NetParametersRow, OrphanNetParameters, ParameterRowView, PortNetParams,

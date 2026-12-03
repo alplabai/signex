@@ -86,10 +86,10 @@ impl<'a, M: 'a> PanelBody<'a, M> {
     pub fn map<N: 'a>(self, f: impl Fn(M) -> N + 'a) -> PanelBody<'a, N> {
         match self {
             Self::Scrolled { content, scroll_id } => PanelBody::Scrolled {
-                content: content.map(f),
+                content: content.map(f).boxed(),
                 scroll_id,
             },
-            Self::Own(body) => PanelBody::Own(body.map(f)),
+            Self::Own(body) => PanelBody::Own(body.map(f).boxed()),
         }
     }
 }

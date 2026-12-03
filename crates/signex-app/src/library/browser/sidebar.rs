@@ -6,7 +6,6 @@
 
 use super::look;
 use super::*;
-use iced::Widget as _;
 use iced::widget::column;
 
 /// Default type / spacing scales; equal to the old literals at the default size.

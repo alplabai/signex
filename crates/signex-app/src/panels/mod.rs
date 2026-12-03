@@ -202,7 +202,7 @@ pub(super) use properties_parameters::{
     form_check_row, form_check_row_shortcut, form_choice_row, form_edit_row,
     form_edit_row_placeholder, form_edit_row_refusable, form_input_row, form_label, form_pick_row,
     justification_grid, label_anchor, net_params_section, net_params_section_for_net,
-    orphan_parameters_section, thin_sep,
+    thin_sep,
 };
 use properties_parameters::{view_properties_general, view_properties_parameters};
 use symbol_editor_properties::view_symbol_editor_properties;

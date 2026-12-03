@@ -297,7 +297,7 @@ impl DockArea {
         let footer = shows_last_commit(position, region.panels.get(region.active))
             .then(|| panels::graphite::last_commit_line(ctx))
             .flatten()
-            .map(|line| line.map(DockMessage::Panel));
+            .map(|line| line.map(DockMessage::Panel).boxed());
         let mut panel = Panel::new(active_title, body)
             .actions(actions)
             .tabs(PanelTabs::Strip(tab_strip), TabsEdge::Bottom);

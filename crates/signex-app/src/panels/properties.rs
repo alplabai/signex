@@ -311,7 +311,7 @@ pub fn view_properties<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
         .boxed(),
     );
 
-    super::panel_scrollable(col).boxed()
+    super::panel_scrollable(col.boxed()).boxed()
 }
 
 #[cfg(test)]
