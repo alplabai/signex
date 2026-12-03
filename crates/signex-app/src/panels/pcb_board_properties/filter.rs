@@ -204,13 +204,15 @@ fn presets<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Element<'a, PanelMsg
         match item {
             FooterItem::AllOn => footer = footer.push(element),
             FooterItem::PresetsCaption => {
-                footer = footer.push(Space::new().width(Length::Fill)).push(element);
+                footer = footer
+                    .push(Space::new().width(Length::Fill).boxed())
+                    .push(element);
             }
             FooterItem::Preset(_) | FooterItem::AddPreset => wrap = wrap.push(element),
         }
     }
     let footer = footer.push(Element::from(wrap));
-    let mut column = Column::new().spacing(SP.s).push(footer);
+    let mut column = Column::new().spacing(SP.s).push(footer.boxed());
     let edited = board
         .preset_editing
         .and_then(|idx| Some((idx, board.presets.get(idx)?)));
