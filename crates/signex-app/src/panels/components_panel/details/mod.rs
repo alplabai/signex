@@ -20,7 +20,7 @@ use iced::{Background, Border, Color, Element, Length, Theme, Widget};
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::{raw, text};
 
-use crate::library::editor::footprint::canvas::PreviewFootprint;
+pub(crate) use crate::library::editor::footprint::canvas::PreviewFootprint;
 use signex_library::primitive::PrimitiveRef;
 use signex_types::schematic::LibSymbol;
 use signex_types::theme::ThemeTokens;
@@ -33,7 +33,7 @@ use crate::library::messages::LibraryMessage;
 use crate::library::state::{ComponentsPanelRowKey, ComponentsPanelState};
 
 /// Height of the Symbol and Footprint preview boxes.
-const PREVIEW_HEIGHT: f32 = HINT_TEXT_SIZE * 12.0;
+pub(crate) const PREVIEW_HEIGHT: f32 = HINT_TEXT_SIZE * 12.0;
 
 /// What the details section shows for one row.
 #[derive(Debug, Clone)]
@@ -456,10 +456,10 @@ pub(crate) fn parameters_section<'a>(
 const PREVIEW_BORDER_WIDTH: f32 = 1.0;
 
 /// A bordered panel-coloured box around a preview.
-fn preview_box<'a>(
-    inner: Element<'a, LibraryMessage>,
+pub(crate) fn preview_box<'a, M: 'a>(
+    inner: Element<'a, M>,
     tokens: &ThemeTokens,
-) -> Element<'a, LibraryMessage> {
+) -> Element<'a, M> {
     let bg = crate::styles::ti(tokens.panel_bg);
     let border_c = theme_ext::border_color(tokens);
     let radius = crate::styles::Radii::GRAPHITE.control;

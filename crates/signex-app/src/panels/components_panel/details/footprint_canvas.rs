@@ -411,6 +411,24 @@ pub(super) fn viewed_footprint<'a>(
     .boxed()
 }
 
+/// The same preview for a surface that keeps no view of its own (the
+/// Properties Footprint section): fitted to its box, own zoom and pan, no
+/// message published.
+pub(crate) fn fitted_footprint<'a, M: 'a>(
+    model: &'a PreviewFootprint,
+    tokens: &signex_types::theme::ThemeTokens,
+    height: f32,
+) -> iced::Element<'a, M> {
+    iced::widget::canvas(FootprintPreview::new(model).with_theme_tokens(tokens))
+        .width(iced::Length::Fill)
+        .height(height)
+        .boxed()
+}
+
 #[cfg(test)]
 #[path = "footprint_canvas_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "footprint_properties_tests.rs"]
+mod properties_tests;

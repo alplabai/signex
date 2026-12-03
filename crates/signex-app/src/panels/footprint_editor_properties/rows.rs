@@ -8,7 +8,7 @@ use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::{raw, text, text_input};
 
 use super::{PanelMsg, SP, TS};
-use crate::panels::{PROPERTY_ROW_PAD_X, form_look};
+use crate::panels::form_look;
 
 const LABEL_PORTION: u16 = 4;
 const VALUE_PORTION: u16 = 5;
@@ -45,7 +45,7 @@ pub(super) fn edit_row<'a>(
         .spacing(SP.m)
         .align_y(iced::Alignment::Center),
     )
-    .padding([2, PROPERTY_ROW_PAD_X])
+    .padding(crate::kit::inset::vertical(2.0))
     .width(Length::Fill)
     .boxed()
 }
@@ -122,7 +122,7 @@ pub(super) fn control_row<'a>(
         .spacing(SP.m)
         .align_y(iced::Alignment::Center),
     )
-    .padding([2, PROPERTY_ROW_PAD_X])
+    .padding(crate::kit::inset::vertical(2.0))
     .width(Length::Fill)
     .boxed()
 }
@@ -176,7 +176,7 @@ pub(super) fn value_row<'a>(
         .spacing(SP.m)
         .align_y(iced::Alignment::Center),
     )
-    .padding([2, PROPERTY_ROW_PAD_X])
+    .padding(crate::kit::inset::vertical(2.0))
     .width(Length::Fill)
     .boxed()
 }
@@ -248,7 +248,7 @@ where
         .spacing(SP.m)
         .align_y(iced::Alignment::Center),
     )
-    .padding([2, PROPERTY_ROW_PAD_X])
+    .padding(crate::kit::inset::vertical(2.0))
     .width(Length::Fill)
     .boxed()
 }

@@ -299,6 +299,77 @@ fn the_main_panels_with_long_rows_keep_their_insets() {
     }
 }
 
+/// The Properties panel with a placed part selected and its footprint read:
+/// the General rows, the Footprint section with its preview, the Pins table.
+fn properties_with_part(id: ThemeId) -> PanelContext {
+    use signex_types::schematic::{Point, SchematicSheet, SelectedItem, SelectedKind, Symbol};
+
+    use super::{FootprintCardFacts, FootprintCardStatus, FootprintCardView};
+    use crate::app::{TabInfo, TabKind};
+
+    let (mut app, _boot) = crate::app::Signex::new();
+    let path = PathBuf::from("main.snxsch");
+    app.document_state.tabs.push(TabInfo {
+        title: "main.snxsch".into(),
+        path,
+        project_id: None,
+        kind: TabKind::Schematic,
+    });
+    app.document_state.active_tab = app.document_state.tabs.len() - 1;
+    let part = uuid::Uuid::from_u128(1);
+    let sheet = SchematicSheet {
+        paper_size: "A4".into(),
+        symbols: vec![Symbol {
+            uuid: part,
+            lib_id: "Stock/R:STOCK-R".into(),
+            reference: "R3".into(),
+            value: LONG.into(),
+            footprint: "Chip-0201".into(),
+            position: Point::new(10.0, 10.0),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    app.apply_loaded_schematic(Some(sheet), false, false, false);
+    app.interaction_state.active_canvas_mut().selected =
+        vec![SelectedItem::new(part, SelectedKind::Symbol)];
+    app.update_selection_info();
+    let mut ctx = app.document_view.panel_ctx.clone();
+    ctx.tokens = theme_tokens(id);
+    let mut footprint = signex_library::primitive::Footprint::empty("Chip-0201");
+    footprint.pads = [("1", -0.33), ("2", 0.33)]
+        .into_iter()
+        .map(|(number, x)| signex_library::primitive::Pad {
+            number: number.into(),
+            position: [x, 0.0],
+            size: [0.46, 0.42],
+            ..Default::default()
+        })
+        .collect();
+    ctx.footprint_card = Some(FootprintCardView {
+        name: "Chip-0201".into(),
+        key: None,
+        version: 0,
+        status: FootprintCardStatus::Ready(Arc::new(FootprintCardFacts::of(&footprint))),
+    });
+    ctx
+}
+
+/// The Properties rows, the Footprint section and its preview start and end
+/// where every other panel's body does (#3480, #3494).
+#[test]
+fn the_properties_panel_with_a_selected_part_keeps_its_insets() {
+    for id in THEMES {
+        let ctx = properties_with_part(id);
+        assert!(
+            ctx.selected_kind.is_some(),
+            "{id:?}: the part is selected in the panel context"
+        );
+        let seen = check(PanelKind::Properties, &ctx, &format!("{id:?} part"));
+        assert!(seen > 0, "{id:?}: no text was laid out");
+    }
+}
+
 /// The Components details pane with a part selected: the card, the notes and
 /// the parameter table all start and end at the same places, scrolling or
 /// not.

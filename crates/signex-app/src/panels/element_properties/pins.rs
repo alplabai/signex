@@ -181,7 +181,6 @@ fn focused_pin_body<'a>(
                     .size(TS.caption)
                     .color(resolve(&ctx.tokens).ink4),
             )
-            .padding([0.0, SP.m])
             .boxed(),
         );
     let hidden = i18n.message_plain(
@@ -249,7 +248,7 @@ fn pin_actions<'a>(ctx: &PanelContext, net: Option<String>) -> Element<'a, Panel
             .wrap()
             .vertical_spacing(SP.s),
     )
-    .padding([SP.xs, SP.m])
+    .padding(crate::kit::inset::vertical(SP.xs))
     .width(Length::Fill)
     .boxed()
 }

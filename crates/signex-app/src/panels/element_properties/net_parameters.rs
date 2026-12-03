@@ -181,13 +181,13 @@ fn rule_list<'a>(
             .size(TS.caption)
             .color(muted),
     ]
-    .padding([SP.xs, SP.m])
+    .padding(crate::kit::inset::vertical(SP.xs))
     .boxed();
     let line = |label: Element<'a, PanelMsg>, controls: Vec<Element<'a, PanelMsg>>| {
         let mut r = iced::widget::Row::new()
             .spacing(SP.s)
             .align_y(iced::Alignment::Center)
-            .padding([SP.xs, SP.m])
+            .padding(crate::kit::inset::vertical(SP.xs))
             .push(label)
             .push(Space::new().width(Length::Fill).boxed());
         for c in controls {

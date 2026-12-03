@@ -64,7 +64,7 @@ pub(super) fn edit_box<'a>(
             .spacing(SP.m)
             .align_y(iced::Alignment::Center),
     )
-    .padding([2, PROPERTY_ROW_PAD_X])
+    .padding(crate::kit::inset::vertical(2.0))
     .width(Length::Fill)
     .boxed()
 }
@@ -79,7 +79,7 @@ pub(super) fn push_lock_note<'a>(
         let note = t!(ctx.i18n, ids::PANELS_PLACED_LOCKED, "reason" => reason.as_str());
         c = c.push(
             container(text(note).size(TS.caption).color(look.muted))
-                .padding([SP.s, SP.m])
+                .padding(crate::kit::inset::vertical(SP.s))
                 .width(Length::Fill)
                 .boxed(),
         );
@@ -278,7 +278,7 @@ pub(super) fn push_parameters_section<'a>(
                     let none = t!(ctx.i18n, ids::PANELS_PLACED_NO_PARAMETERS);
                     return c.push(
                         container(text(none).size(TS.body).color(look.muted))
-                            .padding([6.0, SP.m])
+                            .padding(crate::kit::inset::vertical(6.0))
                             .boxed(),
                     );
                 }

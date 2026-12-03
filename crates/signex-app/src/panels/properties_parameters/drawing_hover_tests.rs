@@ -12,7 +12,7 @@ use iced_runtime::user_interface::Cache;
 use signex_i18n::ids;
 use signex_widgets::property_illustration::IllustrationMsg;
 
-use super::super::{PROPERTY_ROW_PAD_X, PanelMsg};
+use super::super::PanelMsg;
 use super::document_options::DocumentOptionsMsg;
 use super::general::view_properties_general;
 use crate::app::{Message, Signex};
@@ -20,10 +20,10 @@ use crate::dock::DockMessage;
 use crate::layout_probe::{find, headless_renderer, lay_out_texts};
 
 /// Wide enough that the drawing's 264-unit view box maps one to one, so a
-/// view x is a window x after the row padding.
-const WINDOW: Size = Size::new(264.0 + 2.0 * PROPERTY_ROW_PAD_X as f32, 900.0);
+/// view x is a window x (the pane keeps the side inset, not the rows).
+const WINDOW: Size = Size::new(264.0, 900.0);
 /// The second dot column: the walk crosses a dot in every row.
-const DOT_COLUMN_X: f32 = 40.0 + PROPERTY_ROW_PAD_X as f32;
+const DOT_COLUMN_X: f32 = 40.0;
 
 struct PanelLoop {
     app: Signex,

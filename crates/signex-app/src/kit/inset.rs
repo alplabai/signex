@@ -50,6 +50,16 @@ pub fn horizontal(x: f32) -> Padding {
     }
 }
 
+/// Padding of `y` above and below only, none at the sides: a row inside a
+/// pane keeps its side inset from the pane, not from itself.
+pub fn vertical(y: f32) -> Padding {
+    Padding {
+        top: y,
+        bottom: y,
+        ..Padding::ZERO
+    }
+}
+
 /// Padding of a dialog body.
 pub fn dialog() -> Padding {
     Padding::new(SP.xl)

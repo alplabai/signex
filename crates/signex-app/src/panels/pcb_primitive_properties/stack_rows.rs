@@ -49,7 +49,7 @@ pub(super) fn mode_tiles<'a>(
         })
         .collect();
     let tiles = container(super::linked::segments(cells))
-        .padding([SP.xs, super::rows::PAD_X])
+        .padding(crate::kit::inset::vertical(SP.xs))
         .width(Length::Fill)
         .boxed();
     with_tip(look, tiles, tip)
@@ -111,7 +111,7 @@ pub(super) fn caption<'a>(look: Look<'a>, words: impl Into<Label<'a>>) -> Elemen
             .color(look.muted)
             .wrapping(iced::widget::text::Wrapping::Word),
     )
-    .padding([SP.xs, super::rows::PAD_X])
+    .padding(crate::kit::inset::vertical(SP.xs))
     .width(Length::Fill)
     .boxed()
 }
@@ -157,7 +157,7 @@ pub(super) fn warn_callout<'a>(
                 ..container::Style::default()
             }),
     )
-    .padding([SP.xs, super::rows::PAD_X])
+    .padding(crate::kit::inset::vertical(SP.xs))
     .width(Length::Fill)
     .boxed()
 }

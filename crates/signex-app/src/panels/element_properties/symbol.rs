@@ -324,7 +324,6 @@ fn value_note<'a>(
     };
     Some(
         container(text(note).size(TS.caption).color(color))
-            .padding([0, PROPERTY_ROW_PAD_X])
             .boxed(),
     )
 }

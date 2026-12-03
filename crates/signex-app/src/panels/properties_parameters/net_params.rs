@@ -37,7 +37,7 @@ pub fn net_params_tabs<'a>(
     // All (the first tab) is the one that stays on; a press changes nothing.
     let strip = signex_widgets::segmented(options, 0, style, |_| PanelMsg::Noop);
     container(strip)
-        .padding([4, PROPERTY_ROW_PAD_X])
+        .padding(crate::kit::inset::vertical(4.0))
         .width(Length::Fill)
         .boxed()
 }
@@ -81,7 +81,7 @@ pub fn net_params_add_bar<'a>(i18n: &signex_i18n::I18n) -> Element<'a, PanelMsg>
         ]
         .align_y(iced::Alignment::Center),
     )
-    .padding([6, PROPERTY_ROW_PAD_X])
+    .padding(crate::kit::inset::vertical(6.0))
     .width(Length::Fill)
     .boxed()
 }

@@ -216,7 +216,7 @@ pub fn form_edit_row_f64<'a>(
         input
     };
     row![property_label(label, muted), input]
-        .padding([4, PROPERTY_ROW_PAD_X])
+        .padding(crate::kit::inset::vertical(4.0))
         .spacing(PROPERTY_ROW_GAP)
         .align_y(iced::Alignment::Center)
         .boxed()
@@ -264,7 +264,7 @@ pub fn shape_fill_row<'a>(
         .spacing(SP.s)
         .width(Length::Fill),
     ]
-    .padding([4, PROPERTY_ROW_PAD_X])
+    .padding(crate::kit::inset::vertical(4.0))
     .spacing(PROPERTY_ROW_GAP)
     .align_y(iced::Alignment::Center)
     .boxed()

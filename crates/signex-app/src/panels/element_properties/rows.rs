@@ -185,7 +185,7 @@ fn row_of<'a>(
         .spacing(SP.m)
         .align_y(align),
     )
-    .padding([2, PROPERTY_ROW_PAD_X])
+    .padding(crate::kit::inset::vertical(2.0))
     .width(Length::Fill)
     .boxed()
 }

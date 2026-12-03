@@ -279,7 +279,7 @@ fn name_row<'a>(
             .spacing(SP.m)
             .align_y(iced::Alignment::Center),
     )
-    .padding([2, PROPERTY_ROW_PAD_X])
+    .padding(crate::kit::inset::vertical(2.0))
     .width(Length::Fill)
     .boxed()
 }
@@ -334,7 +334,7 @@ fn push_net_flags<'a>(
             .spacing(SP.m)
             .align_y(iced::Alignment::Center),
         )
-        .padding([SP.s, f32::from(PROPERTY_ROW_PAD_X)])
+        .padding(crate::kit::inset::vertical(SP.s))
         .width(Length::Fill)
         .boxed(),
     )
@@ -406,7 +406,7 @@ fn style_grid<'a>(
         .spacing(SP.m)
         .align_y(iced::Alignment::Start),
     )
-    .padding([2, PROPERTY_ROW_PAD_X])
+    .padding(crate::kit::inset::vertical(2.0))
     .width(Length::Fill)
     .boxed()
 }
