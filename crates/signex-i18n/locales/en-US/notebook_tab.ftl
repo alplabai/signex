@@ -19,6 +19,9 @@ notebook-tab-insert-block = Block
 notebook-tab-block-note = Note
 notebook-tab-block-issue = Issue
 notebook-tab-block-decision = Decision
+notebook-tab-block-bug = Bug
+notebook-tab-block-hazard = Hazard
+notebook-tab-block-warning = Warning
 notebook-tab-export-pdf = Export PDF…
 notebook-tab-export-pdf-tip = Export the notebook as a PDF, starting from the page in view
 notebook-tab-save = Save
@@ -105,6 +108,10 @@ notebook-tab-status-blocks = { $calculations ->
     [one] 1 open issue
    *[other] { $issues } open issues
 }
+notebook-tab-status-open-hazards = { $hazards ->
+    [one] 1 open hazard
+   *[other] { $hazards } open hazards
+}
 notebook-tab-status-unsaved = Unsaved, written on Save
 notebook-tab-status-saved = Saved
 notebook-tab-status-saved-at = Saved { $time }
@@ -163,9 +170,9 @@ notebook-tab-cmd-needs-file-or-id = `{ $command }` needs one of the operands `fi
 notebook-tab-cmd-bad-pages = `pages` is all, current, a page or a range such as 3-7, not { $value }
 notebook-tab-cmd-bad-paper = `paper` is document, a4 or letter, not { $value }
 notebook-tab-cmd-bad-stale = `stale` is warn or fail, not { $value }
-notebook-tab-cmd-bad-annotations = `annotations` lists note, calculation, measurement, issue and decision, not { $value }
+notebook-tab-cmd-bad-annotations = `annotations` lists note, calculation, measurement, issue, decision, bug, hazard and warning, not { $value }
 notebook-tab-cmd-bad-block-id = `id` is a block id such as DEC-002 or CALC-2.1, not { $value }
-notebook-tab-cmd-bad-block-kind = `kind` is note, calculation, measurement, issue or decision, not { $value }
+notebook-tab-cmd-bad-block-kind = `kind` is note, calculation, measurement, issue, decision, bug, hazard or warning, not { $value }
 # $file is a chapter (notebook/chapters/power.snxnbk): the open tab holds the
 # notebook file, so a change written to a chapter behind it is refused.
 notebook-tab-cmd-chapter-held = { $file } is a chapter of the notebook open in its tab: close the tab, or edit the chapter by hand

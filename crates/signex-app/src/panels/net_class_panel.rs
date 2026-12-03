@@ -7,7 +7,7 @@
 use super::*;
 use crate::choice::{Choice, chosen};
 use crate::icons;
-use crate::styles::tokens::{hover_overlay, resolve};
+use crate::styles::tokens::resolve;
 use crate::styles::{Spacing, TypeScale, ti};
 use signex_i18n::{I18n, Localized, MessageId, ids, t};
 use signex_types::net_class::{NetClass, NetLineStyle, format_hex_color};
@@ -432,15 +432,12 @@ fn history_button<'a>(
         .padding([4.0, 6.0])
         .on_press_maybe(on_press)
         .style(ghost_style);
-    let hint = container(text(label).size(TS.caption).color(ti(tokens.text)))
-        .padding([3, 8])
-        .style(signex_widgets::active_bar_dropdown::tooltip_style(
-            hover_overlay(tokens),
-            ti(tokens.border),
-        ));
-    signex_widgets::tooltip(btn, hint, iced::widget::tooltip::Position::Bottom)
-        .gap(4)
-        .boxed()
+    crate::kit::tooltip::tooltip(
+        btn.boxed(),
+        label,
+        tokens,
+        iced::widget::tooltip::Position::Bottom,
+    )
 }
 
 /// Label | text input that edits a draft and commits on Enter.

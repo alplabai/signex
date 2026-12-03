@@ -57,8 +57,8 @@ impl Signex {
 
     /// Give `provenance` to the steps recorded after `mark` in every undo
     /// history the app keeps: sheets, boards (and a board's sketch), symbol
-    /// and footprint editors, component rows, and each project's General,
-    /// rule and net-class histories.
+    /// and footprint editors, block diagrams, component rows, and each
+    /// project's General, rule and net-class histories.
     fn stamp_every_history(
         &mut self,
         mark: signex_engine::StepMark,

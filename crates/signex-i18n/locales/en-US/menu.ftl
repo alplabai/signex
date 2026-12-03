@@ -191,6 +191,7 @@ ctx-add-schematic = Schematic
 ctx-add-component-library = Component Library
 ctx-add-symbol-library = Symbol Library
 ctx-add-pcb = PCB
+ctx-add-pcb-with-different-setup = PCB with different setup…
 ctx-add-pcb-library = PCB Library
 ctx-add-output-job = Export Job
 ctx-add-design-notebook = Design Notebook

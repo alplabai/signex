@@ -269,9 +269,9 @@ fn title_bar<'a, M: Clone + 'a>(
     .style(kit_button::ghost(tokens));
     let close: Element<'a, M> = match close_hint {
         Some(hint) => super::tooltip::tooltip(
-            tokens,
             close.boxed(),
             hint,
+            tokens,
             iced::widget::tooltip::Position::Bottom,
         ),
         None => close.boxed(),

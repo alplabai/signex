@@ -286,8 +286,9 @@ fn name_words(
     }
 }
 
-/// The Insert field list: each field an expression reads, with the first
-/// line's value; a click adds its name to the expression.
+/// The Insert field list: each field an expression reads, in braces as it
+/// is written, with the first line's value; a click adds it to the
+/// expression (#3463).
 fn field_list<'a>(
     form: &'a ComputedForm,
     i18n: &I18n,
@@ -304,7 +305,7 @@ fn field_list<'a>(
     ];
     for (name, value) in &form.fields {
         let line = row![
-            text(UserText::new(name.clone()))
+            text(UserText::new(format!("{{{name}}}")))
                 .size(TS.body)
                 .font(super::super::graphite::mono())
                 .color(ink)

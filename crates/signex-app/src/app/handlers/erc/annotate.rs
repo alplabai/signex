@@ -271,6 +271,15 @@ impl Signex {
     /// [`Self::begin_project_run`]'s two steps; nothing blocks `update`, and
     /// no file changes until the user saves (#2760).
     pub(crate) fn handle_annotate(&mut self, mode: signex_engine::AnnotateMode) -> Task<Message> {
+        // A sheet prefix typed and not applied (#3458) would be ignored by
+        // the run: Accept, both resets and any other route refuse here.
+        if self.annotate_prefix_drafts_pending() {
+            crate::diagnostics::log_warning(
+                "Annotate: press Enter in the prefix field to apply the typed sheet prefix \
+                 first; nothing was changed.",
+            );
+            return Task::none();
+        }
         self.begin_project_run(PassKind::Annotate(mode))
     }
 
@@ -385,6 +394,13 @@ impl Signex {
         &mut self,
         mode: signex_engine::AnnotateMode,
     ) -> Task<Message> {
+        if self.annotate_prefix_drafts_pending() {
+            crate::diagnostics::log_warning(
+                "Annotate: press Enter in the prefix field to apply the typed sheet prefix \
+                 first; nothing was reset.",
+            );
+            return Task::none();
+        }
         self.ui_state.annotate_session.reset_mode = mode;
         let open = self.handle_open_annotate_reset_confirm();
         Task::batch([open, self.refresh_annotate_preview()])

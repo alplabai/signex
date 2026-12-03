@@ -139,6 +139,66 @@ fn the_last_columns_row_sits_inside_the_list() {
     }
 }
 
+/// #3463 (mockup row 112): General ends with Prices, a Boards field that
+/// names the columns it prices, and the cached-price note with the count of
+/// unpriced lines (every line here: no library price is cached).
+#[test]
+fn general_shows_the_prices_section_with_the_boards_field() {
+    let mut app = app_with_dialog();
+    let texts = shown(&app);
+    let has = |label: &str| texts.iter().any(|t| t == label);
+    for label in ["PRICES", "Boards", "→ Buy Qty, Ext. Price"] {
+        assert!(has(label), "{label:?} not in {texts:#?}");
+    }
+    assert!(inputs(&app).iter().any(|t| t == "1"), "{:?}", inputs(&app));
+    let lines = app
+        .document_view
+        .bom_preview
+        .as_ref()
+        .unwrap()
+        .table
+        .rows
+        .len();
+    let note = match lines {
+        1 => "Prices are the cached distributor prices. 1 line has no cached price.".to_string(),
+        n => format!("Prices are the cached distributor prices. {n} lines have no cached price."),
+    };
+    assert!(has(note.as_str()), "{note:?} not in {texts:#?}");
+
+    let _ = app.update(crate::app::Message::BomPreview(
+        crate::app::BomPreviewMsg::BoardsChanged("100".into()),
+    ));
+    assert!(
+        inputs(&app).iter().any(|t| t == "100"),
+        "{:?}",
+        inputs(&app)
+    );
+    let options = &app.document_view.bom_preview.as_ref().unwrap().options;
+    assert_eq!(options.boards, 100);
+}
+
+/// What the dialog's text inputs show.
+fn inputs(app: &Signex) -> Vec<String> {
+    crate::layout_probe::lay_out_inputs(app.view_bom_preview_body(), iced::Size::new(1000.0, 700.0))
+        .into_iter()
+        .map(|t| t.text)
+        .collect()
+}
+
+/// #3463 (mockup row 112): the header names the file the BOM is for, in the
+/// window and in a borderless window's title bar, not "BOM preview".
+#[test]
+fn the_header_names_the_document_the_bom_is_for() {
+    let app = app_with_dialog();
+    assert_eq!(
+        app.detached_modal_subtitle(crate::app::state::ModalId::BomPreview)
+            .as_deref(),
+        Some("bom-view-112.snxsch")
+    );
+    let texts = shown(&app);
+    assert!(!texts.iter().any(|t| t == "BOM preview"), "{texts:#?}");
+}
+
 /// The primary button follows the format picked in the side bar.
 #[test]
 fn the_export_button_follows_the_format() {

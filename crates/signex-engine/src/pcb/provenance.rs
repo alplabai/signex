@@ -47,6 +47,22 @@ impl BoardEngine {
             .count()
     }
 
+    /// Put every step recorded after `mark` that has no undo group yet into
+    /// `group` (as [`Self::execute_grouped`] does for one). Returns how many
+    /// took it.
+    pub fn group_steps_after(&mut self, mark: StepMark, group: crate::UndoGroupId) -> usize {
+        let fresh: Vec<usize> = self
+            .stamps
+            .iter()
+            .filter(|(at, step)| step.stamp.is_after(mark) && !self.groups.contains_key(at))
+            .map(|(at, _)| *at)
+            .collect();
+        for at in &fresh {
+            self.groups.insert(*at, group);
+        }
+        fresh.len()
+    }
+
     /// The applied steps (the undo stack, oldest first) whose last
     /// application left a revision after `since`, each with the objects it
     /// added, changed and removed. `since = 0` lists every kept step.

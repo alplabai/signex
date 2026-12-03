@@ -679,7 +679,8 @@ panels-status-bar-variant-manage = Manage variants…
 # After a variant in the list: $fitted parts it fits out of $total parts
 # placed, as in mockup row 59 a ("42/48").
 panels-status-bar-variant-fitted = { $fitted }/{ $total }
-# The right end of the variant list's caption, over the fitted counts.
+# Right of the "Active variant" caption, over those counts: what they count.
+# Lowercase, not set in capitals as the caption is.
 panels-status-bar-variant-fitted-caption = fitted
 # The Grid & Snap popover a right-click on the Grid read-out opens.
 panels-grid-snap-title = Grid & Snap
@@ -1357,6 +1358,13 @@ panels-np-unit-a = A
 panels-np-becomes-rules = Becomes PCB rules Width_{ $class } and Clearance_{ $class } on Update PCB.
 panels-np-display = Display
 panels-np-show-on-flag = Show parameters on the flag
+# The Display row of a Net Parameters, Differential Pair or Net Blanket
+# directive (#3397): how it is drawn on the sheet.
+panels-directive-display-box = Box
+# A differential pair in Box draws its coupled-pair glyph, not a box.
+panels-directive-display-box-glyph = Box (glyph)
+panels-directive-display-tag = Tag
+panels-directive-display-glyph = Glyph only
 # The first line of the flag on the sheet and in the illustration.
 panels-np-flag-class = Net Class = { $class }
 panels-np-flag-no-class = Net Parameters
@@ -1750,7 +1758,7 @@ panels-variants-cost-none = no price
 panels-variants-cost-less = −{ $amount }
 panels-variants-cost-more = +{ $amount }
 # Under Open Variant Manager.
-panels-variants-hint = Click a variant to make it active. Click a change to go to its part.
+panels-variants-hint = Click a variant to make it active; double-click it to open it in the Variant Manager. Click a change to go to the part.
 # Messages: a change row's part is not on the project's sheets any more.
 panels-variants-part-not-found = Variants: { $designator } is not placed on a sheet of the project.
 # Object List footer when the selection also holds $unlisted objects of a

@@ -130,6 +130,7 @@ pub enum CommandKind {
     SetSheetFrame,
     SetSheetColor,
     SetPageOrigin,
+    SetPageFormat,
     SetTitleBlockField,
     SetSheetVariable,
     SetTextFontFamily,
@@ -600,6 +601,12 @@ pub enum Command {
     SetPageOrigin {
         origin: signex_types::schematic::PageOrigin,
     },
+    /// Set the sheet's Page Options Format mode (#3482): a template, a
+    /// stock paper size (the default) or a custom size. Which size rows
+    /// show; the paper size itself is unchanged.
+    SetPageFormat {
+        format: signex_types::schematic::PageFormatMode,
+    },
     /// Set one title-block field of the sheet (`title`, `rev`, `date`,
     /// `company`, `drawn_by`, …; the Properties panel's Title Block section
     /// is the producer). Stored in `SchematicSheet.title_block`; an empty
@@ -893,6 +900,7 @@ impl Command {
             Command::SetSheetFrame { .. } => CommandKind::SetSheetFrame,
             Command::SetSheetColor { .. } => CommandKind::SetSheetColor,
             Command::SetPageOrigin { .. } => CommandKind::SetPageOrigin,
+            Command::SetPageFormat { .. } => CommandKind::SetPageFormat,
             Command::SetTitleBlockField { .. } => CommandKind::SetTitleBlockField,
             Command::SetSheetVariable { .. } => CommandKind::SetSheetVariable,
             Command::SetTextFontFamily { .. } => CommandKind::SetTextFontFamily,

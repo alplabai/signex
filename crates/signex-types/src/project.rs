@@ -125,8 +125,8 @@ pub use setup_profile::{
 };
 pub use token::{
     SNXPRJ_FORMAT_LIB_SYMBOLS, SNXPRJ_FORMAT_LIB_SYMBOLS_NO_FILL, SNXPRJ_FORMAT_PIN_INSIDE_MARKS,
-    SNXPRJ_FORMAT_V1, SNXPRJ_FORMAT_V1_1, SNXPRJ_FORMAT_V1_2, SNXPRJ_VERSION,
-    snxprj_opens_read_only, snxprj_token,
+    SNXPRJ_FORMAT_SHEET_PREFIXES, SNXPRJ_FORMAT_V1, SNXPRJ_FORMAT_V1_1, SNXPRJ_FORMAT_V1_2,
+    SNXPRJ_VERSION, snxprj_opens_read_only, snxprj_token,
 };
 pub use unknown::UnknownJson;
 pub use user_profile::{

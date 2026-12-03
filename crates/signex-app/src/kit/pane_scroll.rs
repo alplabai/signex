@@ -1,18 +1,20 @@
 //! The vertical scroller of every pane: the thin Graphite scrollbar
 //! (mockup `::-webkit-scrollbar`: a pill thumb in `line-strong`, `ink4` on
-//! hover, no rail). Every pane body starts the panel's side inset in from
-//! the left and ends, at the right, in the same inset plus the room of the
-//! bar ([`PANE_SCROLL_ROOM`]), shown or not: the
-//! bar floats inside that room, so the content never reflows when it
-//! appears. iced's embedded bar reserves its width only while the content
-//! overflows, which is what moved the content.
+//! hover, no rail) beside the content, never over it (#3473, #3480). Every
+//! pane body starts the panel's side inset in from the left and ends, at the
+//! right, in the same inset plus the room of the bar ([`PANE_SCROLL_ROOM`]),
+//! shown or not (K0 on top of LP3's room): the bar floats inside that room,
+//! so the content never reflows when it appears. iced's embedded bar
+//! reserves its width only while the content overflows, which is what moved
+//! the content.
 
 use iced::widget::scrollable::Direction;
 use iced::widget::{Scrollable, container, scrollable};
 use iced::{Element, Length, Padding, Theme, Widget as _};
 use signex_types::theme::ThemeTokens;
 
-use super::metrics::{PANE_SCROLL_GUTTER, PANE_SCROLL_ROOM, PANEL_SIDE_INSET};
+pub use super::metrics::PANE_SCROLL_ROOM;
+use super::metrics::{PANE_SCROLL_GUTTER, PANEL_SIDE_INSET};
 use crate::styles::{scrollbar_style, thin_scrollbar};
 
 /// `content` in a full-size vertical scroller with the floating thin bar,
@@ -115,7 +117,8 @@ pub fn pane_scroll_both<'a, M: 'a>(
 mod tests {
     use super::*;
     use crate::layout_probe::{find, lay_out_texts};
-    use iced::widget::{Space, column};
+    use iced::Size;
+    use iced::widget::{Id, Space, column};
     use signex_i18n::UserText;
     use signex_types::theme::{ThemeId, theme_tokens};
     use signex_widgets::text;
@@ -208,5 +211,57 @@ mod tests {
                 "{id:?}: reflow {tall:?} vs {low:?}"
             );
         }
+    }
+
+    /// Width the content of a `pane_w` by `pane_h` pane gets when it is
+    /// `content_h` tall.
+    fn content_width(pane_w: f32, pane_h: f32, content_h: f32) -> f32 {
+        let tokens = theme_tokens(ThemeId::GraphiteLight);
+        let id = Id::new("kit.pane_scroll.content");
+        let content = container(Space::new().height(content_h))
+            .id(id.clone())
+            .width(Length::Fill);
+        let pane: Element<'_, ()> = pane_scroll(&tokens, content.boxed())
+            .width(pane_w)
+            .height(pane_h)
+            .boxed();
+        crate::layout_probe::lay_out_containers(pane, Size::new(pane_w, pane_h))
+            .into_iter()
+            .find(|(found, _)| *found == id)
+            .map(|(_, bounds)| bounds.width)
+            .expect("the content")
+    }
+
+    /// The content width of a `pane_w` pane: the pane less the side inset
+    /// on both sides (K0) and the bar's room (#3473).
+    fn inner(pane_w: f32) -> f32 {
+        pane_w - 2.0 * PANEL_SIDE_INSET - PANE_SCROLL_ROOM
+    }
+
+    /// #3473: on a pane short enough to scroll, the content ends
+    /// [`PANE_SCROLL_ROOM`] plus the side inset before the pane's right
+    /// edge, clear of the scrollbar.
+    #[test]
+    fn a_short_pane_keeps_its_content_clear_of_the_scrollbar() {
+        let w = content_width(300.0, 120.0, 600.0);
+        assert!((w - inner(300.0)).abs() < 0.5, "{w}");
+    }
+
+    /// Content that fits keeps the same gutter, so it neither runs under
+    /// the bar nor shifts once the pane starts to scroll.
+    #[test]
+    fn fitting_content_keeps_the_same_gutter() {
+        let fits = content_width(300.0, 600.0, 120.0);
+        let scrolls = content_width(300.0, 120.0, 600.0);
+        assert!((fits - inner(300.0)).abs() < 0.5, "{fits}");
+        assert!((fits - scrolls).abs() < 0.5, "{fits} vs {scrolls}");
+    }
+
+    /// The room is the thin scrollbar's full width plus the gap.
+    #[test]
+    fn the_room_is_the_scrollbar_and_its_gap() {
+        let room = crate::styles::ChromeMetrics::DEFAULT.scrollbar_width()
+            + crate::styles::Spacing::DEFAULT.xs;
+        assert!((PANE_SCROLL_ROOM - room).abs() < 1e-3, "{PANE_SCROLL_ROOM}");
     }
 }

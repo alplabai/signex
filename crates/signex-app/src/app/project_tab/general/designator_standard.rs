@@ -193,7 +193,7 @@ mod tests {
         assert_eq!(StandardChoice::ALL.to_vec(), expected);
         assert_eq!(
             StandardChoice(Some(DesignatorStandard::Iec81346_2Full)).label(I18n::en_us_ref()),
-            "EN IEC 81346-2 (full codes)"
+            "IEC 81346-2 (full)"
         );
         assert_eq!(
             StandardChoice(None).label(I18n::en_us_ref()),

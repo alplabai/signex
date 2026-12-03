@@ -47,9 +47,10 @@ hasn't been generated yet — it just opens with the platform default icon.
 
 Wired. `crates/signex-app/build.rs::embed_windows_exe_icon` uses `winres` to
 compile `installer/windows/signex.ico` into `signex.exe` on Windows builds,
-and also embeds `signex.manifest` for per-monitor v2 DPI awareness. Both
-files have `cargo:rerun-if-changed` hints so regenerating the ICO / editing
-the manifest triggers a rebuild.
+and also embeds `installer/windows/signex.manifest` for per-monitor v2 DPI
+awareness. Both files have `cargo:rerun-if-changed` hints so regenerating the
+ICO / editing the manifest triggers a rebuild. Another binary can embed the
+same two files: see `docs/BUILDING_ON_SIGNEX_APP.md`.
 
 Regenerate the bitmaps with `installer/build-icons.sh` (requires
 rsvg-convert / magick / inkscape) or `py tools/build_icons.py` (pure-Python,

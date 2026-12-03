@@ -46,7 +46,7 @@ impl crate::app::state::DocumentState {
         group: signex_engine::UndoGroupId,
         sheets: UndoGroupSheets,
     ) {
-        if sheets.live.is_empty() {
+        if sheets.live.is_empty() && sheets.boards.is_empty() {
             self.undo_groups.remove(&group);
         } else {
             self.undo_groups.insert(group, sheets);

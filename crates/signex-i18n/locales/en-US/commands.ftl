@@ -650,6 +650,9 @@ cmd-flip-board-view = View the board from below, or from above again
 cmd-menu-flip-board-view = Flip Board View
 cmd-new-pcb-document = New PCB in the project
 cmd-menu-new-pcb-document = PCB
+# #3475: the New PCB dialog, for a board unlike the project setup.
+cmd-new-pcb-with-different-setup = New PCB with different setup…
+cmd-menu-new-pcb-with-different-setup = PCB with Different Setup…
 cmd-new-schematic-sheet = New schematic sheet in the project
 cmd-menu-new-schematic-sheet = Schematic
 cmd-board-sketch = Enter or leave the board sketch

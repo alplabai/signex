@@ -164,6 +164,7 @@ pub(super) fn push_sections<'a>(
                         pour_switch(ctx, pour, move |p| edit(BlanketEdit::Pour(p))),
                         muted,
                     ))
+                    .push(super::directive_display::display_row(ctx, panel, muted))
             },
         )
         .boxed(),

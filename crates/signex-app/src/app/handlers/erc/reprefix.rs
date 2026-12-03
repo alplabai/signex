@@ -281,12 +281,16 @@ impl Signex {
                 }
             })
             .collect();
+        // Under the sheet prefix scheme only (#3458): its stored prefixes.
+        let prefixes = super::annotate_sheet_prefix::StoredSheetPrefixes::of(&self.document_state)
+            .map(|stored| stored.known());
         plan_reprefix(&PlanInput {
             standard,
             sheets: &sheets,
             lookup,
             locked: &self.ui_state.annotate_locked,
             order: self.ui_state.annotate_order,
+            sheet_prefixes: prefixes.as_ref(),
         })
     }
 }

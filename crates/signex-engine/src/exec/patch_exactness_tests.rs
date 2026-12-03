@@ -197,6 +197,7 @@ fn blanket(n: u128, class: &str) -> SchDirective {
         pour: signex_types::schematic::BlanketPour::Normal,
         include_edge_nets: false,
         board_pour: None,
+        display: Default::default(),
     }
 }
 
@@ -461,7 +462,7 @@ fn assert_covers(
     );
 }
 
-const ALL_KINDS: [CommandKind; 82] = [
+const ALL_KINDS: [CommandKind; 83] = [
     CommandKind::SetRunEnd,
     CommandKind::UpdateTextNoteProps,
     CommandKind::ReplaceDocument,
@@ -519,6 +520,7 @@ const ALL_KINDS: [CommandKind; 82] = [
     CommandKind::SetSheetFrame,
     CommandKind::SetSheetColor,
     CommandKind::SetPageOrigin,
+    CommandKind::SetPageFormat,
     CommandKind::SetTitleBlockField,
     CommandKind::SetSheetVariable,
     CommandKind::SetTextFontFamily,
@@ -608,6 +610,7 @@ fn every_kind_is_listed(kind: CommandKind) {
         | CommandKind::SetSheetFrame
         | CommandKind::SetSheetColor
         | CommandKind::SetPageOrigin
+        | CommandKind::SetPageFormat
         | CommandKind::SetTitleBlockField
         | CommandKind::SetSheetVariable
         | CommandKind::SetTextFontFamily
@@ -1251,6 +1254,12 @@ fn samples() -> Vec<(String, Command)> {
         "SetPageOrigin",
         Command::SetPageOrigin {
             origin: signex_types::schematic::PageOrigin::UpperLeft,
+        },
+    );
+    add(
+        "SetPageFormat",
+        Command::SetPageFormat {
+            format: signex_types::schematic::PageFormatMode::Custom,
         },
     );
     add(

@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/alplabai/signex/security
+    about: Report security problems privately through the Security tab, not in a public issue (see SECURITY.md)
   - name: Roadmap
     url: https://github.com/alplabai/signex/blob/trunk/docs/ROADMAP.md
     about: What's planned and where your contribution might fit

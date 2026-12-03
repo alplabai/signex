@@ -85,3 +85,34 @@ fn the_dialog_lists_every_scheme_with_its_result() {
         );
     }
 }
+
+/// #3458 (mockup row 217): the fourth option, Custom prefix per sheet, with
+/// its result beside it.
+#[test]
+fn the_dialog_offers_the_custom_prefix_per_sheet_scheme() {
+    let mut app = project_app();
+    app.ui_state.window_size = (1100.0, 760.0);
+    let texts: Vec<String> =
+        lay_out_texts(app.view_annotate_dialog(), iced::Size::new(1100.0, 760.0))
+            .into_iter()
+            .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
+            .collect();
+    for want in ["Custom prefix per sheet", "PWR_R1"] {
+        assert!(
+            texts.iter().any(|t| t == want),
+            "no {want:?} in the dialog: {texts:#?}"
+        );
+    }
+}
+
+/// #3458: picking the fourth scheme stores `sheet_prefix`, one undo step
+/// like the others.
+#[test]
+fn a_pick_of_the_custom_prefix_scheme_is_one_undo_step() {
+    let mut app = project_app();
+    let id = app.document_state.projects[0].id;
+    pick(&mut app, NumberingScheme::SheetPrefix);
+    assert_eq!(scheme_of(&app), NumberingScheme::SheetPrefix);
+    assert!(app.step_project_tab_history(id, true));
+    assert_eq!(scheme_of(&app), NumberingScheme::Continuous);
+}

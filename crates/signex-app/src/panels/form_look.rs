@@ -496,7 +496,8 @@ pub(crate) fn value_field_button(theme: &Theme, status: button::Status) -> butto
     }
 }
 
-/// Section label of a Graphite form: uppercase, muted, 12 px side padding.
+/// Section label of a Graphite form: uppercase, muted, at the page inset,
+/// which the pane scroller keeps (K0, #3473), so the label is flush.
 pub(in crate::panels) fn section_label<'a, 'b, M: 'a>(
     title: impl Into<signex_widgets::Label<'b>>,
     tokens: &ThemeTokens,
@@ -511,14 +512,17 @@ pub(in crate::panels) fn section_label<'a, 'b, M: 'a>(
             .color(ink),
     )
     .padding(iced::Padding {
-        top: 12.0,
-        right: 12.0,
-        bottom: 6.0,
-        left: 12.0,
+        top: SECTION_TOP,
+        bottom: SECTION_BOTTOM,
+        ..iced::Padding::ZERO
     })
     .width(Length::Fill)
     .boxed()
 }
+
+/// Insets of a Graphite section label: more air above than below.
+const SECTION_TOP: f32 = 12.0;
+const SECTION_BOTTOM: f32 = 6.0;
 
 impl PanelContext {
     /// A collapsible form section on the Graphite uppercase-label chrome;

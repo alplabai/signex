@@ -467,7 +467,9 @@ fn add_entry_button<'a>(ctx: &'a PanelContext, connector: Uuid) -> Element<'a, P
     )
 }
 
-/// `label | swatch caption`: the one project harness colour.
+/// `label | swatch caption`: the one project harness colour. The label and
+/// the swatch take the shared property-row insets, so Colour lines up with
+/// Type and Definition (mockup row 152, #3460).
 fn colour_row<'a>(
     label: signex_i18n::Localized,
     caption: signex_i18n::Localized,
@@ -475,8 +477,7 @@ fn colour_row<'a>(
     muted: Color,
 ) -> Element<'a, PanelMsg> {
     let fill = Color::from_rgb8(swatch.r, swatch.g, swatch.b);
-    row![
-        property_label(label, muted),
+    let value = row![
         container(Space::new().width(SWATCH).height(SWATCH)).style(move |_| container::Style {
             background: Some(iced::Background::Color(fill)),
             border: iced::Border {
@@ -487,10 +488,13 @@ fn colour_row<'a>(
         }),
         text(caption).size(TS.caption).color(muted),
     ]
-    .padding([4.0, SP.m])
     .spacing(SP.s)
-    .align_y(iced::Alignment::Center)
-    .boxed()
+    .align_y(iced::Alignment::Center);
+    row![property_label(label, muted), value]
+        .padding([4.0, f32::from(PROPERTY_ROW_PAD_X)])
+        .spacing(SP.m)
+        .align_y(iced::Alignment::Center)
+        .boxed()
 }
 
 #[cfg(test)]
@@ -532,6 +536,47 @@ mod definition_link_tests {
             ),
             "{pressed:?}"
         );
+    }
+}
+
+#[cfg(test)]
+mod colour_row_tests {
+    use super::*;
+
+    /// Mockup row 152 (#3460): the Colour label starts on the left edge
+    /// the Definition label (and every shared property row) starts on.
+    #[test]
+    fn the_colour_label_lines_up_with_definition() {
+        let window = iced::Size::new(300.0, 60.0);
+        let en = signex_i18n::I18n::en_us();
+        let (app, _boot) = crate::app::Signex::new();
+        let tokens = app.document_view.panel_ctx.tokens;
+        let definition = t!(en, ids::PANELS_HARNESS_DEFINITION).into_string();
+        let colour = t!(en, ids::PANELS_HARNESS_COLOUR).into_string();
+        let link = super::super::part_panel::link_row(
+            t!(en, ids::PANELS_HARNESS_DEFINITION),
+            "SPI_BUS - 4 entries - edit...",
+            PanelMsg::Noop,
+            Color::BLACK,
+            &tokens,
+        );
+        let swatch = signex_types::theme::Color::new(0x6B, 0x4F, 0xA0, 255);
+        let row = colour_row(
+            t!(en, ids::PANELS_HARNESS_COLOUR),
+            t!(en, ids::PANELS_HARNESS_COLOUR_DEFAULT),
+            swatch,
+            Color::BLACK,
+        );
+        let at = |element, label: &str| {
+            let shown = crate::layout_probe::lay_out_texts(element, window);
+            shown
+                .iter()
+                .find(|t| t.text == label)
+                .unwrap_or_else(|| panic!("{label}: {shown:?}"))
+                .bounds
+        };
+        let (d, c) = (at(link, &definition), at(row, &colour));
+        assert!((d.x - c.x).abs() < 0.5, "Definition {d:?}, Colour {c:?}");
     }
 }
 
@@ -656,8 +701,9 @@ mod add_entry_tests {
             .upper_for_display(&t!(ctx.i18n, ids::PANELS_HARNESS_ENTRIES).into_string());
         let texts = crate::layout_probe::lay_out_texts(entries_section(ctx, &c), DOCK);
         let at = crate::layout_probe::find(&texts, &title).bounds;
-        // The header's trailing control ends one `SP.s` inside the right edge.
-        let plus = iced::Point::new(DOCK.width - SP.s - SP.xs, at.center_y());
+        // The header's trailing control ends at the page inset (#3473).
+        let side = crate::panels::section_header::SECTION_SIDE;
+        let plus = iced::Point::new(DOCK.width - side - SP.xs, at.center_y());
         let pressed =
             crate::layout_probe::messages_on_click_at(entries_section(ctx, &c), DOCK, None, plus);
         assert!(

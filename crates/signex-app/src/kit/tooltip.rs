@@ -1,36 +1,22 @@
-//! The tooltip: an opaque floating card (the `raised` fill, a border token,
-//! the shadow token), kept inside the window so it never runs off an edge.
-//! A see-through tooltip is unreadable over the rows it floats on.
+//! The shared hover hint (#3477, #3480): an opaque card in the theme's paper
+//! and border, padded from the spacing scale, kept inside the window and
+//! off the control it describes. A see-through tooltip is unreadable over
+//! the rows it floats on.
 
+use iced::overlay::{Position, Side};
 use iced::widget::container;
-use iced::widget::tooltip::Position;
-use iced::{Background, Border, Element, Padding, Theme, Widget as _};
+use iced::{Element, Padding, Theme, Widget as _};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{Label, text};
 
 use super::metrics::{TOOLTIP_GAP, TOOLTIP_PAD_X, TOOLTIP_PAD_Y};
-use crate::styles::radii::Radii;
-use crate::styles::tokens::resolve;
-use crate::styles::{TypeScale, floating_shadow, ti};
+use crate::styles::{TypeScale, ti};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 
-/// The opaque fill, border and shadow of a tooltip.
+/// The opaque fill, border and shadow of a tooltip: the context-menu card.
 pub fn style(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
-    let (bg, ink, line) = (resolve(tokens).raised, ti(tokens.text), ti(tokens.border));
-    let shadow = floating_shadow(tokens);
-    move |_: &Theme| container::Style {
-        background: Some(Background::Color(bg)),
-        text_color: Some(ink),
-        border: Border {
-            width: 1.0,
-            color: line,
-            radius: Radii::GRAPHITE.small.into(),
-            ..Border::default()
-        },
-        shadow,
-        ..container::Style::default()
-    }
+    crate::styles::context_menu(tokens)
 }
 
 /// Padding inside a tooltip.
@@ -38,42 +24,36 @@ pub fn padding() -> Padding {
     Padding::from([TOOLTIP_PAD_Y, TOOLTIP_PAD_X])
 }
 
-/// `content` with `hint` shown at `position` on hover.
+/// `content` with `hint` shown on hover, on the `position` side when it
+/// fits there and on the side with the most room otherwise.
 pub fn tooltip<'a, M: 'a>(
-    tokens: &ThemeTokens,
     content: Element<'a, M>,
     hint: impl Into<Label<'a>>,
+    tokens: &ThemeTokens,
     position: Position,
 ) -> Element<'a, M> {
-    let tip = container(text(hint).size(TS.caption).color(ti(tokens.text)))
+    let card = container(text(hint).size(TS.caption).color(ti(tokens.text)))
         .padding(padding())
         .style(style(tokens));
-    signex_widgets::tooltip(content, tip, position)
+    signex_widgets::tooltip(content, card, placement(position))
         .gap(TOOLTIP_GAP)
         .snap_within_viewport(true)
         .boxed()
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use signex_types::theme::{ThemeId, theme_tokens};
-
-    /// The tip is an opaque card in the `raised` token with a shadow, on both
-    /// themes.
-    #[test]
-    fn the_tooltip_is_opaque_with_a_shadow() {
-        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
-            let t = theme_tokens(id);
-            let s = style(&t)(&Theme::Dark);
-            let Some(Background::Color(fill)) = s.background else {
-                panic!("{id:?}: no fill");
-            };
-            assert_eq!(fill, resolve(&t).raised, "{id:?}");
-            assert_eq!(fill.a, 1.0, "{id:?}: the fill is opaque");
-            assert_eq!(s.border.color, ti(t.border), "{id:?}");
-            assert!(s.shadow.blur_radius > 0.0, "{id:?}");
-        }
-        assert_eq!(padding(), Padding::from([3.0, 8.0]));
-    }
+/// A fixed side becomes a preference: the card flips to another side when
+/// it does not fit, instead of being pushed back over the control.
+pub fn placement(position: Position) -> Position {
+    let preference = match position {
+        Position::Top => Side::Top,
+        Position::Bottom => Side::Bottom,
+        Position::Left => Side::Left,
+        Position::Right => Side::Right,
+        other => return other,
+    };
+    Position::Auto { preference }
 }
+
+#[cfg(test)]
+#[path = "tooltip_tests.rs"]
+mod tests;

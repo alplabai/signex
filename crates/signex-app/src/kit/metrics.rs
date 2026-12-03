@@ -73,11 +73,14 @@ pub const PANE_SCROLL_GUTTER: f32 = 2.0;
 /// the Properties pages keep at their left.
 pub const PANEL_SIDE_INSET: f32 = crate::styles::Spacing::DEFAULT.l;
 
-/// Room a pane keeps at its right edge for the thin scrollbar: the thumb
-/// and its gutter. The bar floats inside it, so the content ends in the
-/// same place whether or not the bar shows.
+/// Room a pane keeps at its right edge for the thin scrollbar (#3473): the
+/// thumb, a gutter on each side of it and the extra-small gap before the
+/// content. The bar floats inside it, so the content ends in the same place
+/// whether or not the bar shows. A fixed-width pane adds it to its content
+/// width.
 pub const PANE_SCROLL_ROOM: f32 = crate::styles::ChromeMetrics::DEFAULT.scroller
-    + crate::styles::ChromeMetrics::DEFAULT.scroller_gutter;
+    + 2.0 * crate::styles::ChromeMetrics::DEFAULT.scroller_gutter
+    + crate::styles::Spacing::DEFAULT.xs;
 
 /// Space above a panel's first row (`.tools` `padding-top`).
 pub const INSET_TOP: f32 = 6.0;
@@ -110,12 +113,13 @@ pub const TABLE_HEADER_PAD_RIGHT: f32 = 8.0;
 /// no tracking, so it is recorded here and not drawn.
 pub const LABEL_TRACKING_EM: f32 = 0.02;
 
-/// Padding of a tooltip, top and bottom.
-pub const TOOLTIP_PAD_Y: f32 = 3.0;
-/// Padding of a tooltip, left and right (`.mi` padding).
-pub const TOOLTIP_PAD_X: f32 = 8.0;
-/// Gap between a tooltip and what it points at.
-pub const TOOLTIP_GAP: f32 = 4.0;
+/// Padding of a tooltip, top and bottom: the spacing scale's `xs` (#3477).
+pub const TOOLTIP_PAD_Y: f32 = crate::styles::Spacing::DEFAULT.xs;
+/// Padding of a tooltip, left and right: the spacing scale's `s` (#3477).
+pub const TOOLTIP_PAD_X: f32 = crate::styles::Spacing::DEFAULT.s;
+/// Gap between a tooltip and what it points at: the spacing scale's `xs`
+/// (#3477).
+pub const TOOLTIP_GAP: f32 = crate::styles::Spacing::DEFAULT.xs;
 
 /// `.dlg-foot` gap between its items. Its padding is `--sp-m` by `--sp-l`.
 pub const DIALOG_FOOTER_GAP: f32 = 8.0;
@@ -194,8 +198,6 @@ pub const SECTION_MARGIN_TOP: f32 = 4.0;
 pub const SECTION_ROW_HEIGHT: f32 = 26.0;
 /// Space under an open section's rows (`.secbody` `padding-bottom`).
 pub const SECTION_BODY_PAD_BOTTOM: f32 = 4.0;
-/// Inset left of the chevron (`.sec` `padding-left`).
-pub const SECTION_INSET_LEFT: f32 = 2.0;
 /// Side of an icon button (`.ib`).
 pub const ICON_BUTTON_SIZE: f32 = 24.0;
 /// Side of the glyph inside an icon button.

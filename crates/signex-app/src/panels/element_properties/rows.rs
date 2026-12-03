@@ -79,7 +79,7 @@ const SP: Spacing = Spacing::DEFAULT;
 /// Room an axis tag (X, Y, W, H) takes inside a field, in captions.
 const AXIS_EM: f32 = 1.0;
 /// Text size of a field's unit tag: the smallest step, so a seven-character
-/// value fits beside it in a pair at the 300 px dock (mockup row 43).
+/// value fits beside it in a pair at the default dock (mockup row 43).
 const UNIT_SIZE: f32 = TS.badge;
 /// Room a unit (mm, mil, pt) takes inside a field, in [`UNIT_SIZE`]s.
 const UNIT_EM: f32 = 1.8;

@@ -458,6 +458,9 @@ define_ids! {
     PROJECT_FONTS_COL_STYLES = "project-fonts-col-styles";
     PROJECT_FONTS_COL_EMBEDDING = "project-fonts-col-embedding";
     PROJECT_FONTS_COL_LICENSE = "project-fonts-col-license";
+    PROJECT_FONTS_COL_USED_BY = "project-fonts-col-used-by";
+    PROJECT_FONTS_USED_TEXTS = "project-fonts-used-texts";
+    PROJECT_FONTS_UNUSED = "project-fonts-unused";
     PROJECT_FONTS_FILES = "project-fonts-files";
     PROJECT_FONTS_NO_STYLE = "project-fonts-no-style";
     PROJECT_FONTS_LICENSE_PLACEHOLDER = "project-fonts-license-placeholder";
@@ -545,4 +548,37 @@ define_ids! {
     PROJECT_FONTS_BOARD_TEXT_FONT_UNREADABLE = "project-fonts-board-text-font-unreadable";
     // A copied font file the project did not list, left behind (#3076)
     PROJECT_FONTS_COPY_LEFT = "project-fonts-copy-left";
+    // A missing font's notice actions, mark and hover line (#3401)
+    PROJECT_FONTS_LOCATE = "project-fonts-locate";
+    PROJECT_FONTS_REPLACE = "project-fonts-replace";
+    PROJECT_FONTS_SHOW_TEXTS = "project-fonts-show-texts";
+    PROJECT_FONTS_SHEET_NOT_OPEN = "project-fonts-sheet-not-open";
+    PROJECT_FONTS_NO_TEXTS = "project-fonts-no-texts";
+    PROJECT_FONTS_REPLACED = "project-fonts-replaced";
+    PROJECT_FONTS_SUBSTITUTED_MARK = "project-fonts-substituted-mark";
+    PROJECT_FONTS_SUBSTITUTED_HOVER = "project-fonts-substituted-hover";
+    // One missing-font notice per family across the project, and a Replace
+    // across it that changed nothing (#3401 Q1, Q6)
+    PROJECT_FONTS_MISSING_NOTICE = "project-fonts-missing-notice";
+    PROJECT_FONTS_NO_TEXTS_IN_PROJECT = "project-fonts-no-texts-in-project";
+    PROJECT_FONTS_REPLACE_REFUSED = "project-fonts-replace-refused";
+    PROJECT_FONTS_REPLACE_WHY_STALE = "project-fonts-replace-why-stale";
+    PROJECT_FONTS_REPLACE_WHY_READ_FAILED = "project-fonts-replace-why-read-failed";
+    PROJECT_FONTS_REPLACE_WHY_UNREADABLE = "project-fonts-replace-why-unreadable";
+    PROJECT_FONTS_REPLACE_WHY_BUSY = "project-fonts-replace-why-busy";
+    PROJECT_FONTS_REPLACE_WHY_READ_ONLY = "project-fonts-replace-why-read-only";
+    PROJECT_FONTS_REPLACE_WHY_NOT_LOADED = "project-fonts-replace-why-not-loaded";
+    PROJECT_FONTS_REPLACE_WHY_NOT_CHANGED = "project-fonts-replace-why-not-changed";
+    // Add <family> to project copies an installed font's files (#3401 Q3)
+    PROJECT_FONTS_TARGET_EXISTS = "project-fonts-target-exists";
+    PROJECT_FONTS_NO_INSTALLED_FILES = "project-fonts-no-installed-files";
+    // A Replace refused by a sheet another open project holds (#3401 Q11)
+    PROJECT_FONTS_REPLACE_WHY_SHARED = "project-fonts-replace-why-shared";
+    PROJECT_FONTS_REPLACE_ANOTHER_PROJECT = "project-fonts-replace-another-project";
+    // The Add installed font... picker (#3401 Q13)
+    PROJECT_FONTS_PICKER_TITLE = "project-fonts-picker-title";
+    PROJECT_FONTS_PICKER_FILTER = "project-fonts-picker-filter";
+    PROJECT_FONTS_PICKER_SCANNING = "project-fonts-picker-scanning";
+    PROJECT_FONTS_PICKER_EMPTY = "project-fonts-picker-empty";
+    PROJECT_FONTS_SCAN_FAILED = "project-fonts-scan-failed";
 }

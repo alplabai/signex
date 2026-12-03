@@ -1,5 +1,6 @@
 //! The board row at the top of the layer list while comparing (mockup row
-//! 193d): "Board: dcdc-buck.snxpcb", its eye, and a white-edged swatch.
+//! 193d): "Board: dcdc-buck.snxpcb", its eye, and a swatch: the white ring
+//! on the board's dark canvas, so it shows in both themes.
 //! It is not a package layer: it has no grip, colour row or order.
 
 use iced::widget::{Space, container, row};
@@ -13,6 +14,7 @@ use super::state::{CompareState, file_name};
 use crate::app::gerber_viewer::GerberViewerMsg;
 use crate::app::gerber_viewer::view::Look;
 use crate::panels::graphite::hint_tooltip;
+use crate::styles::board_palette::BoardPalette;
 use crate::styles::tokens::resolve;
 use crate::styles::{Spacing, TypeScale, ti};
 
@@ -30,9 +32,12 @@ pub fn board_row<'a>(look: Look<'a>, compare: &CompareState) -> Element<'a, Gerb
         .unwrap_or_default();
     let side = TS.body * SWATCH_EMS;
     let edge = colours::colour(BOARD);
+    // The overlay's white ring on the board's own dark canvas, as it draws
+    // on the board: it reads on a light layer list and a dark one.
+    let canvas = BoardPalette::new().canvas;
     let swatch =
         container(Space::new().width(side).height(side)).style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(iced::Color::TRANSPARENT)),
+            background: Some(Background::Color(canvas)),
             border: Border {
                 color: edge,
                 width: 1.5,

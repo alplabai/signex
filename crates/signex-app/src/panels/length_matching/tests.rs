@@ -39,8 +39,10 @@ fn facts() -> LengthMatchingFacts {
                 member("DDR_DQ0", 28.40, MemberStatus::InBand),
                 member("DDR_DQ6", 28.91, MemberStatus::Over),
             ],
+            has_rule: true,
         }],
         nets: vec!["CLK".into(), "DDR_DQ0".into(), "DDR_DQ6".into()],
+        routing: Vec::new(),
     }
 }
 
@@ -150,4 +152,187 @@ fn without_a_board_the_tab_says_so() {
     let ctx = context(None);
     let shown = texts(tab_view(&ctx));
     assert!(shown.iter().any(|t| t == "No board"), "{shown:?}");
+}
+
+// #3462: the rows the mockup draws, the callout, the confirm, the panel.
+
+fn shows(shown: &[String], wanted: &str) -> bool {
+    shown.iter().any(|t| t == wanted)
+}
+
+#[test]
+fn the_tab_shows_lengths_pills_the_rule_box_and_the_topology_legend() {
+    let ctx = context(Some(facts()));
+    let shown = texts(tab_view(&ctx));
+    for wanted in [
+        "Member",
+        "Length (mm)",
+        "Δ target",
+        "27.50",
+        "28.50",
+        "29.50",
+        "28.40",
+        "28.91",
+        "ok",
+        "over",
+        "rule",
+        "Open in Rules",
+        "Star",
+        "Fly-by",
+        "Show on board",
+    ] {
+        assert!(shows(&shown, wanted), "{wanted} in {shown:?}");
+    }
+}
+
+#[test]
+fn an_over_member_says_by_how_much_to_shorten_it() {
+    let rows = facts();
+    let group = &rows.groups[0];
+    let over = &group.members[1];
+    let excess = over.excess_mm(group.tolerance_mm).expect("out of band");
+    assert!((excess - 0.16).abs() < 1e-9, "{excess}");
+    assert_eq!(group.members[0].excess_mm(group.tolerance_mm), None);
+    let (app, _boot) = Signex::new();
+    let line = super::tab_grid::help_line(
+        &app.ui_state.i18n,
+        group,
+        over,
+        excess,
+        over.delta_mm.unwrap(),
+    )
+    .into_string()
+    .replace(['\u{2068}', '\u{2069}'], "");
+    assert_eq!(
+        line,
+        "DDR_DQ6 is 0.16 mm over the band (28.25–28.75 mm; +0.41 mm from target 28.50). \
+         Shorten its route by at least 0.16 mm; tuning only adds length, so it cannot fix a \
+         long member."
+    );
+}
+
+#[test]
+fn delete_group_asks_first_and_offers_the_rule() {
+    let mut ctx = context(Some(facts()));
+    let ui = &mut ctx.length_matching_ui;
+    ui.follow(std::path::Path::new("/b/board.snxpcb"));
+    ui.apply(&LengthMatchingMsg::GroupDeleteAsked(GROUP));
+    assert_eq!(
+        ui.deleting,
+        Some(DeleteAsk {
+            group: GROUP,
+            also_rule: false
+        })
+    );
+    ui.apply(&LengthMatchingMsg::DeleteRuleToggled(true));
+    let shown = texts(tab_view(&ctx));
+    assert!(shows(&shown, "Delete group DDR_DQ?"), "{shown:?}");
+    assert!(shows(&shown, "Cancel"), "{shown:?}");
+    assert_eq!(
+        ctx.length_matching_ui.deleting.map(|ask| ask.also_rule),
+        Some(true)
+    );
+    ctx.length_matching_ui
+        .apply(&LengthMatchingMsg::GroupDeleteCancelled);
+    assert_eq!(ctx.length_matching_ui.deleting, None);
+    assert!(!shows(&texts(tab_view(&ctx)), "Delete group DDR_DQ?"));
+}
+
+#[test]
+fn a_dragged_member_is_let_go_by_a_drop_or_a_release_elsewhere() {
+    let mut ui = LengthMatchingUi::default();
+    ui.apply(&LengthMatchingMsg::MemberDragged {
+        group: GROUP,
+        net: "DDR_DQ6".into(),
+    });
+    assert_eq!(
+        ui.dragging,
+        Some(MemberDrag {
+            from: GROUP,
+            net: "DDR_DQ6".into()
+        })
+    );
+    ui.apply(&LengthMatchingMsg::MemberDropped(Uuid::from_u128(9)));
+    assert_eq!(ui.dragging, None);
+    ui.apply(&LengthMatchingMsg::MemberDragged {
+        group: GROUP,
+        net: "DDR_DQ6".into(),
+    });
+    ui.apply(&LengthMatchingMsg::DragEnded);
+    assert_eq!(ui.dragging, None);
+}
+
+#[test]
+fn typing_in_a_group_header_picks_that_group() {
+    let mut ui = LengthMatchingUi::default();
+    ui.apply(&LengthMatchingMsg::RuleTyped {
+        group: GROUP,
+        field: LengthField::Target,
+        text: "30".into(),
+    });
+    assert_eq!(ui.current, Some(GROUP));
+    assert_eq!(
+        ui.drafts.get(&LengthField::Target).map(String::as_str),
+        Some("30")
+    );
+}
+
+#[test]
+fn the_panel_filter_takes_one_group_and_the_panel_has_its_footer() {
+    let mut rows = facts();
+    let other = LengthGroupRow {
+        uuid: Uuid::from_u128(8),
+        name: "USB_D".into(),
+        ..rows.groups[0].clone()
+    };
+    rows.groups.push(other.clone());
+    let filter = LengthFilter::Group(GROUP);
+    assert!(filter.shows(&rows.groups[0]));
+    assert!(!filter.shows(&other));
+    rows.routing = vec!["DDR_DQ6".into()];
+    let ctx = context(Some(rows));
+    let shown = texts(panel_view(&ctx));
+    assert!(shows(&shown, "routing"), "{shown:?}");
+    assert!(
+        shows(
+            &shown,
+            "Same groups and rules as the tab. Click a row to highlight it."
+        ),
+        "{shown:?}"
+    );
+    assert!(shows(&texts(tab_view(&ctx)), "routing"));
+}
+
+#[test]
+fn a_panel_group_filter_does_not_hide_groups_in_the_tab() {
+    let mut rows = facts();
+    rows.groups.push(LengthGroupRow {
+        uuid: Uuid::from_u128(8),
+        name: "USB_D".into(),
+        ..rows.groups[0].clone()
+    });
+    let mut ctx = context(Some(rows));
+    let ui = &mut ctx.length_matching_ui;
+    ui.follow(std::path::Path::new("/b/board.snxpcb"));
+    ui.apply(&LengthMatchingMsg::FilterPicked(LengthFilter::Group(GROUP)));
+    let panel = texts(panel_view(&ctx));
+    assert!(!shows(&panel, "USB_D"), "the panel shows its one group");
+    let tab = texts(tab_view(&ctx));
+    assert!(shows(&tab, "DDR_DQ"), "{tab:?}");
+    assert!(shows(&tab, "USB_D"), "the tab reads it as All: {tab:?}");
+}
+
+#[test]
+fn the_esc_ladder_reads_the_confirm_the_tab_paints() {
+    let mut ctx = context(Some(facts()));
+    assert!(!delete_confirm_shown(&ctx));
+    let ui = &mut ctx.length_matching_ui;
+    ui.follow(std::path::Path::new("/b/board.snxpcb"));
+    ui.apply(&LengthMatchingMsg::GroupDeleteAsked(GROUP));
+    assert!(delete_confirm_shown(&ctx));
+    // A read-only board paints no confirm, so Esc must not claim one.
+    let mut read_only = facts();
+    read_only.read_only = true;
+    ctx.length_matching = Some(read_only);
+    assert!(!delete_confirm_shown(&ctx));
 }

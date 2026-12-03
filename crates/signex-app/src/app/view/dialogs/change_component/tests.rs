@@ -402,7 +402,7 @@ fn a_mapping_that_cannot_be_followed_says_why_and_change_does_nothing() {
     let shown = texts(&state);
     for line in [
         format!("The pin mapping cannot be followed: {why}"),
-        "Connected pins whose wires move with them to the new pin: 2".to_string(),
+        "The wire of pin 2 moves with it to its new pin.".to_string(),
     ] {
         assert!(shown.contains(&line), "{line:?} in {shown:#?}");
     }
@@ -747,4 +747,80 @@ fn a_windowed_card_has_no_title_bar_and_keeps_the_note_and_the_footer() {
     );
     let next = crate::layout_probe::find(&laid, "Next").bounds;
     assert!(next.y + next.height <= WINDOW.height);
+}
+
+// Mockup audit #3465 (row 214).
+
+/// The comparison of a state built by [`compared_with`].
+fn change_of(state: &LibraryState) -> &ChangePreview {
+    match &state.picker.as_ref().unwrap().mode {
+        PickerMode::ChangePreview(change) => change,
+        _ => unreachable!("compared_with builds a comparison"),
+    }
+}
+
+/// "~" is the library's "no name"; the Old pin and New pin read the number.
+#[test]
+fn an_unnamed_pin_shows_its_number_and_never_the_tilde() {
+    assert_eq!(super::pin_map::pin_label("1", "~"), "1");
+    assert_eq!(super::pin_map::pin_label("1", ""), "1");
+    assert_eq!(super::pin_map::pin_label("1", "1"), "1");
+    assert_eq!(super::pin_map::pin_label("1", "VIN"), "1 · VIN");
+    let shown = texts(&compared_with(|change| {
+        pin_2_unconnected(change);
+        for row in &mut change.pins {
+            row.old_name = "~".into();
+        }
+    }));
+    assert!(!shown.iter().any(|t| t.contains('~')), "{shown:#?}");
+}
+
+/// The net-dropped row's tooltip names the net and the part.
+#[test]
+fn a_dropped_row_has_a_tooltip_naming_the_dropped_net() {
+    let i18n = I18n::en_us_ref();
+    let state = compared_with(pin_2_unconnected);
+    let change = change_of(&state);
+    let tip = super::pin_map::dropped_tip(&change.pins[1], change, i18n)
+        .into_string()
+        .replace(['\u{2068}', '\u{2069}'], "");
+    assert_eq!(tip, "FB is dropped from R5");
+    let mut unnamed = change.pins[1].clone();
+    unnamed.unnamed = true;
+    let tip = super::pin_map::dropped_tip(&unnamed, change, i18n)
+        .into_string()
+        .replace(['\u{2068}', '\u{2069}'], "");
+    assert_eq!(tip, "An unnamed net is dropped from R5");
+}
+
+/// No warning ends in a bare pin number: each names the pin as a pin, and
+/// a dangling pin the table marks net dropped is left to the table.
+#[test]
+fn pin_warnings_name_pins_as_pins_and_skip_what_the_table_marks() {
+    let shown = texts(&compared_with(|change| {
+        pin_2_unconnected(change);
+        change.preview.unmatched_connected = vec!["2".into()];
+        change.preview.gained = vec!["2".into()];
+    }));
+    assert!(
+        shown
+            .iter()
+            .any(|t| t == "New pin 2 lands on a wire it was not mapped to."),
+        "{shown:#?}"
+    );
+    assert!(
+        !shown.iter().any(|t| t.contains("will dangle")),
+        "pin 2 is marked net dropped in the table: {shown:#?}"
+    );
+    assert!(
+        !shown.iter().any(|t| t.ends_with(": 2")),
+        "no line ends in a bare pin: {shown:#?}"
+    );
+    let two = texts(&compared_with(|change| {
+        on_two_nets(change);
+        change.preview.unmatched_connected = vec!["1".into(), "2".into()];
+    }));
+    let line =
+        "Pins 1, 2 are connected and have no match on the new part; their wires will dangle.";
+    assert!(two.iter().any(|t| t == line), "{line:?} in {two:#?}");
 }

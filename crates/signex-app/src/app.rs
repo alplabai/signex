@@ -52,10 +52,17 @@ pub use diff_pair_classes::{
     DiffPairClassesMsg, DiffPairClassesState, PairClassField, PairClassProblem, PairMemberRow,
 };
 pub(crate) mod file_extension;
+// #3401: a missing font's notice and Replace across the project.
+pub(crate) mod font_notices;
+pub use font_notices::{FontReplaces, MissingFontMsg};
+// #3401 Q13: the Font list's Add installed font... picker.
+pub(crate) mod installed_fonts;
+pub use installed_fonts::{InstalledFontPicker, InstalledFontPickerMsg};
 pub mod gerber_read;
 // Mockup rows 193 and 193f: the Gerber Viewer tab.
 pub mod gerber_viewer;
 pub use gerber_viewer::{GerberViewerMsg, GerberViewerState};
+pub(crate) mod handle_fs;
 mod handlers;
 #[cfg(test)]
 pub(crate) mod hierarchy_fixture;
@@ -156,24 +163,29 @@ pub(crate) use state::volume_case::probe_directory_case;
 // The Library dialogs' window-size tests name the modal they open.
 #[cfg(test)]
 pub(crate) use state::ModalId;
+// The extension tests (#3034) build a sheet the way the app's own tests do.
+#[cfg(test)]
+pub(crate) use handlers::editing_commands::net_color_driver::add_sheet_with;
 pub(crate) mod cross_refs;
 #[cfg(test)]
 mod draft_save_point_tests;
 #[cfg(test)]
 mod footprint_content_tests;
 pub(crate) mod footprint_draft;
+#[cfg(test)]
+pub(crate) mod footprint_fixture_tests;
 mod footprint_history;
 pub(crate) mod footprint_pad;
 #[cfg(test)]
 mod footprint_paths_tests;
 mod footprint_provenance;
 #[cfg(test)]
+mod footprint_save_sync_tests;
+#[cfg(test)]
 mod footprint_selection_undo_tests;
 pub(crate) mod footprint_solve;
 #[cfg(test)]
 mod footprint_split_tests;
-#[cfg(test)]
-pub(crate) mod footprint_test_support;
 pub(crate) mod stitched_netlist;
 mod symbol_draft;
 mod symbol_history;
@@ -317,6 +329,10 @@ impl Signex {
         self.settle_owed_note_drafts();
         // A power port's rename in a project reads its closed sheets first.
         tasks.push(self.start_rail_rename());
+        // So do a missing font's notice, counted across the project, and its
+        // Replace with another font... (#3401).
+        tasks.push(self.start_missing_font_counts());
+        tasks.push(self.start_font_replace());
         // So does a drawing value still typed when its field's drawing goes.
         self.settle_live_drawing_edit();
         self.drop_line_width_text_of_another_symbol();

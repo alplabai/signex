@@ -841,7 +841,9 @@ mod tests {
 
     /// #3479 T9: a list taller than the window scrolls with its bar in a
     /// gutter of its own, so the right-aligned reason captions end clear of
-    /// the thumb, in Light and Dark.
+    /// the thumb, in Light and Dark. A popup takes the embedded scroller
+    /// (`pane_scroll_embedded`, K0), whose bar takes its gutter only while
+    /// the list scrolls.
     #[test]
     fn a_scrolling_list_keeps_its_content_clear_of_the_bar() {
         use signex_types::theme::{ThemeId, theme_tokens};

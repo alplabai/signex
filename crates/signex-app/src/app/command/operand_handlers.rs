@@ -869,16 +869,21 @@ impl Signex {
     /// no handler is refused. One that names its document (`document`) is
     /// run on that document, with ids made unique first and without the
     /// active tab's enablement; one that [picks its own
-    /// project](picks_its_own_project) runs without that gate too; any other
-    /// is behind the same enablement gate as a dispatch.
+    /// project](picks_its_own_project) runs without that gate but not past a
+    /// full-window surface (#3175); any other is behind the same enablement
+    /// gate as a dispatch.
     pub(crate) fn run_operands(&mut self, command: &AppCommandId, args: &CommandArgs) -> Ran {
         let Some(handler) = operand_handler(command) else {
             return refused("operands are declared but not run yet (#1934)");
         };
         if names_its_document(command) || args.operand("document").is_some() {
             self.reconcile_document_ids();
-        } else if !picks_its_own_project(command)
-            && let Some(reason) = enablement::disabled_reason(command, &self.command_context(None))
+        } else if picks_its_own_project(command) {
+            if let Some(refusal) = self.surface_refusal(command, None) {
+                return (refusal, Task::none());
+            }
+        } else if let Some(reason) =
+            enablement::disabled_reason(command, &self.command_context(None))
         {
             let outcome = CommandOutcome::Disabled {
                 reason: reason.into(),

@@ -12,6 +12,7 @@
 //! renders a message to [`Localized`], which is for display only; state and
 //! files keep a [`MessageId`] and its arguments.
 
+mod brand;
 mod bundle;
 mod catalog;
 mod extension;

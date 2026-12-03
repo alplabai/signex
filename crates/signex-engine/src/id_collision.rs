@@ -162,6 +162,7 @@ fn new_object_ids(cmd: &Command) -> Vec<Uuid> {
         | Command::SetSheetFrame { .. }
         | Command::SetSheetColor { .. }
         | Command::SetPageOrigin { .. }
+        | Command::SetPageFormat { .. }
         | Command::SetTitleBlockField { .. }
         | Command::SetSheetVariable { .. }
         | Command::SetSymbolDesignatorIn { .. }

@@ -219,9 +219,9 @@ fn toolbar<'a>(ctx: &'a PanelContext, view: &BoardNetClassView) -> Element<'a, P
     .style(crate::kit::primary(tokens));
     let ib = |handle, id: MessageId, press: Option<BoardNetClassMsg>| {
         crate::kit::tooltip(
-            tokens,
             crate::kit::icon_button(tokens, handle, press.map(msg)),
             t!(i18n, id),
+            tokens,
             iced::widget::tooltip::Position::Bottom,
         )
     };

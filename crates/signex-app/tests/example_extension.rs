@@ -24,11 +24,14 @@ mod extension;
 
 use std::sync::Arc;
 
-use extension::{GREETING, NAME, NOTES, NotesPressed, SAY_HELLO, Shared, example_host};
-use signex_app::app::Signex;
+use extension::{
+    GREETING, GreetingChosen, NAME, NOTES, NotesPressed, SAY_HELLO, Shared, WELCOME,
+    WelcomePressed, example_host,
+};
+use signex_app::app::{PcbBarMsg, PcbMsg, Signex};
 use signex_app::config_root::set_config_root_override;
 use signex_app::dock::PanelSite;
-use signex_app::extension::points::MenuRoot;
+use signex_app::extension::points::{MenuRoot, PcbBarGroup};
 use signex_app::extension::{ExtensionMsg, Message, PanelPosition};
 use signex_app::fonts::catalog::{FontSet, install_before_boot};
 use signex_app::headless::{
@@ -120,6 +123,49 @@ fn the_menu_row_ends_tools_and_picking_it_runs_the_command() {
     assert_eq!(seen.lock().expect("seen").hellos, 1);
 }
 
+/// The id of the installed example, which only install hands out.
+fn owner_of(app: &Signex) -> signex_app::extension::ExtensionId {
+    app.extensions()
+        .ids()
+        .find(|id| id.name() == NAME)
+        .cloned()
+        .expect("the example is installed")
+}
+
+#[test]
+fn a_start_screen_section_is_registered_and_its_messages_reach_its_update() {
+    let (mut app, seen) = app_with_example();
+    let keys: Vec<&str> = app
+        .extensions()
+        .points()
+        .flat_map(|points| points.start_screen.keys())
+        .collect();
+    assert_eq!(keys, [WELCOME]);
+
+    // What the section's button sends goes to the section, not to the
+    // extension.
+    let pressed = ExtensionMsg::for_view(owner_of(&app), WELCOME, WelcomePressed);
+    let _task = app.update(Message::Extension(pressed));
+    let seen = seen.lock().expect("seen");
+    assert_eq!((seen.welcomes, seen.hellos), (1, 0));
+}
+
+#[test]
+fn an_active_bar_row_in_the_text_group_runs_its_command_when_picked() {
+    let (mut app, seen) = app_with_example();
+    let rows = app.extensions().active_bar_rows();
+    let [row] = rows.as_slice() else {
+        panic!("one Active Bar row: {rows:?}");
+    };
+    assert_eq!(row.group, PcbBarGroup::Text);
+    assert_eq!(row.command.as_str(), SAY_HELLO);
+
+    // What a pick in the group's dropdown sends.
+    let picked = Message::Pcb(PcbMsg::Bar(PcbBarMsg::CommandPicked(row.command.clone())));
+    let _task = app.update(picked);
+    assert_eq!(seen.lock().expect("seen").hellos, 1);
+}
+
 #[test]
 fn the_preference_page_names_the_setting_by_its_own_label_and_help() {
     let (app, _seen) = app_with_example();
@@ -143,7 +189,7 @@ fn the_command_runs_from_a_window_through_the_request_path() {
     let (mut app, seen) = app_with_example();
     let request = CommandRequest::new(say_hello(), CommandArgs::none());
     let (outcome, _task) = app.run_command_request(RequestSurface::Gui { window: None }, request);
-    assert_eq!(outcome, RequestOutcome::Ran);
+    assert_eq!(outcome, RequestOutcome::ran());
     assert_eq!(seen.lock().expect("seen").hellos, 1);
 
     // An id in the example's namespace that it did not add is no command.
@@ -166,6 +212,11 @@ fn the_command_runs_from_a_window_through_the_request_path() {
 #[test]
 fn the_command_runs_headless_and_through_the_request_path() {
     run_probe("headless");
+}
+
+#[test]
+fn a_saved_preference_reaches_the_extension_and_its_page() {
+    run_probe("preferences");
 }
 
 /// The extension names `signex_app` only through `signex_app::extension`
@@ -229,8 +280,36 @@ fn probe() {
     };
     match scenario.as_str() {
         "headless" => headless(),
+        "preferences" => preferences(),
         other => panic!("unknown scenario {other}"),
     }
+}
+
+/// Load the example's preferences, have it save one through
+/// `PreferenceValues::save`, and run the write: the extension hears it landed
+/// and its Preferences page shows the new value. The write goes to a config
+/// root of its own.
+fn preferences() {
+    let isolated = tempfile::tempdir().expect("override root");
+    set_config_root_override(isolated.path().to_path_buf()).expect("override");
+    let (mut host, seen) = example_host();
+    host.load_preferences(&std::collections::BTreeMap::new());
+    let (booted, _boot) = Signex::new();
+    let mut app = Box::new(booted.with_extensions(host));
+    let mut driver = TaskDriver::new();
+
+    let chosen = ExtensionMsg::new(owner_of(&app), GreetingChosen("hej"));
+    driver
+        .send(&mut app, Message::Extension(chosen))
+        .expect("the save settled");
+
+    {
+        let seen = seen.lock().expect("seen");
+        assert_eq!(seen.saved, [serde_json::json!("hej")]);
+        assert_eq!(seen.save_failures, 0);
+    }
+    let page = app.extensions().preference_page(0).expect("the page");
+    assert_eq!(page.values.get(GREETING), Some(&serde_json::json!("hej")));
 }
 
 /// Boot headless as `signex-cli` does, install the example, and run its
@@ -252,7 +331,7 @@ fn headless() {
 
     let request = CommandRequest::new(say_hello(), CommandArgs::none());
     let (outcome, task) = app.run_command_request(RequestSurface::Headless, request);
-    assert_eq!(outcome, RequestOutcome::Ran);
+    assert_eq!(outcome, RequestOutcome::ran());
     driver.settle(&mut app, task).expect("the request settled");
     assert_eq!(seen.lock().expect("seen").hellos, 2);
 }

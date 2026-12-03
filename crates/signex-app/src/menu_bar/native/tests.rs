@@ -442,3 +442,15 @@ fn a_new_language_changes_the_native_titles() {
     assert_eq!(en, titles_in("en-US"));
     assert_ne!(en, xa);
 }
+
+/// #2958: a launch's product name titles the macOS app menu.
+#[test]
+fn the_app_menu_is_titled_with_the_launch_product_name() {
+    let branded = signex_i18n::I18n::new(&signex_i18n::LanguagePref::Locale("en-US".to_owned()))
+        .with_brand_name("Acme EDA");
+    let ctx = MenuContext::default();
+    let menu = build(&menu_bar_model(&ctx), &branded, false);
+    assert_eq!(root_titles(&menu)[0], "Acme EDA");
+    // The default catalog keeps the Community title.
+    assert_eq!(root_titles(&built(&ctx))[0], APP_MENU_TITLE);
+}

@@ -256,9 +256,9 @@ fn replaced_keep<'a>(tokens: &ThemeTokens, i18n: &I18n) -> Element<'a, LibraryMe
     .spacing(SP.xs)
     .align_y(iced::Alignment::Center);
     crate::kit::tooltip::tooltip(
-        tokens,
         cell.boxed(),
         t!(i18n, ids::LIBRARY_CHANGE_COMPONENT_REPLACED_REASON),
+        tokens,
         iced::widget::tooltip::Position::Left,
     )
 }
@@ -335,7 +335,10 @@ fn table_row<'a>(
 }
 
 /// The connection warnings of the pin preview, in the warning ink; the data
-/// the swap replaces is in the table above.
+/// the swap replaces is in the table above. Each names its pins as pins
+/// ("Pin 2 …"), so a pin number never reads as a count (#3465). A dangling
+/// pin the pin mapping table already marks net dropped is left to the
+/// table and the Kept line.
 fn warnings<'a>(
     change: &ChangePreview,
     tokens: &ThemeTokens,
@@ -347,11 +350,20 @@ fn warnings<'a>(
     if let Some(unit) = preview.missing_unit {
         said.push(t!(i18n, ids::LIBRARY_CHANGE_COMPONENT_WARN_UNIT, "unit" => unit));
     }
+    let marked_dropped = |pin: &String| {
+        change
+            .pins
+            .iter()
+            .any(|row| row.old == *pin && signex_engine::net_dropped(&change.pins, row))
+    };
+    let dangling: Vec<String> = preview
+        .unmatched_connected
+        .iter()
+        .filter(|pin| !marked_dropped(pin))
+        .cloned()
+        .collect();
     for (pins, id) in [
-        (
-            &preview.unmatched_connected,
-            ids::LIBRARY_CHANGE_COMPONENT_WARN_DANGLING,
-        ),
+        (&dangling, ids::LIBRARY_CHANGE_COMPONENT_WARN_DANGLING),
         (
             &preview.moved_connected,
             ids::LIBRARY_CHANGE_COMPONENT_WARN_MOVED,
@@ -360,7 +372,12 @@ fn warnings<'a>(
         (&preview.carried, ids::LIBRARY_CHANGE_COMPONENT_WARN_CARRIED),
     ] {
         if !pins.is_empty() {
-            said.push(t!(i18n, id, "pins" => pins.join(", ")));
+            said.push(t!(
+                i18n,
+                id,
+                "pins" => pins.join(", "),
+                "count" => pins.len()
+            ));
         }
     }
     if let Some(reason) = &preview.refused {

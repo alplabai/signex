@@ -1,13 +1,14 @@
 //! The shell's toasts (#3350, mockup row 208): centred at the foot of the
 //! main window's canvas, the newest at the bottom, each saying what an edit
-//! did with its Undo. Only the cards take the pointer.
+//! did with its Undo, or with a link to where it can be changed (#3475).
+//! Only the cards take the pointer.
 
 use iced::widget::{Column, container};
 use iced::{Element, Length, Padding, Widget as _};
 use signex_i18n::{RenderTranslatable as _, ids, t};
 
 use super::scroll_guard;
-use crate::app::toast::{ShellToast, ToastAction, ToastCard, ToastMsg, ToastTone};
+use crate::app::toast::{ShellToast, ToastAction, ToastCard, ToastLink, ToastMsg, ToastTone};
 use crate::app::{Message, Signex, UiMsg};
 
 const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
@@ -55,21 +56,28 @@ impl Signex {
         Some(layer.boxed())
     }
 
-    /// One toast: the check, what was done, and Undo, greyed once its step
-    /// is no longer the newest.
+    /// One toast: the check, what was done, its "Change…" link when it has
+    /// one (#3475), and its Undo when it has one, greyed once its step is no
+    /// longer the newest.
     fn shell_toast(&self, toast: &ShellToast) -> Element<'_, Message> {
         let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = &self.ui_state.i18n;
-        let label = t!(i18n, ids::OVERLAY_TOAST_UNDO);
-        let undo = self
-            .toast_undo_is_live(&toast.undo)
-            .then(|| Message::Ui(UiMsg::Toast(ToastMsg::UndoPressed(toast.id))));
-        ToastCard::new(ToastTone::Done, toast.text.localized(i18n))
-            .action(ToastAction {
-                label,
-                on_press: undo,
-            })
-            .width(Length::Fit.max(MAX_WIDTH))
-            .view(tokens)
+        let toast_msg = |msg| Message::Ui(UiMsg::Toast(msg));
+        let mut card = ToastCard::new(ToastTone::Done, toast.text.localized(i18n));
+        if toast.opens.is_some() {
+            card = card.link(ToastLink {
+                label: t!(i18n, ids::OVERLAY_TOAST_CHANGE),
+                tip: t!(i18n, ids::OVERLAY_TOAST_CHANGE_TIP),
+                on_press: toast_msg(ToastMsg::LinkPressed(toast.id)),
+            });
+        }
+        if let Some(undo) = toast.undo.as_ref() {
+            let live = self.toast_undo_is_live(Some(undo));
+            card = card.action(ToastAction {
+                label: t!(i18n, ids::OVERLAY_TOAST_UNDO),
+                on_press: live.then(|| toast_msg(ToastMsg::UndoPressed(toast.id))),
+            });
+        }
+        card.width(Length::Fit.max(MAX_WIDTH)).view(tokens)
     }
 }

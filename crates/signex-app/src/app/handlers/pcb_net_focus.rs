@@ -69,6 +69,16 @@ impl Signex {
         snapshot
     }
 
+    /// The nets of a route being drawn on the board at `path`, in whichever
+    /// window it is drawn; empty while nothing is routed there. Length
+    /// Matching marks their members "routing" (#3462).
+    pub(crate) fn board_routing_nets(&self, path: &Path) -> Vec<u32> {
+        (self.interaction_state.pcb_tool.as_ref())
+            .filter(|session| session.path == path && session.is_routing())
+            .map(|session| self.tool_focus_nets(session))
+            .unwrap_or_default()
+    }
+
     /// The nets of a route being drawn, else the net a copper placement
     /// tool puts down; no net (0) is never in focus.
     fn tool_focus_nets(&self, session: &BoardToolSession) -> Vec<u32> {

@@ -9,12 +9,13 @@ use signex_i18n::{MessageId, UserText, ids, t};
 use signex_widgets::text;
 
 use super::page::heading;
-use super::{DrillPairRow, LayerStackFacts, SP, StackUnit, TS};
+use super::{DrillPairRow, LayerStackFacts, SP, StackUnit, TS, unit_label};
 use crate::panels::{PanelContext, PanelMsg};
 use crate::styles::{ti, tokens::resolve};
 
-/// The width of a table in body-text ems, scrolled sideways when narrower.
-const TABLE_EMS: f32 = 56.0;
+/// The width of a table in body-text ems, scrolled sideways when narrower:
+/// every equal column holds "Min drill (mil)" on one line.
+const TABLE_EMS: f32 = 66.0;
 
 /// A column's title; `true` when it names the length unit.
 type ColumnTitle = (MessageId, bool);
@@ -95,11 +96,10 @@ fn table<'a>(
 ) -> Element<'a, PanelMsg> {
     let muted = resolve(&ctx.tokens).ink3;
     let ink = ti(ctx.tokens.text);
-    let unit_name = unit.label(&ctx.i18n).into_string();
     let mut header: Row<Element<'a, PanelMsg>> = Row::new().spacing(SP.s);
     for &(id, has_unit) in columns {
         let title = if has_unit {
-            t!(ctx.i18n, id, "unit" => unit_name.clone())
+            unit_label(&ctx.i18n, id, unit)
         } else {
             t!(ctx.i18n, id)
         };

@@ -16,8 +16,25 @@ pub enum PanelMsg {
     SetUnit(Unit),
     RunErc,
     /// A Messages row's command link was pressed: the command and the
-    /// document it acts on (`messages_row::row_action`).
+    /// document it acts on (`messages_row::row_actions`).
     MessageLinkPressed(crate::diagnostics::MessageLink),
+    /// A missing-font notice's action on `document` for `family` (#3401).
+    MissingFontActed {
+        document: std::path::PathBuf,
+        family: String,
+        action: super::MissingFontAction,
+    },
+    /// The Font list's Add font file... and Manage project fonts... (#3401).
+    ProjectFontAddRequested,
+    ProjectFontsManageRequested,
+    /// The Font list's Add <family> to project for the installed family it
+    /// shows: that family's own files are copied in (#3401).
+    ProjectFontAddInstalledRequested {
+        family: String,
+    },
+    /// The Font list's Add installed font...: the picker of this machine's
+    /// font families (#3401 Q13).
+    InstalledFontPickerRequested,
     /// A Properties action button was pressed: the catalog command it runs
     /// (a sheet symbol's Open Sheet, Create Sheet…).
     CommandButtonPressed(&'static str),
@@ -62,7 +79,7 @@ pub enum PanelMsg {
     /// pad. String-typed so the user can erase / type freely.
     FpEditorSetNextPadRotation(String),
     /// v0.16.6 — Properties-panel rotation input for the SELECTED
-    /// pad in Pads mode. Mutates `state.pads[idx].rotation_deg`
+    /// pad in Pads mode. Mutates `content.pads[idx].rotation_deg`
     /// directly + dirty-marks the tab.
     FpEditorSetSelectedPadRotation {
         idx: usize,
@@ -98,7 +115,7 @@ pub enum PanelMsg {
     FpEditorToggleNextPadTestpointBottomFab(bool),
     /// v0.20 — Altium-parity Pad Properties / Pad Stack / Pad Features
     /// editing for the SELECTED pad. Each handler mutates
-    /// `state.pads[idx]` (and dirty-marks the editor + syncs the
+    /// `content.pads[idx]` (and dirty-marks the editor + syncs the
     /// primitive). String-typed numeric inputs preserve the
     /// per-field typing buffer behaviour.
     FpEditorSetSelectedPadDesignator {
@@ -477,15 +494,13 @@ pub enum PanelMsg {
         id: signex_sketch::id::SketchEntityId,
         value: signex_sketch::attr::PocketSide,
     },
-    /// A Pattern sub-form field edit on array `array_id`; the bake
-    /// re-expands.
+    /// A Pattern sub-form field edit on array `array_id`; the bake re-expands.
     FpEditorEditArrayParam {
         array_id: signex_sketch::array::ArrayId,
         field: ArrayParamField,
         value: String,
     },
-    /// An array's numbering scheme, keeping its inner fields where they
-    /// carry over.
+    /// An array's numbering scheme, keeping its inner fields where they carry over.
     FpEditorSetArrayNumberingScheme {
         array_id: signex_sketch::array::ArrayId,
         scheme: NumberingSchemeKindUi,

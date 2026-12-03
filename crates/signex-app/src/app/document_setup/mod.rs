@@ -5,6 +5,7 @@
 //! nothing. Design: `docs/PROJECT_SETUP.md`, "New PCB and New Schematic".
 
 mod command;
+mod template_sheet;
 #[cfg(test)]
 mod tests;
 mod update;
@@ -137,8 +138,22 @@ pub enum DocumentSetupMsg {
     /// The summary row's "Use another profile..." unfolded the cards, or
     /// "Keep project setup" folded them and took the project's setup back.
     OtherProfileToggled,
-    /// New Schematic from template's listing landed or a card was picked.
+    /// New Schematic from template's listing landed, a card was picked, the
+    /// search changed or Save current as template… was pressed.
     Template(TemplatePickerMsg),
+    /// New Schematic from template's sheet was made off the update thread
+    /// (#3456); it opens unsaved.
+    TemplateSheetMade {
+        project: ProjectId,
+        result: Result<
+            (
+                std::path::PathBuf,
+                std::sync::Arc<signex_types::schematic::SchematicSheet>,
+            ),
+            String,
+        >,
+        designators: Option<DesignatorStandard>,
+    },
     SubmitRequested,
     CancelRequested,
 }

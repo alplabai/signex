@@ -69,7 +69,7 @@ fn board() -> PcbBoard {
     .unwrap()
 }
 
-fn app_with_board(dir: &Path) -> (Signex, PathBuf) {
+pub(super) fn app_with_board(dir: &Path) -> (Signex, PathBuf) {
     let mut app = app_workspace(&dir.to_string_lossy(), &[]);
     // The grid step is typed in the panel's unit.
     app.ui_state.unit = signex_types::coord::Unit::Mm;
@@ -78,7 +78,7 @@ fn app_with_board(dir: &Path) -> (Signex, PathBuf) {
     (app, path)
 }
 
-fn panel(app: &mut Signex, msg: PcbBoardMsg) {
+pub(super) fn panel(app: &mut Signex, msg: PcbBoardMsg) {
     let _ = app.update(Message::Dock(DockMessage::Panel(PanelMsg::PcbBoard(msg))));
 }
 

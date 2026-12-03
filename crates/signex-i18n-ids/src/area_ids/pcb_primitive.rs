@@ -467,6 +467,28 @@ define_ids! {
     LENGTH_MATCHING_NO_BOARD = "length-matching-no-board";
     LENGTH_MATCHING_NO_MATCH = "length-matching-no-match";
     LENGTH_MATCHING_EDIT = "length-matching-edit";
+    // #3462: rule box, columns, callouts, drag, delete confirm, panel.
+    LENGTH_MATCHING_PANEL_FILTER_ALL = "length-matching-panel-filter-all";
+    LENGTH_MATCHING_PANEL_FILTER_OUT = "length-matching-panel-filter-out";
+    LENGTH_MATCHING_PANEL_FOOTER = "length-matching-panel-footer";
+    LENGTH_MATCHING_ROUTING = "length-matching-routing";
+    LENGTH_MATCHING_RULE_TAG = "length-matching-rule-tag";
+    LENGTH_MATCHING_OPEN_IN_RULES = "length-matching-open-in-rules";
+    LENGTH_MATCHING_MM_PLUS_MINUS = "length-matching-mm-plus-minus";
+    LENGTH_MATCHING_MM = "length-matching-mm";
+    LENGTH_MATCHING_COLUMN_MEMBER = "length-matching-column-member";
+    LENGTH_MATCHING_COLUMN_LENGTH = "length-matching-column-length";
+    LENGTH_MATCHING_COLUMN_DELTA = "length-matching-column-delta";
+    LENGTH_MATCHING_STATUS_OK = "length-matching-status-ok";
+    LENGTH_MATCHING_OVER_HELP = "length-matching-over-help";
+    LENGTH_MATCHING_SHORT_HELP = "length-matching-short-help";
+    LENGTH_MATCHING_SHOW_ON_BOARD = "length-matching-show-on-board";
+    LENGTH_MATCHING_DRAG_HINT = "length-matching-drag-hint";
+    LENGTH_MATCHING_DELETE_TITLE = "length-matching-delete-title";
+    LENGTH_MATCHING_DELETE_BODY = "length-matching-delete-body";
+    LENGTH_MATCHING_DELETE_RULE = "length-matching-delete-rule";
+    LENGTH_MATCHING_DELETE_NO_RULE = "length-matching-delete-no-rule";
+    LENGTH_MATCHING_CANCEL = "length-matching-cancel";
     // #3380: Fill Mode None, the pour's Shelve state.
     PCB_PRIM_POUR_FILL_NONE = "pcb-prim-pour-fill-none";
     // #2581: a track's Tented Top / Bottom.

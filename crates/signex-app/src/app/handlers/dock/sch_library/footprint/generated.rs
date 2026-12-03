@@ -242,7 +242,7 @@ mod tests {
 
     #[test]
     fn a_pad_write_back_rebakes_the_strokes() {
-        use crate::library::editor::footprint::FootprintContent;
+        use crate::app::FootprintContent;
         let path = PathBuf::from("generated-pad.snxfpt");
         let mut app = app_on_a_part(&path);
         app.handle_fp_editor_generated_feature(&Edit::SilkOutlineToggled);

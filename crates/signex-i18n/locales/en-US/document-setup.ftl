@@ -154,14 +154,15 @@ setup-summary-keep = Keep project setup
 setup-start-from = Start from
 setup-start-profile = Profile
 setup-start-template = Template
-setup-start-caption = A template brings a saved project's settings and its first sheet's frame; a profile brings the setup only.
+setup-start-caption = A template brings sheets, a board and the setup; a profile brings the setup only.
 
 # Group headings of the template cards.
 setup-templates-built-in = Built-in
 setup-templates-this-project = This project
 setup-templates-library = Library templates
 
-# Caption at the right of the Library templates heading.
+# Caption at the right of the Library templates heading: the open
+# libraries' templates, with the user's own library folder.
 setup-templates-library-caption = from the open libraries
 
 # A group while the template folders are read.
@@ -172,6 +173,10 @@ setup-templates-none-project = No project templates in the open libraries
 setup-templates-none-sheet-here = No sheet templates in this project
 setup-templates-none-sheet-library = No sheet templates in the open libraries
 
+# Placeholder of the search field above the groups; it keeps the cards
+# whose name holds the text.
+setup-templates-search = Search templates
+
 # Under the cards when a template folder could not be read; $why says which and why.
 setup-templates-unreadable = Some templates could not be read: { $why }
 
@@ -181,9 +186,30 @@ setup-template-blank-project-sub = one blank sheet · the default setup
 setup-template-blank-sheet = Blank sheet
 setup-template-blank-sheet-sub = project sheet setup
 
-# Captions of a saved template's card.
-setup-template-project-sub = settings and first sheet frame
-setup-template-sheet-sub = frame, title block and sheet parameters
+# Captions of a saved template's card whose file could not be read.
+setup-template-project-sub = sheets, board and setup
+setup-template-sheet-sub = frame and circuit
+
+# Caption of a project template's card: the sheets and board it brings.
+setup-template-project-files = { $sheets ->
+    [one] 1 sheet
+   *[other] { $sheets } sheets
+} · { $boards ->
+    [0] no board
+    [one] 1 board
+   *[other] { $boards } boards
+}
+# Caption of a sheet template's card: its parts.
+setup-template-sheet-parts = { $parts ->
+    [one] 1 part
+   *[other] { $parts } parts
+}
+# A card's caption when the template comes from an open library, named.
+setup-template-from-library = { $caption } · from { $library }
+# In the preview, the paper of the sheet the template starts at.
+setup-template-paper = { $paper } paper
+# In a sheet template's preview: how its parts are numbered.
+setup-template-designators-continue = Designators continue from the next free number
 
 # Heading of the template preview column.
 setup-template-preview = Preview
@@ -194,8 +220,23 @@ setup-template-kind-project = Project template
 setup-template-kind-library = Library template
 
 # Notes under the preview.
-setup-template-note-project = The new project takes the template's settings, and its first sheet takes the template's frame. Nothing is written until you click Create project.
-setup-template-note-sheet = Create asks where to save the sheet, then writes it with the template's frame.
+setup-template-note-project = Files are copied into the new project folder and the board is named after the project. Nothing is written until you click Create project.
+setup-template-note-sheet = The sheet opens unsaved, as a new board does.
 
 # Title of Add New ▸ Schematic from template...
 setup-sheet-template-title = New Schematic from template
+# Its Create button: the sheet opens unsaved, no file dialog follows.
+setup-create-sheet-from-template = Create schematic
+
+# At the left of both template footers: New Project saves the project in
+# view as a project template of your library, the sheet picker the sheet in
+# view as a sheet template of the project.
+setup-template-save-current = Save current as template…
+# Messages after it: $name is the template's name, $why why it was not saved.
+setup-template-saved = Saved the template { $name }.
+setup-template-save-failed = The template was not saved: { $why }
+
+# Messages after Create in New Schematic from template.
+setup-template-sheet-opened = { $sheet } was made from the template and opened unsaved.
+setup-template-sheet-taken = { $sheet } is already open
+setup-template-sheet-failed = New Schematic from template: { $why }

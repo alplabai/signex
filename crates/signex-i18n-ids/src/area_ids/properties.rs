@@ -633,4 +633,11 @@ define_ids! {
     PROPERTIES_NOTE_TYPST = "properties-note-typst";
     PROPERTIES_NOTE_TYPST_RELEASE = "properties-note-typst-release";
     PROPERTIES_NOTE_RERENDER = "properties-note-rerender";
+    // #3401
+    PROPERTIES_FONT_ADD_TO_PROJECT = "properties-font-add-to-project";
+    PROPERTIES_FONT_MANAGE = "properties-font-manage";
+    // #3401 Q3
+    PROPERTIES_FONT_ADD_INSTALLED = "properties-font-add-installed";
+    // #3401 Q13
+    PROPERTIES_FONT_ADD_INSTALLED_FONT = "properties-font-add-installed-font";
 }

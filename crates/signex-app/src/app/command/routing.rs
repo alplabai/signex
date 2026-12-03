@@ -43,6 +43,12 @@ pub(super) fn erc_dialog_step(command: &AppCommandId) -> Option<Message> {
     }
 }
 
+/// The commands the ERC dialog steps through the rule history, never the
+/// sheet: the only edits it takes under a full-window surface (#3175).
+pub(crate) fn steps_the_erc_rule_history(command: &AppCommandId) -> bool {
+    erc_dialog_step(command).is_some()
+}
+
 /// Close Document follows the window the stroke came from (#1787).
 pub(super) fn closes_in_its_window(command: &AppCommandId) -> bool {
     command.as_str() == "close_active_document"

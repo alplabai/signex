@@ -172,8 +172,7 @@ impl Signex {
             }
             M::StartFromPicked(start_from) => self.pick_new_project_start(start_from),
             M::Template(msg) => {
-                self.with_new_project(|s| s.templates.apply(msg));
-                Task::none()
+                self.template_picker_message(crate::app::design_reuse::PickerOwner::NewProject, msg)
             }
             M::Preview(preview) => match self.ui_state.new_project.as_mut() {
                 Some(state) => state

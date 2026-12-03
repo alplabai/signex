@@ -280,6 +280,20 @@ fn document_info_reports_history_after_an_edit() {
     assert_eq!(info["dirty"], true);
 }
 
+#[test]
+fn document_info_reports_a_revision_that_grows_with_an_edit() {
+    let mut app = app_with(&[("a.snxsch", SHEET)]);
+    let document = format!("document={}", uid(SHEET));
+    let before = answer(&mut app, "document_info", &[&document])["revision"]
+        .as_u64()
+        .expect("a loaded sheet has a revision");
+    paint_wire_a(&mut app);
+    let after = answer(&mut app, "document_info", &[&document])["revision"]
+        .as_u64()
+        .expect("still has a revision");
+    assert!(after > before, "{before} -> {after}");
+}
+
 fn element(found: &Value) -> &Value {
     assert_eq!(found["found"], true, "{found}");
     assert_eq!(found["what"], "element");

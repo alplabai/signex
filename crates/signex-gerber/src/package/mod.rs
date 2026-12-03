@@ -99,4 +99,34 @@ impl Package {
             .flat_map(|layer| layer.image.objects.iter())
             .any(|object| object.attributes.net.is_some())
     }
+
+    /// The X2 pin of the copper pad flashed under `at`, if any. A drill hit
+    /// carries no pin, so a hole is named by the pad it is drilled through.
+    pub fn pin_at(&self, at: pcb_geom::PointNm) -> Option<&(String, String)> {
+        self.layers
+            .iter()
+            .filter(|layer| layer.function.as_ref().is_some_and(FileFunction::is_copper))
+            .flat_map(|layer| layer.image.objects.iter())
+            .filter(|object| matches!(object.kind, crate::ObjectKind::Flash { .. }))
+            .filter(|object| object.shapes.iter().any(|shape| shape.contains(at, 0)))
+            .find_map(|object| object.attributes.pin.as_ref())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{assemble, read_file};
+
+    #[test]
+    fn a_point_on_a_pinned_copper_pad_is_named_by_its_pin() {
+        let copper = "%FSLAX46Y46*%\n%MOMM*%\n%TF.FileFunction,Copper,L1,Top*%\n\
+                      %ADD10C,1.000000*%\nD10*\n%TO.P,J1,1*%\nX0Y0D03*\n%TD*%\n\
+                      X5000000Y0D03*\nM02*\n";
+        let package = assemble(vec![read_file("p-L1.gbr", copper.as_bytes())]);
+        let pin = package.pin_at(pcb_geom::PointNm::new(100_000, 0));
+        assert_eq!(pin, Some(&("J1".to_string(), "1".to_string())));
+        // A pad with no pin, and a point on no pad, name nothing.
+        assert_eq!(package.pin_at(pcb_geom::PointNm::new(5_000_000, 0)), None);
+        assert_eq!(package.pin_at(pcb_geom::PointNm::new(2_500_000, 0)), None);
+    }
 }

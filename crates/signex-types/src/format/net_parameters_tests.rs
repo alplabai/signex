@@ -75,7 +75,7 @@ fn a_sheet_without_net_parameters_keeps_its_token_and_bytes() {
 #[test]
 fn a_1_10_build_opens_1_11_read_only() {
     let older = FormatVersion {
-        current: "snxsch/1.10",
+        current: SNXSCH_FORMAT_DIRECTIVE_DISPLAY,
         readable: &[
             "snxsch/1",
             SNXSCH_FORMAT_V1,
@@ -87,7 +87,7 @@ fn a_1_10_build_opens_1_11_read_only() {
             SNXSCH_FORMAT_EXPLICIT_NO_FILL,
             SNXSCH_FORMAT_BLANKET_POURS,
             SNXSCH_FORMAT_PIN_INSIDE_MARKS,
-            "snxsch/1.10",
+            SNXSCH_FORMAT_DIRECTIVE_DISPLAY,
         ],
         newer_minor: NewerMinor::ReadOnly,
         missing: MissingToken::Refused,
@@ -133,6 +133,55 @@ fn net_parameters_take_the_token_over_content_that_needs_a_lower_one() {
         sch_token::snxsch_token_for(&sheet, true),
         SNXSCH_FORMAT_PROJECT_BODIES
     );
+}
+
+/// The ladder's top rungs: net parameters and a non-Box directive Display
+/// together write 1.11 (1.11 is 1.10 plus net parameters), on both token
+/// paths; taking the parameters away leaves the Display's 1.10. Both tokens
+/// open for editing in this build.
+#[test]
+fn net_parameters_with_a_directive_display_write_1_11() {
+    use crate::schematic::{DirectiveDisplay, NetRules, SchDirective};
+    let mut sheet = sheet_with_parameters();
+    let mut directive = SchDirective::NetParameters {
+        uuid: Uuid::from_u128(8),
+        position: Point::new(2.54, 2.54),
+        net_class: None,
+        diff_pair_class: None,
+        rules: NetRules::default(),
+        show_on_flag: false,
+        display: Default::default(),
+    };
+    directive.set_display(DirectiveDisplay::Tag);
+    sheet.directives = vec![directive];
+    let text = save(&sheet);
+    assert!(
+        starts_with_token(&text, SNXSCH_FORMAT_NET_PARAMETERS),
+        "{text}"
+    );
+    for refs_only in [false, true] {
+        assert_eq!(
+            sch_token::snxsch_token_for(&sheet, refs_only),
+            SNXSCH_FORMAT_NET_PARAMETERS,
+            "refs_only {refs_only}"
+        );
+    }
+    let again = load(&text);
+    assert_eq!(again.net_parameters, sheet.net_parameters);
+    assert_eq!(again.directives, sheet.directives);
+
+    sheet.net_parameters.clear();
+    assert!(
+        starts_with_token(&save(&sheet), SNXSCH_FORMAT_DIRECTIVE_DISPLAY),
+        "display only: 1.10"
+    );
+    for token in [
+        SNXSCH_FORMAT_DIRECTIVE_DISPLAY,
+        SNXSCH_FORMAT_NET_PARAMETERS,
+    ] {
+        assert!(!SNXSCH_VERSION.is_newer_minor(token), "{token}");
+        assert!(SNXSCH_VERSION.read(Some(token)).is_ok(), "{token}");
+    }
 }
 
 /// Other sheet extras do not disturb the table.

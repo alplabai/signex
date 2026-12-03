@@ -18,6 +18,9 @@ use crate::app::gerber_viewer::view::{Look, layers};
 use crate::styles::tokens::resolve;
 use crate::styles::{PillTone, ti};
 
+/// The Result column's width, in body-text ems: the mockup's 62 px.
+const RESULT_EMS: f32 = 62.0 / 12.0;
+
 /// The table, with the open picker under its row.
 pub fn view<'a>(
     look: Look<'a>,
@@ -41,7 +44,8 @@ pub fn view<'a>(
         .color(ink),
     ]
     .align_y(Alignment::Center);
-    let mut table: Column<Element<'a, GerberViewerMsg>> = column![heading].spacing(SP.xs);
+    let mut table: Column<Element<'a, GerberViewerMsg>> =
+        column![heading, headers(look)].spacing(SP.xs);
     for layer in 0..total {
         table = table.push(match_row(look, open, compare, layer));
         if compare.picking == Some(layer) {
@@ -74,26 +78,68 @@ fn match_row<'a>(
             .boxed(),
     };
     let (words, tone) = result(look, compare, layer, board.is_some());
-    let pill = container(text(words).size(TS.caption))
-        .padding([0.0, SP.xs])
-        .style(crate::styles::pill(look.tokens, tone));
-    let mut line = row![
-        text(UserText::new(file.clone()))
-            .size(TS.dense)
-            .color(ink)
-            .width(Length::FillPortion(5)),
-        container(board_cell).width(Length::FillPortion(4)),
-    ]
-    .spacing(SP.s)
-    .align_y(Alignment::Center);
+    let pill = container(
+        text(words)
+            .size(TS.caption)
+            .wrapping(iced::widget::text::Wrapping::None),
+    )
+    .padding([0.0, SP.xs])
+    .style(crate::styles::pill(look.tokens, tone));
+    let mut board_line = row![board_cell].spacing(SP.xs).align_y(Alignment::Center);
     if board.is_none() || by_hand {
-        line = line.push(link(
+        board_line = board_line.push(link(
             look,
             ids::GERBER_COMPARE_MATCH_CHANGE,
             CompareMsg::MatchPickerToggled(layer),
         ));
     }
-    line.push(pill.boxed()).boxed()
+    // One line per file: a long name ends in an ellipsis, not a wrap.
+    let (file_width, board_width, result_width) = columns();
+    row![
+        text(UserText::new(file.clone()))
+            .size(TS.dense)
+            .color(ink)
+            .wrapping(iced::widget::text::Wrapping::None)
+            .ellipsis(iced::widget::text::Ellipsis::End)
+            .width(file_width),
+        container(board_line).width(board_width),
+        container(pill).width(result_width),
+    ]
+    .spacing(SP.s)
+    .align_y(Alignment::Center)
+    .boxed()
+}
+
+/// The table's widths: the file, the board layer and the result's pill
+/// (the mockup's 46 %, the rest, and 62 px at the 12 px body).
+fn columns() -> (Length, Length, Length) {
+    (
+        Length::FillPortion(46),
+        Length::FillPortion(54),
+        Length::Fixed(TS.body * RESULT_EMS),
+    )
+}
+
+/// File / Board layer / Result over the rows.
+fn headers<'a>(look: Look<'a>) -> Element<'a, GerberViewerMsg> {
+    let ink = resolve(look.tokens).ink3;
+    let (file_width, board_width, result_width) = columns();
+    row![
+        text(look.t(ids::GERBER_COMPARE_ROW_FILE))
+            .size(TS.caption)
+            .color(ink)
+            .width(file_width),
+        text(look.t(ids::GERBER_COMPARE_ROW_BOARD_LAYER))
+            .size(TS.caption)
+            .color(ink)
+            .width(board_width),
+        text(look.t(ids::GERBER_COMPARE_ROW_RESULT))
+            .size(TS.caption)
+            .color(ink)
+            .width(result_width),
+    ]
+    .spacing(SP.s)
+    .boxed()
 }
 
 /// "1", "same" or "drawing", with the tone that goes with it.

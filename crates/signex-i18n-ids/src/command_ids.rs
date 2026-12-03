@@ -625,6 +625,8 @@ define_ids! {
         CMD_MENU_FLIP_BOARD_VIEW = "cmd-menu-flip-board-view";
         CMD_NEW_PCB_DOCUMENT = "cmd-new-pcb-document";
         CMD_MENU_NEW_PCB_DOCUMENT = "cmd-menu-new-pcb-document";
+        CMD_NEW_PCB_WITH_DIFFERENT_SETUP = "cmd-new-pcb-with-different-setup";
+        CMD_MENU_NEW_PCB_WITH_DIFFERENT_SETUP = "cmd-menu-new-pcb-with-different-setup";
         CMD_NEW_SCHEMATIC_SHEET = "cmd-new-schematic-sheet";
         CMD_MENU_NEW_SCHEMATIC_SHEET = "cmd-menu-new-schematic-sheet";
         CMD_BOARD_SKETCH = "cmd-board-sketch";

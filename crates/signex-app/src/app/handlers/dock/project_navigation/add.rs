@@ -279,8 +279,12 @@ impl Signex {
         // job lands. The setup dialog's sheet values win over the project's;
         // its designator standard is applied when the write lands (#2232).
         let designators = choice.as_ref().and_then(|c| c.designators);
-        // A sheet template (#1283) is read by the write, off this thread.
+        // A sheet template (#1283) is read by the write, off this thread; its
+        // parts number on from the project's designators (#3456).
         let template = choice.as_ref().and_then(|c| c.template.clone());
+        let numbers = template
+            .as_ref()
+            .and_then(|_| self.project_designators(project_id));
         let sheet_defaults = match choice {
             Some(choice) => Some(choice.sheet),
             None => self
@@ -293,13 +297,14 @@ impl Signex {
                 let path = path.clone();
                 async move {
                     add_io::on_blocking_pool(move || {
+                        let mut counters = numbers.map(|n| n.counters()).unwrap_or_default();
                         add_io::create_sheet_with_entry(
                             &path,
                             &project_path,
                             &entry,
                             fold,
                             sheet_defaults.as_ref(),
-                            template.as_deref(),
+                            template.as_deref().map(|file| (file, &mut counters)),
                         )
                     })
                     .await
@@ -318,7 +323,7 @@ impl Signex {
 
     /// Set the project's designator standard to `standard` when it differs,
     /// as a Project Options edit would (dirty, undoable).
-    fn apply_sheet_designators(
+    pub(crate) fn apply_sheet_designators(
         &mut self,
         project_id: ProjectId,
         standard: signex_types::designator::DesignatorStandard,
@@ -678,7 +683,7 @@ impl Signex {
     /// inserted (the caller flips the project dirty bit on `true`).
     /// Files already referenced are skipped — re-adding the same file
     /// is a no-op rather than a duplicate row.
-    fn register_project_file(
+    pub(crate) fn register_project_file(
         &mut self,
         project_id: ProjectId,
         file_path: &std::path::Path,

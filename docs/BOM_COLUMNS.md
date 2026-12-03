@@ -10,10 +10,18 @@ line's fields and the project variables, evaluated with the one expression
 engine (`signex-expr`, see `docs/architecture/signex-expr.md`):
 
 ```text
-Power   = VCC^2 / Value
-Cost    = Quantity * UnitPrice
-Half    = Rated / 2
+Power   = {VCC}^2 / {Value}
+Cost    = {Quantity} * {UnitPrice}
+Half    = {Rated Power} / 2
 ```
+
+A field is written in braces, as the BOM dialog inserts it (#3463). A braced
+field may hold any text but `{` and `}`, so a user field with a space in its
+name is read too, and `{pi}` reads a field named `pi`, not the constant. A
+bare name (`= VCC^2 / Value`) is still read the same way, so an expression
+saved before braces keeps its meaning; the two may be mixed. The saved text
+is the expression as typed; nothing is rewritten. An unmatched or empty
+brace is refused, as an expression that does not parse is.
 
 A name in the expression is looked up in this order, the first that knows it
 wins; a name matches exactly, then ignoring ASCII case:
@@ -109,7 +117,7 @@ These are the implementation's choices, open for the maintainer to confirm
 The Columns tab of the BOM dialog (#3164) adds a computed column with
 Add computed column…: an inline form with a Name, an Expression (the leading
 `=` may be left out), an Insert field list of the first line's fields and
-values, and a preview of the first line that lists each line whose cell
+values (a click adds `{Field}` at the end), and a preview of the first line that lists each line whose cell
 cannot be worked out, with the reason. A computed column is listed with an
 `fx` tag that opens it for editing; its row menu removes it. An unticked
 computed column stays listed until it is removed.
@@ -117,4 +125,14 @@ computed column stays listed until it is removed.
 The footer's Template menu names the template in use and offers Load…
 (replaces the columns, after a confirm when the ticked columns differ from
 the template in use), Save as… (writes the ticked columns) and Reset to the
-default columns. Decisions: `docs/DECISIONS.md`, 2026-12-01, #3164.
+default columns. Decisions: `docs/DECISIONS.md`, 2026-12-01, #3164, and
+2026-12-02, #3463 (fields in braces).
+
+The General tab's Prices section has a Boards field (#3463): Buy Qty and
+Ext. Price, and so the footer total and a computed column's `BuyQty` and
+`ExtendedPrice`, are priced for that many boards, each line buying its
+fitted quantity times the boards; Qty stays per board. The quantity is kept
+per project in the user's `prefs.json` (key `bom_boards`, one entry per
+project file), so the dialog opened again for the project prices the same
+build. The project file does not carry it; 1 is not stored and a loose
+sheet keeps nothing.

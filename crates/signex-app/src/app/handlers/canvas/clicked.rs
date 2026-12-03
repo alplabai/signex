@@ -299,10 +299,11 @@ impl Signex {
                     .as_ref()
                     .map(|pp| pp.label_text.clone())
                     .unwrap_or_else(|| "Text".to_string());
-                if self.place_text_at(
+                let note = self.text_note_from_form(
                     signex_types::schematic::Point::new(wx, wy),
                     note_text.clone(),
-                ) {
+                );
+                if self.place_text_note(note) {
                     self.text_note_placed(&note_text);
                 }
                 self.interaction_state.current_tool = Tool::Select;

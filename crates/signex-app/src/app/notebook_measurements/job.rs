@@ -24,10 +24,11 @@ use signex_notebook::{
     DEFAULT_NOTEBOOK_FILE, LoadProblem, LoadProblemKind, NOTEBOOK_DIR, NotebookFile,
     NotebookSources, Reference,
 };
-use signex_types::atomic_io::{atomic_write, atomic_write_existing_dir};
+use signex_types::atomic_io::atomic_write;
 
 use super::design::DesignInputs;
 use crate::app::agent::WaitingCommand;
+use crate::app::document_ids::{Landing, write_file_in};
 use crate::app::notebook_project::{because, read_notebook_file};
 use crate::app::state::ProjectId;
 
@@ -285,8 +286,13 @@ fn write_or_hand(
             let target = place.folder.join(file);
             crate::app::notebook_project::confined_write(place.confine, &target)
                 .map_err(because)?;
-            atomic_write_existing_dir(&target, text.as_bytes())
-                .map_err(|e| because(format!("{NOTEBOOK_DIR}/{file} was not written: {e}")))?;
+            write_file_in(
+                place.confine,
+                &target,
+                text.as_bytes(),
+                Landing::ReplaceInExistingFolder,
+            )
+            .map_err(|e| because(format!("{NOTEBOOK_DIR}/{file} was not written: {e}")))?;
             Ok(None)
         }
     }
@@ -343,6 +349,28 @@ struct NotebookPlace<'a> {
     confine: Option<&'a Path>,
 }
 
+/// The bytes of the file `from` to attach. Confined, only a regular file
+/// within the headless cap, decided on the opened handle, so a FIFO swapped
+/// in after the check cannot hang the run (#3080, #3443).
+fn read_attached(from: &Path, confined: bool) -> Result<Vec<u8>, Translatable> {
+    use crate::app::state::untrusted_file::{UntrustedRead, read_regular_file};
+    let shown = from.display();
+    if !confined {
+        return std::fs::read(from).map_err(|e| because(format!("{shown} cannot be read: {e}")));
+    }
+    crate::app::document_ids::readable_file(from).map_err(because)?;
+    let cap = crate::headless::MAX_FILE_BYTES;
+    read_regular_file(from, cap).map_err(|refused| match refused {
+        UntrustedRead::Io(e) => because(format!("{shown} cannot be read: {e}")),
+        UntrustedRead::NotARegularFile => because(format!(
+            "{shown} is not a regular file; a headless run does not read it"
+        )),
+        UntrustedRead::TooLarge { .. } => because(format!(
+            "{shown} is larger than {cap} bytes; a headless run does not read it"
+        )),
+    })
+}
+
 /// Copy `from` into the attachments folder and add its figure at the end
 /// of the notebook file (or hand that to the tab). A headless or agent copy
 /// is refused when it would land outside the project, a linked
@@ -366,11 +394,7 @@ fn attach(
             from.display()
         ))
     })?;
-    if place.confine.is_some() {
-        crate::app::document_ids::readable_file(from).map_err(because)?;
-    }
-    let bytes = std::fs::read(from)
-        .map_err(|e| because(format!("{} cannot be read: {e}", from.display())))?;
+    let bytes = read_attached(from, place.confine.is_some())?;
     let main = editable(sources, DEFAULT_NOTEBOOK_FILE)?;
     let call = attachment_call(copy.file(), caption, targets, sources.design_values());
     let target = folder.join(&copy.to);
@@ -381,7 +405,7 @@ fn attach(
         crate::app::notebook_project::confined_write(place.confine, &main).map_err(because)?;
     }
     crate::app::notebook_project::confined_write(place.confine, &target).map_err(because)?;
-    atomic_write(&target, &bytes)
+    write_file_in(place.confine, &target, &bytes, Landing::Replace)
         .map_err(|e| because(format!("{NOTEBOOK_DIR}/{} was not written: {e}", copy.to)))?;
     let edit = TabEdit::Append { call: call.clone() };
     let handed = write_or_hand(

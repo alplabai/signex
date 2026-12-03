@@ -675,4 +675,57 @@ mod tests {
         );
         assert!(!shown.iter().any(|t| t.starts_with("Not set yet")));
     }
+
+    /// #3459 (mockup row 105): every column title of the Stack table and of
+    /// the Via Types / Drill Pairs tables is drawn on one line in every unit,
+    /// the bracketed unit whole ("Thickness (mm)", not "Thickness (mm" / ")").
+    #[test]
+    fn every_column_title_stays_on_one_line() {
+        for (unit, name) in StackUnit::ALL.into_iter().zip(["mm", "µm", "mil"]) {
+            let stack_titles = vec![
+                "Name".to_string(),
+                "Type".into(),
+                "Material".into(),
+                format!("Thickness ({name})"),
+                "Weight (oz)".into(),
+                "Drill pairs".into(),
+            ];
+            let drill_titles = vec![
+                "Name".to_string(),
+                "Kind".into(),
+                format!("Depth ({name})"),
+                format!("Min drill ({name})"),
+                "Aspect ratio".into(),
+                "Drill pair".into(),
+                format!("Drill ({name})"),
+                format!("Finished hole ({name})"),
+                format!("Pad ({name})"),
+                "Protection (IPC-4761)".into(),
+            ];
+            for (tab, titles) in [
+                (StackSubTab::Stack, stack_titles),
+                (StackSubTab::Drills, drill_titles),
+            ] {
+                let ctx = context(LayerStackFacts { unit, ..on(tab) });
+                let laid = lay_out_texts(view(&ctx), WINDOW);
+                let line = laid
+                    .iter()
+                    .find(|t| t.text == "Name")
+                    .unwrap_or_else(|| panic!("{tab:?}: no Name title: {laid:#?}"))
+                    .bounds
+                    .height;
+                for title in &titles {
+                    let drawn: Vec<_> = laid.iter().filter(|t| &t.text == title).collect();
+                    assert!(!drawn.is_empty(), "{unit:?} {tab:?}: {title} is not drawn");
+                    for t in drawn {
+                        assert!(
+                            t.bounds.height <= line + 0.5,
+                            "{unit:?} {tab:?}: {title} wraps to {:?}",
+                            t.bounds
+                        );
+                    }
+                }
+            }
+        }
+    }
 }

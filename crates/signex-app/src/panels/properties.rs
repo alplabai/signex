@@ -70,7 +70,18 @@ impl DrawingFieldId {
 pub use crate::kit::metrics::{
     PROPERTY_CONTROL_PORTION, PROPERTY_LABEL_COLUMN, PROPERTY_LABEL_WIDTH,
 };
-pub const PROPERTY_ROW_PAD_X: u16 = 6;
+/// The Properties page's side inset (#3473: 13 px at the 12 px body), where
+/// the page heading, the section headers and the row labels start, and as
+/// far again from the scrollbar's room at the right. The pane scroller keeps
+/// it ([`crate::kit::metrics::PANEL_SIDE_INSET`], K0), so nothing inside the
+/// page pads by it again.
+pub const PROPERTY_PAGE_INSET: f32 = crate::kit::metrics::PANEL_SIDE_INSET;
+/// Side padding of a property row inside the page: none, as the pane
+/// scroller keeps [`PROPERTY_PAGE_INSET`] on both sides; labels line up under
+/// the page heading and the section headers. The default side dock is wide
+/// enough for an X / Y pair inside that inset (`DEFAULT_RIGHT_DOCK_WIDTH`,
+/// mockup rows 43, 95 and 98).
+pub const PROPERTY_ROW_PAD_X: u16 = 0;
 /// Gap between a property row's label and its field.
 pub const PROPERTY_ROW_GAP: f32 = 6.0;
 

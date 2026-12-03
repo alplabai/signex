@@ -71,6 +71,9 @@ pub struct PcbBoardPanelView {
     pub search: String,
     /// The snap grid step being typed, until Enter applies it.
     pub grid_draft: Option<String>,
+    /// The board that step was typed on: only that board shows or takes it
+    /// (#3477).
+    pub grid_draft_board: Option<std::path::PathBuf>,
     /// Other fields being typed, until Enter applies them (#2374).
     pub drafts: BTreeMap<BoardField, String>,
     /// The grid card whose ⋯ menu is open (#2386).
@@ -173,8 +176,10 @@ pub enum PcbBoardMsg {
     /// Other's board materials link: runs `board_layer_stack`, where the
     /// board's materials and finish live (#2523).
     LayerStackOpened,
+    /// Text typed in a Global Snap Grid step field (the card's header or
+    /// its Step).
     GridStepTyped(String),
-    /// Enter in the grid step field: apply the typed step.
+    /// Enter in that field, or the field left: apply the typed step.
     GridStepSubmitted,
     SnapToGuidesToggled,
     SnapToAxesToggled,
@@ -247,6 +252,9 @@ impl PcbBoardMsg {
             | Self::ReportsOpened
             | Self::BoardShapeEditPressed
             | Self::LayerStackOpened
+            // Typed and applied in the same window, so the draft is tied to
+            // the board both see (#3477).
+            | Self::GridStepTyped(_)
             | Self::GridStepSubmitted
             | Self::FieldSubmitted(_)
             | Self::GuideAdded(_)
@@ -283,7 +291,6 @@ impl PcbBoardMsg {
             | Self::SnapObjectToggled(_)
             | Self::DrcResultsOpened
             | Self::IllustrationHovered(_)
-            | Self::GridStepTyped(_)
             | Self::SnapToGuidesToggled
             | Self::SnapToAxesToggled
             | Self::FieldTyped(..)

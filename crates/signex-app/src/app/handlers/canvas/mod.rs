@@ -157,6 +157,9 @@ impl Signex {
                 self.observe_net_hover(hit, (x as f64, y as f64));
                 // Mockup row 197: a Notebook badge under the pointer shows its card.
                 self.observe_notebook_badge_hover(x as f64, y as f64);
+                // #3401: text drawn in a stand-in font names its family.
+                self.interaction_state.hover_font_family =
+                    hit.and_then(|hit| self.substituted_family_of(hit));
                 let hover_uuid: Option<uuid::Uuid> = hit.and_then(|hit| {
                     matches!(hit.kind, signex_types::schematic::SelectedKind::Symbol)
                         .then_some(hit.uuid)

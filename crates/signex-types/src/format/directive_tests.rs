@@ -31,6 +31,7 @@ fn all_three() -> Vec<SchDirective> {
             pour: BlanketPour::Normal,
             include_edge_nets: false,
             board_pour: None,
+            display: Default::default(),
         },
         SchDirective::CompileMask {
             uuid: Uuid::from_u128(0x0192_a8c0_0004_7000_8000_0000_0000_0002),
@@ -41,6 +42,7 @@ fn all_three() -> Vec<SchDirective> {
             uuid: Uuid::from_u128(0x0192_a8c0_0004_7000_8000_0000_0000_0003),
             position: Point::new(30.48, 50.8),
             class: None,
+            display: Default::default(),
         },
     ]
 }
@@ -58,11 +60,13 @@ fn every_new_field() -> Vec<SchDirective> {
             pour: BlanketPour::KeepShort,
             include_edge_nets: true,
             board_pour: None,
+            display: Default::default(),
         },
         SchDirective::DiffPair {
             uuid: Uuid::from_u128(0x0192_a8c0_0004_7000_8000_0000_0000_0012),
             position: Point::new(30.48, 50.8),
             class: Some("USB".to_string()),
+            display: Default::default(),
         },
         SchDirective::NetParameters {
             uuid: Uuid::from_u128(0x0192_a8c0_0004_7000_8000_0000_0000_0013),
@@ -77,6 +81,7 @@ fn every_new_field() -> Vec<SchDirective> {
                 current_a: Some(3.0),
             },
             show_on_flag: true,
+            display: Default::default(),
         },
     ]
 }
@@ -131,6 +136,7 @@ fn a_net_parameters_directive_without_parameters_writes_only_its_position() {
         diff_pair_class: None,
         rules: NetRules::default(),
         show_on_flag: false,
+        display: Default::default(),
     }];
 
     let text = save(&sheet);
@@ -153,6 +159,7 @@ fn a_blanket_without_parameters_writes_only_its_region() {
         pour: BlanketPour::Normal,
         include_edge_nets: false,
         board_pour: None,
+        display: Default::default(),
     }];
 
     let text = save(&sheet);
@@ -208,6 +215,7 @@ fn blanket_with_pour(board_pour: Option<BlanketBoardPour>) -> SchDirective {
         pour: BlanketPour::Normal,
         include_edge_nets: false,
         board_pour,
+        display: Default::default(),
     }
 }
 
@@ -274,6 +282,74 @@ fn an_older_build_opens_a_blanket_board_pour_sheet_read_only() {
     let token = token_of(&text);
     assert!(up_to_1_7.is_newer_minor(token), "{token}");
     assert!(up_to_1_7.refuse_save(token).is_err(), "{token}");
+    assert!(!SnxSchematic::parse(&text).unwrap().is_from_newer_minor());
+}
+
+/// #3397: a Display other than Box round-trips on each directive that has
+/// one and writes `snxsch/1.10`; Box writes no key, and setting every
+/// directive back to Box writes the sheet's earlier bytes again.
+#[test]
+fn a_directive_display_round_trips_and_writes_1_10() {
+    use crate::schematic::DirectiveDisplay;
+    let mut sheet = empty_sheet();
+    sheet.directives = every_new_field();
+    let before = save(&sheet);
+    assert!(!before.contains("display"), "{before}");
+    assert_eq!(token_of(&before), SNXSCH_FORMAT_REFINEMENT);
+
+    let styles = [
+        DirectiveDisplay::Glyph,
+        DirectiveDisplay::Tag,
+        DirectiveDisplay::Glyph,
+    ];
+    for (d, style) in sheet.directives.iter_mut().zip(styles) {
+        d.set_display(style);
+    }
+    let text = save(&sheet);
+    assert_eq!(token_of(&text), SNXSCH_FORMAT_DIRECTIVE_DISPLAY);
+    for key in ["display = \"glyph\"", "display = \"tag\""] {
+        assert!(text.contains(key), "missing `{key}` in {text}");
+    }
+    let again = load(&text);
+    assert_eq!(again.directives, sheet.directives);
+    assert_eq!(save(&again), text);
+
+    for d in &mut sheet.directives {
+        d.set_display(DirectiveDisplay::Box);
+    }
+    assert_eq!(save(&sheet), before);
+}
+
+/// #3397: a build that reads up to 1.9 opens a sheet with a directive
+/// Display read-only and refuses its saves instead of dropping the style.
+#[test]
+fn an_older_build_opens_a_directive_display_sheet_read_only() {
+    use crate::schematic::DirectiveDisplay;
+    let up_to_1_9 = crate::format_version::FormatVersion {
+        current: SNXSCH_FORMAT_PIN_INSIDE_MARKS,
+        readable: &[
+            "snxsch/1",
+            SNXSCH_FORMAT_V1,
+            SNXSCH_FORMAT_NO_ERC_RULES,
+            SNXSCH_FORMAT_REFINEMENT,
+            SNXSCH_FORMAT_BUS_STYLE,
+            SNXSCH_FORMAT_CURVES,
+            SNXSCH_FORMAT_PROJECT_BODIES,
+            SNXSCH_FORMAT_EXPLICIT_NO_FILL,
+            SNXSCH_FORMAT_BLANKET_POURS,
+            SNXSCH_FORMAT_PIN_INSIDE_MARKS,
+        ],
+        ..SNXSCH_VERSION
+    };
+    let mut sheet = empty_sheet();
+    let mut pour = blanket_with_pour(Some(gnd_pour()));
+    pour.set_display(DirectiveDisplay::Tag);
+    sheet.directives = vec![pour];
+    let text = save(&sheet);
+    let token = token_of(&text);
+    assert_eq!(token, SNXSCH_FORMAT_DIRECTIVE_DISPLAY, "1.10 outranks 1.8");
+    assert!(up_to_1_9.is_newer_minor(token), "{token}");
+    assert!(up_to_1_9.refuse_save(token).is_err(), "{token}");
     assert!(!SnxSchematic::parse(&text).unwrap().is_from_newer_minor());
 }
 

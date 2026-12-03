@@ -397,6 +397,10 @@ fn left<'a>(
         .boxed()
 }
 
+/// The largest preview scale in px per mm: a one-part clipboard still fills
+/// the pane without one part blowing up past a readable size.
+const MAX_PREVIEW_SCALE: f32 = 40.0;
+
 /// The inks the drawing uses.
 #[derive(Debug, Clone, Copy)]
 struct PreviewInk {
@@ -429,11 +433,41 @@ struct Preview<'a> {
 /// A drag of the first copy: where the press was and the offset then.
 #[derive(Debug, Default)]
 struct DragState {
-    from: Option<(Point, (f64, f64))>,
+    from: Option<Grab>,
+}
+
+/// The press of a drag, with the view transform frozen at that moment:
+/// re-fitting mid-drag would move the ghost away from the cursor.
+#[derive(Debug, Clone, Copy)]
+struct Grab {
+    at: Point,
+    offset: (f64, f64),
+    scale: f32,
+    origin: Point,
+}
+
+impl Grab {
+    /// The snapped first-copy offset with the cursor at `to`.
+    fn offset_at(&self, to: Point) -> (f64, f64) {
+        let (ox, oy) = self.offset;
+        (
+            snapped(ox + f64::from((to.x - self.at.x) / self.scale)),
+            snapped(oy + f64::from((to.y - self.at.y) / self.scale)),
+        )
+    }
 }
 
 impl Preview<'_> {
-    /// Scale (px per mm) and origin so the source and every copy fit.
+    /// The frozen transform while a drag runs, else a fresh fit.
+    fn transform(&self, drag: &DragState, size: Size) -> (f32, Point) {
+        match drag.from {
+            Some(grab) => (grab.scale, grab.origin),
+            None => self.fit(size),
+        }
+    }
+
+    /// Scale (px per mm) and origin so the source and every copy fill the
+    /// pane, centred (#3465: it was capped small in the top-left corner).
     fn fit(&self, size: Size) -> (f32, Point) {
         let ((x0, y0), (x1, y1)) = self.state.bounds;
         let (dx, dy) = self.state.first_offset();
@@ -447,14 +481,15 @@ impl Preview<'_> {
         let pad = 2.0 * SP.xl;
         let scale = ((size.width - pad) / w)
             .min((size.height - pad) / h)
-            .clamp(1.2, 8.0);
-        let origin = Point::new(SP.xl - min_x as f32 * scale, SP.xl - min_y as f32 * scale);
+            .clamp(1.2, MAX_PREVIEW_SCALE);
+        let left = (size.width - w * scale) / 2.0;
+        let top = (size.height - h * scale) / 2.0;
+        let origin = Point::new(left - min_x as f32 * scale, top - min_y as f32 * scale);
         (scale, origin)
     }
 
     /// The first copy's box on screen.
-    fn first_copy_box(&self, size: Size) -> Rectangle {
-        let (scale, o) = self.fit(size);
+    fn first_copy_box(&self, (scale, o): (f32, Point)) -> Rectangle {
         let ((x0, y0), (x1, y1)) = self.state.bounds;
         let (dx, dy) = self.state.first_offset();
         Rectangle::new(
@@ -483,18 +518,22 @@ impl canvas::Program<SmartPasteMsg> for Preview<'_> {
         match event {
             mouse::Event::ButtonPressed(mouse::Button::Left) => {
                 let at = cursor.position_in(bounds)?;
-                if !self.first_copy_box(bounds.size()).contains(at) {
+                let (scale, origin) = self.fit(bounds.size());
+                if !self.first_copy_box((scale, origin)).contains(at) {
                     return None;
                 }
-                drag.from = Some((at, self.state.first_offset()));
+                drag.from = Some(Grab {
+                    at,
+                    offset: self.state.first_offset(),
+                    scale,
+                    origin,
+                });
                 Some(canvas::Action::capture())
             }
             mouse::Event::CursorMoved { .. } => {
-                let (from, (ox, oy)) = drag.from?;
+                let grab = drag.from?;
                 let at = cursor.position_in(bounds)?;
-                let (scale, _) = self.fit(bounds.size());
-                let dx = snapped(ox + f64::from((at.x - from.x) / scale));
-                let dy = snapped(oy + f64::from((at.y - from.y) / scale));
+                let (dx, dy) = grab.offset_at(at);
                 Some(
                     canvas::Action::publish(SmartPasteMsg::FirstCopyDragged { dx, dy })
                         .and_capture(),
@@ -510,14 +549,14 @@ impl canvas::Program<SmartPasteMsg> for Preview<'_> {
 
     fn draw(
         &self,
-        _drag: &DragState,
+        drag: &DragState,
         renderer: &Renderer,
         _theme: &Theme,
         bounds: Rectangle,
         _cursor: mouse::Cursor,
     ) -> Vec<canvas::Geometry> {
         let mut frame = canvas::Frame::new(renderer, bounds.size());
-        let (scale, o) = self.fit(bounds.size());
+        let (scale, o) = self.transform(drag, bounds.size());
         let at = |(x, y): (f64, f64), (dx, dy): (f64, f64)| {
             Point::new(o.x + (x + dx) as f32 * scale, o.y + (y + dy) as f32 * scale)
         };
@@ -549,11 +588,23 @@ impl canvas::Program<SmartPasteMsg> for Preview<'_> {
                                 .with_color(alpha(self.ink.body))
                                 .with_width(1.0),
                         );
+                        // Centred in the part's box, so it never reaches a
+                        // ghost outline; a copy reads what it will be called.
+                        let content = if ghost {
+                            self.state
+                                .copy_reference(reference, k)
+                                .unwrap_or(reference)
+                                .to_owned()
+                        } else {
+                            reference.clone()
+                        };
                         frame.fill_text(canvas::Text {
-                            content: reference.clone(),
-                            position: Point::new(b.x + 2.0, a.y),
+                            content,
+                            position: Point::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0),
                             color: alpha(self.ink.text),
                             size: iced::Pixels(TS.caption),
+                            align_x: iced::advanced::text::Alignment::Center,
+                            align_y: iced::alignment::Vertical::Center,
                             ..canvas::Text::default()
                         });
                     }
@@ -610,9 +661,10 @@ impl canvas::Program<SmartPasteMsg> for Preview<'_> {
         bounds: Rectangle,
         cursor: mouse::Cursor,
     ) -> mouse::Interaction {
-        let over = cursor
-            .position_in(bounds)
-            .is_some_and(|at| self.first_copy_box(bounds.size()).contains(at));
+        let over = cursor.position_in(bounds).is_some_and(|at| {
+            self.first_copy_box(self.transform(drag, bounds.size()))
+                .contains(at)
+        });
         if drag.from.is_some() {
             mouse::Interaction::Grabbing
         } else if over {
@@ -749,4 +801,47 @@ pub fn view<'a>(
     .style(crate::styles::modal_card(theme_tokens))
     .clip(true)
     .boxed()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn grab(scale: f32) -> Grab {
+        Grab {
+            at: Point::new(50.0, 50.0),
+            offset: (2.54, 0.0),
+            scale,
+            origin: Point::new(7.0, 9.0),
+        }
+    }
+
+    /// A drag of N px moves the offset by N / scale mm, with the scale
+    /// taken at the press (#3465 review: re-fitting lost the cursor).
+    #[test]
+    fn drag_moves_offset_by_pixels_over_scale_at_press() {
+        let (dx, dy) = grab(10.0).offset_at(Point::new(177.0, 50.0));
+        assert!((dx - (2.54 + 12.7)).abs() < 1e-9, "dx {dx}");
+        assert!(dy.abs() < 1e-9, "dy {dy}");
+        let (dx, _) = grab(20.0).offset_at(Point::new(177.0, 50.0));
+        assert!((dx - (2.54 + 6.35)).abs() < 1e-9, "dx {dx}");
+    }
+
+    #[test]
+    fn transform_is_frozen_while_dragging() {
+        let state = SmartPasteState::new(std::path::PathBuf::from("a.snxsch"), 10.0);
+        let preview = Preview {
+            state: &state,
+            ink: PreviewInk::of(&signex_types::theme::theme_tokens(
+                signex_types::theme::ThemeId::GraphiteLight,
+            )),
+        };
+        let size = Size::new(400.0, 300.0);
+        let drag = DragState {
+            from: Some(grab(3.5)),
+        };
+        assert_eq!(preview.transform(&drag, size), (3.5, Point::new(7.0, 9.0)));
+        let idle = DragState::default();
+        assert_eq!(preview.transform(&idle, size), preview.fit(size));
+    }
 }

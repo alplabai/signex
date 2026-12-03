@@ -453,7 +453,7 @@ mod tests {
     #[test]
     fn read_only_tab_paths_lists_only_newer_minor_sheets() {
         let mut newer = signex_types::schematic::SchematicSheet::default();
-        newer.unknown.newer_minor_source = Some("snxsch/1.10".into());
+        newer.unknown.newer_minor_source = Some("snxsch/1.99".into());
         let engines = std::collections::HashMap::from([
             (
                 PathBuf::from("new.snxsch"),

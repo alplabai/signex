@@ -137,6 +137,15 @@ pub enum ProjectSectionCommand {
     SetHarnessDefinitions {
         definitions: Vec<signex_types::schematic::HarnessDefinition>,
     },
+    /// The custom prefix of a sheet file under the sheet prefix numbering
+    /// scheme (#3458); `sheet` is its path from the project folder with `/`
+    /// and an empty `prefix` removes it. A prefix the check refuses, or an
+    /// unreadable annotation section, changes nothing: a prefix never
+    /// replaces a section this build could not read.
+    SetAnnotateSheetPrefix {
+        sheet: String,
+        prefix: String,
+    },
 }
 
 impl ProjectSectionCommand {
@@ -233,6 +242,17 @@ impl ProjectSectionCommand {
                     data.schematic_design
                         .harness_definitions
                         .clone_from(definitions);
+                }
+            }
+            Self::SetAnnotateSheetPrefix { sheet, prefix } => {
+                // The caller checks the prefix first; a refused one leaves
+                // the project as it was, so the history records no step.
+                if !data.has_unreadable_annotation() {
+                    match data.set_sheet_prefix(sheet, prefix) {
+                        Ok(()) => {}
+                        // Nothing changed: no step is recorded for it.
+                        Err(_refused) => {}
+                    }
                 }
             }
         }

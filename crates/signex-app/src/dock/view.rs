@@ -74,9 +74,9 @@ pub(crate) fn title_actions<'a>(
         .into_iter()
         .map(|(icon, tip, on_press)| {
             crate::kit::tooltip(
-                &ctx.tokens,
                 crate::kit::icon_button(&ctx.tokens, icon, on_press),
                 tip,
+                &ctx.tokens,
                 iced::widget::tooltip::Position::Bottom,
             )
         })
@@ -468,9 +468,9 @@ fn open_library_button<'a>(
         )),
     );
     Some(crate::kit::tooltip(
-        &ctx.tokens,
         open,
         t!(ctx.i18n, ids::LIBRARY_PANEL_OPEN_LIBRARY_ACTION),
+        &ctx.tokens,
         iced::widget::tooltip::Position::Bottom,
     ))
 }

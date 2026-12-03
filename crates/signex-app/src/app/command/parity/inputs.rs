@@ -187,6 +187,8 @@ pub(super) const FACTS: &[(&str, &[Input], Set)] = {
         ("full_window_shown", &[Window], |c, v| {
             c.full_window_shown = v
         }),
+        // A full-window surface hides the documents of the window (#3175).
+        ("documents_hidden", &[Window], |c, v| c.documents_hidden = v),
     ]
 };
 
@@ -274,6 +276,13 @@ pub(super) fn decides(
     set(&mut on, true);
     set(&mut off, false);
     gate(&on) != gate(&off)
+}
+
+/// What the full-window surface gate in front of every edit reads (#3175):
+/// `documents_hidden`, which no `Needs` reads, so [`read_by`] over a need
+/// does not find it.
+pub(super) fn surface_gate_inputs() -> &'static [Input] {
+    inputs_of("documents_hidden")
 }
 
 fn inputs_of(fact: &str) -> &'static [Input] {

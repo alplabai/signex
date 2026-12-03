@@ -133,14 +133,10 @@ pub fn run(
                         .into(),
                 );
             }
-            let policy = policy.for_attached();
-            // The app writes the access and edit journals; this run names
-            // itself and its rights so they are recorded there.
-            let connection = peer
-                .connect()?
-                .with_identity("signex-cli".to_string(), policy.grants())
-                .with_mode(options.mode);
-            let mut attached = Attached::new(connection, policy, run_id, &project)?;
+            // The app writes the access and edit journals; `Attached` names
+            // this program and its rights to it so they are recorded there.
+            let connection = peer.connect()?.with_mode(options.mode);
+            let mut attached = Attached::new(connection, "signex-cli", policy, run_id, &project)?;
             drive(&mut attached, &options, input, out)
         }
         Placement::Headless(_hold) => run_headless(project, policy, run_id, &options, input, out),

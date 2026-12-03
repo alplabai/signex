@@ -64,3 +64,5 @@ command-needs-agent-bad-mode = `mode` is `{ $mode }`, which is not a permission 
 # window.
 command-needs-board-view-not-shown = No window shows { $document }; open it in a window first.
 command-needs-board-view-not-a-board = { $document } is not a board; `view_rotate` turns a board view.
+# A full-window view hides the documents an edit would change (#3175).
+command-needs-documents-shown = A full-window view hides the documents; leave it to edit them.

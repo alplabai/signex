@@ -23,13 +23,35 @@ pub(super) fn variants<'a>(
         rows = rows.push(variant_row(ctx, facts, entry, index == facts.active));
     }
     column![
-        section_label(
+        counted_label(
+            ctx,
             t!(ctx.i18n, ids::PANELS_VARIANTS_LIST),
-            &ctx.tokens,
-            &ctx.i18n
+            facts.variants.len()
         ),
         rows,
     ]
+    .width(Length::Fill)
+    .boxed()
+}
+
+/// A section label with its count pill at the right, "VARIANTS 4" (mockup
+/// row 59).
+fn counted_label<'a>(
+    ctx: &'a PanelContext,
+    title: impl Into<Label<'a>>,
+    count: usize,
+) -> Element<'a, PanelMsg> {
+    let figure = UserText::new(ctx.i18n.count(count as i64));
+    row![
+        section_label(title, &ctx.tokens, &ctx.i18n),
+        container(pill(ctx, figure, PillTone::Neutral)).padding(iced::Padding {
+            top: SP.m,
+            right: SP.l,
+            bottom: SP.s,
+            left: 0.0,
+        }),
+    ]
+    .align_y(Alignment::End)
     .width(Length::Fill)
     .boxed()
 }
@@ -117,12 +139,9 @@ pub(super) fn changes<'a>(
     let Some(active) = facts.active_entry().filter(|entry| entry.name.is_some()) else {
         return Space::new().boxed();
     };
-    let title = section_label(
-        t!(i18n, ids::PANELS_VARIANTS_CHANGES, "variant" => name(i18n, active)),
-        &ctx.tokens,
-        i18n,
-    );
+    let words = t!(i18n, ids::PANELS_VARIANTS_CHANGES, "variant" => name(i18n, active));
     if facts.total.is_none() {
+        let title = section_label(words, &ctx.tokens, i18n);
         let words = if facts.read_failed {
             ids::PANELS_VARIANTS_READ_FAILED
         } else {
@@ -133,6 +152,8 @@ pub(super) fn changes<'a>(
             .color(resolve(&ctx.tokens).ink3);
         return column![title, container(note)].width(Length::Fill).boxed();
     }
+    // Once the parts are read the header counts the changes (mockup row 59).
+    let title = counted_label(ctx, words, facts.changes.len());
     let mut rows: Column<Element<'a, PanelMsg>> = Column::new();
     for change in &facts.changes {
         rows = rows.push(change_row(ctx, change));

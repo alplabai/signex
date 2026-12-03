@@ -747,6 +747,7 @@ impl CanvasViewPrefs<'_> {
             special_strings: None,
             rich_notes: self.rich_notes,
             variant_values: None,
+            directive_nets: None,
         }
     }
 
@@ -811,6 +812,8 @@ impl<'a> SchematicCanvas<'a> {
             not_fitted_style: self.slot.not_fitted_style,
             variant_values: Some(&self.slot.variant_values),
             variant_value_ink: Some(self.prefs.graphite.variant_value),
+            // The whole sheet's map, also while a drag draws part of it.
+            directive_nets: (self.slot.render_cache.as_ref()).map(|c| c.directive_nets()),
         }
     }
 

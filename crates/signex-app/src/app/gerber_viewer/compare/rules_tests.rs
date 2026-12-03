@@ -33,6 +33,9 @@ fn difference(kind: DifferenceKind, board_layer: Option<FileFunction>) -> Differ
         size_on_board_nm: None,
         inside_keepout: false,
         source: None,
+        shapes: Vec::new(),
+        figure: None,
+        ends: [None, None],
     }
 }
 

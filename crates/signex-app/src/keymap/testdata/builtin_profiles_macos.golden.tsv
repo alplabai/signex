@@ -131,6 +131,7 @@ signex_standard	hint	-	⌘N	new_document
 signex_standard	hint	-	-	new_project_with_profile
 signex_standard	hint	-	-	new_schematic_sheet
 signex_standard	hint	-	-	new_pcb_document
+signex_standard	hint	-	-	new_pcb_with_different_setup
 signex_standard	hint	-	⌘O	open_document
 signex_standard	hint	-	-	open_gerber_viewer
 signex_standard	hint	-	⌘S	save_document
@@ -884,6 +885,7 @@ classic	hint	-	⌘N	new_document
 classic	hint	-	-	new_project_with_profile
 classic	hint	-	-	new_schematic_sheet
 classic	hint	-	-	new_pcb_document
+classic	hint	-	-	new_pcb_with_different_setup
 classic	hint	-	⌘O	open_document
 classic	hint	-	-	open_gerber_viewer
 classic	hint	-	⌘S	save_document

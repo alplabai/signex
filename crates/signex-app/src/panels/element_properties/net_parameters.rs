@@ -132,13 +132,15 @@ pub(super) fn push_sections<'a>(
             ids::PANELS_NP_DISPLAY,
             &ctx.collapsed_sections,
             move || {
-                Column::new().push(form_check_row(
-                    t!(i18n, ids::PANELS_NP_SHOW_ON_FLAG),
-                    shown,
-                    edit(NetParametersEdit::ShowOnFlag(!shown)),
-                    muted,
-                    surface,
-                ))
+                Column::new()
+                    .push(super::directive_display::display_row(ctx, panel, muted))
+                    .push(form_check_row(
+                        t!(i18n, ids::PANELS_NP_SHOW_ON_FLAG),
+                        shown,
+                        edit(NetParametersEdit::ShowOnFlag(!shown)),
+                        muted,
+                        surface,
+                    ))
             },
         )
         .boxed(),

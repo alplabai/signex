@@ -159,6 +159,7 @@ pub mod request;
 mod reuse_operands;
 mod rich_note_operands;
 mod routing;
+pub(crate) use routing::steps_the_erc_rule_history;
 #[cfg(test)]
 mod schematic_pdf_operand_tests;
 #[cfg(test)]
@@ -408,6 +409,10 @@ impl Signex {
             && let Some(reason) = operand_handlers::needs_operands_reason(command)
         {
             return (CommandOutcome::disabled(reason), Task::none());
+        }
+        // An edit of a document a full-window surface hides (#3175).
+        if let Some(refusal) = self.surface_refusal(command, window) {
+            return (refusal, Task::none());
         }
         // Close Document follows the window the stroke came from (#1787).
         if routing::closes_in_its_window(command)

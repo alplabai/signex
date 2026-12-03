@@ -107,3 +107,37 @@ fn check_computed_is_the_one_rule() {
             .contains("must start with `=`")
     );
 }
+
+/// #3463: fields in braces are kept as typed through a save and a read,
+/// and a template written with bare names before braces still loads.
+#[test]
+fn braced_and_bare_fields_both_load_and_round_trip() {
+    let braced = BomTemplate {
+        columns: vec![
+            computed("Per 100", "= {Qty} * 100"),
+            computed("Cost", "= {Unit Cost} * {Qty}"),
+            computed("Mixed", "= {Power} * Qty"),
+        ],
+    };
+    let text = encode_bom_template(&braced).unwrap();
+    assert!(
+        text.contains("expression = \"= {Unit Cost} * {Qty}\""),
+        "{text}"
+    );
+    let read = parse_bom_template(&text).unwrap();
+    assert_eq!(read, braced);
+    assert_eq!(encode_bom_template(&read).unwrap(), text);
+
+    let bare = "format = \"snxbomt/1\"\n[[columns]]\nname = \"Per 100\"\n\
+                expression = \"= Qty * 100\"\n";
+    let read = parse_bom_template(bare).unwrap();
+    assert_eq!(read.columns, vec![computed("Per 100", "= Qty * 100")]);
+}
+
+#[test]
+fn unmatched_braces_are_refused() {
+    assert!(check_computed("P", "= {Qty").is_err());
+    assert!(check_computed("P", "= Qty}").is_err());
+    assert!(check_computed("P", "= {}").is_err());
+    assert!(check_computed("P", "= {Unit Cost} *").is_err());
+}

@@ -49,3 +49,8 @@ Raised by: Apply in the Alternate part picker, OK and Reset to base in the
 Edit value popover (#3051, `docs/PROJECT_TAB.md`), and Apply selected in a
 block diagram's Re-sync review (#3051, mockup row 210). Each also keeps its
 Messages line.
+
+A shell toast can carry a link instead of an Undo (`ToastOpens`): Add PCB
+made from the project setup (#3475) says "`<board>` created from project
+setup: …" with **Change…**, which closes the toast and opens the project's
+Rules tab. It has no Undo.

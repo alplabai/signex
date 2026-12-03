@@ -23,6 +23,12 @@ pub struct FontsTabState {
     /// about again until the project is reopened. What is already in the
     /// font system, and the caps, are process-wide (`fonts::project_fonts`).
     pub rejected_files: HashSet<String>,
+    /// The texts of the project's sheets by family, with the sheet content
+    /// epoch it was read at (#3455, the Used by column); `None` until read.
+    pub uses: Option<(u64, std::sync::Arc<signex_types::schematic::FontUses>)>,
+    /// The sheet content epoch of the Used by read under way, so the
+    /// in-view refresh starts one read per epoch.
+    pub uses_reading: Option<u64>,
 }
 
 impl FontsTabState {

@@ -14,13 +14,15 @@ use signex_types::pcb_via_protection::Ipc4761;
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::{button, text, tooltip};
 
-use super::{LayerStackFacts, LayerStackMsg, SP, StackUnit, TS, ViaTypeRow, form_look, msg};
+use super::{
+    LayerStackFacts, LayerStackMsg, SP, StackUnit, TS, ViaTypeRow, form_look, msg, unit_label,
+};
 use crate::panels::{PanelContext, PanelMsg};
 use crate::styles::{ti, tokens::resolve};
 
 /// The width of the table in body-text ems, scrolled sideways when
 /// narrower.
-const TABLE_EMS: f32 = 64.0;
+const TABLE_EMS: f32 = 74.0;
 
 /// An event of the Via types table. Each names the board and the type by
 /// its key, so an edit in between cannot reach another type.
@@ -45,18 +47,19 @@ pub struct ProtectionChoice {
     pub label: String,
 }
 
-/// A column's title; `true` when it names the length unit.
-type ColumnTitle = (MessageId, bool);
+/// A column's title, `true` when it names the length unit, and its share
+/// of the row: wide enough for its title on one line (#3459).
+type ColumnTitle = (MessageId, bool, u16);
 
 const COLUMNS: [ColumnTitle; 8] = [
-    (ids::PCB_STACK_COL_NAME, false),
-    (ids::PCB_STACK_COL_PAIR, false),
-    (ids::PCB_STACK_COL_DRILL, true),
-    (ids::PCB_STACK_COL_FINISHED, true),
-    (ids::PCB_STACK_COL_PAD, true),
-    (ids::PCB_STACK_COL_PROTECTION, false),
-    (ids::PCB_STACK_COL_USED, false),
-    (ids::PCB_STACK_COL_SOURCE_TYPE, false),
+    (ids::PCB_STACK_COL_NAME, false, 3),
+    (ids::PCB_STACK_COL_PAIR, false, 3),
+    (ids::PCB_STACK_COL_DRILL, true, 3),
+    (ids::PCB_STACK_COL_FINISHED, true, 5),
+    (ids::PCB_STACK_COL_PAD, true, 3),
+    (ids::PCB_STACK_COL_PROTECTION, false, 5),
+    (ids::PCB_STACK_COL_USED, false, 2),
+    (ids::PCB_STACK_COL_SOURCE_TYPE, false, 4),
 ];
 
 fn via_msg(m: ViaTypesMsg) -> PanelMsg {
@@ -69,11 +72,10 @@ pub(super) fn table<'a>(
     facts: &'a LayerStackFacts,
 ) -> Element<'a, PanelMsg> {
     let muted = resolve(&ctx.tokens).ink3;
-    let unit_name = facts.unit.label(&ctx.i18n).into_string();
     let mut header: Row<Element<'a, PanelMsg>> = Row::new().spacing(SP.s);
-    for &(id, has_unit) in &COLUMNS {
+    for &(id, has_unit, portion) in &COLUMNS {
         let title = if has_unit {
-            t!(ctx.i18n, id, "unit" => unit_name.clone())
+            unit_label(&ctx.i18n, id, facts.unit)
         } else {
             t!(ctx.i18n, id)
         };
@@ -81,7 +83,7 @@ pub(super) fn table<'a>(
             text(title)
                 .size(TS.dense)
                 .color(muted)
-                .width(Length::Fill)
+                .width(Length::FillPortion(portion))
                 .boxed(),
         );
     }
@@ -109,18 +111,27 @@ fn type_row<'a>(
 ) -> Element<'a, PanelMsg> {
     let unit: StackUnit = facts.unit;
     let live = !facts.read_only;
-    Row::new()
-        .spacing(SP.s)
-        .align_y(iced::Alignment::Center)
-        .push(cell(ctx, row.name.clone()))
-        .push(cell(ctx, row.pair.clone()))
-        .push(cell(ctx, unit.show(row.drill_mm)))
-        .push(cell(ctx, unit.show(row.finished_mm)))
-        .push(cell(ctx, unit.show(row.pad_mm)))
-        .push(protection_cell(ctx, facts, row, live))
-        .push(cell(ctx, row.used.to_string()))
-        .push(source_cell(ctx, facts, row, live))
-        .boxed()
+    // In `COLUMNS` order; each cell takes its column's share.
+    let cells = [
+        cell(ctx, row.name.clone()),
+        cell(ctx, row.pair.clone()),
+        cell(ctx, unit.show(row.drill_mm)),
+        cell(ctx, unit.show(row.finished_mm)),
+        cell(ctx, unit.show(row.pad_mm)),
+        protection_cell(ctx, facts, row, live),
+        cell(ctx, row.used.to_string()),
+        source_cell(ctx, facts, row, live),
+    ];
+    let mut line: Row<Element<'a, PanelMsg>> =
+        Row::new().spacing(SP.s).align_y(iced::Alignment::Center);
+    for (content, &(_, _, portion)) in cells.into_iter().zip(&COLUMNS) {
+        line = line.push(
+            container(content)
+                .width(Length::FillPortion(portion))
+                .boxed(),
+        );
+    }
+    line.boxed()
 }
 
 /// A stored row's IPC-4761 dropdown; plain text on a row read from vias.

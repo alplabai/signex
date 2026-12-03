@@ -3,6 +3,7 @@ new_document	file	New	New Project	General	-	-	Always	-	path:path,overwrite:bool?
 new_project_with_profile	file	New project from a profile	-	General	-	-	Always	-	name:text,location:path,make_folder:bool?,profile:text?,overrides:text?,template:text?
 new_schematic_sheet	file	New schematic sheet in the project	Schematic	Schematic	-	-	Always	mutates_doc	profile:text?,name:text?,template:text?,scope:text?
 new_pcb_document	file	New PCB in the project	PCB	PCB	-	-	Always	mutates_doc	profile:text?,document:document?,name:text?
+new_pcb_with_different_setup	file	New PCB with different setup…	PCB with Different Setup…	PCB	-	-	Always	gui_only	-
 open_document	file	Open document	Open…	General	-	-	Always	-	path:path
 open_gerber_viewer	file	Open the Gerber Viewer	-	General	-	-	Always	-	path:path?
 save_document	file	Save document	Save	General	-	-	Always	-	document:document

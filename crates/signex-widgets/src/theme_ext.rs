@@ -690,7 +690,7 @@ pub fn power_port(canvas: &CanvasColors) -> Color {
     to_color(&canvas.power)
 }
 
-/// The five kinds of a Design Notebook annotation (mockup row 165), named here for
+/// The eight kinds of a Design Notebook annotation (mockup row 165), named here for
 /// their colours: this crate does not depend on `signex-notebook`, whose
 /// `AnnotationKind` the app maps onto these one to one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -700,12 +700,28 @@ pub enum AnnotationTone {
     Measurement,
     Issue,
     Decision,
+    Bug,
+    Hazard,
+    Warning,
 }
 
 /// The Decision colour in a light theme (the mock-up's `--k-dec`).
 const DECISION_LIGHT: Color = Color::from_rgb8(0x7A, 0x3E, 0xA8);
 /// The Decision colour in a dark theme.
 const DECISION_DARK: Color = Color::from_rgb8(0xD2, 0xA8, 0xF0);
+/// The Bug teal in a light theme (the mock-up's `--k-bug`).
+const BUG_LIGHT: Color = Color::from_rgb8(0x0F, 0x6B, 0x70);
+/// The Bug teal in a dark theme.
+const BUG_DARK: Color = Color::from_rgb8(0x7F, 0xD3, 0xD9);
+/// The Hazard safety yellow in a light theme (`--k-haz`).
+const HAZARD_LIGHT: Color = Color::from_rgb8(0xE5, 0xB4, 0x17);
+/// The Hazard safety yellow in a dark theme.
+const HAZARD_DARK: Color = Color::from_rgb8(0xF2, 0xC9, 0x4C);
+/// The dark glyph and edge on Hazard yellow in a light theme
+/// (`--k-haz-ink`).
+const HAZARD_INK_LIGHT: Color = Color::from_rgb8(0x15, 0x17, 0x1A);
+/// The dark glyph and edge on Hazard yellow in a dark theme.
+const HAZARD_INK_DARK: Color = Color::from_rgb8(0x11, 0x12, 0x14);
 
 /// Whether `tokens` are a light theme: a light panel fill.
 fn is_light(tokens: &ThemeTokens) -> bool {
@@ -715,9 +731,12 @@ fn is_light(tokens: &ThemeTokens) -> bool {
 
 /// Colour of an annotation kind: its icon box, its chip dot and its
 /// canvas flag. Note is the secondary ink, Calculation the info blue,
-/// Measurement the success green, Issue the error red and Decision a purple
-/// (Light `#7A3EA8`, Dark `#D2A8F0`).
+/// Measurement the success green, Issue the error red, Decision a purple
+/// (Light `#7A3EA8`, Dark `#D2A8F0`), Bug a teal (`#0F6B70`, `#7FD3D9`),
+/// Hazard a safety yellow (`#E5B417`, `#F2C94C`) and Warning the warning
+/// amber.
 pub fn annotation_kind_colour(kind: AnnotationTone, tokens: &ThemeTokens) -> Color {
+    let light = is_light(tokens);
     match kind {
         AnnotationTone::Note => text_secondary(tokens),
         AnnotationTone::Calculation => tokens
@@ -727,9 +746,39 @@ pub fn annotation_kind_colour(kind: AnnotationTone, tokens: &ThemeTokens) -> Col
             .map_or_else(|| accent(tokens), to_color),
         AnnotationTone::Measurement => success_color(tokens),
         AnnotationTone::Issue => error_color(tokens),
-        AnnotationTone::Decision if is_light(tokens) => DECISION_LIGHT,
+        AnnotationTone::Decision if light => DECISION_LIGHT,
         AnnotationTone::Decision => DECISION_DARK,
+        AnnotationTone::Bug if light => BUG_LIGHT,
+        AnnotationTone::Bug => BUG_DARK,
+        AnnotationTone::Hazard if light => HAZARD_LIGHT,
+        AnnotationTone::Hazard => HAZARD_DARK,
+        AnnotationTone::Warning => warning_color(tokens),
     }
+}
+
+/// The dark ink of a Hazard's glyph, count and edge on its yellow (Light
+/// `#15171A`, Dark `#111214`), so it is never read as Issue's red.
+pub fn annotation_hazard_ink(tokens: &ThemeTokens) -> Color {
+    if is_light(tokens) {
+        HAZARD_INK_LIGHT
+    } else {
+        HAZARD_INK_DARK
+    }
+}
+
+/// Colour of the glyph on `kind`'s icon box: the Hazard ink on Hazard,
+/// else [`annotation_glyph_colour`].
+pub fn annotation_kind_glyph_colour(kind: AnnotationTone, tokens: &ThemeTokens) -> Color {
+    match kind {
+        AnnotationTone::Hazard => annotation_hazard_ink(tokens),
+        _ => annotation_glyph_colour(tokens),
+    }
+}
+
+/// The edge of `kind`'s icon box: a Hazard's is its dark ink, the others
+/// have none.
+pub fn annotation_kind_edge(kind: AnnotationTone, tokens: &ThemeTokens) -> Option<Color> {
+    (kind == AnnotationTone::Hazard).then(|| annotation_hazard_ink(tokens))
 }
 
 /// Colour of the glyph on an annotation kind's icon box: white in a light
@@ -997,5 +1046,42 @@ mod scale_tests {
             annotation_glyph_colour(&dark),
             Color::from_rgb8(0x11, 0x12, 0x14)
         );
+    }
+
+    /// #3398: Bug teal, Hazard safety yellow with a dark glyph and edge,
+    /// Warning the warning amber, in Light and Dark.
+    #[test]
+    fn bug_hazard_and_warning_use_the_mockup_colours() {
+        use signex_types::theme::theme_tokens;
+        let light = theme_tokens(ThemeId::GraphiteLight);
+        let dark = theme_tokens(ThemeId::GraphiteDark);
+        let colour = annotation_kind_colour;
+        let rgb = Color::from_rgb8;
+        assert_eq!(colour(AnnotationTone::Bug, &light), rgb(0x0F, 0x6B, 0x70));
+        assert_eq!(colour(AnnotationTone::Bug, &dark), rgb(0x7F, 0xD3, 0xD9));
+        assert_eq!(
+            colour(AnnotationTone::Hazard, &light),
+            rgb(0xE5, 0xB4, 0x17)
+        );
+        assert_eq!(colour(AnnotationTone::Hazard, &dark), rgb(0xF2, 0xC9, 0x4C));
+        for tokens in [&light, &dark] {
+            assert_eq!(
+                colour(AnnotationTone::Warning, tokens),
+                warning_color(tokens)
+            );
+            assert_ne!(colour(AnnotationTone::Hazard, tokens), error_color(tokens));
+            let ink = annotation_kind_glyph_colour(AnnotationTone::Hazard, tokens);
+            assert_eq!(
+                annotation_kind_edge(AnnotationTone::Hazard, tokens),
+                Some(ink)
+            );
+            assert_eq!(annotation_kind_edge(AnnotationTone::Bug, tokens), None);
+            assert_eq!(
+                annotation_kind_glyph_colour(AnnotationTone::Bug, tokens),
+                annotation_glyph_colour(tokens)
+            );
+        }
+        assert_eq!(annotation_hazard_ink(&light), rgb(0x15, 0x17, 0x1A));
+        assert_eq!(annotation_hazard_ink(&dark), rgb(0x11, 0x12, 0x14));
     }
 }

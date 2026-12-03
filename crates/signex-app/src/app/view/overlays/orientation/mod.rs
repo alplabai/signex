@@ -1,10 +1,11 @@
-//! The orientation tile and the Home View button (mockup row 194) at the
-//! bottom-right of the main window's canvas. The tile sits right-aligned
-//! one medium gap above the zoom pill and shows where +X and +Y point; Home
-//! is a one-button pill one small gap left of the zoom pill. A board has no
-//! zoom pill layer of its own, so this layer draws the board's pill too.
-//! Placement and behaviour: `docs/PCB_TOOLS.md`, "Orientation tile and
-//! Home View".
+//! The orientation tile and the Home View button (mockup row 194) on the
+//! main window's canvas. Home is a one-button pill one small gap left of
+//! the zoom pill at the bottom right. On a board the tile sits at the
+//! bottom left, at the zoom pill's inset, and shows where +X and +Y point;
+//! a sheet has no tile (#3474). A board has no zoom pill layer of its own,
+//! so this layer draws the board's pill too, all of it above the layer
+//! strip. Placement and behaviour: `docs/PCB_TOOLS.md`, "Orientation tile
+//! and Home View".
 
 mod axes;
 #[cfg(test)]
@@ -17,7 +18,7 @@ use signex_gfx::view_rotation::ViewRotation;
 use signex_i18n::{menu_ids, t};
 use signex_types::schematic::PageOrigin;
 
-use super::zoom_pill::{ZoomPillCanvas, pill_origin};
+use super::zoom_pill::{EDGE_GAP, ZoomPillCanvas, pill_origin};
 use super::*;
 use crate::canvas::zoom_pill::{home_size, pill_size};
 use axes::{ScreenAxes, board_caption};
@@ -53,16 +54,19 @@ impl ViewOrientation {
         }
     }
 
-    /// Whether the tile shows: a board's View Options eye; always on a sheet.
+    /// Whether the tile shows: a board's View Options eye. A sheet has a
+    /// fixed origin and never turns, so it has none (#3474).
     pub fn tile_shown(self) -> bool {
         match self {
             Self::Board { tile_shown, .. } => tile_shown,
-            Self::Sheet { .. } => true,
+            Self::Sheet { .. } => false,
         }
     }
 
     /// Whether the view is turned or flipped, exactly when the tile has a
-    /// caption row.
+    /// caption row. Only the tests read it since the Home pill lost its away
+    /// dot (D15); removable in kit3a1's dead-code pass.
+    #[cfg(test)]
     pub fn away_from_home(self, i18n: &signex_i18n::I18n) -> bool {
         self.caption(i18n).is_some()
     }
@@ -78,9 +82,13 @@ pub(in crate::app::view) struct ClusterRects {
 }
 
 /// The cluster against `canvas`: the zoom pill where it always sits, Home a
-/// small gap to its left, the tile (`tile`: whether it shows and whether it
-/// has a caption row) right-aligned a medium gap above the pill.
-pub(in crate::app::view) fn cluster_rects(canvas: Rectangle, tile: Option<bool>) -> ClusterRects {
+/// small gap to its left, the tile (`tile`: its outer size when it shows,
+/// [`tile_size`]) in the bottom-left corner at the pill's inset, its bottom
+/// on the pill's (#3474).
+pub(in crate::app::view) fn cluster_rects(
+    canvas: Rectangle,
+    tile: Option<(f32, f32)>,
+) -> ClusterRects {
     let (pill_w, pill_h) = pill_size();
     let (pill_x, pill_y) = pill_origin(canvas);
     let pill = Rectangle::new(
@@ -92,10 +100,9 @@ pub(in crate::app::view) fn cluster_rects(canvas: Rectangle, tile: Option<bool>)
         iced::Point::new(pill_x - SP.s - home_w, pill_y),
         iced::Size::new(home_w, home_h),
     );
-    let tile = tile.map(|has_caption| {
-        let (w, h) = tile::tile_size(has_caption);
+    let tile = tile.map(|(w, h)| {
         Rectangle::new(
-            iced::Point::new(pill_x + pill_w - w, pill_y - SP.m - h),
+            iced::Point::new(canvas.x + EDGE_GAP, pill_y + pill_h - h),
             iced::Size::new(w, h),
         )
     });
@@ -143,9 +150,31 @@ impl Signex {
         let orientation = self.view_orientation(window_id)?;
         let layer = iced::widget::responsive(move |size: iced::Size| {
             let canvas = self.canvas_bounds_sized(None, (size.width, size.height));
+            let canvas = self.cluster_canvas(window_id, orientation, canvas);
             self.orientation_cluster(orientation, canvas)
         });
         Some(layer.boxed())
+    }
+
+    /// The part of `canvas` the cluster sits in: on a board that shows its
+    /// layer strip, the canvas above the strip, so no overlay covers a
+    /// layer tab (#3474).
+    pub(in crate::app::view) fn cluster_canvas(
+        &self,
+        window_id: iced::window::Id,
+        orientation: ViewOrientation,
+        canvas: Rectangle,
+    ) -> Rectangle {
+        let strip_shown = matches!(orientation, ViewOrientation::Board { .. })
+            && self.shows_pcb_layer_strip()
+            && self
+                .pcb_for_window(window_id)
+                .is_some_and(|board| !board.layers.is_empty());
+        if strip_shown {
+            above_layer_strip(canvas)
+        } else {
+            canvas
+        }
     }
 
     fn orientation_cluster(
@@ -156,14 +185,15 @@ impl Signex {
         let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = &self.ui_state.i18n;
         let caption = orientation.caption(i18n);
-        let away = orientation.away_from_home(i18n);
         let on_board = matches!(orientation, ViewOrientation::Board { .. });
         let hint = if on_board {
             menu_ids::HOME_VIEW_HINT_BOARD
         } else {
             menu_ids::HOME_VIEW_HINT_SHEET
         };
-        let rects = cluster_rects(canvas, orientation.tile_shown().then_some(away));
+        let labels = tile_labels(i18n);
+        let tile_size = tile::tile_size(orientation.axes(), &labels, caption.as_ref());
+        let rects = cluster_rects(canvas, orientation.tile_shown().then_some(tile_size));
         let home = crate::canvas::zoom_pill::home_view(
             tokens,
             crate::icons::icon_chrome_home(self.ui_state.theme_id),
@@ -175,10 +205,6 @@ impl Signex {
             .height(Length::Fill)
             .push(place(home, rects.home));
         if let Some(at) = rects.tile {
-            let labels = [
-                t!(i18n, menu_ids::ORIENTATION_TILE_X).into_string(),
-                t!(i18n, menu_ids::ORIENTATION_TILE_Y).into_string(),
-            ];
             let tile = tile::view(tokens, orientation.axes(), labels, caption);
             layers = layers.push(place(tile, at));
         }
@@ -189,6 +215,65 @@ impl Signex {
             layers = layers.push(place(pill, rects.pill));
         }
         layers.boxed()
+    }
+}
+
+/// The footprint editor's orientation tile (#3474): +X and +Y with no
+/// caption, since the canvas never turns or flips. The editor places it in
+/// its canvas's bottom-left corner, at its zoom pill's inset.
+pub(crate) fn footprint_axis_tile<'a, M: 'a>(
+    tokens: &signex_types::theme::ThemeTokens,
+    i18n: &signex_i18n::I18n,
+) -> Element<'a, M> {
+    tile::view(tokens, ScreenAxes::of_footprint(), tile_labels(i18n), None)
+}
+
+/// The tile's +X and +Y labels.
+fn tile_labels(i18n: &signex_i18n::I18n) -> [String; 2] {
+    [
+        t!(i18n, menu_ids::ORIENTATION_TILE_X).into_string(),
+        t!(i18n, menu_ids::ORIENTATION_TILE_Y).into_string(),
+    ]
+}
+
+/// The outer size of the tile `orientation` shows.
+#[cfg(test)]
+pub(in crate::app::view) fn tile_size_of(
+    orientation: ViewOrientation,
+    i18n: &signex_i18n::I18n,
+) -> (f32, f32) {
+    let caption = orientation.caption(i18n);
+    tile::tile_size(orientation.axes(), &tile_labels(i18n), caption.as_ref())
+}
+
+/// The insets (left, top, right, bottom) of the tile's drawing inside its
+/// card, from containers laid out by `layout_probe::lay_out_containers`;
+/// `None` when no tile was laid out.
+#[cfg(test)]
+pub(crate) fn tile_glyph_insets(containers: &[(iced::widget::Id, Rectangle)]) -> Option<[f32; 4]> {
+    let bounds = |id: &'static str| {
+        let id = iced::widget::Id::new(id);
+        containers
+            .iter()
+            .find(|(found, _)| *found == id)
+            .map(|(_, b)| *b)
+    };
+    let card = bounds(tile::TILE_ID)?;
+    let glyph = bounds(tile::GLYPH_ID)?;
+    Some([
+        glyph.x - card.x,
+        glyph.y - card.y,
+        card.x + card.width - (glyph.x + glyph.width),
+        card.y + card.height - (glyph.y + glyph.height),
+    ])
+}
+
+/// `canvas` without the layer strip along its bottom.
+pub(in crate::app::view) fn above_layer_strip(canvas: Rectangle) -> Rectangle {
+    let strip = crate::app::view::pcb_strip::STRIP_HEIGHT;
+    Rectangle {
+        height: (canvas.height - strip).max(0.0),
+        ..canvas
     }
 }
 

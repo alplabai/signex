@@ -11,14 +11,17 @@ mod view;
 #[cfg(test)]
 mod key_tests;
 #[cfg(test)]
+mod route_tests;
+#[cfg(test)]
 mod tests;
 
 use iced::Task;
 use signex_i18n::{ids, t};
 
+use crate::app::command::enablement::edits_documents;
+use crate::app::command::{CommandOutcome, steps_the_erc_rule_history};
 use crate::app::dispatch::input::InputTarget;
 use crate::app::{Message, Signex};
-use crate::command::catalog::metadata_for;
 use crate::diagnostics::{log_info, log_warning};
 use crate::extension::points::FullWindowSurfaceKind;
 use crate::keymap::AppCommandId;
@@ -69,8 +72,67 @@ impl Signex {
         target: InputTarget,
         command: &AppCommandId,
     ) -> bool {
-        self.surface_hides_documents_from(target)
-            && metadata_for(command).is_some_and(|meta| meta.flags.mutates_doc)
+        self.surface_hides_documents_from(target) && edits_documents(command)
+    }
+
+    /// Whether the commands run from `window` act on documents a surface
+    /// hides (#3175), whatever surface runs them: a key, a menu row, the
+    /// palette. The main window's do, and so do a detached panel's, a
+    /// detached dialog's and a Component Preview's, which act on the main
+    /// window's active tab (a Preview's own Undo is routed before this
+    /// gate). An undocked document window shows its own
+    /// document and stays live, including a command it runs as the main
+    /// window inside `run_in_window` (its Undo). The ERC dialog counts as
+    /// showing its documents here, so its Undo / Redo, which step the rule
+    /// history, stay enabled; [`Self::surface_refusal`] still refuses every
+    /// other edit from it, which reaches the main window's active tab.
+    pub(crate) fn surface_hides_documents_of_commands_from(
+        &self,
+        window: Option<iced::window::Id>,
+    ) -> bool {
+        if self.ui_state.full_window.is_none() {
+            return false;
+        }
+        let window = window.or(self.interaction_state.acting_window);
+        match self.input_target(window) {
+            InputTarget::UndockedTab => false,
+            InputTarget::DetachedModal(_) => !self.erc_dialog_takes_input(window),
+            InputTarget::Main | InputTarget::DetachedPanel | InputTarget::ComponentEditor => true,
+        }
+    }
+
+    /// The refusal of `command` from `window` when it would edit a document
+    /// a surface hides (#3175). Checked after the own-document Undo / Redo
+    /// steps and before the enablement gate, so a command whose handler
+    /// explains why it did nothing does not run either. From the ERC dialog
+    /// only Undo / Redo pass: they step the rule history, while Delete or
+    /// Paste there would reach the hidden sheet.
+    pub(crate) fn surface_refusal(
+        &self,
+        command: &AppCommandId,
+        window: Option<iced::window::Id>,
+    ) -> Option<CommandOutcome> {
+        (self.surface_hides_documents_for(command, window) && edits_documents(command)).then(|| {
+            CommandOutcome::Disabled {
+                reason: ids::COMMAND_NEEDS_DOCUMENTS_SHOWN.into(),
+            }
+        })
+    }
+
+    /// Whether `command` run from `window` acts on a document a surface
+    /// hides: [`Self::surface_hides_documents_of_commands_from`], and in the
+    /// ERC dialog every command but the rule-history steps.
+    fn surface_hides_documents_for(
+        &self,
+        command: &AppCommandId,
+        window: Option<iced::window::Id>,
+    ) -> bool {
+        if self.surface_hides_documents_of_commands_from(window) {
+            return true;
+        }
+        self.ui_state.full_window.is_some()
+            && self.erc_dialog_takes_input(window.or(self.interaction_state.acting_window))
+            && !steps_the_erc_rule_history(command)
     }
 
     /// Show `kind`. A surface already on screen is replaced, and the

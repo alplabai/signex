@@ -44,7 +44,8 @@ impl Signex {
                 Task::none()
             }
             OverlayMsg::CopyAboutInfo => {
-                iced::clipboard::write(crate::about::version_info_text()).discard()
+                let text = crate::about::version_info_text(&self.ui_state.branding.product_name);
+                iced::clipboard::write(text).discard()
             }
             OverlayMsg::OpenLink(link) => {
                 crate::about::open_link(self.ui_state.io.opener, link, |detail| {
@@ -205,6 +206,8 @@ impl Signex {
             ProjectMsg::Rules(msg) => self.dispatch_rules_tab_message(msg),
             ProjectMsg::Notebook(msg) => self.dispatch_notebook_message(msg),
             ProjectMsg::Git(msg) => self.dispatch_project_git_message(msg),
+            ProjectMsg::MissingFont(msg) => self.dispatch_missing_font_message(msg),
+            ProjectMsg::InstalledFontPicker(msg) => self.dispatch_installed_font_picker(msg),
             ProjectMsg::FileSaved(done) => self.handle_project_file_saved(*done),
             ProjectMsg::AddExistingFilePicked { project_id, paths } => {
                 self.handle_add_existing_file_picked(project_id, paths)
@@ -697,6 +700,16 @@ impl Signex {
                 self.handle_annotate_numbering_picked(scheme);
                 // The scheme is in the preview's fingerprint: the Start
                 // column and the proposed numbers reload under it.
+                self.refresh_annotate_preview()
+            }
+            AnnotateMsg::SheetPrefixEdited { path, text } => {
+                self.handle_annotate_sheet_prefix_edited(path, text);
+                Task::none()
+            }
+            AnnotateMsg::SheetPrefixSubmitted(path) => {
+                self.handle_annotate_sheet_prefix_submitted(path);
+                // The prefixes are in the preview's fingerprint, as the
+                // scheme is: the proposed numbers reload under them.
                 self.refresh_annotate_preview()
             }
         }

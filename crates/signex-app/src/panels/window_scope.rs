@@ -53,6 +53,13 @@ impl PanelMsg {
             | Self::CommandLog { .. }
             | Self::MessagesView { .. }
             | Self::MessageLinkPressed { .. }
+            // A missing-font action opens its sheet or a picker; the Font
+            // list's project actions open a picker or the Project tab (#3401).
+            | Self::MissingFontActed { .. }
+            | Self::ProjectFontAddRequested { .. }
+            | Self::ProjectFontAddInstalledRequested { .. }
+            | Self::InstalledFontPickerRequested { .. }
+            | Self::ProjectFontsManageRequested { .. }
             | Self::FpLibraryOpenSibling { .. }
             | Self::RunErc { .. }
             | Self::ClearErc { .. }

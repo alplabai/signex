@@ -225,6 +225,7 @@ fn locked_targets(cmd: &Command) -> Option<(Vec<Uuid>, &'static str)> {
         | Command::SetSheetFrame { .. }
         | Command::SetSheetColor { .. }
         | Command::SetPageOrigin { .. }
+        | Command::SetPageFormat { .. }
         | Command::SetTitleBlockField { .. }
         | Command::SetSheetVariable { .. }
         | Command::ArrangeDrawings { .. }

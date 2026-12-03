@@ -123,6 +123,29 @@ fn the_panel_lists_the_variants_with_the_active_one_marked() {
     assert!(has(&texts, "42 / 48"), "{texts:#?}");
 }
 
+/// #3455, mockup row 59: the list header counts the variants, Base
+/// included, and the changes header counts the changes, each on its line.
+#[test]
+fn the_section_headers_carry_their_counts() {
+    let texts = texts(&lite(VariantCost::Unpriced { unpriced: 0 }));
+    let label = |words: &str| {
+        texts
+            .iter()
+            .find(|t| t.text == words)
+            .unwrap_or_else(|| panic!("no {words:?}: {texts:#?}"))
+    };
+    let on_line_of = |figure: &str, header: &LaidOutText| {
+        texts
+            .iter()
+            .any(|t| t.text == figure && same_line(t, header) && t.bounds.x > header.bounds.x)
+    };
+    assert!(on_line_of("3", label("VARIANTS")), "{texts:#?}");
+    assert!(
+        on_line_of("2", label("LITE: CHANGES VS BASE")),
+        "{texts:#?}"
+    );
+}
+
 #[test]
 fn the_cost_line_shows_one_currency() {
     let texts = texts(&lite(VariantCost::Priced {

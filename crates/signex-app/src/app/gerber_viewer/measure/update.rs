@@ -50,6 +50,9 @@ impl OpenPackage {
             MeasureMsg::DeletePressed => {
                 measure.delete_selected();
             }
+            MeasureMsg::RowDeletePressed(place) => {
+                measure.remove(place);
+            }
             MeasureMsg::ClearPressed => measure.clear_all(),
             MeasureMsg::DonePressed => measure.set_active(false),
             MeasureMsg::CopyPressed => {}

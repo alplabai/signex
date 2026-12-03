@@ -134,14 +134,16 @@ pub(crate) fn copper(board: &PcbBoard) -> usize {
         .count()
 }
 
-/// New PCB opens the dialog, prefilled from the project; nothing is made.
+/// New PCB with different setup… opens the dialog, prefilled from the
+/// project; nothing is made. (Add PCB makes the board from this setup with
+/// no dialog since #3475: `add_pcb_direct.rs`.)
 #[test]
 fn new_pcb_opens_the_setup_dialog_prefilled_from_the_project() {
     let advanced =
         signex_types::project::ProjectSetup::from_profile(SetupProfile::Advanced).defaults();
     let mut f = fixture(advanced);
     let tabs = f.app.document_state.tabs.len();
-    send(&mut f.app, menu_row("new_pcb_document"));
+    send(&mut f.app, menu_row("new_pcb_with_different_setup"));
     let state = f.app.ui_state.document_setup.as_ref().expect("the dialog");
     assert_eq!(state.kind, SetupKind::Pcb);
     assert_eq!(f.app.document_state.tabs.len(), tabs, "no board yet");
@@ -353,14 +355,14 @@ fn a_saved_profile_appears_in_a_second_project() {
 }
 
 /// A project naming a saved profile the user does not have opens the
-/// dialog on its stored values.
+/// dialog (New PCB with different setup…, #3475) on its stored values.
 #[test]
 fn a_missing_profile_falls_back_to_the_stored_values() {
     let mut stored =
         signex_types::project::ProjectSetup::from_profile(SetupProfile::Advanced).defaults();
     stored.profile = Some("user-gone".into());
     let mut f = fixture(stored);
-    send(&mut f.app, menu_row("new_pcb_document"));
+    send(&mut f.app, menu_row("new_pcb_with_different_setup"));
     let state = f.app.ui_state.document_setup.as_ref().expect("the dialog");
     assert_eq!(state.kind, SetupKind::Pcb);
     create(&mut f.app);
@@ -653,7 +655,9 @@ fn removing_the_default_profile_in_the_dialog_unnames_it() {
     stored.profile = Some(id.clone());
     let mut f = fixture(stored);
     f.app.document_state.setup_profiles = users;
-    send(&mut f.app, menu_row("new_pcb_document"));
+    // The project has a setup: the dialog is New PCB with different setup…
+    // (#3475).
+    send(&mut f.app, menu_row("new_pcb_with_different_setup"));
     setup(&mut f.app, NewProjectMsg::UserProfileRemoveRequested(id));
     setup(&mut f.app, NewProjectMsg::UserProfileRemoveConfirmed);
     let project = &f.app.document_state.projects[0];

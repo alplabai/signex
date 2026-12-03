@@ -1,7 +1,7 @@
 //! Graphite looks of the panel contents: the project tree rows, the
 //! panel buttons and list rows.
 
-use iced::widget::{container, row};
+use iced::widget::row;
 use iced::{Color, Element, Widget as _};
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_types::theme::ThemeTokens;
@@ -178,22 +178,8 @@ pub(crate) fn last_commit_line<'a>(ctx: &PanelContext) -> Option<Element<'a, Pan
     )
 }
 
-/// A hint tooltip of a panel control in the shared floating-card look
-/// (opaque paper, border and shadow, as the context menu), so the hint
-/// stays readable over the rows it floats on.
-pub fn hint_tooltip<'a, M: 'a>(
-    content: Element<'a, M>,
-    hint: Localized,
-    tokens: &ThemeTokens,
-    position: iced::widget::tooltip::Position,
-) -> Element<'a, M> {
-    let tip = container(text(hint).size(TS.caption).color(ti(tokens.text)))
-        .padding([SP.xs, SP.s])
-        .style(crate::styles::context_menu(tokens));
-    signex_widgets::tooltip(content, tip, position)
-        .gap(SP.xs)
-        .boxed()
-}
+/// A hint tooltip of a panel control: the shared kit tooltip (#3480).
+pub(crate) use crate::kit::tooltip::tooltip as hint_tooltip;
 
 #[cfg(test)]
 mod selection_tests {

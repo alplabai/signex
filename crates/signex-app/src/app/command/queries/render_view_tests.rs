@@ -27,7 +27,7 @@ fn run(app: &mut Signex, operands: &[&str]) -> CommandOutcome {
     }
 }
 
-fn answer(app: &mut Signex, operands: &[&str]) -> Value {
+pub(super) fn answer(app: &mut Signex, operands: &[&str]) -> Value {
     match run(app, operands) {
         CommandOutcome::Answered(value) => value,
         other => panic!("render_view did not answer: {other:?}"),
@@ -42,7 +42,7 @@ fn refusal(app: &mut Signex, operands: &[&str]) -> String {
 }
 
 /// The image the answer carries, decoded; it names no file.
-fn image_of(answer: &Value) -> image::RgbaImage {
+pub(super) fn image_of(answer: &Value) -> image::RgbaImage {
     assert_eq!(answer["media_type"], "image/png", "{answer}");
     assert!(answer.get("path").is_none(), "no file is named: {answer}");
     let text = answer["png_base64"].as_str().expect("base64 text");
@@ -71,7 +71,7 @@ fn tree(root: &Path) -> BTreeSet<PathBuf> {
     found
 }
 
-fn document(path: &Path) -> String {
+pub(super) fn document(path: &Path) -> String {
     format!("document={}", path.display())
 }
 

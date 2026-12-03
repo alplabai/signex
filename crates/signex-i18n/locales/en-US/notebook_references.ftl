@@ -70,6 +70,7 @@ notebook-badge-tone-notes = Notes and calculations only
 notebook-badge-tone-pass = All measurements pass
 notebook-badge-tone-open-issue = An issue is open
 notebook-badge-tone-failing = A measurement fails
+notebook-badge-tone-hazard = A hazard is open
 notebook-badge-card-hint = Click opens the notebook at the first block · Alt+click lists every block
 
 ## Properties > Design notes

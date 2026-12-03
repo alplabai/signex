@@ -1,6 +1,6 @@
 //! #3314: the footprint editor's pad list and sketch solve state before they
 //! move from the view into the draft. Every test drives the app through the
-//! messages the GUI sends (`footprint_test_support`); only that module's read
+//! messages the GUI sends (`footprint_fixture_tests`); only that module's read
 //! helpers name where the pads and the solve live, so the move changes those
 //! helpers and no assertion. The owed solve settling before a save is pinned
 //! by `primitive_save_tests::a_footprint_save_settles_the_drag_solve_it_owes`;
@@ -9,7 +9,7 @@
 
 use signex_library::FootprintFile;
 
-use super::footprint_test_support::{
+use super::footprint_fixture_tests::{
     drag, editor, file_pad_positions, has_solve, on_disk, one_point_footprint, open_footprint,
     pad_count, pad_position, point_at, redo, save, send, send_before_the_solve_lands,
     sketch_pad_footprint, solve_owed, takes_open_solve, undo,

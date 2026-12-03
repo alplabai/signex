@@ -38,7 +38,6 @@ pub(super) fn window_panel<'a>(
     }
     let window = facts.window;
     let dock_back = crate::kit::tooltip(
-        tokens,
         crate::kit::icon_button(
             tokens,
             crate::icons::icon_chrome_dock_back(facts.theme),
@@ -47,6 +46,7 @@ pub(super) fn window_panel<'a>(
             ))),
         ),
         facts.dock_back_tip,
+        tokens,
         iced::widget::tooltip::Position::Bottom,
     );
     let close = crate::kit::window_close(

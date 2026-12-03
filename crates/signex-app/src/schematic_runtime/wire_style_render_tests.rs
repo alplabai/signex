@@ -30,6 +30,7 @@ fn class_widths(styles: &WireClassStyles) -> WireWidths<'_> {
         special_strings: None,
         rich_notes: None,
         variant_values: None,
+        directive_nets: None,
     }
 }
 
@@ -127,6 +128,7 @@ fn scene_cache_rebuilds_on_class_style_or_designator_change() {
                     not_fitted_style: Default::default(),
                     variant_values: None,
                     variant_value_ink: None,
+                    directive_nets: None,
                 },
             );
             cache.builds()
@@ -248,6 +250,7 @@ fn a_project_wire_width_widens_the_hit_area_and_the_box() {
         special_strings: None,
         rich_notes: None,
         variant_values: None,
+        directive_nets: None,
     };
     let none = Designators::new();
     let hit = |widths| hit_test::hit_test_styled(&sheet, &none, 30.0, 11.5, widths);

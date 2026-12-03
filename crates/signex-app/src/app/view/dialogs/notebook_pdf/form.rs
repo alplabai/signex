@@ -31,6 +31,9 @@ pub(super) fn kind_label(kind: AnnotationKind) -> MessageId {
         AnnotationKind::Measurement => ids::ANNOTATIONS_KIND_MEASUREMENT,
         AnnotationKind::Issue => ids::ANNOTATIONS_KIND_ISSUE,
         AnnotationKind::Decision => ids::ANNOTATIONS_KIND_DECISION,
+        AnnotationKind::Bug => ids::ANNOTATIONS_KIND_BUG,
+        AnnotationKind::Hazard => ids::ANNOTATIONS_KIND_HAZARD,
+        AnnotationKind::Warning => ids::ANNOTATIONS_KIND_WARNING,
     }
 }
 
