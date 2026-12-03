@@ -1,14 +1,41 @@
 //! The Text tool's commit as a plain-value method (#1930).
 
-use signex_types::schematic::{HAlign, Point, TextNote, VAlign};
+use signex_types::schematic::{HAlign, Point, SCHEMATIC_PT_TO_MM, TextNote, VAlign};
 
 use super::super::super::*;
 
 impl Signex {
     /// Place a text note reading `text` at `at`, already snapped, in the
     /// project's default text size and font (#2026). Whether it was placed.
+    /// What an agent or CLI run places; it never reads the form (#2326).
     pub(crate) fn place_text_at(&mut self, at: Point, text: String) -> bool {
-        let text_note = TextNote {
+        let text_note = self.text_note_from_defaults(at, text);
+        self.place_text_note(text_note)
+    }
+
+    /// What a Text-tool click places: a note reading `text` at `at` in the
+    /// pre-placement form's look (rotation, size, justification and font,
+    /// #3482), as a Label click takes it; the project defaults with no form.
+    pub(crate) fn text_note_from_form(&self, at: Point, text: String) -> TextNote {
+        let note = self.text_note_from_defaults(at, text);
+        match self.document_view.panel_ctx.pre_placement.as_ref() {
+            Some(pp) => TextNote {
+                rotation: pp.rotation,
+                font_size: f64::from(pp.font_size_pt) * SCHEMATIC_PT_TO_MM,
+                justify_h: pp.justify_h,
+                justify_v: pp.justify_v,
+                font_family: self.document_state.placed_font_family_from_form(&pp.font),
+                ..note
+            },
+            None => note,
+        }
+    }
+
+    /// A note reading `text` at `at` in the look the project defaults give
+    /// the sheet the edit targets: unrotated, the default text size and font,
+    /// left justified.
+    pub(crate) fn text_note_from_defaults(&self, at: Point, text: String) -> TextNote {
+        TextNote {
             uuid: uuid::Uuid::now_v7(),
             text,
             position: at,
@@ -23,7 +50,11 @@ impl Signex {
             locked: false,
             format: Default::default(),
             rich: Default::default(),
-        };
+        }
+    }
+
+    /// Place `text_note`, already snapped. Whether it was placed.
+    pub(crate) fn place_text_note(&mut self, text_note: TextNote) -> bool {
         self.apply_engine_command(
             signex_engine::Command::PlaceTextNote { text_note },
             false,

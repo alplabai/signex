@@ -1,8 +1,8 @@
 # Sheet page settings in `.snxsch` (#2034)
 
-Document Options ▸ Sheet Color and Page Origin are stored per sheet, edited
-through undoable engine commands (`SetSheetColor`, `SetPageOrigin`) and
-saved with the sheet.
+Document Options ▸ Sheet Color, Page Origin and the Page Options Format mode
+(#3482) are stored per sheet, edited through undoable engine commands
+(`SetSheetColor`, `SetPageOrigin`, `SetPageFormat`) and saved with the sheet.
 
 ## Stored fields
 
@@ -10,9 +10,15 @@ saved with the sheet.
 |---|---|---|
 | `SchematicSheet.page.color` | `color = "#rrggbbaa"` under `[extras.sheet.page]` | Default: the theme's paper colour, also after a theme switch |
 | `SchematicSheet.page.origin` | `origin = "upper_left"` under `[extras.sheet.page]` | Lower Left |
+| `SchematicSheet.page.format` | `format = "template"` or `"custom"` under `[extras.sheet.page]` | Standard |
+
+The Format mode only chooses which size rows Page Options shows (a named size,
+or typed W / H for Custom); the size itself is the sheet's `paper_size`. A
+build older than #3482 keeps the `format` key as an unknown page key and
+writes it back, showing Standard.
 
 Only values that differ from the default are written, and the table is left
-out when both are at the default, so a sheet that never changed them, and
+out when all are at the default, so a sheet that never changed them, and
 every file written before the table existed, loads and re-saves unchanged
 (`format::sheet_page_tests`). Reading never stops a sheet from opening: a
 colour that is not `#RRGGBB[AA]` or an origin this build does not know shows
