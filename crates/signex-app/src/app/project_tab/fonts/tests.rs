@@ -21,8 +21,10 @@ use crate::keymap::AppCommandId;
 const ROBOTO: &[u8] = include_bytes!("../../../../assets/fonts/Roboto-Regular.ttf");
 
 /// A project tab over a project file written to a folder of its own; the
-/// folder lives as long as the returned guard.
+/// folder lives as long as the returned guard. The logger is installed, so
+/// the lines the tests read reach Messages in a process of their own.
 fn app() -> (Signex, ProjectId, tempfile::TempDir) {
+    let _ = crate::diagnostics::init_logging();
     let dir = tempfile::tempdir().expect("a folder");
     let mut app = app_workspace(&dir.path().to_string_lossy(), &["a.snxsch"]);
     let project = &app.document_state.projects[0];
@@ -372,7 +374,8 @@ fn a_fifo_picked_as_a_font_is_refused_without_hanging() {
     let (sent, landed) = std::sync::mpsc::channel();
     let project_path = project.path().to_path_buf();
     std::thread::spawn(move || {
-        let stored = super::store::store_font_file(&fifo, &project_path);
+        let listed = std::collections::HashSet::new();
+        let stored = super::store::store_font_file(&fifo, &project_path, &listed);
         let _ = sent.send(stored.map_err(|why| why.render_en_us()));
     });
     let stored = landed
@@ -781,4 +784,334 @@ fn a_held_license_edit_keeps_its_draft_and_shows_why() {
     assert!(drafts.is_empty(), "the landed draft is gone");
     assert_eq!(problem(&app, id), None);
     crate::fonts::project_fonts::forget(&project_dir(&app));
+}
+
+/// Add <family> to project's copy, as its worker runs it: `files` are what
+/// the system scan found for the family (`fonts::catalog::installed_files`).
+fn add_installed(app: &mut Signex, id: ProjectId, family: &str, files: &[PathBuf]) {
+    let listed = super::listed_font_paths(&app.document_state.projects[0].data).expect("readable");
+    let stored = super::store::store_font_files(files, &project_dir(app), &listed);
+    let landed = ProjectFontsMsg::InstalledFilesStored {
+        family: family.to_string(),
+        stored: std::sync::Arc::new(stored),
+    };
+    send(app, id, landed);
+}
+
+/// Caner (2026-12-02), #3401 Q3: Add <family> to project copies the
+/// installed family's own files into `assets/fonts/`, lists them, and the
+/// family then resolves as a project font.
+#[test]
+fn an_installed_familys_files_are_copied_listed_and_resolve_as_a_project_font() {
+    let (mut app, id, _dir) = app();
+    let dir = project_dir(&app);
+    let outside = tempfile::tempdir().expect("a folder");
+    let file = source(outside.path(), "Installed-Regular.ttf", &spare_font('q'));
+
+    add_installed(&mut app, id, "Robotq", &[file]);
+
+    let files = copied(&app);
+    assert_eq!(files.len(), 1, "{files:?}");
+    assert_eq!(std::fs::read(&files[0]).expect("the copy"), spare_font('q'));
+    assert_eq!(families(&app), ["Robotq"]);
+    assert_eq!(crate::fonts::project_fonts::of_project(&dir), ["Robotq"]);
+    assert!(crate::fonts::project_fonts::current().has("robotq"));
+    crate::fonts::project_fonts::forget(&dir);
+}
+
+/// The content-addressed name `bytes` are stored under, and that file in the
+/// project, with `in_the_way` written there first.
+fn file_in_the_way(app: &Signex, bytes: &[u8], in_the_way: &[u8]) -> (String, PathBuf) {
+    use sha2::{Digest, Sha256};
+    let name = signex_types::project::project_font_asset_path(
+        &format!("{:x}", Sha256::digest(bytes)),
+        "ttf",
+    );
+    let target = project_dir(app).join(&name);
+    std::fs::create_dir_all(target.parent().expect("a folder")).expect("the font folder");
+    std::fs::write(&target, in_the_way).expect("the file in the way");
+    (name, target)
+}
+
+/// Caner (2026-12-02), #3401 Q14 (was Q3/Q8: refused and left as it is): a
+/// file at the copy's name that the project's list does not name is a
+/// leftover; it is replaced, atomically, and the add goes on.
+#[test]
+fn an_unlisted_leftover_at_the_copys_name_is_replaced_and_the_add_succeeds() {
+    let (mut app, id, _dir) = app();
+    let dir = project_dir(&app);
+    let bytes = spare_font('r');
+    let (_, target) = file_in_the_way(&app, &bytes, b"short leftover");
+    let outside = tempfile::tempdir().expect("a folder");
+    let file = source(outside.path(), "Installed-Regular.ttf", &bytes);
+
+    add_installed(&mut app, id, "Robotr", &[file]);
+
+    assert_eq!(std::fs::read(&target).expect("the copy"), bytes);
+    assert_eq!(families(&app), ["Robotr"]);
+    assert_eq!(problem(&app, id), None);
+    crate::fonts::project_fonts::forget(&dir);
+}
+
+/// Caner (2026-12-02), #3401 Q8 and Q14: a file at the copy's name that the
+/// project's list names is never overwritten; the add is refused, says so,
+/// and the file stays byte for byte.
+#[test]
+fn a_listed_file_at_the_copys_name_is_refused_and_left_unchanged() {
+    use signex_types::project::{FontEmbedding, FontFace};
+    let (mut app, id, _dir) = app();
+    let dir = project_dir(&app);
+    let bytes = spare_font('w');
+    let (name, target) = file_in_the_way(&app, &bytes, b"the project's own file");
+    let list = signex_engine::ProjectFontCommand::AddFile {
+        path: name.clone(),
+        faces: vec![FontFace {
+            family: "Listed 3401".into(),
+            style: "Regular".into(),
+        }],
+        embedding: FontEmbedding::Installable,
+    };
+    assert!(matches!(app.apply_project_font(id, &list), Ok(true)));
+    let outside = tempfile::tempdir().expect("a folder");
+    let file = source(outside.path(), "Installed-Regular.ttf", &bytes);
+
+    add_installed(&mut app, id, "Robotw", &[file]);
+
+    assert_eq!(
+        std::fs::read(&target).expect("still there"),
+        b"the project's own file"
+    );
+    assert_eq!(families(&app), ["Listed 3401"], "nothing else is listed");
+    let why = problem(&app, id).expect("the refusal is kept for the tab");
+    assert!(why.contains("was left as it is"), "{why}");
+    let said = crate::diagnostics::recent_entries()
+        .into_iter()
+        .any(|entry| {
+            let text = entry.message.replace(['\u{2068}', '\u{2069}'], "");
+            text.contains(&name) && text.contains("was left as it is")
+        });
+    assert!(said, "the refusal is said in Messages");
+    crate::fonts::project_fonts::forget(&dir);
+}
+
+/// `bytes` with every `from` (ASCII and UTF-16) spelled `to`, same length.
+fn respelled(bytes: &[u8], from: &str, to: &str) -> Vec<u8> {
+    fn swap(bytes: &mut [u8], from: &[u8], to: &[u8]) {
+        let mut at = 0;
+        while at + from.len() <= bytes.len() {
+            if &bytes[at..at + from.len()] == from {
+                bytes[at..at + from.len()].copy_from_slice(to);
+                at += from.len();
+            } else {
+                at += 1;
+            }
+        }
+    }
+    let wide = |word: &str| -> Vec<u8> { word.encode_utf16().flat_map(u16::to_be_bytes).collect() };
+    let mut out = bytes.to_vec();
+    swap(&mut out, from.as_bytes(), to.as_bytes());
+    swap(&mut out, &wide(from), &wide(to));
+    out
+}
+
+/// A collection (`.ttc`) of `fonts`, each font's table offsets moved to
+/// where it lands in the file.
+fn collection(fonts: &[Vec<u8>]) -> Vec<u8> {
+    let header = 12 + 4 * fonts.len();
+    let mut starts = Vec::with_capacity(fonts.len());
+    let mut at = header.next_multiple_of(4);
+    for font in fonts {
+        starts.push(at);
+        at = (at + font.len()).next_multiple_of(4);
+    }
+    let mut out = b"ttcf".to_vec();
+    out.extend(0x0001_0000_u32.to_be_bytes());
+    out.extend((fonts.len() as u32).to_be_bytes());
+    for start in &starts {
+        out.extend((*start as u32).to_be_bytes());
+    }
+    for (font, start) in fonts.iter().zip(&starts) {
+        out.resize(*start, 0);
+        let mut moved = font.clone();
+        let tables = usize::from(u16::from_be_bytes([moved[4], moved[5]]));
+        for record in (0..tables).map(|i| 12 + 16 * i) {
+            let at = &moved[record + 8..record + 12];
+            let offset = u32::from_be_bytes([at[0], at[1], at[2], at[3]]) + *start as u32;
+            moved[record + 8..record + 12].copy_from_slice(&offset.to_be_bytes());
+        }
+        out.extend(moved);
+    }
+    out
+}
+
+/// Caner (2026-12-02), #3401 Q12: an installed family of three faces is
+/// added as one undo step, and one undo removes all three.
+#[test]
+fn a_three_face_add_is_one_undo_step() {
+    let (mut app, id, _dir) = app();
+    let dir = project_dir(&app);
+    let outside = tempfile::tempdir().expect("a folder");
+    let files: Vec<PathBuf> = ['a', 'b', 'c']
+        .into_iter()
+        .map(|style| {
+            let bytes = respelled(&spare_font('s'), "Regular", &format!("Regula{style}"));
+            source(outside.path(), &format!("Robots-{style}.ttf"), &bytes)
+        })
+        .collect();
+
+    add_installed(&mut app, id, "Robots", &files);
+
+    let listed = |app: &Signex| {
+        let fonts = app.document_state.projects[0].data.project_fonts().unwrap();
+        fonts.iter().map(|family| family.files.len()).sum::<usize>()
+    };
+    assert_eq!(families(&app), ["Robots"]);
+    assert_eq!(listed(&app), 3, "three faces listed");
+    assert!(app.step_project_tab_history(id, true), "one undo");
+    assert!(families(&app).is_empty(), "the one undo removes all three");
+    assert!(
+        !app.step_project_tab_history(id, true),
+        "there was one step"
+    );
+    crate::fonts::project_fonts::forget(&dir);
+}
+
+/// Caner (2026-12-02), #3401 Q12: from a collection holding two families,
+/// only the picked family's faces are listed; the file is stored once.
+#[test]
+fn a_collection_of_two_families_lists_only_the_picked_one() {
+    let (mut app, id, _dir) = app();
+    let dir = project_dir(&app);
+    let outside = tempfile::tempdir().expect("a folder");
+    let both = collection(&[spare_font('t'), spare_font('u')]);
+    let file = source(outside.path(), "Both.ttc", &both);
+
+    add_installed(&mut app, id, "Robott", &[file]);
+
+    assert_eq!(families(&app), ["Robott"], "not Robotu");
+    assert_eq!(copied(&app).len(), 1, "stored once");
+    crate::fonts::project_fonts::forget(&dir);
+}
+
+/// Caner (2026-12-02), #3401 Q12: a collection listed under one of its two
+/// families loads: the picked family resolves as a project font, and the
+/// other family does not resolve from it.
+#[test]
+fn a_collection_listed_under_one_family_loads_for_that_family_only() {
+    let (mut app, id, _dir) = app();
+    let dir = project_dir(&app);
+    let outside = tempfile::tempdir().expect("a folder");
+    let both = collection(&[spare_font('x'), spare_font('y')]);
+    let file = source(outside.path(), "Both.ttc", &both);
+
+    add_installed(&mut app, id, "Robotx", &[file]);
+
+    assert_eq!(families(&app), ["Robotx"]);
+    assert_eq!(
+        crate::fonts::project_fonts::of_project(&dir),
+        ["Robotx"],
+        "loaded, and registered for the listed family only"
+    );
+    let resolving = crate::fonts::project_fonts::current();
+    assert!(resolving.has("robotx"), "the picked family resolves");
+    assert!(!resolving.has("roboty"), "the other family does not");
+    let refused = app.document_view.project_tabs[&id]
+        .fonts
+        .rejected_files
+        .clone();
+    assert!(refused.is_empty(), "the file was not refused: {refused:?}");
+    crate::fonts::project_fonts::forget(&dir);
+}
+
+/// Caner (2026-12-02), #3401 Q12: one file of the add that fails lists
+/// nothing, the copies already made are removed, and Messages says why.
+#[test]
+fn a_failing_face_lists_nothing() {
+    let (mut app, id, _dir) = app();
+    let dir = project_dir(&app);
+    let outside = tempfile::tempdir().expect("a folder");
+    let good = source(outside.path(), "Robotv-Regular.ttf", &spare_font('v'));
+    let bad = source(outside.path(), "Robotv-Bold.ttf", b"not a font");
+
+    add_installed(&mut app, id, "Robotv", &[good, bad]);
+
+    assert!(families(&app).is_empty(), "nothing is listed");
+    assert!(copied(&app).is_empty(), "the good copy is removed");
+    assert!(
+        problem(&app, id).is_some(),
+        "the refusal is kept for the tab"
+    );
+    let said = crate::diagnostics::recent_entries()
+        .into_iter()
+        .any(|entry| {
+            let text = entry.message.replace(['\u{2068}', '\u{2069}'], "");
+            text.contains("Robotv-Bold.ttf")
+        });
+    assert!(said, "the refusal names the file in Messages");
+    crate::fonts::project_fonts::forget(&dir);
+}
+
+/// Caner (2026-12-02), #3401 Q3: a family whose files the scan cannot find
+/// adds nothing and says so.
+#[test]
+fn an_installed_family_with_no_files_adds_nothing_and_says_so() {
+    let (mut app, id, _dir) = app();
+    add_installed(&mut app, id, "Nowhere Mono 3401", &[]);
+    assert!(copied(&app).is_empty());
+    assert!(families(&app).is_empty());
+    assert!(!app.document_view.project_tabs[&id].fonts.adding);
+    let said = crate::diagnostics::recent_entries()
+        .into_iter()
+        .any(|entry| {
+            let text = entry.message.replace(['\u{2068}', '\u{2069}'], "");
+            text.starts_with("No font files of Nowhere Mono 3401 were found")
+        });
+    assert!(said, "the empty find is said in Messages");
+}
+
+/// Caner (2026-12-02), #3401 Q3, end to end: the Font list's Add <family> to
+/// project, pressed while a sheet of a project is active, goes through
+/// `update` to that project's Fonts section, scans the system font folders
+/// off the UI thread and lands. A family no machine has finds no files, so
+/// nothing is copied and Messages says so; with no sheet in a project it
+/// reaches no project.
+#[test]
+fn the_font_lists_add_family_entry_runs_through_update_for_the_active_sheets_project() {
+    use crate::app::handlers::menu::export::tests::current_placement::placed_twice_on_disk;
+    const FAMILY: &str = "Nowhere Mono 3401 entry";
+    let dir = tempfile::tempdir().expect("a folder");
+    let (mut app, _top, _child) = placed_twice_on_disk(&dir);
+    let id = app.document_state.projects[0].id;
+    let pressed = || {
+        Message::Dock(crate::dock::DockMessage::Panel(
+            crate::panels::PanelMsg::ProjectFontAddInstalledRequested {
+                family: FAMILY.to_string(),
+            },
+        ))
+    };
+
+    crate::task_driver::TaskDriver::new()
+        .send(&mut app, pressed())
+        .expect("the add settles");
+
+    let tab = &app.document_view.project_tabs[&id].fonts;
+    assert!(!tab.adding, "the add ran and finished");
+    assert!(copied(&app).is_empty());
+    assert!(families(&app).is_empty());
+    let said = crate::diagnostics::recent_entries()
+        .into_iter()
+        .any(|entry| {
+            let text = entry.message.replace(['\u{2068}', '\u{2069}'], "");
+            text.starts_with(&format!("No font files of {FAMILY} were found"))
+        });
+    assert!(said, "the landed add is said in Messages");
+
+    let (mut bare, _boot) = Signex::new();
+    crate::task_driver::TaskDriver::new()
+        .send(&mut bare, pressed())
+        .expect("nothing to settle");
+    assert!(
+        bare.document_view.project_tabs.is_empty(),
+        "no project reached"
+    );
 }

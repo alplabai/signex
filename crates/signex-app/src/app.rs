@@ -52,10 +52,17 @@ pub use diff_pair_classes::{
     DiffPairClassesMsg, DiffPairClassesState, PairClassField, PairClassProblem, PairMemberRow,
 };
 pub(crate) mod file_extension;
+// #3401: a missing font's notice and Replace across the project.
+pub(crate) mod font_notices;
+pub use font_notices::{FontReplaces, MissingFontMsg};
+// #3401 Q13: the Font list's Add installed font... picker.
+pub(crate) mod installed_fonts;
+pub use installed_fonts::{InstalledFontPicker, InstalledFontPickerMsg};
 pub mod gerber_read;
 // Mockup rows 193 and 193f: the Gerber Viewer tab.
 pub mod gerber_viewer;
 pub use gerber_viewer::{GerberViewerMsg, GerberViewerState};
+pub(crate) mod handle_fs;
 mod handlers;
 #[cfg(test)]
 pub(crate) mod hierarchy_fixture;
@@ -322,6 +329,10 @@ impl Signex {
         self.settle_owed_note_drafts();
         // A power port's rename in a project reads its closed sheets first.
         tasks.push(self.start_rail_rename());
+        // So do a missing font's notice, counted across the project, and its
+        // Replace with another font... (#3401).
+        tasks.push(self.start_missing_font_counts());
+        tasks.push(self.start_font_replace());
         // So does a drawing value still typed when its field's drawing goes.
         self.settle_live_drawing_edit();
         self.drop_line_width_text_of_another_symbol();

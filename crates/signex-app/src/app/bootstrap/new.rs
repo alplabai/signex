@@ -724,6 +724,8 @@ impl Signex {
                 navigator_job: Default::default(),
                 window_hierarchies: Default::default(),
                 missing_fonts: Default::default(),
+                font_replaces: Default::default(),
+                installed_font_picker: None,
                 pad_clipboard: None,
                 project_tabs: std::collections::HashMap::new(),
                 window_panel_ctx: std::collections::HashMap::new(),
@@ -979,6 +981,7 @@ impl Signex {
                 clicked_pin: None,
                 hover_started_at: None,
                 hover_screen_pos: None,
+                hover_font_family: None,
             },
             library: crate::library::LibraryState {
                 // The values parsed above, not a second read of `prefs.json`.

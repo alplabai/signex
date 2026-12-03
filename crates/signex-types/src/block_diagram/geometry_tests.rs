@@ -209,3 +209,50 @@ fn a_new_block_without_a_position_goes_right_of_the_others() {
         at(140.0 + PLACEMENT_GAP_MM, 0.0)
     ));
 }
+
+/// #3402: the room a line of text has inside each outline, in a 40 x 20
+/// box, at the middle, part way out and at the top or bottom edge.
+#[test]
+fn the_width_inside_a_block_outline_narrows_with_its_shape_towards_the_edges() {
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+    let (w, h) = (40.0, 20.0);
+    let width_at = |shape: BlockShape, dy: f64| shape.half_width_at(w, h, dy);
+    for dy in [0.0, 5.0, 10.0] {
+        assert!(near(width_at(BlockShape::Rectangle, dy), 20.0));
+    }
+    // Rounded: radius 3 (0.15 of the shorter side), full width until the
+    // corner arcs begin 7 from the middle.
+    assert!(near(BlockShape::corner_radius(w, h), 3.0));
+    assert!(near(width_at(BlockShape::RoundedRectangle, 7.0), 20.0));
+    let arc = 17.0 + (9.0_f64 - 1.5 * 1.5).sqrt();
+    assert!(near(width_at(BlockShape::RoundedRectangle, 8.5), arc));
+    assert!(near(width_at(BlockShape::RoundedRectangle, 10.0), 17.0));
+    assert!(near(width_at(BlockShape::Ellipse, 0.0), 20.0));
+    assert!(near(
+        width_at(BlockShape::Ellipse, 5.0),
+        20.0 * 0.75_f64.sqrt()
+    ));
+    assert!(near(width_at(BlockShape::Ellipse, 10.0), 0.0));
+    // Hexagon: its points stand 10 out, so the top edge is 10 each side.
+    assert!(near(BlockShape::hexagon_point_depth(w, h), 10.0));
+    assert!(near(width_at(BlockShape::Hexagon, 0.0), 20.0));
+    assert!(near(width_at(BlockShape::Hexagon, 5.0), 15.0));
+    assert!(near(width_at(BlockShape::Hexagon, 10.0), 10.0));
+    for shape in [
+        BlockShape::Rectangle,
+        BlockShape::RoundedRectangle,
+        BlockShape::Ellipse,
+        BlockShape::Hexagon,
+    ] {
+        // Above the middle is the same as below; past the edge is held.
+        assert!(
+            near(width_at(shape, -5.0), width_at(shape, 5.0)),
+            "{shape:?}"
+        );
+        assert!(
+            near(width_at(shape, 50.0), width_at(shape, 10.0)),
+            "{shape:?}"
+        );
+        assert!(near(shape.half_width_at(0.0, 20.0, 0.0), 0.0), "{shape:?}");
+    }
+}

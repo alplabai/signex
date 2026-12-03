@@ -10,8 +10,6 @@ use signex_types::schematic::Point;
 const CORNER_STEPS: usize = 4;
 /// Segments around an ellipse.
 const ELLIPSE_STEPS: usize = 48;
-/// A rounded corner's radius as a share of the block's shorter side.
-const CORNER_SHARE: f64 = 0.15;
 /// The shortest arrow head, mm; a thick line gets a longer one.
 const MIN_ARROW_MM: f64 = 2.0;
 /// Points closer than this are one point.
@@ -29,7 +27,7 @@ pub(super) fn block_outline(block: &Block) -> Vec<Point> {
             Point::new(x, y + h),
         ],
         BlockShape::RoundedRectangle => {
-            let r = w.min(h) * CORNER_SHARE;
+            let r = BlockShape::corner_radius(w, h);
             // Corner centres clockwise from the top right, each with the
             // angle its arc starts at (y down, so -90° points up).
             let corners = [
@@ -58,7 +56,7 @@ pub(super) fn block_outline(block: &Block) -> Vec<Point> {
                 .collect()
         }
         BlockShape::Hexagon => {
-            let k = (h / 2.0).min(w / 4.0);
+            let k = BlockShape::hexagon_point_depth(w, h);
             vec![
                 Point::new(x, y + h / 2.0),
                 Point::new(x + k, y),

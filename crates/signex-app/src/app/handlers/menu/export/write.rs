@@ -56,11 +56,18 @@ fn write_export_task(
                     .arg("value", path.display().to_string())
                     .render_en_us());
                 }
-                let written = if rule.replace {
-                    signex_types::atomic_io::atomic_write(&path, &bytes)
+                // Confined, the opened folder decides where it lands (#3443).
+                let landing = if rule.replace {
+                    crate::app::document_ids::Landing::Replace
                 } else {
-                    crate::app::path_op_jobs::write_new(&path, &bytes, true)
+                    crate::app::document_ids::Landing::New
                 };
+                let written = crate::app::document_ids::write_file_in(
+                    rule.confine.as_deref(),
+                    &path,
+                    &bytes,
+                    landing,
+                );
                 written.map_err(|e| {
                     // Only the claim of a new file says the file is there;
                     // a folder in the way of a replace is a plain failure.

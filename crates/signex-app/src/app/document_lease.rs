@@ -40,14 +40,17 @@ impl Signex {
 
     /// The one spelling of the file `path` names that the hook is asked
     /// about: the spelling the app holds the document under (a project, a
-    /// sheet, a board, a library, an editor, a tab), so two spellings of one
-    /// file are one request. `path` itself when the app holds none.
+    /// sheet, a board, a library, an editor, a block diagram, a tab), so two
+    /// spellings of one file are one request. `path` itself when the app
+    /// holds none.
     pub(crate) fn lease_spelling(&self, path: &Path) -> PathBuf {
         let d = &self.document_state;
         let key = d.document_path_key(path);
         let projects = d.projects.iter().map(|project| project.path.clone());
         let libraries = (self.library.open_libraries.iter()).map(|library| library.root.clone());
-        let editors = (d.symbol_editors.keys()).chain(d.footprint_editors.keys());
+        let editors = (d.symbol_editors.keys())
+            .chain(d.footprint_editors.keys())
+            .chain(d.block_diagrams.editors.keys());
         let tabs = d.tabs.iter().map(|tab| tab.path.clone());
         projects
             .chain(d.engines.keys().cloned())
@@ -203,3 +206,7 @@ mod paths_tests;
 #[cfg(test)]
 #[path = "project_file_writers_tests.rs"]
 mod writers_tests;
+
+#[cfg(test)]
+#[path = "block_diagram_writers_tests.rs"]
+mod block_diagram_writers_tests;

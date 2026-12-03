@@ -776,3 +776,70 @@ project-fonts-board-text-font-unreadable = The project's board text font could n
 ## (its file held by an extension, #3076) is removed; this says it could not be.
 # $path is the copied file, $why the system's reason.
 project-fonts-copy-left = { $path } was copied for a font that was not added and could not be removed: { $why }
+
+## A missing font's notice in Messages, the mark on its texts and the hover
+## line (#3401, mockup row 205). $family is the font the texts ask for,
+## $standin the bundled font drawn instead, $document a sheet's file name,
+## $with the font picked to replace it.
+project-fonts-locate = Locate font files...
+project-fonts-replace = Replace with another font...
+project-fonts-show-texts = Show texts
+project-fonts-sheet-not-open = { $document } is not open; open it to change its texts
+project-fonts-no-texts = No text on { $document } uses { $family } now
+# Replace with another font... changes the family on every sheet of the
+# project as one undo step (Caner, 2026-12-02, #3401 Q1); $sheets is how
+# many sheets changed.
+project-fonts-replaced = Texts in { $family } now use { $with } on { $sheets ->
+    [one] 1 sheet
+   *[other] { $sheets } sheets
+}; save the sheets to keep it.
+project-fonts-substituted-mark = { $family } missing · drawn with { $standin }
+project-fonts-substituted-hover = Font “{ $family }” is missing, so this text is drawn with { $standin }.
+
+## The missing-font notice is one per family across the project, with its
+## count (Caner, 2026-12-02, #3401 Q6, mockup row 205). $texts is how many
+## texts ask for $family, $sheets on how many sheets.
+project-fonts-missing-notice = Font “{ $family }” is missing: it is not installed on this computer and is not one of the project's fonts. { $texts ->
+    [one] 1 text
+   *[other] { $texts } texts
+} on { $sheets ->
+    [one] 1 sheet
+   *[other] { $sheets } sheets
+} { $texts ->
+    [one] is
+   *[other] are
+} drawn with { $standin } until it is found; the files keep the name, and PDF and SVG export use { $standin } too.
+
+## A Replace that changed nothing, and why. $why is one of the lines below;
+## $path is a sheet, or the system's reason when the sheets could not be read.
+project-fonts-no-texts-in-project = No text in the project uses { $family } now
+project-fonts-replace-refused = { $family } was not replaced with { $with } on any sheet: { $why }
+project-fonts-replace-why-stale = the project's sheets changed while they were read. Try again.
+project-fonts-replace-why-read-failed = the sheets could not be read ({ $path }).
+project-fonts-replace-why-unreadable = { $path } could not be read, so it may hold texts in this font.
+project-fonts-replace-why-busy = { $path } is being saved or moved.
+project-fonts-replace-why-read-only = { $path } opens read-only.
+project-fonts-replace-why-not-loaded = { $path } could not be loaded.
+project-fonts-replace-why-not-changed = { $path } refused the change: it is locked or held, or it could not be edited.
+
+## Add <family> to project (Caner, 2026-12-02, #3401 Q3), and a file the
+## project lists in the way of either add, never overwritten (Q8; a file it
+## does not list is a leftover and is replaced, Q14). $file is the font file
+## added, $path the project's file it would be copied to, $family the
+## installed font.
+project-fonts-target-exists = { $path } is a font file the project lists, with other content, so it was left as it is and { $file } was not copied.
+project-fonts-no-installed-files = No font files of { $family } were found on this computer, so nothing was added; use Add font file... to pick its files
+
+## A project-wide Replace refused because a sheet is also part of another
+## open project (Caner, 2026-12-02, #3401 Q11). $path is the sheet, $project
+## the other project's name.
+project-fonts-replace-why-shared = { $path } is also part of the open project { $project }, whose texts would change with it.
+project-fonts-replace-another-project = another project
+
+## Add installed font... (Caner, 2026-12-02, #3401 Q13): the picker of this
+## machine's font families. $why is the system's reason.
+project-fonts-picker-title = Add installed font
+project-fonts-picker-filter = Filter fonts
+project-fonts-picker-scanning = Reading this computer's fonts...
+project-fonts-picker-empty = No installed font can be added.
+project-fonts-scan-failed = The installed fonts could not be listed: { $why }

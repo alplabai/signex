@@ -400,8 +400,10 @@ tests, on the worker, against the same `fontdb` parse the font system uses:
 every family name the font database registers for it (every name record of
 every platform and language, not one name per face) is neither the bundled
 default, nor a family the machine has, nor one another open project
-registered; each face names at least one family the project lists for the
-file (a style-qualified second name is allowed); and the file is named by
+registered; a face names at least one family the project lists for the
+file (a style-qualified second name is allowed), and from a collection only
+such faces are registered, the others skipped (#3401 Q12); and the file is
+named by
 the SHA-256 of its content, as Add font file... names it. A file that fails,
 or is not a readable font, is refused with a Messages line naming it and is
 not read again until the project is reopened. Only names the file really
@@ -440,9 +442,39 @@ store a font yet, so the setting changes no board drawing: they stay in the
 built-in stroke font until the board text pipeline places and draws
 project fonts (the line says so).
 
+A missing font (#3401) is reported in Messages once per family across the
+project, with its count ("14 texts on 3 sheets"), counted on the project's
+sheets off the UI thread (`app::font_notices`); a sheet in no project is its
+own scope. Its three actions apply to the project: Locate font files... (the
+Add font file... picker of the project), Replace with another font... (a
+list of the project and installed families; every text naming the family,
+and each sheet default naming it, change on every sheet as one grouped undo
+step, all or nothing: the lease hook is asked for every sheet first, and a
+sheet not open is changed in a tabless engine and left unsaved; a read a
+save or a disk write overtook is read again, up to three times, and never
+applied; a sheet also part of another open project refuses it, as the rail
+rename does) and Show texts (selects the texts that ask for it, on the
+active sheet when it holds some). On the canvas each text drawn in the
+stand-in has a dashed warning outline, the first of each family a pill
+naming it, and resting the pointer on one names the family. The Font list
+in Properties ends with Add installed font... (a small picker of this
+machine's font families, scanned off the UI thread, with a filter box),
+Add font file... (the same picker for the active sheet's project) and
+Manage project fonts... (this section); while it shows an installed font,
+Add <family> to project comes first. Either installed-font add copies the
+family's own files into `assets/fonts/` off the UI thread and lists only
+that family's faces as one undo step, all or nothing. On this machine the
+installed copy keeps drawing the family (#3358); the copied files travel
+with the project. At a copy's content-addressed name, a file the project
+lists with other content is never overwritten (the add is refused and says
+so), and one it does not list is a leftover, replaced atomically. One walk
+of a sheet's texts, `signex_engine::font_uses`, feeds the report, the marks
+and the actions. Decisions: DECISIONS 2026-12-02 (Caner, Q1, Q3, Q6 to Q9,
+Q11 to Q14).
+
 Not built yet: exporting text in a project font to PDF and SVG (not
-checked here), the Add to project action in the picker, silkscreen
-outlines, and board strings placed and drawn in the board text font.
+checked here), silkscreen outlines, and board strings placed and drawn in
+the board text font.
 
 ## Preferences and the project
 

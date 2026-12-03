@@ -297,6 +297,23 @@ fn project_during_checkout(message: &ProjectMsg) -> DuringCheckout {
         | ProjectMsg::ProjectFolderRenamed { .. }
         | ProjectMsg::ProjectFileRenamed { .. }
         | ProjectMsg::SheetFilesListed { .. } => Hold,
+        // A missing font's count, and a running Replace's reads, are held:
+        // the Replace holds a running slot that a dropped read would leave
+        // taken, and the checkout's reloads make its read stale, so it is
+        // read again afterwards and never written from the old read.
+        ProjectMsg::MissingFont(font) => match font {
+            crate::app::MissingFontMsg::Counted { .. }
+            | crate::app::MissingFontMsg::ReplaceRead { .. }
+            | crate::app::MissingFontMsg::ReplaceDiskChecked { .. } => Hold,
+        },
+        // The picker's scan only fills its list: held. A pick copies files
+        // into the project and the rest are a person's: refused.
+        ProjectMsg::InstalledFontPicker(picker) => match picker {
+            crate::app::InstalledFontPickerMsg::Scanned(_) => Hold,
+            crate::app::InstalledFontPickerMsg::FilterChanged(_)
+            | crate::app::InstalledFontPickerMsg::Picked(_)
+            | crate::app::InstalledFontPickerMsg::Cancelled => Refuse,
+        },
         ProjectMsg::SheetNumbering(numbering) => sheet_numbering_during_checkout(numbering),
         ProjectMsg::AssignFootprints(assign) => assign_footprints_during_checkout(assign),
         ProjectMsg::Notebook(notebook) => notebook_during_checkout(notebook),

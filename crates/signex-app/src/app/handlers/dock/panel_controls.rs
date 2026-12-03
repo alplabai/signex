@@ -277,7 +277,33 @@ impl Signex {
                 crate::diagnostics::MessageLink::RepairPinJunctions(path) => {
                     self.repair_pin_junctions_at(path);
                 }
+                // The row sends its actions (`MissingFontActed`); the bare
+                // link reads as Show texts.
+                crate::diagnostics::MessageLink::MissingFont { document, family } => {
+                    self.show_font_texts(document, family);
+                }
             },
+            crate::panels::PanelMsg::MissingFontActed {
+                document,
+                family,
+                action,
+            } => follow = self.act_on_missing_font(document, family, action),
+            crate::panels::PanelMsg::ProjectFontAddRequested => {
+                let document = self.document_state.active_path.clone();
+                follow = self.pick_project_font_for(document.as_deref());
+            }
+            crate::panels::PanelMsg::ProjectFontAddInstalledRequested { family } => {
+                let document = self.document_state.active_path.clone();
+                follow = self.add_installed_font_for(document.as_deref(), family);
+            }
+            crate::panels::PanelMsg::InstalledFontPickerRequested => {
+                let document = self.document_state.active_path.clone();
+                follow = self.pick_installed_font_for(document.as_deref());
+            }
+            crate::panels::PanelMsg::ProjectFontsManageRequested => {
+                let document = self.document_state.active_path.clone();
+                follow = self.open_project_fonts_for(document.as_deref());
+            }
             // A Properties action button runs its catalog command.
             crate::panels::PanelMsg::CommandButtonPressed(command) => {
                 if let Ok(id) = crate::keymap::AppCommandId::new(*command) {

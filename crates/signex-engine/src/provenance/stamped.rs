@@ -80,7 +80,16 @@ pub fn applied_steps<S: StampedStep>(
     since: u64,
     changes: impl Fn(&S, Option<&S>) -> ObjectChanges,
 ) -> Vec<AppliedStep> {
-    let steps = history.undo_steps();
+    applied_steps_in(history.undo_steps(), since, changes)
+}
+
+/// [`applied_steps`] of an undo stack held as a plain list, oldest first
+/// (a block diagram's).
+pub fn applied_steps_in<S: StampedStep>(
+    steps: &[S],
+    since: u64,
+    changes: impl Fn(&S, Option<&S>) -> ObjectChanges,
+) -> Vec<AppliedStep> {
     steps
         .iter()
         .enumerate()

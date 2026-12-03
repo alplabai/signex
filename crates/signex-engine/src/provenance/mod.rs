@@ -14,7 +14,8 @@ use std::sync::Arc;
 
 pub(crate) use sheet_changes::{SheetCollections, sheet_changes};
 pub use stamped::{
-    Stamped, StampedStep, applied_steps, diff_by_key, field_changes, stamp_history_after,
+    Stamped, StampedStep, applied_steps, applied_steps_in, diff_by_key, field_changes,
+    stamp_history_after,
 };
 
 /// Where the request that made a step came from.

@@ -13,8 +13,8 @@ use crate::app::core::undo_groups::{UndoGroupKind, UndoGroupSheets};
 impl DocumentState {
     /// Give `provenance` to the steps recorded after `mark` in every undo
     /// history held here: sheets, boards, symbol and footprint editors,
-    /// component rows, and each project's General, rule and net-class
-    /// histories.
+    /// block diagrams, component rows, and each project's General, rule and
+    /// net-class histories.
     pub(crate) fn stamp_steps_after(&mut self, mark: StepMark, provenance: &Arc<StepProvenance>) {
         for engine in self.engines.values_mut() {
             engine.stamp_steps_after(mark, provenance);
@@ -26,6 +26,9 @@ impl DocumentState {
             editor.stamp_steps_after(mark, provenance);
         }
         for editor in self.footprint_editors.values_mut() {
+            editor.stamp_steps_after(mark, provenance);
+        }
+        for editor in self.block_diagrams.editors.values_mut() {
             editor.stamp_steps_after(mark, provenance);
         }
         for history in self.general_history.values_mut() {

@@ -77,8 +77,14 @@ pub(crate) fn write_cache(
         ));
     }
     let bytes = cache.to_bytes();
-    signex_types::atomic_io::atomic_write(&path, &bytes)
-        .map_err(|error| format!("{}: {error}", path.display()))?;
+    // The opened folder decides where it lands (#3443).
+    crate::app::document_ids::write_file_in(
+        Some(project_dir),
+        &path,
+        &bytes,
+        crate::app::document_ids::Landing::ReplaceInExistingFolder,
+    )
+    .map_err(|error| format!("{}: {error}", path.display()))?;
     let data =
         runtime_data_dir().ok_or_else(|| "no data folder to record the results in".to_string())?;
     write_record(&data, project_dir, &CacheRecord::of(&bytes, helpers))
@@ -90,9 +96,9 @@ fn cache_bytes(project_dir: &Path) -> Option<Vec<u8>> {
         return None;
     }
     // A FIFO there would hang the read, a device or a huge file exhaust
-    // memory: only a regular file within the size cap is read (#3080).
-    crate::app::document_ids::confined_read(project_dir, &path).ok()?;
-    std::fs::read(path).ok()
+    // memory: only a regular file within the size cap is read (#3080),
+    // decided on the opened handle (#3443).
+    crate::app::document_ids::read_file_in(Some(project_dir), &path).ok()
 }
 
 /// Where the record of `project_dir`'s results is: by the hash of its
