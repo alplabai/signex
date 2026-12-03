@@ -57,4 +57,12 @@ impl DocumentState {
             history.close_run();
         }
     }
+
+    /// Close the open typing run on the sheet at `path` only, so its next
+    /// edit is a step of its own.
+    pub(crate) fn end_typing_run_on(&mut self, path: &std::path::Path) {
+        if let Some(engine) = self.engines.get_mut(path) {
+            engine.end_field_edit_run();
+        }
+    }
 }

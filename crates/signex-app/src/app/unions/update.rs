@@ -385,9 +385,7 @@ impl Signex {
         else {
             return;
         };
-        if let Some(engine) = self.document_state.engines.get_mut(&sheet) {
-            engine.end_field_edit_run();
-        }
+        self.document_state.end_typing_run_on(&sheet);
         let position = self.union_undo_position(&sheet).unwrap_or_default();
         let blank = self
             .ui_state
@@ -411,9 +409,7 @@ impl Signex {
         let Some(draft) = self.ui_state.unions.rename_draft.take() else {
             return;
         };
-        if let Some(engine) = self.document_state.engines.get_mut(&draft.sheet) {
-            engine.end_field_edit_run();
-        }
+        self.document_state.end_typing_run_on(&draft.sheet);
         let in_view = self.document_state.active_path.as_deref() == Some(draft.sheet.as_path());
         let stepped = self.union_undo_position(&draft.sheet) == Some(draft.base + 1);
         if in_view && stepped {
