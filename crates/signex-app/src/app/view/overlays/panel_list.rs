@@ -104,12 +104,19 @@ impl Signex {
         let shown = shown_height(ui.window_size, height, status_h);
         // A list taller than the room above the bar scrolls inside the card,
         // its bar in a gutter of its own so no caption runs under the thumb.
+        // A list that fits keeps the same room on its right (LP3 #3518: the
+        // room is always reserved), so nothing moves when it starts to scroll.
         let body: Element<'_, Message> = if shown < height {
             crate::kit::pane_scroll(tokens, list.width(Length::Fill).boxed())
                 .height((shown - 2.0 * crate::status_bar::POPUP_PADDING).max(0.0))
                 .boxed()
         } else {
-            list.width(crate::status_bar::POPUP_WIDTH - 2.0 * crate::status_bar::POPUP_PADDING)
+            container(list.width(Length::Fill).boxed())
+                .padding(iced::Padding {
+                    right: crate::kit::pane_scroll::PANE_SCROLL_ROOM,
+                    ..iced::Padding::ZERO
+                })
+                .width(crate::status_bar::POPUP_WIDTH - 2.0 * crate::status_bar::POPUP_PADDING)
                 .boxed()
         };
         let popup = container(body)
