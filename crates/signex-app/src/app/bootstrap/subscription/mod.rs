@@ -42,6 +42,8 @@ struct OpenOverlays {
     /// The Smart Paste dialog (mockup row 155).
     smart_paste_open: bool,
     variant_part_edit_open: bool,
+    /// The Font list's Add installed font... picker (#3401 Q13).
+    installed_font_picker_open: bool,
     /// The rich note editor, painted in the `TextEdit` slot (#3248).
     rich_note_editor_open: bool,
     kbd_shortcuts_open: bool,

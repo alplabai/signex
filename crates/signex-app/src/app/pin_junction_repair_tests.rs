@@ -89,10 +89,19 @@ fn the_report_row_links_to_the_repair() {
         .find(|entry| entry.message == line)
         .expect("the report is logged");
     assert_eq!(crate::diagnostics::logged_count(&line), before + 1);
-    let (link, _) = crate::panels::messages_row::row_action(&entry).expect("a link");
+    let actions = crate::panels::messages_row::row_actions(&entry);
+    let [
+        crate::panels::messages_row::RowAction::Button(
+            crate::panels::PanelMsg::MessageLinkPressed(link),
+            _,
+        ),
+    ] = actions.as_slice()
+    else {
+        panic!("a link: {actions:?}");
+    };
     let named = std::path::PathBuf::from("linked_report.snxsch");
     assert_eq!(
-        link,
+        *link,
         crate::diagnostics::MessageLink::RepairPinJunctions(named)
     );
     let code = crate::diagnostics::diagnostic_code_from_target(

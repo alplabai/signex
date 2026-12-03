@@ -381,14 +381,26 @@ impl Signex {
         }
     }
 
-    /// Commit the text typed in `field` to the selected object. The draft
-    /// goes either way; a refusal is named in Messages.
+    /// Commit the text typed in `field` to the selected object; a refusal is
+    /// named in Messages. The draft goes, except when a lease hook holds the
+    /// diagram (#3174): the typed text stays, as a held project file's does.
     fn commit_field(&mut self, path: &Path, field: PropertyField) -> Result<(), Refusal> {
+        let committed = self.commit_draft(path, field);
+        if !matches!(committed, Err(Refusal::Leased { .. }))
+            && let Some(view) = self.open_diagram_view_mut(path)
+        {
+            view.drafts.remove(&field);
+        }
+        committed
+    }
+
+    /// [`Self::commit_field`] without dropping the draft.
+    fn commit_draft(&mut self, path: &Path, field: PropertyField) -> Result<(), Refusal> {
         let Some(editor) = self.document_state.block_diagrams.editors.get(path) else {
             return Ok(());
         };
         let view = super::view_of(&mut self.document_view.block_diagrams, path);
-        let Some(text) = view.drafts.remove(&field) else {
+        let Some(text) = view.drafts.get(&field).cloned() else {
             return Ok(());
         };
         let selected = view.single_selection();
@@ -475,7 +487,11 @@ fn block_field_patch(
     Ok(patch)
 }
 
-/// Name a refused tab edit in Messages.
+/// Name a refused tab edit in Messages. A lease hook's refusal is there
+/// already, once per document (`Signex::refuse_if_leased`).
 fn log_refusal(refusal: &Refusal) {
+    if matches!(refusal, Refusal::Leased { .. }) {
+        return;
+    }
     crate::diagnostics::log_warning(format!("Block diagram: {}", refusal.english()));
 }

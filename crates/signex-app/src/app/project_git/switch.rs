@@ -346,19 +346,21 @@ impl Signex {
 
     /// The open documents under `root`, relative to it, whose lease hook
     /// refuses an edit (#3076): the switch may not change them. They are the
-    /// project files, the sheets, the boards and the libraries (by their
-    /// `.snxlib`). Asked without a Messages line; a refusal of the switch
-    /// logs it.
+    /// project files, the sheets, the boards, the libraries (by their
+    /// `.snxlib`) and the block diagrams. Asked without a Messages line; a
+    /// refusal of the switch logs it.
     fn leased_documents_under(&self, root: &Path) -> Vec<PathBuf> {
         let edit = crate::extension::EditKind::Edit;
         let d = &self.document_state;
         let projects = d.projects.iter().map(|project| project.path.clone());
         let sheets = d.engines.keys().cloned();
         let libraries = (self.library.open_libraries.iter()).map(|library| library.root.clone());
+        let diagrams = d.block_diagrams.editors.keys().cloned();
         let mut leased: Vec<PathBuf> = projects
             .chain(sheets)
             .chain(d.held_pcb_paths())
             .chain(libraries)
+            .chain(diagrams)
             .filter(|path| path.starts_with(root))
             .filter(|path| self.lease_refusal_line(path, edit).is_some())
             .filter_map(|path| path.strip_prefix(root).ok().map(Path::to_path_buf))

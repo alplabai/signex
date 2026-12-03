@@ -1,14 +1,17 @@
-//! The "font is not installed" notice for an open document (#510).
+//! The "font is missing" notice (#510, #3401).
 //!
 //! A document keeps naming the family its author chose; this only *tells*
 //! the user that the canvas and the exports are drawing something else. It
-//! reports a family once per document, so reopening the Properties panel or
-//! editing a label does not repeat it.
+//! reports a family once per scope (a project, or a sheet in no project),
+//! so reopening the Properties panel, editing a label or opening another
+//! sheet of the project does not repeat it; the notice counts the family's
+//! texts and sheets across the project (Caner, 2026-12-02, #3401 Q6).
 
 use std::collections::{BTreeMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use signex_types::font::{BUNDLED_DEFAULT_FAMILY, requested_family};
+use signex_engine::font_uses::{TextUse, text_uses, texts_asking_for};
+use signex_types::font::BUNDLED_DEFAULT_FAMILY;
 use signex_types::schematic::SchematicSheet;
 
 use super::catalog::FontCatalog;
@@ -23,34 +26,15 @@ pub fn is_missing_family(family: &str, catalog: &FontCatalog, project: &ProjectF
         && !project.has(family)
 }
 
-/// A family the document names that this machine does not have, and how many
-/// text items asked for it (their own family or the document default).
+/// A family the documents name that this machine does not have, how many
+/// text items asked for it (their own family or the document default) and
+/// on how many sheets. The notice's text is the catalog's
+/// (`project-fonts-missing-notice`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MissingFont {
     pub family: String,
     pub item_count: usize,
-}
-
-impl MissingFont {
-    /// The Messages-panel text. Exports can only embed the bundled faces, so
-    /// the one substitution named here is also what the PDF and SVG use.
-    pub fn message(&self, document: &str) -> String {
-        let noun = if self.item_count == 1 {
-            "text item"
-        } else {
-            "text items"
-        };
-        format!(
-            "Font '{}' is not installed; using {} for {} {} in {} (the file keeps the name; \
-             PDF and SVG export use {} too)",
-            self.family,
-            BUNDLED_DEFAULT_FAMILY,
-            self.item_count,
-            noun,
-            document,
-            BUNDLED_DEFAULT_FAMILY,
-        )
-    }
+    pub sheet_count: usize,
 }
 
 /// Every missing family in `sheet`, most-used first, then by name. The open
@@ -59,53 +43,38 @@ pub fn missing_fonts(sheet: &SchematicSheet, catalog: &FontCatalog) -> Vec<Missi
     missing_fonts_in(sheet, catalog, &super::project_fonts::current())
 }
 
+/// The drawn texts of `sheet` that are drawn in a stand-in (#3401): the ones
+/// the report counts and the canvas marks. The walk is the engine's
+/// (`signex_engine::font_uses`), so Show texts and Replace find the same.
+pub fn substituted_texts<'a>(
+    sheet: &'a SchematicSheet,
+    catalog: &FontCatalog,
+    project: &ProjectFamilies,
+) -> Vec<TextUse<'a>> {
+    text_uses(sheet)
+        .into_iter()
+        .filter(|text| is_missing_family(text.family, catalog, project))
+        .collect()
+}
+
 /// [`missing_fonts`] against an explicit set of project families.
 pub fn missing_fonts_in(
     sheet: &SchematicSheet,
     catalog: &FontCatalog,
     project: &ProjectFamilies,
 ) -> Vec<MissingFont> {
-    let document = sheet.font_family.as_deref();
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();
-    let mut count = |item: Option<&str>| {
-        let Some(requested) = requested_family(item, document) else {
-            return;
-        };
-        if !is_missing_family(requested, catalog, project) {
-            return;
-        }
-        *counts.entry(requested.to_string()).or_default() += 1;
-    };
-
-    for label in &sheet.labels {
-        count(label.font_family.as_deref());
-    }
-    for note in &sheet.text_notes {
-        count(note.font_family.as_deref());
-    }
-    for symbol in &sheet.symbols {
-        // A symbol with no stored text property still draws the field, with
-        // the document default.
-        for (prop, text) in [
-            (&symbol.ref_text, &symbol.reference),
-            (&symbol.val_text, &symbol.value),
-        ] {
-            match prop {
-                Some(prop) if prop.hidden => {}
-                Some(prop) => count(prop.font_family.as_deref()),
-                None if !text.is_empty() => count(None),
-                None => {}
-            }
-        }
-    }
-    // Sheet symbols name themselves in the document default.
-    for _ in &sheet.child_sheets {
-        count(None);
+    for text in substituted_texts(sheet, catalog, project) {
+        *counts.entry(text.family.to_string()).or_default() += 1;
     }
 
     let mut missing: Vec<MissingFont> = counts
         .into_iter()
-        .map(|(family, item_count)| MissingFont { family, item_count })
+        .map(|(family, item_count)| MissingFont {
+            family,
+            item_count,
+            sheet_count: 1,
+        })
         .collect();
     missing.sort_by(|a, b| {
         b.item_count
@@ -115,37 +84,82 @@ pub fn missing_fonts_in(
     missing
 }
 
-/// Remembers which `(document, family)` pairs were already reported.
+/// Each of `families` counted over `sheets` (#3401): the texts that ask for
+/// it, whatever its case, and the sheets holding at least one. A family no
+/// sheet asks for is left out; the order of `families` is kept.
+pub fn project_totals<'a>(
+    sheets: impl IntoIterator<Item = &'a SchematicSheet>,
+    families: &[String],
+) -> Vec<MissingFont> {
+    let mut totals: Vec<MissingFont> = (families.iter())
+        .map(|family| MissingFont {
+            family: family.clone(),
+            item_count: 0,
+            sheet_count: 0,
+        })
+        .collect();
+    for sheet in sheets {
+        for total in &mut totals {
+            let on_sheet = texts_asking_for(sheet, &total.family).len();
+            if on_sheet > 0 {
+                total.item_count += on_sheet;
+                total.sheet_count += 1;
+            }
+        }
+    }
+    totals.retain(|total| total.item_count > 0);
+    totals
+}
+
+/// A notice waiting for its project's sheets to be counted (#3401): the
+/// sheet that raised it and its missing families as that sheet counts them,
+/// which is what is said if the count cannot be made.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FontCountRequest {
+    pub sheet: PathBuf,
+    pub families: Vec<MissingFont>,
+}
+
+/// Remembers which `(scope, family)` pairs were already reported, and the
+/// project notices waiting for their count. A scope is a project or a sheet
+/// in no project, named by the caller.
 #[derive(Debug, Default)]
 pub struct MissingFontReporter {
-    reported: HashSet<(PathBuf, String)>,
+    reported: HashSet<(String, String)>,
+    pending: Vec<FontCountRequest>,
 }
 
 impl MissingFontReporter {
-    /// Messages for families of `sheet` not yet reported for `path`.
-    pub fn new_messages(
+    /// The missing families of `sheet` not yet reported in `scope`, most-used
+    /// first; each is marked reported, so it is reported once per scope.
+    pub fn claim(
         &mut self,
-        path: &Path,
+        scope: &str,
         sheet: &SchematicSheet,
         catalog: &FontCatalog,
-    ) -> Vec<String> {
-        let document = path
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_else(|| path.display().to_string());
+    ) -> Vec<MissingFont> {
         missing_fonts(sheet, catalog)
             .into_iter()
             .filter(|missing| {
                 self.reported
-                    .insert((path.to_path_buf(), missing.family.to_lowercase()))
+                    .insert((scope.to_string(), missing.family.to_lowercase()))
             })
-            .map(|missing| missing.message(&document))
             .collect()
     }
 
-    /// Forget `path`, so reopening the document reports again.
-    pub fn forget(&mut self, path: &Path) {
-        self.reported.retain(|(reported, _)| reported != path);
+    /// Queue a project notice for its count.
+    pub fn queue(&mut self, request: FontCountRequest) {
+        self.pending.push(request);
+    }
+
+    /// The project notices waiting for their count, oldest first.
+    pub fn take_pending(&mut self) -> Vec<FontCountRequest> {
+        std::mem::take(&mut self.pending)
+    }
+
+    /// Forget `scope`, so it reports its families again.
+    pub fn forget(&mut self, scope: &str) {
+        self.reported.retain(|(reported, _)| reported != scope);
     }
 }
 
@@ -200,11 +214,13 @@ mod tests {
             vec![
                 MissingFont {
                     family: "Ghost Sans".into(),
-                    item_count: 2
+                    item_count: 2,
+                    sheet_count: 1,
                 },
                 MissingFont {
                     family: "Other Ghost".into(),
-                    item_count: 1
+                    item_count: 1,
+                    sheet_count: 1,
                 },
             ]
         );
@@ -222,7 +238,8 @@ mod tests {
             missing,
             vec![MissingFont {
                 family: "Ghost Sans".into(),
-                item_count: 1
+                item_count: 1,
+                sheet_count: 1,
             }]
         );
         assert!(!is_missing_family("Project Slab", &catalog(), &project));
@@ -251,38 +268,56 @@ mod tests {
         assert!(missing_fonts(&sheet, &catalog()).is_empty());
     }
 
+    /// Caner (2026-12-02), #3401 Q6: a family is counted across the
+    /// project's sheets, its texts and the sheets that hold them, whatever
+    /// the case it is written in.
     #[test]
-    fn the_message_names_the_family_the_fallback_the_count_and_the_document() {
-        let missing = MissingFont {
-            family: "Ghost Sans".into(),
-            item_count: 3,
+    fn project_totals_count_each_familys_texts_and_sheets() {
+        let a = SchematicSheet {
+            font_family: Some("Ghost Sans".into()),
+            labels: vec![label(None), label(Some("Fira Mono"))],
+            text_notes: vec![note(Some("Other Ghost"))],
+            ..Default::default()
         };
-        let text = missing.message("power.snxsch");
-        assert!(text.starts_with(
-            "Font 'Ghost Sans' is not installed; using Iosevka for 3 text items in power.snxsch"
-        ));
+        let b = SchematicSheet {
+            labels: vec![label(Some("ghost sans")), label(Some("GHOST SANS"))],
+            ..Default::default()
+        };
+        let c = SchematicSheet::default();
+        let families = ["Ghost Sans".to_string(), "Nowhere Mono".to_string()];
+        assert_eq!(
+            project_totals([&a, &b, &c], &families),
+            vec![MissingFont {
+                family: "Ghost Sans".into(),
+                item_count: 3,
+                sheet_count: 2,
+            }],
+            "a family no sheet asks for is left out"
+        );
     }
 
     #[test]
-    fn a_family_is_reported_once_per_document_and_again_after_reopening() {
+    fn a_family_is_reported_once_per_scope_and_again_after_it_is_forgotten() {
         let sheet = SchematicSheet {
             labels: vec![label(Some("Ghost Sans"))],
             ..Default::default()
         };
         let mut reporter = MissingFontReporter::default();
-        let a = Path::new("/p/a.snxsch");
-        let b = Path::new("/p/b.snxsch");
+        let (a, b) = ("proj:1", "sheet:/p/b.snxsch");
 
-        assert_eq!(reporter.new_messages(a, &sheet, &catalog()).len(), 1);
-        assert!(reporter.new_messages(a, &sheet, &catalog()).is_empty());
+        assert_eq!(reporter.claim(a, &sheet, &catalog()).len(), 1);
+        assert!(
+            reporter.claim(a, &sheet, &catalog()).is_empty(),
+            "another sheet of the same project does not repeat it"
+        );
         assert_eq!(
-            reporter.new_messages(b, &sheet, &catalog()).len(),
+            reporter.claim(b, &sheet, &catalog()).len(),
             1,
-            "another document is reported on its own"
+            "another scope is reported on its own"
         );
 
         reporter.forget(a);
-        assert_eq!(reporter.new_messages(a, &sheet, &catalog()).len(), 1);
+        assert_eq!(reporter.claim(a, &sheet, &catalog()).len(), 1);
     }
 
     #[test]
@@ -292,12 +327,24 @@ mod tests {
             ..Default::default()
         };
         let mut reporter = MissingFontReporter::default();
-        let path = Path::new("/p/a.snxsch");
-        assert_eq!(reporter.new_messages(path, &sheet, &catalog()).len(), 1);
+        let scope = "proj:1";
+        assert_eq!(reporter.claim(scope, &sheet, &catalog()).len(), 1);
 
         sheet.labels.push(label(Some("Other Ghost")));
-        let again = reporter.new_messages(path, &sheet, &catalog());
+        let again = reporter.claim(scope, &sheet, &catalog());
         assert_eq!(again.len(), 1);
-        assert!(again[0].contains("Other Ghost"));
+        assert_eq!(again[0].family, "Other Ghost");
+    }
+
+    #[test]
+    fn a_queued_count_is_taken_once() {
+        let mut reporter = MissingFontReporter::default();
+        let request = FontCountRequest {
+            sheet: PathBuf::from("/p/a.snxsch"),
+            families: Vec::new(),
+        };
+        reporter.queue(request.clone());
+        assert_eq!(reporter.take_pending(), vec![request]);
+        assert!(reporter.take_pending().is_empty());
     }
 }

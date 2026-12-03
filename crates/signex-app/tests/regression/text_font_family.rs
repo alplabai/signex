@@ -64,18 +64,23 @@ fn set_family(app: &mut Signex, target: signex_engine::TextTarget, family: Optio
     )));
 }
 
-/// The notices for `document`. The diagnostics buffer is process-wide, so
-/// notices other tests in this binary raised for their own documents are
-/// filtered out by file name.
+/// The notices for `document`, without Fluent's isolation marks. The
+/// diagnostics buffer is process-wide, so notices other tests in this binary
+/// raised for their own documents are filtered out by the sheet the notice's
+/// actions act on (#3401: the text names no sheet, it counts them).
 fn missing_notices(app: &Signex, document: &str) -> Vec<String> {
     app.document_view
         .panel_ctx
         .diagnostics
         .iter()
-        .filter(|entry| {
-            entry.message.contains(&format!("Font '{MISSING}'")) && entry.message.contains(document)
+        .filter(|entry| match &entry.link {
+            Some(signex_app::diagnostics::MessageLink::MissingFont {
+                document: on,
+                family,
+            }) => family == MISSING && on.file_name().is_some_and(|name| name == document),
+            _ => false,
         })
-        .map(|entry| entry.message.clone())
+        .map(|entry| entry.message.replace(['\u{2068}', '\u{2069}'], ""))
         .collect()
 }
 
@@ -137,10 +142,10 @@ fn a_missing_family_is_reported_once_per_document() {
     );
     let after_first = missing_notices(&app, "font-notice.snxsch");
     assert_eq!(after_first.len(), 1, "{after_first:?}");
+    // Caner (2026-12-02), #3401 Q6: the notice counts texts and sheets.
     assert!(
-        after_first[0].starts_with(&format!(
-            "Font '{MISSING}' is not installed; using Iosevka for 1 text item in font-notice.snxsch"
-        )),
+        after_first[0].starts_with(&format!("Font “{MISSING}” is missing"))
+            && after_first[0].contains("1 text on 1 sheet is drawn with Iosevka"),
         "{}",
         after_first[0]
     );

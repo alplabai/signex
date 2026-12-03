@@ -615,6 +615,48 @@ fn a_held_clean_sheet_or_board_refuses_the_switch() {
     }
 }
 
+/// #3174: an open block diagram is one the switch may not change, held by
+/// an extension or not (the switch holds every open diagram, which has no
+/// disk poll); a switch refused for a held one names the hold in Messages,
+/// as for a held sheet.
+#[test]
+fn a_held_open_block_diagram_refuses_the_switch_with_the_lease_line() {
+    use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
+    let (app, id, root) = app();
+    let (host, book) = holder_host();
+    let mut app = app.with_extensions(host);
+    let path = app
+        .new_block_diagram_in(id, Some("Held"))
+        .expect("a new diagram");
+    let file = PathBuf::from("Held.snxblk");
+    assert_eq!(path, root.join(&file), "fixture: under the switch root");
+    let (_, held) = app.switch_job_paths(&root);
+    assert!(held.contains(&file), "an open diagram, free: {held:?}");
+
+    hold(&book, &path);
+    let (_, held) = app.switch_job_paths(&root);
+    assert!(held.contains(&file), "an open diagram, held: {held:?}");
+
+    let before = crate::diagnostics::logged_count(HELD_REASON);
+    app.document_state.branch_switch = Some(root.clone());
+    let _ = app.finish_branch_switch(
+        SwitchSurface::ProjectTab(id),
+        Err(SwitchRefusal::HeldFileDiffers("Held.snxblk".to_owned())),
+    );
+    assert_eq!(
+        crate::diagnostics::logged_count(HELD_REASON),
+        before + 1,
+        "the lease line"
+    );
+    assert!(app.document_state.branch_switch.is_none());
+    assert!(
+        app.document_state
+            .block_diagrams
+            .editors
+            .contains_key(&path)
+    );
+}
+
 /// #3076: a project held while the switch rewrote its file keeps the old
 /// content in memory, so after the hold ends a save is refused and the new
 /// branch's file stays as the checkout wrote it.

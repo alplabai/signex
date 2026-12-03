@@ -81,6 +81,9 @@ pub(crate) struct UiContext {
     pub is_tiled: bool,
     pub turn_in_hand: bool,
     pub full_window_shown: bool,
+    /// Read by the surface gate in front of every edit (#3175), not by a
+    /// `Needs`; a window fact, so a core route it gates lists `window`.
+    pub documents_hidden: bool,
     pub pcb: PcbTargets,
 }
 
@@ -128,6 +131,7 @@ impl CommandContext {
             is_tiled: self.is_tiled,
             turn_in_hand: self.turn_in_hand,
             full_window_shown: self.full_window_shown,
+            documents_hidden: self.documents_hidden,
             pcb: PcbTargets {
                 shown: false,
                 read_only: false,

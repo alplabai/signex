@@ -198,22 +198,22 @@ fn a_block_draws_its_sheet_lines_only_while_linked_and_while_they_fit() {
     let parts = Some(parts_line);
     let block = linked_block(LinkState::Linked);
     assert_eq!(
-        words(super::canvas::block_lines(look, &block, parts, 9)),
+        words(super::canvas_block::block_lines(look, &block, parts, 9)),
         ["Regulator", "3V3 buck", "reg.snxsch", parts_line]
     );
     // Three lines of room: the parts line goes first.
     assert_eq!(
-        words(super::canvas::block_lines(look, &block, parts, 3)),
+        words(super::canvas_block::block_lines(look, &block, parts, 3)),
         ["Regulator", "3V3 buck", "reg.snxsch"]
     );
     // Too small for even two: the name and function still show.
     assert_eq!(
-        words(super::canvas::block_lines(look, &block, parts, 0)),
+        words(super::canvas_block::block_lines(look, &block, parts, 0)),
         ["Regulator", "3V3 buck"]
     );
     let unlinked = linked_block(LinkState::Unlinked);
     assert_eq!(
-        words(super::canvas::block_lines(look, &unlinked, None, 9)),
+        words(super::canvas_block::block_lines(look, &unlinked, None, 9)),
         ["Regulator", "3V3 buck"],
         "an unlinked block draws no sheet file"
     );

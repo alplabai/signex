@@ -3394,12 +3394,12 @@ query_provenance document=<document> [since=<revision>]
 
 `query_provenance` (#3067) lists the applied undo steps of any open
 document, oldest first: a sheet, a board, a symbol or footprint file, a
-component row, or a project (its General, rule and net-class histories as
-one timeline). For each step: the history it is on, the catalog command that
-made it, the operands it ran with, where it came from (`window`, `cli` or
-`socket`) and the objects it added, changed and removed. With `since` only
-the steps applied after that revision are listed; `revision` in the answer
-is the one to pass next time. An undone step is not listed, and comes back
+block diagram (#3174), a component row, or a project (its General, rule and
+net-class histories as one timeline). For each step: the history it is
+on, the catalog command that made it, the operands it ran with, where it
+came from (`window`, `cli` or `socket`) and the objects it added, changed
+and removed. With `since` only the steps applied after that revision are
+listed; `revision` in the answer is the one to pass next time. An undone step is not listed, and comes back
 with its command when it is redone. A board in sketch mode also answers
 `sketch_steps`, the steps of the sketch's working copy. A document that is
 not loaded is refused. It reads the histories only. The rules are in

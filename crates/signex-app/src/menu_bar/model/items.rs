@@ -67,6 +67,12 @@ pub(super) fn panel_item(
     })
 }
 
+/// `is_enabled`, unless the row edits the main window's active document
+/// while a full-window surface hides it (#3175).
+fn live_unless_hidden(ctx: &MenuContext, action: &MenuMessage, is_enabled: bool) -> bool {
+    is_enabled && !(ctx.commands.full_window_shown && action.edits_the_active_document())
+}
+
 /// A live row, greyed out unless `is_enabled`.
 pub(super) fn item_if(
     ctx: &MenuContext,
@@ -74,6 +80,7 @@ pub(super) fn item_if(
     action: MenuMessage,
     is_enabled: bool,
 ) -> MenuEntry {
+    let is_enabled = live_unless_hidden(ctx, &action, is_enabled);
     plain(text(ctx, label), live(action, is_enabled))
 }
 
@@ -84,6 +91,7 @@ pub(super) fn item_if_command(
     action: MenuMessage,
     is_enabled: bool,
 ) -> MenuEntry {
+    let is_enabled = live_unless_hidden(ctx, &action, is_enabled);
     plain(
         cmd_label(&ctx.i18n, command_id, command_id),
         live(action, is_enabled),

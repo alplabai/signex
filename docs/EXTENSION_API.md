@@ -523,6 +523,18 @@ key space with the extension's panels and Start-screen sections.
   nothing. The document tabs' own keys, the in-place editor's Tab and the
   selection-memory keys are ignored too. Global keys that change no document
   (panels, dialogs, Save) stay live, and so does an undocked document window.
+- Every other route to those documents is closed too (#3175). A command
+  flagged `mutates_doc` is greyed in the menu bar, left out of the palette
+  and refused with "A full-window view hides the documents; leave it to edit
+  them." when it comes from the main window, a detached panel, a detached
+  dialog or a Component Preview; from the ERC dialog only its Undo and Redo,
+  which step the rule history, stay live. An agent request that names no
+  document, a command that picks its own project and a Command Log Replay
+  are refused the same way. The menu rows that name no
+  command but edit the active document (Edit ▸ Arrange, Place ▸ Text, the
+  annotation rows, Tools ▸ New Part, Remove Part and Document Options, Place
+  Component) are greyed and refused from every window. Reads stay live, and
+  so do a request that names its document and an undocked document window.
 - `Signex::full_window_surface` names the surface on screen;
   `ExtensionHost::full_window_surface` finds a registered one by key.
 
@@ -615,13 +627,14 @@ and no edit-journal line is written, as at request time.
 `Extension::document_lease(&self, request: &EditRequest) -> Result<(), LeaseRefused>`
 is asked before a document is edited, undone or redone (#3076): a schematic
 sheet, a board, a symbol or footprint file in a library, a library (its
-tables and rows, asked by the `.snxlib` path) and a project file (its
-settings and the files it lists, asked by the `.snxprj` path). `EditRequest` carries the document's
+tables and rows, asked by the `.snxlib` path), a project file (its
+settings and the files it lists, asked by the `.snxprj` path) and a block
+diagram (`.snxblk`, #3174). `EditRequest` carries the document's
 path and an `EditKind` (`Edit`, `Undo`, `Redo`). The path is one fixed
 spelling of the file: the spelling the application holds the document
 under, so on a case-insensitive volume (or one whose rule is not probed
 yet) two spellings of one file are one request, and one refusal line in
-Messages. Block diagrams (`.snxblk`) are not asked yet (#3174).
+Messages.
 `Err(LeaseRefused::new(reason))` refuses: nothing changes, and the editor
 shows "Not changed: <file> cannot be edited now. <reason>" in Messages, once
 per document while that line is still shown (an edit of it granted again, or
@@ -659,15 +672,19 @@ The edit paths that ask, by where they check:
 | The project file's settings (the Project tab's sections and its Undo and Redo, requirements, rails, BOM alternates, the Design Checklist, fonts, rules and their steps, net classes and their steps and picks, the board's net classes, fab outputs, differential pair classes) | each settings write: `apply_project_general`, `apply_project_section`, `apply_project_requirement`, `apply_project_rail`, `apply_bom_alternate`, `apply_project_checklist`, `apply_project_font` (a held refusal keeps the tab's typed text and shows the reason there; an added font file is not copied while the project file is held, and a copy made before the hold began is removed), `replace_rule_state_of`, `step_rules_of`, `step_project_tab_history`, `handle_net_class_message_on`, `edit_board_net_classes`, `step_board_net_classes`, `refuse_pick_if_project_leased`, `store_fab_kinds`, `apply_diff_pair_classes` | Edit, Undo, Redo |
 | The project file's library symbol body table: a sheet save that would hold the sheet's bodies in it (the sheet embeds them instead, so the save loses nothing and adds no Messages line), an Update from library of every placement, which would make a body the table's current one: asked once per Update, before any sheet is written, so a held project file leaves every sheet as it was | `project_bodies.rs`, `prepare_project_bodies` and `adopt_into_project_table`; `updates.rs`, `apply_reads`; `updates/project.rs`, `adopt_across_project` | Edit |
 | The project file's structure, before any file is copied, written, moved or deleted (Add New, Add Existing and a copy that lands after the hold began, Remove from Project and Delete, the rename of a file, a library or the project, New PCB when it names the board or seeds a fab tier, Create child sheet and Use existing file, New Library, a new symbol or footprint library file and its landing, the ERC waivers a new sheet id re-keys, Remove from Project and Locate of a missing library, a Save As that would re-point the project or attach a library to it) | `read_only_project.rs`, `refuse_file_list_change`; `add.rs`, `handle_add_existing_files_copied` and `register_written_schematic`; `rename.rs`, `handle_rename_submit`; `new_pcb.rs`, `new_pcb_path_checked`; `child_sheet_create.rs`, `refuse_child_sheet_if_project_leased`; `registration.rs`, `handle_create_library_at_path`, `write_new_library_file` and `register_standalone_library_on_project`; `document_ids/waivers.rs`, `follow_waivers`; `recovery.rs`, `held_projects_listing`; `save_as_project.rs`, `follow_save_as_in_project`; `save.rs`, `attach_library_for_path` | Edit |
-| A branch switch that would change a held project file, or a held open sheet, board or library (by its `.snxlib`), is refused before the tree moves; a project held after the switch began is not reopened from the changed file, though the checkout has already written it | `project_git/switch.rs`, `start_branch_switch` (`leased_documents_under`); `project_git/reopen.rs`, `reopen_project` | Edit |
+| A branch switch that would change a held project file, or a held open sheet, board, library (by its `.snxlib`) or block diagram, is refused before the tree moves; a project held after the switch began is not reopened from the changed file, though the checkout has already written it | `project_git/switch.rs`, `start_branch_switch` (`leased_documents_under`); `project_git/reopen.rs`, `reopen_project` | Edit |
 | Restore of a recovery copy into a held document of any kind: a sheet, a board, a symbol or footprint file, a Component editor's row (asked by its library) or a project file. The copy is offered again | `autosave_recovery.rs`, `restore_loaded` | Edit |
 | History-panel Restore of a held document, before the restore is armed or the file is written | `document_files/history.rs`, `handle_history_restore_clicked` | Edit |
 | A child sheet an agent's `sync_sheet_entries direction=to_sheet` writes, which the edit list does not name | `agent_edits/joined.rs`, `join_agent_step` | Edit |
+| A block diagram (#3174): every edit from its tab (toolbar, canvas, Properties) and the `block_*` commands, its Undo and Redo (the tab, Ctrl+Z, the toast's Undo, `undo`/`redo document=`), applying the Re-sync review, a Re-sync landing in the tab, and a generate or applied regenerate that would write or merge into it. An edit that leaves the diagram as it was, and an undo or redo with no step to take, are not asked. A held diagram keeps its review open, and Properties keeps the typed text. A generate or regenerate is asked when it starts, and a Re-sync again when it lands in the tab; a hold taken while a generate or an applied regenerate of a diagram that is not open is running does not stop its write of the file | `block_diagram/edit.rs`, `edit_block_diagram` and `try_step_block_diagram`; `block_diagram/review.rs`, `apply_review`; `block_diagram_sync/tab_merge.rs`, `merge_into_tab`; `block_diagram_sync/operands.rs`, `block_diagram_sync_job` | Edit, Undo, Redo |
 
 Every function that writes a project file is listed in
 `crates/signex-app/src/app/project_file_writers_tests.rs` with the function
 that asks the hook for it, or with the reason it is exempt; a source scan
-fails the tests when a writer is missing from that list.
+fails the tests when a writer is missing from that list. Every function that
+moves a block diagram's history or writes its file is listed the same way in
+`crates/signex-app/src/app/block_diagram_writers_tests.rs`. No block diagram
+path writes a project file (a diagram is not listed in `.snxprj`).
 
 Load-time repairs the app makes when a sheet opens go through the gateway,
 so a held sheet opens as it is on disk.

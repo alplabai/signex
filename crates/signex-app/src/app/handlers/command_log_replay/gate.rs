@@ -187,6 +187,11 @@ impl Signex {
         let Some(proof) = replay_proof(row.command.as_str()) else {
             return Some(said(ids::COMMAND_LOG_REPLAY_NOT_REPLAYABLE, row));
         };
+        // Every listed command edits a document, which a full-window surface
+        // may hide; the row runs once the surface is left (#3175).
+        if self.ui_state.full_window.is_some() {
+            return Some(Translatable::new(ids::COMMAND_NEEDS_DOCUMENTS_SHOWN));
+        }
         match proof {
             ReplayProof::RecordedObjects => self.recorded_objects_refusal(row),
             ReplayProof::RecordedMove => self.recorded_move_refusal(row),

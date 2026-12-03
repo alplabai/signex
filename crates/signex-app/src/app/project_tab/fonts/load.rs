@@ -11,7 +11,8 @@
 //!   so the process-wide record of loaded content cannot be poisoned,
 //! - every family name the font database registers for it is not reserved (a
 //!   bundled or installed family, or one another project registered), and
-//!   each face names a family the project lists for the file,
+//!   a face names a family the project lists for the file (a collection
+//!   registers only such faces, the others skipped, #3401 Q12),
 //!
 //! and a project loads at most [`MAX_PROJECT_FONT_FILES`] files and
 //! [`MAX_PROJECT_FONT_TOTAL_BYTES`] bytes. A file read from disk counts
@@ -165,9 +166,11 @@ fn is_listed(listed: &[&str], family: &str) -> bool {
 
 /// Why a font whose faces register `faces` may not load for a file the
 /// project lists under `listed`, if it may not. Any reserved name refuses it,
-/// wherever in the name table it sits; each face must also name at least one
-/// family the project lists (a face may carry a style-qualified name besides
-/// its family).
+/// wherever in the name table it sits, in every face. At least one face must
+/// name a family the project lists (a face may carry a style-qualified name
+/// besides its family): a single-face file must name one, and a collection
+/// listed under some of its families loads for those faces only, the others
+/// skipped ([`listed_face_names`]; Caner, 2026-12-02, #3401 Q12).
 fn judge(
     faces: &[Vec<String>],
     listed: &[&str],
@@ -182,13 +185,31 @@ fn judge(
                 .arg("family", name.trim().to_string()),
         );
     }
-    let unlisted = faces
-        .iter()
-        .find(|face| !face.iter().any(|name| is_listed(listed, name)))?;
+    if faces.iter().any(|face| names_listed(face, listed)) {
+        return None;
+    }
     Some(
         Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_WRONG_FAMILY)
-            .arg("found", unlisted.first().cloned().unwrap_or_default()),
+            .arg("found", faces[0].first().cloned().unwrap_or_default()),
     )
+}
+
+/// Whether one face's names include a family the project lists.
+fn names_listed(face: &[String], listed: &[&str]) -> bool {
+    face.iter().any(|name| is_listed(listed, name))
+}
+
+/// The names registered for a file: those of its faces that name a family
+/// the project lists for it, each once, sorted. A collection's other faces
+/// are skipped, so no family resolves from a file it was not listed under.
+fn listed_face_names(faces: Vec<Vec<String>>, listed: &[&str]) -> Vec<String> {
+    let mut names: Vec<String> = (faces.into_iter())
+        .filter(|face| names_listed(face, listed))
+        .flatten()
+        .collect();
+    names.sort();
+    names.dedup();
+    names
 }
 
 /// Whether the file name of `path` is the SHA-256 of `bytes`.
@@ -304,9 +325,7 @@ pub(super) fn read_font_files(
                     read.warnings.push(RefusedFont { path, why });
                 }
                 None => {
-                    let mut families: Vec<String> = faces.into_iter().flatten().collect();
-                    families.sort();
-                    families.dedup();
+                    let families = listed_face_names(faces, &listed);
                     warn_absent_families(&mut read, &path, &listed, &families);
                     read.names.insert(path.clone(), families.clone());
                     read.files.push(ReadFontFile {
@@ -544,9 +563,22 @@ mod tests {
         let listed = ["Foo"];
         let semibold = [vec!["Foo Semibold".to_string(), "Foo".to_string()]];
         assert!(judge(&semibold, &listed, &nothing_reserved).is_none());
-        let stranger = [vec!["Foo".to_string()], vec!["Bar".to_string()]];
+        // Caner (2026-12-02), #3401 Q12: a collection listed under one of its
+        // families loads for that family's faces, the others skipped (was:
+        // refused, naming Bar); a single face of an unlisted family is
+        // still refused.
+        let collection = [vec!["Foo".to_string()], vec!["Bar".to_string()]];
+        assert!(judge(&collection, &listed, &nothing_reserved).is_none());
+        assert_eq!(
+            listed_face_names(collection.to_vec(), &listed),
+            ["Foo"],
+            "Bar is not registered from it"
+        );
+        let stranger = [vec!["Bar".to_string()]];
         let why = judge(&stranger, &listed, &nothing_reserved).expect("refused");
         assert!(why.render_en_us().contains("Bar"));
+        let unlisted_collection = [vec!["Bar".to_string()], vec!["Baz".to_string()]];
+        assert!(judge(&unlisted_collection, &listed, &nothing_reserved).is_some());
         assert!(judge(&[], &listed, &nothing_reserved).is_some(), "no face");
     }
 

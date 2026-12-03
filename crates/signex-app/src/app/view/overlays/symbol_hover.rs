@@ -57,6 +57,10 @@ impl Signex {
         if let Some(card) = &self.document_view.net_nav.hover.card {
             return Some(self.view_net_hover_card(card, window_id));
         }
+        // #3401: text drawn in a stand-in font names the missing family.
+        if let Some(card) = self.view_font_hover_card(window_id) {
+            return Some(card);
+        }
         let interaction = &self.interaction_state;
         let uuid = interaction.hover_symbol_uuid?;
         let started = interaction.hover_started_at?;

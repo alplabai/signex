@@ -191,7 +191,8 @@ impl OpenOverlays {
             | OverlayId::UnionPopover
             | OverlayId::SmartPaste
             | OverlayId::PlaceImage
-            | OverlayId::VariantPartEdit => self.edit_escape(id),
+            | OverlayId::VariantPartEdit
+            | OverlayId::InstalledFontPicker => self.edit_escape(id),
             OverlayId::KeyboardShortcuts => self
                 .kbd_shortcuts_open
                 .then(|| Message::Overlay(OverlayMsg::CloseKeyboardShortcuts)),

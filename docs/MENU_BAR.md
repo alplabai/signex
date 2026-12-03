@@ -828,7 +828,7 @@ holds such touches never changes it: Messages says "N pins touch a wire without
 a junction", and that row has a Repair Pin Junctions link. The link carries the
 sheet the row names (`diagnostics::MessageLink`): it brings that sheet's tab to
 the front and repairs it, whatever sheet is in view; a sheet closed since is
-refused with a notice (`panels::messages_row::row_action`). After a rename or
+refused with a notice (`panels::messages_row::row_actions`). After a rename or
 a Save As the link follows the sheet to its new name (#2684). The menu row and
 the command run one repair (`Signex::repair_pin_junctions_on_target`): a
 read-only sheet is refused before anything is computed, and both say in

@@ -34,13 +34,13 @@ pub(crate) fn bad_value(id: signex_i18n::MessageId, value: &str) -> Translatable
 
 /// Blocking: read the notebook file, chapter or attachment `file`. With
 /// `confine` (a headless or agent run, #2172, #3020) only a regular file
-/// inside that project folder, reached through no link out of it.
+/// inside that project folder, reached through no link out of it, decided
+/// on the opened handle (#3443).
 pub(crate) fn read_notebook_file(
     confine: Option<&std::path::Path>,
     file: &std::path::Path,
 ) -> std::io::Result<Vec<u8>> {
-    crate::app::document_ids::confined_read_in(confine, file).map_err(std::io::Error::other)?;
-    std::fs::read(file)
+    crate::app::document_ids::read_file_in(confine, file)
 }
 
 /// Blocking: refuse writing `target` for a headless or agent run (with
@@ -49,7 +49,9 @@ pub(crate) fn read_notebook_file(
 /// target with `..` after its deepest existing part, or whose deepest
 /// existing part is a link that leads nowhere, is refused too: the folders
 /// made for it could climb out (#3080). A `..` within the existing part is
-/// resolved with it.
+/// resolved with it. A check of the path only: the write itself goes
+/// through `document_ids::write_file_in`, which decides on the opened
+/// folder (#3443).
 pub(crate) fn confined_write(
     confine: Option<&std::path::Path>,
     target: &std::path::Path,

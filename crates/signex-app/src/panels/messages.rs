@@ -16,8 +16,25 @@ pub enum PanelMsg {
     SetUnit(Unit),
     RunErc,
     /// A Messages row's command link was pressed: the command and the
-    /// document it acts on (`messages_row::row_action`).
+    /// document it acts on (`messages_row::row_actions`).
     MessageLinkPressed(crate::diagnostics::MessageLink),
+    /// A missing-font notice's action on `document` for `family` (#3401).
+    MissingFontActed {
+        document: std::path::PathBuf,
+        family: String,
+        action: super::MissingFontAction,
+    },
+    /// The Font list's Add font file... and Manage project fonts... (#3401).
+    ProjectFontAddRequested,
+    ProjectFontsManageRequested,
+    /// The Font list's Add <family> to project for the installed family it
+    /// shows: that family's own files are copied in (#3401).
+    ProjectFontAddInstalledRequested {
+        family: String,
+    },
+    /// The Font list's Add installed font...: the picker of this machine's
+    /// font families (#3401 Q13).
+    InstalledFontPickerRequested,
     /// A Properties action button was pressed: the catalog command it runs
     /// (a sheet symbol's Open Sheet, Create Sheet…).
     CommandButtonPressed(&'static str),
