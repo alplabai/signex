@@ -11,7 +11,7 @@ use signex_types::schematic::SheetOrientation;
 use signex_widgets::{raw, text};
 
 use super::super::*;
-use super::form::{Look, SP, TS, rule};
+use super::form::{Look, SP, TS};
 use super::page_setup::page_size_label;
 use super::rail::{RailCaption, rail_entries};
 use super::watermark_overlay::{self, WatermarkOverlay};
@@ -109,7 +109,7 @@ impl Signex {
         container(
             column![
                 self.view_pdf_page_toolbar(preview, &look),
-                rule(look.line_soft, false),
+                crate::kit::divider::horizontal(&self.document_view.panel_ctx.tokens),
                 self.view_pdf_page_surface(preview, &look),
                 caption,
             ]
@@ -140,18 +140,13 @@ impl Signex {
                 look.ink4
             };
             signex_widgets::button(
-                container(svg(icon).width(STEP_ICON).height(STEP_ICON).style(
-                    move |_: &iced::Theme, _| svg::Style {
-                        color: Some(ink),
-                        ..svg::Style::default()
-                    },
-                ))
-                .center_x(STEP_BUTTON)
-                .center_y(STEP_BUTTON),
+                container(crate::styles::tinted_glyph(icon, STEP_ICON, ink))
+                    .center_x(STEP_BUTTON)
+                    .center_y(STEP_BUTTON),
             )
             .width(STEP_BUTTON)
             .height(STEP_BUTTON)
-            .padding(0)
+            .padding(iced::Padding::ZERO)
             .on_press_maybe(press)
             .style(crate::panels::form_look::ghost_button)
             .boxed()
@@ -194,7 +189,9 @@ impl Signex {
             });
         if let Some(file) = file {
             bar = bar.push(
-                container(rule(look.line_soft, true))
+                container(crate::kit::divider::vertical(
+                    &self.document_view.panel_ctx.tokens,
+                ))
                     .height(TOOLBAR_H - 2.0 * SP.m)
                     .boxed(),
             );
@@ -234,7 +231,7 @@ impl Signex {
                 Some(Message::PrintPreview(PrintPreviewMsg::ZoomFitPressed)),
             ));
         container(bar)
-            .padding([0.0, SP.l])
+            .padding(crate::kit::inset::horizontal(SP.l))
             .width(Length::Fill)
             .style(move |_: &iced::Theme| container::Style {
                 background: Some(look.panel.into()),
