@@ -32,7 +32,7 @@ pub(crate) use documents::{DocumentsJob, assembly_pdf_options, step_file_name};
 pub use groups::{FabGroup, ticked_count};
 pub use notes::{BoardNote, NoteSeverity};
 pub(crate) use notes::{board_note_text, note_text};
-pub(crate) use notes::{outcome_notes, problem_text, written_lead, written_message, written_text};
+pub(crate) use notes::{outcome_notes, problem_text, written_lead, written_message};
 #[cfg(test)]
 pub(crate) use write::write_fab_outputs;
 pub use write::{FabWritten, Listed};

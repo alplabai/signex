@@ -79,7 +79,6 @@ mod tests {
     use super::*;
     use crate::layout_probe::{find, lay_out_texts};
     use crate::styles::ChromeMetrics;
-    use iced::Widget as _;
     use iced::widget::{Space, column};
     use signex_i18n::UserText;
     use signex_types::theme::{ThemeId, theme_tokens};

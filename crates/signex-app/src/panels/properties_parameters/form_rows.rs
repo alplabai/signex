@@ -10,7 +10,6 @@ use iced::Widget;
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 
 use crate::panels::form_look;
-use signex_i18n::{ids, t};
 
 /// Default type / spacing scales; equal to the old literals at the default size.
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -368,6 +367,7 @@ pub fn form_label<'a, M: 'a>(label: signex_i18n::Localized) -> Element<'a, M> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use signex_i18n::{ids, t};
 
     /// Decision of 2026-11-24 (mockup rows 41 and 45): no text style is
     /// stored, so a press on B, I, U or T sends nothing, and the row's
