@@ -65,6 +65,7 @@ pub(super) fn push_net_tie_rows<'a>(
         .width(Length::Fill);
     let value = iced::widget::row![switch, caption]
         .spacing(SP.s)
+        .width(Length::Fill)
         .align_y(iced::Alignment::Center)
         .boxed();
     let c = c.push(property_row(

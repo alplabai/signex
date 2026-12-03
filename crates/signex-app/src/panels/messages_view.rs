@@ -471,8 +471,11 @@ fn message_text<'a>(
     }
     // The row's links read as accent, underlined, medium (mockup row 86).
     let accent = super::validation_kit::link_ink(tokens);
+    // The message takes what the links leave and wraps in it, so the links
+    // end at the cell's edge rather than past it.
     let mut cell: Row<Element<'a, PanelMsg>> = Row::new()
-        .push(line.boxed())
+        .push(line.width(Length::Fill).boxed())
+        .width(Length::Fill)
         .spacing(SP.s)
         .align_y(iced::Alignment::Center);
     for (press, label) in link.into_iter().chain(show) {
