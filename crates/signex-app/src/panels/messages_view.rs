@@ -291,8 +291,7 @@ fn filter_field<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
             .align_y(iced::Alignment::Center),
     )
     .padding([0.0, SP.m])
-    .width(Length::FillPortion(2))
-    .max_width(TS.body * FILTER_FIELD_EM)
+    .width(Length::FillPortion(2).max(TS.body * FILTER_FIELD_EM))
     .center_y(field_height)
     .style(crate::styles::field(tokens, false))
     .boxed()
