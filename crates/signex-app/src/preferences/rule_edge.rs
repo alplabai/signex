@@ -128,7 +128,8 @@ impl<M> Widget<M, Theme, iced::Renderer> for Ruled<'_, M> {
             renderer::Quad {
                 bounds: Rectangle {
                     x: bounds.x,
-                    y,
+                    // A whole pixel row, so the rule does not bleed into its neighbour.
+                    y: y.round(),
                     width: bounds.width,
                     height: 1.0,
                 },

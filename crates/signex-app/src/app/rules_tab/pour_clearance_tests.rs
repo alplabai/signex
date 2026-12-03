@@ -123,12 +123,17 @@ fn the_pour_row_is_the_last_row_of_the_card_in_light_and_dark() {
                 .replace(['\u{2068}', '\u{2069}'], "")
         };
         let (_, board) = app.rules_board(id).expect("the board is open");
-        let follows = plain(board.pour_clearance_mm());
-        assert!(follows.contains("0.2"), "{theme:?}: {follows}");
-        assert!(plain(0.15).contains("0.15"), "{theme:?}");
+        let global = board.pour_clearance_mm();
+        let follows = plain(global);
+        assert!(
+            follows.contains(&global.to_string()),
+            "{theme:?}: {follows} does not show {global}"
+        );
+        let other = if (global - 0.3).abs() < 1e-9 { 0.4 } else { 0.3 };
+        assert!(plain(other).contains(&other.to_string()), "{theme:?}");
         assert_ne!(
             follows,
-            plain(0.15),
+            plain(other),
             "{theme:?}: the value follows the clearance"
         );
         let inputs =

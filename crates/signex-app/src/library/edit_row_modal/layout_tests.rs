@@ -313,9 +313,10 @@ fn the_binding_cards_fit_the_left_column() {
 #[test]
 fn the_footer_ends_sit_on_the_bodys_inset() {
     use iced::Widget as _;
-    use iced::widget::text;
-    let left: iced::Element<'_, ()> = text("Left").width(40.0).boxed();
-    let right: iced::Element<'_, ()> = text("Right").width(60.0).boxed();
+    use signex_i18n::UserText;
+    use signex_widgets::text;
+    let left: iced::Element<'_, ()> = text(UserText::new("Left")).width(40.0).boxed();
+    let right: iced::Element<'_, ()> = text(UserText::new("Right")).width(60.0).boxed();
     let footer = crate::styles::dialog_footer_inset(vec![left], vec![right], COLUMN_PAD[1]);
     let texts = lay_out_texts(footer, CARD);
     let left = find(&texts, "Left").bounds;
