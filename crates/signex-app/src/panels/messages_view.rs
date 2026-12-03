@@ -30,6 +30,10 @@ const GLYPH_ADVANCE_EM: f32 = 0.62;
 const FILTER_FIELD_EM: f32 = 20.0;
 /// Clock time cells are `HH:MM:SS`.
 const TIME_CHARS: usize = 8;
+/// How Document, Source and Message share the width Class and Time leave.
+const DOCUMENT_PORTION: u16 = 2;
+const SOURCE_PORTION: u16 = 2;
+const MESSAGE_PORTION: u16 = 4;
 
 /// A level chip: every visible message, or one level.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -376,7 +380,7 @@ fn column_width(chars: usize, size: f32, pad: f32) -> f32 {
 /// longest value or its header.
 fn column_widths(i18n: &I18n, rows: &[&DiagnosticEntry]) -> [f32; 4] {
     let chars = |id: MessageId| t!(i18n, id).into_string().chars().count();
-    let pad = SP.s;
+    let pad = SP.m;
     let class = rows
         .iter()
         .map(|e| chars(level_id(e.level)) + 2)
@@ -421,7 +425,7 @@ fn level_pill<'a>(
 
 fn cell<'a>(content: Element<'a, PanelMsg>, width: Length) -> Element<'a, PanelMsg> {
     container(content)
-        .padding([SP.xs, SP.s])
+        .padding([SP.xs, SP.m])
         .width(width)
         .clip(true)
         .boxed()
@@ -541,7 +545,13 @@ pub fn view_messages<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     let (sunken, ink3, ink4, err_soft) = (r.sunken, r.ink3, r.ink4, r.err_soft);
     let ink = theme_ext::text_primary(tokens);
     let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
-    let [class_w, document_w, source_w, time_w] = column_widths(i18n, &rows);
+    // Class and Time keep their natural width; Document, Source and Message
+    // share the rest, so the row never runs past the pane's content edge in
+    // a narrow dock. A Document or Source value that does not fit is clipped.
+    let [class_w, _, _, time_w] = column_widths(i18n, &rows);
+    let document_w = Length::FillPortion(DOCUMENT_PORTION);
+    let source_w = Length::FillPortion(SOURCE_PORTION);
+    let message_w = Length::FillPortion(MESSAGE_PORTION);
     let rule = move || -> Element<'a, PanelMsg> { crate::kit::divider::horizontal(tokens) };
     let caps = move |label: MessageId| -> Element<'a, PanelMsg> {
         text(t!(i18n, label)).size(TS.section).color(ink3).boxed()
@@ -559,13 +569,13 @@ pub fn view_messages<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
                 ),
                 cell(
                     caps(ids::PANELS_MESSAGES_COLUMN_DOCUMENT),
-                    Length::Fixed(document_w)
+                    document_w
                 ),
                 cell(
                     caps(ids::PANELS_MESSAGES_COLUMN_SOURCE),
-                    Length::Fixed(source_w)
+                    source_w
                 ),
-                cell(caps(ids::PANELS_MESSAGES_COLUMN_MESSAGE), Length::Fill),
+                cell(caps(ids::PANELS_MESSAGES_COLUMN_MESSAGE), message_w),
                 cell(
                     caps(ids::PANELS_MESSAGES_COLUMN_TIME),
                     Length::Fixed(time_w)
@@ -604,7 +614,7 @@ pub fn view_messages<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
                     ),
                     cell(
                         document_text(i18n, entry, ink3, ink4),
-                        Length::Fixed(document_w),
+                        document_w,
                     ),
                     cell(
                         text(t!(i18n, MessageSource::of_code(&entry.code).id()))
@@ -612,9 +622,9 @@ pub fn view_messages<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
                             .color(ink3)
                             .wrapping(iced::widget::text::Wrapping::None)
                             .boxed(),
-                        Length::Fixed(source_w),
+                        source_w,
                     ),
-                    cell(message_text(tokens, i18n, entry, ink), Length::Fill),
+                    cell(message_text(tokens, i18n, entry, ink), message_w),
                     cell(
                         text(UserText::new(clock_time(entry.at)))
                             .size(TS.body)
