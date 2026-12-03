@@ -69,9 +69,11 @@ pub const PROPERTY_CONTROL_PORTION: u16 = 5;
 /// Clear space kept between pane content and the embedded scrollbar.
 pub const PANE_SCROLL_GUTTER: f32 = 2.0;
 
-/// The side inset of a dock panel's page: the large spacing step, the value
-/// the Properties pages keep at their left.
-pub const PANEL_SIDE_INSET: f32 = crate::styles::Spacing::DEFAULT.l;
+/// The side inset of a dock panel's page: 13 px (Caner, 2026-12-03, #3473),
+/// the Properties pages' inset. A whole pixel, so 1 px rules and borders
+/// that start at it stay crisp; the large spacing step (about 13.09 px) is
+/// fractional.
+pub const PANEL_SIDE_INSET: f32 = 13.0;
 
 /// Room a pane keeps at its right edge for the thin scrollbar (#3473): the
 /// thumb, a gutter on each side of it and the extra-small gap before the
