@@ -1,22 +1,34 @@
-//! A dock panel body ends, at the right, one side inset plus the scrollbar's
-//! room in from the panel edge, whether or not the bar shows (Caner,
-//! 2026-12-03, #3473, #3480): nothing runs under the bar and nothing moves
-//! when it appears. Every dock panel, at the default and the narrowest dock
-//! width, in Graphite Light and Dark, in a window short enough that the body
-//! scrolls and in one tall enough that it does not.
+//! A dock panel body sits one side inset in from the left and ends, at the
+//! right, the same inset plus the scrollbar's room in from the panel edge,
+//! whether or not the bar shows (Caner, 2026-12-03, #3473, #3480): nothing
+//! runs under the bar and nothing moves when it appears. Every dock panel,
+//! at the default and the narrowest dock width, in Graphite Light and Dark,
+//! in a window short enough that the body scrolls and in one tall enough that
+//! it does not. The main panels are filled with long rows, so text reaches
+//! the right edge.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use iced::Size;
 use signex_i18n::I18n;
+use signex_types::reuse::ReuseScope;
+use signex_types::reuse::summary::SnippetSummary;
 use signex_types::theme::{ThemeId, canvas_colors, theme_tokens};
 
 use super::components_panel::details::symbol_canvas::SheetGrid;
 use super::components_panel::details::{ComponentDetails, view as details_view};
-use super::{ALL_PANELS, PanelKind, view_panel};
+use super::drc::{DrcPanel, DrcRow};
+use super::erc_panel::{ErcDiagnosticEntry, ErcSeverityLite};
+use super::net_inspector::{NetListStatus, NetRow};
+use super::{
+    ALL_PANELS, NetInspectorView, PanelContext, PanelKind, PcbNetsSummary, PcbPanelMode, view_panel,
+};
+use crate::app::snippets_panel::{SnippetCard, SnippetGroup, SnippetsStatus, SnippetsView};
+use crate::diagnostics::{DiagnosticEntry, DiagnosticLevel};
 use crate::dock::{DEFAULT_RIGHT_DOCK_WIDTH, MIN_SIDE_DOCK_WIDTH};
 use crate::kit::metrics::{PANE_SCROLL_ROOM, PANEL_SIDE_INSET};
-use crate::layout_probe::{lay_out_scrollables, lay_out_texts};
+use crate::layout_probe::{LaidOutScroll, LaidOutText, lay_out_scrollables, lay_out_texts};
 use crate::library::state::{ComponentsPanelRowKey, ComponentsPanelState};
 use crate::render_config::GridStyle;
 
@@ -27,6 +39,9 @@ const HEIGHTS: [f32; 2] = [120.0, 1600.0];
 
 /// Slack for the rounding of the fractional insets.
 const EPSILON: f32 = 0.5;
+
+/// A sentence long enough to wrap in the narrowest dock.
+const LONG: &str = "Pin 14 of U7 drives the net VDD_CORE_1V8_SWITCHED_FILTERED twice";
 
 /// Panels the dock draws elsewhere: the Components and Library panels have
 /// their own views, the Output Jobs panel opens as a tab.
@@ -42,12 +57,10 @@ fn is_drawn_here(kind: PanelKind) -> bool {
     )
 }
 
-/// How many text boxes of `laid` that sit in a vertical scroller of the
-/// view cross the content edge, and how many were checked.
-fn crossings(
-    scrolls: &[crate::layout_probe::LaidOutScroll],
-    texts: &[crate::layout_probe::LaidOutText],
-) -> (Vec<String>, usize) {
+/// The text boxes of `texts` in a vertical scroller of the view that start
+/// left of the side inset or end right of the content edge, and how many
+/// were checked.
+fn crossings(scrolls: &[LaidOutScroll], texts: &[LaidOutText]) -> (Vec<String>, usize) {
     let mut crossed = Vec::new();
     let mut checked = 0;
     for scroll in scrolls {
@@ -55,50 +68,242 @@ fn crossings(
         if scroll.max_x() > EPSILON {
             continue;
         }
-        let edge = scroll.bounds.x + scroll.bounds.width - PANEL_SIDE_INSET - PANE_SCROLL_ROOM;
+        let start = scroll.bounds.x + PANEL_SIDE_INSET;
+        let end = scroll.bounds.x + scroll.bounds.width - PANEL_SIDE_INSET - PANE_SCROLL_ROOM;
         for text in texts {
             if !scroll.bounds.contains(text.bounds.center()) {
                 continue;
             }
             checked += 1;
-            if text.bounds.x + text.bounds.width > edge + EPSILON {
-                crossed.push(format!("{:?} ends at {}", text.text, text.bounds.x + text.bounds.width));
+            let right = text.bounds.x + text.bounds.width;
+            if text.bounds.x < start - EPSILON {
+                crossed.push(format!("{:?} starts at {}", text.text, text.bounds.x));
+            }
+            if right > end + EPSILON {
+                crossed.push(format!("{:?} ends at {right}", text.text));
             }
         }
     }
     (crossed, checked)
 }
 
-#[test]
-fn no_dock_panel_body_runs_into_the_scrollbar_room() {
+fn context(id: ThemeId) -> PanelContext {
     let (app, _boot) = crate::app::Signex::new();
+    let mut ctx = app.document_view.panel_ctx.clone();
+    ctx.tokens = theme_tokens(id);
+    ctx
+}
+
+fn diagnostic(id: u64, level: DiagnosticLevel) -> DiagnosticEntry {
+    DiagnosticEntry {
+        id,
+        level,
+        code: "SIGNEX-LIBRARY".into(),
+        message: format!("{LONG} ({id})"),
+        at: chrono::Utc::now(),
+        link: None,
+        document: Some(PathBuf::from("/w/p/power_supply_sheet.snxsch")),
+        object: None,
+    }
+}
+
+fn erc_entry(index: usize, severity: ErcSeverityLite) -> ErcDiagnosticEntry {
+    ErcDiagnosticEntry {
+        global_index: index,
+        sheet_name: "power".into(),
+        sheet_path: "power.snxsch".into(),
+        severity,
+        rule_label: "Pin type conflict".into(),
+        rule_kind: None,
+        message: format!("{LONG} ({index})"),
+        world_x: 120.65,
+        world_y: 88.9,
+        shown_y: 88.9,
+        select: None,
+        locatable: true,
+        net: None,
+        rule_id: "builtin::pin_type_conflict".into(),
+        waiver_key: None,
+    }
+}
+
+fn drc_row(index: usize) -> DrcRow {
+    DrcRow {
+        index,
+        kind: signex_drc::ViolationKind::Clearance,
+        a: "VDD_CORE_1V8_SWITCHED_FILTERED".into(),
+        b: "GND_ANALOG_SENSE_RETURN".into(),
+        measured_mm: "0.100".into(),
+        required_mm: "0.150".into(),
+        over_maximum: false,
+        x_mm: "1.000".into(),
+        y_mm: "2.000".into(),
+        layer: Some(signex_types::pcb_layer::CopperLayer::Top),
+        layers: vec![signex_types::pcb_layer::CopperLayer::Top],
+        key: format!("k{index}"),
+        rule: "builtin::clearance".into(),
+        severity: Some(signex_types::violation::Severity::Error),
+        objects: 2,
+        waiver: None,
+    }
+}
+
+fn snippet_card(name: &str) -> SnippetCard {
+    SnippetCard {
+        name: name.to_string(),
+        file: PathBuf::from(format!("/p/snippets/{name}.snxsch")),
+        relative: format!("snippets/{name}.snxsch"),
+        summary: Arc::new(Ok(SnippetSummary {
+            parts: 12,
+            wires: 30,
+            net_labels: 7,
+            ..Default::default()
+        })),
+        art: None,
+        hovered: false,
+        dragged: false,
+    }
+}
+
+/// The main panels, each holding rows long enough to reach the right edge.
+fn filled(id: ThemeId) -> Vec<(PanelKind, PanelContext)> {
+    let mut messages = context(id);
+    messages.diagnostics = (1..=8)
+        .map(|n| {
+            let level = if n % 2 == 0 {
+                DiagnosticLevel::Warning
+            } else {
+                DiagnosticLevel::Info
+            };
+            diagnostic(n, level)
+        })
+        .collect();
+    messages.diagnostics_level = "info".into();
+
+    let mut erc = context(id);
+    erc.erc_ran = true;
+    erc.erc_diagnostics = (0..6)
+        .map(|n| {
+            let severity = if n % 2 == 0 {
+                ErcSeverityLite::Error
+            } else {
+                ErcSeverityLite::Warning
+            };
+            erc_entry(n, severity)
+        })
+        .collect();
+
+    let mut drc = context(id);
+    drc.pcb_drc = Some(DrcPanel {
+        ran: true,
+        rows: (0..6).map(drc_row).collect(),
+        ..DrcPanel::default()
+    });
+
+    let mut snippets = context(id);
+    snippets.snippets = Arc::new(SnippetsView {
+        status: SnippetsStatus::Ready,
+        query: String::new(),
+        total: 4,
+        has_project: true,
+        has_library: true,
+        groups: vec![SnippetGroup {
+            scope: ReuseScope::Project,
+            count: 4,
+            folded: false,
+            cards: (0..4)
+                .map(|n| snippet_card(&format!("Switching regulator feedback divider {n}")))
+                .collect(),
+        }],
+    });
+
+    let mut inspector = context(id);
+    inspector.net_inspector = NetInspectorView {
+        status: NetListStatus::Ready,
+        total: 6,
+        nets: (0..6)
+            .map(|n| NetRow {
+                name: format!("VDD_CORE_1V8_SWITCHED_FILTERED_{n}"),
+                class: None,
+                pins: 14,
+                expanded: false,
+                members: Vec::new(),
+                more: 0,
+            })
+            .collect(),
+        ..NetInspectorView::default()
+    };
+
+    let nets: Vec<serde_json::Value> = (1..=8)
+        .map(|n| serde_json::json!({"number": n, "name": format!("DDR_DATA_BYTE_LANE_{n}_P")}))
+        .collect();
+    let board: signex_types::pcb::PcbBoard = serde_json::from_value(serde_json::json!({
+        "uuid": uuid::Uuid::from_u128(1),
+        "nets": nets,
+    }))
+    .expect("a board");
+    let mut pcb_nets = context(id);
+    pcb_nets.pcb_nets = Some(PcbNetsSummary::of(&board));
+    pcb_nets.pcb_layers.board = Some("board.snxpcb".into());
+    pcb_nets.pcb_panel.mode = PcbPanelMode::Nets;
+
+    vec![
+        (PanelKind::Messages, messages),
+        (PanelKind::Erc, erc),
+        (PanelKind::Drc, drc),
+        (PanelKind::Snippets, snippets),
+        (PanelKind::NetInspector, inspector),
+        (PanelKind::PcbNets, pcb_nets),
+    ]
+}
+
+fn check(kind: PanelKind, ctx: &PanelContext, label: &str) -> usize {
+    let mut checked = 0;
+    for width in WIDTHS {
+        for height in HEIGHTS {
+            let window = Size::new(width, height);
+            let scrolls = lay_out_scrollables(view_panel(kind, ctx), window);
+            let texts = lay_out_texts(view_panel(kind, ctx), window);
+            let (crossed, seen) = crossings(&scrolls, &texts);
+            assert!(
+                crossed.is_empty(),
+                "{kind:?} {label} {width}x{height}: {crossed:?}"
+            );
+            checked += seen;
+        }
+    }
+    checked
+}
+
+#[test]
+fn no_dock_panel_body_leaves_its_side_insets_or_the_scrollbar_room() {
     let mut checked = 0;
     for id in THEMES {
-        let mut ctx = app.document_view.panel_ctx.clone();
-        ctx.tokens = theme_tokens(id);
+        let ctx = context(id);
         for &kind in ALL_PANELS.iter().filter(|k| is_drawn_here(**k)) {
-            for width in WIDTHS {
-                for height in HEIGHTS {
-                    let window = Size::new(width, height);
-                    let scrolls = lay_out_scrollables(view_panel(kind, &ctx), window);
-                    let texts = lay_out_texts(view_panel(kind, &ctx), window);
-                    let (crossed, seen) = crossings(&scrolls, &texts);
-                    assert!(
-                        crossed.is_empty(),
-                        "{kind:?} {id:?} {width}x{height}: {crossed:?}"
-                    );
-                    checked += seen;
-                }
-            }
+            checked += check(kind, &ctx, &format!("{id:?} empty"));
         }
     }
     assert!(checked > 0, "no text was laid out in a panel scroller");
 }
 
-/// The Components details pane with a part selected: the card, the notes and
-/// the parameter table all end at the same place, scrolling or not.
+/// The filled panels show their long rows: each reaches the edge, so the
+/// check has something to catch.
 #[test]
-fn the_components_details_keep_clear_of_the_scrollbar_room() {
+fn the_main_panels_with_long_rows_keep_their_insets() {
+    for id in THEMES {
+        for (kind, ctx) in filled(id) {
+            let seen = check(kind, &ctx, &format!("{id:?} filled"));
+            assert!(seen > 0, "{kind:?} {id:?}: no text was laid out");
+        }
+    }
+}
+
+/// The Components details pane with a part selected: the card, the notes and
+/// the parameter table all start and end at the same places, scrolling or
+/// not.
+#[test]
+fn the_components_details_keep_their_insets() {
     let mut panel = ComponentsPanelState::default();
     panel.selected = Some(ComponentsPanelRowKey {
         library_path: PathBuf::from("Lib.snxlib"),
@@ -123,7 +328,7 @@ fn the_components_details_keep_clear_of_the_scrollbar_room() {
         parameters: (0..12)
             .map(|n| (format!("Param {n}"), format!("Value {n}")))
             .collect(),
-        notes: (0..6).map(|n| format!("Note number {n}")).collect(),
+        notes: (0..6).map(|n| format!("{LONG} {n}")).collect(),
     }));
     let i18n = I18n::en_us();
     let grid = SheetGrid {
@@ -142,10 +347,7 @@ fn the_components_details_keep_clear_of_the_scrollbar_room() {
                 let scrolls = lay_out_scrollables(build(), window);
                 let texts = lay_out_texts(build(), window);
                 let (crossed, seen) = crossings(&scrolls, &texts);
-                assert!(
-                    crossed.is_empty(),
-                    "{id:?} {width}x{height}: {crossed:?}"
-                );
+                assert!(crossed.is_empty(), "{id:?} {width}x{height}: {crossed:?}");
                 checked += seen;
             }
         }

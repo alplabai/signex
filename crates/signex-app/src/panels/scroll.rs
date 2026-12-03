@@ -124,7 +124,7 @@ mod tests {
             "control case: the default bar floats, {plain}"
         );
         assert!(
-            panel <= 400.0 - PANEL_SIDE_INSET - PANE_SCROLL_ROOM + 0.5,
+            panel <= 400.0 - 2.0 * PANEL_SIDE_INSET - PANE_SCROLL_ROOM + 0.5,
             "content still reaches under the bar: {panel}"
         );
     }

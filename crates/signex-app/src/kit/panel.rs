@@ -15,8 +15,8 @@ use signex_widgets::{Label, button, text};
 use super::divider;
 use super::inset;
 use super::metrics::{
-    PANEL_TAB_PAD_X, PANEL_TABS_HEIGHT, PANEL_TITLE_GAP, PANEL_TITLE_HEIGHT, PANEL_TITLE_TEXT,
-    PANEL_TOOLS_PAD_BOTTOM,
+    PANEL_SIDE_INSET, PANEL_TAB_PAD_X, PANEL_TABS_HEIGHT, PANEL_TITLE_GAP, PANEL_TITLE_HEIGHT,
+    PANEL_TITLE_TEXT, PANEL_TOOLS_PAD_BOTTOM,
 };
 use super::pane_scroll::pane_scroll;
 use super::search_field::search_field;
@@ -156,7 +156,8 @@ pub fn panel<'a, M: Clone + 'a>(tokens: &ThemeTokens, spec: Panel<'a, M>) -> Ele
             .padding(Padding {
                 top: inset::panel().top,
                 bottom: PANEL_TOOLS_PAD_BOTTOM,
-                ..inset::panel_sides()
+                left: PANEL_SIDE_INSET,
+                right: PANEL_SIDE_INSET,
             })
             .boxed(),
         );
@@ -267,7 +268,7 @@ mod tests {
             let t = theme_tokens(id);
             let laid = lay_out_texts(panel(&t, spec(true)), WINDOW);
             assert!(
-                (find(&laid, "body").bounds.x - inset::panel().left).abs() < 0.5,
+                (find(&laid, "body").bounds.x - PANEL_SIDE_INSET).abs() < 0.5,
                 "{id:?}"
             );
             assert_eq!(

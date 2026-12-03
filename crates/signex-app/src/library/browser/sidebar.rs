@@ -32,8 +32,9 @@ pub(super) fn view_sidebar<'a>(
     ]
     .spacing(SP.s)
     .padding(iced::Padding {
-        right: 0.0,
-        ..iced::Padding::from([SP.s, SP.xs])
+        top: SP.s,
+        bottom: SP.s,
+        ..iced::Padding::ZERO
     })
     .width(Length::Fill);
     let panel = crate::styles::ti(tokens.panel_bg);

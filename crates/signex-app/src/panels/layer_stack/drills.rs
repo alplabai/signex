@@ -36,10 +36,11 @@ pub(super) fn view<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Ele
         .iter()
         .map(|row| pair_cells(ctx, facts.unit, row))
         .collect();
-    // The scroller keeps the right inset: the page pads three sides.
+    // The scroller keeps the side insets: the page pads top and bottom.
     let page_pad = iced::Padding {
-        right: 0.0,
-        ..iced::Padding::from(SP.l)
+        top: SP.l,
+        bottom: SP.l,
+        ..iced::Padding::ZERO
     };
     crate::panels::panel_scrollable(
         column![

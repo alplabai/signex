@@ -1,7 +1,8 @@
 //! The vertical scroller of every pane: the thin Graphite scrollbar
 //! (mockup `::-webkit-scrollbar`: a pill thumb in `line-strong`, `ink4` on
-//! hover, no rail). Every pane body ends, at the right, in the panel's side
-//! inset plus the room of the bar ([`PANE_SCROLL_ROOM`]), shown or not: the
+//! hover, no rail). Every pane body starts the panel's side inset in from
+//! the left and ends, at the right, in the same inset plus the room of the
+//! bar ([`PANE_SCROLL_ROOM`]), shown or not: the
 //! bar floats inside that room, so the content never reflows when it
 //! appears. iced's embedded bar reserves its width only while the content
 //! overflows, which is what moved the content.
@@ -15,7 +16,8 @@ use super::metrics::{PANE_SCROLL_GUTTER, PANE_SCROLL_ROOM, PANEL_SIDE_INSET};
 use crate::styles::{scrollbar_style, thin_scrollbar};
 
 /// `content` in a full-size vertical scroller with the floating thin bar,
-/// padded at the right by the side inset and the bar's room.
+/// padded by the side inset at the left and by the inset and the bar's room
+/// at the right.
 pub fn pane_scroll<'a, M: 'a>(
     tokens: &ThemeTokens,
     content: impl Into<Element<'a, M>>,
@@ -32,6 +34,7 @@ pub fn pane_scroll_styled<'a, M: 'a>(
     let content: Element<'a, M> = container(content.into())
         .width(Length::Fill)
         .padding(Padding {
+            left: PANEL_SIDE_INSET,
             right: PANEL_SIDE_INSET + PANE_SCROLL_ROOM,
             ..Padding::ZERO
         })
@@ -169,9 +172,14 @@ mod tests {
         find(&lay_out_texts(view, WINDOW), "row").bounds.width
     }
 
+    fn row_box(view: Element<'static, ()>) -> iced::Rectangle {
+        find(&lay_out_texts(view, WINDOW), "row").bounds
+    }
+
     /// Content taller than the window (the bar shows) and content shorter
-    /// (it does not) end at the same place: the window less the side inset
-    /// and the bar's room. A plain scrollable is the control case.
+    /// (it does not) start one side inset in from the left and end at the
+    /// same place: the window less the side inset and the bar's room. A plain
+    /// scrollable is the control case.
     #[test]
     fn content_stays_clear_of_the_scrollbar() {
         let short = || -> Element<'static, ()> {
@@ -182,11 +190,19 @@ mod tests {
             let plain = row_width(scrollable(body()).width(Length::Fill).boxed());
             assert!(plain > 390.0, "{id:?} control case: {plain}");
             let end = WINDOW.width - PANEL_SIDE_INSET - PANE_SCROLL_ROOM;
-            let tall = row_width(pane_scroll(&t, body()).boxed());
-            assert!(tall <= end + 0.5, "{id:?}: tall content under the bar, {tall}");
-            let low = row_width(pane_scroll(&t, short()).boxed());
-            assert!(low <= end + 0.5, "{id:?}: short content under the bar, {low}");
-            assert!((tall - low).abs() < 0.5, "{id:?}: reflow {tall} vs {low}");
+            let tall = row_box(pane_scroll(&t, body()).boxed());
+            let low = row_box(pane_scroll(&t, short()).boxed());
+            for (name, b) in [("tall", tall), ("short", low)] {
+                assert!(b.x >= PANEL_SIDE_INSET - 0.5, "{id:?}: {name} starts at {}", b.x);
+                assert!(
+                    b.x + b.width <= end + 0.5,
+                    "{id:?}: {name} content under the bar, {b:?}"
+                );
+            }
+            assert!(
+                (tall.width - low.width).abs() < 0.5,
+                "{id:?}: reflow {tall:?} vs {low:?}"
+            );
         }
     }
 }

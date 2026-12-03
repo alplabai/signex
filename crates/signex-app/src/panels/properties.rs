@@ -269,7 +269,7 @@ pub fn view_properties<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     }
     col = col.push(
         container(header)
-            .padding([10.0, 12.0])
+            .padding([10.0, 0.0])
             .width(Length::Fill)
             .boxed(),
     );
@@ -292,7 +292,7 @@ pub fn view_properties<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
             tab_style,
             PanelMsg::PropertiesTab,
         ))
-        .padding([SP.xs, 12.0])
+        .padding([SP.xs, 0.0])
         .boxed(),
     );
     // ── Tab content ──
@@ -310,7 +310,7 @@ pub fn view_properties<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
                 .size(TS.caption)
                 .color(muted),
         )
-        .padding([6.0, 12.0])
+        .padding([6.0, 0.0])
         .width(Length::Fill)
         .boxed(),
     );
