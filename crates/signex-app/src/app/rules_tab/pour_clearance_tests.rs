@@ -111,12 +111,17 @@ fn the_pour_row_is_the_last_row_of_the_card_in_light_and_dark() {
             (pour.bounds.x - via.bounds.x).abs() < 1.0,
             "{theme:?}: the label is not in the pair column"
         );
+        // The grey global clearance the row follows is the input's
+        // placeholder, which the probe cannot read (it is not a text widget):
+        // an unset row is an input on the label's line with no value typed.
+        let inputs = crate::layout_probe::lay_out_inputs(app.view_rules_tab(id), Size::new(1400.0, 760.0));
         assert!(
-            texts.iter().any(
-                |t| (t.bounds.center_y() - pour.bounds.center_y()).abs() < 1.0
-                    && t.text.contains("0.2")
-            ),
-            "{theme:?}: the row does not show the global clearance it follows: {texts:#?}"
+            inputs.iter().any(|i| {
+                (i.bounds.center_y() - pour.bounds.center_y()).abs() < 1.0
+                    && i.bounds.x > pour.bounds.x
+                    && i.text.is_empty()
+            }),
+            "{theme:?}: the row has no empty input that shows the clearance it follows: {inputs:#?}"
         );
         assert!(
             pour.bounds.x + pour.bounds.width < 1400.0,

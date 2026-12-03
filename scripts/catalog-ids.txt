@@ -613,6 +613,10 @@ unwaive_drc_violation
 update_pcb_from_schematic
 variant_bom
 view_board_3d
+view_board_3d_angled
+view_board_3d_bottom
+view_board_3d_left
+view_board_3d_right
 view_output_job_run
 view_rotate
 view_rotate_180

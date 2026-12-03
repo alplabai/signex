@@ -260,7 +260,7 @@ fn app_menu_has_the_approved_content() {
         [
             "About Signex None",
             "-",
-            "Preferences... Some(\"CmdOrCtrl+,\")",
+            "Preferences\u{2026} Some(\"CmdOrCtrl+,\")",
             "-",
             "Hide",
             "HideOthers",

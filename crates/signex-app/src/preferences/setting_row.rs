@@ -13,6 +13,7 @@ use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, rich_text, span, text};
 
 use super::PrefMsg;
+use super::rule_edge::{Edge, ruled};
 use crate::styles::{self, PillTone, Radii, Spacing, TypeScale, chrome_px, ti, tokens};
 
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -144,28 +145,15 @@ pub(in crate::preferences) fn section_header<'a>(
     // The rule is drawn over the first pixel row below the header, where a
     // row's own top rule lands too: one rule whether a row or other content
     // follows.
-    column![
-        container(line).padding(Padding {
+    let header = container(line)
+        .padding(Padding {
             top: SECTION_TOP,
             bottom: SECTION_PAD_BOTTOM,
             ..Padding::ZERO
-        }),
-        overlay_rule(t),
-    ]
-    .width(Length::Fill)
-    .boxed()
-}
-
-/// A 1 px rule that takes no height: it is drawn over the first pixel row
-/// of what follows (negative bottom padding cancels its height).
-fn overlay_rule<'a>(t: &ThemeTokens) -> Element<'a, PrefMsg> {
-    container(hairline(t))
-        .padding(Padding {
-            bottom: -1.0,
-            ..Padding::ZERO
         })
         .width(Length::Fill)
-        .boxed()
+        .boxed();
+    ruled(header, Edge::Below, tokens::resolve(t).line_soft)
 }
 
 /// One setting: what [`setting_row`] draws.
@@ -278,9 +266,7 @@ fn row_with_control_column<'a>(
     };
     // The rule is drawn over the row's first pixel row (padding, or the tint),
     // so a section's last row has none under it and the row keeps its height.
-    iced::widget::stack![body, overlay_rule(t)]
-        .width(Length::Fill)
-        .boxed()
+    ruled(body, Edge::Top, tokens::resolve(t).line_soft)
 }
 
 /// A row's help: caption size in `ink3`.

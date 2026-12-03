@@ -122,10 +122,10 @@ Force Annotate All Schematics (Shift+Alt+A), Back Annotate Schematics... (see
 - ERC Report...
 
 Then, after a separator, the board's reports (#2404), greyed without a board
-in view: Board Bill of Materials..., Board Netlist..., Net Lengths...,
-Component Report... (each opens Board Reports on its table) and Export Report
-as CSV... (the table in view, or the BOM). The Board panel's Reports button
-opens the same dialog. Last, Assembly Drawings as SVG... (#2486) writes the
+in view: Board BOM, Board Netlist, Net Lengths…,
+Components (each opens Board Reports on its table) and Export Report
+as CSV… (the table in view, or the BOM). The Board panel's Reports button
+opens the same dialog. Last, Assembly SVG (#2486) writes the
 board's top and bottom assembly drawings into a folder the person picks; the
 PDF pages are Board Print / PDF's Assembly Drawing sets. Rules:
 `BOARD_OUTPUT.md`.
