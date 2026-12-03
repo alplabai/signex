@@ -20,7 +20,7 @@
 //! its margin, and its footer stays at the bottom.
 
 use iced::advanced::widget::Id;
-use iced::widget::{Column, Row, Space, Stack, container, opaque, svg};
+use iced::widget::{Column, Row, Space, Stack, container, mouse_area, opaque, svg};
 use iced::{Alignment, Background, Border, Element, Length, Padding, Theme, Widget as _};
 use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::{Label, button, text};
@@ -70,6 +70,25 @@ impl ModalSize {
     }
 }
 
+/// A card the user drags by its title bar. The surface owns the offset (the
+/// app's `modal_offsets`) and the message a press on the bar sends (the
+/// drag start); the kit places the card and wires the bar.
+#[derive(Debug, Clone)]
+pub struct ModalDrag<M> {
+    /// Sent when the title bar is pressed.
+    pub press: M,
+    /// Where the card is moved from the window's centre, in px.
+    pub offset: (f32, f32),
+}
+
+/// The leading block of a body: an icon tile, a title and a secondary line
+/// (the global dialogs' intro).
+pub struct ModalIntro {
+    pub icon: crate::styles::DialogIcon,
+    pub title: String,
+    pub detail: Option<String>,
+}
+
 /// The keys of an open modal: what Esc and Enter send. The app collects these
 /// from every open kit modal.
 #[derive(Debug, Clone, PartialEq)]
@@ -109,6 +128,13 @@ pub struct ModalSpec<'a, M> {
     /// The dialog has an OS window of its own: no title bar (the window's
     /// carries it) and the card fills the window.
     pub windowed: bool,
+    /// The title bar drags the card.
+    pub drag: Option<ModalDrag<M>>,
+    /// An icon-tile intro above the body.
+    pub intro: Option<ModalIntro>,
+    /// A tooltip on the close button, when the close is not plain Cancel
+    /// ("Decide later").
+    pub close_hint: Option<Label<'a>>,
 }
 
 impl<'a, M: Clone> ModalSpec<'a, M> {
@@ -126,7 +152,29 @@ impl<'a, M: Clone> ModalSpec<'a, M> {
             subtitle: None,
             own_scroll: false,
             windowed: false,
+            drag: None,
+            intro: None,
+            close_hint: None,
         }
+    }
+
+    /// The spec with a tooltip on the close button.
+    pub fn close_hint(mut self, hint: Label<'a>) -> Self {
+        self.close_hint = Some(hint);
+        self
+    }
+
+    /// The spec whose title bar drags the card: `press` is sent on a press
+    /// of the bar and `offset` is where the card sits from the centre.
+    pub fn draggable(mut self, press: M, offset: (f32, f32)) -> Self {
+        self.drag = Some(ModalDrag { press, offset });
+        self
+    }
+
+    /// The spec with an icon-tile intro above the body.
+    pub fn intro(mut self, intro: ModalIntro) -> Self {
+        self.intro = Some(intro);
+        self
     }
 
     /// The spec with a card of `width` px, and `height` px when given,
@@ -194,6 +242,7 @@ fn title_bar<'a, M: Clone + 'a>(
     title: Label<'a>,
     subtitle: Option<Label<'a>>,
     close: M,
+    close_hint: Option<Label<'a>>,
 ) -> Element<'a, M> {
     let r = resolve(tokens);
     let ink = r.ink3;
@@ -218,6 +267,15 @@ fn title_bar<'a, M: Clone + 'a>(
     .padding(0)
     .on_press(close)
     .style(kit_button::ghost(tokens));
+    let close: Element<'a, M> = match close_hint {
+        Some(hint) => super::tooltip::tooltip(
+            tokens,
+            close.boxed(),
+            hint,
+            iced::widget::tooltip::Position::Bottom,
+        ),
+        None => close.boxed(),
+    };
     let mut bar = Row::<Element<'a, M>>::new()
         .spacing(DIALOG_HEAD_GAP)
         .align_y(Alignment::Center)
@@ -243,7 +301,7 @@ fn title_bar<'a, M: Clone + 'a>(
                 .boxed(),
         );
     }
-    bar.push(close.boxed()).boxed()
+    bar.push(close).boxed()
 }
 
 /// The card: title bar, body (with the optional preview pane at its right),
@@ -267,6 +325,19 @@ pub fn modal_card<'a, M: Clone + 'a>(
         Some(px) => (Length::Fixed(px), Length::Fill),
         None if size.fills_height() => (Length::Fill, Length::Fill),
         None => (Length::Shrink, Length::Shrink),
+    };
+    let body = match spec.intro {
+        Some(intro) => Column::<Element<'a, M>>::new()
+            .spacing(SP.m)
+            .push(crate::styles::dialog_intro(
+                intro.icon,
+                intro.title,
+                intro.detail,
+                tokens,
+            ))
+            .push(body)
+            .boxed(),
+        None => body,
     };
     let body_pane: Element<'a, M> = if own_scroll {
         container(body).width(Length::Fill).height(height).boxed()
@@ -320,9 +391,17 @@ pub fn modal_card<'a, M: Clone + 'a>(
     );
     let mut stack = Column::<Element<'a, M>>::new();
     if !windowed {
-        stack = stack
-            .push(title_bar(tokens, spec.title, spec.subtitle, spec.close))
-            .push(divider::horizontal(tokens));
+        let mut bar = title_bar(
+            tokens,
+            spec.title,
+            spec.subtitle,
+            spec.close,
+            spec.close_hint,
+        );
+        if let Some(drag) = spec.drag.as_ref() {
+            bar = mouse_area(bar).on_press(drag.press.clone()).boxed();
+        }
+        stack = stack.push(bar).push(divider::horizontal(tokens));
     }
     let card = container(stack.push(content).push(footer));
     card.id(Id::new(CARD_ID))
@@ -360,13 +439,21 @@ pub fn modal<'a, M: Clone + 'a>(
             background: Some(Background::Color(scrim)),
             ..container::Style::default()
         });
+    let offset = spec.drag.as_ref().map(|drag| drag.offset);
     let centred = container(modal_card(tokens, spec, body, preview))
         .width(Length::Fill)
         .height(Length::Fill)
         .center_x(Length::Fill)
         .center_y(Length::Fill)
-        .padding(SP.xl);
-    opaque(Stack::with_children([backdrop.boxed(), centred.boxed()])).boxed()
+        .padding(SP.xl)
+        .boxed();
+    // A dragged card moves from the centre by its offset, and may leave the
+    // window (the OS window edge is the only boundary).
+    let placed = match offset {
+        Some(at) => signex_widgets::Translate::new(centred, at).boxed(),
+        None => centred,
+    };
+    opaque(Stack::with_children([backdrop.boxed(), placed])).boxed()
 }
 
 #[cfg(test)]
@@ -582,6 +669,46 @@ mod tests {
             let inset = find(&padded, "body").bounds.x - card.x;
             assert!(inset >= inset::dialog().left - 0.5, "{id:?}");
             assert!(find(&bare, "body").bounds.x - card.x < 1.5, "{id:?}");
+        }
+    }
+
+    /// A draggable spec sends its press message from the title bar and puts
+    /// the card at its offset from the centre; an intro sits above the body.
+    #[test]
+    fn a_draggable_card_moves_by_its_offset_and_an_intro_leads_the_body() {
+        for id in THEMES {
+            let t = theme_tokens(id);
+            let home = card_bounds(modal(&t, spec(ModalSize::Medium), body(false), None));
+            let moved_spec = spec(ModalSize::Medium).draggable(Msg::Save, (30.0, 20.0));
+            let moved = card_bounds(modal(&t, moved_spec, body(false), None));
+            assert!((moved.x - home.x - 30.0).abs() < 0.5, "{id:?}");
+            assert!((moved.y - home.y - 20.0).abs() < 0.5, "{id:?}");
+            let at = iced::Point::new(moved.x + 16.0, moved.y + DIALOG_HEAD_HEIGHT / 2.0);
+            let sent = messages_on_click_at(
+                modal(
+                    &t,
+                    spec(ModalSize::Medium).draggable(Msg::Save, (30.0, 20.0)),
+                    body(false),
+                    None,
+                ),
+                WINDOW,
+                None,
+                at,
+            );
+            assert_eq!(sent, [Msg::Save], "{id:?}: the bar sends the drag start");
+            let with_intro = spec(ModalSize::Medium).intro(ModalIntro {
+                icon: crate::styles::DialogIcon::Warn,
+                title: "Save first?".into(),
+                detail: Some("Two files changed.".into()),
+            });
+            let laid = lay_out_texts(modal(&t, with_intro, body(false), None), WINDOW);
+            let (intro, detail, body_text) = (
+                find(&laid, "Save first?"),
+                find(&laid, "Two files changed."),
+                find(&laid, "body"),
+            );
+            assert!(intro.bounds.y < detail.bounds.y, "{id:?}");
+            assert!(detail.bounds.y < body_text.bounds.y, "{id:?}");
         }
     }
 
