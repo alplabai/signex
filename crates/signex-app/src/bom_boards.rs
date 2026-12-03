@@ -53,11 +53,25 @@ impl BomBoardsState {
     /// The state a launch starts with: the kept quantities read from
     /// `prefs` (its whole JSON), written back through `store`.
     pub fn boot(prefs: Option<&Value>, store: Arc<dyn BomBoardsStore>) -> Self {
-        let kept = prefs
+        let raw = prefs
             .and_then(|prefs| prefs.get(PREFS_KEY))
             .and_then(Value::as_object)
             .cloned()
             .unwrap_or_default();
+        // Keys are kept with `/` separators; a key written with `\` (a
+        // build before this one on Windows) is read under the same form.
+        // Where both spellings are present, the `/` one wins.
+        let mut kept = Map::new();
+        for (key, value) in &raw {
+            if key.contains('\\') {
+                kept.entry(neutral_separators(key)).or_insert(value.clone());
+            }
+        }
+        for (key, value) in raw {
+            if !key.contains('\\') {
+                kept.insert(key, value);
+            }
+        }
         Self { kept, store }
     }
 
@@ -85,9 +99,14 @@ impl BomBoardsState {
     }
 }
 
-/// The key a project's quantity is kept under: its project file.
+/// The key a project's quantity is kept under: its project file, with `/`
+/// separators on every platform, so the same file always has one key.
 fn project_key(project: &Path) -> String {
-    project.display().to_string()
+    neutral_separators(&project.display().to_string())
+}
+
+fn neutral_separators(path: &str) -> String {
+    path.replace('\\', "/")
 }
 
 #[cfg(test)]
@@ -136,5 +155,44 @@ mod tests {
         assert_eq!(kept.keep(a, 1), Some(json!({ "/w/c/C.snxprj": "ten" })));
         assert_eq!(kept.keep(a, 1), None);
         assert_eq!(kept.boards_for(a), 1);
+    }
+
+    #[test]
+    fn a_key_written_with_backslashes_is_found_and_rewritten_with_slashes() {
+        // As a Windows build before the fix wrote it: `Path::join` puts a
+        // backslash before the file name.
+        let prefs = json!({ "bom_boards": { "/w/a\\A.snxprj": 4 } });
+        let mut kept = state(Some(&prefs));
+        let a = Path::new("/w/a/A.snxprj");
+        assert_eq!(kept.boards_for(a), 4);
+        assert_eq!(
+            kept.keep(a, 6),
+            Some(json!({ "/w/a/A.snxprj": 6 })),
+            "the entry is kept once, under the slash form"
+        );
+    }
+
+    #[test]
+    fn a_project_path_with_backslashes_keys_with_slashes() {
+        assert_eq!(
+            project_key(Path::new("C:\\w\\a\\A.snxprj")),
+            "C:/w/a/A.snxprj"
+        );
+        let mut kept = state(None);
+        let written = kept.keep(Path::new("/w/a\\A.snxprj"), 3).expect("kept");
+        assert_eq!(written, json!({ "/w/a/A.snxprj": 3 }));
+        assert_eq!(kept.boards_for(Path::new("/w/a/A.snxprj")), 3);
+    }
+
+    #[test]
+    fn the_slash_spelling_wins_when_both_are_kept() {
+        let prefs = json!({ "bom_boards": {
+            "/w/a/A.snxprj": 2,
+            "/w/a\\A.snxprj": 9,
+        }});
+        assert_eq!(
+            state(Some(&prefs)).boards_for(Path::new("/w/a/A.snxprj")),
+            2
+        );
     }
 }
