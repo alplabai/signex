@@ -106,7 +106,7 @@ fn placement_paused_banner<'a>(
         ),
         // `btn primary sm` at the banner's 26 px: the small padding, the
         // regular height.
-        iced::widget::button(
+        signex_widgets::button(
             signex_widgets::text(signex_i18n::t!(
                 i18n,
                 signex_i18n::ids::OVERLAY_PLACEMENT_PAUSED_RESUME

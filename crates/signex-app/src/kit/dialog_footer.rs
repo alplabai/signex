@@ -72,11 +72,11 @@ pub fn arranged<'a, M>(
     (left, right)
 }
 
+/// A boxed button style function.
+type ButtonLook = Box<dyn Fn(&Theme, iced::widget::button::Status) -> iced::widget::button::Style>;
+
 /// The look of a footer button of `kind`.
-fn look(
-    tokens: &ThemeTokens,
-    kind: FooterKind,
-) -> Box<dyn Fn(&Theme, iced::widget::button::Status) -> iced::widget::button::Style> {
+fn look(tokens: &ThemeTokens, kind: FooterKind) -> ButtonLook {
     match kind {
         FooterKind::Primary => Box::new(kit_button::primary(tokens)),
         FooterKind::Danger | FooterKind::DangerPrimary => Box::new(kit_button::danger(tokens)),

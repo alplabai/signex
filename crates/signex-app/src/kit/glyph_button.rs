@@ -2,10 +2,10 @@
 //! `svg.i`): the glyph is tinted with the label's ink, so the face reads the
 //! same hovered, pressed or disabled.
 
-use iced::widget::{Row, button, svg};
+use iced::widget::{Row, svg};
 use iced::{Alignment, Color, Element, Widget as _};
 use signex_types::theme::ThemeTokens;
-use signex_widgets::{Label, text};
+use signex_widgets::{Label, button, text};
 
 use super::button as look;
 use super::metrics::{BUTTON_GAP, BUTTON_GLYPH};
