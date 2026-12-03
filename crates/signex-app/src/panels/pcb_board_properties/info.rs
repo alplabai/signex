@@ -42,12 +42,15 @@ const TILE_LINE: f32 = 1.3;
 /// The height of every tile. The mockup's grid stretches a row's tiles to its
 /// tallest (`.tiles`, `.tile`: 1 px border, 4 px padding, a label of up to
 /// two lines, then the value); iced cannot stretch Fill-height tiles in a
-/// shrunk row, so each tile has the height of the two-line case.
+/// shrunk row, so each tile has the height of the two-line case, in whole
+/// pixels so that the bottom border, like the top one (`pixel_snap`), is one
+/// crisp row.
 pub(super) fn tile_height() -> f32 {
-    2.0 * (HAIRLINE + TILE_PAD.0)
+    (2.0 * (HAIRLINE + TILE_PAD.0)
         + TILE_LABEL_LINES * TS.caption * TILE_LINE
         + SP.xs
-        + TS.body * TILE_LINE
+        + TS.body * TILE_LINE)
+        .round()
 }
 
 pub(super) fn section<'a>(
@@ -368,7 +371,7 @@ fn stat_tile<'a>(form: &Form<'a>, tile: Tile<'a>) -> Element<'a, PanelMsg> {
         Some(field) => form.hover_zone(field, shown),
         None => shown,
     };
-    container(shown).width(Length::FillPortion(1)).boxed()
+    crate::styles::pixel_snap(container(shown).width(Length::FillPortion(1)).boxed())
 }
 
 /// The fold under the tiles: Layers and Signal, the hidden nets, and the
