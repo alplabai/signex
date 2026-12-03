@@ -212,14 +212,15 @@ testmods="$(jq -n '
   | ([$mods[] | select((.test | not) and ((.file | covered($test)) | not)) | {key: .target, value: true}] | from_entries) as $prod
   | $test | with_entries(select($prod[.key] | not))' <<<"$scan")" || stop "jq could not read the scan."
 own="$(jq -Rn '[inputs | select(. != "") | {key: sub("/$"; ""), value: true}] | from_entries' <<<"$own_paths")"
-# jq definitions shared by every scan below (`--argjson testmods`, `--argjson own`).
+# jq definitions shared by every scan below (`--slurpfile testmods`,
+# `--slurpfile own`: files, since Linux caps one argv string at 128 KiB).
 SCOPE='def norm: gsub("\\\\"; "/");
   def folders: split("/") | range(1; length) as $i | .[0:$i] | join("/");
-  def in_test: any(sub("\\.rs$"; ""), folders; $testmods[.]);
-  def in_own: any(., folders; $own[.]);
+  def in_test: any(sub("\\.rs$"; ""), folders; $testmods[0][.]);
+  def in_own: any(., folders; $own[0][.]);
 '
 # `<file>\t<line>\t<kind>\t<end line>\t<column>` per production hit, 1-based.
-hits="$(jq -nr --argjson testmods "$testmods" --argjson own "$own" --arg adapter "$LAUNCH_ADAPTER" "$SCOPE"'
+hits="$(jq -nr --slurpfile testmods <(printf '%s' "$testmods") --slurpfile own <(printf '%s' "$own") --arg adapter "$LAUNCH_ADAPTER" "$SCOPE"'
   inputs | select(.ruleId | startswith("io-"))
   | (.file | norm) as $f
   | select(if .ruleId == "io-launch" then $f != $adapter else ($f | in_test | not) and ($f | in_own | not) end)
