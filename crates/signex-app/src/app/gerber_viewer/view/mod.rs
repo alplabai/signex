@@ -3,7 +3,9 @@
 //! Properties, or the empty state while nothing is open. Files dragged over
 //! the tab turn its frame to the accent and name how many will open.
 
+pub(super) mod board_overlay;
 mod empty;
+pub(super) mod icons;
 pub(super) mod layers;
 mod properties;
 mod run_banner;
@@ -31,8 +33,12 @@ use crate::styles::{HAIRLINE, Spacing, TypeScale, ti};
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
 
-/// The width of the layer list and of Properties, in body-text ems.
+/// The width of the layer list, in body-text ems.
 const SIDE_EMS: f32 = 20.0;
+/// The width of the right column (Properties, Measurements, Differences),
+/// in body-text ems: the mockup's 304 px at the 12 px body, so a
+/// difference row, the detail's buttons and the matching table fit.
+const RIGHT_EMS: f32 = 304.0 / 12.0;
 /// The board's click slop, in body-text ems.
 const SLOP_EMS: f32 = 0.35;
 /// One wheel line, in body-text ems.
@@ -104,6 +110,7 @@ fn package_body<'a>(
     open: &'a OpenPackage,
 ) -> Element<'a, GerberViewerMsg> {
     let side = Length::Fixed(TS.body * SIDE_EMS);
+    let right_side = Length::Fixed(TS.body * RIGHT_EMS);
     let board = board_view(BoardView {
         open,
         background: BoardPalette::new().canvas,
@@ -112,7 +119,18 @@ fn package_body<'a>(
         line: TS.body * LINE_EMS,
         dash: DASH_EMS.map(|ems| TS.body * ems),
         notes: measure::notes(look.i18n, viewer.unit, open),
+        compare_notes: compare::notes(look.i18n, open),
     });
+    // The readout, the difference count and the legend over the board's
+    // corners (mockup rows 193c, 193d).
+    let board = board_overlay::over(
+        board,
+        board_overlay::Corners {
+            top_left: measure::readout(look, viewer.unit, open),
+            top_right: compare::count(look, open),
+            bottom_left: compare::legend(look, open),
+        },
+    );
     let right = if open.measure.active {
         measure::list(look, viewer.unit, open)
     } else {
@@ -124,7 +142,7 @@ fn package_body<'a>(
             .width(Length::Fill)
             .height(Length::Fill)
             .boxed(),
-        container(right).width(side).boxed(),
+        container(right).width(right_side).boxed(),
     ]
     .height(Length::Fill)
     .boxed();

@@ -786,6 +786,35 @@ fn a_held_license_edit_keeps_its_draft_and_shows_why() {
     crate::fonts::project_fonts::forget(&project_dir(&app));
 }
 
+/// #3455 review: with Fonts in view, a sheet edit (a new sheet content
+/// epoch) starts one Used by read without the section being picked again;
+/// a count read at an older epoch never replaces a newer one.
+#[test]
+fn used_by_reads_again_after_a_sheet_edit_while_fonts_is_shown() {
+    use std::sync::Arc;
+
+    use signex_types::schematic::FontUses;
+
+    let (mut app, id, _dir) = app();
+    app.document_view
+        .project_tabs
+        .get_mut(&id)
+        .expect("the tab")
+        .section = ProjectSection::Fonts;
+    app.install_font_uses(id, 0, Arc::new(FontUses::default()));
+    app.document_state.sheet_content_epoch = 1;
+
+    let _ = app.read_font_uses_in_view();
+    let fonts = &app.document_view.project_tabs[&id].fonts;
+    assert_eq!(fonts.uses_reading, Some(1), "a read for the new epoch");
+
+    app.install_font_uses(id, 1, Arc::new(FontUses::default()));
+    app.install_font_uses(id, 0, Arc::new(FontUses::default()));
+    let fonts = &app.document_view.project_tabs[&id].fonts;
+    assert_eq!(fonts.uses_reading, None, "the read landed");
+    assert_eq!(fonts.uses.as_ref().map(|(at, _)| *at), Some(1));
+}
+
 /// Add <family> to project's copy, as its worker runs it: `files` are what
 /// the system scan found for the family (`fonts::catalog::installed_files`).
 fn add_installed(app: &mut Signex, id: ProjectId, family: &str, files: &[PathBuf]) {

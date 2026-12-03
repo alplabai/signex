@@ -66,9 +66,6 @@ define_ids! {
     DIALOG_NEW_PROJECT_RULE_CAP_VIA = "dialog-new-project-rule-cap-via";
     DIALOG_NEW_PROJECT_STACK_SILK_TOP = "dialog-new-project-stack-silk-top";
     DIALOG_NEW_PROJECT_STACK_MASK_TOP = "dialog-new-project-stack-mask-top";
-    DIALOG_NEW_PROJECT_STACK_COPPER_TOP = "dialog-new-project-stack-copper-top";
-    DIALOG_NEW_PROJECT_STACK_COPPER_INNER = "dialog-new-project-stack-copper-inner";
-    DIALOG_NEW_PROJECT_STACK_COPPER_BOTTOM = "dialog-new-project-stack-copper-bottom";
     DIALOG_NEW_PROJECT_STACK_PREPREG = "dialog-new-project-stack-prepreg";
     DIALOG_NEW_PROJECT_STACK_CORE = "dialog-new-project-stack-core";
     DIALOG_NEW_PROJECT_STACK_MASK_BOTTOM = "dialog-new-project-stack-mask-bottom";

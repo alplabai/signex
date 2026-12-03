@@ -173,7 +173,7 @@ pub(crate) fn popover_view<'a>(
         ))
     };
     let mut list: Column<Element<'a, VariantEvent>> = Column::new().spacing(0);
-    list = list.push(caption(i18n, tokens));
+    list = list.push(caption(counts.is_some(), i18n, tokens));
     list = list.push(variant_row(
         shown_name(i18n, None),
         None,
@@ -194,11 +194,13 @@ pub(crate) fn popover_view<'a>(
     list = list.push(separator(tokens));
     let compare = (!definitions.is_empty()).then_some(VariantEvent::CompareRequested);
     list = list.push(action_row(
+        ActionGlyph::VariantDiff,
         t!(i18n, ids::PANELS_STATUS_BAR_VARIANT_COMPARE),
         compare,
         tokens,
     ));
     list = list.push(action_row(
+        ActionGlyph::Variants,
         t!(i18n, ids::PANELS_STATUS_BAR_VARIANT_MANAGE),
         Some(VariantEvent::ManageRequested),
         tokens,
@@ -209,18 +211,32 @@ pub(crate) fn popover_view<'a>(
         .boxed()
 }
 
-/// The caption over the list, in capitals for the language.
-fn caption<'a>(i18n: &I18n, tokens: &ThemeTokens) -> Element<'a, VariantEvent> {
+/// The caption over the list, in capitals for the language; with counts, a
+/// lowercase "fitted" over their column at the right (mockup row 59 a).
+fn caption<'a>(has_counts: bool, i18n: &I18n, tokens: &ThemeTokens) -> Element<'a, VariantEvent> {
     let words = t!(i18n, ids::PANELS_STATUS_BAR_VARIANT_HEADING).into_string();
-    container(
+    let mut line = row![
         text(UserText::new(i18n.upper_for_display(&words)))
             .size(TS.section)
             .style(crate::styles::section_label(tokens)),
-    )
-    .padding(popup_caption_padding())
-    .height(popup_caption_height())
-    .width(Length::Fill)
-    .boxed()
+    ]
+    .align_y(iced::Alignment::Center);
+    if has_counts {
+        // The heading keeps its own width; the gap goes before "fitted".
+        line = line.push(iced::widget::Space::new().width(Length::Fill).boxed());
+        line = line.push(
+            text(t!(i18n, ids::PANELS_STATUS_BAR_VARIANT_FITTED_CAPTION))
+                .size(TS.section)
+                .style(crate::styles::section_label(tokens))
+                .wrapping(iced::widget::text::Wrapping::None)
+                .boxed(),
+        );
+    }
+    container(line)
+        .padding(popup_caption_padding())
+        .height(popup_caption_height())
+        .width(Length::Fill)
+        .boxed()
 }
 
 /// One variant: the check when it is the active one, its name, then how
@@ -245,10 +261,17 @@ fn variant_row<'a>(
     } else {
         iced::widget::Space::new().boxed()
     };
+    // The active name is semibold, as its check (mockup row 59 a).
+    let weight = if is_active {
+        iced::font::Weight::Semibold
+    } else {
+        iced::font::Weight::Normal
+    };
     let mut line = row![
         container(check).width(CHECK_COLUMN),
         text(UserText::new(name))
             .size(TS.body)
+            .font(super::board::ui_font(weight))
             .wrapping(iced::widget::text::Wrapping::None)
             .ellipsis(iced::widget::text::Ellipsis::End)
             .width(Length::Fill),
@@ -278,9 +301,19 @@ fn variant_row<'a>(
     }
 }
 
-/// An action row under the rule; with no event it is drawn faint and takes
-/// no press.
+/// The glyph in an action row's check column (mockup row 59 a).
+#[derive(Debug, Clone, Copy)]
+enum ActionGlyph {
+    /// Compare variants….
+    VariantDiff,
+    /// Manage variants…: the Variant segment's own mark.
+    Variants,
+}
+
+/// An action row under the rule, its glyph in the check column; with no
+/// event it is drawn faint and takes no press.
 fn action_row<'a>(
+    mark: ActionGlyph,
     label: Localized,
     event: Option<VariantEvent>,
     tokens: &ThemeTokens,
@@ -290,8 +323,17 @@ fn action_row<'a>(
     } else {
         resolve(tokens).ink4
     };
+    let glyph_ink = if event.is_some() {
+        resolve(tokens).ink3
+    } else {
+        ink
+    };
+    let glyph = match mark {
+        ActionGlyph::VariantDiff => super::board::variant_diff_glyph(glyph_ink),
+        ActionGlyph::Variants => super::board::variants_glyph(glyph_ink),
+    };
     let line = row![
-        iced::widget::Space::new().width(CHECK_COLUMN),
+        container(glyph).width(CHECK_COLUMN),
         text(label).size(TS.body).color(ink).width(Length::Fill),
     ]
     .spacing(SP.m)
@@ -396,6 +438,39 @@ mod tests {
         assert_eq!(texts[at("Base") + 1], "48/48", "{texts:?}");
         assert_eq!(texts[at("Lite") + 1], "42/48", "{texts:?}");
         assert_eq!(texts[at("Pro") + 1], "Compare variants…", "{texts:?}");
+    }
+
+    /// #3455, mockup row 59 a: with counts the caption says what they
+    /// count, "fitted", right of "ACTIVE VARIANT"; without counts it is not
+    /// drawn.
+    #[test]
+    fn the_counts_are_captioned_fitted() {
+        let i18n = I18n::en_us();
+        let tokens = signex_types::theme::theme_tokens(ThemeId::GraphiteLight);
+        let definitions = ["Lite".to_string()];
+        let counts = FittedCounts {
+            placed: 48,
+            fitted: vec![Some(48), Some(42)],
+        };
+        let card = popover_view(&definitions, None, Some(&counts), &tokens, &i18n);
+        let texts = crate::layout_probe::lay_out_texts(card, iced::Size::new(400.0, 400.0));
+        let find = |wanted: &str| {
+            texts
+                .iter()
+                .find(|t| plain(&t.text) == wanted)
+                .unwrap_or_else(|| panic!("{wanted} drawn"))
+                .bounds
+        };
+        let heading = find("ACTIVE VARIANT");
+        let fitted = find("fitted");
+        let count = find("42/48");
+        assert!(fitted.x > heading.x + heading.width, "{fitted:?}");
+        assert!(
+            (fitted.x + fitted.width - (count.x + count.width)).abs() <= 1.0,
+            "right-aligned over the counts: {fitted:?} vs {count:?}"
+        );
+        let bare = drawn(popover_view(&definitions, None, None, &tokens, &i18n));
+        assert!(!bare.iter().any(|t| t == "fitted"), "{bare:?}");
     }
 
     /// #3373, mockup row 59 a: the segment starts with the variants glyph,

@@ -249,8 +249,17 @@ no unknown keys inside `project_defaults`); the stored values stay.
 
 ## New PCB and New Schematic
 
-**New PCB** (File > New > PCB, Projects > Add New > PCB, the Update PCB
-dialog's Create PCB, the palette) opens the New PCB dialog, prefilled from
+**Add PCB** (File > New > PCB, Projects > Add New > PCB, the palette's New
+PCB in the project, the Update PCB dialog's Create PCB) on a project that saved a setup makes the board from that
+setup with no dialog, through the dialog's Create PCB path, and a toast names
+the setup with a Change… link to the project's rules (#3475,
+`MENU_BAR.md#design-update-pcb`). On a project with no saved setup it opens
+the New PCB dialog below.
+
+**New PCB** (New PCB with different setup…: File > New > PCB with Different
+Setup…, Projects > Add New > PCB with different setup..., the palette, a
+key; Add PCB on a project with no setup)
+opens the New PCB dialog, prefilled from
 the project: the profile cards, the PCB rules (Fab tier, Import rules...,
 copper layers, clearance, track, via, drill, thickness) and the stack-up
 preview. **Create PCB** makes the board with those values in its board setup

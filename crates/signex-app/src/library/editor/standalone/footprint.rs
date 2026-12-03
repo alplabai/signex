@@ -115,6 +115,9 @@ pub fn view_footprint<'a>(
             .boxed(),
         EditorMode::Normal => stack
             .push(super::dof_chip::zoom_pill_overlay(editor, tokens))
+            // The axes at the bottom left (#3474); in Sketch the mode bar
+            // holds that corner.
+            .push(super::dof_chip::axis_tile_overlay(tokens, i18n))
             // Edit in Sketch on a selected pad (mockup row 192).
             .push(super::pad_link::edit_in_sketch_overlay(
                 editor, tokens, i18n,

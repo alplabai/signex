@@ -12,6 +12,7 @@ use crate::app::new_project::{
     Blocker, NameProblem, NewProjectMsg, NewProjectState, StartFrom, TargetProblem,
 };
 use crate::app::{Message, Signex};
+use crate::kit::pane_scroll::{PANE_SCROLL_ROOM, pane_scroll};
 use crate::styles::{
     DialogButtonKind, Spacing, TypeScale, dialog_button, dialog_footer_split, ti, tokens,
 };
@@ -25,7 +26,8 @@ pub(crate) mod preview;
 mod steps;
 #[cfg(test)]
 mod steps_tests;
-mod summary;
+// Its value line also names the setup in Add PCB's toast (#3475).
+pub(crate) mod summary;
 mod templates;
 #[cfg(test)]
 mod templates_tests;
@@ -35,9 +37,10 @@ pub(crate) mod user_cards;
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
-/// Width of the preview column: the board rules drawing and the pane's
-/// padding either side, so the drawing and its expand button are not cut.
-const PREVIEW_W: f32 = crate::app::new_project::preview::VIEW_W + 2.0 * SP.xl;
+/// Width of the preview column: the board rules drawing, the pane's
+/// padding either side and the scrollbar's room, so the drawing and its
+/// expand button are not cut, nor drawn under the scrollbar (#3473).
+const PREVIEW_W: f32 = crate::app::new_project::preview::VIEW_W + 2.0 * SP.xl + PANE_SCROLL_ROOM;
 
 fn np(msg: NewProjectMsg) -> Message {
     Message::from(msg)
@@ -132,7 +135,16 @@ impl Signex {
                 .then(|| np(NewProjectMsg::SubmitRequested)),
             tokens,
         ));
-        let footer = dialog_footer_split(vec![hint], buttons);
+        // Template mode's footer starts with Save current as template…
+        // (mockup row 216).
+        let mut extras = Vec::new();
+        if state.start_from == StartFrom::Template && !creating {
+            let owner = crate::app::design_reuse::PickerOwner::NewProject;
+            let save = templates::save_current_button(self.can_save_template(owner), i18n, tokens);
+            extras.push(save.map(|msg| np(NewProjectMsg::Template(msg))).boxed());
+        }
+        extras.push(hint);
+        let footer = dialog_footer_split(extras, buttons);
         let (width, height) = if windowed {
             (Length::Fill, Length::Fill)
         } else {

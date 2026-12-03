@@ -144,6 +144,7 @@ impl Signex {
         let object_list = self.sync_object_list();
         let variants_panel = self.sync_variants_panel();
         let board_parts = self.read_variant_parts_for_board();
+        let font_uses = self.read_font_uses_in_view();
         let footprint_card = self.refresh_footprint_card();
         self.sync_label_class_pick();
         self.sync_diagnostics_panel_ctx();
@@ -192,6 +193,7 @@ impl Signex {
             object_list,
             variants_panel,
             board_parts,
+            font_uses,
             footprint_card,
         ])
     }

@@ -5,6 +5,7 @@
 //! exporter) and never re-derived here. Rules: `docs/GERBER_VIEWER.md`,
 //! "Compare with board".
 
+mod figure;
 mod matching;
 mod objects;
 mod overlay;
@@ -12,6 +13,9 @@ mod reference;
 
 use pcb_geom::{PointNm, Shape};
 use signex_types::pcb::PcbBoard;
+use signex_types::pcb_layer::CopperLayer;
+
+pub use figure::Figure;
 
 use crate::package::Package;
 use crate::{FileFunction, SourceLine};
@@ -72,6 +76,14 @@ pub struct Difference {
     /// The package line the object was read from; `None` for what only the
     /// board has.
     pub source: Option<SourceLine>,
+    /// The object's own shapes, so the viewer draws the copper itself (a
+    /// missing track along its path); empty for an unmatched layer.
+    pub shapes: Vec<Shape>,
+    /// What the object is and its size; `None` for an unmatched layer.
+    pub figure: Option<Figure>,
+    /// The board pins a track or arc starts and ends on, where a pad is
+    /// there; both `None` for any other object.
+    pub ends: [Option<(String, String)>; 2],
 }
 
 /// Which board layer a package layer is compared with.
@@ -91,9 +103,17 @@ pub struct BoardOverlay {
     pub outline: Vec<Vec<PointNm>>,
     /// Every keep-out that keeps copper out, drawn and baked from the
     /// board sketch.
-    pub keepouts: Vec<Vec<PointNm>>,
+    pub keepouts: Vec<OverlayKeepout>,
     /// The board's copper as the exporter draws it, per copper layer.
     pub copper: Vec<(FileFunction, Vec<Shape>)>,
+}
+
+/// One board keep-out over the package: its ring in the file frame and the
+/// copper layers it keeps clear.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OverlayKeepout {
+    pub ring: Vec<PointNm>,
+    pub layers: Vec<CopperLayer>,
 }
 
 /// The result of one comparison.
@@ -140,7 +160,13 @@ pub fn compare_with_board(
     let keepouts = overlay::keepouts(board);
     let mut overlay = BoardOverlay {
         outline: overlay::outline(board),
-        keepouts: keepouts.iter().map(|k| k.ring.clone()).collect(),
+        keepouts: keepouts
+            .iter()
+            .map(|k| OverlayKeepout {
+                ring: k.ring.clone(),
+                layers: k.layers.clone(),
+            })
+            .collect(),
         copper: Vec::new(),
     };
     let Some(reference) = reference::of_board(board) else {

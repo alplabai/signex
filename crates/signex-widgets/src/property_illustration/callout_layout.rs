@@ -185,6 +185,17 @@ fn nearest_on((a, b): (Point, Point), p: Point) -> Point {
     Point::new(a.x + d.x * t, a.y + d.y * t)
 }
 
+/// The estimated width of `text` drawn in `role`, in captions: the width of
+/// the box the fit pass gives it, for a builder that lays its geometry out
+/// around a label.
+pub fn label_width_em(text: &str, role: TextRole) -> f32 {
+    let advance = match role {
+        TextRole::Mono => MONO_ADVANCE_EM,
+        TextRole::Caption | TextRole::Note => ADVANCE_EM,
+    };
+    text.chars().count() as f32 * advance * Metrics::new(1.0).text(role)
+}
+
 /// The estimated box of `text` drawn at `placement`.
 pub(super) fn label_box(
     placement: LabelPlacement,
@@ -192,13 +203,8 @@ pub(super) fn label_box(
     role: TextRole,
     metrics: &Metrics,
 ) -> Rectangle {
-    let size = metrics.text(role);
-    let advance = match role {
-        TextRole::Mono => MONO_ADVANCE_EM,
-        TextRole::Caption | TextRole::Note => ADVANCE_EM,
-    };
-    let width = text.chars().count() as f32 * advance * size;
-    let height = size * LINE_HEIGHT_EM;
+    let width = label_width_em(text, role) * metrics.text_size;
+    let height = metrics.text(role) * LINE_HEIGHT_EM;
     let x = match placement.anchor {
         Anchor::Start => placement.at.x,
         Anchor::Middle => placement.at.x - width / 2.0,
@@ -585,6 +591,24 @@ mod tests {
         let beside = Rectangle::new(Point::new(60.0, 30.0), Size::new(30.0, 14.5));
         let slid = Vector::new(30.0, 0.0);
         assert_eq!(callout_tether(line, beside, slid, &metrics), None);
+    }
+
+    /// A builder reading `label_width_em` lays out against the box the fit
+    /// pass uses, in every role.
+    #[test]
+    fn a_label_box_is_as_wide_as_label_width_em_says() {
+        let metrics = Metrics::new(CAPTION);
+        let placement = LabelPlacement {
+            at: Point::new(0.0, 0.0),
+            anchor: Anchor::Start,
+            baseline: Baseline::Centre,
+        };
+        for role in [TextRole::Caption, TextRole::Note, TextRole::Mono] {
+            let rect = label_box(placement, "ENTRY_1", role, &metrics);
+            let wanted = label_width_em("ENTRY_1", role) * CAPTION;
+            assert!((rect.width - wanted).abs() < 1e-3, "{role:?}: {rect:?}");
+        }
+        assert_eq!(label_width_em("", TextRole::Caption), 0.0);
     }
 
     #[test]

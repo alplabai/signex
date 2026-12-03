@@ -4,7 +4,7 @@
 
 use iced::widget::{Space, column, row};
 use iced::{Alignment, Element, Length, Widget as _};
-use signex_gerber::{Difference, DifferenceKind};
+use signex_gerber::{Difference, DifferenceKind, Figure};
 use signex_i18n::{MessageId, UserText, ids, t};
 use signex_widgets::{Label, button, text};
 
@@ -69,7 +69,10 @@ pub fn view<'a>(
 }
 
 fn ghost<'a>(look: Look<'a>, label: MessageId, press: CompareMsg) -> Element<'a, GerberViewerMsg> {
-    button(text(look.t(label)).size(TS.dense))
+    let words = text(look.t(label))
+        .size(TS.dense)
+        .wrapping(iced::widget::text::Wrapping::None);
+    button(words)
         .padding([SP.xs, SP.s])
         .style(crate::styles::ghost_button(look.tokens))
         .on_press(GerberViewerMsg::Compare(press))
@@ -152,6 +155,13 @@ fn facts(
             .into(),
         ));
     }
+    if let Some(figure) = d.figure {
+        facts.push((ids::GERBER_COMPARE_ROW_WHAT, what(look, unit, figure)));
+    }
+    // Every track or arc has the row, "no pad" at an end on no board pad.
+    if matches!(d.figure, Some(Figure::Track { .. })) {
+        facts.push((ids::GERBER_COMPARE_ROW_ENDS, ends(look, &d.ends)));
+    }
     facts.push((ids::GERBER_COMPARE_ROW_AT, at_value(look, unit, d)));
     if d.inside_keepout {
         facts.push((
@@ -173,6 +183,84 @@ fn facts(
         ));
     }
     facts
+}
+
+/// What the object is and its size: "Track 0.250 wide, 4.700 mm long".
+fn what(look: Look<'_>, unit: LengthUnit, figure: Figure) -> Label<'static> {
+    let unit_word = look.t(unit_id(unit)).into_string();
+    let words = match figure {
+        Figure::Track {
+            width_nm: Some(width),
+            length_nm,
+        } => t!(
+            look.i18n,
+            ids::GERBER_COMPARE_VAL_TRACK,
+            "width" => unit.show(width),
+            "length" => unit.show(length_nm),
+            "unit" => unit_word
+        ),
+        Figure::Track {
+            width_nm: None,
+            length_nm,
+        } => t!(
+            look.i18n,
+            ids::GERBER_COMPARE_VAL_TRACK_LENGTH,
+            "length" => unit.show(length_nm),
+            "unit" => unit_word
+        ),
+        Figure::Pad {
+            width_nm,
+            height_nm,
+        } => t!(
+            look.i18n,
+            ids::GERBER_COMPARE_VAL_PAD,
+            "width" => unit.show(width_nm),
+            "height" => unit.show(height_nm),
+            "unit" => unit_word
+        ),
+        Figure::Region {
+            width_nm,
+            height_nm,
+        } => t!(
+            look.i18n,
+            ids::GERBER_COMPARE_VAL_REGION,
+            "width" => unit.show(width_nm),
+            "height" => unit.show(height_nm),
+            "unit" => unit_word
+        ),
+        Figure::Hole {
+            diameter_nm: Some(size),
+        } => t!(
+            look.i18n,
+            ids::GERBER_COMPARE_VAL_HOLE,
+            "size" => unit.show(size),
+            "unit" => unit_word
+        ),
+        Figure::Hole { diameter_nm: None } => look.t(ids::GERBER_COMPARE_VAL_HOLE_UNKNOWN),
+    };
+    words.into()
+}
+
+/// The pins a track runs between: "U1 pin 5 → R1 pin 1", "no pad" where
+/// none is under an end.
+fn ends(look: Look<'_>, ends: &[Option<(String, String)>; 2]) -> Label<'static> {
+    let pin = |end: &Option<(String, String)>| match end {
+        Some((reference, pin)) => t!(
+            look.i18n,
+            ids::GERBER_COMPARE_VAL_PIN,
+            "reference" => reference.as_str(),
+            "pin" => pin.as_str()
+        )
+        .into_string(),
+        None => look.t(ids::GERBER_COMPARE_VAL_NO_PAD).into_string(),
+    };
+    t!(
+        look.i18n,
+        ids::GERBER_COMPARE_VAL_ENDS,
+        "from" => pin(&ends[0]),
+        "to" => pin(&ends[1])
+    )
+    .into()
 }
 
 /// Where the difference is, in the viewer's unit.

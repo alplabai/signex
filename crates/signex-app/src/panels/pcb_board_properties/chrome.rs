@@ -9,14 +9,14 @@ use iced::{Alignment, Border, Color, Element, Length, Padding, Theme, Widget as 
 use signex_i18n::{I18n, Localized, MessageId, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::property_illustration::{FieldId, IllustrationHover, IllustrationMsg};
-use signex_widgets::{Label, button, checkbox, text, text_input, tooltip};
+use signex_widgets::{Label, button, checkbox, text, text_input};
 
 use super::super::form_look;
 use super::super::properties_parameters::{chip_label, graphite_filter_chip};
 use super::super::widgets::section_title;
 use super::super::{PROPERTY_LABEL_COLUMN, PanelContext, PanelMsg};
 use super::PcbBoardMsg;
-use crate::styles::tokens::{hover_overlay, resolve};
+use crate::styles::tokens::resolve;
 use crate::styles::{HAIRLINE, PillTone, Spacing, TypeScale, pill, ti};
 
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -283,14 +283,7 @@ impl<'a> Form<'a> {
 
     /// `content` with `tip` shown under it on hover.
     pub fn tip(&self, content: Element<'a, PanelMsg>, tip: Localized) -> Element<'a, PanelMsg> {
-        let tokens = self.tokens();
-        let hint = container(text(tip).size(TS.caption).color(ti(tokens.text)))
-            .padding([SP.xs, SP.m])
-            .style(signex_widgets::active_bar_dropdown::tooltip_style(
-                hover_overlay(tokens),
-                ti(tokens.border),
-            ));
-        tooltip(content, hint, Position::Bottom).gap(SP.xs).boxed()
+        crate::kit::tooltip::tooltip(content, tip, self.tokens(), Position::Bottom)
     }
 
     /// Label | content: the Graphite property row. The label sits on one
@@ -505,6 +498,26 @@ impl<'a> Form<'a> {
             .padding([SP.xs, SP.m])
             .on_press(msg)
             .style(crate::styles::primary_button(self.tokens()))
+            .boxed()
+    }
+
+    /// [`Self::input`] that also applies what was typed when the field
+    /// loses focus (#3477): a click elsewhere or Tab is not a lost edit.
+    pub fn input_applied_on_leave(
+        &self,
+        placeholder: Localized,
+        value: String,
+        typed: impl Fn(String) -> PanelMsg + 'a,
+        submitted: PanelMsg,
+    ) -> Element<'a, PanelMsg> {
+        text_input(placeholder, value)
+            .size(TS.body)
+            .padding([SP.xs, SP.s])
+            .on_input(typed)
+            .on_submit(submitted.clone())
+            .on_blur(submitted)
+            .style(form_look::text_input_style)
+            .width(Length::Fill)
             .boxed()
     }
 

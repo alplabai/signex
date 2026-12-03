@@ -13,6 +13,8 @@ mod bar;
 mod colours;
 mod command;
 mod filter;
+mod hatch;
+mod legend;
 mod overlay_row;
 mod paint;
 mod resolve;
@@ -31,6 +33,8 @@ mod fixtures_tests;
 mod rules_tests;
 #[cfg(test)]
 mod update_tests;
+#[cfg(test)]
+mod view_tests;
 
 use std::path::PathBuf;
 
@@ -40,8 +44,9 @@ pub(super) use bar::{banner, bar};
 pub(super) use command::answer;
 pub(crate) use command::compare_gerber_with_board;
 pub(super) use filter::KindFilter;
+pub(super) use legend::{count, legend, notes};
 pub(super) use overlay_row::board_row;
-pub(super) use paint::{draw, fade};
+pub(super) use paint::{Notes, draw, fade, labels};
 pub(super) use run::{CompareFailure, CompareRun};
 pub(super) use side::view as side_view;
 pub(super) use state::{CompareState, MatchChoice, SideTab};

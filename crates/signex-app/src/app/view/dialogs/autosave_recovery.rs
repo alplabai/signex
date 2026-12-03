@@ -161,23 +161,12 @@ impl Signex {
     fn autosave_recovery_header<'a>(&self, later: Message) -> Element<'a, Message> {
         let i18n = self.ui_state.i18n.as_ref();
         let tokens = &self.document_view.panel_ctx.tokens;
-        let tip = container(
-            text(t!(i18n, ids::DIALOG_RECOVERY_CLOSE_TOOLTIP))
-                .size(TS.caption)
-                .color(crate::styles::ti(tokens.text)),
-        )
-        .padding([SP.xs, SP.m])
-        .style(signex_widgets::active_bar_dropdown::tooltip_style(
-            crate::styles::tokens::hover_overlay(tokens),
-            crate::styles::ti(tokens.border),
-        ));
-        let close = signex_widgets::tooltip(
+        let close = crate::kit::tooltip::tooltip(
             super::header::neutral_close_button(tokens, later),
-            tip,
+            t!(i18n, ids::DIALOG_RECOVERY_CLOSE_TOOLTIP),
+            tokens,
             iced::widget::tooltip::Position::Bottom,
-        )
-        .gap(SP.xs)
-        .boxed();
+        );
         super::header::graphite_header_closing(
             t!(i18n, ids::DIALOG_TITLE_AUTOSAVE_RECOVERY).into_string(),
             None,

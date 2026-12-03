@@ -77,6 +77,9 @@ pub struct InteractionState {
     /// Whether Messages has had the board sketch mode hint this session:
     /// it is said once, not on every entry (mockup row 187).
     pub board_sketch_hint_said: bool,
+    /// Boards opened behind another tab and not shown yet: each fits to
+    /// its outline when its tab first shows (#3474).
+    pub boards_awaiting_fit: std::collections::HashSet<std::path::PathBuf>,
     /// The open Import DXF card of each footprint tab's sketch (mockup row
     /// 219, #2818), by the `.snxfpt` path. Session only; an entry goes on
     /// Cancel or Done, or when its tab closes.
@@ -191,6 +194,10 @@ pub struct InteractionState {
     /// surfaces a built-in `on_double_click` for them, so we time the
     /// clicks ourselves at the app layer.
     pub last_tree_click: crate::double_click::DoubleClick<signex_widgets::tree_view::TreeKey>,
+    /// The previous click on a Variants panel row (project, variant; `None`
+    /// is Base): a double click opens it in the Variant Manager (row 59).
+    pub last_variants_panel_click:
+        crate::double_click::DoubleClick<(crate::app::state::ProjectId, Option<String>)>,
     pub active_bar_menu: Option<crate::active_bar::ActiveBarMenu>,
     /// The undocked window `active_bar_menu` was opened in; `None` for the
     /// main window. Only that window paints the dropdown (#1910).

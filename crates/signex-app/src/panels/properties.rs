@@ -74,7 +74,15 @@ pub const PROPERTY_LABEL_WIDTH: f32 = 92.0;
 /// the fields (#2347).
 pub const PROPERTY_LABEL_COLUMN: Length = Length::Fixed(PROPERTY_LABEL_WIDTH);
 pub const PROPERTY_CONTROL_PORTION: u16 = 5;
-pub const PROPERTY_ROW_PAD_X: u16 = 6;
+/// Side inset of a property row, on both sides: the page heading and the
+/// section headers sit at the same inset, so labels line up under them and
+/// fields keep that gap from the scrollbar (#3473). The default side dock
+/// is wide enough for an X / Y pair inside this inset
+/// (`DEFAULT_RIGHT_DOCK_WIDTH`, mockup rows 43, 95 and 98).
+pub const PROPERTY_ROW_PAD_X: u16 = SP.l as u16;
+/// [`PROPERTY_ROW_PAD_X`] as a length, for the page heading and the
+/// section headers.
+pub const PROPERTY_PAGE_INSET: f32 = PROPERTY_ROW_PAD_X as f32;
 /// Gap between a property row's label and its field.
 pub const PROPERTY_ROW_GAP: f32 = 6.0;
 
@@ -269,7 +277,7 @@ pub fn view_properties<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     }
     col = col.push(
         container(header)
-            .padding([10.0, 12.0])
+            .padding([10.0, PROPERTY_PAGE_INSET])
             .width(Length::Fill)
             .boxed(),
     );
@@ -292,7 +300,7 @@ pub fn view_properties<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
             tab_style,
             PanelMsg::PropertiesTab,
         ))
-        .padding([SP.xs, 12.0])
+        .padding([SP.xs, PROPERTY_PAGE_INSET])
         .boxed(),
     );
     // ── Tab content ──
@@ -310,7 +318,7 @@ pub fn view_properties<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
                 .size(TS.caption)
                 .color(muted),
         )
-        .padding([6.0, 12.0])
+        .padding([6.0, PROPERTY_PAGE_INSET])
         .width(Length::Fill)
         .boxed(),
     );

@@ -10,10 +10,9 @@ use signex_widgets::tree_view::{BadgeTone, GroupRows, TreeIcon, TreeNode, TreeSt
 
 use super::{ErcSeverityLite, PanelContext, PanelMsg};
 use crate::styles::tokens::resolve;
-use crate::styles::{PillTone, Radii, Spacing, TypeScale, pill_colors, ti};
+use crate::styles::{PillTone, Radii, TypeScale, pill_colors, ti};
 
 const TS: TypeScale = TypeScale::DEFAULT;
-const SP: Spacing = Spacing::DEFAULT;
 
 /// Corner radius of a Properties field.
 pub const PROPERTY_FIELD_RADIUS: f32 = 7.0;
@@ -285,22 +284,8 @@ pub(crate) fn summary_card<'a>(ctx: &PanelContext) -> Option<Element<'a, PanelMs
     )
 }
 
-/// A hint tooltip of a panel control in the shared floating-card look
-/// (opaque paper, border and shadow, as the context menu), so the hint
-/// stays readable over the rows it floats on.
-pub fn hint_tooltip<'a, M: 'a>(
-    content: Element<'a, M>,
-    hint: Localized,
-    tokens: &ThemeTokens,
-    position: iced::widget::tooltip::Position,
-) -> Element<'a, M> {
-    let tip = container(text(hint).size(TS.caption).color(ti(tokens.text)))
-        .padding([SP.xs, SP.s])
-        .style(crate::styles::context_menu(tokens));
-    signex_widgets::tooltip(content, tip, position)
-        .gap(SP.xs)
-        .boxed()
-}
+/// A hint tooltip of a panel control: the shared kit tooltip (#3480).
+pub(crate) use crate::kit::tooltip::tooltip as hint_tooltip;
 
 #[cfg(test)]
 mod selection_tests {

@@ -25,9 +25,11 @@ use crate::panels::{
 
 const SIZE: iced::Size = iced::Size::new(1600.0, 1000.0);
 
-/// Puts the From X box's right edge on x = 1498 whatever the UI font, so its
-/// 1 px border has whole pixels in the exact colour.
-const PIXEL_ALIGNED_RIGHT_DOCK: f32 = 300.0 + 4.0 / 11.0;
+/// Puts the From X box's right edge on a whole pixel whatever the UI font, so
+/// its 1 px border has whole pixels in the exact colour. Built on the default
+/// width so it rounds to the stored default and the dock does not read as
+/// changed (a changed dock starts the save debounce).
+const PIXEL_ALIGNED_RIGHT_DOCK: f32 = crate::dock::DEFAULT_RIGHT_DOCK_WIDTH + 4.0 / 11.0;
 
 /// One window of a running app: its widget state survives between keys.
 struct Session {

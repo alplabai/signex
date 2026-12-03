@@ -74,6 +74,7 @@ impl OpenOverlays {
             || self.annotate_reset_confirm_open
             || self.close_library_confirm_open
             || self.symbol_delete_open
+            || self.length_group_delete_confirm_open
             || self.delete_confirm.is_some()
             || self.recovery_kind.is_some()
             || self.autosave_recovery_open
@@ -116,6 +117,13 @@ impl OpenOverlays {
             OverlayId::NetColorCustom => self
                 .net_color_custom_open
                 .then(|| Message::NetColor(NetColorMsg::CustomShow(false))),
+            OverlayId::LengthGroupDeleteConfirm => self.length_group_delete_confirm_open.then(|| {
+                Message::Dock(crate::dock::DockMessage::Panel(
+                    crate::panels::PanelMsg::LengthMatching(
+                        crate::panels::length_matching::LengthMatchingMsg::GroupDeleteCancelled,
+                    ),
+                ))
+            }),
 
             // ── Right-click menus and popovers: `menu_rungs.rs` ─────
             OverlayId::ContextMenu

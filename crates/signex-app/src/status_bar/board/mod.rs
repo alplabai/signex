@@ -30,7 +30,7 @@ pub(super) use anchor::{panels_width, view_angle_width};
 pub(crate) use counters::grid_value as board_grid_value;
 pub(super) use counters::{
     board_counters, board_grid_readout, counters_width, grid_glyph, layer_chevron, layer_swatch,
-    variants_glyph,
+    variant_diff_glyph, variants_glyph,
 };
 pub(crate) use grid_popover::{custom_pitch, stepped_pitch};
 pub(crate) use kit::popover_view;

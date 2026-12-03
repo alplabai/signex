@@ -84,9 +84,20 @@ impl Signex {
             } => Some(*project_id),
             _ => None,
         };
+        // Showing Fonts counts the texts by family for Used by (#3455).
+        let uses_read = match &msg {
+            ProjectTabMsg::SectionSelected {
+                project_id,
+                section: ProjectSection::Fonts,
+            } => Some(*project_id),
+            _ => None,
+        };
         self.apply_project_tab_message(msg);
         if let Some(project_id) = repo_read {
             return self.read_project_repo(project_id);
+        }
+        if let Some(project_id) = uses_read {
+            return self.read_font_uses(project_id);
         }
         match parts_read {
             Some((project_id, force)) => self.read_variant_parts(project_id, force),
