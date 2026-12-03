@@ -1,0 +1,119 @@
+//! #3479, mockup row 90: the matrix card's Pour – Any row edits the board's
+//! pour clearance (`PcbSetup::pour_clearance`), one undo step on the board,
+//! and an unset value follows the global clearance.
+
+use iced::Size;
+use signex_types::theme::{ThemeId, theme_tokens};
+
+use super::RulesTabMsg;
+use super::matrix_tests::{app_with_board, send, show_matrix};
+use super::update_pour::parsed_mm;
+use crate::app::Signex;
+use crate::app::state::ProjectId;
+use crate::layout_probe::{LaidOutText, lay_out_texts};
+
+fn pour_of(app: &Signex, id: ProjectId) -> Option<f64> {
+    let (_, board) = app.rules_board(id).expect("the board is open");
+    board.setup.as_ref().and_then(|s| s.pour_clearance)
+}
+
+fn type_and_enter(app: &mut Signex, id: ProjectId, text: &str) {
+    send(
+        app,
+        RulesTabMsg::PourClearanceTyped {
+            project_id: id,
+            text: text.into(),
+        },
+    );
+    send(app, RulesTabMsg::PourClearanceCommitted { project_id: id });
+}
+
+#[test]
+fn a_typed_pour_clearance_is_one_board_undo_step() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = app_with_board(&dir);
+    show_matrix(&mut app, id);
+    assert_eq!(pour_of(&app, id), None, "unset: pours follow the global one");
+
+    type_and_enter(&mut app, id, "0.4");
+    assert_eq!(pour_of(&app, id), Some(0.4));
+    assert_eq!(app.document_view.project_tabs[&id].rules.pour_edit, None);
+    let (_, board) = app.rules_board(id).unwrap();
+    assert_eq!(board.pour_clearance_mm(), 0.4);
+
+    // The same value again is no step; the undo glyph is one.
+    type_and_enter(&mut app, id, "0.4mm");
+    send(&mut app, RulesTabMsg::PourClearanceCleared { project_id: id });
+    assert_eq!(pour_of(&app, id), None);
+
+    let (path, _) = app.rules_board(id).unwrap();
+    assert!(app.step_board_history(&path, true), "undo the clear");
+    assert_eq!(pour_of(&app, id), Some(0.4));
+    assert!(app.step_board_history(&path, true), "undo the set");
+    assert_eq!(
+        pour_of(&app, id),
+        None,
+        "two steps: the repeated value made none"
+    );
+}
+
+#[test]
+fn a_bad_pour_clearance_is_refused_and_changes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = app_with_board(&dir);
+    show_matrix(&mut app, id);
+    for bad in ["abc", "-1", "0"] {
+        type_and_enter(&mut app, id, bad);
+        assert_eq!(pour_of(&app, id), None, "{bad}");
+        assert!(
+            app.document_view.project_tabs[&id].rules.refused.is_some(),
+            "{bad}: the refusal is kept"
+        );
+    }
+    assert_eq!(parsed_mm(""), Ok(None), "blank follows the global one");
+    assert_eq!(parsed_mm(" 0.25 mm "), Ok(Some(0.25)));
+}
+
+fn laid_out(app: &Signex, id: ProjectId) -> Vec<LaidOutText> {
+    lay_out_texts(app.view_rules_tab(id), Size::new(1400.0, 760.0))
+}
+
+/// The Pour – Any row sits in the card under Via – Via, its label in the
+/// same column as the other pairs, in both themes.
+#[test]
+fn the_pour_row_is_the_last_row_of_the_card_in_light_and_dark() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = app_with_board(&dir);
+    show_matrix(&mut app, id);
+    app.rules_tab_mut(id).matrix_open = Some(("HV".into(), "LV".into()));
+    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        app.document_view.panel_ctx.tokens = theme_tokens(theme);
+        let texts = laid_out(&app, id);
+        let find = |label: &str| {
+            texts
+                .iter()
+                .find(|t| t.text.replace(['\u{2068}', '\u{2069}'], "") == label)
+                .unwrap_or_else(|| panic!("{theme:?}: no {label} row: {texts:#?}"))
+        };
+        let (via, pour) = (find("Via – Via"), find("Pour – Any"));
+        assert!(
+            pour.bounds.y > via.bounds.y,
+            "{theme:?}: {pour:?} is not under {via:?}"
+        );
+        assert!(
+            (pour.bounds.x - via.bounds.x).abs() < 1.0,
+            "{theme:?}: the label is not in the pair column"
+        );
+        assert!(
+            texts
+                .iter()
+                .any(|t| (t.bounds.center_y() - pour.bounds.center_y()).abs() < 1.0
+                    && t.text.contains("0.2")),
+            "{theme:?}: the row does not show the global clearance it follows: {texts:#?}"
+        );
+        assert!(
+            pour.bounds.x + pour.bounds.width < 1400.0,
+            "{theme:?}: {pour:?} leaves the window"
+        );
+    }
+}

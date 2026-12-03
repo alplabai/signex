@@ -17,6 +17,7 @@ fn board(setup: bool) -> PcbBoard {
         track_min_width: 0.1,
         via_min_diameter: 0.4,
         via_min_drill: 0.2,
+        pour_clearance: None,
     });
     board
 }

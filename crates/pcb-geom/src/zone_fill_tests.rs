@@ -350,6 +350,7 @@ fn the_pour_clearance_falls_back_to_the_board_then_the_default() {
         track_min_width: 0.0,
         via_min_diameter: 0.0,
         via_min_drill: 0.0,
+        pour_clearance: None,
     });
     let w = hole_width(&b);
     assert!((8 * MM / 5..8 * MM / 5 + MM / 50).contains(&w), "{w}");

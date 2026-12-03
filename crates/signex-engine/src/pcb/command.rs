@@ -1,6 +1,7 @@
 use signex_net::board::BoardNetEdit;
 use signex_types::pcb::{
-    BoardGraphic, ComponentAttributes, Footprint, PcbBoard, Point, Room, RoomOutline, SymbolLink,
+    BoardGraphic, ComponentAttributes, Footprint, PcbBoard, PcbSetup, Point, Room, RoomOutline,
+    SymbolLink,
 };
 use signex_types::pcb_options::BoardOptions;
 use signex_types::pcb_panel::BoardPanel;
@@ -22,6 +23,7 @@ use super::lock;
 use super::options;
 use super::panel;
 use super::replace::{self, FootprintPad, Values};
+use super::setup;
 use super::rooms;
 use super::stack::{self, StackSnapshot};
 
@@ -193,6 +195,11 @@ pub enum BoardCommand {
     /// Take away the setup a [`Self::SetGridSize`] gave a board that had
     /// none. The inverse is that command again.
     RemoveSetup,
+    /// Replace the board setup whole, or take it away with `None` (the Rules
+    /// tab's Pour – Any sets `PcbSetup::pour_clearance` through it, #3479).
+    /// Refused for a value that is not finite or, in the pour clearance,
+    /// not positive. The inverse is another one holding the old setup.
+    SetBoardSetup { setup: Option<Box<PcbSetup>> },
     /// Replace the board options (#2374): guides, extra snap grids, the
     /// sheet and the naming options. Refused for a number that is not
     /// finite, a grid step or sheet side that is not positive, or a guide or
@@ -314,6 +321,8 @@ pub enum BoardPatchKind {
     BoardSketchReplaced,
     /// The setup's snap grid step. Names no items.
     GridChanged,
+    /// The whole setup (the pour clearance, #3479). Names no items.
+    SetupChanged,
     /// The board options. Names no items.
     OptionsChanged,
     /// The layer stack, the copper of the layer list and any copper renamed
@@ -416,6 +425,7 @@ impl BoardCommand {
             Self::SetNets(edit) => batch::set_nets(board, edit),
             Self::SetGridSize { grid_mm } => set_grid_size(board, grid_mm),
             Self::RemoveSetup => remove_setup(board),
+            Self::SetBoardSetup { setup } => setup::set(board, setup),
             Self::SetBoardOptions { options: new } => options::set(board, *new),
             Self::SetLayerStack { stack: new } => stack::set(board, *new),
             Self::SetStackupName { name } => stack::set_name(board, name),
@@ -480,6 +490,7 @@ fn set_grid_size(board: &mut PcbBoard, grid_mm: f64) -> Result<Applied, BoardCom
                 track_min_width: 0.0,
                 via_min_diameter: 0.0,
                 via_min_drill: 0.0,
+                pour_clearance: None,
             });
             BoardCommand::RemoveSetup
         }

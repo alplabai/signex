@@ -334,6 +334,7 @@ fn the_rules_come_from_the_setup_the_default_and_the_net_classes() {
         track_min_width: 0.0,
         via_min_diameter: 0.0,
         via_min_drill: 0.0,
+        pour_clearance: None,
     });
     b.nets = vec![
         NetDef {

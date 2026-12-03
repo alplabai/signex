@@ -247,6 +247,7 @@ fn the_setup_sizes_the_tool_type_and_sets_the_minimum_drill() {
         track_min_width: 0.0,
         via_min_diameter: 0.0,
         via_min_drill: 0.2,
+        pour_clearance: None,
     });
     assert_eq!(min_via_drill(&b), Some(0.2));
     let types = via_types(&b);
@@ -301,6 +302,7 @@ fn the_minimum_drill_is_the_rule_for_the_via_else_the_setup() {
         track_min_width: 0.0,
         via_min_diameter: 0.0,
         via_min_drill: 0.3,
+        pour_clearance: None,
     });
     assert_eq!(via_min_drill(&b, Some(0.2)), Some(0.2), "the rule wins");
     assert_eq!(via_min_drill(&b, None), Some(0.3), "else the setup");

@@ -196,6 +196,7 @@ fn snxpcb_keeps_setup_when_stackup_has_no_layers() {
         track_min_width: 0.1,
         via_min_diameter: 0.4,
         via_min_drill: 0.2,
+        pour_clearance: None,
     });
     let s = SnxPcb::new(board).write_string().expect("serialise");
     let back = SnxPcb::parse(&s).expect("round-trip");

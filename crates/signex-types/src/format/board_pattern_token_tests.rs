@@ -270,7 +270,7 @@ fn a_counter_clockwise_sweep_writes_1_18_and_a_1_17_build_opens_it_read_only() {
 
     let up_to_1_17 = FormatVersion {
         current: SNXPCB_FORMAT_V1_17,
-        readable: &SNXPCB_VERSION.readable[..SNXPCB_VERSION.readable.len() - 1],
+        readable: &SNXPCB_VERSION.readable[..SNXPCB_VERSION.readable.len() - 2],
         ..SNXPCB_VERSION
     };
     assert!(up_to_1_17.is_newer_minor(SNXPCB_FORMAT_V1_18));
