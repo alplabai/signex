@@ -163,11 +163,14 @@ configurator files; it is empty today, and the desktop and CLI `main.rs`
   ast-grep rule, so comments and strings never count, and test modules and
   test items are left out as in the census (a test may use an adapter
   through a dev-dependency). A `::`-rooted path (`::signex_io_<x>::..`)
-  counts too. Any identifier named `signex_io_*` counts, so a local binding
+  and a raw identifier (`r#signex_io_<x>`) count too. Any identifier named `signex_io_*` counts, so a local binding
   such as `let signex_io_count` fails the check; rename it.
 - A private alias in a listed file (`use signex_io_fs::{self as io};`) is
   reachable from the file's child modules as `super::io::..`, which the name
-  check cannot see; so a listed file declares no modules (`mod cmd;`).
+  check cannot see; so a listed file declares no modules (`mod cmd;`). In a
+  crate root the alias is reachable crate-wide as `crate::io::..`. This rule
+  is not enforced yet; it must be settled before the desktop and CLI
+  `main.rs` are listed at slice 5a (tracked in a follow-up issue).
 - No file re-exports an adapter crate (`pub use signex_io_<x> ..`), listed
   files included: a re-export would hand the adapter to files that are not
   listed, under a name the check above cannot see.

@@ -527,6 +527,14 @@ said adapter_leading_colon_use 'crates/demo/src/wiring.rs:1'
 put "$t" crates/demo/src/wiring.rs 'use ::signex_io_fs::{load, save};'
 expect adapter_leading_colon_use_list 1 "$t"
 said adapter_leading_colon_use_list 'crates/demo/src/wiring.rs:1'
+# A raw identifier (`r#`) names the same crate.
+put "$t" crates/demo/src/wiring.rs 'use r#signex_io_fs::load;
+pub fn f() { r#signex_io_fs::load(); }
+pub fn g() { ::r#signex_io_fs::load(); }'
+expect adapter_raw_ident 1 "$t"
+said adapter_raw_ident 'crates/demo/src/wiring.rs:1'
+said adapter_raw_ident 'crates/demo/src/wiring.rs:2'
+said adapter_raw_ident 'crates/demo/src/wiring.rs:3'
 rm "$t/crates/demo/src/wiring.rs"
 # A listed file may not re-export the adapter (it would hand it to files
 # that are not listed).
@@ -534,6 +542,10 @@ put "$t" crates/demo/src/main.rs 'pub use signex_io_fs as io;
 fn main() { signex_io_fs::go(); }'
 expect adapter_reexport 1 "$t"
 said adapter_reexport 'crates/demo/src/main.rs:1  pub use'
+put "$t" crates/demo/src/main.rs 'pub use r#signex_io_fs::load;
+fn main() { signex_io_fs::go(); }'
+expect adapter_raw_ident_reexport 1 "$t"
+said adapter_raw_ident_reexport 'crates/demo/src/main.rs:1  pub use'
 put "$t" crates/demo/src/main.rs 'fn main() { signex_io_fs::go(); }'
 put "$t" crates/demo/Cargo.toml '[dependencies]
 fs = { package = "signex-io-fs", path = "../signex-io-fs" }'

@@ -521,7 +521,7 @@ severity: info
 message: name
 rule:
   kind: identifier
-  regex: "^signex_io_"
+  regex: "^(r#)?signex_io_"
   not: {inside: {kind: scoped_identifier, field: name, has: {field: path, regex: "."}}}
 ---
 id: census-adapter-reexport
@@ -532,7 +532,7 @@ rule:
   kind: use_declaration
   all:
     - has: {kind: visibility_modifier}
-    - has: {kind: identifier, regex: "^signex_io_", stopBy: end}' | in_scope test | awk -F'\t' -v OFS='\t' '
+    - has: {kind: identifier, regex: "^(r#)?signex_io_", stopBy: end}' | in_scope test | awk -F'\t' -v OFS='\t' '
   FNR == 1 { part++ }
   part == 1 { if (NF) { nt[$1]++; ts[$1, nt[$1]] = $2 + 0; te[$1, nt[$1]] = $3 + 0 } next }
   part == 2 { if (NF) ok[$1] = 1; next }
