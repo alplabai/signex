@@ -195,7 +195,7 @@ fn table<'a>(
     i18n: &I18n,
 ) -> Element<'a, LibraryMessage> {
     let r = crate::styles::tokens::resolve(tokens);
-    let mut head = row![].spacing(0);
+    let mut head = row![];
     for (column, id) in [
         ids::LIBRARY_CHANGE_COMPONENT_COLUMN_PARAMETER,
         ids::LIBRARY_CHANGE_COMPONENT_COLUMN_NOW,
@@ -210,7 +210,7 @@ fn table<'a>(
             column,
         ));
     }
-    let mut lines = column![head].spacing(0);
+    let mut lines = column![head];
     for line in &change.rows {
         lines = lines.push(table_row(line, change, tokens, i18n));
     }
