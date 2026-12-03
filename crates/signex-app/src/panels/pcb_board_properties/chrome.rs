@@ -4,7 +4,7 @@
 
 use iced::widget::text::Wrapping;
 use iced::widget::tooltip::Position;
-use iced::widget::{Column, container, mouse_area, row};
+use iced::widget::{Column, Row, container, mouse_area, row};
 use iced::{Alignment, Border, Color, Element, Length, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, t};
 use signex_types::theme::ThemeTokens;

@@ -232,7 +232,7 @@ fn presets<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Element<'a, PanelMsg
             name,
             form.action(
                 form.t(ids::PCB_BOARD_DELETE),
-                msg(PcbBoardMsg::FilterPresetRemoved(idx)),
+                Some(PanelMsg::PcbBoard(PcbBoardMsg::FilterPresetRemoved(idx))),
                 None,
             ),
         ]

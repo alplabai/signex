@@ -5,7 +5,7 @@
 //! rows share: a collapsible section header, a segmented row, the Ends row
 //! and a field with an X / Y / Start / End prefix.
 
-use iced::widget::{container, mouse_area, row};
+use iced::widget::{Space, container, mouse_area, row};
 use iced::{Background, Border, Color, Element, Length, Padding, Theme, Widget as _};
 use signex_i18n::{Localized, MessageId, ids};
 use signex_types::pcb_end_cap::EndCap;
