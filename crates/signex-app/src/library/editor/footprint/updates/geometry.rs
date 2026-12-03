@@ -57,7 +57,7 @@ fn add_pad(editor: &mut crate::app::FootprintDocument, x_mm: f64, y_mm: f64) {
     // sketch already has any other backed entity, i.e. the
     // user has been in Sketch mode at least once).
     // v0.18.6 — split-borrow at the top of the arm so
-    // `state.pads.get_mut(...)` and `primitive` coexist; both
+    // `content.pads.get_mut(...)` and `primitive` coexist; both
     // halves originate from disjoint editor fields.
     editor.with_parts(|state, content, primitive| {
         let idx = state.add_pad_at(content, x_mm, y_mm);

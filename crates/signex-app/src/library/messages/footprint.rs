@@ -428,7 +428,7 @@ pub enum FootprintEditorMsg {
     AlignCancel,
 
     /// #3013 — `footprint_move_pads`: move the pads at `pads` (indices
-    /// into `state.pads`) by (`dx`, `dy`) mm, one undo step. The edit
+    /// into `content.pads`) by (`dx`, `dy`) mm, one undo step. The edit
     /// Move Selection By's Move makes on the selection.
     PadsMoveRequested {
         pads: Vec<usize>,

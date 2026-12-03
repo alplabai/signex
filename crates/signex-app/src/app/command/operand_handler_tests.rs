@@ -217,7 +217,7 @@ fn color_net_on_a_read_only_sheet_is_refused() {
     let (mut app, _task) = Signex::new();
     app.ui_state.snap_enabled = false;
     let mut read_only = sheet();
-    read_only.unknown.newer_minor_source = Some("snxsch/1.10".into());
+    read_only.unknown.newer_minor_source = Some("snxsch/1.99".into());
     colours::add_sheet_with(&mut app, &path(), read_only);
 
     let (outcome, _) = app.run_operands(

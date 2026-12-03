@@ -6944,6 +6944,7 @@ dependencies = [
  "serde",
  "serde_json",
  "signex-bom",
+ "signex-net",
  "signex-notebook",
  "signex-types",
  "thiserror 2.0.18",

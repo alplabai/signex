@@ -104,6 +104,75 @@ pub(crate) fn open_in(app: &mut Signex, path: &Path) {
     );
 }
 
+/// A footprint file holding one empty footprint, `F`.
+pub(crate) fn empty_file() -> FootprintFile {
+    FootprintFile::from_footprint(Footprint::empty("F"))
+}
+
+/// An [`empty_file`] with pinned uuids and timestamps, so two calls encode
+/// the same text.
+pub(crate) fn pinned_empty_file() -> FootprintFile {
+    let at = chrono::DateTime::from_timestamp(1_767_225_600, 0).expect("2026-01-01");
+    let footprint = Footprint::with_identity("F", uuid::Uuid::from_u128(0xF1), at);
+    FootprintFile::with_identity(footprint, uuid::Uuid::from_u128(0xF0), at)
+}
+
+/// A project at `tmp/ProjectA` with a project library holding
+/// `libs/f.snxfpt` (a [`pinned_empty_file`]), the footprint open. Returns
+/// the app and the footprint.
+pub(crate) fn project_with_a_footprint(tmp: &Path) -> (Signex, PathBuf) {
+    let dir = tmp.join("ProjectA");
+    std::fs::create_dir_all(dir.join("libs")).expect("libs");
+    std::fs::write(dir.join("libs/L.snxlib"), b"library manifest").expect("manifest");
+    let path = dir.join("libs/f.snxfpt");
+    let text = pinned_empty_file().to_toml_string().expect("encode");
+    std::fs::write(&path, text).expect("write");
+    let mut app =
+        crate::app::handlers::menu::export::tests::app_workspace(&dir.to_string_lossy(), &[]);
+    app.document_state.projects[0]
+        .data
+        .libraries
+        .push(signex_types::project::LibraryEntry {
+            path: "libs/L.snxlib".into(),
+            kind: signex_types::project::LibraryEntryKind::ProjectLocal,
+            library_id: None,
+            unknown: Default::default(),
+        });
+    open_in(&mut app, &path);
+    (app, path)
+}
+
+/// Project Save As of the first project into `out`, through the dialog's
+/// messages: open, location typed, target checked clear, submit.
+pub(crate) fn save_project_as(app: &mut Signex, out: &Path) {
+    use crate::app::new_project::TargetStatus;
+    use crate::app::project_save_as::SaveProjectAsMsg;
+
+    let id = app.document_state.projects[0].id;
+    settle(
+        app,
+        Message::from(SaveProjectAsMsg::Requested { project: Some(id) }),
+    );
+    settle(
+        app,
+        Message::from(SaveProjectAsMsg::LocationEdited(out.display().to_string())),
+    );
+    let generation = app
+        .ui_state
+        .save_project_as
+        .as_deref()
+        .expect("dialog")
+        .generation;
+    settle(
+        app,
+        Message::from(SaveProjectAsMsg::TargetChecked {
+            generation,
+            status: TargetStatus::Clear,
+        }),
+    );
+    settle(app, Message::from(SaveProjectAsMsg::SubmitRequested));
+}
+
 pub(crate) fn editor<'a>(app: &'a Signex, path: &Path) -> &'a FootprintDocument {
     &app.document_state.footprint_editors[path]
 }
@@ -219,4 +288,11 @@ pub(crate) fn on_disk(path: &Path) -> FootprintFile {
 /// Takes the open display solve the editor owes, as the runtime does.
 pub(crate) fn takes_open_solve(editor: &mut FootprintDocument) -> bool {
     editor.draft.content.sketch_solve.take_open_solve()
+}
+
+/// Moves pad `idx` in the view only, its pad in the file left where it was:
+/// the state a solve leaves until the next sync (#3341), so only the sync a
+/// save makes can write the move (#3400).
+pub(crate) fn move_pad_in_view_only(editor: &mut FootprintDocument, idx: usize, at: (f64, f64)) {
+    editor.draft.content.pads[idx].position_mm = at;
 }

@@ -663,6 +663,10 @@ mod canvas_editing_correctness;
 #[path = "regression/schematic_field_drag.rs"]
 mod schematic_field_drag;
 
+// #3397 — a directive's Display style: undo, dirty, read-only, save.
+#[path = "regression/directive_display.rs"]
+mod directive_display;
+
 // #2420 — Blanket, Compile Mask and Differential Pair directives.
 #[path = "regression/schematic_directives.rs"]
 mod schematic_directives;

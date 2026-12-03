@@ -864,6 +864,7 @@ impl<'a> SymbolCanvas<'a> {
             junctions,
             arcs,
             polygons,
+            top_polygons: Vec::new(),
             labels,
             pin_texts,
             reference_value_texts: self.field_texts(selected),

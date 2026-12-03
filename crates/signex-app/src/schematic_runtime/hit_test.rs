@@ -143,7 +143,9 @@ fn hit_test_items(
                 bus_index -= 1;
                 hit_bus(&snapshot.buses[bus_index], point, widths)
             }
-            SelectedKind::Directive => super::directives::hit(snapshot, item.item.uuid, point),
+            SelectedKind::Directive => {
+                super::directives::hit(snapshot, widths.directive_nets, item.item.uuid, point)
+            }
             SelectedKind::HarnessWire => super::harness::wire_segment(snapshot, item.item.uuid)
                 .is_some_and(|(a, b, tolerance)| {
                     point_to_segment_distance(point, a, b) <= tolerance

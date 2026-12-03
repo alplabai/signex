@@ -25,6 +25,7 @@ fn net_parameters(at: (f64, f64)) -> SchDirective {
         diff_pair_class: None,
         rules: NetRules::default(),
         show_on_flag: false,
+        display: Default::default(),
     }
 }
 
@@ -33,6 +34,7 @@ fn diff_pair(at: (f64, f64), class: Option<&str>) -> SchDirective {
         uuid: Uuid::now_v7(),
         position: Point::new(at.0, at.1),
         class: class.map(str::to_string),
+        display: Default::default(),
     }
 }
 
@@ -64,6 +66,23 @@ fn each_stem_directive_inside_a_wire_gets_a_dot_its_undo_takes() {
         engine.undo().unwrap();
         assert!(dots(&engine).is_empty());
         assert!(engine.document().directives.is_empty());
+    }
+}
+
+/// The dot does not depend on the Display style (#3397; kept by Caner
+/// 2026-12-02).
+#[test]
+fn a_stem_gets_its_dot_in_every_display_style() {
+    for display in signex_types::schematic::DirectiveDisplay::ALL {
+        for mut directive in [
+            net_parameters((50.0, 40.0)),
+            diff_pair((50.0, 40.0), Some("USB")),
+        ] {
+            directive.set_display(display);
+            let mut engine = one_wire();
+            place(&mut engine, directive);
+            assert_eq!(dots(&engine), vec![Point::new(50.0, 40.0)], "{display:?}");
+        }
     }
 }
 

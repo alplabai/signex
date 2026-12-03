@@ -37,6 +37,11 @@ pub enum FieldLabel {
     Supersedes,
     SupersededBy,
     Chosen,
+    /// A Hazard's risk and its mitigation.
+    Risk,
+    Mitigation,
+    /// The rule a Warning breaks.
+    Rule,
     Instrument,
     Conditions,
     Operator,
@@ -112,6 +117,21 @@ pub(crate) fn record_fields(
             written(FieldLabel::Chosen, &decision.chosen);
             written(FieldLabel::Requirement, &joined(&decision.requirements));
         }
+        Record::Bug(bug) => {
+            written(FieldLabel::Owner, &bug.owner);
+            written(FieldLabel::Requirement, &joined(&bug.requirements));
+        }
+        Record::Hazard(hazard) => {
+            written(FieldLabel::Owner, &hazard.owner);
+            written(FieldLabel::Risk, &hazard.risk);
+            written(FieldLabel::Mitigation, &hazard.mitigation);
+            written(FieldLabel::Requirement, &joined(&hazard.requirements));
+        }
+        Record::Warning(warning) => {
+            written(FieldLabel::Owner, &warning.owner);
+            written(FieldLabel::Rule, &warning.rule);
+            written(FieldLabel::Requirement, &joined(&warning.requirements));
+        }
     }
     match &annotation.record {
         Record::Issue(issue) => {
@@ -141,7 +161,11 @@ pub(crate) fn record_fields(
                 value: RowValue::Verdicts(measurement.counts()),
             });
         }
-        Record::Measurement(_) | Record::Note(_) => {}
+        Record::Measurement(_)
+        | Record::Note(_)
+        | Record::Bug(_)
+        | Record::Hazard(_)
+        | Record::Warning(_) => {}
     }
     let citing = |citation: Citation| -> Vec<String> {
         cited
@@ -173,6 +197,9 @@ fn label_text(i18n: &I18n, label: FieldLabel) -> Localized {
         FieldLabel::Supersedes => t!(i18n, ids::ANNOTATIONS_FIELD_SUPERSEDES),
         FieldLabel::SupersededBy => t!(i18n, ids::ANNOTATIONS_FIELD_SUPERSEDED_BY),
         FieldLabel::Chosen => t!(i18n, ids::ANNOTATIONS_FIELD_CHOSEN),
+        FieldLabel::Risk => t!(i18n, ids::ANNOTATIONS_FIELD_RISK),
+        FieldLabel::Mitigation => t!(i18n, ids::ANNOTATIONS_FIELD_MITIGATION),
+        FieldLabel::Rule => t!(i18n, ids::ANNOTATIONS_FIELD_RULE),
         FieldLabel::Instrument => t!(i18n, ids::ANNOTATIONS_FIELD_INSTRUMENT),
         FieldLabel::Conditions => t!(i18n, ids::ANNOTATIONS_FIELD_CONDITIONS),
         FieldLabel::Operator => t!(i18n, ids::ANNOTATIONS_FIELD_OPERATOR),

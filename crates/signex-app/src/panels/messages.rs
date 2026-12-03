@@ -62,7 +62,7 @@ pub enum PanelMsg {
     /// pad. String-typed so the user can erase / type freely.
     FpEditorSetNextPadRotation(String),
     /// v0.16.6 — Properties-panel rotation input for the SELECTED
-    /// pad in Pads mode. Mutates `state.pads[idx].rotation_deg`
+    /// pad in Pads mode. Mutates `content.pads[idx].rotation_deg`
     /// directly + dirty-marks the tab.
     FpEditorSetSelectedPadRotation {
         idx: usize,
@@ -98,7 +98,7 @@ pub enum PanelMsg {
     FpEditorToggleNextPadTestpointBottomFab(bool),
     /// v0.20 — Altium-parity Pad Properties / Pad Stack / Pad Features
     /// editing for the SELECTED pad. Each handler mutates
-    /// `state.pads[idx]` (and dirty-marks the editor + syncs the
+    /// `content.pads[idx]` (and dirty-marks the editor + syncs the
     /// primitive). String-typed numeric inputs preserve the
     /// per-field typing buffer behaviour.
     FpEditorSetSelectedPadDesignator {

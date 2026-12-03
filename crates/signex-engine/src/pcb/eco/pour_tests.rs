@@ -278,6 +278,7 @@ fn blanket(id: u128, board_pour: Option<BlanketBoardPour>) -> SchDirective {
         pour: BlanketPour::Normal,
         include_edge_nets: false,
         board_pour,
+        display: Default::default(),
     }
 }
 

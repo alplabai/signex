@@ -438,6 +438,10 @@ define_ids! {
     PANELS_NP_BECOMES_RULES = "panels-np-becomes-rules";
     PANELS_NP_DISPLAY = "panels-np-display";
     PANELS_NP_SHOW_ON_FLAG = "panels-np-show-on-flag";
+    PANELS_DIRECTIVE_DISPLAY_BOX = "panels-directive-display-box";
+    PANELS_DIRECTIVE_DISPLAY_BOX_GLYPH = "panels-directive-display-box-glyph";
+    PANELS_DIRECTIVE_DISPLAY_TAG = "panels-directive-display-tag";
+    PANELS_DIRECTIVE_DISPLAY_GLYPH = "panels-directive-display-glyph";
     PANELS_NP_FLAG_CLASS = "panels-np-flag-class";
     PANELS_NP_FLAG_NO_CLASS = "panels-np-flag-no-class";
     PANELS_NP_FLAG_HIDDEN = "panels-np-flag-hidden";

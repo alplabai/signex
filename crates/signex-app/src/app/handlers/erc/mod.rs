@@ -31,6 +31,8 @@ mod annotate_sheet_prefix_tests;
 mod annotate_tests;
 mod erc_check;
 mod erc_job;
+#[cfg(test)]
+mod erc_page_frame_tests;
 mod erc_run;
 #[cfg(test)]
 mod erc_run_tests;
