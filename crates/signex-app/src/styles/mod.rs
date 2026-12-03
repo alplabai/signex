@@ -29,7 +29,6 @@ pub mod tokens;
 pub mod typography;
 
 pub use dashed_outline::dashed_frame;
-pub(crate) use pixel_snap::pixel_snap;
 pub use disabled::{DISABLED_OPACITY, dimmed, dimmed_button, read_only_field, read_only_row};
 pub use graphite::{
     PillTone, card, chip_style, field, floating_shadow, key_cap, key_cap_of, pill, pill_colors,
@@ -37,6 +36,7 @@ pub use graphite::{
 };
 pub use graphite_buttons::{ghost_button, link_button, primary_button, small_button};
 pub use metrics::ChromeMetrics;
+pub(crate) use pixel_snap::pixel_snap;
 pub use radii::Radii;
 pub use scrollbar::{scrollbar_colors, scrollbar_style, thin_both, thin_scrollbar, thin_vertical};
 
