@@ -59,6 +59,7 @@ fn fixture_with_a_schematic_rule() -> Fixture {
                         ..Default::default()
                     },
                     show_on_flag: false,
+                    display: Default::default(),
                 });
         },
         Some((board_of(Vec::new()), false)),

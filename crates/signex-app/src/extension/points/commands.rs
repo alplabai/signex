@@ -98,17 +98,13 @@ impl CatalogCommands {
     fn check(&self, metadata: &CommandMetadata) -> Result<(), RegisterError> {
         use RegisterError as Error;
         let raw = metadata.id.to_owned();
-        let built_in = |id: &str| crate::command::catalog::metadata_for_str(id).is_some();
-        if built_in(metadata.id) {
+        if crate::command::catalog::metadata_for_str(metadata.id).is_some() {
             return Err(Error::ShadowsBuiltIn(raw));
         }
         if !self.owner.owns(metadata.id) {
             return Err(Error::NotOwned(raw));
         }
-        let id = AppCommandId::new(metadata.id).map_err(|_| Error::InvalidId(raw.clone()))?;
-        if id.extension_local().is_some_and(built_in) {
-            return Err(Error::ShadowsBuiltIn(raw));
-        }
+        AppCommandId::new(metadata.id).map_err(|_| Error::InvalidId(raw.clone()))?;
         if self.get(metadata.id).is_some() {
             return Err(Error::Duplicate(raw));
         }

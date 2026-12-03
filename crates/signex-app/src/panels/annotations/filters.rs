@@ -5,14 +5,14 @@
 use iced::widget::{Column, Row, container, pick_list, row, svg};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
-use signex_widgets::chips::{ChipMetrics, count_text, dot_chip};
+use signex_widgets::chips::{ChipMetrics, count_text, icon_box_chip};
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
-use signex_widgets::theme_ext::annotation_kind_colour;
 use signex_widgets::{PickListPlaceholder as _, button, text, text_input};
 
+use super::kind_icons::{kind_glyph, kind_icon_box};
 use super::{
     AnnotationsMsg, AnnotationsView, DateWindow, KindChip, METRICS, NotebookReach, PAD, PAD_TIGHT,
-    Status, TOOL_GAP, TS, kind_label, msg, rows, status_label, tone,
+    Status, TOOL_GAP, TS, kind_label, msg, rows, status_label,
 };
 use crate::panels::PanelContext;
 use crate::panels::PanelMsg;
@@ -98,15 +98,17 @@ fn bare_input(
     }
 }
 
-/// One chip per kind, each with its colour dot and count; a chip that is
-/// on shows its kind. The shared `dot_chip` with its dot slot.
+/// One chip per kind, each with its kind icon and count; a chip that is
+/// on shows its kind. The shared `icon_box_chip`, the icon on the kind's
+/// colour box (#3398).
 fn kind_chips<'a>(ctx: &'a PanelContext, kinds: &[KindChip]) -> Element<'a, PanelMsg> {
     let metrics = ChipMetrics::from_text_size(TS.body);
     let style = chip_style(&ctx.tokens);
     let mut chips: Row<Element<'a, PanelMsg>> = Row::new().spacing(PAD_TIGHT);
     for chip in kinds {
-        chips = chips.push(dot_chip(
-            annotation_kind_colour(tone(chip.kind), &ctx.tokens),
+        chips = chips.push(icon_box_chip(
+            crate::icons::static_glyph(kind_glyph(chip.kind)),
+            kind_icon_box(chip.kind, &ctx.tokens),
             kind_label(&ctx.i18n, chip.kind),
             Some(count_text(&ctx.i18n, chip.count)),
             chip.on,

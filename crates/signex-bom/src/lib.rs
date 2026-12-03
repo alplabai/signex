@@ -15,8 +15,8 @@ pub use priced::{
     line_key, priced_bom,
 };
 pub use pricing::{
-    BomPrice, MPN_FIELDS, PriceBook, PriceQuote, apply_prices, library_row_key, mpn_key, price_of,
-    price_totals, round_cents,
+    BomPrice, MPN_FIELDS, PriceBook, PriceQuote, apply_prices, apply_prices_for_boards,
+    library_row_key, mpn_key, price_of, price_totals, round_cents,
 };
 
 /// Input context for BOM generation.

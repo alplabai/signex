@@ -379,6 +379,7 @@ impl Signex {
                 keyboard_shortcuts_open: false,
                 shortcut_sections: None,
                 extension_commands: Default::default(),
+                branding: Box::default(),
                 shortcut_sheet: Default::default(),
                 about_open: false,
                 recent_projects: crate::recent_projects::RecentProjects::from_paths(
@@ -718,9 +719,15 @@ impl Signex {
                 dock,
                 dock_layout_sync,
                 search_prefs,
+                bom_boards: crate::bom_boards::BomBoardsState::boot(
+                    prefs,
+                    std::sync::Arc::new(crate::bom_boards::PrefsBomBoardsStore::user_prefs()),
+                ),
                 navigator_job: Default::default(),
                 window_hierarchies: Default::default(),
                 missing_fonts: Default::default(),
+                font_replaces: Default::default(),
+                installed_font_picker: None,
                 pad_clipboard: None,
                 project_tabs: std::collections::HashMap::new(),
                 window_panel_ctx: std::collections::HashMap::new(),
@@ -976,6 +983,7 @@ impl Signex {
                 clicked_pin: None,
                 hover_started_at: None,
                 hover_screen_pos: None,
+                hover_font_family: None,
             },
             library: crate::library::LibraryState {
                 // The values parsed above, not a second read of `prefs.json`.

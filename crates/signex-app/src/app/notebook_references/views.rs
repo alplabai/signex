@@ -16,10 +16,15 @@ use signex_widgets::theme_ext::warning_color;
 use signex_widgets::{button, text};
 
 use super::NotebookReferenceMsg;
+use crate::panels::annotations::kind_icons::kind_box;
 use crate::styles::{DialogButtonKind, Spacing, TypeScale, dialog_button, ti, tokens::resolve};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
+/// A badge card line's kind box: the caption-sized glyph on the kind's
+/// colour, as the list rows and chips draw it (#3398).
+const CARD_ICON_BOX: f32 = TS.caption * 1.5;
+const CARD_ICON_RADIUS: f32 = TS.caption * 0.3;
 
 /// The text of a card action, or of a fix, as its button reads.
 pub fn action_label(i18n: &I18n, action: CardAction, stale: usize) -> Localized {
@@ -326,6 +331,7 @@ pub fn tone_label(i18n: &I18n, tone: BadgeTone) -> Localized {
         BadgeTone::Pass => t!(i18n, ids::NOTEBOOK_BADGE_TONE_PASS),
         BadgeTone::OpenIssue => t!(i18n, ids::NOTEBOOK_BADGE_TONE_OPEN_ISSUE),
         BadgeTone::Failing => t!(i18n, ids::NOTEBOOK_BADGE_TONE_FAILING),
+        BadgeTone::Hazard => t!(i18n, ids::NOTEBOOK_BADGE_TONE_HAZARD),
     }
 }
 
@@ -375,16 +381,25 @@ pub fn badge_card<'a>(
     }
 }
 
-/// One block of a badge card: kind, title, status and date.
+/// One block of a badge card: the kind's icon on its colour box (#3398; a
+/// Hazard's dark glyph and edge on yellow), kind, title, status and date.
 fn block_line<'a>(
     block: &'a BlockMention,
     i18n: &I18n,
     tokens: &ThemeTokens,
 ) -> Element<'a, NotebookReferenceMsg> {
     let r = resolve(tokens);
+    let mark = kind_box(
+        block.kind,
+        tokens,
+        CARD_ICON_BOX,
+        TS.caption,
+        CARD_ICON_RADIUS,
+    );
     let mut line: Row<Element<'a, NotebookReferenceMsg>> = Row::new()
         .spacing(SP.s)
         .align_y(Alignment::Center)
+        .push(mark)
         .push(
             text(crate::panels::annotations::kind_label(i18n, block.kind))
                 .size(TS.caption)

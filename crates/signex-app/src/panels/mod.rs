@@ -81,7 +81,7 @@ pub use erc_panel::{
 };
 mod erc_waivers;
 mod messages_view;
-pub use messages_row::MessageSource;
+pub use messages_row::{MessageSource, MissingFontAction};
 pub(super) use messages_view::view_messages;
 pub use messages_view::{MessageLevel, MessagesPanelMsg, MessagesView};
 pub(crate) use messages_view::{

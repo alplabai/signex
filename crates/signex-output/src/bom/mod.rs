@@ -78,6 +78,10 @@ pub struct BomOptions {
     /// The project's alternates per BOM line (#2938), shown in the
     /// Alternates column. Empty: the column stays blank.
     pub alternates: Vec<signex_types::project::BomLineAlternates>,
+    /// Boards built (#3463): Buy Qty and Ext. Price are priced for this
+    /// many boards (`signex_bom::apply_prices_for_boards`); Qty stays per
+    /// board. 0 reads as 1.
+    pub boards: u32,
 }
 
 impl Default for BomOptions {
@@ -100,6 +104,7 @@ impl Default for BomOptions {
             price_book: signex_bom::PriceBook::default(),
             board_left_out: Vec::new(),
             alternates: Vec::new(),
+            boards: 1,
         }
     }
 }
@@ -237,7 +242,7 @@ pub fn rollup(ctx: &ExportContext, opts: &BomOptions) -> BomTable {
 fn rolled_up(ctx: &ExportContext, opts: &BomOptions) -> (BomContext, BomTable) {
     let (bom_ctx, variables) = build_bom_context(ctx, opts);
     let (mut table, members) = build_table_with_members(&bom_ctx, &engine_options_from_opts(opts));
-    signex_bom::apply_prices(&mut table, &opts.price_book);
+    signex_bom::apply_prices_for_boards(&mut table, &opts.price_book, opts.boards);
     signex_bom::apply_alternates(&mut table, &opts.alternates);
     signex_bom::apply_computed_columns(
         &mut table,

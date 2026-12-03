@@ -25,6 +25,7 @@ mod bezier;
 mod cache_copy;
 mod dimension;
 mod directives;
+pub use directives::DirectiveNets;
 mod drawings;
 pub(crate) use drawings::annotation_aabb;
 mod focus;
@@ -131,6 +132,9 @@ pub struct SchematicRenderCache {
     /// Engine `revision()` the snapshot was last brought level with; `0`
     /// when unknown, which never matches a real revision.
     revision: u64,
+    /// The nets the sheet's Tag pairs sit on, worked out once per revision
+    /// here so no scene build runs a netlist (#3397).
+    directive_nets: DirectiveNets,
 }
 
 impl SchematicRenderCache {
@@ -151,6 +155,7 @@ impl SchematicRenderCache {
             sheet: Some(sheet.clone()),
             preview: None,
             revision,
+            directive_nets: signex_net::pair_tag_nets(sheet),
         }
     }
 
@@ -181,6 +186,13 @@ impl SchematicRenderCache {
             _ => self.sheet = Some(sheet.clone()),
         }
         self.revision = revision;
+        self.directive_nets = signex_net::pair_tag_nets(sheet);
+    }
+
+    /// The nets the sheet's Tag pairs sit on, by directive uuid.
+    #[must_use]
+    pub fn directive_nets(&self) -> &DirectiveNets {
+        &self.directive_nets
     }
 
     pub fn snapshot(&self) -> &SchematicSheet {
@@ -342,6 +354,9 @@ pub struct SceneOverrides<'a> {
     /// [`crate::canvas::GraphiteCanvasInk::variant_value`]; `None` draws it
     /// in the value colour.
     pub variant_value_ink: Option<Color>,
+    /// The nets the sheet's Tag pairs sit on (#3397), from
+    /// [`SchematicRenderCache::directive_nets`]; `None` names no half.
+    pub directive_nets: Option<&'a DirectiveNets>,
 }
 
 pub fn render_schematic(
@@ -396,6 +411,7 @@ pub fn build_schematic_scene(
         && renderer_snapshot.junctions.is_empty()
         && renderer_snapshot.arcs.is_empty()
         && renderer_snapshot.polygons.is_empty()
+        && renderer_snapshot.top_polygons.is_empty()
         && renderer_snapshot.drawings.is_empty()
         && renderer_snapshot.drawings_front.is_empty()
         && renderer_snapshot.labels.is_empty()
@@ -773,7 +789,7 @@ fn collect_item_bounds_with(
             ),
         });
     }
-    directives::push_item_bounds(snapshot, &mut out);
+    directives::push_item_bounds(snapshot, widths.directive_nets, &mut out);
     harness::push_item_bounds(snapshot, &mut out);
     out
 }

@@ -221,6 +221,7 @@ pub(super) const CHECKLIST: &[CommandMetadata] = &[
     // the project.
     CommandMetadata {
         id: "project_save_checklist_template",
+        capability: Some(crate::capability::Capability::Save),
         category: "design",
         label: command_ids::CMD_PROJECT_SAVE_CHECKLIST_TEMPLATE,
         menu_label: None,

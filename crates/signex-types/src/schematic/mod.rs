@@ -857,14 +857,18 @@ pub use directive::{
     parse_erc_exclusions,
 };
 pub use directive::{
-    BlanketBoardPour, BlanketPour, DIFF_PAIR_SUFFIX_PAIRS, DiffPairHalves, NetRules,
-    diff_pair_halves,
+    BlanketBoardPour, BlanketPour, DIFF_PAIR_SUFFIX_PAIRS, DiffPairHalves, DirectiveDisplay,
+    NetRules, diff_pair_halves,
 };
 mod directive_flag;
 pub use directive_flag::{
     DIRECTIVE_FLAG_LINE_MM, DIRECTIVE_FLAG_PAD_MM, DIRECTIVE_FLAG_TEXT_MM, DirectiveFlag,
     directive_flag, directive_flag_line_origin, directive_flag_lines,
 };
+mod directive_drawing;
+#[cfg(test)]
+mod directive_drawing_tests;
+pub use directive_drawing::{DirectiveDrawing, DirectiveText, directive_drawing};
 mod no_erc;
 pub use no_erc::{NoErcDirective, canonical_no_erc_rules, no_erc_rules_suppress};
 mod not_fitted;
@@ -890,7 +894,7 @@ pub use sheet::*;
 mod sheet_frame;
 pub use sheet_frame::{MAX_ZONES, SheetFrameSettings};
 mod sheet_page;
-pub use sheet_page::{PageOrigin, SheetPageSettings, paper_height_mm};
+pub use sheet_page::{PageFormatMode, PageOrigin, SheetPageSettings, paper_height_mm};
 mod defaults;
 mod sheet_size;
 mod stroke;

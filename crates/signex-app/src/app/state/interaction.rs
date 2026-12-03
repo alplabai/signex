@@ -285,6 +285,9 @@ pub struct InteractionState {
     /// card tracks the cursor (offset to bottom-right by ~16 px so it
     /// doesn't obscure the symbol).
     pub hover_screen_pos: Option<(f32, f32)>,
+    /// The family the text under the cursor asks for when it is drawn in a
+    /// stand-in font (#3401): the hover line names it. Set by `CursorAt`.
+    pub hover_font_family: Option<String>,
     /// The zoom pill's preset menu is up (Graphite mockup #64): opened by a click on the
     /// pill's percentage, closed by a pick, Esc or a click outside it.
     pub zoom_presets_open: bool,

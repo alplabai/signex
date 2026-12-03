@@ -13,6 +13,7 @@ use super::notices::{
 use super::{DocumentState, Settlement, SheetEdit, SheetStep};
 use crate::app::core::event::{ChangeCause, CoreEvent, DocumentChanged};
 use crate::app::core::locked_items::locked_items_pruned;
+use crate::app::core::undo_groups::UndoGroupKind;
 
 fn document_patch(pair: Option<signex_engine::PatchPair>) -> DocumentPatch {
     pair.map_or(DocumentPatch::NONE, |pair| pair.document)
@@ -193,7 +194,28 @@ impl DocumentState {
         } else {
             engine.next_redo_group()
         };
-        if let Some(group) = group {
+        // A run from the CLI or the socket that landed plain steps got a
+        // group only so its outcome can name them (`request/undo_group.rs`).
+        // A per-sheet undo or redo of it steps this sheet alone, as it did
+        // before the grouping: the step leaves its group (so its redo is
+        // plain too) and the sheet leaves the group's record, whose other
+        // members stay. The window's Ctrl+Z moves the whole group instead.
+        if let Some(group) = group
+            && self
+                .undo_groups
+                .get(&group)
+                .is_some_and(|record| record.kind == UndoGroupKind::Command)
+        {
+            if let Some(engine) = self.engines.get_mut(path) {
+                engine.ungroup_next_step(undo);
+            }
+            if let Some(record) = self.undo_groups.get_mut(&group) {
+                record.live.retain(|live| live != path);
+                if record.live.is_empty() && record.boards.is_empty() {
+                    self.undo_groups.remove(&group);
+                }
+            }
+        } else if let Some(group) = group {
             let reason = if self.agent_edits.labels.contains_key(&group) {
                 "the next step is an agent's edit step; take it back with `revert`".to_string()
             } else {

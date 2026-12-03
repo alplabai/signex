@@ -128,11 +128,15 @@ pub(crate) struct CommandContext {
     /// The main window shows a full-window extension surface (#3070), which
     /// Leave the Full-Window View leaves.
     pub full_window_shown: bool,
+    /// The documents this window's commands act on are hidden behind a
+    /// full-window surface (#3175), so a command that edits one is off.
+    pub documents_hidden: bool,
 }
 
 /// Whether `command` can act in `ctx`. Unlisted commands are enabled.
 pub(crate) fn is_enabled(command: &AppCommandId, ctx: &CommandContext) -> bool {
-    super::needs::needs(command).is_none_or(|needs| needs.is_met(ctx))
+    !hidden_by_surface(command, ctx)
+        && super::needs::needs(command).is_none_or(|needs| needs.is_met(ctx))
 }
 
 /// Why `command` cannot act in `ctx`, or `None` when it can.
@@ -140,9 +144,26 @@ pub(crate) fn disabled_reason(
     command: &AppCommandId,
     ctx: &CommandContext,
 ) -> Option<signex_i18n::MessageId> {
+    if hidden_by_surface(command, ctx) {
+        return Some(signex_i18n::ids::COMMAND_NEEDS_DOCUMENTS_SHOWN);
+    }
     super::needs::needs(command)
         .filter(|needs| !needs.is_met(ctx))
         .map(super::needs::Needs::reason)
+}
+
+/// Whether `command` changes a document (catalog flag `mutates_doc`). Under
+/// a full-window surface such a command is refused on every surface that
+/// acts on the hidden documents: keys, menu rows, the palette (#3070, #3175).
+pub(crate) fn edits_documents(command: &AppCommandId) -> bool {
+    crate::command::catalog::metadata_for(command).is_some_and(|meta| meta.flags.mutates_doc)
+}
+
+/// Whether `command` would edit a document `ctx` says a surface hides. It
+/// reads the window's half of the context (ADR-0006): a core route behind
+/// this gate lists `window` in the parity table.
+fn hidden_by_surface(command: &AppCommandId, ctx: &CommandContext) -> bool {
+    ctx.ui().documents_hidden && edits_documents(command)
 }
 
 /// Tools ▸ New Part: the handler acts only on a `.snxsym` editor tab.
@@ -327,6 +348,7 @@ impl Signex {
                 || self.interaction_state.current_tool == Tool::BusEntry
                 || self.is_drawing_wire_run(),
             full_window_shown: self.ui_state.full_window.is_some(),
+            documents_hidden: self.surface_hides_documents_of_commands_from(window),
         }
     }
 

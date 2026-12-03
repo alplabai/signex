@@ -1,31 +1,198 @@
-//! The "font is not installed" notices in the Messages panel (#510).
+//! The "font is missing" notices in the Messages panel (#510).
 //!
 //! The document keeps the name its author chose; these only tell the user
 //! that the canvas and the exports draw the bundled default instead. Each
-//! family is reported once per document (`DocumentViewState::missing_fonts`).
+//! family is reported once per project, or per sheet in no project
+//! (`DocumentViewState::missing_fonts`), with its count of texts and sheets
+//! across the project (Caner, 2026-12-02, #3401 Q6; the count is
+//! `app::font_notices`). Each notice offers Locate font files..., Replace
+//! with another font... and Show texts (#3401, mockup row 205), which act on
+//! the whole project; nothing in the files changes until the user picks one.
 
 use std::path::Path;
 
+use signex_engine::font_uses::texts_asking_for;
+use signex_i18n::{ids, t};
+use signex_types::font::BUNDLED_DEFAULT_FAMILY;
+use signex_types::schematic::{SelectedItem, SelectedKind};
+
 use super::super::*;
+use crate::fonts::document_report::{FontCountRequest, MissingFont};
+use crate::panels::MissingFontAction;
+
+/// The log target of the missing-font notices.
+const FONTS_TARGET: &str = "signex::fonts";
+
+/// The file name of `path`, as a Messages line names a sheet.
+fn file_name(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.display().to_string())
+}
 
 impl Signex {
     /// Report the missing families of the schematic at `path`. A no-op until
     /// the installed-font scan has landed: with no catalog nothing can be
     /// called missing, and the scan's completion re-checks every document.
+    /// A family new to the scope is said at once on a sheet in no project; in
+    /// a project it waits for the project's count
+    /// (`start_missing_font_counts`), so it is said once with its totals.
     pub(crate) fn report_missing_fonts(&mut self, path: &Path) {
         let Some(catalog) = crate::fonts::catalog::installed() else {
             return;
         };
+        let scope = self.font_scope(path);
+        let in_project = self.document_state.document_project(path).is_some();
         let Some(engine) = self.document_state.engines.get(path) else {
             return;
         };
-        let messages =
-            self.document_view
-                .missing_fonts
-                .new_messages(path, engine.document(), catalog);
-        for message in messages {
-            tracing::warn!(target: "signex::fonts", "{message}");
+        let families = (self.document_view.missing_fonts).claim(&scope, engine.document(), catalog);
+        if families.is_empty() {
+            return;
         }
+        if in_project {
+            let request = FontCountRequest {
+                sheet: path.to_path_buf(),
+                families,
+            };
+            self.document_view.missing_fonts.queue(request);
+            return;
+        }
+        for missing in &families {
+            self.log_missing_font(path, missing);
+        }
+    }
+
+    /// The scope a family is reported once in: the project of the sheet at
+    /// `path` (a project opened again has a new id, so it reports again), or
+    /// the sheet itself when it is in no project.
+    pub(crate) fn font_scope(&self, path: &Path) -> String {
+        match self.document_state.document_project(path) {
+            Some(project) => project.id.to_string(),
+            None => format!("sheet:{}", path.display()),
+        }
+    }
+
+    /// Say that `missing` is drawn in the stand-in, with its counts; the row
+    /// acts on the project of the sheet at `sheet`.
+    pub(crate) fn log_missing_font(&self, sheet: &Path, missing: &MissingFont) {
+        let message = t!(
+            &self.ui_state.i18n,
+            ids::PROJECT_FONTS_MISSING_NOTICE,
+            "family" => missing.family.as_str(),
+            "standin" => BUNDLED_DEFAULT_FAMILY,
+            "texts" => missing.item_count,
+            "sheets" => missing.sheet_count
+        );
+        let link = crate::diagnostics::MessageLink::MissingFont {
+            document: sheet.to_path_buf(),
+            family: missing.family.clone(),
+        };
+        crate::diagnostics::log_warning_with_link(FONTS_TARGET, message.into_string(), link);
+    }
+
+    /// A missing-font notice's action, on the project of the sheet at
+    /// `document` (#3401).
+    pub(crate) fn act_on_missing_font(
+        &mut self,
+        document: &Path,
+        family: &str,
+        action: &MissingFontAction,
+    ) -> iced::Task<Message> {
+        match action {
+            MissingFontAction::Locate => self.pick_project_font_for(Some(document)),
+            MissingFontAction::Replace { with } => {
+                self.replace_missing_font(document, family, with)
+            }
+            MissingFontAction::ShowTexts => {
+                self.show_font_texts(document, family);
+                iced::Task::none()
+            }
+        }
+    }
+
+    /// Bring the sheet at `document` to the front for a notice's action; a
+    /// sheet no longer open is said so and refused.
+    fn front_font_sheet(&mut self, document: &Path) -> bool {
+        if self.activate_tab_for_path(document) {
+            return true;
+        }
+        self.log_font_sheet_not_open(document);
+        false
+    }
+
+    /// Say that the sheet at `document` is not open, so its texts cannot be
+    /// reached.
+    pub(crate) fn log_font_sheet_not_open(&self, document: &Path) {
+        let line = t!(
+            &self.ui_state.i18n,
+            ids::PROJECT_FONTS_SHEET_NOT_OPEN,
+            "document" => file_name(document)
+        );
+        crate::diagnostics::log_warning(line.into_string());
+    }
+
+    /// Show texts: select the texts that ask for `family` on the active
+    /// sheet when it is in the notice's project and holds some, else on the
+    /// sheet at `document`, its tab brought to the front first.
+    pub(crate) fn show_font_texts(&mut self, document: &Path, family: &str) {
+        let scope = self.font_scope(document);
+        let on_active = (self.document_state.active_path.as_deref()).is_some_and(|active| {
+            self.font_scope(active) == scope
+                && (self.document_state.engines.get(active))
+                    .is_some_and(|engine| !texts_asking_for(engine.document(), family).is_empty())
+        });
+        if !on_active && !self.front_font_sheet(document) {
+            return;
+        }
+        let items: Vec<SelectedItem> = self
+            .document_state
+            .active_engine()
+            .map(|engine| {
+                texts_asking_for(engine.document(), family)
+                    .into_iter()
+                    .map(|text| text.item)
+                    .collect()
+            })
+            .unwrap_or_default();
+        if items.is_empty() {
+            self.log_no_font_texts(document, family);
+            return;
+        }
+        self.replace_selection(items);
+    }
+
+    pub(crate) fn log_no_font_texts(&self, document: &Path, family: &str) {
+        let line = t!(
+            &self.ui_state.i18n,
+            ids::PROJECT_FONTS_NO_TEXTS,
+            "document" => file_name(document),
+            "family" => family.to_string()
+        );
+        crate::diagnostics::log_info(line.into_string());
+    }
+
+    /// The family the text `item` of the active sheet asks for when it is
+    /// drawn in a stand-in (#3401), for the hover line; `None` for any other
+    /// object, and before the installed-font scan has landed.
+    pub(crate) fn substituted_family_of(&self, item: SelectedItem) -> Option<String> {
+        if !matches!(
+            item.kind,
+            SelectedKind::Label
+                | SelectedKind::TextNote
+                | SelectedKind::SymbolRefField
+                | SelectedKind::SymbolValField
+                | SelectedKind::ChildSheet
+        ) {
+            return None;
+        }
+        let catalog = crate::fonts::catalog::installed()?;
+        let sheet = self.document_state.active_engine()?.document();
+        let project = crate::fonts::project_fonts::current();
+        crate::fonts::document_report::substituted_texts(sheet, catalog, &project)
+            .into_iter()
+            .find(|text| text.item == item)
+            .map(|text| text.family.to_string())
     }
 
     pub(crate) fn report_missing_fonts_for_active_document(&mut self) {
@@ -34,9 +201,15 @@ impl Signex {
         }
     }
 
-    /// Forget what was reported for `path`, so opening it again reports again.
+    /// Forget what was reported for the sheet at `path` when it is in no
+    /// project, so opening it again reports again. A project's notices stand
+    /// while it is open; opened again it is a new scope.
     pub(crate) fn forget_missing_font_reports(&mut self, path: &Path) {
-        self.document_view.missing_fonts.forget(path);
+        if self.document_state.document_project(path).is_some() {
+            return;
+        }
+        let scope = self.font_scope(path);
+        self.document_view.missing_fonts.forget(&scope);
     }
 
     /// The scan finished: text that names an installed family now draws
@@ -53,6 +226,10 @@ impl Signex {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "missing_font_actions_tests.rs"]
+mod action_tests;
 
 #[cfg(test)]
 mod tests {

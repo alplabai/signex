@@ -15,6 +15,7 @@ use signex_types::block_diagram::{BlockDiagram, DiagramChange, LinkState, Regene
 
 use crate::app::Signex;
 use crate::app::block_diagram::{ResyncReview, UnlinkRow};
+use crate::extension::EditKind;
 
 /// What a Re-sync merges into its open diagram.
 #[derive(Debug, Clone)]
@@ -38,8 +39,7 @@ impl Signex {
             return Ok(());
         };
         let depth = self.document_state.undo_depth;
-        let editors = &mut self.document_state.block_diagrams.editors;
-        let Some(editor) = editors.get_mut(&path) else {
+        let Some(editor) = self.document_state.block_diagrams.editors.get(&path) else {
             return Err(about(ids::PROJECT_BLOCK_DIAGRAM_RESYNC_CLOSED));
         };
         // The parts reach the tab through the sync check that follows every
@@ -47,6 +47,15 @@ impl Signex {
         if editor.diagram != base {
             return Err(about(ids::PROJECT_BLOCK_DIAGRAM_RESYNC_CHANGED));
         }
+        // A diagram held since the run started keeps what it has (#3174).
+        let changed = merged.diagram != editor.diagram;
+        if changed && let Some((_, line)) = self.lease_refusal_line(&path, EditKind::Edit) {
+            return Err(crate::app::state::untranslated(line));
+        }
+        let editors = &mut self.document_state.block_diagrams.editors;
+        let Some(editor) = editors.get_mut(&path) else {
+            return Err(about(ids::PROJECT_BLOCK_DIAGRAM_RESYNC_CLOSED));
+        };
         let review = review_of(&merged);
         let tab = crate::app::block_diagram::view_of(&mut self.document_view.block_diagrams, &path);
         let had_review = tab.review.is_some();
@@ -54,7 +63,7 @@ impl Signex {
         // while the check that follows reads the hierarchy again (#3227).
         tab.sync.changes.clear();
         tab.sync.focused = None;
-        if merged.diagram != editor.diagram {
+        if changed {
             tab.camera.hold(&editor.diagram);
             let before = std::mem::replace(&mut editor.diagram, merged.diagram);
             editor.record(before, depth);

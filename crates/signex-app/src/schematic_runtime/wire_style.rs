@@ -120,6 +120,9 @@ pub struct WireWidths<'a> {
     /// The active variant's own values (#2948): a value field is boxed on
     /// the value the variant gives its part.
     pub variant_values: Option<&'a signex_output::DrawnValueMap>,
+    /// The nets the sheet's Tag pairs sit on (#3397): a pair's Tag is
+    /// picked on the text the canvas draws (`USB +`).
+    pub directive_nets: Option<&'a super::DirectiveNets>,
 }
 
 impl WireWidths<'_> {

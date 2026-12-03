@@ -1359,6 +1359,13 @@ panels-np-unit-a = A
 panels-np-becomes-rules = Becomes PCB rules Width_{ $class } and Clearance_{ $class } on Update PCB.
 panels-np-display = Display
 panels-np-show-on-flag = Show parameters on the flag
+# The Display row of a Net Parameters, Differential Pair or Net Blanket
+# directive (#3397): how it is drawn on the sheet.
+panels-directive-display-box = Box
+# A differential pair in Box draws its coupled-pair glyph, not a box.
+panels-directive-display-box-glyph = Box (glyph)
+panels-directive-display-tag = Tag
+panels-directive-display-glyph = Glyph only
 # The first line of the flag on the sheet and in the illustration.
 panels-np-flag-class = Net Class = { $class }
 panels-np-flag-no-class = Net Parameters

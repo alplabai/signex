@@ -15,6 +15,7 @@ fn blanket(exclusions: &[&str]) -> SchDirective {
         pour: BlanketPour::Normal,
         include_edge_nets: false,
         board_pour: None,
+        display: Default::default(),
     }
 }
 
@@ -26,6 +27,7 @@ fn net_parameters() -> SchDirective {
         diff_pair_class: None,
         rules: NetRules::default(),
         show_on_flag: false,
+        display: Default::default(),
     }
 }
 
@@ -44,6 +46,7 @@ fn a_point_directive_has_no_region() {
         uuid: Uuid::from_u128(2),
         position: Point::new(1.0, 1.0),
         class: None,
+        display: Default::default(),
     };
     assert!(d.region().is_none());
     assert!(!d.region_contains(Point::new(1.0, 1.0)));
@@ -159,6 +162,7 @@ fn only_the_fields_added_with_net_parameters_need_format_1_3() {
         uuid: Uuid::from_u128(2),
         position: Point::new(0.0, 0.0),
         class: class.map(str::to_string),
+        display: Default::default(),
     };
     assert!(!pair(None).needs_format_1_3());
     assert!(pair(Some("USB")).needs_format_1_3());

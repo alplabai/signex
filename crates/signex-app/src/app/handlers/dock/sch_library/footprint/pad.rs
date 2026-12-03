@@ -405,7 +405,7 @@ impl Signex {
     }
 
     // v0.20 — Selected-pad editing handlers. Each one mutates a slice
-    // of `state.pads[idx]` and dirty-marks the editor + clears the
+    // of `content.pads[idx]` and dirty-marks the editor + clears the
     // canvas cache so the new value renders. The `with_parts` block
     // syncs the pad list back onto the underlying primitive so the
     // saved file picks up the change.

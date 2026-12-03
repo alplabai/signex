@@ -70,6 +70,7 @@ fn net_parameters(at: Point, class: Option<&str>, rules: NetRules) -> SchDirecti
         diff_pair_class: None,
         rules,
         show_on_flag: false,
+        display: Default::default(),
     }
 }
 

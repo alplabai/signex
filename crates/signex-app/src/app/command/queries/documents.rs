@@ -75,6 +75,9 @@ impl Signex {
     pub(super) fn document_info(&self, args: &CommandArgs) -> Answer {
         let entry = self.document_operand(args)?;
         let mut info = entry.to_json();
+        // The same revision `read_document` reports; `null` for a document
+        // with none (#2959).
+        info["revision"] = json!(self.document_revision(&entry));
         let details = self.document_details(&entry);
         if let (Value::Object(map), Value::Object(extra)) = (&mut info, details) {
             map.extend(extra);

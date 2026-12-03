@@ -41,6 +41,30 @@ impl BlanketPour {
     }
 }
 
+/// How a Net Parameters, Differential Pair or Net Blanket directive is drawn
+/// on the sheet, chosen per directive (#3397). Design note:
+/// `docs/SCHEMATIC_DIRECTIVES.md`, "Drawing".
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DirectiveDisplay {
+    /// A box on a stem; a pair draws its coupled-pair glyph instead.
+    #[default]
+    Box,
+    /// A small pill on the wire (or the outline) with a kind glyph and a name.
+    Tag,
+    /// A tiny kind glyph only; the rest is in the hover card and Properties.
+    Glyph,
+}
+
+impl DirectiveDisplay {
+    /// Every style, in the order Properties lists them.
+    pub const ALL: [Self; 3] = [Self::Box, Self::Tag, Self::Glyph];
+
+    pub fn is_box(&self) -> bool {
+        *self == Self::Box
+    }
+}
+
 /// The board pour a Net Blanket asks for (#2664): Update PCB keeps one pour
 /// of `net` over the board outline on each of `layers`, at `priority`.
 /// Design note: `docs/SCHEMATIC_DIRECTIVES.md`, "Board pours".
@@ -142,6 +166,9 @@ pub enum SchDirective {
         /// The board pour Update PCB keeps for it; `None` asks for none.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         board_pour: Option<BlanketBoardPour>,
+        /// How its class label is drawn (#3397).
+        #[serde(default, skip_serializing_if = "DirectiveDisplay::is_box")]
+        display: DirectiveDisplay,
     },
     /// A region whose contents ERC and the netlist skip.
     CompileMask {
@@ -156,6 +183,9 @@ pub enum SchDirective {
         position: Point,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         class: Option<String>,
+        /// How it is drawn (#3397).
+        #[serde(default, skip_serializing_if = "DirectiveDisplay::is_box")]
+        display: DirectiveDisplay,
     },
     /// A flag on one wire giving its net a net class, a diff-pair class and
     /// routing rules.
@@ -171,6 +201,9 @@ pub enum SchDirective {
         /// Whether the flag lists the class and the rule values.
         #[serde(default, skip_serializing_if = "is_false")]
         show_on_flag: bool,
+        /// How it is drawn (#3397).
+        #[serde(default, skip_serializing_if = "DirectiveDisplay::is_box")]
+        display: DirectiveDisplay,
     },
 }
 
@@ -257,9 +290,9 @@ impl SchDirective {
     }
 
     /// Where the directive's stem stands on its wire: a Net Parameters flag
-    /// always, a Differential Pair while it names a class (its flag); `None`
-    /// for a region or a pair drawn without a flag. The junction dot of a
-    /// stem on a wire is placed here (`signex_engine`, `stem_dots`).
+    /// always, a Differential Pair while it names a class; `None` for a
+    /// region or a pair without a class, in every Display. The junction dot
+    /// of a stem on a wire is placed here (`signex_engine`, `stem_dots`).
     pub fn stem_foot(&self) -> Option<Point> {
         match self {
             Self::NetParameters { position, .. } => Some(*position),
@@ -344,6 +377,33 @@ impl SchDirective {
     /// Blanket asking for a board pour. An older build would drop it.
     pub fn needs_board_pour_format(&self) -> bool {
         self.board_pour().is_some()
+    }
+
+    /// How the directive is drawn (#3397); a Compile Mask is always its
+    /// outline, read as Box.
+    pub fn display(&self) -> DirectiveDisplay {
+        match self {
+            Self::Blanket { display, .. }
+            | Self::DiffPair { display, .. }
+            | Self::NetParameters { display, .. } => *display,
+            Self::CompileMask { .. } => DirectiveDisplay::Box,
+        }
+    }
+
+    /// Set how the directive is drawn; a Compile Mask has no choice.
+    pub fn set_display(&mut self, to: DirectiveDisplay) {
+        match self {
+            Self::Blanket { display, .. }
+            | Self::DiffPair { display, .. }
+            | Self::NetParameters { display, .. } => *display = to,
+            Self::CompileMask { .. } => {}
+        }
+    }
+
+    /// Whether a sheet holding this directive needs `snxsch/1.10`: a
+    /// Display other than Box (#3397). An older build would drop it.
+    pub fn needs_display_format(&self) -> bool {
+        !self.display().is_box()
     }
 }
 

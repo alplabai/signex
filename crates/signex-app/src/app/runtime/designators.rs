@@ -230,14 +230,31 @@ impl Signex {
         owner: crate::app::state::ProjectId,
         path: &std::path::Path,
     ) -> bool {
+        self.project_sharing(owner, path).is_some()
+    }
+
+    /// The open project other than `owner` that reaches `path`, when one
+    /// does: `Some(Some(id))`, or `Some(None)` when another project's walk
+    /// is incomplete so it may; `None` when no other project holds it. The
+    /// one judgement behind [`Self::shared_with_project_other_than`], for a
+    /// refusal that names the other project (#3401 Q11).
+    pub(crate) fn project_sharing(
+        &self,
+        owner: crate::app::state::ProjectId,
+        path: &std::path::Path,
+    ) -> Option<Option<crate::app::state::ProjectId>> {
         let doc = &self.document_state;
-        let Some(index) = doc.projects.iter().position(|p| p.id == owner) else {
-            return false;
-        };
+        let index = doc.projects.iter().position(|p| p.id == owner)?;
         let mut fold = doc.fold_for_project(owner);
         fold.fold_case |= doc.projects.iter().any(|p| p.case_fold.fold_case);
         let reach = doc.lexical_reach_sets(fold);
-        reach.reached_by_other(index, path) || reach.other_walk_incomplete(index)
+        if reach.reached_by_other(index, path) {
+            let other = (doc.projects.iter().enumerate())
+                .find(|(at, _)| *at != index && reach.reached_by(*at, path))
+                .map(|(_, project)| project.id);
+            return Some(other);
+        }
+        reach.other_walk_incomplete(index).then_some(None)
     }
 
     /// `symbol`'s designator as the active tab shows it.

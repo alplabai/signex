@@ -226,11 +226,11 @@ const ASKS: &[&str] = &[
     "switch_job_paths(",
 ];
 
-fn src() -> std::path::PathBuf {
+pub(super) fn src() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("src")
 }
 
-fn is_test_file(rel: &str) -> bool {
+pub(super) fn is_test_file(rel: &str) -> bool {
     let mut parts: Vec<&str> = rel.split('/').collect();
     let stem = parts.pop().unwrap_or("").trim_end_matches(".rs");
     let test_dir = parts.iter().any(|d| *d == "tests" || d.ends_with("_tests"));
@@ -238,7 +238,7 @@ fn is_test_file(rel: &str) -> bool {
 }
 
 /// The `.rs` files under `dir`, as paths relative to `src/` with `/`.
-fn rust_files(dir: &Path, out: &mut Vec<String>) {
+pub(super) fn rust_files(dir: &Path, out: &mut Vec<String>) {
     for entry in std::fs::read_dir(dir).expect("read src dir").flatten() {
         let path = entry.path();
         if path.is_dir() {
@@ -256,7 +256,7 @@ fn rust_files(dir: &Path, out: &mut Vec<String>) {
 
 /// The lines before an inline `#[cfg(test)] mod … {`, with each `.method`
 /// continuation line joined onto the line it continues.
-fn production_lines(text: &str) -> Vec<String> {
+pub(super) fn production_lines(text: &str) -> Vec<String> {
     let raw: Vec<&str> = text.lines().collect();
     let mut out: Vec<String> = Vec::new();
     for (i, line) in raw.iter().enumerate() {
@@ -274,7 +274,7 @@ fn production_lines(text: &str) -> Vec<String> {
 }
 
 /// The name of the function a line declares, if any.
-fn declared_fn(line: &str) -> Option<&str> {
+pub(super) fn declared_fn(line: &str) -> Option<&str> {
     let at = line
         .match_indices("fn ")
         .find(|(at, _)| *at == 0 || line[..*at].ends_with(|c: char| c.is_whitespace()))?;
@@ -384,7 +384,7 @@ fn scanned_writers() -> std::collections::BTreeSet<(String, String)> {
 }
 
 /// The body of `fn name` in `file`: up to the `}` at its own indent.
-fn fn_body(file: &str, name: &str) -> Option<String> {
+pub(super) fn fn_body(file: &str, name: &str) -> Option<String> {
     let text = std::fs::read_to_string(src().join(file)).ok()?;
     let mut lines = text.lines();
     let head = lines.by_ref().find(|l| declared_fn(l) == Some(name))?;
@@ -398,7 +398,7 @@ fn fn_body(file: &str, name: &str) -> Option<String> {
     )
 }
 
-fn asks_the_hook(body: &str) -> bool {
+pub(super) fn asks_the_hook(body: &str) -> bool {
     let refusal = body.match_indices("refuse_").any(|(at, _)| {
         let ident = &body[at..];
         let end = ident.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'));

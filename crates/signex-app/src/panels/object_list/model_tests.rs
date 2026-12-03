@@ -98,6 +98,7 @@ pub(super) fn power_sheet() -> SchematicSheet {
         uuid: id(11),
         position: Point::new(3.0, 3.0),
         class: None,
+        display: Default::default(),
     });
     s
 }

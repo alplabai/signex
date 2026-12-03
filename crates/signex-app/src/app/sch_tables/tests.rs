@@ -382,7 +382,7 @@ fn a_channel_view_or_a_read_only_sheet_refuses_the_refresh() {
     assert_eq!(pin_table(&app).cell(0, 1), "OLD", "a channel tab");
 
     let mut sheet = sheet_with_pin_table();
-    sheet.unknown.newer_minor_source = Some("snxsch/1.10".into());
+    sheet.unknown.newer_minor_source = Some("snxsch/1.99".into());
     let mut app = app_with_sheet(sheet);
     refresh_says_why(&mut app, "a read-only sheet");
     assert_eq!(pin_table(&app).cell(0, 1), "OLD", "a read-only sheet");

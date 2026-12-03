@@ -144,6 +144,7 @@ impl Signex {
             first_unit,
             placements,
             blocks,
+            sheet_prefixes,
         } = self.walk_project(&project_set, &ordered_paths, &locked, resets, &numbered);
         // A page scheme that cannot give every page a block of its own
         // refuses the run before any sheet changes (#1292).
@@ -192,6 +193,7 @@ impl Signex {
                 reprefix,
                 placements: &placements[sheet],
                 blocks: blocks.as_ref(),
+                sheet_prefixes: sheet_prefixes.as_ref(),
             };
             if read_only.contains(path) || unticked.contains(path) {
                 continue;

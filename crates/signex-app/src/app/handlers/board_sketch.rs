@@ -613,5 +613,8 @@ mod delete_tests;
 #[path = "board_sketch_menu_tests.rs"]
 mod menu_tests;
 #[cfg(test)]
+#[path = "board_sketch_refusal_draw_tests.rs"]
+mod refusal_draw_tests;
+#[cfg(test)]
 #[path = "board_sketch_refusal_tests.rs"]
 mod refusal_tests;

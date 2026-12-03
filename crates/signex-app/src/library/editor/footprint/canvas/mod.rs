@@ -159,7 +159,7 @@ struct DragState {
     /// `usize::MAX` for "click on empty canvas" (used by tools that
     /// need a release event to commit, like Place Pad in Pads mode
     /// and the click-add-Point fallback in Sketch mode). Otherwise
-    /// the index into `state.pads`.
+    /// the index into `content.pads`.
     pad_idx: usize,
     /// v0.16 — `Some(id)` when the drag originated on a sketch
     /// `Point` entity. Active in Sketch mode + Select tool;

@@ -1,13 +1,14 @@
 //! One reader per block kind: `read_note`, `read_calculation`,
-//! `read_measurement`, `read_issue` and `read_decision`, over a [`Reader`]
+//! `read_measurement`, `read_issue`, `read_decision`, `read_bug`,
+//! `read_hazard` and `read_warning`, over a [`Reader`]
 //! that hands out each field once and reports the ones nobody took.
 
 use super::inputs::{InputSource, read_inputs};
 use super::measurement::{Limits, measurement_rows, verdict_of};
 use super::value::FieldValue;
 use super::{
-    Alternative, CalculationRecord, DecisionRecord, FieldProblem, Fields, IssueRecord,
-    MeasurementRecord, NoteRecord, Severity,
+    Alternative, BugRecord, CalculationRecord, DecisionRecord, FieldProblem, Fields, HazardRecord,
+    IssueRecord, MeasurementRecord, NoteRecord, Severity, WarningRecord,
 };
 use crate::annotation::AnnotationKind;
 use crate::id::BlockId;
@@ -237,6 +238,33 @@ pub(super) fn read_decision(reader: &mut Reader) -> DecisionRecord {
         alternatives: alternatives(reader),
         supersedes: reader.block_id("supersedes"),
         approver: reader.text("approver"),
+    }
+}
+
+pub(super) fn read_bug(reader: &mut Reader) -> BugRecord {
+    reader.take_target();
+    BugRecord {
+        owner: reader.text("owner"),
+        requirements: reader.texts("requirement"),
+    }
+}
+
+pub(super) fn read_hazard(reader: &mut Reader) -> HazardRecord {
+    reader.take_target();
+    HazardRecord {
+        owner: reader.text("owner"),
+        risk: reader.text("risk"),
+        mitigation: reader.text("mitigation"),
+        requirements: reader.texts("requirement"),
+    }
+}
+
+pub(super) fn read_warning(reader: &mut Reader) -> WarningRecord {
+    reader.take_target();
+    WarningRecord {
+        owner: reader.text("owner"),
+        rule: reader.text("rule"),
+        requirements: reader.texts("requirement"),
     }
 }
 

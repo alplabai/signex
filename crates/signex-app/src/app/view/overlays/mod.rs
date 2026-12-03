@@ -22,6 +22,8 @@ mod dismiss_tests;
 mod dock_zones;
 #[cfg(test)]
 mod filter_menu_tests;
+mod font_hover;
+mod installed_font_picker;
 mod modals;
 mod net_hover;
 mod notebook_origin;

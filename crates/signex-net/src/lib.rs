@@ -32,7 +32,8 @@ pub use project_classes::{
 };
 mod diff_pair_classes;
 pub use diff_pair_classes::{
-    ClassMember, class_members, diff_pairs_with_classes, pair_count, pairs_by_every_suffix,
+    ClassMember, class_members, diff_pairs_with_classes, pair_count, pair_tag_nets,
+    pairs_by_every_suffix,
 };
 mod diff_pair_partners;
 pub use diff_pair_partners::{

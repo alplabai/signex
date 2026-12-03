@@ -1,5 +1,6 @@
 //! `list_annotations document=<project, or one of its documents> [id=<typed
-//! id>] [kind=<note|calculation|measurement|issue|decision>] [part=<designator>]`
+//! id>] [kind=<note|calculation|measurement|issue|decision|bug|hazard|warning>]
+//! [part=<designator>]`
 //! (mockup row 198): every annotation block of the project's Design
 //! Notebook files as a review record with its typed id, what cites it, and
 //! the failing Measurements that open no Issue yet. The files are read off

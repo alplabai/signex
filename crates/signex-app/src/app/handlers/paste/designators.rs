@@ -5,7 +5,8 @@ use std::path::Path;
 
 use signex_engine::PlacementPayload;
 use signex_types::designator::{
-    alphabetic_prefix, merge_counters, seed_counters, split_reference, take_next,
+    SheetPrefixes, merge_counters, seed_counted_prefixes, seed_counters, split_counted_reference,
+    take_next,
 };
 
 use crate::app::Signex;
@@ -18,6 +19,9 @@ pub(crate) struct PasteNumbering {
     counters: HashMap<String, u32>,
     /// Designators already in use, for Keep unless taken.
     used: HashSet<String>,
+    /// Under the sheet prefix scheme only (#3458): the project's stored
+    /// prefixes, so `PWR_R5` is counted, renumbered and reset as `PWR_R`.
+    prefixes: Option<SheetPrefixes>,
 }
 
 impl PasteNumbering {
@@ -26,6 +30,7 @@ impl PasteNumbering {
             mode,
             counters,
             used: HashSet::new(),
+            prefixes: None,
         }
     }
 
@@ -35,11 +40,24 @@ impl PasteNumbering {
         self
     }
 
+    /// The same numbering under the sheet prefix scheme's stored prefixes
+    /// (#3458); `None` numbers as before the scheme existed.
+    pub(crate) fn with_sheet_prefixes(mut self, prefixes: Option<SheetPrefixes>) -> Self {
+        self.prefixes = prefixes;
+        self
+    }
+
+    /// The prefix `old` is counted under: `PWR_R` for `PWR_R5` under the
+    /// sheet prefix scheme, its letters otherwise.
+    fn counted<'r>(&self, old: &'r str) -> (&'r str, Option<u32>) {
+        split_counted_reference(old, self.prefixes.as_ref())
+    }
+
     /// The designator a part called `old` gets under Keep unless taken: `None`
     /// keeps it (unnumbered, or free), otherwise the next number above every
     /// one in use. Either way the result counts as used for the next part.
     fn keep_if_free(&mut self, old: &str) -> Option<String> {
-        let (prefix, number) = split_reference(old);
+        let (prefix, number) = self.counted(old);
         let number = number.filter(|_| !prefix.is_empty())?;
         if self.used.insert(old.to_owned()) {
             let highest = self.counters.entry(prefix.to_owned()).or_insert(0);
@@ -67,11 +85,11 @@ impl PasteNumbering {
             PasteDesignators::Keep => None,
             PasteDesignators::KeepIfFree => self.keep_if_free(old),
             PasteDesignators::Reset => {
-                let prefix = alphabetic_prefix(old);
+                let prefix = self.counted(old).0;
                 (!prefix.is_empty()).then(|| format!("{prefix}?"))
             }
             PasteDesignators::NextFree => {
-                let prefix = alphabetic_prefix(old);
+                let prefix = self.counted(old).0;
                 if prefix.is_empty() {
                     return None;
                 }
@@ -103,7 +121,8 @@ impl Signex {
         mode: PasteDesignators,
     ) -> PasteNumbering {
         if !mode.reads_project() {
-            return PasteNumbering::new(mode, HashMap::new());
+            return PasteNumbering::new(mode, HashMap::new())
+                .with_sheet_prefixes(self.paste_sheet_prefixes());
         }
         let read = self
             .interaction_state
@@ -125,8 +144,9 @@ impl Signex {
         mut counters: HashMap<String, u32>,
         mut used: HashSet<String>,
     ) -> PasteNumbering {
+        let prefixes = self.paste_sheet_prefixes();
         if !mode.reads_project() {
-            return PasteNumbering::new(mode, HashMap::new());
+            return PasteNumbering::new(mode, HashMap::new()).with_sheet_prefixes(prefixes);
         }
         if let Some(live) = self.document_state.engines.get(target) {
             let references = || {
@@ -139,7 +159,22 @@ impl Signex {
             merge_counters(&mut counters, &seed_counters(references()));
             used.extend(references().map(|r| r.trim().to_owned()));
         }
-        PasteNumbering::new(mode, counters).with_used(used)
+        // Under the sheet prefix scheme (#3458) every designator in use also
+        // holds back its sheet prefix's counter (`PWR_R5`: `PWR_R` to 5).
+        if let Some(prefixes) = &prefixes {
+            let held = seed_counted_prefixes(used.iter().map(String::as_str), Some(prefixes));
+            merge_counters(&mut counters, &held);
+        }
+        PasteNumbering::new(mode, counters)
+            .with_used(used)
+            .with_sheet_prefixes(prefixes)
+    }
+
+    /// The stored sheet prefixes of the active project when it numbers by
+    /// sheet prefix (#3458); `None` otherwise, which pastes as before.
+    fn paste_sheet_prefixes(&self) -> Option<SheetPrefixes> {
+        crate::app::handlers::erc::StoredSheetPrefixes::of(&self.document_state)
+            .map(|stored| stored.known())
     }
 
     /// The numbering for a paste onto `board`, in the saved preference's
@@ -254,5 +289,54 @@ mod tests {
             references(&numbering.apply(&payload())),
             ["R10", "U4", "R11", "U4"]
         );
+    }
+
+    /// #3458: a copied `PWR_R5` on a project numbering by sheet prefix.
+    fn prefixed_payload() -> PlacementPayload {
+        PlacementPayload::new(SchematicSheet {
+            uuid: uuid::Uuid::now_v7(),
+            paper_size: "A4".to_owned(),
+            symbols: vec![part("PWR_R5", "lib:r", 1)],
+            ..Default::default()
+        })
+    }
+
+    fn pwr() -> Option<SheetPrefixes> {
+        Some(SheetPrefixes::new(["PWR".to_owned()]))
+    }
+
+    /// #3458: under the sheet prefix scheme a taken `PWR_R5` is found and
+    /// renumbered on its own counter, Next free gives `PWR_R<n>` and Reset
+    /// gives `PWR_R?`; outside it, trunk's answers (`PWR?`, `PWR1`).
+    #[test]
+    fn a_sheet_prefixed_part_pastes_under_its_whole_prefix() {
+        let counters = seed_counted_prefixes(["PWR_R5"], pwr().as_ref());
+        let used = HashSet::from(["PWR_R5".to_owned()]);
+        let mut numbering = PasteNumbering::new(PasteDesignators::KeepIfFree, counters.clone())
+            .with_used(used)
+            .with_sheet_prefixes(pwr());
+        assert_eq!(
+            references(&numbering.apply(&prefixed_payload())),
+            ["PWR_R6"]
+        );
+
+        let mut numbering =
+            PasteNumbering::new(PasteDesignators::NextFree, counters).with_sheet_prefixes(pwr());
+        assert_eq!(
+            references(&numbering.apply(&prefixed_payload())),
+            ["PWR_R6"]
+        );
+
+        let mut numbering =
+            PasteNumbering::new(PasteDesignators::Reset, HashMap::new()).with_sheet_prefixes(pwr());
+        assert_eq!(
+            references(&numbering.apply(&prefixed_payload())),
+            ["PWR_R?"]
+        );
+
+        let mut numbering = PasteNumbering::new(PasteDesignators::Reset, HashMap::new());
+        assert_eq!(references(&numbering.apply(&prefixed_payload())), ["PWR?"]);
+        let mut numbering = PasteNumbering::new(PasteDesignators::NextFree, HashMap::new());
+        assert_eq!(references(&numbering.apply(&prefixed_payload())), ["PWR1"]);
     }
 }

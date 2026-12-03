@@ -47,14 +47,14 @@ mod tests {
     #[test]
     fn message_names_the_file_not_the_path_and_stays_short() {
         let path = std::path::Path::new("/Users/someone/projects/board/power.snxsch");
-        let text = refusal_message(Some(path), "snxsch/1.10");
+        let text = refusal_message(Some(path), "snxsch/1.99");
         assert!(text.contains("power.snxsch"), "{text}");
         assert!(!text.contains("/Users"), "{text}");
         assert!(text.len() < 160, "{} bytes", text.len());
     }
 
     fn read_only(mut sheet: SchematicSheet) -> SchematicSheet {
-        sheet.unknown.newer_minor_source = Some("snxsch/1.10".into());
+        sheet.unknown.newer_minor_source = Some("snxsch/1.99".into());
         sheet
     }
 

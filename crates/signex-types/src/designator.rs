@@ -11,11 +11,17 @@ use std::cmp::Ordering;
 mod counters;
 mod numbering;
 mod prefix;
+mod sheet_prefix;
 mod standard;
 
 pub use counters::{merge_counters, next_reference, seed_counters, take_next};
 pub use numbering::{BlockIssue, BlockProblem, NumberBlock, NumberBlocks, NumberingScheme};
 pub use prefix::{alphabetic_prefix, normalize_prefix_override, placement_prefix, split_reference};
+pub use sheet_prefix::{
+    MAX_SHEET_PREFIX_CHARS, SHEET_PREFIX_JOINT, SheetPrefixProblem, SheetPrefixes, class_letters,
+    counted_prefix, normalize_sheet_prefix, seed_counted_prefixes, split_counted_reference,
+    split_sheet_prefix,
+};
 pub use standard::{
     DesignatorStandard, class_letters_ever_issued, class_prefix, display_reference, resolve_prefix,
     stored_reference,

@@ -96,6 +96,8 @@ pub enum DirectivePanelMsg {
     NetRowHovered(Option<String>),
     /// Hover on the illustration or on a linked field row.
     Illustration(IllustrationMsg),
+    /// A Display style was picked for the directive (#3397).
+    DisplayPicked(uuid::Uuid, signex_types::schematic::DirectiveDisplay),
 }
 
 /// How a Net Blanket holds a listed net.
@@ -154,7 +156,8 @@ const MEMBERS_SHOWN: usize = 3;
 
 impl DirectivePanel {
     /// The panel of directive `id` on `sheet` (file name `sheet_name`);
-    /// `None` for a directive with no surface of its own or none at all.
+    /// `None` for a directive with no surface of its own or none at all. A
+    /// Differential Pair's surface is its Display row (#3397).
     pub fn build(
         sheet: &SchematicSheet,
         id: uuid::Uuid,
@@ -163,10 +166,7 @@ impl DirectivePanel {
         diff_pair_classes: Vec<String>,
     ) -> Option<Self> {
         let directive = sheet.directives.iter().find(|d| d.uuid() == id)?.clone();
-        if !matches!(
-            directive,
-            SchDirective::NetParameters { .. } | SchDirective::Blanket { .. }
-        ) {
+        if matches!(directive, SchDirective::CompileMask { .. }) {
             return None;
         }
         let netlist = signex_net::build_netlist(sheet);
@@ -563,7 +563,13 @@ pub(super) fn push_directive_sections<'a>(
             let col = super::blanket::push_sections(col, ctx, panel, st);
             push_erc_exclusions(col, ctx, panel, st)
         }
-        _ => super::placed_kinds::push_placed_kind_sections(col, ctx, st),
+        SchDirective::DiffPair { .. } => {
+            let col = super::placed_kinds::push_placed_kind_sections(col, ctx, st);
+            super::directive_display::push_pair_display(col, ctx, panel, st)
+        }
+        SchDirective::CompileMask { .. } => {
+            super::placed_kinds::push_placed_kind_sections(col, ctx, st)
+        }
     }
 }
 

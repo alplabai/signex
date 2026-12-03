@@ -521,6 +521,7 @@ fn parameters(n: u128, class: &str) -> signex_types::schematic::SchDirective {
         diff_pair_class: None,
         rules: Default::default(),
         show_on_flag: false,
+        display: Default::default(),
     }
 }
 
@@ -550,6 +551,7 @@ fn the_job_reports_a_class_conflict_between_two_sheets() {
         pour: Default::default(),
         include_edge_nets: false,
         board_pour: None,
+        display: Default::default(),
     };
     let mut root = vbus_sheet(0x265601, vec![parameters(0x265612, "SIGNAL"), blanket]);
     let mut placement = child_with_pin("child.snxsch", "UNUSED");
@@ -629,6 +631,7 @@ fn two_blankets_page() -> SchematicSheet {
             pour: Default::default(),
             include_edge_nets: false,
             board_pour: None,
+            display: Default::default(),
         };
     sheet.directives = vec![blanket(0x296111, 0.0, "HS"), blanket(0x296112, 1.0, "PWR")];
     sheet

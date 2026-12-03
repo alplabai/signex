@@ -16,6 +16,17 @@ impl Signex {
         if let MenuMessage::Command(id) = &msg {
             return self.run_menu_command(id, None);
         }
+        // Its row is greyed under a full-window surface; a click that still
+        // arrives (a native menu built before the surface came up) is
+        // refused, not run on the hidden document (#3175).
+        if self.ui_state.full_window.is_some() && msg.edits_the_active_document() {
+            let reason = signex_i18n::t!(
+                self.ui_state.i18n,
+                signex_i18n::ids::COMMAND_NEEDS_DOCUMENTS_SHOWN
+            );
+            crate::diagnostics::log_info(reason.into_string());
+            return Task::none();
+        }
         // View ▸ Window ▸ Layouts ▸ one of your layouts (mockup row 166).
         if let MenuMessage::WorkspaceLayoutChosen(id) = &msg {
             return self

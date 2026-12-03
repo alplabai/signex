@@ -216,7 +216,7 @@ impl Signex {
                 self.fp_editor_toggle_next_pad_testpoint_bottom_fab(*on)
             }
             // v0.20 — selected-pad editing routes. Each handler mutates
-            // `state.pads[idx]` and triggers a dirty + canvas-cache
+            // `content.pads[idx]` and triggers a dirty + canvas-cache
             // invalidate so the panel re-renders with the new value.
             PanelMsg::FpEditorSetSelectedPadDesignator { idx, value } => {
                 self.fp_editor_set_selected_pad_designator(*idx, value.clone())

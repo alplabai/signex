@@ -65,3 +65,57 @@ fn toggling_an_alias_switches_the_kind_first_and_closes_the_panel_second() {
         "a second toggle closes the panel in front"
     );
 }
+
+/// #2928 under the #3479 D6 default layout: View ▸ Panels ▸ ERC on a fresh
+/// layout brings the ERC tab up in the bottom dock, and after the user
+/// closed it, docks it there again.
+#[test]
+fn the_erc_panel_opens_in_the_bottom_dock() {
+    use crate::app::Message;
+    use crate::dock::{PanelPosition, PanelSite};
+    use crate::menu_bar::MenuMessage;
+    let mut app = app();
+    let _ = app.update(Message::Menu(MenuMessage::OpenErcPanel));
+    assert!(matches!(
+        app.document_view.dock.locate(PanelKind::Erc),
+        Some(PanelSite::Docked(PanelPosition::Bottom, _))
+    ));
+    assert!(app.document_view.dock.is_frontmost(PanelKind::Erc));
+
+    assert!(app.document_view.dock.close_panel(PanelKind::Erc));
+    let _ = app.update(Message::Menu(MenuMessage::OpenErcPanel));
+    assert!(matches!(
+        app.document_view.dock.locate(PanelKind::Erc),
+        Some(PanelSite::Docked(PanelPosition::Bottom, _))
+    ));
+    assert!(app.document_view.dock.is_frontmost(PanelKind::Erc));
+}
+
+/// #2928: an ERC panel the user moved to the right dock stays there when it
+/// is opened again (the menu, or a run surfacing its results).
+#[test]
+fn a_moved_erc_panel_opens_where_the_user_put_it() {
+    use crate::dock::{PanelPosition, PanelSite};
+    let mut app = app();
+    assert!(app.document_view.dock.close_panel(PanelKind::Erc));
+    app.document_view
+        .dock
+        .show_panel_at(PanelPosition::Right, PanelKind::Erc);
+    app.document_view
+        .dock
+        .update(crate::dock::DockMessage::SelectTab(PanelPosition::Right, 0));
+    assert!(!app.document_view.dock.is_frontmost(PanelKind::Erc));
+
+    let _opened = app.show_panel(PanelKind::Erc);
+    assert!(matches!(
+        app.document_view.dock.locate(PanelKind::Erc),
+        Some(PanelSite::Docked(PanelPosition::Right, _))
+    ));
+    assert!(app.document_view.dock.is_frontmost(PanelKind::Erc));
+    assert!(
+        !app.document_view
+            .dock
+            .panel_kinds(PanelPosition::Bottom)
+            .contains(&PanelKind::Erc)
+    );
+}

@@ -1,15 +1,16 @@
-//! `[extras.sheet.page]` (#2034): the sheet's paper colour and coordinate
-//! origin, plus every key this build cannot read, kept raw so a save writes
-//! it back unchanged: a key a newer build added, or a `color` / `origin`
-//! value it wrote in a form this build does not know. Such a value shows as
-//! the default until the user picks a new one, which replaces it.
+//! `[extras.sheet.page]` (#2034): the sheet's paper colour, coordinate
+//! origin and Format mode (#3482), plus every key this build cannot read,
+//! kept raw so a save writes it back unchanged: a key a newer build added,
+//! or a `color` / `origin` / `format` value it wrote in a form this build
+//! does not know. Such a value shows as the default until the user picks a
+//! new one, which replaces it.
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Deserializer, Serialize};
 
 use super::unknown::UnknownFields;
-use crate::schematic::{PageOrigin, SheetPageSettings};
+use crate::schematic::{PageFormatMode, PageOrigin, SheetPageSettings};
 use crate::theme::Color;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -40,6 +41,9 @@ impl PageExtras {
         if settings.origin != PageOrigin::default() {
             unknown.remove("origin");
         }
+        if settings.format != PageFormatMode::default() {
+            unknown.remove("format");
+        }
         Self {
             settings,
             unknown,
@@ -69,6 +73,11 @@ impl<'de> Deserialize<'de> for PageExtras {
                     .clone()
                     .try_into::<PageOrigin>()
                     .map(|origin| out.settings.origin = origin)
+                    .is_ok(),
+                "format" => value
+                    .clone()
+                    .try_into::<PageFormatMode>()
+                    .map(|format| out.settings.format = format)
                     .is_ok(),
                 _ => false,
             };

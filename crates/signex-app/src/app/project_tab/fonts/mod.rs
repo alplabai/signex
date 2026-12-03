@@ -8,8 +8,10 @@
 //! "Fonts".
 
 mod commands;
+mod installed;
 mod load;
 mod loading;
+mod reach;
 mod store;
 mod tab_state;
 mod view;
@@ -17,6 +19,7 @@ mod view;
 #[cfg(test)]
 mod tests;
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -24,7 +27,9 @@ use iced::Task;
 use serde_json::{Value, json};
 use signex_engine::ProjectFontCommand;
 use signex_i18n::{Translatable, ids, t};
-use signex_types::project::{FontEmbedding, MAX_FONT_LICENSE_CHARS, ProjectFontProblem};
+use signex_types::project::{
+    FontEmbedding, MAX_FONT_LICENSE_CHARS, ProjectData, ProjectFontProblem,
+};
 
 pub(crate) use commands::{project_add_font, project_remove_font, project_set_font_license};
 pub use load::ProjectFontRead;
@@ -53,6 +58,13 @@ pub enum ProjectFontsMsg {
         source: PathBuf,
         stored: Arc<Result<StoredFont, Translatable>>,
         waiting: Option<Box<WaitingCommand>>,
+    },
+    /// Add <family> to project (#3401): the installed family's own files
+    /// were found and copied off the UI thread, each with what came of it;
+    /// none found is an empty list.
+    InstalledFilesStored {
+        family: String,
+        stored: Arc<Vec<(PathBuf, Result<StoredFont, Translatable>)>>,
     },
     Removed {
         family: String,
@@ -154,6 +166,9 @@ impl Signex {
                 stored,
                 waiting,
             } => return self.finish_font_store(project_id, &source, &stored, waiting),
+            ProjectFontsMsg::InstalledFilesStored { family, stored } => {
+                return self.finish_installed_store(project_id, &family, &stored);
+            }
             ProjectFontsMsg::Removed { family } => {
                 self.edit_fonts_from_tab(project_id, &ProjectFontCommand::Remove { family })
                     .ignore("the refusal is kept in the tab and shown under the table");
@@ -231,32 +246,12 @@ impl Signex {
         source: PathBuf,
         waiting: Option<Box<WaitingCommand>>,
     ) -> Result<Task<Message>, Translatable> {
-        let project = self
-            .document_state
-            .project_by_id(project_id)
-            .ok_or_else(|| Translatable::new(ids::PROJECT_FONTS_PROJECT_GONE))?;
-        if project.data.unknown.newer_minor_source.is_some() {
-            return Err(Translatable::new(ids::PROJECT_FONTS_READ_ONLY));
-        }
-        if let Err(problem) = project.data.project_fonts() {
-            return Err(problem_words(&problem));
-        }
-        let project_path = project.path.clone();
-        let dir = project.dir().to_path_buf();
-        if self
-            .refuse_while_project_moves(&project_path, "add a font to")
-            .is_err()
-        {
-            return Err(Translatable::new(ids::PROJECT_FONTS_PROJECT_MOVING));
-        }
-        if let Some(reason) = self.held_project_refusal(&project_path) {
-            return Err(reason);
-        }
+        let (dir, listed) = self.font_store_dir(project_id)?;
         self.fonts_tab(project_id).adding = true;
         let reading = source.clone();
         Ok(Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || store::store_font_file(&reading, &dir))
+                tokio::task::spawn_blocking(move || store::store_font_file(&reading, &dir, &listed))
                     .await
                     .unwrap_or_else(|error| {
                         Err(Translatable::new(ids::PROJECT_FONTS_IO)
@@ -275,6 +270,38 @@ impl Signex {
                 )
             },
         ))
+    }
+
+    /// The folder of project `project_id` an add copies into, with the font
+    /// paths its list names, or why the project may not change: read-only, a
+    /// font list it cannot read, a folder on the move, a held project file.
+    fn font_store_dir(
+        &mut self,
+        project_id: ProjectId,
+    ) -> Result<(PathBuf, HashSet<String>), Translatable> {
+        let project = self
+            .document_state
+            .project_by_id(project_id)
+            .ok_or_else(|| Translatable::new(ids::PROJECT_FONTS_PROJECT_GONE))?;
+        if project.data.unknown.newer_minor_source.is_some() {
+            return Err(Translatable::new(ids::PROJECT_FONTS_READ_ONLY));
+        }
+        let listed = match listed_font_paths(&project.data) {
+            Ok(listed) => listed,
+            Err(problem) => return Err(problem_words(&problem)),
+        };
+        let project_path = project.path.clone();
+        let dir = project.dir().to_path_buf();
+        if self
+            .refuse_while_project_moves(&project_path, "add a font to")
+            .is_err()
+        {
+            return Err(Translatable::new(ids::PROJECT_FONTS_PROJECT_MOVING));
+        }
+        if let Some(reason) = self.held_project_refusal(&project_path) {
+            return Err(reason);
+        }
+        Ok((dir, listed))
     }
 
     /// The copy landed: list the file, or keep why not, and answer the
@@ -322,9 +349,9 @@ impl Signex {
         let Some(project) = self.document_state.project_by_id(project_id) else {
             return Task::none();
         };
-        let listed = match project.data.project_fonts() {
-            Ok(families) => (families.iter().flat_map(|family| &family.files))
-                .any(|file| file.path == font.path),
+        // A list that cannot be read may name it: left alone.
+        let listed = match listed_font_paths(&project.data) {
+            Ok(paths) => paths.contains(&font.path),
             Err(_) => true,
         };
         if !font.copied || listed {
@@ -415,7 +442,8 @@ impl Signex {
         Some(crate::app::state::untranslated(line))
     }
 
-    /// A refused add: the Messages line, and the reason kept for the tab.
+    /// A refused add: the Messages line, kept whole since a reason can name
+    /// a project font path, and the reason kept for the tab.
     fn note_font_refusal(&mut self, project_id: ProjectId, source: &Path, reason: Translatable) {
         let file = source
             .file_name()
@@ -427,7 +455,7 @@ impl Signex {
             "file" => file,
             "why" => reason.render(&*self.ui_state.i18n)
         );
-        crate::diagnostics::log_warning(line.into_string());
+        crate::diagnostics::log_worded_warning(line.into_string());
         let tab = self.fonts_tab(project_id);
         tab.adding = false;
         tab.problem = Some(reason);
@@ -487,6 +515,17 @@ impl Signex {
             "fonts_unreadable": data.project_fonts().is_err(),
         })
     }
+}
+
+/// The font file paths the project's list names: an add's copy at one of
+/// them is the project's and never replaced (Q8), any other is a leftover
+/// (Q14), and an unlisted copy is ours to remove.
+fn listed_font_paths(data: &ProjectData) -> Result<HashSet<String>, ProjectFontProblem> {
+    let families = data.project_fonts()?;
+    Ok((families.into_iter())
+        .flat_map(|family| family.files)
+        .map(|file| file.path)
+        .collect())
 }
 
 /// The families a stored file was listed under, each once, in file order.

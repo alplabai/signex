@@ -3350,10 +3350,17 @@ the document in one direction. `theme` picks the Graphite light or dark
 sheet colors (`light` when left out); a board keeps the dark board canvas
 in both, as the editor shows it.
 
-The drawing is the line art of the project thumbnails, uncapped: a sheet's
-wires, symbol bodies, pins and power ports, a board's outline, copper
-tracks, pads, vias and silkscreen. Text, labels, junctions and pours are not
-drawn yet (#3147). The PNG is encoded in memory and the answer carries it
+The drawing is the window's own (#3147): the scene the schematic and PCB
+canvases build from the document, replayed as SVG and rasterised, so a
+sheet's wires, symbol bodies, pins, reference and value text, text notes, net,
+global and hierarchical labels, power ports and junction dots are drawn, and
+a board's copper tracks, pads, vias and pours (the computed copper, with the
+clearance cut) in the colours of the theme. Text is set in the bundled
+faces, so the image does not depend on the fonts of the machine. It is the
+canvas base layers; what the window adds over them is left out: selection,
+DRC and ERC markers, the ratsnest, the grid, and the board's outline stroke
+and footprint text, which the window draws on canvas layers of their own.
+The PNG is encoded in memory and the answer carries it
 as base64 text in `png_base64`, with `media_type` `image/png` and the
 image's `width` and `height`; no file is written, so nothing is left behind
 for anyone else to read.
@@ -3387,12 +3394,12 @@ query_provenance document=<document> [since=<revision>]
 
 `query_provenance` (#3067) lists the applied undo steps of any open
 document, oldest first: a sheet, a board, a symbol or footprint file, a
-component row, or a project (its General, rule and net-class histories as
-one timeline). For each step: the history it is on, the catalog command that
-made it, the operands it ran with, where it came from (`window`, `cli` or
-`socket`) and the objects it added, changed and removed. With `since` only
-the steps applied after that revision are listed; `revision` in the answer
-is the one to pass next time. An undone step is not listed, and comes back
+block diagram (#3174), a component row, or a project (its General, rule and
+net-class histories as one timeline). For each step: the history it is
+on, the catalog command that made it, the operands it ran with, where it
+came from (`window`, `cli` or `socket`) and the objects it added, changed
+and removed. With `since` only the steps applied after that revision are
+listed; `revision` in the answer is the one to pass next time. An undone step is not listed, and comes back
 with its command when it is redone. A board in sketch mode also answers
 `sketch_steps`, the steps of the sketch's working copy. A document that is
 not loaded is refused. It reads the histories only. The rules are in

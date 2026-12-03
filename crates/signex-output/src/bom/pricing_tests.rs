@@ -209,6 +209,29 @@ fn the_buy_qty_column_shows_the_quantity_priced() {
     );
 }
 
+/// #3463: the Boards quantity prices Buy Qty and Ext. Price for the build;
+/// Qty stays per board.
+#[test]
+fn the_boards_quantity_prices_the_build() {
+    let (ctx, book) = priced_context();
+    let opts = BomOptions {
+        boards: 100,
+        ..priced_options(book)
+    };
+    let table = rollup(&ctx, &opts);
+    let resistors = table
+        .rows
+        .iter()
+        .find(|row| row.references.contains(&"R1".to_string()))
+        .unwrap();
+    assert_eq!(resistors.qty, 2);
+    let price = resistors.price.as_ref().expect("priced");
+    assert_eq!(price.buy_qty, 200);
+    assert_eq!(price.unit_price, 0.05, "200 parts buy at the 10 break");
+    assert!((price.extended_price - 10.0).abs() < 1e-9);
+    assert_eq!(BomOptions::default().boards, 1);
+}
+
 /// Lines are rounded to cents halves away from zero and the total sums the
 /// rounded lines, so the printed lines add up to the printed total.
 #[test]

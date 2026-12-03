@@ -333,6 +333,7 @@ pub(crate) fn net_parameters(
         diff_pair_class: None,
         rules: Default::default(),
         show_on_flag: false,
+        display: Default::default(),
     }
 }
 
@@ -353,6 +354,7 @@ pub(crate) fn net_blanket(
         pour: Default::default(),
         include_edge_nets: false,
         board_pour: None,
+        display: Default::default(),
     }
 }
 
