@@ -715,6 +715,14 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash scripts/test_check_style_ratchet.sh
 
+      # Hard gate (#3473, #3480): a dock-panel body scrolls through the kit's
+      # pane scroll, which keeps the side inset and the scrollbar room. Raw
+      # `scrollable(` call sites under crates/signex-app/src/panels/ may not grow
+      # (scripts/check_raw_scrollable.sh, scripts/raw-scrollable-baseline.txt).
+      - name: Raw-scrollable ratchet
+        if: ${{ !cancelled() }}
+        run: bash scripts/check_raw_scrollable.sh
+
       # Hard gate (#2056): UI text goes through the house widgets, and `raw("…")`
       # is the escape hatch for text not in the message catalog yet. The count
       # of raw call sites may not grow (scripts/check_raw_labels.sh); clippy's
