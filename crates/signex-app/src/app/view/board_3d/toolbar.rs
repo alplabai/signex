@@ -1,15 +1,17 @@
 //! The 3D view's floating toolbar (mockup rows 109 and 175), at the top centre of the
-//! view: the "3D View" title; 2D | 3D; Top, Bottom, Front, Left, Right,
-//! Angled, Reset and Fit; Flip and Explode; the lighting preset; the screenshot
-//! button and its menu chevron. A tinted button is the active viewpoint, a
-//! flipped board, an explode in use or an open popover. The Explode popover
-//! and the screenshot menu hang under their own buttons.
+//! view: the "3D View" title; 2D | 3D with the cube; Top, Angled, Front, Side,
+//! Back, Reset and Fit; Flip; Explode as an inline slider with the button of
+//! its two tick boxes; the lighting preset; the screenshot button and its
+//! menu chevron. A tinted button is the active viewpoint, a flipped board,
+//! an explode in use or an open popover. The Explode popover and the
+//! screenshot menu hang under their own buttons. Bottom, Left, Right and
+//! Angled stay in the View menu and the palette (D18, Caner 2026-12-03).
 
-use iced::alignment::Vertical;
+use iced::alignment::{Horizontal, Vertical};
 use iced::font::Weight;
 use iced::widget::button::{Status, Style as ButtonStyle};
 use iced::widget::text::Wrapping;
-use iced::widget::{Space, container, mouse_area, row};
+use iced::widget::{Space, container, mouse_area, row, slider};
 use iced::{Alignment, Background, Border, Element, Font, Length, Padding, Theme, Widget as _};
 use signex_gfx::camera3d::{ViewPreset, ViewSide};
 use signex_i18n::{I18n, Localized, MessageId, Translatable, ids, t};
@@ -30,17 +32,24 @@ use crate::styles::{Radii, Spacing};
 
 const SP: Spacing = Spacing::DEFAULT;
 
-/// The viewpoint buttons, in the mockup's order (row 109). Left and Right
-/// are separate buttons (Caner, 2026-11-20); Bottom is a button and Iso
-/// reads Angled (Caner, 2026-12-01).
-const TOOLBAR_PRESETS: [ViewPreset; 6] = [
+/// The viewpoint buttons, in the mockup's order (D18, Caner 2026-12-03):
+/// Side looks from the right edge; Iso reads Angled (Caner, 2026-12-01).
+/// Bottom and Left are the View menu's and the palette's.
+const TOOLBAR_PRESETS: [ViewPreset; 5] = [
     ViewPreset::Top,
-    ViewPreset::Bottom,
-    ViewPreset::Front,
-    ViewPreset::Left,
-    ViewPreset::Right,
     ViewPreset::Iso,
+    ViewPreset::Front,
+    ViewPreset::Right,
+    ViewPreset::Back,
 ];
+
+/// What a viewpoint button reads: the right edge is "Side" on the bar.
+fn button_name(preset: ViewPreset) -> MessageId {
+    match preset {
+        ViewPreset::Right => ids::PCB_3D_SIDE,
+        other => preset_name(other),
+    }
+}
 
 /// The toolbar of `session`'s view; its tooltips and the screenshot menu
 /// name the `keys` bound to Flip, the lighting and the copy.
@@ -53,12 +62,17 @@ pub(super) fn toolbar<'a>(
     let active = session.active_preset;
     let preset = |p: ViewPreset| {
         let on = active == Some(p);
-        tool_button(
-            label(t!(i18n, preset_name(p)), on, look),
+        let button = tool_button(
+            label(t!(i18n, button_name(p)), on, look),
             on,
             Board3dMsg::PresetPicked(p),
             look,
-        )
+        );
+        if p == ViewPreset::Right {
+            with_tip(button, t!(i18n, ids::PCB_3D_SIDE_TOOLTIP), look)
+        } else {
+            button
+        }
     };
     let presets = row(TOOLBAR_PRESETS.iter().map(|p| preset(*p))).spacing(M.bar_gap);
     let reset = tool_button(
@@ -91,7 +105,7 @@ pub(super) fn toolbar<'a>(
         with_tip(fit, t!(i18n, ids::PCB_3D_FIT), look),
         separator(look),
         flip_button(i18n, session, &keys.flip, look),
-        explode_button(i18n, session, look),
+        explode_control(i18n, session, look),
         separator(look),
         lighting_button(i18n, session, &keys.lighting, look),
         separator(look),
@@ -156,25 +170,49 @@ fn keyed_tip(i18n: &I18n, tip: MessageId, key: &str) -> Localized {
     t!(i18n, ids::PCB_3D_TOOLTIP_KEYED, "tip" => Translatable::new(tip), "key" => key)
 }
 
-/// Explode: reads its amount and is tinted while its popover is open or
-/// the board stands apart.
-fn explode_button<'a>(i18n: &I18n, session: &Board3dSession, look: &Look) -> Element<'a, Message> {
+/// Explode, inline: the slider from assembled to layers apart (every
+/// whole percent, as the popover's slider was) with its readout, and the
+/// button of the two tick boxes, which is tinted while its popover is open
+/// or the board stands apart.
+fn explode_control<'a>(i18n: &I18n, session: &Board3dSession, look: &Look) -> Element<'a, Message> {
     let on = session.explode_open || !session.explode.is_assembled();
-    let name = if on {
-        t!(i18n, ids::PCB_3D_EXPLODE_AMOUNT, "percent" => explode_percent(session))
-    } else {
-        t!(i18n, ids::PCB_3D_EXPLODE)
-    };
+    let ink = if on { look.r.selected_ink } else { look.ink2 };
     let tip = if session.explode_open {
         ids::PCB_3D_EXPLODE_CLOSE
     } else {
-        ids::PCB_3D_EXPLODE
+        ids::PCB_3D_EXPLODE_OPTIONS_TOOLTIP
     };
-    let content = icon_label(Icon::Explode, name, on, look);
+    let content = row![
+        icon(Icon::Explode, M.icon, ink),
+        signex_widgets::chevron::chevron(true, chevron_font(), ink),
+    ]
+    .spacing(M.button_gap)
+    .align_y(Alignment::Center)
+    .boxed();
     let button = tool_button(content, on, Board3dMsg::ExplodePopoverToggled, look);
     let button = with_tip(button, t!(i18n, tip), look);
     let popover = explode_popover(i18n, session, look);
-    anchored(button, popover, session.explode_open)
+    let button = anchored(button, popover, session.explode_open);
+    let percent = explode_percent(session);
+    let value = u8::try_from(percent.min(100)).unwrap_or(100);
+    let amount = slider(0..=100u8, value, |p| {
+        event(Board3dMsg::ExplodeAmountChanged(p))
+    })
+    .width(M.explode_slider)
+    .boxed();
+    let amount = with_tip(amount, t!(i18n, ids::PCB_3D_EXPLODE_SLIDER_TOOLTIP), look);
+    let readout = container(
+        text(t!(i18n, ids::PCB_3D_EXPLODE_READOUT, "percent" => percent))
+            .size(TS.body)
+            .color(ink)
+            .wrapping(Wrapping::None),
+    )
+    .width(M.explode_readout)
+    .align_x(Horizontal::Right);
+    row![button, amount, readout]
+        .spacing(M.button_gap)
+        .align_y(Alignment::Center)
+        .boxed()
 }
 
 /// `popover` hanging under `button` while `open`, centred on it. Esc
@@ -382,17 +420,45 @@ mod tests {
         tip.into_string().replace(['\u{2068}', '\u{2069}'], "")
     }
 
-    /// Mockup row 109: the viewpoint buttons read Top, Bottom, Front, Left,
-    /// Right, Angled; there is no Back button.
+    /// D18 (Caner 2026-12-03): the viewpoint buttons read Top, Angled,
+    /// Front, Side, Back; Reset and Fit follow them.
     #[test]
     fn the_viewpoint_buttons_follow_the_mockup() {
         let i18n = I18n::en_us_ref();
         let names: Vec<String> = TOOLBAR_PRESETS
             .iter()
-            .map(|p| plain(t!(i18n, preset_name(*p))))
+            .map(|p| plain(t!(i18n, button_name(*p))))
             .collect();
-        assert_eq!(names, ["Top", "Bottom", "Front", "Left", "Right", "Angled"]);
-        assert!(!TOOLBAR_PRESETS.contains(&ViewPreset::Back));
+        assert_eq!(names, ["Top", "Angled", "Front", "Side", "Back"]);
+        assert_eq!(plain(t!(i18n, ids::PCB_3D_SIDE_TOOLTIP)), "Right side");
+    }
+
+    /// Every viewpoint the bar dropped is a command of the View menu and
+    /// the palette, so none is lost (D18, Caner 2026-12-03).
+    #[test]
+    fn every_viewpoint_is_on_the_bar_or_a_command() {
+        use crate::command::catalog::all_command_ids;
+
+        let ids: Vec<&str> = all_command_ids().collect();
+        for preset in ViewPreset::ALL {
+            let on_bar = TOOLBAR_PRESETS.contains(&preset);
+            let command = match preset {
+                ViewPreset::Bottom => "view_board_3d_bottom",
+                ViewPreset::Left => "view_board_3d_left",
+                ViewPreset::Right => "view_board_3d_right",
+                ViewPreset::Iso => "view_board_3d_angled",
+                ViewPreset::Top | ViewPreset::Front | ViewPreset::Back => continue,
+            };
+            assert!(ids.contains(&command), "{preset:?}: {command}");
+            // Left and Bottom are off the bar; Right and Iso are on it and
+            // also commands.
+            assert_eq!(
+                on_bar,
+                matches!(preset, ViewPreset::Right | ViewPreset::Iso),
+                "{preset:?}"
+            );
+        }
+        assert!(ids.contains(&"cycle_board_3d_lighting"));
     }
 
     /// Mockup row 175: "Flip board (F)", "Next lighting preset (H)" and

@@ -729,6 +729,10 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `unlock_board_items` | Unlock the selected tracks, vias, arcs, strings, dimensions, drawings and copper areas | modify | — | — |
 | `unwaive_drc_violation` | Take back the waiver of a DRC violation | pcb | — | — |
 | `view_board_3d` | Show the board in 3D, or flat again | view | `3` | `3` |
+| `view_board_3d_angled` | Show the board from above a front corner in the 3D view | view | — | — |
+| `view_board_3d_bottom` | Show the board from below in the 3D view | view | — | — |
+| `view_board_3d_left` | Show the board from the left edge in the 3D view | view | — | — |
+| `view_board_3d_right` | Show the board from the right edge in the 3D view | view | — | — |
 | `view_rotate` | Rotate the board view clockwise | view | — | — |
 | `view_rotate_180` | Rotate the board view 180° | view | — | — |
 | `view_rotate_ccw` | Rotate the board view 90° counter-clockwise | view | — | — |

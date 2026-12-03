@@ -499,7 +499,11 @@ cycle_unit	view	Cycle display unit	-	General	-	-	Always	gui_only	-
 view_board_3d	view	Show the board in 3D, or flat again	3D View	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
 flip_board_view	view	View the board from below, or from above again	Flip Board View	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
 flip_board_3d	view	Turn the board over in the 3D view	-	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
-cycle_board_3d_lighting	view	Next lighting preset in the 3D view	-	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
+cycle_board_3d_lighting	view	Next lighting preset in the 3D view	3D Lighting	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
+view_board_3d_bottom	view	Show the board from below in the 3D view	3D Bottom	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
+view_board_3d_left	view	Show the board from the left edge in the 3D view	3D Left	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
+view_board_3d_right	view	Show the board from the right edge in the 3D view	3D Right	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
+view_board_3d_angled	view	Show the board from above a front corner in the 3D view	3D Angled	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
 copy_board_3d_screenshot	view	Copy a screenshot of the 3D view	-	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
 cycle_fast_grid	view	Cycle fast grid	-	General	-	-	Always	gui_only	-
 cycle_snap_grid_backward	view	Cycle backward through snap grids	-	General	-	-	Always	gui_only	-

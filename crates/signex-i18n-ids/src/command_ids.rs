@@ -900,6 +900,15 @@ define_ids! {
         // board-3d-keys-screenshot
         CMD_FLIP_BOARD_3D = "cmd-flip-board-3d";
         CMD_CYCLE_BOARD_3D_LIGHTING = "cmd-cycle-board-3d-lighting";
+        CMD_MENU_CYCLE_BOARD_3D_LIGHTING = "cmd-menu-cycle-board-3d-lighting";
+        CMD_VIEW_BOARD_3D_BOTTOM = "cmd-view-board-3d-bottom";
+        CMD_MENU_VIEW_BOARD_3D_BOTTOM = "cmd-menu-view-board-3d-bottom";
+        CMD_VIEW_BOARD_3D_LEFT = "cmd-view-board-3d-left";
+        CMD_MENU_VIEW_BOARD_3D_LEFT = "cmd-menu-view-board-3d-left";
+        CMD_VIEW_BOARD_3D_RIGHT = "cmd-view-board-3d-right";
+        CMD_MENU_VIEW_BOARD_3D_RIGHT = "cmd-menu-view-board-3d-right";
+        CMD_VIEW_BOARD_3D_ANGLED = "cmd-view-board-3d-angled";
+        CMD_MENU_VIEW_BOARD_3D_ANGLED = "cmd-menu-view-board-3d-angled";
         CMD_COPY_BOARD_3D_SCREENSHOT = "cmd-copy-board-3d-screenshot";
         // gerber-viewer-command
         CMD_OPEN_GERBER_VIEWER = "cmd-open-gerber-viewer";
