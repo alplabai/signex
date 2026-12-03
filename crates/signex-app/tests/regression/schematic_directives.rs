@@ -336,11 +336,23 @@ fn a_nets_parameters_add_edit_rename_and_remove_undo_step_by_step() {
     assert!(net_rows(&app, "VCC").is_empty());
 
     let _ = app.update(Message::Edit(EditMsg::Undo));
-    assert_eq!(net_rows(&app, "VCC"), [pair("Voltage", "3.3")], "the remove");
+    assert_eq!(
+        net_rows(&app, "VCC"),
+        [pair("Voltage", "3.3")],
+        "the remove"
+    );
     let _ = app.update(Message::Edit(EditMsg::Undo));
-    assert_eq!(net_rows(&app, "VCC"), [pair("Parameter", "3.3")], "the rename");
+    assert_eq!(
+        net_rows(&app, "VCC"),
+        [pair("Parameter", "3.3")],
+        "the rename"
+    );
     let _ = app.update(Message::Edit(EditMsg::Undo));
-    assert_eq!(net_rows(&app, "VCC"), [pair("Parameter", "")], "the typing run");
+    assert_eq!(
+        net_rows(&app, "VCC"),
+        [pair("Parameter", "")],
+        "the typing run"
+    );
     let _ = app.update(Message::Edit(EditMsg::Undo));
     assert!(net_rows(&app, "VCC").is_empty(), "the add");
 }
@@ -382,7 +394,10 @@ fn a_parameter_of_a_net_not_on_the_sheet_is_kept_and_listed() {
             value: "1.8 V".into(),
         })
         .expect("add");
-    port_event(&mut app, M::TabPicked(signex_app::panels::NetParamsTab::All));
+    port_event(
+        &mut app,
+        M::TabPicked(signex_app::panels::NetParamsTab::All),
+    );
     let orphans = &app.document_view.panel_ctx.orphan_net_parameters;
     assert_eq!(orphans.len(), 1);
     assert_eq!(orphans[0].net, "OLDNET");

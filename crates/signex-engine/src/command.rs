@@ -662,7 +662,10 @@ pub enum Command {
     },
     /// Remove the parameter `name` of `net`; a net's last parameter takes
     /// its entry with it.
-    RemoveNetParameter { net: String, name: String },
+    RemoveNetParameter {
+        net: String,
+        name: String,
+    },
     /// Move the drawings `ids` within the sheet's drawing list, as one undo
     /// step: the selected drawings keep their order among themselves, and an
     /// id that names no drawing is ignored. Unchanged when nothing moves (the

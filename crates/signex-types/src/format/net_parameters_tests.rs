@@ -41,7 +41,10 @@ fn sheet_with_parameters() -> SchematicSheet {
 fn net_parameters_round_trip_in_order_under_1_11() {
     let sheet = sheet_with_parameters();
     let text = save(&sheet);
-    assert!(starts_with_token(&text, SNXSCH_FORMAT_NET_PARAMETERS), "{text}");
+    assert!(
+        starts_with_token(&text, SNXSCH_FORMAT_NET_PARAMETERS),
+        "{text}"
+    );
     assert!(text.contains("net_parameters"), "{text}");
     assert_eq!(load(&text).net_parameters, sheet.net_parameters);
     assert_eq!(save(&load(&text)), text, "a second save is byte-identical");

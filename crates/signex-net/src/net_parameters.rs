@@ -133,7 +133,13 @@ mod tests {
         let rows = net_parameter_rows("VCC", [("root.snxsch", &root), ("leaf.snxsch", &leaf)]);
         let shown: Vec<_> = rows
             .iter()
-            .map(|r| (r.name.as_str(), r.value.as_str(), r.overridden_by.as_deref()))
+            .map(|r| {
+                (
+                    r.name.as_str(),
+                    r.value.as_str(),
+                    r.overridden_by.as_deref(),
+                )
+            })
             .collect();
         assert_eq!(
             shown,
