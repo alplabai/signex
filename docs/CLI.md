@@ -1571,7 +1571,7 @@ toggle_live_erc [enabled=true|false]
 Live ERC (#1288) re-checks the nets an edit changes in a window
 ([ERC_RULES.md](ERC_RULES.md), "Live ERC"); a headless run never runs it and
 checks with `check_erc`. `toggle_live_erc` turns the preference (`live_erc`
-in `prefs.json`, on by default) on or off: `enabled` sets it, and without it
+in `prefs.json`, off by default since #3493) on or off: `enabled` sets it, and without it
 the command flips it, as its palette row does. It needs no capability beyond
 `read`; a headless run writes the preference under its own config root,
 never the user's (the one exception is the keyboard profile file that
@@ -2221,7 +2221,10 @@ The answer:
 
 - `conflict_mode` and the `conflict_modes` there are; `corner_mode`, the
   `corner_modes` there are and `corner_flipped` (Space swaps the two legs).
-  The corner mode is the one wires use too (#2372).
+  The corner mode is the board's own (#3495): `45_end` (a straight leg,
+  then a 45° one) until one is picked; in a window a mode set here is
+  saved in `prefs.json` (`board_corner_mode`) like one picked in a board
+  run. Wires keep their own.
 - `layer`: the board's active layer, which a route starts on
   (`set_active_layer` sets it).
 - `width_mm` and `width_from`: `route` (the route being drawn), `set` (by
@@ -2580,7 +2583,8 @@ place_board_via document=<board> at=<pt> [net=..] [layers=<from>,<to>]
   width of its net class (else the board's), held within the rules' track
   width limits; Track does not hold it there, as its click does not. Copper
   under `start` off `layer` starts the route with a via.
-- `corner` bends each leg: `90` (the default), `45_start`, `45_end` or
+- `corner` bends each leg: `90`, `45_start`, `45_end` (the default, a
+  straight leg then a 45° one, as a click with no corner picked; #3495) or
   `free`. `mode` is Interactive Routing's: `walkaround` (the default) goes
   around other nets' copper at the rule clearance, `shove` pushes their
   tracks aside. The person's own corner rule, route mode and tool form are
@@ -2673,8 +2677,9 @@ set_footprint_side document=<board> id=<uuid> side=top|bottom
 
 - `set_footprint_position` moves the footprint's origin to `at` as a drag
   does: the track ends on its pads follow, bent by `corner` (`90`,
-  `45_start`, `45_end` or `free`, as for the route commands; `90` when left
-  out, whatever the window's corner rule is). With `ids`, `points` holds one point per id in the same order, and
+  `45_start`, `45_end` or `free`, as for the route commands; `45_end` when
+  left out, as for the route commands since #3495, whatever the window's
+  corner rule is). With `ids`, `points` holds one point per id in the same order, and
   the whole list is one undo step; a track between two listed footprints
   follows both.
 - `set_footprint_rotation` turns each footprint about its own origin to the

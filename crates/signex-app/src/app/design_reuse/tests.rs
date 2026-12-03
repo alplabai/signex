@@ -359,6 +359,25 @@ fn a_new_project_from_a_template_takes_its_settings_and_frame() {
     assert!(!tmp.path().join("Other").exists(), "nothing is made");
 }
 
+/// #3489: a snippet that could not be written keeps its reason in Messages
+/// after a long file path.
+#[test]
+fn a_snippet_not_written_says_why_after_a_long_path() {
+    let (mut app, _task) = Signex::new();
+    let file = crate::diagnostics::long_test_dir().join("Divider.snxsnip");
+    let saved = super::SavedSnippet {
+        name: "Divider".to_string(),
+        scope: ReuseScope::Project,
+        file: file.clone(),
+        items: 2,
+        document: PathBuf::from("/w/top.snxsch"),
+    };
+
+    let _task = app.snippet_written(saved, Err("disk full zq3489".to_string()), None);
+
+    assert!(crate::diagnostics::said_whole(&file, ": disk full zq3489"));
+}
+
 /// #3456, mockup row 216: a project template brings its sheets and its
 /// board. The sheet it starts at becomes the new project's first sheet with
 /// its circuit, the others are copied under their names with new ids, the

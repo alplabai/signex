@@ -11,8 +11,8 @@ use super::operands::{Operand, OperandKind, optional, required};
 /// (`x,y;x,y`, in order), on the copper `layer` (the layer of the copper
 /// under `start` when left out), `width` mm wide (the net class's, held
 /// within the rules, when left out) and on `net` (the net under `start`
-/// when left out). `corner` is how each leg bends: `90` (the default),
-/// `45_start`, `45_end` or `free`. `dry_run` answers without changing the
+/// when left out). `corner` is how each leg bends: `90`, `45_start`,
+/// `45_end` (the default, #3495) or `free`. `dry_run` answers without changing the
 /// board. Track and Quick Route take these.
 pub const BOARD_TRACK: &[Operand] = &[
     required("document", OperandKind::Document),

@@ -278,10 +278,11 @@ impl Signex {
     }
 
     /// Say in Messages that nothing changed and why, quoting the typed name.
-    fn refuse_rail(&self, rename: &RailRename, problem: &RailProblem) {
+    /// Kept whole: most reasons follow a full sheet path (#3489).
+    pub(super) fn refuse_rail(&self, rename: &RailRename, problem: &RailProblem) {
         let (id, path) = problem.why();
         let why = t!(self.ui_state.i18n, id, "path" => path).into_string();
-        crate::diagnostics::log_warning(
+        crate::diagnostics::log_worded_warning(
             t!(self.ui_state.i18n, ids::PROPERTIES_RAIL_RENAME_REFUSED,
                 "old" => rename.old.as_str(),
                 "new" => rename.new.as_str(),

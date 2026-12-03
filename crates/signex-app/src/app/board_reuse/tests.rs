@@ -819,3 +819,25 @@ fn an_agent_place_after_a_menu_place_still_reads_the_blocks_first() {
         "{outcome:?}"
     );
 }
+
+/// #3491: a reuse block that could not be written says why, and that it
+/// can still be placed, after its long path.
+#[test]
+fn a_block_not_written_says_why_after_a_long_path() {
+    let (app, _task) = Signex::new();
+    let file = crate::diagnostics::long_test_dir().join("R1-U1.snxreuse");
+    let saved = super::SavedBlock {
+        name: "R1-U1".into(),
+        file: file.clone(),
+        footprints: 2,
+        tracks: 1,
+        vias: 0,
+    };
+
+    app.report_block_written(&saved, Err("disk full zq3491".into()));
+
+    assert!(crate::diagnostics::said_whole(
+        &file,
+        ": disk full zq3491. It can be placed until Signex closes."
+    ));
+}

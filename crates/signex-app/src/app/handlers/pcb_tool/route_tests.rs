@@ -37,13 +37,15 @@ fn a_track_run_starts_on_the_net_under_it_and_adds_its_legs_per_click() {
     assert!(has_ghost(&app), "the next legs follow the pointer");
 
     click(&mut app, 5.2, 4.1);
+    // #3495 (Caner 2026-12-03): with no corner picked, a straight leg, then
+    // a 45° leg to the point.
     assert_eq!(
         legs(&app, &path),
         [
-            (Point::new(2.0, 0.0), Point::new(5.0, 0.0)),
-            (Point::new(5.0, 0.0), Point::new(5.0, 4.0)),
+            (Point::new(2.0, 0.0), Point::new(2.0, 1.0)),
+            (Point::new(2.0, 1.0), Point::new(5.0, 4.0)),
         ],
-        "horizontal first, on the grid"
+        "a straight leg, then 45°, on the grid"
     );
     let added = &board_of(&app, &path).segments[1];
     assert_eq!(
@@ -70,11 +72,105 @@ fn space_flips_the_bend_of_the_run() {
     assert_eq!(
         legs(&app, &path),
         [
-            (Point::new(2.0, 0.0), Point::new(2.0, 4.0)),
-            (Point::new(2.0, 4.0), Point::new(5.0, 4.0)),
+            (Point::new(2.0, 0.0), Point::new(5.0, 3.0)),
+            (Point::new(5.0, 3.0), Point::new(5.0, 4.0)),
         ],
-        "vertical first after the flip"
+        "the 45° leg first after the flip (#3495)"
     );
+}
+
+/// #3495: a corner the user picked is kept: 90° picked on the Active Bar
+/// draws the right-angle legs on a board.
+#[test]
+fn a_picked_90_degree_corner_is_kept_for_a_track_run() {
+    use signex_types::corner::CornerMode;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    run(&mut app, "place_board_track");
+    click(&mut app, 2.0, 0.0);
+    // Picked mid-run: the board's corner, not the wires'.
+    let picked = crate::active_bar::ActiveBarMsg::CornerModePicked(CornerMode::Ortho90);
+    let _ = app.update(Message::ActiveBar(picked));
+    click(&mut app, 5.0, 4.0);
+    assert_eq!(
+        legs(&app, &path),
+        [
+            (Point::new(2.0, 0.0), Point::new(5.0, 0.0)),
+            (Point::new(5.0, 0.0), Point::new(5.0, 4.0)),
+        ],
+        "horizontal first, as picked"
+    );
+}
+
+/// #3495: a corner picked on a board is saved by the update tail once, and
+/// the next launch reads it from `prefs.json`; wires keep their own rule.
+/// The save runs for real, into the test app's own store (a file of its
+/// own), never the prefs file the whole test process shares.
+#[test]
+fn a_picked_board_corner_is_saved_and_read_at_the_next_launch() {
+    use signex_types::corner::{CornerMode, CornerRule};
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _path) = app_with_board(dir.path());
+    run(&mut app, "place_board_track");
+    click(&mut app, 2.0, 0.0);
+    let picked = crate::active_bar::ActiveBarMsg::CornerModePicked(CornerMode::Ortho90);
+    let task = app.update(Message::ActiveBar(picked));
+    crate::task_driver::TaskDriver::new()
+        .settle(&mut app, task)
+        .expect("the pick and its save settle");
+    let rule = CornerRule {
+        mode: CornerMode::Ortho90,
+        is_flipped: false,
+    };
+    let interaction = &app.interaction_state;
+    assert_eq!(interaction.board_corner, Some(rule));
+    assert_eq!(interaction.board_corner_saved, Some(rule), "written once");
+    assert_eq!(app.save_board_corner().units(), 0, "nothing more owed");
+
+    // The app's own store holds the pick; the shared test prefs file does
+    // not, so no other test's launch reads it.
+    let store = app
+        .interaction_state
+        .board_corner_store
+        .path()
+        .to_path_buf();
+    assert_ne!(store, crate::fonts::prefs_file_path(), "a store of its own");
+    let shared = std::fs::read(crate::fonts::prefs_file_path()).ok();
+    let shared = shared.and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok());
+    assert_eq!(
+        crate::fonts::read_board_corner_pref_from(shared.as_ref()),
+        None
+    );
+
+    // A launch from that file starts with the picked corner.
+    let json: serde_json::Value = serde_json::from_slice(&std::fs::read(&store).unwrap()).unwrap();
+    let (next, _boot) = crate::app::Signex::new_boxed_from(Some(&json));
+    assert_eq!(next.interaction_state.board_corner_rule(), rule);
+    assert_eq!(next.interaction_state.board_corner_saved, Some(rule));
+    assert_eq!(
+        next.interaction_state.corner_rule,
+        CornerRule::default(),
+        "wires keep their own 90° rule"
+    );
+}
+
+/// #3495: a launch with no saved board corner, or one it cannot read,
+/// routes 45° and leaves the value as it is.
+#[test]
+fn a_missing_or_garbage_board_corner_launches_at_45_degrees() {
+    use signex_types::corner::CornerRule;
+    for raw in [r#"{}"#, r#"{"board_corner_mode": "sideways"}"#] {
+        let json: serde_json::Value = serde_json::from_str(raw).unwrap();
+        let (mut app, _boot) = crate::app::Signex::new_boxed_from(Some(&json));
+        let interaction = &app.interaction_state;
+        assert_eq!(interaction.board_corner, None, "{raw}");
+        assert_eq!(
+            interaction.board_corner_rule(),
+            CornerRule::BOARD_ROUTING_DEFAULT,
+            "{raw}"
+        );
+        assert_eq!(app.save_board_corner().units(), 0, "{raw}: nothing written");
+    }
 }
 
 #[test]

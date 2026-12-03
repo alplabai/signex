@@ -191,7 +191,7 @@ impl Signex {
                 "why" => why.clone()
             )
             .into_string();
-            crate::diagnostics::log_warning(text);
+            crate::diagnostics::log_worded_warning(text);
         }
         (skipped || !open.is_empty() || !loaded.is_empty()).then_some(Followers {
             open,
@@ -319,6 +319,7 @@ impl Signex {
         edits
     }
 
+    /// Kept whole: the reason follows the full sheet path (#3489).
     fn log_project_update(&self, id: signex_i18n::MessageId, path: &Path) {
         let text = t!(
             self.ui_state.i18n,
@@ -326,7 +327,7 @@ impl Signex {
             "path" => path.display().to_string()
         )
         .into_string();
-        crate::diagnostics::log_warning(text);
+        crate::diagnostics::log_worded_warning(text);
     }
 }
 

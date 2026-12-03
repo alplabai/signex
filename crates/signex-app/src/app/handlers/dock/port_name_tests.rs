@@ -25,6 +25,11 @@ fn power_port(uuid: uuid::Uuid, x: f64) -> Symbol {
 
 /// A saved sheet with two power ports and a part, the first port selected.
 fn app() -> (Signex, PathBuf) {
+    app_at(PathBuf::from("port-name.snxsch"))
+}
+
+/// [`app`] with the sheet at `path`.
+fn app_at(path: PathBuf) -> (Signex, PathBuf) {
     let part = Symbol {
         uuid: PART,
         lib_id: "Device:R".into(),
@@ -38,7 +43,6 @@ fn app() -> (Signex, PathBuf) {
         symbols: vec![power_port(PORT, 10.0), power_port(OTHER, 30.0), part],
         ..Default::default()
     };
-    let path = PathBuf::from("port-name.snxsch");
     let (mut app, _task) = Signex::new();
     app.ui_state.first_run_tour_open = false;
     let mut engine = signex_engine::Engine::new(sheet).expect("engine");
@@ -132,6 +136,26 @@ fn a_save_commit_lands_the_typed_name() {
     typing(&mut app, "+5V");
     app.commit_note_drafts_where(&|sheet| sheet == path);
     assert_eq!(name(&app, PORT), "+5V");
+}
+
+/// #3489: a typed name whose port is gone is quoted in Messages whole,
+/// after a long sheet path.
+#[test]
+fn a_name_for_a_gone_port_is_quoted_after_a_long_path() {
+    let long = crate::diagnostics::long_test_dir().join("port-name.snxsch");
+    let (mut app, path) = app_at(long);
+    typing(&mut app, "+5V_ZQ3489");
+    let mut sheet = app.document_state.engines[&path].document().clone();
+    sheet.symbols.retain(|s| s.uuid != PORT);
+    let engine = signex_engine::Engine::new(sheet).expect("engine");
+    app.document_state.engines.insert(path.clone(), engine);
+
+    app.commit_note_drafts_where(&|sheet| sheet == path);
+
+    assert!(crate::diagnostics::said_whole(
+        &path,
+        "was not applied, the port is no longer there. The name was: +5V_ZQ3489"
+    ));
 }
 
 #[test]

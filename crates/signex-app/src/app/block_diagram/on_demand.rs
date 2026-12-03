@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 
 use iced::Task;
-use signex_i18n::{Translatable, ids};
+use signex_i18n::{I18n, Translatable, ids};
 
 use super::io::{DiagramFile, read_diagram_file};
 use super::{BlockDiagramMsg, FileFailure, file_name};
@@ -86,7 +86,7 @@ impl Signex {
         let file = match result {
             Ok(file) => file,
             Err(failure) => {
-                let reason = unread(&path, &failure);
+                let reason = unread(&path, &failure, &self.ui_state.i18n);
                 return self.finish_waiting_command(waiting, &path, move |_| {
                     CommandOutcome::Disabled { reason }
                 });
@@ -111,8 +111,8 @@ impl Signex {
 }
 
 /// Why the file named did not open, for the command's answer.
-fn unread(path: &Path, failure: &FileFailure) -> Translatable {
+pub(super) fn unread(path: &Path, failure: &FileFailure, i18n: &I18n) -> Translatable {
     Translatable::new(ids::BLOCK_DIAGRAM_READ_FOR_COMMAND_FAILED)
         .arg("file", file_name(path))
-        .arg("reason", super::io::failure_text(failure))
+        .arg("reason", super::io::failure_text(failure, i18n))
 }

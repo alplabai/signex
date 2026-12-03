@@ -42,9 +42,8 @@ fn body(description: &str) -> LibSymbol {
     symbol
 }
 
-/// A project of `a.snxsch` (open, placing the old body) and `b.snxsch`.
-fn project() -> (Signex, PathBuf) {
-    let mut app = app_workspace("/p3320", &["a.snxsch", "b.snxsch"]);
+/// A sheet placing `U1` with the old body.
+fn placing_the_old_body() -> SchematicSheet {
     let mut sheet = SchematicSheet::default();
     let key = sheet.embed_body(body("old")).expect("embed");
     sheet.symbols.push(Symbol {
@@ -54,19 +53,66 @@ fn project() -> (Signex, PathBuf) {
         reference: "U1".into(),
         ..Default::default()
     });
-    let path = Path::new("/p3320").join("a.snxsch");
-    open_with(&mut app.document_state, &path, sheet);
+    sheet
+}
+
+/// A project of `a.snxsch` (open, placing the old body) and `b.snxsch`.
+fn project() -> (Signex, PathBuf) {
+    project_in(Path::new("/p3320"))
+}
+
+/// [`project`] in the folder `dir`.
+fn project_in(dir: &Path) -> (Signex, PathBuf) {
+    let mut app = app_workspace(&dir.to_string_lossy(), &["a.snxsch", "b.snxsch"]);
+    let path = dir.join("a.snxsch");
+    open_with(&mut app.document_state, &path, placing_the_old_body());
     (app, path)
 }
 
 fn unreadable_b() -> ClosedRead {
+    unreadable_b_in(Path::new("/p3320"))
+}
+
+fn unreadable_b_in(dir: &Path) -> ClosedRead {
     ClosedRead {
-        unreadable: vec![(
-            Path::new("/p3320").join("b.snxsch"),
-            "permission denied".into(),
-        )],
+        unreadable: vec![(dir.join("b.snxsch"), "permission denied".into())],
         ..Default::default()
     }
+}
+
+/// #3489: a follower left as it was says why after a long sheet path.
+#[test]
+fn an_unreadable_follower_says_why_after_a_long_path() {
+    let dir = crate::diagnostics::long_test_dir();
+    let (app, sheet) = project_in(&dir);
+
+    let followers = app.project_followers(&sheet, &body("new"), &unreadable_b_in(&dir));
+
+    assert!(followers.is_some(), "the Update is the project's");
+    assert!(crate::diagnostics::said_whole(
+        &dir.join("b.snxsch"),
+        "as it was: it could not be read (permission denied)."
+    ));
+}
+
+/// #3489: an open read-only follower is left as it was, said after a long
+/// sheet path.
+#[test]
+fn a_read_only_follower_says_why_after_a_long_path() {
+    let dir = crate::diagnostics::long_test_dir();
+    let (mut app, sheet) = project_in(&dir);
+    let other = dir.join("b.snxsch");
+    let mut newer = placing_the_old_body();
+    newer.unknown.newer_minor_source = Some("snxsch/1.99".into());
+    open_with(&mut app.document_state, &other, newer);
+
+    let followers = app.project_followers(&sheet, &body("new"), &ClosedRead::default());
+
+    assert!(followers.is_some(), "the Update is the project's");
+    assert!(crate::diagnostics::said_whole(
+        &other,
+        "as it was: it is read-only."
+    ));
 }
 
 #[test]
