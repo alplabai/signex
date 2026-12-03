@@ -176,6 +176,10 @@ pub struct UiState {
     /// palette name them (#2495); empty in the Community binary. Set once,
     /// by `Signex::with_extensions`.
     pub extension_commands: crate::keymap::ExtensionCommandNames,
+    /// The names the launch carries (#2958); Community's unless the binary
+    /// launched through `launch::run_with`. Boxed: a pointer of the size
+    /// budget (#2412).
+    pub branding: Box<crate::branding::Branding>,
     /// The shortcuts sheet's filter text and scope, set afresh each time
     /// the sheet opens (#2262).
     pub shortcut_sheet: crate::keyboard_shortcuts_modal::ShortcutSheet,

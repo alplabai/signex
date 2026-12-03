@@ -127,6 +127,25 @@ fn a_dry_run_answers_the_change_list_and_changes_nothing() {
     assert!(app.ui_state.update_pcb.is_none(), "no dialog is left open");
 }
 
+/// #2959: `apply=true` also reports the undo group of its board step, and one
+/// undo of that group puts the value back.
+#[test]
+fn apply_reports_its_group_and_undo_takes_the_run_back() {
+    use crate::app::command::{RequestOutcome, RequestSurface};
+    let tmp = tempfile::tempdir().expect("tmp");
+    let mut app = fixture(tmp.path());
+    let watch = app.watch_run();
+
+    let outcome = run(&mut app, &[&document(tmp.path()), "apply=true"]);
+    let outcome = RequestOutcome::of("update_pcb_from_schematic", outcome);
+    let outcome = app.with_landed_group(outcome, watch, RequestSurface::Headless);
+
+    let group = outcome.undo_group().expect("the update lands in a group");
+    assert_eq!(board_value(&app, tmp.path()), "10k");
+    assert!(app.step_board_undo_group(group, true));
+    assert_eq!(board_value(&app, tmp.path()), "1k", "one undo");
+}
+
 #[test]
 fn apply_answers_what_it_did_as_one_undo_step() {
     let tmp = tempfile::tempdir().expect("tmp");

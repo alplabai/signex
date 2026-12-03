@@ -10,6 +10,9 @@ mod outcome;
 mod provenance;
 #[cfg(test)]
 mod tests;
+mod undo_group;
+#[cfg(test)]
+mod undo_group_tests;
 
 use iced::Task;
 
@@ -98,7 +101,8 @@ impl Signex {
         // Every step the request records carries its command (#3067).
         let origin = self.surface_step_origin(surface);
         let provenance = step_provenance(&command, &args, origin);
-        self.stamped(&provenance, |app| match surface {
+        let watch = self.watch_run();
+        let (outcome, task) = self.stamped(&provenance, |app| match surface {
             RequestSurface::Gui { window } => {
                 let (outcome, task) = app.dispatch_command_reporting(&command, args, window);
                 (RequestOutcome::of(command.as_str(), outcome), task)
@@ -108,7 +112,8 @@ impl Signex {
                 (RequestOutcome::of(command.as_str(), outcome), task)
             }
             RequestSurface::Agent(_) => app.run_agent_request(&command, &args),
-        })
+        });
+        (self.with_landed_group(outcome, watch, surface), task)
     }
 
     /// The agent channel's runner: a window-layout command runs as its menu

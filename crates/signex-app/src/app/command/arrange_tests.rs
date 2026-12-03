@@ -113,6 +113,29 @@ fn the_commands_are_disabled_without_a_drawing_in_the_selection() {
     }
 }
 
+/// #2959: a z-order change reports the undo group it landed in, and one undo
+/// of that group puts the order back.
+#[test]
+fn a_z_order_change_reports_its_group_and_undo_restores_the_order() {
+    let mut app = app_with_drawings();
+    select(&mut app, vec![drawing(3), drawing(1)]);
+    let id = AppCommandId::new("bring_drawings_to_front").unwrap();
+    let watch = app.watch_run();
+
+    let (outcome, _task) = app.run_command_request(
+        RequestSurface::Gui { window: None },
+        CommandRequest::new(id, CommandArgs::none()),
+    );
+    let outcome = app.with_landed_group(outcome, watch, RequestSurface::Headless);
+
+    let group = outcome.undo_group().expect("a z-order change has a group");
+    assert_eq!(order(&app), [2, 4, 1, 3]);
+    let engine = app.document_state.active_engine().unwrap();
+    assert_eq!(engine.next_undo_group(), Some(group));
+    app.handle_undo_requested();
+    assert_eq!(order(&app), [1, 2, 3, 4]);
+}
+
 #[test]
 fn bring_to_front_reorders_the_selected_drawings_and_undo_restores() {
     let mut app = app_with_drawings();

@@ -28,7 +28,7 @@ pub use crate::app::agent::{
     is_agent_window_command, journal as agent_journal, messages_since, names_document_on_channel,
     outcome_verdict,
 };
-pub use crate::app::command::queries::is_query;
+pub use crate::app::command::queries::{is_check, is_query};
 pub use crate::app::command::{
     CommandArgs, CommandOutcome, CommandRequest, EditSpec, MAX_EDITS, OperandError, OperandValue,
     RefusalCause, RequestOutcome, RequestSurface, edit_list_text, edit_refusal, operand_text,
@@ -36,6 +36,7 @@ pub use crate::app::command::{
 };
 pub use crate::app::document_ids::DocumentTarget;
 use crate::app::{Message, Signex};
+pub use crate::command::catalog::{CommandMetadata, metadata_for_str};
 use crate::io_ports::{HeadlessAnswers, Picker};
 use crate::keymap::AppCommandId;
 

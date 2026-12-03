@@ -5,9 +5,10 @@
 
 use std::sync::Arc;
 
-use signex_engine::{StepMark, StepProvenance};
+use signex_engine::{StepMark, StepProvenance, UndoGroupId};
 
 use super::DocumentState;
+use crate::app::core::undo_groups::{UndoGroupKind, UndoGroupSheets};
 
 impl DocumentState {
     /// Give `provenance` to the steps recorded after `mark` in every undo
@@ -56,5 +57,33 @@ impl DocumentState {
         for history in self.general_history.values_mut() {
             history.close_run();
         }
+    }
+
+    /// Put the plain steps every sheet and board recorded after `mark` into
+    /// one new command group and record which of them hold it (#2959). `None`
+    /// (no id spent) when none recorded a step. The app side, which decides
+    /// when a run's steps are grouped, is `crate::app::command::request::undo_group`.
+    pub(crate) fn group_steps_after(&mut self, mark: StepMark) -> Option<UndoGroupId> {
+        let group = UndoGroupId::new(self.next_undo_group);
+        let mut sheets = UndoGroupSheets {
+            kind: UndoGroupKind::Command,
+            ..UndoGroupSheets::default()
+        };
+        for (path, engine) in &mut self.engines {
+            if engine.group_steps_after(mark, group) > 0 {
+                sheets.live.push(path.clone());
+            }
+        }
+        for (path, board) in &mut self.boards {
+            if board.group_steps_after(mark, group) > 0 {
+                sheets.boards.push(path.clone());
+            }
+        }
+        if sheets.live.is_empty() && sheets.boards.is_empty() {
+            return None;
+        }
+        self.next_undo_group += 1;
+        self.record_undo_group(group, sheets);
+        Some(group)
     }
 }

@@ -259,3 +259,45 @@ fn name_plain_is_the_plain_text_as_a_localized_name() {
         en.message_plain(crate::menu_ids::CTX_TAB_CLOSE, args)
     );
 }
+
+/// #2958: the launch's product name replaces `-brand-name`, so the window
+/// title, the app menu and the quit dialog name it, in the active locale and
+/// in the fallback.
+#[test]
+fn the_product_name_overrides_the_brand_term_everywhere_it_is_named() {
+    let args: &[(&str, Arg)] = &[("version", "1.0".into()), ("count", 0_usize.into())];
+    let plain = i18n("en-US");
+    assert_eq!(
+        plain.message_plain(ids::CHROME_WINDOW_TITLE, args),
+        "Signex 1.0"
+    );
+
+    let acme = i18n("en-US").with_brand_name("Acme EDA");
+    assert_eq!(
+        acme.message_plain(ids::CHROME_WINDOW_TITLE, args),
+        "Acme EDA 1.0"
+    );
+    assert_eq!(
+        acme.message_plain(crate::menu_ids::MENU_APP_TITLE, &[]),
+        "Acme EDA"
+    );
+    assert_eq!(
+        acme.message_plain(ids::DIALOG_TITLE_QUIT, &[]),
+        "Quit Acme EDA"
+    );
+
+    // The pseudolocale renders the same term through its own bundle.
+    let xa = i18n("en-XA").with_brand_name("Acme EDA");
+    let shown = xa.message_plain(ids::DIALOG_TITLE_QUIT, &[]);
+    assert!(
+        shown.starts_with('[') && !shown.contains("Signex"),
+        "{shown}"
+    );
+
+    // A name with Fluent syntax in it is text, not syntax.
+    let odd = i18n("en-US").with_brand_name("{ $x } \"q\"");
+    assert_eq!(
+        odd.message_plain(ids::DIALOG_TITLE_QUIT, &[]),
+        "Quit { $x } \"q\""
+    );
+}

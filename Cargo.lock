@@ -6571,6 +6571,7 @@ dependencies = [
  "num-traits",
  "pcb-geom",
  "reqwest",
+ "resvg 0.48.1",
  "rfd",
  "same-file",
  "serde",

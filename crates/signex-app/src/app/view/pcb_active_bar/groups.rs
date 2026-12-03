@@ -26,6 +26,8 @@ pub(super) struct GroupState<'a> {
     pub last: &'a PcbBarLastTools,
     /// The tool armed on the board in view.
     pub armed: Option<BoardPlaceTool>,
+    /// The installed extensions, whose rows count toward a dropdown.
+    pub extensions: &'a crate::extension::ExtensionHost,
 }
 
 impl GroupState<'_> {
@@ -59,7 +61,9 @@ pub(super) fn group_button(
         });
     };
     let menu = PcbBarMenu::Group(group);
-    let has_menu = group.rows().len() > 1;
+    // Extension rows end the dropdown too, so a one-row group gets one.
+    let rows = group.rows().len() + state.extensions.active_bar_rows_of(group).count();
+    let has_menu = rows > 1;
     let toggle = || bar_message(PcbBarMsg::MenuToggled(menu));
     ActiveBarItem::Button(ActiveBarButton {
         icon,
