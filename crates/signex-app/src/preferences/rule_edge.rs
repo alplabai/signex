@@ -30,7 +30,7 @@ pub(super) fn ruled<'a, M: 'a>(
         edge,
         color,
     }
-    .boxed()
+    ._boxed()
 }
 
 struct Ruled<'a, M> {
