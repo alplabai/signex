@@ -115,7 +115,9 @@ pub(super) fn segment<'a>(
 }
 
 /// The segment's look: no fill, the hover fill while hovered or pressed.
-fn segment_style(tokens: &ThemeTokens) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+fn segment_style(
+    tokens: &ThemeTokens,
+) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     let (hover, ink) = (ti(tokens.hover), ti(tokens.text));
     move |_, status| button::Style {
         background: match status {
@@ -210,10 +212,10 @@ fn caption<'a>(i18n: &I18n, tokens: &ThemeTokens, has_counts: bool) -> Element<'
         );
     }
     container(line.align_y(iced::Alignment::Center))
-    .padding(popup_caption_padding())
-    .height(popup_caption_height())
-    .width(Length::Fill)
-    .boxed()
+        .padding(popup_caption_padding())
+        .height(popup_caption_height())
+        .width(Length::Fill)
+        .boxed()
 }
 
 /// One variant: the check when it is the active one, its name, then how

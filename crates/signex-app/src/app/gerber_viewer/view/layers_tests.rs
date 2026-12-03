@@ -24,13 +24,10 @@ fn copper(function: &str) -> String {
 }
 
 fn opened() -> OpenPackage {
-    let files: Vec<ReadFile> = [
-        ("b-L1.gbr", "Copper,L1,Top"),
-        ("b-L2.gbr", "Copper,L2,Bot"),
-    ]
-    .iter()
-    .map(|(name, function)| read_file(name, copper(function).as_bytes()))
-    .collect();
+    let files: Vec<ReadFile> = [("b-L1.gbr", "Copper,L1,Top"), ("b-L2.gbr", "Copper,L2,Bot")]
+        .iter()
+        .map(|(name, function)| read_file(name, copper(function).as_bytes()))
+        .collect();
     let package: Arc<Package> = Arc::new(assemble(files));
     OpenPackage::new(package, vec![PathBuf::from("b")])
 }
@@ -51,7 +48,10 @@ fn a_layer_row_is_one_line_in_both_themes() {
         let (first, second) = (find(&texts, "b-L1.gbr"), find(&texts, "b-L2.gbr"));
         let stride = (second.bounds.center_y() - first.bounds.center_y()).abs();
         let one_line = TS.dense * LINE_HEIGHT + 4.0 * crate::styles::Spacing::DEFAULT.xs;
-        assert!(stride < one_line + TS.caption * LINE_HEIGHT / 2.0, "{id:?}: {stride}");
+        assert!(
+            stride < one_line + TS.caption * LINE_HEIGHT / 2.0,
+            "{id:?}: {stride}"
+        );
     }
 }
 

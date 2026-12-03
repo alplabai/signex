@@ -520,15 +520,22 @@ mod tests {
         use crate::panels::{DocGridField, DocGridMsg};
         let (mut app, _window) = app_with_window();
         app.ui_state.unit = signex_types::coord::Unit::Mm;
-        let doc_grid = |msg| grid_popover_message(GridPopoverEvent::SettingChanged(PanelMsg::DocGrid(msg)));
+        let doc_grid =
+            |msg| grid_popover_message(GridPopoverEvent::SettingChanged(PanelMsg::DocGrid(msg)));
         let _ = app.update(doc_grid(DocGridMsg::DraftChanged(
             DocGridField::Snap,
             "abc".into(),
         )));
         let before = app.ui_state.grid_size_mm;
         let _ = app.update(doc_grid(DocGridMsg::DraftSubmitted(DocGridField::Snap)));
-        assert_eq!(app.ui_state.grid_size_mm, before, "a refused pitch changes nothing");
-        assert_eq!(app.document_view.panel_ctx.snap_grid_draft.as_deref(), Some("abc"));
+        assert_eq!(
+            app.ui_state.grid_size_mm, before,
+            "a refused pitch changes nothing"
+        );
+        assert_eq!(
+            app.document_view.panel_ctx.snap_grid_draft.as_deref(),
+            Some("abc")
+        );
 
         let _ = app.update(doc_grid(DocGridMsg::DraftChanged(
             DocGridField::Snap,

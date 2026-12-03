@@ -12,9 +12,9 @@ mod modal_ids;
 mod notebook_escape;
 mod open_overlays;
 
-mod menu_rungs;
 #[cfg(test)]
 mod kit_modal_tests;
+mod menu_rungs;
 #[cfg(test)]
 mod tests;
 

@@ -269,10 +269,10 @@ pub(super) fn page<'a>(
         (Length::Fill, Length::Fill)
     };
     let list = container(crate::kit::pane_scroll(&ctx.tokens, list).height(scroll_h))
-    .width(Length::Fill)
-    .height(box_h)
-    .clip(true)
-    .boxed();
+        .width(Length::Fill)
+        .height(box_h)
+        .clip(true)
+        .boxed();
     let mut page: Column<Element<'a, PanelMsg>> =
         Column::new().width(Length::Fill).height(Length::Fill);
     for part in head {
@@ -350,9 +350,7 @@ pub(super) fn compact_nets<'a>(
             .width(Length::Fill)
     ]
     .width(Length::Fill);
-    let shown = ctx
-        .pcb_panel
-        .shown(summary, board_classes(ctx), &ctx.i18n);
+    let shown = ctx.pcb_panel.shown(summary, board_classes(ctx), &ctx.i18n);
     if shown.is_empty() {
         let id = if summary.nets.is_empty() {
             ids::PANELS_PCB_NETS_EMPTY

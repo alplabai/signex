@@ -40,7 +40,7 @@ pub fn horizontal(x: f32) -> Padding {
 }
 
 /// Padding of a dialog body.
-pub fn dialog()-> Padding {
+pub fn dialog() -> Padding {
     Padding::new(SP.xl)
 }
 

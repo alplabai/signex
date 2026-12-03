@@ -534,7 +534,10 @@ pub(crate) fn view<'a>(
         card = card.push(match section.pitch {
             Some(pitch) => {
                 let draft = drafts.of(pitch.kind);
-                header.view(style(), pitch_row(pitch, s.unit, draft, hover, tokens, i18n))
+                header.view(
+                    style(),
+                    pitch_row(pitch, s.unit, draft, hover, tokens, i18n),
+                )
             }
             None if hotspot_key.is_empty() => header.view(style(), Space::new().boxed()),
             None => row![
@@ -698,7 +701,10 @@ mod tests {
     /// a draft the snap limits refuse is marked.
     #[test]
     fn the_pitch_field_shows_the_setting_or_the_draft() {
-        assert_eq!(pitch_shown(2.54, None, Unit::Mm), ("2.54".to_owned(), false));
+        assert_eq!(
+            pitch_shown(2.54, None, Unit::Mm),
+            ("2.54".to_owned(), false)
+        );
         assert_eq!(pitch_shown(1.27, None, Unit::Mil), ("50".to_owned(), false));
         assert_eq!(
             pitch_shown(2.54, Some("1.5"), Unit::Mm),

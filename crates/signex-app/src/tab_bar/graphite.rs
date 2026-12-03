@@ -81,11 +81,7 @@ pub(super) fn kind_icon(kind: &TabKind) -> Option<&'static [u8]> {
 }
 
 /// A `side` px glyph tinted `ink`: the one place the tab strip tints an icon.
-pub(super) fn glyph<M: 'static>(
-    handle: svg::Handle,
-    side: f32,
-    ink: Color,
-) -> Element<'static, M> {
+pub(super) fn glyph<M: 'static>(handle: svg::Handle, side: f32, ink: Color) -> Element<'static, M> {
     svg(handle)
         .width(side)
         .height(side)
@@ -98,11 +94,7 @@ pub(super) fn glyph<M: 'static>(
 
 /// The kind mark of a tab: its glyph where it has one, else the mono code,
 /// both in `ink`.
-fn kind_mark(
-    kind: &TabKind,
-    ink: Color,
-    i18n: &signex_i18n::I18n,
-) -> Element<'static, TabMessage> {
+fn kind_mark(kind: &TabKind, ink: Color, i18n: &signex_i18n::I18n) -> Element<'static, TabMessage> {
     match kind_icon(kind) {
         Some(bytes) => glyph(svg::Handle::from_memory(bytes), KIND_GLYPH, ink),
         None => text(signex_i18n::t!(i18n, kind_glyph(kind)))

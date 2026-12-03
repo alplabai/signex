@@ -204,9 +204,12 @@ fn toolbar<'a>(ctx: &'a PanelContext, view: &BoardNetClassView) -> Element<'a, P
         });
     let add = button(
         container(
-            row![plus, text(t!(i18n, ids::BOARD_NET_CLASSES_ADD)).size(TS.caption)]
-                .spacing(crate::kit::metrics::BUTTON_GAP)
-                .align_y(iced::Alignment::Center),
+            row![
+                plus,
+                text(t!(i18n, ids::BOARD_NET_CLASSES_ADD)).size(TS.caption)
+            ]
+            .spacing(crate::kit::metrics::BUTTON_GAP)
+            .align_y(iced::Alignment::Center),
         )
         .height(Length::Fill)
         .align_y(iced::alignment::Vertical::Center),
@@ -225,7 +228,13 @@ fn toolbar<'a>(ctx: &'a PanelContext, view: &BoardNetClassView) -> Element<'a, P
     };
     let step = |up: bool| {
         selected
-            .filter(|(_, at)| if up { *at > 0 } else { *at + 1 < view.classes.len() })
+            .filter(|(_, at)| {
+                if up {
+                    *at > 0
+                } else {
+                    *at + 1 < view.classes.len()
+                }
+            })
             .map(|(name, _)| BoardNetClassMsg::MoveRequested {
                 class: name.to_owned(),
                 up,

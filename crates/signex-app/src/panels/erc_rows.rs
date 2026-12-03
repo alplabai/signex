@@ -60,9 +60,10 @@ pub(super) fn group<'a>(ctx: &'a PanelContext, group: ErcGroup<'a>) -> Element<'
 
 /// The sheet's name as the mockup writes it, without the extension.
 fn sheet_label(v: &ErcDiagnosticEntry) -> String {
-    v.sheet_path
-        .file_stem()
-        .map_or_else(|| v.sheet_name.clone(), |s| s.to_string_lossy().into_owned())
+    v.sheet_path.file_stem().map_or_else(
+        || v.sheet_name.clone(),
+        |s| s.to_string_lossy().into_owned(),
+    )
 }
 
 /// Where a finding is, on one line: the sheet's name and the point.

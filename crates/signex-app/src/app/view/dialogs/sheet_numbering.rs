@@ -552,7 +552,10 @@ mod tests {
                     ruled_row(index, numbered, fill, &en, &tokens),
                     iced::Size::new(TS.body * 60.0, 200.0),
                 );
-                assert!((size.height - 26.0).abs() < 0.5, "{id:?} row {index}: {size:?}");
+                assert!(
+                    (size.height - 26.0).abs() < 0.5,
+                    "{id:?} row {index}: {size:?}"
+                );
             }
         }
     }

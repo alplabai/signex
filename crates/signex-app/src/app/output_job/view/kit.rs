@@ -96,7 +96,13 @@ pub(super) fn primary<'a>(
     words: impl Into<Label<'a>>,
     msg: Option<Message>,
 ) -> Element<'a, Message> {
-    crate::kit::glyph_button(tokens, crate::kit::GlyphButtonKind::Primary, None, words, msg)
+    crate::kit::glyph_button(
+        tokens,
+        crate::kit::GlyphButtonKind::Primary,
+        None,
+        words,
+        msg,
+    )
 }
 
 /// A segmented choice: one button a choice, the picked one in the primary

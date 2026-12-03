@@ -205,8 +205,7 @@ mod tests {
         for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
             let tokens = theme_tokens(id);
             let banner = placement_paused_banner(&tokens, i18n);
-            let texts =
-                crate::layout_probe::lay_out_texts(banner, iced::Size::new(900.0, 200.0));
+            let texts = crate::layout_probe::lay_out_texts(banner, iced::Size::new(900.0, 200.0));
             let at = |s: &str| {
                 texts
                     .iter()

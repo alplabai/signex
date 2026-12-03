@@ -215,15 +215,18 @@ impl Signex {
         // button (mockup row 111).
         let zoom_msg = |by: f32| Some(Message::PrintPreview(PrintPreviewMsg::Zoom(by)));
         bar = bar
-            .push(step(crate::icons::static_glyph(MINUS_GLYPH), zoom_msg(-1.0)))
+            .push(step(
+                crate::icons::static_glyph(MINUS_GLYPH),
+                zoom_msg(-1.0),
+            ))
             .push(
                 text(signex_i18n::UserText::new(format!(
                     "{:.0}%",
                     f64::from(preview.zoom) * 100.0
                 )))
-                    .size(TS.body)
-                    .color(look.ink)
-                    .boxed(),
+                .size(TS.body)
+                .color(look.ink)
+                .boxed(),
             )
             .push(step(crate::icons::icon_plus(theme), zoom_msg(1.0)))
             .push(step(

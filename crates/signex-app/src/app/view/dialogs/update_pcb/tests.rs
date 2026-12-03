@@ -390,7 +390,8 @@ fn the_problems_cross_probe_is_a_drawn_glyph_that_still_probes() {
         );
         // Mockup row 81: the title, with its context on a line under it.
         let why = EcoBlock::MissingFootprint(FootprintResolveError::NoFootprint);
-        let words = |s: signex_i18n::Localized| s.into_string().replace(['\u{2068}', '\u{2069}'], "");
+        let words =
+            |s: signex_i18n::Localized| s.into_string().replace(['\u{2068}', '\u{2069}'], "");
         let title = words(super::texts::problem(&i18n, &why));
         let context = words(super::texts::blocked(&i18n, &why));
         let at = |s: &str| {
@@ -400,7 +401,10 @@ fn the_problems_cross_probe_is_a_drawn_glyph_that_still_probes() {
                 .bounds
         };
         let (title, context) = (at(&title), at(&context));
-        assert!(context.y > title.y, "{id:?}: the context is under the title");
+        assert!(
+            context.y > title.y,
+            "{id:?}: the context is under the title"
+        );
         assert!((context.x - title.x).abs() < 1.0, "{id:?}: same left edge");
         let points: Vec<iced::Point> = (0..160)
             .step_by(4)
@@ -629,9 +633,8 @@ fn a_back_annotate_rename_draws_the_new_designator_in_the_accent() {
             window,
         );
         let [ar, ag, ab, _] = accent.into_rgba8();
-        let near = |p: &[u8]| {
-            p[0].abs_diff(ar) < 40 && p[1].abs_diff(ag) < 40 && p[2].abs_diff(ab) < 40
-        };
+        let near =
+            |p: &[u8]| p[0].abs_diff(ar) < 40 && p[1].abs_diff(ag) < 40 && p[2].abs_diff(ab) < 40;
         assert!(
             pixels.chunks(4).any(near),
             "{id:?}: no accent pixel in the rename row"

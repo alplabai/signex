@@ -152,8 +152,7 @@ fn table<'a>(ctx: &'a PanelContext, view: &'a ObjectListView) -> Element<'a, Pan
     )
     .width(Length::Fill)
     .style(crate::styles::toolbar_strip(&ctx.tokens));
-    let mut list: Column<Element<'a, PanelMsg>> =
-        column![heading, rule(ctx)].width(Length::Fill);
+    let mut list: Column<Element<'a, PanelMsg>> = column![heading, rule(ctx)].width(Length::Fill);
     if view.reading {
         list = list.push(note(t!(i18n, ids::PANELS_OBJECT_LIST_READING), muted));
     }

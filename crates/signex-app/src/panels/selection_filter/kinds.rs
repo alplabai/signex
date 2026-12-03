@@ -202,9 +202,9 @@ pub(super) fn toggle_row<'a, K: FilterKind>(
         right: FILTER_TOGGLE_PAD_X,
         ..Padding::ZERO
     })
-        .on_press_maybe(live.then_some(msg))
-        .style(face_style(tokens, on, live, line))
-        .boxed();
+    .on_press_maybe(live.then_some(msg))
+    .style(face_style(tokens, on, live, line))
+    .boxed();
     let row = match dashed {
         Some(outline) => dashed_frame(face, outline),
         None => face,

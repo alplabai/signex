@@ -15,10 +15,10 @@ pub use rule_list_filter::RuleListFilter;
 
 use std::sync::Arc;
 
+use super::setting_row::{self, PAGE_PAD, PAGE_PAD_TOP};
 use super::*;
 use iced::widget::{Widget, column, container, row};
 use iced::{Element, Length, Padding};
-use super::setting_row::{self, PAGE_PAD, PAGE_PAD_TOP};
 use signex_i18n::{I18n, ids, t};
 use signex_widgets::{raw, text};
 

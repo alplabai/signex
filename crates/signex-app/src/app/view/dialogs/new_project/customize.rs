@@ -56,10 +56,10 @@ pub(super) fn section<'a>(
         );
     }
     let header = button(line)
-    .padding([SP.l, SP.l])
-    .width(Length::Fill)
-    .on_press(NewProjectMsg::CustomizeToggled)
-    .style(crate::styles::ghost_button(tokens));
+        .padding([SP.l, SP.l])
+        .width(Length::Fill)
+        .on_press(NewProjectMsg::CustomizeToggled)
+        .style(crate::styles::ghost_button(tokens));
     let mut body = column![header];
     if state.customize_open {
         let divider = || {

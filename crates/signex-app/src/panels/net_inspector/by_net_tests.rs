@@ -85,7 +85,10 @@ fn the_heading_lines_up_with_the_names_and_the_pin_counts() {
         assert!((head.x - name.x).abs() < 0.5, "{id:?} {head:?} {name:?}");
         let (head, count) = (at("PINS"), at("2"));
         let (head_end, count_end) = (head.x + head.width, count.x + count.width);
-        assert!((head_end - count_end).abs() < 1.5, "{id:?} {head:?} {count:?}");
+        assert!(
+            (head_end - count_end).abs() < 1.5,
+            "{id:?} {head:?} {count:?}"
+        );
     }
 }
 

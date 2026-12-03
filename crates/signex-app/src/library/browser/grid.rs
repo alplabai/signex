@@ -104,8 +104,8 @@ pub(super) fn view_grid<'a>(
                                 ids::LIBRARY_BROWSER_LIFECYCLE
                             )))
                             .size(BROWSER_HEADER_SIZE)
-                                .wrapping(iced::widget::text::Wrapping::None)
-                                .color(header_ink),
+                            .wrapping(iced::widget::text::Wrapping::None)
+                            .color(header_ink),
                         )
                         .padding([SP.s, layout::CELL_PAD_X])
                         .width(Length::Fixed(slot.width()))

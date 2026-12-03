@@ -243,15 +243,13 @@ fn right_segment<'a>(
     i18n: &I18n,
 ) -> Option<Element<'a, LibraryMessage>> {
     match segment {
-        Segment::Prefixes(unit) => {
-            prefix_menu(
-                row.menu(Some(unit), i18n),
-                prefix,
-                row.on_prefix(),
-                tokens,
-                i18n,
-            )
-        }
+        Segment::Prefixes(unit) => prefix_menu(
+            row.menu(Some(unit), i18n),
+            prefix,
+            row.on_prefix(),
+            tokens,
+            i18n,
+        ),
         Segment::Menu(selected) => Some(measurement_menu(
             row.menu(selected, i18n),
             prefix,

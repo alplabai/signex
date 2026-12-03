@@ -21,9 +21,8 @@ const TS: TypeScale = TypeScale::DEFAULT;
 
 /// The height of the footer row: the hairline, the padding and a button.
 /// Window sizing reads this, so the two cannot drift apart.
-pub const HEIGHT: f32 = super::metrics::DIVIDER_THICKNESS
-    + 2.0 * SP.m
-    + super::metrics::BUTTON_HEIGHT;
+pub const HEIGHT: f32 =
+    super::metrics::DIVIDER_THICKNESS + 2.0 * SP.m + super::metrics::BUTTON_HEIGHT;
 
 /// What an action is, which fixes its side, its place and its look.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -223,11 +222,7 @@ mod tests {
             let names: Vec<_> = right.iter().map(|a| a.label.as_str().to_owned()).collect();
             assert_eq!(names, ["Cancel", "Reset"], "{id:?}");
             let at = look(&t, FooterKind::DangerPrimary)(&Theme::Dark, Status::Active);
-            assert_eq!(
-                at.background,
-                Some(Background::Color(r.err_soft)),
-                "{id:?}"
-            );
+            assert_eq!(at.background, Some(Background::Color(r.err_soft)), "{id:?}");
         }
     }
 
@@ -250,7 +245,10 @@ mod tests {
                 dialog_footer(&t, vec![with], None),
                 iced::Size::new(400.0, 200.0),
             );
-            assert!((plain.height - footer_height()).abs() < 0.5, "{id:?} {plain:?}");
+            assert!(
+                (plain.height - footer_height()).abs() < 0.5,
+                "{id:?} {plain:?}"
+            );
             assert_eq!(plain.height, iconed.height, "{id:?}");
         }
     }
@@ -304,7 +302,11 @@ mod tests {
                 dialog_footer(&t, actions(), None),
                 iced::Size::new(700.0, 400.0),
             );
-            assert!((size.height - HEIGHT).abs() < 0.5, "{id:?}: {}", size.height);
+            assert!(
+                (size.height - HEIGHT).abs() < 0.5,
+                "{id:?}: {}",
+                size.height
+            );
         }
     }
 

@@ -18,7 +18,11 @@ fn the_hint_cards_have_a_dashed_line_strong_edge() {
         let outline = empty::hint_outline(&t);
         assert_eq!(outline.color, resolve(&t).line_strong, "{id:?}");
         assert_eq!(outline.width, crate::styles::HAIRLINE, "{id:?}");
-        assert_eq!(outline.radius, crate::styles::Radii::GRAPHITE.card, "{id:?}");
+        assert_eq!(
+            outline.radius,
+            crate::styles::Radii::GRAPHITE.card,
+            "{id:?}"
+        );
         assert!(outline.dash.iter().all(|d| *d > 0.0), "{id:?}: not dashed");
     }
 }
@@ -50,7 +54,10 @@ fn the_unsaved_dot_is_a_seven_px_accent_dot() {
         }
         assert!(x0 != usize::MAX, "{id:?}: no accent dot drawn");
         let (dx, dy) = (x1 - x0 + 1, y1 - y0 + 1);
-        assert!((5..=7).contains(&dx) && (5..=7).contains(&dy), "{id:?}: {dx}x{dy}");
+        assert!(
+            (5..=7).contains(&dx) && (5..=7).contains(&dy),
+            "{id:?}: {dx}x{dy}"
+        );
     }
 }
 

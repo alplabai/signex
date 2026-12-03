@@ -50,11 +50,7 @@ fn table<'a>(ctx: &'a PanelContext, view: &'a BoardNetView) -> Element<'a, Panel
             0.0,
             &[
                 (ids::PANELS_NET_INSPECTOR_COLUMN_NET, Length::Fill, LEFT),
-                (
-                    ids::BOARD_NETS_COLUMN_LENGTH,
-                    Length::Fixed(LENGTH_W),
-                    LEFT
-                ),
+                (ids::BOARD_NETS_COLUMN_LENGTH, Length::Fixed(LENGTH_W), LEFT),
                 (ids::BOARD_NETS_COLUMN_VIAS, Length::Fixed(PINS_W), LEFT),
                 (ids::BOARD_NETS_COLUMN_PADS, Length::Fixed(PINS_W), LEFT),
                 (ids::BOARD_NETS_COLUMN_STATE, Length::Fixed(STATE_W), LEFT),

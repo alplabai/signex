@@ -112,7 +112,10 @@ fn the_heading_lines_up_with_the_rows_inside_the_frame() {
         let (head, cell) = (at("NAME"), at("VOUT_3V3"));
         assert!((head.x - cell.x).abs() < 0.5, "{id:?} {head:?} {cell:?}");
         let margin = crate::kit::metrics::TABLE_FRAME_MARGIN_LEFT;
-        assert!(head.x >= margin, "{id:?}: inside the frame margin: {head:?}");
+        assert!(
+            head.x >= margin,
+            "{id:?}: inside the frame margin: {head:?}"
+        );
     }
 }
 

@@ -78,9 +78,7 @@ pub(crate) fn tab_label(
 ) -> String {
     let page_title = page_tab::tab_title(&tab.kind, projects, i18n);
     super::ellipsize_title(
-        page_title
-            .as_deref()
-            .unwrap_or_else(|| display_name(tab)),
+        page_title.as_deref().unwrap_or_else(|| display_name(tab)),
         super::MAX_TAB_TITLE_CHARS,
     )
 }
@@ -88,7 +86,10 @@ pub(crate) fn tab_label(
 /// The name a tab carries: a schematic or board tab shows its file name with
 /// the extension (`power.snxsch`), every other tab its title.
 pub(crate) fn display_name(tab: &TabInfo) -> &str {
-    let names_document = matches!(tab.kind, crate::app::TabKind::Schematic | crate::app::TabKind::Pcb);
+    let names_document = matches!(
+        tab.kind,
+        crate::app::TabKind::Schematic | crate::app::TabKind::Pcb
+    );
     names_document
         .then(|| super::tab_file_path(tab))
         .flatten()
@@ -194,11 +195,8 @@ pub(super) fn overflow_button(
 ) -> Element<'static, TabMessage> {
     let ink = resolve(tokens).ink3;
     let (hover, line) = (ti(tokens.hover), ti(tokens.border));
-    let chevron = graphite::glyph::<TabMessage>(
-        crate::icons::icon_chrome_chevron_down(theme),
-        CHEVRON,
-        ink,
-    );
+    let chevron =
+        graphite::glyph::<TabMessage>(crate::icons::icon_chrome_chevron_down(theme), CHEVRON, ink);
     let content = row![
         text(button_label(count, i18n))
             .size(TS.caption)

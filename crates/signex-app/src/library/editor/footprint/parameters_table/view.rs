@@ -995,7 +995,10 @@ mod value_cell_tests {
             let texts = crate::layout_probe::lay_out_texts(bar, iced::Size::new(600.0, 100.0));
             let close_at = crate::layout_probe::find(&texts, &close).bounds;
             let title_at = crate::layout_probe::find(&texts, &title).bounds;
-            assert!(close_at.x > 400.0, "{theme:?}: Close at the right: {close_at:?}");
+            assert!(
+                close_at.x > 400.0,
+                "{theme:?}: Close at the right: {close_at:?}"
+            );
             assert!(title_at.x < 50.0, "{theme:?}: {title_at:?}");
         }
     }

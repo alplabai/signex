@@ -18,8 +18,8 @@ use super::{Parts, SP, TS, out, subtitle};
 use crate::app::Message;
 use crate::app::NotebookPdfMsg as M;
 use crate::app::notebook_pdf::{IncludeFlag, NotebookPdfDialog, PageChoice, Stage};
-use crate::panels::form_look::text_input_style;
 use crate::kit::FooterKind;
+use crate::panels::form_look::text_input_style;
 use crate::styles::{DialogButtonKind, PillTone, dialog_button};
 
 /// The catalog name of an annotation kind, as the Annotations panel shows

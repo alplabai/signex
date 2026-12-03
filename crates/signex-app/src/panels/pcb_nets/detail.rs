@@ -179,7 +179,12 @@ fn tracks<'a>(ctx: &'a PanelContext, net: &'a PcbNetRow) -> Column<Element<'a, P
     for layer in &net.layers {
         let count = t!(i18n, ids::PANELS_PCB_NETS_DETAIL_TRACK_COUNT, "count" => layer.tracks);
         let name = layer_text(i18n, &copper, &layer.layer);
-        col = col.push(track_line(ctx, name, count.into(), mm(i18n, layer.length_mm)));
+        col = col.push(track_line(
+            ctx,
+            name,
+            count.into(),
+            mm(i18n, layer.length_mm),
+        ));
     }
     let vias = t!(i18n, ids::PANELS_PCB_NETS_NODES, "count" => net.vias);
     col.push(line(
@@ -283,26 +288,29 @@ pub(super) fn pair<'a>(ctx: &'a PanelContext, pair: &'a PcbDiffPairRow) -> Eleme
     );
     let skew =
         t!(i18n, ids::PANELS_PCB_NETS_DETAIL_MM, "length" => format!("{:.2}", pair.skew_mm()));
-    scrolled(ctx, column![
-        caption(ctx, UserText::new(pair.name.clone()).into()),
-        line(
-            ctx,
-            label(ids::PANELS_PCB_PAIRS_DETAIL_POSITIVE),
-            net(&pair.positive)
-        ),
-        line(
-            ctx,
-            label(ids::PANELS_PCB_PAIRS_DETAIL_NEGATIVE),
-            net(&pair.negative)
-        ),
-        gap_width(ctx, class),
-        line(
-            ctx,
-            label(ids::PANELS_PCB_PAIRS_DETAIL_ROUTED),
-            routed.into()
-        ),
-        line(ctx, label(ids::PANELS_PCB_PAIRS_DETAIL_SKEW), skew.into()),
-    ])
+    scrolled(
+        ctx,
+        column![
+            caption(ctx, UserText::new(pair.name.clone()).into()),
+            line(
+                ctx,
+                label(ids::PANELS_PCB_PAIRS_DETAIL_POSITIVE),
+                net(&pair.positive)
+            ),
+            line(
+                ctx,
+                label(ids::PANELS_PCB_PAIRS_DETAIL_NEGATIVE),
+                net(&pair.negative)
+            ),
+            gap_width(ctx, class),
+            line(
+                ctx,
+                label(ids::PANELS_PCB_PAIRS_DETAIL_ROUTED),
+                routed.into()
+            ),
+            line(ctx, label(ids::PANELS_PCB_PAIRS_DETAIL_SKEW), skew.into()),
+        ],
+    )
 }
 
 /// `value mm`, for a value already formatted.

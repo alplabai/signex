@@ -92,7 +92,10 @@ mod tests {
                 for icon in [None, Some(glyph.clone())] {
                     let b = glyph_button(&t, kind, icon, UserText::new("Run"), Some(()));
                     let size = root_size(b, iced::Size::new(300.0, 100.0));
-                    assert!((size.height - height).abs() < 0.5, "{id:?} {kind:?} {size:?}");
+                    assert!(
+                        (size.height - height).abs() < 0.5,
+                        "{id:?} {kind:?} {size:?}"
+                    );
                 }
             }
         }

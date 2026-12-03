@@ -122,7 +122,10 @@ mod tests {
             let end = |s: &crate::layout_probe::LaidOutScroll, block_w: f32| {
                 s.bounds.width - (s.content.width - block_w)
             };
-            assert!((end(&plain, WIDE) - WINDOW.width).abs() < 0.5, "{id:?} {plain:?}");
+            assert!(
+                (end(&plain, WIDE) - WINDOW.width).abs() < 0.5,
+                "{id:?} {plain:?}"
+            );
             let limit = pane.bounds.width - bar_clearance() + 0.5;
             assert!(end(&pane, WIDE) <= limit, "{id:?} {pane:?}");
         }

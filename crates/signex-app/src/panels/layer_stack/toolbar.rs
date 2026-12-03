@@ -210,7 +210,11 @@ fn action<'a>(
 }
 
 /// [`action`] with a menu chevron; inert, with its reason as the hint.
-fn menu_action<'a>(ctx: &'a PanelContext, label: MessageId, tip: MessageId) -> Element<'a, PanelMsg> {
+fn menu_action<'a>(
+    ctx: &'a PanelContext,
+    label: MessageId,
+    tip: MessageId,
+) -> Element<'a, PanelMsg> {
     let face = crate::kit::button::small_menu(&ctx.tokens, t!(ctx.i18n, label).into(), None);
     hint_tooltip(
         face,

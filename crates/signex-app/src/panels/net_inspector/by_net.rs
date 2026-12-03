@@ -149,8 +149,7 @@ pub(super) fn expanded_fill<'a>(
     content: Element<'a, PanelMsg>,
     expanded: bool,
 ) -> Element<'a, PanelMsg> {
-    column![expanded_wash(ctx, content, expanded), super::rule(ctx)]
-    .boxed()
+    column![expanded_wash(ctx, content, expanded), super::rule(ctx)].boxed()
 }
 
 /// The Name cell of a net row: chevron and name, and on hover the row's

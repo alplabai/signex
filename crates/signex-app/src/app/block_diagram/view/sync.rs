@@ -80,7 +80,9 @@ pub(super) fn status_chip<'a>(
 ) -> Element<'a, TabEvent> {
     let ink = pill_colors(look.tokens, tone).1;
     container(text(line).size(TS.dense).color(ink))
-        .padding(crate::kit::inset::horizontal(crate::kit::metrics::CHIP_PAD_X))
+        .padding(crate::kit::inset::horizontal(
+            crate::kit::metrics::CHIP_PAD_X,
+        ))
         .center_y(Length::Fixed(crate::kit::metrics::CHIP_HEIGHT))
         .style(pill(look.tokens, tone))
         .boxed()
@@ -115,10 +117,7 @@ pub(super) fn status<'a>(look: Look<'a>, editor: OpenDiagram<'_>) -> Option<Elem
                 .map_or_else(String::new, |why| why.render(look.i18n));
             let tip = t!(look.i18n, ids::BLOCK_DIAGRAM_SYNC_NOT_CHECKED_TIP, "reason" => reason);
             Some(hint_tooltip(
-                caption(
-                    look.t(ids::BLOCK_DIAGRAM_SYNC_NOT_CHECKED),
-                    PillTone::Warn,
-                ),
+                caption(look.t(ids::BLOCK_DIAGRAM_SYNC_NOT_CHECKED), PillTone::Warn),
                 tip,
                 look.tokens,
                 iced::widget::tooltip::Position::Bottom,

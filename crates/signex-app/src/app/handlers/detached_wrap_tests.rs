@@ -256,8 +256,8 @@ fn every_recovery_case_keeps_its_footer_in_its_window() {
 /// `kit::dialog_footer::HEIGHT`, inside their window (D5).
 #[test]
 fn the_kit_footer_dialogs_keep_their_footer_in_their_window() {
-    use crate::app::{AppQuitConfirmState, ProjectCloseConfirmState};
     use crate::app::state::ErrorNotice;
+    use crate::app::{AppQuitConfirmState, ProjectCloseConfirmState};
     for &theme_id in ThemeId::BUILTINS {
         let what = format!("{theme_id:?}");
 
@@ -296,6 +296,12 @@ fn the_kit_footer_dialogs_keep_their_footer_in_their_window() {
         ));
         let _ = app.sync_detached_modals();
         let id = window_of(&app, ModalId::ErrorNotice);
-        assert_footer_with_inside(&app, id, ModalId::ErrorNotice, &format!("error {what}"), "OK");
+        assert_footer_with_inside(
+            &app,
+            id,
+            ModalId::ErrorNotice,
+            &format!("error {what}"),
+            "OK",
+        );
     }
 }

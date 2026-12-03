@@ -582,10 +582,7 @@ fn with_key_hint(
         .map(hint)
         .unwrap_or_default();
     let key = if own.is_empty() {
-        action
-            .and_then(bound_alias)
-            .map(hint)
-            .unwrap_or_default()
+        action.and_then(bound_alias).map(hint).unwrap_or_default()
     } else {
         own
     };

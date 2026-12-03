@@ -286,7 +286,11 @@ fn rule_profiles_start_the_control_with_off() {
         [e, w, i, off]
     );
     assert_eq!(
-        labels(SeverityLook::ToneText, RuleKind::PinTypeConflict, Severity::Error),
+        labels(
+            SeverityLook::ToneText,
+            RuleKind::PinTypeConflict,
+            Severity::Error
+        ),
         [off, ids::DIALOG_RULES_ON]
     );
 }
@@ -296,7 +300,7 @@ fn rule_profiles_start_the_control_with_off() {
 #[test]
 fn the_picked_segment_is_solid_in_the_dialog_and_tone_text_in_profiles() {
     use super::severity_control::{SeverityLook, segment_colors};
-    use crate::styles::{tokens::resolve, ti};
+    use crate::styles::{ti, tokens::resolve};
     for id in THEMES {
         let t = signex_types::theme::theme_tokens(id);
         let r = resolve(&t);
@@ -370,9 +374,15 @@ fn the_control_is_laid_out_in_each_surfaces_order() {
                     .x
             };
             if in_profiles {
-                assert!(x("Off") < x("E") && x("E") < x("W") && x("W") < x("I"), "{id:?}");
+                assert!(
+                    x("Off") < x("E") && x("E") < x("W") && x("W") < x("I"),
+                    "{id:?}"
+                );
             } else {
-                assert!(x("E") < x("W") && x("W") < x("I") && x("I") < x("Off"), "{id:?}");
+                assert!(
+                    x("E") < x("W") && x("W") < x("I") && x("I") < x("Off"),
+                    "{id:?}"
+                );
             }
         }
     }

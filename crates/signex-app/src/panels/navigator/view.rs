@@ -9,8 +9,8 @@ use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{Column, Space, column, container, row, svg};
 use iced::{Alignment, Background, Border, Color, Element, Font, Length, Theme, Widget as _};
 use signex_i18n::{UserText, ids, t};
-use signex_widgets::tree_view::{TreeIcon, TreeMsg};
 use signex_widgets::text;
+use signex_widgets::tree_view::{TreeIcon, TreeMsg};
 
 use super::{NavigatorMsg, NavigatorRow};
 use crate::panels::graphite::selected_row_fill;

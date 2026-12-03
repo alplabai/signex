@@ -235,7 +235,10 @@ pub(super) fn filter_glyph(ink: iced::Color) -> iced::widget::Svg<'static> {
 
 /// The Columns button's glyph, tinted `ink`.
 pub(super) fn columns_glyph(ink: iced::Color) -> iced::widget::Svg<'static> {
-    handle_glyph(crate::icons::icon_chrome_columns(ThemeId::GraphiteDark), ink)
+    handle_glyph(
+        crate::icons::icon_chrome_columns(ThemeId::GraphiteDark),
+        ink,
+    )
 }
 
 fn view_glyph(bytes: &'static [u8], ink: iced::Color) -> iced::widget::Svg<'static> {

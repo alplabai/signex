@@ -27,14 +27,14 @@ pub mod selected_look;
 pub mod tokens;
 pub mod typography;
 
+pub use crate::kit::button::{
+    ghost as ghost_button, link as link_button, primary as primary_button, small as small_button,
+};
 pub use dashed_outline::dashed_frame;
 pub use disabled::{DISABLED_OPACITY, dimmed, dimmed_button, read_only_field, read_only_row};
 pub use graphite::{
     PillTone, card, chip_style, field, floating_shadow, key_cap, key_cap_of, pill, pill_colors,
     resize_handle_edge, section_label,
-};
-pub use crate::kit::button::{
-    ghost as ghost_button, link as link_button, primary as primary_button, small as small_button,
 };
 pub use metrics::ChromeMetrics;
 pub(crate) use pixel_snap::pixel_snap;

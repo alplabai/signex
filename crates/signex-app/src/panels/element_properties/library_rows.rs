@@ -514,8 +514,14 @@ mod tests {
                 (datasheet.y - edit.y).abs() < 0.5,
                 "{id:?}: one line: {datasheet:?} {edit:?}"
             );
-            assert!(change.x >= 0.0 && change.x + change.width <= 300.0, "{id:?}");
-            assert!(datasheet.height < 16.0, "{id:?}: caption size {datasheet:?}");
+            assert!(
+                change.x >= 0.0 && change.x + change.width <= 300.0,
+                "{id:?}"
+            );
+            assert!(
+                datasheet.height < 16.0,
+                "{id:?}: caption size {datasheet:?}"
+            );
         }
     }
 

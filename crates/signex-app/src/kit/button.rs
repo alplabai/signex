@@ -103,21 +103,19 @@ fn bordered(
     let hover = composite_over(tokens::hover_overlay(tokens), field);
     let pressed = composite_over(tokens::overlay(tokens, Overlay::Pressed), field);
     let disabled = r.ink4;
-    move |_: &Theme, status: button::Status| {
-        button::Style {
-            background: fill(match status {
-                button::Status::Hovered => hover,
-                button::Status::Pressed => pressed,
-                _ => field,
-            }),
-            text_color: if status == button::Status::Disabled {
-                disabled
-            } else {
-                ink
-            },
-            border: edged(edge, radius),
-            ..button::Style::default()
-        }
+    move |_: &Theme, status: button::Status| button::Style {
+        background: fill(match status {
+            button::Status::Hovered => hover,
+            button::Status::Pressed => pressed,
+            _ => field,
+        }),
+        text_color: if status == button::Status::Disabled {
+            disabled
+        } else {
+            ink
+        },
+        border: edged(edge, radius),
+        ..button::Style::default()
     }
 }
 
@@ -306,7 +304,10 @@ mod tests {
             let face = signex_widgets::text(signex_i18n::UserText::new("Remove selection"));
             let el = small_face(&t, face, Some(()));
             let s = root_size(el, iced::Size::new(600.0, 100.0));
-            assert!((s.height - metrics::BUTTON_SMALL_HEIGHT).abs() < 0.5, "{id:?} {s:?}");
+            assert!(
+                (s.height - metrics::BUTTON_SMALL_HEIGHT).abs() < 0.5,
+                "{id:?} {s:?}"
+            );
             assert!(s.width < 300.0, "{id:?} {s:?}");
             let style = active(small(&t));
             assert_ne!(style.border.width, 0.0, "{id:?}: bordered");

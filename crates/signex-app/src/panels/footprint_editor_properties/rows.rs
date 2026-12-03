@@ -276,8 +276,14 @@ mod tests {
             let muted = crate::styles::ti(tokens.text_secondary);
             let full = lay_out_inputs(control_row("Height", field(), muted), DOCK)[0].bounds;
             let half = lay_out_inputs(half_row("Height", field(), muted), DOCK)[0].bounds;
-            assert!(half.width < full.width * 0.6, "{id:?}: {half:?} vs {full:?}");
-            assert!(half.width > full.width * 0.4, "{id:?}: {half:?} vs {full:?}");
+            assert!(
+                half.width < full.width * 0.6,
+                "{id:?}: {half:?} vs {full:?}"
+            );
+            assert!(
+                half.width > full.width * 0.4,
+                "{id:?}: {half:?} vs {full:?}"
+            );
             assert!((half.x - full.x).abs() < 0.5, "{id:?}: same left edge");
         }
     }

@@ -24,9 +24,7 @@ use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::property_illustration::{IllustrationHover, property_illustration};
 use signex_widgets::text;
 
-use super::{
-    PanelContext, PanelMsg, PanelPalette, form_look, shape_fill_row, wire_color_row,
-};
+use super::{PanelContext, PanelMsg, PanelPalette, form_look, shape_fill_row, wire_color_row};
 use crate::styles::{Spacing, TypeScale};
 use rows::Look;
 
@@ -398,4 +396,3 @@ fn text_entry<'a>(value: String, on_input: fn(String) -> PanelMsg) -> Element<'a
         .width(Length::Fill)
         .boxed()
 }
-

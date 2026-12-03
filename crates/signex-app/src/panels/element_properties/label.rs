@@ -114,11 +114,9 @@ pub(super) fn push_label_sections<'a>(
                     },
                     i18n,
                 ));
-                c = c.push(font_size_row(
-                    i18n,
-                    text_size_pt,
-                    move |pt| PanelMsg::EditLabelFontSizePt(id, pt),
-                ));
+                c = c.push(font_size_row(i18n, text_size_pt, move |pt| {
+                    PanelMsg::EditLabelFontSizePt(id, pt)
+                }));
                 // Justification is a row (mockup row 44): its name in the
                 // label column at the grid's top, the 3x3 dot grid with the
                 // word that names its anchor beside it. Net labels and ports
@@ -140,4 +138,3 @@ pub(super) fn push_label_sections<'a>(
         .boxed(),
     )
 }
-

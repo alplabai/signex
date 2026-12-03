@@ -775,7 +775,14 @@ mod tests {
                 on_dismiss: Pick::Unit("dismissed".into()),
                 title: Some("Resistance".into()),
             };
-            let menu = measurement_menu(menu, SiPrefix::Kilo, Pick::Prefix, Pick::Unit, &tokens, &i18n);
+            let menu = measurement_menu(
+                menu,
+                SiPrefix::Kilo,
+                Pick::Prefix,
+                Pick::Unit,
+                &tokens,
+                &i18n,
+            );
             let page: Element<'_, Pick> = Column::new().push(menu).boxed();
             let texts = crate::layout_probe::lay_out_overlay_texts(page, WINDOW);
             let title = crate::layout_probe::find(&texts, "Resistance").bounds;

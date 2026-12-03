@@ -117,11 +117,7 @@ pub(super) fn parts<'a>(done: &'a ExportDone, i18n: &I18n, tokens: &ThemeTokens)
                 t!(i18n, ids::NOTEBOOK_PDF_SHOW_IN_FOLDER),
                 Some(out(M::ShowInFolderRequested)),
             ),
-            kit::footer_action(
-                FooterKind::Cancel,
-                t!(i18n, ids::NOTEBOOK_PDF_CLOSE),
-                close,
-            ),
+            kit::footer_action(FooterKind::Cancel, t!(i18n, ids::NOTEBOOK_PDF_CLOSE), close),
             kit::footer_action(
                 FooterKind::Primary,
                 t!(i18n, ids::NOTEBOOK_PDF_OPEN_PDF),

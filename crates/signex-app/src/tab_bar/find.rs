@@ -8,8 +8,8 @@ use iced::{Background, Border, Color, Element, Length};
 use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::{button, text, text_input, tooltip};
 
-use super::graphite::{self, CLOSE_CROSS_SVG};
 use super::TabMessage;
+use super::graphite::{self, CLOSE_CROSS_SVG};
 use crate::app::{LoadedProject, TabInfo, page_tab};
 use crate::styles::tokens::resolve;
 use crate::styles::{self, ChromeMetrics, Radii, Spacing, TypeScale, ti};
@@ -46,7 +46,8 @@ pub(crate) fn tab_matches(
     if needle.is_empty() {
         return true;
     }
-    let title = page_tab::tab_title(&tab.kind, projects, i18n).unwrap_or_else(|| super::overflow::display_name(tab).to_owned());
+    let title = page_tab::tab_title(&tab.kind, projects, i18n)
+        .unwrap_or_else(|| super::overflow::display_name(tab).to_owned());
     let code = signex_i18n::t!(i18n, graphite::kind_glyph(&tab.kind)).into_string();
     [title, code].iter().any(|hay| {
         hay.replace(['\u{2068}', '\u{2069}'], "")
@@ -277,7 +278,10 @@ mod tests {
             assert_eq!(el.size().height, Length::Fixed(FIELD_H), "{id:?}");
             let window = iced::Size::new(240.0, 40.0);
             let inputs = lay_out_inputs(find_row("", id, &tokens, &i18n), window);
-            assert!(inputs.iter().any(|t| t.text == "Find a tab…"), "{id:?} {inputs:?}");
+            assert!(
+                inputs.iter().any(|t| t.text == "Find a tab…"),
+                "{id:?} {inputs:?}"
+            );
             let texts = lay_out_texts(find_row("", id, &tokens, &i18n), window);
             assert!(texts.iter().any(|t| t.text == FIND_KEY), "{id:?}");
         }

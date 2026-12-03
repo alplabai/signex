@@ -279,12 +279,9 @@ pub fn view<'a>(
         // The pill shows an ellipsized title; hovering names the full path.
         let tab_el: Element<'_, TabMessage> =
             match tab_tooltip(&tab.path, is_read_only, tooltips_enabled, i18n) {
-                Some(tip) => tooltip(
-                    tab_el,
-                    tab_tip_view(tip, tokens),
-                    tooltip::Position::Bottom,
-                )
-                .boxed(),
+                Some(tip) => {
+                    tooltip(tab_el, tab_tip_view(tip, tokens), tooltip::Position::Bottom).boxed()
+                }
                 None => tab_el,
             };
         bar = bar.push(tab_el);
@@ -509,7 +506,11 @@ mod tests {
         let plain = tip(false);
         assert_eq!(plain.path, "a/b.snxsch");
         assert!(plain.note.is_none());
-        let note = tip(true).note.expect("a read-only note").as_str().replace(['\u{2068}', '\u{2069}'], "");
+        let note = tip(true)
+            .note
+            .expect("a read-only note")
+            .as_str()
+            .replace(['\u{2068}', '\u{2069}'], "");
         assert_eq!(
             note,
             "Read-only: written by a newer Signex. Edit it in that version."
@@ -539,9 +540,15 @@ mod tests {
                 TS.caption,
                 super::graphite::mono(),
             );
-            assert!((shown.bounds.width - mono_w).abs() < 1.5, "{id:?}: not mono");
+            assert!(
+                (shown.bounds.width - mono_w).abs() < 1.5,
+                "{id:?}: not mono"
+            );
             let note = at("Read-only");
-            assert!(note.bounds.y > shown.bounds.y, "{id:?}: note under the path");
+            assert!(
+                note.bounds.y > shown.bounds.y,
+                "{id:?}: note under the path"
+            );
             assert!(note.bounds.width <= TAB_TIP_READ_ONLY_W, "{id:?}");
         }
     }

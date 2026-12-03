@@ -233,7 +233,7 @@ pub(in crate::panels) fn text_style_buttons<'a>(i18n: &signex_i18n::I18n) -> Ele
                     text(t!(i18n, ids::PROPERTIES_TEXT_STYLE_NOT_STORED)).size(ts.caption),
                 ])
                 .padding([sp.xs, sp.s])
-                    .style(crate::panels::form_look::value_tip),
+                .style(crate::panels::form_look::value_tip),
                 iced::widget::tooltip::Position::Bottom,
             )
             .boxed()

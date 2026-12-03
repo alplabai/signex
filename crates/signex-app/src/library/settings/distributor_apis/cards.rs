@@ -10,7 +10,8 @@ use signex_widgets::{Label, raw, text, text_input};
 use crate::styles::{DialogButtonKind, PillTone, dialog_button, tokens::resolve};
 
 use super::{
-    SP, TS, caption, card, empty_card, error_caption, field_style, mono, semibold, settings_msg, status_pill,
+    SP, TS, caption, card, empty_card, error_caption, field_style, mono, semibold, settings_msg,
+    status_pill,
 };
 use crate::library::messages::{LibraryMessage, SettingsMsg};
 use crate::library::state::DistributorSettings;
@@ -132,8 +133,8 @@ pub(super) fn digikey<'a>(
             .size(TS.label)
             .font(semibold())
             .color(resolve(tokens).ink3);
-        let status_row = row![pill, Space::new().width(Length::Fill).boxed(), action]
-            .align_y(Alignment::Center);
+        let status_row =
+            row![pill, Space::new().width(Length::Fill).boxed(), action].align_y(Alignment::Center);
         let mut body = column![name, status_row].spacing(SP.s);
         for line in lines {
             body = body.push(line);

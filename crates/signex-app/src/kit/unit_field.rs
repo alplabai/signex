@@ -84,7 +84,14 @@ mod tests {
             let t = theme_tokens(id);
             let size = iced::Size::new(200.0, 40.0);
             let el = || {
-                unit_field(&t, "2.54".to_owned(), UserText::new("mm"), false, |s| s, String::new())
+                unit_field(
+                    &t,
+                    "2.54".to_owned(),
+                    UserText::new("mm"),
+                    false,
+                    |s| s,
+                    String::new(),
+                )
             };
             let inputs = lay_out_inputs(el(), size);
             assert!(inputs.iter().any(|i| i.text == "2.54"), "{id:?}");

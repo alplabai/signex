@@ -54,7 +54,10 @@ mod tests {
             let t = theme_tokens(id);
             let button = icon_button::<()>(&t, crate::icons::icon_chrome_arrow_up(id), Some(()));
             let size = root_size(button, iced::Size::new(200.0, 100.0));
-            assert_eq!((size.width, size.height), (ICON_BUTTON_SIZE, ICON_BUTTON_SIZE));
+            assert_eq!(
+                (size.width, size.height),
+                (ICON_BUTTON_SIZE, ICON_BUTTON_SIZE)
+            );
         }
     }
 }

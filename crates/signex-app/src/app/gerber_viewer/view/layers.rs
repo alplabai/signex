@@ -83,7 +83,12 @@ fn layer_row<'a>(
         below(),
     );
     let eye = eye_toggle(look, shown, if shown { ink } else { quiet }, layer);
-    let eye = hint_tooltip(eye, look.t(ids::GERBER_VIEWER_SHOW_TIP), look.tokens, below());
+    let eye = hint_tooltip(
+        eye,
+        look.t(ids::GERBER_VIEWER_SHOW_TIP),
+        look.tokens,
+        below(),
+    );
     // One line per row: the layer name, then the file name, cut with an
     // ellipsis where the dock is narrow instead of wrapping.
     let names = row![
@@ -151,7 +156,11 @@ pub(super) fn eye_toggle<'a>(
     ink: Color,
     layer: usize,
 ) -> Element<'a, GerberViewerMsg> {
-    let icon = tinted(crate::panels::pcb_layers::eye_handle(!shown), TS.body + SP.xs, ink);
+    let icon = tinted(
+        crate::panels::pcb_layers::eye_handle(!shown),
+        TS.body + SP.xs,
+        ink,
+    );
     button(icon)
         .padding(0)
         .style(crate::styles::ghost_button(look.tokens))

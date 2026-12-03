@@ -84,7 +84,11 @@ fn replace_buttons<'a>(
         (idle && state.selected_index.is_some()).then_some(FindReplaceMsg::ReplaceCurrent);
     let all = (idle && state.included_count() > 0).then_some(FindReplaceMsg::ReplaceAll);
     vec![
-        action(FooterKind::Apply, t!(i18n, ids::FIND_REPLACE_CURRENT), current),
+        action(
+            FooterKind::Apply,
+            t!(i18n, ids::FIND_REPLACE_CURRENT),
+            current,
+        ),
         action(FooterKind::Primary, replace_label(state, i18n), all),
     ]
 }

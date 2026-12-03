@@ -60,7 +60,10 @@ fn the_selection_buttons_are_small_and_hug_their_label_in_both_themes() {
         let label = signex_i18n::t!(ctx.i18n, signex_i18n::ids::UNIONS_FOOT_REMOVE);
         let button = foot::small_button(&ctx, label, Some(crate::panels::PanelMsg::ClearErc));
         let size = root_size(button, Size::new(400.0, 100.0));
-        assert!((size.height - BUTTON_SMALL_HEIGHT).abs() < 0.5, "{id:?} {size:?}");
+        assert!(
+            (size.height - BUTTON_SMALL_HEIGHT).abs() < 0.5,
+            "{id:?} {size:?}"
+        );
         assert!(size.width < 200.0, "{id:?} {size:?}");
     }
 }

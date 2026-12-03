@@ -45,7 +45,11 @@ mod tests {
             assert!((size.width - 10.0).abs() < 0.5 && (size.height - 10.0).abs() < 0.5);
             let pixels = draw_pixels(dot::<()>(&t, Some(red), 10.0), window);
             let at = (5 * 40 + 5) * 4;
-            assert!((pixels[at] as i32 - 208).abs() <= 2, "{id:?}: {:?}", &pixels[at..at + 3]);
+            assert!(
+                (pixels[at] as i32 - 208).abs() <= 2,
+                "{id:?}: {:?}",
+                &pixels[at..at + 3]
+            );
         }
     }
 }

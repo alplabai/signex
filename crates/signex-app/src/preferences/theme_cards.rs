@@ -329,7 +329,10 @@ mod tests {
             let want = [ring.r, ring.g, ring.b].map(|c| (c * 255.0).round() as i32);
             let got = at(x, 0).map(i32::from);
             for (g, w) in got.iter().zip(want) {
-                assert!((g - w).abs() <= 2, "{id:?}: ring {got:?} is not ink4 {want:?}");
+                assert!(
+                    (g - w).abs() <= 2,
+                    "{id:?}: ring {got:?} is not ink4 {want:?}"
+                );
             }
         }
     }

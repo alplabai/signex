@@ -414,8 +414,11 @@ pub(crate) fn view<'a>(
     col = col.push(Space::new().height(SP.m).boxed());
 
     // The bar takes its own gutter, clear of the Description and values.
-    crate::kit::pane_scroll(tokens, container(col).padding([SP.s, 10.0]).width(Length::Fill))
-        .boxed()
+    crate::kit::pane_scroll(
+        tokens,
+        container(col).padding([SP.s, 10.0]).width(Length::Fill),
+    )
+    .boxed()
 }
 
 /// The Parameters section (mockup row 52): its label, the pinned

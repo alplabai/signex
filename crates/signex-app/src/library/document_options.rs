@@ -424,7 +424,10 @@ mod tests {
                 value.x >= SWATCH_INSET + SWATCH,
                 "{id:?}: the name starts after the swatch: {value:?}"
             );
-            assert!(value.x < 60.0, "{id:?}: and near the field's left: {value:?}");
+            assert!(
+                value.x < 60.0,
+                "{id:?}: and near the field's left: {value:?}"
+            );
         }
     }
 }

@@ -171,7 +171,11 @@ impl Signex {
             .boxed()
         };
         let bullet = |line: Localized| -> Element<'a, Message> {
-            led(text(line).size(TS.body).color(muted).width(Length::Fill).boxed())
+            led(text(line)
+                .size(TS.body)
+                .color(muted)
+                .width(Length::Fill)
+                .boxed())
         };
         // The shortcut is drawn as a key cap where the sentence names it.
         let shortcut = crate::keymap::shown_in("Mod+Z", i18n);

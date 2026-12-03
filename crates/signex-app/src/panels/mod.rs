@@ -230,8 +230,8 @@ pub use layer_stack::{LayerStackFacts, LayerStackMsg, StackField};
 pub use library_row::{ComponentSheet, LibraryRowDetail};
 pub(super) use library_row::{view_component_sheet, view_library_row_properties};
 mod doc_grid;
-pub(crate) use doc_grid::{pitch_text, pitch_unit, typed_pitch_mm};
 pub use doc_grid::{DocGridField, DocGridMsg};
+pub(crate) use doc_grid::{pitch_text, pitch_unit, typed_pitch_mm};
 mod typed_pick;
 pub use messages::{FootprintFeatureEdit, PanelMsg, SheetFrameEdit};
 pub use multi_selection::{

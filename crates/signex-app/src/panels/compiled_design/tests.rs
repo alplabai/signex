@@ -77,7 +77,11 @@ fn the_find_field_is_the_kit_search_field() {
         ctx.theme_id = theme;
         let inputs = lay_out_inputs(super::view(&ctx), WINDOW);
         let lead = FIELD_PAD_X + SEARCH_ICON + FIELD_GAP;
-        assert!(inputs[0].bounds.x >= lead - 0.5, "{theme:?} {:?}", inputs[0]);
+        assert!(
+            inputs[0].bounds.x >= lead - 0.5,
+            "{theme:?} {:?}",
+            inputs[0]
+        );
     }
 }
 

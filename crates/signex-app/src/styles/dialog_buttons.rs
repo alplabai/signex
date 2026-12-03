@@ -267,14 +267,21 @@ mod tests {
             let cancel = rest(DialogButtonKind::Cancel);
             assert_eq!(cancel, rest(DialogButtonKind::Secondary), "{id:?}");
             let r = tokens::resolve(&tokens);
-            assert_eq!(fill(&cancel), Some(r.field), "{id:?}: Cancel is field-filled");
+            assert_eq!(
+                fill(&cancel),
+                Some(r.field),
+                "{id:?}: Cancel is field-filled"
+            );
             assert_eq!(cancel.border.color, ti(tokens.border), "{id:?}");
 
             let danger = rest(DialogButtonKind::Danger);
             let red = tokens::danger(&tokens);
             assert_eq!(fill(&danger), Some(r.field), "{id:?}: no red fill at rest");
             assert_eq!(danger.text_color, ti(tokens.text), "{id:?}");
-            assert_eq!((danger.border.color.r, danger.border.color.g), (red.r, red.g));
+            assert_eq!(
+                (danger.border.color.r, danger.border.color.g),
+                (red.r, red.g)
+            );
             assert!(danger.border.color.a < 0.5, "{id:?}: a faint edge");
             let hot = style(DialogButtonKind::Danger, id, button::Status::Hovered);
             assert_eq!(hot.border.color, red, "{id:?}");

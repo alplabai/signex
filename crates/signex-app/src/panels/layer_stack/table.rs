@@ -83,9 +83,9 @@ pub(super) fn view<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Ele
     }
     let table = container(rows).width(Length::Fixed(TS.body * TABLE_EMS));
     container(crate::kit::pane_scroll::pane_scroll_x(&ctx.tokens, table))
-    .padding([0.0, SP.l])
-    .width(Length::Fill)
-    .boxed()
+        .padding([0.0, SP.l])
+        .width(Length::Fill)
+        .boxed()
 }
 
 fn cell<'a>(content: Element<'a, PanelMsg>, portion: u16) -> Element<'a, PanelMsg> {

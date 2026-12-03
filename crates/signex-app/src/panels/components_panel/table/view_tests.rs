@@ -392,7 +392,10 @@ fn the_header_and_the_body_reach_the_same_scroll_offset() {
         );
         let header = header.first().expect("the header strip scrolls");
         let body = body.first().expect("the body scrolls");
-        assert!(body.max_x() > 0.0, "{theme:?}: the table is wider than 300 px");
+        assert!(
+            body.max_x() > 0.0,
+            "{theme:?}: the table is wider than 300 px"
+        );
         assert!(
             (header.max_x() - body.max_x()).abs() < 0.5,
             "{theme:?}: header {header:?} body {body:?}"

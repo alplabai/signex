@@ -280,7 +280,11 @@ fn a_chosen_option_tile_has_a_neutral_hairline_not_the_accent() {
         let on = option_tile(true)(&theme, button::Status::Active);
         assert_eq!(on.border.color, look.ink4, "{id:?}");
         assert_ne!(on.border.color, look.accent, "{id:?}");
-        assert_eq!(on.background, Some(Background::Color(look.selected)), "{id:?}");
+        assert_eq!(
+            on.background,
+            Some(Background::Color(look.selected)),
+            "{id:?}"
+        );
         let off = option_tile(false)(&theme, button::Status::Active);
         assert_eq!(off.border.color, look.line, "{id:?}");
     }

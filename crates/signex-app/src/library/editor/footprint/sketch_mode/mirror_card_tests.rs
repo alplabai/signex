@@ -199,14 +199,16 @@ fn the_card_is_compact_with_each_pick_button_beside_its_label() {
         signex_types::theme::ThemeId::GraphiteDark,
     ] {
         let tokens = signex_types::theme::theme_tokens(id);
-        let texts: Vec<_> =
-            crate::layout_probe::lay_out_texts(super::overlay(&editor, None, &tokens, &i18n), canvas)
-                .into_iter()
-                .map(|t| crate::layout_probe::LaidOutText {
-                    text: t.text.replace(['\u{2068}', '\u{2069}'], ""),
-                    bounds: t.bounds,
-                })
-                .collect();
+        let texts: Vec<_> = crate::layout_probe::lay_out_texts(
+            super::overlay(&editor, None, &tokens, &i18n),
+            canvas,
+        )
+        .into_iter()
+        .map(|t| crate::layout_probe::LaidOutText {
+            text: t.text.replace(['\u{2068}', '\u{2069}'], ""),
+            bounds: t.bounds,
+        })
+        .collect();
         let find = |label: &str| crate::layout_probe::find(&texts, label).bounds;
         let title = find("Mirror");
         let caption = find("Copies follow their source. A centerline is taken as the line first.");

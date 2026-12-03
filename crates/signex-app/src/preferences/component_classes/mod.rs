@@ -278,14 +278,23 @@ mod tests {
             );
 
             let texts = lay_out_texts(bar(), window);
-            let reset = find(&texts, &t!(i18n, ids::PREFERENCES_CLASSES_RESET).into_string());
-            let add = find(&texts, &t!(i18n, ids::PREFERENCES_CLASSES_ADD).into_string());
+            let reset = find(
+                &texts,
+                &t!(i18n, ids::PREFERENCES_CLASSES_RESET).into_string(),
+            );
+            let add = find(
+                &texts,
+                &t!(i18n, ids::PREFERENCES_CLASSES_ADD).into_string(),
+            );
             let button_h = crate::kit::metrics::BUTTON_SMALL_HEIGHT;
             for label in [reset, add] {
                 assert!(label.bounds.height < button_h, "{id:?}: {label:?}");
                 // Centred in the 26 px band, so a 22 px button fits in it.
                 let mid = SP.m + tall / 2.0;
-                assert!((label.bounds.center_y() - mid).abs() < 1.0, "{id:?}: {label:?}");
+                assert!(
+                    (label.bounds.center_y() - mid).abs() < 1.0,
+                    "{id:?}: {label:?}"
+                );
             }
             // Text to text: both buttons' side padding and the 8 px gap.
             let pad = crate::kit::metrics::BUTTON_SMALL_PAD_X;

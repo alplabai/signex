@@ -10,7 +10,9 @@ use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{Label, SegmentedStyle, segmented, text, tooltip};
 
-use crate::styles::{self, PillTone, Radii, Spacing, TypeScale, chrome_px, dialog_body, ti, tokens};
+use crate::styles::{
+    self, PillTone, Radii, Spacing, TypeScale, chrome_px, dialog_body, ti, tokens,
+};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;

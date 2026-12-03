@@ -87,7 +87,10 @@ impl Signex {
             on_press: idle.then(|| step(message)),
         };
         vec![
-            action(ids::DIALOG_NEW_PROJECT_BACK, ExtensionStepMsg::BackRequested),
+            action(
+                ids::DIALOG_NEW_PROJECT_BACK,
+                ExtensionStepMsg::BackRequested,
+            ),
             action(ids::DIALOG_NEW_PROJECT_SKIP, ExtensionStepMsg::Skipped),
         ]
     }

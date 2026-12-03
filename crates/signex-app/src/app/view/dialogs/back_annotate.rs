@@ -7,7 +7,8 @@
 
 use std::collections::BTreeMap;
 
-use iced::widget::{Column, Space, column, container, row};use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::widget::{Column, Space, column, container, row};
+use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
 use signex_engine::pcb::eco::{
     BackBlock, BackChange, BackChangeList, BackGroup, BackKey, BackNote, BackRow,
 };
@@ -94,12 +95,8 @@ impl Signex {
             .map_or(0, |l| l.rows.iter().filter(|r| r.applies()).count());
         let can_execute = ready && !self.back_annotate_stale() && count > 0;
         let status = footer_left(state, i18n, tokens);
-        let status: Option<Element<'_, Message>> = (!status.is_empty()).then(|| {
-            row(status)
-                .spacing(SP.m)
-                .align_y(Alignment::Center)
-                .boxed()
-        });
+        let status: Option<Element<'_, Message>> = (!status.is_empty())
+            .then(|| row(status).spacing(SP.m).align_y(Alignment::Center).boxed());
         // Mockup row 82: status at the left, then Close, Validate, Execute.
         let footer = crate::kit::dialog_footer_with(
             tokens,
@@ -409,9 +406,12 @@ fn row_view<'a>(
     let status_tip = caption.as_ref().map(|(words, _)| words.clone());
     let (dimmed, focused) = (row.blocked.is_some(), state.focused == Some(row.key));
     let detail = match &row.change {
-        BackChange::Designator { from, to, .. } => {
-            rename_detail(i18n, (from.as_str(), to.as_str()), (dimmed, focused), tokens)
-        }
+        BackChange::Designator { from, to, .. } => rename_detail(
+            i18n,
+            (from.as_str(), to.as_str()),
+            (dimmed, focused),
+            tokens,
+        ),
         change => detail_text(change_text(i18n, change), dimmed, focused, tokens),
     };
     // A footprint row names the footprints; the full references are its tip.

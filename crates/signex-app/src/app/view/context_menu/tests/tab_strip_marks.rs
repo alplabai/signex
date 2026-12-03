@@ -117,7 +117,10 @@ fn the_overflow_menu_ends_in_the_find_a_tab_row() {
             .flat_map(|layer| lay_out_inputs(layer, window))
             .map(|input| input.text)
             .collect();
-        assert!(inputs.iter().any(|t| t == "Find a tab…"), "{theme:?} {inputs:?}");
+        assert!(
+            inputs.iter().any(|t| t == "Find a tab…"),
+            "{theme:?} {inputs:?}"
+        );
     }
 }
 

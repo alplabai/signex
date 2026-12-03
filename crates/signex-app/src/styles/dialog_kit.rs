@@ -631,10 +631,8 @@ mod tests {
                 }
                 // A disabled primary stays a filled, faded button (never an
                 // outline), whatever the pointer does.
-                let primary = disabled_button(DialogButtonKind::Primary, &tokens)(
-                    &Theme::Dark,
-                    status,
-                );
+                let primary =
+                    disabled_button(DialogButtonKind::Primary, &tokens)(&Theme::Dark, status);
                 assert!(primary.background.is_some(), "{id:?} {status:?}");
                 assert_eq!(
                     primary.text_color,

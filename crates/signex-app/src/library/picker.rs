@@ -180,7 +180,9 @@ pub(crate) fn view<'a>(
         }
         // The bar takes its own gutter, so the Description column is not
         // laid out under the thumb (mockup row 129).
-        crate::kit::pane_scroll(tokens, list_col).id(LIST_ID).boxed()
+        crate::kit::pane_scroll(tokens, list_col)
+            .id(LIST_ID)
+            .boxed()
     };
     let table = column![table_head(i18n, tokens), list]
         .spacing(0)
