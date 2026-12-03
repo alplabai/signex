@@ -347,18 +347,24 @@ fn toolbar<'a>(ctx: &'a PanelContext, visible: &[&DiagnosticEntry]) -> Element<'
             background: Some(Background::Color(line)),
             ..container::Style::default()
         });
-    row![
-        level_chips(ctx, visible),
-        rule,
-        dropdown(MessagesChoice::Source(view.source), sources),
-        dropdown(MessagesChoice::Document(view.document.clone()), documents),
-        Space::new().width(Length::Fill).height(Length::Shrink),
-        filter_field(ctx),
-    ]
-    .spacing(SP.s)
-    .padding([SP.s, SP.m])
-    .align_y(iced::Alignment::Center)
-    .boxed()
+    // The controls wrap onto further lines in a narrow panel instead of
+    // running into the scroller's room.
+    let controls = iced_aw::Wrap::new()
+        .spacing(SP.s)
+        .line_spacing(SP.s)
+        .align_items(iced::Alignment::Center)
+        .push(level_chips(ctx, visible))
+        .push(rule)
+        .push(dropdown(MessagesChoice::Source(view.source), sources))
+        .push(dropdown(
+            MessagesChoice::Document(view.document.clone()),
+            documents,
+        ))
+        .push(filter_field(ctx));
+    container(controls.boxed())
+        .padding([SP.s, SP.m])
+        .width(Length::Fill)
+        .boxed()
 }
 
 /// Width of a column whose longest value is `chars` long at `size`.

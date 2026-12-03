@@ -61,7 +61,8 @@ pub(super) fn push_net_tie_rows<'a>(
         .on_toggle(move |on| part_msg(PartPanelMsg::NetTieToggled(id, on)));
     let caption = text(t!(i18n, ids::PROPERTIES_NET_TIE_CAPTION))
         .size(TS.caption)
-        .color(muted);
+        .color(muted)
+        .width(Length::Fill);
     let value = iced::widget::row![switch, caption]
         .spacing(SP.s)
         .align_y(iced::Alignment::Center)
