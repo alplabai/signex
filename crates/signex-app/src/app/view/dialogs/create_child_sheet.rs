@@ -207,6 +207,7 @@ fn footer_buttons<'a>(
         kind,
         label: label.into(),
         on_press,
+        icon: None,
     };
     let mut buttons = vec![action(
         FooterKind::Cancel,

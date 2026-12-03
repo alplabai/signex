@@ -115,6 +115,7 @@ impl Signex {
                     kind: FooterKind::Cancel,
                     label: t!(i18n, ids::DIALOG_NEW_PROJECT_CANCEL).into(),
                     on_press: cancel,
+                    icon: None,
                 },
                 FooterAction {
                     kind: FooterKind::Primary,
@@ -122,6 +123,7 @@ impl Signex {
                     on_press: state
                         .can_create()
                         .then(|| ds(DocumentSetupMsg::SubmitRequested)),
+                    icon: None,
                 },
             ],
             Some(t!(i18n, ids::DIALOG_NEW_PROJECT_FOOTER_HINT).into()),

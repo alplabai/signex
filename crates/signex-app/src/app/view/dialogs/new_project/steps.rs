@@ -85,6 +85,7 @@ impl Signex {
             kind: FooterKind::Apply,
             label: t!(i18n, label).into(),
             on_press: idle.then(|| step(message)),
+            icon: None,
         };
         vec![
             action(

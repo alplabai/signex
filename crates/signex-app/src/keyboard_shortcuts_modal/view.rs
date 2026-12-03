@@ -466,6 +466,7 @@ fn footer<'a>(i18n: &I18n, tokens: &ThemeTokens, facts: &SheetFacts) -> Element<
         kind,
         label: label.into(),
         on_press: Some(Message::Overlay(message)),
+        icon: None,
     };
     dialog_footer(
         tokens,

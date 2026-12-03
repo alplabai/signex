@@ -116,6 +116,7 @@ impl Signex {
             kind: FooterKind::Cancel,
             label: t!(i18n, ids::DIALOG_NEW_PROJECT_CANCEL).into(),
             on_press: cancel,
+            icon: None,
         }];
         buttons.extend(self.new_project_step_buttons(state, i18n));
         buttons.push(FooterAction {
@@ -124,6 +125,7 @@ impl Signex {
             on_press: state
                 .can_create()
                 .then(|| np(NewProjectMsg::SubmitRequested)),
+            icon: None,
         });
         let footer = crate::kit::dialog_footer(tokens, buttons, Some(hint.into()));
         let (width, height) = if windowed {

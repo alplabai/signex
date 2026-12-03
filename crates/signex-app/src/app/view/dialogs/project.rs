@@ -140,6 +140,7 @@ impl Signex {
             kind,
             label: label.into(),
             on_press: Some(message),
+            icon: None,
         };
 
         let dialog = container(

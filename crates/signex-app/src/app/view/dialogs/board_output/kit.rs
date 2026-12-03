@@ -339,5 +339,6 @@ pub(in crate::app::view::dialogs) fn footer_action<'a>(
         kind,
         label: label.into(),
         on_press,
+        icon: None,
     }
 }

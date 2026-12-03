@@ -47,6 +47,7 @@ impl Signex {
             kind,
             label: label.into(),
             on_press,
+            icon: None,
         };
         crate::kit::dialog_footer_with(
             tokens,

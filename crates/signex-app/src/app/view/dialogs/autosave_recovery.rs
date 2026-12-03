@@ -350,6 +350,7 @@ impl Signex {
             kind,
             label: label.into(),
             on_press: choose(choice),
+            icon: None,
         };
         dialog_footer(
             tokens,

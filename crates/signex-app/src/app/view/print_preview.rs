@@ -102,6 +102,7 @@ impl Signex {
             kind,
             label: label.into(),
             on_press,
+            icon: None,
         };
         if choices.is_empty() {
             choices.push(action(
@@ -485,6 +486,7 @@ fn notice_choice_buttons<'a>(
         kind,
         label: label.into(),
         on_press: Some(message),
+        icon: None,
     };
     let drift = match &notice.action {
         Some(NoticeAction::DiskChanged { drift, .. }) => drift,
