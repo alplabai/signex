@@ -102,13 +102,8 @@ pub(super) fn column<'a>(
                 .boxed(),
         );
     col = col.width(Length::Fill);
-    let (fill, line) = (ti(tokens.panel_bg), r.line_soft);
-    let edge = container(Space::new().width(Length::Fixed(1.0)).height(Length::Fill)).style(
-        move |_: &Theme| container::Style {
-            background: Some(Background::Color(line)),
-            ..container::Style::default()
-        },
-    );
+    let fill = ti(tokens.panel_bg);
+    let edge = crate::kit::divider::vertical(tokens);
     let body =
         container(iced::widget::scrollable(col).style(crate::styles::scrollbar_style(tokens)))
             .padding([SP.l, SP.l + SP.xs])
@@ -119,7 +114,7 @@ pub(super) fn column<'a>(
                 ..container::Style::default()
             });
     Row::<Element<'a, Message>>::new()
-        .push(edge.boxed())
+        .push(edge)
         .push(body.boxed())
         .height(Length::Fill)
         .boxed()
