@@ -799,6 +799,8 @@ pub enum PanelMsg {
     EditBlanket(uuid::Uuid, super::BlanketEdit),
     /// A Net Parameters edit or a hover in a directive's Properties (#1489).
     Directive(super::DirectivePanelMsg),
+    /// A tab, the Add menu or Go to in a power port's Net Parameters (#3482).
+    PortNetParams(super::PortNetParamsMsg),
     /// Edit the rules a No-ERC directive silences (#1699).
     EditNoErcRules(uuid::Uuid, super::NoErcRuleEdit),
     /// Set (`Some`) or clear (`None`, inherit the sheet default) the font

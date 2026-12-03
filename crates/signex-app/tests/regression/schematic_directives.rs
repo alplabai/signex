@@ -193,3 +193,83 @@ fn a_typed_rule_is_one_undo_step_and_a_checkbox_another() {
         "the placement is still there"
     );
 }
+
+/// #3482: a sheet with the wire of `app_with_wire` named VCC and a power
+/// port VCC on its start; the port is selected. Returns the port's id.
+fn app_with_selected_vcc_port() -> (Signex, uuid::Uuid) {
+    use signex_types::schematic::{Label, LabelType, Point, SelectedItem, Symbol};
+    let mut app = app_with_wire();
+    let path = PathBuf::from("directives.snxsch");
+    let mut sheet = doc(&app).clone();
+    sheet
+        .labels
+        .push(Label::new("VCC", Point::new(0.0, 0.0), LabelType::Net));
+    let port = Symbol {
+        uuid: uuid::Uuid::from_u128(77),
+        lib_id: "power:VCC".into(),
+        reference: "#PWR01".into(),
+        value: "VCC".into(),
+        position: Point::new(0.0, 0.0),
+        unit: 1,
+        is_power: true,
+        ..Default::default()
+    };
+    let id = port.uuid;
+    sheet.symbols.push(port);
+    app.document_state
+        .engines
+        .insert(path, signex_engine::Engine::new(sheet).expect("engine"));
+    app.interaction_state.active_canvas_mut().selected =
+        vec![SelectedItem::new(id, SelectedKind::Symbol)];
+    (app, id)
+}
+
+fn port_event(app: &mut Signex, event: signex_app::panels::PortNetParamsMsg) {
+    use signex_app::dock::DockMessage;
+    use signex_app::panels::PanelMsg;
+    let _ = app.update(Message::Dock(DockMessage::Panel(PanelMsg::PortNetParams(
+        event,
+    ))));
+}
+
+#[test]
+fn a_power_ports_add_menu_places_a_directive_on_its_net_in_one_undo_step() {
+    use signex_app::panels::{NetParamsTab, PortNetParamsMsg};
+    let (mut app, port) = app_with_selected_vcc_port();
+
+    port_event(&mut app, PortNetParamsMsg::TabPicked(NetParamsTab::Rules));
+    port_event(&mut app, PortNetParamsMsg::AddMenuToggled);
+    let panel = app.document_view.panel_ctx.port_net_params.as_ref();
+    let panel = panel.expect("the selected port has a section");
+    assert_eq!(panel.tab, NetParamsTab::Rules);
+    assert!(panel.add_open);
+    assert!(panel.directives.is_empty());
+
+    port_event(&mut app, PortNetParamsMsg::DirectiveAddChosen(port));
+    assert_eq!(doc(&app).directives.len(), 1);
+    let at = doc(&app).directives[0].anchor();
+    assert_eq!((at.x, at.y), (0.0, 0.0), "at the port's connection point");
+    let panel = app.document_view.panel_ctx.port_net_params.as_ref();
+    let panel = panel.expect("the section follows the edit");
+    assert_eq!(panel.directives.len(), 1, "listed on the net");
+    assert!(!panel.add_open, "choosing closes the menu");
+
+    let _ = app.update(Message::Edit(EditMsg::Undo));
+    assert!(doc(&app).directives.is_empty(), "one undo step");
+}
+
+#[test]
+fn go_to_directive_selects_the_listed_directive() {
+    use signex_app::panels::PortNetParamsMsg;
+    let (mut app, port) = app_with_selected_vcc_port();
+    port_event(&mut app, PortNetParamsMsg::DirectiveAddChosen(port));
+    let directive = doc(&app).directives[0].uuid();
+    port_event(&mut app, PortNetParamsMsg::GoToDirectiveClicked(directive));
+    let selected = &app.interaction_state.active_canvas().selected;
+    assert!(
+        selected
+            .iter()
+            .any(|i| i.uuid == directive && i.kind == SelectedKind::Directive),
+        "{selected:?}"
+    );
+}

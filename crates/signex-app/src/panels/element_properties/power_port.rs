@@ -222,24 +222,14 @@ pub(super) fn push_power_port_sections<'a>(
         .boxed(),
     );
 
-    // ── Net Parameters ──: no parameters, rules or classes on a net yet.
+    // ── Net Parameters ──: the Net Parameters directives on the net, and the
+    // Add menu that places one (#3482).
     col = col.push(
         ctx.collapsible(
             "sel_net_params",
             ids::PROPERTIES_SECTION_NET_PARAMS,
             &ctx.collapsed_sections,
-            move || {
-                Column::new()
-                    .spacing(0)
-                    .width(Length::Fill)
-                    .push(net_params_tabs(i18n, &ctx.tokens))
-                    .push(empty_section_row(
-                        t!(i18n, ids::PROPERTIES_NET_NO_PARAMETERS),
-                        muted,
-                        border_c,
-                    ))
-                    .push(net_params_add_bar(i18n, &ctx.tokens))
-            },
+            move || port_net_params_body(ctx, id, muted, border_c),
         )
         .boxed(),
     );

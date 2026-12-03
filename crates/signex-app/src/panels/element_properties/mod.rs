@@ -65,6 +65,7 @@ pub(super) use channel_view::channel_view_properties;
 pub(crate) use child_sheet::sheet_file_missing;
 pub(super) use child_sheet::view_child_sheet_properties;
 pub use directive::BlanketEdit;
+pub(in crate::panels) use directive::format_value;
 pub use image::{ImagePanelField, ImagePanelState};
 // #1281, #1489: the Net Parameters and Net Blanket surfaces.
 mod blanket;
