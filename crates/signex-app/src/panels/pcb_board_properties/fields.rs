@@ -68,10 +68,10 @@ pub(super) fn swatch<'a>(
 /// A square of `fill` that does nothing: the swatch of a card whose colour
 /// is fixed (the board's own grid).
 pub(super) fn fixed_swatch<'a>(form: &Form<'a>, fill: iced::Color) -> Element<'a, PanelMsg> {
-    swatch_chip(form, fill).into()
+    swatch_chip(form, fill)
 }
 
-fn swatch_chip<'a>(form: &Form<'a>, fill: iced::Color) -> container::Container<'a, PanelMsg> {
+fn swatch_chip<'a>(form: &Form<'a>, fill: iced::Color) -> Element<'a, PanelMsg> {
     let edge = resolve(form.tokens()).line_soft;
     container(iced::widget::Space::new())
         .width(Length::Fixed(TS.body))
@@ -86,6 +86,7 @@ fn swatch_chip<'a>(form: &Form<'a>, fill: iced::Color) -> container::Container<'
             },
             ..container::Style::default()
         })
+        .boxed()
 }
 
 pub(super) use crate::choice::Choice;

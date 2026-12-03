@@ -24,9 +24,6 @@ mod not_fitted;
 mod not_fitted_tests;
 mod panel_ctx;
 mod pin_focus;
-mod unit_set;
-#[cfg(test)]
-mod unit_set_tests;
 mod placed_ctx;
 mod placed_references;
 #[cfg(test)]
@@ -38,6 +35,9 @@ mod sheet_tree;
 #[cfg(test)]
 pub(crate) mod sheet_tree_tests;
 mod symbol_ctx;
+mod unit_set;
+#[cfg(test)]
+mod unit_set_tests;
 mod value_evaluation;
 mod variant_values;
 #[cfg(test)]

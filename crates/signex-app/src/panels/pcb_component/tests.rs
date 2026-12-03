@@ -514,11 +514,7 @@ fn a_component_section_has_the_shared_hairline() {
     let board = ctx.pcb_board.as_ref().expect("the board summary");
     let title = caps(
         &ctx.i18n,
-        &signex_i18n::t!(
-            ctx.i18n,
-            signex_i18n::ids::PCB_COMPONENT_SECTION_LOCATION
-        )
-        .into_string(),
+        &signex_i18n::t!(ctx.i18n, signex_i18n::ids::PCB_COMPONENT_SECTION_LOCATION).into_string(),
     );
     assert_sections_ruled(
         || super::super::pcb_board_properties::view(&ctx, board),

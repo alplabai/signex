@@ -376,7 +376,10 @@ fn result_switch<'a>(
 
 /// The source chips' look: off is a field pill, on the `selected` fill.
 fn chip_look(tokens: &ThemeTokens) -> (ChipStyle, ChipMetrics) {
-    (styles::chip_style(tokens), ChipMetrics::from_text_size(TS.body))
+    (
+        styles::chip_style(tokens),
+        ChipMetrics::from_text_size(TS.body),
+    )
 }
 
 fn toggle_look(tokens: &ThemeTokens) -> ToggleSwitchStyle {

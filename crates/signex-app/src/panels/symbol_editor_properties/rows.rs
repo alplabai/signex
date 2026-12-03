@@ -205,8 +205,7 @@ impl<'f> Form<'f> {
                 trailing,
             },
         );
-        let mut col: Column<Element<'a, PanelMsg>> =
-            Column::new().width(Length::Fill).push(header);
+        let mut col: Column<Element<'a, PanelMsg>> = Column::new().width(Length::Fill).push(header);
         if open {
             col = col.push(
                 Column::with_children(body())
