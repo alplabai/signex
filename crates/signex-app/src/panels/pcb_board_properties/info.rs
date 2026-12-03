@@ -20,7 +20,7 @@ use super::chrome::{Form, Head, Shown, is_open, mono, toggle_key};
 use super::drawing::{BOARD_HEIGHT, BOARD_WIDTH};
 use super::{ComponentSide, PanelMsg, PcbBoardMsg, PcbBoardSummary, SP};
 use crate::styles::tokens::resolve;
-use crate::styles::{TypeScale, dashed_frame, later_fold_outline};
+use crate::styles::{HAIRLINE, TypeScale, dashed_frame, later_fold_outline};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 
@@ -33,6 +33,22 @@ const TILE_MIN_EM: f32 = 7.5;
 /// mockup's `.tile` (radius 8, padding 4 x 6).
 const TILE_RADIUS: f32 = 8.0;
 const TILE_PAD: (f32, f32) = (4.0, 6.0);
+/// Lines a tile's label may take: mockup `.tile .k.wrap` (Unrouted
+/// connections) wraps onto a second line.
+const TILE_LABEL_LINES: f32 = 2.0;
+/// iced's default relative line height; the mockup's wrapped label is 1.2.
+const TILE_LINE: f32 = 1.3;
+
+/// The height of every tile. The mockup's grid stretches a row's tiles to its
+/// tallest (`.tiles`, `.tile`: 1 px border, 4 px padding, a label of up to
+/// two lines, then the value); iced cannot stretch Fill-height tiles in a
+/// shrunk row, so each tile has the height of the two-line case.
+pub(super) fn tile_height() -> f32 {
+    2.0 * (HAIRLINE + TILE_PAD.0)
+        + TILE_LABEL_LINES * TS.caption * TILE_LINE
+        + SP.xs
+        + TS.body * TILE_LINE
+}
 
 pub(super) fn section<'a>(
     form: &Form<'a>,
@@ -241,8 +257,7 @@ fn tile_grid<'a>(form: &Form<'a>, tiles: Vec<Tile<'a>>, width: f32) -> Element<'
     let mut grid = Column::new().spacing(gap).width(Length::Fill);
     let mut tiles = tiles.into_iter().peekable();
     while tiles.peek().is_some() {
-        // A row shrinks to its tallest tile; a Fill-height tile in a shrunk
-        // row has nothing to measure against and collapses to zero.
+        // Every tile has `tile_height()`, so a row's tiles are one height.
         let mut line: Row<Element<'a, PanelMsg>> = Row::new()
             .spacing(gap)
             .width(Length::Fill)
@@ -323,6 +338,7 @@ fn stat_tile<'a>(form: &Form<'a>, tile: Tile<'a>) -> Element<'a, PanelMsg> {
     let framed = container(body)
         .padding([TILE_PAD.0, TILE_PAD.1])
         .width(Length::Fill)
+        .height(Length::Fixed(tile_height()))
         .style(move |_: &Theme| container::Style {
             background: Some(Background::Color(fill)),
             border: Border {

@@ -1185,3 +1185,4 @@ fn an_inert_filter_chip_is_dimmed() {
 }
 
 mod drawing_layout;
+mod info_tiles;
