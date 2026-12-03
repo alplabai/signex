@@ -119,17 +119,27 @@ fn a_picked_file_from_outside_joins_the_list_as_new() {
     );
 }
 
+/// The card's texts as laid out, with the dialog's project scan.
+fn card_texts(app: &Signex) -> Vec<String> {
+    let tokens = &app.document_view.panel_ctx.tokens;
+    let d = dialog(app);
+    let report = app
+        .ui_state
+        .image_cache
+        .assets
+        .report(&app.image_root(&d.target));
+    let view = super::view(d, report, tokens, &app.ui_state.i18n);
+    crate::layout_probe::lay_out_texts(view, iced::Size::new(1400.0, 900.0))
+        .into_iter()
+        .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
+        .collect()
+}
+
 #[test]
 fn the_card_shows_the_title_the_thumbnails_and_the_facts() {
     let dir = tempfile::tempdir().unwrap();
     let app = open_dialog(dir.path());
-    let tokens = &app.document_view.panel_ctx.tokens;
-    let view = super::view(dialog(&app), tokens, &app.ui_state.i18n);
-    let texts: Vec<String> =
-        crate::layout_probe::lay_out_texts(view, iced::Size::new(1400.0, 900.0))
-            .into_iter()
-            .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
-            .collect();
+    let texts = card_texts(&app);
     for wanted in [
         "Place Image",
         "on main.snxsch",
@@ -145,4 +155,57 @@ fn the_card_shows_the_title_the_thumbnails_and_the_facts() {
             "{wanted} is not shown: {texts:?}"
         );
     }
+}
+
+/// #3459 (mockup row 204): the Used fact counts a project image's
+/// placements; a new pick is copied on Save, and before the scan lands the
+/// file is only known to be in the project.
+#[test]
+fn the_used_fact_counts_the_placements() {
+    let en = signex_i18n::I18n::en_us_ref();
+    let used = |is_new, uses| {
+        super::view::used_fact(en, is_new, uses)
+            .into_string()
+            .replace(['\u{2068}', '\u{2069}'], "")
+    };
+    assert_eq!(used(false, Some(0)), "not placed yet");
+    assert_eq!(used(false, Some(1)), "1 use");
+    assert_eq!(used(false, Some(3)), "3 uses");
+    assert_eq!(used(false, None), "in the project");
+    assert_eq!(used(true, Some(0)), "new, copied into the project on Save");
+}
+
+/// Opening the dialog scans the project's assets, so the card says an
+/// unplaced image is not placed yet and a placed one how often.
+#[test]
+fn the_card_says_whether_and_how_often_the_image_is_placed() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = open_dialog(dir.path());
+    let texts = card_texts(&app);
+    assert!(
+        texts.iter().any(|t| t == "not placed yet"),
+        "a-logo.png is placed nowhere: {texts:?}"
+    );
+    assert!(!texts.iter().any(|t| t == "in the project"), "{texts:?}");
+
+    let _ = send(&mut app, PlaceDialogMsg::Chosen(1));
+    let _ = send(&mut app, PlaceDialogMsg::WidthTyped("40.64".into()));
+    let _ = send(&mut app, PlaceDialogMsg::PlacePressed);
+    let _ = app.update(Message::CanvasEvent(crate::canvas::CanvasEvent::Clicked {
+        world_x: 101.6,
+        world_y: 101.6,
+    }));
+    assert_eq!(
+        super::super::tests::images(&app).len(),
+        1,
+        "b-wide is placed"
+    );
+    let task = app.update(Message::Edit(EditMsg::Images(ImagesMsg::PlaceRequested)));
+    land_image_messages(&mut app, task);
+    let _ = send(&mut app, PlaceDialogMsg::Chosen(1));
+    let texts = card_texts(&app);
+    assert!(
+        texts.iter().any(|t| t == "1 use"),
+        "b-wide.png is placed once: {texts:?}"
+    );
 }

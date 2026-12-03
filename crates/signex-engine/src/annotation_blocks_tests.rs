@@ -69,6 +69,7 @@ fn annotate_paged(
                 reprefix: None,
                 placements: &[],
                 blocks: Some(blocks),
+                sheet_prefixes: None,
             };
             engine.annotate_in_project(mode, &mut seed, scope, &mut assigned)
         })
@@ -191,6 +192,7 @@ fn each_placement_numbers_from_its_own_page() {
         reprefix: None,
         placements: &placements,
         blocks: Some(&blocks),
+        sheet_prefixes: None,
     };
     engine
         .annotate_in_project(

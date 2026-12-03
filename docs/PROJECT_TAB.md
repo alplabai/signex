@@ -574,7 +574,7 @@ section as one object: `sheets` (`page`, `name`, `file`, in page order),
 `mounted` / `read_only` / `missing` / `not_mounted`), `annotation`
 (`annotate_undo` `project` / `per_sheet` / null for the Preferences
 default, `annotate_undo_effective`, `numbering` `continuous` /
-`page_hundreds` / `page_thousands` (#1292), `erc_rules` `project` /
+`page_hundreds` / `page_thousands` (#1292) / `sheet_prefix` (#3458), `erc_rules` `project` /
 `preferences` / `unreadable`) and `version_control` (`commit_on_save`, `repository`
 `present` / `absent` / `unknown`, `pending_commits`) and the requirements:
 `requirements` (each entry as stored), `unreadable` (`index`, `reason` of
@@ -595,7 +595,7 @@ list):
 | `project_set_default_variant` | `name`, optional; none or `Base` is Base (Set as default, #2949) |
 | `project_move_library` | `library` (path as stored), `direction` |
 | `project_set_annotate_undo` | `value` `project` / `per_sheet`, optional; none follows Preferences |
-| `project_set_annotate_numbering` | `value` `continuous` / `page_hundreds` / `page_thousands`, optional; none is continuous (#1292) |
+| `project_set_annotate_numbering` | `value` `continuous` / `page_hundreds` / `page_thousands` / `sheet_prefix`, optional; none is continuous (#1292, #3458). The per-sheet prefixes are set in the Annotate dialog only (no command yet) |
 | `project_set_version_control` | `on`; on is refused without a repository |
 | `project_add_requirement` | `kind`, `id` optional (the kind's name, made unique) |
 | `project_set_requirement` | `requirement` (its id), `field` (as the file names it), `value` as typed, never blank, so the command does not clear a field: an optional field is cleared by emptying its box in the tab, and a waiver, which has no box yet, by editing the file. `field=waiver` sets the waiver's reason on any kind (#3066) |

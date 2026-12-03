@@ -108,6 +108,16 @@ impl StackUnit {
     }
 }
 
+/// A label or column title that names its unit in brackets, such as
+/// "Plating thickness (mm)", without the isolation marks around the unit:
+/// the text layout may break a line at a mark, so a narrow column wrapped
+/// as "Thickness (mm" with ")" alone below it (#3387, #3459). The unit is
+/// always a left-to-right abbreviation.
+fn unit_label(i18n: &I18n, id: MessageId, unit: StackUnit) -> Localized {
+    let unit_name = unit.label(i18n).into_string();
+    i18n.name_plain(id, &[("unit", unit_name.into())])
+}
+
 /// The sub-tab in view. The other sub-tabs of mockup row 105 are not drawn:
 /// Templates is #2798; Impedance and Back Drill wait until after the
 /// release (DECISIONS, 2026-11-22).

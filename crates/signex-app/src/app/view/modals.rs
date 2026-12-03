@@ -866,6 +866,14 @@ mod tests {
                         a.intersection(b).is_none(),
                         "at offset ({dx}, {dy}) {ta:?} {a:?} runs into {tb:?} {b:?}"
                     );
+                    // #3459: two names on one line keep a visible gap;
+                    // boxes that only touch read as one word ("C1+5V").
+                    let one_line = a.y < b.y + b.height && b.y < a.y + a.height;
+                    let gap = (b.x - (a.x + a.width)).max(a.x - (b.x + b.width));
+                    assert!(
+                        !one_line || gap >= super::TS.caption * 0.6,
+                        "at offset ({dx}, {dy}) {ta:?} {a:?} is {gap} from {tb:?} {b:?}"
+                    );
                 }
             }
         }

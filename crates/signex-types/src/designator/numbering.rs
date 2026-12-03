@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 use super::split_reference;
 
 /// How Annotate numbers a new designator. Stored as `"continuous"`,
-/// `"page_hundreds"` or `"page_thousands"` in the `.snxprj`
+/// `"page_hundreds"`, `"page_thousands"` or `"sheet_prefix"` in the `.snxprj`
 /// `annotation.numbering` key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -25,6 +25,10 @@ pub enum NumberingScheme {
     PageHundreds,
     /// Page N numbers from N×1000+1 to N×1000+999.
     PageThousands,
+    /// Each sheet's designators carry the prefix typed for the sheet, `PWR_R1`
+    /// (#3458), numbered on per prefix; a sheet with no prefix numbers on
+    /// across the project.
+    SheetPrefix,
 }
 
 impl NumberingScheme {
@@ -32,6 +36,7 @@ impl NumberingScheme {
         NumberingScheme::Continuous,
         NumberingScheme::PageHundreds,
         NumberingScheme::PageThousands,
+        NumberingScheme::SheetPrefix,
     ];
 
     /// The stored token.
@@ -40,6 +45,7 @@ impl NumberingScheme {
             NumberingScheme::Continuous => "continuous",
             NumberingScheme::PageHundreds => "page_hundreds",
             NumberingScheme::PageThousands => "page_thousands",
+            NumberingScheme::SheetPrefix => "sheet_prefix",
         }
     }
 
@@ -52,10 +58,11 @@ impl NumberingScheme {
             .find(|scheme| scheme.token().eq_ignore_ascii_case(token))
     }
 
-    /// The size of one page's block; `None` for the continuous scheme.
+    /// The size of one page's block; `None` for a scheme that reads no
+    /// pages (continuous, sheet prefix).
     pub fn block_size(self) -> Option<u32> {
         match self {
-            NumberingScheme::Continuous => None,
+            NumberingScheme::Continuous | NumberingScheme::SheetPrefix => None,
             NumberingScheme::PageHundreds => Some(100),
             NumberingScheme::PageThousands => Some(1000),
         }
@@ -81,6 +88,7 @@ impl std::fmt::Display for NumberingScheme {
             NumberingScheme::Continuous => write!(f, "Continuous"),
             NumberingScheme::PageHundreds => write!(f, "Page number × 100"),
             NumberingScheme::PageThousands => write!(f, "Page number × 1000"),
+            NumberingScheme::SheetPrefix => write!(f, "Custom prefix per sheet"),
         }
     }
 }

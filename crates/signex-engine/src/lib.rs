@@ -70,6 +70,8 @@ mod annotation_drawing_tests;
 #[cfg(test)]
 mod annotation_placements_tests;
 #[cfg(test)]
+mod annotation_sheet_prefix_tests;
+#[cfg(test)]
 mod annotation_tests;
 #[cfg(test)]
 mod curve_drawing_tests;

@@ -6,6 +6,7 @@
 use iced::widget::{Column, Row, Space, column, container, image, row, scrollable, svg};
 use iced::{Alignment, Background, Border, ContentFit, Element, Length, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
+use signex_types::image_asset_report::AssetReport;
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, checkbox, text, text_input};
 
@@ -237,9 +238,23 @@ fn fact<'a>(
     .boxed()
 }
 
+/// The Used fact (mockup row 204): how many placed images name a project
+/// file (`uses`, from the last asset scan), "not placed yet" for none; a
+/// new pick is copied on Save. Until a scan lands the file is only known
+/// to be in the project.
+pub(super) fn used_fact(i18n: &I18n, is_new: bool, uses: Option<usize>) -> Localized {
+    match (is_new, uses) {
+        (true, _) => t!(i18n, ids::IMAGES_DIALOG_COPIED_ON_SAVE),
+        (false, Some(0)) => t!(i18n, ids::IMAGES_DIALOG_NOT_PLACED),
+        (false, Some(count)) => t!(i18n, ids::IMAGES_TREE_USES, "count" => count),
+        (false, None) => t!(i18n, ids::IMAGES_DIALOG_PROJECT_FILE),
+    }
+}
+
 /// The right column: the preview, the facts and the size to place at.
 fn detail<'a>(
     dialog: &'a PlaceDialog,
+    report: Option<&AssetReport>,
     tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, PlaceDialogMsg> {
@@ -285,11 +300,8 @@ fn detail<'a>(
         ),
         tokens,
     ));
-    let used = if file.is_new {
-        t!(i18n, ids::IMAGES_DIALOG_COPIED_ON_SAVE)
-    } else {
-        t!(i18n, ids::IMAGES_DIALOG_PROJECT_FILE)
-    };
+    let uses = report.and_then(|r| r.entry(&file.file)).map(|e| e.uses);
+    let used = used_fact(i18n, file.is_new, uses);
     out = out.push(fact(t!(i18n, ids::IMAGES_DIALOG_FACT_USED), used, tokens));
     out = out.push_boxed(
         text(t!(i18n, ids::IMAGES_DIALOG_PLACE_AT))
@@ -346,9 +358,11 @@ fn detail<'a>(
     out.boxed()
 }
 
-/// The Place Image card over a scrim, centred on the window.
+/// The Place Image card over a scrim, centred on the window. `report` is
+/// the last asset scan of the dialog's project, for the Used fact.
 pub(crate) fn view<'a>(
     dialog: &'a PlaceDialog,
+    report: Option<&AssetReport>,
     tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, PlaceDialogMsg> {
@@ -366,9 +380,12 @@ pub(crate) fn view<'a>(
         tokens,
     );
     let body = container(
-        row![list(dialog, tokens, i18n), detail(dialog, tokens, i18n)]
-            .spacing(SP.l)
-            .width(Length::Fill),
+        row![
+            list(dialog, tokens, i18n),
+            detail(dialog, report, tokens, i18n)
+        ]
+        .spacing(SP.l)
+        .width(Length::Fill),
     )
     .padding(SP.l)
     .width(Length::Fill);

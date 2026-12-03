@@ -607,9 +607,17 @@ dialog-annotate-numbering-thousands = Per sheet, in 1000s
 dialog-annotate-numbering-page-result = sheet { $page } → { $designator }
 # $sheet is the active sheet's file name; $designators lists what it gets, such as "R201, C201, U201".
 dialog-annotate-numbering-example = Example { $sheet }: { $designators }
-# $sheet is the active sheet's file name.
-dialog-annotate-numbering-example-continuous = Example { $sheet }: numbers run on across the project
 dialog-annotate-numbering-note = A project setting: each pick is one undo step, and Start below shows each sheet's first number.
 dialog-annotate-numbering-no-project = Page numbering is a project setting. Open this sheet in a project to choose it.
 # $why says why the picked scheme cannot number the ticked sheets.
 dialog-annotate-numbering-problem = This scheme cannot number the ticked sheets: { $why }
+# $sheet is the active sheet's file name; $page is the page number it prints; $designators lists what it gets, such as "R201, C201, U201".
+dialog-annotate-numbering-example-page = Example { $sheet } (sheet { $page }): { $designators }
+dialog-annotate-numbering-sheet-prefix = Custom prefix per sheet
+dialog-annotate-numbering-prefix-help = A project setting: each pick, and each prefix applied with Enter, is one undo step. Type each sheet's prefix under Prefix below; a sheet without one numbers on across the project.
+dialog-annotate-numbering-prefix-pending = Press Enter in the prefix field to apply it before Accept Changes.
+dialog-annotate-sheets-col-prefix = Prefix
+dialog-annotate-prefix-no-leading-letter = A prefix starts with a letter.
+dialog-annotate-prefix-not-alphanumeric = A prefix is letters and digits only.
+# $max is a whole number.
+dialog-annotate-prefix-too-long = A prefix is at most { $max } characters.
