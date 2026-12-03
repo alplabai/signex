@@ -22,8 +22,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use signex_types::designator::{
-    DesignatorStandard, alphabetic_prefix, class_letters_ever_issued, normalize_prefix_override,
-    placement_prefix, resolve_prefix,
+    DesignatorStandard, SheetPrefixes, class_letters, class_letters_ever_issued,
+    normalize_prefix_override, placement_prefix, resolve_prefix,
 };
 use signex_types::schematic::{AnnotateOrder, LibSymbol, ProjectParts, Symbol};
 use uuid::Uuid;
@@ -46,6 +46,10 @@ pub(super) struct PlanInput<'a> {
     /// The Annotate dialog's locks. A symbol's own `locked` flag counts too.
     pub locked: &'a HashSet<Uuid>,
     pub order: AnnotateOrder,
+    /// Under the sheet prefix scheme only (#3458): the stored prefixes, so
+    /// `PWR_R1` is judged by its class letters `R`. `None` judges by the
+    /// letters at the head, as before the scheme existed.
+    pub sheet_prefixes: Option<&'a SheetPrefixes>,
 }
 
 /// Why a part was left alone.
@@ -173,7 +177,7 @@ pub(super) fn plan_reprefix(input: &PlanInput<'_>) -> ReprefixPlan {
                 sheets_changed.extend(units.iter().map(|&(sheet, _)| sheet));
                 plan.changes.push(PartChange {
                     reference: first.reference.trim().to_owned(),
-                    old_prefix: alphabetic_prefix(&first.reference).to_owned(),
+                    old_prefix: class_letters(&first.reference, input.sheet_prefixes).to_owned(),
                     new_prefix: prefix,
                     units: units
                         .iter()
@@ -254,7 +258,7 @@ fn decide(input: &PlanInput<'_>, units: &[Member]) -> Decision {
     if letters.any(|other| other != symbol_letters) {
         return Decision::Skip(SkipReason::MixedVersions);
     }
-    let current = alphabetic_prefix(&first.reference).to_ascii_uppercase();
+    let current = class_letters(&first.reference, input.sheet_prefixes).to_ascii_uppercase();
     if !is_system_issued(&current, symbol_letters, facts) {
         return Decision::Skip(SkipReason::UserEdited);
     }
@@ -450,6 +454,7 @@ mod tests {
             lookup,
             locked: &HashSet::new(),
             order: AnnotateOrder::default(),
+            sheet_prefixes: None,
         })
     }
 
@@ -578,6 +583,7 @@ mod tests {
             lookup: &lookup,
             locked: &HashSet::new(),
             order: AnnotateOrder::default(),
+            sheet_prefixes: None,
         });
         assert_eq!(only_skip(&p), SkipReason::MixedVersions);
     }
@@ -737,5 +743,65 @@ mod tests {
         );
         assert_eq!(only_change(&p).units.len(), 2);
         assert_eq!(p.sheets_changed, 2);
+    }
+
+    /// #3076: the plan keeps a sheet an extension holds as a read-only one.
+    #[test]
+    fn the_plan_keeps_a_held_sheet_as_a_read_only_one() {
+        use crate::app::document_lease::tests::{hold, holder_host};
+        let held = std::path::PathBuf::from("/w/reprefix/held.snxsch");
+        let sheet = signex_types::schematic::SchematicSheet {
+            symbols: vec![linked("D1", 1)],
+            lib_symbols: lib_symbols().into_iter().collect(),
+            ..Default::default()
+        };
+        let mut set = crate::app::project_sheets::ProjectSheetSet::empty();
+        set.sheets.insert(held.clone(), sheet);
+        let (host, book) = holder_host();
+        let app = crate::app::handlers::menu::export::tests::app_workspace("/w/reprefix", &[])
+            .with_extensions(host);
+        let (lookup, standard) = (
+            lookup_of(facts("diode", None)),
+            DesignatorStandard::Din40719_2,
+        );
+        assert_eq!(app.plan_for(standard, &lookup, &set).changes.len(), 1);
+        hold(&book, &held);
+        let p = app.plan_for(standard, &lookup, &set);
+        assert_eq!(only_skip(&p), SkipReason::ReadOnlySheet);
+        assert!(p.changes.is_empty(), "the held sheet is not re-prefixed");
+    }
+
+    /// #3458: under the sheet prefix scheme `PWR_V1` is judged by its class
+    /// letters `V` (DIN's diode letter) and moved to IEEE's `D`; outside it
+    /// the head `PWR` is what nothing would issue, so the part is left alone
+    /// as hand-edited, as before.
+    #[test]
+    fn a_stored_sheet_prefix_is_read_past_under_the_scheme_only() {
+        let symbols = [linked("PWR_V1", 1)];
+        let lookup = lookup_of(facts("diode", None));
+        let bodies = lib_symbols();
+        let sheets = [PlanSheet {
+            symbols: &symbols,
+            lib_symbols: &bodies,
+            read_only: false,
+        }];
+        let prefixes = SheetPrefixes::new(["PWR".to_owned()]);
+        let locked = HashSet::new();
+        let input = |sheet_prefixes| PlanInput {
+            standard: DesignatorStandard::Ieee315,
+            sheets: &sheets,
+            lookup: &lookup,
+            locked: &locked,
+            order: AnnotateOrder::default(),
+            sheet_prefixes,
+        };
+        let p = plan_reprefix(&input(Some(&prefixes)));
+        let change = only_change(&p);
+        assert_eq!(
+            (change.old_prefix.as_str(), change.new_prefix.as_str()),
+            ("V", "D")
+        );
+        let p = plan_reprefix(&input(None));
+        assert_eq!(only_skip(&p), SkipReason::UserEdited);
     }
 }

@@ -20,6 +20,7 @@ use super::*;
 use crate::library::recovery::{
     BrokenBindingChoice, GitMissingChoice, LibraryMissingChoice, RecoveryDialog,
 };
+use crate::library::server_gate::ServerFeature;
 use crate::library::state::{HeldAction, LibraryState};
 use signex_library::{LibraryError, LocalGitAdapter};
 
@@ -160,11 +161,40 @@ impl Signex {
             HeldAction::Open(a) => {
                 self.handle_open_component_row(a.library_path, a.table, a.row_id)
             }
-            HeldAction::Place { address, footprint } => self.handle_place_library_component_with(
+            HeldAction::Place {
+                address,
+                footprint,
+                from_panel,
+            } => {
+                let key = crate::library::state::ComponentsPanelRowKey {
+                    library_path: address.library_path.clone(),
+                    table: address.table.clone(),
+                    row_id: address.row_id,
+                };
+                let started = self.try_place_library_component_from(
+                    address.library_path,
+                    address.table,
+                    address.row_id,
+                    footprint,
+                    from_panel,
+                );
+                // Only a place that started, from the panel, is a use of
+                // Recently placed (the panel's own handler records the rest).
+                match started {
+                    Some(task) => {
+                        if from_panel {
+                            self.record_components_placement(key);
+                        }
+                        task
+                    }
+                    None => Task::none(),
+                }
+            }
+            HeldAction::CellCommit { address, column } => self.handle_browser_cell_commit(
                 address.library_path,
                 address.table,
                 address.row_id,
-                footprint,
+                column,
             ),
             HeldAction::Edit(a) => {
                 self.handle_browser_open_edit_modal(a.library_path, a.table, a.row_id)
@@ -255,8 +285,12 @@ pub(super) fn handle_recovery_library_missing(
                     return Task::none();
                 }
             };
+            let held = held_projects_listing(app, &missing);
             let mut changed = Vec::new();
             for project in app.document_state.projects.iter_mut() {
+                if held.contains(&project.path) {
+                    continue;
+                }
                 let before = project.data.libraries.len();
                 let resolved: Vec<std::path::PathBuf> = project
                     .data
@@ -332,15 +366,17 @@ impl Signex {
     /// Locate… on a Project tab's Missing library row (mockup row 33): mount
     /// `picked` and, only once it has mounted, repoint the entries that
     /// listed `missing`. A Library Missing dialog for it has nothing left to
-    /// ask. A pick that does not open raises its own dialog or error card.
+    /// ask, unless a held project still lists `missing` (#3076). A pick
+    /// that does not open raises its own dialog or error card.
     pub(crate) fn repoint_missing_library(
         &mut self,
         missing: &std::path::Path,
         picked: std::path::PathBuf,
     ) -> Task<Message> {
         let task = self.open_library_at_as(picked.clone(), true);
-        if self.library.library_at(&picked).is_some() {
-            relocate_project_entries(self, missing, &picked);
+        if self.library.library_at(&picked).is_some()
+            && !relocate_project_entries(self, missing, &picked)
+        {
             self.library.forget_missing_library(missing);
         }
         task
@@ -348,12 +384,21 @@ impl Signex {
 }
 
 /// Point every project entry that listed `old` at `new`, and mark those
-/// projects dirty. Unsaved until the user saves the project.
-fn relocate_project_entries(app: &mut Signex, old: &std::path::Path, new: &std::path::Path) {
+/// projects dirty. Unsaved until the user saves the project. `true` when a
+/// held project file still lists `old`.
+fn relocate_project_entries(
+    app: &mut Signex,
+    old: &std::path::Path,
+    new: &std::path::Path,
+) -> bool {
     use crate::app::state::library_entry::library_entry_location;
     use signex_types::project::LibraryEntryKind;
+    let held = held_projects_listing(app, old);
     let mut changed = Vec::new();
     for project in app.document_state.projects.iter_mut() {
+        if held.contains(&project.path) {
+            continue;
+        }
         let dir = std::path::PathBuf::from(&project.data.dir);
         let fold = project.case_fold;
         let (path, kind) = library_entry_location(&dir, new, fold);
@@ -399,6 +444,25 @@ fn relocate_project_entries(app: &mut Signex, old: &std::path::Path, new: &std::
     for path in &changed {
         app.document_state.mark_document_dirty(path);
     }
+    !held.is_empty()
+}
+
+/// The project files listing the library at `old` whose lease hook refuses
+/// the change (#3076): their entries stay as they are, and each refusal line
+/// goes to Messages.
+fn held_projects_listing(
+    app: &mut Signex,
+    old: &std::path::Path,
+) -> std::collections::HashSet<std::path::PathBuf> {
+    let listing: Vec<std::path::PathBuf> = (app.document_state.projects.iter())
+        .filter(|p| (p.data.libraries.iter()).any(|e| p.data.resolve_library_path(e) == old))
+        .map(|p| p.path.clone())
+        .collect();
+    let edit = crate::extension::EditKind::Edit;
+    listing
+        .into_iter()
+        .filter(|path| app.refuse_if_leased(path, edit).is_some())
+        .collect()
 }
 
 /// The git re-init a *Git missing* dialog started has finished: reopen the
@@ -456,6 +520,13 @@ pub(super) fn handle_recovery_git_missing(
                     return Task::none();
                 }
             };
+            // The dialog is never opened for a library-server library (it
+            // has no repository to repair); a command that answers one for a
+            // mounted library is refused with the reason.
+            if app.refuse_server_library(&path, ServerFeature::GitRepair) {
+                app.library.finish_recovery();
+                return Task::none();
+            }
             if app.library.is_read_only_target(&path) {
                 // Defence in depth: the dialog is never opened for a
                 // read-only library, but never write to one regardless.

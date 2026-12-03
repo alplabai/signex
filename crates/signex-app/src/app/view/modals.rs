@@ -331,6 +331,8 @@ fn item_art(
 fn symbol_art(sheet: &SchematicSheet, symbol: &Symbol, name: Option<String>, out: &mut Vec<Art>) {
     let first = out.len();
     let lowered = lower_placed_symbol(sheet.body_of(symbol), symbol, &SchematicDefaults::BUILT_IN);
+    // Pin marks drawn as several open strokes, added after the rest.
+    let mut strokes = Vec::new();
     for primitive in &lowered {
         let path = |points: Vec<SheetPoint>, is_closed: bool| Art::Path {
             points,
@@ -347,16 +349,24 @@ fn symbol_art(sheet: &SchematicSheet, symbol: &Symbol, name: Option<String>, out
                 start, mid, end, ..
             } => path(arc_polyline(*start, *mid, *end), false),
             SymbolPrimitive::Pin { tip, body, .. } => path(vec![*tip, *body], false),
-            SymbolPrimitive::PinMark { mark, .. } => match mark {
-                PinMark::Bubble { center, radius } => Art::Circle {
-                    center: *center,
-                    radius: *radius,
-                },
-                PinMark::ClockWedge { points } => path(points.to_vec(), false),
+            SymbolPrimitive::PinMark {
+                mark: PinMark::Bubble { center, radius },
+                ..
+            } => Art::Circle {
+                center: *center,
+                radius: *radius,
             },
+            // Open-stroke marks (clock wedge, hysteresis loop): one path each.
+            SymbolPrimitive::PinMark { mark, .. } => {
+                for stroke in mark.open_strokes() {
+                    strokes.push(path(stroke, false));
+                }
+                continue;
+            }
             SymbolPrimitive::Text { .. } => continue,
         });
     }
+    out.extend(strokes);
     if art_bounds(&out[first..]).is_none() {
         let (p, h) = (symbol.position, MISSING_BODY_HALF_MM);
         out.push(Art::Path {
@@ -793,6 +803,80 @@ mod tests {
                 .any(|p| matches!(p.primitive, Primitive::Polyline { .. })),
             "a stand-in ghost shows with nothing drawable selected"
         );
+    }
+
+    /// #3155 (mockup row 66): a part and a power port that sit close
+    /// together in a wide selection keep their names clear of each other, in
+    /// the ghost and in the moved copy. The drawing is theme-independent
+    /// geometry, so the same boxes hold in Light and Dark.
+    #[test]
+    fn close_objects_keep_their_names_apart() {
+        use signex_types::schematic::{NoConnect, Point, SchematicSheet, Symbol};
+        let id = uuid::Uuid::from_u128;
+        let sheet = SchematicSheet {
+            symbols: vec![
+                Symbol {
+                    uuid: id(1),
+                    reference: "C1".into(),
+                    position: Point::new(10.16, 5.08),
+                    ..Default::default()
+                },
+                Symbol {
+                    uuid: id(2),
+                    reference: "#PWR01".into(),
+                    value: "+5V".into(),
+                    is_power: true,
+                    position: Point::new(12.7, 5.08),
+                    ..Default::default()
+                },
+            ],
+            no_connects: vec![NoConnect {
+                uuid: id(3),
+                position: Point::new(70.0, 5.08),
+            }],
+            ..Default::default()
+        };
+        let selected = vec![
+            SelectedItem::new(id(1), SelectedKind::Symbol),
+            SelectedItem::new(id(2), SelectedKind::Symbol),
+            SelectedItem::new(id(3), SelectedKind::NoConnect),
+        ];
+        let art = super::selection_art(&sheet, &selected, |s| s.reference.clone());
+        let en = signex_i18n::I18n::en_us();
+        let fmt = signex_widgets::LengthFormat::new(&en, signex_types::coord::Unit::Mm);
+        let size = iced::Size::new(
+            360.0 - 2.0 * super::SP.l - 2.0 * super::SP.s,
+            super::PREVIEW_EM * super::TS.caption,
+        );
+        for (dx, dy) in [(0.0, 0.0), (2.54, 1.27)] {
+            let drawing = super::move_preview(dx, dy, 1.27, &art, &fmt);
+            let boxes = signex_widgets::property_illustration::fitted_label_boxes(
+                &drawing,
+                size,
+                super::TS.caption,
+            );
+            let names: Vec<_> = boxes
+                .iter()
+                .filter(|(t, _)| t == "C1" || t == "+5V")
+                .collect();
+            assert!(names.len() >= 2, "both names are drawn: {boxes:?}");
+            for (i, (ta, a)) in names.iter().enumerate() {
+                for (tb, b) in &names[i + 1..] {
+                    assert!(
+                        a.intersection(b).is_none(),
+                        "at offset ({dx}, {dy}) {ta:?} {a:?} runs into {tb:?} {b:?}"
+                    );
+                    // #3459: two names on one line keep a visible gap;
+                    // boxes that only touch read as one word ("C1+5V").
+                    let one_line = a.y < b.y + b.height && b.y < a.y + a.height;
+                    let gap = (b.x - (a.x + a.width)).max(a.x - (b.x + b.width));
+                    assert!(
+                        !one_line || gap >= super::TS.caption * 0.6,
+                        "at offset ({dx}, {dy}) {ta:?} {a:?} is {gap} from {tb:?} {b:?}"
+                    );
+                }
+            }
+        }
     }
 
     /// The help line counts whole grid steps per axis and says "off grid"

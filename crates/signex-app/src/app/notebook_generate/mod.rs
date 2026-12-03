@@ -4,17 +4,23 @@
 //! [`Signex::start_notebook_generate`]. The checks, the BOM and the notebook
 //! reads run off the UI thread (`job`); the report itself is built by
 //! `signex_notebook::generate`. In the app the report is held unsaved and
-//! dirty-tracked until Save writes it (`pending`); with `save` the command
-//! writes `notebook/generated/design-report.snxnbk`, never over an existing
-//! one unless `update`. Design note: `docs/DESIGN_NOTEBOOK_GENERATE.md`.
+//! dirty-tracked until Save writes it (`pending`), shown in its own tab
+//! (`report_tab`, #2978); with `save` the command writes
+//! `notebook/generated/design-report.snxnbk`, never over an existing one
+//! unless `update`. Design note: `docs/DESIGN_NOTEBOOK_GENERATE.md`.
 
 mod job;
 mod pending;
+mod report_tab;
 mod request;
 mod update;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_report_tab;
+
+pub use report_tab::{ReportTabMsg, ReportTabs};
 
 use std::path::PathBuf;
 
@@ -60,6 +66,8 @@ pub enum NotebookGenerateMsg {
         text: String,
         result: Result<(), String>,
     },
+    /// Something happened on a design report tab (#2978).
+    ReportTab(ReportTabMsg),
 }
 
 /// One run of Generate: the project and what to make of it.
@@ -94,6 +102,9 @@ pub struct GenerateFinished {
     /// The checks the run made, kept even when the report was refused.
     pub ran: Vec<(PathBuf, CheckReport)>,
     pub outcome: Result<GenerateOutcome, String>,
+    /// The wall clock when the run finished, `14:20`, which the report tab
+    /// shows.
+    pub finished_at: String,
 }
 
 /// The options dialog, while open.
@@ -146,4 +157,7 @@ impl GenerateDialog {
 #[derive(Debug, Clone, Default)]
 pub struct NotebookGenerateUi {
     pub dialog: Option<GenerateDialog>,
+    /// Each project's design report tab, kept apart from the notebook
+    /// tabs (#2978).
+    pub reports: ReportTabs,
 }

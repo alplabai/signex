@@ -10,12 +10,13 @@
 mod badges;
 mod fields;
 mod filters;
+pub(crate) mod kind_icons;
 mod placed;
 mod rows;
 
 pub(crate) use badges::notebook_badges;
-pub(crate) use fields::record_fields;
 pub use fields::{FieldLabel, RowField, RowValue};
+pub(crate) use fields::{record_fields, verdict_text};
 pub use placed::{
     DesignNote, DesignNoteKind, PlacedDocument, PlacedGroup, PlacedKey, PlacedRead, PlacedRow,
 };
@@ -208,6 +209,8 @@ pub struct AnnotationsState {
     pub badges_hidden: bool,
     /// The badge under the pointer on the sheet in view, for its card.
     pub hovered_badge: Option<signex_notebook::BadgeTarget>,
+    /// A badge's Alt+click menu of its blocks, while open (#3211).
+    pub badge_menu: Option<crate::app::notebook_references::BadgeMenu>,
     /// The project whose Close Project is resolving its sheets: a change of
     /// the project in view does not read its notebook meanwhile.
     pub closing: Option<crate::app::ProjectId>,
@@ -317,6 +320,9 @@ pub(crate) fn tone(kind: AnnotationKind) -> AnnotationTone {
         AnnotationKind::Measurement => AnnotationTone::Measurement,
         AnnotationKind::Issue => AnnotationTone::Issue,
         AnnotationKind::Decision => AnnotationTone::Decision,
+        AnnotationKind::Bug => AnnotationTone::Bug,
+        AnnotationKind::Hazard => AnnotationTone::Hazard,
+        AnnotationKind::Warning => AnnotationTone::Warning,
     }
 }
 
@@ -327,6 +333,9 @@ pub(crate) fn kind_label(i18n: &I18n, kind: AnnotationKind) -> Localized {
         AnnotationKind::Measurement => t!(i18n, ids::ANNOTATIONS_KIND_MEASUREMENT),
         AnnotationKind::Issue => t!(i18n, ids::ANNOTATIONS_KIND_ISSUE),
         AnnotationKind::Decision => t!(i18n, ids::ANNOTATIONS_KIND_DECISION),
+        AnnotationKind::Bug => t!(i18n, ids::ANNOTATIONS_KIND_BUG),
+        AnnotationKind::Hazard => t!(i18n, ids::ANNOTATIONS_KIND_HAZARD),
+        AnnotationKind::Warning => t!(i18n, ids::ANNOTATIONS_KIND_WARNING),
     }
 }
 
@@ -341,6 +350,8 @@ pub(crate) fn status_label(i18n: &I18n, status: Status) -> Localized {
         Status::Done => t!(i18n, ids::ANNOTATIONS_STATUS_DONE),
         Status::Current => t!(i18n, ids::ANNOTATIONS_STATUS_CURRENT),
         Status::Stale => t!(i18n, ids::ANNOTATIONS_STATUS_STALE),
+        Status::Fixed => t!(i18n, ids::ANNOTATIONS_STATUS_FIXED),
+        Status::Mitigated => t!(i18n, ids::ANNOTATIONS_STATUS_MITIGATED),
     }
 }
 

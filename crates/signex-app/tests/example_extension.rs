@@ -7,6 +7,10 @@
 //! is picked from the menu the window draws, and the command runs from a
 //! window, headless, and through the one request path.
 //!
+//! The extension is `example_extension/extension.rs` and names only
+//! `signex_app::extension` paths (#3086); this file drives it through the
+//! application, which a test reaches through the rest of the crate.
+//!
 //! The headless boot needs a process-wide config root override, so that
 //! test runs in a child process of this binary ([`probe`]).
 
@@ -15,17 +19,20 @@
     reason = "the headless test re-runs its own binary as a child process"
 )]
 
-use std::sync::{Arc, Mutex};
+#[path = "example_extension/extension.rs"]
+mod extension;
 
-use iced::{Element, Task, Widget as _};
-use signex_app::app::{Message, Signex};
-use signex_app::config_root::set_config_root_override;
-use signex_app::dock::{PanelPosition, PanelSite};
-use signex_app::extension::points::MenuRoot;
-use signex_app::extension::{
-    CommandFlags, CommandMetadata, Extension, ExtensionHost, ExtensionId, ExtensionMsg,
-    ExtensionPoints, ExtensionView, ViewContext,
+use std::sync::Arc;
+
+use extension::{
+    GREETING, GreetingChosen, NAME, NOTES, NotesPressed, SAY_HELLO, Shared, WELCOME,
+    WelcomePressed, example_host,
 };
+use signex_app::app::{PcbBarMsg, PcbMsg, Signex};
+use signex_app::config_root::set_config_root_override;
+use signex_app::dock::PanelSite;
+use signex_app::extension::points::{MenuRoot, PcbBarGroup};
+use signex_app::extension::{ExtensionMsg, Message, PanelPosition};
 use signex_app::fonts::catalog::{FontSet, install_before_boot};
 use signex_app::headless::{
     CommandArgs, CommandOutcome, CommandRequest, RefusalCause, RequestOutcome, RequestSurface,
@@ -35,147 +42,8 @@ use signex_app::menu_bar::model::{MenuEntry, menu_bar_model};
 use signex_app::menu_bar::{MenuContext, MenuMessage};
 use signex_app::panels::PanelKind;
 use signex_app::task_driver::TaskDriver;
-use signex_i18n::{MessageId, t};
+use signex_i18n::MessageId;
 use signex_types::project::{ErcRules, RuleProfile};
-use signex_widgets::{button, text};
-
-// --- The example extension -------------------------------------------------
-
-/// The extension's name: every id it adds starts with `ext.example.`.
-const NAME: &str = "example";
-/// The dock panel's layout key, saved in the dock layout.
-const NOTES: &str = "ext.example.notes";
-/// The catalog command the menu row runs.
-const SAY_HELLO: &str = "ext.example.say_hello";
-/// The extension's own messages, in its own `.ftl` file. Each id starts with
-/// `ext-example-`, so it cannot shadow a built-in message.
-const MESSAGES: &str = include_str!("example_extension/en-US.ftl");
-
-/// One of the extension's message ids, checked when the binary compiles.
-const fn own(id: &'static str) -> MessageId {
-    match MessageId::extension(id) {
-        Some(id) => id,
-        None => panic!("not an extension message id"),
-    }
-}
-
-/// The panel's title, the button it draws, and the command's label.
-const TITLE: MessageId = own("ext-example-notes-title");
-const BODY: MessageId = own("ext-example-notes-body");
-const LABEL: MessageId = own("ext-example-say-hello");
-/// The extension's one preference, and its label and help on the
-/// extension's Preferences page.
-const GREETING: &str = "ext.example.greeting";
-const GREETING_LABEL: MessageId = own("ext-example-greeting");
-const GREETING_HELP: MessageId = own("ext-example-greeting-help");
-
-/// The command's catalog row. It takes no operands, changes no document and
-/// runs headless as well as from a window.
-static SAY_HELLO_ROW: CommandMetadata = CommandMetadata {
-    id: SAY_HELLO,
-    category: "example",
-    label: LABEL,
-    flags: CommandFlags::RUNS_HEADLESS,
-    ..CommandMetadata::DEFAULT
-};
-
-/// The extension's own message: the command ran. A past-tense event.
-#[derive(Debug, Clone, PartialEq)]
-struct HelloSaid;
-
-/// The panel's own message: its button was pressed.
-#[derive(Debug, Clone, PartialEq)]
-struct NotesPressed;
-
-/// What the extension saw, shared with the test.
-#[derive(Debug, Default)]
-struct Seen {
-    /// `HelloSaid` messages the extension's `update` received.
-    hellos: usize,
-    /// `NotesPressed` messages the panel's `update` received.
-    presses: usize,
-}
-
-type Shared = Arc<Mutex<Seen>>;
-
-/// The panel: one button. The object is the panel's state.
-struct Notes {
-    owner: ExtensionId,
-    seen: Shared,
-}
-
-impl ExtensionView for Notes {
-    fn view<'a>(&'a self, cx: ViewContext<'a>) -> Element<'a, ExtensionMsg> {
-        let pressed = ExtensionMsg::for_view(self.owner.clone(), NOTES, NotesPressed);
-        button(text(t!(cx.i18n, BODY))).on_press(pressed).boxed()
-    }
-
-    fn update(&mut self, message: ExtensionMsg) -> Task<Message> {
-        if message.payload::<NotesPressed>().is_some() {
-            self.seen.lock().expect("seen").presses += 1;
-        }
-        Task::none()
-    }
-}
-
-struct Example {
-    seen: Shared,
-}
-
-impl Extension for Example {
-    fn name(&self) -> &str {
-        NAME
-    }
-
-    fn register(&mut self, points: &mut ExtensionPoints) {
-        points
-            .messages
-            .add("en-US", MESSAGES)
-            .expect("the messages register");
-        let notes = Notes {
-            owner: points.owner().clone(),
-            seen: Arc::clone(&self.seen),
-        };
-        points
-            .panels
-            .add(NOTES, TITLE, PanelPosition::Right, notes)
-            .expect("the panel registers");
-        points
-            .commands
-            .add(&SAY_HELLO_ROW, |_args| Ok(HelloSaid))
-            .expect("the command registers");
-        points
-            .menu_rows
-            .add_menu_row(MenuRoot::Tools, LABEL, SAY_HELLO)
-            .expect("the menu row registers");
-        points
-            .preferences
-            .add(
-                GREETING,
-                GREETING_LABEL,
-                Some(GREETING_HELP),
-                serde_json::json!("hello"),
-            )
-            .expect("the preference registers");
-    }
-
-    fn update(&mut self, message: ExtensionMsg) -> Task<Message> {
-        if message.payload::<HelloSaid>().is_some() {
-            self.seen.lock().expect("seen").hellos += 1;
-        }
-        Task::none()
-    }
-}
-
-/// The example installed alone, and what it sees.
-fn example_host() -> (ExtensionHost, Shared) {
-    let seen = Shared::default();
-    let example = Example {
-        seen: Arc::clone(&seen),
-    };
-    let host = ExtensionHost::install(vec![Box::new(example)]).expect("the example installs");
-    (host, seen)
-}
 
 fn app_with_example() -> (Signex, Shared) {
     let (host, seen) = example_host();
@@ -255,6 +123,49 @@ fn the_menu_row_ends_tools_and_picking_it_runs_the_command() {
     assert_eq!(seen.lock().expect("seen").hellos, 1);
 }
 
+/// The id of the installed example, which only install hands out.
+fn owner_of(app: &Signex) -> signex_app::extension::ExtensionId {
+    app.extensions()
+        .ids()
+        .find(|id| id.name() == NAME)
+        .cloned()
+        .expect("the example is installed")
+}
+
+#[test]
+fn a_start_screen_section_is_registered_and_its_messages_reach_its_update() {
+    let (mut app, seen) = app_with_example();
+    let keys: Vec<&str> = app
+        .extensions()
+        .points()
+        .flat_map(|points| points.start_screen.keys())
+        .collect();
+    assert_eq!(keys, [WELCOME]);
+
+    // What the section's button sends goes to the section, not to the
+    // extension.
+    let pressed = ExtensionMsg::for_view(owner_of(&app), WELCOME, WelcomePressed);
+    let _task = app.update(Message::Extension(pressed));
+    let seen = seen.lock().expect("seen");
+    assert_eq!((seen.welcomes, seen.hellos), (1, 0));
+}
+
+#[test]
+fn an_active_bar_row_in_the_text_group_runs_its_command_when_picked() {
+    let (mut app, seen) = app_with_example();
+    let rows = app.extensions().active_bar_rows();
+    let [row] = rows.as_slice() else {
+        panic!("one Active Bar row: {rows:?}");
+    };
+    assert_eq!(row.group, PcbBarGroup::Text);
+    assert_eq!(row.command.as_str(), SAY_HELLO);
+
+    // What a pick in the group's dropdown sends.
+    let picked = Message::Pcb(PcbMsg::Bar(PcbBarMsg::CommandPicked(row.command.clone())));
+    let _task = app.update(picked);
+    assert_eq!(seen.lock().expect("seen").hellos, 1);
+}
+
 #[test]
 fn the_preference_page_names_the_setting_by_its_own_label_and_help() {
     let (app, _seen) = app_with_example();
@@ -278,7 +189,7 @@ fn the_command_runs_from_a_window_through_the_request_path() {
     let (mut app, seen) = app_with_example();
     let request = CommandRequest::new(say_hello(), CommandArgs::none());
     let (outcome, _task) = app.run_command_request(RequestSurface::Gui { window: None }, request);
-    assert_eq!(outcome, RequestOutcome::Ran);
+    assert_eq!(outcome, RequestOutcome::ran());
     assert_eq!(seen.lock().expect("seen").hellos, 1);
 
     // An id in the example's namespace that it did not add is no command.
@@ -301,6 +212,47 @@ fn the_command_runs_from_a_window_through_the_request_path() {
 #[test]
 fn the_command_runs_headless_and_through_the_request_path() {
     run_probe("headless");
+}
+
+#[test]
+fn a_saved_preference_reaches_the_extension_and_its_page() {
+    run_probe("preferences");
+}
+
+/// The extension names `signex_app` only through `signex_app::extension`
+/// (#3086): no `signex_app::app`, no `signex_app::dock`, nor any other
+/// module of the application.
+#[test]
+fn the_example_names_only_extension_paths() {
+    let source = include_str!("example_extension/extension.rs");
+    let named: Vec<&str> = source
+        .match_indices("signex_app::")
+        .map(|(at, _)| {
+            let rest = &source[at..];
+            let end = rest
+                .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == ':'))
+                .unwrap_or(rest.len());
+            &rest[..end]
+        })
+        .collect();
+    assert!(
+        named
+            .iter()
+            .any(|path| path.starts_with("signex_app::extension")),
+        "the check reads the example"
+    );
+    let outside: Vec<&str> = named
+        .iter()
+        .copied()
+        .filter(|path| {
+            *path != "signex_app::extension" && !path.starts_with("signex_app::extension::")
+        })
+        .collect();
+    assert!(outside.is_empty(), "the example names {outside:?}");
+    // A rename or a path through this driver would get past the scan above.
+    for escape in ["signex_app as", "super::", "crate::"] {
+        assert!(!source.contains(escape), "the example names `{escape}`");
+    }
 }
 
 // --- The headless child process ---------------------------------------------
@@ -328,8 +280,36 @@ fn probe() {
     };
     match scenario.as_str() {
         "headless" => headless(),
+        "preferences" => preferences(),
         other => panic!("unknown scenario {other}"),
     }
+}
+
+/// Load the example's preferences, have it save one through
+/// `PreferenceValues::save`, and run the write: the extension hears it landed
+/// and its Preferences page shows the new value. The write goes to a config
+/// root of its own.
+fn preferences() {
+    let isolated = tempfile::tempdir().expect("override root");
+    set_config_root_override(isolated.path().to_path_buf()).expect("override");
+    let (mut host, seen) = example_host();
+    host.load_preferences(&std::collections::BTreeMap::new());
+    let (booted, _boot) = Signex::new();
+    let mut app = Box::new(booted.with_extensions(host));
+    let mut driver = TaskDriver::new();
+
+    let chosen = ExtensionMsg::new(owner_of(&app), GreetingChosen("hej"));
+    driver
+        .send(&mut app, Message::Extension(chosen))
+        .expect("the save settled");
+
+    {
+        let seen = seen.lock().expect("seen");
+        assert_eq!(seen.saved, [serde_json::json!("hej")]);
+        assert_eq!(seen.save_failures, 0);
+    }
+    let page = app.extensions().preference_page(0).expect("the page");
+    assert_eq!(page.values.get(GREETING), Some(&serde_json::json!("hej")));
 }
 
 /// Boot headless as `signex-cli` does, install the example, and run its
@@ -351,7 +331,7 @@ fn headless() {
 
     let request = CommandRequest::new(say_hello(), CommandArgs::none());
     let (outcome, task) = app.run_command_request(RequestSurface::Headless, request);
-    assert_eq!(outcome, RequestOutcome::Ran);
+    assert_eq!(outcome, RequestOutcome::ran());
     driver.settle(&mut app, task).expect("the request settled");
     assert_eq!(seen.lock().expect("seen").hellos, 2);
 }

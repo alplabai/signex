@@ -391,11 +391,22 @@ fn hovering_a_row_outlines_its_block() {
     assert_ne!(outlined, plain, "the hover outline is drawn");
 }
 
+/// The Messages lines logged since `mark`, without the isolation marks
+/// around their arguments.
+fn said_since(mark: Option<u64>) -> Vec<String> {
+    crate::diagnostics::entries_since(mark)
+        .entries
+        .iter()
+        .map(|e| e.message.replace(['\u{2068}', '\u{2069}'], ""))
+        .collect()
+}
+
 /// A sheet with no document id in its file refuses the tab's Re-sync: no
-/// undo step, the diagram and its file as they were, and the review stays
-/// closed.
+/// undo step, the diagram and its file as they were, the review stays
+/// closed, and Messages says why.
 #[test]
 fn resync_refuses_a_sheet_without_an_id_and_changes_nothing() {
+    let _ = crate::diagnostics::init_logging();
     let dir = tempfile::tempdir().expect("dir");
     let (mut app, file) = generated(dir.path());
     open(&mut app, &file);
@@ -406,6 +417,7 @@ fn resync_refuses_a_sheet_without_an_id_and_changes_nothing() {
     let leaf = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../signex-types/tests/corpus/schematic/hierarchy-child-leaf.snxsch");
     std::fs::copy(leaf, dir.path().join("b.snxsch")).expect("Beta without an id");
+    let mark = crate::diagnostics::newest_entry_id();
     send(&mut app, &file, TabEvent::ResyncPressed);
 
     let editor = app.open_diagram(&file).expect("open");
@@ -416,6 +428,14 @@ fn resync_refuses_a_sheet_without_an_id_and_changes_nothing() {
         std::fs::read(&file).expect("bytes"),
         bytes,
         "nothing written"
+    );
+    let said = said_since(mark);
+    assert!(
+        said.iter().any(|line| line.contains(
+            "Block diagram: the sheet b.snxsch has no document id yet; \
+             open it and save it, then run again"
+        )),
+        "{said:?}"
     );
 }
 

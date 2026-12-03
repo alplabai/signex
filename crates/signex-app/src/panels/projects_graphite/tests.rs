@@ -307,6 +307,7 @@ fn add_project(app: &mut crate::app::Signex, name: &str) -> crate::app::ProjectI
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
             lib_symbols: Default::default(),
+            extensions: Default::default(),
             requirements: Default::default(),
             unknown: Default::default(),
         },

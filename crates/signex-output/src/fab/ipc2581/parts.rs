@@ -15,10 +15,27 @@ use crate::fab::frame::{FabFrame, fab_angle_udeg, millionths};
 use crate::fab::marks::Mark;
 use crate::fab::parts::{Parts, Placed, oem_number, package_pins, pin_box};
 
+/// The declared names of the outer copper layers, the layers a part's
+/// `layerRef` names.
+pub(crate) struct SideLayers {
+    pub top: String,
+    pub bottom: String,
+}
+
+impl SideLayers {
+    /// The copper layer a part sits on.
+    fn of(&self, footprint: &Footprint) -> String {
+        match Side::of_layer(&footprint.layer) {
+            Side::Top => self.top.clone(),
+            Side::Bottom => self.bottom.clone(),
+        }
+    }
+}
+
 impl Parts<'_> {
     /// The `Bom`: one item per value and footprint, listing every placed
     /// part by its unique designator, as the components are.
-    pub(crate) fn write_bom(&self, xml: &mut Xml, bom: &str, step: &str) {
+    pub(crate) fn write_bom(&self, xml: &mut Xml, bom: &str, step: &str, sides: &SideLayers) {
         let mut items: BTreeMap<String, Vec<&Placed<'_>>> = BTreeMap::new();
         for placed in &self.placed {
             items
@@ -57,7 +74,7 @@ impl Parts<'_> {
                     "populate",
                     footprint.component.component_type.in_bom().to_string(),
                 ));
-                attrs.push(("layerRef", side_layer(footprint).into()));
+                attrs.push(("layerRef", sides.of(footprint)));
                 xml.leaf("RefDes", &attrs);
             }
             xml.leaf("Characteristics", &[("category", category.into())]);
@@ -73,6 +90,7 @@ impl Parts<'_> {
         xml: &mut Xml,
         dictionary: &mut Dictionary,
         frame: FabFrame,
+        sides: &SideLayers,
         skipped: &mut usize,
     ) {
         for (name, footprint) in &self.packages {
@@ -89,7 +107,7 @@ impl Parts<'_> {
                 attrs.push(("packageRef", package.clone()));
             }
             attrs.push(("part", oem_number(footprint)));
-            attrs.push(("layerRef", side_layer(footprint).into()));
+            attrs.push(("layerRef", sides.of(footprint)));
             attrs.push(("mountType", mount_type(footprint).into()));
             xml.open("Component", &attrs);
             let udeg = fab_angle_udeg(placement.rotation_deg);
@@ -174,14 +192,6 @@ fn write_package(xml: &mut Xml, dictionary: &mut Dictionary, name: &str, footpri
         xml.close();
     }
     xml.close();
-}
-
-/// The copper layer a part sits on.
-fn side_layer(footprint: &Footprint) -> &'static str {
-    match Side::of_layer(&footprint.layer) {
-        Side::Top => "TopCopper",
-        Side::Bottom => "BottomCopper",
-    }
 }
 
 fn mount_type(footprint: &Footprint) -> &'static str {

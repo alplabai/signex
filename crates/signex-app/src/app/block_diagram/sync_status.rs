@@ -34,6 +34,22 @@ pub struct SyncStatus {
     pub refused: Option<Translatable>,
     /// Show changes: the banner lists each change.
     pub expanded: bool,
+    /// The change a click on its amber connection named (#3227): its line in
+    /// the banner is marked. Dropped when the next check lands.
+    pub focused: Option<usize>,
+}
+
+/// The id of the banner's scrollable list of changes.
+pub const CHANGES_LIST_ID: &str = "block-diagram-sync-changes";
+
+/// How far down the banner's list line `index` of `count` sits, for the
+/// scroll that brings it into view (every line is one text line tall).
+pub fn list_offset(index: usize, count: usize) -> f32 {
+    if count < 2 {
+        0.0
+    } else {
+        index.min(count - 1) as f32 / (count - 1) as f32
+    }
 }
 
 /// What one check found.
@@ -71,6 +87,7 @@ impl SyncStatus {
             return false;
         }
         self.checking = false;
+        self.focused = None;
         match found {
             Ok(found) => {
                 self.derived = Some(Box::new(found.derived));

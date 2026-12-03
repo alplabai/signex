@@ -311,8 +311,8 @@ fn stroke_labels(
 
 /// The command's name in the message language, as the table shows it.
 fn command_label(i18n: &I18n, command: &crate::keymap::AppCommandId) -> String {
-    use crate::keymap::CatalogTextExt as _;
-    crate::keymap::metadata_for(command)
+    use crate::command::catalog::CatalogTextExt as _;
+    crate::command::catalog::metadata_for(command)
         .map(|metadata| metadata.label_in(i18n))
-        .unwrap_or_else(|| crate::keymap::fallback_label(command))
+        .unwrap_or_else(|| crate::command::catalog::fallback_label(command))
 }

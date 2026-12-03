@@ -91,4 +91,5 @@ define_ids! {
     IMAGES_TREE_USES = "images-tree-uses";
     IMAGES_STATUS_MISSING = "images-status-missing";
     IMAGES_ASSETS_UNREADABLE = "images-assets-unreadable";
+    IMAGES_DIALOG_NOT_PLACED = "images-dialog-not-placed";
 }

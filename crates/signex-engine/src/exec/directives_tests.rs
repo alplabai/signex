@@ -21,6 +21,7 @@ fn blanket(class: Option<&str>) -> SchDirective {
         pour: signex_types::schematic::BlanketPour::Normal,
         include_edge_nets: false,
         board_pour: None,
+        display: Default::default(),
     }
 }
 
@@ -62,6 +63,7 @@ fn a_region_without_area_or_a_non_finite_point_is_refused() {
         uuid: id(3),
         position: Point::new(f64::NAN, 0.0),
         class: None,
+        display: Default::default(),
     };
     assert!(
         engine
@@ -192,6 +194,7 @@ fn the_properties_rows_name_the_directive_and_its_parameters() {
         pour: signex_types::schematic::BlanketPour::Normal,
         include_edge_nets: false,
         board_pour: None,
+        display: Default::default(),
     });
     let details = engine
         .describe_single_selection(&[item()])
@@ -222,6 +225,7 @@ fn net_parameters(width: Option<f64>) -> SchDirective {
             ..Default::default()
         },
         show_on_flag: false,
+        display: Default::default(),
     }
 }
 

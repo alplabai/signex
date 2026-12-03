@@ -122,7 +122,12 @@ impl Outline {
                     Err(_) => Outline::Rounded { half, radius: 0.0 },
                 }
             }
-            _ => Outline::Rounded { half, radius: 0.0 },
+            // The sketch profile's own outline, about the pad centre (mockup
+            // row 219); model y is up, the drawing's y is down.
+            PadShape::Custom(polygon) => match custom_outline(polygon, scale) {
+                Some(points) => Outline::Polygon(points),
+                None => Outline::Rounded { half, radius: 0.0 },
+            },
         }
     }
 
@@ -197,6 +202,21 @@ impl Outline {
             },
         }
     }
+}
+
+/// A custom pad's polygon (mm about the pad centre, y up) as drawn: view
+/// units, y down. `None` for a polygon that is not a closed area.
+pub(in crate::panels::footprint_editor_properties) fn custom_outline(
+    polygon: &signex_library::Polygon,
+    scale: f64,
+) -> Option<Vec<Point>> {
+    (polygon.points.len() >= 3).then(|| {
+        polygon
+            .points
+            .iter()
+            .map(|[x, y]| Point::new((x * scale) as f32, -(y * scale) as f32))
+            .collect()
+    })
 }
 
 /// The copper layer an SMD pad sits on.

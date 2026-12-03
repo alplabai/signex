@@ -157,8 +157,9 @@ fn a_1_7_build_refuses_a_suppressed_constraint_by_name() {
     let message = refused.to_string();
     assert!(message.contains(SNXFPT_FORMAT_V1_8), "{message}");
     assert!(message.contains("newer Signex"), "{message}");
-    // 1.11 is pocket depth (#2595; Caner, 2026-11-29).
-    assert_eq!(FOOTPRINT_FILE_VERSION.current, "snxfpt/1.11");
+    // 1.11 is pocket depth (#2595; Caner, 2026-11-29), 1.12 the
+    // counter-clockwise sweep.
+    assert_eq!(FOOTPRINT_FILE_VERSION.current, "snxfpt/1.12");
     assert_eq!(
         FOOTPRINT_FILE_VERSION
             .read(Some(SNXFPT_FORMAT_V1_8))

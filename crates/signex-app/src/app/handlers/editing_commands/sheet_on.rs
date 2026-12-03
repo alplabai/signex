@@ -29,6 +29,9 @@ impl Signex {
         path: &Path,
         command: signex_engine::Command,
     ) -> Result<bool, String> {
+        if let Some(reason) = self.refuse_if_leased(path, crate::extension::EditKind::Edit) {
+            return Err(reason);
+        }
         let edit = self.document_state.execute_at(path, command);
         self.project_events(edit.events, RefreshScope::Sheet);
         match edit.refusal {
@@ -43,6 +46,13 @@ impl Signex {
     /// of a project-wide run (annotate, replace, re-prefix) is refused: it
     /// moves other sheets too, which only the run's own undo may do.
     pub(crate) fn step_sheet_on(&mut self, path: &Path, undo: bool) -> Result<bool, String> {
+        let kind = crate::app::document_lease::step_kind(undo);
+        if let Some(reason) = self.refuse_if_leased(path, kind) {
+            return Err(reason);
+        }
+        if let Some(reason) = self.refuse_pick_if_project_leased(path, undo) {
+            return Err(reason);
+        }
         if self.step_net_class_pick_on(path, undo) {
             self.after_sheet_change(path, DocumentPatch::NET_COLORS);
             return Ok(true);

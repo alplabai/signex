@@ -96,6 +96,9 @@ pub enum ChecklistProblem {
     NeedsReason,
     /// The checklist could not be stored (it did not encode).
     NotStored(String),
+    /// The project file may not change now (another program holds it); the
+    /// reason as the app worded it.
+    Held(String),
 }
 
 impl std::fmt::Display for ChecklistProblem {
@@ -133,6 +136,7 @@ impl std::fmt::Display for ChecklistProblem {
             Self::EmptyTitle => f.write_str("a checklist item needs a title"),
             Self::NeedsReason => f.write_str("a waived item needs a reason"),
             Self::NotStored(why) => write!(f, "the design checklist was not stored: {why}"),
+            Self::Held(reason) => f.write_str(reason),
         }
     }
 }

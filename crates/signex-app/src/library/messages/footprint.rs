@@ -163,6 +163,10 @@ pub enum FootprintEditorMsg {
     /// Layers panel — the "Top side only" button was pressed.
     LayersTopSideOnlyClicked,
 
+    /// Layers panel — a layer row was clicked: the drawing tools draw on
+    /// this board layer from now on (#3205).
+    DrawLayerPicked(signex_types::pcb_layer::PcbLayer),
+
     /// Toolbar — toggle the auto-fit-courtyard flag.
     ToggleAutoFit,
 
@@ -424,7 +428,7 @@ pub enum FootprintEditorMsg {
     AlignCancel,
 
     /// #3013 — `footprint_move_pads`: move the pads at `pads` (indices
-    /// into `state.pads`) by (`dx`, `dy`) mm, one undo step. The edit
+    /// into `content.pads`) by (`dx`, `dy`) mm, one undo step. The edit
     /// Move Selection By's Move makes on the selection.
     PadsMoveRequested {
         pads: Vec<usize>,

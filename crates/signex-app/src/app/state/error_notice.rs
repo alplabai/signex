@@ -41,8 +41,9 @@ pub enum NoticeSeverity {
 }
 
 /// The headings whose card is a warning; every other heading is an error.
-const WARNING_TITLES: [MessageId; 6] = [
+const WARNING_TITLES: [MessageId; 7] = [
     ids::NOTICE_LIBRARY_REMOVE_TITLE,
+    ids::NOTICE_TRUST_SERVER_TITLE,
     ids::NOTICE_DISK_CHANGED_TITLE,
     ids::NOTICE_DISK_MISSING_TITLE,
     ids::NOTICE_DISK_FOLDER_MISSING_TITLE,
@@ -84,6 +85,13 @@ pub enum NoticeAction {
     /// Remove from Signex on the Start screen's Libraries page (#2592):
     /// the card asks first, and says the library's files stay on disk.
     RemoveLibraryFromSignex { path: std::path::PathBuf },
+    /// A library file names a server the user has not confirmed: Confirm lets
+    /// its token go there and opens the library; Cancel opens nothing.
+    TrustLibraryServer {
+        origin: String,
+        path: std::path::PathBuf,
+        intent: crate::library::mount::MountIntent,
+    },
 }
 
 impl ErrorNotice {
@@ -428,6 +436,25 @@ impl ErrorNotice {
             .with_system(path.display().to_string());
         notice.action = Some(NoticeAction::RemoveLibraryFromSignex {
             path: path.to_path_buf(),
+        });
+        notice
+    }
+
+    /// The first-use confirm of the library server `origin` that the library
+    /// file at `path` names: Confirm beside Cancel.
+    pub fn trust_library_server(
+        origin: &str,
+        path: &std::path::Path,
+        intent: crate::library::mount::MountIntent,
+    ) -> Self {
+        let detail = Translatable::new(ids::NOTICE_TRUST_SERVER_DETAIL)
+            .arg("origin", origin)
+            .arg("library", path.display().to_string());
+        let mut notice = Self::new(ids::NOTICE_TRUST_SERVER_TITLE, detail);
+        notice.action = Some(NoticeAction::TrustLibraryServer {
+            origin: origin.to_owned(),
+            path: path.to_path_buf(),
+            intent,
         });
         notice
     }

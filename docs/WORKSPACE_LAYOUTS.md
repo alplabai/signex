@@ -204,3 +204,38 @@ picked through the file dialog port:
 file, adds each layout at the end of your list with a new id, and gives a
 name in use " (2)", " (3)", …; an entry it cannot read is skipped and said
 in Messages, and a file of a newer format is refused.
+
+## Workspace snapshot {#workspace-snapshot}
+
+A layout arranges panels only. A workspace snapshot (#3069) keeps the whole
+workspace as one unit and puts it back exactly:
+
+- the dock as it is: every dock's panels, their tab order and the tab in
+  front, each dock's collapsed flag, the floating panels and their places,
+  the side docks' widths and the bottom dock's height;
+- the split of the document area (View ▸ Window ▸ Tile);
+- the order of the document tabs and the document in front.
+
+**Save Workspace Snapshot** (`keep_workspace_snapshot`) keeps it, **Restore
+Workspace Snapshot** (`restore_workspace_snapshot`) puts it back. Both are in
+the command palette and unbound. The snapshot lasts for the session: it is
+not written to `prefs.json` or to a project, and a new save replaces it.
+Restoring keeps it, so it can be restored again.
+
+Restore never opens or closes a document. A saved tab that closed since is
+skipped and the others keep their saved order; a tab opened since goes after
+them, in its own order. When the saved front document closed, the document
+in front stays in front. A panel in a window of its own stays there, and a
+panel that was in a window of its own when the snapshot was saved and has
+been docked since stays docked where it is: it goes last in the region it
+sits in now, and that region keeps the saved state, collapsed if it was
+collapsed when the snapshot was saved. The side
+docks get back the widths you chose and are shown fitted to the window, as
+after a resize. A snapshot owes no editor its first-run default panels, as a
+saved layout owes none.
+
+Code: `crates/signex-app/src/workspace_layouts/snapshot.rs` (data and the
+tab-order rule) and `crates/signex-app/src/app/handlers/workspace_snapshot.rs`
+(capture and restore). Leaving a full-window extension surface restores the
+snapshot taken when it came up (`docs/EXTENSION_API.md`, "Full-window
+surfaces").

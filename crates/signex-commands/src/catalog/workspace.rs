@@ -39,6 +39,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
     // a script; a person uses Preferences ▸ Keyboard shortcuts.
     CommandMetadata {
         id: "keymap_assign",
+        capability: Some(crate::capability::Capability::Save),
         category: "preferences",
         label: command_ids::CMD_KEYMAP_ASSIGN,
         menu_label: None,
@@ -50,6 +51,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "keymap_clear",
+        capability: Some(crate::capability::Capability::Save),
         category: "preferences",
         label: command_ids::CMD_KEYMAP_CLEAR,
         menu_label: None,
@@ -310,6 +312,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "save_workspace_layout",
+        capability: Some(crate::capability::Capability::Save),
         category: "window",
         label: command_ids::CMD_SAVE_WORKSPACE_LAYOUT,
         menu_label: Some(command_ids::CMD_MENU_SAVE_WORKSPACE_LAYOUT),
@@ -333,6 +336,39 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         category: "window",
         label: command_ids::CMD_RESET_WORKSPACE_LAYOUT,
         menu_label: Some(command_ids::CMD_MENU_RESET_WORKSPACE_LAYOUT),
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::GUI_ONLY,
+        ..CommandMetadata::DEFAULT
+    },
+    // The workspace snapshot (#3069): the whole workspace, kept for the
+    // session and put back exactly.
+    CommandMetadata {
+        id: "keep_workspace_snapshot",
+        category: "window",
+        label: command_ids::CMD_SAVE_WORKSPACE_SNAPSHOT,
+        menu_label: Some(command_ids::CMD_MENU_SAVE_WORKSPACE_SNAPSHOT),
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::GUI_ONLY,
+        ..CommandMetadata::DEFAULT
+    },
+    CommandMetadata {
+        id: "restore_workspace_snapshot",
+        category: "window",
+        label: command_ids::CMD_RESTORE_WORKSPACE_SNAPSHOT,
+        menu_label: Some(command_ids::CMD_MENU_RESTORE_WORKSPACE_SNAPSHOT),
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::GUI_ONLY,
+        ..CommandMetadata::DEFAULT
+    },
+    // Leave the full-window extension surface (#3070); Esc does the same.
+    CommandMetadata {
+        id: "leave_full_window_surface",
+        category: "window",
+        label: command_ids::CMD_LEAVE_FULL_WINDOW_SURFACE,
+        menu_label: Some(command_ids::CMD_MENU_LEAVE_FULL_WINDOW_SURFACE),
         group: CommandGroup::General,
         enable: Enablement::Always,
         flags: CommandFlags::GUI_ONLY,

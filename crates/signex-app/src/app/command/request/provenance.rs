@@ -1,0 +1,122 @@
+//! Stamping the undo steps a request made with its command, operands and
+//! origin (#3067), so `query_provenance` can say who made each one. Rules:
+//! `docs/PROVENANCE.md`.
+
+use std::sync::Arc;
+
+use signex_engine::{StepOrigin, StepProvenance};
+
+use super::RequestSurface;
+use crate::app::Signex;
+use crate::app::command::CommandArgs;
+use crate::app::core::origin::Origin;
+use crate::keymap::AppCommandId;
+use crate::panels::command_log::{LogSource, SourceKind};
+
+/// The provenance of `command` run with `args` from `origin`.
+pub(crate) fn step_provenance(
+    command: &AppCommandId,
+    args: &CommandArgs,
+    origin: StepOrigin,
+) -> Arc<StepProvenance> {
+    Arc::new(StepProvenance {
+        command: command.as_str().to_string(),
+        operands: args
+            .operand_texts()
+            .iter()
+            .map(|(name, text)| (name.clone(), text.clone()))
+            .collect(),
+        origin,
+    })
+}
+
+impl Signex {
+    /// Run `run`, then give `provenance` to every undo step it recorded, in
+    /// any history (see `stamp_every_history`). A step that already has one
+    /// (a request run inside this one) keeps it; an undo or redo records no
+    /// step, so it stamps nothing.
+    pub(crate) fn stamped<R>(
+        &mut self,
+        provenance: &Arc<StepProvenance>,
+        run: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        // A CLI or socket request never joins the person's typing run, nor
+        // the person's next keystroke its step.
+        let apart = provenance.origin != StepOrigin::Window;
+        if apart {
+            self.end_typing_runs();
+        }
+        let mark = signex_engine::step_mark();
+        let result = run(self);
+        self.stamp_every_history(mark, provenance);
+        if apart {
+            self.end_typing_runs();
+        }
+        result
+    }
+
+    /// Give `provenance` to the steps recorded after `mark` in every undo
+    /// history the app keeps: sheets, boards (and a board's sketch), symbol
+    /// and footprint editors, component rows, and each project's General,
+    /// rule and net-class histories.
+    fn stamp_every_history(
+        &mut self,
+        mark: signex_engine::StepMark,
+        provenance: &Arc<StepProvenance>,
+    ) {
+        self.document_state.stamp_steps_after(mark, provenance);
+        if let Some(session) = self.interaction_state.board_sketch.as_mut() {
+            session.editor.stamp_steps_after(mark, provenance);
+        }
+    }
+
+    /// Close every open typing run, so the next edit is a step of its own.
+    fn end_typing_runs(&mut self) {
+        self.document_state.end_typing_runs();
+        if let Some(session) = self.interaction_state.board_sketch.as_mut() {
+            session.editor.clear_edit_coalescing();
+        }
+    }
+
+    /// [`Self::stamped`] for `command` run under the current origin: the
+    /// second run of a waiting request, whose origin is put back for it.
+    pub(crate) fn stamped_by_origin<R>(
+        &mut self,
+        command: &AppCommandId,
+        args: &CommandArgs,
+        run: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        let origin = self.step_origin_of(&self.agent.origin);
+        self.stamped(&step_provenance(command, args, origin), run)
+    }
+
+    /// Where a request from `surface` comes from.
+    pub(crate) fn surface_step_origin(&self, surface: RequestSurface) -> StepOrigin {
+        match surface {
+            RequestSurface::Gui { .. } => StepOrigin::Window,
+            RequestSurface::Headless => StepOrigin::Cli,
+            RequestSurface::Agent(_) => self.step_origin_of(&self.agent.origin),
+        }
+    }
+
+    /// Where a command run under `origin` comes from: the person is the
+    /// window; an agent is the CLI when it names itself `signex-cli` (the
+    /// Command Log's rule, [`LogSource::of_agent`]) or is this headless run,
+    /// else the socket.
+    pub(crate) fn step_origin_of(&self, origin: &Origin) -> StepOrigin {
+        let Origin::Agent { pid, client } = origin else {
+            return StepOrigin::Window;
+        };
+        let client = client.clone().or_else(|| self.agent.run_client.clone());
+        if client.is_none() && self.headless_answers().is_some() {
+            return StepOrigin::Cli;
+        }
+        match LogSource::of_agent(client, *pid).kind() {
+            SourceKind::Gui => StepOrigin::Window,
+            SourceKind::Cli => StepOrigin::Cli,
+            // `of_agent` names a client, never an extension; the request
+            // still came over the socket.
+            SourceKind::Agent | SourceKind::Extension => StepOrigin::Socket,
+        }
+    }
+}

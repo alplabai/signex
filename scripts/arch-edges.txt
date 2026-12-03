@@ -65,13 +65,16 @@ signex-gerber -> signex-types
 signex-gfx -> signex-sketch  # known debt (#664): rendering should not depend on the sketch solver
 signex-gfx -> signex-types  # per-font cap-height table (signex_types::font, #1229)
 signex-i18n -> signex-i18n-ids
+signex-library -> signex-3d-model-importer
 signex-library -> signex-sketch
 signex-library -> signex-types
 signex-library-server -> signex-library
 signex-net -> signex-types
+signex-notebook -> signex-expr  # a Calculation's compute: expression (#3219)
 signex-notebook -> signex-types
 signex-output -> pcb-geom
 signex-output -> signex-bom
+signex-output -> signex-net  # a pair's Tag names its half from its net (#3397)
 signex-output -> signex-notebook  # rich text notes drawn in the SVG / PDF export (#1114)
 signex-output -> signex-types
 signex-renderer -> pcb-geom

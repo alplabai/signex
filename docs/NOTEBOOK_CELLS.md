@@ -298,7 +298,76 @@ each hold on their own everywhere; what holds is per platform, below.
    Landlock that does not enforce the rules in full (ABI 3, Linux 6.2 or
    later). On
    Windows the worker is in a Job object: one process, a 1 GiB memory cap,
-   killed with the job.
+   no use of the desktop or clipboard, killed with the job, and in an
+   AppContainer (below).
+
+**The Windows AppContainer (#3215).** Built, not yet switched on (see
+"What holds"). `signex-cell-runtime::confine` starts the worker itself
+(`CreateProcessW`), never through the standard library's spawn:
+
+- One container per project folder, named `Signex.Cells.` and a hash of the
+  resolved project path and the folder's creation time
+  (`container::container_name`): one project's cells never reach another
+  project's folders, and a new project at a moved project's old path gets
+  another container. A project path that is not already the resolved one
+  (it does not resolve, or resolves to another spelling) is refused
+  (`container::resolved_as_given`), so one folder never gets a second
+  container's grants. Only the SID is derived; no container profile is
+  made, so the container has no folder or registry of its own to write in.
+- Its grants (`container::container_policy`, pinned by tests on every
+  platform): read and run under the project, the read-only roots (the
+  runtime among them) and the app's empty start folder; read and write
+  under `notebook/cell-output/` and `.signex/cells/`, and delete what is in
+  them but not the two folders themselves (as under Landlock: `DELETE` is
+  on an inherit-only entry, the folder's own entry has `FILE_DELETE_CHILD`).
+  Never the access list or owner of anything. Only a folder on a drive or
+  a share (`C:\…`, `\\?\C:\…`, `\\server\share\…`, `\\?\UNC\…`) below its
+  root is granted: a relative path, `..`, a device or pipe path, a volume
+  by its `GLOBALROOT` or `Volume{…}` name, or a whole drive or share is
+  refused. Each grant is an inheritable entry in the folder's access list;
+  a folder that already has it is not touched again. Setting it keeps
+  whether the folder inherits from its parent as it was, and a spread that
+  fails part way puts the old list back, so a half-made grant is never
+  taken for a made one. Before the first grant spreads below a folder, a
+  link or junction anywhere under it refuses the run (`LinkedFolder`): the
+  spread must not reach what the link names. A folder with no access list
+  at all is refused untouched.
+- The grants stay on the folders after the run, for the next one (taking
+  them off would rewrite every access list under the project twice a
+  run). They name only that project's container, which no other program
+  runs in. To remove them: the folder's Properties ▸ Security ▸ Advanced,
+  the entries for the `Signex.Cells.…` package SID; or `icacls <folder>
+  /remove:g *<SID> /t`.
+- No capability, so no internet, home or private network and no loopback,
+  and no child process (`PROCESS_CREATION_CHILD_PROCESS_RESTRICTED`, and
+  the job's one-process limit). Only the three pipe ends are inherited:
+  they are made inheritable just before `CreateProcessW` and closed right
+  after, and the handle list keeps them from anything else; another
+  thread's standard-library spawn in that window still inherits them
+  (which keeps the worker's pipes open until that program ends).
+- The job also shuts the desktop: no window or other USER handle outside
+  the job, no clipboard read or write, no global atoms, system or display
+  settings, desktop switch or log-off (`windows::UI_LIMITS`). The worker
+  shares the person's window station, which Linux's worker cannot reach
+  at all (no socket); whether the job's limits also stop reading the
+  screen through the desktop's device context is for the Windows escape
+  run to show.
+- Weaker than Linux, and recorded: an AppContainer with no capability can
+  still reach a system service whose endpoint lets in every app package
+  (RPC, named pipe, COM), which Linux's seccomp shuts with `socket()`.
+  The DNS client service is the one that would leak data; the Windows
+  escape run tries a name lookup and the app's own pipe, and a lookup that
+  resolves reopens the choice of a plain AppContainer over LPAC.
+- Started suspended. Before its first instruction the app reads its token
+  (in an AppContainer, the expected one, no capability), puts it in the Job
+  object and only then resumes it; a check that fails kills it
+  (`NotConfined`), waiting at most 5 s for it to go (one the kill did not
+  reach is killed with its job).
+- Matplotlib's shared settings folder is not granted: the worker's
+  Matplotlib, finding it read-only, falls back to a temporary folder under
+  `TEMP` (the run's `.signex/cells/tmp`) and builds its font cache there on
+  each run (slower; to measure on the Windows runner), so a cell
+  leaves nothing outside its project for another project's cells.
 
 What holds, per platform:
 
@@ -315,9 +384,11 @@ What holds, per platform:
   run on Windows and macOS (Caner, 2026-11-27): the tab, Preferences ▸
   Notebook and the CLI export say "OS confinement for cells is not available
   on this platform yet", and each cell shows its cached result. The one
-  switch is `signex_cell_runtime::cells_run_here`; AppContainer/LPAC on
-  Windows and a Seatbelt profile on macOS are #3215. macOS also does not
-  hold a process to the address-space cap.
+  switch is `signex_cell_runtime::cells_run_here`. Windows has the
+  AppContainer above (#3215), and the switch stays off there until the
+  escape tests run against it on a Windows runner; macOS has no Seatbelt
+  profile yet (#3215). macOS also does not hold a process to the
+  address-space cap.
 
 Inside the boundary a cell can change what it reports about itself (its
 printed text, figures and the values it read, even the whole worker reply:
@@ -482,6 +553,29 @@ set. The worker crate is outside the workspace (it links CPython), so the
 `check · cell worker` job formats, checks, clippy-checks and license-checks
 it against its own lockfile.
 
+The Windows AppContainer (#3215) is proven on a Windows runner, before the
+switch turns on there, in two steps:
+
+- `cargo test -p signex-cell-runtime --lib -- --ignored escapes` (no
+  runtime needed; it changes the access lists of temporary folders, so it
+  is ignored by default): the test binary starts a copy of itself in a
+  project's container through `confine::start` and, as native code a cell
+  past the hook could run, tries to write outside, read another project
+  granted to its own container, connect to loopback, look a name up, start
+  a process, make a link and a junction out of `notebook/cell-output/`,
+  open the app's named pipe, and read the clipboard and the screen; each
+  must hold, while writing its cell folder and reading its project work.
+- `cargo test -p signex-cell-runtime --features escape-tests --test escapes
+  -- --test-threads=1` with the test runtime: the `escape-tests` feature
+  lets the runner start workers where `cells_run_here` is off
+  (`ProcessRunner::confining_for_escape_tests`, Windows only), so every
+  Python route above runs in the AppContainer. No build of the app enables
+  it.
+
+The access-list grants (`grants_tests`), the job's desktop limits, the
+command line and environment block, and the Windows path forms a grant
+takes are unit tests that run in the ordinary Windows test job.
+
 ## In print
 
 The Python source is hidden in print: the page shows the result only. An
@@ -491,14 +585,40 @@ notebook's attachments only from inside the project and through no link out
 of it, the person's export too, so a link a cell or a received project
 planted under `notebook/` never puts a file from outside into the PDF.
 
+## Out-of-date plots
+
+When a value a cell read is different in the design now, the tab's
+preview draws it over the cell's last figure without running the cell
+(Q70, #3214): a dashed line at the new value, labelled `C15 = 47 µF`, and
+a thin solid line at the value the figure was drawn with. It is drawn
+from what the notebook already holds, the cached figure and the design's
+values, so it shows where cells do not run (Windows, macOS) too.
+
+- A value is placed on an axis whose label names it, outside the unit in
+  brackets at the label's end: the designator (`C15`), the Python name it
+  was assigned to (`C` in `C = component("C15").value`) or the parameter
+  (`ESR`). The unit in brackets scales it (`(µF)`, `(mΩ)`, `(kHz)`) and
+  must be the value's unit; a label with no unit counts in the unit itself.
+- The axis is read back from the Matplotlib SVG: its tick values and
+  label are the comments Matplotlib writes before each text's glyphs.
+  Linear and log axes are read; an axis whose ticks do not sit on one line,
+  that has an offset (`1e−5`), or a figure drawn another way, is not.
+- Both values must fall inside the plot area. A value with no such axis,
+  one past the axis, or one that is not a quantity any more shows only the
+  out-of-date note.
+- Only the tab's preview draws it (`PageCells::with_change_previews`); the
+  PDF export prints the figure as the cell drew it. Running the cell
+  replaces the figure and the preview goes.
+
 ## What is not built yet
 
-- The dashed preview of the new value on an out-of-date plot (Q70: a
-  follow-up issue).
-- File and network confinement of the worker at the OS level on macOS and
-  Windows (a Seatbelt profile, AppContainer/LPAC), and with it cells on
-  those platforms (#3215); a memory cap macOS holds a process to; a disk
-  quota on Windows.
+- File and network confinement of the worker at the OS level on macOS (a
+  Seatbelt profile), and with it cells there (#3215); cells on Windows,
+  once the escape tests run against the AppContainer on a Windows runner
+  (a CI job with a Windows test runtime running the two steps in "Testing
+  the sandbox") and pass; a desktop of the worker's own on Windows (the
+  job's UI limits stand in); a memory cap macOS holds
+  a process to; a disk quota on Windows.
 - A cgroup v2 `memory.max` and `pids.max` for the worker (they would need
   a systemd user scope and the session bus the worker's clean environment
   does not have); with `memfd_create` refused, memory past the

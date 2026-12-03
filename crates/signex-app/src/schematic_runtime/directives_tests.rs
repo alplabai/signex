@@ -1,9 +1,9 @@
-//! #2420: how directives are drawn and picked.
+//! #2420, #3397: how directives are drawn and picked.
 
-use super::directives::{hit, push_lines, strokes};
+use super::directives::{DirectiveNets, DirectiveOut, hit, push, strokes};
 use super::hit_index::HitIndex;
 use super::*;
-use signex_types::schematic::SchDirective;
+use signex_types::schematic::{DirectiveDisplay, SchDirective};
 
 fn blanket() -> SchDirective {
     SchDirective::Blanket {
@@ -16,6 +16,7 @@ fn blanket() -> SchDirective {
         pour: signex_types::schematic::BlanketPour::Normal,
         include_edge_nets: false,
         board_pour: None,
+        display: Default::default(),
     }
 }
 
@@ -24,6 +25,7 @@ fn diff_pair() -> SchDirective {
         uuid: uuid::Uuid::from_u128(2),
         position: Point::new(70.0, 70.0),
         class: None,
+        display: Default::default(),
     }
 }
 
@@ -34,26 +36,115 @@ fn sheet() -> SchematicRenderSnapshot {
     }
 }
 
+/// A pair in Box draws the coupled-pair glyph (#3397): a slanted tail from
+/// the wire up to two lines that bulge apart and rejoin, all above the wire,
+/// no box and no dot.
 #[test]
-fn a_region_is_its_four_edges_and_a_pair_two_strokes() {
+fn a_region_is_its_four_edges_and_a_pair_its_coupled_pair_glyph() {
     let edges = strokes(&blanket(), 3.0);
     assert_eq!(edges.len(), 4);
     assert!(edges.contains(&(Point::new(10.0, 10.0), Point::new(50.0, 10.0))));
     assert!(edges.contains(&(Point::new(10.0, 40.0), Point::new(10.0, 10.0))));
     let marks = strokes(&diff_pair(), 3.0);
-    assert_eq!(marks.len(), 2);
-    assert!(marks.iter().all(|(a, b)| a.y == b.y && a.x < b.x));
+    assert!(marks.len() > 4, "{marks:?}");
+    assert_eq!(
+        marks[0].0,
+        Point::new(70.0, 70.0),
+        "the tail touches the wire"
+    );
+    assert!(
+        marks[0].1.x > 70.0 && marks[0].1.y < 70.0,
+        "slanted up-right"
+    );
+    assert!(
+        (marks.iter()).all(|(a, b)| a.y <= 70.0 && b.y <= 70.0),
+        "above the wire"
+    );
+}
+
+fn transform() -> ScreenTransform {
+    ScreenTransform {
+        offset_x: 0.0,
+        offset_y: 0.0,
+        scale: 3.0,
+        device_px_per_logical_px: signex_types::schematic::UNSCALED_DEVICE_PX_PER_LOGICAL_PX,
+    }
+}
+
+/// What `push` appends for `snap`: wires, line styles, top polygons, texts.
+type Pushed = (
+    Vec<WireInput>,
+    HashMap<u64, NetLineStyle>,
+    Vec<PolygonInput>,
+    Vec<TextInput>,
+);
+
+fn pushed(snap: &SchematicRenderSnapshot, nets: Option<&DirectiveNets>) -> Pushed {
+    let colors = signex_types::theme::canvas_colors(signex_types::theme::ThemeId::GraphiteDark);
+    let bounds = Rectangle::new(iced::Point::ORIGIN, iced::Size::new(1000.0, 1000.0));
+    let (mut wires, mut styles, mut polygons, mut texts) =
+        (Vec::new(), HashMap::new(), Vec::new(), Vec::new());
+    push(
+        snap,
+        &transform(),
+        &colors,
+        bounds,
+        None,
+        nets,
+        DirectiveOut {
+            wires: &mut wires,
+            line_styles: &mut styles,
+            top_polygons: &mut polygons,
+            texts: &mut texts,
+        },
+    );
+    (wires, styles, polygons, texts)
+}
+
+/// A pair drawn as a Tag is a paper-filled pill on the wire with its glyph
+/// on top and `USB +` from the net it sits on; Glyph only draws the same
+/// coupled-pair glyph as Box, with no text.
+#[test]
+fn a_pair_tag_is_a_filled_pill_naming_its_half_and_glyph_only_has_no_text() {
+    let mut tagged = diff_pair();
+    tagged.set_display(DirectiveDisplay::Tag);
+    let snap = SchematicSheet {
+        directives: vec![tagged],
+        ..Default::default()
+    };
+    let nets: DirectiveNets = [(diff_pair().uuid(), "USB_P".to_string())].into();
+    let (wires, _, polygons, texts) = pushed(&snap, Some(&nets));
+    assert!(wires.is_empty(), "the pill's glyph is drawn over its fill");
+    let paper = to_rgba(to_iced(
+        &signex_types::theme::canvas_colors(signex_types::theme::ThemeId::GraphiteDark).paper,
+    ));
+    assert_eq!(polygons[0].fill_color, paper);
+    assert_eq!(
+        texts.iter().map(|t| t.content.as_str()).collect::<Vec<_>>(),
+        ["USB +"]
+    );
+
+    let mut glyph = diff_pair();
+    glyph.set_display(DirectiveDisplay::Glyph);
+    let snap = SchematicSheet {
+        directives: vec![glyph],
+        ..Default::default()
+    };
+    let (wires, _, polygons, texts) = pushed(&snap, None);
+    let boxed = strokes(&diff_pair(), 3.0);
+    assert_eq!(wires.len(), boxed.len(), "the Box glyph");
+    assert!(polygons.is_empty() && texts.is_empty());
 }
 
 #[test]
 fn a_region_is_picked_at_its_edge_only() {
     let snap = sheet();
     let id = blanket().uuid();
-    assert!(hit(&snap, id, Point::new(30.0, 10.2)));
-    assert!(hit(&snap, id, Point::new(49.8, 25.0)));
-    assert!(!hit(&snap, id, Point::new(30.0, 25.0)));
-    assert!(!hit(&snap, id, Point::new(30.0, 5.0)));
-    assert!(hit(&snap, diff_pair().uuid(), Point::new(70.5, 70.5)));
+    assert!(hit(&snap, None, id, Point::new(30.0, 10.2)));
+    assert!(hit(&snap, None, id, Point::new(49.8, 25.0)));
+    assert!(!hit(&snap, None, id, Point::new(30.0, 25.0)));
+    assert!(!hit(&snap, None, id, Point::new(30.0, 5.0)));
+    assert!(hit(&snap, None, diff_pair().uuid(), Point::new(70.5, 70.5)));
 }
 
 #[test]
@@ -80,25 +171,10 @@ fn the_hover_index_picks_what_a_click_picks() {
 fn every_directive_is_drawn_in_the_directive_colour_with_its_dash() {
     let snap = sheet();
     let colors = signex_types::theme::canvas_colors(signex_types::theme::ThemeId::GraphiteDark);
-    let transform = ScreenTransform {
-        offset_x: 0.0,
-        offset_y: 0.0,
-        scale: 3.0,
-        device_px_per_logical_px: signex_types::schematic::UNSCALED_DEVICE_PX_PER_LOGICAL_PX,
-    };
-    let bounds = Rectangle::new(iced::Point::ORIGIN, iced::Size::new(1000.0, 1000.0));
-    let mut wires = Vec::new();
-    let mut styles = HashMap::new();
-    push_lines(
-        &snap,
-        &transform,
-        &colors,
-        bounds,
-        None,
-        &mut wires,
-        &mut styles,
-    );
-    assert_eq!(wires.len(), 6);
+    let (wires, styles, polygons, texts) = pushed(&snap, None);
+    // The outline's four edges and the pair's glyph.
+    assert_eq!(wires.len(), 4 + strokes(&diff_pair(), 3.0).len());
+    assert!(polygons.is_empty() && texts.is_empty());
     let want = to_rgba(to_iced(&colors.no_connect));
     assert!(wires.iter().all(|w| w.explicit_color == Some(want)));
     assert_eq!(
@@ -122,6 +198,7 @@ fn net_parameters(show: bool) -> SchDirective {
             ..Default::default()
         },
         show_on_flag: show,
+        display: Default::default(),
     }
 }
 
@@ -170,6 +247,7 @@ fn a_blanket_class_flag_sits_below_the_outline_clear_of_its_edge() {
         pour,
         include_edge_nets,
         board_pour: None,
+        display: Default::default(),
     };
     let f = flag(&classed).expect("a class flag");
     assert!(f.rect.min_y > 40.0, "below the outline: {f:?}");
@@ -188,7 +266,134 @@ fn a_net_parameters_directive_is_picked_on_its_flag() {
     let id = net_parameters(false).uuid();
     let f = super::directives::flag(&net_parameters(false)).unwrap();
     let inside = Point::new(f.rect.min_x + 0.5, (f.rect.min_y + f.rect.max_y) / 2.0);
-    assert!(hit(&snap, id, inside));
-    assert!(hit(&snap, id, Point::new(100.2, 100.2)));
-    assert!(!hit(&snap, id, Point::new(130.0, 130.0)));
+    assert!(hit(&snap, None, id, inside));
+    assert!(hit(&snap, None, id, Point::new(100.2, 100.2)));
+    assert!(!hit(&snap, None, id, Point::new(130.0, 130.0)));
+}
+
+/// A pair drawn as a Tag on `net`, on a wire from (60, 70) to (90, 70).
+fn tagged_pair_on_wire() -> SchematicRenderSnapshot {
+    let mut tagged = diff_pair();
+    tagged.set_display(DirectiveDisplay::Tag);
+    SchematicSheet {
+        wires: vec![signex_types::schematic::Wire {
+            start: Point::new(60.0, 70.0),
+            end: Point::new(90.0, 70.0),
+            ..Default::default()
+        }],
+        directives: vec![tagged],
+        ..Default::default()
+    }
+}
+
+/// #3397: on the canvas the Tag's paper plate covers the wire it sits on,
+/// as on paper: the plate is a top polygon, drawn after the wire's line by
+/// both the CPU replay and the GPU.
+#[test]
+fn a_tag_plate_is_drawn_after_the_wire_it_sits_on() {
+    use signex_gfx::scene::{CPU_SCHEMATIC_DRAW_ORDER, GPU_SCENE_DRAW_ORDER, SceneBucket};
+    let snap = tagged_pair_on_wire();
+    let nets: DirectiveNets = [(diff_pair().uuid(), "USB_P".to_string())].into();
+    let colors = signex_types::theme::canvas_colors(signex_types::theme::ThemeId::GraphiteDark);
+    let bounds = Rectangle::new(iced::Point::ORIGIN, iced::Size::new(1000.0, 1000.0));
+    let scene = build_schematic_scene(
+        &snap,
+        &transform(),
+        &colors,
+        bounds,
+        None,
+        SceneOverrides {
+            directive_nets: Some(&nets),
+            ..SceneOverrides::default()
+        },
+    )
+    .expect("a scene");
+    let paper = to_rgba(to_iced(&colors.paper));
+    assert!(!scene.lines.is_empty(), "the wire");
+    assert!(
+        scene.top_polygons.iter().any(|p| p.fill_color == paper),
+        "the plate is a top polygon"
+    );
+    assert!(
+        scene.polygons.iter().all(|p| p.fill_color != paper),
+        "no plate under the wire"
+    );
+    for order in [CPU_SCHEMATIC_DRAW_ORDER, GPU_SCENE_DRAW_ORDER] {
+        let at = |b: SceneBucket| order.iter().position(|o| *o == b).expect("in the order");
+        assert!(at(SceneBucket::TopPolygons) > at(SceneBucket::Lines));
+    }
+}
+
+/// A stem's junction dot (DECISIONS 2026-11-21) stays visible under a Glyph
+/// only square: it is redrawn as a disc after the plate, and a dot no plate
+/// touches is not.
+#[test]
+fn a_stem_dot_is_drawn_over_the_plate_that_covers_it() {
+    let mut glyph = net_parameters(false);
+    glyph.set_display(DirectiveDisplay::Glyph);
+    let foot = glyph.stem_foot().expect("a stem");
+    let far = Point::new(foot.x + 20.0, foot.y);
+    let snap = SchematicSheet {
+        wires: vec![signex_types::schematic::Wire {
+            start: Point::new(foot.x - 30.0, foot.y),
+            end: Point::new(foot.x + 30.0, foot.y),
+            ..Default::default()
+        }],
+        junctions: [foot, far]
+            .map(|position| signex_types::schematic::Junction {
+                position,
+                ..Default::default()
+            })
+            .to_vec(),
+        directives: vec![glyph],
+        ..Default::default()
+    };
+    let colors = signex_types::theme::canvas_colors(signex_types::theme::ThemeId::GraphiteDark);
+    let bounds = Rectangle::new(iced::Point::ORIGIN, iced::Size::new(1000.0, 1000.0));
+    let scene = build_schematic_scene(
+        &snap,
+        &transform(),
+        &colors,
+        bounds,
+        None,
+        SceneOverrides::default(),
+    )
+    .expect("a scene");
+    let paper = to_rgba(to_iced(&colors.paper));
+    let plate = (scene.top_polygons.iter())
+        .position(|p| p.fill_color == paper)
+        .expect("the plate");
+    // A disc, not the plate or a glyph quad (four corners each).
+    let near = |p: &signex_gfx::primitive::polygon::GpuPolygon, at: Point| {
+        p.vertices.len() > 4
+            && (p.vertices.iter())
+                .all(|v| (f64::from(v[0]) - at.x).hypot(f64::from(v[1]) - at.y) < 1.1)
+    };
+    let dot = (scene.top_polygons.iter())
+        .rposition(|p| near(p, foot))
+        .expect("the dot over the plate");
+    assert!(dot > plate, "drawn after the plate");
+    assert_ne!(scene.top_polygons[dot].fill_color, paper);
+    assert!(
+        !scene.top_polygons.iter().any(|p| near(p, far)),
+        "a dot off every plate stays a circle only"
+    );
+}
+
+/// #3397: a Tag is picked on the text the canvas draws from its net, not on
+/// the shorter fallback text.
+#[test]
+fn a_tag_is_picked_on_the_text_its_net_gives_it() {
+    let snap = tagged_pair_on_wire();
+    let id = diff_pair().uuid();
+    let nets: DirectiveNets = [(id, "USB_HOST_DATA_P".to_string())].into();
+    let (named, _) = super::directives::pick_area(&snap, Some(&nets), id).expect("an area");
+    let (fallback, _) = super::directives::pick_area(&snap, None, id).expect("an area");
+    assert!(
+        named.max_x > fallback.max_x + 1.0,
+        "{named:?} vs {fallback:?}"
+    );
+    let right = Point::new(named.max_x - 0.1, 70.0);
+    assert!(hit(&snap, Some(&nets), id, right));
+    assert!(!hit(&snap, None, id, right));
 }

@@ -14,7 +14,7 @@ use signex_widgets::property_illustration::{
 };
 use signex_widgets::{Label, button, text};
 
-use super::rows::{Look, PAD_X, input, labelled, with_tip};
+use super::rows::{Look, PAD_X, input, labelled};
 use super::{PcbPrimitiveMsg, PrimitiveCommon, PrimitiveField, SP, TS, format_number};
 use crate::panels::graphite::PROPERTY_FIELD_RADIUS;
 use crate::panels::{PanelMsg, form_look};
@@ -214,34 +214,28 @@ pub struct EndChoice {
 }
 
 /// The Ends row's choices, Round first: `shown` is on (none for a
-/// selection whose caps differ) and every cap is live. While placing, the
-/// next item ends Round: Round is on and the others are greyed, set on the
-/// item once placed.
-pub fn end_choices(shown: Option<EndCap>, placing: bool) -> [EndChoice; 3] {
+/// selection whose caps differ) and every cap is live. While placing,
+/// `shown` is the cap the next item ends with (#3332).
+pub fn end_choices(shown: Option<EndCap>) -> [EndChoice; 3] {
     EndCap::ALL.map(|cap| EndChoice {
         cap,
-        is_on: if placing {
-            cap.is_round()
-        } else {
-            shown == Some(cap)
-        },
-        is_enabled: !placing || cap.is_round(),
+        is_on: shown == Some(cap),
+        is_enabled: true,
     })
 }
 
 /// The Ends row's segments (mockup rows 95, 98 and 102): a press sets the
-/// selection's cap as one step. While placing, Square and Flat are faded
-/// as disabled, with the reason.
+/// selection's cap as one step, or, while placing, the cap the tool places
+/// with (#3332).
 pub(super) fn ends<'a>(
     look: Look<'a>,
     common: &'a PrimitiveCommon,
     shown: Option<EndCap>,
 ) -> Element<'a, PanelMsg> {
-    let placing = common.target.is_placement();
-    let cells = end_choices(shown, placing)
+    let cells = end_choices(shown)
         .into_iter()
         .map(|choice| {
-            let msg = (!placing && common.is_editable()).then(|| PcbPrimitiveMsg::EndCapPicked {
+            let msg = common.is_editable().then(|| PcbPrimitiveMsg::EndCapPicked {
                 target: common.target.clone(),
                 cap: choice.cap,
             });
@@ -257,12 +251,7 @@ pub(super) fn ends<'a>(
             (cell, !choice.is_enabled)
         })
         .collect();
-    let segmented = segment_row(cells);
-    if placing {
-        with_tip(look, segmented, ids::PCB_PRIM_ENDS_PLACING_TIP)
-    } else {
-        segmented
-    }
+    segment_row(cells)
 }
 
 /// A field with a small prefix inside its frame ("X", "Start"), as the

@@ -4,7 +4,8 @@
 
 use super::*;
 use crate::app::command::{CommandArgs, CommandOutcome};
-use crate::keymap::{AppCommandId, CatalogTextExt};
+use crate::command::catalog::CatalogTextExt;
+use crate::keymap::AppCommandId;
 
 /// The live Place rows #2415 added, and the tool each one arms.
 const NEW_TOOL_ROWS: &[(&str, &str)] = &[
@@ -141,7 +142,7 @@ fn place_lists_every_placement_tool_of_the_active_bar() {
     let labels: Vec<String> = place_items(&app).into_iter().map(|row| row.label).collect();
     let mut checked = 0;
     for (id, _) in crate::app::command::active_bar::ACTIVE_BAR_COMMANDS {
-        let Some(metadata) = crate::keymap::metadata_for_str(id) else {
+        let Some(metadata) = crate::command::catalog::metadata_for_str(id) else {
             continue;
         };
         if metadata.category != "place" || UNDER_ANOTHER_ID.contains(id) {

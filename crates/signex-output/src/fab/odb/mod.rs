@@ -91,7 +91,8 @@ pub(crate) fn write_odb(
         ),
     ];
     // The pockets' depth (#2595) and the vias' IPC-4761 type (#2576) are
-    // user attributes, each declared once.
+    // user attributes, each declared once, after the UNITS directive the
+    // file must start with (#3333).
     let mut userattr = String::new();
     if !plan.depth_rout.is_empty() {
         userattr.push_str(&pocket_depth_userattr(board.effective_thickness_mm()));
@@ -100,7 +101,7 @@ pub(crate) fn write_odb(
         userattr.push_str(&ipc_4761_userattr());
     }
     if !userattr.is_empty() {
-        files.push(("misc/userattr".into(), userattr));
+        files.push(("misc/userattr".into(), format!("UNITS=MM\n{userattr}")));
     }
     let mut copper_features = Vec::new();
     for layer in &layers {

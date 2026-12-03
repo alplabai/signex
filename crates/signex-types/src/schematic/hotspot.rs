@@ -244,6 +244,7 @@ mod tests {
                 pin: Pin {
                     direction: PinDirection::Passive,
                     shape_style: PinShapeStyle::Plain,
+                    inside_mark: None,
                     position: Point::new(0.0, y),
                     rotation: 0.0,
                     length: 1.27,

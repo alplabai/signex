@@ -87,6 +87,15 @@ workspace-layouts-layout-saved = Workspace layout “{ $name }” saved
 workspace-layouts-layout-replaced = Workspace layout “{ $name }” replaced
 workspace-layouts-gone = Workspace layouts: that layout no longer exists; nothing was arranged
 workspace-layouts-nothing-to-reset = Workspace layouts: the layout on screen is not an edited built-in; nothing was reset
+# The workspace snapshot (#3069): the whole workspace, kept for this session.
+workspace-layouts-snapshot-saved = Workspace snapshot saved: panels, docks, sizes, tab order and the focused document
+workspace-layouts-snapshot-restored = Workspace snapshot restored
+workspace-layouts-no-snapshot = Workspace snapshot: none was saved in this session; nothing was restored
+# The full-window extension surface (#3070): its header and its Messages lines.
+workspace-layouts-full-window-leave = Leave
+workspace-layouts-full-window-hint = Esc leaves and puts the workspace back
+workspace-layouts-full-window-none = Full-window view: none is on screen; nothing to leave
+workspace-layouts-full-window-unknown = Full-window view: no installed extension adds that surface; nothing changed
 # { $why } is the system's reason.
 workspace-layouts-not-saved = Workspace layouts were not saved; the change is lost at the next launch: { $why }
 workspace-layouts-exported = Workspace layouts exported to { $path }

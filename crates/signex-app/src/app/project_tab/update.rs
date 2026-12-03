@@ -6,6 +6,7 @@ use signex_engine::ProjectGeneralCommand;
 use super::{ProjectSection, ProjectTabMsg};
 use crate::app::Signex;
 use crate::app::state::ProjectId;
+use crate::extension::EditKind;
 
 impl Signex {
     pub(crate) fn dispatch_project_tab_message(
@@ -260,6 +261,11 @@ impl Signex {
             ProjectTabMsg::ExploreRequested { project_id } => {
                 self.explore_project_folder(project_id);
             }
+            ProjectTabMsg::ExtensionDataEdited {
+                project_id,
+                extension,
+                value,
+            } => self.store_extension_data(project_id, extension, value),
             // Routed by `dispatch_project_tab_message`, which returns their task.
             ProjectTabMsg::SetupEdited { .. }
             | ProjectTabMsg::Requirements { .. }
@@ -365,6 +371,12 @@ impl Signex {
         project_id: ProjectId,
         command: &signex_engine::ProjectSectionCommand,
     ) -> Result<bool, signex_types::project::VariantProblem> {
+        if self
+            .refuse_if_project_leased(project_id, EditKind::Edit)
+            .is_some()
+        {
+            return Ok(false);
+        }
         let document = &mut self.document_state;
         document.note_project_clean_state(project_id);
         let Some(project) = document.projects.iter_mut().find(|p| p.id == project_id) else {
@@ -449,6 +461,12 @@ impl Signex {
         project_id: ProjectId,
         command: ProjectGeneralCommand,
     ) {
+        if self
+            .refuse_if_project_leased(project_id, EditKind::Edit)
+            .is_some()
+        {
+            return;
+        }
         let document = &mut self.document_state;
         // The cursor to undo back to is the state before the first edit.
         document.note_project_clean_state(project_id);
@@ -488,6 +506,10 @@ impl Signex {
 
     /// Ctrl+Z / Ctrl+Y in a Project tab. Returns whether a step moved.
     pub(crate) fn step_project_tab_history(&mut self, project_id: ProjectId, undo: bool) -> bool {
+        let kind = crate::app::document_lease::step_kind(undo);
+        if self.refuse_if_project_leased(project_id, kind).is_some() {
+            return false;
+        }
         let document = &mut self.document_state;
         let document_view = &mut self.document_view;
         let Some(project) = document.projects.iter_mut().find(|p| p.id == project_id) else {

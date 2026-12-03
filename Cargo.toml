@@ -125,6 +125,9 @@ pdf-writer = "0.14"
 rust_xlsxwriter = "0.101"
 tiny-skia = "0.11"
 ttf-parser = "0.25"
+# Reading a cell figure's axes back for the out-of-date plot preview
+# (#3214). The release Typst's SVG reader already builds, so it adds no crate.
+roxmltree = "0.21"
 
 # Internal crates
 signex-types = { path = "crates/signex-types" }
@@ -176,14 +179,14 @@ git2 = { version = "0.21", default-features = false, features = ["vendored-libgi
 keyring = "3"
 tantivy = "0.27"
 # NOTE: oauth2 is declared directly in signex-library (it needs
-# default-features = false + the reqwest-blocking feature set, which cannot
-# be expressed by inheriting a workspace entry). No crate inherits an
+# default-features = false, which cannot be expressed by inheriting a
+# workspace entry). No crate inherits an
 # `oauth2.workspace = true`, so a root entry here would be dead weight that
 # could silently drift from the real one — intentionally omitted.
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 axum = { version = "0.7", features = ["ws"] }
 tokio = { version = "1", features = ["full"] }
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio-rustls", "postgres", "sqlite", "macros", "chrono", "uuid", "migrate"] }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "sqlite", "macros", "chrono", "uuid", "migrate"] }
 pdf-extract = "0.12"
 tower-http = { version = "0.6", features = ["cors", "trace", "auth", "validate-request", "limit"] }
 # Per-IP rate limiting for the library server (HI-2). Closes the DoS surface

@@ -37,6 +37,7 @@ pub(crate) fn copy_invalidated(
         text_extents: _,
         paper_size,
         font_family,
+        typst_release,
         root_sheet_page,
         symbols,
         wires,
@@ -78,6 +79,8 @@ pub(crate) fn copy_invalidated(
     }
     if invalidation.intersects(R::TEXT_NOTES) {
         dst.text_notes.clone_from(text_notes);
+        // Recorded by the same note edits (#3029); Properties reads it.
+        dst.typst_release.clone_from(typst_release);
     }
     if invalidation.intersects(R::BUSES) {
         dst.buses.clone_from(buses);

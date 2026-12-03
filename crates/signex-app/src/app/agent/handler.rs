@@ -69,8 +69,14 @@ impl Signex {
     fn route_agent_message(&mut self, message: AgentMsg) -> Task<Message> {
         match message {
             AgentMsg::Request(call) => self.handle_agent_request(call),
-            AgentMsg::EditReadsLoaded(loaded) => self.handle_edit_reads_loaded(*loaded),
-            AgentMsg::CheckFinished(finished) => self.handle_check_finished(&finished),
+            AgentMsg::EditReadsLoaded(loaded) => {
+                self.document_state.agent_edit_landed();
+                self.handle_edit_reads_loaded(*loaded)
+            }
+            AgentMsg::CheckFinished(finished) => {
+                self.document_state.agent_edit_landed();
+                self.handle_check_finished(&finished)
+            }
             AgentMsg::AnnotationsListed(listed) => self.handle_annotations_listed(*listed),
             AgentMsg::NotebookRead(read) => self.handle_notebook_read(*read),
             AgentMsg::QueryAnswered(answered) => self.handle_query_answered(*answered),
@@ -639,6 +645,13 @@ impl Signex {
             );
         }
         let id = request.id.clone();
+        // The app is modal while a branch switch's checkout runs (#3076):
+        // every command is refused until it reports back.
+        if let Some(branch) = self.checkout_branch() {
+            let why =
+                format!("a branch switch is running (to {branch}); try again once it has finished");
+            return (Some(id), refused(why), Task::none());
+        }
         let identity = self.note_agent_identity(&request);
         let (verdict, task) = self.run_agent_command(request);
         (Some(id), verdict, Task::batch([task, identity]))
@@ -688,6 +701,11 @@ impl Signex {
             return (refused("not a command id"), none());
         };
         if let Some(why) = allow::refusal(&command) {
+            return (refused(why), none());
+        }
+        if let Some(why) = crate::command::catalog::metadata_for(&command)
+            .and_then(|meta| allow::network_refusal(meta, &request.grants))
+        {
             return (refused(why), none());
         }
         let texts: Vec<String> = request

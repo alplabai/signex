@@ -72,7 +72,7 @@ project_run_requirements	validation	Run the project's requirement checks in the 
 project_add_font	design	Add a font file to the project	-	General	-	-	Always	mutates_doc,undoable	document:document,path:path
 project_remove_font	design	Remove a font from the project	-	General	-	-	Always	mutates_doc,undoable	document:document,family:text
 project_set_font_license	design	Set the license of a project font	-	General	-	-	Always	mutates_doc,undoable	document:document,family:text,value:text
-project_set_rail	design	Set a power rail's voltage and tolerance	-	General	-	-	Always	mutates_doc,undoable	document:document,net:text,voltage:text?,tolerance_percent:text?,remove:bool?
+project_set_rail	design	Set a power rail's voltage and tolerance	-	General	-	-	Always	mutates_doc,undoable	document:document,net:text,voltage:text?,tolerance_percent:text?,current_limit_a:text?,remove:bool?
 open_design_checklist	design	Open the design checklist of the project	Design Checklist	General	-	-	Always	gui_only	-
 project_checklist	design	Read the design checklist of the project	-	General	-	-	Always	-	document:document,filter:text?,owner:text?
 project_start_checklist	design	Start the design checklist of the project from a template	-	General	-	-	Always	mutates_doc,undoable	document:document,template:text
@@ -92,10 +92,12 @@ bom_lines	file	Read the bill of materials	-	General	-	-	Always	-	document:docume
 document_info	file	Document info	-	General	-	-	Always	-	document:document
 list_documents	file	List documents	-	General	-	-	Always	-	kind:text?,project:text?,name:text?,dirty:bool?
 read_document	file	Read document	-	General	-	-	Always	-	document:document,ids:text?,kinds:text?,region:text?,fields:text?,offset:text?,limit:text?
+render_view	view	Render a view to an image	-	General	-	-	Always	-	document:document?,region:text?,width:text?,height:text?,theme:text?
 query_pins	file	Query pins	-	General	-	-	Always	-	document:document,designator:text
 query_cross_references	file	Query off-sheet cross references	-	General	-	-	Always	-	document:document
 query_power_tree	design	Query the project's power tree	-	General	-	-	Always	-	document:document,variant:text?
 query_net_ties	file	Query net ties	-	General	-	-	Always	-	document:document
+query_provenance	file	Query who made each undo step	-	General	-	-	Always	-	document:document,since:text?
 query_library	library	Query a library	-	General	-	-	Always	-	library:text,part:text?,text:text?
 resolve	file	Resolve id	-	General	-	-	Always	-	id:text
 list_annotations	design	List the annotation blocks of the project's Design Notebook	-	General	-	-	Always	-	document:document,id:text?,kind:text?,part:text?
@@ -325,16 +327,16 @@ open_erc_dialog	validation	Open electrical rules check dialog	Electrical Rules C
 toggle_live_erc	validation	Turn live electrical rules checking on or off	Live ERC	General	-	-	Always	-	enabled:bool?
 repair_pin_junctions	validation	Add a junction where a pin end touches a wire	Repair Pin Junctions	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document?
 run_drc	pcb	Run the design rule check on the board	Design Rule Check	PCB	-	-	RequiresDocument(Pcb)	runs_headless	-
-check_drc	validation	Check design rules	-	General	-	-	Always	-	document:document,baseline:text?
-query_part_heights	validation	Query part heights	-	PCB	-	-	Always	-	document:document
-check_requirements	validation	Check project requirements	-	General	-	-	Always	-	document:document,baseline:text?
+check_drc	validation	Check design rules	-	General	-	-	Always	-	document:document,baseline:text?,libraries:text?
+query_part_heights	validation	Query part heights	-	PCB	-	-	Always	-	document:document,libraries:text?
+check_requirements	validation	Check project requirements	-	General	-	-	Always	-	document:document,id:text?,baseline:text?
 query_rail_budget	validation	Query the project's rail budget	-	General	-	-	Always	-	document:document
 open_drc_panel	pcb	Open the DRC results panel	DRC	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
 show_drc_violation	pcb	Select a DRC violation and centre the view on it	-	PCB	-	-	RequiresDocument(Pcb)	-	document:document,id:text
 waive_drc_violation	pcb	Waive a DRC violation with a note	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,id:text,text:text?,author:text?
 unwaive_drc_violation	pcb	Take back the waiver of a DRC violation	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,id:text
-fix_drc_violation	pcb	Fix one DRC violation without waiving it	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,violation:text,dry_run:bool?
-fix_drc	pcb	Fix the DRC violations of one rule, or of every rule with a fix	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,rule:text?,dry_run:bool?
+fix_drc_violation	pcb	Fix one DRC violation without waiving it	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,violation:text,dry_run:bool?,libraries:text?
+fix_drc	pcb	Fix the DRC violations of one rule, or of every rule with a fix	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,rule:text?,dry_run:bool?,libraries:text?
 filter_drc_results	pcb	Filter the DRC results by rule, layer and severity	-	PCB	-	-	RequiresDocument(Pcb)	-	document:document,rule:text?,layer:text?,severity:text?,waived:bool?
 open_rules	design	Open the design rules of the project	Rules...	PCB	-	-	Always	gui_only	-
 rules_list	validation	List the design rules	-	PCB	-	-	Always	-	document:document,kind:text?,enabled:bool?
@@ -470,7 +472,7 @@ find_next	search	Find next	-	General	-	-	Always	gui_only	-
 find_previous	search	Find previous	-	General	-	-	Always	gui_only	-
 find_text	search	Find text	-	General	-	-	Always	gui_only	-
 toggle_search_panel	search	Show/hide search panel	-	General	-	-	Always	gui_only	-
-find_similar_items	search	Find similar items on a board	-	PCB	-	-	Always	-	document:document,id:text,fields:text?
+find_similar_items	search	Find similar items on a board or a schematic sheet	-	PCB	-	-	Always	-	document:document,id:text,fields:text?
 zoom_in_at_cursor	view	Zoom in at cursor	Zoom In	General	-	-	Always	gui_only	-
 zoom_out_at_cursor	view	Zoom out at cursor	Zoom Out	General	-	-	Always	gui_only	-
 zoom_to_all_objects	view	Zoom to all objects	-	General	-	-	Always	gui_only	-
@@ -532,6 +534,11 @@ apply_library_updates	modify	Apply the library updates waiting for a sheet	-	Gen
 copy_stock_to_library	file	Copy a stock symbol or footprint to a library	-	General	-	-	Always	-	name:text,kind:text,path:path
 recover_library	file	Recover a library that is missing or has lost its history	-	General	-	-	Always	mutates_doc	path:path,action:text,located:path?
 new_library	file	Create a library for a project	-	General	-	-	Always	mutates_doc	document:document,path:path,git:bool?,lfs:bool?
+library_add_row	library	Add a row to a library table	-	General	-	-	Always	mutates_doc	library:text,table:text,part:text,class:text?,description:text?,manufacturer:text?,mpn:text?
+library_set_row	library	Set a field of a library row	-	General	-	-	Always	mutates_doc	library:text,part:text,field:text,value:text?,revision:text?
+library_remove_row	library	Remove a row from a library	-	General	-	-	Always	mutates_doc	library:text,part:text,revision:text?
+library_set_state	library	Set the lifecycle state of a library row	-	General	-	-	Always	mutates_doc	library:text,part:text,state:text,revision:text?
+library_set_part	library	Set the manufacturer part of a library row	-	General	-	-	Always	mutates_doc	library:text,part:text,manufacturer:text?,mpn:text?,revision:text?
 footprint_renumber_pads	library	Renumber the pads of the footprint being edited	Renumber Pads…	3D	-	-	RequiresDocument(Footprint)	gui_only	-
 open_command_palette	commands	Open command palette	-	General	-	-	Always	gui_only	-
 open_preferences	preferences	Open preferences	Preferences...	General	-	-	Always	gui_only	-
@@ -565,6 +572,9 @@ apply_layout_notebook	window	Workspace layout: Notebook	Notebook	General	-	-	Alw
 save_workspace_layout	window	Save the panel arrangement as a workspace layout	Save Layout…	General	-	-	Always	gui_only	-
 manage_workspace_layouts	window	Manage workspace layouts	Manage Layouts…	General	-	-	Always	gui_only	-
 reset_workspace_layout	window	Reset the edited built-in workspace layout	Reset Layout	General	-	-	Always	gui_only	-
+keep_workspace_snapshot	window	Save a snapshot of the whole workspace	Save Workspace Snapshot	General	-	-	Always	gui_only	-
+restore_workspace_snapshot	window	Restore the saved workspace snapshot	Restore Workspace Snapshot	General	-	-	Always	gui_only	-
+leave_full_window_surface	window	Leave the full-window view	Leave Full-Window View	General	-	-	Always	gui_only	-
 select_gerber_object	select	Select an object in the Gerber Viewer	-	General	-	-	Always	-	at:point/mm?,layer:text?
 flip_gerber_view	view	Show the Gerber board from the bottom	-	General	-	-	Always	-	on:bool?
 show_gerber_drills_on_top	view	Draw the Gerber holes over everything	-	General	-	-	Always	-	on:bool?

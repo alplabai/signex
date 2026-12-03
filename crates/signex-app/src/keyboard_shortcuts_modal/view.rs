@@ -16,7 +16,8 @@ use super::filter::{
 use super::{ShortcutScope, ShortcutSection, ShortcutSheet};
 use crate::about_modal::{GLYPH_THEME, px};
 use crate::app::{Message, OverlayMsg};
-use crate::keymap::{CompiledKeymap, ShortcutProfileSet, category_title};
+use crate::command::catalog::category_title;
+use crate::keymap::{CompiledKeymap, ShortcutProfileSet};
 use crate::styles::{self, ChromeMetrics, DialogButtonKind, TypeScale, ti};
 
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -102,7 +103,7 @@ fn build<'a>(
             .boxed();
     }
     let header = crate::app::view::dialogs::graphite_header(
-        crate::keymap::command_menu_text(i18n, "show_current_command_hotkeys"),
+        crate::command::catalog::command_menu_text(i18n, "show_current_command_hotkeys"),
         Some(subtitle(i18n, facts, sheet.scope).into_string()),
         None,
         Message::Overlay(OverlayMsg::CloseKeyboardShortcuts),

@@ -21,8 +21,10 @@ impl Signex {
         world_y: f64,
         wire_point: WirePoint,
     ) -> Task<Message> {
-        // The dim of a notebook cross-probe ends at the next click (#3092).
+        // The dim of a notebook cross-probe ends at the next click (#3092),
+        // and a badge's block menu closes (#3211).
         self.end_notebook_probe_dim();
+        self.ui_state.annotations.badge_menu = None;
         // Altium-style lasso: first click anchors the start,
         // the cursor path auto-samples vertices, a second
         // click closes the polygon and commits. Escape /
@@ -297,10 +299,11 @@ impl Signex {
                     .as_ref()
                     .map(|pp| pp.label_text.clone())
                     .unwrap_or_else(|| "Text".to_string());
-                if self.place_text_at(
+                let note = self.text_note_from_form(
                     signex_types::schematic::Point::new(wx, wy),
                     note_text.clone(),
-                ) {
+                );
+                if self.place_text_note(note) {
                     self.text_note_placed(&note_text);
                 }
                 self.interaction_state.current_tool = Tool::Select;

@@ -245,14 +245,26 @@ impl Signex {
         self.refuse_file_list_change(project, FileListChange::Remove { name, delete })
     }
 
-    /// A change of project `project_id`'s file list while it is read-only:
-    /// refused before any file on disk changes, with a card naming why and a
-    /// Messages line. True when refused.
+    /// A change of project `project_id`'s file list while it is read-only,
+    /// or while an extension holds its project file (#3076): refused before
+    /// any file on disk changes, with a card naming why and a Messages line.
+    /// True when refused.
     pub(crate) fn refuse_file_list_change(
         &mut self,
         project_id: ProjectId,
         change: FileListChange<'_>,
     ) -> bool {
+        let edit = crate::extension::EditKind::Edit;
+        if let Some(line) = self.refuse_if_project_leased(project_id, edit) {
+            let notice: fn(Translatable) -> ErrorNotice = match change {
+                FileListChange::AddNew(_) | FileListChange::AddExisting(_) => ErrorNotice::create,
+                FileListChange::Remove { delete: true, .. } => ErrorNotice::delete,
+                FileListChange::Remove { delete: false, .. } => ErrorNotice::exclude_refused,
+            };
+            let detail = crate::app::state::untranslated(line);
+            self.document_view.error_notice = Some(notice(detail));
+            return true;
+        }
         let Some(refusal) = self.read_only_project_save(project_id) else {
             return false;
         };

@@ -1,0 +1,119 @@
+//! A read-only view of a schematic sheet or a board (#3071), for extension
+//! surfaces and dialogs: zoom, pan, highlighted objects, and a view that
+//! follows a selection. It borrows the document immutably and publishes only
+//! view gestures, so it can never change the document: a click, a drag or a
+//! key that would edit on the editor canvas is a pan here, or nothing.
+//!
+//! The caller keeps a [`ViewerState`] in its model, draws
+//! [`view`] and feeds the published [`ViewerMsg`] back to
+//! [`ViewerState::update`]. Design: docs/EXTENSION_API.md, "Document viewer".
+
+mod highlight;
+mod program;
+
+#[cfg(test)]
+mod tests;
+
+use iced::widget::canvas;
+use iced::{Element, Length, Widget as _};
+use signex_types::pcb::PcbBoard;
+use signex_types::schematic::SchematicSheet;
+use signex_types::theme::CanvasColors;
+use uuid::Uuid;
+
+use crate::canvas::WheelMode;
+use crate::preview_gesture::{PreviewGesture, PreviewView};
+
+pub use highlight::highlight_boxes;
+
+/// The document a viewer draws. Borrowed: the viewer only reads it.
+#[derive(Debug, Clone, Copy)]
+pub enum ViewedDocument<'a> {
+    Schematic(&'a SchematicSheet),
+    Board(&'a PcbBoard),
+}
+
+/// What the user did on a viewer: a zoom, a pan or a request to fit.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ViewerMsg(PreviewGesture);
+
+/// One viewer's view, kept in its owner's model: the zoom and pan on top of
+/// the fit, the highlighted objects and whether the fit follows them.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ViewerState {
+    view: PreviewView,
+    highlighted: Vec<Uuid>,
+    follows: bool,
+}
+
+impl ViewerState {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The objects drawn highlighted, by uuid.
+    pub fn highlighted(&self) -> &[Uuid] {
+        &self.highlighted
+    }
+
+    /// Whether the fit frames the highlighted objects.
+    pub fn follows_selection(&self) -> bool {
+        self.follows
+    }
+
+    /// Highlight the objects `ids` names, leaving the view where it is. A
+    /// uuid the document does not hold highlights nothing.
+    pub fn highlight(&mut self, ids: impl IntoIterator<Item = Uuid>) {
+        self.highlighted = ids.into_iter().collect();
+    }
+
+    /// Follow a selection: highlight `ids` and frame them, as the fit does
+    /// from now on until [`Self::stop_following`]. An empty selection frames
+    /// the whole document.
+    pub fn follow_selection(&mut self, ids: impl IntoIterator<Item = Uuid>) {
+        self.highlight(ids);
+        self.follows = true;
+        self.view = PreviewView::default();
+    }
+
+    /// The fit frames the whole document again; the highlight stays.
+    pub fn stop_following(&mut self) {
+        self.follows = false;
+        self.view = PreviewView::default();
+    }
+
+    /// Apply a gesture the viewer published. `zoom_step` is the wheel's zoom
+    /// step (Preferences ▸ Mouse), as on the editor canvases.
+    pub fn update(&mut self, message: ViewerMsg, zoom_step: f32) {
+        self.view = self.view.after(message.0, zoom_step);
+    }
+
+    /// The zoom and pan on top of the fit.
+    pub(crate) fn view(&self) -> PreviewView {
+        self.view
+    }
+}
+
+/// The viewer of `document` with `state`, in the canvas `colors`. The
+/// drawing is kept until the view, the highlight or `revision` changes, so a
+/// caller showing a document that changes passes its revision (one that
+/// never changes passes 0). Under the Scroll wheel preference a plain wheel
+/// is left to the surface around it.
+pub fn view<'a>(
+    document: ViewedDocument<'a>,
+    revision: u64,
+    state: &'a ViewerState,
+    colors: CanvasColors,
+    wheel_mode: WheelMode,
+) -> Element<'a, ViewerMsg> {
+    canvas(program::DocumentViewer {
+        document,
+        state,
+        colors,
+        wheel_mode,
+        revision,
+    })
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .boxed()
+}

@@ -55,8 +55,9 @@ pub(crate) const REOPEN_FAILED: &str = "could not reopen the library: ";
 pub enum RefreshSource {
     /// The adapter mounted for the library: what a synchronous refresh sees.
     Mounted,
-    /// A new `LocalGitAdapter` opened on the worker. After a History
-    /// restore the mounted adapter's git2 caches describe the old files.
+    /// A new adapter opened on the worker: a `LocalGitAdapter`, or the
+    /// library server's through `open_for_read`. After a History restore the
+    /// mounted adapter's git2 caches describe the old files.
     Reopened,
 }
 
@@ -82,6 +83,24 @@ impl RefreshSnapshotCell {
 impl std::fmt::Debug for RefreshSnapshotCell {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("RefreshSnapshotCell(..)")
+    }
+}
+
+/// Read the library at `path` through a freshly opened adapter: a library
+/// server's through `open_for_read`, a local library's through a new
+/// `LocalGitAdapter`. Blocking.
+fn reopen_snapshot(path: &Path) -> Result<LibrarySnapshot, LibraryError> {
+    let reopen_failed = |e: LibraryError| LibraryError::Backend(format!("{REOPEN_FAILED}{e}"));
+    let database = super::database_mounts::with_production_env(|env| {
+        super::database_mounts::reopen_database_for_read(path, env)
+    });
+    match database {
+        Some(opened) => opened
+            .map_err(reopen_failed)
+            .and_then(|adapter| LibrarySnapshot::read(adapter.as_ref(), path)),
+        None => signex_library::LocalGitAdapter::open(path)
+            .map_err(reopen_failed)
+            .and_then(|adapter| LibrarySnapshot::read(&adapter, path)),
     }
 }
 
@@ -126,9 +145,7 @@ pub fn refresh_task_from(
                     RefreshSource::Mounted => {
                         LibrarySnapshot::read(start.adapter.as_ref(), &read_path)
                     }
-                    RefreshSource::Reopened => signex_library::LocalGitAdapter::open(&read_path)
-                        .map_err(|e| LibraryError::Backend(format!("{REOPEN_FAILED}{e}")))
-                        .and_then(|adapter| LibrarySnapshot::read(&adapter, &read_path)),
+                    RefreshSource::Reopened => reopen_snapshot(&read_path),
                 }
             })
             .await

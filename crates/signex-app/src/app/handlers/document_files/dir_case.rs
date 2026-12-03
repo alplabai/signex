@@ -33,7 +33,7 @@ pub(crate) struct FoldAnswer {
     pub(crate) decided: bool,
 }
 
-impl Signex {
+impl crate::app::state::DocumentState {
     /// The one lookup behind every identity answer: the owning project's
     /// rule once its own probe decided, else the directory's probe.
     fn identity_rule(&self, path: &Path) -> IdentityRule {
@@ -45,7 +45,7 @@ impl Signex {
         let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) else {
             return IdentityRule::Assumed;
         };
-        match self.document_state.dir_case.answer(dir) {
+        match self.dir_case.answer(dir) {
             None => IdentityRule::Unknown,
             Some(CaseProbeOutcome::Decided(ignores_case)) => {
                 IdentityRule::Decided(CaseFold::from_probe(*ignores_case))
@@ -54,6 +54,34 @@ impl Signex {
             // arm of `identity_answer` and `identity_decision` returns.
             Some(_) => IdentityRule::Assumed,
         }
+    }
+
+    /// The rule that says whether two spellings of `path` are one file, and
+    /// whether a probe decided it; see [`Signex::identity_decision`].
+    pub(crate) fn identity_decision(&self, path: &Path) -> FoldAnswer {
+        match self.identity_rule(path) {
+            IdentityRule::Decided(fold) => FoldAnswer {
+                fold,
+                decided: true,
+            },
+            _ => FoldAnswer {
+                fold: undecided_identity_fold(),
+                decided: false,
+            },
+        }
+    }
+
+    /// The key every spelling of one document's file shares under the
+    /// identity rule ([`Signex::identity_fold_for`]).
+    pub(crate) fn document_path_key(&self, path: &Path) -> String {
+        path_key_with(path, self.identity_decision(path).fold)
+    }
+}
+
+impl Signex {
+    /// The identity rule of `path`, read from the document state.
+    fn identity_rule(&self, path: &Path) -> IdentityRule {
+        self.document_state.identity_rule(path)
     }
 
     /// The identity rule for `path` when it is known: the owning project's
@@ -80,16 +108,7 @@ impl Signex {
     /// spellings' dirty markers only when decided: under an assumed fold
     /// they can be separate files that were never written.
     pub(crate) fn identity_decision(&self, path: &Path) -> FoldAnswer {
-        match self.identity_rule(path) {
-            IdentityRule::Decided(fold) => FoldAnswer {
-                fold,
-                decided: true,
-            },
-            _ => FoldAnswer {
-                fold: undecided_identity_fold(),
-                decided: false,
-            },
-        }
+        self.document_state.identity_decision(path)
     }
 
     /// Store the directory probes a Save All just ran, so the plan's writes

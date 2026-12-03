@@ -1,10 +1,11 @@
-//! A Notebook badge under the pointer (mockup row 197): hovering it shows
-//! its card, which lists the blocks about the part or net; clicking it
-//! opens the notebook at the first block, before the click would select.
+//! A Notebook flag under the pointer (mockup rows 165 and 197): hovering
+//! it shows its card, which lists every block about the part or net;
+//! clicking it opens the notebook at the first block of the flag's kind,
+//! before the click would select.
 
 use iced::{Element, Task, Widget as _};
 use signex_i18n::{ids, t};
-use signex_notebook::{BadgeTarget, badge_of};
+use signex_notebook::{AnnotationKind, BadgeTarget, badge_of};
 
 use super::NotebookReferenceMsg;
 use crate::app::view::canvas_region;
@@ -23,15 +24,22 @@ fn msg(m: NotebookReferenceMsg) -> Message {
 }
 
 impl Signex {
-    /// The badge drawn at the world point `(x, y)` of the sheet in view.
-    pub(crate) fn notebook_badge_at(&self, x: f64, y: f64) -> Option<BadgeTarget> {
+    /// The part or net of the flag drawn at the world point `(x, y)` of
+    /// the sheet in view, and the flag's kind.
+    fn notebook_flag_at(&self, x: f64, y: f64) -> Option<(BadgeTarget, AnnotationKind)> {
         let path = self.document_state.active_path.as_deref()?;
         let marks = self.notebook_badge_view(Some(path)).badges?;
         let snapshot = self.active_render_snapshot()?;
         let canvas = self.interaction_state.active_canvas();
-        let placed = placed_badges(snapshot, marks, &canvas.designators);
         let scale = canvas.live_camera().2;
-        badge_at(&placed, [x as f32, y as f32], scale).map(|badge| badge.target.clone())
+        let placed = placed_badges(snapshot, marks, &canvas.designators, scale);
+        badge_at(&placed, [x as f32, y as f32], scale)
+            .map(|flag| (flag.target.clone(), flag.mark.kind))
+    }
+
+    /// The part or net of the flag drawn at the world point `(x, y)`.
+    pub(crate) fn notebook_badge_at(&self, x: f64, y: f64) -> Option<BadgeTarget> {
+        self.notebook_flag_at(x, y).map(|(target, _)| target)
     }
 
     /// Keep the badge under the pointer, for its card.
@@ -39,18 +47,34 @@ impl Signex {
         self.ui_state.annotations.hovered_badge = self.notebook_badge_at(x, y);
     }
 
-    /// A click on a badge opens the notebook at its first block; `None`
-    /// when the click is on no badge, so it selects as before.
+    /// A click on a flag opens the notebook at the first block of the
+    /// flag's kind about its part or net; `None` when the click is on no
+    /// flag, so it selects as before.
     pub(crate) fn click_notebook_badge(&mut self, x: f64, y: f64) -> Option<Task<Message>> {
-        let target = self.notebook_badge_at(x, y)?;
-        Some(self.open_badge_in_notebook(&target))
+        let (target, kind) = self.notebook_flag_at(x, y)?;
+        let at = badge_of(&self.ui_state.annotations.badges, &target)
+            .and_then(|badge| badge.first_block_of(kind))
+            .unwrap_or(0);
+        Some(self.open_badge_block_in_notebook(&target, at))
     }
 
     /// Open the notebook at the first block of the badge on `target`, with
     /// the banner that steps through its blocks (mockup row 197). Its card
     /// goes: the tab in front is no sheet any more (#3091).
     pub(crate) fn open_badge_in_notebook(&mut self, target: &BadgeTarget) -> Task<Message> {
+        self.open_badge_block_in_notebook(target, 0)
+    }
+
+    /// Open the notebook at block `at` of the badge on `target` (a row of
+    /// its Alt+click menu, #3211), with the same landing and banner as a
+    /// plain click; out of range is the first block.
+    pub(crate) fn open_badge_block_in_notebook(
+        &mut self,
+        target: &BadgeTarget,
+        at: usize,
+    ) -> Task<Message> {
         self.ui_state.annotations.hovered_badge = None;
+        self.ui_state.annotations.badge_menu = None;
         let badges = std::sync::Arc::clone(&self.ui_state.annotations.badges);
         let Some(badge) = badge_of(&badges, target) else {
             return Task::none();
@@ -58,10 +82,11 @@ impl Signex {
         let Some(project) = self.ui_state.annotations.target.as_ref().map(|t| t.0) else {
             return Task::none();
         };
-        if let Some(first) = badge.blocks.first() {
+        let at = if at < badge.blocks.len() { at } else { 0 };
+        if let Some(block) = badge.blocks.get(at) {
             let line = t!(
                 self.ui_state.i18n, ids::NOTEBOOK_REF_OPEN_AT,
-                "file" => first.file.as_str(), "line" => first.line
+                "file" => block.file.as_str(), "line" => block.line
             );
             crate::diagnostics::log_info(line.into_string());
         }
@@ -70,6 +95,7 @@ impl Signex {
             project,
             target.name().to_string(),
             badge.blocks.clone(),
+            at,
             sheet,
         )
     }

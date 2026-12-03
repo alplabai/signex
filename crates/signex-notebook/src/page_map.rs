@@ -67,7 +67,7 @@ impl PageRect {
     }
 
     /// The smallest area holding both; on this one's page.
-    fn union(self, other: Self) -> Self {
+    pub(crate) fn union(self, other: Self) -> Self {
         let x = self.x.min(other.x);
         let y = self.y.min(other.y);
         let right = (self.x + self.width).max(other.x + other.width);
@@ -304,7 +304,7 @@ fn walk(frame: &Frame, ts: Transform, visit: &mut dyn FnMut(Transform, &FrameIte
 }
 
 /// The page area of the box `size` at `top_left` under `ts`.
-fn bounds(page: usize, ts: Transform, top_left: Point, size: Size) -> PageRect {
+pub(crate) fn bounds(page: usize, ts: Transform, top_left: Point, size: Size) -> PageRect {
     let corners = [
         top_left,
         Point::new(top_left.x + size.x, top_left.y),

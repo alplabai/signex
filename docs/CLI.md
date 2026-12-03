@@ -51,13 +51,15 @@ Signex".
 | `--dry-run` | run every command with `dry_run=true`: a wire or bus run reports and changes nothing. A read-only query and `open_document` run as given; any other command without that operand is refused, and so is `--dry-run` together with `--save` or `--allow save`. `--dry-run` cannot dry-run a placement in an attached run (placements reach a running Signex only through `apply_edits`, which has no `dry_run` operand); put `dry_run=true` on a wire or bus edit inside `apply_edits` instead (the other placements take no `dry_run`) |
 | `--allow <caps>` | also allow capabilities (comma list) |
 | `--allow-path <dir>` | also allow paths inside `<dir>` (repeatable) |
+| `--trust-origin <origin>` | trust the library server `scheme://host[:port]` for a library on a server (repeatable, headless runs only; an attached run is refused it). See "Libraries on a server" |
 | `--max-line-bytes`, `--max-commands`, `--max-file-bytes` | tighten or raise the input limits |
 
 ## Library tools
 
 `library <verb>` runs a library tool. It needs no project and no window,
-only reads (`render` writes only into its `--out` folder), and takes none of the
-`run` options. The verbs are `check`, `render` and `textconv`.
+only reads (`render` writes only into its `--out` folder, `token` writes the OS
+keychain), and takes none of the `run` options. The verbs are `check`, `render`,
+`textconv` and `token`.
 
 ### `library check`
 
@@ -223,6 +225,43 @@ An ordinary library's repository keeps a driver it already names. Release
 builds ship the app without `signex-cli`; then the setting is not
 written (one line goes to the log) and git, given the attribute but no driver,
 shows the full text diff, which is correct, only long. The exit code is `0`, or `2` when the file cannot be read.
+
+### `library token` {#library-server-tokens}
+
+```
+signex-cli library token set <server-url> <name>
+signex-cli library token remove <server-url> <name>
+```
+
+A library on a library server names its token as `auth = "@signex-keychain:NAME"`
+in its `.snxlib`. `library token set` stores that token in the OS keychain
+(service `signex-library-token`) under the server's origin and `NAME`:
+
+```
+printf '%s' "$TOKEN" | signex-cli library token set https://lib.example.com team
+```
+
+The token is read from standard input only, never from an argument, so it
+stays out of shell history and `ps`. All of standard input is the token, with
+one trailing line end removed; it must be one non-empty line of at most 16 KiB.
+A terminal on standard input is refused, since it would show what is typed.
+Nothing prints the token: on success one JSON line names the account, and an
+error never carries it:
+
+```
+{"account":"https://lib.example.com team","command":"library token set","ok":true}
+```
+
+`<server-url>` is an origin with an optional path (`http` or `https`, no user
+name, query or fragment). Only the origin counts: `https://lib.example.com:443/api`
+and `https://lib.example.com` name the same account, so a library file pointing
+at another server never reads this token. `set` replaces an earlier token;
+`remove` deletes it and succeeds when none is stored. There is no plaintext
+fallback: without a usable OS keychain (a headless Linux box with no Secret
+Service) the command fails, and CI uses `auth = "${env:SIGNEX_NAME}"` instead.
+The exit code is `0`, or `2` on a usage or keychain error. For the whole
+setup (trust, `--trust-origin`, row locks) see
+[Libraries on a library server](LIBRARY_SERVER.md).
 
 ## JSON Lines
 
@@ -797,7 +836,8 @@ The answer is `{"designator", "id", "changed", "from": {"lib_id",
 swap leaves, moves, carries along a hand mapping or makes, as the dialog's
 warnings list them; `mapping` is one row per old pin, `new` and `new_name`
 null when it goes to no pin, `net` null when nothing is connected to it and
-an empty name for an unnamed net. `changed` is false on a dry run and when
+the name the netlist and `query_net_ties` give the net otherwise (`N$4` for
+an unnamed one). `changed` is false on a dry run and when
 the swap changed nothing. In an `apply_edits` list its library row is read
 with the list, as for `place_component`.
 
@@ -1081,10 +1121,14 @@ new_library document=<project> path=<.snxlib> [git=true|false] [lfs=true|false]
   A Library Missing recovery the person skipped is raised again first, as
   the status bar chip raises it. `reinit` is answered once `git init` and
   the first commit land, or refused with why they failed; it is refused up
-  front for a read-only library or one still being written. `locate`,
-  `skip` and `read_only` are answered when started; their mount lands
-  before the next command of a headless run. It needs `save`, as Re-init
-  writes the library's Git history.
+  front for a read-only library or one still being written. `read_only` is
+  answered once the library is mounted, or refused with why it did not
+  open; a library already open is answered at once, and one whose open is
+  still preparing is refused (run it again once that has finished).
+  `locate` is answered once the picked library is open and the entries
+  repointed, or refused when it did not open. `remove` and `skip` are
+  answered when done. It needs `save`, as Re-init writes the library's Git
+  history.
 - `new_library` is the New Library dialog's Create Library (row 133). The
   library is registered with the project and written when the project is
   saved; the answer is `{"project", "library", "library_id", "name", "git",
@@ -1545,8 +1589,17 @@ signex-cli run demo.snxprj toggle_live_erc --arg enabled=false
 ### `check_drc`
 
 ```text
-check_drc document=<board> [baseline=<run>]
+check_drc document=<board> [baseline=<run>] [libraries=<files>]
 ```
+
+`libraries` (#3032) lists the `.snxlib` files the parts' 3D models are read
+from when a rule measures a body, separated as a `PATH` list is on the host
+(`;` on Windows, `:` elsewhere). Left out, the app's open libraries are read,
+as Run DRC reads them; given, only those files are, so the answer does not
+depend on what the session has open. A model that cannot be read (a file
+that does not open, a footprint it does not hold) is a note of the run and
+that part's stored height is used. `fix_drc_violation`, `fix_drc` and
+`query_part_heights` take the same operand.
 
 `check_drc` (#2199, decisions
 https://github.com/alplabai/signex/issues/2199#issuecomment-6817821301 and
@@ -1650,8 +1703,8 @@ Known limits:
 ### Fixing DRC findings
 
 ```text
-fix_drc_violation document=<board> violation=<evidence.waiver_key> [dry_run=true]
-fix_drc document=<board> [rule=<kind>] [dry_run=true]
+fix_drc_violation document=<board> violation=<evidence.waiver_key> [dry_run=true] [libraries=<files>]
+fix_drc document=<board> [rule=<kind>] [dry_run=true] [libraries=<files>]
 ```
 
 `fix_drc_violation` fixes one finding of the named board, by the
@@ -1738,8 +1791,13 @@ Known limits:
 ## Requirement checks
 
 ```text
-check_requirements document=<project, or one of its sheets or its board> [baseline=<run>]
+check_requirements document=<project, or one of its sheets or its board> [id=<requirement>] [baseline=<run>]
 ```
+
+With `id=` the run checks that one requirement alone (#3066): the report's
+findings, `passed` and `verdicts` name only it, `rule_set` adds `only` (the
+id), and the run's baseline must be a run of the same id. An id no entry
+has, or one more than one entry has, is refused before anything runs.
 
 A project keeps a list of requirements, its own targets (#2339). Each one is
 a deterministic check that passes or fails with evidence, and
@@ -1760,10 +1818,23 @@ or Update from profile. Each entry is an object with an `id` (unique in the
 list), a `kind`, an optional `severity` (`error`, the default, `warning` or
 `info`; the severity of the findings it raises), an optional `enabled`
 (`true`, the default; a requirement with `false` is kept, not checked, never
-in `passed`, and named in the report's `warnings`) and the kind's fields. A
+in `passed`, and named in the report's `warnings`), an optional `waiver`
+and the kind's fields. A
 project save writes every entry back as it was read: defaults left out stay
 left out and `100` stays `100` (keys come out sorted, as in the rest of the
 file).
+
+A `waiver` is an object with a `reason` (#3066), set with
+`project_set_requirement field=waiver value=<reason>` (other keys of a
+hand-written waiver are kept). An empty reason removes it in the editing
+model, but a command's `value` cannot be blank, so removing a waiver is a
+hand edit of the file for now. When the requirement
+fails, its measured shortfalls go to the report's `waived`, each with the
+waiver (`kind` `requirement`, `rule_id`, `reason` and the stored keys), and
+its verdict stays `fail` with the waiver; it is never in `passed`. What could
+not be evaluated is never waived and stays a finding. A waiver with a blank
+reason waives nothing and is named in `warnings`. A project with a waiver
+writes `snxprj/1.2` ([FORMAT_VERSIONS.md](FORMAT_VERSIONS.md)).
 
 | `kind` | Fields | Passes when |
 |---|---|---|
@@ -1823,6 +1894,15 @@ The report:
 - `rule_set`: `source` (`project`), `requirements` (how many) and `sha256`
   (the hash of the list as stored, keys sorted), so two runs over different
   lists can be told apart.
+- `verdicts` (#3066): one per entry checked, in list order: `rule`, `index`
+  (from 0), `id` and `kind` when the entry has them, `status` (`pass`,
+  `fail` or `not_checked`), `reason` for an entry not checked for itself
+  (turned off, unreadable, no id, an id an earlier entry has), `waiver` for
+  a waived failure, and `evidence`, one `{message, sheet, evidence}` per
+  finding of the entry, waived or not. `fail` is a measured shortfall; a
+  requirement with only what could not be evaluated (the list below) is
+  `not_checked`, and one with both is `fail`. A repeated id is never in
+  `passed`, but its first entry's verdict still says how it came out.
 
 A requirement that cannot be evaluated is a finding, never a pass: an entry
 this build cannot read (an unknown kind, a missing or mistyped field, a field
@@ -2004,18 +2084,22 @@ The result line's `data` is the summary:
 ## Rail budgets
 
 ```text
-project_set_rail document=<project, or one of its documents> net=<name> [voltage=<V>] [tolerance_percent=<%>] [remove=true]
+project_set_rail document=<project, or one of its documents> net=<name> [voltage=<V>] [tolerance_percent=<%>] [current_limit_a=<A>] [remove=true]
 query_rail_budget document=<project, or one of its documents>
 ```
 
 A power rail's budget (#2943) is what its source can supply against what its
 loads draw. The data lives in two places:
 
-- **The rail** — its nominal voltage and tolerance, by net name, in the
-  top-level `rails` object of the `.snxprj`:
-  `"rails": {"+3V3": {"voltage": 3.3, "tolerance_percent": 5}}`. `voltage`
+- **The rail** — its nominal voltage, tolerance and current limit, by net
+  name, in the top-level `rails` object of the `.snxprj`:
+  `"rails": {"+3V3": {"voltage": 3.3, "tolerance_percent": 5,
+  "current_limit_a": 1.5}}`. `voltage`
   is a number of volts other than 0 (negative for a negative rail);
-  `tolerance_percent` is optional, from 0 to below 100. A project that sets no
+  `tolerance_percent` is optional, from 0 to below 100; `current_limit_a`
+  is optional, a number of amps above 0 (#3052): when set it is the rail's
+  supply and wins over the `Rail Supply <net>` parameter, and the rail needs
+  no source part. A project that sets no
   rail writes no `rails` key, a save writes every rail nobody edited as it was
   written, and an older build keeps the key as one it does not know. A
   `rails` value this build cannot read (another shape, a key it does not
@@ -2029,8 +2113,9 @@ loads draw. The data lives in two places:
   in the BOM and on the board, the active variant applied, each placement of
   a child sheet once), as for `parts_state`.
 
-`project_set_rail` sets the rail `net`: `voltage` and `tolerance_percent` as
-typed (a new rail needs a `voltage`; an empty `tolerance_percent` clears it),
+`project_set_rail` sets the rail `net`: `voltage`, `tolerance_percent` and
+`current_limit_a` (amps) as typed (a new rail needs a `voltage`; an empty
+`tolerance_percent` or `current_limit_a` clears it),
 or `remove=true` takes the rail out. It is one undo step of the project's
 history (the Project tab's Undo takes it back), marks the project unsaved and
 writes nothing until it is saved. It needs the `edit` capability. It answers
@@ -2055,8 +2140,11 @@ may read), so the answer comes once that read lands. It answers:
 - `rails` lists, by name, every rail the project sets and every rail a
   fitted part's parameter names.
 - `source` is the rail's one source, `null` with none or more than one
-  (`sources` lists them all); `supply_a` and `headroom_a` (`supply_a` less
-  `total_a`, no margin) are `null` then too.
+  (`sources` lists them all); `supply_a` is the rail's listed
+  `current_limit_a` (also in the answer as `current_limit_a`) when it sets
+  one, else the one source's supply, and `null` with neither; `headroom_a`
+  (`supply_a` less `total_a`, no margin) is `null` then too. A listed limit
+  takes away the no-source and several-sources problems.
 - `problems` says what keeps the budget from being told: no voltage, no
   source, more than one source, no load, a rail parameter that is no
   current. A `rail_budget` requirement reports each one as a finding.
@@ -2088,7 +2176,7 @@ board that is not loaded is refused with the reason.
 measure_board document=<board> start=x,y end=x,y
 measure_board document=<board> ids=<uuid>,<uuid>
 query_board_nets document=<board> [net=<name>]
-find_similar_items document=<board> id=<uuid> [fields=kind,value,...]
+find_similar_items document=<board or sheet> id=<uuid> [fields=kind,value,...]
 ```
 
 - `measure_board` answers `kind` (`point_to_point`, or `edge_to_edge` for
@@ -2099,11 +2187,17 @@ find_similar_items document=<board> id=<uuid> [fields=kind,value,...]
 - `query_board_nets` answers `count` and `nets`, by name: `net`, `name`,
   `routed_length_mm` (the tracks' centre lines), `tracks`, `vias`, `pads`,
   `unrouted` (connections still to route) and `routed`.
-- `find_similar_items` answers the `seed`, the `criteria` (each property
-  and the seed's value) and the matching `ids`. `fields` names the
-  properties that must match, `kind` when left out: `kind`, `value`,
-  `footprint`, `designator_prefix`, `net_name`, `layer`, `width`, `size`,
-  `drill`, `shape`. A property the seed does not have is refused.
+- `find_similar_items` answers the `kind` of the document (`pcb` or
+  `schematic`), the `seed`, the `criteria` (each property and the seed's
+  value) and the matching `ids`. `fields` names the properties that must
+  match, the dialog's Same choices (every other one is Any), `kind` when
+  left out: `kind`, `value`, `footprint`, `library_part`,
+  `designator_prefix`, `net_name`, `label_type`, `text`, `name`,
+  `file_name`, `layer`, `width`, `size`, `drill`, `shape`. A property the
+  seed does not have is refused. On a sheet `id` is the uuid of a part,
+  wire, label, sheet symbol or any other object of that sheet, and a sheet
+  of the project that is not open is read for the answer, as `query_pins`
+  reads one.
 
 Find by text on a board is `find_items` (designator and value).
 
@@ -2255,7 +2349,7 @@ The settings and the answer are in [NOTEBOOK_PDF.md](NOTEBOOK_PDF.md).
 ### Part heights
 
 ```text
-query_part_heights document=<board>
+query_part_heights document=<board> [libraries=<files>]
 ```
 
 `query_part_heights` (#2939) answers each part of one open board, in board
@@ -2850,7 +2944,7 @@ changes nothing. Capability `read`.
  "parts": {"total": 24, "off_board": {"count": 2, "ids": ["<uuid>", "<uuid>"]}},
  "connections": {"total": 46, "routed": 38, "unrouted": 8},
  "unrouted_nets": 3,
- "drc": {"ran": true, "violations": 4, "waived": 1, "edits_since": 2},
+ "drc": {"ran": true, "violations": 4, "waived": 1, "edits_since": 2, "stale": true},
  "routed_length_mm": 512.4,
  "schematic": {"matches": false, "differences": 3, "summary": "3 differences",
    "revision": 12}}
@@ -2870,8 +2964,9 @@ changes nothing. Capability `read`.
   finding of the report whose rule is on, the waived ones too, not only
   the rows the DRC panel lists; `waived` how many of those are waived
   (#2986). A finding of a rule switched `off` counts in neither (#3044).
-  `edits_since` is the board's edits since the run. Before any run `ran`
-  is `false`. It does not run DRC; `check_drc` does.
+  `edits_since` is the board's edits since the run; `stale` is true when
+  the board or its project's net classes changed since, as the DRC panel
+  and `layout_plan_status` read it. Before any run `ran` is `false`. It does not run DRC; `check_drc` does.
 - `routed_length_mm` sums the routed length of every named net, as
   `query_board_nets` gives it per net.
 - `schematic` is the board against its schematic, the count
@@ -3136,8 +3231,196 @@ reason. It is a query on the agent channel and needs only `read`.
 
 `state` is one of `draft`, `in_review`, `released`, `deprecated`,
 `obsolete`; `revision` is the base revision a later write of the row is
-checked against (`null` for a row not read from a store). The library row
-and part write commands of #2944 are not in this build.
+checked against (`null` for a row not read from a store).
+
+### Writing rows
+
+```text
+library_add_row    library=<id or path> table=<table> part=<part number> [class=<class>] [description=<text>] [manufacturer=<name>] [mpn=<part number>]
+library_set_row    library=<id or path> part=<row id or part number> field=<field> [value=<text>] [revision=<n>]
+library_remove_row library=<id or path> part=<row id or part number> [revision=<n>]
+library_set_state  library=<id or path> part=<row id or part number> state=draft|in_review|released|deprecated|obsolete [revision=<n>]
+library_set_part   library=<id or path> part=<row id or part number> [manufacturer=<name>] [mpn=<part number>] [revision=<n>]
+```
+
+These are the Library Browser's own row edits (#2944). Each is committed to
+the library at once, through the write path a click takes (the library's
+write queue, the adapter's revision check, the re-read that follows), so a
+command and a click have one behaviour. There is no pending layer and no
+library undo: a library's history is its version control. A headless run
+writes only a library that is open and writable, and holds `library-write`
+for it (`--allow library-write`); the library's `.snxlib` is checked as a
+write target, so a library outside the project folder (and the
+`--allow-path` folders) or a link is refused, as is a write that names no
+library; the run then writes exactly the file it checked. The agent channel does not
+take them (it takes no command that names no document), so an attached run
+is refused them. The library names its row as `query_library` does, and a
+row can be named by a part number only when one row carries it.
+
+- `library_add_row` adds a draft row to a table the library already has,
+  with the part number `part`; `class` is `generic` when left out. It has no
+  symbol or footprint bound, as a New Component row has not; bind them in
+  the browser.
+- `library_set_row` sets one `field`, as a cell commit does: `internal_pn`
+  (not empty, and not another row's), `class` (not empty), `description`,
+  `manufacturer`, `mpn`, or `parameters.<name>` (a parameter that holds a
+  number or a boolean keeps its type and is refused a value that is not one;
+  a measurement is edited in the browser's dialog). A `value` left out is
+  empty: it empties `description`, `manufacturer`, `mpn` or a text parameter.
+- `library_remove_row` is the browser's confirmed Delete Row.
+- `library_set_state` sets the lifecycle state.
+- `library_set_part` sets the primary manufacturer part; a side left out
+  keeps its value, and one of the two is needed.
+
+`revision` is the base revision the caller read (`query_library`'s
+`revision`). Given, the write is refused when the row has moved on since,
+even by an earlier write of the same run. Left out, the base is the row as
+the app holds it, and a write queued behind another write of this app is
+built on top of it, as two quick edits of the browser are.
+
+The answer is the row after the edit, in the shape of `query_library`
+(`count` is 1; `revision` is the row's new one). `library_remove_row`
+answers `count` 0, `rows` empty and the row as it was in `removed`. The
+command is answered when the write has landed.
+
+A command writes nothing and is refused with its reason, in `reason`, for:
+a library that is not open, a part it does not have, a library that is
+read-only, a table being renamed (the browser's own text), a stale
+`revision`, an unknown `field`, an invalid `value`, a part number another row
+holds and an unknown `state`.
+
+### Libraries on a server {#libraries-on-a-server}
+
+A project can list a library whose `.snxlib` is in `database` mode: its rows
+live on a library server. A headless run opens it from the server, never as a
+local copy.
+
+- **Trust.** The run contacts a server, with a token or without, only when it
+  is named by `--trust-origin <scheme://host[:port]>` on its command line
+  (repeatable): every library on a server needs it, so a downloaded project
+  cannot point a run at an address of its own choosing. The origin is
+  compared with the library's, exactly: scheme, host and port, with a default
+  port folded away (`https://h:443` is `https://h`), so `https://h:8443` does
+  not trust `https://h`. The flag takes an origin and nothing more: a path,
+  query or user info is refused. An origin named only in a project or library
+  file is never trusted, and neither is one the person confirmed in Signex:
+  a headless run uses a throwaway settings folder.
+- **Which auth.** A keychain entry (`@signex-keychain:NAME`), an
+  `${env:...}` reference, a token written in the file and no `auth` at all
+  each need the library's origin trusted. A headless run reads an
+  `${env:...}` token only from `SIGNEX_LIBRARY_TOKEN` or a variable named
+  `SIGNEX_LIBRARY_TOKEN_<name>`: the file does not choose which variable is
+  read, and a reference to any other name is refused before anything is read.
+  Signex with a window never opens an `${env:...}` library from a file.
+- **Refusal.** With no `--trust-origin`, or a different one, the library is
+  not opened and no request is sent. The message names the library's origin
+  and the origins the run trusts, and never a token or the value of the
+  variable.
+- **Write confinement.** `library-write` still applies. A local library file
+  is checked as a write target (inside the project folder or an `--allow-path`
+  folder). A library on a server is not: its `.snxlib` only names the
+  server, so the target is the server's origin and its keychain entry, and
+  the local-folder check does not apply. A library that resolves to neither
+  is refused.
+- **Row locks.** A row write to a library on a server takes the row's edit
+  lock, writes, and releases it. A row someone else is editing is refused
+  with `reason` naming them (`... is being edited by <name>`), and the row is
+  not changed. A row the run holds a lock on already is written under it. A
+  server that requires locks (`SIGNEX_REQUIRE_LOCKS`) takes the write because
+  it locks. Adding a row takes no lock: the row is not on the server yet.
+
+## Rendering a view
+
+```text
+render_view [document=<sheet or board>] [region=x1,y1,x2,y2] [width=<px>] [height=<px>] [theme=light|dark]
+```
+
+`render_view` (#3075) draws an open sheet or board to a PNG, headless or
+through a running Signex, and answers with the image itself. Without
+`document` it draws the whole extent of the active document (not the
+window's camera, so a run and a window give the same image); on the agent
+socket too it reads the person's active tab for this, and only reads it.
+`region` is a rectangle in mm in
+the document's own coordinates, as `read_document`'s `region` reads it
+(on a board that is the model's, not the board origin's Y-up readout);
+without it the whole document is drawn with a small margin. `width` and
+`height` are pixels, 1600 x 1200 when left out and at most 4096 on a side;
+the region is centred and keeps its aspect, so the image may show more of
+the document in one direction. `theme` picks the Graphite light or dark
+sheet colors (`light` when left out); a board keeps the dark board canvas
+in both, as the editor shows it.
+
+The drawing is the window's own (#3147): the scene the schematic and PCB
+canvases build from the document, replayed as SVG and rasterised, so a
+sheet's wires, symbol bodies, pins, reference and value text, text notes, net,
+global and hierarchical labels, power ports and junction dots are drawn, and
+a board's copper tracks, pads, vias and pours (the computed copper, with the
+clearance cut) in the colours of the theme. Text is set in the bundled
+faces, so the image does not depend on the fonts of the machine. It is the
+canvas base layers; what the window adds over them is left out: selection,
+DRC and ERC markers, the ratsnest, the grid, and the board's outline stroke
+and footprint text, which the window draws on canvas layers of their own.
+The PNG is encoded in memory and the answer carries it
+as base64 text in `png_base64`, with `media_type` `image/png` and the
+image's `width` and `height`; no file is written, so nothing is left behind
+for anyone else to read.
+
+```json
+{
+  "document": { "id": "<uuid>", "kind": "schematic", "path": "/work/demo/top.snxsch", "name": "top", ... },
+  "media_type": "image/png",
+  "png_base64": "iVBORw0KGgo...",
+  "width": 1600, "height": 1200, "theme": "light",
+  "region": { "min": [-1.22, -1.22], "max": [16.46, 41.86] },
+  "bounds": { "min": [-21.1, -1.22], "max": [36.34, 41.86] }
+}
+```
+
+`region` is what was asked for (or the document's extent), `bounds` the
+rectangle the whole image shows. It changes no document and needs only
+`read`. A document that is not open (a sheet a project lists but nobody
+opened), one that is not a sheet or a board, a size outside 1 to 4096, a
+theme other than `light` or `dark` and a region without area are refused
+with the reason. So is an image whose base64 text, with the rest of the
+answer, would not fit one reply line of the agent socket (64 MiB, the
+client's read limit); the reason names the limit, and a smaller `width` and
+`height` fit.
+
+## Who made each step
+
+```text
+query_provenance document=<document> [since=<revision>]
+```
+
+`query_provenance` (#3067) lists the applied undo steps of any open
+document, oldest first: a sheet, a board, a symbol or footprint file, a
+component row, or a project (its General, rule and net-class histories as
+one timeline). For each step: the history it is on, the catalog command that
+made it, the operands it ran with, where it came from (`window`, `cli` or
+`socket`) and the objects it added, changed and removed. With `since` only
+the steps applied after that revision are listed; `revision` in the answer
+is the one to pass next time. An undone step is not listed, and comes back
+with its command when it is redone. A board in sketch mode also answers
+`sketch_steps`, the steps of the sketch's working copy. A document that is
+not loaded is refused. It reads the histories only. The rules are in
+[PROVENANCE.md](PROVENANCE.md).
+
+```json
+{
+  "document": { "id": "<uuid>", "kind": "schematic", "path": "/work/demo/a.snxsch" },
+  "revision": 812,
+  "since": 0,
+  "steps": [
+    { "history": "sheet", "revision": 790, "command": "delete_selection",
+      "operands": {}, "origin": "window", "added": [], "changed": [],
+      "removed": [ { "kind": "wire", "id": "<uuid>" } ] },
+    { "history": "sheet", "revision": 812, "command": "apply_edits",
+      "operands": { "document": "/work/demo/a.snxsch", "edits": "[...]" },
+      "origin": "cli", "added": [ { "kind": "junction", "id": "<uuid>" } ],
+      "changed": [], "removed": [] }
+  ]
+}
+```
 
 ## Board reports and PDF
 
@@ -3640,11 +3923,12 @@ is enforced before the app sees a command.
   commit of a pending library that asks for `enable_git`. Who made the change
   is not recorded in the commit (provenance is tracked in #2253).
 - **Capabilities.** Each catalog command needs exactly one group: `read`,
-  `edit`, `save`, `export`, `delete`, `library-write` or `run-cells`. A run holds
-  `read,edit`; `--allow` adds groups. A refused command names the one it needs. `edit` is any command
-  the catalog marks `mutates_doc`; the writers and exporters are pinned by a
-  test. `delete` has no command yet: it exists so the first file-removing
-  command cannot run unnamed. `run-cells` is `run_notebook_cells`, which runs
+  `edit`, `save`, `export`, `delete`, `library-write`, `network-read` or
+  `run-cells`. A run holds `read,edit`; `--allow` adds groups. A refused
+  command names the one it needs. `edit` is any command the catalog marks
+  `mutates_doc`; the writers and exporters are pinned by a test. `delete` has
+  no command yet: it exists so the first file-removing command cannot run
+  unnamed. `run-cells` is `run_notebook_cells`, which runs
   the Design Notebook's Python cells (#2977): no run holds it unless it names
   it. `notebook export-pdf` runs no cell unless the run also holds
   `run-cells` (`--allow run-cells`), and then only cells the person allowed
@@ -3657,6 +3941,21 @@ is enforced before the app sees a command.
   flag is their say-so, as running any program is. Preferences ▸ Notebook ▸
   Agents may run cells is the window's switch for agents without a shell
   of their own, and the CLI does not read it.
+- **Network reads (#3065).** A command whose catalog row declares the network
+  (`needs_network`, a distributor price or stock search, a library server)
+  needs `network-read` (`--allow network-read`), on top of `edit` or a write
+  group when it also changes something, so a run stays offline unless it is
+  asked not to. No runnable command declares it yet; the window-only rows
+  that do (`open_library_browser`, `open_datasheet`) are refused as window
+  only and keep `read` in `commands --json`. An attached run sends the grant,
+  and the agent socket refuses such a command when the request's `grants`
+  lack `network-read` (`docs/AGENT_SOCKET.md`). An `apply_edits` list never
+  carries such a command: it runs as its own request with the grant. The
+  row writes (`library_add_row`, `library_set_row`, `library_remove_row`) on
+  a database-mode library write over HTTP to its server (#3425), so they
+  need `network-read` as well as `library-write`, whatever their row says,
+  and the server's origin must be trusted (`--trust-origin`); on a local
+  library they need only `library-write`.
 - **Honest results.** A command whose only effect was a window the headless
   driver dropped is `refused` ("needs a window"; the catalog already refuses
   the known ones, see `gui_only` below), and so is a dialog that could not be answered. Closing a
@@ -3680,9 +3979,11 @@ is enforced before the app sees a command.
   cells the person allowed for that project folder. Nothing else in the run
   reads the user's config.
   Launching a browser, viewer or file manager is refused by
-  the app's headless ports, and no command that reaches a library server is
-  runnable headless (every `library` command is `gui_only`; `query_library`
-  reads only the rows the app already holds).
+  the app's headless ports. Every `library` command is `gui_only` but a
+  reviewed few: `query_library` reads only the rows the app already holds,
+  and the row writes of #2944 need `library-write`; on a library server they
+  reach the network and need `network-read` and a trusted origin too
+  ("Network reads" above).
 - **Same enablement as the GUI.** `dispatch_command`'s enablement gate
   applies; a command the GUI would grey out is `refused` with its reason.
 - **`gui_only` commands** (their whole effect is window UI, or they need a

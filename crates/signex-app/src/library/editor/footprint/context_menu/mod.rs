@@ -35,16 +35,19 @@ use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::active_bar_dropdown::{DropdownEntry, DropdownItem};
 
 use crate::app::FootprintDocument;
+use crate::command::catalog::CatalogTextExt;
 use crate::icons as ic;
-use crate::keymap::{CatalogTextExt, CompiledKeymap};
+use crate::keymap::CompiledKeymap;
 use crate::library::editor::footprint::state::context_menu::SelectionAction;
 use crate::library::editor::footprint::state::silk_selection::is_sketch_owned_silk;
 use crate::library::editor::footprint::state::{
     AlignOp, FootprintContextAction, FootprintContextSubmenu, FootprintContextTarget,
-    PadClipboardOp, PadsTool,
+    PadClipboardOp, PadsTool, PatternInstance,
 };
 use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
 
+#[cfg(test)]
+mod instance_tests;
 #[cfg(test)]
 mod tests;
 
@@ -92,16 +95,26 @@ pub(super) fn menu_entries(
     match state.target {
         FootprintContextTarget::Empty => empty_canvas_rows(&mut menu, has_clipboard),
         FootprintContextTarget::Pad(idx) => {
-            let header = editor.draft.content.pads.get(idx).map_or_else(
-                || indexed_header(i18n, menu_ids::CTX_FP_PAD_HEADER, "number", idx),
-                |p| {
-                    i18n.message_plain(
-                        menu_ids::CTX_FP_PAD_HEADER,
-                        &[("number", p.number.as_str().into())],
-                    )
-                },
+            let header = pad_header(editor, i18n, idx);
+            pad_rows(&mut menu, header, idx, has_clipboard, None);
+        }
+        // A pad of a pattern: its own menu, with the pattern's one-click
+        // Suppress instance on top (mockup row 221).
+        FootprintContextTarget::PatternPad { pad, instance } => {
+            let header = pad_header(editor, i18n, pad);
+            pad_rows(&mut menu, header, pad, has_clipboard, Some(instance));
+        }
+        FootprintContextTarget::PatternSlot(instance) => {
+            let header = i18n.message_plain(
+                menu_ids::CTX_FP_INSTANCE_HEADER,
+                &[
+                    ("row", (instance.j + 1).to_string().into()),
+                    ("col", (instance.i + 1).to_string().into()),
+                ],
             );
-            pad_rows(&mut menu, header, idx, has_clipboard);
+            menu.entries.push(DropdownEntry::Header(header));
+            menu.separator();
+            instance_row(&mut menu, instance);
         }
         FootprintContextTarget::SilkF(idx) => {
             let header = match editor.primitive().silk_f.get(idx) {
@@ -220,9 +233,48 @@ fn view_submenu(menu: &mut Menu<'_>) {
     }
 }
 
-fn pad_rows(menu: &mut Menu<'_>, header: String, pad_idx: usize, has_clipboard: bool) {
+/// The pad menu's header: the pad's number, or its index when it is gone.
+fn pad_header(editor: &FootprintDocument, i18n: &I18n, idx: usize) -> String {
+    editor.draft.content.pads.get(idx).map_or_else(
+        || indexed_header(i18n, menu_ids::CTX_FP_PAD_HEADER, "number", idx),
+        |p| {
+            i18n.message_plain(
+                menu_ids::CTX_FP_PAD_HEADER,
+                &[("number", p.number.as_str().into())],
+            )
+        },
+    )
+}
+
+/// Suppress instance, or Restore instance on a suppressed one: one row, one
+/// undo step, as the pattern's Suppressed chip.
+fn instance_row(menu: &mut Menu<'_>, instance: PatternInstance) {
+    let label = menu.text(if instance.is_suppressed {
+        menu_ids::CTX_FP_INSTANCE_RESTORE
+    } else {
+        menu_ids::CTX_FP_INSTANCE_SUPPRESS
+    });
+    menu.row(
+        label,
+        ic::icon_sk_rect_pattern(ICON_THEME),
+        String::new(),
+        action(FootprintContextAction::ToggleInstance(instance)),
+    );
+}
+
+fn pad_rows(
+    menu: &mut Menu<'_>,
+    header: String,
+    pad_idx: usize,
+    has_clipboard: bool,
+    instance: Option<PatternInstance>,
+) {
     menu.entries.push(DropdownEntry::Header(header));
     menu.separator();
+    if let Some(instance) = instance {
+        instance_row(menu, instance);
+        menu.separator();
+    }
     selection_transform_rows(menu);
     menu.separator();
 
@@ -439,7 +491,7 @@ impl Menu<'_> {
 
     /// A command row shows the command's own catalog text.
     fn command_label(&self, id: &str) -> String {
-        crate::keymap::metadata_for_str(id)
+        crate::command::catalog::metadata_for_str(id)
             .map_or_else(|| id.to_string(), |meta| meta.menu_label_in(self.i18n))
     }
 

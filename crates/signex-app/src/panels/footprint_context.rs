@@ -1,5 +1,8 @@
 //! Footprint-editor panel context and its summary view-models.
 
+pub use crate::library::editor::footprint::PadSketchSource;
+use crate::panels::FootprintPropsPage;
+
 /// Context handed to the Properties panel when a `.snxfpt` editor
 /// tab is active. Mirrors a small read-only slice of the live
 /// `FootprintEditorState` — the panel never mutates this, edits flow
@@ -57,8 +60,12 @@ pub struct FootprintEditorPanelContext {
     /// Mirrors `editor.gui.state.layer_visibility` — drives the Layers panel eyes.
     pub layer_visibility: crate::library::editor::footprint::layers::LayerVisibility,
     /// One Layers panel row per board layer the footprint's graphics on
-    /// other layers use (#3133), with whether it is shown.
+    /// other layers use (#3133), with whether it is shown, and the layers
+    /// the panel offers as draw layers before they hold a graphic (#3205).
     pub other_layers: Vec<crate::library::editor::footprint::layers::OtherLayerRow>,
+    /// Mirrors `editor.gui.state.draw_layer`: the Layers panel marks its row
+    /// (#3205).
+    pub draw_layer: signex_types::pcb_layer::PcbLayer,
     /// v0.14.2 — every `.snxfpt` sibling inside the containing
     /// `.snxlib`'s `footprints/` directory. Drives the new Footprint
     /// Library panel (mirror of SCH Library). Empty when the active
@@ -222,6 +229,8 @@ pub struct FootprintEditorPanelContext {
     /// v0.18.13 — Altium 5-section Properties layout state.
     pub selection_filter: crate::library::editor::footprint::state::SelectionFilter,
     pub snap_subtab: crate::library::editor::footprint::state::SnapSubTab,
+    /// The Properties page picked for this tab, `None` until one is.
+    pub props_page: Option<FootprintPropsPage>,
     pub snapping_mode: crate::library::editor::footprint::state::SnappingMode,
     /// v0.18.20 — Altium-style guide lines visible to the Guide
     /// Manager UI table. Cloned out of `editor.gui.state.guides` so the
@@ -367,6 +376,9 @@ pub struct ArraySummary {
     pub bga_config: Option<BgaConfigSummary>,
     /// The sweep of a 1, 2, 3 numbering; `None` under any other scheme.
     pub sweep: Option<signex_sketch::array::GridSweep>,
+    /// The Start and Step of a 1, 2, 3 numbering as written; `None` under
+    /// any other scheme.
+    pub increment: Option<(String, String)>,
     /// Every instance with its offset and number, from the bake's own walk
     /// (`signex_bake::array::preview_array`): the numbers with the gap of a
     /// suppressed instance. The form shows it as `suppressed_pads` numbers it
@@ -417,9 +429,6 @@ pub enum ArrayKindSummary {
         /// Per-instance suppression; entries are `(i, 0)`, stored as `i`
         /// (#2688).
         suppressed_instances: Vec<u32>,
-        /// Snapshot of the evaluated `count` — drives the checkbox row
-        /// length. `None` when the expression isn't numeric.
-        count_value: Option<u32>,
     },
     Grid {
         nx_expr: String,
@@ -431,15 +440,8 @@ pub enum ArrayKindSummary {
         /// Per-instance suppression carried alongside `mask_expr`. The
         /// bake honours both — a (i, j) pair in this list skips the
         /// instance regardless of the mask predicate. Stored as
-        /// `(i, j)` 0-based row/column indices. Drives the v0.23 B5
-        /// per-instance checkbox grid in the Properties panel.
+        /// `(i, j)` 0-based row/column indices. Drives the Suppressed chips.
         suppressed_instances: Vec<(u32, u32)>,
-        /// Snapshot of `nx` after evaluation — drives the checkbox
-        /// grid's column count. `None` when the expression isn't
-        /// numeric (e.g. references a parameter that isn't bound).
-        nx_value: Option<u32>,
-        /// Snapshot of `ny` — checkbox grid's row count.
-        ny_value: Option<u32>,
     },
     Polar {
         count_expr: String,
@@ -449,36 +451,17 @@ pub enum ArrayKindSummary {
         /// Per-instance suppression for Polar; the j coordinate is
         /// always 0 (Polar arrays are 1-D).
         suppressed_instances: Vec<u32>,
-        /// Snapshot of the evaluated `count` — drives the checkbox row
-        /// length. `None` when the expression isn't numeric.
-        count_value: Option<u32>,
     },
 }
 
-/// v0.23 — Numbering scheme kind for the Properties panel pick_list.
-/// Mirrors [`signex_sketch::array::NumberingScheme`]'s tag. The handler
-/// preserves the inner expression fields when flipping kinds where
-/// possible (e.g. switching to LinearIncrement keeps any prior
-/// start/step expressions; switching to Explicit clears them).
+/// Numbering scheme kind for the Properties panel's Scheme segment:
+/// Increment | BGA | List. Mirrors [`signex_sketch::array::NumberingScheme`]'s
+/// tag; a switch starts the new scheme from its defaults.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NumberingSchemeKindUi {
     LinearIncrement,
     BgaRowCol,
     Explicit,
-}
-
-impl NumberingSchemeKindUi {
-    pub const ALL: [Self; 3] = [Self::LinearIncrement, Self::BgaRowCol, Self::Explicit];
-}
-
-impl std::fmt::Display for NumberingSchemeKindUi {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::LinearIncrement => "Linear (1, 2, 3, …)",
-            Self::BgaRowCol => "BGA (A1, A2, …)",
-            Self::Explicit => "Explicit list",
-        })
-    }
 }
 
 /// v0.23 — Field discriminator for [`PanelMsg::FpEditorEditArrayParam`](crate::panels::PanelMsg::FpEditorEditArrayParam).
@@ -502,6 +485,10 @@ pub enum ArrayParamField {
     /// The Numbering Mask (mockup row 126): the pad numbers a Grid or Polar
     /// pattern skips, written to its suppressed instances.
     NumberMask,
+    /// The Start of a 1, 2, 3 numbering, an expression.
+    NumberStartExpr,
+    /// The Step of a 1, 2, 3 numbering, an expression.
+    NumberStepExpr,
 }
 
 /// The `numeric_buffers` key of a pattern's Numbering Mask text.
@@ -713,7 +700,7 @@ pub struct FootprintPadSummary {
     pub copper_offset_x_mm: Option<f64>,
     pub copper_offset_y_mm: Option<f64>,
     /// The sketch geometry that drives the pad (mockup row 192, item D5).
-    pub sketch_source: Option<crate::library::editor::footprint::PadSketchSource>,
+    pub sketch_source: Option<PadSketchSource>,
     /// Each attribute on the baked pad and in the sketch, for the attribute
     /// scope table's value columns (Caner 2026-11-28, #3244); empty unless
     /// a pattern places the pad.

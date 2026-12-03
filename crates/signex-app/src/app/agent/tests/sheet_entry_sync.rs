@@ -137,6 +137,35 @@ fn a_list_that_fails_after_the_sync_leaves_the_parent_and_the_child_as_they_were
 }
 
 #[test]
+fn to_sheet_into_a_child_an_extension_holds_is_refused_and_changes_nothing() {
+    use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
+    let dir = tempfile::tempdir().unwrap();
+    let (host, book) = holder_host();
+    let mut app = project(dir.path()).with_extensions(host);
+    let (b, charger) = (
+        dir.path().join("b.snxsch"),
+        dir.path().join("charger.snxsch"),
+    );
+    // #3076: the list names only `b`; the child it syncs into is held.
+    hold(&book, &charger);
+    let revision = app.document_state.engines[&b].revision();
+    let on_disk = std::fs::read_to_string(&charger).unwrap();
+
+    let reply = apply(&mut app, &b, charger_edits());
+
+    assert_eq!(reply["status"], "refused", "{reply}");
+    let reason = reply["reason"].as_str().unwrap_or_default();
+    assert!(reason.contains(HELD_REASON), "{reply}");
+    assert_eq!(app.document_state.engines[&b].revision(), revision);
+    assert!(
+        !app.document_state.engines.contains_key(&charger),
+        "the held child is never loaded for the step"
+    );
+    assert_eq!(std::fs::read_to_string(&charger).unwrap(), on_disk);
+    assert!(app.document_state.agent_edits.joined.is_empty());
+}
+
+#[test]
 fn to_sheet_alone_in_a_list_is_one_labelled_step_of_the_child() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = project(dir.path());

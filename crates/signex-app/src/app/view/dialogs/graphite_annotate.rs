@@ -278,6 +278,72 @@ pub(super) fn order_diagram<'a, M: 'a>(
 
 /// Width of the sheets table's Start column: the mock's 54 px.
 const START_COL_W: f32 = TS.body * 4.5;
+/// Width of the Prefix column in the Start column's place (#3458): room for
+/// a few characters of prefix in a field.
+const PREFIX_COL_W: f32 = TS.body * 6.0;
+
+/// What the sheets table's last column shows.
+pub(super) enum StartColumn<'d> {
+    /// Each unit's first number, read-only.
+    Numbers,
+    /// Each sheet file's custom prefix in a field (#3458): what is typed and
+    /// not yet applied (`drafts`), else the stored prefix.
+    Prefixes {
+        drafts: &'d std::collections::BTreeMap<std::path::PathBuf, String>,
+    },
+}
+
+/// One row's last cell: its first number, or its prefix field.
+fn start_cell<'a>(
+    theme_tokens: &ThemeTokens,
+    i18n: &I18n,
+    sheet: &SheetTickRow,
+    column: &StartColumn<'_>,
+    editable: bool,
+) -> Element<'a, Message> {
+    let faint = current_faint(theme_tokens, sheet.is_current);
+    let StartColumn::Prefixes { drafts } = column else {
+        // raw: the start number is not language. A page numbering scheme
+        // (#1292) starts each page at its block; else numbering runs on.
+        return text(raw(sheet.start.unwrap_or(1).to_string()))
+            .size(TS.body)
+            .color(faint)
+            .font(mono())
+            .width(Length::Fixed(START_COL_W))
+            .align_x(iced::alignment::Horizontal::Right)
+            .boxed();
+    };
+    let value = drafts
+        .get(&sheet.path)
+        .cloned()
+        .unwrap_or_else(|| sheet.prefix.clone());
+    // A never-saved sheet has no path to store a prefix under.
+    if !editable || sheet.path.as_os_str().is_empty() {
+        return text(UserText::new(value))
+            .size(TS.body)
+            .color(faint)
+            .font(mono())
+            .width(Length::Fixed(PREFIX_COL_W))
+            .boxed();
+    }
+    let (edited, submitted) = (sheet.path.clone(), sheet.path.clone());
+    signex_widgets::text_input(t!(i18n, ids::DIALOG_ANNOTATE_SHEETS_COL_PREFIX), value)
+        .style(crate::panels::form_look::text_input_style)
+        .on_input(move |text| {
+            Message::Annotate(AnnotateMsg::SheetPrefixEdited {
+                path: edited.clone(),
+                text,
+            })
+        })
+        .on_submit(Message::Annotate(AnnotateMsg::SheetPrefixSubmitted(
+            submitted,
+        )))
+        .font(mono())
+        .size(TS.body)
+        .padding([SP.xs, SP.s])
+        .width(Length::Fixed(PREFIX_COL_W))
+        .boxed()
+}
 
 /// A tick button over `pip`: sends `message` when the table is editable.
 fn tick_button<'a>(pip: Element<'a, Message>, message: Option<Message>) -> Element<'a, Message> {
@@ -360,14 +426,16 @@ fn sheet_name_cell<'a>(
 }
 
 /// The sheets table card: a sunken header (header tick / Schematic Sheet /
-/// Start), then one ruled row per sheet or placement with its tick. A tick
-/// sends the row's sheet file; every placement row of it follows.
+/// Start or Prefix), then one ruled row per sheet or placement with its
+/// tick. A tick sends the row's sheet file; every placement row of it
+/// follows, and so does a prefix typed on any of its rows.
 pub(super) fn sheet_table<'a>(
     theme_tokens: &ThemeTokens,
     i18n: &I18n,
     rows: &[SheetTickRow],
     editable: bool,
     empty: Localized,
+    column: StartColumn<'_>,
 ) -> Element<'a, Message> {
     let r = tokens::resolve(theme_tokens);
     let cols =
@@ -389,12 +457,19 @@ pub(super) fn sheet_table<'a>(
             .color(r.ink4)
             .width(Length::Fill)
             .boxed(),
-        text(t!(i18n, ids::DIALOG_ANNOTATE_SHEETS_COL_START))
-            .size(TS.caption)
-            .color(r.ink4)
-            .width(Length::Fixed(START_COL_W))
-            .align_x(iced::alignment::Horizontal::Right)
-            .boxed(),
+        match column {
+            StartColumn::Numbers => text(t!(i18n, ids::DIALOG_ANNOTATE_SHEETS_COL_START))
+                .size(TS.caption)
+                .color(r.ink4)
+                .width(Length::Fixed(START_COL_W))
+                .align_x(iced::alignment::Horizontal::Right)
+                .boxed(),
+            StartColumn::Prefixes { .. } => text(t!(i18n, ids::DIALOG_ANNOTATE_SHEETS_COL_PREFIX))
+                .size(TS.caption)
+                .color(r.ink4)
+                .width(Length::Fixed(PREFIX_COL_W))
+                .boxed(),
+        },
     );
     let sunken = r.sunken;
     let mut body: Column<Element<'a, Message>> = Column::new().width(Length::Fill);
@@ -432,15 +507,7 @@ pub(super) fn sheet_table<'a>(
         let line = cols(
             tick_button(checkbox_pip(theme_tokens, sheet.ticked), toggle),
             sheet_name_cell(theme_tokens, i18n, sheet),
-            // raw: the start number is not language. A page numbering scheme
-            // (#1292) starts each page at its block; else numbering runs on.
-            text(raw(sheet.start.unwrap_or(1).to_string()))
-                .size(TS.body)
-                .color(current_faint(theme_tokens, sheet.is_current))
-                .font(mono())
-                .width(Length::Fixed(START_COL_W))
-                .align_x(iced::alignment::Horizontal::Right)
-                .boxed(),
+            start_cell(theme_tokens, i18n, sheet, &column, editable),
         );
         let fill = sheet.is_current.then_some(current_fill);
         body = body.push(rule());

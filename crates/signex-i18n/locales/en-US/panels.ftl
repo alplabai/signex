@@ -1273,7 +1273,10 @@ panels-harness-section = Harness
 panels-harness-type = Type
 panels-harness-definition = Definition
 # A link that opens the harness definitions view.
-panels-harness-definition-link = { $type } · { $count } entries · edit…
+panels-harness-definition-link = { $type } · { $count ->
+    [one] 1 entry
+   *[other] { $count } entries
+} · edit…
 panels-harness-colour = Color
 panels-harness-colour-default = harness default
 panels-harness-placement = Placement
@@ -1299,13 +1302,19 @@ panels-harness-defs-caption = project { $project } · { $count ->
     [one] 1 type
    *[other] { $count } types
 }
-# $entries is the entry count, nested types named, such as "2 + UART".
-panels-harness-defs-uses = { $entries } entries · { $uses ->
+# $entries is the entry count, nested types named, such as "2 + UART"; $count is the number of entries, nested ones included, and picks the noun.
+panels-harness-defs-uses = { $entries } { $count ->
+    [one] entry
+   *[other] entries
+} · { $uses ->
     [one] 1 use
    *[other] { $uses } uses
 }
 # A type placed objects use that the project does not define (#3043); $entries as above, taken from its first connector.
-panels-harness-defs-undefined-uses = { $entries } entries · { $uses ->
+panels-harness-defs-undefined-uses = { $entries } { $count ->
+    [one] entry
+   *[other] entries
+} · { $uses ->
     [one] 1 use
    *[other] { $uses } uses
 } · not defined
@@ -1350,6 +1359,13 @@ panels-np-unit-a = A
 panels-np-becomes-rules = Becomes PCB rules Width_{ $class } and Clearance_{ $class } on Update PCB.
 panels-np-display = Display
 panels-np-show-on-flag = Show parameters on the flag
+# The Display row of a Net Parameters, Differential Pair or Net Blanket
+# directive (#3397): how it is drawn on the sheet.
+panels-directive-display-box = Box
+# A differential pair in Box draws its coupled-pair glyph, not a box.
+panels-directive-display-box-glyph = Box (glyph)
+panels-directive-display-tag = Tag
+panels-directive-display-glyph = Glyph only
 # The first line of the flag on the sheet and in the illustration.
 panels-np-flag-class = Net Class = { $class }
 panels-np-flag-no-class = Net Parameters

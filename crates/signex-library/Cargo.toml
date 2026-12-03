@@ -26,6 +26,9 @@ csv = "1.3"
 # Atomic-write helper used by adapters (HI-6).
 signex-types = { workspace = true }
 
+# Reads a footprint's attached 3D model (STEP, VRML) for `footprint_model`.
+signex-3d-model-importer = { workspace = true }
+
 # Optional 2D parametric sketch field on Footprint (v0.13+).
 signex-sketch = { workspace = true }
 
@@ -40,15 +43,16 @@ tantivy = { workspace = true, optional = true }
 git2 = { workspace = true, optional = true }
 walkdir = { version = "2", optional = true }
 
-# Database adapter (WS-B) + community distributor adapters (WS-C) — both use
-# the same `reqwest` blocking client. Adding `blocking` to the workspace
-# default features (json + rustls-tls).
+# Database adapter (WS-B): the library-server client (still blocking, #3220).
+# The distributor adapters link no HTTP client; the host supplies the
+# `HttpTransport` port (#3329).
 reqwest = { workspace = true, features = ["blocking"], optional = true }
 
 # Distributor adapters (WS-C).
 keyring = { workspace = true, optional = true }
-# DigiKey scaffolding uses oauth2's blocking sync HTTP integration.
-oauth2 = { version = "5", default-features = false, features = ["reqwest", "rustls-tls", "reqwest-blocking"], optional = true }
+# DigiKey's OAuth2 flow. No HTTP client feature: token requests go through the
+# `HttpTransport` port (#3329), and `oauth2::http` supplies the plain types.
+oauth2 = { version = "5", default-features = false, optional = true }
 tokio = { workspace = true, optional = true }
 dirs = { version = "5", optional = true }
 
@@ -84,11 +88,10 @@ test-identity = ["local-git"]
 # Exposes seams that bypass the OS keyring (injected token sink). Enabled only
 # through dev-dependencies; never part of a shipped build.
 test-support = []
-database = ["dep:reqwest"]
+database = ["dep:reqwest", "dep:keyring"]
 distributors-community = [
     "dep:keyring",
     "dep:oauth2",
-    "dep:reqwest",
     "dep:tokio",
     "dep:dirs",
 ]

@@ -28,6 +28,47 @@ pub(super) fn edit_row<'a>(ctx: &'a PanelContext, item: SelectedItem) -> Element
     )
 }
 
+/// The quiet notice under Edit… when the note's sheet was written for
+/// another Typst release (#3029), with Re-render, which records this
+/// build's. `None` when they agree or the sheet recorded none.
+pub(super) fn release_notice<'a>(
+    ctx: &'a PanelContext,
+    item: SelectedItem,
+) -> Option<Element<'a, PanelMsg>> {
+    let written = ctx.placed.other_typst_release.clone()?;
+    let i18n = &ctx.i18n;
+    let muted = crate::panels::palette::PanelPalette::from_tokens(&ctx.tokens).muted;
+    let caption = text(t!(
+        i18n,
+        ids::PROPERTIES_NOTE_TYPST_RELEASE,
+        "written" => written,
+        "current" => signex_notebook::note::TYPST_VERSION
+    ))
+    .size(crate::styles::TypeScale::DEFAULT.caption)
+    .color(muted);
+    let rerender = signex_widgets::button(signex_widgets::text(t!(
+        i18n,
+        ids::PROPERTIES_NOTE_RERENDER
+    )))
+    .padding([2.0, 8.0])
+    .style(crate::styles::ghost_button(&ctx.tokens))
+    .on_press_maybe(ctx.placed.locked.is_none().then_some(PanelMsg::PlacedEdit(
+        PlacedEditMsg::NoteLayoutPicked {
+            item,
+            layout: NoteLayout::Rerender,
+        },
+    )));
+    let value = Column::<Element<'a, PanelMsg>>::new()
+        .spacing(2)
+        .push(caption.boxed())
+        .push(rerender.boxed())
+        .boxed();
+    Some(super::rows::labelled_row_top(
+        Label::from(t!(i18n, ids::PROPERTIES_NOTE_TYPST)),
+        value,
+    ))
+}
+
 /// The Frame and Size sections of the rich note `item`.
 pub(super) fn push_sections<'a>(
     col: Column<Element<'a, PanelMsg>>,
@@ -229,5 +270,21 @@ mod tests {
         let boxed = height(NoteSize::FixedBox);
         assert!(width > fit, "Fixed width adds Width: {width} > {fit}");
         assert!(boxed > width, "Fixed box adds Height: {boxed} > {width}");
+    }
+
+    /// #3029: the notice is there only when the sheet named another
+    /// release, and it lays out at the panel width.
+    #[test]
+    fn the_release_notice_shows_only_for_another_release() {
+        let item = SelectedItem::new(
+            uuid::Uuid::from_u128(1),
+            signex_types::schematic::SelectedKind::TextNote,
+        );
+        let mut ctx = ctx_with(RichNoteLayout::default());
+        assert!(release_notice(&ctx, item).is_none());
+        ctx.placed.other_typst_release = Some("0.13.0".into());
+        let notice = release_notice(&ctx, item).expect("a notice");
+        let size = crate::layout_probe::root_size(notice, iced::Size::new(300.0, 2000.0));
+        assert!(size.height > 0.0 && size.width <= 300.0, "{size:?}");
     }
 }

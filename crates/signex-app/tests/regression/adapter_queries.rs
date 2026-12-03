@@ -41,6 +41,7 @@ fn lib_pin(number: &str, x: f64) -> LibPin {
         pin: Pin {
             direction: PinDirection::Passive,
             shape_style: PinShapeStyle::Plain,
+            inside_mark: None,
             position: Point::new(x, 0.0),
             rotation: 0.0,
             length: 2.54,
@@ -132,6 +133,7 @@ fn project_data(dir: &Path, board: Option<&str>, rules: &str) -> ProjectData {
         fab_outputs: None,
         router_tool_diameter: None,
         bom_alternates: Vec::new(),
+        extensions: Default::default(),
         lib_symbols: Default::default(),
         requirements: serde_json::from_value(json!([{ "id": "parts", "kind": "parts_state" }]))
             .expect("a requirements list"),

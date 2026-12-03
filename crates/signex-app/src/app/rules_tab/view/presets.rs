@@ -7,6 +7,7 @@ use std::sync::LazyLock;
 
 use iced::widget::{Column, Row, Space, container, scrollable, svg};
 use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use signex_drc_dsl::table::RuleKind;
 use signex_drc_dsl::table::presets::{RowChange, RowChangeKind};
 use signex_i18n::{ids, t};
 use signex_types::coord::Unit;
@@ -15,7 +16,9 @@ use signex_widgets::{LengthFormat, button, text, tooltip};
 
 use super::{Frame, SP, TS, up, user};
 use crate::app::Message;
-use crate::app::rules_tab::presets::{change_values, profile_preset, tier_preset, tier_spec};
+use crate::app::rules_tab::presets::{
+    change_kind, change_values, profile_preset, tier_preset, tier_spec,
+};
 use crate::app::rules_tab::{PresetPreview, RulesTabMsg};
 use crate::styles::{PillTone, Radii, ti, tokens, tokens::resolve};
 
@@ -23,9 +26,11 @@ static CLOSE: LazyLock<svg::Handle> = LazyLock::new(|| {
     svg::Handle::from_memory(include_bytes!("../../../../assets/icons/close.svg").as_slice())
 });
 
-/// Tallest the preview's change list grows, in body ems (about four rows),
-/// before it scrolls inside its card.
-const CHANGES_MAX_EM: f32 = 6.0;
+/// The room the panel leaves, but no more than the content needs (#3459):
+/// the cards and the preview share the panel's height, so the preview
+/// lists every change it has room for, scrolls only past that, and keeps
+/// Cancel and Apply in view (mockup row 91).
+const UP_TO_CONTENT: Length = Length::Fluid(iced_runtime::core::length::Constraint::Max);
 
 fn mono() -> iced::Font {
     crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT)
@@ -92,9 +97,16 @@ pub(super) fn view<'a>(
             }
         }
     }
-    if let Some(preview) = frame.state.preview.as_ref() {
-        body = body.push(preview_card(frame, preview));
-    }
+    let preview = frame.state.preview.as_ref().map(|preview| {
+        container(preview_card(frame, preview))
+            .padding(iced::Padding {
+                bottom: SP.m,
+                ..iced::Padding::from([0.0, SP.l])
+            })
+            .width(Length::Fill)
+            .height(UP_TO_CONTENT)
+            .boxed()
+    });
     let close = tooltip(
         button(icon(&CLOSE, tokens))
             .padding(SP.xs)
@@ -123,6 +135,8 @@ pub(super) fn view<'a>(
     .width(Length::Fill);
     let line = ti(tokens.border);
     let panel_fill = ti(tokens.panel_bg);
+    // The preview sits under the cards, outside their scroll, so the two
+    // share the panel's height and the preview's foot is never scrolled away.
     container(
         Column::new()
             .push(header.boxed())
@@ -130,9 +144,10 @@ pub(super) fn view<'a>(
                 scrollable(body.padding([SP.m, SP.l]))
                     .direction(crate::styles::thin_vertical())
                     .style(crate::styles::scrollbar_style(tokens))
-                    .height(Length::Fill)
+                    .height(UP_TO_CONTENT)
                     .boxed(),
             )
+            .extend(preview)
             .height(Length::Fill),
     )
     .width(Length::Fill)
@@ -253,7 +268,7 @@ fn card_button<'a>(
         .boxed()
 }
 
-/// One change of the preview: pill, rule name in mono, old → new faint.
+/// One change of the preview: pill, the rule in words, old → new faint.
 fn change_row<'a>(frame: &Frame<'a>, change: &RowChange) -> Element<'a, Message> {
     let (i18n, tokens) = (frame.i18n, frame.tokens);
     let (word, tone) = match change.kind {
@@ -271,32 +286,69 @@ fn change_row<'a>(frame: &Frame<'a>, change: &RowChange) -> Element<'a, Message>
         (None, Some(value)) | (Some(value), None) => Some(value),
         (None, None) => None,
     };
+    // The rule is named by what it limits, in words; a rule the person
+    // wrote keeps its own name after them.
     let mut line: Row<Element<'a, Message>> = Row::new()
         .spacing(SP.s)
         .align_y(Alignment::Center)
-        .push(pill.boxed())
-        .push(
-            text(user(change.name.clone()))
-                .size(TS.caption)
-                .font(mono())
-                .boxed(),
-        )
-        .push(Space::new().width(Length::Fill).boxed());
+        .push(pill.boxed());
+    match change_kind(change).map(rule_words) {
+        Some(words) => {
+            line = line.push(text(t!(i18n, words)).size(TS.caption).boxed());
+            if !signex_drc::is_fab_rule(&change.name) {
+                line = line.push(
+                    text(user(change.name.clone()))
+                        .size(TS.caption)
+                        .font(mono())
+                        .color(resolve(tokens).ink4)
+                        .boxed(),
+                );
+            }
+        }
+        None => {
+            line = line.push(
+                text(user(change.name.clone()))
+                    .size(TS.caption)
+                    .font(mono())
+                    .boxed(),
+            );
+        }
+    }
+    // The values take the rest of the row and wrap inside it, so none is
+    // cut at the card's edge.
     if let Some(values) = values {
         line = line.push(
             text(user(values))
                 .size(TS.caption)
                 .font(mono())
                 .color(resolve(tokens).ink4)
+                .width(Length::Fill)
+                .align_x(iced::alignment::Horizontal::Right)
                 .boxed(),
         );
     }
     line.boxed()
 }
 
+/// What a rule of target `kind` limits, in words.
+fn rule_words(kind: RuleKind) -> signex_i18n::MessageId {
+    match kind {
+        RuleKind::Clearance => ids::RULES_PRESET_RULE_CLEARANCE,
+        RuleKind::Track => ids::RULES_PRESET_RULE_TRACK,
+        RuleKind::Via => ids::RULES_PRESET_RULE_VIA,
+        RuleKind::Hole => ids::RULES_PRESET_RULE_HOLE,
+        RuleKind::Edge => ids::RULES_PRESET_RULE_EDGE,
+        RuleKind::Silk => ids::RULES_PRESET_RULE_SILK,
+        RuleKind::Mask => ids::RULES_PRESET_RULE_MASK,
+        RuleKind::Paste => ids::RULES_PRESET_RULE_PASTE,
+        RuleKind::Courtyard => ids::RULES_PRESET_RULE_COURTYARD,
+        RuleKind::Component => ids::RULES_PRESET_RULE_COMPONENT,
+    }
+}
+
 /// "Applying <preset> changes:", one row per change, then Cancel / Apply.
-/// A long list scrolls inside the card so the card, Cancel and Apply stay
-/// in view (mockup row 91).
+/// The list takes the card's free height; only a list taller than that
+/// scrolls, so Cancel and Apply stay in view (mockup row 91, #3459).
 fn preview_card<'a>(frame: &Frame<'a>, preview: &PresetPreview) -> Element<'a, Message> {
     let (i18n, tokens, id) = (frame.i18n, frame.tokens, frame.id);
     let label = match preview
@@ -333,11 +385,18 @@ fn preview_card<'a>(frame: &Frame<'a>, preview: &PresetPreview) -> Element<'a, M
                 .boxed(),
         );
     }
+    // The thumb draws over the content's right edge: keep the values clear
+    // of it.
+    let rail = crate::styles::ChromeMetrics::DEFAULT;
+    let changes = changes.padding(iced::Padding {
+        right: rail.scroller + 2.0 * rail.scroller_gutter + SP.xs,
+        ..iced::Padding::ZERO
+    });
     lines = lines.push(
         scrollable(changes)
             .direction(crate::styles::thin_vertical())
             .style(crate::styles::scrollbar_style(tokens))
-            .height(Length::Fit.max(TS.body * CHANGES_MAX_EM))
+            .height(UP_TO_CONTENT)
             .boxed(),
     );
     let cancel = button(text(t!(i18n, ids::RULES_PRESET_CANCEL)).size(TS.caption))

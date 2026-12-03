@@ -232,6 +232,7 @@ pub(super) fn plain_board() -> PcbBoard {
         layer_sizes: None,
         net_locked: false,
         thermal: Default::default(),
+        mask: Default::default(),
     };
     let footprint = Footprint {
         cutouts: Vec::new(),

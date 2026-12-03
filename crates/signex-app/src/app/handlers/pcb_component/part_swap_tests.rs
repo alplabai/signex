@@ -34,6 +34,7 @@ fn lib_pin(unit: u32, number: &str, x: f64) -> LibPin {
         pin: Pin {
             direction: PinDirection::Passive,
             shape_style: PinShapeStyle::Plain,
+            inside_mark: None,
             position: Point::new(x, 0.0),
             rotation: 0.0,
             length: 2.54,
@@ -566,5 +567,62 @@ fn swap_pins_from_the_menu_on_a_pad_number_with_a_space_swaps_them() {
     assert_eq!(
         pad_nets(&app, &path),
         nets(&[("1 ", "B"), ("2", "A"), ("3", "C"), ("4", "D")])
+    );
+}
+
+/// #3076: a gate swap whose sheet an extension holds is refused with its
+/// reason, and neither the board nor the sheet changes.
+#[test]
+fn a_gate_swap_on_a_held_sheet_is_refused_and_nothing_changes() {
+    use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
+    let dir = tempfile::tempdir().unwrap();
+    let (app, board, sheet) = app_with_part(dir.path());
+    let (host, book) = holder_host();
+    let mut app = app.with_extensions(host);
+    hold(&book, &sheet);
+    let document = format!("document={}", board.display());
+    let before = live_sheet(&app, &sheet);
+
+    let outcome = headless(
+        &mut app,
+        "swap_gates",
+        &[&document, "designator=U1", "units=1,2"],
+    );
+
+    assert!(
+        matches!(&outcome, CommandOutcome::Disabled { reason } if signex_i18n::RenderTranslatable::render_en_us(reason).contains(HELD_REASON)),
+        "{outcome:?}"
+    );
+    assert_eq!(
+        pad_nets(&app, &board),
+        nets(&[("1", "A"), ("2", "B"), ("3", "C"), ("4", "D")])
+    );
+    assert_eq!(live_sheet(&app, &sheet).symbols, before.symbols);
+}
+
+/// #3076: a footprint swap keeps the footprint of a linked part whose sheet
+/// an extension holds, and says why.
+#[test]
+fn a_footprint_swap_keeps_a_linked_part_on_a_held_sheet() {
+    use super::linked_parts::NotUpdated;
+    use crate::app::document_lease::tests::{HELD_REASON, hold, holder_host};
+    let dir = tempfile::tempdir().unwrap();
+    let (app, board, sheet) = app_with_part(dir.path());
+    let (host, book) = holder_host();
+    let app = app.with_extensions(host);
+    hold(&book, &sheet);
+    let link = (app.document_state.pcb_board(&board))
+        .and_then(|b| b.footprints[0].schematic_link.clone())
+        .expect("the part is linked");
+    let footprint = signex_library::PrimitiveRef::new(Uuid::nil(), Uuid::nil());
+
+    let plan = app.plan_linked_footprints(&[("U1".to_string(), link)], footprint);
+
+    assert!(plan.sheets.is_empty(), "no sheet edit is planned");
+    assert!(
+        matches!(&plan.not_updated[..], [(part, NotUpdated::HeldElsewhere(line))]
+            if part == "U1" && line.contains(HELD_REASON)),
+        "{:?}",
+        plan.not_updated
     );
 }

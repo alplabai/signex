@@ -75,9 +75,11 @@ plain, which ignores them (`format::note_layout_tests`).
 
 A rich note compiles in the Design Notebook's Typst world
 (`signex_notebook::note`): Typst 0.15.1, the fonts bundled with Typst, the
-`@signex/notebook` package and nothing else. No file, package download or
-system font is read, so a note draws the same on every machine; `#import` of
-another package and `#read` or `#image` of a file are compile errors. The
+`@signex/notebook` package, the bundled `@preview` packages
+(`docs/NOTEBOOK_PACKAGES.md`, #3030) and nothing else. No file, package
+download or system font is read, so a note draws the same on every machine;
+`#import` of any other package (refused with a message that lists the
+bundled set) and `#read` or `#image` of a file are compile errors. The
 compile lays the source out on a page as wide as the Size section's width
 (less the padding), or as wide as its longest line for Fit text, at the
 note's text size (its capitals, as every sheet text) and with its Justify H.
@@ -163,8 +165,36 @@ the note.
 `wrap_rich_note_selection`, `open_rich_note_link` and `compile_rich_note`
 (`docs/CLI.md`, "Rich text notes").
 
+## Typst release
+
+A sheet records the Typst release its rich notes were written for (#3029),
+as `typst_version` in `[extras.sheet]`:
+
+```toml
+[extras.sheet]
+typst_version = "0.15.1"
+```
+
+- **Recorded** in the same undo step as the edit when a note is made rich,
+  when a rich note's source changes (the editor's Apply, the Text box,
+  `apply_rich_note_edit`: any edit of the note's text), and by Re-render. Opening,
+  drawing or saving a sheet records nothing, so a sheet is never changed by
+  being looked at.
+- **Written** only while a note of the sheet is rich, so a sheet without rich
+  notes writes the bytes it always did. No format token: a key of the extras
+  table, kept and written back by a build that predates it, as
+  `note_formats` is.
+- **Read**: a string is the release. Any other value is kept as an unknown
+  key and written back as read. A sheet with rich notes and no key (written
+  before #3029) records nothing until a note is edited.
+- **Notice.** When the selected rich note's sheet recorded another release
+  than the build's, Properties shows a quiet line under Edit… ("Rendered
+  with Typst 0.14.2; drawn now with 0.15.1.") with Re-render. The note is
+  already drawn with this build's Typst; Re-render records this build's
+  release, one undo step, and the line goes. A locked note's Re-render is
+  greyed, as its other rows are.
+
 ## Not yet built
 
 A PDF link annotation for a note's link (the PDF draws the link text only),
-images inside a note, a per-document record of the Typst release, and a
-persistent cache across sessions.
+images inside a note, and a persistent cache across sessions.

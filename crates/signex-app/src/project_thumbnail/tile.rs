@@ -126,7 +126,7 @@ pub fn sheet_canvas(tokens: &ThemeTokens) -> CanvasColors {
 }
 
 /// Stroke width, px, of each ink at tile size.
-fn stroke_width(ink: Ink) -> f32 {
+pub fn stroke_width(ink: Ink) -> f32 {
     match ink {
         Ink::BoardOutline => 1.0,
         Ink::TopCopper | Ink::BottomCopper | Ink::MultiLayer => 1.1,

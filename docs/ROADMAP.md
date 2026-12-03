@@ -584,11 +584,13 @@ no release of its own.
 
 | Plan | Scope |
 |------|-------|
-| **Application Core** | The #2325 CLI stack fix; the `signex-i18n-ids` split and the `signex-commands` crate; the command catalog in `signex-commands`; the safety net (the parity table, the test adapter and the safety-net tests), with the core's event and effect types added by the slice that moves each behaviour; the event seam and projector; the `load_gateway` split; the state partition; persistence and git IO as effects run by a host; command handlers in the core; queries; lifting the core into `signex-workspace` so `signex-cli` drops `signex-app` (ADR-0006, "Slices") |
+| **Application Core** | The #2325 CLI stack fix; the `signex-i18n-ids` split and the `signex-commands` crate; the command catalog in `signex-commands`; the safety net (the parity table, the test adapter and the safety-net tests), with the core's event and effect types added by the slice that moves each behaviour; the event seam and projector; the `load_gateway` split; the state partition; the IO census; persistence and git IO as effects that the core's `perform` hands to the `signex-io-native` adapters; command handlers in the core; queries; lifting the core into `signex-core` so `signex-cli` drops `signex-app` (ADR-0006, "Slices") |
 
 **Not in this plan:** a web front end and the wasm32 gate (epic D10: not
-now), the plugin host (Plugin System). ADR-0007 (proposed) would add a
-wasm32 check gate on the `DOMAIN` set for a read-only viewer (#2431).
+now), the plugin host (Plugin System). ADR-0007 D5 (accepted 2026-12-02)
+covers a read-only viewer (#2431): CI checks the viewer's crates for wasm32
+(ci.yml, 'Check the viewer core for wasm32'); driving that check from the
+DOMAIN set is still to do.
 
 ### 3D Viewer (P3)
 
@@ -685,10 +687,12 @@ silently.
 `signex-mcad` does no IO and builds for `wasm32`, because a web front end is
 possible under the shared application core (#2326, ADR-0001 A4). STEP and the
 native mechanical document are read from and written to bytes (`&[u8]` in,
-`Vec<u8>` out); opening and saving files is the host's job (native, browser or
-test), reached through an `Effect`, never through `std::fs` inside the crate.
+`Vec<u8>` out); opening and saving files goes through an `Effect` that the
+core's `perform` hands to a `signex-io-<env>` adapter (native, browser or
+memory), never through `std::fs` inside the crate.
 The crate uses no `std::fs`, `std::net`, threads or tokio; long kernel work runs
-as a compute job the host schedules. The kernel dependency must also build for
+as a port-less compute effect that the shell's effect runner schedules.
+The kernel dependency must also build for
 `wasm32`. `signex-mcad` is in the `DOMAIN` set in `scripts/check_arch_guard.sh`,
 and the `check` job in `ci.yml` builds it for `wasm32-unknown-unknown`.
 
@@ -939,8 +943,10 @@ the docs and the website. No scope was moved out of another plan. On
 2026-11-17 the maintainer set MCAD's start: once the schematic and PCB editors
 are complete and their release is out. The maintainer (Hakan) also
 required that `signex-mcad` does no IO and builds for `wasm32`: STEP and
-the native document go through bytes, file access goes through the host's
-`Effect`, and long kernel work is a host-scheduled compute job.
+the native document go through bytes, file access goes through an `Effect`
+that the core's `perform` hands to the `signex-io-native` adapters, and long
+kernel work is a port-less compute effect (wording amended 2026-12-02,
+ADR-0006 N10).
 
 ### 2026-11-13 — Partial and embedded heavy copper
 

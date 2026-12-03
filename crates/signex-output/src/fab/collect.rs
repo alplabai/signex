@@ -11,6 +11,7 @@ use pcb_geom::{
 };
 use signex_types::pcb::{Footprint, Pad, PadShape, PadType, PcbBoard, Point, Segment, Via};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
+use signex_types::pcb_pad_mask::MaskKind;
 
 use super::draw::{Drawing, Drawn, Pen, draw};
 use super::end_caps::capped_marks;
@@ -400,12 +401,20 @@ fn pad_marks(
             ))
         })
         .collect::<Result<Vec<_>, GeomError>>()?;
+    // Each opening is the copper grown by the pad's resolved expansion
+    // (#3228); one shrunk to nothing opens nothing.
     let openings = pad_openings(footprint, pad)
         .into_iter()
-        .map(|layer| {
-            let size = pad.size_on(face_copper(layer));
-            Ok((layer, pad_aperture(frame, footprint, pad, size)?))
+        .filter_map(|layer| {
+            let kind = match layer {
+                FabLayer::Paste(_) => MaskKind::Paste,
+                _ => MaskKind::Solder,
+            };
+            let copper = pad.size_on(face_copper(layer));
+            let size = board.pad_mask_value(pad, kind).opening(copper);
+            (size.x > 0.0 && size.y > 0.0).then_some((layer, size))
         })
+        .map(|(layer, size)| Ok((layer, pad_aperture(frame, footprint, pad, size)?)))
         .collect::<Result<Vec<_>, GeomError>>()?;
     let function = pad_function(pad);
     let net = pad

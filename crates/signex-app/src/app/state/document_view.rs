@@ -18,6 +18,8 @@ pub struct DocumentViewState {
     /// The Components filter + Library Browser queries and the debounce
     /// that persists them (#859); see `handlers/dock/search_prefs_persist.rs`.
     pub search_prefs: crate::persist::SearchPrefsSync,
+    /// The BOM dialog's Boards quantity kept per project (#3463).
+    pub bom_boards: crate::bom_boards::BomBoardsState,
     /// Off-thread Navigator hierarchy assembly (#1470).
     pub navigator_job: navigator_job::NavigatorJob,
     /// Hierarchies of the other projects undocked windows show (#2021).

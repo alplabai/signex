@@ -1,0 +1,99 @@
+//! The New Project dialog's extension steps (#3073): a step page's body
+//! (its heading and the extension's view) and the footer the dialog shows
+//! once an extension added a step. With no step none of this is drawn.
+//! Draft and flow: `app/new_project/steps.rs`.
+
+use iced::widget::{column, container, scrollable};
+use iced::{Element, Length, Widget as _};
+use signex_i18n::{I18n, ids, t};
+use signex_widgets::text;
+
+use super::{SP, TS};
+use crate::app::new_project::{ExtensionStepMsg, NewProjectMsg, NewProjectState};
+use crate::app::{Message, Signex};
+use crate::extension::ViewContext;
+use crate::styles::{DialogButtonKind, dialog_button, ti};
+
+fn step(msg: ExtensionStepMsg) -> Message {
+    Message::from(NewProjectMsg::Step(msg))
+}
+
+impl Signex {
+    /// The body of the step page shown, `None` on the dialog's own page.
+    pub(super) fn new_project_step_body<'a>(
+        &'a self,
+        state: &'a NewProjectState,
+    ) -> Option<Element<'a, Message>> {
+        let index = state.steps.page.checked_sub(1)?;
+        let surface = *self.extensions.new_project_steps().get(index)?;
+        let tokens = &self.document_view.panel_ctx.tokens;
+        let i18n = self.ui_state.i18n.as_ref();
+        let value = state.steps.values.get(surface.extension);
+        let extension = surface.extension;
+        let body = surface
+            .view(ViewContext::new(tokens, i18n), value)
+            .map(move |value| {
+                step(ExtensionStepMsg::ValueEdited {
+                    extension: extension.to_owned(),
+                    value,
+                })
+            });
+        let heading = text(t!(i18n, surface.title))
+            .size(TS.title)
+            .color(ti(tokens.text));
+        Some(
+            scrollable(
+                container(column![heading, body].spacing(SP.l))
+                    .padding([SP.xl + SP.s, SP.xl + SP.m])
+                    .width(Length::Fill),
+            )
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .boxed(),
+        )
+    }
+
+    /// The footer line with steps: which page of how many.
+    pub(super) fn new_project_step_hint(
+        &self,
+        state: &NewProjectState,
+    ) -> Option<signex_i18n::Localized> {
+        let count = self.new_project_pages();
+        (count > 1).then(|| {
+            t!(
+                self.ui_state.i18n,
+                ids::DIALOG_NEW_PROJECT_STEP_OF,
+                "step" => state.steps.page + 1,
+                "count" => count
+            )
+        })
+    }
+
+    /// Back and Skip on a step page, in footer order; none on the dialog's
+    /// own page.
+    pub(super) fn new_project_step_buttons(
+        &self,
+        state: &NewProjectState,
+        i18n: &I18n,
+    ) -> Vec<Element<'_, Message>> {
+        if state.steps.page == 0 {
+            return Vec::new();
+        }
+        let tokens = &self.document_view.panel_ctx.tokens;
+        let idle = state.creating.is_none();
+        vec![
+            dialog_button(
+                t!(i18n, ids::DIALOG_NEW_PROJECT_BACK),
+                DialogButtonKind::Secondary,
+                idle.then(|| step(ExtensionStepMsg::BackRequested)),
+                tokens,
+            ),
+            dialog_button(
+                t!(i18n, ids::DIALOG_NEW_PROJECT_SKIP),
+                DialogButtonKind::Secondary,
+                idle.then(|| step(ExtensionStepMsg::Skipped)),
+                tokens,
+            ),
+        ]
+    }
+}

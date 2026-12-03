@@ -694,7 +694,7 @@ fn shortcut_label_index_equals_the_reverse_scan_for_every_catalog_id() {
         set.set_active_profile(id).unwrap();
         let keymap = set.compile_active();
         let mut labelled = 0;
-        for command_id in crate::keymap::all_command_ids() {
+        for command_id in crate::command::catalog::all_command_ids() {
             let command = AppCommandId::new(command_id).unwrap();
             let indexed = keymap.shortcut_label(&command);
             assert_eq!(

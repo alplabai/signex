@@ -124,7 +124,7 @@ pub enum PanelSite {
 }
 
 /// A panel floating as an overlay window.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct FloatingPanel {
     pub kind: PanelKind,
     pub x: f32,
@@ -134,6 +134,7 @@ pub struct FloatingPanel {
     pub dragging: bool,
 }
 
+#[derive(Clone, PartialEq)]
 pub(super) struct DockRegion {
     pub(super) panels: Vec<PanelKind>,
     pub(super) active: usize,
@@ -146,6 +147,9 @@ pub(super) struct DockRegion {
     pub(super) kept: Vec<super::KeptPanelKey>,
 }
 
+/// `Clone` and `PartialEq` serve the workspace snapshot (#3069): a saved
+/// arrangement is a settled copy of the dock, compared whole.
+#[derive(Clone, PartialEq)]
 pub struct DockArea {
     pub(super) left: DockRegion,
     pub(super) right: DockRegion,
@@ -170,7 +174,7 @@ pub struct DockArea {
 }
 
 /// Which editor contexts have not yet got their default dock.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub(super) struct EditorSeeds {
     pub(super) footprint: bool,
     pub(super) symbol: bool,

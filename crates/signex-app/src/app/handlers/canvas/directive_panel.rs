@@ -171,6 +171,10 @@ impl Signex {
                     panel.hover.update(m.clone());
                 }
             }
+            DirectivePanelMsg::DisplayPicked(id, display) => {
+                self.edit_directive_display(*id, *display);
+                self.refresh_directive_panel();
+            }
         }
     }
 
@@ -218,6 +222,7 @@ mod tests {
             pour: BlanketPour::Normal,
             include_edge_nets: false,
             board_pour: None,
+            display: Default::default(),
         }
     }
 

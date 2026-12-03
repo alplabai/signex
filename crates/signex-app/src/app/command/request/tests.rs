@@ -49,12 +49,12 @@ fn cause(outcome: &RequestOutcome) -> Option<RefusalCause> {
 fn every_dispatch_outcome_has_one_typed_reading() {
     assert_eq!(
         RequestOutcome::of("x", CommandOutcome::Ran),
-        RequestOutcome::Ran
+        RequestOutcome::ran()
     );
     let value = json!({"count": 1});
     assert_eq!(
         RequestOutcome::of("x", CommandOutcome::Answered(value.clone())),
-        RequestOutcome::Answered(value)
+        RequestOutcome::answered(value)
     );
     let unknown = RequestOutcome::of("x", CommandOutcome::UnknownId);
     assert_eq!(cause(&unknown), Some(RefusalCause::NoSuchCommand));
@@ -81,16 +81,19 @@ fn every_dispatch_outcome_has_one_typed_reading() {
 fn an_error_notice_fails_a_ran_or_an_explained_refusal_and_nothing_else() {
     let notice = || Some("Open failed: no file".to_string());
     let failed = RequestOutcome::Failed("Open failed: no file".into());
-    assert_eq!(RequestOutcome::Ran.after_notice(notice()), failed);
+    assert_eq!(RequestOutcome::ran().after_notice(notice()), failed);
     let disabled = RequestOutcome::of("x", CommandOutcome::disabled("made no document"));
     assert_eq!(disabled.after_notice(notice()), failed);
     let unknown = RequestOutcome::of("x", CommandOutcome::UnknownId);
     assert_eq!(unknown.clone().after_notice(notice()), unknown);
     let moved = RequestOutcome::refused("moved", RefusalCause::Revision);
     assert_eq!(moved.clone().after_notice(notice()), moved);
-    let answered = RequestOutcome::Answered(json!(1));
+    let answered = RequestOutcome::answered(json!(1));
     assert_eq!(answered.clone().after_notice(notice()), answered);
-    assert_eq!(RequestOutcome::Ran.after_notice(None), RequestOutcome::Ran);
+    assert_eq!(
+        RequestOutcome::ran().after_notice(None),
+        RequestOutcome::ran()
+    );
 }
 
 /// The reply's reading is this one: the envelope and the typed outcome
@@ -126,7 +129,7 @@ fn the_verdict_is_the_typed_outcome_as_a_reply() {
 fn a_gui_request_runs_is_refused_or_names_no_command() {
     let (mut app, _task) = Signex::new();
     let (ran, _task) = app.run_command_request(GUI, request("cycle_selection_mode", &[]));
-    assert_eq!(ran, RequestOutcome::Ran);
+    assert_eq!(ran, RequestOutcome::ran());
 
     let (refused, task) = app.run_command_request(GUI, request("place_wire", &[]));
     assert_eq!(
@@ -158,7 +161,7 @@ fn an_agent_query_is_answered() {
     let mut app = app_with(&[("a.snxsch", 100)]);
     let (outcome, _task) = app.run_command_request(agent(), request("list_documents", &[]));
     assert!(
-        matches!(outcome, RequestOutcome::Answered(_)),
+        matches!(outcome, RequestOutcome::Answered { .. }),
         "{outcome:?}"
     );
 }
@@ -173,7 +176,7 @@ fn a_request_at_its_documents_revision_runs() {
     let request = request("document_info", &[document.as_str()]).with_if_revision(Some(at));
     let (outcome, _task) = app.run_command_request(agent(), request);
     assert!(
-        matches!(outcome, RequestOutcome::Answered(_)),
+        matches!(outcome, RequestOutcome::Answered { .. }),
         "{outcome:?}"
     );
 }

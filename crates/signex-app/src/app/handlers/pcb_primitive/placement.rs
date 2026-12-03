@@ -67,9 +67,8 @@ impl Signex {
                     self.primitive_common_on(board, target, Editability::Editable, net);
                 common.placement_paused = paused;
                 let frame = signex_types::pcb_free::free_pad_frame();
-                let origin = board.options.origin;
                 PcbPrimitiveFacts::Pad(pad_facts(
-                    origin,
+                    board,
                     common,
                     &[(&frame, &pad)],
                     &signex_renderer::pcb::board_copper_layers(&board.layers),

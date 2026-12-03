@@ -446,6 +446,18 @@ impl Signex {
             FootprintEditorMsg::ContextMenuAction(MenuAction::OpenGridPicker) => {
                 self.open_grid_picker_from_context_menu(&path);
             }
+            // Suppress or Restore instance (mockup row 221): the pattern's
+            // own edit, one undo step, as its Suppressed chip.
+            FootprintEditorMsg::ContextMenuAction(MenuAction::ToggleInstance(instance)) => {
+                self.document_state.close_footprint_context_menu(&path);
+                self.fp_editor_toggle_array_instance(
+                    instance.array_id,
+                    instance.i,
+                    instance.j,
+                    instance.is_suppressed,
+                );
+                return Task::none();
+            }
             // The Properties row (#2599): the panel the selection is edited
             // in, as the board menu's Properties row shows it.
             FootprintEditorMsg::ContextMenuAction(MenuAction::OpenProperties) => {

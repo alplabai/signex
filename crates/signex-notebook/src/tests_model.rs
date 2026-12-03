@@ -17,11 +17,23 @@ fn pin(component: &str, pin: &str) -> Reference {
 #[test]
 fn each_kind_has_its_id_prefix_and_function() {
     let prefixes: Vec<_> = AnnotationKind::ALL.map(AnnotationKind::id_prefix).to_vec();
-    assert_eq!(prefixes, ["NOTE", "CALC", "MEAS", "ISS", "DEC"]);
+    assert_eq!(
+        prefixes,
+        ["NOTE", "CALC", "MEAS", "ISS", "DEC", "BUG", "HAZ", "WARN",]
+    );
     let functions: Vec<_> = AnnotationKind::ALL.map(AnnotationKind::function).to_vec();
     assert_eq!(
         functions,
-        ["note", "calculation", "measurement", "issue", "decision"]
+        [
+            "note",
+            "calculation",
+            "measurement",
+            "issue",
+            "decision",
+            "bug",
+            "hazard",
+            "warning",
+        ]
     );
     for kind in AnnotationKind::ALL {
         assert_eq!(AnnotationKind::from_function(kind.function()), Some(kind));
@@ -31,7 +43,9 @@ fn each_kind_has_its_id_prefix_and_function() {
 
 #[test]
 fn a_block_id_is_read_and_written_as_typed() {
-    for text in ["NOTE-012", "CALC-2.1", "MEAS-009", "ISS-004", "DEC-002"] {
+    for text in [
+        "NOTE-012", "CALC-2.1", "MEAS-009", "ISS-004", "DEC-002", "BUG-003", "HAZ-001", "WARN-002",
+    ] {
         let id = BlockId::parse(text).expect(text);
         assert_eq!(id.to_string(), text, "kept as written");
     }
@@ -202,6 +216,63 @@ fn an_include_path_resolves_inside_the_notebook_folder() {
     ];
     for (from, path, expected) in cases {
         assert_eq!(resolve(from, path).as_deref(), expected, "{from} + {path}");
+    }
+}
+
+/// #3080: a path Windows would read as a drive, a stream or a climb out
+/// (trailing dots and spaces are trimmed there) never resolves, so no read
+/// joins it onto the notebook folder; a name with dots inside still does.
+#[test]
+fn a_drive_a_stream_or_a_dotted_climb_does_not_resolve() {
+    let design = "design.snxnbk";
+    for path in [
+        "C:/Windows/win.ini",
+        "/C:/Windows/win.ini",
+        "C:secret.typ",
+        "\\\\?\\C:\\secret.typ",
+        "chapters/a.snxnbk:stream",
+        "chapters/.. /.. /secret.typ",
+        "chapters/.../secret.typ",
+        "chapters/a\0.typ",
+    ] {
+        assert_eq!(resolve(design, path), None, "{path:?}");
+    }
+    assert_eq!(
+        resolve(design, "chapters/v1..2.snxnbk").as_deref(),
+        Some("chapters/v1..2.snxnbk")
+    );
+    let mut sources = NotebookSources::new(design, "");
+    assert!(!sources.insert("attachments/C:/x.csv", "t,v\n"));
+    assert!(sources.insert("attachments/scope/x.csv", "t,v\n"));
+}
+
+/// #3080 review: a Windows device name, with an extension or not and in
+/// any case, never resolves (a read would wait on the device); a name that
+/// only starts like one still does.
+#[test]
+fn a_windows_device_name_does_not_resolve() {
+    let design = "design.snxnbk";
+    for path in [
+        "chapters/con.snxnbk",
+        "chapters/CON",
+        "chapters/Nul.txt",
+        "aux/x.typ",
+        "chapters/prn .snxnbk",
+        "attachments/com1.csv",
+        "attachments/LPT9",
+        "attachments/lpt0.csv",
+        "attachments/com\u{b9}.csv",
+        "chapters/conout$.typ",
+    ] {
+        assert_eq!(resolve(design, path), None, "{path:?}");
+    }
+    for path in [
+        "chapters/console.snxnbk",
+        "attachments/com10.csv",
+        "attachments/lpt10.csv",
+        "chapters/icon.typ",
+    ] {
+        assert_eq!(resolve(design, path).as_deref(), Some(path), "{path:?}");
     }
 }
 

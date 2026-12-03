@@ -2,15 +2,15 @@
 //!
 //! The canvas does not measure text, so a label's box is estimated from its
 //! character count with a slightly wide advance. A label moves as little as
-//! it can; an object's own name (the monospace role) never moves, since it
-//! belongs on the object, and the others make room for it. A callout label
+//! it can; an object's own name (the monospace role) stays on its object
+//! and the others make room for it, moving only off another name. A callout label
 //! moved off its dimension line is tied back to it (`callout_tether`).
 
 use iced::{Point, Rectangle, Size, Vector};
 
 use super::draw::label_placement;
 use super::geometry::{Baseline, Fit, LabelPlacement, callout_geometry, leader_label};
-use super::illustration::Part;
+use super::illustration::{Illustration, Part};
 use super::metrics::Metrics;
 use super::primitive::{Anchor, Primitive, TextRole};
 
@@ -21,6 +21,10 @@ const MONO_ADVANCE_EM: f32 = 0.62;
 const LINE_HEIGHT_EM: f32 = 1.3;
 /// Free space kept between two labels, in captions.
 const CLEARANCE_EM: f32 = 0.2;
+/// Free space kept beside an object's name on the line of another name, in
+/// clearances: wider than a mono space, so two names never read as one
+/// word ("C1+5V", #3459).
+const NAME_GAP_CLEARANCES: f32 = 3.5;
 /// Slack on the clearance test, so a box placed exactly at it counts as clear.
 const TOUCH_TOLERANCE: f32 = 1e-3;
 
@@ -28,7 +32,7 @@ const TOUCH_TOLERANCE: f32 = 1e-3;
 /// placed first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum LabelRank {
-    /// An object's own name: never moved.
+    /// An object's own name: moved only off another name.
     Pinned,
     /// A dimension or leader label.
     Callout,
@@ -44,35 +48,59 @@ pub(super) struct LabelSlot {
 }
 
 /// The shift of each slot that keeps it inside `bounds` and `clearance` away
-/// from the others. A label with no free spot stays inside the bounds; one
-/// wider than them keeps its start visible.
+/// from the others; two object names keep a wider gap side by side
+/// (`NAME_GAP_CLEARANCES`). A label with no free spot stays inside the
+/// bounds; one wider than them keeps its start visible.
 pub(super) fn fit_labels(slots: &[LabelSlot], bounds: Size, clearance: f32) -> Vec<Vector> {
     let mut order: Vec<usize> = (0..slots.len()).collect();
     order.sort_by_key(|&i| slots[i].rank);
     let mut shifts = vec![Vector::new(0.0, 0.0); slots.len()];
-    let mut placed: Vec<Rectangle> = Vec::with_capacity(slots.len());
+    let mut placed: Vec<(Rectangle, LabelRank)> = Vec::with_capacity(slots.len());
     for i in order {
-        let wanted = slots[i].rect;
-        let spot = if slots[i].rank == LabelRank::Pinned {
+        let (wanted, rank) = (slots[i].rect, slots[i].rank);
+        // A name keeps its place unless it sits on another name (pinned
+        // labels are placed first, so only names are in `placed` then).
+        let on_a_name = rank == LabelRank::Pinned
+            && placed
+                .iter()
+                .any(|(p, r)| crowds_by(wanted, *p, gaps(rank, *r, clearance)));
+        let spot = if rank == LabelRank::Pinned && !on_a_name {
             wanted.position()
         } else {
-            free_spot(wanted, &placed, bounds, clearance)
+            free_spot(wanted, rank, &placed, bounds, clearance)
         };
         shifts[i] = spot - wanted.position();
-        placed.push(Rectangle::new(spot, wanted.size()));
+        placed.push((Rectangle::new(spot, wanted.size()), rank));
     }
     shifts
 }
 
+/// The (across, down) space kept between a label of rank `a` and one of
+/// rank `b`: two names keep the name gap side by side.
+fn gaps(a: LabelRank, b: LabelRank, clearance: f32) -> (f32, f32) {
+    if a == LabelRank::Pinned && b == LabelRank::Pinned {
+        (clearance * NAME_GAP_CLEARANCES, clearance)
+    } else {
+        (clearance, clearance)
+    }
+}
+
 /// The spot nearest to `wanted` that is inside `bounds` and clear of `placed`.
-fn free_spot(wanted: Rectangle, placed: &[Rectangle], bounds: Size, clearance: f32) -> Point {
+fn free_spot(
+    wanted: Rectangle,
+    rank: LabelRank,
+    placed: &[(Rectangle, LabelRank)],
+    bounds: Size,
+    clearance: f32,
+) -> Point {
     let (max_x, max_y) = (bounds.width - wanted.width, bounds.height - wanted.height);
     let inside = Point::new(wanted.x.min(max_x).max(0.0), wanted.y.min(max_y).max(0.0));
     let mut xs = vec![inside.x];
     let mut ys = vec![inside.y];
-    for p in placed {
-        xs.extend([p.x - wanted.width - clearance, p.x + p.width + clearance]);
-        ys.extend([p.y - wanted.height - clearance, p.y + p.height + clearance]);
+    for (p, r) in placed {
+        let (across, down) = gaps(rank, *r, clearance);
+        xs.extend([p.x - wanted.width - across, p.x + p.width + across]);
+        ys.extend([p.y - wanted.height - down, p.y + p.height + down]);
     }
     xs.retain(|x| *x == inside.x || (*x >= 0.0 && *x <= max_x));
     ys.retain(|y| *y == inside.y || (*y >= 0.0 && *y <= max_y));
@@ -82,7 +110,10 @@ fn free_spot(wanted: Rectangle, placed: &[Rectangle], bounds: Size, clearance: f
         for &y in &ys {
             let spot = Point::new(x, y);
             let candidate = Rectangle::new(spot, wanted.size());
-            if placed.iter().any(|p| crowds(candidate, *p, clearance)) {
+            if placed
+                .iter()
+                .any(|(p, r)| crowds_by(candidate, *p, gaps(rank, *r, clearance)))
+            {
                 continue;
             }
             let (dx, dy) = (x - inside.x, y - inside.y);
@@ -96,12 +127,19 @@ fn free_spot(wanted: Rectangle, placed: &[Rectangle], bounds: Size, clearance: f
 }
 
 /// True when `a` and `b` are closer than `clearance` on both axes.
+#[cfg(test)]
 fn crowds(a: Rectangle, b: Rectangle, clearance: f32) -> bool {
-    let reach = clearance - TOUCH_TOLERANCE;
-    a.x < b.x + b.width + reach
-        && b.x < a.x + a.width + reach
-        && a.y < b.y + b.height + reach
-        && b.y < a.y + a.height + reach
+    crowds_by(a, b, (clearance, clearance))
+}
+
+/// True when `a` and `b` are closer than `across` side by side and closer
+/// than `down` one above the other.
+fn crowds_by(a: Rectangle, b: Rectangle, (across, down): (f32, f32)) -> bool {
+    let (reach_x, reach_y) = (across - TOUCH_TOLERANCE, down - TOUCH_TOLERANCE);
+    a.x < b.x + b.width + reach_x
+        && b.x < a.x + a.width + reach_x
+        && a.y < b.y + b.height + reach_y
+        && b.y < a.y + a.height + reach_y
 }
 
 /// The thin line that ties a callout's moved label back to its dimension
@@ -203,6 +241,36 @@ fn part_slot(part: &Part, fit: &Fit, metrics: &Metrics) -> Option<LabelSlot> {
     })
 }
 
+/// The text and the fitted box (after the shift that keeps it clear of the
+/// others) of every label of `illustration` drawn in `bounds` at caption
+/// size `text_size`, in drawing order. Callout and leader labels included.
+pub fn fitted_label_boxes(
+    illustration: &Illustration,
+    bounds: Size,
+    text_size: f32,
+) -> Vec<(String, Rectangle)> {
+    let metrics = Metrics::new(text_size);
+    let fit = Fit::new(illustration.view_size(), bounds);
+    let shifts = label_shifts(illustration.visible_parts(), &fit, &metrics, bounds);
+    illustration
+        .visible_parts()
+        .zip(shifts)
+        .filter_map(|(part, shift)| {
+            let slot = part_slot(part, &fit, &metrics)?;
+            let text = match &part.primitive {
+                Primitive::Callout(c) => c.label.as_ref()?.as_str().to_owned(),
+                Primitive::Leader(l) => l.label.as_str().to_owned(),
+                Primitive::Label(l) => l.text.as_str().to_owned(),
+                _ => return None,
+            };
+            Some((
+                text,
+                Rectangle::new(slot.rect.position() + shift, slot.rect.size()),
+            ))
+        })
+        .collect()
+}
+
 /// The shift of each of `parts`' labels in a drawing of `bounds`; a part
 /// without text gets none.
 pub(super) fn label_shifts<'a>(
@@ -285,6 +353,45 @@ mod tests {
         assert_eq!(shifts[0], Vector::new(0.0, 0.0), "the first keeps its spot");
         let (a, b) = (moved(&slots[0], shifts[0]), moved(&slots[1], shifts[1]));
         assert!(!crowds(a, b, 2.0), "{a:?} and {b:?}");
+    }
+
+    #[test]
+    fn two_object_names_on_one_spot_end_up_clear_of_each_other() {
+        let slots = [
+            slot(10.0, 20.0, 30.0, LabelRank::Pinned),
+            slot(15.0, 20.0, 30.0, LabelRank::Pinned),
+        ];
+        let shifts = fit_labels(&slots, BOUNDS, 2.0);
+        assert_eq!(shifts[0], Vector::new(0.0, 0.0), "the first keeps its spot");
+        let (a, b) = (moved(&slots[0], shifts[0]), moved(&slots[1], shifts[1]));
+        assert!(!crowds(a, b, 2.0), "{a:?} and {b:?}");
+    }
+
+    /// #3459 (mockup row 66): two names that do not overlap but sit closer
+    /// than the name gap on one line read as one word ("C1+5V"); the second
+    /// steps along the line to the name gap. A callout keeps the plain
+    /// clearance from a name.
+    #[test]
+    fn two_object_names_on_one_line_keep_the_name_gap() {
+        let names = [
+            slot(10.0, 20.0, 10.0, LabelRank::Pinned),
+            slot(21.0, 20.0, 10.0, LabelRank::Pinned),
+        ];
+        let shifts = fit_labels(&names, BOUNDS, 2.0);
+        assert_eq!(shifts[0], Vector::new(0.0, 0.0), "the first keeps its spot");
+        assert_eq!(shifts[1], Vector::new(6.0, 0.0), "the second steps along");
+        let (a, b) = (moved(&names[0], shifts[0]), moved(&names[1], shifts[1]));
+        assert!(b.x - (a.x + a.width) >= 2.0 * NAME_GAP_CLEARANCES - TOUCH_TOLERANCE);
+
+        let callout = [
+            slot(10.0, 20.0, 10.0, LabelRank::Pinned),
+            slot(23.0, 20.0, 10.0, LabelRank::Callout),
+        ];
+        assert_eq!(
+            fit_labels(&callout, BOUNDS, 2.0),
+            vec![Vector::new(0.0, 0.0); 2],
+            "a callout a clearance away stays"
+        );
     }
 
     #[test]

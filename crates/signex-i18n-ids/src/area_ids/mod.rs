@@ -56,6 +56,7 @@ mod placeholder;
 mod preferences;
 mod project;
 mod properties;
+mod render_view;
 mod requirements;
 mod rooms;
 mod rules;
@@ -160,6 +161,7 @@ pub use placeholder::*;
 pub use preferences::*;
 pub use project::*;
 pub use properties::*;
+pub use render_view::*;
 pub use requirements::*;
 pub use rooms::*;
 pub use rules::*;
@@ -266,6 +268,7 @@ pub(crate) fn area_lists() -> Vec<crate::MessageId> {
         preferences::PREFERENCES,
         project::PROJECT,
         properties::PROPERTIES,
+        render_view::RENDER_VIEW,
         requirements::REQUIREMENTS,
         rooms::ROOMS,
         rules::RULES,

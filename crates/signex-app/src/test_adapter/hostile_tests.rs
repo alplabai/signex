@@ -33,7 +33,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use super::{Origin, Outcome, RefusalKind, TestAdapter};
-use crate::keymap::{AppCommandId, Operand, OperandKind, all_command_ids, metadata_for};
+use crate::command::catalog::{Operand, OperandKind, all_command_ids, metadata_for};
+use crate::keymap::AppCommandId;
 
 /// `(id, operand)` pairs that panic on junk today. Do not fix them here:
 /// each has an issue, and its fix removes the row.
@@ -140,6 +141,7 @@ fn project_data(dir: &Path) -> signex_types::project::ProjectData {
         fab_outputs: None,
         router_tool_diameter: None,
         bom_alternates: Vec::new(),
+        extensions: Default::default(),
         lib_symbols: Default::default(),
         requirements: Default::default(),
         parameters: Default::default(),

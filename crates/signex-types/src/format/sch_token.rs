@@ -62,10 +62,26 @@ pub const SNXSCH_FORMAT_EXPLICIT_NO_FILL: &str = "snxsch/1.7";
 /// byte.
 pub const SNXSCH_FORMAT_BLANKET_POURS: &str = "snxsch/1.8";
 
+/// Written while an embedded library body has a pin with a second inside-edge
+/// mark (`inside_mark`: a Schmitt loop beside a clock or a bubble, or an
+/// analog, digital, shift, pi, sigma, open-collector, open-emitter or Hi-Z
+/// glyph; #3229). A build that reads up to 1.8 ignores the key, draws the
+/// pin without the mark and would drop it on save, so it opens 1.9
+/// read-only. A refs-only sheet holds no body: its project says it in
+/// `snxprj/1.5`.
+pub const SNXSCH_FORMAT_PIN_INSIDE_MARKS: &str = "snxsch/1.9";
+
+/// Written while a Net Parameters, Differential Pair or Net Blanket directive
+/// has a Display other than Box (`display`, #3397), refs-only or embedding: a
+/// build that reads up to 1.9 would drop the style on save, so it opens 1.10
+/// read-only. A refs-only 1.10 sheet names its body holder as a 1.6 sheet
+/// does. A sheet whose directives are all Box keeps its token, byte for byte.
+pub const SNXSCH_FORMAT_DIRECTIVE_DISPLAY: &str = "snxsch/1.10";
+
 /// `.snxsch` version policy: a newer minor opens read-only. A save writes the
 /// lowest token its content needs ([`snxsch_token`]).
 pub const SNXSCH_VERSION: FormatVersion = FormatVersion {
-    current: SNXSCH_FORMAT_BLANKET_POURS,
+    current: SNXSCH_FORMAT_DIRECTIVE_DISPLAY,
     readable: &[
         "snxsch/1",
         SNXSCH_FORMAT_V1,
@@ -76,10 +92,20 @@ pub const SNXSCH_VERSION: FormatVersion = FormatVersion {
         SNXSCH_FORMAT_PROJECT_BODIES,
         SNXSCH_FORMAT_EXPLICIT_NO_FILL,
         SNXSCH_FORMAT_BLANKET_POURS,
+        SNXSCH_FORMAT_PIN_INSIDE_MARKS,
+        SNXSCH_FORMAT_DIRECTIVE_DISPLAY,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::Refused,
 };
+
+/// Whether a directive of `sheet` has a Display other than Box (#3397).
+fn has_directive_display(sheet: &SchematicSheet) -> bool {
+    sheet
+        .directives
+        .iter()
+        .any(SchDirective::needs_display_format)
+}
 
 /// Whether `sheet` holds a Net Blanket asking for a board pour (#2664).
 fn has_blanket_pours(sheet: &SchematicSheet) -> bool {
@@ -89,21 +115,38 @@ fn has_blanket_pours(sheet: &SchematicSheet) -> bool {
         .any(SchDirective::needs_board_pour_format)
 }
 
-/// The token a save of `sheet` writes: [`SNXSCH_FORMAT_BLANKET_POURS`] when a
-/// Net Blanket asks for a board pour, else [`SNXSCH_FORMAT_PROJECT_BODIES`]
-/// when its bodies leave the file (`refs_only`), else [`snxsch_token`].
+/// Whether an embedded library body has a pin with a second inside-edge mark
+/// (#3229).
+fn has_pin_inside_marks(sheet: &SchematicSheet) -> bool {
+    sheet
+        .lib_symbols
+        .values()
+        .any(crate::schematic::LibSymbol::has_pin_inside_marks)
+}
+
+/// The token a save of `sheet` writes: a refs-only save (its bodies leave the
+/// file) writes [`SNXSCH_FORMAT_DIRECTIVE_DISPLAY`] when a directive has a
+/// Display other than Box, else [`SNXSCH_FORMAT_BLANKET_POURS`] when a Net
+/// Blanket asks for a board pour, else [`SNXSCH_FORMAT_PROJECT_BODIES`]; an
+/// embedding save writes [`snxsch_token`].
 pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'static str {
-    if has_blanket_pours(sheet) {
-        SNXSCH_FORMAT_BLANKET_POURS
-    } else if refs_only {
-        SNXSCH_FORMAT_PROJECT_BODIES
-    } else {
+    if !refs_only {
         snxsch_token(sheet)
+    } else if has_directive_display(sheet) {
+        SNXSCH_FORMAT_DIRECTIVE_DISPLAY
+    } else if has_blanket_pours(sheet) {
+        SNXSCH_FORMAT_BLANKET_POURS
+    } else {
+        SNXSCH_FORMAT_PROJECT_BODIES
     }
 }
 
 /// The token an embedding save of `sheet` writes:
-/// [`SNXSCH_FORMAT_BLANKET_POURS`] when a Net Blanket asks for a board pour,
+/// [`SNXSCH_FORMAT_DIRECTIVE_DISPLAY`] when a directive has a Display other
+/// than Box, else
+/// [`SNXSCH_FORMAT_PIN_INSIDE_MARKS`] when an embedded body has a pin with a
+/// second inside-edge mark, else [`SNXSCH_FORMAT_BLANKET_POURS`] when a Net
+/// Blanket asks for a board pour,
 /// else [`SNXSCH_FORMAT_EXPLICIT_NO_FILL`] when an embedded library body has an
 /// explicit No fill, else [`SNXSCH_FORMAT_CURVES`] with a curve drawing, else
 /// [`SNXSCH_FORMAT_BUS_STYLE`] when a bus has its own style, else
@@ -113,7 +156,11 @@ pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'sta
 /// a sheet whose last such object is removed goes back to the lower token. A
 /// refs-only save carries no body, so no explicit No fill either.
 pub fn snxsch_token(sheet: &SchematicSheet) -> &'static str {
-    if has_blanket_pours(sheet) {
+    if has_directive_display(sheet) {
+        SNXSCH_FORMAT_DIRECTIVE_DISPLAY
+    } else if has_pin_inside_marks(sheet) {
+        SNXSCH_FORMAT_PIN_INSIDE_MARKS
+    } else if has_blanket_pours(sheet) {
         SNXSCH_FORMAT_BLANKET_POURS
     } else if has_explicit_no_fill(sheet) {
         SNXSCH_FORMAT_EXPLICIT_NO_FILL

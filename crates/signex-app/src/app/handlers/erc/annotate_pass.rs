@@ -106,7 +106,8 @@ impl Signex {
             .filter(|path| !unticked.contains(*path))
             .cloned()
             .collect();
-        let read_only = read_only_sheets(&self.document_state, &project_set);
+        let mut read_only = read_only_sheets(&self.document_state, &project_set);
+        read_only.extend(self.leased_sheets(project_set.sheets.keys()));
         let resets = reprefix.is_none()
             && matches!(
                 mode,
@@ -143,6 +144,7 @@ impl Signex {
             first_unit,
             placements,
             blocks,
+            sheet_prefixes,
         } = self.walk_project(&project_set, &ordered_paths, &locked, resets, &numbered);
         // A page scheme that cannot give every page a block of its own
         // refuses the run before any sheet changes (#1292).
@@ -191,6 +193,7 @@ impl Signex {
                 reprefix,
                 placements: &placements[sheet],
                 blocks: blocks.as_ref(),
+                sheet_prefixes: sheet_prefixes.as_ref(),
             };
             if read_only.contains(path) || unticked.contains(path) {
                 continue;

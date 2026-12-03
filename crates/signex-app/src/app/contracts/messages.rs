@@ -140,6 +140,8 @@ pub enum WindowMsg {
     /// Dock back was pressed in the title strip of the detached panel
     /// window: the window closes, which re-docks the panel (mockup row 8).
     DetachedPanelDockBackPressed(iced::window::Id),
+    /// The full-window extension surface (#3070): enter and leave.
+    FullWindow(crate::app::FullWindowMsg),
 }
 
 /// Command-palette message family (ADR-0001 D3). Namespaced under
@@ -350,6 +352,9 @@ pub enum UiMsg {
     /// already logged its error; this republishes the Messages panel so the
     /// record shows now rather than at the next unrelated message.
     PrefWriteFinished,
+    /// A frame came while a change of the extensions' active context was
+    /// owed (#3085): the change is delivered, once for the frame.
+    ExtensionContextTicked,
     /// The one-time macOS question about a custom shortcut profile's `Ctrl`
     /// rows was answered (#1645): `true` is "Use ⌘", `false` is "Keep Control".
     KeymapModPromptAnswered { use_command: bool },
@@ -528,6 +533,12 @@ pub enum BomPreviewMsg {
     /// `BomOptions.include_dnp` and `include_not_fitted` together
     /// (docs/DECISIONS.md, 2026-11-19).
     NotFittedIncludedToggled(bool),
+    /// User typed in the General tab's Boards field (#3463); carries the
+    /// text as typed. A whole number of at least 1 sets `BomOptions.boards`.
+    BoardsChanged(String),
+    /// The write of the Boards quantity kept for the project finished
+    /// (#3463); the error is what Messages shows.
+    BoardsKept(Result<(), String>),
     /// User typed in the toolbar filter. View-only: it hides lines and never
     /// changes what Export writes.
     FilterChanged(String),

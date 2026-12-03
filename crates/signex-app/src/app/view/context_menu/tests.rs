@@ -973,6 +973,27 @@ fn enable_version_control_follows_the_model_fact_not_the_disk() {
     assert!(!app.offers_enable_version_control(dir), "probed: has .git");
 }
 
+/// #3425: a library-server library keeps no folder of files, so its node
+/// never offers Enable Version Control, whatever the folder's `.git` says;
+/// a local library's row follows the Model fact as before.
+#[test]
+fn a_server_library_node_offers_no_version_control() {
+    use crate::app::state::project_fs::git_marker;
+    use crate::library::server_gate_tests::{mount_local_library, mount_server_library};
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _task) = Signex::new();
+    let server = mount_server_library(&mut app.library, dir.path(), "Shared");
+    let local = mount_local_library(&mut app.library, dir.path(), "Mine");
+    for file in [&server, &local] {
+        app.document_state
+            .project_fs
+            .facts
+            .set_exists(git_marker(file.parent().unwrap()), false);
+    }
+    assert!(!app.offers_library_version_control(&server));
+    assert!(app.offers_library_version_control(&local));
+}
+
 // ---- #271: context-menu rows read their text from the command table ----
 
 #[test]

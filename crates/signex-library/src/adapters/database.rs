@@ -26,6 +26,7 @@ use crate::identity::{InternalPn, RowId};
 use crate::library_file::SnxlibManifest;
 use crate::manifest::{LibraryMeta, LibraryMode, Manifest};
 use crate::primitive::{Footprint, PrimitiveKind, SimModel, Symbol};
+use edit_lock::{EditLocks, locked_error_from_body};
 
 /// Connect-timeout for the HTTP client. A hung TLS handshake should
 /// not freeze the iced runtime — fail fast and let the dispatcher
@@ -46,9 +47,89 @@ pub struct DatabaseAdapter {
     client: reqwest::blocking::Client,
     /// Row-schema write guard; see `database_row_schema`.
     row_schema: RowSchemaGuard,
+    /// Edit locks this adapter holds; see `edit_lock`.
+    locks: EditLocks,
+}
+
+impl std::fmt::Debug for DatabaseAdapter {
+    /// Never prints the token.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DatabaseAdapter")
+            .field("base_url", &self.base_url)
+            .field("has_token", &self.token.is_some())
+            .finish_non_exhaustive()
+    }
 }
 
 use crate::manifest::{KEYCHAIN_SIGIL, resolve_auth};
+
+/// Why a keychain read gave no token. Carries no secret.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KeychainReadError {
+    /// The keychain has no such entry.
+    NotFound,
+    /// The keychain could not be read (locked, no daemon, ...).
+    Backend(String),
+    /// No keychain reader is connected to this constructor.
+    Unavailable,
+}
+
+/// Reads the secret stored under a keychain account (see
+/// [`keychain_account`]); injected by the host so this crate does not reach
+/// the OS keychain from the adapter.
+pub type KeychainReader<'a> = &'a dyn Fn(&str) -> Result<String, KeychainReadError>;
+
+/// The keychain account a `@signex-keychain:` entry is stored under: the
+/// server's origin (`scheme://host[:port]`) and the entry name. A manifest
+/// that names an entry while pointing at another server therefore asks for
+/// another account and cannot read that entry's token (#3064). The host
+/// stores a token under the same account.
+pub fn keychain_account(base_url: &str, entry: &str) -> Result<String, LibraryError> {
+    let url = url::Url::parse(base_url)
+        .map_err(|e| LibraryError::Backend(format!("library url `{base_url}`: {e}")))?;
+    let origin = url.origin();
+    if !origin.is_tuple() {
+        return Err(LibraryError::Backend(format!(
+            "library url `{base_url}` has no server origin to hold a keychain token"
+        )));
+    }
+    Ok(format!("{} {entry}", origin.ascii_serialization()))
+}
+
+/// Resolve the entry named by a `@signex-keychain:` auth into the token,
+/// read from the keychain under `account`, which binds it to the server.
+/// The refusal text names the entry and never the token.
+fn read_keychain_token(
+    entry: &str,
+    account: &str,
+    keychain: KeychainReader<'_>,
+) -> Result<String, LibraryError> {
+    let refuse = |why: String| {
+        LibraryError::Backend(format!(
+            "library auth `{KEYCHAIN_SIGIL}{entry}` is not resolved: {why}; \
+             refusing to send the sigil as a bearer token"
+        ))
+    };
+    if entry.is_empty() {
+        return Err(refuse("the keychain entry name is empty".into()));
+    }
+    match keychain(account) {
+        Ok(token) if token.is_empty() => Err(refuse(format!(
+            "keychain entry `{entry}` holds an empty token"
+        ))),
+        Ok(token) => Ok(token),
+        Err(KeychainReadError::NotFound) => Err(refuse(format!(
+            "keychain entry `{entry}` was not found for this server (account `{account}`); \
+             store the token there or change the library auth"
+        ))),
+        Err(KeychainReadError::Backend(e)) => Err(refuse(format!(
+            "keychain entry `{entry}` could not be read ({e})"
+        ))),
+        Err(KeychainReadError::Unavailable) => Err(refuse(format!(
+            "no OS keychain reader is connected here, so entry `{entry}` cannot be read"
+        ))),
+    }
+}
 
 /// Refuse to send a bearer token over cleartext HTTP to a non-loopback host.
 /// Loopback http (local dev server) and any https URL pass.
@@ -158,6 +239,11 @@ fn write_error(
                 )),
             }
         }
+        reqwest::StatusCode::LOCKED => {
+            let body: serde_json::Value = resp.json().unwrap_or_default();
+            locked_error_from_body(&body)
+                .unwrap_or_else(|| LibraryError::Backend(format!("{op} {subject}: 423 Locked")))
+        }
         reqwest::StatusCode::BAD_REQUEST => {
             let body: serde_json::Value = resp.json().unwrap_or_default();
             if let Some(refusal) = schema_refusal(&body) {
@@ -181,7 +267,24 @@ fn write_error(
 impl DatabaseAdapter {
     /// Construct from a manifest. The manifest's `auth` field is the bearer
     /// token, or an `${env:NAME}` reference to the variable that holds it.
+    ///
+    /// A `@signex-keychain:` auth is refused here: this constructor has no
+    /// keychain reader. Use [`Self::new_with_keychain`].
     pub fn new(manifest: Manifest) -> Result<Self, LibraryError> {
+        Self::new_with_keychain(manifest, &|_| Err(KeychainReadError::Unavailable))
+    }
+
+    /// Like [`Self::new`], and a `@signex-keychain:NAME` auth is read through
+    /// `keychain` (the host passes the OS keychain; tests pass a fake), under
+    /// the account [`keychain_account`] builds from this server's origin and
+    /// `NAME`, so the token only ever goes to the server it was stored for.
+    /// A missing entry or a read error refuses the connection and names the
+    /// entry; the sigil is never sent as a token and there is no plain-text
+    /// fallback.
+    pub fn new_with_keychain(
+        manifest: Manifest,
+        keychain: KeychainReader<'_>,
+    ) -> Result<Self, LibraryError> {
         let (base_url, auth) = match &manifest.mode {
             LibraryMode::Database { url, auth } => {
                 (url.trim_end_matches('/').to_string(), auth.clone())
@@ -192,14 +295,14 @@ impl DatabaseAdapter {
                 )));
             }
         };
-        if auth.starts_with(KEYCHAIN_SIGIL) {
-            return Err(LibraryError::Backend(format!(
-                "library auth `{KEYCHAIN_SIGIL}...` is not resolved by the database adapter yet; \
-             refusing to send the sigil as a bearer token (OS keychain resolution: #976)"
-            )));
-        }
-        let auth =
-            resolve_auth(&auth, |name| std::env::var(name).ok()).map_err(LibraryError::Backend)?;
+        let auth = match auth.strip_prefix(KEYCHAIN_SIGIL) {
+            Some(entry) => {
+                let account = keychain_account(&base_url, entry)?;
+                read_keychain_token(entry, &account, keychain)?
+            }
+            None => resolve_auth(&auth, |name| std::env::var(name).ok())
+                .map_err(LibraryError::Backend)?,
+        };
         check_transport_security(&base_url, !auth.is_empty())?;
         let client = reqwest::blocking::Client::builder()
             .connect_timeout(HTTP_CONNECT_TIMEOUT)
@@ -214,6 +317,7 @@ impl DatabaseAdapter {
             token,
             client,
             row_schema: RowSchemaGuard::default(),
+            locks: EditLocks::default(),
         })
     }
 
@@ -233,7 +337,10 @@ impl DatabaseAdapter {
         Self::new(synthesize_legacy_manifest(manifest))
     }
 
-    /// Explicit bearer-token + holder constructor.
+    /// Explicit bearer-token + holder constructor. `holder` only fills the
+    /// fabricated manifest's `auth` slot and is never sent: the server names
+    /// a lock's holder from the token and ignores any client-sent name, so do
+    /// not start sending it.
     pub fn with_token(
         url: impl Into<String>,
         token: impl Into<String>,
@@ -273,6 +380,7 @@ impl DatabaseAdapter {
             token,
             client,
             row_schema: RowSchemaGuard::default(),
+            locks: EditLocks::default(),
         })
     }
 
@@ -388,6 +496,8 @@ impl DatabaseAdapter {
             }
             None => self.client.post(self.url(&format!("/{coll}"))),
         };
+        let lock_target = base.and(LockTarget::primitive(collection, uuid));
+        let req = self.attach_lock(req, lock_target.as_ref());
         let resp = self
             .auth(req.header("x-signex-message", message).json(&payload))
             .send()
@@ -406,6 +516,7 @@ impl DatabaseAdapter {
                 },
             );
         }
+        self.lock_saved(lock_target.as_ref());
         primitive_revision(&resp, "save", kind_label, uuid, &self.row_schema)
     }
 
@@ -706,11 +817,13 @@ impl LibraryAdapter for DatabaseAdapter {
             "/tables/{t}/rows/{row_id}?{}",
             self.library_id_query()
         ));
+        let lock_target = LockTarget::row(table, row_id);
         let req = self
             .client
             .put(url)
             .header("x-signex-message", msg)
             .header(ROW_SCHEMA_HEADER, ROW_SCHEMA.to_string());
+        let req = self.attach_lock(req, Some(&lock_target));
         let resp = self
             .auth(with_base_revision(req, row.server_revision).json(&row))
             .send()
@@ -723,6 +836,7 @@ impl LibraryAdapter for DatabaseAdapter {
                 &self.row_schema,
             ));
         }
+        self.lock_saved(Some(&lock_target));
         let stored = resp
             .json::<ComponentRow>()
             .map_err(|e| LibraryError::Backend(e.to_string()))?;
@@ -755,7 +869,9 @@ impl LibraryAdapter for DatabaseAdapter {
             "/tables/{t}/rows/{row_id}?{}",
             self.library_id_query()
         ));
+        let lock_target = LockTarget::row(table, row_id.as_uuid());
         let req = self.client.delete(url).header("x-signex-message", msg);
+        let req = self.attach_lock(req, Some(&lock_target));
         let resp = self
             .auth(with_base_revision(req, base_revision))
             .send()
@@ -768,6 +884,7 @@ impl LibraryAdapter for DatabaseAdapter {
                 &self.row_schema,
             ));
         }
+        self.lock_saved(Some(&lock_target));
         Ok(())
     }
 
@@ -879,7 +996,11 @@ fn synthesize_legacy_manifest(snx: SnxlibManifest) -> Manifest {
     }
 }
 
+mod edit_lock;
+mod open;
 mod pn_unique;
+
+pub use edit_lock::{ListedLock, LockTarget, RowLock, RowLockSession, with_row_lock};
 
 #[cfg(test)]
 mod tests;

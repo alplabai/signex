@@ -3,7 +3,7 @@
 //! the default writes the bytes it always did.
 
 use super::*;
-use crate::schematic::{PageOrigin, SchematicSheet, SheetPageSettings};
+use crate::schematic::{PageFormatMode, PageOrigin, SchematicSheet, SheetPageSettings};
 use crate::theme::Color;
 
 fn write(sheet: &SchematicSheet) -> String {
@@ -14,6 +14,7 @@ fn custom() -> SheetPageSettings {
     SheetPageSettings {
         color: Some(Color::new(0xfb, 0xf4, 0xe0, 0xff)),
         origin: PageOrigin::UpperLeft,
+        ..Default::default()
     }
 }
 
@@ -131,4 +132,52 @@ fn a_page_value_that_is_not_a_table_opens_and_is_kept() {
     let saved = write(&picked);
     assert!(!saved.contains("page = 5"), "{saved}");
     assert_eq!(parse(&saved).page.origin, PageOrigin::UpperLeft);
+}
+
+/// #3482: the Format mode is saved in the page table, Standard (the default)
+/// writes no key, and a mode this build cannot read is kept raw and shows as
+/// Standard until a pick replaces it.
+#[test]
+fn the_format_mode_round_trips_and_standard_writes_nothing() {
+    for mode in [PageFormatMode::Custom, PageFormatMode::Template] {
+        let page = SheetPageSettings {
+            format: mode,
+            ..Default::default()
+        };
+        let text = write(&SchematicSheet {
+            page,
+            ..Default::default()
+        });
+        let table = &text[text.find("[extras.sheet.page]").expect(&text)..];
+        assert!(table.contains("format = "), "{table}");
+        let back = parse(&text);
+        assert_eq!(back.page.format, mode);
+        assert_eq!(write(&back), text, "the encoding must be stable");
+    }
+    // The default writes no page table at all; beside another page setting
+    // the table holds no `format` key. (The file header's own `format` line
+    // is the file's token, not this key.)
+    assert!(!write(&SchematicSheet::default()).contains("[extras.sheet.page]"));
+    let text = write(&SchematicSheet {
+        page: SheetPageSettings {
+            origin: PageOrigin::UpperLeft,
+            ..Default::default()
+        },
+        ..Default::default()
+    });
+    let table = &text[text.find("[extras.sheet.page]").expect(&text)..];
+    let table = table.split("\n[").next().unwrap_or(table);
+    assert!(table.contains("origin = "), "{table}");
+    assert!(!table.contains("format"), "{table}");
+    assert_eq!(parse(&text).page.format, PageFormatMode::default());
+
+    let back = parse(&with_page_table("format = \"from_library\""));
+    assert_eq!(back.page.format, PageFormatMode::Standard);
+    let saved = write(&back);
+    assert!(saved.contains("format = \"from_library\""), "{saved}");
+    let mut picked = back;
+    picked.page.format = PageFormatMode::Custom;
+    let saved = write(&picked);
+    assert!(saved.contains("format = \"custom\""), "{saved}");
+    assert!(!saved.contains("from_library"), "{saved}");
 }

@@ -6,7 +6,8 @@ use super::super::CommandContext;
 use super::super::enablement::is_enabled;
 use super::inputs::{FACTS, facts_read_by, samples};
 use super::needs::{self, NeedReads};
-use crate::keymap::{AppCommandId, all_command_ids};
+use crate::command::catalog::all_command_ids;
+use crate::keymap::AppCommandId;
 
 const GOLDEN: &str = include_str!("testdata/enablement.golden.tsv");
 

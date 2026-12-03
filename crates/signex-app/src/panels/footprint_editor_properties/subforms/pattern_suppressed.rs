@@ -5,7 +5,9 @@
 
 use iced::widget::{Column, Row};
 use iced::{Element, Length, Theme, Widget as _};
-use signex_bake::array::{ArrayPreview, SuppressedPads, numbered_by, pads_changing_number};
+use signex_bake::array::{
+    ArrayPreview, InstancePreview, SuppressedPads, numbered_by, pads_changing_number,
+};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text};
@@ -98,8 +100,18 @@ pub(super) fn pin_hint<'a>(tokens: &ThemeTokens, i18n: &I18n) -> Element<'a, Pan
     note(t!(i18n, ids::EDITORS_ROLE_PATTERN_PIN_HINT), tokens)
 }
 
-/// The numbers of `shown` as lines of text, one per row of the pattern: a
-/// suppressed instance reads "(n)" for the gap, a dash once closed up.
+/// What an instance reads in the drawing and the previews: its number; a
+/// suppressed one reads "(n)" for the gap, a dash once closed up, so no
+/// number is written twice.
+pub(super) fn instance_text(instance: &InstancePreview, mode: SuppressedPads) -> String {
+    match (instance.is_skipped, mode) {
+        (false, _) => instance.number.clone(),
+        (true, SuppressedPads::Skip) => format!("({})", instance.number),
+        (true, SuppressedPads::CloseUp) => "–".to_owned(),
+    }
+}
+
+/// The numbers of `shown` as lines of text, one per row of the pattern.
 fn number_lines(shown: &ArrayPreview, mode: SuppressedPads) -> Vec<String> {
     let ArrayPreview::Instances(all) = shown else {
         return Vec::new();
@@ -107,11 +119,7 @@ fn number_lines(shown: &ArrayPreview, mode: SuppressedPads) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     let mut row = None;
     for instance in all {
-        let cell = match (instance.is_skipped, mode) {
-            (false, _) => instance.number.clone(),
-            (true, SuppressedPads::Skip) => format!("({})", instance.number),
-            (true, SuppressedPads::CloseUp) => "–".to_owned(),
-        };
+        let cell = instance_text(instance, mode);
         if row == Some(instance.j) {
             if let Some(line) = lines.last_mut() {
                 line.push(' ');

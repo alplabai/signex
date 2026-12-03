@@ -11,11 +11,31 @@
 use super::*;
 
 impl Signex {
-    /// Refuse a write aimed at the library at `library_path` when it is
-    /// mounted read-only. Returns `true` when the write was refused, in
-    /// which case the explanation card is already raised and the caller
-    /// must stop.
+    /// Refuse an edit aimed at the library at `library_path` (its tables and
+    /// rows) when it is mounted read-only, when a branch switch of its
+    /// repository is still checking out (the write would race it), or when
+    /// an extension's lease hook holds it (#3076). Returns `true` when the
+    /// edit was refused, in which case the card or the Messages line is
+    /// already raised and the caller must stop.
     pub(crate) fn refuse_read_only_write(&mut self, library_path: &std::path::Path) -> bool {
+        self.refuse_read_only_mount(library_path)
+            || self.refuse_library_write_during_switch(library_path)
+            || (self.refuse_if_leased(library_path, crate::extension::EditKind::Edit)).is_some()
+    }
+
+    /// [`Signex::refuse_during_branch_switch`] for a library write, said in
+    /// Messages. `true` when refused.
+    fn refuse_library_write_during_switch(&mut self, library_path: &std::path::Path) -> bool {
+        let Err(why) = self.refuse_during_branch_switch(library_path) else {
+            return false;
+        };
+        crate::diagnostics::log_warning(format!("[library] write refused: {why}"));
+        true
+    }
+
+    /// [`Self::refuse_read_only_write`] without the lease hook: for a Save,
+    /// which is never asked of it.
+    pub(crate) fn refuse_read_only_mount(&mut self, library_path: &std::path::Path) -> bool {
         if !self.library.is_read_only(library_path) {
             return false;
         }

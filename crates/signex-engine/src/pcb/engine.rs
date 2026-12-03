@@ -30,7 +30,10 @@ pub struct BoardEngine {
     /// Undo groups by timeline position, for steps made with
     /// [`Self::execute_grouped`]: undone and redone with the sheet steps of
     /// the same group (#2366).
-    groups: BTreeMap<usize, UndoGroupId>,
+    pub(super) groups: BTreeMap<usize, UndoGroupId>,
+    /// Who made each step and what it touched, by timeline position (#3067,
+    /// `pcb/provenance.rs`).
+    pub(super) stamps: BTreeMap<usize, super::provenance::BoardStepStamp>,
 }
 
 impl BoardEngine {
@@ -54,6 +57,7 @@ impl BoardEngine {
             revision,
             labels: BTreeMap::new(),
             groups: BTreeMap::new(),
+            stamps: BTreeMap::new(),
         }
     }
 
@@ -103,8 +107,10 @@ impl BoardEngine {
         let applied = self.history.position();
         self.labels.retain(|at, _| *at <= applied);
         self.groups.retain(|at, _| *at <= applied);
+        self.stamps.retain(|at, _| *at <= applied);
         self.history.record(undo_step(inverses));
         self.revision += 1;
+        self.stamp_recorded(&patches);
         self.prune_labels();
         Ok(patches)
     }
@@ -194,6 +200,9 @@ impl BoardEngine {
         self.history.begin_step(undo);
         self.history.finish_step(undo_step(inverses), undo);
         self.revision += 1;
+        if !undo {
+            self.stamp_redone();
+        }
         self.prune_labels();
         Ok(Some(patches))
     }
@@ -225,6 +234,11 @@ impl BoardEngine {
 
     pub fn can_redo(&self) -> bool {
         self.history.can_redo()
+    }
+
+    /// The history's timeline position (`History::position`).
+    pub(super) fn position(&self) -> usize {
+        self.history.position()
     }
 
     /// How many undo steps are held now.
@@ -282,6 +296,7 @@ impl BoardEngine {
         let newest = position + self.history.redo_len();
         self.labels.retain(|at, _| *at > oldest && *at <= newest);
         self.groups.retain(|at, _| *at > oldest && *at <= newest);
+        self.stamps.retain(|at, _| *at > oldest && *at <= newest);
     }
 }
 

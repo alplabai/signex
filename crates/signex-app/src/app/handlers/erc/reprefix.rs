@@ -258,7 +258,8 @@ impl Signex {
         lookup: &ReprefixLookup,
         set: &crate::app::project_sheets::ProjectSheetSet,
     ) -> ReprefixPlan {
-        let read_only = read_only_sheets(&self.document_state, set);
+        let mut read_only = read_only_sheets(&self.document_state, set);
+        read_only.extend(self.leased_sheets(set.sheets.keys()));
         let ordered: Vec<PathBuf> = crate::app::project_sheets::ordered_project_sheet_paths(
             set,
             self.document_state.active_path.as_deref(),
@@ -280,12 +281,16 @@ impl Signex {
                 }
             })
             .collect();
+        // Under the sheet prefix scheme only (#3458): its stored prefixes.
+        let prefixes = super::annotate_sheet_prefix::StoredSheetPrefixes::of(&self.document_state)
+            .map(|stored| stored.known());
         plan_reprefix(&PlanInput {
             standard,
             sheets: &sheets,
             lookup,
             locked: &self.ui_state.annotate_locked,
             order: self.ui_state.annotate_order,
+            sheet_prefixes: prefixes.as_ref(),
         })
     }
 }

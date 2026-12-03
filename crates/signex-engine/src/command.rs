@@ -130,6 +130,7 @@ pub enum CommandKind {
     SetSheetFrame,
     SetSheetColor,
     SetPageOrigin,
+    SetPageFormat,
     SetTitleBlockField,
     SetSheetVariable,
     SetTextFontFamily,
@@ -168,6 +169,9 @@ pub struct TextNoteProps {
     /// The Frame and Size sections of a rich note (#1114, mockup row 203);
     /// ignored whole when a length is not a finite number at or above zero.
     pub rich: Option<signex_types::schematic::RichNoteLayout>,
+    /// Re-render (#3029): record this build's Typst release as the one the
+    /// sheet's rich notes are written for. Ignored for a plain note.
+    pub record_typst_release: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -594,6 +598,12 @@ pub enum Command {
     SetPageOrigin {
         origin: signex_types::schematic::PageOrigin,
     },
+    /// Set the sheet's Page Options Format mode (#3482): a template, a
+    /// stock paper size (the default) or a custom size. Which size rows
+    /// show; the paper size itself is unchanged.
+    SetPageFormat {
+        format: signex_types::schematic::PageFormatMode,
+    },
     /// Set one title-block field of the sheet (`title`, `rev`, `date`,
     /// `company`, `drawn_by`, …; the Properties panel's Title Block section
     /// is the producer). Stored in `SchematicSheet.title_block`; an empty
@@ -865,6 +875,7 @@ impl Command {
             Command::SetSheetFrame { .. } => CommandKind::SetSheetFrame,
             Command::SetSheetColor { .. } => CommandKind::SetSheetColor,
             Command::SetPageOrigin { .. } => CommandKind::SetPageOrigin,
+            Command::SetPageFormat { .. } => CommandKind::SetPageFormat,
             Command::SetTitleBlockField { .. } => CommandKind::SetTitleBlockField,
             Command::SetSheetVariable { .. } => CommandKind::SetSheetVariable,
             Command::SetTextFontFamily { .. } => CommandKind::SetTextFontFamily,

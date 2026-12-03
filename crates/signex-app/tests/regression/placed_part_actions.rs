@@ -955,6 +955,7 @@ fn join_project_with_a_second_sheet(app: &mut Signex) -> PathBuf {
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            extensions: Default::default(),
             lib_symbols: Default::default(),
             requirements: Default::default(),
             parameters: Default::default(),

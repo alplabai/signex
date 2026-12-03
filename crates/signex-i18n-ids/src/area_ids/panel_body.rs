@@ -136,6 +136,8 @@ define_ids! {
     PANELS_SNIPPETS_CARD_UNREADABLE = "panels-snippets-card-unreadable";
     PANELS_SNIPPETS_HINT = "panels-snippets-hint";
     PANELS_SNIPPETS_FOOT = "panels-snippets-foot";
+    PANELS_SNIPPETS_FOOT_SOURCES = "panels-snippets-foot-sources";
+    PANELS_SNIPPETS_COLLAPSE_ALL = "panels-snippets-collapse-all";
     PANELS_SNIPPETS_EMPTY_TITLE = "panels-snippets-empty-title";
     PANELS_SNIPPETS_EMPTY_BODY = "panels-snippets-empty-body";
     PANELS_SNIPPETS_NO_MATCH = "panels-snippets-no-match";

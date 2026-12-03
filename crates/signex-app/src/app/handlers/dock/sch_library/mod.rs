@@ -117,6 +117,12 @@ impl Signex {
                 );
                 true
             }
+            PanelMsg::FpEditorDrawLayerPicked(layer) => {
+                follow = self.handle_fp_editor_layer_msg(
+                    crate::library::messages::FootprintEditorMsg::DrawLayerPicked(*layer),
+                );
+                true
+            }
             PanelMsg::FpEditorSetRole { id, role } => {
                 follow = self.handle_fp_editor_set_role(id, role);
                 true
@@ -210,7 +216,7 @@ impl Signex {
                 self.fp_editor_toggle_next_pad_testpoint_bottom_fab(*on)
             }
             // v0.20 — selected-pad editing routes. Each handler mutates
-            // `state.pads[idx]` and triggers a dirty + canvas-cache
+            // `content.pads[idx]` and triggers a dirty + canvas-cache
             // invalidate so the panel re-renders with the new value.
             PanelMsg::FpEditorSetSelectedPadDesignator { idx, value } => {
                 self.fp_editor_set_selected_pad_designator(*idx, value.clone())
@@ -660,6 +666,7 @@ impl Signex {
                 true
             }
             PanelMsg::FpEditorSetSnapSubTab(tab) => self.handle_fp_editor_set_snap_subtab(tab),
+            PanelMsg::FpEditorSetPropsPage(page) => self.handle_fp_editor_set_props_page(page),
             PanelMsg::FpEditorSetSnappingMode(mode) => {
                 self.handle_fp_editor_set_snapping_mode(mode)
             }

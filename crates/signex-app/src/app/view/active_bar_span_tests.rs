@@ -542,6 +542,7 @@ fn board_bar(app: &Signex, main: iced::window::Id) -> (f32, f32, Vec<f32>) {
         app.interaction_state.pcb_bar_menu,
         &app.ui_state.pcb_bar_last_tools,
         None,
+        &app.extensions,
     );
     let (offsets, width) = signex_widgets::active_bar::slot_offsets(&items, &Metrics::GRAPHITE);
     let left = app.active_bar_span(main).bar_left(width);

@@ -57,7 +57,7 @@ impl Signex {
             net_classes: classes.clone(),
         });
         self.refresh_panel_ctx();
-        let libraries = self.open_library_roots();
+        let libraries = self.session_library_roots();
         Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || {
@@ -221,20 +221,15 @@ impl Signex {
             copper: pcb.copper_order(),
             ..Default::default()
         };
-        let Some(done) = drc.done_for(&path) else {
+        let Some(run) = self.drc_run_for(&path) else {
             self.fill_drc_idle(&mut panel, pcb);
             return panel;
         };
-        let revision = self
-            .document_state
-            .pcb_revisions
-            .get(&path)
-            .copied()
-            .unwrap_or(0);
+        let done = run.done;
         let report = &done.report;
         panel.ran = true;
         panel.last_run = Some(done.finished_time());
-        panel.stale = done.is_stale(revision, self.board_net_classes(&path));
+        panel.stale = run.stale;
         if report.rules.from_default {
             panel.default_clearance_mm =
                 Some(format!("{:.1}", pcb_geom::nm_to_mm(report.rules.clearance)));
@@ -360,7 +355,7 @@ pub(super) fn run_check(
     classes: &[signex_types::net_class::NetClass],
     layers: &Layers,
 ) -> DrcRunResult {
-    run_check_with(board, classes, layers, &[])
+    run_check_with(board, classes, layers, &Default::default())
 }
 
 /// [`run_check`], the parts' 3D bodies read from the open `libraries` when
@@ -370,7 +365,7 @@ pub(super) fn run_check_with(
     board: &signex_types::pcb::PcbBoard,
     classes: &[signex_types::net_class::NetClass],
     layers: &Layers,
-    libraries: &[(uuid::Uuid, std::path::PathBuf)],
+    libraries: &super::pcb_drc_bodies::DrcLibraries,
 ) -> DrcRunResult {
     let mut rules = compile_rules(board, classes, layers)?;
     let models = if rules.measures_bodies() {

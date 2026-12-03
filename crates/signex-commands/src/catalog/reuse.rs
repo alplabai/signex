@@ -32,6 +32,7 @@ pub(super) const REUSE: &[CommandMetadata] = &[
     // Writes the snippet's file and leaves the sheet as it is.
     CommandMetadata {
         id: "save_snippet",
+        capability: Some(crate::capability::Capability::Save),
         category: "design",
         label: command_ids::CMD_SAVE_SNIPPET,
         menu_label: Some(command_ids::CMD_MENU_SAVE_SNIPPET),

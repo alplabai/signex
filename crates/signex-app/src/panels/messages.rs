@@ -33,6 +33,9 @@ pub enum PanelMsg {
     FpEditorLayersShowAllClicked,
     /// Layers panel — "Top side only" was pressed.
     FpEditorLayersTopSideOnlyClicked,
+    /// Layers panel — a layer row was clicked: the footprint editor's
+    /// drawing tools draw on that layer (#3205).
+    FpEditorDrawLayerPicked(signex_types::pcb_layer::PcbLayer),
     /// v0.16.2 — Properties-panel Role pick_list emit. Routed
     /// through the dock handler which forwards to
     /// `LibraryMessage::PrimitiveEditorEvent { ... FootprintSketchSetRole }`
@@ -59,7 +62,7 @@ pub enum PanelMsg {
     /// pad. String-typed so the user can erase / type freely.
     FpEditorSetNextPadRotation(String),
     /// v0.16.6 — Properties-panel rotation input for the SELECTED
-    /// pad in Pads mode. Mutates `state.pads[idx].rotation_deg`
+    /// pad in Pads mode. Mutates `content.pads[idx].rotation_deg`
     /// directly + dirty-marks the tab.
     FpEditorSetSelectedPadRotation {
         idx: usize,
@@ -95,7 +98,7 @@ pub enum PanelMsg {
     FpEditorToggleNextPadTestpointBottomFab(bool),
     /// v0.20 — Altium-parity Pad Properties / Pad Stack / Pad Features
     /// editing for the SELECTED pad. Each handler mutates
-    /// `state.pads[idx]` (and dirty-marks the editor + syncs the
+    /// `content.pads[idx]` (and dirty-marks the editor + syncs the
     /// primitive). String-typed numeric inputs preserve the
     /// per-field typing buffer behaviour.
     FpEditorSetSelectedPadDesignator {
@@ -583,6 +586,8 @@ pub enum PanelMsg {
     FpEditorOpenSelectionFilterCustom,
     /// v0.18.13 — Snap Options sub-tab switch (Grids / Guides / Axes).
     FpEditorSetSnapSubTab(crate::library::editor::footprint::state::SnapSubTab),
+    /// The footprint Properties page switch (Footprint | Snap & Grid | Sketch).
+    FpEditorSetPropsPage(crate::panels::FootprintPropsPage),
     /// v0.18.13 — Snapping mode 3-state toggle.
     FpEditorSetSnappingMode(crate::library::editor::footprint::state::SnappingMode),
     /// The footprint editor's Grid Manager table.

@@ -26,6 +26,7 @@ pub(crate) mod board_reannotate;
 pub(crate) mod board_reuse;
 pub(crate) mod board_tools;
 mod bootstrap;
+pub(crate) mod branch_checkout;
 pub(crate) mod channel_view;
 pub(crate) mod command;
 pub mod command_palette;
@@ -37,11 +38,14 @@ mod dir_listing;
 pub(crate) mod dispatch;
 mod document;
 pub mod document_ids;
+mod document_lease;
 pub mod document_read;
 mod documents;
 pub(crate) mod edge_pan;
 pub(crate) mod engine_notices;
 pub(crate) mod fab_outputs;
+pub(crate) mod full_window;
+pub use full_window::FullWindowMsg;
 // #1282: Design ▸ Differential Pair Classes….
 pub(crate) mod diff_pair_classes;
 pub use diff_pair_classes::{
@@ -152,23 +156,29 @@ pub(crate) use state::volume_case::probe_directory_case;
 // The Library dialogs' window-size tests name the modal they open.
 #[cfg(test)]
 pub(crate) use state::ModalId;
+// The extension tests (#3034) build a sheet the way the app's own tests do.
+#[cfg(test)]
+pub(crate) use handlers::editing_commands::net_color_driver::add_sheet_with;
 pub(crate) mod cross_refs;
 #[cfg(test)]
 mod draft_save_point_tests;
 #[cfg(test)]
 mod footprint_content_tests;
 pub(crate) mod footprint_draft;
+#[cfg(test)]
+pub(crate) mod footprint_fixture_tests;
 mod footprint_history;
 pub(crate) mod footprint_pad;
 #[cfg(test)]
 mod footprint_paths_tests;
+mod footprint_provenance;
+#[cfg(test)]
+mod footprint_save_sync_tests;
 #[cfg(test)]
 mod footprint_selection_undo_tests;
 pub(crate) mod footprint_solve;
 #[cfg(test)]
 mod footprint_split_tests;
-#[cfg(test)]
-pub(crate) mod footprint_test_support;
 pub(crate) mod stitched_netlist;
 mod symbol_draft;
 mod symbol_history;
@@ -234,6 +244,11 @@ pub use documents::{
 };
 pub use fab_outputs::{BoardNote, FabOutput, FabOutputsMsg, FabOutputsState, FabProblem};
 // The Annotations panel's view model, for the panel's own layout tests.
+// Only the unix-only held-project import test reaches these (#3076).
+#[cfg(all(test, unix))]
+pub(crate) use document_lease::tests::{
+    hold as test_hold_lease, holder_host as test_lease_holder_host,
+};
 #[cfg(test)]
 pub(crate) use handlers::annotations::build_view as build_annotations_view;
 // A workspace with one project, for the Import Library dialog's tests.
@@ -280,6 +295,11 @@ impl Signex {
         let _probe = crate::frame_probe::span_with("update", || {
             crate::frame_probe::message_name(&format!("{message:?}"))
         });
+        // While a branch switch's checkout runs the app is modal: only what
+        // `branch_checkout::during_checkout` lets through runs now (#3076).
+        let Some(message) = self.admit_during_checkout(message) else {
+            return Task::none();
+        };
         // Messages that complete a save, delete, rename or library write may
         // have changed the disk under an unchanged path set; the probe below
         // then runs now instead of at the next 2 s tick.
@@ -295,6 +315,8 @@ impl Signex {
         }
         // A row view exists exactly when its draft does (#2326 slice 4a).
         self.reconcile_row_views();
+        // A row whose tab closed gives up its library-server edit lock (#3425).
+        tasks.push(self.sync_row_edit_locks());
         // Text typed into a note that is no longer selected (another pick, a
         // tab switch) goes to its own sheet as one edit.
         self.settle_owed_note_drafts();
@@ -378,6 +400,9 @@ impl Signex {
         if let Some(registry) = self.sync_agent_registry() {
             tasks.push(registry);
         }
+        // The extensions hear of a changed project, document or selection
+        // at the next frame (#3085).
+        self.sync_extension_context();
         if tasks.len() == 1 {
             return tasks.pop().expect("one task");
         }

@@ -12,12 +12,14 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::Task;
-use signex_types::designator::{NumberBlocks, NumberingScheme};
+use signex_types::designator::{NumberBlocks, NumberingScheme, SheetPrefixes};
 use signex_types::schematic::{InstancePath, SchematicSheet, Symbol};
 
 use super::annotate_placements::{
-    WalkDocs, multi_placed_files, numbering_scheme, printed_pages, project_base_dir_of, unit_pages,
+    WalkDocs, multi_placed_files, numbering_scheme, per_unit, printed_pages, project_base_dir_of,
+    unit_pages,
 };
+use super::annotate_sheet_prefix::{StoredSheetPrefixes, hash_sheet_prefixes};
 
 use crate::app::project_sheets::{self, OpenSheets};
 use crate::app::{AnnotateMsg, Message, Signex};
@@ -61,6 +63,10 @@ pub struct AnnotatePreviewCache {
     /// Why the project's page scheme cannot number the ticked sheets; the
     /// rows then propose no new designator, as the run would refuse.
     pub numbering_problem: Option<String>,
+    /// Per numbering unit, what a new R, C and U there would be numbered
+    /// (#3457), from the counters the run starts from: "R43, C4, U1".
+    /// `None` for a unit a page scheme gives no block.
+    pub examples: Vec<Option<String>>,
 }
 
 /// One sheet file of the preview walk.
@@ -80,8 +86,15 @@ struct PreviewSheets {
     multi: std::collections::HashMap<PathBuf, Vec<InstancePath>>,
     /// The project's numbering scheme when the sheets were read (#1292).
     scheme: NumberingScheme,
-    /// Under a page scheme, the page of each numbering unit; else empty.
+    /// The page each numbering unit prints (#1292, #3457); empty when the
+    /// root sheet did not assemble.
     pages: Vec<Option<usize>>,
+    /// Per sheet of `sheets`, its custom prefix under the sheet prefix
+    /// scheme (#3458); empty strings otherwise.
+    prefixes: Vec<String>,
+    /// The project's stored sheet prefixes under the sheet prefix scheme
+    /// only; `None` under any other.
+    known: Option<SheetPrefixes>,
 }
 
 /// The sheets (with display titles) a load produced, plus anything that could
@@ -106,6 +119,9 @@ pub(crate) struct AnnotatePreviewInputs {
     /// the manual page numbers that apply.
     scheme: NumberingScheme,
     project_name: String,
+    /// The usable stored sheet prefixes (#3458), under the sheet prefix
+    /// scheme only.
+    sheet_prefixes: Option<StoredSheetPrefixes>,
 }
 
 /// Power ports (`#PWR`, `#FLG`, `is_power`) aren't designators — they're net
@@ -152,10 +168,10 @@ fn load_preview_sheets(inputs: AnnotatePreviewInputs) -> AnnotatePreviewLoad {
     let ordered_paths = project_sheets::ordered_project_sheet_paths(&set, active_path);
     let base_dir = project_base_dir_of(inputs.project_dir.as_deref(), &set);
     let multi = multi_placed_files(&set, base_dir.as_deref());
-    // The page of each unit, for a page numbering scheme (#1292): read here,
-    // off the UI thread, with the sheets.
-    let printed = (inputs.scheme != NumberingScheme::Continuous)
-        .then(|| printed_pages(&set, base_dir.as_deref(), &inputs.project_name));
+    // The page of each unit, for a page numbering scheme (#1292) and the
+    // Example line's sheet number (#3457): read here, off the UI thread,
+    // with the sheets.
+    let printed = printed_pages(&set, base_dir.as_deref(), &inputs.project_name);
     let mut sheets = set.sheets;
     let mut out: Vec<PreviewSheet> = Vec::with_capacity(ordered_paths.len() + 1);
     for path in &ordered_paths {
@@ -188,16 +204,24 @@ fn load_preview_sheets(inputs: AnnotatePreviewInputs) -> AnnotatePreviewLoad {
             sheet: doc,
         });
     }
-    let pages = printed.map_or_else(Vec::new, |printed| {
-        let paths: Vec<PathBuf> = out.iter().map(|s| s.path.clone()).collect();
-        unit_pages(&printed, &paths, &multi)
-    });
+    let paths: Vec<PathBuf> = out.iter().map(|s| s.path.clone()).collect();
+    let pages = unit_pages(&printed, &paths, &multi);
+    let prefixes = inputs.sheet_prefixes.as_ref().map_or_else(
+        || vec![String::new(); paths.len()],
+        |stored| stored.prefixes_for(&paths),
+    );
+    let known = inputs
+        .sheet_prefixes
+        .as_ref()
+        .map(StoredSheetPrefixes::known);
     AnnotatePreviewLoad {
         sheets: PreviewSheets {
             sheets: out,
             multi,
             scheme: inputs.scheme,
             pages,
+            prefixes,
+            known,
         },
         warnings,
     }
@@ -283,7 +307,17 @@ fn compute_entries(
             .filter(|sym| is_target(sym))
             .map(|sym| sym.reference.as_str())
     };
-    let mut next = signex_types::designator::seed_counters(kept());
+    // Under the sheet prefix scheme only (#3458): the stored prefixes and
+    // each unit's own, as the pass reads them.
+    let sheet_prefixes = walked.known.clone().map(|known| {
+        known.with_units(per_unit(
+            &walked.prefixes,
+            &walk.first_unit,
+            walk.docs.len(),
+        ))
+    });
+    let sheet_prefixes = sheet_prefixes.as_ref();
+    let mut next = signex_types::designator::seed_counted_prefixes(kept(), sheet_prefixes);
     let (blocks, mut numbering_problem) =
         match preview_blocks(walked, &unit_paths, unticked, kept()) {
             Ok(blocks) => (blocks, None),
@@ -294,6 +328,9 @@ fn compute_entries(
             .map(|unit| blocks.start(unit))
             .collect()
     });
+    // What a new part on each unit would get, from the counters the run
+    // starts from (#3457).
+    let examples = example::unit_examples(&next, blocks.as_ref(), sheet_prefixes, walk.docs.len());
     // The same project-wide grouping the action builds, so the preview
     // promises one designator per multi-unit part, even one split across
     // sheets, and honours locks the way the pass does (#691).
@@ -312,7 +349,15 @@ fn compute_entries(
             if sym.reference.is_empty() || !is_target(sym) {
                 continue;
             }
-            let prefix = signex_types::designator::alphabetic_prefix(&sym.reference).to_owned();
+            // The class letters, headed by the unit's sheet prefix unless a
+            // page block numbers them, as the pass numbers them.
+            let class = signex_types::designator::class_letters(&sym.reference, sheet_prefixes);
+            let prefix = match (&blocks, sheet_prefixes) {
+                (None, Some(prefixes)) if !class.is_empty() => {
+                    signex_types::designator::counted_prefix(prefixes.of_unit(unit), class)
+                }
+                _ => class.to_owned(),
+            };
             let part = parts.part(unit, i);
             let pinned = locked.contains(&sym.uuid)
                 || part.is_some_and(|p| parts.locked_designator(p).is_some());
@@ -368,6 +413,7 @@ fn compute_entries(
         entries: out,
         starts,
         numbering_problem,
+        examples,
     }
 }
 
@@ -376,6 +422,7 @@ struct Proposed {
     entries: Vec<AnnotatePreviewEntry>,
     starts: Vec<Option<u32>>,
     numbering_problem: Option<String>,
+    examples: Vec<Option<String>>,
 }
 
 /// The page blocks the run would number with (#1292): an unticked unit gets
@@ -386,7 +433,7 @@ fn preview_blocks<'a>(
     unticked: &std::collections::BTreeSet<PathBuf>,
     kept: impl IntoIterator<Item = &'a str>,
 ) -> Result<Option<NumberBlocks>, String> {
-    if walked.scheme == NumberingScheme::Continuous {
+    if walked.scheme.block_size().is_none() {
         return Ok(None);
     }
     let mut pages = walked.pages.clone();
@@ -413,6 +460,8 @@ fn fingerprint(state: &crate::app::state::DocumentState) -> u64 {
     state.active_path.hash(&mut h);
     // A scheme picked, or undone, reloads the pages it numbers by (#1292).
     numbering_scheme(state).hash(&mut h);
+    // So does a sheet prefix set, or undone (#3458).
+    hash_sheet_prefixes(state, &mut h);
     // The declared pages decide which sheets the load covers.
     crate::app::project_sheets::declared_pages(state).hash(&mut h);
     for tab in &state.tabs {
@@ -471,6 +520,7 @@ impl Signex {
         cache.entries = proposed.entries;
         cache.starts = proposed.starts;
         cache.numbering_problem = proposed.numbering_problem;
+        cache.examples = proposed.examples;
     }
 
     /// Forget the cached sheets so the next refresh reloads them (dialog
@@ -485,6 +535,7 @@ impl Signex {
         cache.entries.clear();
         cache.starts.clear();
         cache.numbering_problem = None;
+        cache.examples.clear();
     }
 
     /// The dialog is open and its rows are being reloaded - lock-all and Run
@@ -519,6 +570,7 @@ impl Signex {
                 .active_document_project()
                 .map(|project| project.data.name.clone())
                 .unwrap_or_default(),
+            sheet_prefixes: StoredSheetPrefixes::of(ds),
         }
     }
 
@@ -590,6 +642,7 @@ impl Signex {
                 cache.entries.clear();
                 cache.starts.clear();
                 cache.numbering_problem = None;
+                cache.examples.clear();
             }
         }
     }
@@ -608,6 +661,7 @@ impl Signex {
     }
 }
 
+mod example;
 pub(crate) mod rows;
 #[cfg(test)]
 mod tests;

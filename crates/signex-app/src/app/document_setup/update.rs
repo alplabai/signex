@@ -267,6 +267,7 @@ impl Signex {
             | M::StartFromPicked(_)
             | M::Template(_)
             | M::SubmitRequested
+            | M::Step(_)
             | M::CancelRequested => Task::none(),
         }
     }

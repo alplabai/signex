@@ -86,6 +86,7 @@ impl PanelMsg {
             | Self::FpEditorLayerEyeClicked { .. }
             | Self::FpEditorLayersShowAllClicked { .. }
             | Self::FpEditorLayersTopSideOnlyClicked { .. }
+            | Self::FpEditorDrawLayerPicked { .. }
             | Self::FpEditorSetRole { .. }
             | Self::FpEditorEditParameter { .. }
             | Self::FpEditorSetNextPadDesignator { .. }
@@ -245,6 +246,7 @@ impl PanelMsg {
             | Self::FpEditorToggleSelectionFilter { .. }
             | Self::FpEditorOpenSelectionFilterCustom { .. }
             | Self::FpEditorSetSnapSubTab { .. }
+            | Self::FpEditorSetPropsPage { .. }
             | Self::FpEditorSetSnappingMode { .. }
             | Self::FpEditorGrid { .. }
             | Self::FpEditorSetSilkText { .. }

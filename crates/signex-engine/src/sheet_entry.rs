@@ -120,8 +120,13 @@ pub(crate) fn validated_new_pin(symbol: &ChildSheet, pin: &SheetPin) -> Result<(
 
 /// The child document for `symbol`: `blank` plus one Hierarchical label per
 /// entry on the symbol, same name and direction, stacked down the left side.
-/// The parent's pins and these labels then agree without a reconcile.
-pub fn child_document_for_symbol(mut blank: SchematicSheet, symbol: &ChildSheet) -> SchematicSheet {
+/// The parent's pins and these labels then agree without a reconcile. The
+/// labels' ids come from `ids`.
+pub fn child_document_for_symbol(
+    mut blank: SchematicSheet,
+    symbol: &ChildSheet,
+    ids: &mut dyn IdSource,
+) -> SchematicSheet {
     let row = 4.0 * GRID_MM;
     let mut seen: Vec<&str> = Vec::new();
     for pin in &symbol.pins {
@@ -136,7 +141,8 @@ pub fn child_document_for_symbol(mut blank: SchematicSheet, symbol: &ChildSheet)
             shape: normalize_sheet_pin_direction(&pin.direction).to_string(),
             justify: HAlign::default(),
             justify_v: VAlign::default(),
-            ..Label::new(
+            ..Label::with_id(
+                ids.next_id(),
                 name,
                 Point::new(
                     20.0 * GRID_MM,
@@ -296,7 +302,7 @@ mod tests {
             Some("output"),
             ids,
         ));
-        let child = child_document_for_symbol(SchematicSheet::default(), &s);
+        let child = child_document_for_symbol(SchematicSheet::default(), &s, ids);
         let ports = crate::exposed_sheet_ports(&child);
         let got: Vec<(&str, &str)> = ports
             .iter()

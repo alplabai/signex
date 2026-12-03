@@ -1,8 +1,9 @@
 //! What the preview prints for each cell: its state from the project's
 //! cached results (compiling never runs a cell), with the last run's
 //! "ran" and stop states, and the waiting or refused state while a
-//! question is open or was answered Don't run. Runs on the compile's
-//! worker, which reads the cache file.
+//! question is open or was answered Don't run, and the dashed preview of a
+//! changed value on an out-of-date plot. Runs on the compile's worker,
+//! which reads the cache file.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -72,7 +73,11 @@ pub(crate) fn page_cells(
         inputs: Some(on_disk.inputs),
         problem: on_disk.problem,
     };
-    (PageCells::build(&cells, &statuses, &cache, false), outcome)
+    // The tab's preview draws a changed value over an out-of-date plot
+    // (#3214); the PDF export builds its page without it.
+    let page =
+        PageCells::build(&cells, &statuses, &cache, false).with_change_previews(&cache, values);
+    (page, outcome)
 }
 
 /// Each cell's state as the page shows it.

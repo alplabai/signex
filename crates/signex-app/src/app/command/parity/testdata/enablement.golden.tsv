@@ -203,6 +203,7 @@ import_dxf_outline	Pcb	119d310e454dd5e4
 import_graphics	Schematic	f8bd7a5cb84e915b
 import_library	-	f2929686b07ef725
 import_parameters	Schematic	f8bd7a5cb84e915b
+keep_workspace_snapshot	-	f2929686b07ef725
 keepout_from_selection	PcbSelection	b2eee5a7d6ad7c41
 keymap_assign	-	f2929686b07ef725
 keymap_clear	-	f2929686b07ef725
@@ -210,8 +211,14 @@ lasso_select	-	f2929686b07ef725
 layout_plan_get	-	f2929686b07ef725
 layout_plan_set	-	f2929686b07ef725
 layout_plan_status	-	f2929686b07ef725
+leave_full_window_surface	FullWindowSurface	ce8f58187ade70d0
 leave_sheet	ParentSheet	1a0f94b7a1b59195
 length_matching	Pcb	119d310e454dd5e4
+library_add_row	-	f2929686b07ef725
+library_remove_row	-	f2929686b07ef725
+library_set_part	-	f2929686b07ef725
+library_set_row	-	f2929686b07ef725
+library_set_state	-	f2929686b07ef725
 list_annotations	-	f2929686b07ef725
 list_diff_pairs	-	f2929686b07ef725
 list_documents	-	f2929686b07ef725
@@ -412,6 +419,7 @@ query_net_ties	-	f2929686b07ef725
 query_part_heights	-	f2929686b07ef725
 query_pins	-	f2929686b07ef725
 query_power_tree	-	f2929686b07ef725
+query_provenance	-	f2929686b07ef725
 query_rail_budget	-	f2929686b07ef725
 read_document	-	f2929686b07ef725
 read_output_job	-	f2929686b07ef725
@@ -428,6 +436,7 @@ remove_length_group	Pcb	119d310e454dd5e4
 remove_recent_project	-	f2929686b07ef725
 remove_teardrops	Pcb	119d310e454dd5e4
 rename_net_class	-	f2929686b07ef725
+render_view	-	f2929686b07ef725
 repair_pin_junctions	Schematic	f8bd7a5cb84e915b
 repeat_last_item	Schematic	f8bd7a5cb84e915b
 report_manager_bom	Schematic	f8bd7a5cb84e915b
@@ -439,6 +448,7 @@ reset_local_coordinates	-	f2929686b07ef725
 reset_schematic_designators	-	f2929686b07ef725
 reset_workspace_layout	-	f2929686b07ef725
 resolve	-	f2929686b07ef725
+restore_workspace_snapshot	-	f2929686b07ef725
 revert	-	f2929686b07ef725
 rotate_clockwise	Turn	50ba39b5e679cbc7
 rotate_counterclockwise	Turn	50ba39b5e679cbc7

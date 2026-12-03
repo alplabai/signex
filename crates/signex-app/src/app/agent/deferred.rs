@@ -10,6 +10,7 @@
 use std::path::{Path, PathBuf};
 
 use iced::Task;
+use signex_i18n::Translatable;
 
 use super::reply::outcome_verdict;
 use super::{AgentReply, ChangeSnapshot};
@@ -119,7 +120,9 @@ impl Signex {
         let before = self.change_snapshot();
         let (outcome, task) = self.run_waiting(ticket, &command, &args, target, |app| {
             app.with_origin(origin, |app| {
-                app.journaled(&command, &args, |app| (run(app), Task::none()))
+                app.stamped_by_origin(&command, &args, |app| {
+                    app.journaled(&command, &args, |app| (run(app), Task::none()))
+                })
             })
         });
         self.answer_waiting(ticket, command.as_str(), mark, &before, outcome);
@@ -142,11 +145,28 @@ impl Signex {
         // A socket or headless edit is journaled as one that did not wait.
         let (outcome, task) = self.run_waiting(ticket, &command, &args, &target, |app| {
             app.with_origin(loaded.origin.clone(), |app| {
-                app.journaled(&command, &args, |app| app.run_with_reads(loaded))
+                app.stamped_by_origin(&command, &args, |app| {
+                    app.journaled(&command, &args, |app| app.run_with_reads(loaded))
+                })
             })
         });
         self.answer_waiting(ticket, &id, mark, &before, outcome);
         task
+    }
+
+    /// A waiting edit's reads or a check's run landed while a branch switch's
+    /// checkout runs (#3076): it does not run, and its caller (the socket, or
+    /// a headless run by `ticket`) is answered with `reason`.
+    pub(crate) fn refuse_waiting_during_checkout(
+        &mut self,
+        ticket: u64,
+        id: &str,
+        reason: Translatable,
+    ) {
+        let mark = crate::diagnostics::newest_entry_id();
+        let before = self.change_snapshot();
+        let refused = Waited::Ran(CommandOutcome::Disabled { reason });
+        self.answer_waiting(ticket, id, mark, &before, refused);
     }
 
     /// The run of a check finished: answer its caller with the report. A
@@ -185,7 +205,9 @@ impl Signex {
         let (outcome, task) = self.run_waiting(ticket, command, args, document, |app| {
             app.with_origin(origin, |app| {
                 let serving = std::mem::replace(&mut app.agent.serving, serving);
-                let ran = app.journaled(command, args, |app| app.run_operands(command, args));
+                let ran = app.stamped_by_origin(command, args, |app| {
+                    app.journaled(command, args, |app| app.run_operands(command, args))
+                });
                 app.agent.serving = serving;
                 ran
             })

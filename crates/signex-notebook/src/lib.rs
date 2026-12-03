@@ -10,10 +10,11 @@
 //! The Typst names the design with `#component("R7")`, `#pin("U3", "3")`
 //! (or `#pin("U3.3")`) and `#net("+3V3")` ([`Reference`]) and records
 //! blocks with one function per kind, `#note`, `#calculation`,
-//! `#measurement`, `#issue` and `#decision`, each with a typed id
-//! ([`BlockId`]: `NOTE-012`, `CALC-2.1`, `MEAS-009`, `ISS-004`,
-//! `DEC-002`). The earlier `#annotation(kind: "...", ...)` block is still
-//! read: [`scan`] lists its blocks and every problem it met, by line, and
+//! `#measurement`, `#issue`, `#decision`, `#bug`, `#hazard` and `#warning`,
+//! each with a typed id ([`BlockId`]: `NOTE-012`, `CALC-2.1`, `MEAS-009`,
+//! `ISS-004`, `DEC-002`, `BUG-003`, `HAZ-001`, `WARN-002`). The earlier
+//! `#annotation(kind: "...", ...)` block is still read: [`scan`] lists its
+//! blocks and every problem it met, by line, and
 //! [`Filter`] picks the ones a list shows (`docs/NOTEBOOK_ANNOTATIONS.md`).
 //! Each block is a review record ([`Record`], mockup row 198): the fields
 //! its kind prints, a Measurement's rows with their [`Verdict`], and the
@@ -58,6 +59,9 @@
 //! [`note`] compiles a schematic sheet's rich text note (#1114, mockup row
 //! 203) in the same world and lowers it to vector paths.
 //!
+//! [`packages`] lists the `@preview` Typst packages bundled beside
+//! `@signex/notebook` (#3030).
+//!
 //! UI-free and IO-free: the caller reads the files.
 
 pub mod attachment;
@@ -65,9 +69,11 @@ pub mod bench;
 pub mod cell;
 pub mod edit;
 pub mod export;
+pub mod fold;
 pub mod generate;
 pub mod measurement;
 pub mod note;
+pub mod packages;
 pub mod report;
 pub mod scope;
 pub mod si;
@@ -84,7 +90,9 @@ mod block;
 mod bounded;
 mod calculation;
 mod card;
+mod card_spot;
 mod compile;
+mod compute;
 mod date;
 mod design;
 mod design_notes;
@@ -105,6 +113,7 @@ mod lexer;
 mod links;
 mod location;
 mod outline;
+mod page_flow;
 mod page_map;
 mod preview;
 mod record;
@@ -121,15 +130,17 @@ mod world;
 
 pub use annotation::{Annotation, AnnotationKind, Status};
 pub use badge::{
-    Badge, BadgeTarget, BadgeTone, BlockMention, BlockName, badge_of, badges, worst_tone,
+    Badge, BadgeTarget, BadgeTone, BlockMention, BlockName, KindFlag, badge_of, badges, worst_tone,
 };
 pub use card::{
     CONTEXT_ACTIONS, CardAction, CardFacts, ReferenceCard, last_measurement, reference_card,
 };
+pub use card_spot::{Area, card_spot};
 pub use compile::{
     Compilation, CompileOptions, CompiledNotebook, Diagnostic, DiagnosticSeverity, PDF_CREATOR,
     PageImage, PageInfo, compile, compile_with_inputs,
 };
+pub use compute::{ComputeInput, Computed, compute_result};
 pub use date::IsoDate;
 pub use design::{DesignIndex, DesignNet, DesignPart, DesignPin, PinName, natural_order};
 pub use design_notes::{DesignNote, DesignNoteKind, board_notes, sheet_notes};
@@ -154,15 +165,16 @@ pub use location::{is_notebook_file, notebook_path};
 pub use outline::{
     BlockEntry, Figure, FigureKind, Outline, Section, SourceAt, outline, outline_of_text,
 };
+pub use page_flow::step_reference;
 pub use page_map::{
     PageHit, PagePoint, PageRect, PageReference, REFERENCE_LINK_PREFIX, SourceSpot,
     reference_of_link,
 };
 pub use preview::{PageColours, preview_inputs};
 pub use record::{
-    Alternative, CalculationInput, CalculationRecord, Citation, DecisionRecord, InputSource,
-    IssueRecord, Limits, MeasurementRecord, MeasurementRow, NoteRecord, Record, Severity,
-    VERDICT_WARN_MARGIN, Verdict, verdict_of,
+    Alternative, BugRecord, CalculationInput, CalculationRecord, Citation, DecisionRecord,
+    HazardRecord, InputSource, IssueRecord, Limits, MeasurementRecord, MeasurementRow, NoteRecord,
+    Record, Severity, VERDICT_WARN_MARGIN, Verdict, WarningRecord, verdict_of,
 };
 pub use reference::{Reference, quote};
 pub use reference_list::{
@@ -200,11 +212,15 @@ mod tests_cells;
 #[cfg(test)]
 mod tests_cells_escapes;
 #[cfg(test)]
+mod tests_cells_preview;
+#[cfg(test)]
 mod tests_cells_run;
 #[cfg(test)]
 mod tests_cells_sandbox;
 #[cfg(test)]
 mod tests_compile;
+#[cfg(test)]
+mod tests_compute;
 #[cfg(test)]
 mod tests_design;
 #[cfg(test)]
@@ -212,11 +228,15 @@ mod tests_design_notes;
 #[cfg(test)]
 mod tests_file;
 #[cfg(test)]
+mod tests_fold;
+#[cfg(test)]
 mod tests_generate;
 #[cfg(test)]
 mod tests_generate_project;
 #[cfg(test)]
 mod tests_generate_report;
+#[cfg(test)]
+mod tests_kinds;
 #[cfg(test)]
 mod tests_landing;
 #[cfg(test)]
@@ -229,6 +249,10 @@ mod tests_measure_rows;
 mod tests_measurement;
 #[cfg(test)]
 mod tests_model;
+#[cfg(test)]
+mod tests_packages;
+#[cfg(test)]
+mod tests_page_flow;
 #[cfg(test)]
 mod tests_page_map;
 #[cfg(test)]

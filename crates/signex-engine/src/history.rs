@@ -13,6 +13,9 @@ pub(super) struct HistoryEntry {
     /// Set when this entry is one sheet's share of a project-wide step; the
     /// app undoes/redoes every sheet carrying the same id together.
     pub group: Option<UndoGroupId>,
+    /// Who made the step and the revision it left (#3067); travels with
+    /// the step through undo and redo.
+    pub stamp: crate::provenance::StepStamp,
 }
 
 /// A net-class pick made from this sheet. The class table is project data
@@ -133,6 +136,10 @@ impl Engine {
             // The run rewrites the entry the history already ends in, so a
             // save taken at this position no longer matches the document.
             self.history.forget_if_current();
+            let revision = self.revision;
+            if let Some(HistoryStep::Edit(entry)) = self.history.undo_steps_mut().last_mut() {
+                entry.stamp.moved_to(revision);
+            }
         } else {
             self.record_history(before, patch_pair);
             self.field_edit_run = Some(FieldEditRun {
@@ -302,6 +309,20 @@ impl Engine {
             .and_then(HistoryStep::group)
     }
 
+    /// Take the next undo (`undo`) or redo step out of its group, so it moves
+    /// on its own from now on. For a step the app moves alone, apart from the
+    /// other members of its group.
+    pub fn ungroup_next_step(&mut self, undo: bool) {
+        let steps = if undo {
+            self.history.undo_steps_mut()
+        } else {
+            self.history.redo_steps_mut()
+        };
+        if let Some(HistoryStep::Edit(entry)) = steps.last_mut() {
+            entry.group = None;
+        }
+    }
+
     /// The newest designator of sheet symbol `id` on the undo stack that is
     /// not a `Repeat(...)`: what switching its repeat off goes back to.
     pub fn earlier_plain_sheet_name(&self, id: uuid::Uuid) -> Option<&str> {
@@ -356,6 +377,7 @@ impl Engine {
 
         let patch_pair = entry.patch_pair;
         self.note_history_step(patch_pair);
+        let stamp = entry.stamp;
         let group = entry.group;
         let redo_snapshot = self.swap_in_snapshot(entry.snapshot);
         let redo_snapshot =
@@ -365,6 +387,7 @@ impl Engine {
                 snapshot: redo_snapshot,
                 patch_pair,
                 group,
+                stamp,
             })),
             true,
         );
@@ -412,6 +435,7 @@ impl Engine {
 
         let patch_pair = entry.patch_pair;
         self.note_history_step(patch_pair);
+        let stamp = entry.stamp.reapplied(self.revision);
         let group = entry.group;
         let undo_snapshot = self.swap_in_snapshot(entry.snapshot);
         let undo_snapshot =
@@ -421,6 +445,7 @@ impl Engine {
                 snapshot: undo_snapshot,
                 patch_pair,
                 group,
+                stamp,
             })),
             false,
         );
@@ -436,6 +461,19 @@ impl Engine {
         snapshot: SchematicSheet,
         patch_pair: PatchPair,
         group: Option<UndoGroupId>,
+    ) {
+        self.record_history_opened(snapshot, patch_pair, group, None);
+    }
+
+    /// [`Self::record_grouped_history`] for a step that began at `opened`
+    /// (an open preview landing): its stamp keeps that time, so a request
+    /// that lands it does not take it as its own (#3067).
+    pub(crate) fn record_history_opened(
+        &mut self,
+        snapshot: SchematicSheet,
+        patch_pair: PatchPair,
+        group: Option<UndoGroupId>,
+        opened: Option<crate::provenance::StepMark>,
     ) {
         // Inside `execute_batch` the individual commands must not each land
         // an entry: the batch pushes one coalesced entry of its own once the
@@ -456,11 +494,16 @@ impl Engine {
         let snapshot = SheetSnapshot::capture(snapshot, last_snapshot(self.history.undo_steps()));
         // The new entry drops the redo branch (and a save point inside it)
         // and evicts the oldest entry past the cap.
+        let stamp = match opened {
+            Some(opened) => crate::provenance::StepStamp::opened_at(opened, self.revision),
+            None => crate::provenance::StepStamp::recorded(self.revision),
+        };
         self.history
             .record(HistoryStep::Edit(Box::new(HistoryEntry {
                 snapshot,
                 patch_pair,
                 group,
+                stamp,
             })));
     }
 }

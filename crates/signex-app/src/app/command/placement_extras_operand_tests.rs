@@ -237,6 +237,48 @@ fn autoplace_fields_names_its_part_and_document() {
     assert!(unknown.contains("no part"), "{unknown}");
 }
 
+/// #2959: `autoplace_fields` answers with what moved and also reports the
+/// undo group of its step; one undo of that group puts the field back.
+#[test]
+fn autoplace_fields_reports_its_group_and_undo_takes_it_back() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut sheet = empty_sheet();
+    let body: LibSymbol = serde_json::from_str(r#"{"id":"lib:r"}"#).unwrap();
+    sheet.lib_symbols.insert(body.id.clone(), body);
+    let id = Uuid::now_v7();
+    sheet.symbols.push(Symbol {
+        uuid: id,
+        lib_id: "lib:r".into(),
+        reference: "R1".into(),
+        position: Point::new(50.8, 50.8),
+        unit: 1,
+        ref_text: Some(field(150.0, 10.0)),
+        fields_user_placed: true,
+        ..Default::default()
+    });
+    let mut app = app_in(dir.path(), sheet);
+    let document = dir.path().join("main.snxsch");
+    let watch = app.watch_run();
+
+    let outcome = run(
+        &mut app,
+        "autoplace_fields",
+        &[
+            format!("id={id}"),
+            format!("document={}", document.display()),
+        ],
+    );
+    let outcome = super::RequestOutcome::of("autoplace_fields", outcome);
+    let outcome = app.with_landed_group(outcome, watch, super::RequestSurface::Headless);
+
+    let group = outcome.undo_group().expect("the autoplace has a group");
+    assert!(!doc(&app).symbols[0].fields_user_placed);
+    let engine = app.document_state.active_engine().expect("engine");
+    assert_eq!(engine.next_undo_group(), Some(group));
+    undo(&mut app);
+    assert!(doc(&app).symbols[0].fields_user_placed, "one undo");
+}
+
 /// The keys reach the handlers the operand forms share.
 #[test]
 fn the_placement_extra_ids_reach_their_messages() {

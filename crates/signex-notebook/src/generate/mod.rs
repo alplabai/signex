@@ -57,6 +57,12 @@ fn generated_source_path() -> String {
     format!("{GENERATED_DIR}/{GENERATED_FILE}")
 }
 
+/// The report `text` as the sources a compile reads, named as the report
+/// file inside `notebook/`: what the report tab previews (#2978).
+pub fn report_sources(text: &str) -> NotebookSources {
+    NotebookSources::new(generated_source_path(), text.as_bytes().to_vec())
+}
+
 /// A generated report: the whole file text and what the command answers.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GeneratedNotebook {
@@ -82,10 +88,7 @@ pub fn generate(facts: &ProjectFacts, options: &GenerateOptions) -> GeneratedNot
     let text = NotebookFile::new(body)
         .write()
         .unwrap_or_else(|_| String::new());
-    let compiled = compile(
-        &NotebookSources::new(generated_source_path(), text.clone()),
-        &CompileOptions::default(),
-    );
+    let compiled = compile(&report_sources(&text), &CompileOptions::default());
     let problems: Vec<String> = compiled
         .diagnostics
         .iter()

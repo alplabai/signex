@@ -16,6 +16,7 @@ fn lib_pin(number: &str, x: f64) -> LibPin {
         pin: Pin {
             direction: PinDirection::Passive,
             shape_style: PinShapeStyle::Plain,
+            inside_mark: None,
             position: pt(x, 0.0),
             rotation: 0.0,
             length: 0.0,
@@ -99,6 +100,7 @@ fn pad(number: &str) -> Pad {
         layer_sizes: None,
         net_locked: false,
         thermal: Default::default(),
+        mask: Default::default(),
         unknown: Default::default(),
         unknown_columns: Default::default(),
     }

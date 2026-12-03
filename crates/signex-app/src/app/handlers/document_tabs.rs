@@ -319,6 +319,15 @@ impl Signex {
         {
             return self.close_notebook_tab(idx, keep_session);
         }
+        // A held design report stays with its project (#2978).
+        if self
+            .document_state
+            .tabs
+            .get(idx)
+            .is_some_and(|tab| tab.kind.as_design_report().is_some())
+        {
+            return self.close_design_report_tab(idx, keep_session);
+        }
         if let Some(tab) = self.document_state.tabs.get(idx) {
             let path = tab.path.clone();
             if park_dirty && !keep_session {
@@ -511,6 +520,9 @@ impl Signex {
                 .document_saves
                 .forget_where(|p| p == closing_path);
         }
+        if no_tab_left {
+            self.drop_canvas_marks(&closing_path);
+        }
         if !parked_dirty && no_tab_left {
             crate::app::state::forget_page_setup(
                 &mut self.document_view.page_setup_memory,
@@ -556,7 +568,10 @@ impl Signex {
         self.interaction_state.tab_context_menu = None;
 
         match action {
-            A::Close(idx) => self.close_tab_parking_dirty(idx),
+            // An unsaved design report asks first (#2978).
+            A::Close(idx) => self
+                .ask_before_closing_report(idx)
+                .unwrap_or_else(|| self.close_tab_parking_dirty(idx)),
             A::CloseAllOthers(keep_idx) => {
                 // Close every tab except `keep_idx`, descending so
                 // each `close_tab_now(i)` removes a tab without

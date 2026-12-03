@@ -46,7 +46,7 @@ impl crate::app::state::DocumentState {
         group: signex_engine::UndoGroupId,
         sheets: UndoGroupSheets,
     ) {
-        if sheets.live.is_empty() {
+        if sheets.live.is_empty() && sheets.boards.is_empty() {
             self.undo_groups.remove(&group);
         } else {
             self.undo_groups.insert(group, sheets);
@@ -110,6 +110,9 @@ impl Signex {
         group: signex_engine::UndoGroupId,
         undo: bool,
     ) -> bool {
+        if self.refuse_if_group_leased(group, undo).is_some() {
+            return false;
+        }
         let Some(recorded) = self.document_state.undo_groups.get(&group).cloned() else {
             return false;
         };

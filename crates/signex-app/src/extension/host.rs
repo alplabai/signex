@@ -2,10 +2,12 @@
 //! of `Message::Extension` to its owner.
 
 use std::fmt;
+use std::path::Path;
 
 use iced::Task;
 use signex_commands::catalog::CommandMetadata;
 
+use super::points::DocumentKey;
 use super::{
     Extension, ExtensionCommand, ExtensionId, ExtensionMsg, ExtensionPoints, InvalidExtensionName,
     PreferenceValues, RegisterError,
@@ -29,10 +31,17 @@ pub(super) struct Installed {
 #[derive(Default)]
 pub struct ExtensionHost {
     pub(super) installed: Vec<Installed>,
+    /// The title bar item whose popover is open, by key (#3072).
+    pub(super) open_item: Option<&'static str>,
+    /// The lease refusals already shown in Messages (#3076).
+    pub(crate) lease_notes: super::lease::LeaseNotes,
+    /// The active context and whether a change of it is owed (#3085).
+    pub(super) context: super::context::ContextFeed,
 }
 
 /// Why a set of extensions cannot be installed.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum InstallError {
     /// An extension's name is not a valid [`ExtensionId`].
     InvalidName(InvalidExtensionName),
@@ -92,7 +101,10 @@ impl ExtensionHost {
                 preference_values: None,
             });
         }
-        Ok(Self { installed })
+        Ok(Self {
+            installed,
+            ..Self::default()
+        })
     }
 
     /// Is no extension installed?
@@ -129,10 +141,59 @@ impl ExtensionHost {
             .flat_map(|entry| entry.points.commands.iter())
     }
 
-    /// Hand `message` to the one extension it names: to the panel or
-    /// Start-screen section it is addressed to, else to the extension
-    /// itself. A message for an id that is not installed is dropped.
-    pub(crate) fn route(&mut self, message: ExtensionMsg) -> Task<Message> {
+    /// Every installed extension's marks on the document at `document`, in
+    /// install order (#3068). `document_key` is
+    /// `DocumentState::document_path_key`, asked now.
+    pub(crate) fn canvas_marks_on<'a>(
+        &'a self,
+        document: &'a Path,
+        document_key: DocumentKey<'a>,
+    ) -> impl Iterator<Item = &'a super::points::CanvasMark> {
+        self.installed
+            .iter()
+            .flat_map(move |entry| entry.points.canvas_marks.on(document, document_key))
+    }
+
+    /// The document at `from` is now at `to`: every extension's marks on it
+    /// follow.
+    pub(crate) fn move_canvas_marks(
+        &mut self,
+        from: &Path,
+        to: &Path,
+        document_key: DocumentKey<'_>,
+    ) {
+        for entry in &mut self.installed {
+            entry
+                .points
+                .canvas_marks
+                .move_document(from, to, document_key);
+        }
+    }
+
+    /// The document at `document` closed: every extension's marks on it go.
+    pub(crate) fn drop_canvas_marks(&mut self, document: &Path, document_key: DocumentKey<'_>) {
+        for entry in &mut self.installed {
+            entry
+                .points
+                .canvas_marks
+                .drop_document(document, document_key);
+        }
+    }
+
+    /// Hand `message` to the one extension it names: a title bar item's
+    /// press opens or closes its popover, a mark layer's change goes to the
+    /// layer, a message for a panel, a Start-screen section or the title
+    /// bar item to it, else to the extension itself. A message for an id
+    /// that is not installed is dropped. `document_key` keys a document a
+    /// mark change names.
+    pub(crate) fn route(
+        &mut self,
+        message: ExtensionMsg,
+        document_key: DocumentKey<'_>,
+    ) -> Task<Message> {
+        if self.toggle_title_bar_item(&message) {
+            return Task::none();
+        }
         let Some(entry) = self
             .installed
             .iter_mut()
@@ -144,8 +205,21 @@ impl ExtensionHost {
             );
             return Task::none();
         };
+        // A mark layer's change is the host's to apply (#3068).
+        if let Some(key) = message.view()
+            && let Some(change) = message.payload::<super::points::MarksChanged>()
+            && entry.points.canvas_marks.apply(key, change, document_key)
+        {
+            return Task::none();
+        }
         if let Some(view) = message.view().and_then(|key| entry.points.view_mut(key)) {
             return view.update(message);
+        }
+        if let Some(item) = message
+            .view()
+            .and_then(|key| entry.points.title_bar.view_mut(key))
+        {
+            return item.update(message);
         }
         // A saved preference shows on the extension's Preferences page.
         if let Some(saved) = message.payload::<super::PreferenceSaved>()
@@ -195,7 +269,7 @@ impl crate::app::Signex {
         &self,
         command: &signex_commands::AppCommandId,
     ) -> Option<&'static CommandMetadata> {
-        crate::keymap::metadata_for(command).or_else(|| {
+        crate::command::catalog::metadata_for(command).or_else(|| {
             self.extensions
                 .command(command.as_str())
                 .map(ExtensionCommand::metadata)

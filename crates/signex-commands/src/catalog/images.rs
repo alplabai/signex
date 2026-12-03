@@ -49,6 +49,7 @@ pub(super) const IMAGES: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "relink_image",
+        path_keys: super::path_keys::SHEETS,
         category: "edit",
         label: command_ids::CMD_RELINK_IMAGE,
         menu_label: None,

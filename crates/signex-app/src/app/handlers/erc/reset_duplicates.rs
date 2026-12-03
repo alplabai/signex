@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use iced::Task;
+use signex_types::designator::SheetPrefixes;
 use signex_types::schematic::{InstancePath, SchematicSheet};
 
 use super::super::super::*;
@@ -27,10 +28,17 @@ fn placements_of<'a>(placed: &'a Placed, path: &Path) -> &'a [InstancePath] {
 /// For each symbol whose reference is in `dupes`, reset it to `{prefix}?`.
 /// A sheet placed more than once resets per placement: a duplicate designator
 /// at a placement clears that placement's entry. Returns whether anything in
-/// the sheet changed.
-fn reset_in(sheet: &mut SchematicSheet, dupes: &HashSet<String>, places: &[InstancePath]) -> bool {
+/// the sheet changed. Under the sheet prefix scheme (`prefixes`, #3458) a
+/// stored sheet prefix goes with the number, as in an Annotate reset;
+/// otherwise the letters are [`signex_types::designator::alphabetic_prefix`].
+fn reset_in(
+    sheet: &mut SchematicSheet,
+    dupes: &HashSet<String>,
+    places: &[InstancePath],
+    prefixes: Option<&SheetPrefixes>,
+) -> bool {
     if !places.is_empty() {
-        return reset_placed(sheet, dupes, places);
+        return reset_placed(sheet, dupes, places, prefixes);
     }
     let mut changed = false;
     for sym in sheet.symbols.iter_mut() {
@@ -38,7 +46,7 @@ fn reset_in(sheet: &mut SchematicSheet, dupes: &HashSet<String>, places: &[Insta
             continue;
         }
         if dupes.contains(sym.reference.trim()) {
-            let prefix = signex_types::designator::alphabetic_prefix(&sym.reference);
+            let prefix = signex_types::designator::class_letters(&sym.reference, prefixes);
             if !prefix.is_empty() {
                 sym.reference = format!("{prefix}?");
                 changed = true;
@@ -55,6 +63,7 @@ fn reset_placed(
     sheet: &mut SchematicSheet,
     dupes: &HashSet<String>,
     places: &[InstancePath],
+    prefixes: Option<&SheetPrefixes>,
 ) -> bool {
     let mut changed = false;
     for sym in sheet.symbols.iter_mut() {
@@ -65,7 +74,7 @@ fn reset_placed(
             .iter()
             .map(|place| {
                 let designator = sym.designator_in(place);
-                let prefix = signex_types::designator::alphabetic_prefix(designator);
+                let prefix = signex_types::designator::class_letters(designator, prefixes);
                 if dupes.contains(designator.trim()) && !prefix.is_empty() {
                     format!("{prefix}?")
                 } else {
@@ -124,7 +133,8 @@ impl Signex {
                 walk.docs.iter().flat_map(|doc| doc.iter()),
             )
         };
-        let read_only = read_only_sheets(&self.document_state, &set);
+        let mut read_only = read_only_sheets(&self.document_state, &set);
+        read_only.extend(self.leased_sheets(set.sheets.keys()));
         for (path, why) in &set.unreadable {
             crate::diagnostics::log_info(format!("{LABEL}: sheet '{}' {why}", path.display()));
         }
@@ -140,7 +150,11 @@ impl Signex {
             self.report_read_only_skipped(LABEL, &read_only);
             return Task::none();
         }
-        let edits = self.reset_targets(&set, &read_only, &duplicates, &placed);
+        // Under the sheet prefix scheme only (#3458): its stored prefixes.
+        let prefixes = super::annotate_sheet_prefix::StoredSheetPrefixes::of(&self.document_state)
+            .map(|stored| stored.known());
+        let prefixes = prefixes.as_ref();
+        let edits = self.reset_targets(&set, &read_only, &duplicates, &placed, prefixes);
         let result = if edits.is_empty() {
             Ok(0)
         } else {
@@ -152,7 +166,7 @@ impl Signex {
             };
             self.write_sheets_as_group(&write, edits, |document, places| {
                 let mut sheet = document.clone();
-                reset_in(&mut sheet, &duplicates, places);
+                reset_in(&mut sheet, &duplicates, places, prefixes);
                 vec![signex_engine::Command::ReplaceDocument {
                     document: Box::new(sheet),
                 }]
@@ -177,6 +191,7 @@ impl Signex {
         read_only: &BTreeSet<PathBuf>,
         duplicates: &HashSet<String>,
         placed: &Placed,
+        prefixes: Option<&SheetPrefixes>,
     ) -> BTreeMap<PathBuf, Vec<InstancePath>> {
         let mut edits = BTreeMap::new();
         for (path, sheet) in &set.sheets {
@@ -184,10 +199,50 @@ impl Signex {
                 continue;
             }
             let places = placements_of(placed, path);
-            if reset_in(&mut sheet.clone(), duplicates, places) {
+            if reset_in(&mut sheet.clone(), duplicates, places, prefixes) {
                 edits.insert(path.clone(), places.to_vec());
             }
         }
         edits
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use signex_types::schematic::Symbol;
+
+    fn sheet_of(references: &[&str]) -> SchematicSheet {
+        SchematicSheet {
+            symbols: references
+                .iter()
+                .map(|reference| Symbol {
+                    uuid: uuid::Uuid::now_v7(),
+                    reference: (*reference).to_owned(),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }
+    }
+
+    fn references(sheet: &SchematicSheet) -> Vec<&str> {
+        sheet.symbols.iter().map(|s| s.reference.as_str()).collect()
+    }
+
+    /// Caner (2026-12-02): outside the sheet prefix scheme a duplicate resets
+    /// as trunk resets it (`PWR_R5` to `PWR?`); under it a stored sheet
+    /// prefix goes with the number (`R?`), and an unknown head stays letters.
+    #[test]
+    fn a_duplicate_resets_by_the_scheme_in_force() {
+        let dupes: HashSet<String> = ["PWR_R5", "LED_D2"].map(str::to_owned).into();
+        let mut sheet = sheet_of(&["PWR_R5", "LED_D2"]);
+        assert!(reset_in(&mut sheet, &dupes, &[], None));
+        assert_eq!(references(&sheet), ["PWR?", "LED?"]);
+
+        let prefixes = SheetPrefixes::new(["PWR".to_owned()]);
+        let mut sheet = sheet_of(&["PWR_R5", "LED_D2"]);
+        assert!(reset_in(&mut sheet, &dupes, &[], Some(&prefixes)));
+        assert_eq!(references(&sheet), ["R?", "LED?"]);
     }
 }

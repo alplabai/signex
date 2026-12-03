@@ -256,7 +256,7 @@ impl Signex {
             self.report_unmatched_pad(pad);
         }
         for (designator, why) in &done.not_updated {
-            self.report_part_not_updated(designator, *why);
+            self.report_part_not_updated(designator, why);
         }
     }
 
@@ -341,10 +341,20 @@ impl Signex {
         crate::diagnostics::log_warning(line.into_string());
     }
 
-    fn report_part_not_updated(&self, designator: &str, why: NotUpdated) {
+    fn report_part_not_updated(&self, designator: &str, why: &NotUpdated) {
         let id = match why {
             NotUpdated::SheetNotOpen => ids::PCB_COMPONENT_SWAP_SHEET_NOT_OPEN,
             NotUpdated::SheetReadOnly => ids::PCB_COMPONENT_SWAP_SHEET_READ_ONLY,
+            NotUpdated::HeldElsewhere(reason) => {
+                let line = t!(
+                    self.ui_state.i18n,
+                    ids::PCB_COMPONENT_SWAP_SHEET_HELD,
+                    "designator" => designator,
+                    "reason" => reason.clone()
+                );
+                crate::diagnostics::log_warning(line.into_string());
+                return;
+            }
         };
         let line = t!(self.ui_state.i18n, id, "designator" => designator);
         crate::diagnostics::log_warning(line.into_string());

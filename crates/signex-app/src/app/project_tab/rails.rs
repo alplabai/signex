@@ -23,7 +23,8 @@ fn text(args: &CommandArgs, name: &str) -> Option<String> {
     }
 }
 
-/// `project_set_rail {document, net, voltage?, tolerance_percent?, remove?}`.
+/// `project_set_rail {document, net, voltage?, tolerance_percent?,
+/// current_limit_a?, remove?}`.
 pub(crate) fn project_set_rail(app: &mut Signex, args: &CommandArgs) -> Ran {
     let refused = |why: String| {
         let reason = signex_i18n::Translatable::new(signex_i18n::ids::REQUIREMENTS_RAIL_REFUSED)
@@ -43,6 +44,7 @@ pub(crate) fn project_set_rail(app: &mut Signex, args: &CommandArgs) -> Ran {
         edit: RailEdit {
             voltage: text(args, "voltage"),
             tolerance_percent: text(args, "tolerance_percent"),
+            current_limit_a: text(args, "current_limit_a"),
             remove,
         },
     };
@@ -67,6 +69,10 @@ impl Signex {
         project_id: ProjectId,
         command: &ProjectRailCommand,
     ) -> Result<bool, RailProblem> {
+        let edit = crate::extension::EditKind::Edit;
+        if self.refuse_if_project_leased(project_id, edit).is_some() {
+            return Ok(false);
+        }
         let document = &mut self.document_state;
         document.note_project_clean_state(project_id);
         let Some(project) = document.projects.iter_mut().find(|p| p.id == project_id) else {

@@ -58,7 +58,16 @@ impl Signex {
             ink,
         );
 
-        let mut rows: Vec<Element<'_, Message>> = Vec::with_capacity(4);
+        let mut rows: Vec<Element<'_, Message>> = Vec::with_capacity(5);
+        let directive = directive_line(card, i18n);
+        if let Some(line) = &directive {
+            rows.push(
+                text(signex_i18n::UserText::new(line.clone()))
+                    .size(TS.caption)
+                    .color(ink)
+                    .boxed(),
+            );
+        }
         rows.push(title);
         if let Some(class) = &card.class {
             rows.push(
@@ -104,8 +113,10 @@ impl Signex {
                 .boxed(),
             );
         }
-        let lines =
-            card.pins.len() + usize::from(card.class.is_some()) + usize::from(card.hidden > 0);
+        let lines = card.pins.len()
+            + usize::from(card.class.is_some())
+            + usize::from(card.hidden > 0)
+            + usize::from(directive.is_some());
         let height = HOVER_CARD_PAD_H + HOVER_TITLE_H + HOVER_TITLE_GAP + ROW_H * lines as f32;
         let width = card_width_estimate(card, ui_font_name, i18n);
 
@@ -122,6 +133,34 @@ impl Signex {
         );
         signex_widgets::Translate::new(body, (x, y)).boxed()
     }
+}
+
+/// The line naming the hovered directive (#3397), when the card is for one.
+fn directive_line(card: &HoverCard, i18n: &signex_i18n::I18n) -> Option<String> {
+    use crate::app::state::net_nav::HoverDirective;
+    use signex_i18n::ids;
+    Some(match card.directive.as_ref()? {
+        HoverDirective::Pair {
+            pair,
+            positive,
+            negative,
+        } => i18n.message_plain(
+            ids::OVERLAY_NET_CARD_PAIR,
+            &[
+                ("pair", pair.as_str().into()),
+                ("positive", positive.as_str().into()),
+                ("negative", negative.as_str().into()),
+            ],
+        ),
+        HoverDirective::UnpairedPair => i18n.message_plain(ids::OVERLAY_NET_CARD_PAIR_UNNAMED, &[]),
+        HoverDirective::Parameters { class: Some(class) } => i18n.message_plain(
+            ids::OVERLAY_NET_CARD_PARAMETERS,
+            &[("class", class.as_str().into())],
+        ),
+        HoverDirective::Parameters { class: None } => {
+            i18n.message_plain(ids::OVERLAY_NET_CARD_PARAMETERS_NO_CLASS, &[])
+        }
+    })
 }
 
 /// The card's width: the widest of the title row (glyph, name and pill), the
@@ -147,6 +186,9 @@ fn card_width_estimate(card: &HoverCard, ui_family: &str, i18n: &signex_i18n::I1
             &[("class", class.as_str().into())],
         );
         widest = widest.max(width(&shown, TS.caption, ui));
+    }
+    if let Some(line) = directive_line(card, i18n) {
+        widest = widest.max(width(&line, TS.caption, ui));
     }
     for pin in &card.pins {
         widest = widest.max(width(&format!("{}{}", pin.pin, pin.sheet), TS.caption, mono) + SP.s);
@@ -174,6 +216,7 @@ mod tests {
                 .collect(),
             hidden,
             screen: (0, 0),
+            directive: None,
         }
     }
 
@@ -200,6 +243,21 @@ mod tests {
                 "{expected:?} not in {texts:?}"
             );
         }
+    }
+
+    /// #3397: a card for a hovered pair glyph names the pair and its nets.
+    #[test]
+    fn a_pair_directive_card_names_the_pair_and_its_nets() {
+        use crate::app::state::net_nav::HoverDirective;
+        let mut pair = card(&[("J1.2", "Main")], 0);
+        pair.directive = Some(HoverDirective::Pair {
+            pair: "USB".into(),
+            positive: "USB_P".into(),
+            negative: "USB_N".into(),
+        });
+        let texts = texts(&pair);
+        let line = "Differential pair USB · USB_P / USB_N";
+        assert!(texts.iter().any(|t| t == line), "{line:?} not in {texts:?}");
     }
 
     /// Mockup row 10: the pill beside the name counts every pin of the net, the shown

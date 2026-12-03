@@ -395,18 +395,37 @@ impl Signex {
         let name = path
             .file_name()
             .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        // Held since the write started (#3076): the sheet stays unlisted,
+        // unless the worker already patched the saved project file, which
+        // memory then follows so the two agree.
+        let edit = crate::extension::EditKind::Edit;
+        let held = self.refuse_if_project_leased(project_id, edit).is_some();
+        if held && !matches!(patch, EntryPatch::Patched(_)) {
+            crate::diagnostics::log_warning(format!(
+                "Add New: {name} was written in the project folder but not listed in the project"
+            ));
+            return;
+        }
         if let EntryPatch::Patched(bytes) = patch {
             self.document_state
                 .note_project_bytes_on_disk(&project_path, bytes.to_vec(), true);
             self.register_project_file(project_id, &path);
-            crate::diagnostics::log_info(format!(
-                "Added {name}; the saved project file now lists it."
-            ));
-            self.commit_bytes_to_project_git(
-                &project_path,
-                &format!("Add sheet {name}"),
-                crate::app::state::CommitBytes { bytes, sequence: 0 },
-            );
+            if held {
+                // Nor is the held file committed to project git.
+                crate::diagnostics::log_warning(format!(
+                    "Added {name}: the saved project file was patched by a write that started \
+                     before an extension held it"
+                ));
+            } else {
+                crate::diagnostics::log_info(format!(
+                    "Added {name}; the saved project file now lists it."
+                ));
+                self.commit_bytes_to_project_git(
+                    &project_path,
+                    &format!("Add sheet {name}"),
+                    crate::app::state::CommitBytes { bytes, sequence: 0 },
+                );
+            }
         } else if self.register_project_file(project_id, &path) {
             let why = match &patch {
                 EntryPatch::NoProjectFile => "the project has not been saved yet",
@@ -524,6 +543,16 @@ impl Signex {
         else {
             return iced::Task::none();
         };
+        // Held since the copy started (#3076): the copies stay, unlisted.
+        let edit = crate::extension::EditKind::Edit;
+        if !landed.is_empty() && self.refuse_if_project_leased(project_id, edit).is_some() {
+            crate::diagnostics::log_warning(format!(
+                "Add Existing: {} file(s) copied into the project folder but not listed in \
+                 the project",
+                landed.len()
+            ));
+            return iced::Task::none();
+        }
         let mut any_added = false;
         let mut new_libraries = Vec::new();
         for path in landed {

@@ -14,6 +14,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use signex_net::{point_on_segment, pt_key, uf::Key};
+use signex_types::object_id::{IdSource, SequentialIds};
 use signex_types::schematic::{Point, SchematicSheet, SelectedItem, SelectedKind, Wire};
 use uuid::Uuid;
 
@@ -158,22 +159,32 @@ pub fn bailing_wires(
         return Vec::new();
     }
     let moves: Vec<Move> = points.iter().map(WirePoint::as_move).collect();
-    let env = carry_env(document, &moves, selected_of(items), policy.clone());
+    // Only read: no wire is added, so no id is drawn.
+    let mut no_ids = SequentialIds::default();
+    let env = carry_env(
+        document,
+        &moves,
+        selected_of(items),
+        policy.clone(),
+        &mut no_ids,
+    );
     let mut out: Vec<Uuid> = bailing(&env, &moves).into_iter().collect();
     out.sort_unstable();
     out
 }
 
 /// Carry `points` (none of a bailing wire) by the rules of the module docs,
-/// with the move applied to `document`, under the guard's `policy`.
+/// with the move applied to `document`, under the guard's `policy`. New wires
+/// take their ids from `ids`.
 pub fn carry_points(
     document: &mut SchematicSheet,
     points: &[WirePoint],
     items: &[SelectedItem],
     policy: &Policy,
+    ids: &mut dyn IdSource,
 ) -> Follow {
     let moves: Vec<Move> = points.iter().map(WirePoint::as_move).collect();
-    carry(document, &moves, selected_of(items), policy)
+    carry(document, &moves, selected_of(items), policy, ids)
 }
 
 /// Carry the contacts of the selected wires after the move has been applied
@@ -184,6 +195,7 @@ pub fn follow_moved_wires(
     contacts: &[WireContact],
     items: &[SelectedItem],
     pin_owned: &HashSet<Key>,
+    ids: &mut dyn IdSource,
 ) -> Follow {
     let points = carried_points(document, contacts, items, pin_owned);
     // A grip drag has no wiring mode, by design: the automatic bends.
@@ -192,7 +204,7 @@ pub fn follow_moved_wires(
     let live: Vec<WirePoint> = (points.into_iter())
         .filter(|point| !bailed.contains(&point.wire))
         .collect();
-    let mut out = carry_points(document, &live, items, &policy);
+    let mut out = carry_points(document, &live, items, &policy, ids);
     out.bailed = bailed;
     out
 }
@@ -253,13 +265,15 @@ pub fn wire_axis(a: Point, b: Point) -> Option<bool> {
 /// a grip drag took from `old` to where it is now in `document`. A free wire
 /// square to the dragged one there moves sideways with the end, carrying what
 /// joins it as a dragged wire does; the other wires attached there follow the
-/// end itself. Without `squares` every attached wire follows the end.
+/// end itself. Without `squares` every attached wire follows the end. New
+/// wires take their ids from `new_ids`.
 pub fn follow_wire_grip(
     document: &mut SchematicSheet,
     wire: Uuid,
     start: bool,
     old: Point,
     squares: bool,
+    new_ids: &mut dyn IdSource,
 ) -> Follow {
     let Some(dragged) = document.wires.iter().find(|w| w.uuid == wire) else {
         return Follow::default();
@@ -303,7 +317,7 @@ pub fn follow_wire_grip(
         }
         let mut items = square.clone();
         items.push(SelectedItem::new(wire, SelectedKind::Wire));
-        let carried = follow_moved_wires(document, &contacts, &items, &HashSet::new());
+        let carried = follow_moved_wires(document, &contacts, &items, &HashSet::new(), new_ids);
         // A square wire the carry could not carry whole is not shifted: it goes
         // back where it was and follows the end like any attached wire, so its
         // own joins are never parted.
@@ -329,7 +343,7 @@ pub fn follow_wire_grip(
         wire: Some(WireJoin::Grip(wire)),
     }];
     // A grip drag has no wiring mode, by design: the automatic bends.
-    let grip = carry(document, &moves, selected, &Policy::default());
+    let grip = carry(document, &moves, selected, &Policy::default(), new_ids);
     out.touched.extend(grip.touched);
     out
 }
@@ -339,12 +353,13 @@ fn selected_of(items: &[SelectedItem]) -> HashSet<Uuid> {
 }
 
 /// The working copy a carry runs on, wires in `selected` left alone.
-fn carry_env(
+fn carry_env<'i>(
     document: &SchematicSheet,
     moves: &[Move],
     selected: HashSet<Uuid>,
     policy: Policy,
-) -> Env {
+    ids: &'i mut dyn IdSource,
+) -> Env<'i> {
     let old_tips = moves.iter().map(|mv| pt_key(&mv.old)).collect();
     // The pins of moved parts, child sheets and sheet pins are not what holds
     // a carried point: a group drag can put one where the wire was, and a
@@ -355,13 +370,13 @@ fn carry_env(
             moving.extend(child.pins.iter().map(|pin| pin.uuid));
         }
     }
-    Env::new(document, selected, moving, old_tips, policy)
+    Env::new(document, selected, moving, old_tips, policy, ids)
 }
 
 /// The wires of `moves` one of whose points cannot be carried without making
 /// a T dot (`carried_point_bails`). Decided before any edit, while the
 /// attachments are the sheet's own.
-fn bailing(env: &Env, moves: &[Move]) -> HashSet<Uuid> {
+fn bailing(env: &Env<'_>, moves: &[Move]) -> HashSet<Uuid> {
     (moves.iter())
         .filter(|mv| env.carried_point_bails(pt_key(&mv.old)))
         .filter_map(|mv| mv.wire.map(WireJoin::wire))
@@ -375,11 +390,12 @@ fn carry(
     moves: &[Move],
     selected: HashSet<Uuid>,
     policy: &Policy,
+    ids: &mut dyn IdSource,
 ) -> Follow {
     if moves.is_empty() {
         return Follow::default();
     }
-    let mut env = carry_env(document, moves, selected, policy.clone());
+    let mut env = carry_env(document, moves, selected, policy.clone(), ids);
     let mut out = Follow::default();
     let bails = bailing(&env, moves);
     out.bailed = bails.iter().copied().collect();

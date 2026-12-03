@@ -28,6 +28,7 @@ fn blanket() -> SchDirective {
             layers: vec!["BottomCopper".to_string()],
             priority: 1,
         }),
+        display: Default::default(),
     }
 }
 

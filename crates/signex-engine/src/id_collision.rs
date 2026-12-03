@@ -57,19 +57,20 @@ impl Engine {
     /// Run `batch` with one id index for the whole batch, built when first read.
     pub(crate) fn with_id_index<T>(&mut self, batch: impl FnOnce(&mut Self) -> T) -> T {
         let outer = std::mem::replace(&mut self.batch_ids, BatchIds::Stale);
+        let outer_noting = self.derived_ids.note_drawn(true);
         let result = batch(self);
+        self.derived_ids.note_drawn(outer_noting);
         self.batch_ids = outer;
         result
     }
 
     /// Bring the batch index up to date after a command changed the sheet.
-    /// `added` is [`index_update`] of that command.
-    // shortcut: junction dots the engine mints mid-batch are not indexed; their
-    // random v7 ids cannot meet a caller's fresh id. Index them once autoplace
-    // takes its ids from the caller (#2429).
+    /// `added` is [`index_update`] of that command; the ids the engine drew
+    /// for derived objects (junction dots, rubber-band wires) join it too.
     pub(crate) fn note_applied(&mut self, added: Option<Vec<Uuid>>) {
+        let drawn = self.derived_ids.take_drawn();
         match (&mut self.batch_ids, added) {
-            (BatchIds::Ready(index), Some(added)) => index.extend(added),
+            (BatchIds::Ready(index), Some(added)) => index.extend(added.into_iter().chain(drawn)),
             (BatchIds::Ready(_), None) => self.batch_ids = BatchIds::Stale,
             (BatchIds::Off | BatchIds::Stale, _) => {}
         }
@@ -109,7 +110,75 @@ fn new_object_ids(cmd: &Command) -> Vec<Uuid> {
             .collect(),
         Command::PlaceHarnessEntry { entry, .. } => vec![entry.uuid],
         Command::PlaceHarnessWire { wire } => vec![wire.uuid],
-        _ => Vec::new(),
+        // These place an object under a caller-minted id but are not refused
+        // yet: whether they are is a decision of its own (#2429).
+        Command::PlaceDirective { .. } | Command::CreateUnion { .. } => Vec::new(),
+        // No new object, or only objects the engine derives (their ids come
+        // from `Engine::set_id_source`). Listed by name, so a new command
+        // does not compile until it is sorted here.
+        Command::ReplaceDocument { .. }
+        | Command::MoveSelection { .. }
+        | Command::MoveEach { .. }
+        | Command::RotateSelection { .. }
+        | Command::MirrorSelection { .. }
+        | Command::TransformSelection { .. }
+        | Command::DeleteSelection { .. }
+        | Command::UpdateText { .. }
+        | Command::UpdateLabelProps { .. }
+        | Command::SetSymbolRotation { .. }
+        | Command::SetSymbolLocked { .. }
+        | Command::SetItemLocked { .. }
+        | Command::SetSymbolDnp { .. }
+        | Command::SetSymbolFlag { .. }
+        | Command::SetWireWidth { .. }
+        | Command::SetWireColor { .. }
+        | Command::SetBusWidth { .. }
+        | Command::SetBusColor { .. }
+        | Command::SetSymbolBodyStyle { .. }
+        | Command::UpdateSymbolTextSize { .. }
+        | Command::UpdateSymbolFootprint { .. }
+        | Command::SetSymbolFootprintBinding { .. }
+        | Command::UpdateSymbolLibId { .. }
+        | Command::UpdateSymbolFields { .. }
+        | Command::SetSymbolField { .. }
+        | Command::RemoveSymbolField { .. }
+        | Command::MoveWireEnd { .. }
+        | Command::SetRunEnd { .. }
+        | Command::UpdateTextNoteProps { .. }
+        | Command::RegisterLibSymbol { .. }
+        | Command::ReplaceLibSymbol { .. }
+        | Command::ChangeComponent { .. }
+        | Command::UpdateSchDrawing { .. }
+        | Command::UpdateChildSheetStyle { .. }
+        | Command::AnnotateAll { .. }
+        | Command::MoveSymbolAbsolute { .. }
+        | Command::ReorderObjects { .. }
+        | Command::ReconcileChildSheetPins { .. }
+        | Command::RenameChildSheetFile { .. }
+        | Command::ModifyChildSheet { .. }
+        | Command::SetChildSheetInstances { .. }
+        | Command::ResizeChildSheet { .. }
+        | Command::SetPaperSize { .. }
+        | Command::SetSheetFrame { .. }
+        | Command::SetSheetColor { .. }
+        | Command::SetPageOrigin { .. }
+        | Command::SetPageFormat { .. }
+        | Command::SetTitleBlockField { .. }
+        | Command::SetSheetVariable { .. }
+        | Command::SetSymbolDesignatorIn { .. }
+        | Command::SetTextFontFamily { .. }
+        | Command::SetDocumentFontFamily { .. }
+        | Command::SetNetColors { .. }
+        | Command::ArrangeDrawings { .. }
+        | Command::SetDrawingPlacement { .. }
+        | Command::UpdateDirective { .. }
+        | Command::SetNoErcRules { .. }
+        | Command::AutoplaceFields { .. }
+        | Command::UpdateHarnessConnector { .. }
+        | Command::SetHarnessEntryType { .. }
+        | Command::UpdateUnion { .. }
+        | Command::SetUnionMembers { .. }
+        | Command::BreakUnion { .. } => Vec::new(),
     }
 }
 

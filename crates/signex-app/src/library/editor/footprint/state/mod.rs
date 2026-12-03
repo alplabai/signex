@@ -31,6 +31,7 @@ pub mod context_menu;
 mod courtyard;
 #[cfg(test)]
 mod courtyard_tests;
+pub mod draw_layer;
 mod grid_manager;
 #[cfg(test)]
 mod grid_manager_tests;
@@ -58,7 +59,7 @@ pub use board_backdrop::{BackdropTrack, BoardBackdrop};
 pub use board_checks::{CheckLine, CheckStatus, check_lines, check_lines_against};
 pub use context_menu::{
     FootprintContextAction, FootprintContextMenuState, FootprintContextSubmenu,
-    FootprintContextTarget, PadClipboardOp,
+    FootprintContextTarget, PadClipboardOp, PatternInstance,
 };
 pub use grid_manager::GridManagerView;
 pub use mode::{EditorMode, FpActiveBarMenu, PadStackTab};
@@ -254,6 +255,8 @@ pub struct FootprintEditorState {
     pub selected_layer_graphics: Vec<usize>,
     /// The board layer ids whose `layer_graphics` the canvas hides (#3133).
     pub hidden_layer_ids: Vec<String>,
+    /// The board layer the drawing tools draw on (#3205).
+    pub draw_layer: signex_types::pcb_layer::PcbLayer,
     /// v0.18.20 — Altium-style guide lines.
     pub guides: Vec<Guide>,
     /// v0.18.21 — Altium-style grid table.
@@ -273,6 +276,9 @@ pub struct FootprintEditorState {
     pub selection_mode_2d: FpSelectionMode,
     /// v0.18.13 — active sub-tab in the Snap Options section.
     pub snap_subtab: SnapSubTab,
+    /// The Properties page picked for this editor tab; `None` until one is
+    /// (the page then follows the editor mode).
+    pub props_page: Option<crate::panels::FootprintPropsPage>,
     /// v0.18.13 — Snapping 3-state.
     pub snapping_mode: SnappingMode,
     /// v0.13 — Open active-bar dropdown menu. `None` = no menu open.
@@ -440,6 +446,7 @@ impl FootprintEditorState {
             selected_silk_f: None,
             selected_layer_graphics: Vec::new(),
             hidden_layer_ids: Vec::new(),
+            draw_layer: draw_layer::DEFAULT_DRAW_LAYER,
             guides: Vec::new(),
             grids: vec![GridDef::from_snap_options(&SnapOptions::default())],
             active_grid_idx: 0,
@@ -448,6 +455,7 @@ impl FootprintEditorState {
             selection_filter: SelectionFilter::default(),
             selection_mode_2d: FpSelectionMode::default(),
             snap_subtab: SnapSubTab::default(),
+            props_page: None,
             snapping_mode: SnappingMode::default(),
             active_bar_menu: None,
             pad_stack_tab: PadStackTab::default(),
@@ -613,7 +621,7 @@ impl FootprintEditorState {
     /// pad NOT in `old_links` — one that first appears from the sketch
     /// side (e.g. "Make Pad from Profile", which mints a `PadAttr`-
     /// carrying entity directly on the sketch and only reaches
-    /// `state.pads` after the next bake) — is relinked from the
+    /// `content.pads` after the next bake) — is relinked from the
     /// authoritative source: the sketch entity whose `PadAttr.number`
     /// matches. Without this fallback such a pad stays permanently
     /// `sketch_entity_id: None`, so a Pads-mode move can't mirror into
@@ -733,8 +741,8 @@ mod tests {
 
     /// A pad that first appears from the SKETCH side — "Make Pad from
     /// Profile" mints a centre Point carrying a `PadAttr` directly on the
-    /// sketch, and the pad only reaches `state.pads` after the next
-    /// bake. Its number never existed in the prior `state.pads`, so the
+    /// sketch, and the pad only reaches `content.pads` after the next
+    /// bake. Its number never existed in the prior `content.pads`, so the
     /// number-vs-old-pads relink misses and it would stay permanently
     /// unlinked (`sketch_entity_id: None`). An unlinked pad can't
     /// mirror a move into the sketch, so dragging it in Pads mode leaves
@@ -770,7 +778,7 @@ mod tests {
             ..Pad::default()
         });
 
-        // state.pads is empty — the pad first appears from the sketch.
+        // content.pads is empty — the pad first appears from the sketch.
         let mut s = FootprintEditorState::empty();
         let mut content = crate::library::editor::footprint::state::FootprintContent::empty();
         s.refresh_pads_from_primitive(&mut content, &fp);

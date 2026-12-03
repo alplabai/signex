@@ -24,8 +24,13 @@ pub(crate) enum ContentMode {
     GpuOverlay,
 }
 
-/// The GPU-mounted schematic of one window's `slot`.
-pub(crate) fn view<'a>(slot: &'a CanvasSlot, prefs: CanvasViewPrefs<'a>) -> Element<'a, Message> {
+/// The GPU-mounted schematic of one window's `slot`, with the extension
+/// `marks` on its overlay.
+pub(crate) fn view<'a>(
+    slot: &'a CanvasSlot,
+    prefs: CanvasViewPrefs<'a>,
+    marks: Option<crate::canvas_marks::MarkLayer>,
+) -> Element<'a, Message> {
     stack![
         canvas(SchematicBackdrop::new(slot, prefs))
             .width(Length::Fill)
@@ -37,9 +42,13 @@ pub(crate) fn view<'a>(slot: &'a CanvasSlot, prefs: CanvasViewPrefs<'a>) -> Elem
         shader(SchematicDragShaderProgram::new(slot, prefs))
             .width(Length::Fill)
             .height(Length::Fill),
-        canvas(SchematicCanvas::new(slot, prefs).gpu_overlay())
-            .width(Length::Fill)
-            .height(Length::Fill),
+        canvas(
+            SchematicCanvas::new(slot, prefs)
+                .gpu_overlay()
+                .with_marks(marks)
+        )
+        .width(Length::Fill)
+        .height(Length::Fill),
     ]
     .boxed()
 }

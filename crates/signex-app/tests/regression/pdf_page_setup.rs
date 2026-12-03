@@ -45,6 +45,7 @@ fn app_with_sheet(paper: &str) -> Signex {
         page: Default::default(),
         unknown: Default::default(),
         font_family: None,
+        typst_release: None,
     };
     let path = PathBuf::from("page-setup.snxsch");
     let engine = signex_engine::Engine::new(sheet).expect("engine");
@@ -778,6 +779,7 @@ fn closing_the_project_forgets_its_documents_page_setup() {
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            extensions: Default::default(),
             lib_symbols: Default::default(),
             requirements: Default::default(),
             parameters: Default::default(),

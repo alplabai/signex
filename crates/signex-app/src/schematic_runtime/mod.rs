@@ -25,8 +25,12 @@ mod bezier;
 mod cache_copy;
 mod dimension;
 mod directives;
+pub use directives::DirectiveNets;
 mod drawings;
 pub(crate) use drawings::annotation_aabb;
+mod focus;
+use focus::focus_color;
+pub use focus::{FOCUS_DIM_ALPHA, FocusSet};
 pub(crate) mod drawn_value;
 mod harness;
 pub mod hit_index;
@@ -128,6 +132,9 @@ pub struct SchematicRenderCache {
     /// Engine `revision()` the snapshot was last brought level with; `0`
     /// when unknown, which never matches a real revision.
     revision: u64,
+    /// The nets the sheet's Tag pairs sit on, worked out once per revision
+    /// here so no scene build runs a netlist (#3397).
+    directive_nets: DirectiveNets,
 }
 
 impl SchematicRenderCache {
@@ -148,6 +155,7 @@ impl SchematicRenderCache {
             sheet: Some(sheet.clone()),
             preview: None,
             revision,
+            directive_nets: signex_net::pair_tag_nets(sheet),
         }
     }
 
@@ -178,6 +186,13 @@ impl SchematicRenderCache {
             _ => self.sheet = Some(sheet.clone()),
         }
         self.revision = revision;
+        self.directive_nets = signex_net::pair_tag_nets(sheet);
+    }
+
+    /// The nets the sheet's Tag pairs sit on, by directive uuid.
+    #[must_use]
+    pub fn directive_nets(&self) -> &DirectiveNets {
+        &self.directive_nets
     }
 
     pub fn snapshot(&self) -> &SchematicSheet {
@@ -339,6 +354,9 @@ pub struct SceneOverrides<'a> {
     /// [`crate::canvas::GraphiteCanvasInk::variant_value`]; `None` draws it
     /// in the value colour.
     pub variant_value_ink: Option<Color>,
+    /// The nets the sheet's Tag pairs sit on (#3397), from
+    /// [`SchematicRenderCache::directive_nets`]; `None` names no half.
+    pub directive_nets: Option<&'a DirectiveNets>,
 }
 
 pub fn render_schematic(
@@ -347,7 +365,7 @@ pub fn render_schematic(
     transform: &ScreenTransform,
     colors: &CanvasColors,
     bounds: Rectangle,
-    focus_set: Option<&HashSet<uuid::Uuid>>,
+    focus_set: Option<&FocusSet>,
     overrides: SceneOverrides<'_>,
 ) {
     render_schematic_with_renderer(
@@ -367,7 +385,7 @@ fn render_schematic_with_renderer(
     transform: &ScreenTransform,
     colors: &CanvasColors,
     bounds: Rectangle,
-    focus_set: Option<&HashSet<uuid::Uuid>>,
+    focus_set: Option<&FocusSet>,
     overrides: SceneOverrides<'_>,
 ) {
     if let Some(scene) =
@@ -384,7 +402,7 @@ pub fn build_schematic_scene(
     transform: &ScreenTransform,
     colors: &CanvasColors,
     bounds: Rectangle,
-    focus_set: Option<&HashSet<uuid::Uuid>>,
+    focus_set: Option<&FocusSet>,
     overrides: SceneOverrides<'_>,
 ) -> Option<Scene> {
     let renderer_snapshot =
@@ -393,6 +411,7 @@ pub fn build_schematic_scene(
         && renderer_snapshot.junctions.is_empty()
         && renderer_snapshot.arcs.is_empty()
         && renderer_snapshot.polygons.is_empty()
+        && renderer_snapshot.top_polygons.is_empty()
         && renderer_snapshot.drawings.is_empty()
         && renderer_snapshot.drawings_front.is_empty()
         && renderer_snapshot.labels.is_empty()
@@ -770,7 +789,7 @@ fn collect_item_bounds_with(
             ),
         });
     }
-    directives::push_item_bounds(snapshot, &mut out);
+    directives::push_item_bounds(snapshot, widths.directive_nets, &mut out);
     harness::push_item_bounds(snapshot, &mut out);
     out
 }
@@ -1048,18 +1067,6 @@ fn to_iced(color: &ThemeColor) -> Color {
     Color::from_rgba8(color.r, color.g, color.b, color.a as f32 / 255.0)
 }
 
-fn focus_color(base: Color, focus_set: Option<&HashSet<uuid::Uuid>>, uuid: uuid::Uuid) -> Color {
-    if let Some(set) = focus_set
-        && !set.contains(&uuid)
-    {
-        return Color {
-            a: (base.a * 0.26).clamp(0.0, 1.0),
-            ..base
-        };
-    }
-    base
-}
-
 fn line_visible(p0: iced::Point, p1: iced::Point, bounds: Rectangle) -> bool {
     let min_x = p0.x.min(p1.x);
     let max_x = p0.x.max(p1.x);
@@ -1140,6 +1147,8 @@ mod defaults_tests;
 mod directives_tests;
 #[cfg(test)]
 mod drawings_tests;
+#[cfg(test)]
+mod focus_dim_tests;
 #[cfg(test)]
 mod font_geometry_tests;
 #[cfg(test)]

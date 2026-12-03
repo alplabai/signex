@@ -4,7 +4,8 @@
 
 use super::{CommandArgs, CommandOutcome};
 use crate::app::Signex;
-use crate::keymap::{AppCommandId, OperandKind, metadata_for_str};
+use crate::command::catalog::{OperandKind, metadata_for_str};
+use crate::keymap::AppCommandId;
 
 fn command() -> AppCommandId {
     AppCommandId::new("toggle_live_erc").expect("a catalog id")

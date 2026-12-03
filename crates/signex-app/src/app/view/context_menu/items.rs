@@ -13,7 +13,7 @@
 
 use super::*;
 
-use crate::keymap::CatalogTextExt;
+use crate::command::catalog::CatalogTextExt;
 use iced::widget::svg::Handle;
 use signex_i18n::menu_ids::{MENU_PLANNED_BADGE, MENU_PLANNED_TOOLTIP};
 use signex_i18n::{I18n, MessageId};
@@ -76,7 +76,7 @@ pub(super) fn dd_disabled(
 /// Catalog menu text for `command_id`. An id missing from the catalog shows
 /// the bare id, which the catalog-agreement test turns into a failure.
 pub(super) fn command_text(i18n: &I18n, command_id: &str) -> String {
-    crate::keymap::metadata_for_str(command_id)
+    crate::command::catalog::metadata_for_str(command_id)
         .map_or_else(|| command_id.to_string(), |meta| meta.menu_label_in(i18n))
 }
 

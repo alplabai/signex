@@ -39,6 +39,7 @@ fn pin(number: &str, unit: u32, body_style: u32) -> LibPin {
         pin: Pin {
             direction: PinDirection::Passive,
             shape_style: PinShapeStyle::Plain,
+            inside_mark: None,
             position: Point::new(0.0, number.parse::<f64>().unwrap_or(0.0) * 2.54),
             rotation: 0.0,
             length: 2.54,
@@ -745,7 +746,14 @@ fn a_remapped_pin_shows_in_the_pin_table_and_change_carries_its_wire() {
     assert!(change.pin_map.is_none(), "mapped by number until an edit");
     assert_eq!(mapped(change), [("1", Some("1")), ("2", Some("2"))]);
     assert_eq!(change.pins[0].net, None, "nothing is on pin 1");
-    assert_eq!(change.pins[1].net, Some(String::new()), "an unnamed net");
+    assert!(change.pins[1].unnamed, "an unnamed net");
+    assert!(
+        change.pins[1]
+            .net
+            .as_deref()
+            .is_some_and(|n| n.starts_with("N$")),
+        "named as the netlist names it"
+    );
     assert_eq!(change.pin_choices.len(), 2);
 
     remap(&mut app, "2", Some("1"));

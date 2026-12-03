@@ -2,10 +2,11 @@
 #
 # Engine id-minting ratchet (#2429, ADR-0006): the engine is deterministic, so
 # a new object id comes from the caller (`signex_types::object_id::IdSource`),
-# never from `Uuid::now_v7` / `Uuid::new_v4` inside crates/signex-engine/src.
-# The sites not moved yet are listed in scripts/engine-ids-allowlist.txt as
-# `<path under src>:<enclosing fn> <uses>`. The gate fails on a hit that is
-# not listed and on a listed entry with no hit left, so the list only shrinks.
+# never from a minting call (see `minting_fns`) inside crates/signex-engine/src.
+# Sites still minting are listed in scripts/engine-ids-allowlist.txt as
+# `<path under src>:<enclosing fn> <uses>`; since #2429 part 2 the only one is
+# the engine's v7 stand-in source. The gate fails on a hit that is not listed
+# and on a listed entry with no hit left, so the list only shrinks.
 #
 # A listed fn is a minting helper: every other fn that calls it (or passes it
 # as a fn pointer) mints through it. `<uses>` is how many times the engine's
@@ -15,12 +16,15 @@
 # A missing `<uses>` is 0.
 #
 # Test code is skipped: files named `tests.rs`, `*_tests.rs`, `test_support.rs`
-# and everything from a trailing `#[cfg(test)] mod <name> {` to EOF (the
-# cutoff check_file_size.sh uses). Comment-only lines are skipped.
-# Blind spots: a renamed import (`use uuid::Uuid as Id`, `use x::helper as y`),
-# a mid-file test module, a hit whose enclosing `fn` line is a multi-line
-# signature split before the name, and a caller of a caller of a helper (one
-# level is counted).
+# and every inline `#[cfg(test)] mod <name> { ... }` at column 0, wherever it
+# sits in the file. Comment-only lines are skipped, also when naming the
+# enclosing `fn`.
+# Blind spots: a renamed import (`use uuid::Uuid as Id`, `use x::helper as y`,
+# `use ...::UuidV7Ids as V`), another `IdSource` impl that mints,
+# a signex-types constructor not named in `minting_fns`, a random source other
+# than `rand` feeding `Uuid::from_*`, a hit whose enclosing `fn` line is a
+# multi-line signature split before the name, a `fn` named in a trailing
+# comment, and a caller of a caller of a helper (one level is counted).
 #
 # Usage: scripts/check_engine_ids.sh   (ENGINE_IDS_ROOT overrides the tree,
 # for scripts/test_check_engine_ids.sh)
@@ -50,22 +54,42 @@ list_files() {
     | sort
 }
 
+# The awk that skips an inline test module: from a column-0 `#[cfg(test)]`
+# followed by `mod <name> {` to the module's closing `}` at column 0 (rustfmt
+# puts it there; fmt is a required gate). Code after the module is scanned.
+TEST_MOD_AWK='
+  in_test { if ($0 ~ /^\}/) in_test = 0; next }
+  /^#\[cfg\(test\)\][[:space:]]*$/ { pending = 1; next }
+  pending {
+    pending = 0
+    if ($0 ~ /^(pub(\([^)]*\))?[[:space:]]+)?mod[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]*\{[[:space:]]*$/) { in_test = 1; next }
+  }
+'
+
 # Prints `<fn name>` once per minting call in the production part of `$1`.
+# Minting: a time-based or random `Uuid` constructor, the uuid `Builder`, a
+# `Uuid::from_*` fed by `rand`, the signex-types constructors that mint
+# their own id (`Label::new`, `DocumentId::new`, the sketch ids), and any use
+# of the production source `UuidV7Ids` outside a `use` item.
 minting_fns() {
-  awk '
-    /^#\[cfg\(test\)\][[:space:]]*$/ { pending = NR; next }
-    pending {
-      if ($0 ~ /^[[:space:]]*(pub(\([^)]*\))?[[:space:]]+)?mod[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]*\{[[:space:]]*$/) exit
-      pending = 0
-    }
+  awk "$TEST_MOD_AWK"'
+    /^[[:space:]]*\/\// { next }
     {
+      # A `use` item, one line or wrapped by rustfmt up to its `;`.
+      is_use = in_use || ($0 ~ /^[[:space:]]*(pub(\([^)]*\))?[[:space:]]+)?use[[:space:]]/)
+      if (is_use) in_use = ($0 !~ /;/)
       if (match($0, /(^|[^A-Za-z0-9_])fn[[:space:]]+[A-Za-z_][A-Za-z0-9_]*/)) {
         name = substr($0, RSTART, RLENGTH)
         sub(/^.*fn[[:space:]]+/, "", name)
         current = name
       }
-      if ($0 ~ /^[[:space:]]*\/\//) next
-      if ($0 ~ /Uuid::(now_v7|new_v4)/) print (current == "" ? "<top level>" : current)
+      if ($0 ~ /Uuid::(now_v[0-9]|new_v[14678])/ \
+          || $0 ~ /uuid::Builder|Builder::from_(random_bytes|[a-z_]*timestamp)/ \
+          || ($0 ~ /Uuid::from_/ && $0 ~ /rand/) \
+          || $0 ~ /(^|[^A-Za-z0-9_])(Label|DocumentId|SketchEntityId|ConstraintId|PlaneId|ArrayId)::new[[:space:]]*\(/ \
+          || ($0 ~ /(^|[^A-Za-z0-9_])UuidV7Ids([^A-Za-z0-9_]|$)/ && !is_use)) {
+        print (current == "" ? "<top level>" : current)
+      }
     }
   ' "$1"
 }
@@ -97,13 +121,8 @@ name_uses() {
       while ((getline f < list) > 0) ARGV[ARGC++] = f
       close(list)
     }
-    FNR == 1 { skip = 0; pending = 0 }
-    skip { next }
-    /^#\[cfg\(test\)\][[:space:]]*$/ { pending = FNR; next }
-    pending {
-      if ($0 ~ /^[[:space:]]*(pub(\([^)]*\))?[[:space:]]+)?mod[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]*\{[[:space:]]*$/) { skip = 1; next }
-      pending = 0
-    }
+    FNR == 1 { in_test = 0; pending = 0 }
+  '"$TEST_MOD_AWK"'
     {
       if ($0 ~ /^[[:space:]]*\/\//) next
       for (i = 1; i <= count; i++) {

@@ -57,6 +57,9 @@ pub(super) struct RunJob {
     /// The inputs the questions were answered for; the run starts only if
     /// the project on disk still has them (`None`: not read yet).
     pub checked: Option<RunInputs>,
+    /// The project folder of a run while an agent is served (#3080): only
+    /// cells of a file whose place resolves inside it run.
+    pub confine: Option<PathBuf>,
 }
 
 /// What a run gave.
@@ -106,6 +109,7 @@ impl RunJob {
                 changed,
             };
         }
+        let cells = self.cells_inside();
         // Only results the app wrote, with these helpers (Caner, 2026-11-28).
         let mut cache = on_disk.cache;
         let policy = SandboxPolicy::new(&self.project_dir.to_string_lossy());
@@ -121,7 +125,7 @@ impl RunJob {
             RuntimeState::Unknown | RuntimeState::Checking | RuntimeState::Missing(_) => &NoRuntime,
         };
         let context = RunContext {
-            cells: &self.cells,
+            cells: &cells,
             design: &values,
             runner,
             policy: &policy,
@@ -143,6 +147,25 @@ impl RunJob {
             worker_problem,
             changed: None,
         }
+    }
+
+    /// Blocking: the cells this run may run. With `confine`, a cell of a
+    /// chapter the person's read took through a link out of the project
+    /// (or that is gone now) is left out, as the confined compile leaves
+    /// the chapter out (#3080).
+    pub(super) fn cells_inside(&self) -> Vec<PythonCell> {
+        let Some(dir) = &self.confine else {
+            return self.cells.clone();
+        };
+        let folder = self.project_dir.join(signex_notebook::NOTEBOOK_DIR);
+        let main = signex_notebook::DEFAULT_NOTEBOOK_FILE;
+        self.cells
+            .iter()
+            .filter(|cell| {
+                crate::app::notebook_project::held_inside(dir, &folder, main, &cell.file).is_ok()
+            })
+            .cloned()
+            .collect()
     }
 }
 

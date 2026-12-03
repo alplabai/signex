@@ -22,6 +22,7 @@ pub(super) const QUERY: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "document_info",
+        path_keys: super::path_keys::DOCUMENT_INFO,
         category: "file",
         label: command_ids::CMD_DOCUMENT_INFO,
         menu_label: None,
@@ -33,6 +34,7 @@ pub(super) const QUERY: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "list_documents",
+        path_keys: super::path_keys::DOCUMENT_LIST,
         category: "file",
         label: command_ids::CMD_LIST_DOCUMENTS,
         menu_label: None,
@@ -44,6 +46,7 @@ pub(super) const QUERY: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "read_document",
+        path_keys: super::path_keys::READ_DOCUMENT,
         category: "file",
         label: command_ids::CMD_READ_DOCUMENT,
         menu_label: None,
@@ -51,6 +54,19 @@ pub(super) const QUERY: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: operands::READ_DOCUMENT,
+        ..CommandMetadata::DEFAULT
+    },
+    // #3075: a sheet or a board drawn to a PNG in the temporary folder; it
+    // changes no document and answers with the file and the view bounds.
+    CommandMetadata {
+        id: "render_view",
+        category: "view",
+        label: command_ids::CMD_RENDER_VIEW,
+        menu_label: None,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::NONE,
+        operands: operands::RENDER_VIEW,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -103,6 +119,18 @@ pub(super) const QUERY: &[CommandMetadata] = &[
         operands: operands::DOCUMENT,
         ..CommandMetadata::DEFAULT
     },
+    // #3067: who made each applied undo step of a document.
+    CommandMetadata {
+        id: "query_provenance",
+        category: "file",
+        label: command_ids::CMD_QUERY_PROVENANCE,
+        menu_label: None,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::NONE,
+        operands: operands::QUERY_PROVENANCE,
+        ..CommandMetadata::DEFAULT
+    },
     // #2944: the rows of an open library as the app holds them; reads no
     // file and reaches no library server, so it does not need the network.
     CommandMetadata {
@@ -118,6 +146,7 @@ pub(super) const QUERY: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "resolve",
+        path_keys: super::path_keys::RESOLVE,
         category: "file",
         label: command_ids::CMD_RESOLVE,
         menu_label: None,
@@ -142,6 +171,7 @@ pub(super) const QUERY: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "apply_edits",
+        path_keys: super::path_keys::SHEETS,
         category: "edit",
         label: command_ids::CMD_APPLY_EDITS,
         menu_label: None,

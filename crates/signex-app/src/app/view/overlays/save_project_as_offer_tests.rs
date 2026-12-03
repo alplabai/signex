@@ -12,7 +12,7 @@ fn guarded(mut layers: Vec<Element<'_, Message>>) -> Element<'_, Message> {
     super::scroll_guard(layers.pop().expect("one layer"))
 }
 
-/// The workspace project, read as `snxprj/1.5`, after the Save of its
+/// The workspace project, read as `snxprj/1.7`, after the Save of its
 /// unsaved settings was refused. A Save of a project with nothing unsaved
 /// writes nothing and is never refused, so the settings are marked unsaved.
 fn refused_app() -> (Signex, crate::app::ProjectId) {
@@ -20,7 +20,7 @@ fn refused_app() -> (Signex, crate::app::ProjectId) {
     app.ui_state.first_run_tour_open = false;
     app.ui_state.window_size = (WINDOW.width, WINDOW.height);
     let project = &mut app.document_state.projects[0];
-    project.data.unknown.newer_minor_source = Some("snxprj/1.5".into());
+    project.data.unknown.newer_minor_source = Some("snxprj/1.7".into());
     let (id, path) = (project.id, project.path.clone());
     app.document_state.mark_document_dirty(&path);
     let Err(error) = app.begin_project_save(id) else {
@@ -65,7 +65,7 @@ fn the_dialog_paints_the_copy_path_and_the_read_only_note() {
     assert!(
         plain
             .iter()
-            .any(|t| t.contains("'ProjectA' was written by a newer") && t.contains("snxprj/1.5")),
+            .any(|t| t.contains("'ProjectA' was written by a newer") && t.contains("snxprj/1.7")),
         "{plain:#?}"
     );
     assert!(

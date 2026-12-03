@@ -40,7 +40,9 @@ pub(crate) struct SceneInputs {
     offset: (f32, f32),
     viewport: iced::Size,
     colors: CanvasColors,
-    focus: Option<HashSet<uuid::Uuid>>,
+    /// What stays bright and how faint the rest is: a new dim amount
+    /// rebuilds too (#3217).
+    focus: Option<FocusSet>,
     styling: Option<wire_style::OwnedWireStyling>,
     designators: Option<HashMap<uuid::Uuid, String>>,
     defaults: signex_types::schematic::SchematicDefaults,
@@ -51,6 +53,8 @@ pub(crate) struct SceneInputs {
     not_fitted_style: signex_types::schematic::NotFittedStyle,
     variant_values: Option<signex_output::DrawnValueMap>,
     variant_value_ink: Option<Color>,
+    /// The nets a pair's Tag is named from (#3397).
+    directive_nets: Option<super::DirectiveNets>,
 }
 
 struct Entry {
@@ -98,7 +102,7 @@ impl ContentSceneCache {
         transform: &ScreenTransform,
         colors: &CanvasColors,
         bounds: Rectangle,
-        focus_set: Option<&HashSet<uuid::Uuid>>,
+        focus_set: Option<&FocusSet>,
         overrides: SceneOverrides<'_>,
     ) -> Option<&Arc<Scene>> {
         self.scene_for_with(
@@ -119,7 +123,7 @@ impl ContentSceneCache {
         transform: &ScreenTransform,
         colors: &CanvasColors,
         bounds: Rectangle,
-        focus_set: Option<&HashSet<uuid::Uuid>>,
+        focus_set: Option<&FocusSet>,
         overrides: SceneOverrides<'_>,
     ) -> Option<u64> {
         let _ = self.scene_for(sheet, transform, colors, bounds, focus_set, overrides);
@@ -134,7 +138,7 @@ impl ContentSceneCache {
         transform: &ScreenTransform,
         colors: &CanvasColors,
         bounds: Rectangle,
-        focus_set: Option<&HashSet<uuid::Uuid>>,
+        focus_set: Option<&FocusSet>,
         overrides: SceneOverrides<'_>,
     ) -> Option<&Arc<Scene>> {
         let reusable = self.entry.as_ref().is_some_and(|entry| {
@@ -189,7 +193,7 @@ impl SceneInputs {
         transform: &ScreenTransform,
         colors: &CanvasColors,
         viewport: iced::Size,
-        focus_set: Option<&HashSet<uuid::Uuid>>,
+        focus_set: Option<&FocusSet>,
         overrides: SceneOverrides<'_>,
     ) -> Self {
         Self {
@@ -208,6 +212,7 @@ impl SceneInputs {
             not_fitted_style: overrides.not_fitted_style,
             variant_values: overrides.variant_values.cloned(),
             variant_value_ink: overrides.variant_value_ink,
+            directive_nets: overrides.directive_nets.cloned(),
         }
     }
 
@@ -217,7 +222,7 @@ impl SceneInputs {
         transform: &ScreenTransform,
         colors: &CanvasColors,
         viewport: iced::Size,
-        focus_set: Option<&HashSet<uuid::Uuid>>,
+        focus_set: Option<&FocusSet>,
         overrides: SceneOverrides<'_>,
     ) -> bool {
         (self.scale - transform.scale).abs() < 0.0001
@@ -234,6 +239,7 @@ impl SceneInputs {
             && self.not_fitted_style == overrides.not_fitted_style
             && self.variant_values.as_ref() == overrides.variant_values
             && self.variant_value_ink == overrides.variant_value_ink
+            && self.directive_nets.as_ref() == overrides.directive_nets
     }
 
     /// Like [`Self::fits`] but a pan of a pixel does not fit: for geometry
@@ -243,7 +249,7 @@ impl SceneInputs {
         transform: &ScreenTransform,
         colors: &CanvasColors,
         viewport: iced::Size,
-        focus_set: Option<&HashSet<uuid::Uuid>>,
+        focus_set: Option<&FocusSet>,
         overrides: SceneOverrides<'_>,
     ) -> bool {
         self.same_but_pan(transform, colors, viewport, focus_set, overrides)
@@ -256,7 +262,7 @@ impl SceneInputs {
         transform: &ScreenTransform,
         colors: &CanvasColors,
         viewport: iced::Size,
-        focus_set: Option<&HashSet<uuid::Uuid>>,
+        focus_set: Option<&FocusSet>,
         overrides: SceneOverrides<'_>,
     ) -> bool {
         if !self.same_but_pan(transform, colors, viewport, focus_set, overrides) {

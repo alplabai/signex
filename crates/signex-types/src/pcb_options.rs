@@ -12,6 +12,7 @@ use crate::pcb::Point;
 use crate::pcb_layer::PcbLayer;
 use crate::pcb_layout_plan::LayoutPlan;
 pub use crate::pcb_origin::BoardOrigin;
+use crate::pcb_pad_mask::MaskExpansionRule;
 use crate::pcb_teardrop_rule::TeardropRule;
 use crate::theme::Color;
 
@@ -82,6 +83,10 @@ pub struct BoardOptions {
     /// `[board_options.layout_plan]` (`snxpcb/1.12`) when it sets anything.
     #[serde(default, skip_serializing_if = "LayoutPlan::is_empty")]
     pub layout_plan: LayoutPlan,
+    /// The pad solder mask and paste expansion rule (#3228). Saved as
+    /// `[board_options.mask_expansion]` (`snxpcb/1.17`) when not none.
+    #[serde(default, skip_serializing_if = "MaskExpansionRule::is_default")]
+    pub mask_expansion: MaskExpansionRule,
 }
 
 /// A colour the user gave one board layer: the canvas, the layer tabs and

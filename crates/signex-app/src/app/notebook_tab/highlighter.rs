@@ -19,6 +19,9 @@ pub(crate) struct Paints {
     pub found: Arc<[FindMatch]>,
     /// The index in `found` of the match selected in the editor.
     pub current: Option<usize>,
+    /// The body line of each line the editor shows, while a section is
+    /// folded (#3213); `None`: the editor shows every line.
+    pub lines: Option<Arc<[usize]>>,
 }
 
 impl Paints {
@@ -27,11 +30,24 @@ impl Paints {
             highlights,
             found: find.map_or_else(|| Arc::from([]), |find| find.matches.clone()),
             current: find.and_then(|find| find.current),
+            lines: None,
         }
     }
 
-    /// The paint of every span of 0-based line `line`.
-    fn line(&self, line: usize) -> Vec<(Range<usize>, Paint)> {
+    /// The same paints for an editor that shows the body lines `lines`.
+    pub fn shown(self, lines: Option<Arc<[usize]>>) -> Self {
+        Paints { lines, ..self }
+    }
+
+    /// The paint of every span of 0-based shown line `shown`.
+    fn line(&self, shown: usize) -> Vec<(Range<usize>, Paint)> {
+        let line = match &self.lines {
+            Some(lines) => match lines.get(shown) {
+                Some(line) => *line,
+                None => return Vec::new(),
+            },
+            None => shown,
+        };
         let first = self.found.partition_point(|m| m.line < line);
         let found: Vec<(Range<usize>, Paint)> = self.found[first..]
             .iter()
@@ -150,6 +166,19 @@ mod tests {
         assert_eq!(parser.current_line(), 1);
         parser.update(&paints("plain\n"));
         assert_eq!(parser.current_line(), 0);
+    }
+
+    #[test]
+    fn a_folded_editor_paints_each_shown_line_as_its_body_line() {
+        // Body line 1 is folded away: shown line 1 is body line 2.
+        let shown = paints("= A\nplain\n$ x $\n").shown(Some(Arc::from([0, 2, 3])));
+        let mut parser = NotebookHighlighter::new(&shown);
+        let first: Vec<Paint> = parser.parse_line("= A").map(|(_, t)| t).collect();
+        assert_eq!(first, [Paint::Typst(Token::Heading)]);
+        let second: Vec<Paint> = parser.parse_line("$ x $").map(|(_, t)| t).collect();
+        assert_eq!(second, [Paint::Typst(Token::Math)]);
+        assert!(parser.parse_line("").next().is_none());
+        assert!(parser.parse_line("").next().is_none(), "past the map");
     }
 
     #[test]

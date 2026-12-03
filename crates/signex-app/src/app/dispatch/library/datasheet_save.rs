@@ -252,6 +252,7 @@ impl Signex {
         let library_path = address.library_path.clone();
         self.refuse_unstorable(&library_path)?;
         self.refuse_while_project_moves(&library_path, "save")?;
+        self.refuse_during_branch_switch(&library_path)?;
         // A rename or delete of the library would be raced by the PDF write
         // (#859).
         self.refuse_while_path_op(&library_path, "saved")?;

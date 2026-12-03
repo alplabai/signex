@@ -10,6 +10,9 @@ repository.workspace = true
 [dependencies]
 pcb-geom = { path = "../pcb-geom" }
 signex-bom = { path = "../signex-bom" }
+# A differential pair drawn as a Tag names its half from the net it sits on
+# (#3397), as the canvas does.
+signex-net = { path = "../signex-net" }
 # Rich text notes (#1114): compiled and drawn as vector paths in the SVG and
 # PDF export, the same paths the canvas draws.
 signex-notebook = { path = "../signex-notebook" }

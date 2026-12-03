@@ -7,8 +7,8 @@
 //!   but `DistributorAdapter` is a sync trait — `std::thread::sleep` is the
 //!   sync equivalent and avoids spinning up a runtime per adapter.)
 //! - Disk cache via `DistributorCache` with 24h TTL (per `DEFAULT_TTL`).
-//! - Live API tests are `#[ignore]`d; offline tests use `wiremock` to
-//!   verify URL shape, headers, and parsing.
+//! - Unit tests run against a fake [`HttpTransport`](crate::HttpTransport) to
+//!   verify URL shape and parsing; the live-server tests are in signex-app.
 //!
 //! `lookup_by_url` recognises `https://www.lcsc.com/product-detail/<slug>.html`
 //! shapes and extracts the slug; the slug is sent verbatim to LCSC's search
@@ -25,6 +25,7 @@ use url::Url;
 use crate::distributor::{
     DistributorAdapter, DistributorError, DistributorPart, DistributorSource,
 };
+use crate::distributor_http::{HttpRequest, SharedTransport};
 use crate::distributors::cache::DistributorCache;
 use crate::param::ParamMap;
 
@@ -36,34 +37,33 @@ const THROTTLE_INTERVAL: Duration = Duration::from_secs(1);
 
 /// LCSC adapter.
 ///
-/// Construct with [`LcscAdapter::new`] for production (default base URL,
-/// blocking reqwest client) or [`LcscAdapter::with_base_url`] for tests
-/// (point at a wiremock server).
+/// Construct with [`LcscAdapter::new`] for production (default base URL) or
+/// [`LcscAdapter::with_base_url`] for tests. Either way the host supplies the
+/// [`HttpTransport`](crate::HttpTransport) that sends the requests.
 pub struct LcscAdapter {
     base_url: String,
     cache: Option<DistributorCache>,
     throttle: Mutex<Option<Instant>>,
-    http: super::http::LazyClient,
+    http: SharedTransport,
 }
 
 impl LcscAdapter {
     /// Production constructor: default base URL, optional disk cache.
-    pub fn new(cache: Option<DistributorCache>) -> Self {
-        Self {
-            base_url: LCSC_DEFAULT_BASE.into(),
-            cache,
-            throttle: Mutex::new(None),
-            http: super::http::LazyClient::standard(),
-        }
+    pub fn new(cache: Option<DistributorCache>, http: SharedTransport) -> Self {
+        Self::with_base_url(LCSC_DEFAULT_BASE, cache, http)
     }
 
-    /// Test constructor: override the base URL (e.g. wiremock).
-    pub fn with_base_url(base_url: impl Into<String>, cache: Option<DistributorCache>) -> Self {
+    /// Test constructor: override the base URL.
+    pub fn with_base_url(
+        base_url: impl Into<String>,
+        cache: Option<DistributorCache>,
+        http: SharedTransport,
+    ) -> Self {
         Self {
             base_url: base_url.into(),
             cache,
             throttle: Mutex::new(None),
-            http: super::http::LazyClient::standard(),
+            http,
         }
     }
 
@@ -79,17 +79,8 @@ impl LcscAdapter {
         url: &str,
     ) -> Result<T, DistributorError> {
         self.polite_wait();
-        // Blocking HTTP in a domain crate: allowlisted in
-        // scripts/domain-io-allowlist.txt until it moves behind a port (#3220).
-        let resp = self
-            .http
-            .get()?
-            .get(url)
-            .send()
-            .map_err(|e| DistributorError::Network(e.to_string()))?;
-        let resp = super::http::check_response(resp, None)?;
-        resp.json::<T>()
-            .map_err(|e| DistributorError::Backend(format!("decode: {e}")))
+        let resp = super::http::send_checked(self.http.as_ref(), &HttpRequest::get(url), None)?;
+        super::http::decode_json(&resp)
     }
 
     fn search_by_keyword(&self, mpn: &str) -> Result<Vec<DistributorPart>, DistributorError> {
@@ -252,10 +243,111 @@ impl LcscSearchResponse {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::distributor_http::{HttpError, HttpMethod, HttpResponse};
+    use crate::distributors::http::fake::FakeTransport;
+
+    fn adapter_on(fake: &std::sync::Arc<FakeTransport>) -> LcscAdapter {
+        LcscAdapter::with_base_url("http://unused.invalid/list", None, fake.clone())
+    }
+
+    /// An adapter whose port has no reply: a call that reaches it fails.
+    fn offline_adapter() -> LcscAdapter {
+        adapter_on(&FakeTransport::replying(vec![]))
+    }
+
+    fn one_hit() -> serde_json::Value {
+        serde_json::json!({ "result": { "productList": [{
+            "productCode": "C17414",
+            "productModel": "RC0805FR-0710KL",
+            "brandNameEn": "YAGEO",
+            "stockNumber": 9,
+            "encapStandard": "0805"
+        }] } })
+    }
+
+    #[test]
+    fn a_search_gets_the_encoded_keyword_and_parses_the_hit() {
+        let fake = FakeTransport::json(200, one_hit());
+        let parts = adapter_on(&fake).lookup_by_mpn("RC 0805/FR").unwrap();
+        let sent = fake.requests();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].method, HttpMethod::Get);
+        assert_eq!(
+            sent[0].url,
+            "http://unused.invalid/list?keyword=RC%200805%2FFR"
+        );
+        assert!(sent[0].body.is_none());
+        assert!(sent[0].follow_redirects);
+        assert_eq!(parts.len(), 1);
+        assert_eq!(parts[0].mpn, "RC0805FR-0710KL");
+        assert_eq!(parts[0].manufacturer, "YAGEO");
+        assert_eq!(parts[0].stock, Some(9));
+        assert_eq!(parts[0].footprint_hint.as_deref(), Some("0805"));
+        assert_eq!(
+            parts[0].extra.get("lcsc_product_code").map(String::as_str),
+            Some("C17414")
+        );
+    }
+
+    #[test]
+    fn a_url_lookup_searches_by_the_code_in_the_url() {
+        let fake = FakeTransport::json(200, one_hit());
+        let url = Url::parse("https://www.lcsc.com/product-detail/Resistors_YAGEO-X_C17414.html")
+            .unwrap();
+        let part = adapter_on(&fake).lookup_by_url(&url).unwrap().unwrap();
+        assert_eq!(part.mpn, "RC0805FR-0710KL");
+        assert_eq!(
+            fake.requests()[0].url,
+            "http://unused.invalid/list?keyword=C17414"
+        );
+    }
+
+    #[test]
+    fn statuses_map_onto_distributor_errors() {
+        let reply = |status, retry: Option<&str>| {
+            let mut r = HttpResponse::new(status, "");
+            if let Some(v) = retry {
+                r = r.with_header("Retry-After", v);
+            }
+            adapter_on(&FakeTransport::replying(vec![Ok(r)]))
+                .lookup_by_mpn("X")
+                .unwrap_err()
+        };
+        assert!(matches!(
+            reply(429, Some("42")),
+            DistributorError::RateLimited {
+                retry_after_seconds: 42
+            }
+        ));
+        assert!(matches!(reply(404, None), DistributorError::NotFound));
+        assert!(
+            matches!(&reply(503, None), DistributorError::Backend(m) if m == "HTTP 503 Service Unavailable")
+        );
+    }
+
+    #[test]
+    fn a_transport_failure_is_a_network_error_and_a_bad_body_a_decode_error() {
+        let down = FakeTransport::replying(vec![Err(HttpError::Network("timed out".into()))]);
+        assert!(matches!(
+            adapter_on(&down).lookup_by_mpn("X").unwrap_err(),
+            DistributorError::Network(m) if m == "timed out"
+        ));
+        let junk = FakeTransport::replying(vec![Ok(HttpResponse::new(200, "<html>"))]);
+        assert!(matches!(
+            adapter_on(&junk).lookup_by_mpn("X").unwrap_err(),
+            DistributorError::Backend(m) if m.starts_with("decode: ")
+        ));
+    }
+
+    #[test]
+    fn an_empty_product_list_is_no_parts() {
+        let fake = FakeTransport::json(200, serde_json::json!({ "result": { "productList": [] } }));
+        assert!(adapter_on(&fake).lookup_by_mpn("X").unwrap().is_empty());
+    }
 
     #[test]
     fn polite_wait_blocks_until_one_second_passed() {
-        let adapter = LcscAdapter::with_base_url("http://unused.invalid", None);
+        let adapter = offline_adapter();
         let t0 = Instant::now();
         adapter.polite_wait();
         // First call should be instant (no prior call).
@@ -272,7 +364,7 @@ mod tests {
 
     #[test]
     fn lookup_by_url_extracts_lcsc_token() {
-        let adapter = LcscAdapter::with_base_url("http://unused.invalid", None);
+        let adapter = offline_adapter();
         // Non-LCSC host → None, no network.
         let url = Url::parse("https://example.com/product-detail/foo_C123.html").unwrap();
         assert!(adapter.lookup_by_url(&url).unwrap().is_none());
@@ -287,16 +379,18 @@ mod tests {
 
     #[test]
     fn name_and_source_are_stable() {
-        let a = LcscAdapter::with_base_url("http://unused.invalid", None);
+        let a = offline_adapter();
         assert_eq!(a.name(), "LCSC");
         assert_eq!(a.source(), DistributorSource::Lcsc);
     }
 
     #[test]
     fn lookup_by_url_rejects_lookalike_host_offline() {
-        // Dot-anchored host check returns before any network call.
-        let a = LcscAdapter::with_base_url("http://unused.invalid", None);
+        // Dot-anchored host check returns before any request is built.
+        let fake = FakeTransport::replying(vec![]);
+        let a = adapter_on(&fake);
         let url = Url::parse("https://evillcsc.com/product-detail/X_C17414.html").unwrap();
         assert!(a.lookup_by_url(&url).unwrap().is_none());
+        assert!(fake.requests().is_empty());
     }
 }

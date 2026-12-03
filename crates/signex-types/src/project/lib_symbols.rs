@@ -123,6 +123,12 @@ impl ProjectLibSymbols {
             .any(crate::schematic::LibGraphic::is_explicitly_unfilled)
     }
 
+    /// A held body has a pin with a second inside-edge mark (#3229), which a
+    /// build that reads up to `snxprj/1.4` would drop on save.
+    pub fn has_pin_inside_marks(&self) -> bool {
+        self.bodies.values().any(LibSymbol::has_pin_inside_marks)
+    }
+
     /// The body held under `body_ref`.
     pub fn get(&self, body_ref: &str) -> Option<&LibSymbol> {
         self.bodies.get(body_ref)

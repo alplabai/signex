@@ -18,6 +18,7 @@ use signex_i18n::{MessageId, ids, t};
 use signex_types::format::{mm_as_stored_nm, pcb_layer_token};
 use signex_types::pcb::{PadShape, PcbBoard, Point, Segment, Via, Zone};
 use signex_types::pcb_dimension_style::DimensionStyle;
+use signex_types::pcb_end_cap::EndCap;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_types::zone_keepout::KEEPOUT_FILL;
 use signex_types::zone_pour_shape::{PourCorners, PourFillMode};
@@ -42,6 +43,11 @@ pub struct BoardToolDefaults {
     pub track_width_mm: Option<f64>,
     /// 0 is no net.
     pub track_net: Option<u32>,
+    /// How the tracks, arcs and lines the tools place end (#3332); Round
+    /// until set in the form.
+    pub track_end_cap: EndCap,
+    pub arc_end_cap: EndCap,
+    pub line_end_cap: EndCap,
     /// The net of a Fill, Solid Region or Polygon Pour; 0 is no net.
     pub area_net: Option<u32>,
     /// A pour's clearance; 0 follows the board's.
@@ -147,6 +153,7 @@ impl BoardToolDefaults {
         if let Some(net) = self.track_net {
             style.net = net;
         }
+        style.end_cap = self.track_end_cap;
         style
     }
 }
@@ -225,7 +232,7 @@ impl Signex {
             layer: pcb_layer_token(PcbLayer::Copper(layer)),
             net: style.net,
             unknown_columns: Default::default(),
-            attributes: Default::default(),
+            attributes: style.attributes(),
             locked: false,
         }
     }
@@ -414,14 +421,19 @@ impl Signex {
             (tool, PrimitiveEdit::Net(net)) if is_one_track(tool) => {
                 defaults.track_net = Some(*net);
             }
+            (tool, PrimitiveEdit::EndCap(cap)) if is_one_track(tool) => {
+                defaults.track_end_cap = *cap;
+            }
             // The location of what is not placed yet is the pointer's.
             _ => return,
         }
-        // A run being drawn goes on with the new width and net.
+        // A run being drawn goes on with the new width, net and ends.
         let (width, net) = (defaults.track_width_mm, defaults.track_net);
+        let end_cap = defaults.track_end_cap;
         if let Some(route) = self.own_board_tool_mut().and_then(|s| s.route.as_mut()) {
             route.width_mm = width.unwrap_or(route.width_mm);
             route.net = net.unwrap_or(route.net);
+            route.end_cap = end_cap;
         }
         self.refresh_pcb_highlight();
     }

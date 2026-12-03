@@ -26,6 +26,10 @@ pub struct SceneSvgOptions {
     pub margin_mm: f32,
     /// Narrowest stroke drawn, mm: the canvases floor a hairline in pixels.
     pub min_stroke_mm: f32,
+    /// The world rectangle `[x0, y0, x1, y1]`, mm, the page shows, instead
+    /// of the drawn extent plus margin; the page is then returned even when
+    /// the scene draws nothing in it.
+    pub frame_mm: Option<[f32; 4]>,
 }
 
 impl SceneSvgOptions {
@@ -36,6 +40,7 @@ impl SceneSvgOptions {
             background,
             margin_mm: 1.0,
             min_stroke_mm: 0.05,
+            frame_mm: None,
         }
     }
 }
@@ -289,6 +294,36 @@ fn escape(s: &str) -> String {
 /// `None` when it draws nothing. Overlay and marker buckets are editing aids
 /// and are left out.
 pub fn scene_to_svg(scene: &Scene, opts: &SceneSvgOptions) -> Option<String> {
+    let w = replay(scene, opts);
+    let ([x0, y0, x1, y1], m) = match opts.frame_mm {
+        Some(frame) => (frame, 0.0),
+        None => (w.extent.0?, opts.margin_mm),
+    };
+    let (x, y, width, height) = (x0 - m, y0 - m, (x1 - x0) + 2.0 * m, (y1 - y0) + 2.0 * m);
+    Some(format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"{} {} {} {}\" width=\"{}mm\" height=\"{}mm\">\n<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"{}/>\n{}</svg>\n",
+        num(x),
+        num(y),
+        num(width),
+        num(height),
+        num(width),
+        num(height),
+        num(x),
+        num(y),
+        num(width),
+        num(height),
+        paint("fill", opts.background),
+        w.out
+    ))
+}
+
+/// The extent `[x0, y0, x1, y1]`, mm, of what `scene` draws as
+/// [`scene_to_svg`] would, with no margin; `None` when it draws nothing.
+pub fn scene_extent_mm(scene: &Scene, opts: &SceneSvgOptions) -> Option<[f32; 4]> {
+    replay(scene, opts).extent.0
+}
+
+fn replay<'a>(scene: &Scene, opts: &'a SceneSvgOptions) -> Writer<'a> {
     let mut w = Writer {
         out: String::new(),
         extent: Extent::default(),
@@ -307,24 +342,7 @@ pub fn scene_to_svg(scene: &Scene, opts: &SceneSvgOptions) -> Option<String> {
             _ => {}
         }
     }
-    let [x0, y0, x1, y1] = w.extent.0?;
-    let m = opts.margin_mm;
-    let (x, y, width, height) = (x0 - m, y0 - m, (x1 - x0) + 2.0 * m, (y1 - y0) + 2.0 * m);
-    Some(format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"{} {} {} {}\" width=\"{}mm\" height=\"{}mm\">\n<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"{}/>\n{}</svg>\n",
-        num(x),
-        num(y),
-        num(width),
-        num(height),
-        num(width),
-        num(height),
-        num(x),
-        num(y),
-        num(width),
-        num(height),
-        paint("fill", opts.background),
-        w.out
-    ))
+    w
 }
 
 #[cfg(test)]
@@ -348,6 +366,15 @@ mod tests {
             )
             .is_none()
         );
+    }
+
+    #[test]
+    fn a_frame_sets_the_page_even_for_an_empty_scene() {
+        let mut opts = SceneSvgOptions::new([1.0, 1.0, 1.0, 1.0]);
+        opts.frame_mm = Some([2.0, 3.0, 12.0, 8.0]);
+        let svg = scene_to_svg(&Scene::default(), &opts).expect("the frame is the page");
+        assert!(svg.contains("viewBox=\"2 3 10 5\""), "{svg}");
+        assert_eq!(scene_extent_mm(&Scene::default(), &opts), None);
     }
 
     #[test]

@@ -72,6 +72,7 @@ fn project_data(dir: &Path) -> ProjectData {
         router_tool_diameter: None,
         bom_alternates: Vec::new(),
         lib_symbols: Default::default(),
+        extensions: Default::default(),
         requirements: Default::default(),
         parameters: Default::default(),
         unknown: Default::default(),
@@ -151,4 +152,24 @@ fn project_replace_all_changes_every_sheet_with_no_prompt_and_one_undo() {
     let _ = app.update(Message::Edit(EditMsg::Undo));
     assert_eq!(first_label(&app, &a), "VCC", "one undo reverts it");
     assert_eq!(first_label(&app, &b), "VCC", "on every sheet");
+}
+
+/// #3076: a sheet an extension holds refuses the whole Replace All, and no
+/// sheet changes.
+#[test]
+fn project_replace_all_with_a_held_sheet_changes_no_sheet() {
+    use crate::app::document_lease::tests::{hold, holder_host};
+    let tmp = tempfile::TempDir::new().expect("tempdir");
+    let (app, a, b) = open_project(tmp.path());
+    let (host, book) = holder_host();
+    let mut app = app.with_extensions(host);
+    hold(&book, &b);
+    find(&mut app, FindReplaceMsg::ScopeChanged(FindScope::Project));
+    find(&mut app, FindReplaceMsg::QueryChanged("VCC".into()));
+    find(&mut app, FindReplaceMsg::ReplacementChanged("VDD".into()));
+
+    find(&mut app, FindReplaceMsg::ReplaceAll);
+
+    assert_eq!(first_label(&app, &a), "VCC", "all or nothing");
+    assert_eq!(first_label(&app, &b), "VCC");
 }

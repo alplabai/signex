@@ -289,6 +289,12 @@ editors-footprint-unlink-corner-radius = Unlink corner radius
 editors-footprint-role-pad-hint = Pad makes the closed profile of this line or arc a custom pad; a point is a simple pad
 # A silk graphic baked from the sketch: edited in Sketch mode only.
 editors-footprint-silk-from-sketch = From sketch: edit in Sketch mode
+# Tooltip of the Active Bar's draw layer indicator. $layer is the layer's
+# name.
+editors-footprint-draw-layer-tip = Drawing tools draw on { $layer }. Click a layer in the Layers panel to change it.
+# Messages line: a drawing tool was used while a copper layer is the draw
+# layer. $layer is the layer's name. Nothing is drawn.
+editors-footprint-draw-layer-copper-refused = Nothing was drawn: { $layer } is a copper layer, and a footprint's copper is its pads. Click a silkscreen, assembly, mechanical or other non-copper layer in the Layers panel first.
 # Pad placement form. TAB is the key that pauses placement.
 editors-pad-placement-paused = PAUSED — TAB to resume placement
 editors-pad-placement-pause-hint = TAB to pause placement and edit defaults
@@ -382,6 +388,15 @@ editors-fp-props-status-solved = { $pads ->
         [one] { $pads } pad
        *[other] { $pads } pads
     } · { $state }
+# Status line once the sketch was solved, with its free degrees of freedom.
+editors-fp-props-status-solved-dof = { $pads ->
+        [one] { $pads } pad
+       *[other] { $pads } pads
+    } · { $state } · DOF { $dof }
+# The page switch under the footprint Properties header.
+editors-fp-props-page-footprint = Footprint
+editors-fp-props-page-snap-grid = Snap & Grid
+editors-fp-props-page-sketch = Sketch
 editors-fp-props-section-footprint = Footprint
 editors-fp-props-name = Name
 editors-fp-props-description = Description
@@ -799,6 +814,13 @@ editors-component-cancel = Cancel
 editors-component-save = Save
 # Tooltip of the disabled Save. $field is the parameter that does not parse.
 editors-component-save-blocked = { $field } does not parse. Fix it to save.
+# Banner at the top of the editor of a row on a library server that another
+# user is editing (mockup row 222); the editor is read-only. $holder is that
+# user's display name.
+editors-component-lock-refused = { $holder } is editing this component. It is open read-only.
+# Footer notice when the edit lock was lost mid-edit. $holder is the user who
+# holds the row now.
+editors-component-lock-lost = The edit lock was lost: { $holder } is editing this component. Your edits are kept; Save is off.
 # Footer summary of the fields that do not parse. $count is a whole number,
 # $field the first such parameter and $reason why it was refused (English).
 editors-component-footer-unparsed = { $count ->
@@ -995,16 +1017,17 @@ editors-role-pattern-centre-value = { $x }, { $y }
 editors-role-pattern-centre-lost = (centre lost)
 editors-role-pattern-repick = Re-pick
 editors-role-pattern-repicking = Click a Point… (Esc to cancel)
-editors-role-pattern-instance-grid = Instances (untick one to skip it)
 editors-role-pattern-numbering = Numbering
 editors-role-pattern-scheme = Scheme
-editors-role-pattern-scheme-linear = Linear (1, 2, 3, …)
-editors-role-pattern-scheme-bga = BGA (A1, A2, …)
-editors-role-pattern-scheme-explicit = Explicit list
+editors-role-pattern-scheme-linear = Increment
+editors-role-pattern-scheme-bga = BGA
+editors-role-pattern-scheme-explicit = List
+editors-role-pattern-start-step = Start / Step
 editors-role-pattern-sweep = Sweep
 editors-role-pattern-sweep-row = Row by row
 editors-role-pattern-sweep-column = Column by column
 editors-role-pattern-sweep-dip = Down then up (DIP)
+editors-role-pattern-sweep-ccw = Counter-clockwise from pin 1
 editors-role-pattern-start-row-col = Start row / col
 editors-role-pattern-delete = Delete pattern
 # Drawing callouts; $value is a length in mm.
@@ -1125,6 +1148,15 @@ editors-sketch-bake-list-custom = Custom
 editors-sketch-bake-list-caption = A plain rectangle or slot bakes as a standard shape; any other outline bakes as a custom pad.
 editors-pad-shape-custom-from-sketch = Custom (from sketch)
 editors-pad-shape-custom-caption = The outline and its size are edited in sketch mode only.
+# The sketch profile that outlines a custom pad. $number is the pad's designator.
+editors-pad-source-profile = Pad { $number } profile · { $edges ->
+        [one] 1 edge
+       *[other] { $edges } edges
+    }
+editors-pad-bounds = Bounds
+editors-pad-bounds-from-sketch = from sketch
+# Kind pill of a pad whose outline is a sketch profile.
+editors-fp-pad-pill-custom = Custom
 editors-pad-edit-in-sketch = Edit in sketch ▸
 editors-pad-shape-change-question = Pad { $designator }: changing the shape replaces the outline drawn in the sketch.
 editors-pad-shape-change-replace = Replace outline

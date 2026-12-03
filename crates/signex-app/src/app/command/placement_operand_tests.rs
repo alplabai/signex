@@ -37,14 +37,21 @@ fn form(kind: PrePlacementKind, text: &str, rotation: f64) -> PrePlacementData {
 
 /// The form a person whose click matches an operand run holds: the operands'
 /// text and rotation, and the project defaults for the rest (#2326), the
-/// justification included.
-fn defaults_form(app: &Signex, text: &str, rotation: f64) -> PrePlacementData {
+/// justification included: a label's default sits on its baseline (Bottom),
+/// a text note's is the note default the operand run places (#3482: the Text
+/// click reads the form's justification too).
+fn defaults_form(app: &Signex, text: &str, rotation: f64, is_note: bool) -> PrePlacementData {
     let kind = PrePlacementKind::Other;
     let mut pre =
         app.document_state
             .new_pre_placement("tool".into(), kind, text.into(), (0.0, 0.0));
     pre.rotation = rotation;
-    pre.justify_v = signex_types::schematic::VAlign::Bottom;
+    pre.justify_v = if is_note {
+        app.text_note_from_defaults(Point::new(0.0, 0.0), String::new())
+            .justify_v
+    } else {
+        signex_types::schematic::VAlign::Bottom
+    };
     pre
 }
 
@@ -145,13 +152,14 @@ fn clicked(case: &Case) -> Signex {
     let mut app = app_with_tool(crate::app::Tool::Select);
     arm(&mut app, case.id);
     if let Some((text, rotation)) = case.form {
-        let pre = defaults_form(&app, text, rotation);
+        let is_note = matches!(case.id, "place_text" | "place_text_string");
+        let pre = defaults_form(&app, text, rotation, is_note);
         app.document_view.panel_ctx.pre_placement = Some(pre);
     } else if matches!(
         case.id,
         "draw_line" | "draw_graphic_line" | "draw_rectangle"
     ) {
-        app.document_view.panel_ctx.pre_placement = Some(defaults_form(&app, "", 0.0));
+        app.document_view.panel_ctx.pre_placement = Some(defaults_form(&app, "", 0.0, false));
     }
     if let Some((net, lib)) = case.power {
         app.interaction_state.pending_power = Some((net.into(), lib.into()));

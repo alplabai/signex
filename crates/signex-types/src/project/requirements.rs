@@ -49,8 +49,27 @@ pub struct Requirement {
     /// A requirement turned off is kept in the list and not checked.
     #[serde(default = "default_enabled", skip_serializing_if = "is_true")]
     pub enabled: bool,
+    /// Accepts the requirement's measured shortfall (#3066): its failing
+    /// findings are reported as waived. A save writes `snxprj/1.2` while any
+    /// entry has one (`project::snxprj_token`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiver: Option<RequirementWaiver>,
     #[serde(flatten)]
     pub kind: RequirementKind,
+}
+
+/// A requirement's waiver: why its shortfall is accepted. Keys this build
+/// does not know are kept in the entry's stored value.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RequirementWaiver {
+    pub reason: String,
+}
+
+impl RequirementWaiver {
+    /// A waiver with a blank reason waives nothing.
+    pub fn applies(&self) -> bool {
+        !self.reason.trim().is_empty()
+    }
 }
 
 fn default_severity() -> Severity {
@@ -188,7 +207,10 @@ impl RequirementKind {
 }
 
 /// The fields every requirement has.
-const COMMON_FIELDS: [&str; 4] = ["id", "severity", "enabled", "kind"];
+const COMMON_FIELDS: [&str; 5] = ["id", "severity", "enabled", "waiver", "kind"];
+
+/// The `.snxprj` key of an entry's waiver.
+pub const WAIVER_KEY: &str = "waiver";
 
 /// One entry of the stored list: a requirement, or an entry this build
 /// cannot read (an unknown kind, a missing or mistyped field, a key it does
@@ -246,6 +268,12 @@ impl RequirementEntry {
         match self {
             Self::Known { raw, .. } | Self::Unreadable { raw, .. } => raw,
         }
+    }
+
+    /// The stored entry has a `waiver`, readable or not: a save of it
+    /// writes `snxprj/1.2`.
+    pub fn has_waiver(&self) -> bool {
+        self.raw().get(WAIVER_KEY).is_some()
     }
 }
 

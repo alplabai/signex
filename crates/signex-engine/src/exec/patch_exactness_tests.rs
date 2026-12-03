@@ -75,6 +75,7 @@ fn lib_symbol(id: &str, description: &str) -> LibSymbol {
                 pin: Pin {
                     direction: PinDirection::Passive,
                     shape_style: PinShapeStyle::Plain,
+                    inside_mark: None,
                     position: pt(at, at),
                     rotation: 0.0,
                     length: 2.54,
@@ -196,6 +197,7 @@ fn blanket(n: u128, class: &str) -> SchDirective {
         pour: signex_types::schematic::BlanketPour::Normal,
         include_edge_nets: false,
         board_pour: None,
+        display: Default::default(),
     }
 }
 
@@ -346,6 +348,7 @@ fn changed_collections(a: &SchematicSheet, b: &SchematicSheet) -> DocumentPatch 
         generator: _,
         generator_version: _,
         unknown: _,
+        typst_release: _,
         // Derived measurement cache, not document state.
         text_widths: _,
         text_extents: _,
@@ -446,7 +449,7 @@ fn assert_covers(
     );
 }
 
-const ALL_KINDS: [CommandKind; 79] = [
+const ALL_KINDS: [CommandKind; 80] = [
     CommandKind::SetRunEnd,
     CommandKind::UpdateTextNoteProps,
     CommandKind::ReplaceDocument,
@@ -504,6 +507,7 @@ const ALL_KINDS: [CommandKind; 79] = [
     CommandKind::SetSheetFrame,
     CommandKind::SetSheetColor,
     CommandKind::SetPageOrigin,
+    CommandKind::SetPageFormat,
     CommandKind::SetTitleBlockField,
     CommandKind::SetSheetVariable,
     CommandKind::SetTextFontFamily,
@@ -590,6 +594,7 @@ fn every_kind_is_listed(kind: CommandKind) {
         | CommandKind::SetSheetFrame
         | CommandKind::SetSheetColor
         | CommandKind::SetPageOrigin
+        | CommandKind::SetPageFormat
         | CommandKind::SetTitleBlockField
         | CommandKind::SetSheetVariable
         | CommandKind::SetTextFontFamily
@@ -1230,6 +1235,12 @@ fn samples() -> Vec<(String, Command)> {
         "SetPageOrigin",
         Command::SetPageOrigin {
             origin: signex_types::schematic::PageOrigin::UpperLeft,
+        },
+    );
+    add(
+        "SetPageFormat",
+        Command::SetPageFormat {
+            format: signex_types::schematic::PageFormatMode::Custom,
         },
     );
     add(

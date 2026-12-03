@@ -85,9 +85,9 @@ fn main() {
 #[cfg(windows)]
 fn embed_windows_exe_icon() {
     let ico = Path::new("../../installer/windows/signex.ico");
-    let manifest = Path::new("signex.manifest");
+    let manifest = Path::new("../../installer/windows/signex.manifest");
     println!("cargo:rerun-if-changed=../../installer/windows/signex.ico");
-    println!("cargo:rerun-if-changed=signex.manifest");
+    println!("cargo:rerun-if-changed=../../installer/windows/signex.manifest");
 
     let has_ico = ico.exists();
     let has_manifest = manifest.exists();

@@ -163,10 +163,11 @@ fn every_context_fact_is_listed() {
                 sketching: _,
             },
         turn_in_hand: _,
+        full_window_shown: _,
     } = CommandContext::default();
     let names: BTreeSet<&str> = FACTS.iter().map(|(name, _, _)| *name).collect();
     assert_eq!(names.len(), FACTS.len(), "a fact is listed twice");
-    assert_eq!(FACTS.len(), 31 + 18, "31 context facts and 18 board facts");
+    assert_eq!(FACTS.len(), 32 + 18, "32 context facts and 18 board facts");
 }
 
 /// No core row stands on its gate alone: every core route's handler was

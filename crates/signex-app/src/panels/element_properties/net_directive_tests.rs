@@ -39,6 +39,7 @@ fn one_pin_part() -> LibSymbol {
             pin: Pin {
                 direction: PinDirection::Passive,
                 shape_style: PinShapeStyle::Plain,
+                inside_mark: None,
                 position: Point::new(0.0, 0.0),
                 rotation: 0.0,
                 length: 0.0,
@@ -104,6 +105,7 @@ fn net_parameters(at: Point, show: bool) -> SchDirective {
             current_a: Some(3.0),
         },
         show_on_flag: show,
+        display: Default::default(),
     }
 }
 
@@ -156,6 +158,7 @@ fn a_blanket_lists_caught_and_edge_nets_but_never_a_power_net() {
         pour: BlanketPour::Normal,
         include_edge_nets: false,
         board_pour: None,
+        display: Default::default(),
     });
     let p = panel(&s);
     let names: Vec<&str> = p.nets.iter().map(|n| n.name.as_str()).collect();
@@ -235,6 +238,7 @@ fn a_blanket_panel_runs_outline_directive_nets_then_suppressed_rules() {
         pour: BlanketPour::Normal,
         include_edge_nets: false,
         board_pour: None,
+        display: Default::default(),
     });
     let (app, _boot) = crate::app::Signex::new();
     let mut ctx = app.document_view.panel_ctx.clone();

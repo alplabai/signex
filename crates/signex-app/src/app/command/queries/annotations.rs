@@ -1,5 +1,6 @@
 //! `list_annotations document=<project, or one of its documents> [id=<typed
-//! id>] [kind=<note|calculation|measurement|issue|decision>] [part=<designator>]`
+//! id>] [kind=<note|calculation|measurement|issue|decision|bug|hazard|warning>]
+//! [part=<designator>]`
 //! (mockup row 198): every annotation block of the project's Design
 //! Notebook files as a review record with its typed id, what cites it, and
 //! the failing Measurements that open no Issue yet. The files are read off
@@ -59,8 +60,7 @@ impl Signex {
             Err(reason) => return refusal(reason),
         };
         // A headless or agent read stays inside the project folder (#3080).
-        let confined = self.headless_answers().is_some() || self.agent.serving;
-        let confine = confined.then(|| dir.clone());
+        let confine = self.read_confinement(&dir);
         let waiting = self.wait_for_command(command, args);
         let ticket = waiting.ticket;
         let task = Task::perform(

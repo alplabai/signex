@@ -19,6 +19,9 @@ define_ids! {
     NOTEBOOK_TAB_BLOCK_NOTE = "notebook-tab-block-note";
     NOTEBOOK_TAB_BLOCK_ISSUE = "notebook-tab-block-issue";
     NOTEBOOK_TAB_BLOCK_DECISION = "notebook-tab-block-decision";
+    NOTEBOOK_TAB_BLOCK_BUG = "notebook-tab-block-bug";
+    NOTEBOOK_TAB_BLOCK_HAZARD = "notebook-tab-block-hazard";
+    NOTEBOOK_TAB_BLOCK_WARNING = "notebook-tab-block-warning";
     NOTEBOOK_TAB_EXPORT_PDF = "notebook-tab-export-pdf";
     NOTEBOOK_TAB_EXPORT_PDF_TIP = "notebook-tab-export-pdf-tip";
     NOTEBOOK_TAB_SAVE = "notebook-tab-save";
@@ -66,6 +69,7 @@ define_ids! {
     NOTEBOOK_TAB_STATUS_FAILED = "notebook-tab-status-failed";
     NOTEBOOK_TAB_STATUS_REFERENCES = "notebook-tab-status-references";
     NOTEBOOK_TAB_STATUS_BLOCKS = "notebook-tab-status-blocks";
+    NOTEBOOK_TAB_STATUS_OPEN_HAZARDS = "notebook-tab-status-open-hazards";
     NOTEBOOK_TAB_STATUS_UNSAVED = "notebook-tab-status-unsaved";
     NOTEBOOK_TAB_STATUS_SAVED = "notebook-tab-status-saved";
     NOTEBOOK_TAB_STATUS_SAVED_AT = "notebook-tab-status-saved-at";
@@ -159,4 +163,34 @@ define_ids! {
     // notebook-tab-annotations (#3386)
     NOTEBOOK_TAB_ANNOTATIONS = "notebook-tab-annotations";
     NOTEBOOK_TAB_ANNOTATIONS_TIP = "notebook-tab-annotations-tip";
+    // notebook-tab-fold-section (#3213)
+    NOTEBOOK_TAB_FOLD_SECTION = "notebook-tab-fold-section";
+    NOTEBOOK_TAB_UNFOLD_SECTION = "notebook-tab-unfold-section";
+    NOTEBOOK_TAB_FOLDED_LINES = "notebook-tab-folded-lines";
+    // notebook-tab-report-title (#2978)
+    NOTEBOOK_REPORT_TAB_TITLE = "notebook-tab-report-title";
+    NOTEBOOK_REPORT_REGENERATE = "notebook-tab-report-regenerate";
+    NOTEBOOK_REPORT_REGENERATE_TIP = "notebook-tab-report-regenerate-tip";
+    NOTEBOOK_REPORT_REGENERATING = "notebook-tab-report-regenerating";
+    NOTEBOOK_REPORT_SAVE_TIP = "notebook-tab-report-save-tip";
+    NOTEBOOK_REPORT_SECTIONS = "notebook-tab-report-sections";
+    NOTEBOOK_REPORT_SOURCES = "notebook-tab-report-sources";
+    NOTEBOOK_REPORT_SOURCE = "notebook-tab-report-source";
+    NOTEBOOK_REPORT_PROJECT_REVISION = "notebook-tab-report-project-revision";
+    NOTEBOOK_REPORT_BANNER_UNSAVED = "notebook-tab-report-banner-unsaved";
+    NOTEBOOK_REPORT_BANNER_SAVED = "notebook-tab-report-banner-saved";
+    NOTEBOOK_REPORT_STATUS = "notebook-tab-report-status";
+    NOTEBOOK_REPORT_UNSAVED = "notebook-tab-report-unsaved";
+    NOTEBOOK_REPORT_SAVED = "notebook-tab-report-saved";
+    NOTEBOOK_REPORT_DRAWING = "notebook-tab-report-drawing";
+    NOTEBOOK_REPORT_NOT_COMPILED = "notebook-tab-report-not-compiled";
+    NOTEBOOK_REPORT_PAGE = "notebook-tab-report-page";
+    NOTEBOOK_REPORT_PAGE_PREVIOUS = "notebook-tab-report-page-previous";
+    NOTEBOOK_REPORT_PAGE_NEXT = "notebook-tab-report-page-next";
+    NOTEBOOK_REPORT_REGENERATE_FAILED = "notebook-tab-report-regenerate-failed";
+    NOTEBOOK_REPORT_SAVE_FAILED = "notebook-tab-report-save-failed";
+    NOTEBOOK_REPORT_CLOSE_ASK = "notebook-tab-report-close-ask";
+    NOTEBOOK_REPORT_CLOSE_SAVE = "notebook-tab-report-close-save";
+    NOTEBOOK_REPORT_CLOSE_DISCARD = "notebook-tab-report-close-discard";
+    NOTEBOOK_REPORT_CLOSE_CANCEL = "notebook-tab-report-close-cancel";
 }

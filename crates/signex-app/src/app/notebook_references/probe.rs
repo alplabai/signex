@@ -71,6 +71,7 @@ impl Signex {
     /// Q8), and the canvas dims what the probe keeps dimmed.
     pub(crate) fn notebook_front_tab_changed(&mut self) {
         self.ui_state.annotations.hovered_badge = None;
+        self.ui_state.annotations.badge_menu = None;
         let docs = &self.document_state;
         let front = docs
             .tabs
@@ -120,10 +121,12 @@ impl Signex {
             .then_some(probe)
     }
 
-    /// Give the main canvas what the probe keeps bright, on its sheet.
-    fn sync_probe_focus(&mut self) {
+    /// Give the main canvas what the probe keeps bright, on its sheet, and
+    /// the PCB "dim others" amount the rest dims by (decision Q7, #3217).
+    pub(crate) fn sync_probe_focus(&mut self) {
         let bright = self.probe_in_view().and_then(|probe| probe.bright.clone());
-        self.interaction_state.canvas.set_probe_focus(bright);
+        let dim = self.ui_state.pcb_dim_others_percent;
+        self.interaction_state.canvas.set_probe_focus(bright, dim);
     }
 
     /// The strip's Back to notebook: through the back history when the

@@ -58,7 +58,7 @@ impl Signex {
         ) else {
             return false;
         };
-        let target = history_target_of(tab);
+        let target = history_target_of(&self.library, tab);
         history.source_key.as_deref() == Some(tab.path.as_path())
             && history.active_path == target
             && target
@@ -293,15 +293,20 @@ fn history_dirty_of(
 /// itself, depending on entry point); whether it is a directory is decided
 /// by [`load_history`], off the UI thread.
 fn history_target(app: &super::super::Signex) -> Option<std::path::PathBuf> {
-    history_target_of(app.history_tab()?)
+    history_target_of(&app.library, app.history_tab()?)
 }
 
-fn history_target_of(active: &crate::app::TabInfo) -> Option<std::path::PathBuf> {
+fn history_target_of(
+    library: &crate::library::state::LibraryState,
+    active: &crate::app::TabInfo,
+) -> Option<std::path::PathBuf> {
     match &active.kind {
         // Fabrication files are read, never written: nothing to restore.
         crate::app::TabKind::GerberViewer => None,
         // An Export Job is not restored from History yet.
         crate::app::TabKind::OutputJob => None,
+        // A library on a server keeps no git history to list.
+        crate::app::TabKind::LibraryBrowser(p) if library.is_server_library_at(p) => None,
         crate::app::TabKind::LibraryBrowser(p) => Some(p.clone()),
         crate::app::TabKind::ComponentEditor(_) => None,
         // A board page; its board's tab offers the board's history.
@@ -315,11 +320,13 @@ fn history_target_of(active: &crate::app::TabInfo) -> Option<std::path::PathBuf>
         | crate::app::TabKind::PinTable
         | crate::app::TabKind::VariantManager(_)
         | crate::app::TabKind::DesignChecklist(_) => None,
-        // Not restored from History yet (#2796): no restore reads a diagram.
-        crate::app::TabKind::BlockDiagram(_) => None,
+        // The diagram's own file; a restore reads it back into the tab.
+        crate::app::TabKind::BlockDiagram(path) => Some(path.clone()),
         // A notebook restore would replace text the tab holds; not offered
         // until the tab can reload a restored file.
         crate::app::TabKind::Notebook(_) => None,
+        // Regenerate makes the design report; nothing to restore (#2978).
+        crate::app::TabKind::DesignReport(_) => None,
         _ => Some(active.path.clone()),
     }
 }

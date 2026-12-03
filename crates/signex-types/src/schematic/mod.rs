@@ -631,6 +631,10 @@ pub enum Graphic {
 pub struct Pin {
     pub direction: PinDirection,
     pub shape_style: PinShapeStyle,
+    /// A second inside-edge mark `shape_style` has no room for (#3229).
+    /// Written only when set: a file without one keeps its bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inside_mark: Option<PinInsideMark>,
     pub position: Point,
     #[serde(default)]
     pub rotation: f64,
@@ -853,14 +857,18 @@ pub use directive::{
     parse_erc_exclusions,
 };
 pub use directive::{
-    BlanketBoardPour, BlanketPour, DIFF_PAIR_SUFFIX_PAIRS, DiffPairHalves, NetRules,
-    diff_pair_halves,
+    BlanketBoardPour, BlanketPour, DIFF_PAIR_SUFFIX_PAIRS, DiffPairHalves, DirectiveDisplay,
+    NetRules, diff_pair_halves,
 };
 mod directive_flag;
 pub use directive_flag::{
     DIRECTIVE_FLAG_LINE_MM, DIRECTIVE_FLAG_PAD_MM, DIRECTIVE_FLAG_TEXT_MM, DirectiveFlag,
     directive_flag, directive_flag_line_origin, directive_flag_lines,
 };
+mod directive_drawing;
+#[cfg(test)]
+mod directive_drawing_tests;
+pub use directive_drawing::{DirectiveDrawing, DirectiveText, directive_drawing};
 mod no_erc;
 pub use no_erc::{NoErcDirective, canonical_no_erc_rules, no_erc_rules_suppress};
 mod not_fitted;
@@ -873,7 +881,7 @@ pub use not_fitted_style::{
     not_fitted_outline,
 };
 mod note_format;
-pub use note_format::TextNoteFormat;
+pub use note_format::{RICH_NOTE_TYPST_RELEASE, TextNoteFormat};
 mod rich_note_layout;
 pub use rich_note_layout::{
     DEFAULT_NOTE_HEIGHT_MM, DEFAULT_NOTE_WIDTH_MM, MIN_NOTE_EDGE_MM, NoteFrame, NoteSize,
@@ -886,7 +894,7 @@ pub use sheet::*;
 mod sheet_frame;
 pub use sheet_frame::{MAX_ZONES, SheetFrameSettings};
 mod sheet_page;
-pub use sheet_page::{PageOrigin, SheetPageSettings, paper_height_mm};
+pub use sheet_page::{PageFormatMode, PageOrigin, SheetPageSettings, paper_height_mm};
 mod defaults;
 mod sheet_size;
 mod stroke;
@@ -921,8 +929,17 @@ pub use pin_labels::{
     PIN_NUMBER_ALONG_RATIO, PIN_NUMBER_OFFSET_MM, PinLabel, PinLabelKind, PinTextLayout,
     lower_pin_labels, pin_text_layout,
 };
+mod pin_glyphs;
+pub use pin_glyphs::PIN_GLYPH_HALF_MM;
+mod pin_inside_mark;
+pub use pin_inside_mark::PinInsideMark;
+#[cfg(test)]
+mod pin_inside_mark_tests;
 mod pin_marks;
-pub use pin_marks::{PIN_BUBBLE_RADIUS_MM, PIN_CLOCK_DEPTH_MM, PIN_CLOCK_HALF_WIDTH_MM, PinMark};
+pub use pin_marks::{
+    PIN_BUBBLE_RADIUS_MM, PIN_CLOCK_DEPTH_MM, PIN_CLOCK_HALF_WIDTH_MM,
+    PIN_HYSTERESIS_HALF_HEIGHT_MM, PinMark,
+};
 mod symbol_geometry;
 mod text_extents;
 mod text_widths;

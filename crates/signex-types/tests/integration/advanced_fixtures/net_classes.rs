@@ -68,6 +68,7 @@ fn main(ids: &mut Ids) -> SchematicSheet {
         pour: BlanketPour::Normal,
         include_edge_nets: false,
         board_pour: None,
+        display: Default::default(),
     });
     s.directives.push(SchDirective::NetParameters {
         uuid: ids.next(),
@@ -80,6 +81,7 @@ fn main(ids: &mut Ids) -> SchematicSheet {
             ..NetRules::default()
         },
         show_on_flag: true,
+        display: Default::default(),
     });
     s.directives.push(SchDirective::NetParameters {
         uuid: ids.next(),
@@ -88,6 +90,7 @@ fn main(ids: &mut Ids) -> SchematicSheet {
         diff_pair_class: Some("USB".to_string()),
         rules: NetRules::default(),
         show_on_flag: false,
+        display: Default::default(),
     });
     s
 }

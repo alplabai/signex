@@ -103,7 +103,7 @@ pub(in crate::canvas) struct RetainedLayer {
 struct LayerRequest<'a> {
     bounds: Rectangle,
     snapshot: Option<&'a crate::schematic_runtime::SchematicRenderSnapshot>,
-    focus_set: Option<&'a std::collections::HashSet<uuid::Uuid>>,
+    focus_set: Option<&'a crate::schematic_runtime::FocusSet>,
     transform: &'a ScreenTransform,
     allow_shift: bool,
 }
@@ -117,7 +117,7 @@ impl SchematicCanvas<'_> {
         renderer: &Renderer,
         bounds: Rectangle,
         snapshot: Option<&crate::schematic_runtime::SchematicRenderSnapshot>,
-        focus_set: Option<&std::collections::HashSet<uuid::Uuid>>,
+        focus_set: Option<&crate::schematic_runtime::FocusSet>,
         transform: &ScreenTransform,
         allow_shift: bool,
     ) -> RetainedLayer {
@@ -144,7 +144,7 @@ impl SchematicCanvas<'_> {
         renderer: &Renderer,
         bounds: Rectangle,
         snapshot: Option<&crate::schematic_runtime::SchematicRenderSnapshot>,
-        focus_set: Option<&std::collections::HashSet<uuid::Uuid>>,
+        focus_set: Option<&crate::schematic_runtime::FocusSet>,
         transform: &ScreenTransform,
         allow_shift: bool,
     ) -> RetainedLayer {

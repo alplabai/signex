@@ -91,8 +91,9 @@ fn references_text(look: Look<'_>, tab: &NotebookTab) -> Localized {
 }
 
 /// One count per kind (Q27, mockup row 195: "3 calculations · 9
-/// measurements · 2 open issues"), then the failing readings and the stale
-/// attachments when there are any (mockup row 199).
+/// measurements · 2 open issues"), the open hazards when there are any
+/// (#3398), then the failing readings and the stale attachments when there
+/// are any (mockup row 199).
 fn blocks_text(look: Look<'_>, tab: &NotebookTab) -> String {
     let blocks = tab
         .compile
@@ -107,6 +108,13 @@ fn blocks_text(look: Look<'_>, tab: &NotebookTab) -> String {
         "measurements" => blocks.measurements,
         "issues" => blocks.open_issues
     )];
+    if blocks.open_hazards > 0 {
+        parts.push(t!(
+            look.i18n,
+            ids::NOTEBOOK_TAB_STATUS_OPEN_HAZARDS,
+            "hazards" => blocks.open_hazards
+        ));
+    }
     if let Some(lane) = tab.compile.lane() {
         parts.extend(strip_counts(look.i18n, &lane.summary));
     }

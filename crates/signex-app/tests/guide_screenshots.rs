@@ -152,6 +152,7 @@ fn sheet() -> SchematicSheet {
         pin: Pin {
             direction: PinDirection::Passive,
             shape_style: PinShapeStyle::Plain,
+            inside_mark: None,
             position: Point::new(0.0, y),
             rotation,
             length: 2.54,
@@ -467,6 +468,7 @@ fn open_readme_project(app: &mut Signex, dir: &std::path::Path) -> PathBuf {
         fab_outputs: None,
         router_tool_diameter: None,
         bom_alternates: Vec::new(),
+        extensions: Default::default(),
         lib_symbols: Default::default(),
         requirements: Default::default(),
         parameters: Default::default(),
@@ -582,8 +584,9 @@ fn render_guide_screenshots() {
         signex_erc::RuleKind::SinglePinNet.label().to_string(),
     )));
     let _ = app.update(erc_view(ErcPanelMsg::RowEntered(unused)));
-    // The row's actions sit on a third line under its message: give the
-    // bottom dock the room a user would drag it to.
+    // ERC is a bottom-dock tab beside Messages (#3479 D6). The row's actions
+    // sit on a third line under its message: give the bottom dock the room a
+    // user would drag it to.
     app.ui_state.bottom_height = 300.0;
     let _ = draw(&mut renderer, &app);
     let _ = app.update(Message::CanvasEvent(CanvasEvent::FitAll));

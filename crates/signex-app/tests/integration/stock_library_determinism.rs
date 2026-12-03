@@ -366,53 +366,58 @@ fn committed_footprints_equal_the_generator_output() {
     }
 }
 
-// ── Held lands (#3285) ───────────────────────────────────────────────
+// ── Datasheet-derived lands (#3285, #2479) ───────────────────────────
 
-/// The SOIC-14/16 and pin-header lands are held: the generator writes no
-/// file for them, so the library gains no footprint until #3285 releases
-/// them by moving their ids into `STOCK_IDS`.
+/// Every land released by #3285 is generated and names, in its
+/// description, the maker data sheet it is taken from.
 #[test]
-fn held_lands_are_not_generated() {
-    for file in stock_gen::render_all().expect("render") {
-        let name = &file.footprint_name;
+fn datasheet_derived_lands_are_generated_and_name_their_source() {
+    let lands = stock_gen::build_all();
+    let mut derived = 0;
+    for row in stock_gen::ids::STOCK_IDS {
+        let Some(source) = stock_gen::land::source(row.kind) else {
+            continue;
+        };
+        derived += 1;
+        let fp = lands
+            .iter()
+            .find(|fp| fp.uuid == row.footprint_uuid())
+            .expect("every id row is built");
         assert!(
-            !name.starts_with("SOIC-1") && !name.starts_with("PinHeader"),
-            "{name} is held but generated"
+            fp.description.contains(&source.label()),
+            "{} does not name its data sheet",
+            fp.name
         );
+        assert!(source.url.starts_with("https://"), "{}", fp.name);
     }
-    for held in stock_gen::ids::HELD_IDS {
-        for id in held.all_ids() {
-            assert!(
-                stock_gen::ids::STOCK_IDS
-                    .iter()
-                    .all(|row| !row.all_ids().contains(&id)),
-                "held id {id} is also a shipped id"
-            );
-        }
-    }
+    // SOIC-14/16, eleven headers, two screw terminals, two crystals.
+    assert_eq!(derived, 17);
 }
 
-/// The held lands still build, and their pads follow the inputs table in
-/// docs/STOCK_LIBRARY.md: SOIC pad 2.18 x 0.61 on rows 4.74 apart at 1.27
-/// pitch; header pad 1.7 over a 1.1 hole at 2.54 pitch.
+/// The datasheet-derived lands carry the makers' numbers, as tabulated in
+/// docs/STOCK_LIBRARY.md ("Datasheet-derived lands").
 #[test]
-fn held_lands_follow_the_inputs_table() {
+fn datasheet_derived_lands_follow_the_makers_numbers() {
     use signex_library::PadKind;
     let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
-    let lands = stock_gen::build_held();
+    let lands = stock_gen::build_all();
     let land = |name: &str| {
         lands
             .iter()
             .find(|fp| fp.name == name)
-            .unwrap_or_else(|| panic!("held land {name}"))
+            .unwrap_or_else(|| panic!("land {name}"))
     };
-    for (name, pins) in [("SOIC-14", 14), ("SOIC-16", 16)] {
+    // SOIC: (name, pins, pad along the lead, pad across, row centre half).
+    for (name, pins, w, h, x) in [
+        ("SOIC-14", 14, 1.55, 0.6, 2.7),
+        ("SOIC-16", 16, 1.12, 0.58, 2.64),
+    ] {
         let fp = land(name);
         assert_eq!(fp.pads.len(), pins, "{name}");
         for pad in &fp.pads {
             assert_eq!(pad.kind, PadKind::Smd, "{name}");
-            assert!(near(pad.size[0], 2.18) && near(pad.size[1], 0.61), "{name}");
-            assert!(near(pad.position[0].abs(), 2.37), "{name} rows 4.74 apart");
+            assert!(near(pad.size[0], w) && near(pad.size[1], h), "{name}");
+            assert!(near(pad.position[0].abs(), x), "{name} row spacing");
         }
         let top = ((pins / 2) as f64 - 1.0) / 2.0 * 1.27;
         let y1 = fp.pads.iter().find(|p| p.number == "1").expect("pin 1");
@@ -437,8 +442,50 @@ fn held_lands_follow_the_inputs_table() {
                 fp.name
             );
             let drill = pad.drill.as_ref().expect("drilled");
-            assert!(near(drill.diameter, 1.1), "{}", fp.name);
+            assert!(near(drill.diameter, 1.02), "{}", fp.name);
         }
     }
     assert_eq!(headers, 11, "1x02 to 1x10 and 2x05, 2x10");
+    for (name, ways) in [
+        ("TerminalBlock-1x02-P5.08mm", 2),
+        ("TerminalBlock-1x03-P5.08mm", 3),
+    ] {
+        let fp = land(name);
+        assert_eq!(fp.pads.len(), ways, "{name}");
+        let first = (ways as f64 - 1.0) / 2.0 * 5.08;
+        for pad in &fp.pads {
+            assert_eq!(pad.kind, PadKind::Tht, "{name}");
+            assert!(near(pad.size[0], 2.2) && near(pad.size[1], 2.2), "{name}");
+            let drill = pad.drill.as_ref().expect("drilled");
+            assert!(near(drill.diameter, 1.6), "{name}");
+            assert!(
+                near(pad.position[1], 0.225),
+                "{name}: row 4.90 from the rear"
+            );
+        }
+        let p1 = fp.pads.iter().find(|p| p.number == "1").expect("pin 1");
+        assert!(near(p1.position[0], -first), "{name}: pin 1 on the left");
+    }
+    let hc49 = land("Crystal-HC49-SMD");
+    assert_eq!(hc49.pads.len(), 2);
+    for pad in &hc49.pads {
+        assert!(near(pad.size[0], 5.6) && near(pad.size[1], 2.1));
+        assert!(near(pad.position[0].abs(), 4.75), "9.5 centre to centre");
+    }
+    let c3225 = land("Crystal-3225-4Pad");
+    assert_eq!(c3225.pads.len(), 4);
+    for pad in &c3225.pads {
+        assert!(near(pad.size[0], 1.3) && near(pad.size[1], 1.05));
+        assert!(near(pad.position[0].abs(), 1.15) && near(pad.position[1].abs(), 0.875));
+    }
+    let p1 = c3225.pads.iter().find(|p| p.number == "1").expect("pad 1");
+    let p3 = c3225.pads.iter().find(|p| p.number == "3").expect("pad 3");
+    assert!(
+        p1.position[0] < 0.0 && p1.position[1] < 0.0,
+        "pad 1 bottom left"
+    );
+    assert!(
+        p3.position[0] > 0.0 && p3.position[1] > 0.0,
+        "pad 3 top right"
+    );
 }

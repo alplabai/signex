@@ -20,6 +20,7 @@ fn two_unit_lib() -> LibSymbol {
             pin: Pin {
                 direction: PinDirection::Passive,
                 shape_style: PinShapeStyle::Plain,
+                inside_mark: None,
                 position: Point::new(0.0, 0.0),
                 rotation: 0.0,
                 length: 2.54,
@@ -123,6 +124,7 @@ fn app_with_child_reference(reference: &str, fold: CaseFold) -> (Signex, PlacedP
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            extensions: Default::default(),
             lib_symbols: Default::default(),
             requirements: Default::default(),
             parameters: Default::default(),

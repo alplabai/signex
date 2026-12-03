@@ -133,3 +133,6 @@ images-status-missing = { $count ->
 # Why list_image_assets answered nothing: the scan could not read the
 # project's images. $why is the system's words.
 images-assets-unreadable = the assets could not be read: { $why }
+# The Place Image dialog's Used fact for a project image no sheet places
+# (#3459); a placed one reads images-tree-uses ("1 use").
+images-dialog-not-placed = not placed yet

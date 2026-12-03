@@ -84,7 +84,18 @@ impl Signex {
             EditorMsg::SimBodyAction(action) => !action.is_edit(),
             _ => false,
         };
-        if !navigates && self.refuse_read_only_write(&address.library_path) {
+        // The lease hook is asked below, by `preview_edit_refusal`, which
+        // keeps Save out of it.
+        if !navigates && self.refuse_read_only_mount(&address.library_path) {
+            return Task::none();
+        }
+        // A row another user holds opened read-only (#3425); the footer says
+        // who. Reloading it is fine, it changes nothing stored.
+        let reloads = matches!(
+            msg,
+            EditorMsg::ReloadRequested | EditorMsg::ReloadConfirmed | EditorMsg::ReloadCancelled
+        );
+        if !navigates && !reloads && self.row_is_read_only_for_lock(&address) {
             return Task::none();
         }
         // A delete of this library would discard the edit: refuse it with the
@@ -96,8 +107,12 @@ impl Signex {
         }
         match msg {
             EditorMsg::CloseEditor => return self.close_component_preview_parking_dirty(&address),
-            EditorMsg::SaveDraft | EditorMsg::Commit => {
-                return self.handle_save_row(&address);
+            EditorMsg::SaveDraft => return self.handle_save_row(&address),
+            // Save & Close: the server releases the edit lock with this save.
+            EditorMsg::Commit => {
+                let saved = self.handle_save_row(&address);
+                self.note_final_save(&address);
+                return saved;
             }
             EditorMsg::ReloadRequested | EditorMsg::ReloadConfirmed
                 if self.row_editor(&address).is_some_and(|state| {
@@ -318,6 +333,8 @@ impl Signex {
         let current = self.row_editor(&address).is_some_and(|state| {
             state.draft.saving_row.is_some() && state.draft.saving_generation == generation
         });
+        // A final save releases the edit lock with the write (#3425).
+        self.library.database.locks.saved(&address, outcome.is_ok());
         let mut cleanup = Task::none();
         let model_refresh;
         match outcome {
@@ -386,7 +403,8 @@ impl Signex {
         // table rename running would take away (#3260).
         let refusal = self
             .refuse_while_path_op(&library_path, "saved")
-            .and_then(|()| self.refuse_while_table_renames(address));
+            .and_then(|()| self.refuse_while_table_renames(address))
+            .and_then(|()| self.refuse_row_while_blocked(address));
         let Some(mut state) = self.row_editor_mut(address) else {
             return Ok(None);
         };

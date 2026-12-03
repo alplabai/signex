@@ -1,6 +1,9 @@
 //! A command's operands besides its id (#1934), for a CLI or an agent, in one
 //! naming convention (`OPERAND_CONVENTION`); the notebook's are in `notebook`,
-//! a rich text note's in `rich_note`.
+//! a rich text note's in `rich_note`, the queries on one document in
+//! `document_queries`.
+mod document_queries;
+pub use document_queries::*;
 mod notebook;
 pub use notebook::*;
 mod rich_note;
@@ -688,22 +691,6 @@ pub const FIND: &[Operand] = &[
     optional("net", OperandKind::Text),
     optional("text", OperandKind::Text),
 ];
-/// `read_document`: the named document's data, narrowed and paged.
-pub const READ_DOCUMENT: &[Operand] = &[
-    required("document", OperandKind::Document),
-    optional("ids", OperandKind::Text),
-    optional("kinds", OperandKind::Text),
-    optional("region", OperandKind::Text),
-    optional("fields", OperandKind::Text),
-    optional("offset", OperandKind::Text),
-    optional("limit", OperandKind::Text),
-];
-/// `query_pins`: the pins, with their tip positions, of the part a designator
-/// names on one sheet.
-pub const QUERY_PINS: &[Operand] = &[
-    required("document", OperandKind::Document),
-    required("designator", OperandKind::Text),
-];
 /// `query_power_tree` (#1313): the power tree of the project the document
 /// belongs to, with the parts fitted in `variant` (a variant's name, or
 /// Base); without it, in the project's active variant.
@@ -730,16 +717,26 @@ pub const CHECK_ERC: &[Operand] = &[
 /// flips.
 pub const TOGGLE_LIVE_ERC: &[Operand] = &[optional("enabled", OperandKind::Bool)];
 /// `check_drc` (#2199): DRC on the named board, answered as a check report;
-/// `baseline` is an earlier answer's `run` on the same board.
+/// `baseline` is an earlier answer's `run` on the same board; `libraries`
+/// the `.snxlib` files the parts' 3D models are read from (#3032).
 pub const CHECK_DRC: &[Operand] = &[
     required("document", OperandKind::Document),
     optional("baseline", OperandKind::Text),
+    optional("libraries", OperandKind::Text),
+];
+/// `query_part_heights` (#2939): the named board; `libraries` as in
+/// `check_drc`.
+pub const PART_HEIGHTS: &[Operand] = &[
+    required("document", OperandKind::Document),
+    optional("libraries", OperandKind::Text),
 ];
 /// `check_requirements` (#2339): the requirements of the project the named
-/// document is (or belongs to), answered as a check report; `baseline` is an
-/// earlier answer's `run` on the same project.
+/// document is (or belongs to), answered as a check report; `id` checks that
+/// one requirement alone (#3066); `baseline` is an earlier answer's `run` on
+/// the same project (and the same `id`).
 pub const CHECK_REQUIREMENTS: &[Operand] = &[
     required("document", OperandKind::Document),
+    optional("id", OperandKind::Text),
     optional("baseline", OperandKind::Text),
 ];
 /// Select Net and Highlight Net on a board (#2403): the net by name; without
@@ -1063,8 +1060,8 @@ pub const PROJECT_ANNOTATE_UNDO: &[Operand] = &[
     required("document", OperandKind::Document),
     optional("value", OperandKind::Text),
 ];
-/// `project_set_annotate_numbering` (#1292): `continuous`, `page_hundreds`
-/// or `page_thousands`; none is continuous.
+/// `project_set_annotate_numbering` (#1292): `continuous`, `page_hundreds`,
+/// `page_thousands` or `sheet_prefix` (#3458); none is continuous.
 pub const PROJECT_ANNOTATE_NUMBERING: &[Operand] = &[
     required("document", OperandKind::Document),
     optional("value", OperandKind::Text),
@@ -1082,7 +1079,7 @@ pub const PROJECT_ADD_REQUIREMENT: &[Operand] = &[
     optional("id", OperandKind::Text),
 ];
 /// `project_set_requirement`: one `field` of the requirement with id
-/// `requirement`, as typed in `value`; empty clears an optional field.
+/// `requirement`, as typed in `value` (never blank, so it does not clear).
 pub const PROJECT_SET_REQUIREMENT: &[Operand] = &[
     required("document", OperandKind::Document),
     required("requirement", OperandKind::Text),

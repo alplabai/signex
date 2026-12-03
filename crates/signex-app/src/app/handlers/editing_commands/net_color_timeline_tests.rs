@@ -129,3 +129,26 @@ fn clear_all_on_a_parked_sheet_is_an_undoable_step_with_a_history_dirty_mark() {
     assert_eq!(colour_of(&app, wire_a), Some(color(1)));
     assert!(!is_dirty(&app, &a), "undo back to its save point is clean");
 }
+
+/// #3076: Clear All leaves the colours of a parked sheet an extension holds.
+#[test]
+fn clear_all_keeps_the_colours_of_a_held_parked_sheet() {
+    use crate::app::document_lease::tests::{hold, holder_host};
+    let (app, a) = app_with_sheet("timeline-held.snxsch");
+    let (host, book) = holder_host();
+    let mut app = app.with_extensions(host);
+    let b = std::path::PathBuf::from("timeline-held-b.snxsch");
+    add_sheet(&mut app, &b);
+    let wire_a = wire_of(&app, &a);
+    paint_on(&mut app, &a, &[wire_a], color(1));
+    hold(&book, &a);
+
+    let cleared = app.clear_net_colors(None);
+
+    assert_eq!(cleared.sheets, 0);
+    assert_eq!(
+        colour_of(&app, wire_a),
+        Some(color(1)),
+        "the held sheet kept them"
+    );
+}

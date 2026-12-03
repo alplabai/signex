@@ -11,17 +11,25 @@
   measurement: "Measurement",
   issue: "Issue",
   decision: "Decision",
+  bug: "Bug",
+  hazard: "Hazard",
+  warning: "Warning",
 )
 
 // The print colour of each kind: the Graphite Light annotation tones, as a
-// page is always black on white.
+// page is always black on white. Hazard is safety yellow; its label and
+// glyph are in _hazard-ink so it never reads as Issue's red.
 #let _kind-colours = (
   note: rgb("#5B5E66"),
   calculation: rgb("#1F45AE"),
   measurement: rgb("#24613A"),
   issue: rgb("#A8301F"),
   decision: rgb("#7A3EA8"),
+  bug: rgb("#0F6B70"),
+  hazard: rgb("#E5B417"),
+  warning: rgb("#8A5A10"),
 )
+#let _hazard-ink = rgb("#15171A")
 
 #let _status-labels = (
   open: "Open",
@@ -33,6 +41,8 @@
   done: "Done",
   current: "Up to date",
   stale: "Out of date",
+  fixed: "Fixed",
+  mitigated: "Mitigated",
   pass: "Pass",
   warn: "Warn",
   fail: "Fail",
@@ -124,9 +134,50 @@
   issues.map(value => value.id)
 }
 
+// The glyph before the label of a Bug, Hazard or Warning block (mockup row
+// 198), on the kind's colour, so a Hazard reads without colour. Drawn on a
+// 16-unit grid as the panel's icons are; drawn shapes need no font.
+#let _kind-icon(kind, colour) = {
+  let s = 0.95em
+  let u = s / 16
+  let ink = if kind == "hazard" { _hazard-ink } else { white }
+  let p(x, y) = (x * u, y * u)
+  let pen(width) = (paint: ink, thickness: width * u, cap: "round", join: "round")
+  let segment(a, b, width) = place(line(start: p(..a), end: p(..b), stroke: pen(width)))
+  let dot(x, y, r) = place(dx: (x - r) * u, dy: (y - r) * u, circle(radius: r * u, fill: ink))
+  let glyph = if kind == "hazard" {
+    place(polygon(stroke: pen(1.6), p(8, 2), p(14.5, 13.5), p(1.5, 13.5)))
+    segment((8, 6.3), (8, 9.9), 1.8)
+    dot(8, 11.8, 1)
+  } else if kind == "warning" {
+    place(dx: 2.2 * u, dy: 2.2 * u, circle(radius: 5.8 * u, stroke: pen(1.5)))
+    segment((8, 4.8), (8, 8.6), 1.6)
+    dot(8, 11, 0.95)
+  } else {
+    place(dx: 4.8 * u, dy: 5.5 * u, ellipse(width: 6.4 * u, height: 8 * u, stroke: pen(1.5)))
+    for (a, b) in (
+      ((6.2, 5.8), (8, 4)), ((8, 4), (9.8, 5.8)), ((8, 6.5), (8, 13.5)),
+      ((3, 8), (4.8, 8)), ((11.2, 8), (13, 8)), ((3.3, 12), (5.1, 11)),
+      ((12.7, 12), (10.9, 11)), ((3.8, 4.5), (5.4, 5.9)), ((12.2, 4.5), (10.6, 5.9)),
+    ) {
+      segment(a, b, 1.3)
+    }
+  }
+  box(
+    width: s,
+    height: s,
+    baseline: 0.15em,
+    radius: 1.5pt,
+    fill: colour,
+    stroke: if kind == "hazard" { 0.5pt + _hazard-ink } else { none },
+    glyph,
+  )
+}
+
 // The common frame. A block never splits across a page break.
 #let _block(kind, id: none, title: none, status: none, from: none, grid: none, body: none, footer: none) = {
   let colour = _kind-colours.at(kind, default: luma(35%))
+  let label-ink = if kind == "hazard" { _hazard-ink } else { colour }
   [#metadata((kind: kind, id: id, from: from)) <signex-block>]
   block(
     breakable: false,
@@ -136,7 +187,8 @@
     stroke: (left: 2pt + colour),
     inset: (left: 9pt, rest: 6pt),
     {
-      text(weight: "bold", size: 0.8em, fill: colour, upper(_kind-labels.at(kind, default: kind)))
+      if kind in ("bug", "hazard", "warning") { _kind-icon(kind, colour); h(0.4em) }
+      text(weight: "bold", size: 0.8em, fill: label-ink, upper(_kind-labels.at(kind, default: kind)))
       if id != none { h(0.6em); raw(str(id)) }
       if title != none { h(0.6em); strong(title) }
       if status != none { h(1fr); _badge(status) }
@@ -224,7 +276,7 @@
 // result line against its target band (target: (3.30, 2%)) or limit
 // (limit: (max: 125)). The footer names what it is recomputed from and,
 // in the preview, when it was computed; an input whose part changed
-// since marks it out of date.
+// since marks a typed result out of date.
 #let calculation(
   id: none,
   title: none,
@@ -236,8 +288,24 @@
   unit: none,
   requirement: none,
   inputs: none,
+  compute: none,
   ..rest,
 ) = {
+  // compute: "V_ref * (1 + R_1 / R_2)" (#3219): the result Signex computed
+  // from the inputs, by id, in place of a typed one; on an error the block
+  // prints the error line and no number.
+  let computing = compute != none
+  let found = if not computing { none } else if type(compute) != str {
+    (error: "takes an expression in quotes")
+  } else if id == none {
+    (error: "needs an id: to print its result")
+  } else {
+    _design().results.at(str(id), default: (error: "was not computed"))
+  }
+  let result = if computing { found.at("value", default: none) } else { result }
+  let error-line = if computing and "error" in found {
+    block(above: 6pt, text(fill: _kind-colours.issue, [Result not computed: compute: #found.error]))
+  }
   let numeric = type(target) == array and target.len() == 2 and type(target.at(0)) in (int, float)
   let limits = if limit != none { limit } else if numeric { _band(target.at(0), target.at(1)) } else { none }
   let outcome = if result != none and limits != none { verdict(result, limits) } else { none }
@@ -257,10 +325,13 @@
   }
   let entries = if inputs == none { () } else if type(inputs) == array { inputs.map(_input) } else { (_input(inputs),) }
   let design = if entries.len() > 0 { _design() } else { none }
-  let changed = entries.any(e => _input-change(e.source, design) != none)
+  // A computed result follows its inputs, so a changed part does not make
+  // it out of date.
+  let changed = not computing and entries.any(e => _input-change(e.source, design) != none)
   let stale = changed or status == "stale"
-  let recomputed = if entries.len() > 0 {
-    [Recomputed when #entries.map(e => _source-name(e.source)).join(", ") changes]
+  let reads = if computing and "reads" in found { found.reads } else { entries.map(e => _source-name(e.source)) }
+  let recomputed = if reads.len() > 0 {
+    [Recomputed when #reads.join(", ") changes]
   }
   let computed = if design != none and design.computed != none [computed #design.computed]
   _block(
@@ -276,7 +347,7 @@
     body: [
       #rest.pos().at(0, default: [])
       #if entries.len() > 0 { block(above: 6pt, _inputs-table(entries, design)) }
-      #result-line
+      #if error-line != none { error-line } else { result-line }
     ],
     footer: _footer((recomputed, computed, if stale [out of date])),
   )
@@ -443,12 +514,84 @@
   )
 }
 
+// A Bug: Open / Fixed, a defect in the design data (a wrong footprint, a
+// swapped pin); owner, raised date, linked parts and requirements.
+#let bug(
+  id: none,
+  title: none,
+  status: none,
+  date: none,
+  owner: none,
+  target: none,
+  requirement: none,
+  ..rest,
+) = _block(
+  "bug",
+  id: id,
+  title: title,
+  status: status,
+  grid: _fields(("Owner", owner), ("Raised", date), ("Linked", target), ("Requirement", requirement)),
+  body: rest.pos().at(0, default: none),
+)
+
+// A Hazard: Open / Mitigated, a risk to people or equipment (heat, high
+// voltage, no fuse); the risk, its mitigation and the owner in the footer.
+#let hazard(
+  id: none,
+  title: none,
+  status: none,
+  date: none,
+  owner: none,
+  risk: none,
+  mitigation: none,
+  target: none,
+  requirement: none,
+  ..rest,
+) = _block(
+  "hazard",
+  id: id,
+  title: title,
+  status: status,
+  grid: _fields(("Raised", date), ("Linked", target), ("Requirement", requirement)),
+  body: rest.pos().at(0, default: none),
+  footer: _footer((
+    if risk != none and risk != [] [Risk: #strong(risk)],
+    if mitigation != none and mitigation != [] [Mitigation: #strong(mitigation)],
+    if owner != none [owner #strong(owner)],
+  )),
+)
+
+// A Warning: Open / Accepted, a margin or rule concern that is not a fault
+// yet (derating); the rule it breaks in the footer.
+#let warning(
+  id: none,
+  title: none,
+  status: none,
+  date: none,
+  owner: none,
+  rule: none,
+  target: none,
+  requirement: none,
+  ..rest,
+) = _block(
+  "warning",
+  id: id,
+  title: title,
+  status: status,
+  grid: _fields(("Owner", owner), ("Raised", date), ("Linked", target), ("Requirement", requirement)),
+  body: rest.pos().at(0, default: none),
+  footer: _footer((if rule != none and rule != [] [Rule: #rule],)),
+)
+
 #let _functions = (
   note: note,
   calculation: calculation,
   measurement: measurement,
   issue: issue,
   decision: decision,
+  bug: bug,
+  hazard: hazard,
+  warning: warning,
 )
 
 // The earlier one-function form, #annotation(kind: "issue", ...)[...],

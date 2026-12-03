@@ -205,6 +205,7 @@ import_dxf_outline
 import_graphics
 import_library
 import_parameters
+keep_workspace_snapshot
 keepout_from_selection
 keymap_assign
 keymap_clear
@@ -212,8 +213,14 @@ lasso_select
 layout_plan_get
 layout_plan_set
 layout_plan_status
+leave_full_window_surface
 leave_sheet
 length_matching
+library_add_row
+library_remove_row
+library_set_part
+library_set_row
+library_set_state
 list_annotations
 list_diff_pairs
 list_documents
@@ -414,6 +421,7 @@ query_net_ties
 query_part_heights
 query_pins
 query_power_tree
+query_provenance
 query_rail_budget
 read_document
 read_output_job
@@ -430,6 +438,7 @@ remove_length_group
 remove_recent_project
 remove_teardrops
 rename_net_class
+render_view
 repair_pin_junctions
 repeat_last_item
 report_manager_bom
@@ -441,6 +450,7 @@ reset_local_coordinates
 reset_schematic_designators
 reset_workspace_layout
 resolve
+restore_workspace_snapshot
 revert
 rotate_clockwise
 rotate_counterclockwise

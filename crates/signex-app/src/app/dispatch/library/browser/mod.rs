@@ -12,7 +12,7 @@
 mod cell_commit;
 mod grid;
 mod modal_reload;
-mod param_commit;
+pub(in crate::app::dispatch::library) mod param_commit;
 mod preview_load;
 #[cfg(test)]
 mod preview_select_tests;
@@ -661,6 +661,19 @@ impl Signex {
                 return Task::none();
             }
         };
+        // A library server answers over the network: take the row's lock and
+        // read it on the blocking pool, and open the tab when that lands.
+        if let Some(adapter) = self
+            .library
+            .database
+            .adapter_of(&self.library.set, library_id)
+            .cloned()
+        {
+            if !self.library.database.locks.begin_open(&address) {
+                return Task::none();
+            }
+            return crate::library::edit_locks::open::open_task(adapter, address);
+        }
         let row_result = self
             .library
             .set
@@ -677,38 +690,7 @@ impl Signex {
             }
         };
 
-        let title = row.internal_pn.as_str().to_string();
-        let project_id = self
-            .document_state
-            .project_for_path(&synthetic_path)
-            .map(|p| p.id);
-        // A dirty draft parked by a tab close wins over the stored row; a
-        // clean parked editor is stale and is replaced.
-        if !self.row_has_unsaved_edits(&address) {
-            let preview = ComponentPreviewState::from_row(row);
-            self.open_row_editor(address.clone(), preview);
-            // An earlier run's recovery copy of this row (#2141): hold
-            // autosave back and let `update` start the check.
-            self.document_state.autosave.begin_check(&synthetic_path);
-            self.document_state
-                .recovery_check_due
-                .push(synthetic_path.clone());
-        }
-        self.park_active_schematic_session();
-        self.document_state.tabs.push(crate::app::TabInfo {
-            title,
-            path: synthetic_path,
-            project_id,
-            kind: crate::app::TabKind::ComponentEditor(crate::app::ComponentEditorTab {
-                library_path: address.library_path.clone(),
-                table: address.table.clone(),
-                row_id: address.row_id,
-            }),
-        });
-        self.document_state.active_tab = self.document_state.tabs.len() - 1;
-        self.document_state.active_path = None;
-        self.refresh_panel_ctx();
-        self.resolve_open_preview_tab(&address)
+        self.finish_open_component_row(address, row)
     }
 
     /// Esc closes an Edit Component unit menu open in `window` and goes no
@@ -740,7 +722,10 @@ impl Signex {
 
     /// Look up, off the UI thread, what the preview's shown tab needs that
     /// is not resolved yet, so the panes are filled without a tab switch.
-    fn resolve_open_preview_tab(&mut self, address: &EditorAddress) -> Task<Message> {
+    pub(in crate::app::dispatch::library) fn resolve_open_preview_tab(
+        &mut self,
+        address: &EditorAddress,
+    ) -> Task<Message> {
         let Some(tab) = self.row_editor(address).map(|e| e.gui.active_tab) else {
             return Task::none();
         };

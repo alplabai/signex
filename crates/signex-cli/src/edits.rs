@@ -5,10 +5,10 @@
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
+use signex_app::command::catalog::OperandKind;
 use signex_app::headless::{
     edit_list_text, parse_documents, parse_edit_list, parse_expect_revisions,
 };
-use signex_app::keymap::OperandKind;
 
 use crate::policy::{Approved, Policy};
 use crate::protocol::Request;
@@ -21,7 +21,7 @@ use signex_app::keymap::capability::capability_of;
 /// With `hide_path` a refusal does not name the file the app resolved: an
 /// attached run asked about an id of another open project must not learn where
 /// that project's file is.
-pub(crate) fn named_document_paths(
+pub fn named_document_paths(
     policy: &Policy,
     roots: &[PathBuf],
     approved: &Approved,
@@ -93,7 +93,7 @@ pub(crate) fn scrub_sheets(data: &mut Value, named: &[PathBuf]) {
 /// write the edit list back with the checked paths. `resolve` is the last
 /// check of an edit, made on its authorized form: a headless run resolves the
 /// `document` operands through its app there.
-pub(crate) fn authorize_edits(
+pub fn authorize_edits(
     policy: &Policy,
     base: &Path,
     roots: &[PathBuf],

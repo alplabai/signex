@@ -21,6 +21,7 @@ fn test_point(sheet: &mut SchematicSheet) {
         pin: Pin {
             direction: PinDirection::Passive,
             shape_style: PinShapeStyle::Plain,
+            inside_mark: None,
             position: pt(0.0, 0.0),
             rotation: 0.0,
             length: 0.0,
@@ -90,6 +91,7 @@ fn pair_directive(n: u128, at: Point, class: Option<&str>) -> SchDirective {
         uuid: id(n),
         position: at,
         class: class.map(str::to_string),
+        display: Default::default(),
     }
 }
 

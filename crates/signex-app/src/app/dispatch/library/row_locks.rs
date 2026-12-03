@@ -1,0 +1,243 @@
+//! Edit locks of the Component rows open from a library server (#3425): the
+//! `update` side of `library/edit_locks`. Network IO is in its tasks; this
+//! only moves their results into the model.
+
+use iced::Task;
+use signex_library::ComponentRow;
+
+use crate::app::{Message, Signex};
+use crate::library::edit_locks::{
+    Block, Held, OpenLock, OpenedRow, RowLockMsg, TickOutcome, marks, release, tick,
+};
+use crate::library::state::{ComponentPreviewState, EditorAddress};
+
+impl Signex {
+    pub(super) fn handle_row_lock(&mut self, msg: RowLockMsg) -> Task<Message> {
+        match msg {
+            RowLockMsg::Opened(opened) => self.row_opened(*opened),
+            RowLockMsg::Ticked => tick::renew_due(&mut self.library),
+            RowLockMsg::Renewed { address, outcome } => {
+                self.row_lock_renewed(&address, &outcome);
+                Task::none()
+            }
+            RowLockMsg::Listed {
+                path,
+                generation,
+                result,
+            } => {
+                if let Err(why) = self
+                    .library
+                    .database
+                    .locks
+                    .listed(&path, generation, result)
+                {
+                    tracing::warn!(
+                        target: "signex::library",
+                        "could not list the row locks, no lock icons shown: {why}"
+                    );
+                }
+                Task::none()
+            }
+            RowLockMsg::Released { row, result } => {
+                if let Err(why) = result {
+                    crate::diagnostics::log_warning(format!(
+                        "Could not release the edit lock on {row} ({why}); it ends when it expires."
+                    ));
+                    self.sync_diagnostics_panel_ctx();
+                }
+                Task::none()
+            }
+        }
+    }
+
+    /// After a refresh of the library at `path` landed: when it is one from a
+    /// library server, list its live row locks (one request, on the pool) for
+    /// the browser's lock icons (#3437). No task for a local library.
+    pub(super) fn list_row_locks_after_refresh(&mut self, path: &std::path::Path) -> Task<Message> {
+        let Some(library_id) = self.library.library_at(path).map(|lib| lib.library_id) else {
+            return Task::none();
+        };
+        let Some(adapter) = self
+            .library
+            .database
+            .adapter_of(&self.library.set, library_id)
+            .cloned()
+        else {
+            return Task::none();
+        };
+        let generation = self.library.database.locks.begin_list(path);
+        marks::list_task(adapter, path.to_path_buf(), generation)
+    }
+
+    /// The lock and the row of a library-server row came back: keep the
+    /// lock, say who blocks it, and open the tab.
+    fn row_opened(&mut self, opened: OpenedRow) -> Task<Message> {
+        let OpenedRow { address, row, lock } = opened;
+        self.library.database.locks.end_open(&address);
+        let give_up = |lock: OpenLock| match lock {
+            OpenLock::Held(held) => release::release_task(vec![held]),
+            OpenLock::Refused { .. } | OpenLock::Unavailable(_) => Task::none(),
+        };
+        let row = match row {
+            Ok(row) => *row,
+            Err(why) => {
+                crate::diagnostics::log_warning(format!(
+                    "Could not open a row of {}: {why}",
+                    address.table
+                ));
+                self.sync_diagnostics_panel_ctx();
+                return give_up(lock);
+            }
+        };
+        // The library closed, or the tab opened some other way, while the
+        // lock was being taken.
+        let tab = address.synthetic_tab_path();
+        let tab_open = self.document_state.tabs.iter().any(|t| t.path == tab);
+        if self.library.library_at(&address.library_path).is_none() || tab_open {
+            return give_up(lock);
+        }
+        let title = row.internal_pn.as_str().to_string();
+        match lock {
+            OpenLock::Held(held) => self.library.database.locks.hold(address.clone(), held),
+            OpenLock::Refused { holder } => {
+                crate::diagnostics::log_info(format!("{title} is being edited by {holder}"));
+                self.library
+                    .database
+                    .locks
+                    .block(address.clone(), Block::Refused { holder });
+                self.sync_diagnostics_panel_ctx();
+            }
+            OpenLock::Unavailable(why) => {
+                crate::diagnostics::log_warning(format!(
+                    "Could not take the edit lock on {title} ({why}); it opens without it."
+                ));
+                self.sync_diagnostics_panel_ctx();
+            }
+        }
+        self.finish_open_component_row(address, row)
+    }
+
+    fn row_lock_renewed(&mut self, address: &EditorAddress, outcome: &TickOutcome) {
+        if let Some(holder) = self.library.database.locks.renewed(address, outcome) {
+            let title = self.row_editor(address).map_or_else(
+                || address.table.clone(),
+                |s| s.draft.row.internal_pn.to_string(),
+            );
+            crate::diagnostics::log_warning(format!(
+                "The edit lock on {title} was lost: {holder} is editing it now. \
+                 Your edits are kept; Save is off."
+            ));
+            self.sync_diagnostics_panel_ctx();
+        } else if let TickOutcome::Failed(why) = outcome {
+            tracing::warn!(
+                target: "signex::library",
+                table = %address.table,
+                "could not renew an edit lock, trying again: {why}"
+            );
+        }
+    }
+
+    /// Open the tab of the row just read (the part of an open that follows
+    /// the read, for a local library at once and for a library server once
+    /// its lock is taken).
+    pub(in crate::app::dispatch::library) fn finish_open_component_row(
+        &mut self,
+        address: EditorAddress,
+        row: ComponentRow,
+    ) -> Task<Message> {
+        let synthetic_path = address.synthetic_tab_path();
+        let title = row.internal_pn.as_str().to_string();
+        let project_id = self
+            .document_state
+            .project_for_path(&synthetic_path)
+            .map(|p| p.id);
+        // A dirty draft parked by a tab close wins over the stored row; a
+        // clean parked editor is stale and is replaced.
+        if !self.row_has_unsaved_edits(&address) {
+            let preview = ComponentPreviewState::from_row(row);
+            self.open_row_editor(address.clone(), preview);
+            // An earlier run's recovery copy of this row (#2141): hold
+            // autosave back and let `update` start the check.
+            self.document_state.autosave.begin_check(&synthetic_path);
+            self.document_state
+                .recovery_check_due
+                .push(synthetic_path.clone());
+        }
+        self.park_active_schematic_session();
+        self.document_state.tabs.push(crate::app::TabInfo {
+            title,
+            path: synthetic_path,
+            project_id,
+            kind: crate::app::TabKind::ComponentEditor(crate::app::ComponentEditorTab {
+                library_path: address.library_path.clone(),
+                table: address.table.clone(),
+                row_id: address.row_id,
+            }),
+        });
+        self.document_state.active_tab = self.document_state.tabs.len() - 1;
+        self.document_state.active_path = None;
+        self.refresh_panel_ctx();
+        self.resolve_open_preview_tab(&address)
+    }
+
+    /// The locks whose editor tab is gone (closed, cancelled, its library
+    /// closed) are given up. Run after every update, so each way of closing a
+    /// row is covered without each one returning the release.
+    pub(crate) fn sync_row_edit_locks(&mut self) -> Task<Message> {
+        let locks = &self.library.database.locks;
+        if locks.is_empty() {
+            return Task::none();
+        }
+        let gone: Vec<EditorAddress> = locks
+            .addresses()
+            .into_iter()
+            .filter(|address| {
+                let tab = address.synthetic_tab_path();
+                let open = self.document_state.tabs.iter().any(|t| t.path == tab);
+                !open || self.library.library_at(&address.library_path).is_none()
+            })
+            .collect();
+        let released: Vec<Held> = self.library.database.locks.retire(&gone);
+        if released.is_empty() {
+            return Task::none();
+        }
+        release::release_task(released)
+    }
+
+    /// Quit: give every lock up before `next`, best-effort.
+    pub(crate) fn release_row_locks_then(&mut self, next: Task<Message>) -> Task<Message> {
+        release::release_all_then(self.library.database.locks.take_all(), next)
+    }
+
+    /// Why the row at `address` may not be saved, if it may not.
+    pub(super) fn refuse_row_while_blocked(&self, address: &EditorAddress) -> anyhow::Result<()> {
+        match self.library.database.locks.blocked(address) {
+            None => Ok(()),
+            Some(Block::Refused { holder }) => Err(anyhow::anyhow!(
+                "this row is being edited by {holder}; it is open read-only"
+            )),
+            Some(Block::Lost { holder }) => Err(anyhow::anyhow!(
+                "this row's edit lock was lost and {holder} holds it now; your edits are kept"
+            )),
+        }
+    }
+
+    /// Whether the row opened read-only because another user holds it.
+    pub(super) fn row_is_read_only_for_lock(&self, address: &EditorAddress) -> bool {
+        matches!(
+            self.library.database.locks.blocked(address),
+            Some(Block::Refused { .. })
+        )
+    }
+
+    /// The row's final save (Save & Close) starts: the server releases the
+    /// lock with it. Only once the save really started.
+    pub(super) fn note_final_save(&mut self, address: &EditorAddress) {
+        if self
+            .row_editor(address)
+            .is_some_and(|state| state.draft.saving_row.is_some())
+        {
+            self.library.database.locks.begin_final_save(address);
+        }
+    }
+}

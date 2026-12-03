@@ -37,6 +37,7 @@ define_ids! {
     LIBRARY_BROWSER_NO_MATCHING_ROWS = "library-browser-no-matching-rows";
     LIBRARY_BROWSER_NO_SYMBOL_BOUND = "library-browser-no-symbol-bound";
     LIBRARY_BROWSER_NO_FOOTPRINT_BOUND = "library-browser-no-footprint-bound";
+    LIBRARY_BROWSER_ROW_LOCKED = "library-browser-row-locked";
     LIBRARY_RANGE_FILTER_ADD = "library-range-filter-add";
     LIBRARY_RANGE_FILTER_AND = "library-range-filter-and";
     LIBRARY_RANGE_FILTER_NUMBER_PLACEHOLDER = "library-range-filter-number-placeholder";

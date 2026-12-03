@@ -23,6 +23,7 @@ pub(crate) mod drag_preview;
 mod draw;
 pub(crate) mod edge_pan;
 mod erc_marker;
+mod ext_marks;
 mod fitted_view;
 mod ghost_split;
 mod gpu_drag;
@@ -247,6 +248,8 @@ pub struct CanvasSlot {
     /// What a cross-probe from the notebook keeps bright (#3092); see
     /// [`CanvasSlot::set_probe_focus`].
     probe_focus: Option<std::sync::Arc<std::collections::HashSet<uuid::Uuid>>>,
+    /// How much that cross-probe dims the rest, percent (#3217).
+    probe_dim_percent: u8,
     /// Pending fit target to transfer to CanvasState.
     /// Uses Cell so canvas::Program::update (&self) can consume it.
     pub pending_fit: std::cell::Cell<Option<Rectangle>>,
@@ -410,6 +413,7 @@ impl CanvasSlot {
             selected: Vec::new(),
             net_highlight: None,
             probe_focus: None,
+            probe_dim_percent: 0,
             pending_fit: std::cell::Cell::new(None),
             pending_sheet_fit: std::cell::Cell::new(false),
             fitted: std::cell::Cell::new(None),
@@ -743,6 +747,7 @@ impl CanvasViewPrefs<'_> {
             special_strings: None,
             rich_notes: self.rich_notes,
             variant_values: None,
+            directive_nets: None,
         }
     }
 
@@ -781,6 +786,8 @@ pub struct SchematicCanvas<'a> {
     /// Whether this canvas draws the whole sheet or only what the GPU shader
     /// beneath it cannot (#199).
     mode: ContentMode,
+    /// Extension marks on this sheet (#3068), drawn under the selection.
+    marks: Option<crate::canvas_marks::MarkLayer>,
 }
 
 impl<'a> SchematicCanvas<'a> {
@@ -805,6 +812,8 @@ impl<'a> SchematicCanvas<'a> {
             not_fitted_style: self.slot.not_fitted_style,
             variant_values: Some(&self.slot.variant_values),
             variant_value_ink: Some(self.prefs.graphite.variant_value),
+            // The whole sheet's map, also while a drag draws part of it.
+            directive_nets: (self.slot.render_cache.as_ref()).map(|c| c.directive_nets()),
         }
     }
 
@@ -934,6 +943,7 @@ impl<'a> SchematicCanvas<'a> {
             slot,
             prefs,
             mode: ContentMode::Cpu,
+            marks: None,
         }
     }
 
@@ -944,22 +954,10 @@ impl<'a> SchematicCanvas<'a> {
     /// #631 — lives on the borrowing view, not the slot: `auto_focus` is
     /// a `UiState` setting read through `prefs`, while `selected` is the
     /// window's own state reached through `Deref`.
-    fn auto_focus_set(&self) -> Option<std::collections::HashSet<uuid::Uuid>> {
-        let mut set = self
-            .prefs
-            .auto_focus
-            .then(|| self.selected.iter().map(|item| item.uuid).collect());
-        // A net highlight keeps its elements bright the same way.
-        if let Some(bright) = self.net_highlight() {
-            set.get_or_insert_with(std::collections::HashSet::new)
-                .extend(bright.iter().copied());
-        }
-        // So does a cross-probe from the notebook (#3092).
-        if let Some(bright) = self.probe_focus() {
-            set.get_or_insert_with(std::collections::HashSet::new)
-                .extend(bright.iter().copied());
-        }
-        set
+    fn auto_focus_set(&self) -> Option<crate::schematic_runtime::FocusSet> {
+        // The net highlight and a cross-probe from the notebook (#3092)
+        // keep their elements bright the same way.
+        self.slot.focus_set(self.prefs.auto_focus)
     }
 }
 
@@ -1058,6 +1056,12 @@ pub enum CanvasEvent {
     },
     /// Ctrl+Left-click for multi-select.
     CtrlClicked {
+        world_x: f64,
+        world_y: f64,
+    },
+    /// Alt+Left-click: a Notebook badge lists its blocks (#3211); anywhere
+    /// else it is a plain click.
+    AltClicked {
         world_x: f64,
         world_y: f64,
     },

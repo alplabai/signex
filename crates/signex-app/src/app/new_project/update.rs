@@ -149,7 +149,9 @@ impl Signex {
             {
                 self.dispatch_new_project_message(M::ProfileRenameConfirmed)
             }
-            M::SubmitRequested => self.create_project_from_dialog(),
+            // With extension steps (#3073), Enter is Next until the last page.
+            M::SubmitRequested => self.advance_new_project(),
+            M::Step(step) => self.dispatch_new_project_step(step),
             // While Create writes, Cancel and Esc wait: the project would be
             // created and opened anyway.
             M::CancelRequested
@@ -245,7 +247,7 @@ impl Signex {
 
     /// Create: close the dialog and write the project off-thread. Ignored
     /// while Create is unavailable (an unchecked target, a bad value).
-    fn create_project_from_dialog(&mut self) -> Task<Message> {
+    pub(super) fn create_project_from_dialog(&mut self) -> Task<Message> {
         let Some(state) = self.ui_state.new_project.as_ref() else {
             return Task::none();
         };
@@ -266,6 +268,7 @@ impl Signex {
             // Start from: Template's picked card (mockup row 216); read
             // before anything is made, as `template=` is.
             template: state.chosen_template(),
+            extension_data: state.steps.values.clone(),
         };
         let chosen = location.join(format!("{name}.snxprj"));
         // A Create that would not start says why in the dialog instead of

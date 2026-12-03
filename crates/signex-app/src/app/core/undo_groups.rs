@@ -56,6 +56,9 @@ pub enum UndoGroupKind {
     Parameters,
     /// Update from library across the sheets of a project (#2212).
     LibraryUpdate,
+    /// A command run from the CLI or the agent socket whose plain steps were
+    /// grouped after the fact (`command/request/undo_group.rs`).
+    Command,
 }
 
 impl UndoGroupSheets {
@@ -75,6 +78,7 @@ impl UndoGroupSheets {
             UndoGroupKind::ImageRelink => "image relink",
             UndoGroupKind::Parameters => "parameter edit",
             UndoGroupKind::LibraryUpdate => "library update",
+            UndoGroupKind::Command => "command",
         }
     }
 
@@ -103,6 +107,7 @@ impl UndoGroupSheets {
             UndoGroupKind::ImageRelink => "Relink image",
             UndoGroupKind::Parameters => "Parameter Manager",
             UndoGroupKind::LibraryUpdate => "Update from library",
+            UndoGroupKind::Command => "Command",
         }
     }
 

@@ -80,6 +80,7 @@ pub(crate) struct UiContext {
     pub can_tile_windows: bool,
     pub is_tiled: bool,
     pub turn_in_hand: bool,
+    pub full_window_shown: bool,
     pub pcb: PcbTargets,
 }
 
@@ -126,6 +127,7 @@ impl CommandContext {
             can_tile_windows: self.can_tile_windows,
             is_tiled: self.is_tiled,
             turn_in_hand: self.turn_in_hand,
+            full_window_shown: self.full_window_shown,
             pcb: PcbTargets {
                 shown: false,
                 read_only: false,

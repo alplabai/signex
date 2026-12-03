@@ -137,6 +137,15 @@ pub enum ProjectSectionCommand {
     SetHarnessDefinitions {
         definitions: Vec<signex_types::schematic::HarnessDefinition>,
     },
+    /// The custom prefix of a sheet file under the sheet prefix numbering
+    /// scheme (#3458); `sheet` is its path from the project folder with `/`
+    /// and an empty `prefix` removes it. A prefix the check refuses, or an
+    /// unreadable annotation section, changes nothing: a prefix never
+    /// replaces a section this build could not read.
+    SetAnnotateSheetPrefix {
+        sheet: String,
+        prefix: String,
+    },
 }
 
 impl ProjectSectionCommand {
@@ -235,6 +244,17 @@ impl ProjectSectionCommand {
                         .clone_from(definitions);
                 }
             }
+            Self::SetAnnotateSheetPrefix { sheet, prefix } => {
+                // The caller checks the prefix first; a refused one leaves
+                // the project as it was, so the history records no step.
+                if !data.has_unreadable_annotation() {
+                    match data.set_sheet_prefix(sheet, prefix) {
+                        Ok(()) => {}
+                        // Nothing changed: no step is recorded for it.
+                        Err(_refused) => {}
+                    }
+                }
+            }
         }
         Ok(())
     }
@@ -264,6 +284,9 @@ pub(super) struct SectionsSnapshot {
     rails: Option<serde_json::Value>,
     /// The BOM lines' alternates (#2938); only the `bom_*` edits write them.
     bom_alternates: Vec<BomLineAlternates>,
+    /// The extensions' project data (#3074); only
+    /// `ProjectExtensionCommand` writes it.
+    extensions: signex_types::project::ExtensionData,
 }
 
 impl SectionsSnapshot {
@@ -281,6 +304,7 @@ impl SectionsSnapshot {
             design_checklist: data.design_checklist_value().cloned(),
             rails: data.rails_value(),
             bom_alternates: data.bom_alternates.clone(),
+            extensions: data.extensions.clone(),
         }
     }
 
@@ -297,5 +321,6 @@ impl SectionsSnapshot {
         data.restore_design_checklist_value(self.design_checklist);
         data.restore_rails_value(self.rails);
         data.bom_alternates = self.bom_alternates;
+        data.extensions = self.extensions;
     }
 }

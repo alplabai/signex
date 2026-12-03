@@ -23,9 +23,12 @@ pub mod dangling;
 pub mod datasheet_asset;
 pub mod diff;
 pub mod distributor;
+pub mod distributor_http;
 #[cfg(feature = "distributors-community")]
 pub mod distributors;
 pub mod footprint_binding;
+#[cfg(feature = "local-git")]
+pub mod footprint_model;
 #[cfg(feature = "local-git")]
 mod git_history;
 #[cfg(feature = "local-git")]
@@ -109,6 +112,9 @@ pub use diff::{
     auto_bump_kind, diff_rows,
 };
 pub use distributor::{DistributorAdapter, DistributorError, DistributorPart, DistributorSource};
+pub use distributor_http::{
+    HttpError, HttpMethod, HttpRequest, HttpResponse, HttpTransport, SharedTransport,
+};
 #[cfg(feature = "distributors-community")]
 pub use distributors::{
     DigiKeyAdapter, DistributorCache, JlcpcbAdapter, KeyringStore, LcscAdapter, MouserAdapter,

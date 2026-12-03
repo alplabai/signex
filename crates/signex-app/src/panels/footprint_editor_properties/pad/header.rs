@@ -145,6 +145,20 @@ pub(in crate::panels::footprint_editor_properties) fn view_pad_header<'a>(
                 .style(crate::styles::pill(tokens, PillTone::Neutral))
                 .boxed(),
         );
+    // A pad whose outline is a sketch profile says so (mockup row 219).
+    if matches!(target, PadEditTarget::Selected(_))
+        && fp
+            .selected_pad
+            .as_ref()
+            .is_some_and(|pad| matches!(pad.shape, signex_library::PadShape::Custom(_)))
+    {
+        first = first.push(
+            container(text(t!(i18n, ids::EDITORS_FP_PAD_PILL_CUSTOM)).size(TS.caption))
+                .padding([0.0, SP.s])
+                .style(crate::styles::pill(tokens, PillTone::Info))
+                .boxed(),
+        );
+    }
     // Several pads selected: the form shows the primary pad only.
     if fp.selected_pad_count > 1 {
         first = first.push(

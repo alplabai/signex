@@ -191,7 +191,6 @@ define_ids! {
     PCB_PRIM_ENDS_ROUND = "pcb-prim-ends-round";
     PCB_PRIM_ENDS_SQUARE = "pcb-prim-ends-square";
     PCB_PRIM_ENDS_FLAT = "pcb-prim-ends-flat";
-    PCB_PRIM_ENDS_PLACING_TIP = "pcb-prim-ends-placing-tip";
     PCB_PRIM_POINT_START = "pcb-prim-point-start";
     PCB_PRIM_POINT_END = "pcb-prim-point-end";
     PCB_PRIM_CENTRE = "pcb-prim-centre";
@@ -272,7 +271,6 @@ define_ids! {
     PCB_PRIM_TESTPOINT_SUMMARY = "pcb-prim-testpoint-summary";
     PCB_PRIM_SOURCE = "pcb-prim-source";
     PCB_PRIM_TENTING_MOVED = "pcb-prim-tenting-moved";
-    PCB_PRIM_TRACK_TENT_UNSTORED = "pcb-prim-track-tent-unstored";
     PCB_PRIM_TOP_VIEW = "pcb-prim-top-view";
     PCB_PRIM_SIDE_VIEW = "pcb-prim-side-view";
     PCB_PRIM_LAYER_POSITION = "pcb-prim-layer-position";
@@ -470,4 +468,10 @@ define_ids! {
     LENGTH_MATCHING_EDIT = "length-matching-edit";
     // #3380: Fill Mode None, the pour's Shelve state.
     PCB_PRIM_POUR_FILL_NONE = "pcb-prim-pour-fill-none";
+    // #2581: a track's Tented Top / Bottom.
+    PCB_PRIM_TRACK_TENTED_TIP = "pcb-prim-track-tented-tip";
+    // #3228: a pad's mask and paste Expansion unit, and why a free pad's
+    // Source is inert.
+    PCB_PRIM_MM_UNIT = "pcb-prim-mm-unit";
+    PCB_PRIM_PAD_MASK_FREE = "pcb-prim-pad-mask-free";
 }

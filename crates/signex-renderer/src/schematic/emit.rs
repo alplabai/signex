@@ -72,18 +72,21 @@ pub(super) fn emit_arcs(snapshot: &SchematicSnapshot, scene: &mut Scene) {
 }
 
 pub(super) fn emit_polygons(snapshot: &SchematicSnapshot, scene: &mut Scene) {
-    scene.polygons.clear();
-    scene.polygons.reserve(snapshot.polygons.len());
+    fill_polygons(&snapshot.polygons, &mut scene.polygons);
+    fill_polygons(&snapshot.top_polygons, &mut scene.top_polygons);
+}
 
-    for polygon in &snapshot.polygons {
-        scene.polygons.push(GpuPolygon {
-            holes: Vec::new(),
-            vertices: polygon.vertices.clone(),
-            fill_color: polygon.fill_color,
-            stroke_color: polygon.stroke_color,
-            stroke_width: polygon.stroke_width_mm,
-        });
-    }
+/// Replace `out` with `polygons` as scene polygons.
+fn fill_polygons(polygons: &[PolygonInput], out: &mut Vec<GpuPolygon>) {
+    out.clear();
+    out.reserve(polygons.len());
+    out.extend(polygons.iter().map(|polygon| GpuPolygon {
+        holes: Vec::new(),
+        vertices: polygon.vertices.clone(),
+        fill_color: polygon.fill_color,
+        stroke_color: polygon.stroke_color,
+        stroke_width: polygon.stroke_width_mm,
+    }));
 }
 
 pub(super) fn emit_drawings(snapshot: &SchematicSnapshot, scene: &mut Scene) {

@@ -333,6 +333,7 @@ pub(crate) fn net_parameters(
         diff_pair_class: None,
         rules: Default::default(),
         show_on_flag: false,
+        display: Default::default(),
     }
 }
 
@@ -353,6 +354,7 @@ pub(crate) fn net_blanket(
         pour: Default::default(),
         include_edge_nets: false,
         board_pour: None,
+        display: Default::default(),
     }
 }
 
@@ -417,6 +419,7 @@ pub(crate) fn class_conflict_pin(
                 pin: Pin {
                     direction: PinDirection::Passive,
                     shape_style: PinShapeStyle::Plain,
+                    inside_mark: None,
                     position: pt(0.0, 0.0),
                     rotation: 0.0,
                     length: 0.0,

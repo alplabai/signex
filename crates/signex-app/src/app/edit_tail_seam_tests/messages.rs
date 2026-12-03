@@ -474,11 +474,11 @@ fn an_engine_refusal_names_its_context_in_every_tail() {
 fn an_edit_on_a_read_only_sheet_is_refused_once_with_its_name() {
     let name = format!("{}.snxsch", short_unique("ro"));
     let mut doc = colours::fixture_sheet();
-    doc.unknown.newer_minor_source = Some("snxsch/1.9".into());
+    doc.unknown.newer_minor_source = Some("snxsch/1.99".into());
     let (mut app, _task) = Signex::new();
     colours::add_sheet_with(&mut app, &sheet_path(&name), doc);
     let line = format!(
-        "Not changed: {name} is read-only, written by a newer Signex (snxsch/1.9). Edit it in \
+        "Not changed: {name} is read-only, written by a newer Signex (snxsch/1.99). Edit it in \
          that version."
     );
     says_once(&line, || {
@@ -532,6 +532,7 @@ fn one_pin_part() -> LibSymbol {
             pin: Pin {
                 direction: PinDirection::Passive,
                 shape_style: PinShapeStyle::Plain,
+                inside_mark: None,
                 position: Point::new(0.0, 0.0),
                 rotation: 0.0,
                 length: 0.0,

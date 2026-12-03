@@ -44,7 +44,8 @@ impl Signex {
                 Task::none()
             }
             OverlayMsg::CopyAboutInfo => {
-                iced::clipboard::write(crate::about::version_info_text()).discard()
+                let text = crate::about::version_info_text(&self.ui_state.branding.product_name);
+                iced::clipboard::write(text).discard()
             }
             OverlayMsg::OpenLink(link) => {
                 crate::about::open_link(self.ui_state.io.opener, link, |detail| {
@@ -76,6 +77,7 @@ impl Signex {
                 // Inlined rather than a handler in `menu/export`, which
                 // is where it used to live: the card is not export-only
                 // (#532), so neither is clearing it.
+                self.decline_origin_trust();
                 self.document_view.error_notice = None;
                 Task::none()
             }
@@ -696,6 +698,16 @@ impl Signex {
                 self.handle_annotate_numbering_picked(scheme);
                 // The scheme is in the preview's fingerprint: the Start
                 // column and the proposed numbers reload under it.
+                self.refresh_annotate_preview()
+            }
+            AnnotateMsg::SheetPrefixEdited { path, text } => {
+                self.handle_annotate_sheet_prefix_edited(path, text);
+                Task::none()
+            }
+            AnnotateMsg::SheetPrefixSubmitted(path) => {
+                self.handle_annotate_sheet_prefix_submitted(path);
+                // The prefixes are in the preview's fingerprint, as the
+                // scheme is: the proposed numbers reload under them.
                 self.refresh_annotate_preview()
             }
         }

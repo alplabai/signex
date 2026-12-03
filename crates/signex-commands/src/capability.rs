@@ -2,14 +2,15 @@
 //! exactly one. `signex-cli` grants them to a run (`read,edit` unless it names
 //! more) and the app's agent channel reads the same group to class a request
 //! for its permission mode (#2274, `crate::permission`): one decision, one
-//! helper.
+//! helper. A command that reaches the network needs `network-read` as well
+//! (#3065).
 
 use std::collections::BTreeSet;
 use std::fmt;
 
 use serde::Serialize;
 
-use crate::catalog::CommandMetadata;
+use crate::catalog::{CommandMetadata, NETWORK_READ_GRANT};
 use crate::permission::PermissionClass;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -28,19 +29,24 @@ pub enum Capability {
     Delete,
     /// Change a library.
     LibraryWrite,
+    /// Read from the network: a distributor price or stock search, a
+    /// library server (#3065). A run holds it only when named, so a headless
+    /// run stays offline by default.
+    NetworkRead,
     /// Run the Design Notebook's Python cells (#2977): never held unless
     /// named (DECISIONS 2026-11-27, Q66).
     RunCells,
 }
 
 impl Capability {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Read,
         Self::Edit,
         Self::Save,
         Self::Export,
         Self::Delete,
         Self::LibraryWrite,
+        Self::NetworkRead,
         Self::RunCells,
     ];
 
@@ -55,6 +61,7 @@ impl Capability {
             Self::Export => "export",
             Self::Delete => "delete",
             Self::LibraryWrite => "library-write",
+            Self::NetworkRead => NETWORK_READ_GRANT,
             Self::RunCells => "run-cells",
         }
     }
@@ -71,10 +78,11 @@ impl Capability {
     /// The class a permission mode decides on (#2274): a read, an edit in
     /// memory, or a write to disk (every group that writes or removes files).
     /// Running cells writes their output under the project (#2977), so it
-    /// is a write too, though its path operand is only read.
+    /// is a write too, though its path operand is only read. A network read
+    /// changes nothing local, so it is a read; its own grant gates it (#3065).
     pub const fn permission_class(self) -> PermissionClass {
         match self {
-            Self::Read => PermissionClass::Read,
+            Self::Read | Self::NetworkRead => PermissionClass::Read,
             Self::Edit => PermissionClass::Edit,
             Self::Save | Self::Export | Self::Delete | Self::LibraryWrite | Self::RunCells => {
                 PermissionClass::DiskWrite
@@ -108,108 +116,31 @@ pub fn parse_list(text: &str) -> Result<BTreeSet<Capability>, String> {
         .collect()
 }
 
-/// Commands that write a file or create a project. The catalog has no flag
-/// for it (a `file` command is not `mutates_doc`), so they are named; a test
-/// keeps the list in step with the catalog.
-const SAVES: &[&str] = &[
-    "save_document",
-    "save_document_as",
-    // Writes every unsaved document (#2844).
-    "save_all",
-    // Writes a copy of the project into a new folder (#2908).
-    "save_project_as",
-    "new_document",
-    "new_project_with_profile",
-    // Writes the blank sheet and lists it in the saved project (#2232).
-    "new_schematic_sheet",
-    // Writes the block's file in the project's `reuse-blocks` folder (#2410).
-    "save_board_reuse_block",
-    // Writes the snippet's file in the project's or the library's `snippets`
-    // folder (#1283).
-    "save_snippet",
-    // Writes the named layer set into the user's preferences (#2394).
-    "save_layer_set",
-    // Writes the named workspace layout into the user's preferences (mockup row 166).
-    "save_workspace_layout",
-    // Write an Export Job file: a new one, or an edit of one no tab holds
-    // (#1299, mockup row 114).
-    "new_output_job",
-    "add_job_output",
-    "set_job_output",
-    "set_job_profile",
-    "set_job_triggers",
-    "set_job_gerber_units",
-    "set_job_gerber_format",
-    "set_job_gerber_zeros",
-    "set_job_gerber_layers",
-    "set_job_gerber_apertures",
-    // Writes the design checklist as a template into the user's config
-    // folder (#1291, mockup row 206).
-    "project_save_checklist_template",
-    // Writes the copy of a stock primitive into a library (#3013).
-    "copy_stock_to_library",
-    // May re-create a library's Git history on disk (#3013).
-    "recover_library",
-    // Write the project's block diagram file (#2968); a regenerate without
-    // `apply` lists its changes and writes nothing.
-    "generate_block_diagram",
-    "regenerate_block_diagram",
-    // Writes the part values into the notebook file (mockup row 199).
-    "mark_notebook_attachment_valid",
-    // Copies a file into notebook/attachments/ and writes the notebook file
-    // (mockup row 199).
-    "attach_notebook_file",
-    // With `save`, writes notebook/generated/design-report.snxnbk (mockup
-    // row 201).
-    "generate_design_notebook",
-    // Copies the font file into the project's `assets/fonts` folder (#1178).
-    "project_add_font",
-    // Write a binding into a custom profile of `keyboard_shortcuts.toml` (#2495).
-    "keymap_assign",
-    "keymap_clear",
-    // Write the recent and pinned project lists into the user's preferences
-    // (#2696).
-    "remove_recent_project",
-    "locate_project",
-];
-
-/// Commands outside the `reports` category that write an export file.
-const EXPORTS: &[&str] = &[
-    "print",
-    // A `file` command (File ▸ Export ▸ Design Notebook PDF…, mockup row
-    // 202) that writes the PDF.
-    "export_notebook_pdf",
-    // Writes the board's fabrication files into a folder (#2470).
-    "fabrication_outputs",
-];
-
-/// `reports` commands that write no file: they answer with what they read.
-const READS: &[&str] = &[
-    // Compiles the notebook and answers with its status (mockup row 195).
-    "notebook_compile",
-];
-
-/// Commands that run notebook cells (#2977): their own group, off unless
-/// named (Q66).
-const RUNS_CELLS: &[&str] = &["run_notebook_cells"];
-
-/// The one capability `command` needs, from its catalog flags.
+/// The one capability `command` needs: its catalog `capability` when it
+/// names one (a file write, an export outside `reports`, a `reports` row that
+/// only reads, running cells), else derived from its flags and category.
 pub fn capability_of(command: &CommandMetadata) -> Capability {
-    if RUNS_CELLS.contains(&command.id) {
-        Capability::RunCells
-    } else if SAVES.contains(&command.id) {
-        Capability::Save
-    } else if READS.contains(&command.id) {
-        Capability::Read
-    } else if command.category == "reports" || EXPORTS.contains(&command.id) {
+    if let Some(named) = command.capability {
+        named
+    } else if command.category == "reports" {
         Capability::Export
     } else if command.category == "library" && command.flags.mutates_doc {
         Capability::LibraryWrite
     } else if command.flags.mutates_doc {
         Capability::Edit
+    } else if reaches_network(command) {
+        Capability::NetworkRead
     } else {
         Capability::Read
     }
+}
+
+/// Does a headless run of `command` reach the network? A window-only row
+/// never runs headless, so it keeps the group it had (#3065); a network
+/// command that also edits or writes needs `network-read` on top of that
+/// group (`policy::Policy::authorize`).
+pub fn reaches_network(command: &CommandMetadata) -> bool {
+    command.needs_network && !command.flags.gui_only
 }
 
 #[cfg(test)]
@@ -257,7 +188,7 @@ mod tests {
     fn each_capability_has_one_permission_class() {
         for capability in Capability::ALL {
             let want = match capability {
-                Capability::Read => PermissionClass::Read,
+                Capability::Read | Capability::NetworkRead => PermissionClass::Read,
                 Capability::Edit => PermissionClass::Edit,
                 _ => PermissionClass::DiskWrite,
             };
@@ -348,6 +279,22 @@ mod tests {
         assert_eq!(cap("new_library"), Capability::Edit);
         assert_eq!(cap("apply_library_updates"), Capability::Edit);
         assert_eq!(cap("set_library_document_options"), Capability::Read);
+    }
+
+    /// #2944: a library row write is committed to the library at once, so it
+    /// needs `library-write`; the query that reads the rows needs `read`.
+    #[test]
+    fn the_library_row_commands_need_library_write() {
+        for id in [
+            "library_add_row",
+            "library_set_row",
+            "library_remove_row",
+            "library_set_state",
+            "library_set_part",
+        ] {
+            assert_eq!(cap(id), Capability::LibraryWrite, "{id}");
+        }
+        assert_eq!(cap("query_library"), Capability::Read);
     }
 
     /// #2470: New PCB opens the board unsaved and the numbering commands
@@ -491,6 +438,12 @@ mod tests {
             (Capability::Export, "export_notebook_pdf"),
             (Capability::Export, "fabrication_outputs"),
             (Capability::RunCells, "run_notebook_cells"),
+            // #2944: the library row writes.
+            (Capability::LibraryWrite, "library_add_row"),
+            (Capability::LibraryWrite, "library_set_row"),
+            (Capability::LibraryWrite, "library_remove_row"),
+            (Capability::LibraryWrite, "library_set_state"),
+            (Capability::LibraryWrite, "library_set_part"),
         ]);
         assert_eq!(non_default, pinned);
     }
@@ -508,13 +461,74 @@ mod tests {
         );
     }
 
+    /// #2959: the capability moved from hand-kept name lists onto the catalog
+    /// rows. The old lists, written out: each id keeps its group, and no
+    /// other row names a capability of its own.
     #[test]
-    fn every_save_command_is_in_the_catalog_and_none_is_missed() {
-        for id in SAVES {
-            assert!(metadata_for_str(id).is_some(), "{id} left the catalog");
+    fn the_catalog_capability_field_holds_what_the_old_lists_held() {
+        let saves = [
+            "save_document",
+            "save_document_as",
+            "save_all",
+            "save_project_as",
+            "new_document",
+            "new_project_with_profile",
+            "new_schematic_sheet",
+            "save_board_reuse_block",
+            "save_snippet",
+            "save_layer_set",
+            "save_workspace_layout",
+            "new_output_job",
+            "add_job_output",
+            "set_job_output",
+            "set_job_profile",
+            "set_job_triggers",
+            "set_job_gerber_units",
+            "set_job_gerber_format",
+            "set_job_gerber_zeros",
+            "set_job_gerber_layers",
+            "set_job_gerber_apertures",
+            "project_save_checklist_template",
+            "copy_stock_to_library",
+            "recover_library",
+            "generate_block_diagram",
+            "regenerate_block_diagram",
+            "mark_notebook_attachment_valid",
+            "attach_notebook_file",
+            "generate_design_notebook",
+            "project_add_font",
+            "keymap_assign",
+            "keymap_clear",
+            "remove_recent_project",
+            "locate_project",
+        ];
+        let exports = ["print", "export_notebook_pdf", "fabrication_outputs"];
+        let reads = ["notebook_compile"];
+        let runs_cells = ["run_notebook_cells"];
+        let mut table: Vec<(&str, Capability)> = Vec::new();
+        table.extend(saves.map(|id| (id, Capability::Save)));
+        table.extend(exports.map(|id| (id, Capability::Export)));
+        table.extend(reads.map(|id| (id, Capability::Read)));
+        table.extend(runs_cells.map(|id| (id, Capability::RunCells)));
+        for (id, want) in &table {
+            let meta = metadata_for_str(id).unwrap_or_else(|| panic!("{id} left the catalog"));
+            assert_eq!(meta.capability, Some(*want), "{id}");
+            assert_eq!(capability_of(meta), *want, "{id}");
         }
+        let named: BTreeSet<&str> = all_command_ids()
+            .filter(|id| metadata_for_str(id).is_some_and(|meta| meta.capability.is_some()))
+            .collect();
+        let listed: BTreeSet<&str> = table.iter().map(|(id, _)| *id).collect();
+        assert_eq!(
+            named, listed,
+            "a row names a capability the old lists did not"
+        );
         for id in all_command_ids().filter(|id| id.contains("save")) {
-            assert_eq!(cap(id), Capability::Save, "{id} writes: name it in SAVES");
+            assert_eq!(
+                cap(id),
+                Capability::Save,
+                "{id} writes: give it a capability"
+            );
         }
     }
 
@@ -526,5 +540,52 @@ mod tests {
         );
         let err = parse_list("read,nuke").unwrap_err();
         assert!(err.contains("`nuke` is not a capability"), "{err}");
+    }
+
+    /// A catalog row that reads from the network, as a distributor search
+    /// would declare it (#3065).
+    const NETWORK_QUERY: CommandMetadata = CommandMetadata {
+        id: "network_query",
+        category: "library",
+        flags: crate::catalog::CommandFlags::RUNS_HEADLESS,
+        needs_network: true,
+        ..CommandMetadata::DEFAULT
+    };
+
+    /// #3065: `network-read` is a named group, off by default, and it reads
+    /// no file.
+    #[test]
+    fn network_read_is_listed_named_and_off_by_default() {
+        assert!(Capability::ALL.contains(&Capability::NetworkRead));
+        assert_eq!(Capability::NetworkRead.name(), "network-read");
+        assert_eq!(
+            parse_list("network-read").unwrap(),
+            BTreeSet::from([Capability::NetworkRead])
+        );
+        assert_eq!(
+            serde_json::to_value(Capability::NetworkRead).unwrap(),
+            "network-read"
+        );
+        assert!(!Capability::DEFAULT.contains(&Capability::NetworkRead));
+        assert!(!Capability::NetworkRead.writes_files());
+    }
+
+    /// #3065: a command that declares the network needs `network-read`; the
+    /// window-only rows that already declare it keep `read`, and no catalog
+    /// command needs `network-read` yet, so every existing command keeps its
+    /// group (`the_catalogs_writers_and_exporters_are_pinned`).
+    #[test]
+    fn a_network_command_needs_network_read_and_the_catalog_is_unchanged() {
+        assert_eq!(capability_of(&NETWORK_QUERY), Capability::NetworkRead);
+        let without = CommandMetadata {
+            needs_network: false,
+            ..NETWORK_QUERY
+        };
+        assert_eq!(capability_of(&without), Capability::Read);
+        for id in ["open_library_browser", "open_datasheet"] {
+            assert!(metadata_for_str(id).unwrap().needs_network, "{id}");
+            assert_eq!(cap(id), Capability::Read, "{id}");
+        }
+        assert!(all_command_ids().all(|id| cap(id) != Capability::NetworkRead));
     }
 }

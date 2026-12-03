@@ -11,7 +11,7 @@
 use iced::widget::Widget as _;
 use iced::widget::canvas;
 use iced::{Color, Rectangle, Renderer, Theme, mouse};
-use signex_notebook::BadgeTone;
+use signex_notebook::{AnnotationKind, BadgeTone};
 use signex_types::schematic::{Point, SchematicSheet, Symbol, UNSCALED_DEVICE_PX_PER_LOGICAL_PX};
 use signex_types::theme::{ThemeId, canvas_colors, theme_tokens};
 
@@ -123,11 +123,17 @@ fn every_badge_shows_its_count_at_fit_zoom_and_zoomed_in_in_light_and_dark() {
     for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
         let ink = NotebookBadgeInk::from_tokens(&theme_tokens(theme));
         for tone in [BadgeTone::Pass, BadgeTone::Failing] {
+            // Three measurements of C2: one flag, whose count shows.
+            let mark = BadgeMark {
+                kind: AnnotationKind::Measurement,
+                tone,
+                count: 3,
+            };
             let mut marks = NotebookBadges::default();
-            marks
-                .parts
-                .insert("C2".into(), BadgeMark { tone, count: 3 });
-            let foot = placed_badges(&sheet, &marks, &Designators::new())[0].foot;
+            marks.parts.insert("C2".into(), vec![mark]);
+            // The only part: its flag is at the top-right corner, whose
+            // foot is the same at any zoom.
+            let foot = placed_badges(&sheet, &marks, &Designators::new(), 3.0)[0].foot;
             // Fit zoom, then about ten times closer.
             for scale in [3.0_f32, 30.0] {
                 // The pole's foot at the middle-left of the window.
@@ -151,7 +157,7 @@ fn every_badge_shows_its_count_at_fit_zoom_and_zoomed_in_in_light_and_dark() {
                     .boxed();
                 let frame = render(&mut gpu, element);
                 let (digit, filled) =
-                    inside_pennant(&frame, at, scale, rgb(ink.of(tone)), rgb(ink.count));
+                    inside_pennant(&frame, at, scale, rgb(ink.of(&mark)), rgb(ink.count));
                 let case = format!("{theme:?} {tone:?} at {scale} px/mm");
                 assert!(filled > 20, "{case}: no pennant drawn ({filled} px)");
                 assert!(

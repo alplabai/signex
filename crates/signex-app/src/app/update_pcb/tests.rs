@@ -76,6 +76,7 @@ pub(super) fn project(app: &mut Signex, dir: &std::path::Path) {
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
             lib_symbols: Default::default(),
+            extensions: Default::default(),
             requirements: Default::default(),
             parameters: Default::default(),
             unknown: Default::default(),

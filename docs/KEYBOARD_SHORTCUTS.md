@@ -49,7 +49,7 @@ context = "global"
 
 Command labels and categories are not stored in the TOML. They are owned by
 the command catalog in `crates/signex-commands/src/catalog/` (one file per
-domain area, such as `documents.rs`, `wiring.rs` or `view.rs`), as message ids; the app's `keymap/catalog` only renders them
+domain area, such as `documents.rs`, `wiring.rs` or `view.rs`), as message ids; the app's `command/catalog` only renders them
 (`CatalogTextExt`).
 
 ## Runtime Flow
@@ -68,6 +68,26 @@ domain area, such as `documents.rs`, `wiring.rs` or `view.rs`), as message ids; 
 If a keymap entry matches but maps to an unknown command or an explicit unbind,
 the event is consumed as `Noop`. This prevents the old fallback code from making
 custom unbinds ineffective.
+
+### The keyboard subscription {#keyboard-subscription}
+
+The keyboard subscription in `Signex::subscription` is a pure transport
+(#557 phase 1): it filters and forwards, and which consumer owns a key is
+decided in `app/dispatch/input.rs` against live state.
+
+- **Not `keyboard::listen()`.** That source drops the window id: its filter
+  matches `subscription::Event::Interaction { .. }` and the `..` swallows
+  `window` (`iced_futures-0.14.0/src/keyboard.rs`). `event::listen_with` hands
+  the id to its filter (`iced_futures-0.14.0/src/event.rs:26`); the predicate
+  is otherwise the one `keyboard::listen()` applies: keyboard events whose
+  status is `Ignored`.
+- **No `.with(...)` and no `.map(...)`.** The message is built in the filter
+  itself. `listen_with` takes a plain `fn`, and the closure captures nothing,
+  so it coerces. And `Subscription::with` folds its value into the
+  subscription's identity hash: the old `KeyContext` made every command
+  palette, recorder or shortcuts open and close tear down and respawn the
+  keyboard stream. The subscription's identity is now constant for the life
+  of the process.
 
 ## Modifiers
 
@@ -370,8 +390,10 @@ page has a change, and refuses that write when the file changed since the
 window read it. The page keeps its edits and says to use Export… on each
 changed profile, restart Signex to load the file, then Import… them; Messages
 says the same in short. Caner confirmed this carve-out on 2026-11-27 (#3036); the
-rows are in `docs/DECISIONS.md` (2026-11-26, `keymap_assign`). Import… and Export… of a profile file stay Preferences actions
-(`read_profile_file`, `write_profile_file`).
+rows are in `docs/DECISIONS.md` (2026-11-26, `keymap_assign`). Import… and Export… of a profile file stay Preferences actions.
+Import reads the picked file as text (`PrefMsg::KeymapProfileLoaded`) and
+parses it with `import_custom_profile`; Export writes with
+`write_profile_file`. `read_profile_file` is not on the Import path.
 
 The editor is backed by `KeymapEditorModel`, which exposes rows with:
 

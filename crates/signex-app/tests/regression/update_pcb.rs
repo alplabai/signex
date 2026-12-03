@@ -86,6 +86,7 @@ fn lib_pin(number: &str, x: f64) -> LibPin {
         pin: Pin {
             direction: PinDirection::Passive,
             shape_style: PinShapeStyle::Plain,
+            inside_mark: None,
             position: Point::new(x, 0.0),
             rotation: 0.0,
             length: 0.0,
@@ -200,6 +201,7 @@ fn add_project(
             fab_outputs: None,
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
+            extensions: Default::default(),
             lib_symbols: Default::default(),
             requirements: Default::default(),
             parameters: Default::default(),
@@ -263,7 +265,7 @@ fn fixture_preparing(
     if let Some((board, newer)) = board {
         let mut text = SnxPcb::new(board).write_string().unwrap();
         if newer {
-            text = text.replacen(signex_types::format::SNXPCB_FORMAT_V1, "snxpcb/1.17", 1);
+            text = text.replacen(signex_types::format::SNXPCB_FORMAT_V1, "snxpcb/1.19", 1);
         }
         std::fs::write(&board_path, text).unwrap();
     }
@@ -423,6 +425,7 @@ fn board_footprint(
         layer_sizes: None,
         net_locked: locked,
         thermal: Default::default(),
+        mask: Default::default(),
         unknown: Default::default(),
         unknown_columns: Default::default(),
     };

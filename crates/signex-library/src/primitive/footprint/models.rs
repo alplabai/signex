@@ -165,8 +165,11 @@ pub(super) fn inflate_data(data: &str) -> Result<Vec<u8>, ModelFault> {
         let consumed = usize::try_from(inflater.total_in()).unwrap_or(usize::MAX);
         let rest = deflated.get(consumed..).unwrap_or_default();
         let (in_before, out_before) = (inflater.total_in(), inflater.total_out());
+        // `None`, not `Finish`: the output grows step by step, and `Finish`
+        // promises all of it at once, which the miniz_oxide backend (the
+        // default when no crate asks for zlib-rs) refuses as a broken stream.
         let status = inflater
-            .decompress_vec(rest, &mut raw, FlushDecompress::Finish)
+            .decompress_vec(rest, &mut raw, FlushDecompress::None)
             .map_err(|e| ModelFault::Inflate(e.to_string()))?;
         let progressed = inflater.total_in() != in_before || inflater.total_out() != out_before;
         let output_full = raw.len() == raw.capacity();

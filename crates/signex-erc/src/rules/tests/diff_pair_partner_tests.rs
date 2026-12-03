@@ -39,6 +39,7 @@ fn test_point_body() -> LibSymbol {
             pin: Pin {
                 direction: PinDirection::Passive,
                 shape_style: PinShapeStyle::Plain,
+                inside_mark: None,
                 position: Point::new(0.0, 0.0),
                 rotation: 0.0,
                 length: 0.0,
@@ -136,6 +137,7 @@ fn a_directive_on_a_lone_negative_net_is_reported() {
         uuid: Uuid::from_u128(90),
         position: Point::new(5.0, 0.0),
         class: None,
+        display: Default::default(),
     });
     let hits = found(&s);
     assert_eq!(hits.len(), 1, "{hits:?}");
@@ -163,6 +165,7 @@ fn a_blanket_that_excludes_the_rule_silences_it() {
         pour: Default::default(),
         include_edge_nets: false,
         board_pour: None,
+        display: Default::default(),
     });
     assert!(found(&s).is_empty());
 }

@@ -48,6 +48,51 @@ fn a_manual_via_mask_expansion_outside_the_range_is_a_finding_once() {
     assert!(report(&b, vec![rule("mask", limits)]).violations.is_empty());
 }
 
+/// #2581: a track tented on the side its copper faces has no mask
+/// opening: no sliver against a neighbour and no expansion to check.
+/// Tenting the other side changes nothing.
+#[test]
+fn a_track_tented_on_its_own_side_has_no_mask_opening() {
+    use super::tests::track;
+    let open = |n: u128, y: f64| {
+        let mut t = track(n, (0.0, y), (5.0, y), 1, "TopCopper");
+        t.attributes.solder_mask = MaskExpansion::Manual { mm: 0.05 };
+        t
+    };
+    let limits = vec![
+        Limit::MinMaskSliver(100_000),
+        Limit::MaxMaskExpansion(10_000),
+    ];
+    let kinds = |a: signex_types::pcb::Segment| {
+        let b = board(vec![], vec![a, open(2, 5.4)], vec![]);
+        let mut kinds: Vec<_> = report(&b, vec![rule("mask", limits.clone())])
+            .violations
+            .iter()
+            .map(|v| v.kind)
+            .filter(|k| matches!(k, ViolationKind::MaskSliver | ViolationKind::MaskExpansion))
+            .collect();
+        kinds.sort_by_key(|k| format!("{k:?}"));
+        kinds
+    };
+    let both_open = kinds(open(1, 5.0));
+    assert!(
+        both_open.contains(&ViolationKind::MaskSliver),
+        "{both_open:?}"
+    );
+    let expansions = |k: &[ViolationKind]| {
+        k.iter()
+            .filter(|k| **k == ViolationKind::MaskExpansion)
+            .count()
+    };
+    assert_eq!(expansions(&both_open), 2, "{both_open:?}");
+    let mut far_side = open(1, 5.0);
+    far_side.attributes.tented_bottom = true;
+    assert_eq!(kinds(far_side), both_open, "the bottom is not its side");
+    let mut tented = open(1, 5.0);
+    tented.attributes.tented_top = true;
+    assert_eq!(kinds(tented), [ViolationKind::MaskExpansion]);
+}
+
 #[test]
 fn an_unplated_hole_has_no_annular_ring_but_has_a_size() {
     let mut p = pad(1, (0.0, 0.0), 1, PadType::NpThru, "TopCopper");

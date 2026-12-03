@@ -39,12 +39,16 @@ in the file's unknown keys. No token was reused or changed.
   documents loaded now: a closed one has no claim, so a copy that is opened
   again later yields to the document that holds the id at that time. A file that
   is only listed or loaded for one query is never given an id. An open block
-  diagram is repaired too, as soon as it opens (#3053): it has no document key,
-  so diagrams are seen after every other document, in the order they were
-  opened, a diagram a command holds with no tab included,
-  and the repaired id goes into its undo and redo steps as well, so an undo
-  does not bring the copied id back. History restore does not cover block
-  diagrams yet.
+  diagram is repaired like any other document (#3053): it has a document key, is
+  seen in the order it was opened (a diagram a command holds with no tab
+  included), and the repaired id goes into its undo and redo steps as well, so an
+  undo does not bring the copied id back. A file that cannot be parsed is never
+  held, so it is never repaired or rewritten.
+- **History restore covers block diagrams.** Restoring a revision rewrites the
+  `.snxblk` and installs what it holds as the open diagram, clean and with a new
+  undo history. A diagram with unsaved edits asks first, as a sheet does; a
+  restored file that cannot be parsed drops the open diagram and closes its tab,
+  so a save cannot write the old one over the restore.
 - **Undo and a recovery restore keep the open document's id** (a sheet, symbol
   or footprint): they bring back content, not identity.
 - **Every document an open project references is listed with its id**, opened in
@@ -58,3 +62,7 @@ in the file's unknown keys. No token was reused or changed.
 through `CommandOutcome::Answered`; the commands that act on a document name it
 with the `document` operand (an id or an absolute path, resolved by the volume's
 path key). See `docs/COMMANDS.md`.
+
+`document_info` also answers `revision`: the number `read_document` reports (a
+loaded sheet's engine revision or an open board's; `null` for any other
+document). It rises with every edit, so a caller compares it before and after.

@@ -18,7 +18,7 @@ use signex_widgets::{Label, text};
 
 use super::sizes;
 use super::update_pcb::change_rows::{
-    ChangeRow, GroupHeader, RowStatus, StatusGlyph, change_row, detail_text, group_header,
+    ChangeRow, GroupHeader, RowStatus, StatusGlyph, change_row, detail_text, group_header, hint,
 };
 use super::update_pcb::{banner, line, link, list_frame};
 use crate::app::back_annotate::BackAnnotateState;
@@ -398,18 +398,29 @@ fn row_view<'a>(
         None
     };
     let status_tip = caption.as_ref().map(|(words, _)| words.clone());
+    let detail = detail_text(
+        change_text(i18n, &row.change),
+        row.blocked.is_some(),
+        state.focused == Some(row.key),
+        tokens,
+    );
+    // A footprint row names the footprints; the full references are its tip.
+    let detail = match reference_text(i18n, &row.change) {
+        Some(full) => signex_widgets::tooltip(
+            detail,
+            hint(full, tokens),
+            iced::widget::tooltip::Position::Bottom,
+        )
+        .boxed(),
+        None => detail,
+    };
     change_row(
         ChangeRow {
             on: row.on,
             on_toggle,
             pill: None,
             object: None,
-            detail: detail_text(
-                change_text(i18n, &row.change),
-                row.blocked.is_some(),
-                state.focused == Some(row.key),
-                tokens,
-            ),
+            detail,
             caption,
             status,
             status_tip,
@@ -501,16 +512,38 @@ fn change_text(i18n: &I18n, change: &BackChange) -> Localized {
         ),
         BackChange::Footprint {
             reference,
-            board,
-            schematic,
+            board_name,
+            schematic_name,
             ..
         } => t!(
             i18n,
             ids::BACK_ANNOTATE_ROW_FOOTPRINT,
             "reference" => reference.as_str(),
+            "board" => board_name.as_str(),
+            "schematic" => schematic_name.as_str()
+        ),
+    }
+}
+
+/// The same sentence with the full library references, as the tooltip of a
+/// footprint row whose names do not already say it all.
+fn reference_text(i18n: &I18n, change: &BackChange) -> Option<Localized> {
+    match change {
+        BackChange::Footprint {
+            reference,
+            board,
+            schematic,
+            board_name,
+            schematic_name,
+            ..
+        } if board != board_name || schematic != schematic_name => Some(t!(
+            i18n,
+            ids::BACK_ANNOTATE_ROW_FOOTPRINT,
+            "reference" => reference.as_str(),
             "board" => board.as_str(),
             "schematic" => schematic.as_str()
-        ),
+        )),
+        _ => None,
     }
 }
 
@@ -615,3 +648,7 @@ fn notes_view<'a>(
     }
     col.boxed()
 }
+
+#[cfg(test)]
+#[path = "back_annotate_tests.rs"]
+mod tests;

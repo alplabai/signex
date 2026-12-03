@@ -3,7 +3,7 @@ use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::{CaseFold, LoadedProject};
 use crate::panels::annotations::{NotebookFile, PartIndex, PartPlace, Reference};
 use crate::schematic_runtime::notebook_badges::BadgeMark;
-use signex_notebook::BadgeTone;
+use signex_notebook::{AnnotationKind, BadgeTone};
 use signex_types::project::{ProjectData, SheetEntry};
 use signex_types::schematic::{Point, SchematicSheet, SelectedItem, SelectedKind, Symbol};
 
@@ -45,6 +45,7 @@ pub(super) fn project(id: ProjectId) -> LoadedProject {
             router_tool_diameter: None,
             bom_alternates: Vec::new(),
             lib_symbols: Default::default(),
+            extensions: Default::default(),
             requirements: Default::default(),
             parameters: Default::default(),
             unknown: Default::default(),
@@ -112,12 +113,12 @@ pub(super) fn notebook(text: &str, parts: Option<PartIndex>) -> NotebookScan {
     }
 }
 
-fn badges_of(list: &[(&str, BadgeTone, u32)]) -> Arc<NotebookBadges> {
+/// One flag of `kind` on each listed part.
+fn badges_of(list: &[(&str, AnnotationKind, BadgeTone, u32)]) -> Arc<NotebookBadges> {
     let mut badges = NotebookBadges::default();
-    for &(part, tone, count) in list {
-        badges
-            .parts
-            .insert(part.to_string(), BadgeMark { tone, count });
+    for &(part, kind, tone, count) in list {
+        let flag = BadgeMark { kind, tone, count };
+        badges.parts.insert(part.to_string(), vec![flag]);
     }
     Arc::new(badges)
 }
@@ -183,12 +184,22 @@ fn a_scan_puts_its_badges_on_the_sheets_and_repaints_them() {
         },
     );
     assert_eq!(
-        app.ui_state.annotations.badge_marks.parts.get("U3"),
-        Some(&BadgeMark {
-            tone: BadgeTone::OpenIssue,
-            count: 2
-        }),
-        "one badge, coloured by the worst status (mockup row 197)"
+        (app.ui_state.annotations.badge_marks.parts.get("U3")).map(Vec::as_slice),
+        Some(
+            &[
+                BadgeMark {
+                    kind: AnnotationKind::Issue,
+                    tone: BadgeTone::OpenIssue,
+                    count: 1
+                },
+                BadgeMark {
+                    kind: AnnotationKind::Decision,
+                    tone: BadgeTone::Notes,
+                    count: 1
+                },
+            ][..]
+        ),
+        "one flag per kind, each with its own status (Caner, 2026-12-02)"
     );
     assert_eq!(app.ui_state.annotations.badges.len(), 1);
     assert!(
@@ -200,7 +211,8 @@ fn a_scan_puts_its_badges_on_the_sheets_and_repaints_them() {
 #[test]
 fn the_badges_show_only_on_the_sheets_of_the_scanned_project() {
     let (mut app, path, id) = app_with_u3();
-    app.ui_state.annotations.badge_marks = badges_of(&[("U3", BadgeTone::OpenIssue, 2)]);
+    app.ui_state.annotations.badge_marks =
+        badges_of(&[("U3", AnnotationKind::Issue, BadgeTone::OpenIssue, 2)]);
     let shown = app.notebook_badge_view(Some(path.as_path()));
     assert!(shown.has_badges(), "the scanned project's sheet");
     assert!(
@@ -224,7 +236,8 @@ fn the_badges_show_only_on_the_sheets_of_the_scanned_project() {
 #[test]
 fn the_badges_hide_while_switched_off() {
     let (mut app, path, _id) = app_with_u3();
-    app.ui_state.annotations.badge_marks = badges_of(&[("U3", BadgeTone::Notes, 1)]);
+    app.ui_state.annotations.badge_marks =
+        badges_of(&[("U3", AnnotationKind::Note, BadgeTone::Notes, 1)]);
     assert!(!app.ui_state.annotations.badges_hidden, "on by default");
     app.ui_state.annotations.badges_hidden = true;
     assert!(
@@ -237,7 +250,8 @@ fn the_badges_hide_while_switched_off() {
 #[test]
 fn no_project_in_view_drops_the_badges() {
     let (mut app, _path, _id) = app_with_u3();
-    app.ui_state.annotations.badge_marks = badges_of(&[("U3", BadgeTone::Notes, 1)]);
+    app.ui_state.annotations.badge_marks =
+        badges_of(&[("U3", AnnotationKind::Note, BadgeTone::Notes, 1)]);
     let _ = app.start_annotations_scan(None);
     assert!(app.ui_state.annotations.badge_marks.is_empty());
     assert!(app.ui_state.annotations.badges.is_empty());
@@ -384,4 +398,80 @@ fn a_confined_read_does_not_follow_a_link_out_of_the_project() {
         1,
         "a person's read follows it"
     );
+}
+
+/// #3080: a headless read does not list a `notebook` folder linked out of
+/// the project, so not even the names in it are read.
+#[cfg(unix)]
+#[test]
+fn a_confined_read_does_not_list_a_notebook_folder_linked_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::write(outside.path().join("secret.snxnbk"), "= Outside\n").unwrap();
+    std::os::unix::fs::symlink(outside.path(), dir.path().join(NOTEBOOK_DIR)).unwrap();
+    let refused = read_notebook_files(dir.path(), Some(dir.path())).expect_err("refused");
+    assert!(refused.contains("outside the project folder"), "{refused}");
+    let person = read_notebook_files(dir.path(), None).expect("read");
+    assert_eq!(person.files.len(), 1, "a person's read follows it");
+}
+
+/// #3080: the board notes a headless or agent scan reads come only from a
+/// board inside the project; one linked out is not read, and says why.
+#[cfg(unix)]
+#[test]
+fn a_confined_scan_does_not_read_a_board_linked_out_of_the_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::write(outside.path().join("b.snxpcb"), "SECRET\n").unwrap();
+    let board = dir.path().join("b.snxpcb");
+    std::os::unix::fs::symlink(outside.path().join("b.snxpcb"), &board).unwrap();
+    let boards = [placed::BoardInput {
+        path: board,
+        open: None,
+    }];
+    let confined = placed::read_placed(None, &boards, Some(dir.path()));
+    let [(_, why)] = confined.unread.as_slice() else {
+        panic!("one board unread: {:?}", confined.unread);
+    };
+    assert!(why.contains("outside the project folder"), "{why}");
+    // A person's scan reads the file (here no board, so it does not parse).
+    let person = placed::read_placed(None, &boards, None);
+    let [(_, why)] = person.unread.as_slice() else {
+        panic!("one board unread: {:?}", person.unread);
+    };
+    assert!(!why.contains("outside the project folder"), "{why}");
+}
+
+/// #3080: the reference verbs a headless or agent run answers read the
+/// design's sheets only inside the project: with a page linked out the
+/// design is not read whole, so no part is looked up, where a person's scan
+/// reads it.
+#[cfg(unix)]
+#[test]
+fn a_confined_scan_does_not_read_a_sheet_linked_out_of_the_project() {
+    use signex_types::format::SnxSchematic;
+    let dir = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let text = SnxSchematic::new(SchematicSheet::default())
+        .write_string()
+        .expect("encode");
+    std::fs::write(dir.path().join("top.snxsch"), &text).unwrap();
+    std::fs::write(outside.path().join("child.snxsch"), &text).unwrap();
+    std::os::unix::fs::symlink(
+        outside.path().join("child.snxsch"),
+        dir.path().join("child.snxsch"),
+    )
+    .unwrap();
+    let workspace = dir.path().to_string_lossy();
+    let mut app = crate::app::handlers::menu::export::tests::app_workspace(
+        &workspace,
+        &["top.snxsch", "child.snxsch"],
+    );
+    let id = app.document_state.projects[0].id;
+    let person = scan_notebooks(&app.capture_annotation_inputs(id, dir.path())).expect("scan");
+    assert!(person.parts.is_some(), "a person's scan reads the design");
+    app.agent.serving = true;
+    let inputs = app.capture_annotation_inputs(id, dir.path());
+    let confined = scan_notebooks(&inputs).expect("scan");
+    assert!(confined.parts.is_none(), "the linked page is not read");
 }

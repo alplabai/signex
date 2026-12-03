@@ -129,11 +129,11 @@ fn an_unknown_drawing_type_fails_the_parse_even_under_a_newer_minor() {
     let newer = text
         .replacen(
             &format!("format = \"{SNXSCH_FORMAT_CURVES}\""),
-            "format = \"snxsch/1.9\"",
+            "format = \"snxsch/1.99\"",
             1,
         )
         .replace("type = \"curve\"", "type = \"future_curve\"");
-    assert!(newer.starts_with("format = \"snxsch/1.9\""), "{newer}");
+    assert!(newer.starts_with("format = \"snxsch/1.99\""), "{newer}");
     assert!(
         SnxSchematic::parse(&newer.replace("future_curve", "curve"))
             .expect("the token alone opens")

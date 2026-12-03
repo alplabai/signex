@@ -1368,7 +1368,8 @@ pins that connect nothing or two outputs wired together.
 1. Press `F8`. This runs the check on the project immediately.
    Alternatively choose **Project ▸ Electrical Rules Check**, which opens a
    dialog where you can set the severity of each rule and press **Run ERC**.
-2. The **ERC** panel opens with the results. At its top are the **Run ERC**
+2. The **ERC** panel opens with the results, as a tab beside **Messages**
+   in the bottom dock. At its top are the **Run ERC**
    button, with its key, and three count tiles for errors, warnings and info.
    Press a tile with findings to list only that severity; press it again to list all. A
    clean run shows "No problems found." with what it checked.

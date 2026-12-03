@@ -40,7 +40,7 @@ fn set_role(
         apply_sketch_role_with_warnings(state, content, primitive, id, role);
     });
 
-    // Diff `state.pads` against the entity's new role so the
+    // Diff `content.pads` against the entity's new role so the
     // canvas's pad list mirrors role assignments. Per-entity
     // diff (rather than full rebuild from `primitive.pads`)
     // preserves `sketch_entity_id` + `corner_entity_ids` on
@@ -331,7 +331,7 @@ pub(super) fn make_pad_from_profile(editor: &mut crate::app::FootprintDocument) 
         )
     };
     // Axis-aligned bbox — drives `size_x_expr` / `size_y_expr`
-    // so the synced `state.pads` row is at least bbox-sized
+    // so the synced `content.pads` row is at least bbox-sized
     // (instead of the default 1mm × 1mm). Polygon-shape
     // rendering on the editor canvas is a follow-up.
     let mut min_x = f64::INFINITY;

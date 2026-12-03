@@ -5,9 +5,10 @@
 //! `spawn_blocking`; the `update`-side half is
 //! `app/handlers/library_place.rs`.
 //!
-//! Every library here is opened to read (`LocalGitAdapter::open_to_read`):
+//! Every library here is opened to read (`read_open::open_reader`):
 //! placing never needs the Git history, so a library mounted read-only for
-//! want of it (Skip for now, mockup row 138) still places.
+//! want of it (Skip for now, mockup row 138) still places. A library-server
+//! library is refused with why rather than read as a local copy.
 
 use std::path::{Path, PathBuf};
 
@@ -16,6 +17,7 @@ use signex_library::primitive::PrimitiveRef;
 use uuid::Uuid;
 
 use super::messages::{BoardPartError, ResolvedBoardPart, ResolvedPlacement, ResolvedSymbolChoice};
+use super::read_open::open_reader;
 
 /// Read `row_id` of `table` from the `.snxlib` at `library_path` and
 /// resolve its symbol. `lib_id` is `"<library uuid>:<symbol uuid>"`.
@@ -56,10 +58,7 @@ pub fn resolve_board_part(
     footprint: Option<PrimitiveRef>,
     open_libraries: &[(Uuid, PathBuf)],
 ) -> Result<ResolvedBoardPart, BoardPartError> {
-    use signex_library::LibraryAdapter as _;
-    use signex_library::adapters::local_git::LocalGitAdapter;
-
-    let own = LocalGitAdapter::open_to_read(library_path).map_err(|e| {
+    let own = open_reader(library_path, &[]).map_err(|e| {
         BoardPartError::Read(format!("Could not open {}: {e}", library_path.display()))
     })?;
     let row = own.read_row(table, row_id).map_err(|e| {
@@ -72,7 +71,7 @@ pub fn resolve_board_part(
         let (_, path) = open_libraries
             .iter()
             .find(|(id, _)| *id == address.library_id)?;
-        LocalGitAdapter::open_to_read(path)
+        open_reader(path, &[])
             .ok()?
             .get_footprint(address.uuid)
             .ok()
@@ -96,28 +95,6 @@ pub fn resolve_board_part(
     })
 }
 
-/// The open library `library`, read from its folder in `open_libraries`,
-/// with that folder. Blocking IO; refused with why when it is not open or
-/// cannot be read.
-pub fn open_library(
-    library: Uuid,
-    open_libraries: &[(Uuid, PathBuf)],
-) -> Result<
-    (
-        signex_library::adapters::local_git::LocalGitAdapter,
-        PathBuf,
-    ),
-    String,
-> {
-    let (_, path) = open_libraries
-        .iter()
-        .find(|(id, _)| *id == library)
-        .ok_or_else(|| format!("its library {library} is not open"))?;
-    let adapter = signex_library::adapters::local_git::LocalGitAdapter::open_to_read(path)
-        .map_err(|e| format!("could not open {}: {e}", path.display()))?;
-    Ok((adapter, path.clone()))
-}
-
 /// The library footprint `address` in its board form, its latest version
 /// read from the open library that holds it (#2366). A footprint the board
 /// cannot hold is refused with why.
@@ -125,9 +102,12 @@ pub fn resolve_library_footprint(
     address: &PrimitiveRef,
     open_libraries: &[(Uuid, PathBuf)],
 ) -> Result<signex_types::pcb::Footprint, String> {
-    use signex_library::LibraryAdapter as _;
-
-    let (adapter, _) = open_library(address.library_id, open_libraries)?;
+    let (_, path) = open_libraries
+        .iter()
+        .find(|(id, _)| *id == address.library_id)
+        .ok_or_else(|| format!("its library {} is not open", address.library_id))?;
+    let adapter =
+        open_reader(path, &[]).map_err(|e| format!("could not open {}: {e}", path.display()))?;
     signex_library::part_footprint::resolve_named_footprint(
         address,
         |a, _version| adapter.get_footprint(a.uuid).ok(),
@@ -148,17 +128,14 @@ pub fn resolve_placement_of(
     chosen_footprint: Option<PrimitiveRef>,
     open_libraries: &[(Uuid, PathBuf)],
 ) -> Result<ResolvedPlacement, String> {
-    use signex_library::LibraryAdapter as _;
-    use signex_library::adapters::local_git::LocalGitAdapter;
-
-    let adapter = LocalGitAdapter::open_to_read(library_path)
+    let adapter = open_reader(library_path, &[])
         .map_err(|e| format!("Could not open {}: {e}", library_path.display()))?;
     let library_id = adapter.library_id();
     let row = adapter
         .read_row(table, row_id)
         .map_err(|e| format!("Could not read row {row_id} of table {table}: {e}"))?;
     let reference = chosen.unwrap_or(row.symbol_ref);
-    let symbol = read_symbol(&adapter, &row, &reference, open_libraries)?;
+    let symbol = read_symbol(&*adapter, &row, &reference, open_libraries)?;
 
     let lib_id = lib_id_of(&reference);
     let is_flag = is_power_flag(&symbol);
@@ -183,7 +160,7 @@ pub fn resolve_placement_of(
     }
     // The default is the absence of a choice, so a stamp never pins it.
     let chosen_footprint = chosen_footprint.filter(|f| row.footprint_ref != Some(*f));
-    let footprint = read_footprint_name(&adapter, &row, chosen_footprint.as_ref(), open_libraries);
+    let footprint = read_footprint_name(&*adapter, &row, chosen_footprint.as_ref(), open_libraries);
     // An unreadable footprint leaves the stamp's footprint key absent
     // (unknown), not empty: "the row offered nothing" would be a claim.
     let stamp = row_stamp(&row, footprint.as_ref().ok(), chosen_footprint.as_ref());
@@ -247,14 +224,11 @@ fn row_stamp(
 /// choice the row does not offer reads the default. Silent: each caller words
 /// its own report.
 pub(crate) fn read_footprint_name(
-    own: &signex_library::adapters::local_git::LocalGitAdapter,
+    own: &dyn signex_library::LibraryAdapter,
     row: &signex_library::ComponentRow,
     chosen: Option<&PrimitiveRef>,
     open_libraries: &[(Uuid, PathBuf)],
 ) -> Result<String, String> {
-    use signex_library::LibraryAdapter as _;
-    use signex_library::adapters::local_git::LocalGitAdapter;
-
     let Some(reference) = chosen
         .filter(|c| row.binds_footprint(c))
         .copied()
@@ -269,7 +243,7 @@ pub(crate) fn read_footprint_name(
             .iter()
             .find(|(id, _)| *id == reference.library_id)
             .ok_or_else(|| format!("its library {} is not open", reference.library_id))
-            .and_then(|(_, path)| LocalGitAdapter::open_to_read(path).map_err(|e| e.to_string()))
+            .and_then(|(_, path)| open_reader(path, &[]).map_err(|e| e.to_string()))
             .and_then(|a| a.get_footprint(reference.uuid).map_err(|e| e.to_string()))
     };
     read.map(|footprint| footprint.name)
@@ -302,14 +276,11 @@ pub fn lib_id_of(reference: &PrimitiveRef) -> String {
 /// (the worker gets an id-to-path map); a library that is not open is
 /// reported by name.
 fn read_symbol(
-    own: &signex_library::adapters::local_git::LocalGitAdapter,
+    own: &dyn signex_library::LibraryAdapter,
     row: &signex_library::ComponentRow,
     reference: &PrimitiveRef,
     open_libraries: &[(Uuid, PathBuf)],
 ) -> Result<signex_library::primitive::Symbol, String> {
-    use signex_library::LibraryAdapter as _;
-    use signex_library::adapters::local_git::LocalGitAdapter;
-
     if !row.binds_symbol(reference) {
         return Err(format!(
             "{} no longer offers symbol {}.",
@@ -331,7 +302,7 @@ fn read_symbol(
                 row.internal_pn, reference.library_id
             )
         })?;
-    LocalGitAdapter::open_to_read(owner)
+    open_reader(owner, &[])
         .map_err(|e| format!("Could not open {}: {e}", owner.display()))?
         .get_symbol(reference.uuid)
         .map_err(|e| format!("Could not read the symbol of {}: {e}", row.internal_pn))
@@ -347,15 +318,12 @@ pub fn resolve_symbol_choice(
     reference: PrimitiveRef,
     open_libraries: &[(Uuid, PathBuf)],
 ) -> Result<ResolvedSymbolChoice, String> {
-    use signex_library::LibraryAdapter as _;
-    use signex_library::adapters::local_git::LocalGitAdapter;
-
-    let adapter = LocalGitAdapter::open_to_read(library_path)
+    let adapter = open_reader(library_path, &[])
         .map_err(|e| format!("Could not open {}: {e}", library_path.display()))?;
     let row = adapter
         .read_row(table, row_id)
         .map_err(|e| format!("Could not read row {row_id} of table {table}: {e}"))?;
-    let symbol = read_symbol(&adapter, &row, &reference, open_libraries)?;
+    let symbol = read_symbol(&*adapter, &row, &reference, open_libraries)?;
     let lib_id = lib_id_of(&reference);
     Ok(ResolvedSymbolChoice {
         lib_symbol: symbol.to_lib_symbol(lib_id.clone()),

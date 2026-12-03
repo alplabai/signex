@@ -959,3 +959,9 @@ properties-net-tie-and = and
 properties-net-tie-joins-note = Read from the part's pins.
 properties-net-tie-one-net = Every pin is on one net, so the tie joins nothing.
 properties-net-tie-open = Fewer than two of its pins are on a net.
+# A rich text note's quiet notice (#3029): the sheet's rich notes were written
+# for another Typst release than the one this build draws them with.
+# $written is the release the sheet recorded, $current this build's.
+properties-note-typst = Typst
+properties-note-typst-release = Rendered with Typst { $written }; drawn now with { $current }.
+properties-note-rerender = Re-render

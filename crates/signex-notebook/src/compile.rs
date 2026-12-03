@@ -234,6 +234,7 @@ fn compile_now(
         }
     };
     diagnostics.extend(warned.warnings.iter().map(|d| diagnostic(&world, d)));
+    diagnostics.extend(crate::calculation::compute_problems(sources));
     diagnostics.sort_by(|a, b| a.order().cmp(&b.order()));
     Compilation {
         notebook,

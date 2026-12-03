@@ -28,10 +28,22 @@ pub enum RefusalCause {
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum RequestOutcome {
-    /// A query ran; this is what it found.
-    Answered(Value),
-    /// The command ran.
-    Ran,
+    /// The command ran and answered with `data`: what a query found, or what
+    /// an edit did. `undo_group` is as for [`Self::Ran`]: an answering edit
+    /// (`repour_all`, `autoplace_fields`, ...) reports its group, a query
+    /// none.
+    Answered {
+        data: Value,
+        undo_group: Option<signex_engine::UndoGroupId>,
+    },
+    /// The command ran. `undo_group` is the undo group its edits landed in,
+    /// when it made any: undoing that group takes the whole run back as one
+    /// step. `None` for a run that edited nothing (a read, a view change) and
+    /// for edits that live in no grouped history; see
+    /// `request/undo_group.rs` for how the group is found.
+    Ran {
+        undo_group: Option<signex_engine::UndoGroupId>,
+    },
     /// Nothing ran, for `reason` (en-US, so a reply is locale-invariant).
     Refused { reason: String, cause: RefusalCause },
     /// The command ran and did not succeed, or never finished.
@@ -45,10 +57,13 @@ impl RequestOutcome {
     /// The reading of what the command `id` returned.
     pub fn of(id: &str, outcome: CommandOutcome) -> Self {
         match outcome {
-            CommandOutcome::Ran => Self::Ran,
-            CommandOutcome::Answered(value) => Self::Answered(value),
+            CommandOutcome::Ran => Self::ran(),
+            CommandOutcome::Answered(data) => Self::answered(data),
             CommandOutcome::UnknownId => Self::Refused {
-                reason: format!("unknown command `{id}`{}", crate::keymap::did_you_mean(id)),
+                reason: format!(
+                    "unknown command `{id}`{}",
+                    crate::command::catalog::did_you_mean(id)
+                ),
                 cause: RefusalCause::NoSuchCommand,
             },
             CommandOutcome::NoBridgeArm => Self::Refused {
@@ -70,7 +85,7 @@ impl RequestOutcome {
     #[must_use]
     pub fn after_notice(self, notice: Option<String>) -> Self {
         match (self, notice) {
-            (Self::Ran, Some(why))
+            (Self::Ran { .. }, Some(why))
             | (
                 Self::Refused {
                     cause: RefusalCause::NotAvailable,
@@ -86,8 +101,8 @@ impl RequestOutcome {
     /// waiting has no status yet; read as a reply it failed.
     pub fn into_verdict(self) -> (Status, Option<String>, Option<Value>) {
         match self {
-            Self::Answered(value) => (Status::Answered, None, Some(value)),
-            Self::Ran => (Status::Ran, None, None),
+            Self::Answered { data, .. } => (Status::Answered, None, Some(data)),
+            Self::Ran { .. } => (Status::Ran, None, None),
             Self::Refused { reason, .. } => (Status::Refused, Some(reason), None),
             Self::Failed(why) => (Status::Failed, Some(why), None),
             Self::Waiting { ticket } => (
@@ -98,6 +113,27 @@ impl RequestOutcome {
                 )),
                 None,
             ),
+        }
+    }
+
+    /// A run that landed in no undo group.
+    pub const fn ran() -> Self {
+        Self::Ran { undo_group: None }
+    }
+
+    /// An answer that landed in no undo group.
+    pub const fn answered(data: Value) -> Self {
+        Self::Answered {
+            data,
+            undo_group: None,
+        }
+    }
+
+    /// The undo group a run landed in, if it is a run that made one.
+    pub const fn undo_group(&self) -> Option<signex_engine::UndoGroupId> {
+        match self {
+            Self::Ran { undo_group } | Self::Answered { undo_group, .. } => *undo_group,
+            _ => None,
         }
     }
 

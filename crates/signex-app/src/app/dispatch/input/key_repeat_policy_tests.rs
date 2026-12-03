@@ -1,7 +1,7 @@
 //! The held-key rule against the live catalog.
 
 use super::*;
-use crate::keymap::all_command_ids;
+use crate::command::catalog::all_command_ids;
 
 const NO_RUN: HeldKeyContext = HeldKeyContext { run_open: false };
 const RUN: HeldKeyContext = HeldKeyContext { run_open: true };

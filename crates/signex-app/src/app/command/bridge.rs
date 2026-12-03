@@ -8,7 +8,8 @@
 
 use crate::app::contracts::BoardOriginMsg;
 use crate::app::pcb_tools::BoardPlaceTool;
-use crate::keymap::{AppCommandId, CatalogTextExt};
+use crate::command::catalog::CatalogTextExt;
+use crate::keymap::AppCommandId;
 use signex_types::pcb_dimension_kind::DimensionKind;
 
 use super::CommandArgs;
@@ -332,6 +333,16 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         "reset_workspace_layout" => {
             crate::workspace_layouts::WorkspaceLayoutMsg::ResetActiveRequested.into()
         }
+        // The workspace snapshot (#3069) and the full-window surface (#3070).
+        "keep_workspace_snapshot" => {
+            crate::workspace_layouts::WorkspaceLayoutMsg::SnapshotSaveRequested.into()
+        }
+        "restore_workspace_snapshot" => {
+            crate::workspace_layouts::WorkspaceLayoutMsg::SnapshotRestoreRequested.into()
+        }
+        "leave_full_window_surface" => Message::Window(WindowMsg::FullWindow(
+            crate::app::FullWindowMsg::LeaveRequested,
+        )),
         "open_parameter_manager" => Message::ParameterManager(ParameterManagerMsg::Open),
         "print" => Message::PrintPreview(PrintPreviewMsg::Requested),
         // #1295: the Parameter Manager footer's Export… and Import….
@@ -741,7 +752,7 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
 /// or leaves the app wrong, and neither is actionable mid-edit.
 fn log_unmapped(command: &AppCommandId) {
     let id = command.as_str();
-    if let Some(metadata) = crate::keymap::metadata_for(command) {
+    if let Some(metadata) = crate::command::catalog::metadata_for(command) {
         crate::diagnostics::log_warning(format!(
             "command '{id}': {} is not available yet",
             // The log is English whatever the UI language.
@@ -751,7 +762,7 @@ fn log_unmapped(command: &AppCommandId) {
         crate::diagnostics::log_warning(format!(
             "command '{id}' is not in the command catalog — check the id in \
              your keyboard-shortcuts profile{}",
-            crate::keymap::did_you_mean(id)
+            crate::command::catalog::did_you_mean(id)
         ));
     }
 }
@@ -761,7 +772,7 @@ mod tests {
     use std::collections::HashSet;
 
     use super::*;
-    use crate::keymap::metadata_for;
+    use crate::command::catalog::metadata_for;
 
     /// `core_to_message`'s own source, embedded at compile time so the
     /// guard below scans the exact arms it checks instead of a
@@ -938,7 +949,7 @@ mod tests {
         let bridged = resolvable_command_ids(BRIDGE_SRC);
         let pinned: HashSet<&str> = UNMAPPED_CATALOG_IDS.iter().copied().collect();
 
-        let newly_unmapped: Vec<&'static str> = crate::keymap::all_command_ids()
+        let newly_unmapped: Vec<&'static str> = crate::command::catalog::all_command_ids()
             .filter(|id| !bridged.contains(*id) && !pinned.contains(id))
             .collect();
         assert!(
@@ -1255,7 +1266,7 @@ mod tests {
     /// rot into a set of names that no longer mean anything.
     #[test]
     fn pinned_unmapped_ids_still_exist_in_the_catalog() {
-        let catalog: HashSet<&str> = crate::keymap::all_command_ids().collect();
+        let catalog: HashSet<&str> = crate::command::catalog::all_command_ids().collect();
         let stale: Vec<&str> = UNMAPPED_CATALOG_IDS
             .iter()
             .copied()

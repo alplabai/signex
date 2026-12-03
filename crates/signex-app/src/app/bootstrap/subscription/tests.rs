@@ -927,6 +927,7 @@ fn every_ladder_field_claims_escape() {
         zoom_presets_open,
         grid_snap_popover_open,
         board_status_popover_open,
+        title_bar_popover,
         part_menu,
         pane_menu_open,
         variant_popover_open,
@@ -1076,6 +1077,9 @@ fn every_ladder_field_claims_escape() {
         }),
         ("board_status_popover_open", |o| {
             o.board_status_popover_open = true
+        }),
+        ("title_bar_popover", |o| {
+            o.title_bar_popover = Some(Message::Ui(UiMsg::Noop))
         }),
         ("part_menu", |o| o.part_menu = Some(part_menu_dismissed())),
         ("pane_menu_open", |o| o.pane_menu_open = true),

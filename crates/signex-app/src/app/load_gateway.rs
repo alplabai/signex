@@ -87,6 +87,7 @@ impl Signex {
             self.document_view.tab_placements.forget(&old_path);
             self.rekey_undocked_windows(&old_path, &to);
             self.rekey_message_links(&old_path, &to);
+            self.rekey_canvas_marks(&old_path, &to);
         }
         // Write back only a change `finish` made: a dirty mark re-written
         // here would count as one from outside the history and keep undo
@@ -234,7 +235,11 @@ impl Signex {
         title: String,
         mut sheet: SchematicSheet,
     ) {
-        warn_if_read_only(&path, sheet.unknown.newer_minor_source.as_deref());
+        warn_if_read_only(
+            &self.ui_state.branding.product_name,
+            &path,
+            sheet.unknown.newer_minor_source.as_deref(),
+        );
         report_unrecognized_sheet_size(&path, &sheet.paper_size);
         // Pins touching a wire with no dot are reported, never fixed on open.
         super::pin_junction_repair::report_bare_pin_taps(&path, &sheet);
@@ -247,9 +252,16 @@ impl Signex {
             && !sheet.is_read_only();
         self.park_active_schematic_session();
         let scan_path = path.clone();
+        let previous_path = self.document_state.active_path.clone();
         self.document_state.register_schematic_tab(path, title);
 
         let installed = self.apply_loaded_schematic(Some(sheet), true, true, true);
+        // The selection belongs to the sheet it was picked in, as on a tab
+        // switch (#102).
+        if previous_path != self.document_state.active_path {
+            self.interaction_state.active_canvas_mut().selected.clear();
+            self.update_selection_info();
+        }
         // Read from disk: the opened document is the saved state, so undoing
         // every edit made since returns to a clean sheet. (A recovery copy
         // is installed by a different path and stays dirty-safe.) Every
@@ -314,7 +326,11 @@ impl Signex {
     fn install_pcb_tab(&mut self, path: PathBuf, title: String, mut board: PcbBoard, front: bool) {
         report_unusable_zone_holes(&path, &board);
         let repaired = super::sheet_repairs::take_and_log_board(&path, &mut board);
-        warn_if_read_only(&path, board.unknown.newer_minor_source.as_deref());
+        warn_if_read_only(
+            &self.ui_state.branding.product_name,
+            &path,
+            board.unknown.newer_minor_source.as_deref(),
+        );
         if front {
             self.park_active_schematic_session();
         }
@@ -610,10 +626,10 @@ pub(crate) fn report_unrecognized_sheet_size(path: &std::path::Path, paper_size:
 
 /// A document written by a newer Signex loads for viewing only: saving it
 /// would drop content this build cannot represent (the writer refuses).
-fn warn_if_read_only(path: &std::path::Path, newer_minor_source: Option<&str>) {
+fn warn_if_read_only(product_name: &str, path: &std::path::Path, newer_minor_source: Option<&str>) {
     if let Some(token) = newer_minor_source {
         crate::diagnostics::log_warning(format!(
-            "{} was written by a newer Signex ({token}); it is read-only in this build -- saving is refused",
+            "{} was written by a newer {product_name} ({token}); it is read-only in this build -- saving is refused",
             path.display()
         ));
     }

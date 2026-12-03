@@ -3,6 +3,7 @@ pub mod error;
 pub mod glb;
 pub mod gltf;
 pub mod normalize;
+pub mod placement;
 pub mod read;
 pub mod step;
 pub mod vrml;

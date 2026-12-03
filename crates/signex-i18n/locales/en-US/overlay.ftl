@@ -71,6 +71,16 @@ overlay-net-card-pin-count =
         [one] { $count } pin
        *[other] { $count } pins
     }
+# A hovered Differential Pair directive (#3397): $pair is the pair's name,
+# $positive and $negative its two nets, e.g. "Differential pair USB ·
+# USB_P / USB_N".
+overlay-net-card-pair = Differential pair { $pair } · { $positive } / { $negative }
+# A hovered Differential Pair directive the netlist makes no complete pair
+# from (no pair suffix, a class that does not pair by it, a missing half).
+overlay-net-card-pair-unnamed = Differential pair
+# A hovered Net Parameters directive; $class is the net class it sets.
+overlay-net-card-parameters = Net Parameters · { $class }
+overlay-net-card-parameters-no-class = Net Parameters
 
 # Badge over the canvas of a sheet written by a newer Signex, which opens
 # read-only.

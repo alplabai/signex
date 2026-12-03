@@ -19,7 +19,8 @@ use crate::app::command::operand_handlers::{OperandHandler, operand_handler};
 use crate::app::document::DocumentKey;
 use crate::app::document_ids::{DocumentKind, DocumentTarget};
 use crate::app::{Message, Signex};
-use crate::keymap::{AppCommandId, metadata_for};
+use crate::command::catalog::metadata_for;
+use crate::keymap::AppCommandId;
 
 use super::super::{CommandArgs, CommandOutcome, OperandValue};
 

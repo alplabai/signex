@@ -24,6 +24,9 @@ project-section-setup = Project setup
 project-section-group-project = PROJECT
 project-section-group-rules = RULES & DEFAULTS
 project-section-group-tracking = TRACKING
+# The group of the sections installed extensions add (#3073).
+project-section-group-extensions = EXTENSIONS
+project-extension-data-unreadable = The project's extension data is not readable by this version of Signex; the change was not stored.
 
 # General section (mockup row 29).
 project-general-help = The project's name, description and the designator standard new parts follow.
@@ -290,6 +293,11 @@ project-vcs-branch-ahead-behind = { $ahead } ahead · { $behind } behind
 project-vcs-switcher-heading = Local branches
 # Messages panel, after a branch switch.
 project-vcs-switched = Switched to branch { $branch }. Clean documents were reloaded; documents with edits offer Reload.
+# The busy overlay over every window while a branch switch's checkout runs.
+project-vcs-switching-title = Switching branch…
+project-vcs-switching-branch = To { $branch }
+# Messages, once per branch switch, for an action refused while its checkout ran.
+project-vcs-switching-refused = Not done: a branch switch was running
 project-vcs-switch-unsaved = { $file } has unsaved edits. Save or discard them before switching; Signex never saves for you.
 project-vcs-switch-busy = A save, commit or restore is still running. Try again when it finishes.
 project-vcs-switch-unknown = That branch no longer exists.
@@ -737,6 +745,9 @@ project-block-diagram-sheet-no-id = { $count ->
     [one] the sheet { $path } has no document id yet; open it and save it, then run again
    *[other] { $count } sheets have no document id yet (the first is { $path }); open and save them, then run again
 }
+# An open sheet's file is missing (never saved, or deleted) or does not read,
+# so its saved id cannot be checked. $path is the file, $reason the OS answer.
+project-block-diagram-open-sheet-file-unreadable = the open sheet's file { $path } could not be read ({ $reason }); save the sheet, then run again
 # Snippets (#1283), in Messages. $name is the snippet's name, $file its file,
 # $items how many objects it holds.
 snippet-saved = Snippet { $name } saved to { $file }: { $items } objects
@@ -760,3 +771,8 @@ project-fonts-clear-board-default = Clear board default
 # built-in stroke font; only the project setting is stored.
 project-fonts-board-default-note = New board text font: { $family }. Board strings are drawn with the built-in stroke font until project fonts reach the board.
 project-fonts-board-text-font-unreadable = The project's board text font could not be read. It is kept as it is and cannot be changed.
+
+## A font file copied into the project for an add the project then refused
+## (its file held by an extension, #3076) is removed; this says it could not be.
+# $path is the copied file, $why the system's reason.
+project-fonts-copy-left = { $path } was copied for a font that was not added and could not be removed: { $why }

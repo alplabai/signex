@@ -561,6 +561,7 @@ fn a_group_without_a_dropdown_has_no_chevron_message() {
                 open: None,
                 last: &app.ui_state.pcb_bar_last_tools,
                 armed: None,
+                extensions: &app.extensions,
             },
             app.ui_state.effective_theme_id(),
             &app.ui_state.i18n,

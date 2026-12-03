@@ -1,9 +1,9 @@
 //! The footprint Properties body for every state but a selected pad in Pads
 //! mode and pad placement (mockup row 124): its own object header, then the body.
 //!
-//! - Nothing selected: the pad stack check, then the Footprint, Snap & Grid
-//!   and sketch sections in one scroll; in Sketch mode the Sketch solve and
-//!   Parameters sections lead, under the header (mockup row 187).
+//! - Nothing selected: a page switch (Footprint | Snap & Grid | Sketch) under
+//!   the header and the pad stack check, then the one page picked; in Sketch
+//!   mode the panel opens on the Sketch page (mockup rows 124 and 187).
 //! - A sketch entity: its role sub-form or header, in Sketch mode the
 //!   Sketch solve section, the Entity section, Parameters, then Snap Options
 //!   and the Solve warnings.
@@ -37,6 +37,12 @@ mod tests;
 // The header notes and the snap label clear their neighbours (#3008).
 #[cfg(test)]
 mod clearance_tests;
+// The pad stack check card keeps its buttons on one line (mockup row 125).
+#[cfg(test)]
+mod pad_stack_card_tests;
+// The Footprint | Snap & Grid | Sketch pages (mockup row 124).
+#[cfg(test)]
+mod page_tests;
 
 use iced::widget::Column;
 use iced::{Element, Length};
@@ -47,9 +53,10 @@ use signex_widgets::Label;
 use super::super::{
     BoardBakePreview, BoardSketchProps, CollapsedSections, FootprintEditorPanelContext,
     FootprintModeKind, FootprintPadSummary, FootprintSelectedSilkSummary,
-    FootprintSketchEntitySummary, PanelMsg, PanelPalette, RenumberPanel,
+    FootprintSketchEntitySummary, PanelMsg, PanelPalette, RenumberPanel, SketchDof,
 };
 use crate::library::editor::standalone::sketch_exit::FootprintBakeCard;
+use crate::panels::FootprintPropsPage;
 use crate::styles::PillTone;
 
 pub(super) use header::{
@@ -262,11 +269,17 @@ fn view_board<'a>(
     col.push(hint(cx))
 }
 
-/// Nothing selected: the Footprint header, the pad stack check, then every
-/// section in one scroll (Footprint, 3D model, Snap & Grid, Sketch), each
-/// collapsible: one scroll, not pages (Caner, 2026-11-20, mockup row 124).
-/// In Sketch mode the Sketch solve and Parameters sections come right under
-/// the header (mockup row 187, #3242), above Snap Options.
+/// Nothing selected: the Footprint header with its DOF count, a page switch
+/// under it, the pad stack check, then the one page picked (Caner,
+/// 2026-12-02, mockup row 124; it replaced the one long scroll of
+/// 2026-11-20):
+///
+/// - Footprint: the Footprint, Courtyard & Silkscreen and 3D model sections.
+/// - Snap & Grid: Snap Options and the Grid Manager.
+/// - Sketch: the Sketch solve, Parameters, Roles and Solve warnings sections.
+///
+/// Before a page is picked the panel opens on Sketch in Sketch mode (row 187,
+/// #3242) and on Footprint otherwise.
 fn view_nothing_selected<'a>(
     mut col: Column<Element<'a, PanelMsg>>,
     cx: Ctx<'a, '_>,
@@ -277,37 +290,89 @@ fn view_nothing_selected<'a>(
         Some(footprint_status(cx.fp, i18n)),
         cx.tokens,
     ));
-    let leads = super::sections::leads_with_solve(cx);
-    if leads {
-        col = super::sections::view_sketch_solve_section(col, cx);
-        col = super::sections::view_parameters_and_bake_as(col, cx);
-    }
-    col = super::roles::view_roles(col, cx);
+    let page = shown_page(cx.fp);
+    col = col.push(page_switch(page, cx));
     col = super::pad_stack_check::view_pad_stack_check(col, cx.fp, i18n);
-    col = footprint_sections::view(col, cx);
-    col = model_section::view(col, cx);
-    col = snap_sections::view(col, cx);
-    col = if leads {
-        super::sections::view_sketch_warnings(col, cx)
-    } else {
-        sketch_sections::view(col, cx)
+    col = match page {
+        FootprintPropsPage::Footprint => {
+            let col = footprint_sections::view(col, cx);
+            model_section::view(col, cx)
+        }
+        FootprintPropsPage::SnapGrid => snap_sections::view(col, cx),
+        FootprintPropsPage::Sketch if super::sections::leads_with_solve(cx) => {
+            let col = super::sections::view_sketch_solve_section(col, cx);
+            let col = super::sections::view_parameters_and_bake_as(col, cx);
+            let col = super::roles::view_roles(col, cx);
+            super::sections::view_sketch_warnings(col, cx)
+        }
+        FootprintPropsPage::Sketch => sketch_sections::view(col, cx),
     };
     col.push(hint(cx))
 }
 
-/// "8 pads", and the solve state once the sketch was solved.
+/// The page the panel shows: the one picked for this tab, else by mode.
+pub(super) fn shown_page(fp: &FootprintEditorPanelContext) -> FootprintPropsPage {
+    fp.props_page
+        .unwrap_or_else(|| FootprintPropsPage::opening(fp.mode_kind == FootprintModeKind::Sketch))
+}
+
+/// The Footprint | Snap & Grid | Sketch switch under the header.
+fn page_switch<'a>(page: FootprintPropsPage, cx: Ctx<'a, '_>) -> Element<'a, PanelMsg> {
+    let i18n = cx.i18n;
+    let pages = [
+        (
+            FootprintPropsPage::Footprint,
+            ids::EDITORS_FP_PROPS_PAGE_FOOTPRINT,
+        ),
+        (
+            FootprintPropsPage::SnapGrid,
+            ids::EDITORS_FP_PROPS_PAGE_SNAP_GRID,
+        ),
+        (
+            FootprintPropsPage::Sketch,
+            ids::EDITORS_FP_PROPS_PAGE_SKETCH,
+        ),
+    ]
+    .map(|(page, label)| (page, Label::from(t!(i18n, label))));
+    full_width_segment(pages, page, cx.tokens, PanelMsg::FpEditorSetPropsPage)
+}
+
+/// "8 pads", and the solve state with its free degrees of freedom once the
+/// sketch was solved (mockup row 124: "8 pads · Under-constrained · DOF 2").
+/// An over-constrained solve names its conflicts instead of a DOF figure.
 fn footprint_status(fp: &FootprintEditorPanelContext, i18n: &I18n) -> Label<'static> {
     let pads = fp.editor_pad_count;
     if fp.sketch_state.tone == PillTone::Neutral {
         return t!(i18n, ids::EDITORS_FP_PROPS_STATUS, "pads" => pads).into();
     }
-    t!(
-        i18n,
-        ids::EDITORS_FP_PROPS_STATUS_SOLVED,
-        "pads" => pads,
-        "state" => t!(i18n, fp.sketch_state.label).into_string()
-    )
-    .into()
+    let state = t!(i18n, fp.sketch_state.label).into_string();
+    let dof = match fp.sketch_state.dof {
+        Some(SketchDof::Under { dof }) => Some(dof),
+        Some(SketchDof::Full) => Some(0),
+        Some(SketchDof::Over { .. }) => None,
+        None => fp
+            .last_solve
+            .as_ref()
+            .filter(|solve| solve.over_constraints.is_empty())
+            .map(|solve| solve.dof),
+    };
+    match dof {
+        Some(dof) => t!(
+            i18n,
+            ids::EDITORS_FP_PROPS_STATUS_SOLVED_DOF,
+            "pads" => pads,
+            "state" => state,
+            "dof" => dof
+        )
+        .into(),
+        None => t!(
+            i18n,
+            ids::EDITORS_FP_PROPS_STATUS_SOLVED,
+            "pads" => pads,
+            "state" => state
+        )
+        .into(),
+    }
 }
 
 /// The hint at the bottom of the panel, by editor mode.

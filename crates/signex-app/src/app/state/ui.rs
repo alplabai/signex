@@ -176,6 +176,10 @@ pub struct UiState {
     /// palette name them (#2495); empty in the Community binary. Set once,
     /// by `Signex::with_extensions`.
     pub extension_commands: crate::keymap::ExtensionCommandNames,
+    /// The names the launch carries (#2958); Community's unless the binary
+    /// launched through `launch::run_with`. Boxed: a pointer of the size
+    /// budget (#2412).
+    pub branding: Box<crate::branding::Branding>,
     /// The shortcuts sheet's filter text and scope, set afresh each time
     /// the sheet opens (#2262).
     pub shortcut_sheet: crate::keyboard_shortcuts_modal::ShortcutSheet,
@@ -676,11 +680,11 @@ pub struct UiState {
     /// (#1581); 0 hidden means the waiver matched nothing (e.g. renamed net).
     pub erc_waived_hidden: std::collections::BTreeMap<(String, String), usize>,
     /// Findings a per-finding waiver hid in the newest run (#1285).
-    pub erc_waived_findings: Vec<crate::app::handlers::erc::WaivedFinding>,
+    pub erc_waived_findings: Vec<crate::app::core::checks::erc::WaivedFinding>,
     /// (rule id, objects) of waivers that lapsed in the newest run.
     pub erc_lapsed_waivers: std::collections::BTreeSet<(String, Vec<String>)>,
     /// The page frame of each sheet the newest run checked (#2034).
-    pub erc_page_frames: crate::app::handlers::erc::PageFrames,
+    pub erc_page_frames: crate::app::core::checks::erc::PageFrames,
     /// The waiver being written in the ERC panel, if any (#1285).
     pub erc_waive_draft: Option<crate::panels::ErcWaiveDraft>,
     /// What the ERC and Messages panels show, the cached user identity and
@@ -879,6 +883,9 @@ pub struct UiState {
     /// Workspace layouts (mockup row 166): the list, its store, and the Save Layout
     /// and Manage Layouts dialogs while open. Boxed: the size budget (#2412).
     pub workspace_layouts: Box<crate::workspace_layouts::WorkspaceLayoutsState>,
+    /// The full-window extension surface on screen and the workspace to put
+    /// back when it is left (#3070). Boxed: the size budget (#2412).
+    pub full_window: Option<Box<crate::app::full_window::ActiveFullWindow>>,
     /// The pictures of placed images the canvas draws (#1116). Boxed: the
     /// size budget (#2412).
     pub(crate) image_cache: Box<crate::app::images::ImageCache>,

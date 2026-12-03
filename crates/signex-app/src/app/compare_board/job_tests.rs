@@ -97,6 +97,7 @@ fn project_data(dir: &Path) -> signex_types::project::ProjectData {
         parameters: Default::default(),
         bom_alternates: Vec::new(),
         lib_symbols: Default::default(),
+        extensions: Default::default(),
         unknown: Default::default(),
     }
 }

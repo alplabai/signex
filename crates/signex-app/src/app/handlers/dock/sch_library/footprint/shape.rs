@@ -415,6 +415,27 @@ impl Signex {
                     return false;
                 };
                 let trimmed = value.trim();
+                if matches!(
+                    field,
+                    ArrayParamField::NumberStartExpr | ArrayParamField::NumberStepExpr
+                ) {
+                    // Start and Step live on the 1, 2, 3 scheme only.
+                    let signex_sketch::array::NumberingScheme::LinearIncrement {
+                        start_expr,
+                        step_expr,
+                        ..
+                    } = &mut array.numbering
+                    else {
+                        return false;
+                    };
+                    if field == ArrayParamField::NumberStartExpr {
+                        *start_expr = value;
+                    } else {
+                        *step_expr = value;
+                    }
+                    rebuild_sketch(editor);
+                    return true;
+                }
                 match (&mut array.kind, field) {
                     (ArrayKind::Linear { count_expr, .. }, ArrayParamField::LinearCountExpr) => {
                         *count_expr = value;

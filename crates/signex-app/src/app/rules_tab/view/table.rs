@@ -174,15 +174,31 @@ fn group_header<'a>(
         .spacing(m.pad / 2.0)
         .align_y(Vertical::Center)
         .push(chevron(is_open, TS.body, style.muted_ink).boxed());
+    let full = t!(i18n, group_label(group.id)).into_string();
     if is_open {
-        face = face.push(
-            text(t!(i18n, group_label(group.id)))
-                .size(TS.body)
-                .color(style.ink)
-                .wrapping(iced::widget::text::Wrapping::None)
-                .boxed(),
-        );
         let findings = frame.group_findings(group).unwrap_or(0);
+        // What the group's width leaves the name: its padding, the chevron
+        // and, with findings, the badge, each with its gap, are taken off.
+        let badge_room = if findings > 0 {
+            TS.body * BADGE_EM
+        } else {
+            0.0
+        };
+        let room = group_width(frame.grid(), id, m) - 2.0 * m.pad - m.glyph - badge_room;
+        // A name wider than its column ends in an ellipsis (the tooltip
+        // holds it whole). The name takes exactly the room left, so a
+        // findings badge sits at the header's end.
+        face = face.push(
+            container(
+                text(user(full.clone()))
+                    .size(TS.body)
+                    .color(style.ink)
+                    .wrapping(iced::widget::text::Wrapping::None)
+                    .ellipsis(iced::widget::text::Ellipsis::End),
+            )
+            .width(Length::Fixed(room.max(0.0)))
+            .boxed(),
+        );
         if findings > 0 {
             face = face.push(badge(findings, ti(tokens.error), ti(tokens.paper)));
         }
@@ -207,21 +223,27 @@ fn group_header<'a>(
     } else {
         ids::RULES_GROUP_EXPAND
     };
+    let words = text(t!(
+        i18n,
+        tip,
+        "type" => t!(i18n, type_label(group.id)).into_string()
+    ))
+    .size(TS.caption);
+    // The tooltip names the group whole, over what pressing does.
+    let tip_lines = Column::new()
+        .push(text(user(full)).size(TS.caption).boxed())
+        .push(words.boxed());
     tooltip(
         press,
-        container(
-            text(t!(
-                i18n,
-                tip,
-                "type" => t!(i18n, type_label(group.id)).into_string()
-            ))
-            .size(TS.caption),
-        )
-        .style(crate::styles::card(tokens)),
+        container(tip_lines).style(crate::styles::card(tokens)),
         tooltip::Position::Bottom,
     )
     .boxed()
 }
+
+/// What the badge of a group's findings takes beside its name, in em of the
+/// grid's text size.
+const BADGE_EM: f32 = 2.0;
 
 /// A count pill in `fill`.
 pub(super) fn badge<'a>(count: usize, fill: iced::Color, ink: iced::Color) -> Element<'a, Message> {

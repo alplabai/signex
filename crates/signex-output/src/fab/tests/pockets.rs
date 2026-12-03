@@ -26,7 +26,7 @@ fn cutout(n: u128, x: f64, through: bool, depth: Option<f64>, side: PocketSide) 
 
 /// The fixture board with a through cutout, a top pocket 0.8 mm deep and a
 /// bottom pocket 0.4 mm deep.
-fn pocketed() -> PcbBoard {
+pub(super) fn pocketed() -> PcbBoard {
     let mut board = fixture_board();
     board.sketch = Some(BoardSketch {
         cutouts: vec![
@@ -130,9 +130,10 @@ fn the_odb_job_has_a_rout_layer_per_side_with_the_depths() {
     assert!(top.contains("S P 0;0=0.8"), "{top}");
     let bottom = &job["steps/pcb/layers/depth_rout_bot/features"];
     assert!(bottom.contains("S P 0;0=0.4"), "{bottom}");
-    // The user attribute is declared, a float on features.
+    // The user attribute is declared, a float on features, after the
+    // UNITS directive the file needs (#3333).
     let userattr = &job["misc/userattr"];
-    assert!(userattr.starts_with("FLOAT {\n"), "{userattr}");
+    assert!(userattr.starts_with("UNITS=MM\nFLOAT {\n"), "{userattr}");
     assert!(userattr.contains("NAME=pocket_depth\n"), "{userattr}");
     assert!(userattr.contains("ENTITY=FEATURE\n"), "{userattr}");
     assert!(userattr.contains("MAX_VAL=1.6\n"), "{userattr}");

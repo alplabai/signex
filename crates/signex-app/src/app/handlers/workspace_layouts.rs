@@ -51,6 +51,8 @@ impl Signex {
         match msg {
             WorkspaceLayoutMsg::ApplyRequested(id) => self.apply_workspace_layout(&id),
             WorkspaceLayoutMsg::ResetActiveRequested => self.reset_active_workspace_layout(),
+            WorkspaceLayoutMsg::SnapshotSaveRequested => self.keep_workspace_snapshot(),
+            WorkspaceLayoutMsg::SnapshotRestoreRequested => self.restore_saved_workspace_snapshot(),
             WorkspaceLayoutMsg::Save(msg) => self.dispatch_save_layout(msg),
             WorkspaceLayoutMsg::Manage(msg) => self.dispatch_manage_layouts(msg),
             WorkspaceLayoutMsg::Saved(Ok(())) => Task::none(),

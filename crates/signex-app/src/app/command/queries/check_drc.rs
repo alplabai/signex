@@ -49,7 +49,11 @@ impl Signex {
         };
         let named = entry.project.as_ref().map(|named| named.path.clone());
         let project = self.document_state.board_project(&board, named.as_deref());
-        let job = self.drc_check_job(&board, project);
+        let libraries = match self.drc_library_roots(args, project.map(|p| p.dir()), &board) {
+            Ok(libraries) => libraries,
+            Err(reason) => return (CommandOutcome::Disabled { reason }, Task::none()),
+        };
+        let job = self.drc_check_job_with(&board, project, libraries);
         let target = CheckTarget {
             check: DRC_CHECK,
             document: board.clone(),

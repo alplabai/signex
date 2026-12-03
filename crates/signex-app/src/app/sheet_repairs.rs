@@ -76,7 +76,7 @@ pub(crate) mod tests {
                 uuid: uuid::Uuid::from_u128(7),
             });
         if read_only {
-            sheet.unknown.newer_minor_source = Some("snxsch/1.9".into());
+            sheet.unknown.newer_minor_source = Some("snxsch/1.99".into());
         }
         sheet
     }

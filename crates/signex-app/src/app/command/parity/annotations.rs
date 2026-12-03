@@ -15,7 +15,7 @@ use super::forms::Form::{self, ActiveBar, Bridge, BridgeContextMenu, HeadlessWit
 use super::forms::Form::{AgentWindowLayout, Check, CloseInWindow, HeadlessNewDocument};
 use super::forms::Form::{Operand, Query, SplitCore, StillRunsRefusal, StillRunsUnavailable};
 use super::inputs::Input::{self, *};
-use super::plain_operands::{LIBRARY_DIALOGS, NAMED_DOCUMENT_ONLY, PLACEMENTS};
+use super::plain_operands::{LIBRARY_DIALOGS, LIBRARY_ROW_WRITES, NAMED_DOCUMENT_ONLY, PLACEMENTS};
 
 mod checklist;
 mod gerber_viewer;
@@ -200,6 +200,9 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     // #3013: the library dialogs' actions read the dialog they fill, the
     // library state and their operands; nothing implicit.
     (LIBRARY_DIALOGS, Operand, &[]),
+    // #2944: the row writes read the library state and their operands; the
+    // browser's selection and open editors are not read.
+    (LIBRARY_ROW_WRITES, Operand, &[]),
     // #2457: from the palette, Arrange in Room acts on the room Properties
     // shows on the board in view.
     (
@@ -236,7 +239,9 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     (&["route_options"], Operand, &[PrePlacementForm, ToolState]),
     // The DRC fixes check the named board with Run DRC's rules: a project
     // without rules is checked with the machine rules (`fix_drc` ->
-    // `board_design_rules` -> `drc_inputs`), configuration.
+    // `board_design_rules` -> `drc_inputs`), configuration. The parts' 3D
+    // bodies are read from the `libraries` operand's files, else from the
+    // open libraries (core library state, `drc_library_roots`, #3032).
     (&["fix_drc", "fix_drc_violation"], Operand, &[Settings]),
     // A waiver is refused on a stale last run (`set_drc_waiver`): the core
     // session state above, so nothing implicit.
@@ -420,12 +425,16 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     (&["save_document_as"], StillRunsUnavailable, &[DialogAnswer]),
     // DRC of the board in view, unless one is running for it; a project
     // without rules is checked with the machine rules (`start_pcb_drc` ->
-    // `drc_inputs`).
+    // `drc_inputs`). The parts' 3D bodies are read from the open libraries
+    // (`session_library_roots`, #3032).
     (&["run_drc"], Bridge, &[ActiveDocument, Settings]),
     // Checks read from memory, the active tab's render snapshot not used
     // (`erc_check_inputs`), confined by the origin. A project without rules
     // is checked with the machine's ERC overrides (`erc_rule_settings_quiet`)
-    // or DRC rules (`ui_state.machine_drc_rules`): configuration.
+    // or DRC rules (`ui_state.machine_drc_rules`): configuration. `check_drc`
+    // reads the parts' 3D bodies from its `libraries` operand's files, else
+    // from the open libraries (core library state, `drc_library_roots`,
+    // #3032).
     (
         &["check_erc", "check_drc", "check_requirements"],
         Check,
@@ -502,6 +511,8 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
             // Mockup row 198: the review records of the named project's
             // notebook files, read from disk.
             "list_annotations",
+            // #3067: the histories of the named sheet or project.
+            "query_provenance",
         ],
         Query,
         &[],
@@ -516,7 +527,11 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     // #2944: a relative library path is read from the edited sheet's
     // project folder (`open_library_named`), as `place_component` reads it.
     (&["query_library"], Query, &[ActiveDocument]),
-    // #2939: the named board and the open libraries' models.
+    // #3075: the active document when the call names none.
+    (&["render_view"], Query, &[ActiveDocument]),
+    // #2939: the named board and its parts' models, from the `libraries`
+    // operand's files, else from the open libraries (core library state,
+    // `drc_library_roots`, #3032).
     (&["query_part_heights"], Operand, &[]),
     // What the open or the new project dialog answers.
     (
@@ -885,6 +900,18 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
         &["save_workspace_layout", "manage_workspace_layouts"],
         Bridge,
         &[Settings],
+    ),
+    // The workspace snapshot (#3069) reads the dock, the dock sizes, the
+    // split and the tabs; leaving the full-window surface (#3070) puts the
+    // snapshot taken on entering back.
+    (
+        &[
+            "keep_workspace_snapshot",
+            "restore_workspace_snapshot",
+            "leave_full_window_surface",
+        ],
+        Bridge,
+        &[Window],
     ),
     // Dialogs, pickers and panels that open on nothing implicit, and the
     // tools that are only armed.

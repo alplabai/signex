@@ -8,8 +8,9 @@ license.workspace = true
 
 [dependencies]
 serde = { workspace = true }
-# Library symbol bodies in the .snxprj must read back exactly (#2212).
-serde_json = { workspace = true, features = ["float_roundtrip"] }
+# Library symbol bodies in the .snxprj must read back exactly (#2212);
+# extension data is kept byte for byte as raw JSON (#3074).
+serde_json = { workspace = true, features = ["float_roundtrip", "raw_value"] }
 signex-expr = { workspace = true }
 sha2 = { workspace = true }
 toml = { workspace = true }

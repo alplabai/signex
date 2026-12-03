@@ -266,6 +266,31 @@ without bumping the `snxprj/1` token. It is deliberately not a child of
   An older build keeps the key inside the section, unread, so the token stays
   `snxprj/1`; it numbers continuously. A value this build does not know makes
   the section unreadable, kept and not applied, as an unknown standard does.
+- `numbering: "sheet_prefix"` (#3458) heads each sheet's designators with the
+  prefix stored for it in `sheet_prefixes`, joined with `_` (`PWR_R1`), each
+  sheet prefix and class letters counting on their own; a sheet without one
+  numbers on across the project.
+
+  ```json
+  "annotation": { "numbering": "sheet_prefix", "sheet_prefixes": { "power.snxsch": "PWR", "sub/mcu.snxsch": "MCU" } }
+  ```
+
+  `sheet_prefixes` maps a sheet file's project key (its path from the project
+  folder, `project_sheets::sheet_key_with` under the project's `CaseFold`) to
+  its prefix: ASCII letters and digits, starting with a letter, at most 8,
+  stored upper-case without the `_`. A sheet outside the project folder gets
+  no prefix, so no absolute path is written; a renamed or moved sheet's
+  entry follows it to its new key. The map is omitted when empty and kept
+  while another scheme is picked. A stored value that is not a prefix (a
+  hand edit) is kept and not used; a value of another shape makes the
+  section unreadable. A file placed more than once has one prefix for all its
+  placements, which share its counter. Only under this scheme, and only for a
+  head that is a stored prefix, does a reset drop the sheet prefix with the
+  number (`PWR_R5` becomes `R?`); under every other scheme a designator such
+  as `PWR_R5` resets as before (`PWR?`). The project writes `snxprj/1.6`
+  while the scheme is `sheet_prefix` or any prefix is stored (Caner,
+  2026-12-02; `docs/FORMAT_VERSIONS.md`): a build that reads up to 1.5 opens
+  it read-only instead of replacing the section and dropping the prefixes.
 
 ## Schematic defaults (`schematic_defaults`, #2026)
 
@@ -404,16 +429,40 @@ predates the field keeps the key as an unknown key.
 ## Power rails (`rails`, #2943)
 
 An optional top-level object, a power rail by net name with its nominal
-`voltage` (volts, not 0) and an optional `tolerance_percent` (0 to below
-100): `"rails": {"+3V3": {"voltage": 3.3, "tolerance_percent": 5}}`. Unlike
+`voltage` (volts, not 0), an optional `tolerance_percent` (0 to below
+100) and an optional `current_limit_a` (amps above 0, #3052; written only
+when set, wins over the `Rail Supply <net>` part parameter):
+`"rails": {"+3V3": {"voltage": 3.3, "tolerance_percent": 5,
+"current_limit_a": 1.5}}`. Unlike
 `router_tool_diameter` it is not a declared field of `ProjectData`: the value
 stays in the unknown-key bag as stored and is read through
 `ProjectData::rails()` and written through `ProjectData::set_rail`, so every
 rail nobody edited saves in the form it was written (`5` stays `5`), and a
 project that sets none saves byte-identical. A value this build cannot read
 is kept as written and not edited over. No format token changes: a build
-that predates the key keeps it as an unknown key. Rules: `docs/CLI.md`,
+that predates the key keeps it as an unknown key, and a build that has the
+key but not `current_limit_a` reads the list as unreadable (a rail key it
+does not know), keeps it as written and reports it, losing nothing. Rules: `docs/CLI.md`,
 "Rail budgets".
+
+## Extension data (`extensions`, #3074)
+
+An optional top-level object, one opaque JSON value per installed extension,
+keyed by the extension's name: `"extensions": {"sample": {"board": "A"}}`.
+`ProjectData.extensions` (`ExtensionData`) holds each value as the exact text
+it was read as (a `serde_json` raw value), not as a parsed value, and
+`encode_project` splices that text back in at the key's sorted place, so a
+value is written back byte for byte (`1.50` stays `1.50`, key order and
+spacing stay) whether or not its extension is installed. A value stored
+through `ProjectData::set_extension_data` (a New Project step or a Project
+Options section) is written as compact JSON. The object is skipped while
+empty. An `extensions` entry that is not an object is kept in the unknown-key
+bag as read and refuses every store. So is an `extensions` key the file
+repeats: the raw read fails, the entry is kept as its last parsed value (no
+longer byte for byte: `1.50` is written `1.5`) and every store is refused
+until it is fixed by hand. No format token changes: a build that
+predates the key keeps it as an unknown key. Rules:
+`docs/EXTENSION_API.md`, "Project data".
 
 ## Variant settings (`variant_settings`)
 
@@ -514,7 +563,10 @@ placement. `ProjectData.lib_symbols` (`ProjectLibSymbols`) is that table:
   nothing is added to it; its 1.6 sheets stay read-only. While a held body
   has a shape with an explicit No fill (#2511) the file is `snxprj/1.4`
   instead: a body graphic keeps no unknown keys, so a build that reads up
-  to 1.3 would drop the No fill on save (Caner, 2026-11-29). For the same
+  to 1.3 would drop the No fill on save (Caner, 2026-11-29). A held body
+  with a pin carrying `inside_mark` (a second inside-edge mark, #3229) makes
+  the file `snxprj/1.5`, for the same reason: a library pin keeps no unknown
+  keys. For the same
   reason a project file from a newer minor gives its 1.6 sheets no bodies:
   they stay read-only, since what this build read of a body may be short of
   the file (#3301).

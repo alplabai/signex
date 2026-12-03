@@ -13,6 +13,8 @@ mod update;
 pub(crate) mod view;
 
 #[cfg(test)]
+mod switch_notebook_tests;
+#[cfg(test)]
 mod switch_tests;
 #[cfg(test)]
 mod tests;
@@ -66,6 +68,10 @@ pub struct SwitchDone {
     pub changed: Vec<PathBuf>,
     /// The open projects' `.snxprj` files among them, still to reopen.
     pub reopen: Vec<PathBuf>,
+    /// Every project open under `root` when the switch started, by its
+    /// `.snxprj` relative to `root`. The landing marks each one whose file
+    /// the switch changed as behind its file (#3076).
+    pub projects: Vec<(PathBuf, ProjectId)>,
 }
 
 /// Why the typed author was not written.

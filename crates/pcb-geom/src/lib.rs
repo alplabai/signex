@@ -20,6 +20,7 @@ mod copper;
 mod drawn_copper;
 mod drill_slot;
 mod end_cap;
+mod extent;
 mod flip;
 mod free;
 #[cfg(test)]
@@ -28,6 +29,7 @@ mod gloss;
 mod graphic;
 mod graphic_index;
 mod index;
+mod item_box;
 mod measure;
 mod mst;
 mod net_length;
@@ -35,6 +37,7 @@ mod net_report;
 mod obstacle;
 pub mod panel;
 mod pick_filter;
+mod pocket_copper;
 mod pour_edit;
 mod progress;
 mod ratsnest;
@@ -74,6 +77,7 @@ pub use copper::{
 pub use drawn_copper::{DrawnCopperFault, board_graphic_copper, board_text_copper, drawn_copper};
 pub use drill_slot::pad_drill_slot;
 pub use end_cap::{board_graphic_strokes, piece_shape, square_ended};
+pub use extent::{items_extent, items_named};
 pub use flip::flip_footprint;
 pub use free::{
     ARC_CHORD_ERROR_MM, arc_is_copper, arc_shapes, dimension_shapes, free_copper_on,
@@ -89,6 +93,7 @@ pub use index::{
     BoardIndex, IndexedItem, ItemRef, ROOM_LABEL_HEIGHT_MM, ROOM_LABEL_INSET_MM, RectSelect,
     Rejected, item_by_uuid, room_label_box, track_shape, via_shape,
 };
+pub use item_box::item_box;
 pub use measure::{Span, edge_gap, shape_gap};
 pub use mst::{Edge, euclidean_mst, spanning_forest};
 pub use net_length::{
@@ -97,6 +102,7 @@ pub use net_length::{
 };
 pub use net_report::{NetReport, net_named, net_reports};
 pub use pick_filter::{PickFilter, PickKind};
+pub use pocket_copper::{PocketCopper, pocket_copper, unresolved_pockets};
 pub use pour_edit::{AreaShape, cut_area, slice_area};
 pub use progress::{off_board_footprints, total_routed_length_mm};
 pub use ratsnest::{RatLine, ratsnest, ratsnest_with_fills};

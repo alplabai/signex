@@ -24,8 +24,8 @@ back-annotate-group-values = Values
 back-annotate-group-footprints = Footprints
 # Next to a group's checkbox.
 back-annotate-group-count = { $on } of { $open }
-back-annotate-row-designator = Rename { $from } to { $to }
-back-annotate-row-value = { $reference }: value { $from } to { $to }
+back-annotate-row-designator = Rename { $from } → { $to }
+back-annotate-row-value = { $reference }: value { $from } → { $to }
 back-annotate-row-footprint = { $reference }: the board has { $board }, the schematic { $schematic }
 back-annotate-block-needs-annotation = The schematic part is not annotated; annotate it first.
 # $designator is the shared schematic designator.

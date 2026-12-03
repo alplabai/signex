@@ -5,8 +5,9 @@
 //! operator; an Issue an owner, severity, due revision and the block it
 //! came from; a Decision an owner, review, the chosen option, the
 //! alternatives with why each was dropped, what it supersedes and who
-//! approved it. Field names are in `docs/NOTEBOOK_ANNOTATIONS.md`,
-//! "Review records".
+//! approved it; a Bug an owner; a Hazard its risk and mitigation; a
+//! Warning the rule it breaks. Field names are in
+//! `docs/NOTEBOOK_ANNOTATIONS.md`, "Review records".
 
 mod inputs;
 mod kinds;
@@ -32,6 +33,9 @@ pub enum Record {
     Measurement(MeasurementRecord),
     Issue(IssueRecord),
     Decision(DecisionRecord),
+    Bug(BugRecord),
+    Hazard(HazardRecord),
+    Warning(WarningRecord),
 }
 
 /// A Note: free text with references; no status.
@@ -56,6 +60,10 @@ pub struct CalculationRecord {
     pub inputs: Vec<BlockId>,
     /// Every input in the order written: the inputs table (#3098).
     pub input_rows: Vec<CalculationInput>,
+    /// The expression that computes the result from the inputs,
+    /// `compute: "V_ref * (1 + R_1 / R_2)"` (#3219); the page prints the
+    /// computed result in place of `result`.
+    pub compute: Option<String>,
     /// Pass, Warn or Fail of the result against the band.
     pub verdict: Option<Verdict>,
 }
@@ -157,6 +165,34 @@ pub struct DecisionRecord {
     pub approver: Option<String>,
 }
 
+/// A Bug: a defect in the design data, and who fixes it.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
+pub struct BugRecord {
+    pub owner: Option<String>,
+    pub requirements: Vec<String>,
+}
+
+/// A Hazard: what could hurt someone or damage the board, and what brings
+/// it down; both print in the footer (mockup row 198).
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
+pub struct HazardRecord {
+    pub owner: Option<String>,
+    /// What can happen: `risk: [burn]`.
+    pub risk: Option<String>,
+    /// What lowers it: `mitigation: [silkscreen mark]`.
+    pub mitigation: Option<String>,
+    pub requirements: Vec<String>,
+}
+
+/// A Warning: a margin or rule concern, and the rule it breaks.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize)]
+pub struct WarningRecord {
+    pub owner: Option<String>,
+    /// The rule it breaks: `rule: [capacitor derating 80 %]`.
+    pub rule: Option<String>,
+    pub requirements: Vec<String>,
+}
+
 impl Record {
     /// A record of `kind` with no field set: the earlier `#annotation`
     /// form carries none.
@@ -167,6 +203,9 @@ impl Record {
             AnnotationKind::Measurement => Record::Measurement(MeasurementRecord::default()),
             AnnotationKind::Issue => Record::Issue(IssueRecord::default()),
             AnnotationKind::Decision => Record::Decision(DecisionRecord::default()),
+            AnnotationKind::Bug => Record::Bug(BugRecord::default()),
+            AnnotationKind::Hazard => Record::Hazard(HazardRecord::default()),
+            AnnotationKind::Warning => Record::Warning(WarningRecord::default()),
         }
     }
 
@@ -195,7 +234,11 @@ impl Record {
                 .iter()
                 .map(|id| (Citation::Input, id))
                 .collect(),
-            Record::Note(_) | Record::Measurement(_) => Vec::new(),
+            Record::Note(_)
+            | Record::Measurement(_)
+            | Record::Bug(_)
+            | Record::Hazard(_)
+            | Record::Warning(_) => Vec::new(),
         }
     }
 }
@@ -269,6 +312,9 @@ pub(crate) fn read_record(
         AnnotationKind::Measurement => Record::Measurement(kinds::read_measurement(&mut reader)),
         AnnotationKind::Issue => Record::Issue(kinds::read_issue(&mut reader)),
         AnnotationKind::Decision => Record::Decision(kinds::read_decision(&mut reader)),
+        AnnotationKind::Bug => Record::Bug(kinds::read_bug(&mut reader)),
+        AnnotationKind::Hazard => Record::Hazard(kinds::read_hazard(&mut reader)),
+        AnnotationKind::Warning => Record::Warning(kinds::read_warning(&mut reader)),
     };
     reader.finish();
     record

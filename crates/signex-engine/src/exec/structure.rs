@@ -291,6 +291,7 @@ impl Engine {
                         &mut self.document.child_sheets[idx],
                         &ports,
                         &contacts,
+                        self.derived_ids.source(),
                     );
                 }
 
@@ -425,6 +426,13 @@ impl Engine {
                     ..self.document.page
                 };
                 self.set_sheet_page(before, page, "origin")
+            }
+            Command::SetPageFormat { format } => {
+                let page = signex_types::schematic::SheetPageSettings {
+                    format,
+                    ..self.document.page
+                };
+                self.set_sheet_page(before, page, "format")
             }
             Command::SetTitleBlockField { key, value } => {
                 let current = self.document.title_block.get(&key);

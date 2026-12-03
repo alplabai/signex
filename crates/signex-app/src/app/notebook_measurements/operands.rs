@@ -208,18 +208,19 @@ impl Signex {
     ) -> Result<(PathBuf, ProjectId, Job), Translatable> {
         let project = self.notebook_project_named(id, args)?;
         let project_id = project.id;
-        let design = DesignInputs::of(project, open_sheets_snapshot(&self.document_state));
+        let confine = self.read_confinement(project.dir());
+        let design = DesignInputs::of(project, open_sheets_snapshot(&self.document_state))
+            .map(|design| design.confined(confine.clone()));
         let mut ask = ask;
         if let Ask::ExportTimeline { path, .. } = &mut ask {
             *path = export_target(project.dir(), path, "csv", overwrite(args))?;
         }
-        let confined = self.headless_answers().is_some() || self.agent.serving;
         let job = Job {
             ask,
             project_dir: project.dir().to_path_buf(),
             design,
             held: self.notebook_tab_file_text(project_id),
-            confine: confined.then(|| project.dir().to_path_buf()),
+            confine,
         };
         Ok((project.path.clone(), project_id, job))
     }

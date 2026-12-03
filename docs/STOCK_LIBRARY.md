@@ -128,96 +128,206 @@ and G, S, D of the stock symbols. The land is from the onsemi SOT-23 (Case
 pitch, 2.0 mm row to row; body 2.9 x 1.3 mm, 1.11 mm high; the courtyard
 holds body and land plus 0.25 per side. Numbers in
 `crates/signex-app/examples/build_stock_library/sot23.rs`. These numbers
-are not verified against JEDEC TO-236 (see "Held lands" below).
+are not verified against JEDEC TO-236, and the land is flagged for review
+(see "Datasheet-derived lands" below).
 
 Every stock footprint carries a Description, and the single-use ones a
-Default Designator (SOIC-8 and QFN-16 `U?`, SOT-23 `Q?`, the mounting hole
+Default Designator (SOIC-8, SOIC-14, SOIC-16 and QFN-16 `U?`, SOT-23 `Q?`,
+the headers and screw terminals `J?`, the crystals `Y?`, the mounting hole
 `H?`, the fiducial `FID?`); a chip land serves several kinds of part and
 names none. The 74HC rows carry their part number as `value`; the generic
 parts leave Value, Manufacturer and MPN empty for the designer.
 
-## Held lands (#2479, #3285)
+## Datasheet-derived lands (#2479, #3285)
 
-**Unverified against the standards, held (#3285): nothing in this section
-ships.** The 74HC logic parts, the pin headers, the crystal and the screw
-terminals still have no footprint, because a wrong land pattern can ruin a
-fabricated board and none of these lands is checked against a published
-drawing or the standards themselves (#3285, "Stock library: land patterns
-held for a drawing and standards check").
+Ruling (Caner, 2026-12-02): the lands that were held for a drawing and
+standards check are built from public maker data sheets only, and each is
+marked datasheet-derived with its part, maker, document and revision. Every
+stock row now has a footprint; `stock_library_rows.rs` checks it.
 
-The SOIC and pin-header land code is kept in
-`crates/signex-app/examples/build_stock_library/` (`soic.rs`, `header.rs`,
-with the shared outline rule in `land.rs`), and its ids are reserved as
-`HELD_IDS` in `ids.rs`. The generator does not write them and no row binds
-them; `stock_library_determinism.rs` builds them to check the pads against
-the tables below. Releasing a land means moving its ids into `STOCK_IDS`,
-binding its rows and taking them off `HELD_WITHOUT_FOOTPRINT` in
-`stock_library_rows.rs`. The courtyard of each is the larger of body and
-land plus 0.25 per side (the IPC-7351B level B excess), rounded up to
-0.1 mm.
+Each land below is drawn for one concrete current part, from the component
+maker's own published PDF. The source is recorded three times:
 
-### SOIC-14 and SOIC-16 (held)
+- on the row: its document (the Datasheet field) is the PDF's URL,
+  labelled `Land: <maker> <part>, <document>, <revision> (<how>)`, where
+  `<how>` is "maker's recommended land" or "derived from the maker's
+  drawing"; the crystal row also lists the 3225 source as a second
+  document. The row has no other datasheet field for a land source, so the
+  label carries it;
+- in the row's Description and the footprint's Description, which end with
+  the same label;
+- in the generator, as a `LandSource` per land (`land::source` in
+  `crates/signex-app/examples/build_stock_library/land.rs`).
 
-Outline from JEDEC MS-012 (variation AB, 14 leads; AC, 16 leads). Land from
-the IPC-7351B gull-wing formula at level B (nominal), with fillets toe
-Jt = 0.35, heel Jh = 0.35, side Js = 0.03, fabrication tolerance F = 0.1 and
-placement tolerance P = 0.1:
+Where the data sheet gives a recommended land, the copper is that land
+unchanged. Where it gives only a hole (the headers and screw terminals),
+the copper is derived from the drawing with one rule:
 
-| Input (mm) | Value |
+- hole: the maker's recommended PCB hole;
+- pad: the largest hole (nominal plus its tolerance, or the nominal when no
+  tolerance is given) plus a 0.30 mm annular ring per side, rounded up to
+  0.05 mm; pad 1 square, the rest round.
+
+For every land the courtyard is the larger of body and land plus 0.25 mm
+per side, rounded up to a whole 0.1 mm (the chip land rule), the fab
+outline is the body, and the mask opening is 0.05 mm per side (SMD paste
+0). Dimensions are the data sheets' published values, in mm. The numbers
+are in `soic.rs`, `header.rs`, `screw.rs` and `crystal.rs` under
+`crates/signex-app/examples/build_stock_library/`, and
+`stock_library_determinism.rs` checks them.
+
+### SOIC-14 (74HC00, 74HC02, 74HC04, 74HC08, 74HC14, 74HC32, 74HC86)
+
+- Part: SN74HC00, D package (SOIC-14). Maker: Texas Instruments.
+- Document: SCLS181H, package drawing D0014A (4220718/A). Revision:
+  Rev. H, August 2021.
+- URL: <https://www.ti.com/lit/ds/symlink/sn74hc00.pdf>
+- Maker's recommended land ("Example board layout").
+
+| Dimension | mm |
 |---|---|
+| Pad (along x across the lead) | 1.55 x 0.6 |
 | Pitch | 1.27 |
-| Lead span L (outside, min to max) | 5.80 to 6.20, CL = 0.40 |
-| Foot length T (min to max) | 0.40 to 1.27 |
-| Inside span S: Smax = Lmax - 2 Tmin, Smin = Lmin - 2 Tmax | 5.40 and 3.26, CS = 2.14 |
-| Lead width W (min to max) | 0.31 to 0.51, CW = 0.20 |
-| Body width / length | 3.80 to 4.00 (3.9 drawn); 8.55 to 8.75 (14 leads, 8.65 drawn), 9.80 to 10.00 (16 leads, 9.90 drawn) |
+| Row to row, pad centres | 5.4 |
+| Body | 8.55 to 8.75 x 3.8 to 4.0 (8.65 x 3.9 drawn) |
+| Lead span | 5.8 to 6.2 |
 | Height | 1.75 maximum |
 
-| Result | Formula | mm |
-|---|---|---|
-| Outer Z | Lmin + 2 Jt + sqrt(CL^2 + F^2 + P^2) = 5.80 + 0.70 + 0.424 | 6.92 |
-| Inner G | Smax - 2 Jh - sqrt(CS^2 + F^2 + P^2) = 5.40 - 0.70 - 2.145 | 2.56 |
-| Pad width X | Wmin + 2 Js + sqrt(CW^2 + F^2 + P^2) = 0.31 + 0.06 + 0.245 | 0.61 |
-| Pad length, row centre | (Z - G) / 2, (Z + G) / 2 | 2.18, 4.74 |
+The seven 74HC rows all bind this land.
 
-The stock SOIC-8 keeps its older 1.55 x 0.6 pads on rows 5.4 apart, which
-this formula does not give for MS-012 (the foot length tolerance 0.40 to
-1.27 makes the pad longer); SOIC-8 is not changed here. Once released, the
-74HC rows would use SOIC-14.
+### SOIC-16
 
-### Pin headers 1x02 to 1x10, 2x05, 2x10 (held)
+- Part: MC74HC595A, SOIC-16. Maker: onsemi.
+- Document: MC74HC595A/D, case 751B issue M (98ASB42566B, dated
+  18 Oct 2024). Revision: Rev. 27, February 2025.
+- URL: <https://www.onsemi.com/download/data-sheet/pdf/mc74hc595a-d.pdf>
+- Maker's recommended land ("Recommended mounting footprint").
 
-IPC-7251 through-hole rules at level B (nominal), for a 0.64 mm square pin
-on a 2.54 mm pitch:
+| Dimension | mm |
+|---|---|
+| Pad (along x across the lead) | 1.12 x 0.58 |
+| Pitch | 1.27 |
+| Across the outer pad edges | 6.40 |
+| Row to row, pad centres | 6.40 - 1.12 = 5.28 |
+| Body | 9.90 x 3.90 (basic) |
+| Lead span | 6.00 (basic) |
+| Height | 1.75 maximum |
 
-| Step | Rule | mm |
-|---|---|---|
-| Pin diagonal | 0.64 x sqrt(2) | 0.905 |
-| Hole | diagonal + 0.20, drilled | 1.105, 1.10 |
-| Pad | hole + 2 x 0.30 annular ring (pin 1 square) | 1.70 |
+No stock row has 16 pins yet; the land ships for a part a user adds. A TI
+74HC SOIC-16 was not used because the TI 74HC data sheets show the 16-lead
+D package without a land.
 
-The drill rounds down, so the clearance is 1.10 - 0.905 = 0.195 mm, under
-the 0.20 mm allowance. The number stays as it is and the land stays held;
-the #3285 check decides whether to drill 1.11 or keep 1.10.
+### Pin headers 1x02 to 1x10 (single row)
 
-The housing outline (2.54 per row, 2.5 high) is only an envelope for the
-courtyard and the 3D view; it is not copper. A dual row numbers pins 1 and 2
-on the top row (odd left, even right), as the symbol does. `Conn_2x05` and
-`Conn_2x10` have their own lands because a row needs a footprint; the 1x07
-and 1x09 lands would have no row.
+- Part: M20-999 series, 2.54 mm single-row vertical pin header. Maker:
+  Harwin.
+- Document: customer information sheet M20-999XXXX (DRG-00479).
+  Revision: issue 23, 17.12.18.
+- URL: <https://content.harwin.com/m/0df15f6e0f9f48e2/original/DRG-00479-Technical-Drawing-Datasheet-M20-999-pdf.pdf>
+- Derived from the maker's drawing (the sheet gives the hole, not a pad).
 
-### Rows without a footprint
+### Pin headers 2x05, 2x10 (dual row)
 
-The rows test names them (`HELD_WITHOUT_FOOTPRINT` in
-`stock_library_rows.rs`):
+- Part: M20-998 series, 2.54 mm dual-row vertical pin header. Maker:
+  Harwin.
+- Document: customer information sheet M20-998XXXX (DRG-00478).
+  Revision: issue 24, 17.12.18.
+- URL: <https://content.harwin.com/asset/1590d228-db5c-4836-ab0c-0f146730b624/DRG-00478-Technical-Drawing-Datasheet-M20-998-pdf.pdf>
+- Derived from the maker's drawing (the sheet gives the hole, not a pad).
 
-- `STOCK-Crystal`: the HC-49 SMD and 3225 crystal lands are not written.
-- `STOCK-Screw_1x02`, `STOCK-Screw_1x03`: the 5.08 mm screw terminal lands
-  are not written.
-- the seven `STOCK-74HC*` rows and the nine `STOCK-Conn_*` rows: the lands
-  above are held.
-- The `SOT-23` land of #2468 stays as shipped. Its 0.8 x 0.9 pads, 0.95
-  pitch and 2.0 mm row to row are not verified against JEDEC TO-236; held
-  for a drawing check.
+Both header series:
 
-The files under `assets/stock-library/` are unchanged by this work.
+| Dimension | mm |
+|---|---|
+| Recommended PCB hole | 1.02 +/- 0.05 (drilled 1.02) |
+| Pin | 0.64 +/- 0.02 square; largest diagonal 0.66 x sqrt(2) = 0.93, inside the smallest hole 0.97 |
+| Pad | 1.07 + 2 x 0.30 = 1.67, rounded up to 1.70 |
+| Pitch | 2.54 (and 2.54 between rows) |
+| Housing | 2.54 per contact along the row, 2.54 deep per row (5.08 for two rows), 2.54 high |
+
+A single row runs down the Y axis with pin 1 on top; a dual row numbers
+pins 1 and 2 on the top row (odd left, even right), as the `Conn_2xN`
+symbols do. The 1x07 and 1x09 lands have no row.
+
+### Screw terminals 1x02, 1x03 (5.08 mm)
+
+- Part: TB007-508 series terminal block (TB007-508-02, TB007-508-03).
+  Maker: Same Sky (formerly CUI Devices).
+- Document: TB007-508 data sheet. Revision: rev. 1.04, 09/12/2024.
+- URL: <https://www.sameskydevices.com/product/resource/tb007-508.pdf>
+- Derived from the maker's drawing (the PCB layout gives the hole, not a
+  pad).
+
+| Dimension | mm |
+|---|---|
+| PCB layout hole | 1.60 (no tolerance given; drilled 1.60) |
+| Pin | 1.00 x 0.80 (diagonal 1.28) |
+| Pad | 1.60 + 2 x 0.30 = 2.20 |
+| Pitch | 5.08 |
+| Body | 5.08 per way long (10.16, 15.24), 10.25 deep, 14.00 high |
+| Pin row | 4.90 from the rear face, 5.35 from the wire-entry face |
+
+The origin is the body centre, so the pin row sits 0.225 mm off it; the
+wire entry faces -Y and pin 1 is on the left seen from the wire side. The
+0.60 mm interlock tab on one end of the body is left out of the courtyard.
+
+### Crystal, HC-49/US SMD (the crystal's default)
+
+- Part: ABLS, HC-49/US (AT49) SMD crystal. Maker: Abracon.
+- Document: ABLS series data sheet, drawing 450669. Revision: rev. AD,
+  issued Sept. 7, 2022.
+- URL: <https://abracon.com/Resonators/ABLS.pdf>
+- Maker's recommended land ("Recommended land pattern").
+
+| Dimension | mm |
+|---|---|
+| Pad | 5.6 x 2.1 |
+| Pad centres | 9.5 apart |
+| Body | 11.4 +/- 0.2 x 4.7 +/- 0.15 |
+| Lead span | 12.7 +/- 0.6 |
+| Height | 4.2 maximum |
+
+Pad 1 is on the left, pad 2 on the right; the two pads are the crystal's
+pins 1 and 2.
+
+### Crystal, 3.2 x 2.5 mm four-pad (the crystal's alternate)
+
+- Part: ABM8, 3.2 x 2.5 mm ceramic SMD crystal. Maker: Abracon.
+- Document: ABM8 series data sheet. Revision: revised 07-29-20.
+- URL: <https://abracon.com/Resonators/ABM8.pdf>
+- Maker's recommended land ("Recommended land pattern").
+
+| Dimension | mm |
+|---|---|
+| Pad | 1.3 x 1.05 |
+| Gap between pads | 1.0 across X, 0.7 across Y |
+| Pad centres | +/-1.15 (X), +/-0.875 (Y) |
+| Body | 3.2 +/- 0.2 x 2.5 +/- 0.2 |
+| Height | 0.80 maximum |
+
+Seen from the top, pad 1 is bottom left, 2 bottom right, 3 top right and 4
+top left. The crystal sits between pads 1 and 3; pads 2 and 4 are the lid
+(GND). `STOCK-Crystal` offers this land as an alternate footprint whose
+binding maps the symbol's pin 2 to pad 3 (pin 1 stays on pad 1), so pads 2
+and 4 carry no symbol pin; tie them to ground on the board as the maker
+shows.
+
+### Flagged for review: SOT-23 and SOIC-8 (Caner, 2026-12-02)
+
+The two older lands are not changed here and are flagged for later review:
+
+- `SOT-23` (#2468): pads 0.8 x 0.9, 0.95 pitch, 2.0 mm row to row, from the
+  onsemi SOT-23 (Case 318-08) mounting footprint. Not verified against
+  JEDEC TO-236.
+- `SOIC-8`: pads 1.55 x 0.6 on rows 5.4 apart. No source part is recorded
+  for it. Its numbers match the TI D0014A example land the SOIC-14 above
+  uses, but it has not been checked against an 8-lead part's data sheet.
+
+Neither row names a land source until that review.
+
+### Regenerating
+
+The ids of SOIC-14/16 and the headers were reserved while the lands were
+held and keep their values; the screw terminal and crystal ids are new. The
+committed files under `assets/stock-library/` (the new `.snxfpt` files and
+the rows in `Stock.snxlib`) come from the generator with `--force`.

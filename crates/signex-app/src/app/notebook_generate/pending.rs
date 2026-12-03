@@ -41,25 +41,23 @@ impl Signex {
     }
 
     /// Hold `report` for the project at `project`, unsaved: its path joins
-    /// the dirty set.
+    /// the dirty set. The project it is held for, if it is open.
     pub(super) fn hold_generated_report(
         &mut self,
         project: &Path,
         report: signex_notebook::generate::GeneratedNotebook,
-    ) {
-        let Some(id) = self
+    ) -> Option<ProjectId> {
+        let id = self
             .document_state
             .projects
             .iter()
             .find(|loaded| loaded.path == project)
-            .map(|loaded| loaded.id)
-        else {
-            return;
-        };
+            .map(|loaded| loaded.id)?;
         self.document_state.generated_reports.insert(id, report);
         if let Some(path) = self.generated_report_path(id) {
             self.document_state.mark_document_dirty(&path);
         }
+        Some(id)
     }
 
     /// Save All and the close and quit prompts: write the report held at

@@ -140,6 +140,10 @@ value for has another value in the schematic, or is gone. `4.7 µH`,
 nothing is stale. The figure prints a Stale mark and a note naming the
 change ("Stale: taken with L1 = 3.3 µH; L1 is now 4.7 µH."). Mark still
 valid stores the current values in the call (`attachment::mark_still_valid`).
+The values are read per placement (`R1_A`, `R1_B` for a sheet placed
+twice). A design that cannot be stitched gives no values, not each sheet's
+bare designators, so Mark still valid refuses rather than store a value
+without its instance (#3082).
 
 ## Scope captures
 
@@ -196,7 +200,18 @@ of a command that writes is confined to the allowed roots, so a file
 attached from outside the project needs `--allow-path`. A headless or agent
 run reads the notebook files only inside the project (regular files,
 through no link out of it) and writes the attached copy only there: an
-`attachments` folder linked out of the project is refused (#3080).
+`attachments` folder linked out of the project is refused (#3080). The
+design's sheets that give the part values are read the same way: with a
+sheet linked out of the project the design is not read whole, so nothing is
+stale and Mark still valid is refused. The notebook file Mark still valid
+or Attach file writes is confined too (both writes are checked before the
+copy lands), a write target that climbs with `..` past its existing folders
+or ends at a link that leads nowhere is refused, and the file attached must
+be a regular file within the headless size cap (a FIFO would hang the run).
+With the tab open, a confined run uses the tab's text only when the notebook
+file is inside the project, and takes an open sheet only when its file is.
+The notebook tab's preview reads an attachment only inside the project, as
+the PDF export does, so one linked out shows as missing.
 
 ## Not built yet
 

@@ -67,6 +67,13 @@ define_ids! {
     WORKSPACE_LAYOUTS_LAYOUT_REPLACED = "workspace-layouts-layout-replaced";
     WORKSPACE_LAYOUTS_GONE = "workspace-layouts-gone";
     WORKSPACE_LAYOUTS_NOTHING_TO_RESET = "workspace-layouts-nothing-to-reset";
+    WORKSPACE_LAYOUTS_SNAPSHOT_SAVED = "workspace-layouts-snapshot-saved";
+    WORKSPACE_LAYOUTS_SNAPSHOT_RESTORED = "workspace-layouts-snapshot-restored";
+    WORKSPACE_LAYOUTS_NO_SNAPSHOT = "workspace-layouts-no-snapshot";
+    WORKSPACE_LAYOUTS_FULL_WINDOW_LEAVE = "workspace-layouts-full-window-leave";
+    WORKSPACE_LAYOUTS_FULL_WINDOW_HINT = "workspace-layouts-full-window-hint";
+    WORKSPACE_LAYOUTS_FULL_WINDOW_NONE = "workspace-layouts-full-window-none";
+    WORKSPACE_LAYOUTS_FULL_WINDOW_UNKNOWN = "workspace-layouts-full-window-unknown";
     WORKSPACE_LAYOUTS_NOT_SAVED = "workspace-layouts-not-saved";
     WORKSPACE_LAYOUTS_EXPORTED = "workspace-layouts-exported";
     WORKSPACE_LAYOUTS_NOT_EXPORTED = "workspace-layouts-not-exported";

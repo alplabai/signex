@@ -10,6 +10,8 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use super::cache::CellCache;
+use super::figure_preview::{preview_svg, value_shifts};
+use super::inputs::DesignValues;
 use super::model::PythonCell;
 use super::sandbox::SANDBOX_RULE;
 use super::schedule::{CellState, CellStatus, InputChange};
@@ -77,6 +79,31 @@ impl PageCells {
                 .insert(cell.label.clone(), page_cell(cell, &status.state, cache));
         }
         page
+    }
+
+    /// The tab's preview of the page: each figure of a cell whose read
+    /// values changed in `design` since it ran gets the dashed preview of
+    /// the new values ([`preview_svg`]). Running the cell makes its values
+    /// current, so the preview goes; the PDF export never calls this.
+    pub fn with_change_previews(mut self, cache: &CellCache, design: &dyn DesignValues) -> Self {
+        for (label, page) in &mut self.cells {
+            let Some(cached) = cache.get(label) else {
+                continue;
+            };
+            if page.figures.is_empty() {
+                continue;
+            }
+            let shifts = value_shifts(&cached.inputs, design);
+            if shifts.is_empty() {
+                continue;
+            }
+            for figure in &mut page.figures {
+                if let Some(svg) = preview_svg(&figure.svg, &shifts) {
+                    figure.svg = svg;
+                }
+            }
+        }
+        self
     }
 
     /// The `cells.json` the bundled package reads.

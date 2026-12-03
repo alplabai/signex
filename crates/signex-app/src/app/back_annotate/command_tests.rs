@@ -97,6 +97,7 @@ fn rig() -> Rig {
         requirements: Default::default(),
         parameters: Default::default(),
         bom_alternates: Vec::new(),
+        extensions: Default::default(),
         lib_symbols: Default::default(),
         unknown: Default::default(),
     };
@@ -243,6 +244,8 @@ fn a_footprint_row_answers_blocked_footprint_from_board() {
             reference: "R1".into(),
             board: "lib:0603".into(),
             schematic: "lib:0805".into(),
+            board_name: "0603".into(),
+            schematic_name: "0805".into(),
         },
         on: false,
         blocked: None,

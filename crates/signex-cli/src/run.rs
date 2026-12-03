@@ -32,7 +32,7 @@ fn with_dry_run(mut request: Request, dry_run: bool) -> Result<Request, String> 
     if harmless {
         return Ok(request);
     }
-    let takes_it = signex_app::keymap::metadata_for_str(&request.id)
+    let takes_it = signex_app::command::catalog::metadata_for_str(&request.id)
         .is_some_and(|meta| meta.operands.iter().any(|op| op.name == "dry_run"));
     if !takes_it {
         return Err(format!(
@@ -126,14 +126,17 @@ pub fn run(
     // The hold lives to the end of the run, however it ends.
     match place(options.route, &project)? {
         Placement::Attach(peer) => {
-            let policy = policy.for_attached();
-            // The app writes the access and edit journals; this run names
-            // itself and its rights so they are recorded there.
-            let connection = peer
-                .connect()?
-                .with_identity("signex-cli".to_string(), policy.grants())
-                .with_mode(options.mode);
-            let mut attached = Attached::new(connection, policy, run_id, &project)?;
+            if !options.trust_origins.is_empty() {
+                return Err(
+                    "--trust-origin applies to a headless run; a running Signex uses the \
+                            origins its person confirmed"
+                        .into(),
+                );
+            }
+            // The app writes the access and edit journals; `Attached` names
+            // this program and its rights to it so they are recorded there.
+            let connection = peer.connect()?.with_mode(options.mode);
+            let mut attached = Attached::new(connection, "signex-cli", policy, run_id, &project)?;
             drive(&mut attached, &options, input, out)
         }
         Placement::Headless(_hold) => run_headless(project, policy, run_id, &options, input, out),
@@ -164,6 +167,9 @@ fn run_headless(
     set_config_root_override(config_root.path().to_path_buf())
         .map_err(|error| error.to_string())?;
     install_before_boot(FontSet::BundledOnly).map_err(|_| "fonts were already installed")?;
+    // Library servers are trusted only by `--trust-origin`: the throwaway
+    // root holds those origins and none read from a file or the user's own.
+    signex_app::headless::trust_library_origins(&options.trust_origins)?;
 
     let mut session = Session::start(project, policy, run_id.clone())?;
     if let Some(path) = user_shortcuts {

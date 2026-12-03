@@ -25,6 +25,8 @@ mod tests_commands;
 #[cfg(test)]
 mod tests_link;
 #[cfg(test)]
+mod tests_release;
+#[cfg(test)]
 mod tests_view;
 
 use std::sync::Arc;

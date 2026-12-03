@@ -27,6 +27,7 @@ fn test_point_symbol() -> LibSymbol {
         pin: Pin {
             direction: PinDirection::Passive,
             shape_style: PinShapeStyle::Plain,
+            inside_mark: None,
             position: Point::new(0.0, 0.0),
             rotation: 0.0,
             length: 0.0,
@@ -102,6 +103,7 @@ fn app(dir: &std::path::Path) -> Signex {
         uuid: Uuid::from_u128(DIRECTIVE),
         position: Point::new(5.0, 0.0),
         class: Some("USB90".to_string()),
+        display: Default::default(),
     });
     open_with(&mut app.document_state, &dir.join("a.snxsch"), a);
     app
