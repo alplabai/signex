@@ -142,13 +142,15 @@ fn the_pour_row_is_the_last_row_of_the_card_in_light_and_dark() {
         );
         let inputs =
             crate::layout_probe::lay_out_inputs(app.view_rules_tab(id), Size::new(1400.0, 760.0));
+        // With no value typed, the probe reports the input's placeholder: the
+        // clearance the row follows.
         assert!(
             inputs.iter().any(|i| {
                 (i.bounds.center_y() - pour.bounds.center_y()).abs() < 1.0
                     && i.bounds.x > pour.bounds.x
-                    && i.text.is_empty()
+                    && i.text.replace(['\u{2068}', '\u{2069}'], "") == follows
             }),
-            "{theme:?}: the row has no empty input that shows the clearance it follows: {inputs:#?}"
+            "{theme:?}: the row's input does not show {follows:?}: {inputs:#?}"
         );
         assert!(
             pour.bounds.x + pour.bounds.width < 1400.0,
