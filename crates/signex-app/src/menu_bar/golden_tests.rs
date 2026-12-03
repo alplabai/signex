@@ -754,8 +754,9 @@ fn model_shortcuts_follow_the_active_keymap() {
     // Mask (#2420) add nine. Edit ▸ Origin ▸ Set adds `E O S` (2026-11-18).
     // File ▸ Save All adds `Mod+Alt+S` (#2844). View ▸ Notebook Badges
     // adds `B` (mockup row 197). View ▸ Next Grid adds `G`, bound on
-    // boards in Signex Standard (#3062).
-    assert_eq!(checked, 62, "the default profile labels 62 menu rows");
+    // boards in Signex Standard (#3062). View ▸ 3D Lighting shows its `H`
+    // (D18, Caner 2026-12-03).
+    assert_eq!(checked, 63, "the default profile labels 63 menu rows");
 }
 
 fn check_shortcuts(menu: &Menu, ctx: &MenuContext, checked: &mut usize) {
