@@ -21,14 +21,14 @@ mod corner_tests;
 #[cfg(test)]
 mod operand_tests;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 pub(crate) use auto_place::auto_place_by_operands;
 pub(crate) use corners::CornerDrag;
 pub(crate) use operands::{
     RoomsRequest, arrange_in_room_by_operands, create_rooms_by_operands, place_room_by_operands,
 };
-pub(crate) use state::{CreateRoomsDialog, RoomRow, RoomsUi};
+pub(crate) use state::{CreateRoomsDialog, MarginProblem, RoomRow, RoomsUi};
 
 use pcb_geom::ItemRef;
 use signex_engine::pcb::rooms::PlanShape;

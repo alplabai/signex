@@ -211,9 +211,19 @@ impl Signex {
     /// The keys of every open modal built on `kit::modal`, the frontmost
     /// last. A migrated modal appends the keys of its own spec here
     /// (`ModalSpec::keys`) while it is open, so the Esc ladder and the Enter
-    /// claim read the same spec the modal is drawn from. Nothing is built on
-    /// the kit yet.
+    /// claim read the same spec the modal is drawn from. Built on the kit
+    /// so far: Create Rooms from Sheets, Create Sheet, Close Project and the
+    /// Exit confirm (the Exit confirm is last, so it is the frontmost when
+    /// several are open).
     pub(crate) fn kit_modal_keys(&self) -> Vec<crate::kit::modal::ModalKeys<crate::app::Message>> {
-        Vec::new()
+        [
+            self.create_rooms_keys(),
+            self.create_child_sheet_keys(),
+            self.project_close_confirm_keys(),
+            self.app_quit_confirm_keys(),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
     }
 }

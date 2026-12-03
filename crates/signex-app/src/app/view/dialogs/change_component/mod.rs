@@ -13,8 +13,10 @@
 //!
 //! Next leads to the comparison: Placed now › Replace with, the Now /
 //! After table, what is kept and Apply to, with Back, Cancel and
-//! "Change N parts". Pure: the session, the comparison, the step and the
-//! hidden rows are built in `update` (`app::handlers::placed_part`).
+//! "Change N parts". The shell is `kit::dialog_card` (title bar, footer);
+//! the list and the tiles scroll themselves. Pure: the session, the
+//! comparison, the step and the hidden rows are built in `update`
+//! (`app::handlers::placed_part`).
 
 mod compare;
 mod list;
@@ -22,19 +24,20 @@ mod pin_map;
 
 use iced::widget::{column, container, row};
 use iced::{Border, Element, Length, Theme, Widget};
-use signex_i18n::{I18n, ids, t};
+use signex_i18n::{I18n, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::text;
 
+use crate::kit::dialog::{Dialog, dialog_card};
+use crate::kit::dialog_footer::FooterKind;
+use crate::kit::modal::{ModalSize, ModalSpec};
 use crate::library::PickerState;
 use crate::library::browser::PreviewLook;
 use crate::library::messages::{LibraryMessage, PlacedPartMsg};
-use crate::library::modal_chrome::{
-    cancel_btn, footer_strip, header_with_note_closing, primary_btn_if, secondary_btn,
-};
 use crate::library::state::{ChangePreview, ChangeSession, ChangeStep, PickerMode};
 
 const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
+const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 
 /// The card as mockup row 129 draws it, the same size on both steps.
 const CARD_W: f32 = 880.0;
@@ -79,35 +82,50 @@ pub(crate) fn view<'a>(
         "sheet" => session.sheet_name.as_str()
     )
     .into_string();
-    let header = header_with_note_closing(
-        &crate::library::picker::title(&picker.mode, i18n),
-        Some(note),
+    let title = crate::library::picker::title(&picker.mode, i18n);
+    let mut spec = ModalSpec::new(
+        "change-component",
+        UserText::new(title).into(),
+        ModalSize::Large,
         LibraryMessage::ClosePicker,
-        windowed,
-        tokens,
-    );
-    let compared = change.filter(|c| c.step == ChangeStep::Compare);
-    let (body, footer) = match compared {
-        Some(change) => (
-            compare::view(change, tokens, i18n),
-            compare_footer(picker, change, tokens, i18n),
-        ),
-        None => (
-            pick_body(picker, session, look, tokens, i18n),
-            pick_footer(picker, session, change, tokens, i18n),
-        ),
-    };
-    let body = container(body).width(Length::Fill).height(Length::Fill);
-    Some(
-        container(
-            column![header, body, footer]
-                .width(crate::library::card_len(windowed, CARD_W))
-                .height(crate::library::card_len(windowed, CARD_H)),
-        )
-        .style(crate::styles::modal_card(tokens))
-        .clip(true)
-        .boxed(),
     )
+    .sized(CARD_W, Some(CARD_H))
+    .own_scroll()
+    .windowed(windowed);
+    let compared = change.filter(|c| c.step == ChangeStep::Compare);
+    let body = match compared {
+        Some(change) => {
+            spec = compare_spec(spec, picker, change, i18n);
+            compare::view(change, tokens, i18n)
+        }
+        None => {
+            spec = pick_spec(spec, picker, session, change, i18n);
+            pick_body(picker, session, look, tokens, i18n)
+        }
+    };
+    // The OS window's title bar carries the title, so the note stays as one
+    // line above the body; in the main window it follows the title.
+    let body = if windowed {
+        let ink = crate::styles::tokens::resolve(tokens).ink3;
+        column![
+            container(text(UserText::new(note)).size(TS.caption).color(ink))
+                .padding([SP.xs, SP.l]),
+            body,
+        ]
+        .height(Length::Fill)
+        .boxed()
+    } else {
+        spec = spec.subtitle(UserText::new(note).into());
+        body
+    };
+    Some(dialog_card(
+        tokens,
+        Dialog {
+            spec,
+            body,
+            preview: None,
+        },
+    ))
 }
 
 /// Step 1: the list, a hairline, and the picked row's Symbol and Footprint
@@ -133,52 +151,40 @@ fn pick_body<'a>(
 
 /// Step 1's footer: the pick prompt, Cancel and Next, enabled once the
 /// picked row is read.
-fn pick_footer<'a>(
+fn pick_spec<'a>(
+    spec: ModalSpec<'a, LibraryMessage>,
     picker: &PickerState,
     session: &ChangeSession,
     change: Option<&ChangePreview>,
-    tokens: &ThemeTokens,
     i18n: &I18n,
-) -> Element<'a, LibraryMessage> {
-    let r = crate::styles::tokens::resolve(tokens);
+) -> ModalSpec<'a, LibraryMessage> {
     let prompt = t!(
         i18n,
         ids::LIBRARY_CHANGE_COMPONENT_PICK_PROMPT,
         "reference" => session.reference.as_str()
     );
-    let caption = text(prompt).size(TS.caption).color(r.ink4).boxed();
-    footer_strip(
-        vec![caption],
-        vec![
-            cancel_btn(
-                t!(i18n, ids::DIALOG_BUTTON_CANCEL),
-                LibraryMessage::ClosePicker,
-                tokens,
-            ),
-            primary_btn_if(
-                t!(i18n, ids::LIBRARY_PICKER_NEXT),
-                LibraryMessage::PlacedPart(PlacedPartMsg::ChangeNextPressed),
-                can_compare(picker, change),
-                tokens,
-            ),
-        ],
-        tokens,
-    )
+    let next = LibraryMessage::PlacedPart(PlacedPartMsg::ChangeNextPressed);
+    spec.hint(prompt.into())
+        .action(
+            FooterKind::Cancel,
+            t!(i18n, ids::DIALOG_BUTTON_CANCEL).into(),
+            Some(LibraryMessage::ClosePicker),
+        )
+        .action(
+            FooterKind::Primary,
+            t!(i18n, ids::LIBRARY_PICKER_NEXT).into(),
+            can_compare(picker, change).then_some(next),
+        )
 }
 
 /// Step 2's footer: the caption, Back, Cancel and "Change N parts" (with
 /// "anyway" when the change loses connections).
-fn compare_footer<'a>(
+fn compare_spec<'a>(
+    spec: ModalSpec<'a, LibraryMessage>,
     picker: &PickerState,
     change: &ChangePreview,
-    tokens: &ThemeTokens,
     i18n: &I18n,
-) -> Element<'a, LibraryMessage> {
-    let r = crate::styles::tokens::resolve(tokens);
-    let caption = text(t!(i18n, ids::LIBRARY_CHANGE_COMPONENT_FOOTER))
-        .size(TS.caption)
-        .color(r.ink4)
-        .boxed();
+) -> ModalSpec<'a, LibraryMessage> {
     let label = t!(
         i18n,
         if change.preview.is_clean() {
@@ -188,28 +194,23 @@ fn compare_footer<'a>(
         },
         "count" => change.part_count()
     );
-    footer_strip(
-        vec![caption],
-        vec![
-            secondary_btn(
-                t!(i18n, ids::DIALOG_BUTTON_BACK),
-                LibraryMessage::PlacedPart(PlacedPartMsg::ChangeBackPressed),
-                tokens,
-            ),
-            cancel_btn(
-                t!(i18n, ids::DIALOG_BUTTON_CANCEL),
-                LibraryMessage::ClosePicker,
-                tokens,
-            ),
-            primary_btn_if(
-                label,
-                LibraryMessage::PlacedPart(PlacedPartMsg::ChangeConfirmed),
-                can_apply(picker, Some(change)),
-                tokens,
-            ),
-        ],
-        tokens,
-    )
+    let apply = LibraryMessage::PlacedPart(PlacedPartMsg::ChangeConfirmed);
+    spec.hint(t!(i18n, ids::LIBRARY_CHANGE_COMPONENT_FOOTER).into())
+        .action(
+            FooterKind::Secondary,
+            t!(i18n, ids::DIALOG_BUTTON_BACK).into(),
+            Some(LibraryMessage::PlacedPart(PlacedPartMsg::ChangeBackPressed)),
+        )
+        .action(
+            FooterKind::Cancel,
+            t!(i18n, ids::DIALOG_BUTTON_CANCEL).into(),
+            Some(LibraryMessage::ClosePicker),
+        )
+        .action(
+            FooterKind::Primary,
+            label.into(),
+            can_apply(picker, Some(change)).then_some(apply),
+        )
 }
 
 #[cfg(test)]

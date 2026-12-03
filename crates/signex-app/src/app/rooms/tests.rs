@@ -50,7 +50,7 @@ fn board() -> PcbBoard {
     .expect("the fixture board")
 }
 
-fn app_with(dir: &Path) -> (Signex, PathBuf) {
+pub(crate) fn app_with(dir: &Path) -> (Signex, PathBuf) {
     let mut app = app_workspace(&dir.to_string_lossy(), &[]);
     app.ui_state.first_run_tour_open = false;
     app.ui_state.unit = signex_types::coord::Unit::Mm;
@@ -158,7 +158,7 @@ fn room_properties_edits_are_undone_one_by_one() {
     assert!(!live(&app, &path).rooms[0].keep_parts_inside);
 }
 
-fn sheets() -> Vec<SheetMembers> {
+pub(crate) fn sheets() -> Vec<SheetMembers> {
     let at = |n: u128| InstancePath::from_chain(vec![Uuid::from_u128(n)]);
     vec![
         SheetMembers {

@@ -649,3 +649,96 @@ fn the_pin_mapping_builds_on_every_theme() {
         assert!(view(state.picker.as_ref().unwrap(), &tokens, i18n, false, look()).is_some());
     }
 }
+
+// The kit shell and the Keep now box of a replaced row (#3482, #3480).
+
+const GRAPHITE: [ThemeId; 2] = [ThemeId::GraphiteLight, ThemeId::GraphiteDark];
+
+/// A replaced row's Keep now box is off and cannot be turned on, and the
+/// cell says "replaced" beside it (its tooltip gives the reason); a kept
+/// user parameter's box still toggles. Light and Dark.
+#[test]
+fn a_replaced_row_cannot_be_kept_and_says_so() {
+    let i18n = I18n::en_us_ref();
+    let state = compared();
+    for id in GRAPHITE {
+        let tokens = theme_tokens(id);
+        let card = || view(state.picker.as_ref().unwrap(), &tokens, i18n, false, look()).unwrap();
+        let laid = lay_out_texts(card(), WINDOW);
+        let footprint = crate::layout_probe::find(&laid, "R_0603").bounds;
+        let caption = crate::layout_probe::find(&laid, "replaced").bounds;
+        assert!(
+            (caption.center_y() - footprint.center_y()).abs() < TS_BODY,
+            "{id:?}: the caption is on the replaced row"
+        );
+        let keep = crate::layout_probe::find(&laid, "Keep now").bounds;
+        assert!(caption.x >= keep.x, "{id:?}: in the Keep now column");
+        // The box is left of its caption, one body size wide.
+        let at = iced::Point::new(caption.x - TS_BODY, caption.center_y());
+        let pressed = crate::layout_probe::messages_on_click_at(card(), WINDOW, None, at);
+        assert!(pressed.is_empty(), "{id:?}: nothing to keep {pressed:?}");
+        let same = crate::layout_probe::find(&laid, "same").bounds;
+        assert!(same.y < caption.y, "{id:?}: the unchanged row is above it");
+    }
+}
+
+const TS_BODY: f32 = crate::styles::TypeScale::DEFAULT.body;
+
+/// The shell on both steps: the title and the note in the 44 px title bar,
+/// the body under it, the footer buttons inside the card, Cancel before the
+/// primary. Light and Dark.
+#[test]
+fn the_shell_has_a_title_bar_a_body_and_a_footer_inside_the_card() {
+    use crate::kit::metrics::DIALOG_HEAD_HEIGHT;
+    let i18n = I18n::en_us_ref();
+    for id in GRAPHITE {
+        let tokens = theme_tokens(id);
+        for (state, primary) in [(picked(), "Next"), (compared(), "Change 1 part")] {
+            let card = view(state.picker.as_ref().unwrap(), &tokens, i18n, false, look()).unwrap();
+            let laid: Vec<_> = lay_out_texts(card, WINDOW)
+                .into_iter()
+                .map(|mut t| {
+                    t.text = t.text.replace(['\u{2068}', '\u{2069}'], "");
+                    t
+                })
+                .collect();
+            let title = crate::layout_probe::find(&laid, "Change Component").bounds;
+            assert!(title.y + title.height <= DIALOG_HEAD_HEIGHT, "{id:?} {title:?}");
+            let note = laid
+                .iter()
+                .find(|t| t.text.contains(" · ") && t.bounds.y < DIALOG_HEAD_HEIGHT)
+                .expect("the note in the title bar");
+            assert!(note.bounds.x > title.x + title.width, "{id:?}: after the title");
+            let cancel = crate::layout_probe::find(&laid, "Cancel").bounds;
+            let main = crate::layout_probe::find(&laid, primary).bounds;
+            assert!(cancel.x < main.x, "{id:?} {primary}: Cancel before it");
+            for b in [cancel, main] {
+                assert!(b.y > DIALOG_HEAD_HEIGHT, "{id:?}: under the bar");
+                assert!(
+                    b.y + b.height <= super::CARD_H && b.x + b.width <= super::CARD_W,
+                    "{id:?} {primary}: inside the card {b:?}"
+                );
+            }
+        }
+    }
+}
+
+/// In an OS window of its own there is no title bar (the window's carries
+/// the title), the note stays as one line above the body, and the footer
+/// is still there.
+#[test]
+fn a_windowed_card_has_no_title_bar_and_keeps_the_note_and_the_footer() {
+    let i18n = I18n::en_us_ref();
+    let tokens = theme_tokens(ThemeId::GraphiteLight);
+    let state = picked();
+    let card = view(state.picker.as_ref().unwrap(), &tokens, i18n, true, look()).unwrap();
+    let laid = lay_out_texts(card, WINDOW);
+    assert!(laid.iter().all(|t| t.text != "Change Component"));
+    assert!(
+        laid.iter()
+            .any(|t| t.text.contains(" · ") && t.bounds.y < 40.0),
+        "the note, above the body"
+    );
+    let next = crate::layout_probe::find(&laid, "Next").bounds;
+    assert!(next.y + next.height <= WINDOW.height);
+}
