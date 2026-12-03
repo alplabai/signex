@@ -127,7 +127,7 @@ bash scripts/check_lint_lockstep.sh     # workspace lints present in every membe
 bash scripts/check_layer_ratchet.sh   # layer-crossing counts vs scripts/layer-ratchet-baseline.txt
 bash scripts/check_footprint_state_imports.sh # footprint editor state/ imports no iced, I18n rendering or widget types (one named exception)
 bash scripts/check_engine_ids.sh      # engine id minting only at scripts/engine-ids-allowlist.txt
-bash scripts/check_io_census.sh      # production IO only at scripts/io-census-baseline.txt, outside shell-own paths (needs ast-grep, jq; docs/architecture/io-census.md)
+bash scripts/check_io_census.sh      # production IO only at scripts/io-census-baseline.txt, outside shell-own paths (needs ast-grep 0.51.1 as in CI, jq; docs/architecture/io-census.md)
 bash scripts/check_domain_io.sh       # its clippy half: every banned call in the DOMAIN crates is a census hit (builds; needs ast-grep, jq)
 bash scripts/check_app_catch_unwind.sh # app catch_unwind count may only fall (needs ast-grep, jq)
 bash scripts/check_projector_writes.sh # app/projector writes no core state and calls no wrapper (needs ast-grep, jq)

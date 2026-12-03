@@ -9,8 +9,12 @@ crate and kind, a baseline that only shrinks and has no override. When its
 last line goes, the file goes and the census keeps running on an empty list.
 Totals, not per-function lines, are gated (maintainer decision of 2026-12-03):
 renaming or moving code inside a crate adds no IO and changes no total, so
-other people's refactors do not break on the baseline. The per-function
-detail is `--report`.
+the totals survive other people's refactors. The edit rule (see Rules) is
+separate and reads lines: renaming an IO function, or moving it to another
+module, changes the text of every line that calls it (`save_prefs(` to
+`write_prefs(`, `crate::a::save(` to `crate::b::save(`), so each such call
+line fails as an edited IO line. Renaming a non-IO function, or the fn that
+holds an IO call, does not. The per-function detail is `--report`.
 
 The census replaced the native-side-effect gate (`check_io_ports.sh`, OS
 dialogs, browsers and launchers only in `io_ports/native.rs`); rule
@@ -65,8 +69,13 @@ a call inside a macro's arguments (`format!("{}", Uuid::now_v7())`,
 
 **Callers of IO functions, one level** (ADR-0006: as the engine-ids allowlist
 counts callers). A production fn whose body holds a direct hit (any kind but
-`helper`) is an IO function, whatever its visibility, and every call of it
-from another fn is a `helper` hit. A helper hit does not make its caller an IO
+`helper`) is an IO function, and every call of it from another fn is a
+`helper` hit: from its own crate whatever its visibility, and from another
+crate only when the IO function is `pub` (or a trait method) and the calling
+crate lists its crate in `[dependencies]` or a `[target.*.dependencies]`
+table of its `Cargo.toml` (direct dependencies; dev-dependencies do not
+count). A fn of the same name in a crate the caller cannot reach (a binary
+crate nothing depends on) is not the callee. A helper hit does not make its caller an IO
 function, so a caller of a caller is not counted and the baseline keeps
 measuring direct IO and its first callers. Calls are found by name. The set
 is derived, not hand-picked, because a hand-picked list misses the functions
@@ -92,8 +101,10 @@ lines, with an import check); each round found a new way around, because a
 text census cannot resolve which fn a shared name means. So the limit is
 documented, not patched: a change may add a guessed call while it removes
 another helper call in the same crate, and the total stays equal. #3484 closes
-it by giving each IO function a workspace-unique name, which empties the
-guessed tier; then every helper call is certain and watched.
+it by renaming the non-IO functions that share an IO function's name, which
+empties the guessed tier; then every helper call is certain and watched.
+Renaming the IO functions instead would fail the edit rule on each of their
+call lines (see Rules).
 
 A
 method call on any other receiver
@@ -111,7 +122,9 @@ clippy half also catches direct calls the text rules miss. Callers are found
 by name, so these caller shapes are not counted: a method call on a receiver
 other than `self` for a shared (frozen) name, a generic call `f::<T>()`, a
 call through a fn pointer, and a call through a renamed import or a
-re-export path. A counted call that turns into one of these shapes lowers a
+re-export path, and a call from a crate that reaches the IO function only
+through a transitive dependency. A `pub fn` inside a private module still
+counts as `pub` (an over-count). A counted call that turns into one of these shapes lowers a
 total without a port; with `--no-growth`, when a crate's totals fall the fns
 this change edited in that crate are printed as a review notice (a total
 cannot say which call left, so it is a notice, not a failure). Test calls are
@@ -121,7 +134,11 @@ left out by the line ranges of test items, so a call under a statement-level
 Production code only: `crates/*/src`. Test code is left out by module, never
 by file name: items under a test attribute (`utils/in-test.yml`), the file of
 an outline module under one (`#[cfg(test)] mod x;`, with its `#[path]`), and
-every module declared in such a file. Comments never count. The paths in
+every module declared in such a file. Code behind the `test-support`,
+`test-identity` and `__internal_tests` features counts as test code too:
+only dev-dependencies enable those features, so it never ships. Comments
+never count. The `crates/signex-io-*` crates are left out: ADR-0006 puts
+core-scope IO there, so moving a site into one lowers a total. The paths in
 `scripts/io-census/shell-own.txt` are left out; each carries a `what:`,
 `evidence:` and `principle:` block, and a path joins only when all of its IO is
 shell-own in the sense of ADR-0006 (it changes nothing the core computes,
@@ -156,10 +173,14 @@ many such calls that function holds.
 
 - A total that is not on the baseline fails, and so does a total above its
   line: do the new IO through a port.
-- A total below its line, or a line with no hit left, fails too: lower it in
-  the same change with `bash scripts/check_io_census.sh --generate`.
-  `--generate` refuses to add a line or raise a total.
+- A total below its line, or a line with no hit left, is a notice, not a
+  failure: lower it with `bash scripts/check_io_census.sh --generate`, in the
+  same change or a later one. `--generate` refuses to add a line or raise a
+  total.
 - In CI (`--no-growth <base>`) the baseline may not grow against the base.
+  When a total grew, the functions whose count rose against the base are
+  printed (`--report` on both trees, diffed; a renamed or moved function shows
+  up there too).
 - The edit rule works from the diff (ADR-0006: an edited IO site moves behind
   a port, hotfixes included): with `--no-growth`, any line the change adds or
   modifies that holds a certain hit (a direct hit or a `helper` call) fails.
@@ -180,10 +201,20 @@ many such calls that function holds.
   string literals included, is kept) that held a certain hit in the base. The
   base's hits come from running the census on the base tree, so one removed
   line excuses one added copy, and a removed test-code line excuses nothing.
-  Renaming a fn or moving an IO call to another fn passes; a line moved and
-  changed counts as edited. The diff is read with pinned prefixes and no
+  Renaming the fn that holds an IO call, or moving the call to another fn,
+  passes; a line moved and changed counts as edited. Renaming an IO function
+  or moving it to another module therefore fails on each of its call lines
+  (the call text changes; a documented limit, pinned by a control): the
+  totals do not move, but the edit rule cannot tell that rename from an edit.
+  The diff covers `crates/**/*.rs` and is read with pinned prefixes and no
   colour, external diff or textconv, so a user's git config cannot switch
-  the rule off.
+  the rule off; `---`/`+++` lines are file headers only between
+  `diff --git` and the first hunk.
+- With `--no-growth`, a change to `shell-own.txt`, the rule files
+  (`rules/`, `utils/`, `sgconfig.yml`) or the script against the base is
+  printed as a notice, with the shell-own paths added or removed, so review
+  sees a scope change that lowers totals (CODEOWNERS covers these files; an
+  admin merge does not).
 - ast-grep honours many suppression spellings (`//ast-grep-ignore`,
   `ast-grep-ignore:io-file`, block and doc comments, a trailing comment), so
   only `ast-grep-ignore: <id>, ..` naming no `io-` or `census-` rule passes;
@@ -209,19 +240,39 @@ total.
 **Bootstrap.** The PR that adds the census (IO-0) generates the baseline and
 helpers.txt from scratch on its final trunk merge; its base has no census, so
 `--no-growth` has nothing to compare. Every later PR only shrinks them.
+`--generate` refuses to raise a total while a baseline exists, so when trunk
+gains IO before the census lands (the IO-0 branch goes red with
+`listed N, found N+k`), recover by merging current trunk, deleting both
+files and generating them again:
 
-**Stale totals.** Two PRs that each lower the same total both pass on their
-own and merge cleanly as text, but the second one to merge then holds a total
-above the tree (the first already lowered it), which fails. The required rule
-that a PR's head contains current trunk with its checks green on that head
-(`running-signex-gates-locally`, "Merging: trunk is always green") catches it
-before the second merge: after the first lands, the second must merge trunk,
-rerun `--generate` and push again.
+```
+git merge origin/trunk
+rm scripts/io-census-baseline.txt scripts/io-census/helpers.txt
+bash scripts/check_io_census.sh --generate
+```
+
+After the census lands this is never needed: a PR that adds IO fails.
+
+**Stale totals.** Two PRs that each lower the same total both write the same
+baseline line; git merges the identical edit cleanly, and the tree then holds
+fewer sites than the line (each PR removed one). The gate fails only on
+growth, against the base's baseline and above this baseline, so that is a
+notice, not a failure, and the merge queue does not eject the second PR. The
+next PR that runs `--generate` (or a scheduled one) lowers the line. Slack
+left this way does not let IO back in unseen: an added or edited line that
+holds a certain hit still fails the edit rule.
 
 ## CI
 
+CI installs ast-grep 0.51.1 (`.github/workflows/ci.yml`); another grammar
+version can change the counts, so the script warns when `ast-grep --version`
+differs, and a local run should use the same version.
+
 `lint · repo gates` runs the census with `--no-growth` against the base and
-its controls. The three `check · <os>` jobs run the plain census as well, as
+its controls, plus a smoke run of `--no-growth HEAD` on the real tree with a
+comment line appended to one crate file in a scratch worktree, so the base
+run (`git archive`, `--hits-all`) and the edit rule run on the real tree on
+every PR, including one whose base has no census yet. The three `check · <os>` jobs run the plain census as well, as
 ADR-0006 decides. ast-grep reads source text whatever the `cfg`, so one run
 already sees the code of every OS. A run takes about 16-18 s on a 10-core
 Mac; most of it is the scans of every fn and call that the caller rule needs.
