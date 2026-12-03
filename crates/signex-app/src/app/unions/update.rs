@@ -64,6 +64,8 @@ impl Signex {
                     .clear_overlay_cache();
             }
             UnionsMsg::RenameEdited(name) => self.rename_picked_union(name),
+            UnionsMsg::RenameCommitted => self.commit_rename(),
+            UnionsMsg::RenameCancelled => self.cancel_rename(),
             UnionsMsg::GroupToggled(sheet) => {
                 let folded = &mut self.ui_state.unions.folded;
                 if !folded.remove(&sheet) {
@@ -319,11 +321,20 @@ impl Signex {
         self.run_union_command(sheet, command);
     }
 
+    /// The undo position of the engine of `sheet`.
+    fn union_undo_position(&self, sheet: &Path) -> Option<usize> {
+        self.document_state
+            .engines
+            .get(sheet)
+            .map(|engine| engine.undo_position())
+    }
+
     /// Rename the picked union as the name is typed; the engine keeps the
     /// keystrokes of one union as one undo step and refuses a locked union.
     /// The field shows the text as typed (a draft), so a trailing space or
     /// an empty field stays; the trimmed text is sent, a blank one is not
-    /// (#2745).
+    /// (#2745). The draft remembers where the history stood when typing
+    /// began, for [`Self::cancel_rename`].
     fn rename_picked_union(&mut self, name: String) {
         let Some((sheet, id)) = self.ui_state.unions.picked.clone() else {
             return;
@@ -331,11 +342,22 @@ impl Signex {
         let Some(found) = self.union_on(&sheet, id) else {
             return;
         };
+        let began = self
+            .ui_state
+            .unions
+            .rename_draft
+            .as_ref()
+            .filter(|d| d.sheet == sheet && d.union == id)
+            .map(|d| d.base);
+        let base = began
+            .or_else(|| self.union_undo_position(&sheet))
+            .unwrap_or_default();
         let trimmed = name.trim().to_string();
         self.ui_state.unions.rename_draft = Some(RenameDraft {
             sheet: sheet.clone(),
             union: id,
             text: name,
+            base,
         });
         if trimmed.is_empty() || trimmed == found.name {
             return;
@@ -347,6 +369,56 @@ impl Signex {
             locked: found.locked,
         };
         self.run_union_command(&sheet, command);
+    }
+
+    /// Enter or blur in the name field: close the merge window, so the next
+    /// edit is a step of its own. Nothing is applied. A blank draft stays as
+    /// typed until another union is picked (#2745); any other draft equals
+    /// the stored name, so the field shows that.
+    fn commit_rename(&mut self) {
+        let Some(sheet) = self
+            .ui_state
+            .unions
+            .rename_draft
+            .as_ref()
+            .map(|d| d.sheet.clone())
+        else {
+            return;
+        };
+        if let Some(engine) = self.document_state.engines.get_mut(&sheet) {
+            engine.end_field_edit_run();
+        }
+        let position = self.union_undo_position(&sheet).unwrap_or_default();
+        let blank = self
+            .ui_state
+            .unions
+            .rename_draft
+            .as_ref()
+            .is_some_and(|d| d.text.trim().is_empty());
+        if blank {
+            if let Some(draft) = self.ui_state.unions.rename_draft.as_mut() {
+                draft.base = position;
+            }
+        } else {
+            self.ui_state.unions.rename_draft = None;
+        }
+    }
+
+    /// Esc in the name field: the name goes back to what it was when typing
+    /// began, by undoing the merged step when one was recorded, so no rename
+    /// and no step is left behind.
+    fn cancel_rename(&mut self) {
+        let Some(draft) = self.ui_state.unions.rename_draft.take() else {
+            return;
+        };
+        if let Some(engine) = self.document_state.engines.get_mut(&draft.sheet) {
+            engine.end_field_edit_run();
+        }
+        let in_view = self.document_state.active_path.as_deref() == Some(draft.sheet.as_path());
+        let stepped = self.union_undo_position(&draft.sheet) == Some(draft.base + 1);
+        if in_view && stepped {
+            self.handle_undo_requested();
+        }
     }
 
     /// Drop the foot's draft name once it no longer stands for the picked

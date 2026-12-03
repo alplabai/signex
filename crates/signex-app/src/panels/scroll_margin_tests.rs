@@ -14,6 +14,7 @@ use iced::Size;
 use signex_i18n::I18n;
 use signex_types::reuse::ReuseScope;
 use signex_types::reuse::summary::SnippetSummary;
+use signex_types::schematic::{SelectedItem, SelectedKind};
 use signex_types::theme::{ThemeId, canvas_colors, theme_tokens};
 
 use super::components_panel::details::symbol_canvas::SheetGrid;
@@ -21,6 +22,10 @@ use super::components_panel::details::{ComponentDetails, view as details_view};
 use super::drc::{DrcPanel, DrcRow};
 use super::erc_panel::{ErcDiagnosticEntry, ErcSeverityLite};
 use super::net_inspector::{NetListStatus, NetRow};
+use super::object_list::model::{RowName, RowValue};
+use super::object_list::{
+    ObjectKind, ObjectListState, ObjectListStatus, ObjectListView, ObjectRef, ObjectRow,
+};
 use super::{
     ALL_PANELS, NetInspectorView, PanelContext, PanelKind, PcbNetsSummary, PcbPanelMode, view_panel,
 };
@@ -247,7 +252,35 @@ fn filled(id: ThemeId) -> Vec<(PanelKind, PanelContext)> {
     pcb_nets.pcb_layers.board = Some("board.snxpcb".into());
     pcb_nets.pcb_panel.mode = PcbPanelMode::Nets;
 
+    let mut object_list = context(id);
+    let sheet = PathBuf::from("proj").join("power_supply_sheet.snxsch");
+    let mut state = ObjectListState::default();
+    state.source.rows = Arc::new(
+        (0..8u128)
+            .map(|n| ObjectRow {
+                kind: ObjectKind::Part,
+                name: RowName::Text(format!("U{n}_{LONG}")),
+                value: RowValue::Text(format!("{LONG} ({n})")),
+                sheet: "power_supply_sheet".into(),
+                target: ObjectRef {
+                    sheet: sheet.clone(),
+                    item: SelectedItem::new(uuid::Uuid::from_u128(n + 1), SelectedKind::Symbol),
+                    at: signex_types::schematic::Point { x: 0.0, y: 0.0 },
+                },
+            })
+            .collect(),
+    );
+    object_list.object_list = ObjectListView::build(
+        &state,
+        &state.source,
+        ObjectListStatus::Ready,
+        Some(sheet),
+        &[],
+        I18n::en_us_ref(),
+    );
+
     vec![
+        (PanelKind::ObjectList, object_list),
         (PanelKind::Messages, messages),
         (PanelKind::Erc, erc),
         (PanelKind::Drc, drc),
@@ -353,4 +386,42 @@ fn the_components_details_keep_their_insets() {
         }
     }
     assert!(checked > 0, "no text was laid out in the details scroller");
+}
+
+/// The Library browser with the stock library open (read through
+/// `LibraryState`, as its own tests do): the sidebar and the grid keep their
+/// insets in both themes, at the widest and the narrowest supported tab.
+#[test]
+fn the_library_browser_with_a_library_keeps_its_insets() {
+    use crate::library::browser::narrow_tests::{app_with_the_stock_open, stock_file};
+    use crate::library::browser::{MIN_BROWSER_W, PreviewLook, view_at};
+
+    let app = app_with_the_stock_open();
+    let stock = stock_file();
+    let mut checked = 0;
+    for id in THEMES {
+        let tokens = theme_tokens(id);
+        for width in [1600.0, MIN_BROWSER_W] {
+            for height in HEIGHTS {
+                let window = Size::new(width, height);
+                let build = || {
+                    view_at(
+                        width,
+                        &stock,
+                        &app.library,
+                        &app.library.library_browsers[&stock],
+                        &tokens,
+                        &app.ui_state.i18n,
+                        PreviewLook::for_tests(),
+                    )
+                };
+                let scrolls = lay_out_scrollables(build(), window);
+                let texts = lay_out_texts(build(), window);
+                let (crossed, seen) = crossings(&scrolls, &texts);
+                assert!(crossed.is_empty(), "{id:?} {width}x{height}: {crossed:?}");
+                checked += seen;
+            }
+        }
+    }
+    assert!(checked > 0, "no text was laid out in a browser scroller");
 }

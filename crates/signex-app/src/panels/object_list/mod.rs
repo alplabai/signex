@@ -44,6 +44,9 @@ const KIND_W: f32 = TS.body * 1.8;
 const SHEET_W: f32 = TS.body * 5.5;
 /// Width of the accent edge of a selected row.
 const EDGE_W: f32 = TS.body / 6.0;
+/// Side padding inside a cell, the same for the header and the rows. The
+/// frame's scroller brings the panel's side inset.
+const CELL_PAD_X: f32 = crate::kit::metrics::TABLE_HEADER_PAD_LEFT;
 
 fn msg(m: ObjectListMsg) -> PanelMsg {
     PanelMsg::ObjectList(m)
@@ -86,10 +89,15 @@ pub fn view<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     let footer = container(text(footer).size(TS.caption).color(muted))
         .padding([SP.m, SP.l])
         .width(Length::Fill);
-    column![chips::top(ctx, view), body, rule(ctx), footer]
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .boxed()
+    column![
+        chips::top(ctx, view),
+        body,
+        crate::kit::divider::horizontal(&ctx.tokens),
+        footer
+    ]
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .boxed()
 }
 
 fn note<'a>(line: Localized, color: iced::Color) -> Element<'a, PanelMsg> {
@@ -99,16 +107,12 @@ fn note<'a>(line: Localized, color: iced::Color) -> Element<'a, PanelMsg> {
         .boxed()
 }
 
-/// A one-pixel soft rule across the panel.
-fn rule<'a>(ctx: &PanelContext) -> Element<'a, PanelMsg> {
-    let color = resolve(&ctx.tokens).line_soft;
-    container(Space::new())
+/// A line of muted text inside the table frame, which brings the side inset:
+/// the cell padding only.
+fn cell_note<'a>(line: Localized, color: iced::Color) -> Element<'a, PanelMsg> {
+    container(text(line).size(TS.caption).color(color))
+        .padding([SP.m, CELL_PAD_X])
         .width(Length::Fill)
-        .height(1)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(color)),
-            ..container::Style::default()
-        })
         .boxed()
 }
 
@@ -131,7 +135,8 @@ fn table<'a>(ctx: &'a PanelContext, view: &'a ObjectListView) -> Element<'a, Pan
                 .boxed(),
         }
     };
-    let heading = container(
+    let heading = crate::kit::table_header_band(
+        &ctx.tokens,
         row![
             head(None, Length::Fixed(KIND_W)),
             head(
@@ -148,20 +153,21 @@ fn table<'a>(ctx: &'a PanelContext, view: &'a ObjectListView) -> Element<'a, Pan
             ),
         ]
         .spacing(SP.s)
-        .padding([0.0, SP.l]),
-    )
-    .width(Length::Fill)
-    .style(crate::styles::toolbar_strip(&ctx.tokens));
-    let mut list: Column<Element<'a, PanelMsg>> = column![heading, rule(ctx)].width(Length::Fill);
+        .padding(crate::kit::inset::horizontal(CELL_PAD_X)),
+    );
+    let mut list: Column<Element<'a, PanelMsg>> = column![heading].width(Length::Fill);
     if view.reading {
-        list = list.push(note(t!(i18n, ids::PANELS_OBJECT_LIST_READING), muted));
+        list = list.push(cell_note(t!(i18n, ids::PANELS_OBJECT_LIST_READING), muted));
     }
     if view.rows.is_empty() {
-        list = list.push(note(t!(i18n, ids::PANELS_OBJECT_LIST_EMPTY), muted));
+        list = list.push(cell_note(t!(i18n, ids::PANELS_OBJECT_LIST_EMPTY), muted));
     }
     for r in view.rows.iter().take(view.row_limit) {
         list = list.push(object_row(ctx, view, r));
-        list = list.push(rule(ctx));
+        list = list.push(crate::kit::table_rule(
+            &ctx.tokens,
+            crate::kit::table::ROW_RULE_ID,
+        ));
     }
     let more = view.rows.len().saturating_sub(view.row_limit);
     if more > 0 {
@@ -169,14 +175,14 @@ fn table<'a>(ctx: &'a PanelContext, view: &'a ObjectListView) -> Element<'a, Pan
         list = list.push(
             signex_widgets::button(text(label).size(TS.caption).color(muted))
                 .width(Length::Fill)
-                .padding([SP.xs, SP.l])
+                .padding([SP.xs, CELL_PAD_X])
                 .on_press(msg(ObjectListMsg::MoreRowsShown))
                 .style(crate::styles::menu_item(&ctx.tokens))
                 .boxed(),
         );
     }
     if !view.rows.is_empty() {
-        list = list.push(note(t!(i18n, ids::PANELS_OBJECT_LIST_HINT), muted));
+        list = list.push(cell_note(t!(i18n, ids::PANELS_OBJECT_LIST_HINT), muted));
     }
     // The table sits in a bordered, rounded frame (mockup #57) with its own
     // margin; the scrollbar takes a gutter inside it.
@@ -273,7 +279,7 @@ fn object_row<'a>(
             }),
         container(cells)
             .width(Length::Fill)
-            .padding([0.0, SP.l - EDGE_W]),
+            .padding(crate::kit::inset::horizontal(CELL_PAD_X - EDGE_W)),
     ]
     .width(Length::Fill);
     let body = container(line)

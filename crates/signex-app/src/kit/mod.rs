@@ -66,7 +66,7 @@ pub use property_grid::{PropertyRow, PropertyValue, property_grid};
 pub use search_field::search_field;
 pub use section::{Section, section};
 pub use stat_tile::{stat_tile, stat_tile_sized};
-pub use table::{TableColumn, TableRow, table};
+pub use table::{TableColumn, TableRow, table, table_header_band, table_rule};
 pub use table_header::{table_header, table_header_flush, table_header_sized};
 pub use tile_grid::{Tile, tile_grid};
 pub use tooltip::tooltip;

@@ -324,6 +324,55 @@ fn the_rename_field_keeps_a_trailing_space_and_the_keys_are_one_undo_step() {
     );
 }
 
+/// #3482 (b), #2745: Enter or blur closes the merge window, applies nothing,
+/// and the next edit is a step of its own.
+#[test]
+fn enter_closes_the_merge_window_and_the_next_edit_is_its_own_step() {
+    let mut app = app_with_union();
+    open_unions_panel(&mut app);
+    let before = undo_position(&app);
+    panel(&mut app, UnionsMsg::RenameEdited("Input f".into()));
+    panel(&mut app, UnionsMsg::RenameEdited("Input fi".into()));
+    assert_eq!(undo_position(&app), before + 1);
+    panel(&mut app, UnionsMsg::RenameCommitted);
+    assert_eq!(doc(&app).unions[0].name, "Input fi", "nothing is applied");
+    assert_eq!(undo_position(&app), before + 1, "no step added");
+    panel(&mut app, UnionsMsg::RenameEdited("Input fil".into()));
+    assert_eq!(undo_position(&app), before + 2, "a step of its own");
+}
+
+/// #3482 (b): Esc puts the name back to what it was when typing began and
+/// leaves no undo step; the blur's commit that follows changes nothing.
+#[test]
+fn escape_restores_the_name_and_leaves_no_undo_step() {
+    let mut app = app_with_union();
+    open_unions_panel(&mut app);
+    let before = undo_position(&app);
+    panel(&mut app, UnionsMsg::RenameEdited("Something".into()));
+    panel(&mut app, UnionsMsg::RenameEdited("Something else".into()));
+    assert_eq!(doc(&app).unions[0].name, "Something else");
+    panel(&mut app, UnionsMsg::RenameCancelled);
+    assert_eq!(doc(&app).unions[0].name, "Input filter");
+    assert_eq!(foot_name(&app), "Input filter", "the field is back");
+    assert_eq!(undo_position(&app), before, "no undo step left");
+    panel(&mut app, UnionsMsg::RenameCommitted);
+    assert_eq!(doc(&app).unions[0].name, "Input filter");
+    assert_eq!(undo_position(&app), before);
+}
+
+/// #3482 (b): Esc with nothing typed, or an unchanged name, undoes nothing.
+#[test]
+fn escape_without_a_rename_undoes_nothing() {
+    let mut app = app_with_union();
+    open_unions_panel(&mut app);
+    let before = undo_position(&app);
+    panel(&mut app, UnionsMsg::RenameCancelled);
+    panel(&mut app, UnionsMsg::RenameEdited("Input filter ".into()));
+    panel(&mut app, UnionsMsg::RenameCancelled);
+    assert_eq!(doc(&app).unions[0].name, "Input filter");
+    assert_eq!(undo_position(&app), before);
+}
+
 /// #2745: a cleared name field stays empty instead of snapping back, and
 /// renames nothing.
 #[test]

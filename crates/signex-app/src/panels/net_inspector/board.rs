@@ -7,8 +7,8 @@ use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{MessageId, UserText, ids, t};
 use signex_widgets::text;
 
-use super::by_net::{PINS_W, heading};
-use super::{BoardNetRow, BoardNetView, NetInspectorMsg, SP, TS, msg};
+use super::by_net::{PINS_W, heading, row_rule};
+use super::{BoardNetRow, BoardNetView, CELL_PAD_X, NetInspectorMsg, SP, TS, msg};
 use crate::panels::{PanelContext, PanelMsg};
 use crate::styles::{ChromeMetrics, ti, tokens::resolve};
 
@@ -33,7 +33,7 @@ pub(super) fn view<'a>(ctx: &'a PanelContext, board: &'a BoardNetView) -> Elemen
             &ctx.net_inspector.filter
         ),
         table(ctx, board),
-        super::rule(ctx),
+        crate::kit::divider::horizontal(&ctx.tokens),
         super::footer(ctx, summary, None),
     ]
     .width(Length::Fill)
@@ -44,21 +44,18 @@ pub(super) fn view<'a>(ctx: &'a PanelContext, board: &'a BoardNetView) -> Elemen
 /// The heading row, then one row per net.
 fn table<'a>(ctx: &'a PanelContext, view: &'a BoardNetView) -> Element<'a, PanelMsg> {
     let muted = resolve(&ctx.tokens).ink3;
-    let mut list: Column<Element<'a, PanelMsg>> = column![
-        heading(
-            ctx,
-            0.0,
-            &[
-                (ids::PANELS_NET_INSPECTOR_COLUMN_NET, Length::Fill, LEFT),
-                (ids::BOARD_NETS_COLUMN_LENGTH, Length::Fixed(LENGTH_W), LEFT),
-                (ids::BOARD_NETS_COLUMN_VIAS, Length::Fixed(PINS_W), LEFT),
-                (ids::BOARD_NETS_COLUMN_PADS, Length::Fixed(PINS_W), LEFT),
-                (ids::BOARD_NETS_COLUMN_STATE, Length::Fixed(STATE_W), LEFT),
-            ],
-        ),
-        super::rule(ctx),
-    ]
-    .width(Length::Fill);
+    let head = heading(
+        ctx,
+        0.0,
+        &[
+            (ids::PANELS_NET_INSPECTOR_COLUMN_NET, Length::Fill, LEFT),
+            (ids::BOARD_NETS_COLUMN_LENGTH, Length::Fixed(LENGTH_W), LEFT),
+            (ids::BOARD_NETS_COLUMN_VIAS, Length::Fixed(PINS_W), LEFT),
+            (ids::BOARD_NETS_COLUMN_PADS, Length::Fixed(PINS_W), LEFT),
+            (ids::BOARD_NETS_COLUMN_STATE, Length::Fixed(STATE_W), LEFT),
+        ],
+    );
+    let mut list: Column<Element<'a, PanelMsg>> = column![head].width(Length::Fill);
     if view.nets.is_empty() {
         list = list.push(
             container(
@@ -66,13 +63,13 @@ fn table<'a>(ctx: &'a PanelContext, view: &'a BoardNetView) -> Element<'a, Panel
                     .size(TS.body)
                     .color(muted),
             )
-            .padding([SP.m, SP.l])
+            .padding([SP.m, CELL_PAD_X])
             .boxed(),
         );
     }
     for net in &view.nets {
         list = list.push(net_row(ctx, net));
-        list = list.push(super::rule(ctx));
+        list = list.push(row_rule(ctx));
     }
     super::scrolled(ctx, list.boxed())
 }
@@ -128,7 +125,7 @@ fn net_row<'a>(ctx: &'a PanelContext, net: &'a BoardNetRow) -> Element<'a, Panel
     ]
     .spacing(SP.s)
     .height(CM.field)
-    .padding([0.0, SP.l])
+    .padding(crate::kit::inset::horizontal(CELL_PAD_X))
     .align_y(Alignment::Center)
     .boxed()
 }

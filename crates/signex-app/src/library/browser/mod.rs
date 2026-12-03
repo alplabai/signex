@@ -40,7 +40,7 @@ mod lock_mark_tests;
 mod look;
 mod names;
 #[cfg(test)]
-mod narrow_tests;
+pub(crate) mod narrow_tests;
 mod preview;
 mod price;
 mod rails;

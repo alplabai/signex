@@ -18,7 +18,7 @@ mod table;
 mod tests;
 
 use iced::widget::{column, container, pick_list};
-use iced::{Background, Element, Length, Theme, Widget as _};
+use iced::{Element, Length, Widget as _};
 use signex_i18n::{ids, t};
 use signex_types::net_class::NetClass;
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
@@ -30,7 +30,7 @@ pub use model::{
 };
 
 use super::{PanelContext, PanelMsg};
-use crate::styles::{HAIRLINE, Spacing, TypeScale, tokens::resolve};
+use crate::styles::{Spacing, TypeScale, tokens::resolve};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -57,15 +57,7 @@ fn board_classes(ctx: &PanelContext) -> &[NetClass] {
 
 /// A `line-soft` hairline across the panel.
 fn separator<'a>(ctx: &PanelContext) -> Element<'a, PanelMsg> {
-    let rule = resolve(&ctx.tokens).line_soft;
-    container(iced::widget::Space::new())
-        .width(Length::Fill)
-        .height(HAIRLINE)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(rule)),
-            ..container::Style::default()
-        })
-        .boxed()
+    crate::kit::divider::horizontal(&ctx.tokens)
 }
 
 /// A mode's dropdown entry: its name and how many items it lists.
