@@ -182,20 +182,18 @@ pub(super) fn view<'a>(
     // (the Description) or the last row.
     crate::kit::pane_scroll_both(
         tokens,
-        container(col)
-            .width(Length::Fixed(width.max(1.0)))
-            .boxed(),
+        container(col).width(Length::Fixed(width.max(1.0))).boxed(),
     )
-        .id(BODY_SCROLL)
-        .on_scroll(|scroll| {
-            let offset = scroll.viewport.absolute_offset();
-            msg(ComponentsTableMsg::Scrolled {
-                x: offset.x,
-                y: offset.y,
-                viewport_h: scroll.viewport.bounds.height,
-            })
+    .id(BODY_SCROLL)
+    .on_scroll(|scroll| {
+        let offset = scroll.viewport.absolute_offset();
+        msg(ComponentsTableMsg::Scrolled {
+            x: offset.x,
+            y: offset.y,
+            viewport_h: scroll.viewport.bounds.height,
         })
-        .boxed()
+    })
+    .boxed()
 }
 
 /// A group line: chevron, the column's caption, the shared value ("Not
