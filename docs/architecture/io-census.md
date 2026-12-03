@@ -152,12 +152,20 @@ configurator files; it is empty today, and the desktop and CLI `main.rs`
   files is listed. The edge is found by the dependency's resolved path (a
   member's `path` relative to the crate; a `workspace = true` entry through
   the root `[workspace.dependencies]` entry, its path and `package`), so a
-  rename at either level does not hide it.
+  rename at either level does not hide it. Listing any one file of a crate
+  allows that crate's dependency edge; naming the adapter stays confined to
+  the listed files (next point).
 - An adapter dependency keeps its package name as its key (no rename), and a
   `crates/signex-io-*` folder's `[package] name` is the folder name.
-- A `signex_io_<x>` token (a path, `use`, `extern crate`) in
-  `crates/*/src/**/*.rs` outside the `signex-io-*` crates may appear only in
-  a listed file; comments do not count, test code in `src` does.
+- A `signex_io_<x>` crate name (a path, `use`, `extern crate`, `use .. as`)
+  in production code of `crates/*/src/**/*.rs` outside the `signex-io-*`
+  crates may appear only in a listed file. It is read as syntax by an
+  ast-grep rule, so comments and strings never count, and test modules and
+  test items are left out as in the census (a test may use an adapter
+  through a dev-dependency).
+- No file re-exports an adapter crate (`pub use signex_io_<x> ..`), listed
+  files included: a re-export would hand the adapter to files that are not
+  listed, under a name the check above cannot see.
 - A `signex-io-*` crate may depend on another one without a listing (an
   adapter on a shared building block, ADR-0006). The accepted limit: the
   census cannot tell an adapter from a building block, so an adapter-to-adapter

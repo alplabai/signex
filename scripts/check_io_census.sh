@@ -484,9 +484,11 @@ crate_deps="$(awk -F'\t' -v OFS='\t' '
 #     is a signex-io-* crate itself (an adapter on a shared building block;
 #     so an adapter-to-adapter edge also passes, a documented limit);
 #   - an adapter dependency keeps its package name as its key (no rename), so
-#     the token check below sees its uses;
-#   - a `signex_io_<x>` token in crates/*/src outside the signex-io-* crates
-#     appears only in a listed file (comments left out);
+#     the name check below sees its uses;
+#   - a `signex_io_<x>` crate name in production code of crates/*/src
+#     outside the signex-io-* crates appears only in a listed file, read as
+#     syntax (comments, strings and test code left out), and no file
+#     re-exports one (`pub use`);
 #   - a crates/signex-io-* folder's package name is the folder name.
 ADAPTER_USERS="scripts/io-census/adapter-users.txt"
 adapter_users=""
@@ -506,17 +508,43 @@ if [[ -n "$adapter_problems" ]]; then
   fail "a signex-io-* adapter crate is reached outside the configurators listed in $ADAPTER_USERS (ADR-0006); reach the IO through its port:"
   printf '%s\n' "$adapter_problems"
 fi
-adapter_tokens="$({ grep -rnE --include='*.rs' 'signex_io_[A-Za-z0-9_]' crates/*/src || true; } | awk -F: '
-  FNR == NR { if (NF) ok[$0] = 1; next }
-  {
-    f = $1; gsub(/\\/, "/", f)
-    if (index(f, "crates/signex-io-") == 1 || (f in ok)) next
-    t = $0; sub(/^[^:]*:[^:]*:/, "", t); sub(/\/\/.*/, "", t)
-    if (t ~ /(^|[^A-Za-z0-9_])signex_io_[A-Za-z0-9_]/) print "    " f ":" $2
-  }' <(printf '%s\n' "$adapter_users") - | sort -u)"
-if [[ -n "$adapter_tokens" ]]; then
-  fail "code outside the configurators listed in $ADAPTER_USERS names a signex-io-* crate (ADR-0006: GUI and CLI adapter code never do); reach the IO through its port:"
-  printf '%s\n' "$adapter_tokens"
+# Names of an adapter crate in production code, read as syntax (so comments
+# and strings never count): a `signex_io_<x>` identifier that is not the last
+# segment of a path (a crate path, `use`, `extern crate`, `use .. as`), and a
+# `pub use` of one. Test modules, test items and the signex-io-* crates are
+# left out, as for the census.
+adapter_names="$(gh_scan '
+id: census-adapter-name
+language: rust
+severity: info
+message: name
+rule:
+  kind: identifier
+  regex: "^signex_io_"
+  not: {inside: {kind: scoped_identifier, field: name}}
+---
+id: census-adapter-reexport
+language: rust
+severity: info
+message: reexport
+rule:
+  kind: use_declaration
+  all:
+    - has: {kind: visibility_modifier}
+    - has: {kind: identifier, regex: "^signex_io_", stopBy: end}' | in_scope test | awk -F'\t' -v OFS='\t' '
+  FNR == 1 { part++ }
+  part == 1 { if (NF) { nt[$1]++; ts[$1, nt[$1]] = $2 + 0; te[$1, nt[$1]] = $3 + 0 } next }
+  part == 2 { if (NF) ok[$1] = 1; next }
+  NF {
+    for (i = 1; i <= nt[$1]; i++) if (ts[$1, i] <= $2 + 0 && $2 + 0 <= te[$1, i]) next
+    # A configurator names its adapters; re-exporting one would hand the
+    # adapter to code that is not listed, so a `pub use` fails everywhere.
+    if ($4 == "reexport") print "    " $1 ":" $2 "  pub use"
+    else if (!($1 in ok)) print "    " $1 ":" $2
+  }' <(printf '\n%s\n' "$test_items") <(printf '\n%s\n' "$adapter_users") - | sort -u)" || stop "ast-grep could not list the adapter names."
+if [[ -n "$adapter_names" ]]; then
+  fail "code outside the configurators listed in $ADAPTER_USERS names a signex-io-* crate, or a file re-exports one (ADR-0006: GUI and CLI adapter code never do); reach the IO through its port:"
+  printf '%s\n' "$adapter_names"
 fi
 # `<file>\t<start>\t<end>\t<name> [<path>]\t<form>` per call by name, the
 # start and end lines of the whole call: `f(..)` (census-call), `p::f(..)`

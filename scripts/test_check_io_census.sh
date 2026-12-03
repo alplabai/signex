@@ -508,7 +508,23 @@ put "$t" crates/demo/src/wiring.rs '// signex_io_fs in a comment is fine.
 use signex_io_fs::Store;'
 expect adapter_token_outside_listed_file 1 "$t"
 said adapter_token_outside_listed_file 'crates/demo/src/wiring.rs:2'
+# The name is read as syntax: a URL with `//` before it on the line does not
+# hide it..
+put "$t" crates/demo/src/wiring.rs 'pub fn f() { g("http://x", signex_io_fs::load()); }'
+expect adapter_name_after_url 1 "$t"
+said adapter_name_after_url 'crates/demo/src/wiring.rs:1'
+# ..and a block comment or a string is no name.
+put "$t" crates/demo/src/wiring.rs '/* see signex_io_fs */
+pub fn f() -> &'"'"'static str { "signex_io_fs" }'
+expect adapter_name_in_comment_or_string 0 "$t"
 rm "$t/crates/demo/src/wiring.rs"
+# A listed file may not re-export the adapter (it would hand it to files
+# that are not listed).
+put "$t" crates/demo/src/main.rs 'pub use signex_io_fs as io;
+fn main() { signex_io_fs::go(); }'
+expect adapter_reexport 1 "$t"
+said adapter_reexport 'crates/demo/src/main.rs:1  pub use'
+put "$t" crates/demo/src/main.rs 'fn main() { signex_io_fs::go(); }'
 put "$t" crates/demo/Cargo.toml '[dependencies]
 fs = { package = "signex-io-fs", path = "../signex-io-fs" }'
 expect adapter_listed_renamed 1 "$t"
@@ -517,7 +533,9 @@ printf '%s\n' 'crates/demo/src/gone.rs' > "$t/scripts/io-census/adapter-users.tx
 expect adapter_users_missing_file 1 "$t"
 said adapter_users_missing_file 'lists crates/demo/src/gone.rs, which is not a file'
 t="$(tree adapter_dev_dependency)"
-put "$t" "$LIB" 'fn f() {}'
+put "$t" "$LIB" 'fn f() {}
+#[cfg(test)]
+mod tests { fn t() { signex_io_fs::load(); } }'
 put "$t" crates/signex-io-fs/src/lib.rs "$ADAPTER_FS"
 put "$t" crates/demo/Cargo.toml '[dev-dependencies]
 signex-io-fs = { path = "../signex-io-fs" }'
