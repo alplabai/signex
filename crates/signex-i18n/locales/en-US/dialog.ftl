@@ -236,7 +236,7 @@ dialog-unsaved-discard-read-only = Discard { $projects }
 # Create Sheet: the file already exists; point the sheet symbol at it and open
 # it instead of creating one.
 dialog-create-child-sheet-open-existing = Use existing file
-dialog-create-child-sheet-browse = Browse...
+dialog-create-child-sheet-browse = Browse…
 dialog-create-child-sheet-later = Later
 dialog-erc-store-rules = Store ERC rules in this project
 dialog-erc-save-as-profile = Save as profile

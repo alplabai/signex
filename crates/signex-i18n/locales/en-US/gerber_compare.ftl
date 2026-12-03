@@ -23,7 +23,7 @@ gerber-compare-bar-stop = Stop comparing
 ## is the system's reason.
 gerber-compare-pick-not-found = The board { $board } was not found.
 gerber-compare-pick-unknown = These files do not say which board they came from.
-gerber-compare-pick-button = Pick a board...
+gerber-compare-pick-button = Pick a board…
 gerber-compare-pick-title = Pick the board to compare with
 gerber-compare-failed-read = Gerber Viewer: the board { $board } could not be read ({ $why }); nothing was compared.
 gerber-compare-failed-parse = Gerber Viewer: { $board } is not a board Signex can read ({ $why }); nothing was compared.
@@ -61,7 +61,7 @@ gerber-compare-list-filtered = No differences match the filter.
 ## The detail under the list.
 gerber-compare-detail-zoom = Zoom to
 gerber-compare-detail-show = Show on board
-gerber-compare-detail-pick = Pick a board layer...
+gerber-compare-detail-pick = Pick a board layer…
 gerber-compare-row-file = File
 gerber-compare-row-layer = Layer
 gerber-compare-row-board-layer = Board layer

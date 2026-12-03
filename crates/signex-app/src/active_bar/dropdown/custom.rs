@@ -75,7 +75,7 @@ pub(super) fn net_color_entries(
         dd_item(
             i18n,
             ic::icon_dd_net_color_custom(tid),
-            "Custom Color...",
+            "Custom Color…",
             ActiveBarAction::NetColorCustom,
             sel,
             nc,

@@ -4,7 +4,7 @@
 
 use super::*;
 
-const NUMBER: &str = "Tools/Annotation/Number Schematic Sheets...";
+const NUMBER: &str = "Tools/Annotation/Number Schematic Sheets…";
 const TILE_H: &str = "View/Window/Tile Horizontally";
 const TILE_V: &str = "View/Window/Tile Vertically";
 const UNTILE: &str = "View/Window/Untile";

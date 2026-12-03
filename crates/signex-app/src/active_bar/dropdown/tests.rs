@@ -121,7 +121,7 @@ fn net_color_swatches_and_gated_clear_rows() {
     assert!(disabled_of(&without, "Clear Net Color"));
     assert!(disabled_of(&without, "Clear All Net Colors"));
     // Custom Color... is the arm phase — always enabled
-    assert!(!disabled_of(&with, "Custom Color..."));
+    assert!(!disabled_of(&with, "Custom Color…"));
 }
 
 #[test]

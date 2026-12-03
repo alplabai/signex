@@ -168,9 +168,9 @@ setup-templates-library-caption = from the open libraries
 setup-templates-reading = Reading templates…
 
 # A group with nothing in it.
-setup-templates-none-project = No project templates in your library
+setup-templates-none-project = No project templates in the open libraries
 setup-templates-none-sheet-here = No sheet templates in this project
-setup-templates-none-sheet-library = No sheet templates in your library
+setup-templates-none-sheet-library = No sheet templates in the open libraries
 
 # Under the cards when a template folder could not be read; $why says which and why.
 setup-templates-unreadable = Some templates could not be read: { $why }

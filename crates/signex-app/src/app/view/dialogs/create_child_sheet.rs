@@ -321,7 +321,7 @@ mod tests {
         );
         let texts = lay_out_texts(app.view(window), size);
         assert_apart_and_inside(&texts, Rectangle::with_size(size));
-        let field = find(&texts, "Browse...").bounds;
+        let field = find(&texts, "Browse…").bounds;
         let error = find(&texts, ERROR).bounds;
         assert!(
             error.y >= field.y + field.height,

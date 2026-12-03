@@ -160,7 +160,7 @@ fn undocked_window_app_wide_rows_act_like_the_main_bar() {
         "View/AutoFocus (dim unselected)",
         "Place/Wire",
         "Place/Junction",
-        "Tools/Preferences...",
+        "Tools/Preferences…",
         "Help/Keyboard Shortcuts",
     ] {
         let (mut from_window, window) = with_undocked_window(one_symbol_selected());

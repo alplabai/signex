@@ -19,8 +19,8 @@ const PANEL_BODY_FTL: &str = include_str!("../../../signex-i18n/locales/en-US/pa
 /// the menu model (ASCII `...`; the guide writes the ellipsis character).
 const WALKTHROUGH_MENU_LABELS: &[&str] = &[
     "New Project",
-    "Open Library...",
-    "Place Component...",
+    "Open Library…",
+    "Place Component…",
     "Net Label",
     "Annotate Schematics Quietly",
     "Electrical Rules Check",

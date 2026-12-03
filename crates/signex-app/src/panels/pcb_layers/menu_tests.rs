@@ -8,7 +8,7 @@ use super::*;
 #[test]
 fn the_more_button_opens_the_menu_in_place() {
     let ctx = context(&PcbLayerView::default());
-    assert!(!listed(&ctx, "Save current as set..."), "closed at first");
+    assert!(!listed(&ctx, "Save current as set…"), "closed at first");
     let search = row_text(&ctx, "Used On");
     let sent = messages_along(&ctx, "Used On", search.x + search.width, WINDOW.width);
     let toggled = PanelMsg::LayersPanel(LayersPanelMsg::MoreMenuToggled);
@@ -17,16 +17,16 @@ fn the_more_button_opens_the_menu_in_place() {
     let ctx = menu_open(&PcbLayerView::default());
     for label in [
         "LAYER SETS",
-        "Save current as set...",
-        "Delete current set...",
-        "Import...",
-        "Export...",
+        "Save current as set…",
+        "Delete current set…",
+        "Import…",
+        "Export…",
         "View From Bottom Side",
-        "Layer Stack...",
+        "Layer Stack…",
     ] {
         assert!(listed(&ctx, label), "{label} in the menu");
     }
-    let sent = messages_on_click(panel(&ctx), WINDOW, "Save current as set...");
+    let sent = messages_on_click(panel(&ctx), WINDOW, "Save current as set…");
     assert_eq!(
         shown(&sent),
         shown(&[PanelMsg::LayersPanel(LayersPanelMsg::SetNamingStarted)])
@@ -47,10 +47,10 @@ fn a_click_outside_the_menu_closes_it_and_greyed_rows_do_nothing() {
         "the backdrop takes the click, not the row under it"
     );
     for label in [
-        "Import...",
-        "Export...",
-        "Delete current set...",
-        "Layer Stack...",
+        "Import…",
+        "Export…",
+        "Delete current set…",
+        "Layer Stack…",
     ] {
         let sent = messages_on_click(panel(&ctx), WINDOW, label);
         assert!(sent.is_empty(), "{label} is greyed: {sent:?}");
@@ -64,14 +64,14 @@ fn delete_and_layer_stack_are_live_when_they_can_act() {
     let mut ctx = menu_open(&PcbLayerView::default());
     ctx.pcb_layers.layer_set = Some(LayerSetId::Saved("Assembly".to_string()));
     ctx.pcb_layers.layer_stack_live = true;
-    let sent = messages_on_click(panel(&ctx), WINDOW, "Delete current set...");
+    let sent = messages_on_click(panel(&ctx), WINDOW, "Delete current set…");
     assert_eq!(
         shown(&sent),
         shown(&[PanelMsg::LayersPanel(LayersPanelMsg::SetDeleted(
             "Assembly".to_string()
         ))])
     );
-    let sent = messages_on_click(panel(&ctx), WINDOW, "Layer Stack...");
+    let sent = messages_on_click(panel(&ctx), WINDOW, "Layer Stack…");
     assert_eq!(
         shown(&sent),
         shown(&[PanelMsg::LayersPanel(LayersPanelMsg::LayerStackPicked)])

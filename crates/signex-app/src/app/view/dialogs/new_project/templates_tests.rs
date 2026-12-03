@@ -75,7 +75,7 @@ fn the_project_picker_draws_blank_first_and_says_the_library_has_none() {
         state.apply(listed(Vec::new()));
         let texts = texts_of(&state, id);
         assert!(
-            texts.contains(&"No project templates in your library".to_string()),
+            texts.contains(&"No project templates in the open libraries".to_string()),
             "{id:?}: {texts:?}"
         );
         assert!(!texts.contains(&"This project".to_string()), "{id:?}");

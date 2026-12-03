@@ -634,8 +634,8 @@ length-matching-status-missing = no such net
 # A member that is one net of a differential pair.
 length-matching-pair = pair { $pair }
 length-matching-measured = A member's length is its net's routed length: every track and copper arc of the net, added up.
-length-matching-footer = Lengths update as you route. Click a member to pick it; adding a net that sits in another group moves it here.
-length-matching-footer-note = Groups and their settings save with the board.
+length-matching-footer = Lengths update as you route. Click a member to highlight it on the board; adding a net that sits in another group moves it here.
+length-matching-footer-note = Changes apply when you save the board.
 length-matching-no-board-title = No board
 length-matching-no-board = Open a board to match the lengths of its nets.
 length-matching-no-match = No group has a member out of band.

@@ -171,13 +171,13 @@ fn every_more_menu_row_acts_or_says_why_not() {
             })
     };
     assert_eq!(
-        tip_of(&idle, "Delete current set...").as_deref(),
+        tip_of(&idle, "Delete current set…").as_deref(),
         Some("Show a saved layer set to delete it")
     );
     assert_eq!(
-        tip_of(&idle, "Layer Stack...").as_deref(),
+        tip_of(&idle, "Layer Stack…").as_deref(),
         Some("No PCB is open"),
         "the command's own reason"
     );
-    assert_eq!(tip_of(&idle, "Import...").as_deref(), Some(NOT_YET));
+    assert_eq!(tip_of(&idle, "Import…").as_deref(), Some(NOT_YET));
 }

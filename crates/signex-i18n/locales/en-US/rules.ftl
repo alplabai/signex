@@ -13,7 +13,7 @@ rules-view-table = Table
 rules-text-apply = Apply
 rules-text-discard = Discard
 rules-run-drc = Run DRC
-rules-drc-running = Checking...
+rules-drc-running = Checking…
 rules-remove = Remove
 
 # Cell values that are not typed text.

@@ -337,7 +337,7 @@ preferences-file-start-fresh = Start a fresh preferences file
 ## Rule Profiles
 preferences-profiles-title = Rule Profiles
 preferences-profiles-help = A profile is a named set of ERC rules. A new project starts with a copy of the default profile.
-preferences-profiles-reading = Reading the profile library...
+preferences-profiles-reading = Reading the profile library…
 # Heading of the profile list.
 preferences-profiles-list-heading = Profiles
 preferences-profiles-automatic-name = Automatic

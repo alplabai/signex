@@ -75,7 +75,7 @@ fn settings_opens_the_not_fitted_style_picker_and_close_brings_the_matrix_back()
         app.document_view.panel_ctx.tokens = theme_tokens(theme);
         let before = serde_json::to_value(data(&app)).expect("the project serialises");
 
-        let clicked = messages_on_click(app.view_variant_manager_tab(id), WINDOW, "Settings...");
+        let clicked = messages_on_click(app.view_variant_manager_tab(id), WINDOW, "Settings…");
         assert!(
             matches!(clicked.as_slice(), [msg] if is_manager_msg(msg, |msg| matches!(msg, VariantManagerMsg::SettingsOpened))),
             "{theme:?}: Settings... sends {clicked:?}"

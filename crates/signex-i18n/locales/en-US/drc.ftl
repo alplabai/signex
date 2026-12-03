@@ -3,7 +3,7 @@
 drc-run = Run DRC
 drc-heading = Design rule check
 drc-idle = Run DRC to check the board against its rules.
-drc-running = Checking the board...
+drc-running = Checking the board…
 drc-clean = No violations.
 drc-stale = The board changed after this check; run it again.
 drc-skipped =

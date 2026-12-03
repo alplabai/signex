@@ -4,7 +4,7 @@
 
 use super::*;
 
-const ROWS: [&str; 2] = ["Place/Design Block...", "Place/Import Graphics..."];
+const ROWS: [&str; 2] = ["Place/Design Block…", "Place/Import Graphics…"];
 
 #[test]
 fn the_file_rows_are_live_on_a_sheet_and_ask_for_the_file() {
