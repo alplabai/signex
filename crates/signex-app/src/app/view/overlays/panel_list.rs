@@ -865,8 +865,8 @@ mod tests {
             short_app.ui_state.window_size = (short.width, short.height);
             let scrolled = right_edge(&short_app, short);
             assert!(
-                (scrolled - tall).abs() < 0.5,
-                "{id:?}: content {scrolled} moves as the list scrolls (unscrolled {tall})"
+                scrolled <= tall - crate::kit::metrics::PANE_SCROLL_GUTTER,
+                "{id:?}: content {scrolled} runs under the bar (unscrolled {tall})"
             );
         }
     }
