@@ -8,13 +8,16 @@
 //!
 //! Wiring philosophy mirrors the footprint editor: items that map to
 //! existing primitives (Selection Filter pills, Shape tools) emit the
-//! real `SymbolEditorMsg`; items that need new primitives emit
-//! `SymbolActiveBarStub` so the action logs a "coming soon" warn and
-//! dismisses the menu cleanly.
+//! real `SymbolEditorMsg`. The Move, Select, Align and Text rows (#3482)
+//! each run the command the schematic editor's row runs, or show greyed
+//! with the reason (`unavailable`, `gated`); none is a live-looking dead
+//! click. Only the Filter "All" chip and the Snap rows still emit
+//! `ActiveBarStub`, which logs a "coming soon" line.
 
 use std::path::PathBuf;
 
 use signex_i18n::{I18n, MessageId, ids, t};
+use signex_library::Symbol;
 use signex_types::schematic::PinDirection;
 use signex_types::theme::ThemeId;
 use signex_widgets::active_bar_dropdown::{DropdownEntry, DropdownItem};
@@ -22,9 +25,34 @@ use signex_widgets::active_bar_dropdown::{DropdownEntry, DropdownItem};
 use crate::icons as ic;
 use crate::library::editor::symbol::canvas::SymbolTool;
 use crate::library::editor::symbol::state::{
-    SymActiveBarMenu, SymbolFilterKind, SymbolSelectionFilter,
+    PartView, SymActiveBarMenu, SymbolAlign, SymbolFilterKind, SymbolSelection,
+    SymbolSelectionFilter, selected_len,
 };
-use crate::library::messages::{LibraryMessage, PrimitiveEdit, SymbolEditorMsg, SymbolToolMsg};
+use crate::library::messages::{
+    LibraryMessage, PrimitiveEdit, SymbolEditorMsg, SymbolRotatePivotMsg, SymbolSelectionMsg,
+    SymbolToolMsg,
+};
+
+/// What the selection allows, for the rows that act on it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SelectionFacts {
+    /// Pins and graphics the selection names.
+    pub items: usize,
+    /// One pin or one graphic: the only selection Rotate turns.
+    pub rotatable: bool,
+}
+
+impl SelectionFacts {
+    pub fn of(sym: &Symbol, sel: &Option<SymbolSelection>, view: PartView) -> Self {
+        Self {
+            items: selected_len(sym, sel, view),
+            rotatable: matches!(
+                sel,
+                Some(SymbolSelection::Pin(_) | SymbolSelection::Graphic(_))
+            ),
+        }
+    }
+}
 
 /// Default type / spacing scales; equal to the old literals at the default size.
 const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
@@ -37,18 +65,38 @@ fn sym(path: PathBuf, msg: SymbolEditorMsg) -> LibraryMessage {
     }
 }
 
-/// "Coming soon" stub item with no icon.
-fn stub(label: &'static str, path: PathBuf) -> DropdownItem<LibraryMessage> {
-    DropdownItem::new(label, sym(path, SymbolEditorMsg::ActiveBarStub(label)))
+/// A row that runs `msg` while `enabled`, and otherwise shows greyed with
+/// `why` as its tooltip and no action.
+fn gated(
+    label: &'static str,
+    icon: iced::widget::svg::Handle,
+    msg: LibraryMessage,
+    enabled: bool,
+    why: MessageId,
+    i18n: &I18n,
+) -> DropdownEntry<LibraryMessage> {
+    let row = DropdownItem::new(label, msg).icon(icon);
+    DropdownEntry::Item(if enabled {
+        row
+    } else {
+        row.disabled(true).tooltip(t!(i18n, why).into_string())
+    })
 }
 
-/// Stub item with an icon for visual recognition.
-fn stub_with_icon(
+/// A row the symbol editor cannot run: greyed, with `why`, no action.
+fn unavailable(
     label: &'static str,
-    path: PathBuf,
-    icon: iced::widget::svg::Handle,
-) -> DropdownItem<LibraryMessage> {
-    DropdownItem::new(label, sym(path, SymbolEditorMsg::ActiveBarStub(label))).icon(icon)
+    icon: Option<iced::widget::svg::Handle>,
+    why: MessageId,
+    i18n: &I18n,
+) -> DropdownEntry<LibraryMessage> {
+    let row = DropdownItem::passive(label)
+        .disabled(true)
+        .tooltip(t!(i18n, why).into_string());
+    DropdownEntry::Item(match icon {
+        Some(icon) => row.icon(icon),
+        None => row,
+    })
 }
 
 /// A dropdown section header, shown in capitals like the board bar's
@@ -66,6 +114,7 @@ pub fn entries(
     selection_filter: SymbolSelectionFilter,
     active_tool: SymbolTool,
     pin_type: Option<PinDirection>,
+    facts: SelectionFacts,
     path: PathBuf,
     tid: ThemeId,
     i18n: &I18n,
@@ -73,9 +122,9 @@ pub fn entries(
     match menu {
         SymActiveBarMenu::Filter => filter_entries(selection_filter, path),
         SymActiveBarMenu::Snap => snap_entries(path),
-        SymActiveBarMenu::Place => place_entries(path, tid),
-        SymActiveBarMenu::Select => select_entries(path, tid),
-        SymActiveBarMenu::Align => align_entries(path, tid),
+        SymActiveBarMenu::Place => place_entries(path, tid, facts, i18n),
+        SymActiveBarMenu::Select => select_entries(path, tid, i18n),
+        SymActiveBarMenu::Align => align_entries(path, tid, facts, i18n),
         SymActiveBarMenu::Pin => pin_entries(active_tool, pin_type, path, i18n),
         SymActiveBarMenu::Text => text_entries(active_tool, path, tid),
         SymActiveBarMenu::Shapes => shapes_entries(active_tool, path, tid, i18n),
@@ -182,149 +231,191 @@ fn snap_entries(path: PathBuf) -> Vec<DropdownEntry<LibraryMessage>> {
     ]
 }
 
-fn place_entries(path: PathBuf, tid: ThemeId) -> Vec<DropdownEntry<LibraryMessage>> {
-    // #426 — a symbol has no separate move tool: dragging a pin or a
-    // graphic under the Select tool IS the move, exactly like the
-    // footprint editor (see `footprint::active_bar_dropdowns::
-    // place_entries`'s "no ratlines" comment) — a symbol has no
-    // ratsnest connectivity to preserve either, so Move arms Select
-    // directly rather than routing through `ActiveBarStub`. `Drag`
-    // stays a stub for now (Altium's Move/Drag split on whether
-    // connected wires stretch with the move — the schematic wiring
-    // side of that distinction isn't decided yet for SchLib).
+/// Move menu. A symbol has no separate move tool: dragging a pin or a
+/// graphic under the Select tool IS the move (as in the footprint editor),
+/// so Move and Move Selection arm Select. Drag differs from Move only by
+/// stretching wires, which a symbol has none of.
+fn place_entries(
+    path: PathBuf,
+    tid: ThemeId,
+    facts: SelectionFacts,
+    i18n: &I18n,
+) -> Vec<DropdownEntry<LibraryMessage>> {
+    let picked = facts.items > 0;
+    let select_tool = || sym(path.clone(), SymbolEditorMsg::SetTool(SymbolToolMsg::Select));
     vec![
-        DropdownEntry::Item(
-            DropdownItem::new(
-                "Move",
-                sym(
-                    path.clone(),
-                    SymbolEditorMsg::SetTool(SymbolToolMsg::Select),
-                ),
-            )
-            .icon(ic::icon_dd_move(tid)),
+        DropdownEntry::Item(DropdownItem::new("Move", select_tool()).icon(ic::icon_dd_move(tid))),
+        unavailable(
+            "Drag",
+            Some(ic::icon_dd_drag(tid)),
+            ids::EDITORS_SYMBOL_BAR_DRAG_IS_MOVE,
+            i18n,
         ),
-        DropdownEntry::Item(stub_with_icon("Drag", path.clone(), ic::icon_dd_drag(tid))),
         DropdownEntry::Separator,
-        DropdownEntry::Item(stub_with_icon(
+        gated(
             "Move Selection",
-            path.clone(),
             ic::icon_dd_move_sel(tid),
-        )),
-        DropdownEntry::Item(stub_with_icon(
+            select_tool(),
+            picked,
+            ids::EDITORS_SYMBOL_BAR_NEEDS_SELECTION,
+            i18n,
+        ),
+        gated(
             "Move Selection by X, Y…",
-            path.clone(),
             ic::icon_dd_move_xy(tid),
-        )),
-        DropdownEntry::Item(stub_with_icon(
+            sym(path.clone(), SymbolEditorMsg::MoveByOpen),
+            picked,
+            ids::EDITORS_SYMBOL_BAR_NEEDS_SELECTION,
+            i18n,
+        ),
+        // Counter-clockwise about the world origin, as Space on the canvas.
+        gated(
             "Rotate Selection",
-            path.clone(),
             ic::icon_dd_rotate(tid),
-        )),
-        DropdownEntry::Item(stub_with_icon(
+            sym(
+                path.clone(),
+                SymbolEditorMsg::RotateSelected {
+                    clockwise: false,
+                    pivot: SymbolRotatePivotMsg::WorldOrigin,
+                },
+            ),
+            facts.rotatable,
+            ids::EDITORS_SYMBOL_BAR_ROTATE_ONE,
+            i18n,
+        ),
+        gated(
             "Flip Selection",
-            path,
             ic::icon_dd_flip_x(tid),
-        )),
+            sym(path.clone(), SymbolEditorMsg::FlipSelected),
+            picked,
+            ids::EDITORS_SYMBOL_BAR_NEEDS_SELECTION,
+            i18n,
+        ),
     ]
 }
 
-fn select_entries(path: PathBuf, tid: ThemeId) -> Vec<DropdownEntry<LibraryMessage>> {
+/// Select menu. The schematic's box modes only re-arm its Select tool and
+/// its Lasso has no symbol canvas gesture, so those rows are greyed with the
+/// reason; All runs the same select-all as the keyboard.
+fn select_entries(path: PathBuf, tid: ThemeId, i18n: &I18n) -> Vec<DropdownEntry<LibraryMessage>> {
+    let missing = ids::EDITORS_SYMBOL_BAR_UNAVAILABLE;
+    let by_drag = ids::EDITORS_SYMBOL_BAR_BOX_BY_DRAG;
     vec![
-        DropdownEntry::Item(stub("Select overlapped", path.clone())),
-        DropdownEntry::Item(stub("Select next", path.clone())),
-        DropdownEntry::Item(stub_with_icon(
+        unavailable("Select overlapped", None, missing, i18n),
+        unavailable("Select next", None, missing, i18n),
+        unavailable(
             "Lasso Select",
-            path.clone(),
-            ic::icon_dd_select_lasso(tid),
-        )),
+            Some(ic::icon_dd_select_lasso(tid)),
+            missing,
+            i18n,
+        ),
         DropdownEntry::Separator,
-        DropdownEntry::Item(stub_with_icon(
+        unavailable(
             "Inside Area",
-            path.clone(),
-            ic::icon_dd_select_inside(tid),
-        )),
-        DropdownEntry::Item(stub_with_icon(
+            Some(ic::icon_dd_select_inside(tid)),
+            by_drag,
+            i18n,
+        ),
+        unavailable(
             "Outside Area",
-            path.clone(),
-            ic::icon_dd_select_outside(tid),
-        )),
-        DropdownEntry::Item(stub("Touching Rectangle", path.clone())),
-        DropdownEntry::Item(stub("Touching Line", path.clone())),
+            Some(ic::icon_dd_select_outside(tid)),
+            missing,
+            i18n,
+        ),
+        unavailable("Touching Rectangle", None, by_drag, i18n),
+        unavailable("Touching Line", None, missing, i18n),
         DropdownEntry::Separator,
-        DropdownEntry::Item(stub_with_icon(
-            "All",
-            path.clone(),
-            ic::icon_dd_select_all(tid),
-        )),
-        DropdownEntry::Separator,
-        DropdownEntry::Item(stub_with_icon(
-            "Toggle Selection",
-            path,
-            ic::icon_dd_select_toggle(tid),
-        )),
-    ]
-}
-
-fn align_entries(path: PathBuf, tid: ThemeId) -> Vec<DropdownEntry<LibraryMessage>> {
-    // Same Altium align/distribute set as the footprint editor —
-    // align/distribute is a graphics-agnostic operation.
-    vec![
-        DropdownEntry::Item(stub_with_icon(
-            "Align…",
-            path.clone(),
-            ic::icon_dd_align_menu(tid),
-        )),
-        DropdownEntry::Separator,
-        DropdownEntry::Item(stub_with_icon(
-            "Align Left",
-            path.clone(),
-            ic::icon_dd_align_left(tid),
-        )),
-        DropdownEntry::Item(stub_with_icon(
-            "Align Right",
-            path.clone(),
-            ic::icon_dd_align_right(tid),
-        )),
-        DropdownEntry::Item(stub_with_icon(
-            "Align Horizontal Centers",
-            path.clone(),
-            ic::icon_dd_align_hcenter(tid),
-        )),
-        DropdownEntry::Item(stub_with_icon(
-            "Distribute Horizontally",
-            path.clone(),
-            ic::icon_dd_dist_horiz(tid),
-        )),
-        DropdownEntry::Separator,
-        DropdownEntry::Item(stub_with_icon(
-            "Align Top",
-            path.clone(),
-            ic::icon_dd_align_top(tid),
-        )),
-        DropdownEntry::Item(stub_with_icon(
-            "Align Bottom",
-            path.clone(),
-            ic::icon_dd_align_bottom(tid),
-        )),
-        DropdownEntry::Item(stub_with_icon(
-            "Align Vertical Centers",
-            path.clone(),
-            ic::icon_dd_align_vcenter(tid),
-        )),
-        DropdownEntry::Item(stub_with_icon(
-            "Distribute Vertically",
-            path.clone(),
-            ic::icon_dd_dist_vert(tid),
-        )),
-        DropdownEntry::Separator,
-        // #426 — real implementation: snaps every pin/graphic named by
-        // the current selection onto the symbol canvas's snap grid.
         DropdownEntry::Item(
             DropdownItem::new(
-                "Align To Grid",
-                sym(path, SymbolEditorMsg::AlignSelectedToGrid),
+                "All",
+                sym(path, SymbolEditorMsg::Select(SymbolSelectionMsg::All)),
             )
-            .icon(ic::icon_dd_align_grid(tid)),
+            .icon(ic::icon_dd_select_all(tid)),
+        ),
+        DropdownEntry::Separator,
+        unavailable(
+            "Toggle Selection",
+            Some(ic::icon_dd_select_toggle(tid)),
+            missing,
+            i18n,
+        ),
+    ]
+}
+
+/// Align menu: each row runs the schematic's align or distribute on the
+/// symbol's pins and graphics (`state::align_selected`), one undo step.
+fn align_entries(
+    path: PathBuf,
+    tid: ThemeId,
+    facts: SelectionFacts,
+    i18n: &I18n,
+) -> Vec<DropdownEntry<LibraryMessage>> {
+    let row = |label: &'static str, icon, op: SymbolAlign| {
+        let (why, enough) = if op.min_items() > 2 {
+            (ids::EDITORS_SYMBOL_BAR_NEEDS_THREE, facts.items >= 3)
+        } else {
+            (ids::EDITORS_SYMBOL_BAR_NEEDS_TWO, facts.items >= 2)
+        };
+        gated(
+            label,
+            icon,
+            sym(path.clone(), SymbolEditorMsg::AlignSelected(op)),
+            enough,
+            why,
+            i18n,
+        )
+    };
+    vec![
+        unavailable(
+            "Align…",
+            Some(ic::icon_dd_align_menu(tid)),
+            ids::EDITORS_SYMBOL_BAR_UNAVAILABLE,
+            i18n,
+        ),
+        DropdownEntry::Separator,
+        row("Align Left", ic::icon_dd_align_left(tid), SymbolAlign::Left),
+        row(
+            "Align Right",
+            ic::icon_dd_align_right(tid),
+            SymbolAlign::Right,
+        ),
+        row(
+            "Align Horizontal Centers",
+            ic::icon_dd_align_hcenter(tid),
+            SymbolAlign::HorizontalCenters,
+        ),
+        row(
+            "Distribute Horizontally",
+            ic::icon_dd_dist_horiz(tid),
+            SymbolAlign::DistributeHorizontally,
+        ),
+        DropdownEntry::Separator,
+        row("Align Top", ic::icon_dd_align_top(tid), SymbolAlign::Top),
+        row(
+            "Align Bottom",
+            ic::icon_dd_align_bottom(tid),
+            SymbolAlign::Bottom,
+        ),
+        row(
+            "Align Vertical Centers",
+            ic::icon_dd_align_vcenter(tid),
+            SymbolAlign::VerticalCenters,
+        ),
+        row(
+            "Distribute Vertically",
+            ic::icon_dd_dist_vert(tid),
+            SymbolAlign::DistributeVertically,
+        ),
+        DropdownEntry::Separator,
+        // #426 — snaps every pin/graphic named by the selection onto the
+        // symbol canvas's snap grid.
+        gated(
+            "Align To Grid",
+            ic::icon_dd_align_grid(tid),
+            sym(path.clone(), SymbolEditorMsg::AlignSelectedToGrid),
+            facts.items > 0,
+            ids::EDITORS_SYMBOL_BAR_NEEDS_SELECTION,
+            i18n,
         ),
     ]
 }
@@ -390,11 +481,15 @@ fn text_entries(
             .icon(ic::icon_dd_text_string(tid))
             .checked(active_tool == SymbolTool::PlaceText),
         ),
-        DropdownEntry::Item(stub_with_icon(
-            "Text Frame",
-            path,
-            ic::icon_dd_text_frame(tid),
-        )),
+        // The schematic's Text Frame arms its Text tool too (a bounded text
+        // box is not placeable there yet), so here it arms the text tool.
+        DropdownEntry::Item(
+            DropdownItem::new(
+                "Text Frame",
+                sym(path, SymbolEditorMsg::SetTool(SymbolToolMsg::PlaceText)),
+            )
+            .icon(ic::icon_dd_text_frame(tid)),
+        ),
     ]
 }
 
@@ -477,6 +572,9 @@ fn shapes_entries(
 }
 
 #[cfg(test)]
+mod row_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use signex_i18n::menu_ids;
@@ -513,7 +611,12 @@ mod tests {
     /// decision recorded on `place_entries`'s doc comment.
     #[test]
     fn place_move_row_arms_select_tool() {
-        let entries = place_entries(PathBuf::from("t.snxsym"), ThemeId::GraphiteLight);
+        let entries = place_entries(
+            PathBuf::from("t.snxsym"),
+            ThemeId::GraphiteLight,
+            SelectionFacts::default(),
+            &I18n::en_us(),
+        );
         assert!(matches!(
             item_msg(&entries, "Move"),
             SymbolEditorMsg::SetTool(SymbolToolMsg::Select)
@@ -525,7 +628,16 @@ mod tests {
     /// `AlignSelectedToGrid` snap.
     #[test]
     fn align_to_grid_row_snaps_selection() {
-        let entries = align_entries(PathBuf::from("t.snxsym"), ThemeId::GraphiteLight);
+        let facts = SelectionFacts {
+            items: 1,
+            rotatable: true,
+        };
+        let entries = align_entries(
+            PathBuf::from("t.snxsym"),
+            ThemeId::GraphiteLight,
+            facts,
+            &I18n::en_us(),
+        );
         assert!(matches!(
             item_msg(&entries, "Align To Grid"),
             SymbolEditorMsg::AlignSelectedToGrid

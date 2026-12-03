@@ -212,7 +212,9 @@ fn symbol_edit(msg: &SymbolEditorMsg) -> Option<(&'static str, EditFamily, bool)
         M::RotateSelected { .. } => ("rotate_selection", EditFamily::Other, true),
         M::FlipSelected => ("mirror_x", EditFamily::Other, true),
         M::MoveBy(MoveByEvent::Confirmed) => ("move_selection", EditFamily::Move, true),
-        M::AlignSelectedToGrid => ("move_selection", EditFamily::Move, true),
+        M::AlignSelectedToGrid | M::AlignSelected(_) => {
+            ("move_selection", EditFamily::Move, true)
+        }
         M::DragCommit => ("move_selection", EditFamily::Move, true),
         M::MoveAll { .. } => ("move_selection", EditFamily::Move, false),
         M::SetPinNumber { .. } | M::SetPinName { .. } => {

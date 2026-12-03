@@ -575,6 +575,14 @@ define_ids! {
     EDITORS_PIN_TABLE_LENGTH_REFUSED = "editors-pin-table-length-refused";
     // library-dialog-polish
     EDITORS_SYMBOL_BAR_PIN_TYPE = "editors-symbol-bar-pin-type";
+    // symbol editor Active Bar: why a row is greyed (#3482)
+    EDITORS_SYMBOL_BAR_NEEDS_SELECTION = "editors-symbol-bar-needs-selection";
+    EDITORS_SYMBOL_BAR_NEEDS_TWO = "editors-symbol-bar-needs-two";
+    EDITORS_SYMBOL_BAR_NEEDS_THREE = "editors-symbol-bar-needs-three";
+    EDITORS_SYMBOL_BAR_ROTATE_ONE = "editors-symbol-bar-rotate-one";
+    EDITORS_SYMBOL_BAR_DRAG_IS_MOVE = "editors-symbol-bar-drag-is-move";
+    EDITORS_SYMBOL_BAR_BOX_BY_DRAG = "editors-symbol-bar-box-by-drag";
+    EDITORS_SYMBOL_BAR_UNAVAILABLE = "editors-symbol-bar-unavailable";
     // symbol commands (#2817, #2838)
     EDITORS_SYMBOL_FILE_NOT_OPEN = "editors-symbol-file-not-open";
     EDITORS_SYMBOL_NOT_OPEN = "editors-symbol-not-open";

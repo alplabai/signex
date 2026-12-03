@@ -170,6 +170,11 @@ pub enum SymbolEditorMsg {
     /// #426.
     AlignSelectedToGrid,
 
+    /// Active-bar Align ▸ a row (#3482): line the selection up or spread it
+    /// as the schematic editor's row does, as one undo step; none when
+    /// nothing moves.
+    AlignSelected(crate::library::editor::symbol::state::SymbolAlign),
+
     /// Properties pane — overwrite the pin number string at index.
     SetPinNumber { idx: usize, number: String },
 
