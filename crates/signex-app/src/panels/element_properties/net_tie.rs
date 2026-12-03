@@ -75,7 +75,9 @@ pub(super) fn push_net_tie_rows<'a>(
         ]
         .align_y(iced::Alignment::Center),
     )
-    .padding(crate::kit::inset::vertical(2.0))
+    .padding(crate::kit::inset::vertical(
+        crate::kit::metrics::PROPERTY_ROW_PAD_Y,
+    ))
     .width(Length::Fill)
     .boxed();
     let c = c.push(switch_row).push(caption);
