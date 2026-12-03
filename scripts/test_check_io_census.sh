@@ -302,17 +302,23 @@ put "$t" "$LIB" 'fn f() {
     std::fs::read("a");
 }'
 expect hits_with_suppression 1 "$t" --hits
-# --hits-all (the edit rule's base run) fails the same way, and on a
-# helpers.txt that does not match.
+# --hits-all and --base-run (the --no-growth base run) fail the same way,
+# but not on a helpers.txt that does not match.
 expect hits_all_with_suppression 1 "$t" --hits-all
+expect base_run_with_suppression 1 "$t" --base-run
 t="$(tree hits_all_with_bad_shell_own)"
 put "$t" "$LIB" 'fn f() {}'
 printf '%s\n' "$APP/keymap" > "$t/scripts/io-census/shell-own.txt"
 expect hits_all_with_bad_shell_own 1 "$t" --hits-all
+expect base_run_with_bad_shell_own 1 "$t" --base-run
 t="$(tree hits_all_with_stale_helpers)"
-put "$t" "$LIB" 'fn f() {}'
+put "$t" "$LIB" 'fn f() { std::fs::read("a"); }'
 printf '%s\n' 'ambiguous gone' > "$t/scripts/io-census/helpers.txt"
 expect hits_all_with_stale_helpers 0 "$t" --hits-all
+expect base_run_with_stale_helpers 0 "$t" --base-run
+# --base-run prints the totals and the watched lines.
+said base_run_with_stale_helpers 'T demo file 1'
+said base_run_with_stale_helpers $'W\tcrates/demo/src/lib.rs\t1\tfile'
 
 # ---- core-scope files in the real shell-own list stay counted (ADR-0006
 # boundary test): each gets one fs call in a copy of the list's tree.
@@ -479,6 +485,25 @@ put "$t" crates/signex-io-fs/src/lib.rs 'fn read() { std::fs::read("a"); }'
 put "$t" crates/demo/Cargo.toml '[dependencies]
 signex-io-fs = { path = "../signex-io-fs" }'
 expect io_crate_private_fn 0 "$t"
+# ..but a pub wrapper of it is: every pub fn of an adapter crate is an IO
+# function for callers in other crates, whatever its body.
+t="$(tree io_crate_pub_wrapper)"
+put "$t" "$LIB" 'fn f() { signex_io_fs::go(); }'
+put "$t" crates/signex-io-fs/src/lib.rs 'fn raw() { std::fs::read("a"); }
+pub fn go() { raw(); }'
+put "$t" crates/demo/Cargo.toml '[dependencies]
+signex-io-fs = { path = "../signex-io-fs" }'
+expect io_crate_pub_wrapper 1 "$t"
+said io_crate_pub_wrapper 'demo helper (listed 0, found 1)'
+# A trait method of an adapter crate counts the same way.
+t="$(tree io_crate_trait_method)"
+put "$t" "$LIB" 'fn f(s: &signex_io_fs::Store) { signex_io_fs::Store::load(s); }'
+put "$t" crates/signex-io-fs/src/lib.rs 'pub struct Store;
+impl Port for Store { fn load(&self) {} }'
+put "$t" crates/demo/Cargo.toml '[dependencies]
+signex-io-fs = { path = "../signex-io-fs" }'
+expect io_crate_trait_method 1 "$t"
+said io_crate_trait_method 'demo helper (listed 0, found 1)'
 # Slack a shrink left in the baseline is no room for new calls: the base
 # (PR1 merged) dropped one of two guessed `resolve` calls without lowering
 # `demo helper 2`; PR2 adds a new caller and fails, naming it.
@@ -526,7 +551,7 @@ put "$t" "$LIB" 'fn f() {
     std::fs::read("a");
 }'
 expect no_growth_base_run_fails 2 "$t" --no-growth HEAD
-said no_growth_base_run_fails 'the census could not count HEAD'
+said no_growth_base_run_fails "the census could not run on HEAD's tree"
 said no_growth_base_run_fails '    IO census: FAIL — an ast-grep-ignore comment would hide'
 # A change to the shell-own list against the base is shown for review.
 t="$(repo no_growth_shell_own_changed)"

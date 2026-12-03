@@ -139,9 +139,11 @@ every module declared in such a file. Code behind the `test-support`,
 only dev-dependencies enable those features, so it never ships. Comments
 never count. Direct IO inside the `crates/signex-io-*` crates is left out
 (ADR-0006 puts core-scope IO there), and so are calls made inside them, so
-moving a site into one lowers a total. Their `pub` IO functions are still IO
-functions for the caller rule: a call of one from another crate that
-depends on it is a `helper` hit, because only `perform` and the
+moving a site into one lowers a total. Every `pub` fn and trait method of
+such a crate is an IO function for the caller rule, whatever its body (a
+`pub` wrapper of a private IO fn included; its private fns are not): a call
+of one from another crate that depends on it is a `helper` hit, because only
+`perform` and the
 configurators are meant to reach an adapter. Exempting the configurators
 (the desktop and CLI `main`, ADR-0006 H6) is a follow-up, not done yet. The paths in
 `scripts/io-census/shell-own.txt` are left out; each carries a `what:`,
@@ -199,8 +201,9 @@ many such calls that function holds.
   watches its start line only: its argument is the work that runs there.
   Guessed (`helper?`) hits are summed with the certain ones for growth and
   not watched (see "Guessed tier" above).
-  The base's watched lines come from `--hits-all` on the base tree, which
-  runs the shell-own and suppression checks but not the helpers.txt
+  The base's watched lines come from the one base run, `--base-run` on the
+  base tree (it prints the base totals for the cap and the watched lines, as
+  `--hits-all` alone does), which runs the shell-own and suppression checks but not the helpers.txt
   comparison: helpers.txt follows the rules, and a change to the rules must
   not stop the base run. For a certain line, an added line is a move,
   not an edit, only when it pairs 1:1 with a removed line of the same text
@@ -260,6 +263,15 @@ bash scripts/check_io_census.sh --generate
 
 After the census lands this is never needed: a PR that adds IO fails.
 
+**A tightened check against an offending base.** The `--no-growth` base run
+uses this change's script, so it runs this change's shell-own and
+suppression checks on the base tree. A PR that tightens one of those checks
+while it fixes the offender on trunk (a suppression comment, a shell-own
+path that no longer exists) therefore stops with exit 2: the base still
+holds the offender and fails the new check. Recover by splitting it: land
+the fix to the offending code first, with the old check, then the stricter
+check on a base that passes it.
+
 **Stale totals.** Two PRs that each lower the same total both write the same
 baseline line; git merges the identical edit cleanly, and the tree then holds
 fewer sites than the line (each PR removed one). The gate fails only on
@@ -268,7 +280,7 @@ notice, not a failure, and the merge queue does not eject the second PR. The
 next PR that runs `--generate` (or a scheduled one) lowers the line. The
 slack is no room for new calls: with `--no-growth`, each total is also
 capped at the lower of the base's baseline line and the total the census
-finds on the base's tree (`--totals`, run there with this change's rules),
+finds on the base's tree (`--base-run`, with this change's rules),
 so a PR that adds a call where an earlier PR left slack fails, with the
 function named. Each queued PR's base is its own merge-group base, so two
 PRs that each lower a total still pass.
@@ -282,8 +294,11 @@ differs, and a local run should use the same version.
 `lint · repo gates` runs the census with `--no-growth` against the base and
 its controls, plus a smoke run of `--no-growth HEAD` on the real tree with a
 comment line appended to one crate file in a scratch worktree, so the base
-run (`git archive`, `--hits-all`) and the edit rule run on the real tree on
-every PR, including one whose base has no census yet. The three `check · <os>` jobs run the plain census as well, as
+run (`git archive`, `--base-run`) and the edit rule run on the real tree on
+every PR, including one whose base has no census yet. Once the census is on
+trunk the main step always takes the base path and the smoke step can go.
+With a base that has the census, a `--no-growth` run is two census runs:
+the head and one base run. The three `check · <os>` jobs run the plain census as well, as
 ADR-0006 decides. ast-grep reads source text whatever the `cfg`, so one run
 already sees the code of every OS. A run takes about 16-18 s on a 10-core
 Mac; most of it is the scans of every fn and call that the caller rule needs.

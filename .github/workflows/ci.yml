@@ -858,8 +858,9 @@ jobs:
 
       # Smoke run of the --no-growth path on the real tree: a scratch worktree
       # of HEAD with one comment line appended, so the base run (git archive,
-      # --hits-all) and the edit rule always run here, also when the base has
-      # no census yet.
+      # --base-run) and the edit rule always run here, also when the base has
+      # no census yet. Drop this step once the census is on trunk: the step
+      # above then always takes the base path.
       - name: IO census, --no-growth smoke run
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
         shell: bash
