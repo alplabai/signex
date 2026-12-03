@@ -96,11 +96,13 @@ fn a_docked_panel_and_the_same_panel_detached_share_their_insets() {
 
         let docked_body = body(&docked);
         assert!(!docked_body.is_empty(), "{id:?}: the docked body has text");
-        for line in docked_body {
-            let twin = body(&detached)
-                .into_iter()
-                .find(|t| t.text == line.text)
-                .unwrap_or_else(|| panic!("{id:?}: {:?} missing detached", line.text));
+        // Twins are matched in order: the same text can appear twice (the
+        // level chips' zero counts), and the first match would pair the
+        // second one with the wrong chip.
+        let detached_body = body(&detached);
+        assert_eq!(detached_body.len(), docked_body.len(), "{id:?}");
+        for (line, twin) in docked_body.into_iter().zip(detached_body) {
+            assert_eq!(twin.text, line.text, "{id:?}: the same line in both");
             assert!(
                 (twin.bounds.x - line.bounds.x).abs() < 0.5
                     && (twin.bounds.y - line.bounds.y).abs() < 0.5

@@ -344,20 +344,10 @@ fn toolbar<'a>(ctx: &'a PanelContext, visible: &[&DiagnosticEntry]) -> Element<'
             })
             .boxed()
     };
-    let line = resolve(&ctx.tokens).line_strong;
-    let rule = container(Space::new())
-        .width(Length::Fixed(crate::styles::HAIRLINE))
-        .height(Length::Fixed(TS.body * crate::styles::LINE_HEIGHT))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(line)),
-            ..container::Style::default()
-        });
-    // One row. The two dropdowns share what the chips and the filter leave
-    // and the row is clipped to the content width, so a narrow panel never
-    // pushes a control into the scroller's room.
-    let controls = row![
-        level_chips(ctx, visible),
-        rule,
+    // Two fixed rows, at every width (nothing wraps by the width): the level
+    // chips, then the two dropdowns and the filter, which share the row.
+    // The chips alone fill a narrow pane, so the rest cannot share their line.
+    let selectors = row![
         dropdown(MessagesChoice::Source(view.source), sources),
         dropdown(MessagesChoice::Document(view.document.clone()), documents),
         filter_field(ctx),
@@ -365,11 +355,15 @@ fn toolbar<'a>(ctx: &'a PanelContext, visible: &[&DiagnosticEntry]) -> Element<'
     .spacing(SP.s)
     .align_y(iced::Alignment::Center)
     .width(Length::Fill);
-    container(controls)
-        .padding([SP.s, SP.m])
-        .width(Length::Fill)
-        .clip(true)
-        .boxed()
+    container(
+        column![level_chips(ctx, visible), selectors]
+            .spacing(SP.s)
+            .width(Length::Fill),
+    )
+    .padding([SP.s, SP.m])
+    .width(Length::Fill)
+    .clip(true)
+    .boxed()
 }
 
 /// Width of a column whose longest value is `chars` long at `size`.
