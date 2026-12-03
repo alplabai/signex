@@ -543,12 +543,14 @@ put "$t" "$LIB" 'mod theme;
 pub fn resolve(p: u32) { std::fs::read("a"); }
 fn heading() { resolve(2); }'
 expect guessed_line_edit_passes 0 "$t" --no-growth HEAD
-# A guessed call cannot stand in for a removed call of another IO fn: x drops
-# `io_fn()` and a new y calls the shared `resolve`; the helper total is equal.
-t="$(tree guessed_swaps_certain)"
+# The documented limit (io-census.md, "Guessed tier", until #3484): guessed
+# calls are not watched, so x dropping `io_fn()` while a new y calls the
+# shared `resolve` passes under an equal helper total.
+t="$(tree guessed_swap_limit)"
 put "$t" "$LIB" 'mod theme;
 pub fn resolve(p: u32) { std::fs::read("a"); }
 pub fn io_fn() { std::fs::read("b"); }
+fn w() { resolve(0); }
 fn x() {
     io_fn();
 }'
@@ -557,33 +559,13 @@ commit_base "$t"
 put "$t" "$LIB" 'mod theme;
 pub fn resolve(p: u32) { std::fs::read("a"); }
 pub fn io_fn() { std::fs::read("b"); }
+fn w() { resolve(0); }
 fn x() {
 }
 fn y(p: u32) {
     resolve(p);
 }'
-expect guessed_swaps_certain 1 "$t" --no-growth HEAD
-said guessed_swaps_certain 'give the callee a unique name'
-# A guessed call moved to a new fn in another hunk does not pair either.
-t="$(tree guessed_moved_to_new_fn)"
-put "$t" "$LIB" 'mod theme;
-pub fn resolve(p: u32) { std::fs::read("a"); }
-fn heading() {
-    resolve(1);
-}
-fn keep() {}'
-put "$t" crates/demo/src/theme.rs 'pub fn resolve(x: u32) -> u32 { x }'
-commit_base "$t"
-put "$t" "$LIB" 'mod theme;
-pub fn resolve(p: u32) { std::fs::read("a"); }
-fn heading() {
-}
-fn keep() {}
-fn b(user_path: u32) {
-    resolve(user_path);
-}'
-expect guessed_moved_to_new_fn 1 "$t" --no-growth HEAD
-said guessed_moved_to_new_fn 'give the callee a unique name'
+expect guessed_swap_limit 0 "$t" --no-growth HEAD
 # The edit rule watches a multi-line call's every line.
 t="$(pair_repo multi_line_call_edited 'fn f(temp: &str) {
     let x = 1;
@@ -643,20 +625,6 @@ said closure_arg_path_edited 'src/lib.rs:3  file'
 t="$(pair_repo closure_arg_body_edited "$FS_MAP")"
 put "$t" "$LIB" "${FS_MAP/r + 1/r + 2}"
 expect closure_arg_body_edited 0 "$t" --no-growth HEAD
-# Importing a shared IO name fails.
-t="$(pair_repo import_swap 'mod a { pub fn resolve() { std::fs::read("a"); } }
-mod b { pub fn resolve() {} }
-fn x() {
-    a::resolve();
-}')"
-put "$t" "$LIB" 'use crate::a::resolve;
-mod a { pub fn resolve() { std::fs::read("a"); } }
-mod b { pub fn resolve() {} }
-fn x() {
-    resolve();
-}'
-expect import_swap 1 "$t" --no-growth HEAD
-said import_swap 'importing a shared IO name'
 # Only added lines are checked: a guessed call that git shows unchanged
 # while braces move around it passes (the reviewer's rule, so refactors stay
 # free).
@@ -705,51 +673,11 @@ commit_base "$t"
 put "$t" "$LIB" 'mod theme;
 mod other;
 pub fn resolve(p: u32) { std::fs::read("a"); }'
-# (with a glob of the parent module, which defines shared IO names: fails)
-put "$t" crates/demo/src/other.rs 'use super::*;
-pub fn keep() {}
-fn heading() {
-    resolve(1);
-}'
-expect guessed_fn_moved_file 1 "$t" --no-growth HEAD
-said guessed_fn_moved_file 'glob of super'
 put "$t" crates/demo/src/other.rs 'pub fn keep() {}
 fn heading() {
     resolve(1);
 }'
-expect guessed_fn_moved_file_plain 0 "$t" --no-growth HEAD
-# Grouped, aliased, multi-line and glob imports of a shared IO name fail.
-IMPORT_BASE='mod a {
-    pub fn resolve() { std::fs::read("a"); }
-    pub fn other() {}
-}
-mod b { pub fn resolve() {} }
-fn x() {
-    a::resolve();
-}'
-t="$(pair_repo import_grouped_alias "$IMPORT_BASE")"
-put "$t" "$LIB" "use crate::a::{resolve as r, other};
-$IMPORT_BASE"
-expect import_grouped_alias 1 "$t" --no-growth HEAD
-said import_grouped_alias 'importing a shared IO name'
-t="$(pair_repo import_multi_line "$IMPORT_BASE")"
-put "$t" "$LIB" "use crate::a::{
-    other,
-    resolve,
-};
-$IMPORT_BASE"
-expect import_multi_line 1 "$t" --no-growth HEAD
-said import_multi_line 'src/lib.rs:1  resolve'
-t="$(pair_repo import_glob "$IMPORT_BASE")"
-put "$t" "$LIB" "use crate::a::*;
-$IMPORT_BASE"
-expect import_glob 1 "$t" --no-growth HEAD
-said import_glob 'glob of a, which defines'
-# An import of other names passes.
-t="$(pair_repo import_other_item "$IMPORT_BASE")"
-put "$t" "$LIB" "use crate::a::other;
-$IMPORT_BASE"
-expect import_other_item 0 "$t" --no-growth HEAD
+expect guessed_fn_moved_file 0 "$t" --no-growth HEAD
 # The base run skips the helpers.txt comparison: a rules change that alters
 # the shared names (here, a base helpers.txt from other rules) does not stop
 # --no-growth.

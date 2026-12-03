@@ -82,10 +82,18 @@ inside that type. Guessed (`helper?`): a bare call of a free one, and a path
 call through bare `super`/`crate`; these over-count (a call of the other fn
 counts too). Both tiers count in the crate's `helper` total, so a guessed call
 that becomes certain (the other fn renamed) is no growth. The tier decides
-only how the edit rule treats a line (see Rules): a certain line moves behind
-a port, an added guessed call needs a removed one to stand for (see Rules), so
-editing one (`resolve(1)` to `resolve(2)` in UI code) is not blocked, and
-growth messages for the helper total send nobody to a port. A
+only whether the edit rule watches a line (see Rules): a certain line moves
+behind a port, a guessed one is not watched, and growth messages for the
+helper total send nobody to a port.
+
+**Guessed tier** (*decided 2026-12-03*, Hakan). Guessed calls count for growth
+only. Nine review rounds tried to pair them on the diff (per fn, on moved
+lines, with an import check); each round found a new way around, because a
+text census cannot resolve which fn a shared name means. So the limit is
+documented, not patched: a change may add a guessed call while it removes
+another helper call in the same crate, and the total stays equal. #3484 closes
+it by giving each IO function a workspace-unique name, which empties the
+guessed tier; then every helper call is certain and watched. A
 method call on any other receiver
 (`x.get()`, `.collect()`) is not counted: the receiver's type is not in the
 text, and counting every such call added about 15,000 lines that measure
@@ -160,22 +168,7 @@ many such calls that function holds.
   `path` but not the closure body). A `thread` hit (a spawn or runtime call)
   watches its start line only: its argument is the work that runs there.
   Guessed (`helper?`) hits are summed with the certain ones for growth and
-  checked on added lines only (refactors stay free: a line the diff does not
-  touch is never checked). An added line holding a guessed call passes when
-  it pairs 1:1 as an unchanged moved line (same text, indentation only) with
-  a removed line that held a guessed call, or when a removed line in the same
-  fn held a guessed call of the same name (1:1). So `resolve(1)` to
-  `resolve(2)`, renaming a fn, and moving a fn to another file pass, while a
-  guessed call added to another fn fails with "give the callee a unique name
-  or call it through its type": a guessed call cannot take the place of a
-  removed call of another IO function under an equal total. A one-line fn
-  that holds a guessed call changes that line when renamed, so it counts as
-  edited. A `use` declaration the change adds or edits fails with
-  "importing a shared IO name" when it imports one: every item of a grouped
-  list, aliases included (`use crate::a::{resolve as r, other};`), on every
-  line of a multi-line list; a glob `use path::*;` fails when the module it
-  names defines a shared IO name, and a glob of `self`, `super` or `crate`
-  fails when its crate defines any (import the items explicitly).
+  not watched (see "Guessed tier" above).
   The base's watched lines come from `--hits-all` on the base tree, which
   runs the shell-own and suppression checks but not the helpers.txt
   comparison: helpers.txt follows the rules, and a change to the rules must
