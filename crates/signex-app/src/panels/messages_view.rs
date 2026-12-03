@@ -567,14 +567,8 @@ pub fn view_messages<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
                     caps(ids::PANELS_MESSAGES_COLUMN_CLASS),
                     Length::Fixed(class_w)
                 ),
-                cell(
-                    caps(ids::PANELS_MESSAGES_COLUMN_DOCUMENT),
-                    document_w
-                ),
-                cell(
-                    caps(ids::PANELS_MESSAGES_COLUMN_SOURCE),
-                    source_w
-                ),
+                cell(caps(ids::PANELS_MESSAGES_COLUMN_DOCUMENT), document_w),
+                cell(caps(ids::PANELS_MESSAGES_COLUMN_SOURCE), source_w),
                 cell(caps(ids::PANELS_MESSAGES_COLUMN_MESSAGE), message_w),
                 cell(
                     caps(ids::PANELS_MESSAGES_COLUMN_TIME),
@@ -612,10 +606,7 @@ pub fn view_messages<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
                         level_pill(tokens, i18n, entry.level),
                         Length::Fixed(class_w)
                     ),
-                    cell(
-                        document_text(i18n, entry, ink3, ink4),
-                        document_w,
-                    ),
+                    cell(document_text(i18n, entry, ink3, ink4), document_w,),
                     cell(
                         text(t!(i18n, MessageSource::of_code(&entry.code).id()))
                             .size(TS.body)
