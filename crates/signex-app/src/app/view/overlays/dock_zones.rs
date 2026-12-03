@@ -229,6 +229,17 @@ fn top_left<'a>(content: Element<'a, Message>) -> Element<'a, Message> {
         .boxed()
 }
 
+/// `content` in the middle of its zone: the pane-drop halves keep their
+/// centred label.
+pub(super) fn centred<'a>(content: Element<'a, Message>) -> Element<'a, Message> {
+    container(content)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .align_x(iced::alignment::Horizontal::Center)
+        .align_y(iced::alignment::Vertical::Center)
+        .boxed()
+}
+
 /// A window-sized layer with each card sized to and placed at its bounds.
 pub(super) fn window_layer<'a>(
     cards: impl IntoIterator<Item = (Element<'a, Message>, Rectangle)>,
