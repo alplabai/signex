@@ -52,7 +52,17 @@ pub(super) fn bar_of(app: &Signex) -> Vec<ActiveBarItem<Message>> {
         app.interaction_state.pcb_bar_menu,
         &app.ui_state.pcb_bar_last_tools,
         app.main_window_board_tool(),
+        &app.extensions,
     )
+}
+
+/// The bar with no extension installed.
+fn community_items(
+    tid: ThemeId,
+    i18n: &I18n,
+    last: &PcbBarLastTools,
+) -> Vec<ActiveBarItem<Message>> {
+    pcb_bar_items(tid, i18n, None, last, None, &Default::default())
 }
 
 /// Clicks the button that runs `command` on `app`'s bar.
@@ -73,7 +83,7 @@ fn angle(app: &Signex) -> f32 {
 #[test]
 fn the_pcb_bar_buttons_run_board_sketch_and_view_rotate() {
     let tid = ThemeId::GraphiteDark;
-    let items = pcb_bar_items(tid, &I18n::en_us(), None, &PcbBarLastTools::default(), None);
+    let items = community_items(tid, &I18n::en_us(), &PcbBarLastTools::default());
     let sketch = button_for(&items, "board_sketch");
     let rotate = button_for(&items, "view_rotate");
     assert!(runs(sketch, "board_sketch") && sketch.enabled);
@@ -92,11 +102,11 @@ fn the_pcb_bar_buttons_run_board_sketch_and_view_rotate() {
 fn the_board_tool_buttons_are_drawn_with_svg_glyphs() {
     let tid = ThemeId::GraphiteLight;
     let i18n = I18n::en_us();
-    let first = pcb_bar_items(tid, &i18n, None, &PcbBarLastTools::default(), None);
+    let first = community_items(tid, &i18n, &PcbBarLastTools::default());
     let mut last = PcbBarLastTools::default();
     assert!(last.remember(PcbBarGroup::ViaPad, "place_board_pad"));
     assert!(last.remember(PcbBarGroup::CopperAreas, "place_board_keepout"));
-    let used = pcb_bar_items(tid, &i18n, None, &last, None);
+    let used = community_items(tid, &i18n, &last);
     let cases = [
         (&first, "place_board_via", ic::icon_pcb_via(tid)),
         (&first, "place_board_dimension", ic::icon_pcb_dimension(tid)),
@@ -124,7 +134,7 @@ fn the_board_tool_buttons_are_drawn_with_svg_glyphs() {
 #[test]
 fn the_pcb_bar_button_is_named_and_drawn_as_board_sketch() {
     let tid = ThemeId::GraphiteDark;
-    let items = pcb_bar_items(tid, &I18n::en_us(), None, &PcbBarLastTools::default(), None);
+    let items = community_items(tid, &I18n::en_us(), &PcbBarLastTools::default());
     let button = button_for(&items, "board_sketch");
     assert!(
         button.tooltip.starts_with("Board Sketch"),
@@ -146,12 +156,10 @@ fn the_pcb_bar_button_is_named_and_drawn_as_board_sketch() {
 /// #2505 no button is greyed as not on boards yet.
 #[test]
 fn the_pcb_bar_has_the_group_layout_and_greys_what_boards_cannot_do() {
-    let items = pcb_bar_items(
+    let items = community_items(
         ThemeId::GraphiteDark,
         &I18n::en_us(),
-        None,
         &PcbBarLastTools::default(),
-        None,
     );
     let all = buttons(&items);
     assert_eq!(all.len(), 13);
@@ -239,13 +247,7 @@ fn the_pcb_bar_has_the_group_layout_and_greys_what_boards_cannot_do() {
 fn the_bar_greys_the_place_menus_board_tools() {
     let app = board_app();
     let i18n = I18n::en_us();
-    let items = pcb_bar_items(
-        ThemeId::GraphiteDark,
-        &i18n,
-        None,
-        &PcbBarLastTools::default(),
-        None,
-    );
+    let items = community_items(ThemeId::GraphiteDark, &i18n, &PcbBarLastTools::default());
     let mut greyed: Vec<String> = buttons(&items)
         .into_iter()
         .filter(|button| !button.enabled)

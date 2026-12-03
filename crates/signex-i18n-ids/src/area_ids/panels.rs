@@ -54,6 +54,7 @@ define_ids! {
     PANELS_STATUS_BAR_VARIANT_COMPARE = "panels-status-bar-variant-compare";
     PANELS_STATUS_BAR_VARIANT_MANAGE = "panels-status-bar-variant-manage";
     PANELS_STATUS_BAR_VARIANT_FITTED = "panels-status-bar-variant-fitted";
+    PANELS_STATUS_BAR_VARIANT_FITTED_CAPTION = "panels-status-bar-variant-fitted-caption";
     PANELS_GRID_SNAP_TITLE = "panels-grid-snap-title";
     PANELS_GRID_SNAP_PITCH = "panels-grid-snap-pitch";
     PANELS_GRID_SNAP_PITCH_VALUE = "panels-grid-snap-pitch-value";
@@ -438,6 +439,10 @@ define_ids! {
     PANELS_NP_BECOMES_RULES = "panels-np-becomes-rules";
     PANELS_NP_DISPLAY = "panels-np-display";
     PANELS_NP_SHOW_ON_FLAG = "panels-np-show-on-flag";
+    PANELS_DIRECTIVE_DISPLAY_BOX = "panels-directive-display-box";
+    PANELS_DIRECTIVE_DISPLAY_BOX_GLYPH = "panels-directive-display-box-glyph";
+    PANELS_DIRECTIVE_DISPLAY_TAG = "panels-directive-display-tag";
+    PANELS_DIRECTIVE_DISPLAY_GLYPH = "panels-directive-display-glyph";
     PANELS_NP_FLAG_CLASS = "panels-np-flag-class";
     PANELS_NP_FLAG_NO_CLASS = "panels-np-flag-no-class";
     PANELS_NP_FLAG_HIDDEN = "panels-np-flag-hidden";

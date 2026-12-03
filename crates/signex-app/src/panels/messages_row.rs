@@ -8,6 +8,7 @@ use chrono::{DateTime, TimeZone, Utc};
 use signex_i18n::{MessageId, command_ids, ids};
 
 use crate::diagnostics::{DiagnosticEntry, MessageLink};
+use crate::panels::PanelMsg;
 
 /// The short Source name of a Messages row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -106,14 +107,60 @@ impl MessageSource {
 /// The log target of the line that reports bare pin touches on open.
 pub(crate) const PIN_JUNCTIONS_TARGET: &str = "signex::pin_junctions";
 
-/// The link a Messages row offers, with its catalog label: the row's own
-/// [`MessageLink`], which names the document it acts on.
-pub(crate) fn row_action(entry: &DiagnosticEntry) -> Option<(MessageLink, MessageId)> {
-    let link = entry.link.clone()?;
-    let label = match &link {
-        MessageLink::RepairPinJunctions(_) => command_ids::CMD_MENU_REPAIR_PIN_JUNCTIONS,
-    };
-    Some((link, label))
+/// What a missing-font notice's action does (#3401), on the sheet the notice
+/// names and for the family it is about.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MissingFontAction {
+    /// Locate font files...: the Add font file... picker of the sheet's
+    /// project; the file picked is copied in and listed.
+    Locate,
+    /// Replace with another font...: every text of the sheet that asks for
+    /// the family asks for `with` instead, as one undo step.
+    Replace { with: String },
+    /// Show texts: the sheet's texts that ask for the family are selected.
+    ShowTexts,
+}
+
+/// One action a Messages row offers, in the order it shows them.
+#[derive(Debug, Clone)]
+pub(crate) enum RowAction {
+    /// A link button: what it sends and its catalog label.
+    Button(PanelMsg, MessageId),
+    /// Replace with another font...: a list of fonts; picking one replaces
+    /// `family` on `document`.
+    ReplaceFont { document: PathBuf, family: String },
+}
+
+/// The actions a Messages row offers, from the row's own [`MessageLink`],
+/// which names the document they act on: Repair Pin Junctions, or a missing
+/// font's Locate font files..., Replace with another font... and Show texts
+/// (mockup row 205).
+pub(crate) fn row_actions(entry: &DiagnosticEntry) -> Vec<RowAction> {
+    match entry.link.clone() {
+        None => Vec::new(),
+        Some(link @ MessageLink::RepairPinJunctions(_)) => vec![RowAction::Button(
+            PanelMsg::MessageLinkPressed(link),
+            command_ids::CMD_MENU_REPAIR_PIN_JUNCTIONS,
+        )],
+        Some(MessageLink::MissingFont { document, family }) => {
+            let acted = |action| PanelMsg::MissingFontActed {
+                document: document.clone(),
+                family: family.clone(),
+                action,
+            };
+            vec![
+                RowAction::Button(acted(MissingFontAction::Locate), ids::PROJECT_FONTS_LOCATE),
+                RowAction::ReplaceFont {
+                    document: document.clone(),
+                    family: family.clone(),
+                },
+                RowAction::Button(
+                    acted(MissingFontAction::ShowTexts),
+                    ids::PROJECT_FONTS_SHOW_TEXTS,
+                ),
+            ]
+        }
+    }
 }
 
 /// What a row's Document cell shows: the file name of the sheet it names.
@@ -229,12 +276,59 @@ mod tests {
             object: None,
         };
         let linked = entry(Some(MessageLink::RepairPinJunctions(path.clone())));
-        let (link, label) = row_action(&linked).expect("a link");
-        assert_eq!(link, MessageLink::RepairPinJunctions(path));
-        assert_eq!(label, command_ids::CMD_MENU_REPAIR_PIN_JUNCTIONS);
+        let actions = row_actions(&linked);
+        let [RowAction::Button(PanelMsg::MessageLinkPressed(link), label)] = actions.as_slice()
+        else {
+            panic!("one link button: {actions:?}");
+        };
+        assert_eq!(*link, MessageLink::RepairPinJunctions(path));
+        assert_eq!(*label, command_ids::CMD_MENU_REPAIR_PIN_JUNCTIONS);
         let id = crate::keymap::AppCommandId::new("repair_pin_junctions").expect("a catalog id");
         assert!(crate::app::command::bridge::is_dispatchable(&id));
-        assert!(row_action(&entry(None)).is_none());
+        assert!(row_actions(&entry(None)).is_empty());
+    }
+
+    /// #3401 (mockup row 205): a missing font's notice offers Locate font
+    /// files..., Replace with another font... and Show texts, in that order,
+    /// each on the sheet and family it names.
+    #[test]
+    fn a_missing_font_notice_offers_locate_replace_and_show_texts() {
+        let path = std::path::PathBuf::from("/w/power.snxsch");
+        let entry = DiagnosticEntry {
+            id: 1,
+            level: crate::diagnostics::DiagnosticLevel::Warning,
+            code: diagnostic_code_from_target("signex::fonts"),
+            message: "Font 'Carrier Sans' is not installed".to_string(),
+            at: Utc::now(),
+            link: Some(MessageLink::MissingFont {
+                document: path.clone(),
+                family: "Carrier Sans".into(),
+            }),
+            document: None,
+            object: None,
+        };
+        let actions = row_actions(&entry);
+        let [
+            RowAction::Button(locate, locate_label),
+            RowAction::ReplaceFont { document, family },
+            RowAction::Button(show, show_label),
+        ] = actions.as_slice()
+        else {
+            panic!("Locate, Replace and Show texts: {actions:?}");
+        };
+        assert_eq!(*locate_label, ids::PROJECT_FONTS_LOCATE);
+        assert_eq!(*show_label, ids::PROJECT_FONTS_SHOW_TEXTS);
+        assert_eq!((document, family.as_str()), (&path, "Carrier Sans"));
+        let acted = |msg: &PanelMsg| match msg {
+            PanelMsg::MissingFontActed {
+                document,
+                family,
+                action,
+            } if *document == path && family == "Carrier Sans" => Some(action.clone()),
+            _ => None,
+        };
+        assert_eq!(acted(locate), Some(MissingFontAction::Locate));
+        assert_eq!(acted(show), Some(MissingFontAction::ShowTexts));
     }
 
     #[test]

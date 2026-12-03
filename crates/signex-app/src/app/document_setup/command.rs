@@ -242,7 +242,7 @@ fn strip_sheet_extension(name: &str) -> &str {
 
 /// `<dir>/Sheet<n>.snxsch` with the first `n` that `listed` (lower-case
 /// file names) does not name and `dir` does not hold. Blocking: reads `dir`.
-fn free_sheet_path(dir: &Path, listed: &[String]) -> PathBuf {
+pub(super) fn free_sheet_path(dir: &Path, listed: &[String]) -> PathBuf {
     (1..=9999)
         .map(|n| format!("Sheet{n}.snxsch"))
         .find(|file| !listed.contains(&file.to_lowercase()) && !dir.join(file).exists())

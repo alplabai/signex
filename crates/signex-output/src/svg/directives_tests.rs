@@ -1,6 +1,8 @@
 //! #2656: directives on the SVG page, and so on PDF pages and in print.
 
-use signex_types::schematic::{BlanketPour, NetRules, directive_flag};
+use signex_types::schematic::{
+    BlanketPour, DirectiveDisplay, NetRules, directive_flag, directive_flag_line_origin,
+};
 use uuid::Uuid;
 
 use super::*;
@@ -26,6 +28,7 @@ fn blanket(class: Option<&str>) -> SchDirective {
         pour: BlanketPour::Normal,
         include_edge_nets: false,
         board_pour: None,
+        display: Default::default(),
     }
 }
 
@@ -49,6 +52,7 @@ fn net_parameters() -> SchDirective {
             ..Default::default()
         },
         show_on_flag: true,
+        display: Default::default(),
     }
 }
 
@@ -172,6 +176,7 @@ fn diff_pair() -> SchDirective {
         uuid: Uuid::from_u128(4),
         position: Point::new(80.0, 80.0),
         class: Some("USB_90R".into()),
+        display: Default::default(),
     }
 }
 
@@ -207,12 +212,86 @@ fn a_compile_mask_prints_dotted_with_no_flag_when_its_option_is_on() {
     );
 }
 
+/// #3397: a pair in Box prints the canvas's coupled-pair glyph, with no
+/// box and no text, its class included.
 #[test]
-fn a_diff_pair_prints_its_two_strokes_and_its_flag_when_its_option_is_on() {
-    let out = drawn(&sheet(vec![diff_pair()]), &masks_and_pairs_on());
-    assert_eq!(texts(&out), [("Diff Pair · USB_90R", "F4")]);
-    // The two strokes, the stem and the flag box.
-    assert_eq!(strokes(&out), 7);
+fn a_diff_pair_prints_its_coupled_pair_glyph_when_its_option_is_on() {
+    let pair = diff_pair();
+    let out = drawn(&sheet(vec![pair.clone()]), &masks_and_pairs_on());
+    assert!(texts(&out).is_empty(), "{out:?}");
+    let glyph = directive_drawing(&pair, None, 1.0);
+    assert_eq!(strokes(&out), glyph.strokes.len());
+    assert!(glyph.plates.is_empty());
+}
+
+/// #3397: each Display style prints what the canvas draws: a Tag's pill
+/// filled with the paper under its glyph and name, a Glyph only square.
+#[test]
+fn a_tag_prints_a_paper_filled_pill_and_glyph_only_a_square() {
+    let palette = SchematicPalette::classic();
+    let mut tag = net_parameters();
+    tag.set_display(DirectiveDisplay::Tag);
+    let out = drawn(&sheet(vec![tag]), &PdfOptions::default());
+    assert_eq!(texts(&out), [("POWER_IN", "F3")]);
+    let fills: Vec<_> = (out.iter())
+        .filter_map(|e| match e {
+            SvgElement::Path { style, .. } => style.fill_rgb,
+            _ => None,
+        })
+        .collect();
+    assert_eq!(fills, [palette.paper], "one pill, filled with the paper");
+
+    let mut glyph = net_parameters();
+    glyph.set_display(DirectiveDisplay::Glyph);
+    let out = drawn(&sheet(vec![glyph]), &PdfOptions::default());
+    assert!(texts(&out).is_empty());
+    let filled = |e: &SvgElement| match e {
+        SvgElement::Path { style, .. } => style.fill_rgb.is_some(),
+        _ => false,
+    };
+    assert!(out.iter().any(filled), "the square");
+}
+
+/// A stem's junction dot (DECISIONS 2026-11-21) prints over a Glyph only
+/// square on it: the page draws the directives before the dots.
+#[test]
+fn a_stem_dot_prints_over_the_plate_on_it() {
+    let mut glyph = net_parameters();
+    glyph.set_display(DirectiveDisplay::Glyph);
+    let mut s = sheet(vec![glyph]);
+    s.junctions.push(signex_types::schematic::Junction {
+        position: Point::new(100.0, 100.0),
+        ..Default::default()
+    });
+    let snapshot = crate::SheetSnapshot {
+        path: std::path::PathBuf::from("test.snxsch"),
+        schematic: s,
+        sheet_name: "Sheet1".to_string(),
+        sheet_number: 1,
+        sheet_count: 1,
+        placement: Default::default(),
+    };
+    let opts = PdfOptions::default();
+    let palette = opts.palette;
+    let (w_mm, h_mm) = opts.page_size.dimensions_mm(opts.orientation);
+    let page =
+        crate::svg::SvgRenderContext::from_sheet(&snapshot, &opts, w_mm, h_mm, 72.0 / 25.4, None);
+    let out = page.elements;
+    let plate = (out.iter())
+        .position(|e| {
+            matches!(e, SvgElement::Path { style, .. }
+                if style.fill_rgb == Some(palette.paper)
+                    && style.stroke_rgb == Some(palette.no_connect))
+        })
+        .expect("the square");
+    let dot = (out.iter())
+        .position(|e| {
+            matches!(e, SvgElement::Path { commands, style }
+                if style.fill_rgb == Some(palette.junction)
+                    && commands.iter().any(|c| matches!(c, SvgPathCommand::CubicTo(..))))
+        })
+        .expect("the dot");
+    assert!(dot > plate, "the dot is drawn after the plate");
 }
 
 /// Each of the two options shows only its own kind.

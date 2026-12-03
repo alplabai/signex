@@ -22,6 +22,7 @@ pub(super) const QUERY: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "document_info",
+        path_keys: super::path_keys::DOCUMENT_INFO,
         category: "file",
         label: command_ids::CMD_DOCUMENT_INFO,
         menu_label: None,
@@ -33,6 +34,7 @@ pub(super) const QUERY: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "list_documents",
+        path_keys: super::path_keys::DOCUMENT_LIST,
         category: "file",
         label: command_ids::CMD_LIST_DOCUMENTS,
         menu_label: None,
@@ -44,6 +46,7 @@ pub(super) const QUERY: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "read_document",
+        path_keys: super::path_keys::READ_DOCUMENT,
         category: "file",
         label: command_ids::CMD_READ_DOCUMENT,
         menu_label: None,
@@ -143,6 +146,7 @@ pub(super) const QUERY: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "resolve",
+        path_keys: super::path_keys::RESOLVE,
         category: "file",
         label: command_ids::CMD_RESOLVE,
         menu_label: None,
@@ -167,6 +171,7 @@ pub(super) const QUERY: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "apply_edits",
+        path_keys: super::path_keys::SHEETS,
         category: "edit",
         label: command_ids::CMD_APPLY_EDITS,
         menu_label: None,

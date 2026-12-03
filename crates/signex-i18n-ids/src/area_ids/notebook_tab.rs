@@ -19,6 +19,9 @@ define_ids! {
     NOTEBOOK_TAB_BLOCK_NOTE = "notebook-tab-block-note";
     NOTEBOOK_TAB_BLOCK_ISSUE = "notebook-tab-block-issue";
     NOTEBOOK_TAB_BLOCK_DECISION = "notebook-tab-block-decision";
+    NOTEBOOK_TAB_BLOCK_BUG = "notebook-tab-block-bug";
+    NOTEBOOK_TAB_BLOCK_HAZARD = "notebook-tab-block-hazard";
+    NOTEBOOK_TAB_BLOCK_WARNING = "notebook-tab-block-warning";
     NOTEBOOK_TAB_EXPORT_PDF = "notebook-tab-export-pdf";
     NOTEBOOK_TAB_EXPORT_PDF_TIP = "notebook-tab-export-pdf-tip";
     NOTEBOOK_TAB_SAVE = "notebook-tab-save";
@@ -66,6 +69,7 @@ define_ids! {
     NOTEBOOK_TAB_STATUS_FAILED = "notebook-tab-status-failed";
     NOTEBOOK_TAB_STATUS_REFERENCES = "notebook-tab-status-references";
     NOTEBOOK_TAB_STATUS_BLOCKS = "notebook-tab-status-blocks";
+    NOTEBOOK_TAB_STATUS_OPEN_HAZARDS = "notebook-tab-status-open-hazards";
     NOTEBOOK_TAB_STATUS_UNSAVED = "notebook-tab-status-unsaved";
     NOTEBOOK_TAB_STATUS_SAVED = "notebook-tab-status-saved";
     NOTEBOOK_TAB_STATUS_SAVED_AT = "notebook-tab-status-saved-at";

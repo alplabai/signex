@@ -30,7 +30,7 @@ pub struct BoardEngine {
     /// Undo groups by timeline position, for steps made with
     /// [`Self::execute_grouped`]: undone and redone with the sheet steps of
     /// the same group (#2366).
-    groups: BTreeMap<usize, UndoGroupId>,
+    pub(super) groups: BTreeMap<usize, UndoGroupId>,
     /// Who made each step and what it touched, by timeline position (#3067,
     /// `pcb/provenance.rs`).
     pub(super) stamps: BTreeMap<usize, super::provenance::BoardStepStamp>,

@@ -56,8 +56,8 @@ pub enum SceneBucket {
     Circles,
     Arcs,
     Polygons,
-    /// Polygons composited above the stroke buckets; PCB pads are its
-    /// producer. Maps to `Scene::top_polygons`.
+    /// Polygons composited above the stroke buckets: PCB pads, and a
+    /// schematic directive's Tag or Glyph plate. Maps to `Scene::top_polygons`.
     TopPolygons,
     /// Mixed-kind drawings in file paint order, at the very back (before
     /// `Polygons`) so they stay under every circuit element. Maps to
@@ -105,8 +105,9 @@ pub const GPU_SCENE_DRAW_ORDER: &[SceneBucket] = &[
 /// and pins that run into it. Until #645 this replay drew Polygons fourth —
 /// after Lines, Circles and Arcs — and a body fill hid the wire beneath it,
 /// the opposite of what the GPU would show once #199 mounts the schematic.
-/// [`SceneBucket::TopPolygons`] holds its place in that order but is always
-/// empty here — only the PCB emits it.
+/// [`SceneBucket::TopPolygons`] holds its place in that order; on the
+/// schematic it carries a directive's Tag pill or Glyph-only square, which
+/// covers the wire it sits on (#3397).
 ///
 /// Added by #645. Before that this sequence was hardcoded in the replay with
 /// no const and no test, so the module doc above held only for the PCB: the

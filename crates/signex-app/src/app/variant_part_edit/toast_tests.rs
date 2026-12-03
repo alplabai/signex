@@ -61,7 +61,7 @@ fn an_applied_alternate_shows_a_toast_whose_undo_takes_it_back() {
         shown[0].text.render_en_us(),
         "R5 uses ERJ-3EKF3162V in Lite."
     );
-    assert!(app.toast_undo_is_live(&shown[0].undo));
+    assert!(app.toast_undo_is_live(shown[0].undo.as_ref()));
 
     press_undo(&mut app, &shown[0]);
     assert!(toasts(&app).is_empty(), "the toast closes with its Undo");
@@ -86,8 +86,11 @@ fn a_value_toast_undoes_only_while_its_step_is_the_newest() {
     let shown = toasts(&app);
     assert_eq!(shown.len(), 2, "the newer toast stacks under the older");
     let second = shown[1].clone();
-    assert!(!app.toast_undo_is_live(&first.undo), "no longer the newest");
-    assert!(app.toast_undo_is_live(&second.undo));
+    assert!(
+        !app.toast_undo_is_live(first.undo.as_ref()),
+        "no longer the newest"
+    );
+    assert!(app.toast_undo_is_live(second.undo.as_ref()));
 
     press_undo(&mut app, &first);
     assert_eq!(lite(&app, VALUE_PARAMETER).as_deref(), Some("49.9k"));

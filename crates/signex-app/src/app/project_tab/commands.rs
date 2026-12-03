@@ -223,7 +223,8 @@ pub(crate) fn project_set_annotate_undo(app: &mut Signex, args: &CommandArgs) ->
 }
 
 /// `project_set_annotate_numbering {document, value?}` (#1292):
-/// `continuous`, `page_hundreds` or `page_thousands`; none is continuous.
+/// `continuous`, `page_hundreds`, `page_thousands` or `sheet_prefix`
+/// (#3458); none is continuous.
 pub(crate) fn project_set_annotate_numbering(app: &mut Signex, args: &CommandArgs) -> Ran {
     let scheme = match text(args, "value") {
         None => NumberingScheme::Continuous,
@@ -231,7 +232,7 @@ pub(crate) fn project_set_annotate_numbering(app: &mut Signex, args: &CommandArg
             Some(scheme) => scheme,
             None => {
                 return refused(
-                    "`value` is continuous, page_hundreds or page_thousands; leave it out for continuous",
+                    "`value` is continuous, page_hundreds, page_thousands or sheet_prefix; leave it out for continuous",
                 );
             }
         },

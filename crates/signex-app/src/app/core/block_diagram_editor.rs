@@ -3,11 +3,14 @@
 //! diagram is picked by. Pure data and pure rules; the reads and writes run
 //! in `app::block_diagram`, off the update thread. What the tab shows of a
 //! diagram is its view state, kept with the GUI side in `app::block_diagram`.
+//! Each step carries who made it (#3067, `docs/PROVENANCE.md`).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
+use std::sync::Arc;
 
-use signex_types::block_diagram::{BlockDiagram, ReadBlockDiagram, SNXBLK_VERSION};
+use signex_engine::{AppliedStep, ObjectChanges, Stamped, StepMark, StepProvenance};
+use signex_types::block_diagram::{BlockDiagram, BlockPort, ReadBlockDiagram, SNXBLK_VERSION};
 use signex_types::document_id::DocumentId;
 use uuid::Uuid;
 
@@ -44,10 +47,11 @@ pub struct BlockDiagramEditor {
     pub token: String,
     /// The diagram as the file holds it; `None` for a diagram never saved.
     pub saved: Option<BlockDiagram>,
-    /// Earlier states, the newest last.
-    pub undo: Vec<BlockDiagram>,
-    /// States undone, the newest last.
-    pub redo: Vec<BlockDiagram>,
+    /// Earlier states, the newest last, each with the stamp of the step
+    /// that left it.
+    pub undo: Vec<Stamped<BlockDiagram>>,
+    /// States undone, the newest last, with their steps' stamps.
+    pub redo: Vec<Stamped<BlockDiagram>>,
 }
 
 impl BlockDiagramEditor {
@@ -92,10 +96,10 @@ impl BlockDiagramEditor {
     /// take it too, so the diagram stays clean and no step brings the old
     /// id back. The next save writes it.
     pub fn reassign_id(&mut self, id: DocumentId) {
+        let steps = self.undo.iter_mut().chain(self.redo.iter_mut());
         let states = std::iter::once(&mut self.diagram)
             .chain(self.saved.as_mut())
-            .chain(self.undo.iter_mut())
-            .chain(self.redo.iter_mut());
+            .chain(steps.map(|step| &mut step.state));
         for state in states {
             state.id = id;
         }
@@ -104,26 +108,92 @@ impl BlockDiagramEditor {
     /// Keep `before` as an undo step, at most `depth` of them, and drop the
     /// redo steps.
     pub fn record(&mut self, before: BlockDiagram, depth: usize) {
-        self.undo.push(before);
+        self.undo.push(Stamped::recorded_now(before));
         let extra = self.undo.len().saturating_sub(depth.max(1));
         self.undo.drain(..extra);
         self.redo.clear();
     }
 
-    /// One undo (or redo) step; `false` with none to take. The tab's view
-    /// prunes what the step took away (`BlockDiagramViewState::prune`).
+    /// Whether there is an undo (or redo) step to take.
+    pub fn can_step(&self, undo: bool) -> bool {
+        if undo {
+            !self.undo.is_empty()
+        } else {
+            !self.redo.is_empty()
+        }
+    }
+
+    /// One undo (or redo) step; `false` with none to take. The step's stamp
+    /// moves with it (a redo re-dates it). The tab's view prunes what the
+    /// step took away (`BlockDiagramViewState::prune`).
     pub fn step(&mut self, undo: bool) -> bool {
         let (from, to) = if undo {
             (&mut self.undo, &mut self.redo)
         } else {
             (&mut self.redo, &mut self.undo)
         };
-        let Some(state) = from.pop() else {
+        let Some(target) = from.pop() else {
             return false;
         };
-        to.push(std::mem::replace(&mut self.diagram, state));
+        let stamp = target.stamp.carried_now(undo);
+        let current = std::mem::replace(&mut self.diagram, target.state);
+        to.push(Stamped::new(current, stamp));
         true
     }
+
+    /// Give `provenance` to every step, on either stack, recorded after
+    /// `mark` that has none yet. Returns how many took it.
+    pub fn stamp_steps_after(&mut self, mark: StepMark, provenance: &Arc<StepProvenance>) -> usize {
+        (self.undo.iter_mut().chain(self.redo.iter_mut()))
+            .map(|step| step.stamp.stamp_after(mark, provenance))
+            .filter(|took| *took)
+            .count()
+    }
+
+    /// The applied steps whose last application left a revision after
+    /// `since`, oldest first, each with the groups, blocks, ports and
+    /// connections it added, changed and removed (by id).
+    pub fn applied_steps_since(&self, since: u64) -> Vec<AppliedStep> {
+        signex_engine::applied_steps_in(&self.undo, since, |step, next| {
+            let after = next.map_or(&self.diagram, |next| &next.state);
+            diagram_changes(&step.state, after)
+        })
+    }
+}
+
+/// What differs between two states of a diagram. A port added or removed
+/// also changes its block, whose port list it is in.
+fn diagram_changes(before: &BlockDiagram, after: &BlockDiagram) -> ObjectChanges {
+    use signex_engine::diff_by_key;
+    let mut changes = ObjectChanges::default();
+    diff_by_key(
+        "group",
+        &before.groups,
+        &after.groups,
+        |g| g.id,
+        &mut changes,
+    );
+    diff_by_key(
+        "block",
+        &before.blocks,
+        &after.blocks,
+        |b| b.id,
+        &mut changes,
+    );
+    let (ports_before, ports_after) = (ports(before), ports(after));
+    diff_by_key("port", &ports_before, &ports_after, |p| p.id, &mut changes);
+    let links = (&before.connections, &after.connections);
+    diff_by_key("connection", links.0, links.1, |c| c.id, &mut changes);
+    changes
+}
+
+/// Every port of `diagram`, block by block.
+fn ports(diagram: &BlockDiagram) -> Vec<&BlockPort> {
+    diagram
+        .blocks
+        .iter()
+        .flat_map(|block| &block.ports)
+        .collect()
 }
 
 /// Whether `diagram` still has `item`.

@@ -13,6 +13,7 @@ pub fn build_renderer_snapshot(
     let mut junctions = Vec::with_capacity(snapshot.junctions.len());
     let mut arcs = Vec::new();
     let mut polygons = Vec::new();
+    let mut top_polygons = Vec::new();
     let mut labels = Vec::new();
     let mut reference_value_texts = Vec::new();
     let mut parameter_texts = Vec::new();
@@ -156,15 +157,6 @@ pub fn build_renderer_snapshot(
             });
         }
     }
-    directives::push_lines(
-        snapshot,
-        transform,
-        colors,
-        bounds,
-        focus_set,
-        &mut wires,
-        &mut wire_line_styles,
-    );
     harness::push(
         snapshot,
         transform,
@@ -177,14 +169,21 @@ pub fn build_renderer_snapshot(
             texts: &mut labels,
         },
     );
-    directives::push_flag_texts(
+    // A pair's Tag names its half from the net it sits on (#3397): the map
+    // is computed once per revision in update, never here.
+    directives::push(
         snapshot,
         transform,
         colors,
         bounds,
         focus_set,
-        document_family,
-        &mut parameter_texts,
+        overrides.directive_nets,
+        directives::DirectiveOut {
+            wires: &mut wires,
+            line_styles: &mut wire_line_styles,
+            top_polygons: &mut top_polygons,
+            texts: &mut parameter_texts,
+        },
     );
 
     // A dot takes the colour most of its wires share, else its own rule.
@@ -211,6 +210,8 @@ pub fn build_renderer_snapshot(
             )),
         });
     }
+    // A stem's dot stays on top of a Tag or Glyph plate.
+    directives::push_dots_over_plates(&junctions, &mut top_polygons);
 
     for symbol in &snapshot.symbols {
         let (primitives, bbox) = symbol::symbol_geometry(snapshot, symbol, &overrides.defaults);
@@ -555,6 +556,7 @@ pub fn build_renderer_snapshot(
         junctions,
         arcs,
         polygons,
+        top_polygons,
         labels,
         pin_texts,
         reference_value_texts,

@@ -44,6 +44,8 @@ struct OpenOverlays {
     /// The Smart Paste dialog (mockup row 155).
     smart_paste_open: bool,
     variant_part_edit_open: bool,
+    /// The Font list's Add installed font... picker (#3401 Q13).
+    installed_font_picker_open: bool,
     /// The rich note editor, painted in the `TextEdit` slot (#3248).
     rich_note_editor_open: bool,
     kbd_shortcuts_open: bool,
@@ -106,6 +108,9 @@ struct OpenOverlays {
     close_library_confirm_open: bool,
     /// "Delete Symbol?" (mockup row 137): the active symbol editor's warning.
     symbol_delete_open: bool,
+    /// "Delete group X?" (mockup row 107) up in the Length Matching tab
+    /// in front.
+    length_group_delete_confirm_open: bool,
     /// `None` while no library-recovery dialog is open. `RecoveryDialog`
     /// (`crate::library::recovery`) itself carries a `PathBuf` (and, for
     /// the broken-binding case, a `String`/`Uuid`), so it can't be

@@ -97,4 +97,9 @@ define_ids! {
     BOM_TEMPLATE_SAVE_TITLE = "bom-template-save-title";
     BOM_TEMPLATE_NOT_LOADED = "bom-template-not-loaded";
     BOM_TEMPLATE_NOT_SAVED = "bom-template-not-saved";
+    BOM_SECTION_PRICES = "bom-section-prices";
+    BOM_BOARDS = "bom-boards";
+    BOM_BOARDS_PRICES = "bom-boards-prices";
+    BOM_PRICES_NOTE = "bom-prices-note";
+    BOM_BOARDS_NOT_KEPT = "bom-boards-not-kept";
 }

@@ -265,7 +265,7 @@ fn issue142_move_repairs_drifted_bbox_corners() {
 /// with that number got the SAME `sketch_entity_id` — and then a
 /// Pads-mode delete of pad A ran the delete mirror over pad B's centre,
 /// B's `PadAttr::owned` ledger and B's whole outline. B stayed in
-/// `state.pads` looking healthy while the bake, which resolves copper
+/// `content.pads` looking healthy while the bake, which resolves copper
 /// from the sketch, silently dropped its copper from the export.
 #[test]
 fn issue142_duplicate_pad_numbers_do_not_alias_one_centre() {

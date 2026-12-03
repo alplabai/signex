@@ -298,6 +298,7 @@ fn a_project_sheet_with_a_blanket_board_pour_writes_1_8_with_refs_only() {
         pour: BlanketPour::Normal,
         include_edge_nets: false,
         board_pour: Some(BlanketBoardPour::of_net("GND")),
+        display: Default::default(),
     });
     let table = table_of(&sheet);
     let text = SnxSchematic::new(sheet.clone())
@@ -317,4 +318,31 @@ fn a_project_sheet_with_a_blanket_board_pour_writes_1_8_with_refs_only() {
         .write_string_as(project(&table))
         .unwrap();
     assert_eq!(again, text, "byte for byte");
+}
+
+/// #3397: a project sheet with a directive Display other than Box writes
+/// `snxsch/1.10` with refs only, names its holder, and reads back waiting for
+/// its bodies as a 1.6 sheet does.
+#[test]
+fn a_project_sheet_with_a_directive_display_writes_1_10_with_refs_only() {
+    use crate::schematic::{DirectiveDisplay, Point, SchDirective};
+    let (mut sheet, key) = sheet_with_part();
+    sheet.directives.push(SchDirective::DiffPair {
+        uuid: uuid::Uuid::from_u128(0x22),
+        position: Point::new(5.08, 5.08),
+        class: None,
+        display: DirectiveDisplay::Tag,
+    });
+    let table = table_of(&sheet);
+    let text = SnxSchematic::new(sheet.clone())
+        .write_string_as(project(&table))
+        .unwrap();
+    assert!(text.starts_with("format = \"snxsch/1.10\""), "{text}");
+    assert!(text.contains("body_table = \"Proj.snxprj\""), "{text}");
+    assert!(text.contains(&format!("body_ref = \"{key}\"")), "{text}");
+    let read = SnxSchematic::parse(&text).unwrap();
+    assert!(!read.is_from_newer_minor(), "1.10 is this build's own");
+    assert!(read.sheet.unknown.bodies_pending);
+    assert_eq!(read.sheet.directives, sheet.directives);
+    assert_eq!(read.write_string().unwrap(), text, "unhydrated, unchanged");
 }

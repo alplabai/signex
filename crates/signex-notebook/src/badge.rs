@@ -1,26 +1,30 @@
-//! Notebook badges (mockup row 197): a badge on each part or net the
-//! notebook writes about, with how many blocks name it, coloured by the
-//! worst status among them. The same blocks are the hover card of a badge
-//! and Properties ▸ Design notes.
+//! Notebook badges (mockup rows 165 and 197): the blocks the notebook
+//! writes about each part or net, with their worst status. The sheet draws
+//! one flag per kind among them ([`Badge::flags`], Caner 2026-12-02); the
+//! same blocks are the hover card of a flag and Properties ▸ Design notes.
 
 use crate::annotation::{Annotation, AnnotationKind, Status};
 use crate::date::IsoDate;
 use crate::reference::Reference;
 use crate::{BlockId, Record, Verdict};
 
-/// A badge's colour key, mildest first; a badge takes the worst of its
-/// blocks.
+/// A status key, mildest first: a set of blocks takes the worst of them.
+/// A flag on the sheet takes the key of its kind's blocks; the hover
+/// card's status line takes the key of all the part's blocks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BadgeTone {
-    /// Notes and calculations only (blue).
+    /// Nothing open and no measurement passing or failing.
     Notes,
-    /// Every measurement passes (green).
+    /// Every measurement passes.
     Pass,
-    /// An issue is open (amber).
+    /// An issue, bug or warning is open.
     OpenIssue,
-    /// A measurement fails (red).
+    /// A measurement fails.
     Failing,
+    /// A hazard is open: worst, as it is a risk to people or equipment
+    /// (#3398).
+    Hazard,
 }
 
 /// What a badge sits on.
@@ -126,7 +130,12 @@ impl BlockMention {
             AnnotationKind::Measurement if self.superseded => BadgeTone::Notes,
             AnnotationKind::Measurement if self.failing => BadgeTone::Failing,
             AnnotationKind::Measurement if self.verdict == Some(Verdict::Pass) => BadgeTone::Pass,
-            AnnotationKind::Issue if self.status == Some(Status::Open) => BadgeTone::OpenIssue,
+            AnnotationKind::Hazard if self.status == Some(Status::Open) => BadgeTone::Hazard,
+            AnnotationKind::Issue | AnnotationKind::Bug | AnnotationKind::Warning
+                if self.status == Some(Status::Open) =>
+            {
+                BadgeTone::OpenIssue
+            }
             _ => BadgeTone::Notes,
         }
     }
@@ -138,6 +147,7 @@ impl BlockMention {
     /// measurement ranks lowest and never replaces a copy.
     fn duplicate_rank(&self) -> u8 {
         match self.tone() {
+            BadgeTone::Hazard => 5,
             BadgeTone::Failing => 4,
             BadgeTone::OpenIssue => 3,
             BadgeTone::Notes if self.counts_as_measurement() => 2,
@@ -152,28 +162,72 @@ impl BlockMention {
     }
 }
 
-/// The badge of one part or net.
+/// The blocks about one part or net: its flags ([`Badge::flags`]) and
+/// their hover card.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Badge {
     pub target: BadgeTarget,
+    /// The worst status of all its blocks: the card's status line.
     pub tone: BadgeTone,
-    /// The blocks naming it, in notebook order; the click opens the first.
+    /// The blocks naming it, in notebook order; a flag click opens the
+    /// first of the flag's kind ([`Badge::first_block_of`]).
     pub blocks: Vec<BlockMention>,
 }
 
 impl Badge {
-    /// The number on the badge.
+    /// How many blocks name the part or net, over all its flags.
     pub fn count(&self) -> usize {
         self.blocks.len()
     }
+
+    /// One flag per kind among its blocks, in [`AnnotationKind::ALL`]
+    /// order (Caner, 2026-12-02, #3398).
+    pub fn flags(&self) -> Vec<KindFlag> {
+        AnnotationKind::ALL
+            .into_iter()
+            .filter_map(|kind| {
+                let blocks: Vec<BlockMention> = (self.blocks.iter())
+                    .filter(|block| block.kind == kind)
+                    .cloned()
+                    .collect();
+                (!blocks.is_empty()).then(|| KindFlag {
+                    kind,
+                    tone: worst_tone(&blocks),
+                    count: blocks.len(),
+                })
+            })
+            .collect()
+    }
+
+    /// The index in [`Badge::blocks`] of the first block of `kind`: the
+    /// block a click on that kind's flag opens.
+    pub fn first_block_of(&self, kind: AnnotationKind) -> Option<usize> {
+        self.blocks.iter().position(|block| block.kind == kind)
+    }
 }
 
-/// The tone of `blocks`: red for a failing measurement, else amber for an
-/// open issue, else green when there are measurements and every verdict is
-/// Pass, else blue. A Warn or unchecked measurement keeps a badge blue; a
-/// superseded one does not count.
+/// The flag of one kind on a part or net: the blocks of that kind naming
+/// it. The sheet draws one flag per kind, with the kind's glyph.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+pub struct KindFlag {
+    pub kind: AnnotationKind,
+    /// The worst status of this kind's blocks ([`worst_tone`]).
+    pub tone: BadgeTone,
+    /// How many blocks of this kind name the part or net; the flag shows
+    /// it from two on.
+    pub count: usize,
+}
+
+/// The tone of `blocks`: safety yellow for an open hazard, else red for a
+/// failing measurement, else amber for an open issue, bug or warning, else
+/// green when there are measurements and every verdict is Pass, else blue.
+/// A Warn or unchecked measurement keeps a badge blue; a superseded one
+/// does not count.
 pub fn worst_tone(blocks: &[BlockMention]) -> BadgeTone {
     let tones: Vec<BadgeTone> = blocks.iter().map(BlockMention::tone).collect();
+    if tones.contains(&BadgeTone::Hazard) {
+        return BadgeTone::Hazard;
+    }
     if tones.contains(&BadgeTone::Failing) {
         return BadgeTone::Failing;
     }

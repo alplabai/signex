@@ -348,6 +348,7 @@ mod tests {
                     ..NetRules::default()
                 },
                 show_on_flag: false,
+                display: Default::default(),
             });
         }
         sheet

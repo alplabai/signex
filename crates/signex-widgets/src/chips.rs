@@ -34,6 +34,11 @@ const BADGE_HEIGHT_EM: f32 = 16.0 / 12.0;
 const BADGE_PAD_EM: f32 = 4.0 / 12.0;
 const BADGE_TEXT_EM: f32 = 10.0 / 12.0;
 const DOT_EM: f32 = 7.0 / 12.0;
+/// The icon box of an [`icon_box_chip`]: 15 px with a 10 px glyph and a
+/// 4 px corner at a 12 px body.
+const ICON_BOX_EM: f32 = 15.0 / 12.0;
+const ICON_BOX_GLYPH_EM: f32 = 10.0 / 12.0;
+const ICON_BOX_RADIUS_EM: f32 = 4.0 / 12.0;
 /// Corner radius of a chip's tag, as a share of the badge height (3 of 16).
 const TAG_RADIUS_OF_BADGE: f32 = 3.0 / 16.0;
 /// Caption step of the type scale (`TypeScale::caption`).
@@ -109,6 +114,15 @@ pub struct ChipStyle {
     pub on_fill: Color,
     /// Label colour when on: the `selected_ink` token.
     pub on_ink: Color,
+}
+
+/// The coloured box that leads an [`icon_box_chip`]: its fill, the glyph's
+/// ink and an optional edge (a Hazard's dark outline).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct IconBox {
+    pub fill: Color,
+    pub ink: Color,
+    pub edge: Option<Color>,
 }
 
 /// Fill and ink of a read-only kind chip ("panel", "modal", "global").
@@ -346,6 +360,64 @@ pub fn dot_chip<'a, M: Clone + 'a>(
     )
 }
 
+/// A [`chip`] led by a glyph on a coloured box (an annotation kind's icon,
+/// mockup row 165). `count` is written out already, with [`count_text`].
+#[allow(clippy::too_many_arguments)]
+pub fn icon_box_chip<'a, M: Clone + 'a>(
+    glyph: svg::Handle,
+    icon: IconBox,
+    label: impl Into<Label<'a>>,
+    count: Option<String>,
+    is_on: bool,
+    style: ChipStyle,
+    metrics: ChipMetrics,
+    on_press: Option<M>,
+) -> Element<'a, M> {
+    pill(
+        Lead::IconBox(glyph, icon),
+        Some(label.into()),
+        count,
+        is_on,
+        style,
+        metrics,
+        on_press,
+    )
+}
+
+/// The box and glyph of an [`icon_box_chip`], faded by `alpha`.
+fn icon_box_mark<'a, M: 'a>(
+    handle: svg::Handle,
+    icon: IconBox,
+    alpha: f32,
+    metrics: ChipMetrics,
+) -> Element<'a, M> {
+    let size = metrics.text_size * ICON_BOX_EM;
+    let glyph_size = metrics.text_size * ICON_BOX_GLYPH_EM;
+    let (fill, ink) = (faded(icon.fill, alpha), faded(icon.ink, alpha));
+    let edge = icon.edge.map(|edge| faded(edge, alpha));
+    let glyph = svg(handle)
+        .width(glyph_size)
+        .height(glyph_size)
+        .style(move |_: &Theme, _| svg::Style {
+            color: Some(ink),
+            ..svg::Style::default()
+        })
+        .boxed();
+    container(glyph)
+        .center(size)
+        .style(move |_: &Theme| container::Style {
+            background: Some(Background::Color(fill)),
+            border: Border {
+                radius: (metrics.text_size * ICON_BOX_RADIUS_EM).into(),
+                width: if edge.is_some() { 1.0 } else { 0.0 },
+                color: edge.unwrap_or(Color::TRANSPARENT),
+                ..Border::default()
+            },
+            ..container::Style::default()
+        })
+        .boxed()
+}
+
 /// The round dot of a [`dot_chip`].
 fn dot_mark<'a, M: 'a>(colour: Color, metrics: ChipMetrics) -> Element<'a, M> {
     let size = metrics.text_size * DOT_EM;
@@ -472,6 +544,7 @@ enum Lead<'a> {
     None,
     Dot(Color),
     Glyph(svg::Handle),
+    IconBox(svg::Handle, IconBox),
     Tag(Label<'a>, ChipTone),
 }
 
@@ -494,6 +567,9 @@ fn pill_content<'a, M: 'a>(
         Lead::None => {}
         Lead::Dot(colour) => content = content.push(dot_mark(faded(colour, alpha), metrics)),
         Lead::Glyph(handle) => content = content.push(glyph_mark(handle, ink, metrics)),
+        Lead::IconBox(handle, icon) => {
+            content = content.push(icon_box_mark(handle, icon, alpha, metrics));
+        }
         Lead::Tag(tag, tone) => content = content.push(tag_mark(tag, tone, alpha, metrics)),
     }
     if let Some(label) = label {

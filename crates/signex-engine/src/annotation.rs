@@ -4,7 +4,9 @@ use crate::patch::{DocumentPatch, PatchPair, SemanticPatch};
 
 use std::collections::{HashMap, HashSet};
 
-use signex_types::designator::{NumberBlocks, alphabetic_prefix, split_reference};
+use signex_types::designator::{
+    NumberBlocks, SheetPrefixes, class_letters, counted_prefix, split_counted_reference,
+};
 use signex_types::schematic::{
     AnnotateOrder, InstancePath, ProjectParts, Symbol, annotation_order,
 };
@@ -43,6 +45,12 @@ pub struct AnnotateScope<'a> {
     /// The page blocks of a page numbering scheme (#1292), by the same unit
     /// ordinals as `sheet`; `None` numbers continuously across the project.
     pub blocks: Option<&'a NumberBlocks>,
+    /// Set only under the sheet prefix scheme (#3458): the project's stored
+    /// prefixes and each unit's own, by the same unit ordinals as `sheet`.
+    /// `PWR` numbers `PWR_R1` on its own counter, and a reset drops a stored
+    /// prefix with the number. `None` numbers and resets as before the
+    /// scheme existed (`PWR_R5` resets to `PWR?`).
+    pub sheet_prefixes: Option<&'a SheetPrefixes>,
 }
 
 /// One placement of a sheet file in a project-wide pass (#1835).
@@ -72,6 +80,7 @@ impl Engine {
             reprefix: None,
             placements: &[],
             blocks: None,
+            sheet_prefixes: None,
         };
         self.annotate_in_project(mode, next_by_prefix, scope, &mut HashMap::new())
     }
@@ -162,10 +171,12 @@ pub(super) fn number_symbols(
         locked,
         reprefix,
         blocks,
+        sheet_prefixes,
         ..
     } = scope;
     // This unit's own numbers under a page scheme, per prefix.
     let mut in_block: HashMap<String, u32> = HashMap::new();
+    let sheet_prefix = sheet_prefixes.map_or("", |p| p.of_unit(sheet));
     let is_designator_target = |sym: &Symbol| -> bool {
         !sym.is_power && !sym.reference.starts_with('#') && !locked.contains(&sym.uuid)
     };
@@ -189,7 +200,9 @@ pub(super) fn number_symbols(
     }
 
     // Phase 1: reset to '?' if requested. A part with a locked unit keeps
-    // the locked unit's designator on its other units.
+    // the locked unit's designator on its other units. Under the sheet
+    // prefix scheme (#3458) a stored sheet prefix goes with the number:
+    // `PWR_R5` resets to `R?` (else to `PWR?`, as ever).
     if matches!(
         mode,
         AnnotateMode::ResetOnly | AnnotateMode::ResetAndRenumber
@@ -204,7 +217,7 @@ pub(super) fn number_symbols(
             {
                 Some(designator) => designator.to_string(),
                 None => {
-                    let prefix = alphabetic_prefix(&symbol.reference);
+                    let prefix = class_letters(&symbol.reference, sheet_prefixes);
                     if prefix.is_empty() {
                         continue;
                     }
@@ -219,12 +232,13 @@ pub(super) fn number_symbols(
     }
 
     // Phase 2: merge this sheet's existing numbers into the shared map
-    // so later sheets don't collide.
+    // so later sheets don't collide. Under the sheet prefix scheme `PWR_R5`
+    // counts under `PWR_R`.
     for symbol in symbols.iter() {
         if !is_designator_target(symbol) {
             continue;
         }
-        let (prefix, number) = split_reference(&symbol.reference);
+        let (prefix, number) = split_counted_reference(&symbol.reference, sheet_prefixes);
         if prefix.is_empty() {
             continue;
         }
@@ -260,10 +274,17 @@ pub(super) fn number_symbols(
             symbol.reference = designator.clone();
             continue;
         }
-        let prefix = alphabetic_prefix(&symbol.reference).to_owned();
-        if prefix.is_empty() {
+        let class = class_letters(&symbol.reference, sheet_prefixes);
+        if class.is_empty() {
             continue;
         }
+        // A page block numbers the class letters; otherwise the unit's sheet
+        // prefix, if any (the sheet prefix scheme only), heads them and has a
+        // counter of its own.
+        let prefix = match blocks {
+            Some(_) => class.to_owned(),
+            None => counted_prefix(sheet_prefix, class),
+        };
         let issued = match blocks {
             Some(blocks) => blocks
                 .issue(sheet, &prefix, &mut in_block)
@@ -493,6 +514,7 @@ mod tests {
                 reprefix: None,
                 placements: &[],
                 blocks: None,
+                sheet_prefixes: None,
             };
             engine
                 .annotate_in_project(mode, &mut seed, scope, &mut assigned)

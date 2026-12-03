@@ -496,7 +496,7 @@ pub(crate) fn value_field_button(theme: &Theme, status: button::Status) -> butto
     }
 }
 
-/// Section label of a Graphite form: uppercase, muted, 12 px side padding.
+/// Section label of a Graphite form: uppercase, muted, at the page inset.
 pub(in crate::panels) fn section_label<'a, 'b, M: 'a>(
     title: impl Into<signex_widgets::Label<'b>>,
     tokens: &ThemeTokens,
@@ -511,17 +511,24 @@ pub(in crate::panels) fn section_label<'a, 'b, M: 'a>(
             .color(ink),
     )
     .padding(iced::Padding {
-        top: 12.0,
-        right: 12.0,
-        bottom: 6.0,
-        left: 12.0,
+        top: SECTION_TOP,
+        right: SECTION_SIDE,
+        bottom: SECTION_BOTTOM,
+        left: SECTION_SIDE,
     })
     .width(Length::Fill)
     .boxed()
 }
 
-/// The header of a Graphite form section: the shared section header, with
-/// `action` (a small header button) at its right end.
+/// Insets of a Graphite section label: more air above than below.
+const SECTION_TOP: f32 = 12.0;
+const SECTION_BOTTOM: f32 = 6.0;
+/// The property page's side inset, so section labels line up with the rows.
+const SECTION_SIDE: f32 = super::PROPERTY_PAGE_INSET;
+
+/// The header of a Graphite form section: the shared section header (which
+/// sits at the same page inset), with `action` (a small header button) at
+/// its right end.
 fn graphite_section_header<'a>(
     key: &str,
     title: &signex_i18n::Translatable,

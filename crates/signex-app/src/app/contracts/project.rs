@@ -290,6 +290,12 @@ pub enum ProjectMsg {
     /// The project's repository, branch switcher and author (mockup rows 35
     /// and 39), routed to the `project_git` slice.
     Git(crate::app::ProjectGitMsg),
+    /// A missing font's project count or Replace read finished (#3401),
+    /// routed to the `font_notices` slice.
+    MissingFont(crate::app::MissingFontMsg),
+    /// The Font list's Add installed font... picker (#3401 Q13), routed to
+    /// the `installed_fonts` slice.
+    InstalledFontPicker(crate::app::InstalledFontPickerMsg),
     /// The off-thread `.snxprj` write a Project tab Ctrl+S started finished.
     FileSaved(Box<crate::persist::ProjectSaveDone>),
     /// Result of the `Add Existing to Project…` file picker. Carries

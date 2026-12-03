@@ -222,6 +222,7 @@ fn directive_stores(key: &str) -> bool {
             | "include_edge_nets"
             | "rules"
             | "show_on_flag"
+            | "display"
     )
 }
 

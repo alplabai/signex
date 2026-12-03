@@ -25,11 +25,11 @@ use crate::keymap::AppCommandId;
 /// The size the mockup shows the tab at.
 const TAB: Size = Size::new(1200.0, 760.0);
 
-fn send(app: &mut Signex, msg: CompareMsg) {
+pub(super) fn send(app: &mut Signex, msg: CompareMsg) {
     let _ = app.update(Message::from(msg));
 }
 
-fn open(app: &Signex) -> &OpenPackage {
+pub(super) fn open(app: &Signex) -> &OpenPackage {
     app.document_view
         .gerber_viewer
         .open
@@ -37,7 +37,7 @@ fn open(app: &Signex) -> &OpenPackage {
         .expect("a package")
 }
 
-fn compare(app: &Signex) -> &CompareState {
+pub(super) fn compare(app: &Signex) -> &CompareState {
     open(app).compare.as_ref().expect("a compare")
 }
 
@@ -73,7 +73,7 @@ fn run_against(app: &Signex, board: &Path) -> Result<CompareRun, CompareFailure>
 
 /// An app whose package was compared with the edited board on disk, and
 /// that board's path.
-fn compared(dir: &Path) -> (Signex, PathBuf) {
+pub(super) fn compared(dir: &Path) -> (Signex, PathBuf) {
     let board = save_board(dir, &edited_board());
     let mut app = app_with_package(dir);
     send(&mut app, CompareMsg::Requested);

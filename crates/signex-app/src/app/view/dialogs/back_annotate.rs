@@ -648,3 +648,7 @@ fn notes_view<'a>(
     }
     col.boxed()
 }
+
+#[cfg(test)]
+#[path = "back_annotate_tests.rs"]
+mod tests;

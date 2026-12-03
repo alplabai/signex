@@ -11,6 +11,10 @@
 //! 3. the variables of the sheet the part is placed on;
 //! 4. the project variables.
 //!
+//! A name is written in braces (`{Unit Cost}`, any text but `{` and `}`) or
+//! bare (`Qty`, an identifier); both read the same lookup
+//! (`signex_types::bom_expression`, #3463).
+//!
 //! A name matches exactly, then ignoring ASCII case. A grouped line is
 //! evaluated once per part: it shows the result when every part gives the
 //! same one, else [`ComputedCell::Differs`]. A part whose evaluation fails
@@ -21,7 +25,8 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
-use signex_types::variables::{Layered, Resolver, TextTable, display_text};
+use signex_types::bom_expression::{Unbraced, unbrace};
+use signex_types::variables::{Binding, ExprError, Layered, Resolver, TextTable, display_text};
 
 use crate::{BomComponent, BomRow, BomTable};
 
@@ -166,7 +171,33 @@ fn evaluate(
     let (line, fields) = (TextTable(&line), TextTable(&fields));
     let (sheet, project) = (TextTable(&variables.sheet), TextTable(&variables.project));
     let scope = Layered::new(vec![&line as &dyn Resolver, &fields, &sheet, &project]);
-    display_text(expression, &scope).map_err(|error| error.to_string())
+    let unbraced = unbrace(expression)?;
+    let scope = BracedFields {
+        unbraced: &unbraced,
+        scope: &scope,
+    };
+    display_text(&unbraced.source, &scope).map_err(|error| unbraced.explain(&error.to_string()))
+}
+
+/// `scope` read with each braced-field stand-in of `unbraced` as its field.
+struct BracedFields<'a> {
+    unbraced: &'a Unbraced,
+    scope: &'a dyn Resolver,
+}
+
+impl Resolver for BracedFields<'_> {
+    fn resolve(&self, name: &str) -> Result<Option<Binding<'_>>, ExprError> {
+        self.scope.resolve(self.unbraced.field(name))
+    }
+
+    fn resolve_within(
+        &self,
+        name: &str,
+        frames_left: usize,
+    ) -> Result<Option<Binding<'_>>, ExprError> {
+        self.scope
+            .resolve_within(self.unbraced.field(name), frames_left)
+    }
 }
 
 /// The line's own columns an expression can read.

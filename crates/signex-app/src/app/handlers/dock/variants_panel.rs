@@ -33,7 +33,11 @@ pub(super) fn project_tab_msg(msg: &VariantsPanelMsg) -> Option<ProjectTabMsg> {
 impl Signex {
     pub(super) fn handle_variants_panel_message(&mut self, msg: VariantsPanelMsg) -> Task<Message> {
         if let Some(tab_msg) = project_tab_msg(&msg) {
-            return self.dispatch_project_tab_message(tab_msg);
+            let picked = self.dispatch_project_tab_message(tab_msg);
+            let VariantsPanelMsg::VariantPicked { project_id, name } = msg else {
+                return picked;
+            };
+            return Task::batch([picked, self.variant_row_clicked(project_id, name)]);
         }
         match msg {
             VariantsPanelMsg::VariantPicked { .. } => Task::none(),
@@ -47,6 +51,25 @@ impl Signex {
                 self.go_to_variant_part(&part, channel.as_ref())
             }
         }
+    }
+
+    /// A click on a variant row: the second within the double-click window
+    /// opens that variant in the Variant Manager, selected there (mockup
+    /// row 59: "Double-click a variant to open it in the Variant Manager").
+    fn variant_row_clicked(
+        &mut self,
+        project_id: ProjectId,
+        name: Option<String>,
+    ) -> Task<Message> {
+        let now = std::time::Instant::now();
+        let clicks = &mut self.interaction_state.last_variants_panel_click;
+        if !clicks.register((project_id, name.clone()), now) {
+            return Task::none();
+        }
+        let opened = self.open_variant_manager_of(project_id, false);
+        let selected =
+            self.dispatch_project_tab_message(ProjectTabMsg::VariantSelected { project_id, name });
+        Task::batch([opened, selected])
     }
 
     /// Build the Variants panel's view while it is open, and start a parts

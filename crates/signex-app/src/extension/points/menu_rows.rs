@@ -16,6 +16,7 @@ pub use crate::app::pcb_bar_groups::PcbBarGroup;
 
 /// A root menu of the menu bar, left to right.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum MenuRoot {
     File,
     Edit,

@@ -22,6 +22,8 @@ const RING_PX: f32 = 7.0;
 const DOT_PX: f32 = 4.0;
 const PIN_PX: f32 = 3.0;
 const OUTLINE_PX: f32 = 1.5;
+/// Dash and gap of a dashed outline (mockup row 205 draws 5 / 3).
+const DASH_PX: [f32; 2] = [5.0, 3.0];
 const RADIUS_PX: f32 = 3.0;
 /// Alpha of a tint over its object, so the object still reads.
 const TINT_ALPHA: f32 = 0.35;
@@ -75,6 +77,9 @@ impl MarkInk {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum MarkKind {
     Outline,
+    /// A dashed line around the object: the host's mark on text drawn in a
+    /// stand-in font (#3401). Extensions do not draw it.
+    DashedOutline,
     Tint,
     Badge(String),
     Note(String),
@@ -138,6 +143,10 @@ pub(crate) enum ScreenMark {
         rect: Rectangle,
         ink: Color,
     },
+    DashedOutline {
+        rect: Rectangle,
+        ink: Color,
+    },
     Tint {
         rect: Rectangle,
         ink: Color,
@@ -188,7 +197,12 @@ pub(crate) fn place(
             };
             Some(match (&mark.kind, rect) {
                 (MarkKind::Outline, Some(rect)) => ScreenMark::Outline { rect, ink: strong },
-                (MarkKind::Outline, None) => ScreenMark::Ring { at, ink: strong },
+                (MarkKind::Outline | MarkKind::DashedOutline, None) => {
+                    ScreenMark::Ring { at, ink: strong }
+                }
+                (MarkKind::DashedOutline, Some(rect)) => {
+                    ScreenMark::DashedOutline { rect, ink: strong }
+                }
                 (MarkKind::Tint, Some(rect)) => ScreenMark::Tint { rect, ink: soft },
                 (MarkKind::Tint, None) => ScreenMark::Dot { at, ink: strong },
                 (MarkKind::Badge(text), _) => ScreenMark::Badge {
@@ -239,6 +253,17 @@ pub(crate) fn draw(frame: &mut Frame, marks: &[ScreenMark]) {
             ScreenMark::Outline { rect, ink } => {
                 let path = Path::rounded_rectangle(rect.position(), rect.size(), RADIUS_PX.into());
                 frame.stroke(&path, line(*ink));
+            }
+            ScreenMark::DashedOutline { rect, ink } => {
+                let path = Path::rectangle(rect.position(), rect.size());
+                let dashed = Stroke {
+                    line_dash: canvas::LineDash {
+                        segments: &DASH_PX,
+                        offset: 0,
+                    },
+                    ..line(*ink)
+                };
+                frame.stroke(&path, dashed);
             }
             ScreenMark::Tint { rect, ink } => {
                 let path = Path::rounded_rectangle(rect.position(), rect.size(), RADIUS_PX.into());

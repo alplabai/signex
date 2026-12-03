@@ -71,6 +71,13 @@ struct EntryTarget {
 pub enum MessageLink {
     /// Repair Pin Junctions on the sheet at this path.
     RepairPinJunctions(std::path::PathBuf),
+    /// The notice that `family` is missing on the sheet at `document`
+    /// (#3401): the row offers Locate font files..., Replace with another
+    /// font... and Show texts (`panels::messages_row::row_actions`).
+    MissingFont {
+        document: std::path::PathBuf,
+        family: String,
+    },
 }
 
 struct SignexLogger {
@@ -78,12 +85,23 @@ struct SignexLogger {
 }
 
 pub fn init_logging() -> Result<()> {
+    init_logging_as(crate::branding::Branding::default().product_name.as_str())
+}
+
+/// [`init_logging`] for a binary launched under the product name
+/// `product_name` (#2958): the first line names it.
+pub fn init_logging_as(product_name: &str) -> Result<()> {
     let level = configured_level();
     log::set_boxed_logger(Box::new(SignexLogger { level }))
         .map_err(|error| anyhow::anyhow!("initialize application logger: {error}"))?;
     log::set_max_level(level);
-    info!("Signex logging initialized");
+    info!("{}", logging_initialized_line(product_name));
     Ok(())
+}
+
+/// The first line the log carries.
+fn logging_initialized_line(product_name: &str) -> String {
+    format!("{product_name} logging initialized")
 }
 
 pub fn log_debug(message: impl AsRef<str>) {
@@ -98,18 +116,36 @@ pub fn log_warning(message: impl AsRef<str>) {
     warn!("{}", message.as_ref());
 }
 
-/// A warning logged under `target` whose Messages row offers `link`.
+/// A warning logged under `target` whose Messages row offers `link`. It is
+/// the app's own wording and is kept whole, as [`log_worded_warning`] keeps
+/// a line.
 pub fn log_warning_with_link(target: &str, message: impl AsRef<str>, link: MessageLink) {
-    let rendered = message.as_ref();
-    #[cfg(test)]
-    SAID_ON_THREAD.with(|said| said.set(said.get() + 1));
-    let (code, message) = summarize_record(target, rendered);
-    let entry = (DiagnosticLevel::Warning, code, message, chrono::Utc::now());
-    let target = EntryTarget {
+    let row = EntryTarget {
         link: Some(link),
         ..EntryTarget::default()
     };
-    push_to_ring(entries(), &NEXT_ENTRY_ID, entry, target);
+    push_worded_warning(target, message.as_ref(), row);
+}
+
+/// A warning the app worded itself from the catalog. Messages keeps it
+/// whole, whitespace folded: a log record is cut at 160 bytes
+/// ([`compact_message`]), and a catalog line that names a path or a family
+/// can carry its reason or its count past that (#3401). Its code and Source
+/// are a plain [`log_warning`] line's.
+pub fn log_worded_warning(message: impl AsRef<str>) {
+    if configured_level() < LevelFilter::Warn {
+        return;
+    }
+    push_worded_warning(module_path!(), message.as_ref(), EntryTarget::default());
+}
+
+fn push_worded_warning(target: &str, rendered: &str, row: EntryTarget) {
+    #[cfg(test)]
+    SAID_ON_THREAD.with(|said| said.set(said.get() + 1));
+    let code = diagnostic_code_from_target(target);
+    let message = rendered.split_whitespace().collect::<Vec<_>>().join(" ");
+    let entry = (DiagnosticLevel::Warning, code, message, chrono::Utc::now());
+    push_to_ring(entries(), &NEXT_ENTRY_ID, entry, row);
     eprintln!("[WARN] {rendered}");
 }
 
@@ -220,11 +256,13 @@ pub fn rekey_entry_links<'a>(
     to: &std::path::Path,
 ) {
     for entry in entries {
-        match &mut entry.link {
-            Some(MessageLink::RepairPinJunctions(path)) if path.as_path() == from => {
-                *path = to.to_path_buf();
-            }
-            Some(MessageLink::RepairPinJunctions(_)) | None => {}
+        let path = match &mut entry.link {
+            Some(MessageLink::RepairPinJunctions(path)) => path,
+            Some(MessageLink::MissingFont { document, .. }) => document,
+            None => continue,
+        };
+        if path.as_path() == from {
+            *path = to.to_path_buf();
         }
     }
 }
@@ -720,6 +758,20 @@ mod ring_order_tests {
         assert_eq!(said_on_this_thread(), before);
         log_warning("said on this thread (#2544)");
         assert_eq!(said_on_this_thread(), before + 1);
+    }
+
+    /// #2958: the line `init_logging_as` logs names the launch's product;
+    /// the zero-argument form still says Signex.
+    #[test]
+    fn the_first_log_line_names_the_product() {
+        assert_eq!(
+            logging_initialized_line("Acme EDA"),
+            "Acme EDA logging initialized"
+        );
+        assert_eq!(
+            logging_initialized_line(&crate::branding::Branding::default().product_name),
+            "Signex logging initialized"
+        );
     }
 }
 

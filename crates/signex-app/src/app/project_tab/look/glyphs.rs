@@ -40,11 +40,13 @@ pub(in crate::app::project_tab) enum Glyph {
     Expand,
     Grip,
     Font,
+    /// The row opens a document tab of its own (Variants, mockup row 29).
+    OpenInTab,
 }
 
 impl Glyph {
     /// Every glyph, in declaration order.
-    pub(in crate::app::project_tab) const ALL: [Glyph; 29] = [
+    pub(in crate::app::project_tab) const ALL: [Glyph; 30] = [
         Glyph::Up,
         Glyph::Down,
         Glyph::Lock,
@@ -74,6 +76,7 @@ impl Glyph {
         Glyph::Expand,
         Glyph::Grip,
         Glyph::Font,
+        Glyph::OpenInTab,
     ];
 
     /// Position in [`Glyph::ALL`] and in the parsed handles.
@@ -113,6 +116,7 @@ impl Glyph {
             Glyph::Expand => EXPAND,
             Glyph::Grip => GRIP,
             Glyph::Font => FONT,
+            Glyph::OpenInTab => OPEN_IN_TAB,
         }
     }
 }
@@ -147,9 +151,10 @@ const EXPAND: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 
 const GRIP: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#000"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>"##;
 
 const FONT: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20L12 4l7 16M8 14h8"/></svg>"##;
+const OPEN_IN_TAB: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.5 3.75h6.75v6.75M20.25 3.75l-9 9"/><path d="M18 14.25v6H3.75V6h6"/></svg>"##;
 
 /// The glyphs parsed once, in [`Glyph::ALL`] order.
-static HANDLES: LazyLock<[svg::Handle; 29]> =
+static HANDLES: LazyLock<[svg::Handle; 30]> =
     LazyLock::new(|| Glyph::ALL.map(|g| svg::Handle::from_memory(g.source())));
 
 /// `g` drawn `size` px square in `color`.

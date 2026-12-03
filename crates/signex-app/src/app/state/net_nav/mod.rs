@@ -14,7 +14,7 @@ mod reported;
 
 pub use highlight::NetHighlight;
 pub use history::SheetHistory;
-pub use hover::{HoverCard, HoverState};
+pub use hover::{HoverCard, HoverDirective, HoverState};
 pub use index_cache::{IndexOutcome, NetIndexCache, ProjectNetData, Stored};
 pub use jump::JumpCursor;
 pub use reported::ReportedWarnings;

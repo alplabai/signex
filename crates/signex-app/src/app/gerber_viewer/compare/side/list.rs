@@ -145,7 +145,8 @@ fn diff_row<'a>(
         Space::new().width(Length::Fill),
         text(layers::layer_name(look, layer))
             .size(TS.caption)
-            .color(quiet),
+            .color(quiet)
+            .wrapping(iced::widget::text::Wrapping::None),
     ]
     .spacing(SP.xs)
     .align_y(Alignment::Center);

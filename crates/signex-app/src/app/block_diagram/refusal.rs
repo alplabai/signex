@@ -21,6 +21,11 @@ pub(crate) enum Refusal {
         file: String,
         token: String,
     },
+    /// An extension's lease hook refused the edit (#3076, #3174): its
+    /// line, which Messages already shows.
+    Leased {
+        line: String,
+    },
     Saving {
         file: String,
     },
@@ -101,6 +106,7 @@ impl Refusal {
             R::ReadOnly { file, token } => Translatable::new(ids::BLOCK_DIAGRAM_REFUSED_READ_ONLY)
                 .arg("file", file.as_str())
                 .arg("token", token.as_str()),
+            R::Leased { line } => crate::app::state::untranslated(line.as_str()),
             R::Saving { file } => {
                 Translatable::new(ids::BLOCK_DIAGRAM_REFUSED_SAVING).arg("file", file.as_str())
             }

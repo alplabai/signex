@@ -536,16 +536,23 @@ pub(super) fn add_new_entries(
         ),
         inks.schematic,
     ));
-    // The project's one board, opened unsaved (#1312).
-    v.push(kind_tinted(
-        dd_msg(
-            Some(ic::icon_menu_board(tid)),
-            &text(i18n, menu_ids::CTX_ADD_PCB),
-            "",
-            tree(P::AddNewPcb(target.clone())),
+    // The project's one board, opened unsaved (#1312): from the project
+    // setup, or beside it through the New PCB dialog (#3475).
+    for (label, action) in [
+        (menu_ids::CTX_ADD_PCB, P::AddNewPcb(target.clone())),
+        (
+            menu_ids::CTX_ADD_PCB_WITH_DIFFERENT_SETUP,
+            P::AddNewPcbWithDifferentSetup(target.clone()),
         ),
-        inks.pcb,
-    ));
+    ] {
+        let row = dd_msg(
+            Some(ic::icon_menu_board(tid)),
+            &text(i18n, label),
+            "",
+            tree(action),
+        );
+        v.push(kind_tinted(row, inks.pcb));
+    }
     v.push(DropdownEntry::Separator);
     // A component library (the part table), wired through the menu bridge.
     v.push(library(

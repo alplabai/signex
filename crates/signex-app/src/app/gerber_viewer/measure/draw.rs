@@ -4,13 +4,17 @@
 //! Flip and zoom keep every result where it is on the board.
 
 use iced::widget::canvas::{self, Frame, Path, Stroke};
-use iced::{Color, Pixels, Point, alignment};
+use iced::{Color, Pixels, Point, Size, alignment};
 use pcb_geom::PointNm;
 
 use super::facts::Notes;
 use super::state::{Anchor, Measurement, Pending};
 use crate::app::gerber_viewer::canvas::{BoardFit, shape_path};
+use crate::app::gerber_viewer::view::board_overlay::{CARD, mono};
 use crate::app::gerber_viewer::{ObjectRef, OpenPackage};
+
+/// A mono glyph's advance, in ems: how wide a label's box is.
+const MONO_ADVANCE: f32 = 0.6;
 
 /// What the dimensions are drawn with, in pixels and colours.
 #[derive(Debug, Clone, Copy)]
@@ -151,13 +155,27 @@ fn draw_live(
     }
 }
 
-/// A label centred above `at`.
+/// A label centred above `at`, in a dark box edged in `colour`, so it
+/// reads over any layer.
 fn draw_label(frame: &mut Frame, at: Point, label: &str, colour: Color, style: Style) {
+    let size = style.text;
+    let centre = Point::new(at.x, at.y - size);
+    let width = label.chars().count() as f32 * size * MONO_ADVANCE + size;
+    let height = size * 1.5;
+    let top_left = Point::new(centre.x - width / 2.0, centre.y - height / 2.0);
+    let card =
+        Path::new(|b| b.rounded_rectangle(top_left, Size::new(width, height), (size / 4.0).into()));
+    frame.fill(&card, CARD);
+    frame.stroke(
+        &card,
+        Stroke::default().with_color(colour).with_width(style.line),
+    );
     frame.fill_text(canvas::Text {
         content: label.to_string(),
-        position: Point::new(at.x, at.y - style.text),
+        position: centre,
         color: colour,
-        size: Pixels(style.text),
+        size: Pixels(size),
+        font: mono(),
         align_x: iced::advanced::text::Alignment::Center,
         align_y: alignment::Vertical::Center,
         ..canvas::Text::default()

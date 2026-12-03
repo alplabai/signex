@@ -22,6 +22,49 @@ pub(in crate::panels) enum FontOption {
     /// A group header; picking it does nothing.
     Header(FontGroup),
     Family(String),
+    /// Add font file... or Manage project fonts..., at the end of the list
+    /// (#3401): picking it runs the action and keeps the text's family.
+    Action(FontListAction),
+    /// Add <family> to project, before the actions while the list shows an
+    /// installed family (Caner, 2026-12-02, #3401 Q3): picking it copies
+    /// that family's own files into the project and keeps the text's family.
+    AddInstalled(String),
+}
+
+/// What the actions at the end of the Font list do (#3401).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::panels) enum FontListAction {
+    /// The picker of this machine's font families (Caner, 2026-12-02,
+    /// #3401 Q13).
+    AddInstalledFont,
+    /// The Add font file... picker of the active sheet's project.
+    AddToProject,
+    /// The Fonts section of the active sheet's project.
+    ManageProjectFonts,
+}
+
+impl FontListAction {
+    const ALL: [Self; 3] = [
+        Self::AddInstalledFont,
+        Self::AddToProject,
+        Self::ManageProjectFonts,
+    ];
+
+    fn message(self) -> PanelMsg {
+        match self {
+            Self::AddInstalledFont => PanelMsg::InstalledFontPickerRequested,
+            Self::AddToProject => PanelMsg::ProjectFontAddRequested,
+            Self::ManageProjectFonts => PanelMsg::ProjectFontsManageRequested,
+        }
+    }
+
+    fn label(self) -> signex_i18n::MessageId {
+        match self {
+            Self::AddInstalledFont => signex_i18n::ids::PROPERTIES_FONT_ADD_INSTALLED_FONT,
+            Self::AddToProject => signex_i18n::ids::PROPERTIES_FONT_ADD_TO_PROJECT,
+            Self::ManageProjectFonts => signex_i18n::ids::PROPERTIES_FONT_MANAGE,
+        }
+    }
 }
 
 /// The installed family names, built once per catalog. This runs in `view`,
@@ -62,10 +105,39 @@ fn options_of(system: &[String], project: &ProjectFamilies) -> Vec<FontOption> {
 /// machine nor the project has it, so the row shows what the document names
 /// rather than hiding it.
 pub(in crate::panels) fn font_family_options(current: Option<&str>) -> Vec<FontOption> {
-    with_current(
-        options_of(&system_names(), &project_fonts::current()),
+    let project = project_fonts::current();
+    let mut options = with_current(options_of(&system_names(), &project), current);
+    options.extend(add_installed_option(
         current,
-    )
+        crate::fonts::catalog::installed(),
+        &project,
+    ));
+    options.extend(FontListAction::ALL.map(FontOption::Action));
+    options
+}
+
+/// Add <family> to project for the family the list shows (`current`), when
+/// the machine has it as font files: installed, not a bundled face, and not
+/// already a project font. `None` before the installed-font scan lands.
+fn add_installed_option(
+    current: Option<&str>,
+    catalog: Option<&crate::fonts::catalog::FontCatalog>,
+    project: &ProjectFamilies,
+) -> Option<FontOption> {
+    let installed = catalog?.canonical(current?)?;
+    let bundled = (crate::fonts::catalog::BUNDLED_FAMILIES.iter())
+        .any(|name| name.eq_ignore_ascii_case(installed));
+    (!bundled && !project.has(installed)).then(|| FontOption::AddInstalled(installed.to_string()))
+}
+
+/// The families Replace with another font... offers for `missing` (#3401):
+/// the project's, then the installed ones, the missing family left out.
+pub(in crate::panels) fn replacement_families(missing: &str) -> Vec<String> {
+    let project = project_fonts::current();
+    let mut names = project.names().to_vec();
+    names.extend(system_names().into_iter().filter(|name| !project.has(name)));
+    names.retain(|name| !name.trim().eq_ignore_ascii_case(missing.trim()));
+    names
 }
 
 fn with_current(mut options: Vec<FontOption>, current: Option<&str>) -> Vec<FontOption> {
@@ -83,8 +155,21 @@ fn with_current(mut options: Vec<FontOption>, current: Option<&str>) -> Vec<Font
 fn family_from_option(option: &FontOption) -> Option<Option<String>> {
     match option {
         FontOption::Default => Some(None),
-        FontOption::Header(_) => None,
+        FontOption::Header(_) | FontOption::Action(_) | FontOption::AddInstalled(_) => None,
         FontOption::Family(name) => Some(Some(name.clone())),
+    }
+}
+
+/// What picking `option` sends: an action runs, a family is picked through
+/// `on_pick`, a header sends nothing.
+fn option_message(option: &FontOption, on_pick: impl Fn(Option<String>) -> PanelMsg) -> PanelMsg {
+    match (option, family_from_option(option)) {
+        (FontOption::Action(action), _) => action.message(),
+        (FontOption::AddInstalled(family), _) => PanelMsg::ProjectFontAddInstalledRequested {
+            family: family.clone(),
+        },
+        (_, Some(family)) => on_pick(family),
+        (_, None) => PanelMsg::Noop,
     }
 }
 
@@ -103,6 +188,11 @@ fn option_label(i18n: &signex_i18n::I18n, option: &FontOption) -> String {
             i18n.message_plain(ids::PROPERTIES_FONT_GROUP_SYSTEM, &[])
         ),
         FontOption::Family(name) => name.clone(),
+        FontOption::Action(action) => i18n.message_plain(action.label(), &[]),
+        FontOption::AddInstalled(family) => i18n.message_plain(
+            ids::PROPERTIES_FONT_ADD_INSTALLED,
+            &[("family", family.as_str().into())],
+        ),
     }
 }
 
@@ -145,10 +235,7 @@ pub(in crate::panels) fn font_family_row<'a>(
         label,
         choices,
         family_choice(i18n, selected),
-        move |option: FontOption| match family_from_option(&option) {
-            Some(family) => on_pick(family),
-            None => PanelMsg::Noop,
-        },
+        move |option: FontOption| option_message(&option, &on_pick),
         muted,
     );
     match shown
@@ -488,5 +575,115 @@ mod tests {
             "font_family_options started the scan"
         );
         assert!(options.contains(&family("Iosevka")));
+    }
+
+    /// #3401 (mockup row 205): the list ends with Add font file... and
+    /// Manage project fonts...; picking one runs it and picks no family.
+    #[test]
+    fn the_list_ends_with_the_project_font_actions() {
+        let options = font_family_options(Some("Surely Not Installed 3401"));
+        let n = options.len();
+        let add = FontOption::Action(FontListAction::AddToProject);
+        let manage = FontOption::Action(FontListAction::ManageProjectFonts);
+        assert_eq!(options[n - 2..], [add.clone(), manage.clone()]);
+        assert!(
+            options[..n - 2].contains(&family("Surely Not Installed 3401")),
+            "the stored family is still offered, before the actions"
+        );
+
+        let picked = |option: &FontOption| option_message(option, PanelMsg::SetDocumentFontFamily);
+        assert!(matches!(picked(&add), PanelMsg::ProjectFontAddRequested));
+        assert!(matches!(
+            picked(&manage),
+            PanelMsg::ProjectFontsManageRequested
+        ));
+        assert!(matches!(
+            picked(&family("Fira Mono")),
+            PanelMsg::SetDocumentFontFamily(Some(name)) if name == "Fira Mono"
+        ));
+        assert!(matches!(
+            picked(&FontOption::Header(FontGroup::Project)),
+            PanelMsg::Noop
+        ));
+
+        let en = signex_i18n::I18n::en_us();
+        // Caner (2026-12-02), #3401 Q9: was "Add to project...".
+        assert_eq!(option_label(&en, &add), "Add font file...");
+        assert_eq!(option_label(&en, &manage), "Manage project fonts...");
+    }
+
+    /// Caner (2026-12-02), #3401 Q3: Add <family> to project is offered
+    /// only while the list shows an installed font that is not bundled and
+    /// not already the project's; picking it asks for that family's files.
+    #[test]
+    fn add_family_to_project_is_offered_only_for_the_installed_font_shown() {
+        let catalog = crate::fonts::catalog::FontCatalog::from_families(["Fira Mono"]);
+        let none = ProjectFamilies::default();
+        let offered = |current: Option<&str>, project: &ProjectFamilies| {
+            add_installed_option(current, Some(&catalog), project)
+        };
+        let add = FontOption::AddInstalled("Fira Mono".into());
+        assert_eq!(offered(Some("fira mono"), &none), Some(add.clone()));
+        assert_eq!(offered(None, &none), None, "nothing shown");
+        assert_eq!(
+            offered(Some("Ghost Sans 3401"), &none),
+            None,
+            "not installed"
+        );
+        assert_eq!(offered(Some("Iosevka"), &none), None, "a bundled face");
+        let project = ProjectFamilies::from_families(["Fira Mono"]);
+        assert_eq!(
+            offered(Some("Fira Mono"), &project),
+            None,
+            "already the project's"
+        );
+        assert_eq!(
+            add_installed_option(Some("Fira Mono"), None, &none),
+            None,
+            "before the scan lands"
+        );
+
+        assert!(matches!(
+            option_message(&add, PanelMsg::SetDocumentFontFamily),
+            PanelMsg::ProjectFontAddInstalledRequested { family } if family == "Fira Mono"
+        ));
+        let en = signex_i18n::I18n::en_us();
+        assert_eq!(
+            option_label(&en, &add).replace(['\u{2068}', '\u{2069}'], ""),
+            "Add Fira Mono to project"
+        );
+    }
+
+    /// Caner (2026-12-02), #3401 Q13: every Font list offers Add installed
+    /// font..., before Add font file..., whatever font it shows; picking it
+    /// opens the picker and picks no family.
+    #[test]
+    fn add_installed_font_is_listed_before_the_picker_actions() {
+        let entry = FontOption::Action(FontListAction::AddInstalledFont);
+        for current in [None, Some("Fira Mono"), Some("Surely Not Installed 3401")] {
+            let options = font_family_options(current);
+            let n = options.len();
+            assert_eq!(options[n - 3], entry, "{current:?}: {options:?}");
+        }
+        assert!(matches!(
+            option_message(&entry, PanelMsg::SetDocumentFontFamily),
+            PanelMsg::InstalledFontPickerRequested
+        ));
+        let en = signex_i18n::I18n::en_us();
+        assert_eq!(option_label(&en, &entry), "Add installed font...");
+    }
+
+    /// #3401: Replace with another font... offers every family but the
+    /// missing one, whatever its case.
+    #[test]
+    fn the_replacement_list_leaves_out_the_missing_family() {
+        let names = replacement_families("iosevka");
+        assert!(
+            !names
+                .iter()
+                .any(|name| name.eq_ignore_ascii_case("Iosevka")),
+            "{names:?}"
+        );
+        assert!(names.iter().any(|name| name == "Roboto"), "{names:?}");
     }
 }

@@ -91,6 +91,12 @@ priority = 0
 It needs `snxsch/1.8` (`SchDirective::needs_board_pour_format`), embedded or
 refs-only; see [Board pours](#board-pours).
 
+A Net Parameters, Differential Pair or Net Blanket directive whose Display
+is not Box (#3397) carries `display = "tag"` or `display = "glyph"`; Box is
+left out. It needs `snxsch/1.10` (`SchDirective::needs_display_format`),
+embedded or refs-only; setting every directive back to Box writes the lower
+token again. See [Drawing](#drawing).
+
 ## Meaning
 
 All of it is derived once, in `signex-net` (`directives.rs`,
@@ -155,6 +161,11 @@ pair. The partner is found by name: `X_P` / `X_N`, `XDP` / `XDN` (pair
 matched by `_P` / `_N` only. A directive on no wire, or on a net with no
 suffix, pairs nothing; a half whose partner is not on the sheet is an
 incomplete pair.
+
+A Differential Pair directive on a Net Blanket's edge (within 0.01 mm of
+its outline) pairs every pair the blanket catches whole, both halves caught
+and neither a power net, with the directive's class (#3397). A pair already
+named by a directive on its own wire is listed once, by that directive.
 
 A net named as a positive half (`_P`, `DP`, `+`) is a pair member by name
 alone, with no directive; a negative name alone (`RESET_N`) is not, since it
@@ -226,13 +237,19 @@ without the values as "Show parameters on the flag" says; Classes (Net class,
 and Diff-pair class, greyed as "None (single net)" while the net is not one
 half of a pair); Rules (Width, Clearance, Via dia / hole as two inputs,
 Current as information); a caption naming the rules Update PCB makes; and
-Display (Show parameters on the flag).
+Display (the Display pick, then Show parameters on the flag).
+
+**Differential Pair**: its Location, then Display (the Display pick, its Box
+named "Box (glyph)").
+
+The Display pick (#3397) lists Box, Tag and Glyph only; a pick is one undo
+step (`UpdateDirective`).
 
 **Net Blanket**: a caption with the sheet and the outline size; an
 illustration of the outline over the wires around it, the caught nets in the
 accent and the size called out; Outline (X / Y of the start corner, Width /
 Height from it); Directive (Net class, Track width, Pour on nets Normal /
-Keep short); Nets under the blanket, with how many it catches, each net with
+Keep short, Display); Nets under the blanket, with how many it catches, each net with
 its pins or an "edge only" / "edge · included" tag, hovering a row lighting
 the net on the sheet; Include nets that only cross the edge; Board pour
 (#2664: Net, a pick of None, the caught nets, then the sheet's other named
@@ -329,27 +346,56 @@ documents disagree on.
 ## Drawing
 
 All four use the directive colour the No-ERC diamond uses (`no_connect`): a
-Net Blanket is a dashed outline, a Compile Mask a dotted one, a Differential
-Pair two short parallel strokes, a Net Parameters directive a flag on a
-stem above its wire. The flag reads "Net Class = <class>" ("Net Parameters"
-with no class) and, with Show parameters on the flag, the width, clearance,
-via and diff-pair class; it is sized to its text. A Net Blanket with a class
-carries a "Net Class = <class>" flag below its outline's right end, clear of
-its edge; a Differential Pair with a class a "Diff Pair · <class>" flag
-below the wire. Where such a stem stands on a wire, the engine adds an
-automatic junction dot at its foot, as at a wire T (`transform::stem_dots`,
-decision of 2026-11-21); a net label gets none. The flag text is fixed English, like every sheet output. A
-region is picked by a click near its edge, so a click inside it still
-reaches what it covers; a point directive by its mark or its flag
-(`schematic_runtime/directives.rs`).
+Net Blanket is a dashed outline, a Compile Mask a dotted one. A Net
+Parameters directive, a Differential Pair and a Net Blanket's class label
+are drawn in the directive's own **Display** style (#3397, mockup row 153),
+picked in its Properties and saved with it as `display` (`box`, the default
+and left out of the file, `tag` or `glyph`). Two directives on one sheet can
+use different styles; there is no sheet-wide setting.
+
+| Display | Net Parameters | Differential Pair | Net Blanket (with a class) |
+|---|---|---|---|
+| Box | a flag on a stem above its wire | the coupled-pair glyph | a flag below the outline's right end |
+| Tag | a pill on the wire: class glyph and the class | a pill on the wire: pair glyph and `USB +` / `USB −` | a pill on the top edge, near its right end |
+| Glyph only | a small square on the wire with the class glyph | the coupled-pair glyph | the square on the top edge |
+
+The flag reads "Net Class = <class>" ("Net Parameters" with no class) and,
+with Show parameters on the flag, the width, clearance, via and diff-pair
+class; it is sized to its text. The coupled-pair glyph is two short lines
+that bulge apart into a small lens and rejoin, just above the wire and right
+of where it is placed, with a short slanted tail down to the wire; it has no
+frame and no text, and a pair's class is not drawn. A pair's Tag names its
+pair and half from the net it sits on (`signex_net::pair_tag_nets`, worked
+out once per sheet revision in the canvas's render cache, never in a scene
+build; a drag uses the whole sheet's answer); a pair on no pair net shows its
+class, else "Diff Pair", and is picked on the text it draws. A Tag's pill and
+a Glyph only square are filled with the paper, so they cover the wire under
+them: on the canvas they are top polygons, drawn after the wires. A
+Net Blanket without a class draws no label in any style. Where a Net
+Parameters directive or a Differential Pair with a class stands on a wire,
+in any style, the engine adds an automatic junction dot at its foot, as at a
+wire T (`transform::stem_dots`, decision of 2026-11-21, kept by Caner on
+2026-12-02); a net label gets none. A plate never covers that dot: the
+canvas redraws a dot a plate touches after the top polygons, and the page
+(SVG, PDF, print) draws the directives before the junctions. The text is fixed English,
+like every sheet output. A region is picked by a click near its edge, so a
+click inside it still reaches what it covers; a point directive by its mark
+or anything its style draws (`schematic_runtime/directives.rs`).
+
+Hovering a Net Parameters directive or a Differential Pair on a wire shows
+its net's hover card with a line for the directive: "Differential pair USB ·
+USB_P / USB_N", or "Net Parameters · <class>". The pair line names only a
+complete pair that `signex_net::diff_pairs_with_classes` makes under the
+project's diff-pair classes; otherwise it reads "Differential pair".
 
 Exports draw all four the same way (#2656): SVG, PDF and print are lowered
-from one page model, and the flag's lines and box come from the one function
-the canvas uses (`signex_types::schematic::directive_flag`). The first flag
-line is bold, as on the canvas. Each kind has its own box under Schematics
-include in the export options: "Net Blankets" and "Net Parameters" are on by
-default, "Compile Masks" and "Differential Pairs" off (decision of
-2026-11-25). Print Preview redraws when any of them changes.
+from one page model, and every mark comes from the one lowering the canvas
+uses (`signex_types::schematic::directive_drawing`, which lays out a Box
+with `directive_flag`). A Box's first line is bold, as on the canvas. Each
+kind has its own box under Schematics include in the export options: "Net
+Blankets" and "Net Parameters" are on by default, "Compile Masks" and
+"Differential Pairs" off (decision of 2026-11-25). Print Preview redraws
+when any of them changes.
 
 ## No-ERC rule list
 
@@ -401,6 +447,8 @@ Copy, cut and paste carry No-ERC directives with their lists.
 - A Blanket's Board pour is set in Properties only: `place_blanket` and
   `edit_blanket` take no pour operands yet, and Properties offers the two
   outer copper layers (a stored inner layer token is kept and poured).
+- A directive's Display is set in Properties only: no command takes it as an
+  operand yet.
 - A class a directive gives reaches the board's rules by name only: a
   `Width_<CLASS>` rule applies to the board nets the project's net-class
   table puts in that class.

@@ -2,11 +2,11 @@
 //! length-matching groups and the report of each member against its
 //! group's band. The groups live in the board options, so an edit is the
 //! options it leaves, landed by the caller as one
-//! [`super::BoardCommand::SetBoardOptions`] undo step. Lengths are the
-//! routed lengths `pcb_geom::net_routed_length_mm` reads, the same the
-//! Track panel and the board reports show.
+//! [`super::BoardCommand::SetBoardOptions`] undo step. Lengths are
+//! `pcb_geom::net_matched_length_mm`: the routed length the Track panel and
+//! the board reports show, plus the net's via barrels (#3462).
 
-use pcb_geom::net_routed_length_mm;
+use pcb_geom::net_matched_length_mm;
 use signex_types::format::mm_as_stored_nm;
 use signex_types::pcb::PcbBoard;
 use signex_types::pcb_length::{LengthGroup, LengthTopology};
@@ -226,7 +226,7 @@ pub fn report(board: &PcbBoard) -> Vec<GroupReport> {
 }
 
 fn member_report(board: &PcbBoard, group: &LengthGroup, net: &str) -> MemberReport {
-    let length = net_number(board, net).map(|number| net_routed_length_mm(board, number));
+    let length = net_number(board, net).map(|number| net_matched_length_mm(board, number));
     let (length_mm, status) = match length {
         None => (None, MemberStatus::Missing),
         Some(None) => (None, MemberStatus::Unrouted),

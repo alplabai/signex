@@ -80,14 +80,6 @@ pub(crate) fn confined_read(dir: &Path, path: &Path) -> Result<(), String> {
     inside_folder(dir, path).and_then(|()| readable_file(path))
 }
 
-/// [`confined_read`] with `confine` (the project folder of a headless or
-/// agent run, from [`Signex::read_confinement`]); every read for a person
-/// (`None`) is allowed. The one rule a confined read of a notebook, its
-/// chapters, attachments, the design's sheets and the board follows (#3080).
-pub(crate) fn confined_read_in(confine: Option<&Path>, path: &Path) -> Result<(), String> {
-    confine.map_or(Ok(()), |dir| confined_read(dir, path))
-}
-
 /// Blocking: the open sheets a run under `confine` may take as they are
 /// held. A sheet the person opened through a link out of the project is
 /// left out, so the guarded walk reads it from disk and refuses it, as a

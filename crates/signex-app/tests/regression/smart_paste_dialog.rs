@@ -4,7 +4,7 @@
 //! places them as one undo step.
 
 use signex_app::app::{EditMsg, Message, Signex};
-use signex_app::smart_paste::{NetChoice, PlaceMode, SmartPasteMsg};
+use signex_app::smart_paste::{DesignatorChoice, NetChoice, PlaceMode, SmartPasteMsg};
 use signex_types::schematic::{ChildSheet, FillType, Label, LabelType, Point};
 
 use crate::paste_support::sheet::{
@@ -50,6 +50,9 @@ fn an_array_with_a_pattern_renames_signal_nets_and_keeps_power_nets() {
             "the designator line lists every copy: {}",
             state.next_free_text
         );
+        // #3465: the preview labels each ghost with the designator it gets.
+        assert_eq!(state.copy_reference("R1", 1), Some("R4"));
+        assert_eq!(state.copy_reference("R1", 2), Some("R5"));
     });
     click(&mut app, (60.96, 60.96));
     let texts = label_texts(&app);
@@ -66,6 +69,48 @@ fn an_array_with_a_pattern_renames_signal_nets_and_keeps_power_nets() {
         steps + 1,
         "every copy lands as one undo step"
     );
+}
+
+/// #3465 review: under Keep unless taken the preview labels a copy with its
+/// own designator while it is free, and with the next free one once taken.
+#[test]
+fn keep_unless_taken_labels_a_free_copy_with_its_own_designator() {
+    let mut app = app_with_sheet(populated_sheet());
+    select(&mut app, &[("R2", 1)], false);
+    let _ = app.update(Message::Edit(EditMsg::Cut));
+    smart_paste_dialog(&mut app, |app| {
+        dialog(app, SmartPasteMsg::ModePicked(PlaceMode::Array));
+        dialog(app, SmartPasteMsg::CopiesEdited("2".into()));
+        dialog(
+            app,
+            SmartPasteMsg::DesignatorsPicked(DesignatorChoice::KeepIfFree),
+        );
+        let state = app.ui_state.smart_paste.as_ref().expect("open");
+        assert_eq!(state.copy_reference("R2", 1), Some("R2"), "R2 is free");
+        assert_eq!(
+            state.copy_reference("R2", 2),
+            Some("R4"),
+            "the first copy took R2; R1 and R3 are on the sheet"
+        );
+    });
+}
+
+/// R1 is still on the sheet, so under Keep unless taken every copy of it
+/// takes the next free number, as Next free gives.
+#[test]
+fn keep_unless_taken_labels_a_taken_copy_with_the_next_free_designator() {
+    let mut app = app_with_copy();
+    smart_paste_dialog(&mut app, |app| {
+        dialog(app, SmartPasteMsg::ModePicked(PlaceMode::Array));
+        dialog(app, SmartPasteMsg::CopiesEdited("2".into()));
+        dialog(
+            app,
+            SmartPasteMsg::DesignatorsPicked(DesignatorChoice::KeepIfFree),
+        );
+        let state = app.ui_state.smart_paste.as_ref().expect("open");
+        assert_eq!(state.copy_reference("R1", 1), Some("R4"));
+        assert_eq!(state.copy_reference("R1", 2), Some("R5"));
+    });
 }
 
 #[test]

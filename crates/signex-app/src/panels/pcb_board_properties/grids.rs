@@ -9,6 +9,7 @@
 //! and Other pills (the board's own grid: a lock and "applies to all"). Fast
 //! Grids set the board's step to one of the fast grid preferences (#1672).
 //! Each card, and Visible Grid, lights up with its part of the illustration.
+//! Every field here applies on Enter and when it is left (#3477).
 
 use iced::widget::text::Wrapping;
 use iced::widget::{Column, container, mouse_area, svg};
@@ -250,7 +251,7 @@ fn grid_card<'a>(
     };
     let step_value = if editable {
         let label = form.t(ids::PCB_BOARD_GRID_STEP);
-        fields::length(form, board, BoardField::GridStep(id), label, grid.step_mm)
+        fields::length_on_leave(form, board, BoardField::GridStep(id), label, grid.step_mm)
     } else {
         form.value(fields::measure(form, grid.step_mm))
     };
@@ -360,7 +361,7 @@ fn grip<'a>(form: &Form<'a>, id: Uuid, editable: bool) -> Element<'a, PanelMsg> 
 fn editor<'a>(form: &Form<'a>, board: &PcbBoardSummary, grid: &BoardGrid) -> Element<'a, PanelMsg> {
     let id = grid.uuid;
     let name_label = form.t(ids::PCB_BOARD_GRID_NAME);
-    let name = fields::text(
+    let name = fields::text_on_leave(
         form,
         board,
         BoardField::GridName(id),
@@ -384,7 +385,7 @@ fn origin_fields<'a>(
     let origin = board.options.origin;
     let pair = |label, field, mm| {
         let label = form.t(label);
-        let input = fields::length(form, board, field, label.clone(), mm);
+        let input = fields::length_on_leave(form, board, field, label.clone(), mm);
         cards::labelled(form, label, input)
     };
     let x = pair(
@@ -400,8 +401,9 @@ fn origin_fields<'a>(
     cards::line(vec![x, y])
 }
 
-/// The snap grid step: a field in the panel's unit that Enter applies as
-/// one undo step, or the step with a tooltip when the board cannot take one.
+/// The snap grid step: a field in the panel's unit that Enter, or leaving
+/// the field, applies as one undo step (#3477), or the step with a tooltip
+/// when the board cannot take one.
 fn step_field<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Element<'a, PanelMsg> {
     let unit = shown_unit(form);
     let Some(grid_mm) = board.grid_mm.filter(|_| !board.read_only) else {
@@ -423,7 +425,7 @@ fn step_field<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Element<'a, Panel
         .grid_draft
         .clone()
         .unwrap_or_else(|| length_field_text(grid_mm, unit));
-    form.input(
+    form.input_applied_on_leave(
         form.t(ids::PCB_BOARD_GRID_STEP),
         text,
         |s| PanelMsg::PcbBoard(PcbBoardMsg::GridStepTyped(s)),

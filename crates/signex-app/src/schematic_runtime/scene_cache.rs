@@ -53,6 +53,8 @@ pub(crate) struct SceneInputs {
     not_fitted_style: signex_types::schematic::NotFittedStyle,
     variant_values: Option<signex_output::DrawnValueMap>,
     variant_value_ink: Option<Color>,
+    /// The nets a pair's Tag is named from (#3397).
+    directive_nets: Option<super::DirectiveNets>,
 }
 
 struct Entry {
@@ -210,6 +212,7 @@ impl SceneInputs {
             not_fitted_style: overrides.not_fitted_style,
             variant_values: overrides.variant_values.cloned(),
             variant_value_ink: overrides.variant_value_ink,
+            directive_nets: overrides.directive_nets.cloned(),
         }
     }
 
@@ -236,6 +239,7 @@ impl SceneInputs {
             && self.not_fitted_style == overrides.not_fitted_style
             && self.variant_values.as_ref() == overrides.variant_values
             && self.variant_value_ink == overrides.variant_value_ink
+            && self.directive_nets.as_ref() == overrides.directive_nets
     }
 
     /// Like [`Self::fits`] but a pan of a pixel does not fit: for geometry

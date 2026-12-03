@@ -18,14 +18,21 @@ pub struct DocumentViewState {
     /// The Components filter + Library Browser queries and the debounce
     /// that persists them (#859); see `handlers/dock/search_prefs_persist.rs`.
     pub search_prefs: crate::persist::SearchPrefsSync,
+    /// The BOM dialog's Boards quantity kept per project (#3463).
+    pub bom_boards: crate::bom_boards::BomBoardsState,
     /// Off-thread Navigator hierarchy assembly (#1470).
     pub navigator_job: navigator_job::NavigatorJob,
     /// Hierarchies of the other projects undocked windows show (#2021).
     pub window_hierarchies: window_hierarchies::WindowHierarchies,
     /// Which font families the Messages panel has already said an open
     /// document names but this machine lacks (#510), so each is reported
-    /// once per document.
+    /// once per project, or per sheet in no project (#3401).
     pub missing_fonts: crate::fonts::document_report::MissingFontReporter,
+    /// Replace with another font... runs waiting for and reading their
+    /// project's sheets, one at a time (#3401).
+    pub font_replaces: crate::app::FontReplaces,
+    /// The Font list's Add installed font... picker, while open (#3401 Q13).
+    pub installed_font_picker: Option<crate::app::InstalledFontPicker>,
     /// v0.26-E — process-local clipboard for footprint-editor pad
     /// Cut / Copy / Paste. Survives tab switches so a pad copied from
     /// one footprint can be pasted into another. `None` until the

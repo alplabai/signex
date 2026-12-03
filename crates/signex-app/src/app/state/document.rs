@@ -125,6 +125,22 @@ impl DocumentState {
             .and_then(|p| p.data.schematic_defaults.placed_font_family())
     }
 
+    /// The font a label or note placed from a form naming `font` stores: the
+    /// form's family when it is not the sheet's default font, else what a
+    /// placement with no form stores, so an untouched form keeps inheriting
+    /// the default (#3482).
+    pub fn placed_font_family_from_form(&self, font: &str) -> Option<String> {
+        let default = self.edit_path().map_or_else(
+            || signex_types::schematic::SCHEMATIC_DEFAULT_FONT.to_string(),
+            |path| self.schematic_default_font_for(path),
+        );
+        if font.is_empty() || font == default {
+            self.placed_font_family()
+        } else {
+            Some(font.to_string())
+        }
+    }
+
     /// The font new text on `sheet` is placed in (#2026).
     pub fn schematic_default_font_for(&self, sheet: &std::path::Path) -> String {
         self.document_project(sheet).map_or_else(

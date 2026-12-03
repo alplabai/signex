@@ -67,6 +67,9 @@ pub struct SmartPasteState {
     pub unread_sheets: Vec<PathBuf>,
     /// "R4 → R6, R5 → R7": what Next free calls the parts, per copy.
     pub next_free_text: String,
+    /// Each copied part's designator and what each copy calls it under the
+    /// chosen Designators rule; the preview labels its ghosts with these.
+    pub copy_references: Vec<(String, Vec<String>)>,
     /// The clipboard's drawables and their box, for the preview.
     pub shapes: Vec<PreviewShape>,
     pub bounds: ((f64, f64), (f64, f64)),
@@ -96,6 +99,7 @@ impl SmartPasteState {
             names_in_use: HashSet::new(),
             unread_sheets: Vec::new(),
             next_free_text: String::new(),
+            copy_references: Vec::new(),
             shapes: Vec::new(),
             bounds: ((0.0, 0.0), (0.0, 0.0)),
         }
@@ -202,6 +206,18 @@ impl SmartPasteState {
             PlaceMode::Array => (&self.step_x, &self.step_y),
         };
         (parse_mm(x).unwrap_or(0.0), parse_mm(y).unwrap_or(0.0))
+    }
+
+    /// What copy `k` (1-based) calls the copied part `reference`; `None`
+    /// for a part the mapping does not number (a power port).
+    #[must_use]
+    pub fn copy_reference(&self, reference: &str, k: u32) -> Option<&str> {
+        let index = usize::try_from(k).ok()?.checked_sub(1)?;
+        self.copy_references
+            .iter()
+            .find(|(old, _)| old == reference)
+            .and_then(|(_, new)| new.get(index))
+            .map(String::as_str)
     }
 
     /// Put the first copy at `(dx, dy)` mm (a drag on the drawing).
@@ -321,6 +337,18 @@ mod tests {
         assert!(s.can_paste(), "a power net is never rewritten");
         s.copied_nets.clear();
         assert!(s.can_paste(), "no net at all");
+    }
+
+    /// #3465: the preview labels copy `k` with the designator it will get.
+    #[test]
+    fn a_copy_reference_reads_the_mapping_per_copy() {
+        let mut s = SmartPasteState::new(PathBuf::from("/p/a.snxsch"), 20.32);
+        s.copy_references = vec![("R1".into(), vec!["R2".into(), "R3".into()])];
+        assert_eq!(s.copy_reference("R1", 1), Some("R2"));
+        assert_eq!(s.copy_reference("R1", 2), Some("R3"));
+        assert_eq!(s.copy_reference("R1", 3), None);
+        assert_eq!(s.copy_reference("R1", 0), None, "k = 0 is the source");
+        assert_eq!(s.copy_reference("GND", 1), None);
     }
 
     #[test]

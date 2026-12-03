@@ -16,7 +16,7 @@ use std::time::Duration;
 use iced::Task;
 
 pub(crate) use card::{ToastAction, ToastCard, ToastDismiss, ToastLink, ToastTone};
-pub use shell::{ShellToast, ToastUndo, Toasts};
+pub use shell::{ShellToast, ToastOpens, ToastUndo, Toasts};
 
 use crate::app::Message;
 
@@ -31,6 +31,8 @@ pub(crate) const MAX_SHELL_TOASTS: usize = 3;
 pub enum ToastMsg {
     /// Its Undo was pressed.
     UndoPressed(u64),
+    /// Its link was pressed (#3475).
+    LinkPressed(u64),
     /// It timed out.
     Expired(u64),
 }

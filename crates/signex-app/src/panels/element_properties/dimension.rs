@@ -390,3 +390,66 @@ fn illustration(rows: &Rows<'_>, d: &SchDimension) -> Illustration {
         .part(end_label(a, b, ids::PROPERTIES_DIMENSION_FROM, FROM_KEY))
         .part(end_label(b, a, ids::PROPERTIES_DIMENSION_TO, TO_KEY))
 }
+
+#[cfg(test)]
+mod segmented_row_tests {
+    use super::*;
+    use signex_types::schematic::Point as SheetPoint;
+
+    /// The texts of `row` laid out in the default 300 px dock, each on one
+    /// line with the others.
+    fn assert_one_line(row: Element<'_, PanelMsg>, labels: &[String]) {
+        let shown = crate::layout_probe::lay_out_texts(row, iced::Size::new(300.0, 200.0));
+        let ys: Vec<f32> = labels
+            .iter()
+            .map(|label| {
+                shown
+                    .iter()
+                    .find(|t| &t.text == label)
+                    .unwrap_or_else(|| panic!("{label}: {shown:?}"))
+                    .bounds
+                    .y
+            })
+            .collect();
+        assert!(
+            ys.iter().all(|y| (y - ys[0]).abs() < 0.5),
+            "{labels:?} fold: {ys:?}"
+        );
+    }
+
+    /// Mockup row 157 (#3460): Direction (Horizontal / Vertical / Aligned)
+    /// and Precision (0 / 0.0 / 0.00 / 0.000) each stay on one line.
+    #[test]
+    fn direction_and_precision_stay_on_one_line_at_the_default_dock() {
+        let (app, _boot) = crate::app::Signex::new();
+        let ctx = app.document_view.panel_ctx.clone();
+        let d = SchDimension::new(
+            uuid::Uuid::from_u128(1),
+            SheetPoint::new(0.0, 0.0),
+            SheetPoint::new(25.4, 0.0),
+            5.08,
+            DimensionDirection::Horizontal,
+        );
+        let rows = Rows::new(&ctx, &SchDrawing::Dimension(d.clone()));
+        let words = |ids: &[signex_i18n::MessageId]| -> Vec<String> {
+            ids.iter().map(|id| rows.t(*id).into_string()).collect()
+        };
+        assert_one_line(
+            direction_row(&rows, &d),
+            &words(&[
+                ids::PROPERTIES_DIMENSION_HORIZONTAL,
+                ids::PROPERTIES_DIMENSION_VERTICAL,
+                ids::PROPERTIES_DIMENSION_ALIGNED_DIRECTION,
+            ]),
+        );
+        assert_one_line(
+            precision_row(&rows, &d),
+            &words(&[
+                ids::PROPERTIES_DIMENSION_PRECISION_0,
+                ids::PROPERTIES_DIMENSION_PRECISION_1,
+                ids::PROPERTIES_DIMENSION_PRECISION_2,
+                ids::PROPERTIES_DIMENSION_PRECISION_3,
+            ]),
+        );
+    }
+}

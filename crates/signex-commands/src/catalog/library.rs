@@ -384,6 +384,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "copy_stock_to_library",
+        capability: Some(crate::capability::Capability::Save),
         category: "file",
         label: command_ids::CMD_COPY_STOCK_TO_LIBRARY,
         menu_label: None,
@@ -395,6 +396,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "recover_library",
+        capability: Some(crate::capability::Capability::Save),
         category: "file",
         label: command_ids::CMD_RECOVER_LIBRARY,
         menu_label: None,

@@ -6,7 +6,7 @@ gerber-measure-tool = Measure
 gerber-measure-tool-tip = Measure on the board ({ $key })
 gerber-measure-mode-point = Point to point
 gerber-measure-mode-object = Object to object
-gerber-measure-snap = Snap
+gerber-measure-snap = Snap to centres and edges
 gerber-measure-snap-tip = Snap to the centres and edges of pads and holes and to track corners, on visible layers only
 gerber-measure-clear-all = Clear all
 gerber-measure-done = Done
@@ -24,6 +24,18 @@ gerber-measure-row-objects = { $first } ↔ { $second }
 gerber-measure-row-objects-gap = { $first } ↔ { $second } · gap { $gap } { $unit }
 gerber-measure-live = dX { $dx } · dY { $dy } · { $distance } { $unit } · { $angle }
 gerber-measure-label-gap = gap { $gap } { $unit }
+# A pinned dimension's label: its name and its value, "M1 2.540 mm".
+gerber-measure-label = { $name } { $value }
+# A row's head, "M1 · Point to point"; $mode is the mode's name.
+gerber-measure-row-head = { $name } · { $mode }
+gerber-measure-row-ends = { $from } → { $to }
+gerber-measure-kept = Kept in this tab only. Nothing is written to a file.
+gerber-measure-details = { $name } details
+gerber-measure-remove-tip = Remove (Delete)
+
+## The readout in the board's top-left corner.
+gerber-measure-readout-live = Live
+gerber-measure-readout-centres = Centres
 
 ## The names of the points and objects measured. $name is a pin such as
 ## J1-1, or what the object is.

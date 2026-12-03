@@ -1,9 +1,11 @@
 //! The one commit path of a block diagram edit. The canvas, Properties, the
 //! toolbar and the `block_*` commands all build a [`DiagramEdit`] and run it
 //! through [`Signex::edit_block_diagram`], so one edit behaves the same on
-//! every surface: refused on a read-only diagram, applied to a copy that
-//! replaces the diagram only when every step held, one undo step, the dirty
-//! mark following the file, and a JSON answer naming what changed.
+//! every surface: refused on a read-only diagram or on one an extension's
+//! lease hook holds (#3174; asked only when the edit changes the diagram),
+//! applied to a copy that replaces the diagram only when every step held,
+//! one undo step, the dirty mark following the file, and a JSON answer
+//! naming what changed.
 
 use std::path::Path;
 
@@ -21,6 +23,7 @@ use super::refusal::Refusal;
 use super::state::{DiagramItem, has_item};
 use crate::app::Signex;
 use crate::app::state::DocumentState;
+use crate::extension::EditKind;
 
 /// One edit of a block diagram.
 #[derive(Debug, Clone, PartialEq)]
@@ -200,14 +203,10 @@ impl Signex {
         edit: DiagramEdit,
     ) -> Result<Value, Refusal> {
         let depth = self.document_state.undo_depth;
-        let editor = self
-            .document_state
-            .block_diagrams
-            .editors
-            .get_mut(path)
-            .ok_or_else(|| Refusal::NotOpen {
-                file: file_name(path),
-            })?;
+        let not_open = || Refusal::NotOpen {
+            file: file_name(path),
+        };
+        let editor = (self.document_state.block_diagrams.editors.get(path)).ok_or_else(not_open)?;
         if editor.is_read_only() {
             return Err(Refusal::ReadOnly {
                 file: file_name(path),
@@ -216,7 +215,15 @@ impl Signex {
         }
         let mut next = editor.diagram.clone();
         let answer = apply(&mut next, &mut UuidV7Ids, edit)?;
-        if next != editor.diagram {
+        let changed = next != editor.diagram;
+        // A held diagram keeps what it has (#3174); the line is in Messages.
+        if changed && let Some(line) = self.refuse_if_leased(path, EditKind::Edit) {
+            return Err(Refusal::Leased { line });
+        }
+        let editor = (self.document_state.block_diagrams.editors)
+            .get_mut(path)
+            .ok_or_else(not_open)?;
+        if changed {
             // The view stays where it is while the diagram grows.
             let view = super::view_of(&mut self.document_view.block_diagrams, path);
             view.camera.hold(&editor.diagram);
@@ -228,21 +235,40 @@ impl Signex {
         Ok(answer)
     }
 
-    /// One undo or redo step of the diagram at `path`; `false` with none.
+    /// One undo or redo step of the diagram at `path`; `false` with none,
+    /// or when a lease hook refuses it (the line is in Messages).
     pub(crate) fn step_block_diagram(&mut self, path: &Path, undo: bool) -> bool {
-        let Some(editor) = self.document_state.block_diagrams.editors.get_mut(path) else {
-            return false;
+        self.try_step_block_diagram(path, undo).unwrap_or(false)
+    }
+
+    /// [`Self::step_block_diagram`], with a lease hook's refusal as the
+    /// error a command answers with. The hook is asked only when there is a
+    /// step to take.
+    pub(crate) fn try_step_block_diagram(
+        &mut self,
+        path: &Path,
+        undo: bool,
+    ) -> Result<bool, Refusal> {
+        let Some(editor) = self.document_state.block_diagrams.editors.get(path) else {
+            return Ok(false);
         };
-        if editor.is_read_only() {
-            return false;
+        if editor.is_read_only() || !editor.can_step(undo) {
+            return Ok(false);
         }
+        let kind = crate::app::document_lease::step_kind(undo);
+        if let Some(line) = self.refuse_if_leased(path, kind) {
+            return Err(Refusal::Leased { line });
+        }
+        let Some(editor) = self.document_state.block_diagrams.editors.get_mut(path) else {
+            return Ok(false);
+        };
         let view = super::view_of(&mut self.document_view.block_diagrams, path);
         view.camera.hold(&editor.diagram);
         if !editor.step(undo) {
-            return false;
+            return Ok(false);
         }
         view.prune(&editor.diagram);
         self.document_state.sync_block_diagram_dirty(path);
-        true
+        Ok(true)
     }
 }

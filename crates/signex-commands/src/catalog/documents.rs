@@ -52,6 +52,7 @@ const BLOCK_DIAGRAM_EXPORT: &[Operand] = &[
 pub(super) const DOCUMENTS: &[CommandMetadata] = &[
     CommandMetadata {
         id: "new_document",
+        capability: Some(crate::capability::Capability::Save),
         category: "file",
         label: command_ids::CMD_NEW_DOCUMENT,
         menu_label: Some(command_ids::CMD_MENU_NEW_DOCUMENT),
@@ -63,6 +64,7 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "new_project_with_profile",
+        capability: Some(crate::capability::Capability::Save),
         category: "file",
         label: command_ids::CMD_NEW_PROJECT_WITH_PROFILE,
         menu_label: None,
@@ -77,6 +79,7 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
     // whose Create asks for the file; a headless run names its `profile`.
     CommandMetadata {
         id: "new_schematic_sheet",
+        capability: Some(crate::capability::Capability::Save),
         category: "file",
         label: command_ids::CMD_NEW_SCHEMATIC_SHEET,
         menu_label: Some(command_ids::CMD_MENU_NEW_SCHEMATIC_SHEET),
@@ -87,8 +90,9 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
         ..CommandMetadata::DEFAULT
     },
     // #1312: the project's one board, opened unsaved (File > New > PCB,
-    // Projects > Add New > PCB). #2232: the GUI opens the New PCB setup
-    // dialog first; a headless run names its `profile`.
+    // Projects > Add New > PCB). #3475: the GUI makes it from the project
+    // setup, or opens the New PCB setup dialog when the project has none
+    // (#2232); a headless run names its `profile`.
     CommandMetadata {
         id: "new_pcb_document",
         category: "file",
@@ -98,6 +102,18 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::MUTATES_NOT_UNDOABLE,
         operands: super::operands::NEW_PCB,
+        ..CommandMetadata::DEFAULT
+    },
+    // #3475: the New PCB setup dialog, for a board unlike the project
+    // setup. No key.
+    CommandMetadata {
+        id: "new_pcb_with_different_setup",
+        category: "file",
+        label: command_ids::CMD_NEW_PCB_WITH_DIFFERENT_SETUP,
+        menu_label: Some(command_ids::CMD_MENU_NEW_PCB_WITH_DIFFERENT_SETUP),
+        group: CommandGroup::Pcb,
+        enable: Enablement::Always,
+        flags: CommandFlags::GUI_ONLY,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -127,6 +143,7 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "save_document",
+        capability: Some(crate::capability::Capability::Save),
         category: "file",
         label: command_ids::CMD_SAVE_DOCUMENT,
         menu_label: Some(command_ids::CMD_MENU_SAVE_DOCUMENT),
@@ -138,6 +155,7 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "save_document_as",
+        capability: Some(crate::capability::Capability::Save),
         category: "file",
         label: command_ids::CMD_SAVE_DOCUMENT_AS,
         menu_label: Some(command_ids::CMD_MENU_SAVE_DOCUMENT_AS),
@@ -151,6 +169,7 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
     // the session, so it stays a person's command.
     CommandMetadata {
         id: "save_all",
+        capability: Some(crate::capability::Capability::Save),
         category: "file",
         label: command_ids::CMD_SAVE_ALL,
         menu_label: Some(menu_ids::MENU_FILE_SAVE_ALL),
@@ -163,6 +182,7 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
     // through its dialog.
     CommandMetadata {
         id: "save_project_as",
+        capability: Some(crate::capability::Capability::Save),
         category: "file",
         label: command_ids::CMD_SAVE_PROJECT_AS,
         menu_label: Some(command_ids::CMD_MENU_SAVE_PROJECT_AS),
@@ -184,6 +204,7 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "revert",
+        path_keys: super::path_keys::SHEETS,
         category: "edit",
         label: command_ids::CMD_REVERT,
         menu_label: None,
@@ -216,6 +237,7 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "print",
+        capability: Some(crate::capability::Capability::Export),
         category: "file",
         label: command_ids::CMD_PRINT,
         menu_label: Some(command_ids::CMD_MENU_PRINT),
@@ -250,6 +272,7 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
     // Generate writes there and answers with the files.
     CommandMetadata {
         id: "fabrication_outputs",
+        capability: Some(crate::capability::Capability::Export),
         category: "file",
         label: command_ids::CMD_FABRICATION_OUTPUTS,
         menu_label: Some(command_ids::CMD_MENU_FABRICATION_OUTPUTS),
@@ -441,6 +464,7 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
     // job in its tab, or written at `path`.
     CommandMetadata {
         id: "new_output_job",
+        capability: Some(crate::capability::Capability::Save),
         category: "file",
         label: command_ids::CMD_NEW_OUTPUT_JOB,
         group: CommandGroup::General,
@@ -472,6 +496,7 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "add_job_output",
+        capability: Some(crate::capability::Capability::Save),
         category: "design",
         label: command_ids::CMD_ADD_JOB_OUTPUT,
         group: CommandGroup::General,
@@ -482,6 +507,7 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "set_job_output",
+        capability: Some(crate::capability::Capability::Save),
         category: "design",
         label: command_ids::CMD_SET_JOB_OUTPUT,
         group: CommandGroup::General,
@@ -492,6 +518,7 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "set_job_profile",
+        capability: Some(crate::capability::Capability::Save),
         category: "design",
         label: command_ids::CMD_SET_JOB_PROFILE,
         group: CommandGroup::General,
@@ -502,6 +529,7 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "set_job_triggers",
+        capability: Some(crate::capability::Capability::Save),
         category: "design",
         label: command_ids::CMD_SET_JOB_TRIGGERS,
         group: CommandGroup::General,
@@ -535,6 +563,7 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
     // Job tab's Gerber fields set them.
     CommandMetadata {
         id: "set_job_gerber_units",
+        capability: Some(crate::capability::Capability::Save),
         category: "design",
         label: command_ids::CMD_SET_JOB_GERBER_UNITS,
         group: CommandGroup::General,
@@ -545,6 +574,7 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "set_job_gerber_format",
+        capability: Some(crate::capability::Capability::Save),
         category: "design",
         label: command_ids::CMD_SET_JOB_GERBER_FORMAT,
         group: CommandGroup::General,
@@ -555,6 +585,7 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "set_job_gerber_zeros",
+        capability: Some(crate::capability::Capability::Save),
         category: "design",
         label: command_ids::CMD_SET_JOB_GERBER_ZEROS,
         group: CommandGroup::General,
@@ -565,6 +596,7 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "set_job_gerber_layers",
+        capability: Some(crate::capability::Capability::Save),
         category: "design",
         label: command_ids::CMD_SET_JOB_GERBER_LAYERS,
         group: CommandGroup::General,
@@ -575,6 +607,7 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "set_job_gerber_apertures",
+        capability: Some(crate::capability::Capability::Save),
         category: "design",
         label: command_ids::CMD_SET_JOB_GERBER_APERTURES,
         group: CommandGroup::General,
@@ -600,6 +633,7 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "project_settings",
+        path_keys: super::path_keys::SHEETS,
         category: "design",
         label: command_ids::CMD_PROJECT_SETTINGS,
         menu_label: None,
@@ -867,6 +901,7 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
     // one General step; the add copies the file into `assets/fonts/` first.
     CommandMetadata {
         id: "project_add_font",
+        capability: Some(crate::capability::Capability::Save),
         category: "design",
         label: command_ids::CMD_PROJECT_ADD_FONT,
         menu_label: None,

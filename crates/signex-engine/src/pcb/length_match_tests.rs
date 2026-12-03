@@ -76,6 +76,32 @@ fn a_new_group_reports_each_member_against_its_band() {
 }
 
 #[test]
+fn a_member_is_measured_through_its_vias() {
+    // #3462: DQ0 drops through a via at its end onto 0.1 mm of bottom
+    // copper. A 1.6 mm board's shown stack puts 1.545 mm between the
+    // centres of top and bottom copper.
+    let mut board = with(&board(), &ddr(), 100);
+    board.vias.push(
+        serde_json::from_value(json!({
+            "uuid": Uuid::from_u128(21), "position": {"x": 28.40, "y": 0.0},
+            "diameter": 0.6, "drill": 0.3, "net": 1
+        }))
+        .unwrap(),
+    );
+    board.segments.push(
+        serde_json::from_value(json!({
+            "uuid": Uuid::from_u128(22), "start": {"x": 28.40, "y": 0.0},
+            "end": {"x": 28.40, "y": 0.1}, "width": 0.2, "layer": "BottomCopper", "net": 1
+        }))
+        .unwrap(),
+    );
+    let dq0 = &report(&board)[0].members[0];
+    let length = dq0.length_mm.unwrap();
+    assert!((length - (28.40 + 0.1 + 1.545)).abs() < 1.0e-6, "{dq0:?}");
+    assert_eq!(dq0.status, MemberStatus::Over);
+}
+
+#[test]
 fn a_short_member_and_a_missing_net_are_told_apart() {
     let mut board = with(&board(), &ddr(), 100);
     board.options.length_groups[0].members.push("GONE".into());

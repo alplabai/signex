@@ -1,5 +1,6 @@
 //! The Esc rungs of the editing cards on the canvas: Paste Array, the union
-//! popover, Smart Paste, the Place Image dialog and the variant part edit.
+//! popover, Smart Paste, the Place Image dialog, the variant part edit and
+//! the Add installed font... picker.
 
 use super::OpenOverlays;
 use crate::app::Message;
@@ -34,6 +35,9 @@ impl OpenOverlays {
             OverlayId::VariantPartEdit => self
                 .variant_part_edit_open
                 .then(|| Message::from(crate::app::VariantPartEditMsg::CancelPressed)),
+            OverlayId::InstalledFontPicker => self
+                .installed_font_picker_open
+                .then(|| Message::from(crate::app::InstalledFontPickerMsg::Cancelled)),
             _ => None,
         }
     }

@@ -78,4 +78,17 @@ define_ids! {
     SETUP_TEMPLATE_NOTE_PROJECT = "setup-template-note-project";
     SETUP_TEMPLATE_NOTE_SHEET = "setup-template-note-sheet";
     SETUP_SHEET_TEMPLATE_TITLE = "setup-sheet-template-title";
+    SETUP_TEMPLATES_SEARCH = "setup-templates-search";
+    SETUP_TEMPLATE_PROJECT_FILES = "setup-template-project-files";
+    SETUP_TEMPLATE_SHEET_PARTS = "setup-template-sheet-parts";
+    SETUP_TEMPLATE_FROM_LIBRARY = "setup-template-from-library";
+    SETUP_TEMPLATE_PAPER = "setup-template-paper";
+    SETUP_TEMPLATE_DESIGNATORS_CONTINUE = "setup-template-designators-continue";
+    SETUP_TEMPLATE_SAVE_CURRENT = "setup-template-save-current";
+    SETUP_TEMPLATE_SAVED = "setup-template-saved";
+    SETUP_TEMPLATE_SAVE_FAILED = "setup-template-save-failed";
+    SETUP_CREATE_SHEET_FROM_TEMPLATE = "setup-create-sheet-from-template";
+    SETUP_TEMPLATE_SHEET_OPENED = "setup-template-sheet-opened";
+    SETUP_TEMPLATE_SHEET_TAKEN = "setup-template-sheet-taken";
+    SETUP_TEMPLATE_SHEET_FAILED = "setup-template-sheet-failed";
 }

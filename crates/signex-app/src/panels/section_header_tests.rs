@@ -107,9 +107,9 @@ fn a_section_draws_its_hairline_at_the_mockup_inset_in_light_and_dark() {
         assert_sections_ruled(view, size, &tokens, &[caps(&i18n, &named().into_string())]);
         let title = plain(lay_out_texts(view(), size));
         let title = &title[0];
-        // The title starts after the chevron, past the 2px inset, and its
-        // row sits under the margin and the 1px hairline.
-        assert!(title.bounds.x > super::section_header::SECTION_INSET_LEFT);
+        // The title starts after the chevron, past the page inset (#3473),
+        // and its row sits under the margin and the 1px hairline.
+        assert!(title.bounds.x > super::section_header::SECTION_SIDE);
         let row_top = title.bounds.center_y() - SECTION_ROW_HEIGHT / 2.0;
         assert!(
             (row_top - (SECTION_MARGIN_TOP + crate::styles::HAIRLINE)).abs() < 1.0,

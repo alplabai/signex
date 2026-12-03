@@ -31,7 +31,12 @@ impl Signex {
                     _ => Some(crate::app::PcbBarMenu::Filter),
                 };
             }
-            PcbBoardMsg::GridStepTyped(text) => view.grid_draft = Some(text.clone()),
+            PcbBoardMsg::GridStepTyped(text) => {
+                let typed_on = self.active_tab_path();
+                let view = &mut self.ui_state.pcb_board_panel;
+                view.grid_draft = Some(text.clone());
+                view.grid_draft_board = typed_on;
+            }
             PcbBoardMsg::GridStepSubmitted => self.apply_pcb_grid_step(),
             PcbBoardMsg::FilterKindToggled(kind) => task = self.toggle_pcb_filter_kind(*kind),
             PcbBoardMsg::FilterAllToggled => {
@@ -199,11 +204,17 @@ impl Signex {
 
     /// Apply the typed grid step, in the panel's unit, as one undo step; a
     /// step that is not a length above zero, or a refused edit, is said in
-    /// the Messages panel and changes nothing.
+    /// the Messages panel and changes nothing. A step typed on another board
+    /// is dropped: a field left after a board switch edits nothing (#3477).
     fn apply_pcb_grid_step(&mut self) {
-        let Some(text) = self.ui_state.pcb_board_panel.grid_draft.take() else {
+        let view = &mut self.ui_state.pcb_board_panel;
+        let typed_on = view.grid_draft_board.take();
+        let Some(text) = view.grid_draft.take() else {
             return;
         };
+        if typed_on != self.active_tab_path() {
+            return;
+        }
         let unit = pcb_board_properties::shown_unit(self.ui_state.unit);
         let typed = parse_length_field_mm(&text, unit)
             .filter(|mm| *mm > 0.0 && Self::board_grid_step(*mm).is_some());
@@ -314,3 +325,8 @@ impl Signex {
 #[cfg(test)]
 #[path = "pcb_board_panel_tests.rs"]
 mod tests;
+
+// The headless simulator runs in debug builds only, as the toolbar's does.
+#[cfg(all(test, debug_assertions))]
+#[path = "pcb_grid_step_tests.rs"]
+mod grid_step_tests;

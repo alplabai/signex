@@ -6,7 +6,7 @@ use signex_types::project::ResolvedSetup;
 
 use super::{DocumentSetupMsg, DocumentSetupState, SetupKind};
 use crate::app::design_reuse::picker::list_templates_task;
-use crate::app::design_reuse::{TemplateFor, TemplatePicker};
+use crate::app::design_reuse::{PickerOwner, TemplateFor, TemplatePicker};
 use crate::app::new_project::{
     NewProjectMsg, NewProjectState, ProfileStored, ProfileTarget, store_profile,
 };
@@ -152,14 +152,14 @@ impl Signex {
                 Task::none()
             }
             DocumentSetupMsg::Template(msg) => {
-                if let Some(picker) = self
-                    .ui_state
-                    .document_setup
-                    .as_mut()
-                    .and_then(|state| state.templates.as_mut())
-                {
-                    picker.apply(msg);
-                }
+                self.template_picker_message(PickerOwner::DocumentSetup, msg)
+            }
+            DocumentSetupMsg::TemplateSheetMade {
+                project,
+                result,
+                designators,
+            } => {
+                self.template_sheet_made(project, result, designators);
                 Task::none()
             }
             // Enter in an open Rename field renames; it never creates.
@@ -308,6 +308,12 @@ impl Signex {
             SetupKind::Pcb => {
                 let setup = state.draft.setup;
                 self.request_new_pcb(Some(state.project), Some(setup.pcb), setup.fab)
+            }
+            // From a template the sheet opens unsaved (mockup row 216); the
+            // plain New Schematic asks where to save it.
+            SetupKind::Sheet if state.picks_a_template() => {
+                let choice = state.sheet_choice();
+                self.make_sheet_from_template(state.project, choice)
             }
             SetupKind::Sheet => {
                 let choice = state.sheet_choice();

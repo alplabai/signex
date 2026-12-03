@@ -1,6 +1,7 @@
 //! New PCB in a project (`new_pcb_document`): one board per project, named
 //! after the project, starting from the project defaults (#2232). It opens
-//! as an unsaved tab; nothing is written until the user saves.
+//! as an unsaved tab; nothing is written until the user saves. Add PCB makes
+//! it from the project setup with no dialog when there is one (#3475).
 
 use signex_i18n::RenderTranslatable;
 use std::path::{Path, PathBuf};
@@ -13,8 +14,11 @@ use signex_types::project::{FabTemplate, PcbDefaults, SetupProfile};
 
 use super::UpdatePcbMsg;
 use super::state::{Phase, file_name};
+use crate::app::document_setup::has_saved_setup;
 use crate::app::state::{ErrorNotice, ProjectId};
-use crate::app::{Message, Signex};
+use crate::app::toast::ToastOpens;
+use crate::app::view::dialogs::new_project::summary::summary_line;
+use crate::app::{Message, SetupKind, Signex};
 
 /// Copper layers of a new board in a project with no PCB defaults: the
 /// Standard profile's.
@@ -33,6 +37,37 @@ impl Signex {
         self.request_new_pcb_at(project, None, rules, fab)
     }
 
+    /// Add PCB (`new_pcb_document`, Projects ▸ Add New ▸ PCB) for `project`,
+    /// else the project in view (#3475). A project with a saved setup gets
+    /// its board from that setup at once, through the path the New PCB
+    /// dialog's Create takes, and a toast names the setup. A project with
+    /// none, or whose board rules the dialog would not create, opens the
+    /// dialog.
+    pub(crate) fn add_pcb(&mut self, project: Option<ProjectId>) -> Task<Message> {
+        let kind = SetupKind::Pcb;
+        let Some(id) = project.or_else(|| self.project_in_view()) else {
+            return self.open_document_setup(kind, project);
+        };
+        let saved = self
+            .document_state
+            .project_by_id(id)
+            .is_some_and(|loaded| has_saved_setup(&loaded.data.project_defaults, kind));
+        if !saved {
+            return self.open_document_setup(kind, Some(id));
+        }
+        let Some(resolved) = self.resolved_project_setup(id) else {
+            return Task::none();
+        };
+        let setup = resolved.setup;
+        if !setup.pcb.problems().is_empty() {
+            return self.open_document_setup(kind, Some(id));
+        }
+        self.interaction_state.context_menu = None;
+        let users = &self.document_state.setup_profiles;
+        let summary = summary_line(&setup, kind, users, &self.ui_state.i18n).into_string();
+        self.request_new_pcb_checked(Some(id), None, Some(setup.pcb), setup.fab, Some(summary))
+    }
+
     /// [`Self::request_new_pcb`] at `asked` (the `name` operand, #2470) when
     /// the project names no board yet; the board it names wins.
     pub(crate) fn request_new_pcb_at(
@@ -41,6 +76,19 @@ impl Signex {
         asked: Option<PathBuf>,
         rules: Option<PcbDefaults>,
         fab: Option<FabTemplate>,
+    ) -> Task<Message> {
+        self.request_new_pcb_checked(project, asked, rules, fab, None)
+    }
+
+    /// [`Self::request_new_pcb_at`]; `setup_summary` is Add PCB's, made from
+    /// the project setup with no dialog, which the board's toast names.
+    fn request_new_pcb_checked(
+        &mut self,
+        project: Option<ProjectId>,
+        asked: Option<PathBuf>,
+        rules: Option<PcbDefaults>,
+        fab: Option<FabTemplate>,
+        setup_summary: Option<String>,
     ) -> Task<Message> {
         let Some(project) = project.or_else(|| self.project_in_view()) else {
             self.refuse_new_pcb(ids::NEW_PCB_NO_PROJECT.into());
@@ -72,13 +120,16 @@ impl Signex {
                     exists,
                     rules,
                     fab,
+                    setup_summary,
                 })
             },
         )
     }
 
     /// The path check landed: open the new board as an unsaved tab and name
-    /// it in the project (the project is then unsaved too).
+    /// it in the project (the project is then unsaved too). A board Add PCB
+    /// made from the project setup (`setup_summary`) gets a toast naming
+    /// the setup, whose "Change…" opens the project's rules (#3475).
     pub(super) fn new_pcb_path_checked(
         &mut self,
         project: ProjectId,
@@ -86,9 +137,32 @@ impl Signex {
         exists: Result<bool, String>,
         rules: Option<PcbDefaults>,
         fab: Option<FabTemplate>,
-    ) {
+        setup_summary: Option<String>,
+    ) -> Task<Message> {
+        if !self.make_new_pcb(project, path.clone(), exists, rules, fab) {
+            return Task::none();
+        }
+        let Some(setup) = setup_summary else {
+            return Task::none();
+        };
+        let text = Translatable::new(ids::NEW_PCB_CREATED_FROM_SETUP)
+            .arg("board", file_name(&path))
+            .arg("setup", setup);
+        self.show_link_toast(text, ToastOpens::ProjectRules(project))
+    }
+
+    /// [`Self::new_pcb_path_checked`] without the toast: whether the board
+    /// was made.
+    fn make_new_pcb(
+        &mut self,
+        project: ProjectId,
+        path: PathBuf,
+        exists: Result<bool, String>,
+        rules: Option<PcbDefaults>,
+        fab: Option<FabTemplate>,
+    ) -> bool {
         let Some(loaded) = self.document_state.project_by_id(project) else {
-            return;
+            return false;
         };
         let named = Self::project_board(loaded);
         if named.as_ref().is_some_and(|named| *named != path) {
@@ -97,7 +171,7 @@ impl Signex {
                 "New PCB: the project now names another board; {} was not created",
                 path.display()
             ));
-            return;
+            return false;
         }
         let taken = self.document_state.holds_pcb(&path) || self.is_board_opening(&path);
         match exists {
@@ -107,15 +181,15 @@ impl Signex {
                         .arg("file", file_name(&path))
                         .arg("why", why),
                 );
-                return;
+                return false;
             }
             Ok(true) => {
                 self.refuse_new_pcb_taken(&path, named.is_some());
-                return;
+                return false;
             }
             Ok(false) if taken => {
                 self.refuse_new_pcb_taken(&path, named.is_some());
-                return;
+                return false;
             }
             Ok(false) => {}
         }
@@ -128,10 +202,10 @@ impl Signex {
                 ids::NEW_PCB_TITLE,
                 crate::app::state::untranslated(line),
             ));
-            return;
+            return false;
         }
         let Some(loaded) = self.document_state.project_by_id_mut(project) else {
-            return;
+            return false;
         };
         let board = rules
             .as_ref()
@@ -143,7 +217,7 @@ impl Signex {
             loaded.data.pcb_file = Some(file_name(&path));
             self.document_state.mark_document_dirty(&project_path);
         }
-        self.open_new_pcb_tab(path.clone(), board);
+        let opened = self.open_new_pcb_tab(path.clone(), board);
         if let Some(tier) = fab {
             self.seed_tier_rules(project, tier);
         }
@@ -167,11 +241,12 @@ impl Signex {
             state.board = Some(path);
             state.phase = Phase::Opening;
         }
+        opened
     }
 
     /// A tab for a board that is not on disk yet: dirty from the start, its
-    /// history unknown to any file.
-    fn open_new_pcb_tab(&mut self, path: PathBuf, board: PcbBoard) {
+    /// history unknown to any file. Whether the tab opened.
+    fn open_new_pcb_tab(&mut self, path: PathBuf, board: PcbBoard) -> bool {
         self.park_active_schematic_session();
         let project_id = self.document_state.project_for_path(&path).map(|p| p.id);
         let revision = self.document_state.stamp_pcb_revision(&path);
@@ -185,12 +260,13 @@ impl Signex {
         // is kept and the new one is refused the same way (#2971).
         if pushed.is_err() {
             self.refuse_new_pcb_taken(&path, false);
-            return;
+            return false;
         }
         self.document_state.active_tab = self.document_state.tabs.len() - 1;
         self.apply_loaded_pcb_document(true, true);
         self.document_state.mark_document_dirty(&path);
         self.reconcile_document_ids();
+        true
     }
 
     /// `path` is open or on disk: the project's board (`named`) or a file

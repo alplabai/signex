@@ -18,7 +18,7 @@ use iced::{
     keyboard, mouse,
 };
 use signex_types::block_diagram::{
-    Block, BlockDiagram, BlockShape, Connection, DiagramRoutes, Endpoint, Interface, LinkState,
+    Block, BlockDiagram, Connection, DiagramRoutes, Endpoint, Interface, LinkState,
     RoutedConnection,
 };
 use signex_types::schematic::Point as MmPoint;
@@ -26,6 +26,7 @@ use uuid::Uuid;
 
 use super::OpenDiagram;
 use super::TabEvent;
+use super::canvas_block::{block_text, draw_block_text, draw_parts_tip, shape_path};
 use super::canvas_pending::{PendingMarks, PendingMemo, PendingTips, draw_pending};
 use super::canvas_review::PreviewTags;
 use super::canvas_routes::RouteMemo;
@@ -198,6 +199,8 @@ pub struct CanvasState {
     pending: PendingMemo,
     /// The change of the pending mark under the pointer.
     hover: Option<usize>,
+    /// The block with a parts line under the pointer (#3402).
+    parts_hover: Option<Uuid>,
 }
 
 impl DiagramCanvas<'_> {
@@ -396,7 +399,13 @@ impl canvas::Program<TabEvent> for DiagramCanvas<'_> {
                     None => self.pending_at(state, fit, at),
                     Some(_) => None,
                 };
-                let changed = std::mem::replace(&mut state.hover, hovered) != hovered;
+                let over = match state.gesture {
+                    None if cursor.is_over(bounds) => (self.diagram().block_at(fit.to_mm(at)))
+                        .filter(|block| self.parts.contains_key(block)),
+                    _ => None,
+                };
+                let changed = (std::mem::replace(&mut state.hover, hovered) != hovered)
+                    | (std::mem::replace(&mut state.parts_hover, over) != over);
                 if message.is_none() && changed {
                     return Some(canvas::Action::request_redraw());
                 }
@@ -456,6 +465,7 @@ impl canvas::Program<TabEvent> for DiagramCanvas<'_> {
             routes: &state.routes,
             pending: &state.pending,
             hover: state.hover,
+            parts_hover: state.parts_hover,
         };
         painter.paint(&mut frame);
         vec![frame.into_geometry()]
@@ -489,6 +499,8 @@ struct Painter<'a, 'b> {
     /// and the change whose mark the pointer is over (#3227).
     pending: &'a PendingMemo,
     hover: Option<usize>,
+    /// The block with a parts line the pointer is over (#3402).
+    parts_hover: Option<Uuid>,
 }
 
 impl Painter<'_, '_> {
@@ -528,8 +540,12 @@ impl Painter<'_, '_> {
             }
         }
         draw_pending(frame, self.fit, &marks, look, &self.canvas.tips, self.hover);
+        let mut tip = None;
         for block in &diagram.blocks {
-            self.draw_block(frame, block);
+            let cut = self.draw_block(frame, block);
+            if cut && self.parts_hover == Some(block.id) {
+                tip = Some(block);
+            }
         }
         if let Some(review) = &self.canvas.editor.tab.review {
             let tags = &self.canvas.tags;
@@ -537,6 +553,16 @@ impl Painter<'_, '_> {
         }
         if let Some(end) = self.canvas.editor.tab.connect_from {
             self.draw_connect_start(frame, diagram, end);
+        }
+        // The whole parts line of a block whose line is cut, over the rest.
+        if let Some(block) = tip
+            && let Some(line) = self.canvas.parts.get(&block.id)
+        {
+            let b = block.bounds();
+            let bottom = self
+                .fit
+                .to_screen(MmPoint::new(b.x + b.width / 2.0, b.y + b.height));
+            draw_parts_tip(frame, bottom, line, look);
         }
     }
 
@@ -645,7 +671,8 @@ impl Painter<'_, '_> {
         );
     }
 
-    fn draw_block(&self, frame: &mut Frame, block: &Block) {
+    /// Draw `block`; whether its parts line was cut to fit (#3402).
+    fn draw_block(&self, frame: &mut Frame, block: &Block) -> bool {
         let look = self.look();
         let b = block.bounds();
         let top_left = self.fit.to_screen(MmPoint::new(b.x, b.y));
@@ -676,16 +703,9 @@ impl Painter<'_, '_> {
                 .with_color(edge)
                 .with_width(if selected { 2.0 } else { 1.0 }),
         );
+        let cut = self.draw_block_lines(frame, block, top_left, size);
         let cx = top_left.x + size.width / 2.0;
         let line = look.text_size * 1.3;
-        let middle = top_left.y + size.height / 2.0;
-        let room = (size.height / line).floor().max(0.0) as usize;
-        let lines = self.block_lines(block, room);
-        let first = middle - line * (lines.len() as f32 - 1.0) / 2.0;
-        for (i, (content, color, size)) in lines.into_iter().enumerate() {
-            let at = Point::new(cx, first + line * i as f32);
-            self.text(frame, content, at, color, size);
-        }
         if !block.note.is_empty() {
             let at = Point::new(cx, top_left.y + size.height + line * 0.7);
             self.text(
@@ -707,11 +727,22 @@ impl Painter<'_, '_> {
                 color,
             );
         }
+        cut
     }
 
-    fn block_lines<'s>(&'s self, block: &'s Block, room: usize) -> Vec<(&'s str, Color, f32)> {
+    /// Draw the lines in `block`, its box at `top_left` and `size` px on
+    /// screen, left-aligned in it; whether its parts line was cut.
+    fn draw_block_lines(
+        &self,
+        frame: &mut Frame,
+        block: &Block,
+        top_left: Point,
+        size: Size,
+    ) -> bool {
         let parts = self.canvas.parts.get(&block.id).map(String::as_str);
-        block_lines(self.look(), block, parts, room)
+        let text = block_text(self.look(), block, parts, top_left, size);
+        draw_block_text(frame, &text);
+        text.is_parts_cut
     }
 
     fn draw_connect_start(&self, frame: &mut Frame, diagram: &BlockDiagram, end: Endpoint) {
@@ -729,78 +760,6 @@ impl Painter<'_, '_> {
                 .with_color(self.look().accent)
                 .with_width(2.0),
         );
-    }
-}
-
-/// The lines drawn in a block, top to bottom: its name, its function, its
-/// linked sheet's file and its `parts` line (#3180, mockup row 171), each
-/// with its colour and size. The name and function are always drawn; the
-/// sheet's lines only while they fit in `room` lines of the block's height
-/// on screen, the parts line dropped first.
-pub(super) fn block_lines<'s>(
-    look: CanvasLook,
-    block: &'s Block,
-    parts: Option<&'s str>,
-    room: usize,
-) -> Vec<(&'s str, Color, f32)> {
-    let mut lines = vec![(block.name.as_str(), look.text, look.text_size)];
-    if !block.function.is_empty() {
-        let size = look.text_size * 0.85;
-        lines.push((block.function.as_str(), look.text_secondary, size));
-    }
-    let always = lines.len();
-    let linked = block
-        .sheet
-        .as_ref()
-        .filter(|l| l.state == LinkState::Linked);
-    if let Some(link) = linked {
-        let path = link.path.as_str();
-        let file = path.rsplit(['/', '\\']).next().unwrap_or(path);
-        lines.push((file, look.text_secondary, look.text_size * 0.8));
-    }
-    if let Some(parts) = parts {
-        lines.push((parts, look.text_secondary, look.text_size * 0.8));
-    }
-    lines.truncate(room.max(always));
-    lines
-}
-
-/// The outline of a block of `shape` in its box.
-fn shape_path(shape: BlockShape, top_left: Point, size: Size) -> Path {
-    match shape {
-        BlockShape::Rectangle => Path::rectangle(top_left, size),
-        BlockShape::RoundedRectangle => {
-            let radius = (size.width.min(size.height) * 0.15).max(1.0);
-            Path::new(|b| b.rounded_rectangle(top_left, size, radius.into()))
-        }
-        BlockShape::Ellipse => {
-            let centre = Point::new(
-                top_left.x + size.width / 2.0,
-                top_left.y + size.height / 2.0,
-            );
-            Path::new(|b| {
-                b.ellipse(canvas::path::arc::Elliptical {
-                    center: centre,
-                    radii: iced::Vector::new(size.width / 2.0, size.height / 2.0),
-                    rotation: iced::Radians(0.0),
-                    start_angle: iced::Radians(0.0),
-                    end_angle: iced::Radians(std::f32::consts::TAU),
-                });
-            })
-        }
-        BlockShape::Hexagon => {
-            let inset = (size.height / 2.0).min(size.width / 4.0);
-            let (x, y, w, h) = (top_left.x, top_left.y, size.width, size.height);
-            Path::new(|b| {
-                b.move_to(Point::new(x + inset, y));
-                b.line_to(Point::new(x + w - inset, y));
-                b.line_to(Point::new(x + w, y + h / 2.0));
-                b.line_to(Point::new(x + w - inset, y + h));
-                b.line_to(Point::new(x + inset, y + h));
-                b.line_to(Point::new(x, y + h / 2.0));
-                b.close();
-            })
-        }
     }
 }
 

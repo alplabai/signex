@@ -5,7 +5,8 @@
 //! `docs/SCHEMATIC_DIRECTIVES.md`.
 
 use signex_types::schematic::{
-    BlanketBoardPour, BlanketPour, NetRules, PageOrigin, Point, SchDirective, SchematicSheet,
+    BlanketBoardPour, BlanketPour, DirectiveDisplay, NetRules, PageOrigin, Point, SchDirective,
+    SchematicSheet,
 };
 
 use super::super::super::*;
@@ -31,6 +32,7 @@ pub(crate) fn blanket_directive(
         pour: BlanketPour::Normal,
         include_edge_nets: false,
         board_pour: None,
+        display: DirectiveDisplay::Box,
     }
 }
 
@@ -49,6 +51,7 @@ pub(crate) fn diff_pair_directive(position: Point) -> SchDirective {
         uuid: uuid::Uuid::now_v7(),
         position,
         class: None,
+        display: DirectiveDisplay::Box,
     }
 }
 
@@ -61,6 +64,7 @@ pub(crate) fn net_parameters_directive(position: Point) -> SchDirective {
         diff_pair_class: None,
         rules: NetRules::default(),
         show_on_flag: false,
+        display: DirectiveDisplay::Box,
     }
 }
 
@@ -347,6 +351,24 @@ impl Signex {
             return;
         };
         self.commit_directive_edit(edited, typing);
+    }
+
+    /// The Display style of directive `id` picked in its Properties (#3397):
+    /// one undo step; a Compile Mask has no style and is left alone.
+    pub(crate) fn edit_directive_display(
+        &mut self,
+        id: uuid::Uuid,
+        display: signex_types::schematic::DirectiveDisplay,
+    ) {
+        let Some(directive) = self.placed_directive(id) else {
+            return;
+        };
+        if matches!(directive, SchDirective::CompileMask { .. }) {
+            return;
+        }
+        let mut edited = directive;
+        edited.set_display(display);
+        self.commit_directive_edit(edited, false);
     }
 
     /// Commit an edited directive: a typed value continues the typing run,

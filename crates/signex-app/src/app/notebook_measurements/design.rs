@@ -42,9 +42,9 @@ impl DesignInputs {
         })
     }
 
-    /// These inputs reading a sheet from disk only as
-    /// `document_ids::confined_read_in` allows under `confine`: one that is
-    /// not is unreadable, and then no value or name is known (#3080).
+    /// These inputs reading a sheet from disk only inside the project folder
+    /// `confine`, decided on the opened file: one that is not is unreadable,
+    /// and then no value or name is known (#3080, #3443).
     pub(crate) fn confined(self, confine: Option<PathBuf>) -> Self {
         Self { confine, ..self }
     }
@@ -52,15 +52,14 @@ impl DesignInputs {
     /// The project's sheets, open ones with their unsaved edits.
     fn assemble(&self) -> project_sheets::ProjectSheetSet {
         let confine = self.confine.as_deref();
-        let guard = |path: &Path| crate::app::document_ids::confined_read_in(confine, path);
         // A sheet the person opened through a link out is not taken either.
         let open = crate::app::document_ids::open_sheets_inside(&self.open, confine);
-        project_sheets::assemble_project_sheets_guarded_from(
+        project_sheets::assemble_project_sheets_confined_from(
             &open,
             &self.pages,
             &self.root,
             self.fold,
-            &guard,
+            confine,
         )
     }
 

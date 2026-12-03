@@ -62,3 +62,7 @@ in the file's unknown keys. No token was reused or changed.
 through `CommandOutcome::Answered`; the commands that act on a document name it
 with the `document` operand (an id or an absolute path, resolved by the volume's
 path key). See `docs/COMMANDS.md`.
+
+`document_info` also answers `revision`: the number `read_document` reports (a
+loaded sheet's engine revision or an open board's; `null` for any other
+document). It rises with every edit, so a caller compares it before and after.

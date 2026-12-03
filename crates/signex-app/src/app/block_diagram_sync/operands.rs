@@ -170,6 +170,14 @@ impl Signex {
             }
             _ => (target, None),
         };
+        // A run that writes the `.snxblk` or merges into its tab is an edit
+        // of it: a held diagram is not run (#3174).
+        let edit = crate::extension::EditKind::Edit;
+        if mode.writes()
+            && let Some((_, line)) = self.lease_refusal_line(&target, edit)
+        {
+            return Err(crate::app::state::untranslated(line));
+        }
         // The tab's own Re-sync leaves unlinking for its review (mockup row
         // 210); with operands `unlink=skip` does the same.
         let unlink = base.is_none() && unlink_operand(args)?;

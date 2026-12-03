@@ -229,6 +229,15 @@ fn every_modal_claims_escape() {
             crate::app::VariantPartEditMsg::CancelPressed
         )))
     ));
+    // #3401 Q13: the Add installed font... picker.
+    assert!(matches!(
+        only(|o| o.installed_font_picker_open = true),
+        Some(Message::Project(
+            crate::app::ProjectMsg::InstalledFontPicker(
+                crate::app::InstalledFontPickerMsg::Cancelled
+            )
+        ))
+    ));
     // #3248: the rich note editor, whatever has the focus.
     assert!(matches!(
         only(|o| o.rich_note_editor_open = true),
@@ -367,6 +376,15 @@ fn every_modal_claims_escape() {
         only(|o| o.symbol_delete_open = true),
         Some(Message::Dock(crate::dock::DockMessage::Panel(
             crate::panels::PanelMsg::SchLibraryDeleteCancelled
+        )))
+    ));
+    // Mockup row 107: the Length Matching tab's Delete group confirm.
+    assert!(matches!(
+        only(|o| o.length_group_delete_confirm_open = true),
+        Some(Message::Dock(crate::dock::DockMessage::Panel(
+            crate::panels::PanelMsg::LengthMatching(
+                crate::panels::length_matching::LengthMatchingMsg::GroupDeleteCancelled
+            )
         )))
     ));
     assert!(matches!(
@@ -860,6 +878,7 @@ fn every_ladder_field_claims_escape() {
         union_popover_open,
         smart_paste_open,
         variant_part_edit_open,
+        installed_font_picker_open,
         rich_note_editor_open,
         kbd_shortcuts_open,
         about_open,
@@ -910,6 +929,7 @@ fn every_ladder_field_claims_escape() {
         library_primitive_picker_open,
         close_library_confirm_open,
         symbol_delete_open,
+        length_group_delete_confirm_open,
         recovery_kind,
         error_notice_open,
         error_notice_detached,
@@ -947,6 +967,9 @@ fn every_ladder_field_claims_escape() {
         ("smart_paste_open", |o| o.smart_paste_open = true),
         ("variant_part_edit_open", |o| {
             o.variant_part_edit_open = true
+        }),
+        ("installed_font_picker_open", |o| {
+            o.installed_font_picker_open = true
         }),
         ("rich_note_editor_open", |o| o.rich_note_editor_open = true),
         ("kbd_shortcuts_open", |o| o.kbd_shortcuts_open = true),
@@ -1032,6 +1055,9 @@ fn every_ladder_field_claims_escape() {
             o.close_library_confirm_open = true
         }),
         ("symbol_delete_open", |o| o.symbol_delete_open = true),
+        ("length_group_delete_confirm_open", |o| {
+            o.length_group_delete_confirm_open = true
+        }),
         ("library_picker_open", |o| o.library_picker_open = true),
         ("library_picker_comparing", |o| {
             o.library_picker_open = true;

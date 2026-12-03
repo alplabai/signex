@@ -14,7 +14,7 @@ use iced::widget::{Scrollable, scrollable};
 use iced::{Element, Length, Rectangle};
 
 /// Space kept between the content and the embedded scrollbar, in pixels.
-const SCROLLBAR_GAP: f32 = 2.0;
+pub(in crate::panels) const SCROLLBAR_GAP: f32 = 2.0;
 
 /// The Properties panel's scroller, so a task can scroll it.
 pub(crate) const PROPERTIES_SCROLL_ID: &str = "signex.properties.scroll";

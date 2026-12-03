@@ -581,6 +581,7 @@ mod tests {
             bag(&p.junctions),
             bag(&p.arcs),
             bag(&p.polygons),
+            bag(&p.top_polygons),
             bag(&p.labels),
             bag(&p.pin_texts),
             bag(&p.reference_value_texts),
@@ -641,6 +642,7 @@ mod tests {
                 not_fitted_style: Default::default(),
                 variant_values: None,
                 variant_value_ink: None,
+                directive_nets: None,
             },
         )
     }
