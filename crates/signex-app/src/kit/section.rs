@@ -154,7 +154,8 @@ fn header<'a, M: Clone + 'a>(
             top: SECTION_MARGIN_TOP,
             ..Padding::ZERO
         })
-        .push(hairline.boxed())
+        // On a whole pixel row, whatever fraction the layout above leaves.
+        .push(crate::styles::pixel_snap(hairline.boxed()))
         .push(line.boxed())
         .boxed()
 }

@@ -20,6 +20,7 @@ mod dialog_shell;
 pub mod disabled;
 mod graphite;
 pub mod metrics;
+mod pixel_snap;
 pub mod radii;
 pub mod scrollbar;
 pub mod selected_look;
@@ -36,6 +37,7 @@ pub use crate::kit::button::{
     ghost as ghost_button, link as link_button, primary as primary_button, small as small_button,
 };
 pub use metrics::ChromeMetrics;
+pub(crate) use pixel_snap::pixel_snap;
 pub use radii::Radii;
 pub use scrollbar::{
     scrollbar_colors, scrollbar_style, thin_both, thin_both_gutter, thin_scrollbar, thin_vertical,

@@ -733,7 +733,7 @@ fn the_manager_cards_do_not_wrap_at_the_narrow_dock_width() {
             // so its box is the row's height; one line is its natural width,
             // whole and inside the dock.
             use iced::Widget as _;
-            let one = iced::widget::text(label)
+            let one = signex_widgets::text(signex_i18n::UserText::new(label.to_owned()))
                 .size(crate::styles::TypeScale::DEFAULT.body)
                 .wrapping(iced::widget::text::Wrapping::None)
                 .boxed();
