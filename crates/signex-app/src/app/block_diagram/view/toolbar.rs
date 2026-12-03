@@ -277,7 +277,7 @@ fn tool<'a>(
     };
     let face = crate::kit::button::small_face(
         look.tokens,
-        text(look.t(label)).size(TS.dense).color(ink),
+        text(look.t(label)).size(TS.dense).color(ink).boxed(),
         on_press,
     );
     hint_tooltip(

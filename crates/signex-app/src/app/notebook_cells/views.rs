@@ -133,7 +133,10 @@ fn tool<'a>(
 ) -> Element<'a, Message> {
     crate::kit::button::small_face(
         tokens,
-        text(t!(i18n, label)).size(TS.dense).color(ti(tokens.text)),
+        text(t!(i18n, label))
+            .size(TS.dense)
+            .color(ti(tokens.text))
+            .boxed(),
         on_press.map(Message::from),
     )
 }

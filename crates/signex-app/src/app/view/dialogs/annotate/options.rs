@@ -29,7 +29,7 @@ impl Signex {
         .spacing(SP.xl)
         .width(Length::Fill);
         // The thin bar takes its own gutter, so no value runs under it.
-        crate::kit::pane_scroll(&self.document_view.panel_ctx.tokens, blocks).boxed()
+        crate::kit::pane_scroll(&self.document_view.panel_ctx.tokens, blocks.boxed()).boxed()
     }
 
     /// Order of Processing: the dropdown with what the order does under it,

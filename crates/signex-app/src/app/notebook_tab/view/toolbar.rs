@@ -128,7 +128,9 @@ fn annotations_button<'a>(look: Look<'a>) -> Element<'a, Message> {
     hint_tooltip(
         crate::kit::button::small_face(
             look.tokens,
-            text(look.t(ids::NOTEBOOK_TAB_ANNOTATIONS)).size(TS.dense),
+            text(look.t(ids::NOTEBOOK_TAB_ANNOTATIONS))
+                .size(TS.dense)
+                .boxed(),
             Some(open),
         ),
         look.t(ids::NOTEBOOK_TAB_ANNOTATIONS_TIP),
@@ -182,7 +184,8 @@ fn tool<'a>(
 ) -> Element<'a, NotebookMsg> {
     let face = text(look.t(label))
         .size(TS.dense)
-        .color(ti(look.tokens.text));
+        .color(ti(look.tokens.text))
+        .boxed();
     crate::kit::button::small_face(look.tokens, face, on_press)
 }
 

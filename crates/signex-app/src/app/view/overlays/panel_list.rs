@@ -105,7 +105,7 @@ impl Signex {
         // A list taller than the room above the bar scrolls inside the card,
         // its bar in a gutter of its own so no caption runs under the thumb.
         let body: Element<'_, Message> = if shown < height {
-            crate::kit::pane_scroll(tokens, list.width(Length::Fill))
+            crate::kit::pane_scroll(tokens, list.width(Length::Fill).boxed())
                 .height((shown - 2.0 * crate::status_bar::POPUP_PADDING).max(0.0))
                 .boxed()
         } else {
