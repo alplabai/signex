@@ -31,6 +31,8 @@ struct Scrolled {
 struct Seen {
     texts: Vec<(String, Rectangle)>,
     scrollables: Vec<Scrolled>,
+    /// The grid's header-and-rows block, in window coordinates.
+    rows: Option<Rectangle>,
     /// Scroll offset of the scrollables around the widget being visited.
     offset: Vector,
     /// Offset of a scrollable just met, applied to its content.
@@ -60,6 +62,17 @@ impl iced::advanced::widget::Operation for Seen {
             translation,
         });
         self.pending = translation;
+    }
+
+    fn container(
+        &mut self,
+        id: Option<&iced::advanced::widget::Id>,
+        bounds: Rectangle,
+        _viewport: &Rectangle,
+    ) {
+        if id == Some(&iced::advanced::widget::Id::new(super::grid::GRID_ROWS_ID)) {
+            self.rows = Some(bounds - self.offset);
+        }
     }
 
     fn text(
@@ -340,9 +353,12 @@ fn the_grids_scrollbars_have_their_own_gutter() {
             grid.content.height > grid.bounds.height,
             "{theme:?}: the grid shows its vertical bar: {grid:?}"
         );
+        // A two-way scroller reserves no gutter, so the rows end in the bar
+        // clearance inside the content: their block ends left of the bar.
+        let rows = seen.rows.expect("the grid's rows block is laid out");
         assert!(
-            grid.content.width <= grid.bounds.width - bar + 0.5,
-            "{theme:?}: the columns end left of the bar: {grid:?}"
+            rows.x + rows.width <= grid.bounds.x + grid.bounds.width - bar + 0.5,
+            "{theme:?}: the columns end left of the bar: {rows:?} in {grid:?}"
         );
     }
 }

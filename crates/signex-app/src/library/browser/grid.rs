@@ -20,6 +20,8 @@ use signex_library::RefSlot;
 
 /// Default type / spacing scales; equal to the old literals at the default size.
 const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
+/// Id of the grid's header-and-rows block, the content the bar clearance pads.
+pub(super) const GRID_ROWS_ID: &str = "library-browser-grid-rows";
 
 /// Width of the tile column of thumbnail rows.
 const TILE_SLOT_W: f32 = crate::library::panel::THUMB_TILE_W + 2.0 * layout::CELL_PAD_X;
@@ -554,20 +556,20 @@ pub(super) fn view_grid<'a>(
     // the vertical scrollbar stays on the grid's right edge, not on the
     // right of the scrolled-off columns.
     let natural = columns_width(&slots, thumbs.is_some());
-    let col = col.width(Length::Fill.min(natural));
+    // The header is the first row of `col`, so it ends where the body does.
+    let rows: Element<'_, LibraryMessage> = container(col.width(Length::Fill.min(natural)))
+        .id(iced::widget::Id::new(GRID_ROWS_ID))
+        .boxed();
     let library_for_scroll = lib_pb.clone();
-    let scroller = scrollable(col)
+    // A two-way scroller reserves no gutter, so `pane_scroll_both` ends the
+    // content in the bar clearance: neither bar floats over the last column
+    // or the bottom row (mockup rows 118, 127).
+    let scroller = crate::kit::pane_scroll_both(tokens, rows)
         .id(grid_scroll_id(&lib_pb))
-        // Each bar takes its own gutter, so neither floats over the last
-        // column or the bottom row (mockup rows 118, 127).
-        .direction(crate::styles::thin_both_gutter())
-        .style(crate::styles::scrollbar_style(tokens))
         .on_scroll(move |scroll| LibraryMessage::BrowserGridScrolled {
             library_path: library_for_scroll.clone(),
             offset_y: scroll.viewport.absolute_offset().y,
-        })
-        .width(Length::Fill)
-        .height(Length::Fill);
+        });
     // The scrollable keeps its own offset in the widget tree. Keyed by
     // library, so switching tabs builds a fresh one instead of showing the
     // previous library's offset against this library's window.
