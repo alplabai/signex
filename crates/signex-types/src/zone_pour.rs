@@ -21,6 +21,20 @@ pub(crate) fn is_off(value: &bool) -> bool {
     !*value
 }
 
+impl PcbBoard {
+    /// What a pour with no clearance of its own keeps from other copper, in
+    /// mm: the setup's pour clearance (Pour – Any), else its clearance,
+    /// else [`crate::pcb::PCB_DEFAULT_CLEARANCE_MM`].
+    pub fn pour_clearance_mm(&self) -> f64 {
+        let set = |v: f64| (v.is_finite() && v > 0.0).then_some(v);
+        let setup = self.setup.as_ref();
+        setup
+            .and_then(|s| s.pour_clearance.and_then(set))
+            .or_else(|| setup.and_then(|s| set(s.clearance)))
+            .unwrap_or(crate::pcb::PCB_DEFAULT_CLEARANCE_MM)
+    }
+}
+
 impl Zone {
     /// Whether this zone is a polygon pour, whose copper is computed.
     pub fn is_pour(&self) -> bool {
@@ -49,13 +63,12 @@ impl Zone {
     }
 
     /// How far, in mm, the pour's fill keeps from copper of other nets: its
-    /// own clearance when set, else the board's (`PcbSetup::clearance`),
-    /// else [`crate::pcb::PCB_DEFAULT_CLEARANCE_MM`].
+    /// own clearance when set, else the board's pour clearance
+    /// (`PcbSetup::pour_clearance`), else its clearance
+    /// (`PcbSetup::clearance`), else [`crate::pcb::PCB_DEFAULT_CLEARANCE_MM`].
     pub fn pour_clearance_mm(&self, board: &PcbBoard) -> f64 {
-        let set = |v: f64| (v.is_finite() && v > 0.0).then_some(v);
-        set(self.clearance)
-            .or_else(|| board.setup.as_ref().and_then(|s| set(s.clearance)))
-            .unwrap_or(crate::pcb::PCB_DEFAULT_CLEARANCE_MM)
+        let own = (self.clearance.is_finite() && self.clearance > 0.0).then_some(self.clearance);
+        own.unwrap_or_else(|| board.pour_clearance_mm())
     }
 
     /// The smallest island, in mm², the pour keeps; `None` keeps every

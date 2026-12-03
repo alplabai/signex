@@ -6,8 +6,8 @@
 
 use signex_net::board::BoardNetEdit;
 use signex_types::pcb::{
-    ComponentAttributes, Footprint, LayerDef, NetDef, Pad, PadNet, PcbBoard, Point, Room,
-    SymbolLink,
+    ComponentAttributes, Footprint, LayerDef, NetDef, Pad, PadNet, PcbBoard, PcbSetup, Point,
+    Room, SymbolLink,
 };
 use signex_types::pcb_options::BoardOptions;
 use signex_types::pcb_panel::BoardPanel;
@@ -41,6 +41,7 @@ enum Target {
     Outline,
     Sketch,
     Grid,
+    Setup,
     Options,
     Panel,
     Stack,
@@ -69,6 +70,7 @@ enum TargetState {
     Outline(Vec<Point>),
     Sketch(Option<Box<BoardSketch>>),
     Grid(Option<f64>),
+    Setup(Option<Box<PcbSetup>>),
     Options(Box<BoardOptions>),
     Panel(Option<Box<BoardPanel>>),
     Stack(Box<(Option<LayerStack>, Vec<LayerDef>, f64)>),
@@ -299,6 +301,7 @@ fn targets_of(board: &PcbBoard, command: &BoardCommand) -> Option<Vec<Target>> {
             items,
         } => bake_targets(board, sketch.as_deref(), outline.is_some(), items),
         C::SetGridSize { .. } => vec![Target::Grid],
+        C::SetBoardSetup { .. } => vec![Target::Setup],
         C::SetBoardOptions { .. } => vec![Target::Options],
         C::SetBoardPanel { .. } => vec![Target::Panel],
         C::SetLayerStack { .. } => vec![Target::Stack],
@@ -399,6 +402,7 @@ fn read(board: &PcbBoard, target: Target) -> Option<TargetState> {
         Target::Outline => S::Outline(board.outline.clone()),
         Target::Sketch => S::Sketch(board.sketch.clone().map(Box::new)),
         Target::Grid => S::Grid(board.setup.as_ref().map(|setup| setup.grid_size)),
+        Target::Setup => S::Setup(board.setup.clone().map(Box::new)),
         Target::Options => S::Options(Box::new(board.options.clone())),
         Target::Panel => S::Panel(board.options.panel.map(Box::new)),
         Target::Stack => S::Stack(Box::new((

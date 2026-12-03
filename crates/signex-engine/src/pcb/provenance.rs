@@ -94,6 +94,7 @@ fn board_changes(patches: &[BoardPatch]) -> ObjectChanges {
             BoardPatchKind::OutlineReplaced => setting(&mut changes, "outline"),
             BoardPatchKind::BoardSketchReplaced => setting(&mut changes, "sketch"),
             BoardPatchKind::GridChanged => setting(&mut changes, "grid"),
+            BoardPatchKind::SetupChanged => setting(&mut changes, "setup"),
             BoardPatchKind::OptionsChanged => setting(&mut changes, "options"),
             BoardPatchKind::LayerStackChanged => setting(&mut changes, "layer_stack"),
             BoardPatchKind::GraphicsChanged => setting(&mut changes, "drawings"),

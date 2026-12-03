@@ -57,6 +57,7 @@ mod replay_guard;
 pub mod reuse_block;
 pub mod rooms;
 pub mod route;
+mod setup;
 pub mod similar;
 pub mod snap;
 mod snap_curves;
@@ -80,6 +81,8 @@ mod grid_tests;
 mod pad_shape_tests;
 #[cfg(test)]
 mod replace_tests;
+#[cfg(test)]
+mod setup_tests;
 #[cfg(test)]
 mod replay_guard_tests;
 #[cfg(test)]

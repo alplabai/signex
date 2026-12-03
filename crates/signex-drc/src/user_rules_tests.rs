@@ -585,6 +585,7 @@ fn setup_minimums_are_not_checked_without_a_written_rule() {
         track_min_width: 0.2,
         via_min_diameter: 1.0,
         via_min_drill: 0.5,
+        pour_clearance: None,
     });
     let rules = DrcRules::for_board(&b, &[]).unwrap();
     assert!(run(&b, &rules).is_clean());
