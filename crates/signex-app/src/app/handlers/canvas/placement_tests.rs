@@ -475,3 +475,54 @@ fn text_and_label_clicks_take_the_project_text_defaults() {
     assert_eq!(doc.labels[0].font_size, size);
     assert_eq!(doc.labels[0].font_family.as_deref(), Some("Roboto"));
 }
+
+/// #3482: a font and look set in the form before the click are what the
+/// placed label and note carry; an untouched form keeps inheriting.
+#[test]
+fn a_font_set_before_placing_is_the_placed_texts_font() {
+    let styled = |kind| {
+        let mut pre = form(kind, "X");
+        pre.font = "Roboto".into();
+        pre.font_size_pt = 14;
+        pre.rotation = 90.0;
+        pre.justify_h = HAlign::Right;
+        pre.justify_v = VAlign::Top;
+        pre
+    };
+    let size = 14.0 * SCHEMATIC_PT_TO_MM;
+
+    let mut app = app_with_tool(Tool::Label);
+    app.document_view.panel_ctx.pre_placement = Some(styled(PrePlacementKind::NetLabel));
+    click(&mut app, OFF_GRID);
+    let label = &doc(&app).labels[0];
+    assert_eq!(label.font_family.as_deref(), Some("Roboto"));
+    assert_eq!(label.font_size, size);
+
+    let mut app = app_with_tool(Tool::Text);
+    app.document_view.panel_ctx.pre_placement = Some(styled(PrePlacementKind::TextNote));
+    click(&mut app, OFF_GRID);
+    let note = &doc(&app).text_notes[0];
+    assert_eq!(note.font_family.as_deref(), Some("Roboto"));
+    assert_eq!(note.font_size, size);
+    assert_eq!(note.rotation, 90.0);
+    assert_eq!(
+        (note.justify_h, note.justify_v),
+        (HAlign::Right, VAlign::Top)
+    );
+
+    // The form starts on the sheet's default font: placed text stores none.
+    for (tool, kind) in [
+        (Tool::Label, PrePlacementKind::NetLabel),
+        (Tool::Text, PrePlacementKind::TextNote),
+    ] {
+        let mut app = app_with_tool(tool);
+        app.document_view.panel_ctx.pre_placement = Some(form(kind, "X"));
+        click(&mut app, OFF_GRID);
+        let sheet = doc(&app);
+        let family = match tool {
+            Tool::Label => sheet.labels[0].font_family.clone(),
+            _ => sheet.text_notes[0].font_family.clone(),
+        };
+        assert_eq!(family, None, "{tool:?}");
+    }
+}

@@ -3,7 +3,7 @@
 
 use crate::test_support::test_sheet;
 use crate::*;
-use signex_types::schematic::{PageOrigin, SheetPageSettings};
+use signex_types::schematic::{PageFormatMode, PageOrigin, SheetPageSettings};
 use signex_types::theme::Color;
 
 const GRAY: Color = Color::new(0xd0, 0xd0, 0xd0, 0xff);
@@ -46,10 +46,34 @@ fn page_origin_sets_keeps_the_colour_and_undoes() {
         SheetPageSettings {
             color: Some(GRAY),
             origin: PageOrigin::UpperLeft,
+            ..Default::default()
         }
     );
     engine.undo().expect("undo");
     assert_eq!(engine.document().page.origin, PageOrigin::LowerLeft);
+    assert_eq!(engine.document().page.color, Some(GRAY));
+}
+
+/// #3482: the Format mode is one undo step on the PAPER patch, keeps the
+/// other page settings, and a repeat changes nothing.
+#[test]
+fn page_format_sets_keeps_the_colour_and_undoes() {
+    let mut engine = Engine::new(test_sheet()).expect("engine");
+    run(&mut engine, Command::SetSheetColor { color: Some(GRAY) });
+    let custom = Command::SetPageFormat {
+        format: PageFormatMode::Custom,
+    };
+    let result = run(&mut engine, custom.clone());
+    assert!(result.changed);
+    assert_eq!(
+        result.patch_pair.expect("patch").document,
+        DocumentPatch::PAPER
+    );
+    assert_eq!(engine.document().page.format, PageFormatMode::Custom);
+    assert_eq!(engine.document().page.color, Some(GRAY));
+    assert!(!run(&mut engine, custom).changed);
+    engine.undo().expect("undo");
+    assert_eq!(engine.document().page.format, PageFormatMode::default());
     assert_eq!(engine.document().page.color, Some(GRAY));
 }
 
