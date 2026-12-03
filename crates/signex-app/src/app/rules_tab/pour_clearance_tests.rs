@@ -113,8 +113,24 @@ fn the_pour_row_is_the_last_row_of_the_card_in_light_and_dark() {
         );
         // The grey global clearance the row follows is the input's
         // placeholder, which the probe cannot read (it is not a text widget):
-        // an unset row is an input on the label's line with no value typed.
-        let inputs = crate::layout_probe::lay_out_inputs(app.view_rules_tab(id), Size::new(1400.0, 760.0));
+        // the view takes it from `pour_placeholder`, checked here against the
+        // board's own global clearance and against another value; the row
+        // itself is an input on the label's line with no value typed.
+        let i18n = app.ui_state.i18n.as_ref();
+        let plain = |mm: f64| {
+            super::view::pour_placeholder(mm, i18n)
+                .as_str()
+                .replace(['\u{2068}', '\u{2069}'], "")
+        };
+        let (_, board) = app.rules_board(id).expect("the board is open");
+        let follows = plain(board.pour_clearance_mm());
+        assert!(follows.contains("0.2"), "{theme:?}: {follows}");
+        assert!(plain(0.15).contains("0.15"), "{theme:?}");
+        assert_ne!(follows, plain(0.15), "{theme:?}: the value follows the clearance");
+        let inputs = crate::layout_probe::lay_out_inputs(
+            app.view_rules_tab(id),
+            Size::new(1400.0, 760.0),
+        );
         assert!(
             inputs.iter().any(|i| {
                 (i.bounds.center_y() - pour.bounds.center_y()).abs() < 1.0
