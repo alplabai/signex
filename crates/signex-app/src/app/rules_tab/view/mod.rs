@@ -11,6 +11,8 @@ mod grid_icons;
 mod grid_preview;
 mod grid_toolbar;
 mod matrix;
+#[cfg(test)]
+pub(super) use matrix::pour_placeholder;
 mod presets;
 // #1489: "from schematic" under a rule Update PCB wrote.
 mod schematic_source;
