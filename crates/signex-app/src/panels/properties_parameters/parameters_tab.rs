@@ -11,10 +11,10 @@ use super::document_options::{DocumentOptionsMsg, ParametersFilter, msg};
 use super::graphite_table::{ParameterRow, group_header, parameter_table, read_only_value};
 use super::sheet_variables::{add_sheet_variable_row, sheet_variable_rows};
 use super::title_block::{TitleBlockField, title_block_rows};
-use crate::styles::{Spacing, TypeScale, ti};
+use crate::styles::{Spacing, TypeScale, chip_style};
 use iced::Widget;
 use signex_i18n::{I18n, MessageId, ids, t};
-use signex_widgets::chips::{ChipMetrics, ChipStyle, chip};
+use signex_widgets::chips::{ChipMetrics, chip};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -155,19 +155,6 @@ impl ParameterListing {
             ParametersFilter::Parameters => self.parameter_count(),
             ParametersFilter::Rules => self.rules,
         }
-    }
-}
-
-/// The Graphite chip look on `tokens`.
-fn chip_style(tokens: &ThemeTokens) -> ChipStyle {
-    let r = crate::styles::tokens::resolve(tokens);
-    ChipStyle {
-        fill: r.field,
-        edge: ti(tokens.border),
-        hover: ti(tokens.hover),
-        ink: r.ink3,
-        on_fill: r.selected,
-        on_ink: r.selected_ink,
     }
 }
 

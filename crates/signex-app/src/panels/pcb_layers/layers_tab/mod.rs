@@ -12,7 +12,7 @@ use iced::widget::tooltip::Position;
 use iced::widget::{Column, Space, container, row, svg};
 use iced::{Alignment, Background, Border, Element, Length, Padding, Theme, Widget};
 use signex_i18n::{ids, t};
-use signex_widgets::chips::{ChipMetrics, ChipStyle, chip};
+use signex_widgets::chips::{ChipMetrics, chip};
 use signex_widgets::{button, text, text_input};
 
 use super::metrics::{ALL_LAYERS_ROW, EMPTY_PAD_X, EMPTY_PAD_Y, EYE, FIELD, ICON, ROW_GAP};
@@ -23,7 +23,7 @@ use crate::panels::form_look;
 use crate::panels::graphite::hint_tooltip;
 use crate::panels::{PanelContext, PanelMsg};
 use crate::styles::tokens::{hover_overlay, resolve};
-use crate::styles::{Radii, field, ghost_button, ti};
+use crate::styles::{Radii, chip_style, field, ghost_button, ti};
 
 pub(super) fn view<'a>(
     panel: &'a PcbLayersPanel,
@@ -95,14 +95,7 @@ fn search_row<'a>(
     .style(field(tokens, false));
 
     let used_on = panel.used.is_some();
-    let style = ChipStyle {
-        fill: r.field,
-        edge: ti(tokens.border),
-        hover: hover_overlay(tokens),
-        ink: ink3,
-        on_fill: r.selected,
-        on_ink: r.selected_ink,
-    };
+    let style = chip_style(tokens);
     let used = hint_tooltip(
         chip(
             t!(i18n, ids::PCB_LAYERS_USED_ON),

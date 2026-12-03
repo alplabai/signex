@@ -523,14 +523,15 @@ fn each_pick_list_shows_the_stored_entry() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// #2640 (Caner, 2026-11-27): the Units switch has a segment per unit and
-/// marks the one in use, as drawn (`the_page_switches_report_the_pressed_segment`
-/// presses inch and µm).
+/// #2640 (Caner, 2026-11-27), #3476 (Caner, 2026-12-02): the schematic's
+/// Units switch has a segment per unit (mm / mils / inch, no µm) and marks
+/// the one in use, as drawn.
 #[test]
 fn the_units_switch_marks_each_unit_in_use() {
-    use signex_types::coord::Unit::{Inch, Micrometer, Mil, Mm};
-    let units = [Mm, Mil, Inch, Micrometer];
-    let labels = ["mm", "mils", "inch", "µm"];
+    use signex_types::coord::Unit::{Inch, Mil, Mm};
+    let units = [Mm, Mil, Inch];
+    let labels = ["mm", "mils", "inch"];
+    assert!(!shows(&texts(&document_options()), "µm"), "no µm segment");
     let mut ctx = document_options();
     ctx.unit = Mm;
     let on = segment_fill(&ctx, "Units", "mm");
@@ -769,7 +770,7 @@ fn a_custom_format_swaps_paper_and_orientation_for_typed_w_and_h() {
     assert!(shows(&shown, "Size") && shows(&shown, "W"), "{shown:#?}");
 }
 
-/// #2531: Format, Orientation and Origin (and Units' inch and µm, #2640) are
+/// #2531: Format, Orientation and Origin (and Units' inch, #2640) are
 /// segmented switches; a press on a segment reports its value.
 #[test]
 fn the_page_switches_report_the_pressed_segment() {
@@ -786,7 +787,6 @@ fn the_page_switches_report_the_pressed_segment() {
     assert_eq!(pressed("Lower Left"), ["SetPageOrigin(LowerLeft)"]);
     assert_eq!(pressed("Custom"), ["SetPageFormatMode(Custom)"]);
     assert_eq!(pressed("inch"), ["SetUnit(Inch)"]);
-    assert_eq!(pressed("µm"), ["SetUnit(Micrometer)"]);
 }
 
 /// #2531: the Rules chip shows the empty card, since a sheet has no rules;
@@ -1227,7 +1227,9 @@ fn document_options_rows_share_the_page_heading_inset() {
             (at("Units").x - heading).abs() < 0.5,
             "{height}: {shown:#?}"
         );
-        let right = at("µm");
+        // The Units choice's last segment ends the row: "inch" on a
+        // schematic, which offers no micrometres (#3476).
+        let right = at("inch");
         let clear = WINDOW.width - PROPERTY_PAGE_INSET - bar;
         assert!(right.x + right.width <= clear + 0.5, "{height}: {right:?}");
     }

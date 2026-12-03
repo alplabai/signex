@@ -35,6 +35,9 @@ mod sheet_tree;
 #[cfg(test)]
 pub(crate) mod sheet_tree_tests;
 mod symbol_ctx;
+mod unit_set;
+#[cfg(test)]
+mod unit_set_tests;
 mod value_evaluation;
 mod variant_values;
 #[cfg(test)]
@@ -252,6 +255,7 @@ impl Signex {
         }
 
         self.sync_visible_document_from_active_tab();
+        self.settle_unit_for_active_document();
         // The sheet now in view is the history's current one, and the net
         // highlight follows the tab (#1271, #1272).
         self.note_sheet_focused();

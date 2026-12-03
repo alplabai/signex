@@ -11,13 +11,13 @@ use iced::{Alignment, Background, Border, Color, Element, Length, Theme, Widget 
 use signex_engine::pcb::eco::{CompareKind, CompareReport, Direction};
 use signex_i18n::{I18n, Localized, MessageId, ids, t};
 use signex_types::theme::ThemeTokens;
-use signex_widgets::chips::{ChipMetrics, ChipStyle, chip};
+use signex_widgets::chips::{ChipMetrics, chip};
 use signex_widgets::segmented::segmented_disabled;
 use signex_widgets::{Label, button, segmented, text};
 
 use crate::app::compare_board::CompareBoardState;
 use crate::app::{CompareBoardMsg, Message, Signex};
-use crate::styles::{DialogButtonKind, Spacing, TypeScale, dialog_button, ti, tokens};
+use crate::styles::{DialogButtonKind, Spacing, TypeScale, chip_style, dialog_button, ti, tokens};
 
 mod confirm;
 #[cfg(test)]
@@ -352,19 +352,6 @@ fn header<'a>(
         super::header::DIALOG_HEADER_H,
         tokens,
     )
-}
-
-/// The colours of a filter chip (mockup row 162 `.chip`).
-fn chip_style(tokens: &ThemeTokens) -> ChipStyle {
-    let r = tokens::resolve(tokens);
-    ChipStyle {
-        fill: r.field,
-        edge: ti(tokens.border),
-        hover: tokens::hover_overlay(tokens),
-        ink: r.ink3,
-        on_fill: r.selected,
-        on_ink: r.selected_ink,
-    }
 }
 
 /// The kind chips (All and the five kinds, each with its count), then

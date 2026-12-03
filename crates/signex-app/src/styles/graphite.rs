@@ -4,10 +4,28 @@
 use iced::widget::{container, text};
 use iced::{Background, Border, Color, Shadow, Theme, Vector};
 use signex_types::theme::ThemeTokens;
+use signex_widgets::chips::ChipStyle;
 
 use super::radii::Radii;
 use super::ti;
-use super::tokens::{ResolvedTokens, resolve};
+use super::tokens::{ResolvedTokens, composite_over, hover_overlay, resolve};
+
+/// The one toggle-chip look (mockup `.chip`): off is the field fill, the
+/// border token and muted text; on is the `selected` fill and ink with no
+/// edge; hover washes the field. Sizes and the dimmed state are the
+/// painter's (`signex_widgets::chips`: 22 px pill, 0 8 padding, half
+/// opacity when inert).
+pub fn chip_style(tokens: &ThemeTokens) -> ChipStyle {
+    let r = resolve(tokens);
+    ChipStyle {
+        fill: r.field,
+        edge: ti(tokens.border),
+        hover: composite_over(hover_overlay(tokens), r.field),
+        ink: r.ink3,
+        on_fill: r.selected,
+        on_ink: r.selected_ink,
+    }
+}
 
 /// Shadow of a floating surface: offset (0, 6), blur 20, the theme's
 /// shadow token.

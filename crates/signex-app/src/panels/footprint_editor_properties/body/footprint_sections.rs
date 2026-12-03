@@ -122,12 +122,17 @@ fn footprint_section<'a>(
     col.push(units_row(cx))
 }
 
-/// The Units row: mm or mils for the whole panel (`PanelMsg::SetUnit`).
+/// The Units row: mm, mils or µm (the board's set, #3476) for the whole
+/// panel (`PanelMsg::SetUnit`).
 pub(super) fn units_row<'a>(cx: Ctx<'a, '_>) -> Element<'a, PanelMsg> {
     let i18n = cx.i18n;
     let units = [
         (Unit::Mm, Label::from(t!(i18n, ids::PROPERTIES_UNIT_MM))),
         (Unit::Mil, Label::from(t!(i18n, ids::PROPERTIES_UNIT_MILS))),
+        (
+            Unit::Micrometer,
+            Label::from(t!(i18n, ids::PROPERTIES_UNIT_UM)),
+        ),
     ];
     super::super::rows::control_row(
         &t!(i18n, ids::PANELS_PROPERTIES_UNITS).into_string(),

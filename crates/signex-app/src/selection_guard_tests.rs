@@ -121,7 +121,7 @@ fn no_selection_or_chip_style_resolves_to_the_copper_wash() {
         let flow = FlowProgressStyle::from_tokens(&t, 12.0);
         checked.push((at("running stage"), flow.chip_neutral));
         // A ChipStyle builder.
-        let chip = crate::panels::unions::chip_style(&t);
+        let chip = crate::styles::chip_style(&t);
         checked.push((at("filter chip on"), chip.on_fill));
         checked.push((at("filter chip on ink"), chip.on_ink));
         // The form controls, which read the look from the theme.

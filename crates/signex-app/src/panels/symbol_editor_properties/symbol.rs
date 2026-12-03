@@ -191,12 +191,12 @@ fn parts_rows<'a>(sym: &SymbolEditorPanelContext, form: &Form<'_>) -> Vec<Elemen
             },
             Some(t!(i18n, ids::EDITORS_SYMPROPS_NEXT_PART_TIP)),
         ),
-        form.ghost(
+        form.ghost_borderless(
             t!(i18n, ids::EDITORS_SYMBOL_ADD_PART),
             step(PartStep::Added),
             Some(t!(i18n, ids::EDITORS_SYMPROPS_ADD_PART_TIP)),
         ),
-        form.ghost(
+        form.ghost_borderless(
             t!(i18n, ids::EDITORS_SYMBOL_REMOVE_PART),
             if max > 1 && part > 1 {
                 step(PartStep::Removed)
