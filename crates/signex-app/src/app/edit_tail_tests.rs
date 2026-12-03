@@ -19,7 +19,7 @@ fn project(patch: P) -> R {
 }
 
 /// Every single-bit patch and the render bits it projects to.
-const TABLE: [(P, R); 18] = [
+const TABLE: [(P, R); 19] = [
     (P::SYMBOLS, R::SYMBOLS),
     (P::WIRES, R::WIRES),
     (P::LABELS, R::LABELS),
@@ -38,6 +38,8 @@ const TABLE: [(P, R); 18] = [
     (P::DIRECTIVES, R::DIRECTIVES),
     (P::HARNESS, R::HARNESS),
     (P::UNIONS, R::UNIONS),
+    // Nothing is drawn from a net's parameters (#3482).
+    (P::NET_PARAMETERS, R::NONE),
 ];
 
 #[test]

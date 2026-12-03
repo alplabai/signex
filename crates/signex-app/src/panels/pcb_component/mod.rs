@@ -309,7 +309,9 @@ pub fn view<'a>(
         let col = general::push_sections(col, ctx, facts, single);
         footprint::push_sections(col, ctx, facts)
     };
-    super::panel_scrollable(col.boxed()).boxed()
+    // The pane scroller wraps this (`panel_body`); a second one here doubled
+    // the side inset and kept a section's hairline from the pane's edge.
+    col.boxed()
 }
 
 #[cfg(test)]

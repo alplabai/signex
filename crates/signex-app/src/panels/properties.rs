@@ -322,7 +322,9 @@ pub fn view_properties<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
         .boxed(),
     );
 
-    super::panel_scrollable(col.boxed()).boxed()
+    // The pane scroller (`panel_body`, `PROPERTIES_SCROLL_ID`) wraps this and
+    // keeps the side inset; wrapping here too applied it twice.
+    col.boxed()
 }
 
 #[cfg(test)]

@@ -29,17 +29,24 @@ const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
 
 impl Signex {
     /// The Esc and Enter of the open confirm, while it paints in the main
-    /// window: Esc cancels and Enter is swallowed.
+    /// window: Esc cancels and Enter saves all (#2262), unless the project
+    /// is read-only with nothing else to save, when Enter does nothing.
     pub(crate) fn project_close_confirm_keys(
         &self,
     ) -> Option<crate::kit::modal::ModalKeys<Message>> {
-        self.ui_state.project_close_confirm.as_ref()?;
+        let st = self.ui_state.project_close_confirm.as_ref()?;
         let cancel = Message::Project(ProjectMsg::CloseConfirm(ProjectCloseChoice::Cancel));
-        self.kit_dialog_keys(
+        let mut keys = self.kit_dialog_keys(
             "project-close-confirm",
             ModalId::ProjectCloseConfirm,
             cancel,
-        )
+        )?;
+        let saveable = self
+            .read_only_offer(&st.dirty_paths, st.dirty_rows.len())
+            .is_none_or(|offer| offer.saveable);
+        keys.enter = saveable
+            .then(|| Message::Project(ProjectMsg::CloseConfirm(ProjectCloseChoice::SaveAll)));
+        Some(keys)
     }
 
     pub(in crate::app::view) fn view_project_close_confirm(&self) -> Element<'_, Message> {
