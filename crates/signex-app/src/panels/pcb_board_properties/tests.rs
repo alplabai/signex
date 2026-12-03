@@ -1021,7 +1021,12 @@ fn the_health_check_tab_has_a_card_per_check() {
     ] {
         assert!(shown.iter().any(|t| t == wanted), "{wanted} in {shown:?}");
     }
-    for gone in ["Search", "SNAP OPTIONS", "Edit board shape…", "Show results"] {
+    for gone in [
+        "Search",
+        "SNAP OPTIONS",
+        "Edit board shape…",
+        "Show results",
+    ] {
         assert!(!shown.iter().any(|t| t == gone), "{gone} in {shown:?}");
     }
     // Only the electrical card reads Not run.

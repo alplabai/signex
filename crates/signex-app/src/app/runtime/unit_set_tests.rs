@@ -35,7 +35,11 @@ fn app_remembering(schematic: Unit, board: Unit) -> Signex {
 
 fn open_schematic(app: &mut Signex) -> usize {
     let file = format!("units-{}.snxsch", Uuid::now_v7());
-    app.open_schematic_tab(PathBuf::from(file), "units".into(), SchematicSheet::default());
+    app.open_schematic_tab(
+        PathBuf::from(file),
+        "units".into(),
+        SchematicSheet::default(),
+    );
     app.document_state.active_tab
 }
 
@@ -66,8 +70,14 @@ fn with_board(unit: Unit) -> Signex {
 fn each_editor_names_its_set() {
     let (app, _task) = Signex::new();
     assert_eq!(app.active_unit_set(), None, "no document, no control");
-    assert_eq!(with_schematic(Unit::Mm).active_unit_set(), Some(&Unit::SCHEMATIC[..]));
-    assert_eq!(with_board(Unit::Mm).active_unit_set(), Some(&Unit::BOARD[..]));
+    assert_eq!(
+        with_schematic(Unit::Mm).active_unit_set(),
+        Some(&Unit::SCHEMATIC[..])
+    );
+    assert_eq!(
+        with_board(Unit::Mm).active_unit_set(),
+        Some(&Unit::BOARD[..])
+    );
 }
 
 /// The unit lives only in prefs.json, `unit` for the schematic family and
@@ -87,15 +97,25 @@ fn a_prefs_file_with_only_unit_seeds_both_families() {
         (Unit::Mm, Unit::Micrometer),
         "µm stays the board's, reads as mm on a schematic"
     );
-    assert_eq!(read(serde_json::json!({"unit": "inch"})), (Unit::Inch, Unit::Mm));
-    assert_eq!(read(serde_json::json!({"unit": "mil"})), (Unit::Mil, Unit::Mil));
+    assert_eq!(
+        read(serde_json::json!({"unit": "inch"})),
+        (Unit::Inch, Unit::Mm)
+    );
+    assert_eq!(
+        read(serde_json::json!({"unit": "mil"})),
+        (Unit::Mil, Unit::Mil)
+    );
     assert_eq!(
         read(serde_json::json!({"unit": "micrometer", "board_unit": "mil"})),
         (Unit::Mm, Unit::Mil),
         "the board key wins once written"
     );
     assert_eq!(read(serde_json::json!({})), (Unit::Mm, Unit::Mm));
-    assert_eq!(crate::fonts::read_board_unit_pref_from(None), Unit::Mm, "no file");
+    assert_eq!(
+        crate::fonts::read_board_unit_pref_from(None),
+        Unit::Mm,
+        "no file"
+    );
 }
 
 /// A prefs file written by this build still holds `unit` for an older one.
@@ -106,7 +126,10 @@ fn the_board_unit_is_written_beside_unit_without_clobbering_it() {
     crate::fonts::write_unit_pref_at(&path, Unit::Inch);
     crate::fonts::write_board_unit_pref_at(&path, Unit::Micrometer);
     assert_eq!(crate::fonts::read_unit_pref_at(&path), Unit::Inch);
-    assert_eq!(crate::fonts::read_board_unit_pref_at(&path), Unit::Micrometer);
+    assert_eq!(
+        crate::fonts::read_board_unit_pref_at(&path),
+        Unit::Micrometer
+    );
 }
 
 /// A schematic last used in µm opens in mm, nothing else changed.
@@ -169,19 +192,35 @@ fn a_tab_switch_keeps_each_familys_pick() {
     let _task = app.set_unit(Unit::Micrometer);
     assert_eq!(app.ui_state.unit, Unit::Micrometer);
     assert_eq!(app.ui_state.board_unit, Unit::Micrometer);
-    assert_eq!(app.ui_state.schematic_unit, Unit::Mm, "the schematic's is untouched");
+    assert_eq!(
+        app.ui_state.schematic_unit,
+        Unit::Mm,
+        "the schematic's is untouched"
+    );
 
     let schematic_tab = open_schematic(&mut app);
-    assert_eq!(app.ui_state.unit, Unit::Mm, "the schematic reads its own unit");
+    assert_eq!(
+        app.ui_state.unit,
+        Unit::Mm,
+        "the schematic reads its own unit"
+    );
     assert_eq!(app.active_unit_set(), Some(&Unit::SCHEMATIC[..]));
 
     let _task = app.handle_unit_cycle_request();
     assert_eq!(app.ui_state.unit, Unit::Mil);
     assert_eq!(app.ui_state.schematic_unit, Unit::Mil);
-    assert_eq!(app.ui_state.board_unit, Unit::Micrometer, "Ctrl+Q left the board's");
+    assert_eq!(
+        app.ui_state.board_unit,
+        Unit::Micrometer,
+        "Ctrl+Q left the board's"
+    );
 
     switch_to(&mut app, board_tab);
-    assert_eq!(app.ui_state.unit, Unit::Micrometer, "the board's pick is back");
+    assert_eq!(
+        app.ui_state.unit,
+        Unit::Micrometer,
+        "the board's pick is back"
+    );
     switch_to(&mut app, schematic_tab);
     assert_eq!(app.ui_state.unit, Unit::Mil);
 }

@@ -20,8 +20,8 @@ use crate::app::gerber_viewer::state::OpenPackage;
 use crate::app::gerber_viewer::view::{Look, layers};
 use crate::app::gerber_viewer::{GerberViewerMsg, LengthUnit};
 use crate::panels::graphite::hint_tooltip;
-use crate::styles::{chip_style, ti};
 use crate::styles::tokens::resolve;
+use crate::styles::{chip_style, ti};
 
 /// A mark's swatch side, in body-text ems, and how much of its colour fills
 /// it.

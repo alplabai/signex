@@ -8,8 +8,8 @@ use iced::widget::{Column, Row, container, mouse_area, row};
 use iced::{Alignment, Border, Color, Element, Length, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, t};
 use signex_types::theme::ThemeTokens;
-use signex_widgets::property_illustration::{FieldId, IllustrationHover, IllustrationMsg};
 use signex_widgets::chips::{self, ChipMetrics};
+use signex_widgets::property_illustration::{FieldId, IllustrationHover, IllustrationMsg};
 use signex_widgets::{Label, button, checkbox, text, text_input, tooltip};
 
 use super::super::form_look;

@@ -159,7 +159,9 @@ fn footer_element<'a>(
         FooterItem::AddPreset if full => (
             form.t(ids::PCB_BOARD_FILTER_PRESET_ADD).into(),
             None,
-            Some(t!(form.i18n, ids::PCB_BOARD_FILTER_PRESET_FULL, "limit" => CUSTOM_FILTER_PRESET_LIMIT)),
+            Some(
+                t!(form.i18n, ids::PCB_BOARD_FILTER_PRESET_FULL, "limit" => CUSTOM_FILTER_PRESET_LIMIT),
+            ),
         ),
         FooterItem::AddPreset => (
             form.t(ids::PCB_BOARD_FILTER_PRESET_ADD).into(),
