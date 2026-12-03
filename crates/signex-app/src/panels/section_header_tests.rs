@@ -21,12 +21,12 @@ fn channel(v: f32) -> u8 {
 }
 
 /// The RGB pixel at (`x`, `y`) of an RGBA buffer `width` pixels wide.
-fn pixel(pixels: &[u8], width: usize, x: usize, y: usize) -> [u8; 3] {
+pub(crate) fn pixel(pixels: &[u8], width: usize, x: usize, y: usize) -> [u8; 3] {
     let at = (y * width + x) * 4;
     [pixels[at], pixels[at + 1], pixels[at + 2]]
 }
 
-fn is_rule(drawn: [u8; 3], rule: iced::Color) -> bool {
+pub(crate) fn is_rule(drawn: [u8; 3], rule: iced::Color) -> bool {
     let want = [channel(rule.r), channel(rule.g), channel(rule.b)];
     drawn.iter().zip(want).all(|(a, b)| a.abs_diff(b) <= 3)
 }
