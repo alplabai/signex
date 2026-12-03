@@ -798,16 +798,19 @@ mod tests {
             (wide - side - (layout::SEARCH_W - layout::SEARCH_STACKED)).abs() < 0.5,
             "the mock's width at 1400 px, the stacked width in a side dock: {wide} {side}"
         );
+        // The probe reads the text area inside the field's side padding
+        // (`SP.m + SP.xs` each side, the toolbar's search field).
+        let pad = 2.0 * (SP.m + SP.xs);
         assert!(
-            (wide - layout::SEARCH_W).abs() < 0.5,
+            (wide - (layout::SEARCH_W - pad)).abs() < 0.5,
             "the mock's width at 1400 px: {wide}"
         );
         assert!(
-            (side - layout::SEARCH_STACKED).abs() < 0.5,
+            (side - (layout::SEARCH_STACKED - pad)).abs() < 0.5,
             "the stacked width in a side dock: {side}"
         );
         assert!(
-            layout::SEARCH_MIN - 0.5 <= dock && dock <= wide,
+            layout::SEARCH_MIN - pad - 0.5 <= dock && dock <= wide,
             "the bottom dock shrinks the field between its minimum and the mock's width: {dock} ({wide})"
         );
         // The stacked field keeps room for the placeholder (about 0.45 em a
