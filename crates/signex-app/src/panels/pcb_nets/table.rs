@@ -268,7 +268,7 @@ pub(super) fn page<'a>(
     } else {
         (Length::Fill, Length::Fill)
     };
-    let list = container(crate::kit::pane_scroll(&ctx.tokens, list).height(scroll_h))
+    let list = container(crate::kit::pane_scroll(&ctx.tokens, list.boxed()).height(scroll_h))
         .width(Length::Fill)
         .height(box_h)
         .clip(true)

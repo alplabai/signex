@@ -291,6 +291,7 @@ pub(crate) fn unsaved_footer<'a, M: Clone + 'a>(
         kind,
         label: label.into(),
         on_press: Some(on_press),
+        icon: None,
     };
     let mut footer = Vec::new();
     if let Some(message) = discard {

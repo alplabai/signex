@@ -18,8 +18,8 @@ use crate::styles::ti;
 use crate::styles::tokens::resolve;
 
 /// `label` in capitals, for the locale's casing rules.
-pub fn upper(label: Label<'_>) -> Label<'static> {
-    UserText::new(label.as_str().to_uppercase()).into()
+pub fn upper<'a>(label: impl Into<Label<'a>>) -> Label<'static> {
+    UserText::new(label.into().as_str().to_uppercase()).into()
 }
 
 /// Padding inside a header cell.

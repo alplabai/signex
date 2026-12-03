@@ -128,5 +128,5 @@ fn table<'a>(
         lines = lines.push(line.boxed());
     }
     let sized = container(lines).width(Length::Fixed(TS.body * TABLE_EMS));
-    crate::kit::pane_scroll::pane_scroll_x(&ctx.tokens, sized).boxed()
+    crate::kit::pane_scroll::pane_scroll_x(&ctx.tokens, sized.boxed()).boxed()
 }

@@ -100,7 +100,7 @@ fn pours_page<'a>(ctx: &'a PanelContext, facts: &'a PolygonFacts) -> Element<'a,
     } else {
         left = left.push(table::view(ctx, facts, &shown));
     }
-    let left = crate::kit::pane_scroll(&ctx.tokens, left)
+    let left = crate::kit::pane_scroll(&ctx.tokens, left.boxed())
         .width(Length::Fill)
         .height(Length::Fill);
     let right = container(detail(ctx, facts))

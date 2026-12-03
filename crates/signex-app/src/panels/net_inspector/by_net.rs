@@ -89,7 +89,7 @@ pub(super) fn heading<'a>(
         } else {
             cell
         };
-        line = line.push(container(cell).width(width));
+        line = line.push(container(cell).width(width).boxed());
     }
     container(line)
         .width(Length::Fill)

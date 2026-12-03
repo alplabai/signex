@@ -142,6 +142,7 @@ fn selected_ring<'a>(color: Color) -> Element<'a, PrefMsg> {
                 width: 2.0,
                 color,
                 radius: Radii::GRAPHITE.card.into(),
+                ..Border::default()
             },
             ..container::Style::default()
         })

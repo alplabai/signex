@@ -98,7 +98,8 @@ pub fn table<'a, M: Clone + 'a>(
                 .padding(0)
                 .width(Length::Fill)
                 .on_press_maybe(row.on_press)
-                .style(row_style(tokens, row.selected)),
+                .style(row_style(tokens, row.selected))
+                .boxed(),
         );
     }
     Column::<Element<'a, M>>::new()

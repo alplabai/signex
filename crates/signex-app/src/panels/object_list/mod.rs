@@ -180,7 +180,7 @@ fn table<'a>(ctx: &'a PanelContext, view: &'a ObjectListView) -> Element<'a, Pan
     }
     // The table sits in a bordered, rounded frame (mockup #57) with its own
     // margin; the scrollbar takes a gutter inside it.
-    let frame = container(crate::kit::pane_scroll(&ctx.tokens, list))
+    let frame = container(crate::kit::pane_scroll(&ctx.tokens, list.boxed()))
         .width(Length::Fill)
         .height(Length::Fill)
         .clip(true)

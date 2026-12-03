@@ -35,7 +35,7 @@ pub(super) fn small_button<'a>(
     label: signex_i18n::Localized,
     on_press: Option<PanelMsg>,
 ) -> Element<'a, PanelMsg> {
-    crate::kit::button::small_face(&ctx.tokens, text(label).size(TS.body), on_press)
+    crate::kit::button::small_face(&ctx.tokens, text(label).size(TS.body).boxed(), on_press)
 }
 
 fn hidden<'a>(ctx: &'a PanelContext, foot: &'a UnionFoot) -> Element<'a, PanelMsg> {

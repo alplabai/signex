@@ -113,7 +113,7 @@ fn empty<'a>(ctx: &PanelContext) -> Element<'a, PanelMsg> {
             .color(resolve(&ctx.tokens).ink3),
     ]
     .spacing(SP.xs);
-    crate::kit::card::dashed(&ctx.tokens, lines)
+    crate::kit::card::dashed(&ctx.tokens, lines.boxed())
 }
 
 /// The live status, the filter and Show as panel.

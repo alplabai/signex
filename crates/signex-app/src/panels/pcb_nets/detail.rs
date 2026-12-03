@@ -204,7 +204,8 @@ fn scrolled<'a>(
         content
             .spacing(SP.m)
             .padding(crate::kit::inset::panel())
-            .width(Length::Fill),
+            .width(Length::Fill)
+            .boxed(),
     )
     .boxed()
 }

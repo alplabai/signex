@@ -510,7 +510,8 @@ pub(crate) fn view<'a>(
         }),
         preview_box(
             property_illustration(illustration(s, i18n), hover, tokens, TS.caption)
-                .map(GridPopoverEvent::PreviewHovered),
+                .map(GridPopoverEvent::PreviewHovered)
+                .boxed(),
             tokens,
         ),
         container(

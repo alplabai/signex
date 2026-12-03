@@ -180,7 +180,12 @@ pub(super) fn view<'a>(
     }
     // Both bars take their own gutter, so neither covers the last column
     // (the Description) or the last row.
-    crate::kit::pane_scroll_both(tokens, container(col).width(Length::Fixed(width.max(1.0))))
+    crate::kit::pane_scroll_both(
+        tokens,
+        container(col)
+            .width(Length::Fixed(width.max(1.0)))
+            .boxed(),
+    )
         .id(BODY_SCROLL)
         .on_scroll(|scroll| {
             let offset = scroll.viewport.absolute_offset();

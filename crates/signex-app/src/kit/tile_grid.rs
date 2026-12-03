@@ -47,7 +47,7 @@ pub fn tile_grid<'a, M: 'a>(
                     Length::Fill,
                     Length::Fill,
                 ))
-                .id(Id::new(cell_id(row_index, col)))
+                .id(Id::from(cell_id(row_index, col)))
                 .width(Length::Fill)
                 .height(Length::Fill)
                 .boxed(),

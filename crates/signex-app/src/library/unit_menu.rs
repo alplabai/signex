@@ -152,7 +152,7 @@ fn dropdown<'a, M: Clone + 'a>(
     tokens: &ThemeTokens,
 ) -> Element<'a, M> {
     let body = match menu.title {
-        Some(title) => Column::new().push(title_row(title, tokens)).push(body),
+        Some(title) => Column::new().push(title_row(title, tokens)).push(body.boxed()),
         None => body,
     };
     let face = face(label, menu.is_open, menu.on_open, tokens);

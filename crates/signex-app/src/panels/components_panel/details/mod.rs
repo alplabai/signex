@@ -416,7 +416,10 @@ pub(crate) fn view<'a>(
     // The bar takes its own gutter, clear of the Description and values.
     crate::kit::pane_scroll(
         tokens,
-        container(col).padding([SP.s, 10.0]).width(Length::Fill),
+        container(col)
+            .padding([SP.s, 10.0])
+            .width(Length::Fill)
+            .boxed(),
     )
     .boxed()
 }

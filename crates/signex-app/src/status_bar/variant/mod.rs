@@ -208,7 +208,8 @@ fn caption<'a>(i18n: &I18n, tokens: &ThemeTokens, has_counts: bool) -> Element<'
         line = line.push(
             text(UserText::new(i18n.upper_for_display(&fitted)))
                 .size(TS.section)
-                .style(crate::styles::section_label(tokens)),
+                .style(crate::styles::section_label(tokens))
+                .boxed(),
         );
     }
     container(line.align_y(iced::Alignment::Center))
