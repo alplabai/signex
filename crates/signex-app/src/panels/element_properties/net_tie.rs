@@ -73,7 +73,6 @@ pub(super) fn push_net_tie_rows<'a>(
             Space::new().width(Length::Fill),
             switch,
         ]
-        .spacing(SP.m)
         .align_y(iced::Alignment::Center),
     )
     .padding(crate::kit::inset::vertical(2.0))
