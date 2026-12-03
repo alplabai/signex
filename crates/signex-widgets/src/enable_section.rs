@@ -63,6 +63,7 @@ pub struct EnableSection<'a, M> {
     wrap_header: Option<HeaderWrap<'a, M>>,
     trailing: Option<Element<'a, M>>,
     caption: Option<Element<'a, M>>,
+    inset: f32,
 }
 
 /// A wrapper put around the header row.
@@ -81,7 +82,15 @@ impl<'a, M: 'a> EnableSection<'a, M> {
             wrap_header: None,
             trailing: None,
             caption: None,
+            inset: SP.l,
         }
+    }
+
+    /// The header's left and right inset. A form whose other rows sit on
+    /// its own row inset passes that, so the header's box lines up with theirs.
+    pub fn inset(mut self, inset: f32) -> Self {
+        self.inset = inset;
+        self
     }
 
     /// `trailing` on the header line right of the label, such as a size
@@ -147,6 +156,7 @@ impl<'a, M: 'a> EnableSection<'a, M> {
             self.on_toggle,
             self.trailing,
             self.caption,
+            self.inset,
             font,
             move |theme: &Theme, status| {
                 header_style(
@@ -213,6 +223,7 @@ fn header<'a, M: 'a>(
     on_toggle: Option<Box<dyn Fn(bool) -> M + 'a>>,
     trailing: Option<Element<'a, M>>,
     caption: Option<Element<'a, M>>,
+    inset: f32,
     font: Font,
     look: impl Fn(&Theme, checkbox::Status) -> checkbox::Style + 'a,
 ) -> Element<'a, M> {
@@ -253,9 +264,9 @@ fn header<'a, M: 'a>(
     container(line)
         .padding(Padding {
             top: SP.m,
-            right: SP.l,
+            right: inset,
             bottom: SP.xs,
-            left: SP.l,
+            left: inset,
         })
         .width(Length::Fill)
         .boxed()

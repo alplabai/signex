@@ -237,7 +237,9 @@ pub fn form_check_row<'a>(
     .boxed()
 }
 
-/// Form row: checkbox with a keyboard shortcut hint on the right.
+/// Form row: the box first with its label beside it, then a keyboard
+/// shortcut hint at the right end (mockup `ckrow`). The label sits outside
+/// the fixed label column, so a long one does not wrap.
 pub fn form_check_row_shortcut<'a>(
     label: signex_i18n::Localized,
     value: bool,
@@ -248,22 +250,13 @@ pub fn form_check_row_shortcut<'a>(
     let shortcut_owned = shortcut.to_string();
     container(
         row![
-            property_label(label, label_c),
-            row![
-                signex_widgets::checkbox(value)
-                    .on_toggle(move |_| on_toggle.clone())
-                    .size(TS.label)
-                    .spacing(SP.s)
-                    .style(form_look::checkbox_style),
-                Space::new().width(Length::Fill),
-                // raw: a key chord, as the caller spells it.
-                text(raw(shortcut_owned))
-                    .size(TS.caption)
-                    .color(label_c)
-                    .wrapping(iced::widget::text::Wrapping::None),
-            ]
-            .spacing(SP.s)
-            .width(Length::FillPortion(PROPERTY_CONTROL_PORTION)),
+            super::doc_rows::enable_box(label, value, on_toggle),
+            Space::new().width(Length::Fill),
+            // raw: a key chord, as the caller spells it.
+            text(raw(shortcut_owned))
+                .size(TS.caption)
+                .color(label_c)
+                .wrapping(iced::widget::text::Wrapping::None),
         ]
         .spacing(SP.s)
         .align_y(iced::Alignment::Center),
