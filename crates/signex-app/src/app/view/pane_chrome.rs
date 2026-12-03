@@ -172,8 +172,8 @@ impl Signex {
         });
         let i18n = self.ui_state.i18n.as_ref();
         let menu = button(text(t!(i18n, ids::WORKSPACE_LAYOUTS_PANES_MENU)).size(TS.body))
-            .padding([0.0, 8.0])
-            .style(crate::styles::ghost_button(tokens))
+            .padding(crate::kit::button::size(true).padding)
+            .style(crate::kit::ghost(tokens))
             .on_press(pane_msg(PaneMsg::MenuToggled(pane)));
         let hint =
             container(text(t!(i18n, ids::WORKSPACE_LAYOUTS_PANES_MENU_TOOLTIP)).size(TS.caption))
@@ -253,7 +253,7 @@ impl Signex {
             let row = button(text(signex_i18n::UserText::new(label)).size(TS.body))
                 .width(Length::Fill)
                 .padding([4.0, 10.0])
-                .style(crate::styles::ghost_button(tokens));
+                .style(crate::kit::ghost(tokens));
             let row = if is_enabled(&command, &context) {
                 row.on_press(pane_msg(PaneMsg::MenuCommandPicked { pane, command }))
             } else {

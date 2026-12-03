@@ -48,7 +48,7 @@ impl Signex {
         line = line.push(
             button(text(t!(i18n, ids::NOTEBOOK_PROBE_BACK)).size(TS.caption))
                 .padding(crate::kit::inset::horizontal(SP.s))
-                .style(styles::ghost_button(tokens))
+                .style(crate::kit::ghost(tokens))
                 .on_press(back)
                 .boxed(),
         );
