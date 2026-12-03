@@ -62,17 +62,24 @@ pub(super) fn push_net_tie_rows<'a>(
     let caption = text(t!(i18n, ids::PROPERTIES_NET_TIE_CAPTION))
         .size(TS.caption)
         .color(muted)
-        .width(Length::Fill);
-    let value = iced::widget::row![switch, caption]
-        .spacing(SP.s)
         .width(Length::Fill)
-        .align_y(iced::Alignment::Center)
         .boxed();
-    let c = c.push(property_row(
-        t!(i18n, ids::PROPERTIES_NET_TIE),
-        value,
-        muted,
-    ));
+    // The switch sits at the row's end and the caption wraps on its own line
+    // under it, so the row fits the narrowest dock (the label column and the
+    // switch side by side do not).
+    let switch_row = container(
+        iced::widget::row![
+            property_label(t!(i18n, ids::PROPERTIES_NET_TIE), muted),
+            Space::new().width(Length::Fill),
+            switch,
+        ]
+        .spacing(SP.m)
+        .align_y(iced::Alignment::Center),
+    )
+    .padding(crate::kit::inset::vertical(2.0))
+    .width(Length::Fill)
+    .boxed();
+    let c = c.push(switch_row).push(caption);
     if !rows.is_on {
         return c;
     }

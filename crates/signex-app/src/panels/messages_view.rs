@@ -376,7 +376,7 @@ fn column_width(chars: usize, size: f32, pad: f32) -> f32 {
 /// longest value or its header.
 fn column_widths(i18n: &I18n, rows: &[&DiagnosticEntry]) -> [f32; 4] {
     let chars = |id: MessageId| t!(i18n, id).into_string().chars().count();
-    let pad = SP.m;
+    let pad = SP.s;
     let class = rows
         .iter()
         .map(|e| chars(level_id(e.level)) + 2)
@@ -421,7 +421,7 @@ fn level_pill<'a>(
 
 fn cell<'a>(content: Element<'a, PanelMsg>, width: Length) -> Element<'a, PanelMsg> {
     container(content)
-        .padding([SP.xs, SP.m])
+        .padding([SP.xs, SP.s])
         .width(width)
         .clip(true)
         .boxed()
