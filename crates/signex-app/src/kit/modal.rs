@@ -422,10 +422,7 @@ mod tests {
     /// surface and the surface under the scrim.
     fn dimming(tokens: &ThemeTokens, surface: iced::Color) -> f32 {
         use crate::styles::tokens::{composite_over, contrast_ratio};
-        contrast_ratio(
-            composite_over(resolve(tokens).scrim, surface),
-            surface,
-        )
+        contrast_ratio(composite_over(resolve(tokens).scrim, surface), surface)
     }
 
     /// The modal's scrim, the one dimming the window now that menus and the

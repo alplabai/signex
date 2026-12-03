@@ -144,8 +144,7 @@ fn the_pour_row_is_the_last_row_of_the_card_in_light_and_dark() {
         // draft is typed, so what the input shows is only its placeholder.
         assert_eq!(pour_of(&app, id), None, "{theme:?}: the board sets none");
         assert_eq!(
-            app.document_view.project_tabs[&id].rules.pour_edit,
-            None,
+            app.document_view.project_tabs[&id].rules.pour_edit, None,
             "{theme:?}: a draft is typed"
         );
         let inputs =
