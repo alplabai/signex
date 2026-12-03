@@ -22,6 +22,9 @@ const NODES_W: f32 = TS.body * 3.5;
 const LENGTH_W: f32 = TS.body * 4.5;
 /// Width of the colour-dot column ahead of the net name.
 const DOT_COL: f32 = 14.0;
+/// Side padding inside a cell: the header and the rows share it, and the
+/// scroller brings the panel's side inset.
+const CELL_PAD_X: f32 = crate::kit::metrics::TABLE_HEADER_PAD_LEFT;
 /// While a detail shows, the list keeps the height of its rows up to this
 /// many net rows and the detail takes the rest, so a short list leaves the
 /// detail room to show whole at the dock's usual height (#3001).
@@ -115,14 +118,12 @@ fn header<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
             Horizontal::Right
         ),
     ]
-    .padding(Padding {
-        left: SP.l,
-        right: SP.l,
-        ..Padding::ZERO
-    });
-    container(line)
+    .padding(crate::kit::inset::horizontal(CELL_PAD_X));
+    // The strip sits above the scroller: it takes the scroller's edges, so
+    // the band, its rule and the rows' rules span the same width.
+    container(crate::kit::table_header_band(&ctx.tokens, line))
+        .padding(crate::kit::inset::pane_edges())
         .width(Length::Fill)
-        .style(crate::styles::toolbar_strip(&ctx.tokens))
         .boxed()
 }
 
@@ -191,7 +192,7 @@ fn net_row<'a>(ctx: &'a PanelContext, net: &'a PcbNetRow) -> Element<'a, PanelMs
     ];
     button(line)
         .width(Length::Fill)
-        .padding([0.0, SP.l])
+        .padding(crate::kit::inset::horizontal(CELL_PAD_X))
         .on_press(msg(PcbPanelMsg::NetClicked(net.name.clone())))
         .style(crate::styles::hover_row(&ctx.tokens, is_selected))
         .boxed()
@@ -204,7 +205,7 @@ pub(super) fn note<'a>(ctx: &PanelContext, id: MessageId) -> Element<'a, PanelMs
             .size(TS.body)
             .color(resolve(&ctx.tokens).ink3),
     )
-    .padding([SP.m, SP.l])
+    .padding([SP.m, CELL_PAD_X])
     .width(Length::Fill)
     .boxed()
 }
@@ -224,7 +225,10 @@ fn rows<'a>(ctx: &'a PanelContext, summary: &'a PcbNetsSummary) -> Column<Elemen
     }
     for net in shown {
         list = list.push(net_row(ctx, net));
-        list = list.push(separator(ctx));
+        list = list.push(crate::kit::table_rule(
+            &ctx.tokens,
+            crate::kit::table::ROW_RULE_ID,
+        ));
     }
     list
 }
@@ -374,6 +378,6 @@ pub(super) fn nets_mode<'a>(
         .pcb_panel
         .selected_net(summary)
         .map(|net| super::detail::view(ctx, net));
-    let head = vec![top(ctx, summary), header(ctx), separator(ctx)];
+    let head = vec![top(ctx, summary), header(ctx)];
     page(ctx, head, rows(ctx, summary), detail, footer(ctx, summary))
 }

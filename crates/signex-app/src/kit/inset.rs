@@ -5,7 +5,7 @@
 
 use iced::Padding;
 
-use super::metrics::{INSET_BOTTOM, INSET_TOP};
+use super::metrics::{INSET_BOTTOM, INSET_TOP, PANE_SCROLL_ROOM, PANEL_SIDE_INSET};
 use crate::styles::Spacing;
 
 const SP: Spacing = Spacing::DEFAULT;
@@ -31,6 +31,17 @@ pub fn panel_scrolled() -> Padding {
     }
 }
 
+/// Padding for a fixed strip above a [`super::pane_scroll`] (a table header):
+/// the scroller's own edges, so the strip and the rows under it start and end
+/// at the same x.
+pub fn pane_edges() -> Padding {
+    Padding {
+        left: PANEL_SIDE_INSET,
+        right: PANEL_SIDE_INSET + PANE_SCROLL_ROOM,
+        ..Padding::ZERO
+    }
+}
+
 /// Padding of a panel body's sides only: for rows that bring their own
 /// vertical rhythm.
 pub fn panel_sides() -> Padding {
@@ -46,6 +57,15 @@ pub fn horizontal(x: f32) -> Padding {
     Padding {
         right: x,
         left: x,
+        ..Padding::ZERO
+    }
+}
+
+/// Padding of `y` above and below only, none at the sides.
+pub fn vertical(y: f32) -> Padding {
+    Padding {
+        top: y,
+        bottom: y,
         ..Padding::ZERO
     }
 }

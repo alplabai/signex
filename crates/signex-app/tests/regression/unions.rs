@@ -295,11 +295,12 @@ fn open_unions_panel(app: &mut Signex) {
     ));
 }
 
-/// #2745: the foot's name field keeps a trailing space while the union takes
-/// the trimmed name, so "Input f" can be typed, and the keys are one undo
-/// step.
+/// #2745, #3482 (b): the foot's name field keeps a trailing space while it is
+/// typed, nothing is renamed until Enter or blur commits, and the commit
+/// stores the trimmed name as one undo step. (Was: each key renamed, the keys
+/// coalescing into one step; the Esc cancel of #3482 needs a draft.)
 #[test]
-fn the_rename_field_keeps_a_trailing_space_and_the_keys_are_one_undo_step() {
+fn the_rename_field_keeps_a_trailing_space_and_a_commit_is_one_undo_step() {
     let mut app = app_with_union();
     open_unions_panel(&mut app);
     let before = undo_position(&app);
@@ -308,11 +309,17 @@ fn the_rename_field_keeps_a_trailing_space_and_the_keys_are_one_undo_step() {
     assert_eq!(foot_name(&app), "Input ", "the space stays in the field");
     assert_eq!(
         doc(&app).unions[0].name,
-        "Input",
+        "Input filter",
+        "typing renames nothing yet"
+    );
+    assert_eq!(undo_position(&app), before, "no undo step while typing");
+    panel(&mut app, UnionsMsg::RenameEdited("Input f ".into()));
+    panel(&mut app, UnionsMsg::RenameCommitted);
+    assert_eq!(
+        doc(&app).unions[0].name,
+        "Input f",
         "the name is stored trimmed"
     );
-    panel(&mut app, UnionsMsg::RenameEdited("Input f".into()));
-    assert_eq!(doc(&app).unions[0].name, "Input f");
     assert_eq!(foot_name(&app), "Input f");
     assert_eq!(undo_position(&app), before + 1, "one undo step");
     let _ = app.update(Message::Edit(EditMsg::Undo));
@@ -322,6 +329,38 @@ fn the_rename_field_keeps_a_trailing_space_and_the_keys_are_one_undo_step() {
         "Input filter",
         "the field follows the undo"
     );
+}
+
+/// #3482 (b): Esc drops the draft; the name stays, no undo step, and the
+/// blur's commit that follows has nothing to commit.
+#[test]
+fn escape_cancels_the_rename_and_a_later_commit_renames_nothing() {
+    let mut app = app_with_union();
+    open_unions_panel(&mut app);
+    let before = undo_position(&app);
+    panel(&mut app, UnionsMsg::RenameEdited("Something else".into()));
+    assert_eq!(foot_name(&app), "Something else");
+    panel(&mut app, UnionsMsg::RenameCancelled);
+    assert_eq!(foot_name(&app), "Input filter", "the field is back");
+    panel(&mut app, UnionsMsg::RenameCommitted);
+    assert_eq!(doc(&app).unions[0].name, "Input filter");
+    assert_eq!(undo_position(&app), before, "no undo step");
+}
+
+/// #3482 (b): a committed name equal to the stored one renames nothing, and a
+/// blank draft is dropped on commit with the name kept.
+#[test]
+fn an_unchanged_or_blank_commit_adds_no_undo_step() {
+    let mut app = app_with_union();
+    open_unions_panel(&mut app);
+    let before = undo_position(&app);
+    panel(&mut app, UnionsMsg::RenameEdited("Input filter ".into()));
+    panel(&mut app, UnionsMsg::RenameCommitted);
+    panel(&mut app, UnionsMsg::RenameEdited("  ".into()));
+    panel(&mut app, UnionsMsg::RenameCommitted);
+    assert_eq!(doc(&app).unions[0].name, "Input filter");
+    assert_eq!(foot_name(&app), "Input filter");
+    assert_eq!(undo_position(&app), before, "no undo step");
 }
 
 /// #2745: a cleared name field stays empty instead of snapping back, and

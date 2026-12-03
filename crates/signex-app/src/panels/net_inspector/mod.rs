@@ -16,7 +16,7 @@ mod model;
 mod states_tests;
 
 use iced::widget::{Space, column, container, row};
-use iced::{Background, Element, Length, Theme, Widget as _};
+use iced::{Element, Length, Widget as _};
 use signex_i18n::{Localized, ids, t};
 use signex_net::NetAnchor;
 use signex_widgets::segmented::segmented;
@@ -33,6 +33,9 @@ use crate::styles::{Spacing, TypeScale, tokens::resolve};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
+/// Side padding inside a cell, shared by the headings and the rows; the
+/// panel scroller brings the side inset.
+const CELL_PAD_X: f32 = crate::kit::metrics::TABLE_HEADER_PAD_LEFT;
 
 /// What happened in the Net Inspector panel.
 #[derive(Debug, Clone)]
@@ -161,7 +164,7 @@ fn ready<'a>(ctx: &'a PanelContext, view: &'a NetInspectorView) -> Element<'a, P
             .width(Length::Fill),
         filter_field(ctx, placeholder, &view.filter),
         list,
-        rule(ctx),
+        crate::kit::divider::horizontal(&ctx.tokens),
         footer(ctx, summary, hint),
     ]
     .width(Length::Fill)
@@ -235,19 +238,6 @@ pub(super) fn footer<'a>(
     container(line)
         .padding([SP.m, SP.l])
         .width(Length::Fill)
-        .boxed()
-}
-
-/// A one-pixel soft rule across the panel.
-pub(super) fn rule<'a>(ctx: &PanelContext) -> Element<'a, PanelMsg> {
-    let color = resolve(&ctx.tokens).line_soft;
-    container(Space::new())
-        .width(Length::Fill)
-        .height(crate::styles::HAIRLINE)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(color)),
-            ..container::Style::default()
-        })
         .boxed()
 }
 

@@ -238,7 +238,7 @@ pub(super) fn push_power_port_sections<'a>(
                         muted,
                         border_c,
                     ))
-                    .push(net_params_add_bar(i18n))
+                    .push(net_params_add_bar(i18n, &ctx.tokens))
             },
         )
         .boxed(),

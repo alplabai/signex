@@ -179,6 +179,8 @@ properties-tab-classes = Classes
 # Button that opens the add menu; the triangle marks the menu.
 properties-net-params-add = Add ▾
 properties-net-no-parameters = No Parameters
+# Tooltip of the Net Parameters tabs and Add button, drawn disabled.
+properties-net-params-unavailable = Not available yet: a net holds no parameters, rules or classes here.
 
 ## Wire style and colours
 

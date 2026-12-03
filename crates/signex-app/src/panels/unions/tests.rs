@@ -51,6 +51,116 @@ fn the_filter_is_the_kit_search_field_in_both_themes() {
     }
 }
 
+fn key(key: iced::keyboard::Key, text: Option<&str>) -> iced::Event {
+    use iced::keyboard;
+    iced::Event::Keyboard(keyboard::Event::KeyPressed {
+        key: key.clone(),
+        modified_key: key,
+        physical_key: keyboard::key::Physical::Unidentified(
+            keyboard::key::NativeCode::Unidentified,
+        ),
+        location: keyboard::Location::Standard,
+        modifiers: keyboard::Modifiers::empty(),
+        text: text.map(Into::into),
+        repeat: false,
+    })
+}
+
+fn click() -> [iced::Event; 2] {
+    use iced::mouse;
+    [
+        iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+    ]
+}
+
+/// A name field with the focus, in `id`'s theme: the capture and the point
+/// over the field.
+fn focused_name_field(
+    ctx: &PanelContext,
+) -> (
+    crate::layout_probe::Capture<'_, crate::panels::PanelMsg>,
+    iced::Point,
+) {
+    let window = Size::new(320.0, 500.0);
+    let field = lay_out_inputs(foot::view(ctx).expect("a foot"), window)
+        .into_iter()
+        .next()
+        .expect("the name field")
+        .bounds
+        .center();
+    let mut view = crate::layout_probe::Capture::new(foot::view(ctx).expect("a foot"), window);
+    let _ = view.move_to(field);
+    let _ = view.send(&click());
+    (view, field)
+}
+
+/// #3482: typing in the name field sends the draft; Enter sends the commit.
+#[test]
+fn typing_sends_the_draft_and_enter_commits_in_both_themes() {
+    use crate::app::unions::UnionsMsg;
+    use crate::panels::PanelMsg;
+    use iced::keyboard::{Key, key::Named};
+    for id in THEMES {
+        let ctx = context(id);
+        let (mut view, _) = focused_name_field(&ctx);
+        let typed = view.send(&[key(Key::Character("x".into()), Some("x"))]);
+        assert!(
+            typed.iter().any(|m| matches!(
+                m,
+                PanelMsg::Unions(UnionsMsg::RenameEdited(text)) if text == "Input filterx"
+            )),
+            "{id:?} {typed:?}"
+        );
+        let entered = view.send(&[key(Key::Named(Named::Enter), None)]);
+        assert!(
+            entered
+                .iter()
+                .any(|m| matches!(m, PanelMsg::Unions(UnionsMsg::RenameCommitted))),
+            "{id:?} {entered:?}"
+        );
+    }
+}
+
+/// #3482: Esc sends the cancel ahead of the blur's commit, so a cancelled
+/// draft has nothing left to commit.
+#[test]
+fn escape_cancels_ahead_of_the_blur_in_both_themes() {
+    use crate::app::unions::UnionsMsg;
+    use crate::panels::PanelMsg;
+    use iced::keyboard::{Key, key::Named};
+    for id in THEMES {
+        let ctx = context(id);
+        let (mut view, _) = focused_name_field(&ctx);
+        let sent = view.send(&[key(Key::Named(Named::Escape), None)]);
+        assert!(
+            matches!(
+                sent.first(),
+                Some(PanelMsg::Unions(UnionsMsg::RenameCancelled))
+            ),
+            "{id:?} {sent:?}"
+        );
+    }
+}
+
+/// #3482: leaving the field, by a press elsewhere, sends the commit.
+#[test]
+fn leaving_the_name_field_commits_in_both_themes() {
+    use crate::app::unions::UnionsMsg;
+    use crate::panels::PanelMsg;
+    for id in THEMES {
+        let ctx = context(id);
+        let (mut view, _) = focused_name_field(&ctx);
+        let _ = view.move_to(iced::Point::new(2.0, 400.0));
+        let sent = view.send(&click());
+        assert!(
+            sent.iter()
+                .any(|m| matches!(m, PanelMsg::Unions(UnionsMsg::RenameCommitted))),
+            "{id:?} {sent:?}"
+        );
+    }
+}
+
 /// "Remove selection" is the small button height and no wider than its
 /// label needs.
 #[test]

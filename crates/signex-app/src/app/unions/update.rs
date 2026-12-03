@@ -63,7 +63,9 @@ impl Signex {
                     .active_canvas_mut()
                     .clear_overlay_cache();
             }
-            UnionsMsg::RenameEdited(name) => self.rename_picked_union(name),
+            UnionsMsg::RenameEdited(name) => self.edit_rename_draft(name),
+            UnionsMsg::RenameCommitted => self.commit_rename(),
+            UnionsMsg::RenameCancelled => self.ui_state.unions.rename_draft = None,
             UnionsMsg::GroupToggled(sheet) => {
                 let folded = &mut self.ui_state.unions.folded;
                 if !folded.remove(&sheet) {
@@ -319,40 +321,54 @@ impl Signex {
         self.run_union_command(sheet, command);
     }
 
-    /// Rename the picked union as the name is typed; the engine keeps the
-    /// keystrokes of one union as one undo step and refuses a locked union.
-    /// The field shows the text as typed (a draft), so a trailing space or
-    /// an empty field stays; the trimmed text is sent, a blank one is not
-    /// (#2745).
-    fn rename_picked_union(&mut self, name: String) {
+    /// Keep `name` as the foot's draft for the picked union. The field shows
+    /// the text as typed, so a trailing space or an empty field stays;
+    /// nothing is renamed until [`Self::commit_rename`]. A locked union takes
+    /// no draft (#2745, #3482).
+    fn edit_rename_draft(&mut self, name: String) {
         let Some((sheet, id)) = self.ui_state.unions.picked.clone() else {
             return;
         };
         let Some(found) = self.union_on(&sheet, id) else {
             return;
         };
-        let trimmed = name.trim().to_string();
+        if found.locked {
+            return;
+        }
         self.ui_state.unions.rename_draft = Some(RenameDraft {
-            sheet: sheet.clone(),
+            sheet,
             union: id,
             text: name,
         });
-        if trimmed.is_empty() || trimmed == found.name {
+    }
+
+    /// Enter or blur in the name field: the draft's trimmed text renames its
+    /// union in one command, so one undo step. A blank or unchanged draft
+    /// renames nothing; either way the draft ends and the field shows the
+    /// stored name.
+    fn commit_rename(&mut self) {
+        let Some(draft) = self.ui_state.unions.rename_draft.take() else {
+            return;
+        };
+        let Some(found) = self.union_on(&draft.sheet, draft.union) else {
+            return;
+        };
+        let name = draft.text.trim().to_string();
+        if found.locked || name.is_empty() || name == found.name {
             return;
         }
         let command = Command::UpdateUnion {
-            uuid: id,
-            name: trimmed,
+            uuid: draft.union,
+            name,
             tags: found.tags,
             locked: found.locked,
         };
-        self.run_union_command(&sheet, command);
+        self.run_union_command(&draft.sheet, command);
     }
 
     /// Drop the foot's draft name once it no longer stands for the picked
-    /// union's name: another union was picked, the union went or is locked,
-    /// or its name changed under the draft (undo, a refusal). A blank draft
-    /// stays until another union is picked.
+    /// union's name: another union was picked, or the union went or is
+    /// locked.
     fn settle_rename_draft(&mut self) {
         let Some(draft) = self.ui_state.unions.rename_draft.as_ref() else {
             return;
@@ -363,11 +379,10 @@ impl Signex {
             .picked
             .as_ref()
             .is_some_and(|(path, id)| *path == draft.sheet && *id == draft.union);
-        let text = draft.text.trim();
         let keep = picked
             && self
                 .union_on(&draft.sheet, draft.union)
-                .is_some_and(|u| !u.locked && (text.is_empty() || text == u.name));
+                .is_some_and(|u| !u.locked);
         if !keep {
             self.ui_state.unions.rename_draft = None;
         }

@@ -7,6 +7,7 @@
 use iced::widget::{Row, Space, column, container, row};
 use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{UserText, ids, t};
+use signex_widgets::focused_escape::FocusedEscape;
 use signex_widgets::{text, text_input};
 
 use super::{PanelContext, PanelMsg, SP, TS, icon, um};
@@ -73,12 +74,24 @@ fn hidden<'a>(ctx: &'a PanelContext, foot: &'a UnionFoot) -> Element<'a, PanelMs
 fn members<'a>(ctx: &'a PanelContext, foot: &'a UnionFoot) -> Element<'a, PanelMsg> {
     let tokens = &ctx.tokens;
     let r = resolve(tokens);
+    // Typing keeps a draft; Enter or leaving the field renames in one undo
+    // step, and Esc (sent ahead of the blur) drops the draft (#3482).
+    let mut input = text_input(UserText::new(String::new()), &foot.name)
+        .style(crate::panels::form_look::text_input_style)
+        .size(TS.body)
+        .width(Length::Fill);
+    if !foot.locked {
+        input = input
+            .on_input(|s: String| um(UnionsMsg::RenameEdited(s)))
+            .on_submit(um(UnionsMsg::RenameCommitted))
+            .on_blur(um(UnionsMsg::RenameCommitted));
+    }
+    let input: Element<'a, PanelMsg> =
+        FocusedEscape::new(input.boxed(), um(UnionsMsg::RenameCancelled))
+            .ahead_of_blur()
+            .into();
     let name = row![
-        text_input(UserText::new(String::new()), &foot.name)
-            .on_input_maybe((!foot.locked).then_some(|s: String| um(UnionsMsg::RenameEdited(s))))
-            .style(crate::panels::form_look::text_input_style)
-            .size(TS.body)
-            .width(Length::Fill),
+        input,
         text(t!(ctx.i18n, ids::UNIONS_FOOT_MEMBERS, "count" => foot.members as i64))
             .size(TS.caption)
             .color(r.ink3),

@@ -515,6 +515,12 @@ impl<'a, M> Capture<'a, M> {
         self.deliver(&[moved])
     }
 
+    /// `events` delivered with the cursor where [`Self::move_to`] left it,
+    /// and what they publish.
+    pub(crate) fn send(&mut self, events: &[iced::Event]) -> Vec<M> {
+        self.deliver(events)
+    }
+
     fn deliver(&mut self, events: &[iced::Event]) -> Vec<M> {
         deliver_with(
             &mut self.element,

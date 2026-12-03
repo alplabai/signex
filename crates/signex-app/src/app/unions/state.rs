@@ -147,8 +147,14 @@ pub enum UnionsMsg {
         sheet: PathBuf,
         union: Uuid,
     },
-    /// The panel foot's name field of the picked union changed.
+    /// The panel foot's name field of the picked union changed: the text is
+    /// kept as a draft, nothing is renamed yet.
     RenameEdited(String),
+    /// Enter or leaving the name field: the draft renames the union, as one
+    /// undo step.
+    RenameCommitted,
+    /// Esc in the name field: the draft is dropped and the name stays.
+    RenameCancelled,
     /// The chevron of a sheet's group in Project scope: fold or unfold it.
     GroupToggled(PathBuf),
     /// Expand All of the panel's ⋯ menu: every sheet group unfolded.

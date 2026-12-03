@@ -106,6 +106,7 @@ define_ids! {
     PROPERTIES_TAB_CLASSES = "properties-tab-classes";
     PROPERTIES_NET_PARAMS_ADD = "properties-net-params-add";
     PROPERTIES_NET_NO_PARAMETERS = "properties-net-no-parameters";
+    PROPERTIES_NET_PARAMS_UNAVAILABLE = "properties-net-params-unavailable";
     PROPERTIES_WIRE_WIDTH = "properties-wire-width";
     PROPERTIES_WIRE_WIDTH_EXACT = "properties-wire-width-exact";
     PROPERTIES_WIRE_WIDTH_SMALLEST = "properties-wire-width-smallest";
