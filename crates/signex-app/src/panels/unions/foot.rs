@@ -74,8 +74,8 @@ fn hidden<'a>(ctx: &'a PanelContext, foot: &'a UnionFoot) -> Element<'a, PanelMs
 fn members<'a>(ctx: &'a PanelContext, foot: &'a UnionFoot) -> Element<'a, PanelMsg> {
     let tokens = &ctx.tokens;
     let r = resolve(tokens);
-    // Typing keeps a draft; Enter or leaving the field renames in one undo
-    // step, and Esc (sent ahead of the blur) drops the draft (#3482).
+    // Typing renames live, the keys one undo step; Enter or leaving the field
+    // closes that step, and Esc (sent ahead of the blur) reverts it (#3482).
     let mut input = text_input(UserText::new(String::new()), &foot.name)
         .style(crate::panels::form_look::text_input_style)
         .size(TS.body)

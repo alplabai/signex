@@ -59,6 +59,9 @@ pub struct RenameDraft {
     pub sheet: PathBuf,
     pub union: Uuid,
     pub text: String,
+    /// The sheet's undo position when typing began, so Esc can tell whether
+    /// the merged step is there to undo.
+    pub base: usize,
 }
 
 /// What the Unions slice keeps. Lives in `UiState`.
@@ -147,13 +150,14 @@ pub enum UnionsMsg {
         sheet: PathBuf,
         union: Uuid,
     },
-    /// The panel foot's name field of the picked union changed: the text is
-    /// kept as a draft, nothing is renamed yet.
+    /// The panel foot's name field of the picked union changed: the union is
+    /// renamed as it is typed, the keys merging into one undo step.
     RenameEdited(String),
-    /// Enter or leaving the name field: the draft renames the union, as one
-    /// undo step.
+    /// Enter or leaving the name field: the merge window closes, so the next
+    /// edit is a step of its own. Nothing more is applied.
     RenameCommitted,
-    /// Esc in the name field: the draft is dropped and the name stays.
+    /// Esc in the name field: the name goes back to what it was when typing
+    /// began, by undoing the merged step, so no step is left behind.
     RenameCancelled,
     /// The chevron of a sheet's group in Project scope: fold or unfold it.
     GroupToggled(PathBuf),
