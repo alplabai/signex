@@ -161,8 +161,13 @@ mod tests {
         let view = PartView::normal(1);
         assert!(align_selected(&mut sym, &sel, view, SymbolAlign::Left));
         assert_eq!(positions(&sym), [[1.0, 0.0], [1.0, 2.0], [1.0, 5.0]]);
+        // Anchors already on the extreme move nothing.
+        assert!(!align_selected(&mut sym, &sel, view, SymbolAlign::Left));
+        assert!(!align_selected(&mut sym, &sel, view, SymbolAlign::Right));
+        // One anchor off the line: Right moves the others onto the largest x.
+        sym.pins[1].position = [3.0, 2.0];
         assert!(align_selected(&mut sym, &sel, view, SymbolAlign::Right));
-        assert_eq!(positions(&sym), [[1.0, 0.0], [1.0, 2.0], [1.0, 5.0]]);
+        assert_eq!(positions(&sym), [[3.0, 0.0], [3.0, 2.0], [3.0, 5.0]]);
     }
 
     #[test]

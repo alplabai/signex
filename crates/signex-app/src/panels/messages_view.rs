@@ -291,7 +291,8 @@ fn filter_field<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
             .align_y(iced::Alignment::Center),
     )
     .padding([0.0, SP.m])
-    .width(Length::Fixed(TS.body * FILTER_FIELD_EM))
+    .width(Length::FillPortion(2))
+    .max_width(TS.body * FILTER_FIELD_EM)
     .center_y(field_height)
     .style(crate::styles::field(tokens, false))
     .boxed()
@@ -337,6 +338,7 @@ fn toolbar<'a>(ctx: &'a PanelContext, visible: &[&DiagnosticEntry]) -> Element<'
     let dropdown = |selected: MessagesChoice, options: Vec<MessagesChoice>| {
         pick_list(Some(selected), options, label)
             .graphite()
+            .width(Length::Fill)
             .on_select(|choice: MessagesChoice| match choice {
                 MessagesChoice::Source(s) => messages_msg(MessagesPanelMsg::SourcePicked(s)),
                 MessagesChoice::Document(d) => messages_msg(MessagesPanelMsg::DocumentPicked(d)),
@@ -351,23 +353,23 @@ fn toolbar<'a>(ctx: &'a PanelContext, visible: &[&DiagnosticEntry]) -> Element<'
             background: Some(Background::Color(line)),
             ..container::Style::default()
         });
-    // The controls wrap onto further lines in a narrow panel instead of
-    // running into the scroller's room.
-    let controls = iced_aw::Wrap::new()
-        .spacing(SP.s)
-        .line_spacing(SP.s)
-        .align_items(iced::Alignment::Center)
-        .push(level_chips(ctx, visible))
-        .push(rule)
-        .push(dropdown(MessagesChoice::Source(view.source), sources))
-        .push(dropdown(
-            MessagesChoice::Document(view.document.clone()),
-            documents,
-        ))
-        .push(filter_field(ctx));
-    container(controls.boxed())
+    // One row. The two dropdowns share what the chips and the filter leave
+    // and the row is clipped to the content width, so a narrow panel never
+    // pushes a control into the scroller's room.
+    let controls = row![
+        level_chips(ctx, visible),
+        rule,
+        dropdown(MessagesChoice::Source(view.source), sources),
+        dropdown(MessagesChoice::Document(view.document.clone()), documents),
+        filter_field(ctx),
+    ]
+    .spacing(SP.s)
+    .align_y(iced::Alignment::Center)
+    .width(Length::Fill);
+    container(controls)
         .padding([SP.s, SP.m])
         .width(Length::Fill)
+        .clip(true)
         .boxed()
 }
 

@@ -13,7 +13,17 @@ use crate::app::state::{ModalId, WindowKind};
 use crate::app::{Message, Signex};
 use crate::kit::metrics::DIALOG_HEAD_HEIGHT;
 use crate::kit::modal::CARD_ID;
-use crate::layout_probe::{LaidOutText, lay_out_containers, lay_out_texts, messages_on_click_at};
+use crate::layout_probe::{
+    LaidOutText, lay_out_containers, lay_out_inputs, lay_out_texts, messages_on_click_at,
+};
+
+/// The texts and the text inputs' values of `view`, isolates stripped: the
+/// path of Create Sheet lives in an input.
+fn texts_and_inputs<'a>(app: &'a Signex, view: View) -> Vec<LaidOutText> {
+    let mut all = lay_out_texts(view(app), WINDOW);
+    all.extend(lay_out_inputs(view(app), WINDOW));
+    plain(all)
+}
 
 const WINDOW: Size = Size::new(1200.0, 800.0);
 const THEMES: [ThemeId; 2] = [ThemeId::GraphiteLight, ThemeId::GraphiteDark];
@@ -163,7 +173,7 @@ fn each_card_has_a_title_bar_a_body_inset_and_a_footer_inside() {
             let card = card_of((dialog.window)(&app));
             let what = format!("{:?} {id:?}", dialog.modal);
             assert!((card.center_x() - WINDOW.width / 2.0).abs() < 0.5, "{what}");
-            let texts = plain(lay_out_texts((dialog.window)(&app), WINDOW));
+            let texts = texts_and_inputs(&app, dialog.window);
             let title = texts
                 .iter()
                 .find(|t| t.text == i18n.message_plain(dialog.title, &[]))
@@ -273,7 +283,7 @@ fn a_detached_card_has_no_title_bar() {
             iced::window::Id::unique(),
             WindowKind::DetachedModal(dialog.modal),
         );
-        let texts = plain(lay_out_texts((dialog.body)(&app), WINDOW));
+        let texts = texts_and_inputs(&app, dialog.body);
         let title = i18n.message_plain(dialog.title, &[]);
         assert!(
             texts.iter().all(|t| t.text != title),

@@ -316,7 +316,7 @@ fn orphan_parameters_are_listed_with_a_hint_and_remove() {
             .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
             .collect();
         for label in [
-            "Unused net parameters",
+            "UNUSED NET PARAMETERS",
             "OLDNET",
             "orphan (net not on this sheet)",
             "1.8 V",
