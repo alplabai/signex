@@ -428,11 +428,12 @@ done)"
 # name an adapter crate). A crate that depends on a signex-io-* crate (a
 # normal or build dependency) must be listed in adapter-users.txt; the
 # signex-io-* crates are out of the census, so this edge is what keeps their
-# IO from being called around a port.
+# IO from being called around a port. An adapter may depend on a shared
+# signex-io-* building block (ADR-0006) without a listing.
 ADAPTER_USERS="scripts/io-census/adapter-users.txt"
 adapter_users=""
 [[ -f "$ADAPTER_USERS" ]] && adapter_users="$(tr -d '\r' < "$ADAPTER_USERS" | grep -vE '^[[:space:]]*(#|$)' | awk '{ print $1 }' || true)"
-bad_edges="$(awk -F'\t' 'FNR == NR { if (NF) ok[$1] = 1; next } index($2, "signex-io-") == 1 && !($1 in ok) { print "    " $1 " -> " $2 (($3 == "build") ? " (build)" : "") }' \
+bad_edges="$(awk -F'\t' 'FNR == NR { if (NF) ok[$1] = 1; next } index($2, "signex-io-") == 1 && index($1, "signex-io-") != 1 && !($1 in ok) { print "    " $1 " -> " $2 (($3 == "build") ? " (build)" : "") }' \
   <(printf '%s\n' "$adapter_users") <(printf '%s\n' "$crate_deps") | sort -u)"
 if [[ -n "$bad_edges" ]]; then
   fail "a crate depends on a signex-io-* adapter crate; only the configurators listed in $ADAPTER_USERS may (ADR-0006); reach the IO through its port:"

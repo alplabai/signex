@@ -487,6 +487,14 @@ put "$t" crates/signex-io-fs/src/lib.rs "$ADAPTER_FS"
 put "$t" crates/demo/Cargo.toml '[dev-dependencies]
 signex-io-fs = { path = "../signex-io-fs" }'
 expect adapter_dev_dependency 0 "$t"
+# An adapter may depend on a shared signex-io-* building block unlisted.
+t="$(tree adapter_on_shared_block)"
+put "$t" "$LIB" 'fn f() {}'
+put "$t" crates/signex-io-common/src/lib.rs 'pub fn helper() {}'
+put "$t" crates/signex-io-fs/src/lib.rs "$ADAPTER_FS"
+put "$t" crates/signex-io-fs/Cargo.toml '[dependencies]
+signex-io-common = { path = "../signex-io-common" }'
+expect adapter_on_shared_block 0 "$t"
 # An adapter crate's common fn names (`new`) do not join the shared-name list:
 # its fns are out of the census.
 t="$(tree adapter_common_names)"

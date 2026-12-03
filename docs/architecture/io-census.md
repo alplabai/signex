@@ -146,7 +146,9 @@ crate): a crate whose `Cargo.toml` depends on a `signex-io-*` crate, as a
 normal or build dependency (`[dependencies]`, `[build-dependencies]` or a
 `[target.*.]` form; dev-dependencies are free), fails unless
 `scripts/io-census/adapter-users.txt` lists it. That list is empty today;
-the desktop and CLI `main` (H6) join it when they wire an adapter. An edge
+the desktop and CLI `main` (H6) join it when they wire an adapter. A
+`signex-io-*` crate may depend on another one (a shared building block,
+ADR-0006) without a listing. An edge
 says nothing about which fns are called, so a wrapper or trait method cannot
 get around it, and an adapter's common fn names (`new`) never join
 helpers.txt. The paths in
