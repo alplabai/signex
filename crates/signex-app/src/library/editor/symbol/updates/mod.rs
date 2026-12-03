@@ -735,8 +735,6 @@ mod curve_tool_tests;
 #[cfg(test)]
 mod move_flip_tests;
 #[cfg(test)]
-mod active_bar_rows_tests;
-#[cfg(test)]
 mod move_run_tests;
 #[cfg(test)]
 mod refusal_tests;

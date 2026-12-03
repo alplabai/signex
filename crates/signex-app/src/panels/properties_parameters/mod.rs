@@ -54,6 +54,8 @@ pub(crate) use general::seg_text;
 pub use general::view_properties_general;
 pub use net_params::{justification_grid, label_anchor};
 pub use parameters_tab::{BuiltinParameter, view_properties_parameters};
+#[cfg(test)]
+pub(crate) use port_net_params::orphan_parameters_section;
 pub use port_net_params::{
     NetParamsTab, NetParametersRow, OrphanNetParameters, ParameterRowView, PortNetParams,
     PortNetParamsMsg, net_of_object, net_params_section, net_params_section_for_net,

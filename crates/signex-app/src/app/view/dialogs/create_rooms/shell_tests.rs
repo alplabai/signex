@@ -96,7 +96,8 @@ fn an_invalid_margin_shows_its_message_and_turns_create_off() {
             let shown = texts(&app);
             assert!(has(&shown, message), "{id:?} {typed:?}");
             assert!(has(&shown, BLOCKED), "{id:?} {typed:?}: the reason");
-            let field = find(&lay_out_inputs(app.view_create_rooms_dialog(), WINDOW), typed);
+            let inputs = lay_out_inputs(app.view_create_rooms_dialog(), WINDOW);
+            let field = find(&inputs, typed);
             assert!(
                 find(&shown, message).bounds.y > field.bounds.y,
                 "{id:?} {typed:?}: the message is under the field"

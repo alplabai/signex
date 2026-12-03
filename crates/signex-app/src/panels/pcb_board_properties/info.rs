@@ -31,6 +31,7 @@ const MORE_KEY: &str = "pcb_board_info_more";
 const TILE_MIN_EM: f32 = 7.5;
 
 /// The height of every tile: the kit's compact tile (the two-line label case).
+#[cfg(test)]
 pub(super) fn tile_height() -> f32 {
     kit::compact_height()
 }
