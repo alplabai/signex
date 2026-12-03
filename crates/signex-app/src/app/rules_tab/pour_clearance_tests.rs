@@ -33,7 +33,11 @@ fn a_typed_pour_clearance_is_one_board_undo_step() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, id) = app_with_board(&dir);
     show_matrix(&mut app, id);
-    assert_eq!(pour_of(&app, id), None, "unset: pours follow the global one");
+    assert_eq!(
+        pour_of(&app, id),
+        None,
+        "unset: pours follow the global one"
+    );
 
     type_and_enter(&mut app, id, "0.4");
     assert_eq!(pour_of(&app, id), Some(0.4));
@@ -43,7 +47,10 @@ fn a_typed_pour_clearance_is_one_board_undo_step() {
 
     // The same value again is no step; the undo glyph is one.
     type_and_enter(&mut app, id, "0.4mm");
-    send(&mut app, RulesTabMsg::PourClearanceCleared { project_id: id });
+    send(
+        &mut app,
+        RulesTabMsg::PourClearanceCleared { project_id: id },
+    );
     assert_eq!(pour_of(&app, id), None);
 
     let (path, _) = app.rules_board(id).unwrap();
@@ -105,10 +112,10 @@ fn the_pour_row_is_the_last_row_of_the_card_in_light_and_dark() {
             "{theme:?}: the label is not in the pair column"
         );
         assert!(
-            texts
-                .iter()
-                .any(|t| (t.bounds.center_y() - pour.bounds.center_y()).abs() < 1.0
-                    && t.text.contains("0.2")),
+            texts.iter().any(
+                |t| (t.bounds.center_y() - pour.bounds.center_y()).abs() < 1.0
+                    && t.text.contains("0.2")
+            ),
             "{theme:?}: the row does not show the global clearance it follows: {texts:#?}"
         );
         assert!(

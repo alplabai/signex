@@ -143,11 +143,7 @@ fn the_project_root_offers_version_control_only_without_git() {
         true,
     );
     let rows = rows_at(&app, &[0]);
-    assert!(
-        !layout(&rows)
-            .iter()
-            .any(|l| l == "Enable Version Control…")
-    );
+    assert!(!layout(&rows).iter().any(|l| l == "Enable Version Control…"));
 }
 
 /// The Planned launcher reads muted and says why, yet opens its flyout on

@@ -18,9 +18,9 @@ use signex_widgets::constraint_grid::{
 use signex_widgets::{Label, LengthFormat, button, text, text_input, tooltip};
 
 use super::{Frame, SP, TS, up};
-use crate::app::rules_tab::grid::mm_text;
 use crate::app::Message;
 use crate::app::rules_tab::RulesTabMsg;
+use crate::app::rules_tab::grid::mm_text;
 use crate::app::rules_tab::matrix::{
     ClassClearances, MatrixDefaults, MatrixPreview, Shown, default_key, matrix_preview, shown,
 };

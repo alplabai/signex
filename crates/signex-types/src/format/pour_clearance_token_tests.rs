@@ -54,7 +54,7 @@ fn a_pour_clearance_round_trips_as_snxpcb_1_19() {
     assert!(text.contains("pour_clearance = 0.4"), "{text}");
     let back = SnxPcb::parse(&text).expect("parse");
     assert!(!back.is_from_newer_minor(), "this build edits it");
-    let setup = back.board.setup.expect("setup survives");
+    let setup = back.board.setup.as_ref().expect("setup survives");
     assert_eq!(setup.pour_clearance, Some(0.4));
     assert_eq!(setup.clearance, 0.25, "the global clearance is untouched");
     assert_eq!(write(&back.board), text, "a second save is the same bytes");

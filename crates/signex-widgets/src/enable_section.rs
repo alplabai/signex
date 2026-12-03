@@ -156,8 +156,7 @@ impl<'a, M: 'a> EnableSection<'a, M> {
             self.on_toggle,
             self.trailing,
             self.caption,
-            self.inset,
-            font,
+            (self.inset, font),
             move |theme: &Theme, status| {
                 header_style(
                     checkbox_look(theme, status),
@@ -223,8 +222,7 @@ fn header<'a, M: 'a>(
     on_toggle: Option<Box<dyn Fn(bool) -> M + 'a>>,
     trailing: Option<Element<'a, M>>,
     caption: Option<Element<'a, M>>,
-    inset: f32,
-    font: Font,
+    (inset, font): (f32, Font),
     look: impl Fn(&Theme, checkbox::Status) -> checkbox::Style + 'a,
 ) -> Element<'a, M> {
     let mut check = checkbox::<M, Theme, iced::Renderer>(is_enabled)

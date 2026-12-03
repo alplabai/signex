@@ -188,6 +188,9 @@ impl Signex {
             | RulesTabMsg::TextDiscarded { .. }
             | RulesTabMsg::ScopeShown { .. }
             | RulesTabMsg::DrcRequested { .. }
+            | RulesTabMsg::PourClearanceTyped { .. }
+            | RulesTabMsg::PourClearanceCommitted { .. }
+            | RulesTabMsg::PourClearanceCleared { .. }
             | RulesTabMsg::PresetsListRequested { .. } => {}
         }
     }

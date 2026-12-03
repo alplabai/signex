@@ -82,10 +82,7 @@ const SURFACE_LOCAL: &[(&str, &str)] = &[
     ("New variant…", "project-addressed"),
     // Project tree: every action is addressed by a tree key or path the
     // palette cannot supply.
-    (
-        "Make Project Available Online…",
-        "planned, tree-addressed",
-    ),
+    ("Make Project Available Online…", "planned, tree-addressed"),
     ("Validate Project", "tree-addressed"),
     // #1312: runs for the clicked project, which the palette cannot name.
     ("Update PCB Document", "tree-addressed"),

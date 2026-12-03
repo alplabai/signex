@@ -302,7 +302,10 @@ mod tests {
             // The kit's danger button rests on the field fill with a faint
             // error edge (mockup `.btn.danger`), so its fill is the field's.
             let field = crate::styles::tokens::resolve(&app.document_view.panel_ctx.tokens).field;
-            assert!(near(beside, field, 2), "{id:?}: {beside:?} is not the danger fill");
+            assert!(
+                near(beside, field, 2),
+                "{id:?}: {beside:?} is not the danger fill"
+            );
         }
     }
 

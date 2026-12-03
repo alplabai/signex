@@ -623,6 +623,10 @@ signex_standard	hint	-	3	view_board_3d
 signex_standard	hint	-	-	flip_board_view
 signex_standard	hint	-	F	flip_board_3d
 signex_standard	hint	-	H	cycle_board_3d_lighting
+signex_standard	hint	-	-	view_board_3d_bottom
+signex_standard	hint	-	-	view_board_3d_left
+signex_standard	hint	-	-	view_board_3d_right
+signex_standard	hint	-	-	view_board_3d_angled
 signex_standard	hint	-	Ctrl+Shift+C	copy_board_3d_screenshot
 signex_standard	hint	-	-	cycle_fast_grid
 signex_standard	hint	-	Shift+G	cycle_snap_grid_backward
@@ -1371,6 +1375,10 @@ classic	hint	-	3	view_board_3d
 classic	hint	-	-	flip_board_view
 classic	hint	-	F	flip_board_3d
 classic	hint	-	H	cycle_board_3d_lighting
+classic	hint	-	-	view_board_3d_bottom
+classic	hint	-	-	view_board_3d_left
+classic	hint	-	-	view_board_3d_right
+classic	hint	-	-	view_board_3d_angled
 classic	hint	-	Ctrl+Shift+C	copy_board_3d_screenshot
 classic	hint	-	Alt+4	cycle_fast_grid
 classic	hint	-	-	cycle_snap_grid_backward

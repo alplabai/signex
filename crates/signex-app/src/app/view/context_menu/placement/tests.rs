@@ -625,7 +625,10 @@ fn every_in_canvas_menu_leaves_the_canvas_under_it_undimmed() {
             [255, 255, 255],
             "in-canvas menu {which} dims the canvas"
         );
-        assert_eq!(rgb, shared, "in-canvas menu {which} differs from the others");
+        assert_eq!(
+            rgb, shared,
+            "in-canvas menu {which} differs from the others"
+        );
     }
 }
 

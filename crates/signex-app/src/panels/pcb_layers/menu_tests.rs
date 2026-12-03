@@ -46,12 +46,7 @@ fn a_click_outside_the_menu_closes_it_and_greyed_rows_do_nothing() {
         shown(&[PanelMsg::LayersPanel(LayersPanelMsg::MoreMenuDismissed)]),
         "the backdrop takes the click, not the row under it"
     );
-    for label in [
-        "Import…",
-        "Export…",
-        "Delete current set…",
-        "Layer Stack…",
-    ] {
+    for label in ["Import…", "Export…", "Delete current set…", "Layer Stack…"] {
         let sent = messages_on_click(panel(&ctx), WINDOW, label);
         assert!(sent.is_empty(), "{label} is greyed: {sent:?}");
     }
