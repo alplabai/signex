@@ -104,12 +104,7 @@ fn a_section_draws_its_hairline_at_the_mockup_inset_in_light_and_dark() {
                 },
             )
         };
-        assert_sections_ruled(
-            view,
-            size,
-            &tokens,
-            &[caps(&i18n, &named().into_string())],
-        );
+        assert_sections_ruled(view, size, &tokens, &[caps(&i18n, &named().into_string())]);
         let title = plain(lay_out_texts(view(), size));
         let title = &title[0];
         // The title starts after the chevron, past the 2px inset, and its

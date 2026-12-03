@@ -8,8 +8,8 @@ use iced::widget::{Column, container, mouse_area, row};
 use iced::{Alignment, Border, Color, Element, Length, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, t};
 use signex_types::theme::ThemeTokens;
-use signex_widgets::property_illustration::{FieldId, IllustrationHover, IllustrationMsg};
 use signex_widgets::chips::{self, ChipMetrics};
+use signex_widgets::property_illustration::{FieldId, IllustrationHover, IllustrationMsg};
 use signex_widgets::{Label, button, checkbox, text, text_input, tooltip};
 
 use super::super::form_look;
@@ -458,11 +458,9 @@ impl<'a> Form<'a> {
             self.faint()
         };
         let icon = crate::styles::tinted_glyph(crate::icons::static_glyph(glyph), GLYPH_SIDE, ink);
-        let content = Row::new()
+        let content = row![icon, self.caption_text(label)]
             .spacing(SP.s)
-            .align_y(Alignment::Center)
-            .push(icon)
-            .push(self.caption_text(label));
+            .align_y(Alignment::Center);
         self.small(content.boxed(), msg, why, false)
     }
 

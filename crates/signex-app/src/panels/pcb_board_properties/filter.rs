@@ -159,7 +159,9 @@ fn footer_element<'a>(
         FooterItem::AddPreset if full => (
             form.t(ids::PCB_BOARD_FILTER_PRESET_ADD).into(),
             None,
-            Some(t!(form.i18n, ids::PCB_BOARD_FILTER_PRESET_FULL, "limit" => CUSTOM_FILTER_PRESET_LIMIT)),
+            Some(
+                t!(form.i18n, ids::PCB_BOARD_FILTER_PRESET_FULL, "limit" => CUSTOM_FILTER_PRESET_LIMIT),
+            ),
         ),
         FooterItem::AddPreset => (
             form.t(ids::PCB_BOARD_FILTER_PRESET_ADD).into(),
@@ -202,13 +204,15 @@ fn presets<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Element<'a, PanelMsg
         match item {
             FooterItem::AllOn => footer = footer.push(element),
             FooterItem::PresetsCaption => {
-                footer = footer.push(Space::new().width(Length::Fill)).push(element);
+                footer = footer
+                    .push(Space::new().width(Length::Fill).boxed())
+                    .push(element);
             }
             FooterItem::Preset(_) | FooterItem::AddPreset => wrap = wrap.push(element),
         }
     }
     let footer = footer.push(Element::from(wrap));
-    let mut column = Column::new().spacing(SP.s).push(footer);
+    let mut column = Column::new().spacing(SP.s).push(footer.boxed());
     let edited = board
         .preset_editing
         .and_then(|idx| Some((idx, board.presets.get(idx)?)));
@@ -232,7 +236,7 @@ fn presets<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Element<'a, PanelMsg
             name,
             form.action(
                 form.t(ids::PCB_BOARD_DELETE),
-                msg(PcbBoardMsg::FilterPresetRemoved(idx)),
+                Some(PanelMsg::PcbBoard(PcbBoardMsg::FilterPresetRemoved(idx))),
                 None,
             ),
         ]

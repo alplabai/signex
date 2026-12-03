@@ -11,8 +11,8 @@ use signex_widgets::{button, text};
 use super::rows::Look;
 use super::{PcbPrimitiveMsg, PrimitiveCommon, SP, TS};
 use crate::panels::PanelMsg;
-use crate::styles::{dashed_frame, later_fold_outline};
 use crate::styles::tokens::resolve;
+use crate::styles::{dashed_frame, later_fold_outline};
 
 /// The dashed box holding `rows` under a header that counts them; closed
 /// unless the panel opened it. `None` when there is no row.

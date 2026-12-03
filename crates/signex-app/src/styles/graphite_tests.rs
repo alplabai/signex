@@ -85,18 +85,30 @@ fn the_chip_style_follows_the_mockup_chip_in_light_and_dark() {
         let s = chip_style(&t);
         assert_eq!((s.fill, s.ink), (r.field, r.ink3), "{id:?}");
         assert_eq!(s.edge, super::ti(t.border), "{id:?}");
-        assert_eq!((s.on_fill, s.on_ink), (r.selected, r.selected_ink), "{id:?}");
+        assert_eq!(
+            (s.on_fill, s.on_ink),
+            (r.selected, r.selected_ink),
+            "{id:?}"
+        );
         assert_ne!(s.hover, s.fill, "{id:?}");
 
         let off = chip_paint(s, false, false, 1.0, height / 2.0);
-        assert_eq!(off.background, Some(iced::Background::Color(r.field)), "{id:?}");
+        assert_eq!(
+            off.background,
+            Some(iced::Background::Color(r.field)),
+            "{id:?}"
+        );
         assert_eq!(off.border.color, s.edge, "{id:?}");
         assert_eq!(off.border.width, 1.0, "{id:?}");
         assert_eq!(off.border.radius, radius, "{id:?}");
         assert_eq!(off.text_color, r.ink3, "{id:?}");
 
         let on = chip_paint(s, true, false, 1.0, height / 2.0);
-        assert_eq!(on.background, Some(iced::Background::Color(r.selected)), "{id:?}");
+        assert_eq!(
+            on.background,
+            Some(iced::Background::Color(r.selected)),
+            "{id:?}"
+        );
         assert_eq!(on.border.color, iced::Color::TRANSPARENT, "{id:?}");
         assert_eq!(on.text_color, r.selected_ink, "{id:?}");
 

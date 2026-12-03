@@ -11,7 +11,9 @@ use iced::{Background, Border, Element, Length, Padding, Theme, Widget as _};
 use signex_drc_dsl::table::RuleKind;
 use signex_drc_dsl::table::catalog::Domain;
 use signex_i18n::{Localized, ids, t};
-use signex_widgets::chips::{ChipMetrics, ChipTone, TabChip, TabChipStyle, chip, wrapping_tab_chips};
+use signex_widgets::chips::{
+    ChipMetrics, ChipTone, TabChip, TabChipStyle, chip, wrapping_tab_chips,
+};
 use signex_widgets::constraint_grid::GridMessage;
 use signex_widgets::{button, segmented, text, text_input};
 

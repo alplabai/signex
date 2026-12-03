@@ -20,8 +20,10 @@ pub fn collapsible_section_header<'a>(
     colors: super::section_header::SectionColors,
     i18n: &signex_i18n::I18n,
 ) -> Column<Element<'a, PanelMsg>> {
-    Column::new().spacing(0).width(Length::Fill).push(
-        super::section_header::section_header_in(
+    Column::new()
+        .spacing(0)
+        .width(Length::Fill)
+        .push(super::section_header::section_header_in(
             colors,
             i18n,
             super::section_header::SectionHeader {
@@ -30,8 +32,7 @@ pub fn collapsible_section_header<'a>(
                 toggle: key.to_string(),
                 trailing: Vec::new(),
             },
-        ),
-    )
+        ))
 }
 
 pub fn is_section_collapsed(key: &str, collapsed: &CollapsedSections) -> bool {
