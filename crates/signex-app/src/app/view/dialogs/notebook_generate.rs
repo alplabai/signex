@@ -14,9 +14,8 @@ use signex_widgets::{CheckboxLabel as _, checkbox, radio, text, text_input};
 
 use crate::app::notebook_generate::{GENERATE_COMMAND_LINE, GenerateDialog, NotebookGenerateMsg};
 use crate::app::{Message, Signex};
-use crate::styles::{
-    DialogButtonKind, DialogIcon, Spacing, TypeScale, dialog_button, dialog_footer_split, ti,
-};
+use crate::kit::{FooterAction, FooterKind};
+use crate::styles::{DialogIcon, Spacing, TypeScale, ti};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -142,24 +141,30 @@ impl Signex {
         .spacing(SP.l)
         .padding([SP.l, SP.xl])
         .height(Length::Fill);
-        let footer = dialog_footer_split(
-            footer_extras(dialog, i18n, tokens),
+        let extras = Row::with_children(footer_extras(dialog, i18n, tokens))
+            .spacing(SP.s)
+            .align_y(Alignment::Center)
+            .boxed();
+        let footer = crate::kit::dialog_footer_with(
+            tokens,
             vec![
-                dialog_button(
-                    t!(i18n, ids::DIALOG_NB_GENERATE_CANCEL),
-                    DialogButtonKind::Cancel,
-                    cancel,
-                    tokens,
-                ),
-                dialog_button(
-                    t!(i18n, run_label(dialog)),
-                    super::graphite::call_to_action(tokens),
-                    dialog
+                FooterAction {
+                    kind: FooterKind::Cancel,
+                    label: t!(i18n, ids::DIALOG_NB_GENERATE_CANCEL).into(),
+                    on_press: cancel,
+                    icon: None,
+                },
+                FooterAction {
+                    kind: FooterKind::Primary,
+                    label: t!(i18n, run_label(dialog)).into(),
+                    on_press: dialog
                         .can_generate()
                         .then(|| msg(NotebookGenerateMsg::GenerateClicked)),
-                    tokens,
-                ),
+                    icon: None,
+                },
             ],
+            Some(extras),
+            None,
         );
         let width = super::widgets::modal_card_width(self.ui_state.window_size, SIZE.0);
         let card = container(column![header, body, footer].width(Length::Fixed(width)))
