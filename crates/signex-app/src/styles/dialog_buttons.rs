@@ -223,9 +223,12 @@ mod tests {
                 ] {
                     let border = style(kind, id, status).border;
                     // The kit's primary is a solid fill with no drawn edge.
-                    if kind != DialogButtonKind::Primary {
-                        assert_eq!(border.width, BORDER_WIDTH, "{id:?} {kind:?} {status:?}");
-                    }
+                    let want = if kind == DialogButtonKind::Primary {
+                        0.0
+                    } else {
+                        BORDER_WIDTH
+                    };
+                    assert_eq!(border.width, want, "{id:?} {kind:?} {status:?}");
                     assert_eq!(
                         border.radius,
                         iced::border::Radius::from(Radii::GRAPHITE.button),
@@ -279,8 +282,13 @@ mod tests {
             assert_eq!(fill(&danger), Some(r.field), "{id:?}: no red fill at rest");
             assert_eq!(danger.text_color, ti(tokens.text), "{id:?}");
             assert_eq!(
-                (danger.border.color.r, danger.border.color.g),
-                (red.r, red.g)
+                (
+                    danger.border.color.r,
+                    danger.border.color.g,
+                    danger.border.color.b
+                ),
+                (red.r, red.g, red.b),
+                "{id:?}"
             );
             assert!(danger.border.color.a < 0.5, "{id:?}: a faint edge");
             let hot = style(DialogButtonKind::Danger, id, button::Status::Hovered);
@@ -289,6 +297,8 @@ mod tests {
             let primary = rest(DialogButtonKind::Primary);
             assert_eq!(fill(&primary), Some(r.primary), "{id:?}");
             assert_eq!(primary.text_color, r.primary_ink, "{id:?}");
+            // The kit's primary is a solid fill with no drawn edge.
+            assert_eq!(primary.border.width, 0.0, "{id:?}");
         }
     }
 

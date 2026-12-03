@@ -59,9 +59,30 @@ fn the_main_strip_applies_find_a_tab_only_while_a_filter_is_typed() {
             title: String::new(),
         },
     );
+    assert_eq!(
+        find_query_of(&app, other),
+        None,
+        "an undocked window: no filter"
+    );
+    assert_eq!(
+        find_query_of(&app, main),
+        None,
+        "the undocked tab left the main strip and brings no filter"
+    );
+    // D7 moved the field into the "+N" menu, which only the main strip has:
+    // an undocked window offers no overflow menu to find a tab in.
+    app.ui_state.tab_overflow_menu_open = true;
+    assert!(
+        app.tab_overflow_menu_overlay(other).is_empty(),
+        "an undocked window carries no Find a tab menu"
+    );
     app.ui_state.tab_find.query = "pow".into();
     assert_eq!(find_query_of(&app, main).as_deref(), Some("pow"));
     assert_eq!(find_query_of(&app, other), None);
+    assert!(
+        app.tab_overflow_menu_overlay(other).is_empty(),
+        "a filter does not reach an undocked window's menu"
+    );
 }
 
 /// With a filter on, the "+N" menu lists only the hidden tabs that match it:

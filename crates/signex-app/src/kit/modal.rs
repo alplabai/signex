@@ -418,6 +418,31 @@ mod tests {
         }
     }
 
+    /// How visibly the modal's scrim dims `surface`: the contrast between the
+    /// surface and the surface under the scrim.
+    fn dimming(tokens: &ThemeTokens, surface: iced::Color) -> f32 {
+        use crate::styles::tokens::{composite_over, contrast_ratio};
+        contrast_ratio(
+            composite_over(resolve(tokens).scrim, surface),
+            surface,
+        )
+    }
+
+    /// The modal's scrim, the one dimming the window now that menus and the
+    /// palette leave it alone (D1), dims the panels on Graphite Light at least
+    /// as visibly as on Graphite Dark.
+    #[test]
+    fn light_dims_the_panels_at_least_as_visibly_as_dark() {
+        let [light, dark] = THEMES.map(|id| {
+            let t = theme_tokens(id);
+            dimming(&t, ti(t.panel_bg))
+        });
+        assert!(
+            light >= dark,
+            "the Light scrim dims less than the Dark one: {light} < {dark}"
+        );
+    }
+
     /// A tall body scrolls beside its scrollbar: the content is narrower than
     /// the card by the bar, and the footer stays inside the window.
     #[test]

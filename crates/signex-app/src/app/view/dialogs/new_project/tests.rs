@@ -46,7 +46,7 @@ fn the_new_pcb_intro_follows_whether_the_project_saved_a_setup() {
 }
 
 #[test]
-fn the_selected_card_has_the_accent_border_and_the_selected_fill() {
+fn the_selected_card_has_the_ink4_border_and_the_selected_fill() {
     use signex_types::theme::SelectedSegmentLook::{Accent, Neutral};
     for (id, look) in [
         (ThemeId::GraphiteLight, Neutral),
