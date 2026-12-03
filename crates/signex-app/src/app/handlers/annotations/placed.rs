@@ -65,12 +65,13 @@ fn read_board_notes(
     path: &Path,
     confine: Option<&Path>,
 ) -> Result<Option<Vec<DesignNote>>, String> {
-    crate::app::document_ids::confined_read_in(confine, path)?;
-    let text = match std::fs::read_to_string(path) {
-        Ok(text) => text,
+    // Confined, the opened handle decides (#3443).
+    let bytes = match crate::app::document_ids::read_file_in(confine, path) {
+        Ok(bytes) => bytes,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e.to_string()),
     };
+    let text = String::from_utf8(bytes).map_err(|e| e.to_string())?;
     signex_types::format::SnxPcb::parse(&text)
         .map(|pcb| Some(board_notes(&pcb.board)))
         .map_err(|e| e.to_string())

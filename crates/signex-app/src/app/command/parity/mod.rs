@@ -208,6 +208,13 @@ fn row(
         }
         _ => {}
     }
+    // The surface gate in front of an edit (#3175) reads a window fact on
+    // every gated route and on an operand handler that names no document.
+    let behind_the_surface = form.is_gated()
+        || (form == Form::Operand && !operand_handlers::names_its_document(command));
+    if behind_the_surface && super::enablement::edits_documents(command) {
+        inputs.extend(inputs::surface_gate_inputs().iter().copied());
+    }
     if reads_the_origin(command, form) {
         inputs.insert(Input::Origin);
     }

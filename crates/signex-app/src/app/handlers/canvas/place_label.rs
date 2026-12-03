@@ -50,6 +50,7 @@ impl Signex {
                 font_size_mm: pp.font_size_pt as f64 * signex_types::schematic::SCHEMATIC_PT_TO_MM,
                 justify_h: pp.justify_h,
                 justify_v: pp.justify_v,
+                font_family: self.document_state.placed_font_family_from_form(&pp.font),
                 ..spec
             },
             None => spec,

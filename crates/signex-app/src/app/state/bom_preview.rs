@@ -87,6 +87,9 @@ pub struct BomPreviewState {
     /// An Export is in its save dialog or its write. The settings it took
     /// are the ones written, so the dialog takes no edit until it ends.
     pub export_pending: bool,
+    /// The General tab's Boards field as typed (#3463). A whole number of at
+    /// least 1 sets `options.boards`; anything else leaves it as it was.
+    pub boards_text: String,
 }
 
 /// The table line an issue points at.

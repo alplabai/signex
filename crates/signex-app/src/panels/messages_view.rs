@@ -13,7 +13,7 @@ use signex_i18n::{I18n, MessageId, UserText, ids, t};
 use signex_types::schematic::SelectedItem;
 use signex_widgets::chips::{ChipMetrics, ChipTone, chip, tag_chip};
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
-use signex_widgets::text_input;
+use signex_widgets::{PickListPlaceholder as _, text_input};
 
 use super::messages_row::{MessageSource, clock_time, document_name, named_documents};
 use super::*;
@@ -445,22 +445,27 @@ fn show_message(entry: &DiagnosticEntry) -> Option<MessagesPanelMsg> {
     })
 }
 
-/// The Message cell of a Messages row: the text, then the link to the command
-/// the row offers, if any (`messages_row::row_action`), and Show when the
-/// row names a sheet.
+/// The Message cell of a Messages row: the text, then the actions the row
+/// offers, if any (`messages_row::row_actions`), and Show when the row names
+/// a sheet.
 fn message_text<'a>(
     tokens: &ThemeTokens,
     i18n: &I18n,
     entry: &'a DiagnosticEntry,
     ink: iced::Color,
 ) -> Element<'a, PanelMsg> {
+    use super::messages_row::RowAction;
     let line = text(UserText::new(entry.message.as_str()))
         .size(TS.body)
         .color(ink);
-    let link = super::messages_row::row_action(entry)
-        .map(|(link, label)| (PanelMsg::MessageLinkPressed(link), label));
-    let show = show_message(entry).map(|msg| (messages_msg(msg), ids::PANELS_MESSAGES_SHOW));
-    if link.is_none() && show.is_none() {
+    let mut actions = super::messages_row::row_actions(entry);
+    if let Some(msg) = show_message(entry) {
+        actions.push(RowAction::Button(
+            messages_msg(msg),
+            ids::PANELS_MESSAGES_SHOW,
+        ));
+    }
+    if actions.is_empty() {
         return line.boxed();
     }
     // The row's links read as accent, underlined, medium (mockup row 86).
@@ -469,10 +474,43 @@ fn message_text<'a>(
         .push(line.boxed())
         .spacing(SP.s)
         .align_y(iced::Alignment::Center);
-    for (press, label) in link.into_iter().chain(show) {
-        cell = cell.push(super::validation_kit::link(t!(i18n, label), press, accent));
+    for action in actions {
+        cell = cell.push(match action {
+            RowAction::Button(press, label) => {
+                super::validation_kit::link(t!(i18n, label), press, accent)
+            }
+            RowAction::ReplaceFont { document, family } => {
+                replace_font_list(i18n, document, family)
+            }
+        });
     }
     cell.boxed()
+}
+
+/// Replace with another font... (#3401): the project and installed families
+/// other than the missing one; picking one replaces it on the sheet.
+fn replace_font_list<'a>(i18n: &I18n, document: PathBuf, family: String) -> Element<'a, PanelMsg> {
+    use crate::choice::Choice;
+    let choices: Vec<Choice<String>> =
+        super::element_properties::font_row::replacement_families(&family)
+            .into_iter()
+            .map(|name| Choice {
+                label: name.clone(),
+                value: name,
+            })
+            .collect();
+    pick_list(None::<Choice<String>>, choices, |c: &Choice<String>| {
+        c.label.clone()
+    })
+    .graphite()
+    .placeholder_label(t!(i18n, ids::PROJECT_FONTS_REPLACE))
+    .on_select(move |c: Choice<String>| PanelMsg::MissingFontActed {
+        document: document.clone(),
+        family: family.clone(),
+        action: super::MissingFontAction::Replace { with: c.value },
+    })
+    .padding([SP.xs, SP.m])
+    .boxed()
 }
 
 /// The empty state: centred title, the hint, and the variables in mono.

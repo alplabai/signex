@@ -22,7 +22,7 @@ use crate::edits::{authorize_edits, named_document_paths, scrub_sheets};
 use crate::policy::{Approved, Policy};
 use crate::protocol::{Mode, Request, ResultLine, Status};
 use crate::roots::folder_and_roots;
-use crate::scrub::{scrub_changed, scrub_data, unknown_id};
+use crate::scrub::{scrub_changed, scrub_command, unknown_id};
 use signex_app::keymap::capability::{Capability, capability_of};
 
 pub struct Attached {
@@ -34,13 +34,21 @@ pub struct Attached {
 }
 
 impl Attached {
+    /// A run on `project` through `connection`. `client` is the calling
+    /// program's name: it rides on every request, and the app records it in
+    /// its access journal beside the run's rights. `policy` is made the
+    /// attached form here (`Policy::for_attached`); the connection's mode
+    /// (`Connection::with_mode`) is the caller's to set.
     pub fn new(
         connection: Connection,
+        client: &str,
         policy: Policy,
         run_id: String,
         project: &Path,
     ) -> Result<Self, String> {
         let (project_dir, roots) = folder_and_roots(project)?;
+        let policy = policy.for_attached();
+        let connection = connection.with_identity(client.to_string(), policy.grants());
         Ok(Self {
             connection,
             policy,
@@ -128,7 +136,7 @@ impl Attached {
             // First: a `sheets` entry outside the call's named files is dropped
             // here, not left to make the whole answer refused below.
             scrub_sheets(&mut data, &named_by_call);
-            reply.data = match scrub_data(data, &inside) {
+            reply.data = match scrub_command(approved.meta, data, &inside) {
                 // `save_writes` is for this check alone (made on the raw reply):
                 // it can list files outside the run's folders, so it is never printed.
                 Some(mut data) => {

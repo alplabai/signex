@@ -1230,6 +1230,11 @@
     "category": "file"
   },
   {
+    "id": "new_pcb_with_different_setup",
+    "group": "Pcb",
+    "category": "file"
+  },
+  {
     "id": "new_project_with_profile",
     "group": "General",
     "category": "file"

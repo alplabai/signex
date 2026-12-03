@@ -6,6 +6,7 @@ use super::super::*;
 use iced::widget::{Column, Space, column, container, row};
 use iced::{Alignment, Element, Length, Widget};
 use signex_i18n::{UserText, ids, t};
+use signex_types::designator::{MAX_SHEET_PREFIX_CHARS, NumberingScheme, SheetPrefixProblem};
 use signex_widgets::{button, text};
 
 use super::super::graphite_annotate as ga;
@@ -28,7 +29,8 @@ impl Signex {
         ]
         .spacing(SP.xl)
         .width(Length::Fill);
-        // The thin bar takes its own gutter, so no value runs under it.
+        // The pane scroller keeps the bar's room on the right whether or not
+        // the column scrolls, so no text ever runs under it (#3457, #3473).
         crate::kit::pane_scroll(&self.document_view.panel_ctx.tokens, blocks.boxed()).boxed()
     }
 
@@ -94,16 +96,57 @@ impl Signex {
         );
         // Ticks wait while a run holds the sheets.
         let editable = !self.ui_state.annotate_runs.is_running();
-        column![
-            heading,
-            ga::sheet_table(tokens, i18n, &rows, editable, empty),
-            text(t!(i18n, ids::DIALOG_ANNOTATE_SHEET_OPTIONS_UNAVAILABLE))
-                .size(TS.caption)
-                .color(faint)
-                .width(Length::Fill),
+        // Under the sheet prefix scheme (#3458) each sheet's prefix is typed
+        // in the Start column's place.
+        let session = &self.ui_state.annotate_session;
+        let by_prefix = self
+            .document_state
+            .active_document_project()
+            .is_some_and(|p| p.data.annotate_numbering() == NumberingScheme::SheetPrefix);
+        let start_column = if by_prefix {
+            ga::StartColumn::Prefixes {
+                drafts: &session.prefix_drafts,
+            }
+        } else {
+            ga::StartColumn::Numbers
+        };
+        let mut block: Column<Element<'_, Message>> = column![
+            heading.boxed(),
+            ga::sheet_table(tokens, i18n, &rows, editable, empty, start_column),
         ]
-        .spacing(SP.s)
-        .boxed()
+        .spacing(SP.s);
+        if let Some((_, problem)) = session.prefix_problem.as_ref().filter(|_| by_prefix) {
+            let why = match problem {
+                SheetPrefixProblem::NoLeadingLetter => {
+                    t!(i18n, ids::DIALOG_ANNOTATE_PREFIX_NO_LEADING_LETTER)
+                }
+                SheetPrefixProblem::NotAlphanumeric => {
+                    t!(i18n, ids::DIALOG_ANNOTATE_PREFIX_NOT_ALPHANUMERIC)
+                }
+                SheetPrefixProblem::TooLong => t!(
+                    i18n,
+                    ids::DIALOG_ANNOTATE_PREFIX_TOO_LONG,
+                    "max" => MAX_SHEET_PREFIX_CHARS
+                ),
+            };
+            let danger = crate::styles::tokens::danger(tokens);
+            block = block.push(
+                text(why)
+                    .size(TS.caption)
+                    .color(danger)
+                    .width(Length::Fill)
+                    .boxed(),
+            );
+        }
+        block
+            .push(
+                text(t!(i18n, ids::DIALOG_ANNOTATE_SHEET_OPTIONS_UNAVAILABLE))
+                    .size(TS.caption)
+                    .color(faint)
+                    .width(Length::Fill)
+                    .boxed(),
+            )
+            .boxed()
     }
 
     /// The four options that cannot change yet, folded into one group with a

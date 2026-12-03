@@ -1,6 +1,6 @@
 # id	form	route	owner	implicit_inputs	basis
 add_board_graphic	operand_handler	run_operands: named document	core	tool state,pre-placement form,origin	handler
-add_board_graphic	refusal_needs	Pcb	core	active document	routing
+add_board_graphic	refusal_needs	Pcb	core	active document,window	routing
 add_board_graphic	refusal_needs_operands	needs_operands_reason	gui	none	routing
 add_board_graphic	headless_missing_operand	needs `document`	core	none	routing
 add_job_output	operand_handler	run_operands: active-tab gate unless a document is named	core	none	handler
@@ -13,41 +13,41 @@ add_table_of_contents	bridge	Edit(Tables(TableOfContentsRequested))	core	active 
 add_table_of_contents	in_window_rewrite	document_window	gui	window	routing
 add_table_of_contents	refusal_needs	Sheets	core	active document	routing
 add_table_of_contents	headless_refusal	headless_refusal	core	none	routing
-add_teardrops	bridge	Pcb(Tools(TeardropsAddRequested))	core	active document,selection,settings	handler
+add_teardrops	bridge	Pcb(Tools(TeardropsAddRequested))	core	active document,window,selection,settings	handler
 add_teardrops	operand_handler	run_operands: named document	core	origin,settings	handler
 add_teardrops	in_window_rewrite	document_window	gui	window	routing
-add_teardrops	refusal_needs	Pcb	core	active document	routing
+add_teardrops	refusal_needs	Pcb	core	active document,window	routing
 add_teardrops	headless_missing_operand	needs `document`	core	none	routing
-add_to_union	bridge	Edit(Unions(AddSelectionRequested))	core	active document,selection	handler
+add_to_union	bridge	Edit(Unions(AddSelectionRequested))	core	active document,window,selection	handler
 add_to_union	in_window_rewrite	document_window	gui	window	routing
-add_to_union	refusal_needs	Schematic	core	active document	routing
+add_to_union	refusal_needs	Schematic	core	active document,window	routing
 add_to_union	headless_refusal	headless_refusal	core	none	routing
-align_bottom	active_bar	AlignBottom	core	active document,selection	handler
+align_bottom	active_bar	AlignBottom	core	active document,window,selection	handler
 align_bottom	in_window_rewrite	document_window	gui	window	routing
-align_horizontal_centers	active_bar	AlignHorizontalCenters	core	active document,selection	handler
+align_horizontal_centers	active_bar	AlignHorizontalCenters	core	active document,window,selection	handler
 align_horizontal_centers	in_window_rewrite	document_window	gui	window	routing
-align_left	active_bar	AlignLeft	core	active document,selection	handler
+align_left	active_bar	AlignLeft	core	active document,window,selection	handler
 align_left	in_window_rewrite	document_window	gui	window	routing
-align_right	active_bar	AlignRight	core	active document,selection	handler
+align_right	active_bar	AlignRight	core	active document,window,selection	handler
 align_right	in_window_rewrite	document_window	gui	window	routing
-align_to_grid	active_bar	AlignToGrid	core	active document,selection	handler
+align_to_grid	active_bar	AlignToGrid	core	active document,window,selection	handler
 align_to_grid	in_window_rewrite	document_window	gui	window	routing
-align_top	active_bar	AlignTop	core	active document,selection	handler
+align_top	active_bar	AlignTop	core	active document,window,selection	handler
 align_top	in_window_rewrite	document_window	gui	window	routing
-align_vertical_centers	active_bar	AlignVerticalCenters	core	active document,selection	handler
+align_vertical_centers	active_bar	AlignVerticalCenters	core	active document,window,selection	handler
 align_vertical_centers	in_window_rewrite	document_window	gui	window	routing
-annotate_schematic	bridge	Annotate(OpenDialog)	gui	none	handler
+annotate_schematic	bridge	Annotate(OpenDialog)	gui	window	handler
 annotate_schematic	in_window_rewrite	document_window	gui	window	routing
 annotate_schematic	headless_refusal	headless_refusal	gui	none	routing
-annotate_schematic_quietly	bridge	Annotate(Run(Incremental))	core	active document,dialog answer	handler
-annotate_schematic_quietly	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,origin	handler
+annotate_schematic_quietly	bridge	Annotate(Run(Incremental))	core	active document,window,dialog answer	handler
+annotate_schematic_quietly	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
 annotate_schematic_quietly	in_window_rewrite	document_window	gui	window	routing
-annotate_schematic_quietly	refusal_needs	ActiveSheet	core	active document	routing
-annotate_schematic_quietly	disabled_still_runs	explains_when_unavailable	core	active document,dialog answer	handler
+annotate_schematic_quietly	refusal_needs	ActiveSheet	core	active document,window	routing
+annotate_schematic_quietly	disabled_still_runs	explains_when_unavailable	core	active document,window,dialog answer	handler
 apply_board_schematic_differences	operand_handler	run_operands: named document	core	origin	handler
 apply_board_schematic_differences	refusal_needs_operands	needs_operands_reason	gui	none	routing
 apply_board_schematic_differences	headless_missing_operand	needs `document`	core	none	routing
-apply_edits	operand_handler	run_operands: named document	core	active document,tool state,origin	handler
+apply_edits	operand_handler	run_operands: named document	core	active document,window,tool state,origin	handler
 apply_edits	refusal_needs_operands	needs_operands_reason	gui	none	routing
 apply_edits	headless_missing_operand	needs `document`	core	none	routing
 apply_layout_board	bridge	DockLayout(Workspace(ApplyRequested(Builtin(Layout))))	gui	window,settings	handler
@@ -65,27 +65,27 @@ apply_layout_schematic	headless_refusal	headless_refusal	gui	none	routing
 apply_library_updates	operand_handler	run_operands: named document	core	origin	handler
 apply_library_updates	refusal_needs_operands	needs_operands_reason	gui	none	routing
 apply_library_updates	headless_missing_operand	needs `document`	core	none	routing
-apply_rich_note_edit	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,origin	handler
+apply_rich_note_edit	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
 apply_rich_note_edit	refusal_needs_operands	needs_operands_reason	gui	none	routing
 apply_rich_note_edit	headless_missing_operand	needs `id`	core	none	routing
 apply_selection_filter_preset	operand_handler	run_operands: active-tab gate unless a document is named	gui	settings	handler
 apply_selection_filter_preset	refusal_needs_operands	needs_operands_reason	gui	none	routing
 apply_selection_filter_preset	headless_missing_operand	needs `name`	gui	none	routing
-arrange_in_box	bridge	Pcb(Tools(ArrangeRequested))	gui	active document,selection	gate
+arrange_in_box	bridge	Pcb(Tools(ArrangeRequested))	gui	active document,window,selection	gate
 arrange_in_box	operand_handler	run_operands: named document	core	origin,settings	handler
 arrange_in_box	in_window_rewrite	document_window	gui	window	routing
-arrange_in_box	refusal_needs	SwapFootprints	gui	active document,selection	routing
+arrange_in_box	refusal_needs	SwapFootprints	gui	active document,window,selection	routing
 arrange_in_box	headless_missing_operand	needs `document`	core	none	routing
-arrange_in_room	translator	Pcb(RoomTool(ArrangeRequested))	gui	active document,selection	handler
+arrange_in_room	translator	Pcb(RoomTool(ArrangeRequested))	gui	active document,window,selection	handler
 arrange_in_room	operand_handler	run_operands: named document	core	origin	handler
 arrange_in_room	in_window_rewrite	document_window	gui	window	routing
-arrange_in_room	refusal_needs	EditablePcb	gui	active document	routing
+arrange_in_room	refusal_needs	EditablePcb	gui	active document,window	routing
 arrange_in_room	headless_missing_operand	needs `document`	core	none	routing
 assign_board_net_class	operand_handler	run_operands: named document	core	origin	handler
 assign_board_net_class	refusal_needs_operands	needs_operands_reason	gui	none	routing
 assign_board_net_class	headless_missing_operand	needs `document`	core	none	routing
 assign_footprint	operand_handler	run_operands: named document	core	origin	handler
-assign_footprint	refusal_needs	Schematic	core	active document	routing
+assign_footprint	refusal_needs	Schematic	core	active document,window	routing
 assign_footprint	refusal_needs_operands	needs_operands_reason	gui	none	routing
 assign_footprint	headless_missing_operand	needs `document`	core	none	routing
 assign_footprints	bridge	Project(AssignFootprints(Requested))	gui	active document	gate
@@ -98,12 +98,12 @@ assign_net_class	headless_missing_operand	needs `document`	core	none	routing
 attach_notebook_file	operand_handler	run_operands: named document	core	origin	handler
 attach_notebook_file	refusal_needs_operands	needs_operands_reason	gui	none	routing
 attach_notebook_file	headless_missing_operand	needs `document`	core	none	routing
-auto_place	translator	Pcb(RoomTool(AutoPlaceRequested))	gui	active document	gate
+auto_place	translator	Pcb(RoomTool(AutoPlaceRequested))	gui	active document,window	gate
 auto_place	operand_handler	run_operands: named document	core	origin	handler
 auto_place	in_window_rewrite	document_window	gui	window	routing
-auto_place	refusal_needs	EditablePcb	gui	active document	routing
+auto_place	refusal_needs	EditablePcb	gui	active document,window	routing
 auto_place	headless_missing_operand	needs `document`	core	none	routing
-autoplace_fields	bridge	Edit(Extras(AutoplaceFieldsRequested))	core	active document,selection	handler
+autoplace_fields	bridge	Edit(Extras(AutoplaceFieldsRequested))	core	active document,window,selection	handler
 autoplace_fields	operand_handler	run_operands: named document	core	origin	handler
 autoplace_fields	in_window_rewrite	document_window	gui	window	routing
 autoplace_fields	headless_missing_operand	needs `id`	core	none	routing
@@ -180,10 +180,10 @@ board_report_netlist	operand_handler	run_operands: named document	core	origin	ha
 board_report_netlist	in_window_rewrite	document_window	gui	window	routing
 board_report_netlist	refusal_needs	Pcb	gui	active document	routing
 board_report_netlist	headless_missing_operand	needs `document`	core	none	routing
-board_shape_from_selection	translator	Pcb(Tools(BoardShapeRequested))	gui	active document,selection	handler
+board_shape_from_selection	translator	Pcb(Tools(BoardShapeRequested))	gui	active document,window,selection	handler
 board_shape_from_selection	operand_handler	run_operands: named document	core	origin,settings	handler
 board_shape_from_selection	in_window_rewrite	document_window	gui	window	routing
-board_shape_from_selection	refusal_needs	PcbSelection	gui	active document,selection	routing
+board_shape_from_selection	refusal_needs	PcbSelection	gui	active document,window,selection	routing
 board_shape_from_selection	headless_missing_operand	needs `document`	core	none	routing
 board_sketch	bridge	Pcb(Sketch(ModeToggled))	undecided	active document	gate
 board_sketch	in_window_rewrite	document_window	gui	window	routing
@@ -202,25 +202,25 @@ bom_remove_alternate	headless_missing_operand	needs `document`	core	none	routing
 bom_set_alternate_order	operand_handler	run_operands: named document	core	origin	handler
 bom_set_alternate_order	refusal_needs_operands	needs_operands_reason	gui	none	routing
 bom_set_alternate_order	headless_missing_operand	needs `document`	core	none	routing
-break_union	bridge	Edit(Unions(BreakRequested))	core	active document,selection	handler
+break_union	bridge	Edit(Unions(BreakRequested))	core	active document,window,selection	handler
 break_union	in_window_rewrite	document_window	gui	window	routing
-break_union	refusal_needs	Schematic	core	active document	routing
+break_union	refusal_needs	Schematic	core	active document,window	routing
 break_union	headless_refusal	headless_refusal	core	none	routing
-break_wire	bridge	Tool(SelectTool(BreakWire))	gui	active document	gate
+break_wire	bridge	Tool(SelectTool(BreakWire))	gui	active document,window	gate
 break_wire	in_window_rewrite	document_window	gui	window	routing
-break_wire	refusal_needs	Schematic	gui	active document	routing
+break_wire	refusal_needs	Schematic	gui	active document,window	routing
 break_wire	headless_refusal	headless_refusal	gui	none	routing
-bring_drawings_forward	translator	Edit(ArrangeDrawings(Forward))	gui	active document,selection	handler
+bring_drawings_forward	translator	Edit(ArrangeDrawings(Forward))	gui	active document,window,selection	handler
 bring_drawings_forward	operand_handler	run_operands: named document	core	origin	handler
 bring_drawings_forward	in_window_rewrite	document_window	gui	window	routing
-bring_drawings_forward	refusal_needs	DrawingSelection	gui	active document,selection	routing
-bring_drawings_to_front	translator	Edit(ArrangeDrawings(ToFront))	gui	active document,selection	handler
+bring_drawings_forward	refusal_needs	DrawingSelection	gui	active document,window,selection	routing
+bring_drawings_to_front	translator	Edit(ArrangeDrawings(ToFront))	gui	active document,window,selection	handler
 bring_drawings_to_front	operand_handler	run_operands: named document	core	origin	handler
 bring_drawings_to_front	in_window_rewrite	document_window	gui	window	routing
-bring_drawings_to_front	refusal_needs	DrawingSelection	gui	active document,selection	routing
-bring_to_front	active_bar	BringToFront	core	active document,selection	handler
+bring_drawings_to_front	refusal_needs	DrawingSelection	gui	active document,window,selection	routing
+bring_to_front	active_bar	BringToFront	core	active document,window,selection	handler
 bring_to_front	in_window_rewrite	document_window	gui	window	routing
-bring_to_front_of	active_bar	BringToFrontOf	gui	selection	handler
+bring_to_front_of	active_bar	BringToFrontOf	gui	window,selection	handler
 bring_to_front_of	in_window_rewrite	document_window	gui	window	routing
 bring_to_front_of	headless_refusal	headless_refusal	gui	none	routing
 cancel_current_tool	bridge	Input(EscapePressed { window: None })	gui	tool state,in-progress edit	handler
@@ -235,14 +235,14 @@ center_on_cursor	headless_refusal	headless_refusal	gui	none	routing
 center_view_at_cursor	bridge	CanvasEvent(CenterAtCursor)	gui	window,cursor	handler
 center_view_at_cursor	in_window_rewrite	canvas_in_window|document_window	gui	window	routing
 center_view_at_cursor	headless_refusal	headless_refusal	gui	none	routing
-change_component	bridge	Library(PlacedPart(ActionRequested(ChangeComponent)))	gui	selection	handler
+change_component	bridge	Library(PlacedPart(ActionRequested(ChangeComponent)))	gui	window,selection	handler
 change_component	operand_handler	run_operands: named document	core	origin	handler
 change_component	in_window_rewrite	document_window	gui	window	routing
 change_component	headless_missing_operand	needs `document`	core	none	routing
-change_footprint	translator	Pcb(FootprintSwap(Requested))	gui	active document,selection	gate
+change_footprint	translator	Pcb(FootprintSwap(Requested))	gui	active document,window,selection	gate
 change_footprint	operand_handler	run_operands: named document	core	origin	handler
 change_footprint	in_window_rewrite	document_window	gui	window	routing
-change_footprint	refusal_needs	SwapFootprints	gui	active document,selection	routing
+change_footprint	refusal_needs	SwapFootprints	gui	active document,window,selection	routing
 change_footprint	headless_missing_operand	needs `document`	core	none	routing
 check_board_against_schematic	query	run_query	core	origin	handler
 check_board_against_schematic	headless_missing_operand	needs `document`	core	none	routing
@@ -252,7 +252,7 @@ check_erc	check	run_query: check_run	core	origin,settings	handler
 check_erc	headless_missing_operand	needs `document`	core	none	routing
 check_requirements	check	run_query: check_run	core	origin,settings	handler
 check_requirements	headless_missing_operand	needs `document`	core	none	routing
-clear_all_net_colors	active_bar	ClearAllNetColors	core	active document	handler
+clear_all_net_colors	active_bar	ClearAllNetColors	core	active document,window	handler
 clear_all_net_colors	operand_handler	run_operands: named document	core	origin	handler
 clear_all_net_colors	in_window_rewrite	document_window	gui	window	routing
 clear_all_net_colors	headless_missing_operand	needs `document`	core	none	routing
@@ -277,7 +277,7 @@ close_pane	in_window_rewrite	document_window	gui	window	routing
 close_pane	refusal_needs	Tiled	gui	window	routing
 close_pane	headless_refusal	headless_refusal	gui	none	routing
 close_pane	agent_window_layout	run_agent_window_layout	gui	active document,window,origin	handler
-color_net	active_bar	NetColorCustom	gui	selection	handler
+color_net	active_bar	NetColorCustom	gui	window,selection	handler
 color_net	operand_handler	run_operands: named document	core	origin	handler
 color_net	in_window_rewrite	document_window	gui	window	routing
 color_net	headless_missing_operand	needs `at`	core	none	routing
@@ -301,8 +301,8 @@ compile_rich_note	headless_missing_operand	needs `id`	gui	none	routing
 copy	bridge	Edit(Copy)	gui	active document,selection,tool state	handler
 copy	in_window_rewrite	document_window	gui	window	routing
 copy	refusal_needs	CopyTarget	gui	active document,selection	routing
-copy_attributes_or_add_vertex	bridge	Edit(Extras(CopyAttributesRequested { at: None }))	gui	selection,cursor,tool state,in-progress edit	handler
-copy_attributes_or_add_vertex	bridge_context_menu	Edit(Extras(CopyAttributesRequested { at: Some((1.0, 2.0)) }))	gui	active document,selection,tool state,in-progress edit	handler
+copy_attributes_or_add_vertex	bridge	Edit(Extras(CopyAttributesRequested { at: None }))	gui	window,selection,cursor,tool state,in-progress edit	handler
+copy_attributes_or_add_vertex	bridge_context_menu	Edit(Extras(CopyAttributesRequested { at: Some((1.0, 2.0)) }))	gui	active document,window,selection,tool state,in-progress edit	handler
 copy_attributes_or_add_vertex	in_window_rewrite	document_window	gui	window	routing
 copy_attributes_or_add_vertex	headless_refusal	headless_refusal	gui	none	routing
 copy_board_3d_screenshot	bridge	Pcb(Board3d(ScreenshotCopyRequested))	gui	active document,window	gate
@@ -314,31 +314,31 @@ copy_project_path	refusal_needs_operands	needs_operands_reason	gui	none	routing
 copy_stock_to_library	operand_handler	run_operands: active-tab gate unless a document is named	core	none	handler
 copy_stock_to_library	refusal_needs_operands	needs_operands_reason	gui	none	routing
 copy_stock_to_library	headless_missing_operand	needs `name`	core	none	routing
-create_rooms_from_sheets	bridge	Pcb(CreateRooms(Requested))	gui	active document	gate
+create_rooms_from_sheets	bridge	Pcb(CreateRooms(Requested))	gui	active document,window	gate
 create_rooms_from_sheets	operand_handler	run_operands: named document	core	origin	handler
 create_rooms_from_sheets	in_window_rewrite	document_window	gui	window	routing
-create_rooms_from_sheets	refusal_needs	PcbInProject	gui	active document	routing
+create_rooms_from_sheets	refusal_needs	PcbInProject	gui	active document,window	routing
 create_rooms_from_sheets	headless_missing_operand	needs `document`	core	none	routing
 create_sheet_from_sheet_symbol	bridge	ContextMenu(Action(CreateChildSheet))	gui	selection	handler
 create_sheet_from_sheet_symbol	in_window_rewrite	document_window	gui	window	routing
 create_sheet_from_sheet_symbol	headless_refusal	headless_refusal	gui	none	routing
-create_sheet_symbol_from_sheet	bridge	Edit(SheetSync(CreateSymbolRequested))	gui	active document	gate
-create_sheet_symbol_from_sheet	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+create_sheet_symbol_from_sheet	bridge	Edit(SheetSync(CreateSymbolRequested))	gui	active document,window	gate
+create_sheet_symbol_from_sheet	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 create_sheet_symbol_from_sheet	in_window_rewrite	document_window	gui	window	routing
-create_sheet_symbol_from_sheet	refusal_needs	Schematic	gui	active document	routing
+create_sheet_symbol_from_sheet	refusal_needs	Schematic	gui	active document,window	routing
 create_sheet_symbol_from_sheet	headless_without_operands	run_operands	core	active document	handler
-create_union	bridge	Edit(Unions(CreateRequested))	gui	active document	gate
+create_union	bridge	Edit(Unions(CreateRequested))	gui	active document,window	gate
 create_union	in_window_rewrite	document_window	gui	window	routing
-create_union	refusal_needs	Schematic	gui	active document	routing
+create_union	refusal_needs	Schematic	gui	active document,window	routing
 create_union	headless_refusal	headless_refusal	gui	none	routing
 cross_probe	bridge	CrossProbe(ProbeRequested)	gui	active document,selection	gate
 cross_probe	in_window_rewrite	document_window	gui	window	routing
 cross_probe	refusal_needs	ProbeTarget	gui	active document,selection	routing
 cross_probe	headless_refusal	headless_refusal	gui	none	routing
-cut	bridge	Edit(Cut)	split	active document,selection,tool state	handler
+cut	bridge	Edit(Cut)	split	active document,window,selection,tool state	handler
 cut	in_window_rewrite	document_window	gui	window	routing
-cut	refusal_needs	CutTarget	split	active document,selection	routing
-cut	disabled_still_runs_refusal	explains_refusal_in	split	active document,selection,tool state	handler
+cut	refusal_needs	CutTarget	split	active document,window,selection	routing
+cut	disabled_still_runs_refusal	explains_refusal_in	split	active document,window,selection,tool state	handler
 cut	split_core_command	the core command after the router	core	active document,selection	declared
 cycle_arc_mode	bridge	Pcb(ArcModeStepped)	gui	active document	gate
 cycle_arc_mode	in_window_rewrite	document_window	gui	window	routing
@@ -385,95 +385,95 @@ delete_layer_set	headless_missing_operand	needs `name`	gui	none	routing
 delete_net_class	operand_handler	run_operands: named document	core	origin	handler
 delete_net_class	refusal_needs_operands	needs_operands_reason	gui	none	routing
 delete_net_class	headless_missing_operand	needs `document`	core	none	routing
-delete_selection	translator	Edit(DeleteSelected)	core	active document,selection	handler
+delete_selection	translator	Edit(DeleteSelected)	core	active document,window,selection	handler
 delete_selection	operand_handler	run_operands: named document	core	origin	handler
 delete_selection	in_window_rewrite	document_window	gui	window	routing
-delete_selection	refusal_needs	DeleteTarget	core	active document,selection	routing
-delete_selection	disabled_still_runs_refusal	explains_refusal_in	core	active document,selection	handler
-distribute_horizontally	active_bar	DistributeHorizontally	core	active document,selection	handler
+delete_selection	refusal_needs	DeleteTarget	core	active document,window,selection	routing
+delete_selection	disabled_still_runs_refusal	explains_refusal_in	core	active document,window,selection	handler
+distribute_horizontally	active_bar	DistributeHorizontally	core	active document,window,selection	handler
 distribute_horizontally	in_window_rewrite	document_window	gui	window	routing
-distribute_vertically	active_bar	DistributeVertically	core	active document,selection	handler
+distribute_vertically	active_bar	DistributeVertically	core	active document,window,selection	handler
 distribute_vertically	in_window_rewrite	document_window	gui	window	routing
 document_info	query	run_query	core	window,origin	handler
 document_info	headless_missing_operand	needs `document`	core	none	routing
-drag	active_bar	Drag	gui	none	handler
+drag	active_bar	Drag	gui	window	handler
 drag	in_window_rewrite	document_window	gui	window	routing
 drag	headless_refusal	headless_refusal	gui	none	routing
-drag_keep_connections	bridge	Selection(DragKeepingConnections)	gui	selection	handler
+drag_keep_connections	bridge	Selection(DragKeepingConnections)	gui	window,selection	handler
 drag_keep_connections	in_window_rewrite	document_window	gui	window	routing
 drag_keep_connections	headless_refusal	headless_refusal	gui	none	routing
-drag_selection	active_bar	DragSelection	gui	selection	handler
+drag_selection	active_bar	DragSelection	gui	window,selection	handler
 drag_selection	in_window_rewrite	document_window	gui	window	routing
 drag_selection	headless_refusal	headless_refusal	gui	none	routing
-draw_arc	active_bar	DrawArc	gui	active document	gate
+draw_arc	active_bar	DrawArc	gui	active document,window	gate
 draw_arc	in_window_rewrite	document_window	gui	window	routing
-draw_arc	refusal_needs	Schematic	gui	active document	routing
+draw_arc	refusal_needs	Schematic	gui	active document,window	routing
 draw_arc	headless_refusal	headless_refusal	gui	none	routing
-draw_bezier	active_bar	DrawBezier	gui	active document	gate
+draw_bezier	active_bar	DrawBezier	gui	active document,window	gate
 draw_bezier	in_window_rewrite	document_window	gui	window	routing
-draw_bezier	refusal_needs	Schematic	gui	active document	routing
+draw_bezier	refusal_needs	Schematic	gui	active document,window	routing
 draw_bezier	headless_refusal	headless_refusal	gui	none	routing
-draw_bus	active_bar	DrawBus	gui	active document	gate
-draw_bus	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+draw_bus	active_bar	DrawBus	gui	active document,window	gate
+draw_bus	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 draw_bus	in_window_rewrite	document_window	gui	window	routing
-draw_bus	refusal_needs	Schematic	gui	active document	routing
+draw_bus	refusal_needs	Schematic	gui	active document,window	routing
 draw_bus	headless_missing_operand	needs `start`	core	none	routing
-draw_ellipse	active_bar	DrawEllipse	gui	active document	gate
-draw_ellipse	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+draw_ellipse	active_bar	DrawEllipse	gui	active document,window	gate
+draw_ellipse	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 draw_ellipse	in_window_rewrite	document_window	gui	window	routing
-draw_ellipse	refusal_needs	Schematic	gui	active document	routing
+draw_ellipse	refusal_needs	Schematic	gui	active document,window	routing
 draw_ellipse	headless_missing_operand	needs `center`	core	none	routing
-draw_elliptical_arc	active_bar	DrawEllipticalArc	gui	active document	gate
-draw_elliptical_arc	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+draw_elliptical_arc	active_bar	DrawEllipticalArc	gui	active document,window	gate
+draw_elliptical_arc	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 draw_elliptical_arc	in_window_rewrite	document_window	gui	window	routing
-draw_elliptical_arc	refusal_needs	Schematic	gui	active document	routing
+draw_elliptical_arc	refusal_needs	Schematic	gui	active document,window	routing
 draw_elliptical_arc	headless_missing_operand	needs `center`	core	none	routing
-draw_full_circle	active_bar	DrawFullCircle	gui	active document	gate
+draw_full_circle	active_bar	DrawFullCircle	gui	active document,window	gate
 draw_full_circle	in_window_rewrite	document_window	gui	window	routing
-draw_full_circle	refusal_needs	Schematic	gui	active document	routing
+draw_full_circle	refusal_needs	Schematic	gui	active document,window	routing
 draw_full_circle	headless_refusal	headless_refusal	gui	none	routing
-draw_graphic_line	bridge	ActiveBar(Action(DrawLine))	gui	active document	gate
-draw_graphic_line	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+draw_graphic_line	bridge	ActiveBar(Action(DrawLine))	gui	active document,window	gate
+draw_graphic_line	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 draw_graphic_line	in_window_rewrite	document_window	gui	window	routing
-draw_graphic_line	refusal_needs	Schematic	gui	active document	routing
+draw_graphic_line	refusal_needs	Schematic	gui	active document,window	routing
 draw_graphic_line	headless_missing_operand	needs `start`	core	none	routing
-draw_hierarchical_sheet	bridge	ActiveBar(Action(PlaceSheetSymbol))	gui	active document	gate
+draw_hierarchical_sheet	bridge	ActiveBar(Action(PlaceSheetSymbol))	gui	active document,window	gate
 draw_hierarchical_sheet	in_window_rewrite	document_window	gui	window	routing
-draw_hierarchical_sheet	refusal_needs	Schematic	gui	active document	routing
+draw_hierarchical_sheet	refusal_needs	Schematic	gui	active document,window	routing
 draw_hierarchical_sheet	headless_refusal	headless_refusal	gui	none	routing
-draw_line	active_bar	DrawLine	gui	active document	gate
-draw_line	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+draw_line	active_bar	DrawLine	gui	active document,window	gate
+draw_line	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 draw_line	in_window_rewrite	document_window	gui	window	routing
-draw_line	refusal_needs	Schematic	gui	active document	routing
+draw_line	refusal_needs	Schematic	gui	active document,window	routing
 draw_line	headless_missing_operand	needs `start`	core	none	routing
-draw_polygon	active_bar	DrawPolygon	gui	active document	gate
+draw_polygon	active_bar	DrawPolygon	gui	active document,window	gate
 draw_polygon	in_window_rewrite	document_window	gui	window	routing
-draw_polygon	refusal_needs	Schematic	gui	active document	routing
+draw_polygon	refusal_needs	Schematic	gui	active document,window	routing
 draw_polygon	headless_refusal	headless_refusal	gui	none	routing
-draw_rectangle	active_bar	DrawRectangle	gui	active document	gate
-draw_rectangle	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+draw_rectangle	active_bar	DrawRectangle	gui	active document,window	gate
+draw_rectangle	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 draw_rectangle	in_window_rewrite	document_window	gui	window	routing
-draw_rectangle	refusal_needs	Schematic	gui	active document	routing
+draw_rectangle	refusal_needs	Schematic	gui	active document,window	routing
 draw_rectangle	headless_missing_operand	needs `start`	core	none	routing
-draw_round_rectangle	active_bar	DrawRoundRectangle	gui	active document	gate
-draw_round_rectangle	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+draw_round_rectangle	active_bar	DrawRoundRectangle	gui	active document,window	gate
+draw_round_rectangle	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 draw_round_rectangle	in_window_rewrite	document_window	gui	window	routing
-draw_round_rectangle	refusal_needs	Schematic	gui	active document	routing
+draw_round_rectangle	refusal_needs	Schematic	gui	active document,window	routing
 draw_round_rectangle	headless_missing_operand	needs `start`	core	none	routing
-draw_wire	active_bar	DrawWire	gui	active document	gate
-draw_wire	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+draw_wire	active_bar	DrawWire	gui	active document,window	gate
+draw_wire	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 draw_wire	in_window_rewrite	document_window	gui	window	routing
-draw_wire	refusal_needs	Schematic	gui	active document	routing
+draw_wire	refusal_needs	Schematic	gui	active document,window	routing
 draw_wire	headless_missing_operand	needs `start`	core	none	routing
-duplicate	bridge	Edit(Duplicate)	split	active document,selection,tool state	handler
+duplicate	bridge	Edit(Duplicate)	split	active document,window,selection,tool state	handler
 duplicate	in_window_rewrite	document_window	gui	window	routing
-duplicate	refusal_needs	CopyTarget	split	active document,selection	routing
+duplicate	refusal_needs	CopyTarget	split	active document,window,selection	routing
 duplicate	split_core_command	the core command after the router	core	active document,selection,tool state	declared
-edit_blanket	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
-edit_blanket	refusal_needs	Schematic	core	active document	routing
+edit_blanket	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
+edit_blanket	refusal_needs	Schematic	core	active document,window	routing
 edit_blanket	refusal_needs_operands	needs_operands_reason	gui	none	routing
 edit_blanket	headless_missing_operand	needs `id`	core	none	routing
-edit_footprint_field	bridge	TextEdit(Requested(FootprintField))	gui	selection,cursor	handler
+edit_footprint_field	bridge	TextEdit(Requested(FootprintField))	gui	window,selection,cursor	handler
 edit_footprint_field	in_window_rewrite	document_window	gui	window	routing
 edit_footprint_field	headless_refusal	headless_refusal	gui	none	routing
 edit_layer_color	bridge	Pcb(LayerTabMenu(ColourEditRequested(None)))	gui	active document	gate
@@ -483,23 +483,23 @@ edit_layer_color	headless_refusal	headless_refusal	gui	none	routing
 edit_library_symbol	bridge	Library(PlacedPart(ActionRequested(EditSymbol)))	gui	selection	handler
 edit_library_symbol	in_window_rewrite	document_window	gui	window	routing
 edit_library_symbol	headless_refusal	headless_refusal	gui	none	routing
-edit_no_erc_rules	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,origin	handler
-edit_no_erc_rules	refusal_needs	Schematic	core	active document	routing
+edit_no_erc_rules	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
+edit_no_erc_rules	refusal_needs	Schematic	core	active document,window	routing
 edit_no_erc_rules	refusal_needs_operands	needs_operands_reason	gui	none	routing
 edit_no_erc_rules	headless_missing_operand	needs `id`	core	none	routing
-edit_object_properties	bridge	Menu(OpenPropertiesPanel)	gui	active document,selection	gate
+edit_object_properties	bridge	Menu(OpenPropertiesPanel)	gui	active document,window,selection	gate
 edit_object_properties	in_window_rewrite	document_window	gui	window	routing
-edit_object_properties	refusal_needs	SelectedObject	gui	active document,selection	routing
+edit_object_properties	refusal_needs	SelectedObject	gui	active document,window,selection	routing
 edit_object_properties	headless_refusal	headless_refusal	gui	none	routing
-edit_reference_designator	bridge	TextEdit(Requested(Designator))	gui	selection,cursor	handler
+edit_reference_designator	bridge	TextEdit(Requested(Designator))	gui	window,selection,cursor	handler
 edit_reference_designator	in_window_rewrite	document_window	gui	window	routing
 edit_reference_designator	headless_refusal	headless_refusal	gui	none	routing
 edit_rich_note	operand_handler	run_operands: active-tab gate unless a document is named	gui	active document	handler
 edit_rich_note	refusal_needs_operands	needs_operands_reason	gui	none	routing
 edit_rich_note	headless_missing_operand	needs `id`	gui	none	routing
-edit_selected_object_properties	bridge	Menu(OpenPropertiesPanel)	gui	active document,selection	gate
+edit_selected_object_properties	bridge	Menu(OpenPropertiesPanel)	gui	active document,window,selection	gate
 edit_selected_object_properties	in_window_rewrite	document_window	gui	window	routing
-edit_selected_object_properties	refusal_needs	SelectedObject	gui	active document,selection	routing
+edit_selected_object_properties	refusal_needs	SelectedObject	gui	active document,window,selection	routing
 edit_selected_object_properties	headless_refusal	headless_refusal	gui	none	routing
 edit_selected_symbol_in_symbol_editor	bridge	Library(PlacedPart(ActionRequested(EditSymbol)))	gui	selection	handler
 edit_selected_symbol_in_symbol_editor	in_window_rewrite	document_window	gui	window	routing
@@ -507,10 +507,10 @@ edit_selected_symbol_in_symbol_editor	headless_refusal	headless_refusal	gui	none
 edit_symbol_pins	operand_handler	run_operands: named document	core	origin	handler
 edit_symbol_pins	refusal_needs_operands	needs_operands_reason	gui	none	routing
 edit_symbol_pins	headless_missing_operand	needs `document`	core	none	routing
-edit_text_in_place	bridge	TextEdit(Requested(Text))	gui	selection,cursor	handler
+edit_text_in_place	bridge	TextEdit(Requested(Text))	gui	window,selection,cursor	handler
 edit_text_in_place	in_window_rewrite	document_window	gui	window	routing
 edit_text_in_place	headless_refusal	headless_refusal	gui	none	routing
-edit_value	bridge	TextEdit(Requested(Value))	gui	selection,cursor	handler
+edit_value	bridge	TextEdit(Requested(Value))	gui	window,selection,cursor	handler
 edit_value	in_window_rewrite	document_window	gui	window	routing
 edit_value	headless_refusal	headless_refusal	gui	none	routing
 equalize_panes	bridge	Window(Pane(EqualizeRequested))	gui	window	gate
@@ -624,20 +624,20 @@ flip_gerber_view	bridge	GerberViewer(FlipToggled)	gui	tool state	handler
 flip_gerber_view	operand_handler	run_operands: active-tab gate unless a document is named	gui	tool state	handler
 flip_gerber_view	in_window_rewrite	document_window	gui	window	routing
 flip_gerber_view	headless_without_operands	run_operands	gui	tool state	handler
-flip_selected_x	active_bar	FlipSelectedX	split	active document,selection,tool state,in-progress edit	handler
+flip_selected_x	active_bar	FlipSelectedX	split	active document,window,selection,tool state,in-progress edit	handler
 flip_selected_x	in_window_rewrite	document_window	gui	window	routing
-flip_selected_x	refusal_needs	Turn	split	active document,selection,tool state,in-progress edit	routing
-flip_selected_x	disabled_still_runs_refusal	explains_refusal_in	split	active document,selection,tool state,in-progress edit	handler
+flip_selected_x	refusal_needs	Turn	split	active document,window,selection,tool state,in-progress edit	routing
+flip_selected_x	disabled_still_runs_refusal	explains_refusal_in	split	active document,window,selection,tool state,in-progress edit	handler
 flip_selected_x	split_core_command	the core command after the router	core	active document,selection,tool state	declared
-flip_selected_y	active_bar	FlipSelectedY	split	active document,selection,tool state,in-progress edit	handler
+flip_selected_y	active_bar	FlipSelectedY	split	active document,window,selection,tool state,in-progress edit	handler
 flip_selected_y	in_window_rewrite	document_window	gui	window	routing
-flip_selected_y	refusal_needs	Turn	split	active document,selection,tool state,in-progress edit	routing
-flip_selected_y	disabled_still_runs_refusal	explains_refusal_in	split	active document,selection,tool state,in-progress edit	handler
+flip_selected_y	refusal_needs	Turn	split	active document,window,selection,tool state,in-progress edit	routing
+flip_selected_y	disabled_still_runs_refusal	explains_refusal_in	split	active document,window,selection,tool state,in-progress edit	handler
 flip_selected_y	split_core_command	the core command after the router	core	active document,selection,tool state	declared
-flip_selection	bridge	Edit(FlipSelection)	split	active document,selection,tool state	handler
+flip_selection	bridge	Edit(FlipSelection)	split	active document,window,selection,tool state	handler
 flip_selection	in_window_rewrite	document_window	gui	window	routing
-flip_selection	refusal_needs	PcbPlacement	split	active document,selection,tool state	routing
-flip_selection	disabled_still_runs_refusal	explains_refusal_in	split	active document,selection,tool state	handler
+flip_selection	refusal_needs	PcbPlacement	split	active document,window,selection,tool state	routing
+flip_selection	disabled_still_runs_refusal	explains_refusal_in	split	active document,window,selection,tool state	handler
 flip_selection	split_core_command	the core command after the router	core	active document,selection	declared
 footprint_align_pads	operand_handler	run_operands: named document	core	origin	handler
 footprint_align_pads	refusal_needs_operands	needs_operands_reason	gui	none	routing
@@ -664,11 +664,11 @@ footprint_recompute_courtyard_outline	headless_refusal	headless_refusal	core	non
 footprint_renumber_pads	bridge	Input(FootprintRenumberRequested)	gui	active document	handler
 footprint_renumber_pads	in_window_rewrite	document_window	gui	window	routing
 footprint_renumber_pads	headless_refusal	headless_refusal	gui	none	routing
-force_annotate_all_schematics	bridge	Annotate(Run(ResetAndRenumber))	core	active document,dialog answer	handler
-force_annotate_all_schematics	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,origin	handler
+force_annotate_all_schematics	bridge	Annotate(Run(ResetAndRenumber))	core	active document,window,dialog answer	handler
+force_annotate_all_schematics	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
 force_annotate_all_schematics	in_window_rewrite	document_window	gui	window	routing
-force_annotate_all_schematics	refusal_needs	ActiveSheet	core	active document	routing
-force_annotate_all_schematics	disabled_still_runs	explains_when_unavailable	core	active document,dialog answer	handler
+force_annotate_all_schematics	refusal_needs	ActiveSheet	core	active document,window	routing
+force_annotate_all_schematics	disabled_still_runs	explains_when_unavailable	core	active document,window,dialog answer	handler
 generate_block_diagram	translator	Project(BlockDiagramSync(Requested { regenerate: false, apply: false }))	gui	active document	handler
 generate_block_diagram	operand_handler	run_operands: named document	core	origin	handler
 generate_block_diagram	in_window_rewrite	document_window	gui	window	routing
@@ -679,10 +679,10 @@ generate_design_notebook	operand_handler	run_operands: named document	core	origi
 generate_design_notebook	in_window_rewrite	document_window	gui	window	routing
 generate_design_notebook	refusal_needs	OpenProject	gui	active document	routing
 generate_design_notebook	headless_missing_operand	needs `document`	core	none	routing
-gloss_selected_routes	translator	Pcb(Tools(GlossRequested))	gui	active document,selection	handler
+gloss_selected_routes	translator	Pcb(Tools(GlossRequested))	gui	active document,window,selection	handler
 gloss_selected_routes	operand_handler	run_operands: named document	core	origin,settings	handler
 gloss_selected_routes	in_window_rewrite	document_window	gui	window	routing
-gloss_selected_routes	refusal_needs	PcbSelection	gui	active document,selection	routing
+gloss_selected_routes	refusal_needs	PcbSelection	gui	active document,window,selection	routing
 gloss_selected_routes	headless_missing_operand	needs `document`	core	none	routing
 go_to_net_partner	bridge	Ui(NetNav(PartnerJumpRequested))	gui	selection	handler
 go_to_net_partner	in_window_rewrite	document_window	gui	window	routing
@@ -718,18 +718,18 @@ home_view	bridge	Ui(HomeViewRequested)	gui	active document,render cache	handler
 home_view	in_window_rewrite	document_window	gui	window	routing
 home_view	refusal_needs	Canvas	gui	active document	routing
 home_view	headless_refusal	headless_refusal	gui	none	routing
-import_dxf	bridge	Pcb(DxfImport(Requested { outline: false }))	gui	active document,tool state,dialog answer	handler
-import_dxf	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+import_dxf	bridge	Pcb(DxfImport(Requested { outline: false }))	gui	active document,window,tool state,dialog answer	handler
+import_dxf	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 import_dxf	in_window_rewrite	document_window	gui	window	routing
-import_dxf	refusal_needs	Pcb	gui	active document	routing
-import_dxf_outline	bridge	Pcb(DxfImport(Requested { outline: true }))	gui	active document,tool state,dialog answer	handler
-import_dxf_outline	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+import_dxf	refusal_needs	Pcb	gui	active document,window	routing
+import_dxf_outline	bridge	Pcb(DxfImport(Requested { outline: true }))	gui	active document,window,tool state,dialog answer	handler
+import_dxf_outline	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 import_dxf_outline	in_window_rewrite	document_window	gui	window	routing
-import_dxf_outline	refusal_needs	Pcb	gui	active document	routing
-import_graphics	bridge	Edit(Extras(ImportGraphicsRequested))	gui	active document	gate
-import_graphics	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+import_dxf_outline	refusal_needs	Pcb	gui	active document,window	routing
+import_graphics	bridge	Edit(Extras(ImportGraphicsRequested))	gui	active document,window	gate
+import_graphics	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 import_graphics	in_window_rewrite	document_window	gui	window	routing
-import_graphics	refusal_needs	Schematic	gui	active document	routing
+import_graphics	refusal_needs	Schematic	gui	active document,window	routing
 import_graphics	headless_missing_operand	needs `at`	core	none	routing
 import_library	bridge	Library(Import(Dialog(Requested)))	gui	none	handler
 import_library	in_window_rewrite	document_window	gui	window	routing
@@ -741,10 +741,10 @@ import_parameters	headless_refusal	headless_refusal	gui	none	routing
 keep_workspace_snapshot	bridge	DockLayout(Workspace(SnapshotSaveRequested))	gui	window	handler
 keep_workspace_snapshot	in_window_rewrite	document_window	gui	window	routing
 keep_workspace_snapshot	headless_refusal	headless_refusal	gui	none	routing
-keepout_from_selection	translator	Pcb(Tools(KeepoutRequested))	gui	active document,selection	handler
+keepout_from_selection	translator	Pcb(Tools(KeepoutRequested))	gui	active document,window,selection	handler
 keepout_from_selection	operand_handler	run_operands: named document	core	origin,settings	handler
 keepout_from_selection	in_window_rewrite	document_window	gui	window	routing
-keepout_from_selection	refusal_needs	PcbSelection	gui	active document,selection	routing
+keepout_from_selection	refusal_needs	PcbSelection	gui	active document,window,selection	routing
 keepout_from_selection	headless_missing_operand	needs `document`	core	none	routing
 keymap_assign	operand_handler	run_operands: active-tab gate unless a document is named	gui	settings	handler
 keymap_assign	refusal_needs_operands	needs_operands_reason	gui	none	routing
@@ -776,19 +776,19 @@ length_matching	operand_handler	run_operands: named document	core	origin	handler
 length_matching	in_window_rewrite	document_window	gui	window	routing
 length_matching	refusal_needs	Pcb	gui	active document	routing
 length_matching	headless_missing_operand	needs `document`	core	none	routing
-library_add_row	operand_handler	run_operands: active-tab gate unless a document is named	core	none	handler
+library_add_row	operand_handler	run_operands: active-tab gate unless a document is named	core	window	handler
 library_add_row	refusal_needs_operands	needs_operands_reason	gui	none	routing
 library_add_row	headless_missing_operand	needs `library`	core	none	routing
-library_remove_row	operand_handler	run_operands: active-tab gate unless a document is named	core	none	handler
+library_remove_row	operand_handler	run_operands: active-tab gate unless a document is named	core	window	handler
 library_remove_row	refusal_needs_operands	needs_operands_reason	gui	none	routing
 library_remove_row	headless_missing_operand	needs `library`	core	none	routing
-library_set_part	operand_handler	run_operands: active-tab gate unless a document is named	core	none	handler
+library_set_part	operand_handler	run_operands: active-tab gate unless a document is named	core	window	handler
 library_set_part	refusal_needs_operands	needs_operands_reason	gui	none	routing
 library_set_part	headless_missing_operand	needs `library`	core	none	routing
-library_set_row	operand_handler	run_operands: active-tab gate unless a document is named	core	none	handler
+library_set_row	operand_handler	run_operands: active-tab gate unless a document is named	core	window	handler
 library_set_row	refusal_needs_operands	needs_operands_reason	gui	none	routing
 library_set_row	headless_missing_operand	needs `library`	core	none	routing
-library_set_state	operand_handler	run_operands: active-tab gate unless a document is named	core	none	handler
+library_set_state	operand_handler	run_operands: active-tab gate unless a document is named	core	window	handler
 library_set_state	refusal_needs_operands	needs_operands_reason	gui	none	routing
 library_set_state	headless_missing_operand	needs `library`	core	none	routing
 list_annotations	query	run_query	core	origin	handler
@@ -802,10 +802,10 @@ list_snippets	query	run_query	core	active document	handler
 list_templates	query	run_query	core	active document	handler
 locate_project	operand_handler	run_operands: active-tab gate unless a document is named	gui	settings	handler
 locate_project	refusal_needs_operands	needs_operands_reason	gui	none	routing
-lock_board_items	bridge	Pcb(LockRequested { locked: true })	core	active document,selection	handler
+lock_board_items	bridge	Pcb(LockRequested { locked: true })	core	active document,window,selection	handler
 lock_board_items	operand_handler	run_operands: named document	core	origin	handler
 lock_board_items	in_window_rewrite	document_window	gui	window	routing
-lock_board_items	refusal_needs	Pcb	core	active document	routing
+lock_board_items	refusal_needs	Pcb	core	active document,window	routing
 lock_board_items	headless_missing_operand	needs `document`	core	none	routing
 manage_workspace_layouts	bridge	DockLayout(Workspace(Manage(Requested)))	gui	settings	handler
 manage_workspace_layouts	in_window_rewrite	document_window	gui	window	routing
@@ -823,26 +823,26 @@ measure_gerber	bridge	GerberViewer(Measure(Toggled))	gui	tool state	handler
 measure_gerber	operand_handler	run_operands: active-tab gate unless a document is named	gui	tool state	handler
 measure_gerber	in_window_rewrite	document_window	gui	window	routing
 measure_gerber	headless_without_operands	run_operands	gui	tool state	handler
-mirror_x	bridge	Edit(MirrorSelectedY)	split	active document,selection,tool state,in-progress edit	handler
+mirror_x	bridge	Edit(MirrorSelectedY)	split	active document,window,selection,tool state,in-progress edit	handler
 mirror_x	in_window_rewrite	document_window	gui	window	routing
-mirror_x	refusal_needs	Turn	split	active document,selection,tool state,in-progress edit	routing
-mirror_x	disabled_still_runs_refusal	explains_refusal_in	split	active document,selection,tool state,in-progress edit	handler
+mirror_x	refusal_needs	Turn	split	active document,window,selection,tool state,in-progress edit	routing
+mirror_x	disabled_still_runs_refusal	explains_refusal_in	split	active document,window,selection,tool state,in-progress edit	handler
 mirror_x	split_core_command	the core command after the router	core	active document,selection,tool state	declared
-mirror_y	bridge	Edit(MirrorSelectedX)	split	active document,selection,tool state,in-progress edit	handler
+mirror_y	bridge	Edit(MirrorSelectedX)	split	active document,window,selection,tool state,in-progress edit	handler
 mirror_y	in_window_rewrite	document_window	gui	window	routing
-mirror_y	refusal_needs	Turn	split	active document,selection,tool state,in-progress edit	routing
-mirror_y	disabled_still_runs_refusal	explains_refusal_in	split	active document,selection,tool state,in-progress edit	handler
+mirror_y	refusal_needs	Turn	split	active document,window,selection,tool state,in-progress edit	routing
+mirror_y	disabled_still_runs_refusal	explains_refusal_in	split	active document,window,selection,tool state,in-progress edit	handler
 mirror_y	split_core_command	the core command after the router	core	active document,selection,tool state	declared
-move_object	active_bar	Move	gui	active document	gate
+move_object	active_bar	Move	gui	active document,window	gate
 move_object	in_window_rewrite	document_window	gui	window	routing
-move_object	refusal_needs	MoveObject	gui	active document	routing
+move_object	refusal_needs	MoveObject	gui	active document,window	routing
 move_object	headless_refusal	headless_refusal	gui	none	routing
-move_selection	active_bar	MoveSelection	gui	active document,selection	gate
+move_selection	active_bar	MoveSelection	gui	active document,window,selection	gate
 move_selection	in_window_rewrite	document_window	gui	window	routing
-move_selection	refusal_needs	MoveSelection	gui	active document,selection	routing
-move_selection	disabled_still_runs_refusal	explains_refusal_in	gui	active document,selection	gate
+move_selection	refusal_needs	MoveSelection	gui	active document,window,selection	routing
+move_selection	disabled_still_runs_refusal	explains_refusal_in	gui	active document,window,selection	gate
 move_selection	headless_refusal	headless_refusal	gui	none	routing
-move_selection_xy	active_bar	MoveSelectionXY	gui	selection	handler
+move_selection_xy	active_bar	MoveSelectionXY	gui	window,selection	handler
 move_selection_xy	in_window_rewrite	document_window	gui	window	routing
 move_selection_xy	headless_refusal	headless_refusal	gui	none	routing
 move_tab_to_other_pane	bridge	Window(Pane(MoveTabRequested))	gui	window	gate
@@ -850,17 +850,17 @@ move_tab_to_other_pane	in_window_rewrite	document_window	gui	window	routing
 move_tab_to_other_pane	refusal_needs	Tiled	gui	window	routing
 move_tab_to_other_pane	headless_refusal	headless_refusal	gui	none	routing
 move_tab_to_other_pane	agent_window_layout	run_agent_window_layout	gui	active document,window,origin	handler
-move_to_front	active_bar	MoveToFront	core	active document,selection	handler
+move_to_front	active_bar	MoveToFront	core	active document,window,selection	handler
 move_to_front	in_window_rewrite	document_window	gui	window	routing
 navigate_up_hierarchy	bridge	Menu(AscendToParentSheet)	gui	active document	gate
 navigate_up_hierarchy	in_window_rewrite	document_window	gui	window	routing
 navigate_up_hierarchy	refusal_needs	ParentSheet	gui	active document	routing
 navigate_up_hierarchy	disabled_still_runs	explains_when_unavailable	gui	active document	gate
 navigate_up_hierarchy	headless_refusal	headless_refusal	gui	none	routing
-new_block_diagram	bridge	BlockDiagram(NewRequested)	core	active document	handler
-new_block_diagram	operand_handler	run_operands: active-tab gate unless a document is named	core	active document	handler
+new_block_diagram	bridge	BlockDiagram(NewRequested)	core	active document,window	handler
+new_block_diagram	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window	handler
 new_block_diagram	in_window_rewrite	document_window	gui	window	routing
-new_block_diagram	refusal_needs	OpenProject	core	active document	routing
+new_block_diagram	refusal_needs	OpenProject	core	active document,window	routing
 new_block_diagram	headless_without_operands	run_operands	core	active document	handler
 new_document	bridge	Menu(NewProject)	gui	dialog answer	handler
 new_document	operand_handler	run_operands: active-tab gate unless a document is named	core	settings	handler
@@ -873,21 +873,25 @@ new_output_job	bridge	Export(OutputJob(NewRequested))	gui	active document	gate
 new_output_job	operand_handler	run_operands: active-tab gate unless a document is named	core	active document	handler
 new_output_job	in_window_rewrite	document_window	gui	window	routing
 new_output_job	refusal_needs	OpenProject	gui	active document	routing
-new_pcb_document	bridge	UpdatePcb(NewPcbRequested(None))	gui	active document	gate
-new_pcb_document	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,origin	handler
+new_pcb_document	bridge	UpdatePcb(NewPcbRequested(None))	gui	active document,window	gate
+new_pcb_document	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
 new_pcb_document	in_window_rewrite	document_window	gui	window	routing
-new_pcb_document	refusal_needs	OpenProject	gui	active document	routing
+new_pcb_document	refusal_needs	OpenProject	gui	active document,window	routing
 new_pcb_document	headless_without_operands	run_operands	core	active document	handler
 new_pcb_document	headless_new_document	settle_and_answer_new_document	core	active document,dialog answer	handler
+new_pcb_with_different_setup	bridge	UpdatePcb(NewPcbDialogRequested(None))	gui	active document	gate
+new_pcb_with_different_setup	in_window_rewrite	document_window	gui	window	routing
+new_pcb_with_different_setup	refusal_needs	OpenProject	gui	active document	routing
+new_pcb_with_different_setup	headless_refusal	headless_refusal	gui	none	routing
 new_project_with_profile	bridge	Menu(NewProject)	gui	none	handler
 new_project_with_profile	operand_handler	run_operands: active-tab gate unless a document is named	core	settings	handler
 new_project_with_profile	in_window_rewrite	document_window	gui	window	routing
 new_project_with_profile	headless_missing_operand	needs `name`	core	none	routing
 new_project_with_profile	headless_new_document	settle_and_answer_new_document	core	dialog answer	handler
-new_schematic_sheet	bridge	Project(DocumentSetup(OpenRequested { kind: Sheet, project: None }))	gui	active document	gate
-new_schematic_sheet	operand_handler	run_operands: active-tab gate unless a document is named	core	active document	handler
+new_schematic_sheet	bridge	Project(DocumentSetup(OpenRequested { kind: Sheet, project: None }))	gui	active document,window	gate
+new_schematic_sheet	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window	handler
 new_schematic_sheet	in_window_rewrite	document_window	gui	window	routing
-new_schematic_sheet	refusal_needs	OpenProject	gui	active document	routing
+new_schematic_sheet	refusal_needs	OpenProject	gui	active document,window	routing
 new_schematic_sheet	headless_without_operands	run_operands	core	active document	handler
 next_document_tab	bridge	Menu(NextDocumentTab)	gui	window	handler
 next_document_tab	window_document	window_document_command	gui	active document,window	routing
@@ -1052,315 +1056,315 @@ open_selection_filter	bridge	ActiveBar(ToggleMenu(Filter))	gui	active document	g
 open_selection_filter	in_window_rewrite	document_window	gui	window	routing
 open_selection_filter	refusal_needs	Schematic	gui	active document	routing
 open_selection_filter	headless_refusal	headless_refusal	gui	none	routing
-panelize_board	bridge	Pcb(Panel(PanelizeRequested))	core	active document	handler
+panelize_board	bridge	Pcb(Panel(PanelizeRequested))	core	active document,window	handler
 panelize_board	operand_handler	run_operands: named document	core	origin	handler
 panelize_board	in_window_rewrite	document_window	gui	window	routing
-panelize_board	refusal_needs	Pcb	core	active document	routing
+panelize_board	refusal_needs	Pcb	core	active document,window	routing
 panelize_board	headless_missing_operand	needs `document`	core	none	routing
-paste	bridge	Edit(Paste)	gui	active document,selection,tool state,clipboard	handler
+paste	bridge	Edit(Paste)	gui	active document,window,selection,tool state,clipboard	handler
 paste	in_window_rewrite	document_window	gui	window	routing
-paste	refusal_needs	PasteTarget	gui	active document,selection,clipboard	routing
-paste	disabled_still_runs_refusal	explains_refusal_in	gui	active document,selection,clipboard	gate
+paste	refusal_needs	PasteTarget	gui	active document,window,selection,clipboard	routing
+paste	disabled_still_runs_refusal	explains_refusal_in	gui	active document,window,selection,clipboard	gate
 paste	headless_refusal	headless_refusal	gui	none	routing
-paste_array	bridge	Edit(PasteArrayRequested)	gui	active document	gate
+paste_array	bridge	Edit(PasteArrayRequested)	gui	active document,window	gate
 paste_array	in_window_rewrite	document_window	gui	window	routing
-paste_array	refusal_needs	Schematic	gui	active document	routing
+paste_array	refusal_needs	Schematic	gui	active document,window	routing
 paste_array	headless_refusal	headless_refusal	gui	none	routing
-paste_special	bridge	Edit(SmartPaste)	split	active document,selection,tool state,render cache,clipboard	handler
+paste_special	bridge	Edit(SmartPaste)	split	active document,window,selection,tool state,render cache,clipboard	handler
 paste_special	in_window_rewrite	document_window	gui	window	routing
-paste_special	refusal_needs	PasteTarget	split	active document,selection,clipboard	routing
-paste_special	disabled_still_runs_refusal	explains_refusal_in	split	active document,selection,tool state,render cache,clipboard	handler
+paste_special	refusal_needs	PasteTarget	split	active document,window,selection,clipboard	routing
+paste_special	disabled_still_runs_refusal	explains_refusal_in	split	active document,window,selection,tool state,render cache,clipboard	handler
 paste_special	split_core_command	the core command after the router	core	active document,tool state,clipboard	declared
-place_aligned_dimension	active_bar	PlaceAlignedDimension	gui	active document	gate
-place_aligned_dimension	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+place_aligned_dimension	active_bar	PlaceAlignedDimension	gui	active document,window	gate
+place_aligned_dimension	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 place_aligned_dimension	in_window_rewrite	document_window	gui	window	routing
-place_aligned_dimension	refusal_needs	Schematic	gui	active document	routing
+place_aligned_dimension	refusal_needs	Schematic	gui	active document,window	routing
 place_aligned_dimension	headless_missing_operand	needs `start`	core	none	routing
-place_blanket	active_bar	PlaceBlanket	gui	active document	gate
-place_blanket	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+place_blanket	active_bar	PlaceBlanket	gui	active document,window	gate
+place_blanket	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 place_blanket	in_window_rewrite	document_window	gui	window	routing
-place_blanket	refusal_needs	Schematic	gui	active document	routing
+place_blanket	refusal_needs	Schematic	gui	active document,window	routing
 place_blanket	headless_missing_operand	needs `start`	core	none	routing
-place_board_arc	bridge	Pcb(PlaceToolPicked(Arc))	gui	active document	gate
+place_board_arc	bridge	Pcb(PlaceToolPicked(Arc))	gui	active document,window	gate
 place_board_arc	in_window_rewrite	document_window	gui	window	routing
-place_board_arc	refusal_needs	EditablePcb	gui	active document	routing
+place_board_arc	refusal_needs	EditablePcb	gui	active document,window	routing
 place_board_arc	headless_refusal	headless_refusal	gui	none	routing
-place_board_circle	bridge	Pcb(PlaceToolPicked(FullCircle))	gui	active document	gate
+place_board_circle	bridge	Pcb(PlaceToolPicked(FullCircle))	gui	active document,window	gate
 place_board_circle	in_window_rewrite	document_window	gui	window	routing
-place_board_circle	refusal_needs	EditablePcb	gui	active document	routing
+place_board_circle	refusal_needs	EditablePcb	gui	active document,window	routing
 place_board_circle	headless_refusal	headless_refusal	gui	none	routing
-place_board_component	bridge	Pcb(PlaceToolPicked(Component))	gui	active document	gate
+place_board_component	bridge	Pcb(PlaceToolPicked(Component))	gui	active document,window	gate
 place_board_component	in_window_rewrite	document_window	gui	window	routing
-place_board_component	refusal_needs	EditablePcb	gui	active document	routing
+place_board_component	refusal_needs	EditablePcb	gui	active document,window	routing
 place_board_component	headless_refusal	headless_refusal	gui	none	routing
-place_board_diff_pair	bridge	Pcb(PlaceToolPicked(DiffPairRouting))	gui	active document	gate
+place_board_diff_pair	bridge	Pcb(PlaceToolPicked(DiffPairRouting))	gui	active document,window	gate
 place_board_diff_pair	operand_handler	run_operands: named document	core	origin,settings	handler
 place_board_diff_pair	in_window_rewrite	document_window	gui	window	routing
-place_board_diff_pair	refusal_needs	EditablePcb	gui	active document	routing
+place_board_diff_pair	refusal_needs	EditablePcb	gui	active document,window	routing
 place_board_diff_pair	headless_missing_operand	needs `document`	core	none	routing
-place_board_dimension	bridge	Pcb(PlaceToolPicked(Dimension(Aligned)))	gui	active document	gate
+place_board_dimension	bridge	Pcb(PlaceToolPicked(Dimension(Aligned)))	gui	active document,window	gate
 place_board_dimension	in_window_rewrite	document_window	gui	window	routing
-place_board_dimension	refusal_needs	EditablePcb	gui	active document	routing
+place_board_dimension	refusal_needs	EditablePcb	gui	active document,window	routing
 place_board_dimension	headless_refusal	headless_refusal	gui	none	routing
-place_board_dimension_horizontal	bridge	Pcb(PlaceToolPicked(Dimension(Horizontal)))	gui	active document	gate
+place_board_dimension_horizontal	bridge	Pcb(PlaceToolPicked(Dimension(Horizontal)))	gui	active document,window	gate
 place_board_dimension_horizontal	in_window_rewrite	document_window	gui	window	routing
-place_board_dimension_horizontal	refusal_needs	EditablePcb	gui	active document	routing
+place_board_dimension_horizontal	refusal_needs	EditablePcb	gui	active document,window	routing
 place_board_dimension_horizontal	headless_refusal	headless_refusal	gui	none	routing
-place_board_dimension_radial	bridge	Pcb(PlaceToolPicked(Dimension(Radial)))	gui	active document	gate
+place_board_dimension_radial	bridge	Pcb(PlaceToolPicked(Dimension(Radial)))	gui	active document,window	gate
 place_board_dimension_radial	in_window_rewrite	document_window	gui	window	routing
-place_board_dimension_radial	refusal_needs	EditablePcb	gui	active document	routing
+place_board_dimension_radial	refusal_needs	EditablePcb	gui	active document,window	routing
 place_board_dimension_radial	headless_refusal	headless_refusal	gui	none	routing
-place_board_dimension_vertical	bridge	Pcb(PlaceToolPicked(Dimension(Vertical)))	gui	active document	gate
+place_board_dimension_vertical	bridge	Pcb(PlaceToolPicked(Dimension(Vertical)))	gui	active document,window	gate
 place_board_dimension_vertical	in_window_rewrite	document_window	gui	window	routing
-place_board_dimension_vertical	refusal_needs	EditablePcb	gui	active document	routing
+place_board_dimension_vertical	refusal_needs	EditablePcb	gui	active document,window	routing
 place_board_dimension_vertical	headless_refusal	headless_refusal	gui	none	routing
-place_board_fill	bridge	Pcb(PlaceToolPicked(Fill))	gui	active document	gate
+place_board_fill	bridge	Pcb(PlaceToolPicked(Fill))	gui	active document,window	gate
 place_board_fill	operand_handler	run_operands: named document	core	origin	handler
 place_board_fill	in_window_rewrite	document_window	gui	window	routing
-place_board_fill	refusal_needs	EditablePcb	gui	active document	routing
+place_board_fill	refusal_needs	EditablePcb	gui	active document,window	routing
 place_board_fill	headless_missing_operand	needs `document`	core	none	routing
-place_board_graphic_arc	bridge	Pcb(PlaceToolPicked(GraphicArc))	gui	active document	gate
+place_board_graphic_arc	bridge	Pcb(PlaceToolPicked(GraphicArc))	gui	active document,window	gate
 place_board_graphic_arc	in_window_rewrite	document_window	gui	window	routing
-place_board_graphic_arc	refusal_needs	EditablePcb	gui	active document	routing
+place_board_graphic_arc	refusal_needs	EditablePcb	gui	active document,window	routing
 place_board_graphic_arc	headless_refusal	headless_refusal	gui	none	routing
-place_board_keepout	bridge	Pcb(PlaceToolPicked(Keepout))	gui	active document	gate
+place_board_keepout	bridge	Pcb(PlaceToolPicked(Keepout))	gui	active document,window	gate
 place_board_keepout	operand_handler	run_operands: named document	core	origin	handler
 place_board_keepout	in_window_rewrite	document_window	gui	window	routing
-place_board_keepout	refusal_needs	EditablePcb	gui	active document	routing
+place_board_keepout	refusal_needs	EditablePcb	gui	active document,window	routing
 place_board_keepout	headless_missing_operand	needs `document`	core	none	routing
-place_board_line	bridge	Pcb(PlaceToolPicked(Line))	gui	active document	gate
+place_board_line	bridge	Pcb(PlaceToolPicked(Line))	gui	active document,window	gate
 place_board_line	in_window_rewrite	document_window	gui	window	routing
-place_board_line	refusal_needs	EditablePcb	gui	active document	routing
+place_board_line	refusal_needs	EditablePcb	gui	active document,window	routing
 place_board_line	headless_refusal	headless_refusal	gui	none	routing
-place_board_multi_route	bridge	Pcb(PlaceToolPicked(MultiRoute))	gui	active document	gate
+place_board_multi_route	bridge	Pcb(PlaceToolPicked(MultiRoute))	gui	active document,window	gate
 place_board_multi_route	operand_handler	run_operands: named document	core	origin,settings	handler
 place_board_multi_route	in_window_rewrite	document_window	gui	window	routing
-place_board_multi_route	refusal_needs	EditablePcb	gui	active document	routing
+place_board_multi_route	refusal_needs	EditablePcb	gui	active document,window	routing
 place_board_multi_route	headless_missing_operand	needs `document`	core	none	routing
-place_board_pad	bridge	Pcb(PlaceToolPicked(Pad))	gui	active document	gate
+place_board_pad	bridge	Pcb(PlaceToolPicked(Pad))	gui	active document,window	gate
 place_board_pad	in_window_rewrite	document_window	gui	window	routing
-place_board_pad	refusal_needs	EditablePcb	gui	active document	routing
+place_board_pad	refusal_needs	EditablePcb	gui	active document,window	routing
 place_board_pad	headless_refusal	headless_refusal	gui	none	routing
-place_board_polygon_pour	bridge	Pcb(PlaceToolPicked(PolygonPour))	gui	active document	gate
+place_board_polygon_pour	bridge	Pcb(PlaceToolPicked(PolygonPour))	gui	active document,window	gate
 place_board_polygon_pour	operand_handler	run_operands: named document	core	origin	handler
 place_board_polygon_pour	in_window_rewrite	document_window	gui	window	routing
-place_board_polygon_pour	refusal_needs	EditablePcb	gui	active document	routing
+place_board_polygon_pour	refusal_needs	EditablePcb	gui	active document,window	routing
 place_board_polygon_pour	headless_missing_operand	needs `document`	core	none	routing
-place_board_pour_cutout	bridge	Pcb(PlaceToolPicked(PourCutout))	gui	active document	gate
+place_board_pour_cutout	bridge	Pcb(PlaceToolPicked(PourCutout))	gui	active document,window	gate
 place_board_pour_cutout	operand_handler	run_operands: named document	core	origin	handler
 place_board_pour_cutout	in_window_rewrite	document_window	gui	window	routing
-place_board_pour_cutout	refusal_needs	EditablePcb	gui	active document	routing
+place_board_pour_cutout	refusal_needs	EditablePcb	gui	active document,window	routing
 place_board_pour_cutout	headless_missing_operand	needs `document`	core	none	routing
-place_board_quick_route	bridge	Pcb(PlaceToolPicked(QuickRoute))	gui	active document	gate
+place_board_quick_route	bridge	Pcb(PlaceToolPicked(QuickRoute))	gui	active document,window	gate
 place_board_quick_route	operand_handler	run_operands: named document	core	origin,settings	handler
 place_board_quick_route	in_window_rewrite	document_window	gui	window	routing
-place_board_quick_route	refusal_needs	EditablePcb	gui	active document	routing
+place_board_quick_route	refusal_needs	EditablePcb	gui	active document,window	routing
 place_board_quick_route	headless_missing_operand	needs `document`	core	none	routing
-place_board_rectangle	bridge	Pcb(PlaceToolPicked(Rectangle))	gui	active document	gate
+place_board_rectangle	bridge	Pcb(PlaceToolPicked(Rectangle))	gui	active document,window	gate
 place_board_rectangle	in_window_rewrite	document_window	gui	window	routing
-place_board_rectangle	refusal_needs	EditablePcb	gui	active document	routing
+place_board_rectangle	refusal_needs	EditablePcb	gui	active document,window	routing
 place_board_rectangle	headless_refusal	headless_refusal	gui	none	routing
-place_board_region	bridge	Pcb(PlaceToolPicked(SolidRegion))	gui	active document	gate
+place_board_region	bridge	Pcb(PlaceToolPicked(SolidRegion))	gui	active document,window	gate
 place_board_region	operand_handler	run_operands: named document	core	origin	handler
 place_board_region	in_window_rewrite	document_window	gui	window	routing
-place_board_region	refusal_needs	EditablePcb	gui	active document	routing
+place_board_region	refusal_needs	EditablePcb	gui	active document,window	routing
 place_board_region	headless_missing_operand	needs `document`	core	none	routing
 place_board_reuse_block	operand_handler	run_operands: named document	core	origin	handler
-place_board_reuse_block	refusal_needs	ReuseAnchor	core	active document,selection	routing
+place_board_reuse_block	refusal_needs	ReuseAnchor	core	active document,window,selection	routing
 place_board_reuse_block	refusal_needs_operands	needs_operands_reason	gui	none	routing
 place_board_reuse_block	headless_missing_operand	needs `document`	core	none	routing
-place_board_room	bridge	Pcb(PlaceToolPicked(Room))	gui	active document	gate
+place_board_room	bridge	Pcb(PlaceToolPicked(Room))	gui	active document,window	gate
 place_board_room	operand_handler	run_operands: named document	core	origin	handler
 place_board_room	in_window_rewrite	document_window	gui	window	routing
-place_board_room	refusal_needs	EditablePcb	gui	active document	routing
+place_board_room	refusal_needs	EditablePcb	gui	active document,window	routing
 place_board_room	headless_missing_operand	needs `document`	core	none	routing
-place_board_route	bridge	Pcb(PlaceToolPicked(InteractiveRouting))	gui	active document	gate
+place_board_route	bridge	Pcb(PlaceToolPicked(InteractiveRouting))	gui	active document,window	gate
 place_board_route	operand_handler	run_operands: named document	core	origin,settings	handler
 place_board_route	in_window_rewrite	document_window	gui	window	routing
-place_board_route	refusal_needs	EditablePcb	gui	active document	routing
+place_board_route	refusal_needs	EditablePcb	gui	active document,window	routing
 place_board_route	headless_missing_operand	needs `document`	core	none	routing
-place_board_slice_pour	bridge	Pcb(PlaceToolPicked(SlicePour))	gui	active document	gate
+place_board_slice_pour	bridge	Pcb(PlaceToolPicked(SlicePour))	gui	active document,window	gate
 place_board_slice_pour	in_window_rewrite	document_window	gui	window	routing
-place_board_slice_pour	refusal_needs	EditablePcb	gui	active document	routing
+place_board_slice_pour	refusal_needs	EditablePcb	gui	active document,window	routing
 place_board_slice_pour	headless_refusal	headless_refusal	gui	none	routing
-place_board_string	bridge	Pcb(PlaceToolPicked(TextString))	gui	active document	gate
+place_board_string	bridge	Pcb(PlaceToolPicked(TextString))	gui	active document,window	gate
 place_board_string	in_window_rewrite	document_window	gui	window	routing
-place_board_string	refusal_needs	EditablePcb	gui	active document	routing
+place_board_string	refusal_needs	EditablePcb	gui	active document,window	routing
 place_board_string	headless_refusal	headless_refusal	gui	none	routing
-place_board_text_frame	bridge	Pcb(PlaceToolPicked(TextFrame))	gui	active document	gate
+place_board_text_frame	bridge	Pcb(PlaceToolPicked(TextFrame))	gui	active document,window	gate
 place_board_text_frame	in_window_rewrite	document_window	gui	window	routing
-place_board_text_frame	refusal_needs	EditablePcb	gui	active document	routing
+place_board_text_frame	refusal_needs	EditablePcb	gui	active document,window	routing
 place_board_text_frame	headless_refusal	headless_refusal	gui	none	routing
-place_board_track	bridge	Pcb(PlaceToolPicked(Track))	gui	active document	gate
+place_board_track	bridge	Pcb(PlaceToolPicked(Track))	gui	active document,window	gate
 place_board_track	operand_handler	run_operands: named document	core	origin,settings	handler
 place_board_track	in_window_rewrite	document_window	gui	window	routing
-place_board_track	refusal_needs	EditablePcb	gui	active document	routing
+place_board_track	refusal_needs	EditablePcb	gui	active document,window	routing
 place_board_track	headless_missing_operand	needs `document`	core	none	routing
-place_board_via	bridge	Pcb(PlaceToolPicked(Via))	gui	active document	gate
+place_board_via	bridge	Pcb(PlaceToolPicked(Via))	gui	active document,window	gate
 place_board_via	operand_handler	run_operands: named document	core	origin	handler
 place_board_via	in_window_rewrite	document_window	gui	window	routing
-place_board_via	refusal_needs	EditablePcb	gui	active document	routing
+place_board_via	refusal_needs	EditablePcb	gui	active document,window	routing
 place_board_via	headless_missing_operand	needs `document`	core	none	routing
-place_bus	bridge	ActiveBar(Action(DrawBus))	gui	active document	gate
-place_bus	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+place_bus	bridge	ActiveBar(Action(DrawBus))	gui	active document,window	gate
+place_bus	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 place_bus	in_window_rewrite	document_window	gui	window	routing
-place_bus	refusal_needs	Schematic	gui	active document	routing
+place_bus	refusal_needs	Schematic	gui	active document,window	routing
 place_bus	headless_missing_operand	needs `start`	core	none	routing
-place_bus_entry	active_bar	PlaceBusEntry	gui	active document	gate
+place_bus_entry	active_bar	PlaceBusEntry	gui	active document,window	gate
 place_bus_entry	in_window_rewrite	document_window	gui	window	routing
-place_bus_entry	refusal_needs	Schematic	gui	active document	routing
+place_bus_entry	refusal_needs	Schematic	gui	active document,window	routing
 place_bus_entry	headless_refusal	headless_refusal	gui	none	routing
-place_compile_mask	active_bar	PlaceCompileMask	gui	active document	gate
-place_compile_mask	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+place_compile_mask	active_bar	PlaceCompileMask	gui	active document,window	gate
+place_compile_mask	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 place_compile_mask	in_window_rewrite	document_window	gui	window	routing
-place_compile_mask	refusal_needs	Schematic	gui	active document	routing
+place_compile_mask	refusal_needs	Schematic	gui	active document,window	routing
 place_compile_mask	headless_missing_operand	needs `start`	core	none	routing
-place_component	active_bar	PlaceComponent	gui	none	handler
-place_component	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+place_component	active_bar	PlaceComponent	gui	window	handler
+place_component	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 place_component	in_window_rewrite	document_window	gui	window	routing
 place_component	headless_missing_operand	needs `library`	core	none	routing
-place_design_block	bridge	Edit(Extras(DesignBlockRequested))	gui	active document	gate
-place_design_block	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+place_design_block	bridge	Edit(Extras(DesignBlockRequested))	gui	active document,window	gate
+place_design_block	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 place_design_block	in_window_rewrite	document_window	gui	window	routing
-place_design_block	refusal_needs	Schematic	gui	active document	routing
+place_design_block	refusal_needs	Schematic	gui	active document,window	routing
 place_design_block	headless_missing_operand	needs `at`	core	none	routing
-place_device_sheet_symbol	active_bar	PlaceDeviceSheetSymbol	gui	none	handler
+place_device_sheet_symbol	active_bar	PlaceDeviceSheetSymbol	gui	window	handler
 place_device_sheet_symbol	in_window_rewrite	document_window	gui	window	routing
-place_device_sheet_symbol	refusal_needs	Planned	gui	none	routing
-place_device_sheet_symbol	disabled_still_runs	explains_when_unavailable	gui	none	handler
+place_device_sheet_symbol	refusal_needs	Planned	gui	window	routing
+place_device_sheet_symbol	disabled_still_runs	explains_when_unavailable	gui	window	handler
 place_device_sheet_symbol	headless_refusal	headless_refusal	gui	none	routing
-place_diff_pair	active_bar	PlaceDiffPair	gui	active document	gate
-place_diff_pair	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+place_diff_pair	active_bar	PlaceDiffPair	gui	active document,window	gate
+place_diff_pair	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 place_diff_pair	in_window_rewrite	document_window	gui	window	routing
-place_diff_pair	refusal_needs	Schematic	gui	active document	routing
+place_diff_pair	refusal_needs	Schematic	gui	active document,window	routing
 place_diff_pair	headless_missing_operand	needs `at`	core	none	routing
-place_global_label	bridge	ActiveBar(Action(PlacePort))	gui	active document	gate
-place_global_label	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+place_global_label	bridge	ActiveBar(Action(PlacePort))	gui	active document,window	gate
+place_global_label	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 place_global_label	in_window_rewrite	document_window	gui	window	routing
-place_global_label	refusal_needs	Schematic	gui	active document	routing
+place_global_label	refusal_needs	Schematic	gui	active document,window	routing
 place_global_label	headless_missing_operand	needs `at`	core	none	routing
-place_graphic	active_bar	PlaceGraphic	gui	active document	gate
-place_graphic	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+place_graphic	active_bar	PlaceGraphic	gui	active document,window	gate
+place_graphic	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 place_graphic	in_window_rewrite	document_window	gui	window	routing
-place_graphic	refusal_needs	Schematic	gui	active document	routing
+place_graphic	refusal_needs	Schematic	gui	active document,window	routing
 place_graphic	headless_missing_operand	needs `at`	core	none	routing
-place_harness_connector	active_bar	PlaceHarnessConnector	gui	active document	gate
+place_harness_connector	active_bar	PlaceHarnessConnector	gui	active document,window	gate
 place_harness_connector	in_window_rewrite	document_window	gui	window	routing
-place_harness_connector	refusal_needs	Schematic	gui	active document	routing
+place_harness_connector	refusal_needs	Schematic	gui	active document,window	routing
 place_harness_connector	headless_refusal	headless_refusal	gui	none	routing
-place_harness_entry	active_bar	PlaceHarnessEntry	gui	active document	gate
+place_harness_entry	active_bar	PlaceHarnessEntry	gui	active document,window	gate
 place_harness_entry	in_window_rewrite	document_window	gui	window	routing
-place_harness_entry	refusal_needs	Schematic	gui	active document	routing
+place_harness_entry	refusal_needs	Schematic	gui	active document,window	routing
 place_harness_entry	headless_refusal	headless_refusal	gui	none	routing
-place_hierarchical_label	bridge	ActiveBar(Action(PlaceOffSheetConnector))	gui	active document	gate
-place_hierarchical_label	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+place_hierarchical_label	bridge	ActiveBar(Action(PlaceOffSheetConnector))	gui	active document,window	gate
+place_hierarchical_label	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 place_hierarchical_label	in_window_rewrite	document_window	gui	window	routing
-place_hierarchical_label	refusal_needs	Schematic	gui	active document	routing
+place_hierarchical_label	refusal_needs	Schematic	gui	active document,window	routing
 place_hierarchical_label	headless_missing_operand	needs `at`	core	none	routing
-place_junction	active_bar	PlaceJunction	gui	active document	gate
-place_junction	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+place_junction	active_bar	PlaceJunction	gui	active document,window	gate
+place_junction	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 place_junction	in_window_rewrite	document_window	gui	window	routing
-place_junction	refusal_needs	Schematic	gui	active document	routing
+place_junction	refusal_needs	Schematic	gui	active document,window	routing
 place_junction	headless_missing_operand	needs `at`	core	none	routing
-place_linear_dimension	active_bar	PlaceLinearDimension	gui	active document	gate
-place_linear_dimension	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+place_linear_dimension	active_bar	PlaceLinearDimension	gui	active document,window	gate
+place_linear_dimension	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 place_linear_dimension	in_window_rewrite	document_window	gui	window	routing
-place_linear_dimension	refusal_needs	Schematic	gui	active document	routing
+place_linear_dimension	refusal_needs	Schematic	gui	active document,window	routing
 place_linear_dimension	headless_missing_operand	needs `start`	core	none	routing
-place_local_net_label	bridge	ActiveBar(Action(PlaceNetLabel))	gui	active document	gate
-place_local_net_label	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+place_local_net_label	bridge	ActiveBar(Action(PlaceNetLabel))	gui	active document,window	gate
+place_local_net_label	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 place_local_net_label	in_window_rewrite	document_window	gui	window	routing
-place_local_net_label	refusal_needs	Schematic	gui	active document	routing
+place_local_net_label	refusal_needs	Schematic	gui	active document,window	routing
 place_local_net_label	headless_missing_operand	needs `at`	core	none	routing
-place_net_label	active_bar	PlaceNetLabel	gui	active document	gate
-place_net_label	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+place_net_label	active_bar	PlaceNetLabel	gui	active document,window	gate
+place_net_label	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 place_net_label	in_window_rewrite	document_window	gui	window	routing
-place_net_label	refusal_needs	Schematic	gui	active document	routing
+place_net_label	refusal_needs	Schematic	gui	active document,window	routing
 place_net_label	headless_missing_operand	needs `at`	core	none	routing
-place_no_connect	bridge	Tool(SelectTool(NoConnect))	gui	active document	gate
-place_no_connect	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+place_no_connect	bridge	Tool(SelectTool(NoConnect))	gui	active document,window	gate
+place_no_connect	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 place_no_connect	in_window_rewrite	document_window	gui	window	routing
-place_no_connect	refusal_needs	Schematic	gui	active document	routing
+place_no_connect	refusal_needs	Schematic	gui	active document,window	routing
 place_no_connect	headless_missing_operand	needs `at`	core	none	routing
-place_no_erc	active_bar	PlaceNoERC	gui	active document	gate
-place_no_erc	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+place_no_erc	active_bar	PlaceNoERC	gui	active document,window	gate
+place_no_erc	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 place_no_erc	in_window_rewrite	document_window	gui	window	routing
-place_no_erc	refusal_needs	Schematic	gui	active document	routing
+place_no_erc	refusal_needs	Schematic	gui	active document,window	routing
 place_no_erc	headless_missing_operand	needs `at`	core	none	routing
-place_note	active_bar	PlaceNote	gui	active document	gate
+place_note	active_bar	PlaceNote	gui	active document,window	gate
 place_note	in_window_rewrite	document_window	gui	window	routing
-place_note	refusal_needs	Schematic	gui	active document	routing
+place_note	refusal_needs	Schematic	gui	active document,window	routing
 place_note	headless_refusal	headless_refusal	gui	none	routing
-place_off_sheet_connector	active_bar	PlaceOffSheetConnector	gui	active document	gate
+place_off_sheet_connector	active_bar	PlaceOffSheetConnector	gui	active document,window	gate
 place_off_sheet_connector	in_window_rewrite	document_window	gui	window	routing
-place_off_sheet_connector	refusal_needs	Schematic	gui	active document	routing
+place_off_sheet_connector	refusal_needs	Schematic	gui	active document,window	routing
 place_off_sheet_connector	headless_refusal	headless_refusal	gui	none	routing
-place_parameter_set	active_bar	PlaceParameterSet	gui	active document	gate
-place_parameter_set	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+place_parameter_set	active_bar	PlaceParameterSet	gui	active document,window	gate
+place_parameter_set	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 place_parameter_set	in_window_rewrite	document_window	gui	window	routing
-place_parameter_set	refusal_needs	Schematic	gui	active document	routing
+place_parameter_set	refusal_needs	Schematic	gui	active document,window	routing
 place_parameter_set	headless_missing_operand	needs `at`	core	none	routing
-place_port	active_bar	PlacePort	gui	active document	gate
+place_port	active_bar	PlacePort	gui	active document,window	gate
 place_port	in_window_rewrite	document_window	gui	window	routing
-place_port	refusal_needs	Schematic	gui	active document	routing
+place_port	refusal_needs	Schematic	gui	active document,window	routing
 place_port	headless_refusal	headless_refusal	gui	none	routing
-place_power_symbol	bridge	ActiveBar(Action(PlacePowerGND))	gui	active document	gate
-place_power_symbol	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+place_power_symbol	bridge	ActiveBar(Action(PlacePowerGND))	gui	active document,window	gate
+place_power_symbol	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 place_power_symbol	in_window_rewrite	document_window	gui	window	routing
-place_power_symbol	refusal_needs	Schematic	gui	active document	routing
+place_power_symbol	refusal_needs	Schematic	gui	active document,window	routing
 place_power_symbol	headless_missing_operand	needs `at`	core	none	routing
-place_reuse_block	active_bar	PlaceReuseBlock	gui	none	handler
+place_reuse_block	active_bar	PlaceReuseBlock	gui	window	handler
 place_reuse_block	in_window_rewrite	document_window	gui	window	routing
-place_reuse_block	refusal_needs	Planned	gui	none	routing
-place_reuse_block	disabled_still_runs	explains_when_unavailable	gui	none	handler
+place_reuse_block	refusal_needs	Planned	gui	window	routing
+place_reuse_block	disabled_still_runs	explains_when_unavailable	gui	window	handler
 place_reuse_block	headless_refusal	headless_refusal	gui	none	routing
-place_sheet_entry	active_bar	PlaceSheetEntry	gui	active document	gate
-place_sheet_entry	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+place_sheet_entry	active_bar	PlaceSheetEntry	gui	active document,window	gate
+place_sheet_entry	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 place_sheet_entry	in_window_rewrite	document_window	gui	window	routing
-place_sheet_entry	refusal_needs	Schematic	gui	active document	routing
+place_sheet_entry	refusal_needs	Schematic	gui	active document,window	routing
 place_sheet_entry	headless_missing_operand	needs `sheet`	core	none	routing
-place_sheet_symbol	active_bar	PlaceSheetSymbol	gui	active document	gate
-place_sheet_symbol	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+place_sheet_symbol	active_bar	PlaceSheetSymbol	gui	active document,window	gate
+place_sheet_symbol	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 place_sheet_symbol	in_window_rewrite	document_window	gui	window	routing
-place_sheet_symbol	refusal_needs	Schematic	gui	active document	routing
+place_sheet_symbol	refusal_needs	Schematic	gui	active document,window	routing
 place_sheet_symbol	headless_missing_operand	needs `start`	core	none	routing
-place_signal_harness	active_bar	PlaceSignalHarness	gui	active document	gate
+place_signal_harness	active_bar	PlaceSignalHarness	gui	active document,window	gate
 place_signal_harness	in_window_rewrite	document_window	gui	window	routing
-place_signal_harness	refusal_needs	Schematic	gui	active document	routing
+place_signal_harness	refusal_needs	Schematic	gui	active document,window	routing
 place_signal_harness	headless_refusal	headless_refusal	gui	none	routing
-place_snippet	bridge	Edit(Extras(SnippetRequested))	gui	active document	gate
-place_snippet	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+place_snippet	bridge	Edit(Extras(SnippetRequested))	gui	active document,window	gate
+place_snippet	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 place_snippet	in_window_rewrite	document_window	gui	window	routing
-place_snippet	refusal_needs	Schematic	gui	active document	routing
+place_snippet	refusal_needs	Schematic	gui	active document,window	routing
 place_snippet	headless_missing_operand	needs `name`	core	none	routing
-place_symbol	bridge	Library(OpenPicker)	gui	active document	gate
+place_symbol	bridge	Library(OpenPicker)	gui	active document,window	gate
 place_symbol	in_window_rewrite	document_window	gui	window	routing
-place_symbol	refusal_needs	Schematic	gui	active document	routing
+place_symbol	refusal_needs	Schematic	gui	active document,window	routing
 place_symbol	headless_refusal	headless_refusal	gui	none	routing
-place_table	active_bar	DrawTable	gui	active document	gate
+place_table	active_bar	DrawTable	gui	active document,window	gate
 place_table	in_window_rewrite	document_window	gui	window	routing
-place_table	refusal_needs	Schematic	gui	active document	routing
+place_table	refusal_needs	Schematic	gui	active document,window	routing
 place_table	headless_refusal	headless_refusal	gui	none	routing
-place_text	bridge	ActiveBar(Action(PlaceTextString))	gui	active document	gate
-place_text	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+place_text	bridge	ActiveBar(Action(PlaceTextString))	gui	active document,window	gate
+place_text	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 place_text	in_window_rewrite	document_window	gui	window	routing
-place_text	refusal_needs	Schematic	gui	active document	routing
+place_text	refusal_needs	Schematic	gui	active document,window	routing
 place_text	headless_missing_operand	needs `at`	core	none	routing
-place_text_frame	active_bar	PlaceTextFrame	gui	active document	gate
+place_text_frame	active_bar	PlaceTextFrame	gui	active document,window	gate
 place_text_frame	in_window_rewrite	document_window	gui	window	routing
-place_text_frame	refusal_needs	Schematic	gui	active document	routing
+place_text_frame	refusal_needs	Schematic	gui	active document,window	routing
 place_text_frame	headless_refusal	headless_refusal	gui	none	routing
-place_text_string	active_bar	PlaceTextString	gui	active document	gate
-place_text_string	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+place_text_string	active_bar	PlaceTextString	gui	active document,window	gate
+place_text_string	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 place_text_string	in_window_rewrite	document_window	gui	window	routing
-place_text_string	refusal_needs	Schematic	gui	active document	routing
+place_text_string	refusal_needs	Schematic	gui	active document,window	routing
 place_text_string	headless_missing_operand	needs `at`	core	none	routing
-place_wire	bridge	ActiveBar(Action(DrawWire))	gui	active document	gate
-place_wire	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,tool state,origin	handler
+place_wire	bridge	ActiveBar(Action(DrawWire))	gui	active document,window	gate
+place_wire	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 place_wire	in_window_rewrite	document_window	gui	window	routing
-place_wire	refusal_needs	Schematic	gui	active document	routing
+place_wire	refusal_needs	Schematic	gui	active document,window	routing
 place_wire	headless_missing_operand	needs `start`	core	none	routing
-place_wire_to_bus_entry	bridge	Tool(SelectTool(BusEntry))	gui	none	handler
+place_wire_to_bus_entry	bridge	Tool(SelectTool(BusEntry))	gui	window	handler
 place_wire_to_bus_entry	in_window_rewrite	document_window	gui	window	routing
 place_wire_to_bus_entry	headless_refusal	headless_refusal	gui	none	routing
 placement_accept	bridge	Selection(LassoCommit)	split	in-progress edit,render cache	handler
@@ -1537,21 +1541,21 @@ read_document	query	run_query	core	origin	handler
 read_document	headless_missing_operand	needs `document`	core	none	routing
 read_output_job	operand_handler	run_operands: active-tab gate unless a document is named	gui	none	handler
 read_output_job	refusal_needs_operands	needs_operands_reason	gui	none	routing
-reannotate_board	bridge	Pcb(Reannotate(Requested))	gui	active document	gate
+reannotate_board	bridge	Pcb(Reannotate(Requested))	gui	active document,window	gate
 reannotate_board	operand_handler	run_operands: named document	core	origin	handler
 reannotate_board	in_window_rewrite	document_window	gui	window	routing
-reannotate_board	refusal_needs	Pcb	gui	active document	routing
+reannotate_board	refusal_needs	Pcb	gui	active document,window	routing
 reannotate_board	headless_missing_operand	needs `document`	core	none	routing
-recover_library	operand_handler	run_operands: active-tab gate unless a document is named	core	none	handler
+recover_library	operand_handler	run_operands: active-tab gate unless a document is named	core	window	handler
 recover_library	refusal_needs_operands	needs_operands_reason	gui	none	routing
 recover_library	headless_missing_operand	needs `action`	core	none	routing
-redo	bridge	Edit(Redo)	core	active document	handler
+redo	bridge	Edit(Redo)	core	active document,window	handler
 redo	operand_handler	run_operands: named document	core	in-progress edit,origin	handler
 redo	undo_router_sheet_window	schematic|symbol|footprint|library_row|project|erc_rules|rules_tab	gui	active document,window	routing
 redo	undo_router_own_window	pcb|symbol|footprint|block_diagram|library_row|project|rules_tab|none	gui	active document,window	routing
 redo	undo_router_erc_dialog	Erc(RulesRedone)	gui	window	routing
 redo	in_window_rewrite	document_window	gui	window	routing
-redo	refusal_needs	Redo	core	active document	routing
+redo	refusal_needs	Redo	core	active document,window	routing
 redo	headless_missing_operand	needs `document`	core	none	routing
 refresh_view	bridge	CanvasEvent(RedrawRequested)	gui	active document,window	gate
 refresh_view	in_window_rewrite	canvas_in_window|document_window	gui	window	routing
@@ -1562,70 +1566,70 @@ regenerate_block_diagram	operand_handler	run_operands: named document	core	origi
 regenerate_block_diagram	in_window_rewrite	document_window	gui	window	routing
 regenerate_block_diagram	refusal_needs	ProjectSheet	gui	active document	routing
 regenerate_block_diagram	headless_missing_operand	needs `document`	core	none	routing
-relink_image	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,origin	handler
+relink_image	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
 relink_image	refusal_needs_operands	needs_operands_reason	gui	none	routing
-remove_board_panel	bridge	Pcb(Panel(RemoveRequested))	core	active document	handler
+remove_board_panel	bridge	Pcb(Panel(RemoveRequested))	core	active document,window	handler
 remove_board_panel	operand_handler	run_operands: named document	core	origin	handler
 remove_board_panel	in_window_rewrite	document_window	gui	window	routing
-remove_board_panel	refusal_needs	Pcb	core	active document	routing
+remove_board_panel	refusal_needs	Pcb	core	active document,window	routing
 remove_board_panel	headless_missing_operand	needs `document`	core	none	routing
-remove_from_union	bridge	Edit(Unions(RemoveSelectionRequested))	core	active document,selection	handler
+remove_from_union	bridge	Edit(Unions(RemoveSelectionRequested))	core	active document,window,selection	handler
 remove_from_union	in_window_rewrite	document_window	gui	window	routing
-remove_from_union	refusal_needs	Schematic	core	active document	routing
+remove_from_union	refusal_needs	Schematic	core	active document,window	routing
 remove_from_union	headless_refusal	headless_refusal	core	none	routing
-remove_last_vertex	bridge	Tool(RemoveLastVertex)	gui	active document,selection,in-progress edit	gate
+remove_last_vertex	bridge	Tool(RemoveLastVertex)	gui	active document,window,selection,in-progress edit	gate
 remove_last_vertex	in_window_rewrite	document_window	gui	window	routing
-remove_last_vertex	refusal_needs	VertexTarget	gui	active document,selection,in-progress edit	routing
+remove_last_vertex	refusal_needs	VertexTarget	gui	active document,window,selection,in-progress edit	routing
 remove_last_vertex	headless_refusal	headless_refusal	gui	none	routing
 remove_length_group	operand_handler	run_operands: named document	core	origin	handler
-remove_length_group	refusal_needs	Pcb	core	active document	routing
+remove_length_group	refusal_needs	Pcb	core	active document,window	routing
 remove_length_group	refusal_needs_operands	needs_operands_reason	gui	none	routing
 remove_length_group	headless_missing_operand	needs `document`	core	none	routing
 remove_recent_project	operand_handler	run_operands: active-tab gate unless a document is named	gui	settings	handler
 remove_recent_project	refusal_needs_operands	needs_operands_reason	gui	none	routing
-remove_teardrops	bridge	Pcb(Tools(TeardropsRemoveRequested))	core	active document,selection	handler
+remove_teardrops	bridge	Pcb(Tools(TeardropsRemoveRequested))	core	active document,window,selection	handler
 remove_teardrops	operand_handler	run_operands: named document	core	origin,settings	handler
 remove_teardrops	in_window_rewrite	document_window	gui	window	routing
-remove_teardrops	refusal_needs	Pcb	core	active document	routing
+remove_teardrops	refusal_needs	Pcb	core	active document,window	routing
 remove_teardrops	headless_missing_operand	needs `document`	core	none	routing
 rename_net_class	operand_handler	run_operands: named document	core	origin	handler
 rename_net_class	refusal_needs_operands	needs_operands_reason	gui	none	routing
 rename_net_class	headless_missing_operand	needs `document`	core	none	routing
 render_view	query	run_query	core	active document,origin	handler
-repair_pin_junctions	bridge	Erc(PinJunctionRepairRequested)	core	active document	handler
-repair_pin_junctions	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,origin	handler
+repair_pin_junctions	bridge	Erc(PinJunctionRepairRequested)	core	active document,window	handler
+repair_pin_junctions	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
 repair_pin_junctions	in_window_rewrite	document_window	gui	window	routing
-repair_pin_junctions	refusal_needs	Schematic	core	active document	routing
+repair_pin_junctions	refusal_needs	Schematic	core	active document,window	routing
 repair_pin_junctions	headless_without_operands	run_operands	core	active document	handler
-repeat_last_item	bridge	Edit(RepeatLastItem)	gui	active document	gate
+repeat_last_item	bridge	Edit(RepeatLastItem)	gui	active document,window	gate
 repeat_last_item	in_window_rewrite	document_window	gui	window	routing
-repeat_last_item	refusal_needs	Schematic	gui	active document	routing
+repeat_last_item	refusal_needs	Schematic	gui	active document,window	routing
 repeat_last_item	headless_refusal	headless_refusal	gui	none	routing
 report_manager_bom	bridge	Menu(ExportBom)	gui	active document	gate
 report_manager_bom	in_window_rewrite	document_window	gui	window	routing
 report_manager_bom	refusal_needs	Schematic	gui	active document	routing
 report_manager_bom	headless_refusal	headless_refusal	gui	none	routing
-repour_all	bridge	Pcb(RepourRequested { selected: false })	core	active document	handler
+repour_all	bridge	Pcb(RepourRequested { selected: false })	core	active document,window	handler
 repour_all	operand_handler	run_operands: named document	core	origin	handler
 repour_all	in_window_rewrite	document_window	gui	window	routing
-repour_all	refusal_needs	Pcb	core	active document	routing
+repour_all	refusal_needs	Pcb	core	active document,window	routing
 repour_all	headless_missing_operand	needs `document`	core	none	routing
 repour_selected	bridge	Pcb(RepourRequested { selected: true })	core	active document,selection	handler
 repour_selected	in_window_rewrite	document_window	gui	window	routing
 repour_selected	refusal_needs	Pcb	core	active document	routing
 repour_selected	headless_refusal	headless_refusal	core	none	routing
-reset_board_origin	bridge	Pcb(Origin(ResetPicked))	core	active document	handler
+reset_board_origin	bridge	Pcb(Origin(ResetPicked))	core	active document,window	handler
 reset_board_origin	operand_handler	run_operands: named document	core	origin	handler
 reset_board_origin	in_window_rewrite	document_window	gui	window	routing
-reset_board_origin	refusal_needs	EditablePcb	core	active document	routing
+reset_board_origin	refusal_needs	EditablePcb	core	active document,window	routing
 reset_board_origin	headless_missing_operand	needs `document`	core	none	routing
-reset_layer_colors	bridge	Pcb(View(LayerColoursReset))	core	active document	handler
+reset_layer_colors	bridge	Pcb(View(LayerColoursReset))	core	active document,window	handler
 reset_layer_colors	operand_handler	run_operands: named document	core	origin	handler
 reset_layer_colors	in_window_rewrite	board_view_in_window|document_window	gui	window	routing
-reset_layer_colors	refusal_needs	EditablePcb	core	active document	routing
+reset_layer_colors	refusal_needs	EditablePcb	core	active document,window	routing
 reset_layer_colors	headless_missing_operand	needs `document`	core	none	routing
 reset_local_coordinates	headless_refusal	headless_refusal	gui	none	routing
-reset_schematic_designators	bridge	Annotate(OpenResetConfirm)	gui	none	handler
+reset_schematic_designators	bridge	Annotate(OpenResetConfirm)	gui	window	handler
 reset_schematic_designators	in_window_rewrite	document_window	gui	window	routing
 reset_schematic_designators	headless_refusal	headless_refusal	gui	none	routing
 reset_workspace_layout	bridge	DockLayout(Workspace(ResetActiveRequested))	gui	window,settings	handler
@@ -1639,32 +1643,32 @@ restore_workspace_snapshot	headless_refusal	headless_refusal	gui	none	routing
 revert	operand_handler	run_operands: named document	core	active document,window,in-progress edit,origin	handler
 revert	refusal_needs_operands	needs_operands_reason	gui	none	routing
 revert	headless_missing_operand	needs `document`	core	none	routing
-rotate_clockwise	bridge	Edit(RotateSelectedClockwise)	split	active document,selection,tool state,in-progress edit	handler
+rotate_clockwise	bridge	Edit(RotateSelectedClockwise)	split	active document,window,selection,tool state,in-progress edit	handler
 rotate_clockwise	in_window_rewrite	document_window	gui	window	routing
-rotate_clockwise	refusal_needs	Turn	split	active document,selection,tool state,in-progress edit	routing
-rotate_clockwise	disabled_still_runs_refusal	explains_refusal_in	split	active document,selection,tool state,in-progress edit	handler
+rotate_clockwise	refusal_needs	Turn	split	active document,window,selection,tool state,in-progress edit	routing
+rotate_clockwise	disabled_still_runs_refusal	explains_refusal_in	split	active document,window,selection,tool state,in-progress edit	handler
 rotate_clockwise	split_core_command	the core command after the router	core	active document,selection,tool state	declared
-rotate_counterclockwise	bridge	Edit(RotateSelectedCounterclockwise)	split	active document,selection,tool state,in-progress edit	handler
+rotate_counterclockwise	bridge	Edit(RotateSelectedCounterclockwise)	split	active document,window,selection,tool state,in-progress edit	handler
 rotate_counterclockwise	in_window_rewrite	document_window	gui	window	routing
-rotate_counterclockwise	refusal_needs	Turn	split	active document,selection,tool state,in-progress edit	routing
-rotate_counterclockwise	disabled_still_runs_refusal	explains_refusal_in	split	active document,selection,tool state,in-progress edit	handler
+rotate_counterclockwise	refusal_needs	Turn	split	active document,window,selection,tool state,in-progress edit	routing
+rotate_counterclockwise	disabled_still_runs_refusal	explains_refusal_in	split	active document,window,selection,tool state,in-progress edit	handler
 rotate_counterclockwise	split_core_command	the core command after the router	core	active document,selection,tool state	declared
-rotate_selection	active_bar	RotateSelection	split	active document,selection,tool state,in-progress edit	handler
+rotate_selection	active_bar	RotateSelection	split	active document,window,selection,tool state,in-progress edit	handler
 rotate_selection	in_window_rewrite	document_window	gui	window	routing
-rotate_selection	refusal_needs	Turn	split	active document,selection,tool state,in-progress edit	routing
-rotate_selection	disabled_still_runs_refusal	explains_refusal_in	split	active document,selection,tool state,in-progress edit	handler
+rotate_selection	refusal_needs	Turn	split	active document,window,selection,tool state,in-progress edit	routing
+rotate_selection	disabled_still_runs_refusal	explains_refusal_in	split	active document,window,selection,tool state,in-progress edit	handler
 rotate_selection	split_core_command	the core command after the router	core	active document,selection,tool state	declared
-rotate_selection_cw	active_bar	RotateSelectionCW	split	active document,selection,tool state,in-progress edit	handler
+rotate_selection_cw	active_bar	RotateSelectionCW	split	active document,window,selection,tool state,in-progress edit	handler
 rotate_selection_cw	in_window_rewrite	document_window	gui	window	routing
-rotate_selection_cw	refusal_needs	Turn	split	active document,selection,tool state,in-progress edit	routing
-rotate_selection_cw	disabled_still_runs_refusal	explains_refusal_in	split	active document,selection,tool state,in-progress edit	handler
+rotate_selection_cw	refusal_needs	Turn	split	active document,window,selection,tool state,in-progress edit	routing
+rotate_selection_cw	disabled_still_runs_refusal	explains_refusal_in	split	active document,window,selection,tool state,in-progress edit	handler
 rotate_selection_cw	split_core_command	the core command after the router	core	active document,selection,tool state	declared
 route_options	operand_handler	run_operands: named document	gui	tool state,pre-placement form,origin	handler
 route_options	refusal_needs_operands	needs_operands_reason	gui	none	routing
 route_options	headless_missing_operand	needs `document`	gui	none	routing
-rubber_stamp_copy	bridge	Edit(RubberStampCopy)	gui	active document	gate
+rubber_stamp_copy	bridge	Edit(RubberStampCopy)	gui	active document,window	gate
 rubber_stamp_copy	in_window_rewrite	document_window	gui	window	routing
-rubber_stamp_copy	refusal_needs	Schematic	gui	active document	routing
+rubber_stamp_copy	refusal_needs	Schematic	gui	active document,window	routing
 rubber_stamp_copy	headless_refusal	headless_refusal	gui	none	routing
 rules_add	operand_handler	run_operands: named document	core	origin,settings	handler
 rules_add	refusal_needs_operands	needs_operands_reason	gui	none	routing
@@ -1779,17 +1783,17 @@ select_gerber_object	headless_without_operands	run_operands	gui	none	handler
 select_node_or_connection_item	bridge	Selection(ConnectionItemAtCursorRequested)	gui	cursor,render cache	handler
 select_node_or_connection_item	in_window_rewrite	document_window	gui	window	routing
 select_node_or_connection_item	headless_refusal	headless_refusal	gui	none	routing
-send_drawings_backward	translator	Edit(ArrangeDrawings(Backward))	gui	active document,selection	handler
+send_drawings_backward	translator	Edit(ArrangeDrawings(Backward))	gui	active document,window,selection	handler
 send_drawings_backward	operand_handler	run_operands: named document	core	origin	handler
 send_drawings_backward	in_window_rewrite	document_window	gui	window	routing
-send_drawings_backward	refusal_needs	DrawingSelection	gui	active document,selection	routing
-send_drawings_to_back	translator	Edit(ArrangeDrawings(ToBack))	gui	active document,selection	handler
+send_drawings_backward	refusal_needs	DrawingSelection	gui	active document,window,selection	routing
+send_drawings_to_back	translator	Edit(ArrangeDrawings(ToBack))	gui	active document,window,selection	handler
 send_drawings_to_back	operand_handler	run_operands: named document	core	origin	handler
 send_drawings_to_back	in_window_rewrite	document_window	gui	window	routing
-send_drawings_to_back	refusal_needs	DrawingSelection	gui	active document,selection	routing
-send_to_back	active_bar	SendToBack	core	active document,selection	handler
+send_drawings_to_back	refusal_needs	DrawingSelection	gui	active document,window,selection	routing
+send_to_back	active_bar	SendToBack	core	active document,window,selection	handler
 send_to_back	in_window_rewrite	document_window	gui	window	routing
-send_to_back_of	active_bar	SendToBackOf	gui	selection	handler
+send_to_back_of	active_bar	SendToBackOf	gui	window,selection	handler
 send_to_back_of	in_window_rewrite	document_window	gui	window	routing
 send_to_back_of	headless_refusal	headless_refusal	gui	none	routing
 set_active_layer	operand_handler	run_operands: named document	gui	origin	handler
@@ -1797,19 +1801,19 @@ set_active_layer	refusal_needs	Pcb	gui	active document	routing
 set_active_layer	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_active_layer	headless_missing_operand	needs `layer`	gui	none	routing
 set_board_graphic	operand_handler	run_operands: named document	core	origin	handler
-set_board_graphic	refusal_needs	Pcb	core	active document	routing
+set_board_graphic	refusal_needs	Pcb	core	active document,window	routing
 set_board_graphic	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_board_graphic	headless_missing_operand	needs `document`	core	none	routing
-set_board_origin	bridge	Pcb(Origin(SetPicked))	gui	active document	gate
+set_board_origin	bridge	Pcb(Origin(SetPicked))	gui	active document,window	gate
 set_board_origin	in_window_rewrite	document_window	gui	window	routing
-set_board_origin	refusal_needs	EditablePcb	gui	active document	routing
+set_board_origin	refusal_needs	EditablePcb	gui	active document,window	routing
 set_board_origin	headless_refusal	headless_refusal	gui	none	routing
 set_board_panel	operand_handler	run_operands: named document	core	origin	handler
-set_board_panel	refusal_needs	Pcb	core	active document	routing
+set_board_panel	refusal_needs	Pcb	core	active document,window	routing
 set_board_panel	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_board_panel	headless_missing_operand	needs `document`	core	none	routing
 set_diff_pair_width	operand_handler	run_operands: named document	core	selection,origin	handler
-set_diff_pair_width	refusal_needs	Pcb	core	active document	routing
+set_diff_pair_width	refusal_needs	Pcb	core	active document,window	routing
 set_diff_pair_width	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_diff_pair_width	headless_missing_operand	needs `document`	core	none	routing
 set_dock_panel	operand_handler	run_operands: active-tab gate unless a document is named	gui	active document,window	handler
@@ -1817,22 +1821,22 @@ set_dock_panel	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_dock_panel	headless_missing_operand	needs `panel`	gui	none	routing
 set_dock_panel	agent_window_layout	run_agent_window_layout	gui	active document,window,origin	handler
 set_footprint_position	operand_handler	run_operands: named document	core	origin	handler
-set_footprint_position	refusal_needs	Pcb	core	active document	routing
+set_footprint_position	refusal_needs	Pcb	core	active document,window	routing
 set_footprint_position	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_footprint_position	headless_missing_operand	needs `document`	core	none	routing
 set_footprint_rotation	operand_handler	run_operands: named document	core	origin	handler
-set_footprint_rotation	refusal_needs	Pcb	core	active document	routing
+set_footprint_rotation	refusal_needs	Pcb	core	active document,window	routing
 set_footprint_rotation	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_footprint_rotation	headless_missing_operand	needs `document`	core	none	routing
 set_footprint_side	operand_handler	run_operands: named document	core	origin	handler
-set_footprint_side	refusal_needs	Pcb	core	active document	routing
+set_footprint_side	refusal_needs	Pcb	core	active document,window	routing
 set_footprint_side	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_footprint_side	headless_missing_operand	needs `document`	core	none	routing
 set_footprint_text	operand_handler	run_operands: named document	core	origin	handler
-set_footprint_text	refusal_needs	Pcb	core	active document	routing
+set_footprint_text	refusal_needs	Pcb	core	active document,window	routing
 set_footprint_text	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_footprint_text	headless_missing_operand	needs `document`	core	none	routing
-set_image	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,origin	handler
+set_image	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
 set_image	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_image	headless_missing_operand	needs `id`	core	none	routing
 set_job_gerber_apertures	operand_handler	run_operands: active-tab gate unless a document is named	core	none	handler
@@ -1860,15 +1864,15 @@ set_job_triggers	operand_handler	run_operands: active-tab gate unless a document
 set_job_triggers	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_job_triggers	headless_missing_operand	needs `profile`	core	none	routing
 set_layer_color	operand_handler	run_operands: named document	core	origin	handler
-set_layer_color	refusal_needs	EditablePcb	core	active document	routing
+set_layer_color	refusal_needs	EditablePcb	core	active document,window	routing
 set_layer_color	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_layer_color	headless_missing_operand	needs `layer`	core	none	routing
 set_layer_sizes	operand_handler	run_operands: named document	core	origin	handler
-set_layer_sizes	refusal_needs	Pcb	core	active document	routing
+set_layer_sizes	refusal_needs	Pcb	core	active document,window	routing
 set_layer_sizes	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_layer_sizes	headless_missing_operand	needs `document`	core	none	routing
 set_layer_stack	operand_handler	run_operands: named document	core	origin	handler
-set_layer_stack	refusal_needs	Pcb	core	active document	routing
+set_layer_stack	refusal_needs	Pcb	core	active document,window	routing
 set_layer_stack	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_layer_stack	headless_missing_operand	needs `document`	core	none	routing
 set_layer_tab_names	operand_handler	run_operands: active-tab gate unless a document is named	gui	active document,settings	handler
@@ -1880,7 +1884,7 @@ set_layer_visible	refusal_needs	Pcb	gui	active document	routing
 set_layer_visible	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_layer_visible	headless_missing_operand	needs `layer`	gui	none	routing
 set_length_group	operand_handler	run_operands: named document	core	origin	handler
-set_length_group	refusal_needs	Pcb	core	active document	routing
+set_length_group	refusal_needs	Pcb	core	active document,window	routing
 set_length_group	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_length_group	headless_missing_operand	needs `document`	core	none	routing
 set_library_document_options	operand_handler	run_operands: active-tab gate unless a document is named	gui	none	handler
@@ -1889,16 +1893,16 @@ set_library_document_options	headless_missing_operand	needs `library`	gui	none	r
 set_net_class_rules	operand_handler	run_operands: named document	core	origin	handler
 set_net_class_rules	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_net_class_rules	headless_missing_operand	needs `document`	core	none	routing
-set_net_tie	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,origin	handler
+set_net_tie	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
 set_net_tie	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_net_tie	headless_missing_operand	needs `id`	core	none	routing
-set_object_position	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,origin	handler
+set_object_position	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
 set_object_position	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_object_position	headless_missing_operand	needs `id`	core	none	routing
-set_object_rotation	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,origin	handler
+set_object_rotation	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
 set_object_rotation	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_object_rotation	headless_missing_operand	needs `id`	core	none	routing
-set_object_text	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,origin	handler
+set_object_text	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
 set_object_text	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_object_text	headless_missing_operand	needs `id`	core	none	routing
 set_object_transparency	operand_handler	run_operands: named document	gui	origin	handler
@@ -1910,60 +1914,60 @@ set_object_visible	refusal_needs	Pcb	gui	active document	routing
 set_object_visible	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_object_visible	headless_missing_operand	needs `kind`	gui	none	routing
 set_pad_shape	operand_handler	run_operands: named document	core	origin	handler
-set_pad_shape	refusal_needs	Pcb	core	active document	routing
+set_pad_shape	refusal_needs	Pcb	core	active document,window	routing
 set_pad_shape	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_pad_shape	headless_missing_operand	needs `document`	core	none	routing
 set_pad_teardrop	operand_handler	run_operands: named document	core	origin	handler
-set_pad_teardrop	refusal_needs	Pcb	core	active document	routing
+set_pad_teardrop	refusal_needs	Pcb	core	active document,window	routing
 set_pad_teardrop	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_pad_teardrop	headless_missing_operand	needs `document`	core	none	routing
 set_pad_thermal_relief	operand_handler	run_operands: named document	core	origin	handler
-set_pad_thermal_relief	refusal_needs	Pcb	core	active document	routing
+set_pad_thermal_relief	refusal_needs	Pcb	core	active document,window	routing
 set_pad_thermal_relief	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_pad_thermal_relief	headless_missing_operand	needs `document`	core	none	routing
 set_pour_corners	operand_handler	run_operands: named document	core	origin	handler
-set_pour_corners	refusal_needs	Pcb	core	active document	routing
+set_pour_corners	refusal_needs	Pcb	core	active document,window	routing
 set_pour_corners	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_pour_corners	headless_missing_operand	needs `document`	core	none	routing
 set_pour_fill	operand_handler	run_operands: named document	core	origin	handler
-set_pour_fill	refusal_needs	Pcb	core	active document	routing
+set_pour_fill	refusal_needs	Pcb	core	active document,window	routing
 set_pour_fill	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_pour_fill	headless_missing_operand	needs `document`	core	none	routing
 set_pour_properties	operand_handler	run_operands: named document	core	origin	handler
-set_pour_properties	refusal_needs	Pcb	core	active document	routing
+set_pour_properties	refusal_needs	Pcb	core	active document,window	routing
 set_pour_properties	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_pour_properties	headless_missing_operand	needs `document`	core	none	routing
 set_pour_thermal_relief	operand_handler	run_operands: named document	core	origin	handler
-set_pour_thermal_relief	refusal_needs	Pcb	core	active document	routing
+set_pour_thermal_relief	refusal_needs	Pcb	core	active document,window	routing
 set_pour_thermal_relief	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_pour_thermal_relief	headless_missing_operand	needs `document`	core	none	routing
 set_selection_filters	operand_handler	run_operands: active-tab gate unless a document is named	gui	none	handler
 set_selection_filters	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_selection_filters	headless_missing_operand	needs `kinds`	gui	none	routing
-set_sheet_symbol_size	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,origin	handler
+set_sheet_symbol_size	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
 set_sheet_symbol_size	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_sheet_symbol_size	headless_missing_operand	needs `id`	core	none	routing
-set_sheet_variable	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,origin	handler
+set_sheet_variable	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
 set_sheet_variable	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_sheet_variable	headless_missing_operand	needs `name`	core	none	routing
-set_symbol_parameter	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,origin	handler
+set_symbol_parameter	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
 set_symbol_parameter	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_symbol_parameter	headless_missing_operand	needs `id`	core	none	routing
 set_teardrop_rule	operand_handler	run_operands: named document	core	origin	handler
-set_teardrop_rule	refusal_needs	Pcb	core	active document	routing
+set_teardrop_rule	refusal_needs	Pcb	core	active document,window	routing
 set_teardrop_rule	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_teardrop_rule	headless_missing_operand	needs `document`	core	none	routing
-set_text_note_format	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,origin	handler
+set_text_note_format	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
 set_text_note_format	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_text_note_format	headless_missing_operand	needs `id`	core	none	routing
-set_text_note_frame	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,origin	handler
+set_text_note_frame	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
 set_text_note_frame	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_text_note_frame	headless_missing_operand	needs `id`	core	none	routing
-set_text_note_size	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,origin	handler
+set_text_note_size	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
 set_text_note_size	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_text_note_size	headless_missing_operand	needs `id`	core	none	routing
 set_via_span	operand_handler	run_operands: named document	core	origin	handler
-set_via_span	refusal_needs	Pcb	core	active document	routing
+set_via_span	refusal_needs	Pcb	core	active document,window	routing
 set_via_span	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_via_span	headless_missing_operand	needs `document`	core	none	routing
 sheet_navigation_back	bridge	Ui(NetNav(SheetBackRequested))	gui	window	handler
@@ -2014,15 +2018,15 @@ show_used_layers_only	operand_handler	run_operands: named document	gui	origin	ha
 show_used_layers_only	refusal_needs	Pcb	gui	active document	routing
 show_used_layers_only	refusal_needs_operands	needs_operands_reason	gui	none	routing
 show_used_layers_only	headless_missing_operand	needs `on`	gui	none	routing
-smart_paste	bridge	Edit(SmartPaste)	split	active document,selection,tool state,render cache,clipboard	handler
-smart_paste	operand_handler	run_operands: active-tab gate unless a document is named	split	active document,selection,tool state,clipboard,origin	handler
+smart_paste	bridge	Edit(SmartPaste)	split	active document,window,selection,tool state,render cache,clipboard	handler
+smart_paste	operand_handler	run_operands: active-tab gate unless a document is named	split	active document,window,selection,tool state,clipboard,origin	handler
 smart_paste	in_window_rewrite	document_window	gui	window	routing
-smart_paste	refusal_needs	PasteTarget	split	active document,selection,clipboard	routing
-smart_paste	disabled_still_runs_refusal	explains_refusal_in	split	active document,selection,tool state,render cache,clipboard	handler
+smart_paste	refusal_needs	PasteTarget	split	active document,window,selection,clipboard	routing
+smart_paste	disabled_still_runs_refusal	explains_refusal_in	split	active document,window,selection,tool state,render cache,clipboard	handler
 smart_paste	split_core_command	the core command after the router	core	active document,tool state,clipboard	declared
-snap_board_origin_to_corner	bridge	Pcb(Origin(SnapToCornerPicked))	core	active document,cursor	handler
+snap_board_origin_to_corner	bridge	Pcb(Origin(SnapToCornerPicked))	core	active document,window,cursor	handler
 snap_board_origin_to_corner	in_window_rewrite	document_window	gui	window	routing
-snap_board_origin_to_corner	refusal_needs	EditablePcb	core	active document	routing
+snap_board_origin_to_corner	refusal_needs	EditablePcb	core	active document,window	routing
 snap_board_origin_to_corner	headless_refusal	headless_refusal	core	none	routing
 split_pane_down	bridge	Window(Pane(SplitRequested { edge: Bottom, second_view: false }))	gui	window	gate
 split_pane_down	in_window_rewrite	document_window	gui	window	routing
@@ -2034,28 +2038,28 @@ split_pane_right	in_window_rewrite	document_window	gui	window	routing
 split_pane_right	refusal_needs	TileableWindows	gui	window	routing
 split_pane_right	headless_refusal	headless_refusal	gui	none	routing
 split_pane_right	agent_window_layout	run_agent_window_layout	gui	active document,window,origin	handler
-stitch_vias	bridge	Pcb(Tools(StitchRequested))	core	active document,selection,settings	handler
+stitch_vias	bridge	Pcb(Tools(StitchRequested))	core	active document,window,selection,settings	handler
 stitch_vias	operand_handler	run_operands: named document	core	origin,settings	handler
 stitch_vias	in_window_rewrite	document_window	gui	window	routing
-stitch_vias	refusal_needs	Pcb	core	active document	routing
+stitch_vias	refusal_needs	Pcb	core	active document,window	routing
 stitch_vias	headless_missing_operand	needs `document`	core	none	routing
 stop_output_job	operand_handler	run_operands: active-tab gate unless a document is named	gui	none	handler
 stop_output_job	refusal_needs_operands	needs_operands_reason	gui	none	routing
-swap_gates	translator	Pcb(PartSwap(Requested(Gates)))	gui	active document,selection	handler
+swap_gates	translator	Pcb(PartSwap(Requested(Gates)))	gui	active document,window,selection	handler
 swap_gates	operand_handler	run_operands: named document	core	origin	handler
 swap_gates	in_window_rewrite	document_window	gui	window	routing
-swap_gates	refusal_needs	PadPair	gui	active document,selection	routing
+swap_gates	refusal_needs	PadPair	gui	active document,window,selection	routing
 swap_gates	headless_missing_operand	needs `document`	core	none	routing
-swap_pins	translator	Pcb(PartSwap(Requested(Pins)))	gui	active document,selection	handler
+swap_pins	translator	Pcb(PartSwap(Requested(Pins)))	gui	active document,window,selection	handler
 swap_pins	operand_handler	run_operands: named document	core	origin	handler
 swap_pins	in_window_rewrite	document_window	gui	window	routing
-swap_pins	refusal_needs	PadPair	gui	active document,selection	routing
+swap_pins	refusal_needs	PadPair	gui	active document,window,selection	routing
 swap_pins	headless_missing_operand	needs `document`	core	none	routing
-swap_schematic_gates	translator	Edit(SheetSwap(GatesRequested))	gui	selection	handler
+swap_schematic_gates	translator	Edit(SheetSwap(GatesRequested))	gui	window,selection	handler
 swap_schematic_gates	operand_handler	run_operands: named document	core	origin	handler
 swap_schematic_gates	in_window_rewrite	document_window	gui	window	routing
 swap_schematic_gates	headless_missing_operand	needs `document`	core	none	routing
-swap_schematic_pins	translator	Edit(SheetSwap(PinsRequested))	gui	selection	handler
+swap_schematic_pins	translator	Edit(SheetSwap(PinsRequested))	gui	window,selection	handler
 swap_schematic_pins	operand_handler	run_operands: named document	core	origin	handler
 swap_schematic_pins	in_window_rewrite	document_window	gui	window	routing
 swap_schematic_pins	headless_missing_operand	needs `document`	core	none	routing
@@ -2063,19 +2067,19 @@ switch_segment_posture	bridge	Tool(CornerFlipRequested)	gui	tool state,in-progre
 switch_segment_posture	in_window_rewrite	document_window	gui	window	routing
 switch_segment_posture	headless_refusal	headless_refusal	gui	none	routing
 symbol_draw_bezier	operand_handler	run_operands: named document	core	tool state,origin	handler
-symbol_draw_bezier	refusal_needs	SymbolEditor	core	active document	routing
+symbol_draw_bezier	refusal_needs	SymbolEditor	core	active document,window	routing
 symbol_draw_bezier	refusal_needs_operands	needs_operands_reason	gui	none	routing
 symbol_draw_bezier	headless_missing_operand	needs `document`	core	none	routing
 symbol_draw_elliptical_arc	operand_handler	run_operands: named document	core	tool state,origin	handler
-symbol_draw_elliptical_arc	refusal_needs	SymbolEditor	core	active document	routing
+symbol_draw_elliptical_arc	refusal_needs	SymbolEditor	core	active document,window	routing
 symbol_draw_elliptical_arc	refusal_needs_operands	needs_operands_reason	gui	none	routing
 symbol_draw_elliptical_arc	headless_missing_operand	needs `document`	core	none	routing
 symbol_draw_pie	operand_handler	run_operands: named document	core	tool state,origin	handler
-symbol_draw_pie	refusal_needs	SymbolEditor	core	active document	routing
+symbol_draw_pie	refusal_needs	SymbolEditor	core	active document,window	routing
 symbol_draw_pie	refusal_needs_operands	needs_operands_reason	gui	none	routing
 symbol_draw_pie	headless_missing_operand	needs `document`	core	none	routing
 symbol_draw_round_rectangle	operand_handler	run_operands: named document	core	tool state,origin	handler
-symbol_draw_round_rectangle	refusal_needs	SymbolEditor	core	active document	routing
+symbol_draw_round_rectangle	refusal_needs	SymbolEditor	core	active document,window	routing
 symbol_draw_round_rectangle	refusal_needs_operands	needs_operands_reason	gui	none	routing
 symbol_draw_round_rectangle	headless_missing_operand	needs `document`	core	none	routing
 sync_pane_zoom	bridge	Window(Pane(SyncZoomRequested))	gui	window	gate
@@ -2083,13 +2087,13 @@ sync_pane_zoom	in_window_rewrite	document_window	gui	window	routing
 sync_pane_zoom	refusal_needs	Tiled	gui	window	routing
 sync_pane_zoom	headless_refusal	headless_refusal	gui	none	routing
 sync_pane_zoom	agent_window_layout	run_agent_window_layout	gui	active document,window,origin	handler
-sync_sheet_entries	bridge	Edit(SheetSync(Requested))	gui	active document	gate
-sync_sheet_entries	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,origin	handler
+sync_sheet_entries	bridge	Edit(SheetSync(Requested))	gui	active document,window	gate
+sync_sheet_entries	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
 sync_sheet_entries	in_window_rewrite	document_window	gui	window	routing
-sync_sheet_entries	refusal_needs	Schematic	gui	active document	routing
+sync_sheet_entries	refusal_needs	Schematic	gui	active document,window	routing
 sync_sheet_entries	headless_missing_operand	needs `symbol`	core	none	routing
-sync_sheet_pins	bridge	ContextMenu(Action(SyncSheetPins))	core	selection	handler
-sync_sheet_pins	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,origin	handler
+sync_sheet_pins	bridge	ContextMenu(Action(SyncSheetPins))	core	window,selection	handler
+sync_sheet_pins	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
 sync_sheet_pins	in_window_rewrite	document_window	gui	window	routing
 sync_sheet_pins	headless_missing_operand	needs `sheet`	core	none	routing
 tile_windows_grid	bridge	Window(TileRequested(Grid))	gui	window	gate
@@ -2142,7 +2146,7 @@ toggle_origin_marker	bridge	Pcb(View(OriginMarkerVisibilityToggled))	gui	active 
 toggle_origin_marker	in_window_rewrite	board_view_in_window|document_window	gui	window	routing
 toggle_origin_marker	refusal_needs	Pcb	gui	active document	routing
 toggle_origin_marker	headless_refusal	headless_refusal	gui	none	routing
-toggle_part_fit	bridge	ContextMenu(Action(ToggleSelectedPartsFit))	core	active document,selection	handler
+toggle_part_fit	bridge	ContextMenu(Action(ToggleSelectedPartsFit))	core	active document,window,selection	handler
 toggle_part_fit	in_window_rewrite	document_window	gui	window	routing
 toggle_part_fit	headless_refusal	headless_refusal	core	none	routing
 toggle_properties_panel	bridge	Overlay(PanelToggled(Properties))	gui	window	handler
@@ -2174,36 +2178,36 @@ toggle_visible_grid	headless_refusal	headless_refusal	gui	none	routing
 tool_select	active_bar	ToolSelect	gui	none	handler
 tool_select	in_window_rewrite	document_window	gui	window	routing
 tool_select	headless_refusal	headless_refusal	gui	none	routing
-tune_diff_pair	bridge	Pcb(Tune(DiffPairRequested))	core	active document,selection,settings	handler
+tune_diff_pair	bridge	Pcb(Tune(DiffPairRequested))	core	active document,window,selection,settings	handler
 tune_diff_pair	operand_handler	run_operands: named document	core	active document,selection,origin,settings	handler
 tune_diff_pair	in_window_rewrite	document_window	gui	window	routing
-tune_diff_pair	refusal_needs	Pcb	core	active document	routing
+tune_diff_pair	refusal_needs	Pcb	core	active document,window	routing
 tune_diff_pair	headless_missing_operand	needs `document`	core	none	routing
-tune_net_length	bridge	Pcb(Tune(NetLengthRequested))	core	active document,selection,settings	handler
+tune_net_length	bridge	Pcb(Tune(NetLengthRequested))	core	active document,window,selection,settings	handler
 tune_net_length	operand_handler	run_operands: named document	core	active document,selection,origin,settings	handler
 tune_net_length	in_window_rewrite	document_window	gui	window	routing
-tune_net_length	refusal_needs	Pcb	core	active document	routing
+tune_net_length	refusal_needs	Pcb	core	active document,window	routing
 tune_net_length	headless_missing_operand	needs `document`	core	none	routing
-undo	bridge	Edit(Undo)	core	active document	handler
+undo	bridge	Edit(Undo)	core	active document,window	handler
 undo	operand_handler	run_operands: named document	core	in-progress edit,origin	handler
 undo	undo_router_sheet_window	schematic|symbol|footprint|library_row|project|erc_rules|rules_tab	gui	active document,window	routing
 undo	undo_router_own_window	pcb|symbol|footprint|block_diagram|library_row|project|rules_tab|none	gui	active document,window	routing
 undo	undo_router_erc_dialog	Erc(RulesUndone)	gui	window	routing
 undo	in_window_rewrite	document_window	gui	window	routing
-undo	refusal_needs	Undo	core	active document	routing
+undo	refusal_needs	Undo	core	active document,window	routing
 undo	headless_missing_operand	needs `document`	core	none	routing
-undo_last_segment	bridge	Tool(LastSegmentUndoRequested)	gui	in-progress edit	gate
+undo_last_segment	bridge	Tool(LastSegmentUndoRequested)	gui	window,in-progress edit	gate
 undo_last_segment	in_window_rewrite	document_window	gui	window	routing
-undo_last_segment	refusal_needs	DrawInProgress	gui	in-progress edit	routing
+undo_last_segment	refusal_needs	DrawInProgress	gui	window,in-progress edit	routing
 undo_last_segment	headless_refusal	headless_refusal	gui	none	routing
-unfill_selected	bridge	Pcb(UnfillRequested)	core	active document,selection	handler
+unfill_selected	bridge	Pcb(UnfillRequested)	core	active document,window,selection	handler
 unfill_selected	in_window_rewrite	document_window	gui	window	routing
-unfill_selected	refusal_needs	Pcb	core	active document	routing
+unfill_selected	refusal_needs	Pcb	core	active document,window	routing
 unfill_selected	headless_refusal	headless_refusal	core	none	routing
-unlock_board_items	bridge	Pcb(LockRequested { locked: false })	core	active document,selection	handler
+unlock_board_items	bridge	Pcb(LockRequested { locked: false })	core	active document,window,selection	handler
 unlock_board_items	operand_handler	run_operands: named document	core	origin	handler
 unlock_board_items	in_window_rewrite	document_window	gui	window	routing
-unlock_board_items	refusal_needs	Pcb	core	active document	routing
+unlock_board_items	refusal_needs	Pcb	core	active document,window	routing
 unlock_board_items	headless_missing_operand	needs `document`	core	none	routing
 unselect_all	bridge	Selection(ClearAll)	gui	active document,selection	handler
 unselect_all	in_window_rewrite	document_window	gui	window	routing

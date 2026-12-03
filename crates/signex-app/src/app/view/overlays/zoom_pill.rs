@@ -15,8 +15,8 @@ use crate::canvas::zoom_pill::{PillMessages, PillText, pill_size, view_with as p
 use crate::menu_bar::MenuMessage;
 
 /// Gap between the pill and the canvas edges: one body line (12 px at the
-/// default size).
-const EDGE_GAP: f32 = TS.body;
+/// default size). The board's orientation tile keeps the same inset (#3474).
+pub(in crate::app::view) const EDGE_GAP: f32 = TS.body;
 
 /// Commands behind `-`, `+` and Fit, whose menu text and shortcut the hints name.
 const ZOOM_OUT_COMMAND: &str = "zoom_out_at_cursor";

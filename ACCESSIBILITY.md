@@ -14,8 +14,10 @@ listed in the [README](README.md).
 ## What works today
 
 - **Keyboard.** Commands have keyboard shortcuts, with selectable shortcut
-  profiles. `F1` (or **Help ▸ Keyboard Shortcuts**) lists every working
-  shortcut, and **Preferences ▸ Keyboard Shortcuts** lets you change them.
+  profiles. **Help ▸ Keyboard Shortcuts** lists every working shortcut in
+  every profile; in the default Signex Standard profile `F1` opens it too
+  (in Classic, `F1` zooms in). **Preferences ▸ Keyboard shortcuts** lets you
+  change them.
   Shortcuts follow the OS conventions (`⌘` on macOS).
 - **Interface scale.** **Preferences ▸ Appearance** scales the whole interface
   from 80 % to 200 %, on top of the operating system's display scale.

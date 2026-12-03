@@ -221,7 +221,11 @@ impl Signex {
         title: String,
         mut sheet: SchematicSheet,
     ) {
-        warn_if_read_only(&path, sheet.unknown.newer_minor_source.as_deref());
+        warn_if_read_only(
+            &self.ui_state.branding.product_name,
+            &path,
+            sheet.unknown.newer_minor_source.as_deref(),
+        );
         report_unrecognized_sheet_size(&path, &sheet.paper_size);
         // Pins touching a wire with no dot are reported, never fixed on open.
         super::pin_junction_repair::report_bare_pin_taps(&path, &sheet);
@@ -308,7 +312,11 @@ impl Signex {
     fn install_pcb_tab(&mut self, path: PathBuf, title: String, mut board: PcbBoard, front: bool) {
         report_unusable_zone_holes(&path, &board);
         let repaired = super::sheet_repairs::take_and_log_board(&path, &mut board);
-        warn_if_read_only(&path, board.unknown.newer_minor_source.as_deref());
+        warn_if_read_only(
+            &self.ui_state.branding.product_name,
+            &path,
+            board.unknown.newer_minor_source.as_deref(),
+        );
         if front {
             self.park_active_schematic_session();
         }
@@ -327,6 +335,13 @@ impl Signex {
         // autosave back and let `update` start the check, as for a sheet.
         self.document_state.autosave.begin_check(&path);
         self.document_state.recovery_check_due.push(path.clone());
+        let awaiting_fit = &mut self.interaction_state.boards_awaiting_fit;
+        if front {
+            awaiting_fit.remove(&path);
+        } else {
+            // It fits when its tab first shows (#3474).
+            awaiting_fit.insert(path.clone());
+        }
         let dirty_path = path;
         if front {
             self.document_state.active_tab = self.document_state.tabs.len() - 1;
@@ -380,7 +395,11 @@ impl Signex {
                 self.apply_loaded_schematic(None, true, false, false);
             }
         } else if is_pcb {
-            self.apply_loaded_pcb_document(false, false);
+            // A board opened behind fits when its tab first shows (#3474).
+            let first_show = active_path
+                .as_ref()
+                .is_some_and(|path| self.interaction_state.boards_awaiting_fit.remove(path));
+            self.apply_loaded_pcb_document(first_show, false);
         } else {
             self.apply_loaded_empty_document(false);
         }
@@ -604,10 +623,10 @@ pub(crate) fn report_unrecognized_sheet_size(path: &std::path::Path, paper_size:
 
 /// A document written by a newer Signex loads for viewing only: saving it
 /// would drop content this build cannot represent (the writer refuses).
-fn warn_if_read_only(path: &std::path::Path, newer_minor_source: Option<&str>) {
+fn warn_if_read_only(product_name: &str, path: &std::path::Path, newer_minor_source: Option<&str>) {
     if let Some(token) = newer_minor_source {
         crate::diagnostics::log_warning(format!(
-            "{} was written by a newer Signex ({token}); it is read-only in this build -- saving is refused",
+            "{} was written by a newer {product_name} ({token}); it is read-only in this build -- saving is refused",
             path.display()
         ));
     }
@@ -623,6 +642,10 @@ fn logged_active_install(install: super::state::SheetInstall) -> bool {
 #[cfg(test)]
 #[path = "load_seam_tests.rs"]
 mod load_seam_tests;
+
+#[cfg(test)]
+#[path = "board_first_fit_tests.rs"]
+mod board_first_fit_tests;
 
 #[cfg(test)]
 mod sheet_size_report_tests {

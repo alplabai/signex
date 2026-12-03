@@ -1188,8 +1188,8 @@ By default a placed part takes its reference letters from the library symbol
 (`U?`, `R?`). A project can instead follow a designator standard: right-click
 the project in the Projects panel and choose **Project Options...** (or press
 the gear on the project's card at the top of the panel), then pick a
-**Designator standard** (IEEE 315, DIN 40719-2, EN IEC 81346-2 or EN IEC
-81346-2 (full codes)). New parts then get the standard's letters for their
+**Designator standard** (IEEE 315, DIN 40719-2, IEC 81346-2 or IEC 81346-2
+(full); the standard is published as EN IEC 81346-2). New parts then get the standard's letters for their
 component class, for example a diode is `D` under IEEE 315 and `V` under DIN
 40719-2. Power ports and flags keep their `#` references, and a class the
 standard does not name (such as Generic, or a crystal under EN IEC 81346-2)
@@ -1368,7 +1368,8 @@ pins that connect nothing or two outputs wired together.
 1. Press `F8`. This runs the check on the project immediately.
    Alternatively choose **Project ▸ Electrical Rules Check**, which opens a
    dialog where you can set the severity of each rule and press **Run ERC**.
-2. The **ERC** panel opens with the results. At its top are the **Run ERC**
+2. The **ERC** panel opens with the results, as a tab beside **Messages**
+   in the bottom dock. At its top are the **Run ERC**
    button, with its key, and three count tiles for errors, warnings and info.
    Press a tile with findings to list only that severity; press it again to list all. A
    clean run shows "No problems found." with what it checked.

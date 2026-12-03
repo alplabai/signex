@@ -615,6 +615,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `lock_board_items` | Lock the selected tracks, vias, arcs, strings, dimensions, drawings and copper areas | modify | — | — |
 | `measure_board` | Measure on a board | search | — | — |
 | `new_pcb_document` | New PCB in the project | file | — | — |
+| `new_pcb_with_different_setup` | New PCB with different setup… | file | — | — |
 | `next_layer` | Make the next layer of the board active | view | `+`, `Shift++` | `+`, `Shift++` |
 | `next_signal_layer` | Make the next signal layer active | view | `*`, `Shift+*` | `*`, `Shift+*` |
 | `open_drc_panel` | Open the DRC results panel | pcb | — | — |

@@ -339,9 +339,9 @@ fn rotate_button<'a>(
         .style(crate::kit::button::ghost(tokens))
         .on_press(turned);
     crate::kit::tooltip::tooltip(
-        tokens,
         face.boxed(),
         t!(i18n, ids::PCB_VIEW_ROTATE_TOOLTIP),
+        tokens,
         signex_widgets::tooltip::Position::Top,
     )
 }

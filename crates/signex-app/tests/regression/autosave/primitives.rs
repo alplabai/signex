@@ -192,6 +192,55 @@ fn a_footprint_recovery_copy_carries_a_placed_pad() {
     );
 }
 
+/// #3400: the recovery copy holds a pad where the view holds it, when the
+/// view is ahead of the editor's file, as a solve leaves it until the next
+/// sync (#3341). The copy syncs into a copy of the file; the editor's own
+/// file stays behind.
+#[test]
+fn a_footprint_recovery_copy_carries_a_pad_the_file_has_not_caught_up_with() {
+    use signex_app::library::messages::FootprintEditorMsg;
+
+    let mut f = fixture(Kind::Footprint);
+    let task = f
+        .app
+        .update(Message::Library(LibraryMessage::PrimitiveEditorEvent {
+            path: f.doc.clone(),
+            msg: PrimitiveEdit::Footprint(FootprintEditorMsg::AddPad {
+                x_mm: 1.5,
+                y_mm: 0.0,
+            }),
+        }));
+    complete(&mut f.app, task);
+    let file_pad_x = |app: &Signex, doc: &Path| {
+        let editor = &app.document_state.footprint_editors[doc];
+        editor.draft.file.footprints[0].pads[0].position[0]
+    };
+    // The view moves the pad; the editor's file is not synced.
+    let editor = f
+        .app
+        .document_state
+        .footprint_editors
+        .get_mut(&f.doc)
+        .unwrap();
+    editor.draft.content.pads[0].position_mm = (4.0, 0.0);
+    assert_eq!(file_pad_x(&f.app, &f.doc), 1.5, "the file is behind");
+
+    tick(&mut f.app);
+
+    let copy = std::fs::read_to_string(sidecar_of(&f)).unwrap();
+    let copy = signex_library::FootprintFile::from_toml_str(&copy).unwrap();
+    assert_eq!(copy.footprints[0].pads.len(), 1);
+    assert_eq!(
+        copy.footprints[0].pads[0].position[0], 4.0,
+        "the copy has the view's pad"
+    );
+    assert_eq!(
+        file_pad_x(&f.app, &f.doc),
+        1.5,
+        "a recovery copy leaves the editor's file as it was"
+    );
+}
+
 #[test]
 fn a_clean_editor_gets_no_sidecar() {
     each_kind(|kind| {

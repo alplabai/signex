@@ -261,6 +261,33 @@ fn settings_are_not_taken_while_the_save_dialog_is_open() {
     assert_eq!(options(&app).grouping, changed, "editable again");
 }
 
+/// #3463: the Boards field keeps what is typed; only a whole number of at
+/// least 1 sets the boards Export prices for, and not while Export waits.
+#[test]
+fn the_boards_field_sets_the_boards_only_from_a_whole_number() {
+    let mut app = app_with_sheet();
+    assert_eq!(options(&app).boards, 1);
+    let typed = |app: &mut Signex, text: &str| {
+        let _ = app.update(Message::BomPreview(BomPreviewMsg::BoardsChanged(
+            text.into(),
+        )));
+    };
+    typed(&mut app, "100");
+    assert_eq!(options(&app).boards, 100);
+    for not_a_count in ["", "0", "-3", "2.5", "ten"] {
+        typed(&mut app, not_a_count);
+        assert_eq!(options(&app).boards, 100, "{not_a_count:?}");
+        let preview = app.document_view.bom_preview.as_ref().unwrap();
+        assert_eq!(preview.boards_text, not_a_count);
+    }
+    typed(&mut app, " 25 ");
+    assert_eq!(options(&app).boards, 25);
+
+    let _ = app.handle_bom_preview_export();
+    typed(&mut app, "7");
+    assert_eq!(options(&app).boards, 25, "the edit waits for the save");
+}
+
 /// The filter hides lines on screen only: the options Export writes from
 /// are unchanged, and a filter that matches nothing leaves the table whole.
 #[test]

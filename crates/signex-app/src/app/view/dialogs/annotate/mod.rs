@@ -144,7 +144,13 @@ impl Signex {
             on_press: message,
             icon: None,
         };
-        let reset = |mode| (!busy).then_some(Message::Annotate(AnnotateMsg::ResetPressed(mode)));
+        // A prefix typed and not applied (#3458) holds Accept and both resets
+        // back, so no run ignores what a field shows (the Run handler refuses
+        // too).
+        let pending = self.annotate_prefix_drafts_pending();
+        let reset = |mode| {
+            (!busy && !pending).then_some(Message::Annotate(AnnotateMsg::ResetPressed(mode)))
+        };
 
         let caption = if busy {
             t!(i18n, ids::DIALOG_ANNOTATE_RUNNING)
@@ -158,7 +164,7 @@ impl Signex {
         };
         let changes =
             crate::app::handlers::erc::change_count(&self.ui_state.annotate_preview.entries);
-        let accept = (changes > 0 && !loading && !busy).then_some(Message::Annotate(
+        let accept = (changes > 0 && !loading && !busy && !pending).then_some(Message::Annotate(
             AnnotateMsg::Run(signex_engine::AnnotateMode::Incremental),
         ));
         let accept_label = format!(

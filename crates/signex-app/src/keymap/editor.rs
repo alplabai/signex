@@ -547,18 +547,16 @@ impl KeymapEditorModel {
         let Some(wanted) = resolved_strokes(keys, self.platform) else {
             return false;
         };
-        self.profiles
-            .active_profile()
-            .bindings
-            .iter()
-            .any(|binding| {
-                binding.applies_on(self.platform)
-                    && binding.context == context
-                    && matches!(&binding.action, ShortcutBindingAction::Command(c) if c == command)
-                    && binding.triggers.iter().any(|trigger| {
-                        resolved_strokes(trigger, self.platform).as_ref() == Some(&wanted)
-                    })
-            })
+        let profile = self.profiles.active_profile();
+        profile.bindings.iter().enumerate().any(|(index, binding)| {
+            binding.applies_on(self.platform)
+                && binding.context == context
+                && matches!(&binding.action, ShortcutBindingAction::Command(c) if c == command)
+                && binding.triggers.iter().any(|trigger| {
+                    resolved_strokes(trigger, self.platform).as_ref() == Some(&wanted)
+                        && !is_shadowed_by_unbind(profile, index, trigger, self.platform)
+                })
+        })
     }
 
     /// The conflicts of the active profile `command` takes part in on `keys`

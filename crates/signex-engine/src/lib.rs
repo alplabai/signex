@@ -8,6 +8,7 @@ mod clipboard_harness;
 mod clipboard_text;
 mod curve_info;
 mod derived_ids;
+pub mod font_uses;
 mod notice;
 pub use notice::{BarePin, EngineNotice, NoticeMark, RefusedPinDot};
 mod history;
@@ -27,8 +28,8 @@ mod project_general;
 mod provenance;
 pub use provenance::{
     AppliedStep, ObjectChanges, ObjectRef, Stamped, StampedStep, StepMark, StepOrigin,
-    StepProvenance, StepStamp, applied_steps, diff_by_key, field_changes, latest_revision,
-    stamp_history_after, step_mark,
+    StepProvenance, StepStamp, applied_steps, applied_steps_in, diff_by_key, field_changes,
+    latest_revision, stamp_history_after, step_mark,
 };
 mod selection;
 mod selection_payload;
@@ -69,6 +70,8 @@ mod annotation_blocks_tests;
 mod annotation_drawing_tests;
 #[cfg(test)]
 mod annotation_placements_tests;
+#[cfg(test)]
+mod annotation_sheet_prefix_tests;
 #[cfg(test)]
 mod annotation_tests;
 #[cfg(test)]
@@ -938,6 +941,7 @@ impl Engine {
             | Command::SetSheetFrame { .. }
             | Command::SetSheetColor { .. }
             | Command::SetPageOrigin { .. }
+            | Command::SetPageFormat { .. }
             | Command::SetTitleBlockField { .. }
             | Command::SetSheetVariable { .. }
             | Command::SetDocumentFontFamily { .. }
@@ -1101,7 +1105,7 @@ mod tests {
 
     fn read_only_sheet() -> SchematicSheet {
         let mut sheet = test_sheet();
-        sheet.unknown.newer_minor_source = Some("snxsch/1.10".into());
+        sheet.unknown.newer_minor_source = Some("snxsch/1.99".into());
         sheet
     }
 

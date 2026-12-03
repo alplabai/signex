@@ -431,6 +431,34 @@ fn the_numbering_scheme_is_one_step_and_keeps_an_unreadable_section() {
     assert!(!history.can_undo());
 }
 
+/// #3458: a sheet prefix is one General step; a refused prefix, or one over
+/// an unreadable section, records nothing and keeps what was there.
+#[test]
+fn a_sheet_prefix_is_one_step_and_never_replaces_an_unreadable_section() {
+    let mut data = project();
+    let mut history = ProjectGeneralHistory::default();
+    let set = |prefix: &str| ProjectSectionCommand::SetAnnotateSheetPrefix {
+        sheet: "a.snxsch".into(),
+        prefix: prefix.into(),
+    };
+    assert_eq!(apply(&mut history, &mut data, set("pwr")), Ok(true));
+    assert_eq!(data.sheet_prefix("a.snxsch").as_deref(), Some("PWR"));
+    assert_eq!(apply(&mut history, &mut data, set("PWR_")), Ok(false));
+    assert_eq!(apply(&mut history, &mut data, set("P W")), Ok(false));
+    assert_eq!(data.sheet_prefix("a.snxsch").as_deref(), Some("PWR"));
+    assert!(history.undo(&mut data));
+    assert_eq!(data.sheet_prefix("a.snxsch"), None);
+    assert!(data.annotation.is_none());
+
+    let text = br#"{"name":"P","dir":"","schematic_root":null,"pcb_file":null,"annotation":{"numbering":"per_sheet_start"}}"#;
+    let mut data =
+        signex_types::project::parse_project_bytes(Path::new("P.snxprj"), text, |_| false).unwrap();
+    let mut history = ProjectGeneralHistory::default();
+    assert_eq!(apply(&mut history, &mut data, set("PWR")), Ok(false));
+    assert!(data.has_unreadable_annotation());
+    assert!(!history.can_undo());
+}
+
 /// #2943: a rails edit is one undo step, a refused one records nothing, and
 /// the undo puts the stored rails back.
 #[test]

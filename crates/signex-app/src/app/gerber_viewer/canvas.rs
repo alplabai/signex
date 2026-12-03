@@ -134,6 +134,8 @@ pub struct BoardView<'a> {
     pub dash: [f32; 2],
     /// The words Measure prints on the board.
     pub notes: Notes,
+    /// The words Compare prints on the board.
+    pub compare_notes: compare::Notes,
 }
 
 /// A press on the board: where, with which button, the camera then, and
@@ -183,7 +185,7 @@ impl BoardView<'_> {
             for layer in self.open.draw_order() {
                 self.draw_layer(frame, &fit, layer);
             }
-            compare::draw(self.open, frame, &fit, self.slop, self.accent, self.dash);
+            compare::draw(self.open, frame, &fit, self.slop, self.dash);
             self.draw_selection(frame, &fit);
         }
     }
@@ -336,6 +338,13 @@ impl canvas::Program<GerberViewerMsg> for BoardView<'_> {
         if let Some(fit) = self.fit(size, self.open.camera) {
             let style = self.dimension_style();
             measure::paint(&mut dimensions, &fit, self.open, &self.notes, style);
+            compare::labels(
+                self.open,
+                &mut dimensions,
+                &fit,
+                &self.compare_notes,
+                self.slop,
+            );
         }
         vec![board, dimensions.into_geometry()]
     }

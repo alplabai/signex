@@ -23,3 +23,24 @@ mod scrub;
 mod session;
 
 pub use run::{RunReport, run};
+
+// The API a downstream binary builds its own attached runner from (see
+// `docs/BUILDING_ON_SIGNEX_APP.md`). The modules stay private; only these
+// items are public.
+
+/// A run attached to a running Signex, under a client name the caller picks.
+pub use attach::Attached;
+/// Authorizes each edit of an `apply_edits` call as a command of its own.
+pub use edits::authorize_edits;
+/// The files the `document` operands of a command name, each confined.
+pub use edits::named_document_paths;
+/// A project's folder and the roots a run may name paths in.
+pub use roots::folder_and_roots;
+/// A `changed` list without the files outside the allowed folders.
+pub use scrub::scrub_changed;
+/// An answer without what names a file outside the allowed folders, judged by
+/// the command's declared path keys.
+pub use scrub::scrub_command;
+/// [`scrub_command`] for an answer whose command is not known: every row's
+/// path keys together.
+pub use scrub::scrub_data;

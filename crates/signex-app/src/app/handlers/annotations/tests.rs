@@ -3,7 +3,7 @@ use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::{CaseFold, LoadedProject};
 use crate::panels::annotations::{NotebookFile, PartIndex, PartPlace, Reference};
 use crate::schematic_runtime::notebook_badges::BadgeMark;
-use signex_notebook::BadgeTone;
+use signex_notebook::{AnnotationKind, BadgeTone};
 use signex_types::project::{ProjectData, SheetEntry};
 use signex_types::schematic::{Point, SchematicSheet, SelectedItem, SelectedKind, Symbol};
 
@@ -113,12 +113,12 @@ pub(super) fn notebook(text: &str, parts: Option<PartIndex>) -> NotebookScan {
     }
 }
 
-fn badges_of(list: &[(&str, BadgeTone, u32)]) -> Arc<NotebookBadges> {
+/// One flag of `kind` on each listed part.
+fn badges_of(list: &[(&str, AnnotationKind, BadgeTone, u32)]) -> Arc<NotebookBadges> {
     let mut badges = NotebookBadges::default();
-    for &(part, tone, count) in list {
-        badges
-            .parts
-            .insert(part.to_string(), BadgeMark { tone, count });
+    for &(part, kind, tone, count) in list {
+        let flag = BadgeMark { kind, tone, count };
+        badges.parts.insert(part.to_string(), vec![flag]);
     }
     Arc::new(badges)
 }
@@ -184,12 +184,22 @@ fn a_scan_puts_its_badges_on_the_sheets_and_repaints_them() {
         },
     );
     assert_eq!(
-        app.ui_state.annotations.badge_marks.parts.get("U3"),
-        Some(&BadgeMark {
-            tone: BadgeTone::OpenIssue,
-            count: 2
-        }),
-        "one badge, coloured by the worst status (mockup row 197)"
+        (app.ui_state.annotations.badge_marks.parts.get("U3")).map(Vec::as_slice),
+        Some(
+            &[
+                BadgeMark {
+                    kind: AnnotationKind::Issue,
+                    tone: BadgeTone::OpenIssue,
+                    count: 1
+                },
+                BadgeMark {
+                    kind: AnnotationKind::Decision,
+                    tone: BadgeTone::Notes,
+                    count: 1
+                },
+            ][..]
+        ),
+        "one flag per kind, each with its own status (Caner, 2026-12-02)"
     );
     assert_eq!(app.ui_state.annotations.badges.len(), 1);
     assert!(
@@ -201,7 +211,8 @@ fn a_scan_puts_its_badges_on_the_sheets_and_repaints_them() {
 #[test]
 fn the_badges_show_only_on_the_sheets_of_the_scanned_project() {
     let (mut app, path, id) = app_with_u3();
-    app.ui_state.annotations.badge_marks = badges_of(&[("U3", BadgeTone::OpenIssue, 2)]);
+    app.ui_state.annotations.badge_marks =
+        badges_of(&[("U3", AnnotationKind::Issue, BadgeTone::OpenIssue, 2)]);
     let shown = app.notebook_badge_view(Some(path.as_path()));
     assert!(shown.has_badges(), "the scanned project's sheet");
     assert!(
@@ -225,7 +236,8 @@ fn the_badges_show_only_on_the_sheets_of_the_scanned_project() {
 #[test]
 fn the_badges_hide_while_switched_off() {
     let (mut app, path, _id) = app_with_u3();
-    app.ui_state.annotations.badge_marks = badges_of(&[("U3", BadgeTone::Notes, 1)]);
+    app.ui_state.annotations.badge_marks =
+        badges_of(&[("U3", AnnotationKind::Note, BadgeTone::Notes, 1)]);
     assert!(!app.ui_state.annotations.badges_hidden, "on by default");
     app.ui_state.annotations.badges_hidden = true;
     assert!(
@@ -238,7 +250,8 @@ fn the_badges_hide_while_switched_off() {
 #[test]
 fn no_project_in_view_drops_the_badges() {
     let (mut app, _path, _id) = app_with_u3();
-    app.ui_state.annotations.badge_marks = badges_of(&[("U3", BadgeTone::Notes, 1)]);
+    app.ui_state.annotations.badge_marks =
+        badges_of(&[("U3", AnnotationKind::Note, BadgeTone::Notes, 1)]);
     let _ = app.start_annotations_scan(None);
     assert!(app.ui_state.annotations.badge_marks.is_empty());
     assert!(app.ui_state.annotations.badges.is_empty());

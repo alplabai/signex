@@ -112,6 +112,9 @@ fn the_form_draws_its_fields_preview_and_failed_lines() {
             "Insert field",
             "Fields",
             "Qty",
+            // #3463: the field list and the hint write fields in braces.
+            "{Qty}",
+            "fields in braces · + − × ÷ and round()",
             "Add column",
             "\u{2014}",
         ] {

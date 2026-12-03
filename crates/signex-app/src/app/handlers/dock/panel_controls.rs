@@ -277,7 +277,33 @@ impl Signex {
                 crate::diagnostics::MessageLink::RepairPinJunctions(path) => {
                     self.repair_pin_junctions_at(path);
                 }
+                // The row sends its actions (`MissingFontActed`); the bare
+                // link reads as Show texts.
+                crate::diagnostics::MessageLink::MissingFont { document, family } => {
+                    self.show_font_texts(document, family);
+                }
             },
+            crate::panels::PanelMsg::MissingFontActed {
+                document,
+                family,
+                action,
+            } => follow = self.act_on_missing_font(document, family, action),
+            crate::panels::PanelMsg::ProjectFontAddRequested => {
+                let document = self.document_state.active_path.clone();
+                follow = self.pick_project_font_for(document.as_deref());
+            }
+            crate::panels::PanelMsg::ProjectFontAddInstalledRequested { family } => {
+                let document = self.document_state.active_path.clone();
+                follow = self.add_installed_font_for(document.as_deref(), family);
+            }
+            crate::panels::PanelMsg::InstalledFontPickerRequested => {
+                let document = self.document_state.active_path.clone();
+                follow = self.pick_installed_font_for(document.as_deref());
+            }
+            crate::panels::PanelMsg::ProjectFontsManageRequested => {
+                let document = self.document_state.active_path.clone();
+                follow = self.open_project_fonts_for(document.as_deref());
+            }
             // A Properties action button runs its catalog command.
             crate::panels::PanelMsg::CommandButtonPressed(command) => {
                 if let Ok(id) = crate::keymap::AppCommandId::new(*command) {
@@ -428,6 +454,15 @@ impl Signex {
             crate::panels::PanelMsg::SetPrePlacementFont(font) => {
                 if let Some(pp) = &mut self.document_view.panel_ctx.pre_placement {
                     pp.font = font.clone();
+                }
+                // The ghost shows the family the click will store (#3482).
+                let family = self.document_state.placed_font_family_from_form(font);
+                let canvas = self.interaction_state.active_canvas_mut();
+                if let Some(g) = &mut canvas.ghost_label {
+                    g.font_family = family.clone();
+                }
+                if let Some(g) = &mut canvas.ghost_text {
+                    g.font_family = family;
                 }
             }
             crate::panels::PanelMsg::SetPrePlacementFontSize(pt) => {
@@ -660,7 +695,13 @@ impl Signex {
                 }
             }
             crate::panels::PanelMsg::SetPageFormatMode(mode) => {
+                // Stored in the sheet, so it is saved and undoes (#3482).
                 self.document_view.panel_ctx.page_format_mode = *mode;
+                self.apply_engine_command(
+                    signex_engine::Command::SetPageFormat { format: *mode },
+                    false,
+                    false,
+                );
                 self.apply_page_dimensions_to_canvas();
             }
             crate::panels::PanelMsg::SetPaperSize(size) => {

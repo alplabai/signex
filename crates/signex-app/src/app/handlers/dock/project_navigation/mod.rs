@@ -402,6 +402,9 @@ impl Signex {
             ProjectTreeAction::AddNewPcb(_) => {
                 return self.pcb_sync_from_tree(&tree_path, true);
             }
+            ProjectTreeAction::AddNewPcbWithDifferentSetup(_) => {
+                return self.new_pcb_dialog_from_tree(&tree_path);
+            }
             ProjectTreeAction::AddNewDesignNotebook(_) => {
                 return self.open_design_notebook_at(&tree_path);
             }

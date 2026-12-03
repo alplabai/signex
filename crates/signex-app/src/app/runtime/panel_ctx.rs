@@ -673,7 +673,6 @@ impl Signex {
         let has_tab_form = pre_placement.is_some();
         let color_hex_draft = (self.document_view.panel_ctx.color_hex_draft.clone())
             .filter(|draft| draft.key.is_shown_for(selected_uuid, has_tab_form));
-        let page_format_mode = self.document_view.panel_ctx.page_format_mode;
         let erc_diagnostics = self.build_erc_diagnostic_entries();
         let erc_waivers = self.erc_waiver_entries();
         let erc_violation_waivers = self.erc_violation_waiver_entries();
@@ -835,7 +834,9 @@ impl Signex {
             custom_filter_presets: self.interaction_state.custom_filter_presets.clone(),
             active_custom_filter_tab: self.interaction_state.active_custom_filter_tab,
             footprint_filter_presets: self.interaction_state.footprint_filter_presets.clone(),
-            page_format_mode,
+            page_format_mode: active_schematic_snapshot
+                .map(|snapshot| snapshot.page.format)
+                .unwrap_or_default(),
             sheet_frame: active_schematic_snapshot
                 .map(|snapshot| snapshot.frame)
                 .unwrap_or_default(),

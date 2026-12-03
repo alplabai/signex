@@ -661,6 +661,8 @@ define_ids! {
     LIBRARY_CHANGE_COMPONENT_PIN_NO_NET = "library-change-component-pin-no-net";
     LIBRARY_CHANGE_COMPONENT_PIN_UNNAMED_NET = "library-change-component-pin-unnamed-net";
     LIBRARY_CHANGE_COMPONENT_NET_DROPPED = "library-change-component-net-dropped";
+    LIBRARY_CHANGE_COMPONENT_NET_DROPPED_TIP = "library-change-component-net-dropped-tip";
+    LIBRARY_CHANGE_COMPONENT_NET_DROPPED_TIP_UNNAMED = "library-change-component-net-dropped-tip-unnamed";
     LIBRARY_CHANGE_COMPONENT_PIN_COUNTS = "library-change-component-pin-counts";
     LIBRARY_CHANGE_COMPONENT_PIN_RESET = "library-change-component-pin-reset";
     LIBRARY_CHANGE_COMPONENT_PIN_HELP = "library-change-component-pin-help";

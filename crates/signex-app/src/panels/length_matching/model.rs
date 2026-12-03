@@ -1,8 +1,8 @@
 //! What the Length Matching tab and panel show (mockup row 107): the
 //! board's groups with each member's length against the group's band, and
 //! the views' own state: the filter, the folded groups, the group picked
-//! for editing, the member picked in it and the typed text. Nothing here
-//! edits the board.
+//! for editing, the member picked in it, the typed text, a member being
+//! dragged and the Delete group confirm. Nothing here edits the board.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -25,6 +25,18 @@ pub struct LengthMemberRow {
     pub pair: Option<String>,
 }
 
+impl LengthMemberRow {
+    /// How far past the band edge an out-of-band member is, in mm: what
+    /// it must lose (over) or gain (short) to come into the band.
+    pub fn excess_mm(&self, tolerance_mm: f64) -> Option<f64> {
+        if !self.status.is_out_of_band() {
+            return None;
+        }
+        self.delta_mm
+            .map(|delta| delta.abs() - tolerance_mm.max(0.0))
+    }
+}
+
 /// One group with its members, in member order.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LengthGroupRow {
@@ -36,6 +48,9 @@ pub struct LengthGroupRow {
     pub tolerance_mm: f64,
     pub topology: LengthTopology,
     pub members: Vec<LengthMemberRow>,
+    /// The project's rule text has a rule called [`Self::rule`]: Delete
+    /// group can take it too.
+    pub has_rule: bool,
 }
 
 impl LengthGroupRow {
@@ -45,6 +60,12 @@ impl LengthGroupRow {
             .iter()
             .filter(|m| m.status.is_out_of_band())
             .count()
+    }
+
+    /// The band's low and high ends, in mm.
+    pub fn band_mm(&self) -> (f64, f64) {
+        let tolerance = self.tolerance_mm.max(0.0);
+        (self.target_mm - tolerance, self.target_mm + tolerance)
     }
 }
 
@@ -57,6 +78,9 @@ pub struct LengthMatchingFacts {
     pub groups: Vec<LengthGroupRow>,
     /// The board's net names, sorted: what Add net offers.
     pub nets: Vec<String>,
+    /// The nets of a route being drawn on this board: their rows carry a
+    /// "routing" pill.
+    pub routing: Vec<String>,
 }
 
 impl LengthMatchingFacts {
@@ -71,6 +95,11 @@ impl LengthMatchingFacts {
     pub fn group(&self, uuid: Uuid) -> Option<&LengthGroupRow> {
         self.groups.iter().find(|g| g.uuid == uuid)
     }
+
+    /// Whether `net` is being routed on this board.
+    pub fn is_routing(&self, net: &str) -> bool {
+        self.routing.iter().any(|n| n == net)
+    }
 }
 
 /// Which groups the views list.
@@ -80,15 +109,30 @@ pub enum LengthFilter {
     All,
     /// Only groups with a member out of band.
     OutOfBand,
+    /// One group, picked in the dock panel's filter.
+    Group(Uuid),
 }
 
 impl LengthFilter {
+    /// The tab's All | Out of band segments.
     pub const ALL: [LengthFilter; 2] = [LengthFilter::All, LengthFilter::OutOfBand];
 
-    pub fn message(self) -> MessageId {
+    /// The tab's segment label; a single group has none (it reads its
+    /// name).
+    pub fn message(self) -> Option<MessageId> {
         match self {
-            LengthFilter::All => ids::LENGTH_MATCHING_FILTER_ALL,
-            LengthFilter::OutOfBand => ids::LENGTH_MATCHING_FILTER_OUT,
+            LengthFilter::All => Some(ids::LENGTH_MATCHING_FILTER_ALL),
+            LengthFilter::OutOfBand => Some(ids::LENGTH_MATCHING_FILTER_OUT),
+            LengthFilter::Group(_) => None,
+        }
+    }
+
+    /// The dock panel's wording: "All groups", "Out of band only".
+    pub fn panel_message(self) -> Option<MessageId> {
+        match self {
+            LengthFilter::All => Some(ids::LENGTH_MATCHING_PANEL_FILTER_ALL),
+            LengthFilter::OutOfBand => Some(ids::LENGTH_MATCHING_PANEL_FILTER_OUT),
+            LengthFilter::Group(_) => None,
         }
     }
 
@@ -97,6 +141,7 @@ impl LengthFilter {
         match self {
             LengthFilter::All => true,
             LengthFilter::OutOfBand => group.out_of_band() > 0,
+            LengthFilter::Group(uuid) => group.uuid == uuid,
         }
     }
 }
@@ -132,6 +177,21 @@ pub fn topology_message(topology: LengthTopology) -> MessageId {
     }
 }
 
+/// A member being dragged to another group by its grip.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MemberDrag {
+    pub from: Uuid,
+    pub net: String,
+}
+
+/// Delete group was pressed: the confirm is up for `group`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DeleteAsk {
+    pub group: Uuid,
+    /// "Also delete rule …" is ticked.
+    pub also_rule: bool,
+}
+
 /// An event of the tab or the panel.
 #[derive(Debug, Clone, PartialEq)]
 pub enum LengthMatchingMsg {
@@ -144,11 +204,19 @@ pub enum LengthMatchingMsg {
     GroupToggled(Uuid),
     /// A tab group's header: edit it.
     GroupPicked(Uuid),
+    /// A member row: pick it and highlight its net on the board.
     MemberClicked {
         group: Uuid,
         net: String,
     },
     FieldTyped {
+        field: LengthField,
+        text: String,
+    },
+    /// Typed in a group header's rule box (Target or Tolerance): the group
+    /// is picked and the text kept for Enter.
+    RuleTyped {
+        group: Uuid,
         field: LengthField,
         text: String,
     },
@@ -159,6 +227,23 @@ pub enum LengthMatchingMsg {
         group: Uuid,
         topology: LengthTopology,
     },
+    /// A group header's "Open in Rules": its rule in the Rules manager,
+    /// High Speed.
+    RulesOpened(Uuid),
+    /// An out-of-band callout's "Show on board": the board tab, the net
+    /// highlighted.
+    MemberShown {
+        net: String,
+    },
+    /// A member's grip pressed: it is being dragged.
+    MemberDragged {
+        group: Uuid,
+        net: String,
+    },
+    /// The dragged member let go over `group`: it moves there.
+    MemberDropped(Uuid),
+    /// The dragged member let go anywhere else.
+    DragEnded,
     NetAdded {
         group: Uuid,
         net: String,
@@ -168,6 +253,12 @@ pub enum LengthMatchingMsg {
         net: String,
     },
     GroupAdded,
+    /// Delete group: the confirm opens.
+    GroupDeleteAsked(Uuid),
+    /// The confirm's "Also delete rule …".
+    DeleteRuleToggled(bool),
+    GroupDeleteCancelled,
+    /// The confirm's Delete group: the group goes, and its rule when ticked.
     GroupDeleted(Uuid),
 }
 
@@ -184,6 +275,10 @@ pub struct LengthMatchingUi {
     /// The member picked in the current group, by net name.
     pub selected: Option<String>,
     pub drafts: BTreeMap<LengthField, String>,
+    /// The member being dragged by its grip.
+    pub dragging: Option<MemberDrag>,
+    /// The Delete group confirm, while it is up.
+    pub deleting: Option<DeleteAsk>,
 }
 
 impl LengthMatchingUi {
@@ -225,10 +320,36 @@ impl LengthMatchingUi {
             M::FieldTyped { field, text } => {
                 self.drafts.insert(*field, text.clone());
             }
-            M::GroupDeleted(group) if self.current == Some(*group) => {
-                self.current = None;
-                self.selected = None;
-                self.drafts.retain(|field, _| !field.is_group_field());
+            M::RuleTyped { group, field, text } => {
+                self.pick(*group);
+                self.drafts.insert(*field, text.clone());
+            }
+            M::MemberDragged { group, net } => {
+                self.dragging = Some(MemberDrag {
+                    from: *group,
+                    net: net.clone(),
+                });
+            }
+            M::MemberDropped(_) | M::DragEnded => self.dragging = None,
+            M::GroupDeleteAsked(group) => {
+                self.deleting = Some(DeleteAsk {
+                    group: *group,
+                    also_rule: false,
+                });
+            }
+            M::DeleteRuleToggled(on) => {
+                if let Some(ask) = &mut self.deleting {
+                    ask.also_rule = *on;
+                }
+            }
+            M::GroupDeleteCancelled => self.deleting = None,
+            M::GroupDeleted(group) => {
+                self.deleting = None;
+                if self.current == Some(*group) {
+                    self.current = None;
+                    self.selected = None;
+                    self.drafts.retain(|field, _| !field.is_group_field());
+                }
             }
             M::MemberRemoved { net, .. } if self.selected.as_ref() == Some(net) => {
                 self.selected = None;
@@ -237,10 +358,11 @@ impl LengthMatchingUi {
             | M::PanelShown
             | M::FieldSubmitted(_)
             | M::TopologyPicked { .. }
+            | M::RulesOpened(_)
+            | M::MemberShown { .. }
             | M::NetAdded { .. }
             | M::MemberRemoved { .. }
-            | M::GroupAdded
-            | M::GroupDeleted(_) => {}
+            | M::GroupAdded => {}
         }
     }
 

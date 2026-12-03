@@ -17,6 +17,7 @@ pub(super) const SEARCH: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "find_items",
+        path_keys: super::path_keys::FIND_ITEMS,
         category: "search",
         label: command_ids::CMD_FIND_ITEMS,
         menu_label: None,

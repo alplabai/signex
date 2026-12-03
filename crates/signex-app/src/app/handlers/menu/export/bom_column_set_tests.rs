@@ -360,22 +360,59 @@ fn column_set_edits_wait_while_an_export_is_pending() {
     assert!(p.column_set.form.is_some(), "the form stays open");
 }
 
+/// #3463 (mockup row 218): Insert field adds the field in braces.
 #[test]
 fn an_inserted_field_lands_at_the_end_of_the_expression() {
-    assert_eq!(super::computed_form::with_field("", "Qty"), "= Qty");
+    assert_eq!(super::computed_form::with_field("", "Qty"), "= {Qty}");
     assert_eq!(
         super::computed_form::with_field("= Power *", "Qty"),
-        "= Power * Qty"
+        "= Power * {Qty}"
+    );
+    assert_eq!(
+        super::computed_form::with_field("= 2 *", "Unit Cost"),
+        "= 2 * {Unit Cost}"
     );
     let mut app = app_with_dialog(Some("5V"));
     send(&mut app, BomColumnSetMsg::AddFormOpened);
     send(&mut app, BomColumnSetMsg::FieldListToggled);
     send(&mut app, BomColumnSetMsg::FieldInserted("Qty".into()));
     let form = preview(&app).column_set.form.as_ref().unwrap();
-    assert_eq!(form.expression, "= Qty");
+    assert_eq!(form.expression, "= {Qty}");
     assert!(!form.fields_open);
     assert_eq!(
         form.preview.first.as_ref().map(|(_, cell)| cell.clone()),
         Some(ComputedCell::Value { text: "2".into() })
     );
+}
+
+/// #3463: a column typed with fields in braces is stored as typed and gives
+/// the cell the bare names give, and a template saved with bare names
+/// before braces still loads and evaluates.
+#[test]
+fn braced_and_bare_expressions_give_the_same_cells() {
+    let mut app = app_with_dialog(Some("5V"));
+    type_column(&mut app, "Braced", "{VCC}^2 / {Value}");
+    send(&mut app, BomColumnSetMsg::FormSubmitted);
+    let braced = ComputedColumn::new("Braced", "= {VCC}^2 / {Value}").unwrap();
+    assert_eq!(preview(&app).column_set.computed, vec![braced]);
+
+    let text = "format = \"snxbomt/1\"\n\n[[columns]]\nname = \"Power\"\n\
+                expression = \"= VCC^2 / Value\"\n";
+    send(
+        &mut app,
+        BomColumnSetMsg::TemplateRead(Some((PathBuf::from("/t/bare.snxbomt"), Ok(text.into())))),
+    );
+    assert_eq!(preview(&app).column_set.computed, vec![power()]);
+    let power_cell = ComputedCell::Value {
+        text: "2.5mW".into(),
+    };
+    assert_eq!(
+        preview(&app).table.rows[0].computed.get("Power"),
+        Some(&power_cell)
+    );
+
+    type_column(&mut app, "Braced", "= {VCC}^2 / {Value}");
+    send(&mut app, BomColumnSetMsg::FormSubmitted);
+    let p = preview(&app);
+    assert_eq!(p.table.rows[0].computed.get("Braced"), Some(&power_cell));
 }

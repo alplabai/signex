@@ -11,8 +11,8 @@ use iced::Task;
 use signex_app::app::{EditMsg, FileMsg, Message, Signex, TabInfo, TabKind};
 use signex_app::dock::DockMessage;
 use signex_app::panels::{
-    PageOrigin, PanelMsg, PaperEdge, SchematicSheetColor, SheetColor, SheetFrameEdit,
-    TitleBlockField,
+    PageFormatMode, PageOrigin, PanelMsg, PaperEdge, SchematicSheetColor, SheetColor,
+    SheetFrameEdit, TitleBlockField,
 };
 use signex_app::persist::{DocumentSaves, DocumentSink};
 use signex_types::format::SnxSchematic;
@@ -199,6 +199,28 @@ fn the_page_origin_is_saved() {
     let sheet =
         change_save_reopen(|app| panel(app, PanelMsg::SetPageOrigin(PageOrigin::UpperLeft)));
     assert_eq!(sheet.page.origin, PageOrigin::UpperLeft);
+}
+
+/// #3482: the Format mode is stored in the sheet, so it survives a save and
+/// reopen, and Page Options shows the mode of the sheet it is on.
+#[test]
+fn the_page_format_mode_is_saved_and_shown_per_sheet() {
+    let custom = PageFormatMode::Custom;
+    let sheet = change_save_reopen(|app| panel(app, PanelMsg::SetPageFormatMode(custom)));
+    assert_eq!(sheet.page.format, custom);
+
+    // A sheet opened with the mode shows it, and undo goes back to Standard.
+    let (mut app, path, _r) = clean_app();
+    panel(&mut app, PanelMsg::SetPageFormatMode(custom));
+    assert_eq!(app.document_view.panel_ctx.page_format_mode, custom);
+    let _ = app.update(Message::Edit(EditMsg::Undo));
+    let doc = app.document_state.engines[&path].document();
+    assert_eq!(doc.page.format, PageFormatMode::Standard);
+    assert_eq!(
+        app.document_view.panel_ctx.page_format_mode,
+        PageFormatMode::Standard,
+        "the panel reads the sheet, not a mode of its own"
+    );
 }
 
 #[test]

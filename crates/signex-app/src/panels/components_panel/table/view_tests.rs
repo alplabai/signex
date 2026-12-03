@@ -229,6 +229,25 @@ fn a_missing_stock_library_is_named_over_the_table() {
     }
 }
 
+/// #3473: the stock notice keeps a section gap above the group bar instead
+/// of sitting on it.
+#[test]
+fn the_stock_notice_keeps_a_gap_above_the_group_bar() {
+    let mut state = parts();
+    state.stock_expected = true;
+    state.stock_library_root = Some(std::path::PathBuf::from("Stock.snxlib"));
+    let tokens = theme_tokens(ThemeId::GraphiteLight);
+    let i18n = I18n::en_us();
+    let texts = lay_out_texts(table_block(&state, thumb_look(), &tokens, &i18n), DOCK);
+    let notice = find(&texts, STOCK_MISSING).bounds;
+    let group = find(&texts, "+ Group").bounds;
+    let gap = group.y - (notice.y + notice.height);
+    assert!(
+        gap >= super::view::NOTICE_GAP,
+        "gap {gap}: {notice:?} {group:?}"
+    );
+}
+
 /// With the stock library mounted, or still mounting, no notice shows.
 #[test]
 fn a_mounted_or_mounting_stock_library_shows_no_notice() {

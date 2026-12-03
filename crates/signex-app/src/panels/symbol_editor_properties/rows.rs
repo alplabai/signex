@@ -11,7 +11,7 @@ use signex_i18n::{I18n, Localized};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::property_illustration::{FieldId, IllustrationHover, IllustrationMsg};
-use signex_widgets::{Label, button, checkbox, raw, text, text_input, tooltip};
+use signex_widgets::{Label, button, checkbox, raw, text, text_input};
 
 use super::super::section_header::{SectionHeader, section_header};
 use super::super::{
@@ -19,7 +19,7 @@ use super::super::{
     numeric_input,
 };
 use crate::library::editor::symbol::SymbolPropsMsg;
-use crate::styles::tokens::{hover_overlay, resolve};
+use crate::styles::tokens::resolve;
 use crate::styles::{HAIRLINE, PillTone, Spacing, TypeScale, pill, ti};
 
 pub(super) const TS: TypeScale = TypeScale::DEFAULT;
@@ -502,13 +502,7 @@ impl<'f> Form<'f> {
 
     /// `content` with `tip` shown under it on hover.
     pub fn tip<'a>(&self, content: Element<'a, PanelMsg>, tip: Localized) -> Element<'a, PanelMsg> {
-        let hint = container(text(tip).size(TS.caption).color(self.look.ink))
-            .padding([SP.xs, SP.m])
-            .style(signex_widgets::active_bar_dropdown::tooltip_style(
-                hover_overlay(self.tokens),
-                self.look.line,
-            ));
-        tooltip(content, hint, Position::Bottom).gap(SP.xs).boxed()
+        crate::kit::tooltip::tooltip(content, tip, self.tokens, Position::Bottom)
     }
 
     /// The Symbol / Pins tab bar: underlined tabs, an optional count after a

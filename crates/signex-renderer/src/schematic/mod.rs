@@ -128,6 +128,10 @@ pub struct SchematicSnapshot {
     pub junctions: Vec<JunctionInput>,
     pub arcs: Vec<ArcInput>,
     pub polygons: Vec<PolygonInput>,
+    /// Polygons drawn over the wires (`Scene::top_polygons`): a directive's
+    /// paper-filled Tag pill or Glyph-only square covers the wire it sits on
+    /// (#3397).
+    pub top_polygons: Vec<PolygonInput>,
     /// Sheet drawings, already lowered to scene primitives, in file paint
     /// order (#1579).
     pub drawings: Vec<OrderedItem>,
@@ -150,6 +154,8 @@ pub mod halo;
 pub use halo::OverlayHaloInput;
 pub mod annotation_flags;
 pub use annotation_flags::{AnnotationFlagInput, AnnotationFlagMetrics};
+pub mod annotation_glyphs;
+pub use annotation_glyphs::{FlagGlyph, FlagGlyphInput};
 
 /// Schematic renderer: builds a GPU `Scene` from a [`SchematicSnapshot`].
 pub struct SchematicRenderer;
@@ -349,6 +355,7 @@ mod tests {
             junctions: Vec::new(),
             arcs: Vec::new(),
             polygons: Vec::new(),
+            top_polygons: Vec::new(),
             labels: Vec::new(),
             pin_texts: Vec::new(),
             reference_value_texts: Vec::new(),
@@ -382,6 +389,7 @@ mod tests {
             }],
             arcs: vec![make_arc(1.2, 0.0, 1.5707964)],
             polygons: vec![make_polygon()],
+            top_polygons: Vec::new(),
             labels: vec![make_text("R1", 0.0)],
             pin_texts: Vec::new(),
             reference_value_texts: Vec::new(),
@@ -490,6 +498,7 @@ mod tests {
                 make_arc(0.01, 0.0, 1.5707964),
             ],
             polygons: Vec::new(),
+            top_polygons: Vec::new(),
             labels: Vec::new(),
             pin_texts: Vec::new(),
             reference_value_texts: Vec::new(),
@@ -520,6 +529,7 @@ mod tests {
             junctions: Vec::new(),
             arcs: Vec::new(),
             polygons: vec![make_polygon()],
+            top_polygons: Vec::new(),
             labels: vec![make_text("VIN", -std::f32::consts::FRAC_PI_2)],
             pin_texts: Vec::new(),
             reference_value_texts: Vec::new(),
@@ -559,6 +569,7 @@ mod tests {
             junctions: Vec::new(),
             arcs: Vec::new(),
             polygons: Vec::new(),
+            top_polygons: Vec::new(),
             labels: vec![make_text("NET_A", 0.0)],
             pin_texts: vec![make_text("PA0", 0.0)],
             reference_value_texts: vec![make_text("R3", 0.0), make_text("10k", 0.0)],
@@ -598,6 +609,7 @@ mod tests {
             junctions: Vec::new(),
             arcs: Vec::new(),
             polygons: Vec::new(),
+            top_polygons: Vec::new(),
             labels: vec![centered],
             pin_texts: vec![right_bottom],
             reference_value_texts: Vec::new(),
@@ -628,6 +640,7 @@ mod tests {
             junctions: Vec::new(),
             arcs: Vec::new(),
             polygons: Vec::new(),
+            top_polygons: Vec::new(),
             labels: Vec::new(),
             pin_texts: Vec::new(),
             reference_value_texts: Vec::new(),
@@ -681,6 +694,7 @@ mod tests {
             junctions: Vec::new(),
             arcs: Vec::new(),
             polygons: Vec::new(),
+            top_polygons: Vec::new(),
             drawings: Vec::new(),
             drawings_front: Vec::new(),
             labels: Vec::new(),
@@ -729,6 +743,7 @@ mod tests {
             junctions: Vec::new(),
             arcs: Vec::new(),
             polygons: Vec::new(),
+            top_polygons: Vec::new(),
             labels: Vec::new(),
             pin_texts: Vec::new(),
             reference_value_texts: Vec::new(),
@@ -774,6 +789,7 @@ mod tests {
             junctions: Vec::new(),
             arcs: Vec::new(),
             polygons: Vec::new(),
+            top_polygons: Vec::new(),
             labels: Vec::new(),
             pin_texts: Vec::new(),
             reference_value_texts: Vec::new(),
@@ -798,5 +814,23 @@ mod tests {
         assert_eq!(scene.lines[0].color, [0.12, 0.34, 0.56, 1.0]);
         assert_eq!(scene.erc_marker_lines.len(), 1);
         assert_eq!(scene.erc_marker_lines[0].color, [0.91, 0.11, 0.21, 1.0]);
+    }
+
+    /// #3397: a top polygon lands in the bucket drawn after the wires, a
+    /// plain polygon stays in the one drawn before them.
+    #[test]
+    fn top_polygons_go_to_the_bucket_drawn_over_the_wires() {
+        let mut top = make_polygon();
+        top.fill_color = [1.0, 1.0, 1.0, 1.0];
+        let snapshot = SchematicSnapshot {
+            polygons: vec![make_polygon()],
+            top_polygons: vec![top],
+            ..empty_snapshot()
+        };
+        let mut scene = Scene::default();
+        build_scene_with_default_theme(&snapshot, DirtyFlags::POLYGONS, &mut scene);
+        assert_eq!(scene.polygons.len(), 1);
+        assert_eq!(scene.top_polygons.len(), 1);
+        assert_eq!(scene.top_polygons[0].fill_color, [1.0, 1.0, 1.0, 1.0]);
     }
 }

@@ -109,3 +109,42 @@ fn texts_are_rendered_in_the_language_and_no_mark_is_no_layer() {
     assert_eq!(layer.inputs[0].kind, MarkKind::Badge(label.render(&*i18n)));
     assert_eq!(MarkLayer::of(std::iter::empty(), &i18n, &tokens), None);
 }
+
+/// #3401: the stand-in font mark is a dashed outline in the warning ink
+/// around its object, and a ring on a point, like an outline.
+#[test]
+fn a_dashed_outline_is_placed_like_an_outline() {
+    let id = Uuid::from_u128(2);
+    let object = [input(
+        MarkAnchor::Object(id),
+        MarkKind::DashedOutline,
+        MarkTone::Warning,
+    )];
+    let object_box = |found: Uuid| (found == id).then_some([1.0, 2.0, 3.0, 4.0]);
+    let placed = place(&object, object_box, camera((0.0, 0.0), 10.0), &ink());
+    let warn = to_iced(&theme_tokens(ThemeId::GraphiteDark).warning);
+    assert_eq!(
+        placed,
+        vec![ScreenMark::DashedOutline {
+            rect: Rectangle::new(Point::new(6.0, 16.0), Size::new(28.0, 28.0)),
+            ink: warn,
+        }]
+    );
+
+    let point = [input(
+        MarkAnchor::Point {
+            x_mm: 1.0,
+            y_mm: 1.0,
+        },
+        MarkKind::DashedOutline,
+        MarkTone::Warning,
+    )];
+    let placed = place(&point, |_| None, camera((0.0, 0.0), 10.0), &ink());
+    assert_eq!(
+        placed,
+        vec![ScreenMark::Ring {
+            at: Point::new(10.0, 10.0),
+            ink: warn,
+        }]
+    );
+}

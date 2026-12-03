@@ -10,6 +10,9 @@ define_ids! {
     ANNOTATIONS_KIND_MEASUREMENT = "annotations-kind-measurement";
     ANNOTATIONS_KIND_ISSUE = "annotations-kind-issue";
     ANNOTATIONS_KIND_DECISION = "annotations-kind-decision";
+    ANNOTATIONS_KIND_BUG = "annotations-kind-bug";
+    ANNOTATIONS_KIND_HAZARD = "annotations-kind-hazard";
+    ANNOTATIONS_KIND_WARNING = "annotations-kind-warning";
     ANNOTATIONS_PART_ANY = "annotations-part-any";
     ANNOTATIONS_STATUS_ANY = "annotations-status-any";
     ANNOTATIONS_DATE_ANY = "annotations-date-any";
@@ -25,6 +28,8 @@ define_ids! {
     ANNOTATIONS_STATUS_DONE = "annotations-status-done";
     ANNOTATIONS_STATUS_CURRENT = "annotations-status-current";
     ANNOTATIONS_STATUS_STALE = "annotations-status-stale";
+    ANNOTATIONS_STATUS_FIXED = "annotations-status-fixed";
+    ANNOTATIONS_STATUS_MITIGATED = "annotations-status-mitigated";
     ANNOTATIONS_FILE_COUNT = "annotations-file-count";
     ANNOTATIONS_JUMP_TO_SCHEMATIC = "annotations-jump-to-schematic";
     ANNOTATIONS_JUMP_TO = "annotations-jump-to";
@@ -66,6 +71,9 @@ define_ids! {
     ANNOTATIONS_FIELD_SUPERSEDES = "annotations-field-supersedes";
     ANNOTATIONS_FIELD_SUPERSEDED_BY = "annotations-field-superseded-by";
     ANNOTATIONS_FIELD_CHOSEN = "annotations-field-chosen";
+    ANNOTATIONS_FIELD_RISK = "annotations-field-risk";
+    ANNOTATIONS_FIELD_MITIGATION = "annotations-field-mitigation";
+    ANNOTATIONS_FIELD_RULE = "annotations-field-rule";
     ANNOTATIONS_FIELD_INSTRUMENT = "annotations-field-instrument";
     ANNOTATIONS_FIELD_CONDITIONS = "annotations-field-conditions";
     ANNOTATIONS_FIELD_OPERATOR = "annotations-field-operator";

@@ -3,7 +3,7 @@
 //! a footprint switch, the Footprint Library delete, Project Save As, Save
 //! All on quit, the courtyard and solve warnings, sketch mode's Discard, and
 //! the agent's pad commands. Driven through the messages the GUI sends;
-//! only `footprint_test_support`'s read helpers name where the pads and the
+//! only `footprint_fixture_tests`'s read helpers name where the pads and the
 //! solve live.
 
 use std::path::Path;
@@ -16,21 +16,17 @@ use signex_sketch::entity::{Entity, EntityKind};
 use signex_sketch::id::{ConstraintId, SketchEntityId};
 use signex_sketch::plane::{Plane, PlaneId, PlaneKind};
 
-use super::footprint_pad::EditorPad;
-use super::footprint_test_support::{
-    courtyard_box, drag, editor, file_pad_positions, has_last_good_solve, has_solve, on_disk,
-    open_footprint, open_in, pad_centre, pad_corner_pct, pad_count, pad_position, pad_shape_param,
-    point_at, redo, save, send, send_before_the_solve_lands, sketch_pad_footprint, solve_owed,
-    undo, warning_count,
+use super::footprint_fixture_tests::{
+    courtyard_box, drag, editor, empty_file, file_pad_positions, has_last_good_solve, has_solve,
+    on_disk, open_footprint, pad_centre, pad_corner_pct, pad_count, pad_position, pad_shape_param,
+    pinned_empty_file, point_at, project_with_a_footprint, redo, save, save_project_as, send,
+    send_before_the_solve_lands, sketch_pad_footprint, solve_owed, undo, warning_count,
 };
+use super::footprint_pad::EditorPad;
 use crate::app::path_ops::settle;
 use crate::app::{Message, Signex};
 use crate::library::editor::footprint::EditorMode;
 use crate::library::messages::FootprintEditorMsg;
-
-fn empty_file() -> FootprintFile {
-    FootprintFile::from_footprint(Footprint::empty("F"))
-}
 
 fn place_pad(app: &mut Signex, path: &Path, x_mm: f64) {
     send(app, path, FootprintEditorMsg::AddPad { x_mm, y_mm: 0.0 });
@@ -114,55 +110,19 @@ fn a_library_delete_below_the_active_footprint_settles_through_its_undo_step_and
 /// in it; the original file and its unsaved state stay as they were.
 #[test]
 fn project_save_as_copies_a_placed_pad_and_leaves_the_original_unsaved() {
-    use crate::app::new_project::TargetStatus;
-    use crate::app::project_save_as::SaveProjectAsMsg;
-
     let tmp = tempfile::tempdir().expect("tempdir");
-    let dir = tmp.path().join("ProjectA");
-    std::fs::create_dir_all(dir.join("libs")).expect("libs");
-    std::fs::write(dir.join("libs/L.snxlib"), b"library manifest").expect("manifest");
-    let path = dir.join("libs/f.snxfpt");
-    let original = empty_file().to_toml_string().expect("encode");
-    std::fs::write(&path, &original).expect("write");
-    let mut app =
-        crate::app::handlers::menu::export::tests::app_workspace(&dir.to_string_lossy(), &[]);
-    app.document_state.projects[0]
-        .data
-        .libraries
-        .push(signex_types::project::LibraryEntry {
-            path: "libs/L.snxlib".into(),
-            kind: signex_types::project::LibraryEntryKind::ProjectLocal,
-            library_id: None,
-            unknown: Default::default(),
-        });
-    open_in(&mut app, &path);
+    let (mut app, path) = project_with_a_footprint(tmp.path());
+    let original = std::fs::read_to_string(&path).expect("original");
+    assert_eq!(
+        original,
+        pinned_empty_file().to_toml_string().expect("encode"),
+        "the fixture wrote an empty file"
+    );
     place_pad(&mut app, &path, 2.5);
     let out = tmp.path().join("out");
     std::fs::create_dir(&out).expect("out");
-    let id = app.document_state.projects[0].id;
 
-    settle(
-        &mut app,
-        Message::from(SaveProjectAsMsg::Requested { project: Some(id) }),
-    );
-    settle(
-        &mut app,
-        Message::from(SaveProjectAsMsg::LocationEdited(out.display().to_string())),
-    );
-    let generation = app
-        .ui_state
-        .save_project_as
-        .as_deref()
-        .expect("dialog")
-        .generation;
-    settle(
-        &mut app,
-        Message::from(SaveProjectAsMsg::TargetChecked {
-            generation,
-            status: TargetStatus::Clear,
-        }),
-    );
-    settle(&mut app, Message::from(SaveProjectAsMsg::SubmitRequested));
+    save_project_as(&mut app, &out);
 
     let copy = on_disk(&out.join("ProjectA copy/libs/f.snxfpt"));
     assert_eq!(copy.footprints[0].pads.len(), 1, "the copy has the pad");
@@ -326,7 +286,7 @@ const AFTER_REJECTION: (bool, bool) = (true, false);
 /// Sketch mode's Discard changes gives back the pads sketch mode found,
 /// in the view and in the file, after a drag moved a pad's centre. The view
 /// comes back through the rebuild that leaving sketch mode runs, so the
-/// `state.pads = pads` in `restore_entry` is not what this sees. Refs #3342.
+/// `content.pads = pads` in `restore_entry` is not what this sees. Refs #3342.
 #[test]
 fn discarding_sketch_changes_gives_back_the_pads_sketch_mode_found() {
     let dir = tempfile::tempdir().expect("tempdir");

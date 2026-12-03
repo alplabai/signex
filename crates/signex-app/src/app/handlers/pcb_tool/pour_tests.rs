@@ -329,3 +329,42 @@ fn the_area_panel_switches_thermal_relief_and_sets_spoke_and_gap_one_step_each()
     undo(&mut app);
     assert!(!board_of(&app, &path).zones[0].thermal_relief);
 }
+
+/// #2959: `repour_all` answers with the pours' fills and also reports the undo
+/// group of the repour step; undoing that group unfills the pour again.
+#[test]
+fn repour_all_reports_its_group_and_undo_takes_the_repour_back() {
+    use crate::app::command::{AgentGatePassed, CommandRequest, RequestSurface};
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    app.ui_state.first_run_tour_open = false;
+    app.document_state.projects[0].data.pcb_file = Some("board.snxpcb".into());
+    draw_pour(&mut app);
+    click(&mut app, 5.0, 3.0);
+    run(&mut app, "unfill_selected");
+    assert!(board_of(&app, &path).zones[0].is_unfilled_pour());
+
+    let command = AppCommandId::new("repour_all").unwrap();
+    let document = format!("document={}", path.display());
+    let args = CommandArgs::parse_operands(&command, &[&document]).expect("operands parse");
+    let agent = RequestSurface::Agent(AgentGatePassed::after_gate());
+    let (outcome, _task) = app.run_command_request(agent, CommandRequest::new(command, args));
+
+    assert!(
+        matches!(
+            outcome,
+            crate::app::command::RequestOutcome::Answered { .. }
+        ),
+        "{outcome:?}"
+    );
+    let group = outcome.undo_group().expect("the repour lands in a group");
+    assert!(
+        !board_of(&app, &path).zones[0].unfilled,
+        "the pour is filled"
+    );
+    assert!(app.step_board_undo_group(group, true));
+    assert!(
+        board_of(&app, &path).zones[0].is_unfilled_pour(),
+        "one undo of the group took the repour back"
+    );
+}

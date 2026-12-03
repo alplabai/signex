@@ -179,7 +179,8 @@ fn the_query_reads_its_filters() {
     assert_eq!(id.as_deref(), Some("CALC-2.1"));
     assert_eq!(query.filter.part.as_deref(), Some("U3"));
     let hidden = &query.filter.hidden_kinds;
-    assert_eq!(hidden.len(), 4, "every kind but issue");
+    // Eight kinds since Bug, Hazard and Warning (#3398).
+    assert_eq!(hidden.len(), 7, "every kind but issue");
     assert!(!hidden.contains(&signex_notebook::AnnotationKind::Issue));
     let none = annotation_query(&args(&[document.as_str()])).expect("a query");
     assert_eq!(none, AnnotationQuery::default(), "no filter, none set");

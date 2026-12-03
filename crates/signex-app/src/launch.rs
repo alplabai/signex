@@ -5,6 +5,7 @@
 use std::cell::Cell;
 
 use crate::app::Signex;
+pub use crate::branding::Branding;
 use crate::extension::{Extension, ExtensionHost};
 use crate::fonts::bundled;
 use crate::startup_args::StartupAction;
@@ -14,15 +15,23 @@ use crate::{diagnostics, fonts, gpu_backend, pan_zoom_bench, startup_args};
 /// passes none. Returns when the last window closes; exits the process
 /// (status 2) on a refused launch, an invalid extension set included.
 pub fn run(extensions: Vec<Box<dyn Extension>>) -> iced::Result {
+    run_with(Branding::default(), extensions)
+}
+
+/// [`run`] for a binary with its own names (#2958): `branding` names the
+/// product in every user-visible string and the binary in `--help`,
+/// `--version` and the stderr prefix.
+pub fn run_with(branding: Branding, extensions: Vec<Box<dyn Extension>>) -> iced::Result {
+    let binary = branding.binary_name.clone();
     // `--version` / `--help` must answer before logging, fonts, iced or
     // wgpu are touched, so they work on a machine with no display or GPU.
     let startup_paths = match startup_args::startup_action_from_env() {
         StartupAction::PrintVersion => {
-            println!("{}", startup_args::version_text());
+            println!("{}", startup_args::version_text(&binary));
             return Ok(());
         }
         StartupAction::PrintHelp => {
-            println!("{}", startup_args::help_text());
+            println!("{}", startup_args::help_text(&binary));
             return Ok(());
         }
         // File associations launch `signex <path>...` (#317). Read once;
@@ -30,7 +39,7 @@ pub fn run(extensions: Vec<Box<dyn Extension>>) -> iced::Result {
         StartupAction::Launch(paths) => paths,
         // A relative path with no readable working directory (#2619).
         StartupAction::Refused(why) => {
-            eprintln!("[signex] {why}");
+            eprintln!("[{binary}] {why}");
             std::process::exit(2);
         }
     };
@@ -44,20 +53,20 @@ pub fn run(extensions: Vec<Box<dyn Extension>>) -> iced::Result {
         Some(Ok(config)) if config.board.is_file() => Some(config),
         Some(Ok(config)) => {
             eprintln!(
-                "[signex] {}: no such board file: {}",
+                "[{binary}] {}: no such board file: {}",
                 pan_zoom_bench::ENV_BOARD,
                 config.board.display()
             );
             std::process::exit(2);
         }
         Some(Err(error)) => {
-            eprintln!("[signex] {error}");
+            eprintln!("[{binary}] {error}");
             std::process::exit(2);
         }
     };
 
-    if let Err(error) = diagnostics::init_logging() {
-        eprintln!("[signex] failed to initialize logging: {error:#}");
+    if let Err(error) = diagnostics::init_logging_as(&branding.product_name) {
+        eprintln!("[{binary}] failed to initialize logging: {error:#}");
     }
 
     // Installed after logging (so a preference read logs) and before any
@@ -72,7 +81,7 @@ pub fn run(extensions: Vec<Box<dyn Extension>>) -> iced::Result {
             Cell::new(Some(host))
         }
         Err(error) => {
-            eprintln!("[signex] {error}");
+            eprintln!("[{binary}] {error}");
             std::process::exit(2);
         }
     };
@@ -91,7 +100,10 @@ pub fn run(extensions: Vec<Box<dyn Extension>>) -> iced::Result {
             let host = extensions
                 .take()
                 .expect("the extensions are installed into the first boot only");
-            (app.with_extensions(host), task)
+            (
+                app.with_branding(branding.clone()).with_extensions(host),
+                task,
+            )
         },
         Signex::update,
         Signex::view,

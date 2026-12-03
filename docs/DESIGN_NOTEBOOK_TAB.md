@@ -28,7 +28,7 @@ preview, then the status footer.
 
 **Toolbar.** Source | Split | Preview. Insert reference, Calculation,
 Measurement, Figure, Block (a dropdown under the button: Note, Issue,
-Decision, Python cell; a Python cell is written even before a runtime can
+Decision, Bug, Hazard, Warning (#3398), Python cell; a Python cell is written even before a runtime can
 run it, and its page says it has not run). At the end: Annotations,
 Export PDF… and Save. Annotations opens the Annotations panel, as View ▸
 Panels ▸ Annotations does; it is shown on a read-only notebook too
@@ -131,7 +131,9 @@ fixed." with Go to error.
 **Footer.** The compile result (`Compiled in 41 ms · 12 pages`, or
 `Compile failed · 1 error · preview from 14:02:18`), the references, one
 count per kind (`3 calculations · 9 measurements · 2 open issues`, the
-Measurement blocks and the Issue blocks marked open), then `· 1 fail` when
+Measurement blocks and the Issue, Bug and Warning blocks marked open, as a
+badge card's open-issue status reads them), then `· 1 open hazard` when a Hazard block is
+marked open (#3398), then `· 1 fail` when
 a reading fails and `· 1 stale attachment` when there are any (the
 readings are not counted again), the save state (`Unsaved,
 written on Save`, `Saved 14:02`, read-only), and `Ln 48, Col 45 · Typst ·
@@ -318,7 +320,10 @@ the project). JSON shapes:
   path), `exists`, `unsaved`, `compiled`, `compile_ms`, `pages` (number and
   size in points), `problems` (`severity`, `file`, `line`, `column`,
   `message`, `hints`), `errors`, `warnings`, `outline` (`sections`,
-  `figures`, `blocks`), `references` and `blocks` (counts per kind). With
+  `figures`, `blocks`), `references` and `blocks` (counts per kind:
+  `notes`, `calculations`, `measurements`, `issues`, `decisions`, `bugs`,
+  `hazards`, `warnings`, then `open_issues`, the open Issue, Bug and
+  Warning blocks, and `open_hazards`). With
   no notebook file: `{"notebook": "...", "exists": false}`. A headless or
   agent compile reads and compiles only files inside the project, through
   no link out of it; with the tab open, a chapter the tab's read took from
@@ -330,7 +335,8 @@ the project). JSON shapes:
   device name (`con.snxnbk`) leaves the notebook folder and is not read.
 - `notebook_insert {document, kind, name?, line?}` writes what an insert
   button writes into the open tab: `kind` is `calculation`, `measurement`,
-  `figure`, `note`, `issue` or `decision`, or `component`, `pin` or `net`
+  `figure`, `note`, `issue`, `decision`, `bug`, `hazard` or `warning`, or
+  `component`, `pin` or `net`
   with `name` (`R7`, `U3.12`, `+3V3`). `line` (from 1, in the file) moves
   the cursor there first. Answers `inserted`, `id` and `line`.
 - `notebook_view {document, view?, panel?, next_problem?}` picks the view
@@ -341,6 +347,60 @@ the project). JSON shapes:
 `notebook_insert` and `notebook_view` act on the open tab and are refused
 while it is not open. None of the three is run from a key or a menu
 without its operands.
+
+## Confined file access
+
+A headless or agent run reads and writes notebook files only inside the
+project (#3080). A path check alone leaves a gap: a folder or file swapped
+for a link between the check and the open would redirect the open. So the
+decision is taken on what was opened (#3443,
+`document_ids/confined_fs/`):
+
+- The place is checked first: links followed, it must resolve inside the
+  project folder. The path check of #3080 still runs before it, so the
+  reasons it gives are unchanged.
+- The folder holding the file is then opened. On Linux and macOS the
+  opened folder is walked up through `..` handles until it meets the
+  project folder's device and inode (inside) or the top of the tree
+  (outside). On Windows the folder is held without delete sharing, so it
+  cannot be renamed or replaced while it is held, and the system's final
+  path of the opened handle must lie inside the project.
+- The file is opened through that folder: on Linux and macOS with
+  `openat(O_NOFOLLOW | O_NONBLOCK)`, on Windows with
+  `FILE_FLAG_OPEN_REPARSE_POINT` and a final-path check. A link at the
+  file's name is refused. On Windows only a name-surrogate reparse point
+  (a symbolic link, a junction) is a link: a cloud-file placeholder (a
+  OneDrive folder) or a deduplicated file is opened again normally, so
+  the system serves its bytes, and the final-path check of that handle
+  decides. The opened handle must be a regular file within the headless
+  size cap, and no more than the cap is read.
+- A write goes through a temporary file made in the opened folder,
+  checked the same way before anything is written to it, then renamed
+  over the name. A link, a folder or a read-only file at the name is
+  refused, and `New` refuses anything there.
+
+The notebook files, chapters and attachments, the board notes, the cell
+results cache, the generated report, Mark still valid, Attach and an
+agent's export go through it. So do the design's sheets that the
+annotations scan and the notebook's measurement inputs read from disk
+(`project_sheets::assemble_project_sheets_confined_from`).
+
+What it does not close:
+
+- A link that stays inside the project is still followed, because the
+  check resolves it first.
+- Folders a confined write makes are made by path before the folder is
+  opened. A folder swapped in there gets at most an empty folder made
+  outside, and no file is written into it.
+- The platforms are not equivalent. Windows holds the opened folder, so
+  it cannot be renamed while it is used. Linux and macOS do not: a folder
+  renamed out of the project after the walk up has passed is still used
+  by the `openat` or `renameat` that follows, so that window remains.
+- A hard link inside the project to a file outside is read like any
+  file; the agent journals refuse a file with more than one link, the
+  confined notebook access does not.
+- The fabrication outputs folder and the ERC, DRC, BOM and power-tree
+  sheet reads still check the path only.
 
 ## Not yet
 

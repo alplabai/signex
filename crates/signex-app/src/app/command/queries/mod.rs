@@ -66,6 +66,7 @@ pub(in crate::app::command) use pins::pin_id;
 mod power_tree;
 mod rail_budget;
 mod read;
+mod render_raster;
 mod render_view;
 mod sheet_view;
 mod similar_items;
@@ -143,7 +144,7 @@ const QUERY_IDS: &[&str] = &[
 const CHECK_IDS: &[&str] = &["check_erc", "check_drc", "check_requirements"];
 
 /// Is `command` one of the checks?
-pub(crate) fn is_check(command: &AppCommandId) -> bool {
+pub fn is_check(command: &AppCommandId) -> bool {
     CHECK_IDS.contains(&command.as_str())
 }
 
@@ -358,5 +359,7 @@ mod library_tests;
 pub(crate) mod power_tree_tests;
 #[cfg(test)]
 mod rail_budget_tests;
+#[cfg(test)]
+mod render_view_kinds_tests;
 #[cfg(test)]
 mod render_view_tests;

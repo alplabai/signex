@@ -30,7 +30,7 @@ const BLOCK_MENU_EMS: f32 = 10.0;
 
 /// The Block dropdown's rows, in order (Q26: the Python cell is written
 /// even before a runtime can run it).
-pub(super) const BLOCK_ROWS: [(Insertion, MessageId); 4] = [
+pub(super) const BLOCK_ROWS: [(Insertion, MessageId); 7] = [
     (
         Insertion::Block(AnnotationKind::Note),
         ids::NOTEBOOK_TAB_BLOCK_NOTE,
@@ -42,6 +42,18 @@ pub(super) const BLOCK_ROWS: [(Insertion, MessageId); 4] = [
     (
         Insertion::Block(AnnotationKind::Decision),
         ids::NOTEBOOK_TAB_BLOCK_DECISION,
+    ),
+    (
+        Insertion::Block(AnnotationKind::Bug),
+        ids::NOTEBOOK_TAB_BLOCK_BUG,
+    ),
+    (
+        Insertion::Block(AnnotationKind::Hazard),
+        ids::NOTEBOOK_TAB_BLOCK_HAZARD,
+    ),
+    (
+        Insertion::Block(AnnotationKind::Warning),
+        ids::NOTEBOOK_TAB_BLOCK_WARNING,
     ),
     (Insertion::PythonCell, ids::NOTEBOOK_TAB_BLOCK_PYTHON),
 ];

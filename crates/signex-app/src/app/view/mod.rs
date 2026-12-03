@@ -23,6 +23,9 @@ mod library_tab;
 mod modals;
 mod net_color;
 mod overlays;
+pub(crate) use overlays::footprint_axis_tile;
+#[cfg(test)]
+pub(crate) use overlays::tile_glyph_insets;
 pub(crate) mod pane_chrome;
 #[cfg(test)]
 mod pane_chrome_tests;

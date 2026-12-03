@@ -111,7 +111,7 @@ fn price_status(i18n: &I18n, table: &BomTable, columns: &[BomColumn]) -> Option<
     if totals.is_empty() {
         return Some(i18n.message_plain(ids::BOM_PRICE_NONE, &[]));
     }
-    let unpriced = table.rows.iter().filter(|row| row.price.is_none()).count();
+    let unpriced = unpriced_lines(table);
     // Amounts and currency codes are written the same in every language.
     let sums: Vec<String> = totals
         .iter()
@@ -126,6 +126,12 @@ fn price_status(i18n: &I18n, table: &BomTable, columns: &[BomColumn]) -> Option<
     } else {
         i18n.message_plain(ids::BOM_PRICE_TOTAL, &[("sums", sums)])
     })
+}
+
+/// How many lines have no cached price (none for their library row or
+/// MPN): the footer's count and the General tab's Prices note (#3463).
+pub(super) fn unpriced_lines(table: &BomTable) -> usize {
+    table.rows.iter().filter(|row| row.price.is_none()).count()
 }
 
 #[cfg(test)]

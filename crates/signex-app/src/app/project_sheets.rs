@@ -235,18 +235,20 @@ pub(crate) fn load_sheet_file(path: &Path) -> Result<Option<SchematicSheet>, Str
     load_sheet_with(&|_| None, path).map_err(|e| e.to_string())
 }
 
-/// [`load_sheet_with`] reading a sheet that is not open only when `guard`
-/// allows it.
+/// [`load_sheet_with`] taking the text of a sheet that is not open from
+/// `read`, which may refuse it.
 fn load_sheet_guarded(
     open: &dyn Fn(&Path) -> Option<SchematicSheet>,
-    guard: ReadGuard<'_>,
+    read: DiskRead<'_>,
     path: &Path,
 ) -> Result<Option<SchematicSheet>, SheetUnreadable> {
     if let Some(sheet) = open(path) {
         return Ok(Some(sheet));
     }
-    guard(path).map_err(|why| SheetUnreadable::new(UnreadableCause::Refused, why))?;
-    load_sheet_with(&|_| None, path)
+    match read(path)? {
+        Some(text) => parse_sheet(&text, path).map(Some),
+        None => Ok(None),
+    }
 }
 
 /// The identity of a sheet path under `fold`, the owning project's key rules.
@@ -262,26 +264,12 @@ fn load_sheet_with(
     open: &dyn Fn(&Path) -> Option<SchematicSheet>,
     path: &Path,
 ) -> Result<Option<SchematicSheet>, SheetUnreadable> {
-    use UnreadableCause::{NotARegularFile, ReadFailed};
-    if let Some(sheet) = open(path) {
-        return Ok(Some(sheet));
-    }
-    // A FIFO or device named like a sheet would block the read for good.
-    if std::fs::metadata(path).is_ok_and(|meta| !meta.is_file()) {
-        let why = "could not be read (not a regular file)";
-        return Err(SheetUnreadable::new(NotARegularFile, why));
-    }
-    let text = match std::fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => {
-            return Err(SheetUnreadable::new(
-                ReadFailed,
-                format!("could not be read ({e})"),
-            ));
-        }
-    };
-    match signex_types::format::SnxSchematic::parse(&text) {
+    load_sheet_guarded(open, &read_any, path)
+}
+
+/// The sheet `text` read from `path`.
+fn parse_sheet(text: &str, path: &Path) -> Result<SchematicSheet, SheetUnreadable> {
+    match signex_types::format::SnxSchematic::parse(text) {
         // The repairs stay on the sheet: a pass that writes it reports them
         // (`sheet_repairs::take_and_log`); a scan that only reads says nothing,
         // and the project walk names the sheet once per session. The hash is
@@ -291,7 +279,7 @@ fn load_sheet_with(
                 crate::persist::ContentHash::of(text.as_bytes()).to_raw(),
             ));
             crate::app::project_bodies::hydrate_from_disk(&mut parsed.sheet, path);
-            Ok(Some(parsed.sheet))
+            Ok(parsed.sheet)
         }
         Err(e) => Err(SheetUnreadable::parse_failed(
             &e,
@@ -304,14 +292,11 @@ fn load_sheet_with(
 /// everything reachable from `root_path` and from those pages down the
 /// `child_sheets` graph.
 ///
-/// Neither half alone is the project. `pages` (a project's `sheets` list) are
-/// what it *prints*: a hierarchical child is reached by a `child_sheets`
-/// reference and is never added to that list — descending into one opens a tab
-/// without registering it — so the pages alone drop whole subtrees and then
-/// report a `MissingChild` for a sheet sitting in memory or right next to its
-/// parent on disk. Reachability alone is no better: nothing requires a listed
-/// page to be referenced as a child by anything (`project_navigation/add.rs`
-/// appends unconditionally), so a flat project loses every page but the root.
+/// Neither half alone is the project. `pages` (the `sheets` list) never gets a
+/// hierarchical child, which is reached by `child_sheets` only, so pages alone
+/// drop whole subtrees and report a false `MissingChild`. Reachability alone
+/// loses every page of a flat project but the root, since nothing requires a
+/// listed page to be a child (`project_navigation/add.rs` appends freely).
 ///
 /// Only paths reached from this project are loaded — an open tab belonging to
 /// some *other* project never rides along. Cycle-safe on the visited set.
@@ -415,6 +400,11 @@ impl ProjectSheetPlan {
 
     pub(crate) fn assemble(&self) -> ProjectSheetSet {
         assemble_project_sheets_from(&self.open, &self.pages, &self.root, self.fold)
+    }
+
+    /// [`Self::assemble`] raising no Messages line: a count that only reads.
+    pub(crate) fn assemble_quiet(&self) -> ProjectSheetSet {
+        assemble_project_sheets_quiet_from(&self.open, &self.pages, &self.root, self.fold)
     }
 
     /// [`Self::assemble`], plus the stamp of every sheet read from disk,
@@ -537,9 +527,52 @@ pub(crate) fn assemble_from_seeds(
 /// Why a sheet that is not open may not be read from disk, or `Ok`.
 type ReadGuard<'a> = &'a dyn Fn(&Path) -> Result<(), String>;
 
+/// The text of a sheet that is not open, `None` when it is not there, or
+/// why it is not read.
+type DiskRead<'a> = &'a dyn Fn(&Path) -> Result<Option<String>, SheetUnreadable>;
+
 /// Every sheet may be read.
-fn read_any(_: &Path) -> Result<(), String> {
-    Ok(())
+fn read_any(path: &Path) -> Result<Option<String>, SheetUnreadable> {
+    use UnreadableCause::{NotARegularFile, ReadFailed};
+    // A FIFO or device named like a sheet would block the read for good.
+    if std::fs::metadata(path).is_ok_and(|meta| !meta.is_file()) {
+        let why = "could not be read (not a regular file)";
+        return Err(SheetUnreadable::new(NotARegularFile, why));
+    }
+    match std::fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(SheetUnreadable::new(
+            ReadFailed,
+            format!("could not be read ({e})"),
+        )),
+    }
+}
+
+/// [`read_any`] under `confine` (a headless or agent run): only a sheet
+/// inside that project folder, decided on the opened file (#3080, #3443).
+/// A refusal (kind `Other`) is `Refused`, as the path guard's was.
+fn read_confined(confine: Option<&Path>, path: &Path) -> Result<Option<String>, SheetUnreadable> {
+    use UnreadableCause::{ReadFailed, Refused};
+    if confine.is_none() {
+        return read_any(path);
+    }
+    let bytes = match crate::app::document_ids::read_file_in(confine, path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) if e.kind() == std::io::ErrorKind::Other => {
+            return Err(SheetUnreadable::new(Refused, e.to_string()));
+        }
+        Err(e) => {
+            return Err(SheetUnreadable::new(
+                ReadFailed,
+                format!("could not be read ({e})"),
+            ));
+        }
+    };
+    String::from_utf8(bytes)
+        .map(Some)
+        .map_err(|e| SheetUnreadable::new(ReadFailed, format!("could not be read ({e})")))
 }
 
 /// [`assemble_project_sheets_quiet_from`] reading from disk only what `guard`
@@ -552,14 +585,28 @@ pub(crate) fn assemble_project_sheets_guarded_from(
     fold: CaseFold,
     guard: ReadGuard<'_>,
 ) -> ProjectSheetSet {
-    assemble_project_sheets_with(
-        &|p| open.get(p).cloned(),
-        pages,
-        root_path,
-        fold,
-        false,
-        guard,
-    )
+    let read = |path: &Path| -> Result<Option<String>, SheetUnreadable> {
+        guard(path).map_err(|why| SheetUnreadable::new(UnreadableCause::Refused, why))?;
+        read_any(path)
+    };
+    let held = |p: &Path| open.get(p).cloned();
+    assemble_project_sheets_with(&held, pages, root_path, fold, false, &read)
+}
+
+/// [`assemble_project_sheets_guarded_from`] for a notebook run under
+/// `confine`: a sheet not open is read only inside that project folder,
+/// decided on the opened file, not on a path check (#3443). A person's run
+/// (`None`) reads every sheet.
+pub(crate) fn assemble_project_sheets_confined_from(
+    open: &OpenSheets,
+    pages: &[PathBuf],
+    root_path: &Path,
+    fold: CaseFold,
+    confine: Option<&Path>,
+) -> ProjectSheetSet {
+    let read = |path: &Path| read_confined(confine, path);
+    let held = |p: &Path| open.get(p).cloned();
+    assemble_project_sheets_with(&held, pages, root_path, fold, false, &read)
 }
 
 fn assemble_project_sheets_with(
@@ -568,7 +615,7 @@ fn assemble_project_sheets_with(
     root_path: &Path,
     fold: CaseFold,
     log_refusals: bool,
-    guard: ReadGuard<'_>,
+    read: DiskRead<'_>,
 ) -> ProjectSheetSet {
     let mut set = ProjectSheetSet {
         sheets: HashMap::new(),
@@ -592,7 +639,7 @@ fn assemble_project_sheets_with(
         &mut set,
         fold,
         log_refusals,
-        guard,
+        read,
     );
     // Then the declared pages and their own subtrees, so ERC and the children
     // map see the whole project even where the hierarchy does not connect it.
@@ -603,7 +650,7 @@ fn assemble_project_sheets_with(
         &mut set,
         fold,
         log_refusals,
-        guard,
+        read,
     );
 
     set.pages_outside_the_hierarchy = pages
@@ -624,7 +671,7 @@ fn walk(
     set: &mut ProjectSheetSet,
     fold: CaseFold,
     log_refusals: bool,
-    guard: ReadGuard<'_>,
+    read: DiskRead<'_>,
 ) -> HashSet<String> {
     let mut loaded: HashSet<String> = HashSet::new();
     let mut queue: Vec<PathBuf> = seeds.to_vec();
@@ -638,7 +685,7 @@ fn walk(
             }
             continue;
         }
-        let sheet = match load_sheet_guarded(open, guard, &path) {
+        let sheet = match load_sheet_guarded(open, read, &path) {
             Ok(Some(sheet)) => sheet,
             // Absent: the stitcher reports this as the MissingChild it is.
             Ok(None) => {
@@ -1835,5 +1882,61 @@ mod tests {
             }]
         );
         assert!(set.unreadable.is_empty());
+    }
+
+    /// A confined sheet read goes through the confined file read (#3443):
+    /// inside it is the text, missing it is absent, bytes that are not
+    /// UTF-8 fail to read, and a person's read is the plain read.
+    #[test]
+    fn a_confined_sheet_read_says_text_absent_or_unreadable() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let dir = tmp.path();
+        std::fs::write(dir.join("a.snxsch"), "text").expect("write");
+        std::fs::write(dir.join("bad.snxsch"), [0xff_u8, 0xfe]).expect("write");
+
+        let inside = read_confined(Some(dir), &dir.join("a.snxsch"));
+        let missing = read_confined(Some(dir), &dir.join("gone.snxsch"));
+        let bad = read_confined(Some(dir), &dir.join("bad.snxsch")).expect_err("not UTF-8");
+        let person = read_confined(None, &dir.join("a.snxsch"));
+
+        assert_eq!(inside.ok(), Some(Some("text".to_owned())));
+        assert_eq!(missing.ok(), Some(None));
+        assert_eq!(bad.cause, UnreadableCause::ReadFailed);
+        assert_eq!(person.ok(), Some(Some("text".to_owned())));
+    }
+
+    /// A confined walk (the annotations scan and the notebook's design
+    /// inputs) refuses a sheet that is a link out of the project; a
+    /// person's walk reads it (#3080, #3443).
+    #[cfg(unix)]
+    #[test]
+    fn a_confined_walk_refuses_a_sheet_linked_out_of_the_project() {
+        let project = tempfile::tempdir().expect("tempdir");
+        let outside = tempfile::tempdir().expect("tempdir");
+        let dir = project.path();
+        write_to_disk(dir, "root.snxsch", &sheet_with("R1", &["child.snxsch"]));
+        write_to_disk(outside.path(), "child.snxsch", &sheet_with("R2", &[]));
+        std::os::unix::fs::symlink(
+            outside.path().join("child.snxsch"),
+            dir.join("child.snxsch"),
+        )
+        .expect("symlink");
+        let open = OpenSheets::new();
+        let root = dir.join("root.snxsch");
+        let fold = CaseFold::host_default();
+
+        let confined = assemble_project_sheets_confined_from(&open, &[], &root, fold, Some(dir));
+        let person = assemble_project_sheets_confined_from(&open, &[], &root, fold, None);
+
+        assert!(confined.sheets.contains_key(&root));
+        let child = dir.join("child.snxsch");
+        assert_eq!(confined.unreadable.len(), 1, "{:?}", confined.unreadable);
+        assert_eq!(confined.unreadable[0].0, child);
+        assert_eq!(
+            confined.unreadable_causes.get(&child),
+            Some(&UnreadableCause::Refused)
+        );
+        assert!(person.sheets.contains_key(&child));
+        assert!(person.unreadable.is_empty());
     }
 }

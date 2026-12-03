@@ -21,6 +21,22 @@ impl Engine {
             .count()
     }
 
+    /// Put every edit step recorded after `mark` that has no undo group yet
+    /// into `group`, on either stack. Returns how many took it. A step that
+    /// already has a group (one the run itself minted) keeps it.
+    pub fn group_steps_after(&mut self, mark: StepMark, group: crate::UndoGroupId) -> usize {
+        self.history
+            .states_mut()
+            .filter_map(|step| match step {
+                HistoryStep::Edit(entry) if entry.group.is_none() && entry.stamp.is_after(mark) => {
+                    entry.group = Some(group);
+                    Some(())
+                }
+                _ => None,
+            })
+            .count()
+    }
+
     /// The applied steps (the undo stack, oldest first) whose last
     /// application left a revision after `since`, each with the objects it
     /// added, changed and removed. Net-class picks change nothing on the

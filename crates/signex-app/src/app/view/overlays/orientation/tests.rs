@@ -94,7 +94,8 @@ fn the_view_is_away_while_turned_or_flipped() {
         let sheet = ViewOrientation::Sheet { origin };
         assert!(!sheet.away_from_home(&i18n));
         assert!(sheet.caption(&i18n).is_none());
-        assert!(sheet.tile_shown());
+        // #3474: a sheet has a fixed origin and never turns; no tile.
+        assert!(!sheet.tile_shown());
     }
 }
 
@@ -105,8 +106,9 @@ fn holds(outer: Rectangle, inner: Rectangle) -> bool {
         && inner.y + inner.height <= outer.y + outer.height
 }
 
-/// The tile right-aligned with the pill one medium gap above it, Home a
-/// small gap left of the pill on its line, all inside `canvas`.
+/// Home a small gap left of the pill on its line; the tile in the
+/// bottom-left corner at the pill's inset, its bottom on the pill's
+/// (#3474); all inside `canvas`.
 fn assert_cluster_inside(canvas: Rectangle, rects: ClusterRects, case: &str) {
     const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
     for (name, rect) in [
@@ -128,14 +130,20 @@ fn assert_cluster_inside(canvas: Rectangle, rects: ClusterRects, case: &str) {
         "{case}: Home gap"
     );
     if let Some(tile) = rects.tile {
+        let inset = super::super::zoom_pill::EDGE_GAP;
         assert!(
-            (tile.x + tile.width - (pill.x + pill.width)).abs() < 1e-3,
-            "{case}: tile right edge"
+            (tile.x - (canvas.x + inset)).abs() < 1e-3,
+            "{case}: tile left inset"
         );
         assert!(
-            (pill.y - (tile.y + tile.height) - SP.m).abs() < 1e-3,
-            "{case}: tile gap"
+            (canvas.x + canvas.width - (pill.x + pill.width) - inset).abs() < 1e-3,
+            "{case}: the pill's right inset is the tile's left one"
         );
+        assert!(
+            (tile.y + tile.height - (pill.y + pill.height)).abs() < 1e-3,
+            "{case}: tile bottom"
+        );
+        assert!(tile.x + tile.width < home.x, "{case}: tile meets Home");
     }
 }
 
@@ -170,13 +178,43 @@ fn canvas_of(app: &Signex) -> Rectangle {
     app.canvas_bounds_sized(None, (LAID_OUT.width, LAID_OUT.height))
 }
 
+/// The canvas the cluster sits in: above a board's layer strip (#3474).
+fn cluster_canvas_of(app: &Signex, main: iced::window::Id) -> Rectangle {
+    let orientation = app.view_orientation(main).expect("a canvas in view");
+    app.cluster_canvas(main, orientation, canvas_of(app))
+}
+
 fn rects_of(app: &Signex, main: iced::window::Id) -> ClusterRects {
     let orientation = app.view_orientation(main).expect("a canvas in view");
-    let has_caption = orientation.caption(&app.ui_state.i18n).is_some();
+    let size = super::tile_size_of(orientation, &app.ui_state.i18n);
     cluster_rects(
-        canvas_of(app),
-        orientation.tile_shown().then_some(has_caption),
+        cluster_canvas_of(app, main),
+        orientation.tile_shown().then_some(size),
     )
+}
+
+/// Caner, 2026-12-03 (#3474): on a board at rest the tile's arrows sit in
+/// the card with the zoom pill's inset on all four sides, and the card is
+/// where the cluster places it.
+#[test]
+fn the_board_tile_wraps_its_arrows_with_one_inset() {
+    let (app, main, _) = board_app();
+    let containers = crate::layout_probe::lay_out_containers(app.view(main), LAID_OUT);
+    let insets = super::tile_glyph_insets(&containers).expect("a tile on the board");
+    let inset = crate::canvas::zoom_pill::SHELL_INSET;
+    for side in insets {
+        assert!((side - inset).abs() <= 1.0, "{insets:?} against {inset}");
+    }
+    let tile = rects_of(&app, main).tile.expect("tile");
+    let card = containers
+        .iter()
+        .find(|(id, _)| *id == iced::widget::Id::new(super::tile::TILE_ID))
+        .map(|(_, b)| *b)
+        .expect("the card");
+    assert!(
+        (card.width - tile.width).abs() < 0.5 && (card.height - tile.height).abs() < 0.5,
+        "{card:?} against {tile:?}"
+    );
 }
 
 /// Texts the main window lays out whose centre is inside `rect`.
@@ -203,7 +241,7 @@ fn the_board_cluster_stays_inside_the_canvas_with_a_right_dock() {
         let rects = rects_of(&app, main);
         let case = format!("right dock {width} px");
         assert!(rects.tile.is_some(), "{case}: no tile");
-        assert_cluster_inside(canvas_of(&app), rects, &case);
+        assert_cluster_inside(cluster_canvas_of(&app, main), rects, &case);
         let tile = rects.tile.expect("tile");
         assert!(
             texts_in(&app, main, tile)
@@ -220,10 +258,10 @@ fn the_board_cluster_stays_inside_the_canvas_with_a_right_dock() {
     }
 }
 
-/// On a sheet the same cluster sits by the sheet's zoom pill, the tile with
-/// no caption row: a sheet has no Flip and does not turn.
+/// On a sheet Home sits by the sheet's zoom pill and there is no tile: a
+/// sheet has a fixed origin, no Flip and does not turn (#3474).
 #[test]
-fn the_sheet_cluster_has_no_flip_caption_and_stays_inside_the_canvas() {
+fn the_sheet_cluster_has_no_tile_and_stays_inside_the_canvas() {
     let (mut app, main) = graphite_app_showing(|sheet| sheet.page.origin = PageOrigin::UpperLeft);
     app.ui_state.window_size = (LAID_OUT.width, LAID_OUT.height);
     assert_right_dock_open(&app);
@@ -235,20 +273,77 @@ fn the_sheet_cluster_has_no_flip_caption_and_stays_inside_the_canvas() {
         }
     );
     assert!(orientation.caption(&app.ui_state.i18n).is_none());
+    assert!(!orientation.tile_shown());
     let rects = rects_of(&app, main);
-    let tile = rects.tile.expect("the tile shows on a sheet");
-    assert_eq!(tile.size(), Size::from(super::tile::tile_size(false)));
+    assert_eq!(rects.tile, None, "a sheet shows no tile");
     assert_cluster_inside(canvas_of(&app), rects, "sheet");
-    let in_tile: Vec<String> = texts_in(&app, main, tile)
-        .iter()
-        .map(|t| plain(&t.text))
-        .collect();
+}
+
+/// A new two-layer board: its layers give the strip tabs.
+fn board_with_layers_app() -> (Signex, iced::window::Id) {
+    let (mut app, main) = graphite_app_with_selected_wire();
+    let board = signex_types::project::SetupProfile::Standard
+        .rules_on(2)
+        .new_board();
+    let _ = app.update(Message::File(FileMsg::PcbOpenFinished {
+        disk: None,
+        path: PathBuf::from("/w/strip.snxpcb"),
+        title: "strip".to_string(),
+        result: Ok(Box::new(board)),
+    }));
+    assert!(app.has_active_pcb());
+    app.sync_pcb_canvas_from_visible_board();
+    app.ui_state.window_size = (LAID_OUT.width, LAID_OUT.height);
+    (app, main)
+}
+
+/// #3474: on a board that shows its layer strip, the tile, Home and the
+/// zoom pill sit above the strip, never over a layer tab; the tile at the
+/// bottom left and the pill at the bottom right keep one inset.
+#[test]
+fn the_board_cluster_sits_above_the_layer_strip() {
+    let (app, main) = board_with_layers_app();
     assert!(
-        !in_tile
-            .iter()
-            .any(|t| t.starts_with("Bottom") || t.ends_with('°')),
-        "a sheet tile has a caption: {in_tile:?}"
+        app.shows_pcb_layer_strip(),
+        "the Strip switcher is the default"
     );
+    let canvas = canvas_of(&app);
+    let strip_top = canvas.y + canvas.height - crate::app::view::pcb_strip::STRIP_HEIGHT;
+    let above = cluster_canvas_of(&app, main);
+    assert!(
+        (above.y + above.height - strip_top).abs() < 1e-3,
+        "{above:?}"
+    );
+    let rects = rects_of(&app, main);
+    assert!(rects.tile.is_some(), "no tile");
+    assert_cluster_inside(above, rects, "above the strip");
+    for rect in [Some(rects.pill), Some(rects.home), rects.tile]
+        .into_iter()
+        .flatten()
+    {
+        assert!(rect.y + rect.height <= strip_top, "{rect:?} over the strip");
+    }
+    assert!(
+        texts_in(&app, main, rects.pill)
+            .iter()
+            .any(|t| t.text == "Fit"),
+        "no board zoom pill"
+    );
+}
+
+/// The layer strip is cut off the canvas only where it shows.
+#[test]
+fn a_canvas_without_the_strip_keeps_its_height() {
+    let canvas = Rectangle::new(iced::Point::new(10.0, 20.0), Size::new(400.0, 300.0));
+    let above = super::above_layer_strip(canvas);
+    assert_eq!(
+        above.height,
+        300.0 - crate::app::view::pcb_strip::STRIP_HEIGHT
+    );
+    assert_eq!((above.x, above.y, above.width), (10.0, 20.0, 400.0));
+    let (app, main, _) = board_app();
+    // An empty board declares no layers: no strip, the whole canvas.
+    assert_eq!(cluster_canvas_of(&app, main), canvas_of(&app));
 }
 
 /// The View Options eye hides the tile and keeps Home and the pill; the

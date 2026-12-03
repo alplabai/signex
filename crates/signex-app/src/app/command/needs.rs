@@ -654,6 +654,8 @@ pub(crate) fn needs(command: &AppCommandId) -> Option<Needs> {
         // #2462: gated like Update PCB.
         "compare_board_with_schematic" => Needs::PcbSync,
         "new_pcb_document" | "new_schematic_sheet" | "open_rules" => Needs::OpenProject,
+        // #3475: the New PCB dialog is for a project.
+        "new_pcb_with_different_setup" => Needs::OpenProject,
         // #1291: the checklist is a page of the project.
         "open_design_checklist" => Needs::OpenProject,
         // #2796: the diagram goes in the project's folder.

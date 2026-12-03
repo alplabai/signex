@@ -202,6 +202,55 @@ fn quantity_and_the_cached_unit_price_are_line_names() {
     );
 }
 
+/// #3463: a field in braces reads what the bare name reads, a braced field
+/// may hold a space, and an expression saved with bare names before braces
+/// gives the same cell.
+#[test]
+fn braced_fields_read_the_same_names_as_bare_ones() {
+    let mut r1 = part("R1", "10kΩ");
+    r1.custom.insert("Rated Power".into(), "250mW".into());
+    r1.custom.insert("Rated".into(), "250mW".into());
+    let columns = [
+        ComputedColumn::new("Braced", "= {VCC}^2 / {Value}").unwrap(),
+        ComputedColumn::new("Bare", "= VCC^2 / Value").unwrap(),
+        ComputedColumn::new("Spaced", "= {Rated Power} / {Qty}").unwrap(),
+        ComputedColumn::new("Saved", "= Rated / Qty").unwrap(),
+    ];
+    let table = evaluated(
+        vec![r1],
+        &[vars(&[], &[("VCC", "5V")])],
+        BomGrouping::Ungrouped,
+        &columns,
+    );
+    let cell = |name: &str| table.rows[0].computed.get(name).cloned();
+    let power = Some(ComputedCell::Value {
+        text: "2.5mW".into(),
+    });
+    assert_eq!(cell("Braced"), power);
+    assert_eq!(cell("Bare"), power);
+    let rated = Some(ComputedCell::Value {
+        text: "250mW".into(),
+    });
+    assert_eq!(cell("Spaced"), rated);
+    assert_eq!(cell("Saved"), rated);
+}
+
+/// #3463: an unknown braced field is named in braces, as it was typed.
+#[test]
+fn an_unknown_braced_field_is_named_as_typed() {
+    let column = ComputedColumn::new("Cost", "= {Unit Cost} * {Qty}").unwrap();
+    let table = evaluated(
+        vec![part("R1", "10k")],
+        &[],
+        BomGrouping::Ungrouped,
+        std::slice::from_ref(&column),
+    );
+    let issues = computed_issues(&table, &[column]);
+    assert_eq!(issues.len(), 1);
+    assert!(issues[0].error.contains("{Unit Cost}"), "{:?}", issues[0]);
+    assert!(!issues[0].error.contains("__bom_field"), "{:?}", issues[0]);
+}
+
 #[test]
 fn an_unpriced_line_cannot_read_the_unit_price() {
     let cost = ComputedColumn::new("Cost", "= Quantity * UnitPrice").unwrap();

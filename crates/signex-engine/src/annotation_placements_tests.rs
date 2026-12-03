@@ -66,6 +66,7 @@ fn annotate_placed(
         reprefix: None,
         placements: &placements,
         blocks: None,
+        sheet_prefixes: None,
     };
     engine
         .annotate_in_project(mode, &mut HashMap::new(), scope, &mut HashMap::new())

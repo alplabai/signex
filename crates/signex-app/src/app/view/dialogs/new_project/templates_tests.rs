@@ -203,3 +203,79 @@ fn start_from_template_picks_the_template_create_uses() {
     // The pick is kept for a switch back to Template.
     assert_eq!(state.templates.chosen(), Some(folder.as_path()));
 }
+
+/// #3456, mockup row 216: a card says what its template brings and which
+/// open library it comes from; the search keeps the cards whose name holds
+/// its text; the preview lists the files and, for a sheet, how its parts
+/// are numbered.
+#[test]
+fn cards_name_what_they_bring_and_the_search_filters_them() {
+    use crate::app::design_reuse::template_read::{TemplateFacts, TemplateRead};
+    let project_entry = |name: &str| ReuseEntry {
+        name: name.to_string(),
+        kind: ReuseKind::ProjectTemplate,
+        scope: ReuseScope::Library,
+        file: PathBuf::from(format!("/lib/templates/projects/{name}")),
+    };
+    let sensor = project_entry("Sensor node");
+    let buck = project_entry("Buck");
+    let facts = TemplateFacts {
+        library: Some("sensor-node-r3".to_string()),
+        sheets: vec!["power.snxsch".into(), "mcu.snxsch".into()],
+        board: Some("sensor.snxpcb".into()),
+        paper: Some("A4".into()),
+        ..TemplateFacts::default()
+    };
+    let read = TemplateRead {
+        listing: ReuseListing {
+            entries: vec![buck.clone(), sensor.clone()],
+            unreadable: Vec::new(),
+        },
+        facts: [(sensor.file.clone(), facts)].into_iter().collect(),
+    };
+    let plain = |texts: Vec<String>| -> Vec<String> {
+        texts
+            .into_iter()
+            .map(|t| t.replace(['\u{2068}', '\u{2069}'], ""))
+            .collect()
+    };
+    let mut state = TemplatePicker::new(TemplateFor::Project);
+    state.apply(TemplatePickerMsg::Read(Arc::new(read)));
+    for id in THEMES {
+        let texts = plain(texts_of(&state, id));
+        assert!(
+            texts.contains(&"2 sheets · 1 board · from sensor-node-r3".to_string()),
+            "{id:?}: {texts:?}"
+        );
+        assert!(texts.contains(&"Buck".to_string()), "{id:?}");
+    }
+    state.apply(TemplatePickerMsg::SearchEdited("SENSOR".to_string()));
+    let texts = plain(texts_of(&state, ThemeId::GraphiteLight));
+    assert!(texts.contains(&"Sensor node".to_string()), "{texts:?}");
+    assert!(!texts.contains(&"Buck".to_string()), "{texts:?}");
+    assert!(!texts.contains(&"Blank project".to_string()), "{texts:?}");
+
+    state.apply(TemplatePickerMsg::Picked(Some(sensor.file.clone())));
+    let tokens = theme_tokens(ThemeId::GraphiteDark);
+    let laid_out = |picker: &TemplatePicker| {
+        let laid = lay_out_texts(
+            preview(picker, signex_i18n::I18n::en_us_ref(), &tokens),
+            iced::Size::new(400.0, 900.0),
+        );
+        plain(laid.into_iter().map(|t| t.text).collect())
+    };
+    let lines = laid_out(&state);
+    for line in ["power.snxsch", "mcu.snxsch", "sensor.snxpcb", "A4 paper"] {
+        assert!(lines.contains(&line.to_string()), "{line}: {lines:?}");
+    }
+
+    let mut sheet = TemplatePicker::new(TemplateFor::Sheet);
+    let frame = sheet_entry("Divider", ReuseScope::Project);
+    sheet.apply(listed(vec![frame.clone()]));
+    sheet.apply(TemplatePickerMsg::Picked(Some(frame.file)));
+    let lines = laid_out(&sheet);
+    assert!(
+        lines.contains(&"The sheet opens unsaved, as a new board does.".to_string()),
+        "{lines:?}"
+    );
+}

@@ -81,6 +81,9 @@ log = "0.4"
 image = { version = "0.25", default-features = false, features = ["png"] }
 # `render_view` (#3075) answers with its PNG as base64 text.
 base64 = "0.22"
+# `render_view` (#3147) rasterises the window's scene, replayed as SVG; same
+# version and features as signex-cli's `library render --png`.
+resvg = { version = "0.48", default-features = false, features = ["text"] }
 # UI-WS7 — Distributor APIs flows
 # `webbrowser` opens the DigiKey OAuth2 authorization URL in the user's
 # default browser (the localhost callback is a plain `TcpListener`);

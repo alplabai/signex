@@ -1650,8 +1650,9 @@ commands above.
 
 ## Orientation tile and Home View
 
-Mockup row 194 (#2508), decided by Caner on 2026-11-25. The bottom-right
-corner of the main window's canvas holds a small cluster:
+Mockup row 194 (#2508), decided by Caner on 2026-11-25; the tile moved to
+the bottom-left corner on 2026-12-02 (#3474). The bottom corners of the main
+window's canvas hold a small cluster:
 
 - The zoom pill (`- 100% + | Fit`) where it always sits, one body line in
   from the canvas edges. On a board the pill's percentage is a plain
@@ -1661,10 +1662,13 @@ corner of the main window's canvas holds a small cluster:
   rotation 0°, Flip off, fit" ("Home View · rotation 0°, fit" on a sheet).
   While the board view is turned or flipped it carries an accent dot in its
   top-right corner.
-- The orientation tile, right-aligned with the zoom pill one medium gap
-  (`Spacing::m`) above it, in the pill's shell (raised fill, hairline
-  border, button radius). It is three rows square (`ChromeMetrics::row` x
-  3), so it scales with the UI font. Two arrows start at an origin dot: +X
+- The orientation tile, in the bottom-left corner with the zoom pill's
+  inset (one body line from the left edge, its bottom on the pill's), where
+  a board view's axes start, in the pill's shell (raised fill, hairline
+  border, button radius). The card is sized to what it draws: the arrows,
+  the origin dot and the labels, with the pill's shell inset (3 px padding
+  and the 1 px border) on all four sides, and the caption row under them
+  when there is one (Caner, 2026-12-03). Two arrows start at an origin dot: +X
   in the theme's error tone, +Y in its ok tone, each labelled, so colour is
   not the only cue. The arrows turn with View Rotation and Flip Board View
   mirrors +X; the labels stay upright. The tile reads the same transform the
@@ -1687,15 +1691,26 @@ Options tab's Orientation eye (General Settings) hides the tile and leaves
 Home and the pill; the choice is kept with the board view, like the origin
 marker, for the session.
 
-The schematic canvas shows the same tile and Home button by its zoom pill.
-A sheet has no Flip and does not turn, so the tile has no caption row and
-Home fits the sheet. Its +Y follows the sheet's page origin: up from a
-lower-left origin, down from an upper-left one.
+The schematic canvas shows Home by its zoom pill and no tile: a sheet has a
+fixed origin, no Flip and does not turn (Caner, 2026-12-02, #3474). Home
+fits the sheet.
+
+The footprint editor's canvas shows the tile in its bottom-left corner at its
+own zoom pill's inset, with no caption row: it never turns. Its +Y points
+down, as its cursor and pad positions read. In Sketch mode the mode bar
+holds that corner and the tile is not shown.
 
 The cluster is laid out against the canvas rectangle of the size the window
 is drawn at (`Signex::canvas_bounds_sized`), so it stays inside the canvas
-beside an open right dock at any dock width (#2911). The tile and Home show
-in the main window only, not on a board shown in 3D or in Board Sketch.
+beside an open right dock at any dock width (#2911). On a board that shows
+its layer strip the cluster sits above the strip, so no overlay covers a
+layer tab (#3474). The tile and Home show in the main window only, not on a
+board shown in 3D or in Board Sketch.
+
+A board fits to its outline when its tab first shows: a new board, a board
+opened in front, and a board opened behind another tab the first time its
+tab is picked (#3474). It uses the Fit All path; a board with no outline and
+nothing on it yet fits the empty board area the canvas draws.
 
 ## Reading a board
 

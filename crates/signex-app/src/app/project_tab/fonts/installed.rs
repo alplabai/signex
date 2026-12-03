@@ -1,0 +1,144 @@
+//! Add <family> to project and Add installed font... (Caner, 2026-12-02,
+//! #3401 Q3, Q12, Q13): the installed family's own files are found in the
+//! system font folders and copied into `assets/fonts/` off the UI thread,
+//! each as Add font file... copies one (`store`). Then the faces of the
+//! picked family, and only those, are listed as ONE step of the General
+//! history, all or nothing: one file refused lists none, and the copies
+//! made are removed. A collection (`.ttc`) is stored once and listed under
+//! the picked family's faces only. A family whose files cannot be found
+//! (a bundled face, a font served from memory) is said so in Messages.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use iced::Task;
+use signex_engine::ProjectFontCommand;
+use signex_i18n::{Translatable, ids, t};
+
+use super::{ProjectFontsMsg, StoredFont, message, problem_words, store};
+use crate::app::path_op_jobs::run_blocking;
+use crate::app::state::ProjectId;
+use crate::app::{Message, Signex};
+
+/// `font` with only the faces of `family`, whatever its case; `None` when
+/// the file holds none of them.
+fn faces_of(font: &StoredFont, family: &str) -> Option<StoredFont> {
+    let wanted = family.trim();
+    let mut picked = font.clone();
+    picked
+        .info
+        .faces
+        .retain(|face| face.family.trim().eq_ignore_ascii_case(wanted));
+    (!picked.info.faces.is_empty()).then_some(picked)
+}
+
+impl Signex {
+    /// Find and copy the installed `family`'s files into project
+    /// `project_id`; refused at once for a project that may not change.
+    pub(crate) fn store_installed_family(
+        &mut self,
+        project_id: ProjectId,
+        family: String,
+    ) -> Task<Message> {
+        let (dir, listed) = match self.font_store_dir(project_id) {
+            Ok(target) => target,
+            Err(reason) => {
+                self.note_font_refusal(project_id, Path::new(&family), reason);
+                return Task::none();
+            }
+        };
+        self.fonts_tab(project_id).adding = true;
+        let searched = family.clone();
+        let copy = move || {
+            let files = crate::fonts::catalog::installed_files(&searched);
+            store::store_font_files(&files, &dir, &listed)
+        };
+        Task::perform(run_blocking(copy), move |result| {
+            let stored = result.unwrap_or_else(|why| {
+                let failed = Translatable::new(ids::PROJECT_FONTS_IO)
+                    .arg("file", family.clone())
+                    .arg("why", why);
+                vec![(PathBuf::from(&family), Err(failed))]
+            });
+            message(
+                project_id,
+                ProjectFontsMsg::InstalledFilesStored {
+                    family: family.clone(),
+                    stored: Arc::new(stored),
+                },
+            )
+        })
+    }
+
+    /// The copies landed: list the picked family's faces as one step, or
+    /// list nothing and say why; remove the copies nothing lists; read the
+    /// folder again so the family loads.
+    pub(super) fn finish_installed_store(
+        &mut self,
+        project_id: ProjectId,
+        family: &str,
+        stored: &[(PathBuf, Result<StoredFont, Translatable>)],
+    ) -> Task<Message> {
+        self.list_installed_family(project_id, family, stored);
+        let mut tasks: Vec<Task<Message>> = (stored.iter())
+            .map(|(_, result)| self.discard_unlisted_copy(project_id, result))
+            .collect();
+        tasks.push(self.load_project_fonts_task(project_id));
+        Task::batch(tasks)
+    }
+
+    fn list_installed_family(
+        &mut self,
+        project_id: ProjectId,
+        family: &str,
+        stored: &[(PathBuf, Result<StoredFont, Translatable>)],
+    ) {
+        self.fonts_tab(project_id).adding = false;
+        // All or nothing: the first refused file refuses the whole add.
+        if let Some((source, Err(reason))) = stored.iter().find(|(_, result)| result.is_err()) {
+            self.note_font_refusal(project_id, source, reason.clone());
+            return;
+        }
+        let fonts: Vec<StoredFont> = (stored.iter())
+            .filter_map(|(_, result)| result.as_ref().ok())
+            .filter_map(|font| faces_of(font, family))
+            .collect();
+        if fonts.is_empty() {
+            let line = t!(
+                &self.ui_state.i18n,
+                ids::PROJECT_FONTS_NO_INSTALLED_FILES,
+                "family" => family
+            );
+            crate::diagnostics::log_warning(line.into_string());
+            return;
+        }
+        let command = ProjectFontCommand::AddFiles {
+            files: (fonts.iter())
+                .map(|font| {
+                    (
+                        font.path.clone(),
+                        font.info.faces.clone(),
+                        font.info.embedding,
+                    )
+                })
+                .collect(),
+        };
+        let source = Path::new(family);
+        // Held since the copy began: nothing is listed.
+        let held = (self.document_state.project_by_id(project_id))
+            .and_then(|project| self.held_project_refusal(&project.path));
+        if let Some(reason) = held {
+            self.note_font_refusal(project_id, source, reason);
+            return;
+        }
+        match self.apply_project_font(project_id, &command) {
+            Ok(_) => {
+                self.fonts_tab(project_id).problem = None;
+                for font in &fonts {
+                    self.log_added_font(font);
+                }
+            }
+            Err(problem) => self.note_font_refusal(project_id, source, problem_words(&problem)),
+        }
+    }
+}

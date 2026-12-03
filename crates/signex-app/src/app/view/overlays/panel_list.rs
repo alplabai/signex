@@ -841,7 +841,9 @@ mod tests {
 
     /// #3479 T9: a list taller than the window scrolls with its bar in a
     /// gutter of its own, so the right-aligned reason captions end clear of
-    /// the thumb, in Light and Dark.
+    /// the thumb, in Light and Dark. The pane scroller keeps that gutter
+    /// whether or not the list scrolls (#3473), so the captions end at the
+    /// same x in a tall and a short window.
     #[test]
     fn a_scrolling_list_keeps_its_content_clear_of_the_bar() {
         use signex_types::theme::{ThemeId, theme_tokens};
@@ -863,8 +865,8 @@ mod tests {
             short_app.ui_state.window_size = (short.width, short.height);
             let scrolled = right_edge(&short_app, short);
             assert!(
-                scrolled <= tall - crate::kit::metrics::PANE_SCROLL_GUTTER,
-                "{id:?}: content {scrolled} runs under the bar (unscrolled {tall})"
+                (scrolled - tall).abs() < 0.5,
+                "{id:?}: content {scrolled} moves as the list scrolls (unscrolled {tall})"
             );
         }
     }

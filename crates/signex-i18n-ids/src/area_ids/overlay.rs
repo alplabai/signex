@@ -9,6 +9,10 @@ define_ids! {
     OVERLAY_NET_CARD_CLASS = "overlay-net-card-class";
     OVERLAY_NET_CARD_MORE = "overlay-net-card-more";
     OVERLAY_NET_CARD_PIN_COUNT = "overlay-net-card-pin-count";
+    OVERLAY_NET_CARD_PAIR = "overlay-net-card-pair";
+    OVERLAY_NET_CARD_PAIR_UNNAMED = "overlay-net-card-pair-unnamed";
+    OVERLAY_NET_CARD_PARAMETERS = "overlay-net-card-parameters";
+    OVERLAY_NET_CARD_PARAMETERS_NO_CLASS = "overlay-net-card-parameters-no-class";
     OVERLAY_READ_ONLY_BADGE = "overlay-read-only-badge";
     OVERLAY_LOCKED_WINDOW_HINT = "overlay-locked-window-hint";
     OVERLAY_READ_ONLY_BADGE_TOOLTIP = "overlay-read-only-badge-tooltip";
@@ -55,4 +59,7 @@ define_ids! {
     OVERLAY_RICH_NOTE_EXPORT_UNFINISHED = "overlay-rich-note-export-unfinished";
     // The Undo of the shell's toasts (#3350).
     OVERLAY_TOAST_UNDO = "overlay-toast-undo";
+    // A shell toast's link to the project's rules (#3475).
+    OVERLAY_TOAST_CHANGE = "overlay-toast-change";
+    OVERLAY_TOAST_CHANGE_TIP = "overlay-toast-change-tip";
 }

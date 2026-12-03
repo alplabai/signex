@@ -379,6 +379,7 @@ impl Signex {
                 keyboard_shortcuts_open: false,
                 shortcut_sections: None,
                 extension_commands: Default::default(),
+                branding: Box::default(),
                 shortcut_sheet: Default::default(),
                 about_open: false,
                 recent_projects: crate::recent_projects::RecentProjects::from_paths(
@@ -718,9 +719,15 @@ impl Signex {
                 dock,
                 dock_layout_sync,
                 search_prefs,
+                bom_boards: crate::bom_boards::BomBoardsState::boot(
+                    prefs,
+                    std::sync::Arc::new(crate::bom_boards::PrefsBomBoardsStore::user_prefs()),
+                ),
                 navigator_job: Default::default(),
                 window_hierarchies: Default::default(),
                 missing_fonts: Default::default(),
+                font_replaces: Default::default(),
+                installed_font_picker: None,
                 pad_clipboard: None,
                 project_tabs: std::collections::HashMap::new(),
                 window_panel_ctx: std::collections::HashMap::new(),
@@ -903,6 +910,7 @@ impl Signex {
                 cross_select: Default::default(),
                 board_sketch: None,
                 board_sketch_hint_said: false,
+                boards_awaiting_fit: std::collections::HashSet::new(),
                 footprint_dxf_dialogs: std::collections::HashMap::new(),
                 board_3d: None,
                 pcb_footprint_draft: None,
@@ -942,6 +950,7 @@ impl Signex {
                 submenu_unhovered_since: None,
                 last_mouse_pos: (0.0, 0.0),
                 last_tree_click: Default::default(),
+                last_variants_panel_click: Default::default(),
                 active_bar_menu: None,
                 active_bar_menu_window: None,
                 swallow_right_release: false,
@@ -976,6 +985,7 @@ impl Signex {
                 clicked_pin: None,
                 hover_started_at: None,
                 hover_screen_pos: None,
+                hover_font_family: None,
             },
             library: crate::library::LibraryState {
                 // The values parsed above, not a second read of `prefs.json`.

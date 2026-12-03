@@ -271,6 +271,7 @@ pub(super) const PLACEMENT: &[CommandMetadata] = &[
     // component's channel as one undo step.
     CommandMetadata {
         id: "save_board_reuse_block",
+        capability: Some(crate::capability::Capability::Save),
         category: "design",
         label: command_ids::CMD_SAVE_BOARD_REUSE_BLOCK,
         menu_label: Some(command_ids::CMD_MENU_SAVE_BOARD_REUSE_BLOCK),

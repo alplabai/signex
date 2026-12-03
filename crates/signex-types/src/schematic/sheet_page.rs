@@ -39,9 +39,21 @@ impl std::fmt::Display for PageOrigin {
     }
 }
 
+/// The Format mode of Page Options (#3482): how the sheet's size is picked,
+/// from a template, as a standard size, or typed. The size itself is the
+/// sheet's `paper_size`; the mode only says which rows Page Options shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PageFormatMode {
+    Template,
+    #[default]
+    Standard,
+    Custom,
+}
+
 /// How a sheet's page is shown. Reading is lenient: a colour that is not
-/// `#RRGGBB[AA]` or an unknown origin reads as the default, so a cosmetic
-/// setting never stops a sheet from opening.
+/// `#RRGGBB[AA]` or an unknown origin or format reads as the default, so a
+/// cosmetic setting never stops a sheet from opening.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct SheetPageSettings {
     /// Paper fill; `None` follows the theme's paper colour.
@@ -58,6 +70,13 @@ pub struct SheetPageSettings {
         skip_serializing_if = "is_default_origin"
     )]
     pub origin: PageOrigin,
+    /// Written only when not Standard, so older files re-save unchanged.
+    #[serde(
+        default,
+        deserialize_with = "lenient_format",
+        skip_serializing_if = "is_default_format"
+    )]
+    pub format: PageFormatMode,
 }
 
 impl SheetPageSettings {
@@ -68,6 +87,10 @@ impl SheetPageSettings {
 
 fn is_default_origin(origin: &PageOrigin) -> bool {
     *origin == PageOrigin::default()
+}
+
+fn is_default_format(format: &PageFormatMode) -> bool {
+    *format == PageFormatMode::default()
 }
 
 fn write_color<S: Serializer>(color: &Option<Color>, s: S) -> Result<S::Ok, S::Error> {
@@ -96,6 +119,13 @@ fn lenient_origin<'de, D: Deserializer<'de>>(d: D) -> Result<PageOrigin, D::Erro
     Ok(match Raw::<PageOrigin>::deserialize(d)? {
         Raw::Value(origin) => origin,
         Raw::Other(_) => PageOrigin::default(),
+    })
+}
+
+fn lenient_format<'de, D: Deserializer<'de>>(d: D) -> Result<PageFormatMode, D::Error> {
+    Ok(match Raw::<PageFormatMode>::deserialize(d)? {
+        Raw::Value(format) => format,
+        Raw::Other(_) => PageFormatMode::default(),
     })
 }
 

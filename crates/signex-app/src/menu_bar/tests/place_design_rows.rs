@@ -409,6 +409,17 @@ fn file_new_pcb_follows_the_open_project() {
     assert!(row_is_live(&app, "File/New/PCB"));
 }
 
+/// #3475: File ▸ New ▸ PCB with Different Setup… sits beside PCB and
+/// follows the open project the same way.
+#[test]
+fn file_new_pcb_with_different_setup_follows_the_open_project() {
+    const ROW: &str = "File/New/PCB with Different Setup…";
+    let mut app = bare_app();
+    assert!(!row_is_live(&app, ROW));
+    open_project(&mut app, "P.snxprj");
+    assert!(row_is_live(&app, ROW));
+}
+
 /// The second Design row: Update Schematics (#1312).
 fn update_schematics_row(app: &Signex) -> MenuItem {
     let model = menu_bar_model(&menu_context(app));

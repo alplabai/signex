@@ -321,8 +321,8 @@ impl FootprintContent {
                 [c.min_x, c.max_y],
             ]);
         }
-        // v0.22 Phase D1 — Pads-mode → Sketch attribute mirror. The
-        // mapping itself is `pad_to_sketch` policy and lives there.
+        // v0.22 Phase D1 — Pads-mode → Sketch attribute mirror, defined
+        // below; `pad_to_sketch` re-exports it at its old path.
         if let Some(sketch) = fp.sketch.as_mut() {
             mirror_pad_attrs_into_sketch(&content.pads, sketch);
         }
@@ -334,9 +334,9 @@ impl FootprintContent {
 /// editor-owned pad field onto the `PadAttr` carried by the pad's
 /// centre `Point`, for each pad that has one.
 ///
-/// Lives here rather than in `FootprintEditorState` because it is
-/// pad↔sketch mapping policy, which is what this module is; the
-/// editor-state module only calls it.
+/// Lives in this UI-free module (#3314) because the content's write back
+/// runs it; `library::editor::footprint::pad_to_sketch` re-exports it for
+/// the editor's update handlers.
 pub fn mirror_pad_attrs_into_sketch(pads: &[EditorPad], sketch: &mut SketchData) {
     for pad in pads {
         let Some(id) = pad.sketch_entity_id else {
@@ -445,7 +445,7 @@ pub(crate) fn seed_margin(slot: &mut Option<f64>, expr: &Option<String>) {
 
 /// The millimetres of `expr` when it is a bare number with an optional
 /// unit suffix; `None` for anything that reads a parameter. The shared
-/// reader (`length_literal::literal_mm`) gives its value, and a number the
+/// reader (`footprint_pad::literal_mm`) gives its value, and a number the
 /// expression parser does not take (`1e3`) still reads as mm.
 pub fn literal_mm(expr: &str) -> Option<f64> {
     if !is_numeric_literal(expr) {

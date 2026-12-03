@@ -30,7 +30,7 @@ mod primitive;
 mod program;
 mod style;
 
-pub use callout_layout::fitted_label_boxes;
+pub use callout_layout::{fitted_label_boxes, label_width_em};
 pub use field::FieldId;
 pub use geometry::Fit;
 pub use hover::{IllustrationHover, IllustrationMsg};

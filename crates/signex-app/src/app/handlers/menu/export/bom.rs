@@ -7,6 +7,11 @@ use signex_output::{BomColumn, BomExporter, BomFormat, BomGrouping, BomOptions, 
 
 use super::super::super::super::*;
 
+#[path = "bom_boards.rs"]
+mod boards;
+#[cfg(test)]
+#[path = "bom_boards_tests.rs"]
+mod boards_tests;
 #[cfg(test)]
 #[path = "bom_column_set_tests.rs"]
 mod column_set_tests;
@@ -73,6 +78,7 @@ impl Signex {
             .unwrap_or_default();
         let opts = BomOptions {
             active_variant: variant.filter(|name| !signex_types::project::is_base_variant(name)),
+            boards: self.kept_bom_boards(&source),
             ..BomOptions::default()
         };
         let Some((ctx, issues)) =
@@ -93,8 +99,10 @@ impl Signex {
             .position(|c| matches!(c, signex_output::BomColumn::Designator))
             .map(|idx| (idx, true));
         let column_set = crate::app::state::BomColumnSet::new(&opts.columns);
+        let boards_text = opts.boards.to_string();
         let mut preview = crate::app::state::BomPreviewState {
             column_set,
+            boards_text,
             row_order: Vec::new(),
             source,
             options: opts,
@@ -433,6 +441,7 @@ impl Signex {
                 BomPreviewMsg::SetGrouping(..)
                     | BomPreviewMsg::SetFormat(..)
                     | BomPreviewMsg::NotFittedIncludedToggled(..)
+                    | BomPreviewMsg::BoardsChanged(..)
                     | BomPreviewMsg::SetRule(..)
                     | BomPreviewMsg::ToggleColumn(..)
                     | BomPreviewMsg::SetVariant(..)

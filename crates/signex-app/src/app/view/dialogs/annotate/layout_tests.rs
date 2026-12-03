@@ -209,3 +209,28 @@ fn accept_changes_carries_its_count_and_ends_the_footer() {
         );
     }
 }
+
+/// #3457 (mockup rows 75, 217): the options column's scrollbar sits beside
+/// the blocks, so no text from Page Numbering down runs under it.
+#[test]
+fn no_options_text_runs_under_the_scrollbar() {
+    use super::COL_PAD;
+    use crate::kit::pane_scroll::PANE_SCROLL_ROOM;
+    for window in WINDOWS {
+        let texts = laid_out(window);
+        let heading = find(&texts, |t| t == "PAGE NUMBERING", "PAGE NUMBERING").bounds;
+        let inner_right = heading.x + OPTIONS_COL_W - 2.0 * COL_PAD;
+        let limit = inner_right - PANE_SCROLL_ROOM;
+        let column_texts = texts
+            .iter()
+            .filter(|t| t.bounds.x < inner_right && t.bounds.y >= heading.y);
+        for t in column_texts {
+            let right = t.bounds.x + t.bounds.width;
+            assert!(
+                right <= limit + 0.5,
+                "at {window:?} {:?} ends at {right}, under the scrollbar (from {limit})",
+                t.text
+            );
+        }
+    }
+}

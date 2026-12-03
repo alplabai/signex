@@ -197,6 +197,32 @@ fn each_tab_keeps_its_own_grid() {
     assert_eq!(rig.status(), 0.05, "board A");
 }
 
+/// #3477: a step typed on board A's Grid Manager, then the field left after
+/// a switch to board B, edits neither board: B keeps its grid, its revision
+/// and its own step in the field, and A keeps its grid.
+#[test]
+fn a_step_typed_on_one_board_never_lands_on_another() {
+    let mut rig = rig();
+    let b = PathBuf::from("/w/b.snxpcb");
+    rig.panel(PcbBoardMsg::GridStepTyped("0.05".into()));
+    rig.select(2);
+    let shown = rig.app.document_view.panel_ctx.pcb_board.as_ref();
+    let shown = shown.expect("board B's summary");
+    assert_eq!(shown.view.grid_draft, None, "B's field shows B's step");
+    let engine = |app: &Signex| app.document_state.board_engine(&b).expect("B").revision();
+    let before = engine(&rig.app);
+
+    // The field is left on B: the blur sends Submitted.
+    rig.panel(PcbBoardMsg::GridStepSubmitted);
+    let board_b = rig.app.document_state.pcb_board(&b).expect("B");
+    assert_eq!(grid_step_mm(board_b), 1.0, "B keeps its grid");
+    assert_eq!(engine(&rig.app), before, "B took no edit and no undo step");
+    assert_eq!(rig.app.ui_state.pcb_board_panel.grid_draft, None);
+
+    rig.select(1);
+    assert_eq!(rig.board_grid(), 0.5, "A keeps its grid");
+}
+
 /// A step the board already has is no edit, so no undo step.
 #[test]
 fn picking_the_current_grid_changes_nothing() {

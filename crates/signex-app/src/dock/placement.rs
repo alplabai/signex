@@ -148,6 +148,7 @@ impl PanelPosition {
             | PanelKind::PcbNets
             // A sibling tab of Projects (#1308, DECISIONS 2026-11-19).
             | PanelKind::CompiledDesign => PanelPosition::Left,
+            // Beside Messages, the mockup's default layout (#3479 D6).
             PanelKind::Erc => PanelPosition::Bottom,
             // A wide table, like the mock's bottom dock (#2458).
             PanelKind::CommandLog => PanelPosition::Bottom,

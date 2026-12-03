@@ -21,14 +21,21 @@ impl ExtensionHost {
 impl Signex {
     /// The catalog for `pref`, with the installed extensions' messages.
     pub(crate) fn i18n_for(&self, pref: &LanguagePref) -> I18n {
-        I18n::new(pref).with_extension_messages(&self.extensions.message_files())
+        let i18n = I18n::new(pref).with_extension_messages(&self.extensions.message_files());
+        // The launch's product name wins over the built-in term; an
+        // extension's messages cannot define it (#2958).
+        if self.ui_state.branding.is_default() {
+            i18n
+        } else {
+            i18n.with_brand_name(&self.ui_state.branding.product_name)
+        }
     }
 
     /// Rebuild the catalog in force with the installed extensions' messages,
     /// and what was rendered from it at boot (the keymap's labels, the panel
     /// context). Called by `with_extensions` when an extension ships
     /// messages.
-    pub(super) fn relocalize_for_extensions(&mut self) {
+    pub(crate) fn relocalize_for_extensions(&mut self) {
         let next = Arc::new(self.i18n_for(self.ui_state.i18n.pref()));
         self.ui_state.i18n = next;
         self.ui_state.active_keymap =

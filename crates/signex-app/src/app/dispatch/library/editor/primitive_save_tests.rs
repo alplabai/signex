@@ -497,7 +497,7 @@ fn a_footprint_save_settles_the_drag_solve_it_owes() {
     let dir = tempfile::tempdir().expect("tempdir");
     let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
     let path = dir.path().join("Lib.snxfpt");
-    let (fp, point) = crate::app::footprint_test_support::one_point_footprint("Fp1");
+    let (fp, point) = crate::app::footprint_fixture_tests::one_point_footprint("Fp1");
     let mut editor = crate::app::FootprintDocument::new(
         path.clone(),
         signex_library::FootprintFile::from_footprint(fp),
