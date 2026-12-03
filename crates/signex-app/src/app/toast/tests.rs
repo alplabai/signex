@@ -74,7 +74,7 @@ fn a_dead_undo_closes_the_toast_and_changes_nothing() {
     let (mut app, _boot) = Signex::new();
     let _ = app.show_undo_toast(said(), step(PROJECT, 1));
     let toast = app.ui_state.toasts.shown()[0].clone();
-    assert!(!app.toast_undo_is_live(&toast.undo));
+    assert!(!app.toast_undo_is_live(toast.undo.as_ref()));
     let _ = app.update(Message::Ui(UiMsg::Toast(ToastMsg::UndoPressed(toast.id))));
     assert!(app.ui_state.toasts.shown().is_empty());
 }

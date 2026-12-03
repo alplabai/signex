@@ -16,4 +16,5 @@ define_ids! {
     NEW_PCB_CHECK_FAILED = "new-pcb-check-failed";
     NEW_PCB_NO_PROJECT = "new-pcb-no-project";
     NEW_PCB_CREATED = "new-pcb-created";
+    NEW_PCB_CREATED_FROM_SETUP = "new-pcb-created-from-setup";
 }

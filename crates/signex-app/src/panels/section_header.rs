@@ -24,8 +24,11 @@ pub(crate) const SECTION_MARGIN_TOP: f32 = 4.0;
 pub(crate) const SECTION_ROW_HEIGHT: f32 = 26.0;
 /// Space under an open section's rows (`.secbody` `padding-bottom`).
 pub(crate) const SECTION_BODY_PAD_BOTTOM: f32 = 4.0;
-/// Inset left of the chevron (`.sec` `padding-left`).
-pub(crate) const SECTION_INSET_LEFT: f32 = 2.0;
+/// Side inset of the header row, left of the chevron and right of the
+/// trailing controls: the property page's inset (#3473), so the chevron
+/// lines up with the page heading and the row labels, and the controls end
+/// where the fields do.
+pub(crate) const SECTION_SIDE: f32 = super::PROPERTY_PAGE_INSET;
 
 /// What a section header shows.
 pub(crate) struct SectionHeader<'a> {
@@ -105,8 +108,8 @@ pub(crate) fn section_header_in<'a>(
         .align_y(Alignment::Center)
         .height(Length::Fixed(SECTION_ROW_HEIGHT))
         .padding(Padding {
-            left: SECTION_INSET_LEFT,
-            right: SP.s,
+            left: SECTION_SIDE,
+            right: SECTION_SIDE,
             ..Padding::ZERO
         })
         .push(toggle.boxed());

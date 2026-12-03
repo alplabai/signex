@@ -500,6 +500,8 @@ fn the_add_new_to_project_flyout_is_grouped_documents_libraries_planned() {
         // Mockup row 216 (#3150).
         "Schematic from template...",
         "PCB",
+        // #3475: the New PCB dialog beside Add PCB.
+        "PCB with different setup...",
         SEP,
         "Component Library",
         "Symbol Library",

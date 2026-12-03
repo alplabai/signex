@@ -1,9 +1,11 @@
-//! The measure bar under the toolbar (mockup row 193c): the mode, the Snap
-//! switch, a hint for the next click, Clear all and Done.
+//! The measure bar under the toolbar (mockup row 193c): the mode, the
+//! "Snap to centres and edges" switch, a hint for the next click, Clear all
+//! (greyed with nothing measured) and Done.
 
-use iced::widget::{Space, container, row};
+use iced::widget::{Space, container, mouse_area, row};
 use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{Localized, MessageId, ids};
+use signex_widgets::toggle_switch::{ToggleSwitchStyle, toggle_switch};
 use signex_widgets::{button, segmented, text};
 
 use super::MeasureMsg;
@@ -11,7 +13,7 @@ use super::state::{MeasureMode, MeasureState, Pending};
 use crate::app::gerber_viewer::GerberViewerMsg;
 use crate::app::gerber_viewer::view::Look;
 use crate::panels::graphite::hint_tooltip;
-use crate::styles::tokens::resolve;
+use crate::styles::tokens::{on_accent, resolve};
 use crate::styles::{Spacing, TypeScale, ti};
 
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -38,29 +40,22 @@ pub(in crate::app::gerber_viewer) fn bar<'a>(
         .size(TS.dense)
         .color(resolve(look.tokens).ink3)
         .width(Length::Fill);
+    let clear = (!measure.items.is_empty()).then_some(MeasureMsg::ClearPressed);
     let bar = row![
         modes,
-        action(
-            look,
-            ids::GERBER_MEASURE_SNAP,
-            measure.snap,
-            MeasureMsg::SnapToggled,
-            look.t(ids::GERBER_MEASURE_SNAP_TIP),
-        ),
+        snap_switch(look, measure.snap),
         Space::new().width(Length::Fixed(SP.s)).boxed(),
         hint.boxed(),
         action(
             look,
             ids::GERBER_MEASURE_CLEAR_ALL,
-            false,
-            MeasureMsg::ClearPressed,
+            clear,
             look.t(ids::GERBER_MEASURE_CLEAR_ALL),
         ),
         action(
             look,
             ids::GERBER_MEASURE_DONE,
-            false,
-            MeasureMsg::DonePressed,
+            Some(MeasureMsg::DonePressed),
             look.t(ids::GERBER_MEASURE_DONE),
         ),
     ]
@@ -87,23 +82,46 @@ fn hint(measure: &MeasureState) -> MessageId {
     }
 }
 
-/// A bar button with its hint: accent text while `on`.
+/// The Snap switch with its label (S); a press on either flips it.
+fn snap_switch<'a>(look: Look<'a>, on: bool) -> Element<'a, GerberViewerMsg> {
+    let press = GerberViewerMsg::Measure(MeasureMsg::SnapToggled);
+    let style = ToggleSwitchStyle::new(
+        ti(look.tokens.accent),
+        resolve(look.tokens).line_strong,
+        on_accent(look.tokens),
+    );
+    let face = row![
+        toggle_switch(on, style, Some(press.clone())),
+        text(look.t(ids::GERBER_MEASURE_SNAP))
+            .size(TS.dense)
+            .color(ti(look.tokens.text)),
+    ]
+    .spacing(SP.xs)
+    .align_y(Alignment::Center);
+    hint_tooltip(
+        mouse_area(face).on_press(press).boxed(),
+        look.t(ids::GERBER_MEASURE_SNAP_TIP),
+        look.tokens,
+        iced::widget::tooltip::Position::Bottom,
+    )
+}
+
+/// A bar button with its hint, greyed and deaf without a message.
 fn action<'a>(
     look: Look<'a>,
     label: MessageId,
-    on: bool,
-    press: MeasureMsg,
+    press: Option<MeasureMsg>,
     tip: Localized,
 ) -> Element<'a, GerberViewerMsg> {
-    let ink = if on {
-        ti(look.tokens.accent)
-    } else {
+    let ink = if press.is_some() {
         ti(look.tokens.text)
+    } else {
+        resolve(look.tokens).ink4
     };
     let face = button(text(look.t(label)).size(TS.dense).color(ink))
         .padding([SP.xs, SP.s])
         .style(crate::styles::ghost_button(look.tokens))
-        .on_press(GerberViewerMsg::Measure(press));
+        .on_press_maybe(press.map(GerberViewerMsg::Measure));
     hint_tooltip(
         face.boxed(),
         tip,

@@ -378,6 +378,15 @@ fn every_modal_claims_escape() {
             crate::panels::PanelMsg::SchLibraryDeleteCancelled
         )))
     ));
+    // Mockup row 107: the Length Matching tab's Delete group confirm.
+    assert!(matches!(
+        only(|o| o.length_group_delete_confirm_open = true),
+        Some(Message::Dock(crate::dock::DockMessage::Panel(
+            crate::panels::PanelMsg::LengthMatching(
+                crate::panels::length_matching::LengthMatchingMsg::GroupDeleteCancelled
+            )
+        )))
+    ));
     assert!(matches!(
         only(|o| o.library_picker_open = true),
         Some(Message::Library(
@@ -920,6 +929,7 @@ fn every_ladder_field_claims_escape() {
         library_primitive_picker_open,
         close_library_confirm_open,
         symbol_delete_open,
+        length_group_delete_confirm_open,
         recovery_kind,
         error_notice_open,
         error_notice_detached,
@@ -1045,6 +1055,9 @@ fn every_ladder_field_claims_escape() {
             o.close_library_confirm_open = true
         }),
         ("symbol_delete_open", |o| o.symbol_delete_open = true),
+        ("length_group_delete_confirm_open", |o| {
+            o.length_group_delete_confirm_open = true
+        }),
         ("library_picker_open", |o| o.library_picker_open = true),
         ("library_picker_comparing", |o| {
             o.library_picker_open = true;

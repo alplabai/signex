@@ -632,14 +632,44 @@ length-matching-status-unrouted = unrouted
 length-matching-status-missing = no such net
 # A member that is one net of a differential pair.
 length-matching-pair = pair { $pair }
-length-matching-measured = A member's length is its net's routed length: every track and copper arc of the net, added up.
-length-matching-footer = Lengths update as you route. Click a member to pick it; adding a net that sits in another group moves it here.
+length-matching-measured = A member's length is its net's routed length through its vias: every track and copper arc of the net, plus the barrel of each via it changes layer through, from the layer stack.
+length-matching-footer = Lengths update as you route. Click a member to highlight it on the board; drag a member by its grip to another group.
 length-matching-footer-note = Groups and their settings save with the board.
 length-matching-no-board-title = No board
 length-matching-no-board = Open a board to match the lengths of its nets.
 length-matching-no-match = No group has a member out of band.
 # The editor of the group picked in the list.
 length-matching-edit = Edit { $group }
+# #3462: the dock panel's group filter and its footer.
+length-matching-panel-filter-all = All groups
+length-matching-panel-filter-out = Out of band only
+length-matching-panel-footer = Same groups and rules as the tab. Click a row to highlight it.
+# The pill on the member whose net is being routed.
+length-matching-routing = routing
+# A group header: the tag on its rule values and the link to the rule.
+length-matching-rule-tag = rule
+length-matching-open-in-rules = Open in Rules
+# Between the target and the tolerance fields, and after the tolerance.
+length-matching-mm-plus-minus = mm ±
+length-matching-mm = mm
+# The column heads over a group's members.
+length-matching-column-member = Member
+length-matching-column-length = Length (mm)
+length-matching-column-delta = Δ target
+# The pill of a member in the band.
+length-matching-status-ok = ok
+# The callout under an out-of-band member; every length is in mm.
+length-matching-over-help = { $net } is { $excess } mm over the band ({ $low }–{ $high } mm; { $delta } mm from target { $target }). Shorten its route by at least { $excess } mm; tuning only adds length, so it cannot fix a long member.
+length-matching-short-help = { $net } is { $excess } mm short of the band ({ $low }–{ $high } mm; { $delta } mm from target { $target }). Lengthen its route by at least { $excess } mm, for example with tuning.
+length-matching-show-on-board = Show on board
+# While a member is dragged by its grip.
+length-matching-drag-hint = Moving { $net }: let go over another group.
+# The Delete group confirm.
+length-matching-delete-title = Delete group { $group }?
+length-matching-delete-body = Its nets stay on the board; only the group goes, with its target, tolerance and topology.
+length-matching-delete-rule = Also delete rule { $rule }
+length-matching-delete-no-rule = The project has no rule { $rule } to delete.
+length-matching-cancel = Cancel
 # #3380: Fill Mode None keeps only the pour's outline: the pour is shelved.
 pcb-prim-pour-fill-none = None
 # #2581: a track's Tented Top / Bottom boxes in its Solder Mask section.

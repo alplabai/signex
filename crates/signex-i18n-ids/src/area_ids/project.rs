@@ -458,6 +458,9 @@ define_ids! {
     PROJECT_FONTS_COL_STYLES = "project-fonts-col-styles";
     PROJECT_FONTS_COL_EMBEDDING = "project-fonts-col-embedding";
     PROJECT_FONTS_COL_LICENSE = "project-fonts-col-license";
+    PROJECT_FONTS_COL_USED_BY = "project-fonts-col-used-by";
+    PROJECT_FONTS_USED_TEXTS = "project-fonts-used-texts";
+    PROJECT_FONTS_UNUSED = "project-fonts-unused";
     PROJECT_FONTS_FILES = "project-fonts-files";
     PROJECT_FONTS_NO_STYLE = "project-fonts-no-style";
     PROJECT_FONTS_LICENSE_PLACEHOLDER = "project-fonts-license-placeholder";

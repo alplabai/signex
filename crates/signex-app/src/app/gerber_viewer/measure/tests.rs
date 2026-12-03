@@ -288,6 +288,27 @@ fn delete_removes_only_the_selected_result() {
 }
 
 #[test]
+fn a_rows_trash_removes_that_result_and_the_selection_follows() {
+    let mut open = measuring();
+    click(&mut open, 0.0, 0.0);
+    click(&mut open, 10.0, 0.0);
+    click(&mut open, 0.0, 5.0);
+    click(&mut open, 4.0, 5.0);
+    // M2 is selected; M1's trash goes: M2 is now first and still selected.
+    assert_eq!(open.measure.selected, Some(1));
+    open.measure_update(MeasureMsg::RowDeletePressed(0));
+    assert_eq!(open.measure.items.len(), 1);
+    assert_eq!(open.measure.items[0].ends(), (mm(0.0, 5.0), mm(4.0, 5.0)));
+    assert_eq!(open.measure.selected, Some(0));
+    // A place past the end removes nothing; the selected one's trash
+    // removes it and the selection.
+    open.measure_update(MeasureMsg::RowDeletePressed(3));
+    assert_eq!(open.measure.items.len(), 1);
+    open.measure_update(MeasureMsg::RowDeletePressed(0));
+    assert!(open.measure.items.is_empty() && open.measure.selected.is_none());
+}
+
+#[test]
 fn flip_keeps_the_results_in_place_on_the_board() {
     let mut open = measuring();
     click(&mut open, 0.0, 0.0);

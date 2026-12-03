@@ -148,12 +148,17 @@ pub enum UpdatePcbMsg {
     CrossProbeRequested(EcoKey),
     /// The parked board's Reopen button.
     ReopenRequested,
-    /// The no-board banner's Create PCB button.
+    /// The no-board banner's Create PCB button: Add PCB for the dialog's
+    /// project (#3475).
     CreatePcbRequested,
     CloseRequested,
-    /// `new_pcb_document`: open the New PCB setup dialog for the project in
-    /// view (`None`), or for the project the Projects tree names.
+    /// `new_pcb_document` (Add PCB) for the project in view (`None`), or for
+    /// the project the Projects tree names: the board from the project
+    /// setup, or the New PCB setup dialog when the project has none (#3475).
     NewPcbRequested(Option<ProjectId>),
+    /// `new_pcb_with_different_setup`: the New PCB setup dialog, whatever
+    /// setup the project has (#3475).
+    NewPcbDialogRequested(Option<ProjectId>),
     /// The disk check of the new board's path finished: `Ok(true)` (a file
     /// is there) and `Err` (the check failed) refuse it.
     NewPcbPathChecked {
@@ -166,5 +171,8 @@ pub enum UpdatePcbMsg {
         /// The fab tier picked with them, whose `fab_*` rules the project
         /// takes when the board is made (#2311).
         fab: Option<signex_types::project::FabTemplate>,
+        /// Add PCB made it from the project setup, with no dialog: the
+        /// setup's summary line, which the board's toast names (#3475).
+        setup_summary: Option<String>,
     },
 }

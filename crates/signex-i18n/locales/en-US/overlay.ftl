@@ -164,3 +164,6 @@ overlay-rich-note-export-unfinished = { $count ->
 # The Undo of a shell toast (#3350, mockup row 208). It names no key: the
 # edit was made away from the history it steps.
 overlay-toast-undo = Undo
+# The link of the toast a board made from the project setup shows (#3475).
+overlay-toast-change = Change…
+overlay-toast-change-tip = Open the project's rules

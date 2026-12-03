@@ -90,8 +90,9 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
         ..CommandMetadata::DEFAULT
     },
     // #1312: the project's one board, opened unsaved (File > New > PCB,
-    // Projects > Add New > PCB). #2232: the GUI opens the New PCB setup
-    // dialog first; a headless run names its `profile`.
+    // Projects > Add New > PCB). #3475: the GUI makes it from the project
+    // setup, or opens the New PCB setup dialog when the project has none
+    // (#2232); a headless run names its `profile`.
     CommandMetadata {
         id: "new_pcb_document",
         category: "file",
@@ -101,6 +102,18 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::MUTATES_NOT_UNDOABLE,
         operands: super::operands::NEW_PCB,
+        ..CommandMetadata::DEFAULT
+    },
+    // #3475: the New PCB setup dialog, for a board unlike the project
+    // setup. No key.
+    CommandMetadata {
+        id: "new_pcb_with_different_setup",
+        category: "file",
+        label: command_ids::CMD_NEW_PCB_WITH_DIFFERENT_SETUP,
+        menu_label: Some(command_ids::CMD_MENU_NEW_PCB_WITH_DIFFERENT_SETUP),
+        group: CommandGroup::Pcb,
+        enable: Enablement::Always,
+        flags: CommandFlags::GUI_ONLY,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {

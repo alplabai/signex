@@ -1,7 +1,7 @@
 //! Mockup row 29: the section list's groups, badges and navigation, and the
 //! General page's Explore button.
 
-use super::section_list::{GROUPS, SectionBadge, SectionFacts, section_badge};
+use super::section_list::{GROUPS, SectionBadge, SectionFacts, opens_own_tab, section_badge};
 use super::version_control::Repository;
 use super::{ProjectSection, ProjectTabMsg};
 use crate::app::handlers::menu::export::tests::app_workspace;
@@ -108,6 +108,25 @@ fn each_badge_reads_its_own_fact() {
     }
 }
 
+/// #3455, mockup row 29: a Base-only project reads 1, and only the Variants
+/// row carries the open-in-tab glyph.
+#[test]
+fn the_variants_badge_counts_base_and_only_variants_opens_a_tab() {
+    let (app, _) = app();
+    let project = &app.document_state.projects[0];
+    assert!(project.data.variant_definitions.is_empty());
+    assert_eq!(app.section_facts(project).variants, 1);
+    for sections in GROUPS {
+        for section in sections {
+            assert_eq!(
+                opens_own_tab(*section),
+                *section == ProjectSection::Variants,
+                "{section:?}"
+            );
+        }
+    }
+}
+
 #[test]
 fn trouble_and_state_change_the_badges() {
     let facts = SectionFacts {
@@ -161,7 +180,10 @@ fn the_facts_are_read_from_the_project() {
     let project = &app.document_state.projects[0];
     let facts = app.section_facts(project);
     assert_eq!(facts.sheets, 2);
-    assert_eq!(facts.variants, 1);
+    assert_eq!(
+        facts.variants, 2,
+        "Base and Lite, as the Variant Manager counts"
+    );
     assert_eq!(facts.libraries, 0);
     assert!(!facts.library_missing);
     assert_eq!(facts.repository, Repository::Unknown, "not probed yet");

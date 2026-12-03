@@ -22,10 +22,17 @@ Each group has a name, a target and a tolerance (mm), a topology (Star,
 Chain, Fly-by or T) and its members, nets by name. A net sits in at most
 one group: adding a net that is in another group moves it.
 
-A member's length is its net's routed length (`pcb_geom::net_routed_length_mm`:
-every track and copper arc of the net, added up), the length the Track
-panel and the Net Length report show. It is not yet measured pad to pad
-along the topology's path, and via barrels do not count. Each member reads:
+A member's length is `pcb_geom::net_matched_length_mm`: its net's routed
+length (every track and copper arc, the length the Track panel and the Net
+Length report show) plus its via barrels (#3462). A via counts the barrel
+between the outermost copper layers the net's tracks end on inside its pad
+(of the layers it reaches: all of them for a through via, every layer
+between its named ends for a blind or micro via, `pcb_geom::via_layers`),
+from copper centre to copper centre in the board's layer stack (the stored
+one, or the one the Layer Stack tab shows when none is stored); a via left
+on one layer adds nothing, and a stack whose copper or dielectric rows have
+no thickness counts no barrels. The length is not yet measured pad to pad
+along the topology's path. Each member reads:
 
 | Status | When |
 |---|---|
@@ -40,24 +47,50 @@ differential pair carries the pair's name.
 
 ## The tab
 
-- **Toolbar.** Show (All, Out of band), Show as panel, and the status
-  "N groups · M members" with "K out of band" or "all in band".
+- **Toolbar.** The All | Out of band segmented control, Show as panel, and
+  the status "N groups · M members" with "K out of band" or "all in band".
 - **New group.** Name, Target and Tolerance, then Add Group. The new group
   is picked for editing.
-- **Groups.** Each group's header names it, its member count, the band,
-  the topology and the rule it stands for (`Rule: MatchedLengths_<name>`),
-  with a pill for the members out of band. Every member has its length,
-  its Δ from the target and a bar against the band (`signex_widgets::compact_group`).
-- **Editing.** A click on a group's header picks it: Name, Target and
-  Tolerance apply on Enter, Topology on pick, Add net adds a net of the
-  board, a picked member shows Remove, and Delete group removes the group
-  (its nets stay). Each is one board undo step labelled Length Matching.
+- **Groups.** Each group's header names it and its member count, holds
+  its target, tolerance and topology in a dashed box tagged "rule" (typed
+  in place: typing picks the group, Enter applies; the topology list shows
+  the drawing of the topology beside it), names the rule it stands for
+  (`Rule: MatchedLengths_<name>`) with an **Open in Rules** link (the
+  project's Rules manager on High Speed, the rule selected when the rule
+  text writes it), and a pill for the members out of band. A press on the
+  header band outside its fields, list and links picks the group.
+- **Members.** Under the heads Member / Length (mm) / Δ target, with the
+  bar axis labelled target − 4 × tol, target and target + 4 × tol, each
+  member has its drag grip, length, Δ, bar and an ok / over / short pill
+  (unrouted and missing say so). An out-of-band member gets a red callout
+  saying by how much to shorten or lengthen it, with **Show on board** (the
+  board tab in front, the net highlighted). A row press picks the member
+  and highlights its net on the board.
+- **Drag.** A member dragged by its grip and let go over another group
+  moves there (one undo step); let go anywhere else, nothing moves. While
+  it is dragged its row is dimmed and the other groups' headers are lit as
+  drop targets.
+- **Topology legend.** Under the groups, the four topology drawings (the
+  ones a group uses lit) and how a member's length is measured.
+- **Editing.** Under the picked group: Name (on Enter), Add net (a net of
+  the board), Remove for a picked member, and Delete group. Delete group
+  asks first ("Delete group X?"; its nets stay) and offers **Also delete
+  rule MatchedLengths_X** when the project's rule text has that rule;
+  Cancel has the default-focus ring, and Esc or a press on the scrim
+  cancels. Each board edit is one board undo step labelled Length
+  Matching; the rule's removal is the project's own edit, so undoing the
+  group's delete does not bring the rule back.
 
 ## The dock panel
 
-Open as tab, the Show filter, then the same groups; a header click folds a
-group. The panel reads the board each time the panel context is rebuilt,
-so it follows the board while routing.
+Open as tab, the filter (All groups, Out of band only, or one group by
+name), then the same groups; a header click folds a group. The panel and
+the tab share the filter; the tab, whose control has no one-group
+segment, reads a one-group pick as All. The net of a
+route being drawn on the board carries a "routing" pill, in the tab too.
+The footer reads "Same groups and rules as the tab. Click a row to
+highlight it." The panel reads the board each time the panel context is
+rebuilt, so the bars follow each committed piece of the route.
 
 ## Commands
 
@@ -90,8 +123,11 @@ topology is unknown refuses the file.
   topology the values of a High Speed rule in the Rules manager. The rule
   language has no length kind yet (the Matched Length columns read "Not
   checked yet"), so the group holds the values and names its rule; moving
-  them into the rule waits on that kind. Delete group therefore has no
-  "also delete the rule" choice.
-- xSignals (a member through a series part), dragging a member between
-  groups, the topology diagram, a row click that highlights the net on the
-  board, and the bar of the net being routed moving live are not built.
+  them into the rule waits on that kind. "Also delete rule" removes a
+  rule of that name only when the rule text already writes one.
+- xSignals (a member through a series part) and From xSignals… are not
+  built: a member that is an xSignal needs its own place in the board file,
+  which waits on a format decision (#3462).
+- A member's length is not yet measured along the topology's path to each
+  load, and the routed net's bar moves as copper is committed, not under
+  the cursor.

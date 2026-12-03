@@ -261,18 +261,33 @@ shared viewer files only call into it.
   `B` is Place Bus in the classic profile), Esc clears the picked row and
   then stops the compare.
 - **On the board.** The board is white outlines (its copper faint) and its
-  keep-outs `#FF80E0`; missing copper is a dashed yellow box, extra copper
-  a cyan box, a drill size mismatch an orange ring. The canvas is one dark
-  palette in both themes, so these are the dark-canvas tones; the list's
-  swatches take the mockup's darker tones for their edge. Differences only
+  keep-outs hatched `#FF80E0`, each labelled "Keep-Out K1 · Bottom" (K
+  counts from 1 in the board's order; the side names the copper it keeps
+  clear). Missing copper is drawn as its own shape in yellow dashes (a
+  missing track along its path, as wide as the track), extra copper as its
+  own cyan shape, a drill size mismatch an orange ring; a difference with
+  no shape falls back to a box. The selected difference gets a rounded
+  dashed box in its kind's colour, labelled with the kind. The bottom-left
+  card is the legend (the three marks, then Board and Keep-out while the
+  overlay shows); the top-right card reads "N differences". The canvas is
+  one dark palette in both themes, so these are the dark-canvas tones; the
+  list's swatches take the mockup's darker tones for their edge, and the
+  board row's swatch is the white ring on the dark canvas. Differences only
   fades the Gerber layers.
+- **The detail** also names what the object is and its size ("Track 0.250
+  wide, 4.700 mm long", a pad or region's box, a hole's size) and, for a
+  track, the board pins at its ends ("U1 pin 5 → R1 pin 1", "no pad" where
+  none is under an end). `signex_gerber::Difference` carries the object's
+  shapes, its `Figure` and its `ends` for this.
 - **Show on board.** The compared board's PCB tab comes forward, or opens,
   and the difference's net and the part of its pin are selected through
   Cross Probe. A difference with neither only brings the board forward.
 - **Tolerance** is typed in the viewer's unit (default 0.010 mm, at most
   5 mm); Enter compares again on the board already read. **Compare again**
   reads the file again.
-- **Layer matching.** The table lists each file and its board layer. A
+- **Layer matching.** The table, under File / Board layer / Result
+  headers, lists each file (one line, a long name ends in an ellipsis) and
+  its board layer. A
   file with no board layer, or one matched by hand, has a picker: any board
   layer, Leave as a drawing, or back to the file's own function. A choice
   compares again with the board already read.
@@ -492,9 +507,26 @@ keeps the results on the board; Clear all drops them.
   app holds state, words and drawing. Results are in the file frame, so
   Flip and zoom keep them in place on the board.
 - **Units** follow the toolbar: mm with three decimals, mil with one.
-- **List.** One row per result; a click on a row, or on a pinned label,
-  selects it. The selected row shows both ends with X and Y and the
-  readout, with Copy (the same lines as text on the clipboard) and Delete.
+- **Names.** A snapped end is named by its X2 pin ("J1-1 centre"). A drill
+  hit carries no pin, so a hole takes the pin of the copper pad flashed
+  under it (`Package::pin_at`); without one it is named by what it is.
+- **On the board.** Each pinned label is a dark box edged in the
+  dimension's colour, reading "M1 2.540 mm" or "M2 gap 0.700 mm", so it
+  reads over any layer. While measuring, a readout card sits in the
+  board's top-left corner for the live result (a first point placed) or
+  else the selected one: the distance (or the gap) large, dX, dY and Angle
+  (or the centres), then "M1" (or "Live") and its two ends.
+- **List.** The header has the count and Clear all (greyed with none, as
+  in the bar). One row per result: "M1 · Point to point" over its ends
+  ("J1-1 centre → J2-1 centre", or "C1-1 ↔ C2-1"), its value and a trash
+  button that removes that row; a click on a row, or on a pinned label,
+  selects it. The note "Kept in this tab only" follows. The selected result
+  gets an "M1 details" card with Copy (the same lines as text on the
+  clipboard) and both ends' X and Y, each over the name of what it snapped
+  to, then the readout. Delete (the key) still removes the selected result.
+- **Bar.** Point to point / Object to object, the "Snap to centres and
+  edges" switch, the hint, Clear all (greyed with nothing measured) and
+  Done. The toolbar's Measure has the ruler icon and its M key cap.
 - **Keys on the tab.** M start or stop, P point to point, O object to
   object, S snap, Delete removes the selected result, Ctrl+C copies it, Esc
   or a right-click cancels a measurement half made (Esc then clears the

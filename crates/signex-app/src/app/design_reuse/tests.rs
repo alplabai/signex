@@ -358,3 +358,87 @@ fn a_new_project_from_a_template_takes_its_settings_and_frame() {
     assert!(write_new_project_files_with(&other, &seed, &missing).is_err());
     assert!(!tmp.path().join("Other").exists(), "nothing is made");
 }
+
+/// #3456, mockup row 216: a project template brings its sheets and its
+/// board. The sheet it starts at becomes the new project's first sheet with
+/// its circuit, the others are copied under their names with new ids, the
+/// board is named after the project; a listed sheet that is missing makes
+/// nothing.
+#[test]
+fn a_new_project_from_a_template_takes_its_sheets_and_board() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let template = tmp.path().join("buck");
+    std::fs::create_dir_all(&template).expect("template folder");
+    let file = template.join("buck.snxprj");
+    let mut data =
+        signex_types::project::parse_project_bytes(&file, b"", |_| false).expect("blank");
+    data.schematic_root = Some("power.snxsch".to_string());
+    data.sheets = ["power.snxsch", "feedback.snxsch"]
+        .into_iter()
+        .map(|name| serde_json::from_value(json!({"name": name, "filename": name})).expect("entry"))
+        .collect();
+    data.pcb_file = Some("buck.snxpcb".to_string());
+    signex_types::project::write_project(&file, &data).expect("template project");
+    let feedback_id = Uuid::now_v7();
+    let write_sheet = |name: &str, id: Uuid, wires: Vec<Wire>| {
+        let sheet = SchematicSheet {
+            uuid: id,
+            version: 1,
+            paper_size: "A3".to_string(),
+            wires,
+            ..Default::default()
+        };
+        let text = signex_types::format::SnxSchematic::new(sheet)
+            .write_string()
+            .expect("encodes");
+        std::fs::write(template.join(name), text).expect("template sheet");
+    };
+    let wire = Wire {
+        uuid: WIRE,
+        start: Point::new(0.0, 0.0),
+        end: Point::new(10.0, 0.0),
+        ..Default::default()
+    };
+    write_sheet("power.snxsch", Uuid::now_v7(), vec![wire]);
+    write_sheet("feedback.snxsch", feedback_id, Vec::new());
+    std::fs::write(template.join("buck.snxpcb"), b"board bytes").expect("board");
+
+    let seed = RuleSeed {
+        dir: Some(tmp.path().join("no-library-yet")),
+        ..RuleSeed::default()
+    };
+    let plan = NewProjectPlan {
+        layout: NewProjectLayout::NamedFolder,
+        setup: None,
+        template: Some(template.clone()),
+        extension_data: Default::default(),
+    };
+    let written = write_new_project_files_with(&tmp.path().join("Demo.snxprj"), &seed, &plan)
+        .expect("the project is made");
+    let dir = written.parent().expect("a folder");
+    let read = |path: &Path| {
+        let text = std::fs::read_to_string(path).expect("a sheet");
+        signex_types::format::SnxSchematic::parse(&text)
+            .expect("parses")
+            .sheet
+    };
+    assert_eq!(
+        read(&dir.join("Demo.snxsch")).wires.len(),
+        1,
+        "the circuit came"
+    );
+    let feedback = read(&dir.join("feedback.snxsch"));
+    assert_ne!(feedback.uuid, feedback_id, "a copy gets its own id");
+    assert_eq!(
+        std::fs::read(dir.join("Demo.snxpcb")).expect("the board"),
+        b"board bytes"
+    );
+    let made = signex_types::project::parse_project(&written).expect("reads");
+    assert_eq!(made.pcb_file.as_deref(), Some("Demo.snxpcb"));
+    assert!(made.sheets.iter().any(|s| s.filename == "feedback.snxsch"));
+
+    std::fs::remove_file(template.join("feedback.snxsch")).expect("removed");
+    let other = tmp.path().join("Other.snxprj");
+    assert!(write_new_project_files_with(&other, &seed, &plan).is_err());
+    assert!(!tmp.path().join("Other").exists(), "nothing is made");
+}

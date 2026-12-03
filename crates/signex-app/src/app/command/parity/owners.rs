@@ -532,6 +532,7 @@ const MENU_SESSION: &[&str] = &[
     "new_document",
     "new_output_job",
     "new_pcb_document",
+    "new_pcb_with_different_setup",
     "new_project_with_profile",
     "new_schematic_sheet",
     "next_document_tab",

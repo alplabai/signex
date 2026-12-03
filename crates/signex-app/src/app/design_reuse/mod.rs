@@ -5,11 +5,16 @@
 //! this slice resolves the folders, reads and writes them off the update
 //! thread and answers the commands. Rules: `docs/SNIPPETS_AND_TEMPLATES.md`.
 
+mod numbering;
 pub(crate) mod picker;
 #[cfg(test)]
 mod picker_tests;
+mod save_template;
+#[cfg(test)]
+mod save_template_tests;
 mod snippets;
 mod store;
+pub(crate) mod template_read;
 #[cfg(test)]
 mod tests;
 
@@ -21,6 +26,7 @@ use serde_json::{Value, json};
 use signex_types::reuse::{NameRefusal, ReuseKind, ReuseListing, ReuseScope};
 
 pub use picker::{TemplateFor, TemplateGroupKind, TemplatePicker, TemplatePickerMsg};
+pub(crate) use save_template::PickerOwner;
 pub(crate) use store::{
     ProjectTemplate, apply_project_template_to, read_project_template, sheet_from_template,
 };

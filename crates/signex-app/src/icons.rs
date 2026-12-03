@@ -243,6 +243,8 @@ canonical_icon!(icon_chrome_refresh, "chrome/refresh.svg");
 canonical_icon!(icon_chrome_collapse, "chrome/collapse.svg");
 // The canvas Home View button (mockup row 194); tinted with an ink token.
 canonical_icon!(icon_chrome_home, "chrome/home.svg");
+// The Gerber Viewer's Measure button (mockup row 193c); tinted with an ink token.
+canonical_icon!(icon_chrome_ruler, "chrome/ruler.svg");
 
 // ─── Dropdown (active-bar group menus) ─────────────────────────────
 
@@ -260,8 +262,17 @@ canonical_icon!(icon_dd_table, "dropdown/table.svg");
 canonical_icon!(icon_dd_blanket, "dropdown/blanket.svg");
 canonical_icon!(icon_dd_bring_front, "dropdown/bring_front.svg");
 canonical_icon!(icon_dd_bring_front_of, "dropdown/bring_front_of.svg");
-canonical_icon!(icon_dd_bus, "dropdown/bus.svg");
-canonical_icon!(icon_dd_bus_entry, "dropdown/bus_entry.svg");
+// The Wiring rows draw the mockup's Active Bar glyphs on Graphite (#3474).
+bar_icon!(
+    icon_dd_bus,
+    "dropdown/bus.svg",
+    "active_bar/graphite/bus.svg"
+);
+bar_icon!(
+    icon_dd_bus_entry,
+    "dropdown/bus_entry.svg",
+    "active_bar/graphite/bus_entry.svg"
+);
 canonical_icon!(icon_dd_circle, "dropdown/circle.svg");
 canonical_icon!(icon_dd_clear_filter, "dropdown/clear_filter.svg");
 canonical_icon!(icon_dd_comment, "dropdown/comment.svg");
@@ -295,8 +306,16 @@ canonical_icon!(
     "dropdown/net_color_clear_all.svg"
 );
 canonical_icon!(icon_dd_net_color_custom, "dropdown/net_color_custom.svg");
-canonical_icon!(icon_dd_junction, "dropdown/junction.svg");
-canonical_icon!(icon_dd_net_label, "dropdown/net_label.svg");
+bar_icon!(
+    icon_dd_junction,
+    "dropdown/junction.svg",
+    "active_bar/graphite/junction.svg"
+);
+bar_icon!(
+    icon_dd_net_label,
+    "dropdown/net_label.svg",
+    "active_bar/graphite/net_label.svg"
+);
 canonical_icon!(icon_dd_no_erc, "dropdown/no_erc.svg");
 canonical_icon!(icon_dd_note, "dropdown/note.svg");
 canonical_icon!(icon_dd_off_sheet, "dropdown/off_sheet.svg");
@@ -353,7 +372,12 @@ canonical_icon!(icon_dd_text_frame, "dropdown/text_frame.svg");
 canonical_icon!(icon_dd_text_string, "dropdown/text_string.svg");
 canonical_icon!(icon_dd_unions, "dropdown/unions.svg");
 canonical_icon!(icon_dd_vcc, "dropdown/vcc.svg");
-canonical_icon!(icon_dd_wire, "dropdown/wire.svg");
+// The Wire row and the Wiring button share one glyph (#3474).
+bar_icon!(
+    icon_dd_wire,
+    "dropdown/wire.svg",
+    "active_bar/graphite/wire.svg"
+);
 // The layer tab menu under the board canvas (mockup row 104).
 canonical_icon!(icon_dd_draw_order, "dropdown/draw_order.svg");
 canonical_icon!(icon_dd_drill, "dropdown/drill.svg");
@@ -620,6 +644,42 @@ mod tests {
             assert!(!svg.contains('#'), "a hard-coded colour: {svg}");
             assert!(!svg.contains("rgb"), "a hard-coded colour: {svg}");
         }
+    }
+
+    /// #3474: on Graphite the Wiring dropdown's rows draw the mockup's
+    /// one-colour glyphs, and the Wire row is the Wiring button's glyph.
+    #[test]
+    fn the_wiring_rows_are_the_mockup_glyphs() {
+        static WIRE: &[u8] = include_bytes!("../assets/icons/active_bar/graphite/wire.svg");
+        static BUS: &[u8] = include_bytes!("../assets/icons/active_bar/graphite/bus.svg");
+        static BUS_ENTRY: &[u8] =
+            include_bytes!("../assets/icons/active_bar/graphite/bus_entry.svg");
+        static NET_LABEL: &[u8] =
+            include_bytes!("../assets/icons/active_bar/graphite/net_label.svg");
+        static JUNCTION: &[u8] = include_bytes!("../assets/icons/active_bar/graphite/junction.svg");
+        for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            assert_eq!(icon_dd_wire(theme), icon_wire(theme), "{theme:?}");
+            let rows = [
+                (icon_dd_wire(theme), WIRE),
+                (icon_dd_bus(theme), BUS),
+                (icon_dd_bus_entry(theme), BUS_ENTRY),
+                (icon_dd_net_label(theme), NET_LABEL),
+                (icon_dd_junction(theme), JUNCTION),
+            ];
+            for (handle, bytes) in rows {
+                assert_eq!(handle, build_tinted_handle(bytes, theme), "{theme:?}");
+            }
+        }
+        let glyphs = [WIRE, BUS, BUS_ENTRY, NET_LABEL, JUNCTION];
+        for bytes in glyphs {
+            let svg = std::str::from_utf8(bytes).expect("utf-8");
+            assert!(svg.contains(r#"viewBox="0 0 16 16""#), "{svg}");
+            assert!(svg.contains(r#"stroke="currentColor""#), "{svg}");
+            assert!(!svg.contains('#'), "a hard-coded colour: {svg}");
+            assert!(svg.trim_end().ends_with("</svg>"), "{svg}");
+        }
+        let distinct: std::collections::HashSet<_> = glyphs.iter().collect();
+        assert_eq!(distinct.len(), glyphs.len());
     }
 
     /// #2262: the Help cards' glyphs are 16 px monochrome strokes (no fill,

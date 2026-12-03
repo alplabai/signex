@@ -1,8 +1,8 @@
 //! The shell's toasts (#3350): what an edit did and its Undo, which takes
-//! back that one step while it is still the newest of its history. Each
-//! times out after [`TOAST_DURATION`]; a newer toast stacks below the older
-//! ones, at most [`MAX_SHELL_TOASTS`]. The view is
-//! `view::overlays::toasts`.
+//! back that one step while it is still the newest of its history, or a link
+//! to where it can be changed (#3475). Each times out after
+//! [`TOAST_DURATION`]; a newer toast stacks below the older ones, at most
+//! [`MAX_SHELL_TOASTS`]. The view is `view::overlays::toasts`.
 
 use std::path::PathBuf;
 
@@ -11,7 +11,7 @@ use signex_i18n::Translatable;
 use signex_types::block_diagram::BlockDiagram;
 
 use super::{MAX_SHELL_TOASTS, TOAST_DURATION, ToastMsg, expire_after};
-use crate::app::{Message, ProjectId, Signex, UiMsg};
+use crate::app::{Message, ProjectId, ProjectMsg, RulesTabMsg, Signex, UiMsg};
 
 /// The one step a toast's Undo takes back.
 #[derive(Debug, Clone)]
@@ -28,12 +28,20 @@ pub enum ToastUndo {
     },
 }
 
-/// One toast of the shell.
+/// What a toast's link opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ToastOpens {
+    /// "Change…": the Rules tab of the project (#3475).
+    ProjectRules(ProjectId),
+}
+
+/// One toast of the shell: its Undo, or its link, or both.
 #[derive(Debug, Clone)]
 pub struct ShellToast {
     pub id: u64,
     pub text: Translatable,
-    pub undo: ToastUndo,
+    pub undo: Option<ToastUndo>,
+    pub opens: Option<ToastOpens>,
 }
 
 /// The shell's toasts, the oldest first.
@@ -51,9 +59,28 @@ impl Toasts {
     /// Show `text` with the Undo of `undo`, below the others; the oldest goes
     /// past [`MAX_SHELL_TOASTS`]. The new toast's id.
     pub(crate) fn push(&mut self, text: Translatable, undo: ToastUndo) -> u64 {
+        self.push_toast(text, Some(undo), None)
+    }
+
+    /// Show `text` with a link to what `opens` names, as [`Self::push`].
+    pub(crate) fn push_link(&mut self, text: Translatable, opens: ToastOpens) -> u64 {
+        self.push_toast(text, None, Some(opens))
+    }
+
+    fn push_toast(
+        &mut self,
+        text: Translatable,
+        undo: Option<ToastUndo>,
+        opens: Option<ToastOpens>,
+    ) -> u64 {
         self.last_id += 1;
         let id = self.last_id;
-        self.shown.push(ShellToast { id, text, undo });
+        self.shown.push(ShellToast {
+            id,
+            text,
+            undo,
+            opens,
+        });
         let extra = self.shown.len().saturating_sub(MAX_SHELL_TOASTS);
         self.shown.drain(..extra);
         id
@@ -72,7 +99,7 @@ impl Toasts {
         self.shown.retain(|toast| {
             !matches!(
                 toast.undo,
-                ToastUndo::ProjectGeneral { project: of, position: at } if of == project && at > position
+                Some(ToastUndo::ProjectGeneral { project: of, position: at }) if of == project && at > position
             )
         });
     }
@@ -90,6 +117,20 @@ impl Signex {
         )
     }
 
+    /// Show a toast saying `text` whose link opens what `opens` names, and
+    /// time it out.
+    pub(crate) fn show_link_toast(
+        &mut self,
+        text: Translatable,
+        opens: ToastOpens,
+    ) -> Task<Message> {
+        let id = self.ui_state.toasts.push_link(text, opens);
+        expire_after(
+            TOAST_DURATION,
+            Message::Ui(UiMsg::Toast(ToastMsg::Expired(id))),
+        )
+    }
+
     pub(crate) fn dispatch_toast_message(&mut self, msg: ToastMsg) -> Task<Message> {
         match msg {
             ToastMsg::Expired(id) => {
@@ -101,24 +142,36 @@ impl Signex {
                 let Some(toast) = self.ui_state.toasts.take(id) else {
                     return Task::none();
                 };
-                if self.toast_undo_is_live(&toast.undo) {
-                    self.take_back(&toast.undo);
+                if let Some(undo) = toast.undo.as_ref()
+                    && self.toast_undo_is_live(Some(undo))
+                {
+                    self.take_back(undo);
                 }
+            }
+            // The toast closes and its link opens.
+            ToastMsg::LinkPressed(id) => {
+                let Some(opens) = self.ui_state.toasts.take(id).and_then(|toast| toast.opens)
+                else {
+                    return Task::none();
+                };
+                return Task::done(opened_by(opens));
             }
         }
         Task::none()
     }
 
     /// Whether `undo`'s step is still the newest of its history, so the
-    /// toast's Undo would take back that step and no other.
-    pub(crate) fn toast_undo_is_live(&self, undo: &ToastUndo) -> bool {
+    /// toast's Undo would take back that step and no other. A toast with no
+    /// Undo has none to take.
+    pub(crate) fn toast_undo_is_live(&self, undo: Option<&ToastUndo>) -> bool {
         match undo {
-            ToastUndo::ProjectGeneral { project, position } => self
+            None => false,
+            Some(ToastUndo::ProjectGeneral { project, position }) => self
                 .document_state
                 .general_history
                 .get(project)
                 .is_some_and(|history| history.can_undo() && history.position() == *position),
-            ToastUndo::BlockDiagram { path, steps, after } => self
+            Some(ToastUndo::BlockDiagram { path, steps, after }) => self
                 .document_state
                 .block_diagrams
                 .editors
@@ -140,6 +193,18 @@ impl Signex {
             ToastUndo::BlockDiagram { path, .. } => {
                 self.step_block_diagram(path, true);
             }
+        }
+    }
+}
+
+/// The message a pressed link sends: what `opens` names, as its own entry
+/// point opens it.
+fn opened_by(opens: ToastOpens) -> Message {
+    match opens {
+        ToastOpens::ProjectRules(project) => {
+            Message::Project(ProjectMsg::Rules(RulesTabMsg::OpenRequested {
+                project: Some(project),
+            }))
         }
     }
 }

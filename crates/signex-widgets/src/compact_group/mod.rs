@@ -58,6 +58,8 @@ pub struct Member<'a, K> {
     pub name: Label<'a>,
     /// A short note after the name ("pair USB_D", "xSignal").
     pub caption: Option<Label<'a>>,
+    /// A status pill after the name and caption ("routing").
+    pub tag: Option<Label<'a>>,
     pub length: f64,
     pub target: f64,
     pub tolerance: f64,
@@ -142,6 +144,9 @@ pub struct CompactGroupStyle {
     pub err: Color,
     pub ok_pill: ChipTone,
     pub err_pill: ChipTone,
+    /// A member's tag pill ("routing"): a status chip, so `chip_neutral`,
+    /// never the copper wash (#3245).
+    pub tag_pill: ChipTone,
     pub band: TargetBandStyle,
 }
 
@@ -177,6 +182,10 @@ impl CompactGroupStyle {
             err_pill: ChipTone {
                 fill: or(ext.err_soft, tokens.hover),
                 ink: to_color(&tokens.error),
+            },
+            tag_pill: ChipTone {
+                fill: crate::theme_ext::chip_neutral(tokens),
+                ink: crate::theme_ext::chip_neutral_ink(tokens),
             },
             band: TargetBandStyle::from_tokens(tokens, text_size),
         }

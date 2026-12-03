@@ -73,6 +73,12 @@ pub(in crate::status_bar) fn variants_glyph<'a, M: 'a>(ink: Color) -> Element<'a
     glyph(Glyph::Variants, BAR_GLYPH, ink)
 }
 
+/// The variant-diff glyph of Compare variants… in the Variant popover
+/// (mockup row 59 a), in the row's ink.
+pub(in crate::status_bar) fn variant_diff_glyph<'a, M: 'a>(ink: Color) -> Element<'a, M> {
+    glyph(Glyph::VariantDiff, BAR_GLYPH, ink)
+}
+
 /// The label of a counter, in the bar's caption size.
 fn label<'a>(s: Localized, tokens: &ThemeTokens) -> Element<'a, StatusBarRequest> {
     text(s)

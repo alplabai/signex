@@ -531,8 +531,12 @@ pub enum ProjectTreeAction {
     /// Schematic dialog with the sheet template cards (mockup row 216).
     AddNewSchematicFromTemplate(signex_widgets::tree_view::TreeKey),
     /// Project root → Add New ▸ PCB: the project's one board, from its
-    /// defaults, opened unsaved (#1312).
+    /// setup, opened unsaved (#1312, #3475); the New PCB dialog when the
+    /// project has no setup.
     AddNewPcb(signex_widgets::tree_view::TreeKey),
+    /// Project root → Add New ▸ PCB with different setup...: the New PCB
+    /// dialog (#3475).
+    AddNewPcbWithDifferentSetup(signex_widgets::tree_view::TreeKey),
     /// Project root → Add New ▸ Design Notebook: its notebook, unsaved.
     AddNewDesignNotebook(signex_widgets::tree_view::TreeKey),
     /// Project root → Add New ▸ Block Diagram: a new diagram filled from
@@ -598,6 +602,7 @@ impl ProjectTreeAction {
             | AddNewSchematic(k)
             | AddNewSchematicFromTemplate(k)
             | AddNewPcb(k)
+            | AddNewPcbWithDifferentSetup(k)
             | AddNewDesignNotebook(k)
             | AddNewBlockDiagram(k)
             | UpdatePcb(k)

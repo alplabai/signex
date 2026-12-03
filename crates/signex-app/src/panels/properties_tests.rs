@@ -1198,3 +1198,37 @@ fn the_locked_box_comes_before_its_label() {
         assert!(x_of("Locked") > x_of(row_label), "{kind:?}: {shown:#?}");
     }
 }
+
+/// #3473: Document Options' row labels line up with the page heading, and
+/// the fields end the same inset before the right edge, or before the
+/// scrollbar when the page scrolls.
+#[test]
+fn document_options_rows_share_the_page_heading_inset() {
+    let ctx = document_options();
+    let scrollbar = signex_widgets::theme_ext::ChromeMetrics::DEFAULT.scrollbar_width();
+    for (height, bar) in [(WINDOW.height, 0.0), (300.0, scrollbar)] {
+        let shown: Vec<LaidOutText> = lay_out_texts(
+            view_panel(PanelKind::Properties, &ctx),
+            iced::Size::new(WINDOW.width, height),
+        )
+        .into_iter()
+        .map(|t| LaidOutText {
+            text: t.text.replace(['\u{2068}', '\u{2069}'], ""),
+            bounds: t.bounds,
+        })
+        .collect();
+        let at = |label: &str| crate::layout_probe::find(&shown, label).bounds;
+        let heading = at("Document Options").x;
+        assert!(
+            (heading - PROPERTY_PAGE_INSET).abs() < 0.5,
+            "{height}: {heading}"
+        );
+        assert!(
+            (at("Units").x - heading).abs() < 0.5,
+            "{height}: {shown:#?}"
+        );
+        let right = at("µm");
+        let clear = WINDOW.width - PROPERTY_PAGE_INSET - bar;
+        assert!(right.x + right.width <= clear + 0.5, "{height}: {right:?}");
+    }
+}

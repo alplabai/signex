@@ -9,6 +9,7 @@ use iced::widget::{Row, Space, column, container, row};
 use iced::{Alignment, Background, Element, Font, Length, Padding, Theme, Widget, font};
 
 use super::{CompactGroupStyle, Member, bottom_rule};
+use crate::chips::{ChipMetrics, kind_chip};
 use crate::target_band::{BandSize, signed_delta, target_band};
 use crate::theme_ext::HAIRLINE;
 use crate::{LengthFormat, button, text};
@@ -57,6 +58,13 @@ pub(super) fn view<'a, K, M: Clone + 'a>(
                 .wrapping(Wrapping::None)
                 .boxed(),
         );
+    }
+    if let Some(tag) = &member.tag {
+        name = name.push(kind_chip(
+            tag.clone(),
+            style.tag_pill,
+            ChipMetrics::from_text_size(style.text_size),
+        ));
     }
     let delta_font = if is_out {
         Font {
