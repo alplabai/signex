@@ -210,8 +210,9 @@ fn multi_binding_hints_keep_the_order_they_had_on_trunk() {
         // `Q` on a board gave cycle_unit its second (#2406); Signex Standard's
         // `Shift+N` on a board gave toggle_part_fit its second (#3371);
         // Backspace in the Library context gave delete_selection its second in
-        // both profiles (Caner ruling 2026-12-02, #3230).
-        let expected = if id == "signex_standard" { 7 } else { 6 };
+        // both profiles (Caner ruling 2026-12-02, #3230); Signex Standard's
+        // open_command_palette gained Ctrl+K beside Ctrl+Shift+P (D3, Caner).
+        let expected = if id == "signex_standard" { 8 } else { 6 };
         assert_eq!(multi.len(), expected, "{id}: {multi:?}");
     }
 }

@@ -759,7 +759,7 @@ mod tests {
                 .map(|t| t.text)
                 .collect();
             let caption = t!(&i18n, ids::PANELS_GRID_SNAP_PREVIEW_CAPTION).into_string();
-            assert!(texts.iter().any(|t| *t == caption), "{id:?} {texts:?}");
+            assert!(texts.contains(&caption), "{id:?} {texts:?}");
             assert_eq!(texts.iter().filter(|t| *t == "mm").count(), 2, "{id:?}");
         }
     }

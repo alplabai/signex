@@ -46,24 +46,6 @@ fn pane_line(tokens: &signex_types::theme::ThemeTokens, focused: bool) -> Color 
     }
 }
 
-#[cfg(test)]
-mod pane_line_tests {
-    use super::*;
-    use signex_types::theme::{ThemeId, theme_tokens};
-
-    /// The focused pane's line is ink and the others' grey, in Graphite
-    /// Light and Dark; neither is the accent.
-    #[test]
-    fn the_focused_pane_line_is_ink_not_accent() {
-        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
-            let t = theme_tokens(id);
-            assert_eq!(pane_line(&t, true), ti(t.text), "{id:?}");
-            assert_eq!(pane_line(&t, false), ti(t.text_secondary), "{id:?}");
-            assert_ne!(pane_line(&t, true), ti(t.accent), "{id:?}");
-        }
-    }
-}
-
 fn pane_msg(msg: PaneMsg) -> Message {
     Message::Window(WindowMsg::Pane(msg))
 }
@@ -293,5 +275,23 @@ impl Signex {
         let dismiss =
             Self::dismiss_layer_tinted(pane_msg(PaneMsg::MenuDismissed), Color::TRANSPARENT);
         Some(Stack::with_children([dismiss, layer([(card, bounds)])]).boxed())
+    }
+}
+
+#[cfg(test)]
+mod pane_line_tests {
+    use super::*;
+    use signex_types::theme::{ThemeId, theme_tokens};
+
+    /// The focused pane's line is ink and the others' grey, in Graphite
+    /// Light and Dark; neither is the accent.
+    #[test]
+    fn the_focused_pane_line_is_ink_not_accent() {
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let t = theme_tokens(id);
+            assert_eq!(pane_line(&t, true), ti(t.text), "{id:?}");
+            assert_eq!(pane_line(&t, false), ti(t.text_secondary), "{id:?}");
+            assert_ne!(pane_line(&t, true), ti(t.accent), "{id:?}");
+        }
     }
 }

@@ -406,6 +406,10 @@ fn every_menu_leaves_the_window_undimmed() {
             "menu {which} dims the window: {rgb:?}"
         );
     }
+    assert!(
+        dims.windows(2).all(|pair| pair[0] == pair[1]),
+        "the menus leave the window undimmed differently: {dims:?}"
+    );
 }
 
 /// A press on the scrim closes each menu with the message an outside click

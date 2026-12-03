@@ -16,12 +16,14 @@ use crate::render_config::GridStyle;
 const WINDOW: Size = Size::new(400.0, 900.0);
 
 fn loaded() -> ComponentsPanelState {
-    let mut panel = ComponentsPanelState::default();
-    panel.selected = Some(ComponentsPanelRowKey {
-        library_path: PathBuf::from("Lib.snxlib"),
-        table: "parts".into(),
-        row_id: signex_library::RowId(uuid::Uuid::from_u128(1)),
-    });
+    let mut panel = ComponentsPanelState {
+        selected: Some(ComponentsPanelRowKey {
+            library_path: PathBuf::from("Lib.snxlib"),
+            table: "parts".into(),
+            row_id: signex_library::RowId(uuid::Uuid::from_u128(1)),
+        }),
+        ..Default::default()
+    };
     panel.details.loaded = Some(Box::new(ComponentDetails {
         internal_pn: "IC-1".into(),
         class: "IC".into(),

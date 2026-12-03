@@ -438,12 +438,21 @@ fn undo_glyph<'a>(ink: iced::Color) -> iced::widget::Svg<'a> {
         })
 }
 
+/// The grey text of an unset Pour – Any row: the global clearance it follows,
+/// in the cell's own fallback wording, "(0.2 mm)".
+pub(in crate::app::rules_tab) fn pour_placeholder(follows_mm: f64, i18n: &I18n) -> Label<'static> {
+    cell_text(
+        PairClearance::Fallback(follows_mm),
+        LengthFormat::new(i18n, Unit::Mm),
+        &matrix_words(i18n),
+    )
+}
+
 /// The Pour – Any row (#3479): the board's pour clearance, typed in place,
 /// with ↺ once the board sets one. Grey is the global clearance it follows.
 fn pour_row<'a>(frame: &Frame<'a>) -> Element<'a, Message> {
     let (i18n, tokens, id, pour) = (frame.i18n, frame.tokens, frame.id, frame.pour);
     let m = GridStyle::from_tokens(tokens, TS.body).metrics();
-    let format = LengthFormat::new(i18n, Unit::Mm);
     let pair = ["pour".to_string(), "any".to_string()];
     let label = tooltip(
         text(pair_label(i18n, &pair))
@@ -452,11 +461,7 @@ fn pour_row<'a>(frame: &Frame<'a>) -> Element<'a, Message> {
         text(t!(i18n, ids::RULES_MATRIX_POUR_TIP)).size(TS.caption),
         tooltip::Position::Bottom,
     );
-    let placeholder: Label<'static> = cell_text(
-        PairClearance::Fallback(pour.follows_mm),
-        format,
-        &matrix_words(i18n),
-    );
+    let placeholder = pour_placeholder(pour.follows_mm, i18n);
     let value = match frame.state.pour_edit.as_ref() {
         Some(typed) => typed.clone(),
         None => pour.set_mm.map(mm_text).unwrap_or_default(),

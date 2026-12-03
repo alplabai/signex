@@ -796,7 +796,7 @@ mod tests {
             (wide - side - (layout::SEARCH_W - layout::SEARCH_STACKED)).abs() < 0.5,
             "the mock's width at 1400 px, the stacked width in a side dock: {wide} {side}"
         );
-        assert!(side <= wide && dock <= wide, "{side} {dock} {wide}");
+        assert!(side <= dock && dock <= wide, "{side} {dock} {wide}");
         // The stacked field keeps room for the placeholder (about 0.45 em a
         // character), so a side dock never cuts it.
         let text_em = placeholder.chars().count() as f32 * 0.45;

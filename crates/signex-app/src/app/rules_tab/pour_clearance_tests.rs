@@ -111,12 +111,53 @@ fn the_pour_row_is_the_last_row_of_the_card_in_light_and_dark() {
             (pour.bounds.x - via.bounds.x).abs() < 1.0,
             "{theme:?}: the label is not in the pair column"
         );
+        // The grey global clearance the row follows is the input's
+        // placeholder, which the probe cannot read (it is not a text widget):
+        // the view takes it from `pour_placeholder`, checked here against the
+        // board's own global clearance and against another value; the row
+        // itself is an input on the label's line with no value typed.
+        let i18n = app.ui_state.i18n.as_ref();
+        let plain = |mm: f64| {
+            super::view::pour_placeholder(mm, i18n)
+                .as_str()
+                .replace(['\u{2068}', '\u{2069}'], "")
+        };
+        let (_, board) = app.rules_board(id).expect("the board is open");
+        let global = board.pour_clearance_mm();
+        let follows = plain(global);
         assert!(
-            texts.iter().any(
-                |t| (t.bounds.center_y() - pour.bounds.center_y()).abs() < 1.0
-                    && t.text.contains("0.2")
-            ),
-            "{theme:?}: the row does not show the global clearance it follows: {texts:#?}"
+            follows.contains(&global.to_string()),
+            "{theme:?}: {follows} does not show {global}"
+        );
+        let other = if (global - 0.3).abs() < 1e-9 {
+            0.4
+        } else {
+            0.3
+        };
+        assert!(plain(other).contains(&other.to_string()), "{theme:?}");
+        assert_ne!(
+            follows,
+            plain(other),
+            "{theme:?}: the value follows the clearance"
+        );
+        // The value itself is empty: the board sets no pour clearance and no
+        // draft is typed, so what the input shows is only its placeholder.
+        assert_eq!(pour_of(&app, id), None, "{theme:?}: the board sets none");
+        assert_eq!(
+            app.document_view.project_tabs[&id].rules.pour_edit, None,
+            "{theme:?}: a draft is typed"
+        );
+        let inputs =
+            crate::layout_probe::lay_out_inputs(app.view_rules_tab(id), Size::new(1400.0, 760.0));
+        // With no value typed, the probe reports the input's placeholder: the
+        // clearance the row follows.
+        assert!(
+            inputs.iter().any(|i| {
+                (i.bounds.center_y() - pour.bounds.center_y()).abs() < 1.0
+                    && i.bounds.x > pour.bounds.x
+                    && i.text.replace(['\u{2068}', '\u{2069}'], "") == follows
+            }),
+            "{theme:?}: the row's input does not show {follows:?}: {inputs:#?}"
         );
         assert!(
             pour.bounds.x + pour.bounds.width < 1400.0,
