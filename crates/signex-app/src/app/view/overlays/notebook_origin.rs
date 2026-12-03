@@ -4,7 +4,7 @@
 //! canvas under it works as before.
 
 use iced::widget::{container, row};
-use iced::{Alignment, Background, Border, Element, Length, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{ids, t};
 use signex_widgets::{button, text};
 
@@ -28,7 +28,7 @@ impl Signex {
         let probe = self.probe_in_view()?;
         let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = &self.ui_state.i18n;
-        let (fill, ink) = styles::pill_colors(tokens, styles::PillTone::Info);
+        let (_, ink) = styles::pill_colors(tokens, styles::PillTone::Info);
         let mut line = row![
             text(t!(i18n, ids::NOTEBOOK_PROBE_FROM))
                 .size(TS.caption)
@@ -47,21 +47,14 @@ impl Signex {
         ));
         line = line.push(
             button(text(t!(i18n, ids::NOTEBOOK_PROBE_BACK)).size(TS.caption))
-                .padding([0.0, SP.s])
+                .padding(crate::kit::inset::horizontal(SP.s))
                 .style(styles::ghost_button(tokens))
                 .on_press(back)
                 .boxed(),
         );
         let chip = container(line)
             .padding([SP.xs, SP.m])
-            .style(move |_: &iced::Theme| container::Style {
-                background: Some(Background::Color(fill)),
-                border: Border {
-                    radius: styles::Radii::GRAPHITE.pill.into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            });
+            .style(styles::pill(tokens, styles::PillTone::Info));
         Some(
             container(chip)
                 .width(Length::Fill)
