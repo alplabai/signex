@@ -137,6 +137,7 @@ impl Signex {
         }
         let tokens = &document_view.panel_ctx.tokens;
         let titled = (tabs.as_slice(), document.projects.as_slice());
+        use iced::Widget as _;
         let find = crate::tab_bar::find::find_row(
             ui.tab_find.query.as_str(),
             marks.theme_id,
@@ -146,7 +147,8 @@ impl Signex {
         .map(move |msg| Message::Tab {
             window_id: main,
             msg,
-        });
+        })
+        .boxed();
         let entries = crate::tab_bar::overflow::hidden_tab_entries(
             titled,
             &fit.hidden,

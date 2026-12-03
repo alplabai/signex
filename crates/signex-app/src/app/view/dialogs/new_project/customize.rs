@@ -48,12 +48,15 @@ pub(super) fn section<'a>(
             "sheet" => state.setup.sheet_line(),
             "designators" => state.setup.designators.label()
         );
-        line = line.push(Space::new().width(Length::Fill)).push(
-            text(summary)
-                .size(TS.caption)
-                .font(super::super::graphite::mono())
-                .color(ink),
-        );
+        line = line
+            .push(Space::new().width(Length::Fill).boxed())
+            .push(
+                text(summary)
+                    .size(TS.caption)
+                    .font(super::super::graphite::mono())
+                    .color(ink)
+                    .boxed(),
+            );
     }
     let header = button(line)
         .padding([SP.l, SP.l])
@@ -343,7 +346,8 @@ pub(crate) fn pcb_form<'a>(
             container(left).width(Length::FillPortion(1)),
             container(right).width(Length::FillPortion(1)),
         ]
-        .spacing(SP.xl + SP.s),
+        .spacing(SP.xl + SP.s)
+        .boxed(),
     )
     .boxed()
 }
