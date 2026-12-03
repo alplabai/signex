@@ -116,9 +116,9 @@ mod tests {
                         vertical: thin_scrollbar(),
                         horizontal: thin_scrollbar(),
                     })
-                    .into(),
+                    .boxed(),
             );
-            let pane = scroll_of(pane_scroll_both(&t, block()).into());
+            let pane = scroll_of(pane_scroll_both(&t, block()).boxed());
             // Right edge of the block at the end of the scroll, in viewport
             // coordinates: its width less how far the content scrolls.
             let end = |s: &crate::layout_probe::LaidOutScroll, block_w: f32| {
@@ -144,9 +144,9 @@ mod tests {
     fn content_stays_clear_of_the_scrollbar() {
         for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
             let t = theme_tokens(id);
-            let plain = row_width(scrollable(body()).width(Length::Fill).into());
+            let plain = row_width(scrollable(body()).width(Length::Fill).boxed());
             assert!(plain > 390.0, "{id:?} control case: {plain}");
-            let pane = row_width(pane_scroll(&t, body()).into());
+            let pane = row_width(pane_scroll(&t, body()).boxed());
             let bar = ChromeMetrics::DEFAULT.scroller + PANE_SCROLL_GUTTER;
             assert!(
                 pane <= WINDOW.width - bar,

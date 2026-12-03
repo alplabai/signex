@@ -19,7 +19,7 @@ fn context(id: ThemeId) -> PanelContext {
     let mut ctx = app.document_view.panel_ctx.clone();
     ctx.tokens = theme_tokens(id);
     ctx.theme_id = id;
-    ctx.unions = UnionsPanelView {
+    ctx.unions = Box::new(UnionsPanelView {
         has_sheet: true,
         foot: Some(UnionFoot {
             sheet: "a.snxsch".into(),
@@ -35,7 +35,7 @@ fn context(id: ThemeId) -> PanelContext {
             can_remove: true,
         }),
         ..UnionsPanelView::default()
-    };
+    });
     ctx
 }
 

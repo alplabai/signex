@@ -28,7 +28,7 @@ const CHECKBOX_RADIUS: f32 = 4.0;
 
 /// The colours a Graphite form control draws with.
 #[derive(Debug, Clone, Copy)]
-pub(in crate::panels) struct FormLook {
+pub(crate) struct FormLook {
     pub field: Color,
     pub raised: Color,
     pub sunken: Color,

@@ -142,6 +142,7 @@ pub(crate) fn graphite_header_stacked<'a, M: Clone + 'a>(
 }
 
 #[cfg(test)]
+#[path = "header_tests.rs"]
 mod header_tests;
 
 /// A title or subtitle the caller already rendered (a `t!` result or

@@ -931,6 +931,7 @@ fn every_ladder_field_claims_escape() {
         part_menu,
         pane_menu_open,
         variant_popover_open,
+        kit_modals,
     ];
 
     type EscapeSetter = fn(&mut OpenOverlays);

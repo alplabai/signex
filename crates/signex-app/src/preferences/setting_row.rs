@@ -457,6 +457,7 @@ pub(in crate::preferences) fn banner<'a>(
 mod tests {
     use super::*;
     use crate::layout_probe::{draw_pixels, find, lay_out_texts, root_size};
+    use iced::widget::column;
     use signex_i18n::{I18n, ids, t};
     use signex_types::theme::{ThemeId, theme_tokens};
 

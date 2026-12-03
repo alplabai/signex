@@ -91,7 +91,7 @@ mod tests {
             let at = |col| {
                 found
                     .iter()
-                    .find(|(i, _)| *i == Id::new(cell_id(0, col)))
+                    .find(|(i, _)| *i == Id::from(cell_id(0, col)))
                     .map(|(_, b)| *b)
                     .expect("cell laid out")
             };

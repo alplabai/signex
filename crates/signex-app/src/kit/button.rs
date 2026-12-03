@@ -291,6 +291,7 @@ pub fn small_face<'a, M: Clone + 'a>(
 mod tests {
     use super::*;
     use crate::layout_probe::root_size;
+    use iced::Widget as _;
     use signex_types::theme::{ThemeId, theme_tokens};
 
     const THEMES: [ThemeId; 2] = [ThemeId::GraphiteLight, ThemeId::GraphiteDark];
@@ -302,7 +303,7 @@ mod tests {
         for id in THEMES {
             let t = theme_tokens(id);
             let face = signex_widgets::text(signex_i18n::UserText::new("Remove selection"));
-            let el = small_face(&t, face, Some(()));
+            let el = small_face(&t, face.boxed(), Some(()));
             let s = root_size(el, iced::Size::new(600.0, 100.0));
             assert!(
                 (s.height - metrics::BUTTON_SMALL_HEIGHT).abs() < 0.5,
