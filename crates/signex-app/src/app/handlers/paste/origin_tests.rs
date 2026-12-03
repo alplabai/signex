@@ -64,3 +64,23 @@ fn a_persons_paste_special_in_a_window_opens_the_dialog() {
     assert!(app.ui_state.smart_paste.is_some(), "the dialog opens");
     assert_eq!(doc(&app).wires.len(), 1, "nothing is pasted yet");
 }
+
+/// #3489: a paste onto a sheet a newer Signex wrote says why nothing was
+/// pasted, after a long sheet path.
+#[test]
+fn a_paste_on_a_read_only_sheet_says_why_after_a_long_path() {
+    let mut app = app_with_a_copied_wire();
+    let path = crate::diagnostics::long_test_dir().join("newer.snxsch");
+    let mut newer = doc(&app).clone();
+    newer.unknown.newer_minor_source = Some("snxsch/1.99".into());
+    let engine = signex_engine::Engine::new(newer).expect("engine");
+    app.document_state.engines.insert(path.clone(), engine);
+    app.document_state.active_path = Some(path.clone());
+
+    assert!(app.prepared_paste().is_none(), "nothing is pasted");
+
+    assert!(crate::diagnostics::said_whole(
+        &path,
+        "was written by a newer Signex and is read-only in this build; nothing was pasted."
+    ));
+}

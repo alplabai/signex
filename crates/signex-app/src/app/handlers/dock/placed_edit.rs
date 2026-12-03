@@ -246,7 +246,8 @@ impl Signex {
         if !on_sheet {
             let i18n = std::sync::Arc::clone(&self.ui_state.i18n);
             let shown = sheet.display().to_string();
-            crate::diagnostics::log_warning(
+            // Whole: the point and the typed name follow the path (#3489).
+            crate::diagnostics::log_worded_warning(
                 t!(i18n, ids::PROPERTIES_PORT_NAME_NOT_APPLIED,
                     "sheet" => shown.as_str(),
                     "name" => text.as_str())

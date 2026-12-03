@@ -340,7 +340,8 @@ impl Signex {
                     if !state.logged_library_errors.insert(library.clone()) {
                         continue;
                     }
-                    crate::diagnostics::log_warning(
+                    // Whole: the reason follows the full path (#3491).
+                    crate::diagnostics::log_worded_warning(
                         t!(
                             self.ui_state.i18n,
                             ids::UPDATE_PCB_LIBRARY_NOT_OPENED,

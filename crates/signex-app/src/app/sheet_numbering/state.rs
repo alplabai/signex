@@ -5,6 +5,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use signex_i18n::{I18n, ids, t};
 use signex_net::NumberingIssue;
 
 use super::read::{NumberingRead, NumberingRow};
@@ -41,7 +42,7 @@ pub struct SheetNumberingState {
 }
 
 /// Why the dialog could not read the project or Apply refused. The dialog
-/// words it through the catalog; the Messages panel line is [`Self::english`].
+/// words it through the catalog; the Messages panel line is [`Self::reason`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NumberingProblem {
     /// The project's root sheet is absent or does not parse.
@@ -64,31 +65,24 @@ pub enum NumberingProblem {
 }
 
 impl NumberingProblem {
-    /// The reason in English, for the Messages panel.
-    pub(crate) fn english(&self) -> String {
-        match self {
-            Self::RootUnreadable(path) => {
-                format!("the root sheet {} could not be read", path.display())
+    /// The reason from the catalog, for the Messages panel.
+    pub(crate) fn reason(&self, i18n: &I18n) -> String {
+        let (id, path) = match self {
+            Self::ReadFailed(why) => {
+                return t!(i18n, ids::DIALOG_SHEET_NUMBERING_WHY_READ_FAILED, "why" => why.as_str())
+                    .into_string();
             }
-            Self::ReadFailed(why) => format!("the sheets could not be read: {why}"),
             Self::Stale => {
-                "the sheets changed while the dialog was open; close it and open it again"
-                    .to_string()
+                return t!(i18n, ids::DIALOG_SHEET_NUMBERING_WHY_STALE).into_string();
             }
-            Self::Busy(path) => format!("{} is being saved or moved", path.display()),
-            Self::ReadOnly(path) => {
-                format!(
-                    "{} is read-only (written by a newer Signex)",
-                    path.display()
-                )
-            }
-            Self::NotLoaded(path) => format!("{} could not be loaded", path.display()),
-            Self::NotChanged(path) => format!("{} could not be changed", path.display()),
-            Self::DiskChanged(path) => format!(
-                "{} changed on disk after the dialog read it; open the dialog again",
-                path.display()
-            ),
-        }
+            Self::RootUnreadable(path) => (ids::DIALOG_SHEET_NUMBERING_WHY_ROOT_UNREADABLE, path),
+            Self::Busy(path) => (ids::DIALOG_SHEET_NUMBERING_WHY_BUSY, path),
+            Self::ReadOnly(path) => (ids::DIALOG_SHEET_NUMBERING_WHY_READ_ONLY, path),
+            Self::NotLoaded(path) => (ids::DIALOG_SHEET_NUMBERING_WHY_NOT_LOADED, path),
+            Self::NotChanged(path) => (ids::DIALOG_SHEET_NUMBERING_WHY_NOT_CHANGED, path),
+            Self::DiskChanged(path) => (ids::DIALOG_SHEET_NUMBERING_WHY_DISK_CHANGED, path),
+        };
+        t!(i18n, id, "path" => path.display().to_string()).into_string()
     }
 }
 

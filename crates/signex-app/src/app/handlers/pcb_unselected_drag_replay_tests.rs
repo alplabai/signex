@@ -37,11 +37,12 @@ fn assert_drag_replays_alike(r: &mut Rig, drag: impl FnOnce(&mut Rig)) {
     assert_eq!(row.command, "move_selection");
     r.undo();
     assert_eq!(r.live(), before, "one undo step");
-    // The drag took the default rule (45° end); a replay must not read this.
-    r.app.interaction_state.corner_rule = CornerRule {
+    // The drag took the default rule (45° end); a replay must not read this,
+    // the board's rule a drag bends by (#3495).
+    r.app.interaction_state.board_corner = Some(CornerRule {
         mode: CornerMode::Angle45Start,
         is_flipped: false,
-    };
+    });
 
     let _ = (r.app).handle_command_log_message(CommandLogMsg::ReplayRequested(row.seq));
 

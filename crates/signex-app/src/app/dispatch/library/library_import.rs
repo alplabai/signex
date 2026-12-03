@@ -379,7 +379,8 @@ impl Signex {
             let detail = Translatable::new(ids::LIBRARY_IMPORT_ID_CLASH)
                 .arg("path", file.display().to_string())
                 .arg("other", other.display().to_string());
-            crate::diagnostics::log_warning(detail.render_en_us());
+            // Whole: the outcome follows two full paths (#3491).
+            crate::diagnostics::log_worded_warning(detail.render_en_us());
             if !shown {
                 self.document_view.error_notice =
                     Some(ErrorNotice::new(ids::LIBRARY_IMPORT_FAILED_TITLE, detail));

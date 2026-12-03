@@ -7,7 +7,7 @@ use super::operands::{Operand, OperandKind, optional, required};
 /// `set_footprint_position`: the footprint goes to `at` (`x,y` in mm from
 /// the board origin, Y up); with `ids`, `points` holds one `x,y` per id,
 /// `;` separated, and the list is one undo step. `corner` (90, 45_start,
-/// 45_end or free; 90 when left out) is how the tracks on the moved pads
+/// 45_end or free; 45_end when left out, #3495) is how the tracks on the moved pads
 /// bend, as for the route commands (#2987).
 pub const FOOTPRINT_POSITION: &[Operand] = &[
     required("document", OperandKind::Document),

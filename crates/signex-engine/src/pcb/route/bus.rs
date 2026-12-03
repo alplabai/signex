@@ -71,7 +71,7 @@ pub fn bus_start(members: &[BusMember]) -> Option<Point> {
 
 /// The centre line of `members` from `from` to `to` around other nets'
 /// copper, wide enough for every member: its corners after `from`, `to`
-/// included.
+/// included. The first of [`bus_leg_candidates`].
 pub fn route_bus_leg(
     board: &PcbBoard,
     members: &[BusMember],
@@ -80,6 +80,36 @@ pub fn route_bus_leg(
     style: &BusStyle,
     rules: &RouteRules,
 ) -> Result<Vec<Point>, RouteRefusal> {
+    bus_leg_candidates(board, members, from, to, style, rules)?
+        .into_iter()
+        .next()
+        .ok_or(RouteRefusal::Blocked)
+}
+
+/// How many steps straight out of the members' start the candidates try
+/// before they walk (#3495).
+const EXIT_TRIES: i64 = 3;
+
+/// The centre lines a leg of `members` from `from` to `to` can take, best
+/// first, each as [`route_bus_leg`] gives it:
+/// - the walkaround's own way (walked again from one step straight out of
+///   the start when it leaves sideways);
+/// - the ways that first leave straight out of the members' start, one to
+///   [`EXIT_TRIES`] steps, then walk;
+/// - the walkaround with the corner rule's bend flipped.
+///
+/// Each keeps the centre line's clearance. Whether the members along it
+/// keep theirs (from the pair's own start vias of the other net, which the
+/// centre line does not see) is the caller's check: it takes the first
+/// candidate whose members fit (#3495, Caner 2026-12-03).
+pub fn bus_leg_candidates(
+    board: &PcbBoard,
+    members: &[BusMember],
+    from: Point,
+    to: Point,
+    style: &BusStyle,
+    rules: &RouteRules,
+) -> Result<Vec<Vec<Point>>, RouteRefusal> {
     let first = members.first().ok_or(RouteRefusal::Blocked)?;
     let nets: Vec<u32> = members.iter().map(|m| m.net).collect();
     let (a, b) = (nm(from)?, nm(to)?);
@@ -100,22 +130,49 @@ pub fn route_bus_leg(
         step: lattice_step(rules.grid_mm, a, b),
         budget: rules.budget,
     };
-    let path = walkaround(&world, a, b, &walk).ok_or(RouteRefusal::Blocked)?;
-    // A centre line that leaves its start sideways runs its members along
-    // each other's start copper: it leaves straight out first, one step.
-    let path = match exit_step(members, a, b, walk.step)
-        .filter(|_| leaves_sideways(&path, a, b, members))
-    {
-        Some(exit) => walkaround(&world, exit, b, &walk)
-            .map(|rest| [vec![a], rest].concat())
-            .unwrap_or(path),
-        None => path,
+    let mut found: Vec<Vec<PointNm>> = Vec::new();
+    if let Some(path) = walkaround(&world, a, b, &walk) {
+        // A centre line that leaves its start sideways runs its members
+        // along each other's start copper: it leaves straight out first,
+        // one step.
+        let path = match exit_step(members, a, b, walk.step)
+            .filter(|_| leaves_sideways(&path, a, b, members))
+        {
+            Some(exit) => walkaround(&world, exit, b, &walk)
+                .map(|rest| [vec![a], rest].concat())
+                .unwrap_or(path),
+            None => path,
+        };
+        found.push(path);
+    }
+    for steps in 1..=EXIT_TRIES {
+        let exit = exit_step(members, a, b, walk.step * steps);
+        if let Some(rest) = exit.and_then(|exit| walkaround(&world, exit, b, &walk)) {
+            found.push([vec![a], rest].concat());
+        }
+    }
+    let flipped = Walk {
+        rule: walk.rule.flipped(),
+        ..walk
     };
-    Ok(path
-        .into_iter()
-        .skip(1)
-        .map(|p| if p == b { to } else { p.to_mm() })
-        .collect())
+    if let Some(path) = walkaround(&world, a, b, &flipped) {
+        found.push(path);
+    }
+    let mut candidates: Vec<Vec<Point>> = Vec::new();
+    for path in found {
+        let leg: Vec<Point> = path
+            .into_iter()
+            .skip(1)
+            .map(|p| if p == b { to } else { p.to_mm() })
+            .collect();
+        if !candidates.contains(&leg) {
+            candidates.push(leg);
+        }
+    }
+    if candidates.is_empty() {
+        return Err(RouteRefusal::Blocked);
+    }
+    Ok(candidates)
 }
 
 /// Across the members' start points: the line from the first to the last.

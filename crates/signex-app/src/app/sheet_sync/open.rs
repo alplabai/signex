@@ -168,7 +168,7 @@ impl Signex {
                     crate::diagnostics::log_warning(format!(
                         "{LABEL}: no preview for {}: {}",
                         child.to_string_lossy(),
-                        super::apply::english(&problem)
+                        super::apply::reason(&self.ui_state.i18n, &problem)
                     ));
                 }
                 state.problem = Some(problem);

@@ -70,7 +70,11 @@ pub(crate) struct Rig {
 /// dialog showing a read with both rows renumbered. `loaded` is what the
 /// read kept of the closed parent; its stamp is the file as written now.
 pub(crate) fn rig(loaded: Option<SchematicSheet>) -> Rig {
-    let dir = tempfile::tempdir().expect("tempdir");
+    rig_in(tempfile::tempdir().expect("tempdir"), loaded)
+}
+
+/// [`rig`] in the folder `dir`.
+fn rig_in(dir: tempfile::TempDir, loaded: Option<SchematicSheet>) -> Rig {
     let open_parent = dir.path().join("a.snxsch");
     let closed_parent = dir.path().join("z.snxsch");
     std::fs::write(&closed_parent, AS_READ).expect("closed parent on disk");
@@ -181,6 +185,28 @@ fn a_closed_parent_from_a_newer_signex_is_refused_before_anything_changes() {
         "the dialog names the read-only file"
     );
     assert_untouched(&rig);
+}
+
+/// #3491: the refusal's Messages line keeps its reason after a long path.
+#[test]
+fn a_refused_apply_says_why_after_a_long_path() {
+    let _ = crate::diagnostics::init_logging();
+    let dir = tempfile::Builder::new()
+        .prefix(&"numbering-3491-".repeat(7))
+        .tempdir()
+        .expect("tempdir");
+    let mut newer = closed_parent_sheet();
+    newer.unknown.newer_minor_source = Some("1.99".into());
+    let mut rig = rig_in(dir, Some(newer));
+    assert!(rig.closed_parent.as_os_str().len() > 100);
+
+    apply(&mut rig);
+
+    assert_untouched(&rig);
+    assert!(crate::diagnostics::said_whole(
+        &rig.closed_parent,
+        "is read-only (written by a newer Signex)"
+    ));
 }
 
 #[test]

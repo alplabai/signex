@@ -1,8 +1,9 @@
-//! Live ERC (#1288, Caner 2026-11-25): on by default and quiet. After an
-//! edit settles, the ERC runs in the background and the findings on the nets
-//! the edit changed are replaced (`signex_erc::live`); the canvas markers and
-//! the counts follow. Run ERC stays the full check, and the `live_erc`
-//! preference turns this off. Rules: `docs/ERC_RULES.md`, "Live ERC".
+//! Live ERC (#1288): quiet, and opt-in through the `live_erc` preference
+//! (off by default, Caner 2026-12-03, #3493). Once on, after an edit settles
+//! the ERC runs in the background and the findings on the nets the edit
+//! changed are replaced (`signex_erc::live`); the canvas markers and the
+//! counts follow. Run ERC stays the full check. Rules: `docs/ERC_RULES.md`,
+//! "Live ERC".
 
 mod job;
 mod run;
@@ -43,7 +44,7 @@ pub enum LiveErcMsg {
 /// Live ERC's state in the Model.
 #[derive(Debug)]
 pub(crate) struct LiveErc {
-    /// The `live_erc` preference; on by default.
+    /// The `live_erc` preference; off by default (#3493).
     pub enabled: bool,
     /// False in a headless run: it draws no markers, and `check_erc` is its
     /// check.

@@ -335,3 +335,13 @@ block-diagram-review-applied-toast = { $blocks ->
     [one] 1 block unlinked from the sheets · layout kept
    *[other] { $blocks } blocks unlinked from the sheets · layout kept
 }
+# Messages lines of a diagram save (#3491). $path is the diagram's full
+# path; $reason is why the save failed.
+block-diagram-log-saved = Saved { $path }
+block-diagram-log-save-failed = Save of { $path } failed: { $reason }
+block-diagram-log-open-failed = Open of { $path } failed: { $reason }
+# Why a diagram file was not read or written: the $reason of the lines
+# above, of the open notice and of a command's answer.
+block-diagram-failure-exists = a file is already at the path
+block-diagram-failure-changed = the file changed on disk since it was opened or saved
+block-diagram-failure-superseded = a newer save of the file was written

@@ -312,12 +312,13 @@ impl Signex {
         result.map_err(|refusal| self.sheet_write_refusal_text(refusal))
     }
 
-    /// Keep the dialog open with `why` shown; Messages gets it too.
-    fn refuse_compare_apply(&mut self, why: String) -> Task<Message> {
+    /// Keep the dialog open with `why` shown; Messages gets it too, whole:
+    /// most reasons follow a full sheet path (#3489).
+    pub(super) fn refuse_compare_apply(&mut self, why: String) -> Task<Message> {
         if why.is_empty() {
             return Task::none();
         }
-        crate::diagnostics::log_warning(
+        crate::diagnostics::log_worded_warning(
             t!(self.ui_state.i18n, ids::COMPARE_BOARD_REFUSED, "why" => why.as_str()).into_string(),
         );
         if let Some(state) = self.ui_state.compare_board.as_mut() {

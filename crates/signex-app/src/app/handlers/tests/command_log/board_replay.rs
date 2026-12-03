@@ -783,7 +783,8 @@ fn a_board_move_replay_bends_the_tracks_on_its_pads_as_the_drop_did() {
     assert_eq!(track_lines(&app, &path), bent, "the drop bends the track");
     assert!(app.step_board_history(&path, true), "one undo step");
     assert_eq!(track_lines(&app, &path), [[10.0, 10.0, 15.0, 10.0]]);
-    app.interaction_state.corner_rule = CornerRule::default();
+    // The board's rule a drag bends by is the default 45° end now (#3495).
+    app.interaction_state.board_corner = Some(CornerRule::BOARD_ROUTING_DEFAULT);
 
     replay(&mut app, row.seq);
 
