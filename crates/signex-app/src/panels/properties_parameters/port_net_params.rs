@@ -12,6 +12,9 @@ use iced::Widget;
 use signex_i18n::{MessageId, UserText, ids};
 use signex_types::schematic::{NetRules, SchematicSheet};
 
+/// The row inset as the float a padding pair takes.
+const PAD_X: f32 = PROPERTY_ROW_PAD_X as f32;
+
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
 
@@ -175,7 +178,7 @@ fn tabs<'a>(ctx: &PanelContext, current: NetParamsTab) -> Element<'a, PanelMsg> 
         PanelMsg::PortNetParams(PortNetParamsMsg::TabPicked(tab))
     });
     container(strip)
-        .padding([SP.xs, PROPERTY_ROW_PAD_X])
+        .padding([SP.xs, PAD_X])
         .width(Length::Fill)
         .boxed()
 }
@@ -195,11 +198,12 @@ fn line_row<'a>(ctx: &PanelContext, line: Line, muted: Color) -> Element<'a, Pan
         cells = cells.push(
             text(signex_i18n::t!(i18n, unit))
                 .size(TS.caption)
-                .color(muted),
+                .color(muted)
+                .boxed(),
         );
     }
     container(cells)
-        .padding([SP.xs, PROPERTY_ROW_PAD_X])
+        .padding([SP.xs, PAD_X])
         .width(Length::Fill)
         .boxed()
 }
@@ -229,9 +233,10 @@ fn directive_block<'a>(
         .spacing(SP.s)
         .align_y(iced::Alignment::Center),
     )
-    .padding([SP.xs, PROPERTY_ROW_PAD_X])
+    .padding([SP.xs, PAD_X])
     .width(Length::Fill);
-    let mut block = Column::new().width(Length::Fill).push(heading);
+    let mut block: Column<Element<'a, PanelMsg>> =
+        Column::new().width(Length::Fill).push(heading.boxed());
     for line in lines {
         block = block.push(line_row(ctx, line, muted));
     }
@@ -247,10 +252,11 @@ fn add_bar<'a>(ctx: &PanelContext, panel: &PortNetParams) -> Element<'a, PanelMs
     .padding([SP.s, SP.l])
     .on_press(PanelMsg::PortNetParams(PortNetParamsMsg::AddMenuToggled))
     .style(crate::panels::form_look::ghost_button);
-    let mut bar = Column::new().width(Length::Fill).push(
+    let mut bar: Column<Element<'a, PanelMsg>> = Column::new().width(Length::Fill).push(
         container(row![Space::new().width(Length::Fill), add].align_y(iced::Alignment::Center))
-            .padding([SP.s, PROPERTY_ROW_PAD_X])
-            .width(Length::Fill),
+            .padding([SP.s, PAD_X])
+            .width(Length::Fill)
+            .boxed(),
     );
     if panel.add_open {
         let item = signex_widgets::button(
@@ -264,8 +270,9 @@ fn add_bar<'a>(ctx: &PanelContext, panel: &PortNetParams) -> Element<'a, PanelMs
         .style(crate::panels::form_look::ghost_button);
         bar = bar.push(
             container(item)
-                .padding([SP.xs, PROPERTY_ROW_PAD_X])
-                .width(Length::Fill),
+                .padding([SP.xs, PAD_X])
+                .width(Length::Fill)
+                .boxed(),
         );
     }
     bar.boxed()
