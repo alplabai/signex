@@ -1,68 +1,14 @@
-//! The Net Parameters chrome of a power port (the All / Parameters / Rules /
-//! Classes tabs, the empty card and its Add button) plus the 3x3
-//! justification-grid picker of a net label. Moved from the former
-//! single-file `properties_parameters` module.
+//! The empty-state row of the Net Parameters section and the 3x3
+//! justification-grid picker of a net label. The section itself is
+//! `port_net_params`.
 
 use super::super::*;
-use crate::styles::{Spacing, TypeScale};
+use crate::styles::TypeScale;
 use iced::Widget;
 use signex_i18n::{MessageId, ids};
 
-/// Default type / spacing scales; equal to the old literals at the default size.
+/// Default type scale; equal to the old literals at the default size.
 const TS: TypeScale = TypeScale::DEFAULT;
-const SP: Spacing = Spacing::DEFAULT;
-
-/// The tooltip of a control that cannot act yet: why it is drawn disabled.
-fn unavailable_tip<'a>(i18n: &signex_i18n::I18n, tokens: &ThemeTokens) -> Element<'a, PanelMsg> {
-    container(
-        text(signex_i18n::t!(
-            i18n,
-            ids::PROPERTIES_NET_PARAMS_UNAVAILABLE
-        ))
-        .size(TS.caption),
-    )
-    .padding([SP.xs, SP.s])
-    .style(crate::styles::context_menu(tokens))
-    .boxed()
-}
-
-/// Net Parameters tabs — All / Parameters / Rules / Classes, as a segmented
-/// control drawn disabled with a tooltip saying why: a net holds no
-/// parameters, rules or classes here yet, and no message switches the tab, so
-/// All stays on and every tab shows the same empty card (#3482).
-pub fn net_params_tabs<'a>(
-    i18n: &signex_i18n::I18n,
-    tokens: &ThemeTokens,
-) -> Element<'a, PanelMsg> {
-    let tabs: [MessageId; 4] = [
-        ids::PROPERTIES_TAB_ALL,
-        ids::PROPERTIES_TAB_PARAMETERS,
-        ids::PROPERTIES_TAB_RULES,
-        ids::PROPERTIES_TAB_CLASSES,
-    ];
-    let options = tabs.into_iter().enumerate().map(|(index, label)| {
-        (
-            index,
-            signex_widgets::Label::from(signex_i18n::t!(i18n, label)),
-        )
-    });
-    let style = crate::styles::tokens::resolve(tokens)
-        .segmented(TS.body)
-        .fill_width(true);
-    // All (the first tab) is the one that stays on; the strip takes no press.
-    let strip = signex_widgets::segmented::segmented_disabled(options, 0, style);
-    let strip = signex_widgets::tooltip(
-        strip,
-        unavailable_tip(i18n, tokens),
-        iced::widget::tooltip::Position::Bottom,
-    )
-    .gap(SP.xs)
-    .boxed();
-    container(strip)
-        .padding([4, PROPERTY_ROW_PAD_X])
-        .width(Length::Fill)
-        .boxed()
-}
 
 /// Empty-state row — centered muted text spanning the whole row.
 pub fn empty_section_row<'a>(
@@ -87,31 +33,6 @@ pub fn empty_section_row<'a>(
         ..container::Style::default()
     })
     .boxed()
-}
-
-/// The Add ▾ button under the Net Parameters card: disabled, with a tooltip
-/// saying why, until a message adds a net parameter (#3482).
-pub fn net_params_add_bar<'a>(
-    i18n: &signex_i18n::I18n,
-    tokens: &ThemeTokens,
-) -> Element<'a, PanelMsg> {
-    let add = signex_widgets::button(
-        text(signex_i18n::t!(i18n, ids::PROPERTIES_NET_PARAMS_ADD)).size(TS.body),
-    )
-    .padding([SP.s, SP.l])
-    .on_press_maybe(None::<PanelMsg>)
-    .style(crate::panels::form_look::ghost_button);
-    let add = signex_widgets::tooltip(
-        add,
-        unavailable_tip(i18n, tokens),
-        iced::widget::tooltip::Position::Top,
-    )
-    .gap(SP.xs)
-    .boxed();
-    container(row![Space::new().width(Length::Fill), add].align_y(iced::Alignment::Center))
-        .padding([6, PROPERTY_ROW_PAD_X])
-        .width(Length::Fill)
-        .boxed()
 }
 
 /// Which way a label's text runs from its anchor: the four directions the

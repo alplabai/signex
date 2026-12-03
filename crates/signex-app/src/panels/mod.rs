@@ -190,14 +190,15 @@ pub use numeric_draft::{
     shown_text as numeric_shown_text,
 };
 pub use properties_parameters::{
-    BuiltinParameter, DocumentOptionsMsg, DocumentOptionsUi, PaperEdge, PaperEdgeDraft,
-    SheetVariableMsg, TitleBlockDraft, TitleBlockField, TitleBlockSource, ZoneAxis, ZoneTake,
-    shown_title_block_value, title_block_source, typed_mm,
+    BuiltinParameter, DocumentOptionsMsg, DocumentOptionsUi, NetParamsTab, NetParametersRow,
+    PaperEdge, PaperEdgeDraft, PortNetParams, PortNetParamsMsg, SheetVariableMsg, TitleBlockDraft,
+    TitleBlockField, TitleBlockSource, ZoneAxis, ZoneTake, shown_title_block_value,
+    title_block_source, typed_mm,
 };
 pub(super) use properties_parameters::{
     empty_section_row, form_check_row, form_check_row_shortcut, form_choice_row, form_edit_row,
     form_edit_row_placeholder, form_edit_row_refusable, form_input_row, form_label, form_pick_row,
-    justification_grid, label_anchor, net_params_add_bar, net_params_tabs, thin_sep,
+    justification_grid, label_anchor, port_net_params_body, thin_sep,
 };
 use properties_parameters::{view_properties_general, view_properties_parameters};
 use symbol_editor_properties::view_symbol_editor_properties;

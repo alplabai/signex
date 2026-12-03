@@ -179,8 +179,13 @@ properties-tab-classes = Classes
 # Button that opens the add menu; the triangle marks the menu.
 properties-net-params-add = Add ▾
 properties-net-no-parameters = No Parameters
-# Tooltip of the Net Parameters tabs and Add button, drawn disabled.
-properties-net-params-unavailable = Not available yet: a net holds no parameters, rules or classes here.
+# A Net Parameters directive on the net: the Add menu item and the heading of
+# its row in the list.
+properties-net-params-directive = Net Parameters directive
+# Button of a listed directive that selects it on the sheet and shows it.
+properties-net-params-go-to = Go to directive
+# Messages line when the Add menu finds no wire of the net on this sheet.
+properties-net-params-no-wire = The net has no wire on this sheet to carry a Net Parameters directive. Nothing was placed.
 
 ## Wire style and colours
 
