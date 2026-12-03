@@ -191,11 +191,8 @@ mod tests {
         }
     }
 
-    /// A drawn button look, as the chip painter returns it.
-    type Painted = iced::widget::button::Style;
-
     /// What the shared painter draws for the dropdown's chip in a state.
-    fn paint(t: &ThemeTokens, on: bool, hovered: bool) -> Painted {
+    fn paint(t: &ThemeTokens, on: bool, hovered: bool) -> iced::widget::button::Style {
         let radius = ChipMetrics::pill_radius(ChipMetrics::from_text_size(TS.body).height);
         signex_widgets::chips::chip_paint(chip_look(t), on, hovered, 1.0, radius)
     }
