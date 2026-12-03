@@ -504,7 +504,7 @@ fn rule_filter<'a>(ctx: &PanelContext, query: String) -> Element<'a, PanelMsg> {
     .width(Length::Fill)
     .style(crate::styles::field(&ctx.tokens, false));
     container(field)
-        .padding([SP.xs, PAD_X])
+        .padding(crate::kit::inset::vertical(SP.xs))
         .width(Length::Fill)
         .boxed()
 }
@@ -537,7 +537,9 @@ fn rule_row<'a>(
     let tip = container(text(raw(name)).size(TS.body))
         .padding([SP.xs, SP.s])
         .style(crate::panels::form_look::value_tip);
-    let row = container(cells).padding([SP.xs, PAD_X]).width(Length::Fill);
+    let row = container(cells)
+        .padding(crate::kit::inset::vertical(SP.xs))
+        .width(Length::Fill);
     let row = iced::widget::mouse_area(row).on_press(toggled);
     signex_widgets::tooltip(row, tip, iced::widget::tooltip::Position::Bottom).boxed()
 }
@@ -622,13 +624,10 @@ pub(super) fn caption_row<'a>(
             .color(ink3)
             .wrapping(iced::widget::text::Wrapping::Word),
     )
-    .padding([SP.xs, PAD_X])
+    .padding(crate::kit::inset::vertical(SP.xs))
     .width(Length::Fill)
     .boxed()
 }
-
-/// The row inset, as the house rows pad.
-const PAD_X: f32 = PROPERTY_ROW_PAD_X as f32;
 
 /// A typed value box, `width` wide, outlined in `error` while it holds text
 /// its field refuses.
@@ -695,7 +694,7 @@ pub(super) fn illustration_view<'a>(
     )
     .map(|m| msg(DirectivePanelMsg::Illustration(m)));
     container(drawing)
-        .padding([SP.s, PAD_X])
+        .padding(crate::kit::inset::vertical(SP.s))
         .width(Length::Fill)
         .boxed()
 }
@@ -714,7 +713,7 @@ pub(super) fn control_row<'a>(
         .spacing(SP.m)
         .align_y(iced::Alignment::Center),
     )
-    .padding([SP.xs / 2.0, PAD_X])
+    .padding(crate::kit::inset::vertical(SP.xs / 2.0))
     .width(Length::Fill)
     .boxed()
 }

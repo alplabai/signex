@@ -14,8 +14,8 @@ use signex_widgets::{PickListPlaceholder as _, text};
 
 use super::super::rows::value_row;
 use crate::panels::{
-    BoardSketchAttrMsg, BoardTargetProps, ComponentChoice, LayerChoice, PROPERTY_ROW_PAD_X,
-    PanelMsg, PanelPalette,
+    BoardSketchAttrMsg, BoardTargetProps, ComponentChoice, LayerChoice, PanelMsg,
+    PanelPalette,
 };
 use crate::styles::{Spacing, TypeScale};
 
@@ -147,7 +147,7 @@ fn picker_row<'a>(
         .spacing(SP.m)
         .align_y(iced::Alignment::Center),
     )
-    .padding([2, PROPERTY_ROW_PAD_X])
+    .padding(crate::kit::inset::vertical(2.0))
     .width(Length::Fill)
     .boxed()
 }

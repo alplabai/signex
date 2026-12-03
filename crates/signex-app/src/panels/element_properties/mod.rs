@@ -84,7 +84,6 @@ pub use footprint_card::{
 };
 pub use harness_connector::{HarnessField, HarnessMismatchRow, HarnessPanel, HarnessPanelMsg};
 pub(super) use harness_definitions::view_harness_definitions;
-pub use illustrations::footprint_thumb::FootprintThumb;
 pub use no_erc::NoErcRuleEdit;
 pub(crate) use part_panel::open_part_menu;
 pub use part_panel::{PartPanelEffect, PartPanelMsg, PartPanelState};

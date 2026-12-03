@@ -45,7 +45,7 @@ pub(super) fn section<'a>(
         active.boxed(),
     )]
     .spacing(SP.s)
-    .padding([SP.s, SP.m]);
+    .padding(crate::kit::inset::vertical(SP.s));
     rows = rows.push(
         text(overview(i18n, variant, &summary))
             .size(TS.caption)

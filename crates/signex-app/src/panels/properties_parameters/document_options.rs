@@ -245,7 +245,6 @@ pub(super) fn illustration_view<'a>(
     let drawing = property_illustration(illustration, hover, tokens, TS.caption)
         .map(|m| msg(DocumentOptionsMsg::Illustration(m)));
     container(drawing)
-        .padding([0.0, f32::from(PROPERTY_ROW_PAD_X)])
         .width(Length::Fill)
         .boxed()
 }

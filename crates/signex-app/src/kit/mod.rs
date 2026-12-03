@@ -54,7 +54,10 @@ pub use dialog::{Dialog, dialog, dialog_card};
 pub use dialog_footer::{FooterAction, FooterKind, dialog_footer, dialog_footer_with};
 pub use dot::dot;
 pub use empty_state::{EmptyState, empty_state};
-pub use field_row::{field_line, field_row};
+pub use field_row::{
+    LabelColumn, field_line, field_line_in, field_row, property_row, property_row_in,
+    property_row_padded,
+};
 pub use glyph_button::{GlyphButtonKind, glyph_button};
 pub use icon_button::icon_button;
 pub use key_cap::key_cap;
@@ -62,9 +65,9 @@ pub use list_panel::{ListPanel, list_panel};
 pub use modal::{ModalKeys, ModalSize, ModalSpec, modal, modal_card};
 pub use pane_scroll::{pane_scroll, pane_scroll_both};
 pub use panel::{Panel, PanelSearch, PanelTab, panel};
-pub use property_grid::{PropertyRow, PropertyValue, property_grid};
+pub use property_grid::{PropertyRow, PropertyValue, property_grid, property_grid_in};
 pub use search_field::search_field;
-pub use section::{Section, section};
+pub use section::{Section, section, section_in};
 pub use stat_tile::{stat_tile, stat_tile_sized};
 pub use table::{TableColumn, TableRow, table, table_header_band, table_rule};
 pub use table_header::{table_header, table_header_flush, table_header_sized};

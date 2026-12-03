@@ -91,7 +91,7 @@ fn property_row<'a>(
         .spacing(SP.m)
         .align_y(iced::Alignment::Center),
     )
-    .padding([2, PROPERTY_ROW_PAD_X])
+    .padding(crate::kit::inset::vertical(2.0))
     .width(Length::Fill)
     .boxed()
 }

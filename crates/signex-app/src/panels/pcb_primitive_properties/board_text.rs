@@ -11,7 +11,7 @@ use super::linked::{
     Segment, illustration, linked, linked_row, prefixed, segments, two_fields, unit, with_unit,
 };
 use super::rows::{
-    Look, PAD_X, Section, any_layer_row, field, input, labelled, labelled_text, stack,
+    Look, Section, any_layer_row, field, input, labelled, labelled_text, stack,
     sunken_value, with_tip,
 };
 use super::{PcbPrimitiveMsg, PrimitiveField as F, SP, TS, TextFacts, format_number};
@@ -46,7 +46,7 @@ fn properties<'a>(look: Look<'a>, f: &'a TextFacts) -> Option<Element<'a, PanelM
             common,
             dt::TEXT,
             container(text)
-                .padding([SP.xs, PAD_X])
+                .padding(crate::kit::inset::vertical(SP.xs))
                 .width(Length::Fill)
                 .boxed(),
         ),

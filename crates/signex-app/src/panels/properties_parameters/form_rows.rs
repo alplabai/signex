@@ -113,17 +113,12 @@ fn value_row<'a, M: 'a>(
     } else {
         field
     };
-    container(
-        row![
-            property_label(label, label_c),
-            container(field).width(Length::FillPortion(PROPERTY_CONTROL_PORTION)),
-        ]
-        .spacing(SP.m)
-        .align_y(iced::Alignment::Center),
+    crate::kit::property_row(
+        property_label(label, label_c),
+        field,
+        iced::Alignment::Center,
+        SP.m,
     )
-    .padding([2, PROPERTY_ROW_PAD_X])
-    .width(Length::Fill)
-    .boxed()
 }
 
 /// A typed custom page edge in mm. `None` is refused: not a finite number
@@ -161,21 +156,17 @@ pub fn form_pick_row<'a, T>(
 where
     T: Clone + Eq + std::fmt::Display + 'static,
 {
-    container(
-        row![
-            property_label(label, label_c),
-            iced::widget::pick_list(Some(selected), options, |t: &T| t.to_string())
-                .graphite()
-                .on_select(on_change)
-                .padding([SP.xs, 6.0])
-                .width(Length::FillPortion(PROPERTY_CONTROL_PORTION)),
-        ]
-        .spacing(SP.m)
-        .align_y(iced::Alignment::Center),
+    crate::kit::property_row(
+        property_label(label, label_c),
+        iced::widget::pick_list(Some(selected), options, |t: &T| t.to_string())
+            .graphite()
+            .on_select(on_change)
+            .padding([SP.xs, 6.0])
+            .width(Length::Fill)
+            .boxed(),
+        iced::Alignment::Center,
+        SP.m,
     )
-    .padding([2, PROPERTY_ROW_PAD_X])
-    .width(Length::Fill)
-    .boxed()
 }
 
 /// Form row: label | pick_list of typed choices, each named from the
@@ -190,23 +181,19 @@ pub(crate) fn form_choice_row<'a, T>(
 where
     T: Clone + PartialEq + 'static,
 {
-    container(
-        row![
-            property_label(label, label_c),
-            iced::widget::pick_list(Some(selected), choices, |c: &crate::choice::Choice<T>| c
-                .label
-                .clone())
-            .graphite()
-            .on_select(move |c: crate::choice::Choice<T>| on_change(c.value))
-            .padding([SP.xs, 6.0])
-            .width(Length::FillPortion(PROPERTY_CONTROL_PORTION)),
-        ]
-        .spacing(SP.m)
-        .align_y(iced::Alignment::Center),
+    crate::kit::property_row(
+        property_label(label, label_c),
+        iced::widget::pick_list(Some(selected), choices, |c: &crate::choice::Choice<T>| c
+            .label
+            .clone())
+        .graphite()
+        .on_select(move |c: crate::choice::Choice<T>| on_change(c.value))
+        .padding([SP.xs, 6.0])
+        .width(Length::Fill)
+        .boxed(),
+        iced::Alignment::Center,
+        SP.m,
     )
-    .padding([2, PROPERTY_ROW_PAD_X])
-    .width(Length::Fill)
-    .boxed()
 }
 
 /// Checkbox form row: label, then the checkbox.
@@ -217,24 +204,17 @@ pub fn form_check_row<'a>(
     label_c: Color,
     _surface: Color,
 ) -> Element<'a, PanelMsg> {
-    container(
-        row![
-            property_label(label, label_c),
-            container(
-                signex_widgets::checkbox(checked)
-                    .on_toggle(move |_| msg.clone())
-                    .size(TS.heading)
-                    .spacing(SP.s)
-                    .style(form_look::checkbox_style),
-            )
-            .width(Length::FillPortion(PROPERTY_CONTROL_PORTION)),
-        ]
-        .spacing(SP.m)
-        .align_y(iced::Alignment::Center),
+    crate::kit::property_row(
+        property_label(label, label_c),
+        signex_widgets::checkbox(checked)
+            .on_toggle(move |_| msg.clone())
+            .size(TS.heading)
+            .spacing(SP.s)
+            .style(form_look::checkbox_style)
+            .boxed(),
+        iced::Alignment::Center,
+        SP.m,
     )
-    .padding([2, PROPERTY_ROW_PAD_X])
-    .width(Length::Fill)
-    .boxed()
 }
 
 /// Form row: the box first with its label beside it, then a keyboard
@@ -261,7 +241,7 @@ pub fn form_check_row_shortcut<'a>(
         .spacing(SP.s)
         .align_y(iced::Alignment::Center),
     )
-    .padding([2, PROPERTY_ROW_PAD_X])
+    .padding(crate::kit::inset::vertical(2.0))
     .width(Length::Fill)
     .clip(true)
     .boxed()
@@ -323,18 +303,12 @@ fn edit_row<'a>(
         .style(form_look::refusable_input_style(refused))
         .width(Length::Fill)
         .boxed();
-    container(
-        row![
-            property_label(label, label_c),
-            container(with_value_tip(input, value))
-                .width(Length::FillPortion(PROPERTY_CONTROL_PORTION)),
-        ]
-        .spacing(SP.m)
-        .align_y(iced::Alignment::Center),
+    crate::kit::property_row(
+        property_label(label, label_c),
+        with_value_tip(input, value),
+        iced::Alignment::Center,
+        SP.m,
     )
-    .padding([2, PROPERTY_ROW_PAD_X])
-    .width(Length::Fill)
-    .boxed()
 }
 
 /// Subsection label: muted caption with room above, no divider.

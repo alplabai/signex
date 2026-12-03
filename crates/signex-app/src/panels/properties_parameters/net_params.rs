@@ -59,7 +59,7 @@ pub fn net_params_tabs<'a>(
     .gap(SP.xs)
     .boxed();
     container(strip)
-        .padding([4, PROPERTY_ROW_PAD_X])
+        .padding(crate::kit::inset::vertical(4.0))
         .width(Length::Fill)
         .boxed()
 }
@@ -109,7 +109,7 @@ pub fn net_params_add_bar<'a>(
     .gap(SP.xs)
     .boxed();
     container(row![Space::new().width(Length::Fill), add].align_y(iced::Alignment::Center))
-        .padding([6, PROPERTY_ROW_PAD_X])
+        .padding(crate::kit::inset::vertical(6.0))
         .width(Length::Fill)
         .boxed()
 }

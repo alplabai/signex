@@ -163,7 +163,7 @@ fn zones_row<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
 /// A check row with its box first: Show Title Block.
 fn check_row<'a>(content: Element<'a, PanelMsg>) -> Element<'a, PanelMsg> {
     container(content)
-        .padding([SP.xs, f32::from(PROPERTY_ROW_PAD_X)])
+        .padding(crate::kit::inset::vertical(SP.xs))
         .width(Length::Fill)
         .boxed()
 }
@@ -263,7 +263,7 @@ pub(super) fn page_options_section<'a>(ctx: &'a PanelContext) -> Column<Element<
     // nest the Zones row's region inside it and light both rows together.
     let border = EnableSection::new(t!(i18n, ids::PROPERTIES_SHOW_BORDER), frame.show_border)
         .on_toggle(|on| PanelMsg::EditSheetFrame(SheetFrameEdit::ShowBorder(on)))
-        .inset(f32::from(PROPERTY_ROW_PAD_X))
+        .inset(0.0)
         .wrap_header(move |header| hover_row(BORDER, hover, &ctx.tokens, header))
         .view(
             crate::panels::enable_section::enable_section_style(&ctx.tokens),

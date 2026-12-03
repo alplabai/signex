@@ -184,6 +184,27 @@ pub fn section<'a, M: Clone + 'a>(
     on_toggle: impl Fn(&str) -> M,
     spec: Section<'a, M>,
 ) -> Element<'a, M> {
+    let body = Padding {
+        left: SP.m,
+        right: SP.m,
+        bottom: SECTION_BODY_PAD_BOTTOM,
+        ..Padding::ZERO
+    };
+    let toggle = on_toggle(spec.id);
+    section_in(tokens, i18n, toggle, spec, body)
+}
+
+/// [`section`] with the message of a header press given and the padding of
+/// the open body set by the caller: a panel body inside `kit::pane_scroll`
+/// passes none, as the pane keeps the side inset. `spec.id` is not read, so
+/// a surface whose id does not live as long as the section passes `""`.
+pub fn section_in<'a, M: Clone + 'a>(
+    tokens: &ThemeTokens,
+    i18n: &I18n,
+    toggle: M,
+    spec: Section<'a, M>,
+    body_padding: Padding,
+) -> Element<'a, M> {
     let mut trailing = spec.trailing;
     if let Some(count) = spec.count {
         trailing.insert(0, count_pill(tokens, i18n, count));
@@ -193,7 +214,7 @@ pub fn section<'a, M: Clone + 'a>(
         i18n,
         spec.title,
         !spec.collapsed,
-        on_toggle(spec.id),
+        toggle,
         trailing,
     );
     let mut column = Column::<Element<'a, M>>::new()
@@ -203,12 +224,7 @@ pub fn section<'a, M: Clone + 'a>(
         column = column.push(
             container(spec.body)
                 .width(Length::Fill)
-                .padding(Padding {
-                    left: SP.m,
-                    right: SP.m,
-                    bottom: SECTION_BODY_PAD_BOTTOM,
-                    ..Padding::ZERO
-                })
+                .padding(body_padding)
                 .boxed(),
         );
     }
