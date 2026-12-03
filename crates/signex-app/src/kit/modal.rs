@@ -96,6 +96,19 @@ pub struct ModalSpec<'a, M> {
     pub hint: Option<Label<'a>>,
     /// The footer buttons; the kit puts them in the D5 order.
     pub actions: Vec<FooterAction<'a, M>>,
+    /// A card width other than the size class's, in px.
+    pub width: Option<f32>,
+    /// A fixed card height, in px; the card is as tall as its content without.
+    pub height: Option<f32>,
+    /// A muted line after the title (the project or the part the dialog is
+    /// about).
+    pub subtitle: Option<Label<'a>>,
+    /// The body scrolls and pads itself: the kit adds neither (a body with
+    /// a list and a preview of its own).
+    pub own_scroll: bool,
+    /// The dialog has an OS window of its own: no title bar (the window's
+    /// carries it) and the card fills the window.
+    pub windowed: bool,
 }
 
 impl<'a, M: Clone> ModalSpec<'a, M> {
@@ -108,7 +121,38 @@ impl<'a, M: Clone> ModalSpec<'a, M> {
             enter: None,
             hint: None,
             actions: Vec::new(),
+            width: None,
+            height: None,
+            subtitle: None,
+            own_scroll: false,
+            windowed: false,
         }
+    }
+
+    /// The spec with a card of `width` px, and `height` px when given,
+    /// instead of its size class's width and its content's height.
+    pub fn sized(mut self, width: f32, height: Option<f32>) -> Self {
+        self.width = Some(width);
+        self.height = height;
+        self
+    }
+
+    /// The spec with a muted `subtitle` after the title.
+    pub fn subtitle(mut self, subtitle: Label<'a>) -> Self {
+        self.subtitle = Some(subtitle);
+        self
+    }
+
+    /// The spec whose body scrolls and pads itself.
+    pub fn own_scroll(mut self) -> Self {
+        self.own_scroll = true;
+        self
+    }
+
+    /// The spec for a dialog in an OS window of its own when `windowed`.
+    pub fn windowed(mut self, windowed: bool) -> Self {
+        self.windowed = windowed;
+        self
     }
 
     /// The spec with one more footer button.
@@ -148,6 +192,7 @@ impl<'a, M: Clone> ModalSpec<'a, M> {
 fn title_bar<'a, M: Clone + 'a>(
     tokens: &ThemeTokens,
     title: Label<'a>,
+    subtitle: Option<Label<'a>>,
     close: M,
 ) -> Element<'a, M> {
     let r = resolve(tokens);
@@ -173,7 +218,7 @@ fn title_bar<'a, M: Clone + 'a>(
     .padding(0)
     .on_press(close)
     .style(kit_button::ghost(tokens));
-    Row::<Element<'a, M>>::new()
+    let mut bar = Row::<Element<'a, M>>::new()
         .spacing(DIALOG_HEAD_GAP)
         .align_y(Alignment::Center)
         .height(Length::Fixed(DIALOG_HEAD_HEIGHT))
@@ -181,16 +226,24 @@ fn title_bar<'a, M: Clone + 'a>(
             left: DIALOG_HEAD_PAD_LEFT,
             right: DIALOG_HEAD_PAD_RIGHT,
             ..Padding::ZERO
-        })
-        .push(
-            text(title)
-                .size(TS.title)
-                .color(ti(tokens.text))
+        });
+    let mut title = text(title).size(TS.title).color(ti(tokens.text));
+    if subtitle.is_none() {
+        title = title.width(Length::Fill);
+    }
+    bar = bar.push(title.boxed());
+    if let Some(subtitle) = subtitle {
+        // One line: a long path is clipped, never wrapped.
+        bar = bar.push(
+            text(subtitle)
+                .size(TS.label)
+                .color(ink)
+                .wrapping(iced::widget::text::Wrapping::None)
                 .width(Length::Fill)
                 .boxed(),
-        )
-        .push(close.boxed())
-        .boxed()
+        );
+    }
+    bar.push(close.boxed()).boxed()
 }
 
 /// The card: title bar, body (with the optional preview pane at its right),
@@ -203,21 +256,33 @@ pub fn modal_card<'a, M: Clone + 'a>(
     preview: Option<Element<'a, M>>,
 ) -> Element<'a, M> {
     let size = spec.size;
-    let height = if size.fills_height() {
+    let (windowed, own_scroll) = (spec.windowed, spec.own_scroll);
+    let card_width = if windowed {
         Length::Fill
     } else {
-        Length::Shrink
+        Length::Fixed(spec.width.unwrap_or_else(|| size.width()))
     };
-    let body_pane = pane_scroll_embedded(
-        tokens,
-        container(body)
-            .width(Length::Fill)
-            .padding(inset::dialog())
-            .boxed(),
-    )
-    .height(height);
+    let (card_height, height) = match spec.height {
+        _ if windowed => (Length::Fill, Length::Fill),
+        Some(px) => (Length::Fixed(px), Length::Fill),
+        None if size.fills_height() => (Length::Fill, Length::Fill),
+        None => (Length::Shrink, Length::Shrink),
+    };
+    let body_pane: Element<'a, M> = if own_scroll {
+        container(body).width(Length::Fill).height(height).boxed()
+    } else {
+        pane_scroll_embedded(
+            tokens,
+            container(body)
+                .width(Length::Fill)
+                .padding(inset::dialog())
+                .boxed(),
+        )
+        .height(height)
+        .boxed()
+    };
     let content: Element<'a, M> = match preview {
-        None => body_pane.boxed(),
+        None => body_pane,
         Some(preview) => Row::<Element<'a, M>>::new()
             .height(height)
             .push(
@@ -247,36 +312,35 @@ pub fn modal_card<'a, M: Clone + 'a>(
             )
             .boxed(),
     };
-    let head = title_bar(tokens, spec.title, spec.close);
     let footer = dialog_footer(tokens, spec.actions, spec.hint);
     let (panel, line, shadow) = (
         ti(tokens.panel_bg),
         ti(tokens.border),
         floating_shadow(tokens),
     );
-    container(
-        Column::<Element<'a, M>>::new()
-            .push(head)
-            .push(divider::horizontal(tokens))
-            .push(content)
-            .push(footer),
-    )
-    .id(Id::new(CARD_ID))
-    .width(Length::Fixed(size.width()))
-    .height(height)
-    .clip(true)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(panel)),
-        border: Border {
-            width: 1.0,
-            color: line,
-            radius: Radii::GRAPHITE.dialog.into(),
-            ..Border::default()
-        },
-        shadow,
-        ..container::Style::default()
-    })
-    .boxed()
+    let mut stack = Column::<Element<'a, M>>::new();
+    if !windowed {
+        stack = stack
+            .push(title_bar(tokens, spec.title, spec.subtitle, spec.close))
+            .push(divider::horizontal(tokens));
+    }
+    let card = container(stack.push(content).push(footer));
+    card.id(Id::new(CARD_ID))
+        .width(card_width)
+        .height(card_height)
+        .clip(true)
+        .style(move |_: &Theme| container::Style {
+            background: Some(Background::Color(panel)),
+            border: Border {
+                width: 1.0,
+                color: line,
+                radius: Radii::GRAPHITE.dialog.into(),
+                ..Border::default()
+            },
+            shadow,
+            ..container::Style::default()
+        })
+        .boxed()
 }
 
 /// A modal over the whole window: the dimming backdrop, the card centred on
@@ -474,6 +538,67 @@ mod tests {
             assert!(
                 find(&laid, "preview").bounds.x > find(&laid, "body").bounds.x + 300.0,
                 "{id:?}"
+            );
+        }
+    }
+
+    /// A sized spec sets the card's width and height whatever its class; the
+    /// body then fills the card and the footer stays inside it.
+    #[test]
+    fn a_sized_card_has_its_own_width_and_height() {
+        for id in THEMES {
+            let t = theme_tokens(id);
+            let sized = spec(ModalSize::Large).sized(700.0, Some(400.0));
+            let b = card_bounds(modal(&t, sized, body(false), None));
+            assert!((b.width - 700.0).abs() < 0.5, "{id:?} {b:?}");
+            assert!((b.height - 400.0).abs() < 0.5, "{id:?} {b:?}");
+            let sized = spec(ModalSize::Small).sized(700.0, Some(400.0));
+            let laid = lay_out_texts(modal(&t, sized, body(false), None), WINDOW);
+            let save = find(&laid, "Save");
+            assert!(save.bounds.y + save.bounds.height <= b.y + b.height, "{id:?}");
+        }
+    }
+
+    /// A subtitle sits after the title in the title bar; an own-scroll body
+    /// is not padded by the kit.
+    #[test]
+    fn a_subtitle_follows_the_title_and_an_own_scroll_body_is_not_padded() {
+        for id in THEMES {
+            let t = theme_tokens(id);
+            let with = spec(ModalSize::Medium).subtitle(u("project.snxprj"));
+            let laid = lay_out_texts(modal(&t, with, body(false), None), WINDOW);
+            let (title, sub) = (find(&laid, "Rename"), find(&laid, "project.snxprj"));
+            assert!(sub.bounds.x > title.bounds.x + title.bounds.width, "{id:?}");
+            assert!(
+                (sub.bounds.center_y() - title.bounds.center_y()).abs() < 4.0,
+                "{id:?}: one line"
+            );
+            let card = card_bounds(modal(&t, spec(ModalSize::Medium), body(false), None));
+            let padded = lay_out_texts(modal(&t, spec(ModalSize::Medium), body(false), None), WINDOW);
+            let bare = lay_out_texts(
+                modal(&t, spec(ModalSize::Medium).own_scroll(), body(false), None),
+                WINDOW,
+            );
+            let inset = find(&padded, "body").bounds.x - card.x;
+            assert!(inset >= inset::dialog().left - 0.5, "{id:?}");
+            assert!(find(&bare, "body").bounds.x - card.x < 1.5, "{id:?}");
+        }
+    }
+
+    /// A card in an OS window of its own has no title bar (the window's
+    /// carries it) and fills the window.
+    #[test]
+    fn a_windowed_card_has_no_title_bar_and_fills_the_window() {
+        for id in THEMES {
+            let t = theme_tokens(id);
+            let windowed = spec(ModalSize::Medium).windowed(true);
+            let laid = lay_out_texts(modal_card(&t, windowed, body(false), None), WINDOW);
+            assert!(laid.iter().all(|l| l.text != "Rename"), "{id:?}");
+            let windowed = spec(ModalSize::Medium).windowed(true);
+            let b = card_bounds(modal_card(&t, windowed, body(false), None));
+            assert!(
+                (b.width - WINDOW.width).abs() < 0.5 && (b.height - WINDOW.height).abs() < 0.5,
+                "{id:?} {b:?}"
             );
         }
     }

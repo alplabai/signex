@@ -94,6 +94,11 @@ rooms-preview-legend = dashed = new room
 rooms-preview-caption = Parts that Update PCB left below the board move into their rooms on Create.
 rooms-footer = { $rooms } rooms · { $parts } parts move · one undo step
 rooms-cancel = Cancel
+# Under the margin field when what is typed is not a length, or is below zero.
+rooms-margin-not-a-number = Enter a length in mm, such as 1.5.
+rooms-margin-negative = The margin cannot be below zero.
+# Footer note, in place of the counts, while Create is off because of the margin.
+rooms-create-blocked-margin = Create is off until the margin is a length of 0 mm or more.
 rooms-create = Create { $count } Rooms
 rooms-no-project = Create Rooms from Sheets: the board in view is in no open project with a root sheet.
 rooms-read-failed = Create Rooms from Sheets: the sheets could not be read: { $why }

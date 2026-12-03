@@ -297,6 +297,13 @@ impl Signex {
             return self.finish_rooms_from_sheets(*waiting, board, request, result);
         }
         if matches!(msg, CreateRoomsMsg::Confirmed) {
+            // A margin that does not read keeps Create disabled; a stray
+            // Confirmed must not run on the last margin that did.
+            let margin_unusable = (self.ui_state.rooms.create.as_ref())
+                .is_some_and(|dialog| dialog.margin_problem().is_some());
+            if margin_unusable {
+                return Task::none();
+            }
             return self.create_rooms();
         }
         let rooms = &mut self.ui_state.rooms;

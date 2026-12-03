@@ -334,6 +334,8 @@ define_ids! {
     LIBRARY_CHANGE_COMPONENT_COLUMN_AFTER = "library-change-component-column-after";
     LIBRARY_CHANGE_COMPONENT_COLUMN_KEEP = "library-change-component-column-keep";
     LIBRARY_CHANGE_COMPONENT_SAME = "library-change-component-same";
+    LIBRARY_CHANGE_COMPONENT_REPLACED = "library-change-component-replaced";
+    LIBRARY_CHANGE_COMPONENT_REPLACED_REASON = "library-change-component-replaced-reason";
     LIBRARY_CHANGE_COMPONENT_NOT_IN_PART = "library-change-component-not-in-part";
     LIBRARY_CHANGE_COMPONENT_USER = "library-change-component-user";
     LIBRARY_CHANGE_COMPONENT_VALUE = "library-change-component-value";
