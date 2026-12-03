@@ -62,7 +62,7 @@ pub(super) fn view<'a>(
             }
         }
     }
-    crate::panels::panel_scrollable(list).boxed()
+    crate::panels::panel_scrollable(list.boxed()).boxed()
 }
 
 /// The column heads of both modes.

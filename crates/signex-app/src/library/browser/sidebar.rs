@@ -6,6 +6,7 @@
 
 use super::look;
 use super::*;
+use iced::Widget as _;
 use iced::widget::column;
 
 /// Default type / spacing scales; equal to the old literals at the default size.
@@ -39,7 +40,7 @@ pub(super) fn view_sidebar<'a>(
     .width(Length::Fill);
     let panel = crate::styles::ti(tokens.panel_bg);
     let line = theme_ext::border_color(tokens);
-    container(crate::kit::pane_scroll(tokens, body))
+    container(crate::kit::pane_scroll(tokens, body.boxed()))
     .width(Length::Fixed(SIDEBAR_W))
     .height(Length::Fill)
     .style(move |_: &Theme| iced::widget::container::Style {

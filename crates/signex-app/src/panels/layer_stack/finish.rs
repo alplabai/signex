@@ -188,7 +188,7 @@ pub(super) fn view<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Ele
         col = col.push(note(ids::PCB_STACK_FINISH_DEFAULT));
     }
     col = col.push(note(ids::PCB_STACK_FINISH_NOTE));
-    crate::panels::panel_scrollable(col).boxed()
+    crate::panels::panel_scrollable(col.boxed()).boxed()
 }
 
 fn section_title<'a>(ctx: &'a PanelContext, id: MessageId) -> Element<'a, PanelMsg> {

@@ -218,7 +218,7 @@ pub(super) fn view<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Ele
     col = col.push(use_row(ctx, facts));
     col = col.push(add_row(ctx, facts));
     col = col.push(note(ids::PCB_STACK_MATERIAL_FLEX_NOTE));
-    crate::panels::panel_scrollable(col).boxed()
+    crate::panels::panel_scrollable(col.boxed()).boxed()
 }
 
 /// Reading, a failed read or write, or an empty user library; `None` once
@@ -274,7 +274,7 @@ fn table<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Element<'a, P
         }
     }
     let sized = container(lines).width(Length::Fixed(TS.body * TABLE_EMS));
-    crate::kit::pane_scroll::pane_scroll_x(&ctx.tokens, sized).boxed()
+    crate::kit::pane_scroll::pane_scroll_x(&ctx.tokens, sized.boxed()).boxed()
 }
 
 /// One entry as a button that selects it.

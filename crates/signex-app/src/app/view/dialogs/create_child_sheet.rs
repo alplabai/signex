@@ -116,10 +116,12 @@ impl Signex {
         // width (mockup row 27): the hint goes above the buttons.
         if confirm.exists {
             body = body.push(
-                container(dialog_caption(hint, tokens)).padding(iced::Padding {
-                    bottom: SP.m,
-                    ..iced::Padding::ZERO
-                }),
+                container(dialog_caption(hint, tokens))
+                    .padding(iced::Padding {
+                        bottom: SP.m,
+                        ..iced::Padding::ZERO
+                    })
+                    .boxed(),
             );
         } else {
             spec = spec.hint(hint.into());

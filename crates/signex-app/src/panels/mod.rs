@@ -196,7 +196,7 @@ pub use properties_parameters::{
     title_block_source, typed_mm,
 };
 pub(super) use properties_parameters::{
-    empty_section_row, form_check_row, form_check_row_shortcut, form_choice_row, form_edit_row,
+    form_check_row, form_check_row_shortcut, form_choice_row, form_edit_row,
     form_edit_row_placeholder, form_edit_row_refusable, form_input_row, form_label, form_pick_row,
     justification_grid, label_anchor, port_net_params_body, thin_sep,
 };

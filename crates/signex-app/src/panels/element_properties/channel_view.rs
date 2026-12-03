@@ -103,7 +103,8 @@ pub(in crate::panels) fn channel_view_properties<'a>(
                 section,
                 variant,
             ]
-            .width(Length::Fill),
+            .width(Length::Fill)
+            .boxed(),
         )
         .boxed(),
     )

@@ -59,7 +59,7 @@ pub(crate) fn view<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
         for line in rows {
             list = list.push(sheet_row(ctx, line));
         }
-        crate::panels::panel_scrollable(list)
+        crate::panels::panel_scrollable(list.boxed())
             .height(Length::Shrink)
             .boxed()
     };

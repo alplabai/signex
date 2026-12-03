@@ -98,5 +98,5 @@ pub(super) fn view<'a>(
         }
         list = list.push(button.boxed());
     }
-    crate::panels::panel_scrollable(list).boxed()
+    crate::panels::panel_scrollable(list.boxed()).boxed()
 }

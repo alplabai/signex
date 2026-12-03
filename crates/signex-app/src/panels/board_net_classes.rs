@@ -506,7 +506,7 @@ pub fn view<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
         table = table.push(class_row(ctx, view, class));
     }
     col.push(
-        crate::kit::pane_scroll::pane_scroll_x(&ctx.tokens, table).boxed(),
+        crate::kit::pane_scroll::pane_scroll_x(&ctx.tokens, table.boxed()).boxed(),
     )
     .boxed()
 }
@@ -885,7 +885,7 @@ pub fn class_detail<'a>(
     if let Some(picker) = add_net(ctx, view, class) {
         col = col.push(picker);
     }
-    super::panel_scrollable(col).boxed()
+    super::panel_scrollable(col.boxed()).boxed()
 }
 
 #[cfg(test)]

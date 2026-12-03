@@ -28,7 +28,7 @@ pub fn view(ctx: &PanelContext) -> Element<'_, PanelMsg> {
     let Some(facts) = ctx.polygons.as_ref() else {
         return column![header].width(Length::Fill).boxed();
     };
-    let list = crate::panels::panel_scrollable(lines(ctx, facts));
+    let list = crate::panels::panel_scrollable(lines(ctx, facts).boxed());
     column![header, top(ctx, facts), list]
         .width(Length::Fill)
         .height(Length::Fill)

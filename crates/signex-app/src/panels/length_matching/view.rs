@@ -63,7 +63,7 @@ pub fn tab_view(ctx: &PanelContext) -> Element<'_, PanelMsg> {
         body = body.push(groups(ctx, facts, true));
     }
     let shell_style = DocTabShellStyle::from_tokens(&ctx.tokens, TS.body);
-    DocTabShell::new(crate::panels::panel_scrollable(body).boxed(), shell_style)
+    DocTabShell::new(crate::panels::panel_scrollable(body.boxed()).boxed(), shell_style)
         .toolbar(toolbar(ctx, facts))
         .footer(
             Footer::new(t!(ctx.i18n, ids::LENGTH_MATCHING_FOOTER))

@@ -91,7 +91,7 @@ pub(super) fn table<'a>(
         lines = lines.push(type_row(ctx, facts, row));
     }
     let sized = container(lines).width(Length::Fixed(TS.body * TABLE_EMS));
-    crate::kit::pane_scroll::pane_scroll_x(&ctx.tokens, sized).boxed()
+    crate::kit::pane_scroll::pane_scroll_x(&ctx.tokens, sized.boxed()).boxed()
 }
 
 fn cell<'a>(ctx: &PanelContext, value: String) -> Element<'a, PanelMsg> {

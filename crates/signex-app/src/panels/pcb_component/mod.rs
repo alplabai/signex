@@ -309,7 +309,7 @@ pub fn view<'a>(
         let col = general::push_sections(col, ctx, facts, single);
         footprint::push_sections(col, ctx, facts)
     };
-    super::panel_scrollable(col).boxed()
+    super::panel_scrollable(col.boxed()).boxed()
 }
 
 #[cfg(test)]

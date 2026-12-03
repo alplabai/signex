@@ -84,7 +84,8 @@ fn stack_page<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Element<
         column![table::view(ctx, facts), notes(ctx, facts)]
             .spacing(SP.s)
             .padding([SP.s, 0.0])
-            .width(Length::Fill),
+            .width(Length::Fill)
+            .boxed(),
     )
     .width(Length::FillPortion(TABLE_SHARE))
     .height(Length::Fill);

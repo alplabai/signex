@@ -55,7 +55,8 @@ pub(super) fn view<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Ele
         ]
         .spacing(SP.m)
         .padding(page_pad)
-        .width(Length::Fill),
+        .width(Length::Fill)
+        .boxed(),
     )
     .boxed()
 }
