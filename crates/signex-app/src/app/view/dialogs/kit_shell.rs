@@ -23,7 +23,7 @@ impl Signex {
         design: (f32, f32),
     ) -> ModalSpec<'a, Message> {
         let detached = self.modal_detached(modal);
-        let width = super::widgets::modal_card_width(self.ui_state.window_size, design.0);
+        let width = crate::kit::fit_to_window(self.ui_state.window_size, (design.0, 0.0)).0;
         let spec = ModalSpec::new(id, title, ModalSize::Medium, close)
             .sized(width, None)
             .own_scroll()

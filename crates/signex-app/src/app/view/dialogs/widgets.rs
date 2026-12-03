@@ -7,21 +7,21 @@
 
 use super::*;
 use iced::widget::{Space, container};
-use iced::{Background, Color, Element, Length, Theme};
+use iced::{Color, Element, Length};
 
-/// Gap kept between a modal and the window edge, in logical px.
-pub(in crate::app::view) const MODAL_WINDOW_MARGIN: f32 = 24.0;
+/// Gap kept between a modal and the window edge, in logical px (the
+/// kit's; the fit tests read it here).
+#[cfg(test)]
+pub(in crate::app::view) const MODAL_WINDOW_MARGIN: f32 = crate::kit::metrics::MODAL_WINDOW_MARGIN;
 
 /// A modal's size: its `desired` size, capped so it fits the window with
-/// [`MODAL_WINDOW_MARGIN`] to spare (#1227). iced lays out in logical px, so
-/// a high OS scale or a user interface scale leaves fewer of them; a modal
-/// hard-sized past that clips its footer buttons.
+/// the kit's `MODAL_WINDOW_MARGIN` to spare (#1227), by the kit's
+/// `modal::fit_to_window`.
 pub(in crate::app::view) fn fit_modal_size(
     window_size: (f32, f32),
     desired: (f32, f32),
 ) -> (f32, f32) {
-    let cap = |window: f32, want: f32| want.min((window - 2.0 * MODAL_WINDOW_MARGIN).max(1.0));
-    (cap(window_size.0, desired.0), cap(window_size.1, desired.1))
+    crate::kit::modal::fit_to_window(window_size, desired)
 }
 
 /// Card width for a modal that wants `px`: the width [`wrap_dialog`](Signex::wrap_dialog) centres on.
@@ -42,10 +42,10 @@ pub(in crate::app::view) fn wrap_modal_scrim<'a>(
     // signex_widgets::Translate) passes full parent limits to the child and then
     // translates the child's layout node, so the modal keeps its fixed
     // width/height even when positioned partially off-screen. No clamp is
-    // applied here — Altium lets modals drag completely off the client
-    // area and the OS window edge is the only hard boundary. If the user
-    // drags the modal fully outside the window, they can dismiss it with
-    // Escape (see bootstrap key handler).
+    // applied here: a modal may be dragged completely off the client area,
+    // and the OS window edge is the only hard boundary. If the user drags
+    // the modal fully outside the window, they can dismiss it with Escape
+    // (see bootstrap key handler).
     let (dx, dy) = offset;
     let (ww, wh) = window_size;
     let (mw, mh) = modal_size;
@@ -54,17 +54,8 @@ pub(in crate::app::view) fn wrap_modal_scrim<'a>(
     let left = centre_x + dx;
     let top = centre_y + dy;
 
-    let backdrop: Element<'a, Message> = container(iced::widget::Space::new())
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(scrim)),
-            ..container::Style::default()
-        })
-        .boxed();
-
-    let positioned: Element<'a, Message> =
-        signex_widgets::Translate::new(inner, (left, top)).into();
+    let backdrop = crate::kit::surface::backdrop(scrim);
+    let positioned = signex_widgets::Translate::new(inner, (left, top)).boxed();
 
     iced::widget::stack![backdrop, positioned].boxed()
 }

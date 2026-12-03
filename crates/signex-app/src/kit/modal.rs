@@ -17,22 +17,25 @@
 //!
 //! Heights: a small or medium modal is as tall as its content and scrolls
 //! once the window is shorter; a large modal fills the window height less
-//! its margin, and its footer stays at the bottom.
+//! its margin, and its footer stays at the bottom. A surface that sizes a
+//! window or a card to its content sums the chrome through
+//! [`ModalSpec::chrome`] and [`modal_height`], never by adding constants.
 
 use iced::advanced::widget::Id;
-use iced::widget::{Column, Row, Space, Stack, container, mouse_area, opaque, svg};
+use iced::widget::{Column, Row, Stack, container, mouse_area, opaque, svg};
 use iced::{Alignment, Background, Border, Element, Length, Padding, Theme, Widget as _};
 use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::{Label, button, text};
 
-use super::dialog_footer::{FooterAction, FooterKind, dialog_footer};
+use super::dialog_footer::{FooterAction, FooterKind, band_footer_actions, dialog_footer};
 use super::metrics::{
-    DIALOG_BODY_PORTION, DIALOG_HEAD_GAP, DIALOG_HEAD_HEIGHT, DIALOG_HEAD_PAD_LEFT,
-    DIALOG_HEAD_PAD_RIGHT, DIALOG_PREVIEW_PORTION, DIALOG_SPLITTER_WIDTH, MODAL_CLOSE_SIZE,
-    MODAL_WIDTH_LARGE, MODAL_WIDTH_MEDIUM, MODAL_WIDTH_SMALL,
+    BUTTON_HEIGHT, DIALOG_BODY_PORTION, DIALOG_HEAD_GAP, DIALOG_HEAD_HEIGHT, DIALOG_HEAD_PAD_LEFT,
+    DIALOG_HEAD_PAD_RIGHT, DIALOG_PREVIEW_PORTION, DIALOG_SPLITTER_WIDTH, DIVIDER_THICKNESS,
+    MODAL_CLOSE_SIZE, MODAL_WIDTH_LARGE, MODAL_WIDTH_MEDIUM, MODAL_WIDTH_SMALL,
+    MODAL_WINDOW_MARGIN,
 };
 use super::pane_scroll::pane_scroll_embedded;
-use super::{button as kit_button, divider, inset};
+use super::{button as kit_button, divider, inset, surface};
 use crate::styles::radii::Radii;
 use crate::styles::tokens::resolve;
 use crate::styles::{Spacing, TypeScale, floating_shadow, ti};
@@ -100,6 +103,46 @@ pub struct ModalKeys<M> {
     pub enter: Option<M>,
 }
 
+/// Height of the title bar with the hairline under it.
+pub const TITLE_BAR_HEIGHT: f32 = DIALOG_HEAD_HEIGHT + DIVIDER_THICKNESS;
+
+/// What a modal card adds around its body content, in px: the title bar
+/// (none in a window of its own), the body inset above and below (none for
+/// a body that pads itself) and the footer. Window sizing sums these
+/// instead of adding constants of its own, so the two cannot drift apart.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ModalChrome {
+    pub title_bar: f32,
+    pub body_inset: f32,
+    pub footer: f32,
+}
+
+impl ModalChrome {
+    /// The whole chrome height.
+    pub fn height(self) -> f32 {
+        self.title_bar + self.body_inset + self.footer
+    }
+}
+
+/// The height of a card around body content `content` px tall.
+pub fn modal_height(content: f32, chrome: ModalChrome) -> f32 {
+    content + chrome.height()
+}
+
+/// `desired` (width, height) capped so the card fits `window` with
+/// [`MODAL_WINDOW_MARGIN`] to spare on each side (#1227): iced lays out in
+/// logical px, so a high OS scale or interface scale leaves fewer of them,
+/// and a card hard-sized past that clips its footer. Never below 1 px.
+pub fn fit_to_window(window: (f32, f32), desired: (f32, f32)) -> (f32, f32) {
+    let cap = |window: f32, want: f32| want.min((window - 2.0 * MODAL_WINDOW_MARGIN).max(1.0));
+    (cap(window.0, desired.0), cap(window.1, desired.1))
+}
+
+/// The style of the dimming backdrop behind a modal: the theme's scrim.
+pub fn scrim_style(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
+    surface::scrim(tokens)
+}
+
 /// What a modal is, apart from its body. A surface builds this from its
 /// state, once, and uses it both to draw ([`modal`]) and to register the
 /// keys ([`ModalSpec::keys`]).
@@ -135,6 +178,9 @@ pub struct ModalSpec<'a, M> {
     /// A tooltip on the close button, when the close is not plain Cancel
     /// ("Decide later").
     pub close_hint: Option<Label<'a>>,
+    /// The footer is a band ([`super::dialog_footer::band_footer`]) with
+    /// this padding instead of the plain footer row.
+    pub band: Option<Padding>,
 }
 
 impl<'a, M: Clone> ModalSpec<'a, M> {
@@ -155,7 +201,44 @@ impl<'a, M: Clone> ModalSpec<'a, M> {
             drag: None,
             intro: None,
             close_hint: None,
+            band: None,
         }
+    }
+
+    /// The spec whose footer is a band padded by `padding` (usually
+    /// [`super::dialog_footer::band_padding`]), as the dialogs that end on
+    /// a band draw it (mockup row 23).
+    pub fn band_footer(mut self, padding: Padding) -> Self {
+        self.band = Some(padding);
+        self
+    }
+
+    /// The card width: the spec's own, else its size class's.
+    pub fn card_width(&self) -> f32 {
+        self.width.unwrap_or_else(|| self.size.width())
+    }
+
+    /// What the card adds around its body content.
+    pub fn chrome(&self) -> ModalChrome {
+        ModalChrome {
+            title_bar: if self.windowed { 0.0 } else { TITLE_BAR_HEIGHT },
+            body_inset: if self.own_scroll {
+                0.0
+            } else {
+                inset::dialog().top + inset::dialog().bottom
+            },
+            // A band's hairline is its top border, inside its bounds.
+            footer: match self.band {
+                Some(padding) => padding.top + BUTTON_HEIGHT + padding.bottom,
+                None => super::dialog_footer::HEIGHT,
+            },
+        }
+    }
+
+    /// The card height for body content `content` px tall: the content and
+    /// the [`chrome`](Self::chrome).
+    pub fn height_for(&self, content: f32) -> f32 {
+        modal_height(content, self.chrome())
     }
 
     /// The spec with a tooltip on the close button.
@@ -318,7 +401,7 @@ pub fn modal_card<'a, M: Clone + 'a>(
     let card_width = if windowed {
         Length::Fill
     } else {
-        Length::Fixed(spec.width.unwrap_or_else(|| size.width()))
+        Length::Fixed(spec.card_width())
     };
     let (card_height, height) = match spec.height {
         _ if windowed => (Length::Fill, Length::Fill),
@@ -383,7 +466,10 @@ pub fn modal_card<'a, M: Clone + 'a>(
             )
             .boxed(),
     };
-    let footer = dialog_footer(tokens, spec.actions, spec.hint);
+    let footer = match spec.band {
+        Some(padding) => band_footer_actions(tokens, spec.actions, spec.hint, padding),
+        None => dialog_footer(tokens, spec.actions, spec.hint),
+    };
     let (panel, line, shadow) = (
         ti(tokens.panel_bg),
         ti(tokens.border),
@@ -431,14 +517,7 @@ pub fn modal<'a, M: Clone + 'a>(
     body: Element<'a, M>,
     preview: Option<Element<'a, M>>,
 ) -> Element<'a, M> {
-    let scrim = resolve(tokens).scrim;
-    let backdrop = container(Space::new())
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(scrim)),
-            ..container::Style::default()
-        });
+    let backdrop = surface::backdrop(resolve(tokens).scrim);
     let offset = spec.drag.as_ref().map(|drag| drag.offset);
     let centred = container(modal_card(tokens, spec, body, preview))
         .width(Length::Fill)
@@ -453,7 +532,7 @@ pub fn modal<'a, M: Clone + 'a>(
         Some(at) => signex_widgets::Translate::new(centred, at).boxed(),
         None => centred,
     };
-    opaque(Stack::with_children([backdrop.boxed(), placed])).boxed()
+    opaque(Stack::with_children([backdrop, placed])).boxed()
 }
 
 #[cfg(test)]
@@ -462,6 +541,7 @@ mod tests {
     use crate::layout_probe::{
         draw_pixels, find, lay_out_containers, lay_out_texts, messages_on_click_at,
     };
+    use iced::widget::Space;
     use signex_i18n::UserText;
     use signex_types::theme::theme_tokens;
 
@@ -754,6 +834,108 @@ mod tests {
             assert!(
                 (b.width - WINDOW.width).abs() < 0.5 && (b.height - WINDOW.height).abs() < 0.5,
                 "{id:?} {b:?}"
+            );
+        }
+    }
+
+    /// A body of a known height: the card is as tall as `height_for` says,
+    /// with a padded body, a body that pads itself and a band footer.
+    #[test]
+    fn the_chrome_sums_to_the_laid_out_card() {
+        let content = 100.0;
+        let fixed = || -> Element<'static, Msg> {
+            Space::new().width(Length::Fill).height(content).boxed()
+        };
+        for id in THEMES {
+            let t = theme_tokens(id);
+            let specs = [
+                spec(ModalSize::Medium),
+                spec(ModalSize::Medium).own_scroll(),
+                spec(ModalSize::Small).band_footer(super::super::dialog_footer::band_padding(SP.l)),
+            ];
+            for s in specs {
+                let want = s.height_for(content);
+                let label = format!("{id:?} own_scroll={} band={:?}", s.own_scroll, s.band);
+                let b = card_bounds(modal(&t, s, fixed(), None));
+                assert!(
+                    (b.height - want).abs() < 0.5,
+                    "{label}: {} vs {want}",
+                    b.height
+                );
+            }
+        }
+    }
+
+    /// The chrome parts: the title bar and its rule, the dialog inset above
+    /// and below a padded body, the kit footer or the band; none of the
+    /// title bar in a window of its own.
+    #[test]
+    fn the_chrome_parts_follow_the_spec() {
+        let plain = spec(ModalSize::Medium).chrome();
+        assert_eq!(plain.title_bar, DIALOG_HEAD_HEIGHT + DIVIDER_THICKNESS);
+        assert_eq!(plain.body_inset, 2.0 * SP.xl);
+        assert_eq!(plain.footer, super::super::dialog_footer::HEIGHT);
+        assert_eq!(
+            plain.height(),
+            plain.title_bar + plain.body_inset + plain.footer
+        );
+        assert_eq!(modal_height(10.0, plain), 10.0 + plain.height());
+        let bare = spec(ModalSize::Medium).own_scroll().windowed(true).chrome();
+        assert_eq!((bare.title_bar, bare.body_inset), (0.0, 0.0));
+        let band = spec(ModalSize::Medium)
+            .band_footer(Padding::from([10.0, 16.0]))
+            .chrome();
+        assert_eq!(band.footer, 20.0 + BUTTON_HEIGHT);
+    }
+
+    /// The card width is the spec's own, else its class's; a desired size
+    /// is capped to the window less its margin on each side, never below
+    /// one pixel.
+    #[test]
+    fn the_card_width_and_the_window_cap() {
+        assert_eq!(spec(ModalSize::Small).card_width(), MODAL_WIDTH_SMALL);
+        assert_eq!(
+            spec(ModalSize::Small).sized(640.0, None).card_width(),
+            640.0
+        );
+        assert_eq!(
+            fit_to_window((1000.0, 600.0), (900.0, 700.0)),
+            (900.0, 600.0 - 2.0 * MODAL_WINDOW_MARGIN)
+        );
+        assert_eq!(fit_to_window((10.0, 10.0), (500.0, 500.0)), (1.0, 1.0));
+    }
+
+    /// A band footer keeps the D5 order inside the card and sits on the
+    /// chrome fill.
+    #[test]
+    fn a_band_footer_keeps_the_order_inside_the_card() {
+        for id in THEMES {
+            let t = theme_tokens(id);
+            let banded = || {
+                spec(ModalSize::Medium).band_footer(super::super::dialog_footer::band_padding(SP.l))
+            };
+            let card = card_bounds(modal(&t, banded(), body(false), None));
+            let laid = lay_out_texts(modal(&t, banded(), body(false), None), WINDOW);
+            let (cancel, save) = (find(&laid, "Cancel"), find(&laid, "Save"));
+            assert!(cancel.bounds.x < save.bounds.x, "{id:?}");
+            assert!(
+                save.bounds.y + save.bounds.height <= card.y + card.height,
+                "{id:?}"
+            );
+            let hint = find(&laid, "Enter to save");
+            assert!(hint.bounds.x < cancel.bounds.x, "{id:?}");
+        }
+    }
+
+    /// The backdrop's style is the theme's scrim.
+    #[test]
+    fn the_scrim_style_is_the_scrim_token() {
+        for id in THEMES {
+            let t = theme_tokens(id);
+            assert_eq!(
+                scrim_style(&t)(&Theme::Dark).background,
+                Some(Background::Color(resolve(&t).scrim)),
+                "{id:?}"
             );
         }
     }
