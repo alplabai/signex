@@ -51,7 +51,7 @@ pub fn net_parameter_rows<'a>(
 /// What a net is made of, to follow it through an edit: its wires, its
 /// junctions and its pins.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct NetMembers {
+pub struct NetParamMembers {
     pub name: String,
     items: HashSet<Member>,
 }
@@ -63,11 +63,11 @@ enum Member {
 }
 
 /// The members of every net of `netlist`.
-pub fn net_members(netlist: &Netlist) -> Vec<NetMembers> {
+pub fn net_param_members(netlist: &Netlist) -> Vec<NetParamMembers> {
     netlist
         .nets
         .iter()
-        .map(|net| NetMembers {
+        .map(|net| NetParamMembers {
             name: net.name.clone(),
             items: net
                 .wires
@@ -90,8 +90,8 @@ pub fn net_members(netlist: &Netlist) -> Vec<NetMembers> {
 /// least one), as `(N, new name)`. A rename moves the whole net; a join moves
 /// the absorbed net into the one it became part of.
 pub fn carried_names(
-    before: &[NetMembers],
-    after: &[NetMembers],
+    before: &[NetParamMembers],
+    after: &[NetParamMembers],
     wanted: impl Fn(&str) -> bool,
 ) -> Vec<(String, String)> {
     before
@@ -158,8 +158,8 @@ mod tests {
         }
     }
 
-    fn members(nets: Vec<Net>) -> Vec<NetMembers> {
-        net_members(&Netlist { nets })
+    fn members(nets: Vec<Net>) -> Vec<NetParamMembers> {
+        net_param_members(&Netlist { nets })
     }
 
     #[test]

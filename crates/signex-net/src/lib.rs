@@ -36,7 +36,7 @@ pub use diff_pair_classes::{
 };
 mod net_parameters;
 pub use net_parameters::{
-    NetMembers, NetParameterRow, carried_names, net_members, net_parameter_rows,
+    NetParamMembers, NetParameterRow, carried_names, net_param_members, net_parameter_rows,
 };
 mod diff_pair_partners;
 pub use diff_pair_partners::{

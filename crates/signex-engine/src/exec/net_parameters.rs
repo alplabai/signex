@@ -29,7 +29,7 @@ impl Engine {
     /// The nets as they stand before `cmd`, when a net holds parameters and
     /// `cmd` can rename or join nets, so [`Self::carry_net_parameters`] can
     /// follow them. A sheet with no parameter pays nothing.
-    pub(crate) fn net_members_before(&self, cmd: &Command) -> Option<Vec<signex_net::NetMembers>> {
+    pub(crate) fn net_members_before(&self, cmd: &Command) -> Option<Vec<signex_net::NetParamMembers>> {
         let own = matches!(
             cmd,
             Command::AddNetParameter { .. }
@@ -40,7 +40,7 @@ impl Engine {
         if own || self.document.net_parameters.is_empty() {
             return None;
         }
-        Some(signex_net::net_members(&signex_net::build_netlist(
+        Some(signex_net::net_param_members(&signex_net::build_netlist(
             &self.document,
         )))
     }
@@ -50,7 +50,7 @@ impl Engine {
     /// merges into the target's, whose own values win.
     pub(crate) fn carry_net_parameters(
         &mut self,
-        before: Option<Vec<signex_net::NetMembers>>,
+        before: Option<Vec<signex_net::NetParamMembers>>,
         result: &mut Result<CommandResult, EngineError>,
     ) {
         let Some(before) = before else {
@@ -62,7 +62,7 @@ impl Engine {
         if !done.changed {
             return;
         }
-        let after = signex_net::net_members(&signex_net::build_netlist(&self.document));
+        let after = signex_net::net_param_members(&signex_net::build_netlist(&self.document));
         let moves = signex_net::carried_names(&before, &after, |name| {
             self.document.net_parameters.contains_key(name)
         });
