@@ -117,7 +117,8 @@ set -euo pipefail
 
 verdict=""
 base_tree=""
-trap 'rc=$?; [[ -n "$base_tree" ]] && rm -rf "$base_tree"; if [[ -z "$verdict" ]]; then echo "IO census: FAIL — the gate stopped before its verdict (exit $rc)."; exit $(( rc == 0 ? 2 : rc )); fi' EXIT
+jq_files=""
+trap 'rc=$?; [[ -n "$base_tree" ]] && rm -rf "$base_tree"; [[ -n "$jq_files" ]] && rm -rf "$jq_files"; if [[ -z "$verdict" ]]; then echo "IO census: FAIL — the gate stopped before its verdict (exit $rc)."; exit $(( rc == 0 ? 2 : rc )); fi' EXIT
 stop() { echo "IO census: FAIL — $*"; verdict=fail; exit 2; }
 
 mode=check
@@ -253,7 +254,11 @@ SCOPE='def norm: gsub("\\\\"; "/");
   def in_own: any(., folders; $own[0][.]);
 '
 # `<file>\t<line>\t<kind>\t<end line>\t<column>` per production hit, 1-based.
-hits="$(jq -nr --slurpfile testmods <(printf '%s' "$testmods") --slurpfile own <(printf '%s' "$own") --arg adapter "$LAUNCH_ADAPTER" "$SCOPE"'
+# Real files, not `<(..)`: the native jq on Windows cannot open Git Bash's /dev/fd paths.
+jq_files="$(mktemp -d)"
+printf '%s' "$testmods" > "$jq_files/testmods.json"
+printf '%s' "$own" > "$jq_files/own.json"
+hits="$(jq -nr --slurpfile testmods "$jq_files/testmods.json" --slurpfile own "$jq_files/own.json" --arg adapter "$LAUNCH_ADAPTER" "$SCOPE"'
   inputs | select(.ruleId | startswith("io-"))
   | (.file | norm) as $f
   | select(if .ruleId == "io-launch" then $f != $adapter else ($f | in_test | not) and ($f | in_own | not) end)
