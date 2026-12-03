@@ -26,9 +26,11 @@ static CLOSE: LazyLock<svg::Handle> = LazyLock::new(|| {
     svg::Handle::from_memory(include_bytes!("../../../../assets/icons/close.svg").as_slice())
 });
 
-/// Tallest the preview's change list grows, in body ems (about four rows),
-/// before it scrolls inside its card.
-const CHANGES_MAX_EM: f32 = 6.0;
+/// The room the panel leaves, but no more than the content needs (#3459):
+/// the cards and the preview share the panel's height, so the preview
+/// lists every change it has room for, scrolls only past that, and keeps
+/// Cancel and Apply in view (mockup row 91).
+const UP_TO_CONTENT: Length = Length::Fluid(iced_runtime::core::length::Constraint::Max);
 
 fn mono() -> iced::Font {
     crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT)
@@ -95,9 +97,16 @@ pub(super) fn view<'a>(
             }
         }
     }
-    if let Some(preview) = frame.state.preview.as_ref() {
-        body = body.push(preview_card(frame, preview));
-    }
+    let preview = frame.state.preview.as_ref().map(|preview| {
+        container(preview_card(frame, preview))
+            .padding(iced::Padding {
+                bottom: SP.m,
+                ..iced::Padding::from([0.0, SP.l])
+            })
+            .width(Length::Fill)
+            .height(UP_TO_CONTENT)
+            .boxed()
+    });
     let close = tooltip(
         button(icon(&CLOSE, tokens))
             .padding(SP.xs)
@@ -126,6 +135,8 @@ pub(super) fn view<'a>(
     .width(Length::Fill);
     let line = ti(tokens.border);
     let panel_fill = ti(tokens.panel_bg);
+    // The preview sits under the cards, outside their scroll, so the two
+    // share the panel's height and the preview's foot is never scrolled away.
     container(
         Column::new()
             .push(header.boxed())
@@ -133,9 +144,10 @@ pub(super) fn view<'a>(
                 scrollable(body.padding([SP.m, SP.l]))
                     .direction(crate::styles::thin_vertical())
                     .style(crate::styles::scrollbar_style(tokens))
-                    .height(Length::Fill)
+                    .height(UP_TO_CONTENT)
                     .boxed(),
             )
+            .extend(preview)
             .height(Length::Fill),
     )
     .width(Length::Fill)
@@ -335,8 +347,8 @@ fn rule_words(kind: RuleKind) -> signex_i18n::MessageId {
 }
 
 /// "Applying <preset> changes:", one row per change, then Cancel / Apply.
-/// A long list scrolls inside the card so the card, Cancel and Apply stay
-/// in view (mockup row 91).
+/// The list takes the card's free height; only a list taller than that
+/// scrolls, so Cancel and Apply stay in view (mockup row 91, #3459).
 fn preview_card<'a>(frame: &Frame<'a>, preview: &PresetPreview) -> Element<'a, Message> {
     let (i18n, tokens, id) = (frame.i18n, frame.tokens, frame.id);
     let label = match preview
@@ -384,7 +396,7 @@ fn preview_card<'a>(frame: &Frame<'a>, preview: &PresetPreview) -> Element<'a, M
         scrollable(changes)
             .direction(crate::styles::thin_vertical())
             .style(crate::styles::scrollbar_style(tokens))
-            .height(Length::Fit.max(TS.body * CHANGES_MAX_EM))
+            .height(UP_TO_CONTENT)
             .boxed(),
     );
     let cancel = button(text(t!(i18n, ids::RULES_PRESET_CANCEL)).size(TS.caption))

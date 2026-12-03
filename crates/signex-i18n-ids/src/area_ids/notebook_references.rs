@@ -43,6 +43,7 @@ define_ids! {
     NOTEBOOK_BADGE_TONE_PASS = "notebook-badge-tone-pass";
     NOTEBOOK_BADGE_TONE_OPEN_ISSUE = "notebook-badge-tone-open-issue";
     NOTEBOOK_BADGE_TONE_FAILING = "notebook-badge-tone-failing";
+    NOTEBOOK_BADGE_TONE_HAZARD = "notebook-badge-tone-hazard";
     NOTEBOOK_BADGE_CARD_HINT = "notebook-badge-card-hint";
     PROPERTIES_SECTION_DESIGN_NOTES = "properties-section-design-notes";
     NOTEBOOK_DESIGN_NOTES_OPEN = "notebook-design-notes-open";

@@ -45,6 +45,7 @@ fn a_phase_one_rewrite_records_history() {
         reprefix: None,
         placements: &[],
         blocks: None,
+        sheet_prefixes: None,
     };
 
     let changed = engine
@@ -168,6 +169,7 @@ fn an_annotate_undo_group_is_stamped_and_survives_undo_and_redo() {
         reprefix: None,
         placements: &[],
         blocks: None,
+        sheet_prefixes: None,
     };
     engine
         .annotate_in_project(
@@ -351,6 +353,7 @@ fn reprefix_pass(
         reprefix: Some(targets),
         placements: &[],
         blocks: None,
+        sheet_prefixes: None,
     };
     engine.annotate_in_project(
         AnnotateMode::Incremental,
@@ -478,6 +481,7 @@ fn overflow_on_one_sheet_does_not_leak_assigned_to_the_next() {
         reprefix: None,
         placements: &[],
         blocks: None,
+        sheet_prefixes: None,
     };
     let mut counters = HashMap::new();
     let mut assigned = HashMap::new();
@@ -518,6 +522,7 @@ fn discarding_a_group_entry_leaves_nothing_to_redo() {
         reprefix: Some(&targets),
         placements: &[],
         blocks: None,
+        sheet_prefixes: None,
     };
     engine
         .annotate_in_project(

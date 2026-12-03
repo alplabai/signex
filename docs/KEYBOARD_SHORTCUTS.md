@@ -390,8 +390,10 @@ page has a change, and refuses that write when the file changed since the
 window read it. The page keeps its edits and says to use Export… on each
 changed profile, restart Signex to load the file, then Import… them; Messages
 says the same in short. Caner confirmed this carve-out on 2026-11-27 (#3036); the
-rows are in `docs/DECISIONS.md` (2026-11-26, `keymap_assign`). Import… and Export… of a profile file stay Preferences actions
-(`read_profile_file`, `write_profile_file`).
+rows are in `docs/DECISIONS.md` (2026-11-26, `keymap_assign`). Import… and Export… of a profile file stay Preferences actions.
+Import reads the picked file as text (`PrefMsg::KeymapProfileLoaded`) and
+parses it with `import_custom_profile`; Export writes with
+`write_profile_file`. `read_profile_file` is not on the Import path.
 
 The editor is backed by `KeymapEditorModel`, which exposes rows with:
 

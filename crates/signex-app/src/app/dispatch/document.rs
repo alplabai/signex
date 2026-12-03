@@ -395,6 +395,7 @@ impl Signex {
                 | BomPreviewMsg::RowSelected(_)
                 | BomPreviewMsg::BodyScrolled(_)
                 | BomPreviewMsg::HeaderScrolled(_)
+                | BomPreviewMsg::BoardsKept(_)
         );
         let task = self.dispatch_bom_preview_message_inner(msg);
         if reorders && let Some(p) = self.document_view.bom_preview.as_mut() {
@@ -415,6 +416,14 @@ impl Signex {
             }
             BomPreviewMsg::NotFittedIncludedToggled(include) => {
                 self.handle_bom_preview_include_not_fitted(include);
+                self.finish_update()
+            }
+            BomPreviewMsg::BoardsChanged(typed) => {
+                let task = self.handle_bom_preview_boards_changed(typed);
+                iced::Task::batch([task, self.finish_update()])
+            }
+            BomPreviewMsg::BoardsKept(result) => {
+                self.bom_boards_kept(result);
                 self.finish_update()
             }
             BomPreviewMsg::FilterChanged(text) => {

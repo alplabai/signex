@@ -15,6 +15,7 @@ use uuid::Uuid;
 
 use crate::app::toast::ToastUndo;
 use crate::app::{Message, Signex};
+use crate::extension::EditKind;
 
 /// What happened in the review side sheet.
 #[derive(Debug, Clone, PartialEq)]
@@ -65,10 +66,12 @@ impl Signex {
     }
 
     /// Unlink the checked blocks as one undo step and close the review; a
-    /// toast with Undo says so (#3051).
+    /// toast with Undo says so (#3051). A diagram a lease hook holds keeps
+    /// what it has and the review stays open (#3174); the line is in
+    /// Messages.
     fn apply_review(&mut self, path: &Path) -> Task<Message> {
         let depth = self.document_state.undo_depth;
-        let Some(editor) = self.document_state.block_diagrams.editors.get_mut(path) else {
+        let Some(editor) = self.document_state.block_diagrams.editors.get(path) else {
             return Task::none();
         };
         let tab = super::view_of(&mut self.document_view.block_diagrams, path);
@@ -80,7 +83,16 @@ impl Signex {
         }
         let checked = review.checked();
         let applied = unlink_blocks(&editor.diagram, &checked);
-        let step = if applied.diagram != editor.diagram {
+        let changed = applied.diagram != editor.diagram;
+        if changed && self.refuse_if_leased(path, EditKind::Edit).is_some() {
+            super::view_of(&mut self.document_view.block_diagrams, path).review = Some(review);
+            return Task::none();
+        }
+        let Some(editor) = self.document_state.block_diagrams.editors.get_mut(path) else {
+            return Task::none();
+        };
+        let tab = super::view_of(&mut self.document_view.block_diagrams, path);
+        let step = if changed {
             tab.camera.hold(&editor.diagram);
             let before = std::mem::replace(&mut editor.diagram, applied.diagram);
             editor.record(before, depth);

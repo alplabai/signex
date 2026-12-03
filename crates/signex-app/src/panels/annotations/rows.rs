@@ -9,12 +9,11 @@ use iced::{
     Widget as _,
 };
 use signex_i18n::{MessageId, UserText, ids, t};
-use signex_widgets::theme_ext::{annotation_glyph_colour, annotation_kind_colour};
 use signex_widgets::{button, text};
 
 use super::{
     AnnotationKind, AnnotationRow, AnnotationsMsg, FileGroup, METRICS, NotebookReach, PAD,
-    PAD_TIGHT, RefChip, Reference, Status, TS, kind_label, msg, status_label, tone,
+    PAD_TIGHT, RefChip, Reference, Status, TS, kind_label, msg, status_label,
 };
 use crate::panels::graphite::hint_tooltip;
 use crate::panels::{PanelContext, PanelMsg};
@@ -43,11 +42,6 @@ const LINE_GAP: f32 = TS.body * 2.0 / 12.0;
 const BOOK: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M3 3h4a1.5 1.5 0 011.5 1.5V13a1.2 1.2 0 00-1.2-1.2H3zM13 3H9.5A1.5 1.5 0 008 4.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M13 3v8.8H9" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>"#;
 const SCHEMATIC: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M2 8h3M11 8h3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><rect x="5" y="5" width="6" height="6" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>"#;
 const OPEN_IN_NOTEBOOK: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M9 3h4v4M13 3L7.5 8.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M11.5 9.5V12a1 1 0 01-1 1H4a1 1 0 01-1-1V5.5a1 1 0 011-1h2.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>"#;
-const NOTE: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M4 3h8v7l-3 3H4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M6 6h4M6 8.5h3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>"#;
-const CALCULATION: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M4 4.5h8M4 11.5h8M8 2.5v4M5 9.5l6 0" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>"#;
-const MEASUREMENT: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M2 10.5l8.5-8.5 3.5 3.5L5.5 14z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M5 7.5l1.5 1.5M7.5 5l1.5 1.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>"#;
-const ISSUE: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M4 14V2.5M4 3h8l-1.8 3L12 9H4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>"#;
-const DECISION: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M8 2l6 6-6 6-6-6z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M5.8 8.1l1.5 1.5 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>"#;
 
 /// The UI face at medium weight (titles, an active chip).
 pub(super) fn medium() -> Font {
@@ -60,16 +54,6 @@ pub(super) fn medium() -> Font {
 /// The chrome's monospace face (paths, designators, dates, source).
 pub(super) fn mono() -> Font {
     crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT)
-}
-
-fn kind_glyph(kind: AnnotationKind) -> &'static [u8] {
-    match kind {
-        AnnotationKind::Note => NOTE,
-        AnnotationKind::Calculation => CALCULATION,
-        AnnotationKind::Measurement => MEASUREMENT,
-        AnnotationKind::Issue => ISSUE,
-        AnnotationKind::Decision => DECISION,
-    }
 }
 
 /// A soft line under a block: a border with only its bottom edge drawn.
@@ -191,25 +175,9 @@ pub(super) fn annotation_row<'a>(
 }
 
 /// The kind's colour box with its glyph: white in Light, near black in
-/// Dark.
+/// Dark; a Hazard's is dark on yellow with a dark edge (#3398).
 fn kind_box<'a>(ctx: &'a PanelContext, kind: AnnotationKind) -> Element<'a, PanelMsg> {
-    let fill = annotation_kind_colour(tone(kind), &ctx.tokens);
-    let glyph = super::filters::glyph(
-        kind_glyph(kind),
-        ICON_GLYPH,
-        annotation_glyph_colour(&ctx.tokens),
-    );
-    let boxed = container(glyph)
-        .center(ICON_BOX)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                radius: ICON_RADIUS.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
-        .boxed();
+    let boxed = super::kind_icons::kind_box(kind, &ctx.tokens, ICON_BOX, ICON_GLYPH, ICON_RADIUS);
     hint_tooltip(
         boxed,
         kind_label(&ctx.i18n, kind),
@@ -333,12 +301,14 @@ fn reference_chip<'a>(ctx: &'a PanelContext, chip: &'a RefChip) -> Element<'a, P
     )
 }
 
-/// The status as a pill: warn for Open, ok for Done, Accepted and Up to
-/// date, info for the rest.
+/// The status as a pill: warn for Open, ok for Done, Accepted, Up to date,
+/// Fixed and Mitigated, info for the rest.
 fn status_pill<'a>(ctx: &'a PanelContext, status: Status) -> Element<'a, PanelMsg> {
     let tone = match status {
         Status::Open => PillTone::Warn,
-        Status::Done | Status::Accepted | Status::Current => PillTone::Ok,
+        Status::Done | Status::Accepted | Status::Current | Status::Fixed | Status::Mitigated => {
+            PillTone::Ok
+        }
         _ => PillTone::Info,
     };
     container(text(status_label(&ctx.i18n, status)).size(TS.caption))

@@ -266,6 +266,31 @@ without bumping the `snxprj/1` token. It is deliberately not a child of
   An older build keeps the key inside the section, unread, so the token stays
   `snxprj/1`; it numbers continuously. A value this build does not know makes
   the section unreadable, kept and not applied, as an unknown standard does.
+- `numbering: "sheet_prefix"` (#3458) heads each sheet's designators with the
+  prefix stored for it in `sheet_prefixes`, joined with `_` (`PWR_R1`), each
+  sheet prefix and class letters counting on their own; a sheet without one
+  numbers on across the project.
+
+  ```json
+  "annotation": { "numbering": "sheet_prefix", "sheet_prefixes": { "power.snxsch": "PWR", "sub/mcu.snxsch": "MCU" } }
+  ```
+
+  `sheet_prefixes` maps a sheet file's project key (its path from the project
+  folder, `project_sheets::sheet_key_with` under the project's `CaseFold`) to
+  its prefix: ASCII letters and digits, starting with a letter, at most 8,
+  stored upper-case without the `_`. A sheet outside the project folder gets
+  no prefix, so no absolute path is written; a renamed or moved sheet's
+  entry follows it to its new key. The map is omitted when empty and kept
+  while another scheme is picked. A stored value that is not a prefix (a
+  hand edit) is kept and not used; a value of another shape makes the
+  section unreadable. A file placed more than once has one prefix for all its
+  placements, which share its counter. Only under this scheme, and only for a
+  head that is a stored prefix, does a reset drop the sheet prefix with the
+  number (`PWR_R5` becomes `R?`); under every other scheme a designator such
+  as `PWR_R5` resets as before (`PWR?`). The project writes `snxprj/1.6`
+  while the scheme is `sheet_prefix` or any prefix is stored (Caner,
+  2026-12-02; `docs/FORMAT_VERSIONS.md`): a build that reads up to 1.5 opens
+  it read-only instead of replacing the section and dropping the prefixes.
 
 ## Schematic defaults (`schematic_defaults`, #2026)
 

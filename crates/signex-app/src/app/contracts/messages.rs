@@ -533,6 +533,12 @@ pub enum BomPreviewMsg {
     /// `BomOptions.include_dnp` and `include_not_fitted` together
     /// (docs/DECISIONS.md, 2026-11-19).
     NotFittedIncludedToggled(bool),
+    /// User typed in the General tab's Boards field (#3463); carries the
+    /// text as typed. A whole number of at least 1 sets `BomOptions.boards`.
+    BoardsChanged(String),
+    /// The write of the Boards quantity kept for the project finished
+    /// (#3463); the error is what Messages shows.
+    BoardsKept(Result<(), String>),
     /// User typed in the toolbar filter. View-only: it hides lines and never
     /// changes what Export writes.
     FilterChanged(String),

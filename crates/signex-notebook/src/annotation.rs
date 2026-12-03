@@ -15,16 +15,25 @@ pub enum AnnotationKind {
     Measurement,
     Issue,
     Decision,
+    /// A defect in the design data: a wrong footprint, a swapped pin.
+    Bug,
+    /// A risk to people or equipment: heat, high voltage, no fuse.
+    Hazard,
+    /// A margin or rule concern that is not a fault yet: derating.
+    Warning,
 }
 
 impl AnnotationKind {
     /// Every kind, in the order the panel lists them.
-    pub const ALL: [AnnotationKind; 5] = [
+    pub const ALL: [AnnotationKind; 8] = [
         AnnotationKind::Note,
         AnnotationKind::Calculation,
         AnnotationKind::Measurement,
         AnnotationKind::Issue,
         AnnotationKind::Decision,
+        AnnotationKind::Bug,
+        AnnotationKind::Hazard,
+        AnnotationKind::Warning,
     ];
 
     /// The token written in the source: `note`, `calculation`, ...
@@ -35,6 +44,9 @@ impl AnnotationKind {
             AnnotationKind::Measurement => "measurement",
             AnnotationKind::Issue => "issue",
             AnnotationKind::Decision => "decision",
+            AnnotationKind::Bug => "bug",
+            AnnotationKind::Hazard => "hazard",
+            AnnotationKind::Warning => "warning",
         }
     }
 
@@ -51,6 +63,9 @@ impl AnnotationKind {
             AnnotationKind::Measurement => &[Status::Planned, Status::Done],
             AnnotationKind::Issue => &[Status::Open, Status::Resolved],
             AnnotationKind::Decision => &[Status::Proposed, Status::Accepted, Status::Superseded],
+            AnnotationKind::Bug => &[Status::Open, Status::Fixed],
+            AnnotationKind::Hazard => &[Status::Open, Status::Mitigated],
+            AnnotationKind::Warning => &[Status::Open, Status::Accepted],
         }
     }
 }
@@ -59,13 +74,13 @@ impl AnnotationKind {
 /// [`AnnotationKind::statuses`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Status {
-    /// Issue: not fixed yet.
+    /// Issue, Bug, Hazard, Warning: not dealt with yet.
     Open,
     /// Issue: fixed.
     Resolved,
     /// Decision: suggested, not taken.
     Proposed,
-    /// Decision: taken.
+    /// Decision: taken. Warning: looked at and kept as it is.
     Accepted,
     /// Decision: replaced by a later one.
     Superseded,
@@ -77,6 +92,10 @@ pub enum Status {
     Current,
     /// Calculation: the design changed since ("Out of date").
     Stale,
+    /// Bug: fixed in the design.
+    Fixed,
+    /// Hazard: its risk is brought down (a fuse, a guard, a mark).
+    Mitigated,
 }
 
 impl Status {
@@ -92,6 +111,8 @@ impl Status {
             Status::Done => "done",
             Status::Current => "current",
             Status::Stale => "stale",
+            Status::Fixed => "fixed",
+            Status::Mitigated => "mitigated",
         }
     }
 
@@ -106,7 +127,8 @@ impl Status {
 }
 
 /// One annotation block of a notebook: `#note(...)`, `#calculation(...)`,
-/// `#measurement(...)`, `#issue(...)`, `#decision(...)`, or the earlier
+/// `#measurement(...)`, `#issue(...)`, `#decision(...)`, `#bug(...)`,
+/// `#hazard(...)`, `#warning(...)`, or the earlier
 /// `#annotation(kind: ...)[...]`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Annotation {

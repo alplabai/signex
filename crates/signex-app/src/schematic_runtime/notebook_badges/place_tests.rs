@@ -1,11 +1,14 @@
-//! #3210: a badge moves off parts, pins, labels and other badges to the
-//! first free corner of its part or label, and stays there at any zoom.
+//! #3210: a row of flags moves off parts, pins, labels and other rows to
+//! the first free corner of its part or label, and stays there at any
+//! zoom; the flags of a row never overlap (Caner, 2026-12-02).
 
 use signex_types::schematic::{
     FillType, Graphic, LabelType, LibGraphic, LibPin, LibSymbol, Pin, PinDirection, PinShapeStyle,
 };
 
-use super::place::{BadgeCorner, Target, badge_box, choose_corners, foot_at, placement_scale};
+use super::place::{
+    BadgeCorner, Target, badge_box, choose_corners, foot_at, placement_scale, row_feet, row_metrics,
+};
 use super::*;
 
 fn aabb(x0: f64, y0: f64, x1: f64, y1: f64) -> Aabb {
@@ -13,7 +16,7 @@ fn aabb(x0: f64, y0: f64, x1: f64, y1: f64) -> Aabb {
 }
 
 #[test]
-fn a_badge_takes_the_first_free_corner_and_never_lands_on_an_earlier_badge() {
+fn a_row_takes_the_first_free_corner_and_never_lands_on_an_earlier_row() {
     let scale = 4.0;
     let a = aabb(0.0, 0.0, 10.0, 4.0);
     let b = aabb(3.0, 12.0, 9.0, 14.0);
@@ -24,37 +27,86 @@ fn a_badge_takes_the_first_free_corner_and_never_lands_on_an_earlier_badge() {
         aabb(12.0, -5.0, 16.0, -2.0),
         aabb(-5.0, -4.0, -2.0, -1.0),
     ];
+    // A carries two kinds, one with two blocks; B one kind.
     let targets = [
         Target {
             bbox: a,
             own: Some(0),
+            counts: vec![2, 1],
         },
         Target {
             bbox: b,
             own: Some(1),
+            counts: vec![1],
         },
     ];
     let corners = choose_corners(&targets, &obstacles, scale);
     assert_eq!(
         corners,
         [BadgeCorner::BottomRight, BadgeCorner::TopLeft],
-        "A's top corners are covered; B's top-right is on A's badge"
+        "A's top corners are covered; B's top-right is on A's row"
     );
-    let m = metrics(scale);
-    let boxes: Vec<Aabb> = (corners.iter().zip(&targets))
-        .map(|(&c, t)| badge_box(foot_at(c, &t.bbox, &m), &m))
+    let rows: Vec<Aabb> = (corners.iter().zip(&targets))
+        .map(|(&c, t)| {
+            let m = row_metrics(scale, &t.counts);
+            badge_box(foot_at(c, &t.bbox, &m), &m)
+        })
         .collect();
-    assert!(!boxes[0].overlaps_interior(&boxes[1]));
+    assert!(!rows[0].overlaps_interior(&rows[1]));
+    // A's two flags stand inside its row's box, apart.
+    let row = row_metrics(scale, &targets[0].counts);
+    let first = foot_at(corners[0], &a, &row);
+    let flags: Vec<Aabb> = (row_feet(first, &targets[0].counts, scale).into_iter())
+        .zip(&targets[0].counts)
+        .map(|(foot, &count)| badge_box(foot, &badge_metrics(scale, count)))
+        .collect();
+    assert_eq!(flags.len(), 2);
+    assert!(
+        !flags[0].overlaps_interior(&flags[1]),
+        "the flags do not overlap"
+    );
+    for flag in &flags {
+        assert!(flag.min_x >= rows[0].min_x - 1e-4 && flag.max_x <= rows[0].max_x + 1e-4);
+    }
 }
 
 #[test]
-fn with_no_free_corner_the_badge_stays_at_the_top_right() {
+fn with_no_free_corner_the_row_stays_at_the_top_right() {
     let a = aabb(0.0, 0.0, 10.0, 4.0);
     let everywhere = aabb(-100.0, -100.0, 100.0, 100.0);
-    let targets = [Target { bbox: a, own: None }];
+    let targets = [Target {
+        bbox: a,
+        own: None,
+        counts: vec![1, 1, 3],
+    }];
     assert_eq!(
         choose_corners(&targets, &[everywhere], 4.0),
         [BadgeCorner::TopRight]
+    );
+}
+
+/// A row reaching over a neighbour flush with its part's top (or bottom)
+/// edge stands above (or below) it and covers nothing, so that corner is
+/// free (#3398: a two-flag row reaches past the next part of a line).
+#[test]
+fn a_neighbour_flush_with_the_parts_edge_leaves_the_corner_free() {
+    let a = aabb(0.0, -2.8, 8.0, 2.8);
+    let flush = aabb(12.0, -2.8, 20.0, 2.8);
+    let targets = [Target {
+        bbox: a,
+        own: Some(0),
+        counts: vec![3, 1],
+    }];
+    assert_eq!(
+        choose_corners(&targets, &[a, flush], 4.0),
+        [BadgeCorner::TopRight],
+        "the row stands above the flush neighbour"
+    );
+    let above = aabb(-40.0, -20.0, 40.0, -3.0);
+    assert_eq!(
+        choose_corners(&targets, &[a, flush, above], 4.0),
+        [BadgeCorner::BottomRight],
+        "with both top corners covered, below the flush neighbour"
     );
 }
 
@@ -120,29 +172,33 @@ fn dense_sheet() -> SchematicSheet {
     sheet
 }
 
+fn flag(kind: AnnotationKind, tone: BadgeTone, count: u32) -> BadgeMark {
+    BadgeMark { kind, tone, count }
+}
+
+/// U3 carries a row of two flags, C1 and the VBUS label one each.
 fn dense_badges() -> NotebookBadges {
     let mut badges = NotebookBadges::default();
-    for part in ["U3", "C1"] {
-        badges.parts.insert(
-            part.into(),
-            BadgeMark {
-                tone: BadgeTone::Notes,
-                count: 2,
-            },
-        );
-    }
+    badges.parts.insert(
+        "U3".into(),
+        vec![
+            flag(AnnotationKind::Issue, BadgeTone::OpenIssue, 2),
+            flag(AnnotationKind::Decision, BadgeTone::Notes, 1),
+        ],
+    );
+    badges.parts.insert(
+        "C1".into(),
+        vec![flag(AnnotationKind::Note, BadgeTone::Notes, 2)],
+    );
     badges.nets.insert(
         "VBUS".into(),
-        BadgeMark {
-            tone: BadgeTone::Pass,
-            count: 1,
-        },
+        vec![flag(AnnotationKind::Measurement, BadgeTone::Pass, 1)],
     );
     badges
 }
 
 #[test]
-fn badges_cover_no_part_pin_label_or_badge_at_fit_zoom_and_zoomed_in() {
+fn flags_cover_no_part_pin_label_or_flag_at_fit_zoom_and_zoomed_in() {
     let sheet = dense_sheet();
     let badges = dense_badges();
     let parts: Vec<Aabb> = (sheet.symbols.iter())
@@ -164,9 +220,10 @@ fn badges_cover_no_part_pin_label_or_badge_at_fit_zoom_and_zoomed_in() {
 
     for scale in [fit, fit * 2.0, fit * 10.0] {
         let placed = placed_badges(&sheet, &badges, &Designators::new(), scale);
-        assert_eq!(placed.len(), 3, "U3, C1 and the VBUS label");
-        let m = metrics(scale);
-        let boxes: Vec<Aabb> = placed.iter().map(|b| badge_box(b.foot, &m)).collect();
+        assert_eq!(placed.len(), 4, "U3's two flags, C1's and the VBUS label's");
+        let boxes: Vec<Aabb> = (placed.iter())
+            .map(|b| badge_box(b.foot, &badge_metrics(scale, b.mark.count)))
+            .collect();
         for (i, (badge, area)) in placed.iter().zip(&boxes).enumerate() {
             let own = match &badge.target {
                 BadgeTarget::Part(name) => sheet.symbols.iter().position(|s| &s.reference == name),
@@ -192,7 +249,7 @@ fn badges_cover_no_part_pin_label_or_badge_at_fit_zoom_and_zoomed_in() {
             for (k, other) in boxes.iter().enumerate() {
                 assert!(
                     k == i || !area.overlaps_interior(other),
-                    "two badges overlap at {scale} px/mm"
+                    "two flags overlap at {scale} px/mm"
                 );
             }
         }
@@ -200,8 +257,10 @@ fn badges_cover_no_part_pin_label_or_badge_at_fit_zoom_and_zoomed_in() {
         assert_ne!(
             u3.foot,
             [parts[0].max_x as f32, parts[0].min_y as f32],
-            "U3's badge left the covered corner"
+            "U3's row left the covered corner"
         );
+        assert_eq!(placed[1].target, u3.target, "U3's second flag");
+        assert_eq!(placed[1].corner, u3.corner, "in the same row");
     }
 }
 

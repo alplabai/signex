@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use iced::widget::text_editor::{Action, Edit};
-use signex_notebook::BadgeTarget;
+use signex_notebook::{AnnotationKind, BadgeTarget, badge_of};
 
 use super::NotebookMsg;
 use super::landing::{FromSchematic, RING_TIME};
@@ -124,6 +124,27 @@ fn a_badge_click_with_the_tab_open_lands_on_the_block_at_once() {
     click_badge(&mut app);
 
     assert_eq!(cursor_line(&app, id), DECISION_BODY_LINE);
+}
+
+/// Caner (2026-12-02), one flag per kind: a click on L1's Note flag
+/// lands on its note, not on the decision before it.
+#[test]
+fn a_flag_click_lands_on_the_first_block_of_its_kind() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, id) = app_with_notebook(dir.path(), FILE);
+    read_badges(&mut app, id, dir.path(), FILE);
+    let badges = Arc::clone(&app.ui_state.annotations.badges);
+    let at = badge_of(&badges, &part())
+        .and_then(|badge| badge.first_block_of(AnnotationKind::Note))
+        .expect("L1 has a note");
+    assert_eq!(at, 1, "after the decision");
+
+    let task = app.open_badge_block_in_notebook(&part(), at);
+    crate::task_driver::TaskDriver::new()
+        .settle(&mut app, task)
+        .expect("the task settles");
+
+    assert_eq!(cursor_line(&app, id), NOTE_BODY_LINE);
 }
 
 #[test]

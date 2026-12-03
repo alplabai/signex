@@ -26,7 +26,7 @@ pub(crate) fn bare_taps_line(file: &str, count: usize) -> String {
 /// Tell Messages how many pin ends of the sheet opened from `path` lie inside
 /// a wire with no dot; the sheet is left as it is. The count reported. Its
 /// Messages row links to Repair Pin Junctions on that sheet, wherever the view
-/// is when the link is pressed (`panels::messages_row::row_action`).
+/// is when the link is pressed (`panels::messages_row::row_actions`).
 pub(crate) fn report_bare_pin_taps(path: &Path, sheet: &SchematicSheet) -> usize {
     let count = signex_engine::bare_pin_taps(sheet).len();
     if count > 0 {

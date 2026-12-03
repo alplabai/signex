@@ -21,8 +21,7 @@ pub enum RegisterError {
     /// a key `Preferences::add` did not add, or a menu or Active Bar row
     /// that runs a command `CatalogCommands::add` did not add.
     NotRegistered(String),
-    /// A command id is a built-in command id, or its `<command>` part is one
-    /// (`ext.sample.undo`), so it would read as the built-in command.
+    /// A command id is a built-in command id.
     ShadowsBuiltIn(String),
     /// A command row's flags do not say whether it runs headless: exactly
     /// one of `gui_only` and `runs_headless` is set.

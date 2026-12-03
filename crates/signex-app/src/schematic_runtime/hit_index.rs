@@ -82,7 +82,8 @@ impl HitIndex {
                     segment_entry(item.item, bus.start, bus.end, tolerance)
                 }
                 SelectedKind::Directive => {
-                    match super::directives::pick_area(snapshot, item.item.uuid) {
+                    let nets = widths.directive_nets;
+                    match super::directives::pick_area(snapshot, nets, item.item.uuid) {
                         Some((extent, hole)) => Entry {
                             item: item.item,
                             extent,

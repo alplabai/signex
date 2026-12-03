@@ -256,10 +256,12 @@ pub(crate) fn new_block_diagram(app: &mut Signex, args: &CommandArgs) -> Ran {
 }
 
 /// `undo` / `redo` with a `document` that names a diagram: one step of
-/// that diagram's own history.
+/// that diagram's own history; a lease hook's refusal is the answer.
 pub(crate) fn step_by_command(app: &mut Signex, path: &Path, undo: bool) -> Ran {
-    if app.step_block_diagram(path, undo) {
-        return (CommandOutcome::Ran, Task::none());
+    match app.try_step_block_diagram(path, undo) {
+        Ok(true) => return (CommandOutcome::Ran, Task::none()),
+        Ok(false) => {}
+        Err(refusal) => return answered(Err(refusal)),
     }
     let id = if undo {
         ids::BLOCK_DIAGRAM_NOTHING_TO_UNDO

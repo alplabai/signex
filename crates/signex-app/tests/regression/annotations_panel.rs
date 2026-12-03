@@ -256,8 +256,17 @@ fn the_view_row_opens_the_panel_and_groups_each_files_blocks_newest_first() {
     let counts: Vec<(AnnotationKind, u32)> = view.kinds.iter().map(|k| (k.kind, k.count)).collect();
     assert_eq!(
         counts,
-        AnnotationKind::ALL.map(|kind| (kind, 1)).to_vec(),
-        "one block of each kind; the bad one is not counted"
+        [
+            (AnnotationKind::Note, 1),
+            (AnnotationKind::Calculation, 1),
+            (AnnotationKind::Measurement, 1),
+            (AnnotationKind::Issue, 1),
+            (AnnotationKind::Decision, 1),
+            (AnnotationKind::Bug, 0),
+            (AnnotationKind::Hazard, 0),
+            (AnnotationKind::Warning, 0),
+        ],
+        "one block of each earlier kind, a chip for every kind; the bad one is not counted"
     );
     let ripple = &view.groups[0].rows[1];
     assert_eq!(ripple.status, Some(Status::Done));
@@ -493,4 +502,53 @@ fn the_empty_cards_new_notebook_opens_the_notebook_tab_and_writes_nothing() {
         "the notebook tab is in front"
     );
     assert!(!tmp.path().join("notebook").exists(), "nothing written");
+}
+
+/// #3398: Bug, Hazard and Warning blocks, in both forms, are listed with a
+/// kind chip and a count each, and the kind and status filters take them.
+#[test]
+fn bug_hazard_and_warning_blocks_are_listed_counted_and_filtered() {
+    let tmp = TempDir::new().expect("tempdir");
+    let (mut app, _a, _b) = open_project(tmp.path(), true);
+    fs::write(
+        tmp.path().join("notebook/kinds.snxnbk"),
+        "#bug(id: \"BUG-003\", title: [Pin 1 mirrored], status: \"fixed\")[#component(\"U3\")]\n\
+         #hazard(id: \"HAZ-001\", title: [No fuse], status: \"open\")[#component(\"U3\")]\n\
+         #annotation(kind: \"warning\", status: \"accepted\", title: \"Derating\")[#component(\"U1\")]\n",
+    )
+    .expect("write the kinds notebook");
+    settle(&mut app, Message::Menu(MenuMessage::OpenAnnotationsPanel));
+    let v = view(&app);
+    assert_eq!(v.total, 8, "the five earlier blocks and the three new ones");
+    for kind in [
+        AnnotationKind::Bug,
+        AnnotationKind::Hazard,
+        AnnotationKind::Warning,
+    ] {
+        let chip = v.kinds.iter().find(|k| k.kind == kind).expect("a chip");
+        assert_eq!((chip.count, chip.on), (1, true), "{kind:?}");
+    }
+    assert!(v.statuses.contains(&Status::Fixed));
+
+    panel(
+        &mut app,
+        AnnotationsMsg::KindToggled(AnnotationKind::Hazard),
+    );
+    assert_eq!(view(&app).shown, 7);
+    panel(
+        &mut app,
+        AnnotationsMsg::KindToggled(AnnotationKind::Hazard),
+    );
+
+    panel(&mut app, AnnotationsMsg::StatusPicked(Status::Fixed));
+    let v = view(&app);
+    assert_eq!(v.shown, 1);
+    assert_eq!(
+        v.groups[0].rows[0].kind,
+        AnnotationKind::Bug,
+        "the fixed bug only"
+    );
+    panel(&mut app, AnnotationsMsg::StatusCleared);
+    panel(&mut app, AnnotationsMsg::StatusPicked(Status::Accepted));
+    assert_eq!(view(&app).shown, 2, "the accepted decision and warning");
 }

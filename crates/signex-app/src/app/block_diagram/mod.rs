@@ -9,6 +9,7 @@
 //! diagram from the sheet hierarchy and exports it (`export.rs`).
 
 mod canvas;
+mod canvas_block;
 mod canvas_pending;
 mod canvas_review;
 mod canvas_routes;
@@ -31,11 +32,17 @@ mod view;
 mod view_state;
 
 #[cfg(test)]
+mod canvas_block_tests;
+#[cfg(test)]
 mod command_tests;
 #[cfg(test)]
 mod doc_id_tests;
 #[cfg(test)]
 mod key_tests;
+#[cfg(test)]
+mod lease_flow_tests;
+#[cfg(test)]
+mod lease_tests;
 #[cfg(test)]
 mod on_demand_tests;
 #[cfg(test)]

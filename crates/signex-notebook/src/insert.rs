@@ -27,8 +27,8 @@ pub enum Insertion {
 
 impl Insertion {
     /// The insertion a command names: `calculation`, `measurement`,
-    /// `note`, `issue`, `decision` or `figure`. A reference is named by its
-    /// call, not by a token.
+    /// `note`, `issue`, `decision`, `bug`, `hazard`, `warning` or `figure`.
+    /// A reference is named by its call, not by a token.
     pub fn parse(token: &str) -> Option<Self> {
         if token == "figure" {
             return Some(Self::Figure);
@@ -37,13 +37,16 @@ impl Insertion {
     }
 
     /// The tokens [`Self::parse`] reads, in toolbar order.
-    pub const TOKENS: [&'static str; 6] = [
+    pub const TOKENS: [&'static str; 9] = [
         "calculation",
         "measurement",
         "figure",
         "note",
         "issue",
         "decision",
+        "bug",
+        "hazard",
+        "warning",
     ];
 }
 
@@ -112,6 +115,9 @@ fn block_text(kind: AnnotationKind, id: &BlockId) -> String {
         AnnotationKind::Calculation | AnnotationKind::Measurement => ", title: []".to_string(),
         AnnotationKind::Issue => ", title: [], status: \"open\"".to_string(),
         AnnotationKind::Decision => ", title: [], status: \"proposed\"".to_string(),
+        AnnotationKind::Bug | AnnotationKind::Hazard | AnnotationKind::Warning => {
+            ", title: [], status: \"open\"".to_string()
+        }
     };
     format!("#{function}(id: \"{id}\"{fields})[\n  \n]\n")
 }

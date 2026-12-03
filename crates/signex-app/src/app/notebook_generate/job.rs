@@ -305,8 +305,14 @@ fn write_report(
             generated_path()
         )),
         WriteDecision::Create | WriteDecision::Replace => {
-            signex_types::atomic_io::atomic_write(&path, text.as_bytes())
-                .map_err(|error| format!("{}: {error}", path.display()))
+            // Confined, the opened folder decides where it lands (#3443).
+            crate::app::document_ids::write_file_in(
+                confine,
+                &path,
+                text.as_bytes(),
+                crate::app::document_ids::Landing::Replace,
+            )
+            .map_err(|error| format!("{}: {error}", path.display()))
         }
     }
 }

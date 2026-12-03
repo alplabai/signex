@@ -61,8 +61,10 @@ representative at an online or offline event.
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
 reported to the community leaders responsible for enforcement privately, with
 GitHub's **Report content** option on the issue, pull request, discussion or
-comment concerned (the `...` menu). Reports reach the repository maintainers
-only.
+comment concerned (the `...` menu). In the dialog, choose **Report to
+repository admins**: that report reaches the repository maintainers only. The
+dialog's other choice, **Report abuse to GitHub Support**, goes to GitHub, not
+to the maintainers.
 
 All complaints will be reviewed and investigated promptly and fairly.
 

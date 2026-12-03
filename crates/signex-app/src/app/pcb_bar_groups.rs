@@ -12,6 +12,7 @@ use crate::app::pcb_tools::BoardPlaceTool;
 
 /// A tool group of the PCB Active Bar, in the bar's order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[non_exhaustive]
 pub enum PcbBarGroup {
     /// Place a part, swap its footprint.
     Components,

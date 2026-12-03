@@ -2,8 +2,12 @@
 //! the project may carry, and write it to `assets/fonts/<sha256>.<ext>`.
 //! Blocking file IO: it only ever runs on a worker, never in `update`. The
 //! project lists the file only after this returns, so a saved project never
-//! names a font file that is not on disk.
+//! names a font file that is not on disk. A file already at the target with
+//! other bytes is replaced only when the project's list does not name it (a
+//! leftover, Q14); a listed one is refused and says so (Caner, 2026-12-02,
+//! #3401 Q8).
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -35,10 +39,12 @@ pub struct StoredFont {
 }
 
 /// Copy `source` into `project_dir`'s font folder, or say why not. Nothing
-/// is written for a refused file.
+/// is written for a refused file. `listed` holds the font paths the
+/// project's list names (`listed_font_paths`).
 pub(super) fn store_font_file(
     source: &Path,
     project_dir: &Path,
+    listed: &HashSet<String>,
 ) -> Result<StoredFont, Translatable> {
     let file_name = source
         .file_name()
@@ -85,10 +91,20 @@ pub(super) fn store_font_file(
     if escapes_through_symlink(project_dir, &target) {
         return Err(Translatable::new(ids::PROJECT_FONTS_OUTSIDE_PROJECT).arg("path", path));
     }
-    // Content-addressed: the same bytes under this name are this font.
+    // Content-addressed: the same bytes under this name are this font. Other
+    // bytes there that the project's list names are refused and left as they
+    // are (Q8); other bytes it does not name are a leftover of an add that
+    // was not listed, and are replaced (Caner, 2026-12-02, #3401 Q14).
     let present =
         read_regular_file(&target, MAX_PROJECT_FONT_BYTES).is_ok_and(|on_disk| on_disk == bytes);
     if !present {
+        if listed.contains(&path) && std::fs::symlink_metadata(&target).is_ok() {
+            return Err(Translatable::new(ids::PROJECT_FONTS_TARGET_EXISTS)
+                .arg("file", file_name.clone())
+                .arg("path", path.clone()));
+        }
+        // Temp file, fsync, rename: atomic on every file system, and a
+        // leftover is replaced whole. `listed` is the list as the add began.
         atomic_write(&target, &bytes).map_err(io)?;
     }
     Ok(StoredFont {
@@ -97,6 +113,18 @@ pub(super) fn store_font_file(
         info,
         copied: !present,
     })
+}
+
+/// [`store_font_file`] for each of `files`, in order, with what came of it:
+/// the files of an installed family (Add <family> to project, #3401).
+pub(super) fn store_font_files(
+    files: &[PathBuf],
+    project_dir: &Path,
+    listed: &HashSet<String>,
+) -> Vec<(PathBuf, Result<StoredFont, Translatable>)> {
+    (files.iter())
+        .map(|file| (file.clone(), store_font_file(file, project_dir, listed)))
+        .collect()
 }
 
 /// Remove `path` (relative to `project_dir`), a font file an add copied that

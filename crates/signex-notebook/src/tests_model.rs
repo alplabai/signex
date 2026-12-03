@@ -17,11 +17,23 @@ fn pin(component: &str, pin: &str) -> Reference {
 #[test]
 fn each_kind_has_its_id_prefix_and_function() {
     let prefixes: Vec<_> = AnnotationKind::ALL.map(AnnotationKind::id_prefix).to_vec();
-    assert_eq!(prefixes, ["NOTE", "CALC", "MEAS", "ISS", "DEC"]);
+    assert_eq!(
+        prefixes,
+        ["NOTE", "CALC", "MEAS", "ISS", "DEC", "BUG", "HAZ", "WARN",]
+    );
     let functions: Vec<_> = AnnotationKind::ALL.map(AnnotationKind::function).to_vec();
     assert_eq!(
         functions,
-        ["note", "calculation", "measurement", "issue", "decision"]
+        [
+            "note",
+            "calculation",
+            "measurement",
+            "issue",
+            "decision",
+            "bug",
+            "hazard",
+            "warning",
+        ]
     );
     for kind in AnnotationKind::ALL {
         assert_eq!(AnnotationKind::from_function(kind.function()), Some(kind));
@@ -31,7 +43,9 @@ fn each_kind_has_its_id_prefix_and_function() {
 
 #[test]
 fn a_block_id_is_read_and_written_as_typed() {
-    for text in ["NOTE-012", "CALC-2.1", "MEAS-009", "ISS-004", "DEC-002"] {
+    for text in [
+        "NOTE-012", "CALC-2.1", "MEAS-009", "ISS-004", "DEC-002", "BUG-003", "HAZ-001", "WARN-002",
+    ] {
         let id = BlockId::parse(text).expect(text);
         assert_eq!(id.to_string(), text, "kept as written");
     }

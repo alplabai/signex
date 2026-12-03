@@ -96,6 +96,51 @@ impl FontCatalog {
     }
 }
 
+/// The files of the installed `family`: every face file that names it, under
+/// any of its names, each once (#3401, Add <family> to project). A face held
+/// in memory has no file and is left out. Scans the system font folders:
+/// slow, never call it on the update thread.
+pub fn installed_files(family: &str) -> Vec<std::path::PathBuf> {
+    let wanted = family.trim();
+    let mut db = fontdb::Database::new();
+    db.load_system_fonts();
+    let mut files: Vec<std::path::PathBuf> = db
+        .faces()
+        .filter(|face| {
+            (face.families.iter()).any(|(name, _)| name.trim().eq_ignore_ascii_case(wanted))
+        })
+        .filter_map(|face| match &face.source {
+            fontdb::Source::File(path) => Some(path.clone()),
+            _ => None,
+        })
+        .collect();
+    files.sort();
+    files.dedup();
+    files
+}
+
+/// The families this machine has as font files, one name per face as the
+/// pickers list them, sorted and each once (#3401, Add installed font...).
+/// A face held in memory has no file and is left out. Scans the system font
+/// folders: slow, never call it on the update thread.
+pub fn installed_file_families() -> Vec<String> {
+    let mut db = fontdb::Database::new();
+    db.load_system_fonts();
+    let mut names: Vec<String> = db
+        .faces()
+        .filter(|face| matches!(face.source, fontdb::Source::File(_)))
+        .filter_map(|face| {
+            face.families
+                .first()
+                .map(|(name, _)| name.trim().to_string())
+        })
+        .filter(|name| !name.is_empty())
+        .collect();
+    names.sort_by_key(|name| name.to_lowercase());
+    names.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+    names
+}
+
 static INSTALLED: OnceLock<FontCatalog> = OnceLock::new();
 
 /// The cached catalog, or `None` while the scan has not finished. Never

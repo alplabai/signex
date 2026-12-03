@@ -144,15 +144,16 @@ fn read_project_images(root: &Path) -> Vec<(String, Result<Arc<PickedImage>, Ima
 }
 
 impl Signex {
-    /// Place ▸ Graphic…: open the dialog on the active sheet and read its
-    /// project's images.
+    /// Place ▸ Graphic…: open the dialog on the active sheet, read its
+    /// project's images and scan its assets, whose report gives each file's
+    /// Used fact.
     pub(super) fn open_place_dialog(&mut self) -> Task<Message> {
         let Some(target) = self.image_target() else {
             return Task::none();
         };
         let root = self.image_root(&target);
         self.ui_state.image_cache.dialog = Some(Box::new(PlaceDialog::new(target.clone())));
-        Task::perform(
+        let listing = Task::perform(
             async move {
                 let read_root = root.clone();
                 tokio::task::spawn_blocking(move || read_project_images(&read_root))
@@ -160,7 +161,8 @@ impl Signex {
                     .unwrap_or_default()
             },
             move |files| ImagesMsg::Dialog(PlaceDialogMsg::Listed { target, files }).into(),
-        )
+        );
+        Task::batch([listing, self.scan_active_assets(true)])
     }
 
     /// A file picked with Add image file… was read: list it and choose it.

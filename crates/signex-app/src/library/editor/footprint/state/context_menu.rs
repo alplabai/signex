@@ -30,7 +30,7 @@ pub struct PatternInstance {
 pub enum FootprintContextTarget {
     /// Right-clicked on bare canvas (no pad / silk / sketch hit).
     Empty,
-    /// Right-clicked on pad index `idx` in `state.pads`.
+    /// Right-clicked on pad index `idx` in `content.pads`.
     Pad(usize),
     /// Right-clicked on pad index `pad`, which is an instance of a pattern:
     /// the pad menu, with Suppress instance on top.

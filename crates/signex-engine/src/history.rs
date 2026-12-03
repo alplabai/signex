@@ -309,6 +309,20 @@ impl Engine {
             .and_then(HistoryStep::group)
     }
 
+    /// Take the next undo (`undo`) or redo step out of its group, so it moves
+    /// on its own from now on. For a step the app moves alone, apart from the
+    /// other members of its group.
+    pub fn ungroup_next_step(&mut self, undo: bool) {
+        let steps = if undo {
+            self.history.undo_steps_mut()
+        } else {
+            self.history.redo_steps_mut()
+        };
+        if let Some(HistoryStep::Edit(entry)) = steps.last_mut() {
+            entry.group = None;
+        }
+    }
+
     /// The newest designator of sheet symbol `id` on the undo stack that is
     /// not a `Repeat(...)`: what switching its repeat off goes back to.
     pub fn earlier_plain_sheet_name(&self, id: uuid::Uuid) -> Option<&str> {

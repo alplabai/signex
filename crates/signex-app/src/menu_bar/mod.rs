@@ -210,6 +210,76 @@ impl MenuMessage {
                 | Self::OpenExtensionPanel(_)
         )
     }
+
+    /// Whether this row, which names no command, edits the main window's
+    /// active document (or arms a tool or opens a dialog that does), from
+    /// whichever window it is clicked in. A full-window surface hides that
+    /// document, so the row is greyed and its message refused (#3175). A row
+    /// that carries a command id is gated by the command's own enablement.
+    pub(crate) fn edits_the_active_document(&self) -> bool {
+        match self {
+            Self::LibraryPlaceComponent
+            | Self::BringDrawingsToFront
+            | Self::SendDrawingsToBack
+            | Self::BringDrawingsForward
+            | Self::SendDrawingsBackward
+            | Self::PlaceText
+            | Self::Annotate
+            | Self::AnnotateReset
+            | Self::AnnotateResetDuplicates
+            | Self::ToolsNewPart
+            | Self::ToolsRemovePart
+            | Self::ToolsDocumentOptions => true,
+            Self::NoOp
+            | Self::Command(_)
+            | Self::OpenAbout
+            | Self::OpenDocumentation
+            | Self::OpenSampleProject
+            | Self::ReportIssue
+            | Self::NewProject
+            | Self::OpenProject
+            | Self::OpenRecentProject(_)
+            | Self::ClearRecentProjects
+            | Self::ImportAltium
+            | Self::SaveAs
+            | Self::SaveAll
+            | Self::CloseDocument
+            | Self::CloseProject
+            | Self::ExportPdf
+            | Self::ExportNetlist
+            | Self::ExportBom
+            | Self::ExportErcReport
+            | Self::Exit
+            | Self::LibraryOpenLibrary
+            | Self::AddComponentLibrary
+            | Self::AddLibraryComponent
+            | Self::AddLibrarySymbol
+            | Self::AddLibraryFootprint
+            | Self::ZoomIn
+            | Self::ZoomOut
+            | Self::OpenProjectsPanel
+            | Self::OpenComponentsPanel
+            | Self::OpenNavigatorPanel
+            | Self::OpenAnnotationsPanel
+            | Self::OpenPropertiesPanel
+            | Self::OpenProjectOptions
+            | Self::OpenErcPanel
+            | Self::OpenMessagesPanel
+            | Self::OpenCommandLogPanel
+            | Self::OpenLayersPanel
+            | Self::OpenUnionsPanel
+            | Self::OpenExtensionPanel(_)
+            | Self::OpenPassiveCalculator
+            | Self::OpenKeyboardShortcuts
+            | Self::OpenWelcomeTips
+            | Self::AscendToParentSheet
+            | Self::NextSheet
+            | Self::NextDocumentTab
+            | Self::PreviousDocumentTab
+            | Self::PreviousSheet
+            | Self::WorkspaceLayoutChosen(_) => false,
+        }
+    }
 }
 
 /// Context passed into `view` so each menu leaf can decide whether to

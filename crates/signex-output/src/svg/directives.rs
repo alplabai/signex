@@ -1,17 +1,17 @@
-//! Schematic directives on paper (#2656), drawn as on the canvas in the
-//! directive colour (`no_connect`): a Net Blanket as a dashed outline, a
-//! Compile Mask as a dotted one, a Differential Pair as two short strokes and
-//! a Net Parameters directive as a flag on a stem, each kind behind its own
-//! export option. Flags come from the one geometry the canvas uses
-//! (`signex_types::schematic::directive_flag`). PDF pages and print are drawn
-//! from these elements. Design note:
+//! Schematic directives on paper (#2656, #3397), drawn as on the canvas in
+//! the directive colour (`no_connect`): a Net Blanket as a dashed outline, a
+//! Compile Mask as a dotted one, and a Net Parameters directive, a
+//! Differential Pair and a Net Blanket's class label in their own Display
+//! style (Box, Tag or Glyph only), each kind behind its own export option.
+//! The marks come from the one lowering the canvas uses
+//! (`signex_types::schematic::directive_drawing`). PDF pages and print are
+//! drawn from these elements. Design note:
 //! `docs/SCHEMATIC_DIRECTIVES.md`, "Drawing".
 
 use signex_types::net_class::NetLineStyle;
 use signex_types::schematic::{
-    Aabb, DIRECTIVE_FLAG_TEXT_MM, Point, SCHEMATIC_NO_CONNECT_STROKE_MM,
-    SCHEMATIC_RENDER_NO_CONNECT_HALF_LEN_MM, SchDirective, SchematicSheet, directive_flag,
-    directive_flag_line_origin,
+    Aabb, DIRECTIVE_FLAG_TEXT_MM, Point, SCHEMATIC_NO_CONNECT_STROKE_MM, SchDirective,
+    SchematicSheet, directive_drawing,
 };
 
 use super::family::alias_for_family;
@@ -48,8 +48,26 @@ pub(super) fn push_directives(
         fill_rgb: None,
         stroke_width: (SCHEMATIC_NO_CONNECT_STROKE_MM * xform.mm_to_unit) as f32,
     };
+    let plate_style = SvgStyle {
+        fill_rgb: Some(palette.paper),
+        ..style
+    };
     let face = alias_for_family(None, sheet.font_family.as_deref(), "F3");
-    for directive in sheet.directives.iter().filter(|d| is_drawn(d, opts)) {
+    let drawn: Vec<&SchDirective> = (sheet.directives.iter())
+        .filter(|d| is_drawn(d, opts))
+        .collect();
+    if drawn.is_empty() {
+        return;
+    }
+    let nets = if opts.include_diff_pairs {
+        signex_net::pair_tag_nets(sheet)
+    } else {
+        Default::default()
+    };
+    for directive in drawn {
+        let net = nets.get(&directive.uuid()).map(String::as_str);
+        // Paper is drawn at its own size: the pair glyph never grows.
+        let marks = directive_drawing(directive, net, 1.0);
         let mut commands = Vec::new();
         if let Some(r) = directive.region() {
             let line = match directive {
@@ -59,44 +77,42 @@ pub(super) fn push_directives(
             for (a, b) in edges(&r) {
                 push_marks(&mut commands, xform, a, b, line, style.stroke_width);
             }
-        } else if let SchDirective::DiffPair { .. } = directive {
-            let half = SCHEMATIC_RENDER_NO_CONNECT_HALF_LEN_MM;
-            let at = directive.anchor();
-            for dy in [-half * 0.4, half * 0.4] {
-                push_segment(
-                    &mut commands,
-                    xform,
-                    Point::new(at.x - half, at.y + dy),
-                    Point::new(at.x + half, at.y + dy),
-                );
-            }
         }
-        let flag = directive_flag(directive);
-        if let Some(flag) = &flag {
-            if let Some((a, b)) = flag.stem {
-                push_segment(&mut commands, xform, a, b);
-            }
-            for (a, b) in edges(&flag.rect) {
-                push_segment(&mut commands, xform, a, b);
+        // A plate covers the wire under it, so its glyph is drawn after it.
+        if marks.plates.is_empty() {
+            for (a, b) in &marks.strokes {
+                push_segment(&mut commands, xform, *a, *b);
             }
         }
         if !commands.is_empty() {
             elements.push(SvgElement::Path { commands, style });
         }
-        let Some(flag) = flag else {
-            continue;
-        };
-        for (i, line) in flag.lines.iter().enumerate() {
-            // The first line is bold, as on the canvas.
-            let font_alias = match (i, face) {
-                (0, "F1") => "F2",
-                (0, _) => "F4",
+        if !marks.plates.is_empty() {
+            for plate in &marks.plates {
+                elements.push(SvgElement::Path {
+                    commands: closed(xform, plate),
+                    style: plate_style,
+                });
+            }
+            let mut glyph = Vec::new();
+            for (a, b) in &marks.strokes {
+                push_segment(&mut glyph, xform, *a, *b);
+            }
+            elements.push(SvgElement::Path {
+                commands: glyph,
+                style,
+            });
+        }
+        for line in &marks.texts {
+            // A Box's first line is bold, as on the canvas.
+            let font_alias = match (line.bold, face) {
+                (true, "F1") => "F2",
+                (true, _) => "F4",
                 _ => face,
             };
-            let at = directive_flag_line_origin(&flag, i);
             elements.push(SvgElement::Text {
-                x: xform.x(at.x),
-                y: xform.px_y(at.y),
+                x: xform.x(line.origin.x),
+                y: xform.px_y(line.origin.y),
                 font_alias,
                 size_pt: label_size_pt(
                     DIRECTIVE_FLAG_TEXT_MM,
@@ -108,10 +124,25 @@ pub(super) fn push_directives(
                 v_align: SvgTextVAlign::Top,
                 rotation_deg: 0.0,
                 fill_rgb: palette.no_connect,
-                text: line.clone(),
+                text: line.text.clone(),
             });
         }
     }
+}
+
+/// The closed outline through `points`, in page units.
+fn closed(xform: &PageTransform, points: &[Point]) -> Vec<SvgPathCommand> {
+    let mut out = Vec::with_capacity(points.len() + 1);
+    for (i, p) in points.iter().enumerate() {
+        let at = pt(xform.x(p.x), xform.px_y(p.y));
+        out.push(if i == 0 {
+            SvgPathCommand::MoveTo(at)
+        } else {
+            SvgPathCommand::LineTo(at)
+        });
+    }
+    out.push(SvgPathCommand::Close);
+    out
 }
 
 /// The four edges of `r`.

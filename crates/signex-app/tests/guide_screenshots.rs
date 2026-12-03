@@ -584,8 +584,9 @@ fn render_guide_screenshots() {
         signex_erc::RuleKind::SinglePinNet.label().to_string(),
     )));
     let _ = app.update(erc_view(ErcPanelMsg::RowEntered(unused)));
-    // The row's actions sit on a third line under its message: give the
-    // bottom dock the room a user would drag it to.
+    // ERC is a bottom-dock tab beside Messages (#3479 D6). The row's actions
+    // sit on a third line under its message: give the bottom dock the room a
+    // user would drag it to.
     app.ui_state.bottom_height = 300.0;
     let _ = draw(&mut renderer, &app);
     let _ = app.update(Message::CanvasEvent(CanvasEvent::FitAll));

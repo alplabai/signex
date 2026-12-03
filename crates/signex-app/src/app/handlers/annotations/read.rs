@@ -183,19 +183,18 @@ fn read_notebook(
 
 /// The project's sheets, open ones with their unsaved edits; `None` without
 /// a sheet. A headless or agent read takes a sheet from disk only inside the
-/// project (#3080); one it may not read is unreadable, and then no part is
-/// looked up.
+/// project (#3080), decided on the opened file (#3443); one it may not read
+/// is unreadable, and then no part is looked up.
 fn assemble_design(inputs: &ScanInputs) -> Option<ProjectSheetSet> {
     let design: &DesignInputs = inputs.design.as_ref()?;
     let confine = inputs.confine.as_deref();
-    let guard = |path: &Path| crate::app::document_ids::confined_read_in(confine, path);
     let open = crate::app::document_ids::open_sheets_inside(&design.open, confine);
-    Some(project_sheets::assemble_project_sheets_guarded_from(
+    Some(project_sheets::assemble_project_sheets_confined_from(
         &open,
         &design.pages,
         &design.root,
         design.fold,
-        &guard,
+        confine,
     ))
 }
 

@@ -20,7 +20,7 @@ use signex_widgets::segmented::segmented_disabled;
 use signex_widgets::{Label, segmented, text, text_input};
 
 use super::page::heading;
-use super::{LayerStackFacts, LayerStackMsg, SP, StackUnit, TS, form_look, kind_label, msg};
+use super::{LayerStackFacts, LayerStackMsg, SP, TS, form_look, kind_label, msg, unit_label};
 use crate::panels::pcb_primitive_properties::format_number;
 use crate::panels::{PanelContext, PanelMsg};
 use crate::styles::{ti, tokens::resolve};
@@ -425,16 +425,6 @@ fn plating<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Element<'a,
     setting(ctx, label, input.boxed())
 }
 
-/// A setting label that names its unit in brackets, such as "Plating
-/// thickness (mm)", without the isolation marks around the unit: the text
-/// layout may break a line at a mark, so a narrow label column wrapped as
-/// "Plating thickness (mm" with ")" alone below it (#3387). The unit is
-/// always a left-to-right abbreviation.
-fn unit_label(i18n: &I18n, id: MessageId, unit: StackUnit) -> Localized {
-    let unit_name = unit.label(i18n).into_string();
-    i18n.name_plain(id, &[("unit", unit_name.into())])
-}
-
 /// The first Solder Mask row's thickness and Dk, edited in Stack.
 fn over_copper<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Element<'a, PanelMsg> {
     let muted = resolve(&ctx.tokens).ink3;
@@ -560,6 +550,7 @@ fn material_line<'a>(
 
 #[cfg(test)]
 mod tests {
+    use super::super::StackUnit;
     use super::*;
 
     #[test]

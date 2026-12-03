@@ -10,7 +10,7 @@ use crate::annotation::AnnotationKind;
 
 impl AnnotationKind {
     /// The prefix of this kind's block ids: `NOTE`, `CALC`, `MEAS`, `ISS`,
-    /// `DEC`.
+    /// `DEC`, `BUG`, `HAZ`, `WARN` (mockup row 198).
     pub fn id_prefix(self) -> &'static str {
         match self {
             AnnotationKind::Note => "NOTE",
@@ -18,12 +18,16 @@ impl AnnotationKind {
             AnnotationKind::Measurement => "MEAS",
             AnnotationKind::Issue => "ISS",
             AnnotationKind::Decision => "DEC",
+            AnnotationKind::Bug => "BUG",
+            AnnotationKind::Hazard => "HAZ",
+            AnnotationKind::Warning => "WARN",
         }
     }
 
     /// The Typst function a block of this kind is written with:
     /// `#note(...)`, `#calculation(...)`, `#measurement(...)`, `#issue(...)`,
-    /// `#decision(...)`. It is the kind's token.
+    /// `#decision(...)`, `#bug(...)`, `#hazard(...)`, `#warning(...)`. It is
+    /// the kind's token.
     pub fn function(self) -> &'static str {
         self.token()
     }

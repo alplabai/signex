@@ -122,6 +122,7 @@ pub(super) const HIERARCHY: &[CommandMetadata] = &[
     // Each writes a `.snxblk`, not an open document.
     CommandMetadata {
         id: "generate_block_diagram",
+        capability: Some(crate::capability::Capability::Save),
         category: "design",
         label: command_ids::CMD_GENERATE_BLOCK_DIAGRAM,
         menu_label: Some(command_ids::CMD_MENU_GENERATE_BLOCK_DIAGRAM),
@@ -133,6 +134,7 @@ pub(super) const HIERARCHY: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "regenerate_block_diagram",
+        capability: Some(crate::capability::Capability::Save),
         category: "design",
         label: command_ids::CMD_REGENERATE_BLOCK_DIAGRAM,
         menu_label: Some(command_ids::CMD_MENU_REGENERATE_BLOCK_DIAGRAM),

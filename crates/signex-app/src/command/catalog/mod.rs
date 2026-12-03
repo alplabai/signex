@@ -10,8 +10,8 @@ use signex_i18n::{I18n, t};
 
 pub use signex_commands::catalog::{
     CommandFlags, CommandGroup, CommandMetadata, HeadlessUse, NETWORK_READ_GRANT, Operand,
-    OperandKind, all_command_ids, command_menu_message, fallback_label, metadata_for,
-    metadata_for_str, offered_in,
+    OperandKind, PathKey, PathShape, all_command_ids, command_menu_message, fallback_label,
+    metadata_for, metadata_for_str, offered_in,
 };
 
 #[cfg(test)]

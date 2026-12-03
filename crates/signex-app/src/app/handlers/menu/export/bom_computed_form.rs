@@ -241,13 +241,13 @@ pub(super) fn remove_column_at(preview: &mut BomPreviewState, slot: usize) {
         .collect();
 }
 
-/// `expression` with `field` added at its end, a space apart; an empty
-/// expression becomes `= field`.
+/// `expression` with `field` added at its end in braces, a space apart; an
+/// empty expression becomes `= {field}` (#3463).
 pub(super) fn with_field(expression: &str, field: &str) -> String {
     let typed = expression.trim_end();
     if typed.trim().is_empty() {
-        format!("= {field}")
+        format!("= {{{field}}}")
     } else {
-        format!("{typed} {field}")
+        format!("{typed} {{{field}}}")
     }
 }

@@ -12,6 +12,9 @@ annotations-kind-calculation = Calculation
 annotations-kind-measurement = Measurement
 annotations-kind-issue = Issue
 annotations-kind-decision = Decision
+annotations-kind-bug = Bug
+annotations-kind-hazard = Hazard
+annotations-kind-warning = Warning
 annotations-part-any = Part: any
 annotations-status-any = Status: any
 annotations-date-any = Any date
@@ -22,7 +25,8 @@ annotations-clear-filter = Clear this filter
 
 ## Statuses. Issue: Open / Resolved; Decision: Proposed / Accepted /
 ## Superseded; Measurement: Planned / Done; Calculation: Up to date / Out of
-## date.
+## date; Bug: Open / Fixed; Hazard: Open / Mitigated; Warning: Open /
+## Accepted.
 annotations-status-open = Open
 annotations-status-resolved = Resolved
 annotations-status-proposed = Proposed
@@ -32,6 +36,8 @@ annotations-status-planned = Planned
 annotations-status-done = Done
 annotations-status-current = Up to date
 annotations-status-stale = Out of date
+annotations-status-fixed = Fixed
+annotations-status-mitigated = Mitigated
 
 ## Rows
 # How many rows a file's header lists. A whole number.
@@ -69,7 +75,7 @@ annotations-read-failed = { $file }: not read: { $why }
 annotations-not-utf8 = not UTF-8 text
 annotations-problem-unclosed-front-matter = { $file } line { $line }: the +++ front matter is never closed; the file was read as Typst.
 annotations-problem-missing-kind = { $file } line { $line }: an annotation without kind: was skipped.
-annotations-problem-unknown-kind = { $file } line { $line }: kind "{ $kind }" is not note, calculation, measurement, issue or decision; the block was skipped.
+annotations-problem-unknown-kind = { $file } line { $line }: kind "{ $kind }" is not note, calculation, measurement, issue, decision, bug, hazard or warning; the block was skipped.
 annotations-problem-unknown-status = { $file } line { $line }: a { $kind } has no status "{ $status }"; it is listed without one.
 annotations-problem-bad-date = { $file } line { $line }: date "{ $date }" is not YYYY-MM-DD; the block is listed undated.
 annotations-problem-unknown-argument = { $file } line { $line }: annotation argument "{ $argument }" is not known and was ignored.
@@ -96,6 +102,10 @@ annotations-field-opens = Opens
 annotations-field-supersedes = Supersedes
 annotations-field-superseded-by = Superseded by
 annotations-field-chosen = Chosen
+# A Hazard's risk and mitigation, a Warning's rule.
+annotations-field-risk = Risk
+annotations-field-mitigation = Mitigation
+annotations-field-rule = Rule
 annotations-field-instrument = Instrument
 annotations-field-conditions = Conditions
 annotations-field-operator = Operator

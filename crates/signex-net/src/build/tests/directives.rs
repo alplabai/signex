@@ -61,6 +61,7 @@ fn edge_blanket(a: Point, b: Point, class: Option<&str>, include_edge_nets: bool
         pour: BlanketPour::Normal,
         include_edge_nets,
         board_pour: None,
+        display: Default::default(),
     }
 }
 
@@ -69,6 +70,7 @@ fn diff_pair(n: u128, at: Point, class: Option<&str>) -> SchDirective {
         uuid: id(n),
         position: at,
         class: class.map(str::to_string),
+        display: Default::default(),
     }
 }
 
@@ -80,6 +82,7 @@ pub(super) fn net_parameters(at: Point, class: Option<&str>, rules: NetRules) ->
         diff_pair_class: None,
         rules,
         show_on_flag: false,
+        display: Default::default(),
     }
 }
 
@@ -351,6 +354,59 @@ fn a_diff_pair_directive_off_a_wire_or_on_an_unsuffixed_net_pairs_nothing() {
     sheet.directives.push(diff_pair(94, pt(5.0, 50.0), None));
     let netlist = build_netlist(&sheet);
     assert!(crate::diff_pairs(&sheet, &netlist).is_empty());
+}
+
+/// #3397: a Differential Pair directive on a Net Blanket's edge pairs every
+/// pair the blanket catches whole, with the directive's class; a directive
+/// inside the blanket (off its edge) does not.
+#[test]
+fn a_diff_pair_on_a_blankets_edge_pairs_every_pair_inside() {
+    let mut sheet = two_nets("USB_D_P", "USB_D_N");
+    let (a, b) = (pt(-5.0, -5.0), pt(15.0, 25.0));
+    sheet.directives.push(blanket(a, b, None));
+    sheet
+        .directives
+        .push(diff_pair(96, pt(15.0, 10.0), Some("USB")));
+    let netlist = build_netlist(&sheet);
+    let pairs = crate::diff_pairs(&sheet, &netlist);
+    assert_eq!(
+        pairs,
+        [crate::DiffPair {
+            directive: id(96),
+            name: "USB_D".to_string(),
+            positive: Some("USB_D_P".to_string()),
+            negative: Some("USB_D_N".to_string()),
+            class: Some("USB".to_string()),
+        }]
+    );
+
+    let mut inside = two_nets("USB_D_P", "USB_D_N");
+    inside.directives.push(blanket(a, b, None));
+    inside.directives.push(diff_pair(96, pt(12.0, 10.0), None));
+    let netlist = build_netlist(&inside);
+    assert!(crate::diff_pairs(&inside, &netlist).is_empty());
+}
+
+/// #3397: a pair already named by a directive on its own wire is listed
+/// once, and a blanket holding only one half pairs nothing.
+#[test]
+fn a_blanket_edge_pair_is_listed_once_and_needs_both_halves() {
+    let mut sheet = two_nets("USB_D_P", "USB_D_N");
+    let (a, b) = (pt(-5.0, -5.0), pt(15.0, 25.0));
+    sheet.directives.push(blanket(a, b, None));
+    sheet.directives.push(diff_pair(92, pt(5.0, 0.0), None));
+    sheet.directives.push(diff_pair(96, pt(15.0, 10.0), None));
+    let netlist = build_netlist(&sheet);
+    let pairs = crate::diff_pairs(&sheet, &netlist);
+    assert_eq!(pairs.len(), 1, "{pairs:?}");
+    assert_eq!(pairs[0].directive, id(92));
+
+    let mut half = two_nets("USB_D_P", "USB_D_N");
+    half.directives
+        .push(blanket(pt(-5.0, -5.0), pt(15.0, 5.0), None));
+    half.directives.push(diff_pair(96, pt(15.0, 2.0), None));
+    let netlist = build_netlist(&half);
+    assert!(crate::diff_pairs(&half, &netlist).is_empty());
 }
 
 #[test]

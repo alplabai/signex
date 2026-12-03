@@ -41,7 +41,7 @@ fn send(app: &mut Signex, event: keyboard::Event) {
 }
 
 /// The focus extension's app, showing a sheet whose one symbol is selected.
-fn app_with_selected_symbol() -> Signex {
+pub(super) fn app_with_selected_symbol() -> Signex {
     let (mut app, _) = app_with_focus();
     let uuid = uuid::Uuid::now_v7();
     let sheet = SchematicSheet {
@@ -71,7 +71,7 @@ fn app_with_selected_symbol() -> Signex {
     app
 }
 
-fn symbol_count(app: &Signex) -> usize {
+pub(super) fn symbol_count(app: &Signex) -> usize {
     let engine = app.document_state.active_engine().expect("engine");
     engine.document().symbols.len()
 }

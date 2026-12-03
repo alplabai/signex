@@ -3,9 +3,9 @@
 Every undo step the app keeps says which catalog command made it, the
 operands it ran with and where it came from (#3067). That covers every undo
 history: a sheet, a board and the working copy of its open sketch, a symbol
-file, a footprint file, a component row, and a project's General, rule and
-net-class histories. `query_provenance` reads it; its answer is in
-[CLI.md](CLI.md), "Who made each step".
+file, a footprint file, a block diagram (#3174), a component row, and a
+project's General, rule and net-class histories. `query_provenance` reads
+it; its answer is in [CLI.md](CLI.md), "Who made each step".
 
 The code is `signex_engine::provenance` (the stamp a step carries, the
 helpers every stamped history shares and the objects a sheet step touched),
@@ -61,8 +61,9 @@ a board, whose revisions count per board. `revision` in the answer is the
 one to pass as `since` next time:
 
 - a sheet answers its own revision, a board its board revision;
-- a symbol file, a footprint file and a component row have no revision of
-  their own and answer the newest value of the revision source;
+- a symbol file, a footprint file, a block diagram and a component row have
+  no revision of their own and answer the newest value of the revision
+  source;
 - a project answers the newest revision any of its three histories left it
   at.
 
@@ -71,7 +72,7 @@ one to pass as `since` next time:
 - The applied steps (the undo stack), oldest first. With `since` only the
   steps whose last application left a revision after `since`. Each step
   names its `history`: `sheet`, `board`, `symbol`, `footprint`,
-  `component_row`, `general`, `rules` or `net_classes`.
+  `block_diagram`, `component_row`, `general`, `rules` or `net_classes`.
 - For a sheet, the objects of its thirteen object collections (symbols,
   wires, junctions, labels, sheet symbols, no-connects, text notes, buses,
   bus entries, drawings, no-ERC directives, directives and unions), by uuid,
@@ -89,6 +90,8 @@ one to pass as `since` next time:
   the sketch lands on the board as one board step.
 - For a symbol or footprint file, each `symbol` or `footprint` by uuid, and
   a renamed file as the `setting` `display_name`.
+- For a block diagram, each `group`, `block`, `port` and `connection` by
+  id. A port added or removed also lists its block as changed.
 - For a component row, each changed top-level field of the row by its
   stored name (`field`).
 - For a project, one timeline of three histories, ordered by revision:

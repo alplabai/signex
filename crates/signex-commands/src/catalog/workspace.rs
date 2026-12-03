@@ -39,6 +39,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
     // a script; a person uses Preferences ▸ Keyboard shortcuts.
     CommandMetadata {
         id: "keymap_assign",
+        capability: Some(crate::capability::Capability::Save),
         category: "preferences",
         label: command_ids::CMD_KEYMAP_ASSIGN,
         menu_label: None,
@@ -50,6 +51,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "keymap_clear",
+        capability: Some(crate::capability::Capability::Save),
         category: "preferences",
         label: command_ids::CMD_KEYMAP_CLEAR,
         menu_label: None,
@@ -310,6 +312,7 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
     },
     CommandMetadata {
         id: "save_workspace_layout",
+        capability: Some(crate::capability::Capability::Save),
         category: "window",
         label: command_ids::CMD_SAVE_WORKSPACE_LAYOUT,
         menu_label: Some(command_ids::CMD_MENU_SAVE_WORKSPACE_LAYOUT),

@@ -229,6 +229,15 @@ fn every_modal_claims_escape() {
             crate::app::VariantPartEditMsg::CancelPressed
         )))
     ));
+    // #3401 Q13: the Add installed font... picker.
+    assert!(matches!(
+        only(|o| o.installed_font_picker_open = true),
+        Some(Message::Project(
+            crate::app::ProjectMsg::InstalledFontPicker(
+                crate::app::InstalledFontPickerMsg::Cancelled
+            )
+        ))
+    ));
     // #3248: the rich note editor, whatever has the focus.
     assert!(matches!(
         only(|o| o.rich_note_editor_open = true),
@@ -860,6 +869,7 @@ fn every_ladder_field_claims_escape() {
         union_popover_open,
         smart_paste_open,
         variant_part_edit_open,
+        installed_font_picker_open,
         rich_note_editor_open,
         kbd_shortcuts_open,
         about_open,
@@ -947,6 +957,9 @@ fn every_ladder_field_claims_escape() {
         ("smart_paste_open", |o| o.smart_paste_open = true),
         ("variant_part_edit_open", |o| {
             o.variant_part_edit_open = true
+        }),
+        ("installed_font_picker_open", |o| {
+            o.installed_font_picker_open = true
         }),
         ("rich_note_editor_open", |o| o.rich_note_editor_open = true),
         ("kbd_shortcuts_open", |o| o.kbd_shortcuts_open = true),

@@ -9,7 +9,7 @@ use iced::{Background, Border, Color, Element, Length, Theme, Widget};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_output::{BomColumn, BomFormat};
 use signex_types::theme::ThemeTokens;
-use signex_widgets::{Label, SegmentedStyle, button, raw, segmented, text};
+use signex_widgets::{Label, SegmentedStyle, button, raw, segmented, text, text_input};
 
 use super::super::graphite_annotate::checkbox_pip;
 use crate::app::state::{BomPreviewState, BomSidebarTab};
@@ -25,6 +25,8 @@ const CHECK_ROW_H: f32 = ChromeMetrics::DEFAULT.row;
 const COLUMN_ROW_H: f32 = 28.0;
 /// Width of the key column of the Export Options form, as drawn.
 const FORM_KEY_W: f32 = 56.0;
+/// Width of the Boards field, as drawn.
+const BOARDS_W: f32 = 70.0;
 /// Gap above a section heading, as drawn (the first one sits closer).
 const SECTION_GAP: f32 = SP.xl + SP.s;
 
@@ -209,10 +211,10 @@ impl Signex {
     }
 }
 
-/// General: BOM Items (the one not-fitted option) and Export Options (the
-/// format).
+/// General: BOM Items (the one not-fitted option), Export Options (the
+/// format) and Prices (the boards built).
 fn general_pane<'a>(
-    preview: &BomPreviewState,
+    preview: &'a BomPreviewState,
     i18n: &I18n,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
@@ -246,6 +248,44 @@ fn general_pane<'a>(
         ),
         section(i18n, ids::BOM_SECTION_EXPORT, None, false, tokens),
         format_row,
+        prices(preview, i18n, tokens),
+    ]
+    .spacing(0)
+    .boxed()
+}
+
+/// Prices (mockup row 112, #3463): the Boards field, which prices Buy Qty
+/// and Ext. Price for that many boards, and the note on cached prices.
+fn prices<'a>(
+    preview: &'a BomPreviewState,
+    i18n: &I18n,
+    tokens: &ThemeTokens,
+) -> Element<'a, Message> {
+    let r = resolve(tokens);
+    let boards = row![
+        text(t!(i18n, ids::BOM_BOARDS))
+            .size(TS.body)
+            .color(r.ink3)
+            .width(FORM_KEY_W),
+        text_input(t!(i18n, ids::BOM_BOARDS), preview.boards_text.as_str())
+            .on_input(|typed| Message::BomPreview(BomPreviewMsg::BoardsChanged(typed)))
+            .style(crate::panels::form_look::text_input_style)
+            .font(super::super::graphite::mono())
+            .padding([4, 6])
+            .size(TS.body)
+            .width(BOARDS_W),
+        text(t!(i18n, ids::BOM_BOARDS_PRICES))
+            .size(TS.caption)
+            .color(r.ink4),
+    ]
+    .spacing(SP.m)
+    .align_y(iced::Alignment::Center);
+    let unpriced = super::footer::unpriced_lines(&preview.table);
+    column![
+        section(i18n, ids::BOM_SECTION_PRICES, None, false, tokens),
+        boards,
+        Space::new().height(SP.s),
+        caption(t!(i18n, ids::BOM_PRICES_NOTE, "count" => unpriced), tokens),
     ]
     .spacing(0)
     .boxed()

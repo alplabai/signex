@@ -143,7 +143,7 @@ impl Signex {
                 .active_idx
                 .min(file.footprints.len().saturating_sub(1));
             if let Some(footprint) = file.footprints.get_mut(active) {
-                crate::library::editor::footprint::FootprintContent::sync_pads_to_primitive(
+                crate::app::FootprintContent::sync_pads_to_primitive(
                     &editor.draft.content,
                     footprint,
                 );

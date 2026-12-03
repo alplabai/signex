@@ -41,6 +41,7 @@ pub struct ExtensionHost {
 
 /// Why a set of extensions cannot be installed.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum InstallError {
     /// An extension's name is not a valid [`ExtensionId`].
     InvalidName(InvalidExtensionName),

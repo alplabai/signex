@@ -1,11 +1,12 @@
 //! `render_view [document=<sheet or board>] [region=x1,y1,x2,y2]
 //! [width=<px>] [height=<px>] [theme=light|dark]` (#3075): an open sheet or
 //! board, or the active document when none is named, drawn to a PNG that the
-//! answer carries as base64, so no file is written anywhere. The line art
-//! comes from the model in `update` (`project_thumbnail::snapshot`); drawing
-//! and encoding run off the UI thread, and the request is answered with the
-//! image and the world rectangle it shows. Changes no document. See
-//! `docs/CLI.md`, "Rendering a view".
+//! answer carries as base64, so no file is written anywhere. The drawing is
+//! the window's own (#3147): the scene the schematic and PCB canvases build
+//! (wires, text, labels, junctions, pours), made in `update` from the model;
+//! replaying it as SVG and rasterising it run off the UI thread, and the
+//! request is answered with the image and the world rectangle it shows.
+//! Changes no document. See `docs/CLI.md`, "Rendering a view".
 
 use std::path::PathBuf;
 
@@ -13,14 +14,18 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use iced::Task;
 use serde_json::{Value, json};
+use signex_gfx::scene::{DirtyFlags, Scene};
 use signex_i18n::Translatable;
 use signex_i18n::ids;
-use signex_output::view_raster::{
-    ArtStroke, MAX_VIEW_EDGE_PX, Rgb, ViewRect, art_bounds, check_size, image_bounds, render_png,
-};
-use signex_types::theme::{ThemeId, canvas_colors, theme_tokens};
+use signex_output::view_raster::{MAX_VIEW_EDGE_PX, ViewRect, check_size, image_bounds};
+use signex_renderer::pcb::{PcbRenderer, PcbSnapshot};
+use signex_renderer::scene_svg::{SceneSvgOptions, scene_extent_mm};
+use signex_renderer::schematic::ViewRenderer;
+use signex_renderer::theme::ResolvedTheme;
+use signex_types::theme::{CanvasColors, ThemeId, canvas_colors};
 
 use super::read::Region;
+use super::render_raster::scene_png;
 use super::text_operand;
 use crate::app::agent::{AgentMsg, MAX_REPLY_BYTES, QueryAnswered};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandValue};
@@ -28,15 +33,11 @@ use crate::app::document::DocumentKey;
 use crate::app::document_ids::{DocumentEntry, DocumentKind, DocumentTarget};
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
-use crate::project_thumbnail::snapshot::{ViewPrimitive, board_view_art, sheet_view_art};
-use crate::project_thumbnail::{Inks, stroke_width};
-use crate::styles::board_palette::BoardPalette;
+use crate::schematic_runtime::{SceneOverrides, ScreenTransform, build_schematic_scene};
 
 /// The size a render has when the call names none.
 pub(super) const DEFAULT_WIDTH: u32 = 1600;
 pub(super) const DEFAULT_HEIGHT: u32 = 1200;
-/// The thumbnail's line widths are tile-sized; a render draws them thicker.
-const LINE_SCALE: f32 = 2.0;
 /// The margin round a whole document, a share of its longer side, and the
 /// smallest side the drawn rectangle has, mm.
 const MARGIN: f64 = 0.03;
@@ -78,14 +79,15 @@ impl Theme {
     }
 }
 
-/// Everything the off-thread half needs: the art in colour, what to show of
+/// Everything the off-thread half needs: the window's scene, what to show of
 /// it and how big.
 struct RenderJob {
-    art: Vec<ArtStroke>,
+    scene: Scene,
     region: ViewRect,
     width: u32,
     height: u32,
-    ground: Rgb,
+    /// The page colour, RGBA 0..=1.
+    ground: [f32; 4],
     theme: Theme,
     document: Value,
 }
@@ -97,8 +99,7 @@ impl RenderJob {
     fn run(self) -> Result<Value, String> {
         let shown = image_bounds(self.region, self.width, self.height)
             .map_err(|error| error.to_string())?;
-        let png = render_png(&self.art, self.region, self.width, self.height, self.ground)
-            .map_err(|error| error.to_string())?;
+        let png = scene_png(&self.scene, shown, self.width, self.height, self.ground)?;
         fits_reply(base64_len(png.len()), MAX_REPLY_BYTES)?;
         Ok(json!({
             "document": self.document,
@@ -155,20 +156,34 @@ pub(super) fn fits_reply(encoded: u64, limit: u64) -> Result<(), String> {
     ))
 }
 
-fn rgb(colour: iced::Color) -> Rgb {
-    (colour.r, colour.g, colour.b)
+/// Half the side of the screen box a sheet scene is built for, px: wide
+/// enough that no item is culled.
+const WORLD_PX: f32 = 1.0e7;
+
+/// The board scene the PCB canvas builds from `snapshot`, its base buckets.
+fn board_scene(snapshot: &PcbSnapshot, colors: CanvasColors) -> Scene {
+    let mut scene = Scene::default();
+    PcbRenderer::build_scene(
+        snapshot,
+        &ResolvedTheme::from_canvas_colors(colors),
+        DirtyFlags::LINES | DirtyFlags::CIRCLES | DirtyFlags::POLYGONS | DirtyFlags::OVERLAY,
+        &mut scene,
+    );
+    scene
 }
 
-/// The art in the colours and line widths of `theme`.
-fn coloured(art: Vec<ViewPrimitive>, inks: &Inks) -> Vec<ArtStroke> {
-    art.into_iter()
-        .map(|primitive| ArtStroke {
-            rgb: rgb(inks.colour(primitive.ink)),
-            filled: primitive.filled,
-            width_px: stroke_width(primitive.ink) * LINE_SCALE,
-            shape: primitive.shape,
-        })
-        .collect()
+fn rgba(colour: &signex_types::theme::Color) -> [f32; 4] {
+    [colour.r, colour.g, colour.b, colour.a].map(|v| f32::from(v) / 255.0)
+}
+
+/// The px per mm that fits `region` into the image, the zoom a sheet is
+/// lowered at.
+fn fit_scale(region: ViewRect, width: u32, height: u32) -> f32 {
+    let (w, h) = (
+        region.width().max(f64::EPSILON),
+        region.height().max(f64::EPSILON),
+    );
+    (f64::from(width) / w).min(f64::from(height) / h) as f32
 }
 
 impl Signex {
@@ -221,21 +236,37 @@ impl Signex {
             })?,
         };
         let entry = self.render_target(args)?;
-        let (art, ground) = self.render_art(&entry, theme)?;
-        let region = match text_operand(args, "region") {
+        let named = match text_operand(args, "region") {
             Some(text) => {
                 let region = Region::parse(text).map_err(refused_because)?;
-                ViewRect::from_corners([region.min.0, region.min.1], [region.max.0, region.max.1])
+                Some(ViewRect::from_corners(
+                    [region.min.0, region.min.1],
+                    [region.max.0, region.max.1],
+                ))
             }
-            None => art_bounds(&art)
-                .ok_or_else(|| Translatable::new(ids::RENDER_VIEW_NOTHING_TO_DRAW))?
-                .padded(MARGIN, MIN_SIDE_MM),
+            None => None,
+        };
+        let (scene, ground) = self.render_scene(&entry, theme, named, (width, height))?;
+        let region = match (named, &scene) {
+            (Some(region), _) => region,
+            (None, Some(scene)) => scene_extent_mm(scene, &SceneSvgOptions::new(ground))
+                .map(|[x0, y0, x1, y1]| {
+                    ViewRect::from_corners(
+                        [f64::from(x0), f64::from(y0)],
+                        [f64::from(x1), f64::from(y1)],
+                    )
+                    .padded(MARGIN, MIN_SIDE_MM)
+                })
+                .ok_or_else(|| Translatable::new(ids::RENDER_VIEW_NOTHING_TO_DRAW))?,
+            (None, None) => {
+                return Err(Translatable::new(ids::RENDER_VIEW_NOTHING_TO_DRAW));
+            }
         };
         if !region.has_area() {
             return Err(Translatable::new(ids::RENDER_VIEW_EMPTY_REGION));
         }
         let job = RenderJob {
-            art,
+            scene: scene.unwrap_or_default(),
             region,
             width,
             height,
@@ -261,14 +292,17 @@ impl Signex {
             .map_err(refused_because)
     }
 
-    /// The coloured art of `entry` and the ground it sits on. A board keeps
-    /// the dark board canvas in both themes, as the editor shows it.
-    fn render_art(
+    /// The scene of `entry` as the window builds it (`None` when nothing is
+    /// drawn) and the page colour under it. A sheet is lowered at the zoom
+    /// that fits `named`, else its paper, into `size`; a board keeps the dark
+    /// board canvas in both themes, as the editor shows it.
+    fn render_scene(
         &self,
         entry: &DocumentEntry,
         theme: Theme,
-    ) -> Result<(Vec<ArtStroke>, Rgb), Translatable> {
-        let inks = Inks::new(&theme_tokens(theme.id()));
+        named: Option<ViewRect>,
+        size: (u32, u32),
+    ) -> Result<(Option<Scene>, [f32; 4]), Translatable> {
         let not_loaded =
             || Translatable::new(ids::RENDER_VIEW_NOT_LOADED).arg("name", entry.name.clone());
         if !matches!(entry.kind, DocumentKind::Schematic | DocumentKind::Pcb) {
@@ -280,18 +314,42 @@ impl Signex {
         match &entry.key {
             Some(DocumentKey::Schematic(path)) => {
                 let engine = docs.engines.get(path).ok_or_else(not_loaded)?;
-                let paper = canvas_colors(theme.id()).paper;
-                let ground = (
-                    f32::from(paper.r) / 255.0,
-                    f32::from(paper.g) / 255.0,
-                    f32::from(paper.b) / 255.0,
+                let colors = canvas_colors(theme.id());
+                let sheet = engine.document();
+                let (paper_w, paper_h) = sheet.paper_mm();
+                let fitted =
+                    named.unwrap_or_else(|| ViewRect::from_corners([0.0, 0.0], [paper_w, paper_h]));
+                let transform = ScreenTransform {
+                    offset_x: 0.0,
+                    offset_y: 0.0,
+                    scale: fit_scale(fitted, size.0, size.1),
+                    device_px_per_logical_px: 1.0,
+                };
+                // Nothing is culled: the SVG frame clips to the region.
+                let everything = iced::Rectangle::new(
+                    iced::Point::new(-WORLD_PX, -WORLD_PX),
+                    iced::Size::new(2.0 * WORLD_PX, 2.0 * WORLD_PX),
                 );
-                Ok((coloured(sheet_view_art(engine.document()), &inks), ground))
+                let scene = build_schematic_scene(
+                    sheet,
+                    &transform,
+                    &colors,
+                    everything,
+                    None,
+                    SceneOverrides::default(),
+                );
+                Ok((scene, rgba(&colors.paper)))
             }
             Some(DocumentKey::Pcb(path)) => {
                 let board = docs.pcb_board(path).ok_or_else(not_loaded)?;
-                let ground = rgb(BoardPalette::new().canvas);
-                Ok((coloured(board_view_art(board), &inks), ground))
+                let colors = crate::styles::board_canvas_colors();
+                let snapshot = self
+                    .pcb_snapshot_for(path, board)
+                    .with_zone_fills(&pcb_geom::zone_fills(board));
+                Ok((
+                    Some(board_scene(&snapshot, colors)),
+                    rgba(&colors.background),
+                ))
             }
             _ => Err(not_loaded()),
         }
