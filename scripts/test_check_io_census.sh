@@ -545,7 +545,8 @@ fn heading() { resolve(2); }'
 expect guessed_line_edit_passes 0 "$t" --no-growth HEAD
 # The documented limit (io-census.md, "Guessed tier", until #3484): guessed
 # calls are not watched, so x dropping `io_fn()` while a new y calls the
-# shared `resolve` passes under an equal helper total.
+# shared `resolve` passes under an equal helper total (w keeps `resolve` in
+# the base helpers.txt, so the gained-name check does not decide this case).
 t="$(tree guessed_swap_limit)"
 put "$t" "$LIB" 'mod theme;
 pub fn resolve(p: u32) { std::fs::read("a"); }
@@ -625,9 +626,8 @@ said closure_arg_path_edited 'src/lib.rs:3  file'
 t="$(pair_repo closure_arg_body_edited "$FS_MAP")"
 put "$t" "$LIB" "${FS_MAP/r + 1/r + 2}"
 expect closure_arg_body_edited 0 "$t" --no-growth HEAD
-# Only added lines are checked: a guessed call that git shows unchanged
-# while braces move around it passes (the reviewer's rule, so refactors stay
-# free).
+# Guessed calls are not watched: one moved to a new fn while braces move
+# around it passes.
 t="$(tree guessed_one_hunk_move)"
 put "$t" "$LIB" 'mod theme;
 pub fn resolve(p: u32) { std::fs::read("a"); }

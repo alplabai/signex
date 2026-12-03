@@ -93,7 +93,9 @@ text census cannot resolve which fn a shared name means. So the limit is
 documented, not patched: a change may add a guessed call while it removes
 another helper call in the same crate, and the total stays equal. #3484 closes
 it by giving each IO function a workspace-unique name, which empties the
-guessed tier; then every helper call is certain and watched. A
+guessed tier; then every helper call is certain and watched.
+
+A
 method call on any other receiver
 (`x.get()`, `.collect()`) is not counted: the receiver's type is not in the
 text, and counting every such call added about 15,000 lines that measure
