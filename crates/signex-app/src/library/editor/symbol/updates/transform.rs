@@ -23,6 +23,7 @@ pub(super) fn apply_symbol_transform(editor: &mut SymEditor, msg: SymbolEditorMs
                 editor.commit_history(snapshot);
                 mark_dirty(editor);
             }
+            editor.gui.active_bar_menu = None;
         }
         // Flip Selection (#2602): one undo step, none when nothing turned.
         SymbolEditorMsg::FlipSelected => {
@@ -39,6 +40,24 @@ pub(super) fn apply_symbol_transform(editor: &mut SymEditor, msg: SymbolEditorMs
                 editor.commit_history(snapshot);
                 mark_dirty(editor);
             }
+            editor.gui.active_bar_menu = None;
+        }
+        // Align and Distribute rows (#3482): one undo step, none when
+        // nothing moves, so a click on a row that does nothing keeps Redo.
+        SymbolEditorMsg::AlignSelected(op) => {
+            let snapshot = editor.snapshot();
+            let selected = editor.gui.selected.clone();
+            let view = editor.view();
+            if crate::library::editor::symbol::state::align_selected(
+                editor.primitive_mut(),
+                &selected,
+                view,
+                op,
+            ) {
+                editor.commit_history(snapshot);
+                mark_dirty(editor);
+            }
+            editor.gui.active_bar_menu = None;
         }
         SymbolEditorMsg::AlignSelectedToGrid => {
             // #426/#477 — mirrors the footprint editor's

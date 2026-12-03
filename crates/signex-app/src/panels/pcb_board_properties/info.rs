@@ -7,20 +7,20 @@
 //! the tiles. Reports sits in the section header; Run DRC is on the Health
 //! Check tab.
 
-use iced::widget::text::{Ellipsis, Wrapping};
+use iced::widget::text::Wrapping;
 use iced::widget::{Column, Row, Space, container, responsive, row};
-use iced::{Alignment, Background, Border, Element, Length, Size, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Size, Theme, Widget as _};
 use signex_i18n::{LocalNumber, Localized, MessageId, ids, t};
 use signex_types::coord::Unit;
 use signex_types::measure::{format_length_mm, mm_per};
 use signex_widgets::property_illustration::FieldId;
 use signex_widgets::{Label, button, text};
 
-use super::chrome::{Form, Head, Shown, is_open, mono, toggle_key};
+use super::chrome::{Form, Head, Shown, is_open, toggle_key};
 use super::drawing::{BOARD_HEIGHT, BOARD_WIDTH};
 use super::{ComponentSide, PanelMsg, PcbBoardMsg, PcbBoardSummary, SP};
-use crate::styles::tokens::resolve;
-use crate::styles::{HAIRLINE, TypeScale, dashed_frame, later_fold_outline};
+use crate::kit;
+use crate::styles::{TypeScale, dashed_frame, later_fold_outline};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 
@@ -29,28 +29,10 @@ const MORE_KEY: &str = "pcb_board_info_more";
 /// A tile narrower than this many captions loses its value: below it the
 /// grid takes two tiles a row instead of three.
 const TILE_MIN_EM: f32 = 7.5;
-/// A tile's corner radius and its vertical and horizontal padding, as the
-/// mockup's `.tile` (radius 8, padding 4 x 6).
-const TILE_RADIUS: f32 = 8.0;
-const TILE_PAD: (f32, f32) = (4.0, 6.0);
-/// Lines a tile's label may take: mockup `.tile .k.wrap` (Unrouted
-/// connections) wraps onto a second line.
-const TILE_LABEL_LINES: f32 = 2.0;
-/// iced's default relative line height; the mockup's wrapped label is 1.2.
-const TILE_LINE: f32 = 1.3;
 
-/// The height of every tile. The mockup's grid stretches a row's tiles to its
-/// tallest (`.tiles`, `.tile`: 1 px border, 4 px padding, a label of up to
-/// two lines, then the value); iced cannot stretch Fill-height tiles in a
-/// shrunk row, so each tile has the height of the two-line case, in whole
-/// pixels so that the bottom border, like the top one (`pixel_snap`), is one
-/// crisp row.
+/// The height of every tile: the kit's compact tile (the two-line label case).
 pub(super) fn tile_height() -> f32 {
-    (2.0 * (HAIRLINE + TILE_PAD.0)
-        + TILE_LABEL_LINES * TS.caption * TILE_LINE
-        + SP.xs
-        + TS.body * TILE_LINE)
-        .round()
+    kit::compact_height()
 }
 
 pub(super) fn section<'a>(
@@ -257,24 +239,9 @@ fn tile_grid<'a>(form: &Form<'a>, tiles: Vec<Tile<'a>>, width: f32) -> Element<'
     } else {
         2
     };
-    let mut grid = Column::new().spacing(gap).width(Length::Fill);
-    let mut tiles = tiles.into_iter().peekable();
-    while tiles.peek().is_some() {
-        // Every tile has `tile_height()`, so a row's tiles are one height.
-        let mut line: Row<Element<'a, PanelMsg>> = Row::new()
-            .spacing(gap)
-            .width(Length::Fill)
-            .height(Length::Shrink);
-        for slot in 0..columns {
-            line = match tiles.next() {
-                Some(tile) => line.push(stat_tile(form, tile)),
-                None if slot > 0 => line.push(Space::new().width(Length::FillPortion(1)).boxed()),
-                None => line,
-            };
-        }
-        grid = grid.push(line);
-    }
-    container(grid)
+    // Every tile has `tile_height()`, so a row's tiles are one height.
+    let cells = tiles.into_iter().map(|tile| stat_tile(form, tile)).collect();
+    container(kit::cell_grid(columns, gap, cells))
         .padding([SP.xs, SP.m])
         .width(Length::Fill)
         .boxed()
@@ -292,68 +259,26 @@ fn stat_tile<'a>(form: &Form<'a>, tile: Tile<'a>) -> Element<'a, PanelMsg> {
         tip,
         wraps,
     } = tile;
-    let tokens = form.tokens();
-    let r = resolve(tokens);
-    let hot = field.as_ref().is_some_and(|f| form.is_hot(f));
-    let value_ink = if warn {
-        crate::styles::ti(tokens.warning)
+    let tone = if warn {
+        kit::Tone::Warn
     } else if matches!(look, Look::Link(..)) {
-        r.accent_text
+        kit::Tone::Link
     } else {
-        form.ink()
+        kit::Tone::Plain
     };
-    let label = text(label)
-        .size(TS.caption)
-        .color(if hot { r.accent_text } else { r.ink4 })
-        .wrapping(if wraps {
-            Wrapping::Word
-        } else {
-            Wrapping::None
-        })
-        .ellipsis(Ellipsis::End);
-    let medium = iced::Font {
-        weight: iced::font::Weight::Medium,
-        ..mono()
-    };
-    let value = text(value)
-        .size(TS.body)
-        .font(medium)
-        .color(value_ink)
-        .wrapping(Wrapping::None)
-        .ellipsis(Ellipsis::End);
-    let body = Column::new()
-        .spacing(SP.xs)
-        .width(Length::Fill)
-        .push(label)
-        .push(value);
-    let edge = if hot {
-        crate::styles::ti(tokens.accent)
-    } else if warn {
-        iced::Color::TRANSPARENT
-    } else {
-        r.line_soft
-    };
-    let fill = if warn {
-        r.warn_soft
-    } else {
-        crate::styles::ti(tokens.panel_bg)
-    };
-    let framed = container(body)
-        .padding([TILE_PAD.0, TILE_PAD.1])
-        .width(Length::Fill)
-        .height(Length::Fixed(tile_height()))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                width: crate::styles::HAIRLINE,
-                color: edge,
-                radius: TILE_RADIUS.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+    let hot = field.as_ref().is_some_and(|f| form.is_hot(f));
+    let framed = kit::compact_tile(
+        form.tokens(),
+        kit::Compact {
+            label: label.into(),
+            value,
+            tone,
+            hot,
+            wraps,
+        },
+    );
     let (shown, tip) = match look {
-        Look::Plain => (framed.boxed(), tip),
+        Look::Plain => (framed, tip),
         Look::Link(msg, link_tip) => {
             let pressable = button(framed)
                 .padding(0)
@@ -367,11 +292,10 @@ fn stat_tile<'a>(form: &Form<'a>, tile: Tile<'a>) -> Element<'a, PanelMsg> {
         Some(tip) => form.tip(shown, tip),
         None => shown,
     };
-    let shown = match field {
+    match field {
         Some(field) => form.hover_zone(field, shown),
         None => shown,
-    };
-    crate::styles::pixel_snap(container(shown).width(Length::FillPortion(1)).boxed())
+    }
 }
 
 /// The fold under the tiles: Layers and Signal, the hidden nets, and the

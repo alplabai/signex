@@ -123,6 +123,7 @@ pub fn dropdown_overlay<'a>(
         editor.gui.selection_filter,
         editor.gui.tool,
         editor.gui.pin_type,
+        dropdowns::SelectionFacts::of(editor.primitive(), &editor.gui.selected, editor.view()),
         editor.path.clone(),
         theme_id,
         i18n,

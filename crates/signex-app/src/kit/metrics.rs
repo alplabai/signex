@@ -173,6 +173,15 @@ pub const EMPTY_TITLE_GAP: f32 = 4.0;
 /// `.empty .acts` gap between actions, and the margin above them.
 pub const EMPTY_ACTIONS_GAP: f32 = 6.0;
 
+/// `.tile` padding, top and bottom.
+pub const COMPACT_PAD_Y: f32 = 4.0;
+/// `.tile` padding, left and right.
+pub const COMPACT_PAD_X: f32 = 6.0;
+/// Lines a compact tile's label may take (`.tile .k.wrap`).
+pub const COMPACT_LABEL_LINES: f32 = 2.0;
+/// iced's default relative line height; the mockup's wrapped label is 1.2.
+pub const COMPACT_LINE: f32 = 1.3;
+
 /// `.st-sum` gap between tiles.
 pub const TILE_GRID_GAP: f32 = 8.0;
 

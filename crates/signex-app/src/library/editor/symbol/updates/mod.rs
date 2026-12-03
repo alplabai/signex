@@ -529,6 +529,7 @@ fn apply_edit(editor: &mut crate::app::SymbolDocument, msg: SymbolEditorMsg) {
         | SymbolEditorMsg::FlipSelected
         | SymbolEditorMsg::DeleteSelected
         | SymbolEditorMsg::AlignSelectedToGrid
+        | SymbolEditorMsg::AlignSelected(_)
         | SymbolEditorMsg::SetPinNumber { .. }
         | SymbolEditorMsg::SetPinName { .. } => apply_symbol_transform(editor, msg),
 
@@ -733,6 +734,8 @@ fn rotate_pivot_msg_to_state(
 mod curve_tool_tests;
 #[cfg(test)]
 mod move_flip_tests;
+#[cfg(test)]
+mod active_bar_rows_tests;
 #[cfg(test)]
 mod move_run_tests;
 #[cfg(test)]
