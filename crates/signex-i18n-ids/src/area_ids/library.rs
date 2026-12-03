@@ -608,7 +608,6 @@ define_ids! {
     LIBRARY_IMPORT_DIALOG_STDERR = "library-import-dialog-stderr";
     LIBRARY_IMPORT_DIALOG_PARTIAL = "library-import-dialog-partial";
     LIBRARY_IMPORT_DIALOG_UNREADABLE_HINT = "library-import-dialog-unreadable-hint";
-    LIBRARY_BROWSER_IMPORT = "library-browser-import";
     LIBRARY_MFR_LIFECYCLE_ACTIVE = "library-mfr-lifecycle-active";
     LIBRARY_MFR_LIFECYCLE_NRND = "library-mfr-lifecycle-nrnd";
     LIBRARY_MFR_LIFECYCLE_EOL = "library-mfr-lifecycle-eol";

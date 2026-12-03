@@ -258,6 +258,10 @@ impl Signex {
                 library_path,
                 table,
             } => self.handle_browser_delete_table(library_path, table),
+            LibraryMessage::BrowserTableMenuToggled {
+                library_path,
+                table,
+            } => self.handle_browser_table_menu_toggled(library_path, table),
             LibraryMessage::BrowserDismissDeleteError { library_path } => {
                 self.handle_browser_dismiss_delete_error(library_path)
             }

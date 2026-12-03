@@ -135,11 +135,17 @@ pub enum LibraryMessage {
     BrowserConfirmAddTable {
         library_path: PathBuf,
     },
-    /// Delete an empty table from the strip's per-tab `×` button.
+    /// Remove an empty table, from its sidebar row's right-click menu.
     /// Adapter refuses non-empty deletes with `Conflict`; the error
-    /// surfaces in `LibraryBrowserState.delete_error` so the strip
+    /// surfaces in `LibraryBrowserState.delete_error` so the sidebar
     /// can show "table is not empty" inline.
     BrowserDeleteTable {
+        library_path: PathBuf,
+        table: String,
+    },
+    /// A sidebar table row was right-clicked: open or close its menu
+    /// (Rename, Remove).
+    BrowserTableMenuToggled {
         library_path: PathBuf,
         table: String,
     },
@@ -157,8 +163,8 @@ pub enum LibraryMessage {
         library_path: PathBuf,
         result: Result<signex_library::CommitOutcome, String>,
     },
-    /// Sidebar `✎` rename button — flip the matching row into edit
-    /// mode (text input replaces label).
+    /// Rename, from a sidebar table row's right-click menu — flip the
+    /// matching row into edit mode (text input replaces label).
     BrowserBeginRenameTable {
         library_path: PathBuf,
         table: String,
