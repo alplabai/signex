@@ -1,8 +1,10 @@
-//! The Net Parameters section of a power port (#3482): the All / Parameters /
-//! Rules / Classes tabs, the Net Parameters directives on the port's net
-//! listed read-only with a Go to action each, and the Add menu that places a
-//! new one. The Parameters tab is the empty "No Parameters" card until a net
-//! carries a name/value parameter list.
+//! The Net Parameters section of a selected net (#3482): shown for a power
+//! port, a net label or a wire of the net. Its All / Parameters / Rules /
+//! Classes tabs list the net's name/value parameters (editable on this sheet,
+//! read-only from another), and the Net Parameters directives on the net
+//! (read-only, each with a Go to action). The Add menu adds a parameter or
+//! places a directive. Entries kept for a net that is not on the sheet are
+//! listed apart, see [`orphan_parameters_section`].
 
 use super::super::*;
 use super::net_params::empty_section_row;
@@ -10,7 +12,7 @@ use crate::panels::element_properties::format_value;
 use crate::styles::{Spacing, TypeScale};
 use iced::Widget;
 use signex_i18n::{MessageId, UserText, ids};
-use signex_types::schematic::{NetRules, SchematicSheet};
+use signex_types::schematic::{NetParameter, NetRules, SchematicSheet};
 
 /// The row inset as the float a padding pair takes.
 const PAD_X: f32 = PROPERTY_ROW_PAD_X as f32;
@@ -28,7 +30,7 @@ pub enum NetParamsTab {
     Classes,
 }
 
-/// One Net Parameters directive on the port's net.
+/// One Net Parameters directive on the net.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NetParametersRow {
     pub directive: uuid::Uuid,
@@ -37,43 +39,94 @@ pub struct NetParametersRow {
     pub rules: NetRules,
 }
 
-/// The selected power port's Net Parameters section; rebuilt with the
-/// selection and every edit, keeping the tab and the open Add menu while the
-/// same port stays selected.
+/// One name/value parameter of the net, as the project reads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParameterRowView {
+    pub name: String,
+    pub value: String,
+    /// The sheet holding it.
+    pub sheet: String,
+    /// The sheet whose value wins, when an earlier sheet gives the name.
+    pub overridden_by: Option<String>,
+    /// Whether this sheet holds it (so it can be edited here).
+    pub here: bool,
+}
+
+/// The selected net's Net Parameters section; rebuilt with the selection and
+/// every edit, keeping the tab, the open Add menu and a name being typed
+/// while the same object stays selected.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PortNetParams {
-    pub port: uuid::Uuid,
-    /// The net the port names.
+    /// The selected object: a power port, a net label or a wire.
+    pub owner: uuid::Uuid,
+    /// The net it names or lies on.
     pub net: String,
     pub tab: NetParamsTab,
     pub add_open: bool,
     /// The directives on that net on this sheet, in sheet order.
     pub directives: Vec<NetParametersRow>,
+    /// The parameters of the net over the project's sheets.
+    pub parameters: Vec<ParameterRowView>,
+    /// A parameter name being typed: the stored name and the text so far.
+    pub name_draft: Option<(String, String)>,
 }
 
-/// What happened in a power port's Net Parameters section, under
+/// Parameters kept for a net that is not on this sheet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OrphanNetParameters {
+    pub net: String,
+    pub rows: Vec<NetParameter>,
+}
+
+/// What happened in a net's Net Parameters section, under
 /// `PanelMsg::PortNetParams`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PortNetParamsMsg {
     TabPicked(NetParamsTab),
     AddMenuToggled,
-    /// The Net Parameters directive item of the Add menu, for this port.
+    /// The Net Parameters directive item of the Add menu, for this object.
     DirectiveAddChosen(uuid::Uuid),
+    /// The Parameter item of the Add menu.
+    ParameterAddChosen,
+    /// A parameter's value, as typed so far.
+    ParameterValueTyped { name: String, value: String },
+    /// A parameter's name, as typed so far (a draft until Enter).
+    ParameterNameTyped { name: String, text: String },
+    ParameterNameSubmitted { name: String },
+    ParameterRemoveClicked { net: String, name: String },
     /// Go to directive, for this directive.
     GoToDirectiveClicked(uuid::Uuid),
 }
 
+/// The net the selected object names or lies on, on `sheet`.
+pub fn net_of_object(sheet: &SchematicSheet, owner: uuid::Uuid) -> Option<String> {
+    if let Some(port) = sheet.symbols.iter().find(|s| s.uuid == owner) {
+        return port.is_power.then(|| port.value.clone());
+    }
+    if let Some(label) = sheet.labels.iter().find(|l| l.uuid == owner) {
+        return Some(label.text.clone());
+    }
+    sheet.wires.iter().find(|w| w.uuid == owner)?;
+    signex_net::build_netlist(sheet)
+        .nets
+        .into_iter()
+        .find(|net| net.wires.contains(&owner))
+        .map(|net| net.name)
+}
+
 impl PortNetParams {
-    /// The section of power port `port` on `sheet`; `None` for any other
-    /// object.
-    pub fn build(sheet: &SchematicSheet, port: uuid::Uuid) -> Option<Self> {
-        let symbol = sheet
-            .symbols
-            .iter()
-            .find(|s| s.uuid == port && s.is_power)?;
-        let net = symbol.value.clone();
-        let netlist = signex_net::build_netlist(sheet);
-        let directives = signex_net::net_parameters(sheet, &netlist)
+    /// The section of the object `owner` on `active` (file name `here`);
+    /// `None` for an object with no net. `sheets` are the project's
+    /// sheets root-most first, `active` among them.
+    pub fn build(
+        active: &SchematicSheet,
+        here: &str,
+        owner: uuid::Uuid,
+        sheets: &[(String, &SchematicSheet)],
+    ) -> Option<Self> {
+        let net = net_of_object(active, owner)?;
+        let netlist = signex_net::build_netlist(active);
+        let directives = signex_net::net_parameters(active, &netlist)
             .into_iter()
             .filter(|on| on.net_name == net)
             .map(|on| NetParametersRow {
@@ -83,14 +136,59 @@ impl PortNetParams {
                 rules: on.rules,
             })
             .collect();
+        let ordered: Vec<(&str, &SchematicSheet)> =
+            sheets.iter().map(|(name, s)| (name.as_str(), *s)).collect();
+        let source: Vec<(&str, &SchematicSheet)> = if ordered.iter().any(|(name, _)| *name == here)
+        {
+            ordered
+        } else {
+            std::iter::once((here, active)).chain(ordered).collect()
+        };
+        let parameters = signex_net::net_parameter_rows(&net, source)
+            .into_iter()
+            .map(|row| ParameterRowView {
+                here: row.sheet == here,
+                name: row.name,
+                value: row.value,
+                sheet: row.sheet,
+                overridden_by: row.overridden_by,
+            })
+            .collect();
         Some(Self {
-            port,
+            owner,
             net,
             tab: NetParamsTab::default(),
             add_open: false,
             directives,
+            parameters,
+            name_draft: None,
         })
     }
+
+    /// The text of the name box of parameter `name`: the draft while typed.
+    fn shown_name<'p>(&'p self, name: &'p str) -> &'p str {
+        match &self.name_draft {
+            Some((stored, text)) if stored == name => text,
+            _ => name,
+        }
+    }
+}
+
+/// The nets of `sheet` that hold parameters and are not on it.
+pub fn orphan_parameters(sheet: &SchematicSheet) -> Vec<OrphanNetParameters> {
+    if sheet.net_parameters.is_empty() {
+        return Vec::new();
+    }
+    let netlist = signex_net::build_netlist(sheet);
+    sheet
+        .net_parameters
+        .iter()
+        .filter(|(net, rows)| !rows.is_empty() && !netlist.nets.iter().any(|n| &n.name == *net))
+        .map(|(net, rows)| OrphanNetParameters {
+            net: net.clone(),
+            rows: rows.clone(),
+        })
+        .collect()
 }
 
 /// One read-only line of a listed directive: label, value, optional unit.
@@ -168,9 +266,12 @@ fn tabs<'a>(ctx: &PanelContext, current: NetParamsTab) -> Element<'a, PanelMsg> 
         (NetParamsTab::Rules, ids::PROPERTIES_TAB_RULES),
         (NetParamsTab::Classes, ids::PROPERTIES_TAB_CLASSES),
     ];
-    let options = options
-        .into_iter()
-        .map(|(tab, label)| (tab, signex_widgets::Label::from(signex_i18n::t!(i18n, label))));
+    let options = options.into_iter().map(|(tab, label)| {
+        (
+            tab,
+            signex_widgets::Label::from(signex_i18n::t!(i18n, label)),
+        )
+    });
     let style = crate::styles::tokens::resolve(&ctx.tokens)
         .segmented(TS.body)
         .fill_width(true);
@@ -243,6 +344,136 @@ fn directive_block<'a>(
     block.boxed()
 }
 
+fn input<'a>(
+    placeholder: signex_i18n::Localized,
+    value: &str,
+    on_input: impl Fn(String) -> PanelMsg + 'a,
+    on_submit: Option<PanelMsg>,
+) -> Element<'a, PanelMsg> {
+    let mut input = signex_widgets::text_input(placeholder, value.to_string())
+        .on_input(on_input)
+        .size(TS.body)
+        .padding(SP.s)
+        .style(crate::panels::form_look::refusable_input_style(None))
+        .width(Length::Fill);
+    if let Some(submit) = on_submit {
+        input = input.on_submit(submit);
+    }
+    input.boxed()
+}
+
+/// A parameter of this sheet: its name and value boxes and a Remove button.
+fn editable_parameter<'a>(
+    ctx: &PanelContext,
+    panel: &PortNetParams,
+    param: &ParameterRowView,
+) -> Element<'a, PanelMsg> {
+    let i18n = &ctx.i18n;
+    let name = param.name.clone();
+    let typed_name = name.clone();
+    let submitted_name = name.clone();
+    let typed_value = name.clone();
+    let remove = signex_widgets::button(
+        text(signex_i18n::t!(i18n, ids::PROPERTIES_NET_PARAMS_REMOVE)).size(TS.caption),
+    )
+    .padding([SP.xs, SP.s])
+    .on_press(PanelMsg::PortNetParams(
+        PortNetParamsMsg::ParameterRemoveClicked {
+            net: panel.net.clone(),
+            name: name.clone(),
+        },
+    ))
+    .style(crate::panels::form_look::ghost_button);
+    let name_box = input(
+        signex_i18n::t!(i18n, ids::PROPERTIES_NET_PARAMS_NAME_HINT),
+        panel.shown_name(&name),
+        move |text| {
+            PanelMsg::PortNetParams(PortNetParamsMsg::ParameterNameTyped {
+                name: typed_name.clone(),
+                text,
+            })
+        },
+        Some(PanelMsg::PortNetParams(
+            PortNetParamsMsg::ParameterNameSubmitted {
+                name: submitted_name,
+            },
+        )),
+    );
+    let value_box = input(
+        signex_i18n::t!(i18n, ids::PROPERTIES_NET_PARAMS_VALUE_HINT),
+        &param.value,
+        move |value| {
+            PanelMsg::PortNetParams(PortNetParamsMsg::ParameterValueTyped {
+                name: typed_value.clone(),
+                value,
+            })
+        },
+        None,
+    );
+    container(
+        row![
+            container(name_box).width(Length::FillPortion(2)),
+            container(value_box).width(Length::FillPortion(3)),
+            remove,
+        ]
+        .spacing(SP.s)
+        .align_y(iced::Alignment::Center),
+    )
+    .padding([SP.xs, PAD_X])
+    .width(Length::Fill)
+    .boxed()
+}
+
+/// A parameter another sheet holds, or one an earlier sheet overrides: name
+/// and value read-only, with where it comes from underneath.
+fn read_only_parameter<'a>(
+    ctx: &PanelContext,
+    param: &ParameterRowView,
+    muted: Color,
+) -> Element<'a, PanelMsg> {
+    let i18n = &ctx.i18n;
+    let note = match &param.overridden_by {
+        Some(winner) => signex_i18n::t!(
+            i18n,
+            ids::PROPERTIES_NET_PARAMS_OVERRIDDEN,
+            "sheet" => winner.as_str()
+        ),
+        None => signex_i18n::t!(
+            i18n,
+            ids::PROPERTIES_NET_PARAMS_FROM,
+            "sheet" => param.sheet.as_str()
+        ),
+    };
+    let top = row![
+        text(UserText::new(param.name.clone()))
+            .size(TS.body)
+            .color(muted),
+        Space::new().width(Length::Fill),
+        text(UserText::new(param.value.clone())).size(TS.body),
+    ]
+    .spacing(SP.xs)
+    .align_y(iced::Alignment::Center);
+    let mut cell: Column<Element<'a, PanelMsg>> = Column::new().push(top.boxed());
+    cell = cell.push(text(note).size(TS.caption).color(muted).boxed());
+    container(cell)
+        .padding([SP.xs, PAD_X])
+        .width(Length::Fill)
+        .boxed()
+}
+
+fn parameter_row<'a>(
+    ctx: &PanelContext,
+    panel: &PortNetParams,
+    param: &ParameterRowView,
+    muted: Color,
+) -> Element<'a, PanelMsg> {
+    if param.here && param.overridden_by.is_none() {
+        editable_parameter(ctx, panel, param)
+    } else {
+        read_only_parameter(ctx, param, muted)
+    }
+}
+
 /// The Add button, and under it the menu while it is open.
 fn add_bar<'a>(ctx: &PanelContext, panel: &PortNetParams) -> Element<'a, PanelMsg> {
     let i18n = &ctx.i18n;
@@ -259,42 +490,50 @@ fn add_bar<'a>(ctx: &PanelContext, panel: &PortNetParams) -> Element<'a, PanelMs
             .boxed(),
     );
     if panel.add_open {
-        let item = signex_widgets::button(
-            text(signex_i18n::t!(i18n, ids::PROPERTIES_NET_PARAMS_DIRECTIVE)).size(TS.body),
-        )
-        .padding([SP.s, SP.l])
-        .width(Length::Fill)
-        .on_press(PanelMsg::PortNetParams(
-            PortNetParamsMsg::DirectiveAddChosen(panel.port),
-        ))
-        .style(crate::panels::form_look::ghost_button);
-        bar = bar.push(
-            container(item)
+        let item = |label: MessageId, press: PortNetParamsMsg| {
+            let button = signex_widgets::button(
+                text(signex_i18n::t!(i18n, label)).size(TS.body),
+            )
+            .padding([SP.s, SP.l])
+            .width(Length::Fill)
+            .on_press(PanelMsg::PortNetParams(press))
+            .style(crate::panels::form_look::ghost_button);
+            container(button)
                 .padding([SP.xs, PAD_X])
                 .width(Length::Fill)
-                .boxed(),
-        );
+                .boxed()
+        };
+        bar = bar.push(item(
+            ids::PROPERTIES_NET_PARAMS_PARAMETER,
+            PortNetParamsMsg::ParameterAddChosen,
+        ));
+        bar = bar.push(item(
+            ids::PROPERTIES_NET_PARAMS_DIRECTIVE,
+            PortNetParamsMsg::DirectiveAddChosen(panel.owner),
+        ));
     }
     bar.boxed()
 }
 
-/// The body of the Net Parameters section of power port `port`.
+/// The body of the Net Parameters section of the selected object `owner`.
 pub fn port_net_params_body<'a>(
     ctx: &'a PanelContext,
-    port: uuid::Uuid,
+    owner: uuid::Uuid,
     muted: Color,
     border_c: Color,
 ) -> Column<Element<'a, PanelMsg>> {
     let fallback;
-    let panel = match ctx.port_net_params.as_deref().filter(|p| p.port == port) {
+    let panel = match ctx.port_net_params.as_deref().filter(|p| p.owner == owner) {
         Some(panel) => panel,
         None => {
             fallback = PortNetParams {
-                port,
+                owner,
                 net: String::new(),
                 tab: NetParamsTab::default(),
                 add_open: false,
                 directives: Vec::new(),
+                parameters: Vec::new(),
+                name_draft: None,
             };
             &fallback
         }
@@ -302,17 +541,21 @@ pub fn port_net_params_body<'a>(
     let mut body = Column::new()
         .width(Length::Fill)
         .push(tabs(ctx, panel.tab));
-    let blocks: Vec<Element<'a, PanelMsg>> = panel
-        .directives
-        .iter()
-        .filter_map(|row_data| {
+    let mut blocks: Vec<Element<'a, PanelMsg>> = Vec::new();
+    if matches!(panel.tab, NetParamsTab::All | NetParamsTab::Parameters) {
+        for param in &panel.parameters {
+            blocks.push(parameter_row(ctx, panel, param, muted));
+        }
+    }
+    if panel.tab != NetParamsTab::Parameters {
+        for row_data in &panel.directives {
             let lines = lines_for(panel.tab, row_data);
             // Rules and Classes list only the directives that set one.
-            let listed = panel.tab == NetParamsTab::All || !lines.is_empty();
-            let listed = listed && panel.tab != NetParamsTab::Parameters;
-            listed.then(|| directive_block(ctx, row_data, lines, muted))
-        })
-        .collect();
+            if panel.tab == NetParamsTab::All || !lines.is_empty() {
+                blocks.push(directive_block(ctx, row_data, lines, muted));
+            }
+        }
+    }
     if blocks.is_empty() {
         body = body.push(empty_section_row(
             signex_i18n::t!(&ctx.i18n, ids::PROPERTIES_NET_NO_PARAMETERS),
@@ -324,4 +567,101 @@ pub fn port_net_params_body<'a>(
         body = body.push(block);
     }
     body.push(add_bar(ctx, panel))
+}
+
+/// The collapsible Net Parameters section of the selected object `owner`.
+pub fn net_params_section<'a>(
+    ctx: &'a PanelContext,
+    owner: uuid::Uuid,
+    muted: Color,
+    border_c: Color,
+) -> Element<'a, PanelMsg> {
+    ctx.collapsible(
+        "sel_net_params",
+        ids::PROPERTIES_SECTION_NET_PARAMS,
+        &ctx.collapsed_sections,
+        move || port_net_params_body(ctx, owner, muted, border_c),
+    )
+    .boxed()
+}
+
+/// [`net_params_section`] for a net label or wire: only when the object has
+/// a net.
+pub fn net_params_section_for_net<'a>(
+    ctx: &'a PanelContext,
+    owner: uuid::Uuid,
+    muted: Color,
+    border_c: Color,
+) -> Option<Element<'a, PanelMsg>> {
+    ctx.port_net_params.as_deref().filter(|p| p.owner == owner)?;
+    Some(net_params_section(ctx, owner, muted, border_c))
+}
+
+/// The parameters kept for nets that are not on this sheet, each with its
+/// Remove button and an orphan hint; empty when there are none.
+pub fn orphan_parameters_section<'a>(
+    ctx: &'a PanelContext,
+    muted: Color,
+) -> Option<Element<'a, PanelMsg>> {
+    if ctx.orphan_net_parameters.is_empty() {
+        return None;
+    }
+    let i18n = &ctx.i18n;
+    Some(
+        ctx.collapsible(
+            "sel_orphan_net_params",
+            ids::PROPERTIES_NET_PARAMS_ORPHANS,
+            &ctx.collapsed_sections,
+            move || {
+                let mut col = Column::new().width(Length::Fill);
+                for orphan in &ctx.orphan_net_parameters {
+                    let head = text(UserText::new(orphan.net.clone())).size(TS.body);
+                    let hint = text(signex_i18n::t!(i18n, ids::PROPERTIES_NET_PARAMS_ORPHAN))
+                        .size(TS.caption)
+                        .color(muted);
+                    let title: Column<Element<'a, PanelMsg>> =
+                        Column::new().push(head.boxed()).push(hint.boxed());
+                    col = col.push(
+                        container(title)
+                            .padding([SP.xs, PAD_X])
+                            .width(Length::Fill)
+                            .boxed(),
+                    );
+                    for param in &orphan.rows {
+                        let remove = signex_widgets::button(
+                            text(signex_i18n::t!(i18n, ids::PROPERTIES_NET_PARAMS_REMOVE))
+                                .size(TS.caption),
+                        )
+                        .padding([SP.xs, SP.s])
+                        .on_press(PanelMsg::PortNetParams(
+                            PortNetParamsMsg::ParameterRemoveClicked {
+                                net: orphan.net.clone(),
+                                name: param.name.clone(),
+                            },
+                        ))
+                        .style(crate::panels::form_look::ghost_button);
+                        col = col.push(
+                            container(
+                                row![
+                                    text(UserText::new(param.name.clone()))
+                                        .size(TS.body)
+                                        .color(muted),
+                                    Space::new().width(Length::Fill),
+                                    text(UserText::new(param.value.clone())).size(TS.body),
+                                    remove,
+                                ]
+                                .spacing(SP.s)
+                                .align_y(iced::Alignment::Center),
+                            )
+                            .padding([SP.xs, PAD_X])
+                            .width(Length::Fill)
+                            .boxed(),
+                        );
+                    }
+                }
+                col
+            },
+        )
+        .boxed(),
+    )
 }

@@ -186,6 +186,24 @@ properties-net-params-directive = Net Parameters directive
 properties-net-params-go-to = Go to directive
 # Messages line when the Add menu finds no wire of the net on this sheet.
 properties-net-params-no-wire = The net has no wire on this sheet to carry a Net Parameters directive. Nothing was placed.
+# Add menu item and button of the Parameters list of a net.
+properties-net-params-parameter = Parameter
+properties-net-params-remove = Remove
+# Placeholders of the name and value boxes of a net parameter.
+properties-net-params-name-hint = Name
+properties-net-params-value-hint = Value
+# Under a parameter a sheet nearer the root gives the same name; $sheet is that sheet.
+properties-net-params-overridden = overridden by { $sheet }
+# Under a parameter that another sheet holds; $sheet is that sheet.
+properties-net-params-from = from { $sheet }
+# Under a parameter kept for a net that is not on this sheet.
+properties-net-params-orphan = orphan (net not on this sheet)
+# Title of the section listing those parameters.
+properties-net-params-orphans = Unused net parameters
+# Messages line; $net, $name, $sheet and $winner are names.
+properties-net-params-conflict = Net { $net }: parameter { $name } on { $sheet } is overridden by { $winner }.
+# Messages line when the engine refuses a parameter edit; $why is the reason.
+properties-net-params-refused = The net parameter was not changed: { $why }
 
 ## Wire style and colours
 
