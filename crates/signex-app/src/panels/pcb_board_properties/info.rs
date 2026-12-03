@@ -241,7 +241,8 @@ fn tile_grid<'a>(form: &Form<'a>, tiles: Vec<Tile<'a>>, width: f32) -> Element<'
     let mut grid = Column::new().spacing(gap).width(Length::Fill);
     let mut tiles = tiles.into_iter().peekable();
     while tiles.peek().is_some() {
-        // Tiles of a row take the height of the tallest (a wrapped label).
+        // A row shrinks to its tallest tile; a Fill-height tile in a shrunk
+        // row has nothing to measure against and collapses to zero.
         let mut line: Row<Element<'a, PanelMsg>> = Row::new()
             .spacing(gap)
             .width(Length::Fill)
@@ -322,7 +323,6 @@ fn stat_tile<'a>(form: &Form<'a>, tile: Tile<'a>) -> Element<'a, PanelMsg> {
     let framed = container(body)
         .padding([TILE_PAD.0, TILE_PAD.1])
         .width(Length::Fill)
-        .height(Length::Fill)
         .style(move |_: &Theme| container::Style {
             background: Some(Background::Color(fill)),
             border: Border {
@@ -339,7 +339,6 @@ fn stat_tile<'a>(form: &Form<'a>, tile: Tile<'a>) -> Element<'a, PanelMsg> {
             let pressable = button(framed)
                 .padding(0)
                 .width(Length::Fill)
-                .height(Length::Fill)
                 .on_press(msg)
                 .style(|_: &Theme, _| button::Style::default());
             (pressable.boxed(), tip.or(Some(link_tip)))
@@ -355,7 +354,6 @@ fn stat_tile<'a>(form: &Form<'a>, tile: Tile<'a>) -> Element<'a, PanelMsg> {
     };
     container(shown)
         .width(Length::FillPortion(1))
-        .height(Length::Fill)
         .boxed()
 }
 

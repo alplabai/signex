@@ -93,7 +93,8 @@ pub(crate) fn section_header_in<'a>(
                 .wrapping(Wrapping::None)
                 .boxed(),
         );
-    let toggle = button(label)
+    // A button does not centre its content; the row is 26px, the label is not.
+    let toggle = button(container(label).center_y(Length::Fill))
         .padding(0)
         .width(Length::Fill)
         .height(Length::Fill)

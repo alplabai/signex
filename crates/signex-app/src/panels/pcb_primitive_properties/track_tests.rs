@@ -228,7 +228,7 @@ fn the_gap_between_two_sections_is_the_mockup_gap() {
         let mut s = Section::new(look, title).collapsible(key, false, None);
         s.push_row(
             signex_widgets::text(signex_widgets::raw(row))
-                .size(12.0)
+                .size(crate::styles::TypeScale::DEFAULT.body)
                 .boxed(),
         );
         s.finish()
