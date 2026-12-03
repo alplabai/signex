@@ -29,7 +29,10 @@ impl Engine {
     /// The nets as they stand before `cmd`, when a net holds parameters and
     /// `cmd` can rename or join nets, so [`Self::carry_net_parameters`] can
     /// follow them. A sheet with no parameter pays nothing.
-    pub(crate) fn net_members_before(&self, cmd: &Command) -> Option<Vec<signex_net::NetParamMembers>> {
+    pub(crate) fn net_members_before(
+        &self,
+        cmd: &Command,
+    ) -> Option<Vec<signex_net::NetParamMembers>> {
         let own = matches!(
             cmd,
             Command::AddNetParameter { .. }

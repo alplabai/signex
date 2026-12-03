@@ -327,6 +327,9 @@ mod tests {
         let fragment = repeated.fragment();
         assert_eq!(fragment.labels.len(), 3, "the label is repeated");
         assert_eq!(fragment.net_parameters.len(), 1);
-        assert_eq!(fragment.net_parameters["VCC"], list, "the list is not tripled");
+        assert_eq!(
+            fragment.net_parameters["VCC"], list,
+            "the list is not tripled"
+        );
     }
 }
