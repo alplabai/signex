@@ -77,13 +77,7 @@ fn placement_paused_banner<'a>(
         weight: iced::font::Weight::Semibold,
         ..crate::fonts::iced_font_for_family(crate::fonts::DEFAULT_UI_FONT)
     };
-    let glyph = iced::widget::svg(PAUSE_GLYPH.clone())
-        .width(Length::Fixed(TS.title))
-        .height(Length::Fixed(TS.title))
-        .style(move |_: &iced::Theme, _| iced::widget::svg::Style {
-            color: Some(ink3),
-            ..Default::default()
-        });
+    let glyph = crate::styles::tinted_glyph(PAUSE_GLYPH.clone(), TS.title, ink3);
     let line = row![
         glyph,
         signex_widgets::text(signex_i18n::t!(

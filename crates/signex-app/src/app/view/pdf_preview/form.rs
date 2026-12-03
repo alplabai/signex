@@ -42,11 +42,9 @@ pub(super) struct Look {
     pub accent: Color,
     pub on_accent: Color,
     pub info: Color,
-    pub info_soft: Color,
     pub panel: Color,
     pub sunken: Color,
     pub segment: SegmentedStyle,
-    pub line_soft: Color,
     pub line_strong: Color,
 }
 
@@ -62,11 +60,9 @@ impl Look {
             accent: crate::styles::ti(tokens.accent),
             on_accent: crate::styles::tokens::on_accent(tokens),
             info: r.info,
-            info_soft: r.info_soft,
             panel: crate::styles::ti(tokens.panel_bg),
             sunken: r.sunken,
             segment: r.segmented(TS.body),
-            line_soft: r.line_soft,
             line_strong: r.line_strong,
         }
     }
@@ -75,20 +71,6 @@ impl Look {
     pub(super) fn segmented(&self) -> SegmentedStyle {
         self.segment.fill_width(true)
     }
-}
-
-/// A one-line rule in `colour`, the hairline between dialog regions.
-pub(super) fn rule<'a>(colour: Color, vertical: bool) -> Element<'a, Message> {
-    let line = if vertical {
-        container(Space::new()).width(1).height(Length::Fill)
-    } else {
-        container(Space::new()).width(Length::Fill).height(1)
-    };
-    line.style(move |_: &iced::Theme| container::Style {
-        background: Some(colour.into()),
-        ..container::Style::default()
-    })
-    .boxed()
 }
 
 /// A settings row: the muted label in its column, the control filling the
@@ -223,9 +205,12 @@ fn is_new(section: PdfSection) -> bool {
 }
 
 /// The NEW pill: the catalog word in capitals on the soft info fill.
-fn new_pill<'a>(i18n: &signex_i18n::I18n, look: &Look) -> Element<'a, Message> {
+fn new_pill<'a>(
+    i18n: &signex_i18n::I18n,
+    look: &Look,
+    tokens: &signex_types::theme::ThemeTokens,
+) -> Element<'a, Message> {
     let word = i18n.upper_for_display(&i18n.message_plain(signex_i18n::ids::PDF_SECTION_NEW, &[]));
-    let fill = look.info_soft;
     container(
         text(signex_i18n::UserText::new(word))
             .size(TS.badge)
@@ -235,15 +220,8 @@ fn new_pill<'a>(i18n: &signex_i18n::I18n, look: &Look) -> Element<'a, Message> {
                 ..signex_widgets::ui_font::regular()
             }),
     )
-    .padding([0.0, SP.s])
-    .style(move |_: &iced::Theme| container::Style {
-        background: Some(fill.into()),
-        border: iced::Border {
-            radius: crate::styles::Radii::GRAPHITE.pill.into(),
-            ..iced::Border::default()
-        },
-        ..container::Style::default()
-    })
+    .padding(crate::kit::inset::horizontal(SP.s))
+    .style(crate::styles::pill(tokens, crate::styles::PillTone::Info))
     .boxed()
 }
 
@@ -425,7 +403,9 @@ impl Signex {
         let mut col: iced::widget::Column<Element<'a, Message>> = column![].width(Length::Fill);
         if section != PdfSection::Sheets {
             col = col.push(
-                container(rule(look.line_soft, false))
+                container(crate::kit::divider::horizontal(
+                    &self.document_view.panel_ctx.tokens,
+                ))
                     .padding(iced::Padding {
                         top: SP.s,
                         ..iced::Padding::ZERO
@@ -477,7 +457,7 @@ impl Signex {
         .align_y(iced::Alignment::Center);
         if is_new {
             line = line
-                .push(new_pill(i18n, &look))
+                .push(new_pill(i18n, &look, &self.document_view.panel_ctx.tokens))
                 .push(Space::new().width(Length::Fill).boxed());
         }
         if let Some(summary) = summary {
@@ -486,11 +466,11 @@ impl Signex {
         signex_widgets::button(
             container(line)
                 .height(SECTION_H)
-                .padding([0.0, SP.s])
+                .padding(crate::kit::inset::horizontal(SP.s))
                 .align_y(iced::alignment::Vertical::Center)
                 .width(Length::Fill),
         )
-        .padding(0)
+        .padding(iced::Padding::ZERO)
         .width(Length::Fill)
         .on_press(Message::PrintPreview(PrintPreviewMsg::SectionToggled(
             section,
