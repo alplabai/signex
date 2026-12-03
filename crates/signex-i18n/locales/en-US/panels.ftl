@@ -1549,7 +1549,8 @@ panels-pcb-classes-summary =
         [one] { $count } class
        *[other] { $count } classes
     }
-panels-pcb-classes-first-wins = The first matching class wins; reorder to change it.# A class's track width and clearance in mm, already formatted.
+panels-pcb-classes-first-wins = The first matching class wins; reorder to change it.
+# A class's track width and clearance in mm, already formatted.
 panels-pcb-classes-rule-summary = { $width } / { $clearance }
 # The rules, then the via diameter and drill in mm, already formatted.
 panels-pcb-classes-via-summary = { $rules } · via { $diameter }/{ $drill }

@@ -973,12 +973,15 @@ mod value_cell_tests {
     #[test]
     fn used_by_folds_many_pads_into_a_count() {
         let i18n = I18n::en_us();
+        // Fluent wraps each argument in direction marks; the screen draws them
+        // as nothing, so the words compare without them.
+        let plain = |text: Localized| text.into_string().replace(['\u{2068}', '\u{2069}'], "");
         let many: Vec<ParameterUse> = (1..=8).map(|n| pad(&n.to_string())).collect();
-        assert_eq!(used_by_summary(&many, &i18n).into_string(), "8 pads");
-        assert!(used_by_text(&many, &i18n).into_string().contains("pad 1"));
+        assert_eq!(plain(used_by_summary(&many, &i18n)), "8 pads");
+        assert!(plain(used_by_text(&many, &i18n)).contains("pad 1"));
         let one = [pad("3")];
-        assert_eq!(used_by_summary(&one, &i18n).into_string(), "pad 3");
-        assert_eq!(used_by_summary(&[], &i18n).into_string(), "none");
+        assert_eq!(plain(used_by_summary(&one, &i18n)), "pad 3");
+        assert_eq!(plain(used_by_summary(&[], &i18n)), "none");
     }
 
     /// Mockup rows 189 and 131: Close is a text link in the header's right

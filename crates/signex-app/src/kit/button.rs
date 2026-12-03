@@ -65,16 +65,19 @@ pub fn primary(tokens: &ThemeTokens) -> impl Fn(&Theme, button::Status) -> butto
     let black = |a: f32| composite_over(Color { a, ..Color::BLACK }, base);
     let (hover, pressed) = (black(0.08), black(0.16));
     let paper = ti(tokens.panel_bg);
-    let faded = |c: Color| {
-        composite_over(
-            Color {
-                a: PRIMARY_DISABLED_ALPHA,
-                ..c
-            },
-            paper,
-        )
+    // The ink keeps its alpha so it dims against the faded fill; flattening it
+    // over the paper would leave a white ink white on the light theme.
+    let disabled = composite_over(
+        Color {
+            a: PRIMARY_DISABLED_ALPHA,
+            ..base
+        },
+        paper,
+    );
+    let disabled_ink = Color {
+        a: PRIMARY_DISABLED_ALPHA,
+        ..ink
     };
-    let (disabled, disabled_ink) = (faded(base), faded(ink));
     move |_: &Theme, status: button::Status| button::Style {
         background: fill(match status {
             button::Status::Hovered => hover,

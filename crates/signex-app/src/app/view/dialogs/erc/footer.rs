@@ -11,7 +11,7 @@ use signex_widgets::{button, text, tooltip};
 use crate::app::document::UndoTarget;
 use crate::app::{ErcMsg, Message, Signex};
 use crate::kit::{FooterAction, FooterKind};
-use crate::styles::{ChromeMetrics, card, floating_shadow, hover_row, outline_button, ti};
+use crate::styles::{card, floating_shadow, hover_row, outline_button, ti};
 
 const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
 const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
@@ -35,7 +35,7 @@ fn icon_button<'a>(
     } else {
         crate::styles::tokens::resolve(theme_tokens).ink4
     };
-    let side = ChromeMetrics::DEFAULT.button;
+    let side = crate::kit::metrics::BUTTON_HEIGHT;
     let glyph = svg(handle)
         .width(side * ICON_IN_BUTTON)
         .height(side * ICON_IN_BUTTON)
@@ -91,7 +91,7 @@ impl Signex {
             .align_y(Alignment::Center);
         button(container(face).center_y(Length::Fill))
             .padding([0.0, SP.l])
-            .height(ChromeMetrics::DEFAULT.button)
+            .height(crate::kit::metrics::BUTTON_HEIGHT)
             .on_press_maybe(enabled.then(|| erc(ErcMsg::ProfileMenuToggled)))
             .style(outline_button(theme_tokens))
             .boxed()

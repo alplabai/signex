@@ -221,8 +221,15 @@ mod tests {
             assert!(left.is_empty(), "{id:?}");
             let names: Vec<_> = right.iter().map(|a| a.label.as_str().to_owned()).collect();
             assert_eq!(names, ["Cancel", "Reset"], "{id:?}");
+            // The kit's danger button (mockup `.btn.danger`): the field fill at
+            // rest with a faint error edge, soft red only on hover.
             let at = look(&t, FooterKind::DangerPrimary)(&Theme::Dark, Status::Active);
-            assert_eq!(at.background, Some(Background::Color(r.err_soft)), "{id:?}");
+            assert_eq!(at.background, Some(Background::Color(r.field)), "{id:?}");
+            assert_eq!(
+                at.border.color.a,
+                super::kit_button::DANGER_EDGE_ALPHA,
+                "{id:?}"
+            );
         }
     }
 
@@ -324,12 +331,13 @@ mod tests {
                 fill(r.primary),
                 "{id:?}"
             );
+            assert_eq!(at(FooterKind::Danger).background, fill(r.field), "{id:?}");
             assert_eq!(
-                at(FooterKind::Danger).background,
-                fill(r.err_soft),
+                at(FooterKind::Danger).border.color.a,
+                super::kit_button::DANGER_EDGE_ALPHA,
                 "{id:?}"
             );
-            assert_eq!(at(FooterKind::Danger).text_color, ti(t.error), "{id:?}");
+            assert_eq!(at(FooterKind::Danger).text_color, ti(t.text), "{id:?}");
             assert_eq!(at(FooterKind::Cancel).background, fill(r.field), "{id:?}");
             assert_eq!(
                 at(FooterKind::Secondary).background,

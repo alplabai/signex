@@ -288,7 +288,11 @@ mod tests {
             );
             let button_h = crate::kit::metrics::BUTTON_SMALL_HEIGHT;
             for label in [reset, add] {
-                assert!(label.bounds.height < button_h, "{id:?}: {label:?}");
+                // The label fills its button, so its height is the button's.
+                assert!(
+                    (label.bounds.height - button_h).abs() < 0.5,
+                    "{id:?}: {label:?}"
+                );
                 // Centred in the 26 px band, so a 22 px button fits in it.
                 let mid = SP.m + tall / 2.0;
                 assert!(

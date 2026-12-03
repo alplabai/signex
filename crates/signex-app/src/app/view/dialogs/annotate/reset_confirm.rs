@@ -299,7 +299,10 @@ mod tests {
             let beside = pixel(&pixels, label.x - SP.s, label.center_y());
             let band = crate::styles::ti(app.document_view.panel_ctx.tokens.toolbar_bg);
             assert!(!near(beside, band, 2), "{id:?}: {beside:?} is the band");
-            assert!(beside[0] > beside[2], "{id:?}: {beside:?} is not red");
+            // The kit's danger button rests on the field fill with a faint
+            // error edge (mockup `.btn.danger`), so its fill is the field's.
+            let field = crate::styles::tokens::resolve(&app.document_view.panel_ctx.tokens).field;
+            assert!(near(beside, field, 2), "{id:?}: {beside:?} is not the danger fill");
         }
     }
 

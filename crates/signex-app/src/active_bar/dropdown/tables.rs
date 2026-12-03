@@ -8,7 +8,7 @@ use signex_widgets::active_bar_dropdown::DropdownEntry;
 use crate::active_bar::{ActiveBarAction, ActiveBarMsg};
 use crate::icons as ic;
 
-use super::dd_item;
+use super::{bound_alias, dd_item};
 
 /// One row inside a uniform per-menu entry table — theme- and
 /// context-free, unlike `DropdownEntry`/`DropdownItem`, so the table
@@ -557,16 +557,6 @@ impl PowerRow {
             }
             other => other,
         }
-    }
-}
-
-/// The placement command a profile binds for an action whose own command id
-/// carries no key: the Wire and Bus rows run `place_wire` / `place_bus`.
-fn bound_alias(action: &ActiveBarAction) -> Option<&'static str> {
-    match action {
-        ActiveBarAction::DrawWire => Some("place_wire"),
-        ActiveBarAction::DrawBus => Some("place_bus"),
-        _ => None,
     }
 }
 

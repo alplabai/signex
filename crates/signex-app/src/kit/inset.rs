@@ -53,9 +53,12 @@ mod tests {
     #[test]
     fn the_insets_follow_the_mockup() {
         let p = panel();
-        assert_eq!((p.left, p.right), (8.7, 8.7));
+        // The steps are the mockup's 8.7 and 17.5 px scaled to the default
+        // base (8.727 and 17.45), so they compare within a tenth.
+        assert!((p.left - 8.7).abs() < 0.1 && (p.right - 8.7).abs() < 0.1);
         assert_eq!((p.top, p.bottom), (6.0, 6.0));
         assert_eq!(panel_sides().top, 0.0);
-        assert_eq!(dialog(), Padding::new(17.5));
+        assert!((dialog().left - 17.5).abs() < 0.1);
+        assert_eq!(dialog(), Padding::new(SP.xl));
     }
 }

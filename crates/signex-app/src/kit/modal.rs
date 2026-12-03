@@ -381,6 +381,24 @@ mod tests {
         }
     }
 
+    /// `el` drawn over a white window, so a dark scrim shows on either theme
+    /// (the probe's own clear colour is black, which a scrim cannot darken).
+    fn over_white(el: Element<'_, Msg>) -> Element<'_, Msg> {
+        let white = container(Space::new())
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(|_: &Theme| container::Style {
+                background: Some(Background::Color(iced::Color::WHITE)),
+                ..container::Style::default()
+            });
+        Stack::<Element<'_, Msg>>::new()
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .push(white.boxed())
+            .push(el)
+            .boxed()
+    }
+
     /// Only a modal dims: the modal's pixels differ from the card alone at
     /// the window corner, where the backdrop is.
     #[test]
@@ -388,9 +406,12 @@ mod tests {
         let at = |pixels: &[u8]| pixels[..4].to_vec();
         for id in THEMES {
             let t = theme_tokens(id);
-            let dimmed = draw_pixels(modal(&t, spec(ModalSize::Small), body(false), None), WINDOW);
+            let dimmed = draw_pixels(
+                over_white(modal(&t, spec(ModalSize::Small), body(false), None)),
+                WINDOW,
+            );
             let bare = draw_pixels(
-                modal_card(&t, spec(ModalSize::Small), body(false), None),
+                over_white(modal_card(&t, spec(ModalSize::Small), body(false), None)),
                 WINDOW,
             );
             assert_ne!(at(&dimmed), at(&bare), "{id:?}");

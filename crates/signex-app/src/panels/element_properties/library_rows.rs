@@ -518,9 +518,10 @@ mod tests {
                 change.x >= 0.0 && change.x + change.width <= 300.0,
                 "{id:?}"
             );
+            // The text fills its button, so its height is the small button's.
             assert!(
-                datasheet.height < 16.0,
-                "{id:?}: caption size {datasheet:?}"
+                (datasheet.height - crate::kit::metrics::BUTTON_SMALL_HEIGHT).abs() < 0.5,
+                "{id:?}: small button {datasheet:?}"
             );
         }
     }

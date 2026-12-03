@@ -49,6 +49,8 @@ const UNIT_SEG_W: f32 = 180.0;
 const SWATCH: f32 = 12.0;
 /// Gap between the field's left edge and the swatch inside it.
 const SWATCH_INSET: f32 = SP.s;
+/// Where the preset's name starts inside the field: after the swatch and a gap.
+const VALUE_LEFT: f32 = SWATCH_INSET + SWATCH + SP.s;
 
 /// The display units, in the segmented control's order: the schematic's set
 /// (#3476), these are the symbol sheets' options.
@@ -189,7 +191,7 @@ fn sheet_color<'a>(
             top: SP.xs,
             right: SP.s,
             bottom: SP.xs,
-            left: SWATCH_INSET + SWATCH + SP.s,
+            left: VALUE_LEFT,
         })
         .width(Length::Fill);
     // The swatch sits inside the field, before the value (mockup row 132).
@@ -419,15 +421,19 @@ mod tests {
             let tokens = signex_types::theme::theme_tokens(id);
             let field = sheet_color(SheetColor::White, &i18n, &tokens);
             let texts = crate::layout_probe::lay_out_texts(field, iced::Size::new(300.0, 60.0));
-            let value = crate::layout_probe::find(&texts, &label).bounds;
+            // A dropdown reports its whole field as its text's bounds; the
+            // name is drawn VALUE_LEFT inside it.
+            let field = crate::layout_probe::find(&texts, &label).bounds;
             assert!(
-                value.x >= SWATCH_INSET + SWATCH,
-                "{id:?}: the name starts after the swatch: {value:?}"
+                (field.width - 300.0).abs() < 0.5,
+                "{id:?}: the field takes the whole width: {field:?}"
             );
+            let start = field.x + VALUE_LEFT;
             assert!(
-                value.x < 60.0,
-                "{id:?}: and near the field's left: {value:?}"
+                start >= field.x + SWATCH_INSET + SWATCH,
+                "{id:?}: the name starts after the swatch: {start}"
             );
+            assert!(start < 60.0, "{id:?}: and near the field's left: {start}");
         }
     }
 }

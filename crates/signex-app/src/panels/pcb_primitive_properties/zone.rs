@@ -754,7 +754,13 @@ mod tests {
                 find(&texts, "Unfill").bounds,
             );
             assert!(repour.x < shelve.x && shelve.x < unfill.x, "{id:?}");
-            assert!((repour.y - shelve.y).abs() < 0.5 && (shelve.y - unfill.y).abs() < 0.5);
+            // A button's text fills its height, but the one led by a glyph sits
+            // in a row at its own height; one line means the same centre.
+            assert!(
+                (repour.center_y() - shelve.center_y()).abs() < 0.5
+                    && (shelve.center_y() - unfill.center_y()).abs() < 0.5,
+                "{id:?}: {repour:?} {shelve:?} {unfill:?}"
+            );
             let size = crate::layout_probe::root_size(
                 card_actions(look, &f),
                 iced::Size::new(400.0, 200.0),

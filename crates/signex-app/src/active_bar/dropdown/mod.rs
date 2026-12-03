@@ -78,6 +78,17 @@ struct MenuState<'s> {
     nc: bool,
 }
 
+/// The placement command a profile binds for an action whose own command id
+/// carries no key: the Wire and Bus rows run `place_wire` / `place_bus`.
+/// Kept above `dd_item`: the label-scan test reads the source after each row call.
+fn bound_alias(action: &ActiveBarAction) -> Option<&'static str> {
+    match action {
+        ActiveBarAction::DrawWire => Some("place_wire"),
+        ActiveBarAction::DrawBus => Some("place_bus"),
+        _ => None,
+    }
+}
+
 /// One icon + label dropdown row. Disabled rows drop their `on_press`
 /// (the widget greys the row and ignores clicks).
 fn dd_item(

@@ -476,6 +476,22 @@ mod tests {
         )
     }
 
+    /// `el` drawn on the theme's paper. The probe clears to black, which hides
+    /// a rule drawn as a translucent ink on the light theme.
+    fn drawn_on_paper(el: Element<'_, PrefMsg>, t: &ThemeTokens) -> Vec<u8> {
+        let ground = container(Space::new())
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(styles::panel_content(t));
+        let stack: Element<'_, PrefMsg> = iced::widget::Stack::<Element<'_, PrefMsg>>::new()
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .push(ground.boxed())
+            .push(el)
+            .boxed();
+        draw_pixels(stack, WINDOW)
+    }
+
     /// The pixel at (`x`, `y`) of a window-sized RGBA capture.
     fn pixel(pixels: &[u8], x: usize, y: usize) -> [u8; 4] {
         let i = (y * WINDOW.width as usize + x) * 4;
@@ -497,7 +513,7 @@ mod tests {
                 (height - (2.0 * ROW_PAD_Y + text_h)).abs() < 1.5,
                 "{id:?}: {height} is more than the padding around the label"
             );
-            let pixels = draw_pixels(row_of(&i18n, &t, None), WINDOW);
+            let pixels = drawn_on_paper(row_of(&i18n, &t, None), &t);
             let x = 700;
             let blank = pixel(&pixels, x, 5);
             assert_ne!(pixel(&pixels, x, 0), blank, "{id:?}: no rule above the row");
@@ -524,7 +540,7 @@ mod tests {
 
             let with_help: Element<'_, PrefMsg> =
                 column![header(&t), Space::new().height(20).boxed()].boxed();
-            let pixels = draw_pixels(with_help, WINDOW);
+            let pixels = drawn_on_paper(with_help, &t);
             assert_ne!(
                 pixel(&pixels, x, below),
                 pixel(&pixels, x, below + 5),
@@ -533,7 +549,7 @@ mod tests {
 
             let with_row: Element<'_, PrefMsg> =
                 column![header(&t), row_of(&i18n, &t, None)].boxed();
-            let pixels = draw_pixels(with_row, WINDOW);
+            let pixels = drawn_on_paper(with_row, &t);
             let blank = pixel(&pixels, x, below + 5);
             assert_ne!(pixel(&pixels, x, below), blank, "{id:?}: no rule");
             for y in 1..4 {
