@@ -211,17 +211,14 @@ pub(super) fn labelled_text<'a>(
     label: impl Into<Label<'a>>,
     value: Element<'a, PanelMsg>,
 ) -> Element<'a, PanelMsg> {
-    container(
-        row![
-            label_cell(look, label),
-            container(value).width(Length::FillPortion(VALUE_PORTION)),
-        ]
-        .spacing(SP.m)
-        .align_y(iced::Alignment::Center),
+    crate::kit::property_row_in(
+        label_cell(look, label),
+        value,
+        iced::Alignment::Center,
+        SP.m,
+        SP.xs,
+        crate::kit::LabelColumn::Portions(LABEL_PORTION, VALUE_PORTION),
     )
-    .padding(crate::kit::inset::vertical(SP.xs))
-    .width(Length::Fill)
-    .boxed()
 }
 
 /// A read-only value in a field box.

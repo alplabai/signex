@@ -55,6 +55,16 @@ pub const FIELD_ROW_LABEL_PORTION: u16 = 42;
 pub const FIELD_ROW_VALUE_PORTION: u16 = 100 - FIELD_ROW_LABEL_PORTION;
 /// Gap between a value and its unit.
 pub const FIELD_ROW_UNIT_GAP: f32 = 4.0;
+/// Width of the Properties label column: the fixed grid column, so a label
+/// such as "Designator" is never clipped by a narrow dock.
+pub const PROPERTY_LABEL_WIDTH: f32 = 92.0;
+/// The Properties label column: fixed, so a wide dock gives its extra width
+/// to the fields (#2347).
+pub const PROPERTY_LABEL_COLUMN: iced::Length = iced::Length::Fixed(PROPERTY_LABEL_WIDTH);
+/// Space above and below a Properties row.
+pub const PROPERTY_ROW_PAD_Y: f32 = 2.0;
+/// The Properties control column's share beside the fixed label column.
+pub const PROPERTY_CONTROL_PORTION: u16 = 5;
 
 /// Clear space kept between pane content and the embedded scrollbar.
 pub const PANE_SCROLL_GUTTER: f32 = 2.0;

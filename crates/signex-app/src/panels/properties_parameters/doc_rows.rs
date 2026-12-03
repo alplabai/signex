@@ -19,17 +19,7 @@ pub(super) fn label_row<'a>(
     label: Element<'a, PanelMsg>,
     control: Element<'a, PanelMsg>,
 ) -> Element<'a, PanelMsg> {
-    container(
-        row![
-            container(label).width(PROPERTY_LABEL_COLUMN).clip(true),
-            container(control).width(Length::Fill),
-        ]
-        .spacing(PROPERTY_ROW_GAP)
-        .align_y(iced::Alignment::Center),
-    )
-    .padding(crate::kit::inset::vertical(2.0))
-    .width(Length::Fill)
-    .boxed()
+    crate::kit::property_row(label, control, iced::Alignment::Center, PROPERTY_ROW_GAP)
 }
 
 /// A plain row label in the muted ink.

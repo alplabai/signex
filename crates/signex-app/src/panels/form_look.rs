@@ -520,28 +520,6 @@ pub(in crate::panels) fn section_label<'a, 'b, M: 'a>(
     .boxed()
 }
 
-/// The header of a Graphite form section: the shared section header, with
-/// `action` (a small header button) at its right end.
-fn graphite_section_header<'a>(
-    key: &str,
-    title: &signex_i18n::Translatable,
-    is_collapsed: bool,
-    action: Option<Element<'a, PanelMsg>>,
-    tokens: &ThemeTokens,
-    i18n: &signex_i18n::I18n,
-) -> Element<'a, PanelMsg> {
-    super::section_header::section_header(
-        tokens,
-        i18n,
-        super::section_header::SectionHeader {
-            title: signex_i18n::RenderTranslatable::localized(title, i18n).into(),
-            open: !is_collapsed,
-            toggle: key.to_string(),
-            trailing: action.into_iter().collect(),
-        },
-    )
-}
-
 impl PanelContext {
     /// A collapsible form section on the Graphite uppercase-label chrome;
     /// `title` is a catalog message, rendered here.
@@ -552,15 +530,7 @@ impl PanelContext {
         collapsed: &CollapsedSections,
         content: impl FnOnce() -> Column<Element<'a, PanelMsg>>,
     ) -> Column<Element<'a, PanelMsg>> {
-        let is_collapsed = collapsed.contains(key);
-        let title = title.into();
-        let header =
-            graphite_section_header(key, &title, is_collapsed, None, &self.tokens, &self.i18n);
-        let mut col = Column::new().spacing(0).width(Length::Fill).push(header);
-        if !is_collapsed {
-            col = col.push(content().boxed());
-        }
-        col
+        self.kit_section(key, title.into(), collapsed, Vec::new(), content)
     }
 
     /// [`Self::collapsible`] with `action`, a small header button, at the
@@ -573,20 +543,40 @@ impl PanelContext {
         action: Element<'a, PanelMsg>,
         content: impl FnOnce() -> Column<Element<'a, PanelMsg>>,
     ) -> Column<Element<'a, PanelMsg>> {
+        self.kit_section(key, title.into(), collapsed, vec![action], content)
+    }
+
+    /// The section as `kit::section_in` draws it, its body flush: the pane
+    /// keeps the side inset. A header press sends `ToggleSection(key)`.
+    fn kit_section<'a>(
+        &self,
+        key: &str,
+        title: signex_i18n::Translatable,
+        collapsed: &CollapsedSections,
+        trailing: Vec<Element<'a, PanelMsg>>,
+        content: impl FnOnce() -> Column<Element<'a, PanelMsg>>,
+    ) -> Column<Element<'a, PanelMsg>> {
         let is_collapsed = collapsed.contains(key);
-        let title = title.into();
-        let header = graphite_section_header(
-            key,
-            &title,
-            is_collapsed,
-            Some(action),
+        let body = if is_collapsed {
+            iced::widget::Space::new().boxed()
+        } else {
+            content().boxed()
+        };
+        let spec = crate::kit::Section {
+            id: "",
+            title: signex_i18n::RenderTranslatable::localized(&title, &self.i18n).into(),
+            collapsed: is_collapsed,
+            count: None,
+            trailing,
+            body,
+        };
+        let toggle = PanelMsg::ToggleSection(key.to_string());
+        Column::new().spacing(0).width(Length::Fill).push(crate::kit::section_in(
             &self.tokens,
             &self.i18n,
-        );
-        let mut col = Column::new().spacing(0).width(Length::Fill).push(header);
-        if !is_collapsed {
-            col = col.push(content().boxed());
-        }
-        col
+            toggle,
+            spec,
+            iced::Padding::ZERO,
+        ))
     }
 }

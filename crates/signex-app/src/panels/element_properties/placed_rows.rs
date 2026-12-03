@@ -58,15 +58,13 @@ pub(super) fn edit_box<'a>(
         .size(TS.body)
         .padding(SP.s)
         .style(crate::panels::form_look::text_input_style)
-        .width(Length::FillPortion(PROPERTY_CONTROL_PORTION));
-    container(
-        row![property_label(label, look.muted), input]
-            .spacing(SP.m)
-            .align_y(iced::Alignment::Center),
+        .width(Length::Fill);
+    crate::kit::property_row(
+        property_label(label, look.muted),
+        input.boxed(),
+        iced::Alignment::Center,
+        SP.m,
     )
-    .padding(crate::kit::inset::vertical(2.0))
-    .width(Length::Fill)
-    .boxed()
 }
 
 /// The lock's reason, above the disabled rows; nothing when unlocked.

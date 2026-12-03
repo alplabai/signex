@@ -13,7 +13,6 @@ use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::property_illustration::{FieldId, IllustrationHover, IllustrationMsg};
 use signex_widgets::{Label, button, checkbox, raw, text, text_input, tooltip};
 
-use super::super::section_header::{SectionHeader, section_header};
 use super::super::{
     CollapsedSections, NumericDraft, NumericFieldKey, PROPERTY_LABEL_COLUMN, PanelMsg, form_look,
     numeric_input,
@@ -195,30 +194,33 @@ impl<'f> Form<'f> {
             })
             .into_iter()
             .collect();
-        let header = section_header(
+        let rows = if open {
+            Column::with_children(body())
+                .spacing(0)
+                .width(Length::Fill)
+                .boxed()
+        } else {
+            Space::new().boxed()
+        };
+        let spec = crate::kit::Section {
+            id: key,
+            title: title.into(),
+            collapsed: !open,
+            count: None,
+            trailing,
+            body: rows,
+        };
+        let below = iced::Padding {
+            bottom: SP.xs,
+            ..iced::Padding::ZERO
+        };
+        crate::kit::section_in(
             self.tokens,
             self.i18n,
-            SectionHeader {
-                title: title.into(),
-                open,
-                toggle: key.to_string(),
-                trailing,
-            },
-        );
-        let mut col: Column<Element<'a, PanelMsg>> = Column::new().width(Length::Fill).push(header);
-        if open {
-            col = col.push(
-                Column::with_children(body())
-                    .spacing(0)
-                    .width(Length::Fill)
-                    .padding(iced::Padding {
-                        bottom: SP.xs,
-                        ..iced::Padding::ZERO
-                    })
-                    .boxed(),
-            );
-        }
-        col.boxed()
+            PanelMsg::ToggleSection(key.to_string()),
+            spec,
+            below,
+        )
     }
 
     /// Label | control, the label wrapping to a second line rather than

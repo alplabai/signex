@@ -32,22 +32,17 @@ pub(super) fn edit_row<'a>(
     label_c: Color,
     on_input: impl Fn(String) -> PanelMsg + 'a,
 ) -> Element<'a, PanelMsg> {
-    container(
-        row![
-            label(key, label_c),
-            text_input(raw(""), value.to_owned())
-                .on_input(on_input)
-                .size(TS.body)
-                .padding(SP.s)
-                .style(form_look::text_input_style)
-                .width(Length::FillPortion(VALUE_PORTION)),
-        ]
-        .spacing(SP.m)
-        .align_y(iced::Alignment::Center),
+    control_row(
+        key,
+        text_input(raw(""), value.to_owned())
+            .on_input(on_input)
+            .size(TS.body)
+            .padding(SP.s)
+            .style(form_look::text_input_style)
+            .width(Length::Fill)
+            .boxed(),
+        label_c,
     )
-    .padding(crate::kit::inset::vertical(2.0))
-    .width(Length::Fill)
-    .boxed()
 }
 
 /// An editable text row with a short muted note after the field
@@ -114,17 +109,14 @@ pub(super) fn control_row<'a>(
     control: Element<'a, PanelMsg>,
     label_c: Color,
 ) -> Element<'a, PanelMsg> {
-    container(
-        row![
-            label(key, label_c),
-            container(control).width(Length::FillPortion(VALUE_PORTION)),
-        ]
-        .spacing(SP.m)
-        .align_y(iced::Alignment::Center),
+    crate::kit::property_row_in(
+        label(key, label_c),
+        control,
+        iced::Alignment::Center,
+        SP.m,
+        crate::kit::metrics::PROPERTY_ROW_PAD_Y,
+        crate::kit::LabelColumn::Portions(LABEL_PORTION, VALUE_PORTION),
     )
-    .padding(crate::kit::inset::vertical(2.0))
-    .width(Length::Fill)
-    .boxed()
 }
 
 /// A checkbox row: the label, then the checkbox in the value column.
