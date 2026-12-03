@@ -113,6 +113,21 @@ pub fn compact_view<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     .boxed()
 }
 
+/// [`compact_view`] as a `kit::panel` body: the compact list is scrolled by
+/// the kit, the other modes keep their own scrolling.
+pub fn compact_body<'a>(ctx: &'a PanelContext) -> crate::kit::PanelBody<'a, PanelMsg> {
+    let compact = ctx.pcb_nets.is_some() && ctx.pcb_panel.mode == PcbPanelMode::Nets;
+    let content = compact_view(ctx);
+    if compact {
+        crate::kit::PanelBody::Scrolled {
+            content,
+            scroll_id: None,
+        }
+    } else {
+        crate::kit::PanelBody::Own(content)
+    }
+}
+
 /// Render the panel for the active PCB tab.
 pub fn view<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     let Some(summary) = ctx.pcb_nets.as_ref() else {

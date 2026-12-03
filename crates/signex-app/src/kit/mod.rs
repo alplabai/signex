@@ -59,12 +59,14 @@ pub use field_row::{
     property_row_padded,
 };
 pub use glyph_button::{GlyphButtonKind, glyph_button};
-pub use icon_button::icon_button;
+pub use icon_button::{icon_button, icon_button_of};
 pub use key_cap::key_cap;
 pub use list_panel::{ListPanel, list_panel};
 pub use modal::{ModalKeys, ModalSize, ModalSpec, modal, modal_card};
 pub use pane_scroll::{pane_scroll, pane_scroll_both};
-pub use panel::{Panel, PanelSearch, PanelTab, panel};
+pub use panel::{
+    Panel, PanelBody, PanelSearch, PanelTab, PanelTabs, TabsEdge, panel, window_close,
+};
 pub use property_grid::{PropertyRow, PropertyValue, property_grid, property_grid_in};
 pub use search_field::search_field;
 pub use section::{Section, section, section_in};

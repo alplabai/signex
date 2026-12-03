@@ -124,8 +124,11 @@ pub const DIALOG_FOOTER_GAP: f32 = 8.0;
 pub const PANEL_TITLE_HEIGHT: f32 = 28.0;
 /// `.dock-title .t` font size.
 pub const PANEL_TITLE_TEXT: f32 = 13.0;
-/// `.dock-title` gap between its items.
-pub const PANEL_TITLE_GAP: f32 = 2.0;
+/// Space left of the title text: the title bar's small padding step plus the
+/// title's own 10 px, as the dock has always drawn it.
+pub const PANEL_TITLE_PAD_LEFT: f32 = crate::styles::Spacing::DEFAULT.s + 10.0;
+/// Width of a detached window's close button, which sits flush right.
+pub const PANEL_CLOSE_WIDTH: f32 = 40.0;
 /// `.dock-tabs` height.
 pub const PANEL_TABS_HEIGHT: f32 = 28.0;
 /// `.dtab` horizontal padding.
