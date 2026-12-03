@@ -5,8 +5,8 @@
 //! header. This wrapper draws the quad itself after its content.
 
 use iced::advanced::layout::{self, Layout};
-use iced::advanced::widget::{self, Operation, Tree};
 use iced::advanced::renderer::Renderer as _;
+use iced::advanced::widget::{self, Operation, Tree};
 use iced::advanced::{Shell, Widget, mouse, overlay, renderer};
 use iced::{Background, Color, Element, Event, Length, Rectangle, Size, Theme, Vector};
 
@@ -68,9 +68,13 @@ impl<M> Widget<M, Theme, iced::Renderer> for Ruled<'_, M> {
         renderer: &iced::Renderer,
         operation: &mut dyn Operation,
     ) {
-        self.content
-            .as_widget_mut()
-            .operate(&mut tree.children[0], layout, viewport, renderer, operation);
+        self.content.as_widget_mut().operate(
+            &mut tree.children[0],
+            layout,
+            viewport,
+            renderer,
+            operation,
+        );
     }
 
     fn update(

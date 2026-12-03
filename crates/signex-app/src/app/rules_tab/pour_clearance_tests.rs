@@ -126,11 +126,13 @@ fn the_pour_row_is_the_last_row_of_the_card_in_light_and_dark() {
         let follows = plain(board.pour_clearance_mm());
         assert!(follows.contains("0.2"), "{theme:?}: {follows}");
         assert!(plain(0.15).contains("0.15"), "{theme:?}");
-        assert_ne!(follows, plain(0.15), "{theme:?}: the value follows the clearance");
-        let inputs = crate::layout_probe::lay_out_inputs(
-            app.view_rules_tab(id),
-            Size::new(1400.0, 760.0),
+        assert_ne!(
+            follows,
+            plain(0.15),
+            "{theme:?}: the value follows the clearance"
         );
+        let inputs =
+            crate::layout_probe::lay_out_inputs(app.view_rules_tab(id), Size::new(1400.0, 760.0));
         assert!(
             inputs.iter().any(|i| {
                 (i.bounds.center_y() - pour.bounds.center_y()).abs() < 1.0
