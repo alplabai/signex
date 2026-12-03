@@ -408,12 +408,14 @@ fn the_properties_panel_with_a_selected_part_keeps_its_insets() {
 /// not.
 #[test]
 fn the_components_details_keep_their_insets() {
-    let mut panel = ComponentsPanelState::default();
-    panel.selected = Some(ComponentsPanelRowKey {
-        library_path: PathBuf::from("Lib.snxlib"),
-        table: "parts".into(),
-        row_id: signex_library::RowId(uuid::Uuid::from_u128(1)),
-    });
+    let mut panel = ComponentsPanelState {
+        selected: Some(ComponentsPanelRowKey {
+            library_path: PathBuf::from("Lib.snxlib"),
+            table: "parts".into(),
+            row_id: signex_library::RowId(uuid::Uuid::from_u128(1)),
+        }),
+        ..Default::default()
+    };
     panel.details.loaded = Some(Box::new(ComponentDetails {
         internal_pn: "IC-1".into(),
         class: "IC".into(),
