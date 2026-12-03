@@ -77,7 +77,10 @@ fn the_list_header_controls_pack_to_the_right_edge() {
             "Re-prefix note",
         )
         .bounds;
-        let (button_end, column_end) = (reprefix.x + reprefix.width, note.x + note.width);
+        // The label hugs the kit button, so the button's edge is the label's
+        // plus its side padding.
+        let button_end = reprefix.x + reprefix.width + crate::kit::metrics::BUTTON_PAD_X;
+        let column_end = note.x + note.width;
         assert!(
             (button_end - column_end).abs() < 1.0,
             "at {window:?} Re-prefix ends at {button_end}, the column at {column_end} \

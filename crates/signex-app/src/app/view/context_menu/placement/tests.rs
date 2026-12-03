@@ -605,11 +605,11 @@ fn in_canvas_menu<'a>(
         .boxed()
 }
 
-/// Mockup rows 53 and 61: the footprint and symbol editors' Active Bar
-/// dropdowns and the sketch constraint menu dim the canvas under them in
-/// the scrim every other menu draws.
+/// D1 (Caner, 2026-12-02): only modal dialogs dim. The footprint and symbol
+/// editors' Active Bar dropdowns and the sketch constraint menu leave the
+/// canvas under them undimmed, as every other menu does.
 #[test]
-fn every_in_canvas_menu_dims_the_canvas_under_it_alike() {
+fn every_in_canvas_menu_leaves_the_canvas_under_it_undimmed() {
     let canvas = iced::Size::new(1400.0, 900.0);
     let (app, main) = app_with_menu(0, canvas);
     let shared = corner_over_white(menu_layers(&app, 0, main), canvas);
@@ -620,11 +620,12 @@ fn every_in_canvas_menu_dims_the_canvas_under_it_alike() {
             vec![in_canvas_menu(&editors, &tokens, which, canvas)],
             canvas,
         );
-        assert!(
-            rgb.iter().all(|&c| c < 200),
-            "in-canvas menu {which} leaves the canvas undimmed: {rgb:?}"
+        assert_eq!(
+            rgb,
+            [255, 255, 255],
+            "in-canvas menu {which} dims the canvas"
         );
-        assert_eq!(rgb, shared, "in-canvas menu {which} dims differently");
+        assert_eq!(rgb, shared, "in-canvas menu {which} differs from the others");
     }
 }
 

@@ -524,7 +524,7 @@ mod tests {
             Some("Signex Probe Sans"),
             "{shown:?}"
         );
-        assert_eq!(beside("Font Size").as_deref(), Some("36"), "{shown:?}");
+        assert_eq!(beside("Font Size").as_deref(), Some("36 pt"), "{shown:?}");
     }
 
     /// Mockup row 45: the drawing's callouts read the port's style, its

@@ -76,7 +76,11 @@ fn label_lefts(tabs: usize) -> Vec<(String, f32)> {
         .clone()
         .expect("the tab menu opened");
     let texts = lay_out_texts(app.view_tab_context_menu(&ctx), Size::new(1400.0, 900.0));
-    let title = format!("Close {}", app.document_state.tabs[0].title);
+    // The menu names the tab as the strip does (U1, 03fb72f97).
+    let title = format!(
+        "Close {}",
+        crate::tab_bar::overflow::display_name(&app.document_state.tabs[0])
+    );
     let rows: Vec<String> = std::iter::once(title)
         .chain(ROWS[1..].iter().map(|row| (*row).to_string()))
         .collect();

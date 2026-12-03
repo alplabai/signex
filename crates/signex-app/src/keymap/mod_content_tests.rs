@@ -68,7 +68,7 @@ fn macos_moves_exactly_the_approved_standard_set() {
                 "\u{2325}\u{2318}F",
                 "\u{21e7}\u{2318}Z",
                 "\u{2318}W",
-                "\u{21e7}TAB",
+                "\u{21e7}Tab",
             ],
         ),
         ("classic", 24, vec!["\u{21e7}\u{2318}Z"]),
@@ -164,7 +164,7 @@ fn multi_binding_hints_keep_the_order_they_had_on_trunk() {
                 ("toggle_part_fit", "Shift+N"),
                 // Backspace also deletes in the Library context (Caner ruling
                 // 2026-12-02, #3230); Delete stays the hint.
-                ("delete_selection", "DEL"),
+                ("delete_selection", "Del"),
             ],
         ),
         (
@@ -175,7 +175,7 @@ fn multi_binding_hints_keep_the_order_they_had_on_trunk() {
                 ("next_layer", "Shift++"),
                 ("next_signal_layer", "Shift+*"),
                 ("cycle_unit", "Ctrl+Q"),
-                ("delete_selection", "DEL"),
+                ("delete_selection", "Del"),
             ],
         ),
     ];
