@@ -203,7 +203,7 @@ fn draft_row<'a>(
         .spacing(ROW_GAP)
         .align_y(Alignment::Center),
     )
-    .padding([0.0, ROW_PAD_X])
+    .padding(crate::kit::inset::horizontal(ROW_PAD_X))
     .center_y(Length::Fixed(ROW_H))
     .width(Length::Fill)
     .boxed()

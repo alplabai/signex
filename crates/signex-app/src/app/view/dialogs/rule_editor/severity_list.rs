@@ -2,26 +2,23 @@
 //! the Changed-only chip and the name filter, then the rules under their
 //! group subheads, each with its severity control.
 
-use iced::widget::{Column, Space, column, container, row, svg};
+use iced::widget::{Column, Space, column, container, row};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Theme, Widget};
 use signex_erc::{RuleKind, Severity};
 use signex_i18n::{ids, t};
-use signex_widgets::chips::{ChipMetrics, chip};
-use signex_widgets::{button, raw, text, text_input};
+use signex_widgets::{button, raw, text};
 
 use super::severity_control::{SEVERITY_COL, severity_control};
 use super::{RuleEditor, RuleRow, TS, rule_sections, section_heading};
 use crate::styles::tokens::{ResolvedTokens, resolve};
-use crate::styles::{ChromeMetrics, Radii, Spacing, ti};
+use crate::styles::{Radii, Spacing, ti};
 
 const SP: Spacing = Spacing::DEFAULT;
-const CM: ChromeMetrics = ChromeMetrics::DEFAULT;
 
 // Graphite sizes at the 12 px body, kept as ratios of the body size.
 const FILTER_W: f32 = TS.body * 180.0 / 12.0;
 const ROW_H: f32 = TS.body * 28.0 / 12.0;
 const DOT: f32 = TS.body * 6.0 / 12.0;
-const ICON: f32 = TS.body * 13.0 / 12.0;
 
 /// The header row and the grouped rule list.
 pub(super) fn view<M: Clone + 'static>(editor: &RuleEditor<'_, M>) -> Element<'static, M> {
@@ -30,14 +27,12 @@ pub(super) fn view<M: Clone + 'static>(editor: &RuleEditor<'_, M>) -> Element<'s
     let r = resolve(tokens);
     let changed = super::changed_rule_count(editor.severity, editor.shipped);
 
-    let chip_style = crate::styles::chip_style(tokens);
-    let changed_chip = chip(
+    let changed_chip = crate::kit::chip(
+        tokens,
+        i18n,
         t!(i18n, ids::DIALOG_RULES_CHANGED_ONLY),
         Some(u32::try_from(changed).unwrap_or(u32::MAX)),
         editor.changed_only,
-        chip_style,
-        ChipMetrics::from_text_size(TS.body),
-        i18n,
         Some((editor.on_changed_only)(!editor.changed_only)),
     );
     let is_page = editor.on_open_rule.is_some();
@@ -53,7 +48,7 @@ pub(super) fn view<M: Clone + 'static>(editor: &RuleEditor<'_, M>) -> Element<'s
         .clip(true)
         .boxed()
     };
-    let header = row![lead, changed_chip, filter_field(editor, &r),]
+    let header = row![lead, changed_chip, filter_field(editor),]
         .spacing(SP.s * 1.5)
         .align_y(Alignment::Center)
         .padding(Padding {
@@ -179,48 +174,16 @@ fn rule_name<M: 'static>(editor: &RuleEditor<'_, M>, rule: RuleKind) -> Element<
         .boxed()
 }
 
-/// The "Filter rules" field: a search glyph and the input on the field fill.
-fn filter_field<M: Clone + 'static>(
-    editor: &RuleEditor<'_, M>,
-    r: &ResolvedTokens,
-) -> Element<'static, M> {
-    let tokens = editor.tokens;
-    let (ink, ink4) = (ti(tokens.text), r.ink4);
-    let icon = svg(crate::icons::icon_chrome_search(
-        signex_types::theme::ThemeId::GraphiteDark,
-    ))
-    .width(ICON)
-    .height(ICON)
-    .style(move |_: &Theme, _| svg::Style {
-        color: Some(ink4),
-        ..Default::default()
-    });
-    let input = text_input(
+/// The "Filter rules" field: the kit search field at the filter's width.
+fn filter_field<M: Clone + 'static>(editor: &RuleEditor<'_, M>) -> Element<'static, M> {
+    let field = crate::kit::search_field(
+        editor.tokens,
         t!(editor.i18n, ids::DIALOG_RULES_FILTER_PLACEHOLDER),
         editor.filter.to_owned(),
-    )
-    .on_input(editor.on_filter)
-    .padding(Padding::ZERO)
-    .size(TS.body)
-    .width(Length::Fill)
-    .style(move |_: &Theme, _| iced::widget::text_input::Style {
-        background: Background::Color(Color::TRANSPARENT),
-        border: Border::default(),
-        placeholder: ink4,
-        value: ink,
-        selection: Color { a: 0.4, ..ink },
-    });
-    container(
-        row![icon, input]
-            .spacing(SP.s * 1.5)
-            .align_y(Alignment::Center),
-    )
-    .padding([0.0, SP.m])
-    .width(FILTER_W)
-    .height(CM.field)
-    .align_y(iced::alignment::Vertical::Center)
-    .style(crate::styles::field(tokens, false))
-    .boxed()
+        editor.on_filter,
+        None,
+    );
+    container(field).width(FILTER_W).boxed()
 }
 
 /// One rule: the changed dot, the rule's name and its severity control.
@@ -252,7 +215,7 @@ fn rule_line<M: Clone + 'static>(
         .clip(true);
     let name: Element<'static, M> = match editor.on_open_rule {
         Some(open) => button(name)
-            .padding(0)
+            .padding(Padding::ZERO)
             .width(Length::Fill)
             .on_press(open(rule_row.rule))
             .style(crate::styles::ghost_button(editor.tokens))
@@ -267,7 +230,7 @@ fn rule_line<M: Clone + 'static>(
     .spacing(SP.m)
     .align_y(Alignment::Center)
     .height(ROW_H)
-    .padding([0.0, SP.m])
+    .padding(crate::kit::inset::horizontal(SP.m))
     .boxed()
 }
 
@@ -304,7 +267,7 @@ fn matrix_link<M: Clone + 'static>(
         return words.color(r.ink3).boxed();
     };
     button(words.color(ti(editor.tokens.accent)))
-        .padding(0)
+        .padding(Padding::ZERO)
         .on_press(open)
         .style(crate::styles::ghost_button(editor.tokens))
         .boxed()

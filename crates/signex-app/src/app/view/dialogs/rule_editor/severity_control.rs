@@ -146,7 +146,7 @@ pub(super) fn severity_control<M: Clone + 'static>(
                 .align_x(iced::alignment::Horizontal::Center)
                 .align_y(iced::alignment::Vertical::Center),
         )
-        .padding(0)
+        .padding(iced::Padding::ZERO)
         .width(width)
         .height(SEG_H)
         .on_press_maybe(editor.editable.then(|| (editor.on_severity)(rule, value)))

@@ -241,7 +241,7 @@ fn tier_card<'a>(
         text(t!(i18n, blurb))
             .size(TS.body)
             .color(tokens::resolve(tokens).ink3),
-        container(specs(profile, users, i18n, tokens)).padding([SP.xs, 0.0]),
+        container(specs(profile, users, i18n, tokens)).padding(crate::kit::inset::vertical(SP.xs)),
         container(layer_row).padding(iced::Padding {
             top: SP.xs,
             ..iced::Padding::ZERO

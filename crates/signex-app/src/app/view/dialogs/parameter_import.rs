@@ -10,9 +10,9 @@ use signex_widgets::text;
 
 use crate::app::parameter_io::{ParameterImportState, ParameterIoMsg};
 use crate::app::{Message, Signex};
-use crate::styles::{
-    DialogButtonKind, Spacing, TypeScale, dialog_body, dialog_button, dialog_footer, tokens,
-};
+use crate::kit::FooterKind;
+use crate::kit::modal::{ModalSize, ModalSpec};
+use crate::styles::{Spacing, TypeScale, dialog_body, tokens};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -64,30 +64,29 @@ impl Signex {
             .size(TS.body)
             .boxed(),
         };
-        let footer = dialog_footer(vec![
-            dialog_button(
-                t!(i18n, ids::DIALOG_BUTTON_CANCEL),
-                DialogButtonKind::Secondary,
-                Some(io(ParameterIoMsg::PreviewCancelled)),
-                tokens,
-            ),
-            dialog_button(
-                t!(i18n, ids::PARAMETER_IO_APPLY, "count" => count),
-                DialogButtonKind::Primary,
-                (count > 0).then(|| io(ParameterIoMsg::PreviewAccepted)),
-                tokens,
-            ),
-        ]);
-        container(
-            column![container(dialog_body(body)).height(Length::Fill), footer]
-                .width(Length::Fill)
-                .height(Length::Fill),
+        // The kit card filling its own window (the native title bar has the
+        // title), the body padded by dialog_body as before, and the D5
+        // footer: Cancel, then Apply with its count.
+        let cancel = io(ParameterIoMsg::PreviewCancelled);
+        let spec = ModalSpec::new(
+            "parameter-import",
+            t!(i18n, ids::PARAMETER_IO_IMPORT_TITLE).into(),
+            ModalSize::Medium,
+            cancel.clone(),
         )
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .style(crate::styles::modal_card(tokens))
-        .clip(true)
-        .boxed()
+        .windowed(true)
+        .own_scroll()
+        .action(
+            FooterKind::Cancel,
+            t!(i18n, ids::DIALOG_BUTTON_CANCEL).into(),
+            Some(cancel),
+        )
+        .action(
+            FooterKind::Primary,
+            t!(i18n, ids::PARAMETER_IO_APPLY, "count" => count).into(),
+            (count > 0).then(|| io(ParameterIoMsg::PreviewAccepted)),
+        );
+        crate::kit::modal::modal_card(tokens, spec, dialog_body(body), None)
     }
 
     /// The summary, the undo note, the skipped references and the table.

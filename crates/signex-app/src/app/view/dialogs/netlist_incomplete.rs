@@ -9,16 +9,17 @@
 
 use std::sync::LazyLock;
 
-use iced::widget::{Space, column, container, svg};
-use iced::{Element, Length, Theme, Widget};
+use iced::widget::{Space, column, svg};
+use iced::{Element, Length, Widget};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_widgets::text;
 
 use super::*;
 use crate::app::state::{ModalId, OmittedPage, OmittedReason, UnreadableCause};
+use crate::kit::FooterKind;
+use crate::kit::modal::{ModalSize, ModalSpec};
 use crate::styles::{
-    DialogButtonKind, DialogIcon, dialog_body, dialog_button, dialog_footer_split, dialog_head_row,
-    dialog_intro_with, dialog_row, dialog_rows,
+    DialogIcon, dialog_body, dialog_head_row, dialog_intro_with, dialog_row, dialog_rows,
 };
 
 /// Side of the glyph at the start of an omitted-page row.
@@ -50,15 +51,6 @@ impl Signex {
         let detached = self.modal_detached(ModalId::NetlistIncompletePrompt);
         let cancel = Message::Export(ExportMsg::NetlistCancelIncomplete);
 
-        let header: Element<'_, Message> = if detached {
-            super::os_title_bar_slot()
-        } else {
-            super::modal_title_header(
-                t!(i18n, ids::DIALOG_NETLIST_INCOMPLETE_TITLE).into_string(),
-                cancel.clone(),
-                tokens,
-            )
-        };
         let detail = text(t!(i18n, ids::DIALOG_NETLIST_INCOMPLETE_DETAIL))
             .size(TS.body)
             .color(ink.ink3)
@@ -106,45 +98,35 @@ impl Signex {
 
         // Cancel is the default and the primary; exporting an incomplete
         // netlist is a deliberate, risky choice, so it sits apart on the left
-        // in the danger style.
-        let footer = dialog_footer_split(
-            vec![dialog_button(
-                t!(i18n, ids::DIALOG_NETLIST_EXPORT_ANYWAY),
-                DialogButtonKind::Danger,
-                Some(Message::Export(ExportMsg::NetlistExportAnyway)),
-                tokens,
-            )],
-            vec![dialog_button(
-                t!(i18n, ids::DIALOG_BUTTON_CANCEL),
-                DialogButtonKind::Primary,
-                Some(cancel),
-                tokens,
-            )],
+        // in the danger style. The card is the kit's: in the main window at
+        // its design width (the overlay centres it and cancels on a press
+        // outside it), in its own window filling the window, the native
+        // title bar holding the title.
+        let width = super::widgets::modal_card_width(
+            self.ui_state.window_size,
+            super::sizes::NETLIST_INCOMPLETE.0,
         );
-
-        let width = self.dialog_width(
-            ModalId::NetlistIncompletePrompt,
-            super::sizes::NETLIST_INCOMPLETE,
-        );
-        let height = if detached {
-            Length::Fill
-        } else {
-            Length::Shrink
-        };
-        let card = container(
-            column![
-                header,
-                dialog_body(column![intro, list, note].spacing(SP.m)),
-                footer,
-            ]
-            .width(Length::Fill)
-            .height(height),
+        let spec = ModalSpec::new(
+            "netlist-incomplete",
+            t!(i18n, ids::DIALOG_NETLIST_INCOMPLETE_TITLE).into(),
+            ModalSize::Medium,
+            cancel.clone(),
         )
-        .width(width)
-        .height(height)
-        .style(crate::styles::modal_card(tokens))
-        .clip(true);
-        Some(card.boxed())
+        .sized(width, None)
+        .own_scroll()
+        .windowed(detached)
+        .action(
+            FooterKind::Danger,
+            t!(i18n, ids::DIALOG_NETLIST_EXPORT_ANYWAY).into(),
+            Some(Message::Export(ExportMsg::NetlistExportAnyway)),
+        )
+        .action(
+            FooterKind::Primary,
+            t!(i18n, ids::DIALOG_BUTTON_CANCEL).into(),
+            Some(cancel),
+        );
+        let body = dialog_body(column![intro, list, note].spacing(SP.m));
+        Some(crate::kit::modal::modal_card(tokens, spec, body, None))
     }
 }
 
@@ -161,14 +143,7 @@ fn omitted_row<'a>(
         | OmittedReason::SheetCycle { .. }
         | OmittedReason::KeyCollision { .. } => crate::styles::ti(tokens.warning),
     };
-    let glyph = svg(GLYPH_WARN.clone())
-        .width(Length::Fixed(ROW_GLYPH))
-        .height(Length::Fixed(ROW_GLYPH))
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(glyph_ink),
-            ..Default::default()
-        })
-        .boxed();
+    let glyph = crate::styles::tinted_glyph(GLYPH_WARN.clone(), ROW_GLYPH, glyph_ink);
     dialog_row(vec![
         glyph,
         text(UserText::new(page.file.clone()))
