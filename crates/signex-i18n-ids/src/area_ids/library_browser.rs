@@ -24,6 +24,8 @@ define_ids! {
     LIBRARY_BROWSER_ROW_COUNT = "library-browser-row-count";
     LIBRARY_BROWSER_TABLES = "library-browser-tables";
     LIBRARY_BROWSER_RENAME_CONFIRM = "library-browser-rename-confirm";
+    LIBRARY_BROWSER_TABLE_MENU_RENAME = "library-browser-table-menu-rename";
+    LIBRARY_BROWSER_TABLE_MENU_REMOVE = "library-browser-table-menu-remove";
     LIBRARY_BROWSER_CREATE_TABLE = "library-browser-create-table";
     LIBRARY_BROWSER_CANCEL = "library-browser-cancel";
     LIBRARY_BROWSER_UNCOMMITTED = "library-browser-uncommitted";

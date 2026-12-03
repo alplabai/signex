@@ -204,6 +204,8 @@ pub struct LibraryBrowserState {
     /// The rename in `renaming_table` is being written (#893); a second
     /// confirm waits for the result.
     pub rename_saving: bool,
+    /// The table whose right-click menu (Rename, Remove) is open.
+    pub table_menu: Option<String>,
     /// Filtered, sorted rows and derived columns of the active table (#1374),
     /// kept current by `LibraryState::sync_view_caches_in`; `view` reads it
     /// instead of recomputing every frame.
@@ -262,6 +264,7 @@ impl LibraryBrowserState {
             renaming_table: None,
             rename_error: None,
             rename_saving: false,
+            table_menu: None,
             view_cache: None,
             grid_scroll: super::browser::GridScroll::default(),
             preview: Default::default(),
