@@ -150,7 +150,7 @@ impl Signex {
             Err(problem) => {
                 crate::diagnostics::log_warning(format!(
                     "Number Schematic Sheets: {}",
-                    problem.english()
+                    problem.reason(&self.ui_state.i18n)
                 ));
                 state.error = Some(problem.clone());
             }

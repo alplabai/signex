@@ -241,12 +241,7 @@ impl Signex {
         };
         match result {
             Ok(read) => {
-                for (library, why) in &read.library_errors {
-                    crate::diagnostics::log_warning(format!(
-                        "Back Annotate: library {} did not open: {why}",
-                        library.display()
-                    ));
-                }
+                self.log_back_library_errors(&read);
                 // A sheet file another open project reaches holds that
                 // project's part too: its values are not carried (#1224).
                 let mut list = read.list.clone();
@@ -271,6 +266,20 @@ impl Signex {
         {
             change(list);
             state.validation = None;
+        }
+    }
+
+    /// Each library of `read` that did not open, kept whole: the reason
+    /// follows the library's full path (#3491).
+    pub(super) fn log_back_library_errors(&self, read: &super::BackRead) {
+        for (library, why) in &read.library_errors {
+            let line = t!(
+                self.ui_state.i18n,
+                ids::BACK_ANNOTATE_LIBRARY_NOT_OPENED,
+                "library" => library.display().to_string(),
+                "why" => why.as_str()
+            );
+            crate::diagnostics::log_worded_warning(line.into_string());
         }
     }
 

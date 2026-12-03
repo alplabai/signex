@@ -168,7 +168,7 @@ impl Signex {
             via: via.map(|via| rule_via(via, &router.rules)),
         };
         let interaction = &self.interaction_state;
-        let corner = interaction.corner_rule;
+        let corner = interaction.board_corner_rule();
         let modes = (corner, interaction.route_mode, SEARCH_BUDGET);
         let routed = route_on(board, router, leg, modes, Uuid::now_v7)
             .and_then(|leg| with_end_via(board, router, leg, end.via, corner));
@@ -441,7 +441,7 @@ impl Signex {
             cursor,
             placed: session.points.len(),
             revision,
-            corner: interaction.corner_rule,
+            corner: interaction.board_corner_rule(),
             mode: interaction.route_mode,
             layer: self.active_copper_layer()?,
         })

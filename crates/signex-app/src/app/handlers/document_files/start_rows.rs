@@ -43,7 +43,8 @@ impl Signex {
     /// The file manager launch for `path` finished.
     pub(crate) fn finish_folder_shown(&self, path: &Path, result: Result<(), String>) {
         if let Err(reason) = result {
-            crate::diagnostics::log_warning(
+            // Whole: the reason follows the full path (#3489).
+            crate::diagnostics::log_worded_warning(
                 t!(
                     self.ui_state.i18n,
                     ids::START_FOLDER_FAILED,

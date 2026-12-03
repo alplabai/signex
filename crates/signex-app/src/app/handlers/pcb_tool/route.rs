@@ -78,8 +78,8 @@ impl Signex {
         if !self.is_routing_board_track() {
             return false;
         }
-        let rule = self.interaction_state.corner_rule;
-        self.set_corner_rule(if next_mode {
+        let rule = self.interaction_state.board_corner_rule();
+        self.set_board_corner_rule(if next_mode {
             rule.with_next_mode()
         } else {
             rule.flipped()
@@ -129,7 +129,7 @@ impl Signex {
             self.note_board_tool(line);
             return;
         }
-        let rule = self.interaction_state.corner_rule;
+        let rule = self.interaction_state.board_corner_rule();
         let tracks = draw::track_run(anchor, at, rule, style, Uuid::now_v7);
         if let Some(command) = draw::place_route(tracks, via) {
             let mut commands = vec![command];
@@ -191,7 +191,7 @@ impl Signex {
         if refused.is_some() {
             return;
         }
-        let rule = self.interaction_state.corner_rule;
+        let rule = self.interaction_state.board_corner_rule();
         preview
             .segments
             .extend(draw::track_run(anchor, cursor, rule, style, Uuid::nil));

@@ -133,8 +133,19 @@ pub struct InteractionState {
     /// and boards: a copy on one clears the other, so at most one is set.
     pub pcb_clipboard: Option<signex_engine::pcb::BoardClipboard>,
     /// How a wire or bus run bends at its corner. Kept across segments and
-    /// tools until the user flips it or changes the mode (#2372).
+    /// tools until the user flips it or changes the mode (#2372); never
+    /// saved. A board reads [`Self::board_corner_rule`].
     pub corner_rule: signex_types::corner::CornerRule,
+    /// The corner rule the user picked on a board, loaded from and saved to
+    /// `prefs.json` (`board_corner_mode`); `None` until one is picked
+    /// (#3495, Caner 2026-12-03).
+    pub board_corner: Option<signex_types::corner::CornerRule>,
+    /// The board corner `prefs.json` holds as far as this session knows: a
+    /// change from it is written once by the update tail.
+    pub board_corner_saved: Option<signex_types::corner::CornerRule>,
+    /// Where the board corner is saved: the user's `prefs.json`; a test
+    /// app's own file in the crate's tests.
+    pub board_corner_store: crate::fonts::BoardCornerStore,
     /// How the wires that follow a dragged pin bend (`cycle_wiring_mode`,
     /// #1669). Kept across drags; a move commit carries it as an operand.
     pub drag_wiring: signex_types::corner::DragWiringMode,
@@ -304,6 +315,14 @@ pub struct InteractionState {
 }
 
 impl InteractionState {
+    /// The corner rule a board track run and a drag's stretched tracks bend
+    /// by: the one the user picked on a board (saved across sessions), else
+    /// 45° (a straight leg, then a 45° one; Caner, 2026-12-03, #3495).
+    pub fn board_corner_rule(&self) -> signex_types::corner::CornerRule {
+        self.board_corner
+            .unwrap_or(signex_types::corner::CornerRule::BOARD_ROUTING_DEFAULT)
+    }
+
     /// Forget a sheet Tab pause once placement is no longer paused, so a
     /// later Esc never restores its stale values. A footprint pause stays.
     pub fn end_sheet_placement_pause(&mut self) {

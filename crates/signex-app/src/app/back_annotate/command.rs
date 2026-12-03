@@ -237,12 +237,7 @@ impl Signex {
             Ok(found) => found,
             Err(why) => return not_run(format!("`{ID}`: {why}")),
         };
-        for (library, why) in &read.library_errors {
-            crate::diagnostics::log_warning(format!(
-                "Back Annotate: library {} did not open: {why}",
-                library.display()
-            ));
-        }
+        self.log_back_library_errors(&read);
         // The dialog's default ticks: shared values blocked, a rename that
         // would put a designator on two parts unticked.
         let mut list = read.list.clone();

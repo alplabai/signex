@@ -360,6 +360,8 @@ impl Signex {
         // A board that opened takes its kept view; a changed view is saved
         // soon (#2480).
         tasks.push(self.sync_pcb_layer_views());
+        // A corner picked on a board is saved for later sessions (#3495).
+        tasks.push(self.save_board_corner());
         // A sheet edit starts live ERC's wait (#1288); its timer is a
         // subscription, so this update returns no task for it.
         self.sync_live_erc();

@@ -261,7 +261,8 @@ impl Signex {
         refresh_on_worker(state, read, report)
     }
 
-    /// Each library whose adapter did not open, once per dialog.
+    /// Each library whose adapter did not open, once per dialog; kept whole,
+    /// since the reason follows the library's full path (#3491).
     fn log_compare_library_errors(&mut self, read: &CompareRead) {
         let Some(state) = self.ui_state.compare_board.as_mut() else {
             return;
@@ -270,7 +271,7 @@ impl Signex {
             if !state.logged_library_errors.insert(library.clone()) {
                 continue;
             }
-            crate::diagnostics::log_warning(
+            crate::diagnostics::log_worded_warning(
                 t!(
                     self.ui_state.i18n,
                     ids::COMPARE_BOARD_LIBRARY_NOT_OPENED,

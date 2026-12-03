@@ -72,9 +72,9 @@ impl Signex {
                 // and a board track run's highlight, follow at once.
                 let rule = signex_types::corner::CornerRule {
                     mode,
-                    ..self.interaction_state.corner_rule
+                    ..self.corner_rule_in_use()
                 };
-                self.set_corner_rule(rule);
+                self.set_corner_rule_in_use(rule);
                 Task::none()
             }
             ActiveBarMsg::Action(action) => self.handle_active_bar_action(action),

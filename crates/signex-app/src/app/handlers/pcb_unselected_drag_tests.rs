@@ -366,6 +366,39 @@ fn an_unselected_part_drags_and_the_track_on_its_pad_bends_at_45_degrees() {
     assert_eq!(r.live(), before, "one undo step");
 }
 
+/// #3495 (Caner 2026-12-03): a part dragged to a diagonal offset bends the
+/// track on its pad by the board's corner rule: 45° end by default, the
+/// wires' rule never read; once a 45° start corner is picked on a board,
+/// the stretch leaves the track's far end on the 45° leg instead.
+#[test]
+fn a_part_drag_stretches_its_track_by_the_boards_corner_rule() {
+    use signex_types::corner::{CornerMode, CornerRule};
+    let start = CornerRule {
+        mode: CornerMode::Angle45Start,
+        is_flipped: false,
+    };
+    let mut r = rig();
+    let before = r.live();
+    r.app.interaction_state.corner_rule = start;
+    r.drag(p(0.0, -0.4), p(0.0, 2.6));
+    // The default: (5, 0) straight to (3, 0), then 45° to the pad at (0, 3).
+    assert_eq!(r.track(ON_PAD), (p(3.0, 0.0), p(5.0, 0.0)), "far end stays");
+    assert_eq!(r.tracks_between(p(0.0, 3.0), p(3.0, 0.0)), 1, "its 45° leg");
+    r.undo();
+    assert_eq!(r.live(), before, "one undo step");
+
+    r.app.interaction_state.board_corner = Some(start);
+    r.drag(p(0.0, -0.4), p(0.0, 2.6));
+    // 45° first out of (5, 0): to (2, 3), then straight to the pad at (0, 3).
+    assert_eq!(r.tracks_between(p(5.0, 0.0), p(2.0, 3.0)), 1, "the 45° leg");
+    assert_eq!(
+        r.tracks_between(p(2.0, 3.0), p(0.0, 3.0)),
+        1,
+        "then straight"
+    );
+    r.assert_all_at_legal_angles();
+}
+
 /// A locked track does not move, and the Messages line says it is locked.
 #[test]
 fn a_locked_track_stays_and_says_why() {

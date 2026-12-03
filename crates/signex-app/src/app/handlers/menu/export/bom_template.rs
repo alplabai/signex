@@ -139,7 +139,8 @@ impl Signex {
         let columns = match columns {
             Ok(columns) => columns,
             Err(why) => {
-                crate::diagnostics::log_warning(self.ui_state.i18n.message_plain(
+                // Whole: the reason follows the full path (#3489).
+                crate::diagnostics::log_worded_warning(self.ui_state.i18n.message_plain(
                     ids::BOM_TEMPLATE_NOT_LOADED,
                     &[
                         ("file", path.display().to_string().into()),
