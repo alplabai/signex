@@ -2226,6 +2226,22 @@ view_board_3d	bridge	Pcb(Board3d(Toggled))	gui	active document	gate
 view_board_3d	in_window_rewrite	document_window	gui	window	routing
 view_board_3d	refusal_needs	Pcb	gui	active document	routing
 view_board_3d	headless_refusal	headless_refusal	gui	none	routing
+view_board_3d_angled	bridge	Pcb(Board3d(PresetPicked(Iso)))	gui	active document,window	gate
+view_board_3d_angled	in_window_rewrite	document_window	gui	window	routing
+view_board_3d_angled	refusal_needs	Board3dView	gui	active document,window	routing
+view_board_3d_angled	headless_refusal	headless_refusal	gui	none	routing
+view_board_3d_bottom	bridge	Pcb(Board3d(PresetPicked(Bottom)))	gui	active document,window	gate
+view_board_3d_bottom	in_window_rewrite	document_window	gui	window	routing
+view_board_3d_bottom	refusal_needs	Board3dView	gui	active document,window	routing
+view_board_3d_bottom	headless_refusal	headless_refusal	gui	none	routing
+view_board_3d_left	bridge	Pcb(Board3d(PresetPicked(Left)))	gui	active document,window	gate
+view_board_3d_left	in_window_rewrite	document_window	gui	window	routing
+view_board_3d_left	refusal_needs	Board3dView	gui	active document,window	routing
+view_board_3d_left	headless_refusal	headless_refusal	gui	none	routing
+view_board_3d_right	bridge	Pcb(Board3d(PresetPicked(Right)))	gui	active document,window	gate
+view_board_3d_right	in_window_rewrite	document_window	gui	window	routing
+view_board_3d_right	refusal_needs	Board3dView	gui	active document,window	routing
+view_board_3d_right	headless_refusal	headless_refusal	gui	none	routing
 view_output_job_run	operand_handler	run_operands: active-tab gate unless a document is named	gui	none	handler
 view_output_job_run	refusal_needs_operands	needs_operands_reason	gui	none	routing
 view_rotate	bridge	Pcb(ViewRotation(TurnedBy(90.0)))	gui	active document,window	handler

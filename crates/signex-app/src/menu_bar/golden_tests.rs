@@ -401,6 +401,12 @@ const COMMAND_ROW_NAMES: &[(&str, &str)] = &[
     ("view_rotate_180", "RotateView180"),
     ("view_rotate_reset", "ResetViewRotation"),
     ("view_board_3d", "ViewBoard3d"),
+    // D18: fixture names only.
+    ("view_board_3d_angled", "ViewBoard3dAngled"),
+    ("view_board_3d_bottom", "ViewBoard3dBottom"),
+    ("view_board_3d_left", "ViewBoard3dLeft"),
+    ("view_board_3d_right", "ViewBoard3dRight"),
+    ("cycle_board_3d_lighting", "CycleBoard3dLighting"),
     ("place_wire", "PlaceWire"),
     ("place_bus", "PlaceBus"),
     ("place_net_label", "PlaceLabel"),

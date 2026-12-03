@@ -95,6 +95,11 @@ View/Rotate View 180°	item	Rotate View 180°	-	-	RotateView180	01100000	cmd:vie
 View/Reset View Rotation	item	Reset View Rotation	-	-	ResetViewRotation	00100000	cmd:view_rotate_reset
 View/Flip Board View	item	Flip Board View	-	-	FlipBoardView	01100000	cmd:flip_board_view
 View/3D View	item	3D View	-	-	ViewBoard3d	01100000	cmd:view_board_3d
+View/3D Angled	item	3D Angled	-	-	ViewBoard3dAngled	00000000	cmd:view_board_3d_angled
+View/3D Bottom	item	3D Bottom	-	-	ViewBoard3dBottom	00000000	cmd:view_board_3d_bottom
+View/3D Left	item	3D Left	-	-	ViewBoard3dLeft	00000000	cmd:view_board_3d_left
+View/3D Right	item	3D Right	-	-	ViewBoard3dRight	00000000	cmd:view_board_3d_right
+View/3D Lighting	item	3D Lighting	-	-	CycleBoard3dLighting	00000000	cmd:cycle_board_3d_lighting
 View/---	separator	-	-	-	-	-	-
 View/Projects	item	Projects	-	-	OpenProjectsPanel	11111111	always
 View/Components	item	Components	-	-	OpenComponentsPanel	11111111	always

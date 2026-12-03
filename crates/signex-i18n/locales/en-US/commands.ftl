@@ -944,6 +944,17 @@ cmd-menu-polygon-manager = Polygon Manager...
 # The board 3D view's Flip, lighting and screenshot buttons (mockup row 175).
 cmd-flip-board-3d = Turn the board over in the 3D view
 cmd-cycle-board-3d-lighting = Next lighting preset in the 3D view
+cmd-menu-cycle-board-3d-lighting = 3D Lighting
+# The 3D bar keeps Top, Angled, Front, Side and Back; these keep the other
+# viewpoints reachable from the View menu and the palette (D18, Caner 2026-12-03).
+cmd-view-board-3d-bottom = Show the board from below in the 3D view
+cmd-menu-view-board-3d-bottom = 3D Bottom
+cmd-view-board-3d-left = Show the board from the left edge in the 3D view
+cmd-menu-view-board-3d-left = 3D Left
+cmd-view-board-3d-right = Show the board from the right edge in the 3D view
+cmd-menu-view-board-3d-right = 3D Right
+cmd-view-board-3d-angled = Show the board from above a front corner in the 3D view
+cmd-menu-view-board-3d-angled = 3D Angled
 cmd-copy-board-3d-screenshot = Copy a screenshot of the 3D view
 # gerber-viewer-command
 # #2896: the Gerber Viewer tab, empty or on a fabrication package.

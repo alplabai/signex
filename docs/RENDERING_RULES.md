@@ -634,16 +634,20 @@ mesh, `signex_gfx::scene3d::Scene3d`):
   The component's body opacity scales its alpha.
 
 **Toolbar** (mockup rows 109 and 175): one floating toolbar at the top
-centre of the view, always shown: the "3D View" title; 2D | 3D; Top, Iso,
-Front, Left, Right, Back, Reset and Fit; Flip and Explode; the lighting
-preset; the screenshot button and its menu chevron. The interaction hint is
+centre of the view, always shown: the "3D View" title; 2D | 3D with the cube
+icon; Top, Angled (Iso), Front, Side (the right edge), Back, Reset and Fit;
+Flip; Explode as an inline slider; the lighting preset; the screenshot button
+and its menu chevron. Bottom, Left, Right and Angled are also View menu rows
+and palette commands (`view_board_3d_*`), as is the lighting
+(`cycle_board_3d_lighting`). The interaction hint is
 a quiet caption at the bottom right, the status pill sits at the bottom
 left, the view cube at the top right, under the toolbar's band so the two
 never overlap at any view width. Under the cube, while the view is tall
 enough, a legend card lists the stack from the laminate out in the scene's
 own materials (mockup row 109). As decided (DECISIONS, the 2026-11-19
-board 3D view toolbar row), the "3D View" title stays and Left and Right
-are separate buttons (no single Side button with Shift+click).
+board 3D view toolbar row and the 2026-12-03 D18 row), the "3D View" title
+stays; Left and Right are no longer bar buttons (the single Side button looks
+from the right edge).
 
 **Camera** (`signex_gfx::camera3d::OrbitCamera`): perspective, orbiting a
 target. Left drag turns it, right or middle drag or Shift left drag slides
@@ -673,14 +677,15 @@ the bottom side's parts and the parts with through-hole pins.
 their own buttons. Esc closes an open one first (`board_3d_popover_escape`
 in the Esc ladder), so it never reaches the tool reset behind the view.
 
-**Explode** opens a popover under its button: a slider from Assembled
-(0 %) to Layers apart (100 %) and two tick boxes, Separate copper and mask
-and Lift components. Apart, the layers keep their stack order: from the
+**Explode** is an inline slider in the bar, from Assembled (0 %) to Layers
+apart (100 %) in whole percents, with its readout; the button beside it opens
+a popover of two tick boxes, Separate copper and mask and Lift components.
+Apart, the layers keep their stack order: from the
 core out on each side, inner copper, outer copper, mask, silkscreen, then
 the parts. The scene the view draws and picks with is
 `BoardScene3d::exploded` of the assembled one (only heights move), cached by
 the assembled scene's generation and the explode, so a click still selects
-a lifted part. The button reads `Explode <n> %` and is tinted while its
+a lifted part. The button is tinted while its
 popover is open or the board stands apart; the status pill says what stands
 apart.
 

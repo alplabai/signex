@@ -506,6 +506,9 @@ pcb-3d-bottom = Bottom
 pcb-3d-front = Front
 pcb-3d-left = Left
 pcb-3d-right = Right
+# The bar's Side button: the right edge. Left stays in the View menu and the palette.
+pcb-3d-side = Side
+pcb-3d-side-tooltip = Right side
 pcb-3d-back = Back
 # From above a front corner.
 pcb-3d-iso = Angled
@@ -515,13 +518,12 @@ pcb-3d-flip = Flip
 pcb-3d-flipped = Bottom
 pcb-3d-flip-tooltip = Flip board
 pcb-3d-flip-back-tooltip = Flip back to the top
-# Explode button and its popover.
+# Explode: the inline slider (its tooltip and readout) and the popover of its two tick boxes.
 pcb-3d-explode = Explode
-pcb-3d-explode-amount = Explode { $percent } %
 pcb-3d-explode-close = Close Explode
 pcb-3d-explode-readout = { $percent } %
-pcb-3d-explode-assembled = Assembled
-pcb-3d-explode-apart = Layers apart
+pcb-3d-explode-slider-tooltip = Explode, from assembled to layers apart
+pcb-3d-explode-options-tooltip = Explode options
 pcb-3d-explode-layers = Separate copper and mask
 pcb-3d-explode-parts = Lift components
 # Lighting presets; each also picks the view's backdrop.

@@ -611,6 +611,10 @@ unwaive_drc_violation	-	f2929686b07ef725
 update_pcb_from_schematic	PcbSync	a85dffe6af2a0327
 variant_bom	-	f2929686b07ef725
 view_board_3d	Pcb	119d310e454dd5e4
+view_board_3d_angled	Board3dView	67f23fb7bfc76e84
+view_board_3d_bottom	Board3dView	67f23fb7bfc76e84
+view_board_3d_left	Board3dView	67f23fb7bfc76e84
+view_board_3d_right	Board3dView	67f23fb7bfc76e84
 view_output_job_run	-	f2929686b07ef725
 view_rotate	Pcb	119d310e454dd5e4
 view_rotate_180	Pcb	119d310e454dd5e4

@@ -3060,6 +3060,26 @@
     "category": "view"
   },
   {
+    "id": "view_board_3d_angled",
+    "group": "Pcb",
+    "category": "view"
+  },
+  {
+    "id": "view_board_3d_bottom",
+    "group": "Pcb",
+    "category": "view"
+  },
+  {
+    "id": "view_board_3d_left",
+    "group": "Pcb",
+    "category": "view"
+  },
+  {
+    "id": "view_board_3d_right",
+    "group": "Pcb",
+    "category": "view"
+  },
+  {
     "id": "view_output_job_run",
     "group": "General",
     "category": "view"

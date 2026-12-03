@@ -79,6 +79,9 @@ struct Metrics {
     popover_shadow: [f32; 2],
     /// The chevron glyph on the lighting and screenshot buttons.
     chevron: f32,
+    /// The inline Explode slider's width and its readout's.
+    explode_slider: f32,
+    explode_readout: f32,
 }
 
 impl Metrics {
@@ -119,6 +122,8 @@ impl Metrics {
             toast_shadow: [8.0 * em, 24.0 * em],
             popover_shadow: [6.0 * em, 20.0 * em],
             chevron: 12.0 * em,
+            explode_slider: 88.0 * em,
+            explode_readout: 34.0 * em,
         }
     }
 
