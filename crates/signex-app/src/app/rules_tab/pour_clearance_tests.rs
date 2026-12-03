@@ -129,7 +129,11 @@ fn the_pour_row_is_the_last_row_of_the_card_in_light_and_dark() {
             follows.contains(&global.to_string()),
             "{theme:?}: {follows} does not show {global}"
         );
-        let other = if (global - 0.3).abs() < 1e-9 { 0.4 } else { 0.3 };
+        let other = if (global - 0.3).abs() < 1e-9 {
+            0.4
+        } else {
+            0.3
+        };
         assert!(plain(other).contains(&other.to_string()), "{theme:?}");
         assert_ne!(
             follows,
