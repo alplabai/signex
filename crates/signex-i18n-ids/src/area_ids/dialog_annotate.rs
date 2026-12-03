@@ -40,8 +40,15 @@ define_ids! {
     DIALOG_ANNOTATE_NUMBERING_THOUSANDS = "dialog-annotate-numbering-thousands";
     DIALOG_ANNOTATE_NUMBERING_PAGE_RESULT = "dialog-annotate-numbering-page-result";
     DIALOG_ANNOTATE_NUMBERING_EXAMPLE = "dialog-annotate-numbering-example";
-    DIALOG_ANNOTATE_NUMBERING_EXAMPLE_CONTINUOUS = "dialog-annotate-numbering-example-continuous";
     DIALOG_ANNOTATE_NUMBERING_NOTE = "dialog-annotate-numbering-note";
     DIALOG_ANNOTATE_NUMBERING_NO_PROJECT = "dialog-annotate-numbering-no-project";
     DIALOG_ANNOTATE_NUMBERING_PROBLEM = "dialog-annotate-numbering-problem";
+    DIALOG_ANNOTATE_NUMBERING_EXAMPLE_PAGE = "dialog-annotate-numbering-example-page";
+    DIALOG_ANNOTATE_NUMBERING_SHEET_PREFIX = "dialog-annotate-numbering-sheet-prefix";
+    DIALOG_ANNOTATE_NUMBERING_PREFIX_HELP = "dialog-annotate-numbering-prefix-help";
+    DIALOG_ANNOTATE_NUMBERING_PREFIX_PENDING = "dialog-annotate-numbering-prefix-pending";
+    DIALOG_ANNOTATE_SHEETS_COL_PREFIX = "dialog-annotate-sheets-col-prefix";
+    DIALOG_ANNOTATE_PREFIX_NO_LEADING_LETTER = "dialog-annotate-prefix-no-leading-letter";
+    DIALOG_ANNOTATE_PREFIX_NOT_ALPHANUMERIC = "dialog-annotate-prefix-not-alphanumeric";
+    DIALOG_ANNOTATE_PREFIX_TOO_LONG = "dialog-annotate-prefix-too-long";
 }

@@ -24,6 +24,9 @@ mod annotate_preview;
 mod annotate_reset_tests;
 #[cfg(test)]
 mod annotate_session_tests;
+mod annotate_sheet_prefix;
+#[cfg(test)]
+mod annotate_sheet_prefix_tests;
 #[cfg(test)]
 mod annotate_tests;
 mod erc_check;
@@ -50,6 +53,7 @@ pub(crate) use annotate_preview::rows::{
 pub(crate) use annotate_preview::{
     AnnotatePreviewCache, AnnotatePreviewEntry, AnnotatePreviewLoad,
 };
+pub(crate) use annotate_sheet_prefix::{StoredSheetPrefixes, rekey_sheet_prefix};
 pub(crate) use erc_check::ERC_CHECK;
 pub(crate) use live::{LiveErc, LiveErcMsg};
 pub(crate) use reprefix_confirm::ReprefixConfirm;

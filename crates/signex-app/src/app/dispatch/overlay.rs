@@ -699,6 +699,16 @@ impl Signex {
                 // column and the proposed numbers reload under it.
                 self.refresh_annotate_preview()
             }
+            AnnotateMsg::SheetPrefixEdited { path, text } => {
+                self.handle_annotate_sheet_prefix_edited(path, text);
+                Task::none()
+            }
+            AnnotateMsg::SheetPrefixSubmitted(path) => {
+                self.handle_annotate_sheet_prefix_submitted(path);
+                // The prefixes are in the preview's fingerprint, as the
+                // scheme is: the proposed numbers reload under them.
+                self.refresh_annotate_preview()
+            }
         }
     }
 

@@ -139,8 +139,25 @@ impl Signex {
         {
             let (dir, fold) = (loaded.dir().to_path_buf(), loaded.case_fold);
             let repointed = repoint_entries(&mut loaded.data, &dir, &request.from, new_name, fold);
+            // The sheet's custom prefix (#3458) follows it to its new key.
+            let prefix_moved = crate::app::handlers::erc::rekey_sheet_prefix(
+                &mut loaded.data,
+                &dir,
+                fold,
+                &request.from,
+                &request.to,
+            );
             let project_file = loaded.path.clone();
             self.report_entry_patch(request, &project_file, repointed, patch);
+            if prefix_moved {
+                // The saved project file was patched for the page list only:
+                // the re-keyed prefix is unsaved until the project is saved.
+                self.document_state.mark_document_dirty(&project_file);
+                crate::diagnostics::log_info(format!(
+                    "The sheet prefix of {} now follows its new name; save the project to keep it.",
+                    request.to.display()
+                ));
+            }
         }
 
         // Update any open tabs + engine-map keys that pointed at the

@@ -115,8 +115,9 @@ bom-computed-name = Name
 bom-computed-expression = Expression
 # Opens the list of fields an expression can read.
 bom-computed-insert-field = Insert field
-# Beside Insert field: how an expression is written.
-bom-computed-hint = fields by name · + − × ÷ and round()
+# Beside Insert field: how an expression is written. A field is typed in
+# curly braces in every language.
+bom-computed-hint = fields in braces · + − × ÷ and round()
 # Heading of the field list; each field shows the first line's value.
 bom-computed-fields = Fields
 # The preview of the first line; $line is its number, $designators its parts
@@ -162,3 +163,18 @@ bom-template-save-title = Save BOM Template
 # Messages lines; $file is the file's path, $why the reason in words.
 bom-template-not-loaded = BOM template { $file } not loaded: { $why }
 bom-template-not-saved = BOM template not saved: { $why }
+# The General tab's Prices section (#3463): how many boards are built.
+bom-section-prices = Prices
+bom-boards = Boards
+# Beside the Boards field: the columns it prices for that many boards.
+bom-boards-prices = → Buy Qty, Ext. Price
+# Under the Boards field; $count is how many lines have no cached price (a
+# whole number, 0 or more).
+bom-prices-note = { $count ->
+    [0] Prices are the cached distributor prices.
+    [one] Prices are the cached distributor prices. { $count } line has no cached price.
+   *[other] Prices are the cached distributor prices. { $count } lines have no cached price.
+}
+# Messages line when the Boards quantity kept for the project could not be
+# written; $why is the reason in words.
+bom-boards-not-kept = The Boards quantity was not kept for the project: { $why }

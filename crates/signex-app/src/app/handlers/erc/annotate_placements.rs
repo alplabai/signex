@@ -9,6 +9,7 @@ use signex_engine::AnnotatePlacement;
 use signex_types::designator::{NumberBlocks, NumberingScheme};
 use signex_types::schematic::{InstancePath, Symbol};
 
+use super::annotate_sheet_prefix::StoredSheetPrefixes;
 use crate::app::Signex;
 use crate::app::project_sheets::{self as ps, ProjectSheetSet};
 use crate::app::state::DocumentState;
@@ -199,6 +200,21 @@ pub(super) fn numbering_scheme(documents: &DocumentState) -> NumberingScheme {
         .unwrap_or_default()
 }
 
+/// One entry per numbering unit from one per sheet file: each file's value
+/// repeated over its units (`first_unit` as [`WalkDocs`] gives it).
+pub(super) fn per_unit<T: Clone>(per_file: &[T], first_unit: &[usize], units: usize) -> Vec<T> {
+    let mut out = Vec::with_capacity(units);
+    for (index, value) in per_file.iter().enumerate() {
+        let end = first_unit.get(index + 1).copied().unwrap_or(units);
+        let start = first_unit.get(index).copied().unwrap_or(end);
+        out.extend(std::iter::repeat_n(
+            value.clone(),
+            end.saturating_sub(start),
+        ));
+    }
+    out
+}
+
 /// Every printed page of a project, by sheet file: its instance path and
 /// number.
 pub(super) type PrintedPages = HashMap<PathBuf, Vec<(InstancePath, usize)>>;
@@ -246,6 +262,9 @@ pub(super) struct Walked {
     /// `None` for the continuous scheme; `Err` names why the project's page
     /// scheme cannot number this run.
     pub blocks: Result<Option<NumberBlocks>, String>,
+    /// Under the sheet prefix scheme only (#3458): the stored prefixes and
+    /// each numbering unit's own. `None` under any other scheme.
+    pub sheet_prefixes: Option<signex_types::designator::SheetPrefixes>,
 }
 
 impl Signex {
@@ -292,9 +311,13 @@ impl Signex {
                 .filter(|sym| !resets || locked.contains(&sym.uuid))
                 .map(|sym| sym.reference.as_str())
         };
-        let seed = signex_types::designator::seed_counters(kept());
+        // Under the sheet prefix scheme (#3458) `PWR_R5` holds back `PWR_R`;
+        // otherwise the seed is the plain one.
+        let sheet_prefixes = StoredSheetPrefixes::of(&self.document_state)
+            .map(|stored| stored.for_walk(ordered_paths, &walk.first_unit, walk.docs.len()));
+        let seed = signex_types::designator::seed_counted_prefixes(kept(), sheet_prefixes.as_ref());
         let scheme = numbering_scheme(&self.document_state);
-        let blocks = if scheme == NumberingScheme::Continuous {
+        let blocks = if scheme.block_size().is_none() {
             Ok(None)
         } else {
             let project = self.document_state.active_document_project();
@@ -318,6 +341,7 @@ impl Signex {
             first_unit: walk.first_unit,
             placements: walk.placements,
             blocks,
+            sheet_prefixes,
         }
     }
 }

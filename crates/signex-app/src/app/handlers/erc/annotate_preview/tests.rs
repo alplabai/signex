@@ -532,3 +532,117 @@ fn the_start_column_follows_the_page_scheme() {
     assert_eq!(app.ui_state.annotate_preview.numbering_problem, None);
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// #3458: the sheet prefix scheme with `TOP` on the root and `CH` on the
+/// child (stored by path from the project folder).
+fn number_by_sheet_prefix(app: &mut Signex) {
+    let data = &mut app.document_state.projects[0].data;
+    data.set_annotate_numbering(signex_types::designator::NumberingScheme::SheetPrefix);
+    data.set_sheet_prefix("a_root.snxsch", "TOP").unwrap();
+    data.set_sheet_prefix("z_child.snxsch", "ch").unwrap();
+}
+
+/// #3458: under the sheet prefix scheme the preview promises each sheet its
+/// prefix, and the run assigns exactly those.
+#[test]
+fn a_sheet_prefix_scheme_previews_and_assigns_each_sheets_prefix() {
+    let (mut app, dir) = fixture();
+    number_by_sheet_prefix(&mut app);
+    let promised_root = proposed_for(&app, "a_root");
+    let promised_child = proposed_for(&app, "z_child");
+    assert_eq!(promised_root.as_deref(), Some("TOP_R1"));
+    assert_eq!(promised_child.as_deref(), Some("CH_R1"));
+
+    let task = app.handle_annotate(signex_engine::AnnotateMode::Incremental);
+    crate::app::path_ops::settle_task(&mut app, task);
+    let first = |path: PathBuf| {
+        app.document_state.engines[&path].document().symbols[0]
+            .reference
+            .clone()
+    };
+    assert_eq!(Some(first(dir.join("a_root.snxsch"))), promised_root);
+    assert_eq!(Some(first(dir.join("z_child.snxsch"))), promised_child);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// #3457, #3458: each sheet row carries the page it prints, under any
+/// scheme, and its prefix under the sheet prefix scheme only; a prefix set
+/// reloads the preview (the fingerprint follows it).
+#[test]
+fn the_sheet_rows_carry_their_page_and_prefix() {
+    let (mut app, dir) = fixture();
+    app.ui_state.annotate_dialog_open = true;
+    load_into_cache(&mut app);
+    let rows = |app: &Signex| -> Vec<(Option<usize>, String)> {
+        app.ui_state
+            .annotate_preview
+            .sheet_rows(&Default::default(), None)
+            .into_iter()
+            .map(|row| (row.page, row.prefix))
+            .collect()
+    };
+    assert_eq!(
+        rows(&app),
+        [(Some(1), String::new()), (Some(2), String::new())]
+    );
+    number_by_sheet_prefix(&mut app);
+    load_into_cache(&mut app);
+    assert_eq!(
+        rows(&app),
+        [(Some(1), "TOP".to_owned()), (Some(2), "CH".to_owned())]
+    );
+    app.document_state.projects[0]
+        .data
+        .set_sheet_prefix("z_child.snxsch", "SUB")
+        .unwrap();
+    load_into_cache(&mut app);
+    assert_eq!(rows(&app)[1].1, "SUB");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// #3457: each row's Example designators come from the counters the run
+/// starts from, under the scheme in force.
+#[test]
+fn the_sheet_rows_carry_the_next_designators() {
+    let (mut app, dir) = fixture();
+    app.ui_state.annotate_dialog_open = true;
+    load_into_cache(&mut app);
+    let examples = |app: &Signex| -> Vec<Option<String>> {
+        app.ui_state
+            .annotate_preview
+            .sheet_rows(&Default::default(), None)
+            .into_iter()
+            .map(|row| row.example)
+            .collect()
+    };
+    let plain = Some("R1, C1, U1".to_owned());
+    assert_eq!(examples(&app), [plain.clone(), plain]);
+    number_by_sheet_prefix(&mut app);
+    load_into_cache(&mut app);
+    assert_eq!(
+        examples(&app),
+        [
+            Some("TOP_R1, TOP_C1, TOP_U1".to_owned()),
+            Some("CH_R1, CH_C1, CH_U1".to_owned())
+        ]
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Caner (2026-12-02): outside the sheet prefix scheme the preview reads an
+/// underscored designator as trunk does: `LED_D?` is promised `LED1`.
+#[test]
+fn outside_the_scheme_the_preview_keeps_trunk_class_letters() {
+    let (mut app, dir) = fixture();
+    let root = dir.join("a_root.snxsch");
+    let engine = app.document_state.engines.get_mut(&root).unwrap();
+    let mut document = engine.document().clone();
+    document.symbols[0].reference = "LED_D?".into();
+    engine
+        .execute(signex_engine::Command::ReplaceDocument {
+            document: Box::new(document),
+        })
+        .expect("replace");
+    assert_eq!(proposed_for(&app, "a_root").as_deref(), Some("LED1"));
+    std::fs::remove_dir_all(&dir).ok();
+}

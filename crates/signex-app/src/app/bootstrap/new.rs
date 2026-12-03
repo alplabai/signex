@@ -716,6 +716,10 @@ impl Signex {
                 dock,
                 dock_layout_sync,
                 search_prefs,
+                bom_boards: crate::bom_boards::BomBoardsState::boot(
+                    prefs,
+                    std::sync::Arc::new(crate::bom_boards::PrefsBomBoardsStore::user_prefs()),
+                ),
                 navigator_job: Default::default(),
                 window_hierarchies: Default::default(),
                 missing_fonts: Default::default(),

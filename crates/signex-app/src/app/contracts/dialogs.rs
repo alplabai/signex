@@ -221,6 +221,15 @@ pub enum AnnotateMsg {
     /// A Page Numbering choice was picked (#3159): the active project's
     /// numbering scheme, set as one step of its General history.
     NumberingPicked(signex_types::designator::NumberingScheme),
+    /// A sheet row's prefix field was edited under the sheet prefix scheme
+    /// (#3458): the dialog holds the text until Enter.
+    SheetPrefixEdited {
+        path: std::path::PathBuf,
+        text: String,
+    },
+    /// Enter in a sheet row's prefix field: the typed prefix is checked and
+    /// stored in the project, one step of its General history.
+    SheetPrefixSubmitted(std::path::PathBuf),
 }
 
 /// ERC dialog message family (ADR-0001 D3). Namespaced under

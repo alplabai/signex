@@ -4,11 +4,15 @@
 //! A top-level `annotation` key, deliberately not under `rules`: a present
 //! `rules` section means "this project stores its ERC rules".
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{AnnotateUndo, ProjectData, UnknownJson};
-use crate::designator::{DesignatorStandard, NumberingScheme};
+use crate::designator::{
+    DesignatorStandard, NumberingScheme, SheetPrefixProblem, normalize_sheet_prefix,
+};
 
 /// The `.snxprj` key of the annotation settings.
 pub(super) const ANNOTATION_KEY: &str = "annotation";
@@ -27,6 +31,11 @@ pub struct AnnotationSettings {
     /// the continuous scheme is never written.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub numbering: Option<NumberingScheme>,
+    /// The custom prefix of each sheet file (#3458), by its path from the
+    /// project folder with `/`. Read by the sheet prefix scheme only, and
+    /// kept while another scheme is picked.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub sheet_prefixes: BTreeMap<String, String>,
     /// Keys a newer build wrote inside the section; kept for re-save.
     #[serde(default, flatten, skip_serializing_if = "UnknownJson::is_empty")]
     pub unknown: UnknownJson,
@@ -38,6 +47,7 @@ impl AnnotationSettings {
         self.designator_standard.is_none()
             && self.annotate_undo.is_none()
             && self.numbering.is_none()
+            && self.sheet_prefixes.is_empty()
             && self.unknown.is_empty()
     }
 }
@@ -135,6 +145,66 @@ impl ProjectData {
     pub fn set_annotate_numbering(&mut self, scheme: NumberingScheme) {
         let stored = (scheme != NumberingScheme::Continuous).then_some(scheme);
         self.edit_annotation(|settings| settings.numbering = stored);
+    }
+
+    /// The custom prefix stored for the sheet file `sheet` (#3458), a path
+    /// from the project folder with `/`. `None` when there is none, or when
+    /// the stored text is not a prefix (a hand edit): it is kept, not used.
+    pub fn sheet_prefix(&self, sheet: &str) -> Option<String> {
+        let stored = self.annotation.as_ref()?.sheet_prefixes.get(sheet)?;
+        normalize_sheet_prefix(stored)
+            .ok()
+            .filter(|prefix| !prefix.is_empty())
+    }
+
+    /// Every usable stored sheet prefix (#3458), by sheet key; the ones
+    /// [`Self::sheet_prefix`] would not use are left out.
+    pub fn sheet_prefixes(&self) -> BTreeMap<String, String> {
+        let Some(settings) = self.annotation.as_ref() else {
+            return BTreeMap::new();
+        };
+        (settings.sheet_prefixes.keys())
+            .filter_map(|sheet| Some((sheet.clone(), self.sheet_prefix(sheet)?)))
+            .collect()
+    }
+
+    /// Set the sheet file's custom prefix from what was typed; an empty one
+    /// removes it. A refused prefix changes nothing. Settings left empty are
+    /// dropped, as [`Self::set_designator_standard`] drops them.
+    pub fn set_sheet_prefix(&mut self, sheet: &str, typed: &str) -> Result<(), SheetPrefixProblem> {
+        let prefix = normalize_sheet_prefix(typed)?;
+        self.edit_annotation(|settings| {
+            if prefix.is_empty() {
+                settings.sheet_prefixes.remove(sheet);
+            } else {
+                settings.sheet_prefixes.insert(sheet.to_owned(), prefix);
+            }
+        });
+        Ok(())
+    }
+
+    /// The project numbers by sheet prefix or stores a sheet prefix, used or
+    /// not (#3458): what writes `snxprj/1.6` (Caner, 2026-12-02).
+    pub fn holds_sheet_prefix_numbering(&self) -> bool {
+        self.annotation.as_ref().is_some_and(|settings| {
+            settings.numbering == Some(NumberingScheme::SheetPrefix)
+                || !settings.sheet_prefixes.is_empty()
+        })
+    }
+
+    /// Move the prefix stored for the sheet file `from` to `to`, both keys
+    /// from the project folder, when the sheet is renamed or moved. `false`
+    /// when `from` has none. A prefix already stored for `to` is replaced:
+    /// the file now at `to` is the renamed sheet.
+    pub fn rename_sheet_prefix(&mut self, from: &str, to: &str) -> bool {
+        let Some(settings) = self.annotation.as_mut() else {
+            return false;
+        };
+        let Some(prefix) = settings.sheet_prefixes.remove(from) else {
+            return false;
+        };
+        settings.sheet_prefixes.insert(to.to_owned(), prefix);
+        true
     }
 
     /// Edit the settings; an unreadable section is replaced and empty

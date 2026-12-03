@@ -56,7 +56,14 @@ impl Signex {
                 || i18n.message_plain(ids::DIALOG_SUBTITLE_ERC_MACHINE, &[]),
                 |p| p.data.name.clone(),
             )),
-            ModalId::BomPreview => Some(i18n.message_plain(ids::DIALOG_SUBTITLE_BOM, &[])),
+            // The project file the BOM is for, as the in-window header (#3463).
+            ModalId::BomPreview => Some(
+                self.document_view
+                    .bom_preview
+                    .as_ref()
+                    .and_then(|preview| self.bom_subject(&preview.source))
+                    .unwrap_or_else(|| i18n.message_plain(ids::DIALOG_SUBTITLE_BOM, &[])),
+            ),
             ModalId::ParameterManager => self.parameter_manager_subtitle(),
             ModalId::ParameterImport => self.parameter_import_subtitle(),
             ModalId::MoveSelection => Some(self.move_selection_subtitle()),

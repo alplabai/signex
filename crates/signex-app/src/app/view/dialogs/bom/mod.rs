@@ -51,8 +51,9 @@ impl Signex {
     }
 
     /// The project file the BOM is built for (the document's own name when
-    /// it has no project): the header's subtitle.
-    fn bom_subject(&self, source: &std::path::Path) -> Option<String> {
+    /// it has no project): the header's subtitle, in the window and in a
+    /// borderless window's title bar.
+    pub(in crate::app::view) fn bom_subject(&self, source: &std::path::Path) -> Option<String> {
         let project = self.document_state.document_project(source);
         let path = project.map_or(source, |p| p.path.as_path());
         path.file_name()

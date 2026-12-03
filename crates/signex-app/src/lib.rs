@@ -33,6 +33,7 @@ pub mod app;
 pub mod autosave;
 pub mod board_3d_shader;
 pub mod board_view_prefs;
+pub mod bom_boards;
 pub mod canvas;
 pub(crate) mod canvas_marks;
 pub(crate) mod choice;

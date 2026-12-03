@@ -126,10 +126,19 @@ pub struct BomPrice {
 /// a row with none fitted gets the unit price at the minimum order and costs
 /// nothing.
 pub fn apply_prices(table: &mut BomTable, book: &PriceBook) {
+    apply_prices_for_boards(table, book, 1);
+}
+
+/// [`apply_prices`] for a build of `boards` boards (at least one): each row
+/// buys its fitted quantity times `boards`, so Buy Qty and Ext. Price are
+/// the build's (#3463). The row's Qty stays the quantity per board.
+pub fn apply_prices_for_boards(table: &mut BomTable, book: &PriceBook, boards: u32) {
+    let boards = boards.max(1);
     for row in &mut table.rows {
+        let wanted = row.fitted_qty.saturating_mul(boards);
         row.price = book
             .quote_for(row)
-            .and_then(|quote| price_of(quote, row.fitted_qty));
+            .and_then(|quote| price_of(quote, wanted));
     }
 }
 
@@ -292,5 +301,33 @@ mod tests {
         assert!((totals["USD"] - 0.96).abs() < 1e-9);
         assert!((totals["EUR"] - 3.0).abs() < 1e-9);
         assert_eq!(totals.len(), 2);
+    }
+
+    /// #3463: a build of 100 boards buys each line's fitted quantity a
+    /// hundred times, at that quantity's break; one board is `apply_prices`.
+    #[test]
+    fn a_build_of_several_boards_buys_the_line_that_many_times() {
+        let mut book = PriceBook::default();
+        book.by_row.insert(
+            "lib/a".into(),
+            vec![quote("D", "USD", &[(1, 0.10), (100, 0.05)])],
+        );
+        let table = BomTable {
+            rows: vec![row("R1", 2, Some("lib/a"), None)],
+            ..Default::default()
+        };
+        let mut build = table.clone();
+        apply_prices_for_boards(&mut build, &book, 100);
+        let price = build.rows[0].price.as_ref().unwrap();
+        assert_eq!(price.buy_qty, 200);
+        assert_eq!(price.unit_price, 0.05);
+        assert!((price.extended_price - 10.0).abs() < 1e-9);
+        assert_eq!(build.rows[0].qty, 2, "Qty stays per board");
+
+        let (mut one, mut zero) = (table.clone(), table.clone());
+        apply_prices(&mut one, &book);
+        apply_prices_for_boards(&mut zero, &book, 0);
+        assert_eq!(one.rows[0].price.as_ref().unwrap().buy_qty, 2);
+        assert_eq!(zero.rows[0].price, one.rows[0].price, "0 boards reads as 1");
     }
 }

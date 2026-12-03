@@ -15,7 +15,7 @@ use signex_widgets::{button, text, text_input};
 
 use super::{
     KindChoice, LayerStackFacts, LayerStackMsg, SP, StackField, TS, copper_places, kind_label, msg,
-    spans_at,
+    spans_at, unit_label,
 };
 use crate::panels::graphite::{hint_tooltip, selected_row_fill, selected_row_inks};
 use crate::panels::pcb_primitive_properties::format_number;
@@ -44,8 +44,9 @@ const COLUMNS: [TableColumn; 11] = [
     col(ids::PCB_STACK_COL_NAME, 4, None),
     col(ids::PCB_STACK_COL_TYPE, 3, None),
     col(ids::PCB_STACK_COL_MATERIAL, 3, None),
-    col(ids::PCB_STACK_COL_THICKNESS, 3, None),
-    col(ids::PCB_STACK_COL_WEIGHT, 2, None),
+    // Wide enough for "Thickness (mil)" and "Weight (oz)" on one line.
+    col(ids::PCB_STACK_COL_THICKNESS, 4, None),
+    col(ids::PCB_STACK_COL_WEIGHT, 3, None),
     col(ids::PCB_STACK_COL_DK, 2, Some(ids::PCB_STACK_COL_DK_TIP)),
     col(
         ids::PCB_STACK_COL_DF,
@@ -70,9 +71,9 @@ const COLUMNS: [TableColumn; 11] = [
     ),
 ];
 
-/// The table width in body-text ems: wide enough for every column, scrolled
-/// sideways in a narrow tab.
-const TABLE_EMS: f32 = 72.0;
+/// The table width in body-text ems: wide enough for every column and its
+/// title on one line, scrolled sideways in a narrow tab.
+const TABLE_EMS: f32 = 78.0;
 
 pub(super) fn view<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Element<'a, PanelMsg> {
     let places = copper_places(&facts.stack);
@@ -112,10 +113,9 @@ fn header<'a>(ctx: &'a PanelContext, facts: &LayerStackFacts) -> Element<'a, Pan
         .color(muted);
     let mut line: Row<Element<'a, PanelMsg>> =
         row![container(number).width(number_width())].spacing(SP.xs);
-    let unit = facts.unit.label(&ctx.i18n).into_string();
     for column in &COLUMNS {
         let title = if column.title == ids::PCB_STACK_COL_THICKNESS {
-            t!(ctx.i18n, column.title, "unit" => unit.clone())
+            unit_label(&ctx.i18n, column.title, facts.unit)
         } else {
             t!(ctx.i18n, column.title)
         };

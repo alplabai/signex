@@ -2,7 +2,7 @@
 //! (Changes / All and a filter), the sheet ticks and the reset scope. Pure
 //! functions over the cached preview; the view only reads them.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use signex_types::schematic::Symbol;
@@ -34,6 +34,11 @@ pub struct AnnotateSession {
     /// The reset the confirm runs: `ResetOnly` (Reset All) or
     /// `ResetAndRenumber` (Reset & Renumber).
     pub reset_mode: signex_engine::AnnotateMode,
+    /// Sheet prefixes typed and not yet applied with Enter (#3458), by
+    /// sheet file. A field without a draft shows the stored prefix.
+    pub prefix_drafts: BTreeMap<PathBuf, String>,
+    /// Why the last prefix Enter applied was refused, with its sheet file.
+    pub prefix_problem: Option<(PathBuf, signex_types::designator::SheetPrefixProblem)>,
 }
 
 impl Default for AnnotateSession {
@@ -44,6 +49,8 @@ impl Default for AnnotateSession {
             unticked: BTreeSet::new(),
             fixed_options_open: false,
             reset_mode: signex_engine::AnnotateMode::ResetAndRenumber,
+            prefix_drafts: BTreeMap::new(),
+            prefix_problem: None,
         }
     }
 }
@@ -200,6 +207,15 @@ pub(crate) struct SheetTickRow {
     /// The first number of its page block under a page numbering scheme
     /// (#1292); `None` numbers on from the project, shown as 1.
     pub start: Option<u32>,
+    /// The page number the unit prints (#3457); `None` when the sheets are
+    /// not numbered.
+    pub page: Option<usize>,
+    /// The sheet file's custom prefix under the sheet prefix scheme (#3458),
+    /// as stored; empty for none or under another scheme.
+    pub prefix: String,
+    /// What a new R, C and U on the unit would be numbered (#3457), from the
+    /// counters the run starts from; `None` when it has no block.
+    pub example: Option<String>,
 }
 
 /// The tick of the sheets table's header box.
@@ -257,7 +273,8 @@ impl AnnotatePreviewCache {
     ) -> Vec<SheetTickRow> {
         let names = sheet_symbol_names(&self.sheets.sheets);
         let mut rows: Vec<SheetTickRow> = Vec::new();
-        for sheet in &self.sheets.sheets {
+        for (index, sheet) in self.sheets.sheets.iter().enumerate() {
+            let prefix = self.sheets.prefixes.get(index).cloned().unwrap_or_default();
             let row = |placement: Option<PlacementLabel>, unit: usize| SheetTickRow {
                 path: sheet.path.clone(),
                 name: file_name(sheet),
@@ -267,6 +284,9 @@ impl AnnotatePreviewCache {
                     a == sheet.path.as_path()
                 }),
                 start: self.starts.get(unit).copied().flatten(),
+                page: self.sheets.pages.get(unit).copied().flatten(),
+                prefix: prefix.clone(),
+                example: self.examples.get(unit).cloned().flatten(),
             };
             let places = self
                 .sheets

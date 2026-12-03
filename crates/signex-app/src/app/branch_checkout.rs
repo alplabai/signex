@@ -168,7 +168,9 @@ fn annotate_during_checkout(message: &crate::app::AnnotateMsg) -> DuringCheckout
         | M::AllSheetsTicked(_)
         | M::FixedOptionsToggled
         | M::ResetPressed(_)
-        | M::NumberingPicked(_) => DuringCheckout::Refuse,
+        | M::NumberingPicked(_)
+        | M::SheetPrefixEdited { .. }
+        | M::SheetPrefixSubmitted(_) => DuringCheckout::Refuse,
     }
 }
 

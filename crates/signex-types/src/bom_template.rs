@@ -51,14 +51,20 @@ pub enum BomTemplateError {
 }
 
 /// Whether `name` and `expression` make a computed column: a name that is
-/// not blank, and an expression that starts with `=` and parses. The one
-/// check the template and the BOM engine share.
+/// not blank, and an expression that starts with `=` and parses, fields in
+/// braces or bare ([`crate::bom_expression`]). The one check the template
+/// and the BOM engine share.
 pub fn check_computed(name: &str, expression: &str) -> Result<(), String> {
     if name.trim().is_empty() {
         return Err("a computed column needs a name".into());
     }
     match classify(expression) {
-        FieldText::Expression(body) => parse(body).map(|_| ()).map_err(|e| e.to_string()),
+        FieldText::Expression(body) => {
+            let body = crate::bom_expression::unbrace(body)?;
+            parse(&body.source)
+                .map(|_| ())
+                .map_err(|e| body.explain(&e.to_string()))
+        }
         FieldText::Literal(_) => Err(format!(
             "the expression of computed column {name} must start with `=`"
         )),

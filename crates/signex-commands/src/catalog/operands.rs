@@ -1060,8 +1060,8 @@ pub const PROJECT_ANNOTATE_UNDO: &[Operand] = &[
     required("document", OperandKind::Document),
     optional("value", OperandKind::Text),
 ];
-/// `project_set_annotate_numbering` (#1292): `continuous`, `page_hundreds`
-/// or `page_thousands`; none is continuous.
+/// `project_set_annotate_numbering` (#1292): `continuous`, `page_hundreds`,
+/// `page_thousands` or `sheet_prefix` (#3458); none is continuous.
 pub const PROJECT_ANNOTATE_NUMBERING: &[Operand] = &[
     required("document", OperandKind::Document),
     optional("value", OperandKind::Text),
