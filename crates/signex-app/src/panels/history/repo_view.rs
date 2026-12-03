@@ -12,7 +12,7 @@ use signex_widgets::branch_switcher::{
     BranchRow, BranchSwitcherIcons, BranchSwitcherMessages, BranchSwitcherState, branch_chip,
     branch_popover, chip_name,
 };
-use signex_widgets::chips::{ChipMetrics, ChipStyle, chip};
+use signex_widgets::chips::{ChipMetrics, chip};
 use signex_widgets::history_graph::{commit_detail_picking, more_button, small_button};
 use signex_widgets::theme_ext::TypeScale as GraphScale;
 use signex_widgets::{HistoryGraph, HistoryGraphStyle, Label, button, text, text_input, tooltip};
@@ -24,8 +24,7 @@ use super::model::{
 };
 use crate::panels::click_away::click_away_backdrop;
 use crate::panels::{PanelContext, PanelMsg, form_look, panel_scrollable};
-use crate::styles::tokens::resolve;
-use crate::styles::{file_kind_icon, ti};
+use crate::styles::{chip_style, file_kind_icon, ti};
 
 /// Height of the header row; the switcher popover opens just under it.
 const HEADER_EM: f32 = 44.0 / 12.0;
@@ -177,15 +176,7 @@ fn filter_row<'a>(
     repo: &'a HistoryRepoView,
     s: &HistoryGraphStyle,
 ) -> Element<'a, PanelMsg> {
-    let r = resolve(&ctx.tokens);
-    let style = ChipStyle {
-        fill: r.field,
-        edge: ti(ctx.tokens.border),
-        hover: ti(ctx.tokens.hover),
-        ink: r.ink3,
-        on_fill: r.selected,
-        on_ink: r.selected_ink,
-    };
+    let style = chip_style(&ctx.tokens);
     let metrics = ChipMetrics::from_text_size(s.text_size);
     let filter = &ctx.history.ui.filter;
     let scope_chip = |label: Label<'a>, scope: HistoryBranchScope| {

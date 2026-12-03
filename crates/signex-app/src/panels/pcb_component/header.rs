@@ -1,7 +1,7 @@
 //! The Component view's header block (mockup row 94): the title row
 //! (Component, the selection pill, the footprint name of one component),
-//! the General / Parameters tabs with the parameter count, then the row
-//! search. The illustration follows it on the General tab.
+//! the General / Parameters tabs with the parameter count. The row search
+//! follows the illustration on the General tab and the tabs on Parameters.
 
 use iced::widget::{Column, Row, Space, container, svg};
 use iced::{Element, Length, Padding, Theme, Widget as _};
@@ -22,22 +22,23 @@ pub(super) fn view<'a>(
     ctx: &'a PanelContext,
     facts: &'a PcbComponentFacts,
 ) -> Element<'a, PanelMsg> {
-    let form = Form::new(ctx, facts);
-    container(
-        Column::<Element<'a, PanelMsg>>::new()
-            .push(title(ctx, facts))
-            .push(tabs(ctx, facts))
-            .push(search(&form, facts))
-            .spacing(SP.m),
-    )
-    .padding(Padding {
-        top: SP.m,
-        right: SP.m,
-        bottom: SP.xs,
-        left: SP.m,
-    })
-    .width(Length::Fill)
-    .boxed()
+    let mut col = Column::<Element<'a, PanelMsg>>::new()
+        .push(title(ctx, facts))
+        .push(tabs(ctx, facts))
+        .spacing(SP.m);
+    // On the General tab Search follows the illustration (mockup row 94).
+    if ctx.properties_tab == 1 {
+        col = col.push(search(ctx, facts));
+    }
+    container(col)
+        .padding(Padding {
+            top: SP.m,
+            right: SP.m,
+            bottom: SP.xs,
+            left: SP.m,
+        })
+        .width(Length::Fill)
+        .boxed()
 }
 
 /// "Component", the accent pill with the designator (or the count of
@@ -122,8 +123,25 @@ fn tabs<'a>(ctx: &'a PanelContext, facts: &'a PcbComponentFacts) -> Element<'a, 
     )
 }
 
+/// The row search under the illustration, with the header's side inset.
+pub(super) fn search_row<'a>(
+    ctx: &'a PanelContext,
+    facts: &'a PcbComponentFacts,
+) -> Element<'a, PanelMsg> {
+    container(search(ctx, facts))
+        .padding(Padding {
+            top: SP.xs,
+            right: SP.m,
+            bottom: SP.xs,
+            left: SP.m,
+        })
+        .width(Length::Fill)
+        .boxed()
+}
+
 /// The row search: the search glyph and a bare input in the field frame.
-fn search<'a>(form: &Form<'a>, facts: &'a PcbComponentFacts) -> Element<'a, PanelMsg> {
+fn search<'a>(ctx: &'a PanelContext, facts: &'a PcbComponentFacts) -> Element<'a, PanelMsg> {
+    let form = &Form::new(ctx, facts);
     let ink = resolve(&form.ctx.tokens).ink4;
     let icon = svg(crate::icons::icon_chrome_search(
         signex_types::theme::ThemeId::GraphiteDark,

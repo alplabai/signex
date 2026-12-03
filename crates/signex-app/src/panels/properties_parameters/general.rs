@@ -1,8 +1,8 @@
 //! Properties panel views — the General tab of Document Options
 //! (`view_properties_general`: General, Page Options and Net Classes; the
 //! selection filter presets live in the Filter panel, mockup row 40) — plus
-//! the filter-chip / segmented-button chrome the Properties views use. The sheet's parameters
-//! live in the Parameters tab (`parameters_tab`), Page Options in
+//! the segmented-button chrome the Properties views use. The sheet's
+//! parameters live in the Parameters tab (`parameters_tab`), Page Options in
 //! `page_options`.
 
 use super::super::*;
@@ -12,16 +12,10 @@ use super::grid_illustration::{GridFacts, HOTSPOTS, SNAP_GRID, VISIBLE_GRID, gri
 use crate::choice::Choice;
 use crate::panels::doc_grid::{DocGridField, DocGridMsg, pitch_text, pitch_unit, typed_pitch_mm};
 use crate::panels::element_properties::rows::unit_suffix;
-use crate::panels::form_look;
 use crate::panels::typed_pick::TypedPick;
-use crate::styles::TypeScale;
 use iced::Widget;
 use signex_i18n::{I18n, UserText, ids, t};
 use signex_types::schematic::SheetOrientation;
-use signex_widgets::Label;
-
-/// Default type / spacing scales; equal to the old literals at the default size.
-const TS: TypeScale = TypeScale::DEFAULT;
 
 /// The catalog name of a page orientation.
 pub(super) fn orientation_label(orientation: SheetOrientation) -> signex_i18n::MessageId {
@@ -157,7 +151,6 @@ fn general_section<'a>(ctx: &'a PanelContext) -> Column<Element<'a, PanelMsg>> {
             (Unit::Mm, t!(i18n, ids::PROPERTIES_UNIT_MM).into()),
             (Unit::Mil, t!(i18n, ids::PROPERTIES_UNIT_MILS).into()),
             (Unit::Inch, t!(i18n, ids::PROPERTIES_UNIT_INCH).into()),
-            (Unit::Micrometer, t!(i18n, ids::PROPERTIES_UNIT_UM).into()),
         ],
         ctx.unit,
         &ctx.tokens,
@@ -206,9 +199,9 @@ pub fn view_properties_general<'a>(
     ctx: &'a PanelContext,
     _primary: Color,
 ) -> Column<Element<'a, PanelMsg>> {
-    let hairline = crate::styles::tokens::resolve(&ctx.tokens).line_soft;
     let mut col: Column<Element<'a, PanelMsg>> = Column::new().spacing(0).width(Length::Fill);
 
+    // Each section's own header draws the hairline above it.
     col = col.push(
         ctx.collapsible(
             "prop_general",
@@ -219,7 +212,6 @@ pub fn view_properties_general<'a>(
         .boxed(),
     );
 
-    col = col.push(thin_sep(hairline));
     col = col.push(
         ctx.collapsible(
             "prop_page_opts",
@@ -230,51 +222,9 @@ pub fn view_properties_general<'a>(
         .boxed(),
     );
 
-    col = col.push(thin_sep(hairline));
     col = col.push(view_net_classes_section(ctx).boxed());
 
     col
-}
-
-/// Graphite filter chip: the `selected` fill and ink when on, hairline
-/// outline when off, radius 7.
-pub(crate) fn graphite_filter_chip(
-    theme: &Theme,
-    on: bool,
-    hovered: bool,
-) -> iced::widget::button::Style {
-    let l = form_look::FormLook::of(theme);
-    let fill = if on {
-        Some(Background::Color(l.selected))
-    } else if hovered {
-        Some(Background::Color(l.sunken))
-    } else {
-        None
-    };
-    iced::widget::button::Style {
-        background: fill,
-        text_color: if on { l.selected_ink } else { l.ink3 },
-        border: Border {
-            width: 1.0,
-            radius: crate::panels::graphite::PROPERTY_FIELD_RADIUS.into(),
-            color: if on { l.accent } else { l.line },
-            ..Border::default()
-        },
-        ..iced::widget::button::Style::default()
-    }
-}
-
-/// Label of a filter tab or chip: the Graphite ink pair resolved from the theme.
-pub(crate) fn chip_label<'a>(label: Label<'a>, on: bool) -> iced::widget::Text<'a> {
-    text(label)
-        .size(TS.body)
-        .style(move |theme: &Theme| iced::widget::text::Style {
-            color: {
-                let l = form_look::FormLook::of(theme);
-                Some(if on { l.ink } else { l.ink3 })
-            },
-            ..Default::default()
-        })
 }
 
 /// Label colour of a segmented-button cell: the active cell sits on

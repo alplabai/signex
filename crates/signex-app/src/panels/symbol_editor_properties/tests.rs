@@ -518,3 +518,30 @@ fn applies_to_sends_its_choice_only_with_a_selection() {
         "{messages:?}"
     );
 }
+
+/// Mockup `.sec`: the symbol editor's section header is the shared one,
+/// with its hairline above it.
+#[test]
+fn a_symbol_section_has_the_shared_hairline() {
+    use crate::panels::section_header_tests::{assert_sections_ruled, caps};
+    let fx = Fixture::new();
+    let form = fx.form();
+    let title = caps(
+        &fx.i18n,
+        &t!(fx.i18n, ids::EDITORS_SYMPROPS_SECTION_GENERAL).into_string(),
+    );
+    assert_sections_ruled(
+        || {
+            form.section(
+                "symprops.general",
+                t!(fx.i18n, ids::EDITORS_SYMPROPS_SECTION_GENERAL),
+                true,
+                None,
+                Vec::new,
+            )
+        },
+        DOCK,
+        &fx.tokens,
+        &[title],
+    );
+}

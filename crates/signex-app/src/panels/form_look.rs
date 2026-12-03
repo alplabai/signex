@@ -520,67 +520,33 @@ pub(in crate::panels) fn section_label<'a, 'b, M: 'a>(
     .boxed()
 }
 
-/// Collapsible-section header of a Graphite form: chevron plus the
-/// uppercase label, no rule.
+/// Insets of a Graphite section label: more air above than below.
+const SECTION_TOP: f32 = 12.0;
+const SECTION_BOTTOM: f32 = 6.0;
+/// The property page's side inset, so section labels line up with the rows.
+const SECTION_SIDE: f32 = super::PROPERTY_PAGE_INSET;
+
+/// The header of a Graphite form section: the shared section header (which
+/// sits at the same page inset), with `action` (a small header button) at
+/// its right end.
 fn graphite_section_header<'a>(
     key: &str,
     title: &signex_i18n::Translatable,
     is_collapsed: bool,
-    tokens: &ThemeTokens,
-    i18n: &signex_i18n::I18n,
-) -> Column<Element<'a, PanelMsg>> {
-    Column::new()
-        .spacing(0)
-        .width(Length::Fill)
-        .push(graphite_section_toggle(
-            key,
-            title,
-            is_collapsed,
-            tokens,
-            i18n,
-        ))
-}
-
-/// Insets of a Graphite section header's label: more air above than below.
-const SECTION_TOP: f32 = 12.0;
-const SECTION_BOTTOM: f32 = 6.0;
-/// The property page's side inset, so section labels line up with the rows.
-pub(in crate::panels) const SECTION_SIDE: f32 = super::PROPERTY_PAGE_INSET;
-
-/// The clickable part of a Graphite section header: chevron and label,
-/// toggling the section.
-fn graphite_section_toggle<'a>(
-    key: &str,
-    title: &signex_i18n::Translatable,
-    is_collapsed: bool,
+    action: Option<Element<'a, PanelMsg>>,
     tokens: &ThemeTokens,
     i18n: &signex_i18n::I18n,
 ) -> Element<'a, PanelMsg> {
-    let ink = resolve(tokens).ink4;
-    let label = row![
-        signex_widgets::chevron::chevron(!is_collapsed, TS.section, ink),
-        // raw: the catalog title, upper-cased for the locale.
-        text(raw(i18n.upper_for_display(&title.render(i18n))))
-            .size(TS.section)
-            .color(ink),
-    ]
-    .spacing(6)
-    .align_y(iced::Alignment::Center);
-    let header = button(
-        container(label)
-            .padding(iced::Padding {
-                top: SECTION_TOP,
-                right: SECTION_SIDE,
-                bottom: SECTION_BOTTOM,
-                left: SECTION_SIDE,
-            })
-            .width(Length::Fill),
+    super::section_header::section_header(
+        tokens,
+        i18n,
+        super::section_header::SectionHeader {
+            title: signex_i18n::RenderTranslatable::localized(title, i18n).into(),
+            open: !is_collapsed,
+            toggle: key.to_string(),
+            trailing: action.into_iter().collect(),
+        },
     )
-    .padding(0)
-    .width(Length::Fill)
-    .on_press(PanelMsg::ToggleSection(key.to_string()))
-    .style(|_: &Theme, _| button::Style::default());
-    header.boxed()
 }
 
 impl PanelContext {
@@ -595,7 +561,9 @@ impl PanelContext {
     ) -> Column<Element<'a, PanelMsg>> {
         let is_collapsed = collapsed.contains(key);
         let title = title.into();
-        let mut col = graphite_section_header(key, &title, is_collapsed, &self.tokens, &self.i18n);
+        let header =
+            graphite_section_header(key, &title, is_collapsed, None, &self.tokens, &self.i18n);
+        let mut col = Column::new().spacing(0).width(Length::Fill).push(header);
         if !is_collapsed {
             col = col.push(content().boxed());
         }
@@ -614,23 +582,15 @@ impl PanelContext {
     ) -> Column<Element<'a, PanelMsg>> {
         let is_collapsed = collapsed.contains(key);
         let title = title.into();
-        let toggle = graphite_section_toggle(key, &title, is_collapsed, &self.tokens, &self.i18n);
-        // Centred on the label, which sits lower than the header's middle.
-        let action = container(action)
-            .padding(iced::Padding {
-                top: SECTION_TOP - SECTION_BOTTOM,
-                right: SECTION_SIDE,
-                bottom: 0.0,
-                left: 0.0,
-            })
-            .boxed();
-        let header = row![toggle, action]
-            .width(Length::Fill)
-            .align_y(iced::Alignment::Center);
-        let mut col = Column::new()
-            .spacing(0)
-            .width(Length::Fill)
-            .push(header.boxed());
+        let header = graphite_section_header(
+            key,
+            &title,
+            is_collapsed,
+            Some(action),
+            &self.tokens,
+            &self.i18n,
+        );
+        let mut col = Column::new().spacing(0).width(Length::Fill).push(header);
         if !is_collapsed {
             col = col.push(content().boxed());
         }

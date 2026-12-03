@@ -54,7 +54,15 @@ pub struct UiState {
     /// The file picker and the opener the returned tasks use (#1931).
     pub io: crate::io_ports::IoPorts,
     pub theme_id: ThemeId,
+    /// The unit in use: the active document family's (#3476). Read it;
+    /// change it through `Signex::set_unit`.
     pub unit: Unit,
+    /// The schematic family's unit (sheets and the symbol editor), the
+    /// `unit` pref.
+    pub schematic_unit: Unit,
+    /// The board family's unit (boards and the footprint editor), the
+    /// `board_unit` pref.
+    pub board_unit: Unit,
     pub grid_visible: bool,
     pub snap_enabled: bool,
     pub cursor_x: f64,

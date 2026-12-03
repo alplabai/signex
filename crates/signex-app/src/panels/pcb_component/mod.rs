@@ -305,6 +305,7 @@ pub fn view<'a>(
         if let Some(drawn) = drawing::view(ctx, facts) {
             col = col.push(drawn);
         }
+        col = col.push(header::search_row(ctx, facts));
         let col = general::push_sections(col, ctx, facts, single);
         footprint::push_sections(col, ctx, facts)
     };

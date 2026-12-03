@@ -5,7 +5,7 @@
 use iced::widget::pick_list;
 use iced::{Element, Length, Widget as _};
 use signex_i18n::{MessageId, ids, t};
-use signex_widgets::chips::{ChipMetrics, ChipStyle, chip};
+use signex_widgets::chips::{ChipMetrics, chip};
 use signex_widgets::doc_tab_shell::{Footer, Toolbar};
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::{button, text, text_input};
@@ -17,7 +17,7 @@ use super::super::table::{SP, TS};
 use super::{Manager, VariantManagerMsg};
 use crate::app::Message;
 use crate::choice::Choice;
-use crate::styles::ti;
+use crate::styles::chip_style;
 use crate::styles::tokens::resolve;
 
 /// Width of the Active variant select, in `body`-size characters.
@@ -129,24 +129,15 @@ fn filter<'a>(m: &Manager<'_>) -> Element<'a, Message> {
 
 /// The Only rows that differ chip with its count.
 fn only_differ<'a>(m: &Manager<'_>) -> Element<'a, Message> {
-    let r = resolve(m.tokens);
     let only_differ = m.tab.is_some_and(|tab| tab.variants_only_differ);
     let count = m
         .matrix()
         .map(|matrix| u32::try_from(matrix.differing_rows()).unwrap_or(u32::MAX));
-    let style = ChipStyle {
-        fill: r.field,
-        edge: ti(m.tokens.border),
-        hover: ti(m.tokens.hover),
-        ink: r.ink3,
-        on_fill: r.selected,
-        on_ink: r.selected_ink,
-    };
     chip(
         t!(m.i18n, ids::PROJECT_VARIANTS_ONLY_DIFFER),
         count,
         only_differ,
-        style,
+        chip_style(m.tokens),
         ChipMetrics::from_text_size(TS.body),
         m.i18n,
         Some(tab_message(ProjectTabMsg::VariantDifferingToggled {

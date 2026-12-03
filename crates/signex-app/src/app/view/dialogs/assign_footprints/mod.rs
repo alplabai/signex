@@ -13,7 +13,7 @@ use iced::widget::{Column, Row, Space, column, container, pick_list, row, svg};
 use iced::{Alignment, Background, Border, Color, Element, Font, Length, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, ids, t};
 use signex_types::theme::ThemeTokens;
-use signex_widgets::chips::{ChipMetrics, ChipStyle, FilterSet, filter_chips};
+use signex_widgets::chips::{ChipMetrics, FilterSet, filter_chips};
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::{text, text_input};
 
@@ -24,8 +24,8 @@ use crate::app::assign_footprints::{
 };
 use crate::app::{Message, Signex};
 use crate::styles::{
-    DialogButtonKind, PillTone, Radii, Spacing, TypeScale, dialog_button, dialog_footer_split, ti,
-    tokens,
+    DialogButtonKind, PillTone, Radii, Spacing, TypeScale, chip_style, dialog_button,
+    dialog_footer_split, ti, tokens,
 };
 
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -80,19 +80,6 @@ fn pill<'a>(
     .padding([0.0, SP.s])
     .style(crate::styles::pill(tokens, tone))
     .boxed()
-}
-
-/// Colours of the filter chips.
-fn chip_style(tokens: &ThemeTokens) -> ChipStyle {
-    let r = tokens::resolve(tokens);
-    ChipStyle {
-        fill: r.field,
-        edge: ti(tokens.border),
-        hover: ti(tokens.hover),
-        ink: r.ink3,
-        on_fill: r.selected,
-        on_ink: r.selected_ink,
-    }
 }
 
 /// One entry of a footprint list.

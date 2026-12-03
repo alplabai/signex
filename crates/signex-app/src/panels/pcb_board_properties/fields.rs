@@ -87,9 +87,23 @@ pub(super) fn swatch<'a>(
     on_press: PcbBoardMsg,
     tip: Localized,
 ) -> Element<'a, PanelMsg> {
-    let fill = crate::render_config::to_iced(&color);
+    let chip = swatch_chip(form, crate::render_config::to_iced(&color));
+    let press = button(chip)
+        .padding(0)
+        .on_press(msg(on_press))
+        .style(|_: &Theme, _| button_style::Style::default());
+    form.tip(press.boxed(), tip)
+}
+
+/// A square of `fill` that does nothing: the swatch of a card whose colour
+/// is fixed (the board's own grid).
+pub(super) fn fixed_swatch<'a>(form: &Form<'a>, fill: iced::Color) -> Element<'a, PanelMsg> {
+    swatch_chip(form, fill)
+}
+
+fn swatch_chip<'a>(form: &Form<'a>, fill: iced::Color) -> Element<'a, PanelMsg> {
     let edge = resolve(form.tokens()).line_soft;
-    let chip = container(iced::widget::Space::new())
+    container(iced::widget::Space::new())
         .width(Length::Fixed(TS.body))
         .height(Length::Fixed(TS.body))
         .style(move |_: &Theme| container::Style {
@@ -101,12 +115,8 @@ pub(super) fn swatch<'a>(
                 ..Border::default()
             },
             ..container::Style::default()
-        });
-    let press = button(chip)
-        .padding(0)
-        .on_press(msg(on_press))
-        .style(|_: &Theme, _| button_style::Style::default());
-    form.tip(press.boxed(), tip)
+        })
+        .boxed()
 }
 
 pub(super) use crate::choice::Choice;

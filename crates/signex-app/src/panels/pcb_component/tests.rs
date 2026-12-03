@@ -504,3 +504,48 @@ fn hovering_a_field_lights_the_parts_linked_to_it() {
         .count();
     assert_eq!(lit, 3, "the two pads and the side note");
 }
+
+/// Mockup `.sec`: the Component view's section headers are the shared one,
+/// with its hairline above them.
+#[test]
+fn a_component_section_has_the_shared_hairline() {
+    use crate::panels::section_header_tests::{assert_sections_ruled, caps};
+    let ctx = context(one_component("R7", "R_0603"), 0, &[]);
+    let board = ctx.pcb_board.as_ref().expect("the board summary");
+    let title = caps(
+        &ctx.i18n,
+        &signex_i18n::t!(ctx.i18n, signex_i18n::ids::PCB_COMPONENT_SECTION_LOCATION).into_string(),
+    );
+    assert_sections_ruled(
+        || super::super::pcb_board_properties::view(&ctx, board),
+        WINDOW,
+        &ctx.tokens,
+        &[title],
+    );
+}
+
+/// Mockup row 94: Search follows the illustration on the General tab, so
+/// drawing the footprint pushes the search field down the panel.
+#[test]
+fn the_search_follows_the_illustration_on_the_general_tab() {
+    let search_y = |facts: PcbComponentFacts| {
+        let ctx = context(facts, 0, &[]);
+        let board = ctx.pcb_board.as_ref().expect("the board summary");
+        let view = super::super::pcb_board_properties::view(&ctx, board);
+        let inputs = crate::layout_probe::lay_out_inputs(view, WINDOW);
+        inputs
+            .iter()
+            .find(|t| t.text == "Search properties")
+            .unwrap_or_else(|| panic!("no search field in {inputs:?}"))
+            .bounds
+            .y
+    };
+    let bare = one_component("R7", "R_0603");
+    let mut drawn_facts = one_component("R7", "R_0603");
+    drawn_facts.drawing = Some(drawn(true));
+    let (without, with) = (search_y(bare), search_y(drawn_facts));
+    assert!(
+        with > without + 40.0,
+        "Search at {with} with a drawing, {without} without"
+    );
+}
