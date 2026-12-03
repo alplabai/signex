@@ -35,6 +35,9 @@ pub(crate) fn copy_invalidated(
         // cache refreshes.
         text_widths: _,
         text_extents: _,
+        // A net's parameter list is not drawn on the canvas (Properties reads
+        // it from the document), so there is nothing here to refresh (#3482).
+        net_parameters: _,
         paper_size,
         font_family,
         typst_release,

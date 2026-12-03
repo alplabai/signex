@@ -352,6 +352,7 @@ fn changed_collections(a: &SchematicSheet, b: &SchematicSheet) -> DocumentPatch 
         text_widths: _,
         text_extents: _,
         net_colors,
+        net_parameters,
         drawing_placements,
         paper_size,
         font_family,
@@ -422,6 +423,10 @@ fn changed_collections(a: &SchematicSheet, b: &SchematicSheet) -> DocumentPatch 
     flag(
         differ(&sorted_by_id(net_colors), &sorted_by_id(&b.net_colors)),
         DocumentPatch::NET_COLORS,
+    );
+    flag(
+        differ(net_parameters, &b.net_parameters),
+        DocumentPatch::NET_PARAMETERS,
     );
     flag(
         differ(paper_size, &b.paper_size)
