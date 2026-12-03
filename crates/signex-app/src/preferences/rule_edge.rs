@@ -25,11 +25,12 @@ pub(super) fn ruled<'a, M: 'a>(
     edge: Edge,
     color: Color,
 ) -> Element<'a, M> {
-    Element::new(Ruled {
+    Ruled {
         content,
         edge,
         color,
-    })
+    }
+    .boxed()
 }
 
 struct Ruled<'a, M> {
@@ -46,12 +47,11 @@ impl<M> Widget<M, Theme, iced::Renderer> for Ruled<'_, M> {
     }
 
     fn size(&self) -> Size<Length> {
-        self.content.as_widget().size()
+        self.content.size()
     }
 
     fn layout(&mut self, tree: &mut Tree, renderer: &iced::Renderer, limits: &layout::Limits) {
         self.content
-            .as_widget_mut()
             .layout(&mut tree.children[0], renderer, limits);
         tree.size = tree.children[0].size;
     }
@@ -64,7 +64,7 @@ impl<M> Widget<M, Theme, iced::Renderer> for Ruled<'_, M> {
         renderer: &iced::Renderer,
         operation: &mut dyn Operation,
     ) {
-        self.content.as_widget_mut().operate(
+        self.content.operate(
             &mut tree.children[0],
             layout,
             viewport,
@@ -83,7 +83,7 @@ impl<M> Widget<M, Theme, iced::Renderer> for Ruled<'_, M> {
         shell: &mut Shell<'_, M>,
         viewport: &Rectangle,
     ) {
-        self.content.as_widget_mut().update(
+        self.content.update(
             &mut tree.children[0],
             event,
             layout,
@@ -102,7 +102,7 @@ impl<M> Widget<M, Theme, iced::Renderer> for Ruled<'_, M> {
         viewport: &Rectangle,
         renderer: &iced::Renderer,
     ) -> mouse::Interaction {
-        self.content.as_widget().mouse_interaction(
+        self.content.mouse_interaction(
             &tree.children[0],
             layout,
             cursor,
@@ -121,7 +121,7 @@ impl<M> Widget<M, Theme, iced::Renderer> for Ruled<'_, M> {
         cursor: mouse::Cursor,
         viewport: &Rectangle,
     ) {
-        self.content.as_widget().draw(
+        self.content.draw(
             &tree.children[0],
             renderer,
             theme,
@@ -158,7 +158,7 @@ impl<M> Widget<M, Theme, iced::Renderer> for Ruled<'_, M> {
         translation: Vector,
         window: Size,
     ) -> Vec<overlay::Element<'b, M, Theme, iced::Renderer>> {
-        self.content.as_widget_mut().overlay(
+        self.content.overlay(
             &mut tree.children[0],
             layout,
             renderer,
