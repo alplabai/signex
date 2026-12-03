@@ -581,7 +581,6 @@ define_ids! {
     EDITORS_SYMBOL_BAR_NEEDS_THREE = "editors-symbol-bar-needs-three";
     EDITORS_SYMBOL_BAR_ROTATE_ONE = "editors-symbol-bar-rotate-one";
     EDITORS_SYMBOL_BAR_DRAG_IS_MOVE = "editors-symbol-bar-drag-is-move";
-    EDITORS_SYMBOL_BAR_BOX_BY_DRAG = "editors-symbol-bar-box-by-drag";
     EDITORS_SYMBOL_BAR_UNAVAILABLE = "editors-symbol-bar-unavailable";
     // symbol commands (#2817, #2838)
     EDITORS_SYMBOL_FILE_NOT_OPEN = "editors-symbol-file-not-open";

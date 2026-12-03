@@ -294,12 +294,21 @@ fn place_entries(
     ]
 }
 
-/// Select menu. The schematic's box modes only re-arm its Select tool and
-/// its Lasso has no symbol canvas gesture, so those rows are greyed with the
-/// reason; All runs the same select-all as the keyboard.
+/// Select menu. The schematic's Inside, Outside, Touching and Toggle rows
+/// only re-arm its Select tool, so here they re-arm the symbol Select tool.
+/// Its Lasso is a real gesture the symbol canvas has not got, and overlapped
+/// selection needs overlap data it lacks: those rows are greyed with the
+/// reason. All runs the same select-all as the keyboard.
 fn select_entries(path: PathBuf, tid: ThemeId, i18n: &I18n) -> Vec<DropdownEntry<LibraryMessage>> {
     let missing = ids::EDITORS_SYMBOL_BAR_UNAVAILABLE;
-    let by_drag = ids::EDITORS_SYMBOL_BAR_BOX_BY_DRAG;
+    let select_tool = || sym(path.clone(), SymbolEditorMsg::SetTool(SymbolToolMsg::Select));
+    let arm = |label: &'static str, icon: Option<iced::widget::svg::Handle>| {
+        let row = DropdownItem::new(label, select_tool());
+        DropdownEntry::Item(match icon {
+            Some(icon) => row.icon(icon),
+            None => row,
+        })
+    };
     vec![
         unavailable("Select overlapped", None, missing, i18n),
         unavailable("Select next", None, missing, i18n),
@@ -310,35 +319,23 @@ fn select_entries(path: PathBuf, tid: ThemeId, i18n: &I18n) -> Vec<DropdownEntry
             i18n,
         ),
         DropdownEntry::Separator,
-        unavailable(
-            "Inside Area",
-            Some(ic::icon_dd_select_inside(tid)),
-            by_drag,
-            i18n,
-        ),
-        unavailable(
-            "Outside Area",
-            Some(ic::icon_dd_select_outside(tid)),
-            missing,
-            i18n,
-        ),
-        unavailable("Touching Rectangle", None, by_drag, i18n),
-        unavailable("Touching Line", None, missing, i18n),
+        arm("Inside Area", Some(ic::icon_dd_select_inside(tid))),
+        arm("Outside Area", Some(ic::icon_dd_select_outside(tid))),
+        arm("Touching Rectangle", None),
+        arm("Touching Line", None),
         DropdownEntry::Separator,
         DropdownEntry::Item(
             DropdownItem::new(
                 "All",
-                sym(path, SymbolEditorMsg::Select(SymbolSelectionMsg::All)),
+                sym(
+                    path.clone(),
+                    SymbolEditorMsg::Select(SymbolSelectionMsg::All),
+                ),
             )
             .icon(ic::icon_dd_select_all(tid)),
         ),
         DropdownEntry::Separator,
-        unavailable(
-            "Toggle Selection",
-            Some(ic::icon_dd_select_toggle(tid)),
-            missing,
-            i18n,
-        ),
+        arm("Toggle Selection", Some(ic::icon_dd_select_toggle(tid))),
     ]
 }
 

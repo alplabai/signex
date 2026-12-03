@@ -1351,7 +1351,6 @@ editors-symbol-bar-needs-two = Select two or more items first.
 editors-symbol-bar-needs-three = Select three or more items first.
 editors-symbol-bar-rotate-one = Rotate turns one pin or graphic: select just one.
 editors-symbol-bar-drag-is-move = A symbol has no wires to stretch, so Drag is the same as Move.
-editors-symbol-bar-box-by-drag = The box mode follows the drag: left to right selects what is inside, right to left what it touches.
 editors-symbol-bar-unavailable = Not available in the symbol editor yet.
 # Why edit_symbol_pins (#2817) and the symbol_draw_* commands (#2838) did
 # nothing: the symbol file they name has no open editor.

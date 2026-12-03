@@ -182,6 +182,19 @@ fn the_tool_and_selection_rows_run_their_commands() {
             (SymActiveBarMenu::Place, "Move", SymbolTool::Select),
             (SymActiveBarMenu::Place, "Move Selection", SymbolTool::Select),
             (SymActiveBarMenu::Text, "Text Frame", SymbolTool::PlaceText),
+            (SymActiveBarMenu::Select, "Inside Area", SymbolTool::Select),
+            (SymActiveBarMenu::Select, "Outside Area", SymbolTool::Select),
+            (
+                SymActiveBarMenu::Select,
+                "Touching Rectangle",
+                SymbolTool::Select,
+            ),
+            (SymActiveBarMenu::Select, "Touching Line", SymbolTool::Select),
+            (
+                SymActiveBarMenu::Select,
+                "Toggle Selection",
+                SymbolTool::Select,
+            ),
         ] {
             let mut editor = editor(Some(SymbolSelection::All));
             editor.gui.tool = SymbolTool::AddPin;
@@ -272,15 +285,19 @@ fn the_rows_with_no_symbol_equivalent_are_greyed_with_a_reason_whatever_is_selec
                 ("Select overlapped", ids::EDITORS_SYMBOL_BAR_UNAVAILABLE),
                 ("Select next", ids::EDITORS_SYMBOL_BAR_UNAVAILABLE),
                 ("Lasso Select", ids::EDITORS_SYMBOL_BAR_UNAVAILABLE),
-                ("Inside Area", ids::EDITORS_SYMBOL_BAR_BOX_BY_DRAG),
-                ("Outside Area", ids::EDITORS_SYMBOL_BAR_UNAVAILABLE),
-                ("Touching Rectangle", ids::EDITORS_SYMBOL_BAR_BOX_BY_DRAG),
-                ("Touching Line", ids::EDITORS_SYMBOL_BAR_UNAVAILABLE),
-                ("Toggle Selection", ids::EDITORS_SYMBOL_BAR_UNAVAILABLE),
             ] {
                 assert_greyed(row(&select, label), why);
             }
-            assert_live(row(&select, "All"));
+            for label in [
+                "Inside Area",
+                "Outside Area",
+                "Touching Rectangle",
+                "Touching Line",
+                "Toggle Selection",
+                "All",
+            ] {
+                assert_live(row(&select, label));
+            }
             let align = menu_rows(SymActiveBarMenu::Align, &editor, tid);
             assert_greyed(row(&align, "Align…"), ids::EDITORS_SYMBOL_BAR_UNAVAILABLE);
         }
