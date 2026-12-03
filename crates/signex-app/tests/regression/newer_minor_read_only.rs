@@ -20,7 +20,7 @@ fn saving_a_newer_minor_schematic_is_refused_and_stays_dirty() {
     let text = signex_types::format::SnxSchematic::new(sheet)
         .write_string()
         .expect("serialise");
-    let newer = text.replacen("format = \"snxsch/1.1\"", "format = \"snxsch/1.10\"", 1);
+    let newer = text.replacen("format = \"snxsch/1.1\"", "format = \"snxsch/1.99\"", 1);
     assert_ne!(newer, text, "fixture must carry the newer token");
     std::fs::write(&path, &newer).expect("write fixture");
 
@@ -55,7 +55,7 @@ fn saving_a_newer_minor_schematic_is_refused_and_stays_dirty() {
     );
     let system = notice.system.as_ref().map(|s| s.as_str()).unwrap_or("");
     assert!(
-        system.contains("newer Signex") && system.contains("snxsch/1.10"),
+        system.contains("newer Signex") && system.contains("snxsch/1.99"),
         "{notice:?}"
     );
     assert!(

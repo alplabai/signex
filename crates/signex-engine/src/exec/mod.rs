@@ -17,6 +17,9 @@ mod drawings;
 mod edits;
 mod font_family;
 pub(crate) mod guarded;
+mod net_parameters;
+#[cfg(test)]
+mod net_parameters_tests;
 pub(crate) mod live_edit;
 mod ownership;
 pub(crate) mod pin_changes;

@@ -136,6 +136,9 @@ pub enum CommandKind {
     SetSymbolDesignatorIn,
     SetDocumentFontFamily,
     SetNetColors,
+    AddNetParameter,
+    UpdateNetParameter,
+    RemoveNetParameter,
     ArrangeDrawings,
     SetDrawingPlacement,
     PlaceDirective,
@@ -641,6 +644,25 @@ pub enum Command {
     SetNetColors {
         colors: std::collections::HashMap<Uuid, signex_types::theme::Color>,
     },
+    /// Add the parameter `name` = `value` to the net named `net` (#3482),
+    /// last in its list. Refused for an invalid or repeated name.
+    AddNetParameter {
+        net: String,
+        name: String,
+        value: String,
+    },
+    /// Change the parameter `name` of `net`: rename it (`new_name`) and/or
+    /// set its `value`; a `None` keeps that part. Consecutive changes of one
+    /// parameter's value share one undo step, like typing a field.
+    UpdateNetParameter {
+        net: String,
+        name: String,
+        new_name: Option<String>,
+        value: Option<String>,
+    },
+    /// Remove the parameter `name` of `net`; a net's last parameter takes
+    /// its entry with it.
+    RemoveNetParameter { net: String, name: String },
     /// Move the drawings `ids` within the sheet's drawing list, as one undo
     /// step: the selected drawings keep their order among themselves, and an
     /// id that names no drawing is ignored. Unchanged when nothing moves (the
@@ -874,6 +896,9 @@ impl Command {
             Command::SetSymbolDesignatorIn { .. } => CommandKind::SetSymbolDesignatorIn,
             Command::SetDocumentFontFamily { .. } => CommandKind::SetDocumentFontFamily,
             Command::SetNetColors { .. } => CommandKind::SetNetColors,
+            Command::AddNetParameter { .. } => CommandKind::AddNetParameter,
+            Command::UpdateNetParameter { .. } => CommandKind::UpdateNetParameter,
+            Command::RemoveNetParameter { .. } => CommandKind::RemoveNetParameter,
             Command::ArrangeDrawings { .. } => CommandKind::ArrangeDrawings,
             Command::SetDrawingPlacement { .. } => CommandKind::SetDrawingPlacement,
             Command::PlaceDirective { .. } => CommandKind::PlaceDirective,

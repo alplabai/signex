@@ -14,11 +14,11 @@ fn snxsch_accepts_current_and_newer_minor_rejects_other_major() {
     let cur = SnxSchematic::parse(&format!("format = \"snxsch/1\"\n{SCH_ID}")).unwrap();
     assert!(!cur.is_from_newer_minor());
 
-    let newer = SnxSchematic::parse(&format!("format = \"snxsch/1.10\"\n{SCH_ID}")).unwrap();
+    let newer = SnxSchematic::parse(&format!("format = \"snxsch/1.99\"\n{SCH_ID}")).unwrap();
     assert!(newer.is_from_newer_minor());
     // Saving would drop content this build cannot represent: refused.
     let err = newer.write_string().unwrap_err();
-    assert!(err.to_string().contains("snxsch/1.10"), "{err}");
+    assert!(err.to_string().contains("snxsch/1.99"), "{err}");
     // Even re-wrapped (as the engine does), the source is remembered.
     assert!(
         SnxSchematic::new(newer.sheet.clone())
@@ -279,7 +279,7 @@ fn snxpcb_non_contiguous_layer_ids_round_trip() {
 fn newer_minor_sheet_is_read_only() {
     let cur = SnxSchematic::parse(&format!("format = \"snxsch/1\"\n{SCH_ID}")).unwrap();
     assert!(!cur.sheet.is_read_only());
-    let newer = SnxSchematic::parse(&format!("format = \"snxsch/1.10\"\n{SCH_ID}")).unwrap();
+    let newer = SnxSchematic::parse(&format!("format = \"snxsch/1.99\"\n{SCH_ID}")).unwrap();
     assert!(newer.sheet.is_read_only());
     // Re-wrapped (as the engine does), the sheet still says read-only.
     assert!(SnxSchematic::new(newer.sheet).is_from_newer_minor());
@@ -399,11 +399,11 @@ fn snxsch_1_3_is_read_and_a_newer_minor_opens_read_only() {
     let out = file.write_string().unwrap();
     assert!(out.starts_with("format = \"snxsch/1.1\""), "{out}");
 
-    let newer = SnxSchematic::parse(&format!("format = \"snxsch/1.10\"\n{SCH_ID}")).unwrap();
+    let newer = SnxSchematic::parse(&format!("format = \"snxsch/1.99\"\n{SCH_ID}")).unwrap();
     assert!(newer.is_from_newer_minor());
     assert!(newer.sheet.is_read_only());
     let err = newer.write_string().unwrap_err();
-    assert!(err.to_string().contains("snxsch/1.10"), "{err}");
+    assert!(err.to_string().contains("snxsch/1.99"), "{err}");
     assert!(
         SnxSchematic::new(newer.sheet.clone())
             .write_string()

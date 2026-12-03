@@ -512,6 +512,12 @@ pub struct SchematicSheet {
     /// the sheet is saved.
     #[serde(default)]
     pub net_colors: HashMap<Uuid, crate::theme::Color>,
+    /// Name/value parameters of the sheet's nets, by net name (#3482). A list
+    /// is never empty; an entry whose net is gone stays until it is removed.
+    /// Saved in `[extras.sheet.net_parameters]` under `snxsch/1.11`, and only
+    /// while one exists.
+    #[serde(default)]
+    pub net_parameters: BTreeMap<String, Vec<super::NetParameter>>,
     /// Where each drawing sits against the circuit (#1583), by drawing uuid.
     /// Only drawings that sit [`DrawingPlacement::Above`] have an entry: no
     /// entry means [`DrawingPlacement::Behind`], so a sheet that never chose
@@ -574,6 +580,7 @@ impl Default for SchematicSheet {
             text_widths: super::TextWidths::default(),
             text_extents: super::TextExtents::default(),
             net_colors: HashMap::new(),
+            net_parameters: BTreeMap::new(),
             drawing_placements: BTreeMap::new(),
             frame: SheetFrameSettings::default(),
             page: Default::default(),

@@ -336,6 +336,11 @@ pub(in crate::format) struct SheetExtras {
     /// and writes it back.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub(in crate::format) net_colors: BTreeMap<String, String>,
+    /// Name/value parameters by net name (#3482, `snxsch/1.11`): an ordered
+    /// array of `{ name, value }` tables per net. Skipped when empty, so a
+    /// sheet without one re-saves byte-identical.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(in crate::format) net_parameters: BTreeMap<String, Vec<crate::schematic::NetParameter>>,
     /// Sheet-wide default font family; omitted when unset so a sheet that
     /// never chose one serialises exactly as it did before the field existed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -431,6 +436,7 @@ impl SheetExtras {
             && self.title_block.is_empty()
             && self.lib_symbols.is_empty()
             && self.net_colors.is_empty()
+            && self.net_parameters.is_empty()
             && self.font_family.is_none()
             && self.note_font_families.is_empty()
             && self.text_extents.is_empty()
@@ -493,6 +499,12 @@ impl SheetExtras {
                 .net_colors
                 .iter()
                 .map(|(id, color)| (id.to_string(), color.to_hex()))
+                .collect(),
+            net_parameters: s
+                .net_parameters
+                .iter()
+                .filter(|(_, rows)| !rows.is_empty())
+                .map(|(net, rows)| (net.clone(), rows.clone()))
                 .collect(),
             font_family: s.font_family.clone(),
             note_font_families: s

@@ -848,6 +848,8 @@ pub use row_stamp::{
 };
 mod pin_map;
 mod pin_token;
+mod net_params;
+pub use net_params::{NetParameter, merge_net_parameters};
 pub use pin_map::{PinMapping, PinMatchedBy, PinPair, map_pins, pin_key};
 mod directive;
 #[cfg(test)]
