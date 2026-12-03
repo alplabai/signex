@@ -443,10 +443,13 @@ said no_growth_total_not_lowered 'demo file (listed 1, found 0)'
 said no_growth_total_not_lowered 'crates/demo/src/lib.rs::f'
 # The growth message names the fn whose count rose.
 said no_growth_baseline_added 'demo src/lib.rs::g file (0 in the base, 1 now)'
-# A site moved into a signex-io-* crate leaves the census (ADR-0006: that is
-# where core-scope IO goes), so the move passes.
+# Direct IO inside a signex-io-* crate is not counted (ADR-0006: that is where
+# core-scope IO goes)..
 case_one io_crate_exempt 0 crates/signex-io-fs/src/lib.rs 'pub fn read() { std::fs::read("a"); }'
-t="$(repo no_growth_moved_to_io_crate)"
+# ..but its pub IO functions are IO functions for callers: another crate
+# that calls one directly gains a helper call and fails (configurators become
+# the allowed callers in a later change).
+t="$(repo no_growth_io_crate_called_directly)"
 put "$t" "$LIB" 'fn f() {
     let x = 1;
     signex_io_fs::read("a");
@@ -456,8 +459,49 @@ put "$t" crates/signex-io-fs/src/lib.rs 'pub fn read(p: &str) {
 }'
 put "$t" crates/demo/Cargo.toml '[dependencies]
 signex-io-fs = { path = "../signex-io-fs" }'
+expect no_growth_io_crate_called_directly 1 "$t" --no-growth HEAD
+said no_growth_io_crate_called_directly 'demo helper (listed 0, found 1)'
+said no_growth_io_crate_called_directly 'src/lib.rs:3  helper'
+# A site moved into the adapter crate with no new direct caller passes.
+t="$(repo no_growth_moved_to_io_crate)"
+put "$t" "$LIB" 'fn f() {
+    let x = 1;
+}'
+put "$t" crates/signex-io-fs/src/lib.rs 'pub fn read(p: &str) {
+    std::fs::read(p);
+}'
 expect no_growth_moved_to_io_crate 0 "$t" --no-growth HEAD
 said no_growth_moved_to_io_crate 'demo file (listed 1, found 0)'
+# A private fn of the adapter crate is no IO function for callers.
+t="$(tree io_crate_private_fn)"
+put "$t" "$LIB" 'fn f() { read(); }'
+put "$t" crates/signex-io-fs/src/lib.rs 'fn read() { std::fs::read("a"); }'
+put "$t" crates/demo/Cargo.toml '[dependencies]
+signex-io-fs = { path = "../signex-io-fs" }'
+expect io_crate_private_fn 0 "$t"
+# Slack a shrink left in the baseline is no room for new calls: the base
+# (PR1 merged) dropped one of two guessed `resolve` calls without lowering
+# `demo helper 2`; PR2 adds a new caller and fails, naming it.
+t="$(tree slack_spent)"
+put "$t" "$LIB" 'mod theme;
+pub fn resolve(p: u32) { std::fs::read("a"); }
+fn a() { resolve(1); }
+fn b() { resolve(2); }'
+put "$t" crates/demo/src/theme.rs 'pub fn resolve(x: u32) -> u32 { x }'
+commit_base "$t"
+put "$t" "$LIB" 'mod theme;
+pub fn resolve(p: u32) { std::fs::read("a"); }
+fn a() { resolve(1); }'
+git -C "$t" -c user.name=t -c user.email=t@t commit -qam 'PR1: drop a caller, baseline kept'
+expect slack_left_is_a_notice 0 "$t" --no-growth HEAD~1
+said slack_left_is_a_notice 'demo helper (listed 2, found 1)'
+put "$t" "$LIB" 'mod theme;
+pub fn resolve(p: u32) { std::fs::read("a"); }
+fn a() { resolve(1); }
+fn c() { resolve(3); }'
+expect slack_spent 1 "$t" --no-growth HEAD
+said slack_spent 'demo helper (1 on HEAD, 2 now)'
+said slack_spent 'demo src/lib.rs::c helper (0 in the base, 1 now)'
 # The documented limit (io-census.md, "Rules"): renaming an IO function
 # changes the text of its call lines, so each fails the edit rule; the
 # totals do not change. #3484 renames the non-IO fns instead.
@@ -482,7 +526,7 @@ put "$t" "$LIB" 'fn f() {
     std::fs::read("a");
 }'
 expect no_growth_base_run_fails 2 "$t" --no-growth HEAD
-said no_growth_base_run_fails 'could not run on HEAD'
+said no_growth_base_run_fails 'the census could not count HEAD'
 said no_growth_base_run_fails '    IO census: FAIL — an ast-grep-ignore comment would hide'
 # A change to the shell-own list against the base is shown for review.
 t="$(repo no_growth_shell_own_changed)"

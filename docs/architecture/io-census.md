@@ -137,8 +137,13 @@ an outline module under one (`#[cfg(test)] mod x;`, with its `#[path]`), and
 every module declared in such a file. Code behind the `test-support`,
 `test-identity` and `__internal_tests` features counts as test code too:
 only dev-dependencies enable those features, so it never ships. Comments
-never count. The `crates/signex-io-*` crates are left out: ADR-0006 puts
-core-scope IO there, so moving a site into one lowers a total. The paths in
+never count. Direct IO inside the `crates/signex-io-*` crates is left out
+(ADR-0006 puts core-scope IO there), and so are calls made inside them, so
+moving a site into one lowers a total. Their `pub` IO functions are still IO
+functions for the caller rule: a call of one from another crate that
+depends on it is a `helper` hit, because only `perform` and the
+configurators are meant to reach an adapter. Exempting the configurators
+(the desktop and CLI `main`, ADR-0006 H6) is a follow-up, not done yet. The paths in
 `scripts/io-census/shell-own.txt` are left out; each carries a `what:`,
 `evidence:` and `principle:` block, and a path joins only when all of its IO is
 shell-own in the sense of ADR-0006 (it changes nothing the core computes,
@@ -177,8 +182,10 @@ many such calls that function holds.
   failure: lower it with `bash scripts/check_io_census.sh --generate`, in the
   same change or a later one. `--generate` refuses to add a line or raise a
   total.
-- In CI (`--no-growth <base>`) the baseline may not grow against the base.
-  When a total grew, the functions whose count rose against the base are
+- In CI (`--no-growth <base>`) the baseline may not grow against the base,
+  and no total may exceed the lower of the base's baseline line and the
+  base tree's own count (see "Stale totals"). Without a base, the plain
+  check compares with the baseline only. When a total grew, the functions whose count rose against the base are
   printed (`--report` on both trees, diffed; a renamed or moved function shows
   up there too).
 - The edit rule works from the diff (ADR-0006: an edited IO site moves behind
@@ -233,8 +240,8 @@ the calls `scripts/domain-clippy/clippy.toml` bans; elsewhere review does.
 
 ## Shrinking the baseline
 
-Pick a site from `--report`, move it behind a port (or into a
-`signex-io-*` crate), then run `--generate` in the same change to lower the
+Pick a site from `--report`, move it behind a port (into a `signex-io-*`
+crate, reached through the port, not by a direct call), then run `--generate` in the same change to lower the
 total.
 
 **Bootstrap.** The PR that adds the census (IO-0) generates the baseline and
@@ -258,9 +265,13 @@ baseline line; git merges the identical edit cleanly, and the tree then holds
 fewer sites than the line (each PR removed one). The gate fails only on
 growth, against the base's baseline and above this baseline, so that is a
 notice, not a failure, and the merge queue does not eject the second PR. The
-next PR that runs `--generate` (or a scheduled one) lowers the line. Slack
-left this way does not let IO back in unseen: an added or edited line that
-holds a certain hit still fails the edit rule.
+next PR that runs `--generate` (or a scheduled one) lowers the line. The
+slack is no room for new calls: with `--no-growth`, each total is also
+capped at the lower of the base's baseline line and the total the census
+finds on the base's tree (`--totals`, run there with this change's rules),
+so a PR that adds a call where an earlier PR left slack fails, with the
+function named. Each queued PR's base is its own merge-group base, so two
+PRs that each lower a total still pass.
 
 ## CI
 

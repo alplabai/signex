@@ -29,8 +29,11 @@
 # fails on
 #   - a total that is not on the baseline, or above its line;
 #   - with `--no-growth <ref>`: a baseline line that is new or higher than in
-#     <ref>'s baseline (the functions whose count rose against <ref> are
-#     named), and a certain-tier hit on a line this change added or
+#     <ref>'s baseline; a total above the lower of <ref>'s baseline line and
+#     the total this census finds on <ref>'s tree (`--totals`), so slack a
+#     shrink left in the baseline is no room for new calls (the functions
+#     whose count rose against <ref> are named); and a certain-tier hit on a
+#     line this change added or
 #     modified (ADR-0006: an edited IO site moves behind a port). An added
 #     line is a move, not an edit, only when it pairs 1:1 (same text, only
 #     indentation and trailing whitespace ignored) with a removed line that
@@ -64,7 +67,9 @@
 # of an outline module under one (`#[cfg(test)] mod x;`, `#[path]` followed),
 # and every module declared in such a file, to a fixed point. The shell-own
 # paths in scripts/io-census/shell-own.txt are left out too, and so are the
-# crates/signex-io-* crates, where ADR-0006 puts core-scope IO. io-launch (OS
+# direct hits and calls inside the crates/signex-io-* crates, where ADR-0006
+# puts core-scope IO; a call of their `pub` IO functions from another crate
+# is still a helper hit. io-launch (OS
 # dialogs, browsers, launchers) also counts test code and shell-own paths;
 # only crates/signex-app/src/io_ports/native.rs may do it.
 #
@@ -98,6 +103,7 @@
 #        scripts/check_io_census.sh --report [file]    # per-function list, not gated
 #        scripts/check_io_census.sh --hits             # print `<file>\t<line>\t<kind>\t<end line>` per direct hit
 #        scripts/check_io_census.sh --hits-all         # print the lines the edit rule watches (the base run)
+#        scripts/check_io_census.sh --totals           # print `<crate> <kind> <count>` found (the base run's cap)
 # The census has a type-resolved half: scripts/check_domain_io.sh runs clippy's
 # bans over the DOMAIN crates and fails on any banned call the census does not
 # count, so a renamed or glob import cannot hide one. Both enforce one rule and
@@ -119,6 +125,7 @@ while (( $# )); do
     --generate) mode=generate ;;
     --hits) mode=hits ;;
     --hits-all) mode=hits-all ;;
+    --totals) mode=totals ;;
     --report)
       mode=report
       if [[ -n "${2:-}" && "$2" != --* ]]; then report_file="$2"; shift; fi
@@ -240,7 +247,7 @@ own="$(jq -Rn '[inputs | select(. != "") | {key: sub("/$"; ""), value: true}] | 
 SCOPE='def norm: gsub("\\\\"; "/");
   def folders: split("/") | range(1; length) as $i | .[0:$i] | join("/");
   def in_test: any(sub("\\.rs$"; ""), folders; $testmods[0][.]);
-  def in_own: startswith("crates/signex-io-") or any(., folders; $own[0][.]);
+  def in_own: any(., folders; $own[0][.]);
 '
 # `<file>\t<line>\t<kind>\t<end line>\t<column>` per production hit, 1-based.
 hits="$(jq -nr --slurpfile testmods <(printf '%s' "$testmods") --slurpfile own <(printf '%s' "$own") --arg adapter "$LAUNCH_ADAPTER" "$SCOPE"'
@@ -254,6 +261,12 @@ hits="$(jq -nr --slurpfile testmods <(printf '%s' "$testmods") --slurpfile own <
   | [$f, (.range.start.line + 1), (.ruleId | sub("^io-"; "")), (.range.end.line + 1), (.range.start.column + 1), "-",
      (if .ruleId == "io-thread" then (.range.start.line + 1) else (.range.end.line + 1) end)] | @tsv
 ' <<<"$scan")" || stop "jq could not read the scan."
+# The signex-io-* crates are where ADR-0006 puts core-scope IO: their direct
+# hits are not counted, but their `pub` IO functions are IO functions for the
+# caller pass, so a call of one from another crate is a helper hit.
+# Follow-up: configurators become the allowed callers (not done yet).
+io_crate_hits="$(awk -F'\t' '$3 != "launch" && index($1, "crates/signex-io-") == 1' <<<"$hits")"
+hits="$(awk -F'\t' '$3 == "launch" || index($1, "crates/signex-io-") != 1' <<<"$hits")"
 
 # The direct hits, for the clippy half (scripts/check_domain_io.sh).
 if [[ "$mode" == hits ]]; then
@@ -514,6 +527,8 @@ derived="$(awk -F'\t' -v OFS='\t' '
   part == 2 {
     if (NF && $3 != "helper") {
       i = inner($1, $2 + 0)
+      # In a signex-io-* crate only a pub fn is an IO function for callers.
+      if (i != "" && index($1, "crates/signex-io-") == 1 && !fpub[$1, i]) i = ""
       if (i != "") {
         n = fname[$1, i]; io[n] = 1; home[n, $1 SUBSEP i] = 1
         c = crate($1)
@@ -562,7 +577,7 @@ derived="$(awk -F'\t' -v OFS='\t' '
         print "hit", cf[x], cl[x], kind, ce[x], 0, n
       }
     }
-  }' <(printf '%s\n' "$fns") <(printf '%s\n' "$hits") <(printf '%s\n' "$crate_deps") <(printf '%s\n' "$callees"))"
+  }' <(printf '%s\n' "$fns") <(printf '%s\n%s\n' "$hits" "$io_crate_hits") <(printf '%s\n' "$crate_deps") <(printf '%s\n' "$callees"))"
 # Hit rows: `<file>\t<line>\t<kind>\t<end>\t<col>\t<callee name or ->\t<edit end>`.
 hits="$(printf '%s\n%s\n' "$hits" "$(awk -F'\t' -v OFS='\t' '$1 == "hit" { print $2, $3, $4, $5, $6, $7, $5 }' <<<"$derived")" | grep -v '^$' || true)"
 catalogue="$(awk -F'\t' -v OFS='\t' '$1 == "ambiguous" { print $1, $2 }' <<<"$derived" | sort -u)"
@@ -615,7 +630,7 @@ fi
 HELPERS="scripts/io-census/helpers.txt"
 listed_helpers=""
 [[ -f "$HELPERS" ]] && listed_helpers="$(tr -d '\r' < "$HELPERS" | grep -vE '^[[:space:]]*(#|$)' | awk -v OFS='\t' '{ print $1, $2 }' | sort -u || true)"
-if [[ "$mode" != generate && "$listed_helpers" != "$catalogue" ]]; then
+if [[ "$mode" != generate && "$mode" != totals && "$listed_helpers" != "$catalogue" ]]; then
   fail "$HELPERS does not match the IO functions with a shared name; run \`bash scripts/check_io_census.sh --generate\` and review the change (- listed, + found):"
   diff <(printf '%s\n' "$listed_helpers") <(printf '%s\n' "$catalogue") | awk '/^</ { print "    -" substr($0, 3) } /^>/ { print "    +" substr($0, 3) }' | tr '\t' ' ' || true
 fi
@@ -650,6 +665,16 @@ fi
 # with the certain ones as `helper`: the tier only decides the edit rule, so a
 # guessed call that becomes certain (a shared name renamed) is no growth.
 found="$(awk -F'\t' 'NF { split($1, p, "/"); print p[2] " " ($3 == "helper?" ? "helper" : $3) }' <<<"$hits" | sort | uniq -c | awk '{ print $2, $3, $1 }')"
+
+# The totals found, for the --no-growth cap (the base run). Like --hits-all,
+# it fails on the shell-own and suppression checks and skips helpers.txt.
+if [[ "$mode" == totals ]]; then
+  verdict=fail
+  (( status )) && exit 1
+  printf '%s\n' "$found"
+  verdict=ok
+  exit 0
+fi
 
 # ---- the baseline: `<crate> <kind> <count>`.
 parse_baseline() {
@@ -782,10 +807,30 @@ if [[ -n "$growth_ref" ]]; then
       fail "$BASELINE gained helper calls against $growth_ref, and it only shrinks: $HELPER_ADVICE:"
       printf '%s\n' "$helper_grew"
     fi
-    # A total that grew (against the base's baseline, or above this
-    # baseline): name the fns whose count rose, from --report on both trees.
+    # Slack: a shrink is only a notice, so a baseline line can sit above the
+    # tree. The cap per crate and kind is the lower of <ref>'s baseline line
+    # and the total this census finds on <ref>'s tree (with these rules), so
+    # a later change cannot spend the slack on new IO or helper calls.
+    base_run --totals || stop "--no-growth: the census could not count $growth_ref's tree (its output is above)."
+    cap="$(awk '
+      FNR == NR { if (NF == 3) b[$1 " " $2] = $3; next }
+      NF == 3 { k = $1 " " $2; print k, ((k in b) ? (b[k] < $3 ? b[k] : $3) : 0); seen[k] = 1 }
+      END { for (k in b) if (!(k in seen)) print k, 0 }' <(printf '%s\n' "$base_out") <(printf '%s\n' "$was"))"
+    spent="$(diff_counts "$cap" "$found" | awk '$1 == "new" || $1 == "grown" { print ($3 == "helper" ? "H" : "D") "    " $2, $3, "(" $4 " on " ref ", " $5 " now)" }' ref="$growth_ref")"
+    if grep -q '^D' <<<"$spent"; then
+      fail "more IO than $growth_ref held (the lower of its baseline line and its tree's count; a total a shrink left above the tree is no room for new IO). Move the new IO behind a port:"
+      awk '/^D/ { print substr($0, 2) }' <<<"$spent"
+    fi
+    if grep -q '^H' <<<"$spent"; then
+      fail "more helper calls than $growth_ref held (the lower of its baseline line and its tree's count; a total a shrink left above the tree is no room for new calls): $HELPER_ADVICE:"
+      awk '/^H/ { print substr($0, 2) }' <<<"$spent"
+    fi
+    # A total that grew (against the base's baseline, above this baseline,
+    # or above the cap): name the fns whose count rose, from --report on
+    # both trees.
     grown_keys="$(awk '$1 == "new" || $1 == "grown" { print $2, $3 }' <<<"$base_diff
-$report" | sort -u)"
+$report
+$(diff_counts "$cap" "$found")" | sort -u)"
     if [[ -n "$grown_keys" ]]; then
       unpack_base
       # The base's --report fails on a helpers.txt the rules no longer
