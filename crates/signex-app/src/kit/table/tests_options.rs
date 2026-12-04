@@ -188,8 +188,12 @@ fn a_full_row_spans_the_width() {
     ];
     let spec = hidden().child_indent(20.0);
     let laid = lay_out_containers(table_with(&t, &spec, &two(), rows, none()), WINDOW);
+    // A sibling of a parent row starts after the chevron gutter, so its
+    // content lines up with the parent's; it still reaches the right edge.
     let top = boxes(&laid, "top")[0];
-    assert!(top.x.abs() < 0.5 && (top.width - WINDOW.width).abs() < 0.5);
+    let gutter = spec.chevron.width();
+    assert!((top.x - gutter).abs() < 0.5, "{top:?} gutter {gutter}");
+    assert!((top.x + top.width - WINDOW.width).abs() < 0.5, "{top:?}");
     let child = boxes(&laid, "child")[0];
     assert!(child.x >= 20.0 - 0.5, "{child:?}");
     assert!(

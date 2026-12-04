@@ -219,8 +219,9 @@ mod tests {
     }
 
     /// A look with its own glyph, uneven side padding and input padding is as
-    /// high as the look says, and its input starts after the left padding,
-    /// the glyph and the input's own padding.
+    /// high as the look says, and its input box starts after the left
+    /// padding, the glyph and the gap (the input's own padding is inside its
+    /// box).
     #[test]
     fn the_field_takes_the_looks_measures() {
         for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
@@ -228,7 +229,7 @@ mod tests {
             let size = crate::layout_probe::root_size(custom_field(&t, true), WINDOW);
             assert!((size.height - 30.0).abs() < 0.5, "{id:?} {size:?}");
             let inputs = lay_out_inputs(custom_field(&t, true), WINDOW);
-            let lead = 10.0 + 12.0 + 4.0;
+            let lead = 10.0 + 12.0 + 0.0;
             assert!(inputs[0].bounds.x >= lead - 0.5, "{id:?} {:?}", inputs[0]);
             assert!(inputs[0].bounds.x < lead + 4.0, "{id:?} {:?}", inputs[0]);
         }
