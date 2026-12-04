@@ -49,7 +49,6 @@ impl Signex {
         };
         let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = self.ui_state.i18n.as_ref();
-        let cancel = Some(ra(BoardReannotateMsg::CancelRequested));
         let body = container(body(state, i18n, tokens))
             .padding([SP.l, SP.xl])
             .height(Length::Fill);
