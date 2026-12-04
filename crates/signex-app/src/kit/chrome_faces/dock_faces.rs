@@ -86,11 +86,12 @@ mod tests {
         let on = accent_rail_tab(Color::BLACK, Color::WHITE, Color::BLACK, Edge::Left, true);
         let off = accent_rail_tab(Color::BLACK, Color::WHITE, Color::BLACK, Edge::Left, false);
         let active = on(&Theme::Dark, button::Status::Active);
-        assert_eq!(active.border.left.width, RAIL_ACCENT);
-        assert_eq!(active.border.left.color, Color::WHITE);
+        assert_eq!(active.border.left.width, Some(RAIL_ACCENT));
+        assert_eq!(active.border.left.color, Some(Color::WHITE));
+        // An inactive tab sets no side at all (`None`: no edge).
         assert_eq!(
             off(&Theme::Dark, button::Status::Active).border.left.width,
-            0.0
+            None
         );
         assert!(
             off(&Theme::Dark, button::Status::Hovered)
