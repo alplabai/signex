@@ -212,8 +212,8 @@ impl Default for NetColorCustomState {
     fn default() -> Self {
         Self {
             show: false,
-            draft: iced::Color::from_rgb(0.40, 0.40, 0.93),
-            draft_at_open: iced::Color::from_rgb(0.40, 0.40, 0.93),
+            draft: crate::kit::view_faces::NET_COLOR_SEED,
+            draft_at_open: crate::kit::view_faces::NET_COLOR_SEED,
             net: None,
             sheet: None,
             hex: None,

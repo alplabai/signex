@@ -3,13 +3,14 @@
 //! fields each with a gradient to drag along, then Cancel / Use Color.
 
 use iced::widget::{Space, Widget, column, container, row, slider, stack};
-use iced::{Alignment, Background, Border, Color, Element, Length, Radians, Theme, gradient};
+use iced::{Alignment, Background, Color, Element, Length, Radians, gradient};
 use signex_i18n::{MessageId, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{text, text_input};
 
 use super::{SWATCH, hatched, swatch, swatch_button};
 use crate::app::contracts::Channel;
+use crate::kit::{surface, view_faces};
 use crate::app::handlers::editing_commands::net_color_palette::{hex_of, parse_hex};
 use crate::app::{Message, NetColorMsg, Signex};
 use crate::styles::{
@@ -100,7 +101,7 @@ impl Signex {
     fn custom_picker_old_colour(&self) -> Option<Color> {
         let net = self.ui_state.net_color_custom.net.as_deref()?;
         self.palette_net_color(net)
-            .map(|c| Color::from_rgb8(c.r, c.g, c.b))
+            .map(|c| surface::rgba8(c.r, c.g, c.b, 1.0))
     }
 
     /// Header of the custom net colour card: the in-window strip with the
@@ -159,7 +160,7 @@ impl Signex {
         for chunk in QUICK_PICK.chunks(QUICK_PICK_COLUMNS) {
             let mut line = row![].spacing(SP.s);
             for &(r, g, b) in chunk {
-                let c = Color::from_rgb8(r, g, b);
+                let c = surface::rgba8(r, g, b, 1.0);
                 line = line.push(swatch_button(
                     c,
                     QUICK_W,
@@ -181,13 +182,7 @@ impl Signex {
         let error = ti(tokens.error);
         let hex = text_input(t!(i18n, ids::DIALOG_NET_COLOR_HEX), hex_value)
             .on_input(|s| net_message(NetColorMsg::CustomHexChanged(s)))
-            .style(move |theme: &Theme, status| {
-                let mut style = crate::panels::form_look::text_input_style(theme, status);
-                if hex_invalid {
-                    style.border.color = error;
-                }
-                style
-            })
+            .style(view_faces::flagged_input(hex_invalid.then_some(error)))
             .padding([SP.s, SP.m])
             .size(TS.body);
         let rgb = column![
@@ -335,14 +330,7 @@ fn channel_gradient<'a>(
     let track = container(Space::new())
         .width(Length::Fill)
         .height(Length::Fixed(GRADIENT_H))
-        .style(move |_: &Theme| container::Style {
-            background: Some(band),
-            border: Border {
-                radius: (GRADIENT_H / 2.0).into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(view_faces::backed(band, GRADIENT_H / 2.0));
     let lane = container(track)
         .width(Length::Fill)
         .height(Length::Fixed(2.0 * KNOB_RADIUS))
@@ -351,24 +339,7 @@ fn channel_gradient<'a>(
     let (knob, ring) = (r.raised, r.line_strong);
     let drag = slider(0..=u8::MAX, value, move |v| channel_dragged(chan, v))
         .height(2.0 * KNOB_RADIUS)
-        .style(move |_: &Theme, _| slider::Style {
-            rail: slider::Rail {
-                backgrounds: (
-                    Background::Color(Color::TRANSPARENT),
-                    Background::Color(Color::TRANSPARENT),
-                ),
-                width: GRADIENT_H,
-                border: Border::default(),
-            },
-            handle: slider::Handle {
-                shape: slider::HandleShape::Circle {
-                    radius: KNOB_RADIUS,
-                },
-                background: Background::Color(knob),
-                border_width: crate::styles::HAIRLINE,
-                border_color: ring,
-            },
-        });
+        .style(view_faces::channel_slider(knob, ring, GRADIENT_H, KNOB_RADIUS));
     stack![lane, drag].width(Length::Fill).boxed()
 }
 
@@ -409,16 +380,7 @@ fn filled<'a>(fill: Color, height: Length, tokens: &ThemeTokens) -> Element<'a, 
     container(Space::new())
         .width(Length::Fill)
         .height(height)
-        .style(move |_: &Theme| container::Style {
-            background: Some(fill.into()),
-            border: iced::Border {
-                width: 1.0,
-                radius: Radii::GRAPHITE.button.into(),
-                color: line,
-                ..iced::Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::framed(Some(fill), line, Radii::GRAPHITE.button))
         .boxed()
 }
 
@@ -432,14 +394,7 @@ fn tagged<'a>(
     let (pill_bg, pill_ink) = (r.raised, ti(tokens.text));
     let pill = container(text(tag).size(TS.caption).color(pill_ink))
         .padding([SP.xs, SP.s])
-        .style(move |_: &Theme| container::Style {
-            background: Some(pill_bg.into()),
-            border: iced::Border {
-                radius: Radii::GRAPHITE.pill.into(),
-                ..iced::Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(surface::rounded_fill(Some(pill_bg), Radii::GRAPHITE.pill));
     stack![
         area,
         container(pill)

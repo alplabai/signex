@@ -4,12 +4,13 @@
 
 use iced::widget::tooltip::Position;
 use iced::widget::{Row, container};
-use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Length, Padding, Widget as _};
 use signex_i18n::Localized;
 use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::{button, text, tooltip};
 
 use crate::app::Message;
+use crate::kit::view_faces;
 use crate::styles::tokens::resolve;
 use crate::styles::{
     DialogButtonKind, DialogIcon, Radii, Spacing, TypeScale, dialog_button, dialog_glyph,
@@ -209,13 +210,9 @@ fn action_button<'a>(
             .font(semibold())
             .color(ink),
     )
-    .padding(0)
+    .padding(Padding::ZERO)
     .on_press_maybe(action.on_press)
-    .style(move |_: &Theme, _| iced::widget::button::Style {
-        background: None,
-        text_color: ink,
-        ..iced::widget::button::Style::default()
-    })
+    .style(view_faces::washed(None, ink))
     .boxed()
 }
 
@@ -223,9 +220,9 @@ fn action_button<'a>(
 fn link_button<'a>(link: ToastLink, ink: Color, tokens: &ThemeTokens) -> Element<'a, Message> {
     let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
     let target = button(text(link.label).size(TS.body).font(mono).color(ink))
-        .padding(0)
+        .padding(Padding::ZERO)
         .on_press(link.on_press)
-        .style(|_: &Theme, _| iced::widget::button::Style::default());
+        .style(crate::kit::button::bare);
     with_tip(target.boxed(), link.tip, tokens)
 }
 
@@ -241,9 +238,9 @@ fn close_button<'a>(
         ink,
     );
     let close = button(glyph)
-        .padding(0)
+        .padding(Padding::ZERO)
         .on_press(dismiss.on_press)
-        .style(|_: &Theme, _| iced::widget::button::Style::default());
+        .style(crate::kit::button::bare);
     with_tip(close.boxed(), dismiss.tip, tokens)
 }
 
@@ -287,10 +284,7 @@ fn on_surface<'a>(
                     bottom: SP.s,
                     left: SP.m,
                 })
-                .style(move |theme: &Theme| container::Style {
-                    shadow,
-                    ..surface(theme)
-                })
+                .style(view_faces::shadowed(surface, shadow))
                 .boxed()
         }
         ToastTone::Inverse | ToastTone::Error => {
@@ -304,16 +298,7 @@ fn on_surface<'a>(
             let ink = ink_of(tone, tokens);
             content
                 .padding(padding)
-                .style(move |_: &Theme| container::Style {
-                    background: Some(Background::Color(fill)),
-                    text_color: Some(ink),
-                    border: Border {
-                        radius: radius.into(),
-                        ..Border::default()
-                    },
-                    shadow,
-                    ..container::Style::default()
-                })
+                .style(view_faces::ground_ink(fill, ink, radius, shadow))
                 .boxed()
         }
     }

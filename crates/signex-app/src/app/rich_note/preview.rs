@@ -94,7 +94,9 @@ impl canvas::Program<Message> for NotePreview<'_> {
             });
             let color = match shape.paint {
                 NotePaint::Ink => self.ink,
-                NotePaint::Rgba([r, g, b, a]) => Color::from_rgba8(r, g, b, f32::from(a) / 255.0),
+                NotePaint::Rgba([r, g, b, a]) => {
+                    crate::kit::surface::rgba8(r, g, b, f32::from(a) / 255.0)
+                }
             };
             match shape.kind {
                 NoteShapeKind::Fill { .. } => frame.fill(&path, color),

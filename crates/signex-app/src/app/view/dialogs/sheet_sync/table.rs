@@ -3,7 +3,7 @@
 //! removal has its own tick (#2831).
 
 use iced::widget::{Column, Row, Space, column, container};
-use iced::{Alignment, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_engine::{SheetEntryChange, SheetSyncEntry};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
@@ -12,6 +12,8 @@ use signex_widgets::{checkbox, text};
 use super::{SP, TS};
 use crate::app::Message;
 use crate::app::sheet_sync::{SheetSyncMsg, SheetSyncState};
+use crate::kit::surface;
+use crate::kit::view_faces::sync_badge_pad;
 use crate::panels::form_look::checkbox_style;
 use crate::styles::{HAIRLINE, PillTone, Radii, pill, pill_colors, ti, tokens};
 
@@ -155,7 +157,7 @@ fn change_row<'a>(
         .then(|| removal_tick(entry, state));
     let ink = pill_colors(tokens, tone).1;
     let badge = container(text(t!(i18n, words)).size(TS.caption).color(ink))
-        .padding([0.0, SP.m * 0.75])
+        .padding(sync_badge_pad())
         .style(pill(tokens, tone))
         .boxed();
     let io = text(t!(i18n, io_name(entry.direction)))
@@ -188,10 +190,7 @@ pub(super) fn view<'a>(
     ))
     .padding([SP.xs, SP.m])
     .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(strip.into()),
-        ..container::Style::default()
-    });
+    .style(surface::fill(Some(strip)));
     let mut list: Column<Element<'a, Message>> = column![header.boxed()];
     for entry in rows {
         list = list.push(change_row(entry, state, i18n, tokens));
@@ -201,16 +200,7 @@ pub(super) fn view<'a>(
         .width(Length::Fill)
         .padding(HAIRLINE)
         .clip(true)
-        .style(move |_: &Theme| container::Style {
-            background: Some(fill.into()),
-            border: Border {
-                width: HAIRLINE,
-                color: edge,
-                radius: Radii::GRAPHITE.card.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::framed(Some(fill), edge, Radii::GRAPHITE.card))
         .boxed()
 }
 

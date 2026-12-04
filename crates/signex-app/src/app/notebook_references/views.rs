@@ -5,7 +5,7 @@
 //! the notebook tab and the canvas mount them.
 
 use iced::widget::{Column, Row, container};
-use iced::{Alignment, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Padding, Widget as _};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_notebook::{
     Badge, BadgeTone, BlockMention, BlockName, CardAction, CardFacts, FixOffer, PickerEntry,
@@ -16,6 +16,7 @@ use signex_widgets::theme_ext::warning_color;
 use signex_widgets::{button, text};
 
 use super::NotebookReferenceMsg;
+use crate::kit::view_faces;
 use crate::panels::annotations::kind_icons::kind_box;
 use crate::styles::{DialogButtonKind, Spacing, TypeScale, dialog_button, ti, tokens::resolve};
 
@@ -370,7 +371,7 @@ pub fn badge_card<'a>(
     let frame = card_frame(column, tokens);
     match badge.blocks.first() {
         Some(first) => button(frame)
-            .padding(0)
+            .padding(Padding::ZERO)
             .style(button::text)
             .on_press(NotebookReferenceMsg::BlockOpened {
                 file: first.file.clone(),
@@ -507,11 +508,7 @@ pub fn picker_list<'a>(
                 .padding([SP.xs, SP.s])
                 .width(Length::Fill)
                 .on_press(entry.clone())
-                .style(move |_: &Theme, _status| button::Style {
-                    background: chosen.then_some(iced::Background::Color(selection)),
-                    text_color: ink,
-                    ..button::Style::default()
-                })
+                .style(view_faces::washed(chosen.then_some(selection), ink))
                 .boxed(),
         );
     }

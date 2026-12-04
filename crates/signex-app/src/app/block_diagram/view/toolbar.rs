@@ -18,6 +18,7 @@ use super::{Look, SP, TS, VariantField};
 use crate::app::block_diagram::state::{DiagramItem, DiagramTool, DiagramView};
 use crate::app::block_diagram::{ExportEvent, OpenDiagram, TabEvent};
 use crate::choice::{Choice, chosen};
+use crate::kit::view_faces::{self, CheckboxLook};
 use crate::panels::graphite::hint_tooltip;
 use crate::styles::ti;
 use crate::styles::tokens::resolve;
@@ -173,7 +174,7 @@ pub(super) fn view<'a>(
 pub(super) fn show_ground<'a>(look: Look<'a>, on: bool) -> Element<'a, TabEvent> {
     let ink = ti(look.tokens.text);
     checkbox(on)
-        .style(move |theme, status| toolbar_checkbox_style(theme, status, ink))
+        .style(view_faces::checkbox_by(toolbar_checkbox_style, ink))
         .size(TS.body)
         .labelled(look.t(ids::BLOCK_DIAGRAM_SHOW_GND))
         .text_size(TS.dense)
@@ -186,8 +187,8 @@ pub(super) fn toolbar_checkbox_style(
     theme: &iced::Theme,
     status: iced::widget::checkbox::Status,
     ink: iced::Color,
-) -> iced::widget::checkbox::Style {
-    iced::widget::checkbox::Style {
+) -> CheckboxLook {
+    CheckboxLook {
         text_color: Some(ink),
         ..crate::panels::form_look::checkbox_style(theme, status)
     }

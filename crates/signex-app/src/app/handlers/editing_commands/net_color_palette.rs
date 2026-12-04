@@ -167,7 +167,7 @@ pub(crate) fn hex_of(c: iced::Color) -> String {
 /// for anything else.
 pub(crate) fn parse_hex(text: &str) -> Option<iced::Color> {
     let [r, g, b] = crate::panels::parse_typed_hex(text)?;
-    Some(iced::Color::from_rgb8(r, g, b))
+    Some(crate::kit::surface::rgba8(r, g, b, 1.0))
 }
 
 /// The opaque document colour of an iced colour.
@@ -280,7 +280,7 @@ impl Signex {
                 self.ui_state.net_color_palette.chooser = None;
                 let seed = self
                     .palette_net_color(&net)
-                    .map(|c| iced::Color::from_rgb8(c.r, c.g, c.b));
+                    .map(|c| crate::kit::surface::rgba8(c.r, c.g, c.b, 1.0));
                 let sheet = self.document_state.active_path.clone();
                 let custom = &mut self.ui_state.net_color_custom;
                 if !custom.show {

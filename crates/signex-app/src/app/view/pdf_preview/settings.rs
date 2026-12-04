@@ -175,10 +175,7 @@ impl Signex {
         )
         .width(SIDE_W)
         .height(Length::Fill)
-        .style(move |_: &iced::Theme| container::Style {
-            background: Some(look.panel.into()),
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::fill(Some(look.panel)))
         .boxed()
     }
 

@@ -7,7 +7,7 @@ use super::*;
 use crate::dock::{DropGeometry, PanelPosition};
 use crate::styles::DashedOutline;
 use iced::widget::{Space, Stack, canvas, container};
-use iced::{Background, Border, Color, Point, Rectangle, Size, Theme};
+use iced::{Background, Color, Point, Rectangle, Size, Theme};
 use signex_i18n::menu_ids;
 use signex_widgets::text;
 
@@ -208,14 +208,7 @@ fn label_chip_fills(tokens: &signex_types::theme::ThemeTokens) -> (Color, Color)
 }
 
 fn chip_fill(color: Color) -> impl Fn(&Theme) -> container::Style + 'static {
-    move |_| container::Style {
-        background: Some(Background::Color(color)),
-        border: Border {
-            radius: crate::styles::Radii::GRAPHITE.small.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    }
+    crate::kit::surface::rounded_fill(Some(color), crate::styles::Radii::GRAPHITE.small)
 }
 
 /// `content` at the top-left corner of its zone, a gap in (mockup row 8).

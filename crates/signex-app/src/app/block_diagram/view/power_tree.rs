@@ -9,7 +9,7 @@
 //! last run.
 
 use iced::widget::{Column, Row, Space, column, container, row, scrollable};
-use iced::{Background, Border, Color, Element, Length, Theme, Widget as _};
+use iced::{Color, Element, Length, Padding, Widget as _};
 use signex_i18n::{Localized, MessageId, UserText, ids, t};
 use signex_net::power_tree::{
     BudgetLevel, PowerRail, PowerTopology, power_chains, scenario_summary, sources_beside,
@@ -22,6 +22,7 @@ use super::{Look, SP, TS, caption};
 use crate::app::block_diagram::OpenDiagram;
 use crate::app::block_diagram::TabEvent;
 use crate::app::block_diagram::state::PowerTreeRead;
+use crate::kit::surface;
 use crate::styles::tokens::resolve;
 use crate::styles::{Radii, ti};
 
@@ -64,16 +65,7 @@ pub(super) fn strong<'a>(
 fn bar<'a>(look: Look<'a>, share: f64, ink: Color) -> Element<'a, TabEvent> {
     let track = resolve(look.tokens).sunken;
     let full = (share.clamp(0.0, 1.0) * BAR_STEPS).round() as u16;
-    let fill = |colour: Color| {
-        move |_: &Theme| container::Style {
-            background: Some(Background::Color(colour)),
-            border: Border {
-                radius: Radii::GRAPHITE.button.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        }
-    };
+    let fill = |colour: Color| surface::rounded_fill(Some(colour), Radii::GRAPHITE.button);
     let height = Length::Fixed(TS.body * BAR_EMS);
     let mut line: Row<Element<'a, TabEvent>> = Row::new().height(height);
     if full > 0 {
@@ -144,7 +136,7 @@ pub(super) fn with_limit_use<'a>(
 /// clicked (#1313).
 pub(super) fn part_card<'a>(look: Look<'a>, body: Items<'a>, part: usize) -> Element<'a, TabEvent> {
     button(card(look, body, false))
-        .padding(0)
+        .padding(Padding::ZERO)
         .style(crate::styles::ghost_button(look.tokens))
         .on_press(TabEvent::PartOpened(part))
         .boxed()
@@ -186,16 +178,7 @@ pub(super) fn card<'a>(look: Look<'a>, body: Items<'a>, picked: bool) -> Element
     container(body.spacing(SP.xs))
         .padding(SP.s)
         .width(Length::Fixed(TS.body * CARD_EMS))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                color: edge,
-                width: 1.0,
-                radius: Radii::GRAPHITE.button.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::framed(Some(fill), edge, Radii::GRAPHITE.button))
         .boxed()
 }
 
@@ -296,7 +279,7 @@ pub(super) fn rail_card<'a>(
     }
     let face = card(look, with_problems(look, body, rail), picked);
     button(face)
-        .padding(0)
+        .padding(Padding::ZERO)
         .style(crate::styles::ghost_button(look.tokens))
         .on_press(TabEvent::RailPicked(rail.net.clone()))
         .boxed()

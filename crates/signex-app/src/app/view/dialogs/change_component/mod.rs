@@ -24,7 +24,7 @@ mod pin_map;
 
 use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{column, container, row};
-use iced::{Border, Element, Length, Theme, Widget};
+use iced::{Element, Length, Widget};
 use signex_i18n::{I18n, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::text;
@@ -151,10 +151,7 @@ fn pick_body<'a>(
     let left = container(list::view(picker, session, tokens, i18n))
         .width(Length::Fill)
         .height(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            border: Border::default().right(iced::border::Side::default().width(1.0).color(rule)),
-            ..container::Style::default()
-        });
+        .style(crate::kit::view_faces::right_rule(rule, 1.0));
     let tiles = crate::library::picker::preview_column(picker, look, tokens, i18n);
     row![left, tiles].height(Length::Fill).boxed()
 }

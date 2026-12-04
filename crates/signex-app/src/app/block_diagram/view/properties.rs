@@ -5,7 +5,7 @@
 //! Enter; every commit is one edit through the tab's commit path.
 
 use iced::widget::{Column, Row, Space, container, pick_list, row, scrollable};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Padding, Widget as _};
 use signex_i18n::{MessageId, UserText, ids};
 use signex_types::block_diagram::{
     Block, BlockDiagram, BlockGroup, BlockPort, BlockShape, Connection, Endpoint, Interface,
@@ -512,17 +512,8 @@ fn chip<'a>(look: Look<'a>, color: Option<Color>, editable: bool) -> Element<'a,
     let line = ti(look.tokens.border);
     let fill = color.map_or(ti(look.tokens.panel_bg), ti);
     let face = button(Space::new().width(side).height(side))
-        .padding(0)
-        .style(move |_: &Theme, _| iced::widget::button::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                color: line,
-                width: crate::styles::HAIRLINE,
-                radius: (side / 4.0).into(),
-                ..Border::default()
-            },
-            ..Default::default()
-        });
+        .padding(Padding::ZERO)
+        .style(crate::kit::view_faces::swatch_button(fill, line, side));
     let face = if editable {
         face.on_press(TabEvent::ColorPicked(color))
     } else {

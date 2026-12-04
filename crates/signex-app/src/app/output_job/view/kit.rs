@@ -133,7 +133,7 @@ pub(super) fn chip<'a>(
 ) -> Element<'a, Message> {
     let (_, ink) = crate::styles::pill_colors(tokens, tone);
     container(text(words).size(TS.caption).color(ink))
-        .padding([0.0, SP.s])
+        .padding(crate::kit::inset::horizontal(SP.s))
         .style(crate::styles::pill(tokens, tone))
         .boxed()
 }
