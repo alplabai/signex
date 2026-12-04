@@ -3,13 +3,14 @@
 //! and the small buttons (mockup row 164, `.sb-*`).
 
 use iced::widget::{Column, Row, Space, Widget, column, container, row, svg};
-use iced::{Background, Border, Color, Element, Font, Length, Padding, Theme};
+use iced::{Color, Element, Font, Length, Padding, Theme};
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::{Label, button, text};
 
 use super::super::graphite::{SP, TS, mono_font, popup, popup_row, popup_row_active};
 use super::{BoardPopoverEvent, BoardPopoverModel};
+use crate::kit::{bar_faces, inset, surface, svg_glyph};
 use crate::styles::tokens::resolve;
 use crate::styles::{HAIRLINE, Radii, ti};
 
@@ -86,10 +87,7 @@ pub(super) fn glyph<'a, M: 'a>(glyph: Glyph, side: f32, ink: Color) -> Element<'
     svg(glyph.handle())
         .width(side)
         .height(side)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        })
+        .style(svg_glyph::glyph_ink(ink))
         .boxed()
 }
 
@@ -173,14 +171,7 @@ pub(super) fn badge<'a, M: 'a>(
     .height(BADGE)
     .center_x(width)
     .center_y(BADGE)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            radius: Radii::GRAPHITE.pill.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(surface::rounded_fill(Some(fill), Radii::GRAPHITE.pill))
     .boxed()
 }
 
@@ -303,10 +294,10 @@ fn styled_row<'a>(
         .center_y(crate::status_bar::popup_row_height() - 4.0 * PX);
     let face = container(face)
         .width(Length::Fill)
-        .padding([2.0 * PX, CARD_PAD]);
+        .padding(bar_faces::pop_row_pad(CARD_PAD));
     match on_press {
         Some(event) => button(face)
-            .padding(0)
+            .padding(Padding::ZERO)
             .width(Length::Fill)
             .style(style)
             .on_press(event)
@@ -338,7 +329,9 @@ pub(super) fn two_line_row<'a>(
     second: Element<'a, BoardPopoverEvent>,
     trail: Element<'a, BoardPopoverEvent>,
 ) -> Element<'a, BoardPopoverEvent> {
-    let body = column![first, second].spacing(1.0 * PX).width(Length::Fill);
+    let body = column![first, second]
+        .spacing(bar_faces::POP_LINE_GAP)
+        .width(Length::Fill);
     let line = row![
         container(lead).width(ROW_LEAD).center_x(ROW_LEAD),
         body,
@@ -348,7 +341,7 @@ pub(super) fn two_line_row<'a>(
     .align_y(iced::Alignment::Center);
     container(line)
         .width(Length::Fill)
-        .padding([2.0 * PX, CARD_PAD])
+        .padding(bar_faces::pop_row_pad(CARD_PAD))
         .boxed()
 }
 
@@ -364,7 +357,7 @@ pub(super) fn zoom_link<'a>(
             .size(TS.caption)
             .color(ink),
     )
-    .padding([0.0, SP.xs])
+    .padding(inset::horizontal(SP.xs))
     .style(button::text)
     .on_press(event)
     .boxed()
@@ -401,14 +394,14 @@ pub(super) fn small_button<'a>(
         resolve(tokens).ink4
     };
     let mut face = Row::new()
-        .spacing(4.0 * PX)
+        .spacing(bar_faces::POP_GAP)
         .align_y(iced::Alignment::Center);
     if let Some(lead) = lead {
         face = face.push(glyph(lead, BAR_GLYPH, ink));
     }
     face = face.push(text(label).size(TS.caption).color(ink).boxed());
     let b = button(face)
-        .padding([3.0 * PX, 8.0 * PX])
+        .padding(bar_faces::pop_button_pad())
         .on_press_maybe(on_press);
     if primary {
         b.style(crate::styles::primary_button(tokens)).boxed()
@@ -450,13 +443,8 @@ fn footer_with<'a>(
     tokens: &ThemeTokens,
 ) -> Element<'a, BoardPopoverEvent> {
     let line = resolve(tokens).line_soft;
-    let rule =
-        container(Space::new().width(Length::Fill).height(HAIRLINE)).style(move |_: &Theme| {
-            container::Style {
-                background: Some(Background::Color(line)),
-                ..container::Style::default()
-            }
-        });
+    let rule = container(Space::new().width(Length::Fill).height(HAIRLINE))
+        .style(surface::fill(Some(line)));
     column![
         Space::new().height(4.0 * PX),
         rule,

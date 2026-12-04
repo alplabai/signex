@@ -8,7 +8,7 @@
 //! [`mode_switcher_overlay`].
 
 use iced::widget::{container, row};
-use iced::{Border, Length, Theme, Widget};
+use iced::{Length, Theme, Widget};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text};
 
@@ -18,6 +18,7 @@ use signex_widgets::theme_ext;
 
 use crate::app::FootprintDocument;
 use crate::icons;
+use crate::kit::{bar_faces, inset, surface};
 use crate::library::editor::footprint::state::{EditorMode, PadsTool};
 use crate::library::messages::{FootprintEditorMsg, LibraryMessage, PrimitiveEdit};
 
@@ -45,7 +46,7 @@ pub fn mode_switcher_overlay<'a>(
         iced::widget::Space::new().height(band),
         mode_switcher_bar(editor, tokens, i18n, trailing)
     ])
-    .padding([0.0, Spacing::default().m])
+    .padding(inset::horizontal(Spacing::default().m))
     .align_x(iced::alignment::Horizontal::Right)
     .width(Length::Fill)
     .height(Length::Fill)
@@ -61,8 +62,7 @@ pub fn mode_switcher_bar<'a>(
 ) -> iced::Element<'a, LibraryMessage> {
     use crate::library::editor::footprint::state::mode::ModeSwitch;
     use crate::styles::Radii;
-    use iced::widget::{button as button_style, container as container_style};
-    use iced::{Alignment, Background, Shadow, Vector};
+    use iced::Alignment;
 
     const SEGMENT_H: f32 = EDITOR_BAR_CONTROL_HEIGHT;
 
@@ -92,31 +92,13 @@ pub fn mode_switcher_bar<'a>(
             });
         }
         button(container(label).center_y(Length::Fixed(SEGMENT_H)))
-            .padding([0.0, Spacing::default().m])
+            .padding(inset::horizontal(Spacing::default().m))
             .on_press(msg)
-            .style(move |_: &Theme, status| button_style::Style {
-                background: if on {
-                    Some(Background::Color(r.field))
-                } else if status == button_style::Status::Hovered {
-                    Some(Background::Color(hover))
-                } else {
-                    None
-                },
-                border: Border {
-                    radius: Radii::GRAPHITE.small.into(),
-                    ..Border::default()
-                },
-                shadow: if on {
-                    Shadow {
-                        color: r.shadow,
-                        offset: Vector::new(0.0, 1.0),
-                        blur_radius: 2.0,
-                    }
-                } else {
-                    Shadow::default()
-                },
-                ..button_style::Style::default()
-            })
+            .style(bar_faces::mode_segment(
+                on,
+                (r.field, hover, r.shadow),
+                Radii::GRAPHITE.small,
+            ))
             .boxed()
     }
 
@@ -139,7 +121,7 @@ pub fn mode_switcher_bar<'a>(
             .size(ts.body)
             .color(label_ink);
         let toggle = button(container(label).center_y(Length::Fixed(SEGMENT_H + 2.0 * sp.xs)))
-            .padding([0.0, sp.m])
+            .padding(inset::horizontal(sp.m))
             .on_press(msg)
             .style(chip_style(tokens, on))
             .boxed();
@@ -166,17 +148,9 @@ pub fn mode_switcher_bar<'a>(
         segments = segments.push(segment(mode, switch.is_lit(mode), send(mode), tokens, i18n));
     }
     let sunken = crate::styles::tokens::resolve(tokens).sunken;
-    let segments =
-        container(segments)
-            .padding(sp.xs)
-            .style(move |_: &Theme| container_style::Style {
-                background: Some(Background::Color(sunken)),
-                border: Border {
-                    radius: Radii::GRAPHITE.control.into(),
-                    ..Border::default()
-                },
-                ..container_style::Style::default()
-            });
+    let segments = container(segments)
+        .padding(sp.xs)
+        .style(surface::rounded_fill(Some(sunken), Radii::GRAPHITE.control));
     // A click on the toggle goes back to the mode 3D was entered from.
     let toggle = toggle_3d(switch.is_3d_on, send(switch.toggle_target), tokens, i18n);
 
@@ -190,16 +164,7 @@ pub fn mode_switcher_bar<'a>(
     let line = theme_ext::border_color(tokens);
     container(bar)
         .padding([sp.xs, sp.s])
-        .style(move |_: &Theme| container_style::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                width: 1.0,
-                radius: Radii::GRAPHITE.card.into(),
-                color: line,
-                ..Border::default()
-            },
-            ..container_style::Style::default()
-        })
+        .style(surface::framed(Some(fill), line, Radii::GRAPHITE.card))
         .boxed()
 }
 
@@ -287,14 +252,10 @@ pub fn draw_layer_item(
     let swatch = container(iced::widget::Space::new())
         .width(Length::Fixed(ts.body))
         .height(Length::Fixed(ts.body))
-        .style(move |_: &Theme| container::Style {
-            background: Some(iced::Background::Color(colour)),
-            border: Border {
-                radius: 2.0.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(surface::rounded_fill(
+            Some(colour),
+            bar_faces::LAYER_SWATCH_RADIUS,
+        ));
     let tip = i18n.message(
         signex_i18n::ids::EDITORS_FOOTPRINT_DRAW_LAYER_TIP,
         &[("layer", name_text.as_str().into())],

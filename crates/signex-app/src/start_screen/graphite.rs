@@ -7,7 +7,7 @@
 //! `nav_strip.rs` (#2346).
 
 use iced::widget::{Space, column, container, row, scrollable, svg};
-use iced::{Alignment, Background, Border, Color, Element, Length, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text, tooltip};
@@ -22,9 +22,10 @@ use super::{
     project_sections, projects_page,
 };
 use crate::app::Message;
+use crate::kit::{bar_faces, inset, surface};
 use crate::styles::{
     self, ChromeMetrics, LINE_HEIGHT, PillTone, Radii, Spacing, TypeScale, ti,
-    tokens::{composite_over, hover_overlay, resolve},
+    tokens::{hover_overlay, resolve},
 };
 
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -83,21 +84,7 @@ pub(super) fn nav_row_style(
         resolve(tokens).sunken,
         ti(tokens.text),
     );
-    move |_: &iced::Theme, status| button::Style {
-        background: if active {
-            Some(Background::Color(selected))
-        } else if matches!(status, button::Status::Hovered | button::Status::Pressed) {
-            Some(Background::Color(hover))
-        } else {
-            None
-        },
-        text_color: ink,
-        border: Border {
-            radius: Radii::GRAPHITE.control.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    }
+    bar_faces::nav_row(hover, selected, ink, active, Radii::GRAPHITE.control)
 }
 
 /// Fill and right-hand rule of the navigation column.
@@ -106,15 +93,7 @@ pub(super) fn nav_chrome(
 ) -> impl Fn(&iced::Theme) -> container::Style + 'static {
     let chrome = ti(tokens.panel_bg);
     let line = ti(tokens.border);
-    move |_: &iced::Theme| {
-        let mut border = Border::default();
-        border.right = iced::border::Side::default().width(1.0).color(line);
-        container::Style {
-            background: Some(Background::Color(chrome)),
-            border,
-            ..container::Style::default()
-        }
-    }
+    bar_faces::side_rule(chrome, line)
 }
 
 /// The page a navigation row opens, and what it sends: nothing for the
@@ -186,10 +165,10 @@ fn nav_buttons<'a>(tokens: &ThemeTokens, i18n: &I18n, open_shortcut: &str) -> El
             .wrapping(iced::widget::text::Wrapping::None)
             .boxed(),
     ]
-    .spacing(SP.s + SP.xs / 2.0)
+    .spacing(bar_faces::STEP_S_HALF)
     .align_y(Alignment::Center);
     let new = button(container(new_label).center_x(Length::Fill))
-        .padding([0.0, SP.l])
+        .padding(inset::horizontal(SP.l))
         .width(Length::Fill)
         .height(height)
         .on_press(Action::NewProject.message())
@@ -210,20 +189,20 @@ fn nav_buttons<'a>(tokens: &ThemeTokens, i18n: &I18n, open_shortcut: &str) -> El
                     .font(mono())
                     .wrapping(iced::widget::text::Wrapping::None),
             )
-            .padding([1.0, SP.s + SP.xs / 2.0])
+            .padding(bar_faces::readout_pad(bar_faces::STEP_S_HALF))
             .style(styles::key_cap(tokens))
             .boxed(),
         );
     }
     let open = button(container(open_label).center(Length::Fill))
-        .padding([0.0, SP.l])
+        .padding(inset::horizontal(SP.l))
         .width(Length::Fill)
         .height(height)
         .on_press(Action::OpenProject.message())
         .style(outline_button(tokens));
     column![new, open]
         .spacing(SP.s + SP.xs)
-        .padding([0.0, SP.xs])
+        .padding(inset::horizontal(SP.xs))
         .boxed()
 }
 
@@ -300,7 +279,7 @@ fn nav<'a>(
             tooltip::Position::Right
         ),
         // The mock's divider; Keyboard Shortcuts sits under it.
-        container(nav_divider(tokens)).padding([SP.m, SP.s + SP.xs / 2.0]),
+        container(nav_divider(tokens)).padding(inset::xy(bar_faces::STEP_S_HALF, SP.m)),
         nav_row(tokens, shortcuts),
     ]
     .spacing(SP.xs);
@@ -335,7 +314,7 @@ fn coming_soon<'a>(
             .size(TS.caption)
             .color(ti(tokens.text)),
     )
-    .padding([3, 8])
+    .padding(bar_faces::hint_pad())
     .style(signex_widgets::active_bar_dropdown::tooltip_style(
         ti(tokens.hover),
         ti(tokens.border),
@@ -373,23 +352,14 @@ fn libraries_card<'a>(
     );
     button(body)
         .width(Length::Fill)
-        .padding([SP.m + SP.xs / 2.0, SP.l])
+        .padding(inset::xy(SP.l, bar_faces::STEP_M_HALF))
         .on_press(message(StartScreenMsg::PageSelected(StartPage::Libraries)))
-        .style(move |_: &iced::Theme, status| button::Style {
-            background: Some(Background::Color(fill)),
-            text_color: ink,
-            border: Border {
-                width: 1.0,
-                color: if matches!(status, button::Status::Hovered | button::Status::Pressed) {
-                    strong
-                } else {
-                    line
-                },
-                radius: Radii::GRAPHITE.card.into(),
-                ..Border::default()
-            },
-            ..button::Style::default()
-        })
+        .style(bar_faces::card_button(
+            fill,
+            ink,
+            (line, strong),
+            Radii::GRAPHITE.card,
+        ))
         .boxed()
 }
 
@@ -429,34 +399,15 @@ fn sample_card<'a>(
         body.boxed(),
         open
     ]
-    .spacing(SP.l + SP.xs / 2.0)
+    .spacing(bar_faces::STEP_L_HALF)
     .align_y(Alignment::Center);
     let card = styles::card(tokens);
     let hover = hover_overlay(tokens);
     button(content)
         .width(Length::Fill)
-        .padding([SP.l, SP.l + SP.xs / 2.0])
+        .padding(inset::xy(bar_faces::STEP_L_HALF, SP.l))
         .on_press(Action::OpenSampleProject.message())
-        .style(move |theme: &iced::Theme, status| {
-            let base = card(theme);
-            let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
-            button::Style {
-                background: if hovered {
-                    Some(Background::Color(composite_over(
-                        hover,
-                        match base.background {
-                            Some(Background::Color(c)) => c,
-                            _ => Color::TRANSPARENT,
-                        },
-                    )))
-                } else {
-                    base.background
-                },
-                text_color: ink,
-                border: base.border,
-                ..button::Style::default()
-            }
-        })
+        .style(bar_faces::card_hover_button(card, hover, ink))
         .boxed()
 }
 
@@ -541,7 +492,7 @@ fn view_sized<'a>(
     }
     let body = scrollable(
         container(main)
-            .padding([40.0, MAIN_PAD_X])
+            .padding(bar_faces::page_pad(MAIN_PAD_X))
             .center_x(Length::Fill),
     );
     let navigation = if nav_collapsed(width) {
@@ -555,10 +506,7 @@ fn view_sized<'a>(
         container(body)
             .width(Length::Fill)
             .height(Length::Fill)
-            .style(move |_: &iced::Theme| container::Style {
-                background: Some(Background::Color(page_fill)),
-                ..container::Style::default()
-            }),
+            .style(surface::fill(Some(page_fill))),
     ]
     .width(Length::Fill)
     .height(Length::Fill)

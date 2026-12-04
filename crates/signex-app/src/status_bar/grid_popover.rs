@@ -23,6 +23,7 @@ use signex_widgets::property_illustration::{
 use signex_widgets::text;
 
 use super::graphite::{SP, TS, grid_value, popup};
+use crate::kit::{bar_faces, inset};
 use crate::panels::{DocGridField, DocGridMsg, PanelMsg, pitch_text, pitch_unit, typed_pitch_mm};
 use crate::styles::ti;
 use crate::styles::tokens::resolve;
@@ -459,7 +460,7 @@ fn key_cap<'a>(key: String, tokens: &ThemeTokens) -> Element<'a, GridPopoverEven
             .size(TS.caption)
             .font(super::graphite::mono_font()),
     )
-    .padding([1.0, SP.s + 1.0])
+    .padding(bar_faces::key_cap_pad())
     .style(crate::styles::key_cap(tokens));
     // Level with the header's label, below its top inset.
     container(cap)
@@ -564,7 +565,7 @@ pub(crate) fn view<'a>(
     );
     container(card)
         .width(CARD_WIDTH)
-        .padding([SP.m, 0.0])
+        .padding(inset::vertical(SP.m))
         .style(popup(tokens))
         .boxed()
 }

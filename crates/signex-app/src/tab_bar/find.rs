@@ -4,13 +4,14 @@
 //! active and empties the field; the cross in the field empties it too.
 
 use iced::widget::{Widget, container, row};
-use iced::{Background, Border, Color, Element, Length};
+use iced::{Color, Element, Length, Padding};
 use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::{button, text, text_input, tooltip};
 
 use super::TabMessage;
 use super::graphite::{self, CLOSE_CROSS_SVG};
 use crate::app::{LoadedProject, TabInfo, page_tab};
+use crate::kit::{bar_faces, inset};
 use crate::styles::tokens::resolve;
 use crate::styles::{self, ChromeMetrics, Radii, Spacing, TypeScale, ti};
 
@@ -98,15 +99,11 @@ pub(crate) fn find_row(
     .padding(iced::Padding::ZERO)
     .size(TS.body)
     .width(Length::Fill)
-    .style(
-        move |_: &iced::Theme, _| signex_widgets::text_input::Style {
-            background: Background::Color(Color::TRANSPARENT),
-            border: Border::default(),
-            placeholder: ink4,
-            value: ink,
-            selection: Color { a: 0.4, ..ink },
-        },
-    );
+    .style(bar_faces::borderless_input(bar_faces::InputInk {
+        placeholder: ink4,
+        value: ink,
+        selection: Color { a: 0.4, ..ink },
+    }));
     let mut content = row![glyph, input.boxed()]
         .spacing(SP.m)
         .align_y(iced::Alignment::Center);
@@ -119,7 +116,7 @@ pub(crate) fn find_row(
         signex_i18n::UserText::new(FIND_KEY),
     ));
     container(content)
-        .padding([0.0, SP.m])
+        .padding(inset::horizontal(SP.m))
         .width(Length::Fill)
         .height(FIELD_H)
         .align_y(iced::alignment::Vertical::Center)
@@ -140,22 +137,14 @@ fn clear_button(
         ink,
     );
     let btn = button(container(cross))
-        .padding(0)
+        .padding(Padding::ZERO)
         .on_press(TabMessage::FindCleared)
-        .style(move |_: &iced::Theme, status| button::Style {
-            background: matches!(status, button::Status::Hovered | button::Status::Pressed)
-                .then_some(Background::Color(hover)),
-            border: Border {
-                radius: Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            ..button::Style::default()
-        });
+        .style(bar_faces::hover_fill(hover, Radii::GRAPHITE.small));
     let tip = signex_i18n::t!(i18n, signex_i18n::ids::CHROME_TAB_FIND_CLEAR);
     tooltip(
         btn.boxed(),
         container(text(tip).size(TS.caption))
-            .padding([SP.xs, 6.0])
+            .padding(inset::value_tip())
             .style(styles::context_menu(tokens)),
         tooltip::Position::Bottom,
     )
