@@ -2,8 +2,6 @@
 //! window, under the bar's Sheet Symbol button where its dropdown opens,
 //! over a click-outside layer that closes it.
 
-use iced::Widget as _;
-
 use super::*;
 use crate::active_bar::ActiveBarMenu;
 use crate::app::snippets_panel::ReuseBlockMsg;
