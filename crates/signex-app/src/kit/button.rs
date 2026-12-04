@@ -394,7 +394,11 @@ mod footprint_properties_tests {
     fn the_hover_fill_shows_only_under_the_pointer() {
         let f = hover_fill(Color::WHITE);
         assert!(f(&Theme::Dark, button::Status::Active).background.is_none());
-        assert!(f(&Theme::Dark, button::Status::Hovered).background.is_some());
+        assert!(
+            f(&Theme::Dark, button::Status::Hovered)
+                .background
+                .is_some()
+        );
         let t = tint_by(|_| Color::WHITE, 0.5)(&Theme::Dark, button::Status::Active);
         assert_eq!(
             t.background,

@@ -122,10 +122,7 @@ pub(super) fn card<'a>(
     let card = container(body)
         .padding([SP.s, SP.m])
         .width(Length::Fill)
-        .style(crate::kit::surface::tinted_by(
-            CARD_FILL_ALPHA,
-            warning_ink,
-        ));
+        .style(crate::kit::surface::tinted_by(CARD_FILL_ALPHA, warning_ink));
     Some(
         container(card)
             .padding([SP.s, SP.m])

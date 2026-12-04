@@ -4,9 +4,7 @@
 
 use iced::font::Weight;
 use iced::widget::{Column, Row, Stack, container, hover, row};
-use iced::{
-    Alignment, Border, Color, Element, Font, Length, Padding, Shadow, Vector, Widget as _,
-};
+use iced::{Alignment, Border, Color, Element, Font, Length, Padding, Shadow, Vector, Widget as _};
 use signex_i18n::{MessageId, UserText, ids, t};
 use signex_widgets::{button, text};
 

@@ -312,19 +312,15 @@ fn edit_row<'a>(
 
 /// Subsection label: muted caption with room above, no divider.
 pub fn form_label<'a, M: 'a>(label: signex_i18n::Localized) -> Element<'a, M> {
-    container(
-        text(label)
-            .size(TS.caption)
-            .style(crate::kit::form::ink3),
-    )
-    .padding(iced::Padding {
-        top: 14.0,
-        right: SP.m,
-        bottom: 4.0,
-        left: SP.m,
-    })
-    .width(Length::Fill)
-    .boxed()
+    container(text(label).size(TS.caption).style(crate::kit::form::ink3))
+        .padding(iced::Padding {
+            top: 14.0,
+            right: SP.m,
+            bottom: 4.0,
+            left: SP.m,
+        })
+        .width(Length::Fill)
+        .boxed()
 }
 
 #[cfg(test)]

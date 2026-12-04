@@ -475,9 +475,8 @@ fn colour_row<'a>(
 ) -> Element<'a, PanelMsg> {
     let fill = crate::kit::surface::rgba8(swatch.r, swatch.g, swatch.b, 1.0);
     let value = row![
-        container(Space::new().width(SWATCH).height(SWATCH)).style(
-            crate::kit::surface::rounded_fill(Some(fill), SWATCH_RADIUS)
-        ),
+        container(Space::new().width(SWATCH).height(SWATCH))
+            .style(crate::kit::surface::rounded_fill(Some(fill), SWATCH_RADIUS)),
         text(caption).size(TS.caption).color(muted),
     ]
     .spacing(SP.s)

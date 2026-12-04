@@ -6,9 +6,9 @@
 //! and so does Esc (`Signex::naming_menu_escape`).
 //! The choice is a project setting (`app/compiled_design/naming.rs`).
 
-use iced::widget::{Column, column, container, row};
 #[cfg(test)]
 use iced::Background;
+use iced::widget::{Column, column, container, row};
 use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{UserText, ids, t};
 use signex_types::schematic::{ChannelFormatError, ChannelOccurrence};

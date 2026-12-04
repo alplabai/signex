@@ -565,7 +565,11 @@ fn hint_card<'a>(
         container(lines)
             .padding(HINT_PAD)
             .width(Length::Fill)
-            .style(crate::kit::surface::framed(None, line, Radii::GRAPHITE.card)),
+            .style(crate::kit::surface::framed(
+                None,
+                line,
+                Radii::GRAPHITE.card,
+            )),
     )
     .padding(SP.m)
     .width(Length::Fill)

@@ -73,9 +73,7 @@ pub struct RefChipLook {
 }
 
 /// A reference chip: a 1 px edge that takes the accent on hover.
-pub fn ref_chip(
-    look: RefChipLook,
-) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+pub fn ref_chip(look: RefChipLook) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     move |_: &Theme, status: button::Status| {
         let hovered =
             !look.gone && matches!(status, button::Status::Hovered | button::Status::Pressed);
@@ -124,8 +122,11 @@ mod tests {
     fn a_row_is_selected_hovered_or_bare() {
         let (sel, hov) = (Color::WHITE, Color::BLACK);
         let row = |expanded, status| {
-            selectable_row(expanded, sel, hov, Color::BLACK, Border::default())(&Theme::Dark, status)
-                .background
+            selectable_row(expanded, sel, hov, Color::BLACK, Border::default())(
+                &Theme::Dark,
+                status,
+            )
+            .background
         };
         assert_eq!(
             row(true, button::Status::Hovered),

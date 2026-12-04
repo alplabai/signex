@@ -357,7 +357,5 @@ pub(super) fn ghost_action<'a>(label: Localized, msg: PanelMsg) -> Element<'a, P
 
 /// The sub-form body: header, illustration and sections, one column.
 pub(super) fn form<'a>(parts: Vec<Element<'a, PanelMsg>>) -> Element<'a, PanelMsg> {
-    Column::with_children(parts)
-        .width(Length::Fill)
-        .boxed()
+    Column::with_children(parts).width(Length::Fill).boxed()
 }

@@ -706,7 +706,9 @@ pub(super) fn control_row<'a>(
         .spacing(SP.m)
         .align_y(iced::Alignment::Center),
     )
-    .padding(crate::kit::inset::vertical(crate::kit::metrics::STEP_XS_HALF))
+    .padding(crate::kit::inset::vertical(
+        crate::kit::metrics::STEP_XS_HALF,
+    ))
     .width(Length::Fill)
     .boxed()
 }

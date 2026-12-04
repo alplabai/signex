@@ -223,7 +223,11 @@ pub(in crate::panels) fn segment_button<'a>(
     button(cell)
         .padding([sp.s, sp.xs])
         .on_press_maybe(msg)
-        .style(crate::kit::form::segment_cell(active, enabled, segment_cell))
+        .style(crate::kit::form::segment_cell(
+            active,
+            enabled,
+            segment_cell,
+        ))
         .boxed()
 }
 

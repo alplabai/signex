@@ -239,9 +239,9 @@ pub fn color_field<'a, M: Clone + 'static>(
         header,
         container(palette_panel).padding(crate::kit::inset::horizontal(SP.m))
     ]
-        .spacing(SP.s)
-        .width(Length::Fill)
-        .boxed()
+    .spacing(SP.s)
+    .width(Length::Fill)
+    .boxed()
 }
 
 /// Quantise an `iced::Color` to 8-bit RGBA. Clamps each channel into

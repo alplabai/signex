@@ -131,17 +131,15 @@ pub(super) fn push_sections<'a>(
                 ),
                 (NoteSize::FixedBox, t!(i18n, ids::PROPERTIES_NOTE_SIZE_BOX)),
             ];
-            let mut c = Column::new()
-                .width(Length::Fill)
-                .push(segmented_row(
-                    t!(i18n, ids::PROPERTIES_NOTE_SIZE),
-                    sizes,
-                    Some(layout.size),
-                    move |size| picked(RichNoteLayout { size, ..layout }),
-                    st,
-                    &ctx.tokens,
-                    read_only,
-                ));
+            let mut c = Column::new().width(Length::Fill).push(segmented_row(
+                t!(i18n, ids::PROPERTIES_NOTE_SIZE),
+                sizes,
+                Some(layout.size),
+                move |size| picked(RichNoteLayout { size, ..layout }),
+                st,
+                &ctx.tokens,
+                read_only,
+            ));
             if layout.size.has_width() {
                 c = c.push(length_row(ctx, item, NoteLength::Width, layout));
             }

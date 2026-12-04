@@ -70,9 +70,5 @@ pub(in crate::panels::footprint_editor_properties) fn view_role_subform<'a>(
     if forms.is_empty() {
         return None;
     }
-    Some(
-        Column::with_children(forms)
-            .width(Length::Fill)
-            .boxed(),
-    )
+    Some(Column::with_children(forms).width(Length::Fill).boxed())
 }

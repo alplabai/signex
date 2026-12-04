@@ -258,9 +258,7 @@ pub fn anchor_dot(on: bool, diameter: f32) -> impl Fn(&Theme) -> container::Styl
 
 /// The face of an anchor cell: raised with a shadow when `on`, bare
 /// otherwise.
-pub fn anchor_cell_face(
-    on: bool,
-) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+pub fn anchor_cell_face(on: bool) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     move |theme: &Theme, _| {
         let shadow = if on {
             iced::Shadow {
