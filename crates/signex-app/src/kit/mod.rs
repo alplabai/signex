@@ -44,6 +44,7 @@ pub mod pane_scroll;
 pub mod panel;
 pub mod preview_frame;
 pub mod property_grid;
+pub mod row_button;
 pub mod search_field;
 pub mod section;
 pub mod section_header;
@@ -85,7 +86,7 @@ pub use panel::{
 };
 pub use preview_frame::preview_frame;
 pub use property_grid::{PropertyRow, PropertyValue, property_grid, property_grid_in};
-pub use search_field::search_field;
+pub use search_field::{search_field, search_field_enabled};
 pub use section::{Section, section, section_in};
 pub use stat_tile::{Compact, Tone, compact_height, compact_tile, stat_tile, stat_tile_sized};
 pub use table::{

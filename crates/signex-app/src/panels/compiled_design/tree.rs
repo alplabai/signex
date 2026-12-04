@@ -2,8 +2,9 @@
 //! Nets columns, and the out-of-date banner above it.
 
 use iced::widget::{Column, Space, column, container, row, svg};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Padding, Widget as _};
 use signex_i18n::{UserText, ids, t};
+use signex_types::theme::ThemeTokens;
 use signex_widgets::command_press::CommandPress;
 use signex_widgets::text;
 
@@ -11,6 +12,7 @@ use super::{
     CompiledPanelView, CompiledRow, CompiledRowKind, PanelContext, PanelMsg, SP, TS, msg, rule,
 };
 use crate::app::CompiledDesignMsg;
+use crate::kit::{inset, row_button, surface};
 use crate::styles::{ti, tokens::resolve};
 
 /// Row height: 26 px at the 12 px body.
@@ -90,7 +92,7 @@ pub(super) fn heading<'a>(
         third,
     ]
     .height(ROW_H)
-    .padding([0.0, SP.l])
+    .padding(inset::horizontal(SP.l))
     .align_y(Alignment::Center)
     .boxed()
 }
@@ -151,7 +153,7 @@ fn sheet_row<'a>(
     let lead: Element<'a, PanelMsg> = match r.kind {
         CompiledRowKind::Repeated { open } => {
             signex_widgets::button(signex_widgets::chevron::chevron(open, TS.body, chevron_ink))
-                .padding(0)
+                .padding(Padding::ZERO)
                 .on_press(msg(CompiledDesignMsg::RowToggled(r.index)))
                 .style(crate::styles::menu_item(tokens))
                 .boxed()
@@ -161,7 +163,7 @@ fn sheet_row<'a>(
             TS.body,
             chevron_ink,
         ))
-        .padding(0)
+        .padding(Padding::ZERO)
         .on_press(msg(CompiledDesignMsg::RowExpanded(r.index)))
         .style(crate::styles::menu_item(tokens))
         .boxed(),
@@ -173,9 +175,12 @@ fn sheet_row<'a>(
         CompiledRowKind::Channel => crate::icons::icon_dd_device_sheet(ctx.theme_id),
     };
     let dot: Element<'a, PanelMsg> = if r.is_stale && r.is_selected {
-        stale_dot(on_fill(crate::styles::tokens::MIN_GLYPH_CONTRAST))
+        stale_dot(
+            tokens,
+            on_fill(crate::styles::tokens::MIN_GLYPH_CONTRAST),
+        )
     } else if r.is_stale {
-        stale_dot(warn)
+        stale_dot(tokens, warn)
     } else {
         Space::new().width(DOT).height(Length::Shrink).boxed()
     };
@@ -204,8 +209,7 @@ fn sheet_row<'a>(
     .align_y(Alignment::Center);
 
     let selected = r.is_selected;
-    let (soft, accent) = (res.selected, ti(tokens.accent));
-    let hover = ti(tokens.hover);
+    let accent = ti(tokens.accent);
     let tip = (r.is_stale).then(|| {
         t!(
             ctx.i18n,
@@ -215,20 +219,9 @@ fn sheet_row<'a>(
     });
     let button = signex_widgets::button(line)
         .width(Length::Fill)
-        .padding([0.0, SP.l])
+        .padding(inset::horizontal(SP.l))
         .on_press(msg(CompiledDesignMsg::RowClicked(r.index)))
-        .style(move |_: &Theme, status: iced::widget::button::Status| {
-            let hovered = matches!(status, iced::widget::button::Status::Hovered);
-            let fill = match (selected, hovered) {
-                (true, _) => Some(Background::Color(soft)),
-                (false, true) => Some(Background::Color(hover)),
-                (false, false) => None,
-            };
-            iced::widget::button::Style {
-                background: fill,
-                ..iced::widget::button::Style::default()
-            }
-        });
+        .style(row_button::style(tokens, selected));
     // Ctrl+click (Cmd on macOS) opens the source sheet on Editor (#2658).
     let button: Element<'a, PanelMsg> = CommandPress::new(
         button.boxed(),
@@ -250,6 +243,15 @@ fn sheet_row<'a>(
         return body;
     }
     row![bar(accent), body].boxed()
+}
+
+/// The 2 px accent bar at the start of the selected row.
+fn bar<'a>(accent: iced::Color) -> Element<'a, PanelMsg> {
+    container(Space::new())
+        .width(BAR_W)
+        .height(ROW_H)
+        .style(surface::fill(Some(accent)))
+        .boxed()
 }
 
 /// The Parts and Nets of an expanded sheet instance, one level in.
@@ -279,7 +281,7 @@ fn child_rows<'a>(ctx: &'a PanelContext, r: &'a CompiledRow) -> Vec<Element<'a, 
                     .color(resolve(&ctx.tokens).ink3),
             ]
             .height(ROW_H)
-            .padding([0.0, SP.l])
+            .padding(inset::horizontal(SP.l))
             .align_y(Alignment::Center)
             .boxed(),
         );
@@ -299,7 +301,6 @@ fn child_row<'a>(
     } else {
         ti(ctx.tokens.text)
     };
-    let hover = ti(ctx.tokens.hover);
     let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
     let line = row![
         Space::new().width(indent).height(Length::Shrink),
@@ -317,27 +318,9 @@ fn child_row<'a>(
     .align_y(Alignment::Center);
     signex_widgets::button(line)
         .width(Length::Fill)
-        .padding([0.0, SP.l])
+        .padding(inset::horizontal(SP.l))
         .on_press(msg(CompiledDesignMsg::TargetClicked(child.target.clone())))
-        .style(
-            move |_: &Theme, status: iced::widget::button::Status| iced::widget::button::Style {
-                background: matches!(status, iced::widget::button::Status::Hovered)
-                    .then_some(Background::Color(hover)),
-                ..iced::widget::button::Style::default()
-            },
-        )
-        .boxed()
-}
-
-/// The 2 px accent bar at the start of the selected row.
-fn bar<'a>(accent: iced::Color) -> Element<'a, PanelMsg> {
-    container(Space::new())
-        .width(BAR_W)
-        .height(ROW_H)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(accent)),
-            ..container::Style::default()
-        })
+        .style(row_button::style(&ctx.tokens, false))
         .boxed()
 }
 
@@ -354,7 +337,7 @@ fn not_fitted_tag<'a>(ctx: &PanelContext, variant: &str) -> Element<'a, PanelMsg
         .size(TS.caption)
         .wrapping(iced::widget::text::Wrapping::None),
     )
-    .padding([0.0, SP.s])
+    .padding(inset::horizontal(SP.s))
     .style(crate::styles::pill(
         &ctx.tokens,
         crate::styles::PillTone::Neutral,
@@ -363,19 +346,8 @@ fn not_fitted_tag<'a>(ctx: &PanelContext, variant: &str) -> Element<'a, PanelMsg
 }
 
 /// The amber dot of a sheet changed since the compile.
-fn stale_dot<'a>(warn: iced::Color) -> Element<'a, PanelMsg> {
-    container(Space::new())
-        .width(DOT)
-        .height(DOT)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(warn)),
-            border: Border {
-                radius: (DOT / 2.0).into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
-        .boxed()
+fn stale_dot<'a>(tokens: &ThemeTokens, warn: iced::Color) -> Element<'a, PanelMsg> {
+    crate::kit::dot(tokens, Some(warn), DOT)
 }
 
 /// The warn banner over the tree: how many sheets changed since the
@@ -406,16 +378,11 @@ pub(super) fn stale_banner<'a>(
         container(column![line, recompile].spacing(SP.s))
             .padding([SP.s, SP.m])
             .width(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(fill)),
-                border: Border {
-                    color: edge,
-                    width: 1.0,
-                    radius: crate::styles::Radii::GRAPHITE.control.into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            }),
+            .style(surface::framed(
+                Some(fill),
+                edge,
+                crate::styles::Radii::GRAPHITE.control,
+            )),
     )
     .padding(iced::Padding {
         top: SP.m,
