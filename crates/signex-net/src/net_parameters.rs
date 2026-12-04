@@ -2,13 +2,14 @@
 //! and followed with a net when an edit renames or joins it.
 //!
 //! A sheet keeps its parameters per net name (`SchematicSheet::net_parameters`).
-//! A net spans sheets by its name, so the project reads the lists of every
-//! sheet through [`net_parameter_rows`]; nothing merged is stored.
+//! A global net spans sheets by its name, so the project reads the lists of
+//! every sheet naming it globally through [`net_parameter_rows`]; a local
+//! net's list is its sheet's own. Nothing merged is stored.
 
 use std::collections::HashSet;
 
 use signex_types::net::Netlist;
-use signex_types::schematic::SchematicSheet;
+use signex_types::schematic::{LabelType, SchematicSheet};
 use uuid::Uuid;
 
 /// One parameter of a net, as the project reads it.
@@ -23,15 +24,40 @@ pub struct NetParameterRow {
     pub overridden_by: Option<String>,
 }
 
-/// The parameters of net `net` over `sheets` given root-most first (ties in
-/// project sheet order): every sheet's rows in order, a name first given by
-/// an earlier sheet marked as overridden by it.
+/// Whether `sheet` names `net` globally: by a global or power label, or by a
+/// power port that joins by its value. Only such a name joins sheets, as in
+/// the project netlist; a local label's net stays on its sheet.
+fn names_net_globally(sheet: &SchematicSheet, net: &str) -> bool {
+    sheet.labels.iter().any(|label| {
+        label.text == net && matches!(label.label_type, LabelType::Global | LabelType::Power)
+    }) || crate::build::name_carrying_ports(sheet)
+        .into_iter()
+        .any(|(_, value)| value == net)
+}
+
+/// The parameters of net `net` seen from sheet `here`, over `sheets` given
+/// root-most first (ties in project sheet order) with `here` among them:
+/// `here`'s rows, and, when `here` names the net globally, the rows of every
+/// sheet naming it globally too, in order. A name first given by an earlier
+/// sheet is marked as overridden by it. A local net's rows are `here`'s alone
+/// (#3529): another sheet's local net of the same name is another net.
 pub fn net_parameter_rows<'a>(
     net: &str,
+    here: &str,
     sheets: impl IntoIterator<Item = (&'a str, &'a SchematicSheet)>,
 ) -> Vec<NetParameterRow> {
+    let sheets: Vec<(&str, &SchematicSheet)> = sheets.into_iter().collect();
+    let global = sheets
+        .iter()
+        .any(|(name, sheet)| *name == here && names_net_globally(sheet, net));
+    let shared = |name: &str, sheet: &SchematicSheet| {
+        name == here || (global && names_net_globally(sheet, net))
+    };
     let mut rows: Vec<NetParameterRow> = Vec::new();
     for (sheet_name, sheet) in sheets {
+        if !shared(sheet_name, sheet) {
+            continue;
+        }
         for parameter in sheet.net_parameters.get(net).into_iter().flatten() {
             let winner = rows
                 .iter()
@@ -54,6 +80,13 @@ pub fn net_parameter_rows<'a>(
 pub struct NetParamMembers {
     pub name: String,
     items: HashSet<Member>,
+}
+
+impl NetParamMembers {
+    /// Whether wire or junction `id` is on this net.
+    pub fn holds_element(&self, id: Uuid) -> bool {
+        self.items.contains(&Member::Element(id))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -138,6 +171,13 @@ pub fn sheet_net_members(sheet: &SchematicSheet) -> Vec<NetParamMembers> {
         .collect()
 }
 
+/// Whether `net` is a name a parameter list can be kept under on `sheet`:
+/// not an auto name (`N$k`, renumbered as wiring changes, #3529 item 1)
+/// unless a label or power port of the sheet gives that very name.
+pub fn is_user_named_net(sheet: &SchematicSheet, net: &str) -> bool {
+    !crate::is_auto_name(net) || sheet_net_members(sheet).iter().any(|m| m.name == net)
+}
+
 /// Where the parameters of a net that lost its name go. For each net of
 /// `before` named `N` for which `wanted(N)` holds and that no net of `after`
 /// is named any more, the net of `after` holding most of its members (at
@@ -174,37 +214,90 @@ mod tests {
         }
     }
 
-    fn sheet_with(net: &str, rows: Vec<NetParameter>) -> SchematicSheet {
+    /// A sheet whose net `net`, named by a label of `kind`, holds `rows`.
+    fn sheet_with(net: &str, kind: LabelType, rows: Vec<NetParameter>) -> SchematicSheet {
         let mut sheet = SchematicSheet::default();
+        sheet.labels.push(signex_types::schematic::Label::new(
+            net,
+            signex_types::schematic::Point::new(0.0, 0.0),
+            kind,
+        ));
         sheet.net_parameters.insert(net.to_string(), rows);
         sheet
     }
 
-    #[test]
-    fn the_root_most_sheet_wins_and_the_loser_names_it() {
-        let root = sheet_with("VCC", vec![row("V", "3.3"), row("I", "1")]);
-        let leaf = sheet_with("VCC", vec![row("V", "5"), row("Z", "50")]);
-        let rows = net_parameter_rows("VCC", [("root.snxsch", &root), ("leaf.snxsch", &leaf)]);
-        let shown: Vec<_> = rows
-            .iter()
+    type Shown<'r> = Vec<(&'r str, &'r str, &'r str, Option<&'r str>)>;
+
+    fn shown(rows: &[NetParameterRow]) -> Shown<'_> {
+        rows.iter()
             .map(|r| {
                 (
+                    r.sheet.as_str(),
                     r.name.as_str(),
                     r.value.as_str(),
                     r.overridden_by.as_deref(),
                 )
             })
-            .collect();
-        assert_eq!(
-            shown,
-            [
-                ("V", "3.3", None),
-                ("I", "1", None),
-                ("V", "5", Some("root.snxsch")),
-                ("Z", "50", None),
-            ]
+            .collect()
+    }
+
+    #[test]
+    fn the_root_most_sheet_wins_and_the_loser_names_it() {
+        let root = sheet_with(
+            "VCC",
+            LabelType::Global,
+            vec![row("V", "3.3"), row("I", "1")],
         );
-        assert!(net_parameter_rows("GND", [("root.snxsch", &root)]).is_empty());
+        let leaf = sheet_with("VCC", LabelType::Power, vec![row("V", "5"), row("Z", "50")]);
+        let sheets = [("root.snxsch", &root), ("leaf.snxsch", &leaf)];
+        for here in ["root.snxsch", "leaf.snxsch"] {
+            let rows = net_parameter_rows("VCC", here, sheets);
+            assert_eq!(
+                shown(&rows),
+                [
+                    ("root.snxsch", "V", "3.3", None),
+                    ("root.snxsch", "I", "1", None),
+                    ("leaf.snxsch", "V", "5", Some("root.snxsch")),
+                    ("leaf.snxsch", "Z", "50", None),
+                ],
+                "from {here}"
+            );
+        }
+        assert!(net_parameter_rows("GND", "root.snxsch", [("root.snxsch", &root)]).is_empty());
+    }
+
+    /// #3529: two sheets' local nets of one name are two nets. Each sheet
+    /// sees its own rows only: no row of the other, no override.
+    #[test]
+    fn local_nets_of_one_name_on_two_sheets_stay_apart() {
+        let root = sheet_with("EN", LabelType::Net, vec![row("Pull", "10k")]);
+        let child = sheet_with("EN", LabelType::Net, vec![row("Pull", "4k7")]);
+        let sheets = [("root.snxsch", &root), ("child.snxsch", &child)];
+        assert_eq!(
+            shown(&net_parameter_rows("EN", "child.snxsch", sheets)),
+            [("child.snxsch", "Pull", "4k7", None)]
+        );
+        assert_eq!(
+            shown(&net_parameter_rows("EN", "root.snxsch", sheets)),
+            [("root.snxsch", "Pull", "10k", None)]
+        );
+    }
+
+    /// A global name meets only the sheets that name it globally too: a
+    /// sheet's local net of that name is not part of it, either way round.
+    #[test]
+    fn a_global_net_leaves_out_a_local_net_of_its_name() {
+        let root = sheet_with("EN", LabelType::Global, vec![row("Pull", "10k")]);
+        let child = sheet_with("EN", LabelType::Net, vec![row("Pull", "4k7")]);
+        let sheets = [("root.snxsch", &root), ("child.snxsch", &child)];
+        assert_eq!(
+            shown(&net_parameter_rows("EN", "root.snxsch", sheets)),
+            [("root.snxsch", "Pull", "10k", None)]
+        );
+        assert_eq!(
+            shown(&net_parameter_rows("EN", "child.snxsch", sheets)),
+            [("child.snxsch", "Pull", "4k7", None)]
+        );
     }
 
     fn net(name: &str, wires: &[u128]) -> Net {
@@ -220,6 +313,25 @@ mod tests {
 
     fn members(nets: Vec<Net>) -> Vec<NetParamMembers> {
         net_param_members(&Netlist { nets })
+    }
+
+    /// A net holds its wires and junctions, not another net's, and not a
+    /// pin's symbol by its id.
+    #[test]
+    fn a_net_holds_its_own_wires_and_junctions() {
+        let mut vcc = net("VCC", &[1, 2]);
+        vcc.junctions.push(Uuid::from_u128(3));
+        vcc.terminals.push(signex_types::net::Terminal {
+            symbol: Uuid::from_u128(7),
+            reference: "R1".to_string(),
+            pin: "1".to_string(),
+            occurrence: signex_types::schematic::InstancePath::root(),
+        });
+        let nets = members(vec![vcc, net("GND", &[4])]);
+        for (n, held) in [(1, true), (2, true), (3, true), (4, false), (7, false)] {
+            assert_eq!(nets[0].holds_element(Uuid::from_u128(n)), held, "{n}");
+        }
+        assert!(nets[1].holds_element(Uuid::from_u128(4)));
     }
 
     #[test]

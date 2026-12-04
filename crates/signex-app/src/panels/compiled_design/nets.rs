@@ -67,5 +67,6 @@ pub(super) fn view<'a>(
     }
     let note = no_match_note(ctx);
     let table = crate::kit::table_with(tokens, &table_spec(ctx), &columns, rows, note);
-    crate::panels::panel_scrollable(table).boxed()
+    // The rows pad their own sides: the scroller keeps only the bar's room.
+    crate::kit::pane_scroll::pane_scroll_room(&ctx.tokens, table).boxed()
 }

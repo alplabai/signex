@@ -8,8 +8,9 @@
 
 use iced::advanced::widget::Id;
 use iced::widget::{Column, Row, Space, container};
-use iced::{Background, Element, Length, Theme, Widget as _};
+use iced::{Background, Color, Element, Length, Theme, Widget as _};
 use signex_types::theme::ThemeTokens;
+use signex_widgets::theme_ext;
 
 use super::empty_state::empty_state;
 use super::metrics::DIVIDER_THICKNESS;
@@ -42,16 +43,48 @@ pub const ROW_RULE_ID: &str = "kit.table.row_rule";
 /// Id of the ground under a row that has its own fill, for layout probes.
 pub const ROW_FILL_ID: &str = "kit.table.row_fill";
 
+/// The fill of a header band and the colour of the rule under it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct HeaderLook {
+    pub band: Color,
+    pub rule: Color,
+}
+
+impl HeaderLook {
+    /// The mockup `.th`: the chrome fill over a `line-soft` rule.
+    pub fn chrome(tokens: &ThemeTokens) -> Self {
+        Self {
+            band: ti(tokens.toolbar_bg),
+            rule: resolve(tokens).line_soft,
+        }
+    }
+
+    /// The library editor tables (Parameters, Pins, Supply, Sim pins,
+    /// Alternate symbols): the `sunken` fill over a rule in the border
+    /// colour, which stays visible on Graphite Light where the chrome fill
+    /// is nearly the panel's.
+    pub fn sunken(tokens: &ThemeTokens) -> Self {
+        Self {
+            band: resolve(tokens).sunken,
+            rule: theme_ext::border_color(tokens),
+        }
+    }
+}
+
 /// A `line-soft` hairline across the full width of the table. It sits
 /// outside the cells, so their padding never shortens it.
 pub fn table_rule<'a, M: 'a>(tokens: &ThemeTokens, id: &'static str) -> Element<'a, M> {
-    let rule = resolve(tokens).line_soft;
+    hairline(resolve(tokens).line_soft, id)
+}
+
+/// A full-width hairline in `color`, carrying the probe id `id`.
+fn hairline<'a, M: 'a>(color: Color, id: &'static str) -> Element<'a, M> {
     container(Space::new())
         .id(Id::new(id))
         .width(Length::Fill)
         .height(Length::Fixed(DIVIDER_THICKNESS))
         .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(rule)),
+            background: Some(Background::Color(color)),
             ..container::Style::default()
         })
         .boxed()
@@ -63,18 +96,26 @@ pub fn table_header_band<'a, M: 'a>(
     tokens: &ThemeTokens,
     cells: Row<Element<'a, M>>,
 ) -> Element<'a, M> {
-    let chrome = ti(tokens.toolbar_bg);
+    table_header_band_in(HeaderLook::chrome(tokens), cells)
+}
+
+/// [`table_header_band`] in the colours of `look`.
+pub fn table_header_band_in<'a, M: 'a>(
+    look: HeaderLook,
+    cells: Row<Element<'a, M>>,
+) -> Element<'a, M> {
+    let fill = look.band;
     let band = container(cells.width(Length::Fill))
         .id(Id::new(HEADER_BAND_ID))
         .width(Length::Fill)
         .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(chrome)),
+            background: Some(Background::Color(fill)),
             ..container::Style::default()
         });
     Column::<Element<'a, M>>::new()
         .width(Length::Fill)
         .push(band.boxed())
-        .push(table_rule(tokens, HEADER_RULE_ID))
+        .push(hairline(look.rule, HEADER_RULE_ID))
         .boxed()
 }
 

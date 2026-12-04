@@ -149,6 +149,35 @@ fn every_align_and_distribute_row_runs_its_command_through_undo() {
     }
 }
 
+/// An Align row with every anchor already in place is no edit: the document
+/// stays clean, no undo step is recorded and Redo survives.
+#[test]
+fn an_align_that_moves_nothing_leaves_no_step_and_keeps_redo() {
+    for tid in THEMES {
+        let mut sym = Symbol::empty("T");
+        for (x, y) in [(1.0, 0.0), (1.0, 3.0)] {
+            let idx = add_pin(&mut sym, x, y, PartView::normal(1));
+            sym.pins[idx].position = [x, y];
+        }
+        let mut editor = SymbolDocument::new(PathBuf::from(TAB), SymbolFile::from_symbol(sym));
+        editor.gui.selected = Some(SymbolSelection::All);
+        editor.gui.active_bar_menu = Some(SymActiveBarMenu::Align);
+        let spare = editor.snapshot();
+        editor.draft.history.redo_steps_mut().push(spare);
+        let before = editor.primitive().clone();
+        let rows = menu_rows(SymActiveBarMenu::Align, &editor, tid);
+        let left = row(&rows, "Align Left");
+        assert_live(left);
+        apply_symbol_primitive_edit(&mut editor, pressed(left));
+
+        assert_eq!(*editor.primitive(), before, "{tid:?}: nothing moved");
+        assert!(!editor.is_dirty(), "{tid:?}: the document stays clean");
+        assert!(!editor.draft.history.can_undo(), "{tid:?}: no undo step");
+        assert_eq!(editor.draft.history.redo_len(), 1, "{tid:?}: Redo survives");
+        assert!(editor.gui.active_bar_menu.is_none(), "{tid:?}");
+    }
+}
+
 #[test]
 fn the_move_menu_transforms_run_through_undo() {
     for tid in THEMES {

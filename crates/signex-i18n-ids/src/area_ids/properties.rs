@@ -119,6 +119,8 @@ define_ids! {
     PROPERTIES_NET_PARAMS_ORPHANS = "properties-net-params-orphans";
     PROPERTIES_NET_PARAMS_CONFLICT = "properties-net-params-conflict";
     PROPERTIES_NET_PARAMS_REFUSED = "properties-net-params-refused";
+    PROPERTIES_NET_PARAMS_UNNAMED = "properties-net-params-unnamed";
+    PROPERTIES_NET_PARAMS_UNNAMED_ON_OPEN = "properties-net-params-unnamed-on-open";
     PROPERTIES_WIRE_WIDTH = "properties-wire-width";
     PROPERTIES_WIRE_WIDTH_EXACT = "properties-wire-width-exact";
     PROPERTIES_WIRE_WIDTH_SMALLEST = "properties-wire-width-smallest";

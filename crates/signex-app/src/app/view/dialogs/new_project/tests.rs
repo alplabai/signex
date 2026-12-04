@@ -305,6 +305,58 @@ fn a_scrolling_preview_keeps_the_hint_clear_of_its_scrollbar() {
     }
 }
 
+/// #3529: the preview pane's scroller adds only the bar's room, not a dock
+/// panel's side insets, so its content starts at the pane's own padding and
+/// keeps the width `PREVIEW_W` was sized for; the stack-up names start
+/// right after their bars. New Project and New PCB, short and tall.
+#[test]
+fn the_preview_pane_keeps_its_padding_as_its_only_inset() {
+    use super::{PREVIEW_W, SP};
+    use signex_i18n::ids;
+    let (mut app, _t) = crate::app::Signex::new();
+    let _ = app.update(crate::app::Message::Menu(
+        crate::menu_bar::MenuMessage::NewProject,
+    ));
+    let state = app.ui_state.new_project.as_ref().unwrap();
+    let canvas_colors = &app.document_view.panel_ctx.canvas_colors;
+    let i18n = app.ui_state.i18n.as_ref();
+    for (note, sheet) in [
+        (ids::DIALOG_NEW_PROJECT_PREVIEW_NOTE, Some(canvas_colors)),
+        (ids::SETUP_PCB_PREVIEW_NOTE, None),
+    ] {
+        for height in [300.0, 3000.0] {
+            let pane = || {
+                super::preview::pane(
+                    state,
+                    note,
+                    sheet,
+                    i18n,
+                    &app.document_view.panel_ctx.tokens,
+                )
+            };
+            let texts =
+                crate::layout_probe::lay_out_texts(pane(), iced::Size::new(PREVIEW_W, height));
+            let left = texts
+                .iter()
+                .map(|t| t.bounds.x)
+                .fold(f32::INFINITY, f32::min);
+            assert!((left - SP.xl).abs() < 0.5, "{note:?} {height}: {left}");
+        }
+    }
+    let card = super::preview::stack_card(state, i18n);
+    let names = crate::layout_probe::lay_out_texts(card, iced::Size::new(PREVIEW_W, 1000.0));
+    let start = SP.l + super::preview::BAR_W + SP.m;
+    assert!(!names.is_empty());
+    for name in &names {
+        assert!(
+            (name.bounds.x - start).abs() < 0.5,
+            "{:?} starts at {}, not {start}",
+            name.text,
+            name.bounds.x
+        );
+    }
+}
+
 /// The width a dialog of `dialog_w` leaves its left column, the cards' room.
 fn left_column_w(dialog_w: f32) -> f32 {
     use super::{PREVIEW_W, SP};

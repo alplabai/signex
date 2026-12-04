@@ -28,6 +28,19 @@ pub enum EngineNotice {
     /// Connected pins a "keep wires" move left as a plain move, because
     /// keeping them connected would cross another net ("R1 pin 1").
     PinsNotKept { pins: Vec<String> },
+    /// A replacing document gave net `net` parameter `name` (holding `value`)
+    /// again (`repeated`), or with a name or value no edit accepts; the row
+    /// was dropped, as loading the file would (#3529).
+    NetParameterDropped {
+        net: String,
+        name: String,
+        value: String,
+        repeated: bool,
+    },
+    /// Parameter `name` is kept under `net`, an auto name (`N$k`) no label
+    /// or power port gives, which renumbers as the wiring changes; the user
+    /// re-attaches it to a named net (#3529).
+    NetParameterUnnamed { net: String, name: String },
 }
 
 #[cfg(test)]

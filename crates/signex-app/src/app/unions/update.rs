@@ -404,16 +404,22 @@ impl Signex {
 
     /// Esc in the name field: the name goes back to what it was when typing
     /// began, by undoing the merged step when one was recorded, so no rename
-    /// and no step is left behind.
+    /// and no step is left behind, on the sheet in view or another one. The
+    /// canvas selection stays: a rename changes no member.
     fn cancel_rename(&mut self) {
         let Some(draft) = self.ui_state.unions.rename_draft.take() else {
             return;
         };
         self.document_state.end_typing_run_on(&draft.sheet);
-        let in_view = self.document_state.active_path.as_deref() == Some(draft.sheet.as_path());
-        let stepped = self.union_undo_position(&draft.sheet) == Some(draft.base + 1);
-        if in_view && stepped {
-            self.handle_undo_requested();
+        if self.union_undo_position(&draft.sheet) != Some(draft.base + 1) {
+            return;
+        }
+        if self.document_state.active_path.as_deref() == Some(draft.sheet.as_path()) {
+            self.apply_engine_undo(true);
+        } else if let Err(reason) = self.step_sheet_on(&draft.sheet, true) {
+            crate::diagnostics::log_warning(
+                t!(self.ui_state.i18n, ids::UNIONS_MSG_REFUSED, "reason" => reason).into_string(),
+            );
         }
     }
 
