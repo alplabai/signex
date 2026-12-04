@@ -63,6 +63,8 @@ pub const PROPERTY_LABEL_WIDTH: f32 = 92.0;
 pub const PROPERTY_LABEL_COLUMN: iced::Length = iced::Length::Fixed(PROPERTY_LABEL_WIDTH);
 /// Space above and below a Properties row.
 pub const PROPERTY_ROW_PAD_Y: f32 = 2.0;
+/// No space above or below a Properties row that a wrapper already pads.
+pub const PROPERTY_ROW_FLUSH: f32 = 0.0;
 /// The Properties control column's share beside the fixed label column.
 pub const PROPERTY_CONTROL_PORTION: u16 = 5;
 /// A read-only value box in a Properties row: padding above and below.
