@@ -1,8 +1,8 @@
 //! The page list on the left of the Export PDF dialog: one thumbnail per
 //! sheet, an unticked sheet's dimmed rather than removed (mockup row 111).
 
+use iced::Border;
 use iced::widget::{Space, column, container, image, scrollable};
-use iced::{Border, Widget as _};
 use signex_i18n::{ids, t};
 use signex_output::PageRange;
 use signex_widgets::text;

@@ -47,7 +47,7 @@ fn triangles(tracks: &[LineSegment]) -> (Vec<[[f32; 2]; 3]>, BoardCamera) {
             let Mesh::Solid { buffers, .. } = mesh else {
                 panic!("a track is a solid colour");
             };
-            for corner in buffers.indices.chunks_exact(3) {
+            for corner in buffers.indices.as_chunks::<3>().0.iter() {
                 let at = |i: u32| buffers.vertices[i as usize].position;
                 out.push([at(corner[0]), at(corner[1]), at(corner[2])]);
             }

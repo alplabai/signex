@@ -282,7 +282,9 @@ fn concave_zone_fills_exactly_its_area() {
 
     let expected_area = shoelace_area(&zone.vertices);
     let total_area: f64 = vertices
-        .chunks_exact(3)
+        .as_chunks::<3>()
+        .0
+        .iter()
         .map(|tri| triangle_area(tri[0].position, tri[1].position, tri[2].position))
         .sum();
     assert!(

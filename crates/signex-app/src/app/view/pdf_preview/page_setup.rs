@@ -2,7 +2,6 @@
 //! Scale and the four margins as two rows of two, in mm from the page edge.
 //! Pure views — every edit is a `PrintPreviewMsg` the handlers validate.
 
-use iced::Widget as _;
 use iced::widget::{Space, column, pick_list, row};
 use signex_i18n::{ids, t};
 use signex_output::{MarginEdge, PageSize, PageSizeKind, PdfScale, PdfScaleMode};

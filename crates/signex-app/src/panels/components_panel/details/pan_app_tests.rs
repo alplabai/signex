@@ -622,7 +622,9 @@ fn diff_image(before: &[u8], after: &[u8], area: Rectangle, shift: (usize, usize
     let width = WINDOW.width as usize;
     let at = |x: usize, y: usize| (y * width + x) * 4;
     let mut out: Vec<u8> = after
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .flat_map(|p| [p[0] / 4, p[1] / 4, p[2] / 4, 255])
         .collect();
     let (x0, y0) = (area.x as usize, area.y as usize);
