@@ -413,6 +413,54 @@ board".
     the route lands.
   - It acts only when a route lands; nothing on the board changes when it
     is opened.
+- **Gloss while routing** (#3498, Caner 2026-12-04). As a route lands its
+  own tracks, and the other nets' tracks it pushed, have their free
+  corners cut (as [Gloss](#gloss) does), each at an effort set on the
+  routing page's Behaviour section: **Gloss route** (Weak by default) and
+  **Gloss pushed tracks** (Off by default), each Off, Weak or Strong; a
+  saved choice wins. Weak cuts only where the straight track keeps the
+  corner rule (90°: an axis; 45°: an axis or a diagonal, exactly), the
+  stricter of the rule the route started with and the one each merged
+  track was laid with, and never makes a turn sharper than 90° on a track
+  or copper arc ending where the joined track ends (an arc is read by the
+  chord to its middle point, not its tangent there; a pad, free pad or via
+  there joins on copper and is no bend; the route's own start or end in
+  free space is a bend like any other); Strong cuts at any angle (the page
+  warns that it ignores the corner rule). Interactive Routing and Quick
+  Route gloss; Track never does; Differential Pair Routing and Multi-Route
+  not yet (their rows are greyed with the reason), and a route of one net
+  of a differential pair is not glossed either, even by Interactive
+  Routing.
+  - The route drawn and extended stays unglossed: after each click a
+    glossed copy is checked and drawn, kept with the board revision it was
+    made on, dropped only by the next click or the end of the route. When
+    the route lands its gloss is made again and checked in full, and the
+    glossed route lands in the route's undo step, with loop removal judged
+    on it and the merged tracks and old runs taken off in one removal.
+    When the board changed under a drawn gloss, the route lands unglossed
+    and Messages says so. Quick Route and the operand forms have no drawn
+    copy: they are glossed as they land.
+  - A gloss lands only when: the glossed route fits the rules as a leg
+    must; every item of the route's net, the pushed nets and the nets of
+    the pours near a moved track keeps its island, both ways (no item
+    comes loose, no two islands join; pours joined by their fill made
+    again, and no fill piece left touching nothing); no joined track
+    touches copper of its net that neither merged track touched; each
+    joined track keeps the board-edge clearance its own net and layer ask,
+    as the design rule check measures it (the widest any rule sets when its
+    layer cannot be read), from the outline and through cutouts (touching
+    counts with no rule written); an unplated hole listing no copper layer
+    blocks every layer; and no pushed net, nor any pushed chain of it, ends
+    shorter than before the route (a tuned net keeps its length; a length
+    that cannot be read fails). Else the route lands unglossed. Solid
+    regions and fills of another net are held only to the gap between the
+    two nets, not to a rule per object kind, as a routed leg is.
+  - Never moved: anything locked, the route's start and current end, the
+    pads it joins, pads, free pads, vias and copper arc ends at a corner,
+    tracks the route did not lay or push, and pushed tracks of a
+    differential pair's net or a length group's member (to confirm,
+    Caner). A draft with a leg laid through obstacles is not glossed (to
+    confirm, Caner).
 - **Not yet.** Arcs, blind and buried vias, board-edge clearance, routing
   several layers in one search, and a route kept when its board's tab
   closes mid-route.
@@ -2001,8 +2049,10 @@ must be a polygon pour. It answers with `pours`: `id`, `priority`,
 ### Gloss
 
 `gloss_selected_routes` shortens the selected tracks. Where exactly two
-selected tracks of one net, layer and width meet at a corner that no other
-track end, pad or via shares, the two become one straight track between
+selected tracks of one net, layer, width and attributes (mask, tenting,
+end caps, kept columns; #3498) meet at a corner that no other track or
+copper arc end, pad, free pad or via shares, the two become one straight
+track between
 their far ends, when that track keeps the clearance to other nets' copper
 and stays out of keepouts that forbid routing, and still touches every
 copper of its net that touched either track (a branch ending mid-track, a

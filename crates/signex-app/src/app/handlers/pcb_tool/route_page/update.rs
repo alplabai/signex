@@ -55,6 +55,14 @@ impl Signex {
             }
             RoutePageMsg::SectionToggled(section) => self.fold_route_section(section),
             RoutePageMsg::RouteAsPairPressed => self.route_as_pair(),
+            RoutePageMsg::GlossPicked { pushed, effort } => {
+                let gloss = &mut self.interaction_state.route_page.gloss;
+                if pushed {
+                    gloss.pushed = effort;
+                } else {
+                    gloss.route = effort;
+                }
+            }
             RoutePageMsg::RuleOpened { domain, rule } => return self.open_route_rule(domain, rule),
         }
         Task::none()

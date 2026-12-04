@@ -2092,7 +2092,15 @@ While **Interactive Routing** or **Differential Pair Routing** is armed,
   it, **Also with vias** (off) lets an older run through vias go too, and
   **Remove net antennas** (on) removes the dead-ended stubs left on it.
   Locked tracks, copper on a pour and runs with a branch are always kept;
-  Track never removes a loop.
+  Track never removes a loop. **Gloss route** (Weak until you change it)
+  and **Gloss pushed tracks** (Off) smooth the route, and the tracks it
+  pushed aside, as it lands: Weak cuts corners only where the straight
+  track keeps the corner rule, Strong cuts at any angle (the page warns
+  that it ignores the corner rule). The route you draw shows its gloss
+  after each click; if the board changes under it, the route lands without
+  gloss and Messages says so. A gloss that would break a rule, a
+  connection or a tuned length is not made. Differential pairs and
+  Multi-Route are not glossed yet.
 - **Rules** lists the rules the router applies to the net (width, pair gap,
   via, clearance). The arrow on a card opens it in the Rules tab.
 

@@ -748,7 +748,7 @@ pub const BOARD_NET: &[Operand] = &[optional("net", OperandKind::Text)];
 /// (#3497), `corner_mode` `90`, `45_start`, `45_end` or `any_angle`.
 /// `remove_loops`, `loop_vias` and `net_antennas` are refused with the
 /// reason (#3498): loop removal is the person's setting, and a routing
-/// command takes it per call.
+/// command takes it per call. So are `gloss_route` and `gloss_pushed`.
 pub const ROUTE_OPTIONS: &[Operand] = &[
     required("document", OperandKind::Document),
     optional("conflict_mode", OperandKind::Text),
@@ -759,6 +759,8 @@ pub const ROUTE_OPTIONS: &[Operand] = &[
     optional("remove_loops", OperandKind::Text),
     optional("loop_vias", OperandKind::Text),
     optional("net_antennas", OperandKind::Text),
+    optional("gloss_route", OperandKind::Text),
+    optional("gloss_pushed", OperandKind::Text),
 ];
 /// `measure_board` (#2403): point to point from `start` to `end`, or edge to
 /// edge between the two items `ids` names.

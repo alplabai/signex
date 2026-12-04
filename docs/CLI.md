@@ -2244,13 +2244,16 @@ The answer:
   clicks land as they go).
 - `loop_removal`: the person's loop removal switches (#3498),
   `remove_loops`, `loop_vias` and `net_antennas`, read only.
+- `gloss`: the person's gloss efforts (#3498), `route` and `pushed`, each
+  `off`, `weak` or `strong`, read only.
 
 A token that names no mode, or a size not above zero, refuses the command
-with the reason and changes nothing. So does `remove_loops`, `loop_vias` or
-`net_antennas` (#3498): loop removal is the person's Properties setting,
-and a routing command takes it per call (see "Routing a board"). Delay and
-the step 2 behaviours of #2719 (arc corners, glossing and the rest) are
-not options until the router does them.
+with the reason and changes nothing. So does `remove_loops`, `loop_vias`,
+`net_antennas`, `gloss_route` or `gloss_pushed` (#3498): loop removal and
+gloss are the person's Properties settings, and a routing command takes
+them per call (see "Routing a board"). Delay and the step 2 behaviours of
+#2719 (arc corners and the rest) are not options until the router does
+them.
 
 ## Export Jobs and PNG pages
 
@@ -2567,15 +2570,16 @@ it is given. Each is one undo step and changes the board in memory only
 ```text
 place_board_route document=<board> start=<pt> end=<pt> [through=x,y;x,y]
                   [layer=..] [width=..] [net=..] [corner=..] [mode=..] [loops..]
-                  [dry_run=..]
+                  [gloss..] [dry_run=..]
 place_board_track document=<board> start=<pt> end=<pt> [through=..] [layer=..]
                   [width=..] [net=..] [corner=..] [dry_run=..]
-place_board_quick_route  (the operands of place_board_track, and [loops..])
+place_board_quick_route  (the operands of place_board_track, [loops..] and [gloss..])
 place_board_diff_pair document=<board> net=<either net> start=<pt> end=<pt>
                   [through=..] [layer=..] [corner=..] [loops..] [dry_run=..]
 place_board_multi_route document=<board> nets=<a,b,..> start=<pt> end=<pt>
                   [through=..] [layer=..] [corner=..] [loops..] [dry_run=..]
   loops: [remove_loops=on|off] [loop_vias=on|off] [net_antennas=on|off]
+  gloss: [gloss_route=off|weak|strong] [gloss_pushed=off|weak|strong]
 place_board_via document=<board> at=<pt> [net=..] [layers=<from>,<to>]
                   [via_diameter=..] [via_drill=..] [dry_run=..]
 ```
@@ -2621,15 +2625,26 @@ place_board_via document=<board> at=<pt> [net=..] [layers=<from>,<to>]
   them; `place_board_track` refuses any of them with the reason, since
   Track never removes a loop. Rules: `docs/PCB_TOOLS.md`, "Interactive
   Routing", Loop removal.
+- Gloss (#3498): `gloss_route` glosses the route's own tracks and
+  `gloss_pushed` the tracks it pushes, each `off`, `weak` (cuts that keep
+  the corner rule) or `strong` (any angle), off unless given, on every
+  call: the person's efforts are never read. Interactive Routing and Quick
+  Route take them; `place_board_track` refuses them with the reason; the
+  pair and Multi-Route forms do not take them. The glossed route is checked
+  in full as it lands and lands unglossed when any check fails. Rules:
+  `docs/PCB_TOOLS.md`, "Interactive Routing", Gloss while routing.
 
 A route answers `{"document", "dry_run", "revision", "layer", "width_mm",
-"nets", "tracks", "vias", "pushed", "joined_pads", "removed"}`: the nets by name
+"nets", "tracks", "vias", "pushed", "joined_pads", "removed", "glossed",
+"glossed_away"}`: the nets by name
 (`null` for no net); each track as `{"id", "start", "end", "width_mm",
 "layer", "net"}` and each via as `{"id", "at", "layers", "via_type",
 "diameter_mm", "drill_mm", "net"}`, points as `[x, y]` from the origin; the
 ids of the other nets' tracks it pushed; each pad that joined a net as
-`{"pad", "net"}`; and the ids of the tracks, arcs and vias loop removal
-took off (or would, for a dry run). A via answers `{"document", "dry_run", "revision",
+`{"pad", "net"}`; the ids of the tracks, arcs and vias loop removal
+took off (or would, for a dry run); and the ids of the tracks gloss moved
+and of the pushed tracks it merged away (the tracks listed are the glossed
+ones). A via answers `{"document", "dry_run", "revision",
 "vias"}`. The design rule check is not run by the command; `check_drc`
 reports the board's findings.
 
