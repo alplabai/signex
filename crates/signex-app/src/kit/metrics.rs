@@ -65,6 +65,18 @@ pub const PROPERTY_LABEL_COLUMN: iced::Length = iced::Length::Fixed(PROPERTY_LAB
 pub const PROPERTY_ROW_PAD_Y: f32 = 2.0;
 /// The Properties control column's share beside the fixed label column.
 pub const PROPERTY_CONTROL_PORTION: u16 = 5;
+/// A read-only value box in a Properties row: padding above and below.
+pub const VALUE_BOX_PAD_Y: f32 = 3.0;
+/// A read-only value box (and its tooltip card): padding at the sides.
+pub const VALUE_BOX_PAD_X: f32 = 6.0;
+/// A status pill in a Properties row: padding above and below.
+pub const STATUS_PILL_PAD_Y: f32 = 2.0;
+/// A status pill in a Properties row: padding at the sides.
+pub const STATUS_PILL_PAD_X: f32 = 8.0;
+/// A read-only tag (a net name): padding above and below.
+pub const TAG_PAD_Y: f32 = 1.0;
+/// A read-only tag's corner radius.
+pub const TAG_RADIUS: f32 = 8.0;
 
 /// Clear space kept between pane content and the embedded scrollbar.
 pub const PANE_SCROLL_GUTTER: f32 = 2.0;

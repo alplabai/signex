@@ -15,6 +15,9 @@ use super::rows::{
     PanelStyle, h_align_from_row, info_row, justify_h_row, justify_v_row, labelled_row,
     sunken_value, unit_input, unit_suffix,
 };
+// The Text box drawn as a form field (mockup row 47): the shared multi-line
+// box look.
+use crate::panels::form_look::text_editor_style as note_box_style;
 use crate::panels::{NoteLayout, PlacedEditMsg, PlacedField};
 use crate::styles::{Spacing, TypeScale};
 use iced::Widget;
@@ -126,7 +129,7 @@ pub(super) fn push_text_note_sections<'a>(
             ids::PANELS_PLACED_LOCATION,
             &ctx.collapsed_sections,
             move || {
-                let mut c = Column::new().spacing(0).width(Length::Fill);
+                let mut c = Column::new().width(Length::Fill);
                 c = push_lock_note(c, ctx, look);
                 c = push_position_rows(c, ctx, look);
                 let steps = QUARTER_TURNS.map(|degrees| {
@@ -154,7 +157,7 @@ pub(super) fn push_text_note_sections<'a>(
             ids::PROPERTIES_SECTION_BASIC,
             &ctx.collapsed_sections,
             move || {
-                let c = Column::new().spacing(0).width(Length::Fill);
+                let c = Column::new().width(Length::Fill);
                 let mut c = c.push(format_row(
                     i18n,
                     note_format,
@@ -192,7 +195,7 @@ pub(super) fn push_text_note_sections<'a>(
             ids::PROPERTIES_SECTION_TEXT,
             &ctx.collapsed_sections,
             move || {
-                let mut c = Column::new().spacing(0).width(Length::Fill);
+                let mut c = Column::new().width(Length::Fill);
                 let across = [
                     (HAlign::Left, t!(i18n, ids::PANELS_MULTI_JUSTIFY_LEFT)),
                     (HAlign::Center, t!(i18n, ids::PANELS_MULTI_JUSTIFY_CENTER)),
@@ -294,12 +297,6 @@ fn text_size_row<'a>(
     labelled_row(t!(i18n, ids::PROPERTIES_TEXT_SIZE), control)
 }
 
-/// The Text box drawn as a form field (mockup row 47): the shared
-/// multi-line box look, `form_look::text_editor_style`.
-fn note_box_style(theme: &Theme, status: text_editor::Status) -> text_editor::Style {
-    crate::panels::form_look::text_editor_style(theme, status)
-}
-
 /// The tallest the Text box gets: `NoteDraft::MAX_VISIBLE_LINES` lines and
 /// its padding. Only a maximum: a minimum would leave the height unbounded
 /// inside the panel's scrollable.
@@ -318,7 +315,7 @@ fn text_box<'a>(
     muted: Color,
     read_only: bool,
 ) -> Element<'a, PanelMsg> {
-    let mut editor = iced::widget::text_editor(&draft.content)
+    let mut editor = text_editor::TextEditor::new(&draft.content)
         .size(TS.body)
         .padding(SP.s)
         .height(Length::Fit.max(box_height_cap()))
@@ -343,7 +340,9 @@ fn text_box<'a>(
         .spacing(SP.m)
         .align_y(iced::Alignment::Start),
     )
-    .padding(crate::kit::inset::vertical(2.0))
+    .padding(crate::kit::inset::vertical(
+        crate::kit::metrics::PROPERTY_ROW_PAD_Y,
+    ))
     .width(Length::Fill)
     .boxed()
 }
@@ -402,7 +401,9 @@ where
             .spacing(SP.m)
             .align_y(iced::Alignment::Center),
     )
-    .padding(crate::kit::inset::vertical(2.0))
+    .padding(crate::kit::inset::vertical(
+        crate::kit::metrics::PROPERTY_ROW_PAD_Y,
+    ))
     .width(Length::Fill)
     .boxed()
 }

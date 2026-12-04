@@ -91,6 +91,33 @@ pub fn soft(fill: Color) -> impl Fn(&Theme) -> container::Style + 'static {
     }
 }
 
+/// [`soft`] that also sets the text colour: a banner's ground and its ink.
+pub fn tinted(fill: Color, ink: Color) -> impl Fn(&Theme) -> container::Style + 'static {
+    move |_: &Theme| container::Style {
+        background: Some(Background::Color(fill)),
+        text_color: Some(ink),
+        border: Border {
+            radius: Radii::GRAPHITE.button.into(),
+            ..Border::default()
+        },
+        ..container::Style::default()
+    }
+}
+
+/// The outline of a read-only tag (a net name): a 1 px `edge` at the tag
+/// radius, no fill.
+pub fn tag_frame(edge: Color) -> impl Fn(&Theme) -> container::Style + 'static {
+    move |_: &Theme| container::Style {
+        border: Border {
+            color: edge,
+            width: 1.0,
+            radius: super::metrics::TAG_RADIUS.into(),
+            ..Border::default()
+        },
+        ..container::Style::default()
+    }
+}
+
 /// A small page: `fill` inside a `line` hairline at the small radius (the
 /// file tile a list row leads with).
 pub fn tile(fill: Color, line: Color) -> impl Fn(&Theme) -> container::Style + 'static {
@@ -174,6 +201,21 @@ mod tests {
         let page = at(tile(Color::WHITE, Color::BLACK));
         assert_eq!(page.border.color, Color::BLACK);
         assert_eq!(page.border.radius, Radii::GRAPHITE.small.into());
+    }
+
+    /// A tinted banner is a soft ground plus its ink; a tag is a 1 px edge
+    /// at the tag radius with no fill.
+    #[test]
+    fn a_banner_has_ink_and_a_tag_has_an_edge() {
+        let banner = at(tinted(Color::WHITE, Color::BLACK));
+        assert_eq!(banner.background, Some(Background::Color(Color::WHITE)));
+        assert_eq!(banner.text_color, Some(Color::BLACK));
+        assert_eq!(banner.border.radius, Radii::GRAPHITE.button.into());
+        let tag = at(tag_frame(Color::BLACK));
+        assert_eq!(tag.background, None);
+        assert_eq!(tag.border.color, Color::BLACK);
+        assert_eq!(tag.border.width, 1.0);
+        assert_eq!(tag.border.radius, 8.0.into());
     }
 
     /// A backdrop fills the window it is laid out in.
