@@ -9,9 +9,9 @@ mod preview;
 mod table;
 
 use iced::font::Weight;
-use iced::widget::{Column, Row, Space, column, container, pick_list, row, svg};
+use iced::widget::{Column, Row, Space, container, pick_list, row, svg};
 use iced::{Alignment, Background, Border, Color, Element, Font, Length, Theme, Widget as _};
-use signex_i18n::{I18n, Localized, MessageId, ids, t};
+use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::chips::{ChipMetrics, FilterSet, filter_chips};
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
@@ -38,10 +38,6 @@ const SEARCH_GLYPH: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="1
 
 fn af(msg: AssignFootprintsMsg) -> Message {
     Message::from(msg)
-}
-
-fn s(i18n: &I18n, id: MessageId) -> String {
-    t!(i18n, id).into_string()
 }
 
 /// A monochrome glyph tinted `ink`.
@@ -105,14 +101,6 @@ impl Signex {
         let subtitle = state.parts.as_ref().map(|parts| {
             t!(i18n, ids::DIALOG_ASSIGN_FOOTPRINTS_SUBTITLE, "count" => parts.len()).into_string()
         });
-        let header = super::header::graphite_header_closing(
-            s(i18n, ids::DIALOG_ASSIGN_FOOTPRINTS_TITLE),
-            subtitle,
-            None,
-            cancel.clone(),
-            super::header::DIALOG_HEADER_H,
-            tokens,
-        );
         let left = container(body(state, i18n, tokens))
             .padding([SP.xl, SP.xl + SP.m])
             .width(Length::Fill)
@@ -132,13 +120,18 @@ impl Signex {
                 .can_apply()
                 .then(|| af(AssignFootprintsMsg::ApplyRequested)),
         );
-        container(column![header, content, footer].width(Length::Fixed(
-            super::widgets::modal_card_width(self.ui_state.window_size, sizes::ASSIGN_FOOTPRINTS.0),
-        )))
-        .height(Length::Fixed(sizes::ASSIGN_FOOTPRINTS.1))
-        .style(crate::styles::modal_card(tokens))
-        .clip(true)
-        .boxed()
+        let mut spec = self
+            .kit_sized_spec(
+                "assign-footprints",
+                t!(i18n, ids::DIALOG_ASSIGN_FOOTPRINTS_TITLE).into(),
+                af(AssignFootprintsMsg::CancelRequested),
+                sizes::ASSIGN_FOOTPRINTS,
+            )
+            .footer_element(footer);
+        if let Some(subtitle) = subtitle {
+            spec = spec.subtitle(UserText::new(subtitle).into());
+        }
+        crate::kit::modal_card(tokens, spec, content.boxed(), None)
     }
 }
 
