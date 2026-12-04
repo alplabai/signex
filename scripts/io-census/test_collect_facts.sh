@@ -44,6 +44,8 @@ put scripts/io-census-baseline.txt 'demo file 1
 demo helper 1
 signex-cell-worker file 1
 signex-cell-worker helper 2'
+# Lockfiles first, as a real tree commits them (they are part of the keys).
+(cd "$t" && cargo generate-lockfile -q && cd crates/signex-cell-worker && cargo generate-lockfile -q)
 git -C "$t" init -q
 git -C "$t" -c user.name=t -c user.email=t@t add -A
 git -C "$t" -c user.name=t -c user.email=t@t commit -qm fixture
@@ -66,6 +68,33 @@ check grep -qxF 'signex-cell-worker src/main.rs::main helper 2' "$TMP/report"
 check grep -qxF 'demo src/lib.rs::load helper 1' "$TMP/report"
 (cd "$t" && IO_CENSUS_ROOT="$t" IO_CENSUS_FACTS="$TMP/facts.jsonl" bash "$CENSUS") >>"$TMP/out" 2>&1 || status=$?
 check test "$status" -eq 0
+
+# Incremental (--reuse): change the root crate the worker depends on (its IO
+# function moves two lines down). The worker is relinted as a dependent, and
+# the facts equal a full run's on the changed tree.
+put crates/demo/src/lib.rs '// moved
+// down
+pub fn read_it() -> usize { std::fs::read("a").map(|v| v.len()).unwrap_or(0) }
+pub fn load() -> usize { read_it() }'
+IO_CENSUS_ROOT="$t" bash "$COLLECT" -o "$TMP/incremental.jsonl" --cell-worker --reuse "$TMP/facts.jsonl" 2>"$TMP/incremental.err" || cat "$TMP/incremental.err" >> "$TMP/out"
+check grep -q 'relinting 2 crate(s): demo signex-cell-worker' "$TMP/incremental.err"
+IO_CENSUS_ROOT="$t" bash "$COLLECT" -o "$TMP/full.jsonl" --cell-worker 2>/dev/null
+check cmp -s <(jq -c 'select(.fact == "call" or .fact == "impl")' "$TMP/incremental.jsonl" | sort) \
+  <(jq -c 'select(.fact == "call" or .fact == "impl")' "$TMP/full.jsonl" | sort)
+check cmp -s <(jq -c 'select(.fact == "meta")' "$TMP/incremental.jsonl") <(jq -c 'select(.fact == "meta")' "$TMP/full.jsonl")
+# A change to a crate nothing depends on relints that crate only.
+put crates/signex-cell-worker/src/main.rs '// edited
+fn own() -> usize { std::fs::read("b").map(|v| v.len()).unwrap_or(0) }
+fn main() { let _ = own() + demo::read_it(); }'
+IO_CENSUS_ROOT="$t" bash "$COLLECT" -o "$TMP/incremental2.jsonl" --cell-worker --reuse "$TMP/full.jsonl" 2>"$TMP/incremental2.err" || cat "$TMP/incremental2.err" >> "$TMP/out"
+check grep -q 'relinting 1 crate(s): signex-cell-worker' "$TMP/incremental2.err"
+status=0
+(cd "$t" && IO_CENSUS_ROOT="$t" IO_CENSUS_FACTS="$TMP/incremental2.jsonl" bash "$CENSUS") >>"$TMP/out" 2>&1 || status=$?
+check test "$status" -eq 0
+# Facts of another lint config are no base for reuse: a full run.
+printf '%s\n' '# changed' >> "$t/Cargo.toml"
+IO_CENSUS_ROOT="$t" bash "$COLLECT" -o "$TMP/incremental3.jsonl" --cell-worker --reuse "$TMP/incremental2.jsonl" 2>"$TMP/incremental3.err" || cat "$TMP/incremental3.err" >> "$TMP/out"
+check grep -q 'full run: the lint, its config, the manifests' "$TMP/incremental3.err"
 if [[ $failures -ne 0 ]]; then
   sed 's/^/      /' "$TMP/out"
   echo "collect_facts controls: $failures check(s) failed"
