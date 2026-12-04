@@ -377,7 +377,7 @@ mod tests {
         let t = theme_tokens(ThemeId::GraphiteDark);
         let s = status_bar(&t)(&Theme::Dark);
         assert_eq!(s.border.width, 0.0);
-        assert_eq!(s.border.top.width, 1.0);
+        assert_eq!(s.border.top.width, Some(1.0));
     }
 
     /// The modal card is flat inside a dialog's own window.
