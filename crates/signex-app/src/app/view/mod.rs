@@ -569,23 +569,24 @@ impl Signex {
                 base.map(move |msg| overlay_id::scope_canvas_message(window_id, msg))
                     .boxed()
             };
-            // A sheet from a newer Signex is read-only: say so on the canvas
-            // (#1402), in the main and in undocked windows alike.
-            let read_only = self
+            // A read-only sheet says so on the canvas (#1402), in the main and
+            // in undocked windows alike; a library device sheet names its
+            // library (#3511).
+            let shown = self
                 .document_state
                 .engine_for_window(window_id, &self.ui_state)
-                .is_some_and(|engine| engine.document().is_read_only());
+                .map(|engine| engine.document());
             // Always a four-layer stack, so the widget tree keeps its shape
             // when a tab switch changes the read-only state. The top layer
             // marks the parts the active variant changes (mockup rows 208, 209).
-            let badge: Element<'_, Message> = if read_only {
-                overlays::read_only_badge::read_only_badge(
+            let badge: Element<'_, Message> = match shown.filter(|sheet| sheet.is_read_only()) {
+                Some(sheet) => overlays::read_only_badge::read_only_badge(
                     &self.document_view.panel_ctx.tokens,
                     &self.ui_state.i18n,
                     self.ui_state.active_bar_size,
-                )
-            } else {
-                iced::widget::Space::new().boxed()
+                    sheet.unknown.library_device.as_deref(),
+                ),
+                None => iced::widget::Space::new().boxed(),
             };
             // A cross-probe from the notebook names where it came from (#3092).
             let probe = self

@@ -45,8 +45,12 @@ pub(in crate::panels) fn view_child_sheet_properties<'a>(
             .boxed();
     };
     let palette = PanelPalette::from_tokens(&ctx.tokens);
-    let missing = (ctx.selected_child_sheet_file.as_deref())
-        .is_some_and(|file| sheet_file_missing(&ctx.projects, file));
+    // A device sheet symbol's child is its library sheet, never a project
+    // file (#3511).
+    let device = (ctx.selected_device_sheet.as_ref()).filter(|facts| facts.symbol == sheet.uuid);
+    let missing = device.is_none()
+        && (ctx.selected_child_sheet_file.as_deref())
+            .is_some_and(|file| sheet_file_missing(&ctx.projects, file));
     let mut col: Column<Element<'a, PanelMsg>> = Column::new().width(Length::Fill);
     // The multi-channel view of the symbol (#1279): its caption, its stacked
     // illustration and its Repeat, Channel naming and Entries sections.
@@ -90,6 +94,9 @@ pub(in crate::panels) fn view_child_sheet_properties<'a>(
         repeated_view.is_some(),
         muted,
     ));
+    if let Some(facts) = device {
+        col = col.push(super::device_sheet::device_sheet_section(ctx, facts, muted));
+    }
     col = col.push(style_section(ctx, sheet, palette));
     col = col.push(match repeat_view {
         // Repeat and Channel naming (#1279), then the per-channel Entries
@@ -689,6 +696,7 @@ pub(super) mod tests {
             fields_autoplaced: false,
             pins: vec![pin("VIN", "input", 20.0), pin("PG", "output", 60.0)],
             instances: Vec::new(),
+            library_sheet: None,
         };
         let id = symbol.uuid;
         let sheet = signex_types::schematic::SchematicSheet {

@@ -18,6 +18,7 @@ mod child_sheet;
 mod child_sheet_repeat;
 mod curve;
 mod design_notes;
+mod device_sheet;
 mod dimension;
 mod directive;
 mod drawing;

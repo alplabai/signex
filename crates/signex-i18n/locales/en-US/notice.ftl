@@ -350,6 +350,10 @@ notice-edit-locked-skipped = Skipped { $count } locked object(s): { $names }; un
 # notice-edit-this-sheet; $format is the newer format ("snxsch/1.7").
 notice-edit-read-only = Not changed: { $name } is read-only, written by a newer Signex ({ $format }). Edit it in that version.
 notice-edit-this-sheet = This sheet
+# An edit refused on a library device sheet opened from a device sheet symbol
+# (#3511). $name is the file name, or notice-edit-this-sheet; $library is the
+# library's name.
+notice-edit-library-device = Not changed: { $name } is read-only, a library device sheet of { $library }. Edit it in the library.
 # An edit refused because what it changes is locked. $action is what the edit
 # would do, in English ("moved"); $names lists the objects ("R1, R2").
 notice-edit-item-locked-one = { $name } is locked and cannot be { $action }; unlock it in Properties first

@@ -8,6 +8,7 @@ use signex_types::schematic::InstancePath;
 use crate::app::Signex;
 use crate::app::cross_refs;
 use crate::app::saved_channel_naming::SavedChannelNaming;
+use crate::app::sheet_templates::TemplateSet;
 use crate::app::state::UnreadableCause;
 
 mod bom;
@@ -88,7 +89,8 @@ pub(crate) fn build_bom_export_scope_for_source(
         ctx.netlist_placements.clear();
         return Some((ctx, issues));
     }
-    build_export_scope_for_source(document_state, source)
+    // A BOM prints no frame: the cross-reference zones are not read.
+    build_export_scope_for_source(document_state, source, &TemplateSet::default())
 }
 
 /// Everything that went wrong while deriving the export's netlist.
@@ -447,27 +449,32 @@ fn apply_printed_variant(metadata: &mut ProjectMetadata, variant: &mut Option<St
 ///
 /// The PDF, print preview and print draw from it too, hierarchy included, so
 /// a page's not-fitted parts are decided across the project as the BOM
-/// decides them (#2962).
+/// decides them (#2962). Its cross references, which the preview it opens
+/// does not print, read zones on the built-in frames.
 fn build_export_scope(
     document_state: &crate::app::state::DocumentState,
 ) -> Option<(ExportContext, ExportIssues)> {
-    build_scope(document_state, document_state.active_path.as_deref()?)
+    let source = document_state.active_path.as_deref()?;
+    build_scope(document_state, source, &TemplateSet::default())
 }
 
 /// [`build_export_scope`] for an explicit source document rather than the
 /// active tab (#852, #833): the netlist and PDF completion paths and the
 /// preview raster path, where the OS dialog may have outlived the tab the
-/// export was started from. `None` when `source` is no longer open.
+/// export was started from. `None` when `source` is no longer open. The
+/// cross-reference zones are read on the frames of `templates` (#3510).
 fn build_export_scope_for_source(
     document_state: &crate::app::state::DocumentState,
     source: &std::path::Path,
+    templates: &TemplateSet,
 ) -> Option<(ExportContext, ExportIssues)> {
-    build_scope(document_state, source)
+    build_scope(document_state, source, templates)
 }
 
 fn build_scope(
     document_state: &crate::app::state::DocumentState,
     active_path: &std::path::Path,
+    templates: &TemplateSet,
 ) -> Option<(ExportContext, ExportIssues)> {
     let active_engine = document_state.engines.get(active_path)?;
 
@@ -610,7 +617,8 @@ fn build_scope(
             let (numbering, numbering_issues) =
                 signex_net::sheet_numbering(&project, &owner.data.name);
             // The off-sheet cross references the PDF prints (#1273).
-            let refs = cross_refs::project_cross_refs(&project, &graph.paths, &index, &numbering);
+            let (paths, numbered) = (&graph.paths, &numbering);
+            let refs = cross_refs::project_cross_refs(&project, paths, &index, numbered, templates);
             issues.sheet_numbering = Some(
                 sheet_numbers::ScopeNumbering::new(
                     numbering,

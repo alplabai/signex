@@ -48,6 +48,7 @@ fn empty_sheet() -> SchematicSheet {
         drawing_placements: Default::default(),
         frame: Default::default(),
         page: Default::default(),
+        page_template: None,
         font_family: None,
         typst_release: None,
     }
@@ -86,6 +87,7 @@ fn symbol_for(filename: &str, pins: Vec<SheetPin>) -> ChildSheet {
         fields_autoplaced: false,
         pins,
         instances: Vec::new(),
+        library_sheet: None,
     }
 }
 

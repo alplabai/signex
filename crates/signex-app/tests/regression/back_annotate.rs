@@ -62,6 +62,7 @@ fn child(uuid: Uuid, name: &str, filename: &str, x: f64) -> ChildSheet {
         fields_autoplaced: false,
         pins: Vec::new(),
         instances: Vec::new(),
+        library_sheet: None,
     }
 }
 

@@ -211,6 +211,9 @@ pub enum ProjectMsg {
     /// In variant flyout (mockup rows 208, 209); routed to
     /// `dispatch_variant_part_edit_message`.
     VariantPartEdit(crate::app::VariantPartEditMsg),
+    /// The frame templates of the open libraries and the project were read
+    /// (#3510); routed to `dispatch_sheet_templates_message`.
+    SheetTemplates(crate::app::SheetTemplatesMsg),
     /// The off-thread child-sheet resolution that Close Project starts
     /// finished (#741). Carries the project by id, not index, because the
     /// project list can shift while the worker reads; `Err` is a worker that

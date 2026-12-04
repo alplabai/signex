@@ -737,6 +737,7 @@ pub(crate) fn child_fixture() -> (Engine, Uuid, Uuid) {
         fields_autoplaced: false,
         pins: vec![pin],
         instances: Vec::new(),
+        library_sheet: None,
     };
     let child_id = child.uuid;
     sheet.child_sheets.push(child);
@@ -1005,6 +1006,7 @@ pub(crate) fn random_case(rng: &mut Lcg) -> Option<Case> {
             fields_autoplaced: false,
             pins,
             instances: Vec::new(),
+            library_sheet: None,
         });
         child = Some((id, sheet_pin));
     }

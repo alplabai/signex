@@ -59,6 +59,7 @@ fn symbol(name: &str, x: f64, pins: &[(&str, &str)]) -> ChildSheet {
             })
             .collect(),
         instances: Vec::new(),
+        library_sheet: None,
     }
 }
 

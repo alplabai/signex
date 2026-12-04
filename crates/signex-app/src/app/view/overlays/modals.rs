@@ -376,6 +376,15 @@ impl Signex {
             .then(|| self.view_sheet_sync_dialog())
     }
 
+    /// Device Sheet Symbol's picker (#3511).
+    pub(in crate::app::view) fn device_sheet_overlay(&self) -> Option<Element<'_, Message>> {
+        self.ui_state
+            .device_sheet
+            .picker
+            .is_some()
+            .then(|| self.view_device_sheet_picker())
+    }
+
     pub(in crate::app::view) fn board_reannotate_overlay(&self) -> Option<Element<'_, Message>> {
         self.ui_state
             .board_reannotate

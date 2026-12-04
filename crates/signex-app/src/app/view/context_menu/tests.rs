@@ -833,26 +833,35 @@ fn place_menu_greys_only_the_planned_tools() {
     let e = place_entries(signex_i18n::I18n::en_us_ref(), TID, &|_| String::new());
     assert!(has_row(&e, "Wire"));
     assert!(has_row(&e, "Part"));
-    // Placement actions are always available; the planned tools (#1249) are
-    // gathered in one greyed row that names them (Graphite mockup #62).
-    // Net Parameters and the harness tools are live (#1489, #1280).
-    let planned = ["Device Sheet Symbol"];
+    // Placement actions are always available. Net Parameters, the harness
+    // tools and Device Sheet Symbol are live (#1489, #1280, #3511), so the
+    // flyout holds no planned tool and no planned row.
+    assert!(has_row(&e, "Device Sheet Symbol"));
     for entry in &e {
         if let DropdownEntry::Item(it) = entry {
-            assert!(!planned.contains(&it.label.as_str()), "{}", it.label);
-            let is_planned_row = it.label == "1 planned tool…";
-            assert_eq!(it.disabled, is_planned_row, "{}", it.label);
+            assert!(!it.disabled, "{}", it.label);
+            assert!(!it.label.contains("planned tool"), "{}", it.label);
         }
     }
-    let DropdownEntry::Item(row) = e.last().expect("rows") else {
-        panic!("the planned row ends the flyout");
+    assert!(
+        !matches!(e.last(), Some(DropdownEntry::Separator)),
+        "no separator is left for a planned row"
+    );
+}
+
+/// The planned tools (#1249) are gathered in one greyed row that names them
+/// (Graphite mockup #62), when the flyout has any.
+#[test]
+fn the_planned_row_is_greyed_and_names_the_tools() {
+    let i18n = signex_i18n::I18n::en_us_ref();
+    let DropdownEntry::Item(row) = super::submenu::planned_tools_row(i18n, &["Reuse Block"]) else {
+        panic!("the planned row is an item");
     };
     assert_eq!(row.label, "1 planned tool…");
+    assert!(row.disabled);
     assert!(row.on_press.is_none());
     let tip = row.tooltip.as_deref().expect("names the tools");
-    for name in planned {
-        assert!(tip.contains(name), "{name} in {tip}");
-    }
+    assert!(tip.contains("Reuse Block"), "{tip}");
 }
 
 /// Graphite mockup #62: the Place flyout groups its rows under four subheads, and its power
@@ -876,7 +885,7 @@ fn place_menu_has_subheads_and_short_power_rows() {
             "Directives and text"
         ]
     );
-    assert_eq!(seps(&e), 1, "only the planned row is set apart");
+    assert_eq!(seps(&e), 0, "no planned row is left to set apart (#3511)");
     let ink = signex_widgets::theme_ext::power_port(&signex_types::theme::canvas_colors(TID));
     for (short, full) in [
         ("GND", "GND Power Port"),
@@ -1022,6 +1031,7 @@ fn place_and_align_row_text_is_byte_identical_to_the_old_literals() {
             "Part",
             "Sheet Symbol",
             "Sheet Entry",
+            "Device Sheet Symbol",
             "Net Parameters",
             "Generic No ERC",
             "Differential Pair",
@@ -1030,7 +1040,6 @@ fn place_and_align_row_text_is_byte_identical_to_the_old_literals() {
             "Text String",
             "Text Frame",
             "Note",
-            "1 planned tool…",
         ]
     );
     assert_eq!(

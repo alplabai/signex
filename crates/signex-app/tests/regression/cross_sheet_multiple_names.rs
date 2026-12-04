@@ -64,6 +64,7 @@ fn an_erc_run_reports_a_net_named_differently_on_two_sheets() {
             user_moved: false,
         }],
         instances: Vec::new(),
+        library_sheet: None,
     });
     write_sheet(&root_path, root.clone());
 

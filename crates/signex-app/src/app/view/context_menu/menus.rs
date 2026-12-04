@@ -159,6 +159,7 @@ impl Signex {
                 .as_ref()
                 .is_some_and(|menu| menu.hit_object),
             net_highlighted: self.document_view.net_nav.highlight.is_some(),
+            device_sheet: self.device_sheet_rows(window_id),
         };
         // The project row's tree key, the same one the project tree's own
         // menu sends, so the action follows the project if rows reorder.
@@ -282,6 +283,8 @@ pub(super) struct CanvasSelection {
     pub(super) hit_object: bool,
     /// A net highlight is on, which Clear Filter ends.
     pub(super) net_highlighted: bool,
+    /// The selected sheet symbol is a device sheet symbol (#3511).
+    pub(super) device_sheet: Option<super::device_sheet_rows::DeviceSheetRows>,
 }
 
 /// The project variant the selection menu's "In variant" row names

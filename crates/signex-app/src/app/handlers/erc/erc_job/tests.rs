@@ -60,6 +60,7 @@ fn child_with_pin(filename: &str, pin: &str) -> ChildSheet {
             user_moved: false,
         }],
         instances: Vec::new(),
+        library_sheet: None,
     }
 }
 

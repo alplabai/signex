@@ -140,6 +140,7 @@ define_ids! {
     NOTICE_EDIT_LOCKED_SKIPPED = "notice-edit-locked-skipped";
     NOTICE_EDIT_READ_ONLY = "notice-edit-read-only";
     NOTICE_EDIT_THIS_SHEET = "notice-edit-this-sheet";
+    NOTICE_EDIT_LIBRARY_DEVICE = "notice-edit-library-device";
     NOTICE_EDIT_ITEM_LOCKED_ONE = "notice-edit-item-locked-one";
     NOTICE_EDIT_ITEM_LOCKED_MANY = "notice-edit-item-locked-many";
     NOTICE_EDIT_COMMAND_EXECUTION_FAILED = "notice-edit-command-execution-failed";

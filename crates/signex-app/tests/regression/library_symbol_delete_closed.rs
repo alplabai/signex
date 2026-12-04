@@ -328,6 +328,7 @@ fn child_ref(name: &str) -> signex_types::schematic::ChildSheet {
         fields_autoplaced: false,
         pins: Vec::new(),
         instances: Vec::new(),
+        library_sheet: None,
     }
 }
 

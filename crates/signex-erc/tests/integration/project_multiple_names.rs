@@ -109,6 +109,7 @@ fn child(name: &str, filename: &str, pin: Option<&str>) -> ChildSheet {
             .into_iter()
             .collect(),
         instances: Vec::new(),
+        library_sheet: None,
     }
 }
 

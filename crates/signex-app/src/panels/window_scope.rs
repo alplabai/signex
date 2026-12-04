@@ -425,6 +425,7 @@ impl PanelMsg {
             | Self::Harness { .. }
             | Self::Illustration { .. }
             | Self::DocumentOptions { .. }
+            | Self::PageTemplate { .. }
             | Self::Part { .. }
             | Self::SymbolProps { .. }
             | Self::FpProperties { .. }

@@ -112,6 +112,7 @@ impl Signex {
                 Task::batch([task, self.finish_update()])
             }
             EditMsg::SheetSync(msg) => self.dispatch_sheet_sync(msg),
+            EditMsg::DeviceSheet(msg) => self.dispatch_device_sheet(msg),
             EditMsg::RailRename(msg) => self.dispatch_rail_rename(msg),
             EditMsg::Tables(msg) => self.dispatch_tables(msg),
             EditMsg::Images(msg) => self.dispatch_images(msg),

@@ -306,6 +306,32 @@ impl Engine {
                 self.record_history(before, patch_pair);
                 Ok(CommandResult::changed(patch_pair))
             }
+            Command::ApplyLibrarySheetPorts { sheet_id, ports } => {
+                let Some(idx) = self
+                    .document
+                    .child_sheets
+                    .iter()
+                    .position(|symbol| symbol.uuid == sheet_id)
+                else {
+                    return Ok(CommandResult::unchanged());
+                };
+                let contacts = signex_net::SheetPinContacts::of_sheet(&self.document);
+                let changed = device_sheet::apply_library_ports(
+                    &mut self.document.child_sheets[idx],
+                    &ports,
+                    &contacts,
+                    self.derived_ids.source(),
+                );
+                if !changed {
+                    return Ok(CommandResult::unchanged());
+                }
+                let patch_pair = PatchPair {
+                    semantic: SemanticPatch::SheetPinsReconciled,
+                    document: DocumentPatch::CHILD_SHEETS,
+                };
+                self.record_history(before, patch_pair);
+                Ok(CommandResult::changed(patch_pair))
+            }
             Command::RenameChildSheetFile { from, to } => {
                 let mut changed = false;
                 for child in self
@@ -434,6 +460,12 @@ impl Engine {
                 };
                 self.set_sheet_page(before, page, "format")
             }
+            Command::ApplyPageTemplate {
+                template,
+                format,
+                paper_size,
+                frame,
+            } => self.apply_page_template(before, template, format, paper_size, frame),
             Command::SetTitleBlockField { key, value } => {
                 let current = self.document.title_block.get(&key);
                 if current.map(String::as_str).unwrap_or_default() == value {
@@ -516,6 +548,48 @@ impl Engine {
         }
         self.document.page = page;
         self.document.unknown.page.remove(key);
+        let patch_pair = PatchPair {
+            semantic: SemanticPatch::StyleUpdated,
+            document: DocumentPatch::PAPER,
+        };
+        self.record_history(before, patch_pair);
+        Ok(CommandResult::changed(patch_pair))
+    }
+
+    /// Store a frame template choice (#3510) as one undo step on the PAPER
+    /// patch: the id (an empty one is no id), the Format mode, the paper size
+    /// and the clamped frame. The choice replaces raw `template` and `format`
+    /// values kept from the file; undo restores the whole sheet as it was.
+    fn apply_page_template(
+        &mut self,
+        before: SchematicSheet,
+        template: Option<String>,
+        format: signex_types::schematic::PageFormatMode,
+        paper_size: String,
+        frame: signex_types::schematic::SheetFrameSettings,
+    ) -> Result<CommandResult, EngineError> {
+        const RAW_KEYS: [&str; 2] = ["template", "format"];
+        let template = template.filter(|id| !id.is_empty());
+        let frame = frame.clamped();
+        let doc = &self.document;
+        let same = doc.page_template == template
+            && doc.page.format == format
+            && doc.paper_size == paper_size
+            && doc.frame == frame;
+        if same
+            && !RAW_KEYS
+                .iter()
+                .any(|key| doc.unknown.page.contains_key(key))
+        {
+            return Ok(CommandResult::unchanged());
+        }
+        self.document.page_template = template;
+        self.document.page.format = format;
+        self.document.paper_size = paper_size;
+        self.document.frame = frame;
+        for key in RAW_KEYS {
+            self.document.unknown.page.remove(key);
+        }
         let patch_pair = PatchPair {
             semantic: SemanticPatch::StyleUpdated,
             document: DocumentPatch::PAPER,
