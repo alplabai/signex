@@ -248,11 +248,7 @@ mod tests {
             );
             assert_eq!(at(sunken(&t)).border, Border::default(), "{id:?}");
             let tile = at(sunken_tile(&t));
-            assert_eq!(
-                tile.background,
-                Some(Background::Color(r.sunken)),
-                "{id:?}"
-            );
+            assert_eq!(tile.background, Some(Background::Color(r.sunken)), "{id:?}");
             let small: iced::border::Radius = Radii::GRAPHITE.small.into();
             assert_eq!(tile.border.radius, small, "{id:?}");
         }

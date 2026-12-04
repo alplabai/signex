@@ -237,7 +237,8 @@ fn rows<'a>(ctx: &'a PanelContext, summary: &'a PcbNetsSummary) -> Column<Elemen
         };
         return list.push(note(ctx, id));
     }
-    let rows: Vec<TableRow<'a, PanelMsg>> = shown.into_iter().map(|net| net_row(ctx, net)).collect();
+    let rows: Vec<TableRow<'a, PanelMsg>> =
+        shown.into_iter().map(|net| net_row(ctx, net)).collect();
     // The header is drawn above the scroller, so the table draws none.
     let spec = TableSpec::default().row_height(ROW_H).show_header(false);
     let empty = EmptyState {

@@ -56,7 +56,11 @@ pub(super) fn view<'a>(ctx: &'a PanelContext, status: CompiledStatus) -> Element
     )
     .padding([SP.xl, SP.l])
     .width(Length::Fill)
-    .style(crate::kit::surface::framed(None, edge, Radii::GRAPHITE.card));
+    .style(crate::kit::surface::framed(
+        None,
+        edge,
+        Radii::GRAPHITE.card,
+    ));
     container(card)
         .padding(SP.m)
         .width(Length::Fill)

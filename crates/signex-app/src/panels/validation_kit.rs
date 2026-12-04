@@ -8,9 +8,9 @@ use signex_i18n::Localized;
 use signex_widgets::{Label, rich_text, span};
 
 use super::*;
-use crate::styles::tokens::resolve;
 #[cfg(test)]
 use crate::styles::Radii;
+use crate::styles::tokens::resolve;
 use crate::styles::{ChromeMetrics, PillTone, Spacing, TypeScale};
 
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -309,9 +309,11 @@ pub(super) fn group_header<'a>(
         .style(crate::styles::menu_item(tokens));
     let mut line = row![toggle].align_y(iced::Alignment::Center);
     if let Some(trailing) = header.trailing {
-        line = line.push(container(trailing)
+        line = line.push(
+            container(trailing)
                 .padding(crate::kit::inset::horizontal(SP.m))
-                .boxed());
+                .boxed(),
+        );
     }
     line.width(Length::Fill).boxed()
 }

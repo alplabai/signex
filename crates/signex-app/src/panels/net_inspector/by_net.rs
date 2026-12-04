@@ -211,7 +211,11 @@ fn net_row<'a>(ctx: &'a PanelContext, net: &'a NetRow, hovered: bool) -> Element
             },
             metrics,
         ),
-        None => kit::outline_chip(tokens, t!(i18n, ids::PANELS_NET_INSPECTOR_NO_CLASS), metrics),
+        None => kit::outline_chip(
+            tokens,
+            t!(i18n, ids::PANELS_NET_INSPECTOR_NO_CLASS),
+            metrics,
+        ),
     };
     let line = row![
         name_cell(ctx, net, hovered),

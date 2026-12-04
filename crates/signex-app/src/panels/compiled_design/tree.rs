@@ -175,10 +175,7 @@ fn sheet_row<'a>(
         CompiledRowKind::Channel => crate::icons::icon_dd_device_sheet(ctx.theme_id),
     };
     let dot: Element<'a, PanelMsg> = if r.is_stale && r.is_selected {
-        stale_dot(
-            tokens,
-            on_fill(crate::styles::tokens::MIN_GLYPH_CONTRAST),
-        )
+        stale_dot(tokens, on_fill(crate::styles::tokens::MIN_GLYPH_CONTRAST))
     } else if r.is_stale {
         stale_dot(tokens, warn)
     } else {

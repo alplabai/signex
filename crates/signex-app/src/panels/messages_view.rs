@@ -11,9 +11,9 @@ use std::path::PathBuf;
 use iced::widget::{Row, column, pick_list};
 use signex_i18n::{I18n, MessageId, UserText, ids, t};
 use signex_types::schematic::SelectedItem;
+use signex_widgets::PickListPlaceholder as _;
 use signex_widgets::chips::{ChipMetrics, ChipTone, chip, tag_chip};
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
-use signex_widgets::PickListPlaceholder as _;
 
 use super::messages_row::{MessageSource, clock_time, document_name, named_documents};
 use super::*;

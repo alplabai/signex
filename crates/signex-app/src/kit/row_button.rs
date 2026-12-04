@@ -6,8 +6,8 @@ use iced::widget::button;
 use iced::{Background, Theme};
 use signex_types::theme::ThemeTokens;
 
-use crate::styles::tokens::resolve;
 use crate::styles::ti;
+use crate::styles::tokens::resolve;
 
 /// Style of a row button; `selected` paints the `selected` fill.
 pub fn style(

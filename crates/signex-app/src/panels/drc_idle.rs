@@ -10,7 +10,8 @@ use signex_drc_dsl::table::{LimitField, RuleTable};
 use signex_i18n::{I18n, MessageId, ids, t};
 
 use super::validation_kit::{
-    LINE_GAP, Tone, banner, hint_card, link, link_ink, notice, run_button, small_action, status_pill,
+    LINE_GAP, Tone, banner, hint_card, link, link_ink, notice, run_button, small_action,
+    status_pill,
 };
 use super::*;
 use crate::styles::{PillTone, Spacing, TypeScale};
