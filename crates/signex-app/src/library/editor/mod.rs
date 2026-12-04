@@ -113,7 +113,6 @@ pub(crate) fn view<'a>(
             _ => None,
         };
         let mut page = column![header, tabs]
-            .spacing(0)
             .width(Length::Fill)
             .height(Length::Fill);
         if let Some(banner) = banner {
@@ -215,7 +214,6 @@ fn view_tabs<'a>(
     let order = PreviewTab::GRAPHITE_ORDER;
     let last = order.len().saturating_sub(1);
     let mut row_widget: iced::widget::Row<Element<'_, LibraryMessage>> = iced::widget::Row::new()
-        .spacing(0)
         .align_y(iced::Alignment::End);
     for (i, tab) in order.iter().enumerate() {
         let is_active = *tab == state.gui.active_tab;

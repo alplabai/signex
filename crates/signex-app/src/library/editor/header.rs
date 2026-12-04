@@ -5,7 +5,7 @@
 //! the right. The save actions live in the footer (`footer.rs`).
 
 use iced::widget::{Space, Widget, column, container, row};
-use iced::{Element, Length, Theme};
+use iced::{Element, Length};
 use signex_i18n::{I18n, UserText, ids, t};
 use signex_widgets::{button, text, theme_ext, tooltip};
 
@@ -135,17 +135,12 @@ fn identity_line<'a>(
         let hover = crate::styles::tokens::overlay(tokens, crate::styles::tokens::Overlay::Hover);
         line = line.push(
             button(pill)
-                .padding(0)
+                .padding(iced::Padding::ZERO)
                 .on_press(event(address, EditorMsg::UnparsedFieldsPillPressed))
-                .style(move |_: &Theme, status| iced::widget::button::Style {
-                    background: matches!(status, iced::widget::button::Status::Hovered)
-                        .then_some(iced::Background::Color(hover)),
-                    border: iced::Border {
-                        radius: crate::styles::Radii::GRAPHITE.pill.into(),
-                        ..iced::Border::default()
-                    },
-                    ..iced::widget::button::Style::default()
-                })
+                .style(crate::kit::editor_faces::hover_round(
+                    hover,
+                    crate::styles::Radii::GRAPHITE.pill,
+                ))
                 .boxed(),
         );
     }
@@ -166,16 +161,13 @@ fn close_button<'a>(
     ))
     .width(TS.label)
     .height(TS.label)
-    .style(move |_: &Theme, _| iced::widget::svg::Style {
-        color: Some(ink),
-        ..Default::default()
-    });
+    .style(crate::kit::svg_glyph::glyph_ink(ink));
     let close = button(
         container(icon)
             .center_x(Length::Fixed(size))
             .center_y(Length::Fixed(size)),
     )
-    .padding(0)
+    .padding(iced::Padding::ZERO)
     .on_press(event(address, EditorMsg::CloseEditor))
     .style(crate::styles::ghost_button(tokens));
     tooltip(

@@ -8,8 +8,8 @@
 
 use crate::library::editor::footprint::state::FootprintContent;
 use iced::alignment::{Horizontal, Vertical};
-use iced::widget::{Space, button as button_widget, container};
-use iced::{Background, Border, Element, Length, Padding, Point, Rectangle, Theme, Widget as _};
+use iced::widget::{Space, container};
+use iced::{Element, Length, Padding, Point, Rectangle, Widget as _};
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text, theme_ext};
@@ -156,24 +156,14 @@ fn floating_link<'a>(
             path: editor.path.clone(),
             msg: PrimitiveEdit::Footprint(FootprintEditorMsg::PadLink(msg)),
         })
-        .style(move |_: &Theme, status: button_widget::Status| {
-            let fill = match status {
-                button_widget::Status::Hovered => hover,
-                button_widget::Status::Pressed => pressed,
-                _ => rest,
-            };
-            button_widget::Style {
-                background: Some(Background::Color(fill)),
-                text_color: ink,
-                border: Border {
-                    radius: crate::styles::Radii::GRAPHITE.small.into(),
-                    width: 1.0,
-                    color: rim,
-                    ..Border::default()
-                },
-                ..button_widget::Style::default()
-            }
-        });
+        .style(crate::kit::editor_faces::rimmed_link(
+            rest,
+            hover,
+            pressed,
+            ink,
+            rim,
+            crate::styles::Radii::GRAPHITE.small,
+        ));
     link.boxed()
 }
 

@@ -2,7 +2,7 @@
 //! Split from `library/editor/standalone.rs` as pure code motion.
 
 use iced::widget::{Space, column, container, row};
-use iced::{Border, Element, Length, Theme, Widget};
+use iced::{Element, Length, Widget};
 use signex_widgets::theme_ext;
 use signex_widgets::{button, text};
 
@@ -72,7 +72,6 @@ pub fn view_symbol<'a>(
         .height(Length::Fill);
 
     container(body)
-        .padding(0)
         .width(Length::Fill)
         .height(Length::Fill)
         .style(crate::styles::modal_card(tokens))
@@ -89,7 +88,6 @@ fn graphite_toolbar<'a>(
     i18n: &signex_i18n::I18n,
 ) -> Element<'a, LibraryMessage> {
     use crate::styles::tokens::resolve;
-    use iced::widget::button::Status;
     use signex_i18n::{Localized, ids, t};
     use signex_types::schematic::BodyStyle;
     let r = resolve(tokens);
@@ -106,45 +104,21 @@ fn graphite_toolbar<'a>(
         msg,
     };
     let sym = |m: SymbolEditorMsg| send(PrimitiveEdit::Symbol(m));
-    let ghost_style = move |_: &Theme, status: Status| iced::widget::button::Style {
-        background: matches!(status, Status::Hovered | Status::Pressed)
-            .then_some(iced::Background::Color(hover)),
-        text_color: ink,
-        border: Border {
-            width: crate::styles::HAIRLINE,
-            radius: 7.0.into(),
-            color: line,
-            ..Border::default()
-        },
-        ..iced::widget::button::Style::default()
-    };
     let ghost = |label: Localized, msg: LibraryMessage| {
         button(text(label).size(TS.caption))
             .padding([SP.xs, SP.m])
             .on_press(msg)
-            .style(ghost_style)
+            .style(crate::kit::editor_faces::outline_ghost(
+                hover, ink, line, 7.0,
+            ))
     };
     let cell = |label: Localized, active: bool, msg: LibraryMessage| {
         button(text(label).size(TS.caption))
             .padding([SP.xs, SP.m])
             .on_press(msg)
-            .style(
-                move |_: &Theme, status: Status| iced::widget::button::Style {
-                    background: if active {
-                        Some(iced::Background::Color(raised))
-                    } else if matches!(status, Status::Hovered) {
-                        Some(iced::Background::Color(hover))
-                    } else {
-                        None
-                    },
-                    text_color: if active { ink } else { ink3 },
-                    border: Border {
-                        radius: 6.0.into(),
-                        ..Border::default()
-                    },
-                    ..iced::widget::button::Style::default()
-                },
-            )
+            .style(crate::kit::editor_faces::segment_cell(
+                active, raised, hover, ink, ink3, 6.0,
+            ))
     };
     let view = editor.view();
     let segmented = container(
@@ -163,14 +137,7 @@ fn graphite_toolbar<'a>(
         .spacing(crate::styles::Spacing::DEFAULT.xs),
     )
     .padding(crate::styles::Spacing::DEFAULT.xs)
-    .style(move |_: &Theme| iced::widget::container::Style {
-        background: Some(iced::Background::Color(sunken)),
-        border: Border {
-            radius: 8.0.into(),
-            ..Border::default()
-        },
-        ..iced::widget::container::Style::default()
-    });
+    .style(crate::kit::surface::rounded_fill(Some(sunken), 8.0));
     let max_part = sym_state::max_part_number(editor.primitive());
     let save_label = if editor.is_dirty() {
         ids::EDITORS_SYMBOL_SAVE_DIRTY
@@ -247,16 +214,11 @@ fn graphite_toolbar<'a>(
     .push(save.boxed());
     container(column![body_row, part_row].spacing(SP.s))
         .padding(SP.m)
-        .style(move |_: &Theme| iced::widget::container::Style {
-            background: Some(iced::Background::Color(raised)),
-            border: Border {
-                width: crate::styles::HAIRLINE,
-                radius: crate::styles::Radii::GRAPHITE.card.into(),
-                color: line,
-                ..Border::default()
-            },
-            ..iced::widget::container::Style::default()
-        })
+        .style(crate::kit::surface::framed(
+            Some(raised),
+            line,
+            crate::styles::Radii::GRAPHITE.card,
+        ))
         .boxed()
 }
 
