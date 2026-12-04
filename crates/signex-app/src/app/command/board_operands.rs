@@ -13,6 +13,7 @@ use serde_json::Value;
 use signex_engine::NetClassCommand;
 use signex_engine::pcb::drc_fix::{FixRule, FixScope};
 use signex_engine::pcb::route::RouteMode;
+use signex_i18n::{ids, t};
 use signex_types::corner::CornerMode;
 use signex_types::format::parse_pcb_layer;
 use signex_types::net_class::NetClassStyle;
@@ -276,9 +277,18 @@ fn assign_board_net_class_answer(app: &mut Signex, args: &CommandArgs) -> Result
 /// `route_options document=.. [conflict_mode=] [corner_mode=] [width=]
 /// [via_diameter=] [via_hole=]` (#2719): set the options given, then answer
 /// with every Interactive Routing option. A token that names no mode
-/// refuses the whole command, so nothing changes.
+/// refuses the whole command, so nothing changes; so does any loop
+/// removal operand (#3498): that switch is the person's, set in Properties.
 fn route_options_answer(app: &mut Signex, args: &CommandArgs) -> Result<Value, String> {
     let board = named_board(app, args, "`route_options`")?;
+    let loop_operands = ["remove_loops", "loop_vias", "net_antennas"];
+    if loop_operands
+        .iter()
+        .any(|name| args.operand(name).is_some())
+    {
+        let why = t!(app.ui_state.i18n, ids::ROUTE_PAGE_LOOPS_NOT_AN_OPTION);
+        return Err(why.into_string());
+    }
     let one_of = |name: &str, tokens: &[&str]| format!("`{name}` is one of {}", tokens.join(", "));
     let conflict_mode = text(args, "conflict_mode")
         .map(|t| {
