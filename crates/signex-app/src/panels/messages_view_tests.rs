@@ -421,3 +421,81 @@ fn the_filter_field_leads_with_the_search_glyph() {
         .unwrap_or_else(|| panic!("{inputs:#?}"));
     assert!(input.bounds.x >= SP.m + TS.body, "{input:#?}");
 }
+
+/// A context with a few entries naming a sheet, in Graphite Light.
+fn toolbar_ctx() -> PanelContext {
+    let (app, _boot) = crate::app::Signex::new();
+    let mut ctx = app.document_view.panel_ctx.clone();
+    ctx.tokens = signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteLight);
+    ctx.diagnostics = vec![
+        entry(1, DiagnosticLevel::Info, "SIGNEX-PROJECT", "Update PCB: 21 changes"),
+        entry(2, DiagnosticLevel::Warning, "SIGNEX-LIBRARY", "library not opened"),
+        entry_at(3, "Symbol R3 elsewhere", "/w/p/power.snxsch", None),
+    ];
+    ctx.diagnostics_level = "info".into();
+    ctx
+}
+
+/// The toolbar's level chips, dropdowns and filter share one row in a wide
+/// dock, and take two rows when one cannot hold them (a side dock).
+#[test]
+fn the_toolbar_is_one_row_when_wide_and_two_when_narrow() {
+    let ctx = toolbar_ctx();
+    let visible: Vec<&DiagnosticEntry> = ctx.diagnostics.iter().collect();
+    let y_of = |width: f32| {
+        let window = iced::Size::new(width, 300.0);
+        let texts = lay_out_texts(toolbar(&ctx, &visible), window);
+        let inputs = crate::layout_probe::lay_out_inputs(toolbar(&ctx, &visible), window);
+        let at = |label: &str| {
+            texts
+                .iter()
+                .find(|t| plain(&t.text) == label)
+                .unwrap_or_else(|| panic!("no {label:?}: {texts:#?}"))
+                .bounds
+                .center_y()
+        };
+        let filter = inputs
+            .iter()
+            .find(|i| plain(&i.text) == "Filter messages")
+            .unwrap_or_else(|| panic!("{inputs:#?}"))
+            .bounds
+            .center_y();
+        (at("All"), at("All documents"), filter)
+    };
+    let (chips, documents, filter) = y_of(900.0);
+    assert!(
+        (chips - documents).abs() < 1.0 && (chips - filter).abs() < 1.0,
+        "one row at 900 px: chips {chips} documents {documents} filter {filter}"
+    );
+    let (chips, documents, filter) = y_of(320.0);
+    assert!(chips < documents, "chips above the dropdowns at 320 px");
+    assert!(
+        (documents - filter).abs() < 1.0,
+        "dropdowns and filter share the second row at 320 px"
+    );
+}
+
+mod screens {
+    use super::*;
+
+    /// Renders the Messages panel at 320 and 900 px in Graphite Light into
+    /// `SIGNEX_SCREEN_DIR` as PNGs; skipped when the variable is unset.
+    #[test]
+    #[ignore = "writes screenshots; set SIGNEX_SCREEN_DIR"]
+    fn write_the_320px_toolbar_png() {
+        let Some(dir) = std::env::var_os("SIGNEX_SCREEN_DIR") else {
+            return;
+        };
+        let dir = std::path::PathBuf::from(dir);
+        std::fs::create_dir_all(&dir).expect("the screenshot directory");
+        let ctx = toolbar_ctx();
+        for width in [320_u32, 900] {
+            let window = iced::Size::new(width as f32, 200.0);
+            let pixels = crate::layout_probe::draw_pixels(view_messages(&ctx), window);
+            let image = image::RgbaImage::from_raw(width, 200, pixels).expect("RGBA pixels");
+            image
+                .save(dir.join(format!("messages-{width}x200.png")))
+                .expect("write the png");
+        }
+    }
+}

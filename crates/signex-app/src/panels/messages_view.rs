@@ -28,6 +28,8 @@ const SP: Spacing = Spacing::DEFAULT;
 const GLYPH_ADVANCE_EM: f32 = 0.62;
 /// Width of the filter field, in em of the body size.
 const FILTER_FIELD_EM: f32 = 20.0;
+/// The least the filter field takes on the shared line, in em of the body.
+const FILTER_FIELD_MIN_EM: f32 = 10.0;
 /// Clock time cells are `HH:MM:SS`.
 const TIME_CHARS: usize = 8;
 /// How Document, Source and Message share the width Class and Time leave.
@@ -334,36 +336,71 @@ fn toolbar<'a>(ctx: &'a PanelContext, visible: &[&DiagnosticEntry]) -> Element<'
             .map(|d| MessagesChoice::Document(Some(d))),
     );
     let label = move |choice: &MessagesChoice| choice_label(i18n, choice);
-    let dropdown = |selected: MessagesChoice, options: Vec<MessagesChoice>| {
+    let dropdown = |selected: MessagesChoice, options: Vec<MessagesChoice>, width: Length| {
         pick_list(Some(selected), options, label)
             .graphite()
-            .width(Length::Fill)
+            .width(width)
             .on_select(|choice: MessagesChoice| match choice {
                 MessagesChoice::Source(s) => messages_msg(MessagesPanelMsg::SourcePicked(s)),
                 MessagesChoice::Document(d) => messages_msg(MessagesPanelMsg::DocumentPicked(d)),
             })
             .boxed()
     };
-    // Two fixed rows, at every width (nothing wraps by the width): the level
-    // chips, then the two dropdowns and the filter, which share the row.
-    // The chips alone fill a narrow pane, so the rest cannot share their line.
-    let selectors = row![
-        dropdown(MessagesChoice::Source(view.source), sources),
-        dropdown(MessagesChoice::Document(view.document.clone()), documents),
-        filter_field(ctx),
+    // The filter, then the chips and the dropdowns, on one line while they
+    // fit at their natural widths (the filter takes what is left, between
+    // its least and its most); otherwise two rows: the chips, then the
+    // dropdowns and the filter sharing the width (`FitBar`, as the Command
+    // Log's bar). Measured at layout time, never a wrap.
+    let middle = row![
+        level_chips(ctx, visible),
+        dropdown(
+            MessagesChoice::Source(view.source),
+            sources.clone(),
+            Length::Shrink
+        ),
+        dropdown(
+            MessagesChoice::Document(view.document.clone()),
+            documents.clone(),
+            Length::Shrink
+        ),
     ]
     .spacing(SP.s)
-    .align_y(iced::Alignment::Center)
+    .align_y(iced::Alignment::Center);
+    let stacked = column![
+        level_chips(ctx, visible),
+        row![
+            dropdown(
+                MessagesChoice::Source(view.source),
+                sources,
+                Length::FillPortion(1)
+            ),
+            dropdown(
+                MessagesChoice::Document(view.document.clone()),
+                documents,
+                Length::FillPortion(1)
+            ),
+            filter_field(ctx),
+        ]
+        .spacing(SP.s)
+        .align_y(iced::Alignment::Center)
+        .width(Length::Fill),
+    ]
+    .spacing(SP.s)
     .width(Length::Fill);
-    container(
-        column![level_chips(ctx, visible), selectors]
-            .spacing(SP.s)
-            .width(Length::Fill),
+    let bar: Element<'a, PanelMsg> = signex_widgets::FitBar::new(
+        filter_field(ctx),
+        middle.boxed(),
+        Space::new().boxed(),
+        stacked.boxed(),
     )
-    .padding([SP.s, SP.m])
-    .width(Length::Fill)
-    .clip(true)
-    .boxed()
+    .field_width(TS.body * FILTER_FIELD_MIN_EM, TS.body * FILTER_FIELD_EM)
+    .spacing(SP.s)
+    .into();
+    container(bar)
+        .padding([SP.s, SP.m])
+        .width(Length::Fill)
+        .clip(true)
+        .boxed()
 }
 
 /// Width of a column whose longest value is `chars` long at `size`.
