@@ -91,8 +91,15 @@ if [[ -n "$reuse" ]]; then
     why="$reuse holds no complete $os run"
   else
     jq -r 'select(.fact == "crate-key") | [.crate, .key] | @tsv' "$reuse" > "$tmp/old-keys"
+    jq -r 'select(.fact == "name") | .name' "$reuse" | sort -u > "$tmp/old-names"
+    added="$(comm -13 "$tmp/old-names" "$tmp/names" | head -5 | tr '\n' ' ')"
     if ! cmp -s <(grep '^@global' "$tmp/keys") <(grep '^@global' "$tmp/old-keys"); then
-      why="the lint, its config, the manifests, vendor/ or the census rules changed (@global)"
+      why="the lint, its config, the manifests, vendor/, the toolchain or the census rules changed (@global)"
+    elif [[ -n "$added" ]]; then
+      # The earlier facts were filtered by the names of their time: a call of
+      # a name that became IO since (a trait method reached through dyn from
+      # a crate that did not change) is not in them.
+      why="the IO function names grew (${added% })"
     fi
   fi
   if [[ -n "$why" ]]; then
@@ -158,10 +165,14 @@ else
     lint --manifest-path crates/signex-cell-worker/Cargo.toml >> "$tmp/facts"
   fi
   # The facts of a crate come from this run when it was relinted, else from
-  # the reused file (a fact belongs to the folder of its site, or of its impl).
+  # the reused file, and only for a crate this tree still has (a deleted or
+  # renamed crate's old facts go). A fact belongs to the folder of its site,
+  # or of its impl.
   folder_of='(.file // .impl_file // "") | (capture("^crates/(?<d>[^/]+)/").d // "")'
+  cut -f1 "$tmp/keys" | grep -vx '@global' > "$tmp/folders" || true
   jq -c --rawfile r <(printf '%s\n' "$relint") "select(($folder_of) as \$d | (\$r | split(\"\\n\") | index(\$d)) != null)" "$tmp/facts" > "$tmp/new"
-  jq -c --rawfile r <(printf '%s\n' "$relint") "select(.fact == \"call\" or .fact == \"impl\") | select(($folder_of) as \$d | (\$r | split(\"\\n\") | index(\$d)) == null)" "$reuse" >> "$tmp/new"
+  jq -c --rawfile r <(printf '%s\n' "$relint") --rawfile now "$tmp/folders" \
+    "select(.fact == \"call\" or .fact == \"impl\") | select(($folder_of) as \$d | \$d != \"\" and (\$r | split(\"\\n\") | index(\$d)) == null and (\$now | split(\"\\n\") | index(\$d)) != null)" "$reuse" >> "$tmp/new"
   mv "$tmp/new" "$tmp/facts"
 fi
 

@@ -20,8 +20,32 @@ put() { mkdir -p "$(dirname "$t/$1")"; printf '%s\n' "$2" > "$t/$1"; }
 
 put Cargo.toml '[workspace]
 resolver = "2"
-members = ["crates/demo"]
+members = ["crates/demo", "crates/tr", "crates/imp", "crates/user"]
 exclude = ["crates/signex-cell-worker"]'
+# A trait (tr), an impl of it (imp) and a dyn caller (user) that depends on
+# the trait only, not on the impl.
+put crates/tr/Cargo.toml '[package]
+name = "tr"
+version = "0.1.0"
+edition = "2021"'
+put crates/tr/src/lib.rs 'pub trait Runner { fn run(&self) -> usize; }'
+put crates/imp/Cargo.toml '[package]
+name = "imp"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+tr = { path = "../tr" }'
+put crates/imp/src/lib.rs 'pub struct Imp;
+impl tr::Runner for Imp { fn run(&self) -> usize { 0 } }'
+put crates/user/Cargo.toml '[package]
+name = "user"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+tr = { path = "../tr" }'
+put crates/user/src/lib.rs 'pub fn go(r: &dyn tr::Runner) -> usize { r.run() }'
 put crates/demo/Cargo.toml '[package]
 name = "demo"
 version = "0.1.0"
@@ -91,9 +115,29 @@ check grep -q 'relinting 1 crate(s): signex-cell-worker' "$TMP/incremental2.err"
 status=0
 (cd "$t" && IO_CENSUS_ROOT="$t" IO_CENSUS_FACTS="$TMP/incremental2.jsonl" bash "$CENSUS") >>"$TMP/out" 2>&1 || status=$?
 check test "$status" -eq 0
+# Old facts of a crate the tree no longer has (deleted, or renamed to another
+# folder) are dropped: here a reused file that still carries such a crate.
+{ cat "$TMP/incremental2.jsonl"
+  printf '%s\n' '{"fact":"crate-key","crate":"ghost","key":"x"}' \
+    '{"fact":"call","file":"crates/ghost/src/lib.rs","line":1,"end":1,"col":1,"name":"read_it","callee_file":"crates/demo/src/lib.rs","callee_line":3,"dyn":false,"callee":"demo::read_it"}'
+} > "$TMP/with-ghost.jsonl"
+IO_CENSUS_ROOT="$t" bash "$COLLECT" -o "$TMP/no-ghost.jsonl" --cell-worker --reuse "$TMP/with-ghost.jsonl" 2>"$TMP/no-ghost.err" || cat "$TMP/no-ghost.err" >> "$TMP/out"
+check grep -q 'relinting 0 crate(s)' "$TMP/no-ghost.err"
+check test "$(grep -c 'crates/ghost/' "$TMP/no-ghost.jsonl" || true)" -eq 0
+# The IO names grow (the impl of a trait method starts doing IO in a crate the
+# dyn caller does not depend on): the earlier facts never kept calls of that
+# name, so the run is full, and the dyn call is in the facts.
+put crates/imp/src/lib.rs 'pub struct Imp;
+impl tr::Runner for Imp { fn run(&self) -> usize { std::fs::read("c").map(|v| v.len()).unwrap_or(0) } }'
+IO_CENSUS_ROOT="$t" bash "$COLLECT" -o "$TMP/grown.jsonl" --cell-worker --reuse "$TMP/no-ghost.jsonl" 2>"$TMP/grown.err" || cat "$TMP/grown.err" >> "$TMP/out"
+check grep -q 'full run: the IO function names grew (run)' "$TMP/grown.err"
+dyn_call="$(jq -r 'select(.fact == "call" and .file == "crates/user/src/lib.rs" and .dyn) | .name' "$TMP/grown.jsonl")"
+check test "$dyn_call" = run
+(cd "$t" && IO_CENSUS_ROOT="$t" IO_CENSUS_FACTS="$TMP/grown.jsonl" bash "$CENSUS" --report "$TMP/report2") >>"$TMP/out" 2>&1 || true
+check grep -qxF 'user src/lib.rs::go helper 1' "$TMP/report2"
 # Facts of another lint config are no base for reuse: a full run.
 printf '%s\n' '# changed' >> "$t/Cargo.toml"
-IO_CENSUS_ROOT="$t" bash "$COLLECT" -o "$TMP/incremental3.jsonl" --cell-worker --reuse "$TMP/incremental2.jsonl" 2>"$TMP/incremental3.err" || cat "$TMP/incremental3.err" >> "$TMP/out"
+IO_CENSUS_ROOT="$t" bash "$COLLECT" -o "$TMP/incremental3.jsonl" --cell-worker --reuse "$TMP/grown.jsonl" 2>"$TMP/incremental3.err" || cat "$TMP/incremental3.err" >> "$TMP/out"
 check grep -q 'full run: the lint, its config, the manifests' "$TMP/incremental3.err"
 if [[ $failures -ne 0 ]]; then
   sed 's/^/      /' "$TMP/out"
