@@ -190,7 +190,7 @@ fn the_toolbar_annotations_entry_opens_the_annotations_panel() {
     use crate::menu_bar::MenuMessage;
     for text in [
         NOTEBOOK.to_string(),
-        NOTEBOOK.replace("snxnbk/1", "snxnbk/1.1"),
+        NOTEBOOK.replace("snxnbk/1", "snxnbk/1.2"),
     ] {
         let dir = tempfile::tempdir().unwrap();
         let (app, id) = app_with_notebook(dir.path(), &text);

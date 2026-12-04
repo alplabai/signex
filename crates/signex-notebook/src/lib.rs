@@ -56,6 +56,11 @@
 //! [`generate`] builds the design report of mockup row 201 from what the
 //! caller gathered about the project, as its own notebook file.
 //!
+//! Timing diagrams, `#wavedrom(label: "...")[```json ... ```]`, hold
+//! WaveJSON drawn by `signex-wavedrom` ([`timing`], #3522); the drawings
+//! reach the page through [`CompileOptions::timings`], and `#wav`
+//! completes to a new one ([`block_completions`]).
+//!
 //! [`note`] compiles a schematic sheet's rich text note (#1114, mockup row
 //! 203) in the same world and lowers it to vector paths.
 //!
@@ -77,8 +82,11 @@ pub mod packages;
 pub mod report;
 pub mod scope;
 pub mod si;
+pub mod timing;
 
+mod completion;
 mod derived;
+mod fenced;
 mod literal;
 mod timestamp;
 
@@ -140,6 +148,9 @@ pub use compile::{
     Compilation, CompileOptions, CompiledNotebook, Diagnostic, DiagnosticSeverity, PDF_CREATOR,
     PageImage, PageInfo, compile, compile_with_inputs,
 };
+pub use completion::{
+    BlockCompletion, BlockCompletionKind, COMPLETION_MIN_PREFIX, block_completions,
+};
 pub use compute::{ComputeInput, Computed, compute_result};
 pub use date::IsoDate;
 pub use design::{DesignIndex, DesignNet, DesignPart, DesignPin, PinName, natural_order};
@@ -152,7 +163,10 @@ pub use filter::{DateWindow, Filter, newest_first};
 pub use fix::{
     Fix, FixError, FixOffer, Fixed, PlannedFix, apply_fix, apply_plan, markup_text, plan_update_all,
 };
-pub use header::{Header, HeaderError, NOTEBOOK_FORMAT, StoredReference};
+pub use header::{
+    Header, HeaderError, NOTEBOOK_FORMAT, NOTEBOOK_FORMAT_TIMING, NOTEBOOK_FORMAT_V1,
+    StoredReference,
+};
 pub use highlight::{Highlights, Token};
 pub use id::{BlockId, SERIAL_WIDTH};
 pub use insert::{Inserted, Insertion, insertion_text, numbers_within_section};
@@ -263,3 +277,7 @@ mod tests_reference_list;
 mod tests_references;
 #[cfg(test)]
 mod tests_scope;
+#[cfg(test)]
+mod tests_timing;
+#[cfg(test)]
+mod tests_timing_file;

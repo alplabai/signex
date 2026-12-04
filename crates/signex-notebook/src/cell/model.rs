@@ -1,12 +1,12 @@
 //! The Python cells of a notebook file: `#python(label: "...")[```python
-//! ... ```]` (mockup row 200), read with the same walk as the annotation
-//! blocks.
+//! ... ```]` (mockup row 200), read as every labelled raw-block call is
+//! (`crate::fenced`).
 
 use std::collections::BTreeSet;
 
+use crate::fenced::{FencedKind, FencedProblem, body_start, fenced_calls, line_of};
 use crate::lexer;
-use crate::reference::{Value, parse_args};
-use crate::scan::{FrontMatter, front_matter_end};
+use crate::reference::parse_args;
 
 /// The Typst function of a Python cell.
 pub const CELL_FUNCTION: &str = "python";
@@ -91,123 +91,45 @@ fn read_cells(
     source: &str,
     seen: &mut BTreeSet<String>,
 ) -> (Vec<PythonCell>, Vec<CellProblem>) {
-    let (start, first_line) = match front_matter_end(source) {
-        FrontMatter::Closed { body, line, .. } => (body, line),
-        FrontMatter::None | FrontMatter::Unclosed => (0, 1),
+    let kind = FencedKind {
+        function: CELL_FUNCTION,
+        language: CELL_LANGUAGE,
+        arguments: &[],
     };
-    let walk = lexer::walk(source, start, first_line);
-    let (mut cells, mut problems) = (Vec::new(), Vec::new());
-    let mut problem = |line: u32, kind: CellProblemKind| {
-        problems.push(CellProblem {
+    let (found, wrong) = fenced_calls(source, &kind, seen);
+    let problems = wrong
+        .into_iter()
+        .map(|(line, problem)| CellProblem {
             file: file.to_string(),
             line,
-            kind,
-        });
-    };
-    for call in &walk.calls {
-        if source[call.name.clone()] != *CELL_FUNCTION || !call.complete {
-            continue;
-        }
-        let args = call
-            .args
-            .clone()
-            .map(|range| parse_args(&source[range]))
-            .unwrap_or_default();
-        let mut label = None;
-        let mut label_not_text = false;
-        for arg in args {
-            match (arg.name.as_deref(), arg.value) {
-                (Some("label"), Value::Text(text)) => label = Some(text.trim().to_string()),
-                (Some("label"), Value::Other(_)) => label_not_text = true,
-                (Some(name), _) => problem(
-                    call.line,
-                    CellProblemKind::UnknownArgument {
-                        argument: name.to_string(),
-                    },
-                ),
-                (None, Value::Text(argument) | Value::Other(argument)) => {
-                    problem(call.line, CellProblemKind::UnknownArgument { argument });
-                }
-            }
-        }
-        let code = match call.body.clone() {
-            Some(body) => raw_python(body.start, &source[body]),
-            None => Err(CellProblemKind::NoSource),
-        };
-        let (offset, code) = match code {
-            Ok(found) => found,
-            Err(kind) => {
-                problem(call.line, kind);
-                continue;
-            }
-        };
-        let label = match label.filter(|label| !label.is_empty()) {
-            Some(label) => label,
-            None if label_not_text => {
-                problem(call.line, CellProblemKind::LabelNotText);
-                continue;
-            }
-            None => {
-                problem(call.line, CellProblemKind::NoLabel);
-                continue;
-            }
-        };
-        if !seen.insert(label.clone()) {
-            problem(call.line, CellProblemKind::DuplicateLabel { label });
-            continue;
-        }
-        cells.push(PythonCell {
+            kind: cell_problem(problem),
+        })
+        .collect();
+    // The indent the cell's lines share is taken off its source.
+    let cells = found
+        .into_iter()
+        .map(|call| PythonCell {
             file: file.to_string(),
-            label,
+            label: call.label,
             line: call.line,
-            source_line: line_of(source, offset),
-            source: code,
-        });
-    }
+            source_line: line_of(source, call.offset),
+            source: dedent(&call.text),
+        })
+        .collect();
     (cells, problems)
 }
 
-/// The Python of a cell body `body`, which starts at byte `at` of the file:
-/// the content of the raw block of three or more backticks that opens it,
-/// whose language must be `python`, with the indent its lines share taken
-/// off, and the byte that content starts at.
-fn raw_python(at: usize, body: &str) -> Result<(usize, String), CellProblemKind> {
-    let leading = body.len() - body.trim_start().len();
-    let rest = &body[leading..];
-    let fence = rest.bytes().take_while(|&b| b == b'`').count();
-    if fence < 3 {
-        return Err(CellProblemKind::NoSource);
+fn cell_problem(problem: FencedProblem) -> CellProblemKind {
+    match problem {
+        FencedProblem::NoLabel => CellProblemKind::NoLabel,
+        FencedProblem::LabelNotText => CellProblemKind::LabelNotText,
+        FencedProblem::DuplicateLabel { label } => CellProblemKind::DuplicateLabel { label },
+        FencedProblem::NoSource => CellProblemKind::NoSource,
+        FencedProblem::WrongLanguage { language } => CellProblemKind::NotPython { language },
+        FencedProblem::UnknownArgument { argument } => {
+            CellProblemKind::UnknownArgument { argument }
+        }
     }
-    let after_fence = &rest[fence..];
-    let language_end = after_fence
-        .find(|c: char| c.is_whitespace() || c == '`')
-        .unwrap_or(after_fence.len());
-    let language = &after_fence[..language_end];
-    if language != CELL_LANGUAGE {
-        return Err(CellProblemKind::NotPython {
-            language: language.to_string(),
-        });
-    }
-    let after_language = &after_fence[language_end..];
-    let inline = after_language.trim_start_matches([' ', '\t']);
-    let skipped = after_language.len() - inline.len();
-    let newline = if inline.starts_with("\r\n") {
-        2
-    } else {
-        usize::from(inline.starts_with('\n'))
-    };
-    let code_start = language_end + skipped + newline;
-    let code = &after_fence[code_start..];
-    let closing = "`".repeat(fence);
-    let Some(end) = code.find(&closing) else {
-        return Err(CellProblemKind::NoSource);
-    };
-    // The closing fence's own indent is not code.
-    let code = code[..end].trim_end_matches([' ', '\t']);
-    let code = code
-        .strip_suffix('\n')
-        .map_or(code, |c| c.strip_suffix('\r').unwrap_or(c));
-    Ok((at + leading + fence + code_start, dedent(code)))
 }
 
 /// `code` with the leading whitespace all its non-blank lines share taken
@@ -245,10 +167,7 @@ pub fn label_unlabelled(
     line: Option<u32>,
     taken: &BTreeSet<String>,
 ) -> Option<LabelEdit> {
-    let (start, first_line) = match front_matter_end(source) {
-        FrontMatter::Closed { body, line, .. } => (body, line),
-        FrontMatter::None | FrontMatter::Unclosed => (0, 1),
-    };
+    let (start, first_line) = body_start(source);
     let walk = lexer::walk(source, start, first_line);
     let mut used = taken.clone();
     used.extend(cells_in("", source).0.into_iter().map(|cell| cell.label));
@@ -294,10 +213,4 @@ pub fn label_unlabelled(
         text.insert_str(*at, insertion);
     }
     Some(LabelEdit { text, labels })
-}
-
-/// The 1-based line byte `offset` of `text` is on.
-fn line_of(text: &str, offset: usize) -> u32 {
-    let before = text.get(..offset).unwrap_or(text);
-    u32::try_from(before.matches('\n').count() + 1).unwrap_or(u32::MAX)
 }
