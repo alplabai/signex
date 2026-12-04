@@ -5,7 +5,7 @@
 use iced::widget::text::Wrapping;
 use iced::widget::tooltip::Position;
 use iced::widget::{Column, container, mouse_area, row};
-use iced::{Alignment, Border, Color, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::chips::{self, ChipMetrics};
@@ -17,7 +17,7 @@ use super::super::section_header::{SectionHeader, section_header};
 use super::super::{PROPERTY_LABEL_COLUMN, PanelContext, PanelMsg};
 use super::PcbBoardMsg;
 use crate::styles::tokens::resolve;
-use crate::styles::{HAIRLINE, PillTone, Spacing, TypeScale, chip_style, pill, ti};
+use crate::styles::{PillTone, Spacing, TypeScale, chip_style, pill, ti};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -235,7 +235,7 @@ impl<'a> Form<'a> {
     /// A small count pill, as a section header or a grid card shows it.
     pub fn pill(&self, label: Localized, tone: PillTone) -> Element<'a, PanelMsg> {
         container(text(label).size(TS.caption).wrapping(Wrapping::None))
-            .padding([0.0, SP.s])
+            .padding(crate::kit::inset::horizontal(SP.s))
             .style(pill(self.tokens(), tone))
             .boxed()
     }
@@ -344,9 +344,9 @@ impl<'a> Form<'a> {
     ) -> Element<'a, PanelMsg> {
         let accent = self.accent();
         let link = button(text(label).size(TS.body).color(accent))
-            .padding(0)
+            .padding(iced::Padding::ZERO)
             .on_press(msg)
-            .style(|_: &Theme, _| button::Style::default());
+            .style(crate::kit::button::bare);
         self.tip(link.boxed(), tip)
     }
 
@@ -487,7 +487,7 @@ impl<'a> Form<'a> {
     ) -> Element<'a, PanelMsg> {
         let tokens = self.tokens();
         let btn = button(content)
-            .padding([0.0, SP.m])
+            .padding(crate::kit::inset::horizontal(SP.m))
             .height(ChipMetrics::from_text_size(TS.body).height)
             .on_press_maybe(msg);
         let btn = if link {
@@ -566,15 +566,11 @@ impl<'a> Form<'a> {
         let framed = container(body)
             .padding([SP.s, SP.m])
             .width(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                border: Border {
-                    width: HAIRLINE,
-                    color: edge,
-                    radius: crate::styles::RADIUS.into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            });
+            .style(crate::kit::surface::framed(
+                None,
+                edge,
+                crate::styles::RADIUS,
+            ));
         container(framed)
             .padding([SP.xs, SP.l])
             .width(Length::Fill)

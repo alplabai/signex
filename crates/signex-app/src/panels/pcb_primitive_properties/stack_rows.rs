@@ -5,7 +5,7 @@
 //! stored yet" group of the panel shell.
 
 use iced::widget::{Row, column, container, row};
-use iced::{Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Element, Length, Widget as _};
 use signex_i18n::{Localized, MessageId, UserText, ids};
 use signex_types::pcb_stack::StackMode;
 use signex_widgets::property_illustration::{FieldId, Illustration};
@@ -16,7 +16,7 @@ use super::rows::{Look, Section, labelled_text, mm_field, pair, with_tip};
 use super::{LayerSizeRow, PcbPrimitiveMsg, PrimitiveCommon, PrimitiveField, SP, TS};
 use crate::panels::{PanelMsg, form_look};
 use crate::styles::tokens::resolve;
-use crate::styles::{PillTone, Radii, pill_colors};
+use crate::styles::{PillTone, pill_colors};
 
 /// The three stack tiles. While `live` a press picks the mode for every
 /// selected item; otherwise they are inert with `tip` (set by a via type).
@@ -147,15 +147,7 @@ pub(super) fn warn_callout<'a>(
         container(line)
             .padding([SP.s, SP.m])
             .width(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(fill)),
-                text_color: Some(ink),
-                border: Border {
-                    radius: Radii::GRAPHITE.button.into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            }),
+            .style(crate::kit::surface::tinted(fill, ink)),
     )
     .padding(crate::kit::inset::vertical(SP.xs))
     .width(Length::Fill)
@@ -165,7 +157,7 @@ pub(super) fn warn_callout<'a>(
 /// A section's header pill: the neutral chip behind `words`.
 pub(super) fn pill<'a>(look: Look<'a>, words: Localized) -> Element<'a, PanelMsg> {
     container(text(words).size(TS.dense))
-        .padding([0.0, SP.s])
+        .padding(crate::kit::inset::horizontal(SP.s))
         .style(crate::styles::pill(look.tokens(), PillTone::Neutral))
         .boxed()
 }

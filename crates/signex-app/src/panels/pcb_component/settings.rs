@@ -4,7 +4,7 @@
 //! and Channel Offset rows. Each edit is one board undo step.
 
 use iced::widget::{Row, container, slider};
-use iced::{Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Element, Length, Widget as _};
 use signex_engine::pcb::component_edit::{ComponentSetting, TypedSetting};
 use signex_i18n::{MessageId, ids, t};
 use signex_types::pcb::ComponentType;
@@ -12,8 +12,8 @@ use signex_types::pcb::ComponentType;
 use super::general::{draft_input, draft_input_with};
 use super::rows::{self, Form};
 use super::{ComponentField, PcbComponentFacts, PcbComponentMsg, Shared};
-use crate::panels::{PanelMsg, form_look};
-use crate::styles::{HAIRLINE, Spacing};
+use crate::panels::PanelMsg;
+use crate::styles::Spacing;
 
 const SP: Spacing = Spacing::DEFAULT;
 
@@ -166,7 +166,7 @@ fn opacity_row<'a>(form: &Form<'a>, facts: &'a PcbComponentFacts) -> Option<Elem
     let bar = bar
         .step(OPACITY_STEP)
         .width(Length::FillPortion(3))
-        .style(move |theme: &Theme, _| opacity_slider(theme, editable));
+        .style(crate::kit::panel_faces::form_slider(editable));
     let stored = facts
         .settings
         .body_opacity
@@ -192,31 +192,6 @@ fn opacity_row<'a>(form: &Form<'a>, facts: &'a PcbComponentFacts) -> Option<Elem
         ids::PCB_COMPONENT_BODY_OPACITY,
         control,
     ))
-}
-
-/// The Graphite slider: an accent fill on the strong rule, a raised handle
-/// ringed in the accent; the faint ink while it cannot move.
-fn opacity_slider(theme: &Theme, editable: bool) -> slider::Style {
-    let l = form_look::FormLook::of(theme);
-    let lit = if editable { l.accent } else { l.ink4 };
-    slider::Style {
-        rail: slider::Rail {
-            backgrounds: (Background::Color(lit), Background::Color(l.line_strong)),
-            width: SP.s,
-            border: Border {
-                radius: SP.xs.into(),
-                ..Border::default()
-            },
-        },
-        handle: slider::Handle {
-            shape: slider::HandleShape::Circle {
-                radius: SP.s + SP.xs,
-            },
-            background: Background::Color(l.raised),
-            border_width: HAIRLINE,
-            border_color: lit,
-        },
-    }
 }
 
 /// The Lock row: Primitives and Strings, each a checkbox with its tooltip.

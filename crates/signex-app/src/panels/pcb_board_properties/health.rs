@@ -5,8 +5,8 @@
 //! project's schematic check.
 
 use iced::widget::text::Wrapping;
-use iced::widget::{Column, Space, row, svg};
-use iced::{Alignment, Color, Element, Length, Theme, Widget as _};
+use iced::widget::{Column, Space, row};
+use iced::{Alignment, Color, Element, Length, Widget as _};
 use signex_i18n::{Localized, ids, t};
 use signex_widgets::text;
 
@@ -143,13 +143,7 @@ fn title_line<'a>(
         Status::Findings => (GLYPH_WARN, ti(tokens.error)),
         Status::NotRun => (GLYPH_IDLE, form.faint()),
     };
-    let icon = svg(crate::icons::static_glyph(glyph))
-        .width(TS.body)
-        .height(TS.body)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        });
+    let icon = crate::kit::panel_faces::svg_ink(crate::icons::static_glyph(glyph), TS.body, ink);
     let semibold = iced::Font {
         weight: iced::font::Weight::Semibold,
         ..crate::fonts::iced_font_for_family(crate::fonts::DEFAULT_UI_FONT)

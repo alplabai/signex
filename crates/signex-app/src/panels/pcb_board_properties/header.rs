@@ -4,7 +4,7 @@
 
 use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{Row, container, row, svg};
-use iced::{Alignment, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{Localized, UserText, ids, t};
 use signex_widgets::{button, text, text_input};
 
@@ -108,10 +108,7 @@ fn filter_button<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Element<'a, Pa
         .width(TS.body)
         .height(TS.body);
     let glyph = if on < total {
-        glyph.style(move |_: &Theme, _| svg::Style {
-            color: Some(accent),
-            ..Default::default()
-        })
+        crate::kit::panel_faces::tint(glyph, accent)
     } else {
         glyph
     };

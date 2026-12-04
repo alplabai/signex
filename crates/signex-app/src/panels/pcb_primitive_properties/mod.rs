@@ -42,8 +42,8 @@ mod zone;
 
 use std::path::PathBuf;
 
-use iced::widget::{Space, column, container, row, svg};
-use iced::{Element, Length, Padding, Theme, Widget as _};
+use iced::widget::{Space, column, container, row};
+use iced::{Element, Length, Padding, Widget as _};
 use signex_engine::pcb::draw::ArcMode;
 use signex_engine::pcb::primitive_edit::DimensionStyleEdit;
 use signex_i18n::{Localized, MessageId, ids, t};
@@ -74,7 +74,7 @@ pub use zone::PourMsg;
 pub(crate) use zone::unfilled_reason;
 
 use super::{PanelContext, PanelMsg, form_look};
-use crate::styles::{PillTone, Radii, Spacing, TypeScale, pill_colors, tokens::resolve};
+use crate::styles::{PillTone, Spacing, TypeScale, pill_colors, tokens::resolve};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -424,7 +424,7 @@ fn pill<'a>(look: rows::Look<'a>, label: Localized, tone: PillTone) -> Element<'
             .size(TS.caption)
             .wrapping(iced::widget::text::Wrapping::None),
     )
-    .padding([0.0, SP.s + SP.xs])
+    .padding(crate::kit::inset::horizontal(SP.s + SP.xs))
     .style(crate::styles::pill(look.tokens(), tone))
     .boxed()
 }
@@ -465,13 +465,7 @@ fn lock_icon<'a>(look: rows::Look<'a>, facts: &'a PcbPrimitiveFacts) -> Element<
     } else {
         crate::icons::icon_chrome_lock(theme)
     };
-    let icon = svg(handle)
-        .width(Length::Fixed(TS.label))
-        .height(Length::Fixed(TS.label))
-        .style(move |_: &Theme, _| iced::widget::svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        });
+    let icon = crate::kit::panel_faces::svg_ink(handle, TS.label, ink);
     // Locked is the toggle's on state; a hover over it unlocked is neutral.
     let (on_fill, hover) = (
         r.selected,
@@ -483,23 +477,9 @@ fn lock_icon<'a>(look: rows::Look<'a>, facts: &'a PcbPrimitiveFacts) -> Element<
             locked: !is_locked,
         })
     });
-    let icon_button =
-        button(icon)
-            .padding(SP.xs)
-            .on_press_maybe(press)
-            .style(move |_: &Theme, status| iced::widget::button::Style {
-                background: if is_locked {
-                    Some(iced::Background::Color(on_fill))
-                } else {
-                    matches!(status, iced::widget::button::Status::Hovered)
-                        .then_some(iced::Background::Color(hover))
-                },
-                border: iced::Border {
-                    radius: Radii::GRAPHITE.control.into(),
-                    ..iced::Border::default()
-                },
-                ..iced::widget::button::Style::default()
-            });
+    let icon_button = button(icon).padding(SP.xs).on_press_maybe(press).style(
+        crate::kit::panel_faces::lock_toggle(is_locked, on_fill, hover),
+    );
     tip_text(look, icon_button.boxed(), tip)
 }
 
@@ -522,30 +502,23 @@ fn tip_text<'a>(
 /// The search field: a magnifier and the text, in one field frame.
 fn search<'a>(look: rows::Look<'a>, common: &'a PrimitiveCommon) -> Element<'a, PanelMsg> {
     let faint = resolve(look.tokens()).ink4;
-    let icon = svg(crate::icons::icon_chrome_search(look.ctx.theme_id))
-        .width(Length::Fixed(TS.body))
-        .height(Length::Fixed(TS.body))
-        .style(move |_: &Theme, _| iced::widget::svg::Style {
-            color: Some(faint),
-            ..Default::default()
-        });
+    let icon = crate::kit::panel_faces::svg_ink(
+        crate::icons::icon_chrome_search(look.ctx.theme_id),
+        TS.body,
+        faint,
+    );
     let input = text_input(look.t(ids::PCB_PRIM_SEARCH), &common.search)
         .on_input(|text| PanelMsg::PcbPrimitive(PcbPrimitiveMsg::SearchTyped(text)))
         .size(TS.body)
         .padding([SP.xs, SP.xs])
-        .style(|theme: &Theme, status| {
-            let mut style = form_look::text_input_style(theme, status);
-            style.background = iced::Background::Color(iced::Color::TRANSPARENT);
-            style.border = iced::Border::default();
-            style
-        })
+        .style(crate::kit::panel_faces::bare_input)
         .width(Length::Fill);
     let field = container(
         row![icon, input]
             .spacing(SP.xs)
             .align_y(iced::Alignment::Center),
     )
-    .padding([0.0, SP.s])
+    .padding(crate::kit::inset::horizontal(SP.s))
     .width(Length::Fill)
     .style(crate::styles::field(look.tokens(), false));
     container(field)
@@ -575,13 +548,7 @@ fn callout<'a>(
     } else {
         crate::icons::icon_chrome_info(theme)
     };
-    let icon = svg(handle)
-        .width(Length::Fixed(TS.body))
-        .height(Length::Fixed(TS.body))
-        .style(move |_: &Theme, _| iced::widget::svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        });
+    let icon = crate::kit::panel_faces::svg_ink(handle, TS.body, ink);
     let mut line = row![
         icon,
         text(message)
@@ -597,14 +564,7 @@ fn callout<'a>(
     let band = container(line)
         .padding([SP.s, SP.m])
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(iced::Background::Color(fill)),
-            border: iced::Border {
-                radius: Radii::GRAPHITE.button.into(),
-                ..iced::Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(crate::kit::surface::soft(fill));
     container(band)
         .padding([SP.xs, SP.l])
         .width(Length::Fill)
