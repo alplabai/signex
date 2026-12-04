@@ -256,7 +256,7 @@ case_one launch_macro_in_adapter 0 "$APP/io_ports/native.rs" 'fn f() { vec![rfd:
 # `ast-grep-ignore: <id>, ..` naming no io- rule passes.
 # said <case> <text>: the case's output names <text>.
 said() {
-  if ! grep -qF "$2" "$TMP/$1.out"; then
+  if ! grep -qF -- "$2" "$TMP/$1.out"; then
     echo "FAIL  $1 — output does not say: $2"
     failures=$((failures + 1))
   fi
@@ -1228,66 +1228,42 @@ calls "$t" ""
 expect call_left_notice 0 "$t" --no-growth HEAD
 said call_left_notice 'src/lib.rs::heading'
 
-# ---- --no-growth without base facts (PR CI lints the head only): the base
-# run counts direct IO, the helper cap is the base's baseline line, and an
-# added helper line pairs with a removed line of the same text. Each case the
-# base facts covered, again without them:
-# an edited helper call line fails,
-t="$(shared_tree no_base_facts_helper_line_edited_fails)"
+# ---- --no-growth needs the base's facts: without them it stops (exit 2),
+# never matching the base's calls by text instead.
+t="$(shared_tree no_base_facts_exits_2)"
 put "$t" "$LIB" "${SHARED/resolve(1)/resolve(2)}"
-NO_BASE_FACTS=1 expect no_base_facts_helper_line_edited_fails 1 "$t" --no-growth HEAD
-said no_base_facts_helper_line_edited_fails 'src/lib.rs:3  helper'
-said no_base_facts_helper_line_edited_fails 'no lint facts for HEAD'
-# a helper line moved unchanged passes,
-t="$(tree no_base_facts_helper_line_moved_passes)"
-put "$t" "$LIB" 'pub fn resolve(p: u32) { std::fs::read("a"); }
-fn heading() {
-    resolve(1);
-}'
-calls "$t" "$LIB 3 3 5 $LIB 1 resolve"
+NO_BASE_FACTS=1 expect no_base_facts_exits_2 2 "$t" --no-growth HEAD
+said no_base_facts_exits_2 '--no-growth needs IO_CENSUS_BASE_FACTS'
+# Why: a line of the same text can be a non-IO call in the base and an IO
+# call in the head (another `use` in scope). Swapped for an IO call the change
+# removes, the totals stay equal; with the base's facts the added line is no
+# move (the removed one held no hit), so it fails.
+t="$(tree same_text_swap_into_io_fails)"
+put "$t" "$LIB" 'mod theme { pub fn resolve(x: u32) -> u32 { x } }
+mod confine { pub fn resolve(x: u32) { std::fs::read("a"); } }
+mod a { use crate::theme::resolve; fn w() {
+    resolve(0);
+} }
+mod b { use crate::confine::resolve; fn v() {
+} }
+fn x() { confine::resolve(9); }'
+calls "$t" "$LIB 4 4 5 $LIB 1 resolve
+$LIB 8 8 10 $LIB 2 resolve"
 commit_base "$t"
-put "$t" "$LIB" 'pub fn resolve(p: u32) { std::fs::read("a"); }
-fn heading() {
-}
-fn new_caller() {
-    resolve(1);
-}'
-calls "$t" "$LIB 5 5 5 $LIB 1 resolve"
-NO_BASE_FACTS=1 expect no_base_facts_helper_line_moved_passes 0 "$t" --no-growth HEAD
-# a new helper call fails (growth and an added IO line),
-t="$(shared_tree no_base_facts_new_helper_call_fails)"
-put "$t" "$LIB" "$SHARED
-fn footer() { resolve(3); }"
-calls "$t" "$LIB 3 3 16 $LIB 2 resolve
-$LIB 4 4 15 $LIB 2 resolve"
-NO_BASE_FACTS=1 expect no_base_facts_new_helper_call_fails 1 "$t" --no-growth HEAD
-said no_base_facts_new_helper_call_fails 'demo helper (listed 1, found 2)'
-# a line turned into IO without being edited (its callee gained IO) fails on
-# the total,
-t="$(tree no_base_facts_line_turned_into_io_fails)"
-put "$t" "$LIB" 'pub fn load() {}
-fn user() { load(); }'
-commit_base "$t"
-put "$t" "$LIB" 'pub fn load() { std::fs::read("a"); }
-fn user() { load(); }'
-calls "$t" "$LIB 2 2 13 $LIB 1 load"
-NO_BASE_FACTS=1 expect no_base_facts_line_turned_into_io_fails 1 "$t" --no-growth HEAD
-said no_base_facts_line_turned_into_io_fails 'demo helper'
-# and a deleted IO call passes (a total that falls is a notice).
-t="$(tree no_base_facts_deleted_call_passes)"
-put "$t" "$LIB" 'pub fn load() { std::fs::read("a"); }
-fn user() { load(); }'
-calls "$t" "$LIB 2 2 13 $LIB 1 load"
-commit_base "$t"
-put "$t" "$LIB" 'pub fn load() { std::fs::read("a"); }
-fn user() {}'
-calls "$t" ""
-NO_BASE_FACTS=1 expect no_base_facts_deleted_call_passes 0 "$t" --no-growth HEAD
-# The one case that needs the base's facts (io-census.md, "Rules"): a call
-# line that stays as it is but resolves to an IO function after another line
-# changed (here a `use`), inside slack a shrink left in the helper total. No
-# added line holds it, and without base facts the cap is the baseline line,
-# so it passes; with base facts the cap is the base's count and it fails.
+put "$t" "$LIB" 'mod theme { pub fn resolve(x: u32) -> u32 { x } }
+mod confine { pub fn resolve(x: u32) { std::fs::read("a"); } }
+mod a { use crate::theme::resolve; fn w() {
+} }
+mod b { use crate::confine::resolve; fn v() {
+    resolve(0);
+} }
+fn x() {}'
+calls "$t" "$LIB 6 6 5 $LIB 2 resolve"
+expect same_text_swap_into_io_fails 1 "$t" --no-growth HEAD
+said same_text_swap_into_io_fails 'src/lib.rs:6  helper'
+# With the base's facts the cap is the base's own count: a call line that
+# stays as it is but resolves to an IO function after a `use` changed does
+# not spend slack a shrink left in the helper total.
 t="$(tree resolution_change_into_slack)"
 put "$t" "$LIB" 'mod theme { pub fn resolve(x: u32) -> u32 { x } }
 mod confine { pub fn resolve(x: u32) { std::fs::read("a"); } }
@@ -1317,14 +1293,13 @@ calls "$t" "$LIB 4 4 10 $LIB 2 resolve
 $LIB 5 5 10 $LIB 2 resolve"
 expect resolution_change_into_slack_with_base_facts_fails 1 "$t" --no-growth HEAD
 said resolution_change_into_slack_with_base_facts_fails 'demo helper (1 on HEAD, 2 now)'
-NO_BASE_FACTS=1 expect resolution_change_into_slack_without_base_facts_is_a_known_limit 0 "$t" --no-growth HEAD
 # Linux-only facts pass --no-growth when IO_CENSUS_REQUIRED_RUNS names the
 # Linux runs (PR CI), and fail without it.
 t="$(repo required_runs_linux_only)"
 facts_of "$t" /dev/null "$TMP/required_runs.jsonl"
 grep -vE '"os":"(macos|windows)"' "$TMP/required_runs.jsonl" > "$TMP/required_runs_linux.jsonl"
 status=0
-(cd "$t" && IO_CENSUS_ROOT="$t" IO_CENSUS_FACTS="$TMP/required_runs_linux.jsonl" \
+(cd "$t" && IO_CENSUS_ROOT="$t" IO_CENSUS_FACTS="$TMP/required_runs_linux.jsonl" IO_CENSUS_BASE_FACTS="$TMP/required_runs_linux.jsonl" \
   IO_CENSUS_REQUIRED_RUNS="linux/workspace linux/cell-worker" bash "$GATE" --no-growth HEAD) > "$TMP/required_runs.out" 2>&1 || status=$?
 if [[ $status -ne 0 ]]; then
   echo "FAIL  required_runs_linux_only — expected exit 0, gate exit $status"; sed 's/^/      /' "$TMP/required_runs.out"; failures=$((failures + 1))
