@@ -44,6 +44,25 @@ impl Signex {
         )
     }
 
+    /// The spec of the card of a dialog drawn in the main window at a fixed
+    /// design size: `design.0` capped to the window, `design.1` as designed,
+    /// and a body that pads and scrolls itself (`own_scroll`). It is placed by
+    /// `wrap_centred_dialog` or `wrap_dialog`, as before, so its position is
+    /// unchanged. Its keys are not registered: Esc and Enter stay with the
+    /// Esc ladder and the dialog's own claims.
+    pub(in crate::app::view) fn kit_sized_spec<'a>(
+        &self,
+        id: &'static str,
+        title: Label<'a>,
+        close: Message,
+        design: (f32, f32),
+    ) -> ModalSpec<'a, Message> {
+        let width = super::widgets::modal_card_width(self.ui_state.window_size, design.0);
+        ModalSpec::new(id, title, ModalSize::Medium, close)
+            .sized(width, Some(design.1))
+            .own_scroll()
+    }
+
     /// The keys of `modal`'s spec while its card paints in the main window:
     /// Esc is `close`; Enter does nothing (swallowed, never the keymap's).
     pub(crate) fn kit_dialog_keys(
