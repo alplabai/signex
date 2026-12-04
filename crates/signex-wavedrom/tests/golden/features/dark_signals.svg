@@ -101,6 +101,9 @@
 <path d="M-7,22 C -2,22 -2,-2 3,-2" fill="none" stroke="#e8e8e8" stroke-width="1" stroke-linecap="round"/>
 <path d="M-3,22 C 2,22 2,-2 7,-2" fill="none" stroke="#e8e8e8" stroke-width="1" stroke-linecap="round"/>
 </g>
+<clipPath id="wd-waves">
+<rect x="0" y="-66.5" width="280" height="156"/>
+</clipPath>
 </defs>
 <g transform="translate(60.5,66.5)">
 <g>
@@ -182,12 +185,14 @@
 <use xlink:href="#wd-000" transform="translate(220,0)"/>
 </g>
 </g>
+<g clip-path="url(#wd-waves)">
 <g>
 <g transform="translate(0,5)">
 <use xlink:href="#wd-gap" transform="translate(140,0)"/>
 </g>
 <g transform="translate(0,35)">
 <use xlink:href="#wd-gap" transform="translate(220,0)"/>
+</g>
 </g>
 </g>
 </g>

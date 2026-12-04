@@ -1,0 +1,9 @@
+// Colour classes resolve through the theme; `fill` takes a hex colour.
+{signal: [{name: "clk", wave: "p......."}],
+ head: {text: ["tspan",
+   ["tspan", {class: "error"}, "error "],
+   ["tspan", {class: "warning"}, "warning "],
+   ["tspan", {class: "info"}, "info "],
+   ["tspan", {class: "success"}, "success "],
+   ["tspan", {fill: "#8a2be2"}, "fill"],
+ ]}}

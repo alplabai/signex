@@ -1,0 +1,6 @@
+// `rotate` turns a name about its centre (narrow fields).
+{reg: [
+  {name: 'ENABLE', bits: 1, rotate: -90},
+  {name: 'READY', bits: 1, rotate: -45},
+  {name: 'data', bits: 6},
+], config: {vspace: 120}}

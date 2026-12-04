@@ -1,0 +1,6 @@
+// 32 bits over four lanes; `data` crosses two lane borders.
+{reg: [
+  {name: 'op', bits: 6, type: 2},
+  {name: 'data', bits: 20},
+  {name: 'flags', bits: 6, type: 5},
+], config: {lanes: 4}}

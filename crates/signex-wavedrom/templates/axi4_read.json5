@@ -1,0 +1,19 @@
+{
+  "signal": [
+    {"name": "ACLK", "wave": "p........."},
+    ["AR",
+      {"name": "ARVALID", "wave": "0.1.0....."},
+      {"name": "ARREADY", "wave": "0..10....."},
+      {"name": "ARADDR", "wave": "x.3.x.....", "data": ["A"]},
+      {"name": "ARLEN", "wave": "x.=.x.....", "data": ["1"]}
+    ],
+    ["R",
+      {"name": "RVALID", "wave": "0....1..0."},
+      {"name": "RREADY", "wave": "1.....01.."},
+      {"name": "RDATA", "wave": "x....45.x.", "data": ["D0", "D1"]},
+      {"name": "RLAST", "wave": "0.....1.0."}
+    ]
+  ],
+  "head": {"text": "AXI4 read burst of two beats"},
+  "foot": {"text": "A transfer happens on the rising ACLK edge where VALID and READY are both high"}
+}

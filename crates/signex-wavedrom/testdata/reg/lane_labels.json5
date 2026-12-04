@@ -1,0 +1,7 @@
+// Lane labels: left counts from 4 (index + 4), right names each lane; the
+// empty right label falls back to the lane index.
+{reg: [
+  {name: 'w0', bits: 8},
+  {name: 'w1', bits: 8, type: 3},
+  {name: 'w2', bits: 8},
+], config: {lanes: 3, label: {left: 4, right: ['byte 0', '', 'byte 2']}}}

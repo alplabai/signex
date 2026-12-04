@@ -29,6 +29,7 @@ use uuid::Uuid;
 use super::BoardToolSession;
 use super::route::{next_leg_style, start_on_copper};
 use super::route_end::{joined_line, leg_end, router_line, with_end_via_unless_stopped};
+use super::route_loops::route_commands;
 use crate::app::Signex;
 use crate::app::pcb_tools::BoardPlaceTool;
 use crate::app::state::pcb_edit::CheckedStep;
@@ -344,7 +345,17 @@ impl Signex {
             return Ok(());
         };
         let path = session.path.clone();
-        let mut commands = router.draft.commands();
+        // The old run the route duplicates goes in the same step (#3498),
+        // under the switches as they are now.
+        let nets: Vec<u32> = match &router.bus {
+            Some(bus) => bus.members.iter().map(|m| m.net).collect(),
+            None => router.draft.tracks.iter().take(1).map(|t| t.net).collect(),
+        };
+        let loops = self.landing_loop_removal(session.tool);
+        let (mut commands, removed) = match self.document_state.pcb_board(&path) {
+            Some(board) => route_commands(board, &router.draft, &nets, loops),
+            None => (router.draft.commands(), Vec::new()),
+        };
         if !router.joined.is_empty() {
             // The pads of no net it ends on join its net in the same step.
             let board = self.document_state.pcb_board(&path);
@@ -361,6 +372,7 @@ impl Signex {
         };
         self.execute_board_commands(&path, commands, Some(step))
             .map_err(|error| error.to_string())?;
+        self.say_loops_removed(&path, removed.len());
         self.refresh_pcb_highlight();
         Ok(())
     }

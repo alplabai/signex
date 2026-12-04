@@ -1,0 +1,7 @@
+// Bold and italic runs, alone and nested; the inner run inherits.
+{signal: [{name: "clk", wave: "p......."}],
+ head: {text: ["tspan", "plain ",
+   ["tspan", {"font-weight": "bold"}, "bold "],
+   ["tspan", {"font-style": "italic"}, "italic ",
+     ["tspan", {"font-weight": "bold"}, "both"]],
+ ]}}

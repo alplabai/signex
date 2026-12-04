@@ -67,6 +67,79 @@ expect hit_before_inline_test_module_is_counted fail "$t"
 put "$t" scripts/raw-scrollable-baseline.txt 'raw_scrollable=1'
 expect only_the_hit_before_the_module_is_counted pass "$t"
 
+# An early `#[cfg(test)] mod x_tests;` covers only that line (#3529).
+t="$(new_tree hit_after_early_test_mod_decl)"
+put "$t" $PANELS/x.rs '#[cfg(test)]
+mod x_tests;
+
+fn v() { scrollable(body) }'
+expect hit_after_early_test_mod_decl fail "$t"
+
+# A `#[cfg(test)]` function covers its own body, braces counted, not the rest.
+t="$(new_tree hit_after_test_fn)"
+put "$t" $PANELS/x.rs '#[cfg(test)]
+#[allow(dead_code)]
+fn probe(
+    b: u8,
+) {
+    if true { scrollable(b) }
+}
+fn v() { scrollable(body) }'
+expect hit_after_test_fn fail "$t"
+put "$t" scripts/raw-scrollable-baseline.txt 'raw_scrollable=1'
+expect only_the_hit_after_the_test_fn_is_counted pass "$t"
+
+# A `#[cfg(test)]` on a field covers that field, not the struct's `}` or the
+# item after it (#3529 review; as in components_panel/table/cache.rs).
+t="$(new_tree hit_after_test_field)"
+put "$t" $PANELS/x.rs 'struct S {
+    #[cfg(test)]
+    a: u8,
+}
+fn v() { scrollable(b) }'
+expect hit_after_test_field fail "$t"
+
+t="$(new_tree hit_after_test_last_field)"
+put "$t" $PANELS/x.rs 'struct S {
+    b: u8,
+    #[cfg(test)]
+    a: u8
+}
+fn v() { scrollable(b) }'
+expect hit_after_test_last_field fail "$t"
+
+t="$(new_tree hit_after_test_variant)"
+put "$t" $PANELS/x.rs 'enum E {
+    #[cfg(test)]
+    Probe { x: u8 },
+}
+fn v() { scrollable(b) }'
+expect hit_after_test_variant fail "$t"
+
+t="$(new_tree hit_after_test_use)"
+put "$t" $PANELS/x.rs '#[cfg(test)] use crate::probe;
+fn v() { scrollable(body) }'
+expect hit_after_test_use fail "$t"
+
+t="$(new_tree function_alias)"
+put "$t" $PANELS/x.rs 'use iced::widget::scrollable as sc;
+fn v() { sc(body) }'
+expect function_alias fail "$t"
+
+t="$(new_tree grouped_alias)"
+put "$t" $PANELS/x.rs 'use iced::widget::{column, scrollable as sc, text};
+fn v() { sc(body) }'
+expect grouped_alias fail "$t"
+
+t="$(new_tree type_alias)"
+put "$t" $PANELS/x.rs 'use iced::widget::Scrollable as Sc;
+fn v() { Sc::new(body) }'
+expect type_alias fail "$t"
+
+t="$(new_tree with_direction)"
+put "$t" $PANELS/x.rs 'fn v() { Scrollable::with_direction(body, dir) }'
+expect with_direction fail "$t"
+
 # --- negative controls: the gate must leave these alone ------------------
 
 t="$(new_tree kit_pane_scroll)"
@@ -88,6 +161,19 @@ mod tests {
     fn probe() { scrollable(body) }
 }'
 expect inline_test_module_is_exempt pass "$t"
+
+t="$(new_tree test_fn_body_is_exempt)"
+put "$t" $PANELS/x.rs '#[cfg(test)]
+fn probe() {
+    scrollable(body)
+}
+fn v() {}'
+expect test_fn_body_is_exempt pass "$t"
+
+t="$(new_tree alias_only_counts_its_calls)"
+put "$t" $PANELS/x.rs 'use iced::widget::scrollable as sc;
+fn v() { scan(body); misc(body); next.sc(body) }'
+expect alias_only_counts_its_calls pass "$t"
 
 t="$(new_tree test_files_are_exempt)"
 put "$t" $PANELS/x_tests.rs 'fn p() { scrollable(b) }'

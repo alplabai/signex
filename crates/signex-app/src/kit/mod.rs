@@ -111,9 +111,9 @@ pub use segmented::{Segment, segmented};
 pub use stat_tile::{Compact, Tone, compact_height, compact_tile, stat_tile, stat_tile_sized};
 pub use svg_glyph::svg_glyph;
 pub use table::{
-    ChevronSpec, HeaderStyle, RowFace, RowHeight, RowRules, TableCell, TableColumn, TableEmpty,
-    TableHeader, TableRow, TableSpec, row_chevron, row_chevron_with, table, table_header_band,
-    table_rule, table_with,
+    ChevronSpec, HeaderLook, HeaderStyle, RowFace, RowHeight, RowRules, TableCell, TableColumn,
+    TableEmpty, TableHeader, TableRow, TableSpec, row_chevron, row_chevron_with, table,
+    table_header_band, table_header_band_in, table_rule, table_with,
 };
 pub use table_header::{table_header, table_header_flush, table_header_sized};
 pub use tile_grid::{Tile, cell_grid, tile_grid};

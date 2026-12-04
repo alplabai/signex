@@ -233,6 +233,10 @@ impl Signex {
         let reserved =
             super::reserved_variables::sheet_lines(&path, &sheet.variables, &self.ui_state.i18n);
         super::reserved_variables::report(reserved);
+        // Rows kept under a net number no label names load as they are (#3529).
+        let unnamed =
+            super::unnamed_net_parameters::sheet_lines(&path, &sheet, &self.ui_state.i18n);
+        super::reserved_variables::report(unnamed);
         // A read-only sheet cannot be saved, so a repair to it stays a report.
         let repaired = super::sheet_repairs::log_sheet_repairs(&path, &sheet.take_load_repairs())
             && !sheet.is_read_only();

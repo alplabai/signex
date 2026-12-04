@@ -1,0 +1,8 @@
+{
+  "signal": [
+    {"name": "CAN", "wave": "10=...0..=.=...=..101....", "data": ["0x123", "0010", "0x48 0x49", "CRC-15"]},
+    {"name": "field", "wave": "x34...5556.7...8..2329..x", "data": ["SOF", "identifier", "RTR", "IDE", "r0", "DLC", "data", "CRC", "DEL", "ACK", "DEL", "EOF"]}
+  ],
+  "head": {"text": "CAN classical base frame (11-bit identifier, two data bytes)"},
+  "foot": {"text": "0 is dominant, 1 recessive; field widths are not to scale"}
+}

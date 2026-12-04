@@ -1,0 +1,9 @@
+{
+  "signal": [
+    {"name": "SCK", "wave": "n................."},
+    {"name": "WS", "wave": "10.......1.......0"},
+    {"name": "SD", "wave": "x433.....355.....5", "data": ["LSB", "MSB", "left sample", "LSB", "MSB", "right sample", "LSB"]}
+  ],
+  "head": {"text": "I2S stereo, MSB one SCK after WS"},
+  "foot": {"text": "WS low is the left channel; SD changes on the falling SCK edge"}
+}

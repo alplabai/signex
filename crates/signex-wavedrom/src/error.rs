@@ -101,6 +101,7 @@ pub enum ValueType {
     String,
     Number,
     Bool,
+    Integer,
     Text,
     ObjectOrArray,
     StringOrObject,
@@ -114,6 +115,7 @@ impl fmt::Display for ValueType {
             ValueType::String => "a string",
             ValueType::Number => "a number",
             ValueType::Bool => "true or false",
+            ValueType::Integer => "a whole number",
             ValueType::Text => "a string or a number",
             ValueType::ObjectOrArray => "an object or an array",
             ValueType::StringOrObject => "a string or an object",
@@ -130,6 +132,22 @@ pub enum Limit {
     BricksPerLane,
     Bricks,
     Edges,
+    RegBits,
+    RegLanes,
+    RegLabels,
+    RegLegend,
+    RegTextBytes,
+    RegAttrRows,
+    /// Characters of one `over` or `under` string.
+    BarChars,
+    /// Bars all `over` and `under` strings start.
+    Bars,
+    /// Marks the root `gaps` string draws.
+    GapMarks,
+    /// Commands and numbers in one piece-wise path.
+    PathNumbersPerLane,
+    /// Commands and numbers in all piece-wise paths.
+    PathNumbers,
 }
 
 impl fmt::Display for Limit {
@@ -141,6 +159,17 @@ impl fmt::Display for Limit {
             Limit::BricksPerLane => "half cycles in one lane",
             Limit::Bricks => "half cycles in the diagram",
             Limit::Edges => "edges",
+            Limit::RegBits => "register bits",
+            Limit::RegLanes => "register lanes",
+            Limit::RegLabels => "register labels",
+            Limit::RegLegend => "legend entries",
+            Limit::RegTextBytes => "bytes of register label text",
+            Limit::RegAttrRows => "attribute rows in one field",
+            Limit::BarChars => "characters in one over or under bar string",
+            Limit::Bars => "over and under bars",
+            Limit::GapMarks => "gap marks",
+            Limit::PathNumbersPerLane => "commands and numbers in one piece-wise path",
+            Limit::PathNumbers => "commands and numbers in all piece-wise paths",
         })
     }
 }
@@ -204,6 +233,13 @@ pub enum ErrorKind {
         needed: usize,
         available: usize,
     },
+    /// Rich text (`tspan` arrays) nested deeper than the cap.
+    RichTextTooDeep {
+        limit: usize,
+    },
+    /// The `d` of a piece-wise wave is not SVG path data: it must start
+    /// with a command and hold only path commands and finite numbers.
+    InvalidPath,
 }
 
 impl fmt::Display for ErrorKind {
@@ -224,7 +260,7 @@ impl fmt::Display for ErrorKind {
             ErrorKind::TooDeep { limit } => write!(f, "nested deeper than {limit} levels"),
             ErrorKind::TooLarge { what, limit } => write!(f, "more than {limit} {what}"),
             ErrorKind::RootNotObject => f.write_str("the diagram must be an object {…}"),
-            ErrorKind::NoDiagram => f.write_str("the diagram has no \"signal\" list"),
+            ErrorKind::NoDiagram => f.write_str("the diagram has no \"signal\" or \"reg\" list"),
             ErrorKind::UnsupportedDiagram { kind } => {
                 write!(f, "{kind:?} diagrams are not supported")
             }
@@ -249,6 +285,10 @@ impl fmt::Display for ErrorKind {
                 f,
                 "the edges need {needed} nodes but only {available} node letters are free"
             ),
+            ErrorKind::RichTextTooDeep { limit } => {
+                write!(f, "rich text is nested deeper than {limit} levels")
+            }
+            ErrorKind::InvalidPath => f.write_str("the piece-wise path \"d\" cannot be read"),
         }
     }
 }
@@ -275,6 +315,20 @@ pub enum WarningKind {
     SkinIgnored(String),
     /// A part of WaveJSON this version reads but does not draw yet.
     UnsupportedFeature(String),
+    /// A rich-text element other than `tspan`, or a value out of place in
+    /// one; it is left out with its text.
+    UnsupportedMarkup(String),
+    /// A rich-text attribute, or an attribute value, that is not allowed; it
+    /// is left out.
+    DroppedAttribute(String),
+    /// A `class` word rich text does not know; it is left out.
+    UnknownTextClass(String),
+    /// A word of the root `gaps` string that names no mark; nothing is
+    /// drawn for it.
+    UnknownGapMark(String),
+    /// More distinct unknown `gaps` words than are warned about one by one;
+    /// the number of the rest.
+    MoreUnknownGapMarks(usize),
 }
 
 impl fmt::Display for WarningKind {
@@ -286,6 +340,15 @@ impl fmt::Display for WarningKind {
             WarningKind::DuplicateKey(key) => write!(f, "{key:?} is given twice"),
             WarningKind::SkinIgnored(skin) => write!(f, "the skin {skin:?} is ignored"),
             WarningKind::UnsupportedFeature(what) => write!(f, "{what} is not drawn yet"),
+            WarningKind::UnsupportedMarkup(what) => write!(f, "{what} is not drawn in rich text"),
+            WarningKind::DroppedAttribute(name) => {
+                write!(f, "the rich-text attribute {name:?} is not allowed here")
+            }
+            WarningKind::UnknownTextClass(class) => write!(f, "unknown text class {class:?}"),
+            WarningKind::UnknownGapMark(mark) => write!(f, "unknown gap mark {mark:?}"),
+            WarningKind::MoreUnknownGapMarks(count) => {
+                write!(f, "{count} more unknown gap marks")
+            }
         }
     }
 }

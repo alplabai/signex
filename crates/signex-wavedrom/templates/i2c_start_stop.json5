@@ -1,0 +1,9 @@
+{
+  "signal": [
+    {"name": "SCL", "wave": "1.n.........1.", "phase": 0.25},
+    {"name": "SDA", "wave": "10========0.1.", "data": ["A6", "A5", "A4", "A3", "A2", "A1", "A0", "W"]},
+    {"name": "frame", "wave": "x34.......5x3x", "data": ["START", "address + W", "ACK", "STOP"]}
+  ],
+  "head": {"text": "I2C START, address byte, ACK, STOP"},
+  "foot": {"text": "SDA changes while SCL is low; START and STOP change it while SCL is high"}
+}

@@ -7,10 +7,11 @@
 use std::collections::BTreeMap;
 
 use super::Ids;
-use super::label::label;
+use super::label::{box_right, label};
 use crate::document::Document;
 use crate::layout::Layout;
 use crate::resolve::Arc;
+use crate::source::text::RichText;
 use crate::svg::{Element, number};
 use crate::theme::Theme;
 
@@ -227,7 +228,7 @@ fn arc(edge: &Arc, from: Point, to: Point, size: f64, theme: &Theme, ids: &Ids) 
     if !edge.label.is_empty() {
         let x = label_x(path, from, to);
         let y = (from.y + to.y) / 2.0;
-        elements.push(label(x, y, &edge.label, size, theme));
+        elements.push(label(x, y, &RichText::markup(&edge.label), size, theme));
     }
     elements
 }
@@ -243,11 +244,7 @@ pub(super) fn arcs(
     if points.is_empty() {
         return None;
     }
-    let size = document
-        .source
-        .config
-        .arc_font_size
-        .unwrap_or(theme.font.label_size_px);
+    let size = label_size(document, theme);
     let by_letter: BTreeMap<char, Point> = points.iter().copied().collect();
     let find = |letter: char| by_letter.get(&letter).copied();
     let mut group = Element::new("g");
@@ -260,8 +257,47 @@ pub(super) fn arcs(
     }
     for (letter, point) in &points {
         if !letter.is_uppercase() && point.x > 0.0 {
-            group.push(label(point.x, point.y, &letter.to_string(), size, theme));
+            let letter = RichText::unstyled(letter.to_string());
+            group.push(label(point.x, point.y, &letter, size, theme));
         }
     }
     Some(group)
+}
+
+/// The size of edge labels and node letters: `config.arcFontSize`, else
+/// the theme's.
+pub(super) fn label_size(document: &Document, theme: &Theme) -> f64 {
+    document
+        .source
+        .config
+        .arc_font_size
+        .unwrap_or(theme.font.label_size_px)
+}
+
+/// The rightmost x (waves group) any node, node letter box or edge label
+/// box reaches; `None` without nodes. Edge paths stay between their nodes'
+/// x and the markers sit inside the end point, so the nodes bound them.
+pub(super) fn right_extent(document: &Document, layout: &Layout, theme: &Theme) -> Option<f64> {
+    let points = node_points(document, layout);
+    let size = label_size(document, theme);
+    let letters = points.iter().map(|(letter, point)| {
+        if !letter.is_uppercase() && point.x > 0.0 {
+            point.x + box_right(&RichText::unstyled(letter.to_string()), size, theme)
+        } else {
+            point.x
+        }
+    });
+    let by_letter: BTreeMap<char, Point> = points.iter().copied().collect();
+    let labels = document.resolved.arcs.iter().filter_map(|edge| {
+        let from = by_letter.get(&edge.from).copied()?;
+        let to = by_letter.get(&edge.to).copied()?;
+        if edge.label.is_empty() {
+            return Some(from.x.max(to.x));
+        }
+        let path = connector(&edge.shape).map_or(Path::Line, |(path, _)| path);
+        let right =
+            label_x(path, from, to) + box_right(&RichText::markup(&edge.label), size, theme);
+        Some(right.max(from.x).max(to.x))
+    });
+    letters.chain(labels).reduce(f64::max)
 }

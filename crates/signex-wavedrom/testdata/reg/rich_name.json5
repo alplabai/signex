@@ -1,0 +1,6 @@
+// A JsonML name is drawn as its plain text (with a warning) until rich
+// text reaches register diagrams.
+{reg: [
+  {name: ['tspan', {class: 'h3'}, 'CS', ['tspan', 'n']], bits: 4},
+  {name: 'ok', bits: 4},
+]}

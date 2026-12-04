@@ -336,3 +336,30 @@ fn the_esc_ladder_reads_the_confirm_the_tab_paints() {
     ctx.length_matching = Some(read_only);
     assert!(!delete_confirm_shown(&ctx));
 }
+
+/// #3529: the dock panel scrolls its groups in one scroller, the full width
+/// of the panel with only the bar's room kept: no pane scroller around it
+/// and no second side inset, so the group bands and rules reach both edges.
+#[test]
+fn the_panel_scrolls_its_groups_in_one_full_width_scroller() {
+    use crate::dock::{DEFAULT_RIGHT_DOCK_WIDTH, MIN_SIDE_DOCK_WIDTH};
+    use crate::layout_probe::lay_out_scrollables;
+    use crate::panels::{PanelBody, PanelKind, panel_body, view_panel};
+    let ctx = context(Some(facts()));
+    assert!(matches!(
+        panel_body(PanelKind::LengthMatching, &ctx),
+        PanelBody::Own(_)
+    ));
+    for width in [DEFAULT_RIGHT_DOCK_WIDTH, MIN_SIDE_DOCK_WIDTH] {
+        for height in [120.0, 1600.0] {
+            let window = iced::Size::new(width, height);
+            let scrolls = lay_out_scrollables(view_panel(PanelKind::LengthMatching, &ctx), window);
+            assert_eq!(scrolls.len(), 1, "{width}x{height}: {scrolls:?}");
+            let list = &scrolls[0].bounds;
+            assert!(
+                list.x.abs() < 0.5 && (list.width - width).abs() < 0.5,
+                "{width}x{height}: {list:?}"
+            );
+        }
+    }
+}

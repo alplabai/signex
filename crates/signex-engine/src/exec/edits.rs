@@ -158,7 +158,8 @@ impl Engine {
     ) -> Result<CommandResult, EngineError> {
         match cmd {
             Command::ReplaceDocument { document } => {
-                self.document = *document;
+                let document = self.checked_net_parameters(*document)?;
+                self.document = document;
 
                 let patch_pair = PatchPair {
                     semantic: SemanticPatch::DocumentReplaced,
@@ -244,6 +245,12 @@ impl Engine {
                         .unwrap_or(false),
                 };
 
+                // A committed label rename moves the net parameters even
+                // when the commit itself leaves the text as typed (#3529).
+                if self.is_committed_text(target) {
+                    let text_patch = changed.then_some(document_patch);
+                    return self.commit_typed_text(before, target, text_patch);
+                }
                 if !changed {
                     return Ok(CommandResult::unchanged());
                 }
@@ -261,7 +268,11 @@ impl Engine {
                     document: document_patch,
                 };
 
-                self.record_history(before, patch_pair);
+                if self.is_typed_text(target) {
+                    self.record_typed_text(before, patch_pair, target);
+                } else {
+                    self.record_history(before, patch_pair);
+                }
 
                 Ok(CommandResult::changed(patch_pair))
             }

@@ -111,6 +111,7 @@ pub(crate) mod projector;
 pub(crate) mod rail_rename;
 pub use rail_rename::RailRenameMsg;
 pub(crate) mod reserved_variables;
+pub(crate) mod unnamed_net_parameters;
 // Mockup row 203 (#1114): rich text notes, their compiles and the editor.
 pub mod rich_note;
 pub(crate) mod rooms;
@@ -330,6 +331,8 @@ impl Signex {
         // Text typed into a note that is no longer selected (another pick, a
         // tab switch) goes to its own sheet as one edit.
         self.settle_owed_note_drafts();
+        // So is a label rename typed in Properties: its net parameters follow.
+        self.settle_typed_label_renames();
         // A power port's rename in a project reads its closed sheets first.
         tasks.push(self.start_rail_rename());
         // So do a missing font's notice, counted across the project, and its

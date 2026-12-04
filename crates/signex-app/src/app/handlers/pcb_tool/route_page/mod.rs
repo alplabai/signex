@@ -13,7 +13,7 @@ mod overlay;
 mod update;
 
 use serde_json::{Map, Value, json};
-use signex_engine::pcb::route::RouteMode;
+use signex_engine::pcb::route::{LoopRemoval, RouteMode};
 use signex_engine::pcb::via_types::ViaTypeKey;
 
 /// One of the page's Behaviour switches.
@@ -27,14 +27,24 @@ pub enum RouteToggle {
     ReduceClearanceArea,
     /// Show length gauge (Shift+L).
     LengthGauge,
+    /// Remove loops: a route that duplicates a connection takes the old
+    /// run off when it lands (#3498).
+    RemoveLoops,
+    /// The old run may go through vias (and they go with it).
+    RemoveLoopsWithVias,
+    /// Dead-ended stubs on the old run go too.
+    RemoveNetAntennas,
 }
 
 impl RouteToggle {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 7] = [
         Self::TerminateAtPad,
         Self::ClearanceBoundaries,
         Self::ReduceClearanceArea,
         Self::LengthGauge,
+        Self::RemoveLoops,
+        Self::RemoveLoopsWithVias,
+        Self::RemoveNetAntennas,
     ];
 
     /// The switch's key in `prefs.json`.
@@ -44,6 +54,9 @@ impl RouteToggle {
             Self::ClearanceBoundaries => "clearance_boundaries",
             Self::ReduceClearanceArea => "reduce_clearance_area",
             Self::LengthGauge => "length_gauge",
+            Self::RemoveLoops => "remove_loops",
+            Self::RemoveLoopsWithVias => "remove_loops_with_vias",
+            Self::RemoveNetAntennas => "remove_net_antennas",
         }
     }
 }
@@ -55,18 +68,25 @@ pub struct RouteToggles {
     pub clearance_boundaries: bool,
     pub reduce_clearance_area: bool,
     pub length_gauge: bool,
+    pub remove_loops: bool,
+    pub remove_loops_with_vias: bool,
+    pub remove_net_antennas: bool,
 }
 
 impl Default for RouteToggles {
     /// As the approved mockup draws them (Caner, 2026-12-03, #3497): a
     /// route ends on a pad of its net, the clearance boundaries and the
-    /// length gauge show. A saved choice wins over these.
+    /// length gauge show. Loops are removed, not through vias, with their
+    /// antennas (Caner, 2026-12-04, #3498). A saved choice wins over these.
     fn default() -> Self {
         Self {
             terminate_at_pad: true,
             clearance_boundaries: true,
             reduce_clearance_area: false,
             length_gauge: true,
+            remove_loops: true,
+            remove_loops_with_vias: false,
+            remove_net_antennas: true,
         }
     }
 }
@@ -78,6 +98,9 @@ impl RouteToggles {
             RouteToggle::ClearanceBoundaries => self.clearance_boundaries,
             RouteToggle::ReduceClearanceArea => self.reduce_clearance_area,
             RouteToggle::LengthGauge => self.length_gauge,
+            RouteToggle::RemoveLoops => self.remove_loops,
+            RouteToggle::RemoveLoopsWithVias => self.remove_loops_with_vias,
+            RouteToggle::RemoveNetAntennas => self.remove_net_antennas,
         }
     }
 
@@ -87,8 +110,20 @@ impl RouteToggles {
             RouteToggle::ClearanceBoundaries => &mut self.clearance_boundaries,
             RouteToggle::ReduceClearanceArea => &mut self.reduce_clearance_area,
             RouteToggle::LengthGauge => &mut self.length_gauge,
+            RouteToggle::RemoveLoops => &mut self.remove_loops,
+            RouteToggle::RemoveLoopsWithVias => &mut self.remove_loops_with_vias,
+            RouteToggle::RemoveNetAntennas => &mut self.remove_net_antennas,
         };
         *slot = on;
+    }
+
+    /// What a landing route may take off under these switches (#3498).
+    pub fn loop_removal(self) -> LoopRemoval {
+        LoopRemoval {
+            remove: self.remove_loops,
+            with_vias: self.remove_loops_with_vias,
+            net_antennas: self.remove_net_antennas,
+        }
     }
 
     /// How many are on, for the Behaviour header of a closed section.
@@ -277,12 +312,15 @@ mod tests {
     #[test]
     fn the_prefs_round_trip_and_a_broken_key_keeps_its_default() {
         for conflict_mode in RouteMode::ALL {
-            for bits in 0..32u8 {
+            for bits in 0..256u16 {
                 let toggles = RouteToggles {
                     terminate_at_pad: bits & 1 != 0,
                     clearance_boundaries: bits & 2 != 0,
                     reduce_clearance_area: bits & 4 != 0,
                     length_gauge: bits & 8 != 0,
+                    remove_loops: bits & 32 != 0,
+                    remove_loops_with_vias: bits & 64 != 0,
+                    remove_net_antennas: bits & 128 != 0,
                 };
                 let prefs = RoutingPrefs {
                     conflict_mode,
