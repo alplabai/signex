@@ -3,11 +3,9 @@
 //! `rules`), and the footer (`footer`).
 
 use super::*;
-use iced::widget::{Space, column, container, row};
+use iced::widget::{Column, Space, container, row};
 use iced::{Element, Length, Widget};
-use signex_i18n::{ids, t};
-
-use super::widgets::{draggable_header, os_title_bar_slot};
+use signex_i18n::{UserText, ids, t};
 
 #[cfg(test)]
 mod column_set_tests;
@@ -68,22 +66,6 @@ impl Signex {
         let i18n = self.ui_state.i18n.as_ref();
         let across = || crate::kit::divider::horizontal::<Message>(tokens);
 
-        let header_content: Element<'_, Message> = super::graphite::titled_header(
-            t!(i18n, ids::DIALOG_TITLE_BOM).into_string(),
-            self.bom_subject(&preview.source),
-            Message::BomPreview(BomPreviewMsg::Close),
-            tokens,
-        );
-        let header = if draggable {
-            draggable_header(
-                header_content,
-                super::super::super::state::ModalId::BomPreview,
-                self.interaction_state.last_mouse_pos,
-            )
-        } else {
-            os_title_bar_slot()
-        };
-
         // Table, a hairline, then the Properties sidebar.
         let main_row = row![
             container(self.bom_table())
@@ -96,27 +78,30 @@ impl Signex {
         ]
         .height(Length::Fill);
 
-        let (modal_w, modal_h): (Length, Length) = if draggable {
-            let (w, h) = self.bom_modal_size();
-            (Length::Fixed(w), Length::Fixed(h))
-        } else {
-            (Length::Fill, Length::Fill)
-        };
-        let dialog = container(
-            column![
-                header,
-                across(),
-                self.bom_toolbar(),
-                across(),
-                main_row,
-                across(),
-                self.bom_footer(),
-            ]
-            .width(modal_w)
-            .height(modal_h),
-        )
-        .style(crate::styles::modal_card(tokens))
-        .clip(true);
-        dialog.boxed()
+        // In-window: the window-capped card, dragged by its title bar (the
+        // kit's rule under it is the one the card drew below its header);
+        // detached: the OS window, no title bar.
+        let mut spec = self.kit_detachable_spec(
+            "bom",
+            super::super::super::state::ModalId::BomPreview,
+            t!(i18n, ids::DIALOG_TITLE_BOM).into(),
+            Message::BomPreview(BomPreviewMsg::Close),
+            draggable.then(|| self.bom_modal_size()),
+        );
+        if draggable && let Some(subject) = self.bom_subject(&preview.source) {
+            spec = spec.subtitle(UserText::new(subject).into());
+        }
+        let spec = spec.footer_element(self.bom_footer());
+        let mut body = Column::<Element<'_, Message>>::new().height(Length::Fill);
+        if !draggable {
+            // The rule the detached window drew under its OS title bar.
+            body = body.push(across());
+        }
+        let body = body
+            .push(self.bom_toolbar())
+            .push(across())
+            .push(main_row.boxed())
+            .push(across());
+        crate::kit::modal_card(tokens, spec, body.boxed(), None)
     }
 }
