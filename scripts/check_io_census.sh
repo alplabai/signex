@@ -1041,8 +1041,24 @@ $report" | sort -u)"
       part == 2 { if (NF == 2) existed[$2] = 1; next }
       NF && ($0 in existed) && !($0 in declared) { print "    " $0 }' \
       <(printf '\n%s\n' "$base_declared") <(printf '\n%s\n' "$base_crates") <(printf '%s\n' "$adapter_crates"))"
+    # The same crate under another package name: an adapter folder that the
+    # base has as an undeclared crate (the package renamed in place), or one
+    # that files were renamed into from an undeclared crate of the base (the
+    # folder and the package renamed).
+    renamed_in="$(git -c core.quotepath=false diff -M --name-status --no-color --no-ext-diff --no-textconv "$growth_ref" -- crates/ \
+      | awk -F'\t' '$1 ~ /^R/ { split($2, o, "/"); split($3, n, "/"); if (o[2] != n[2]) print o[2] "\t" n[2] }')" \
+      || stop "git diff against $growth_ref failed."
+    same_crate="$(awk -F'\t' -v base="$base_tree" '
+      FNR == 1 { part++ }
+      part == 1 { if (NF) was_adapter[$0] = 1; next }
+      part == 2 { if (NF == 2 && !($1 in was_adapter)) from[$2] = from[$2] " crates/" $1; next }
+      NF && !($0 in was_adapter) {
+        if (system("test -d \"" base "/crates/" $0 "\"") == 0) print "    crates/" $0 " (the base has this folder as an undeclared crate)"
+        else if ($0 in from) print "    crates/" $0 " (files renamed in from" from[$0] ")"
+      }' <(printf '\n%s\n' "$base_adapters") <(printf '\n%s\n' "$renamed_in") <(printf '%s\n' "$adapters"))"
+    newly_declared="$(printf '%s\n%s\n' "$newly_declared" "$same_crate" | grep -v '^$' || true)"
     if [[ -n "$newly_declared" ]]; then
-      fail "$ARCH_CONFIG declares as adapters crates that $growth_ref already has, undeclared; that would take their IO out of the census without a port. Move the IO into a new adapter crate instead (ADR-0006):"
+      fail "$ARCH_CONFIG declares as adapters crates that $growth_ref already has, undeclared (by crate name, by folder, or as the source of renamed files); that would take their IO out of the census without a port. Move the IO into a new adapter crate instead (ADR-0006):"
       printf '%s\n' "$newly_declared"
     fi
     new_adapters="$(awk 'FNR == 1 { part++ } part == 1 { if (NF) had[$0] = 1; next } NF && !($0 in had) { print "    crates/" $0 }' \

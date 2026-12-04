@@ -126,11 +126,18 @@ out of the census:
 
 - A declared name that matches no crate under `crates/` fails: a typo or a
   stale entry would otherwise exempt a crate created later under that name.
-- With `--no-growth`, declaring a crate that the base already has, without
-  declaring it there, fails: that would take its existing IO out of the
-  census without a port. Only a crate new in the change may join the list
-  (the IO moves into a new adapter crate, ADR-0006); its arrival is printed
-  as a notice for review.
+- With `--no-growth`, a newly declared adapter (one that is no adapter in
+  the base) fails when the base already has it as an undeclared crate: that
+  would take its existing IO out of the census without a port. The base has
+  it when any of these holds: its crate name is a crate of the base; its
+  folder is a crate folder of the base (the package renamed in place); or
+  `git diff -M <base> -- crates/` shows files renamed into its folder from
+  another crate folder of the base that is no adapter there (the folder and
+  the package renamed). Only a crate new in the change, with new files, may
+  join the list (the IO moves into a new adapter crate, ADR-0006); its
+  arrival is printed as a notice for review. git sees renames only between
+  tracked files, so in CI (a commit) every rename is seen; a local run sees
+  untracked files as new.
 
 No adapter crate exists yet. What keeps adapter
 IO from being called around a port are the adapter checks instead (ADR-0006,

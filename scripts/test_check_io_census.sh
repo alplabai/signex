@@ -662,8 +662,41 @@ own_roles "$t" ''
 commit_base "$t"
 put "$t" crates/signex-io-new/src/lib.rs 'pub fn read() { std::fs::read("a"); }'
 own_roles "$t" '"signex_io_new"'
+git -C "$t" add -A
 expect new_crate_declared_adapter_passes 0 "$t" --no-growth HEAD
 said new_crate_declared_adapter_passes 'adapter crates new against HEAD'
+# The same crate under a new package name is no new crate: renaming the
+# package in place, or the folder and the package (files renamed), and then
+# declaring it fails. The change is staged, as a commit would be: git sees
+# renames only between tracked files.
+t="$(tree package_renamed_in_place_then_declared_fails)"
+put "$t" crates/tool/src/lib.rs 'pub fn read() { std::fs::read("a"); }'
+put "$t" crates/tool/Cargo.toml '[package]
+name = "tool"'
+own_roles "$t" ''
+printf '%s\n' 'tool file 1' > "$t/scripts/io-census-baseline.txt"
+commit_base "$t"
+put "$t" crates/tool/Cargo.toml '[package]
+name = "signex-io-tool"'
+own_roles "$t" '"signex_io_tool"'
+git -C "$t" add -A
+expect package_renamed_in_place_then_declared_fails 1 "$t" --no-growth HEAD
+said package_renamed_in_place_then_declared_fails 'crates/tool (the base has this folder as an undeclared crate)'
+t="$(tree folder_and_package_renamed_then_declared_fails)"
+put "$t" crates/tool/src/lib.rs 'pub fn read() { std::fs::read("a"); }
+pub fn write() { std::fs::write("a", "b"); }'
+put "$t" crates/tool/Cargo.toml '[package]
+name = "tool"'
+own_roles "$t" ''
+printf '%s\n' 'tool file 2' > "$t/scripts/io-census-baseline.txt"
+commit_base "$t"
+git -C "$t" mv crates/tool crates/signex-io-tool
+put "$t" crates/signex-io-tool/Cargo.toml '[package]
+name = "signex-io-tool"'
+own_roles "$t" '"signex_io_tool"'
+git -C "$t" add -A
+expect folder_and_package_renamed_then_declared_fails 1 "$t" --no-growth HEAD
+said folder_and_package_renamed_then_declared_fails 'crates/signex-io-tool (files renamed in from crates/tool)'
 # A listed configurator file passes; another file of its crate that names
 # the adapter fails, and so does a renamed adapter dependency.
 t="$(tree adapter_user_listed)"
