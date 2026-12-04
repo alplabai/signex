@@ -15,6 +15,7 @@ use typst_layout::PagedDocument;
 use crate::cell::PageCells;
 use crate::date::IsoDate;
 use crate::sources::NotebookSources;
+use crate::timing::{PageTimings, draw_timings, timing_blocks};
 use crate::world::NotebookWorld;
 
 /// The PDF `/Creator` every notebook export carries. Fixed, so a Signex
@@ -33,6 +34,10 @@ pub struct CompileOptions {
     /// never runs a cell (`cell::run_cells` does, on Run, Run all and
     /// export).
     pub cells: PageCells,
+    /// What the timing blocks print. `None` draws every block in this
+    /// compile (`timing::draw_timings`); a caller that keeps a
+    /// [`crate::timing::TimingCache`] passes its drawings.
+    pub timings: Option<PageTimings>,
     /// The time a Calculation's footer says it was computed at, `14:02`:
     /// the preview passes its compile time. `None` prints no time, so an
     /// export does not depend on the clock (#3098).
@@ -199,6 +204,18 @@ pub fn compile_within(
     }
 }
 
+/// What the timing blocks of `sources` print: the caller's drawings, or
+/// every block drawn now.
+fn page_timings<'a>(
+    sources: &NotebookSources,
+    options: &'a CompileOptions,
+) -> std::borrow::Cow<'a, PageTimings> {
+    match &options.timings {
+        Some(timings) => std::borrow::Cow::Borrowed(timings),
+        None => std::borrow::Cow::Owned(draw_timings(&timing_blocks(sources).0, false).page),
+    }
+}
+
 /// The compile itself, on the calling thread.
 fn compile_now(
     sources: &NotebookSources,
@@ -207,7 +224,9 @@ fn compile_now(
 ) -> Compilation {
     let cells = options.cells.to_json();
     let computed = options.computed_at.as_deref();
-    let Some(world) = NotebookWorld::new(sources, options.today, computed, cells, inputs) else {
+    let timings = page_timings(sources, options);
+    let world = NotebookWorld::new(sources, options.today, computed, cells, &timings, inputs);
+    let Some(world) = world else {
         return Compilation {
             notebook: None,
             diagnostics: vec![Diagnostic {

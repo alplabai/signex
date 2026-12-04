@@ -6921,6 +6921,7 @@ dependencies = [
  "sha2 0.10.9",
  "signex-expr",
  "signex-types",
+ "signex-wavedrom",
  "thiserror 2.0.18",
  "toml 0.8.23",
  "ttf-parser",
