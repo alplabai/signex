@@ -1,9 +1,11 @@
-//! Copy board objects and paste them onto a board (#2361).
+//! Copy board objects and paste them onto a board (#2361, #3508).
 //!
 //! Pure: [`BoardClipboard::copy`] reads a board, and
 //! [`BoardClipboard::paste_command`] returns the one `AddItems` command a
 //! paste runs as one undo step. Geometry is held relative to the copy's
-//! origin; nets are held by name, so a paste finds them on any board.
+//! origin; nets are held by name, so a paste finds them on any board. The
+//! copy lives in memory only: it is never written to a file or to the
+//! system clipboard.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -14,17 +16,29 @@ use uuid::Uuid;
 use super::command::BoardCommand;
 use super::error::BoardCommandError;
 use super::footprint_content::sync_text_properties;
-use super::items::{BoardItem, BoardItemId};
+use super::item_move::shift_item;
+use super::items::{BoardItem, BoardItemId, append_unchecked, cloned};
 use super::placement::snap_delta;
 
-/// Footprints (with their pads), tracks and vias copied from a board.
+mod anchors;
+mod layers;
+
+use anchors::{item_anchors, lands_on_its_kind};
+use layers::{first_missing, item_layers};
+
+/// Footprints (with their pads), tracks, vias and the other board items
+/// copied from a board.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BoardClipboard {
     footprints: Vec<Footprint>,
     segments: Vec<Segment>,
     vias: Vec<Via>,
-    /// The name of each net number the tracks and vias carry on the board
-    /// they were copied from. A pad carries its net's name itself.
+    /// Drawn areas, board strings, free arcs, pads and dimensions, and
+    /// drawings (#3508), in the order they were named.
+    others: Vec<BoardItem>,
+    /// The name of each net number the tracks, vias, areas and arcs carry
+    /// on the board they were copied from. A pad carries its net's name
+    /// itself.
     net_names: BTreeMap<u32, String>,
     /// Where the copy sat on its board: the centre of its items, on the grid.
     origin: Point,
@@ -32,10 +46,11 @@ pub struct BoardClipboard {
 
 impl BoardClipboard {
     /// Copy `items` of `board`. The origin is the centre of the items'
-    /// anchors (footprint origins, track ends, via centres) put on the
-    /// `grid_mm` grid, so items on the grid stay on it when pasted. Zones
-    /// and texts are not carried yet. `None` when nothing in `items` is
-    /// carried; an id not on the board refuses the copy.
+    /// anchors (footprint origins, track ends, via centres, area corners,
+    /// the points of the other items) put on the `grid_mm` grid, so items
+    /// on the grid stay on it when pasted. A Net Blanket's pour is not
+    /// carried. `None` when nothing in `items` is carried; an id not on the
+    /// board refuses the copy.
     pub fn copy(
         board: &PcbBoard,
         items: &[BoardItemId],
@@ -45,43 +60,19 @@ impl BoardClipboard {
             footprints: Vec::new(),
             segments: Vec::new(),
             vias: Vec::new(),
+            others: Vec::new(),
             net_names: BTreeMap::new(),
             origin: Point::new(0.0, 0.0),
         };
         for &id in items {
-            let missing = BoardCommandError::ItemNotFound(id);
-            match id {
-                BoardItemId::Footprint(u) => copy.footprints.push(
-                    board
-                        .footprints
-                        .iter()
-                        .find(|x| x.uuid == u)
-                        .ok_or(missing)?
-                        .clone(),
-                ),
-                BoardItemId::Segment(u) => copy.segments.push(
-                    board
-                        .segments
-                        .iter()
-                        .find(|x| x.uuid == u)
-                        .ok_or(missing)?
-                        .clone(),
-                ),
-                BoardItemId::Via(u) => copy.vias.push(
-                    board
-                        .vias
-                        .iter()
-                        .find(|x| x.uuid == u)
-                        .ok_or(missing)?
-                        .clone(),
-                ),
-                // Copy and paste of these is not built yet (#2373).
-                BoardItemId::Zone(_)
-                | BoardItemId::Text(_)
-                | BoardItemId::Arc(_)
-                | BoardItemId::FreePad(_)
-                | BoardItemId::Dimension(_)
-                | BoardItemId::Graphic(_) => {}
+            match cloned(board, id).ok_or(BoardCommandError::ItemNotFound(id))? {
+                BoardItem::Footprint(fp) => copy.footprints.push(fp),
+                BoardItem::Segment(segment) => copy.segments.push(segment),
+                BoardItem::Via(via) => copy.vias.push(via),
+                // Update PCB keeps one pour per Net Blanket; a copy of it
+                // would be a second following the same blanket (#2664).
+                BoardItem::Zone(zone) if zone.is_blanket_pour() => {}
+                other => copy.others.push(other),
             }
         }
         let Some(centre) = copy.anchor_centre() else {
@@ -94,11 +85,17 @@ impl BoardClipboard {
             centre
         };
         copy.translate(Point::new(-copy.origin.x, -copy.origin.y));
+        let other_nets = copy.others.iter().filter_map(|item| match item {
+            BoardItem::Zone(zone) => Some(zone.net),
+            BoardItem::Arc(arc) => Some(arc.net),
+            _ => None,
+        });
         let used: Vec<u32> = copy
             .segments
             .iter()
             .map(|s| s.net)
             .chain(copy.vias.iter().map(|v| v.net))
+            .chain(other_nets)
             .filter(|net| *net != 0)
             .collect();
         copy.net_names = board
@@ -117,7 +114,8 @@ impl BoardClipboard {
 
     /// Whether pasting at `at` would land an item exactly on one of its kind
     /// already on `board`: a footprint or via at the same point, a track on
-    /// the same two ends.
+    /// the same two ends, any other item on the same points and layers (a
+    /// string also with the same text).
     pub fn lands_on_a_copy(&self, board: &PcbBoard, at: Point) -> bool {
         let key = |p: &Point| signex_net::pt_key(p);
         let shifted = |p: &Point| key(&Point::new(p.x + at.x, p.y + at.y));
@@ -134,12 +132,17 @@ impl BoardClipboard {
             let wanted = ends(shifted(&segment.start), shifted(&segment.end));
             (board.segments.iter()).any(|other| ends(key(&other.start), key(&other.end)) == wanted)
         });
-        footprint || via || track
+        let other = (self.others.iter()).any(|item| {
+            let mut moved = item.clone();
+            shift_item(&mut moved, at);
+            lands_on_its_kind(board, &moved)
+        });
+        footprint || via || track || other
     }
 
     /// How many items the copy holds (a footprint counts once).
     pub fn len(&self) -> usize {
-        self.footprints.len() + self.segments.len() + self.vias.len()
+        self.footprints.len() + self.segments.len() + self.vias.len() + self.others.len()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -160,7 +163,7 @@ impl BoardClipboard {
     /// otherwise empty and has `like`'s layers and nets: what a preview of
     /// the paste draws.
     pub fn preview_board(&self, like: &PcbBoard) -> PcbBoard {
-        PcbBoard {
+        let mut preview = PcbBoard {
             uuid: like.uuid,
             version: like.version,
             generator: like.generator.clone(),
@@ -181,7 +184,11 @@ impl BoardClipboard {
             rooms: Vec::new(),
             options: Default::default(),
             unknown: Default::default(),
+        };
+        for item in &self.others {
+            append_unchecked(&mut preview, item.clone());
         }
+        preview
     }
 
     /// The command that adds a copy to `target` with its origin at `at`,
@@ -189,27 +196,26 @@ impl BoardClipboard {
     /// footprint takes the designator `rename` gives it, or keeps its own on
     /// `None`; it keeps its schematic link only when no footprint of
     /// `target` holds that link, so a cut part pasted back stays linked and a
-    /// copy of a placed part does not claim its symbol. Copper keeps its net
-    /// when `target` has a net of that name, and has none otherwise.
+    /// copy of a placed part does not claim its symbol. Copper (and a drawn
+    /// area) keeps its net when `target` has a net of that name, and has
+    /// none otherwise. A free pad keeps its number, as the Pad tool places
+    /// pads of one number. A radial dimension measures the pasted copy of
+    /// its arc or circle when that is pasted with it, and nothing otherwise.
+    ///
+    /// Refused whole when an item is on a copper layer `target` does not
+    /// have, as the command refuses any other item it cannot add: saved
+    /// there, the item would be on a layer nothing shows.
     pub fn paste_command(
         &self,
         target: &PcbBoard,
         at: Point,
         new_id: &mut impl FnMut() -> Uuid,
         rename: &mut impl FnMut(&str) -> Option<String>,
-    ) -> (BoardCommand, Vec<BoardItemId>) {
-        let nets: HashMap<&str, u32> = target
-            .nets
-            .iter()
-            .map(|net| (net.name.as_str(), net.number))
-            .collect();
-        let net_of = |number: u32| {
-            self.net_names
-                .get(&number)
-                .and_then(|name| nets.get(name.as_str()))
-                .copied()
-                .unwrap_or(0)
-        };
+    ) -> Result<(BoardCommand, Vec<BoardItemId>), BoardCommandError> {
+        if let Some(layer) = self.missing_layer(target) {
+            return Err(BoardCommandError::LayerNotOnBoard(layer.to_owned()));
+        }
+        let nets = PasteNets::new(target, &self.net_names);
         let shift = |p: Point| Point::new(p.x + at.x, p.y + at.y);
         let mut items = Vec::with_capacity(self.len());
         for source in &self.footprints {
@@ -234,12 +240,7 @@ impl BoardClipboard {
             }
             for pad in &mut fp.pads {
                 pad.uuid = new_id();
-                pad.net = pad.net.take().and_then(|net| {
-                    nets.get(net.name.as_str()).map(|&number| PadNet {
-                        number,
-                        name: net.name,
-                    })
-                });
+                pad.net = nets.pad(pad.net.take());
             }
             items.push(BoardItem::Footprint(fp));
         }
@@ -248,18 +249,82 @@ impl BoardClipboard {
             segment.uuid = new_id();
             segment.start = shift(segment.start);
             segment.end = shift(segment.end);
-            segment.net = net_of(segment.net);
+            segment.net = nets.number(segment.net);
             items.push(BoardItem::Segment(segment));
         }
         for source in &self.vias {
             let mut via = source.clone();
             via.uuid = new_id();
             via.position = shift(via.position);
-            via.net = net_of(via.net);
+            via.net = nets.number(via.net);
             items.push(BoardItem::Via(via));
         }
+        items.extend(self.paste_others(at, &nets, new_id));
         let ids = items.iter().map(BoardItem::id).collect();
-        (BoardCommand::AddItems { items }, ids)
+        Ok((BoardCommand::AddItems { items }, ids))
+    }
+
+    /// The areas, strings, free arcs, pads and dimensions, and drawings of
+    /// the copy moved by `at`, each with an id from `new_id` and its net
+    /// found by name in `nets`.
+    fn paste_others(
+        &self,
+        at: Point,
+        nets: &PasteNets<'_>,
+        new_id: &mut impl FnMut() -> Uuid,
+    ) -> Vec<BoardItem> {
+        let mut items = Vec::with_capacity(self.others.len());
+        let mut renewed: HashMap<Uuid, Uuid> = HashMap::with_capacity(self.others.len());
+        for source in &self.others {
+            let mut item = source.clone();
+            let id = new_id();
+            renewed.insert(item.id().uuid(), id);
+            shift_item(&mut item, at);
+            match &mut item {
+                BoardItem::Zone(zone) => {
+                    let source_net = zone.net;
+                    zone.uuid = id;
+                    zone.net = nets.number(source_net);
+                    zone.net_name = match zone.net {
+                        0 => String::new(),
+                        _ => nets.name(source_net).unwrap_or_default().to_owned(),
+                    };
+                }
+                BoardItem::Text(text) => text.uuid = id,
+                BoardItem::Arc(arc) => {
+                    arc.uuid = id;
+                    arc.net = nets.number(arc.net);
+                }
+                BoardItem::FreePad(pad) => {
+                    pad.uuid = id;
+                    pad.net = nets.pad(pad.net.take());
+                }
+                BoardItem::Dimension(dimension) => dimension.uuid = id,
+                BoardItem::Graphic(graphic) => graphic.uuid = id,
+                // Held in their own lists, never among the others.
+                BoardItem::Footprint(_) | BoardItem::Segment(_) | BoardItem::Via(_) => {}
+            }
+            items.push(item);
+        }
+        // A radial dimension follows the circle it names (#2507); naming
+        // the source's would pull the pasted one back onto it.
+        for item in &mut items {
+            if let BoardItem::Dimension(dimension) = item {
+                dimension.measures = dimension
+                    .measures
+                    .and_then(|old| renewed.get(&old).copied());
+            }
+        }
+        items
+    }
+
+    /// The first copper layer an item of the copy is on that `target` does
+    /// not have.
+    fn missing_layer(&self, target: &PcbBoard) -> Option<&str> {
+        let others = self.others.iter().flat_map(item_layers);
+        let tracks = self.segments.iter().map(|segment| segment.layer.as_str());
+        let vias = (self.vias.iter()).flat_map(|via| via.layers.iter().map(String::as_str));
+        first_missing(target, others.chain(tracks).chain(vias))
     }
 
     /// The centre of the bounds of the items' anchors; `None` with no items.
@@ -269,7 +334,8 @@ impl BoardClipboard {
             .iter()
             .map(|fp| fp.position)
             .chain(self.segments.iter().flat_map(|s| [s.start, s.end]))
-            .chain(self.vias.iter().map(|v| v.position));
+            .chain(self.vias.iter().map(|v| v.position))
+            .chain(self.others.iter().flat_map(item_anchors));
         let mut bounds: Option<(Point, Point)> = None;
         for p in anchors {
             let (lo, hi) = bounds.get_or_insert((p, p));
@@ -291,9 +357,54 @@ impl BoardClipboard {
         self.vias
             .iter_mut()
             .for_each(|via| shift(&mut via.position));
+        self.others.iter_mut().for_each(|item| shift_item(item, by));
+    }
+}
+
+/// The copy's nets, held by name, as numbers of the board a paste lands on.
+struct PasteNets<'a> {
+    target: HashMap<&'a str, u32>,
+    source: &'a BTreeMap<u32, String>,
+}
+
+impl<'a> PasteNets<'a> {
+    fn new(target: &'a PcbBoard, source: &'a BTreeMap<u32, String>) -> Self {
+        let target = (target.nets.iter())
+            .map(|net| (net.name.as_str(), net.number))
+            .collect();
+        Self { target, source }
+    }
+
+    /// The name of the copy's net `number`.
+    fn name(&self, number: u32) -> Option<&'a str> {
+        self.source.get(&number).map(String::as_str)
+    }
+
+    /// The target's number for the copy's net `number`; 0 when the target
+    /// has no net of that name.
+    fn number(&self, number: u32) -> u32 {
+        self.name(number)
+            .and_then(|name| self.target.get(name))
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// A pad's net on the target, found by its name; `None` when the
+    /// target has no net of that name.
+    fn pad(&self, net: Option<PadNet>) -> Option<PadNet> {
+        net.and_then(|net| {
+            self.target.get(net.name.as_str()).map(|&number| PadNet {
+                number,
+                name: net.name,
+            })
+        })
     }
 }
 
 #[cfg(test)]
 #[path = "clipboard_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "clipboard_kinds_tests.rs"]
+mod kinds_tests;

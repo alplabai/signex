@@ -5,7 +5,7 @@
 
 use super::super::fixture::*;
 use super::*;
-use crate::pcb::eco::{TakeChange, TakeKey, TakeList, TakeRow};
+use crate::pcb::eco::{EcoChange, TakeChange, TakeKey, TakeList, TakeRow};
 
 const TP1: u128 = 0xa5;
 
@@ -31,9 +31,12 @@ fn add_tp1() -> TakeRow {
         change: TakeChange::AddPart {
             footprint: u(TP1),
             sheet: root(),
-            unit: None,
+            unit: crate::pcb::eco::board_part_unit(u(TP1)),
+            relink: true,
             reference: "TP1".into(),
             value: "TestPoint".into(),
+            binding: "R0603".into(),
+            footprint_id: "R0603".into(),
             footprint_name: "R0603".into(),
             pads: vec!["1".into(), "2".into()],
         },
@@ -109,8 +112,18 @@ fn its_update_schematic_adds_the_part_and_update_pcb_is_never_chosen() {
     report.set_direction(&row.id(), Direction::UpdateSchematic);
     assert_eq!(report.chosen_takes(), vec![add_tp1()]);
     assert_eq!(report.counts().to_schematic, 1);
+    // #3509: the board only gains TP1's link to its new part, so the next
+    // Compare finds the pair; nothing is removed or changed there.
     let (eco, _) = report.ticks();
-    assert!(eco.rows.is_empty(), "nothing goes to the board");
+    let link = EcoKey::Link(u(TP1));
+    assert_eq!(eco.rows.len(), 1, "{:?}", eco.rows);
+    let row = eco.row(&link).expect("the link row");
+    assert!(eco.applies(row));
+    assert!(matches!(
+        &row.change,
+        EcoChange::Link { link, .. }
+            if link.names_part(&root(), &[crate::pcb::eco::board_part_unit(u(TP1))])
+    ));
 }
 
 #[test]

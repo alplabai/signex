@@ -243,6 +243,38 @@ fn the_paste_box_counts_what_apply_paste_does() {
     );
 }
 
+/// #3529 (K2): the grid's header band reaches both edges of the tab, as the
+/// full-width strips above and below it do; a dock panel's side insets do
+/// not apply to a document tab. Light and Dark.
+#[test]
+fn the_header_band_spans_the_tab() {
+    use signex_types::theme::{ThemeId, theme_tokens};
+    let sym = ctx(opamp_pins(), SymbolEditorSelection::None);
+    let ui = PinTableUi::default();
+    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let mut fx = Fixture::new();
+        fx.tokens = theme_tokens(id);
+        let check = word(&fx, ids::EDITORS_PIN_TABLE_COLUMN_CHECK);
+        let laid = lay_out_texts(tab_view(&sym, &ui, &fx), TAB);
+        // The grid's header comes after the bars above it in the tree.
+        let heading = laid
+            .iter()
+            .rev()
+            .find(|t| t.text == check)
+            .expect("the Check heading")
+            .bounds;
+        let y = (heading.y + heading.height / 2.0) as usize;
+        let pixels = crate::layout_probe::draw_pixels(tab_view(&sym, &ui, &fx), TAB);
+        let [r, g, b, _] = Look::of(&fx.tokens).sunken.into_rgba8();
+        for x in [2, TAB.width as usize - 3] {
+            let at = (y * TAB.width as usize + x) * 4;
+            let got = [pixels[at], pixels[at + 1], pixels[at + 2]];
+            let near = got.iter().zip([r, g, b]).all(|(p, w)| p.abs_diff(w) <= 1);
+            assert!(near, "{id:?} x {x}: {got:?}, want {:?}", [r, g, b]);
+        }
+    }
+}
+
 #[test]
 fn an_empty_paste_box_offers_nothing_to_apply() {
     let fx = Fixture::new();

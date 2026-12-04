@@ -12,18 +12,16 @@ use signex_types::schematic::{
 };
 use uuid::Uuid;
 
-use super::part_symbol::{board_part_symbol, body_height};
+use super::part_symbol::board_part_symbol;
+use super::place::EdgePlacer;
 use super::{PinMove, TakeChange, TakeRow};
 use crate::Command;
 
-/// Gap between parts stacked off the page, and from the page's edge, mm.
-const OFF_PAGE_GAP: f64 = 12.7;
-const GRID: f64 = 2.54;
-
 /// The commands that make `rows` (open rows only; a blocked one is skipped)
 /// on `sheet`, the file they all write to. Items `sheet` no longer holds are
-/// skipped, as [`super::super::sheet_commands`] skips a unit. New labels and
-/// parts take their ids from `ids` (ADR-0006).
+/// skipped, as [`super::super::sheet_commands`] skips a unit. New labels
+/// take their ids from `ids` (ADR-0006); an added part takes the `unit` its
+/// row names.
 pub fn take_commands(
     sheet: &SchematicSheet,
     rows: &[TakeRow],
@@ -86,29 +84,27 @@ pub fn take_commands(
             commands.push(Command::PlaceLabel { label });
         }
     }
-    let mut y = off_page_top(sheet);
+    let mut edge = EdgePlacer::new(sheet);
     for row in &open {
         if let TakeChange::AddPart {
             unit,
             reference,
             value,
+            binding,
             footprint_name,
             pads,
             ..
         } = &row.change
         {
-            // A unit the sheet already holds (added since the read) gets a
-            // new uuid rather than a clash.
-            let id = unit
-                .filter(|u| !sheet.symbols.iter().any(|s| s.uuid == *u))
-                .unwrap_or_else(|| ids.next_id());
-            let (x, _) = sheet.paper_mm();
-            let at = Point::new(snap(x + 2.0 * OFF_PAGE_GAP), snap(y + GRID));
-            y = at.y + body_height(pads.len()) + OFF_PAGE_GAP;
+            // Always the diff's `unit`, the id the board link names. One the
+            // sheet holds since the read makes the engine refuse the whole
+            // write (its id check), so no part lands under another id.
+            let at = edge.place(pads.len());
             let part = NewPart {
-                id,
+                id: *unit,
                 reference,
                 value,
+                binding,
                 footprint_name,
                 pads,
             };
@@ -116,26 +112,6 @@ pub fn take_commands(
         }
     }
     commands
-}
-
-fn snap(v: f64) -> f64 {
-    (v / GRID).ceil() * GRID
-}
-
-/// Where the next part goes off the page: below every symbol already right
-/// of the page, else a gap below the page's top.
-fn off_page_top(sheet: &SchematicSheet) -> f64 {
-    let (width, _) = sheet.paper_mm();
-    sheet
-        .symbols
-        .iter()
-        .filter(|s| s.position.x > width)
-        .filter_map(|s| {
-            let lib = sheet.resolve_lib_symbol(s)?;
-            let bounds = signex_types::schematic::body_bounds(&lib, s)?;
-            Some(bounds.max_y)
-        })
-        .fold(OFF_PAGE_GAP, |top, bottom| top.max(bottom + OFF_PAGE_GAP))
 }
 
 /// The label `id` that puts the pin on the board's net, reading outward
@@ -175,13 +151,13 @@ struct NewPart<'a> {
     id: Uuid,
     reference: &'a str,
     value: &'a str,
+    binding: &'a str,
     footprint_name: &'a str,
     pads: &'a [String],
 }
 
-/// Register the part's library entry, place it at `at` and place its
-/// designator and value fields. It binds no footprint: Assign Footprints
-/// gives it one (#2653).
+/// Register the part's library entry, place it at `at` bound to the board
+/// footprint (`binding`), and place its designator and value fields.
 fn add_part(part: &NewPart<'_>, at: Point) -> Vec<Command> {
     let lib = board_part_symbol(part.reference, part.value, part.footprint_name, part.pads);
     let symbol = Symbol {
@@ -190,7 +166,7 @@ fn add_part(part: &NewPart<'_>, at: Point) -> Vec<Command> {
         body_ref: lib.body_ref(),
         reference: part.reference.to_string(),
         value: part.value.to_string(),
-        footprint: String::new(),
+        footprint: part.binding.to_string(),
         datasheet: String::new(),
         position: at,
         rotation: 0.0,

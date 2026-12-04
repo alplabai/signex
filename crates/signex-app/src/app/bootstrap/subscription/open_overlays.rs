@@ -1,6 +1,6 @@
 //! The Esc ladder's snapshot of what is open, read from live state.
 
-use super::{OpenOverlays, RecoveryKind};
+use super::{OpenOverlays, OverlayId, RecoveryKind};
 use crate::app::Signex;
 
 impl Signex {
@@ -20,6 +20,7 @@ impl Signex {
             smart_paste_open: self.ui_state.smart_paste.is_some(),
             variant_part_edit_open: self.ui_state.variant_part_edit.is_some(),
             installed_font_picker_open: self.document_view.installed_font_picker.is_some(),
+            reuse_block_picker_open: self.ui_state.snippets.picker.is_some(),
             // Painted over its own sheet only (`rich_note_editor_overlay`).
             rich_note_editor_open: (self.ui_state.rich_notes.editor.as_ref())
                 .is_some_and(|editor| editor.sheet == self.document_state.active_path),
@@ -207,26 +208,42 @@ impl Signex {
             // Painted only while its window shows a project's sheet or board.
             variant_popover_open: self.variant_popover_shown(),
             title_bar_popover: self.extensions.open_title_bar_dismissal(),
-            kit_modals: self.kit_modal_keys(),
+            kit_modals: self.kit_modals_by_overlay(),
         }
     }
 
-    /// The keys of every open modal built on `kit::modal`, the frontmost
-    /// last. A migrated modal appends the keys of its own spec here
-    /// (`ModalSpec::keys`) while it is open, so the Esc ladder and the Enter
-    /// claim read the same spec the modal is drawn from. Built on the kit
-    /// so far: Create Rooms from Sheets, Create Sheet, Close Project and the
-    /// Exit confirm (the Exit confirm is last, so it is the frontmost when
-    /// several are open).
-    pub(crate) fn kit_modal_keys(&self) -> Vec<crate::kit::modal::ModalKeys<crate::app::Message>> {
+    /// The keys of every open modal built on `kit::modal`, each with the
+    /// overlay that paints it. A migrated modal adds the keys of its own
+    /// spec here (`ModalSpec::keys`) while it is open, so the Esc ladder and
+    /// the Enter claim read the same spec the modal is drawn from. Built on
+    /// the kit so far: Create Rooms from Sheets, Create Sheet, Close Project
+    /// and the Exit confirm. The order here means nothing: the frontmost is
+    /// the one `PAINT_ORDER` paints last (`OpenOverlays::kit_modal_in_front`).
+    pub(super) fn kit_modals_by_overlay(
+        &self,
+    ) -> Vec<(OverlayId, crate::kit::modal::ModalKeys<crate::app::Message>)> {
         [
-            self.create_rooms_keys(),
-            self.create_child_sheet_keys(),
-            self.project_close_confirm_keys(),
-            self.app_quit_confirm_keys(),
+            (OverlayId::CreateRooms, self.create_rooms_keys()),
+            (
+                OverlayId::CreateChildSheetConfirm,
+                self.create_child_sheet_keys(),
+            ),
+            (
+                OverlayId::ProjectCloseConfirm,
+                self.project_close_confirm_keys(),
+            ),
+            (OverlayId::AppQuitConfirm, self.app_quit_confirm_keys()),
         ]
         .into_iter()
-        .flatten()
+        .filter_map(|(id, keys)| Some((id, keys?)))
         .collect()
+    }
+
+    /// The keys of every open kit modal, in no order of precedence.
+    #[cfg(test)]
+    pub(crate) fn kit_modal_keys(&self) -> Vec<crate::kit::modal::ModalKeys<crate::app::Message>> {
+        (self.kit_modals_by_overlay().into_iter())
+            .map(|(_, keys)| keys)
+            .collect()
     }
 }

@@ -40,6 +40,8 @@ impl Signex {
                 sheet,
             } => {
                 self.design_block_read(&path, &target, epoch, sheet);
+                // The Reuse Block's read numbers Keep unless taken (#3512).
+                self.number_reuse_block(epoch);
                 // A Snippets card dropped while its file was read (#3141).
                 self.place_dropped_snippet(epoch)
             }
@@ -67,13 +69,15 @@ impl Signex {
                 answer,
                 listing,
             } => self.reuse_listed(waiting, answer, &listing),
+            // #3512: the Active Bar's Reuse Block picker.
+            PlacementExtrasMsg::ReuseBlock(msg) => self.handle_reuse_block_message(msg),
         };
         Task::batch([task, self.finish_update()])
     }
 
     /// The sheet content from a file would land on: the active schematic,
     /// when it takes an edit. Says why not in the Messages panel.
-    fn fragment_target(&mut self, what: &str) -> Option<PathBuf> {
+    pub(crate) fn fragment_target(&mut self, what: &str) -> Option<PathBuf> {
         if !self.has_active_schematic() {
             crate::diagnostics::log_warning(format!("{what} works on a schematic sheet."));
             return None;

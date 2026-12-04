@@ -67,16 +67,36 @@ fn a_copy_is_held_about_its_grid_snapped_centre() {
     assert_eq!(preview.vias[0].position, Point::new(5.0, 2.0));
 }
 
+/// A GND pour on the top copper that follows a Net Blanket (#2664).
+fn blanket_pour(uuid: Uuid) -> signex_types::pcb::Zone {
+    let mut pour: signex_types::pcb::Zone = serde_json::from_value(serde_json::json!({
+        "uuid": uuid, "net": 1, "net_name": "GND", "layer": "TopCopper",
+        "fill_type": "pour"
+    }))
+    .unwrap();
+    pour.blanket = Some(signex_types::zone_blanket::BlanketPourLink::new(
+        InstancePath::default(),
+        id(41),
+    ));
+    pour
+}
+
 #[test]
 fn nothing_carried_is_none_and_a_missing_item_is_refused() {
+    // A Net Blanket's pour is the one item never carried (#2664, #3508).
+    let mut source = board();
+    source.zones.push(blanket_pour(id(40)));
     assert_eq!(
-        BoardClipboard::copy(&board(), &[BoardItemId::Zone(id(99))], 1.0),
+        BoardClipboard::copy(&source, &[BoardItemId::Zone(id(40))], 1.0),
         Ok(None)
     );
-    assert_eq!(
-        BoardClipboard::copy(&board(), &[BoardItemId::Via(id(99))], 1.0),
-        Err(BoardCommandError::ItemNotFound(BoardItemId::Via(id(99))))
-    );
+    // Every kind is carried now, so a missing one of any kind refuses.
+    for missing in [BoardItemId::Via(id(99)), BoardItemId::Zone(id(99))] {
+        assert_eq!(
+            BoardClipboard::copy(&board(), &[missing], 1.0),
+            Err(BoardCommandError::ItemNotFound(missing))
+        );
+    }
 }
 
 /// #2664: Copy carries no pour, so Paste and Duplicate never make a second
@@ -100,8 +120,9 @@ fn a_blanket_pour_is_not_carried_so_a_paste_cannot_copy_its_link() {
         .unwrap()
         .expect("the track is carried");
     assert_eq!(copy.len(), 1, "the pour is left out");
-    let (command, pasted) =
-        copy.paste_command(&source, Point::new(0.0, 5.0), &mut ids_from(100), &mut keep);
+    let (command, pasted) = copy
+        .paste_command(&source, Point::new(0.0, 5.0), &mut ids_from(100), &mut keep)
+        .expect("the paste is built");
     assert_eq!(pasted.len(), 1);
     assert!(matches!(pasted[0], BoardItemId::Segment(_)));
     let mut engine = BoardEngine::new(source, 1);
@@ -119,12 +140,14 @@ fn a_blanket_pour_is_not_carried_so_a_paste_cannot_copy_its_link() {
 fn a_paste_lands_at_the_point_with_new_ids_and_is_one_undo_step() {
     let source = board();
     let copy = BoardClipboard::copy(&source, &all(), 1.0).unwrap().unwrap();
-    let (command, added) = copy.paste_command(
-        &source,
-        Point::new(50.0, 50.0),
-        &mut ids_from(100),
-        &mut keep,
-    );
+    let (command, added) = copy
+        .paste_command(
+            &source,
+            Point::new(50.0, 50.0),
+            &mut ids_from(100),
+            &mut keep,
+        )
+        .expect("the paste is built");
     assert_eq!(added.len(), 3);
     let mut engine = BoardEngine::new(source, 1);
     engine.execute(command).expect("the paste applies");
@@ -151,8 +174,9 @@ fn copper_keeps_its_net_only_where_the_target_has_that_net() {
     // GND is net 7 here and VCC does not exist.
     target.nets =
         serde_json::from_value(serde_json::json!([{"number": 7, "name": "GND"}])).unwrap();
-    let (BoardCommand::AddItems { items }, _) =
-        copy.paste_command(&target, Point::new(0.0, 0.0), &mut ids_from(100), &mut keep)
+    let (BoardCommand::AddItems { items }, _) = copy
+        .paste_command(&target, Point::new(0.0, 0.0), &mut ids_from(100), &mut keep)
+        .expect("the paste is built")
     else {
         panic!("a paste adds items");
     };
@@ -168,8 +192,9 @@ fn copper_keeps_its_net_only_where_the_target_has_that_net() {
     );
 
     target.nets.clear();
-    let (BoardCommand::AddItems { items }, _) =
-        copy.paste_command(&target, Point::new(0.0, 0.0), &mut ids_from(100), &mut keep)
+    let (BoardCommand::AddItems { items }, _) = copy
+        .paste_command(&target, Point::new(0.0, 0.0), &mut ids_from(100), &mut keep)
+        .expect("the paste is built")
     else {
         panic!("a paste adds items");
     };
@@ -184,12 +209,15 @@ fn a_footprint_takes_the_designator_it_is_given() {
     let copy = BoardClipboard::copy(&board(), &all(), 1.0)
         .unwrap()
         .unwrap();
-    let (BoardCommand::AddItems { items }, _) = copy.paste_command(
-        &board(),
-        Point::new(0.0, 0.0),
-        &mut ids_from(100),
-        &mut |old: &str| (old == "U1").then(|| "U2".to_owned()),
-    ) else {
+    let (BoardCommand::AddItems { items }, _) = copy
+        .paste_command(
+            &board(),
+            Point::new(0.0, 0.0),
+            &mut ids_from(100),
+            &mut |old: &str| (old == "U1").then(|| "U2".to_owned()),
+        )
+        .expect("the paste is built")
+    else {
         panic!("a paste adds items");
     };
     assert!(matches!(&items[0], BoardItem::Footprint(fp) if fp.reference == "U2"));
@@ -203,8 +231,9 @@ fn a_schematic_link_is_kept_only_while_no_footprint_holds_it() {
     let items = [BoardItemId::Footprint(id(10))];
     let copy = BoardClipboard::copy(&source, &items, 1.0).unwrap().unwrap();
     let linked = |target: &PcbBoard| {
-        let (BoardCommand::AddItems { items }, _) =
-            copy.paste_command(target, Point::new(0.0, 0.0), &mut ids_from(100), &mut keep)
+        let (BoardCommand::AddItems { items }, _) = copy
+            .paste_command(target, Point::new(0.0, 0.0), &mut ids_from(100), &mut keep)
+            .expect("the paste is built")
         else {
             panic!("a paste adds items");
         };

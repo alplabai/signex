@@ -461,7 +461,7 @@ pub(super) fn preview<'a>(
     .width(Length::Fill);
     let fill = tokens::resolve(tokens).sunken;
     let line = ti(tokens.border);
-    container(super::pane_scroll(tokens, parts.boxed()))
+    container(super::pane_scroll_room(tokens, parts.boxed()))
         .padding([SP.xl + SP.s, SP.xl])
         .width(Length::Fixed(PREVIEW_W))
         .height(Length::Fill)

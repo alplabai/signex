@@ -122,6 +122,12 @@ fn rig_with(open_board: bool) -> Rig {
 
 /// [`rig_with`] on `board` instead of [`board`].
 fn rig_on(board: PcbBoard, open_board: bool) -> Rig {
+    rig_full(board, open_board, false)
+}
+
+/// [`rig_on`]; with `read_only_root` the open root sheet refuses edits (as
+/// one a newer build wrote), while the file on disk reads as usual.
+fn rig_full(board: PcbBoard, open_board: bool, read_only_root: bool) -> Rig {
     let _ = crate::diagnostics::init_logging();
     let dir = tempfile::tempdir().expect("a temp dir");
     let root_sheet = SchematicSheet {
@@ -158,6 +164,10 @@ fn rig_on(board: PcbBoard, open_board: bool) -> Rig {
         case_decided: false,
     });
     app.document_state.active_project = Some(id);
+    let mut root_sheet = root_sheet;
+    if read_only_root {
+        root_sheet.unknown.newer_minor_source = Some("snxsch/9.9".into());
+    }
     let engine = signex_engine::Engine::new_with_path(root_sheet, Some(root.clone()))
         .expect("the sheet's engine");
     app.document_state.engines.insert(root.clone(), engine);
@@ -426,7 +436,8 @@ fn a_refused_apply_changes_nothing() {
 }
 
 /// #2691: a board-only part named `to_schematic` is added to the root sheet
-/// off the page, as one schematic undo group; the board is not touched.
+/// by the page's right edge (#3509), as one schematic undo group; the board
+/// is not touched, as its footprint's link names the part's unit again.
 #[test]
 fn a_board_only_part_named_to_schematic_is_added_to_the_root_sheet() {
     let mut rig = rig();
@@ -463,7 +474,11 @@ fn a_board_only_part_named_to_schematic_is_added_to_the_root_sheet() {
         .find(|s| s.reference == "TP3")
         .expect("TP3 is on the root sheet");
     assert_eq!(added.value, "TestPoint");
-    assert!(added.position.x > sheet.paper_mm().0, "off the page");
+    let (width, _) = sheet.paper_mm();
+    assert!(
+        added.position.x > width / 2.0 && added.position.x < width,
+        "#3509: on the page, by its right edge"
+    );
     assert!(
         board_footprint(&rig, FP_TP3).is_some(),
         "the board keeps it"
@@ -488,6 +503,45 @@ fn a_board_only_part_named_to_schematic_is_added_to_the_root_sheet() {
         sheet.symbols.iter().all(|s| s.reference != "TP3"),
         "one undo takes it back"
     );
+}
+
+/// #3509 review: the board link of a part added under a new uuid is made
+/// only once the schematic side has landed. Here R1's value goes to the
+/// board, then the root sheet refuses the write (read-only): TP3's
+/// footprint keeps the link it had and the board holds only R1's step.
+#[test]
+fn a_refused_schematic_side_leaves_the_boards_links_as_they_were() {
+    let mut on_board = board();
+    // Linked below the root: TP3's part would go on the root sheet under a
+    // new uuid, and the footprint be linked to it.
+    let below = InstancePath::root().child(Uuid::from_u128(0x77));
+    on_board.footprints[2].schematic_link = Some(SymbolLink::new(below, [GONE]));
+    let mut rig = rig_full(on_board, true, true);
+    let before = board_footprint(&rig, FP_TP3)
+        .expect("TP3 on the board")
+        .schematic_link;
+    assert!(before.is_some());
+    let answer = check(&mut rig);
+    let tp3 = id_of(&answer, "extra_on_board", "TP3");
+    let value = id_of(&answer, "value_change", "R1");
+    let board = document(&rig.board);
+    let to_board = format!("to_board={value}");
+    let to_schematic = format!("to_schematic={tp3}");
+    let why = refusal(run(
+        &mut rig,
+        "apply_board_schematic_differences",
+        &[&board, &to_board, &to_schematic],
+    ));
+    assert!(!why.is_empty());
+    assert_eq!(
+        board_footprint(&rig, FP_TP3).unwrap().schematic_link,
+        before,
+        "TP3's link is as it was"
+    );
+    assert_eq!(board_undo_len(&rig), 1, "only R1's board step");
+    assert_eq!(board_footprint(&rig, FP_R1).unwrap().value, "10k");
+    let sheet = rig.app.document_state.engines[&rig.root].document();
+    assert!(sheet.symbols.iter().all(|s| s.reference != "TP3"));
 }
 
 #[test]

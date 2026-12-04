@@ -551,6 +551,7 @@ impl Signex {
                 object_list: Default::default(),
                 annotations: Default::default(),
                 snippets: Default::default(),
+                todo: Default::default(),
                 paste_array: None,
                 paste_array_opens: 0,
                 text_edit_opens: 0,
@@ -792,6 +793,7 @@ impl Signex {
                     command_log: Default::default(),
                     annotations: Default::default(),
                     snippets: Default::default(),
+                    todo: Default::default(),
                     notebook_badges: Default::default(),
                     pcb_board: None,
                     pcb_frame_text: None,
@@ -1010,6 +1012,9 @@ impl Signex {
                     row_style: crate::fonts::read_components_row_style_pref_from(prefs),
                     table: crate::panels::components_panel::table::ComponentsTable::from_prefs(
                         crate::fonts::read_components_views_from(prefs),
+                    ),
+                    favorites: crate::panels::favorites::Favorites::from_saved(
+                        crate::fonts::read_favorites_from(prefs),
                     ),
                     ..Default::default()
                 },

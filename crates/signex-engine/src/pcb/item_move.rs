@@ -11,64 +11,45 @@ use signex_types::pcb::{PcbBoard, Point};
 
 use super::command::BoardCommand;
 use super::error::BoardCommandError;
-use super::items::{BoardItem, BoardItemId};
+use super::items::{BoardItem, BoardItemId, cloned};
 use super::placement::PlacementRefusal;
-
-fn shift(p: Point, by: Point) -> Point {
-    Point::new(p.x + by.x, p.y + by.y)
-}
 
 /// The item `id` of `board` moved by `by`; `None` for an id the board does
 /// not hold, or a footprint or via (moved by `placement`).
 pub fn moved_item(board: &PcbBoard, id: BoardItemId, by: Point) -> Option<BoardItem> {
-    let s = |p: Point| shift(p, by);
-    Some(match id {
-        BoardItemId::Segment(uuid) => {
-            let mut t = board.segments.iter().find(|t| t.uuid == uuid)?.clone();
-            (t.start, t.end) = (s(t.start), s(t.end));
-            BoardItem::Segment(t)
+    if matches!(id, BoardItemId::Footprint(_) | BoardItemId::Via(_)) {
+        return None;
+    }
+    let mut item = cloned(board, id)?;
+    shift_item(&mut item, by);
+    Some(item)
+}
+
+/// Every point of `item` moved by `by`: its geometry only. A footprint's
+/// pads and drawings are held relative to it and go with its position; the
+/// tracks on a footprint or via are not followed (that is `placement`).
+pub(super) fn shift_item(item: &mut BoardItem, by: Point) {
+    let s = |p: &mut Point| *p = Point::new(p.x + by.x, p.y + by.y);
+    match item {
+        BoardItem::Footprint(fp) => s(&mut fp.position),
+        BoardItem::Segment(t) => [&mut t.start, &mut t.end].into_iter().for_each(s),
+        BoardItem::Via(v) => s(&mut v.position),
+        BoardItem::Zone(z) => {
+            z.outline.iter_mut().for_each(s);
+            z.holes.iter_mut().flatten().for_each(s);
         }
-        BoardItemId::Zone(uuid) => {
-            let mut z = board.zones.iter().find(|z| z.uuid == uuid)?.clone();
-            z.outline.iter_mut().for_each(|p| *p = s(*p));
-            z.holes.iter_mut().flatten().for_each(|p| *p = s(*p));
-            BoardItem::Zone(z)
-        }
-        BoardItemId::Text(uuid) => {
-            let mut t = board.texts.iter().find(|t| t.uuid == uuid)?.clone();
-            t.position = s(t.position);
-            BoardItem::Text(t)
-        }
-        BoardItemId::Arc(uuid) => {
-            let mut a = board.free.arcs.iter().find(|a| a.uuid == uuid)?.clone();
-            (a.start, a.mid, a.end) = (s(a.start), s(a.mid), s(a.end));
-            BoardItem::Arc(a)
-        }
-        BoardItemId::FreePad(uuid) => {
-            let mut p = board.free.pads.iter().find(|p| p.uuid == uuid)?.clone();
-            p.position = s(p.position);
-            BoardItem::FreePad(p)
-        }
-        BoardItemId::Dimension(uuid) => {
-            let mut d = board
-                .free
-                .dimensions
-                .iter()
-                .find(|d| d.uuid == uuid)?
-                .clone();
-            (d.start, d.end) = (s(d.start), s(d.end));
-            BoardItem::Dimension(d)
-        }
-        BoardItemId::Graphic(uuid) => {
-            let mut g = board.graphics.iter().find(|g| g.uuid == uuid)?.clone();
-            g.start = g.start.map(s);
-            g.end = g.end.map(s);
-            g.center = g.center.map(s);
-            g.points.iter_mut().for_each(|p| *p = s(*p));
-            BoardItem::Graphic(g)
-        }
-        BoardItemId::Footprint(_) | BoardItemId::Via(_) => return None,
-    })
+        BoardItem::Text(t) => s(&mut t.position),
+        BoardItem::Arc(a) => [&mut a.start, &mut a.mid, &mut a.end]
+            .into_iter()
+            .for_each(s),
+        BoardItem::FreePad(p) => s(&mut p.position),
+        BoardItem::Dimension(d) => [&mut d.start, &mut d.end].into_iter().for_each(s),
+        BoardItem::Graphic(g) => (g.start.iter_mut())
+            .chain(g.end.iter_mut())
+            .chain(g.center.iter_mut())
+            .chain(g.points.iter_mut())
+            .for_each(s),
+    }
 }
 
 /// Move every item in `ids` by `delta` as one undo step. Refused whole when

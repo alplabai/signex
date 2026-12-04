@@ -249,4 +249,45 @@ mod tests {
             SymbolAlign::Left
         ));
     }
+
+    /// A graphic's anchor is its geometry centre, not a corner: a rectangle
+    /// from (4, 2) to (8, 6) lines up on a pin by its centre (6, 4).
+    #[test]
+    fn a_graphic_lines_up_by_its_geometry_centre() {
+        use signex_library::{SymbolGraphic, SymbolGraphicKind};
+        let with_rect = || {
+            let mut sym = symbol_with_pins(&[[0.0, 0.0]]);
+            sym.graphics.push(SymbolGraphic {
+                body_style: 1,
+                kind: SymbolGraphicKind::Rectangle {
+                    from: [4.0, 2.0],
+                    to: [8.0, 6.0],
+                },
+                stroke_width: 0.15,
+                fill: None,
+                part_number: 0,
+                unfilled: true,
+            });
+            sym
+        };
+        let rect = |sym: &Symbol| match &sym.graphics[0].kind {
+            SymbolGraphicKind::Rectangle { from, to } => (*from, *to),
+            other => panic!("not a rectangle: {other:?}"),
+        };
+        let sel = Some(SymbolSelection::Multiple {
+            pin_indices: vec![0],
+            graphic_indices: vec![0],
+        });
+        let view = PartView::normal(1);
+
+        let mut sym = with_rect();
+        assert!(align_selected(&mut sym, &sel, view, SymbolAlign::Left));
+        assert_eq!(rect(&sym), ([-2.0, 2.0], [2.0, 6.0]), "centre onto x = 0");
+        assert_eq!(positions(&sym), [[0.0, 0.0]]);
+
+        let mut sym = with_rect();
+        assert!(align_selected(&mut sym, &sel, view, SymbolAlign::Top));
+        assert_eq!(positions(&sym), [[0.0, 4.0]], "the pin onto the centre's y");
+        assert_eq!(rect(&sym), ([4.0, 2.0], [8.0, 6.0]));
+    }
 }

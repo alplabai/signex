@@ -65,6 +65,22 @@ fn a_free_designator_is_kept() {
     assert_eq!(references(&app), ["R1", "R3", "U1", "U1", "R2"]);
 }
 
+/// #3512 pin: a reuse block always numbers Keep unless taken, but a plain
+/// paste keeps following the preference. With "Keep" it keeps a taken one.
+#[test]
+fn with_keep_a_plain_paste_keeps_a_taken_designator() {
+    let mut app = app_with_r2_and_u1_selected();
+    app.ui_state.paste_designators = PasteDesignators::Keep;
+    paste(&mut app);
+    click(&mut app, (80.0, 80.0));
+    assert_eq!(
+        references(&app)[..ORIGINAL.len()],
+        ORIGINAL,
+        "originals keep theirs"
+    );
+    assert_eq!(pasted(&app), ["R2", "U1", "U1"]);
+}
+
 #[test]
 fn an_unannotated_designator_stays_unannotated() {
     let mut sheet = empty_sheet();

@@ -164,6 +164,8 @@ editors-component-column-type = TYPE
 editors-component-column-pad = PAD
 # How the pad was found for the pin.
 editors-component-column-match = MATCH
+# Why a pad is suggested for a pin.
+editors-component-column-why = WHY
 editors-component-column-label = LABEL
 editors-component-column-symbol = SYMBOL
 # Whether a parameter comes from the class template or is custom.
@@ -796,6 +798,68 @@ editors-component-match-ok = ok
 editors-component-match-override = override
 # Match cell: the footprint has no pad for the pin.
 editors-component-match-no-pad = no pad
+# Pin-to-pad toolbar (mockup row 227, #3507). Match by number drops every
+# override, so each pin takes the pad of its own number.
+editors-component-pin-map-match-by-number = Match by number
+editors-component-pin-map-match-by-number-tip = Every pin takes the pad of its own number. Your overrides are cleared.
+editors-component-pin-map-match-by-name = Match by name
+editors-component-pin-map-match-by-name-tip = Each pin takes the pad whose name equals its name (case and spaces ignored); near matches are only suggested; your overrides are kept
+editors-component-pin-map-clear-overrides = Clear overrides
+# Result of Match by name, first sentence. $count is a whole number.
+editors-component-pin-map-name-matched = { $count ->
+    [one] 1 pin matched exactly by name.
+   *[other] { $count } pins matched exactly by name.
+}
+# First sentence when every exact match was already set.
+editors-component-pin-map-name-in-place = Every name match is already set. Nothing changed, and no undo step was made.
+# First sentence when no pin name equals a pad name.
+editors-component-pin-map-name-none = No pin name equals a pad name. Nothing changed, and no undo step was made.
+# Pins that still land on no pad. $count is a whole number.
+editors-component-pin-map-name-left = { $count } left without a pad.
+# Pins sharing a name a pad has; none is guessed. $pins lists pin numbers.
+editors-component-pin-map-shared-pin-name = { $count ->
+    [one] Pin { $pins } shares the name { $name } with another pin, so its pad is picked by hand.
+   *[other] Pins { $pins } are all named { $name }, so each needs its pad picked by hand.
+}
+# One pin whose name equals several pads (differing in case or spacing).
+editors-component-pin-map-several-pads = Pin { $pin } ({ $name }) equals several pads ({ $pads }), so its pad is picked by hand.
+# One pin equally near several pads.
+editors-component-pin-map-several-near-pads = Pin { $pin } ({ $name }) is near several pads ({ $pads }), so its pad is picked by hand.
+# One pad near several pins.
+editors-component-pin-map-shared-near-pad = Pins { $pins } are all near pad { $pad }, so each needs its pad picked by hand.
+# One pin whose name equals a pad another pin stays on. $others lists the
+# pin numbers on that pad; $count is how many there are.
+editors-component-pin-map-pad-taken = { $count ->
+    [one] Pin { $pin } ({ $name }) equals pad { $pad }, but pin { $others } stays on it, so its pad is picked by hand.
+   *[other] Pin { $pin } ({ $name }) equals pad { $pad }, but pins { $others } stay on it, so its pad is picked by hand.
+}
+# How many suggestions wait below. $count is a whole number.
+editors-component-pin-map-suggested-count = { $count ->
+    [one] 1 pin has a suggested match below.
+   *[other] { $count } pins have suggested matches below.
+}
+# One kept override in that list: the pin number and the pad it points at.
+editors-component-pin-map-kept-pair = { $pin } → { $pad }
+# Overrides the user typed that the run left alone. $list joins the pairs
+# above: "8 → SBU2 and 9 → EP".
+editors-component-pin-map-kept = { $count ->
+    [one] 1 override kept (pin { $list }).
+   *[other] { $count } overrides kept (pins { $list }).
+}
+# Heading of the suggested matches, in capitals. $count is a whole number.
+editors-component-pin-map-suggested-heading = SUGGESTED MATCHES · { $count }
+editors-component-pin-map-accept-all = Accept all
+editors-component-pin-map-accept-all-tip = Accept every suggestion below, as one undo step
+editors-component-pin-map-accept = Accept
+editors-component-pin-map-accept-tip = Set pin { $pin } → pad { $pad }
+# Why a pad is suggested for a pin.
+editors-component-pin-map-why-punctuation = punctuation
+editors-component-pin-map-why-leading-zero = leading zero
+editors-component-pin-map-why-prefix = prefix
+editors-component-pin-map-why-abbreviation = abbreviation
+editors-component-pin-map-stored-note = The matched pads are stored as overrides. Suggestions are not filled until accepted.
+editors-component-pin-map-replace-overrides = Replace my overrides too
+editors-component-pin-map-replace-overrides-tip = Run again and also replace the overrides you typed
 # Footer button: replace the working copy with the stored row.
 editors-component-reload-saved = Reload saved version
 # Confirm button of that reload.

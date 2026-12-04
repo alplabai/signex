@@ -16,9 +16,11 @@ use super::operands::{Operand, OperandKind, optional, required};
 /// board. Loop removal (#3498): `remove_loops` takes off an old run the
 /// route duplicates, `loop_vias` lets it go through vias, `net_antennas`
 /// takes its dead-ended stubs; each `on`/`true` or `off`/`false`, off when
-/// left out, the person's switches never read. Track and Quick Route take
-/// these; Track refuses the loop operands with the reason (it never
-/// removes a loop).
+/// left out, the person's switches never read. Gloss (#3498):
+/// `gloss_route` and `gloss_pushed`, each `off`, `weak` or `strong`, off
+/// when left out. Track and Quick Route take these; Track refuses the loop
+/// and gloss operands with the reason (it never removes a loop or
+/// glosses).
 pub const BOARD_TRACK: &[Operand] = &[
     required("document", OperandKind::Document),
     required("start", OperandKind::Point),
@@ -31,6 +33,8 @@ pub const BOARD_TRACK: &[Operand] = &[
     optional("remove_loops", OperandKind::Text),
     optional("loop_vias", OperandKind::Text),
     optional("net_antennas", OperandKind::Text),
+    optional("gloss_route", OperandKind::Text),
+    optional("gloss_pushed", OperandKind::Text),
     optional("dry_run", OperandKind::Bool),
 ];
 
@@ -50,6 +54,8 @@ pub const BOARD_ROUTE: &[Operand] = &[
     optional("remove_loops", OperandKind::Text),
     optional("loop_vias", OperandKind::Text),
     optional("net_antennas", OperandKind::Text),
+    optional("gloss_route", OperandKind::Text),
+    optional("gloss_pushed", OperandKind::Text),
     optional("dry_run", OperandKind::Bool),
 ];
 

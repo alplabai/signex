@@ -173,7 +173,8 @@ pub(super) fn view<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Ele
         note(ids::PCB_STACK_FINISH_PLATING_NOTE),
     ]
     .spacing(SP.s)
-    .padding(SP.l)
+    // The scroller keeps the side insets, as on Drill Pairs.
+    .padding(crate::kit::inset::vertical(SP.l))
     .width(Length::Fill);
     if facts.finish.finish.surface.is_hasl() {
         col = col.push(note(ids::PCB_STACK_FINISH_HASL_NOTE));

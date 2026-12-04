@@ -136,6 +136,11 @@ impl Signex {
             ActiveBarAction::PlaceSheetEntry => {
                 follow = self.update(Message::Tool(ToolMessage::SelectTool(Tool::SheetEntry)));
             }
+            // #3512: a reuse block is a snippet. The picker opens; the picked
+            // snippet follows the cursor and a click places it.
+            ActiveBarAction::PlaceReuseBlock => {
+                follow = self.open_reuse_block_picker();
+            }
             // Arc — dedicated 3-click tool.
             ActiveBarAction::DrawArc => {
                 follow = self.update(Message::Tool(ToolMessage::SelectTool(Tool::Arc)));

@@ -2,17 +2,20 @@
 //! schematic, driven through UI messages on a project read from disk: a pin
 //! the board has on another net moves to that net (its own wire comes off,
 //! a label of the board's net goes on its tip), and a part only on the board
-//! is added to its sheet off the page. One Apply, one schematic undo group,
-//! the board untouched.
+//! is added to the root sheet by the page's right edge (#3509). One Apply,
+//! one schematic undo group; the board only gains the link of a part added
+//! under a new uuid. A removal from the schematic is opt-in per row (#3509).
 
 use std::path::PathBuf;
 
 use signex_app::app::{CompareBoardMsg, EditMsg, Message, Signex, TabInfo, TabKind};
 use signex_app::test_adapter::BoardEngines;
 use signex_engine::pcb::eco::{
-    CompareAction, CompareKind, CompareReport, Direction, EcoBlock, EcoKey, Unavailable,
+    BackKey, CompareAction, CompareKind, CompareReport, Direction, EcoBlock, EcoKey, StagedChange,
+    Unavailable, board_part_unit,
 };
 use signex_types::format::{SnxPcb, SnxSchematic};
+use signex_types::part::FootprintSourceRef;
 use signex_types::pcb::{PcbBoard, SymbolLink};
 use signex_types::schematic::{
     FillType, Graphic, InstancePath, Label, LabelType, LibGraphic, LibPin, LibSymbol, Pin,
@@ -326,7 +329,10 @@ fn a_board_net_change_and_a_board_only_part_go_to_the_schematic_in_one_undo_grou
         tp3.uuid, GONE,
         "under its link's unit: the link holds again"
     );
-    assert!(tp3.position.x > sheet.paper_mm().0, "off the page");
+    assert!(
+        by_the_right_edge(sheet, tp3),
+        "#3509: on the page, by its right edge"
+    );
     assert_eq!(board_undo(&rig), board_before, "the board is not touched");
 
     // Compare again: pin 1 matches now.
@@ -455,8 +461,22 @@ fn remove_from_schematic_reaches_each_root_page_that_holds_a_unit() {
         })
         .collect();
     assert_eq!(removes.len(), 2, "U1 on each root page: {rows:#?}");
+    // #3509: a removal is opt-in per row; tick each before choosing it.
     for remove in &removes {
-        assert!(remove.allows(Direction::UpdateSchematic), "{remove:?}");
+        assert_eq!(
+            remove.unavailable(Direction::UpdateSchematic),
+            Some(Unavailable::RemovalNotOptedIn),
+            "{remove:?}"
+        );
+        settle(
+            &mut rig.app,
+            Message::from(CompareBoardMsg::RemovalOptInToggled {
+                row: remove.id(),
+                on: true,
+            }),
+        );
+        let now = report(&rig).row(&remove.id()).expect("the row");
+        assert!(now.allows(Direction::UpdateSchematic), "{now:?}");
     }
     let remove_ids: Vec<_> = removes.iter().map(|r| r.id()).collect();
     for row in rows.iter().map(|r| r.id()) {
@@ -489,13 +509,27 @@ fn remove_from_schematic_reaches_each_root_page_that_holds_a_unit() {
 /// #3394 — TP3 placed on the board without a part (no link, as Place ▸
 /// Component on a board leaves it): Update PCB keeps it, and Compare lists
 /// it as Extra on board, skipped, its removal blocked with the reason, its
-/// Update schematic adding TP3 to the root sheet off the page.
+/// Update schematic adding TP3 to the root sheet by the page's right edge
+/// (#3509) and linking it on the board. The part binds what Update PCB reads
+/// as the board footprint, so neither Compare again nor the Update PCB list
+/// asks for a footprint change, with a library source or without one.
 #[test]
 fn a_footprint_placed_without_a_part_is_extra_on_board_and_goes_to_the_schematic() {
+    let source = FootprintSourceRef {
+        library: Uuid::from_u128(0x11b),
+        footprint: Uuid::from_u128(0x603),
+        version: "1.0.0".to_string(),
+    };
+    placed_without_a_part_goes_to_the_schematic(None);
+    placed_without_a_part_goes_to_the_schematic(Some(source));
+}
+
+fn placed_without_a_part_goes_to_the_schematic(library_ref: Option<FootprintSourceRef>) {
     let mut rig = rig();
     let board_path = rig.root.with_file_name("Proj.snxpcb");
     let mut unlinked = board();
     unlinked.footprints[1].schematic_link = None;
+    unlinked.footprints[1].library_ref = library_ref.clone();
     std::fs::write(&board_path, SnxPcb::new(unlinked).write_string().unwrap()).unwrap();
 
     settle(&mut rig.app, menu_row("compare_board_with_schematic"));
@@ -541,5 +575,229 @@ fn a_footprint_placed_without_a_part_is_extra_on_board_and_goes_to_the_schematic
         .iter()
         .find(|s| s.reference == "TP3")
         .expect("TP3 added");
-    assert!(tp3.position.x > sheet.paper_mm().0, "off the page");
+    assert!(
+        by_the_right_edge(sheet, tp3),
+        "#3509: on the page, by its right edge"
+    );
+    // #3509: no link named it, so the same Apply links TP3 on the board to
+    // its new part, and Compare again finds the pair.
+    assert_eq!(tp3.uuid, board_part_unit(FP_TP3));
+    let bound = library_ref.map_or_else(|| "R0603".to_string(), |s| s.binding_key());
+    assert_eq!(tp3.footprint, bound, "bound to the board's footprint");
+    settle(&mut rig.app, menu_row("compare_board_with_schematic"));
+    assert!(
+        report(&rig).rows.iter().all(|r| {
+            r.pcb.as_ref() != Some(&key) && r.pcb.as_ref() != Some(&EcoKey::Link(FP_TP3))
+        }),
+        "TP3 resolved: {:#?}",
+        report(&rig).rows
+    );
+    // #3509 review: no footprint change for TP3, in Compare or in the
+    // Update PCB list it is read with.
+    let swap = EcoKey::ChangeFootprint(FP_TP3);
+    assert!(report(&rig).eco().row(&swap).is_none(), "no swap of TP3");
+    let back = report(&rig).back();
+    assert!(back.row(&BackKey::Footprint(FP_TP3)).is_none());
+    assert!(
+        report(&rig)
+            .rows
+            .iter()
+            .all(|r| r.kind != CompareKind::FootprintMismatch || r.jump.footprint != Some(FP_TP3)),
+        "{:#?}",
+        report(&rig).rows
+    );
+}
+
+/// #3509 (Caner, 2026-12-03): the part goes on the root sheet's page, in
+/// its right half, inside the frame (5 grid steps in from the page edge).
+fn by_the_right_edge(sheet: &SchematicSheet, part: &Symbol) -> bool {
+    let (width, height) = sheet.paper_mm();
+    let x = part.position.x;
+    let y = part.position.y;
+    x > width / 2.0 && x < width - 12.7 && y > 12.7 && y < height - 12.7
+}
+
+/// #3509 — every kind Update schematic carries, in one Apply from the
+/// dialog: a value (Back Annotate), a pin moved to the board's net and a
+/// board-only part. Each row shows its staged change; the schematic side is
+/// one undo step and leaves the sheet unsaved; Compare again shows each row
+/// resolved.
+#[test]
+fn every_kind_taken_to_the_schematic_is_one_undo_step_and_resolves() {
+    let mut rig = rig();
+    let board_path = rig.root.with_file_name("Proj.snxpcb");
+    let mut changed = board();
+    changed.footprints[0].value = "22k".to_string();
+    changed.footprints[1].schematic_link = None;
+    std::fs::write(&board_path, SnxPcb::new(changed).write_string().unwrap()).unwrap();
+
+    settle(&mut rig.app, menu_row("compare_board_with_schematic"));
+    let value = EcoKey::SetValue(FP_R1);
+    let extra = EcoKey::RemoveFootprint(FP_TP3);
+    let chosen = [value.clone(), pad_1(), extra.clone()];
+    for other in report(&rig).rows.clone() {
+        let direction = if other.pcb.as_ref().is_some_and(|k| chosen.contains(k)) {
+            Direction::UpdateSchematic
+        } else {
+            Direction::Skip
+        };
+        settle(
+            &mut rig.app,
+            Message::from(CompareBoardMsg::RowDirectionPicked {
+                row: other.id(),
+                direction,
+            }),
+        );
+    }
+    let report_now = report(&rig);
+    assert_eq!(
+        report_now.counts().to_schematic,
+        3,
+        "{:#?}",
+        report_now.rows
+    );
+    let staged = |key: &EcoKey| {
+        let row = report_now
+            .rows
+            .iter()
+            .find(|r| r.pcb.as_ref() == Some(key))
+            .unwrap();
+        report_now.staged(row)
+    };
+    assert_eq!(
+        staged(&value),
+        Some(StagedChange::Value {
+            designator: "R1".into(),
+            from: "10k".into(),
+            to: "22k".into(),
+        })
+    );
+    assert_eq!(
+        staged(&pad_1()),
+        Some(StagedChange::PinNet {
+            part: "R1".into(),
+            pin: "1".into(),
+            net: Some("SCL".into()),
+        })
+    );
+    assert_eq!(
+        staged(&extra),
+        Some(StagedChange::AddPart {
+            designator: "TP3".into(),
+            value: "TestPoint".into(),
+            footprint: "R0603".into(),
+        })
+    );
+
+    settle(&mut rig.app, Message::from(CompareBoardMsg::ApplyRequested));
+    assert!(rig.app.ui_state.compare_board.is_none(), "Apply closes it");
+    let sheet = root_sheet(&rig).clone();
+    let r1 = sheet.symbols.iter().find(|s| s.uuid == R1).unwrap();
+    assert_eq!(r1.value, "22k", "the value taken");
+    let tp3 = sheet
+        .symbols
+        .iter()
+        .find(|s| s.reference == "TP3")
+        .expect("TP3 added");
+    assert!(by_the_right_edge(&sheet, tp3));
+    assert!(
+        rig.app
+            .document_state
+            .dirty_document_paths()
+            .contains(&rig.root),
+        "the schematic is unsaved"
+    );
+
+    settle(&mut rig.app, menu_row("compare_board_with_schematic"));
+    let left: Vec<_> = report(&rig)
+        .rows
+        .iter()
+        .filter(|r| {
+            r.pcb.as_ref().is_some_and(|k| chosen.contains(k))
+                || r.pcb.as_ref() == Some(&EcoKey::Link(FP_TP3))
+        })
+        .cloned()
+        .collect();
+    assert!(left.is_empty(), "resolved: {left:#?}");
+    settle(&mut rig.app, Message::from(CompareBoardMsg::CloseRequested));
+
+    let index = rig
+        .app
+        .document_state
+        .tabs
+        .iter()
+        .position(|t| t.path == rig.root)
+        .unwrap();
+    let window = rig.app.ui_state.main_window_id.unwrap();
+    settle(
+        &mut rig.app,
+        Message::Tab {
+            window_id: window,
+            msg: signex_app::tab_bar::TabMessage::Select(index),
+        },
+    );
+    settle(&mut rig.app, Message::Edit(EditMsg::Undo));
+    let sheet = root_sheet(&rig);
+    let r1 = sheet.symbols.iter().find(|s| s.uuid == R1).unwrap();
+    assert_eq!(r1.value, "10k", "one undo takes the whole side back");
+    assert!(sheet.symbols.iter().all(|s| s.reference != "TP3"));
+    assert!(sheet.wires.iter().any(|w| w.uuid == RUN));
+}
+
+/// #3509: a removal from the schematic is not applied unless its row is
+/// opted in; "Set shown rows" never removes a part on its own.
+#[test]
+fn a_removal_needs_its_rows_opt_in() {
+    let (mut rig, _page2) = split_rig();
+    settle(&mut rig.app, menu_row("compare_board_with_schematic"));
+    let removes: Vec<_> = report(&rig)
+        .rows
+        .iter()
+        .filter(|r| r.removes_from_schematic())
+        .map(|r| r.id())
+        .collect();
+    assert_eq!(removes.len(), 2);
+    for id in &removes {
+        let row = report(&rig).row(id).unwrap();
+        assert_ne!(row.direction, Direction::UpdateSchematic, "never a default");
+    }
+    settle(
+        &mut rig.app,
+        Message::from(CompareBoardMsg::ShownRowsDirectionPicked(
+            Direction::UpdateSchematic,
+        )),
+    );
+    settle(
+        &mut rig.app,
+        Message::from(CompareBoardMsg::RowDirectionPicked {
+            row: removes[0].clone(),
+            direction: Direction::UpdateSchematic,
+        }),
+    );
+    for id in &removes {
+        let row = report(&rig).row(id).unwrap();
+        assert_ne!(row.direction, Direction::UpdateSchematic, "not opted in");
+    }
+    assert!(report(&rig).schematic_deletions().is_empty());
+
+    // Opted in, then unticked again: the row goes back to Skip.
+    let toggle = |on| {
+        Message::from(CompareBoardMsg::RemovalOptInToggled {
+            row: removes[0].clone(),
+            on,
+        })
+    };
+    settle(&mut rig.app, toggle(true));
+    settle(
+        &mut rig.app,
+        Message::from(CompareBoardMsg::RowDirectionPicked {
+            row: removes[0].clone(),
+            direction: Direction::UpdateSchematic,
+        }),
+    );
+    assert_eq!(report(&rig).schematic_deletions().len(), 1);
+    settle(&mut rig.app, toggle(false));
+    let row = report(&rig).row(&removes[0]).unwrap();
+    assert_eq!(row.direction, Direction::Skip);
+    assert!(report(&rig).schematic_deletions().is_empty());
 }

@@ -85,6 +85,7 @@ impl Signex {
         }
         self.sync_zoom_step();
         self.sync_unions_panel();
+        self.sync_todo_panel();
         self.sync_sketch_canvas_text();
     }
 

@@ -129,6 +129,8 @@ pub(crate) enum OverlayId {
     VariantPartEdit,
     /// The Font list's Add installed font... picker (#3401 Q13).
     InstalledFontPicker,
+    /// The Active Bar's Reuse Block picker (#3512, mockup row 229).
+    ReuseBlockPicker,
     KeyboardShortcuts,
     About,
     PassiveCalculator,
@@ -220,7 +222,7 @@ const PRE_BLOCKING: usize = 5;
 /// behaviour change to both the paint stack and the Esc precedence, and
 /// `paint_order_is_exhaustive_and_unique` keeps it honest about covering
 /// every [`OverlayId`] exactly once.
-pub(crate) const PAINT_ORDER: [OverlayId; 100] = [
+pub(crate) const PAINT_ORDER: [OverlayId; 101] = [
     OverlayId::ErrorNotice,
     OverlayId::NetlistIncompletePrompt,
     OverlayId::PrintPreview,
@@ -273,6 +275,7 @@ pub(crate) const PAINT_ORDER: [OverlayId; 100] = [
     OverlayId::SmartPaste,
     OverlayId::VariantPartEdit,
     OverlayId::InstalledFontPicker,
+    OverlayId::ReuseBlockPicker,
     OverlayId::KeyboardShortcuts,
     OverlayId::About,
     OverlayId::PassiveCalculator,
@@ -436,6 +439,7 @@ pub(crate) fn swallows_scroll(id: OverlayId) -> bool {
         | OverlayId::SmartPaste
         | OverlayId::VariantPartEdit
         | OverlayId::InstalledFontPicker
+        | OverlayId::ReuseBlockPicker
         | OverlayId::KeyboardShortcuts
         | OverlayId::About
         | OverlayId::PassiveCalculator
@@ -507,6 +511,8 @@ pub(crate) fn has_menu_backdrop(id: OverlayId) -> bool {
             | OverlayId::LayerTabContextMenu
             | OverlayId::GridPicker
             | OverlayId::UnionPopover
+            // The Reuse Block picker is laid like the union popover.
+            | OverlayId::ReuseBlockPicker
             | OverlayId::ZoomPresets
             // The Edit value popover is laid like a menu; the picker's
             // click-outside layer stops the wheel itself.
@@ -705,6 +711,7 @@ impl Signex {
             OverlayId::InstalledFontPicker => {
                 layers.extend(self.installed_font_picker_overlay(window_id))
             }
+            OverlayId::ReuseBlockPicker => layers.extend(self.reuse_block_overlay(window_id)),
             OverlayId::KeyboardShortcuts => layers.extend(self.keyboard_shortcuts_overlay()),
             OverlayId::About => layers.extend(self.about_overlay()),
             OverlayId::PassiveCalculator => layers.extend(self.passive_calculator_overlay()),

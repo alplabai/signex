@@ -32,17 +32,35 @@ impl OpenOverlays {
     /// `every_ladder_field_claims_escape` fails if a new field arrives
     /// without one.
     pub(super) fn escape_message(&self) -> Option<Message> {
-        // A kit modal claims Esc with its own close message, ahead of the
-        // ladder, unless a blocking notice paints over it.
-        if !self.has_blocking_modal()
-            && let Some(keys) = self.kit_modals.last()
-        {
-            return Some(keys.escape.clone());
+        let front = self.front()?;
+        match self.kit_keys(front) {
+            Some(keys) => Some(keys.escape.clone()),
+            None => self.rung(front),
         }
+    }
+
+    /// The frontmost overlay that claims Esc: the last one in the visible
+    /// part of `PAINT_ORDER` that is open, by its rung or its kit keys.
+    fn front(&self) -> Option<OverlayId> {
         crate::app::view::overlay_id::visible(self.has_blocking_modal())
             .iter()
             .rev()
-            .find_map(|id| self.rung(*id))
+            .copied()
+            .find(|id| self.kit_keys(*id).is_some() || self.rung(*id).is_some())
+    }
+
+    /// The keys a kit modal painted as `id` registered, if it is open.
+    fn kit_keys(&self, id: OverlayId) -> Option<&crate::kit::modal::ModalKeys<Message>> {
+        (self.kit_modals.iter())
+            .find(|(painted_as, _)| *painted_as == id)
+            .map(|(_, keys)| keys)
+    }
+
+    /// The kit modal in front, whose spec owns Esc and Enter: `None` when
+    /// nothing is open or the frontmost overlay is not a kit modal, so a
+    /// kit modal under another dialog or a blocking notice claims nothing.
+    pub(super) fn kit_modal_in_front(&self) -> Option<&crate::kit::modal::ModalKeys<Message>> {
+        self.kit_keys(self.front()?)
     }
 
     /// Whether a blocking modal owns the overlay stack — i.e. whether
@@ -207,7 +225,8 @@ impl OpenOverlays {
             | OverlayId::SmartPaste
             | OverlayId::PlaceImage
             | OverlayId::VariantPartEdit
-            | OverlayId::InstalledFontPicker => self.edit_escape(id),
+            | OverlayId::InstalledFontPicker
+            | OverlayId::ReuseBlockPicker => self.edit_escape(id),
             OverlayId::KeyboardShortcuts => self
                 .kbd_shortcuts_open
                 .then(|| Message::Overlay(OverlayMsg::CloseKeyboardShortcuts)),

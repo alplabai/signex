@@ -82,6 +82,67 @@ fn an_extension_titles_its_panel_with_its_own_message_in_the_app_language() {
     );
 }
 
+/// An extension panel taller than its pane: forty rows.
+struct TallRows;
+
+impl ExtensionView for TallRows {
+    fn view<'a>(&'a self, _cx: ViewContext<'a>) -> Element<'a, ExtensionMsg> {
+        let mut rows = iced::widget::Column::<Element<'a, ExtensionMsg>>::new();
+        for n in 0..40 {
+            rows = rows
+                .push(signex_widgets::text(signex_i18n::UserText::new(format!("row {n}"))).boxed());
+        }
+        rows.boxed()
+    }
+}
+
+/// An extension that adds [`TallRows`] as a dock panel.
+struct Tall;
+
+impl Extension for Tall {
+    fn name(&self) -> &str {
+        "tall"
+    }
+
+    fn register(&mut self, points: &mut ExtensionPoints) {
+        let _ = points.panels.add(
+            "ext.tall.rows",
+            super::test_extension::LABEL,
+            PanelPosition::Right,
+            TallRows,
+        );
+    }
+}
+
+/// #3529: the kit scrolls an extension panel's body, so its rows below the
+/// fold are reachable. The dock, the floating card and the detached window
+/// all draw `dock::panel_body` through `kit::panel`.
+#[test]
+fn an_extension_panel_scrolls_rows_below_the_fold() {
+    use crate::panels::components_panel::details::symbol_canvas::SheetGrid;
+    let host = ExtensionHost::install(vec![Box::new(Tall)]).expect("installs");
+    let kind = host.panel("ext.tall.rows").expect("the panel");
+    let (app, _boot) = Signex::new();
+    let ctx = &app.document_view.panel_ctx;
+    let grid = SheetGrid {
+        visible: true,
+        pitch_mm: 2.54,
+        style: crate::render_config::GridStyle::Dots,
+    };
+    let body = crate::dock::panel_body(PanelKind::Extension(kind), ctx, &app.library, &host, grid);
+    assert!(matches!(body, crate::kit::PanelBody::Scrolled { .. }));
+    let title =
+        signex_widgets::Label::from(signex_i18n::t!(ctx.i18n, super::test_extension::LABEL));
+    let panel = crate::kit::panel(&ctx.tokens, crate::kit::Panel::new(title, body));
+    let scrolls = crate::layout_probe::lay_out_scrollables(panel, iced::Size::new(300.0, 200.0));
+    assert!(
+        scrolls
+            .iter()
+            .any(|s| s.content.height > s.bounds.height + 1.0),
+        "no scroller holds the rows: {scrolls:?}"
+    );
+}
+
 #[test]
 fn a_message_file_must_parse_and_stay_in_its_extensions_namespace() {
     let refused = |source: &'static str| match ExtensionHost::install(vec![Box::new(Told(source))])

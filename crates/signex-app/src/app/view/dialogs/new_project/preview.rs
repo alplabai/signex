@@ -12,7 +12,7 @@ use crate::app::new_project::{NewProjectMsg, NewProjectState};
 use crate::styles::{Radii, ti, tokens};
 
 /// Width of a stack-up bar.
-const BAR_W: f32 = 120.0;
+pub(super) const BAR_W: f32 = 120.0;
 /// Tallest the stack-up shows before it scrolls.
 const STACK_MAX_H: f32 = 300.0;
 
@@ -174,7 +174,7 @@ pub(super) fn stack_card<'a>(state: &NewProjectState, i18n: &I18n) -> Element<'a
     }
     // A tall stack's scrollbar sits beside the layer names, not over them.
     container(
-        super::pane_scroll(&ground_tokens, stack.boxed())
+        super::pane_scroll_room(&ground_tokens, stack.boxed())
             .width(Length::Fill)
             .height(stack_h),
     )
@@ -280,7 +280,7 @@ pub(crate) fn pane<'a>(
             .boxed(),
     );
     // The pane scrolls on a short window, so nothing in it is `Fill`.
-    container(super::pane_scroll(tokens, parts.boxed()))
+    container(super::pane_scroll_room(tokens, parts.boxed()))
         .padding([SP.xl + SP.s, SP.xl])
         .width(Length::Fixed(PREVIEW_W))
         .height(Length::Fill)
