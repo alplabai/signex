@@ -129,15 +129,21 @@ out of the census:
 - With `--no-growth`, a newly declared adapter (one that is no adapter in
   the base) fails when the base already has it as an undeclared crate: that
   would take its existing IO out of the census without a port. The base has
-  it when any of these holds: its crate name is a crate of the base; its
-  folder is a crate folder of the base (the package renamed in place); or
-  `git diff -M <base> -- crates/` shows files renamed into its folder from
-  another crate folder of the base that is no adapter there (the folder and
-  the package renamed). Only a crate new in the change, with new files, may
-  join the list (the IO moves into a new adapter crate, ADR-0006); its
-  arrival is printed as a notice for review. git sees renames only between
-  tracked files, so in CI (a commit) every rename is seen; a local run sees
-  untracked files as new.
+  it when its crate name is a crate of the base, or its folder is a crate
+  folder of the base (the package renamed in place).
+- With `--no-growth`, a change that newly declares any adapter fails when an
+  undeclared crate folder of the base is gone from the head. That catches a
+  whole crate renamed into the new adapter (folder and package), whatever
+  its files' content; it reads folders, not git's rename detection, so
+  padding the files or a large diff cannot hide it. An honest migration
+  (ADR-0006) passes: a module moved into a new adapter crate leaves its
+  source crate in place. Only a crate new in the change may join the list;
+  its arrival is printed as a notice for review.
+- Accepted limits, left to review: a crate deleted in one change and
+  re-added as an adapter in a later one passes the later change (the first
+  is a visible removal of behaviour and its IO, which review catches); and a
+  stub left in the old crate that calls the adapter names it, so it must be
+  a configurator listed in `adapter-users.txt`, where review sees it.
 
 No adapter crate exists yet. What keeps adapter
 IO from being called around a port are the adapter checks instead (ADR-0006,

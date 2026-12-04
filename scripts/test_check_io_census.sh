@@ -666,9 +666,9 @@ git -C "$t" add -A
 expect new_crate_declared_adapter_passes 0 "$t" --no-growth HEAD
 said new_crate_declared_adapter_passes 'adapter crates new against HEAD'
 # The same crate under a new package name is no new crate: renaming the
-# package in place, or the folder and the package (files renamed), and then
-# declaring it fails. The change is staged, as a commit would be: git sees
-# renames only between tracked files.
+# package in place and then declaring it fails, and so does any change that
+# declares a new adapter while an undeclared crate of the base is gone (the
+# folder and the package renamed, whatever the files' content).
 t="$(tree package_renamed_in_place_then_declared_fails)"
 put "$t" crates/tool/src/lib.rs 'pub fn read() { std::fs::read("a"); }'
 put "$t" crates/tool/Cargo.toml '[package]
@@ -682,7 +682,9 @@ own_roles "$t" '"signex_io_tool"'
 git -C "$t" add -A
 expect package_renamed_in_place_then_declared_fails 1 "$t" --no-growth HEAD
 said package_renamed_in_place_then_declared_fails 'crates/tool (the base has this folder as an undeclared crate)'
-t="$(tree folder_and_package_renamed_then_declared_fails)"
+# The whole crate renamed, folder and package, with its file padded past
+# git's rename similarity: still caught, since the base crate is gone.
+t="$(tree padded_whole_crate_rename_fails)"
 put "$t" crates/tool/src/lib.rs 'pub fn read() { std::fs::read("a"); }
 pub fn write() { std::fs::write("a", "b"); }'
 put "$t" crates/tool/Cargo.toml '[package]
@@ -693,10 +695,29 @@ commit_base "$t"
 git -C "$t" mv crates/tool crates/signex-io-tool
 put "$t" crates/signex-io-tool/Cargo.toml '[package]
 name = "signex-io-tool"'
+padding=""
+for n in $(seq 1 40); do padding+="// padding line $n"$'\n'; done
+put "$t" crates/signex-io-tool/src/lib.rs "${padding}pub fn read() { std::fs::read(\"a\"); }
+pub fn write() { std::fs::write(\"a\", \"b\"); }"
 own_roles "$t" '"signex_io_tool"'
 git -C "$t" add -A
-expect folder_and_package_renamed_then_declared_fails 1 "$t" --no-growth HEAD
-said folder_and_package_renamed_then_declared_fails 'crates/signex-io-tool (files renamed in from crates/tool)'
+expect padded_whole_crate_rename_fails 1 "$t" --no-growth HEAD
+said padded_whole_crate_rename_fails 'crates/tool (an undeclared crate of the base, gone while an adapter is declared)'
+# An honest migration (ADR-0006): one module moved into a new adapter crate,
+# the source crate stays.
+t="$(tree honest_module_moved_into_new_adapter_passes)"
+put "$t" crates/app/src/lib.rs 'mod io;
+pub fn run() {}'
+put "$t" crates/app/src/io.rs 'pub fn read() { std::fs::read("a"); }'
+own_roles "$t" ''
+commit_base "$t"
+mkdir -p "$t/crates/signex-io-fs/src"
+git -C "$t" mv crates/app/src/io.rs crates/signex-io-fs/src/lib.rs
+put "$t" crates/app/src/lib.rs 'pub fn run() {}'
+own_roles "$t" '"signex_io_fs"'
+git -C "$t" add -A
+expect honest_module_moved_into_new_adapter_passes 0 "$t" --no-growth HEAD
+said honest_module_moved_into_new_adapter_passes 'adapter crates new against HEAD'
 # A listed configurator file passes; another file of its crate that names
 # the adapter fails, and so does a renamed adapter dependency.
 t="$(tree adapter_user_listed)"
