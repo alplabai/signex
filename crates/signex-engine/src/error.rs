@@ -123,6 +123,11 @@ pub enum EngineError {
     NetParameterExists { net: String, name: String },
     #[error("net {net} has no parameter {name:?}")]
     NetParameterNotFound { net: String, name: String },
+    #[error(
+        "net {net} has no name of its own (its number changes as wiring changes); \
+         name it with a label or power port before giving it parameters"
+    )]
+    UnnamedNet { net: String },
     #[error("no harness {kind} {id} is on this sheet")]
     HarnessNotFound { kind: &'static str, id: uuid::Uuid },
     #[error(

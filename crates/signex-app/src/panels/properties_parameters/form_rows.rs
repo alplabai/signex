@@ -41,10 +41,7 @@ pub fn thin_sep<'a, M: 'a>(border_c: Color) -> Element<'a, M> {
     container(Space::new())
         .height(1.0)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(border_c)),
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::fill(Some(border_c)))
         .boxed()
 }
 
@@ -104,7 +101,7 @@ fn value_row<'a, M: 'a>(
         .width(Length::Fill)
         .clip(true),
     )
-    .padding([3, 6])
+    .padding(crate::kit::inset::value_box())
     .width(Length::Fill)
     .style(form_look::read_only_value)
     .boxed();
@@ -161,7 +158,7 @@ where
         iced::widget::pick_list(Some(selected), options, |t: &T| t.to_string())
             .graphite()
             .on_select(on_change)
-            .padding([SP.xs, 6.0])
+            .padding(crate::kit::inset::value_tip())
             .width(Length::Fill)
             .boxed(),
         iced::Alignment::Center,
@@ -188,7 +185,7 @@ where
         })
         .graphite()
         .on_select(move |c: crate::choice::Choice<T>| on_change(c.value))
-        .padding([SP.xs, 6.0])
+        .padding(crate::kit::inset::value_tip())
         .width(Length::Fill)
         .boxed(),
         iced::Alignment::Center,
@@ -241,7 +238,9 @@ pub fn form_check_row_shortcut<'a>(
         .spacing(SP.s)
         .align_y(iced::Alignment::Center),
     )
-    .padding(crate::kit::inset::vertical(2.0))
+    .padding(crate::kit::inset::vertical(
+        crate::kit::metrics::PROPERTY_ROW_PAD_Y,
+    ))
     .width(Length::Fill)
     .clip(true)
     .boxed()
@@ -274,6 +273,27 @@ pub fn form_edit_row_refusable<'a>(
         label_c,
         refused,
         on_input,
+        None,
+    )
+}
+
+/// [`form_edit_row`] that sends `on_leave` on Enter and when the box loses
+/// the focus, for a field whose typing is committed then.
+pub fn form_edit_row_leaving<'a>(
+    label: impl Into<signex_widgets::Label<'a>>,
+    value: &str,
+    label_c: Color,
+    on_input: impl Fn(String) -> PanelMsg + 'a,
+    on_leave: PanelMsg,
+) -> Element<'a, PanelMsg> {
+    edit_row(
+        label,
+        signex_i18n::UserText::new(String::new()),
+        value,
+        label_c,
+        None,
+        on_input,
+        Some(on_leave),
     )
 }
 
@@ -285,7 +305,7 @@ pub fn form_edit_row_placeholder<'a>(
     label_c: Color,
     on_input: impl Fn(String) -> PanelMsg + 'a,
 ) -> Element<'a, PanelMsg> {
-    edit_row(label, placeholder, value, label_c, None, on_input)
+    edit_row(label, placeholder, value, label_c, None, on_input, None)
 }
 
 fn edit_row<'a>(
@@ -295,9 +315,12 @@ fn edit_row<'a>(
     label_c: Color,
     refused: Option<Color>,
     on_input: impl Fn(String) -> PanelMsg + 'a,
+    on_leave: Option<PanelMsg>,
 ) -> Element<'a, PanelMsg> {
     let input = signex_widgets::text_input(placeholder, value.to_string())
         .on_input(on_input)
+        .on_submit_maybe(on_leave.clone())
+        .on_blur_maybe(on_leave)
         .size(TS.body)
         .padding(SP.s)
         .style(form_look::refusable_input_style(refused))
@@ -313,22 +336,15 @@ fn edit_row<'a>(
 
 /// Subsection label: muted caption with room above, no divider.
 pub fn form_label<'a, M: 'a>(label: signex_i18n::Localized) -> Element<'a, M> {
-    container(
-        text(label)
-            .size(TS.caption)
-            .style(move |theme: &Theme| iced::widget::text::Style {
-                color: Some(form_look::FormLook::of(theme).ink3),
-                ..Default::default()
-            }),
-    )
-    .padding(iced::Padding {
-        top: 14.0,
-        right: SP.m,
-        bottom: 4.0,
-        left: SP.m,
-    })
-    .width(Length::Fill)
-    .boxed()
+    container(text(label).size(TS.caption).style(crate::kit::form::ink3))
+        .padding(iced::Padding {
+            top: 14.0,
+            right: SP.m,
+            bottom: 4.0,
+            left: SP.m,
+        })
+        .width(Length::Fill)
+        .boxed()
 }
 
 #[cfg(test)]

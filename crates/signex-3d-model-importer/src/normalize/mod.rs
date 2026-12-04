@@ -166,7 +166,7 @@ fn compute_min_max(positions: &[f32]) -> ([f32; 3], [f32; 3]) {
     let mut min = [f32::MAX; 3];
     let mut max = [f32::MIN; 3];
     // `chunks_exact` drops a trailing partial vertex instead of panicking (#112).
-    for chunk in positions.chunks_exact(3) {
+    for chunk in positions.as_chunks::<3>().0.iter() {
         for i in 0..3 {
             min[i] = min[i].min(chunk[i]);
             max[i] = max[i].max(chunk[i]);

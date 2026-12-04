@@ -22,7 +22,8 @@ const SP: Spacing = Spacing::DEFAULT;
 /// The four turns a label offers, as in the single-label panel.
 const LABEL_TURNS: [u32; 4] = [0, 90, 180, 270];
 
-/// The multi-selection Properties body.
+/// The multi-selection Properties body. The Properties pane scrolls it and
+/// keeps its side insets, so it has no scroller of its own.
 pub fn view_multi_selection<'a>(
     ctx: &'a PanelContext,
     muted: Color,
@@ -31,7 +32,7 @@ pub fn view_multi_selection<'a>(
 ) -> Element<'a, PanelMsg> {
     let groups = &ctx.multi_groups;
     let form = &ctx.selection_form;
-    let mut col: Column<Element<'a, PanelMsg>> = Column::new().spacing(0).width(Length::Fill);
+    let mut col: Column<Element<'a, PanelMsg>> = Column::new().width(Length::Fill);
     col = col.push(header(ctx, muted, primary));
     col = col.push(thin_sep(border_c));
     if groups.is_empty() {
@@ -61,7 +62,7 @@ pub fn view_multi_selection<'a>(
             .padding([SP.s, SP.m])
             .boxed(),
     );
-    crate::panels::panel_scrollable(col.boxed()).boxed()
+    col.boxed()
 }
 
 /// "Multi-Selection" with the muted "N objects selected" beside it.
@@ -83,7 +84,7 @@ fn header<'a>(ctx: &'a PanelContext, muted: Color, primary: Color) -> Element<'a
         .spacing(SP.m)
         .align_y(iced::Alignment::Center),
     )
-    .padding([6.0, SP.m])
+    .padding(crate::kit::inset::panel())
     .width(Length::Fill)
     .boxed()
 }
@@ -190,7 +191,10 @@ fn text_box<'a>(
         .size(TS.body)
         .padding(SP.s)
         .width(Length::Fill)
-        .style(mixed_input_style(mixed));
+        .style(crate::kit::form::mixed_input(
+            mixed,
+            form_look::text_input_style,
+        ));
     let control = match unit {
         Some(unit) => row![input, text(unit).size(TS.caption).color(muted)]
             .spacing(SP.xs)
@@ -250,20 +254,6 @@ fn footprint_box<'a>(
     control_row(label, control, muted)
 }
 
-/// The form field look; a mixed field's placeholder is the muted italic
-/// `<mixed>` (italic is the font, set by the caller's face).
-fn mixed_input_style(
-    mixed: bool,
-) -> impl Fn(&Theme, iced::widget::text_input::Status) -> iced::widget::text_input::Style {
-    move |theme, status| {
-        let mut style = form_look::text_input_style(theme, status);
-        if mixed {
-            style.placeholder = form_look::FormLook::of(theme).ink3;
-        }
-        style
-    }
-}
-
 /// A checkbox over a flag the group may disagree on: a mixed flag is drawn
 /// in the tri-state look and a click sets it on every object.
 fn flag_row<'a>(
@@ -299,7 +289,7 @@ fn parts_section<'a>(ctx: &'a PanelContext, muted: Color) -> Element<'a, PanelMs
         ids::PROPERTIES_KIND_PARTS,
         Some(i18n.count(g.count as i64)),
         move || {
-            let mut c = Column::new().spacing(0).width(Length::Fill);
+            let mut c = Column::new().width(Length::Fill);
             c = c.push(text_box(
                 ctx,
                 t!(i18n, ids::PANELS_MULTI_VALUE).into(),
@@ -400,7 +390,7 @@ fn labels_section<'a>(ctx: &'a PanelContext, muted: Color) -> Element<'a, PanelM
                 segmented_cells(turns, shared_turn(&g.rotation_degrees), 4, move |turn| {
                     pick(MultiEdit::LabelRotationDegrees(f64::from(turn)))
                 });
-            let mut c = Column::new().spacing(0).width(Length::Fill);
+            let mut c = Column::new().width(Length::Fill);
             c = c.push(text_box(
                 ctx,
                 t!(i18n, ids::PROPERTIES_FONT_SIZE).into(),
@@ -482,7 +472,6 @@ fn wires_section<'a>(ctx: &'a PanelContext, muted: Color) -> Element<'a, PanelMs
                 muted,
             );
             Column::new()
-                .spacing(0)
                 .width(Length::Fill)
                 .push(control_row(
                     t!(i18n, ids::PROPERTIES_WIRE_WIDTH),
@@ -615,16 +604,7 @@ fn nothing_shared_card<'a>(
         container(card)
             .padding(SP.l)
             .width(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(fill)),
-                border: Border {
-                    width: 1.0,
-                    color: edge,
-                    radius: crate::panels::graphite::PROPERTY_FIELD_RADIUS.into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            }),
+            .style(crate::kit::surface::field_box(fill, edge)),
     )
     .padding(SP.l)
     .width(Length::Fill)

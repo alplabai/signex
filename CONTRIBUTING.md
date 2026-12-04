@@ -57,10 +57,10 @@ the project's design rules) help identify rendering discrepancies.
 
 ### Prerequisites
 
-- **Rust 1.97.0** — pinned in `rust-toolchain.toml`, so `rustup` installs
+- **Rust 1.100.1** — pinned in `rust-toolchain.toml`, so `rustup` installs
   exactly this version automatically (no manual setup) and your local
   `rustfmt`/`clippy` match CI byte-for-byte. This is **also the MSRV**
-  (`rust-version = "1.97"`): we build, test, and support exactly this one
+  (`rust-version = "1.100"`): we build, test, and support exactly this one
   toolchain, not older ones. (Edition 2024 needs 1.85 and let-chains need 1.88 —
   both well below the pin.)
 - A GPU supporting Vulkan, Metal, or DX12 (for wgpu) — CI runs headless via lavapipe
@@ -147,7 +147,7 @@ blocks the merge (it feeds the required `ci · required` context). Run it with t
 same `--all-targets --all-features` CI uses, or your local run will silently skip
 `tests/`, `benches/`, `examples/`, inline `#[cfg(test)] mod tests`, and every
 feature-gated module. Because the toolchain is pinned (`rust-toolchain.toml`,
-Rust 1.97.0), your local `cargo fmt` output is identical to CI's — run it before
+Rust 1.100.1), your local `cargo fmt` output is identical to CI's — run it before
 you commit (or wire it into a local `pre-commit` hook) so the formatting check in
 `ci · required` stays green.
 

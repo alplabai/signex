@@ -10,7 +10,8 @@ use signex_drc_dsl::table::{LimitField, RuleTable};
 use signex_i18n::{I18n, MessageId, ids, t};
 
 use super::validation_kit::{
-    Tone, banner, hint_card, link, link_ink, notice, run_button, small_action, status_pill,
+    LINE_GAP, Tone, banner, hint_card, link, link_ink, notice, run_button, small_action,
+    status_pill,
 };
 use super::*;
 use crate::styles::{PillTone, Spacing, TypeScale};
@@ -285,7 +286,7 @@ fn base_rule<'a>(ctx: &'a PanelContext, drc: &DrcPanel, rule: BaseRule) -> Eleme
     let (name, rule_text, how) = rule.words();
     let state = base_rule_state(drc, rule);
     let mut lines: Column<Element<'a, PanelMsg>> =
-        Column::new().spacing(SP.xs / 2.0).width(Length::Fill).push(
+        Column::new().spacing(LINE_GAP).width(Length::Fill).push(
             text(t!(i18n, name))
                 .size(TS.body)
                 .color(theme_ext::text_primary(tokens))

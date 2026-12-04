@@ -37,6 +37,7 @@ impl Signex {
             && matches!(
                 msg,
                 M::RowDirectionPicked { .. }
+                    | M::RemovalOptInToggled { .. }
                     | M::AssignFootprintsRequested(_)
                     | M::ShownRowsDirectionPicked(_)
                     | M::CompareAgainRequested
@@ -57,6 +58,7 @@ impl Signex {
             && matches!(
                 msg,
                 M::RowDirectionPicked { .. }
+                    | M::RemovalOptInToggled { .. }
                     | M::AssignFootprintsRequested(_)
                     | M::ShownRowsDirectionPicked(_)
             )
@@ -84,6 +86,9 @@ impl Signex {
             }
             M::RowDirectionPicked { row, direction } => {
                 self.pick_compare_direction(None, |report| report.set_direction(&row, direction))
+            }
+            M::RemovalOptInToggled { row, on } => {
+                self.pick_compare_direction(None, |report| report.set_removal_opt_in(&row, on))
             }
             M::AssignFootprintsRequested(row) => self.hand_footprint_row_to_assign(&row),
             M::ShownRowsDirectionPicked(direction) => {

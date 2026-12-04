@@ -17,7 +17,7 @@ use std::rc::Rc;
 
 use crate::styles::{Spacing, TypeScale};
 use iced::widget::{Column, Row, Space, column, container, row};
-use iced::{Alignment, Background, Border, Color, Element, Length, Theme, Widget};
+use iced::{Alignment, Color, Element, Length, Widget};
 use signex_widgets::{button, raw, text};
 
 /// Default type / spacing scales; equal to the old literals at the default size.
@@ -103,16 +103,7 @@ pub fn color_field<'a, M: Clone + 'static>(
         on_clear,
     } = props;
 
-    let preview_color = current
-        .map(|c| {
-            Color::from_rgba(
-                c[0] as f32 / 255.0,
-                c[1] as f32 / 255.0,
-                c[2] as f32 / 255.0,
-                c[3] as f32 / 255.0,
-            )
-        })
-        .unwrap_or(Color::from_rgba(0.5, 0.5, 0.5, 0.4));
+    let preview_color = crate::kit::swatch::preview(current);
     let label_text = match current {
         // raw: a hex colour code, not language.
         Some(c) => raw(format!("#{:02X}{:02X}{:02X}", c[0], c[1], c[2])),
@@ -124,16 +115,7 @@ pub fn color_field<'a, M: Clone + 'static>(
     let swatch: Element<'a, M> = container(Space::new())
         .width(18)
         .height(18)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(swatch_color)),
-            border: Border {
-                width: 1.0,
-                color: border_c,
-                radius: 2.0.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::swatch::inline_swatch(swatch_color, border_c))
         .boxed();
 
     let swatch_button = button(
@@ -141,15 +123,12 @@ pub fn color_field<'a, M: Clone + 'static>(
             swatch,
             text(label_text)
                 .size(TS.caption)
-                .style(|theme: &Theme| iced::widget::text::Style {
-                    color: Some(super::form_look::FormLook::of(theme).ink),
-                    ..Default::default()
-                }),
+                .style(crate::kit::form::ink),
         ]
         .spacing(SP.m)
         .align_y(Alignment::Center),
     )
-    .padding([SP.xs, 6.0])
+    .padding(crate::kit::swatch::inline_button_pad())
     .on_press(on_toggle)
     .style(super::form_look::ghost_button);
 
@@ -197,36 +176,23 @@ pub fn color_field<'a, M: Clone + 'static>(
     for chunk in PRESETS.chunks(6) {
         let mut r: Row<Element<'a, M>> = Row::new().spacing(SP.s);
         for (_name, rgb) in chunk {
-            let c = Color::from_rgb(
-                rgb[0] as f32 / 255.0,
-                rgb[1] as f32 / 255.0,
-                rgb[2] as f32 / 255.0,
-            );
+            let c = crate::kit::swatch::opaque(*rgb);
             let rgba = [rgb[0], rgb[1], rgb[2], 255];
             let on_pick_cell = Rc::clone(&on_pick);
             let swatch_btn = button(Space::new())
                 .width(Length::Fill)
                 .height(22)
-                .padding(0)
+                .padding(iced::Padding::ZERO)
                 .on_press((on_pick_cell)(rgba))
-                .style(move |_t: &Theme, _s| button::Style {
-                    background: Some(Background::Color(c)),
-                    border: Border {
-                        width: 1.0,
-                        color: border_c,
-                        radius: 2.0.into(),
-                        ..Border::default()
-                    },
-                    ..button::Style::default()
-                });
+                .style(crate::kit::swatch::inline_cell(c, border_c));
             r = r.push(swatch_btn.boxed());
         }
         palette_grid = palette_grid.push(r.boxed());
     }
 
     let mut palette_col: Column<Element<'a, M>> = Column::new()
-        .spacing(6)
-        .padding([6.0, SP.m])
+        .spacing(crate::kit::swatch::PALETTE_GAP)
+        .padding(crate::kit::swatch::palette_pad())
         .width(Length::Fill);
     palette_col = palette_col.push(
         text(t!(i18n, ids::PROPERTIES_COLOR_PRESETS))
@@ -241,9 +207,9 @@ pub fn color_field<'a, M: Clone + 'static>(
         button(
             text(t!(i18n, ids::PROPERTIES_COLOR_CUSTOM))
                 .size(TS.caption)
-                .color(Color::from_rgb(0.92, 0.92, 0.94)),
+                .color(crate::kit::swatch::action_ink()),
         )
-        .padding([SP.s, 10.0])
+        .padding(crate::kit::swatch::action_pad())
         .width(Length::Fill)
         .on_press(on_advanced)
         .style(button::secondary)
@@ -254,9 +220,9 @@ pub fn color_field<'a, M: Clone + 'static>(
             button(
                 text(t!(i18n, ids::PROPERTIES_COLOR_RESET))
                     .size(TS.caption)
-                    .color(Color::from_rgb(0.92, 0.92, 0.94)),
+                    .color(crate::kit::swatch::action_ink()),
             )
-            .padding([SP.s, 10.0])
+            .padding(crate::kit::swatch::action_pad())
             .width(Length::Fill)
             .on_press(on_clear)
             .style(button::secondary)
@@ -267,21 +233,15 @@ pub fn color_field<'a, M: Clone + 'static>(
 
     let palette_panel = container(palette_col)
         .width(Length::Fill)
-        .style(move |_t: &Theme| container::Style {
-            background: Some(Background::Color(Color::from_rgb(0.16, 0.16, 0.18))),
-            border: Border {
-                width: 1.0,
-                color: border_c,
-                radius: 4.0.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(crate::kit::swatch::palette_panel(border_c));
 
-    column![header, container(palette_panel).padding([0.0, SP.m])]
-        .spacing(SP.s)
-        .width(Length::Fill)
-        .boxed()
+    column![
+        header,
+        container(palette_panel).padding(crate::kit::inset::horizontal(SP.m))
+    ]
+    .spacing(SP.s)
+    .width(Length::Fill)
+    .boxed()
 }
 
 /// Quantise an `iced::Color` to 8-bit RGBA. Clamps each channel into

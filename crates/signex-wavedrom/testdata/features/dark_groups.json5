@@ -1,0 +1,12 @@
+// The dark theme on nested groups.
+{signal: [
+  {name: "clk", wave: "p..."},
+  ["Bus",
+    ["Ctrl",
+      ["Strobe", {name: "stb", wave: "01.0"}],
+      {name: "we", wave: "0.1."},
+    ],
+    {name: "dat", wave: "x3.x", data: "D"},
+  ],
+  {name: "irq", wave: "0..1"},
+]}

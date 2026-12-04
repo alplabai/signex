@@ -149,6 +149,7 @@ pub use exec::change_component::{
     placed_unit_ids, swapped_sheet,
 };
 pub use exec::change_component_pins::{PinChoice, PinMapRow, net_dropped, pin_choices, pin_table};
+pub use exec::net_parameters::TextMark;
 pub use exec::pin_changes::{SwitchBlockers, switch_blockers};
 pub use find::{
     DesignatorScope, FindHit, FindKind, FindQuery, MatchOptions, PatternError, designator_commands,
@@ -183,7 +184,7 @@ pub use power_port::{place_power_port, restyle_power_port};
 pub use project_general::{
     HISTORY_LIMIT as PROJECT_GENERAL_HISTORY_LIMIT, ProjectBomCommand, ProjectChecklistCommand,
     ProjectExtensionCommand, ProjectFontCommand, ProjectGeneralCommand, ProjectGeneralHistory,
-    ProjectRailCommand, ProjectRequirementCommand, ProjectSectionCommand,
+    ProjectRailCommand, ProjectRequirementCommand, ProjectSectionCommand, ProjectTaskCommand,
 };
 pub use selection::{
     ClipboardSelection, SelectionAnchor, SelectionDetails, info_keys, partition_cuttable,
@@ -286,6 +287,12 @@ pub struct Engine {
     /// The parameter cell the last recorded edit wrote, while typing in it
     /// goes on; see [`Engine::end_field_edit_run`].
     field_edit_run: Option<history::FieldEditRun>,
+    /// How the next `UpdateText` edits a label in a field, set by
+    /// [`Engine::mark_text_edit`] for that one command.
+    text_mark: Option<TextMark>,
+    /// The nets when a label's typing began, until its rename is committed
+    /// (`exec/net_parameters.rs`).
+    typing_start: Option<Box<exec::net_parameters::TypingStart>>,
     /// The drawing field being typed, shown but not yet in the history
     /// (`exec/live_edit.rs`, #2768).
     live_edit: Option<exec::live_edit::LiveEdit>,
@@ -548,6 +555,8 @@ impl Engine {
             transaction: None,
             batch_ids: Default::default(),
             field_edit_run: None,
+            text_mark: None,
+            typing_start: None,
             live_edit: None,
             #[cfg(test)]
             pre_image_clones: 0,
@@ -598,6 +607,8 @@ impl Engine {
             transaction: None,
             batch_ids: Default::default(),
             field_edit_run: None,
+            text_mark: None,
+            typing_start: None,
             live_edit: None,
             #[cfg(test)]
             pre_image_clones: 0,
@@ -855,6 +866,8 @@ impl Engine {
     }
 
     pub fn execute(&mut self, cmd: Command) -> Result<CommandResult, EngineError> {
+        // The text mark lasts this one command, refused or not.
+        let text_mark = self.text_mark.take();
         let incoming = match &cmd {
             Command::ReplaceDocument { document } => Some(&**document),
             _ => None,
@@ -865,6 +878,7 @@ impl Engine {
         if let Some(refusal) = refusal.or_else(|| self.id_in_use_refusal(&cmd)) {
             return Err(refusal);
         }
+        self.text_mark = text_mark;
         let mark = self.revision_mark();
         self.bump_revision();
         let before = self.pre_image(&cmd);
@@ -976,6 +990,7 @@ impl Engine {
         };
         self.prune_union_members(&mut result);
         self.carry_net_parameters(members_before, &mut result);
+        self.text_mark = None;
         self.taps_before = None;
         // A pin end the edit left bare where wires of two nets overlap: no dot
         // merges two nets (2026-11-19), and the user is told which. A drag
@@ -1037,6 +1052,7 @@ impl Engine {
     /// Unguarded: installs `document` even over a read-only sheet. Test-only by convention.
     pub fn set_document(&mut self, document: SchematicSheet) {
         self.live_edit = None;
+        self.field_edit_run = None;
         self.history.forget();
         self.bump_revision();
         self.bump_connectivity_revision();

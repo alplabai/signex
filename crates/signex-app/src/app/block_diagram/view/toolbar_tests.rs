@@ -38,7 +38,7 @@ fn label_lumas(rgba: &[u8]) -> Vec<f32> {
     let width = AREA.width as usize;
     let past_box = (PADDING + TS.body).ceil() as usize + 1;
     rgba.chunks_exact(4 * width)
-        .flat_map(|row| row.chunks_exact(4).skip(past_box))
+        .flat_map(|row| row.as_chunks::<4>().0.iter().skip(past_box))
         .map(|p| 0.2126 * f32::from(p[0]) + 0.7152 * f32::from(p[1]) + 0.0722 * f32::from(p[2]))
         .collect()
 }

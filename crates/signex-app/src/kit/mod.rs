@@ -3,7 +3,7 @@
 //! come from `ThemeTokens`, `Radii` and `Spacing`.
 //!
 //! Leaf elements: [`button`], [`callout`], [`card`], [`check_pip`],
-//! [`chip`], [`divider`], [`field_row`], [`inset`], [`key_cap`],
+//! [`chip`], [`divider`], [`field_row`], [`form`], [`inset`], [`key_cap`],
 //! [`pane_scroll`], [`search_field`], [`stat_tile`], [`surface`],
 //! [`table_header`], [`tooltip`], [`unit_field`], the [`dialog_footer`]
 //! (plain or a band) and the [`dialog_header`].
@@ -32,27 +32,38 @@ pub mod divider;
 pub mod dot;
 pub mod dropdown;
 pub mod empty_state;
+pub(crate) mod entry_field;
 pub mod field_row;
+pub mod form;
+pub mod form_face;
 pub mod glyph_button;
 pub mod icon_button;
 pub mod inset;
 pub mod key_cap;
 pub mod list_box;
 pub mod list_panel;
+pub(crate) mod list_row;
 pub mod metrics;
 pub mod modal;
+pub mod note_face;
+pub mod outline_chip;
 pub mod pane_scroll;
 pub mod panel;
+pub mod panel_faces;
 pub mod preview_frame;
 pub mod property_grid;
 pub mod route_drawing;
+pub mod row_button;
 pub mod rule_card;
 pub mod search_field;
 pub mod section;
 pub mod section_header;
 pub mod segmented;
+pub(crate) mod star_toggle;
 pub mod stat_tile;
 pub mod surface;
+pub mod svg_glyph;
+pub mod swatch;
 pub mod table;
 pub mod table_header;
 pub mod tile_grid;
@@ -85,6 +96,7 @@ pub use list_panel::{ListPanel, list_panel};
 pub use modal::{
     ModalChrome, ModalKeys, ModalSize, ModalSpec, fit_to_window, modal, modal_card, modal_height,
 };
+pub use outline_chip::outline_chip;
 pub use pane_scroll::{pane_scroll, pane_scroll_both};
 pub use panel::{
     Panel, PanelBody, PanelSearch, PanelTab, PanelTabs, TabsEdge, panel, window_close,
@@ -96,11 +108,16 @@ pub use route_drawing::{
     via_section,
 };
 pub use rule_card::{RuleCard, rule_card};
-pub use search_field::search_field;
+pub use search_field::{SearchLook, search_field, search_field_enabled, search_field_in};
 pub use section::{Section, section, section_in};
 pub use segmented::{Segment, segmented};
 pub use stat_tile::{Compact, Tone, compact_height, compact_tile, stat_tile, stat_tile_sized};
-pub use table::{TableColumn, TableRow, table, table_header_band, table_rule};
+pub use svg_glyph::svg_glyph;
+pub use table::{
+    ChevronSpec, HeaderLook, HeaderStyle, RowFace, RowHeight, RowRules, TableCell, TableColumn,
+    TableEmpty, TableHeader, TableRow, TableSpec, row_chevron, row_chevron_with, table,
+    table_header_band, table_header_band_in, table_rule, table_with,
+};
 pub use table_header::{table_header, table_header_flush, table_header_sized};
 pub use tile_grid::{Tile, cell_grid, tile_grid};
 pub use toggle_row::{ToggleRow, toggle_row};

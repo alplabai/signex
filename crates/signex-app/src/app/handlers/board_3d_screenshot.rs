@@ -285,8 +285,10 @@ pub(crate) fn matte(black: &Board3dShot, white: &Board3dShot) -> Option<Board3dS
     }
     let rgba = black
         .rgba
-        .chunks_exact(4)
-        .zip(white.rgba.chunks_exact(4))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(white.rgba.as_chunks::<4>().0.iter())
         .flat_map(|(b, w)| matte_pixel(b, w))
         .collect();
     Some(Board3dShot {

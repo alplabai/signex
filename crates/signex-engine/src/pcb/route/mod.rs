@@ -10,6 +10,8 @@
 mod bus;
 mod cover;
 mod ends;
+pub mod gloss;
+mod loops;
 mod pair;
 mod pair_tracks;
 mod stop;
@@ -27,7 +29,7 @@ use uuid::Uuid;
 
 use super::command::BoardCommand;
 use super::draw::TrackStyle;
-use super::items::BoardItem;
+use super::items::{BoardItem, BoardItemId};
 
 pub use bus::{
     BusMember, BusStyle, bus_draft, bus_leg_candidates, bus_start, bus_tracks, nearest_net_point,
@@ -37,6 +39,8 @@ pub use ends::{
     PadAt, PadEnd, copper_under, end_via, join_pads, lands_on_pad_of, pad_end, reaches_pad_of,
     start_on_copper, via_fits, via_pad_end,
 };
+pub use gloss::{GlossAsk, GlossEffort, RouteGloss, checked_gloss, gloss_draft};
+pub use loops::{LoopRemoval, LoopWork, loop_removal, loop_removal_counted};
 pub use pair::{PairNets, PairTuned, diff_pair_of, pair_name, pair_width_gap, tune_pair};
 pub use pair_tracks::{coupled_partner, shared_gap_mm, with_partners};
 pub use tune::{Meander, NetsTuned, TuneRefusal, tune_length, tune_net, tune_nets};
@@ -178,6 +182,10 @@ pub struct RouteDraft {
     /// ([`RouteMode::IgnoreObstacles`]): [`draft_fits`] does not hold the
     /// draft to the clearance, the design rule check reports it instead.
     pub through_obstacles: bool,
+    /// Pushed board tracks gloss merged into a neighbour (#3498): removed
+    /// when the draft lands. Only a glossed draft ([`gloss::checked_gloss`])
+    /// holds any; the draft a route is drawn with never does.
+    pub glossed_away: Vec<Uuid>,
 }
 
 impl RouteDraft {
@@ -186,12 +194,20 @@ impl RouteDraft {
     }
 
     /// Add a leg; a track pushed again keeps only its latest place, and
-    /// the place it had before the first push.
+    /// the place it had before the first push. A track gloss merged away
+    /// is never taken back.
     pub fn add(&mut self, leg: RoutedLeg) {
+        debug_assert!(
+            self.glossed_away.is_empty(),
+            "legs are added to the unglossed draft only"
+        );
         self.through_obstacles |= leg.through_obstacles;
         self.vias.extend(leg.via);
-        self.tracks.extend(leg.tracks);
-        for moved in leg.shoved {
+        let away = |uuid: &Uuid| self.glossed_away.contains(uuid);
+        let tracks: Vec<Segment> = leg.tracks.into_iter().filter(|t| !away(&t.uuid)).collect();
+        let shoved: Vec<Segment> = leg.shoved.into_iter().filter(|t| !away(&t.uuid)).collect();
+        self.tracks.extend(tracks);
+        for moved in shoved {
             match self.shoved.iter_mut().find(|held| held.uuid == moved.uuid) {
                 Some(held) => *held = moved,
                 None => self.shoved.push(moved),
@@ -210,7 +226,9 @@ impl RouteDraft {
     }
 
     /// `board` as it will be once the draft lands: what the next leg is
-    /// routed against.
+    /// routed against, what [`draft_fits`] checks and what loop removal
+    /// reads. The one builder of it: pushed tracks at their new place, the
+    /// tracks gloss merged away gone, the route's tracks and vias added.
     pub fn applied_to(&self, board: &PcbBoard) -> PcbBoard {
         let mut out = board.clone();
         for moved in &self.shoved {
@@ -218,14 +236,24 @@ impl RouteDraft {
                 *track = moved.clone();
             }
         }
+        out.segments
+            .retain(|t| !self.glossed_away.contains(&t.uuid));
         out.segments.extend(self.tracks.iter().cloned());
         out.vias.extend(self.vias.iter().cloned());
         out
     }
 
     /// The draft as one undo step: its vias and tracks added, the pushed
-    /// tracks replaced. Empty for an empty draft.
+    /// tracks replaced, the tracks gloss merged away removed. Empty for an
+    /// empty draft.
     pub fn commands(&self) -> Vec<BoardCommand> {
+        self.commands_removing(&[])
+    }
+
+    /// [`Self::commands`] with `also` removed in the same step (loop
+    /// removal, #3498): added, then replaced, then ONE removal of every id
+    /// once.
+    pub fn commands_removing(&self, also: &[BoardItemId]) -> Vec<BoardCommand> {
         let added: Vec<BoardItem> = self
             .vias
             .iter()
@@ -245,6 +273,15 @@ impl RouteDraft {
                 .map(BoardItem::Segment)
                 .collect();
             commands.push(BoardCommand::ReplaceItems { items });
+        }
+        let mut removed: Vec<BoardItemId> = (self.glossed_away.iter())
+            .map(|&uuid| BoardItemId::Segment(uuid))
+            .chain(also.iter().copied())
+            .collect();
+        removed.sort();
+        removed.dedup();
+        if !removed.is_empty() {
+            commands.push(BoardCommand::DeleteItems { items: removed });
         }
         commands
     }
@@ -493,6 +530,12 @@ mod cover_tests;
 mod ends_tests;
 #[cfg(test)]
 mod fit_tests;
+#[cfg(test)]
+mod gloss_tests;
+#[cfg(test)]
+mod loops_scale_tests;
+#[cfg(test)]
+mod loops_tests;
 #[cfg(test)]
 mod mode_tests;
 #[cfg(test)]

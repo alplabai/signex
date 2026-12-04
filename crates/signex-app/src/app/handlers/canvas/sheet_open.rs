@@ -45,6 +45,11 @@ pub enum AfterOpen {
     Reveal {
         item: Option<SelectedItem>,
     },
+    /// A To-Do link (#3505): select the object `object` names on the sheet
+    /// just opened, whatever its kind, at the position it has now.
+    RevealObject {
+        object: Uuid,
+    },
     /// Offer Create Sheet for `symbol`, a sheet symbol on the sheet just opened.
     OfferCreate {
         symbol: Uuid,
@@ -240,6 +245,7 @@ impl Signex {
             AfterOpen::FocusAt { x, y, item } => self.handle_focus_at(x, y, item),
             AfterOpen::FocusSymbol { symbol } => self.focus_sheet_symbol(path, symbol),
             AfterOpen::Reveal { item } => self.reveal_item_on_active_sheet(path, item),
+            AfterOpen::RevealObject { object } => self.reveal_todo_object(path, object),
             AfterOpen::OfferCreate { symbol } => {
                 self.open_create_child_sheet_dialog(symbol, true);
                 Task::none()

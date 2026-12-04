@@ -4,7 +4,7 @@
 //! writes (#3280); clicking it restores the instance.
 
 use iced::widget::{Column, Row};
-use iced::{Element, Length, Theme, Widget as _};
+use iced::{Element, Length, Widget as _};
 use signex_bake::array::{
     ArrayPreview, InstancePreview, SuppressedPads, numbered_by, pads_changing_number,
 };
@@ -15,6 +15,7 @@ use signex_widgets::{button, text};
 use super::super::super::{ArraySummary, PanelMsg, form_look};
 use super::helpers::{SP, Segment, TS, field_row, ghost_action, note, segmented};
 use super::pattern::{PatternKind, kind_of, number_mask, suppressed_cells};
+use crate::kit::metrics::STEP_XS_HALF;
 
 /// The most instances the two side-by-side previews write out.
 const MAX_PREVIEW_INSTANCES: usize = 64;
@@ -142,7 +143,7 @@ fn preview_card<'a>(
 ) -> Element<'a, PanelMsg> {
     let is_active = pattern.suppressed_pads == mode;
     let shown = numbered_by(mode, &pattern.preview, pattern.sweep.unwrap_or_default());
-    let mut body = Column::<Element<'a, PanelMsg>>::new().spacing(SP.xs / 2.0);
+    let mut body = Column::<Element<'a, PanelMsg>>::new().spacing(STEP_XS_HALF);
     for line in number_lines(&shown, mode) {
         body = body.push(text(UserText::new(line)).size(TS.caption).boxed());
     }
@@ -158,10 +159,11 @@ fn preview_card<'a>(
             array_id: pattern.array_id,
             mode,
         })
-        .style(move |theme: &Theme, status: button::Status| {
-            let hovered = matches!(status, button::Status::Hovered);
-            form_look::segment_cell(theme, is_active, hovered && !is_active)
-        })
+        .style(crate::kit::form::segment_cell(
+            is_active,
+            true,
+            form_look::segment_cell,
+        ))
         .boxed()
 }
 
@@ -213,7 +215,7 @@ pub(super) fn suppressed_pads_rows<'a>(
         rows.push(
             Row::<Element<'a, PanelMsg>>::new()
                 .spacing(SP.xs)
-                .padding([0.0, SP.m])
+                .padding(crate::kit::inset::horizontal(SP.m))
                 .push(preview_card(pattern, SuppressedPads::Skip, i18n))
                 .push(preview_card(pattern, SuppressedPads::CloseUp, i18n))
                 .boxed(),

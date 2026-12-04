@@ -212,7 +212,7 @@ pub async fn render_golden_scene(
         .map_err(|err| format!("readback get_mapped_range failed: {err}"))?
         .to_vec();
     readback.unmap();
-    for px in rgba.chunks_exact_mut(4) {
+    for px in rgba.as_chunks_mut::<4>().0.iter_mut() {
         px.swap(0, 2); // Bgra8 -> Rgba8
     }
     Ok(GoldenFrame {

@@ -10,7 +10,6 @@
 use super::*;
 
 use super::items::{dd_disabled, dd_msg, text};
-use iced::Widget as _;
 use signex_i18n::{I18n, menu_ids};
 use signex_widgets::active_bar_dropdown::DropdownEntry;
 use signex_widgets::tree_view::TreeIcon;

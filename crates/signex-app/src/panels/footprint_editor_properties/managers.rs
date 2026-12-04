@@ -6,7 +6,7 @@
 //! the order is the priority, top highest. As the board Grid Manager does.
 
 use iced::widget::{Column, Space, container, mouse_area, row};
-use iced::{Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Element, Length, Widget as _};
 use iced_aw::Wrap;
 use signex_i18n::{Localized, UserText, ids, t};
 use signex_widgets::{button, checkbox, raw, text, text_input};
@@ -23,6 +23,8 @@ const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
 
 const KEY: &str = "fp_grid_manager";
+/// Corner radius of the grid colour swatch.
+const SWATCH_RADIUS: f32 = 2.0;
 /// Width of the handle, active and swatch columns, and of the Step column,
 /// in captions.
 const HANDLE_EM: f32 = 1.2;
@@ -92,20 +94,11 @@ fn swatch<'a>(cx: Ctx<'a, '_>, idx: usize, grid: &GridDef) -> Element<'a, PanelM
     let chip = container(Space::new())
         .width(Length::Fixed(TS.body))
         .height(Length::Fixed(TS.body))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                width: crate::styles::HAIRLINE,
-                color: edge,
-                radius: 2.0.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(crate::kit::surface::framed(Some(fill), edge, SWATCH_RADIUS));
     let press = button(chip)
-        .padding(0)
+        .padding(iced::Padding::ZERO)
         .on_press(msg(FpGridMsg::ColorStepped(idx)))
-        .style(|_: &Theme, _| iced::widget::button::Style::default());
+        .style(crate::kit::button::bare);
     tipped(press.boxed(), t!(cx.i18n, ids::PCB_BOARD_SWATCH_TIP))
 }
 
@@ -125,7 +118,7 @@ fn handle<'a>(cx: Ctx<'a, '_>, idx: usize) -> Element<'a, PanelMsg> {
 /// The ⋯ button that opens or closes the row's menu.
 fn more<'a>(cx: Ctx<'a, '_>, idx: usize) -> Element<'a, PanelMsg> {
     let shown = button(text(t!(cx.i18n, ids::PCB_BOARD_MORE)).size(TS.body))
-        .padding([0.0, SP.s])
+        .padding(crate::kit::inset::horizontal(SP.s))
         .on_press(msg(FpGridMsg::MenuToggled(idx)))
         .style(crate::styles::ghost_button(cx.tokens));
     tipped(shown.boxed(), t!(cx.i18n, ids::PCB_BOARD_MORE_TIP))
@@ -272,7 +265,7 @@ fn grid_row<'a>(cx: Ctx<'a, '_>, idx: usize, grid: &'a GridDef) -> Element<'a, P
     let check = checkbox(is_active)
         .on_toggle(move |_| msg(FpGridMsg::ActiveSet(idx)))
         .size(TS.body)
-        .spacing(0)
+        .spacing(iced::Pixels::ZERO)
         .style(form_look::checkbox_style)
         .boxed();
     let name = text(UserText::new(grid.name.as_str()))
@@ -327,10 +320,7 @@ fn grid_row<'a>(cx: Ctx<'a, '_>, idx: usize, grid: &'a GridDef) -> Element<'a, P
     let fill = is_target.then(|| ti(tokens.selection));
     let framed = container(body)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: fill.map(Background::Color),
-            ..container::Style::default()
-        });
+        .style(crate::kit::surface::fill(fill));
     let mut zone = mouse_area(framed)
         .on_enter(msg(FpGridMsg::RowEntered(idx)))
         .on_exit(msg(FpGridMsg::RowLeft(idx)));

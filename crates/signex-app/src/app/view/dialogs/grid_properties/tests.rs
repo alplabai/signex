@@ -291,7 +291,9 @@ fn pixels_of(app: &crate::app::Signex, want: [u8; 3], tolerance: u8) -> usize {
     let window = iced::Size::new(480.0, 600.0);
     let pixels = crate::layout_probe::draw_pixels(app.view_grid_properties_dialog_body(), window);
     pixels
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .filter(|p| (0..3).all(|i| p[i].abs_diff(want[i]) <= tolerance))
         .count()
 }

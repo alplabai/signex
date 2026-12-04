@@ -14,13 +14,13 @@
 
 use iced::alignment::{Horizontal, Vertical};
 use iced::widget::{Space, column, container, pick_list, row, stack as layered};
-use iced::{Background, Color, Element, Length, Padding, Theme, Widget as _};
+use iced::{Color, Element, Length, Padding, Widget as _};
 use signex_engine::pcb::via_types::ViaTypeKey;
 use signex_i18n::{Localized, UserText, ids, t};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_types::pcb_stack::StackMode;
 use signex_types::pcb_via_protection::{Ipc4761, PlugSide, ViaFill};
-use signex_widgets::dropdown_style::{DropdownLook, FIELD_TEXT_SIZE, GraphiteDropdown as _};
+use signex_widgets::dropdown_style::{FIELD_TEXT_SIZE, GraphiteDropdown as _};
 use signex_widgets::{Label, button, chips, text};
 
 use super::drawing::via as drawing;
@@ -232,10 +232,7 @@ fn via_type_list(f: &ViaFacts) -> Element<'_, PanelMsg> {
         |c: &ViaTypeChoice| c.label.clone(),
     )
     .graphite()
-    .style(|theme: &Theme, status| pick_list::Style {
-        text_color: Color::TRANSPARENT,
-        ..DropdownLook::of_theme(theme).field_style(status)
-    })
+    .style(crate::kit::panel_faces::blank_pick)
     .padding(SP.s)
     .width(Length::Fill);
     if live {
@@ -324,10 +321,7 @@ fn span_glyph<'a>(
         container(Space::new())
             .width(width)
             .height(Length::Fixed(tall))
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(colour)),
-                ..container::Style::default()
-            })
+            .style(crate::kit::surface::fill(Some(colour)))
             .boxed()
     };
     let lines = column(order.iter().map(|&layer| {

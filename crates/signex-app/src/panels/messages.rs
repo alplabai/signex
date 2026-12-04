@@ -758,8 +758,7 @@ pub enum PanelMsg {
     SwitchFootprintChoice(uuid::Uuid, String),
     /// The Net Inspector panel (#1269).
     NetInspector(super::NetInspectorMsg),
-    /// The Compiled Design panel and the multi-channel Properties rows
-    /// (#1279, #1308).
+    /// The Compiled Design panel and the multi-channel Properties rows (#1279, #1308).
     CompiledDesign(crate::app::CompiledDesignMsg),
     /// The Unions panel (mockup row 158).
     Unions(crate::app::unions::UnionsMsg),
@@ -775,8 +774,9 @@ pub enum PanelMsg {
     Annotations(super::AnnotationsMsg),
     /// The Snippets panel and its listings (#3141, mockup row 212).
     Snippets(crate::app::snippets_panel::SnippetsMsg),
-    /// Notebook references, their cards, the Notebook badges and
-    /// Properties ▸ Design notes (mockup rows 196 and 197).
+    /// The To-Do panel (#3505, mockup row 225).
+    Todo(crate::app::todo_panel::TodoMsg),
+    /// Notebook references, cards, badges and Properties ▸ Design notes (rows 196, 197).
     NotebookReferences(crate::app::notebook_references::NotebookReferenceMsg),
     /// Toggle a symbol's mirror_x.
     ToggleSymbolMirrorX(uuid::Uuid),
@@ -788,20 +788,20 @@ pub enum PanelMsg {
     ToggleItemLocked(signex_types::schematic::SelectedItem),
     /// Toggle a symbol's DNP state.
     ToggleSymbolDnp(uuid::Uuid),
-    /// The Body row of a symbol's Properties picked a body (normal or
-    /// alternate / De Morgan).
+    /// A symbol's Properties Body row picked normal or alternate (De Morgan).
     SymbolBodyStylePicked(uuid::Uuid, signex_types::schematic::BodyStyle),
     /// Set font size (Altium pt) on a symbol's value text property.
     EditSymbolValueFontSizePt(uuid::Uuid, u32),
-    /// Swap a power-port's style: change lib_id and preserve visual direction
-    /// by setting rotation accordingly.
+    /// Swap a power-port's style: a new lib_id, rotated to keep its direction.
     EditPowerPortStyle {
         symbol_id: uuid::Uuid,
         new_lib_id: String,
         rotation_degrees: f64,
     },
-    /// Edit a label's text (committed on submit).
+    /// A key typed in a label's name field (its text so far).
     EditLabelText(uuid::Uuid, String),
+    /// Enter in, or focus leaving, that field: the rename commits (#3529).
+    LabelTextLeft(uuid::Uuid),
     /// Edit a label's horizontal justification.
     EditLabelJustifyH(uuid::Uuid, signex_types::schematic::HAlign),
     /// Edit a label direction preset (rotation + horizontal justify).

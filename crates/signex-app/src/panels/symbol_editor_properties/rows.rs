@@ -6,7 +6,7 @@
 
 use iced::widget::tooltip::Position;
 use iced::widget::{Column, Row, Space, column, container, mouse_area, row};
-use iced::{Alignment, Background, Border, Color, Element, Font, Length, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Font, Length, Widget as _};
 use signex_i18n::{I18n, Localized};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
@@ -14,9 +14,9 @@ use signex_widgets::property_illustration::{FieldId, IllustrationHover, Illustra
 use signex_widgets::{Label, button, checkbox, raw, text, text_input};
 
 use super::super::{
-    CollapsedSections, NumericDraft, NumericFieldKey, PROPERTY_LABEL_COLUMN, PanelMsg, form_look,
-    numeric_input,
+    CollapsedSections, NumericDraft, NumericFieldKey, PanelMsg, form_look, numeric_input,
 };
+use crate::kit::{LabelColumn, form, inset, metrics, property_row_in, surface};
 use crate::library::editor::symbol::SymbolPropsMsg;
 use crate::styles::tokens::resolve;
 use crate::styles::{HAIRLINE, PillTone, Spacing, TypeScale, pill, ti};
@@ -140,7 +140,7 @@ impl<'f> Form<'f> {
                 .size(TS.caption)
                 .wrapping(iced::widget::text::Wrapping::None),
         )
-        .padding([0.0, SP.s])
+        .padding(inset::horizontal(SP.s))
         .style(pill(self.tokens, tone))
         .boxed()
     }
@@ -195,10 +195,7 @@ impl<'f> Form<'f> {
             .into_iter()
             .collect();
         let rows = if open {
-            Column::with_children(body())
-                .spacing(0)
-                .width(Length::Fill)
-                .boxed()
+            Column::with_children(body()).width(Length::Fill).boxed()
         } else {
             Space::new().boxed()
         };
@@ -232,13 +229,15 @@ impl<'f> Form<'f> {
         field: Option<&'static str>,
     ) -> Element<'a, PanelMsg> {
         let label = text(label).size(TS.body).color(self.look.ink3);
-        let content = row![
-            container(label).width(PROPERTY_LABEL_COLUMN),
-            container(control).width(Length::Fill),
-        ]
-        .spacing(SP.s)
-        .align_y(Alignment::Center);
-        self.linked(content.boxed(), field, [SP.xs, SP.m])
+        let content = property_row_in(
+            label.boxed(),
+            control,
+            Alignment::Center,
+            SP.s,
+            metrics::PROPERTY_ROW_FLUSH,
+            LabelColumn::Fixed(metrics::PROPERTY_LABEL_WIDTH),
+        );
+        self.linked(content, field, [SP.xs, SP.m])
     }
 
     /// `content` linked to the illustration's `field`: highlighted while the
@@ -254,10 +253,7 @@ impl<'f> Form<'f> {
         let framed = container(content)
             .padding(padding)
             .width(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                background: lit.then_some(Background::Color(wash)),
-                ..container::Style::default()
-            });
+            .style(surface::fill(lit.then_some(wash)));
         match field {
             Some(f) => mouse_area(framed)
                 .on_enter(props(SymbolPropsMsg::IllustrationHovered(
@@ -356,16 +352,7 @@ impl<'f> Form<'f> {
         container(content)
             .padding([SP.xs, SP.s])
             .width(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(fill)),
-                border: Border {
-                    width: HAIRLINE,
-                    color: edge,
-                    radius: super::super::graphite::PROPERTY_FIELD_RADIUS.into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            })
+            .style(surface::field_box(fill, edge))
             .boxed()
     }
 
@@ -446,14 +433,7 @@ impl<'f> Form<'f> {
             )
             .padding([SP.xs, SP.xs])
             .on_press_maybe(msg)
-            .style(move |theme: &Theme, status: button::Status| {
-                let hovered = matches!(status, button::Status::Hovered);
-                let mut style = form_look::segment_cell(theme, active, hovered && !active);
-                if !enabled {
-                    style.text_color = form_look::FormLook::of(theme).ink4;
-                }
-                style
-            });
+            .style(form::segment_cell(active, enabled, form_look::segment_cell));
             cells.push(cell.boxed());
         }
         form_look::segmented_row(cells, None)
@@ -471,13 +451,7 @@ impl<'f> Form<'f> {
         let btn = button(text(label).size(TS.body))
             .padding([SP.xs, SP.m])
             .on_press_maybe(msg)
-            .style(move |theme: &Theme, status: button::Status| {
-                let mut style = form_look::ghost_button(theme, status);
-                if !enabled {
-                    style.text_color = form_look::FormLook::of(theme).ink4;
-                }
-                style
-            });
+            .style(form::greyable_button(enabled, form_look::ghost_button));
         match tip {
             Some(tip) => self.tip(btn.boxed(), tip),
             None => btn.boxed(),
@@ -514,7 +488,7 @@ impl<'f> Form<'f> {
         tabs: Vec<(Localized, Option<usize>, bool, PanelMsg)>,
     ) -> Element<'a, PanelMsg> {
         let height = TS.body * TAB_HEIGHT_EM;
-        let mut bar: Row<Element<'a, PanelMsg>> = Row::new().padding([0.0, SP.s]);
+        let mut bar: Row<Element<'a, PanelMsg>> = Row::new().padding(inset::horizontal(SP.s));
         for (label, count, active, msg) in tabs {
             let ink = if active {
                 self.look.ink
@@ -546,25 +520,21 @@ impl<'f> Form<'f> {
                     .height(height - TS.body * TAB_BAR_EM)
                     .align_y(iced::alignment::Vertical::Center),
             )
-            .padding([0.0, SP.l])
+            .padding(inset::horizontal(SP.l))
             .on_press(msg)
-            .style(|_: &Theme, _| button::Style::default());
+            .style(crate::kit::button::bare);
             // The active marker is the ink, not the accent (mockup
             // `--sel-ink`, row 123).
             let marker = self.look.ink;
             let underline = container(Space::new())
                 .height(TS.body * TAB_BAR_EM)
                 .width(Length::Fill)
-                .style(move |_: &Theme| container::Style {
-                    background: active.then_some(Background::Color(marker)),
-                    border: Border {
-                        radius: (TS.body * TAB_BAR_EM).into(),
-                        ..Border::default()
-                    },
-                    ..container::Style::default()
-                });
+                .style(surface::rounded_fill(
+                    active.then_some(marker),
+                    TS.body * TAB_BAR_EM,
+                ));
             bar = bar.push(
-                column![tab, container(underline).padding([0.0, SP.m])]
+                column![tab, container(underline).padding(inset::horizontal(SP.m))]
                     .width(Length::Shrink)
                     .boxed(),
             );
@@ -573,10 +543,7 @@ impl<'f> Form<'f> {
         let rule = container(Space::new())
             .height(HAIRLINE)
             .width(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(line)),
-                ..container::Style::default()
-            });
+            .style(surface::fill(Some(line)));
         column![bar, rule]
             .width(Length::Fill)
             .padding(iced::Padding {

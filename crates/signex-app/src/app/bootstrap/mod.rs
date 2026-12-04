@@ -18,6 +18,29 @@ pub(in crate::app) fn bundled_window_icon() -> Option<iced::window::Icon> {
     }
 }
 
+/// The Linux app id (Wayland `app_id`, X11 `WM_CLASS`) of every window. It
+/// names the installed `signex.desktop`, where the desktop takes the name and
+/// icon it shows in the window switcher and dock.
+// shortcut: a rebranded binary (`Branding::binary_name`) still reports
+// `signex`; take the id from the branding once one ships its own .desktop.
+#[cfg(target_os = "linux")]
+pub(in crate::app) const LINUX_APP_ID: &str = "signex";
+
+/// The platform settings every window opens with: on Linux, the app id.
+pub(in crate::app) fn window_platform_specific() -> iced::window::settings::PlatformSpecific {
+    #[cfg(target_os = "linux")]
+    {
+        iced::window::settings::PlatformSpecific {
+            application_id: LINUX_APP_ID.to_owned(),
+            ..Default::default()
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        iced::window::settings::PlatformSpecific::default()
+    }
+}
+
 /// The main window's title: the version, and how many documents have
 /// unsaved changes. Plain text, since the OS draws it.
 pub(in crate::app) fn main_window_title(i18n: &signex_i18n::I18n, dirty_count: usize) -> String {

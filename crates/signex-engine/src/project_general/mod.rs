@@ -19,8 +19,9 @@
 //! in `sections` and each is a step of its own. So do the Requirements
 //! section's edits (#2339, `requirements`), the rails edit (#2943,
 //! `rails`), a BOM line's alternates (#2938, `bom_alternates`), the Design
-//! Checklist tab's (#1291, `checklist`) and the Fonts section's edits
-//! (#1178, `fonts`). An extension's project data (#3074, `extension_data`)
+//! Checklist tab's (#1291, `checklist`), the Fonts section's edits
+//! (#1178, `fonts`) and the To-Do panel's (#3505, `tasks`). An extension's
+//! project data (#3074, `extension_data`)
 //! edits through it as a run: the values one extension sends in a row join
 //! one step.
 
@@ -32,6 +33,7 @@ mod rails;
 mod requirements;
 mod sections;
 mod steps;
+mod tasks;
 
 use std::collections::BTreeMap;
 
@@ -53,6 +55,7 @@ pub use requirements::ProjectRequirementCommand;
 pub use sections::ProjectSectionCommand;
 use sections::SectionsSnapshot;
 use steps::GeneralStep;
+pub use tasks::ProjectTaskCommand;
 
 /// How many undo steps are kept unless the `undo_depth` setting says
 /// otherwise.
@@ -418,6 +421,16 @@ impl ProjectGeneralHistory {
         self.apply_step(data, |data| command.apply(data))
     }
 
+    /// Apply one To-Do edit (#3505) as an undo step of its own, like
+    /// [`Self::apply_section`].
+    pub fn apply_task(
+        &mut self,
+        data: &mut ProjectData,
+        command: &ProjectTaskCommand,
+    ) -> Result<bool, signex_types::project::TaskProblem> {
+        self.apply_step(data, |data| command.apply(data))
+    }
+
     /// Apply one Fonts edit (#1178) as an undo step of its own, like
     /// [`Self::apply_section`].
     pub fn apply_font(
@@ -559,6 +572,8 @@ mod extension_data_tests;
 mod font_tests;
 #[cfg(test)]
 mod section_tests;
+#[cfg(test)]
+mod task_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

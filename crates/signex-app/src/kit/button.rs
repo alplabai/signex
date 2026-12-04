@@ -325,6 +325,97 @@ pub fn small_face<'a, M: Clone + 'a>(
         .boxed()
 }
 
+/// The face of a list row that is a button: the `selected` fill when
+/// `selected`, the `hover` token under the pointer, else bare; ink in the
+/// text token; the small corner. It is the table's
+/// [`super::table::RowFace::MenuItem`] face.
+pub fn list_row(
+    tokens: &ThemeTokens,
+    selected: bool,
+) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    super::table::face_style(tokens, super::table::RowFace::MenuItem, selected)
+}
+
+/// An accent text link ("Edit in Sketch"): accent text on no fill, the soft
+/// accent behind it while hovered or pressed, no edge.
+pub fn wash_link(tokens: &ThemeTokens) -> impl Fn(&Theme, button::Status) -> button::Style + use<> {
+    let r = resolve(tokens);
+    // A text action's hover keeps the copper wash (#3245 ruling 4).
+    // ast-grep-ignore: no-copper-wash
+    let (ink, hover) = (r.accent_text, r.accent_soft);
+    move |_: &Theme, status: button::Status| button::Style {
+        background: matches!(status, button::Status::Hovered | button::Status::Pressed)
+            .then_some(Background::Color(hover)),
+        text_color: ink,
+        ..button::Style::default()
+    }
+}
+
+/// A bare button that takes `fill` only while hovered, not while pressed
+/// (a section head).
+pub fn hover_fill(fill: Color) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    move |_: &Theme, status: button::Status| button::Style {
+        background: matches!(status, button::Status::Hovered).then_some(Background::Color(fill)),
+        ..button::Style::default()
+    }
+}
+
+/// A bare row button that takes `fill` while hovered or pressed, keeping
+/// the button's own ink and no edge.
+pub fn hover_press_fill(fill: Color) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    move |_: &Theme, status: button::Status| button::Style {
+        background: matches!(status, button::Status::Hovered | button::Status::Pressed)
+            .then_some(Background::Color(fill)),
+        border: Border::default(),
+        ..button::Style::default()
+    }
+}
+
+/// A bare button on `pick(theme)` at `alpha` (a row that is itself a
+/// warning).
+pub fn tint_by(
+    pick: fn(&Theme) -> Color,
+    alpha: f32,
+) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    move |theme: &Theme, _: button::Status| button::Style {
+        background: Some(Background::Color(pick(theme).scale_alpha(alpha))),
+        ..button::Style::default()
+    }
+}
+
+#[cfg(test)]
+mod footprint_properties_tests {
+    use super::*;
+
+    /// A hover-only fill is bare at rest; a tint is bare but for its fill.
+    #[test]
+    fn the_hover_fill_shows_only_under_the_pointer() {
+        let f = hover_fill(Color::WHITE);
+        assert!(f(&Theme::Dark, button::Status::Active).background.is_none());
+        assert!(
+            f(&Theme::Dark, button::Status::Hovered)
+                .background
+                .is_some()
+        );
+        let t = tint_by(|_| Color::WHITE, 0.5)(&Theme::Dark, button::Status::Active);
+        assert_eq!(
+            t.background,
+            Some(Background::Color(Color::WHITE.scale_alpha(0.5)))
+        );
+    }
+
+    /// The fill-only row lights on hover and press and is bare at rest.
+    #[test]
+    fn a_fill_row_lights_only_when_hovered_or_pressed() {
+        let face = |s| hover_press_fill(Color::WHITE)(&Theme::Dark, s).background;
+        assert_eq!(
+            face(button::Status::Pressed),
+            Some(Background::Color(Color::WHITE))
+        );
+        assert_eq!(face(button::Status::Active), None);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -355,6 +446,27 @@ mod tests {
 
     fn active<F: Fn(&Theme, button::Status) -> button::Style>(style: F) -> button::Style {
         style(&Theme::Dark, button::Status::Active)
+    }
+
+    /// A list row is bare at rest, washed under the pointer, and on the
+    /// `selected` fill when selected, always at the small corner.
+    #[test]
+    fn a_list_row_is_bare_hovered_or_selected() {
+        for id in THEMES {
+            let t = theme_tokens(id);
+            let rest = active(list_row(&t, false));
+            assert_eq!(rest.background, None, "{id:?}");
+            assert_eq!(rest.border.radius, Radii::GRAPHITE.small.into(), "{id:?}");
+            let hot = list_row(&t, false)(&Theme::Dark, button::Status::Hovered);
+            assert_eq!(hot.background, fill(ti(t.hover)), "{id:?}");
+            let on = list_row(&t, true)(&Theme::Dark, button::Status::Hovered);
+            assert_eq!(
+                on.background,
+                fill(signex_widgets::theme_ext::selected(&t)),
+                "{id:?}"
+            );
+            assert_eq!(on.text_color, ti(t.text), "{id:?}");
+        }
     }
 
     /// A selected option card takes the `selected` fill and ink with a

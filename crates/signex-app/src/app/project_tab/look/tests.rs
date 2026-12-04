@@ -114,7 +114,9 @@ fn an_inked_text_button_draws_its_words_in_that_ink() {
     let window = iced::Size::new(160.0, 30.0);
     let has_red = |pixels: &[u8]| {
         pixels
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .any(|p| p[0] > 180 && p[1] < 90 && p[2] < 90)
     };
     let draw = |ink| {

@@ -249,7 +249,8 @@ impl Bench<'_> {
         let pixels = last.expect("warm-up frames").pixels;
         let expected = (WINDOW.0 * self.dpr) as usize * (WINDOW.1 * self.dpr) as usize * 4;
         assert_eq!(pixels.len(), expected, "the readback covers the window");
-        let colours: std::collections::HashSet<&[u8]> = pixels.chunks_exact(4).collect();
+        let colours: std::collections::HashSet<&[u8; 4]> =
+            pixels.as_chunks::<4>().0.iter().collect();
         assert!(
             colours.len() >= 3,
             "the frame shows the board, not a flat fill: {} colours",

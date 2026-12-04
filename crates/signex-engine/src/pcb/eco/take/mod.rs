@@ -13,13 +13,52 @@
 mod commands;
 mod diff;
 mod part_symbol;
+mod place;
 
 pub use commands::take_commands;
 pub use diff::{TakeInput, TakeSheet, diff_takes};
 
+use super::stable_uuid;
 use signex_net::PinDetach;
 use signex_types::schematic::{InstancePath, LabelType, Point};
 use uuid::Uuid;
+
+/// Hashed with a footprint's uuid for [`board_part_unit`], so the part's
+/// uuid differs from the footprint's.
+const UNIT_SALT: &[u8] = b"signex-board-prt";
+
+/// The uuid a board-only part is added under when its footprint's link
+/// names no free unit of the root sheet: made from the footprint's uuid, so
+/// every read of the takes gives the same one and a choice carried over
+/// Compare again still means the same change. A root page that already
+/// holds it moves the part to the next uuid made from the footprint's
+/// (`free_board_part_unit`).
+pub fn board_part_unit(footprint: Uuid) -> Uuid {
+    made_unit(footprint, 0)
+}
+
+/// The first uuid made from `footprint` that `held` (an object id of a root
+/// page) does not name: [`board_part_unit`] unless a page holds it. Decided
+/// once in the diff; the part is placed under it and the board link names
+/// it, so the two never disagree.
+pub(super) fn free_board_part_unit(footprint: Uuid, held: impl Fn(Uuid) -> bool) -> Uuid {
+    let mut attempt = 0;
+    loop {
+        let unit = made_unit(footprint, attempt);
+        if !held(unit) {
+            return unit;
+        }
+        attempt += 1;
+    }
+}
+
+/// The `attempt`-th uuid made from `footprint`: derived from existing ids
+/// with [`stable_uuid`], as Update PCB derives its footprint and pad uuids,
+/// so the engine mints none (ADR-0006). Each attempt hashes to another uuid,
+/// and the root pages hold finitely many, so the loop above ends.
+fn made_unit(footprint: Uuid, attempt: u32) -> Uuid {
+    stable_uuid(&[UNIT_SALT, footprint.as_bytes(), &attempt.to_le_bytes()])
+}
 
 /// A row's identity: the board footprint, the part or the pad it is about,
 /// keyed as the Update PCB row it pairs with is.
@@ -36,20 +75,30 @@ pub enum TakeKey {
 /// What a row does to the schematic.
 #[derive(Debug, Clone, PartialEq)]
 pub enum TakeChange {
-    /// Place a part for the footprint off the page of `sheet`: the
-    /// placement the footprint's link names when it is still there, so the
-    /// part takes the link's unit uuid and the footprint links to it again;
-    /// else the root sheet, with a new uuid.
+    /// Place a part for the footprint on the project's root sheet `sheet`,
+    /// down the page's right edge (`place.rs`, #3509), under `unit`.
     AddPart {
         footprint: Uuid,
         sheet: InstancePath,
-        /// The uuid the part is placed with; `None`: a new one.
-        unit: Option<Uuid>,
+        /// The footprint's linked unit when the link names the root sheet
+        /// and no root page holds it, so the link holds again; else
+        /// `free_board_part_unit` of the footprint. The one id the part
+        /// is placed under and the board link names.
+        unit: Uuid,
+        /// The footprint's link does not name the part: Apply links it on
+        /// the board too, once the part is on the sheet, so the next
+        /// Compare finds the pair.
+        relink: bool,
         reference: String,
         value: String,
+        /// What the part binds, the identity Update PCB compares equal to
+        /// the board footprint: its library footprint's key when it has a
+        /// library source, else its name.
+        binding: String,
+        /// The board footprint's name, shown on the staged line.
+        footprint_id: String,
         /// The footprint's library source, else its name: names the part's
-        /// library entry. The part binds no footprint; Assign Footprints
-        /// gives it one (#2653).
+        /// library entry.
         footprint_name: String,
         /// The footprint's pad numbers, one pin each.
         pads: Vec<String>,

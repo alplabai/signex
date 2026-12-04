@@ -1,21 +1,20 @@
 //! The By Component list: one row per part (designator, value and
 //! footprint, pin count); an expanded part lists every pin with its net, pin
-//! name and sheet under a muted Pin · Net · Pin name · Sheet heading.
+//! name and sheet under a muted Pin · Net · Pin name · Sheet heading. One
+//! kit table; an open part's whole block sits on the `selection` wash.
 
 use iced::alignment::Horizontal;
-use iced::widget::{Column, Space, column, container, row};
+use iced::widget::{Space, column, container, row};
 use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{UserText, ids, t};
 use signex_widgets::text;
 
-use super::by_net::{CHEVRON_LEAD, PINS_W, expanded_fill, heading, more_row};
-use super::{
-    CELL_PAD_X, ComponentPinRow, ComponentRow, NetInspectorMsg, NetInspectorView, SP, TS, msg,
-};
+use super::by_net::{PINS_W, inset_y, more_row, no_rows, spec};
+use super::{ComponentPinRow, ComponentRow, NetInspectorMsg, NetInspectorView, SP, TS, msg};
+use crate::kit::{self, TableCell, TableColumn, TableRow};
 use crate::panels::{PanelContext, PanelMsg};
-use crate::styles::{ChromeMetrics, ti, tokens::resolve};
+use crate::styles::{ti, tokens::resolve};
 
-const CM: ChromeMetrics = ChromeMetrics::DEFAULT;
 /// Width of an expanded part's Pin column.
 const PIN_W: f32 = TS.body * 3.0;
 /// Width of an expanded part's Pin name column.
@@ -38,56 +37,65 @@ pub(super) fn list<'a>(ctx: &'a PanelContext, view: &'a NetInspectorView) -> Ele
         ]
         .boxed();
     }
-    let head = heading(
-        ctx,
-        CHEVRON_LEAD,
-        &[
-            (
-                ids::PANELS_NET_INSPECTOR_COLUMN_PART,
-                Length::FillPortion(1),
-                Horizontal::Left,
-            ),
-            (
-                ids::PANELS_NET_INSPECTOR_COLUMN_VALUE_FOOTPRINT,
-                Length::FillPortion(3),
-                Horizontal::Left,
-            ),
-            (
-                ids::PANELS_NET_INSPECTOR_COLUMN_PINS,
-                Length::Fixed(PINS_W),
-                Horizontal::Right,
-            ),
-        ],
-    );
-    let mut list: Column<Element<'a, PanelMsg>> = column![head].width(Length::Fill);
-    for part in &view.components {
-        list = list.push(part_block(ctx, part));
-    }
-    super::scrolled(ctx, list.boxed())
+    let i18n = &*ctx.i18n;
+    let columns = [
+        TableColumn::new(
+            t!(i18n, ids::PANELS_NET_INSPECTOR_COLUMN_PART),
+            Length::FillPortion(1),
+        ),
+        TableColumn::new(
+            t!(i18n, ids::PANELS_NET_INSPECTOR_COLUMN_VALUE_FOOTPRINT),
+            Length::FillPortion(3),
+        ),
+        TableColumn::new(
+            t!(i18n, ids::PANELS_NET_INSPECTOR_COLUMN_PINS),
+            Length::Fixed(PINS_W),
+        )
+        .align(Horizontal::Right)
+        .mono(true),
+    ];
+    let rows = view
+        .components
+        .iter()
+        .map(|part| part_block(ctx, part))
+        .collect();
+    let table = kit::table_with(&ctx.tokens, &spec(ctx), &columns, rows, no_rows());
+    super::scrolled(ctx, table)
 }
 
-/// A part row and, when expanded, its pin heading and pins.
-fn part_block<'a>(ctx: &'a PanelContext, part: &'a ComponentRow) -> Element<'a, PanelMsg> {
-    let mut block: Column<Element<'a, PanelMsg>> = column![part_row(ctx, part)];
-    if part.expanded {
-        block = block.push(pin_heading(ctx));
-        for pin in &part.pin_rows {
-            block = block.push(pin_row(ctx, pin));
-        }
-        if part.more > 0 {
-            block = block.push(more_row(
+/// A part row and, when expanded, its pin heading and pins; they all sit on
+/// the open part's wash.
+fn part_block<'a>(ctx: &'a PanelContext, part: &'a ComponentRow) -> TableRow<'a, PanelMsg> {
+    let block = part_row(ctx, part);
+    if !part.expanded {
+        return block;
+    }
+    let wash = ti(ctx.tokens.selection);
+    let mut children = vec![pin_heading(ctx).fill(wash)];
+    for pin in &part.pin_rows {
+        children.push(pin_row(ctx, pin).fill(wash));
+    }
+    if part.more > 0 {
+        children.push(
+            more_row(
                 ctx,
                 t!(ctx.i18n, ids::PANELS_NET_INSPECTOR_MORE_PINS, "count" => part.more),
                 part.key.clone(),
-            ));
-        }
+            )
+            .fill(wash),
+        );
     }
-    expanded_fill(ctx, block.boxed(), part.expanded)
+    block.children(children).fill(wash)
+}
+
+/// A cell that fills its column and clips what does not fit.
+fn clipped<'a>(content: Element<'a, PanelMsg>) -> TableCell<'a, PanelMsg> {
+    TableCell::Element(container(content).width(Length::Fill).clip(true).boxed())
 }
 
 /// A part: chevron and designator, value and footprint, pin count.
 /// Clicking folds or unfolds it.
-fn part_row<'a>(ctx: &'a PanelContext, part: &'a ComponentRow) -> Element<'a, PanelMsg> {
+fn part_row<'a>(ctx: &'a PanelContext, part: &'a ComponentRow) -> TableRow<'a, PanelMsg> {
     let i18n = &*ctx.i18n;
     let tokens = &ctx.tokens;
     let (ink, muted) = (ti(tokens.text), resolve(tokens).ink3);
@@ -119,74 +127,48 @@ fn part_row<'a>(ctx: &'a PanelContext, part: &'a ComponentRow) -> Element<'a, Pa
             .boxed(),
         );
     }
-    let line = row![
-        container(
-            row![
-                signex_widgets::chevron::chevron(part.expanded, TS.body, muted),
-                text(UserText::new(part.designator.as_str()))
-                    .size(TS.body)
-                    .font(mono)
-                    .color(ink)
-                    .wrapping(iced::widget::text::Wrapping::None),
-            ]
-            .spacing(SP.s)
-            .align_y(Alignment::Center),
-        )
-        .width(Length::FillPortion(1))
-        .clip(true),
-        container(described)
-            .width(Length::FillPortion(3))
-            .clip(true),
-        container(
-            text(t!(i18n, ids::PANELS_NET_INSPECTOR_PINS, "count" => part.pins))
-                .size(TS.body)
-                .font(mono)
-                .color(ink),
-        )
-        .width(PINS_W)
-        .align_x(iced::alignment::Horizontal::Right),
-    ]
-    .spacing(SP.s)
-    .height(CM.field)
-    .align_y(Alignment::Center);
-    signex_widgets::button(line)
-        .width(Length::Fill)
-        .padding(crate::kit::inset::horizontal(CELL_PAD_X))
-        .on_press(msg(NetInspectorMsg::ComponentToggled(part.key.clone())))
-        .style(crate::styles::menu_item(tokens))
-        .boxed()
+    let designator = text(UserText::new(part.designator.as_str()))
+        .size(TS.body)
+        .font(mono)
+        .color(ink)
+        .wrapping(iced::widget::text::Wrapping::None);
+    let pins = t!(i18n, ids::PANELS_NET_INSPECTOR_PINS, "count" => part.pins);
+    TableRow::new(vec![
+        clipped(designator.boxed()),
+        clipped(described.boxed()),
+        TableCell::Text(pins.into()),
+    ])
+    .chevron(part.expanded)
+    .expanded(part.expanded)
+    .on_press(msg(NetInspectorMsg::ComponentToggled(part.key.clone())))
 }
 
 /// The muted Pin · Net · Pin name · Sheet heading of an expanded part.
-fn pin_heading<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
+fn pin_heading<'a>(ctx: &'a PanelContext) -> TableRow<'a, PanelMsg> {
     let muted = resolve(&ctx.tokens).ink3;
     let cell = |id: signex_i18n::MessageId, width: Length| -> Element<'a, PanelMsg> {
         container(text(t!(ctx.i18n, id)).size(TS.caption).color(muted))
             .width(width)
             .boxed()
     };
-    container(
-        row![
-            Space::new().width(SP.xl).height(Length::Shrink),
-            cell(ids::PANELS_NET_INSPECTOR_COLUMN_PIN, Length::Fixed(PIN_W)),
-            cell(ids::PANELS_NET_INSPECTOR_COLUMN_PIN_NET, NET_W),
-            cell(
-                ids::PANELS_NET_INSPECTOR_COLUMN_PIN_NAME,
-                Length::Fixed(PIN_NAME_W)
-            ),
-            cell(ids::PANELS_NET_INSPECTOR_COLUMN_PIN_SHEET, SHEET_W),
-        ]
-        .spacing(SP.s)
-        .align_y(Alignment::Center),
-    )
-    .padding([SP.xs, CELL_PAD_X])
-    .width(Length::Fill)
-    .boxed()
+    let line = row![
+        Space::new().width(SP.xl).height(Length::Shrink),
+        cell(ids::PANELS_NET_INSPECTOR_COLUMN_PIN, Length::Fixed(PIN_W)),
+        cell(ids::PANELS_NET_INSPECTOR_COLUMN_PIN_NET, NET_W),
+        cell(
+            ids::PANELS_NET_INSPECTOR_COLUMN_PIN_NAME,
+            Length::Fixed(PIN_NAME_W)
+        ),
+        cell(ids::PANELS_NET_INSPECTOR_COLUMN_PIN_SHEET, SHEET_W),
+    ]
+    .spacing(SP.s)
+    .align_y(Alignment::Center);
+    TableRow::full(inset_y(line.boxed())).content_height()
 }
 
 /// A pin: its number, its net (or "— unconnected"), its name and the sheet
 /// its unit is on. A wired pin goes to the pin on its sheet when clicked.
-fn pin_row<'a>(ctx: &'a PanelContext, pin: &'a ComponentPinRow) -> Element<'a, PanelMsg> {
+fn pin_row<'a>(ctx: &'a PanelContext, pin: &'a ComponentPinRow) -> TableRow<'a, PanelMsg> {
     let tokens = &ctx.tokens;
     let (ink, muted) = (ti(tokens.text), resolve(tokens).ink3);
     let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
@@ -234,21 +216,14 @@ fn pin_row<'a>(ctx: &'a PanelContext, pin: &'a ComponentPinRow) -> Element<'a, P
     ]
     .spacing(SP.s)
     .align_y(Alignment::Center);
-    let Some(net) = &pin.net else {
-        return container(line)
-            .padding([SP.xs, CELL_PAD_X])
-            .width(Length::Fill)
-            .boxed();
-    };
-    signex_widgets::button(line)
-        .width(Length::Fill)
-        .padding([SP.xs, CELL_PAD_X])
-        .on_press(msg(NetInspectorMsg::MemberClicked {
+    let row = TableRow::full(inset_y(line.boxed())).content_height();
+    match &pin.net {
+        Some(net) => row.on_press(msg(NetInspectorMsg::MemberClicked {
             net: net.clone(),
             anchor: pin.anchor.clone(),
-        }))
-        .style(crate::styles::menu_item(tokens))
-        .boxed()
+        })),
+        None => row,
+    }
 }
 
 #[cfg(test)]

@@ -22,6 +22,7 @@ mod compare;
 mod list;
 mod pin_map;
 
+use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{column, container, row};
 use iced::{Border, Element, Length, Theme, Widget};
 use signex_i18n::{I18n, UserText, ids, t};
@@ -104,11 +105,21 @@ pub(crate) fn view<'a>(
         }
     };
     // The OS window's title bar carries the title, so the note stays as one
-    // line above the body; in the main window it follows the title.
+    // line above the body, cut with an ellipsis where the card runs out; in
+    // the main window it follows the title.
     let body = if windowed {
         let ink = crate::styles::tokens::resolve(tokens).ink3;
+        let line = text(UserText::new(note))
+            .size(TS.caption)
+            .color(ink)
+            .width(Length::Fill)
+            .wrapping(Wrapping::None)
+            .ellipsis(Ellipsis::End);
         column![
-            container(text(UserText::new(note)).size(TS.caption).color(ink)).padding([SP.xs, SP.l]),
+            container(line)
+                .padding([SP.xs, SP.l])
+                .width(Length::Fill)
+                .clip(true),
             body,
         ]
         .height(Length::Fill)

@@ -32,6 +32,7 @@ mod index;
 mod item_box;
 mod measure;
 mod mst;
+mod net_graph;
 mod net_length;
 mod net_report;
 mod obstacle;
@@ -84,7 +85,7 @@ pub use free::{
     ARC_CHORD_ERROR_MM, arc_is_copper, arc_shapes, dimension_shapes, free_copper_on,
     free_pad_shape, text_shape,
 };
-pub use gloss::{Glossed, gloss};
+pub use gloss::{GlossDirections, GlossRules, Glossed, StrictGloss, gloss, gloss_with};
 pub use graphic::{
     GraphicShape, PlacedGraphic, board_graphic_placement, board_text_placement, circle_radius,
     footprint_graphic_placement, is_polygon_token,
@@ -97,6 +98,9 @@ pub use index::{
 pub use item_box::item_box;
 pub use measure::{Span, edge_gap, shape_gap};
 pub use mst::{Edge, euclidean_mst, spanning_forest};
+pub use net_graph::{
+    IslandCheck, NetGraph, NetNode, NodeKind, end_contacts, islands_match, net_graph, nodes_touch,
+};
 pub use net_length::{
     item_net, net_copper, net_items, net_members, net_routed_length_mm, nets_of, track_length_mm,
     tracks_length_mm, via_span,
@@ -149,4 +153,5 @@ pub use units::{GeomError, MAX_ABS_NM, NM_PER_MM, PointNm, mm_to_nm, nm_to_mm};
 pub use via_barrel::{net_matched_length_mm, net_via_barrels_mm};
 pub use zone_fill::{
     Unfilled, ZoneFill, ZoneFills, pour_fill_order, shaped_outline_mm, zone_area, zone_fills,
+    zone_fills_of_nets,
 };

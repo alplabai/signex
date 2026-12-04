@@ -5,24 +5,61 @@
 //! nested arrays make.
 
 use super::Spanned;
+use super::piece_wise::piece_wise;
 use super::text::{RichText, js_number, rich_text, wrong_type};
-use crate::error::{Error, ErrorKind, Limit, Span, ValueType, Warning, WarningKind};
+use crate::error::{Error, ErrorKind, Limit, Span, ValueType, Warning};
 use crate::json5::{Node, Value};
-use crate::limits::{MAX_GROUPS, MAX_LANES, PERIOD_MAX, PHASE_MAX};
+use crate::limits::{MAX_BAR_CHARS, MAX_BARS, MAX_GROUPS, MAX_LANES, PERIOD_MAX, PHASE_MAX};
+use crate::path_data::Token;
 
 /// One row: a signal, a spacer (`{}`) or a row with only nodes.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Lane {
     pub name: Option<RichText>,
     pub wave: Option<Spanned<String>>,
+    /// A piece-wise analog wave (`["pw", {d}]`) instead of `wave` text.
+    pub piece_wise: Option<Vec<Token>>,
     pub data: Vec<RichText>,
     pub node: Option<Spanned<String>>,
+    /// Bars above (`over`) and below (`under`) the lane, one character per
+    /// cycle.
+    pub over: Option<String>,
+    pub under: Option<String>,
+    /// How many bars `over` and `under` start (each character but `.` and
+    /// `0` starts one), for the diagram's bar cap.
+    pub bars: usize,
     pub phase: f64,
     pub period: f64,
     /// Left indent from the groups around it.
     pub indent: f64,
     pub group_path: Vec<String>,
     pub span: Span,
+}
+
+impl Lane {
+    /// A lane with nothing in it, read from `span`.
+    pub(crate) fn empty(span: Span) -> Lane {
+        Lane {
+            name: None,
+            wave: None,
+            piece_wise: None,
+            data: Vec::new(),
+            node: None,
+            over: None,
+            under: None,
+            bars: 0,
+            phase: 0.0,
+            period: 1.0,
+            indent: 0.0,
+            group_path: Vec::new(),
+            span,
+        }
+    }
+
+    /// The commands and numbers its piece-wise path holds.
+    pub(crate) fn path_tokens(&self) -> usize {
+        self.piece_wise.as_ref().map_or(0, Vec::len)
+    }
 }
 
 /// A bracket drawn left of the lanes `first..first + count`.
@@ -45,6 +82,8 @@ struct Walk<'w> {
     x: f64,
     signals: Signals,
     path: Vec<String>,
+    /// Bars started so far, against `MAX_BARS`.
+    bars: usize,
     warnings: &'w mut Vec<Warning>,
 }
 
@@ -57,6 +96,7 @@ pub(crate) fn signals(node: &Node, warnings: &mut Vec<Warning>) -> Result<Signal
         x: 0.0,
         signals: Signals::default(),
         path: Vec::new(),
+        bars: 0,
         warnings,
     };
     walk.items(items)?;
@@ -126,6 +166,16 @@ impl Walk<'_> {
             ));
         }
         let mut lane = lane(node, self.warnings)?;
+        self.bars = self.bars.saturating_add(lane.bars);
+        if self.bars > MAX_BARS {
+            return Err(Error::new(
+                ErrorKind::TooLarge {
+                    what: Limit::Bars,
+                    limit: MAX_BARS,
+                },
+                node.span,
+            ));
+        }
         lane.indent = self.x;
         lane.group_path = self.path.clone();
         self.signals.lanes.push(lane);
@@ -163,17 +213,7 @@ fn spanned_string(node: &Node, key: &str) -> Result<Spanned<String>, Error> {
 
 /// Reads one lane object (`null` is read as a spacer).
 fn lane(node: &Node, warnings: &mut Vec<Warning>) -> Result<Lane, Error> {
-    let mut lane = Lane {
-        name: None,
-        wave: None,
-        data: Vec::new(),
-        node: None,
-        phase: 0.0,
-        period: 1.0,
-        indent: 0.0,
-        group_path: Vec::new(),
-        span: node.span,
-    };
+    let mut lane = Lane::empty(node.span);
     for member in node.members() {
         let value = &member.node;
         if matches!(value.value, Value::Null) {
@@ -181,31 +221,41 @@ fn lane(node: &Node, warnings: &mut Vec<Warning>) -> Result<Lane, Error> {
         }
         match member.key.as_str() {
             "name" => lane.name = rich_text(value, "name", warnings)?,
-            "wave" => lane.wave = wave(value, warnings)?,
+            "wave" if value.as_array().is_some() => {
+                lane.piece_wise = piece_wise(value, warnings)?;
+            }
+            "wave" => lane.wave = Some(spanned_string(value, "wave")?),
             "data" => lane.data = data(value, warnings)?,
             "node" => lane.node = Some(spanned_string(value, "node")?),
             "phase" => lane.phase = ranged(value, "phase", -PHASE_MAX, PHASE_MAX, false)?,
             "period" => lane.period = ranged(value, "period", 0.0, PERIOD_MAX, true)?,
-            "over" | "under" => warnings.push(Warning {
-                kind: WarningKind::UnsupportedFeature(format!("\"{}\"", member.key)),
-                span: member.key_span,
-            }),
+            "over" => lane.over = Some(bars(value, "over")?),
+            "under" => lane.under = Some(bars(value, "under")?),
             // Other keys are the author's own data; WaveJSON allows them.
             _ => {}
         }
     }
+    lane.bars = [&lane.over, &lane.under]
+        .into_iter()
+        .flatten()
+        .map(|text| text.chars().filter(|c| !matches!(c, '.' | '0')).count())
+        .sum();
     Ok(lane)
 }
 
-fn wave(node: &Node, warnings: &mut Vec<Warning>) -> Result<Option<Spanned<String>>, Error> {
-    if node.as_array().is_some() {
-        warnings.push(Warning {
-            kind: WarningKind::UnsupportedFeature("a piece-wise wave".to_string()),
-            span: node.span,
-        });
-        return Ok(None);
+/// An `over` or `under` string: one character per cycle.
+fn bars(node: &Node, key: &str) -> Result<String, Error> {
+    let text = spanned_string(node, key)?.value;
+    if text.chars().count() > MAX_BAR_CHARS {
+        return Err(Error::new(
+            ErrorKind::TooLarge {
+                what: Limit::BarChars,
+                limit: MAX_BAR_CHARS,
+            },
+            node.span,
+        ));
     }
-    spanned_string(node, "wave").map(Some)
+    Ok(text)
 }
 
 /// A string is split on whitespace; an array gives one label per item.

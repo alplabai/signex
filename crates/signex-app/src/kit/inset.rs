@@ -5,7 +5,10 @@
 
 use iced::Padding;
 
-use super::metrics::{INSET_BOTTOM, INSET_TOP, PANE_SCROLL_ROOM, PANEL_SIDE_INSET};
+use super::metrics::{
+    INSET_BOTTOM, INSET_TOP, PANE_SCROLL_ROOM, PANEL_SIDE_INSET, STATUS_PILL_PAD_X,
+    STATUS_PILL_PAD_Y, TAG_PAD_Y, VALUE_BOX_PAD_X, VALUE_BOX_PAD_Y,
+};
 use crate::styles::Spacing;
 
 const SP: Spacing = Spacing::DEFAULT;
@@ -71,6 +74,82 @@ pub fn vertical(y: f32) -> Padding {
     }
 }
 
+/// Padding of a read-only value box in a Properties row.
+pub fn value_box() -> Padding {
+    Padding {
+        top: VALUE_BOX_PAD_Y,
+        bottom: VALUE_BOX_PAD_Y,
+        right: VALUE_BOX_PAD_X,
+        left: VALUE_BOX_PAD_X,
+    }
+}
+
+/// Padding of the card a value box's tooltip shows (the extra-small step
+/// above and below, [`VALUE_BOX_PAD_X`] at the sides).
+pub fn value_tip() -> Padding {
+    Padding {
+        top: SP.xs,
+        bottom: SP.xs,
+        right: VALUE_BOX_PAD_X,
+        left: VALUE_BOX_PAD_X,
+    }
+}
+
+/// Padding of a status pill in a Properties row.
+pub fn status_pill() -> Padding {
+    Padding {
+        top: STATUS_PILL_PAD_Y,
+        bottom: STATUS_PILL_PAD_Y,
+        right: STATUS_PILL_PAD_X,
+        left: STATUS_PILL_PAD_X,
+    }
+}
+
+/// Padding of a read-only tag (a net name): [`TAG_PAD_Y`] above and below,
+/// the small step at the sides.
+pub fn tag() -> Padding {
+    Padding {
+        top: TAG_PAD_Y,
+        bottom: TAG_PAD_Y,
+        right: SP.s,
+        left: SP.s,
+    }
+}
+
+/// A pad table's data row: `PAD_ROW_PAD_Y` above and below, the panel step
+/// at the sides.
+pub fn pad_row() -> Padding {
+    xy(SP.m, super::metrics::PAD_ROW_PAD_Y)
+}
+
+/// A line of a tight list: [`super::metrics::STEP_XS_HALF`] above and
+/// below, `x` at the sides.
+pub fn tight_line(x: f32) -> Padding {
+    xy(x, super::metrics::STEP_XS_HALF)
+}
+
+/// Padding of `x` at the left and right and `y` above and below: a cell or
+/// a pill that keeps its own inset.
+pub fn xy(x: f32, y: f32) -> Padding {
+    Padding {
+        top: y,
+        right: x,
+        bottom: y,
+        left: x,
+    }
+}
+
+/// Padding of a drop-down list in a Properties row: the extra-small step
+/// above and below, [`VALUE_BOX_PAD_X`] at the sides.
+pub fn picker() -> Padding {
+    xy(VALUE_BOX_PAD_X, SP.xs)
+}
+
+/// Padding of a small action button in a Properties row.
+pub fn action() -> Padding {
+    xy(super::metrics::ACTION_PAD_X, super::metrics::ACTION_PAD_Y)
+}
+
 /// Padding of a dialog body.
 pub fn dialog() -> Padding {
     Padding::new(SP.xl)
@@ -92,5 +171,36 @@ mod tests {
         assert_eq!(panel_sides().top, 0.0);
         assert!((dialog().left - 17.5).abs() < 0.1);
         assert_eq!(dialog(), Padding::new(SP.xl));
+    }
+
+    /// The Properties value box, its tip, the status pill and the tag keep
+    /// the paddings the Properties rows drew by hand.
+    #[test]
+    fn the_properties_insets_keep_their_values() {
+        assert_eq!(value_box(), Padding::from([3.0, 6.0]));
+        assert_eq!(value_tip(), Padding::from([SP.xs, 6.0]));
+        assert_eq!(status_pill(), Padding::from([2.0, 8.0]));
+        assert_eq!(tag(), Padding::from([1.0, SP.s]));
+    }
+
+    /// The picker and the action keep the paddings the rows drew by hand.
+    #[test]
+    fn the_picker_and_the_action_keep_their_values() {
+        assert_eq!(picker(), Padding::from([SP.xs, 6.0]));
+        assert_eq!(action(), Padding::from([2.0, 8.0]));
+    }
+
+    /// The pad table's row and a tight list line keep their paddings.
+    #[test]
+    fn the_pad_table_insets_keep_their_values() {
+        assert_eq!(pad_row(), Padding::from([3.0, SP.m]));
+        assert_eq!(tight_line(SP.s), Padding::from([SP.xs / 2.0, SP.s]));
+    }
+
+    /// `xy` pads x at the sides and y above and below, like `[y, x]`.
+    #[test]
+    fn xy_pads_both_axes() {
+        assert_eq!(xy(3.0, 5.0), Padding::from([5.0, 3.0]));
+        assert_eq!(xy(3.0, 0.0), horizontal(3.0));
     }
 }

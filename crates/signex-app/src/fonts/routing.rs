@@ -53,8 +53,15 @@ mod tests {
                 clearance_boundaries: false,
                 reduce_clearance_area: true,
                 length_gauge: false,
+                remove_loops: false,
+                remove_loops_with_vias: true,
+                remove_net_antennas: false,
             },
             preview_hidden: true,
+            gloss: signex_engine::pcb::route::RouteGloss {
+                route: signex_engine::pcb::route::GlossEffort::Off,
+                pushed: signex_engine::pcb::route::GlossEffort::Strong,
+            },
         };
         write_routing_pref_at(&path, prefs);
         let json = read_prefs_json(&path);

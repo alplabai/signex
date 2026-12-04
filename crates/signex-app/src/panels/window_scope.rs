@@ -47,6 +47,9 @@ impl PanelMsg {
             // The project's and the library's snippets; a drag places on
             // the main window's sheet only (#3141).
             | Self::Snippets { .. }
+            // The project's To-Do tasks; a link opens its document on the
+            // main window (#3505).
+            | Self::Todo { .. }
             // The project's Design Notebook references and badges (mockup
             // rows 196 and 197).
             | Self::NotebookReferences { .. }
@@ -307,6 +310,7 @@ impl PanelMsg {
             | Self::EditSymbolValueFontSizePt { .. }
             | Self::EditPowerPortStyle { .. }
             | Self::EditLabelText { .. }
+            | Self::LabelTextLeft { .. }
             | Self::EditLabelJustifyH { .. }
             | Self::EditLabelDirection { .. }
             | Self::EditLabelFontSizePt { .. }

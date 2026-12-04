@@ -92,7 +92,9 @@ pub fn polygon_fill_triangles(polygon: &GpuPolygon) -> Vec<[[f32; 2]; 3]> {
     let mut vertices = Vec::new();
     append_fill(&mut vertices, polygon);
     vertices
-        .chunks_exact(3)
+        .as_chunks::<3>()
+        .0
+        .iter()
         .map(|t| [t[0].position, t[1].position, t[2].position])
         .collect()
 }
@@ -700,7 +702,9 @@ mod tests {
         assert!((expected_area - 3.0).abs() < 1e-9, "fixture area is 3.0");
 
         let total_area: f64 = vertices
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .map(|tri| triangle_area(tri[0].position, tri[1].position, tri[2].position))
             .sum();
         assert!(

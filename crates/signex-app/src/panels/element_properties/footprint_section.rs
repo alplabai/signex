@@ -172,6 +172,34 @@ mod tests {
         );
     }
 
+    /// #3494: the laid-out section is taller by the preview once the
+    /// footprint is read than while it is read (the same two lines).
+    #[test]
+    fn the_section_lays_out_the_preview_under_a_read_footprint() {
+        use signex_types::theme::{ThemeId, theme_tokens};
+        let (app, _boot) = crate::app::Signex::new();
+        let mut ctx = app.document_view.panel_ctx.clone();
+        assert!(!ctx.collapsed_sections.contains(FOOTPRINT_SECTION_KEY));
+        let window = iced::Size::new(240.0, 800.0);
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            ctx.tokens = theme_tokens(id);
+            ctx.footprint_card = Some(view(ready(false)));
+            let read = crate::layout_probe::root_size(
+                push_footprint_section(Column::new(), &ctx).boxed(),
+                window,
+            );
+            ctx.footprint_card = Some(view(FootprintCardStatus::Loading));
+            let waiting = crate::layout_probe::root_size(
+                push_footprint_section(Column::new(), &ctx).boxed(),
+                window,
+            );
+            assert!(
+                read.height - waiting.height >= PREVIEW_HEIGHT - 0.5,
+                "{id:?}: read {read:?}, reading {waiting:?}"
+            );
+        }
+    }
+
     #[test]
     fn a_pending_failed_or_unlinked_card_says_so() {
         assert_eq!(

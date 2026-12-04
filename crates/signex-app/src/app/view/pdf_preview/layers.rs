@@ -2,7 +2,6 @@
 //! the "Write PDF layers" switch heads it; each group is a layer a reader
 //! can switch, its box says whether it is visible when the PDF opens.
 
-use iced::Widget as _;
 use iced::widget::{column, container, row};
 use signex_i18n::{MessageId, ids, t};
 use signex_output::PdfLayer;

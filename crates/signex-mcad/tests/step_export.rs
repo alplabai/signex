@@ -96,10 +96,12 @@ fn read_back(bytes: &[u8]) -> (([f64; 3], [f64; 3]), f64) {
     for mesh in &result.meshes {
         let p: Vec<[f64; 3]> = mesh
             .positions
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .map(|c| [f64::from(c[0]), f64::from(c[1]), f64::from(c[2])])
             .collect();
-        for t in mesh.indices.chunks_exact(3) {
+        for t in mesh.indices.as_chunks::<3>().0.iter() {
             let [a, b, c] = [p[t[0] as usize], p[t[1] as usize], p[t[2] as usize]];
             let (u, v) = (
                 [0, 1, 2].map(|k| b[k] - a[k]),

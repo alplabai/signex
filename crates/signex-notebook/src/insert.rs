@@ -1,7 +1,8 @@
 //! What the notebook tab's insert toolbar writes (mockup row 195): a
 //! reference call, an annotation block with the next free id of its kind,
-//! a figure, or a Python cell. The text is plain Typst the person then
-//! fills in; nothing here knows the cursor beyond the section it is in.
+//! a figure, a Python cell or a timing diagram. The text is plain Typst
+//! the person then fills in; nothing here knows the cursor beyond the
+//! section it is in.
 
 use crate::annotation::AnnotationKind;
 use crate::cell::{CELL_FUNCTION, CELL_LANGUAGE};
@@ -9,6 +10,7 @@ use crate::id::BlockId;
 use crate::outline::Outline;
 use crate::reference::Reference;
 use crate::template::next_block_id;
+use crate::timing::TIMING_SKELETON;
 
 /// What to insert.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,21 +25,39 @@ pub enum Insertion {
     /// the line it is written on. Written even before a runtime can run
     /// it (Q26); the page says it has not run.
     PythonCell,
+    /// A timing diagram (#3522, Block ▸ Timing diagram), labelled by the
+    /// line it is written on, holding a copy of the template with this id
+    /// (`signex_wavedrom::templates`), or the one-lane skeleton for none.
+    /// It always adds a new block.
+    Timing { template: Option<&'static str> },
 }
 
 impl Insertion {
     /// The insertion a command names: `calculation`, `measurement`,
-    /// `note`, `issue`, `decision`, `bug`, `hazard`, `warning` or `figure`.
-    /// A reference is named by its call, not by a token.
+    /// `note`, `issue`, `decision`, `bug`, `hazard`, `warning`, `figure`
+    /// or `timing` (the skeleton). A reference is named by its call, not
+    /// by a token.
     pub fn parse(token: &str) -> Option<Self> {
-        if token == "figure" {
-            return Some(Self::Figure);
+        match token {
+            "figure" => Some(Self::Figure),
+            "timing" => Some(Self::Timing { template: None }),
+            _ => AnnotationKind::parse(token).map(Self::Block),
         }
-        AnnotationKind::parse(token).map(Self::Block)
+    }
+
+    /// A timing diagram holding the template `id`; `None` for an id no
+    /// template has.
+    pub fn timing_template(id: &str) -> Option<Self> {
+        let template = signex_wavedrom::templates()
+            .iter()
+            .find(|template| template.id == id)?;
+        Some(Self::Timing {
+            template: Some(template.id),
+        })
     }
 
     /// The tokens [`Self::parse`] reads, in toolbar order.
-    pub const TOKENS: [&'static str; 9] = [
+    pub const TOKENS: [&'static str; 10] = [
         "calculation",
         "measurement",
         "figure",
@@ -47,6 +67,7 @@ impl Insertion {
         "bug",
         "hazard",
         "warning",
+        "timing",
     ];
 }
 
@@ -80,6 +101,10 @@ pub fn insertion_text(insertion: &Insertion, outline: &Outline, file: &str, line
             text: format!(
                 "#{CELL_FUNCTION}(label: \"cell-{line}\")[\n```{CELL_LANGUAGE}\n\n```\n]\n"
             ),
+            id: None,
+        },
+        Insertion::Timing { template } => Inserted {
+            text: crate::timing::block_text(&format!("timing-{line}"), timing_source(*template)),
             id: None,
         },
         Insertion::Block(kind) => {
@@ -120,6 +145,15 @@ fn block_text(kind: AnnotationKind, id: &BlockId) -> String {
         }
     };
     format!("#{function}(id: \"{id}\"{fields})[\n  \n]\n")
+}
+
+/// The WaveJSON a timing insert writes: the template's, without its last
+/// line end, or the skeleton.
+fn timing_source(template: Option<&str>) -> &'static str {
+    let found = signex_wavedrom::templates()
+        .iter()
+        .find(|known| Some(known.id) == template);
+    found.map_or(TIMING_SKELETON, |known| known.source.trim_end())
 }
 
 #[cfg(test)]

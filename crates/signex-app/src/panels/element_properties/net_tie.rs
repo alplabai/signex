@@ -64,22 +64,10 @@ pub(super) fn push_net_tie_rows<'a>(
         .color(muted)
         .width(Length::Fill)
         .boxed();
-    // The switch sits at the row's end and the caption wraps on its own line
-    // under it, so the row fits the narrowest dock (the label column and the
-    // switch side by side do not).
-    let switch_row = container(
-        iced::widget::row![
-            property_label(t!(i18n, ids::PROPERTIES_NET_TIE), muted),
-            Space::new().width(Length::Fill),
-            switch,
-        ]
-        .align_y(iced::Alignment::Center),
-    )
-    .padding(crate::kit::inset::vertical(
-        crate::kit::metrics::PROPERTY_ROW_PAD_Y,
-    ))
-    .width(Length::Fill)
-    .boxed();
+    // The switch starts the control column, as every Properties control
+    // does; the caption wraps on its own line under it, so the row fits the
+    // narrowest dock.
+    let switch_row = property_row(t!(i18n, ids::PROPERTIES_NET_TIE), switch.boxed(), muted);
     let c = c.push(switch_row).push(caption);
     if !rows.is_on {
         return c;
@@ -101,7 +89,9 @@ fn property_row<'a>(
         .spacing(SP.m)
         .align_y(iced::Alignment::Center),
     )
-    .padding(crate::kit::inset::vertical(2.0))
+    .padding(crate::kit::inset::vertical(
+        crate::kit::metrics::PROPERTY_ROW_PAD_Y,
+    ))
     .width(Length::Fill)
     .boxed()
 }
@@ -148,16 +138,8 @@ fn net_chip<'a>(net: &str, edge: Color, ink: Color) -> Element<'a, PanelMsg> {
             .color(ink)
             .wrapping(iced::widget::text::Wrapping::None),
     )
-    .padding([1.0, SP.s])
-    .style(move |_: &Theme| container::Style {
-        border: iced::Border {
-            color: edge,
-            width: 1.0,
-            radius: 8.0.into(),
-            ..iced::Border::default()
-        },
-        ..container::Style::default()
-    })
+    .padding(crate::kit::inset::tag())
+    .style(crate::kit::surface::tag_frame(edge))
     .boxed()
 }
 
@@ -216,5 +198,41 @@ mod tests {
         let rows = net_tie_rows(&open).expect("rows");
         assert!(rows.nets.is_empty());
         assert_eq!(rows.status, NetTieStatus::Open);
+    }
+
+    /// Whether `sent` holds the switch turning the tie on.
+    fn turned_on(sent: &[PanelMsg]) -> bool {
+        sent.iter()
+            .any(|m| matches!(m, PanelMsg::Part(PartPanelMsg::NetTieToggled(_, true))))
+    }
+
+    /// #3529: the Net tie switch starts the control column, as every
+    /// Properties control does, and is not flush at the row's right end.
+    /// Graphite Light and Dark.
+    #[test]
+    fn the_switch_sits_in_the_control_column() {
+        use crate::kit::metrics::PROPERTY_LABEL_WIDTH;
+        use crate::layout_probe::{find, lay_out_texts, messages_on_click_at};
+        use signex_types::theme::{ThemeId, theme_tokens};
+        const WINDOW: iced::Size = iced::Size::new(300.0, 200.0);
+        let part = uuid::Uuid::from_u128(7);
+        let (app, _boot) = crate::app::Signex::new();
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let mut ctx = app.document_view.panel_ctx.clone();
+            ctx.tokens = theme_tokens(id);
+            ctx.selection_info = two_pin_part("No");
+            let rows = || {
+                push_net_tie_rows(Column::new().width(Length::Fill), &ctx, part, Color::BLACK)
+                    .boxed()
+            };
+            let label = find(&lay_out_texts(rows(), WINDOW), "Net tie").bounds;
+            let y = label.y + label.height / 2.0;
+            let control = label.x + PROPERTY_LABEL_WIDTH + SP.m + TS.heading / 2.0;
+            let sent = messages_on_click_at(rows(), WINDOW, None, iced::Point::new(control, y));
+            assert!(turned_on(&sent), "{id:?}: {sent:?}");
+            let end = iced::Point::new(WINDOW.width - 3.0, y);
+            let sent = messages_on_click_at(rows(), WINDOW, None, end);
+            assert!(!turned_on(&sent), "{id:?}: {sent:?}");
+        }
     }
 }

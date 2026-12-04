@@ -144,6 +144,7 @@ impl Signex {
             decorations: true,
             exit_on_close_request: false,
             position,
+            platform_specific: crate::app::bootstrap::window_platform_specific(),
             ..Default::default()
         });
         // Stash immediately so the first frame in the new window has a
@@ -635,6 +636,7 @@ pub(crate) fn detached_modal_settings(size: iced::Size) -> iced::window::Setting
         // iced 0.14 can centre on the screen, not on the owner window (the
         // main window's position is not tracked); see docs/DETACHED_MODALS.md.
         position: iced::window::Position::Centered,
+        platform_specific: crate::app::bootstrap::window_platform_specific(),
         ..Default::default()
     }
 }
@@ -653,6 +655,7 @@ pub(crate) fn detached_panel_window_settings(
         decorations: !borderless,
         exit_on_close_request: false,
         position,
+        platform_specific: crate::app::bootstrap::window_platform_specific(),
         ..Default::default()
     }
 }
@@ -688,6 +691,24 @@ mod tests {
         assert_eq!(move_offset("Move Selection X", " 2.5 ", Mm), Some(2.5));
         assert_eq!(move_offset("Move Selection X", "-1", Mm), Some(-1.0));
         assert_eq!(move_offset("Move Selection X", "", Mm), Some(0.0));
+    }
+
+    /// The desktop names and draws a window by its app id, so a detached
+    /// window without one shows up nameless and without an icon.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn every_window_carries_the_linux_app_id() {
+        let size = iced::Size::new(420.0, 360.0);
+        let at = iced::window::Position::Default;
+        let windows = [
+            detached_modal_settings(size),
+            detached_panel_window_settings(size, at, true),
+            super::modal_window_settings(super::ModalId::NewProject, size),
+        ];
+        for s in windows {
+            let id = s.platform_specific.application_id;
+            assert_eq!(id, crate::app::bootstrap::LINUX_APP_ID);
+        }
     }
 
     #[test]

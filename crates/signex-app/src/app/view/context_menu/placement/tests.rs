@@ -2,7 +2,6 @@ use super::*;
 
 use crate::app::ContextMenuState;
 use crate::layout_probe::{LaidOutText, find, lay_out_texts, messages_on_click_at};
-use iced::Widget as _;
 use signex_types::theme::{ThemeId, theme_tokens};
 use signex_widgets::active_bar_dropdown::DropdownItem;
 

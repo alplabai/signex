@@ -164,7 +164,7 @@ pub(super) fn library_and_id_row<'a>(
             .boxed(),
     );
     let value = container(line)
-        .padding([3, 6])
+        .padding(crate::kit::inset::value_box())
         .width(Length::Fill)
         .clip(true)
         .style(super::super::form_look::read_only_value);
@@ -176,9 +176,9 @@ pub(super) fn library_and_id_row<'a>(
                     .size(TS.body)
                     .font(mono),
             )
-            .padding([SP.xs, 6.0]),
+            .padding(crate::kit::inset::value_tip()),
         )
-        .padding([SP.xs, 6.0])
+        .padding(crate::kit::inset::value_tip())
         .style(crate::styles::context_menu(tokens)),
         iced::widget::tooltip::Position::Bottom,
     );
@@ -190,7 +190,9 @@ pub(super) fn library_and_id_row<'a>(
         .spacing(SP.m)
         .align_y(iced::Alignment::Center),
     )
-    .padding(crate::kit::inset::vertical(2.0))
+    .padding(crate::kit::inset::vertical(
+        crate::kit::metrics::PROPERTY_ROW_PAD_Y,
+    ))
     .width(Length::Fill)
     .boxed()
 }
@@ -279,7 +281,7 @@ fn out_of_date_row<'a>(
         n => t!(i18n, ids::PROPERTIES_LIBRARY_OLDER_INSTANCES, "count" => n),
     };
     let status: Element<'a, PanelMsg> = container(signex_widgets::text(note).size(TS.caption))
-        .padding([2.0, 8.0])
+        .padding(crate::kit::inset::status_pill())
         .style(crate::styles::pill(tokens, crate::styles::PillTone::Warn))
         .boxed();
     let mut actions = iced::widget::row![
@@ -361,15 +363,7 @@ pub(super) fn library_banner<'a>(
     let banner = container(body)
         .padding([SP.s, SP.m])
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            text_color: Some(ink),
-            border: Border {
-                radius: crate::styles::Radii::GRAPHITE.button.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(crate::kit::surface::tinted(fill, ink));
     Some(
         container(banner)
             .padding(crate::kit::inset::vertical(SP.xs))

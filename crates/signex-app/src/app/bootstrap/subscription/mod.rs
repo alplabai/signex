@@ -46,6 +46,8 @@ struct OpenOverlays {
     variant_part_edit_open: bool,
     /// The Font list's Add installed font... picker (#3401 Q13).
     installed_font_picker_open: bool,
+    /// The Active Bar's Reuse Block picker (#3512).
+    reuse_block_picker_open: bool,
     /// The rich note editor, painted in the `TextEdit` slot (#3248).
     rich_note_editor_open: bool,
     kbd_shortcuts_open: bool,
@@ -161,10 +163,11 @@ struct OpenOverlays {
     pane_menu_open: bool,
     /// The Variant segment's popover (#3152): Esc closes it, not the tool.
     variant_popover_open: bool,
-    /// The keys of every open `kit::modal`, the frontmost last. A modal built
-    /// on the kit registers its Esc here through its own spec, so it cannot
-    /// leak Esc to the canvas tool (#511, #513).
-    kit_modals: Vec<crate::kit::modal::ModalKeys<Message>>,
+    /// The keys of every open `kit::modal`, by the overlay that paints it. A
+    /// modal built on the kit registers its Esc here through its own spec,
+    /// so it cannot leak Esc to the canvas tool (#511, #513). The list has
+    /// no order: which one is in front is read from `PAINT_ORDER`.
+    kit_modals: Vec<(OverlayId, crate::kit::modal::ModalKeys<Message>)>,
 }
 
 // `KeyContext` used to live here — the slice of modal state the

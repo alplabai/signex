@@ -1313,10 +1313,9 @@ place_power_symbol	operand_handler	run_operands: active-tab gate unless a docume
 place_power_symbol	in_window_rewrite	document_window	gui	window	routing
 place_power_symbol	refusal_needs	Schematic	gui	active document,window	routing
 place_power_symbol	headless_missing_operand	needs `at`	core	none	routing
-place_reuse_block	active_bar	PlaceReuseBlock	gui	window	handler
+place_reuse_block	active_bar	PlaceReuseBlock	gui	active document,window	gate
 place_reuse_block	in_window_rewrite	document_window	gui	window	routing
-place_reuse_block	refusal_needs	Planned	gui	window	routing
-place_reuse_block	disabled_still_runs	explains_when_unavailable	gui	window	handler
+place_reuse_block	refusal_needs	Schematic	gui	active document,window	routing
 place_reuse_block	headless_refusal	headless_refusal	gui	none	routing
 place_sheet_entry	active_bar	PlaceSheetEntry	gui	active document,window	gate
 place_sheet_entry	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler

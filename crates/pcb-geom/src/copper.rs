@@ -4,13 +4,17 @@
 //! the check and the router measure against every net but never connect.
 
 use signex_types::format::parse_pcb_layer;
-use signex_types::pcb::{Footprint, Pad, PadType, PcbBoard, Via, ViaType};
+use signex_types::pcb::{
+    BoardText, Footprint, PCB_DEFAULT_TEXT_SIZE_MM, Pad, PadType, PcbBoard, Via, ViaType,
+};
 use signex_types::pcb_free::free_pad_frame;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 
-use crate::drawn_copper::drawn_copper;
+use crate::drawn_copper::{board_graphic_copper, board_text_copper, drawn_copper};
 use crate::free::arc_shapes;
 use crate::index::{ItemRef, track_shape, via_shape};
+use crate::pick_filter::PickKind;
+use crate::rect::RectNm;
 use crate::shape::Shape;
 use crate::transform::{Side, pad_shape, pad_world_center};
 use crate::units::{GeomError, PointNm, mm_to_nm};
@@ -59,6 +63,61 @@ pub fn no_net_copper(board: &PcbBoard) -> Vec<CopperItem> {
     let mut items = board_copper(board, Nets::NoNet);
     items.extend(drawn_copper(board));
     items
+}
+
+/// The [`no_net_copper`] that may reach into `bounds` (#3498): every item
+/// of no net and board drawing, and the board strings whose glyphs could
+/// reach it, so the glyphs of strings far off are never laid out.
+pub(crate) fn no_net_copper_near(board: &PcbBoard, bounds: &RectNm) -> Vec<CopperItem> {
+    let mut items = board_copper(board, Nets::NoNet);
+    for graphic in &board.graphics {
+        let layers = layer_mask(std::iter::once(graphic.layer.as_str()));
+        if let (true, Ok(shapes)) = (layers != 0, board_graphic_copper(graphic)) {
+            let kind = graphic.kind().map_or(PickKind::Other, PickKind::of_graphic);
+            let item = ItemRef::Graphic {
+                graphic: graphic.uuid,
+                kind,
+            };
+            items.extend(no_net_pieces(item, layers, shapes));
+        }
+    }
+    for text in &board.texts {
+        let layers = layer_mask(std::iter::once(text.layer.as_str()));
+        if layers == 0 || !text_may_reach(text, bounds) {
+            continue;
+        }
+        if let Ok(shapes) = board_text_copper(text) {
+            items.extend(no_net_pieces(ItemRef::Text(text.uuid), layers, shapes));
+        }
+    }
+    items.retain(|item| item.shape.aabb().intersects(bounds));
+    items
+}
+
+fn no_net_pieces(item: ItemRef, layers: u32, shapes: Vec<Shape>) -> Vec<CopperItem> {
+    let piece = |shape| CopperItem {
+        item,
+        net: 0,
+        layers,
+        shape,
+        pad_center: None,
+    };
+    shapes.into_iter().map(piece).collect()
+}
+
+/// Whether a board string's glyphs could reach `bounds`: a box round its
+/// position as wide every way as its characters set end to end, generous
+/// for any rotation and justification.
+fn text_may_reach(text: &BoardText, bounds: &RectNm) -> bool {
+    let size = text.font_size.abs().max(PCB_DEFAULT_TEXT_SIZE_MM);
+    let chars = text.text.chars().count() as f64 + 2.0;
+    let Ok(reach) = mm_to_nm(size * chars * 2.0, "text.reach") else {
+        return true;
+    };
+    let Ok(at) = PointNm::from_mm(text.position, "text.position") else {
+        return true;
+    };
+    RectNm::around(at, reach, reach).intersects(bounds)
 }
 
 fn pad_net(pad: &Pad) -> u32 {

@@ -128,17 +128,16 @@ impl Engine {
             self.record_history(before, patch_pair);
             return;
         }
-        let continues = !self.history.can_redo()
-            && self.field_edit_run.as_ref().is_some_and(|run| {
-                run.symbol_id == symbol_id && run.key == key && run.position == self.undo_position()
-            });
-        if continues {
+        if self.continues_field_edit_run(symbol_id, key) {
             // The run rewrites the entry the history already ends in, so a
             // save taken at this position no longer matches the document.
             self.history.forget_if_current();
             let revision = self.revision;
             if let Some(HistoryStep::Edit(entry)) = self.history.undo_steps_mut().last_mut() {
                 entry.stamp.moved_to(revision);
+                // Undo reports all the run changed, as a label rename's
+                // commit adds the net parameters to it.
+                entry.patch_pair.document |= patch_pair.document;
             }
         } else {
             self.record_history(before, patch_pair);
@@ -148,6 +147,15 @@ impl Engine {
                 position: self.undo_position(),
             });
         }
+    }
+
+    /// Whether an edit of cell `key` of `symbol_id` recorded now would join
+    /// the open typing run rather than start a step of its own.
+    pub(crate) fn continues_field_edit_run(&self, symbol_id: uuid::Uuid, key: &str) -> bool {
+        !self.history.can_redo()
+            && self.field_edit_run.as_ref().is_some_and(|run| {
+                run.symbol_id == symbol_id && run.key == key && run.position == self.undo_position()
+            })
     }
 
     /// Close the current cell-typing run: the next edit of the same cell

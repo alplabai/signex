@@ -78,7 +78,7 @@ pub(super) fn push_placed_kind_sections<'a>(
             ids::PANELS_PLACED_PROPERTIES,
             &ctx.collapsed_sections,
             move || {
-                let mut c = Column::new().spacing(0).width(Length::Fill);
+                let mut c = Column::new().width(Length::Fill);
                 for (label, value) in &facts {
                     c = c.push(prop_kv_row(t!(i18n, *label), value, muted, primary));
                 }
@@ -129,7 +129,7 @@ fn push_run_sections<'a>(
             ids::PANELS_PLACED_LOCATION,
             &ctx.collapsed_sections,
             move || {
-                let mut c = Column::new().spacing(0).width(Length::Fill);
+                let mut c = Column::new().width(Length::Fill);
                 c = push_lock_note(c, ctx, look);
                 c = push_position_rows(c, ctx, look);
                 c = push_run_end_row(c, ctx, end);
@@ -177,7 +177,6 @@ fn run_net_section<'a>(ctx: &'a PanelContext, net: &'a RunNet) -> Element<'a, Pa
                 None => value,
             };
             Column::new()
-                .spacing(0)
                 .width(Length::Fill)
                 .push(labelled_row(t!(i18n, ids::PROPERTIES_NET_NAME), control))
         },

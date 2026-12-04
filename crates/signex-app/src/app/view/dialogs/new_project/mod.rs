@@ -12,7 +12,9 @@ use crate::app::new_project::{
     Blocker, NameProblem, NewProjectMsg, NewProjectState, StartFrom, TargetProblem,
 };
 use crate::app::{Message, Signex};
-use crate::kit::pane_scroll::{PANE_SCROLL_ROOM, pane_scroll};
+// The panes pad their own sides, so their scroller keeps only the bar's
+// room, not a dock panel's side insets (#3529).
+use crate::kit::pane_scroll::{PANE_SCROLL_ROOM, pane_scroll_room};
 use crate::kit::{FooterAction, FooterKind};
 use crate::styles::{Spacing, TypeScale, ti, tokens};
 

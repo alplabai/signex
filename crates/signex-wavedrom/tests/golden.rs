@@ -53,6 +53,12 @@ mod features {
         head_muted_subtitle, foot_muted_subtitle, dark_rich_colours,
         names_rich, data_labels_rich, edge_labels_markup, text_markup_tags,
         rich_text_dropped,
+        over_under_bars, over_under_phase_period,
+        gaps_lines, gaps_brackets, gaps_breaks,
+        piece_wise_paths, piece_wise_scaled,
+        hbounds_marks, hbounds_fraction,
+        dark_transitions_matrix, dark_groups, dark_ticks, dark_thresholds,
+        dark_edges_sharp, dark_data_labels, dark_bars_gaps_paths, dark_hbounds,
     );
 }
 
@@ -61,5 +67,6 @@ mod upstream {
 
     goldens!("upstream":
         signal_arcs, signal_arcs1, signal_step4, clocks, bundles, marks,
+        over_under_16, over_under_18, piece_wise_a0,
     );
 }

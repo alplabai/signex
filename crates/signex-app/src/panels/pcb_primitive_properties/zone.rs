@@ -9,7 +9,7 @@
 use std::path::PathBuf;
 
 use iced::widget::{Space, column, container, row};
-use iced::{Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Element, Length, Theme, Widget as _};
 use signex_i18n::{MessageId, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::enable_section::{EnableSection, dependents_veil};
@@ -32,7 +32,7 @@ use super::{
 use crate::panels::enable_section::enable_section_style;
 use crate::panels::{PanelContext, PanelMsg};
 use crate::pcb_canvas::layer_style;
-use crate::styles::tokens::{Overlay, overlay, resolve};
+use crate::styles::tokens::resolve;
 use crate::styles::{Radii, ti};
 
 /// An event of a pour's Copper card (#2523).
@@ -445,9 +445,12 @@ fn card_actions<'a>(look: Look<'a>, f: &'a ZoneFacts) -> Element<'a, PanelMsg> {
         )
     };
     let menu_button = button(text(look.t(ids::PCB_PRIM_POUR_MENU)).size(TS.body))
-        .padding([0.0, SP.s])
+        .padding(crate::kit::inset::horizontal(SP.s))
         .on_press(pour_msg(PourMsg::MenuToggled))
-        .style(menu_button_style(look.tokens(), f.menu_open));
+        .style(crate::kit::panel_faces::menu_toggle(
+            look.tokens(),
+            f.menu_open,
+        ));
     row![
         repour,
         shelve,
@@ -503,7 +506,7 @@ fn pour_menu<'a>(look: Look<'a>, common: &PrimitiveCommon) -> Element<'a, PanelM
         .padding([SP.xs, SP.s])
         .width(Length::Fill)
         .on_press_maybe(msg.map(pour_msg))
-        .style(menu_item_style(look.tokens()))
+        .style(crate::kit::panel_faces::overlay_menu_row(look.tokens()))
         .boxed()
     };
     let items = column![
@@ -564,71 +567,13 @@ fn small_button<'a>(
     crate::kit::button::small_face(tokens, face, msg.map(pour_msg))
 }
 
-/// The ⋯ icon button: no frame at rest, the hover fill, and the
-/// `selected` fill while its menu is open.
-fn menu_button_style(
-    tokens: &ThemeTokens,
-    is_open: bool,
-) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
-    let r = resolve(tokens);
-    let (soft, soft_ink, ink3) = (r.selected, r.selected_ink, r.ink3);
-    let hover = overlay(tokens, Overlay::Hover);
-    move |_: &Theme, status| {
-        let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
-        let background = if is_open {
-            Some(soft)
-        } else if hovered {
-            Some(hover)
-        } else {
-            None
-        };
-        button::Style {
-            background: background.map(Background::Color),
-            text_color: if is_open { soft_ink } else { ink3 },
-            border: Border {
-                radius: Radii::GRAPHITE.control.into(),
-                ..Border::default()
-            },
-            ..button::Style::default()
-        }
-    }
-}
-
-/// A menu row: ink text, the hover fill; greyed when disabled.
-fn menu_item_style(
-    tokens: &ThemeTokens,
-) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
-    let (ink, ink4) = (ti(tokens.text), resolve(tokens).ink4);
-    let hover = overlay(tokens, Overlay::Hover);
-    move |_: &Theme, status| button::Style {
-        background: matches!(status, button::Status::Hovered | button::Status::Pressed)
-            .then_some(Background::Color(hover)),
-        text_color: if status == button::Status::Disabled {
-            ink4
-        } else {
-            ink
-        },
-        border: Border {
-            radius: Radii::GRAPHITE.small.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    }
-}
-
 /// The card frame: the panel fill, a hairline, card corners.
 pub(super) fn card_style(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
-    let (bg, line) = (ti(tokens.panel_bg), ti(tokens.border));
-    move |_: &Theme| container::Style {
-        background: Some(Background::Color(bg)),
-        border: Border {
-            width: 1.0,
-            color: line,
-            radius: Radii::GRAPHITE.card.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    }
+    crate::kit::surface::framed(
+        Some(ti(tokens.panel_bg)),
+        ti(tokens.border),
+        Radii::GRAPHITE.card,
+    )
 }
 
 /// Why a pour has no fill, as Properties and Messages say it.

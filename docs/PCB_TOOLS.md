@@ -145,7 +145,8 @@ they were when Tab was pressed, and goes on placing.
 - A click on the run's end, Esc or a right-click ends the run; the next Esc
   or right-click ends the tool.
 - Track goes where the clicks are, through anything; Interactive Routing
-  (below) keeps the clearance.
+  (below) keeps the clearance. Track never removes a loop (#3498, Caner
+  2026-12-04; see Loop removal under [Interactive Routing](#interactive-routing)).
 
 The Track panel (#2523) opens with the shared primitive header: the kind,
 a count pill ("3 Tracks", "Next to place" while placing), the lock icon
@@ -371,6 +372,95 @@ board".
   discards it. When the tool ends with such a route (another tool, a Move,
   paste or part), the route is discarded with a Messages line; it is never
   dropped silently.
+- **Loop removal** (#3498, Caner 2026-12-04). When a route
+  lands (any of the ends above, Esc and arming another tool included) and
+  it joins two pads or vias of its net that an old run of copper already
+  joins, the old run is taken off in the route's undo step: one undo puts
+  it back and takes the route away. Messages says "<board>: Removed N
+  segments of the old path · Undo", N counting the tracks, arcs and vias
+  taken off. Interactive Routing, Quick Route, Differential Pair Routing
+  and Multi-Route do it; Track never does. The routing page's Behaviour
+  switches set it, read when the route lands: **Remove loops** (on by
+  default), **Also with vias** (off: an old run through a via stays) and
+  **Remove net antennas** (on: dead-ended stubs on the old run go with
+  it); a saved choice wins. The operand forms read only their own
+  operands, off unless given (`docs/CLI.md`). The engine
+  (`signex_engine::pcb::route::loop_removal`, on `pcb_geom::net_graph`)
+  keeps the old copper whenever anything is unclear:
+  - Each end of the route must touch exactly one pad or via of its net,
+    by the copper that pad or via has on the layer they share; a route
+    ending on a track (closing a guard ring, say) or on two pads
+    duplicates nothing.
+  - The old run is a chain of tracks and arcs (and vias, with Also with
+    vias) between those two, each touching only the one before and the one
+    after; only its first and last may touch the route, and only inside
+    the copper of their end pad or via, parting from it at 30° or more. A
+    branch, a pad or a zone on the way, the route crossing it, or the
+    route leaving the pad beside it at a shallow angle, keeps it.
+  - Kept too: anything locked; anything on a zone of its net (a pour, a
+    teardrop, a solid region) or over copper of no net or copper drawn on
+    the board; a via into a plane layer; another net's copper, always.
+    The pads and vias the route ends on are never taken off.
+  - The route alone must join its two ends, and taking the old run off
+    must leave every other item of the net in the island it was in: by
+    the items' own contacts, and only if those show a split, with the
+    net's pours joining by their fill (only those pours are filled). A
+    net with any copper the geometry cannot read gets no removal. A pair
+    or bus removes only if every member's old run qualifies.
+  - The work stays near linear in the net's copper (an R-tree finds the
+    touching items; the route's two ends are read before the whole net;
+    copper of no net is laid out only near the old run), so it runs as
+    the route lands.
+  - It acts only when a route lands; nothing on the board changes when it
+    is opened.
+- **Gloss while routing** (#3498, Caner 2026-12-04). As a route lands its
+  own tracks, and the other nets' tracks it pushed, have their free
+  corners cut (as [Gloss](#gloss) does), each at an effort set on the
+  routing page's Behaviour section: **Gloss route** (Weak by default) and
+  **Gloss pushed tracks** (Off by default), each Off, Weak or Strong; a
+  saved choice wins. Weak cuts only where the straight track keeps the
+  corner rule (90°: an axis; 45°: an axis or a diagonal, exactly), the
+  stricter of the rule the route started with and the one each merged
+  track was laid with, and never makes a turn sharper than 90° on a track
+  or copper arc ending where the joined track ends (an arc is read by the
+  chord to its middle point, not its tangent there; a pad, free pad or via
+  there joins on copper and is no bend; the route's own start or end in
+  free space is a bend like any other); Strong cuts at any angle (the page
+  warns that it ignores the corner rule). Interactive Routing and Quick
+  Route gloss; Track never does; Differential Pair Routing and Multi-Route
+  not yet (their rows are greyed with the reason), and a route of one net
+  of a differential pair is not glossed either, even by Interactive
+  Routing.
+  - The route drawn and extended stays unglossed: after each click a
+    glossed copy is checked and drawn, kept with the board revision it was
+    made on, dropped only by the next click or the end of the route. When
+    the route lands its gloss is made again and checked in full, and the
+    glossed route lands in the route's undo step, with loop removal judged
+    on it and the merged tracks and old runs taken off in one removal.
+    When the board changed under a drawn gloss, the route lands unglossed
+    and Messages says so. Quick Route and the operand forms have no drawn
+    copy: they are glossed as they land.
+  - A gloss lands only when: the glossed route fits the rules as a leg
+    must; every item of the route's net, the pushed nets and the nets of
+    the pours near a moved track keeps its island, both ways (no item
+    comes loose, no two islands join; pours joined by their fill made
+    again, and no fill piece left touching nothing); no joined track
+    touches copper of its net that neither merged track touched; each
+    joined track keeps the board-edge clearance its own net and layer ask,
+    as the design rule check measures it (the widest any rule sets when its
+    layer cannot be read), from the outline and through cutouts (touching
+    counts with no rule written); an unplated hole listing no copper layer
+    blocks every layer; and no pushed net, nor any pushed chain of it, ends
+    shorter than before the route (a tuned net keeps its length; a length
+    that cannot be read fails). Else the route lands unglossed. Solid
+    regions and fills of another net are held only to the gap between the
+    two nets, not to a rule per object kind, as a routed leg is.
+  - Never moved: anything locked, the route's start and current end, the
+    pads it joins, pads, free pads, vias and copper arc ends at a corner,
+    tracks the route did not lay or push, and pushed tracks of a
+    differential pair's net or a length group's member (to confirm,
+    Caner). A draft with a leg laid through obstacles is not glossed (to
+    confirm, Caner).
 - **Not yet.** Arcs, blind and buried vias, board-edge clearance, routing
   several layers in one search, and a route kept when its board's tab
   closes mid-route.
@@ -1468,6 +1558,38 @@ value=<v>` with `field` one of `x`, `y` (from the board origin, Y up),
 `rotation`, `height` and `justify` (`left`, `center`, `right`). Rules:
 `docs/RENDERING_RULES.md`, "pcb-footprint-text".
 
+## Copy, cut and paste {#copy-paste}
+
+Copy, Cut, Paste, Paste Special and Duplicate (#2361) carry every board
+object a selection holds: components with their pads, tracks, vias, fills,
+solid regions, pours, keepouts and pour cutouts, strings, drawings, free
+arcs, free pads and dimensions (#3508). The rows, keys and menus are in
+`docs/MENU_BAR.md`, "Edit clipboard on a board". The engine side is
+`signex_engine::pcb::BoardClipboard`.
+
+- **Where it lands.** The copy is held about the centre of its points
+  (component origins, track ends, via centres, area corners, the points of
+  the other objects) put on the grid. Paste puts that centre on the pointer,
+  on the grid, and a click places it; Paste Special and Duplicate place it at
+  once beside where it was copied. Every pasted object takes a new id and
+  keeps its layer.
+- **Nets.** A track, via, area, arc or pad keeps its net when the board has a
+  net of that name, and has none otherwise.
+- **Pours.** A pasted pour keeps its net, layer and settings. Its copper is
+  not copied: the fill is worked out from the board after every edit
+  (`pcb_geom::zone_fills`), so the pasted pour is filled where it lands,
+  as a moved pour is. A pour that follows a Net Blanket is not carried:
+  Update PCB keeps one pour per blanket (#2664).
+- **Free pads** keep their number, as the Pad tool gives every pad the same
+  number until it is changed.
+- **Radial dimensions** follow the arc or circle they measure. Pasted with
+  it, a radial dimension measures the pasted copy; pasted without it, it
+  measures nothing and stays where it was pasted.
+- **One undo step.** A paste is one `AddItems`; Cut is a copy and one
+  delete, so a cut and a paste move the objects in two steps.
+- The copy is held in memory only; it is never written to a file or to the
+  system clipboard.
+
 ## Layer tabs
 
 The strip under the board has a tab for every layer the Layers panel shows
@@ -1959,8 +2081,10 @@ must be a polygon pour. It answers with `pours`: `id`, `priority`,
 ### Gloss
 
 `gloss_selected_routes` shortens the selected tracks. Where exactly two
-selected tracks of one net, layer and width meet at a corner that no other
-track end, pad or via shares, the two become one straight track between
+selected tracks of one net, layer, width and attributes (mask, tenting,
+end caps, kept columns; #3498) meet at a corner that no other track or
+copper arc end, pad, free pad or via shares, the two become one straight
+track between
 their far ends, when that track keeps the clearance to other nets' copper
 and stays out of keepouts that forbid routing, and still touches every
 copper of its net that touched either track (a branch ending mid-track, a

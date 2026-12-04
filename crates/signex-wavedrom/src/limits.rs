@@ -18,6 +18,21 @@ pub(crate) const MAX_BRICKS: usize = 262_144;
 pub(crate) const MAX_EDGES: usize = 4096;
 /// Deepest nesting of rich-text `tspan` arrays in one text.
 pub(crate) const MAX_TEXT_DEPTH: usize = 8;
+/// Longest `over` or `under` string (one character per cycle).
+pub(crate) const MAX_BAR_CHARS: usize = 4096;
+/// Most bars all `over` and `under` strings of a diagram start (each
+/// character but `.` and `0` starts one).
+pub(crate) const MAX_BARS: usize = 65_536;
+/// Most distinct unknown `gaps` words warned about one by one; the rest
+/// get one summary warning.
+pub(crate) const MAX_GAP_WORD_WARNINGS: usize = 16;
+/// Most marks the root `gaps` string draws, an `s` counting once per lane
+/// it marks.
+pub(crate) const MAX_GAP_MARKS: usize = 16_384;
+/// Most commands and numbers in one piece-wise path.
+pub(crate) const MAX_PATH_NUMBERS_PER_LANE: usize = 4096;
+/// Most commands and numbers in all piece-wise paths of a diagram.
+pub(crate) const MAX_PATH_NUMBERS: usize = 65_536;
 
 /// `hscale` is rounded and clamped to this range, as upstream does.
 pub(crate) const HSCALE_MAX: f64 = 100.0;

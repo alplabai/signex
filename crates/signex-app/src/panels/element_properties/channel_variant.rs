@@ -127,7 +127,7 @@ fn mixed_pill<'a>(ctx: &PanelContext, not_fitted: usize, of: usize) -> Element<'
         .size(TS.caption)
         .wrapping(iced::widget::text::Wrapping::None),
     )
-    .padding([0.0, SP.s])
+    .padding(crate::kit::inset::horizontal(SP.s))
     .style(crate::styles::pill(&ctx.tokens, PillTone::Warn))
     .boxed()
 }

@@ -652,7 +652,7 @@ pub(super) fn layer_chips<'a>(form: &Form<'_>) -> Element<'a, PanelMsg> {
         .align_y(iced::Alignment::Center);
         chips = chips.push(
             container(chip)
-                .padding([0.0, SP.s])
+                .padding(crate::kit::inset::horizontal(SP.s))
                 .style(crate::styles::pill(form.tokens, PillTone::Neutral))
                 .boxed(),
         );

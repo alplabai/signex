@@ -3,7 +3,6 @@
 //! nets-information setting, shown here only, so one setting has one
 //! control.
 
-use iced::Widget as _;
 use iced::widget::{column, row, slider};
 use signex_i18n::{ids, t};
 use signex_output::PartBookmarkOrder;

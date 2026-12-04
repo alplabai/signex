@@ -8,7 +8,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use iced::{Size, Widget as _};
+use iced::Size;
 use signex_i18n::{UserText, ids, t};
 use signex_types::theme::{ThemeId, theme_tokens};
 use signex_widgets::text;

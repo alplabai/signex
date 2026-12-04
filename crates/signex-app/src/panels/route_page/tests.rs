@@ -97,6 +97,7 @@ fn facts(half: bool) -> RoutePageFacts {
         conflict_menu_open: false,
         corner: CornerStyle::Angle45,
         toggles: RouteToggles::default(),
+        gloss: Default::default(),
         keys: RouteKeys {
             conflict: "Shift+W".into(),
             corner: "Shift+Space".into(),
@@ -230,6 +231,79 @@ fn each_phase_b_mode_is_its_own_greyed_row_with_its_reason() {
     }
     let pushed = messages_on_click(list(&ctx), window, "Shove");
     assert_eq!(pushed, vec![Some(RouteMode::Shove)]);
+}
+
+/// #3498: Behaviour holds Remove loops and, under it, Also with vias and
+/// Remove net antennas; those two take no press while loops stay.
+#[test]
+fn the_loop_rows_show_and_grey_under_remove_loops() {
+    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let ctx = context(theme);
+        let mut f = facts(false);
+        let laid = lay_out_texts(view(&ctx, &f), DOCK);
+        let y = |s: &str| find(&laid, s).bounds.y;
+        assert!(y("Remove loops") < y("Also with vias"), "{theme:?}");
+        assert!(y("Also with vias") < y("Remove net antennas"), "{theme:?}");
+        // A toggle row takes its press on the switch (kit::toggle_row), so
+        // each row's switch message is read from the row the page builds.
+        let [loops, vias, antennas] = super::sections::loop_rows(&ctx, &f);
+        let sent = loops.on_toggle.clone();
+        let off = matches!(
+            sent,
+            Some(PanelMsg::RoutePage(RoutePageMsg::ToggleSet {
+                toggle: crate::app::RouteToggle::RemoveLoops,
+                on: false
+            }))
+        );
+        assert!(off, "{theme:?}: {sent:?}");
+        assert!(vias.on_toggle.is_some() && antennas.on_toggle.is_some());
+        f.toggles.remove_loops = false;
+        let [_, vias, antennas] = super::sections::loop_rows(&ctx, &f);
+        assert!(vias.on_toggle.is_none(), "{theme:?}: greyed");
+        assert!(antennas.on_toggle.is_none(), "{theme:?}: greyed");
+        assert!(
+            messages_on_click(view(&ctx, &f), DOCK, "Also with vias").is_empty(),
+            "{theme:?}"
+        );
+    }
+}
+
+/// #3498: Behaviour holds Gloss route and Gloss pushed tracks, Off / Weak /
+/// Strong each; Strong shows the corner-rule warning; for a pair the
+/// efforts take no press and the reason shows.
+#[test]
+fn the_gloss_rows_pick_an_effort_and_grey_for_a_pair() {
+    use signex_engine::pcb::route::GlossEffort;
+    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let ctx = context(theme);
+        let mut f = facts(false);
+        let laid = lay_out_texts(view(&ctx, &f), DOCK);
+        let y = |s: &str| find(&laid, s).bounds.y;
+        assert!(y("Gloss route") < y("Gloss pushed tracks"), "{theme:?}");
+        let sent = messages_on_click(view(&ctx, &f), DOCK, "Strong");
+        let strong = sent.iter().any(|m| {
+            matches!(
+                m,
+                PanelMsg::RoutePage(RoutePageMsg::GlossPicked {
+                    pushed: false,
+                    effort: GlossEffort::Strong
+                })
+            )
+        });
+        assert!(strong, "{theme:?}: {sent:?}");
+        f.gloss.route = GlossEffort::Strong;
+        let laid = lay_out_texts(view(&ctx, &f), DOCK);
+        let warned = laid.iter().any(|l| l.text.contains("corner rule"));
+        assert!(warned, "{theme:?}: the Strong warning");
+        f.is_pair_tool = true;
+        assert!(
+            messages_on_click(view(&ctx, &f), DOCK, "Weak").is_empty(),
+            "{theme:?}"
+        );
+        let laid = lay_out_texts(view(&ctx, &f), DOCK);
+        let reason = laid.iter().any(|l| l.text.contains("not glossed"));
+        assert!(reason, "{theme:?}: the pair reason");
+    }
 }
 
 /// The open field floats the list; a pick closes it through the page's

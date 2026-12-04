@@ -83,17 +83,21 @@ pub(super) fn push_label_sections<'a>(
             ids::PANELS_PLACED_PROPERTIES,
             &ctx.collapsed_sections,
             move || {
-                let mut c = Column::new().spacing(0).width(Length::Fill);
+                let mut c = Column::new().width(Length::Fill);
                 let name_label = if port {
                     ids::PROPERTIES_PORT_NAME
                 } else {
                     ids::PROPERTIES_NET_NAME
                 };
-                c = c.push(form_edit_row(
+                // Typing renames the label key by key; Enter or leaving the
+                // field commits the rename, and only that moves the net's
+                // parameters (#3529).
+                c = c.push(form_edit_row_leaving(
                     t!(i18n, name_label),
                     &label_text,
                     muted,
                     move |s| PanelMsg::EditLabelText(id, s),
+                    PanelMsg::LabelTextLeft(id),
                 ));
                 if let Some((project, net, choices, current)) = net_class_picker {
                     c = c.push(form_choice_row(

@@ -3,7 +3,7 @@
 //! of a project is open.
 
 use iced::widget::{column, container};
-use iced::{Alignment, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{ids, t};
 use signex_widgets::text;
 
@@ -56,15 +56,11 @@ pub(super) fn view<'a>(ctx: &'a PanelContext, status: CompiledStatus) -> Element
     )
     .padding([SP.xl, SP.l])
     .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        border: Border {
-            color: edge,
-            width: 1.0,
-            radius: Radii::GRAPHITE.card.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    });
+    .style(crate::kit::surface::framed(
+        None,
+        edge,
+        Radii::GRAPHITE.card,
+    ));
     container(card)
         .padding(SP.m)
         .width(Length::Fill)

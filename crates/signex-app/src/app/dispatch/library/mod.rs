@@ -58,6 +58,7 @@ mod editor;
 #[cfg(test)]
 mod editor_reads_tests;
 mod external_edits;
+mod favorites;
 #[cfg(test)]
 mod grid_window_tests;
 mod import_dialog;
@@ -771,6 +772,7 @@ impl Signex {
                 Task::done(Message::Menu(crate::menu_bar::MenuMessage::OpenProject))
             }
             LibraryMessage::ComponentsTable(msg) => self.handle_components_table(msg),
+            LibraryMessage::Favorites(msg) => self.handle_favorites(msg),
             LibraryMessage::BrowserPreviewLoaded {
                 key,
                 generation,

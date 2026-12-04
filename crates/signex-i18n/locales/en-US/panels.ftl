@@ -1197,6 +1197,15 @@ panels-messages-pins-not-kept-one = could not keep { $name } connected without c
 panels-messages-pins-not-kept-many = could not keep { $count } pins connected without crossing another net: { $names }
 # Stands for a net nothing names.
 panels-messages-unnamed-net = an unnamed net
+# A sheet put in whole gave a net the same parameter twice; the later row
+# was dropped. $net, $name and $value are the net, parameter and its value.
+panels-messages-net-parameter-repeated = net { $net } gave parameter { $name } again (value { $value }); the first is kept, this one dropped
+# A sheet put in whole had a parameter row with a blank, padded or
+# control-character name, or a control character in its value; dropped.
+panels-messages-net-parameter-invalid = net { $net } had parameter { $name } = { $value }, a name or value no edit accepts; dropped
+# A parameter kept under a net's number ($net, N$ and digits), which changes
+# as the wiring does; $name is the parameter.
+panels-messages-net-parameter-unnamed = parameter { $name } is kept under net { $net }, which has no name of its own and renumbers as the wiring changes; move it to a net a label or power port names
 # The end of a list cut after its first few entries.
 panels-messages-list-more = { $names } and { $count } more
 

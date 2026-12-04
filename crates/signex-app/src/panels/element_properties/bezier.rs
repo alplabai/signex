@@ -38,7 +38,7 @@ pub(super) fn view_bezier_properties<'a>(
     page_y: impl Fn(f64) -> f64,
 ) -> Element<'a, PanelMsg> {
     let rows = Rows::new(ctx, drawing);
-    let mut col = Column::new().spacing(0).width(Length::Fill);
+    let mut col = Column::new().width(Length::Fill);
     col = col.push(rows.header(
         crate::icons::icon_dd_bezier(ctx.theme_id),
         rows.t(ids::PROPERTIES_BEZIER_TITLE),

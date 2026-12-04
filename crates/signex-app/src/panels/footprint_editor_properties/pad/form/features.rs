@@ -2,7 +2,7 @@
 //! side, then the testpoint flags as a two-column checkbox grid.
 
 use iced::widget::{Column, container, row};
-use iced::{Border, Element, Length, Theme, Widget as _};
+use iced::{Element, Length, Widget as _};
 use signex_i18n::{Localized, ids, t};
 use signex_sketch::attr::PadFeature;
 use signex_widgets::{CheckboxLabel as _, button, text};
@@ -130,15 +130,10 @@ fn header<'a>(title: Localized, open: bool, form: &Form<'_>) -> Element<'a, Pane
     .spacing(SP.s)
     .align_y(iced::Alignment::Center);
     let head = button(container(label).padding([SP.s, SP.m]).width(Length::Fill))
-        .padding(0)
+        .padding(iced::Padding::ZERO)
         .width(Length::Fill)
         .on_press(PanelMsg::ToggleSection(OPEN_KEY.to_string()))
-        .style(move |_: &Theme, status: button::Status| button::Style {
-            background: matches!(status, button::Status::Hovered)
-                .then_some(iced::Background::Color(rule)),
-            border: Border::default(),
-            ..button::Style::default()
-        });
+        .style(crate::kit::button::hover_fill(rule));
     Column::new()
         .width(Length::Fill)
         .push(head.boxed())

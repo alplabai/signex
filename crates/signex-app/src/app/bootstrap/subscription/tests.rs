@@ -238,6 +238,15 @@ fn every_modal_claims_escape() {
             )
         ))
     ));
+    // #3512: the Active Bar's Reuse Block picker.
+    assert!(matches!(
+        only(|o| o.reuse_block_picker_open = true),
+        Some(Message::Edit(crate::app::EditMsg::Extras(
+            crate::app::PlacementExtrasMsg::ReuseBlock(
+                crate::app::snippets_panel::ReuseBlockMsg::Cancelled
+            )
+        )))
+    ));
     // #3248: the rich note editor, whatever has the focus.
     assert!(matches!(
         only(|o| o.rich_note_editor_open = true),
@@ -879,6 +888,7 @@ fn every_ladder_field_claims_escape() {
         smart_paste_open,
         variant_part_edit_open,
         installed_font_picker_open,
+        reuse_block_picker_open,
         rich_note_editor_open,
         kbd_shortcuts_open,
         about_open,
@@ -971,6 +981,9 @@ fn every_ladder_field_claims_escape() {
         }),
         ("installed_font_picker_open", |o| {
             o.installed_font_picker_open = true
+        }),
+        ("reuse_block_picker_open", |o| {
+            o.reuse_block_picker_open = true
         }),
         ("rich_note_editor_open", |o| o.rich_note_editor_open = true),
         ("kbd_shortcuts_open", |o| o.kbd_shortcuts_open = true),
@@ -1114,11 +1127,14 @@ fn every_ladder_field_claims_escape() {
         // A kit modal registers its own close message as Esc, so any
         // message works; it is one no other rung resolves to.
         ("kit_modals", |o| {
-            o.kit_modals.push(crate::kit::modal::ModalKeys {
-                id: "fixture",
-                escape: Message::Overlay(OverlayMsg::ErrorNoticeCopyPressed),
-                enter: None,
-            })
+            o.kit_modals.push((
+                OverlayId::CreateRooms,
+                crate::kit::modal::ModalKeys {
+                    id: "fixture",
+                    escape: Message::Overlay(OverlayMsg::ErrorNoticeCopyPressed),
+                    enter: None,
+                },
+            ))
         }),
     ];
 

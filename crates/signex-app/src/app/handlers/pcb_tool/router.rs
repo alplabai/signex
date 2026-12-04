@@ -29,6 +29,8 @@ use uuid::Uuid;
 use super::BoardToolSession;
 use super::route::{next_leg_style, start_on_copper};
 use super::route_end::{joined_line, leg_end, router_line, with_end_via_unless_stopped};
+use super::route_gloss::RouteGlossState;
+use super::route_loops::route_commands;
 use crate::app::Signex;
 use crate::app::pcb_tools::BoardPlaceTool;
 use crate::app::state::pcb_edit::CheckedStep;
@@ -54,6 +56,9 @@ pub struct RouterState {
     /// What each pad of `joined` says once the route lands: the status bar
     /// says it at the click, Messages when the net is given.
     pub joined_lines: Vec<String>,
+    /// Gloss while routing (#3498): the rules the tracks were laid with
+    /// and the glossed copy drawn; the draft itself is never glossed.
+    pub gloss: RouteGlossState,
 }
 
 /// The nets of a pair or bus route and the tracks they run in. The centre
@@ -203,6 +208,7 @@ impl Signex {
             session.route = Some(style);
             if let Some(router) = session.router.as_mut() {
                 for leg in legs {
+                    router.gloss.record(&leg, corner.mode);
                     router.draft.add(leg);
                 }
                 router.refused = false;
@@ -214,6 +220,7 @@ impl Signex {
             // The status bar says which pad took the route's net.
             session.note = joined.map(|(_, line)| line);
         }
+        self.refresh_route_gloss();
         if terminates {
             crate::diagnostics::log_info(
                 t!(self.ui_state.i18n, ids::ROUTE_PAGE_TERMINATED).into_string(),
@@ -273,6 +280,7 @@ impl Signex {
                 bus: None,
                 joined: Vec::new(),
                 joined_lines: Vec::new(),
+                gloss: RouteGlossState::default(),
             });
         }
     }
@@ -303,6 +311,7 @@ impl Signex {
             Ok(()) => {
                 if let Some(router) = self.drawn_router_mut() {
                     router.draft = RouteDraft::default();
+                    router.gloss = RouteGlossState::default();
                     router.joined.clear();
                     // A pad that took the route's net is said in Messages
                     // too: the net is now the pad's, not the status bar's.
@@ -320,6 +329,7 @@ impl Signex {
             crate::diagnostics::log_warning(line.into_string());
             if let Some(router) = self.drawn_router_mut() {
                 router.draft = RouteDraft::default();
+                router.gloss = RouteGlossState::default();
                 router.joined.clear();
                 router.joined_lines.clear();
             }
@@ -336,7 +346,11 @@ impl Signex {
     /// Run the draft on its board as one step checked against the revision
     /// it fits; why not, when it does not.
     fn land_route(&mut self) -> Result<(), String> {
+        // Decision 5: a gloss drawn on a board that has moved since is not
+        // landed; read before the recheck moves the route's revision.
+        let stale = self.gloss_is_stale();
         self.recheck_route()?;
+        let glossed = if stale { None } else { self.landing_gloss() };
         let Some(session) = self.interaction_state.pcb_tool.as_ref() else {
             return Ok(());
         };
@@ -344,7 +358,18 @@ impl Signex {
             return Ok(());
         };
         let path = session.path.clone();
-        let mut commands = router.draft.commands();
+        let landing = glossed.as_ref().unwrap_or(&router.draft);
+        // The old run the route duplicates goes in the same step (#3498),
+        // under the switches as they are now, judged on the glossed route.
+        let nets: Vec<u32> = match &router.bus {
+            Some(bus) => bus.members.iter().map(|m| m.net).collect(),
+            None => landing.tracks.iter().take(1).map(|t| t.net).collect(),
+        };
+        let loops = self.landing_loop_removal(session.tool);
+        let (mut commands, removed) = match self.document_state.pcb_board(&path) {
+            Some(board) => route_commands(board, landing, &nets, loops),
+            None => (landing.commands(), Vec::new()),
+        };
         if !router.joined.is_empty() {
             // The pads of no net it ends on join its net in the same step.
             let board = self.document_state.pcb_board(&path);
@@ -361,6 +386,10 @@ impl Signex {
         };
         self.execute_board_commands(&path, commands, Some(step))
             .map_err(|error| error.to_string())?;
+        if stale {
+            self.say_gloss_dropped(&path);
+        }
+        self.say_loops_removed(&path, removed.len());
         self.refresh_pcb_highlight();
         Ok(())
     }
@@ -558,7 +587,8 @@ impl Signex {
             }
             _ => {}
         }
-        draw_into(&router.draft, preview);
+        // The glossed copy of the last click, when it cut; the draft else.
+        draw_into(router.gloss.drawn().unwrap_or(&router.draft), preview);
         let key = self.router_preview_key();
         let Some(held) = router.preview.as_ref() else {
             return;

@@ -16,6 +16,7 @@ mod datasheet;
 mod measurement;
 mod parameters;
 mod pin_map;
+mod pin_name_match;
 mod sim;
 mod supply;
 
@@ -52,7 +53,11 @@ fn route_inline_edit(state: &mut RowEditorMut<'_>, msg: EditorMsg) {
         EditorMsg::PinMapAutoMatchByNumber | EditorMsg::PinMapClearOverrides => {
             pin_map::clear_overrides(state)
         }
-        EditorMsg::PinMapAutoMatchByName => pin_map::warn_auto_match_by_name(),
+        EditorMsg::PinMapAutoMatchByName { replace_overrides } => {
+            pin_name_match::match_by_name(state, replace_overrides)
+        }
+        EditorMsg::PinMapSuggestionAccepted { pin } => pin_name_match::accept(state, &pin),
+        EditorMsg::PinMapSuggestionsAllAccepted => pin_name_match::accept_all(state),
         EditorMsg::PinMapOpenOverrideEdit(pin) => pin_map::open_override_edit(state, pin),
         EditorMsg::PinMapOverrideBufChanged { pin, value } => {
             pin_map::set_override_buf(state, pin, value)

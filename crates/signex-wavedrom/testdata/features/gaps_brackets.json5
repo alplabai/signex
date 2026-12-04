@@ -1,0 +1,5 @@
+// Bracket gap marks: square and round, single and double.
+{signal: [
+  {name: "clk", wave: "p........"},
+  {name: "data", wave: "x3.4.5.6x", data: "a b c d"},
+], gaps: "[ ] ( ) )( (( ))"}

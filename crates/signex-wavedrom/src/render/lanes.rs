@@ -1,7 +1,8 @@
 // Ported from WaveDrom (github.com/wavedrom/wavedrom @ bba370ba8d56: lib/render-wave-lane.js).
 // Copyright (c) 2011-2026 Aliaksei Chapyzhenka. MIT licence; see THIRD_PARTY_NOTICES.md, "WaveDrom and bit-field".
 
-//! One group per lane: its name, its bricks and its data labels.
+//! One group per lane: its name, its bricks and its data labels. (Its
+//! `over` / `under` bars are drawn in the clipped group, `render::mod`.)
 
 use super::Ids;
 use super::text::text;

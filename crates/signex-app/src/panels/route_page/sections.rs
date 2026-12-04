@@ -5,7 +5,7 @@
 
 use iced::widget::Column;
 use iced::{Element, Length, Widget as _};
-use signex_engine::pcb::route::RouteMode;
+use signex_engine::pcb::route::{GlossEffort, RouteMode};
 use signex_i18n::{MessageId, UserText, ids, t};
 use signex_widgets::text;
 
@@ -218,8 +218,14 @@ pub(super) fn behaviour<'a>(ctx: &'a PanelContext, f: &'a RoutePageFacts) -> Ele
     )
     .key(f.keys.gauge.clone());
     let mut body = Column::<Element<'a, PanelMsg>>::new().width(Length::Fill);
-    for row in [terminate, clearance, reduce, gauge] {
+    let [loops, loop_vias, antennas] = loop_rows(ctx, f);
+    for row in [
+        terminate, clearance, reduce, gauge, loops, loop_vias, antennas,
+    ] {
         body = body.push(crate::kit::toggle_row(&ctx.tokens, row));
+    }
+    for row in gloss_rows(ctx, f) {
+        body = body.push(row);
     }
     let summary = if f.is_folded(RouteSection::Behaviour) {
         let on = t!(i18n, ids::ROUTE_PAGE_BEHAVIOUR_ON, "count" => tg.count_on());
@@ -238,6 +244,72 @@ pub(super) fn behaviour<'a>(ctx: &'a PanelContext, f: &'a RoutePageFacts) -> Ele
         summary,
         body.boxed(),
     )
+}
+
+/// Loop removal (#3498): Remove loops, and under it whether the old run
+/// may go through vias and whether its dead-ended stubs go too, greyed
+/// while loops stay.
+pub(super) fn loop_rows<'a>(
+    ctx: &'a PanelContext,
+    f: &'a RoutePageFacts,
+) -> [ToggleRow<'a, PanelMsg>; 3] {
+    let i18n = &*ctx.i18n;
+    let tg = f.toggles;
+    let loops = ToggleRow::new(
+        t!(i18n, ids::ROUTE_PAGE_LOOPS),
+        tg.remove_loops,
+        Some(set(RouteToggle::RemoveLoops, tg.remove_loops)),
+    );
+    let under = |id: MessageId, toggle: RouteToggle| {
+        let on = tg.get(toggle);
+        ToggleRow::new(t!(i18n, id), on, tg.remove_loops.then(|| set(toggle, on)))
+            .sub()
+            .reason(t!(i18n, ids::ROUTE_PAGE_LOOPS_OFF))
+    };
+    [
+        loops,
+        under(ids::ROUTE_PAGE_LOOP_VIAS, RouteToggle::RemoveLoopsWithVias),
+        under(
+            ids::ROUTE_PAGE_LOOP_ANTENNAS,
+            RouteToggle::RemoveNetAntennas,
+        ),
+    ]
+}
+
+fn gloss_name(effort: GlossEffort) -> MessageId {
+    match effort {
+        GlossEffort::Off => ids::ROUTE_PAGE_GLOSS_OFF,
+        GlossEffort::Weak => ids::ROUTE_PAGE_GLOSS_WEAK,
+        GlossEffort::Strong => ids::ROUTE_PAGE_GLOSS_STRONG,
+    }
+}
+
+/// Gloss while routing (#3498): the route's own tracks and the tracks it
+/// pushes, Off / Weak / Strong each; greyed for a pair or bus with the
+/// reason, and a warning while either is Strong.
+fn gloss_rows<'a>(ctx: &'a PanelContext, f: &'a RoutePageFacts) -> Vec<Element<'a, PanelMsg>> {
+    let i18n = &*ctx.i18n;
+    let mut rows = Vec::new();
+    for (pushed, label, chosen) in [
+        (false, ids::ROUTE_PAGE_GLOSS_ROUTE, f.gloss.route),
+        (true, ids::ROUTE_PAGE_GLOSS_PUSHED, f.gloss.pushed),
+    ] {
+        let segments = GlossEffort::ALL
+            .into_iter()
+            .map(|effort| {
+                Segment::new(effort, t!(i18n, gloss_name(effort))).enabled(!f.is_pair_tool)
+            })
+            .collect();
+        let pick = move |effort| msg(RoutePageMsg::GlossPicked { pushed, effort });
+        rows.push(caption(ctx, label));
+        rows.push(crate::kit::segmented(&ctx.tokens, segments, chosen, pick));
+    }
+    if f.is_pair_tool {
+        rows.push(caption(ctx, ids::ROUTE_PAGE_GLOSS_PAIRS));
+    } else if f.gloss.route == GlossEffort::Strong || f.gloss.pushed == GlossEffort::Strong {
+        rows.push(caption(ctx, ids::ROUTE_PAGE_GLOSS_STRONG_WARNING));
+    }
+    rows
 }
 
 fn caption_label<'a>(

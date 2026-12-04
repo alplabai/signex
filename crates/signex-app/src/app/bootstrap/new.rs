@@ -551,6 +551,7 @@ impl Signex {
                 object_list: Default::default(),
                 annotations: Default::default(),
                 snippets: Default::default(),
+                todo: Default::default(),
                 paste_array: None,
                 paste_array_opens: 0,
                 text_edit_opens: 0,
@@ -792,6 +793,7 @@ impl Signex {
                     command_log: Default::default(),
                     annotations: Default::default(),
                     snippets: Default::default(),
+                    todo: Default::default(),
                     notebook_badges: Default::default(),
                     pcb_board: None,
                     pcb_frame_text: None,
@@ -1011,6 +1013,9 @@ impl Signex {
                     table: crate::panels::components_panel::table::ComponentsTable::from_prefs(
                         crate::fonts::read_components_views_from(prefs),
                     ),
+                    favorites: crate::panels::favorites::Favorites::from_saved(
+                        crate::fonts::read_favorites_from(prefs),
+                    ),
                     ..Default::default()
                 },
                 ..Default::default()
@@ -1156,7 +1161,7 @@ fn native_title_bar(native: bool) -> iced::window::settings::PlatformSpecific {
 
 #[cfg(not(target_os = "macos"))]
 fn native_title_bar(_native: bool) -> iced::window::settings::PlatformSpecific {
-    iced::window::settings::PlatformSpecific::default()
+    super::window_platform_specific()
 }
 
 #[cfg(test)]
@@ -1170,6 +1175,11 @@ mod tests {
             let s = main_window_settings(native);
             assert!(!s.exit_on_close_request, "native={native}");
             assert_eq!(s.decorations, native);
+            #[cfg(target_os = "linux")]
+            assert_eq!(
+                s.platform_specific.application_id,
+                super::super::LINUX_APP_ID
+            );
         }
     }
 

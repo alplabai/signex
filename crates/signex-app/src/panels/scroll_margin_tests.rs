@@ -39,8 +39,10 @@ use crate::render_config::GridStyle;
 
 const THEMES: [ThemeId; 2] = [ThemeId::GraphiteLight, ThemeId::GraphiteDark];
 const WIDTHS: [f32; 2] = [DEFAULT_RIGHT_DOCK_WIDTH, MIN_SIDE_DOCK_WIDTH];
+/// Tall enough that no body scrolls.
+const TALL: f32 = 1600.0;
 /// Short enough that every body scrolls, and tall enough that none does.
-const HEIGHTS: [f32; 2] = [120.0, 1600.0];
+const HEIGHTS: [f32; 2] = [120.0, TALL];
 
 /// Slack for the rounding of the fractional insets.
 const EPSILON: f32 = 0.5;
@@ -90,6 +92,78 @@ fn crossings(scrolls: &[LaidOutScroll], texts: &[LaidOutText]) -> (Vec<String>, 
         }
     }
     (crossed, checked)
+}
+
+/// The scrollers of `scrolls` that no other one holds: a panel's pane, not a
+/// scroller nested inside it. Of two with the same bounds the first in tree
+/// order, the outer one, is kept.
+pub(in crate::panels) fn outermost(scrolls: &[LaidOutScroll]) -> Vec<&LaidOutScroll> {
+    let holds = |outer: &LaidOutScroll, inner: &LaidOutScroll| {
+        let (o, i) = (outer.bounds, inner.bounds);
+        o.x <= i.x + EPSILON
+            && o.y <= i.y + EPSILON
+            && o.x + o.width >= i.x + i.width - EPSILON
+            && o.y + o.height >= i.y + i.height - EPSILON
+    };
+    scrolls
+        .iter()
+        .enumerate()
+        .filter(|&(at, inner)| {
+            !scrolls.iter().enumerate().any(|(other, outer)| {
+                other != at && holds(outer, inner) && (other < at || !holds(inner, outer))
+            })
+        })
+        .map(|(_, scroll)| scroll)
+        .collect()
+}
+
+/// How far the leftmost text shown in `scroll` starts in from its left edge;
+/// `None` when it shows no text.
+pub(in crate::panels) fn leftmost_offset(
+    scroll: &LaidOutScroll,
+    texts: &[LaidOutText],
+) -> Option<f32> {
+    texts
+        .iter()
+        .filter(|text| scroll.bounds.contains(text.bounds.center()))
+        .map(|text| text.bounds.x - scroll.bounds.x)
+        .reduce(f32::min)
+}
+
+/// Asserts the leftmost text of `scroll` starts at the side inset: not
+/// before it, and no more than `slack` past it (a card's own padding), so a
+/// second inset, a whole inset past it, fails (#3529).
+pub(in crate::panels) fn assert_starts_at_inset(
+    scroll: &LaidOutScroll,
+    texts: &[LaidOutText],
+    slack: f32,
+    what: &str,
+) {
+    let at = leftmost_offset(scroll, texts).unwrap_or_else(|| panic!("{what}: no text shown"));
+    assert!(
+        at >= PANEL_SIDE_INSET - EPSILON && at <= PANEL_SIDE_INSET + slack + EPSILON,
+        "{what}: the leftmost text starts {at} px in, not at the {PANEL_SIDE_INSET} px inset \
+         (+{slack})"
+    );
+}
+
+/// Checks every outermost scroller of `kind`'s body at each dock width, in
+/// a window tall enough that nothing scrolls out of view.
+fn check_starts(kind: PanelKind, ctx: &PanelContext, slack: f32, label: &str) {
+    for width in WIDTHS {
+        let window = Size::new(width, TALL);
+        let scrolls = lay_out_scrollables(view_panel(kind, ctx), window);
+        let texts = lay_out_texts(view_panel(kind, ctx), window);
+        let panes = outermost(&scrolls);
+        assert!(
+            !panes.is_empty(),
+            "{kind:?} {label} {width}: no pane scroller"
+        );
+        for pane in panes {
+            let what = format!("{kind:?} {label} {width}");
+            assert_starts_at_inset(pane, &texts, slack, &what);
+        }
+    }
 }
 
 fn context(id: ThemeId) -> PanelContext {
@@ -497,4 +571,117 @@ fn the_library_browser_with_a_library_keeps_its_insets() {
         }
     }
     assert!(checked > 0, "no text was laid out in a browser scroller");
+}
+
+// #3529: the leftmost text of a panel starts AT the side inset, not only
+// not before it. A scroller nested in the pane's, or a body that keeps its
+// own side padding inside it, starts it a whole second inset in.
+
+/// The Navigator with a project's sheets: the filter, the Sheets rows and
+/// the hint start at the pane's inset, with no scroller of their own.
+#[test]
+fn the_navigator_starts_at_the_inset() {
+    use crate::app::sheet_hierarchy::{SheetHierarchy, SheetNode, SheetNodeKind};
+    let node = |name: &str, file: &str, children: Vec<SheetNode>| SheetNode {
+        name: name.to_string(),
+        filename: file.to_string(),
+        placed_as: None,
+        path: PathBuf::from("/proj").join(file),
+        kind: SheetNodeKind::Present,
+        detail: None,
+        children,
+    };
+    for id in THEMES {
+        let mut ctx = context(id);
+        ctx.navigator.hierarchy = Some(SheetHierarchy {
+            fold: Default::default(),
+            root: Some(node(
+                "root",
+                "root.snxsch",
+                vec![node("Power supply", "power_supply_sheet.snxsch", vec![])],
+            )),
+            loose: Vec::new(),
+        });
+        ctx.navigator.rebuild_tree(None, &[]);
+        check_starts(PanelKind::Navigator, &ctx, 0.0, &format!("{id:?}"));
+    }
+}
+
+/// The Properties panel with parts selected: the Multi-Selection body
+/// starts at the pane's inset, with no scroller of its own.
+#[test]
+fn the_multi_selection_starts_at_the_inset() {
+    use signex_engine::{SelectionGroups, Shared, SymbolGroup};
+    for id in THEMES {
+        let mut ctx = context(id);
+        ctx.has_schematic = true;
+        ctx.selection_count = 3;
+        ctx.multi_groups = SelectionGroups {
+            symbols: Some(SymbolGroup {
+                count: 3,
+                value: Shared::Same("10k".into()),
+                footprint: Shared::Mixed,
+                dnp: Shared::Same(false),
+                in_bom: Shared::Same(true),
+                on_board: Shared::Mixed,
+                parameters: Vec::new(),
+            }),
+            ..SelectionGroups::default()
+        };
+        let parts: Vec<SelectedItem> = (1..=3u128)
+            .map(|n| SelectedItem::new(uuid::Uuid::from_u128(n), SelectedKind::Symbol))
+            .collect();
+        ctx.selection_form.kinds = super::multi_selection::SelectionKinds::of(&parts);
+        check_starts(PanelKind::Properties, &ctx, 0.0, &format!("{id:?}"));
+    }
+}
+
+/// The Compiled Design panel, compiled, in both modes: the rows pad their
+/// own sides, so they start at the inset, as Drill Pairs does.
+#[test]
+fn the_compiled_design_rows_start_at_the_inset() {
+    use super::compiled_design::{CompiledMode, CompiledStatus};
+    for id in THEMES {
+        for mode in [CompiledMode::Sheets, CompiledMode::Nets] {
+            let mut ctx = context(id);
+            ctx.compiled_design.panel.status = CompiledStatus::Ready;
+            ctx.compiled_design.panel.mode = mode;
+            check_starts(
+                PanelKind::CompiledDesign,
+                &ctx,
+                0.0,
+                &format!("{id:?} {mode:?}"),
+            );
+        }
+    }
+}
+
+/// The History panel's message cards (no file, no repository, loading, a
+/// failed read, the graph still loading) start at the inset; their text is
+/// the card's own padding in.
+#[test]
+fn the_history_cards_start_at_the_inset() {
+    use super::history::HistoryRenderMode;
+    const CARD_PAD: f32 = crate::styles::Spacing::DEFAULT.m;
+    let modes = [
+        (HistoryRenderMode::NoActiveFile, false),
+        (HistoryRenderMode::NoRepo, false),
+        (HistoryRenderMode::Loading, false),
+        (HistoryRenderMode::Error("unreadable".into()), false),
+        (HistoryRenderMode::Ready, true),
+    ];
+    for id in THEMES {
+        for (mode, repo_loading) in modes.clone() {
+            let mut ctx = context(id);
+            ctx.history.mode = mode.clone();
+            ctx.history.repo = None;
+            ctx.history.repo_loading = repo_loading;
+            check_starts(
+                PanelKind::History,
+                &ctx,
+                CARD_PAD,
+                &format!("{id:?} {mode:?}"),
+            );
+        }
+    }
 }

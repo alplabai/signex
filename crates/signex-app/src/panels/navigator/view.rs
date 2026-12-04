@@ -47,7 +47,7 @@ pub(crate) fn view<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
                 primary: true,
             }],
         ))
-        .padding([SP.l, SP.l])
+        .padding(crate::kit::inset::vertical(SP.l))
         .width(Length::Fill)
         .boxed();
     }
@@ -55,13 +55,12 @@ pub(crate) fn view<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     let body: Element<'a, PanelMsg> = if rows.is_empty() && !navigator.filter.trim().is_empty() {
         no_match(ctx)
     } else {
+        // The panel's pane scrolls the rows and keeps the side insets.
         let mut list: Column<Element<'a, PanelMsg>> = Column::new().width(Length::Fill);
         for line in rows {
             list = list.push(sheet_row(ctx, line));
         }
-        crate::panels::panel_scrollable(list.boxed())
-            .height(Length::Shrink)
-            .boxed()
+        list.boxed()
     };
     let muted = resolve(&ctx.tokens).ink3;
     // The mockup's `.sec`: a fold chevron, the upper-case title and the
@@ -87,12 +86,13 @@ pub(crate) fn view<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
                 .size(TS.caption)
                 .color(muted),
         )
-        .padding([SP.s, SP.l]),
+        .padding(crate::kit::inset::vertical(SP.s)),
     ]
     .width(Length::Fill)
     .boxed()
 }
 
+/// The Filter sheets field; the pane keeps the side insets.
 pub(super) fn filter_field<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     container(crate::kit::search_field(
         &ctx.tokens,
@@ -103,9 +103,8 @@ pub(super) fn filter_field<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     ))
     .padding(iced::Padding {
         top: SP.m,
-        right: SP.l,
         bottom: SP.xs,
-        left: SP.l,
+        ..iced::Padding::ZERO
     })
     .width(Length::Fill)
     .boxed()
@@ -302,7 +301,7 @@ fn no_match<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
 mod tests {
     use std::path::PathBuf;
 
-    use iced::{Rectangle, Widget as _};
+    use iced::Rectangle;
     use signex_types::schematic::InstancePath;
 
     use super::*;
