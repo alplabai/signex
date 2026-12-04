@@ -29,11 +29,13 @@ static LOCK_GLYPH: std::sync::LazyLock<svg::Handle> = std::sync::LazyLock::new(|
 /// saying why and what to do. Nothing in it takes a click (a tooltip only
 /// watches the pointer), so every press falls through to the canvas below.
 /// Its text is `overlay-read-only-badge`; the tab says the same word.
-/// It sits under an Active Bar drawn at `bar_size`.
+/// It sits under an Active Bar drawn at `bar_size`. A library device sheet
+/// (#3511) names its `library` instead of the newer format.
 pub(in crate::app::view) fn read_only_badge<'a>(
     tokens: &ThemeTokens,
     i18n: &signex_i18n::I18n,
     bar_size: crate::active_bar::ActiveBarSize,
+    library: Option<&str>,
 ) -> Element<'a, Message> {
     let (fill, ink) = styles::pill_colors(tokens, styles::PillTone::Warn);
     let outline = iced::Color {
@@ -41,7 +43,14 @@ pub(in crate::app::view) fn read_only_badge<'a>(
         ..ink
     };
     let lock = styles::tinted_glyph(LOCK_GLYPH.clone(), TS.caption, ink);
-    let badge = signex_i18n::t!(i18n, signex_i18n::ids::OVERLAY_READ_ONLY_BADGE);
+    let badge = match library {
+        Some(library) => signex_i18n::t!(
+            i18n,
+            signex_i18n::ids::OVERLAY_READ_ONLY_BADGE_LIBRARY,
+            "library" => library
+        ),
+        None => signex_i18n::t!(i18n, signex_i18n::ids::OVERLAY_READ_ONLY_BADGE),
+    };
     let label = text(badge)
         .size(TS.caption)
         .font(iced::Font {
@@ -69,7 +78,7 @@ pub(in crate::app::view) fn read_only_badge<'a>(
     });
     let with_tip = signex_widgets::tooltip(
         chip,
-        read_only_tip(tokens, i18n),
+        read_only_tip(tokens, i18n, library),
         iced::widget::tooltip::Position::Bottom,
     )
     .gap(SP.s);
@@ -92,28 +101,33 @@ fn badge_top(bar_size: crate::active_bar::ActiveBarSize) -> f32 {
 }
 
 /// Why the sheet is read-only and what to do about it.
-fn read_only_tip<'a>(tokens: &ThemeTokens, i18n: &signex_i18n::I18n) -> Element<'a, Message> {
+fn read_only_tip<'a>(
+    tokens: &ThemeTokens,
+    i18n: &signex_i18n::I18n,
+    library: Option<&str>,
+) -> Element<'a, Message> {
     let r = styles::tokens::resolve(tokens);
     let (fill, ink) = (r.primary, r.primary_ink);
-    container(
-        text(signex_i18n::t!(
+    let tip = match library {
+        Some(library) => signex_i18n::t!(
             i18n,
-            signex_i18n::ids::OVERLAY_READ_ONLY_BADGE_TOOLTIP
-        ))
-        .size(TS.caption)
-        .color(ink),
-    )
-    .width(Length::Fixed(TS.caption * TIP_WIDTH_EM))
-    .padding([SP.xs, SP.s + SP.xs])
-    .style(move |_: &iced::Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            radius: styles::Radii::GRAPHITE.small.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
-    .boxed()
+            signex_i18n::ids::OVERLAY_READ_ONLY_BADGE_LIBRARY_TOOLTIP,
+            "library" => library
+        ),
+        None => signex_i18n::t!(i18n, signex_i18n::ids::OVERLAY_READ_ONLY_BADGE_TOOLTIP),
+    };
+    container(text(tip).size(TS.caption).color(ink))
+        .width(Length::Fixed(TS.caption * TIP_WIDTH_EM))
+        .padding([SP.xs, SP.s + SP.xs])
+        .style(move |_: &iced::Theme| container::Style {
+            background: Some(Background::Color(fill)),
+            border: Border {
+                radius: styles::Radii::GRAPHITE.small.into(),
+                ..Border::default()
+            },
+            ..container::Style::default()
+        })
+        .boxed()
 }
 
 #[cfg(test)]
@@ -133,6 +147,7 @@ mod tests {
             &app.document_view.panel_ctx.tokens,
             &i18n,
             crate::active_bar::ActiveBarSize::Small,
+            None,
         );
         let texts = crate::layout_probe::lay_out_texts(badge, iced::Size::new(900.0, 500.0));
         let text = crate::layout_probe::find(&texts, &label);
@@ -158,7 +173,7 @@ mod tests {
         let i18n = signex_i18n::I18n::en_us();
         let label = i18n.message_plain(signex_i18n::ids::OVERLAY_READ_ONLY_BADGE, &[]);
         for size in crate::active_bar::ActiveBarSize::ALL {
-            let badge = read_only_badge(&app.document_view.panel_ctx.tokens, &i18n, size);
+            let badge = read_only_badge(&app.document_view.panel_ctx.tokens, &i18n, size, None);
             let texts = crate::layout_probe::lay_out_texts(badge, iced::Size::new(900.0, 500.0));
             let text = crate::layout_probe::find(&texts, &label);
             let bar_bottom = crate::active_bar::bar_top_margin()
@@ -173,5 +188,36 @@ mod tests {
             .message_plain(signex_i18n::ids::OVERLAY_READ_ONLY_BADGE_TOOLTIP, &[]);
         assert!(tip.contains("saved by a newer"), "{tip}");
         assert!(tip.contains("Update"), "{tip}");
+    }
+
+    /// #3511, mockup row 230 state 4: a library device sheet's badge names
+    /// its library, and the tooltip says where to edit it.
+    #[test]
+    fn a_library_device_sheet_badge_names_its_library() {
+        let (app, _boot) = crate::app::Signex::new();
+        let i18n = signex_i18n::I18n::en_us();
+        let badge = read_only_badge(
+            &app.document_view.panel_ctx.tokens,
+            &i18n,
+            crate::active_bar::ActiveBarSize::Small,
+            Some("Stock"),
+        );
+        let texts = crate::layout_probe::lay_out_texts(badge, iced::Size::new(900.0, 500.0));
+        let shown: Vec<String> = texts
+            .iter()
+            .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
+            .collect();
+        assert!(
+            shown
+                .iter()
+                .any(|t| t == "Read-only: library device sheet (Stock)"),
+            "{shown:?}"
+        );
+        let tip = i18n.message_plain(
+            signex_i18n::ids::OVERLAY_READ_ONLY_BADGE_LIBRARY_TOOLTIP,
+            &[("library", signex_i18n::Arg::from("Stock"))],
+        );
+        assert!(tip.contains("Stock library"), "{tip}");
+        assert!(tip.contains("Edit it in the library"), "{tip}");
     }
 }

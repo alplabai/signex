@@ -138,6 +138,8 @@ impl Signex {
         // right-click and every tool change end it, and a library read
         // still in flight no longer arms one.
         self.drop_placement_session();
+        // So is a device sheet on the cursor (#3511).
+        self.ui_state.device_sheet.placing = None;
         // Drop any configured pre-placement defaults so the next tool
         // session starts fresh instead of inheriting the previous one.
         self.document_view.panel_ctx.pre_placement = None;

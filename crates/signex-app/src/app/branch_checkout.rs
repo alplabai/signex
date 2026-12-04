@@ -296,7 +296,8 @@ fn project_during_checkout(message: &ProjectMsg) -> DuringCheckout {
         | ProjectMsg::GitCommitDone { .. }
         | ProjectMsg::ProjectFolderRenamed { .. }
         | ProjectMsg::ProjectFileRenamed { .. }
-        | ProjectMsg::SheetFilesListed { .. } => Hold,
+        | ProjectMsg::SheetFilesListed { .. }
+        | ProjectMsg::SheetTemplates { .. } => Hold,
         // A missing font's count, and a running Replace's reads, are held:
         // the Replace holds a running slot that a dropped read would leave
         // taken, and the checkout's reloads make its read stale, so it is

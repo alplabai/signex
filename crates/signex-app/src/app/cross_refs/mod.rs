@@ -12,21 +12,24 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use signex_net::{NetIndex, ProjectGraph, SheetKey, SheetNumbering};
-use signex_output::template::{Frame, FramePrimitive, zone_at};
+use signex_output::template::{FramePrimitive, zone_at};
 use signex_output::{CrossRefTarget, PortCrossRefs};
 use signex_types::schematic::{Point, SchematicSheet};
 
 use crate::app::Signex;
+use crate::app::sheet_templates::TemplateSet;
 
 /// The cross references of every page of `project`, keyed by the file each
 /// sheet was assembled from (`paths`) and numbered by `numbering`, the
 /// project numbering the export prints. A label whose net stays on its page
-/// is left out.
+/// is left out. A partner's zone is read on the frame of its sheet's
+/// template in `templates` (#3510).
 pub(crate) fn project_cross_refs(
     project: &ProjectGraph<'_>,
     paths: &HashMap<SheetKey, PathBuf>,
     index: &NetIndex,
     numbering: &SheetNumbering,
+    templates: &TemplateSet,
 ) -> PortCrossRefs {
     let mut out = PortCrossRefs::default();
     for port in index.port_cross_refs(numbering) {
@@ -44,7 +47,7 @@ pub(crate) fn project_cross_refs(
                 zone: project
                     .sheets
                     .get(&partner.sheet)
-                    .and_then(|sheet| zone_of(sheet, partner.at)),
+                    .and_then(|sheet| zone_of(sheet, templates, partner.at)),
                 x_mm: partner.at.x,
                 y_mm: partner.at.y,
             })
@@ -55,10 +58,14 @@ pub(crate) fn project_cross_refs(
 }
 
 /// The frame zone `at` lies in on `sheet`, with the frame the canvas draws
-/// for it; `None` when the sheet shows no zones.
-pub(crate) fn zone_of(sheet: &SchematicSheet, at: Point) -> Option<String> {
+/// for it from its template; `None` when the sheet shows no zones.
+pub(crate) fn zone_of(
+    sheet: &SchematicSheet,
+    templates: &TemplateSet,
+    at: Point,
+) -> Option<String> {
     let (width, height) = sheet.paper_mm();
-    let frame = Frame::default().with_sheet_settings(&sheet.frame);
+    let (frame, _) = templates.for_sheet(sheet).sheet_frame(&sheet.frame);
     zone_at(width, height, &frame, at.x, at.y)
 }
 

@@ -47,6 +47,7 @@ fn sheet_symbol(name: &str, entries: &[(&str, (f64, f64))]) -> ChildSheet {
             })
             .collect(),
         instances: Vec::new(),
+        library_sheet: None,
     }
 }
 

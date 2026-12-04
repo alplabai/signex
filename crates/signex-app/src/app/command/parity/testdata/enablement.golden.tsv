@@ -333,7 +333,7 @@ place_bus_entry	Schematic	8e09f593453af6e9
 place_compile_mask	Schematic	8e09f593453af6e9
 place_component	-	4e7c417219dca1bf
 place_design_block	Schematic	8e09f593453af6e9
-place_device_sheet_symbol	Planned	51d88627df287325
+place_device_sheet_symbol	Schematic	8e09f593453af6e9
 place_diff_pair	Schematic	8e09f593453af6e9
 place_global_label	Schematic	8e09f593453af6e9
 place_graphic	Schematic	8e09f593453af6e9

@@ -59,8 +59,9 @@ fn an_export_styles_a_child_sheet_that_is_not_open_in_a_tab() {
     open_with(&mut app.document_state, &top, parent);
     app.document_state.active_path = Some(top.clone());
 
-    let (ctx, _issues) =
-        super::super::build_export_scope_for_source(&app.document_state, &top).expect("scope");
+    let templates = app.ui_state.sheet_templates.set();
+    let scope = super::super::build_export_scope_for_source(&app.document_state, &top, templates);
+    let (ctx, _issues) = scope.expect("scope");
     let styles = super::super::class_styles::export_class_styles(&app.document_state, &top, &ctx);
     std::fs::remove_dir_all(&dir).ok();
 
@@ -121,8 +122,9 @@ fn the_canvas_and_the_export_resolve_the_same_styles() {
     let top = dir.join("top.snxsch");
 
     settle(&mut app);
-    let (ctx, _issues) =
-        super::super::build_export_scope_for_source(&app.document_state, &top).expect("scope");
+    let templates = app.ui_state.sheet_templates.set();
+    let scope = super::super::build_export_scope_for_source(&app.document_state, &top, templates);
+    let (ctx, _issues) = scope.expect("scope");
     let exported = super::super::class_styles::export_class_styles(&app.document_state, &top, &ctx);
 
     assert_eq!(&exported, app.ui_state.net_class_styles.styles());
@@ -242,8 +244,10 @@ fn an_export_carries_the_live_net_colours() {
     let (mut app, parent_wire, _) = app_with_open_pair(&dir);
     let root = dir.join("top.snxsch");
     let exported = |app: &Signex| {
-        let (ctx, _issues) =
-            super::super::build_export_scope_for_source(&app.document_state, &root).expect("scope");
+        let templates = app.ui_state.sheet_templates.set();
+        let scope =
+            super::super::build_export_scope_for_source(&app.document_state, &root, templates);
+        let (ctx, _issues) = scope.expect("scope");
         ctx.sheets
             .iter()
             .find_map(|s| s.schematic.net_colors.get(&parent_wire).copied())

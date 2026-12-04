@@ -130,7 +130,7 @@ const PLACE_ROWS: &[PlaceRow] = &[
     PlaceRow::Tool(ic::icon_component, A::PlaceComponent),
     PlaceRow::Tool(ic::icon_dd_sheet_symbol, A::PlaceSheetSymbol),
     PlaceRow::Tool(ic::icon_dd_sheet_entry, A::PlaceSheetEntry),
-    PlaceRow::Tool(ic::icon_dd_device_sheet, A::PlaceDeviceSheetSymbol),
+    PlaceRow::Tool(ic::icon_start_book, A::PlaceDeviceSheetSymbol),
     PlaceRow::Head(menu_ids::CTX_PLACE_GROUP_DIRECTIVES_TEXT),
     PlaceRow::Tool(ic::icon_dd_param_set, A::PlaceParameterSet),
     PlaceRow::Tool(ic::icon_dd_no_erc, A::PlaceNoERC),
@@ -197,7 +197,7 @@ pub(super) fn place_entries(
 }
 
 /// The greyed "N planned tools…" row; its tooltip names them.
-fn planned_tools_row(i18n: &I18n, names: &[&str]) -> DropdownEntry<Message> {
+pub(super) fn planned_tools_row(i18n: &I18n, names: &[&str]) -> DropdownEntry<Message> {
     let label = i18n.message_plain(
         menu_ids::CTX_PLACE_PLANNED_TOOLS,
         &[("count", (names.len() as i64).into())],
@@ -479,16 +479,23 @@ pub(super) fn sheet_actions_entries(
         ),
         other => other,
     };
-    vec![
-        open,
-        row(None, "create_sheet_from_sheet_symbol", child),
-        row(None, "sync_sheet_pins", child),
-        // #1276: the sync with a preview, then a new symbol from a sheet file.
-        row(None, "sync_sheet_entries", child),
+    // #3511: a device sheet symbol has its own rows instead.
+    let mut rows = match selection.device_sheet.filter(|_| child) {
+        Some(device) => super::device_sheet_rows::device_sheet_entries(i18n, tid, device, hint),
+        None => vec![
+            open,
+            row(None, "create_sheet_from_sheet_symbol", child),
+            row(None, "sync_sheet_pins", child),
+            // #1276: the sync with a preview, then a new symbol from a sheet file.
+            row(None, "sync_sheet_entries", child),
+        ],
+    };
+    rows.extend([
         DropdownEntry::Separator,
         row(None, "create_sheet_symbol_from_sheet", true),
         row(None, "number_schematic_sheets", true),
-    ]
+    ]);
+    rows
 }
 
 /// Add New to Project submenu — the "Add New" picker for the right-clicked

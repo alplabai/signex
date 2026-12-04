@@ -55,9 +55,6 @@ const SURFACE_LOCAL: &[(&str, &str)] = &[
     ("VCC", "power-port family, awaiting place_power_port(style)"),
     ("+5", "power-port family, awaiting place_power_port(style)"),
     ("+12", "power-port family, awaiting place_power_port(style)"),
-    // Place flyout: the greyed row standing for the planned tools (mockup row
-    // 62); Device Sheet Symbol is the one left.
-    ("1 planned tool…", "planned tools, no behaviour"),
     // Project tree: the Print row keeps its own wording (menu text per
     // surface is a later concern).
     ("Print…", "tree-addressed wording, no per-surface id"),
@@ -68,6 +65,10 @@ const SURFACE_LOCAL: &[(&str, &str)] = &[
     ("Comment…", "planned, no behaviour"),
     ("Pin Mapping…", "planned, no behaviour"),
     ("Supplier Links…", "planned, no behaviour"),
+    // Canvas: a device sheet symbol's Sheet Actions (#3511), addressed by the
+    // selected symbol, which the palette cannot name.
+    ("Update from Library", "symbol-addressed (#3511)"),
+    ("Open Device Sheet", "symbol-addressed (#3511)"),
     // Canvas: the In variant flyout (mockup row 62). Fitted and Not fitted set
     // the one selected part in the active variant (#3137); the catalog's
     // `toggle_part_fit` toggles the selection instead, so the rows have no

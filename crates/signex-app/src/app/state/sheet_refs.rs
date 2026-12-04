@@ -796,6 +796,7 @@ mod tests {
             drawing_placements: Default::default(),
             frame: Default::default(),
             page: Default::default(),
+            page_template: None,
             unknown: Default::default(),
             font_family: None,
             typst_release: None,
@@ -819,6 +820,7 @@ mod tests {
                 fields_autoplaced: false,
                 pins: Vec::new(),
                 instances: Vec::new(),
+                library_sheet: None,
             })
             .collect();
         let text = signex_types::format::SnxSchematic::new(sheet)

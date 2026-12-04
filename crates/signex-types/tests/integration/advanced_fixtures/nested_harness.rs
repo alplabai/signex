@@ -136,6 +136,7 @@ fn typed_sheet_symbol(
         fields_autoplaced: false,
         pins: vec![pin],
         instances: Vec::new(),
+        library_sheet: None,
     });
 }
 

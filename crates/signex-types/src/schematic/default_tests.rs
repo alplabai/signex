@@ -84,6 +84,7 @@ fn every_field_is_accounted_for() {
         drawing_placements: _,
         frame: _,
         page: _,
+        page_template: _,
         unknown: _,
     } = SchematicSheet::default();
     let Symbol {
