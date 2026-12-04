@@ -5,7 +5,7 @@
 //! table with its own actions.
 
 use iced::widget::{Column, Space, Widget, column, container, row, scrollable};
-use iced::{Element, Length, Theme};
+use iced::{Element, Length};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::theme::{CanvasColors, ThemeTokens};
 use signex_widgets::{button, text, theme_ext, tooltip};
@@ -444,15 +444,11 @@ fn pin_to_pad_column<'a>(
     .height(Length::Fill)
     .padding(crate::styles::HAIRLINE)
     .clip(true)
-    .style(move |_: &Theme| container::Style {
-        border: iced::Border {
-            width: crate::styles::HAIRLINE,
-            radius: crate::styles::Radii::GRAPHITE.button.into(),
-            color: line_c,
-            ..iced::Border::default()
-        },
-        ..container::Style::default()
-    });
+    .style(crate::kit::surface::framed(
+        None,
+        line_c,
+        crate::styles::Radii::GRAPHITE.button,
+    ));
     column![
         head,
         boxed.boxed(),
@@ -514,19 +510,14 @@ fn pin_row<'a>(
     // A pad cell opens the override editor under its row (read-only: inert).
     let hover = crate::styles::tokens::overlay(tokens, crate::styles::tokens::Overlay::Hover);
     let pad = button(cell(&line.pad))
-        .padding([0.0, SP.xs])
+        .padding(crate::kit::inset::horizontal(SP.xs))
         .on_press_maybe((!read_only).then(|| {
             editor_event(
                 address,
                 EditorMsg::PinMapOpenOverrideEdit(line.number.clone()),
             )
         }))
-        .style(move |_: &Theme, status| iced::widget::button::Style {
-            background: matches!(status, iced::widget::button::Status::Hovered)
-                .then_some(iced::Background::Color(hover)),
-            text_color: text_c,
-            ..iced::widget::button::Style::default()
-        })
+        .style(crate::kit::editor_faces::hover_ink(hover, text_c))
         .boxed();
     let cells = vec![
         (cell(&line.number), widths[0]),

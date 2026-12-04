@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use iced::widget::{Space, container, row, scrollable};
-use iced::{Border, Element, Length, Theme, Widget};
+use iced::{Element, Length, Widget};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::theme_ext;
 use signex_widgets::{button, raw, text};
@@ -197,16 +197,11 @@ fn view_footprint_layers_strip<'a>(
                 container(text(raw("")).size(TS.caption))
                     .width(Length::Fixed(SP.m))
                     .height(Length::Fixed(SP.m))
-                    .style(move |_: &Theme| iced::widget::container::Style {
-                        background: Some(iced::Background::Color(swatch)),
-                        border: Border {
-                            width: 1.0,
-                            radius: 2.0.into(),
-                            color: iced::Color { a: 0.5, ..swatch },
-                            ..Border::default()
-                        },
-                        ..iced::widget::container::Style::default()
-                    }),
+                    .style(crate::kit::surface::framed(
+                        Some(swatch),
+                        iced::Color { a: 0.5, ..swatch },
+                        2.0,
+                    )),
                 text(raw(layer.label())).size(TS.caption).color(label_color),
             ]
             .spacing(SP.s)
@@ -217,28 +212,7 @@ fn view_footprint_layers_strip<'a>(
             path: toggle_path,
             msg: PrimitiveEdit::Footprint(FootprintEditorMsg::ToggleLayer(layer_standard)),
         })
-        .style(move |_: &Theme, _| iced::widget::button::Style {
-            background: if on {
-                Some(iced::Background::Color(iced::Color::from_rgba(
-                    1.0, 1.0, 1.0, 0.05,
-                )))
-            } else {
-                Some(iced::Background::Color(iced::Color::from_rgba(
-                    1.0, 1.0, 1.0, 0.01,
-                )))
-            },
-            border: Border {
-                width: 1.0,
-                radius: 2.0.into(),
-                color: if on {
-                    swatch
-                } else {
-                    iced::Color { a: 0.5, ..border }
-                },
-                ..Border::default()
-            },
-            ..iced::widget::button::Style::default()
-        });
+        .style(crate::kit::editor_faces::layer_pill(on, swatch, border, 2.0));
         row_widget = row_widget.push(pill.boxed());
     }
 
@@ -286,16 +260,11 @@ fn view_footprint_toolbar<'a>(
                 container(text(raw("")).size(TS.body))
                     .width(Length::Fixed(SP.m))
                     .height(Length::Fixed(SP.m))
-                    .style(move |_: &Theme| iced::widget::container::Style {
-                        background: Some(iced::Background::Color(swatch)),
-                        border: Border {
-                            width: 1.0,
-                            radius: 2.0.into(),
-                            color: iced::Color { a: 0.5, ..swatch },
-                            ..Border::default()
-                        },
-                        ..iced::widget::container::Style::default()
-                    }),
+                    .style(crate::kit::surface::framed(
+                        Some(swatch),
+                        iced::Color { a: 0.5, ..swatch },
+                        2.0,
+                    )),
                 text(raw(layer.label())).size(TS.body).color(label_color),
             ]
             .spacing(SP.m)
@@ -306,28 +275,12 @@ fn view_footprint_toolbar<'a>(
             path: toggle_path,
             msg: PrimitiveEdit::Footprint(FootprintEditorMsg::ToggleLayer(layer_standard)),
         })
-        .style(move |_: &Theme, _| iced::widget::button::Style {
-            background: if on {
-                Some(iced::Background::Color(iced::Color::from_rgba(
-                    1.0, 1.0, 1.0, 0.05,
-                )))
-            } else {
-                Some(iced::Background::Color(iced::Color::from_rgba(
-                    1.0, 1.0, 1.0, 0.01,
-                )))
-            },
-            border: Border {
-                width: 1.0,
-                radius: crate::styles::RADIUS.into(),
-                color: if on {
-                    swatch
-                } else {
-                    iced::Color { a: 0.5, ..border }
-                },
-                ..Border::default()
-            },
-            ..iced::widget::button::Style::default()
-        });
+        .style(crate::kit::editor_faces::layer_pill(
+            on,
+            swatch,
+            border,
+            crate::styles::RADIUS,
+        ));
         row_widget = row_widget.push(pill.boxed());
     }
 
@@ -343,18 +296,11 @@ fn view_footprint_toolbar<'a>(
             path: auto_fit_path,
             msg: PrimitiveEdit::Footprint(FootprintEditorMsg::ToggleAutoFit),
         })
-        .style(move |_: &Theme, _| iced::widget::button::Style {
-            background: Some(iced::Background::Color(iced::Color::from_rgba(
-                1.0, 1.0, 1.0, 0.02,
-            ))),
-            border: Border {
-                width: 1.0,
-                radius: crate::styles::RADIUS.into(),
-                color: border,
-                ..Border::default()
-            },
-            ..iced::widget::button::Style::default()
-        });
+        .style(crate::kit::editor_faces::wash_button(
+            0.02,
+            border,
+            crate::styles::RADIUS,
+        ));
 
     let save_path = editor.path.clone();
     let save_btn = button(
@@ -367,18 +313,11 @@ fn view_footprint_toolbar<'a>(
         path: save_path,
         msg: PrimitiveEdit::Save,
     })
-    .style(move |_: &Theme, _| iced::widget::button::Style {
-        background: Some(iced::Background::Color(iced::Color::from_rgba(
-            1.0, 1.0, 1.0, 0.02,
-        ))),
-        border: Border {
-            width: 1.0,
-            radius: crate::styles::RADIUS.into(),
-            color: border,
-            ..Border::default()
-        },
-        ..iced::widget::button::Style::default()
-    });
+    .style(crate::kit::editor_faces::wash_button(
+        0.02,
+        border,
+        crate::styles::RADIUS,
+    ));
 
     // v0.13.1 — Sketch mode toggle. Three pills (Normal / Sketch /
     // 3D View) sit between the layer toggles and the auto-fit /
@@ -395,24 +334,11 @@ fn view_footprint_toolbar<'a>(
                 path,
                 msg: PrimitiveEdit::Footprint(FootprintEditorMsg::SetMode(target)),
             })
-            .style(move |_: &Theme, _| iced::widget::button::Style {
-                background: if active {
-                    Some(iced::Background::Color(iced::Color::from_rgba(
-                        1.0, 1.0, 1.0, 0.08,
-                    )))
-                } else {
-                    Some(iced::Background::Color(iced::Color::from_rgba(
-                        1.0, 1.0, 1.0, 0.02,
-                    )))
-                },
-                border: Border {
-                    width: 1.0,
-                    radius: crate::styles::RADIUS.into(),
-                    color: border,
-                    ..Border::default()
-                },
-                ..iced::widget::button::Style::default()
-            })
+            .style(crate::kit::editor_faces::wash_button(
+                if active { 0.08 } else { 0.02 },
+                border,
+                crate::styles::RADIUS,
+            ))
     };
     let mode = editor.gui.state.mode;
     let mode_row = row![
@@ -506,19 +432,9 @@ pub(super) fn view_footprint_canvas<'a>(
     let translated = canvas_widget.map(move |msg| translate_footprint_canvas_msg(msg, &path));
 
     container(translated)
-        .padding(0)
         .width(Length::Fill)
         .height(Length::Fill)
-        .style(move |_: &Theme| iced::widget::container::Style {
-            background: Some(iced::Background::Color(bg)),
-            border: Border {
-                width: 1.0,
-                radius: 0.0.into(),
-                color: border,
-                ..Border::default()
-            },
-            ..iced::widget::container::Style::default()
-        })
+        .style(crate::kit::surface::framed(Some(bg), border, 0.0))
         .boxed()
 }
 

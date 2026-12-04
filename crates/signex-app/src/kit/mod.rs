@@ -31,6 +31,7 @@ pub mod dialog_header;
 pub mod divider;
 pub mod dot;
 pub mod dropdown;
+pub mod editor_faces;
 pub mod empty_state;
 pub mod field_row;
 pub mod form;
