@@ -4,7 +4,7 @@
 //! every setup dialog and the Project tab.
 
 use iced::widget::{Space, column, container, row};
-use iced::{Alignment, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_types::project::{ProfileNameProblem, UserProfile, saved_profiles};
 use signex_types::schematic::{SheetOrientation, SheetSize};
@@ -15,6 +15,7 @@ use super::card_parts::{MENU_BUTTON, icon_button, menu_row, menu_surface, more_i
 use super::cards::mm;
 use super::{SP, TS};
 use crate::app::new_project::{NewProjectMsg, NewProjectState, ProfileTarget, SaveProfileProblem};
+use crate::kit::view_faces::{self, ButtonLook};
 use crate::styles::{Radii, ti, tokens};
 
 const PLUS: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>"#;
@@ -57,7 +58,7 @@ pub(in crate::app::view) fn ucard_style(
     tokens: &ThemeTokens,
     picked: bool,
     status: Status,
-) -> button::Style {
+) -> ButtonLook {
     let mut style = super::cards::card_style(tokens, picked, status);
     style.border.width = 1.0;
     style.border.radius = Radii::GRAPHITE.button.into();
@@ -144,7 +145,9 @@ fn ucard<'a>(
             left: SP.m,
         })
         .on_press(NewProjectMsg::UserProfilePicked(profile.id.clone()))
-        .style(move |_: &Theme, status| ucard_style(&style_tokens, picked, status))
+        .style(view_faces::button_by(move |status| {
+            ucard_style(&style_tokens, picked, status)
+        }))
         .boxed()
 }
 

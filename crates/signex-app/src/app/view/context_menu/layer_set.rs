@@ -10,9 +10,8 @@ use crate::app::contracts::LAYER_SET_NAME_INPUT_ID;
 use crate::app::{LayerSetCard, LayerSetMenuMsg, PcbMsg};
 use crate::layer_strip_prefs::LayerStripPrefs;
 use crate::styles::tokens::resolve;
-use iced::widget::button::{Status, Style as ButtonStyle};
 use iced::widget::{Space, row};
-use iced::{Background, Border, Length, Theme, Widget as _};
+use iced::{Length, Widget as _};
 use signex_i18n::{Arg, I18n, Localized, ids, t};
 use signex_renderer::pcb::{BuiltinLayerSet, LayerSetId};
 use signex_types::theme::{ThemeId, ThemeTokens};
@@ -108,21 +107,11 @@ fn card_button(
     };
     signex_widgets::button(signex_widgets::text(label).size(TS.body).color(ink))
         .padding([SP.xs, SP.s])
-        .style(move |_: &Theme, status| ButtonStyle {
-            background: if primary {
-                Some(Background::Color(r.primary))
-            } else {
-                matches!(status, Status::Hovered | Status::Pressed)
-                    .then_some(Background::Color(hover))
-            },
-            border: Border {
-                width: if primary { 0.0 } else { 1.0 },
-                color: r.line_soft,
-                radius: crate::styles::Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            ..ButtonStyle::default()
-        })
+        .style(crate::kit::view_faces::set_button(
+            primary.then_some(r.primary),
+            hover,
+            r.line_soft,
+        ))
         .on_press(message)
         .boxed()
 }

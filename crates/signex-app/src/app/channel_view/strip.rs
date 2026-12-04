@@ -4,12 +4,16 @@
 //! accent underline.
 
 use iced::widget::{Row, Space, column, container, row, svg};
-use iced::{Alignment, Background, Element, Length, Padding, Theme, Widget as _};
+#[cfg(test)]
+use iced::Background;
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{UserText, ids, t};
 use signex_widgets::chips::ChipMetrics;
 use signex_widgets::text;
 
 use crate::app::{CompiledDesignMsg, Message};
+use crate::kit::view_faces::{self, ButtonLook};
+use crate::kit::{inset, surface};
 use crate::panels::PanelContext;
 use crate::panels::compiled_design::ChannelStripView;
 use crate::styles::{Spacing, TypeScale, ti, tokens::resolve};
@@ -78,19 +82,13 @@ pub(super) fn view<'a>(ctx: &'a PanelContext, view: &'a ChannelStripView) -> Ele
         container(Space::new())
             .width(Length::Fill)
             .height(1)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(edge)),
-                ..container::Style::default()
-            }),
+            .style(surface::fill(Some(edge))),
         container(tabs)
-            .padding(Padding::from([0.0, SP.s]))
+            .padding(inset::horizontal(SP.s))
             .width(Length::Fill)
             .height(metrics.tab_height)
             .align_y(iced::alignment::Vertical::Center)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(chrome)),
-                ..container::Style::default()
-            }),
+            .style(surface::fill(Some(chrome))),
     ]
     .width(Length::Fill)
     .boxed()
@@ -107,13 +105,13 @@ fn tab<'a>(
     let tokens = ctx.tokens;
     let accent = ti(tokens.accent);
     let button = signex_widgets::button(label)
-        .padding(Padding::from([0.0, metrics.tab_pad_h]))
+        .padding(inset::horizontal(metrics.tab_pad_h))
         .height(metrics.tab_height)
         .on_press(on_press)
-        .style(move |_: &Theme, status: iced::widget::button::Status| {
+        .style(view_faces::button_by(move |status| {
             let hovered = matches!(status, iced::widget::button::Status::Hovered);
             tab_look(&tokens, is_on, hovered)
-        });
+        }));
     if !is_on {
         return button.boxed();
     }
@@ -123,10 +121,7 @@ fn tab<'a>(
         container(Space::new())
             .width(Length::Fill)
             .height(UNDERLINE)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(accent)),
-                ..container::Style::default()
-            }),
+            .style(surface::fill(Some(accent))),
     )
     .width(Length::Fill)
     .height(Length::Fill)
@@ -141,21 +136,14 @@ fn tab_look(
     tokens: &signex_types::theme::ThemeTokens,
     is_on: bool,
     hovered: bool,
-) -> iced::widget::button::Style {
+) -> ButtonLook {
     let res = resolve(tokens);
     let (background, text_color) = match (is_on, hovered) {
-        (true, _) => (Some(Background::Color(res.selected)), res.selected_ink),
-        (false, true) => (
-            Some(Background::Color(ti(tokens.hover))),
-            ti(tokens.text_secondary),
-        ),
+        (true, _) => (Some(res.selected), res.selected_ink),
+        (false, true) => (Some(ti(tokens.hover)), ti(tokens.text_secondary)),
         (false, false) => (None, ti(tokens.text_secondary)),
     };
-    iced::widget::button::Style {
-        background,
-        text_color,
-        ..iced::widget::button::Style::default()
-    }
+    view_faces::washed_look(background, text_color)
 }
 
 #[cfg(test)]

@@ -5,7 +5,7 @@
 
 use iced::widget::text::Wrapping;
 use iced::widget::{Space, column, container, row};
-use iced::{Alignment, Background, Border, Color, Element, Padding, Widget as _};
+use iced::{Alignment, Color, Element, Padding, Widget as _};
 use signex_i18n::{I18n, MessageId, ids, t};
 use signex_renderer::board3d::{Board3dColors, mask_over_copper};
 use signex_widgets::{text, theme_ext};
@@ -120,20 +120,17 @@ fn swatch<'a>(entry: Entry, look: &Look) -> Element<'a, Message> {
         Swatch::Square => (SQUARE, SQUARE),
     };
     let [r, g, b, _] = entry.colour;
-    let fill = Color::from_rgb(r, g, b);
+    let fill = Color::new(r, g, b, 1.0);
     let line = look.r.line_soft;
     container(Space::new())
         .width(width)
         .height(height)
-        .style(move |_| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                width: theme_ext::HAIRLINE,
-                color: line,
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::view_faces::outlined(
+            Some(fill),
+            line,
+            theme_ext::HAIRLINE,
+            0.0,
+        ))
         .boxed()
 }
 

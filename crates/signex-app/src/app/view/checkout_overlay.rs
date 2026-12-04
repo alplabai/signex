@@ -3,11 +3,12 @@
 //! takes every press, with "Switching branch…" and the branch. Pure.
 
 use iced::widget::{column, container, opaque};
-use iced::{Alignment, Background, Color, Element, Length, Widget as _};
+use iced::{Alignment, Color, Element, Length, Widget as _};
 use signex_i18n::{ids, t};
 use signex_widgets::text;
 
 use crate::app::{Message, Signex};
+use crate::kit::surface;
 use crate::styles::{Spacing, TypeScale, ti, tokens};
 
 const SP: Spacing = Spacing::DEFAULT;
@@ -36,21 +37,15 @@ impl Signex {
         let card_bg = ti(tokens.panel_bg);
         let card = container(card)
             .padding([SP.m, SP.l])
-            .style(move |_: &iced::Theme| container::Style {
-                background: Some(Background::Color(card_bg)),
-                ..container::Style::default()
-            });
+            .style(surface::fill(Some(card_bg)));
         let cover = container(card)
             .width(Length::Fill)
             .height(Length::Fill)
             .center(Length::Fill)
-            .style(|_: &iced::Theme| container::Style {
-                background: Some(Background::Color(Color {
-                    a: 0.45,
-                    ..Color::BLACK
-                })),
-                ..container::Style::default()
-            });
+            .style(surface::fill(Some(Color {
+                a: 0.45,
+                ..Color::BLACK
+            })));
         iced::widget::stack![content, opaque(cover).capture_scroll(true).boxed()]
             .width(Length::Fill)
             .height(Length::Fill)

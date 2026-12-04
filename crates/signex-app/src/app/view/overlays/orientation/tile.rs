@@ -5,7 +5,7 @@
 
 use iced::widget::canvas::{self, Frame, Geometry, Path, Stroke, Text};
 use iced::widget::{Column, container};
-use iced::{Border, Color, Element, Length, Point, Rectangle, Renderer, Theme, Widget as _, mouse};
+use iced::{Color, Element, Length, Point, Rectangle, Renderer, Theme, Widget as _, mouse};
 use signex_i18n::Localized;
 use signex_types::theme::ThemeTokens;
 use signex_widgets::text;
@@ -189,14 +189,7 @@ fn caption_row<'a, M: 'a>(tokens: &ThemeTokens, caption: Localized) -> Element<'
     container(caption)
         .center_x(Length::Fill)
         .center_y(CAPTION_H)
-        .style(move |_: &Theme| {
-            let mut border = Border::default();
-            border.top = iced::border::Side::default().width(HAIRLINE).color(line);
-            container::Style {
-                border,
-                ..container::Style::default()
-            }
-        })
+        .style(crate::kit::view_faces::top_rule(line))
         .boxed()
 }
 

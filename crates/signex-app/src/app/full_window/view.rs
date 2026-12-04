@@ -3,7 +3,7 @@
 //! over the whole working area. Pure.
 
 use iced::widget::{Space, column, container, row};
-use iced::{Alignment, Background, Element, Length, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{ids, t};
 use signex_widgets::{button, text};
 
@@ -43,10 +43,7 @@ impl Signex {
         let header = container(header)
             .padding([SP.xs, SP.m])
             .width(Length::Fill)
-            .style(move |_: &iced::Theme| container::Style {
-                background: Some(Background::Color(strip_bg)),
-                ..container::Style::default()
-            });
+            .style(crate::kit::surface::fill(Some(strip_bg)));
         let cx = ViewContext::new(tokens, i18n);
         let body = container(
             self.extensions

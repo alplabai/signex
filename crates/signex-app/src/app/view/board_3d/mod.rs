@@ -149,22 +149,13 @@ fn card_style(
     radius: f32,
     shadow: iced::Shadow,
 ) -> impl Fn(&iced::Theme) -> container::Style + 'static {
-    let (fill, line, ink) = (look.r.raised, look.border, look.text);
-    move |_| container::Style {
-        background: Some(Background::Color(fill)),
-        text_color: Some(ink),
-        border: iced::Border {
-            width: theme_ext::HAIRLINE,
-            color: line,
-            radius: radius.into(),
-            ..iced::Border::default()
-        },
-        shadow,
-        ..container::Style::default()
-    }
+    crate::kit::view_faces::lifted_ink(look.r.raised, look.text, look.border, radius, shadow)
 }
 
 const M: Metrics = Metrics::at(TS.body);
+
+/// The gap between the stacked cards of a corner: twice the popover gap.
+const CORNER_GAP: f32 = M.popover_gap * 2.0;
 
 /// The colours the view's chrome reads, resolved once per frame.
 #[derive(Debug, Clone, Copy)]
@@ -290,10 +281,7 @@ impl Signex {
         let backdrop = container(Space::new())
             .width(Length::Fill)
             .height(Length::Fill)
-            .style(move |_| container::Style {
-                background: Some(fill),
-                ..container::Style::default()
-            });
+            .style(crate::kit::view_faces::backed(fill, 0.0));
         let scene = shader(program).width(Length::Fill).height(Length::Fill);
         // A screenshot hides the chrome; the stack keeps its three layers.
         let chrome = if session.is_capturing() {
@@ -316,7 +304,7 @@ impl Signex {
         let look = Look::of(&self.document_view.panel_ctx.tokens);
         let board = self.document_state.pcb_board(&session.board_path);
 
-        let mut corner = column![].spacing(M.popover_gap * 2.0);
+        let mut corner = column![].spacing(CORNER_GAP);
         if let Some(toast) = overlays::unread_toast(i18n, session, &look) {
             corner = corner.push(toast);
         }
@@ -380,7 +368,7 @@ impl Signex {
 /// stack legend under it while the view is tall enough.
 fn cube_corner<'a>(i18n: &I18n, session: &Board3dSession, look: &Look) -> Element<'a, Message> {
     let mut corner = column![view_cube::view_cube(i18n, session.side, look)]
-        .spacing(M.popover_gap * 2.0)
+        .spacing(CORNER_GAP)
         .align_x(Alignment::End);
     if legend::legend_fits(session.viewport[1]) {
         corner = corner.push(legend::stack_legend(i18n, look));

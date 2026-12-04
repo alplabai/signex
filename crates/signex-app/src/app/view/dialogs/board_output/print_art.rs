@@ -9,6 +9,7 @@ use signex_output::{BoardLayerSet, BoardPrintOptions};
 use signex_types::pcb_layer::{CopperLayer, InnerCopper, PcbLayer, TechnicalLayer};
 
 use crate::app::Message;
+use crate::kit::view_faces;
 use crate::pcb_canvas::layer_style::board_layer_colour;
 use crate::styles::chrome_px;
 
@@ -35,9 +36,9 @@ const OUTLINE_W: f32 = 1.2;
 const TITLE_SIZE: (f32, f32) = (34.0, 10.0);
 const TITLE_INSET: f32 = 6.0;
 /// Inks of the printed page, which is white in both themes.
-const OUTLINE_INK: Color = Color::from_rgb8(0x99, 0x99, 0x99);
-const HOLE_INK: Color = Color::from_rgb8(0x55, 0x55, 0x55);
-const TITLE_INK: Color = Color::from_rgb8(0xBB, 0xBB, 0xBB);
+const OUTLINE_INK: Color = view_faces::PRINT_OUTLINE_INK;
+const HOLE_INK: Color = view_faces::PRINT_HOLE_INK;
+const TITLE_INK: Color = view_faces::PRINT_TITLE_INK;
 /// The assembly colours are made for the dark board; on white paper they
 /// take this share of their channels to stay legible.
 const ASSEMBLY_ON_PAPER: f32 = 0.8;

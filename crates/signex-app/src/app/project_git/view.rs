@@ -5,7 +5,7 @@
 use std::sync::LazyLock;
 
 use iced::widget::{Column, Row, column, container, svg};
-use iced::{Alignment, Color, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, RenderTranslatable, Translatable, UserText, ids, t};
 use signex_library::adapters::local_git::project_repo::{BranchFacts, SwitchRefusal};
 use signex_types::theme::ThemeTokens;
@@ -30,10 +30,7 @@ fn branch_glyph<'a>(ink: Color) -> Element<'a, ProjectGitMsg> {
     svg(BRANCH.clone())
         .width(Length::Fixed(GLYPH))
         .height(Length::Fixed(GLYPH))
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        })
+        .style(crate::kit::view_faces::svg_ink(ink))
         .boxed()
 }
 

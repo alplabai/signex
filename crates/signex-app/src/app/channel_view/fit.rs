@@ -7,11 +7,12 @@
 //! the sheets.
 
 use iced::widget::{container, svg};
-use iced::{Color, Element, Length, Theme, Widget as _};
+use iced::{Color, Element, Length, Padding, Widget as _};
 use signex_i18n::{ids, t};
 use signex_widgets::text;
 
 use crate::app::{CompiledDesignMsg, Message};
+use crate::kit::inset;
 use crate::panels::PanelContext;
 use crate::panels::compiled_design::{ChannelStripView, ChannelTabView};
 use crate::styles::{PillTone, TypeScale, ti, tokens::resolve};
@@ -56,19 +57,19 @@ pub(super) fn pill<'a>(
         ),
     };
     let face = container(text(words).size(TS.caption))
-        .padding([0.0, TS.caption * PILL_PAD_EMS])
+        .padding(inset::horizontal(TS.caption * PILL_PAD_EMS))
         .style(crate::styles::pill(&ctx.tokens, tone));
     if view.is_fit_locked {
         return Some(face.boxed());
     }
     Some(
         signex_widgets::button(face)
-            .padding(0)
+            .padding(Padding::ZERO)
             .on_press(Message::from(CompiledDesignMsg::ChannelFitPicked {
                 parts: tab.fits.iter().map(|fit| fit.part.clone()).collect(),
                 fitted: channel_click(tab),
             }))
-            .style(|_: &Theme, _| iced::widget::button::Style::default())
+            .style(crate::kit::button::bare)
             .boxed(),
     )
 }
@@ -121,10 +122,7 @@ pub(super) fn cross<'a>(ctx: &PanelContext) -> Element<'a, Message> {
         .width(Length::Fill)
         .height(Length::Fill)
         .content_fit(iced::ContentFit::Fill)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        })
+        .style(crate::kit::view_faces::svg_ink(ink))
         .boxed()
 }
 

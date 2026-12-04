@@ -67,6 +67,7 @@ pub mod tile_grid;
 pub mod toggle_row;
 pub mod tooltip;
 pub mod unit_field;
+pub mod view_faces;
 
 pub use button::{ButtonSize, danger, ghost, link, primary, secondary, small};
 pub use callout::callout;

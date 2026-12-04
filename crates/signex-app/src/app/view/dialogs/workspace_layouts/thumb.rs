@@ -4,10 +4,11 @@
 //! share its block, as they share the dock.
 
 use iced::widget::{Column, Row, Space, container};
-use iced::{Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Element, Length, Widget as _};
 use signex_types::theme::ThemeTokens;
 
 use crate::app::Message;
+use crate::kit::surface;
 use crate::dock::{DockLayoutSnapshot, RegionLayout};
 use crate::styles::{Radii, ti, tokens};
 
@@ -29,14 +30,7 @@ fn region_block<'a>(tokens: &ThemeTokens, width: Length, height: Length) -> Elem
     container(Space::new())
         .width(width)
         .height(height)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                radius: BLOCK_RADIUS.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::rounded_fill(Some(fill), BLOCK_RADIUS))
         .boxed()
 }
 
@@ -47,16 +41,7 @@ fn document_block<'a>(tokens: &ThemeTokens, height: Length) -> Element<'a, Messa
     container(Space::new())
         .width(Length::Fill)
         .height(height)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                width: 1.0,
-                color: line,
-                radius: BLOCK_RADIUS.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::framed(Some(fill), line, BLOCK_RADIUS))
         .boxed()
 }
 
@@ -143,15 +128,6 @@ pub(super) fn thumbnail<'a>(
         .width(width)
         .height(Length::Fixed(height))
         .clip(true)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(sunken)),
-            border: Border {
-                width: 1.0,
-                color: frame,
-                radius: Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::framed(Some(sunken), frame, Radii::GRAPHITE.small))
         .boxed()
 }

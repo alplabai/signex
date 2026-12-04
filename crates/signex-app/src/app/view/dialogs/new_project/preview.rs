@@ -2,15 +2,21 @@
 //! on the board ground, the sheet and the note.
 
 use iced::widget::{Space, column, container, row};
-use iced::{Alignment, Color, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_types::theme::{CanvasColors, ThemeId, ThemeTokens, theme_tokens};
 use signex_widgets::text;
 
 use super::{PREVIEW_W, SP, TS, board_rules};
 use crate::app::new_project::{NewProjectMsg, NewProjectState};
+use crate::kit::surface;
+use crate::kit::view_faces::{
+    self, BOARD_COPPER, BOARD_DIELECTRIC, BOARD_MASK, BOARD_SILK, STACK_GAP,
+};
 use crate::styles::{Radii, ti, tokens};
 
+/// The corner of a stack-up bar.
+const BAR_RADIUS: f32 = 1.0;
 /// Width of a stack-up bar.
 pub(super) const BAR_W: f32 = 120.0;
 /// Tallest the stack-up shows before it scrolls.
@@ -69,10 +75,10 @@ struct Materials {
 }
 
 const MATERIALS: Materials = Materials {
-    silk: Color::from_rgb(0.91, 0.91, 0.91),
-    mask: Color::from_rgb(0.18, 0.48, 0.26),
-    copper: Color::from_rgb(0.79, 0.54, 0.23),
-    dielectric: Color::from_rgb(0.36, 0.35, 0.27),
+    silk: BOARD_SILK,
+    mask: BOARD_MASK,
+    copper: BOARD_COPPER,
+    dielectric: BOARD_DIELECTRIC,
 };
 
 /// The copper colour of the stack-up, which the card glyphs share.
@@ -84,14 +90,7 @@ fn bar<'a>(color: Color, height: f32) -> Element<'a, NewProjectMsg> {
     container(Space::new())
         .width(Length::Fixed(BAR_W))
         .height(Length::Fixed(height))
-        .style(move |_: &Theme| container::Style {
-            background: Some(color.into()),
-            border: iced::Border {
-                radius: 1.0.into(),
-                ..iced::Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::rounded_fill(Some(color), BAR_RADIUS))
         .boxed()
 }
 
@@ -168,7 +167,7 @@ pub(super) fn stack_card<'a>(state: &NewProjectState, i18n: &I18n) -> Element<'a
     } else {
         Length::Shrink
     };
-    let mut stack = column![].spacing(3.0);
+    let mut stack = column![].spacing(STACK_GAP);
     for layer in rows {
         stack = stack.push(layer_row(layer, copper, i18n, ink));
     }
@@ -180,14 +179,7 @@ pub(super) fn stack_card<'a>(state: &NewProjectState, i18n: &I18n) -> Element<'a
     )
     .padding([SP.xl, SP.l])
     .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(ground.into()),
-        border: iced::Border {
-            radius: Radii::GRAPHITE.card.into(),
-            ..iced::Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(surface::rounded_fill(Some(ground), Radii::GRAPHITE.card))
     .boxed()
 }
 
@@ -233,14 +225,7 @@ pub(crate) fn board_rules_preview<'a>(
     container(body)
         .width(Length::Fill)
         .padding(SP.m)
-        .style(move |_: &Theme| container::Style {
-            background: Some(ground.into()),
-            border: iced::Border {
-                radius: Radii::GRAPHITE.button.into(),
-                ..iced::Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::rounded_fill(Some(ground), Radii::GRAPHITE.button))
         .boxed()
 }
 
@@ -284,14 +269,6 @@ pub(crate) fn pane<'a>(
         .padding([SP.xl + SP.s, SP.xl])
         .width(Length::Fixed(PREVIEW_W))
         .height(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(fill.into()),
-            border: iced::Border {
-                width: 1.0,
-                color: line,
-                ..iced::Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(view_faces::outlined(Some(fill), line, 1.0, 0.0))
         .boxed()
 }
