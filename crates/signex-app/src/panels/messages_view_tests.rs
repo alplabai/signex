@@ -428,8 +428,18 @@ fn toolbar_ctx() -> PanelContext {
     let mut ctx = app.document_view.panel_ctx.clone();
     ctx.tokens = signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteLight);
     ctx.diagnostics = vec![
-        entry(1, DiagnosticLevel::Info, "SIGNEX-PROJECT", "Update PCB: 21 changes"),
-        entry(2, DiagnosticLevel::Warning, "SIGNEX-LIBRARY", "library not opened"),
+        entry(
+            1,
+            DiagnosticLevel::Info,
+            "SIGNEX-PROJECT",
+            "Update PCB: 21 changes",
+        ),
+        entry(
+            2,
+            DiagnosticLevel::Warning,
+            "SIGNEX-LIBRARY",
+            "library not opened",
+        ),
         entry_at(3, "Symbol R3 elsewhere", "/w/p/power.snxsch", None),
     ];
     ctx.diagnostics_level = "info".into();
