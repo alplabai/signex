@@ -106,7 +106,10 @@ pub(crate) fn view_pin_table<'a>(
     } else {
         grid::view(sym, &listed, &issues, ui, &form)
     };
-    body = body.push(crate::panels::panel_scrollable(rows).boxed());
+    // A document tab, not a dock panel: the header band, the rules and the
+    // selection fill span the tab, and the bar takes its gutter only while
+    // it shows (K2).
+    body = body.push(crate::kit::pane_scroll::pane_scroll_embedded(tokens, rows).boxed());
     body = body.push(rule(&form));
     body = body.push(foot(sym, &form));
     container(body)

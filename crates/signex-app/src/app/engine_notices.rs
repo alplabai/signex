@@ -46,6 +46,30 @@ pub(crate) fn notice_line(i18n: &I18n, notice: &EngineNotice) -> String {
         EngineNotice::PinDotRefused { pins } => refused_line(i18n, pins),
         EngineNotice::PinsLeftBare { pins } => left_bare_line(i18n, pins),
         EngineNotice::PinsNotKept { pins } => pins_not_kept_line(i18n, pins),
+        EngineNotice::NetParameterDropped {
+            net,
+            name,
+            value,
+            repeated,
+        } => i18n.message_plain(
+            if *repeated {
+                ids::PANELS_MESSAGES_NET_PARAMETER_REPEATED
+            } else {
+                ids::PANELS_MESSAGES_NET_PARAMETER_INVALID
+            },
+            &[
+                ("net", Arg::from(net.as_str())),
+                ("name", Arg::from(format!("{name:?}"))),
+                ("value", Arg::from(format!("{value:?}"))),
+            ],
+        ),
+        EngineNotice::NetParameterUnnamed { net, name } => i18n.message_plain(
+            ids::PANELS_MESSAGES_NET_PARAMETER_UNNAMED,
+            &[
+                ("net", Arg::from(net.as_str())),
+                ("name", Arg::from(name.as_str())),
+            ],
+        ),
     }
 }
 
@@ -248,6 +272,25 @@ mod tests {
         assert_eq!(
             notice_line(en(), &refused),
             "J1 pin 1 would join GND; move refused"
+        );
+        let repeated = EngineNotice::NetParameterDropped {
+            net: "CLK".to_string(),
+            name: "Z0".to_string(),
+            value: "75".to_string(),
+            repeated: true,
+        };
+        assert_eq!(
+            notice_line(en(), &repeated),
+            "net CLK gave parameter \"Z0\" again (value \"75\"); the first is kept, this one dropped"
+        );
+        let unnamed = EngineNotice::NetParameterUnnamed {
+            net: "N$2".to_string(),
+            name: "Voltage".to_string(),
+        };
+        assert_eq!(
+            notice_line(en(), &unnamed),
+            "parameter Voltage is kept under net N$2, which has no name of its own and \
+             renumbers as the wiring changes; move it to a net a label or power port names"
         );
     }
 }

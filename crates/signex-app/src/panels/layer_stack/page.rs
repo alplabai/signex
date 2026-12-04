@@ -676,6 +676,39 @@ mod tests {
         assert!(!shown.iter().any(|t| t.starts_with("Not set yet")));
     }
 
+    /// #3529: the Materials, Finish and Via Types / Drill Pairs pages start
+    /// at the page scroller's side inset, so switching sub-tabs does not
+    /// shift the content. Graphite Light and Dark.
+    #[test]
+    fn the_materials_finish_and_drill_pages_start_at_the_inset() {
+        use crate::layout_probe::lay_out_scrollables;
+        use crate::panels::scroll_margin_tests::{assert_starts_at_inset, outermost};
+        use signex_types::theme::{ThemeId, theme_tokens};
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            for tab in [
+                StackSubTab::Materials,
+                StackSubTab::Finish,
+                StackSubTab::Drills,
+            ] {
+                let mut ctx = context(on(tab));
+                ctx.tokens = theme_tokens(id);
+                let scrolls = lay_out_scrollables(view(&ctx), WINDOW);
+                let texts = lay_out_texts(view(&ctx), WINDOW);
+                // The page: the largest scroller that no other one holds.
+                let page = outermost(&scrolls)
+                    .into_iter()
+                    .max_by(|a, b| {
+                        let area = |s: &crate::layout_probe::LaidOutScroll| {
+                            s.bounds.width * s.bounds.height
+                        };
+                        area(a).total_cmp(&area(b))
+                    })
+                    .expect("the page scroller");
+                assert_starts_at_inset(page, &texts, 0.0, &format!("{id:?} {tab:?}"));
+            }
+        }
+    }
+
     /// #3459 (mockup row 105): every column title of the Stack table and of
     /// the Via Types / Drill Pairs tables is drawn on one line in every unit,
     /// the bracketed unit whole ("Thickness (mm)", not "Thickness (mm" / ")").

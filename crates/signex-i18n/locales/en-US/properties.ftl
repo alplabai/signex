@@ -204,6 +204,11 @@ properties-net-params-orphans = Unused net parameters
 properties-net-params-conflict = Net { $net }: parameter { $name } on { $sheet } is overridden by { $winner }.
 # Messages line when the engine refuses a parameter edit; $why is the reason.
 properties-net-params-refused = The net parameter was not changed: { $why }
+# Messages line when Add finds a net no label or power port names; $net is its number.
+properties-net-params-unnamed = Net { $net } has no name of its own, and its number changes as the wiring does. Name it with a net label or power port to give it parameters. Nothing was added.
+# Messages warning at open, once per row: $file is the sheet, $net a net number
+# no label or power port gives, $name the parameter kept under it unchanged.
+properties-net-params-unnamed-on-open = { $file }: parameter { $name } is kept under net { $net }, which has no name of its own and renumbers as the wiring changes; move it to a net a label or power port names
 
 ## Wire style and colours
 

@@ -104,6 +104,20 @@ pub enum SheetLoadRepair {
     /// A harness entry type was set for sheet pin `pin`, which is not on the
     /// sheet; it was dropped.
     HarnessEntryTypeDropped { pin: Uuid, harness_type: String },
+    /// Net `net` gave parameter `name` again; the first row stays and this
+    /// one, holding `value`, was dropped.
+    NetParameterRepeated {
+        net: String,
+        name: String,
+        value: String,
+    },
+    /// A parameter of net `net` had a name or value no edit accepts (blank,
+    /// padded or a control character); it was dropped.
+    NetParameterInvalid {
+        net: String,
+        name: String,
+        value: String,
+    },
 }
 
 impl RepairedObject {
@@ -189,6 +203,12 @@ impl SheetLoadRepair {
             Self::HarnessEntryTypeDropped { pin, harness_type } => format!(
                 "harness type {harness_type} was set for {} {pin}, which is not on this sheet; dropped",
                 kind::SHEET_PIN
+            ),
+            Self::NetParameterRepeated { net, name, value } => format!(
+                "net {net} gave parameter {name:?} again (value {value:?}); the first is kept, this one dropped"
+            ),
+            Self::NetParameterInvalid { net, name, value } => format!(
+                "net {net} had parameter {name:?} = {value:?}, a blank, padded or control-character name or a control character in the value; dropped"
             ),
         }
     }

@@ -184,6 +184,77 @@ fn net_parameters_with_a_directive_display_write_1_11() {
     }
 }
 
+/// #3529: a file giving one net's parameter twice (a hand edit, a merge)
+/// loads with the first row only, and the later one is reported with its
+/// value. The repaired sheet saves and loads again unchanged, with nothing
+/// to report.
+#[test]
+fn a_repeated_parameter_name_keeps_the_first_row_and_is_reported() {
+    let mut sheet = empty_sheet();
+    sheet.net_parameters.insert(
+        "CLK".to_string(),
+        vec![row("Z0", "50"), row("Rise", "1 ns"), row("Z0", "75")],
+    );
+    let text = save(&sheet);
+    assert_eq!(text.matches("Z0").count(), 2, "{text}");
+
+    let mut loaded = load(&text);
+    assert_eq!(
+        loaded.net_parameters["CLK"],
+        [row("Z0", "50"), row("Rise", "1 ns")]
+    );
+    let repairs = loaded.take_load_repairs();
+    assert_eq!(
+        repairs,
+        [SheetLoadRepair::NetParameterRepeated {
+            net: "CLK".to_string(),
+            name: "Z0".to_string(),
+            value: "75".to_string(),
+        }]
+    );
+    let said = repairs[0].describe();
+    assert!(said.contains("Z0") && said.contains("75"), "{said}");
+
+    let again = save(&loaded);
+    assert_eq!(again.matches("Z0").count(), 1, "{again}");
+    let reloaded = load(&again);
+    assert_eq!(reloaded.net_parameters, loaded.net_parameters);
+    assert!(reloaded.unknown.load_repairs.is_empty());
+    assert_eq!(save(&reloaded), again, "a second save is byte-identical");
+}
+
+/// A row whose name or value no edit accepts is dropped and reported; a net
+/// left with no row goes.
+#[test]
+fn an_invalid_parameter_row_is_dropped_and_reported() {
+    let mut sheet = empty_sheet();
+    sheet
+        .net_parameters
+        .insert("CLK".to_string(), vec![row(" Z0", "50"), row("Z0", "75")]);
+    sheet
+        .net_parameters
+        .insert("EN".to_string(), vec![row("Pull", "a\nb")]);
+    let mut loaded = load(&save(&sheet));
+    assert_eq!(loaded.net_parameters.len(), 1, "EN had no row left");
+    assert_eq!(loaded.net_parameters["CLK"], [row("Z0", "75")]);
+    let repairs = loaded.take_load_repairs();
+    assert_eq!(
+        repairs,
+        [
+            SheetLoadRepair::NetParameterInvalid {
+                net: "CLK".to_string(),
+                name: " Z0".to_string(),
+                value: "50".to_string(),
+            },
+            SheetLoadRepair::NetParameterInvalid {
+                net: "EN".to_string(),
+                name: "Pull".to_string(),
+                value: "a\nb".to_string(),
+            },
+        ]
+    );
+}
+
 /// Other sheet extras do not disturb the table.
 #[test]
 fn the_table_does_not_disturb_other_sheet_extras() {

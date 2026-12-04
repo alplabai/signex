@@ -64,8 +64,9 @@ impl Signex {
     }
 
     /// The modal's spec (title, size, drag, footer) and its body for the
-    /// stage it is on; `None` while it is closed. The Enter key is the
-    /// modal's own claim (`remove::content`), so no kit keys are registered.
+    /// stage it is on; `None` while it is closed. Enter is claimed by the
+    /// input dispatch (`claim_confirm_default`, which swallows it here), so no
+    /// kit keys are registered.
     fn remove_dialog_parts(
         &self,
     ) -> Option<(

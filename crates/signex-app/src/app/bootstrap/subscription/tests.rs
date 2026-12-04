@@ -1114,11 +1114,14 @@ fn every_ladder_field_claims_escape() {
         // A kit modal registers its own close message as Esc, so any
         // message works; it is one no other rung resolves to.
         ("kit_modals", |o| {
-            o.kit_modals.push(crate::kit::modal::ModalKeys {
-                id: "fixture",
-                escape: Message::Overlay(OverlayMsg::ErrorNoticeCopyPressed),
-                enter: None,
-            })
+            o.kit_modals.push((
+                OverlayId::CreateRooms,
+                crate::kit::modal::ModalKeys {
+                    id: "fixture",
+                    escape: Message::Overlay(OverlayMsg::ErrorNoticeCopyPressed),
+                    enter: None,
+                },
+            ))
         }),
     ];
 

@@ -47,8 +47,8 @@ pub(crate) use form_rows::check_state_color;
 pub(crate) use form_rows::form_choice_row;
 pub use form_rows::{
     PaperEdge, PaperEdgeDraft, form_check_row, form_check_row_shortcut, form_edit_row,
-    form_edit_row_placeholder, form_edit_row_refusable, form_input_row, form_label, form_pick_row,
-    thin_sep, typed_mm,
+    form_edit_row_leaving, form_edit_row_placeholder, form_edit_row_refusable, form_input_row,
+    form_label, form_pick_row, thin_sep, typed_mm,
 };
 pub(crate) use general::seg_text;
 pub use general::view_properties_general;
