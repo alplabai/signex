@@ -94,7 +94,7 @@ fn spec() -> TableSpec {
         .row_height(ROW_H)
         .cell_padding(Padding::ZERO)
         .row_padding(crate::kit::inset::horizontal(CELL_PAD_X))
-        .face(RowFace::Plain { radius: 0.0 })
+        .face(RowFace::Overlay { radius: 0.0 })
         .trailing_rule(true)
 }
 
@@ -323,7 +323,7 @@ fn compact_spec() -> TableSpec {
         .row_height(ROW_H)
         .show_header(false)
         .rules(RowRules::None)
-        .face(RowFace::Plain { radius: 0.0 })
+        .face(RowFace::Overlay { radius: 0.0 })
         .row_padding(Padding {
             left: SP.s,
             right: SP.s,

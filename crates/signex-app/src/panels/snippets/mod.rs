@@ -89,22 +89,24 @@ fn search<'a>(
     view: &'a SnippetsView,
     enabled: bool,
 ) -> Element<'a, PanelMsg> {
-    let look = crate::kit::SearchFieldLook {
-        height: METRICS.field,
+    let look = crate::kit::SearchLook {
+        icon: TS.body,
         pad_left: PAD,
         pad_right: 0.0,
-        glyph_size: TS.body,
-        glyph_gap: 0.0,
+        gap: 0.0,
         input_pad_x: GAP,
-        glyph: crate::icons::static_glyph(SEARCH),
+        height: METRICS.field,
+        glyph: Some(crate::icons::static_glyph(SEARCH)),
+        ..crate::kit::SearchLook::KIT
     };
-    crate::kit::search_field_looking(
+    crate::kit::search_field_in(
         &ctx.tokens,
         &look,
         t!(ctx.i18n, ids::PANELS_SNIPPETS_SEARCH),
         &view.query,
         enabled,
         |q| msg(SnippetsMsg::QueryChanged(q)),
+        None,
     )
 }
 

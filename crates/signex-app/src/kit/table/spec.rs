@@ -38,6 +38,13 @@ pub enum RowFace {
     /// The kit row: the `selected` fill and `selected_ink` when selected, a
     /// hover overlay under the pointer (and while pressed), the small corner.
     Kit,
+    /// The kit row's look with corners of `radius`: the `selected` fill and
+    /// `selected_ink` when selected, a hover overlay under the pointer (and
+    /// while pressed).
+    Overlay {
+        /// Corner radius of the fill.
+        radius: f32,
+    },
     /// The `selected` fill when selected, the `hover` token while hovered
     /// (not while pressed), ink always the text token, corners of `radius`.
     Plain {
@@ -113,6 +120,11 @@ pub struct HeaderStyle {
     /// the cells: the row inset, the row padding and the edge of an
     /// [`RowFace::Edge`] face.
     pub inset: Option<Padding>,
+    /// Space between two headings; the table's `column_gap` when `None`.
+    pub column_gap: Option<f32>,
+    /// Lets a heading wrap onto more lines in a narrow column; it stays on
+    /// one line when false.
+    pub wrap: bool,
 }
 
 impl HeaderStyle {
@@ -130,6 +142,8 @@ impl HeaderStyle {
             rule: true,
             lead: 0.0,
             inset: None,
+            column_gap: None,
+            wrap: false,
         }
     }
 }

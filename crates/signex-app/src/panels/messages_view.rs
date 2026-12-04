@@ -267,14 +267,16 @@ fn filter_field<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     // gaps and the chrome field height, not the kit's 14 / 8 / 6 / 26.
     let look = crate::kit::SearchLook {
         icon: TS.body,
-        pad_x: SP.m,
+        pad_left: SP.m,
+        pad_right: SP.m,
         gap: SP.s,
         height: crate::styles::ChromeMetrics::DEFAULT.field,
         width: Length::FillPortion(2).max(TS.body * FILTER_FIELD_EM),
+        ..crate::kit::SearchLook::KIT
     };
     crate::kit::search_field_in(
         &ctx.tokens,
-        look,
+        &look,
         t!(ctx.i18n, ids::PANELS_MESSAGES_FILTER_HINT),
         &ctx.validation.messages.query,
         true,
@@ -626,6 +628,7 @@ pub fn view_messages<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
         medium: false,
         padding: crate::kit::inset::xy(SP.m, SP.xs),
         height: None,
+        wrap: true,
         ..HeaderStyle::kit(tokens)
     };
     let spec = TableSpec::default()

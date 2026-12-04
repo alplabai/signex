@@ -3,7 +3,7 @@
 //! icon and the input.
 
 use iced::widget::{container, row, svg};
-use iced::{Alignment, Background, Border, Color, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Theme, Widget as _};
 use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::{Label, text_input};
 
@@ -37,7 +37,7 @@ pub fn search_field_enabled<'a, M: Clone + 'a>(
 ) -> Element<'a, M> {
     search_field_in(
         tokens,
-        SearchLook::KIT,
+        &SearchLook::KIT,
         placeholder,
         value,
         enabled,
@@ -46,38 +46,47 @@ pub fn search_field_enabled<'a, M: Clone + 'a>(
     )
 }
 
-/// The size of a search field: the icon, the side padding, the gap after the
-/// icon, the height and the width.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// The measures and glyph of a search field. A panel that keeps another look
+/// starts from [`SearchLook::KIT`] and sets what differs.
+#[derive(Debug, Clone)]
 pub struct SearchLook {
-    /// Side of the search icon.
+    /// Side of the glyph's box.
     pub icon: f32,
-    /// Padding left and right of the icon and input.
-    pub pad_x: f32,
-    /// Room between the icon and the input.
+    /// Padding at the frame's left.
+    pub pad_left: f32,
+    /// Padding at the frame's right.
+    pub pad_right: f32,
+    /// Room between the glyph and the input.
     pub gap: f32,
+    /// Padding at the input's left and right.
+    pub input_pad_x: f32,
     /// Height of the field.
     pub height: f32,
     /// Width of the field.
     pub width: Length,
+    /// The glyph in front of the input; the search icon when `None`.
+    pub glyph: Option<svg::Handle>,
 }
 
 impl SearchLook {
     /// The mockup field: 14 px icon, 8 px padding, 6 px gap, 26 px high, as
-    /// wide as the room it has.
+    /// wide as the room it has, the search icon, an input with no padding.
     pub const KIT: Self = Self {
         icon: SEARCH_ICON,
-        pad_x: FIELD_PAD_X,
+        pad_left: FIELD_PAD_X,
+        pad_right: FIELD_PAD_X,
         gap: FIELD_GAP,
+        input_pad_x: 0.0,
         height: FIELD_HEIGHT,
         width: Length::Fill,
+        glyph: None,
     };
 }
 
-/// [`search_field_enabled`] at the size of `look`.
+/// [`search_field_enabled`] in `look`.
 pub fn search_field_in<'a, M: Clone + 'a>(
     tokens: &ThemeTokens,
-    look: SearchLook,
+    look: &SearchLook,
     placeholder: impl Into<Label<'a>>,
     value: impl iced::advanced::text::IntoFragment<'a>,
     enabled: bool,
@@ -92,7 +101,7 @@ pub fn search_field_in<'a, M: Clone + 'a>(
     let input = text_input(placeholder, value)
         .on_input_maybe(enabled.then_some(on_input))
         .on_submit_maybe(on_submit.filter(|_| enabled))
-        .padding(0)
+        .padding(super::inset::horizontal(look.input_pad_x))
         .size(TS.body)
         .width(Length::Fill)
         .style(move |_: &Theme, _| iced::widget::text_input::Style {
@@ -102,7 +111,11 @@ pub fn search_field_in<'a, M: Clone + 'a>(
             value: ink,
             selection,
         });
-    let icon = svg(crate::icons::icon_chrome_search(ThemeId::GraphiteDark))
+    let glyph = look
+        .glyph
+        .clone()
+        .unwrap_or_else(|| crate::icons::icon_chrome_search(ThemeId::GraphiteDark));
+    let icon = svg(glyph)
         .width(look.icon)
         .height(look.icon)
         .style(move |_: &Theme, _| svg::Style {
@@ -114,7 +127,11 @@ pub fn search_field_in<'a, M: Clone + 'a>(
             .spacing(look.gap)
             .align_y(Alignment::Center),
     )
-    .padding([0.0, look.pad_x])
+    .padding(Padding {
+        left: look.pad_left,
+        right: look.pad_right,
+        ..Padding::ZERO
+    })
     .width(look.width)
     .center_y(Length::Fixed(look.height))
     .style(field(tokens, false))
@@ -155,21 +172,75 @@ mod tests {
     fn a_look_sets_the_size_of_the_field() {
         let look = SearchLook {
             icon: 20.0,
-            pad_x: 12.0,
+            pad_left: 12.0,
+            pad_right: 12.0,
             gap: 10.0,
             height: 32.0,
             width: Length::Fixed(150.0),
+            ..SearchLook::KIT
         };
         for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
             let t = theme_tokens(id);
             let field =
-                || search_field_in(&t, look, UserText::new("Search"), "", true, |_| (), None);
+                || search_field_in(&t, &look, UserText::new("Search"), "", true, |_| (), None);
             let size = crate::layout_probe::root_size(field(), WINDOW);
             assert!((size.height - 32.0).abs() < 0.5, "{id:?} {size:?}");
             assert!((size.width - 150.0).abs() < 0.5, "{id:?} {size:?}");
             let inputs = lay_out_inputs(field(), WINDOW);
             assert!(inputs[0].bounds.x >= 12.0 + 20.0 + 10.0 - 0.5, "{id:?}");
         }
+    }
+
+    fn custom_look() -> SearchLook {
+        SearchLook {
+            icon: 12.0,
+            pad_left: 10.0,
+            pad_right: 0.0,
+            gap: 0.0,
+            input_pad_x: 4.0,
+            height: 30.0,
+            glyph: Some(crate::icons::static_glyph(
+                br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4"/></svg>"#,
+            )),
+            ..SearchLook::KIT
+        }
+    }
+
+    fn custom_field<'a>(t: &ThemeTokens, enabled: bool) -> Element<'a, ()> {
+        search_field_in(
+            t,
+            &custom_look(),
+            UserText::new("Find"),
+            "",
+            enabled,
+            |_| (),
+            None,
+        )
+    }
+
+    /// A look with its own glyph, uneven side padding and input padding is as
+    /// high as the look says, and its input starts after the left padding,
+    /// the glyph and the input's own padding.
+    #[test]
+    fn the_field_takes_the_looks_measures() {
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let t = theme_tokens(id);
+            let size = crate::layout_probe::root_size(custom_field(&t, true), WINDOW);
+            assert!((size.height - 30.0).abs() < 0.5, "{id:?} {size:?}");
+            let inputs = lay_out_inputs(custom_field(&t, true), WINDOW);
+            let lead = 10.0 + 12.0 + 4.0;
+            assert!(inputs[0].bounds.x >= lead - 0.5, "{id:?} {:?}", inputs[0]);
+            assert!(inputs[0].bounds.x < lead + 4.0, "{id:?} {:?}", inputs[0]);
+        }
+    }
+
+    /// A disabled field with a custom look lays out as the enabled one does.
+    #[test]
+    fn a_disabled_custom_field_keeps_the_layout() {
+        let t = theme_tokens(ThemeId::GraphiteDark);
+        let off = crate::layout_probe::root_size(custom_field(&t, false), WINDOW);
+        let on = crate::layout_probe::root_size(custom_field(&t, true), WINDOW);
+        assert_eq!(off, on);
     }
 
     /// A disabled field lays out as the enabled one does.

@@ -45,6 +45,34 @@ fn the_kit_face_is_the_kit_row() {
     }
 }
 
+/// The overlay face is the kit face with the corner it is given; the kit
+/// face is the overlay face at the small corner.
+#[test]
+fn the_overlay_face_is_the_kit_face_with_its_own_corner() {
+    for id in THEMES {
+        let t = theme_tokens(id);
+        let square = RowFace::Overlay { radius: 0.0 };
+        let hover = overlay(&t, Overlay::Hover);
+        for selected in [false, true] {
+            for s in STATUSES {
+                let kit = style(&t, RowFace::Kit, selected, s);
+                let small = RowFace::Overlay {
+                    radius: Radii::GRAPHITE.small,
+                };
+                assert_eq!(kit, style(&t, small, selected, s), "{id:?} {s:?}");
+                let sq = style(&t, square, selected, s);
+                assert_eq!(sq.border.radius, 0.0_f32.into(), "{id:?} {s:?}");
+                assert_eq!(sq.background, kit.background, "{id:?} {s:?}");
+                assert_eq!(sq.text_color, kit.text_color, "{id:?} {s:?}");
+            }
+        }
+        let pressed = style(&t, square, false, button::Status::Pressed);
+        assert_eq!(pressed.background, bg(hover), "{id:?}");
+        let on = style(&t, square, true, button::Status::Active);
+        assert_eq!(on.text_color, resolve(&t).selected_ink, "{id:?}");
+    }
+}
+
 /// The plain face: `selected` fill with the text ink, the `hover` token
 /// only while hovered, the corner it is given.
 #[test]

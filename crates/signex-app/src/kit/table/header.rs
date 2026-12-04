@@ -39,7 +39,7 @@ pub(super) fn header<'a, M: 'a>(
     let inset = style.inset.unwrap_or_else(|| lined_up_inset(spec));
     let mut line = Row::<Element<'a, M>>::new()
         .width(Length::Fill)
-        .spacing(spec.column_gap);
+        .spacing(style.column_gap.unwrap_or(spec.column_gap));
     if inset != Padding::ZERO {
         line = line.padding(inset);
     }
@@ -85,7 +85,11 @@ fn heading<'a, M: 'a>(style: &HeaderStyle, column: &TableColumn<'a>, lead: f32) 
     let mut words = text(label)
         .size(style.text_size)
         .color(style.ink)
-        .wrapping(Wrapping::None);
+        .wrapping(if style.wrap {
+            Wrapping::default()
+        } else {
+            Wrapping::None
+        });
     if style.medium {
         words = words.font(Font {
             weight: Weight::Medium,

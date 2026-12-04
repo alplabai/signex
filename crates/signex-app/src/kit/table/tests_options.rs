@@ -342,3 +342,53 @@ fn a_note_can_replace_the_empty_state() {
     assert!(find(&laid, "No match").bounds.y > find(&laid, "NAME").bounds.y);
     assert!(laid.iter().all(|l| l.text != "Nothing here"));
 }
+
+/// A header's `column_gap` overrides the table's for the heading row only;
+/// `None` uses the table's.
+#[test]
+fn a_header_can_set_its_own_column_gap() {
+    let t = theme_tokens(ThemeId::GraphiteLight);
+    let head = |gap| HeaderStyle {
+        band: None,
+        upper: false,
+        padding: Padding::ZERO,
+        height: None,
+        inset: Some(Padding::ZERO),
+        column_gap: gap,
+        ..HeaderStyle::kit(&t)
+    };
+    let at = |gap| {
+        let spec = TableSpec::default()
+            .column_gap(10.0)
+            .header(TableHeader::Styled(head(gap)));
+        let rows = vec![TableRow::text(vec![u("a"), u("b")])];
+        let laid = lay_out_texts(table_with(&t, &spec, &two(), rows, none()), WINDOW);
+        find(&laid, "B col").bounds.x
+    };
+    assert!((at(None) - 110.0).abs() < 0.5);
+    assert!((at(Some(0.0)) - 100.0).abs() < 0.5);
+}
+
+/// Heading text stays on one line unless the header asks to wrap.
+#[test]
+fn a_header_wraps_only_when_asked() {
+    let t = theme_tokens(ThemeId::GraphiteLight);
+    let columns = || vec![TableColumn::new(u("Long heading words"), Length::Fixed(50.0))];
+    let band_height = |wrap| {
+        let head = HeaderStyle {
+            band: None,
+            upper: false,
+            padding: Padding::ZERO,
+            height: None,
+            wrap,
+            ..HeaderStyle::kit(&t)
+        };
+        let spec = TableSpec::default().header(TableHeader::Styled(head));
+        let laid = lay_out_containers(
+            table_with(&t, &spec, &columns(), Vec::<TableRow<u8>>::new(), none()),
+            WINDOW,
+        );
+        boxes(&laid, HEADER_BAND_ID)[0].height
+    };
+    assert!(band_height(true) > band_height(false) + 4.0);
+}

@@ -81,6 +81,8 @@ pub(super) fn table_spec(ctx: &PanelContext) -> TableSpec {
         rule: true,
         lead: 0.0,
         inset: None,
+        column_gap: Some(0.0),
+        wrap: false,
     };
     TableSpec::default()
         .row_height(ROW_H)

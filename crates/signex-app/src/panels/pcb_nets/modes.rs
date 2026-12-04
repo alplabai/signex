@@ -113,7 +113,7 @@ fn pairs_spec() -> TableSpec {
     TableSpec::default()
         .show_header(false)
         .content_height()
-        .face(RowFace::Plain { radius: 0.0 })
+        .face(RowFace::Overlay { radius: 0.0 })
         .row_padding(Padding::new(SP.s))
         .trailing_rule(true)
 }
