@@ -9,7 +9,7 @@
 use std::collections::BTreeSet;
 
 use iced::widget::{Column, Space, column, container, row};
-use iced::{Alignment, Background, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{I18n, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{text, text_input};
@@ -269,10 +269,7 @@ fn band<'a>(content: Element<'a, PanelMsg>, fill: Option<iced::Color>) -> Elemen
     container(content)
         .padding([SP.s, SP.l])
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: fill.map(Background::Color),
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::fill(fill))
         .boxed()
 }
 
@@ -282,10 +279,7 @@ fn rule<'a>(form: &Form<'_>) -> Element<'a, PanelMsg> {
     container(Space::new())
         .height(HAIRLINE)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(line)),
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::fill(Some(line)))
         .boxed()
 }
 

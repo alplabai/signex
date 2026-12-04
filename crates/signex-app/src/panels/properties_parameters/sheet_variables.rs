@@ -61,10 +61,7 @@ fn icon_button<'a>(
     let glyph = svg(handle)
         .width(TS.body)
         .height(TS.body)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..svg::Style::default()
-        });
+        .style(crate::kit::note_face::glyph_ink(ink));
     signex_widgets::button(glyph)
         .padding(SP.xs)
         .style(crate::panels::form_look::ghost_button)
@@ -150,7 +147,10 @@ pub(super) fn sheet_variable_rows<'a>(
         rows.push(ParameterRow {
             name: signex_i18n::UserText::new(name.clone()).into(),
             value: container(cell)
-                .padding([2.0, SP.xs])
+                .padding(crate::kit::inset::xy(
+                    SP.xs,
+                    crate::kit::metrics::PROPERTY_ROW_PAD_Y,
+                ))
                 .width(Length::Fill)
                 .boxed(),
         });
@@ -179,10 +179,7 @@ pub(super) fn add_sheet_variable_row<'a>(ctx: &'a PanelContext) -> Element<'a, P
     let glyph = svg(crate::icons::icon_plus(ctx.theme_id))
         .width(TS.body)
         .height(TS.body)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..svg::Style::default()
-        });
+        .style(crate::kit::note_face::glyph_ink(ink));
     let add = signex_widgets::button(
         row![
             glyph,

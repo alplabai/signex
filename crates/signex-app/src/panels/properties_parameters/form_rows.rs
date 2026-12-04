@@ -41,10 +41,7 @@ pub fn thin_sep<'a, M: 'a>(border_c: Color) -> Element<'a, M> {
     container(Space::new())
         .height(1.0)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(border_c)),
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::fill(Some(border_c)))
         .boxed()
 }
 
@@ -104,7 +101,7 @@ fn value_row<'a, M: 'a>(
         .width(Length::Fill)
         .clip(true),
     )
-    .padding([3, 6])
+    .padding(crate::kit::inset::value_box())
     .width(Length::Fill)
     .style(form_look::read_only_value)
     .boxed();
@@ -161,7 +158,7 @@ where
         iced::widget::pick_list(Some(selected), options, |t: &T| t.to_string())
             .graphite()
             .on_select(on_change)
-            .padding([SP.xs, 6.0])
+            .padding(crate::kit::inset::value_tip())
             .width(Length::Fill)
             .boxed(),
         iced::Alignment::Center,
@@ -188,7 +185,7 @@ where
         })
         .graphite()
         .on_select(move |c: crate::choice::Choice<T>| on_change(c.value))
-        .padding([SP.xs, 6.0])
+        .padding(crate::kit::inset::value_tip())
         .width(Length::Fill)
         .boxed(),
         iced::Alignment::Center,
@@ -241,7 +238,9 @@ pub fn form_check_row_shortcut<'a>(
         .spacing(SP.s)
         .align_y(iced::Alignment::Center),
     )
-    .padding(crate::kit::inset::vertical(2.0))
+    .padding(crate::kit::inset::vertical(
+        crate::kit::metrics::PROPERTY_ROW_PAD_Y,
+    ))
     .width(Length::Fill)
     .clip(true)
     .boxed()
@@ -316,10 +315,7 @@ pub fn form_label<'a, M: 'a>(label: signex_i18n::Localized) -> Element<'a, M> {
     container(
         text(label)
             .size(TS.caption)
-            .style(move |theme: &Theme| iced::widget::text::Style {
-                color: Some(form_look::FormLook::of(theme).ink3),
-                ..Default::default()
-            }),
+            .style(crate::kit::swatch::muted_text),
     )
     .padding(iced::Padding {
         top: 14.0,

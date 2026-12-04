@@ -103,7 +103,7 @@ pub(crate) fn location_texts(pp: &PrePlacementData, ctx: &PanelContext) -> ([Str
 pub(super) fn view<'a>(pp: &PrePlacementData, ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     let i18n: &'a I18n = &ctx.i18n;
     let look = Look::of(&ctx.tokens);
-    let mut col: Column<Element<'a, PanelMsg>> = Column::new().spacing(0).width(Length::Fill);
+    let mut col: Column<Element<'a, PanelMsg>> = Column::new().width(Length::Fill);
     col = col.push(rows::header(look, &ctx.tokens, i18n, &pp.tool_name));
     if let Some(drawing) = illustration_of(pp, ctx) {
         col = col.push(drawing_box(ctx, drawing, pp.kind == PrePlacementKind::Wire));
@@ -203,7 +203,7 @@ fn location<'a>(
         ids::PANELS_PLACED_LOCATION,
         &ctx.collapsed_sections,
         move || {
-            let mut c = Column::new().spacing(0).width(Length::Fill);
+            let mut c = Column::new().width(Length::Fill);
             if is_wire {
                 c = c
                     .push(rows::field(
@@ -270,7 +270,7 @@ fn properties<'a>(
                 ids::PANELS_PLACED_PROPERTIES,
                 &ctx.collapsed_sections,
                 move || {
-                    let mut c = Column::new().spacing(0).width(Length::Fill);
+                    let mut c = Column::new().width(Length::Fill);
                     c = c.push(rows::field(
                         look,
                         t!(i18n, label),
@@ -326,7 +326,7 @@ fn properties<'a>(
                 ids::PANELS_PLACED_PROPERTIES,
                 &ctx.collapsed_sections,
                 move || {
-                    let mut c = Column::new().spacing(0).width(Length::Fill);
+                    let mut c = Column::new().width(Length::Fill);
                     c = c.push(super::form_edit_row_f64(
                         t!(i18n, ids::PROPERTIES_WIDTH_MM),
                         width,
@@ -356,7 +356,6 @@ fn properties<'a>(
                 &ctx.collapsed_sections,
                 move || {
                     Column::new()
-                        .spacing(0)
                         .width(Length::Fill)
                         .push(rows::field(
                             look,

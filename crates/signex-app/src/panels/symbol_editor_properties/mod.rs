@@ -56,7 +56,6 @@ pub(super) fn view_symbol_editor_properties<'a>(
     };
     // The pane scroller wraps this (`panel_body`).
     Column::with_children(body)
-        .spacing(0)
         .width(Length::Fill)
         .boxed()
 }

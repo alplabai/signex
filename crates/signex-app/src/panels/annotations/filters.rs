@@ -3,7 +3,7 @@
 //! annotation at their right end.
 
 use iced::widget::{Column, Row, container, pick_list, row, svg};
-use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Length, Padding, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_widgets::chips::{ChipMetrics, count_text, icon_box_chip};
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
@@ -52,10 +52,7 @@ pub(super) fn glyph<'a>(bytes: &'static [u8], size: f32, ink: Color) -> Element<
     svg(crate::icons::static_glyph(bytes))
         .width(size)
         .height(size)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..svg::Style::default()
-        })
+        .style(crate::kit::note_face::glyph_ink(ink))
         .boxed()
 }
 
@@ -66,7 +63,7 @@ fn search<'a>(ctx: &'a PanelContext, view: &'a AnnotationsView) -> Element<'a, P
     let input = text_input(t!(ctx.i18n, ids::ANNOTATIONS_SEARCH), &view.query)
         .on_input(|q| msg(AnnotationsMsg::QueryChanged(q)))
         .size(TS.body)
-        .padding([0.0, PAD_TIGHT])
+        .padding(crate::kit::inset::horizontal(PAD_TIGHT))
         .style(bare_input(tokens))
         .width(Length::Fill);
     container(
@@ -89,13 +86,7 @@ fn bare_input(
 ) -> impl Fn(&Theme, text_input::Status) -> text_input::Style + 'static {
     let r = resolve(tokens);
     let (ink, accent) = (ti(tokens.text), ti(tokens.accent));
-    move |_, _| text_input::Style {
-        background: Background::Color(Color::TRANSPARENT),
-        border: Border::default(),
-        placeholder: r.ink4,
-        value: ink,
-        selection: Color { a: 0.4, ..accent },
-    }
+    crate::kit::note_face::frameless_input(r.ink4, ink, accent)
 }
 
 /// One chip per kind, each with its kind icon and count; a chip that is
@@ -197,7 +188,7 @@ fn new_annotation<'a>(ctx: &'a PanelContext, notebook: NotebookReach) -> Element
     let face = button(container(glyph(PLUS, GLYPH, ink)).center(Length::Fill))
         .width(METRICS.row)
         .height(METRICS.row)
-        .padding(0)
+        .padding(Padding::ZERO)
         .on_press_maybe(press)
         .style(crate::styles::menu_item(tokens));
     crate::panels::graphite::hint_tooltip(
@@ -261,7 +252,7 @@ fn picked<'a>(
         value = value.font(rows::mono());
     }
     let x = button(glyph(CLEAR, GLYPH, ink3))
-        .padding(0)
+        .padding(Padding::ZERO)
         .on_press(msg(clear))
         .style(crate::styles::menu_item(tokens));
     let x = crate::panels::graphite::hint_tooltip(
@@ -271,7 +262,7 @@ fn picked<'a>(
         iced::widget::tooltip::Position::Bottom,
     );
     container(row![value, x].align_y(Alignment::Center).spacing(PAD_TIGHT))
-        .padding([0.0, FIELD_PAD])
+        .padding(crate::kit::inset::horizontal(FIELD_PAD))
         .center_y(METRICS.row)
         .width(Length::Fill)
         .style(crate::styles::field(tokens, true))

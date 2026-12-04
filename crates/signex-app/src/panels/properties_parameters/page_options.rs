@@ -187,7 +187,7 @@ pub(super) fn page_options_section<'a>(ctx: &'a PanelContext) -> Column<Element<
         origin: ctx.page_origin,
         is_custom,
     };
-    let mut c: Column<Element<'a, PanelMsg>> = Column::new().spacing(0).width(Length::Fill);
+    let mut c: Column<Element<'a, PanelMsg>> = Column::new().width(Length::Fill);
     c = c.push(illustration_view(
         sheet_illustration(&facts, i18n),
         hover,
@@ -227,7 +227,7 @@ pub(super) fn page_options_section<'a>(ctx: &'a PanelContext) -> Column<Element<
                         .size(TS.caption)
                         .color(muted),
                 )
-                .padding([0.0, SP.m])
+                .padding(crate::kit::inset::horizontal(SP.m))
                 .boxed(),
             );
         }
