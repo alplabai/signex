@@ -107,16 +107,22 @@ an outline module under one (`#[cfg(test)] mod x;`, with its `#[path]`), and
 every module declared in such a file. Code behind the `test-support`,
 `test-identity` and `__internal_tests` features counts as test code too:
 only dev-dependencies enable those features, so it never ships. Comments
-never count. The `crates/signex-io-*` crates are out of the census (ADR-0006
-puts core-scope IO there): their direct IO, their fns and their calls are
-not counted, so moving a site into one lowers a total. What keeps adapter
+never count. The adapter crates are out of the census (ADR-0006 puts
+core-scope IO there): their direct IO, their fns and their calls are not
+counted, so moving a site into one lowers a total. An adapter crate is one
+that `dylint.toml` declares by its crate name under `[signex_arch.roles]
+adapter` (*decided 2026-12-04*, Hakan: guard policy never comes from a name
+pattern). The list holds exact crate names; a pattern entry (`signex_io_*`)
+fails the census and the lint, and a crate that is not declared is counted
+whatever it is called, so a crate named `signex-io-x` cannot leave the
+census by its name alone. No adapter crate exists yet. What keeps adapter
 IO from being called around a port are the adapter checks instead (ADR-0006,
 "Where the adapters live": only configurators name an adapter crate; GUI and
 CLI adapter code never do). `scripts/io-census/adapter-users.txt` lists the
 configurator files; it is empty today, and the desktop and CLI `main.rs`
 (H6) join it at 5a.
 
-- A crate whose `Cargo.toml` depends on a `signex-io-*` crate, as a normal or
+- A crate whose `Cargo.toml` depends on an adapter crate, as a normal or
   build dependency (`[dependencies]`, `[build-dependencies]` or a
   `[target.*.]` form; dev-dependencies are free), fails unless one of its
   files is listed. The edge is found by the dependency's resolved path (a
@@ -125,16 +131,18 @@ configurator files; it is empty today, and the desktop and CLI `main.rs`
   rename at either level does not hide it. Listing any one file of a crate
   allows that crate's dependency edge; naming the adapter stays confined to
   the listed files (next point).
-- An adapter dependency keeps its package name as its key (no rename), and a
-  `crates/signex-io-*` folder's `[package] name` is the folder name.
-- A `signex_io_<x>` crate name (a path, `use`, `extern crate`, `use .. as`)
-  in production code of `crates/*/src/**/*.rs` outside the `signex-io-*`
+- An adapter dependency keeps its package name as its key (no rename). The
+  adapter is found by its package's crate name (`-` read as `_`, as cargo
+  does), whatever its folder is called.
+- A declared adapter's crate name (a path, `use`, `extern crate`, `use ..
+  as`) in production code of `crates/*/src/**/*.rs` outside the adapter
   crates may appear only in a listed file. It is read as syntax by an
   ast-grep rule, so comments and strings never count, and test modules and
   test items are left out as in the census (a test may use an adapter
   through a dev-dependency). A `::`-rooted path (`::signex_io_<x>::..`)
-  and a raw identifier (`r#signex_io_<x>`) count too. Any identifier named `signex_io_*` counts, so a local binding
-  such as `let signex_io_count` fails the check; rename it.
+  and a raw identifier (`r#signex_io_<x>`) count too. Any identifier
+  spelled exactly as a declared adapter crate counts, so a local binding of
+  that name fails the check; rename it.
 - A private alias in a listed file (`use signex_io_native::{self as io};`) is
   reachable from the file's child modules as `super::io::..`, which the name
   check cannot see; so a listed file declares no modules (`mod cmd;`). In a
@@ -144,11 +152,12 @@ configurator files; it is empty today, and the desktop and CLI `main.rs`
 - No file re-exports an adapter crate (`pub use signex_io_<x> ..`), listed
   files included: a re-export would hand the adapter to files that are not
   listed, under a name the check above cannot see.
-- A `signex-io-*` crate may depend on another one without a listing (an
-  adapter on a shared building block, ADR-0006). The accepted limit: the
-  census cannot tell an adapter from a building block, so an adapter-to-adapter
-  edge passes too; review catches it, and with `--no-growth` every new
-  `crates/signex-io-*` folder is printed as a notice (CODEOWNERS owns them).
+- An adapter crate may depend on another one without a listing (an adapter
+  on a shared building block, ADR-0006). The accepted limit: the census
+  cannot tell an adapter from a building block, so an adapter-to-adapter
+  edge passes too; review catches it, and with `--no-growth` every adapter
+  crate new against the base is printed as a notice (CODEOWNERS owns
+  `dylint.toml` and `crates/signex-io-*/`).
 
 An edge says nothing about which fns are called, so a wrapper or trait
 method cannot get around it. The paths in

@@ -23,6 +23,9 @@ tree() {
   printf '%s\n' '# what: keymap files' '# evidence: fixture' '# principle: shell-own' "$APP/keymap" \
     > "$t/scripts/io-census/shell-own.txt"
   : > "$t/scripts/io-census-baseline.txt"
+  # The adapter crates the cases use, declared by name (dylint.toml is the
+  # one list; no crate is an adapter by its name alone).
+  printf '%s\n' '[signex_arch.roles]' 'adapter = ["signex_io_fs", "signex_io_common"]' > "$t/dylint.toml"
   printf '%s\n' "$t"
 }
 
@@ -69,7 +72,10 @@ gate() {
   if [[ -n "$ref" ]] && git -C "$t" rev-parse -q --verify "$ref^{commit}" >/dev/null 2>&1; then
     rm -rf "$t/.census-base-tree"
     mkdir "$t/.census-base-tree"
-    git -C "$t" archive "$ref" -- crates scripts | tar -x -C "$t/.census-base-tree"
+    # The paths the census unpacks for its base run (unpack_base).
+    local paths=(crates scripts) p
+    for p in dylint.toml; do git -C "$t" cat-file -e "$ref:$p" 2>/dev/null && paths+=("$p"); done
+    git -C "$t" archive "$ref" -- "${paths[@]}" | tar -x -C "$t/.census-base-tree"
     facts_of "$t/.census-base-tree" "$t/.census-base-calls" "$t/.census-base-facts.jsonl"
   fi
   (cd "$t" && IO_CENSUS_ROOT="$t" IO_CENSUS_FACTS="$t/.census-facts.jsonl" \
@@ -552,7 +558,7 @@ fs = { package = "signex-io-fs", path = "../signex-io-fs" }'; do
   said "adapter_dependency_$n" 'demo -> signex-io-fs'
 done
 # Edges found by resolved path: a root [workspace.dependencies] rename, and an
-# adapter folder whose package has another name (which fails on its own too).
+# adapter declared by its package's crate name (`fsio`) in another folder.
 t="$(tree adapter_workspace_rename)"
 put "$t" "$LIB" 'fn f() { fs::go(); }'
 put "$t" crates/signex-io-fs/src/lib.rs "$ADAPTER_FS"
@@ -569,9 +575,30 @@ put "$t" crates/signex-io-fs/Cargo.toml '[package]
 name = "fsio"'
 put "$t" crates/demo/Cargo.toml '[dependencies]
 fsio = { path = "../signex-io-fs" }'
+printf '%s\n' '[signex_arch.roles]' 'adapter = ["fsio"]' > "$t/dylint.toml"
 expect adapter_package_renamed 1 "$t"
 said adapter_package_renamed 'demo -> signex-io-fs'
-said adapter_package_renamed 'crates/signex-io-fs: [package] name is fsio'
+# Only the declared list makes an adapter: a crate named like one but not
+# declared is counted (its IO, its callers) and others may depend on it; a
+# pattern entry in the list fails.
+t="$(tree undeclared_io_named_crate_counted)"
+put "$t" crates/signex-io-x/src/lib.rs 'pub fn read() { std::fs::read("a"); }'
+put "$t" crates/demo/Cargo.toml '[dependencies]
+signex-io-x = { path = "../signex-io-x" }'
+put "$t" "$LIB" 'fn f() { signex_io_x::read(); }'
+calls "$t" "$LIB 1 1 10 crates/signex-io-x/src/lib.rs 1 read"
+expect undeclared_io_named_crate_counted 1 "$t"
+said undeclared_io_named_crate_counted 'signex-io-x file (listed 0, found 1)'
+said undeclared_io_named_crate_counted 'demo helper (listed 0, found 1)'
+printf '%s\n' 'signex-io-x file 1' 'demo helper 1' > "$t/scripts/io-census-baseline.txt"
+expect undeclared_io_named_crate_baselined 0 "$t"
+printf '%s\n' '[signex_arch.roles]' 'adapter = ["signex_io_x"]' > "$t/dylint.toml"
+expect declared_adapter_exempt 1 "$t"
+said declared_adapter_exempt 'demo -> signex-io-x'
+said declared_adapter_exempt 'no IO left for these totals'
+printf '%s\n' '[signex_arch.roles]' 'adapter = ["signex_io_*"]' > "$t/dylint.toml"
+expect adapter_pattern_rejected 1 "$t"
+said adapter_pattern_rejected 'declares an adapter by a pattern'
 # A listed configurator file passes; another file of its crate that names
 # the adapter fails, and so does a renamed adapter dependency.
 t="$(tree adapter_user_listed)"
@@ -659,7 +686,7 @@ put "$t" crates/signex-io-fs/src/lib.rs 'pub struct FsStore;
 impl FsStore { pub fn new() -> FsStore { FsStore } fn raw(&self) { std::fs::read("a"); } }'
 expect adapter_common_names 0 "$t" --no-growth HEAD
 # A new adapter crate against the base is shown for review.
-said adapter_common_names 'notice — new signex-io-* crates against HEAD'
+said adapter_common_names 'notice — adapter crates new against HEAD'
 said adapter_common_names '    crates/signex-io-fs'
 # A site moved into the adapter crate with no new direct caller passes.
 t="$(repo no_growth_moved_to_io_crate)"

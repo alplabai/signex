@@ -4,11 +4,18 @@
 # slice changes this file, never the lint code.
 # docs/architecture/io-census.md, "The type-resolved callers".
 
-# Roles of crates and modules (a module path, or a crate name; a trailing `*`
-# matches a prefix). Each fact names the role of its site and of its callee.
-# No rule reads the roles yet; the architecture guard rules come with #3531.
+# Roles of crates and modules: each entry is an exact crate name or module
+# path (a module path covers the modules under it). Roles are declared, never
+# inferred from a name: a pattern (`*`) is refused. Each fact names the role
+# of its site and of its callee.
+# `adapter` is the one list of adapter crates (ADR-0006, `signex-io-*`): the
+# IO census leaves exactly these crates out and only lets the configurators
+# in scripts/io-census/adapter-users.txt name them. A crate joins it by its
+# crate name here, in a reviewed change; one that is not listed is counted,
+# whatever it is called. No adapter crate exists yet.
+# The other roles are read by no rule yet; the guard rules come with #3531.
 [signex_arch.roles]
-adapter = ["signex_io_*"]
+adapter = []
 app = ["signex_app", "signex_cli", "chrome_catalog"]
 view = ["signex_app::app::view"]
 

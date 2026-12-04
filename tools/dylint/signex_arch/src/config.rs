@@ -9,7 +9,8 @@ use serde::Deserialize;
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 struct Raw {
-    /// `role -> [crate or module path]`; a trailing `*` matches a prefix.
+    /// `role -> [crate name or module path]`, exact names; a module path
+    /// covers the modules under it.
     #[serde(default)]
     roles: BTreeMap<String, Vec<String>>,
     #[serde(default)]
@@ -33,7 +34,7 @@ pub struct Config(Arc<Inner>);
 pub struct Inner {
     pub names: HashSet<String>,
     pub paths: Vec<String>,
-    /// `(pattern, role)`, longest pattern first.
+    /// `(path, role)`, longest path first.
     roles: Vec<(String, String)>,
 }
 
@@ -67,12 +68,7 @@ impl Config {
                     .map(str::to_owned),
             );
         }
-        let mut roles: Vec<(String, String)> = raw
-            .roles
-            .into_iter()
-            .flat_map(|(role, pats)| pats.into_iter().map(move |p| (p, role.clone())))
-            .collect();
-        roles.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
+        let roles = roles_from(raw.roles).unwrap_or_else(|e| panic!("signex_arch: {e}"));
         Config(Arc::new(Inner {
             names,
             paths: raw.io_call_sites.paths,
@@ -91,24 +87,39 @@ impl Inner {
     }
 }
 
-fn matches(pattern: &str, path: &str) -> bool {
-    match pattern.strip_suffix('*') {
-        Some(prefix) => path.starts_with(prefix),
-        None => {
-            path == pattern
-                || path
-                    .strip_prefix(pattern)
-                    .is_some_and(|r| r.starts_with("::"))
+/// `(path, role)` pairs, longest path first. Every entry is an exact crate
+/// name or module path: a role is declared, never inferred from a name, so
+/// a pattern (`*`) is refused.
+fn roles_from(raw: BTreeMap<String, Vec<String>>) -> Result<Vec<(String, String)>, String> {
+    let mut roles = Vec::new();
+    for (role, paths) in raw {
+        for path in paths {
+            if path.contains('*') {
+                return Err(format!(
+                    "role `{role}` lists `{path}`: name each crate or module, patterns are not allowed"
+                ));
+            }
+            roles.push((path, role.clone()));
         }
     }
+    roles.sort_by(|a, b| b.0.len().cmp(&a.0.len()));
+    Ok(roles)
+}
+
+/// A module path is in a declared path: the path itself or a module under it.
+fn matches(declared: &str, path: &str) -> bool {
+    path == declared
+        || path
+            .strip_prefix(declared)
+            .is_some_and(|r| r.starts_with("::"))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::matches;
+    use super::{matches, roles_from};
 
     #[test]
-    fn module_patterns_match_at_segment_boundaries() {
+    fn module_paths_match_at_segment_boundaries() {
         assert!(matches("signex_app::app::view", "signex_app::app::view"));
         assert!(matches(
             "signex_app::app::view",
@@ -118,7 +129,19 @@ mod tests {
             "signex_app::app::view",
             "signex_app::app::viewport"
         ));
-        assert!(matches("signex_io_*", "signex_io_native::fs"));
-        assert!(!matches("signex_io_*", "signex_app"));
+        assert!(matches("signex_io_fs", "signex_io_fs::store"));
+        assert!(!matches("signex_io_fs", "signex_io_fs_extra"));
+    }
+
+    #[test]
+    fn a_pattern_entry_is_refused() {
+        let raw = [("adapter".to_owned(), vec!["signex_io_*".to_owned()])].into();
+        let err = roles_from(raw).unwrap_err();
+        assert!(err.contains("signex_io_*"), "{err}");
+        let ok = [("adapter".to_owned(), vec!["signex_io_fs".to_owned()])].into();
+        assert_eq!(
+            roles_from(ok).unwrap(),
+            vec![("signex_io_fs".to_owned(), "adapter".to_owned())]
+        );
     }
 }
