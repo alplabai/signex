@@ -7,9 +7,7 @@
 //! net's "routing" pill, and its footer. Both are pure functions of the
 //! panel context.
 
-use iced::widget::{
-    Column, Space, column, container, mouse_area, pick_list, row, scrollable, stack,
-};
+use iced::widget::{Column, Space, column, container, mouse_area, pick_list, row, stack};
 use iced::{Alignment, Element, Length, Padding, Widget as _};
 use signex_i18n::{I18n, MessageId, UserText, ids, t};
 use signex_types::coord::Unit;
@@ -81,13 +79,16 @@ pub fn tab_view(ctx: &PanelContext) -> Element<'_, PanelMsg> {
         body = body.push(topology::legend(ctx, facts));
     }
     let shell_style = DocTabShellStyle::from_tokens(&ctx.tokens, TS.body);
-    let shell = DocTabShell::new(scrollable(body).height(Length::Fill).boxed(), shell_style)
-        .toolbar(toolbar(ctx, facts))
-        .footer(
-            Footer::new(t!(ctx.i18n, ids::LENGTH_MATCHING_FOOTER))
-                .note(t!(ctx.i18n, ids::LENGTH_MATCHING_FOOTER_NOTE)),
-        )
-        .view();
+    let shell = DocTabShell::new(
+        crate::panels::panel_scrollable(body.boxed()).boxed(),
+        shell_style,
+    )
+    .toolbar(toolbar(ctx, facts))
+    .footer(
+        Footer::new(t!(ctx.i18n, ids::LENGTH_MATCHING_FOOTER))
+            .note(t!(ctx.i18n, ids::LENGTH_MATCHING_FOOTER_NOTE)),
+    )
+    .view();
     // The same widgets in every state: iced rebuilds a widget whose kind
     // changes, which would drop the scroll offset and focus when a drag
     // starts or the confirm opens.
@@ -145,10 +146,7 @@ pub fn panel_view(ctx: &PanelContext) -> Element<'_, PanelMsg> {
         let card = container(empty(ctx)).padding(SP.m).width(Length::Fill);
         return column![header, card].width(Length::Fill).boxed();
     }
-    let list = scrollable(panel_groups(ctx, facts))
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .style(form_look::scrollbar_style);
+    let list = crate::panels::panel_scrollable(panel_groups(ctx, facts));
     let filter = container(panel_filter(ctx, facts)).padding([SP.s, SP.m]);
     let footer = container(note(ctx, ids::LENGTH_MATCHING_PANEL_FOOTER))
         .padding([SP.xs, SP.m])

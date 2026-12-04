@@ -244,10 +244,7 @@ pub(super) fn illustration_view<'a>(
 ) -> Element<'a, PanelMsg> {
     let drawing = property_illustration(illustration, hover, tokens, TS.caption)
         .map(|m| msg(DocumentOptionsMsg::Illustration(m)));
-    container(drawing)
-        .padding([0.0, f32::from(PROPERTY_ROW_PAD_X)])
-        .width(Length::Fill)
-        .boxed()
+    container(drawing).width(Length::Fill).boxed()
 }
 
 /// A field row that reports its field to the illustrations on hover and is

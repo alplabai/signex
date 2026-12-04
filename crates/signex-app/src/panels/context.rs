@@ -227,6 +227,11 @@ pub struct PanelContext {
     /// The selected Net Parameters directive or Net Blanket, as its
     /// Properties read it (#1281, #1489).
     pub directive_panel: Option<Box<super::DirectivePanel>>,
+    /// The selected net's Net Parameters section (#3482): a power port, a
+    /// net label or a wire.
+    pub port_net_params: Option<Box<super::PortNetParams>>,
+    /// Net parameters kept for nets that are not on the sheet in view.
+    pub orphan_net_parameters: Vec<super::OrphanNetParameters>,
     /// Whether the border-colour picker overlay is open for the
     /// currently-selected child sheet.
     pub child_sheet_border_picker_open: bool,

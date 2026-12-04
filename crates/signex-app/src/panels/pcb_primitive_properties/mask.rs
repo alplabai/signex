@@ -259,7 +259,7 @@ pub(super) fn via_mask_section<'a>(
         f.from_hole_edge,
         ids::PCB_PRIM_FROM_HOLE_EDGE_TIP,
     ))
-    .padding([SP.xs, super::rows::PAD_X])
+    .padding(crate::kit::inset::vertical(SP.xs))
     .width(Length::Fill)
     .boxed();
     s.push(
@@ -283,9 +283,8 @@ pub(super) fn subhead<'a>(look: Look<'a>, id: MessageId) -> Element<'a, PanelMsg
     column![text(look.t(id)).size(TS.caption).color(faint)]
         .padding(iced::Padding {
             top: SP.s,
-            right: super::rows::PAD_X,
             bottom: SP.xs,
-            left: super::rows::PAD_X,
+            ..iced::Padding::ZERO
         })
         .width(Length::Fill)
         .boxed()

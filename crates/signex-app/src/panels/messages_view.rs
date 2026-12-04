@@ -28,8 +28,14 @@ const SP: Spacing = Spacing::DEFAULT;
 const GLYPH_ADVANCE_EM: f32 = 0.62;
 /// Width of the filter field, in em of the body size.
 const FILTER_FIELD_EM: f32 = 20.0;
+/// The least the filter field takes on the shared line, in em of the body.
+const FILTER_FIELD_MIN_EM: f32 = 10.0;
 /// Clock time cells are `HH:MM:SS`.
 const TIME_CHARS: usize = 8;
+/// How Document, Source and Message share the width Class and Time leave.
+const DOCUMENT_PORTION: u16 = 2;
+const SOURCE_PORTION: u16 = 2;
+const MESSAGE_PORTION: u16 = 4;
 
 /// A level chip: every visible message, or one level.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -287,7 +293,7 @@ fn filter_field<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
             .align_y(iced::Alignment::Center),
     )
     .padding([0.0, SP.m])
-    .width(Length::Fixed(TS.body * FILTER_FIELD_EM))
+    .width(Length::FillPortion(2).max(TS.body * FILTER_FIELD_EM))
     .center_y(field_height)
     .style(crate::styles::field(tokens, false))
     .boxed()
@@ -330,35 +336,71 @@ fn toolbar<'a>(ctx: &'a PanelContext, visible: &[&DiagnosticEntry]) -> Element<'
             .map(|d| MessagesChoice::Document(Some(d))),
     );
     let label = move |choice: &MessagesChoice| choice_label(i18n, choice);
-    let dropdown = |selected: MessagesChoice, options: Vec<MessagesChoice>| {
+    let dropdown = |selected: MessagesChoice, options: Vec<MessagesChoice>, width: Length| {
         pick_list(Some(selected), options, label)
             .graphite()
+            .width(width)
             .on_select(|choice: MessagesChoice| match choice {
                 MessagesChoice::Source(s) => messages_msg(MessagesPanelMsg::SourcePicked(s)),
                 MessagesChoice::Document(d) => messages_msg(MessagesPanelMsg::DocumentPicked(d)),
             })
             .boxed()
     };
-    let line = resolve(&ctx.tokens).line_strong;
-    let rule = container(Space::new())
-        .width(Length::Fixed(crate::styles::HAIRLINE))
-        .height(Length::Fixed(TS.body * crate::styles::LINE_HEIGHT))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(line)),
-            ..container::Style::default()
-        });
-    row![
+    // The filter, then the chips and the dropdowns, on one line while they
+    // fit at their natural widths (the filter takes what is left, between
+    // its least and its most); otherwise two rows: the chips, then the
+    // dropdowns and the filter sharing the width (`FitBar`, as the Command
+    // Log's bar). Measured at layout time, never a wrap.
+    let middle = row![
         level_chips(ctx, visible),
-        rule,
-        dropdown(MessagesChoice::Source(view.source), sources),
-        dropdown(MessagesChoice::Document(view.document.clone()), documents),
-        Space::new().width(Length::Fill).height(Length::Shrink),
-        filter_field(ctx),
+        dropdown(
+            MessagesChoice::Source(view.source),
+            sources.clone(),
+            Length::Shrink
+        ),
+        dropdown(
+            MessagesChoice::Document(view.document.clone()),
+            documents.clone(),
+            Length::Shrink
+        ),
     ]
     .spacing(SP.s)
-    .padding([SP.s, SP.m])
-    .align_y(iced::Alignment::Center)
-    .boxed()
+    .align_y(iced::Alignment::Center);
+    let stacked = column![
+        level_chips(ctx, visible),
+        row![
+            dropdown(
+                MessagesChoice::Source(view.source),
+                sources,
+                Length::FillPortion(1)
+            ),
+            dropdown(
+                MessagesChoice::Document(view.document.clone()),
+                documents,
+                Length::FillPortion(1)
+            ),
+            filter_field(ctx),
+        ]
+        .spacing(SP.s)
+        .align_y(iced::Alignment::Center)
+        .width(Length::Fill),
+    ]
+    .spacing(SP.s)
+    .width(Length::Fill);
+    let bar: Element<'a, PanelMsg> = signex_widgets::FitBar::new(
+        filter_field(ctx),
+        middle.boxed(),
+        Space::new().boxed(),
+        stacked.boxed(),
+    )
+    .field_width(TS.body * FILTER_FIELD_MIN_EM, TS.body * FILTER_FIELD_EM)
+    .spacing(SP.s)
+    .into();
+    container(bar)
+        .padding([SP.s, SP.m])
+        .width(Length::Fill)
+        .clip(true)
+        .boxed()
 }
 
 /// Width of a column whose longest value is `chars` long at `size`.
@@ -470,8 +512,11 @@ fn message_text<'a>(
     }
     // The row's links read as accent, underlined, medium (mockup row 86).
     let accent = super::validation_kit::link_ink(tokens);
+    // The message takes what the links leave and wraps in it, so the links
+    // end at the cell's edge rather than past it.
     let mut cell: Row<Element<'a, PanelMsg>> = Row::new()
-        .push(line.boxed())
+        .push(line.width(Length::Fill).boxed())
+        .width(Length::Fill)
         .spacing(SP.s)
         .align_y(iced::Alignment::Center);
     for action in actions {
@@ -570,7 +615,13 @@ pub fn view_messages<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     let (sunken, ink3, ink4, err_soft) = (r.sunken, r.ink3, r.ink4, r.err_soft);
     let ink = theme_ext::text_primary(tokens);
     let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
-    let [class_w, document_w, source_w, time_w] = column_widths(i18n, &rows);
+    // Class and Time keep their natural width; Document, Source and Message
+    // share the rest, so the row never runs past the pane's content edge in
+    // a narrow dock. A Document or Source value that does not fit is clipped.
+    let [class_w, _, _, time_w] = column_widths(i18n, &rows);
+    let document_w = Length::FillPortion(DOCUMENT_PORTION);
+    let source_w = Length::FillPortion(SOURCE_PORTION);
+    let message_w = Length::FillPortion(MESSAGE_PORTION);
     let rule = move || -> Element<'a, PanelMsg> { crate::kit::divider::horizontal(tokens) };
     let caps = move |label: MessageId| -> Element<'a, PanelMsg> {
         text(t!(i18n, label)).size(TS.section).color(ink3).boxed()
@@ -586,15 +637,9 @@ pub fn view_messages<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
                     caps(ids::PANELS_MESSAGES_COLUMN_CLASS),
                     Length::Fixed(class_w)
                 ),
-                cell(
-                    caps(ids::PANELS_MESSAGES_COLUMN_DOCUMENT),
-                    Length::Fixed(document_w)
-                ),
-                cell(
-                    caps(ids::PANELS_MESSAGES_COLUMN_SOURCE),
-                    Length::Fixed(source_w)
-                ),
-                cell(caps(ids::PANELS_MESSAGES_COLUMN_MESSAGE), Length::Fill),
+                cell(caps(ids::PANELS_MESSAGES_COLUMN_DOCUMENT), document_w),
+                cell(caps(ids::PANELS_MESSAGES_COLUMN_SOURCE), source_w),
+                cell(caps(ids::PANELS_MESSAGES_COLUMN_MESSAGE), message_w),
                 cell(
                     caps(ids::PANELS_MESSAGES_COLUMN_TIME),
                     Length::Fixed(time_w)
@@ -631,19 +676,16 @@ pub fn view_messages<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
                         level_pill(tokens, i18n, entry.level),
                         Length::Fixed(class_w)
                     ),
-                    cell(
-                        document_text(i18n, entry, ink3, ink4),
-                        Length::Fixed(document_w),
-                    ),
+                    cell(document_text(i18n, entry, ink3, ink4), document_w,),
                     cell(
                         text(t!(i18n, MessageSource::of_code(&entry.code).id()))
                             .size(TS.body)
                             .color(ink3)
                             .wrapping(iced::widget::text::Wrapping::None)
                             .boxed(),
-                        Length::Fixed(source_w),
+                        source_w,
                     ),
-                    cell(message_text(tokens, i18n, entry, ink), Length::Fill),
+                    cell(message_text(tokens, i18n, entry, ink), message_w),
                     cell(
                         text(UserText::new(clock_time(entry.at)))
                             .size(TS.body)

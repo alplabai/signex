@@ -54,7 +54,7 @@ pub(super) fn caption<'a>(
         ),
     };
     container(text(line).size(TS.caption).color(resolve(&ctx.tokens).ink3))
-        .padding([SP.xs, SP.m])
+        .padding(crate::kit::inset::vertical(SP.xs))
         .width(Length::Fill)
         .boxed()
 }

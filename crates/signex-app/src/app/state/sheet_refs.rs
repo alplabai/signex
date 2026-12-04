@@ -767,6 +767,7 @@ mod tests {
     fn blank_sheet() -> signex_types::schematic::SchematicSheet {
         signex_types::schematic::SchematicSheet {
             uuid: uuid::Uuid::nil(),
+            net_parameters: Default::default(),
             version: 0,
             generator: String::new(),
             generator_version: String::new(),

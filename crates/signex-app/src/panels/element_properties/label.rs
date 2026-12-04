@@ -27,7 +27,12 @@ pub(super) fn push_label_sections<'a>(
     uuid: Option<uuid::Uuid>,
     st: PanelStyle,
 ) -> Column<Element<'a, PanelMsg>> {
-    let PanelStyle { muted, palette, .. } = st;
+    let PanelStyle {
+        muted,
+        border_c,
+        palette,
+        ..
+    } = st;
     let i18n: &'a signex_i18n::I18n = &ctx.i18n;
     let get = |key: &str| info_row(&ctx.selection_info, key);
     let label_text = get("Text");
@@ -72,7 +77,7 @@ pub(super) fn push_label_sections<'a>(
             named(crate::panels::net_class_choice(&pick.classes, &pick.net)),
         )
     });
-    col.push(
+    col = col.push(
         ctx.collapsible(
             "sel_props",
             ids::PANELS_PLACED_PROPERTIES,
@@ -136,5 +141,10 @@ pub(super) fn push_label_sections<'a>(
             },
         )
         .boxed(),
-    )
+    );
+    // The label's net carries parameters too (#3482).
+    match net_params_section_for_net(ctx, id, muted, border_c) {
+        Some(section) => col.push(section),
+        None => col,
+    }
 }

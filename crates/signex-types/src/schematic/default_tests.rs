@@ -80,6 +80,7 @@ fn every_field_is_accounted_for() {
         text_widths: _,
         text_extents: _,
         net_colors: _,
+        net_parameters: _,
         drawing_placements: _,
         frame: _,
         page: _,

@@ -35,6 +35,7 @@ mod graphite_annotate;
 pub(crate) mod graphite_list;
 pub(crate) mod grid_properties;
 mod header;
+mod kit_shell;
 mod netlist_incomplete;
 pub(crate) mod new_project;
 // #2945, mockup row 201: Generate design notebook.
@@ -78,3 +79,5 @@ pub(crate) use widgets::{modal_title_header, os_title_bar_slot};
 
 #[cfg(test)]
 mod fit_window_tests;
+#[cfg(test)]
+mod kit_shell_tests;

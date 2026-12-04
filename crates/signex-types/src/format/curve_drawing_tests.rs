@@ -119,7 +119,7 @@ fn a_1_4_build_sees_a_newer_minor_and_refuses_the_curve_sheet() {
 }
 
 /// What a 1.4 reader really does with a curve sheet (#3251), shown with this
-/// build's own reader on the same situation: a newer-minor token (1.9, which
+/// build's own reader on the same situation: a newer-minor token (1.99, which
 /// this build would open read-only; 1.6 and 1.7 are its own) over a drawing
 /// `type` its closed drawing enum lacks. The parse fails with `unknown
 /// variant`; no read-only fallback catches an unknown drawing type.
@@ -138,7 +138,7 @@ fn an_unknown_drawing_type_fails_the_parse_even_under_a_newer_minor() {
         SnxSchematic::parse(&newer.replace("future_curve", "curve"))
             .expect("the token alone opens")
             .is_from_newer_minor(),
-        "1.9 alone is a newer minor, read-only"
+        "1.99 alone is a newer minor, read-only"
     );
     let err = SnxSchematic::parse(&newer).unwrap_err();
     assert!(

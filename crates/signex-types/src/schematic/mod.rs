@@ -846,8 +846,10 @@ mod row_stamp_tests;
 pub use row_stamp::{
     LinkStamp, RowStamp, StampField, StampValues, Theirs, Verdict, base_of, resolve,
 };
+mod net_params;
 mod pin_map;
 mod pin_token;
+pub use net_params::{NetParameter, merge_net_parameters};
 pub use pin_map::{PinMapping, PinMatchedBy, PinPair, map_pins, pin_key};
 mod directive;
 #[cfg(test)]

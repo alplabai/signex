@@ -1,7 +1,7 @@
 //! The Sheets mode: the compiled hierarchy as a tree of rows with Parts and
 //! Nets columns, and the out-of-date banner above it.
 
-use iced::widget::{Column, Space, column, container, row, scrollable, svg};
+use iced::widget::{Column, Space, column, container, row, svg};
 use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
 use signex_i18n::{UserText, ids, t};
 use signex_widgets::command_press::CommandPress;
@@ -62,11 +62,7 @@ pub(super) fn view<'a>(
             }
         }
     }
-    scrollable(list)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .style(super::super::form_look::scrollbar_style)
-        .boxed()
+    crate::panels::panel_scrollable(list.boxed()).boxed()
 }
 
 /// The column heads of both modes.

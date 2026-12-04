@@ -103,7 +103,7 @@ fn pair_row<'a>(ctx: &'a PanelContext, pair: &'a PcbDiffPairRow) -> Element<'a, 
     .spacing(SP.xs);
     button(lines)
         .width(Length::Fill)
-        .padding([SP.s, SP.l])
+        .padding([SP.s, SP.s])
         .on_press(msg(PcbPanelMsg::PairClicked(pair.name.clone())))
         .style(crate::styles::hover_row(&ctx.tokens, is_selected))
         .boxed()

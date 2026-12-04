@@ -61,6 +61,10 @@ fn the_card_shows_the_placed_parts_library_footprint_once_read() {
         panic!("the read landed: {:?}", shown.status);
     };
     assert_eq!(facts.name, shown.name);
+    assert_eq!(
+        facts.preview.name, shown.name,
+        "the preview drawn under the card is the placed footprint (#3494)"
+    );
     assert_eq!(facts.pad_count, 2, "a chip resistor has two pads");
     assert_eq!(
         facts.summary(&signex_i18n::I18n::en_us()),

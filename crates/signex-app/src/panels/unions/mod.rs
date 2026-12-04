@@ -9,8 +9,8 @@ mod rows;
 #[cfg(test)]
 mod tests;
 
-use iced::widget::{Column, Row, column, container, scrollable, svg};
-use iced::{Alignment, Background, Color, Element, Length, Theme, Widget as _};
+use iced::widget::{Column, Row, column, container, svg};
+use iced::{Alignment, Color, Element, Length, Theme, Widget as _};
 use signex_i18n::{UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::chips::{ChipMetrics, chip};
@@ -61,31 +61,13 @@ pub fn view(ctx: &PanelContext) -> Element<'_, PanelMsg> {
     let header = container(head(ctx)).padding(SP.m).width(Length::Fill);
     let mut col: Column<Element<'_, PanelMsg>> = Column::new().width(Length::Fill);
     col = col.push(header.boxed());
-    col = col.push(rule(tokens));
-    col = col.push(
-        scrollable(rows::list(ctx))
-            .height(Length::Fill)
-            .width(Length::Fill)
-            .boxed(),
-    );
+    col = col.push(crate::kit::divider::horizontal(tokens));
+    col = col.push(crate::panels::panel_scrollable(rows::list(ctx)).boxed());
     if let Some(foot) = foot::view(ctx) {
-        col = col.push(rule(tokens));
+        col = col.push(crate::kit::divider::horizontal(tokens));
         col = col.push(foot);
     }
     col.height(Length::Fill).boxed()
-}
-
-/// A 1 px line-soft rule across the panel.
-pub(super) fn rule<'a>(tokens: &ThemeTokens) -> Element<'a, PanelMsg> {
-    let colour = resolve(tokens).line_soft;
-    container(iced::widget::Space::new().height(1.0))
-        .width(Length::Fill)
-        .height(1.0)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(colour)),
-            ..container::Style::default()
-        })
-        .boxed()
 }
 
 /// Filter field, the scope switch, the tag chips. Create Union is in the

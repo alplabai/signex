@@ -61,7 +61,7 @@ pub fn view_multi_selection<'a>(
             .padding([SP.s, SP.m])
             .boxed(),
     );
-    scrollable(col.boxed()).width(Length::Fill).boxed()
+    crate::panels::panel_scrollable(col.boxed()).boxed()
 }
 
 /// "Multi-Selection" with the muted "N objects selected" beside it.

@@ -189,6 +189,7 @@ fn blank_schematic_sheet() -> signex_types::schematic::SchematicSheet {
         paper_size: "A4".into(),
         root_sheet_page: "1".into(),
         symbols: Vec::new(),
+        net_parameters: Default::default(),
         wires: Vec::new(),
         junctions: Vec::new(),
         labels: Vec::new(),

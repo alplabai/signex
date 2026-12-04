@@ -119,7 +119,7 @@ fn variant_row<'a>(
         );
     }
     button(line.boxed())
-        .padding([SP.xs, SP.l])
+        .padding([SP.xs, SP.s])
         .width(Length::Fill)
         .style(crate::styles::hover_row(tokens, is_active))
         .on_press(msg(VariantsPanelMsg::VariantPicked {
@@ -150,9 +150,7 @@ pub(super) fn changes<'a>(
         let note = text(t!(i18n, words))
             .size(TS.caption)
             .color(resolve(&ctx.tokens).ink3);
-        return column![title, container(note).padding([0.0, SP.l])]
-            .width(Length::Fill)
-            .boxed();
+        return column![title, container(note)].width(Length::Fill).boxed();
     }
     // Once the parts are read the header counts the changes (mockup row 59).
     let title = counted_label(ctx, words, facts.changes.len());
@@ -200,7 +198,7 @@ fn change_row<'a>(ctx: &'a PanelContext, change: &'a ChangeRow) -> Element<'a, P
     .spacing(SP.s)
     .align_y(Alignment::Center);
     button(line.boxed())
-        .padding([SP.xs, SP.l])
+        .padding([SP.xs, SP.s])
         .width(Length::Fill)
         .style(crate::styles::hover_row(&ctx.tokens, false))
         .on_press(msg(VariantsPanelMsg::ChangePressed {
@@ -225,7 +223,7 @@ pub(super) fn foot<'a>(ctx: &'a PanelContext, facts: &'a VariantsFacts) -> Eleme
             .color(resolve(&ctx.tokens).ink3),
     ]
     .spacing(SP.s)
-    .padding([SP.m, SP.l])
+    .padding(crate::kit::inset::vertical(SP.m))
     .width(Length::Fill)
     .boxed()
 }

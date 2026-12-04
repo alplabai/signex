@@ -1,6 +1,8 @@
 //! A list panel: a toolbar of controls, then the kit table with its header,
 //! rows and empty state. The surface passes the toolbar controls, columns
-//! and rows as data.
+//! and rows as data. It is the body of a [`super::panel`] in its pane
+//! scroller, which keeps the side insets: the toolbar adds only the top and
+//! bottom.
 
 use iced::widget::{Column, Row, container};
 use iced::{Alignment, Element, Length, Widget as _};
@@ -37,7 +39,7 @@ pub fn list_panel<'a, M: Clone + 'a>(
         column = column.push(
             container(bar)
                 .width(Length::Fill)
-                .padding(inset::panel())
+                .padding(inset::panel_scrolled())
                 .boxed(),
         );
     }
@@ -102,6 +104,40 @@ mod tests {
                 none.iter().any(|l| l.text == "Place one to see it here"),
                 "{id:?}"
             );
+        }
+    }
+
+    /// #3480: a list panel as the body of the kit panel keeps K0's insets:
+    /// the toolbar starts one side inset in from the left (not two), and the
+    /// rows end before the inset and the bar's room at the right.
+    #[test]
+    fn a_list_panel_in_the_kit_panel_keeps_the_scroll_margins() {
+        use super::super::metrics::{PANE_SCROLL_ROOM, PANEL_SIDE_INSET};
+        use super::super::panel::{Panel, PanelBody, panel};
+        let window = iced::Size::new(300.0, 300.0);
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let t = theme_tokens(id);
+            let body = PanelBody::Scrolled {
+                content: list_panel(&t, spec(true)),
+                scroll_id: None,
+            };
+            let laid = lay_out_texts(panel(&t, Panel::new(u("Objects"), body)), window);
+            let filter = find(&laid, "Filter").bounds;
+            assert!(
+                (filter.x - PANEL_SIDE_INSET).abs() < 0.5,
+                "{id:?}: toolbar at {}",
+                filter.x
+            );
+            let end = window.width - PANEL_SIDE_INSET - PANE_SCROLL_ROOM;
+            for text in ["NAME", "R1"] {
+                let b = find(&laid, text).bounds;
+                assert!(b.x >= PANEL_SIDE_INSET - 0.5, "{id:?}: {text} at {}", b.x);
+                assert!(
+                    b.x + b.width <= end + 0.5,
+                    "{id:?}: {text} ends at {}",
+                    b.x + b.width
+                );
+            }
         }
     }
 }

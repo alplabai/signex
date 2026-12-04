@@ -5,9 +5,8 @@
 //! with Enter; Dead copper is a tick box; Area and Pieces are read from the
 //! fill. Repour and Shelve / Unshelve end each row.
 
-use iced::widget::scrollable::{Direction, Scrollbar};
 use iced::widget::tooltip::Position;
-use iced::widget::{Column, Row, container, row, scrollable};
+use iced::widget::{Column, Row, container, row};
 use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
 use signex_i18n::{MessageId, UserText, ids, t};
 use signex_widgets::{button, checkbox, text, text_input};
@@ -87,11 +86,10 @@ pub(super) fn view<'a>(
         rows = rows.push(pour_row(ctx, facts, pour));
     }
     let table = container(rows).width(Length::Fixed(TS.body * TABLE_EMS));
-    container(
-        scrollable(table)
-            .direction(Direction::Horizontal(Scrollbar::new().spacing(SP.xs)))
-            .width(Length::Fill),
-    )
+    container(crate::kit::pane_scroll::pane_scroll_x(
+        &ctx.tokens,
+        table.boxed(),
+    ))
     .padding([0.0, SP.l])
     .width(Length::Fill)
     .boxed()
