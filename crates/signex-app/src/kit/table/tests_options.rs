@@ -377,7 +377,12 @@ fn a_header_can_set_its_own_column_gap() {
 #[test]
 fn a_header_wraps_only_when_asked() {
     let t = theme_tokens(ThemeId::GraphiteLight);
-    let columns = || vec![TableColumn::new(u("Long heading words"), Length::Fixed(50.0))];
+    let columns = || {
+        vec![TableColumn::new(
+            u("Long heading words"),
+            Length::Fixed(50.0),
+        )]
+    };
     let band_height = |wrap| {
         let head = HeaderStyle {
             band: None,
