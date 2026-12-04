@@ -55,9 +55,6 @@ expect clean_file pass "$t"
 t="$(new_tree debt_at_baseline 'fn v() { w.style(|t| s(t)) }' "$F inline_style_closures 1")"
 expect debt_at_baseline pass "$t"
 
-t="$(new_tree debt_fell 'fn v() { kit::card(tokens, body) }' "$F inline_style_closures 2")"
-expect debt_fell pass "$t"
-
 t="$(new_tree test_module_ignored 'fn v() {}
 #[cfg(test)]
 mod tests {
@@ -69,6 +66,12 @@ t="$(new_tree comment_ignored '// w.style(|t| s(t)) and Color::from_rgb8(1, 2, 3
 expect comment_ignored pass "$t"
 
 # --- must fail --------------------------------------------------------------
+
+t="$(new_tree debt_fell 'fn v() { kit::card(tokens, body) }' "$F inline_style_closures 2")"
+expect debt_fell fail "$t"
+
+t="$(new_tree debt_fell_partly 'fn v() { w.style(|t| s(t)) }' "$F inline_style_closures 2")"
+expect debt_fell_partly fail "$t"
 
 t="$(new_tree added_style_closure 'fn v() { w.style(|t| s(t)) }')"
 expect added_style_closure fail "$t"

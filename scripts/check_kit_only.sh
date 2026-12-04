@@ -14,7 +14,9 @@
 #
 # scripts/kit-only-baseline.txt holds `<path> <kind> <count>` lines for the
 # debt that already existed. A count may only fall, and a path or kind with
-# no baseline line has a baseline of zero, so it may not appear. A listed
+# no baseline line has a baseline of zero, so it may not appear. A count that
+# falls fails too until the baseline is regenerated, so it always equals the
+# tree (the style ratchet does the same). A listed
 # file that no longer exists must be removed from the list.
 #
 # Usage:
@@ -87,13 +89,17 @@ baseline_counts() {
   { grep -vE '^[[:space:]]*(#|$)' "$BASELINE" || true; } | tr -d '\r' | sort
 }
 
-# Counts that are above the baseline (a missing line is zero): `path kind base found`.
-grown() {
-  join -j1 -a2 -e0 -o '2.2,2.3,1.4,2.4' \
-    <(baseline_counts | awk '{print $1 "|" $2, $1, $2, $3}' | sort -k1,1) \
-    <(found_counts | awk '{print $1 "|" $2, $1, $2, $3}' | sort -k1,1) |
-    awk '$4 > $3 { print $1, $2, $3, $4 }'
+# Every (path, kind) whose count differs from the baseline (a missing line is
+# zero) as `path kind base found`.
+drift() {
+  join -j1 -a1 -a2 -e0 -o '0,1.2,2.2' \
+    <(baseline_counts | awk '{print $1 "|" $2, $3}' | sort -k1,1) \
+    <(found_counts | awk '{print $1 "|" $2, $3}' | sort -k1,1) |
+    awk '$2 != $3 { split($1, k, "|"); print k[1], k[2], $2, $3 }'
 }
+
+grown() { drift | awk '$4 > $3'; }
+fell() { drift | awk '$4 < $3'; }
 
 if [[ "${1:-}" == "--generate" ]]; then
   bad="$(grown)"
@@ -130,6 +136,14 @@ bad="$(grown)"
 if [[ -n "$bad" ]]; then
   echo "kit-only: FAIL — hand-built styling above the baseline (build it from the kit, crates/signex-app/src/kit/):"
   echo "$bad" | awk '{ printf "    %s  %s  baseline %s  found %s\n", $1, $2, $3, $4 }'
+  fail=1
+fi
+
+gain="$(fell)"
+if [[ -n "$gain" ]]; then
+  echo "kit-only: FAIL — counts fell below the baseline. Lock in the gain:"
+  echo "$gain" | awk '{ printf "    %s  %s  baseline %s  found %s\n", $1, $2, $3, $4 }'
+  echo "  bash scripts/check_kit_only.sh --generate, then commit the baseline."
   fail=1
 fi
 
