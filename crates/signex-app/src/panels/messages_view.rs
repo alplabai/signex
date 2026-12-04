@@ -13,7 +13,7 @@ use signex_i18n::{I18n, MessageId, UserText, ids, t};
 use signex_types::schematic::SelectedItem;
 use signex_widgets::chips::{ChipMetrics, ChipTone, chip, tag_chip};
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
-use signex_widgets::{PickListPlaceholder as _, text_input};
+use signex_widgets::PickListPlaceholder as _;
 
 use super::messages_row::{MessageSource, clock_time, document_name, named_documents};
 use super::*;
@@ -259,44 +259,16 @@ fn level_chips<'a>(ctx: &'a PanelContext, visible: &[&DiagnosticEntry]) -> Eleme
 /// The filter field: the search glyph and a borderless input in one field
 /// frame (mockup row 86).
 fn filter_field<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
-    let tokens = &ctx.tokens;
-    let r = resolve(tokens);
-    let ink4 = r.ink4;
-    let ink = crate::styles::ti(tokens.text);
-    let accent = crate::styles::ti(tokens.accent);
-    let glyph = iced::widget::svg(crate::icons::icon_chrome_search(ctx.theme_id))
-        .width(TS.body)
-        .height(TS.body)
-        .style(move |_: &Theme, _| iced::widget::svg::Style {
-            color: Some(ink4),
-            ..iced::widget::svg::Style::default()
-        });
-    let input = text_input(
+    let field = crate::kit::search_field(
+        &ctx.tokens,
         t!(ctx.i18n, ids::PANELS_MESSAGES_FILTER_HINT),
         &ctx.validation.messages.query,
-    )
-    .on_input(|q| messages_msg(MessagesPanelMsg::QueryEdited(q)))
-    .size(TS.body)
-    .padding(iced::Padding::ZERO)
-    .width(Length::Fill)
-    .style(move |_: &Theme, _| iced::widget::text_input::Style {
-        background: Background::Color(iced::Color::TRANSPARENT),
-        border: iced::Border::default(),
-        placeholder: ink4,
-        value: ink,
-        selection: iced::Color { a: 0.4, ..accent },
-    });
-    let field_height = crate::styles::ChromeMetrics::DEFAULT.field;
-    container(
-        row![glyph.boxed(), input.boxed()]
-            .spacing(SP.s)
-            .align_y(iced::Alignment::Center),
-    )
-    .padding([0.0, SP.m])
-    .width(Length::FillPortion(2).max(TS.body * FILTER_FIELD_EM))
-    .center_y(field_height)
-    .style(crate::styles::field(tokens, false))
-    .boxed()
+        |q| messages_msg(MessagesPanelMsg::QueryEdited(q)),
+        None,
+    );
+    container(field)
+        .width(Length::FillPortion(2).max(TS.body * FILTER_FIELD_EM))
+        .boxed()
 }
 
 /// One entry of the Source or Document dropdown; `None` is "all".
@@ -397,7 +369,7 @@ fn toolbar<'a>(ctx: &'a PanelContext, visible: &[&DiagnosticEntry]) -> Element<'
     .spacing(SP.s)
     .into();
     container(bar)
-        .padding([SP.s, SP.m])
+        .padding(crate::kit::inset::xy(SP.m, SP.s))
         .width(Length::Fill)
         .clip(true)
         .boxed()
@@ -450,14 +422,14 @@ fn level_pill<'a>(
     level: DiagnosticLevel,
 ) -> Element<'a, PanelMsg> {
     container(text(t!(i18n, level_id(level))).size(TS.caption))
-        .padding([0.0, SP.s])
+        .padding(crate::kit::inset::horizontal(SP.s))
         .style(crate::styles::pill(tokens, level_tone(level)))
         .boxed()
 }
 
 fn cell<'a>(content: Element<'a, PanelMsg>, width: Length) -> Element<'a, PanelMsg> {
     container(content)
-        .padding([SP.xs, SP.m])
+        .padding(crate::kit::inset::xy(SP.m, SP.xs))
         .width(width)
         .clip(true)
         .boxed()
@@ -554,7 +526,7 @@ fn replace_font_list<'a>(i18n: &I18n, document: PathBuf, family: String) -> Elem
         family: family.clone(),
         action: super::MissingFontAction::Replace { with: c.value },
     })
-    .padding([SP.xs, SP.m])
+    .padding(crate::kit::inset::xy(SP.m, SP.xs))
     .boxed()
 }
 
@@ -612,7 +584,7 @@ pub fn view_messages<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     }
     let rows = shown(&ctx.diagnostics, view, verbose, i18n);
     let r = resolve(tokens);
-    let (sunken, ink3, ink4, err_soft) = (r.sunken, r.ink3, r.ink4, r.err_soft);
+    let (ink3, ink4, err_soft) = (r.ink3, r.ink4, r.err_soft);
     let ink = theme_ext::text_primary(tokens);
     let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
     // Class and Time keep their natural width; Document, Source and Message
@@ -648,10 +620,7 @@ pub fn view_messages<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
             .align_y(iced::Alignment::Center)
             .width(Length::Fill),
         )
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(sunken)),
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::sunken(tokens))
         .boxed(),
     );
     col = col.push(rule());
@@ -662,7 +631,7 @@ pub fn view_messages<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
                     .size(TS.body)
                     .color(ink3),
             )
-            .padding([SP.s, SP.m])
+            .padding(crate::kit::inset::xy(SP.m, SP.s))
             .boxed(),
         );
         return col.boxed();
@@ -700,10 +669,7 @@ pub fn view_messages<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
                 .width(Length::Fill),
             )
             .width(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                background: fill.map(Background::Color),
-                ..container::Style::default()
-            })
+            .style(crate::kit::surface::fill(fill))
             .boxed(),
         );
         col = col.push(rule());
