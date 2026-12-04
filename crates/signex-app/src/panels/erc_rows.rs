@@ -11,8 +11,8 @@ use super::validation_kit::{
     FindingRow, GroupHeader, GroupPart, finding_table_row, group_header, group_table, row_action,
     severity_badge, show_action, small_action, status_pill,
 };
-use crate::kit::TableRow;
 use super::*;
+use crate::kit::TableRow;
 use crate::styles::{PillTone, Spacing, TypeScale};
 
 const TS: TypeScale = TypeScale::DEFAULT;

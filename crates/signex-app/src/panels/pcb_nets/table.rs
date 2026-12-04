@@ -12,9 +12,7 @@ use signex_widgets::{Label, text};
 
 use super::model::{PcbNetChip, PcbNetRow, PcbNetsSummary, PcbPanelMsg, class_of, net_chips};
 use super::{SP, TS, board_classes, msg, separator};
-use crate::kit::{
-    RowFace, RowRules, TableCell, TableColumn, TableEmpty, TableRow, TableSpec,
-};
+use crate::kit::{RowFace, RowRules, TableCell, TableColumn, TableEmpty, TableRow, TableSpec};
 use crate::panels::{PanelContext, PanelMsg};
 use crate::styles::{chip_style, ti, tokens::resolve};
 

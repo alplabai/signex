@@ -123,7 +123,11 @@ pub(super) fn pairs_mode<'a>(
     ctx: &'a PanelContext,
     summary: &'a PcbNetsSummary,
 ) -> Element<'a, PanelMsg> {
-    let rows = summary.pairs.iter().map(|pair| pair_row(ctx, pair)).collect();
+    let rows = summary
+        .pairs
+        .iter()
+        .map(|pair| pair_row(ctx, pair))
+        .collect();
     let table = crate::kit::table_with(
         &ctx.tokens,
         &pairs_spec(),

@@ -241,12 +241,10 @@ fn sheet_row<'a>(
         let button: Element<'a, PanelMsg> =
             CommandPress::new(button, msg(CompiledDesignMsg::RowSourceClicked(index))).boxed();
         match tip {
-            Some(tip) => signex_widgets::tooltip(
-                button,
-                tip,
-                signex_widgets::tooltip::Position::Bottom,
-            )
-            .boxed(),
+            Some(tip) => {
+                signex_widgets::tooltip(button, tip, signex_widgets::tooltip::Position::Bottom)
+                    .boxed()
+            }
             None => button,
         }
     })

@@ -78,10 +78,7 @@ pub(super) fn list<'a>(ctx: &'a PanelContext, view: &'a NetInspectorView) -> Ele
     }
     let i18n = &*ctx.i18n;
     let columns = [
-        TableColumn::new(
-            t!(i18n, ids::PANELS_NET_INSPECTOR_COLUMN_NET),
-            Length::Fill,
-        ),
+        TableColumn::new(t!(i18n, ids::PANELS_NET_INSPECTOR_COLUMN_NET), Length::Fill),
         TableColumn::new(
             t!(i18n, ids::PANELS_NET_INSPECTOR_COLUMN_CLASS),
             Length::Fixed(CLASS_W),
@@ -107,11 +104,7 @@ pub(super) fn list<'a>(ctx: &'a PanelContext, view: &'a NetInspectorView) -> Ele
 
 /// A net row and, when expanded, its members. Only the open net row takes
 /// the selection fill; its members stay on the panel (D8, mockup row 58).
-fn net_block<'a>(
-    ctx: &'a PanelContext,
-    net: &'a NetRow,
-    hovered: bool,
-) -> TableRow<'a, PanelMsg> {
+fn net_block<'a>(ctx: &'a PanelContext, net: &'a NetRow, hovered: bool) -> TableRow<'a, PanelMsg> {
     let mut members: Vec<TableRow<'a, PanelMsg>> = net
         .members
         .iter()

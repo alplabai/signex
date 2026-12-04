@@ -11,9 +11,9 @@ use super::validation_kit::{
     FindingRow, GroupHeader, GroupPart, finding_table_row, group_header, group_table, link,
     link_ink, row_action, severity_badge, show_action,
 };
-use crate::kit::TableRow;
 use super::waiver_form::{ReasonFormEvents, ReasonFormView, reason_form};
 use super::*;
+use crate::kit::TableRow;
 use crate::styles::{PillTone, Spacing, TypeScale};
 
 const TS: TypeScale = TypeScale::DEFAULT;

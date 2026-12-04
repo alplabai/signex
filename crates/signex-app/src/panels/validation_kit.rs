@@ -7,9 +7,9 @@ use signex_i18n::Localized;
 use signex_widgets::{Label, rich_text, span};
 
 use super::*;
+use crate::kit::{RowFace, RowRules, TableEmpty, TableRow, TableSpec, table_with};
 #[cfg(test)]
 use crate::styles::Radii;
-use crate::kit::{RowFace, RowRules, TableEmpty, TableRow, TableSpec, table_with};
 use crate::styles::tokens::resolve;
 use crate::styles::{ChromeMetrics, PillTone, Spacing, TypeScale};
 
@@ -338,7 +338,10 @@ pub(super) struct FindingRow<'a> {
 /// The finding row on its own: a one-row table in the finding spec.
 #[cfg(test)]
 pub(super) fn finding_row<'a>(item: FindingRow<'a>, tokens: &ThemeTokens) -> Element<'a, PanelMsg> {
-    group_table(vec![GroupPart::Finding(finding_table_row(item, tokens))], tokens)
+    group_table(
+        vec![GroupPart::Finding(finding_table_row(item, tokens))],
+        tokens,
+    )
 }
 
 /// One piece of a group's list, in the order it is drawn.
