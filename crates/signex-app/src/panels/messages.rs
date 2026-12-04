@@ -720,18 +720,16 @@ pub enum PanelMsg {
     PcbComponent(super::PcbComponentMsg),
     /// The selected tracks', vias' or pads' panel (#2355).
     PcbPrimitive(super::PcbPrimitiveMsg),
+    /// The Interactive Routing page (#3497).
+    RoutePage(super::route_page::RoutePageMsg),
     /// Room Properties (#2457).
     Room(crate::app::rooms::RoomMsg),
     /// The Layer Stack manager (#2401).
     LayerStack(super::LayerStackMsg),
     /// The Length Matching tab and its dock panel (#2797).
     LengthMatching(super::LengthMatchingMsg),
-    /// F15 — Properties panel: open the primitive picker (symbol /
-    /// footprint) for the row described by the active
-    /// `PanelContext.library_row_detail`. Routes to
-    /// `LibraryMessage::OpenPrimitivePicker` with a
-    /// `PrimitivePickerTarget::BrowserRow` so the pick applies +
-    /// persists through the existing adapter path.
+    /// F15: the primitive picker for `PanelContext.library_row_detail`'s
+    /// row, through `LibraryMessage::OpenPrimitivePicker` (`BrowserRow`).
     LibraryRowPickSymbol,
     LibraryRowPickFootprint,
     /// Toggle a collapsible section (by section key).

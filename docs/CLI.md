@@ -2209,10 +2209,13 @@ Find by text on a board is `find_items` (designator and value).
 it names, and sets each option it is given first. It changes no board and
 makes no undo step; it is on the agent channel. The options are the ones
 the router reads, the same the routing keys set (`cycle_route_mode`,
-Shift+Space), so a mode set here is the mode the next leg routes in.
+Shift+W since #3497; Shift+Space), so a mode set here is the mode the next
+leg routes in. In a window the conflict mode is saved per user in
+`prefs.json` (`interactive_routing`) with the routing page's switches.
 
 ```text
-route_options document=<board> [conflict_mode=walkaround|push_and_shove]
+route_options document=<board>
+  [conflict_mode=ignore_obstacles|walkaround|push_and_shove|stop_at_obstacle]
   [corner_mode=90|45_start|45_end|any_angle] [width=<mm>]
   [via_diameter=<mm>] [via_hole=<mm>]
 ```

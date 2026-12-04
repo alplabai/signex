@@ -24,6 +24,7 @@ pub mod dialog;
 pub mod dialog_footer;
 pub mod divider;
 pub mod dot;
+pub mod dropdown;
 pub mod empty_state;
 pub mod field_row;
 pub mod glyph_button;
@@ -36,13 +37,17 @@ pub mod modal;
 pub mod pane_scroll;
 pub mod panel;
 pub mod property_grid;
+pub mod route_drawing;
+pub mod rule_card;
 pub mod search_field;
 pub mod section;
 pub mod section_header;
+pub mod segmented;
 pub mod stat_tile;
 pub mod table;
 pub mod table_header;
 pub mod tile_grid;
+pub mod toggle_row;
 pub mod tooltip;
 pub mod unit_field;
 
@@ -53,6 +58,7 @@ pub use confirm::{Choice, Confirm, confirm};
 pub use dialog::{Dialog, dialog, dialog_card};
 pub use dialog_footer::{FooterAction, FooterKind, dialog_footer, dialog_footer_with};
 pub use dot::dot;
+pub use dropdown::{DropdownItem, DropdownMenu, dropdown_menu};
 pub use empty_state::{EmptyState, empty_state};
 pub use field_row::{
     LabelColumn, field_line, field_line_in, field_row, property_row, property_row_in,
@@ -68,11 +74,18 @@ pub use panel::{
     Panel, PanelBody, PanelSearch, PanelTab, PanelTabs, TabsEdge, panel, window_close,
 };
 pub use property_grid::{PropertyRow, PropertyValue, property_grid, property_grid_in};
+pub use route_drawing::{
+    RouteTopSpec, SectionCopper, ViaSectionSpec, route_top_view, section_geometry, top_geometry,
+    via_section,
+};
+pub use rule_card::{RuleCard, rule_card};
 pub use search_field::search_field;
 pub use section::{Section, section, section_in};
+pub use segmented::{Segment, segmented};
 pub use stat_tile::{Compact, Tone, compact_height, compact_tile, stat_tile, stat_tile_sized};
 pub use table::{TableColumn, TableRow, table, table_header_band, table_rule};
 pub use table_header::{table_header, table_header_flush, table_header_sized};
 pub use tile_grid::{Tile, cell_grid, tile_grid};
+pub use toggle_row::{ToggleRow, toggle_row};
 pub use tooltip::tooltip;
-pub use unit_field::unit_field;
+pub use unit_field::{FieldExtras, unit_field, unit_field_with};

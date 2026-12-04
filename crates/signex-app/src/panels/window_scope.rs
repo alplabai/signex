@@ -282,6 +282,7 @@ impl PanelMsg {
             | Self::BoardNetClass { .. }
             | Self::PcbComponent { .. }
             | Self::PcbPrimitive { .. }
+            | Self::RoutePage { .. }
             | Self::Room { .. }
             | Self::LayerStack { .. }
             | Self::LibraryRowPickSymbol { .. }

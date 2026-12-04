@@ -168,6 +168,7 @@ where
     V: Copy + PartialEq + 'a,
     M: Clone + 'a,
 {
+    let options = options.into_iter().map(|(v, label)| (v, label, true));
     segments(options, selected, style, Some(&on_select))
 }
 
@@ -182,11 +183,31 @@ where
     V: Copy + PartialEq + 'a,
     M: Clone + 'a,
 {
+    let options = options.into_iter().map(|(v, label)| (v, label, true));
     segments(options, selected, style, None)
 }
 
+/// [`segmented`] where some options cannot be picked now: each option is
+/// (value, label, whether it can be picked). One that cannot takes no
+/// press and its label is drawn at [`DISABLED_INK_ALPHA`].
+pub fn segmented_partly<'a, V, M>(
+    options: impl IntoIterator<Item = (V, Label<'a>, bool)>,
+    selected: V,
+    style: SegmentedStyle,
+    on_select: impl Fn(V) -> M + 'a,
+) -> Element<'a, M>
+where
+    V: Copy + PartialEq + 'a,
+    M: Clone + 'a,
+{
+    segments(options, selected, style, Some(&on_select))
+}
+
+/// The alpha of a label that cannot be picked (the mockup's `.42`).
+pub const DISABLED_INK_ALPHA: f32 = 0.42;
+
 fn segments<'a, V, M>(
-    options: impl IntoIterator<Item = (V, Label<'a>)>,
+    options: impl IntoIterator<Item = (V, Label<'a>, bool)>,
     selected: V,
     style: SegmentedStyle,
     on_select: Option<&dyn Fn(V) -> M>,
@@ -203,12 +224,17 @@ where
     };
 
     let mut cells: Vec<Element<'a, M>> = Vec::new();
-    for (value, label) in options {
+    for (value, label, is_enabled) in options {
         let is_active = value == selected;
         let ink = if is_active {
             style.active_ink
-        } else {
+        } else if is_enabled {
             style.ink
+        } else {
+            Color {
+                a: style.ink.a * DISABLED_INK_ALPHA,
+                ..style.ink
+            }
         };
         // Both faces are measured, so picking a segment cannot refold the row.
         let plain = label_face(label.clone(), style.text_size, ink, segment_font(false));
@@ -217,7 +243,7 @@ where
         let seg = button(label)
             .padding(Padding::from([0.0, style.segment_pad()]))
             .height(m.segment_height)
-            .on_press_maybe(on_select.map(|select| select(value)))
+            .on_press_maybe(on_select.filter(|_| is_enabled).map(|select| select(value)))
             .style(move |_: &Theme, _| button::Style {
                 background: is_active.then_some(Background::Color(style.active_fill)),
                 text_color: ink,

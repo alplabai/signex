@@ -32,6 +32,10 @@ pub struct Highlight {
     pub measure: Option<(signex_types::pcb::Point, signex_types::pcb::Point)>,
     /// A route's leg aimed where it has no way, in the DRC error colour.
     pub blocked: Vec<Shape>,
+    /// The clearance boundary round the route being drawn (#3497).
+    pub clearance: Vec<Shape>,
+    /// The length gauge: where it sits on the board (mm) and its line.
+    pub gauge: Option<(signex_types::pcb::Point, String)>,
 }
 
 /// Paints [`PcbCanvas`]'s highlight and marquee; takes no input.
@@ -88,6 +92,12 @@ impl canvas::Program<Message> for HighlightLayer<'_> {
         let error = crate::render_config::to_iced(&canvas.canvas_colors.drc_error);
         for shape in &canvas.highlight.blocked {
             paint(&mut frame, shape, &camera, view, error, 0.6, 1.5);
+        }
+        for shape in &canvas.highlight.clearance {
+            paint(&mut frame, shape, &camera, view, accent, 0.06, 1.0);
+        }
+        if let Some((at, line)) = &canvas.highlight.gauge {
+            paint_gauge(&mut frame, &camera, *at, line, accent);
         }
         if let Some((from, to)) = canvas.highlight.measure {
             paint_ruler(&mut frame, &camera, from, to, accent);
@@ -222,6 +232,25 @@ fn paint_ruler(
     for end in [a, b] {
         frame.stroke(&Path::circle(end, 4.0), stroke);
     }
+}
+
+/// The length gauge (#3497): its line beside the pointer, below right.
+fn paint_gauge(
+    frame: &mut canvas::Frame,
+    camera: &BoardCamera,
+    at: signex_types::pcb::Point,
+    line: &str,
+    accent: Color,
+) {
+    let size = crate::styles::TypeScale::DEFAULT.caption;
+    let anchor = camera.world_to_screen(Point::new(at.x as f32, at.y as f32));
+    frame.fill_text(canvas::Text {
+        content: line.to_string(),
+        position: Point::new(anchor.x + size, anchor.y + size),
+        color: accent,
+        size: iced::Pixels(size),
+        ..canvas::Text::default()
+    });
 }
 
 /// A window (left to right) is outlined solid, a crossing dashed. The box
