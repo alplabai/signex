@@ -1,16 +1,22 @@
-//! Edge pan (#2872, DECISIONS 2026-11-24): while a tool is armed or a drag
-//! or move is in progress, the pointer in a thin band at a canvas edge pans
-//! the view that way, faster nearer the edge, and what follows the pointer
-//! keeps following it. Over a panel the pointer is off the canvas, so the
-//! panning stops and the tool stays armed. Board, sheet, footprint and
-//! symbol canvases. The timer ticks only while panning is possible and the
-//! pointer is in the band.
+//! Edge pan (#2872, #3496; DECISIONS 2026-12-03): while a tool is armed or
+//! a drag or move is in progress, the pointer in the band at a canvas edge,
+//! or anywhere past it (over a dock panel, the tab or status bar, outside
+//! the window), pans the view that way, faster further out, and what
+//! follows the pointer keeps following it, held at the canvas edge. Board,
+//! sheet, footprint and symbol canvases. The timer ticks only while a tick
+//! would pan; the pointer listener runs only while panning is possible.
 
 mod prefs;
+mod text_focus;
+mod window_input;
+
+#[cfg(test)]
+mod off_canvas_tests;
 #[cfg(test)]
 mod tests;
 
 pub use prefs::{EdgePanPrefs, EdgePanSpeed};
+pub use window_input::EdgePanMsg;
 
 use iced::{Subscription, Task};
 
@@ -18,7 +24,7 @@ use crate::app::{Message, Signex, SymbolDocument, TabKind, Tool};
 use crate::canvas::edge_pan::{band_px, edge_step};
 use crate::canvas::{CanvasEvent, EdgePanLink, EdgePointer};
 
-/// How often the view moves while the pointer stays in the band.
+/// How often the view moves while the pointer stays at or past an edge.
 const EDGE_PAN_TICK: std::time::Duration = std::time::Duration::from_millis(16);
 
 /// The canvas the edge pan works on: the one the active document shows.
@@ -31,29 +37,33 @@ pub(crate) enum EdgePanSurface {
 }
 
 impl Signex {
-    /// The timer, only while a tick would pan.
+    /// The timer, only while a tick would pan. It runs on while a text
+    /// input has the keyboard, so each tick can probe whether it still has.
     pub(crate) fn edge_pan_subscription(&self) -> Subscription<Message> {
-        if self.edge_pan_motion().is_none() {
+        if self.edge_pan_step().is_none() {
             return Subscription::none();
         }
         iced::time::every(EDGE_PAN_TICK).map(|_| Message::CanvasEvent(CanvasEvent::EdgePanTicked))
     }
 
-    /// One tick: pan the view toward the edge the pointer is near, and let
-    /// what follows the pointer read the point the move brought under it.
+    /// One tick: pan the view toward the edge the pointer is at or past,
+    /// and let what follows the pointer read the point the move brought
+    /// under it, held inside the canvas.
     pub(crate) fn edge_pan_ticked(&mut self) -> Task<Message> {
+        let probe = text_focus::probe();
         let Some((surface, pointer, (x, y))) = self.edge_pan_motion() else {
-            return Task::none();
+            return probe;
         };
+        let at = pointer.clamped();
         // The view moves the other way: at the right edge, what lies to the
         // right comes in.
         let (dx, dy) = (-x, -y);
-        match surface {
+        let panned = match surface {
             EdgePanSurface::Sheet => {
                 let canvas = self.interaction_state.active_canvas_mut();
                 canvas.pan_view(dx, dy);
                 canvas.edge_pan.mark_view_moved();
-                let world = canvas.screen_to_world(pointer.at);
+                let world = canvas.screen_to_world(at);
                 let zoom_pct = canvas.zoom_percent();
                 let moved = self.handle_canvas_interaction_event(CanvasEvent::ViewMoved);
                 let followed = self.update(Message::CanvasEvent(CanvasEvent::CursorAt {
@@ -68,14 +78,14 @@ impl Signex {
                 canvas.pan_by(dx, dy);
                 canvas.edge_pan.mark_view_moved();
                 let bounds = iced::Rectangle::with_size(pointer.size);
-                let report = canvas.pointer_report(pointer.at, bounds);
+                let report = canvas.pointer_report(at, bounds);
                 let moved = self.handle_canvas_interaction_event(CanvasEvent::ViewMoved);
                 let followed = self.update(report);
                 Task::batch([moved, followed])
             }
             EdgePanSurface::Symbol => {
                 if let Some(editor) = self.active_symbol_document_mut() {
-                    editor.edge_panned(dx, dy, pointer.at);
+                    editor.edge_panned(dx, dy, at);
                     // The canvas replays the pointer at its next redraw.
                     self.interaction_state.symbol_edge_pan.mark_view_moved();
                 }
@@ -89,29 +99,44 @@ impl Signex {
                 }
                 Task::none()
             }
-        }
+        };
+        Task::batch([panned, probe])
     }
 
     /// The surface, the pointer and the step of the next tick; `None` while
-    /// a tick would not pan.
+    /// a tick would not pan. A text input with the keyboard pauses it.
     pub(crate) fn edge_pan_motion(&self) -> Option<(EdgePanSurface, EdgePointer, (f32, f32))> {
-        let prefs = self.ui_state.edge_pan;
-        if !prefs.enabled {
+        if self.interaction_state.edge_pan_text_focused {
+            return None;
+        }
+        self.edge_pan_step()
+    }
+
+    /// [`Self::edge_pan_motion`] before the text-input pause.
+    fn edge_pan_step(&self) -> Option<(EdgePanSurface, EdgePointer, (f32, f32))> {
+        let surface = self.edge_pan_armed_surface()?;
+        let pointer = self.edge_pan_link(surface)?.pointer()?;
+        let band = band_px();
+        let step = edge_step(pointer, band, self.ui_state.edge_pan.speed.step_px(band))?;
+        Some((surface, pointer, step))
+    }
+
+    /// The surface panning is possible on: the preference is on, a tool is
+    /// armed or a drag is in progress there, and no dialog is over it.
+    pub(crate) fn edge_pan_armed_surface(&self) -> Option<EdgePanSurface> {
+        if !self.ui_state.edge_pan.enabled {
             return None;
         }
         let surface = self.edge_pan_surface()?;
         if !self.edge_pan_possible(surface) {
             return None;
         }
-        let pointer = self.edge_pan_link(surface)?.pointer()?;
-        let band = band_px();
-        let step = edge_step(pointer, band, prefs.speed.step_px(band))?;
         // A dialog over the canvas has the pointer, even one a key opened
         // with the pointer still in the band.
         if self.dialogs_open_above_grid_snap_popover() > 0 {
             return None;
         }
-        Some((surface, pointer, step))
+        Some(surface)
     }
 
     /// The focus left a window: forget the pointer on every canvas the edge
@@ -168,20 +193,24 @@ impl Signex {
         }
     }
 
-    /// A tool is armed, or a drag or move is in progress, on `surface`.
+    /// A tool is armed, or a drag or move is in progress, on `surface`. A
+    /// drag ends with a release seen anywhere, the canvas's or not.
     fn edge_pan_possible(&self, surface: EdgePanSurface) -> bool {
         match surface {
             EdgePanSurface::Sheet => {
                 let interaction = &self.interaction_state;
+                let canvas = interaction.active_canvas();
                 interaction.current_tool != Tool::Select
                     || interaction.pending_power.is_some()
                     || interaction.placement.is_some()
                     || self.ui_state.move_pick.is_some()
-                    || interaction.active_canvas().move_behaviour.get().is_some()
+                    || canvas.move_behaviour.get().is_some()
+                    || canvas.edge_pan.is_dragging()
             }
             EdgePanSurface::Board => {
                 let canvas = &self.interaction_state.pcb_canvas;
-                canvas.is_clicks_only() || canvas.is_carrying()
+                let dragging = canvas.is_carrying() || canvas.is_marqueeing();
+                canvas.is_clicks_only() || canvas.edge_pan.drag_held(dragging)
             }
             EdgePanSurface::Symbol => self
                 .active_symbol_document()

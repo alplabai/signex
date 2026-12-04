@@ -83,16 +83,16 @@ fn the_menu_lists_every_row_of_the_tab_menu() {
         [
             "Hide L2 (Bottom)",
             "Highlight L2 (Bottom)",
-            "Layer color...",
+            "Layer color…",
             "Reset layer color",
             "Reset all layer colors",
             "Show only this layer",
             "Show all layers",
             "Hide layers",
             "Show layers",
-            "Layer stack...",
-            "Drill symbols...",
-            "Layer drawing order...",
+            "Layer stack…",
+            "Drill symbols…",
+            "Layer drawing order…",
             "Flip board view",
         ]
     );
@@ -126,13 +126,13 @@ fn the_menu_lists_every_row_of_the_tab_menu() {
     assert_eq!(sent("Flip board view"), Some(PcbViewMsg::BoardFlipToggled));
     // #2401: Layer stack... runs `board_layer_stack` from the menu.
     assert!(matches!(
-        row("Layer stack...").1,
+        row("Layer stack…").1,
         Some(Message::Pcb(PcbMsg::LayerTabMenu(
             LayerTabMenuMsg::LayerStackPicked
         )))
     ));
     // The editors that are not built are greyed, never a silent row.
-    for label in ["Drill symbols...", "Layer drawing order..."] {
+    for label in ["Drill symbols…", "Layer drawing order…"] {
         assert!(row(label).1.is_none(), "{label} is greyed");
     }
     // The switch's cells, Long on by default.
@@ -243,5 +243,23 @@ fn view_event(message: &Option<Message>) -> Option<PcbViewMsg> {
     match message {
         Some(Message::Pcb(PcbMsg::LayerTabMenu(LayerTabMenuMsg::Picked(event)))) => Some(*event),
         _ => None,
+    }
+}
+
+/// S60: a flyout of many layers keeps every row and scrolls inside the
+/// window instead of running past its bottom, in both Graphite themes.
+#[test]
+fn a_tall_flyout_stays_within_the_window() {
+    use crate::layout_probe::root_size;
+    let window = iced::Size::new(600.0, 300.0);
+    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let tokens = theme_tokens(theme);
+        let rows: Vec<DropdownEntry<Message>> = (0..60)
+            .map(|n| dd_msg(None, &format!("Layer {n}"), "", Message::noop()))
+            .collect();
+        let card = super::super::placement::menu_card(rows, &tokens, "Inter");
+        let size = root_size(capped_flyout(&tokens, card.element), window);
+        assert!(size.height <= window.height, "{theme:?}: {size:?}");
+        assert!(size.height > 0.0, "{theme:?}: {size:?}");
     }
 }

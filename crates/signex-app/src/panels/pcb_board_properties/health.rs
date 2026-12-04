@@ -18,7 +18,7 @@ const TS: TypeScale = TypeScale::DEFAULT;
 
 const GLYPH_OK: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M3.5 8.4l3 3L12.5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>"#;
 const GLYPH_WARN: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M8 2.2L14.6 13.6H1.4Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M8 6.4v3.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="11.7" r="0.9" fill="currentColor"/></svg>"#;
-const GLYPH_IDLE: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>"#;
+const GLYPH_IDLE: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 7.2v3.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="5.2" r="0.9" fill="currentColor"/></svg>"#;
 
 /// How a check stands, for its status icon.
 #[derive(Clone, Copy)]
@@ -81,6 +81,7 @@ fn design_rules<'a>(form: &Form<'a>) -> Element<'a, PanelMsg> {
         .push(
             text(last_run(form.i18n, form.ctx.pcb_drc.as_ref()))
                 .size(TS.caption)
+                .font(super::chrome::mono())
                 .color(form.faint())
                 .wrapping(Wrapping::None)
                 .boxed(),

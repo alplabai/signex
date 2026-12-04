@@ -186,16 +186,8 @@ impl Signex {
             | ActiveBarAction::NetColorFuchsia
             | ActiveBarAction::NetColorYellow
             | ActiveBarAction::NetColorDarkGreen => {
-                let c = match action {
-                    ActiveBarAction::NetColorBlue => (0x3B, 0x82, 0xF6),
-                    ActiveBarAction::NetColorLightGreen => (0x86, 0xEF, 0xAC),
-                    ActiveBarAction::NetColorLightBlue => (0x7D, 0xD3, 0xFC),
-                    ActiveBarAction::NetColorRed => (0xEF, 0x44, 0x44),
-                    ActiveBarAction::NetColorFuchsia => (0xEC, 0x48, 0x99),
-                    ActiveBarAction::NetColorYellow => (0xFA, 0xCC, 0x15),
-                    ActiveBarAction::NetColorDarkGreen => (0x16, 0xA3, 0x4A),
-                    _ => (0xFF, 0xFF, 0xFF),
-                };
+                // Exactly the swatch the menu row shows.
+                let c = crate::active_bar::net_color_rgb(&action).unwrap_or((0xFF, 0xFF, 0xFF));
                 self.cancel_placement_session();
                 self.ui_state.pending_net_color = Some(signex_types::theme::Color {
                     r: c.0,

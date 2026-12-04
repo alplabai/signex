@@ -124,6 +124,7 @@ context = "global"
 context = "global"
 
 [keyboard_shortcuts.sections.bindings]
+"Ctrl+K" = "open_command_palette"
 "Ctrl+PageDown" = "zoom_to_fit"
 "Mod+S" = "save_document"
 "Mod+Shift+G" = "toggle_visible_grid"

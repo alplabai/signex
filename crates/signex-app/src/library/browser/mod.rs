@@ -47,6 +47,8 @@ mod rails;
 #[cfg(test)]
 mod rails_tests;
 mod sidebar;
+#[cfg(test)]
+mod sidebar_tests;
 mod size_sensor;
 mod sort;
 pub(crate) mod tiles;

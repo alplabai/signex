@@ -257,3 +257,30 @@ fn the_pad_size_labels_are_clear_of_the_pad_in_light_and_dark() {
         }
     }
 }
+
+/// S77 (mockup row 99): the pour's Clearance label stands inside the
+/// drawing with room to the right edge, not against it.
+#[test]
+fn the_clearance_label_keeps_clear_of_the_right_edge_in_light_and_dark() {
+    let mut pour = super::fixture::pour();
+    pour.clearance = Some(0.3);
+    // The drawing is built from the facts alone; both themes get the same
+    // label boxes, and both are checked.
+    for id in THEMES {
+        let drawing = super::zone::illustration(&pour, &I18n::en_us());
+        let view = drawing.view_size();
+        for scale in SCALES {
+            let bounds = Size::new(view.width * scale, view.height * scale);
+            let boxes = fitted_label_boxes(&drawing, bounds, TS.caption);
+            let (_, label) = boxes
+                .iter()
+                .find(|(t, _)| plain(t).starts_with("Clearance"))
+                .expect("a Clearance label");
+            assert!(label.x >= -EDGE, "{id:?} at {scale}: {label:?}");
+            assert!(
+                label.x + label.width <= bounds.width - 20.0 * scale,
+                "{id:?} at {scale}: {label:?} is against the right edge"
+            );
+        }
+    }
+}

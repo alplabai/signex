@@ -280,7 +280,7 @@ fn backspace_deletes_on_the_symbol_canvas_in_both_built_in_profiles() {
                 .active_keymap
                 .shortcut_label_for_id("delete_selection"),
             // The label the menu gives the Delete key; Backspace is not the hint.
-            "DEL",
+            "Del",
             "{profile}: the menu still shows Delete"
         );
         let undocked = undock_the_symbol(&mut app, &path);

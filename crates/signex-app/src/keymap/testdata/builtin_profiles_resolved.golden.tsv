@@ -51,6 +51,7 @@ signex_standard	bind	Global	Ctrl+H	command:find_and_replace
 signex_standard	bind	Global	Ctrl+M	command:measure_distance
 signex_standard	bind	Global	Ctrl+O	command:open_document
 signex_standard	bind	Global	Ctrl+P	command:print
+signex_standard	bind	Global	Ctrl+K	command:open_command_palette
 signex_standard	bind	Global	Ctrl+PGDN	command:zoom_to_fit
 signex_standard	bind	Global	Ctrl+S	command:save_document
 signex_standard	bind	Global	Ctrl+Shift+G	command:toggle_visible_grid
@@ -235,7 +236,7 @@ signex_standard	hint	-	-	paste_array
 signex_standard	hint	-	-	paste_special
 signex_standard	hint	-	Ctrl+Shift+V	smart_paste
 signex_standard	hint	-	Ctrl+D	duplicate
-signex_standard	hint	-	DEL	delete_selection
+signex_standard	hint	-	Del	delete_selection
 signex_standard	hint	-	Ctrl+R	rubber_stamp_copy
 signex_standard	hint	-	-	edit_object_properties
 signex_standard	hint	-	-	edit_selected_object_properties
@@ -295,8 +296,8 @@ signex_standard	hint	-	-	move_selection
 signex_standard	hint	-	M M	move_object
 signex_standard	hint	-	-	rotate_selection
 signex_standard	hint	-	-	rotate_selection_cw
-signex_standard	hint	-	Shift+SPACE	rotate_clockwise
-signex_standard	hint	-	SPACE	rotate_counterclockwise
+signex_standard	hint	-	Shift+Space	rotate_clockwise
+signex_standard	hint	-	Space	rotate_counterclockwise
 signex_standard	hint	-	-	flip_selected_x
 signex_standard	hint	-	-	flip_selected_y
 signex_standard	hint	-	X	mirror_x
@@ -408,14 +409,14 @@ signex_standard	hint	-	-	set_image
 signex_standard	hint	-	-	relink_image
 signex_standard	hint	-	-	show_image_in_folder
 signex_standard	hint	-	-	list_image_assets
-signex_standard	hint	-	ESC	cancel_current_tool
-signex_standard	hint	-	ENTER	placement_accept
-signex_standard	hint	-	TAB	placement_properties
-signex_standard	hint	-	INS	copy_attributes_or_add_vertex
-signex_standard	hint	-	BACKSPACE	remove_last_vertex
+signex_standard	hint	-	Esc	cancel_current_tool
+signex_standard	hint	-	Enter	placement_accept
+signex_standard	hint	-	Tab	placement_properties
+signex_standard	hint	-	Ins	copy_attributes_or_add_vertex
+signex_standard	hint	-	Backspace	remove_last_vertex
 signex_standard	hint	-	-	undo_last_segment
 signex_standard	hint	-	-	switch_segment_posture
-signex_standard	hint	-	Ctrl+SPACE	cycle_wiring_mode
+signex_standard	hint	-	Ctrl+Space	cycle_wiring_mode
 signex_standard	hint	-	-	cycle_wire_bus_graphic_mode
 signex_standard	hint	-	-	draw_hierarchical_sheet
 signex_standard	hint	-	P S	place_sheet_symbol
@@ -434,7 +435,7 @@ signex_standard	hint	-	-	leave_sheet
 signex_standard	hint	-	-	navigate_up_hierarchy
 signex_standard	hint	-	-	next_sheet
 signex_standard	hint	-	-	previous_sheet
-signex_standard	hint	-	Alt+LEFT	sheet_navigation_back
+signex_standard	hint	-	Alt+Left	sheet_navigation_back
 signex_standard	hint	-	-	sheet_navigation_forward
 signex_standard	hint	-	-	set_sheet_symbol_size
 signex_standard	hint	-	-	add_table_of_contents
@@ -596,14 +597,14 @@ signex_standard	hint	-	Shift+F3	find_previous
 signex_standard	hint	-	-	find_text
 signex_standard	hint	-	-	toggle_search_panel
 signex_standard	hint	-	-	find_similar_items
-signex_standard	hint	-	PGUP	zoom_in_at_cursor
-signex_standard	hint	-	PGDN	zoom_out_at_cursor
+signex_standard	hint	-	PgUp	zoom_in_at_cursor
+signex_standard	hint	-	PgDn	zoom_out_at_cursor
 signex_standard	hint	-	-	zoom_to_all_objects
-signex_standard	hint	-	Ctrl+PGDN	zoom_to_fit
+signex_standard	hint	-	Ctrl+PgDn	zoom_to_fit
 signex_standard	hint	-	-	zoom_to_selection_area
 signex_standard	hint	-	-	center_on_cursor
-signex_standard	hint	-	HOME	center_view_at_cursor
-signex_standard	hint	-	END	refresh_view
+signex_standard	hint	-	Home	center_view_at_cursor
+signex_standard	hint	-	End	refresh_view
 signex_standard	hint	-	-	show_all_design_objects
 signex_standard	hint	-	F9	toggle_auto_focus
 signex_standard	hint	-	-	view_rotate
@@ -623,6 +624,10 @@ signex_standard	hint	-	3	view_board_3d
 signex_standard	hint	-	-	flip_board_view
 signex_standard	hint	-	F	flip_board_3d
 signex_standard	hint	-	H	cycle_board_3d_lighting
+signex_standard	hint	-	-	view_board_3d_bottom
+signex_standard	hint	-	-	view_board_3d_left
+signex_standard	hint	-	-	view_board_3d_right
+signex_standard	hint	-	-	view_board_3d_angled
 signex_standard	hint	-	Ctrl+Shift+C	copy_board_3d_screenshot
 signex_standard	hint	-	-	cycle_fast_grid
 signex_standard	hint	-	Shift+G	cycle_snap_grid_backward
@@ -670,8 +675,8 @@ signex_standard	hint	-	-	keymap_assign
 signex_standard	hint	-	-	keymap_clear
 signex_standard	hint	-	F1	show_current_command_hotkeys
 signex_standard	hint	-	Shift+F1	show_current_command_shortcuts
-signex_standard	hint	-	Ctrl+TAB	next_document_tab
-signex_standard	hint	-	Ctrl+Shift+TAB	previous_document_tab
+signex_standard	hint	-	Ctrl+Tab	next_document_tab
+signex_standard	hint	-	Ctrl+Shift+Tab	previous_document_tab
 signex_standard	hint	-	W H	tile_windows_horizontally
 signex_standard	hint	-	W V	tile_windows_vertically
 signex_standard	hint	-	-	tile_windows_grid
@@ -976,7 +981,7 @@ classic	hint	-	-	list_annotations
 classic	hint	-	-	apply_edits
 classic	hint	-	Ctrl+Z	undo
 classic	hint	-	Ctrl+Y	redo
-classic	hint	-	INS	repeat_last_item
+classic	hint	-	Ins	repeat_last_item
 classic	hint	-	Ctrl+C	copy
 classic	hint	-	Ctrl+X	cut
 classic	hint	-	Ctrl+V	paste
@@ -984,7 +989,7 @@ classic	hint	-	-	paste_array
 classic	hint	-	Ctrl+Shift+V	paste_special
 classic	hint	-	-	smart_paste
 classic	hint	-	Ctrl+D	duplicate
-classic	hint	-	DEL	delete_selection
+classic	hint	-	Del	delete_selection
 classic	hint	-	-	rubber_stamp_copy
 classic	hint	-	-	edit_object_properties
 classic	hint	-	E	edit_selected_object_properties
@@ -1157,15 +1162,15 @@ classic	hint	-	-	set_image
 classic	hint	-	-	relink_image
 classic	hint	-	-	show_image_in_folder
 classic	hint	-	-	list_image_assets
-classic	hint	-	ESC	cancel_current_tool
+classic	hint	-	Esc	cancel_current_tool
 classic	hint	-	-	placement_accept
 classic	hint	-	-	placement_properties
 classic	hint	-	-	copy_attributes_or_add_vertex
 classic	hint	-	-	remove_last_vertex
-classic	hint	-	BACKSPACE	undo_last_segment
+classic	hint	-	Backspace	undo_last_segment
 classic	hint	-	/	switch_segment_posture
 classic	hint	-	-	cycle_wiring_mode
-classic	hint	-	Shift+SPACE	cycle_wire_bus_graphic_mode
+classic	hint	-	Shift+Space	cycle_wire_bus_graphic_mode
 classic	hint	-	-	draw_hierarchical_sheet
 classic	hint	-	S	place_sheet_symbol
 classic	hint	-	-	place_sheet_entry
@@ -1179,12 +1184,12 @@ classic	hint	-	-	compile_project
 classic	hint	-	-	generate_block_diagram
 classic	hint	-	-	regenerate_block_diagram
 classic	hint	-	-	open_child_sheet
-classic	hint	-	Alt+BACKSPACE	leave_sheet
-classic	hint	-	Alt+UP	navigate_up_hierarchy
-classic	hint	-	PGDN	next_sheet
-classic	hint	-	PGUP	previous_sheet
-classic	hint	-	Alt+LEFT	sheet_navigation_back
-classic	hint	-	Alt+RIGHT	sheet_navigation_forward
+classic	hint	-	Alt+Backspace	leave_sheet
+classic	hint	-	Alt+Up	navigate_up_hierarchy
+classic	hint	-	PgDn	next_sheet
+classic	hint	-	PgUp	previous_sheet
+classic	hint	-	Alt+Left	sheet_navigation_back
+classic	hint	-	Alt+Right	sheet_navigation_forward
 classic	hint	-	-	set_sheet_symbol_size
 classic	hint	-	-	add_table_of_contents
 classic	hint	-	-	annotate_schematic
@@ -1299,8 +1304,8 @@ classic	hint	-	-	set_object_transparency
 classic	hint	-	`	highlight_net_under_cursor
 classic	hint	-	-	highlight_related_net_objects
 classic	hint	-	~	clear_net_highlighting
-classic	hint	-	TAB	next_highlighted_net_item
-classic	hint	-	Shift+TAB	previous_highlighted_net_item
+classic	hint	-	Tab	next_highlighted_net_item
+classic	hint	-	Shift+Tab	previous_highlighted_net_item
 classic	hint	-	-	go_to_net_partner
 classic	hint	-	-	color_net
 classic	hint	-	-	clear_net_color
@@ -1347,8 +1352,8 @@ classic	hint	-	Ctrl+G	toggle_search_panel
 classic	hint	-	-	find_similar_items
 classic	hint	-	F1	zoom_in_at_cursor
 classic	hint	-	F2	zoom_out_at_cursor
-classic	hint	-	Ctrl+HOME	zoom_to_all_objects
-classic	hint	-	HOME	zoom_to_fit
+classic	hint	-	Ctrl+Home	zoom_to_all_objects
+classic	hint	-	Home	zoom_to_fit
 classic	hint	-	Ctrl+F5	zoom_to_selection_area
 classic	hint	-	F4	center_on_cursor
 classic	hint	-	-	center_view_at_cursor
@@ -1366,12 +1371,16 @@ classic	hint	-	-	reset_board_origin
 classic	hint	-	-	snap_board_origin_to_corner
 classic	hint	-	Ctrl+M	measure_distance
 classic	hint	-	-	measure_board
-classic	hint	-	SPACE	reset_local_coordinates
+classic	hint	-	Space	reset_local_coordinates
 classic	hint	-	Ctrl+Q	cycle_unit
 classic	hint	-	3	view_board_3d
 classic	hint	-	-	flip_board_view
 classic	hint	-	F	flip_board_3d
 classic	hint	-	H	cycle_board_3d_lighting
+classic	hint	-	-	view_board_3d_bottom
+classic	hint	-	-	view_board_3d_left
+classic	hint	-	-	view_board_3d_right
+classic	hint	-	-	view_board_3d_angled
 classic	hint	-	Ctrl+Shift+C	copy_board_3d_screenshot
 classic	hint	-	Alt+4	cycle_fast_grid
 classic	hint	-	-	cycle_snap_grid_backward

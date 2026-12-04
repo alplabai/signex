@@ -212,11 +212,19 @@ To come back later use **File ▸ Open…** or **File ▸ Open Recent**.
 - **Pan:** hold the right mouse button and drag.
   A right-click without dragging opens the context menu, unless you are in the
   middle of drawing a wire, where it cancels the wire.
-- **Pan at the edge:** while a tool is armed or you drag or move something,
-  hold the pointer near an edge of the canvas and the view moves that way,
-  faster the closer you are to the edge; what you are placing or dragging
-  stays under the pointer. Move onto a panel to stop; the tool stays armed.
-  **Preferences ▸ Editing** turns it off and sets its speed.
+- **Pan at the edge:** while a tool is armed or you drag something (a wire,
+  a part, a route, a move, a selection box), hold the pointer near an edge
+  of the canvas and the view moves that way, faster the closer you are to
+  the edge. It keeps going when the pointer leaves the canvas, over a panel,
+  the tab bar, the status bar or outside the window, and the further out the
+  pointer is, the faster it pans: 2.5 times the speed at the edge 100 px
+  out, and four times from 200 px out.
+  What you are placing or dragging stays at the canvas edge, never past it.
+  Outside the window the view keeps the speed it had until the pointer comes
+  back, you click or you press Esc. Esc, releasing the button or ending the
+  tool stops it, and it pauses while you type in a panel field. It works the
+  same on schematics, boards, footprints and symbols. **Preferences ▸
+  Editing** turns it off and sets its speed.
 - **Zoom:** scroll the mouse wheel. Zoom is centred on the pointer. Or hold the
   middle mouse button (the wheel button) and drag: up zooms in, down zooms out,
   about the point you pressed. A tool you have armed stays armed. In the 3D
@@ -2191,7 +2199,7 @@ With a panel (**Tools ▸ Panelize Board**) a blue banner at the top holds the
 
 **Assembly drawings**
 
-- **Tools ▸ Reports ▸ Assembly Drawings as SVG…** asks for a folder and writes
+- **Tools ▸ Reports ▸ Assembly SVG** asks for a folder and writes
   `<board>-assembly-top.svg` and `<board>-assembly-bottom.svg`.
 - For a PDF, choose **File ▸ Export ▸ PDF…** on the board. In **Board Print
   / PDF**, tick **Assembly Drawing, Top** and **Assembly Drawing, Bottom**
@@ -2209,8 +2217,8 @@ its holes and cutouts; each part is the body the 3D view shows.
 
 **Board reports**
 
-**Tools ▸ Reports ▸ Board Bill of Materials…**, **Board Netlist…**, **Net Lengths…**
-and **Component Report…** show the board's tables; **Export Report as CSV…**
+**Tools ▸ Reports ▸ Board BOM**, **Board Netlist**, **Net Lengths…**
+and **Components** show the board's tables; **Export Report as CSV…**
 saves the one in view. In **Board Reports**, switch tables at the top, type
 in **Filter rows** to narrow the rows, and click a column heading to sort by
 it (click again to turn the order round). The filter and the sort only

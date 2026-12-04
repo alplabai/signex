@@ -19,7 +19,6 @@ mod dialog_search;
 mod dialog_shell;
 pub mod disabled;
 mod graphite;
-mod graphite_buttons;
 pub mod metrics;
 mod pixel_snap;
 pub mod radii;
@@ -28,13 +27,15 @@ pub mod selected_look;
 pub mod tokens;
 pub mod typography;
 
+pub use crate::kit::button::{
+    ghost as ghost_button, link as link_button, primary as primary_button, small as small_button,
+};
 pub use dashed_outline::dashed_frame;
 pub use disabled::{DISABLED_OPACITY, dimmed, dimmed_button, read_only_field, read_only_row};
 pub use graphite::{
     PillTone, card, chip_style, field, floating_shadow, key_cap, key_cap_of, pill, pill_colors,
     resize_handle_edge, section_label,
 };
-pub use graphite_buttons::{ghost_button, link_button, primary_button, small_button};
 pub use metrics::ChromeMetrics;
 pub(crate) use pixel_snap::pixel_snap;
 pub use radii::Radii;
@@ -47,8 +48,9 @@ pub use buttons::{
 };
 pub use dialog_kit::{
     DialogButtonKind, dense_footer_height, dialog_body, dialog_button, dialog_footer,
-    dialog_footer_band, dialog_footer_height, dialog_footer_split, dialog_hint, dialog_icon_button,
-    dialog_list, dialog_message, dialog_section, primary_dialog_button,
+    dialog_footer_band, dialog_footer_height, dialog_footer_inset, dialog_footer_split,
+    dialog_hint, dialog_icon_button, dialog_list, dialog_message, dialog_section,
+    primary_dialog_button,
 };
 pub(crate) use dialog_parts::medium_font;
 pub use dialog_parts::{
@@ -402,6 +404,15 @@ pub fn later_fold_outline(tokens: &ThemeTokens) -> DashedOutline {
         width: HAIRLINE,
         radius: Radii::GRAPHITE.button,
         dash: [3.0, 3.0],
+    }
+}
+
+/// The frame of an empty-state or "not connected" card (mockup `border-style:
+/// dashed`): 1 px dashed `line-strong`, card corners.
+pub fn empty_card_outline(tokens: &ThemeTokens) -> DashedOutline {
+    DashedOutline {
+        radius: Radii::GRAPHITE.card,
+        ..later_fold_outline(tokens)
     }
 }
 

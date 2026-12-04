@@ -20,6 +20,8 @@ mod items_tests;
 #[cfg(test)]
 mod keymap_page_tests;
 #[cfg(test)]
+mod preferences_graphite_tests;
+#[cfg(test)]
 mod preferences_text_tests;
 mod unsaved_pill;
 

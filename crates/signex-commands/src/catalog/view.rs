@@ -294,7 +294,49 @@ pub(super) const VIEW: &[CommandMetadata] = &[
         id: "cycle_board_3d_lighting",
         category: "view",
         label: command_ids::CMD_CYCLE_BOARD_3D_LIGHTING,
-        menu_label: None,
+        menu_label: Some(command_ids::CMD_MENU_CYCLE_BOARD_3D_LIGHTING),
+        group: CommandGroup::Pcb,
+        enable: Enablement::RequiresDocument(DocumentKind::Pcb),
+        flags: CommandFlags::GUI_ONLY,
+        ..CommandMetadata::DEFAULT
+    },
+    // The 3D bar's viewpoints that are not on it (D18, Caner 2026-12-03):
+    // View menu and palette rows that run the bar's own preset requests.
+    CommandMetadata {
+        id: "view_board_3d_bottom",
+        category: "view",
+        label: command_ids::CMD_VIEW_BOARD_3D_BOTTOM,
+        menu_label: Some(command_ids::CMD_MENU_VIEW_BOARD_3D_BOTTOM),
+        group: CommandGroup::Pcb,
+        enable: Enablement::RequiresDocument(DocumentKind::Pcb),
+        flags: CommandFlags::GUI_ONLY,
+        ..CommandMetadata::DEFAULT
+    },
+    CommandMetadata {
+        id: "view_board_3d_left",
+        category: "view",
+        label: command_ids::CMD_VIEW_BOARD_3D_LEFT,
+        menu_label: Some(command_ids::CMD_MENU_VIEW_BOARD_3D_LEFT),
+        group: CommandGroup::Pcb,
+        enable: Enablement::RequiresDocument(DocumentKind::Pcb),
+        flags: CommandFlags::GUI_ONLY,
+        ..CommandMetadata::DEFAULT
+    },
+    CommandMetadata {
+        id: "view_board_3d_right",
+        category: "view",
+        label: command_ids::CMD_VIEW_BOARD_3D_RIGHT,
+        menu_label: Some(command_ids::CMD_MENU_VIEW_BOARD_3D_RIGHT),
+        group: CommandGroup::Pcb,
+        enable: Enablement::RequiresDocument(DocumentKind::Pcb),
+        flags: CommandFlags::GUI_ONLY,
+        ..CommandMetadata::DEFAULT
+    },
+    CommandMetadata {
+        id: "view_board_3d_angled",
+        category: "view",
+        label: command_ids::CMD_VIEW_BOARD_3D_ANGLED,
+        menu_label: Some(command_ids::CMD_MENU_VIEW_BOARD_3D_ANGLED),
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::GUI_ONLY,

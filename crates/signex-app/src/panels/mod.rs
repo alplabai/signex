@@ -16,7 +16,7 @@ mod element_properties;
 mod footprint_editor_properties;
 pub mod history;
 pub mod layer_stack;
-mod pcb_layers;
+pub(crate) mod pcb_layers;
 mod placed_edit;
 pub mod pre_placement;
 mod scroll;
@@ -193,9 +193,9 @@ pub use properties_parameters::{
     shown_title_block_value, title_block_source, typed_mm,
 };
 pub(super) use properties_parameters::{
-    empty_section_row, font_style_row, form_check_row, form_check_row_shortcut, form_choice_row,
-    form_edit_row, form_edit_row_placeholder, form_edit_row_refusable, form_input_row, form_label,
-    form_pick_row, justification_grid, label_anchor, net_params_add_bar, net_params_tabs, thin_sep,
+    empty_section_row, form_check_row, form_check_row_shortcut, form_choice_row, form_edit_row,
+    form_edit_row_placeholder, form_edit_row_refusable, form_input_row, form_label, form_pick_row,
+    justification_grid, label_anchor, net_params_add_bar, net_params_tabs, thin_sep,
 };
 use properties_parameters::{view_properties_general, view_properties_parameters};
 use symbol_editor_properties::view_symbol_editor_properties;
@@ -230,8 +230,8 @@ pub use layer_stack::{LayerStackFacts, LayerStackMsg, StackField};
 pub use library_row::{ComponentSheet, LibraryRowDetail};
 pub(super) use library_row::{view_component_sheet, view_library_row_properties};
 mod doc_grid;
-pub(crate) use doc_grid::typed_pitch_mm;
 pub use doc_grid::{DocGridField, DocGridMsg};
+pub(crate) use doc_grid::{pitch_text, pitch_unit, typed_pitch_mm};
 mod typed_pick;
 pub use messages::{FootprintFeatureEdit, PanelMsg, SheetFrameEdit};
 pub use multi_selection::{

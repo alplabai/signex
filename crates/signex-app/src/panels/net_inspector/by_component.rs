@@ -2,12 +2,13 @@
 //! footprint, pin count); an expanded part lists every pin with its net, pin
 //! name and sheet under a muted Pin · Net · Pin name · Sheet heading.
 
+use iced::alignment::Horizontal;
 use iced::widget::{Column, Space, column, container, row};
 use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{UserText, ids, t};
 use signex_widgets::text;
 
-use super::by_net::{PINS_W, expanded_fill, heading, more_row};
+use super::by_net::{CHEVRON_LEAD, PINS_W, expanded_fill, heading, more_row};
 use super::{ComponentPinRow, ComponentRow, NetInspectorMsg, NetInspectorView, SP, TS, msg};
 use crate::panels::{PanelContext, PanelMsg};
 use crate::styles::{ChromeMetrics, ti, tokens::resolve};
@@ -38,16 +39,23 @@ pub(super) fn list<'a>(ctx: &'a PanelContext, view: &'a NetInspectorView) -> Ele
     let mut list: Column<Element<'a, PanelMsg>> = column![
         heading(
             ctx,
+            CHEVRON_LEAD,
             &[
                 (
                     ids::PANELS_NET_INSPECTOR_COLUMN_PART,
-                    Length::FillPortion(1)
+                    Length::FillPortion(1),
+                    Horizontal::Left
                 ),
                 (
                     ids::PANELS_NET_INSPECTOR_COLUMN_VALUE_FOOTPRINT,
-                    Length::FillPortion(3)
+                    Length::FillPortion(3),
+                    Horizontal::Left
                 ),
-                (ids::PANELS_NET_INSPECTOR_COLUMN_PINS, Length::Fixed(PINS_W)),
+                (
+                    ids::PANELS_NET_INSPECTOR_COLUMN_PINS,
+                    Length::Fixed(PINS_W),
+                    Horizontal::Right
+                ),
             ],
         ),
         super::rule(ctx),
@@ -56,7 +64,7 @@ pub(super) fn list<'a>(ctx: &'a PanelContext, view: &'a NetInspectorView) -> Ele
     for part in &view.components {
         list = list.push(part_block(ctx, part));
     }
-    super::scrolled(list.boxed())
+    super::scrolled(ctx, list.boxed())
 }
 
 /// A part row and, when expanded, its pin heading and pins.
@@ -85,13 +93,17 @@ fn part_row<'a>(ctx: &'a PanelContext, part: &'a ComponentRow) -> Element<'a, Pa
     let tokens = &ctx.tokens;
     let (ink, muted) = (ti(tokens.text), resolve(tokens).ink3);
     let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
+    // Text that does not fit ends in an ellipsis, never in a hard edge.
+    let cut = || iced::widget::text::Ellipsis::End;
     let mut described = row![
         text(UserText::new(part.value.as_str()))
             .size(TS.body)
             .color(ink)
-            .wrapping(iced::widget::text::Wrapping::None),
+            .wrapping(iced::widget::text::Wrapping::None)
+            .ellipsis(cut()),
     ]
     .spacing(SP.xs)
+    .width(Length::Fill)
     .align_y(Alignment::Center);
     if !part.footprint.is_empty() {
         described = described.push(
@@ -102,7 +114,9 @@ fn part_row<'a>(ctx: &'a PanelContext, part: &'a ComponentRow) -> Element<'a, Pa
             ))
             .size(TS.body)
             .color(muted)
+            .width(Length::Fill)
             .wrapping(iced::widget::text::Wrapping::None)
+            .ellipsis(cut())
             .boxed(),
         );
     }

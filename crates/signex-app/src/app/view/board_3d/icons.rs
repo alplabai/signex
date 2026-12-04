@@ -17,8 +17,10 @@ pub(super) enum Icon {
     Download,
     Warn,
     Close,
+    Cube,
 }
 
+const CUBE: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path d="M8 1.8l5.5 3v6.4L8 14.2l-5.5-3V4.8z M2.5 4.8L8 7.8l5.5-3M8 7.8v6.4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>"#;
 const FIT: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>"#;
 const RESET: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path d="M3 8a5 5 0 105-5H5M5 1.2L3.2 3 5 4.8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>"#;
 const FLIP: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path d="M8 2v12" stroke="currentColor" stroke-width="1.2" stroke-dasharray="1.5 1.5"/><path d="M6 4L2.5 12H6zM10 4l3.5 8H10z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>"#;
@@ -29,7 +31,8 @@ const WARN: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" heigh
 const CLOSE: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>"#;
 
 impl Icon {
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 9] = [
+        Self::Cube,
         Self::Fit,
         Self::Reset,
         Self::Flip,
@@ -42,6 +45,7 @@ impl Icon {
 
     fn bytes(self) -> &'static [u8] {
         match self {
+            Self::Cube => CUBE,
             Self::Fit => FIT,
             Self::Reset => RESET,
             Self::Flip => FLIP,

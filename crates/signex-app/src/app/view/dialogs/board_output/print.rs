@@ -15,9 +15,8 @@ use signex_widgets::{Label, MeasuredWidth, SegmentedStyle, segmented, text, tool
 use super::{SP, TS, kit, out};
 use crate::app::board_output::set_label;
 use crate::app::{BoardOutputMsg, BoardPrintFlag, BoardPrintState, Message};
-use crate::styles::{
-    DialogButtonKind, HAIRLINE, chrome_px, dialog_button, dialog_footer_split, tokens,
-};
+use crate::kit::FooterKind;
+use crate::styles::{HAIRLINE, chrome_px, tokens};
 
 type Parts<'a> = (
     Element<'a, Message>,
@@ -100,27 +99,22 @@ pub(super) fn parts<'a>(
         .height(Length::Fill)
         .boxed();
     let can_export = !options.page_plan().is_empty();
-    let footer = dialog_footer_split(
-        vec![dialog_button(
-            t!(i18n, ids::BOARD_PRINT_EXPORT_SVG),
-            DialogButtonKind::Secondary,
-            Some(out(BoardOutputMsg::SvgExportRequested)),
-            tokens,
-        )],
+    let footer = crate::kit::dialog_footer(
+        tokens,
         vec![
-            dialog_button(
-                t!(i18n, ids::BOARD_PRINT_CANCEL),
-                DialogButtonKind::Cancel,
-                close,
-                tokens,
+            kit::footer_action(
+                FooterKind::Secondary,
+                t!(i18n, ids::BOARD_PRINT_EXPORT_SVG),
+                Some(out(BoardOutputMsg::SvgExportRequested)),
             ),
-            dialog_button(
+            kit::footer_action(FooterKind::Cancel, t!(i18n, ids::BOARD_PRINT_CANCEL), close),
+            kit::footer_action(
+                FooterKind::Primary,
                 t!(i18n, ids::BOARD_PRINT_EXPORT),
-                super::super::graphite::call_to_action(tokens),
                 can_export.then(|| out(BoardOutputMsg::PdfExportRequested)),
-                tokens,
             ),
         ],
+        None,
     );
     (header, body, footer)
 }

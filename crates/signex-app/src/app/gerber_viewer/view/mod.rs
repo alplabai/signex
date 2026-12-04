@@ -7,6 +7,8 @@ pub(super) mod board_overlay;
 mod empty;
 pub(super) mod icons;
 pub(super) mod layers;
+#[cfg(test)]
+mod layers_tests;
 mod properties;
 mod run_banner;
 mod toolbar;

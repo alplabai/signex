@@ -7,33 +7,33 @@ File/New/Schematic	item	Schematic	-	-	NewSchematic	01001001	cmd:new_schematic_sh
 File/New/PCB	item	PCB	-	-	NewPcb	01001001	cmd:new_pcb_document
 File/New/PCB with Different Setup…	item	PCB with Different Setup…	-	-	NewPcbWithDifferentSetup	01001001	cmd:new_pcb_with_different_setup
 File/New/Block Diagram	item	Block Diagram	-	-	NewBlockDiagram	01001001	cmd:new_block_diagram
-File/Open...	item	Open...	open_document	Mod+O	OpenProject	11111111	always
+File/Open…	item	Open…	open_document	Mod+O	OpenProject	11111111	always
 File/Open Recent	submenu	Open Recent	-	-	-	-	-
 File/---	separator	-	-	-	-	-	-
 File/Close Document	item	Close Document	close_active_document	Ctrl+F4	CloseDocument	01110010	cmd:close_active_document
 File/---	separator	-	-	-	-	-	-
 File/Save	item	Save	save_document	Mod+S	Save	01010011	cmd:save_document
-File/Save As...	item	Save As...	save_document_as	Mod+Shift+S	SaveAs	01010010	cmd:save_document_as
+File/Save As…	item	Save As…	save_document_as	Mod+Shift+S	SaveAs	01010010	cmd:save_document_as
 File/Save All	item	Save All	save_all	Mod+Alt+S	SaveAll	01000001	cmd:save_all
 File/Save Project As…	item	Save Project As…	-	-	SaveProjectAs	01001001	cmd:save_project_as
 File/---	separator	-	-	-	-	-	-
 File/Library	submenu	Library	-	-	-	-	-
-File/Library/Open Library...	item	Open Library...	-	-	LibraryOpenLibrary	11111111	always
+File/Library/Open Library…	item	Open Library…	-	-	LibraryOpenLibrary	11111111	always
 File/Library/---	separator	-	-	-	-	-	-
-File/Library/Place Component...	item	Place Component...	-	-	LibraryPlaceComponent	01000000	sch
+File/Library/Place Component…	item	Place Component…	-	-	LibraryPlaceComponent	01000000	sch
 File/---	separator	-	-	-	-	-	-
 File/Import	submenu	Import	-	-	-	-	-
 File/Import/Altium Project...	item	Altium Project...	-	-	ImportAltium	11111111	always
 File/Import/Library…	item	Library…	-	-	ImportLibrary	11111111	always
-File/Import/DXF to Current Layer...	item	DXF to Current Layer...	-	-	ImportDxf	01100000	cmd:import_dxf
-File/Import/DXF as Board Outline...	item	DXF as Board Outline...	-	-	ImportDxfOutline	01100000	cmd:import_dxf_outline
+File/Import/DXF to Current Layer…	item	DXF to Current Layer…	-	-	ImportDxf	01100000	cmd:import_dxf
+File/Import/DXF as Board Outline…	item	DXF as Board Outline…	-	-	ImportDxfOutline	01100000	cmd:import_dxf_outline
 File/Export	submenu	Export	-	-	-	-	-
 File/Export/PDF…	item	PDF…	-	-	ExportPdf	01100000	cmd:print
 File/Export/Export BOM…	item	Export BOM…	-	-	ExportBom	01000000	sch
 File/Export/STEP 3D Model…	item	STEP 3D Model…	-	-	ExportBoardStep	01100000	cmd:export_board_step
 File/Export/Design Notebook PDF…	item	Design Notebook PDF…	-	-	ExportNotebookPdf	01001001	cmd:export_notebook_pdf
 File/Fabrication Outputs…	item	Fabrication Outputs…	-	-	FabricationOutputs	01100000	cmd:fabrication_outputs
-File/Print...	item	Print...	print	Mod+P	Print	01100000	cmd:print
+File/Print…	item	Print…	print	Mod+P	Print	01100000	cmd:print
 File/---	separator	-	-	-	-	-	-
 File/Exit	item	Exit	-	-	Exit	11111111	always
 Edit	menu	Edit	-	-	-	-	-
@@ -69,7 +69,7 @@ Edit/Select All	item	Select All	select_all	Mod+A	SelectAll	01100010	cmd:select_a
 Edit/---	separator	-	-	-	-	-	-
 Edit/Find	item	Find	find	Mod+F	Find	11111111	cmd:find
 Edit/Find and Replace	item	Find and Replace	find_and_replace	Ctrl+H	Replace	11111111	cmd:find_and_replace
-Edit/Find Similar Objects...	item	Find Similar Objects...	-	-	FindSimilarObjects	01100000	cmd:find_similar_objects
+Edit/Find Similar Objects…	item	Find Similar Objects…	-	-	FindSimilarObjects	01100000	cmd:find_similar_objects
 View	menu	View	-	-	-	-	-
 View/Zoom In	item	Zoom In	zoom_in_at_cursor	Ctrl+=	ZoomIn	01100000	cmd:zoom_in_at_cursor
 View/Zoom Out	item	Zoom Out	zoom_out_at_cursor	Ctrl+-	ZoomOut	01100000	cmd:zoom_out_at_cursor
@@ -96,6 +96,11 @@ View/Rotate View 180°	item	Rotate View 180°	-	-	RotateView180	01100000	cmd:vie
 View/Reset View Rotation	item	Reset View Rotation	-	-	ResetViewRotation	00100000	cmd:view_rotate_reset
 View/Flip Board View	item	Flip Board View	-	-	FlipBoardView	01100000	cmd:flip_board_view
 View/3D View	item	3D View	-	-	ViewBoard3d	01100000	cmd:view_board_3d
+View/3D Angled	item	3D Angled	-	-	ViewBoard3dAngled	00000000	cmd:view_board_3d_angled
+View/3D Bottom	item	3D Bottom	-	-	ViewBoard3dBottom	00000000	cmd:view_board_3d_bottom
+View/3D Left	item	3D Left	-	-	ViewBoard3dLeft	00000000	cmd:view_board_3d_left
+View/3D Right	item	3D Right	-	-	ViewBoard3dRight	00000000	cmd:view_board_3d_right
+View/3D Lighting	item	3D Lighting	-	-	CycleBoard3dLighting	00000000	cmd:cycle_board_3d_lighting
 View/---	separator	-	-	-	-	-	-
 View/Projects	item	Projects	-	-	OpenProjectsPanel	11111111	always
 View/Components	item	Components	-	-	OpenComponentsPanel	11111111	always
@@ -142,7 +147,7 @@ Project/Block Diagram	submenu	Block Diagram	-	-	-	-	-
 Project/Block Diagram/Generate Block Diagram	item	Generate Block Diagram	-	-	GenerateBlockDiagram	01001000	cmd:generate_block_diagram
 Project/Block Diagram/Regenerate Block Diagram	item	Regenerate Block Diagram	-	-	RegenerateBlockDiagram	01001000	cmd:regenerate_block_diagram
 Project/---	separator	-	-	-	-	-	-
-Project/Project Options...	item	Project Options...	-	-	OpenProjectOptions	01001001	project
+Project/Project Options…	item	Project Options…	-	-	OpenProjectOptions	01001001	project
 Project/Design Checklist	item	Design Checklist	-	-	OpenDesignChecklist	01001001	cmd:open_design_checklist
 Project/---	separator	-	-	-	-	-	-
 Project/Close Project	item	Close Project	-	-	CloseProject	01001001	project
@@ -152,7 +157,7 @@ Place/Bus	item	Bus	place_bus	B	PlaceBus	01-00000	cmd:place_bus
 Place/Bus Entry	item	Bus Entry	-	-	PlaceBusEntry	01-00000	cmd:place_bus_entry
 Place/Net Label	item	Net Label	place_net_label	L	PlaceLabel	01-00000	cmd:place_net_label
 Place/---	separator	-	-	-	-	-	-
-Place/Component...	item	Component...	open_components_panel	P	PlaceComponent	01-00000	cmd:open_components_panel
+Place/Component…	item	Component…	open_components_panel	P	PlaceComponent	01-00000	cmd:open_components_panel
 Place/Power Port	item	Power Port	place_power_symbol	P	PlacePowerPort	01-00000	cmd:place_power_symbol
 Place/Junction	item	Junction	place_junction	J	PlaceJunction	01-00000	cmd:place_junction
 Place/---	separator	-	-	-	-	-	-
@@ -162,8 +167,8 @@ Place/Note	item	Note	-	-	PlaceNote	01-00000	cmd:place_note
 Place/No Connect	item	No Connect	-	-	PlaceNoConnect	01-00000	cmd:place_no_connect
 Place/Sheet Entry	item	Sheet Entry	-	-	PlaceSheetEntry	01-00000	cmd:place_sheet_entry
 Place/---	separator	-	-	-	-	-	-
-Place/Design Block...	item	Design Block...	-	-	PlaceDesignBlock	01-00000	cmd:place_design_block
-Place/Import Graphics...	item	Import Graphics...	-	-	ImportGraphics	01-00000	cmd:import_graphics
+Place/Design Block…	item	Design Block…	-	-	PlaceDesignBlock	01-00000	cmd:place_design_block
+Place/Import Graphics…	item	Import Graphics…	-	-	ImportGraphics	01-00000	cmd:import_graphics
 Place/---	separator	-	-	-	-	-	-
 Place/Ports & Connectors	submenu	Ports & Connectors	-	-	-	-	-
 Place/Ports & Connectors/Port	item	Port	-	-	PlacePort	01-00000	cmd:place_port
@@ -171,7 +176,7 @@ Place/Ports & Connectors/Off Sheet Connector	item	Off Sheet Connector	-	-	PlaceO
 Place/Ports & Connectors/---	separator	-	-	-	-	-	-
 Place/Ports & Connectors/Sheet Symbol	item	Sheet Symbol	-	-	PlaceSheetSymbol	01-00000	cmd:place_sheet_symbol
 Place/Ports & Connectors/Device Sheet Symbol	stub	Device Sheet Symbol	-	-	-	00-00000	never
-Place/Ports & Connectors/Reuse Block...	stub	Reuse Block...	-	-	-	00-00000	never
+Place/Ports & Connectors/Reuse Block…	stub	Reuse Block…	-	-	-	00-00000	never
 Place/Ports & Connectors/---	separator	-	-	-	-	-	-
 Place/Ports & Connectors/Signal Harness	item	Signal Harness	-	-	PlaceSignalHarness	01-00000	cmd:place_signal_harness
 Place/Ports & Connectors/Harness Connector	item	Harness Connector	-	-	PlaceHarnessConnector	01-00000	cmd:place_harness_connector
@@ -198,46 +203,46 @@ Place/Graphics/Dimension	submenu	Dimension	-	-	-	-	-
 Place/Graphics/Dimension/Linear	item	Linear	-	-	PlaceLinearDimension	01-00000	cmd:place_linear_dimension
 Place/Graphics/Dimension/Aligned	item	Aligned	-	-	PlaceAlignedDimension	01-00000	cmd:place_aligned_dimension
 Place/Graphics/---	separator	-	-	-	-	-	-
-Place/Graphics/Graphic...	item	Graphic...	-	-	PlaceGraphic	01-00000	cmd:place_graphic
+Place/Graphics/Graphic…	item	Graphic…	-	-	PlaceGraphic	01-00000	cmd:place_graphic
 Design	menu	Design	-	-	-	-	-
 Design/Update PCB Document	item	Update PCB Document	-	-	UpdatePcb	01000000	cmd:update_pcb_from_schematic
 Design/Update Schematics	item	Update Schematics	-	-	BackAnnotate	01000000	cmd:back_annotate_schematics
 Design/Board Sketch	item	Board Sketch	-	-	BoardSketch	01100000	cmd:board_sketch
-Design/Layer Stack Manager...	item	Layer Stack Manager...	-	-	BoardLayerStack	01100000	cmd:board_layer_stack
+Design/Layer Stack Manager…	item	Layer Stack Manager…	-	-	BoardLayerStack	01100000	cmd:board_layer_stack
 Design/Rooms	submenu	Rooms	-	-	-	-	-
-Design/Rooms/Create Rooms from Sheets...	item	Create Rooms from Sheets...	-	-	CreateRoomsFromSheets	01000000	cmd:create_rooms_from_sheets
+Design/Rooms/Create Rooms from Sheets…	item	Create Rooms from Sheets…	-	-	CreateRoomsFromSheets	01000000	cmd:create_rooms_from_sheets
 Design/---	separator	-	-	-	-	-	-
-Design/Parameter Manager...	item	Parameter Manager...	-	-	OpenParameterManager	01000000	cmd:open_parameter_manager
+Design/Parameter Manager…	item	Parameter Manager…	-	-	OpenParameterManager	01000000	cmd:open_parameter_manager
 Design/Net Classes	item	Net Classes	-	-	OpenNetClasses	01100000	cmd:open_net_classes
 Design/Differential Pair Classes…	item	Differential Pair Classes…	-	-	OpenDiffPairClasses	01001001	cmd:open_diff_pair_classes
-Design/Rules...	item	Rules...	-	-	OpenRules	01001001	cmd:open_rules
+Design/Rules…	item	Rules…	-	-	OpenRules	01001001	cmd:open_rules
 Design/---	separator	-	-	-	-	-	-
-Design/Create Sheet Symbol From Sheet...	item	Create Sheet Symbol From Sheet...	-	-	CreateSheetSymbolFromSheet	01000000	cmd:create_sheet_symbol_from_sheet
-Design/Synchronize Sheet Entries and Ports...	item	Synchronize Sheet Entries and Ports...	-	-	SyncSheetEntries	01000000	cmd:sync_sheet_entries
+Design/Create Sheet Symbol From Sheet…	item	Create Sheet Symbol From Sheet…	-	-	CreateSheetSymbolFromSheet	01000000	cmd:create_sheet_symbol_from_sheet
+Design/Synchronize Sheet Entries and Ports…	item	Synchronize Sheet Entries and Ports…	-	-	SyncSheetEntries	01000000	cmd:sync_sheet_entries
 Tools	menu	Tools	-	-	-	-	-
 Tools/Annotation	submenu	Annotation	-	-	-	-	-
-Tools/Annotation/Annotate Schematics...	item	Annotate Schematics...	-	-	Annotate	01000000	sch
-Tools/Annotation/Reset Schematic Designators...	item	Reset Schematic Designators...	-	-	AnnotateReset	01000000	sch
-Tools/Annotation/Reset Duplicate Schematic Designators...	item	Reset Duplicate Schematic Designators...	-	-	AnnotateResetDuplicates	01000000	sch
+Tools/Annotation/Annotate Schematics…	item	Annotate Schematics…	-	-	Annotate	01000000	sch
+Tools/Annotation/Reset Schematic Designators…	item	Reset Schematic Designators…	-	-	AnnotateReset	01000000	sch
+Tools/Annotation/Reset Duplicate Schematic Designators…	item	Reset Duplicate Schematic Designators…	-	-	AnnotateResetDuplicates	01000000	sch
 Tools/Annotation/---	separator	-	-	-	-	-	-
 Tools/Annotation/Annotate Schematics Quietly	item	Annotate Schematics Quietly	annotate_schematic_quietly	Alt+A	AnnotateQuietly	01000000	cmd:annotate_schematic_quietly
 Tools/Annotation/Force Annotate All Schematics	item	Force Annotate All Schematics	force_annotate_all_schematics	Shift+Alt+A	AnnotateForceAll	01000000	cmd:force_annotate_all_schematics
 Tools/Annotation/---	separator	-	-	-	-	-	-
-Tools/Annotation/Back Annotate Schematics...	item	Back Annotate Schematics...	-	-	BackAnnotate	01000000	cmd:back_annotate_schematics
-Tools/Annotation/Number Schematic Sheets...	item	Number Schematic Sheets...	-	-	NumberSchematicSheets	01001000	cmd:number_schematic_sheets
+Tools/Annotation/Back Annotate Schematics…	item	Back Annotate Schematics…	-	-	BackAnnotate	01000000	cmd:back_annotate_schematics
+Tools/Annotation/Number Schematic Sheets…	item	Number Schematic Sheets…	-	-	NumberSchematicSheets	01001000	cmd:number_schematic_sheets
 Tools/Reports	submenu	Reports	-	-	-	-	-
 Tools/Reports/Bill of Materials…	item	Bill of Materials…	-	-	ExportBom	01000000	sch
-Tools/Reports/Netlist (.NET)...	item	Netlist (.NET)...	-	-	ExportNetlist	01000000	sch
+Tools/Reports/Netlist (.NET)…	item	Netlist (.NET)…	-	-	ExportNetlist	01000000	sch
 Tools/Reports/ERC Report…	item	ERC Report…	-	-	ExportErcReport	01000000	sch
 Tools/Reports/---	separator	-	-	-	-	-	-
 Tools/Reports/Board Print…	item	Board Print…	-	-	BoardPrint	01100000	cmd:board_print
-Tools/Reports/Board Bill of Materials…	item	Board Bill of Materials…	-	-	BoardReportBom	01100000	cmd:board_report_bom
-Tools/Reports/Board Netlist…	item	Board Netlist…	-	-	BoardReportNetlist	01100000	cmd:board_report_netlist
+Tools/Reports/Board BOM	item	Board BOM	-	-	BoardReportBom	01100000	cmd:board_report_bom
+Tools/Reports/Board Netlist	item	Board Netlist	-	-	BoardReportNetlist	01100000	cmd:board_report_netlist
 Tools/Reports/Net Lengths…	item	Net Lengths…	-	-	BoardReportNetLength	01100000	cmd:board_report_net_length
 Tools/Reports/Export Net Lengths (CSV)…	item	Export Net Lengths (CSV)…	-	-	ExportNetLengthsCsv	01100000	cmd:export_net_lengths_csv
-Tools/Reports/Component Report…	item	Component Report…	-	-	BoardReportComponents	01100000	cmd:board_report_components
+Tools/Reports/Components	item	Components	-	-	BoardReportComponents	01100000	cmd:board_report_components
 Tools/Reports/Export Report as CSV…	item	Export Report as CSV…	-	-	ExportBoardReport	01100000	cmd:export_board_report
-Tools/Reports/Assembly Drawings as SVG…	item	Assembly Drawings as SVG…	-	-	ExportAssemblySvg	01100000	cmd:export_assembly_svg
+Tools/Reports/Assembly SVG	item	Assembly SVG	-	-	ExportAssemblySvg	01100000	cmd:export_assembly_svg
 Tools/---	separator	-	-	-	-	-	-
 Tools/Assign Footprints	item	Assign Footprints	-	-	AssignFootprints	01000000	cmd:assign_footprints
 Tools/Repair Pin Junctions	item	Repair Pin Junctions	-	-	RepairPinJunctions	01000000	cmd:repair_pin_junctions
@@ -246,11 +251,11 @@ Tools/---	separator	-	-	-	-	-	-
 Tools/Design Rule Check	item	Design Rule Check	-	-	RunDrc	01100000	cmd:run_drc
 Tools/DRC	item	DRC	-	-	OpenDrcPanel	01100000	cmd:open_drc_panel
 Tools/Net Classes	item	Net Classes	-	-	OpenNetClassesPanel	01100000	cmd:open_net_classes_panel
-Tools/Re-Annotate Board...	item	Re-Annotate Board...	-	-	ReannotateBoard	01100000	cmd:reannotate_board
+Tools/Re-Annotate Board…	item	Re-Annotate Board…	-	-	ReannotateBoard	01100000	cmd:reannotate_board
 Tools/Repour Selected	item	Repour Selected	-	-	RepourSelected	01100000	cmd:repour_selected
 Tools/Repour All	item	Repour All	-	-	RepourAll	01100000	cmd:repour_all
 Tools/Unfill Selected	item	Unfill Selected	-	-	UnfillSelected	01100000	cmd:unfill_selected
-Tools/Polygon Manager...	item	Polygon Manager...	-	-	PolygonManager	01100000	cmd:polygon_manager
+Tools/Polygon Manager…	item	Polygon Manager…	-	-	PolygonManager	01100000	cmd:polygon_manager
 Tools/---	separator	-	-	-	-	-	-
 Tools/Via Stitching	item	Via Stitching	-	-	StitchVias	01100000	cmd:stitch_vias
 Tools/Add Teardrops	item	Add Teardrops	-	-	AddTeardrops	01100000	cmd:add_teardrops
@@ -271,11 +276,11 @@ Tools/New Part	item	New Part	-	-	ToolsNewPart	00010000	newpart
 Tools/Remove Part	item	Remove Part	-	-	ToolsRemovePart	00010000	removepart
 Tools/---	separator	-	-	-	-	-	-
 Tools/Attach STEP Model…	item	Attach STEP Model…	-	-	FootprintAttachStep	00000010	cmd:footprint_attach_step
-Tools/Document Options...	item	Document Options...	-	-	ToolsDocumentOptions	00000000	libeditor
+Tools/Document Options…	item	Document Options…	-	-	ToolsDocumentOptions	00000000	libeditor
 Tools/---	separator	-	-	-	-	-	-
-Tools/Passive Network Calculator...	item	Passive Network Calculator...	-	-	OpenPassiveCalculator	11111111	always
+Tools/Passive Network Calculator…	item	Passive Network Calculator…	-	-	OpenPassiveCalculator	11111111	always
 Tools/---	separator	-	-	-	-	-	-
-Tools/Preferences...	item	Preferences...	open_preferences	Mod+,	OpenPreferences	11111111	always
+Tools/Preferences…	item	Preferences…	open_preferences	Mod+,	OpenPreferences	11111111	always
 Help	menu	Help	-	-	-	-	-
 Help/About Signex	item	About Signex	-	-	OpenAbout	11111111	always
 Help/Documentation	item	Documentation	-	-	OpenDocumentation	11111111	always

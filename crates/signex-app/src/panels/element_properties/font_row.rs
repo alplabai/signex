@@ -295,7 +295,7 @@ fn size_choice(i18n: &signex_i18n::I18n, size_pt: u32) -> crate::choice::Choice<
 /// The B / I / U / T buttons beside the size, in one segmented frame. Placed
 /// text does not store a text style yet, so they are drawn disabled in the
 /// faint ink and send nothing (mockup row 41); the tooltip still names each.
-fn text_style_buttons<'a>(i18n: &signex_i18n::I18n) -> Element<'a, PanelMsg> {
+pub(in crate::panels) fn text_style_buttons<'a>(i18n: &signex_i18n::I18n) -> Element<'a, PanelMsg> {
     use signex_i18n::{ids, t};
     let ts = crate::styles::TypeScale::DEFAULT;
     let sp = crate::styles::Spacing::DEFAULT;
@@ -313,9 +313,14 @@ fn text_style_buttons<'a>(i18n: &signex_i18n::I18n) -> Element<'a, PanelMsg> {
             .style(|theme: &Theme, _| disabled_style_cell(theme));
             signex_widgets::tooltip(
                 face,
-                container(text(t!(i18n, tip)).size(ts.caption))
-                    .padding([sp.xs, sp.s])
-                    .style(crate::panels::form_look::value_tip),
+                // The style's name, then why the button does nothing (the
+                // decision of 2026-11-24: no text style is stored yet).
+                container(iced::widget::column![
+                    text(t!(i18n, tip)).size(ts.caption),
+                    text(t!(i18n, ids::PROPERTIES_TEXT_STYLE_NOT_STORED)).size(ts.caption),
+                ])
+                .padding([sp.xs, sp.s])
+                .style(crate::panels::form_look::value_tip),
                 iced::widget::tooltip::Position::Bottom,
             )
             .boxed()
@@ -369,11 +374,20 @@ fn disabled_style_cell(theme: &Theme) -> iced::widget::button::Style {
 
 /// The "Font Size  [10 pt ▾] [B I U T]" row: the size list and the text
 /// style buttons on one row. `on_pick` builds the message for a size.
-#[allow(
-    dead_code,
-    reason = "row kit of epic #2523; the label, power port and text note units adopt it"
-)]
 pub(in crate::panels) fn font_size_row<'a>(
+    i18n: &signex_i18n::I18n,
+    size_pt: u32,
+    on_pick: impl Fn(u32) -> PanelMsg + 'a,
+) -> Element<'a, PanelMsg> {
+    super::rows::labelled_row(
+        signex_i18n::t!(i18n, signex_i18n::ids::PROPERTIES_FONT_SIZE),
+        font_size_controls(i18n, size_pt, on_pick),
+    )
+}
+
+/// The size list and the segmented B / I / U / T frame, side by side
+/// (mockup `.two` + `seg.sm`), without the row label.
+pub(in crate::panels) fn font_size_controls<'a>(
     i18n: &signex_i18n::I18n,
     size_pt: u32,
     on_pick: impl Fn(u32) -> PanelMsg + 'a,
@@ -392,11 +406,7 @@ pub(in crate::panels) fn font_size_row<'a>(
     .on_select(move |c: crate::choice::Choice<u32>| on_pick(c.value))
     .padding([sp.xs, sp.s + sp.xs])
     .width(Length::Fill);
-    super::rows::pair_row(
-        signex_i18n::t!(i18n, signex_i18n::ids::PROPERTIES_FONT_SIZE),
-        size.boxed(),
-        text_style_buttons(i18n),
-    )
+    super::rows::pair_controls(size.boxed(), text_style_buttons(i18n))
 }
 
 #[cfg(test)]
@@ -440,13 +450,35 @@ mod tests {
         }
     }
 
-    /// A disabled style button reads in the faint ink, not the live one.
+    /// A disabled style button reads in the faint ink, not the live one, in
+    /// Graphite Light and Dark.
     #[test]
     fn a_disabled_style_button_uses_the_faint_ink() {
-        let theme = Theme::Dark;
-        let look = crate::panels::form_look::FormLook::of(&theme);
-        let style = disabled_style_cell(&theme);
-        assert_eq!(style.text_color, look.ink4);
+        use signex_types::theme::ThemeId;
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let theme = crate::app::Signex::id_to_iced_theme(id);
+            let look = crate::panels::form_look::FormLook::of(&theme);
+            let style = disabled_style_cell(&theme);
+            assert_eq!(style.text_color, look.ink4, "{id:?}");
+        }
+    }
+
+    /// S78 (mockup row 44): B I U T are one segmented frame on the size's
+    /// line, the size reads with its unit.
+    #[test]
+    fn the_style_buttons_share_one_line_with_the_size() {
+        let en = signex_i18n::I18n::en_us();
+        assert_eq!(size_choice(&en, 10).label, "10 pt");
+        let laid = crate::layout_probe::lay_out_texts(
+            font_size_row(&en, 10, PanelMsg::SetPrePlacementFontSize),
+            iced::Size::new(320.0, 80.0),
+        );
+        let at = |t: &str| crate::layout_probe::find(&laid, t).bounds;
+        let (b, i, u, strike) = (at("B"), at("I"), at("U"), at("T"));
+        assert!(b.x < i.x && i.x < u.x && u.x < strike.x);
+        for cell in [i, u, strike] {
+            assert!((cell.y - b.y).abs() < 0.5, "one line: {cell:?} {b:?}");
+        }
     }
 
     #[test]
@@ -608,8 +640,8 @@ mod tests {
 
         let en = signex_i18n::I18n::en_us();
         // Caner (2026-12-02), #3401 Q9: was "Add to project...".
-        assert_eq!(option_label(&en, &add), "Add font file...");
-        assert_eq!(option_label(&en, &manage), "Manage project fonts...");
+        assert_eq!(option_label(&en, &add), "Add font file…");
+        assert_eq!(option_label(&en, &manage), "Manage project fonts…");
     }
 
     /// Caner (2026-12-02), #3401 Q3: Add <family> to project is offered
@@ -670,7 +702,7 @@ mod tests {
             PanelMsg::InstalledFontPickerRequested
         ));
         let en = signex_i18n::I18n::en_us();
-        assert_eq!(option_label(&en, &entry), "Add installed font...");
+        assert_eq!(option_label(&en, &entry), "Add installed font…");
     }
 
     /// #3401: Replace with another font... offers every family but the

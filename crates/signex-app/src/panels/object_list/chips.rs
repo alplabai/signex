@@ -6,7 +6,7 @@ use iced::{Element, Length, Widget as _};
 use signex_i18n::{I18n, MessageId, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::chips::{ChipMetrics, chip};
-use signex_widgets::{SegmentedStyle, segmented, text_input};
+use signex_widgets::{SegmentedStyle, segmented};
 
 use super::model::{KindChip, ObjectKind, ObjectListMsg, ObjectListView, ObjectScope};
 use super::msg;
@@ -46,12 +46,13 @@ fn count(n: usize) -> Option<u32> {
 /// Filter field, scope switch and chips.
 pub(super) fn top<'a>(ctx: &'a PanelContext, view: &'a ObjectListView) -> Element<'a, PanelMsg> {
     let i18n = &*ctx.i18n;
-    let filter = text_input(t!(i18n, ids::PANELS_OBJECT_LIST_FILTER), &view.filter)
-        .on_input(|s| msg(ObjectListMsg::FilterChanged(s)))
-        .style(crate::panels::form_look::text_input_style)
-        .size(TS.body)
-        .padding([SP.xs, SP.s])
-        .width(Length::Fill);
+    let filter = crate::kit::search_field(
+        &ctx.tokens,
+        t!(i18n, ids::PANELS_OBJECT_LIST_FILTER),
+        &view.filter,
+        |s| msg(ObjectListMsg::FilterChanged(s)),
+        None,
+    );
     let scope = segmented(
         [
             (

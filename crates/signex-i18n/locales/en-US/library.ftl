@@ -83,6 +83,12 @@ library-browser-tables = TABLES
 # Check-mark button that applies a table rename.
 library-browser-rename-confirm = ✓
 
+# Right-click menu of a sidebar table row: rename the table.
+library-browser-table-menu-rename = Rename
+
+# Right-click menu of a sidebar table row: remove the (empty) table.
+library-browser-table-menu-remove = Remove
+
 # Button that creates the table named in the add-table form.
 library-browser-create-table = Create
 
@@ -310,6 +316,8 @@ library-digikey-connecting = Connecting…
 # $account is the signed-in DigiKey account.
 library-digikey-connected-as = Connected as { $account }
 library-digikey-not-connected = Not connected
+# Name of the DigiKey card while nothing is connected: the account, then the state.
+library-digikey-not-connected-title = DigiKey, not connected
 library-digikey-help = OAuth2: opens your browser, then stores the refresh token in the OS keyring.
 # Button of a connected DigiKey card: forgets the account and its stored token.
 library-digikey-disconnect = Disconnect
@@ -1144,6 +1152,8 @@ library-import-dialog-skipped-banner = { $count ->
 # $why says what was wrong with the report.
 library-import-dialog-report-missing = The converter left no readable report ({ $why }); only the counts are shown.
 library-import-dialog-nothing-written = Nothing is written until Import.
+# Step 2's Back, with the arrow of the mockup (row 211).
+library-import-dialog-back = ← Back
 # $count is a whole number.
 library-import-dialog-import-parts = { $count ->
         [one] Import 1 part
@@ -1262,8 +1272,6 @@ library-import-dialog-partial = { $count ->
        *[other] Imported with losses: { $count } items were dropped or not imported. The loss report lists each one.
     }
 library-import-dialog-unreadable-hint = Install a library converter that reads this kind of file, then press Look again.
-# The Library Browser's LIBRARIES header (#3122).
-library-browser-import = Import…
 # A manufacturer part's lifecycle as its maker states it (#3046); not the
 # library row's own Draft / Released state.
 library-mfr-lifecycle-active = Active

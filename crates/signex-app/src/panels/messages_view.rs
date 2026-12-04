@@ -468,18 +468,16 @@ fn message_text<'a>(
     if actions.is_empty() {
         return line.boxed();
     }
+    // The row's links read as accent, underlined, medium (mockup row 86).
+    let accent = super::validation_kit::link_ink(tokens);
     let mut cell: Row<Element<'a, PanelMsg>> = Row::new()
         .push(line.boxed())
-        .push(Space::new().width(6).height(Length::Shrink).boxed())
+        .spacing(SP.s)
         .align_y(iced::Alignment::Center);
     for action in actions {
         cell = cell.push(match action {
             RowAction::Button(press, label) => {
-                signex_widgets::button(text(t!(i18n, label)).size(TS.body).color(ink))
-                    .padding([SP.xs, SP.m])
-                    .on_press(press)
-                    .style(crate::styles::menu_item(tokens))
-                    .boxed()
+                super::validation_kit::link(t!(i18n, label), press, accent)
             }
             RowAction::ReplaceFont { document, family } => {
                 replace_font_list(i18n, document, family)
@@ -520,6 +518,24 @@ fn empty_state<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     let i18n = &*ctx.i18n;
     let r = resolve(&ctx.tokens);
     let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
+    let words = |id| text(t!(i18n, id)).size(TS.caption).color(r.ink3);
+    // Environment variables: code, the same in every language.
+    let variable = |name: &'static str| {
+        text(UserText::new(name))
+            .size(TS.caption)
+            .font(mono)
+            .color(r.ink3)
+    };
+    // One line: "Set RUST_LOG=debug or SIGNEX_LOG=debug for verbose output".
+    let hint = row![
+        words(ids::PANELS_MESSAGES_HINT_SET),
+        variable("RUST_LOG=debug"),
+        words(ids::PANELS_MESSAGES_HINT_OR),
+        variable("SIGNEX_LOG=debug"),
+        words(ids::PANELS_MESSAGES_HINT_FOR),
+    ]
+    .spacing(SP.xs)
+    .wrap();
     container(
         column![
             text(t!(i18n, ids::PANELS_MESSAGES_EMPTY))
@@ -529,14 +545,7 @@ fn empty_state<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
                     ..crate::fonts::iced_font_for_family(crate::fonts::DEFAULT_UI_FONT)
                 })
                 .color(theme_ext::text_primary(&ctx.tokens)),
-            text(t!(i18n, ids::PANELS_MESSAGES_VERBOSE_HINT))
-                .size(TS.caption)
-                .color(r.ink3),
-            // Environment variables: code, the same in every language.
-            text(UserText::new("RUST_LOG=debug  ·  SIGNEX_LOG=debug"))
-                .size(TS.caption)
-                .font(mono)
-                .color(r.ink3),
+            hint,
         ]
         .spacing(SP.xs)
         .align_x(iced::Alignment::Center),
@@ -558,20 +567,11 @@ pub fn view_messages<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     }
     let rows = shown(&ctx.diagnostics, view, verbose, i18n);
     let r = resolve(tokens);
-    let (sunken, line, ink3, ink4, err_soft) = (r.sunken, r.line_soft, r.ink3, r.ink4, r.err_soft);
+    let (sunken, ink3, ink4, err_soft) = (r.sunken, r.ink3, r.ink4, r.err_soft);
     let ink = theme_ext::text_primary(tokens);
     let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
     let [class_w, document_w, source_w, time_w] = column_widths(i18n, &rows);
-    let rule = move || -> Element<'a, PanelMsg> {
-        container(Space::new())
-            .height(Length::Fixed(crate::styles::HAIRLINE))
-            .width(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(line)),
-                ..container::Style::default()
-            })
-            .boxed()
-    };
+    let rule = move || -> Element<'a, PanelMsg> { crate::kit::divider::horizontal(tokens) };
     let caps = move |label: MessageId| -> Element<'a, PanelMsg> {
         text(t!(i18n, label)).size(TS.section).color(ink3).boxed()
     };

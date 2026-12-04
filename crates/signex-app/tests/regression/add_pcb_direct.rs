@@ -255,7 +255,7 @@ fn new_pcb_with_different_setup_opens_the_dialog_from_every_entry_point() {
             send(app, menu_row("new_pcb_with_different_setup"))
         }),
         (
-            "Projects ▸ Add New ▸ PCB with different setup...",
+            "Projects ▸ Add New ▸ PCB with different setup…",
             |app| {
                 let key = tree_key(app);
                 send(

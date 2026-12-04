@@ -133,7 +133,7 @@ pub enum StackSubTab {
 }
 
 impl StackSubTab {
-    pub const ALL: [Self; 4] = [Self::Stack, Self::Drills, Self::Materials, Self::Finish];
+    pub const ALL: [Self; 4] = [Self::Stack, Self::Materials, Self::Finish, Self::Drills];
 
     fn message(self) -> MessageId {
         match self {

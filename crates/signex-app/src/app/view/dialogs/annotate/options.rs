@@ -3,23 +3,19 @@
 //! project sheet, and the folded "Fixed options" group.
 
 use super::super::*;
-use iced::widget::{Column, Space, column, container, row, scrollable};
+use iced::widget::{Column, Space, column, container, row};
 use iced::{Alignment, Element, Length, Widget};
 use signex_i18n::{UserText, ids, t};
 use signex_types::designator::{MAX_SHEET_PREFIX_CHARS, NumberingScheme, SheetPrefixProblem};
 use signex_widgets::{button, text};
 
 use super::super::graphite_annotate as ga;
-use super::controls::{order_dropdown, order_help, pill, scroll_style, section_heading};
+use super::controls::{order_dropdown, order_help, pill, section_heading};
 use super::{SP, TS};
 use crate::styles::PillTone;
 
 /// Width of a key in the Fixed options list.
 const KV_KEY_W: f32 = TS.body * 13.0;
-/// Width of the options column's scrollbar and its thumb.
-pub(super) const SCROLLBAR_W: f32 = SP.xs;
-/// Room between the blocks and the scrollbar.
-pub(super) const SCROLLBAR_GAP: f32 = SP.s;
 
 impl Signex {
     /// The options column: order, page numbering, sheets and fixed options,
@@ -32,22 +28,10 @@ impl Signex {
             self.annotate_fixed_options_block(),
         ]
         .spacing(SP.xl)
-        .width(Length::Fill)
-        // The scrollbar's room is kept on the right whether or not the
-        // column scrolls, so no text ever runs under it (#3457). An
-        // embedded scrollbar reserves its room only while it overflows.
-        .padding(iced::Padding {
-            right: SCROLLBAR_W + SCROLLBAR_GAP,
-            ..iced::Padding::ZERO
-        });
-        let bar = scrollable::Scrollbar::new()
-            .width(SCROLLBAR_W)
-            .scroller_width(SCROLLBAR_W);
-        scrollable(blocks)
-            .direction(scrollable::Direction::Vertical(bar))
-            .height(Length::Fill)
-            .style(scroll_style(&self.document_view.panel_ctx.tokens))
-            .boxed()
+        .width(Length::Fill);
+        // The pane scroller keeps the bar's room on the right whether or not
+        // the column scrolls, so no text ever runs under it (#3457, #3473).
+        crate::kit::pane_scroll(&self.document_view.panel_ctx.tokens, blocks.boxed()).boxed()
     }
 
     /// Order of Processing: the dropdown with what the order does under it,

@@ -56,6 +56,9 @@ impl Signex {
         library_path: std::path::PathBuf,
         table: String,
     ) -> Task<Message> {
+        if let Some(s) = self.library.library_browsers.get_mut(&library_path) {
+            s.table_menu = None;
+        }
         if self.refuse_read_only_write(&library_path) {
             return Task::none();
         }
@@ -103,6 +106,19 @@ impl Signex {
         refresh
     }
 
+    /// Open or close the right-click menu of a sidebar table row.
+    pub(in crate::app::dispatch::library) fn handle_browser_table_menu_toggled(
+        &mut self,
+        library_path: std::path::PathBuf,
+        table: String,
+    ) -> Task<Message> {
+        if let Some(s) = self.library.library_browsers.get_mut(&library_path) {
+            let open = s.table_menu.as_deref() == Some(table.as_str());
+            s.table_menu = (!open).then_some(table);
+        }
+        Task::none()
+    }
+
     /// Dismiss the inline delete-table error message.
     pub(in crate::app::dispatch::library) fn handle_browser_dismiss_delete_error(
         &mut self,
@@ -120,6 +136,9 @@ impl Signex {
         library_path: std::path::PathBuf,
         table: String,
     ) -> Task<Message> {
+        if let Some(s) = self.library.library_browsers.get_mut(&library_path) {
+            s.table_menu = None;
+        }
         if self.refuse_read_only_write(&library_path) {
             return Task::none();
         }

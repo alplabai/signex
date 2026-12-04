@@ -126,16 +126,26 @@ impl Signex {
                     self.close_all_context_menus();
                 }
                 self.ui_state.tab_overflow_menu_open = open;
-                Task::none()
+                if open {
+                    // The Find a tab row is the menu's last row (ruling D7).
+                    iced::widget::operation::focus(crate::tab_bar::find::FIND_INPUT_ID)
+                } else {
+                    self.ui_state.tab_find.query.clear();
+                    Task::none()
+                }
             }
+            // Closing the menu drops the filter: with the field in the menu
+            // and no button once every match shows, it could not be cleared.
             TabMessage::OverflowMenuDismissed => {
                 self.ui_state.tab_overflow_menu_open = false;
+                self.ui_state.tab_find.query.clear();
                 Task::none()
             }
             // Picking a hidden tab activates it; the strip's fit always
             // shows the active tab, so it comes into view.
             TabMessage::OverflowTabPicked(idx) => {
                 self.ui_state.tab_overflow_menu_open = false;
+                self.ui_state.tab_find.query.clear();
                 if !is_main || idx >= self.document_state.tabs.len() {
                     return Task::none();
                 }
@@ -193,6 +203,7 @@ impl Signex {
             return Task::none();
         };
         self.ui_state.tab_find.query.clear();
+        self.ui_state.tab_overflow_menu_open = false;
         if idx != self.document_state.active_tab {
             self.park_active_schematic_session();
             self.document_state.active_tab = idx;

@@ -14,21 +14,20 @@ use signex_engine::pcb::eco::{
 };
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
-use signex_widgets::{Label, text};
+use signex_widgets::{Label, rich_text, span, text};
 
 use super::sizes;
 use super::update_pcb::change_rows::{
     ChangeRow, GroupHeader, RowStatus, StatusGlyph, change_row, detail_text, group_header, hint,
+    row_ink,
 };
 use super::update_pcb::{banner, line, link, list_frame};
 use crate::app::back_annotate::BackAnnotateState;
 use crate::app::back_annotate::duplicates::DuplicateRename;
 use crate::app::update_pcb::Phase;
 use crate::app::{BackAnnotateMsg, Message, Signex};
-use crate::styles::{
-    DialogButtonKind, PillTone, Spacing, TypeScale, dialog_button, dialog_footer_split, pill,
-    pill_colors, ti, tokens,
-};
+use crate::kit::{FooterAction, FooterKind};
+use crate::styles::{PillTone, Spacing, TypeScale, pill, pill_colors, ti, tokens};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -95,31 +94,38 @@ impl Signex {
             .ready_list()
             .map_or(0, |l| l.rows.iter().filter(|r| r.applies()).count());
         let can_execute = ready && !self.back_annotate_stale() && count > 0;
-        let footer = dialog_footer_split(
-            footer_left(state, i18n, tokens),
+        let status = footer_left(state, i18n, tokens);
+        let status: Option<Element<'_, Message>> = (!status.is_empty())
+            .then(|| row(status).spacing(SP.m).align_y(Alignment::Center).boxed());
+        // Mockup row 82: status at the left, then Close, Validate, Execute.
+        let footer = crate::kit::dialog_footer_with(
+            tokens,
             vec![
-                dialog_button(
-                    t!(i18n, ids::BACK_ANNOTATE_CLOSE),
-                    DialogButtonKind::Cancel,
-                    close,
-                    tokens,
-                ),
-                dialog_button(
-                    t!(i18n, ids::BACK_ANNOTATE_VALIDATE),
-                    DialogButtonKind::Secondary,
-                    ready.then(|| ba(BackAnnotateMsg::ValidateRequested)),
-                    tokens,
-                ),
-                dialog_button(
-                    match state.ready_list() {
+                FooterAction {
+                    kind: FooterKind::Cancel,
+                    label: t!(i18n, ids::BACK_ANNOTATE_CLOSE).into(),
+                    on_press: close,
+                    icon: None,
+                },
+                FooterAction {
+                    kind: FooterKind::Apply,
+                    label: t!(i18n, ids::BACK_ANNOTATE_VALIDATE).into(),
+                    on_press: ready.then(|| ba(BackAnnotateMsg::ValidateRequested)),
+                    icon: None,
+                },
+                FooterAction {
+                    kind: FooterKind::Primary,
+                    label: match state.ready_list() {
                         Some(_) => t!(i18n, ids::BACK_ANNOTATE_EXECUTE_COUNT, "count" => count),
                         None => t!(i18n, ids::BACK_ANNOTATE_EXECUTE),
-                    },
-                    super::graphite::call_to_action(tokens),
-                    can_execute.then(|| ba(BackAnnotateMsg::ExecuteRequested)),
-                    tokens,
-                ),
+                    }
+                    .into(),
+                    on_press: can_execute.then(|| ba(BackAnnotateMsg::ExecuteRequested)),
+                    icon: None,
+                },
             ],
+            status,
+            None,
         );
         let body = container(body).padding([SP.l, SP.xl]).height(Length::Fill);
         container(column![header, body, footer].width(Length::Fixed(
@@ -398,12 +404,16 @@ fn row_view<'a>(
         None
     };
     let status_tip = caption.as_ref().map(|(words, _)| words.clone());
-    let detail = detail_text(
-        change_text(i18n, &row.change),
-        row.blocked.is_some(),
-        state.focused == Some(row.key),
-        tokens,
-    );
+    let (dimmed, focused) = (row.blocked.is_some(), state.focused == Some(row.key));
+    let detail = match &row.change {
+        BackChange::Designator { from, to, .. } => rename_detail(
+            i18n,
+            (from.as_str(), to.as_str()),
+            (dimmed, focused),
+            tokens,
+        ),
+        change => detail_text(change_text(i18n, change), dimmed, focused, tokens),
+    };
     // A footprint row names the footprints; the full references are its tip.
     let detail = match reference_text(i18n, &row.change) {
         Some(full) => signex_widgets::tooltip(
@@ -431,6 +441,40 @@ fn row_view<'a>(
         },
         tokens,
     )
+}
+
+/// "Rename R17 to R12" with both designators in mono and the new one in the
+/// accent text (mockup row 82). A translation that leaves one out shows as
+/// plain words.
+pub(super) fn rename_detail<'a>(
+    i18n: &I18n,
+    (from, to): (&str, &str),
+    (dimmed, focused): (bool, bool),
+    tokens: &ThemeTokens,
+) -> Element<'a, Message> {
+    let words = designator_words(i18n, from, to);
+    let ink = row_ink(dimmed, focused, tokens);
+    let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
+    let accent = tokens::resolve(tokens).accent_text;
+    let parts = words
+        .split_around(from)
+        .and_then(|(head, from_part, rest)| {
+            let (mid, to_part, tail) = rest.split_around(to)?;
+            Some((head, from_part, mid, to_part, tail))
+        });
+    let Some((head, from_part, mid, to_part, tail)) = parts else {
+        return detail_text(words, dimmed, focused, tokens);
+    };
+    rich_text::<(), Message, iced::Theme>(vec![
+        span::<()>(head).color(ink),
+        span::<()>(from_part).font(mono).color(ink),
+        span::<()>(mid).color(ink),
+        span::<()>(to_part).font(mono).color(accent),
+        span::<()>(tail).color(ink),
+    ])
+    .size(TS.body)
+    .wrapping(iced::widget::text::Wrapping::None)
+    .boxed()
 }
 
 /// A row's status and caption: blocked (red), listed only (grey), a
@@ -490,14 +534,13 @@ fn duplicate_text(state: &BackAnnotateState, flag: &DuplicateRename, i18n: &I18n
     }
 }
 
+fn designator_words(i18n: &I18n, from: &str, to: &str) -> Localized {
+    t!(i18n, ids::BACK_ANNOTATE_ROW_DESIGNATOR, "from" => from, "to" => to)
+}
+
 fn change_text(i18n: &I18n, change: &BackChange) -> Localized {
     match change {
-        BackChange::Designator { from, to, .. } => t!(
-            i18n,
-            ids::BACK_ANNOTATE_ROW_DESIGNATOR,
-            "from" => from.as_str(),
-            "to" => to.as_str()
-        ),
+        BackChange::Designator { from, to, .. } => designator_words(i18n, from, to),
         BackChange::Value {
             reference,
             from,

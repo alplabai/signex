@@ -4,9 +4,9 @@
 //! Parts rows in its Properties. The parts come from the last hierarchy
 //! read and are never stored in the `.snxblk`.
 
-use iced::widget::row;
-use iced::{Length, Widget as _};
-use signex_i18n::{UserText, ids};
+use iced::widget::{column, container, row};
+use iced::{Element, Length, Widget as _};
+use signex_i18n::{MessageId, UserText, ids};
 use signex_types::block_diagram::{Block, DerivedPart, LinkState};
 use signex_widgets::{button, text};
 
@@ -97,7 +97,8 @@ pub(in crate::app::block_diagram) fn row_ink(look: Look<'_>, picked: bool) -> ic
 /// The Hierarchy section: one row per block linked to a sheet, its
 /// name and its sheet's file, in diagram order; a click picks the block.
 pub(super) fn section<'a>(look: Look<'a>, editor: OpenDiagram<'a>, list: Items<'a>) -> Items<'a> {
-    let mut list = list.push(caption(look, ids::BLOCK_DIAGRAM_HIERARCHY));
+    let divider = || crate::kit::divider::horizontal(look.tokens);
+    let mut list = list.push(title_bar(look, ids::BLOCK_DIAGRAM_HIERARCHY));
     let linked: Vec<&Block> = (editor.doc.diagram.blocks.iter())
         .filter(|b| {
             b.sheet
@@ -106,7 +107,9 @@ pub(super) fn section<'a>(look: Look<'a>, editor: OpenDiagram<'a>, list: Items<'
         })
         .collect();
     if linked.is_empty() {
-        return list.push(note(look, look.t(ids::BLOCK_DIAGRAM_HIERARCHY_EMPTY)));
+        return list
+            .push(note(look, look.t(ids::BLOCK_DIAGRAM_HIERARCHY_EMPTY)))
+            .push(divider());
     }
     for block in linked {
         let Some(link) = &block.sheet else {
@@ -136,7 +139,21 @@ pub(super) fn section<'a>(look: Look<'a>, editor: OpenDiagram<'a>, list: Items<'
                 .boxed(),
         );
     }
-    list
+    list.push(divider())
+}
+
+/// A section's title bar (mockup row 171): the kit's dock-title height and
+/// text size, the title in the text ink, with a hairline under it.
+fn title_bar<'a>(look: Look<'a>, id: MessageId) -> Element<'a, TabEvent> {
+    let title = container(
+        text(look.t(id))
+            .size(crate::kit::metrics::PANEL_TITLE_TEXT)
+            .color(ti(look.tokens.text)),
+    )
+    .height(Length::Fixed(crate::kit::metrics::PANEL_TITLE_HEIGHT))
+    .center_y(Length::Fixed(crate::kit::metrics::PANEL_TITLE_HEIGHT))
+    .padding(crate::kit::inset::horizontal(SP.xs));
+    column![title, crate::kit::divider::horizontal(look.tokens)].boxed()
 }
 
 /// The Parts rows of a linked block's Properties: one line per part,

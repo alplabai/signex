@@ -29,7 +29,7 @@ const RADIUS_EM: f32 = Radii::GRAPHITE.button / DEFAULT_BASE_SIZE;
 const NUMBER_LINE_HEIGHT: f32 = 1.2;
 
 /// How tall the tiles sit: the dialog summary ([`Density::Regular`]) or
-/// the panel header ([`Density::Compact`], smaller padding and number).
+/// the panel header ([`Density::Compact`], smaller padding).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Density {
     #[default]
@@ -59,7 +59,7 @@ impl StatTileMetrics {
         let scale = TypeScale::from_base(body);
         let (number_size, pad_v, pad_h) = match density {
             Density::Regular => (scale.heading, PAD_V_EM, PAD_H_EM),
-            Density::Compact => (scale.title, COMPACT_PAD_V_EM, COMPACT_PAD_H_EM),
+            Density::Compact => (scale.heading, COMPACT_PAD_V_EM, COMPACT_PAD_H_EM),
         };
         Self {
             number_size,
@@ -105,7 +105,7 @@ pub struct StatTile<'a, M> {
     pub value: TileValue<'a>,
     pub label: Label<'a>,
     pub tone: Tone,
-    /// Selected as a filter: accent edge and the `selected` fill.
+    /// Selected as a filter: the `selected` fill and a neutral `ink4` edge.
     pub is_on: bool,
     /// The message a press sends; `None` leaves the tile inert.
     pub on_press: Option<M>,
@@ -145,13 +145,10 @@ impl<'a, M> StatTile<'a, M> {
         self
     }
 
-    /// The tone the number is drawn in: a zero count is never coloured, so
-    /// a clean run shows no red or amber.
+    /// The tone the number is drawn in: always the tile's own, a zero
+    /// count included (mockup `.tile b`).
     pub fn effective_tone(&self) -> Tone {
-        match self.value {
-            TileValue::Count(0) => Tone::Neutral,
-            _ => self.tone,
-        }
+        self.tone
     }
 
     /// Whether the tile reacts to the pointer.
@@ -196,7 +193,7 @@ impl StatTileStyle {
             on_fill: crate::theme_ext::selected(tokens),
             on_ink: crate::theme_ext::selected_ink(tokens),
             on_caption: crate::theme_ext::selected_ink_muted(tokens),
-            on_edge: to_color(&tokens.accent),
+            on_edge: crate::theme_ext::ink4(tokens),
             ink: to_color(&tokens.text),
             caption: or(ext.ink3, tokens.text_secondary),
             ok: to_color(&tokens.success),
@@ -363,7 +360,7 @@ mod tests {
         let c = StatTileMetrics::from_text_size(12.0, Density::Compact);
         assert!((c.pad_v - 4.0).abs() < 1e-4);
         assert!((c.pad_h - 8.0).abs() < 1e-4);
-        assert_eq!(c.number_size, TypeScale::from_base(12.0).title);
+        assert_eq!(c.number_size, TypeScale::from_base(12.0).heading);
     }
 
     #[test]
@@ -391,10 +388,10 @@ mod tests {
     }
 
     #[test]
-    fn zero_count_is_neutral_whatever_the_tone() {
+    fn a_count_keeps_its_tone_zero_included() {
         for tone in [Tone::Ok, Tone::Info, Tone::Warn, Tone::Err] {
             let zero = StatTile::<()>::count(0, sample("errors")).tone(tone);
-            assert_eq!(zero.effective_tone(), Tone::Neutral);
+            assert_eq!(zero.effective_tone(), tone);
             let some = StatTile::<()>::count(3, sample("errors")).tone(tone);
             assert_eq!(some.effective_tone(), tone);
         }
@@ -412,13 +409,14 @@ mod tests {
     }
 
     #[test]
-    fn selected_tile_takes_the_accent_edge_and_soft_fill() {
+    fn selected_tile_takes_the_neutral_edge_and_selected_fill() {
         let tokens = theme_tokens(ThemeId::GraphiteDark);
         let s = StatTileStyle::from_tokens(&tokens);
         assert_eq!(s.surface(true, false), (s.on_fill, s.on_edge));
         assert_eq!(s.surface(true, true), (s.on_fill, s.on_edge));
         assert_eq!(s.surface(false, false), (s.fill, s.edge));
-        assert_eq!(s.on_edge, to_color(&tokens.accent));
+        assert_eq!(s.on_edge, crate::theme_ext::ink4(&tokens));
+        assert_ne!(s.on_edge, to_color(&tokens.accent));
     }
 
     /// #3245: a lit tile inks its value and caption for the `selected` fill

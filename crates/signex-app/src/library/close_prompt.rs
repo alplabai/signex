@@ -11,7 +11,7 @@
 //! The header names the library; each draft row says whether it is a table
 //! row or a file. The intro, list and footer come from the shared
 //! unsaved-prompt chrome (`modal_chrome::unsaved_body` and
-//! `unsaved_footer_parts`), as the Close Project and Exit confirms do.
+//! `unsaved_footer`), as the Close Project and Exit confirms do.
 
 use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{Space, column, container, row};
@@ -24,8 +24,7 @@ use crate::styles::{HAIRLINE, Spacing, TypeScale, dialog_list, ti, tokens};
 
 use super::messages::{CloseLibraryChoice, LibraryMessage};
 use super::modal_chrome::{
-    UnsavedActions, UnsavedBody, footer_strip, header_with_note_closing, unsaved_body,
-    unsaved_footer_parts,
+    UnsavedActions, UnsavedBody, header_with_note_closing, unsaved_body, unsaved_footer,
 };
 use super::state::{CloseLibraryConfirmState, RowDrafts};
 
@@ -138,7 +137,7 @@ pub fn view<'a>(
         tokens,
     );
 
-    let (left, right) = unsaved_footer_parts(
+    let footer = unsaved_footer(
         i18n,
         UnsavedActions {
             discard: Some(LibraryMessage::CloseLibraryConfirm(
@@ -153,7 +152,6 @@ pub fn view<'a>(
         },
         tokens,
     );
-    let footer = footer_strip(left, right, tokens);
 
     // As tall as the content in the main window; in its own window (sized
     // to the content) the footer stays at the bottom.

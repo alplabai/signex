@@ -951,6 +951,7 @@ fn every_ladder_field_claims_escape() {
         part_menu,
         pane_menu_open,
         variant_popover_open,
+        kit_modals,
     ];
 
     type EscapeSetter = fn(&mut OpenOverlays);
@@ -1110,6 +1111,15 @@ fn every_ladder_field_claims_escape() {
         ("part_menu", |o| o.part_menu = Some(part_menu_dismissed())),
         ("pane_menu_open", |o| o.pane_menu_open = true),
         ("variant_popover_open", |o| o.variant_popover_open = true),
+        // A kit modal registers its own close message as Esc, so any
+        // message works; it is one no other rung resolves to.
+        ("kit_modals", |o| {
+            o.kit_modals.push(crate::kit::modal::ModalKeys {
+                id: "fixture",
+                escape: Message::Overlay(OverlayMsg::ErrorNoticeCopyPressed),
+                enter: None,
+            })
+        }),
     ];
 
     // Where a notice lives, not a modal of its own: no rung.

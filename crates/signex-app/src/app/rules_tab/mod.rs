@@ -21,6 +21,7 @@ mod source;
 mod update;
 mod update_grid;
 mod update_matrix;
+mod update_pour;
 mod view;
 
 #[cfg(test)]
@@ -31,6 +32,8 @@ mod matrix_preview_tests;
 mod matrix_tests;
 #[cfg(test)]
 mod palette_tests;
+#[cfg(test)]
+mod pour_clearance_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -227,6 +230,8 @@ pub struct RulesTabState {
     /// The matrix cell or object pair the preview stays on; a value typed
     /// on the drawing writes it.
     pub matrix_pin: Option<CellKey>,
+    /// The Pour – Any row's text while it is typed in (#3479).
+    pub pour_edit: Option<String>,
 }
 
 impl RulesTabState {
@@ -412,5 +417,18 @@ pub enum RulesTabMsg {
         project_id: ProjectId,
         key: CellKey,
         text: String,
+    },
+    /// Text was typed in the Pour – Any row.
+    PourClearanceTyped {
+        project_id: ProjectId,
+        text: String,
+    },
+    /// Enter in the Pour – Any row.
+    PourClearanceCommitted {
+        project_id: ProjectId,
+    },
+    /// Clear the board's pour clearance: pours follow the global one.
+    PourClearanceCleared {
+        project_id: ProjectId,
     },
 }

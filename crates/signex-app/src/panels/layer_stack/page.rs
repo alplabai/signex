@@ -496,17 +496,17 @@ mod tests {
         );
     }
 
-    /// Mockup rows 176 and 177: Materials and Finish follow Stack and Via
-    /// Types / Drill Pairs.
+    /// Mockup row 105: Materials and Finish follow Stack; Via Types / Drill
+    /// Pairs comes last.
     #[test]
-    fn the_materials_and_finish_sub_tabs_follow_stack_and_drills() {
+    fn the_materials_and_finish_sub_tabs_follow_stack_and_drills_come_last() {
         assert_eq!(
             StackSubTab::ALL,
             [
                 StackSubTab::Stack,
-                StackSubTab::Drills,
                 StackSubTab::Materials,
-                StackSubTab::Finish
+                StackSubTab::Finish,
+                StackSubTab::Drills
             ]
         );
         let ctx = context(facts(true));

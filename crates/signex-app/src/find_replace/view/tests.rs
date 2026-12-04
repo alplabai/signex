@@ -90,7 +90,7 @@ fn the_pill_keeps_its_english_and_follows_the_language() {
     state.matches.clear();
     assert_eq!(pill(&state).as_deref(), Some("0 matches"));
     state.scanning = true;
-    assert_eq!(pill(&state).as_deref(), Some("Searching..."));
+    assert_eq!(pill(&state).as_deref(), Some("Searching…"));
     state.replace_job = Some(ReplaceJob {
         generation: 0,
         epoch: 0,
@@ -99,7 +99,7 @@ fn the_pill_keeps_its_english_and_follows_the_language() {
         replacement: String::new(),
         matches: Vec::new(),
     });
-    assert_eq!(pill(&state).as_deref(), Some("Replacing..."));
+    assert_eq!(pill(&state).as_deref(), Some("Replacing…"));
 
     let mut empty = FindReplaceState::default();
     assert_eq!(pill(&empty), None, "no pill while the field is empty");

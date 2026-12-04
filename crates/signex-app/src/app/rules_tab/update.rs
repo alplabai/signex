@@ -156,6 +156,15 @@ impl Signex {
             | RulesTabMsg::MatrixHovered { .. }
             | RulesTabMsg::MatrixPairPinned { .. }
             | RulesTabMsg::MatrixPairTyped { .. }) => self.apply_rules_panel_message(msg),
+            RulesTabMsg::PourClearanceTyped { project_id, text } => {
+                self.rules_tab_mut(project_id).pour_edit = Some(text);
+            }
+            RulesTabMsg::PourClearanceCommitted { project_id } => {
+                self.commit_pour_clearance(project_id);
+            }
+            RulesTabMsg::PourClearanceCleared { project_id } => {
+                self.clear_pour_clearance(project_id);
+            }
             RulesTabMsg::OpenRequested { .. }
             | RulesTabMsg::OpenedAt { .. }
             | RulesTabMsg::PresetsListRequested { .. }

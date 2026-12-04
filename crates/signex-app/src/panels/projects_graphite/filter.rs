@@ -12,7 +12,7 @@ use super::super::{PanelContext, PanelMsg};
 use super::card::icon_button;
 use super::{ProjectsMsg, SP, TS};
 use crate::styles::tokens::resolve;
-use crate::styles::{self, ChromeMetrics, Radii, ti};
+use crate::styles::{self, ChromeMetrics, ti};
 
 /// Side of the search glyph at the start of the field.
 const SEARCH_GLYPH: f32 = 13.0;
@@ -106,8 +106,7 @@ pub(super) fn filter_field<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
 }
 
 /// The card shown when the filter matches no file: what was typed, and how
-/// to see every file again. iced draws no dashed border; the mock's dashed
-/// edge is a solid `line_strong` hairline here.
+/// to see every file again, in a dashed card.
 pub(super) fn no_match_hint<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     let (tokens, i18n) = (&ctx.tokens, &*ctx.i18n);
     let r = resolve(tokens);
@@ -126,24 +125,15 @@ pub(super) fn no_match_hint<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> 
         .color(r.ink3)
         .align_x(iced::alignment::Horizontal::Center)
         .width(Length::Fill);
-    let line = r.line_strong;
     let card = container(
         column![title.boxed(), body.boxed()]
             .spacing(SP.s)
             .width(Length::Fill),
     )
     .padding(HINT_PAD)
-    .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        border: Border {
-            width: 1.0,
-            color: line,
-            radius: Radii::GRAPHITE.card.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    });
-    container(card).padding(SP.m).width(Length::Fill).boxed()
+    .width(Length::Fill);
+    let framed = styles::dashed_frame(card.boxed(), super::empty::hint_outline(tokens));
+    container(framed).padding(SP.m).width(Length::Fill).boxed()
 }
 
 #[cfg(test)]

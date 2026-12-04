@@ -302,7 +302,7 @@ fn export_button<'a>(i18n: &I18n, tokens: &ThemeTokens, live: bool) -> Element<'
     button(face)
         .padding([SP.xs, SP.m])
         .on_press_maybe(live.then(|| cb(CompareBoardMsg::ExportRequested)))
-        .style(crate::styles::ghost_button(tokens))
+        .style(crate::styles::link_button(tokens))
         .boxed()
 }
 

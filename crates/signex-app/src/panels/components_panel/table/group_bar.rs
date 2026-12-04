@@ -125,9 +125,11 @@ pub(super) fn view<'a>(
                 tokens,
             ));
     }
+    // The group row is a chrome strip (mockup `.gbar`).
     container(line)
         .padding([SP.xs, 10.0])
         .width(Length::Fill)
+        .style(crate::styles::toolbar_strip(tokens))
         .boxed()
 }
 

@@ -138,7 +138,7 @@ impl LayerDef {
 // PCB setup
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PcbSetup {
     #[serde(default)]
     pub grid_size: f64,
@@ -156,6 +156,19 @@ pub struct PcbSetup {
     pub via_min_diameter: f64,
     #[serde(default)]
     pub via_min_drill: f64,
+    /// How far a pour keeps from other copper, in mm, when the pour sets
+    /// none of its own (the Rules tab's "Pour – Any"). `None` follows
+    /// `clearance`. Written only while set (`snxpcb/1.19`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pour_clearance: Option<f64>,
+}
+
+impl PcbSetup {
+    /// Whether the board sets its own pour clearance, which a build older
+    /// than `snxpcb/1.19` would drop on save.
+    pub fn has_pour_clearance(&self) -> bool {
+        self.pour_clearance.is_some()
+    }
 }
 
 // ---------------------------------------------------------------------------

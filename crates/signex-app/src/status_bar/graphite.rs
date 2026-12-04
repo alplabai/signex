@@ -309,7 +309,7 @@ pub(super) fn zoom_text(i18n: &I18n, zoom: f64) -> Localized {
 /// The cursor readout: `(x, y)` as numbers in `unit`.
 pub(super) fn coord_values(unit: Unit, x: f64, y: f64) -> (String, String) {
     match unit {
-        Unit::Mm => (format!("{x:.2}"), format!("{y:.2}")),
+        Unit::Mm => (format!("{x:.3}"), format!("{y:.3}")),
         Unit::Mil => (format!("{:.1}", x / 0.0254), format!("{:.1}", y / 0.0254)),
         Unit::Inch => (format!("{:.4}", x / 25.4), format!("{:.4}", y / 25.4)),
         Unit::Micrometer => (format!("{:.0}", x * 1000.0), format!("{:.0}", y * 1000.0)),
@@ -345,15 +345,19 @@ pub(crate) fn grid_value(size_mm: f32, unit: Unit) -> String {
     }
 }
 
-/// The Grid span's value: the spacing in `unit`, or "OFF".
+/// The Grid span's value: the spacing in `unit`, or "OFF". Millimetres drop
+/// trailing zeros ("1.27 mm"), as the mockup's read-out does.
 pub(super) fn grid_label(visible: bool, size_mm: f32, unit: Unit) -> String {
     if !visible {
         return "OFF".to_string();
     }
-    grid_value(size_mm, unit)
+    match unit {
+        Unit::Mm => format!("{} {unit}", (f64::from(size_mm) * 1000.0).round() / 1000.0),
+        _ => grid_value(size_mm, unit),
+    }
 }
 
-/// The Grid read-out: "Grid 1.270 mm", always with its unit, or "Grid OFF".
+/// The Grid read-out: "Grid 1.27 mm", always with its unit, or "Grid OFF".
 pub(super) fn grid_text(i18n: &I18n, visible: bool, size_mm: f32, unit: Unit) -> Localized {
     if visible {
         t!(i18n, ids::PANELS_STATUS_BAR_GRID, "grid" => grid_label(true, size_mm, unit))
@@ -503,7 +507,9 @@ mod tests {
     #[test]
     fn the_grid_reads_in_the_shown_unit() {
         assert_eq!(grid_label(true, 0.254, Unit::Mil), "10.0 mil");
-        assert_eq!(grid_label(true, 1.27, Unit::Mm), "1.270 mm");
+        assert_eq!(grid_label(true, 1.27, Unit::Mm), "1.27 mm");
+        assert_eq!(grid_label(true, 0.1, Unit::Mm), "0.1 mm");
+        assert_eq!(grid_label(true, 2.0, Unit::Mm), "2 mm");
         assert_eq!(grid_label(false, 1.27, Unit::Mm), "OFF");
     }
 
@@ -514,7 +520,7 @@ mod tests {
         let i18n = I18n::en_us();
         assert_eq!(
             plain(grid_text(&i18n, true, 1.27, Unit::Mm)),
-            "Grid 1.270 mm"
+            "Grid 1.27 mm"
         );
         assert_eq!(
             plain(grid_text(&i18n, true, 0.127, Unit::Mil)),
@@ -542,8 +548,8 @@ mod tests {
     fn the_cursor_columns_hold_numbers_only() {
         let i18n = I18n::en_us();
         let (x, y) = cursor_texts(&i18n, Unit::Mm, 127.0, 45.72);
-        assert_eq!(plain(x), "X 127.00");
-        assert_eq!(plain(y), "Y 45.72");
+        assert_eq!(plain(x), "X 127.000");
+        assert_eq!(plain(y), "Y 45.720");
         let (x, y) = cursor_texts(&i18n, Unit::Mil, 31.75, 22.352);
         assert_eq!(plain(x), "X 1250.0");
         assert_eq!(plain(y), "Y 880.0");

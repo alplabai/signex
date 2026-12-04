@@ -10,13 +10,11 @@ use signex_i18n::{I18n, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::chips::{ChipMetrics, ChipStyle, icon_chip};
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
-use signex_widgets::{
-    FitBar, Label, ToggleSwitchStyle, segmented, text, text_input, toggle_switch,
-};
+use signex_widgets::{FitBar, Label, ToggleSwitchStyle, segmented, text, toggle_switch};
 
 use super::{
-    CM, CommandLogMsg, CommandLogState, GLYPH_THEME, ICON, LogCounts, PanelContext, PanelMsg,
-    ResultFilter, SP, SourceKind, TS, icon, layout, message,
+    CM, CommandLogMsg, CommandLogState, GLYPH_THEME, LogCounts, PanelContext, PanelMsg,
+    ResultFilter, SP, SourceKind, TS, layout, message,
 };
 use crate::panels::TitleAction;
 use crate::styles::{self, HAIRLINE, LINE_HEIGHT, ti, tokens::resolve};
@@ -99,7 +97,7 @@ fn filter_group<'a>(
     filters = filters.push(search_field(
         ctx,
         &state.log.filters.query,
-        Length::Fixed(layout::SEARCH_MIN),
+        Length::Fixed(layout::SEARCH_STACKED),
     ));
     for part in filter_parts(ctx, state, counts) {
         filters = filters.push(part);
@@ -337,36 +335,14 @@ pub(super) fn more_strip<'a>(
 /// The search field, `width` wide: a glyph and a borderless input in a
 /// field frame.
 fn search_field<'a>(ctx: &'a PanelContext, query: &'a str, width: Length) -> Element<'a, PanelMsg> {
-    let tokens = &ctx.tokens;
-    let i18n: &I18n = &ctx.i18n;
-    let r = resolve(tokens);
-    let (ink, ink4, accent) = (ti(tokens.text), r.ink4, ti(tokens.accent));
-    let input = text_input(t!(i18n, ids::COMMAND_LOG_FILTER_PLACEHOLDER), query)
-        .on_input(|text| message(CommandLogMsg::FilterChanged(text)))
-        .padding(Padding::ZERO)
-        .size(TS.body)
-        .width(Length::Fill)
-        .style(move |_: &iced::Theme, _| text_input::Style {
-            background: Background::Color(Color::TRANSPARENT),
-            border: Border::default(),
-            placeholder: ink4,
-            value: ink,
-            selection: Color { a: 0.4, ..accent },
-        });
-    container(
-        row![
-            icon(crate::icons::icon_chrome_search(GLYPH_THEME), ICON, ink4),
-            input.boxed()
-        ]
-        .spacing(SP.s + SP.xs / 2.0)
-        .align_y(Alignment::Center),
-    )
-    .padding([0.0, SP.m])
-    .width(width)
-    .height(CM.field)
-    .center_y(CM.field)
-    .style(styles::field(tokens, false))
-    .boxed()
+    let field = crate::kit::search_field(
+        &ctx.tokens,
+        t!(&ctx.i18n, ids::COMMAND_LOG_FILTER_PLACEHOLDER),
+        query,
+        |text| message(CommandLogMsg::FilterChanged(text)),
+        None,
+    );
+    container(field).width(width).boxed()
 }
 
 /// All / Failed N / Undone N.

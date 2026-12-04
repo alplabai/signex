@@ -13,7 +13,7 @@ use signex_i18n::{I18n, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text};
 
-use super::kit::{GLYPH_THEME, Look, Size, action_button, command, list_card, mono, weighted};
+use super::kit::{GLYPH_THEME, Look, Size, action_button, command, list_card, weighted};
 use super::projects::{DayWords, day_label_in};
 use super::{RecentDocument, RecentDocumentKind, recent_label};
 use crate::app::Message;
@@ -184,20 +184,40 @@ fn recent_list<'a>(
     i18n: &I18n,
     recent: HintRecent<'_>,
 ) -> Element<'a, Message> {
-    let title = t!(i18n, ids::START_HINT_RECENT, "project" => recent.project_name.to_string());
-    let heading = text(title)
-        .size(TS.caption)
-        .color(resolve(tokens).ink4)
-        .width(Length::Fill);
-    let rows = recent
-        .documents
-        .iter()
-        .map(|document| recent_row(tokens, i18n, document, recent.now))
-        .collect();
-    column![heading.boxed(), list_card(tokens, rows)]
-        .spacing(SP.s)
-        .width(Length::Fill)
-        .boxed()
+    let r = resolve(tokens);
+    let title = i18n.upper_for_display(&i18n.message_plain(
+        ids::START_HINT_RECENT,
+        &[("project", signex_i18n::Arg::from(recent.project_name))],
+    ));
+    // The mockup's `.lgh`: a sunken, upper-case head inside the card.
+    let sunken = r.sunken;
+    let heading = container(
+        text(UserText::new(title))
+            .size(TS.section)
+            .color(r.ink3)
+            .font(weighted(iced::font::Weight::Medium))
+            .wrapping(iced::widget::text::Wrapping::None),
+    )
+    .width(Length::Fill)
+    .height(crate::kit::metrics::LIST_ROW_HEIGHT)
+    .align_y(iced::alignment::Vertical::Center)
+    .padding(iced::Padding {
+        left: SP.m + SP.xs / 2.0,
+        right: SP.m + SP.xs / 2.0,
+        ..iced::Padding::ZERO
+    })
+    .style(move |_: &iced::Theme| container::Style {
+        background: Some(Background::Color(sunken)),
+        ..container::Style::default()
+    });
+    let mut rows: Vec<Element<'a, Message>> = vec![heading.boxed()];
+    rows.extend(
+        recent
+            .documents
+            .iter()
+            .map(|document| recent_row(tokens, i18n, document, recent.now)),
+    );
+    list_card(tokens, rows)
 }
 
 /// One document: its kind code (SCH / PCB, as on the document tabs), its
@@ -218,12 +238,7 @@ fn recent_row<'a>(
         None => t!(i18n, ids::START_OPENED_UNKNOWN),
     };
     let entry = row![
-        text(t!(i18n, code))
-            .size(TS.caption)
-            .font(mono())
-            .color(resolve(tokens).accent_text)
-            .width(TS.body * 2.5)
-            .boxed(),
+        container(crate::kit::key_cap(tokens, t!(i18n, code))).width(TS.body * 2.5),
         text(UserText::new(recent_label(&document.path)))
             .size(TS.body)
             .color(ink)

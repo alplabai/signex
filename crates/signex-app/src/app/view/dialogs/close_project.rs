@@ -23,8 +23,8 @@ use crate::app::handlers::modal_sizing::CLOSE_LIST_MAX_HEIGHT;
 use crate::app::read_only_project::{read_only_note, unsaved_actions};
 use crate::app::state::ModalId;
 use crate::app::state::sheet_refs::{bounded_names, file_label};
-use crate::library::modal_chrome::{UnsavedBody, unsaved_body, unsaved_footer_parts};
-use crate::styles::{CalloutTone, dialog_callout, dialog_footer_split, dialog_hint};
+use crate::library::modal_chrome::{UnsavedBody, unsaved_body, unsaved_footer};
+use crate::styles::{CalloutTone, dialog_callout, dialog_hint};
 
 const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
 
@@ -95,7 +95,7 @@ impl Signex {
             },
             tokens,
         );
-        let (extras, buttons) = unsaved_footer_parts(
+        let footer = unsaved_footer(
             i18n,
             unsaved_actions(i18n, read_only.as_ref(), discard_allowed, choose),
             tokens,
@@ -105,7 +105,7 @@ impl Signex {
             ModalId::ProjectCloseConfirm,
             super::sizes::PROJECT_CLOSE_CONFIRM,
         );
-        container(column![header, body, dialog_footer_split(extras, buttons)].width(width))
+        container(column![header, body, footer].width(width))
             .style(crate::styles::modal_card(tokens))
             .clip(true)
             .boxed()

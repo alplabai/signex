@@ -10,12 +10,11 @@
 //! a switched-off feature drops out of it. There is no handle and no editing
 //! on the drawing; the fields are the only place to edit.
 
-use iced::widget::{Space, column, container, mouse_area, pick_list, row};
+use iced::widget::{Space, column, container, mouse_area, row};
 use iced::{Element, Font, Length, Padding, Point, Rectangle, Widget as _};
 use signex_i18n::{I18n, MessageId, UserText, ids, t};
 use signex_types::coord::Unit;
 use signex_types::theme::ThemeTokens;
-use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::enable_section::EnableSection;
 use signex_widgets::property_illustration::{
     Callout, FieldId, Illustration, IllustrationHover, IllustrationMsg, Ink, Paint, Part,
@@ -24,8 +23,7 @@ use signex_widgets::property_illustration::{
 use signex_widgets::text;
 
 use super::graphite::{SP, TS, grid_value, popup};
-use crate::choice::Choice;
-use crate::panels::PanelMsg;
+use crate::panels::{DocGridField, DocGridMsg, PanelMsg, pitch_text, pitch_unit, typed_pitch_mm};
 use crate::styles::ti;
 use crate::styles::tokens::resolve;
 
@@ -84,13 +82,32 @@ pub enum GridPopoverEvent {
     PreviewHovered(IllustrationMsg),
 }
 
+/// The pitch text typed and not yet applied, per Pitch field: the panel
+/// context holds it (the Document Options pitch rows share it), `None`
+/// shows the setting.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct GridDrafts<'a> {
+    pub visible: Option<&'a str>,
+    pub snap: Option<&'a str>,
+}
+
+impl<'a> GridDrafts<'a> {
+    fn of(self, kind: DocGridField) -> Option<&'a str> {
+        match kind {
+            DocGridField::Visible => self.visible,
+            DocGridField::Snap => self.snap,
+        }
+    }
+}
+
 /// A subsection's Pitch field: the field it is linked to in the drawing,
-/// the pitch, and the message a pick sends.
+/// the pitch, and which Document Options pitch row it stands for (whose
+/// message an applied pitch sends).
 #[derive(Clone)]
 pub(super) struct Pitch {
     pub field: FieldId,
     pub mm: f32,
-    pub picked: fn(f32) -> PanelMsg,
+    pub kind: DocGridField,
 }
 
 /// One enable subsection: its header, whether it is on, the message its
@@ -114,7 +131,7 @@ pub(super) fn sections(s: &GridSnapSettings) -> [Section; 3] {
             pitch: Some(Pitch {
                 field: VISIBLE_PITCH,
                 mm: s.visible_grid_mm,
-                picked: PanelMsg::SetVisibleGridSize,
+                kind: DocGridField::Visible,
             }),
         },
         Section {
@@ -124,7 +141,7 @@ pub(super) fn sections(s: &GridSnapSettings) -> [Section; 3] {
             pitch: Some(Pitch {
                 field: SNAP_PITCH,
                 mm: s.snap_grid_mm,
-                picked: PanelMsg::SetGridSize,
+                kind: DocGridField::Snap,
             }),
         },
         Section {
@@ -339,24 +356,6 @@ pub(super) fn illustration(s: &GridSnapSettings, i18n: &I18n) -> Illustration {
         .feature(HOTSPOTS_ON, s.snap_hotspots)
 }
 
-/// The pitch choices in `unit`, as the Document Options row lists them.
-fn pitch_choices(unit: Unit) -> Vec<Choice<f32>> {
-    use crate::canvas::grid::{GRID_SIZE_LABELS, GRID_SIZE_LABELS_MIL, GRID_SIZES_MM};
-    let labels = if unit == Unit::Mil {
-        GRID_SIZE_LABELS_MIL
-    } else {
-        GRID_SIZE_LABELS
-    };
-    GRID_SIZES_MM
-        .iter()
-        .zip(labels)
-        .map(|(&value, label)| Choice {
-            value,
-            label: (*label).to_string(),
-        })
-        .collect()
-}
-
 /// The UI face at `weight`.
 fn ui_font(weight: iced::font::Weight) -> Font {
     Font {
@@ -365,12 +364,25 @@ fn ui_font(weight: iced::font::Weight) -> Font {
     }
 }
 
-/// A Pitch row: the label and the pitch pick list, indented under its
-/// header. Hovering it lights the linked callout; a hovered callout lights
-/// its label.
+/// The text of a Pitch field and whether its text is refused: the draft
+/// while one is typed, else the setting in the row's unit.
+pub(super) fn pitch_shown(pitch_mm: f32, draft: Option<&str>, unit: Unit) -> (String, bool) {
+    let unit = pitch_unit(unit);
+    match draft {
+        Some(text) => (text.to_owned(), typed_pitch_mm(text, unit).is_err()),
+        None => (pitch_text(pitch_mm, unit), false),
+    }
+}
+
+/// A Pitch row: the label and the typed pitch field with its unit tag,
+/// indented under its header. Typing keeps the text in the panel context,
+/// Enter applies it through the Document Options message (a refused text
+/// stays in the field, marked). Hovering the row lights the linked callout;
+/// a hovered callout lights its label.
 fn pitch_row<'a>(
     pitch: Pitch,
     unit: Unit,
+    draft: Option<&str>,
     hover: &IllustrationHover,
     tokens: &ThemeTokens,
     i18n: &I18n,
@@ -381,17 +393,21 @@ fn pitch_row<'a>(
     } else {
         resolve(tokens).ink3
     };
-    let choices = pitch_choices(unit);
-    let selected = choices
-        .iter()
-        .find(|c| (c.value - pitch.mm).abs() < 1e-4)
-        .cloned();
-    let picked = pitch.picked;
-    // raw: grid pitches with their unit symbol (mm, mil), not language.
-    let field = pick_list(selected, choices, |c: &Choice<f32>| c.label.clone())
-        .graphite()
-        .on_select(move |c: Choice<f32>| GridPopoverEvent::SettingChanged(picked(c.value)))
-        .width(Length::Fill);
+    let (shown, is_refused) = pitch_shown(pitch.mm, draft, unit);
+    let kind = pitch.kind;
+    // raw: the unit symbol (mm, mil), not language.
+    let field = crate::kit::unit_field(
+        tokens,
+        shown,
+        UserText::new(pitch_unit(unit).to_string()),
+        is_refused,
+        move |text| {
+            GridPopoverEvent::SettingChanged(PanelMsg::DocGrid(DocGridMsg::DraftChanged(
+                kind, text,
+            )))
+        },
+        GridPopoverEvent::SettingChanged(PanelMsg::DocGrid(DocGridMsg::DraftSubmitted(kind))),
+    );
     let line = row![
         text(t!(i18n, ids::PANELS_GRID_SNAP_PITCH))
             .size(TS.body)
@@ -415,6 +431,24 @@ fn pitch_row<'a>(
         .on_exit(GridPopoverEvent::PreviewHovered(
             IllustrationMsg::FieldLeft(pitch.field),
         ))
+        .boxed()
+}
+
+/// The drawing in its box (mockup `.pv-box`): the field fill under a
+/// hairline at the control radius, inset from the card's edges.
+fn preview_box<'a>(
+    drawing: Element<'a, GridPopoverEvent>,
+    tokens: &ThemeTokens,
+) -> Element<'a, GridPopoverEvent> {
+    let boxed = container(drawing)
+        .padding(SP.xs)
+        .style(crate::styles::field(tokens, false));
+    container(boxed)
+        .padding(Padding {
+            right: SP.l,
+            left: SP.l,
+            ..Padding::ZERO
+        })
         .boxed()
 }
 
@@ -442,6 +476,7 @@ fn key_cap<'a>(key: String, tokens: &ThemeTokens) -> Element<'a, GridPopoverEven
 /// three subsections and the foot caption.
 pub(crate) fn view<'a>(
     s: &GridSnapSettings,
+    drafts: GridDrafts<'_>,
     hover: &IllustrationHover,
     file_name: Option<String>,
     hotspot_key: String,
@@ -473,8 +508,23 @@ pub(crate) fn view<'a>(
             bottom: SP.m,
             left: SP.l,
         }),
-        property_illustration(illustration(s, i18n), hover, tokens, TS.caption)
-            .map(GridPopoverEvent::PreviewHovered),
+        preview_box(
+            property_illustration(illustration(s, i18n), hover, tokens, TS.caption)
+                .map(GridPopoverEvent::PreviewHovered)
+                .boxed(),
+            tokens,
+        ),
+        container(
+            text(t!(i18n, ids::PANELS_GRID_SNAP_PREVIEW_CAPTION))
+                .size(TS.caption)
+                .color(r.ink4),
+        )
+        .padding(Padding {
+            top: SP.xs,
+            right: SP.l,
+            bottom: SP.xs,
+            left: SP.l,
+        }),
     ]
     .width(Length::Fill);
     let style = || crate::panels::enable_section::enable_section_style(tokens);
@@ -483,7 +533,13 @@ pub(crate) fn view<'a>(
         let header = EnableSection::new(t!(i18n, section.label), section.is_enabled)
             .on_toggle(move |_| GridPopoverEvent::SettingChanged(toggled.clone()));
         card = card.push(match section.pitch {
-            Some(pitch) => header.view(style(), pitch_row(pitch, s.unit, hover, tokens, i18n)),
+            Some(pitch) => {
+                let draft = drafts.of(pitch.kind);
+                header.view(
+                    style(),
+                    pitch_row(pitch, s.unit, draft, hover, tokens, i18n),
+                )
+            }
             None if hotspot_key.is_empty() => header.view(style(), Space::new().boxed()),
             None => row![
                 container(header.view(style(), Space::new().boxed())).width(Length::Fill),
@@ -540,7 +596,7 @@ mod tests {
             .count()
     }
 
-    /// The popover's switches and pick lists send the very messages the
+    /// The popover's switches and pitch rows send the very messages the
     /// Document Options ▸ General rows send, so the two stay in step.
     #[test]
     fn the_popover_sends_the_document_options_messages() {
@@ -549,14 +605,14 @@ mod tests {
         assert!(matches!(visible.toggled, PanelMsg::ToggleGrid));
         let pitch = visible.pitch.expect("Visible Grid has a Pitch field");
         assert!(matches!(
-            (pitch.picked)(5.08),
+            pitch.kind.set_message(5.08),
             PanelMsg::SetVisibleGridSize(mm) if (mm - 5.08).abs() < f32::EPSILON
         ));
         assert_eq!(snap.label, ids::PROPERTIES_SNAP_GRID);
         assert!(matches!(snap.toggled, PanelMsg::ToggleSnap));
         let pitch = snap.pitch.expect("Snap Grid has a Pitch field");
         assert!(matches!(
-            (pitch.picked)(0.635),
+            pitch.kind.set_message(0.635),
             PanelMsg::SetGridSize(mm) if (mm - 0.635).abs() < f32::EPSILON
         ));
         assert_eq!(hotspots.label, ids::PROPERTIES_SNAP_TO_HOTSPOTS);
@@ -642,19 +698,87 @@ mod tests {
         assert_eq!(wire_end(&s), POINTER);
     }
 
-    /// The Pitch pick lists offer the Document Options presets, in mil when
-    /// the document shows mil.
+    /// A Pitch field shows the setting in the row's unit, or the typed draft;
+    /// a draft the snap limits refuse is marked.
     #[test]
-    fn the_pitch_choices_follow_the_unit() {
-        let mm: Vec<String> = pitch_choices(Unit::Mm)
-            .into_iter()
-            .map(|c| c.label)
-            .collect();
-        assert_eq!(mm, ["0.635 mm", "1.27 mm", "2.54 mm", "5.08 mm"]);
-        let mil: Vec<f32> = pitch_choices(Unit::Mil)
-            .into_iter()
-            .map(|c| c.value)
-            .collect();
-        assert_eq!(mil, crate::canvas::grid::GRID_SIZES_MM);
+    fn the_pitch_field_shows_the_setting_or_the_draft() {
+        assert_eq!(
+            pitch_shown(2.54, None, Unit::Mm),
+            ("2.54".to_owned(), false)
+        );
+        assert_eq!(pitch_shown(1.27, None, Unit::Mil), ("50".to_owned(), false));
+        assert_eq!(
+            pitch_shown(2.54, Some("1.5"), Unit::Mm),
+            ("1.5".to_owned(), false)
+        );
+        let (text, refused) = pitch_shown(2.54, Some("abc"), Unit::Mm);
+        assert_eq!(text, "abc");
+        assert!(refused);
+    }
+
+    /// The card, in Graphite Light and Dark: a typed field with its unit tag
+    /// for each pitch, the preview caption, and nothing of the old pick list.
+    /// Typing and Enter send the Document Options pitch messages, so the
+    /// draft lives in the panel context and an applied pitch takes the
+    /// existing grid-size path.
+    #[test]
+    fn the_card_has_typed_pitch_fields_and_the_preview_caption() {
+        use crate::layout_probe::{lay_out_inputs, lay_out_texts};
+        use signex_types::theme::{ThemeId, theme_tokens};
+        let i18n = I18n::en_us();
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let tokens = theme_tokens(id);
+            let size = iced::Size::new(400.0, 700.0);
+            let card = |drafts| {
+                view(
+                    &settings(),
+                    drafts,
+                    &IllustrationHover::default(),
+                    None,
+                    String::new(),
+                    &tokens,
+                    &i18n,
+                )
+            };
+            let inputs: Vec<String> = lay_out_inputs(card(GridDrafts::default()), size)
+                .into_iter()
+                .map(|i| i.text)
+                .collect();
+            assert_eq!(inputs, ["2.54", "1.27"], "{id:?}");
+            let typed = GridDrafts {
+                visible: Some("5"),
+                snap: None,
+            };
+            let inputs: Vec<String> = lay_out_inputs(card(typed), size)
+                .into_iter()
+                .map(|i| i.text)
+                .collect();
+            assert_eq!(inputs, ["5", "1.27"], "{id:?}");
+            let texts: Vec<String> = lay_out_texts(card(GridDrafts::default()), size)
+                .into_iter()
+                .map(|t| t.text)
+                .collect();
+            let caption = t!(&i18n, ids::PANELS_GRID_SNAP_PREVIEW_CAPTION).into_string();
+            assert!(texts.contains(&caption), "{id:?} {texts:?}");
+            assert_eq!(texts.iter().filter(|t| *t == "mm").count(), 2, "{id:?}");
+        }
+    }
+
+    /// Typing and Enter in a field send the Document Options pitch rows'
+    /// messages for that pitch.
+    #[test]
+    fn a_pitch_field_sends_the_document_options_draft_messages() {
+        let [visible, snap, _] = sections(&settings());
+        let kind = |p: Option<Pitch>| p.expect("a Pitch field").kind;
+        assert_eq!(kind(visible.pitch), DocGridField::Visible);
+        assert_eq!(kind(snap.pitch), DocGridField::Snap);
+        assert!(matches!(
+            DocGridField::Visible.set_message(5.08),
+            PanelMsg::SetVisibleGridSize(_)
+        ));
+        assert!(matches!(
+            DocGridField::Snap.set_message(5.08),
+            PanelMsg::SetGridSize(_)
+        ));
     }
 }

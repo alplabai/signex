@@ -8,7 +8,7 @@ use iced::{Alignment, Border, Element, Length, Theme};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{Label, button, raw, text};
 
-use super::dialog_buttons::{dialog_border, dialog_button_style, dialog_label_color};
+use super::dialog_buttons::{ButtonStyle, dialog_border, dialog_button_style, dialog_label_color};
 use super::{ChromeMetrics, RADIUS, Spacing, TypeScale, chrome_px, ti, tokens};
 
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -255,9 +255,12 @@ fn button_metrics(label: &str) -> (f32, f32, f32) {
     (ChromeMetrics::DEFAULT.button, size, width)
 }
 
-/// Label colour of a dialog button: muted when it has no action, whatever its role.
+/// Label colour of a dialog button: muted when it has no action, except a
+/// primary, which keeps its ink faded with the fill (mockup `.btn.dis`).
 fn label_color(kind: DialogButtonKind, disabled: bool, tokens: &ThemeTokens) -> iced::Color {
-    if disabled {
+    if disabled && kind == DialogButtonKind::Primary {
+        crate::kit::button::primary(tokens)(&Theme::Dark, button::Status::Disabled).text_color
+    } else if disabled {
         ti(tokens.text_secondary)
     } else {
         dialog_label_color(kind, tokens)
@@ -266,11 +269,15 @@ fn label_color(kind: DialogButtonKind, disabled: bool, tokens: &ThemeTokens) -> 
 
 /// A button without an action: no fill, a half-strength border, the muted
 /// label set by [`dialog_button`]. The same for every role, so none reads as
-/// clickable, except that a [`DialogButtonKind::Link`] stays borderless text.
-fn disabled_button(
-    kind: DialogButtonKind,
-    tokens: &ThemeTokens,
-) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+/// clickable, except that a [`DialogButtonKind::Link`] stays borderless text
+/// and a [`DialogButtonKind::Primary`] is the primary faded to 45 %.
+fn disabled_button(kind: DialogButtonKind, tokens: &ThemeTokens) -> ButtonStyle {
+    if kind == DialogButtonKind::Primary {
+        let faded = crate::kit::button::primary(tokens);
+        return Box::new(move |theme: &Theme, _: button::Status| {
+            faded(theme, button::Status::Disabled)
+        });
+    }
     let border = if kind == DialogButtonKind::Link {
         iced::Color::TRANSPARENT
     } else {
@@ -280,12 +287,12 @@ fn disabled_button(
         }
     };
     let text = ti(tokens.text_secondary);
-    move |_: &Theme, _: button::Status| button::Style {
+    Box::new(move |_: &Theme, _: button::Status| button::Style {
         background: None,
         text_color: text,
         border: dialog_border(border),
         ..button::Style::default()
-    }
+    })
 }
 
 /// Right-aligned button row with the standard gaps and padding.
@@ -298,8 +305,24 @@ pub fn dialog_footer_split<'a, M: 'a>(
     extras: Vec<Element<'a, M>>,
     buttons: Vec<Element<'a, M>>,
 ) -> Element<'a, M> {
+    dialog_footer_inset(extras, buttons, SP.l)
+}
+
+/// [`dialog_footer_split`] with `inset` at the left and right ends, for a
+/// dialog whose body is inset by more than the footer's default, so the
+/// buttons end on the fields' edges (mockup row 130).
+pub fn dialog_footer_inset<'a, M: 'a>(
+    extras: Vec<Element<'a, M>>,
+    buttons: Vec<Element<'a, M>>,
+    inset: f32,
+) -> Element<'a, M> {
     container(footer_line(extras, buttons, SP.s))
-        .padding(SP.l)
+        .padding(iced::Padding {
+            top: SP.l,
+            right: inset,
+            bottom: SP.l,
+            left: inset,
+        })
         .width(Length::Fill)
         .boxed()
 }
@@ -589,7 +612,6 @@ mod tests {
                 button::Status::Pressed,
             ] {
                 for kind in [
-                    DialogButtonKind::Primary,
                     DialogButtonKind::Secondary,
                     DialogButtonKind::Danger,
                     DialogButtonKind::DangerSolid,
@@ -607,9 +629,18 @@ mod tests {
                         "{id:?} {kind:?}"
                     );
                 }
+                // A disabled primary stays a filled, faded button (never an
+                // outline), whatever the pointer does.
+                let primary =
+                    disabled_button(DialogButtonKind::Primary, &tokens)(&Theme::Dark, status);
+                assert!(primary.background.is_some(), "{id:?} {status:?}");
+                assert_eq!(
+                    primary.text_color,
+                    label_color(DialogButtonKind::Primary, true, &tokens),
+                    "{id:?} {status:?}"
+                );
             }
             for kind in [
-                DialogButtonKind::Primary,
                 DialogButtonKind::Secondary,
                 DialogButtonKind::Danger,
                 DialogButtonKind::DangerSolid,

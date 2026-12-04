@@ -75,6 +75,8 @@ fn file_kinds_follow_the_extension() {
     assert_eq!(kind("assets\\"), FileKind::Folder);
     assert_eq!(kind("notes.txt"), FileKind::Other);
     assert_eq!(FileKind::of(Path::new("assets/")).1, TreeIcon::Folder);
+    // A schematic is the flat sheet glyph, not the hierarchy one (#26).
+    assert_eq!(FileKind::of(Path::new("power.snxsch")).1, TreeIcon::Sheet);
 }
 
 /// #2756: a file icon draws in its asset's colours. Pixels are grouped by

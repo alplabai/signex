@@ -76,15 +76,15 @@ pub enum NetlistError {
     )]
     NoNetlist,
     #[error(
-        "the .NET netlist cannot be written: designator(s) {0} are held by more than one part — run \"Reset Duplicate Schematic Designators...\" and export again"
+        "the .NET netlist cannot be written: designator(s) {0} are held by more than one part — run \"Reset Duplicate Schematic Designators…\" and export again"
     )]
     DuplicateDesignators(String),
     #[error(
-        "the .NET netlist cannot be written: designator(s) {0} are unannotated — run \"Annotate Schematics...\" and export again"
+        "the .NET netlist cannot be written: designator(s) {0} are unannotated — run \"Annotate Schematics…\" and export again"
     )]
     UnannotatedDesignators(String),
     #[error(
-        "the .NET netlist cannot be written: {0} part(s) have a blank designator — run \"Annotate Schematics...\" (or give each part a designator) and export again"
+        "the .NET netlist cannot be written: {0} part(s) have a blank designator — run \"Annotate Schematics…\" (or give each part a designator) and export again"
     )]
     BlankDesignators(usize),
 }

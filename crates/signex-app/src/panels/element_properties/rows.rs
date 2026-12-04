@@ -196,7 +196,15 @@ pub(in crate::panels) fn pair_row<'a>(
     first: Element<'a, PanelMsg>,
     second: Element<'a, PanelMsg>,
 ) -> Element<'a, PanelMsg> {
-    labelled_row(label, pair_line(first, second, PAIR_FIELD_MIN))
+    labelled_row(label, pair_controls(first, second))
+}
+
+/// [`pair_row`] without the label.
+pub(in crate::panels) fn pair_controls<'a>(
+    first: Element<'a, PanelMsg>,
+    second: Element<'a, PanelMsg>,
+) -> Element<'a, PanelMsg> {
+    pair_line(first, second, PAIR_FIELD_MIN)
 }
 
 /// Two fields sharing a line while each gets `min_field`, else one above

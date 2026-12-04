@@ -15,9 +15,10 @@ pub use rule_list_filter::RuleListFilter;
 
 use std::sync::Arc;
 
+use super::setting_row::{self, PAGE_PAD, PAGE_PAD_TOP};
 use super::*;
-use iced::widget::{Space, Widget, column, container, row};
-use iced::{Element, Length};
+use iced::widget::{Widget, column, container, row};
+use iced::{Element, Length, Padding};
 use signex_i18n::{I18n, ids, t};
 use signex_widgets::{raw, text};
 
@@ -119,16 +120,19 @@ pub(super) fn content_profiles<'a>(
     tokens: &'a signex_types::theme::ThemeTokens,
     i18n: &'a I18n,
 ) -> Element<'a, PrefMsg> {
-    let header = column![
-        text(t!(i18n, ids::PREFERENCES_PROFILES_TITLE))
-            .size(TS.heading)
-            .style(text_primary),
-        Space::new().height(4),
-        text(t!(i18n, ids::PREFERENCES_PROFILES_HELP))
-            .size(TS.body)
-            .style(text_muted),
-    ]
-    .padding([16, 20]);
+    // The page padding of every Preferences page (the mockup's 18 / 24).
+    let side = PAGE_PAD;
+    let header = container(setting_row::page_heading(
+        t!(i18n, ids::PREFERENCES_PROFILES_TITLE),
+        t!(i18n, ids::PREFERENCES_PROFILES_HELP),
+        tokens,
+    ))
+    .padding(Padding {
+        top: PAGE_PAD_TOP,
+        left: side,
+        right: side,
+        ..Padding::ZERO
+    });
 
     // The live check row sits above the profiles (mockup row 213) and does
     // not wait for the library to be read.
@@ -141,7 +145,7 @@ pub(super) fn content_profiles<'a>(
                         .size(TS.body)
                         .style(text_muted),
                 )
-                .padding([0, 20])
+                .padding([0.0, side])
                 .boxed(),
             )
             .boxed();
@@ -191,7 +195,12 @@ pub(super) fn content_profiles<'a>(
             container(right).width(Length::Fill),
         ]
         .spacing(COLUMN_GAP)
-        .padding([0, 20])
+        .padding(Padding {
+            left: side,
+            right: side,
+            bottom: PAGE_PAD,
+            ..Padding::ZERO
+        })
         .boxed(),
     )
     .boxed()
