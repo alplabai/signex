@@ -5,7 +5,6 @@ use std::path::Path;
 
 use iced::widget::{Space, container, row, scrollable};
 use iced::{Border, Element, Length, Theme, Widget};
-use signex_i18n::{ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::theme_ext;
 use signex_widgets::{button, raw, text};
