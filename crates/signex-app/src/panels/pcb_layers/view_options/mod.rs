@@ -12,13 +12,14 @@ mod general;
 mod objects;
 
 use iced::widget::{Column, Row, Space, container, row, slider};
-use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Theme, Widget};
+use iced::{Alignment, Color, Element, Length, Padding, Widget};
 use signex_i18n::{Localized, MessageId, ids, t};
 use signex_widgets::{CheckboxLabel as _, checkbox, text};
 
 use super::rows::{SectionHead, section_with};
 use super::{PcbLayersPanel, SP, TS};
-use crate::panels::form_look::{self, FormLook};
+use crate::kit::layer_faces::{greyed_checkbox as greyed_face, sized_slider};
+use crate::kit::surface;
 use crate::panels::{PanelContext, PanelMsg};
 use crate::styles::{ChromeMetrics, Radii, chrome_px, tokens::resolve};
 
@@ -171,28 +172,7 @@ fn live_slider<'a>(
     slider(0..=100u8, value, on_change)
         .width(Length::Fill)
         .height(HANDLE)
-        .style(move |theme: &Theme, _: slider::Status| {
-            let look = FormLook::of(theme);
-            let ink = if faint { look.ink4 } else { look.accent };
-            slider::Style {
-                rail: slider::Rail {
-                    backgrounds: (Background::Color(ink), Background::Color(look.line_strong)),
-                    width: RAIL_H,
-                    border: Border {
-                        radius: (RAIL_H / 2.0).into(),
-                        ..Border::default()
-                    },
-                },
-                handle: slider::Handle {
-                    shape: slider::HandleShape::Circle {
-                        radius: HANDLE / 2.0,
-                    },
-                    background: Background::Color(look.raised),
-                    border_width: 1.0,
-                    border_color: ink,
-                },
-            }
-        })
+        .style(sized_slider(faint, RAIL_H, HANDLE))
         .boxed()
 }
 
@@ -205,29 +185,13 @@ fn static_slider<'a>(ctx: &PanelContext, value: u32) -> Element<'a, PanelMsg> {
         container(Space::new())
             .width(Length::FillPortion(portion))
             .height(RAIL_H)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(colour)),
-                border: Border {
-                    radius: (RAIL_H / 2.0).into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            })
+            .style(surface::rounded_fill(Some(colour), RAIL_H / 2.0))
             .boxed()
     };
     let handle = container(Space::new())
         .width(HANDLE)
         .height(HANDLE)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(knob)),
-            border: Border {
-                width: 1.0,
-                color: ink,
-                radius: Radii::GRAPHITE.pill.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::framed(Some(knob), ink, Radii::GRAPHITE.pill))
         .boxed();
     // An empty or full rail leaves that side out: a zero portion would
     // still be laid out.
@@ -247,13 +211,7 @@ fn static_slider<'a>(ctx: &PanelContext, value: u32) -> Element<'a, PanelMsg> {
 fn greyed_checkbox<'a>(label: Option<Localized>) -> Element<'a, PanelMsg> {
     let mut tick = checkbox(false)
         .size(TS.body)
-        .style(|theme: &Theme, status| {
-            let mut style = form_look::checkbox_style(theme, status);
-            let look = FormLook::of(theme);
-            style.text_color = Some(look.ink4);
-            style.border.color = look.line;
-            style
-        });
+        .style(greyed_face);
     if let Some(label) = label {
         tick = tick.labelled(label).text_size(TS.body).spacing(SP.s);
     }
