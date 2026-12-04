@@ -1,9 +1,10 @@
-//! #2872 — edge pan through `Signex::update`: the pointer in the right band
-//! with a tool armed pans each canvas kind right on a tick, and what follows
-//! the pointer reads the point the move brought under it; outside the band,
-//! with nothing armed, off the canvas or with the preference off, nothing
+//! #2872, #3496 — edge pan through `Signex::update`: the pointer in the
+//! right band with a tool armed pans each canvas kind right on a tick, and
+//! what follows the pointer reads the point the move brought under it;
+//! outside the band, with nothing armed or with the preference off, nothing
 //! pans. A test stands in for the canvas event by writing the pointer to
-//! the canvas's link, as the widget does on every event.
+//! the canvas's link, as the widget does on every event. The pointer past
+//! the edge is in `off_canvas_tests`.
 
 use std::path::PathBuf;
 
@@ -16,24 +17,24 @@ use crate::canvas::CanvasEvent;
 use crate::library::LibraryMessage;
 use crate::library::messages::{FootprintEditorMsg, PrimitiveEdit, SymbolEditorMsg, SymbolToolMsg};
 
-const SIZE: Size = Size {
+pub(super) const SIZE: Size = Size {
     width: 800.0,
     height: 600.0,
 };
 /// One pixel in from the right edge, halfway down.
-const RIGHT_BAND: Point = Point { x: 799.0, y: 300.0 };
+pub(super) const RIGHT_BAND: Point = Point { x: 799.0, y: 300.0 };
 const MIDDLE: Point = Point { x: 400.0, y: 300.0 };
 
-fn tick(app: &mut Signex) {
+pub(super) fn tick(app: &mut Signex) {
     let _ = app.update(Message::CanvasEvent(CanvasEvent::EdgePanTicked));
 }
 
 /// The sheet point under `at` on the active sheet's canvas.
-fn sheet_point(app: &Signex, at: Point) -> Point {
+pub(super) fn sheet_point(app: &Signex, at: Point) -> Point {
     app.interaction_state.active_canvas().screen_to_world(at)
 }
 
-fn sheet_with_pointer(tool: Tool, at: Option<Point>) -> Signex {
+pub(super) fn sheet_with_pointer(tool: Tool, at: Option<Point>) -> Signex {
     let app = app_with_tool(tool);
     app.interaction_state
         .active_canvas()
@@ -95,21 +96,29 @@ fn with_no_tool_and_no_drag_nothing_pans() {
     assert_eq!(sheet_point(&app, RIGHT_BAND), before);
 }
 
+/// Rewritten for #3496 (Caner, 2026-12-03, superseding the 2026-11-24
+/// rule that a panel stops the panning): the pointer leaving the canvas
+/// over a dock panel keeps panning, faster than in the band, and the tool
+/// stays armed.
 #[test]
-fn the_pointer_leaving_the_canvas_stops_the_panning_and_the_tool_stays_armed() {
+fn the_pointer_leaving_the_canvas_over_a_panel_keeps_panning_and_the_tool_stays_armed() {
     let mut app = sheet_with_pointer(Tool::Wire, Some(RIGHT_BAND));
+    let (_, _, (in_band, _)) = app.edge_pan_motion().expect("the band pans");
     tick(&mut app);
-    // Over a panel the canvas no longer has the pointer.
+    // Over a dock panel right of the canvas, 120 px past its edge.
+    let over_the_panel = Point::new(SIZE.width + 120.0, RIGHT_BAND.y);
     app.interaction_state
         .active_canvas()
         .edge_pan
-        .observe(None, SIZE);
+        .observe(Some(over_the_panel), SIZE);
     let before = sheet_point(&app, RIGHT_BAND);
-    assert!(app.edge_pan_motion().is_none(), "the timer stops");
+    let (_, _, (past, _)) = app.edge_pan_motion().expect("the timer runs on");
+    assert!(past > in_band, "{past} is not faster than {in_band}");
 
     tick(&mut app);
 
-    assert_eq!(sheet_point(&app, RIGHT_BAND), before);
+    let after = sheet_point(&app, RIGHT_BAND);
+    assert!(after.x > before.x, "{after:?} is not right of {before:?}");
     assert_eq!(app.interaction_state.current_tool, Tool::Wire);
 }
 
@@ -174,14 +183,14 @@ fn a_board_tool_with_the_pointer_in_the_right_band_pans_the_board_right_and_its_
 }
 
 /// An app with no first-run card over the canvas.
-fn bare_app() -> Signex {
+pub(super) fn bare_app() -> Signex {
     let (mut app, _boot) = Signex::new();
     app.ui_state.first_run_tour_open = false;
     app
 }
 
 /// An empty board tab, active, with Track armed.
-fn board_app() -> Signex {
+pub(super) fn board_app() -> Signex {
     let mut app = bare_app();
     let board = serde_json::from_value(serde_json::json!({
         "uuid": uuid::Uuid::from_u128(1),
@@ -195,7 +204,7 @@ fn board_app() -> Signex {
 }
 
 /// A symbol editor tab, active, through `Signex::update` armed with Add Pin.
-fn symbol_app() -> (Signex, PathBuf) {
+pub(super) fn symbol_app() -> (Signex, PathBuf) {
     let path = PathBuf::from("edge.snxsym");
     let mut app = bare_app();
     let file = signex_library::SymbolFile::from_symbol(signex_library::Symbol::empty("s"));
@@ -246,7 +255,7 @@ fn a_symbol_tool_with_the_pointer_in_the_right_band_pans_the_symbol_right() {
 
 /// A footprint editor tab, active, through `Signex::update` armed with Place
 /// Pad.
-fn footprint_app() -> (Signex, PathBuf) {
+pub(super) fn footprint_app() -> (Signex, PathBuf) {
     let path = PathBuf::from("edge.snxfpt");
     let mut app = bare_app();
     let file = signex_library::FootprintFile::from_footprint(signex_library::Footprint::empty("f"));

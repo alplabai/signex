@@ -29,7 +29,7 @@ impl SchematicCanvas<'_> {
 
         let label = Measurement::between(world_a, world_b).describe(self.prefs.unit);
         let middle = iced::Point::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
-        let tag = super::hud_tag::layout(middle, &label);
+        let tag = super::hud_tag::layout_within(middle, &label, frame.size());
         frame.fill(
             &canvas::Path::rectangle(tag.chip.position(), tag.chip.size()),
             Color::from_rgba(0.0, 0.0, 0.0, 0.75),
