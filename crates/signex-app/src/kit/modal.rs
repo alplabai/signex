@@ -106,6 +106,10 @@ pub struct ModalKeys<M> {
 /// Height of the title bar with the hairline under it.
 pub const TITLE_BAR_HEIGHT: f32 = DIALOG_HEAD_HEIGHT + DIVIDER_THICKNESS;
 
+/// Height of the taller title bar (the subtitle on a second line) with the
+/// hairline under it.
+pub const STACKED_TITLE_BAR_HEIGHT: f32 = super::dialog_header::TALL_HEIGHT + DIVIDER_THICKNESS;
+
 /// What a modal card adds around its body content, in px: the title bar
 /// (none in a window of its own), the body inset above and below (none for
 /// a body that pads itself) and the footer. Window sizing sums these
@@ -181,6 +185,15 @@ pub struct ModalSpec<'a, M> {
     /// The footer is a band ([`super::dialog_footer::band_footer`]) with
     /// this padding instead of the plain footer row.
     pub band: Option<Padding>,
+    /// A footer the dialog builds itself from the kit's footer parts
+    /// ([`super::dialog_footer::dialog_footer_with`]: a count pill, a status
+    /// line or a menu button beside the actions), used as it is in place of
+    /// `actions`, `hint` and `band`. It is the same height as the plain
+    /// footer.
+    pub footer: Option<Element<'a, M>>,
+    /// The subtitle sits on a second line under the title, in a taller bar
+    /// ([`STACKED_TITLE_BAR_HEIGHT`]).
+    pub stacked: bool,
 }
 
 impl<'a, M: Clone> ModalSpec<'a, M> {
@@ -202,7 +215,24 @@ impl<'a, M: Clone> ModalSpec<'a, M> {
             intro: None,
             close_hint: None,
             band: None,
+            footer: None,
+            stacked: false,
         }
+    }
+
+    /// The spec whose footer is `footer`, built from the kit's footer parts
+    /// (see [`ModalSpec::footer`]).
+    pub fn footer_element(mut self, footer: Element<'a, M>) -> Self {
+        self.footer = Some(footer);
+        self
+    }
+
+    /// The spec with `subtitle` on a second line under the title, in the
+    /// taller bar.
+    pub fn stacked_subtitle(mut self, subtitle: Label<'a>) -> Self {
+        self.subtitle = Some(subtitle);
+        self.stacked = true;
+        self
     }
 
     /// The spec whose footer is a band padded by `padding` (usually
@@ -221,7 +251,11 @@ impl<'a, M: Clone> ModalSpec<'a, M> {
     /// What the card adds around its body content.
     pub fn chrome(&self) -> ModalChrome {
         ModalChrome {
-            title_bar: if self.windowed { 0.0 } else { TITLE_BAR_HEIGHT },
+            title_bar: match (self.windowed, self.stacked) {
+                (true, _) => 0.0,
+                (false, true) => STACKED_TITLE_BAR_HEIGHT,
+                (false, false) => TITLE_BAR_HEIGHT,
+            },
             body_inset: if self.own_scroll {
                 0.0
             } else {
@@ -326,6 +360,7 @@ fn title_bar<'a, M: Clone + 'a>(
     subtitle: Option<Label<'a>>,
     close: M,
     close_hint: Option<Label<'a>>,
+    stacked: bool,
 ) -> Element<'a, M> {
     let r = resolve(tokens);
     let ink = r.ink3;
@@ -359,30 +394,55 @@ fn title_bar<'a, M: Clone + 'a>(
         ),
         None => close.boxed(),
     };
+    let bar_height = if stacked {
+        super::dialog_header::TALL_HEIGHT
+    } else {
+        DIALOG_HEAD_HEIGHT
+    };
     let mut bar = Row::<Element<'a, M>>::new()
         .spacing(DIALOG_HEAD_GAP)
         .align_y(Alignment::Center)
-        .height(Length::Fixed(DIALOG_HEAD_HEIGHT))
+        .height(Length::Fixed(bar_height))
         .padding(Padding {
             left: DIALOG_HEAD_PAD_LEFT,
             right: DIALOG_HEAD_PAD_RIGHT,
             ..Padding::ZERO
         });
     let mut title = text(title).size(TS.title).color(ti(tokens.text));
-    if subtitle.is_none() {
+    if subtitle.is_none() || stacked {
         title = title.width(Length::Fill);
     }
-    bar = bar.push(title.boxed());
-    if let Some(subtitle) = subtitle {
-        // One line: a long path is clipped, never wrapped.
-        bar = bar.push(
-            text(subtitle)
-                .size(TS.label)
-                .color(ink)
-                .wrapping(iced::widget::text::Wrapping::None)
-                .width(Length::Fill)
-                .boxed(),
-        );
+    match subtitle {
+        Some(subtitle) if stacked => {
+            // The subtitle under the title, one line, in the caption size.
+            bar = bar.push(
+                Column::<Element<'a, M>>::new()
+                    .width(Length::Fill)
+                    .push(title.boxed())
+                    .push(
+                        text(subtitle)
+                            .size(TS.caption)
+                            .color(r.ink4)
+                            .wrapping(iced::widget::text::Wrapping::None)
+                            .boxed(),
+                    )
+                    .boxed(),
+            );
+        }
+        other => {
+            bar = bar.push(title.boxed());
+            if let Some(subtitle) = other {
+                // One line: a long path is clipped, never wrapped.
+                bar = bar.push(
+                    text(subtitle)
+                        .size(TS.label)
+                        .color(ink)
+                        .wrapping(iced::widget::text::Wrapping::None)
+                        .width(Length::Fill)
+                        .boxed(),
+                );
+            }
+        }
     }
     bar.push(close).boxed()
 }
@@ -466,9 +526,10 @@ pub fn modal_card<'a, M: Clone + 'a>(
             )
             .boxed(),
     };
-    let footer = match spec.band {
-        Some(padding) => band_footer_actions(tokens, spec.actions, spec.hint, padding),
-        None => dialog_footer(tokens, spec.actions, spec.hint),
+    let footer = match (spec.footer, spec.band) {
+        (Some(footer), _) => footer,
+        (None, Some(padding)) => band_footer_actions(tokens, spec.actions, spec.hint, padding),
+        (None, None) => dialog_footer(tokens, spec.actions, spec.hint),
     };
     let (panel, line, shadow) = (
         ti(tokens.panel_bg),
@@ -483,6 +544,7 @@ pub fn modal_card<'a, M: Clone + 'a>(
             spec.subtitle,
             spec.close,
             spec.close_hint,
+            spec.stacked,
         );
         if let Some(drag) = spec.drag.as_ref() {
             bar = mouse_area(bar).on_press(drag.press.clone()).boxed();
@@ -494,16 +556,26 @@ pub fn modal_card<'a, M: Clone + 'a>(
         .width(card_width)
         .height(card_height)
         .clip(true)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(panel)),
-            border: Border {
-                width: 1.0,
-                color: line,
-                radius: Radii::GRAPHITE.dialog.into(),
-                ..Border::default()
-            },
-            shadow,
-            ..container::Style::default()
+        .style(move |theme: &Theme| {
+            // In a dialog window of its own the window is the frame: a flat
+            // fill, no edge, corner or shadow.
+            if crate::styles::is_dialog_window(theme) {
+                return container::Style {
+                    background: Some(Background::Color(panel)),
+                    ..container::Style::default()
+                };
+            }
+            container::Style {
+                background: Some(Background::Color(panel)),
+                border: Border {
+                    width: 1.0,
+                    color: line,
+                    radius: Radii::GRAPHITE.dialog.into(),
+                    ..Border::default()
+                },
+                shadow,
+                ..container::Style::default()
+            }
         })
         .boxed()
 }
@@ -924,6 +996,44 @@ mod tests {
             );
             let hint = find(&laid, "Enter to save");
             assert!(hint.bounds.x < cancel.bounds.x, "{id:?}");
+        }
+    }
+
+    /// A footer the dialog builds from the kit's footer parts replaces the
+    /// actions and the hint, at the plain footer's height; a stacked
+    /// subtitle is under the title in the taller bar.
+    #[test]
+    fn a_ready_footer_replaces_the_actions_and_a_stacked_subtitle_is_under_the_title() {
+        for id in THEMES {
+            let t = theme_tokens(id);
+            let footer = super::super::dialog_footer::dialog_footer_with(
+                &t,
+                vec![FooterAction {
+                    kind: FooterKind::Primary,
+                    label: u("Go"),
+                    on_press: Some(Msg::Save),
+                    icon: None,
+                }],
+                Some(text(u("lead")).boxed()),
+                Some(text(u("trail")).boxed()),
+            );
+            let drawn = spec(ModalSize::Medium).footer_element(footer);
+            let laid = lay_out_texts(modal(&t, drawn, body(false), None), WINDOW);
+            let (lead, trail, go) = (find(&laid, "lead"), find(&laid, "trail"), find(&laid, "Go"));
+            assert!(lead.bounds.x < trail.bounds.x, "{id:?}");
+            assert!(trail.bounds.x < go.bounds.x, "{id:?}");
+            assert!(laid.iter().all(|l| l.text != "Enter to save"), "{id:?}");
+            let stacked = spec(ModalSize::Medium).stacked_subtitle(u("under"));
+            assert_eq!(
+                stacked.chrome().title_bar,
+                super::super::dialog_header::TALL_HEIGHT + DIVIDER_THICKNESS
+            );
+            let laid = lay_out_texts(modal(&t, stacked, body(false), None), WINDOW);
+            let (title, under) = (find(&laid, "Rename"), find(&laid, "under"));
+            assert!(
+                under.bounds.y >= title.bounds.y + title.bounds.height - 1.0,
+                "{id:?}"
+            );
         }
     }
 
