@@ -1,0 +1,10 @@
+{
+  "signal": [
+    {"name": "CLK", "wave": "p.............."},
+    {"name": "CNT", "wave": "===============", "data": ["0", "1", "2", "3", "4", "0", "1", "2", "3", "4", "0", "1", "2", "3", "4"]},
+    {"name": "CMP", "wave": "3.........4....", "data": ["2", "4"]},
+    {"name": "PWM", "wave": "1.0..1.0..1...0"}
+  ],
+  "head": {"text": "Edge-aligned PWM, counter period 5"},
+  "foot": {"text": "PWM is high while CNT < CMP; a new CMP value loads when the counter wraps"}
+}

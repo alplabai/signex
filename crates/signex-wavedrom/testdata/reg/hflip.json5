@@ -1,0 +1,5 @@
+// `hflip`: the lane holding bit 0 is on top.
+{reg: [
+  {name: 'low', bits: 8},
+  {name: 'high', bits: 8, type: 3},
+], config: {lanes: 2, hflip: true}}

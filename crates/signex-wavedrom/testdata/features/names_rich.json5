@@ -1,0 +1,7 @@
+// Rich lane names: a tspan array and string markup. The name column
+// widens for the heading size; edges find lanes by their plain text.
+{signal: [
+  {name: ["tspan", {class: "h4"}, "CLK"], wave: "p......."},
+  {name: "<o>CS</o>", wave: "10.....1"},
+  {name: ["tspan", "D", ["tspan", {"baseline-shift": "sub"}, "out"]], wave: "x.3.4.x."},
+], edge: ["CS:1~>Dout:2"]}

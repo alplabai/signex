@@ -1,0 +1,10 @@
+// Head text with the heading classes h1..h6: each sets the size and bold.
+{signal: [{name: "clk", wave: "p......."}],
+ head: {text: ["tspan",
+   ["tspan", {class: "h1"}, "h1 "],
+   ["tspan", {class: "h2"}, "h2 "],
+   ["tspan", {class: "h3"}, "h3 "],
+   ["tspan", {class: "h4"}, "h4 "],
+   ["tspan", {class: "h5"}, "h5 "],
+   ["tspan", {class: "h6"}, "h6"],
+ ]}}

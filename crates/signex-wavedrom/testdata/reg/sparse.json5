@@ -1,0 +1,6 @@
+// `sparse`: ticks only where fields meet, over two lanes.
+{reg: [
+  {name: 'a', bits: 5},
+  {name: 'b', bits: 6, type: 2},
+  {bits: 5},
+], config: {lanes: 2, sparse: true}}

@@ -10,6 +10,9 @@ pub(crate) struct Element {
     tag: &'static str,
     attributes: Vec<(&'static str, String)>,
     children: Vec<Child>,
+    /// Children written with no line breaks between them, as text with
+    /// `xml:space="preserve"` needs: a break there would draw as a space.
+    inline: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -24,7 +27,14 @@ impl Element {
             tag,
             attributes: Vec::new(),
             children: Vec::new(),
+            inline: false,
         }
+    }
+
+    /// Writes the children with no line breaks (text with `<tspan>`s).
+    pub fn inline(mut self) -> Element {
+        self.inline = true;
+        self
     }
 
     /// Sets an attribute (text value).
@@ -76,11 +86,14 @@ impl Element {
     /// The element as SVG text.
     pub fn write(&self) -> String {
         let mut out = String::new();
-        self.write_into(&mut out);
+        self.write_into(&mut out, false);
         out
     }
 
-    fn write_into(&self, out: &mut String) {
+    /// `in_line`: inside an inline parent, so no line break after the
+    /// element either.
+    fn write_into(&self, out: &mut String, in_line: bool) {
+        let end = if in_line { "" } else { "\n" };
         out.push('<');
         out.push_str(self.tag);
         for (name, value) in &self.attributes {
@@ -91,26 +104,29 @@ impl Element {
             out.push('"');
         }
         if self.children.is_empty() {
-            out.push_str("/>\n");
+            out.push_str("/>");
+            out.push_str(end);
             return;
         }
         out.push('>');
+        let inline = in_line || self.inline;
         let has_elements = self
             .children
             .iter()
             .any(|child| matches!(child, Child::Element(_)));
-        if has_elements {
+        if has_elements && !inline {
             out.push('\n');
         }
         for child in &self.children {
             match child {
-                Child::Element(element) => element.write_into(out),
+                Child::Element(element) => element.write_into(out, inline),
                 Child::Text(text) => escape_into(text, false, out),
             }
         }
         out.push_str("</");
         out.push_str(self.tag);
-        out.push_str(">\n");
+        out.push('>');
+        out.push_str(end);
     }
 }
 
@@ -162,6 +178,20 @@ mod tests {
             svg,
             "<g id=\"a&quot;b\">\n<text x=\"1.5\">x &lt; y &amp; z</text>\n</g>\n"
         );
+    }
+
+    #[test]
+    fn inline_children_have_no_line_breaks() {
+        let svg = Element::new("g")
+            .child(
+                Element::new("text")
+                    .inline()
+                    .text("a")
+                    .child(Element::new("tspan").text("<b>"))
+                    .text("c"),
+            )
+            .write();
+        assert_eq!(svg, "<g>\n<text>a<tspan>&lt;b&gt;</tspan>c</text>\n</g>\n");
     }
 
     #[test]

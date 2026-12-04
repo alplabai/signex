@@ -1,0 +1,7 @@
+// The dark theme: field fills, untyped shade, cage and text colours.
+{reg: [
+  {name: 'ctl', bits: 4, type: 2},
+  {bits: 4},
+  {name: 'st', bits: 4, type: 4},
+  {name: 'n', bits: 4, type: 9, attr: 'RW'},
+], config: {legend: {Control: 2, Status: 4}}}

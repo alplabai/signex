@@ -16,6 +16,8 @@ pub(crate) const MAX_BRICKS_PER_LANE: usize = 16_384;
 pub(crate) const MAX_BRICKS: usize = 262_144;
 /// Most edges.
 pub(crate) const MAX_EDGES: usize = 4096;
+/// Deepest nesting of rich-text `tspan` arrays in one text.
+pub(crate) const MAX_TEXT_DEPTH: usize = 8;
 
 /// `hscale` is rounded and clamped to this range, as upstream does.
 pub(crate) const HSCALE_MAX: f64 = 100.0;
@@ -31,3 +33,32 @@ pub(crate) const TICK_MAX: f64 = 1e9;
 /// `config.arcFontSize` range.
 pub(crate) const ARC_FONT_MIN: f64 = 4.0;
 pub(crate) const ARC_FONT_MAX: f64 = 72.0;
+
+/// Most bits in a register diagram: the fields' sum and `config.bits`.
+pub(crate) const MAX_REG_BITS: usize = 1024;
+/// Most lanes a register is split into.
+pub(crate) const MAX_REG_LANES: usize = 256;
+/// Most texts a register draws: two bit numbers, the name and each
+/// attribute row per field per lane; a number drawn as binary counts one
+/// per bit, a `null` row one.
+pub(crate) const MAX_REG_LABELS: usize = 65_536;
+/// Most bytes of label text a register draws, counting a name or row once
+/// per lane it is drawn in, and lane labels once per lane.
+pub(crate) const MAX_REG_TEXT_BYTES: usize = 4 << 20;
+/// Most attribute rows under one field (each adds a row of lane height).
+pub(crate) const MAX_REG_ATTR_ROWS: usize = 64;
+/// Most legend entries.
+pub(crate) const MAX_REG_LEGEND: usize = 256;
+/// `hspace` range (the minimum is upstream's); `vspace` and margins share
+/// the maximum.
+pub(crate) const REG_HSPACE_MIN: f64 = 40.0;
+pub(crate) const REG_SPACE_MAX: f64 = 100_000.0;
+/// `fontsize` range (the minimum is upstream's).
+pub(crate) const REG_FONT_MIN: f64 = 6.0;
+pub(crate) const REG_FONT_MAX: f64 = 200.0;
+/// Largest `trim` character width.
+pub(crate) const REG_TRIM_MAX: f64 = 1000.0;
+/// Largest bit-number or lane-label offset magnitude.
+pub(crate) const REG_OFFSET_MAX: f64 = 1e9;
+/// Largest name rotation magnitude, in degrees.
+pub(crate) const REG_ROTATE_MAX: f64 = 3600.0;

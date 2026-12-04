@@ -125,6 +125,10 @@ pub struct Theme {
     pub data_fills: [Color; 8],
     /// The arrows on `P` and `N` clock edges.
     pub clock_arrow: Color,
+    /// Register field fills for `type` 2 … 7, alpha included.
+    pub reg_fills: [Color; 6],
+    /// The fill of a reserved register field or another `type`.
+    pub reg_untyped_fill: Color,
     pub font: Font,
     /// Multiplies every stroke width.
     pub stroke_width: f64,
@@ -161,6 +165,16 @@ impl Theme {
                 Color::rgb(0xf5, 0xc2, 0xc0),
             ],
             clock_arrow: Color::rgb(0x00, 0x00, 0x00),
+            // Upstream's colours at 10 % (bit-field render.js `colors`).
+            reg_fills: [
+                Color::rgba(0xff, 0x00, 0x00, 26),
+                Color::rgba(0xaa, 0xff, 0x00, 26),
+                Color::rgba(0x00, 0xff, 0xd5, 26),
+                Color::rgba(0xff, 0xbf, 0x00, 26),
+                Color::rgba(0x00, 0xff, 0x19, 26),
+                Color::rgba(0x00, 0x6a, 0xff, 26),
+            ],
+            reg_untyped_fill: Color::rgba(0x00, 0x00, 0x00, 26),
             font: Font::dejavu_sans_mono(),
             stroke_width: 1.0,
         }
@@ -196,6 +210,16 @@ impl Theme {
                 Color::rgb(0x5c, 0x1e, 0x1e),
             ],
             clock_arrow: Color::rgb(0xe8, 0xe8, 0xe8),
+            // Upstream's dark skin: the colours at 25 %, white at 12 %.
+            reg_fills: [
+                Color::rgba(0xff, 0x00, 0x00, 64),
+                Color::rgba(0xaa, 0xff, 0x00, 64),
+                Color::rgba(0x00, 0xff, 0xd5, 64),
+                Color::rgba(0xff, 0xbf, 0x00, 64),
+                Color::rgba(0x00, 0xff, 0x19, 64),
+                Color::rgba(0x00, 0x6a, 0xff, 64),
+            ],
+            reg_untyped_fill: Color::rgba(0xff, 0xff, 0xff, 31),
             font: Font::dejavu_sans_mono(),
             stroke_width: 1.0,
         }

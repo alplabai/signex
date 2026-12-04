@@ -15,11 +15,13 @@ mod error;
 mod json5;
 mod layout;
 mod limits;
+mod reg;
 mod render;
 mod resolve;
 mod skin;
 mod source;
 mod svg;
+mod templates;
 mod theme;
 mod wave;
 
@@ -28,6 +30,7 @@ pub use error::{
     Error, ErrorKind, Expected, Limit, Position, Span, ValueType, Warning, WarningKind,
 };
 pub use render::{LaneInfo, Rect, RenderOptions, Rendered};
+pub use templates::{Template, TemplateGroup, templates};
 pub use theme::{Color, Font, FontMetrics, Theme};
 
 /// Reads `source` and draws it.

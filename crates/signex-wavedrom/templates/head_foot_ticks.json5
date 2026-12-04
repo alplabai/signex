@@ -1,0 +1,9 @@
+{
+  "signal": [
+    {"name": "clk", "wave": "p......."},
+    {"name": "data", "wave": "x.345.x.", "data": ["a", "b", "c"]},
+    {"name": "valid", "wave": "0.1..0.."}
+  ],
+  "head": {"text": "Head text, cycle numbers from 0", "tick": 0},
+  "foot": {"text": "Foot text, half-cycle numbers every 2", "tock": 0, "every": 2}
+}
