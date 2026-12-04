@@ -170,6 +170,7 @@ impl CompileJob {
         let options = CompileOptions {
             today,
             cells: page_cells,
+            timings: None,
             // The preview's Calculations say when they were computed.
             computed_at: Some(chrono::Local::now().format("%H:%M").to_string()),
         };

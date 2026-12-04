@@ -212,21 +212,22 @@ fn undock_the_symbol(app: &mut Signex, path: &std::path::Path) -> iced::window::
 }
 
 /// #3230: the canvas's own keys are the keymap's. Default bindings keep
-/// their old effect.
+/// their old effect. Select all is `Mod+A` in both profiles: Command+A on
+/// macOS, Ctrl+A elsewhere, which is iced's `Modifiers::COMMAND`.
 #[test]
 fn the_default_bindings_still_rotate_select_all_and_delete() {
     for profile in ["signex_standard", "classic"] {
         let (mut app, _path) = app_on_a_symbol();
         use_built_in(&mut app, profile);
         let main = app.ui_state.main_window_id.expect("main window");
-        let ctrl = keyboard::Modifiers::CTRL;
+        let primary = keyboard::Modifiers::COMMAND;
         let none = keyboard::Modifiers::default();
         assert!(
             matches!(
-                symbol_message_in(&app, main, letter("a"), ctrl),
+                symbol_message_in(&app, main, letter("a"), primary),
                 Some(SymbolEditorMsg::Select(_))
             ),
-            "{profile}: Ctrl+A"
+            "{profile}: Mod+A"
         );
         assert!(
             matches!(
@@ -346,7 +347,9 @@ fn a_rebound_canvas_key_runs_and_the_old_key_does_nothing() {
         assert!(symbol_message_in(&app, window, space(), none).is_none());
         assert!(symbol_message_in(&app, window, named(Named::Delete), none).is_none());
         assert!(symbol_message_in(&app, window, named(Named::Backspace), none).is_none());
-        assert!(symbol_message_in(&app, window, letter("a"), keyboard::Modifiers::CTRL).is_none());
+        // The default select all is `Mod+A`: the platform's primary modifier.
+        let primary = keyboard::Modifiers::COMMAND;
+        assert!(symbol_message_in(&app, window, letter("a"), primary).is_none());
     }
     use_bindings(&mut app, &[]);
     for window in [main, undocked] {

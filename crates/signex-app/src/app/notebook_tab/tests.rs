@@ -267,7 +267,7 @@ fn discard_drops_the_text_its_mark_and_its_tab() {
 #[test]
 fn a_notebook_a_newer_signex_wrote_takes_no_edit_and_is_not_saved() {
     let dir = tempfile::tempdir().unwrap();
-    let newer = NOTEBOOK.replace("snxnbk/1", "snxnbk/1.1");
+    let newer = NOTEBOOK.replace("snxnbk/1", "snxnbk/1.2");
     let (mut app, id) = app_with_notebook(dir.path(), &newer);
     assert!(app.document_state.notebooks[&id].is_read_only());
     send(

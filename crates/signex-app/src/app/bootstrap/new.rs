@@ -1161,7 +1161,7 @@ fn native_title_bar(native: bool) -> iced::window::settings::PlatformSpecific {
 
 #[cfg(not(target_os = "macos"))]
 fn native_title_bar(_native: bool) -> iced::window::settings::PlatformSpecific {
-    iced::window::settings::PlatformSpecific::default()
+    super::window_platform_specific()
 }
 
 #[cfg(test)]
@@ -1175,6 +1175,11 @@ mod tests {
             let s = main_window_settings(native);
             assert!(!s.exit_on_close_request, "native={native}");
             assert_eq!(s.decorations, native);
+            #[cfg(target_os = "linux")]
+            assert_eq!(
+                s.platform_specific.application_id,
+                super::super::LINUX_APP_ID
+            );
         }
     }
 

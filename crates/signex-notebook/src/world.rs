@@ -20,6 +20,7 @@ use typst::{Library, LibraryExt, World};
 use crate::date::IsoDate;
 use crate::sources::NotebookSources;
 use crate::syntax::typst_source;
+use crate::timing::PageTimings;
 
 /// The namespace of the bundled package: `@signex/notebook:0.1.0`.
 pub const PACKAGE_NAMESPACE: &str = "signex";
@@ -82,15 +83,16 @@ impl NotebookWorld {
     /// The world of `notebook`; `today` answers Typst's
     /// `datetime.today()` (none: it is an error, so no page depends on the
     /// clock). `cells` is the package's `cells.json`, the Python cell
-    /// results the page prints, and `inputs` are `sys.inputs`. `computed`
-    /// is the time a Calculation prints it was computed at (a preview's,
-    /// none for an export). `None` when the notebook's path cannot name a
-    /// Typst file.
+    /// results the page prints, `timings` the timing drawings, and
+    /// `inputs` are `sys.inputs`. `computed` is the time a Calculation
+    /// prints it was computed at (a preview's, none for an export). `None`
+    /// when the notebook's path cannot name a Typst file.
     pub(crate) fn new(
         notebook: &NotebookSources,
         today: Option<IsoDate>,
         computed: Option<&str>,
         cells: Vec<u8>,
+        timings: &PageTimings,
         inputs: &[(String, String)],
     ) -> Option<Self> {
         let library = (!inputs.is_empty()).then(|| {
@@ -127,9 +129,9 @@ impl NotebookWorld {
                 world.add(id, path, text.as_bytes().to_vec());
             }
         }
-        // What the package's #attachment and inputs tables print
-        // (`crate::derived`).
-        for (path, bytes) in crate::derived::package_files(notebook, computed) {
+        // What the package's #attachment, inputs tables and #wavedrom
+        // print (`crate::derived`).
+        for (path, bytes) in crate::derived::package_files(notebook, computed, timings) {
             if let Some(id) = package_id(&path) {
                 world.add(id, &path, bytes);
             }
