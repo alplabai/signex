@@ -75,10 +75,9 @@ catalogue="$(tr -d '\r' < "$CONFIG" | awk -F'"' '/^[[:space:]]*catalogue[[:space
 mkdir -p "$ROOT/$(dirname "$catalogue")"
 cmp -s "$tmp/names" "$ROOT/$catalogue" 2>/dev/null || cp "$tmp/names" "$ROOT/$catalogue"
 
-# ---- the lint. --cap-lints=warn: the nightly may warn where the workspace's
-# pinned stable does not, and vendor/iced_aw denies warnings. RUSTFLAGS, not
-# DYLINT_RUSTFLAGS: only RUSTFLAGS reaches the path dependency iced_aw;
-# dylint clears it for the lint library's own build.
+# ---- the lint. No lint is capped: the nightly is on the workspace's release
+# line (1.100), so it warns where the pinned stable warns, and the tree is
+# warning-clean under it (vendor/iced_aw denies warnings).
 # The run's root as rustc sees folders (physical; `D:/..` on Windows): the
 # lint names every file relative to it and reads the catalogue under it,
 # also when it lints a nested workspace (the cell worker).
@@ -87,7 +86,7 @@ config="$(tr -d '\r' < "$CONFIG")
 [signex_arch.run]
 root = \"$root_native\""
 lint() {
-  (cd "$ROOT" && DYLINT_TOML="$config" RUSTFLAGS="--cap-lints=warn" \
+  (cd "$ROOT" && DYLINT_TOML="$config" \
     cargo dylint --path "$LINT" "$@" -- --all-features --message-format=json) \
     | jq -c 'select(.reason == "compiler-message" and .message.code.code == "io_call_sites") | .message.message | fromjson' \
     || die "the lint run failed ($*)."

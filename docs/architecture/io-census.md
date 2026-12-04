@@ -461,11 +461,13 @@ feature-gated code; cargo's default targets (libraries and binaries; a crate wit
 
 **Toolchain.** A lint library links rustc's own crates, so it builds with a
 pinned nightly with `rustc-dev` (`tools/dylint/signex_arch/rust-toolchain.toml`,
-`nightly-2026-08-20`, a 1.100.0 nightly: the release line the workspace moves
-to with #3530). The checked crates are built with that nightly too, under
-`--cap-lints=warn` (`vendor/iced_aw` denies warnings, and a nightly warns
-where the pinned stable does not). Bump the nightly with the workspace
-toolchain; the lint uses dylint's version-gated macros and a small set of
+`nightly-2026-08-20`, a 1.100.0 nightly: the release line of the workspace's
+pinned 1.100.1). The checked crates are built with that nightly too, with no
+lint capped: on the same release line it warns where the pinned stable
+warns, and the tree, `vendor/iced_aw` (which denies warnings) included, is
+clean under it. cargo-dylint itself builds with the workspace's stable.
+Bump the nightly with the workspace toolchain (a newer line may warn where
+the tree is not clean yet); the lint uses dylint's version-gated macros and a small set of
 rustc queries (def paths, spans, trait resolution), and its UI test
 (`cargo test` in the lint folder) shows what changed.
 
