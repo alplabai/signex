@@ -338,9 +338,7 @@ pub fn list_row(
 
 /// An accent text link ("Edit in Sketch"): accent text on no fill, the soft
 /// accent behind it while hovered or pressed, no edge.
-pub fn wash_link(
-    tokens: &ThemeTokens,
-) -> impl Fn(&Theme, button::Status) -> button::Style + use<> {
+pub fn wash_link(tokens: &ThemeTokens) -> impl Fn(&Theme, button::Status) -> button::Style + use<> {
     let r = resolve(tokens);
     // A text action's hover keeps the copper wash (#3245 ruling 4).
     // ast-grep-ignore: no-copper-wash
