@@ -163,8 +163,16 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
+    # actions: read: the IO census reads trunk's latest Linux facts artifact.
+    permissions:
+      contents: read
+      actions: read
+    env:
+      # The IO census lint facts: Linux on every run; macOS and Windows on
+      # the nightly schedule and manual runs only (io-census-os checks them).
+      IO_FACTS_RUN: ${{ matrix.os == 'ubuntu-latest' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
     steps:
-      # Depth 2: the IO census facts below also lint the base (HEAD^1).
+      # Depth 2: the IO census compares against the base (HEAD^1).
       - uses: actions/checkout@v5
         with:
           submodules: false
@@ -241,12 +249,14 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
-      # The IO census (#3478, ADR-0006 "One IO path") on every OS, as the ADR
-      # decides. Its helper calls come from the io_call_sites lint
-      # (tools/dylint/signex_arch, #3484), which resolves calls by type and
-      # sees only the code this OS compiles; so each OS collects the facts of
-      # the head and the base here, `io-census` merges them and runs the
-      # baseline-growth and edited-line checks. Hard gate.
+      # The IO census (#3478, ADR-0006 "One IO path"). Its helper calls come
+      # from the io_call_sites lint (tools/dylint/signex_arch, #3484), which
+      # resolves calls by type and sees only the code this OS compiles. Every
+      # run lints Linux (the workspace and the cell worker) and runs the
+      # census against the base here; macOS and Windows are linted by the
+      # nightly schedule, and io-census-os checks them (an OS-only call is
+      # seen up to a day late). Docs: docs/architecture/io-census.md, "CI".
+      # Hard gate.
       - name: Install ast-grep
         id: install-ast-grep
         if: ${{ !cancelled() }}
@@ -254,10 +264,13 @@ jobs:
         with:
           tool: ast-grep@0.51.1
 
-      # The lint's nightly (with rustc-dev), cargo-dylint and its own build
-      # cache. Saved from trunk only, like rust-cache.
+      # The lint's nightly (with rustc-dev) and cargo-dylint, and on Linux the
+      # lint's build directory: with it warm, cargo re-checks only the crates
+      # a change touches and their dependents, and replays the rest. Saved
+      # from trunk only, like rust-cache.
       - name: Restore the lint toolchain and build
-        if: ${{ !cancelled() }}
+        id: io-cache
+        if: ${{ !cancelled() && env.IO_FACTS_RUN == 'true' }}
         uses: actions/cache/restore@v4
         with:
           path: |
@@ -272,7 +285,7 @@ jobs:
 
       - name: Install the lint toolchain
         id: install-lint
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && env.IO_FACTS_RUN == 'true' }}
         shell: bash
         working-directory: ${{ runner.temp }}
         # cargo-dylint builds with the job's toolchain (1.100.1, the default
@@ -291,39 +304,48 @@ jobs:
         with:
           python-version: "3.12"
 
-      # The head's lint, config and census run on both trees, with the
-      # IO function names of both, so the base run reuses the head run's
-      # build. Base: as in `lint` (the merge commit's first parent, or the
-      # push's `before`).
-      - name: IO census facts (head and base)
+      # Trunk's latest Linux facts (the artifact of its last push run). They
+      # serve twice: as the base's facts when they come from the base tree,
+      # and, when the build cache missed, as the facts of every crate this
+      # change does not touch (collect_facts.sh --reuse). Missing or stale,
+      # nothing is reused and nothing is guessed.
+      - name: Trunk's IO census facts
+        id: trunk-facts
+        if: ${{ !cancelled() && runner.os == 'Linux' && steps.install-lint.outcome == 'success' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/trunk-facts"
+          id="$(gh api "repos/$REPO/actions/artifacts?name=io-census-facts-ubuntu-latest&per_page=30" \
+            --jq '[.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == "trunk")][0].id // empty' || true)"
+          if [ -n "$id" ] && gh api "repos/$REPO/actions/artifacts/$id/zip" > "$RUNNER_TEMP/trunk-facts.zip" \
+            && unzip -q -o "$RUNNER_TEMP/trunk-facts.zip" -d "$RUNNER_TEMP/trunk-facts" \
+            && [ -f "$RUNNER_TEMP/trunk-facts/facts.jsonl" ]; then
+            echo "file=$RUNNER_TEMP/trunk-facts/facts.jsonl" >> "$GITHUB_OUTPUT"
+          else
+            echo "No trunk facts artifact found; the lint runs in full and the base run counts direct IO only."
+          fi
+
+      - name: IO census facts
         id: io-facts
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' && steps.install-lint.outcome == 'success' }}
         shell: bash
         env:
-          EVENT: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
           CARGO_TARGET_DIR: ${{ runner.temp }}/dylint-target
+          CARGO_INCREMENTAL: "0"
           PYO3_PYTHON: ${{ steps.python.outputs.python-path }}
-          OS: ${{ matrix.os }}
+          CACHE_HIT: ${{ steps.io-cache.outputs.cache-matched-key }}
+          TRUNK_FACTS: ${{ steps.trunk-facts.outputs.file }}
         run: |
-          base=HEAD^1
-          if [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
-            git fetch -q --no-tags --depth=1 origin "$BEFORE"
-            base="$BEFORE"
-          fi
-          head="$(git rev-parse HEAD)"
-          base="$(git rev-parse "$base")"
-          census="$RUNNER_TEMP/census"
-          facts="$RUNNER_TEMP/io-facts"
-          mkdir -p "$census" "$facts"
-          cp -R scripts tools dylint.toml "$census/"
-          cw=""
-          [ "$RUNNER_OS" = Linux ] && cw=--cell-worker
-          IO_CENSUS_ROOT="$PWD" bash "$census/scripts/io-census/collect_facts.sh" -o "$facts/head-$OS.jsonl" --names-from "$base" $cw
-          # Back on the head whatever happens, for the steps below.
-          trap 'git checkout -q --detach "$head"' EXIT
-          git checkout -q --detach "$base"
-          IO_CENSUS_ROOT="$PWD" bash "$census/scripts/io-census/collect_facts.sh" -o "$facts/base-$OS.jsonl" --names-from "$head" $cw
+          mkdir -p "$RUNNER_TEMP/io-facts"
+          args=(-o "$RUNNER_TEMP/io-facts/facts.jsonl")
+          [ "$RUNNER_OS" = Linux ] && args+=(--cell-worker)
+          # A warm build directory already re-checks only what changed; a cold
+          # one re-lints the changed crates and their dependents only.
+          if [ -z "$CACHE_HIT" ] && [ -n "$TRUNK_FACTS" ]; then args+=(--reuse "$TRUNK_FACTS"); fi
+          bash scripts/io-census/collect_facts.sh "${args[@]}"
 
       # The lint's own tests (UI test, config unit tests) and the collector
       # on a real nested workspace (scripts/io-census/test_collect_facts.sh).
@@ -337,8 +359,10 @@ jobs:
           (cd tools/dylint/signex_arch && cargo test)
           bash scripts/io-census/test_collect_facts.sh
 
+      # Linux only: the nightly macOS and Windows runs start cold rather than
+      # spend the repository's cache on a build directory per OS.
       - name: Save the lint toolchain and build
-        if: ${{ !cancelled() && github.ref == 'refs/heads/trunk' && steps.io-facts.outcome == 'success' }}
+        if: ${{ !cancelled() && runner.os == 'Linux' && github.ref == 'refs/heads/trunk' && steps.io-facts.outcome == 'success' }}
         uses: actions/cache/save@v4
         with:
           path: |
@@ -350,22 +374,47 @@ jobs:
             ${{ runner.temp }}/dylint-target
           key: io-facts-${{ runner.os }}-${{ hashFiles('tools/dylint/**', 'Cargo.lock') }}
 
+      # Trunk's push runs leave the Linux facts for the next PRs (reuse and
+      # base facts); the schedule leaves every OS's for io-census-os.
       - name: Upload the IO census facts
         if: ${{ !cancelled() && steps.io-facts.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: io-census-facts-${{ matrix.os }}
-          path: ${{ runner.temp }}/io-facts/*.jsonl
-          retention-days: 7
+          path: ${{ runner.temp }}/io-facts/facts.jsonl
+          retention-days: 14
 
-      # The plain census with this OS's facts: a notice names the runs it
-      # lacks; the merged check is `io-census`.
+      # The census against the base, on the Linux facts (macOS and Windows:
+      # io-census-os, nightly). The base's facts are trunk's when they come
+      # from the base tree; otherwise the base run counts direct IO only
+      # (io-census.md, "Rules"). Base: the merge commit's first parent, or the
+      # push's `before`.
       - name: IO census
-        if: ${{ !cancelled() && steps.io-facts.outcome == 'success' }}
+        if: ${{ !cancelled() && runner.os == 'Linux' && steps.io-facts.outcome == 'success' }}
         shell: bash
         env:
-          IO_CENSUS_FACTS: ${{ runner.temp }}/io-facts/head-${{ matrix.os }}.jsonl
-        run: bash scripts/check_io_census.sh
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          IO_CENSUS_FACTS: ${{ runner.temp }}/io-facts/facts.jsonl
+          IO_CENSUS_REQUIRED_RUNS: linux/workspace linux/cell-worker
+          TRUNK_FACTS: ${{ steps.trunk-facts.outputs.file }}
+        run: |
+          base=HEAD^1
+          if [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
+            git fetch -q --no-tags --depth=1 origin "$BEFORE"
+            base="$BEFORE"
+          fi
+          if [ -n "$TRUNK_FACTS" ]; then
+            tree="$(mktemp -d)"
+            paths=(crates scripts)
+            for p in Cargo.toml Cargo.lock dylint.toml tools/dylint; do git cat-file -e "$base:$p" 2>/dev/null && paths+=("$p"); done
+            git archive "$base" -- "${paths[@]}" | tar -x -C "$tree"
+            key="$(IO_CENSUS_ROOT="$tree" bash scripts/check_io_census.sh --tree-key 2>/dev/null)"
+            if jq -e --arg key "$key" 'select(.fact == "meta" and .tree == $key)' "$TRUNK_FACTS" >/dev/null; then
+              export IO_CENSUS_BASE_FACTS="$TRUNK_FACTS"
+            fi
+          fi
+          bash scripts/check_io_census.sh --no-growth "$base"
 
       # The type-resolved half of the IO census (#2431, #3478): clippy with
       # scripts/domain-clippy/clippy.toml over the DOMAIN crates' production
@@ -1200,20 +1249,21 @@ jobs:
             fi
           fi
 
-  # The IO census (#3478, ADR-0006 "One IO path") against the base, on the
-  # lint facts every `check` OS collected (#3484): a baseline line the base
-  # lacks or a higher count fails, and so does an edit to an IO line. A small
-  # job of its own, so `lint` does not wait for `check`. Rules and blind
-  # spots: scripts/check_io_census.sh, docs/architecture/io-census.md.
-  io-census:
-    name: io census · merged
+  # The IO census with every OS's lint facts (#3484), nightly and on manual
+  # runs only: PRs lint Linux, so an IO call in macOS- or Windows-only code
+  # is caught here, up to a day after it lands. It fails when the merged
+  # totals exceed the baseline, and then opens (or comments on) one issue.
+  # Not part of `ci · required`. docs/architecture/io-census.md, "CI".
+  io-census-os:
+    name: io census · every OS (nightly)
     needs: [changes, check]
-    if: needs.changes.outputs.build == 'true'
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
     steps:
       - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
 
       - uses: taiki-e/install-action@v2
         with:
@@ -1222,24 +1272,34 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           pattern: io-census-facts-*
-          merge-multiple: true
           path: ${{ runner.temp }}/io-facts
 
-      - name: IO census
-        env:
-          EVENT: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
+      - name: IO census, every OS
+        id: census
         run: |
-          # Same base as `check` collected the base facts on.
-          base=HEAD^1
-          if [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
-            base="$BEFORE"
-          fi
           facts="$RUNNER_TEMP/io-facts"
-          cat "$facts"/head-*.jsonl > "$facts/head.jsonl"
-          cat "$facts"/base-*.jsonl > "$facts/base.jsonl"
-          IO_CENSUS_FACTS="$facts/head.jsonl" IO_CENSUS_BASE_FACTS="$facts/base.jsonl" \
-            bash scripts/check_io_census.sh --no-growth "$base"
+          cat "$facts"/io-census-facts-*/facts.jsonl > "$facts/all.jsonl"
+          for run in linux/workspace linux/cell-worker macos/workspace windows/workspace; do
+            os="${run%/*}"; part="${run#*/}"
+            jq -e --arg os "$os" --arg part "$part" 'select(.fact == "meta" and .os == $os and ((.runs // []) | index($part)))' \
+              "$facts/all.jsonl" >/dev/null || { echo "::error::No lint facts for $run; the nightly check job did not collect them."; exit 2; }
+          done
+          IO_CENSUS_FACTS="$facts/all.jsonl" bash scripts/check_io_census.sh
+
+      - name: Report on an issue
+        if: ${{ failure() && steps.census.outcome == 'failure' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="IO census: OS-specific IO beyond the baseline on trunk"
+          body="The nightly IO census with the macOS and Windows lint facts failed: $RUN_URL. An IO call in code that only those OSes compile landed without a port (docs/architecture/io-census.md, \"CI\")."
+          number="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')"
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$body"
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body"
+          fi
 
   # The ONE status context branch protection requires from this workflow.
   # Adding, renaming or path-gating a job here never needs a ruleset edit:
@@ -1250,7 +1310,7 @@ jobs:
     if: always()
     # test-os and library-server-pg stay out on purpose: neither has ever
     # been a required check.
-    needs: [changes, check, io-census, test, lint, cell-worker, cell-escapes]
+    needs: [changes, check, test, lint, cell-worker, cell-escapes]
     runs-on: ubuntu-latest
     steps:
       - name: All required jobs passed or were skipped by the path filter
