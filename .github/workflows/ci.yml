@@ -168,7 +168,7 @@ jobs:
         with:
           submodules: false
 
-      - uses: dtolnay/rust-toolchain@1.97.0 # keep in lockstep with rust-toolchain.toml
+      - uses: dtolnay/rust-toolchain@1.100.1 # keep in lockstep with rust-toolchain.toml
 
       # Saved from trunk only; a PR restores trunk's cache (#3352). Same below.
       - uses: Swatinem/rust-cache@v2
@@ -228,7 +228,7 @@ jobs:
       #
       # The cost: a toolchain bump that introduces a new lint turns this red
       # on whichever PR happens to bump it. That is deliberate and contained —
-      # `rust-toolchain.toml` pins 1.97.0, so new lints only ever arrive in a
+      # `rust-toolchain.toml` pins 1.100.1, so new lints only ever arrive in a
       # PR that changes that pin, never in an unrelated one.
       #
       # Silencing a lint to get green defeats the point. Fix the code; if a
@@ -311,7 +311,7 @@ jobs:
           git lfs pull --include 'testdata/routing-corpus/**'
           echo "SIGNEX_REQUIRE_ROUTING_CORPUS=1" >> "$GITHUB_ENV"
 
-      - uses: dtolnay/rust-toolchain@1.97.0 # keep in lockstep with rust-toolchain.toml
+      - uses: dtolnay/rust-toolchain@1.100.1 # keep in lockstep with rust-toolchain.toml
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -404,7 +404,7 @@ jobs:
         with:
           submodules: false
 
-      - uses: dtolnay/rust-toolchain@1.97.0 # keep in lockstep with rust-toolchain.toml
+      - uses: dtolnay/rust-toolchain@1.100.1 # keep in lockstep with rust-toolchain.toml
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -487,7 +487,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - uses: dtolnay/rust-toolchain@1.97.0 # keep in lockstep with rust-toolchain.toml
+      - uses: dtolnay/rust-toolchain@1.100.1 # keep in lockstep with rust-toolchain.toml
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -511,7 +511,7 @@ jobs:
         with:
           submodules: false
 
-      - uses: dtolnay/rust-toolchain@1.97.0 # keep in lockstep with rust-toolchain.toml
+      - uses: dtolnay/rust-toolchain@1.100.1 # keep in lockstep with rust-toolchain.toml
         with:
           components: clippy, rustfmt
 
@@ -587,7 +587,7 @@ jobs:
         with:
           submodules: false
 
-      - uses: dtolnay/rust-toolchain@1.97.0 # keep in lockstep with rust-toolchain.toml
+      - uses: dtolnay/rust-toolchain@1.100.1 # keep in lockstep with rust-toolchain.toml
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -622,7 +622,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: dtolnay/rust-toolchain@1.97.0 # keep in lockstep with rust-toolchain.toml
+      - uses: dtolnay/rust-toolchain@1.100.1 # keep in lockstep with rust-toolchain.toml
         with:
           components: rustfmt
 

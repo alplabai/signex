@@ -19,7 +19,7 @@
 <p align="center">
   <a href="https://github.com/alplabai/signex/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-FSL--1.1--ALv2-blue.svg" alt="许可证"></a>
   <a href="https://github.com/alplabai/signex/releases"><img src="https://img.shields.io/github/v/release/alplabai/signex?include_prereleases&label=version" alt="最新版本"></a>
-  <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/rust-1.97%2B-orange.svg" alt="Rust"></a>
+  <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/rust-1.100%2B-orange.svg" alt="Rust"></a>
   <a href="docs/USER_GUIDE.md"><img src="https://img.shields.io/badge/docs-user%20guide-blueviolet.svg" alt="用户指南"></a>
   <a href="https://github.com/alplabai/signex/discussions"><img src="https://img.shields.io/badge/discussions-join-brightgreen.svg" alt="讨论区"></a>
 </p>
@@ -255,7 +255,7 @@ Signex 使用 [wgpu](https://wgpu.rs) 进行硬件加速渲染，需要支持有
 
 ## 构建
 
-**前置条件：** Rust 1.97.0 —— 通过 `rust-toolchain.toml` 固定，`rustup` 会自动安装；这也是 MSRV（我们构建和支持的正是这个工具链）—— 以及支持 Vulkan、Metal 或 DX12 的 GPU。
+**前置条件：** Rust 1.100.1 —— 通过 `rust-toolchain.toml` 固定，`rustup` 会自动安装；这也是 MSRV（我们构建和支持的正是这个工具链）—— 以及支持 Vulkan、Metal 或 DX12 的 GPU。
 
 在 Linux 上，安装 CI 使用的开发包（Debian 和 Ubuntu 名称；`mesa-vulkan-drivers` 为没有 GPU 的机器提供软件 Vulkan 驱动）：
 

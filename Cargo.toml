@@ -83,7 +83,7 @@ edition = "2024"
 # (Edition 2024 needs 1.85 and let-chains need 1.88; both are well below this.)
 # When bumping, keep `rust-toolchain.toml`, the CI `dtolnay/rust-toolchain@<ver>`
 # refs, and this line in lockstep.
-rust-version = "1.97"
+rust-version = "1.100"
 license = "FSL-1.1-ALv2"
 repository = "https://github.com/alplabai/signex"
 

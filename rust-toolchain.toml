@@ -15,10 +15,10 @@
 # `grep -rn 'rust-toolchain@' .github/` finds them all — that is the check, not this
 # list. A stray `@stable` is not cosmetic: rustup applies this file's channel to any
 # cargo run inside the repo, so the action installs targets/components onto the
-# toolchain it pinned while cargo executes on 1.97.0. That mismatch is what broke the
+# toolchain it pinned while cargo executes on 1.100.1. That mismatch is what broke the
 # first v0.15.0 release build (`error[E0463]: can't find crate for 'core'` on
-# aarch64-pc-windows-msvc, PR #487) — the arm64 std landed on `stable` and 1.97.0
-# never got it. Only release.yml cross-compiles, so no PR-time gate catches it.
+# aarch64-pc-windows-msvc, PR #487) — the arm64 std landed on `stable` and the then-pinned
+# 1.97.0 never got it. Only release.yml cross-compiles, so no PR-time gate catches it.
 [toolchain]
-channel = "1.97.0"
+channel = "1.100.1"
 components = ["rustfmt", "clippy"]
