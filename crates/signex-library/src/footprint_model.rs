@@ -239,12 +239,16 @@ fn step_meshes(bytes: &[u8]) -> Result<Vec<ModelMesh>, String> {
 fn model_mesh(mesh: VrmlMesh) -> Option<ModelMesh> {
     let positions: Vec<[f32; 3]> = mesh
         .positions
-        .chunks_exact(3)
+        .as_chunks::<3>()
+        .0
+        .iter()
         .map(|p| [p[0], p[1], p[2]])
         .collect();
     let triangles: Vec<[u32; 3]> = mesh
         .indices
-        .chunks_exact(3)
+        .as_chunks::<3>()
+        .0
+        .iter()
         .map(|t| [t[0], t[1], t[2]])
         .collect();
     (!triangles.is_empty()).then_some(ModelMesh {

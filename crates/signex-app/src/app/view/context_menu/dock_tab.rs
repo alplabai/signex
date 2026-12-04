@@ -8,7 +8,6 @@ use super::items::{dd_cmd, dd_cmd_disabled, dd_disabled, dd_msg, text};
 use crate::dock::{DockMenuRows, DockMessage, DockTabAction, PanelPosition, PanelTitleRow};
 use crate::icons as ic;
 use crate::panels::PanelKind;
-use iced::Widget as _;
 use signex_i18n::{I18n, menu_ids};
 use signex_types::theme::ThemeId;
 use signex_widgets::active_bar_dropdown::DropdownEntry;

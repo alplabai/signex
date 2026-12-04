@@ -85,8 +85,6 @@ pub(in crate::library::editor::footprint::canvas::draw) fn draw_dof_direction_ar
     let colour = SketchInk::board().dof_arrow;
     let stroke = Stroke::default().with_width(1.0).with_color(colour);
 
-    let m_rows = solve.jacobian.len();
-
     for entity in &sketch.entities {
         let pt_id = match entity.kind {
             EntityKind::Point { .. } => entity.id,
@@ -107,8 +105,7 @@ pub(in crate::library::editor::footprint::canvas::draw) fn draw_dof_direction_ar
         let mut d = 0.0_f64;
         let mut b = 0.0_f64;
         if let Some((xi, yi)) = columns {
-            for r in 0..m_rows {
-                let row = &solve.jacobian[r];
+            for row in &solve.jacobian {
                 if xi >= row.len() || yi >= row.len() {
                     continue;
                 }

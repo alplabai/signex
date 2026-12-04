@@ -199,7 +199,6 @@ fn view_fab_profile<'a>(
 
 #[cfg(test)]
 mod tests {
-    use iced::Widget as _;
     use signex_bake::board::{CheckState, Finding, NotChecked, OutlineChecks};
     use signex_sketch::id::SketchEntityId;
 

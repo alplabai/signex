@@ -88,7 +88,7 @@ fn read_back_bounds(bytes: &[u8]) -> Bounds {
     let result = parse_to_meshes(text).expect("the importer reads it");
     let mut bounds = None;
     for mesh in &result.meshes {
-        for p in mesh.positions.chunks_exact(3) {
+        for p in mesh.positions.as_chunks::<3>().0.iter() {
             let p = [p[0], p[1], p[2]];
             bounds = union(bounds, Some((p, p)));
         }

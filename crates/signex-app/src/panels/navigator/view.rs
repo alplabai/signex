@@ -294,7 +294,7 @@ fn no_match<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
 mod tests {
     use std::path::PathBuf;
 
-    use iced::{Rectangle, Widget as _};
+    use iced::Rectangle;
     use signex_types::schematic::InstancePath;
 
     use super::*;

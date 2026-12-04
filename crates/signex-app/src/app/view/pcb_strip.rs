@@ -14,7 +14,7 @@ use iced::border::Side;
 use iced::widget::button::{Status, Style as ButtonStyle};
 use iced::widget::scrollable::Direction;
 use iced::widget::{Row, Space, container, mouse_area, row, scrollable};
-use iced::{Background, Border, Color, Element, Length, Theme, Widget as _};
+use iced::{Background, Border, Color, Element, Length, Theme};
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_renderer::pcb::{LayerSetId, PcbLayerView, panel_order_layers, used_layers};
 use signex_types::format::parse_pcb_layer;

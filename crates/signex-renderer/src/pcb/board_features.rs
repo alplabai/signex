@@ -218,7 +218,7 @@ pub(super) fn hatch(polygon: &[[f32; 2]]) -> Vec<([f32; 2], [f32; 2])> {
             }
         }
         crossings.sort_by(f32::total_cmp);
-        for pair in crossings.chunks_exact(2) {
+        for pair in crossings.as_chunks::<2>().0.iter() {
             let back = |u: f32| [(u - v) * s, (u + v) * s];
             out.push((back(pair[0]), back(pair[1])));
         }
