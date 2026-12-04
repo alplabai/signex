@@ -10,10 +10,10 @@ use super::*;
 use crate::kit::{RowFace, RowRules, TableEmpty, TableRow, TableSpec, table_with};
 #[cfg(test)]
 use crate::styles::Radii;
-#[cfg(test)]
-use iced::Border;
 use crate::styles::tokens::resolve;
 use crate::styles::{ChromeMetrics, PillTone, Spacing, TypeScale};
+#[cfg(test)]
+use iced::Border;
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
