@@ -45,12 +45,15 @@
 /scripts/check_core_guard.awk                    @hkngln @alpCaner
 /scripts/uifree-test-item.yml                    @hkngln @alpCaner
 # The IO census (#3478, ADR-0006 "One IO path"): its baseline only shrinks, and
-# its rules, shell-own list and shared-name list decide what it counts.
+# its rules, shell-own list and the type-resolving lint (#3484) with its
+# policy data decide what it counts.
 /scripts/check_io_census.sh                      @hkngln @alpCaner
 /scripts/test_check_io_census.sh                 @hkngln @alpCaner
 /scripts/io-census-baseline.txt                  @hkngln @alpCaner
 /scripts/io-census/                              @hkngln @alpCaner
 /scripts/io-census/adapter-users.txt             @hkngln @alpCaner
+/tools/dylint/                                   @hkngln @alpCaner
+/dylint.toml                                     @hkngln @alpCaner
 # The adapter crates are out of the census; a new one is a maintainer's call.
 /crates/signex-io-*/                             @hkngln @alpCaner
 /scripts/check_domain_io.sh                      @hkngln @alpCaner

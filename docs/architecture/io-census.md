@@ -22,8 +22,9 @@ dialogs, browsers and launchers only in `io_ports/native.rs`); rule
 type-resolved half, with no list of its own (maintainer decision of
 2026-12-02):
 
-- `scripts/check_io_census.sh` reads source text: it counts and holds the one
-  baseline.
+- `scripts/check_io_census.sh` reads source text for direct IO, takes the
+  calls of IO functions from a type-resolving lint (see "The type-resolved
+  callers"), and holds the one baseline.
 - `scripts/check_domain_io.sh` runs clippy's bans
   (`scripts/domain-clippy/clippy.toml`) over the DOMAIN crates' production
   code and fails on any banned call that is not inside a census hit
@@ -60,8 +61,7 @@ The rules are ast-grep rules in `scripts/io-census/rules/`, one per kind:
 | `watch` | file-system watchers |
 | `stdio` | `println!`, `eprintln!`, `dbg!`, the standard streams |
 | `thread` | threads and async runtimes |
-| `helper` | a call of an IO function the text ties to it (see below); certain |
-| `helper?` | a call that may be an IO function, of a name it shares with another fn (see below); guessed. In the baseline it counts in the `helper` total |
+| `helper` | a call of an IO function, resolved by type (see below) |
 
 The `file`, `clock`, `random`, `env`, `process` and `launch` rules also match
 a call inside a macro's arguments (`format!("{}", Uuid::now_v7())`,
@@ -70,65 +70,35 @@ a call inside a macro's arguments (`format!("{}", Uuid::now_v7())`,
 **Callers of IO functions, one level** (ADR-0006: as the engine-ids allowlist
 counts callers). A production fn whose body holds a direct hit (any kind but
 `helper`) is an IO function, and every call of it from another fn is a
-`helper` hit: from its own crate whatever its visibility, and from another
-crate only when the IO function is `pub` (or a trait method) and the calling
-crate lists its crate in `[dependencies]` or a `[target.*.dependencies]`
-table of its `Cargo.toml` (direct dependencies; dev-dependencies do not
-count). A fn of the same name in a crate the caller cannot reach (a binary
-crate nothing depends on) is not the callee. A helper hit does not make its caller an IO
-function, so a caller of a caller is not counted and the baseline keeps
-measuring direct IO and its first callers. Calls are found by name. The set
-is derived, not hand-picked, because a hand-picked list misses the functions
-nobody thought of.
+`helper` hit. A helper hit does not make its caller an IO function, so a
+caller of a caller is not counted and the baseline keeps measuring direct IO
+and its first callers. The set is derived, not hand-picked, because a
+hand-picked list misses the functions nobody thought of.
 
-**Shared names.** When an IO function shares its name with another fn
-(`open`, `run`), a call of that name counts where the text allows it to be the
-IO function. Certain (`helper`): a path call through its impl type or module
-(the last path segment: `SketchEntityId::new()`, `cache::cache_path()`,
-`super::compile::today()`, an inline `mod a { .. }` as `a::resolve()`), or
-through `Self`/`self` inside that type or module, and a method call on `self`
-inside that type. Guessed (`helper?`): a bare call of a free one, and a path
-call through bare `super`/`crate`; these over-count (a call of the other fn
-counts too). Both tiers count in the crate's `helper` total, so a guessed call
-that becomes certain (the other fn renamed) is no growth. The tier decides
-only whether the edit rule watches a line (see Rules): a certain line moves
-behind a port, a guessed one is not watched, and growth messages for the
-helper total send nobody to a port.
-
-**Guessed tier** (*decided 2026-12-03*, Hakan). Guessed calls count for growth
-only. Nine review rounds tried to pair them on the diff (per fn, on moved
-lines, with an import check); each round found a new way around, because a
-text census cannot resolve which fn a shared name means. So the limit is
-documented, not patched: a change may add a guessed call while it removes
-another helper call in the same crate, and the total stays equal. #3484 closes
-it by renaming the non-IO functions that share an IO function's name, which
-empties the guessed tier; then every helper call is certain and watched.
-Renaming the IO functions instead would fail the edit rule on each of their
-call lines (see Rules).
-
-A
-method call on any other receiver
-(`x.get()`, `.collect()`) is not counted: the receiver's type is not in the
-text, and counting every such call added about 15,000 lines that measure
-nothing. To keep that gap from growing, `scripts/io-census/helpers.txt` lists
-every shared IO name as `ambiguous`; it must match the tree, and with
-`--no-growth` a name the base lacks fails, so a new fn cannot take an IO
-function's name and hide its callers. `Type::name` entries in
-`rules/io-helper.yml` (`Engine::open`, `SignexDir::open_folder`) count
-qualified calls of a shared name directly, in the certain tier.
+The calls are resolved by type (*decided 2026-12-04*, #3484), not matched by
+name: a call counts when the fn it resolves to is an IO function, so a fn
+that shares an IO function's name (`open`, `run`, `new`) adds nothing, and a
+method call on any receiver, a call through a re-export or a renamed import,
+`f::<T>()` and an IO fn used as a value (`.map(confine::resolve)`) all
+count. A trait method call counts when it lands on an IO impl; a `dyn` or
+generic call, whose impl is not known at the call, counts when any impl of
+that trait method is an IO function. Every helper call is watched by the edit
+rule. The name-based census before it had a guessed tier (a bare call of a
+shared name, counted but not watched) and a frozen list of shared names
+(`helpers.txt`); both are gone. How the calls are found: "The type-resolved
+callers" below.
 
 **Limits.** Direct IO sites are always counted, and in the DOMAIN crates the
-clippy half also catches direct calls the text rules miss. Callers are found
-by name, so these caller shapes are not counted: a method call on a receiver
-other than `self` for a shared (frozen) name, a generic call `f::<T>()`, a
-call through a fn pointer, and a call through a renamed import or a
-re-export path, and a call from a crate that reaches the IO function only
-through a transitive dependency. A `pub fn` inside a private module still
-counts as `pub` (an over-count). A counted call that turns into one of these shapes lowers a
-total without a port; with `--no-growth`, when a crate's totals fall the fns
-this change edited in that crate are printed as a review notice (a total
-cannot say which call left, so it is a notice, not a failure). Test calls are
-left out by the line ranges of test items, so a call under a statement-level
+clippy half also catches direct calls the text rules miss. The lint sees
+calls, method calls and fn items used as values; an operator (`a + b` on an
+IO impl of `Add`), a `Drop`, and a call in code that no linted OS compiles
+are not counted, and a `dyn` call counts only when the IO impl is in a crate
+the calling crate's build sees (a downstream impl of an upstream trait is
+not). A counted call that turns into one of these shapes lowers a total
+without a port; with `--no-growth`, when a crate's totals fall the fns this
+change edited in that crate are printed as a review notice (a total cannot
+say which call left, so it is a notice, not a failure). Test calls are left
+out by the line ranges of test items, so a call under a statement-level
 `#[cfg(test)]` inside a production fn counts, a safe over-count.
 
 Production code only: `crates/*/src`. Test code is left out by module, never
@@ -181,8 +151,7 @@ configurator files; it is empty today, and the desktop and CLI `main.rs`
   `crates/signex-io-*` folder is printed as a notice (CODEOWNERS owns them).
 
 An edge says nothing about which fns are called, so a wrapper or trait
-method cannot get around it, and an adapter's common fn names (`new`) never
-join helpers.txt. The paths in
+method cannot get around it. The paths in
 `scripts/io-census/shell-own.txt` are left out; each carries a `what:`,
 `evidence:` and `principle:` block, and a path joins only when all of its IO is
 shell-own in the sense of ADR-0006 (it changes nothing the core computes,
@@ -198,8 +167,7 @@ A baseline line is a total:
 signex-types helper 33
 ```
 
-crate, kind (`helper` holds both tiers), and how many such sites the crate's
-production code holds.
+crate, kind, and how many such sites the crate's production code holds.
 
 `bash scripts/check_io_census.sh --report [file]` prints the per-function
 list behind the totals, to stdout or a file; it is not committed and not
@@ -210,8 +178,8 @@ signex-types src/project.rs::write_project helper 1
 ```
 
 is crate, file under the crate, the function that encloses the call (`<top>`
-outside any function), the kind (`helper` or `helper?` apart here), and how
-many such calls that function holds.
+outside any function), the kind, and how many such calls that function
+holds.
 
 ## Rules
 
@@ -229,24 +197,21 @@ many such calls that function holds.
   up there too).
 - The edit rule works from the diff (ADR-0006: an edited IO site moves behind
   a port, hotfixes included): with `--no-growth`, any line the change adds or
-  modifies that holds a certain hit (a direct hit or a `helper` call) fails.
-  A certain hit, a `helper` call included, covers every line of its call
+  modifies that holds a hit (a direct hit or a `helper` call) fails. A hit,
+  a `helper` call included, covers every line of its call
   (`remove_dir_all(` / `temp,` / `);`, `with_retry(` / `"/tmp/scratch",` /
   `);`) except the inner lines of closure and async-block bodies inside it,
   which are ordinary code (`fs::write(path, rows.map(|r| { .. }))` watches
   `path` but not the closure body). A `thread` hit (a spawn or runtime call)
   watches its start line only: its argument is the work that runs there.
-  Guessed (`helper?`) hits are summed with the certain ones for growth and
-  not watched (see "Guessed tier" above).
   The base's watched lines come from the one base run, `--base-run` on the
-  base tree (it prints the base totals for the cap and the watched lines, as
-  `--hits-all` alone does), which runs the shell-own and suppression checks but not the helpers.txt
-  comparison: helpers.txt follows the rules, and a change to the rules must
-  not stop the base run. For a certain line, an added line is a move,
-  not an edit, only when it pairs 1:1 with a removed line of the same text
-  (indentation and trailing whitespace ignored; whitespace inside the line,
-  string literals included, is kept) that held a certain hit in the base. The
-  base's hits come from running the census on the base tree, so one removed
+  base tree with the base's own lint facts (`IO_CENSUS_BASE_FACTS`; it prints
+  the base totals for the cap and the watched lines, as `--hits-all` alone
+  does), which runs the shell-own and suppression checks too. An added line
+  is a move, not an edit, only when it pairs 1:1 with a removed line of the
+  same text (indentation and trailing whitespace ignored; whitespace inside
+  the line, string literals included, is kept) that held a hit in the base.
+  The base's hits come from running the census on the base tree, so one removed
   line excuses one added copy, and a removed test-code line excuses nothing.
   Renaming the fn that holds an IO call, or moving the call to another fn,
   passes; a line moved and changed counts as edited. Renaming an IO function
@@ -258,7 +223,8 @@ many such calls that function holds.
   the rule off; `---`/`+++` lines are file headers only between
   `diff --git` and the first hunk.
 - With `--no-growth`, a change to `shell-own.txt`, the rule files
-  (`rules/`, `utils/`, `sgconfig.yml`) or the script against the base is
+  (`rules/`, `utils/`, `sgconfig.yml`), the script, `collect_facts.sh`, the
+  lint (`tools/dylint/`) or its config (`dylint.toml`) against the base is
   printed as a notice, with the shell-own paths added or removed, so review
   sees a scope change that lowers totals (CODEOWNERS covers these files; an
   admin merge does not).
@@ -266,39 +232,40 @@ many such calls that function holds.
   `ast-grep-ignore:io-file`, block and doc comments, a trailing comment), so
   only `ast-grep-ignore: <id>, ..` naming no `io-` or `census-` rule passes;
   any other comment that names ast-grep-ignore fails.
-- `scripts/io-census/helpers.txt` must list exactly the shared names of IO
-  functions (`ambiguous <name>`, names only, so a new non-IO fn with a listed
-  name changes nothing); `--generate` rewrites it, and with `--no-growth` it
-  may not gain a name against the base.
+- The lint facts must come from this tree: missing facts, facts whose tree
+  key differs, or facts collected without one of this tree's IO function
+  names stop the census (exit 2); it never falls back to matching names. A
+  facts file that lacks a run (an OS, the cell worker) is a notice, and
+  `--generate` refuses it.
 - A file that any production `mod` reaches is production, even when a test
   module also names it through `#[path]`.
 
 The text rules' blind spots (renamed and glob imports, fn pointers other than
-`std::fs`, clocks and ids, a method on an already-built client, callers
-followed by name) are listed at the top of the script. In the DOMAIN crates the clippy half closes them for
+`std::fs`, clocks and ids, a method on an already-built client) are listed at
+the top of the script. In the DOMAIN crates the clippy half closes them for
 the calls `scripts/domain-clippy/clippy.toml` bans; elsewhere review does.
 
 ## Shrinking the baseline
 
 Pick a site from `--report`, move it behind a port (into a `signex-io-*`
 crate, reached through the port, not by a direct call), then run `--generate` in the same change to lower the
-total.
-
-**Bootstrap.** The PR that adds the census (IO-0) generates the baseline and
-helpers.txt from scratch on its final trunk merge; its base has no census, so
-`--no-growth` has nothing to compare. Every later PR only shrinks them.
-`--generate` refuses to raise a total while a baseline exists, so when trunk
-gains IO before the census lands (the IO-0 branch goes red with
-`listed N, found N+k`), recover by merging current trunk, deleting both
-files and generating them again:
+total. `--generate` needs the facts of every run, which no one machine
+collects: download the `io-census-facts-*` artifacts of the PR's CI run
+(`gh run download <run> -p 'io-census-facts-*'`), merge the head files and
+run it on the same commit:
 
 ```
-git merge origin/trunk
-rm scripts/io-census-baseline.txt scripts/io-census/helpers.txt
-bash scripts/check_io_census.sh --generate
+cat io-census-facts-*/head-*.jsonl > head.jsonl
+IO_CENSUS_FACTS=head.jsonl bash scripts/check_io_census.sh --generate
 ```
 
-After the census lands this is never needed: a PR that adds IO fails.
+**Bootstrap.** The PR that adds the census (IO-0) generated the baseline from
+scratch on its final trunk merge; its base had no census, so `--no-growth`
+had nothing to compare. Every later PR only shrinks it. `--generate` refuses
+to raise a total while a baseline exists; a change of what the census counts
+that raises totals (#3484 counts method calls on any receiver) is a
+maintainer's call to regenerate from scratch (`rm` the baseline, then
+`--generate` with the merged facts as above).
 
 **A tightened check against an offending base.** The `--no-growth` base run
 uses this change's script, so it runs this change's shell-own and
@@ -328,19 +295,110 @@ CI installs ast-grep 0.51.1 (`.github/workflows/ci.yml`); another grammar
 version can change the counts, so the script warns when `ast-grep --version`
 differs, and a local run should use the same version.
 
-`lint · repo gates` runs the census with `--no-growth` against the base and
-its controls, plus a smoke run of `--no-growth HEAD` on the real tree with a
-comment line appended to one crate file in a scratch worktree, so the base
-run (`git archive`, `--base-run`) and the edit rule run on the real tree on
-every PR, including one whose base has no census yet. Once the census is on
-trunk the main step always takes the base path and the smoke step can go.
-With a base that has the census, a `--no-growth` run is two census runs:
-the head and one base run. The three `check · <os>` jobs run the plain census as well, as
-ADR-0006 decides. ast-grep reads source text whatever the `cfg`, so one run
-already sees the code of every OS. A run takes about 16-18 s on a 10-core
-Mac; most of it is the scans of every fn and call that the caller rule needs.
-`check · ubuntu-latest` also runs the clippy half (it needs a build), and
-`lint` its controls on canned clippy output.
+Each `check · <os>` job collects the lint facts of the head and of the base
+(`collect_facts.sh`, the base checked out in place after the head so cargo
+rebuilds only what changed; both runs get the IO function names of both
+trees, so the catalogue does not change between them), uploads them as
+`io-census-facts-<os>`, and runs the plain census on its own facts, as
+ADR-0006 decides (with a notice for the runs it lacks). `io census ·
+merged` downloads the three, merges them and runs `--no-growth` against the
+base; it is one of the jobs `ci · required` stands for. `lint · repo gates`
+runs the controls on canned facts. ast-grep reads source text whatever the
+`cfg`, so the direct hits are the same on every OS; the calls differ, which
+is why the facts are merged. `check · ubuntu-latest` also runs the clippy
+half (it needs a build), and `lint` its controls on canned clippy output.
+
+The lint's toolchain, cargo-dylint and its build directory are cached per OS
+(`io-facts-<os>-…`, saved from trunk only, like rust-cache). The added cost
+per `check` job is the lint run on the head (on a warm cache, the workspace
+crates only; cold, every dependency once more with the nightly) and an
+incremental run on the base.
+
+## The type-resolved callers
+
+**Mechanism and policy** (*decided 2026-12-04*, Hakan). The lint library
+`tools/dylint/signex_arch` is mechanism only: its lint `io_call_sites`
+resolves each call by type and reports it as a fact; it holds no list of IO
+functions, no crate roles, no counts and no verdict. Everything that decides
+is data: `dylint.toml` (the roles of crates and modules, the callee path
+prefixes to report, where the catalogue of names is) and this census with
+its baseline, shell-own list and adapter list. A migration slice changes
+data, never the lint. The library becomes the type-aware architecture guard
+(#3531); its rules read the same `dylint.toml`.
+
+A fact is one JSON line:
+
+- `{"fact":"call", file, line, col, end, shape, name, crate, module, role,
+  callee, callee_file, callee_line, callee_module, callee_role, impl,
+  impl_file, impl_line, …, dyn}`: a call (`call`), method call (`method`)
+  or fn item used as a value (`fn-ref`) whose callee, or the impl it lands
+  on, has a catalogue name and is defined in the linted tree, or whose path
+  starts with a listed prefix (`std::fs::`, …). `module` and `callee_module`
+  are module paths, `role` and `callee_role` their roles in `dylint.toml`;
+  `dyn` marks a trait method call whose impl is not known at the call.
+- `{"fact":"impl", trait_fn, impl, impl_file, impl_line, name, …}`: an impl
+  method of a catalogue name, so a `dyn` call can be joined to its impls.
+
+**Which names, and where they come from.** The census decides which calls
+are IO by place: a fact counts when its callee's (or impl's) file and line
+fall inside an IO function of the same name. The lint only needs a filter,
+so it reports calls of the IO functions' names, and the names come from the
+census itself (`check_io_census.sh --io-names`): the production fns whose
+body holds a direct hit, the set the census counted callers of before
+(about 1,060 names on trunk d7bc66584). `helpers.txt` could not be the
+source, since it listed only the shared names (194), and a hand list misses
+what nobody thought of. Names, not places, keep the catalogue stable: it
+changes only when an IO function appears, goes or is renamed, so cargo
+re-runs the lint on every crate only then. `collect_facts.sh` writes it to
+`target/io-census/catalogue.txt` (the path in `dylint.toml`) only when it
+changed; the lint loads it through rustc's source map, so it is in each
+crate's dep-info and a changed list re-runs the lint. The config itself
+reaches the lint as `DYLINT_TOML`, which dylint tracks as an environment
+input.
+
+**Fresh facts only.** `collect_facts.sh` writes a `meta` line per run (OS,
+`workspace` / `cell-worker`, and `check_io_census.sh --tree-key`: one hash
+of every `crates/*/src/**/*.rs` path and content, with the checkout's line
+endings normalised by git) and a `name` line per catalogue name. The census
+stops when there is no meta line, when a meta line's key is not this tree's,
+or when one of this tree's IO function names is not among the names; a
+missing run is a notice. The lib and the test build, and a macro that
+expands its argument twice, report one call more than once; the census
+counts each call once (file, line, column, callee).
+
+**Coverage.** Each OS compiles its own `cfg(target_os)` code, so CI collects
+facts on Linux, macOS and Windows and merges them. The cell worker is a
+workspace of its own; Linux lints it too (`--cell-worker`, pyo3 against
+CPython 3.12), as only Linux checks it. `--all-features` reaches
+feature-gated code, `--lib --bins` leaves tests, benches and examples out
+(the census counts only `crates/*/src` production code anyway).
+
+**Toolchain.** A lint library links rustc's own crates, so it builds with a
+pinned nightly with `rustc-dev` (`tools/dylint/signex_arch/rust-toolchain.toml`,
+`nightly-2026-08-20`, a 1.100.0 nightly: the release line the workspace moves
+to with #3530). The checked crates are built with that nightly too, under
+`--cap-lints=warn` (`vendor/iced_aw` denies warnings, and a nightly warns
+where the pinned stable does not). Bump the nightly with the workspace
+toolchain; the lint uses dylint's version-gated macros and a small set of
+rustc queries (def paths, spans, trait resolution), and its UI test
+(`cargo test` in the lint folder) shows what changed.
+
+**Locally.** `cargo install cargo-dylint dylint-link` once, then
+
+```
+bash scripts/io-census/collect_facts.sh -o facts.jsonl
+IO_CENSUS_FACTS=facts.jsonl bash scripts/check_io_census.sh
+```
+
+A local run sees only this OS's code, so the census prints a notice for the
+runs it lacks, and `--generate` refuses (see "Shrinking the baseline").
+
+**What the facts can replace later** (not in this change): the clippy half
+(`check_domain_io.sh`) matches banned calls to census hits by line; the
+`std::fs::`-style path facts resolve the same calls by type, so it can read
+them instead of a clippy run. The adapter-name check reads `signex_io_<x>`
+tokens as syntax; a role rule on the facts (`callee_role = "adapter"` from a
+non-configurator module) states it by type (#3531).
 
 ## Extension repositories
 
