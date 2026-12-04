@@ -2,8 +2,8 @@
 //! Settings, on the same four columns.
 
 use iced::widget::tooltip::Position;
-use iced::widget::{container, svg};
-use iced::{Element, Length, Theme, Widget};
+use iced::widget::container;
+use iced::{Element, Length, Padding, Widget};
 use signex_i18n::{MessageId, ids, t};
 use signex_renderer::pcb::{BoardObject, DIMMED_ALPHA};
 use signex_widgets::{button, text};
@@ -18,7 +18,9 @@ use super::{
 use crate::app::PcbViewMsg;
 use crate::panels::graphite::hint_tooltip;
 use crate::panels::{PanelContext, PanelMsg};
-use crate::styles::{ChromeMetrics, HAIRLINE, ti, tokens::resolve};
+use crate::kit::layer_faces::bottom_rule;
+use crate::kit::svg_glyph::svg_ink;
+use crate::styles::{ChromeMetrics, ti, tokens::resolve};
 
 /// Alpha of the All Objects eye while the kinds differ.
 const MIXED_EYE_ALPHA: f32 = 0.6;
@@ -102,14 +104,7 @@ fn all_objects_row<'a>(panel: &PcbLayersPanel, ctx: &PanelContext) -> Element<'a
         },
         ChromeMetrics::DEFAULT.row,
     )
-    .style(move |_: &Theme| {
-        let mut border = iced::Border::default();
-        border.bottom = iced::border::Side::default().width(HAIRLINE).color(rule);
-        container::Style {
-            border,
-            ..container::Style::default()
-        }
-    })
+    .style(bottom_rule(rule))
     .boxed()
 }
 
@@ -125,15 +120,9 @@ fn mixed_eye<'a>(
         ..ti(ctx.tokens.text)
     };
     // Drawn as `rows::eye` is: an ICON glyph centred in an EYE square.
-    let icon = svg(eye_handle(false))
-        .width(ICON)
-        .height(ICON)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        });
+    let icon = svg_ink(eye_handle(false), ICON, ink);
     let eye = button(container(icon).center_x(EYE).center_y(EYE))
-        .padding(0)
+        .padding(Padding::ZERO)
         .style(row_button(&ctx.tokens))
         .on_press(on_press)
         .boxed();

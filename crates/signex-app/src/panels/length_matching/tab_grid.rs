@@ -11,10 +11,7 @@
 use iced::widget::canvas::Canvas;
 use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{Column, Row, Space, column, container, mouse_area, row, stack, svg};
-use iced::{
-    Alignment, Background, Border, Color, Element, Font, Length, Padding, Theme, Widget as _, font,
-    mouse,
-};
+use iced::{Alignment, Border, Color, Element, Font, Length, Padding, Widget as _, font, mouse};
 use signex_engine::pcb::length_match::MemberStatus;
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_types::coord::Unit;
@@ -26,6 +23,10 @@ use uuid::Uuid;
 
 use super::view::{caption, editor};
 use super::{LengthField, LengthGroupRow, LengthMatchingFacts, LengthMatchingMsg, msg, topology};
+use crate::kit::button::bare;
+use crate::kit::note_face::selectable_row;
+use crate::kit::svg_glyph::glyph_ink;
+use crate::kit::{inset, panel_faces, surface};
 use crate::panels::{PanelContext, PanelMsg, form_look};
 use crate::styles::tokens::resolve;
 use crate::styles::{
@@ -127,7 +128,7 @@ fn header<'a>(
             })
             .wrapping(Wrapping::None),
     )
-    .padding(0)
+    .padding(Padding::ZERO)
     .style(form_look::ghost_button)
     .on_press(msg(LengthMatchingMsg::GroupPicked(uuid)));
     let members = t!(ctx.i18n, ids::LENGTH_MATCHING_MEMBERS, "count" => group.members.len());
@@ -137,8 +138,8 @@ fn header<'a>(
             .size(TS.dense)
             .color(r.accent_text),
     )
-    .padding(0)
-    .style(|_: &Theme, _| signex_widgets::button::Style::default())
+    .padding(Padding::ZERO)
+    .style(bare)
     .on_press(msg(LengthMatchingMsg::RulesOpened(uuid)));
     let out = group.out_of_band();
     let status = if out > 0 {
@@ -176,18 +177,14 @@ fn header<'a>(
         (Color::TRANSPARENT, 0.0)
     };
     let band = container(fields)
-        .padding([SP.xs, SP.m])
+        .padding(inset::xy(SP.m, SP.xs))
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(ground)),
-            border: Border {
-                width: edge_width,
-                color: edge,
-                radius: Radii::GRAPHITE.button.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(panel_faces::swatch(
+            ground,
+            edge,
+            edge_width,
+            Radii::GRAPHITE.button,
+        ));
     // The fields, the list and the links take their own presses first.
     mouse_area(band)
         .on_press(msg(LengthMatchingMsg::GroupPicked(uuid)))
@@ -427,33 +424,19 @@ fn member_row<'a>(
             group: uuid,
             net: net.clone(),
         }))
-        .style(move |_: &Theme, status: signex_widgets::button::Status| {
-            let hovered = matches!(
-                status,
-                signex_widgets::button::Status::Hovered | signex_widgets::button::Status::Pressed
-            );
-            let fill = if is_selected {
-                Some(r.selected)
-            } else if hovered {
-                Some(r.selected_hover)
-            } else {
-                None
-            };
-            signex_widgets::button::Style {
-                background: fill.map(Background::Color),
-                text_color: ink,
-                ..signex_widgets::button::Style::default()
-            }
-        });
+        .style(selectable_row(
+            is_selected,
+            r.selected,
+            r.selected_hover,
+            ink,
+            Border::default(),
+        ));
     let grip_glyph = svg(crate::icons::static_glyph(GRIP))
         .width(Length::Fixed(TS.body * 0.5))
         .height(Length::Fixed(TS.body * 0.8))
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(r.ink4),
-            ..Default::default()
-        });
+        .style(glyph_ink(r.ink4));
     let grip: Element<'a, PanelMsg> = if facts.read_only {
-        container(grip_glyph).padding([0.0, SP.xs]).boxed()
+        container(grip_glyph).padding(inset::horizontal(SP.xs)).boxed()
     } else {
         mouse_area(container(grip_glyph).padding([SP.s, SP.xs]))
             .on_press(msg(LengthMatchingMsg::MemberDragged { group: uuid, net }))
@@ -472,10 +455,7 @@ fn member_row<'a>(
     let veil = container(Space::new())
         .width(Length::Fill)
         .height(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: is_dragged.then_some(Background::Color(veil)),
-            ..container::Style::default()
-        });
+        .style(surface::fill(is_dragged.then_some(veil)));
     stack![cells, veil].width(Length::Fill).boxed()
 }
 
@@ -506,8 +486,8 @@ fn out_of_band_help<'a>(
             .size(TS.dense)
             .color(resolve(&ctx.tokens).accent_text),
     )
-    .padding(0)
-    .style(|_: &Theme, _| signex_widgets::button::Style::default())
+    .padding(Padding::ZERO)
+    .style(bare)
     .on_press(msg(LengthMatchingMsg::MemberShown {
         net: member.net.clone(),
     }));
@@ -515,7 +495,7 @@ fn out_of_band_help<'a>(
         .spacing(SP.m)
         .align_y(Alignment::Center);
     let callout = dialog_callout(CalloutTone::Error, body.boxed(), &ctx.tokens);
-    Some(container(callout).padding([SP.xs, 0.0]).boxed())
+    Some(container(callout).padding(inset::vertical(SP.xs)).boxed())
 }
 
 /// "DDR_DQ6 is 0.16 mm over the band (28.25–28.75 mm; +0.41 mm from
@@ -560,7 +540,7 @@ fn fixed(mm: f64) -> String {
 /// A small rounded pill in `tone`.
 fn status_pill<'a>(ctx: &PanelContext, label: Localized, tone: PillTone) -> Element<'a, PanelMsg> {
     container(text(label).size(TS.caption).wrapping(Wrapping::None))
-        .padding([0.0, SP.s])
+        .padding(inset::horizontal(SP.s))
         .style(pill(&ctx.tokens, tone))
         .boxed()
 }
