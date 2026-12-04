@@ -265,7 +265,7 @@ jobs:
             ~/.cargo/bin/dylint-link*
             ~/.dylint_drivers
             ${{ runner.temp }}/dylint-target
-          key: io-facts-${{ runner.os }}-${{ hashFiles('tools/dylint/signex_arch/rust-toolchain.toml', 'tools/dylint/signex_arch/Cargo.lock', 'Cargo.lock') }}
+          key: io-facts-${{ runner.os }}-${{ hashFiles('tools/dylint/**', 'Cargo.lock') }}
           restore-keys: io-facts-${{ runner.os }}-
 
       - name: Install the lint toolchain
@@ -276,7 +276,7 @@ jobs:
         run: |
           rustup toolchain install nightly-2026-08-20 --profile minimal --component rustc-dev,llvm-tools-preview
           if ! command -v cargo-dylint >/dev/null || ! command -v dylint-link >/dev/null; then
-            cargo install --locked cargo-dylint@6.4.0 dylint-link@6.4.0
+            cargo +nightly-2026-08-20 install --locked cargo-dylint@6.4.0 dylint-link@6.4.0
           fi
 
       # pyo3 in the cell worker (a workspace of its own) builds against
@@ -316,9 +316,22 @@ jobs:
           cw=""
           [ "$RUNNER_OS" = Linux ] && cw=--cell-worker
           IO_CENSUS_ROOT="$PWD" bash "$census/scripts/io-census/collect_facts.sh" -o "$facts/head-$OS.jsonl" --names-from "$base" $cw
+          # Back on the head whatever happens, for the steps below.
+          trap 'git checkout -q --detach "$head"' EXIT
           git checkout -q --detach "$base"
           IO_CENSUS_ROOT="$PWD" bash "$census/scripts/io-census/collect_facts.sh" -o "$facts/base-$OS.jsonl" --names-from "$head" $cw
-          git checkout -q --detach "$head"
+
+      # The lint's own tests (UI test, config unit tests) and the collector
+      # on a real nested workspace (scripts/io-census/test_collect_facts.sh).
+      # Linux only: the lint is the same on every OS.
+      - name: Lint library tests
+        if: ${{ runner.os == 'Linux' && !cancelled() && steps.install-lint.outcome == 'success' }}
+        shell: bash
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/dylint-target
+        run: |
+          (cd tools/dylint/signex_arch && cargo test)
+          bash scripts/io-census/test_collect_facts.sh
 
       - name: Save the lint toolchain and build
         if: ${{ !cancelled() && github.ref == 'refs/heads/trunk' && steps.io-facts.outcome == 'success' }}
@@ -331,7 +344,7 @@ jobs:
             ~/.cargo/bin/dylint-link*
             ~/.dylint_drivers
             ${{ runner.temp }}/dylint-target
-          key: io-facts-${{ runner.os }}-${{ hashFiles('tools/dylint/signex_arch/rust-toolchain.toml', 'tools/dylint/signex_arch/Cargo.lock', 'Cargo.lock') }}
+          key: io-facts-${{ runner.os }}-${{ hashFiles('tools/dylint/**', 'Cargo.lock') }}
 
       - name: Upload the IO census facts
         if: ${{ !cancelled() && steps.io-facts.outcome == 'success' }}
