@@ -53,11 +53,18 @@ pub const SNXPRJ_FORMAT_PIN_INSIDE_MARKS: &str = "snxprj/1.5";
 /// A project without either keeps its lower token, byte for byte.
 pub const SNXPRJ_FORMAT_SHEET_PREFIXES: &str = "snxprj/1.6";
 
+/// Written when the project holds a To-Do list (`tasks`, #3505; Caner,
+/// 2026-12-03), readable or not. A build that reads up to 1.6 would keep
+/// the key in its unknown-key bag but never show, follow or edit a task;
+/// it opens 1.7 read-only instead, so no task is dropped or left stale. A
+/// project without tasks keeps its lower token, byte for byte.
+pub const SNXPRJ_FORMAT_TASKS: &str = "snxprj/1.7";
+
 /// `.snxprj` version policy: a newer minor opens read-only, a newer major
 /// is refused, a missing token reads as `snxprj/1`. A save writes the
 /// lowest token its content needs ([`snxprj_token`]).
 pub const SNXPRJ_VERSION: FormatVersion = FormatVersion {
-    current: SNXPRJ_FORMAT_SHEET_PREFIXES,
+    current: SNXPRJ_FORMAT_TASKS,
     readable: &[
         SNXPRJ_FORMAT_V1,
         SNXPRJ_FORMAT_V1_1,
@@ -66,12 +73,14 @@ pub const SNXPRJ_VERSION: FormatVersion = FormatVersion {
         SNXPRJ_FORMAT_LIB_SYMBOLS_NO_FILL,
         SNXPRJ_FORMAT_PIN_INSIDE_MARKS,
         SNXPRJ_FORMAT_SHEET_PREFIXES,
+        SNXPRJ_FORMAT_TASKS,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::ReadAs(SNXPRJ_FORMAT_V1),
 };
 
-/// The token a save of `data` writes: [`SNXPRJ_FORMAT_SHEET_PREFIXES`] when
+/// The token a save of `data` writes: [`SNXPRJ_FORMAT_TASKS`] when the
+/// project holds a To-Do list, else [`SNXPRJ_FORMAT_SHEET_PREFIXES`] when
 /// the project numbers by sheet prefix or stores one, else
 /// [`SNXPRJ_FORMAT_PIN_INSIDE_MARKS`] when
 /// a table body has a pin with a second inside-edge mark, else
@@ -84,7 +93,9 @@ pub const SNXPRJ_VERSION: FormatVersion = FormatVersion {
 /// unknown-key bag), else [`SNXPRJ_FORMAT_V1`]. From content, so a project
 /// whose table is emptied goes back to the lower token.
 pub fn snxprj_token(data: &ProjectData) -> &'static str {
-    if data.holds_sheet_prefix_numbering() {
+    if data.holds_tasks() {
+        SNXPRJ_FORMAT_TASKS
+    } else if data.holds_sheet_prefix_numbering() {
         SNXPRJ_FORMAT_SHEET_PREFIXES
     } else if data.lib_symbols.has_pin_inside_marks() {
         SNXPRJ_FORMAT_PIN_INSIDE_MARKS

@@ -1328,10 +1328,11 @@ what each will do:
 Every other menu row runs a command (#2247). The only greyed tool rows are the
 planned tools of Place on a sheet and on a board, each with its reason.
 
-Place on a sheet has two planned commands (#2415; Bezier, Elliptical Arc,
+Place on a sheet has one planned command (#2415; Bezier, Elliptical Arc,
 Ellipse and Round Rectangle left the list with #1267, Parameter Set with
-#1489 and Graphic... with #1116), greyed with the planned
-tooltip in every state until their tools are built
+#1489, Graphic... with #1116 and Reuse Block... with #3512, see
+`docs/SNIPPETS_AND_TEMPLATES.md`, "The Reuse Block tool"), greyed with the
+planned tooltip in every state until its tool is built
 (`menu_bar/model/sheet_place.rs`, `active_bar::PLANNED_TOOLS`). The three
 harness rows went live with the harness tools (#1280, see
 `docs/SIGNAL_HARNESSES.md`):
@@ -1339,9 +1340,8 @@ harness rows went live with the harness tools (#1280, see
 | Submenu | Row | Command |
 |---|---|---|
 | Ports & Connectors | Device Sheet Symbol | `place_device_sheet_symbol` |
-| Ports & Connectors | Reuse Block... | `place_reuse_block` |
 
-Each one is the row of a planned Active Bar tool. It is not a
+It is the row of a planned Active Bar tool. It is not a
 `stub()` row: it names its catalog command and goes live when that tool is
 built, with no menu change.
 
@@ -1425,8 +1425,10 @@ Board Sketch included, is greyed, and the rows that only read it stay live.
 
 On a PCB tab (#2361) Cut, Copy, Paste, Paste Special, Duplicate and Select
 All act on the board, from the Edit menu, their keys and the board's
-right-click menu. Copy and Duplicate are live with footprints, tracks or vias
-selected; Cut also needs no selected footprint to be locked. Paste and Paste
+right-click menu. Copy and Duplicate are live with any board object
+selected: footprints, tracks, vias, areas, strings, drawings, free arcs,
+pads and dimensions (#3508); Cut also needs no selected object to be locked.
+A pour that follows a Net Blanket is never copied. Paste and Paste
 Special are live once board objects were copied. Select All is live on any
 board and selects every footprint, track and via on a shown layer.
 
@@ -1439,8 +1441,10 @@ Paste puts the copy on the pointer, on the board grid, and a click places it;
 Esc or a right-click drops it. Paste Special and Duplicate place the copy at
 once, shifted from where it was copied. Each edit is one undo step, and the
 placed copy is selected. A pasted footprint whose designator is taken gets
-one by the paste designator preference, as on a sheet; a pasted pad, track or
-via keeps its net only when the board has a net of that name. One clipboard
+one by the paste designator preference, as on a sheet; a pasted pad, track,
+via, area or arc keeps its net only when the board has a net of that name.
+The rules for each kind are in `docs/PCB_TOOLS.md`, "Copy, cut and paste".
+One clipboard
 serves sheets and boards: a copy on one replaces the other's, and pasting
 the other kind does nothing and says why in the Messages panel.
 

@@ -2244,13 +2244,16 @@ The answer:
   clicks land as they go).
 - `loop_removal`: the person's loop removal switches (#3498),
   `remove_loops`, `loop_vias` and `net_antennas`, read only.
+- `gloss`: the person's gloss efforts (#3498), `route` and `pushed`, each
+  `off`, `weak` or `strong`, read only.
 
 A token that names no mode, or a size not above zero, refuses the command
-with the reason and changes nothing. So does `remove_loops`, `loop_vias` or
-`net_antennas` (#3498): loop removal is the person's Properties setting,
-and a routing command takes it per call (see "Routing a board"). Delay and
-the step 2 behaviours of #2719 (arc corners, glossing and the rest) are
-not options until the router does them.
+with the reason and changes nothing. So does `remove_loops`, `loop_vias`,
+`net_antennas`, `gloss_route` or `gloss_pushed` (#3498): loop removal and
+gloss are the person's Properties settings, and a routing command takes
+them per call (see "Routing a board"). Delay and the step 2 behaviours of
+#2719 (arc corners and the rest) are not options until the router does
+them.
 
 ## Export Jobs and PNG pages
 
@@ -2567,15 +2570,16 @@ it is given. Each is one undo step and changes the board in memory only
 ```text
 place_board_route document=<board> start=<pt> end=<pt> [through=x,y;x,y]
                   [layer=..] [width=..] [net=..] [corner=..] [mode=..] [loops..]
-                  [dry_run=..]
+                  [gloss..] [dry_run=..]
 place_board_track document=<board> start=<pt> end=<pt> [through=..] [layer=..]
                   [width=..] [net=..] [corner=..] [dry_run=..]
-place_board_quick_route  (the operands of place_board_track, and [loops..])
+place_board_quick_route  (the operands of place_board_track, [loops..] and [gloss..])
 place_board_diff_pair document=<board> net=<either net> start=<pt> end=<pt>
                   [through=..] [layer=..] [corner=..] [loops..] [dry_run=..]
 place_board_multi_route document=<board> nets=<a,b,..> start=<pt> end=<pt>
                   [through=..] [layer=..] [corner=..] [loops..] [dry_run=..]
   loops: [remove_loops=on|off] [loop_vias=on|off] [net_antennas=on|off]
+  gloss: [gloss_route=off|weak|strong] [gloss_pushed=off|weak|strong]
 place_board_via document=<board> at=<pt> [net=..] [layers=<from>,<to>]
                   [via_diameter=..] [via_drill=..] [dry_run=..]
 ```
@@ -2621,15 +2625,26 @@ place_board_via document=<board> at=<pt> [net=..] [layers=<from>,<to>]
   them; `place_board_track` refuses any of them with the reason, since
   Track never removes a loop. Rules: `docs/PCB_TOOLS.md`, "Interactive
   Routing", Loop removal.
+- Gloss (#3498): `gloss_route` glosses the route's own tracks and
+  `gloss_pushed` the tracks it pushes, each `off`, `weak` (cuts that keep
+  the corner rule) or `strong` (any angle), off unless given, on every
+  call: the person's efforts are never read. Interactive Routing and Quick
+  Route take them; `place_board_track` refuses them with the reason; the
+  pair and Multi-Route forms do not take them. The glossed route is checked
+  in full as it lands and lands unglossed when any check fails. Rules:
+  `docs/PCB_TOOLS.md`, "Interactive Routing", Gloss while routing.
 
 A route answers `{"document", "dry_run", "revision", "layer", "width_mm",
-"nets", "tracks", "vias", "pushed", "joined_pads", "removed"}`: the nets by name
+"nets", "tracks", "vias", "pushed", "joined_pads", "removed", "glossed",
+"glossed_away"}`: the nets by name
 (`null` for no net); each track as `{"id", "start", "end", "width_mm",
 "layer", "net"}` and each via as `{"id", "at", "layers", "via_type",
 "diameter_mm", "drill_mm", "net"}`, points as `[x, y]` from the origin; the
 ids of the other nets' tracks it pushed; each pad that joined a net as
-`{"pad", "net"}`; and the ids of the tracks, arcs and vias loop removal
-took off (or would, for a dry run). A via answers `{"document", "dry_run", "revision",
+`{"pad", "net"}`; the ids of the tracks, arcs and vias loop removal
+took off (or would, for a dry run); and the ids of the tracks gloss moved
+and of the pushed tracks it merged away (the tracks listed are the glossed
+ones). A via answers `{"document", "dry_run", "revision",
 "vias"}`. The design rule check is not run by the command; `check_drc`
 reports the board's findings.
 
@@ -2870,8 +2885,8 @@ signex-cli run demo.snxprj --keep-going < compare.jsonl
    {"id": "5f0c2a9e41d7b3c8", "kind": "extra_on_board",
     "object": {"designator": "TP3"}, "label": "TP3",
     "schematic": null, "board": {"value": "TestPoint", "footprint": "TP_1mm"},
-    "fixes": [{"direction": "update_pcb", "action": "remove_from_board"},
-      {"direction": "update_schematic", "action": "add_to_schematic"}],
+    "fixes": [{"direction": "update_pcb", "action": "remove_from_board", "opt_in": false},
+      {"direction": "update_schematic", "action": "add_to_schematic", "opt_in": false}],
     "blocked": [],
     "default": "skip", "waits": false, "removes_from_board": true,
     "removes_from_schematic": false,
@@ -2879,8 +2894,8 @@ signex-cli run demo.snxprj --keep-going < compare.jsonl
     "schematic_net": null, "board_net": null},
    {"id": "...", "kind": "value_change", "object": {"designator": "R1"},
     "schematic": {"text": "10k"}, "board": {"text": "22k"},
-    "fixes": [{"direction": "update_pcb", "action": "set_value"},
-      {"direction": "update_schematic", "action": "take_board_value"}],
+    "fixes": [{"direction": "update_pcb", "action": "set_value", "opt_in": false},
+      {"direction": "update_schematic", "action": "take_board_value", "opt_in": false}],
     "blocked": [], "default": "update_pcb", "...": "..."}],
  "notes": ["TP7 is not linked to a part"]}
 ```
@@ -2904,18 +2919,21 @@ signex-cli run demo.snxprj --keep-going < compare.jsonl
   `remove_net`, `rename_net`, `move_pin`, `connect_pin`, `disconnect_pin`,
   `swap_footprint`, `take_board_footprint`, `set_value`, `take_board_value`,
   `set_designator`, `take_board_designator`, `add_to_schematic`,
-  `remove_from_schematic`); `blocked` the directions it does not, with the
-  reason in the dialog's words. Update schematic on a Missing on board,
-  Extra on board or pin row (#2691) adds the board-only part off the page
-  (on the root sheet, or the placement its footprint's link names), removes
-  the part the board lacks, or moves the pin
+  `remove_from_schematic`), each with `opt_in`; `blocked` the directions it
+  does not, with the reason in the dialog's words. Update schematic on a
+  Missing on board, Extra on board or pin row (#2691) adds the board-only
+  part to the root sheet by the page's right edge (#3509), removes the part
+  the board lacks, or moves the pin
   to the board's net (`move_pin`, `connect_pin`, `disconnect_pin` then name
   what happens to the schematic pin); a link row and a net-table row
-  (`add_net`, `remove_net`, `rename_net`) have none, as the pin rows carry
-  their change. `default` is the dialog's starting choice, never an Update
+  (`add_net`, `remove_net`, `rename_net`) have none, and name why under
+  `blocked`, as the pin rows carry their change. `default` is the dialog's
+  starting choice, never an Update
   schematic of those rows; `waits` is true for a row whose change needs a
   row that starts skipped. `removes_from_schematic` is true for a row whose
-  Update schematic deletes a part. A footprint placed on the board without
+  Update schematic deletes a part. Removal is opt-in per row (#3509): its
+  `update_schematic` fix has `opt_in: true`, and naming the row in
+  `to_schematic` is the opt-in; no other fix needs one. A footprint placed on the board without
   a part is an `extra_on_board` row (#3394) whose `update_pcb` is under
   `blocked` ("placed on the board without a part; Update PCB keeps it")
   and whose `removes_from_board` is false.
@@ -2952,7 +2970,10 @@ check again. Capability `edit`; it cannot be one of the edits of an
 
 `board_changes` and `schematic_changes` count the change list rows applied
 each way (a row of the report can carry more than one), `sheets` the sheets
-the schematic side changed, `revision` the board's revision after it.
+the schematic side changed, `revision` the board's revision after it. A
+board-only part added under a uuid its footprint's link does not name is
+linked on the board by the same apply, which counts as a board change
+(#3509).
 `removed_from_schematic` lists the rows whose part was deleted from the
 schematic.
 

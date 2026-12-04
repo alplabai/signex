@@ -146,6 +146,9 @@ pub struct PanelContext {
     /// The Snippets panel's groups and cards (#3141); built in `update`
     /// whenever its listing, search or drag change.
     pub snippets: std::sync::Arc<crate::app::snippets_panel::SnippetsView>,
+    /// The To-Do panel's tasks (#3505); built in `update` by
+    /// `sync_todo_panel` while it is open.
+    pub todo: std::sync::Arc<crate::app::todo_panel::TodoView>,
     /// The Notebook badges of the project in view, for Properties ▸ Design
     /// notes (mockup row 197); shared with the last notebook read.
     pub notebook_badges: std::sync::Arc<Vec<signex_notebook::Badge>>,

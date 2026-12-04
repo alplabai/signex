@@ -351,7 +351,7 @@ place_off_sheet_connector	Schematic	8e09f593453af6e9
 place_parameter_set	Schematic	8e09f593453af6e9
 place_port	Schematic	8e09f593453af6e9
 place_power_symbol	Schematic	8e09f593453af6e9
-place_reuse_block	Planned	51d88627df287325
+place_reuse_block	Schematic	8e09f593453af6e9
 place_sheet_entry	Schematic	8e09f593453af6e9
 place_sheet_symbol	Schematic	8e09f593453af6e9
 place_signal_harness	Schematic	8e09f593453af6e9

@@ -58,6 +58,10 @@ mod tests {
                 remove_net_antennas: false,
             },
             preview_hidden: true,
+            gloss: signex_engine::pcb::route::RouteGloss {
+                route: signex_engine::pcb::route::GlossEffort::Off,
+                pushed: signex_engine::pcb::route::GlossEffort::Strong,
+            },
         };
         write_routing_pref_at(&path, prefs);
         let json = read_prefs_json(&path);

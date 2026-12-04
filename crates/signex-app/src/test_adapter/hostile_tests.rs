@@ -43,6 +43,10 @@ const KNOWN_PANICS: &[(&str, &str)] = &[];
 /// `(id, operand)` pairs whose work does not finish within the limit.
 const KNOWN_HANGS: &[(&str, &str)] = &[];
 
+/// How long a call under test may run before it counts as a hang. The
+/// fixture's own opens and saves take the adapter's default limit: they are
+/// not under test, and a slow runner stalling one of the walk's ~6,500 setup
+/// deliveries must not fail the walk (#3534).
 const DELIVER_LIMIT: Duration = Duration::from_secs(5);
 
 /// Per kind, a floor under the junk calls that reached a handler: about half
@@ -77,7 +81,7 @@ fn fixture() -> Fixture {
 
 /// [`fixture`] with `board_text` as its board.
 fn fixture_with(board_text: String) -> Fixture {
-    let mut adapter = TestAdapter::with_deliver_limit(DELIVER_LIMIT);
+    let mut adapter = TestAdapter::new();
     let dir = adapter.root().join("P");
     std::fs::create_dir_all(&dir).expect("the project folder");
     let sheet = dir.join("hostile.snxsch");
@@ -292,13 +296,30 @@ fn call(fixture: &mut Fixture, id: &str, args: &[String]) -> Result<Outcome, Fai
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let ran = catch_unwind(AssertUnwindSafe(|| {
         let (outcome, pending) = fixture.adapter.execute(id, &args, Origin::Agent);
-        fixture.adapter.deliver(pending).map(|()| outcome)
+        deliver_within(&mut fixture.adapter, pending, DELIVER_LIMIT).map(|()| outcome)
     }));
     match ran {
         Ok(Ok(outcome)) => Ok(outcome),
         Ok(Err(_)) => Err(Failure::Hang),
         Err(payload) => Err(Failure::Panic(panic_text(payload.as_ref()))),
     }
+}
+
+/// [`TestAdapter::deliver`] with `limit` in place of the adapter's own,
+/// which is put back afterwards.
+fn deliver_within(
+    adapter: &mut TestAdapter,
+    pending: super::Pending,
+    limit: Duration,
+) -> Result<(), super::AdapterError> {
+    let limits = adapter.driver.limits();
+    adapter.driver.set_limits(crate::task_driver::DriverLimits {
+        max_duration: limit,
+        ..limits
+    });
+    let delivered = adapter.deliver(pending);
+    adapter.driver.set_limits(limits);
+    delivered
 }
 
 fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
@@ -613,6 +634,30 @@ fn walk_place_block_turns(gates: &BTreeSet<String>, found: &mut Found) {
             }
         }
     }
+}
+
+/// The hang limit holds for the call it is given to, and the adapter's own
+/// limit, the one the fixture's setup runs under, is back afterwards.
+#[test]
+fn a_call_past_the_limit_is_a_hang_and_the_setup_limit_returns() {
+    let mut adapter = TestAdapter::new();
+    let setup_limit = adapter.driver.limits().max_duration;
+    assert!(
+        setup_limit > DELIVER_LIMIT,
+        "setup gets more time than a call"
+    );
+    // The sleep is made inside the driver's runtime, when the task runs.
+    let slow = iced::Task::perform(
+        async { tokio::time::sleep(Duration::from_millis(500)).await },
+        |()| crate::app::Message::Ui(crate::app::UiMsg::Noop),
+    );
+    let pending = adapter.hold(slow);
+    let delivered = deliver_within(&mut adapter, pending, Duration::from_millis(50));
+    assert!(
+        matches!(delivered, Err(super::AdapterError::Unfinished(_))),
+        "a call past its limit is reported as unfinished: {delivered:?}"
+    );
+    assert_eq!(adapter.driver.limits().max_duration, setup_limit);
 }
 
 #[test]

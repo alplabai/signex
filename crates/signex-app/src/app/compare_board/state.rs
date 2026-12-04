@@ -22,6 +22,9 @@ use crate::app::update_pcb::{Phase, file_name};
 #[derive(Debug, Clone)]
 pub(crate) struct PendingApply {
     pub(crate) eco: EcoChangeList,
+    /// The board links of parts the takes add under a new uuid (#3509),
+    /// run only after the schematic side landed.
+    pub(crate) links: EcoChangeList,
     pub(crate) back: BackChangeList,
     pub(crate) edits: BTreeMap<PathBuf, FileEdits>,
     pub(crate) takes: BTreeMap<PathBuf, Vec<TakeRow>>,

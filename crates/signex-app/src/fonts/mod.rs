@@ -795,6 +795,7 @@ pub mod document_report;
 mod erc;
 mod extension_prefs;
 mod fast_grids;
+mod favorites;
 mod language;
 mod layer_strip;
 pub mod measure;
@@ -841,6 +842,7 @@ pub use dock_layout::*;
 pub use erc::*;
 pub use extension_prefs::*;
 pub use fast_grids::*;
+pub use favorites::*;
 pub use language::*;
 pub use layer_strip::*;
 pub use library_origins::{

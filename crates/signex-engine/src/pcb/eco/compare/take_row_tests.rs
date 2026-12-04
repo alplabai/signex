@@ -130,9 +130,12 @@ fn add_tp3(value: &str) -> TakeRow {
         change: TakeChange::AddPart {
             footprint: u(0xa4),
             sheet: root(),
-            unit: None,
+            unit: crate::pcb::eco::board_part_unit(u(0xa4)),
+            relink: true,
             reference: "TP3".into(),
             value: value.into(),
+            binding: "TP_1mm".into(),
+            footprint_id: "TP_1mm".into(),
             footprint_name: "TP_1mm".into(),
             pads: vec!["1".into()],
         },
@@ -253,6 +256,8 @@ fn chosen_takes_go_to_apply_and_a_removal_is_confirmed() {
     let tp3 = row(&report, &remove_tp3().key).id();
     let c6 = row(&report, &add_c6().key).id();
     let moved = row(&report, &pad_key(0xa7)).id();
+    // #3509: removing C6 is opt-in per row.
+    report.set_removal_opt_in(&c6, true);
     for id in [&tp3, &c6, &moved] {
         report.set_direction(id, Direction::UpdateSchematic);
     }
@@ -341,4 +346,239 @@ fn a_take_choice_is_kept_while_its_change_is_the_same() {
     changed.attach_takes(takes("TP-2"));
     changed.keep_choices_from(&previous);
     assert_eq!(changed.row(&tp3).unwrap().direction, Direction::Skip);
+}
+
+/// #3509 (Caner, 2026-12-03): removing a part from the schematic is opt-in
+/// per row. Until its row is ticked no pick, "Set shown rows" or default
+/// chooses it; ticked, it can be chosen; unticked again, the row is skipped.
+#[test]
+fn a_removal_is_not_applied_unless_its_row_is_opted_in() {
+    let mut report = report();
+    let c6 = row(&report, &add_c6().key).clone();
+    assert!(c6.removes_from_schematic() && c6.needs_opt_in());
+    assert_ne!(c6.direction, Direction::UpdateSchematic, "never a default");
+    assert_eq!(
+        c6.unavailable(Direction::UpdateSchematic),
+        Some(Unavailable::RemovalNotOptedIn)
+    );
+    assert!(c6.offers(Direction::UpdateSchematic), "shown greyed");
+    assert!(!report.set_direction(&c6.id(), Direction::UpdateSchematic));
+    report.set_shown(None, Direction::UpdateSchematic);
+    assert_ne!(
+        report.row(&c6.id()).unwrap().direction,
+        Direction::UpdateSchematic
+    );
+    assert!(report.schematic_deletions().is_empty());
+    assert!(
+        report
+            .chosen_takes()
+            .iter()
+            .all(|take| !take.removes_part()),
+        "nothing removed"
+    );
+
+    report.set_removal_opt_in(&c6.id(), true);
+    report.set_direction(&c6.id(), Direction::UpdateSchematic);
+    assert_eq!(report.schematic_deletions().len(), 1);
+    assert!(report.chosen_takes().iter().any(TakeRow::removes_part));
+
+    report.set_removal_opt_in(&c6.id(), false);
+    let now = report.row(&c6.id()).unwrap();
+    assert_eq!(now.direction, Direction::Skip, "unticked: skipped");
+    assert!(report.schematic_deletions().is_empty());
+    assert!(
+        report
+            .chosen_takes()
+            .iter()
+            .all(|take| !take.removes_part())
+    );
+
+    // A row that removes nothing has no opt-in to set.
+    let tp3 = row(&report, &remove_tp3().key).id();
+    assert!(!report.set_removal_opt_in(&tp3, true));
+    assert!(!report.row(&tp3).unwrap().removal_opted_in);
+}
+
+/// #3509: the opt-in is kept over Compare again while the removal is the
+/// same change, as a direction is.
+#[test]
+fn an_opt_in_is_kept_while_its_removal_is_the_same() {
+    let mut previous = report();
+    let c6 = row(&previous, &add_c6().key).id();
+    previous.set_removal_opt_in(&c6, true);
+    previous.set_direction(&c6, Direction::UpdateSchematic);
+    let mut again = report();
+    again.keep_choices_from(&previous);
+    let row = again.row(&c6).unwrap();
+    assert!(row.removal_opted_in);
+    assert_eq!(row.direction, Direction::UpdateSchematic);
+}
+
+/// #3509: a command names the removal with `update_schematic`, which is its
+/// opt-in; the answer lists it under `fixes` with `opt_in`, not `blocked`.
+/// A later choice that does not name the row leaves no opt-in behind.
+#[test]
+fn a_command_naming_a_removal_opts_its_row_in() {
+    let mut report = report();
+    let c6 = row(&report, &add_c6().key).clone();
+    let answer = report.answer();
+    let c6_answer = answer["differences"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == c6.token().as_str())
+        .unwrap()
+        .clone();
+    let fix = c6_answer["fixes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["direction"] == "update_schematic")
+        .expect("listed as a fix")
+        .clone();
+    assert_eq!(fix["action"], "remove_from_schematic");
+    assert_eq!(fix["opt_in"], true);
+    assert!(
+        c6_answer["blocked"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|b| b["direction"] != "update_schematic"),
+        "{c6_answer}"
+    );
+
+    report
+        .choose(&[(c6.token(), Direction::UpdateSchematic)])
+        .expect("naming it opts in");
+    assert!(report.row(&c6.id()).unwrap().removal_opted_in);
+    assert_eq!(report.schematic_deletions().len(), 1);
+    let tp3 = row(&report, &remove_tp3().key).token();
+    report
+        .choose(&[(tp3, Direction::UpdateSchematic)])
+        .expect("allowed");
+    let now = report.row(&c6.id()).unwrap();
+    assert!(!now.removal_opted_in && now.direction == Direction::Skip);
+}
+
+/// #3509: a row that cannot take Update schematic names its own reason,
+/// never "not built yet": a link is kept on the board, a net's name comes
+/// from its labels.
+#[test]
+fn rows_with_no_schematic_side_give_their_own_reason() {
+    let report = report();
+    let cases = [
+        (
+            link_r3().key,
+            Unavailable::LinkOnBoard,
+            "link is kept on the board",
+        ),
+        (
+            EcoKey::AddNet("VBUS".into()),
+            Unavailable::NetLabels,
+            "labels on the sheets",
+        ),
+    ];
+    for (key, why, words) in cases {
+        let row = row(&report, &key);
+        assert_eq!(
+            row.unavailable(Direction::UpdateSchematic),
+            Some(why.clone())
+        );
+        let text = unavailable_text(&why);
+        assert!(
+            text.contains(words) && !text.contains("not built"),
+            "{text}"
+        );
+    }
+    let unread = compare(&eco(), &BackChangeList::default());
+    assert_eq!(
+        row(&unread, &pad_key(0xa7)).unavailable(Direction::UpdateSchematic),
+        Some(Unavailable::NoTake),
+        "a pin row with no take read"
+    );
+}
+
+/// #3509 (mockup row 228): a row set to Update schematic stages its change,
+/// for the line under it; a row set otherwise stages nothing.
+#[test]
+fn a_row_set_to_update_schematic_stages_its_change() {
+    let mut report = report();
+    let tp3 = row(&report, &remove_tp3().key).id();
+    let moved = row(&report, &pad_key(0xa7)).id();
+    let cut = row(&report, &pad_key(0xa8)).id();
+    let c6 = row(&report, &add_c6().key).id();
+    assert_eq!(report.staged(report.row(&tp3).unwrap()), None, "skipped");
+    report.set_removal_opt_in(&c6, true);
+    for id in [&tp3, &moved, &cut, &c6] {
+        report.set_direction(id, Direction::UpdateSchematic);
+    }
+    let staged = |id: &CompareRowId| report.staged(report.row(id).unwrap());
+    assert_eq!(
+        staged(&tp3),
+        Some(StagedChange::AddPart {
+            designator: "TP3".into(),
+            value: "TP".into(),
+            footprint: "TP_1mm".into(),
+        })
+    );
+    assert_eq!(
+        staged(&moved),
+        Some(StagedChange::PinNet {
+            part: "C2".into(),
+            pin: "1".into(),
+            net: Some("VIN".into()),
+        })
+    );
+    assert_eq!(
+        staged(&cut),
+        Some(StagedChange::PinNet {
+            part: "R1".into(),
+            pin: "1".into(),
+            net: None,
+        })
+    );
+    assert_eq!(
+        staged(&c6),
+        Some(StagedChange::RemovePart {
+            designator: "C6".into()
+        })
+    );
+}
+
+/// #3509: a board-only part added under a uuid its footprint's link does
+/// not name is linked on the board by the same Apply, so the next Compare
+/// finds the pair; one whose link holds again adds nothing to the board.
+#[test]
+fn an_added_part_under_a_new_uuid_is_linked_on_the_board() {
+    let mut report = report();
+    let tp3 = row(&report, &remove_tp3().key).id();
+    report.set_direction(&tp3, Direction::UpdateSchematic);
+    let (board_side, _) = report.ticks();
+    let link = board_side
+        .row(&EcoKey::Link(u(0xa4)))
+        .expect("TP3 is linked");
+    assert!(board_side.applies(link));
+    let unit = crate::pcb::eco::board_part_unit(u(0xa4));
+    assert!(matches!(
+        &link.change,
+        EcoChange::Link { link, .. } if link.names_part(&root(), &[unit])
+    ));
+    assert!(
+        !board_side.row(&remove_tp3().key).unwrap().on,
+        "TP3 stays on the board"
+    );
+
+    let mut held = compare(&eco(), &BackChangeList::default());
+    let mut list = takes("TP");
+    if let TakeChange::AddPart { relink, unit, .. } = &mut list.rows[0].change {
+        *relink = false;
+        *unit = u(0x999);
+    }
+    held.attach_takes(list);
+    held.set_direction(&tp3, Direction::UpdateSchematic);
+    let (board_side, _) = held.ticks();
+    assert!(
+        board_side.row(&EcoKey::Link(u(0xa4))).is_none(),
+        "the link holds"
+    );
 }

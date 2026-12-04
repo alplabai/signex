@@ -289,6 +289,14 @@ fn route_options_answer(app: &mut Signex, args: &CommandArgs) -> Result<Value, S
         let why = t!(app.ui_state.i18n, ids::ROUTE_PAGE_LOOPS_NOT_AN_OPTION);
         return Err(why.into_string());
     }
+    // Gloss while routing (#3498) is the person's setting too.
+    if ["gloss_route", "gloss_pushed"]
+        .iter()
+        .any(|name| args.operand(name).is_some())
+    {
+        let why = t!(app.ui_state.i18n, ids::ROUTE_PAGE_GLOSS_NOT_AN_OPTION);
+        return Err(why.into_string());
+    }
     let one_of = |name: &str, tokens: &[&str]| format!("`{name}` is one of {}", tokens.join(", "));
     let conflict_mode = text(args, "conflict_mode")
         .map(|t| {

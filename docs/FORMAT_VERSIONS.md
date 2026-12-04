@@ -74,8 +74,9 @@ format declares only its own table row below.
   when a requirement has a waiver (#3066), `snxprj/1.3` when it holds
   library symbol bodies, `snxprj/1.4` when one of those bodies has a
   shape with an explicit No fill (#2511), `snxprj/1.5` when one has a
-  pin with an inside mark (#3229) and `snxprj/1.6` when it numbers by
-  sheet prefix or stores one (#3458). A build that
+  pin with an inside mark (#3229), `snxprj/1.6` when it numbers by
+  sheet prefix or stores one (#3458) and `snxprj/1.7` when it holds a
+  To-Do list (#3505). A build that
   reads only the lower token opens such a sheet or board read-only, with two
   exceptions. A build that reads up to `snxsch/1.4` has no curve drawing
   type, so it refuses a sheet that holds a curve drawing outright, a 1.5
@@ -152,7 +153,8 @@ format declares only its own table row below.
 | `.snxprj`, library symbol bodies | `snxprj/1.3` while `lib_symbols` holds a body (one table per project: every version keyed by body ref, and the current version of each library symbol; #2212; `project::snxprj_token`; DECISIONS 2026-11-27), whatever else the project holds, and while an unreadable `lib_symbols` value is kept as written; else the tokens above, byte for byte. A 1.1 build would keep the key but never add a body a sheet needs | adds `snxprj/1.3` | opens read-only | read as `snxprj/1` |
 | `.snxprj`, explicit No fill in a body | `snxprj/1.4` while a body of `lib_symbols` has a shape marked No fill (`authored_fill = "no_fill"` on a body graphic, #2511; `ProjectLibSymbols::has_explicit_no_fill`; DECISIONS 2026-11-29), whatever else the project holds; else the tokens above, byte for byte. A library graphic keeps no unknown keys, so a build that reads up to 1.3 would read the shape as filled and drop the No fill on save; it opens 1.4 read-only. A fill colour (#2512) takes no token here either | adds `snxprj/1.4` | opens read-only | read as `snxprj/1` |
 | `.snxprj`, pin inside marks in a body | `snxprj/1.5` while a body of `lib_symbols` has a pin with `inside_mark` (#3229; `ProjectLibSymbols::has_pin_inside_marks`, checked in `project::snxprj_token` after the sheet prefix rule), whatever else the project holds; else the tokens above, byte for byte. A library pin keeps no unknown keys, so a build that reads up to 1.4 would drop the mark on save; it opens 1.5 read-only | adds `snxprj/1.5` | opens read-only | read as `snxprj/1` |
-| `.snxprj`, sheet prefix numbering | `snxprj/1.6` while `annotation.numbering` is `sheet_prefix` or `annotation.sheet_prefixes` holds an entry, used or not (#3458; `ProjectData::holds_sheet_prefix_numbering`, checked first in `project::snxprj_token`; Caner, 2026-12-02), whatever else the project holds; else the tokens above, byte for byte, and clearing both writes the lower token again. A build that reads up to 1.5 reads `sheet_prefix` as an unknown scheme and keeps the section unapplied, but its next annotation edit would replace the section and drop the prefixes; it opens 1.6 read-only | adds `snxprj/1.6` | opens read-only | read as `snxprj/1` |
+| `.snxprj`, sheet prefix numbering | `snxprj/1.6` while `annotation.numbering` is `sheet_prefix` or `annotation.sheet_prefixes` holds an entry, used or not (#3458; `ProjectData::holds_sheet_prefix_numbering`, checked in `project::snxprj_token` after the tasks rule; Caner, 2026-12-02), whatever else the project holds; else the tokens above, byte for byte, and clearing both writes the lower token again. A build that reads up to 1.5 reads `sheet_prefix` as an unknown scheme and keeps the section unapplied, but its next annotation edit would replace the section and drop the prefixes; it opens 1.6 read-only | adds `snxprj/1.6` | opens read-only | read as `snxprj/1` |
+| `.snxprj`, To-Do list | `snxprj/1.7` while the top-level `tasks` key is present, readable or not (#3505; `ProjectData::holds_tasks`, checked first in `project::snxprj_token`; Caner, 2026-12-03), whatever else the project holds; else the tokens above, byte for byte, and deleting the last task removes the key and writes the lower token again. A build that reads up to 1.6 opens 1.7 read-only; see "`snxprj/1.7` and older builds" below | adds `snxprj/1.7` | opens read-only | read as `snxprj/1` |
 | `.snxlib` | `snxlib/2` | `snxlib/2`, `2.1` | refused | refused |
 | `.snxlib`, hand-entered alternate supply | `snxlib/2.1` while a `primary_mpn` or `alternates` part carries `manual_stock` or `manual_lifecycle` (`LibraryFile::format_token`, #3046; DECISIONS 2026-11-27), whatever else the library holds; else `snxlib/2`, byte for byte, and clearing the last value writes `snxlib/2` again. A `snxlib/2` build would drop the values on save, so it refuses the file by name. The fetched values (`[tables.<name>.alternate_supply]`, `docs/LIBRARY_FORMAT.md` 2.6) take no token: an older build keeps them as unknown keys | adds `snxlib/2.1` | refused | refused |
 | `.snxfpt` | `snxfpt/1.1`, `1.2` with sketch links (reference dimensions, pattern sources and mirrors, per-instance pad overrides), or `1.3` with generated features (silkscreen outline, pad clearance, pin 1 marker, assembly outline; mockup row 124, #2834) or a pattern numbering sweep other than row by row (mockup row 126), whatever else it holds; `1.4` while a pad or a sketch pad sets its own thermal relief air gap, spoke width or spoke count (#2593: the `thermal_air_gap`, `thermal_spoke_width` and `thermal_spokes` pad columns, the sketch pad's `stack.thermal`), whatever else it holds. A 1.3 build refuses the pad columns and would drop the sketch pad's values on save | `snxfpt/1`, `1.1`, `1.2`, `1.3`, `1.4` | refused | refused |
@@ -233,6 +235,28 @@ readable list, so a file carrying it is refused by name. `snxfpt/1.9` and
 bodies and pocket tokens is set by one constant
 (`SNXSCH_FORMAT_PROJECT_BODIES`, `SNXPRJ_FORMAT_LIB_SYMBOLS`,
 `SNXPCB_FORMAT_POCKETS`, `SNXFPT_FORMAT_POCKETS`).
+
+**`snxprj/1.7` and older builds (#3505).** Caner (2026-12-03): the To-Do
+panel's tasks are saved in the project, as the top-level `tasks` list (each
+task an `id`, its `text`, `done` when checked off and an optional `target`:
+the `document` relative to the project folder, the `object` uuid and the
+`label` it had when linked; `docs/architecture/snxprj-format.md`, "To-Do
+tasks"). The key is in the project's unknown-key bag, so a build that knows
+no tasks would keep it and write it back unchanged; it would still show
+none, never mark a link whose object is gone, and Save Project As would copy
+the list unread. To keep any older build from silently going past the tasks,
+a project with a task writes `snxprj/1.7`: a build that reads up to 1.6 (or
+up to 1.5) takes it as a newer minor and opens the project read-only, every
+save refused, so its file and the tasks in it are never written over; its
+Save Project As copy keeps the `tasks` key from the bag as written. Builds
+released before the newer-minor policy (v26.11.0 and earlier) refuse the
+project on load, as they refuse any newer minor. A project without tasks
+writes the token its other content needs, byte for byte, and deleting the
+last task removes the key, so the lower token comes back. The rule is
+checked first in `snxprj_token`. `snxprj/1.6` was taken by sheet prefix
+numbering (#3458) before this change, so the To-Do list takes the next
+number; tests that needed a "newer than this build" example moved from
+`snxprj/1.7` to `snxprj/1.8`.
 
 **`snxfpt/1.12` and `snxpcb/1.18` (mockup row 221, 2026-12-02).** Counter-
 clockwise from pin 1 is a fourth `GridSweep` value. Decided for Caner

@@ -81,6 +81,12 @@ pub enum CompareBoardMsg {
         row: CompareRowId,
         direction: Direction,
     },
+    /// "Remove from schematic" was ticked (`on`) or unticked on a row whose
+    /// Update schematic removes a part: removal is opt-in per row (#3509).
+    RemovalOptInToggled {
+        row: CompareRowId,
+        on: bool,
+    },
     /// Update schematic on a footprint mismatch: close the dialog and open
     /// Assign Footprints with the row's part ticked (#2653).
     AssignFootprintsRequested(CompareRowId),
