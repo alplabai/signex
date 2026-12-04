@@ -61,7 +61,9 @@ trap 'rm -rf "$tmp"' EXIT
 IO_CENSUS_ROOT="$ROOT" bash "$CENSUS" --io-names > "$tmp/names" || die "the census could not list the IO functions (output above)."
 if [[ -n "$names_from" ]]; then
   mkdir "$tmp/ref"
-  git -C "$ROOT" archive "$names_from" -- crates scripts | tar -x -C "$tmp/ref" || die "could not unpack $names_from."
+  paths=(crates scripts)
+  git -C "$ROOT" cat-file -e "$names_from:dylint.toml" 2>/dev/null && paths+=(dylint.toml)
+  git -C "$ROOT" archive "$names_from" -- "${paths[@]}" | tar -x -C "$tmp/ref" || die "could not unpack $names_from."
   IO_CENSUS_ROOT="$tmp/ref" bash "$CENSUS" --io-names >> "$tmp/names" || die "the census could not list $names_from's IO functions (output above)."
 fi
 sort -u "$tmp/names" -o "$tmp/names"
@@ -77,10 +79,16 @@ cmp -s "$tmp/names" "$ROOT/$catalogue" 2>/dev/null || cp "$tmp/names" "$ROOT/$ca
 # pinned stable does not, and vendor/iced_aw denies warnings. RUSTFLAGS, not
 # DYLINT_RUSTFLAGS: only RUSTFLAGS reaches the path dependency iced_aw;
 # dylint clears it for the lint library's own build.
-config="$(tr -d '\r' < "$CONFIG")"
+# The run's root as rustc sees folders (physical; `D:/..` on Windows): the
+# lint names every file relative to it and reads the catalogue under it,
+# also when it lints a nested workspace (the cell worker).
+root_native="$(cd "$ROOT" && { pwd -W 2>/dev/null || pwd -P; })"
+config="$(tr -d '\r' < "$CONFIG")
+[signex_arch.run]
+root = \"$root_native\""
 lint() {
   (cd "$ROOT" && DYLINT_TOML="$config" RUSTFLAGS="--cap-lints=warn" \
-    cargo dylint --path "$LINT" "$@" -- --lib --bins --all-features --message-format=json) \
+    cargo dylint --path "$LINT" "$@" -- --all-features --message-format=json) \
     | jq -c 'select(.reason == "compiler-message" and .message.code.code == "io_call_sites") | .message.message | fromjson' \
     || die "the lint run failed ($*)."
 }

@@ -55,10 +55,9 @@ fn module_of(cx: &LateContext<'_>, id: DefId) -> String {
     path_of(cx, at)
 }
 
-/// `(file, line, column)` of a span, the file relative to the directory
-/// cargo runs in, with `/` separators. A span made by a macro is placed at
-/// the macro call.
-fn place(cx: &LateContext<'_>, span: Span) -> (String, usize, usize) {
+/// `(file, line, column)` of a span, the file as `relative` names it. A span
+/// made by a macro is placed at the macro call.
+fn place(cx: &LateContext<'_>, root: Option<&str>, span: Span) -> (String, usize, usize) {
     let span = if span.from_expansion() {
         span.source_callsite()
     } else {
@@ -69,11 +68,88 @@ fn place(cx: &LateContext<'_>, span: Span) -> (String, usize, usize) {
     let cwd = std::env::current_dir()
         .map(|d| d.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let rel = name
-        .strip_prefix(&cwd)
-        .map(|r| r.trim_start_matches(['/', '\\']))
-        .unwrap_or(&name);
-    (rel.replace('\\', "/"), loc.line, loc.col.0 + 1)
+    (relative(&name, &cwd, root), loc.line, loc.col.0 + 1)
+}
+
+/// A source file name as a `/`-separated path relative to the repository
+/// root (else to `cwd`). rustc names a file relative to its working folder
+/// (a nested workspace's folder for the cell worker) or absolute (a path
+/// dependency, an upstream crate); both land on one name. A file outside
+/// the root (std, a registry crate) stays absolute.
+pub(crate) fn relative(name: &str, cwd: &str, root: Option<&str>) -> String {
+    let unify = |s: &str| s.replace('\\', "/");
+    let absolute = |s: &str| s.starts_with('/') || s.as_bytes().get(1) == Some(&b':');
+    let name = unify(name);
+    let joined = if absolute(&name) {
+        name
+    } else {
+        format!("{}/{name}", unify(cwd))
+    };
+    let mut parts: Vec<&str> = Vec::new();
+    for part in joined.split('/') {
+        match part {
+            "." => {}
+            ".." if parts.len() > 1 => {
+                parts.pop();
+            }
+            _ => parts.push(part),
+        }
+    }
+    let full = parts.join("/");
+    let base = unify(root.unwrap_or(cwd));
+    let base = base.trim_end_matches('/');
+    let same = |a: &str, b: &str| {
+        if cfg!(windows) {
+            a.eq_ignore_ascii_case(b)
+        } else {
+            a == b
+        }
+    };
+    match full.get(..base.len()) {
+        Some(head) if same(head, base) && full[base.len()..].starts_with('/') => {
+            full[base.len() + 1..].to_owned()
+        }
+        _ => full,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::relative;
+
+    #[test]
+    fn files_are_named_relative_to_the_repository_root() {
+        let root = Some("/repo");
+        assert_eq!(
+            relative("crates/a/src/lib.rs", "/repo", root),
+            "crates/a/src/lib.rs"
+        );
+        // A nested workspace: rustc runs in its folder.
+        assert_eq!(
+            relative("src/main.rs", "/repo/crates/w", root),
+            "crates/w/src/main.rs"
+        );
+        assert_eq!(
+            relative("../a/src/lib.rs", "/repo/crates/w", root),
+            "crates/a/src/lib.rs"
+        );
+        assert_eq!(
+            relative("/repo/crates/a/src/lib.rs", "/repo/crates/w", root),
+            "crates/a/src/lib.rs"
+        );
+        assert_eq!(
+            relative("/rustc/abc/library/std/src/fs.rs", "/repo", root),
+            "/rustc/abc/library/std/src/fs.rs"
+        );
+        assert_eq!(
+            relative("/repository/x.rs", "/repo", root),
+            "/repository/x.rs"
+        );
+        assert_eq!(
+            relative("crates\\a\\src\\lib.rs", "D:\\repo", Some("D:/repo")),
+            "crates/a/src/lib.rs"
+        );
+    }
 }
 
 fn end_line(cx: &LateContext<'_>, span: Span) -> usize {
@@ -106,11 +182,15 @@ fn is_callee(cx: &LateContext<'_>, expr: &Expr<'_>) -> bool {
 }
 
 impl IoCallSites {
-    /// A catalogue name defined in the checked tree (a relative file: not
-    /// std, not a registry crate), or a listed path prefix.
+    fn place(&self, cx: &LateContext<'_>, span: Span) -> (String, usize, usize) {
+        place(cx, self.config.root.as_deref(), span)
+    }
+
+    /// A catalogue name defined in the repository (a file under the root:
+    /// not std, not a registry crate), or a listed path prefix.
     fn wanted(&self, cx: &LateContext<'_>, name: &str, def: DefId) -> bool {
         if self.config.names.contains(name) {
-            let (file, _, _) = place(cx, cx.tcx.def_span(def));
+            let (file, _, _) = self.place(cx, cx.tcx.def_span(def));
             if !file.starts_with('/') && !std::path::Path::new(&file).is_absolute() {
                 return true;
             }
@@ -129,7 +209,7 @@ impl IoCallSites {
         id: DefId,
         fact: &mut serde_json::Map<String, Value>,
     ) {
-        let (file, line, _) = place(cx, cx.tcx.def_span(id));
+        let (file, line, _) = self.place(cx, cx.tcx.def_span(id));
         let path = path_of(cx, id);
         let module = module_of(cx, id);
         fact.insert(key.into(), json!(path));
@@ -189,7 +269,7 @@ impl<'tcx> LateLintPass<'tcx> for IoCallSites {
         if !defs.iter().any(|&d| self.wanted(cx, name.as_str(), d)) {
             return;
         }
-        let (file, line, col) = place(cx, expr.span);
+        let (file, line, col) = self.place(cx, expr.span);
         let site_module = module_of(cx, expr.hir_id.owner.to_def_id());
         let mut fact = serde_json::Map::new();
         fact.insert("fact".into(), json!("call"));

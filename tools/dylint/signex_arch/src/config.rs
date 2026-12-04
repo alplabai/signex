@@ -1,7 +1,7 @@
 //! The `[signex_arch]` table of `dylint.toml`: data only, read once per crate.
 
 use std::collections::{BTreeMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde::Deserialize;
@@ -15,13 +15,25 @@ struct Raw {
     roles: BTreeMap<String, Vec<String>>,
     #[serde(default)]
     io_call_sites: RawIoCallSites,
+    /// Set by scripts/io-census/collect_facts.sh for each run, not in the
+    /// checked-in file.
+    #[serde(default)]
+    run: RawRun,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct RawRun {
+    /// The repository root, absolute: facts name files relative to it,
+    /// whichever workspace (and so rustc working folder) is linted.
+    root: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 struct RawIoCallSites {
     /// A file of callee names, one per line (`#` comments), relative to the
-    /// directory cargo runs in (the workspace root).
+    /// repository root (`run.root`), else to the folder rustc runs in.
     catalogue: Option<String>,
     /// Callee path prefixes (`std::fs::`), matched on the definition path.
     #[serde(default)]
@@ -36,6 +48,8 @@ pub struct Inner {
     pub paths: Vec<String>,
     /// `(path, role)`, longest path first.
     roles: Vec<(String, String)>,
+    /// The repository root (`run.root`), when the run names one.
+    pub root: Option<String>,
 }
 
 impl std::ops::Deref for Config {
@@ -50,12 +64,18 @@ impl Config {
         let raw: Raw = dylint_linting::config_or_default("signex_arch");
         let mut names = HashSet::new();
         if let Some(file) = &raw.io_call_sites.catalogue {
+            let path = match &raw.run.root {
+                Some(root) if Path::new(file).is_relative() => Path::new(root).join(file),
+                _ => PathBuf::from(file),
+            };
             // Loaded through the source map, so it lands in the dep-info and
             // cargo re-runs the lint when the list changes.
-            let source = sess
-                .source_map()
-                .load_file(Path::new(file))
-                .unwrap_or_else(|e| panic!("signex_arch: cannot read the catalogue {file}: {e}"));
+            let source = sess.source_map().load_file(&path).unwrap_or_else(|e| {
+                panic!(
+                    "signex_arch: cannot read the catalogue {}: {e}",
+                    path.display()
+                )
+            });
             let text = source
                 .src
                 .as_deref()
@@ -73,6 +93,7 @@ impl Config {
             names,
             paths: raw.io_call_sites.paths,
             roles,
+            root: raw.run.root,
         }))
     }
 }
