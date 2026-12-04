@@ -261,6 +261,28 @@ impl SymbolSelectionFilter {
         }
     }
 
+    /// How many kinds of [`SymbolFilterKind::ALTIUM_PILLS`] are on.
+    pub fn on_count(&self) -> usize {
+        SymbolFilterKind::ALTIUM_PILLS
+            .iter()
+            .filter(|kind| self.get(**kind))
+            .count()
+    }
+
+    /// Every kind on (`true`, the filter's All) or every kind off (`false`,
+    /// its None).
+    pub fn set_all(&mut self, on: bool) {
+        *self = Self {
+            pins: on,
+            drawings: on,
+            texts: on,
+            designators: on,
+            values: on,
+            parameters: on,
+            other: on,
+        };
+    }
+
     pub fn toggle(&mut self, kind: SymbolFilterKind) {
         match kind {
             SymbolFilterKind::Pins => self.pins = !self.pins,

@@ -67,6 +67,11 @@ pub(super) fn apply_symbol_ui(editor: &mut SymEditor, msg: SymbolEditorMsg) {
             editor.gui.selection_filter.toggle(kind);
             editor.gui.canvas_cache.clear();
         }
+        SymbolEditorMsg::AllFiltersPicked | SymbolEditorMsg::NoFiltersPicked => {
+            let all = matches!(msg, SymbolEditorMsg::AllFiltersPicked);
+            editor.gui.selection_filter.set_all(all);
+            editor.gui.canvas_cache.clear();
+        }
         SymbolEditorMsg::PinTypePicked(pin_type) => {
             // Sticky (mockup row 141): the type stays for every following
             // pin; picking the checked type again goes back to unclassified.

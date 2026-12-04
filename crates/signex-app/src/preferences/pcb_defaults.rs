@@ -16,7 +16,7 @@ use signex_widgets::text_input;
 use super::PrefMsg;
 use super::pages_view::controls::{segmented_choice, toggle};
 use super::setting_row::{SettingRow, help_text, page, section_header, setting_row};
-use crate::kit::prefs_faces;
+use crate::kit::chrome_faces::strips::edged;
 use crate::panels::pcb_primitive_properties::{PrimitiveField as F, format_number};
 use crate::pcb_defaults_prefs::PcbDefaultsDraft;
 use crate::styles::{self, ti, tokens};
@@ -253,6 +253,6 @@ fn entry<'a>(field: F, text: String, refused: bool, t: &ThemeTokens) -> Element<
     container(input)
         .padding([SP.s, SP.m])
         .width(Length::Fixed(FIELD_W))
-        .style(prefs_faces::edge_on_refusal(frame, refused, err))
+        .style(edged(frame, refused, err))
         .boxed()
 }

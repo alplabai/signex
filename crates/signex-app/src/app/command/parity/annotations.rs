@@ -1054,7 +1054,7 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     (PLANNED, StillRunsUnavailable, &[]),
 ];
 
-const PLANNED: &[&str] = &["place_device_sheet_symbol", "place_reuse_block"];
+const PLANNED: &[&str] = &["place_device_sheet_symbol"];
 
 pub(super) type Annotation = (&'static [&'static str], Form, &'static [Input]);
 

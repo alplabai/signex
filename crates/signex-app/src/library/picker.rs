@@ -240,7 +240,7 @@ fn list_and_preview<'a>(
     container(row![list, divider.boxed(), preview])
         .width(Length::Fill)
         .height(Length::Fill)
-        .style(crate::kit::library_faces::top_rule(rule))
+        .style(crate::kit::frame::top(rule))
         .boxed()
 }
 

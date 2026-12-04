@@ -158,7 +158,7 @@ pub(super) fn pane<'a>(
         .padding(SP.m)
         .width(Length::Fixed(PREVIEW_W))
         .height(Length::Fill)
-        .style(crate::kit::library_faces::left_rule(rule))
+        .style(crate::kit::frame::left(rule))
         .boxed()
 }
 

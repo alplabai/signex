@@ -9,7 +9,8 @@ use crate::app::UiState;
 use crate::canvas::grid::{
     FAST_GRIDS_MM, fast_grid_field_text, parse_fast_grid_field, pitch_mm_exact,
 };
-use crate::kit::{inset, prefs_faces};
+use crate::kit::chrome_faces::strips::edged;
+use crate::kit::inset;
 use crate::styles::{self, ti, tokens};
 use iced::alignment::Horizontal;
 use iced::widget::{Space, container, row};
@@ -141,7 +142,7 @@ fn mm_field<'a>(
     container(input)
         .padding([SP.s, SP.m])
         .width(Length::Fixed(FIELD_W))
-        .style(prefs_faces::edge_on_refusal(frame, refused, err))
+        .style(edged(frame, refused, err))
         .boxed()
 }
 

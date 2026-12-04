@@ -141,14 +141,19 @@ pub fn hover_round(
     }
 }
 
-/// A bare button that takes `hover` while the pointer is over it and keeps
-/// its text in `ink`.
+/// A button that takes `hover` while the pointer is over it, else its
+/// `rest` fill (none: bare), and keeps its text in `ink` (a pin's pad cell,
+/// tinted after Match by name).
 pub fn hover_ink(
     hover: Color,
+    rest: Option<Color>,
     ink: Color,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     move |_: &Theme, status: button::Status| button::Style {
-        background: matches!(status, button::Status::Hovered).then_some(Background::Color(hover)),
+        background: matches!(status, button::Status::Hovered)
+            .then_some(hover)
+            .or(rest)
+            .map(Background::Color),
         text_color: ink,
         ..button::Style::default()
     }
@@ -392,9 +397,23 @@ mod tests {
         let round = hover_round(EDGE, 4.0);
         assert!(face(&round, button::Status::Active).background.is_none());
         assert!(face(&round, button::Status::Hovered).background.is_some());
-        let ink = hover_ink(EDGE, INK);
+        let ink = hover_ink(EDGE, None, INK);
         assert!(face(&ink, button::Status::Pressed).background.is_none());
         assert_eq!(face(&ink, button::Status::Hovered).text_color, INK);
+    }
+
+    /// A tinted cell keeps its tint at rest and takes the hover over it.
+    #[test]
+    fn a_tinted_hover_cell_keeps_its_tint_at_rest() {
+        let tinted = hover_ink(EDGE, Some(INK), INK);
+        assert_eq!(
+            face(&tinted, button::Status::Active).background,
+            Some(Background::Color(INK))
+        );
+        assert_eq!(
+            face(&tinted, button::Status::Hovered).background,
+            Some(Background::Color(EDGE))
+        );
     }
 
     /// The wash row is 16 % while active and 8 % when hovered.

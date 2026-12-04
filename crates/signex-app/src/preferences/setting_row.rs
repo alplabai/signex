@@ -14,8 +14,8 @@ use signex_widgets::{button, rich_text, span, text};
 
 use super::PrefMsg;
 use super::rule_edge::{Edge, ruled};
-use crate::kit::{callout, inset, prefs_faces, surface, svg_glyph};
-use crate::styles::{self, PillTone, Spacing, TypeScale, chrome_px, ti, tokens};
+use crate::kit::{bar_faces, callout, inset, surface, svg_glyph};
+use crate::styles::{self, PillTone, Radii, Spacing, TypeScale, chrome_px, ti, tokens};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -321,7 +321,7 @@ pub(in crate::preferences) fn small_button_style(
         ti(t.border),
         ti(t.text),
     );
-    prefs_faces::small_outline(fill, hover, line, ink)
+    bar_faces::bordered_swap((fill, hover), line, ink, Radii::GRAPHITE.small)
 }
 
 /// The face of a small button with no action, for a preview of how buttons

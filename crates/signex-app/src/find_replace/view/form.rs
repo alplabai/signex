@@ -2,14 +2,19 @@
 //! Replace field and the scope switch.
 
 use iced::widget::{Row, column, container, row, text_input as iced_text_input};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget};
+use iced::{Alignment, Background, Element, Length, Theme, Widget};
 use signex_i18n::{I18n, Localized, MessageId, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{Label, button, segmented, text, text_input};
 
 use super::{LABEL_W, SP, TS, segmented_style};
 use crate::find_replace::{FindReplaceMsg, FindReplaceState, FindScope};
-use crate::styles::{ChromeMetrics, PillTone, Radii, ti, tokens};
+use crate::kit::chrome_faces::buttons::toggle_cell;
+use crate::kit::chrome_faces::fields::bare_search_input;
+use crate::kit::chrome_faces::strips::edged;
+use crate::kit::inset;
+use crate::kit::svg_glyph::glyph_ink;
+use crate::styles::{ChromeMetrics, PillTone, ti, tokens};
 
 const METRICS: ChromeMetrics = ChromeMetrics::DEFAULT;
 
@@ -31,7 +36,7 @@ pub(super) fn form<'a>(
         )
         .style(bare_input(theme_tokens))
         .on_input(FindReplaceMsg::ReplacementChanged)
-        .padding([0.0, SP.m])
+        .padding(inset::horizontal(SP.m))
         .size(TS.body)
         .width(Length::Fill);
         let field = framed(input.boxed(), false, theme_tokens);
@@ -76,13 +81,7 @@ fn framed<'a>(
         .height(Length::Fixed(METRICS.field))
         .width(Length::Fill)
         .align_y(iced::alignment::Vertical::Center)
-        .style(move |theme: &Theme| {
-            let mut style = base(theme);
-            if invalid {
-                style.border.color = error;
-            }
-            style
-        })
+        .style(edged(base, invalid, error))
         .boxed()
 }
 
@@ -95,13 +94,7 @@ fn bare_input(
     // Text selection keeps its copper highlight (#3245 ruling 1).
     // ast-grep-ignore: no-copper-wash
     let selection = tokens::selection_tint(theme_tokens);
-    move |_, _| iced_text_input::Style {
-        background: Background::Color(iced::Color::TRANSPARENT),
-        border: Border::default(),
-        placeholder,
-        value,
-        selection,
-    }
+    bare_search_input(value, placeholder, selection)
 }
 
 /// The Find field: search glyph, the query, the match pill and the three
@@ -119,20 +112,17 @@ fn find_field<'a>(
     ))
     .width(TS.body)
     .height(TS.body)
-    .style(move |_: &Theme, _| iced::widget::svg::Style {
-        color: Some(ink4),
-        ..Default::default()
-    });
+    .style(glyph_ink(ink4));
     let input = text_input(t!(i18n, ids::PLACEHOLDER_FIND_QUERY), &state.query)
         .style(bare_input(theme_tokens))
         .on_input(FindReplaceMsg::QueryChanged)
-        .padding([0.0, SP.s])
+        .padding(inset::horizontal(SP.s))
         .size(TS.body)
         .width(Length::Fill);
     let mut line: Row<Element<'a, FindReplaceMsg>> = row![glyph, input]
         .spacing(SP.xs)
         .align_y(Alignment::Center)
-        .padding([0.0, SP.m]);
+        .padding(inset::horizontal(SP.m));
     if let Some((label, tone)) = pill_text(state, i18n) {
         line = line.push(
             container(text(label).size(TS.caption))
@@ -227,22 +217,11 @@ fn toggle<'a>(
         .align_x(iced::alignment::Horizontal::Center)
         .align_y(iced::alignment::Vertical::Center);
     let toggle = button(face)
-        .padding(0)
+        .padding(iced::Padding::ZERO)
         .width(Length::Fixed(side))
         .height(Length::Fixed(side))
         .on_press(message)
-        .style(move |_: &Theme, status: button::Status| button::Style {
-            background: match status {
-                button::Status::Hovered if !on => Some(Background::Color(hover)),
-                _ => fill,
-            },
-            text_color: ink,
-            border: Border {
-                radius: Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            ..button::Style::default()
-        });
+        .style(toggle_cell(fill, hover, on, ink));
     let tip = container(
         text(t!(i18n, name))
             .size(TS.caption)

@@ -14,7 +14,7 @@ use super::table::{ChipTone, shortcut_chip};
 use super::{ButtonLook, SP, TS, page_button, stroke_labels};
 use crate::app::KeymapRecorderState;
 use crate::keymap::{ModifiersExt as _, Platform};
-use crate::kit::{prefs_faces, surface};
+use crate::kit::{bar_faces, surface};
 use crate::preferences::{PrefMsg, keycaps};
 use crate::styles::{self, Radii, ti, tokens};
 
@@ -129,7 +129,12 @@ pub(super) fn recorder_popover<'a>(
     container(body)
         .padding(SP.m + SP.xs)
         .width(Length::Fixed(POPOVER_W))
-        .style(prefs_faces::raised_card(raised, ink, line, shadow))
+        .style(bar_faces::popover(
+            raised,
+            ink,
+            line,
+            (Radii::GRAPHITE.card, shadow),
+        ))
         .boxed()
 }
 

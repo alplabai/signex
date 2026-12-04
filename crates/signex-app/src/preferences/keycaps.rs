@@ -4,7 +4,7 @@
 //! gesture, an unbound row, an invalid draft) keeps the old chip.
 
 use super::{PrefMsg, TS};
-use crate::kit::{inset, prefs_faces};
+use crate::kit::{frame, inset};
 use crate::styles::{ti, tokens::resolve};
 use iced::alignment::Horizontal;
 use iced::widget::{Row, container, row};
@@ -43,7 +43,7 @@ fn cap_keys(label: &str) -> Option<Vec<String>> {
 fn cap_style(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
     let r = resolve(tokens);
     let (bg, line, ink) = (r.raised, r.line_strong, ti(tokens.text));
-    prefs_faces::key_cap_face(bg, ink, line, KEY_RADIUS)
+    frame::framed_ink(bg, ink, line, KEY_RADIUS)
 }
 
 fn cap<'a>(key: String, tokens: &ThemeTokens) -> Element<'a, PrefMsg> {

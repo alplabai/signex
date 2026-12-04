@@ -1,10 +1,13 @@
-//! Faces of the Preferences dialog: text inks, the danger button, the hover
-//! wash of a glyph button, the cards and frames its pages draw, and the
-//! inline text fields. Colours come in resolved from the theme tokens, or
-//! from the iced palette where the face follows the active theme.
+//! Faces of the Preferences dialog: text inks, the danger button, the
+//! frames its pages draw, and the inline text fields. Colours come in
+//! resolved from the theme tokens, or from the iced palette where the face
+//! follows the active theme. Its cards, key caps, glyph-button wash and
+//! outlined buttons are the shared kit's (`frame::framed_ink`,
+//! `bar_faces::popover`, `button_faces::washed`, `bar_faces::card_button`,
+//! `bar_faces::bordered_swap`, `chrome_faces::strips::edged`).
 
 use iced::widget::{button, container, slider, text, text_input};
-use iced::{Background, Border, Color, Shadow, Theme};
+use iced::{Background, Border, Color, Theme};
 
 use crate::styles::tokens::resolve;
 use crate::styles::{Radii, ti};
@@ -106,48 +109,6 @@ pub fn framed_with_width(
     }
 }
 
-/// A floating card: `fill` with `ink` for its text, a one-pixel `edge`, the
-/// card corner and `shadow`.
-pub fn raised_card(
-    fill: Color,
-    ink: Color,
-    edge: Color,
-    shadow: Shadow,
-) -> impl Fn(&Theme) -> container::Style + 'static {
-    move |_: &Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        text_color: Some(ink),
-        border: Border {
-            width: 1.0,
-            color: edge,
-            radius: Radii::GRAPHITE.card.into(),
-            ..Border::default()
-        },
-        shadow,
-        ..container::Style::default()
-    }
-}
-
-/// A key cap: `fill` with `ink` text inside a one-pixel `line`.
-pub fn key_cap_face(
-    fill: Color,
-    ink: Color,
-    line: Color,
-    radius: f32,
-) -> impl Fn(&Theme) -> container::Style + 'static {
-    move |_: &Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        text_color: Some(ink),
-        border: Border {
-            width: 1.0,
-            color: line,
-            radius: radius.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    }
-}
-
 /// The frame of a shortcut chip: the weak fill inside the strong line of
 /// the active palette.
 pub fn shortcut_chip_frame(theme: &Theme) -> container::Style {
@@ -176,88 +137,6 @@ pub fn shortcut_chip_ink(warning: bool) -> impl Fn(&Theme) -> text::Style + 'sta
             }),
             selection: None,
         }
-    }
-}
-
-/// `frame` with its edge in `err` while `refused`.
-pub fn edge_on_refusal(
-    frame: impl Fn(&Theme) -> container::Style + 'static,
-    refused: bool,
-    err: Color,
-) -> impl Fn(&Theme) -> container::Style + 'static {
-    move |theme: &Theme| {
-        let mut style = frame(theme);
-        if refused {
-            style.border.color = err;
-        }
-        style
-    }
-}
-
-/// A bare glyph button: no fill at rest, the `hover` wash while hovered or
-/// pressed, corners of `radius` (square corners: [`super::button::hover_press_fill`];
-/// with an ink: [`super::note_face::hover_row`]).
-pub fn hover_press_round(
-    hover: Color,
-    radius: f32,
-) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
-    move |_: &Theme, status: button::Status| button::Style {
-        background: matches!(status, button::Status::Hovered | button::Status::Pressed)
-            .then_some(Background::Color(hover)),
-        border: Border {
-            radius: radius.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    }
-}
-
-/// A card that is a button: `fill` with `ink` text inside a one-pixel
-/// `edge`, corners of `radius`, whatever the status (with no fill:
-/// [`super::library_faces::outlined_card_button`]).
-pub fn filled_card_button(
-    fill: Color,
-    ink: Color,
-    edge: Color,
-    radius: f32,
-) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
-    move |_: &Theme, _| button::Style {
-        background: Some(Background::Color(fill)),
-        text_color: ink,
-        border: Border {
-            width: 1.0,
-            color: edge,
-            radius: radius.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    }
-}
-
-/// A small outlined button: `fill` at rest, `hover` while hovered or
-/// pressed, `ink` text inside a one-pixel `line`, the small corner.
-pub fn small_outline(
-    fill: Color,
-    hover: Color,
-    line: Color,
-    ink: Color,
-) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
-    move |_: &Theme, status: button::Status| button::Style {
-        background: Some(Background::Color(
-            if matches!(status, button::Status::Hovered | button::Status::Pressed) {
-                hover
-            } else {
-                fill
-            },
-        )),
-        text_color: ink,
-        border: Border {
-            width: 1.0,
-            color: line,
-            radius: Radii::GRAPHITE.small.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
     }
 }
 
@@ -411,6 +290,7 @@ pub fn cell_field(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::kit::chrome_faces::strips::edged;
 
     /// A grey hint stays neutral: the muted ink is between the text and the
     /// page on every channel.
@@ -445,30 +325,14 @@ mod tests {
         let err = Color::from_rgb(0.9, 0.1, 0.1);
         let frame = framed_with_width(None, edge, 2.0, 5.0);
         assert_eq!(frame(&Theme::Dark).border.width, 2.0);
-        assert_eq!(
-            edge_on_refusal(framed_with_width(None, edge, 1.0, 5.0), true, err)(&Theme::Dark)
-                .border
-                .color,
-            err
-        );
-        assert_eq!(
-            edge_on_refusal(framed_with_width(None, edge, 1.0, 5.0), false, err)(&Theme::Dark)
-                .border
-                .color,
-            edge
-        );
+        let refusable = |refused| edged(framed_with_width(None, edge, 1.0, 5.0), refused, err);
+        assert_eq!(refusable(true)(&Theme::Dark).border.color, err);
+        assert_eq!(refusable(false)(&Theme::Dark).border.color, edge);
     }
 
-    /// The wash shows only under the pointer; the faded button dims every
-    /// part while disabled.
+    /// The faded button dims every part while disabled.
     #[test]
     fn the_wash_shows_under_the_pointer_and_a_disabled_button_fades() {
-        let wash = hover_press_round(Color::WHITE, 2.0);
-        assert_eq!(wash(&Theme::Dark, button::Status::Active).background, None);
-        assert_eq!(
-            wash(&Theme::Dark, button::Status::Pressed).background,
-            Some(Background::Color(Color::WHITE))
-        );
         let face = faded_button(
             Color::WHITE,
             Color::WHITE,
@@ -557,31 +421,6 @@ mod tests {
         assert_eq!(
             shortcut_chip_ink(false)(&theme).color,
             Some(palette.background.weak.text)
-        );
-    }
-
-    /// The cards keep their fill, ink and one-pixel edge; the small outline
-    /// takes its hover fill under the pointer.
-    #[test]
-    fn the_cards_keep_their_fill_ink_and_edge() {
-        let (fill, ink, edge) = (Color::WHITE, Color::BLACK, Color::from_rgb(0.3, 0.3, 0.3));
-        let card = raised_card(fill, ink, edge, Shadow::default())(&Theme::Dark);
-        assert_eq!(card.text_color, Some(ink));
-        assert_eq!(card.border.radius, Radii::GRAPHITE.card.into());
-        let cap = key_cap_face(fill, ink, edge, 3.0)(&Theme::Dark);
-        assert_eq!((cap.border.color, cap.border.width), (edge, 1.0));
-        let card_button = filled_card_button(fill, ink, edge, 6.0);
-        let face = card_button(&Theme::Dark, button::Status::Hovered);
-        assert_eq!(face.background, Some(Background::Color(fill)));
-        assert_eq!(face.text_color, ink);
-        let outline = small_outline(fill, ink, edge, ink);
-        assert_eq!(
-            outline(&Theme::Dark, button::Status::Hovered).background,
-            Some(Background::Color(ink))
-        );
-        assert_eq!(
-            outline(&Theme::Dark, button::Status::Active).background,
-            Some(Background::Color(fill))
         );
     }
 

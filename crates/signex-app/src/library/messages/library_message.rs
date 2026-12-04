@@ -720,6 +720,8 @@ pub enum LibraryMessage {
     /// The Components panel table: category, columns, sort, grouping,
     /// range filters and pins (mockup row 52).
     ComponentsTable(super::ComponentsTableMsg),
+    /// The Favorites panel, and the star on a Components panel row (#3504).
+    Favorites(super::FavoritesMsg),
     /// The off-thread read behind a Library Browser preview pane finished
     /// (mockup row 118). A result for a row that is no longer selected, or
     /// from an older read, is dropped.

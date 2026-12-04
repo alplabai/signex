@@ -27,22 +27,18 @@ pub(super) fn removes_loops(tool: BoardPlaceTool) -> bool {
     )
 }
 
-/// The commands that land `draft` on `board` for the nets `nets`, with the
-/// old runs `loops` takes off; and those runs' items.
+/// The commands that land `draft` (the glossed draft when it was glossed,
+/// #3498) on `board` for the nets `nets`, with the old runs `loops` takes
+/// off, judged on that draft; and those runs' items. The tracks gloss
+/// merged away and the old runs go in ONE removal.
 pub(super) fn route_commands(
     board: &PcbBoard,
     draft: &RouteDraft,
     nets: &[u32],
     loops: LoopRemoval,
 ) -> (Vec<BoardCommand>, Vec<BoardItemId>) {
-    let mut commands = draft.commands();
     let removed = loop_removal(board, draft, nets, loops);
-    if !removed.is_empty() {
-        commands.push(BoardCommand::DeleteItems {
-            items: removed.clone(),
-        });
-    }
-    (commands, removed)
+    (draft.commands_removing(&removed), removed)
 }
 
 impl Signex {

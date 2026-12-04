@@ -229,7 +229,7 @@ fn filter_chip<'a, M: Clone + 'a>(
             .wrapping(iced::widget::text::Wrapping::None),
     )
     .padding(iced::Padding::ZERO)
-    .style(crate::kit::library_faces::flat_ink(ink))
+    .style(crate::kit::button::flat_ink(ink))
     .on_press(wrap(RangeFilterMsg::ChipPressed {
         key: key.to_string(),
     }));
@@ -257,7 +257,7 @@ fn filter_chip<'a, M: Clone + 'a>(
             .color(ink),
     )
     .padding(iced::Padding::ZERO)
-    .style(crate::kit::library_faces::flat_ink(ink))
+    .style(crate::kit::button::flat_ink(ink))
     .on_press(wrap(RangeFilterMsg::Cleared {
         key: key.to_string(),
     }));
@@ -365,7 +365,7 @@ fn filter_row<'a, M: Clone + 'a>(
     // does the same.
     if draft.filter().is_some() {
         let done = button(text(t!(i18n, ids::LIBRARY_RANGE_FILTER_DONE)).size(TS.body))
-            .padding(crate::kit::library_faces::bound_action())
+            .padding(crate::kit::inset::compact_button_tall())
             .style(button::text)
             .on_press(wrap(RangeFilterMsg::EditingFinished {
                 key: key.to_string(),
@@ -375,7 +375,7 @@ fn filter_row<'a, M: Clone + 'a>(
     let clear = {
         let (w, key) = (Rc::clone(wrap), key.to_string());
         button(text(raw("✕")).size(TS.body).color(muted))
-            .padding(crate::kit::library_faces::bound_action())
+            .padding(crate::kit::inset::compact_button_tall())
             .style(button::text)
             .on_press(w(RangeFilterMsg::Cleared { key }))
     };

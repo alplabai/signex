@@ -29,6 +29,7 @@ mod measurement_cell;
 pub mod move_by;
 pub mod params;
 pub(crate) mod pin_labels;
+mod pin_match;
 pub mod preview;
 pub mod sim;
 pub mod standalone;

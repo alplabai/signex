@@ -181,8 +181,9 @@ fn a_thumbnail_draws_the_parts_outline_and_wires_in_both_themes() {
         let drawn = card("r", 1, 2, 0);
         let mut blank = card("r", 1, 2, 0);
         blank.art = None;
-        let with_art = draw_pixels(super::thumb::view(&drawn, &tokens), size);
-        let without = draw_pixels(super::thumb::view(&blank, &tokens), size);
+        // The thumbnail takes any message (#3512); none here.
+        let with_art = draw_pixels(super::thumb::view::<()>(&drawn, &tokens), size);
+        let without = draw_pixels(super::thumb::view::<()>(&blank, &tokens), size);
         assert_ne!(with_art, without, "{theme:?}: the line art is drawn");
     }
 }

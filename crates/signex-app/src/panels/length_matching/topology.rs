@@ -4,7 +4,7 @@
 //! groups use lit, and how lengths are measured.
 
 use iced::widget::{Row, container, pick_list, row, svg};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{ids, t};
 use signex_types::pcb_length::LengthTopology;
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
@@ -13,6 +13,8 @@ use uuid::Uuid;
 
 use super::model::topology_message;
 use super::{LengthMatchingFacts, LengthMatchingMsg, msg};
+use crate::kit::svg_glyph::glyph_ink;
+use crate::kit::{inset, surface};
 use crate::panels::{PanelContext, PanelMsg};
 use crate::styles::tokens::resolve;
 use crate::styles::{Radii, Spacing, TypeScale};
@@ -44,10 +46,7 @@ pub(super) fn diagram<'a>(topology: LengthTopology, ink: iced::Color) -> Element
     svg(crate::icons::static_glyph(glyph(topology)))
         .width(Length::Fixed(width))
         .height(Length::Fixed(width * DIAGRAM_ASPECT))
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        })
+        .style(glyph_ink(ink))
         .boxed()
 }
 
@@ -126,15 +125,8 @@ pub(super) fn legend<'a>(ctx: &PanelContext, facts: &LengthMatchingFacts) -> Ele
             .spacing(SP.xs)
             .align_y(Alignment::Center),
         )
-        .padding([SP.xs, SP.s])
-        .style(move |_: &Theme| container::Style {
-            background: fill.map(Background::Color),
-            border: Border {
-                radius: Radii::GRAPHITE.pill.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .padding(inset::xy(SP.s, SP.xs))
+        .style(surface::rounded_fill(fill, Radii::GRAPHITE.pill));
         strip = strip.push(chip.boxed());
     }
     let caption = text(t!(ctx.i18n, ids::LENGTH_MATCHING_MEASURED))
@@ -143,7 +135,7 @@ pub(super) fn legend<'a>(ctx: &PanelContext, facts: &LengthMatchingFacts) -> Ele
         .width(Length::Fill);
     strip = strip.push(caption.boxed());
     container(strip)
-        .padding([SP.s, 0.0])
+        .padding(inset::vertical(SP.s))
         .width(Length::Fill)
         .boxed()
 }

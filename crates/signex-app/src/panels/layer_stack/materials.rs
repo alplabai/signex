@@ -259,7 +259,7 @@ fn table<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Element<'a, P
     }
     let mut lines: Column<Element<'a, PanelMsg>> = Column::new()
         .spacing(SP.xs)
-        .push(container(header).padding([0.0, SP.s]).boxed());
+        .push(container(header).padding(crate::kit::inset::horizontal(SP.s)).boxed());
     let materials = &facts.materials;
     let built_in = (0..materials.built_in.len()).map(|index| MaterialPick {
         source: MaterialSource::BuiltIn,

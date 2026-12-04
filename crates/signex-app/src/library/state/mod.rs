@@ -892,7 +892,8 @@ impl ComponentsRowStyle {
 }
 
 /// Source filter, collapse and filter state for the Components Panel.
-/// Session-scoped except [`Self::row_style`], which `prefs.json` keeps.
+/// Session-scoped except [`Self::row_style`], the table's setups and
+/// [`Self::favorites`], which `prefs.json` keeps.
 #[derive(Debug, Clone)]
 pub struct ComponentsPanelState {
     /// The source chip selected under the search box; `None` is "All".
@@ -949,6 +950,9 @@ pub struct ComponentsPanelState {
     /// The table: category, saved setups, filters and the cache `update`
     /// builds (mockup row 52).
     pub table: crate::panels::components_panel::table::ComponentsTable,
+    /// The starred components the Favorites panel lists; `prefs.json`
+    /// keeps them (#3504).
+    pub favorites: crate::panels::favorites::Favorites,
 }
 
 impl Default for ComponentsPanelState {
@@ -975,6 +979,7 @@ impl Default for ComponentsPanelState {
             recent: Default::default(),
             thumbs: Default::default(),
             table: Default::default(),
+            favorites: Default::default(),
         }
     }
 }

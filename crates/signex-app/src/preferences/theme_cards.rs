@@ -4,7 +4,7 @@
 //! `DraftTheme`; nothing is written to disk.
 
 use super::PrefMsg;
-use crate::kit::{prefs_faces, surface};
+use crate::kit::{bar_faces, prefs_faces, surface};
 use crate::preferences::setting_row::tone_pill;
 use crate::styles::{self, PillTone, Radii, ti, tokens};
 use iced::font::Weight;
@@ -110,10 +110,10 @@ fn card<'a>(
         .padding(Padding::ZERO)
         .width(Length::Fill)
         .on_press(PrefMsg::DraftTheme(id))
-        .style(prefs_faces::filled_card_button(
+        .style(bar_faces::card_button(
             panel,
             ink,
-            edge,
+            (edge, edge),
             Radii::GRAPHITE.card,
         ))
         .boxed();

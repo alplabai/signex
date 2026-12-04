@@ -758,8 +758,7 @@ pub enum PanelMsg {
     SwitchFootprintChoice(uuid::Uuid, String),
     /// The Net Inspector panel (#1269).
     NetInspector(super::NetInspectorMsg),
-    /// The Compiled Design panel and the multi-channel Properties rows
-    /// (#1279, #1308).
+    /// The Compiled Design panel and the multi-channel Properties rows (#1279, #1308).
     CompiledDesign(crate::app::CompiledDesignMsg),
     /// The Unions panel (mockup row 158).
     Unions(crate::app::unions::UnionsMsg),
@@ -775,8 +774,9 @@ pub enum PanelMsg {
     Annotations(super::AnnotationsMsg),
     /// The Snippets panel and its listings (#3141, mockup row 212).
     Snippets(crate::app::snippets_panel::SnippetsMsg),
-    /// Notebook references, their cards, the Notebook badges and
-    /// Properties ▸ Design notes (mockup rows 196 and 197).
+    /// The To-Do panel (#3505, mockup row 225).
+    Todo(crate::app::todo_panel::TodoMsg),
+    /// Notebook references, cards, badges and Properties ▸ Design notes (rows 196, 197).
     NotebookReferences(crate::app::notebook_references::NotebookReferenceMsg),
     /// Toggle a symbol's mirror_x.
     ToggleSymbolMirrorX(uuid::Uuid),

@@ -11,7 +11,7 @@ use signex_widgets::{button, text, text_input, tooltip};
 use super::rules::{ClassKeyIssue, class_key_issues, matches_filter};
 use super::{ClassesViewMsg, ClassesViewState, SP, TS, classes_msg};
 use crate::fonts::ComponentClassEntry;
-use crate::kit::{inset, library_faces, prefs_faces, surface, svg_glyph};
+use crate::kit::{button_faces, inset, library_faces, prefs_faces, surface, svg_glyph};
 use crate::preferences::PrefMsg;
 use crate::styles::{ChromeMetrics, PillTone, Radii, ti, tokens::resolve};
 
@@ -274,7 +274,12 @@ fn remove_button<'a>(look: RowLook<'a>, tokens: &ThemeTokens, i18n: &I18n) -> El
     let press = button(glyph)
         .padding(SP.xs)
         .on_press(classes_msg(ClassesViewMsg::RemoveRequested(look.index)))
-        .style(prefs_faces::hover_press_round(hover, Radii::GRAPHITE.small));
+        .style(button_faces::washed(
+            hover,
+            hover,
+            None,
+            Radii::GRAPHITE.small,
+        ));
     let tip = container(
         text(t!(i18n, ids::PREFERENCES_CLASSES_REMOVE))
             .size(TS.caption)

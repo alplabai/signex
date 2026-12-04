@@ -129,7 +129,7 @@ pub(crate) fn view<'a>(
     let list = container(list)
         .width(Length::Fill)
         .height(Length::Fill)
-        .style(crate::kit::library_faces::top_rule(rule))
+        .style(crate::kit::frame::top(rule))
         .boxed();
     let mut body = column![list].width(Length::Fill).height(Length::Fill);
     if let Some(err) = picker.error.as_ref() {

@@ -6,7 +6,7 @@
 
 use iced::widget::tooltip::Position;
 use iced::widget::{Column, Row, container, row};
-use iced::{Background, Border, Color, Element, Length, Theme, Widget as _};
+use iced::{Color, Element, Length, Widget as _};
 use signex_i18n::{MessageId, UserText, ids, t};
 use signex_types::pcb_stack::{StackLayer, StackLayerKind};
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
@@ -16,6 +16,7 @@ use super::{
     KindChoice, LayerStackFacts, LayerStackMsg, SP, StackField, TS, copper_places, kind_label, msg,
     spans_at, unit_label,
 };
+use crate::kit::{inset, surface};
 use crate::panels::graphite::{hint_tooltip, selected_row_fill, selected_row_inks};
 use crate::panels::pcb_primitive_properties::format_number;
 use crate::panels::{PanelContext, PanelMsg, form_look};
@@ -87,7 +88,7 @@ pub(super) fn view<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Ele
         &ctx.tokens,
         table.boxed(),
     ))
-    .padding([0.0, SP.l])
+    .padding(inset::horizontal(SP.l))
     .width(Length::Fill)
     .boxed()
 }
@@ -172,14 +173,7 @@ fn layer_row<'a>(
     let fill = selected.then(|| selected_row_fill(&ctx.tokens));
     container(line)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: fill.map(Background::Color),
-            border: Border {
-                radius: (TS.body / 3.0).into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::rounded_fill(fill, TS.body / 3.0))
         .boxed()
 }
 

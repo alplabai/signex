@@ -1,23 +1,19 @@
 //! Faces of the Library surfaces (panel, pickers, import and edit dialogs):
 //! a row that lights, a rule on one edge, a pill that toggles, a joined
 //! number field. Each takes resolved colours, so a surface names what it
-//! draws instead of building a style by hand.
+//! draws instead of building a style by hand. A rule on one edge alone is
+//! [`super::frame`], a bare inked button [`super::button::flat_ink`].
 
 use iced::border::Side;
 use iced::widget::{button, container, text_input};
 use iced::{Background, Border, Color, Padding, Theme};
 use signex_types::theme::ThemeTokens;
 
+use super::bar_faces::{InputInk, focus_edged_input};
 use crate::styles::tokens::resolve;
 use crate::styles::{HAIRLINE, Radii, Spacing, ti};
 
 const SP: Spacing = Spacing::DEFAULT;
-
-/// The padding of a small text action beside a number field ("Done", the
-/// clear cross): 2 px above and below, 6 px at the sides.
-pub fn bound_action() -> Padding {
-    Padding::from([2.0, 6.0])
-}
 
 /// The padding of a confirm dialog's body: 14 px above and below, the
 /// dialog inset at the sides.
@@ -27,22 +23,6 @@ pub fn confirm_body() -> Padding {
 
 fn edge(color: Color) -> Side {
     Side::default().width(HAIRLINE).color(color)
-}
-
-/// A hairline on the top edge only.
-pub fn top_rule(rule: Color) -> impl Fn(&Theme) -> container::Style + 'static {
-    move |_: &Theme| container::Style {
-        border: Border::default().top(edge(rule)),
-        ..container::Style::default()
-    }
-}
-
-/// A hairline on the left edge only.
-pub fn left_rule(rule: Color) -> impl Fn(&Theme) -> container::Style + 'static {
-    move |_: &Theme| container::Style {
-        border: Border::default().left(edge(rule)),
-        ..container::Style::default()
-    }
 }
 
 /// A band of `fill` (none: the card's own) and text in `ink`, with a hairline
@@ -137,15 +117,6 @@ pub fn ruled_picker_row(
     }
 }
 
-/// A flat button with only its text ink (a chip's open and remove text).
-pub fn flat_ink(ink: Color) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
-    move |_: &Theme, _: button::Status| button::Style {
-        background: None,
-        text_color: ink,
-        ..button::Style::default()
-    }
-}
-
 /// A square button that holds `hover` while `on` and while the pointer is
 /// over it (one side of a two-way switch).
 pub fn lit_when(
@@ -217,7 +188,7 @@ pub fn choice_pill(
 
 /// A button with no fill, its text in `ink`, inside a hairline `line` at
 /// `radius`, at every status (with a fill:
-/// [`super::prefs_faces::filled_card_button`]).
+/// [`super::bar_faces::card_button`]).
 pub fn outlined_card_button(
     ink: Color,
     line: Color,
@@ -330,34 +301,24 @@ pub fn joined_input(
 /// A text field read from the tokens whose edge changes only on focus: the
 /// field fill in a hairline, the accent outline while focused, a 30% accent
 /// selection (no hover edge, unlike [`super::form_face::text_input_face`]
-/// and [`super::editor_faces::checked_field`]).
+/// and [`super::editor_faces::checked_field`]): the token colours of
+/// [`super::bar_faces::focus_edged_input`].
 pub fn focus_ring_field(
     tokens: &ThemeTokens,
 ) -> impl Fn(&Theme, text_input::Status) -> text_input::Style + 'static {
     let r = resolve(tokens);
-    let (fill, line, focus, ink, hint) = (
-        r.field,
-        ti(tokens.border),
-        ti(tokens.accent),
-        ti(tokens.text),
-        r.ink4,
-    );
-    move |_: &Theme, status: text_input::Status| text_input::Style {
-        background: Background::Color(fill),
-        border: Border {
-            width: HAIRLINE,
-            color: if matches!(status, text_input::Status::Focused { .. }) {
-                focus
-            } else {
-                line
-            },
-            radius: Radii::GRAPHITE.control.into(),
-            ..Border::default()
-        },
-        placeholder: hint,
-        value: ink,
+    let focus = ti(tokens.accent);
+    let ink = InputInk {
+        placeholder: r.ink4,
+        value: ti(tokens.text),
         selection: Color { a: 0.3, ..focus },
-    }
+    };
+    focus_edged_input(
+        r.field,
+        (ti(tokens.border), focus),
+        Radii::GRAPHITE.control,
+        ink,
+    )
 }
 
 #[cfg(test)]
@@ -411,14 +372,6 @@ mod tests {
 
     #[test]
     fn the_rules_sit_on_one_edge() {
-        assert_eq!(
-            top_rule(B)(&Theme::Dark).border,
-            Border::default().top(edge(B))
-        );
-        assert_eq!(
-            left_rule(B)(&Theme::Dark).border,
-            Border::default().left(edge(B))
-        );
         let band = ruled_band(Some(A), Some(B), B, true)(&Theme::Dark);
         assert_eq!(band.background, Some(Background::Color(A)));
         assert_eq!(band.text_color, Some(B));
@@ -471,16 +424,13 @@ mod tests {
 
     #[test]
     fn the_small_pads_keep_their_values() {
-        assert_eq!(bound_action(), Padding::from([2.0, 6.0]));
         assert_eq!(confirm_body(), Padding::from([14.0, SP.xl]));
     }
 
-    /// The flat ink and the outlined card keep one look at every status.
+    /// The outlined card keeps one look at every status.
     #[test]
     fn the_still_buttons_keep_one_look() {
         for status in [button::Status::Active, button::Status::Hovered] {
-            let ink = flat_ink(A)(&Theme::Dark, status);
-            assert_eq!((ink.background, ink.text_color), (None, A));
             let card = outlined_card_button(A, B, 5.0)(&Theme::Dark, status);
             assert_eq!((card.background, card.text_color), (None, A));
             assert_eq!((card.border.color, card.border.width), (B, HAIRLINE));

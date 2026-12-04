@@ -281,3 +281,20 @@ pub const ROUTE_TOP_VIEW_EM: f32 = 12.0;
 pub const VIA_SECTION_VIEW_W: f32 = 264.0;
 pub const VIA_SECTION_VIEW_H: f32 = 120.0;
 pub const VIA_SECTION_VIEW_EM: f32 = 12.0;
+
+/// The Components panel's list: the small buttons and menu items of its
+/// popovers and tool line, and the gaps inside its lines.
+pub const COMPACT_BUTTON_PAD_X: f32 = 6.0;
+pub const COMPACT_BUTTON_PAD_Y: f32 = 1.0;
+pub const COMPACT_BUTTON_TALL_PAD_Y: f32 = 2.0;
+pub const STEPPER_PAD_X: f32 = 4.0;
+pub const MENU_ITEM_PAD_X: f32 = 10.0;
+pub const MENU_ITEM_PAD_Y: f32 = 5.0;
+pub const MENU_CARD_PAD: f32 = 4.0;
+pub const OUTLINE_ACTION_PAD_X: f32 = 8.0;
+pub const OUTLINE_ACTION_PAD_Y: f32 = 3.0;
+pub const DETAIL_CARD_PAD: f32 = 10.0;
+pub const LIST_CELL_PAD_X: f32 = 6.0;
+pub const LIST_INLINE_GAP: f32 = 4.0;
+pub const LIST_LINE_GAP: f32 = 6.0;
+pub const LIST_TITLE_GAP: f32 = 8.0;
