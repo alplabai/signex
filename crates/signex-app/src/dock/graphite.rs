@@ -1,24 +1,29 @@
 //! Graphite dock chrome that is not a panel: the rail, its tabs and the
 //! floating card. The title bar, tab strip and icon buttons are `kit::panel`.
+//! The faces are built in [`crate::kit::chrome_faces::dock_faces`].
 
 use iced::widget::{button, container};
-use iced::{Background, Border, Color, Shadow, Theme, border};
+use iced::{Color, Theme};
 use signex_types::theme::ThemeTokens;
 
 use super::types::PanelPosition;
+use crate::kit::chrome_faces::dock_faces::{self, Edge};
 use crate::styles::tokens::{hover_overlay, resolve};
-use crate::styles::{ChromeMetrics, Radii, floating_shadow, ti};
+use crate::styles::{ChromeMetrics, floating_shadow, ti};
 
 /// Height of the title bar and of the tab strip (`kit::panel` draws both).
 pub(super) const TITLE_H: f32 = ChromeMetrics::DEFAULT.dock_title;
 pub(super) const TAB_STRIP_H: f32 = ChromeMetrics::DEFAULT.dock_tab_strip;
 /// Collapsed rail width.
 pub(super) const RAIL_W: f32 = ChromeMetrics::DEFAULT.rail;
-/// Width of the accent line on the inner edge of the active rail tab.
-const RAIL_ACCENT: f32 = 2.0;
 
-fn side(color: Color, width: f32) -> border::Side {
-    border::Side::default().color(color).width(width)
+/// The edge of a rail on `position` that faces the canvas.
+fn inner_edge(position: PanelPosition) -> Edge {
+    match position {
+        PanelPosition::Left => Edge::Right,
+        PanelPosition::Right => Edge::Left,
+        PanelPosition::Bottom => Edge::Top,
+    }
 }
 
 /// Collapsed rail strip: `panel` fill and a hairline on the inner edge.
@@ -26,20 +31,11 @@ pub(super) fn rail(
     tokens: &ThemeTokens,
     position: PanelPosition,
 ) -> impl Fn(&Theme) -> container::Style + 'static {
-    let (bg, line) = (ti(tokens.panel_bg), ti(tokens.border));
-    move |_| {
-        let mut border = Border::default();
-        match position {
-            PanelPosition::Left => border.right = side(line, 1.0),
-            PanelPosition::Right => border.left = side(line, 1.0),
-            PanelPosition::Bottom => border.top = side(line, 1.0),
-        }
-        container::Style {
-            background: Some(Background::Color(bg)),
-            border,
-            ..container::Style::default()
-        }
-    }
+    dock_faces::rail(
+        ti(tokens.panel_bg),
+        ti(tokens.border),
+        inner_edge(position),
+    )
 }
 
 /// Rail tab: the active one shows the accent on the edge facing the canvas.
@@ -48,50 +44,23 @@ pub(super) fn rail_tab(
     position: PanelPosition,
     is_active: bool,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
-    let hover = hover_overlay(tokens);
-    let accent = ti(tokens.accent);
-    let soft = resolve(tokens).selected;
-    move |_, status| {
-        let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
-        let background = if is_active {
-            Some(Background::Color(soft))
-        } else if hovered {
-            Some(Background::Color(hover))
-        } else {
-            None
-        };
-        let mut border = Border::default();
-        if is_active {
-            match position {
-                PanelPosition::Left => border.right = side(accent, RAIL_ACCENT),
-                PanelPosition::Right => border.left = side(accent, RAIL_ACCENT),
-                PanelPosition::Bottom => border.top = side(accent, RAIL_ACCENT),
-            }
-        }
-        button::Style {
-            background,
-            border,
-            ..button::Style::default()
-        }
-    }
+    dock_faces::rail_tab(
+        hover_overlay(tokens),
+        ti(tokens.accent),
+        resolve(tokens).selected,
+        inner_edge(position),
+        is_active,
+    )
 }
 
 /// Floating panel: one card (radius 10, hairline, themed shadow).
 pub(super) fn floating_card(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
-    let (bg, ink, line) = (ti(tokens.panel_bg), ti(tokens.text), ti(tokens.border));
-    let shadow: Shadow = floating_shadow(tokens);
-    move |_| container::Style {
-        background: Some(Background::Color(bg)),
-        text_color: Some(ink),
-        border: Border {
-            width: 1.0,
-            color: line,
-            radius: Radii::GRAPHITE.card.into(),
-            ..Border::default()
-        },
-        shadow,
-        ..container::Style::default()
-    }
+    dock_faces::floating_card(
+        ti(tokens.panel_bg),
+        ti(tokens.text),
+        ti(tokens.border),
+        floating_shadow(tokens),
+    )
 }
 
 /// Side padding of a dock tab label; in a strip too narrow for every tab the

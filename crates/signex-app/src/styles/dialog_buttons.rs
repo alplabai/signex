@@ -5,10 +5,12 @@
 //! at each step.
 
 use iced::widget::button;
-use iced::{Background, Border, Color, Theme};
+use iced::{Border, Color, Theme};
 use signex_types::theme::ThemeTokens;
 
 use super::DialogButtonKind;
+use crate::kit::chrome_faces::buttons::stepped_face;
+use crate::kit::chrome_faces::paint;
 use super::radii::Radii;
 use super::ti;
 use super::tokens::{self, Overlay};
@@ -29,7 +31,7 @@ struct Look {
 /// A solid `fill` with `text` on it, darker on hover and darker still when
 /// pressed; the border is the fill, so none shows.
 fn solid(fill: Color, text: Color) -> Look {
-    let step = |a: f32| tokens::composite_over(Color::from_rgba(0.0, 0.0, 0.0, a), fill);
+    let step = |a: f32| tokens::composite_over(paint::black_at(a), fill);
     Look {
         fills: [fill, step(SOLID_STEP[0]), step(SOLID_STEP[1])],
         border: fill,
@@ -128,19 +130,7 @@ fn drawn_style(
         border,
         text,
     } = look(kind, tokens);
-    move |_: &Theme, status: button::Status| {
-        let fill = match status {
-            button::Status::Hovered => fills[1],
-            button::Status::Pressed => fills[2],
-            button::Status::Active | button::Status::Disabled => fills[0],
-        };
-        button::Style {
-            background: (fill.a > 0.0).then_some(Background::Color(fill)),
-            text_color: text,
-            border: dialog_border(border),
-            ..button::Style::default()
-        }
-    }
+    stepped_face(fills, text, dialog_border(border))
 }
 
 /// The border every dialog button draws, in `color`.
@@ -156,6 +146,7 @@ pub(super) fn dialog_border(color: Color) -> Border {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use iced::Background;
     use signex_types::theme::ThemeId;
 
     const KINDS: [DialogButtonKind; 9] = [

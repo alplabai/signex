@@ -15,6 +15,7 @@ use signex_widgets::SegmentedStyle;
 use signex_widgets::theme_ext::{self, SOFT_TINT_ALPHA};
 
 use super::ti;
+use crate::kit::chrome_faces::paint;
 
 /// Strength of a translucent state fill, as a step of alpha over
 /// `tokens.text`.
@@ -115,12 +116,12 @@ pub fn accent_fill(tokens: &ThemeTokens) -> Color {
 /// Hover shade of [`accent_fill`]: 8 % toward black, so white text only
 /// gains contrast.
 pub fn accent_fill_hover(tokens: &ThemeTokens) -> Color {
-    composite_over(Color::from_rgba(0.0, 0.0, 0.0, 0.08), accent_fill(tokens))
+    composite_over(paint::black_at(0.08), accent_fill(tokens))
 }
 
 /// Pressed shade of [`accent_fill`]: 16 % toward black.
 pub fn accent_fill_pressed(tokens: &ThemeTokens) -> Color {
-    composite_over(Color::from_rgba(0.0, 0.0, 0.0, 0.16), accent_fill(tokens))
+    composite_over(paint::black_at(0.16), accent_fill(tokens))
 }
 
 fn srgb_to_linear(v: f32) -> f32 {
@@ -162,7 +163,7 @@ fn from_oklab(l: f32, a: f32, b: f32) -> Color {
     let l_ = (l + 0.396_337_78 * a + 0.215_803_76 * b).powi(3);
     let m_ = (l - 0.105_561_346 * a - 0.063_854_17 * b).powi(3);
     let s_ = (l - 0.089_484_18 * a - 1.291_485_5 * b).powi(3);
-    Color::from_rgb(
+    paint::opaque(
         linear_to_srgb(4.076_741_7 * l_ - 3.307_711_6 * m_ + 0.230_969_94 * s_),
         linear_to_srgb(-1.268_438 * l_ + 2.609_757_4 * m_ - 0.341_319_38 * s_),
         linear_to_srgb(-0.004_196_086_3 * l_ - 0.703_418_6 * m_ + 1.707_614_7 * s_),
@@ -181,7 +182,7 @@ pub const BACKDROP_ALPHA: f32 = 0.55;
 /// Modal backdrop. Black at `alpha` on every theme — a scrim dims the
 /// content behind it, which is theme-neutral by design.
 pub fn scrim(alpha: f32) -> Color {
-    Color::from_rgba(0.0, 0.0, 0.0, alpha)
+    paint::black_at(alpha)
 }
 
 /// Secondary / hint text.
@@ -209,7 +210,7 @@ pub fn input_border(tokens: &ThemeTokens) -> Color {
 /// Alpha-composite `fg` over an opaque `bg` (result is opaque).
 pub fn composite_over(fg: Color, bg: Color) -> Color {
     let mix = |f: f32, b: f32| f * fg.a + b * (1.0 - fg.a);
-    Color::from_rgb(mix(fg.r, bg.r), mix(fg.g, bg.g), mix(fg.b, bg.b))
+    paint::opaque(mix(fg.r, bg.r), mix(fg.g, bg.g), mix(fg.b, bg.b))
 }
 
 /// Every chrome colour a surface can ask for, with the optional

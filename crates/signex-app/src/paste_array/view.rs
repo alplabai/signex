@@ -7,7 +7,7 @@ use super::pointer::{PreviewPointer, preview_pointer};
 use super::preview::{self, PreviewLayout, PreviewSpec, preview_plan, stepped_labels};
 use super::{PasteArrayField, PasteArrayInput, PasteArrayMsg, PasteArrayState};
 use iced::widget::{Column, Row, Space, Stack, Widget, column, container, pick_list, row};
-use iced::{Alignment, Background, Border, Color, Element, Font, Length, Size, Theme};
+use iced::{Alignment, Element, Font, Length, Size, Theme};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
@@ -16,6 +16,8 @@ use signex_widgets::property_illustration::{Anchor, Fit, Metrics, property_illus
 use signex_widgets::{raw, text, text_input};
 
 use crate::choice::{Choice, chosen};
+use crate::kit::form::frameless_input;
+use crate::kit::{inset, surface};
 use crate::paste_prefs::PasteDesignators;
 use crate::styles::{
     DialogButtonKind, Radii, Spacing, TypeScale, chrome_px, dialog_body, dialog_button,
@@ -93,13 +95,7 @@ fn bare_input(
 ) -> impl Fn(&Theme, text_input::Status) -> text_input::Style + 'static {
     let r = tokens::resolve(tokens);
     let (ink, accent) = (ti(tokens.text), ti(tokens.accent));
-    move |_: &Theme, _| text_input::Style {
-        background: Background::Color(Color::TRANSPARENT),
-        border: Border::default(),
-        placeholder: r.ink4,
-        value: ink,
-        selection: Color { a: 0.4, ..accent },
-    }
+    frameless_input(r.ink4, ink, accent)
 }
 
 /// A form field with an optional prefix ("X") and unit suffix inside its
@@ -124,7 +120,7 @@ fn field<'a>(
             .on_input(on_input)
             .on_submit_maybe(submit)
             .size(TS.body)
-            .padding([SP.xs, 0.0])
+            .padding(inset::vertical(SP.xs))
             .width(Length::Fill)
             .style(bare_input(tokens)),
     );
@@ -147,18 +143,9 @@ fn field_frame<'a>(
         ti(tokens.border)
     };
     container(line)
-        .padding([0.0, SP.s])
+        .padding(inset::horizontal(SP.s))
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(r.field)),
-            border: Border {
-                width: 1.0,
-                color: edge,
-                radius: Radii::GRAPHITE.control.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::framed(Some(r.field), edge, Radii::GRAPHITE.control))
         .boxed()
 }
 
@@ -323,7 +310,7 @@ fn drawing_edit_input<'a>(
             .on_input(on_input)
             .on_submit(PasteArrayMsg::PreviewEditSubmitted)
             .size(TS.body)
-            .padding([SP.xs, 0.0])
+            .padding(inset::vertical(SP.xs))
             .width(Length::Fill)
             .style(bare_input(tokens)),
     );

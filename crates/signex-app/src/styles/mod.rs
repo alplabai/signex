@@ -2,10 +2,11 @@
 //!
 //! All style functions are token-aware factories that accept `&ThemeTokens`
 //! and return closures. This ensures every UI component picks up theme
-//! changes in real time.
+//! changes in real time. The faces themselves are built in
+//! [`crate::kit::chrome_faces`]; the functions here delegate to them.
 
 use iced::widget::container;
-use iced::{Background, Border, Color, Theme};
+use iced::{Color, Theme};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::button;
 
@@ -85,56 +86,26 @@ mod typography_tests;
 /// Convert a signex-types Color to an iced Color.
 #[inline]
 pub fn ti(c: signex_types::theme::Color) -> Color {
-    Color::from_rgba8(c.r, c.g, c.b, c.a as f32 / 255.0)
+    crate::kit::chrome_faces::strips::theme_color(c)
 }
 
 // ─── Container styles ─────────────────────────────────────────
 
 /// Panel region (left/right/bottom docks)
 pub fn panel_region(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
-    let bg = ti(tokens.panel_bg);
-    let text = ti(tokens.text);
-    let border = ti(tokens.border);
-    move |_| container::Style {
-        background: Some(bg.into()),
-        text_color: Some(text),
-        border: Border {
-            width: 1.0,
-            radius: 0.0.into(),
-            color: border,
-            ..Border::default()
-        },
-        ..container::Style::default()
-    }
+    crate::kit::chrome_faces::strips::panel_region(tokens)
 }
 
 /// 1 px horizontal divider that sits between two strips of chrome —
 /// used between the menu/Active-Bar row and the document tab strip
 /// so the two zones read as separate UI bands.
 pub fn chrome_separator(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
-    let border = ti(tokens.border);
-    move |_| container::Style {
-        background: Some(Background::Color(border)),
-        ..container::Style::default()
-    }
+    crate::kit::chrome_faces::strips::chrome_separator(tokens)
 }
 
 /// Toolbar / menu bar strip
 pub fn toolbar_strip(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
-    let bg = ti(tokens.toolbar_bg);
-    let text = ti(tokens.text);
-    let border = ti(tokens.border);
-    move |_| container::Style {
-        background: Some(bg.into()),
-        text_color: Some(text),
-        border: Border {
-            width: 0.0,
-            radius: 0.0.into(),
-            color: border,
-            ..Border::default()
-        },
-        ..container::Style::default()
-    }
+    crate::kit::chrome_faces::strips::toolbar_strip(tokens)
 }
 
 /// Modal header strip — same toolbar bg as `toolbar_strip` but with a
@@ -144,26 +115,7 @@ pub fn toolbar_strip(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Styl
 /// (iced's `Container::clip(true)` clips to the bounds rectangle, not
 /// the rounded path).
 pub fn modal_header_strip(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
-    let bg = ti(tokens.toolbar_bg);
-    let text = ti(tokens.text);
-    let border = ti(tokens.border);
-    move |theme| container::Style {
-        background: Some(bg.into()),
-        text_color: Some(text),
-        border: Border {
-            width: 0.0,
-            radius: if is_dialog_window(theme) {
-                iced::border::Radius::default()
-            } else {
-                iced::border::Radius::default()
-                    .top_left(MODAL_CORNER_RADIUS)
-                    .top_right(MODAL_CORNER_RADIUS)
-            },
-            color: border,
-            ..Border::default()
-        },
-        ..container::Style::default()
-    }
+    crate::kit::chrome_faces::strips::modal_header_strip(tokens)
 }
 
 /// Modal footer strip — mirrors `modal_header_strip` for the bottom
@@ -173,117 +125,37 @@ pub fn modal_header_strip(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container:
 /// rows) so the rectangular bg doesn't paint into the modal's
 /// rounded bottom corners.
 pub fn modal_footer_strip(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
-    let bg = ti(tokens.toolbar_bg);
-    let text = ti(tokens.text);
-    let border = ti(tokens.border);
-    move |theme| container::Style {
-        background: Some(bg.into()),
-        text_color: Some(text),
-        border: Border {
-            width: 0.0,
-            radius: if is_dialog_window(theme) {
-                iced::border::Radius::default()
-            } else {
-                iced::border::Radius::default()
-                    .bottom_left(MODAL_CORNER_RADIUS)
-                    .bottom_right(MODAL_CORNER_RADIUS)
-            },
-            color: border,
-            ..Border::default()
-        },
-        ..container::Style::default()
-    }
+    crate::kit::chrome_faces::strips::modal_footer_strip(tokens)
 }
 
 /// Active Bar strip (centered toolbar above canvas)
 pub fn active_bar_strip(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
-    let bg = ti(tokens.statusbar_bg);
-    let shadow = floating_shadow(tokens);
-    move |_| container::Style {
-        background: Some(bg.into()),
-        shadow,
-        ..container::Style::default()
-    }
+    crate::kit::chrome_faces::strips::active_bar_strip(tokens)
 }
 
 /// Status bar at the bottom
 pub fn status_bar(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
-    let bg = ti(tokens.statusbar_bg);
-    let text = ti(tokens.text);
-    let border = ti(tokens.border);
-    move |_| container::Style {
-        background: Some(bg.into()),
-        text_color: Some(text),
-        // A 1 px line along the TOP edge only (separating the bar from
-        // the content above); the other three sides have no border.
-        border: Border {
-            width: 0.0,
-            radius: 0.0.into(),
-            color: border,
-            top: iced::border::Side::default().width(1.0),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    }
+    crate::kit::chrome_faces::strips::status_bar(tokens)
 }
 
 /// Tab bar background (dock region header)
 pub fn tab_bar_strip(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
-    let bg = ti(tokens.toolbar_bg);
-    let text = ti(tokens.text);
-    let border = ti(tokens.border);
-    move |_| container::Style {
-        background: Some(bg.into()),
-        text_color: Some(text),
-        border: Border {
-            width: 1.0,
-            radius: 0.0.into(),
-            color: border,
-            ..Border::default()
-        },
-        ..container::Style::default()
-    }
+    crate::kit::chrome_faces::strips::tab_bar_strip(tokens)
 }
 
 /// Resize handle between panels (thin draggable border)
 pub fn resize_handle(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
-    let bg = ti(tokens.border);
-    move |_| container::Style {
-        background: Some(bg.into()),
-        ..container::Style::default()
-    }
+    crate::kit::chrome_faces::strips::resize_handle(tokens)
 }
 
 /// Panel content area (inside the dock)
 pub fn panel_content(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
-    let bg = ti(tokens.panel_bg);
-    let text = ti(tokens.text);
-    move |_| container::Style {
-        background: Some(bg.into()),
-        text_color: Some(text),
-        border: Border::default(),
-        ..container::Style::default()
-    }
+    crate::kit::chrome_faces::strips::panel_content(tokens)
 }
 
 /// Context menu / popup container (right-click menu, panel list)
 pub fn context_menu(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
-    let bg = ti(tokens.paper);
-    let text = ti(tokens.text);
-    let border = ti(tokens.border);
-    let shadow = floating_shadow(tokens);
-    move |_| container::Style {
-        background: Some(bg.into()),
-        text_color: Some(text),
-        border: Border {
-            width: 1.0,
-            radius: 4.0.into(),
-            color: border,
-            ..Border::default()
-        },
-        shadow,
-        ..container::Style::default()
-    }
+    crate::kit::chrome_faces::strips::context_menu(tokens)
 }
 
 /// Corner radius shared by every modal card — sized to match the
@@ -291,10 +163,6 @@ pub fn context_menu(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style
 /// continuation of the app shell, not a separate panel.
 pub const MODAL_CORNER_RADIUS: f32 = 8.0;
 
-/// Modal-card surface — same panel/text/border palette as
-/// `context_menu`, but with a wider corner radius matching the
-/// OS chrome. Used by every modal so the rounding stays in step
-/// with the surrounding window shell.
 /// Marks the theme a dialog's own OS window is drawn with, so the dialog
 /// surface there is flat (the window already is the frame): see
 /// [`modal_card`]. The mark rides in the theme name; nothing else changes.
@@ -318,61 +186,13 @@ pub fn is_dialog_window(theme: &Theme) -> bool {
 /// window, and a flat fill of the same colour inside its own OS window (no
 /// second frame, no inset).
 pub fn modal_card(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
-    let bg = ti(tokens.paper);
-    let text = ti(tokens.text);
-    let border = ti(tokens.border);
-    let radius = Radii::GRAPHITE.dialog;
-    let shadow = floating_shadow(tokens);
-    move |theme| {
-        if is_dialog_window(theme) {
-            return container::Style {
-                background: Some(bg.into()),
-                text_color: Some(text),
-                ..container::Style::default()
-            };
-        }
-        card_style(bg, text, border, shadow, radius)
-    }
-}
-
-fn card_style(
-    bg: Color,
-    text: Color,
-    border: Color,
-    shadow: iced::Shadow,
-    radius: f32,
-) -> container::Style {
-    container::Style {
-        background: Some(bg.into()),
-        text_color: Some(text),
-        border: Border {
-            width: 1.0,
-            radius: radius.into(),
-            color: border,
-            ..Border::default()
-        },
-        shadow,
-        ..container::Style::default()
-    }
+    crate::kit::chrome_faces::strips::modal_card(tokens)
 }
 
 /// The dock region a dragged floating panel would dock into if released now
 /// (mockup row 8): `accent-soft` fill, a 2 px accent border, card corners.
 pub fn dock_zone_highlight(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
-    let accent = ti(tokens.accent);
-    // A dock drop zone keeps the copper wash (#3245 ruling 3).
-    // ast-grep-ignore: no-copper-wash
-    let soft = tokens::resolve(tokens).accent_soft;
-    move |_| container::Style {
-        background: Some(Background::Color(soft)),
-        border: Border {
-            width: 2.0,
-            radius: Radii::GRAPHITE.card.into(),
-            color: accent,
-            ..Border::default()
-        },
-        ..container::Style::default()
-    }
+    crate::kit::chrome_faces::strips::dock_zone_highlight(tokens)
 }
 
 /// A dashed outline drawn on a canvas: iced's `Border` has no dash.
@@ -422,33 +242,7 @@ pub fn dock_tab_container(
     tokens: &ThemeTokens,
     is_active: bool,
 ) -> impl Fn(&Theme) -> container::Style + 'static {
-    let tab_active = ti(tokens.hover);
-    let border_c = ti(tokens.border);
-    // Inactive tabs get a subtle fill derived from the hover color
-    // (about half its alpha) so they still read as clickable tabs
-    // rather than bare text on the header strip.
-    let inactive_fill = iced::Color {
-        a: tab_active.a * 0.35,
-        ..tab_active
-    };
-    move |_: &Theme| container::Style {
-        background: Some(Background::Color(if is_active {
-            tab_active
-        } else {
-            inactive_fill
-        })),
-        // Thin border on all sides so adjacent tabs have a visible
-        // divider between them. Iced Border is uniform 4-sided; the
-        // vertical edges give the tab-strip its "cell" look, and the
-        // horizontal edges blend into the surrounding strip padding.
-        border: Border {
-            width: 1.0,
-            radius: 0.0.into(),
-            color: border_c,
-            ..Border::default()
-        },
-        ..container::Style::default()
-    }
+    crate::kit::chrome_faces::strips::dock_tab_container(tokens, is_active)
 }
 
 /// Rail tab button (collapsed dock) — rounded corners.
@@ -456,45 +250,14 @@ pub fn rail_tab(
     tokens: &ThemeTokens,
     is_active: bool,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
-    let tab_active = ti(tokens.hover);
-    let border = ti(tokens.border);
-    move |_: &Theme, status: button::Status| {
-        let bg = match (is_active, status) {
-            (true, _) => Some(Background::Color(tab_active)),
-            (false, button::Status::Hovered) => Some(Background::Color(tab_active)),
-            _ => None,
-        };
-        button::Style {
-            background: bg,
-            border: Border {
-                width: 1.0,
-                radius: 3.0.into(),
-                color: border,
-                ..Border::default()
-            },
-            ..button::Style::default()
-        }
-    }
+    crate::kit::chrome_faces::strips::rail_tab(tokens, is_active)
 }
 
 /// Menu item / popup list button — full-width hover highlight.
 pub fn menu_item(
     tokens: &ThemeTokens,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
-    let hover = ti(tokens.hover);
-    let text = ti(tokens.text);
-    move |_: &Theme, status: button::Status| {
-        let bg = match status {
-            button::Status::Hovered => Some(Background::Color(hover)),
-            _ => None,
-        };
-        button::Style {
-            background: bg,
-            border: Border::default(),
-            text_color: text,
-            ..button::Style::default()
-        }
-    }
+    crate::kit::chrome_faces::strips::menu_item(tokens)
 }
 
 /// Colours of every board view (PCB canvas, footprint editor, footprint

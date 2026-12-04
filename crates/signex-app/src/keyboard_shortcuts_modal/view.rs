@@ -5,7 +5,7 @@
 
 use iced::font::Weight;
 use iced::widget::{Column, Row, Space, column, container, row, scrollable};
-use iced::{Alignment, Background, Border, Color, Element, Font, Length, Padding, Theme, Widget};
+use iced::{Alignment, Border, Element, Font, Length, Padding, Theme, Widget};
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{Label, button, raw, rich_text, segmented, span, text, text_input};
@@ -18,6 +18,9 @@ use crate::about_modal::{GLYPH_THEME, px};
 use crate::app::{Message, OverlayMsg};
 use crate::command::catalog::category_title;
 use crate::keymap::{CompiledKeymap, ShortcutProfileSet};
+use crate::kit::chrome_faces::strips::{bottom_rule as rule_below, marked};
+use crate::kit::form::frameless_input;
+use crate::kit::inset;
 use crate::kit::metrics::{FIELD_GAP, FIELD_PAD_X};
 use crate::styles::{self, ChromeMetrics, TypeScale, ti};
 
@@ -28,6 +31,34 @@ const CARD_H: f32 = px(560.0);
 const SCOPE_W: f32 = px(220.0);
 const ROW_H: f32 = px(26.0);
 const COLUMN_GAP: f32 = px(28.0);
+const GAP: f32 = px(8.0);
+const GAP_TIGHT: f32 = px(4.0);
+const CLEAR_PAD: f32 = px(3.0);
+const BODY_PAD: f32 = px(16.0);
+const KEY_CAP_PAD: Padding = Padding {
+    top: px(1.5),
+    right: px(5.0),
+    bottom: px(1.5),
+    left: px(5.0),
+};
+const TOOLBAR_PAD: Padding = Padding {
+    top: px(10.0),
+    right: px(16.0),
+    bottom: px(10.0),
+    left: px(16.0),
+};
+const LINK_PAD: Padding = Padding {
+    top: px(3.0),
+    right: px(8.0),
+    bottom: px(3.0),
+    left: px(8.0),
+};
+const EMPTY_PAD: Padding = Padding {
+    top: px(24.0),
+    right: px(8.0),
+    bottom: px(24.0),
+    left: px(8.0),
+};
 
 /// What the sheet reads besides its rows: the active profile's name (the
 /// header subtitle) and the key that opens and closes it (the footer).
@@ -161,32 +192,14 @@ pub(crate) fn key_cap<'a, M: 'a>(
             .font(mono())
             .wrapping(iced::widget::text::Wrapping::None),
     )
-    .padding([px(1.5), px(5.0)])
-    .style(move |theme: &Theme| {
-        let mut style = base(theme);
-        if hit {
-            style.border.color = accent;
-            style.text_color = Some(accent_ink);
-        }
-        style
-    })
+    .padding(KEY_CAP_PAD)
+    .style(marked(base, hit, accent, accent_ink))
     .boxed()
 }
 
 /// A container style with a hairline on its lower edge.
 fn bottom_rule(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
-    let rule = styles::tokens::resolve(tokens).line_soft;
-    move |_| {
-        let mut border = Border {
-            color: rule,
-            ..Border::default()
-        };
-        border.bottom = iced::border::Side::default().width(1.0);
-        container::Style {
-            border,
-            ..container::Style::default()
-        }
-    }
+    rule_below(styles::tokens::resolve(tokens).line_soft)
 }
 
 /// The filter field (search glyph, input, clear button while it holds
@@ -207,13 +220,7 @@ fn toolbar<'a>(
     .size(TS.body)
     .font(mono())
     .width(Length::Fill)
-    .style(move |_: &Theme, _| iced::widget::text_input::Style {
-        background: Background::Color(Color::TRANSPARENT),
-        border: Border::default(),
-        placeholder: ink4,
-        value: ink,
-        selection: Color { a: 0.4, ..accent },
-    });
+    .style(frameless_input(ink4, ink, accent));
     let mut field_line: Row<Element<'a, Message>> = Row::new()
         .spacing(FIELD_GAP)
         .align_y(Alignment::Center)
@@ -230,7 +237,7 @@ fn toolbar<'a>(
                 px(12.0),
                 ink4,
             ))
-            .padding(px(3.0))
+            .padding(CLEAR_PAD)
             .on_press(Message::Overlay(OverlayMsg::ShortcutsFilterCleared))
             .style(styles::ghost_button(tokens))
             .boxed(),
@@ -238,7 +245,7 @@ fn toolbar<'a>(
     }
     let field_h = ChromeMetrics::DEFAULT.field;
     let field = container(field_line)
-        .padding([0.0, FIELD_PAD_X])
+        .padding(inset::horizontal(FIELD_PAD_X))
         .height(field_h)
         .center_y(field_h)
         .width(Length::Fill)
@@ -253,10 +260,10 @@ fn toolbar<'a>(
 
     container(
         row![field, scope]
-            .spacing(px(8.0))
+            .spacing(GAP)
             .align_y(Alignment::Center),
     )
-    .padding([px(10.0), px(16.0)])
+    .padding(TOOLBAR_PAD)
     .width(Length::Fill)
     .style(bottom_rule(tokens))
     .boxed()
@@ -300,7 +307,7 @@ fn body<'a>(
         .boxed()
     };
     container(
-        scrollable(container(content).padding(px(16.0)).width(Length::Fill))
+        scrollable(container(content).padding(BODY_PAD).width(Length::Fill))
             .direction(styles::thin_vertical())
             .style(styles::scrollbar_style(tokens))
             .height(Length::Fill),
@@ -373,7 +380,7 @@ fn shortcut_row<'a>(
         })
         .collect();
     let mut line: Row<Element<'a, Message>> =
-        Row::new().spacing(px(8.0)).align_y(Alignment::Center).push(
+        Row::new().spacing(GAP).align_y(Alignment::Center).push(
             rich_text::<(), Message, Theme>(spans)
                 .size(TS.body)
                 // A word longer than the column breaks between glyphs
@@ -437,22 +444,22 @@ fn no_match<'a>(i18n: &I18n, tokens: &ThemeTokens, sheet: &ShortcutSheet) -> Ele
                     .size(TS.caption)
                     .color(r.accent_text)
             )
-            .padding([px(3.0), px(8.0)])
+            .padding(LINK_PAD)
             .on_press(Message::Overlay(OverlayMsg::ShortcutsScopePicked(
                 ShortcutScope::All
             )))
             .style(styles::ghost_button(tokens)),
         ]
-        .spacing(px(4.0))
+        .spacing(GAP_TIGHT)
         .align_y(Alignment::Center)
         .boxed()
     };
     container(
         column![headline, next]
-            .spacing(px(4.0))
+            .spacing(GAP_TIGHT)
             .align_x(Alignment::Center),
     )
-    .padding([px(24.0), px(8.0)])
+    .padding(EMPTY_PAD)
     .width(Length::Fill)
     .center_x(Length::Fill)
     .boxed()

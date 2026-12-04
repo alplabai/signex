@@ -1064,7 +1064,7 @@ fn point_in_polygon(point: (f64, f64), polygon: &[(f64, f64)]) -> bool {
 }
 
 fn to_iced(color: &ThemeColor) -> Color {
-    Color::from_rgba8(color.r, color.g, color.b, color.a as f32 / 255.0)
+    crate::kit::chrome_faces::paint::from_bytes(color.r, color.g, color.b, color.a)
 }
 
 fn line_visible(p0: iced::Point, p1: iced::Point, bounds: Rectangle) -> bool {
@@ -1112,7 +1112,7 @@ fn resolve_stroke_color(
     fallback: Color,
 ) -> Color {
     stroke_color
-        .map(|color| Color::from_rgba8(color.r, color.g, color.b, color.a as f32 / 255.0))
+        .map(|color| crate::kit::chrome_faces::paint::from_bytes(color.r, color.g, color.b, color.a))
         .unwrap_or(fallback)
 }
 

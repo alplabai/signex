@@ -548,9 +548,7 @@ impl<'a, M> Capture<'a, M> {
             &self.tree,
             &mut self.renderer,
             &Theme::Dark,
-            &renderer::Style {
-                text_color: iced::Color::WHITE,
-            },
+            &crate::kit::chrome_faces::paint::renderer_style(iced::Color::WHITE),
             Layout::new(self.tree.size),
             self.cursor,
             &viewport,

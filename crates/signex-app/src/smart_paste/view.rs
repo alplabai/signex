@@ -6,8 +6,7 @@
 
 use iced::widget::{Column, Space, canvas, column, container, row, scrollable};
 use iced::{
-    Alignment, Background, Border, Color, Element, Length, Point, Rectangle, Renderer, Size, Theme,
-    Widget as _, mouse,
+    Alignment, Color, Element, Length, Point, Rectangle, Renderer, Size, Theme, Widget as _, mouse,
 };
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
@@ -15,6 +14,7 @@ use signex_widgets::{SegmentedStyle, button, radio, segmented, text, text_input}
 
 use super::plan::{DesignatorChoice, NetAfter, NetChoice, PlaceMode, snapped};
 use super::state::{PreviewShape, SmartPasteMsg, SmartPasteState};
+use crate::kit::{inset, surface};
 use crate::styles::{
     DialogButtonKind, Radii, Spacing, TypeScale, chrome_px, dialog_button, dialog_footer_split, ti,
     tokens,
@@ -117,7 +117,7 @@ fn header<'a>(
             .size(TS.heading)
             .color(tokens::muted_text(theme_tokens)),
     )
-    .padding([0.0, SP.s])
+    .padding(inset::horizontal(SP.s))
     .on_press(SmartPasteMsg::Cancelled)
     .style(crate::styles::ghost_button(theme_tokens));
     container(
@@ -134,7 +134,7 @@ fn header<'a>(
         .spacing(SP.l)
         .align_y(Alignment::Center),
     )
-    .padding([0.0, SP.l])
+    .padding(inset::horizontal(SP.l))
     .height(Length::Fixed(HEAD_H))
     .align_y(iced::alignment::Vertical::Center)
     .width(Length::Fill)
@@ -203,7 +203,7 @@ fn after_table<'a>(
     let taken = state.taken_names();
     let cell = |content: Element<'a, SmartPasteMsg>, w: Length| {
         container(content)
-            .padding([0.0, SP.s])
+            .padding(inset::horizontal(SP.s))
             .width(w)
             .height(Length::Fixed(chrome_px(26.0 * 11.0 / 12.0)))
             .align_y(iced::alignment::Vertical::Center)
@@ -268,15 +268,7 @@ fn after_table<'a>(
     let line = r.line_soft;
     container(table)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            border: Border {
-                color: line,
-                width: 1.0,
-                radius: Radii::GRAPHITE.button.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::framed(None, line, Radii::GRAPHITE.button))
         .boxed()
 }
 
@@ -728,10 +720,7 @@ fn rule<'a>(theme_tokens: &ThemeTokens) -> Element<'a, SmartPasteMsg> {
     container(Space::new())
         .width(Length::Fill)
         .height(1.0)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(colour)),
-            ..container::Style::default()
-        })
+        .style(surface::fill(Some(colour)))
         .boxed()
 }
 
@@ -740,10 +729,7 @@ fn vrule<'a>(theme_tokens: &ThemeTokens) -> Element<'a, SmartPasteMsg> {
     container(Space::new())
         .width(1.0)
         .height(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(colour)),
-            ..container::Style::default()
-        })
+        .style(surface::fill(Some(colour)))
         .boxed()
 }
 
