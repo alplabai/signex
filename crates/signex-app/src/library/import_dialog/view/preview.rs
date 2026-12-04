@@ -6,7 +6,7 @@
 
 use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{Column, Space, column, container, row, scrollable};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget};
+use iced::{Alignment, Element, Length, Widget};
 use signex_i18n::{I18n, Localized, RenderTranslatable, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text, text_input};
@@ -21,7 +21,7 @@ use crate::library::modal_chrome::{
 };
 use crate::library_import::RunOutcome;
 use crate::library_import::report::{ReportItem, Severity};
-use crate::styles::{HAIRLINE, PillTone, Radii, ti, tokens};
+use crate::styles::{PillTone, ti, tokens};
 
 /// Height of the item list box.
 const LIST_H: f32 = 200.0;
@@ -244,7 +244,6 @@ fn item_list<'a>(
             i18n,
         )
     });
-    let line = ti(tokens.border);
     let list = container(
         scrollable(column(rows).width(Length::Fill))
             .height(Length::Fixed(LIST_H))
@@ -252,15 +251,7 @@ fn item_list<'a>(
     )
     .padding(SP.xs)
     .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        border: Border {
-            width: HAIRLINE,
-            color: line,
-            radius: Radii::GRAPHITE.button.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    });
+    .style(crate::kit::surface::list_frame(tokens));
     let mut col = column![list].spacing(SP.xs);
     if visible.len() > MAX_ROWS {
         col = col.push(caption(
@@ -313,28 +304,9 @@ fn item_row<'a>(
     button(line)
         .height(Length::Fixed(ROW_H))
         .width(Length::Fill)
-        .padding([0.0, SP.s])
+        .padding(crate::kit::inset::horizontal(SP.s))
         .on_press(msg(ImportDialogMsg::ItemSelected(index)))
-        .style(move |_: &Theme, status: iced::widget::button::Status| {
-            let hovered = matches!(
-                status,
-                iced::widget::button::Status::Hovered | iced::widget::button::Status::Pressed
-            );
-            let fill = if selected {
-                Some(picked)
-            } else {
-                hovered.then_some(hover)
-            };
-            iced::widget::button::Style {
-                background: fill.map(Background::Color),
-                text_color: ink,
-                border: Border {
-                    radius: Radii::GRAPHITE.small.into(),
-                    ..Border::default()
-                },
-                ..iced::widget::button::Style::default()
-            }
-        })
+        .style(crate::kit::library_faces::lit_row(selected.then_some(picked), hover, ink, true))
         .boxed()
 }
 

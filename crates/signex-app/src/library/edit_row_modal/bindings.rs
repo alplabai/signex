@@ -4,7 +4,7 @@
 
 use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{column, container, row, svg};
-use iced::{Alignment, Border, Color, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_library::{PrimitiveRef, PrimitiveSummary};
 use signex_types::object_id::short_id;
@@ -118,15 +118,7 @@ pub(super) fn card<'a>(
     )
     .padding([SP.m, SP.m + SP.xs])
     .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        border: Border {
-            width: 1.0,
-            color: line,
-            radius: Radii::GRAPHITE.card.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(crate::kit::surface::framed(None, line, Radii::GRAPHITE.card))
     .boxed()
 }
 
@@ -158,10 +150,7 @@ fn status_glyph<'a>(bytes: &'static [u8], ink: Color) -> Element<'a, LibraryMess
     svg(svg::Handle::from_memory(bytes))
         .width(GLYPH)
         .height(GLYPH)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        })
+        .style(crate::kit::svg_glyph::glyph_ink(ink))
         .boxed()
 }
 

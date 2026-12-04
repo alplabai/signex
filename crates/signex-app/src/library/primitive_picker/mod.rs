@@ -11,7 +11,7 @@ pub(crate) use preview::read_drawing;
 
 use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{Space, column, container, row, scrollable};
-use iced::{Background, Border, Element, Length, Padding, Theme, Widget};
+use iced::{Element, Length, Padding, Widget};
 use signex_i18n::{I18n, UserText, ids, t};
 use signex_library::PrimitiveKind;
 use signex_types::theme::ThemeTokens;
@@ -23,7 +23,7 @@ use super::messages::{LibraryMessage, PrimitivePickerMsg};
 use super::modal_chrome::{cancel_btn, footer_strip, header_with_note_closing, notice_banner};
 use super::picker::{empty_card, mono};
 use super::state::{LibraryState, PrimitivePickerState};
-use crate::styles::{DialogButtonKind, PillTone, Radii, dialog_button, dialog_search_field};
+use crate::styles::{DialogButtonKind, PillTone, dialog_button, dialog_search_field};
 use list::{Choice, Group, ListItem, list_items, list_window};
 
 /// Default type / spacing scales; equal to the old literals at the default size.
@@ -129,13 +129,9 @@ pub(crate) fn view<'a>(
     let list = container(list)
         .width(Length::Fill)
         .height(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            border: Border::default().top(iced::border::Side::default().width(1.0).color(rule)),
-            ..container::Style::default()
-        })
+        .style(crate::kit::library_faces::top_rule(rule))
         .boxed();
     let mut body = column![list]
-        .spacing(0)
         .width(Length::Fill)
         .height(Length::Fill);
     if let Some(err) = picker.error.as_ref() {
@@ -214,7 +210,7 @@ fn rows_view<'a>(
     i18n: &I18n,
 ) -> Element<'a, LibraryMessage> {
     let window = list_window(scroll_y, items.len());
-    let mut list_col: iced::widget::Column<Element<'a, LibraryMessage>> = column![].spacing(0);
+    let mut list_col: iced::widget::Column<Element<'a, LibraryMessage>> = column![];
     if window.start > 0 {
         list_col = list_col.push(Space::new().height(window.start as f32 * ROW_H).boxed());
     }
@@ -307,7 +303,7 @@ fn group_head<'a>(
             .size(TS.caption)
             .wrapping(Wrapping::None),
     )
-    .padding([0.0, SP.s + SP.xs])
+    .padding(crate::kit::inset::horizontal(SP.s + SP.xs))
     .height(PILL_H)
     .align_y(iced::alignment::Vertical::Center)
     .style(crate::styles::pill(tokens, PillTone::Neutral));
@@ -355,7 +351,7 @@ fn primitive_row<'a>(
             .width(Length::Fill)
     ]
     .spacing(SP.m)
-    .padding([0.0, SP.m])
+    .padding(crate::kit::inset::horizontal(SP.m))
     .height(Length::Fill)
     .align_y(iced::Alignment::Center);
     if let Some(meta) = meta {
@@ -368,29 +364,17 @@ fn primitive_row<'a>(
         );
     }
     let hover = crate::styles::tokens::hover_overlay(tokens);
-    let tint = r.selected;
     button(line)
-        .padding(0)
+        .padding(Padding::ZERO)
         .width(Length::Fill)
         .height(ROW_H)
         .on_press(on_press)
-        .style(move |_: &Theme, status: iced::widget::button::Status| {
-            let background = if is_highlighted {
-                Some(Background::Color(tint))
-            } else {
-                matches!(status, iced::widget::button::Status::Hovered)
-                    .then_some(Background::Color(hover))
-            };
-            iced::widget::button::Style {
-                background,
-                border: Border {
-                    radius: Radii::GRAPHITE.small.into(),
-                    ..Border::default()
-                },
-                text_color: ink,
-                ..iced::widget::button::Style::default()
-            }
-        })
+        .style(crate::kit::library_faces::lit_row(
+            is_highlighted.then_some(r.selected),
+            hover,
+            ink,
+            false,
+        ))
         .boxed()
 }
 

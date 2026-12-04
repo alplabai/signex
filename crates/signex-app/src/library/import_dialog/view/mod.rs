@@ -6,7 +6,7 @@
 
 use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{Space, column, container, row, scrollable};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget};
+use iced::{Alignment, Element, Length, Widget};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{Label, button, text};
@@ -171,10 +171,7 @@ fn stepper<'a>(current: Step, tokens: &ThemeTokens, i18n: &I18n) -> Element<'a, 
                 container(Space::new())
                     .width(Length::Fixed(SP.xl * 2.0))
                     .height(Length::Fixed(HAIRLINE))
-                    .style(move |_: &Theme| container::Style {
-                        background: Some(Background::Color(rule)),
-                        ..container::Style::default()
-                    })
+                    .style(crate::kit::surface::fill(Some(rule)))
                     .boxed(),
             );
         }
@@ -194,14 +191,7 @@ fn stepper<'a>(current: Step, tokens: &ThemeTokens, i18n: &I18n) -> Element<'a, 
         )
         .center_x(Length::Fixed(STEP_DISC))
         .center_y(Length::Fixed(STEP_DISC))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                radius: (STEP_DISC / 2.0).into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(crate::kit::surface::rounded_fill(Some(fill), STEP_DISC / 2.0));
         let name_ink = if reached { ti(tokens.text) } else { r.ink4 };
         line = line.push(
             row![
@@ -264,17 +254,7 @@ pub(super) fn chip<'a>(
     button(text(label).size(TS.caption).wrapping(Wrapping::None))
         .padding([SP.xs, SP.m])
         .on_press(message)
-        .style(move |_: &Theme, _| signex_widgets::button::Style {
-            background: on.then_some(Background::Color(fill)),
-            text_color: if on { ink } else { off_ink },
-            border: Border {
-                width: if on { 0.0 } else { HAIRLINE },
-                color: line,
-                radius: Radii::GRAPHITE.pill.into(),
-                ..Border::default()
-            },
-            ..signex_widgets::button::Style::default()
-        })
+        .style(crate::kit::library_faces::choice_pill(on, fill, ink, off_ink, line))
         .boxed()
 }
 
@@ -352,14 +332,7 @@ pub(super) fn stderr_box<'a>(
     )
     .padding(SP.m)
     .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            radius: Radii::GRAPHITE.button.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    });
+    .style(crate::kit::surface::soft(fill));
     Some(
         column![
             caption(t!(i18n, ids::LIBRARY_IMPORT_DIALOG_STDERR), tokens),
@@ -394,14 +367,6 @@ pub(super) fn count_tile<'a>(
     )
     .padding([SP.m, SP.l])
     .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        border: Border {
-            width: HAIRLINE,
-            color: line,
-            radius: Radii::GRAPHITE.button.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(crate::kit::surface::framed(None, line, Radii::GRAPHITE.button))
     .boxed()
 }

@@ -6,7 +6,7 @@
 
 use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{Column, Row, column, container, row, scrollable};
-use iced::{Alignment, Background, Border, Color, Element, Length, Theme, Widget};
+use iced::{Alignment, Color, Element, Length, Widget};
 use signex_i18n::{I18n, Localized, RenderTranslatable, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, segmented, text, text_input};
@@ -23,7 +23,7 @@ use crate::library::modal_chrome::{key_value_box, notice_banner};
 use crate::panels::components_panel::details::ComponentDetails;
 use crate::panels::components_panel::details::footprint_canvas::FootprintPreview;
 use crate::panels::components_panel::details::symbol_canvas::symbol_preview;
-use crate::styles::{HAIRLINE, PillTone, Radii, ti, tokens};
+use crate::styles::{HAIRLINE, PillTone, ti, tokens};
 
 /// Height of the part table box.
 const TABLE_H: f32 = 180.0;
@@ -164,10 +164,10 @@ fn table<'a>(
             i18n,
         )
     });
-    let line = ti(tokens.border);
     let list = container(
         column![
-            container(cells_row(head)).padding([SP.xs, SP.s]),
+            container(cells_row(head))
+                .padding(crate::kit::inset::xy(SP.s, SP.xs)),
             scrollable(column(rows).width(Length::Fill))
                 .height(Length::Fixed(TABLE_H))
                 .width(Length::Fill),
@@ -176,15 +176,7 @@ fn table<'a>(
     )
     .padding(SP.xs)
     .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        border: Border {
-            width: HAIRLINE,
-            color: line,
-            radius: Radii::GRAPHITE.button.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    });
+    .style(crate::kit::surface::list_frame(tokens));
     let words = t!(
         i18n,
         ids::LIBRARY_IMPORT_DIALOG_PARTS_CAPTION,
@@ -221,28 +213,9 @@ fn part_row<'a>(
     button(cells_row(cells))
         .height(Length::Fixed(ROW_H))
         .width(Length::Fill)
-        .padding([0.0, SP.s])
+        .padding(crate::kit::inset::horizontal(SP.s))
         .on_press(msg(ImportDialogMsg::PartSelected(index)))
-        .style(move |_: &Theme, status: iced::widget::button::Status| {
-            let hovered = matches!(
-                status,
-                iced::widget::button::Status::Hovered | iced::widget::button::Status::Pressed
-            );
-            let fill = if selected {
-                Some(picked)
-            } else {
-                hovered.then_some(hover)
-            };
-            iced::widget::button::Style {
-                background: fill.map(Background::Color),
-                text_color: ink,
-                border: Border {
-                    radius: Radii::GRAPHITE.small.into(),
-                    ..Border::default()
-                },
-                ..iced::widget::button::Style::default()
-            }
-        })
+        .style(crate::kit::library_faces::lit_row(selected.then_some(picked), hover, ink, true))
         .boxed()
 }
 

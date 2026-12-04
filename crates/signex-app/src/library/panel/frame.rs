@@ -5,7 +5,7 @@
 use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::tooltip::Position;
 use iced::widget::{Row, Space, container, row, svg};
-use iced::{Alignment, Background, Border, Color, Element, Font, Length, Padding, Theme, Widget};
+use iced::{Alignment, Color, Element, Font, Length, Padding, Theme, Widget};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::chips::{ChipMetrics, chip};
@@ -17,9 +17,7 @@ use crate::library::messages::{LibraryMessage, PickerMsg};
 use crate::library::state::{LibraryPanelKind, LibraryRowStyle};
 use crate::panels::graphite::hint_tooltip;
 use crate::styles::tokens::{Overlay, composite_over, overlay, resolve};
-use crate::styles::{
-    ChromeMetrics, Radii, Spacing, TypeScale, chip_style, dimmed, dimmed_button, ti,
-};
+use crate::styles::{ChromeMetrics, Radii, Spacing, TypeScale, chip_style, dimmed, ti};
 
 pub(super) const TS: TypeScale = TypeScale::DEFAULT;
 pub(super) const SP: Spacing = Spacing::DEFAULT;
@@ -51,10 +49,7 @@ pub(super) fn glyph(bytes: &'static [u8], side: f32, ink: Color) -> iced::widget
     svg(crate::icons::static_glyph(bytes))
         .width(side)
         .height(side)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        })
+        .style(crate::kit::svg_glyph::glyph_ink(ink))
 }
 
 /// The folder glyph of the dock title bar's Open Library… button.
@@ -269,13 +264,7 @@ pub(super) fn filter_field<'a>(
         .padding(Padding::ZERO)
         .size(TS.body)
         .width(Length::Fill)
-        .style(move |_: &Theme, _| text_input::Style {
-            background: Background::Color(Color::TRANSPARENT),
-            border: Border::default(),
-            placeholder: ink4,
-            value: ink,
-            selection: Color { a: 0.4, ..accent },
-        });
+        .style(crate::kit::form::frameless_input(ink4, ink, accent));
     if enabled {
         input = input.on_input(|s| lib(LibraryMessage::Picker(PickerMsg::PanelSearchChanged(s))));
     }
@@ -289,20 +278,11 @@ pub(super) fn filter_field<'a>(
             .spacing(SP.s + SP.xs)
             .align_y(Alignment::Center),
     )
-    .padding([0.0, SP.m])
+    .padding(crate::kit::inset::horizontal(SP.m))
     .height(CM.field)
     .center_y(CM.field)
     .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            width: 1.0,
-            color: edge,
-            radius: RADII.control.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    });
+    .style(crate::kit::surface::notice(fill, edge));
     container(field)
         .padding(Padding {
             top: SP.xs,
@@ -390,30 +370,10 @@ fn tool_button<'a>(
     let (fill, edge) = (r.field, ti(tokens.border));
     let hover = composite_over(overlay(tokens, Overlay::Hover), fill);
     let b = button(glyph(glyph_bytes, TOOL_GLYPH, shown))
-        .padding([0.0, SP.m])
+        .padding(crate::kit::inset::horizontal(SP.m))
         .height(TOOL_H)
         .on_press_maybe(on_press)
-        .style(move |_: &Theme, status: button::Status| {
-            let style = button::Style {
-                background: Some(Background::Color(match status {
-                    button::Status::Hovered | button::Status::Pressed => hover,
-                    _ => fill,
-                })),
-                text_color: ink,
-                border: Border {
-                    width: 1.0,
-                    color: edge,
-                    radius: RADII.small.into(),
-                    ..Border::default()
-                },
-                ..button::Style::default()
-            };
-            if status == button::Status::Disabled {
-                dimmed_button(style)
-            } else {
-                style
-            }
-        });
+        .style(crate::kit::library_faces::tool_face(fill, hover, ink, edge, RADII.small));
     hint_tooltip(b.boxed(), tip, tokens, Position::Bottom)
 }
 
@@ -429,18 +389,9 @@ fn delete_button<'a>(
     let b = button(container(glyph(TRASH, ICON_GLYPH, shown)).center(Length::Fill))
         .width(CM.row)
         .height(CM.row)
-        .padding(0)
+        .padding(Padding::ZERO)
         .on_press_maybe(on_press)
-        .style(move |_: &Theme, status: button::Status| button::Style {
-            background: matches!(status, button::Status::Hovered | button::Status::Pressed)
-                .then_some(Background::Color(hover)),
-            text_color: shown,
-            border: Border {
-                radius: RADII.small.into(),
-                ..Border::default()
-            },
-            ..button::Style::default()
-        });
+        .style(crate::kit::library_faces::hover_flat(hover, shown, RADII.small));
     hint_tooltip(b.boxed(), tip, tokens, Position::Bottom)
 }
 
@@ -545,6 +496,14 @@ pub(super) fn list_row<'a>(
             (line, super::row_style::THUMB_ROW_H)
         }
     };
+    let marked = match mark {
+        RowMark::Selected => Some(selection),
+        RowMark::Highlighted => Some(Color {
+            a: selection.a * HIGHLIGHT_ALPHA,
+            ..selection
+        }),
+        RowMark::None => None,
+    };
     button(line)
         .padding(Padding {
             top: 0.0,
@@ -555,25 +514,7 @@ pub(super) fn list_row<'a>(
         .height(height)
         .width(Length::Fill)
         .on_press(on_press)
-        .style(move |_: &Theme, status: button::Status| button::Style {
-            background: match mark {
-                RowMark::Selected => Some(Background::Color(selection)),
-                RowMark::Highlighted => Some(Background::Color(Color {
-                    a: selection.a * HIGHLIGHT_ALPHA,
-                    ..selection
-                })),
-                RowMark::None => {
-                    matches!(status, button::Status::Hovered | button::Status::Pressed)
-                        .then_some(Background::Color(hover))
-                }
-            },
-            text_color: ink,
-            border: Border {
-                radius: RADII.small.into(),
-                ..Border::default()
-            },
-            ..button::Style::default()
-        })
+        .style(crate::kit::library_faces::lit_row(marked, hover, ink, true))
         .boxed()
 }
 

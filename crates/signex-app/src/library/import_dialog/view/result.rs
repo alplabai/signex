@@ -6,7 +6,7 @@
 
 use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{Column, column, container, row};
-use iced::{Alignment, Border, Element, Length, Theme, Widget};
+use iced::{Alignment, Element, Length, Widget};
 use signex_i18n::{I18n, Localized, RenderTranslatable, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{segmented, text};
@@ -24,7 +24,7 @@ use crate::library::modal_chrome::{
 };
 use crate::library_import::report::Severity;
 use crate::library_import::{ExitKind, RunMode};
-use crate::styles::{DialogButtonKind, HAIRLINE, PillTone, Radii, dialog_button, ti};
+use crate::styles::{DialogButtonKind, PillTone, dialog_button, ti};
 
 /// How much of a commit id the History row shows.
 const COMMIT_CHARS: usize = 8;
@@ -383,19 +383,10 @@ fn severity_block<'a>(
             );
         }
     }
-    let line = ti(tokens.border);
     container(col)
         .padding(SP.m)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            border: Border {
-                width: HAIRLINE,
-                color: line,
-                radius: Radii::GRAPHITE.button.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::list_frame(tokens))
         .boxed()
 }
 

@@ -40,6 +40,7 @@ pub mod glyph_button;
 pub mod icon_button;
 pub mod inset;
 pub mod key_cap;
+pub mod library_faces;
 pub mod list_box;
 pub mod list_panel;
 pub mod metrics;
