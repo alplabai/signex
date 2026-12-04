@@ -197,3 +197,29 @@ fn a_rich_caption_and_its_long_subtitle_fit() {
         }
     }
 }
+
+/// The SVG width of `source`.
+fn svg_width(source: &str) -> f64 {
+    let svg = draw(source);
+    text_boxes(&svg, &Theme::light()).0
+}
+
+#[test]
+fn a_piece_wise_lane_widens_the_diagram_to_its_path() {
+    // Waves start at 40.5 (one name character); the path reaches 4 cycles.
+    let source = "{signal: [{name: 'a', wave: ['pw', {d: 'm 0 0 l 4 1'}]}]}";
+    assert!(svg_width(source) >= 40.5 + 4.0 * 40.0);
+    let short = "{signal: [{name: 'a', wave: ['pw', {d: 'm 0 0 l 1 1'}]}]}";
+    assert!(svg_width(short) < svg_width(source));
+}
+
+#[test]
+fn bars_gap_marks_and_paths_keep_every_text_inside() {
+    let source = "{signal: [
+        {name: 'a long lane name', wave: '01.0', over: '1.2.0', under: '3..'},
+        {name: 'b', wave: ['pw', {d: 'm 0 0 l 3 1 l 2 -1'}]},
+      ], gaps: '. ( 1 ) s', head: {text: 'Bars, gaps and paths', tick: 0},
+      foot: {text: 'every mark', tock: 1}}";
+    let theme = Theme::light();
+    assert_inside("bars, gaps and paths", &draw(source), &theme);
+}

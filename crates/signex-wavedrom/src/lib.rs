@@ -15,6 +15,8 @@ mod error;
 mod json5;
 mod layout;
 mod limits;
+mod path_data;
+mod path_extent;
 mod reg;
 mod render;
 mod resolve;
