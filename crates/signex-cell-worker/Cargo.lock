@@ -2195,6 +2195,7 @@ dependencies = [
  "sha2",
  "signex-expr",
  "signex-types",
+ "signex-wavedrom",
  "thiserror",
  "toml",
  "ttf-parser",
@@ -2221,6 +2222,10 @@ dependencies = [
  "tracing",
  "uuid",
 ]
+
+[[package]]
+name = "signex-wavedrom"
+version = "26.11.1"
 
 [[package]]
 name = "simd-adler32"

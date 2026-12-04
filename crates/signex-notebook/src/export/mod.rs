@@ -201,10 +201,13 @@ fn export_with_cells(
         return Err(ExportError::Stale(stale));
     }
     let title = main_title(sources);
-    // No computed time: the same notebook exports to the same file.
+    // No computed time: the same notebook exports to the same file. The
+    // timing blocks are drawn afresh; one whose source does not read
+    // prints its error line.
     let compile_options = CompileOptions {
         today: title.date,
         cells,
+        timings: None,
         computed_at: None,
     };
     let inputs = options.typst_inputs(&stale.stale_names());
