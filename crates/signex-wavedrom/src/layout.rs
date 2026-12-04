@@ -6,7 +6,9 @@
 //! foot rows do not scale.
 
 use crate::document::Document;
+use crate::render::text::{caption_extra, caption_width, width};
 use crate::skin::{BRICK_HEIGHT, BRICK_WIDTH};
+use crate::source::text::RichText;
 use crate::theme::Theme;
 
 /// Where everything goes, in SVG user units.
@@ -79,13 +81,13 @@ impl Layout {
     }
 }
 
-fn has_text(text: Option<&String>) -> bool {
-    text.is_some_and(|text| !text.is_empty())
-}
-
-/// The drawn width of a caption, 0 without one.
-fn caption_width(text: Option<&String>, theme: &Theme) -> f64 {
-    text.map_or(0.0, |text| theme.font.width(text, theme.font.size_px()))
+/// The caption text row's height: 46, plus a muted subtitle line.
+fn caption_height(text: Option<&RichText>, theme: &Theme) -> f64 {
+    if text.is_some_and(|text| !text.is_empty()) {
+        46.0 + caption_extra(text, theme)
+    } else {
+        0.0
+    }
 }
 
 /// Lays out `document` with `theme`'s font metrics.
@@ -107,7 +109,13 @@ pub(crate) fn layout(document: &Document, theme: &Theme) -> Layout {
         .source
         .lanes
         .iter()
-        .map(|lane| theme.font.width(lane.name.as_deref().unwrap_or(" "), size) + lane.indent)
+        .map(|lane| {
+            let name = lane.name.as_ref().map_or_else(
+                || theme.font.width(" ", size),
+                |name| width(name, size, theme),
+            );
+            name + lane.indent
+        })
         .fold(0.0, f64::max);
     let xg = ((names_right - name_x) / xs).ceil() * xs;
     let head = &document.source.head;
@@ -126,17 +134,9 @@ pub(crate) fn layout(document: &Document, theme: &Theme) -> Layout {
         xmax,
         xg,
         yh0: if head.has_ticks() { 20.0 } else { 0.0 },
-        yh1: if has_text(head.text.as_ref()) {
-            46.0
-        } else {
-            0.0
-        },
+        yh1: caption_height(head.text.as_ref(), theme),
         yf0: if foot.has_ticks() { 20.0 } else { 0.0 },
-        yf1: if has_text(foot.text.as_ref()) {
-            46.0
-        } else {
-            0.0
-        },
+        yf1: caption_height(foot.text.as_ref(), theme),
         head_x: 0.0,
         foot_x: 0.0,
         lanes,

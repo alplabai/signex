@@ -3,10 +3,11 @@
 
 //! Group brackets left of the lanes, with their names written upwards.
 
-use super::lanes::text;
+use super::text::text;
 use crate::document::Document;
 use crate::layout::Layout;
 use crate::skin::translate;
+use crate::source::text::RichText;
 use crate::svg::{Element, number};
 use crate::theme::Theme;
 
@@ -17,6 +18,7 @@ pub(super) fn groups(document: &Document, layout: &Layout, theme: &Theme) -> Opt
         return None;
     }
     let top = layout.top();
+    let size = theme.font.size_px();
     let mut element = Element::new("g");
     for group in groups {
         let first = group.first as f64;
@@ -42,9 +44,10 @@ pub(super) fn groups(document: &Document, layout: &Layout, theme: &Theme) -> Opt
             Element::new("g")
                 .attr("transform", translate(group.x - 10.0, y))
                 .child(
-                    Element::new("g")
-                        .attr("transform", "rotate(270)")
-                        .child(text(name, 0.0, 0.0, theme).attr("text-anchor", "middle")),
+                    Element::new("g").attr("transform", "rotate(270)").child(
+                        text(&RichText::unstyled(name), 0.0, 0.0, size, theme)
+                            .attr("text-anchor", "middle"),
+                    ),
                 ),
         );
     }

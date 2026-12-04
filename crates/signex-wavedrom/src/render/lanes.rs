@@ -4,6 +4,7 @@
 //! One group per lane: its name, its bricks and its data labels.
 
 use super::Ids;
+use super::text::text;
 use crate::document::Document;
 use crate::layout::Layout;
 use crate::skin::translate;
@@ -29,22 +30,16 @@ pub(super) fn lanes(
                 "transform",
                 translate(0.0, layout.y0 + index as f64 * layout.yo),
             );
-            if let Some(name) = lane.name.as_deref().filter(|name| !name.is_empty()) {
-                group.push(text(name, layout.name_x, layout.ym, theme).attr("text-anchor", "end"));
+            if let Some(name) = lane.name.as_ref().filter(|name| !name.is_empty()) {
+                let size = theme.font.size_px();
+                group.push(
+                    text(name, layout.name_x, layout.ym, size, theme).attr("text-anchor", "end"),
+                );
             }
             group.push(waves(bricks, layout, theme, ids));
             group
         })
         .collect()
-}
-
-pub(super) fn text(content: &str, x: f64, y: f64, theme: &Theme) -> Element {
-    Element::new("text")
-        .num("x", x)
-        .num("y", y)
-        .paint("fill", theme.foreground)
-        .attr("xml:space", "preserve")
-        .text(content)
 }
 
 /// The bricks, shifted by the phase remainder, and their data labels.
@@ -60,14 +55,21 @@ fn waves(lane: &LaneBricks, layout: &Layout, theme: &Theme, ids: &Ids) -> Elemen
     if lane.data.is_empty() {
         return group;
     }
+    let size = theme.font.size_px();
     for (marker, label) in data_markers(&lane.bricks).into_iter().zip(&lane.data) {
         // A run past the last shown brick (`hbounds`) is cut off anyway.
         if marker >= layout.xmax {
             continue;
         }
         group.push(
-            text(label, marker * layout.xs + layout.xlabel, layout.ym, theme)
-                .attr("text-anchor", "middle"),
+            text(
+                label,
+                marker * layout.xs + layout.xlabel,
+                layout.ym,
+                size,
+                theme,
+            )
+            .attr("text-anchor", "middle"),
         );
     }
     group

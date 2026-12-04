@@ -11,6 +11,8 @@ mod groups;
 mod label;
 mod lanes;
 mod marks;
+pub(crate) mod text;
+mod threshold;
 
 use std::collections::BTreeSet;
 
@@ -117,7 +119,11 @@ pub(crate) fn render_document(
     theme: &Theme,
     options: &RenderOptions,
 ) -> Rendered {
-    let layout = layout(document, theme);
+    if let Some(reg) = &document.reg {
+        return crate::reg::render(reg, theme, document.warnings.clone());
+    }
+    let mut layout = layout(document, theme);
+    layout.width += threshold::extra_width(document, &layout, theme);
     let ids = Ids::new(&options.id_prefix);
     let gap_uses = gaps::gaps(document, &layout, &ids);
     let defs = defs(document, theme, &ids, gap_uses.is_some());
@@ -133,6 +139,9 @@ pub(crate) fn render_document(
     waves.push(marks::marks(document, &layout, theme));
     for lane in lanes::lanes(document, &layout, theme, &ids) {
         waves.push(lane);
+    }
+    if let Some(levels) = threshold::thresholds(document, &layout, theme) {
+        waves.push(levels);
     }
     if let Some(arcs) = arcs::arcs(document, &layout, theme, &ids) {
         waves.push(arcs);

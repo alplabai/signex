@@ -1,0 +1,9 @@
+// Every stock string markup tag; an unknown tag stays as text.
+{signal: [
+  {name: "<o>over</o>", wave: "0.1.0."},
+  {name: "<ins>under</ins>", wave: "1.0.1."},
+  {name: "<s>struck</s>", wave: "0.1.0."},
+  {name: "x<sub>sub</sub>x<sup>sup</sup>", wave: "1.0.1."},
+  {name: "<b>bold</b><i>it</i><tt>mono</tt>", wave: "0.1.0."},
+  {name: "a<x>b", wave: "1.0.1."},
+]}

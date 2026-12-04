@@ -1,0 +1,12 @@
+{
+  "signal": [
+    {"name": "TCK", "wave": "p..........."},
+    {"name": "TMS", "wave": "01.0....1.0..", "phase": 0.5},
+    {"name": "TDI", "wave": "x....====x...", "data": ["IR0", "IR1", "IR2", "IR3"], "phase": 0.5},
+    {"name": "TDO", "wave": "z....====z...", "data": ["1", "0", "b2", "b3"], "phase": 0.5},
+    {"name": "state", "wave": "====3...===.", "data": ["Idle", "Sel-DR", "Sel-IR", "Cap-IR", "Shift-IR", "Exit1-IR", "Upd-IR", "Idle"]}
+  ],
+  "config": {"hscale": 2},
+  "head": {"text": "JTAG TAP: load a 4-bit instruction register"},
+  "foot": {"text": "TMS and TDI are sampled on the rising TCK edge; TDO changes on the falling edge, LSB first"}
+}

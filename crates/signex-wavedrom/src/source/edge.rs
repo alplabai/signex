@@ -9,11 +9,12 @@ use crate::error::{Error, ErrorKind, Limit, ValueType, Warning, WarningKind};
 use crate::json5::{Node, Value};
 use crate::limits::MAX_EDGES;
 
-/// One edge. The threshold levels are checked here; drawing them comes
-/// with the threshold lines.
+/// One edge, with its threshold levels (percent, already range-checked).
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Edge {
     pub text: Spanned<String>,
+    pub threshold_high: Option<f64>,
+    pub threshold_low: Option<f64>,
 }
 
 /// Reads the `edge` array.
@@ -40,6 +41,8 @@ fn edge(node: &Node, warnings: &mut Vec<Warning>) -> Result<Edge, Error> {
                 value: text.clone(),
                 span: node.span,
             },
+            threshold_high: None,
+            threshold_low: None,
         }),
         Value::Object(_) => edge_object(node, warnings),
         _ => Err(wrong_type("edge", ValueType::StringOrObject, node.span)),
@@ -56,31 +59,28 @@ fn edge_object(node: &Node, warnings: &mut Vec<Warning>) -> Result<Edge, Error> 
             })
         })
         .ok_or_else(|| wrong_type("edge", ValueType::String, node.span))?;
-    let mut has_threshold = false;
+    let mut edge = Edge {
+        text,
+        threshold_high: None,
+        threshold_low: None,
+    };
     for member in node.members() {
         match member.key.as_str() {
             "edge" => {}
-            key @ ("thresholdHigh" | "thresholdLow") => {
-                percent(&member.node, key)?;
-                has_threshold = true;
-            }
+            key @ "thresholdHigh" => edge.threshold_high = Some(percent(&member.node, key)?),
+            key @ "thresholdLow" => edge.threshold_low = Some(percent(&member.node, key)?),
             other => warnings.push(Warning {
                 kind: WarningKind::UnknownKey(other.to_string()),
                 span: member.key_span,
             }),
         }
     }
-    if has_threshold {
-        warnings.push(Warning {
-            kind: WarningKind::UnsupportedFeature("threshold levels".to_string()),
-            span: node.span,
-        });
-    }
-    Ok(Edge { text })
+    Ok(edge)
 }
 
-/// A level from 0 to 100 percent; anything else is an error, never clamped.
-fn percent(node: &Node, key: &str) -> Result<Spanned<f64>, Error> {
+/// A level from 0 to 100 percent; anything else (NaN included) is an
+/// error, never clamped.
+fn percent(node: &Node, key: &str) -> Result<f64, Error> {
     let value = node
         .as_f64()
         .ok_or_else(|| wrong_type(key, ValueType::Number, node.span))?;
@@ -94,10 +94,7 @@ fn percent(node: &Node, key: &str) -> Result<Spanned<f64>, Error> {
             node.span,
         ));
     }
-    Ok(Spanned {
-        value,
-        span: node.span,
-    })
+    Ok(value)
 }
 
 #[cfg(test)]
@@ -117,6 +114,40 @@ mod tests {
         let edges = edges.unwrap_or_default();
         assert_eq!(edges.len(), 2);
         assert_eq!(edges[1].text.value, "vout:1~>vout:3 t_r");
+        assert_eq!(edges[1].threshold_high, Some(90.0));
+        assert_eq!(edges[1].threshold_low, Some(10.0));
+        assert_eq!(edges[0].threshold_high, None);
+    }
+
+    #[test]
+    fn valid_thresholds_raise_no_warning() {
+        let mut warnings = Vec::new();
+        let node = crate::json5::parse(
+            "[{edge: 'a~>b', thresholdHigh: 0, thresholdLow: 100}]",
+            &mut warnings,
+        );
+        let edges = node.and_then(|node| edges(&node, &mut warnings));
+        assert!(edges.is_ok());
+        assert!(warnings.is_empty(), "{warnings:?}");
+    }
+
+    #[test]
+    fn a_nan_or_infinite_threshold_is_out_of_range() {
+        for value in ["NaN", "Infinity", "-Infinity", "100.001"] {
+            let result = read(&format!("[{{edge: 'a~>b', thresholdHigh: {value}}}]"));
+            assert!(
+                matches!(result, Err(ErrorKind::OutOfRange { ref key, .. }) if key == "thresholdHigh"),
+                "{value}: {result:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_threshold_that_is_not_a_number_is_wrong_type() {
+        assert!(matches!(
+            read("[{edge: 'a~>b', thresholdLow: '10'}]"),
+            Err(ErrorKind::WrongType { .. })
+        ));
     }
 
     #[test]

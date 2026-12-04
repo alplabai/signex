@@ -1,0 +1,19 @@
+{
+  "signal": [
+    {"name": "A", "wave": "0.1.....0......", "node": "..a.....e"},
+    {"name": "B", "wave": "0...1.....0....", "node": "....b.....f"},
+    {"name": "C", "wave": "0.....1.....0..", "node": "......c.....g"},
+    {"name": "D", "wave": "0.......1....0.", "node": "........d....h"}
+  ],
+  "edge": [
+    "a~>b t1",
+    "b-~>c t2",
+    "c~->d t3",
+    "a<~>e high",
+    "e~f",
+    "f-~g",
+    "g~-h",
+    "d<-~>h t4"
+  ],
+  "head": {"text": "Spline arrows between nodes"}
+}

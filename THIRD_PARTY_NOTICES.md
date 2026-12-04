@@ -114,11 +114,14 @@ SOFTWARE.
   header. The default skin's brick shapes are carried over as data, and
   WaveDrom's own test inputs are test fixtures
   (`crates/signex-wavedrom/testdata/upstream/`). Register diagrams port
-  bit-field's renderer into the same crate (listed here ahead of them).
+  bit-field's renderer into the same crate (`src/reg/`, `src/source/reg/`);
+  the register test inputs of both projects are fixtures
+  (`crates/signex-wavedrom/testdata/reg/upstream_*.json5`).
 - Sources:
   - WaveDrom, <https://github.com/wavedrom/wavedrom>, commit
     `bba370ba8d5618bc6c47da7250b3720af837ae60`.
-  - bit-field, <https://github.com/wavedrom/bitfield>, commit `8f5fd3ef86`.
+  - bit-field, <https://github.com/wavedrom/bitfield>, commit
+    `8f5fd3ef8611841014ab34161f778a0b51047f05`.
 - Licence: MIT.
   - WaveDrom: Copyright (c) 2011-2026 Aliaksei Chapyzhenka
   - bit-field: Copyright (c) 2015-2026 Aliaksei Chapyzhenka

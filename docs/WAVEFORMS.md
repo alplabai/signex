@@ -36,11 +36,44 @@ Drawn now:
 - `config`: `hscale`, `vscale` (Signex), `hbounds`, `marks`,
   `arcFontSize`. `skin` is ignored with a warning: colours come from the
   theme.
+- `reg` (bit-field register diagrams, ported from bit-field): fields with `bits`, `name`, `attr` (rows; numbers drawn in binary), `type` (2..7 take `Theme::reg_fills`), `rotate`; `config` `hspace`, `vspace`, `lanes`, `bits`, `fontsize`, `fontweight`, `compact`, `hflip`, `vflip`, `sparse`, `uneven`, `trim`, `offset`, `legend`, `margin`, `label`. Out-of-range values are errors; caps: 1024 bits, 256 lanes, 64 attribute rows per field, 65 536 drawn labels, 4 MiB of drawn label text (a name or row counts once per lane it is drawn in), 256 legend entries. `rect`, `fontfamily` and `skin` are ignored with a warning.
 
-Read but not drawn yet (a warning says so): rich text (JsonML `tspan`
-arrays are drawn as their plain text), threshold levels, `over`/`under`,
-`gaps`, piece-wise waves. `reg` and `assign` diagrams are an
-`UnsupportedDiagram` error until they are drawn.
+- Rich text in lane names, data labels, `head`/`foot` text and edge labels
+  (see below).
+
+Read but not drawn yet (a warning says so): rich text in tick labels (drawn
+as its plain text), `over`/`under`, `gaps`, piece-wise waves. `assign`
+diagrams are an `UnsupportedDiagram` error.
+
+## Rich text
+
+Lane names, data labels, `head`/`foot` text and edge labels take rich text in
+the stock WaveDrom forms:
+
+- **String markup:** `<b> <i> <o> <ins> <s> <sub> <sup> <tt>` and their
+  closing tags (`"t<sub>su</sub>"`, `"<o>CS</o>"`). A closing tag clears its
+  property, whichever tag set it. Any other `<` is text.
+- **JsonML:** `["tspan", {attributes}, children…]`, nested. Strings inside an
+  array are text, not markup.
+
+Attributes are an allowlist, each with fixed values: `class` (`h1`..`h6`,
+`error`, `warning`, `info`, `success`, `muted`), `fill` (`#rgb` or
+`#rrggbb`), `font-weight` (`bold`, `normal`), `font-style` (`italic`,
+`normal`), `text-decoration` (`overline`, `underline`, `line-through`,
+`none`), `baseline-shift` (`sub`, `super`, `baseline`), `font-family`
+(`monospace`). Anything else (`style`, `href`, `on…` handlers, other values)
+is left out with a `DroppedAttribute` warning, an unknown class with
+`UnknownTextClass`, and any element other than `tspan` (with its text) with
+`UnsupportedMarkup`. No value from the source is written as an attribute:
+classes resolve through the theme into `fill`, `font-size` and
+`font-weight`. On one element a class wins over `fill` / `font-weight`, as a
+class rule does in SVG. Rich text nests at most 8 arrays deep
+(`RichTextTooDeep`).
+
+A `head` or `foot` text ending in `muted` runs draws them on a line of their
+own under the title (the subtitle), in the head and the foot alike; the row
+grows by that line. `LaneInfo::name` and Signal:Cell edges use a name's plain
+text. Group names and tick labels stay plain text.
 
 ## Signex additions
 
@@ -58,20 +91,66 @@ arrays are drawn as their plain text), threshold levels, `over`/`under`,
   hand-written letter reuses it. When the edges need more letters than are
   free, the diagram is a `TooManyNodes` error.
 - **Edge objects.** An edge may be `{"edge": "vout:1~>vout:3 t_r",
-  "thresholdHigh": 90, "thresholdLow": 10}`. A level outside 0..100 is an
-  error. When drawn, the levels sit on the low (0 %) and high (100 %) rails of
-  the lanes the edge names. Plain string edges still work, and stock tools
-  ignore the extra keys.
+  "thresholdHigh": 90, "thresholdLow": 10}`. A level outside 0..100 (or
+  `NaN`) is an `OutOfRange` error at the value, never clamped. Each level is
+  a dashed line across the waves of every lane the edge names (a
+  Signal:Cell end or a node letter's lane; a lane named by both ends gets
+  one line), placed between the lane's rails: 0 % on the low rail, 100 % on
+  the high rail, so `vscale` moves it with the bricks. `thresholdHigh` uses
+  `Theme::threshold_high` with dashes 6,3 and the label `TH↑n%`;
+  `thresholdLow` uses `Theme::threshold_low`, dashes 3,4, `TH↓n%`. Equal
+  lines (same lane, level and direction, from any edges) are drawn once.
+  Labels, at the edge-label size, stay level with their line and start
+  right of the waves and of every node letter and edge label. A label
+  closer than 1.2 label sizes to one already placed goes into the next
+  column to the right (each column as wide as its widest label, 4 apart),
+  so labels never overlap; the diagram widens to fit. An edge that is not
+  drawn (an end names no node) draws no
+  levels. Plain string edges still work, and stock tools ignore the extra
+  keys.
 - **`config.vscale`** (0.25..4) scales lane pitch and brick height; text stays
   upright and its size does not change.
 
 Behaviour that differs from WaveDrom on purpose: a string `tick` is not
 concatenated with the `hbounds` offset; `every` with a label list counts from
 0; a wave ending in `<` or `>` draws nothing more; a `null` lane is a spacer.
+In register diagrams: labels (names, attribute rows, lane labels) are plain
+text, so markup in a string is drawn literally and a JsonML array is drawn
+as its text with a warning; a text attribute row is shortened with `…` to
+its field's width in the lane; a number is drawn one binary digit in each
+bit's own cell (also with `vflip`, and only the cells in that lane); legend
+items keep source order (JavaScript puts integer-like keys first), are
+spaced by their measured width and wrap onto more rows; and the drawing
+widens (and, for text left of it, shifts right) so every text is inside it.
 A `head` or `foot` text wider than the waves is never clipped: it stays
 centred over the waves while it fits, else it starts 4 units inside the left
-edge, and the SVG widens so it ends 4 units inside the right edge. A data
+edge, and the SVG widens so it ends 4 units inside the right edge; a rich
+caption is placed by its widest line, title or muted subtitle. A data
 label whose run starts past the last brick `hbounds` shows is not drawn.
+
+## Timing templates
+
+`signex_wavedrom::templates()` lists the timing templates: ready-made
+sources the notebook's Block menu (Timing diagram) and the sheet's Place
+menu both offer, so the two menus stay one list. Each `Template` has an `id`
+(the file stem under `crates/signex-wavedrom/templates/`), a `group` (the
+submenu, in menu order), an English `title` and the WaveJSON `source`.
+Inserting one adds a new diagram with a copy of the source; it never
+replaces an existing one.
+
+| Group | Templates |
+|---|---|
+| Basic | SPI transaction (mode 0), I2C start/stop, UART byte (8N1), handshake (four-phase request/acknowledge) |
+| Bus protocols | AXI4 read, AXI4 write, CAN frame, I2S audio, SDIO CMD |
+| Memory | DDR read, DDR4 write |
+| Debug and test | JTAG TAP, PWM output |
+| Annotations | arrows (spline connectors), sharp lines, grouped signals, head/foot ticks, threshold levels |
+
+The sources use plain JSON syntax. Sixteen of them are stock WaveJSON. Two
+use this crate's extensions and do not draw the same in stock tools:
+`handshake` (extended edge syntax: its Signal:Cell edges draw nothing
+there) and `threshold_levels` (edge objects with `thresholdHigh` /
+`thresholdLow`, where stock tools expect every edge to be a string).
 
 ## Errors and limits
 
@@ -113,6 +192,10 @@ units) and source span, for hit testing and net cross-probing;
   WaveDrom test input (`testdata/upstream/`). Regenerate with
   `UPDATE_GOLDEN=1 cargo test -p signex-wavedrom --test golden` and review
   the diff.
+- `tests/templates.rs`: every timing template reads without warnings (other than
+  for a feature it shows that is not drawn yet) and
+  has a light and a dark golden (`tests/golden/templates/`); the table and
+  the files agree.
 - `tests/errors.rs`: error kinds and positions.
 - `tests/robustness.rs`: thousands of seeded mutations of every fixture never
   panic and give a well-formed SVG or an error inside the source.

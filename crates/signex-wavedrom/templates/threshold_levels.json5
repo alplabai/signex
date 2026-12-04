@@ -1,0 +1,12 @@
+{
+  "signal": [
+    {"name": "CLK", "wave": "p........."},
+    {"name": "OUT_A", "wave": "0.1...0..."},
+    {"name": "OUT_B", "wave": "0..1..0..."}
+  ],
+  "edge": [
+    {"edge": "OUT_A:2 <-> OUT_A:6 t_pw", "thresholdHigh": 90, "thresholdLow": 10},
+    {"edge": "OUT_B:3 <-> OUT_B:6 t_pw", "thresholdHigh": 90, "thresholdLow": 10}
+  ],
+  "head": {"text": "Pulse widths with 10 % and 90 % threshold levels"}
+}

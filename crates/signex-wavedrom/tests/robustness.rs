@@ -56,11 +56,16 @@ fn mutate(text: &str, rng: &mut Rng) -> String {
 
 fn fixtures() -> Vec<String> {
     let mut sources = Vec::new();
-    for suite in ["features", "upstream"] {
+    for suite in ["features", "upstream", "reg"] {
         for (name, _) in common::inputs(suite) {
             sources.push(common::read_input(suite, &name));
         }
     }
+    sources.extend(
+        signex_wavedrom::templates()
+            .iter()
+            .map(|t| t.source.to_string()),
+    );
     sources
 }
 

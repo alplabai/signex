@@ -1,0 +1,5 @@
+// `offset` shifts every bit number: this register is bits 32..47.
+{reg: [
+  {name: 'addr_hi', bits: 12},
+  {name: 'asid', bits: 4, type: 6},
+], config: {offset: 32}}
