@@ -10,13 +10,20 @@ use crate::reference::Reference;
 
 /// The version policy of `.snxnbk` (`docs/FORMAT_VERSIONS.md`). A file with
 /// no header, or a header with no `format` key, reads as `snxnbk/1`; a
-/// newer minor opens read-only.
+/// newer minor opens read-only. A file is written with the lowest token
+/// its content needs ([`crate::NotebookFile::written_token`]).
 pub const NOTEBOOK_FORMAT: FormatVersion = FormatVersion {
-    current: "snxnbk/1",
-    readable: &["snxnbk/1"],
+    current: NOTEBOOK_FORMAT_TIMING,
+    readable: &[NOTEBOOK_FORMAT_V1, NOTEBOOK_FORMAT_TIMING],
     newer_minor: NewerMinor::ReadOnly,
-    missing: MissingToken::ReadAs("snxnbk/1"),
+    missing: MissingToken::ReadAs(NOTEBOOK_FORMAT_V1),
 };
+
+/// The token of a file that holds no timing block.
+pub const NOTEBOOK_FORMAT_V1: &str = "snxnbk/1";
+/// The token of a file that holds a `#wavedrom` timing block (#3522): a
+/// build that reads only `snxnbk/1` opens it read-only.
+pub const NOTEBOOK_FORMAT_TIMING: &str = "snxnbk/1.1";
 
 /// The header key that carries the format token.
 const FORMAT_KEY: &str = "format";
@@ -73,9 +80,9 @@ impl Header {
         self.references.is_empty() && self.extra.is_empty()
     }
 
-    /// The lowest token the header's content needs. Every `.snxnbk` this
-    /// build writes is `snxnbk/1`; a later field that an older build would
-    /// misread takes the next minor here.
+    /// The newest token this build writes, [`NOTEBOOK_FORMAT`]'s current.
+    /// No header key needs a minor of its own; the body decides which
+    /// token a file gets ([`crate::NotebookFile::written_token`]).
     pub fn written_token(&self) -> &'static str {
         NOTEBOOK_FORMAT.current
     }
@@ -146,11 +153,17 @@ impl Header {
         ))
     }
 
-    /// The header as TOML, without the fences: the token, the unknown keys
-    /// (sorted), then one `[[references]]` table per reference. Same header,
-    /// same bytes.
+    /// The header as TOML, without the fences, for a file whose body holds
+    /// no timing block: [`Self::to_toml_as`] `snxnbk/1`.
     pub fn to_toml(&self) -> String {
-        let mut out = format!("{FORMAT_KEY} = {}\n", toml_string(self.written_token()));
+        self.to_toml_as(NOTEBOOK_FORMAT_V1)
+    }
+
+    /// The header as TOML, without the fences: the format `token`, the
+    /// unknown keys (sorted), then one `[[references]]` table per
+    /// reference. Same header and token, same bytes.
+    pub fn to_toml_as(&self, token: &str) -> String {
+        let mut out = format!("{FORMAT_KEY} = {}\n", toml_string(token));
         write_keys(&mut out, &self.extra);
         for stored in &self.references {
             out.push_str("\n[[references]]\n");

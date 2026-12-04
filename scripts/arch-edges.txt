@@ -72,6 +72,7 @@ signex-library-server -> signex-library
 signex-net -> signex-types
 signex-notebook -> signex-expr  # a Calculation's compute: expression (#3219)
 signex-notebook -> signex-types
+signex-notebook -> signex-wavedrom  # timing blocks drawn in the notebook (#3522)
 signex-output -> pcb-geom
 signex-output -> signex-bom
 signex-output -> signex-net  # a pair's Tag names its half from its net (#3397)
