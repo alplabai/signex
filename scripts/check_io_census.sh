@@ -33,7 +33,9 @@
 #     port). An added line is a move, not an edit, only when it pairs 1:1
 #     (same text, only indentation and trailing whitespace ignored) with a
 #     removed line that held a hit in <ref> (this census run on <ref>'s tree,
-#     with <ref>'s facts in IO_CENSUS_BASE_FACTS); a line moved and changed
+#     with <ref>'s facts in IO_CENSUS_BASE_FACTS if given; without them the
+#     base counts direct IO only, the helper cap is <ref>'s baseline line
+#     and a helper line pairs by text alone); a line moved and changed
 #     is an edit. A hit covers its call's every line except the inner lines
 #     of closure and async-block bodies (a thread call: its start line only).
 #     When a crate's totals fall, the fns this change edited there are
@@ -96,6 +98,8 @@
 #                                                      # found (the cap) and `W\t<watched row>` (as --hits-all)
 #        scripts/check_io_census.sh --io-names         # the IO function names the lint reports calls of
 #        scripts/check_io_census.sh --tree-key         # the key the lint facts must carry
+#        scripts/check_io_census.sh --crate-keys       # a key per crates/ folder and @global (collect_facts.sh --reuse)
+# IO_CENSUS_REQUIRED_RUNS: the runs --no-growth needs (default: all four).
 # --hits, --io-names and --tree-key need no facts.
 # The census has a type-resolved half: scripts/check_domain_io.sh runs clippy's
 # bans over the DOMAIN crates and fails on any banned call the census does not
@@ -122,6 +126,7 @@ while (( $# )); do
     --base-run) mode=base-run ;;
     --io-names) mode=io-names ;;
     --tree-key) mode=tree-key ;;
+    --crate-keys) mode=crate-keys ;;
     --report)
       mode=report
       if [[ -n "${2:-}" && "$2" != --* ]]; then report_file="$2"; shift; fi
@@ -193,6 +198,25 @@ tree_key() {
 }
 if [[ "$mode" == tree-key ]]; then
   tree_key
+  verdict=ok
+  exit 0
+fi
+# --crate-keys: `<folder>\t<key>` per crates/ folder (its src/**/*.rs,
+# Cargo.toml and Cargo.lock), and `@global\t<key>` over everything else the
+# facts depend on: FACT_INPUTS, vendor/, the census's rules and this script.
+# collect_facts.sh --reuse relints the crates whose key moved (and their
+# dependents) and keeps the rest only while @global is unchanged.
+if [[ "$mode" == crate-keys ]]; then
+  inputs=()
+  for p in "${FACT_INPUTS[@]}" vendor scripts/io-census scripts/check_io_census.sh; do [[ -e "$p" ]] && inputs+=("$p"); done
+  list="$({ find crates \( -path 'crates/*/src/*' -name '*.rs' -o -path 'crates/*/Cargo.toml' -o -path 'crates/*/Cargo.lock' \) -type f
+    if (( ${#inputs[@]} )); then find "${inputs[@]}" -name target -prune -o -type f -print; fi; } | sort)"
+  rows="$(paste <(printf '%s\n' "$list") <(printf '%s\n' "$list" | tr '\n' '\0' | xargs -0 git hash-object -- | tr -d '\r'))"
+  for d in crates/*/; do
+    d="${d%/}"
+    printf '%s\t%s\n' "${d#crates/}" "$(awk -F'\t' -v p="$d/" 'index($1, p) == 1' <<<"$rows" | git hash-object --stdin | tr -d '\r')"
+  done
+  printf '@global\t%s\n' "$(awk -F'\t' 'index($1, "crates/") != 1' <<<"$rows" | git hash-object --stdin | tr -d '\r')"
   verdict=ok
   exit 0
 fi
@@ -668,8 +692,13 @@ fi
 # The calls, resolved by type: the facts of the io_call_sites lint
 # (tools/dylint/signex_arch), collected per OS by
 # scripts/io-census/collect_facts.sh and merged. Never matched by name: no
-# facts, or facts of another tree, stop the census.
+# facts, or facts of another tree, stop the census. The one exception is the
+# --no-growth base run when no base facts are given (IO_CENSUS_DIRECT_ONLY):
+# it counts the base's direct IO only, and the caller knows it.
 FACTS="${IO_CENSUS_FACTS:-}"
+if [[ -n "${IO_CENSUS_BASE_RUN:-}" && "${IO_CENSUS_DIRECT_ONLY:-}" == 1 ]]; then
+  facts=""
+else
 [[ -n "$FACTS" ]] || stop "no lint facts. Collect them with \`bash scripts/io-census/collect_facts.sh -o <file>\` and pass IO_CENSUS_FACTS=<file> (docs/architecture/io-census.md, \"The type-resolved callers\"); the census does not fall back to matching calls by name."
 [[ -f "$FACTS" ]] || stop "IO_CENSUS_FACTS=$FACTS is not a file."
 facts="$(jq -rn '
@@ -702,17 +731,25 @@ case "$fresh" in
 esac
 # Each OS compiles its own cfg(target_os) code, and the cell worker is a
 # workspace of its own: the facts are complete only with every run.
+# --generate always needs every run; --no-growth needs the runs in
+# IO_CENSUS_REQUIRED_RUNS (default: every run). PR CI requires the Linux
+# runs only; macOS and Windows are checked by the scheduled run
+# (docs/architecture/io-census.md, "CI").
+ALL_RUNS="linux/workspace macos/workspace windows/workspace linux/cell-worker"
+REQUIRED_RUNS="${IO_CENSUS_REQUIRED_RUNS:-$ALL_RUNS}"
 covered="${fresh#OK}"
-missing_runs=""
-for run in linux/workspace macos/workspace windows/workspace linux/cell-worker; do
-  [[ " $covered " == *" $run "* ]] || missing_runs="$missing_runs $run"
-done
+missing_of() { local run out=""; for run in $1; do [[ " $covered " == *" $run "* ]] || out="$out $run"; done; printf '%s' "$out"; }
+missing_runs="$(missing_of "$ALL_RUNS")"
+missing_required="$(missing_of "$REQUIRED_RUNS")"
 if [[ -n "$missing_runs" ]]; then
   # A missing run would lower totals or hide edited lines, so the modes that
-  # write or compare against the base need every run.
+  # write or compare against the base need their runs.
   [[ "$mode" == generate ]] && stop "--generate needs the lint facts of every run, missing:$missing_runs (calls in code only those runs compile would lower the totals); merge the CI runs' facts (docs/architecture/io-census.md)."
-  [[ -n "$growth_ref" || "$mode" == base-run ]] && stop "--no-growth needs the lint facts of every run (head and base), missing:$missing_runs; merge the CI runs' facts (docs/architecture/io-census.md)."
+  if [[ -n "$missing_required" ]] && [[ -n "$growth_ref" || "$mode" == base-run ]]; then
+    stop "--no-growth needs the lint facts of the runs in IO_CENSUS_REQUIRED_RUNS ($REQUIRED_RUNS), missing:$missing_required; merge the CI runs' facts (docs/architecture/io-census.md)."
+  fi
   echo "IO census: notice — the lint facts lack these runs:$missing_runs; helper calls in code only they compile are not counted here." >&2
+fi
 fi
 # Each call whose callee, or the impl it lands on, is an IO function (a
 # `dyn` or generic call of a trait method: when an impl of it is one, or
@@ -906,8 +943,14 @@ section grown "more helper calls than $BASELINE lists: $HELPER_ADVICE (crate, ki
 section shrunk "less IO than listed; lower the total with \`bash scripts/check_io_census.sh --generate\`, in this change or a later one (crate, kind):"
 section stale "no IO left for these totals; delete them with \`bash scripts/check_io_census.sh --generate\`, in this change or a later one (crate, kind):"
 
-# The base tree's own lint facts (its calls resolve differently from this tree's).
+# The base tree's own lint facts (its calls resolve differently from this
+# tree's). Optional: without them the base run counts the base's direct IO
+# only (no lint run on the base); then the helper cap is the base's baseline
+# line, and an added helper line is a move when it pairs with a removed line
+# of the same text (docs/architecture/io-census.md, "Rules").
 base_facts="${IO_CENSUS_BASE_FACTS:-}"
+direct_only=""
+[[ -z "$base_facts" ]] && direct_only=1
 # unpack_base: <ref>'s crates and scripts in $base_tree, once (the trap removes it).
 unpack_base() {
   [[ -n "$base_tree" ]] && return 0
@@ -923,7 +966,7 @@ unpack_base() {
 # Its stdout goes to $base_out; on failure it and stderr are printed.
 base_run() {
   unpack_base
-  if ! base_out="$(IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 IO_CENSUS_FACTS="$base_facts" bash "$HERE/check_io_census.sh" "$@" 2>"$base_tree/.census-stderr")"; then
+  if ! base_out="$(IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 IO_CENSUS_FACTS="$base_facts" IO_CENSUS_DIRECT_ONLY="$direct_only" bash "$HERE/check_io_census.sh" "$@" 2>"$base_tree/.census-stderr")"; then
     awk 'NF { print "    " $0 }' - "$base_tree/.census-stderr" <<<"$base_out"
     return 1
   fi
@@ -958,13 +1001,20 @@ if [[ -n "$growth_ref" ]]; then
     # and the total this census finds on <ref>'s tree (with these rules), so
     # a later change cannot spend the slack on new IO or helper calls.
     # One base run serves the cap and the edit rule below.
-    [[ -n "$base_facts" ]] || stop "--no-growth needs IO_CENSUS_BASE_FACTS, the lint facts of $growth_ref's tree (scripts/io-census/collect_facts.sh run on it)."
+    if [[ -n "$direct_only" ]]; then
+      echo "IO census: notice — no lint facts for $growth_ref (IO_CENSUS_BASE_FACTS): its helper calls are not counted, so the helper cap is its baseline line and an added helper line pairs with any removed line of the same text."
+    fi
     base_run --base-run || stop "--no-growth: the census could not run on $growth_ref's tree (its output is above)."
     base_totals="$(awk '$1 == "T" { print $2, $3, $4 }' <<<"$base_out")"
     base_hits="$(awk 'substr($0, 1, 2) == "W\t" { print substr($0, 3) }' <<<"$base_out")"
-    cap="$(awk '
+    cap="$(awk -v helper_unknown="$direct_only" '
       FNR == NR { if (NF == 3) b[$1 " " $2] = $3; next }
-      NF == 3 { k = $1 " " $2; print k, ((k in b) ? (b[k] < $3 ? b[k] : $3) : 0); seen[k] = 1 }
+      NF == 3 {
+        k = $1 " " $2
+        if (helper_unknown && $2 == "helper") print k, $3
+        else print k, ((k in b) ? (b[k] < $3 ? b[k] : $3) : 0)
+        seen[k] = 1
+      }
       END { for (k in b) if (!(k in seen)) print k, 0 }' <(printf '%s\n' "$base_totals") <(printf '%s\n' "$was"))"
     spent="$(diff_counts "$cap" "$found" | awk '$1 == "new" || $1 == "grown" { print ($3 == "helper" ? "H" : "D") "    " $2, $3, "(" $4 " on " ref ", " $5 " now)" }' ref="$growth_ref")"
     if grep -q '^D' <<<"$spent"; then
@@ -984,13 +1034,13 @@ $(diff_counts "$cap" "$found")" | sort -u)"
     if [[ -n "$grown_keys" ]]; then
       unpack_base
       # Only a missing list is an error here.
-      IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 IO_CENSUS_FACTS="$base_facts" bash "$HERE/check_io_census.sh" --report "$base_tree/.census-report" \
+      IO_CENSUS_ROOT="$base_tree" IO_CENSUS_BASE_RUN=1 IO_CENSUS_FACTS="$base_facts" IO_CENSUS_DIRECT_ONLY="$direct_only" bash "$HERE/check_io_census.sh" --report "$base_tree/.census-report" \
         >"$base_tree/.census-stderr" 2>&1 || true
       if [[ ! -f "$base_tree/.census-report" ]]; then
         echo "IO census: the census could not list $growth_ref's functions, so the growth above is not named per function:"
         awk 'NF { print "    " $0 }' "$base_tree/.census-stderr"
       else
-        rose="$(awk '
+        rose="$(awk -v helper_unknown="$direct_only" '
           FNR == 1 { part++ }
           part == 1 { if (NF == 2) want[$1 " " $2] = 1; next }
           part == 2 { if (NF == 4) was[$1 " " $2 " " $3] += $4; next }
@@ -998,7 +1048,7 @@ $(diff_counts "$cap" "$found")" | sort -u)"
           END {
             for (r in now) {
               split(r, p, " ")
-              if (!((p[1] " " p[3]) in want)) continue
+              if (!((p[1] " " p[3]) in want) || (helper_unknown && p[3] == "helper")) continue
               b = (r in was) ? was[r] : 0
               if (now[r] > b) print "    " p[1], p[2], p[3], "(" b " in the base, " now[r] " now)"
             }
@@ -1114,7 +1164,7 @@ $report" | sort -u)"
       # change), with a removed line the rule watched in the base. The base's
       # watched lines come from the base run above (`--base-run`).
       watched="$(watched_rows)"
-      edited="$(awk -F'\t' -v OFS='\t' '
+      edited="$(awk -F'\t' -v OFS='\t' -v helper_unknown="$direct_only" '
         function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
         # text <first field>: the line text, tabs inside it kept.
         function text(first,   i, t) { t = $first; for (i = first + 1; i <= NF; i++) t = t "\t" $i; return t }
@@ -1122,11 +1172,14 @@ $report" | sort -u)"
         # Watched lines now and in the base: `<file> <line> <kind> <name>`.
         part == 1 { if (NF && !(($1 "\t" $2) in nowc)) nowc[$1 "\t" $2] = $3; next }
         part == 2 { if (NF) was[$1 "\t" $2] = 1; next }
-        $1 == "R" { if (($2 "\t" $3) in was) free[trim(text(7))]++; next }
+        # Without base facts a removed helper line is unknown: an added helper
+        # line pairs with any removed line of the same text.
+        $1 == "R" { t = trim(text(7)); if (($2 "\t" $3) in was) free[t]++; else anyfree[t]++; next }
         $1 == "A" && (($2 "\t" $3) in nowc) { na++; af[na] = $2; al[na] = $3; ak[na] = nowc[$2 "\t" $3]; at[na] = trim(text(5)) }
         END {
           for (i = 1; i <= na; i++) {
             if (free[at[i]] > 0) { free[at[i]]--; continue }
+            if (helper_unknown && ak[i] == "helper" && anyfree[at[i]] > 0) { anyfree[at[i]]--; continue }
             print "    " af[i] ":" al[i] "  " ak[i]
           }
         }' <(printf '\n%s\n' "$watched") <(printf '\n%s\n' "$base_hits") <(printf '%s\n' "$changed") | sort -u)"

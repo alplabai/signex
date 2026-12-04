@@ -94,8 +94,12 @@ gate() {
     git -C "$t" archive "$ref" -- "${paths[@]}" | tar -x -C "$t/.census-base-tree"
     facts_of "$t/.census-base-tree" "$t/.census-base-calls" "$t/.census-base-facts.jsonl"
   fi
+  # NO_BASE_FACTS=1: the base has no lint facts (as in PR CI, which lints
+  # the head only).
+  local base_facts="$t/.census-base-facts.jsonl"
+  [[ -n "${NO_BASE_FACTS:-}" ]] && base_facts=""
   (cd "$t" && IO_CENSUS_ROOT="$t" IO_CENSUS_FACTS="$t/.census-facts.jsonl" \
-    IO_CENSUS_BASE_FACTS="$t/.census-base-facts.jsonl" bash "$GATE" "$@")
+    IO_CENSUS_BASE_FACTS="$base_facts" bash "$GATE" "$@")
 }
 
 # expect <name> <exit> <tree> [gate args...]
@@ -405,7 +409,7 @@ run_with_facts facts_partial_generate 2 "$t" "$TMP/facts_partial.jsonl" '--gener
 git -C "$t" init -q
 git -C "$t" -c user.name=t -c user.email=t@t add -A
 git -C "$t" -c user.name=t -c user.email=t@t commit -qm base
-run_with_facts facts_partial_no_growth 2 "$t" "$TMP/facts_partial.jsonl" '--no-growth needs the lint facts of every run' --no-growth HEAD
+run_with_facts facts_partial_no_growth 2 "$t" "$TMP/facts_partial.jsonl" '--no-growth needs the lint facts of the runs in IO_CENSUS_REQUIRED_RUNS' --no-growth HEAD
 # The tree key covers the manifests and the lint config too: facts of a tree
 # with another Cargo.toml are stale.
 facts_of "$t" /dev/null "$TMP/facts_manifest.jsonl"
@@ -1223,6 +1227,111 @@ fn heading() { let f = &load; f(1); }'
 calls "$t" ""
 expect call_left_notice 0 "$t" --no-growth HEAD
 said call_left_notice 'src/lib.rs::heading'
+
+# ---- --no-growth without base facts (PR CI lints the head only): the base
+# run counts direct IO, the helper cap is the base's baseline line, and an
+# added helper line pairs with a removed line of the same text. Each case the
+# base facts covered, again without them:
+# an edited helper call line fails,
+t="$(shared_tree no_base_facts_helper_line_edited_fails)"
+put "$t" "$LIB" "${SHARED/resolve(1)/resolve(2)}"
+NO_BASE_FACTS=1 expect no_base_facts_helper_line_edited_fails 1 "$t" --no-growth HEAD
+said no_base_facts_helper_line_edited_fails 'src/lib.rs:3  helper'
+said no_base_facts_helper_line_edited_fails 'no lint facts for HEAD'
+# a helper line moved unchanged passes,
+t="$(tree no_base_facts_helper_line_moved_passes)"
+put "$t" "$LIB" 'pub fn resolve(p: u32) { std::fs::read("a"); }
+fn heading() {
+    resolve(1);
+}'
+calls "$t" "$LIB 3 3 5 $LIB 1 resolve"
+commit_base "$t"
+put "$t" "$LIB" 'pub fn resolve(p: u32) { std::fs::read("a"); }
+fn heading() {
+}
+fn new_caller() {
+    resolve(1);
+}'
+calls "$t" "$LIB 5 5 5 $LIB 1 resolve"
+NO_BASE_FACTS=1 expect no_base_facts_helper_line_moved_passes 0 "$t" --no-growth HEAD
+# a new helper call fails (growth and an added IO line),
+t="$(shared_tree no_base_facts_new_helper_call_fails)"
+put "$t" "$LIB" "$SHARED
+fn footer() { resolve(3); }"
+calls "$t" "$LIB 3 3 16 $LIB 2 resolve
+$LIB 4 4 15 $LIB 2 resolve"
+NO_BASE_FACTS=1 expect no_base_facts_new_helper_call_fails 1 "$t" --no-growth HEAD
+said no_base_facts_new_helper_call_fails 'demo helper (listed 1, found 2)'
+# a line turned into IO without being edited (its callee gained IO) fails on
+# the total,
+t="$(tree no_base_facts_line_turned_into_io_fails)"
+put "$t" "$LIB" 'pub fn load() {}
+fn user() { load(); }'
+commit_base "$t"
+put "$t" "$LIB" 'pub fn load() { std::fs::read("a"); }
+fn user() { load(); }'
+calls "$t" "$LIB 2 2 13 $LIB 1 load"
+NO_BASE_FACTS=1 expect no_base_facts_line_turned_into_io_fails 1 "$t" --no-growth HEAD
+said no_base_facts_line_turned_into_io_fails 'demo helper'
+# and a deleted IO call passes (a total that falls is a notice).
+t="$(tree no_base_facts_deleted_call_passes)"
+put "$t" "$LIB" 'pub fn load() { std::fs::read("a"); }
+fn user() { load(); }'
+calls "$t" "$LIB 2 2 13 $LIB 1 load"
+commit_base "$t"
+put "$t" "$LIB" 'pub fn load() { std::fs::read("a"); }
+fn user() {}'
+calls "$t" ""
+NO_BASE_FACTS=1 expect no_base_facts_deleted_call_passes 0 "$t" --no-growth HEAD
+# The one case that needs the base's facts (io-census.md, "Rules"): a call
+# line that stays as it is but resolves to an IO function after another line
+# changed (here a `use`), inside slack a shrink left in the helper total. No
+# added line holds it, and without base facts the cap is the baseline line,
+# so it passes; with base facts the cap is the base's count and it fails.
+t="$(tree resolution_change_into_slack)"
+put "$t" "$LIB" 'mod theme { pub fn resolve(x: u32) -> u32 { x } }
+mod confine { pub fn resolve(x: u32) { std::fs::read("a"); } }
+use theme::resolve;
+fn a() { confine::resolve(1); }
+fn b() { confine::resolve(2); }
+fn w() { resolve(0); }'
+calls "$t" "$LIB 4 4 10 $LIB 2 resolve
+$LIB 5 5 10 $LIB 2 resolve
+$LIB 6 6 10 $LIB 1 resolve"
+commit_base "$t"
+put "$t" "$LIB" 'mod theme { pub fn resolve(x: u32) -> u32 { x } }
+mod confine { pub fn resolve(x: u32) { std::fs::read("a"); } }
+use theme::resolve;
+fn a() { confine::resolve(1); }
+fn w() { resolve(0); }'
+calls "$t" "$LIB 4 4 10 $LIB 2 resolve
+$LIB 5 5 10 $LIB 1 resolve"
+git -C "$t" -c user.name=t -c user.email=t@t commit -qam 'PR1: drop a caller, baseline kept'
+cp "$t/.census-calls" "$t/.census-base-calls"
+put "$t" "$LIB" 'mod theme { pub fn resolve(x: u32) -> u32 { x } }
+mod confine { pub fn resolve(x: u32) { std::fs::read("a"); } }
+use confine::resolve;
+fn a() { confine::resolve(1); }
+fn w() { resolve(0); }'
+calls "$t" "$LIB 4 4 10 $LIB 2 resolve
+$LIB 5 5 10 $LIB 2 resolve"
+expect resolution_change_into_slack_with_base_facts_fails 1 "$t" --no-growth HEAD
+said resolution_change_into_slack_with_base_facts_fails 'demo helper (1 on HEAD, 2 now)'
+NO_BASE_FACTS=1 expect resolution_change_into_slack_without_base_facts_is_a_known_limit 0 "$t" --no-growth HEAD
+# Linux-only facts pass --no-growth when IO_CENSUS_REQUIRED_RUNS names the
+# Linux runs (PR CI), and fail without it.
+t="$(repo required_runs_linux_only)"
+facts_of "$t" /dev/null "$TMP/required_runs.jsonl"
+grep -vE '"os":"(macos|windows)"' "$TMP/required_runs.jsonl" > "$TMP/required_runs_linux.jsonl"
+status=0
+(cd "$t" && IO_CENSUS_ROOT="$t" IO_CENSUS_FACTS="$TMP/required_runs_linux.jsonl" \
+  IO_CENSUS_REQUIRED_RUNS="linux/workspace linux/cell-worker" bash "$GATE" --no-growth HEAD) > "$TMP/required_runs.out" 2>&1 || status=$?
+if [[ $status -ne 0 ]]; then
+  echo "FAIL  required_runs_linux_only — expected exit 0, gate exit $status"; sed 's/^/      /' "$TMP/required_runs.out"; failures=$((failures + 1))
+else
+  echo "ok    required_runs_linux_only"
+fi
+run_with_facts required_runs_default_all 2 "$t" "$TMP/required_runs_linux.jsonl" 'missing: macos/workspace windows/workspace' --no-growth HEAD
 
 # ---- launch hits in test code are keyed by their test fn
 case_one launch_test_fn_keys 1 "$APP/app/menu.rs" '#[cfg(test)]
