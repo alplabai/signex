@@ -4,14 +4,15 @@
 
 use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{Column, Space, container, row};
-use iced::{Alignment, Background, Border, Color, Element, Font, Length, Padding, Theme, Widget};
+use iced::{Alignment, Color, Element, Font, Length, Padding, Widget};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_library::repo_diff::{DiffLine, DiffLineKind, FileDiff, FileDiffBody, MAX_DIFF_LINES};
 use signex_widgets::history_graph::small_button;
-use signex_widgets::theme_ext::{HAIRLINE, Spacing};
+use signex_widgets::theme_ext::Spacing;
 use signex_widgets::{HistoryGraphStyle, text};
 
 use super::model::{HistoryCommitMsg, HistoryDiff, HistoryPanelMsg};
+use crate::kit::{frame, inset, surface};
 use crate::panels::{PanelContext, PanelMsg};
 use crate::styles::ti;
 use crate::styles::tokens::resolve;
@@ -138,15 +139,8 @@ fn diff_line<'a>(
     let radius = s.radii.small;
     container(body)
         .width(Length::Fill)
-        .padding(Padding::from([0.0, s.em(LINE_PAD_EM)]))
-        .style(move |_: &Theme| container::Style {
-            background: fill.map(Background::Color),
-            border: Border {
-                radius: radius.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .padding(inset::horizontal(s.em(LINE_PAD_EM)))
+        .style(surface::rounded_fill(fill, radius))
         .boxed()
 }
 
@@ -220,17 +214,7 @@ pub(super) fn view<'a>(
     let block = container(col)
         .width(Length::Fill)
         .padding(Padding::from([s.em(PAD_EM.0), s.em(PAD_EM.1)]))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(s.sunken)),
-            text_color: Some(s.ink),
-            border: Border {
-                color: s.border,
-                width: HAIRLINE,
-                radius: s.radii.button.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(frame::framed_ink(s.sunken, s.ink, s.border, s.radii.button));
     container(block)
         .width(Length::Fill)
         .padding(Padding {
