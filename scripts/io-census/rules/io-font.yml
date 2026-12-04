@@ -1,0 +1,19 @@
+id: io-font
+language: rust
+severity: info
+message: a system font scan or font file load
+rule:
+  all:
+    - kind: call_expression
+    - any:
+        - has:
+            field: function
+            kind: scoped_identifier
+            regex: '^(fontdb::)?Database::new$|^(iced::)?font::load$|^(cosmic_text::)?FontSystem::new'
+        - has:
+            field: function
+            kind: field_expression
+            has:
+              field: field
+              regex: '^(load_system_fonts|load_font_file|load_fonts_dir)$'
+    - not: { matches: in-test }

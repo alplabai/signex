@@ -237,12 +237,28 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
-      # DOMAIN crates do no IO and read no clock or randomness (#2431, #2326
-      # S3): clippy with scripts/domain-clippy/clippy.toml over their
-      # production code; the sites not moved yet are in
-      # scripts/domain-io-allowlist.txt, which may only shrink. Hard gate.
-      - name: Domain IO gate
-        if: runner.os == 'Linux'
+      # The IO census (#3478, ADR-0006 "One IO path") on every OS, as the ADR
+      # decides. ast-grep reads the source text whatever the cfg, so each OS
+      # sees the same hits; the baseline-growth and edited-line checks need
+      # the base commit and run in `lint`. Hard gate.
+      - name: Install ast-grep
+        id: install-ast-grep
+        if: ${{ !cancelled() }}
+        uses: taiki-e/install-action@v2
+        with:
+          tool: ast-grep@0.51.1
+
+      - name: IO census
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        shell: bash
+        run: bash scripts/check_io_census.sh
+
+      # The type-resolved half of the IO census (#2431, #3478): clippy with
+      # scripts/domain-clippy/clippy.toml over the DOMAIN crates' production
+      # code fails on any banned call the census does not count (a renamed or
+      # glob import), so both halves hold one baseline. Hard gate.
+      - name: IO census, clippy half (DOMAIN crates)
+        if: ${{ runner.os == 'Linux' && !cancelled() && steps.install-ast-grep.outcome == 'success' }}
         run: bash scripts/check_domain_io.sh
 
       # vendor/iced_aw is excluded from the workspace, so the step above never
@@ -751,17 +767,6 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash scripts/test_check_discarded_tasks.sh
 
-      # Only the native adapter (crates/signex-app/src/io_ports/native.rs) may
-      # open a file dialog, a browser or a launcher; a headless run answers
-      # dialogs from arguments and refuses launches (#1931). Hard gate.
-      - name: Native-side-effect gate
-        if: ${{ !cancelled() }}
-        run: bash scripts/check_io_ports.sh
-
-      - name: Native-side-effect gate controls
-        if: ${{ !cancelled() }}
-        run: bash scripts/test_check_io_ports.sh
-
       # The engine takes new object ids from the caller (#2429, ADR-0006);
       # Uuid::now_v7 / new_v4 in signex-engine production code only at the
       # sites in scripts/engine-ids-allowlist.txt, which may only shrink. Hard gate.
@@ -772,12 +777,6 @@ jobs:
       - name: Engine id gate controls
         if: ${{ !cancelled() }}
         run: bash scripts/test_check_engine_ids.sh
-
-      # The Domain IO gate itself needs a build and runs in `check` (Linux);
-      # its ratchet rules are checked here on canned clippy output.
-      - name: Domain IO gate controls
-        if: ${{ !cancelled() }}
-        run: bash scripts/test_check_domain_io.sh
 
       # Structural lint rules (sgconfig.yml, ast-grep/rules): shapes a text
       # grep cannot see, e.g. a discarded Task wrapped over several lines.
@@ -848,6 +847,51 @@ jobs:
       - name: Core closure guard controls
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
         run: bash scripts/test_check_core_closure.sh
+
+      # The IO census (#3478, ADR-0006 "One IO path"): production IO outside
+      # the shell-own paths only at the lines of scripts/io-census-baseline.txt.
+      # Here also against the base: a baseline line the base lacks or a higher
+      # count fails, and so does an edit to a baselined IO line. It replaces
+      # the native-side-effect gate; its clippy half (check_domain_io.sh) runs
+      # in `check`, and `check` runs it on every OS. Rules and blind spots
+      # live in the script. Hard gate.
+      - name: IO census
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # Same base as the core closure guard above.
+          base=HEAD^1
+          if [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
+            base="$BEFORE"
+          fi
+          bash scripts/check_io_census.sh --no-growth "$base"
+
+      # Smoke run of the --no-growth path on the real tree: a scratch worktree
+      # of HEAD with one comment line appended, so the base run (git archive,
+      # --base-run) and the edit rule always run here, also when the base has
+      # no census yet. Drop this step once the census is on trunk: the step
+      # above then always takes the base path.
+      - name: IO census, --no-growth smoke run
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        shell: bash
+        run: |
+          smoke="$(mktemp -d)/tree"
+          git worktree add -q --detach "$smoke" HEAD
+          trap 'git worktree remove --force "$smoke"' EXIT
+          printf '\n// IO census smoke run\n' >> "$smoke/crates/signex-types/src/lib.rs"
+          IO_CENSUS_ROOT="$smoke" bash scripts/check_io_census.sh --no-growth HEAD
+
+      - name: IO census controls
+        if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' }}
+        run: bash scripts/test_check_io_census.sh
+
+      # The clippy half needs a build and runs in `check` (Linux); its rules
+      # are checked here on canned clippy output.
+      - name: IO census, clippy half controls
+        if: ${{ !cancelled() }}
+        run: bash scripts/test_check_domain_io.sh
 
       # App-authored English with no catalog id (#2326 M2, #2644): calls of
       # `CommandOutcome::disabled` and `Translatable::legacy_english` may only

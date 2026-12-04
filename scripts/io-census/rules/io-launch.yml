@@ -1,0 +1,80 @@
+# Native side effects (#1931): an OS file dialog (rfd), a browser
+# (webbrowser) or a launcher process. Only
+# crates/signex-app/src/io_ports/native.rs may do this; everything else goes
+# through the picker and opener ports. Unlike the other rules this one counts
+# test code and shell-own modules too (scripts/check_io_census.sh), as the
+# native-side-effect gate it replaces did.
+id: io-launch
+language: rust
+severity: info
+message: an OS file dialog, a browser or a launcher outside the io_ports adapter
+rule:
+  any:
+    # A path into the crates: a call, a type, a `use`.
+    - all:
+        - any:
+            - kind: scoped_identifier
+            - kind: scoped_type_identifier
+            - kind: scoped_use_list
+        - regex: '^(rfd|webbrowser)::'
+        - not:
+            inside:
+              any:
+                - kind: scoped_identifier
+                - kind: scoped_type_identifier
+                - kind: scoped_use_list
+              regex: '^(rfd|webbrowser)::'
+    # Dialog types imported by name.
+    - kind: call_expression
+      has:
+        field: function
+        kind: scoped_identifier
+        regex: '^(Async)?(FileDialog|MessageDialog)::new$'
+    # A launcher process.
+    - kind: call_expression
+      all:
+        - has:
+            field: function
+            regex: '^((std|tokio)::)?(process::)?Command::new$'
+        - has:
+            field: arguments
+            regex: '^\(\s*"(open|xdg-open|explorer)"'
+    # The same inside a macro's arguments (`vec![rfd::FileDialog::new()]`,
+    # `tokio::select! { .. }`), which ast-grep reads as tokens: the crate
+    # name before `::`, a dialog type's `new`, a launcher's `Command::new`.
+    - all:
+        - kind: identifier
+        - inside:
+            kind: token_tree
+            stopBy: end
+            inside:
+              kind: macro_invocation
+        - any:
+            - all:
+                - regex: '^(rfd|webbrowser)$'
+                - precedes:
+                    regex: '^::$'
+                - not:
+                    follows:
+                      regex: '^::$'
+            - all:
+                - regex: '^new$'
+                - follows:
+                    regex: '^::$'
+                    follows:
+                      kind: identifier
+                      regex: '^(Async)?(FileDialog|MessageDialog)$'
+                      # `rfd::FileDialog::new` is already counted at `rfd`.
+                      not:
+                        follows:
+                          regex: '^::$'
+            - all:
+                - regex: '^new$'
+                - follows:
+                    regex: '^::$'
+                    follows:
+                      kind: identifier
+                      regex: '^Command$'
+                - precedes:
+                    kind: token_tree
+                    regex: '^\(\s*"(open|xdg-open|explorer)"'

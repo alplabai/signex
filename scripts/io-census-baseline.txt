@@ -1,0 +1,60 @@
+# IO census baseline (scripts/check_io_census.sh, #3478, ADR-0006 "One IO path").
+# `<crate> <kind> <count>`: totals of production IO not yet behind a port.
+# Totals only shrink. Lower them with: bash scripts/check_io_census.sh --generate
+# Per-function detail: bash scripts/check_io_census.sh --report (not committed).
+# Reading it and moving a site: docs/architecture/io-census.md.
+signex-3d-model-importer clock 1
+signex-3d-model-importer file 21
+signex-3d-model-importer helper 13
+signex-app clock 138
+signex-app env 25
+signex-app file 683
+signex-app font 8
+signex-app helper 1922
+signex-app network 8
+signex-app os-ui 19
+signex-app process 3
+signex-app random 95
+signex-app tempfile 7
+signex-app thread 224
+signex-bake helper 4
+signex-cell-runtime clock 6
+signex-cell-runtime env 1
+signex-cell-runtime file 85
+signex-cell-runtime helper 42
+signex-cell-runtime process 1
+signex-cell-runtime thread 2
+signex-cell-worker clock 1
+signex-cell-worker env 1
+signex-cell-worker file 12
+signex-cell-worker helper 14
+signex-cell-worker python 1
+signex-cell-worker stdio 2
+signex-cli env 1
+signex-cli file 17
+signex-cli helper 31
+signex-cli random 1
+signex-cli stdio 3
+signex-cli tempfile 1
+signex-engine file 1
+signex-gfx font 1
+signex-library clock 37
+signex-library env 10
+signex-library file 207
+signex-library git 90
+signex-library helper 272
+signex-library network 31
+signex-library os-ui 1
+signex-library random 12
+signex-notebook helper 2
+signex-notebook thread 1
+signex-output file 3
+signex-output helper 1
+signex-renderer file 2
+signex-renderer helper 1
+signex-sketch helper 8
+signex-types file 36
+signex-types helper 22
+signex-types random 8
+signex-widgets clock 2
+signex-widgets helper 1

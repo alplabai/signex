@@ -1,0 +1,23 @@
+id: io-random
+language: rust
+severity: info
+message: randomness or a time-based or random id; ids come from the caller's IdSource
+rule:
+  all:
+    - any:
+        - kind: call_expression
+          has:
+            field: function
+            kind: scoped_identifier
+            regex: '^(uuid::)?Uuid::(new_v4|now_v7|now_v6|now_v1)$|^(rand|fastrand|getrandom)::'
+        # An id source passed as a value (`.unwrap_or_else(Uuid::now_v7)`).
+        - kind: scoped_identifier
+          regex: '^(uuid::)?Uuid::(new_v4|now_v7|now_v6|now_v1)$'
+          inside:
+            kind: arguments
+        # Inside a macro's arguments (`format!("{}", Uuid::now_v7())`).
+        - all:
+            - matches: in-macro
+            - regex: '^(new_v4|now_v7|now_v6|now_v1)$'
+            - follows: { regex: '^::$', follows: { kind: identifier, regex: '^Uuid$' } }
+    - not: { matches: in-test }

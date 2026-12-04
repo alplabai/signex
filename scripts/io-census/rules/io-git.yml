@@ -1,0 +1,12 @@
+id: io-git
+language: rust
+severity: info
+message: a git repository opened or changed through git2 or gix
+rule:
+  all:
+    - kind: call_expression
+    - has:
+        field: function
+        kind: scoped_identifier
+        regex: '^(git2|gix)::|^(git2::)?Repository::(open|init|discover|open_ext|clone|init_opts|open_bare)$|^(git2::)?(build::)?RepoBuilder::new$|^(git2::)?(Config::open_default|Remote::create_detached|Signature::now)$'
+    - not: { matches: in-test }

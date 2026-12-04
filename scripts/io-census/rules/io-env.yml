@@ -1,0 +1,23 @@
+id: io-env
+language: rust
+severity: info
+message: the process environment, working folder, launch arguments or a well-known user folder
+rule:
+  all:
+    - any:
+        - kind: call_expression
+          has:
+            field: function
+            kind: scoped_identifier
+            regex: '^(std::)?env::(var|var_os|vars|vars_os|current_dir|set_current_dir|home_dir|temp_dir|current_exe|args|args_os|set_var|remove_var)$|^dirs::|^(directories::)?(ProjectDirs|BaseDirs|UserDirs)::'
+        - kind: call_expression
+          has:
+            field: function
+            kind: identifier
+            regex: '^(home_dir|config_dir|data_dir|data_local_dir|cache_dir|current_dir|var|var_os)$'
+        # Inside a macro's arguments.
+        - all:
+            - matches: in-macro
+            - regex: '^(var|var_os|vars|current_dir|home_dir|temp_dir|current_exe|args|args_os)$'
+            - follows: { regex: '^::$', follows: { kind: identifier, regex: '^env$' } }
+    - not: { matches: in-test }
