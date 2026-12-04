@@ -18,7 +18,7 @@ mod edits;
 mod font_family;
 pub(crate) mod guarded;
 pub(crate) mod live_edit;
-mod net_parameters;
+pub(crate) mod net_parameters;
 #[cfg(test)]
 mod net_parameters_tests;
 mod ownership;

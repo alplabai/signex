@@ -307,6 +307,7 @@ impl PanelMsg {
             | Self::EditSymbolValueFontSizePt { .. }
             | Self::EditPowerPortStyle { .. }
             | Self::EditLabelText { .. }
+            | Self::LabelTextLeft { .. }
             | Self::EditLabelJustifyH { .. }
             | Self::EditLabelDirection { .. }
             | Self::EditLabelFontSizePt { .. }

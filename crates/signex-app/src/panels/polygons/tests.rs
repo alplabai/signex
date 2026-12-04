@@ -335,3 +335,69 @@ fn builds_on_both_themes_with_and_without_a_board() {
         let _ = panel_view(&ctx);
     }
 }
+
+/// How far `text` starts in from the left edge of the innermost scroller
+/// holding it.
+fn offset_in_pane(
+    scrolls: &[crate::layout_probe::LaidOutScroll],
+    text: &crate::layout_probe::LaidOutText,
+) -> f32 {
+    let pane = scrolls
+        .iter()
+        .filter(|s| s.bounds.contains(text.bounds.center()))
+        .min_by(|a, b| {
+            let area = |s: &&crate::layout_probe::LaidOutScroll| s.bounds.width * s.bounds.height;
+            area(a).total_cmp(&area(b))
+        })
+        .expect("a scroller holds the text");
+    text.bounds.x - pane.bounds.x
+}
+
+/// #3529: the page's panes pad their own content, so their scrollers keep
+/// only the bar's room and not a dock panel's side insets: the table pane's
+/// note starts at its own padding and the selected pour's name at the
+/// detail column's edge, in Light and Dark.
+#[test]
+fn the_page_panes_keep_their_own_insets() {
+    use crate::layout_probe::{lay_out_scrollables, lay_out_texts};
+    const TAB: iced::Size = iced::Size::new(1400.0, 900.0);
+    let (app, _boot) = crate::app::Signex::new();
+    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let mut ctx = app.document_view.panel_ctx.clone();
+        ctx.tokens = theme_tokens(id);
+        ctx.polygons = Some(facts());
+        ctx.pcb_panel.polygons.board = Some(board());
+        ctx.pcb_panel.polygons.current = Some(Uuid::from_u128(1));
+        let pour = facts().rows[0].name.clone();
+        let laid = lay_out_texts(view(&ctx), TAB);
+        let scrolls = lay_out_scrollables(view(&ctx), TAB);
+        // The detail column comes after the table in the tree.
+        let name = laid
+            .iter()
+            .rev()
+            .find(|t| t.text == pour)
+            .expect("the detail's name");
+        let at = offset_in_pane(&scrolls, name);
+        assert!(at.abs() < 0.5, "{id:?}: the name starts {at} px in");
+
+        apply(
+            &mut ctx.pcb_panel.polygons,
+            PolygonMsg::NameFilterTyped {
+                board: board(),
+                text: "no such pour".into(),
+            },
+        );
+        let none = t!(ctx.i18n, ids::POLYGON_MANAGER_NO_MATCH).into_string();
+        let laid = lay_out_texts(view(&ctx), TAB);
+        let scrolls = lay_out_scrollables(view(&ctx), TAB);
+        let note = laid
+            .iter()
+            .find(|t| t.text == none)
+            .expect("the no-match note");
+        let at = offset_in_pane(&scrolls, note);
+        assert!(
+            (at - SP.l).abs() < 0.5,
+            "{id:?}: the note starts {at} px in"
+        );
+    }
+}

@@ -744,21 +744,27 @@ fn the_shell_has_a_title_bar_a_body_and_a_footer_inside_the_card() {
 }
 
 /// In an OS window of its own there is no title bar (the window's carries
-/// the title), the note stays as one line above the body, and the footer
-/// is still there.
+/// the title), the note stays as one line above the body, cut with an
+/// ellipsis even for a sheet name wider than the card (#3529), and the
+/// footer is still there.
 #[test]
 fn a_windowed_card_has_no_title_bar_and_keeps_the_note_and_the_footer() {
     let i18n = I18n::en_us_ref();
     let tokens = theme_tokens(ThemeId::GraphiteLight);
-    let state = picked();
+    let state = compared_with(|change| {
+        change.step = ChangeStep::Pick;
+        change.session.sheet_name = "power supply channel ".repeat(20) + "sheet.snxsch";
+    });
     let card = view(state.picker.as_ref().unwrap(), &tokens, i18n, true, look()).unwrap();
     let laid = lay_out_texts(card, WINDOW);
     assert!(laid.iter().all(|t| t.text != "Change Component"));
-    assert!(
-        laid.iter()
-            .any(|t| t.text.contains(" · ") && t.bounds.y < 40.0),
-        "the note, above the body"
-    );
+    let note = laid
+        .iter()
+        .find(|t| t.text.contains(" · ") && t.bounds.y < 40.0)
+        .expect("the note, above the body")
+        .bounds;
+    let line = crate::styles::TypeScale::DEFAULT.caption * signex_widgets::theme_ext::LINE_HEIGHT;
+    assert!(note.height < 1.5 * line, "the note on one line: {note:?}");
     let next = crate::layout_probe::find(&laid, "Next").bounds;
     assert!(next.y + next.height <= WINDOW.height);
 }

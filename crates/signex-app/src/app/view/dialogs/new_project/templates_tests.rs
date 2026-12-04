@@ -133,6 +133,27 @@ fn the_preview_names_the_picked_card_and_where_it_comes_from() {
     }
 }
 
+/// #3529: the template preview pane's scroller adds only the bar's room, so
+/// its content starts at the pane's own padding, in Light and Dark.
+#[test]
+fn the_template_preview_starts_at_its_own_padding() {
+    use super::{PREVIEW_W, SP};
+    let state = TemplatePicker::new(TemplateFor::Project);
+    for id in THEMES {
+        let tokens = theme_tokens(id);
+        let i18n = signex_i18n::I18n::en_us_ref();
+        let laid = lay_out_texts(
+            preview(&state, i18n, &tokens),
+            iced::Size::new(PREVIEW_W, 900.0),
+        );
+        let left = laid
+            .iter()
+            .map(|t| t.bounds.x)
+            .fold(f32::INFINITY, f32::min);
+        assert!((left - SP.xl).abs() < 0.5, "{id:?}: {left}");
+    }
+}
+
 /// New Schematic from template builds with its title and cards; the plain
 /// New Schematic keeps its own title.
 #[test]

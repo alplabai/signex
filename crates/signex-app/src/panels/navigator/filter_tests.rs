@@ -23,13 +23,14 @@ fn context(id: ThemeId) -> crate::panels::PanelContext {
 }
 
 /// The input starts after the field padding, the 14 px search icon and the
-/// gap, inside the panel's side inset; the field is 26 px high.
+/// gap; the field is 26 px high. The field itself starts at the pane's side
+/// inset, which the pane keeps (#3529), so laid out alone it starts at 0.
 #[test]
 fn the_filter_is_a_search_field_with_a_leading_icon() {
     for id in THEMES {
         let ctx = context(id);
         let inputs = lay_out_inputs(filter_field(&ctx), WINDOW);
-        let lead = SP.l + FIELD_PAD_X + SEARCH_ICON + FIELD_GAP;
+        let lead = FIELD_PAD_X + SEARCH_ICON + FIELD_GAP;
         assert!(inputs[0].bounds.x >= lead - 0.5, "{id:?} {:?}", inputs[0]);
         let size = root_size(filter_field(&ctx), WINDOW);
         assert!(
@@ -48,7 +49,7 @@ fn the_search_icon_is_drawn() {
         let want = [fill.r, fill.g, fill.b].map(|c| (c * 255.0).round() as i32);
         let pixels = draw_pixels(filter_field(&ctx), WINDOW);
         let width = WINDOW.width as usize;
-        let x0 = (SP.l + FIELD_PAD_X) as usize + 1;
+        let x0 = FIELD_PAD_X as usize + 1;
         let y0 = SP.m as usize + 6;
         let drawn = (y0..y0 + SEARCH_ICON as usize).any(|y| {
             (x0..x0 + SEARCH_ICON as usize).any(|x| {

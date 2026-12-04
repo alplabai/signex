@@ -62,7 +62,9 @@ pub(super) fn view<'a>(
             }
         }
     }
-    crate::panels::panel_scrollable(list.boxed()).boxed()
+    // The rows pad their own sides, so their hover fill runs the full
+    // width: the scroller keeps only the bar's room.
+    crate::kit::pane_scroll::pane_scroll_room(&ctx.tokens, list.boxed()).boxed()
 }
 
 /// The column heads of both modes.
