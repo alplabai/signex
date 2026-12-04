@@ -338,7 +338,7 @@ mod tests {
         let theme = Theme::Light;
         let open = overflow_button(A, B, true)(&theme, button::Status::Active);
         assert_eq!(open.background, Some(Background::Color(A)));
-        assert_eq!(open.border.left.color, B);
+        assert_eq!(open.border.left.color, Some(B));
         let shut = overflow_button(A, B, false)(&theme, button::Status::Active);
         assert_eq!(shut.background, None);
     }
