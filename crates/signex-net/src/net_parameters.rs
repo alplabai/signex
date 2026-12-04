@@ -84,6 +84,60 @@ pub fn net_param_members(netlist: &Netlist) -> Vec<NetParamMembers> {
         .collect()
 }
 
+/// The members of every named net of `sheet`, pins or not. A netlist keeps
+/// only nets a pin lands on, but a net can hold parameters from its label
+/// alone, so a rename or join must be followed on a net with no pin too.
+pub fn sheet_net_members(sheet: &SchematicSheet) -> Vec<NetParamMembers> {
+    use crate::build::{
+        best_net_name, collect_membership, collect_net_labels, collect_terminals,
+        merged_sheet_parent, power_name_carriers,
+    };
+    let compiled = crate::directives::compile_masked(sheet);
+    let sheet: &SchematicSheet = &compiled;
+    let mut parent = merged_sheet_parent(sheet);
+    let net_labels = collect_net_labels(sheet, &mut parent);
+    let mut power: std::collections::HashMap<_, Vec<String>> = std::collections::HashMap::new();
+    for (root, value, ..) in power_name_carriers(sheet, &mut parent) {
+        power.entry(root).or_default().push(value);
+    }
+    let membership = collect_membership(sheet, &mut parent);
+    let root_path = signex_types::schematic::InstancePath::root();
+    let terminals = collect_terminals(sheet, &root_path, &mut parent);
+    let mut roots: Vec<_> = membership
+        .keys()
+        .chain(terminals.keys())
+        .copied()
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    roots.sort_unstable();
+    roots
+        .into_iter()
+        .filter_map(|root| {
+            let labels = net_labels.get(&root).map(Vec::as_slice).unwrap_or(&[]);
+            let power_values: Vec<&str> = power
+                .get(&root)
+                .map(|v| v.iter().map(String::as_str).collect())
+                .unwrap_or_default();
+            let (_, name) = best_net_name(labels, &power_values)?;
+            let wires = membership.get(&root);
+            let items = wires
+                .into_iter()
+                .flat_map(|(wires, junctions)| wires.iter().chain(junctions))
+                .map(|id| Member::Element(*id))
+                .chain(
+                    terminals
+                        .get(&root)
+                        .into_iter()
+                        .flatten()
+                        .map(|t| Member::Pin(t.symbol, t.pin.clone())),
+                )
+                .collect();
+            Some(NetParamMembers { name, items })
+        })
+        .collect()
+}
+
 /// Where the parameters of a net that lost its name go. For each net of
 /// `before` named `N` for which `wanted(N)` holds and that no net of `after`
 /// is named any more, the net of `after` holding most of its members (at

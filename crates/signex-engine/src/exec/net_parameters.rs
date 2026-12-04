@@ -43,9 +43,7 @@ impl Engine {
         if own || self.document.net_parameters.is_empty() {
             return None;
         }
-        Some(signex_net::net_param_members(&signex_net::build_netlist(
-            &self.document,
-        )))
+        Some(signex_net::sheet_net_members(&self.document))
     }
 
     /// Move the parameters of a net the edit renamed or joined to the net
@@ -65,7 +63,7 @@ impl Engine {
         if !done.changed {
             return;
         }
-        let after = signex_net::net_param_members(&signex_net::build_netlist(&self.document));
+        let after = signex_net::sheet_net_members(&self.document);
         let moves = signex_net::carried_names(&before, &after, |name| {
             self.document.net_parameters.contains_key(name)
         });
