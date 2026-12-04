@@ -50,6 +50,7 @@ pub fn swatch(
             width,
             color: edge,
             radius: radius.into(),
+            ..Border::default()
         },
         ..container::Style::default()
     }

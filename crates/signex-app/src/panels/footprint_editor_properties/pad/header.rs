@@ -193,7 +193,7 @@ fn edit_in_sketch<'a>(pad_idx: usize, tokens: &ThemeTokens, i18n: &I18n) -> Elem
 /// the soft accent behind it while hovered or pressed.
 fn edit_in_sketch_style(
     tokens: &ThemeTokens,
-) -> impl Fn(&Theme, button::Status) -> button::Style + use<> {
+) -> impl Fn(&Theme, button::Status) -> button::Style + use<'_> {
     crate::kit::button::wash_link(tokens)
 }
 
