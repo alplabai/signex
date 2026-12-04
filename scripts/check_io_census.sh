@@ -171,12 +171,20 @@ if [[ -z "${IO_CENSUS_BASE_RUN:-}" ]]; then
 fi
 compgen -G "crates/*/src" >/dev/null || stop "no crates/*/src under $ROOT."
 
-# tree_key: one hash of every crates/*/src/**/*.rs path and content, the
-# tree the lint facts must come from. git hash-object applies the checkout's
-# line-ending filter, so a Windows checkout gets the same key as Linux.
+# The files the lint facts depend on besides the census's own: the
+# manifests and lockfiles (features, dependencies), the lint's config and
+# the lint. The --no-growth base run unpacks the same ones (unpack_base).
+FACT_INPUTS=(Cargo.toml Cargo.lock dylint.toml tools/dylint)
+# tree_key: one hash of the path and content of every crates/*/src/**/*.rs,
+# every crates/*/Cargo.toml and Cargo.lock, and FACT_INPUTS (build output
+# under tools/dylint left out): the tree the lint facts must come from. git
+# hash-object applies the checkout's line-ending filter, so a Windows
+# checkout gets the same key as Linux.
 tree_key() {
-  local list
-  list="$(find crates -path 'crates/*/src/*' -name '*.rs' -type f | sort)"
+  local list p inputs=()
+  for p in "${FACT_INPUTS[@]}"; do [[ -e "$p" ]] && inputs+=("$p"); done
+  list="$({ find crates \( -path 'crates/*/src/*' -name '*.rs' -o -path 'crates/*/Cargo.toml' -o -path 'crates/*/Cargo.lock' \) -type f
+    (( ${#inputs[@]} )) && find "${inputs[@]}" -name target -prune -o -type f -print; } | sort)"
   [[ -n "$list" ]] || { echo none; return 0; }
   # Paths as arguments: --stdin-paths reads them from the repository top,
   # not from a subfolder such as a base tree unpacked inside a checkout.
@@ -691,12 +699,16 @@ for run in linux/workspace macos/workspace windows/workspace linux/cell-worker; 
   [[ " $covered " == *" $run "* ]] || missing_runs="$missing_runs $run"
 done
 if [[ -n "$missing_runs" ]]; then
+  # A missing run would lower totals or hide edited lines, so the modes that
+  # write or compare against the base need every run.
   [[ "$mode" == generate ]] && stop "--generate needs the lint facts of every run, missing:$missing_runs (calls in code only those runs compile would lower the totals); merge the CI runs' facts (docs/architecture/io-census.md)."
+  [[ -n "$growth_ref" || "$mode" == base-run ]] && stop "--no-growth needs the lint facts of every run (head and base), missing:$missing_runs; merge the CI runs' facts (docs/architecture/io-census.md)."
   echo "IO census: notice — the lint facts lack these runs:$missing_runs; helper calls in code only they compile are not counted here." >&2
 fi
 # Each call whose callee, or the impl it lands on, is an IO function (a
-# `dyn` or generic call of a trait method: when an impl of it is one) is a
-# `helper` hit, unless it sits inside that IO function (recursion). Rows of
+# `dyn` or generic call of a trait method: when an impl of it is one, or
+# when the trait method's own default body is) is a `helper` hit, unless it
+# sits inside that IO function (recursion). Rows of
 # test files, shell-own paths and the adapter crates are left out by
 # in_scope, calls inside test items below. A helper hit does not make its
 # caller an IO function.
@@ -713,7 +725,8 @@ derived="$(awk -F'\t' -v OFS='\t' '
   part == 3 { if ($1 == "I" && !($2 in ioimpl)) { k = io_at($3, $4 + 0, $5); if (k) ioimpl[$2] = k } next }
   NF {
     for (i = 1; i <= nt[$1]; i++) if (ts[$1, i] <= $2 + 0 && $2 + 0 <= te[$1, i]) next
-    k = ($8 != "-") ? (($8 in ioimpl) ? ioimpl[$8] : 0) : io_at($6, $7 + 0, $5)
+    k = ($8 != "-" && ($8 in ioimpl)) ? ioimpl[$8] : 0
+    if (!k) k = io_at($6, $7 + 0, $5)
     if (!k || (iof[k] == $1 && ios[k] <= $2 + 0 && $2 + 0 <= ioe[k])) next
     # The lib and test builds, and a macro expanding its argument twice,
     # report one call more than once.
@@ -891,7 +904,7 @@ unpack_base() {
   [[ -n "$base_tree" ]] && return 0
   base_tree="$(mktemp -d)"
   local paths=(crates scripts) p
-  for p in dylint.toml; do
+  for p in "${FACT_INPUTS[@]}"; do
     git cat-file -e "$growth_ref:$p" 2>/dev/null && paths+=("$p")
   done
   git archive "$growth_ref" -- "${paths[@]}" | tar -x -C "$base_tree" \

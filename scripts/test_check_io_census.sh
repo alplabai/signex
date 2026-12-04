@@ -74,7 +74,7 @@ gate() {
     mkdir "$t/.census-base-tree"
     # The paths the census unpacks for its base run (unpack_base).
     local paths=(crates scripts) p
-    for p in dylint.toml; do git -C "$t" cat-file -e "$ref:$p" 2>/dev/null && paths+=("$p"); done
+    for p in Cargo.toml Cargo.lock dylint.toml tools/dylint; do git -C "$t" cat-file -e "$ref:$p" 2>/dev/null && paths+=("$p"); done
     git -C "$t" archive "$ref" -- "${paths[@]}" | tar -x -C "$t/.census-base-tree"
     facts_of "$t/.census-base-tree" "$t/.census-base-calls" "$t/.census-base-facts.jsonl"
   fi
@@ -320,7 +320,19 @@ printf '%s\n' 'demo file 1' 'demo helper 2' > "$t/scripts/io-census-baseline.txt
 expect trait_impl_and_dyn 0 "$t"
 reported trait_impl_and_dyn 'demo src/lib.rs::on_io helper 1'
 reported trait_impl_and_dyn 'demo src/lib.rs::on_dyn helper 1'
-# A call in test code, a shell-own path or a signex-io-* crate is no helper hit.
+# A `dyn` call of a trait method whose own default body does IO counts, also
+# with no impl that overrides it.
+t="$(tree trait_default_body_dyn)"
+put "$t" "$LIB" 'pub trait Store { fn save(&self) { std::fs::write("a", ""); } }
+pub struct S;
+impl Store for S {}
+fn on_dyn(x: &dyn Store) { x.save(); }'
+calls "$t" "$LIB 4 4 29 $LIB 1 save demo::Store::save"
+printf '%s\n' 'demo file 1' 'demo helper 1' > "$t/scripts/io-census-baseline.txt"
+expect trait_default_body_dyn 0 "$t"
+reported trait_default_body_dyn 'demo src/lib.rs::on_dyn helper 1'
+# A call in test code, a shell-own path or a declared adapter crate is no
+# helper hit.
 t="$(tree caller_out_of_scope)"
 put "$t" "$LIB" 'pub fn load() { std::fs::read("a"); }
 #[cfg(test)]
@@ -374,6 +386,19 @@ run_with_facts facts_without_names 2 "$t" "$TMP/facts_no_names.jsonl" 'collected
 grep -v '"os":"windows"' "$TMP/facts_names.jsonl" > "$TMP/facts_partial.jsonl"
 run_with_facts facts_partial_notice 0 "$t" "$TMP/facts_partial.jsonl" 'lack these runs: windows/workspace'
 run_with_facts facts_partial_generate 2 "$t" "$TMP/facts_partial.jsonl" '--generate needs the lint facts of every run' --generate
+git -C "$t" init -q
+git -C "$t" -c user.name=t -c user.email=t@t add -A
+git -C "$t" -c user.name=t -c user.email=t@t commit -qm base
+run_with_facts facts_partial_no_growth 2 "$t" "$TMP/facts_partial.jsonl" '--no-growth needs the lint facts of every run' --no-growth HEAD
+# The tree key covers the manifests and the lint config too: facts of a tree
+# with another Cargo.toml are stale.
+facts_of "$t" /dev/null "$TMP/facts_manifest.jsonl"
+put "$t" crates/demo/Cargo.toml '[features]
+extra = []'
+run_with_facts facts_stale_manifest 2 "$t" "$TMP/facts_manifest.jsonl" 'come from another tree'
+facts_of "$t" /dev/null "$TMP/facts_config.jsonl"
+printf '%s\n' '# another policy' >> "$t/dylint.toml"
+run_with_facts facts_stale_config 2 "$t" "$TMP/facts_config.jsonl" 'come from another tree'
 
 # ---- --hits fails when the census itself fails
 t="$(tree hits_with_bad_shell_own)"
