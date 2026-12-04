@@ -187,11 +187,33 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         operands: super::route_operands::BOARD_ROUTE,
         ..CommandMetadata::DEFAULT
     },
-    // #2389: walk around or push and shove. Changes no board. No default key.
+    // #2389, #3497: the conflict mode, in the routing page's order. Changes
+    // no board. Shift+W in both built-in profiles.
     CommandMetadata {
         id: "cycle_route_mode",
         category: "pcb",
         label: command_ids::CMD_CYCLE_ROUTE_MODE,
+        group: CommandGroup::Pcb,
+        enable: Enablement::RequiresDocument(DocumentKind::Pcb),
+        flags: CommandFlags::GUI_ONLY,
+        ..CommandMetadata::DEFAULT
+    },
+    // #3497: the routing page's Display clearance boundaries and Show
+    // length gauge switches. Change no board; saved per user. Shift+K and
+    // Shift+L in both built-in profiles.
+    CommandMetadata {
+        id: "toggle_route_clearance",
+        category: "pcb",
+        label: command_ids::CMD_TOGGLE_ROUTE_CLEARANCE,
+        group: CommandGroup::Pcb,
+        enable: Enablement::RequiresDocument(DocumentKind::Pcb),
+        flags: CommandFlags::GUI_ONLY,
+        ..CommandMetadata::DEFAULT
+    },
+    CommandMetadata {
+        id: "toggle_route_length_gauge",
+        category: "pcb",
+        label: command_ids::CMD_TOGGLE_ROUTE_LENGTH_GAUGE,
         group: CommandGroup::Pcb,
         enable: Enablement::RequiresDocument(DocumentKind::Pcb),
         flags: CommandFlags::GUI_ONLY,

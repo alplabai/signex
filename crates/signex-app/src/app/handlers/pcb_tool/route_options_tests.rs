@@ -79,7 +79,13 @@ fn the_options_follow_the_board_until_set_in_the_window_and_headless() {
         let (mut app, path) = app(dir.path());
         let got = answer(options(&mut app, &path, &[], headless));
         assert_eq!(got["conflict_mode"], "walkaround", "headless={headless}");
-        let modes = json!(["walkaround", "push_and_shove"]);
+        // #3497: the routing page's four modes, in its order.
+        let modes = json!([
+            "ignore_obstacles",
+            "walkaround",
+            "push_and_shove",
+            "stop_at_obstacle"
+        ]);
         assert_eq!(got["conflict_modes"], modes);
         let corners = json!(["90", "45_start", "45_end", "any_angle"]);
         assert_eq!(got["corner_modes"], corners);
@@ -175,6 +181,8 @@ fn a_bad_mode_or_size_changes_nothing() {
 fn a_route_being_drawn_is_named_and_takes_a_width_set_mid_route() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = app(dir.path());
+    // The route reaches net A's pad and is ended by Esc (#3497).
+    app.interaction_state.route_page.toggles.terminate_at_pad = false;
     run(&mut app, "place_board_route");
     click(&mut app, 0.0, 0.0);
     let got = answer(options(&mut app, &path, &[], false));

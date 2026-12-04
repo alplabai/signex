@@ -2056,12 +2056,48 @@ and the Placement Paused banner shows, as on a sheet. **Resume**, `Enter` or
 
 <!-- screenshot: Interactive Routing between two pads, the route preview on the cursor -->
 
+**The Interactive Routing page**
+
+While **Interactive Routing** or **Differential Pair Routing** is armed,
+**Properties** shows the Interactive Routing page instead of the Track form:
+
+- The header names the net (or the pair) and the active layer. If the net is
+  one half of a differential pair, a notice says so and **Route as pair**
+  switches to the diff-pair tool, starting from the route's start point. Legs
+  of the single route that have not landed are dropped.
+- **Preview** draws the track entering its via from the top, and the via from
+  the side on the board's own layer stack: the drilled span of the chosen
+  **Via Style** and a pad on every layer it spans. **Via Diameter**, **Via
+  Hole Size**, **Width** (and **Gap** for a pair) show the values the rules
+  give the net. Type a value and press `Enter` to use it for this route only;
+  it turns bold, and the arrow next to it puts the rule's value back. These
+  values are never saved. **Hide** folds the drawings away and the page
+  remembers it.
+- **Conflict Resolution** (`Shift+W` cycles it): **Ignore obstacles** routes
+  straight through other nets' copper and leaves it to the design rule check,
+  **Walk around** goes around it, **Push** pushes other nets' tracks aside,
+  and **Stop at first obstacle** stops the leg short of the first conflict.
+  Hug and push, Auto-route on this layer and Auto-route across layers are
+  listed greyed, with the reason: they come with the new router.
+- **Corner Style**: 90°, 45° (the default) or any angle. The arc styles are
+  shown but not available yet. `Space` flips the 45° bend.
+- **Behaviour**: **Automatically terminate routing** (on until you turn it
+  off) ends the route when a leg reaches a pad of its net. **Display clearance boundaries** (`Shift+K`) draws
+  the clearance round the route; **Reduce clearance display area** draws it
+  round the leg on the pointer only. **Show length gauge** (`Shift+L`) shows
+  the net's length and the leg's beside the pointer.
+- **Rules** lists the rules the router applies to the net (width, pair gap,
+  via, clearance). The arrow on a card opens it in the Rules tab.
+
+The conflict mode, the corner, the Behaviour switches and Hide are remembered
+for your next session.
+
 **Push and shove**
 
 By default the route walks around other nets' tracks. To push them aside
-instead, run the palette command (`Ctrl+Shift+P`) **Switch Interactive
-Routing between walking around and pushing other nets' tracks**. Run it again
-to go back. Pushed tracks move just far enough to keep the clearance. A
+instead, pick **Push** under **Conflict Resolution**, or press `Shift+W`
+(**Cycle Interactive Routing's conflict resolution**) until it is chosen.
+Pushed tracks move just far enough to keep the clearance. A
 locked track, a pad or a via is never pushed; the route walks around it.
 
 **Other routing tools**, all under **Place**:

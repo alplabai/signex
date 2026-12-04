@@ -583,7 +583,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `cycle_arc_mode` | Switch the Arc tool between by centre, by edge and any angle | pcb | — | — |
 | `cycle_board_3d_lighting` | Next lighting preset in the 3D view | view | `H` | `H` |
 | `cycle_board_snapping` | Cycle board snapping | view | `Shift+E` | `Shift+E` |
-| `cycle_route_mode` | Switch Interactive Routing between walking around and pushing other nets' tracks | pcb | — | — |
+| `cycle_route_mode` | Cycle Interactive Routing's conflict resolution: ignore obstacles, walk around, push, stop at the first obstacle | pcb | `Shift+W` | `Shift+W` |
 | `delete_layer_set` | Delete a saved layer set | view | — | — |
 | `delete_net_class` | Delete a net class | design | — | — |
 | `edit_layer_color` | Open the color picker of one layer in the Layers panel | view | — | — |
@@ -723,6 +723,8 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `toggle_layers_panel` | Show or hide the Layers panel | view | — | — |
 | `toggle_origin_marker` | Show or hide the board origin marker | view | — | — |
 | `toggle_ratsnest` | Show or hide the ratsnest | view | `N` | `C` |
+| `toggle_route_clearance` | Show or hide the clearance boundaries while routing | pcb | `Shift+K` | `Shift+K` |
+| `toggle_route_length_gauge` | Show or hide the length gauge while routing | pcb | `Shift+L` | `Shift+L` |
 | `toggle_single_layer_mode` | Draw only the active layer, or every layer again | view | `Shift+S` | `Shift+S` |
 | `tune_diff_pair` | Lengthen the shorter net of a differential pair with meanders to match the longer one | pcb | — | — |
 | `tune_net_length` | Lengthen the selected tracks' nets with meanders to a target length, or to the longest of them | pcb | — | — |

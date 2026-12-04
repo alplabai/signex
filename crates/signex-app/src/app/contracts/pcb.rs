@@ -84,9 +84,12 @@ pub enum PcbMsg {
     /// A board placement tool was picked (its command ran, #2373): it is
     /// armed on the board in view of the window the command ran in.
     PlaceToolPicked(crate::app::pcb_tools::BoardPlaceTool),
-    /// `cycle_route_mode` ran (#2389): Interactive Routing switches between
-    /// walking around other nets and pushing their tracks aside.
+    /// `cycle_route_mode` ran (#2389, #3497): Interactive Routing steps to
+    /// the next conflict mode.
     RouteModeStepped,
+    /// `toggle_route_clearance` or `toggle_route_length_gauge` ran (#3497):
+    /// the routing page's switch flips.
+    RouteToggleFlipped(crate::app::handlers::pcb_tool::RouteToggle),
     /// `cycle_arc_mode` ran (#2373): the Arc tool draws its next arc by
     /// centre, by edge or at any angle.
     ArcModeStepped,

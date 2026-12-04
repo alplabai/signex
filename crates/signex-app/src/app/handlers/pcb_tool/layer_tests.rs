@@ -247,6 +247,8 @@ fn placed(app: &Signex) -> usize {
 fn a_route_round_the_part_ends_on_the_top_right_pad_of_its_net() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = app_with(dir.path(), u1(Some((1, "A"))));
+    // The route reaches the pad and is ended by Esc (#3497).
+    app.interaction_state.route_page.toggles.terminate_at_pad = false;
     route_round_u1(&mut app);
     assert_eq!(placed(&app), 4);
     click(&mut app, 10.0, 0.0);
@@ -281,6 +283,8 @@ fn a_leg_aimed_at_a_pad_of_another_net_is_drawn_refused_and_named() {
 fn a_route_ending_on_a_pad_of_no_net_gives_it_the_routes_net() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = app_with(dir.path(), u1(None));
+    // The route joins the pad and is ended by Esc (#3497).
+    app.interaction_state.route_page.toggles.terminate_at_pad = false;
     let before = live(&app, &path);
     route_round_u1(&mut app);
     assert!(
@@ -322,6 +326,8 @@ fn a_route_on_an_inner_layer_ends_on_a_top_pad_with_a_via() {
         pad(2, 10.0, 0.0, Some((1, "A"))),
     ];
     let (mut app, path) = app_with(dir.path(), pads);
+    // The route reaches the pad and is ended by Esc (#3497).
+    app.interaction_state.route_page.toggles.terminate_at_pad = false;
     let before = live(&app, &path);
     make_active(&mut app, inner());
     run(&mut app, "place_board_route");

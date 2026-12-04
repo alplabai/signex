@@ -151,6 +151,12 @@ fn a_route_from_operands_lands_as_the_clicked_route_in_one_step() {
     let net_b = || vec![pad(3, 5.0, 0.0, (2, "B"))];
     let clicked_dir = tempfile::tempdir().unwrap();
     let (mut clicked, clicked_path) = open(clicked_dir.path(), around_board(net_b(), vec![]));
+    // The clicked route reaches P2 and is ended by Esc (#3497).
+    clicked
+        .interaction_state
+        .route_page
+        .toggles
+        .terminate_at_pad = false;
     run(&mut clicked, "place_board_route");
     click(&mut clicked, 0.0, 0.0);
     click(&mut clicked, 10.0, 0.0);

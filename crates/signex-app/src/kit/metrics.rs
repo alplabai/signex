@@ -245,3 +245,24 @@ pub const FILTER_GRID_PAD_LEFT: f32 = 12.0;
 pub const TABLE_FRAME_MARGIN_TOP: f32 = 2.0;
 pub const TABLE_FRAME_MARGIN_BOTTOM: f32 = 8.0;
 pub const TABLE_FRAME_MARGIN_LEFT: f32 = 12.0;
+
+/// A switch row (mockup row 223's `.tg`): its height, and how far a
+/// sub-row is indented under its parent.
+pub const TOGGLE_ROW_HEIGHT: f32 = 28.0;
+pub const TOGGLE_SUB_INDENT: f32 = 16.0;
+
+/// A rule card (mockup row 223's `.gcard`): padding top and bottom, left
+/// and right, and the gap between its two lines.
+pub const RULE_CARD_PAD_Y: f32 = 6.0;
+pub const RULE_CARD_PAD_LEFT: f32 = 8.0;
+pub const RULE_CARD_PAD_RIGHT: f32 = 6.0;
+pub const RULE_CARD_LINE_GAP: f32 = 3.0;
+
+/// The routing preview drawings (mockup row 223): their view boxes, wide
+/// as the dock's content, and their height in captions.
+pub const ROUTE_TOP_VIEW_W: f32 = 264.0;
+pub const ROUTE_TOP_VIEW_H: f32 = 120.0;
+pub const ROUTE_TOP_VIEW_EM: f32 = 12.0;
+pub const VIA_SECTION_VIEW_W: f32 = 264.0;
+pub const VIA_SECTION_VIEW_H: f32 = 120.0;
+pub const VIA_SECTION_VIEW_EM: f32 = 12.0;

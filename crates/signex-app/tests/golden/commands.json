@@ -2970,6 +2970,16 @@
     "category": "view"
   },
   {
+    "id": "toggle_route_clearance",
+    "group": "Pcb",
+    "category": "pcb"
+  },
+  {
+    "id": "toggle_route_length_gauge",
+    "group": "Pcb",
+    "category": "pcb"
+  },
+  {
     "id": "toggle_schematic_filter_panel",
     "group": "General",
     "category": "panels"

@@ -743,9 +743,9 @@ pub const CHECK_REQUIREMENTS: &[Operand] = &[
 /// it, the net of the selection or of what is under the cursor.
 pub const BOARD_NET: &[Operand] = &[optional("net", OperandKind::Text)];
 /// `route_options` (#2719): the Interactive Routing options for the named
-/// board; each one given is set first. `conflict_mode` is `walkaround` or
-/// `push_and_shove`, `corner_mode` `90`, `45_start`, `45_end` or
-/// `any_angle`.
+/// board; each one given is set first. `conflict_mode` is
+/// `ignore_obstacles`, `walkaround`, `push_and_shove` or `stop_at_obstacle`
+/// (#3497), `corner_mode` `90`, `45_start`, `45_end` or `any_angle`.
 pub const ROUTE_OPTIONS: &[Operand] = &[
     required("document", OperandKind::Document),
     optional("conflict_mode", OperandKind::Text),

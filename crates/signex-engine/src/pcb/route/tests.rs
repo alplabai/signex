@@ -286,7 +286,13 @@ fn route_mode_tokens_round_trip() {
         assert_eq!(RouteMode::from_token(mode.token()), Some(mode));
         let upper = mode.token().to_ascii_uppercase();
         assert_eq!(RouteMode::from_token(&upper), Some(mode));
-        assert_eq!(mode.next().next(), mode);
+        // #3497: the cycle runs through all four modes and back.
+        let mut back = mode;
+        for _ in 0..RouteMode::ALL.len() {
+            back = back.next();
+        }
+        assert_eq!(back, mode);
+        assert_ne!(mode.next(), mode);
     }
     assert_eq!(RouteMode::from_token("shove"), None);
 }
