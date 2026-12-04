@@ -94,6 +94,8 @@ pub struct DocumentOptionsUi {
     pub zone_draft: Option<ZoneDraft>,
     pub zone_clamp: Option<ZoneClamp>,
     pub hover: IllustrationHover,
+    /// Page Options ▸ Template: the template menu is open (#3510).
+    pub template_menu_open: bool,
 }
 
 impl DocumentOptionsUi {

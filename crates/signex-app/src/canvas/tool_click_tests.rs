@@ -58,6 +58,7 @@ fn a_click_to_place_tool_over_an_item_publishes_one_click() {
         Tool::BusEntry,
         Tool::SheetEntry,
         Tool::Sheet,
+        Tool::DeviceSheet,
         Tool::Measure,
         Tool::BreakWire,
         Tool::Blanket,

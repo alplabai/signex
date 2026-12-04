@@ -686,6 +686,12 @@ buttons (`menu_bar/model/sheet_place.rs`):
 
 - **Ports & Connectors**: Port, Off Sheet Connector; Sheet Symbol, Device
   Sheet Symbol, Reuse Block; Signal Harness, Harness Connector, Harness Entry.
+  Device Sheet Symbol (`place_device_sheet_symbol`) went live with #3511: it
+  opens the picker of the device sheets of the open libraries (the
+  `.snxsch` files in each library's `devices/` folder), and Place puts the
+  picked sheet's symbol on the cursor; each click places one as one undo
+  step, with an entry per port of the library sheet and no child sheet
+  dialog (`DECISIONS.md`, 2026-12-04).
 - **Directives**: Net Parameters, Generic No ERC, Differential Pair, Net
   Blanket, Compile Mask (#1489: Net Parameters was the planned Parameter Set
   row; the commands keep their ids `place_parameter_set` and
@@ -1218,7 +1224,8 @@ The Place submenu groups its rows under Wiring, Ports and power, Parts and
 sheets, and Directives and text. Its power rows show the short port name in
 the power colour, with the full name as the tooltip. The planned tools of
 `active_bar::PLANNED_TOOLS` it would list are gathered in one greyed "N planned
-tools…" row whose tooltip names them.
+tools…" row whose tooltip names them. Since Device Sheet Symbol went live
+(#3511) it lists none, so the row and its separator are not shown.
 
 Part Actions holds Open Datasheet, Edit Symbol and Change Component, then
 Autoplace Fields and Copy Attributes (#1667), live with one placed part
@@ -1234,6 +1241,17 @@ Number Schematic Sheets (#1276). When the symbol's file is missing, Open Child
 Sheet is disabled with the reason, a double-click or the harness panel's Go to
 logs the same reason and opens nothing, and Create Sheet From Sheet Symbol makes
 the file (#2847).
+
+With a device sheet symbol selected (#3511, mockup row 230 state 3), Sheet
+Actions starts with Update from Library and Open Device Sheet instead of Open
+Child Sheet. Update from Library gives the symbol its library sheet's ports as
+one undo step; it is greyed, with the reason in its tooltip, while the library
+is closed, its sheet is unread or unreadable, or nothing differs. Open Device
+Sheet (also a double-click, Enter or Open Sheet in Properties) opens the
+library sheet read-only from its library. Create Sheet From Sheet Symbol, Sync
+Sheet Pins and Synchronize Sheet Entries and Ports... are greyed with the
+reason "A device sheet's ports come from its library sheet". Properties shows
+the same Update from Library in the symbol's Library sheet section.
 
 In variant: <name> (mockup row 62) names the project's active variant, Base
 when none is, and shows only when the project defines a variant. Its flyout is
@@ -1293,7 +1311,8 @@ line in Messages, when that sheet was closed meanwhile. Both commands also run
 from operands; see [CLI.md](CLI.md#bottom-up-hierarchy).
 
 Design ▸ Synchronize Sheet Entries and Ports... (`sync_sheet_entries`) opens a
-dialog for the selected sheet symbol. Choose the side that wins: **Sheet to
+dialog for the selected sheet symbol; on a device sheet symbol it opens nothing
+and says why in Messages, and its apply refuses one (#3511). Choose the side that wins: **Sheet to
 sheet symbol** changes the symbol's entries, **Sheet symbol to sheet** changes
 the sheet's hierarchical ports. The dialog draws the written side after Apply
 or as it is now (After / Before, with an expand button) and lists each entry
@@ -1328,22 +1347,16 @@ what each will do:
 Every other menu row runs a command (#2247). The only greyed tool rows are the
 planned tools of Place on a sheet and on a board, each with its reason.
 
-Place on a sheet has one planned command (#2415; Bezier, Elliptical Arc,
+Place on a sheet has no planned command left (#2415; Bezier, Elliptical Arc,
 Ellipse and Round Rectangle left the list with #1267, Parameter Set with
-#1489, Graphic... with #1116 and Reuse Block... with #3512, see
-`docs/SNIPPETS_AND_TEMPLATES.md`, "The Reuse Block tool"), greyed with the
-planned tooltip in every state until its tool is built
-(`menu_bar/model/sheet_place.rs`, `active_bar::PLANNED_TOOLS`). The three
-harness rows went live with the harness tools (#1280, see
-`docs/SIGNAL_HARNESSES.md`):
-
-| Submenu | Row | Command |
-|---|---|---|
-| Ports & Connectors | Device Sheet Symbol | `place_device_sheet_symbol` |
-
-It is the row of a planned Active Bar tool. It is not a
-`stub()` row: it names its catalog command and goes live when that tool is
-built, with no menu change.
+#1489, Graphic... with #1116, Device Sheet Symbol with #3511 and Reuse
+Block... with #3512, see `docs/SNIPPETS_AND_TEMPLATES.md`, "The Reuse Block
+tool"). `active_bar::PLANNED_TOOLS` is empty; a planned Active Bar tool added
+to it later gets a row in `menu_bar/model/sheet_place.rs` that names its
+catalog command, greyed with the planned tooltip in every state until its tool
+is built. It is not a `stub()` row, so it goes live with no menu change. The
+three harness rows went live with the harness tools (#1280, see
+`docs/SIGNAL_HARNESSES.md`).
 
 ## Save and Save As {#file-save}
 

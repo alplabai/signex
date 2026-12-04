@@ -7,6 +7,7 @@ use iced::Task;
 
 use crate::app::project_sheets::{self, OpenSheets};
 use crate::app::runtime::net_class_styles::{PlannedProject, plan_projects};
+use crate::app::sheet_templates::TemplateSet;
 use crate::app::state::ProjectId;
 use crate::app::state::net_class_styles::ProjectKey;
 use crate::app::state::net_nav::{IndexOutcome, Pending, PendingNetAction, ProjectNetData, Stored};
@@ -35,6 +36,8 @@ pub(crate) struct NetIndexJob {
     naming: signex_types::project::ChannelNaming,
     /// The project's name, for the manual page numbers.
     project_name: String,
+    /// The frame templates the cross-reference zones are read on (#3510).
+    templates: TemplateSet,
     /// Shared with the net-class style job of the same project and key.
     stitch: StitchSlot,
 }
@@ -49,6 +52,7 @@ impl NetIndexJob {
             project_dir,
             naming,
             project_name,
+            templates,
             stitch,
         } = self;
         let stitched = stitch.get_or_init(|| {
@@ -60,6 +64,7 @@ impl NetIndexJob {
                 Some(project_dir.clone()),
                 &naming,
                 &project_name,
+                &templates,
             )
         });
         let result = match &stitched.index {
@@ -174,6 +179,7 @@ impl Signex {
             project_dir: planned.project_dir,
             naming: planned.naming,
             project_name: planned.project_name,
+            templates: self.ui_state.sheet_templates.set().clone(),
             stitch,
         }
     }

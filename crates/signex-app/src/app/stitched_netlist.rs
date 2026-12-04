@@ -18,6 +18,7 @@ use super::project_sheets::{
     AssembledGraph, OpenSheets, ProjectSheetSet, project_graph_quiet, project_graph_with,
     stitch_issue_message,
 };
+use super::sheet_templates::TemplateSet;
 use super::state::ProjectId;
 use super::state::net_class_styles::ProjectKey;
 use super::state::scope::CaseFold;
@@ -70,7 +71,9 @@ pub(crate) fn stitched_project_netlist_from(
 /// (navigation, highlight, hover), over a snapshot of the open sheets, so it
 /// can run on a blocking thread (it must not run inside `update`): only the
 /// sheets absent from `open` are read from disk. `project_name` picks the
-/// manual page numbers the cross references print.
+/// manual page numbers the cross references print, `templates` the frames
+/// their zones are read on.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn stitched_index_from(
     open: &OpenSheets,
     pages: &[PathBuf],
@@ -79,12 +82,13 @@ pub(crate) fn stitched_index_from(
     project_dir: Option<PathBuf>,
     naming: &ChannelNaming,
     project_name: &str,
+    templates: &TemplateSet,
 ) -> Stitched {
     let set = super::project_sheets::assemble_project_sheets_from(open, pages, root, fold);
     stitch_set(
         &set,
         project_dir,
-        Some(project_name),
+        Some((project_name, templates)),
         naming,
         project_graph_with,
     )
@@ -170,12 +174,12 @@ thread_local! {
     pub(crate) static STITCH_RUNS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// `index_for` is the project's name when the net index and the cross
-/// references are wanted, `None` for the netlist alone.
+/// `index_for` is the project's name and the frame templates when the net
+/// index and the cross references are wanted, `None` for the netlist alone.
 fn stitch_set(
     set: &ProjectSheetSet,
     project_dir: Option<PathBuf>,
-    index_for: Option<&str>,
+    index_for: Option<(&str, &TemplateSet)>,
     naming: &ChannelNaming,
     assemble: AssembleGraph,
 ) -> Stitched {
@@ -220,9 +224,10 @@ fn stitch_set(
         )
     };
     let cross_refs = match (&index, index_for) {
-        (Some(index), Some(project_name)) => {
+        (Some(index), Some((project_name, templates))) => {
             let (numbering, _) = signex_net::sheet_numbering(&project, project_name);
-            super::cross_refs::project_cross_refs(&project, &graph.paths, index, &numbering)
+            let paths = &graph.paths;
+            super::cross_refs::project_cross_refs(&project, paths, index, &numbering, templates)
         }
         _ => signex_output::PortCrossRefs::default(),
     };

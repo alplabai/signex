@@ -361,8 +361,9 @@ impl Signex {
 
         // Rasterise the document the preview was opened for, not whichever tab
         // is active now: Export prints `preview.source`, so the two must agree.
+        let templates = self.ui_state.sheet_templates.set().clone();
         let (mut ctx, issues) =
-            match super::build_export_scope_for_source(&self.document_state, &source) {
+            match super::build_export_scope_for_source(&self.document_state, &source, &templates) {
                 Some(scope) => scope,
                 None => {
                     crate::diagnostics::log_warning(format!(
@@ -388,6 +389,7 @@ impl Signex {
             .map(|numbering| numbering.cross_refs().clone())
             .unwrap_or_default();
         pdf_opts.draw_not_fitted = self.ui_state.cross_out_not_fitted;
+        pdf_opts.sheet_templates = self.pdf_sheet_templates(&ctx);
         // Re-seed the picker from the freshly built context. `sheet_files` was
         // captured once at modal open; if the active document changed while the
         // preview was up, the stale list names paths no longer in `ctx` and the

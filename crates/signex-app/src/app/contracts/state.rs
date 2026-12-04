@@ -18,6 +18,9 @@ pub enum ContextAction {
         project: Option<String>,
     },
     OpenChildSheet,
+    /// A device sheet symbol's row (#3511): the menu closes, then the event
+    /// runs on the sheet of the window the menu was in.
+    DeviceSheet(crate::app::DeviceSheetMsg),
     /// Write the missing child file of the selected sheet symbol, with one
     /// port per entry, then open it.
     CreateChildSheet,

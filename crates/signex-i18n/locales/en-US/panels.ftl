@@ -730,7 +730,22 @@ panels-properties-nothing-selected = Nothing selected
 panels-properties-one-object-selected = 1 object selected
 panels-properties-tab-general = General
 panels-properties-tab-parameters = Parameters
-panels-properties-template-defaults = Template: using A-series defaults
+# Page Options ▸ Format ▸ Template (#3510): the sheet's frame template.
+panels-page-template = Template
+panels-page-template-default = Built-in default
+panels-page-template-group-builtin = Built-in
+panels-page-template-group-library = Library templates
+panels-page-template-group-project = Project templates
+# The sheet names a template no open library or project holds; its id is kept.
+panels-page-template-missing = { $id } (missing)
+# Messages, once per id: the sheet names a template nothing holds; the default frame is drawn and the id is kept.
+panels-page-template-not-found = { $file }: frame template '{ $id }' is not in the open libraries or the project; the default frame is drawn
+# Messages: a frame template file that could not be read or parsed.
+panels-page-template-unreadable = Frame template { $file } could not be read: { $error }
+# Messages: a frame template folder that could not be listed.
+panels-page-template-folder-unreadable = Frame templates: { $why }
+# Messages: two frame templates with one id; the first in Project, Library, Built-in order is kept.
+panels-page-template-shadowed = Frame template { $file } is not listed: { $kept } has the same id { $id }
 panels-shape-fill = Fill
 panels-shape-fill-none = None
 panels-shape-fill-outline = Outline

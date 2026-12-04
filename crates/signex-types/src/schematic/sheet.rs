@@ -258,6 +258,10 @@ pub struct ChildSheet {
     pub pins: Vec<SheetPin>,
     #[serde(default)]
     pub instances: Vec<SheetInstance>,
+    /// Set on a device sheet symbol: its child sheet is a library device
+    /// schematic (#3511, `snxsch/1.13`). `None` for a project sheet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library_sheet: Option<LibrarySheetLink>,
 }
 
 // ---------------------------------------------------------------------------
@@ -533,6 +537,11 @@ pub struct SchematicSheet {
     /// `[extras.sheet.page]` only when not the default.
     #[serde(default, skip_serializing_if = "super::SheetPageSettings::is_default")]
     pub page: super::SheetPageSettings,
+    /// Id of the frame template the sheet was laid out from (#3510); `None`
+    /// when none was chosen. Saved as `template` in `[extras.sheet.page]`
+    /// only when set. An id whose template is missing is kept as written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_template: Option<String>,
     /// Keys in the `.snxsch` manifest and `[extras.sheet]` that this
     /// build does not recognise, kept per section so a save re-emits
     /// each where it was found. Empty for every file written by this
@@ -584,6 +593,7 @@ impl Default for SchematicSheet {
             drawing_placements: BTreeMap::new(),
             frame: SheetFrameSettings::default(),
             page: Default::default(),
+            page_template: None,
             unknown: SheetUnknown::default(),
         }
     }
@@ -803,9 +813,12 @@ impl SchematicSheet {
     /// drop content this build has no field for. The one rule every edit,
     /// save and bulk pass asks. A `snxsch/1.6` sheet still waiting for its
     /// project's library symbol bodies (#2212) is read-only too: its parts
-    /// have no pins until the table is read.
+    /// have no pins until the table is read. So is a library device sheet
+    /// opened from a device sheet symbol (#3511).
     pub fn is_read_only(&self) -> bool {
-        self.unknown.newer_minor_source.is_some() || self.unknown.bodies_pending
+        self.unknown.newer_minor_source.is_some()
+            || self.unknown.bodies_pending
+            || self.unknown.library_device.is_some()
     }
 
     /// Take what loading repaired in this sheet (see

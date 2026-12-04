@@ -44,6 +44,7 @@ fn app_with_sheet(paper: &str) -> Signex {
         drawing_placements: Default::default(),
         frame: Default::default(),
         page: Default::default(),
+        page_template: None,
         unknown: Default::default(),
         font_family: None,
         typst_release: None,
