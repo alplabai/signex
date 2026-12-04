@@ -27,7 +27,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use iced::widget::{Column, Space, container, row};
-use iced::{Alignment, Background, Border, Element, Length, Padding, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Padding, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, ids, t};
 use signex_types::schematic::InstancePath;
 use signex_widgets::text;
@@ -391,11 +391,11 @@ fn no_notebook_row<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     let tokens = &ctx.tokens;
     let small = |id: MessageId| text(t!(i18n, id)).size(TS.caption);
     let new = signex_widgets::button(small(ids::ANNOTATIONS_EMPTY_NEW))
-        .padding([0.0, PAD_TIGHT])
+        .padding(crate::kit::inset::horizontal(PAD_TIGHT))
         .style(crate::styles::primary_button(tokens))
         .on_press(msg(AnnotationsMsg::NewNotebookPressed));
     let import = signex_widgets::button(small(ids::ANNOTATIONS_EMPTY_IMPORT))
-        .padding([0.0, PAD_TIGHT])
+        .padding(crate::kit::inset::horizontal(PAD_TIGHT))
         .style(crate::styles::outline_button(tokens))
         .on_press(msg(AnnotationsMsg::ImportPressed));
     let label = small(ids::ANNOTATIONS_NO_NOTEBOOK_ROW).color(resolve(tokens).ink3);
@@ -468,13 +468,10 @@ fn footer<'a>(ctx: &'a PanelContext, view: &AnnotationsView) -> Element<'a, Pane
         .align_y(Alignment::Center),
     )
     .height(METRICS.status)
-    .padding([0.0, PAD])
+    .padding(crate::kit::inset::horizontal(PAD))
     .center_y(METRICS.status)
     .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        ..container::Style::default()
-    })
+    .style(crate::kit::surface::fill(Some(fill)))
     .boxed()
 }
 
@@ -485,7 +482,7 @@ fn note<'a>(ctx: &'a PanelContext, id: MessageId) -> Element<'a, PanelMsg> {
             .size(TS.caption)
             .color(resolve(&ctx.tokens).ink3),
     )
-    .padding([SP.m, SP.l])
+    .padding(crate::kit::inset::xy(SP.l, SP.m))
     .width(Length::Fill)
     .boxed()
 }
@@ -506,7 +503,7 @@ fn empty_card<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
             .style(crate::styles::outline_button(tokens))
             .on_press(msg(AnnotationsMsg::ImportPressed));
     let actions = row![new.boxed(), import.boxed()]
-        .spacing(PAD_TIGHT * 1.5)
+        .spacing(rows::HEADER_GAP)
         .align_y(Alignment::Center)
         .wrap()
         .vertical_spacing(PAD_TIGHT);
@@ -568,15 +565,7 @@ fn hint_card<'a>(
         container(lines)
             .padding(HINT_PAD)
             .width(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                border: Border {
-                    width: 1.0,
-                    color: line,
-                    radius: Radii::GRAPHITE.card.into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            }),
+            .style(crate::kit::surface::framed(None, line, Radii::GRAPHITE.card)),
     )
     .padding(SP.m)
     .width(Length::Fill)
@@ -588,10 +577,7 @@ pub(super) fn rule<'a>(color: iced::Color) -> Element<'a, PanelMsg> {
     container(Space::new())
         .width(Length::Fill)
         .height(1)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(color)),
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::fill(Some(color)))
         .boxed()
 }
 

@@ -20,6 +20,8 @@ use crate::styles::{PillTone, ti, tokens::resolve};
 const LABEL_WIDTH: f32 = TS.body * 84.0 / 12.0;
 /// The verdict pill's side padding and height, as the status pill's.
 const PILL_PAD: f32 = TS.body * 6.0 / 12.0;
+/// Between the lines of the fields grid.
+const GRID_GAP: f32 = PAD_TIGHT * 0.5;
 const PILL_H: f32 = TS.body * 17.0 / 12.0;
 
 /// What a field of the grid is.
@@ -242,7 +244,7 @@ pub(super) fn verdict_pill<'a>(ctx: &'a PanelContext, verdict: Verdict) -> Eleme
         Verdict::Fail => PillTone::Err,
     };
     container(text(verdict_text(&ctx.i18n, verdict)).size(TS.caption))
-        .padding([0.0, PILL_PAD])
+        .padding(crate::kit::inset::horizontal(PILL_PAD))
         .center_y(PILL_H)
         .style(crate::styles::pill(&ctx.tokens, tone))
         .boxed()
@@ -254,7 +256,7 @@ pub(super) fn field_grid<'a>(
     fields: &'a [RowField],
 ) -> Element<'a, PanelMsg> {
     let r = resolve(&ctx.tokens);
-    let mut grid = Column::new().spacing(PAD_TIGHT * 0.5).width(Length::Fill);
+    let mut grid = Column::new().spacing(GRID_GAP).width(Length::Fill);
     for field in fields {
         let label = text(label_text(&ctx.i18n, field.label))
             .size(TS.caption)

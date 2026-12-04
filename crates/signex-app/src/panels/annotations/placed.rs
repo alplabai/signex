@@ -5,11 +5,11 @@
 use std::path::PathBuf;
 
 use iced::widget::{Column, container, row};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_widgets::{button, text};
 
-use super::rows::bottom_line;
+use super::rows::{HEADER_GAP, bottom_line};
 use super::{AnnotationsMsg, METRICS, PAD, PAD_TIGHT, TS, msg};
 use crate::panels::graphite::hint_tooltip;
 use crate::panels::{PanelContext, PanelMsg};
@@ -93,17 +93,13 @@ pub(super) fn group_header<'a>(
                 .width(Length::Fill),
             text(count).size(TS.caption).color(r.ink3),
         ]
-        .spacing(PAD_TIGHT * 1.5)
+        .spacing(HEADER_GAP)
         .align_y(Alignment::Center),
     )
-    .padding([0.0, PAD])
+    .padding(crate::kit::inset::horizontal(PAD))
     .center_y(METRICS.status)
     .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        border: bottom_line(line),
-        ..container::Style::default()
-    })
+    .style(crate::kit::note_face::band(fill, bottom_line(line)))
     .boxed()
 }
 
@@ -145,13 +141,11 @@ pub(super) fn placed_row<'a>(ctx: &'a PanelContext, item: &'a PlacedRow) -> Elem
         .width(Length::Fill)
         .padding(PAD)
         .on_press(msg(AnnotationsMsg::PlacedNoteClicked(item.key.clone())))
-        .style(move |_: &Theme, status: button::Status| button::Style {
-            background: matches!(status, button::Status::Hovered | button::Status::Pressed)
-                .then_some(Background::Color(hover_fill)),
-            text_color: ink,
-            border: bottom_line(line),
-            ..button::Style::default()
-        })
+        .style(crate::kit::note_face::hover_row(
+            hover_fill,
+            ink,
+            bottom_line(line),
+        ))
         .boxed();
     hint_tooltip(
         row_button,
@@ -171,18 +165,13 @@ fn kind_mark<'a>(ctx: &'a PanelContext, kind: DesignNoteKind) -> Element<'a, Pan
             .color(r.ink3)
             .wrapping(iced::widget::text::Wrapping::None),
     )
-    .padding([0.0, MARK_PAD])
+    .padding(crate::kit::inset::horizontal(MARK_PAD))
     .center_y(MARK_H)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            color: line,
-            width: 1.0,
-            radius: crate::styles::Radii::GRAPHITE.small.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(crate::kit::surface::framed(
+        Some(fill),
+        line,
+        crate::styles::Radii::GRAPHITE.small,
+    ))
     .boxed()
 }
 

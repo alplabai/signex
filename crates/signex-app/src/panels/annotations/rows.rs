@@ -5,8 +5,7 @@
 use iced::font::Weight;
 use iced::widget::{Column, Row, Stack, container, hover, row};
 use iced::{
-    Alignment, Background, Border, Color, Element, Font, Length, Padding, Shadow, Theme, Vector,
-    Widget as _,
+    Alignment, Border, Color, Element, Font, Length, Padding, Shadow, Vector, Widget as _,
 };
 use signex_i18n::{MessageId, UserText, ids, t};
 use signex_widgets::{button, text};
@@ -38,6 +37,9 @@ const ACTION_INSET: f32 = TS.body * 6.0 / 12.0;
 const PILL_PAD: f32 = TS.body * 6.0 / 12.0;
 /// The row's grid gaps: 2 px between lines, 8 px between the columns.
 const LINE_GAP: f32 = TS.body * 2.0 / 12.0;
+/// Between the blocks of an expanded row, and in a file header.
+const BLOCK_GAP: f32 = LINE_GAP * 1.5;
+pub(super) const HEADER_GAP: f32 = PAD_TIGHT * 1.5;
 
 const BOOK: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M3 3h4a1.5 1.5 0 011.5 1.5V13a1.2 1.2 0 00-1.2-1.2H3zM13 3H9.5A1.5 1.5 0 008 4.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M13 3v8.8H9" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>"#;
 const SCHEMATIC: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M2 8h3M11 8h3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><rect x="5" y="5" width="6" height="6" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>"#;
@@ -91,17 +93,13 @@ pub(super) fn file_header<'a>(
                 .color(r.ink3)
                 .wrapping(iced::widget::text::Wrapping::None),
         ]
-        .spacing(PAD_TIGHT * 1.5)
+        .spacing(HEADER_GAP)
         .align_y(Alignment::Center),
     )
-    .padding([0.0, PAD])
+    .padding(crate::kit::inset::horizontal(PAD))
     .center_y(METRICS.status)
     .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        border: bottom_line(line),
-        ..container::Style::default()
-    })
+    .style(crate::kit::note_face::band(fill, bottom_line(line)))
     .boxed()
 }
 
@@ -143,19 +141,13 @@ pub(super) fn annotation_row<'a>(
         .width(Length::Fill)
         .padding(PAD)
         .on_press(msg(AnnotationsMsg::RowToggled(item.key.clone())))
-        .style(move |_: &Theme, status: button::Status| {
-            let fill = match status {
-                _ if expanded => Some(selected_fill),
-                button::Status::Hovered | button::Status::Pressed => Some(hover_fill),
-                _ => None,
-            };
-            button::Style {
-                background: fill.map(Background::Color),
-                text_color: ink,
-                border: bottom_line(line),
-                ..button::Style::default()
-            }
-        });
+        .style(crate::kit::note_face::selectable_row(
+            expanded,
+            selected_fill,
+            hover_fill,
+            ink,
+            bottom_line(line),
+        ));
     let actions = container(action_box(ctx, item))
         .width(Length::Fill)
         .align_x(iced::alignment::Horizontal::Right)
@@ -268,25 +260,21 @@ fn reference_chip<'a>(ctx: &'a PanelContext, chip: &'a RefChip) -> Element<'a, P
         .wrapping(iced::widget::text::Wrapping::None);
     let chip_button = button(container(label).center_y(Length::Fill))
         .height(REF_H)
-        .padding([0.0, REF_PAD])
+        .padding(crate::kit::inset::horizontal(REF_PAD))
         .on_press(msg(AnnotationsMsg::ReferenceClicked(
             chip.reference.clone(),
         )))
-        .style(move |_: &Theme, status: button::Status| {
-            let hovered =
-                !gone && matches!(status, button::Status::Hovered | button::Status::Pressed);
-            button::Style {
-                background: fill.map(Background::Color),
-                text_color: if hovered { accent_text } else { ink },
-                border: Border {
-                    color: if hovered { accent } else { line },
-                    width: 1.0,
-                    radius: REF_RADIUS.into(),
-                    ..Border::default()
-                },
-                ..button::Style::default()
-            }
-        })
+        .style(crate::kit::note_face::ref_chip(
+            crate::kit::note_face::RefChipLook {
+                fill,
+                ink,
+                line,
+                accent,
+                accent_text,
+                gone,
+                radius: REF_RADIUS,
+            },
+        ))
         .boxed();
     let tip = if chip.gone {
         t!(ctx.i18n, ids::ANNOTATIONS_PART_DELETED)
@@ -312,7 +300,7 @@ fn status_pill<'a>(ctx: &'a PanelContext, status: Status) -> Element<'a, PanelMs
         _ => PillTone::Info,
     };
     container(text(status_label(&ctx.i18n, status)).size(TS.caption))
-        .padding([0.0, PILL_PAD])
+        .padding(crate::kit::inset::horizontal(PILL_PAD))
         .center_y(REF_H)
         .style(crate::styles::pill(&ctx.tokens, tone))
         .boxed()
@@ -350,7 +338,7 @@ fn action_button<'a>(
     let face = button(container(super::filters::glyph(glyph, TS.body, ink)).center(Length::Fill))
         .width(ACTION)
         .height(ACTION)
-        .padding(0)
+        .padding(Padding::ZERO)
         .on_press_maybe(press)
         .style(crate::styles::menu_item(tokens))
         .boxed();
@@ -380,22 +368,17 @@ fn action_box<'a>(ctx: &'a PanelContext, item: &'a AnnotationRow) -> Element<'a,
     buttons = buttons.push(action_button(ctx, OPEN_IN_NOTEBOOK, press, tip));
     let (fill, line, shadow) = (r.raised, ti(tokens.border), r.shadow);
     container(buttons)
-        .padding(1)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                color: line,
-                width: 1.0,
-                radius: Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            shadow: Shadow {
+        .padding(crate::styles::HAIRLINE)
+        .style(crate::kit::note_face::raised_box(
+            fill,
+            line,
+            Radii::GRAPHITE.small,
+            Shadow {
                 color: shadow,
                 offset: Vector::new(0.0, 2.0),
                 blur_radius: 6.0,
             },
-            ..container::Style::default()
-        })
+        ))
         .boxed()
 }
 
@@ -419,16 +402,11 @@ fn source_block<'a>(ctx: &'a PanelContext, item: &'a AnnotationRow) -> Element<'
     )
     .padding(SOURCE_PAD)
     .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            color: line,
-            width: 1.0,
-            radius: Radii::GRAPHITE.small.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    });
+    .style(crate::kit::surface::framed(
+        Some(fill),
+        line,
+        Radii::GRAPHITE.small,
+    ));
     let mut block = Column::<Element<'a, PanelMsg>>::new();
     if !item.fields.is_empty() {
         block = block.push(super::fields::field_grid(ctx, &item.fields));
@@ -436,7 +414,7 @@ fn source_block<'a>(ctx: &'a PanelContext, item: &'a AnnotationRow) -> Element<'
     let mut block = block
         .push_boxed(text(caption).size(TS.caption).color(r.ink3))
         .push_boxed(source)
-        .spacing(LINE_GAP * 1.5)
+        .spacing(BLOCK_GAP)
         .padding(Padding {
             top: TOOL_GAP_DETAIL,
             ..Padding::ZERO

@@ -137,7 +137,7 @@ fn general_section<'a>(ctx: &'a PanelContext) -> Column<Element<'a, PanelMsg>> {
         snap_enabled: ctx.snap_enabled,
         snap_hotspots: ctx.snap_hotspots,
     };
-    let mut c: Column<Element<'a, PanelMsg>> = Column::new().spacing(0).width(Length::Fill);
+    let mut c: Column<Element<'a, PanelMsg>> = Column::new().width(Length::Fill);
     c = c.push(illustration_view(
         grid_illustration(&facts, i18n),
         hover,
@@ -199,7 +199,7 @@ pub fn view_properties_general<'a>(
     ctx: &'a PanelContext,
     _primary: Color,
 ) -> Column<Element<'a, PanelMsg>> {
-    let mut col: Column<Element<'a, PanelMsg>> = Column::new().spacing(0).width(Length::Fill);
+    let mut col: Column<Element<'a, PanelMsg>> = Column::new().width(Length::Fill);
 
     // Each section's own header draws the hairline above it.
     col = col.push(

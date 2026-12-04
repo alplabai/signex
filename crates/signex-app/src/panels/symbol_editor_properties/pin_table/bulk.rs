@@ -4,7 +4,7 @@
 //! ticked; a ticked row the filter hides is not counted.
 
 use iced::widget::{Row, container, row};
-use iced::{Alignment, Background, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, ids, t};
 use signex_widgets::{button, text, text_input};
 
@@ -115,10 +115,7 @@ pub(super) fn view<'a>(ui: &'a PinTableUi, count: usize, form: &Form<'_>) -> Ele
     container(bar.wrap().vertical_spacing(SP.xs))
         .padding([SP.s, SP.l])
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(band)),
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::fill(Some(band)))
         .boxed()
 }
 

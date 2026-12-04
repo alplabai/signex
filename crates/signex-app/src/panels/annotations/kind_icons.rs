@@ -4,7 +4,7 @@
 //! box is safety yellow with a dark glyph and a dark edge.
 
 use iced::widget::{container, svg};
-use iced::{Background, Border, Color, Element, Theme, Widget as _};
+use iced::{Border, Color, Element, Widget as _};
 use signex_notebook::AnnotationKind;
 use signex_types::theme::ThemeTokens;
 use signex_widgets::chips::IconBox;
@@ -56,10 +56,7 @@ pub(crate) fn kind_glyph_mark<'a, M: 'a>(
     svg(crate::icons::static_glyph(kind_glyph(kind)))
         .width(size)
         .height(size)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..svg::Style::default()
-        })
+        .style(crate::kit::note_face::glyph_ink(ink))
         .boxed()
 }
 
@@ -75,16 +72,15 @@ pub(crate) fn kind_box<'a, M: 'a>(
     let icon = kind_icon_box(kind, tokens);
     container(kind_glyph_mark(kind, glyph, icon.ink))
         .center(side)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(icon.fill)),
-            border: Border {
+        .style(crate::kit::note_face::band(
+            icon.fill,
+            Border {
                 radius: radius.into(),
                 width: if icon.edge.is_some() { 1.0 } else { 0.0 },
                 color: icon.edge.unwrap_or(Color::TRANSPARENT),
                 ..Border::default()
             },
-            ..container::Style::default()
-        })
+        ))
         .boxed()
 }
 

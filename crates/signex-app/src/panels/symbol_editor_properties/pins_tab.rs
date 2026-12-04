@@ -6,7 +6,7 @@
 //! flagged.
 
 use iced::widget::{Column, Row, Space, column, container, row};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{I18n, UserText, ids, t};
 use signex_widgets::chips::{ChipMetrics, chip};
 use signex_widgets::{button, text, text_input};
@@ -265,7 +265,7 @@ fn cells<'a>(
         .align_y(Alignment::Center),
     )
     .height(height)
-    .padding([0.0, SP.m])
+    .padding(crate::kit::inset::horizontal(SP.m))
     .align_y(iced::alignment::Vertical::Center)
     .width(Length::Fill)
     .boxed()
@@ -276,10 +276,7 @@ fn rule<'a>(form: &Form<'_>) -> Element<'a, PanelMsg> {
     container(Space::new())
         .height(HAIRLINE)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(line)),
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::fill(Some(line)))
         .boxed()
 }
 
@@ -300,10 +297,7 @@ fn header<'a>(form: &Form<'_>) -> Element<'a, PanelMsg> {
         rule(form),
         container(row)
             .width(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(band)),
-                ..container::Style::default()
-            }),
+            .style(crate::kit::surface::fill(Some(band))),
         rule(form),
     ]
     .boxed()
@@ -358,7 +352,7 @@ fn pin_row<'a>(pin: &SymbolPinSummary, issue: PinIssue, form: &Form<'_>) -> Elem
             .size(TS.caption)
             .wrapping(iced::widget::text::Wrapping::None),
     )
-    .padding([0.0, SP.s])
+    .padding(crate::kit::inset::horizontal(SP.s))
     .style(pill(
         form.tokens,
         type_tone(direction_by_name(&pin.electrical)),
@@ -375,15 +369,10 @@ fn pin_row<'a>(pin: &SymbolPinSummary, issue: PinIssue, form: &Form<'_>) -> Elem
         part.boxed(),
         TS.body * ROW_EM,
     ))
-    .padding(0)
+    .padding(iced::Padding::ZERO)
     .width(Length::Fill)
     .on_press(PanelMsg::SymEditorSelectPin(pin.idx))
-    .style(move |_: &Theme, status: button::Status| button::Style {
-        background: matches!(status, button::Status::Hovered | button::Status::Pressed)
-            .then_some(Background::Color(hover)),
-        border: Border::default(),
-        ..button::Style::default()
-    });
+    .style(crate::kit::note_face::hover_fill(hover));
     Column::new()
         .push(pressable.boxed())
         .push(rule(form))
@@ -422,14 +411,10 @@ fn empty<'a>(no_pins: bool, form: &Form<'_>) -> Element<'a, PanelMsg> {
     )
     .padding([SP.xl, SP.l])
     .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        border: Border {
-            width: HAIRLINE,
-            color: edge,
-            radius: crate::styles::Radii::GRAPHITE.card.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    });
+    .style(crate::kit::surface::framed(
+        None,
+        edge,
+        crate::styles::Radii::GRAPHITE.card,
+    ));
     container(card).padding(SP.m).width(Length::Fill).boxed()
 }
