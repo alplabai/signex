@@ -9,6 +9,8 @@ use signex_i18n::{MessageId, ids};
 
 /// Default type scale; equal to the old literals at the default size.
 const TS: TypeScale = TypeScale::DEFAULT;
+/// Padding above and below the empty-state text.
+const EMPTY_ROW_PAD_Y: f32 = 6.0;
 
 /// Empty-state row — centered muted text spanning the whole row.
 pub fn empty_section_row<'a>(
@@ -21,17 +23,12 @@ pub fn empty_section_row<'a>(
             .width(Length::Fill)
             .align_x(iced::alignment::Horizontal::Center),
     )
-    .padding([6, PROPERTY_ROW_PAD_X])
+    .padding(crate::kit::inset::xy(
+        f32::from(PROPERTY_ROW_PAD_X),
+        EMPTY_ROW_PAD_Y,
+    ))
     .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        border: Border {
-            width: 1.0,
-            radius: 0.0.into(),
-            color: border_c,
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(crate::kit::surface::framed(None, border_c, 0.0))
     .boxed()
 }
 

@@ -9,7 +9,7 @@
 
 use iced::widget::text::Wrapping;
 use iced::widget::{Column, Row, Space, container, responsive, row};
-use iced::{Alignment, Element, Length, Size, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Size, Widget as _};
 use signex_i18n::{LocalNumber, Localized, MessageId, ids, t};
 use signex_types::coord::Unit;
 use signex_types::measure::{format_length_mm, mm_per};
@@ -285,10 +285,10 @@ fn stat_tile<'a>(form: &Form<'a>, tile: Tile<'a>) -> Element<'a, PanelMsg> {
         Look::Plain => (framed, tip),
         Look::Link(msg, link_tip) => {
             let pressable = button(framed)
-                .padding(0)
+                .padding(iced::Padding::ZERO)
                 .width(Length::Fill)
                 .on_press(msg)
-                .style(|_: &Theme, _| button::Style::default());
+                .style(kit::button::bare);
             (pressable.boxed(), tip.or(Some(link_tip)))
         }
     };
@@ -333,19 +333,19 @@ fn more<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Shown<'a> {
                 .color(faint)
                 .wrapping(Wrapping::None),
         ]
-        .spacing(6.0)
+        .spacing(kit::panel_faces::FOLD_HEADER_GAP)
         .align_y(Alignment::Center),
     )
-    .padding([0.0, 8.0])
+    .padding(kit::inset::horizontal(kit::panel_faces::FOLD_HEADER_PAD_X))
     .height(Length::Fixed(26.0))
     .width(Length::Fill)
     .on_press(PanelMsg::ToggleSection(toggle_key(MORE_KEY, true)))
-    .style(|_: &Theme, _| button::Style::default());
+    .style(kit::button::bare);
     let mut body: Column<Element<'a, PanelMsg>> =
         Column::new().width(Length::Fill).push(header.boxed());
     let mut grid = Column::new()
         .spacing(SP.xs)
-        .padding([0.0, SP.m])
+        .padding(kit::inset::horizontal(SP.m))
         .width(Length::Fill);
     for chunk in pairs.chunks(2) {
         let mut line: Row<Element<'a, PanelMsg>> = Row::new().spacing(SP.m).width(Length::Fill);

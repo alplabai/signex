@@ -6,7 +6,7 @@
 //! and a field with an X / Y / Start / End prefix.
 
 use iced::widget::{Space, container, mouse_area, row};
-use iced::{Background, Border, Color, Element, Length, Padding, Theme, Widget as _};
+use iced::{Color, Element, Length, Padding, Widget as _};
 use signex_i18n::{Localized, MessageId, ids};
 use signex_types::pcb_end_cap::EndCap;
 use signex_widgets::property_illustration::{
@@ -84,15 +84,11 @@ pub(super) fn ring<'a>(
     container(value)
         .padding(HAIRLINE)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            border: Border {
-                width: HAIRLINE,
-                color: if hot { accent } else { Color::TRANSPARENT },
-                radius: (PROPERTY_FIELD_RADIUS + HAIRLINE).into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::framed(
+            None,
+            if hot { accent } else { Color::TRANSPARENT },
+            PROPERTY_FIELD_RADIUS + HAIRLINE,
+        ))
         .boxed()
 }
 
@@ -156,23 +152,7 @@ pub(super) fn segments<'a>(cells: Vec<Segment>) -> Element<'a, PanelMsg> {
 
 /// How a segment cell draws: chosen, live (pressable), disabled (faded as
 /// a whole, as a disabled control is) or inert (greyed text unless chosen).
-pub(super) fn segment_style(
-    theme: &Theme,
-    is_on: bool,
-    is_live: bool,
-    is_disabled: bool,
-    status: iced::widget::button::Status,
-) -> iced::widget::button::Style {
-    if is_disabled && !is_on {
-        return crate::styles::dimmed_button(form_look::segment_cell(theme, false, false));
-    }
-    let hovered = is_live && matches!(status, iced::widget::button::Status::Hovered);
-    let mut style = form_look::segment_cell(theme, is_on, hovered && !is_on);
-    if !is_live && !is_on {
-        style.text_color = form_look::FormLook::of(theme).ink4;
-    }
-    style
-}
+pub(super) use crate::kit::form_face::flagged_segment_face as segment_style;
 
 /// [`segments`] with each cell marked disabled or not.
 fn segment_row<'a>(cells: Vec<(Segment, bool)>) -> Element<'a, PanelMsg> {
@@ -188,9 +168,12 @@ fn segment_row<'a>(cells: Vec<(Segment, bool)>) -> Element<'a, PanelMsg> {
         )
         .padding([SP.xs, SP.xs])
         .on_press_maybe(msg.filter(|_| is_live).map(PanelMsg::PcbPrimitive))
-        .style(move |theme: &Theme, status| {
-            segment_style(theme, is_on, is_live, is_disabled, status)
-        });
+        .style(crate::kit::panel_faces::segment_flags(
+            is_on,
+            is_live,
+            is_disabled,
+            segment_style,
+        ));
         line.push(cell.boxed());
     }
     form_look::segmented_row(line, None)
@@ -268,19 +251,14 @@ pub(super) fn prefixed_text<'a>(
 ) -> Element<'a, PanelMsg> {
     let faint = resolve(look.tokens()).ink4;
     let bare = input(common, field, value, look)
-        .padding([SP.s, 0.0])
-        .style(|theme: &Theme, status| {
-            let mut style = form_look::text_input_style(theme, status);
-            style.background = Background::Color(Color::TRANSPARENT);
-            style.border = Border::default();
-            style
-        });
+        .padding(crate::kit::inset::vertical(SP.s))
+        .style(crate::kit::form_face::bare_input);
     container(
         row![text(look.t(prefix)).size(TS.caption).color(faint), bare]
             .spacing(SP.xs)
             .align_y(iced::Alignment::Center),
     )
-    .padding([0.0, SP.s])
+    .padding(crate::kit::inset::horizontal(SP.s))
     .width(Length::Fill)
     .style(crate::styles::field(look.tokens(), false))
     .boxed()
@@ -373,14 +351,7 @@ pub(super) fn dot<'a>(colour: Color) -> Element<'a, PanelMsg> {
     container(Space::new())
         .width(Length::Fixed(side))
         .height(Length::Fixed(side))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(colour)),
-            border: Border {
-                radius: (side / 2.0).into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::rounded_fill(Some(colour), side / 2.0))
         .boxed()
 }
 

@@ -260,16 +260,9 @@ fn overrides_pill<'a>(ctx: &'a PanelContext, value: &str) -> Element<'a, PanelMs
     let pill = container(label)
         .height(metrics.kind_height)
         .width(Length::Shrink.max(TS.body * OVERRIDES_PILL_MAX_EMS))
-        .padding([0.0, metrics.pad_h])
+        .padding(crate::kit::inset::horizontal(metrics.pad_h))
         .align_y(iced::alignment::Vertical::Center)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                radius: radius.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(crate::kit::surface::rounded_fill(Some(fill), radius));
     let tip = t!(ctx.i18n, ids::PROPERTIES_PARAMETERS_OVERRIDES_PROJECT_TIP, "value" => value);
     crate::panels::graphite::hint_tooltip(
         pill.boxed(),
@@ -335,7 +328,10 @@ pub(super) fn title_block_rows<'a>(
             ParameterRow {
                 name: name.into(),
                 value: container(cell)
-                    .padding([2.0, SP.xs])
+                    .padding(crate::kit::inset::xy(
+                        SP.xs,
+                        crate::kit::metrics::PROPERTY_ROW_PAD_Y,
+                    ))
                     .width(Length::Fill)
                     .boxed(),
             }

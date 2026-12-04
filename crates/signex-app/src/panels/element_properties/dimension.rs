@@ -119,7 +119,6 @@ fn body<'a>(
     look: OverrideLook,
 ) -> Element<'a, PanelMsg> {
     Column::new()
-        .spacing(0)
         .width(Length::Fill)
         .push(header)
         .push(rows.illustration(illustration(rows, d)))

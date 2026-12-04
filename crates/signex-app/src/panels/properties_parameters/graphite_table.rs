@@ -17,6 +17,9 @@ const NAME_COLUMN_EMS: f32 = 10.0;
 const NAME_COLUMN_WIDTH: f32 = TS.dense * NAME_COLUMN_EMS;
 /// Corner radius of the table card.
 const TABLE_RADIUS: f32 = 8.0;
+/// Padding of a name or value cell.
+const CELL_PAD_Y: f32 = 5.0;
+const CELL_PAD_X: f32 = 8.0;
 
 /// One row of the Parameters table: its name and its value cell.
 pub(super) struct ParameterRow<'a> {
@@ -34,7 +37,7 @@ pub(super) fn read_only_value<'a>(tokens: &ThemeTokens, value: String) -> Elemen
             .font(mono)
             .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
     )
-    .padding([5.0, 8.0])
+    .padding(crate::kit::inset::xy(CELL_PAD_X, CELL_PAD_Y))
     .width(Length::Fill)
     .clip(true)
     .boxed()
@@ -95,10 +98,10 @@ pub(super) fn group_header<'a>(
         line = line.push(text(note).size(TS.caption).color(r.ink4).boxed());
     }
     signex_widgets::button(container(line).padding([SP.s, SP.m]).width(Length::Fill))
-        .padding(0)
+        .padding(iced::Padding::ZERO)
         .width(Length::Fill)
         .on_press(PanelMsg::ToggleSection(key.to_string()))
-        .style(|_: &Theme, _| iced::widget::button::Style::default())
+        .style(crate::kit::button::bare)
         .boxed()
 }
 
@@ -117,13 +120,10 @@ pub(super) fn parameter_table<'a>(
                 .color(ink3)
                 .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
         )
-        .padding([5.0, 8.0])
+        .padding(crate::kit::inset::xy(CELL_PAD_X, CELL_PAD_Y))
         .width(NAME_COLUMN_WIDTH)
         .clip(true)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(sunken)),
-            ..container::Style::default()
-        });
+        .style(crate::kit::surface::fill(Some(sunken)));
         table = table.push(
             row![name_cell.boxed(), value]
                 .width(Length::Fill)
@@ -134,27 +134,16 @@ pub(super) fn parameter_table<'a>(
             container(Space::new())
                 .height(1.0)
                 .width(Length::Fill)
-                .style(move |_: &Theme| container::Style {
-                    background: Some(Background::Color(line_soft)),
-                    ..container::Style::default()
-                })
+                .style(crate::kit::surface::fill(Some(line_soft)))
                 .boxed(),
         );
     }
     let card = container(table)
         .width(Length::Fill)
         .clip(true)
-        .style(move |_: &Theme| container::Style {
-            border: Border {
-                width: 1.0,
-                color: line,
-                radius: TABLE_RADIUS.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(crate::kit::surface::framed(None, line, TABLE_RADIUS));
     container(card.boxed())
-        .padding([0.0, SP.m])
+        .padding(crate::kit::inset::horizontal(SP.m))
         .width(Length::Fill)
         .boxed()
 }

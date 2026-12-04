@@ -37,7 +37,7 @@ pub(super) fn view_curve_properties<'a>(
             ids::PROPERTIES_PIE_TITLE,
         ),
     };
-    let mut col = Column::new().spacing(0).width(Length::Fill);
+    let mut col = Column::new().width(Length::Fill);
     col = col.push(rows.header(icon, rows.t(title), rows.t(ids::PROPERTIES_CURVE_CAPTION)));
     col = col.push(rows.section(
         "curve_shape",

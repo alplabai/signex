@@ -8,7 +8,6 @@
 //! the engine's type name.
 
 use super::super::*;
-use crate::panels::form_look::FormLook;
 use crate::styles::{Spacing, TypeScale};
 use iced::{Alignment, Padding};
 use signex_i18n::{UserText, ids, t};
@@ -64,10 +63,7 @@ fn title_row<'a>(header: &mut ObjectHeader<'a>) -> Element<'a, PanelMsg> {
                     weight: iced::font::Weight::Semibold,
                     ..signex_widgets::ui_font::regular()
                 })
-                .style(|theme: &Theme| iced::widget::text::Style {
-                    color: Some(FormLook::of(theme).ink),
-                    ..Default::default()
-                })
+                .style(crate::kit::form::ink)
                 .wrapping(iced::widget::text::Wrapping::None)
                 .boxed(),
         );
@@ -75,10 +71,7 @@ fn title_row<'a>(header: &mut ObjectHeader<'a>) -> Element<'a, PanelMsg> {
         Some(line) => row.push(
             text(line)
                 .size(TS.caption)
-                .style(|theme: &Theme| iced::widget::text::Style {
-                    color: Some(FormLook::of(theme).ink4),
-                    ..Default::default()
-                })
+                .style(crate::kit::form::ink4)
                 .wrapping(iced::widget::text::Wrapping::None)
                 .ellipsis(iced::widget::text::Ellipsis::End)
                 .width(Length::Fill)

@@ -6,12 +6,12 @@
 //! Restore and Keep as is; the no-paste warning carries its own Fix.
 
 use iced::widget::{Column, column, container, row};
-use iced::{Background, Border, Color, Element, Length, Theme, Widget};
+use iced::{Color, Element, Length, Theme, Widget};
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_widgets::{button, text};
 
 use super::super::{FootprintEditorPanelContext, PanelMsg};
-use crate::styles::{Radii, Spacing, TypeScale};
+use crate::styles::{Spacing, TypeScale};
 
 /// Default type / spacing scales; equal to the old literals at the default size.
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -122,21 +122,7 @@ pub(super) fn card<'a>(
     let card = container(body)
         .padding([SP.s, SP.m])
         .width(Length::Fill)
-        .style(|theme: &Theme| {
-            let warn = warning_ink(theme);
-            container::Style {
-                background: Some(Background::Color(Color {
-                    a: CARD_FILL_ALPHA,
-                    ..warn
-                })),
-                text_color: Some(warn),
-                border: Border {
-                    radius: Radii::GRAPHITE.button.into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            }
-        });
+        .style(crate::kit::surface::tinted_by(CARD_FILL_ALPHA, warning_ink));
     Some(
         container(card)
             .padding([SP.s, SP.m])
@@ -170,16 +156,10 @@ fn action_button<'a>(
         .width(if wide { Length::Fill } else { Length::Shrink })
         .padding([SP.xs, SP.m])
         .on_press(msg)
-        .style(move |theme: &Theme, status: button::Status| {
-            let mut style = crate::panels::form_look::ghost_button(theme, status);
-            if quiet {
-                style.border = Border {
-                    radius: style.border.radius,
-                    ..Border::default()
-                };
-            }
-            style.text_color = warning_ink(theme);
-            style
-        })
+        .style(crate::kit::form::inked_button(
+            quiet,
+            warning_ink,
+            crate::panels::form_look::ghost_button,
+        ))
         .boxed()
 }

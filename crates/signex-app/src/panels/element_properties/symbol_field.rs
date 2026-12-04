@@ -38,7 +38,7 @@ pub(super) fn push_symbol_field_sections<'a>(
                 ids::PROPERTIES_SECTION_BASIC,
                 &ctx.collapsed_sections,
                 move || {
-                    let mut c = Column::new().spacing(0).width(Length::Fill);
+                    let mut c = Column::new().width(Length::Fill);
                     let field = if is_reference {
                         ids::PROPERTIES_FIELD_REFERENCE
                     } else {
@@ -86,7 +86,7 @@ pub(super) fn push_symbol_field_sections<'a>(
                 ids::PROPERTIES_SECTION_TEXT,
                 &ctx.collapsed_sections,
                 move || {
-                    let mut c = Column::new().spacing(0).width(Length::Fill);
+                    let mut c = Column::new().width(Length::Fill);
                     c = push_text_rows(
                         c,
                         i18n,

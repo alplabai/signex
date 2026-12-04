@@ -89,14 +89,12 @@ fn segment<'a>(
     .width(Length::Fill)
     .padding([SP.s, SP.xs])
     .on_press_maybe(on_press)
-    .style(move |theme: &Theme, status: iced::widget::button::Status| {
-        let is_hovered = matches!(status, iced::widget::button::Status::Hovered);
-        let mut style = form_look::segment_cell(theme, is_active, is_hovered && !is_active);
-        if is_faint {
-            style.text_color = style.text_color.scale_alpha(DISABLED_INK_ALPHA);
-        }
-        style
-    })
+    .style(crate::kit::form::faint_segment_cell(
+        is_active,
+        is_faint,
+        DISABLED_INK_ALPHA,
+        form_look::segment_cell,
+    ))
     .boxed()
 }
 

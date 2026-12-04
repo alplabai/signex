@@ -3,7 +3,8 @@
 //! on the edges with their direction shapes, the W / H dimensions and a
 //! Line Width callout. Data only; `property_illustration` draws it.
 
-use iced::{Color, Point, Rectangle};
+use crate::kit::surface::rgba8;
+use iced::{Point, Rectangle};
 use signex_i18n::{I18n, UserText, ids, t};
 use signex_types::schematic::{ChildSheet, SheetPin};
 use signex_widgets::property_illustration::{
@@ -229,12 +230,12 @@ pub(in crate::panels) fn sheet_symbol_illustration(
     let (left, top) = (frame.x, frame.y);
     let (right, bottom) = (frame.x + frame.width, frame.y + frame.height);
     let fill = match sheet.fill_color {
-        Some(c) => Paint::Document(Color::from_rgba8(c.r, c.g, c.b, f32::from(c.a) / 255.0)),
+        Some(c) => Paint::Document(rgba8(c.r, c.g, c.b, f32::from(c.a) / 255.0)),
         None => Paint::Ink(Ink::Secondary),
     };
     let mut edge = Style::outline(Ink::Secondary, Weight::Heavy).with_fill(fill, Tint::Light);
     if let Some(c) = sheet.stroke_color {
-        edge = edge.with_stroke_paint(Paint::Document(Color::from_rgba8(
+        edge = edge.with_stroke_paint(Paint::Document(rgba8(
             c.r,
             c.g,
             c.b,

@@ -262,7 +262,7 @@ impl<'a> Rows<'a> {
         container(
             row![
                 iced::widget::svg(icon).width(TS.heading).height(TS.heading),
-                iced::widget::column![title, caption].spacing(SP.xs / 2.0),
+                iced::widget::column![title, caption].spacing(crate::kit::metrics::STEP_XS_HALF),
             ]
             .spacing(SP.m)
             .align_y(Alignment::Center),

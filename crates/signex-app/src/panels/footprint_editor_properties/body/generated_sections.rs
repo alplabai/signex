@@ -110,7 +110,7 @@ fn pin_one_row<'a>(cx: Ctx<'a, '_>) -> Element<'a, PanelMsg> {
     let check = signex_widgets::checkbox(fp.generated.pin_one_marker)
         .on_toggle(|_| msg(Edit::PinOneMarkerToggled))
         .size(TS.body)
-        .spacing(0)
+        .spacing(iced::Pixels::ZERO)
         .style(form_look::checkbox_style);
     let dot = text(t!(i18n, ids::EDITORS_FP_PROPS_PIN_ONE_DOT))
         .size(TS.caption)
@@ -131,7 +131,7 @@ fn pin_one_missing_note<'a>(cx: Ctx<'a, '_>) -> Element<'a, PanelMsg> {
         .size(TS.caption)
         .color(cx.palette.muted);
     container(note)
-        .padding([0.0, SP.m])
+        .padding(crate::kit::inset::horizontal(SP.m))
         .width(Length::Fill)
         .boxed()
 }

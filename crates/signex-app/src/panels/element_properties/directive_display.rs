@@ -11,8 +11,6 @@ use iced::Widget;
 use signex_i18n::{ids, t};
 use signex_types::schematic::{DirectiveDisplay, SchDirective};
 
-const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
-
 /// The label a style shows in the pick: a pair's Box is its glyph.
 fn label(i18n: &signex_i18n::I18n, style: DirectiveDisplay, pair: bool) -> String {
     let id = match style {
@@ -47,7 +45,7 @@ pub(super) fn display_row<'a>(
         |c: &crate::choice::Choice<DirectiveDisplay>| c.label.clone(),
     )
     .graphite()
-    .padding([SP.xs, 6.0])
+    .padding(crate::kit::inset::picker())
     .width(Length::Fill)
     .on_select(move |c| msg(DirectivePanelMsg::DisplayPicked(id, c.value)))
     .boxed();

@@ -5,6 +5,8 @@
 
 use super::super::*;
 use crate::fonts::project_fonts::{self, ProjectFamilies};
+#[cfg(test)]
+use crate::kit::form::disabled_face as disabled_style_cell;
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 
 /// The group a header of the list names.
@@ -271,7 +273,7 @@ fn stand_in_line<'a>(
     );
     Some(
         container(text(words).size(ts.caption).color(muted))
-            .padding([0.0, sp.m])
+            .padding(crate::kit::inset::horizontal(sp.m))
             .width(Length::Fill)
             .boxed(),
     )
@@ -310,7 +312,7 @@ pub(in crate::panels) fn text_style_buttons<'a>(i18n: &signex_i18n::I18n) -> Ele
             )
             .width(Length::Fill)
             .padding([sp.xs, sp.xs])
-            .style(|theme: &Theme, _| disabled_style_cell(theme));
+            .style(crate::kit::form::disabled_cell);
             signex_widgets::tooltip(
                 face,
                 // The style's name, then why the button does nothing (the
@@ -361,15 +363,6 @@ pub(in crate::panels) fn text_style_buttons<'a>(i18n: &signex_i18n::I18n) -> Ele
         .boxed(),
         Length::Fill,
     )
-}
-
-/// A flat segment cell in the faint ink: how a disabled style button reads.
-fn disabled_style_cell(theme: &Theme) -> iced::widget::button::Style {
-    let cell = crate::panels::form_look::segment_cell(theme, false, false);
-    iced::widget::button::Style {
-        text_color: crate::panels::form_look::FormLook::of(theme).ink4,
-        ..cell
-    }
 }
 
 /// The "Font Size  [10 pt ▾] [B I U T]" row: the size list and the text

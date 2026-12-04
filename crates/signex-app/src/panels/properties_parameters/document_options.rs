@@ -259,10 +259,7 @@ pub(super) fn hover_row<'a>(
     let wash = crate::styles::tokens::resolve(tokens).selected_hover;
     let body = container(content)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: lit.then_some(Background::Color(wash)),
-            ..container::Style::default()
-        });
+        .style(crate::kit::surface::fill(lit.then_some(wash)));
     iced::widget::mouse_area(body)
         .on_enter(msg(DocumentOptionsMsg::Illustration(
             IllustrationMsg::FieldHovered(field.clone()),

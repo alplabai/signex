@@ -16,16 +16,6 @@ use signex_widgets::{button, checkbox, text_input};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 
-/// Corner radius of a segmented-control cell.
-const SEGMENT_RADIUS: f32 = 6.0;
-/// Corner radius of the frame around a segmented control.
-const SEGMENT_FRAME_RADIUS: f32 = 8.0;
-/// Alpha of the ink wash under a hovered, inactive segment: a neutral grey,
-/// not the tinted accent pill.
-const SEGMENT_HOVER_ALPHA: f32 = 0.08;
-/// Corner radius of a checkbox box.
-const CHECKBOX_RADIUS: f32 = 4.0;
-
 /// The colours a Graphite form control draws with.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct FormLook {
@@ -79,7 +69,7 @@ impl FormLook {
 
     /// The Graphite theme `theme` stands for: Light for the Graphite Light
     /// theme, Dark for every other.
-    fn theme_id(theme: &Theme) -> ThemeId {
+    pub(crate) fn theme_id(theme: &Theme) -> ThemeId {
         if theme.to_string().starts_with("Graphite Light") {
             ThemeId::GraphiteLight
         } else {
@@ -98,53 +88,18 @@ pub(in crate::panels) fn value_box(theme: &Theme) -> (Color, Color, f32) {
 /// A value the panel only reports: the sunken fill with no border, so it
 /// cannot be taken for a field (mockup rows 42, 43, 45 and 50).
 pub(in crate::panels) fn read_only_value(theme: &Theme) -> container::Style {
-    container::Style {
-        background: Some(Background::Color(FormLook::of(theme).sunken)),
-        border: Border {
-            radius: PROPERTY_FIELD_RADIUS.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    }
+    crate::kit::form_face::read_only_value(theme)
 }
 
 /// The tooltip that shows a field's whole value: a raised card with the
 /// field's ink and hairline.
 pub(in crate::panels) fn value_tip(theme: &Theme) -> container::Style {
-    let l = FormLook::of(theme);
-    container::Style {
-        background: Some(Background::Color(l.raised)),
-        text_color: Some(l.ink),
-        border: Border {
-            width: 1.0,
-            radius: PROPERTY_FIELD_RADIUS.into(),
-            color: l.line_strong,
-            ..Border::default()
-        },
-        ..container::Style::default()
-    }
+    crate::kit::form_face::value_tip(theme)
 }
 
 /// `text_input` style for a form field.
 pub(crate) fn text_input_style(theme: &Theme, status: text_input::Status) -> text_input::Style {
-    let l = FormLook::of(theme);
-    let border = match status {
-        text_input::Status::Focused { .. } => l.accent,
-        text_input::Status::Hovered => l.line_strong,
-        _ => l.line,
-    };
-    text_input::Style {
-        background: Background::Color(l.field),
-        border: Border {
-            width: 1.0,
-            radius: PROPERTY_FIELD_RADIUS.into(),
-            color: border,
-            ..Border::default()
-        },
-        placeholder: l.ink4,
-        value: l.ink,
-        selection: Color { a: 0.4, ..l.accent },
-    }
+    crate::kit::form_face::text_input_face(theme, status)
 }
 
 /// A multi-line box drawn as a form field (mockup row 47): the ground and
@@ -156,29 +111,7 @@ pub(crate) fn text_editor_style(
     theme: &Theme,
     status: iced::widget::text_editor::Status,
 ) -> iced::widget::text_editor::Style {
-    use iced::widget::text_editor::{Status as Editor, Style};
-    use iced::widget::text_input::Status as Field;
-    let as_field = match status {
-        Editor::Active => Field::Active,
-        Editor::Hovered => Field::Hovered,
-        Editor::Focused { is_hovered } => Field::Focused { is_hovered },
-        Editor::Disabled => Field::Disabled,
-    };
-    let field = text_input_style(theme, as_field);
-    let mut style = Style {
-        background: field.background,
-        border: field.border,
-        placeholder: field.placeholder,
-        value: field.value,
-        selection: field.selection,
-    };
-    if matches!(status, Editor::Disabled) {
-        let look = FormLook::of(theme);
-        style.background = Background::Color(look.sunken);
-        style.border.width = 0.0;
-        style.value = look.ink3;
-    }
-    style
+    crate::kit::form_face::text_editor_face(theme, status)
 }
 
 /// [`text_input_style`] for a value that reads inline in a list: no fill or
@@ -226,42 +159,14 @@ pub(crate) fn greyable_input_style(theme: &Theme, status: text_input::Status) ->
 
 /// `checkbox` style for a form toggle.
 pub(crate) fn checkbox_style(theme: &Theme, status: checkbox::Status) -> checkbox::Style {
-    let base = checkbox::primary(theme, status);
-    let l = FormLook::of(theme);
-    let checked = match status {
-        checkbox::Status::Active { is_checked }
-        | checkbox::Status::Hovered { is_checked }
-        | checkbox::Status::Disabled { is_checked } => is_checked,
-    };
-    checkbox::Style {
-        background: Background::Color(if checked { l.primary } else { l.field }),
-        icon_color: l.primary_ink,
-        border: Border {
-            width: 1.0,
-            radius: CHECKBOX_RADIUS.into(),
-            color: if checked { l.primary } else { l.line_strong },
-            ..Border::default()
-        },
-        text_color: base.text_color,
-    }
+    crate::kit::form_face::checkbox_face(theme, status)
 }
 
 /// `checkbox` style of a group box whose rows are partly ticked: drawn
 /// checked, on the `selected` fill with an accent hairline, so it reads as
 /// neither all nor none.
 pub(crate) fn mixed_checkbox_style(theme: &Theme, status: checkbox::Status) -> checkbox::Style {
-    let l = FormLook::of(theme);
-    checkbox::Style {
-        background: Background::Color(l.selected),
-        icon_color: l.selected_ink,
-        border: Border {
-            width: 1.0,
-            radius: CHECKBOX_RADIUS.into(),
-            color: l.accent,
-            ..Border::default()
-        },
-        ..checkbox_style(theme, status)
-    }
+    crate::kit::form_face::mixed_checkbox_face(theme, status)
 }
 
 /// `scrollable` style of a dock panel: the thin Graphite scrollbar
@@ -285,14 +190,7 @@ pub(in crate::panels) fn segmented_frame<'a>(
     container(content)
         .padding(crate::styles::Spacing::DEFAULT.xs)
         .width(width)
-        .style(|theme: &Theme| container::Style {
-            background: Some(Background::Color(FormLook::of(theme).sunken)),
-            border: Border {
-                radius: SEGMENT_FRAME_RADIUS.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::form_face::segment_frame)
         .boxed()
 }
 
@@ -325,40 +223,18 @@ pub(in crate::panels) fn segment_button<'a>(
     button(cell)
         .padding([sp.s, sp.xs])
         .on_press_maybe(msg)
-        .style(move |theme: &Theme, status: iced::widget::button::Status| {
-            let hovered = matches!(status, iced::widget::button::Status::Hovered);
-            let mut style = segment_cell(theme, active, hovered && !active);
-            if !enabled {
-                style.text_color = FormLook::of(theme).ink4;
-            }
-            style
-        })
+        .style(crate::kit::form::segment_cell(
+            active,
+            enabled,
+            segment_cell,
+        ))
         .boxed()
 }
 
 /// One cell of a Graphite segmented control: raised and bold-ink when on,
 /// flat when off.
-pub(in crate::panels) fn segment_cell(theme: &Theme, active: bool, hovered: bool) -> button::Style {
-    let l = FormLook::of(theme);
-    let fill = if active {
-        Some(Background::Color(l.raised))
-    } else if hovered {
-        Some(Background::Color(Color {
-            a: SEGMENT_HOVER_ALPHA,
-            ..l.ink
-        }))
-    } else {
-        None
-    };
-    button::Style {
-        background: fill,
-        text_color: if active { l.ink } else { l.ink3 },
-        border: Border {
-            radius: SEGMENT_RADIUS.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    }
+pub(crate) fn segment_cell(theme: &Theme, active: bool, hovered: bool) -> button::Style {
+    crate::kit::form_face::segment_face(theme, active, hovered)
 }
 
 /// A justification cell and its dot, as ratios of the body text size
@@ -384,14 +260,7 @@ pub(in crate::panels) fn anchor_grid(
     }
     container(grid)
         .padding(gap)
-        .style(|theme: &Theme| container::Style {
-            background: Some(Background::Color(FormLook::of(theme).sunken)),
-            border: Border {
-                radius: crate::styles::Radii::GRAPHITE.control.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::form_face::anchor_frame)
         .boxed()
 }
 
@@ -403,61 +272,20 @@ fn anchor_cell(on: bool, press: PanelMsg) -> Element<'static, PanelMsg> {
     let mark = container(Space::new())
         .width(dot)
         .height(dot)
-        .style(move |theme: &Theme| {
-            let l = FormLook::of(theme);
-            container::Style {
-                background: Some(Background::Color(if on { l.accent } else { l.line_strong })),
-                border: Border {
-                    radius: (dot / 2.0).into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            }
-        });
+        .style(crate::kit::form_face::anchor_dot(on, dot));
     button(container(mark).center(Length::Fill))
         .width(side)
         .height(side)
-        .padding(0)
+        .padding(iced::Padding::ZERO)
         .on_press(press)
-        .style(move |theme: &Theme, _| {
-            let shadow = if on {
-                iced::Shadow {
-                    color: resolve(&theme_tokens(FormLook::theme_id(theme))).shadow,
-                    offset: iced::Vector::new(0.0, 1.0),
-                    blur_radius: 2.0,
-                }
-            } else {
-                iced::Shadow::default()
-            };
-            button::Style {
-                background: on.then(|| Background::Color(FormLook::of(theme).raised)),
-                border: Border {
-                    radius: crate::styles::Radii::GRAPHITE.small.into(),
-                    ..Border::default()
-                },
-                shadow,
-                ..button::Style::default()
-            }
-        })
+        .style(crate::kit::form_face::anchor_cell_face(on))
         .boxed()
 }
 
 /// Ghost button: transparent, hairline, radius 7; a neutral fill on hover
 /// (#3245).
 pub(crate) fn ghost_button(theme: &Theme, status: button::Status) -> button::Style {
-    let l = FormLook::of(theme);
-    let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
-    button::Style {
-        background: hovered.then_some(Background::Color(l.hover)),
-        text_color: l.ink,
-        border: Border {
-            width: 1.0,
-            radius: PROPERTY_FIELD_RADIUS.into(),
-            color: l.line,
-            ..Border::default()
-        },
-        ..button::Style::default()
-    }
+    crate::kit::form_face::ghost_face(theme, status)
 }
 
 /// Option tile of a Properties row (fill, placement, a class list): a ghost
@@ -481,19 +309,7 @@ pub(crate) fn option_tile(
 /// A value shown as a field that opens something when pressed (the canvas
 /// font): field fill, hairline, ink text; the hairline strengthens on hover.
 pub(crate) fn value_field_button(theme: &Theme, status: button::Status) -> button::Style {
-    let l = FormLook::of(theme);
-    let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
-    button::Style {
-        background: Some(Background::Color(l.field)),
-        text_color: l.ink,
-        border: Border {
-            width: 1.0,
-            radius: PROPERTY_FIELD_RADIUS.into(),
-            color: if hovered { l.line_strong } else { l.line },
-            ..Border::default()
-        },
-        ..button::Style::default()
-    }
+    crate::kit::form_face::value_field_face(theme, status)
 }
 
 /// Section label of a Graphite form: uppercase, muted, at the page inset,
@@ -576,7 +392,6 @@ impl PanelContext {
         };
         let toggle = PanelMsg::ToggleSection(key.to_string());
         Column::new()
-            .spacing(0)
             .width(Length::Fill)
             .push(crate::kit::section_in(
                 &self.tokens,

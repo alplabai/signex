@@ -164,7 +164,7 @@ pub(super) fn view_body<'a>(
         unit,
         i18n,
     };
-    let col = Column::new().spacing(0).width(Length::Fill);
+    let col = Column::new().width(Length::Fill);
     let col = match fp.bake_outcome.as_ref() {
         Some(outcome) => super::bake_outcome::view_bake_outcome(col, cx, outcome),
         None => col,

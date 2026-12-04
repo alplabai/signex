@@ -172,7 +172,6 @@ fn focused_pin_body<'a>(
     };
     let drawing = pin_illustration(&sketch, labels).height_em(PIN_ILLUSTRATION_EM);
     let mut c: Column<Element<'a, PanelMsg>> = Column::new()
-        .spacing(0)
         .width(Length::Fill)
         .push(illustration_box(drawing, ctx))
         .push(
@@ -294,7 +293,7 @@ fn counted_header<'a>(
     let pill = container(
         text(t!(i18n, ids::PROPERTIES_PINS_COUNT, "count" => count.to_string())).size(TS.caption),
     )
-    .padding([0.0, SP.s])
+    .padding(crate::kit::inset::horizontal(SP.s))
     .style(crate::styles::pill(
         &ctx.tokens,
         crate::styles::PillTone::Neutral,
@@ -319,10 +318,10 @@ fn counted_header<'a>(
             })
             .width(Length::Fill),
     )
-    .padding(0)
+    .padding(iced::Padding::ZERO)
     .width(Length::Fill)
     .on_press(PanelMsg::ToggleSection(PINS_SECTION_KEY.to_string()))
-    .style(|_: &Theme, _| iced::widget::button::Style::default())
+    .style(crate::kit::button::bare)
     .boxed()
 }
 
@@ -359,7 +358,7 @@ pub(super) fn pins_table<'a>(
     let rows = pin_rows(&ctx.selection_info);
     // The Net column exists only once the project net index can answer.
     let show_net = rows.iter().any(|row| row.net.is_some());
-    let mut table: Column<Element<'a, PanelMsg>> = Column::new().spacing(0).width(Length::Fill);
+    let mut table: Column<Element<'a, PanelMsg>> = Column::new().width(Length::Fill);
     let headings = [
         ids::PROPERTIES_PINS_COLUMN_PIN,
         ids::PROPERTIES_PINS_COLUMN_NAME,
@@ -404,15 +403,11 @@ pub(super) fn pins_table<'a>(
         container(table)
             .width(Length::Fill)
             .clip(true)
-            .style(move |_: &Theme| container::Style {
-                border: Border {
-                    width: 1.0,
-                    color: border_c,
-                    radius: crate::styles::Radii::GRAPHITE.button.into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            }),
+            .style(crate::kit::surface::framed(
+                None,
+                border_c,
+                crate::styles::Radii::GRAPHITE.button,
+            )),
     )
     .padding(iced::Padding {
         top: SP.xs,
@@ -457,16 +452,13 @@ fn table_row<'a>(cells: [String; 4], show_net: bool, look: RowLook) -> Element<'
     let edge = container(Space::new())
         .width(Length::Fixed(FOCUS_EDGE))
         .height(Length::Fixed(height))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(edge_ink)),
-            ..container::Style::default()
-        });
+        .style(crate::kit::surface::fill(Some(edge_ink)));
     let fill = look.fill;
     container(
         row![
             edge,
             container(line)
-                .padding([0.0, SP.s])
+                .padding(crate::kit::inset::horizontal(SP.s))
                 .height(Length::Fixed(height))
                 .align_y(iced::alignment::Vertical::Center)
                 .width(Length::Fill),
@@ -474,10 +466,7 @@ fn table_row<'a>(cells: [String; 4], show_net: bool, look: RowLook) -> Element<'
         .width(Length::Fill),
     )
     .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: fill.map(Background::Color),
-        ..container::Style::default()
-    })
+    .style(crate::kit::surface::fill(fill))
     .boxed()
 }
 
