@@ -25,7 +25,7 @@ use super::{
     tint_over_panel,
 };
 use crate::app::Message;
-use crate::kit::{inset, surface, tab_faces};
+use crate::kit::{inset, list_box, surface, tab_faces};
 use crate::styles::tokens::resolve;
 use crate::styles::{HAIRLINE, PillTone, Radii, ti};
 
@@ -372,7 +372,7 @@ fn alternate_pill<'a>(m: &Manager<'_>, mpn: &str) -> Element<'a, Message> {
     let fill = r.info_soft;
     container(face)
         .height(Length::Fixed(TS.body * CELL_EMS))
-        .padding(inset::horizontal(tab_faces::PILL_PAD_X))
+        .padding(inset::horizontal(list_box::PILL_PAD_X))
         .align_y(iced::alignment::Vertical::Center)
         .clip(true)
         .style(surface::rounded_fill(Some(fill), Radii::GRAPHITE.small))
@@ -400,7 +400,7 @@ fn value_pill<'a>(
     let fill = r.chip_neutral;
     container(face)
         .height(Length::Fixed(TS.body * CELL_EMS))
-        .padding(inset::horizontal(tab_faces::PILL_PAD_X))
+        .padding(inset::horizontal(list_box::PILL_PAD_X))
         .align_y(iced::alignment::Vertical::Center)
         .clip(true)
         .style(surface::rounded_fill(Some(fill), Radii::GRAPHITE.small))
@@ -515,7 +515,7 @@ pub(super) fn cell_pill<'a>(
     .spacing(SP.xs)
     .align_y(Alignment::Center);
     let pad_x = if fill.is_some() {
-        tab_faces::PILL_PAD_X
+        list_box::PILL_PAD_X
     } else {
         SP.xs
     };

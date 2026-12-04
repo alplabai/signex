@@ -24,7 +24,7 @@ use crate::app::project_tab::look::{
 use crate::app::project_tab::table::{SP, TS, section};
 use crate::app::project_tab::{ProjectTabMsg, ProjectTabState};
 use crate::app::state::{LoadedProject, ProjectId};
-use crate::kit::{inset, surface, tab_faces};
+use crate::kit::{form, inset, surface, tab_faces, view_faces};
 use crate::panels::TitleBlockField;
 use crate::styles::tokens::{danger, hover_overlay, resolve};
 use crate::styles::{ChromeMetrics, HAIRLINE, PillTone, Radii, ti};
@@ -173,14 +173,7 @@ impl Rows<'_> {
         .on_input(move |text| {
             tab_message(ProjectTabMsg::ParameterFilterEdited { project_id, text })
         })
-        .style(tab_faces::bare_field(
-            look.ink4,
-            look.ink,
-            Color {
-                a: 0.4,
-                ..look.accent
-            },
-        ))
+        .style(form::frameless_input(look.ink4, look.ink, look.accent))
         .size(TS.body)
         .padding(Padding::ZERO)
         .width(Length::Fill);
@@ -331,7 +324,7 @@ impl Rows<'_> {
         let header = button(line)
             .width(Length::Fill)
             .padding(inset::horizontal(SP.m))
-            .style(tab_faces::filled_button(look.sunken, look.ink3))
+            .style(view_faces::washed(Some(look.sunken), look.ink3))
             .on_press(tab_message(ProjectTabMsg::ParameterGroupToggled {
                 project_id,
                 group,

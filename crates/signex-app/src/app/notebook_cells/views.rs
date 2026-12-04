@@ -256,10 +256,6 @@ fn strip<'a>(
     container(content)
         .padding([SP.s, SP.m])
         .width(Length::Fill)
-        .style(crate::kit::view_faces::tinted_at(
-            fill,
-            ink,
-            Radii::GRAPHITE.control,
-        ))
+        .style(crate::kit::tab_faces::tinted_radius(fill, ink, Radii::GRAPHITE.control))
         .boxed()
 }

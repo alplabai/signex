@@ -189,7 +189,7 @@ fn caption_row<'a, M: 'a>(tokens: &ThemeTokens, caption: Localized) -> Element<'
     container(caption)
         .center_x(Length::Fill)
         .center_y(CAPTION_H)
-        .style(crate::kit::view_faces::top_rule(line))
+        .style(crate::kit::tab_faces::rule_above(None, HAIRLINE, line))
         .boxed()
 }
 

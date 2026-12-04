@@ -151,7 +151,7 @@ fn pick_body<'a>(
     let left = container(list::view(picker, session, tokens, i18n))
         .width(Length::Fill)
         .height(Length::Fill)
-        .style(crate::kit::view_faces::right_rule(rule, 1.0));
+        .style(crate::kit::tab_faces::rule_right(None, 1.0, rule));
     let tiles = crate::library::picker::preview_column(picker, look, tokens, i18n);
     row![left, tiles].height(Length::Fill).boxed()
 }

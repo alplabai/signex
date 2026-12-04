@@ -22,7 +22,7 @@ use uuid::Uuid;
 
 use crate::app::{Message, Signex};
 use crate::kit::inset;
-use crate::kit::view_faces::LINE_GAP;
+use crate::kit::metrics::STEP_XS_HALF as LINE_GAP;
 use crate::styles::{PillTone, Spacing, TypeScale, pill, ti};
 
 const TS: TypeScale = TypeScale::DEFAULT;

@@ -12,7 +12,7 @@ use signex_widgets::text;
 use super::super::table::{SP, TS};
 use super::{Manager, mono, pill, semibold, tint_over_panel};
 use crate::app::Message;
-use crate::kit::{surface, tab_faces};
+use crate::kit::{metrics, surface, tab_faces};
 use crate::styles::tokens::resolve;
 use crate::styles::{PillTone, Radii, ti};
 
@@ -116,7 +116,7 @@ pub(super) fn card<'a>(
             ),
         },
     ]
-    .spacing(tab_faces::half(SP.xs));
+    .spacing(metrics::STEP_XS_HALF);
     let (fill, edge) = if is_active {
         (
             tint_over_panel(r.selected, ACTIVE_FILL, m.tokens),

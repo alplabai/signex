@@ -19,7 +19,7 @@ use super::columns::Columns;
 use super::matrix::{ACTIVE_FILL, CELL_EMS, ROW_EMS, ValueAfter, body_cell, cell_pill, value_cell};
 use super::{Manager, VariantCell, VariantManagerMsg, medium, tint_over_panel};
 use crate::app::Message;
-use crate::kit::{inset, surface, tab_faces};
+use crate::kit::{inset, list_box, surface, tab_faces};
 use crate::styles::tokens::resolve;
 use crate::styles::{HAIRLINE, Radii, ti};
 
@@ -123,7 +123,7 @@ fn mixed_pill<'a>(m: &Manager<'_>, not_fitted: usize, of: usize) -> Element<'a, 
         .wrapping(iced::widget::text::Wrapping::None),
     )
     .height(Length::Fixed(TS.body * CELL_EMS))
-    .padding(inset::horizontal(tab_faces::PILL_PAD_X))
+    .padding(inset::horizontal(list_box::PILL_PAD_X))
     .align_y(iced::alignment::Vertical::Center)
     .clip(true)
     .style(surface::rounded_fill(Some(fill), Radii::GRAPHITE.small))

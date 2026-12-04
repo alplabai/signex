@@ -10,9 +10,7 @@ use signex_widgets::text;
 use super::{PREVIEW_W, SP, TS, board_rules};
 use crate::app::new_project::{NewProjectMsg, NewProjectState};
 use crate::kit::surface;
-use crate::kit::view_faces::{
-    self, BOARD_COPPER, BOARD_DIELECTRIC, BOARD_MASK, BOARD_SILK, STACK_GAP,
-};
+use crate::kit::view_faces::STACK_GAP;
 use crate::styles::{Radii, ti, tokens};
 
 /// The corner of a stack-up bar.
@@ -75,10 +73,10 @@ struct Materials {
 }
 
 const MATERIALS: Materials = Materials {
-    silk: BOARD_SILK,
-    mask: BOARD_MASK,
-    copper: BOARD_COPPER,
-    dielectric: BOARD_DIELECTRIC,
+    silk: Color::from_rgb(0.91, 0.91, 0.91),
+    mask: Color::from_rgb(0.18, 0.48, 0.26),
+    copper: Color::from_rgb(0.79, 0.54, 0.23),
+    dielectric: Color::from_rgb(0.36, 0.35, 0.27),
 };
 
 /// The copper colour of the stack-up, which the card glyphs share.
@@ -269,6 +267,6 @@ pub(crate) fn pane<'a>(
         .padding([SP.xl + SP.s, SP.xl])
         .width(Length::Fixed(PREVIEW_W))
         .height(Length::Fill)
-        .style(view_faces::outlined(Some(fill), line, 1.0, 0.0))
+        .style(surface::framed(Some(fill), line, 0.0))
         .boxed()
 }

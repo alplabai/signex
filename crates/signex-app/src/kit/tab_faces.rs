@@ -4,10 +4,10 @@
 //! takes the colours its caller resolved from the theme tokens, so a tab
 //! names the face it wants instead of building a style by hand.
 
-use iced::advanced::text::highlighter;
 use iced::border::{Radius, Side};
 use iced::widget::{button, container, pick_list, text_editor, text_input};
 use iced::{Background, Border, Color, Padding, Theme};
+use signex_widgets::constraint_grid::GridMetrics;
 use signex_widgets::dropdown_style::DropdownLook;
 
 use super::inset;
@@ -15,14 +15,13 @@ use crate::styles::{HAIRLINE, Radii, Spacing};
 
 const SP: Spacing = Spacing::DEFAULT;
 
-/// Horizontal padding of a tinted cell pill (0.75 of the medium step).
-pub const PILL_PAD_X: f32 = SP.m * 0.75;
 /// Gap between a glyph and its words: the small step and half the tiny one.
 pub const GLYPH_GAP: f32 = SP.s + SP.xs * 0.5;
 
-/// Half of `x`.
-pub fn half(x: f32) -> f32 {
-    x / 2.0
+/// The gap inside a Rules grid cell and the side room of its headers: half
+/// the cell's padding.
+pub fn grid_half_pad(m: GridMetrics) -> f32 {
+    m.pad / 2.0
 }
 
 /// The padding of a Project tab page: a large step over twice that across.
@@ -44,8 +43,6 @@ pub const CANVAS_EDGE: Color = Color::from_rgb8(0x34, 0x36, 0x3C);
 pub const CANVAS_INK: Color = Color::from_rgb8(0xEC, 0xEA, 0xE5);
 /// A fact's name on a board card.
 pub const CANVAS_KEY: Color = Color::from_rgb8(0x8E, 0x90, 0x97);
-/// Measure's pinned dimensions, light on the board's own dark canvas.
-pub const CANVAS_DIMENSION_INK: Color = Color::from_rgb(0.94, 0.94, 0.94);
 
 /// A box of `fill` (none for bare) with an edge of `width` and `radius`.
 pub fn edged(
@@ -257,18 +254,6 @@ pub fn drop_zone(
     }
 }
 
-/// A button of `fill` and `ink` with no edge.
-pub fn filled_button(
-    fill: Color,
-    ink: Color,
-) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
-    move |_: &Theme, _: button::Status| button::Style {
-        background: Some(Background::Color(fill)),
-        text_color: ink,
-        ..button::Style::default()
-    }
-}
-
 /// A button of `fill` and `ink` with a hairline edge and square corners.
 pub fn ruled_button(
     fill: Color,
@@ -454,28 +439,6 @@ pub fn inline_field(
     }
 }
 
-/// A grid cell's text editor: `fill` inside a hairline of `edge`, square.
-pub fn cell_editor(
-    fill: Color,
-    edge: Color,
-    placeholder: Color,
-    value: Color,
-    selection: Color,
-) -> impl Fn(&Theme, text_input::Status) -> text_input::Style + 'static {
-    move |_: &Theme, _: text_input::Status| text_input::Style {
-        background: Background::Color(fill),
-        border: Border {
-            color: edge,
-            width: HAIRLINE,
-            radius: 0.0.into(),
-            ..Border::default()
-        },
-        placeholder,
-        value,
-        selection,
-    }
-}
-
 /// A multi-line editor with no fill or edge of its own.
 pub fn bare_editor(
     placeholder: Color,
@@ -488,14 +451,6 @@ pub fn bare_editor(
         placeholder,
         value,
         selection,
-    }
-}
-
-/// One highlighted token: its `color`, and a font `style` when it has one.
-pub fn token_ink(color: Color, style: Option<iced::font::Style>) -> highlighter::Style {
-    highlighter::Style {
-        color: Some(color),
-        style,
     }
 }
 
@@ -542,8 +497,8 @@ mod tests {
 
     #[test]
     fn the_steps_keep_their_values() {
-        assert_eq!(half(8.0), 4.0);
-        assert!((PILL_PAD_X - SP.m * 0.75).abs() < f32::EPSILON);
+        let m = GridMetrics::for_text(12.0);
+        assert_eq!(grid_half_pad(m), m.pad / 2.0);
         assert!((GLYPH_GAP - (SP.s + SP.xs / 2.0)).abs() < f32::EPSILON);
         assert_eq!(page_pad(), Padding::from([SP.xl + SP.s, SP.xl * 2.0]));
         assert_eq!(summary_card_pad(), Padding::from([SP.s * 1.5, SP.m]));
@@ -636,8 +591,6 @@ mod tests {
 
     #[test]
     fn the_plain_buttons_keep_their_fill_and_edge() {
-        let s = filled_button(A, B)(&Theme::Dark, button::Status::Hovered);
-        assert_eq!((s.background, s.text_color), (Some(Background::Color(A)), B));
         let r = ruled_button(A, B, C)(&Theme::Dark, button::Status::Active);
         assert_eq!((r.border.color, r.border.width), (C, HAIRLINE));
         assert!(fill_button(None)(&Theme::Dark, button::Status::Active).background.is_none());
@@ -671,14 +624,6 @@ mod tests {
         assert_eq!((hovered.background, hovered.border.color), (Background::Color(A), B));
         let editor = bare_editor(A, B, C)(&Theme::Dark, text_editor::Status::Active);
         assert_eq!(editor.value, B);
-        let cell = cell_editor(A, B, C, A, B)(&Theme::Dark, text_input::Status::Active);
-        assert_eq!((cell.background, cell.border.color), (Background::Color(A), B));
-    }
-
-    #[test]
-    fn a_token_keeps_its_ink_and_font_style() {
-        let s = token_ink(A, Some(iced::font::Style::Italic));
-        assert_eq!((s.color, s.style), (Some(A), Some(iced::font::Style::Italic)));
     }
 
     #[test]

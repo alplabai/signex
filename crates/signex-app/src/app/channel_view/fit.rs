@@ -122,7 +122,7 @@ pub(super) fn cross<'a>(ctx: &PanelContext) -> Element<'a, Message> {
         .width(Length::Fill)
         .height(Length::Fill)
         .content_fit(iced::ContentFit::Fill)
-        .style(crate::kit::view_faces::svg_ink(ink))
+        .style(crate::kit::svg_glyph::glyph_ink(ink))
         .boxed()
 }
 

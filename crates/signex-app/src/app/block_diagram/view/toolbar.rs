@@ -18,10 +18,15 @@ use super::{Look, SP, TS, VariantField};
 use crate::app::block_diagram::state::{DiagramItem, DiagramTool, DiagramView};
 use crate::app::block_diagram::{ExportEvent, OpenDiagram, TabEvent};
 use crate::choice::{Choice, chosen};
-use crate::kit::view_faces::{self, CheckboxLook};
+use crate::kit::form;
 use crate::panels::graphite::hint_tooltip;
 use crate::styles::ti;
 use crate::styles::tokens::resolve;
+
+/// A toolbar checkbox's look (the form checkbox with its label in `ink`),
+/// under the name the toolbar tests use.
+#[cfg(test)]
+pub(super) use crate::kit::view_faces::inked_checkbox_look as toolbar_checkbox_style;
 
 pub(super) fn view<'a>(
     look: Look<'a>,
@@ -174,24 +179,12 @@ pub(super) fn view<'a>(
 pub(super) fn show_ground<'a>(look: Look<'a>, on: bool) -> Element<'a, TabEvent> {
     let ink = ti(look.tokens.text);
     checkbox(on)
-        .style(view_faces::checkbox_by(toolbar_checkbox_style, ink))
+        .style(form::checkbox_ink(ink, crate::panels::form_look::checkbox_style))
         .size(TS.body)
         .labelled(look.t(ids::BLOCK_DIAGRAM_SHOW_GND))
         .text_size(TS.dense)
         .on_toggle(TabEvent::ShowGroundToggled)
         .boxed()
-}
-
-/// A toolbar checkbox: the form checkbox's box with its label in `ink`.
-pub(super) fn toolbar_checkbox_style(
-    theme: &iced::Theme,
-    status: iced::widget::checkbox::Status,
-    ink: iced::Color,
-) -> CheckboxLook {
-    CheckboxLook {
-        text_color: Some(ink),
-        ..crate::panels::form_look::checkbox_style(theme, status)
-    }
 }
 
 /// The Variant field: one variant at a time (mockup row 171).

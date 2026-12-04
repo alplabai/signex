@@ -12,8 +12,7 @@ use signex_widgets::{checkbox, text};
 use super::{SP, TS};
 use crate::app::Message;
 use crate::app::sheet_sync::{SheetSyncMsg, SheetSyncState};
-use crate::kit::surface;
-use crate::kit::view_faces::sync_badge_pad;
+use crate::kit::{inset, list_box, surface};
 use crate::panels::form_look::checkbox_style;
 use crate::styles::{HAIRLINE, PillTone, Radii, pill, pill_colors, ti, tokens};
 
@@ -157,7 +156,7 @@ fn change_row<'a>(
         .then(|| removal_tick(entry, state));
     let ink = pill_colors(tokens, tone).1;
     let badge = container(text(t!(i18n, words)).size(TS.caption).color(ink))
-        .padding(sync_badge_pad())
+        .padding(inset::horizontal(list_box::PILL_PAD_X))
         .style(pill(tokens, tone))
         .boxed();
     let io = text(t!(i18n, io_name(entry.direction)))

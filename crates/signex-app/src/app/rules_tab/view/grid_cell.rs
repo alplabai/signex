@@ -24,7 +24,7 @@ use super::table::act;
 use super::{Frame, TS, user};
 use crate::app::Message;
 use crate::app::rules_tab::grid::{CellShow, RowRef, mm_text};
-use crate::kit::{inset, tab_faces};
+use crate::kit::{inset, tab_faces, view_faces};
 use crate::styles::HAIRLINE;
 
 /// Border width of the selected cell's ring and a set value's edge.
@@ -152,13 +152,14 @@ pub(super) fn view<'a>(
             .size(TS.body)
             .padding(inset::horizontal(m.pad))
             .width(Length::Fill)
-            .style(tab_faces::cell_editor(
+            .style(view_faces::inline_editor(
                 style.field_fill,
                 if is_invalid {
                     style.error
                 } else {
                     style.accent
                 },
+                0.0,
                 style.muted_ink,
                 style.ink,
                 style.text_selection,
@@ -272,7 +273,7 @@ fn face<'a>(
         }
     };
     let mut line: Row<Element<'a, Message>> = Row::new()
-        .spacing(tab_faces::half(m.pad))
+        .spacing(tab_faces::grid_half_pad(m))
         .align_y(Vertical::Center)
         .push(
             text(user(value))

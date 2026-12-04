@@ -18,7 +18,7 @@ use signex_widgets::{button, text};
 use super::{Frame, SP, TS, up, user};
 use crate::app::Message;
 use crate::app::rules_tab::{RulesTabMsg, RulesText};
-use crate::kit::{inset, surface, tab_faces};
+use crate::kit::{inset, surface, tab_faces, view_faces};
 use crate::styles::{Radii, ti, tokens::resolve};
 
 /// Line height of the code field and its gutter, in em of the text size.
@@ -200,10 +200,10 @@ pub(super) fn view<'a>(frame: &Frame<'a>, rules_text: &'a RulesText) -> Element<
         .height(Length::Shrink)
         .style(tab_faces::bare_editor(faint, ink, selection))
         .highlight_with::<RuleHighlighter>(marks, move |token: Token, _: &Theme| match token {
-            Token::Keyword => tab_faces::token_ink(keyword, None),
-            Token::Number => tab_faces::token_ink(number, None),
-            Token::Quoted => tab_faces::token_ink(quoted, None),
-            Token::Problem => tab_faces::token_ink(error, Some(iced::font::Style::Italic)),
+            Token::Keyword => view_faces::span_look(Some(keyword), None),
+            Token::Number => view_faces::span_look(Some(number), None),
+            Token::Quoted => view_faces::span_look(Some(quoted), None),
+            Token::Problem => view_faces::span_look(Some(error), Some(iced::font::Style::Italic)),
         });
     // One strip per line under the editor; a rejected line gets the wash.
     let lines = rules_text.content.line_count().max(1);

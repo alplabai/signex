@@ -158,7 +158,7 @@ fn group_header<'a>(
     let (i18n, tokens) = (frame.i18n, frame.tokens);
     let is_open = !frame.grid().view.is_group_collapsed(id);
     let mut face: Row<Element<'a, Message>> = Row::new()
-        .spacing(tab_faces::half(m.pad))
+        .spacing(tab_faces::grid_half_pad(m))
         .align_y(Vertical::Center)
         .push(chevron(is_open, TS.body, style.muted_ink).boxed());
     let full = t!(i18n, group_label(group.id)).into_string();
@@ -191,7 +191,7 @@ fn group_header<'a>(
         }
     }
     let press = button(face)
-        .padding(inset::horizontal(tab_faces::half(m.pad)))
+        .padding(inset::horizontal(tab_faces::grid_half_pad(m)))
         .width(group_width(frame.grid(), id, m))
         .height(m.row_height)
         .on_press(act(frame, GridMessage::GroupToggled(id)))
@@ -273,7 +273,7 @@ fn column_headers<'a>(frame: &Frame<'a>, style: GridStyle, m: GridMetrics) -> El
                         .size(TS.caption)
                         .color(style.muted_ink),
                 )
-                .padding(inset::horizontal(tab_faces::half(m.pad)))
+                .padding(inset::horizontal(tab_faces::grid_half_pad(m)))
                 .width(m.collapsed_width)
                 .height(m.row_height)
                 .align_y(Vertical::Center)
@@ -332,7 +332,7 @@ fn heading_row<'a>(
         RowGroup::Scoped => ids::RULES_GRID_ROWS_SCOPED,
     };
     let face = Row::new()
-        .spacing(tab_faces::half(m.pad))
+        .spacing(tab_faces::grid_half_pad(m))
         .align_y(Vertical::Center)
         .push(chevron(visible.is_open, TS.body, style.muted_ink).boxed())
         .push(
@@ -433,7 +433,7 @@ fn name_cell<'a>(
         Space::new().width(m.glyph).boxed()
     };
     let mut face: Row<Element<'a, Message>> = Row::new()
-        .spacing(tab_faces::half(m.pad))
+        .spacing(tab_faces::grid_half_pad(m))
         .align_y(Vertical::Center)
         .push(Space::new().width(m.indent * visible.depth as f32).boxed())
         .push(toggle)

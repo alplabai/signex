@@ -12,11 +12,14 @@ use signex_widgets::chips::ChipMetrics;
 use signex_widgets::text;
 
 use crate::app::{CompiledDesignMsg, Message};
-use crate::kit::view_faces::{self, ButtonLook};
-use crate::kit::{inset, surface};
+use crate::kit::{inset, surface, view_faces};
 use crate::panels::PanelContext;
 use crate::panels::compiled_design::ChannelStripView;
 use crate::styles::{Spacing, TypeScale, ti, tokens::resolve};
+
+/// The tab look, under the name the tests below use.
+#[cfg(test)]
+use crate::kit::view_faces::channel_tab_look as tab_look;
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -108,10 +111,7 @@ fn tab<'a>(
         .padding(inset::horizontal(metrics.tab_pad_h))
         .height(metrics.tab_height)
         .on_press(on_press)
-        .style(view_faces::button_by(move |status| {
-            let hovered = matches!(status, iced::widget::button::Status::Hovered);
-            tab_look(&tokens, is_on, hovered)
-        }));
+        .style(view_faces::channel_tab(tokens, is_on));
     if !is_on {
         return button.boxed();
     }
@@ -127,23 +127,6 @@ fn tab<'a>(
     .height(Length::Fill)
     .align_y(iced::alignment::Vertical::Bottom);
     iced::widget::stack![button, underline].boxed()
-}
-
-/// A tab's fill and ink: the chosen tab is `selected` with its ink, an off
-/// tab is unfilled (hover fill under the pointer) in the secondary text
-/// token, so its label reads on the strip in either theme (mockup row 151).
-fn tab_look(
-    tokens: &signex_types::theme::ThemeTokens,
-    is_on: bool,
-    hovered: bool,
-) -> ButtonLook {
-    let res = resolve(tokens);
-    let (background, text_color) = match (is_on, hovered) {
-        (true, _) => (Some(res.selected), res.selected_ink),
-        (false, true) => (Some(ti(tokens.hover)), ti(tokens.text_secondary)),
-        (false, false) => (None, ti(tokens.text_secondary)),
-    };
-    view_faces::washed_look(background, text_color)
 }
 
 #[cfg(test)]

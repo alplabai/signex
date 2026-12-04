@@ -27,7 +27,7 @@ use super::manager::CompareSides;
 use super::{Manager, Parts, VariantManagerMsg, medium, mono};
 use crate::app::Message;
 use crate::choice::Choice;
-use crate::kit::{inset, tab_faces};
+use crate::kit::{inset, list_box};
 use crate::styles::tokens::resolve;
 use crate::styles::{PillTone, ti};
 
@@ -355,7 +355,7 @@ fn parameter_tone(name: &str) -> PillTone {
 /// The right side of a difference: a pill of `words` in `tone`.
 fn value_pill<'a>(words: String, tone: PillTone, m: &Manager<'_>) -> Element<'a, Message> {
     container(text(UserText::new(words)).size(TS.caption).font(medium()))
-        .padding(inset::horizontal(tab_faces::PILL_PAD_X))
+        .padding(inset::horizontal(list_box::PILL_PAD_X))
         .style(crate::styles::pill(m.tokens, tone))
         .boxed()
 }

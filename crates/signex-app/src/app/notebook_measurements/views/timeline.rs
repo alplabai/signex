@@ -17,7 +17,7 @@ use signex_widgets::{button, text};
 
 use super::chart::{ChartInk, TimelineChart, layout, limit_line};
 use super::{GAP, PAD, TS, target_label};
-use crate::kit::view_faces;
+use crate::kit::surface;
 use crate::styles::{DialogButtonKind, dialog_button, ghost_button, ti, tokens::resolve};
 
 /// The gap in the header between the title and the quantity pick.
@@ -153,7 +153,7 @@ pub(crate) fn timeline_panel<'a, M: Clone + 'a>(
     container(body)
         .padding(PAD)
         .width(Length::Fill)
-        .style(view_faces::outlined(Some(fill), line, 1.0, 0.0))
+        .style(surface::framed(Some(fill), line, 0.0))
         .boxed()
 }
 

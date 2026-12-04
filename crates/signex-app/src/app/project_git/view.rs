@@ -30,7 +30,7 @@ fn branch_glyph<'a>(ink: Color) -> Element<'a, ProjectGitMsg> {
     svg(BRANCH.clone())
         .width(Length::Fixed(GLYPH))
         .height(Length::Fixed(GLYPH))
-        .style(crate::kit::view_faces::svg_ink(ink))
+        .style(crate::kit::svg_glyph::glyph_ink(ink))
         .boxed()
 }
 

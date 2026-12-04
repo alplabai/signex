@@ -208,12 +208,15 @@ pub struct NetColorCustomState {
     pub hex: Option<String>,
 }
 
+/// The custom net colour a fresh picker opens on.
+const NET_COLOR_SEED: iced::Color = iced::Color::from_rgb(0.40, 0.40, 0.93);
+
 impl Default for NetColorCustomState {
     fn default() -> Self {
         Self {
             show: false,
-            draft: crate::kit::view_faces::NET_COLOR_SEED,
-            draft_at_open: crate::kit::view_faces::NET_COLOR_SEED,
+            draft: NET_COLOR_SEED,
+            draft_at_open: NET_COLOR_SEED,
             net: None,
             sheet: None,
             hex: None,

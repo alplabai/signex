@@ -82,7 +82,7 @@ impl Signex {
                 canvas_family.unwrap_or_default(),
             ))
             .size(font_px)
-            .padding(crate::kit::inset::xy(SP.xs, view_faces::EDITOR_PAD_Y))
+            .padding(crate::kit::inset::tight_line(SP.xs))
             .width(approx_w)
             .style(editor_style(tokens));
         let ringed = container(input)
@@ -294,7 +294,7 @@ fn key_hint<'a>(
         ink3,
     ))
     .padding([SP.xs, SP.m])
-    .style(view_faces::lifted(
+    .style(crate::kit::note_face::raised_box(
         raised,
         line,
         crate::styles::Radii::GRAPHITE.small,

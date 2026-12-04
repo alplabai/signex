@@ -5,6 +5,7 @@
 //! the source, and the key hint with Cancel and Apply. Pure: reads the
 //! editor state and emits messages.
 
+use iced::advanced::text::highlighter;
 use iced::widget::text::LineHeight;
 use iced::widget::text_editor::{Binding, KeyPress};
 use iced::widget::{Column, Space, column, container, row, text_editor};
@@ -19,8 +20,7 @@ use super::preview::NotePreview;
 use super::{RichNoteEditor, RichNoteMsg, Wrap};
 use crate::app::notebook_tab::highlighter::{NotebookHighlighter, Paint, Paints};
 use crate::app::{Message, Signex};
-use crate::kit::view_faces::{self, SpanLook};
-use crate::kit::{inset, surface};
+use crate::kit::{inset, surface, tab_faces, view_faces};
 use crate::styles::tokens::resolve;
 use crate::styles::{Spacing, TypeScale, ti};
 
@@ -228,7 +228,7 @@ fn source<'a>(editor: &'a RichNoteEditor, tokens: &ThemeTokens) -> Element<'a, M
         .size(TS.body)
         .line_height(LineHeight::Relative(LINE_EM))
         .height(Length::Fill)
-        .style(view_faces::clear_editor(placeholder, value, selection))
+        .style(tab_faces::bare_editor(placeholder, value, selection))
         .highlight_with::<NotebookHighlighter>(
             // A rich note has no find bar, so nothing is painted over the spans.
             Paints::new(editor.highlights.clone(), None),
@@ -349,7 +349,7 @@ impl Colours {
         }
     }
 
-    fn style(self, token: Token) -> SpanLook {
+    fn style(self, token: Token) -> highlighter::Style {
         let (color, font) = match token {
             Token::Heading => (self.text, None),
             Token::Function | Token::Reference | Token::Keyword => (self.accent, None),

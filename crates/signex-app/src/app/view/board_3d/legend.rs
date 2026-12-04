@@ -8,7 +8,7 @@ use iced::widget::{Space, column, container, row};
 use iced::{Alignment, Color, Element, Padding, Widget as _};
 use signex_i18n::{I18n, MessageId, ids, t};
 use signex_renderer::board3d::{Board3dColors, mask_over_copper};
-use signex_widgets::{text, theme_ext};
+use signex_widgets::text;
 
 use super::{Look, M, TS, card_style, shadow};
 use crate::app::Message;
@@ -125,12 +125,7 @@ fn swatch<'a>(entry: Entry, look: &Look) -> Element<'a, Message> {
     container(Space::new())
         .width(width)
         .height(height)
-        .style(crate::kit::view_faces::outlined(
-            Some(fill),
-            line,
-            theme_ext::HAIRLINE,
-            0.0,
-        ))
+        .style(crate::kit::surface::framed(Some(fill), line, 0.0))
         .boxed()
 }
 

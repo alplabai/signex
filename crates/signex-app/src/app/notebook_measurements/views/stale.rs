@@ -128,7 +128,7 @@ pub(crate) fn stale_card<'a, M: Clone + 'a>(
         container(card)
             .padding(PAD)
             .width(Length::Fill)
-            .style(crate::kit::view_faces::outlined(Some(fill), warn, 1.0, 0.0))
+            .style(crate::kit::surface::framed(Some(fill), warn, 0.0))
             .boxed(),
     )
 }

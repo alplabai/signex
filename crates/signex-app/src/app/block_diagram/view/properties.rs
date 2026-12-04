@@ -513,7 +513,7 @@ fn chip<'a>(look: Look<'a>, color: Option<Color>, editable: bool) -> Element<'a,
     let fill = color.map_or(ti(look.tokens.panel_bg), ti);
     let face = button(Space::new().width(side).height(side))
         .padding(Padding::ZERO)
-        .style(crate::kit::view_faces::swatch_button(fill, line, side));
+        .style(crate::kit::tab_faces::swatch_button(fill, line, side / 4.0));
     let face = if editable {
         face.on_press(TabEvent::ColorPicked(color))
     } else {

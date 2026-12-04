@@ -17,7 +17,7 @@ use super::state::EditedPart;
 use super::wiring::{PinProblem, pin_problem};
 use crate::app::Message;
 use crate::library::alternate_supply_words::{SupplyValue, lifecycle_words, source_line};
-use crate::kit::view_faces::LINE_GAP;
+use crate::kit::metrics::STEP_XS_HALF as LINE_GAP;
 use crate::kit::{inset, surface};
 use crate::library::picker::mono;
 use crate::styles::tokens::resolve;

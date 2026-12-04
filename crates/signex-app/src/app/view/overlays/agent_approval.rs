@@ -117,7 +117,7 @@ fn approval_strip<'a>(
         bottom: SP.xs + SP.xs,
         left: SP.l,
     })
-    .style(crate::kit::view_faces::lifted(
+    .style(crate::kit::note_face::raised_box(
         raised,
         edge,
         crate::styles::Radii::GRAPHITE.card,

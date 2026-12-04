@@ -5,11 +5,11 @@
 //! Project tab.
 
 use iced::widget::{Space, column, container, mouse_area, row};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Border, Element, Length, Theme, Widget as _};
 use signex_i18n::{I18n, ids, t};
 use signex_types::project::{SetupProfile, UserProfile};
 use signex_types::theme::ThemeTokens;
-use signex_widgets::{button, button::Status, text};
+use signex_widgets::{button, text};
 
 use super::card_parts::{
     PENCIL, check_disc, edited_pill, glyph, icon_button, layer_stepper, menu_caption, menu_header,
@@ -17,13 +17,15 @@ use super::card_parts::{
 };
 use super::{SP, TS};
 use crate::app::new_project::{NewProjectMsg, NewProjectState, ProfileTarget, SaveProfileProblem};
+use crate::kit::view_faces;
 use crate::styles::{Radii, ti, tokens};
 
-/// Width of a picked card's border: the mockup's 1 px `ink4` edge.
-pub(super) const SELECTED_BORDER: f32 = 1.0;
+/// The card look, under the name the dialog's tests use.
+#[cfg(test)]
+pub(in crate::app::view) use crate::kit::view_faces::setup_card_look as card_style;
 
-/// Share of the `selected` fill mixed over the panel in a picked card.
-const PICKED_TINT: f32 = 0.4;
+/// Width of a picked card's border: the mockup's 1 px `ink4` edge.
+pub(super) const SELECTED_BORDER: f32 = view_faces::SETUP_CARD_PICKED_BORDER;
 
 /// Gap between the cards of the grid.
 const GRID_GAP: f32 = SP.m + SP.xs;
@@ -38,49 +40,6 @@ fn card_text(profile: SetupProfile) -> (signex_i18n::MessageId, signex_i18n::Mes
         SetupProfile::Custom => ids::DIALOG_NEW_PROJECT_PROFILE_CUSTOM_BLURB,
     };
     (name, blurb)
-}
-
-/// Look of a card: the panel fill and a hairline at rest, the hover token on
-/// hover; a picked card has the neutral `ink4` border and the `selected` fill
-/// mixed over the panel (mockup `.pcard.on`).
-pub(in crate::app::view) fn card_style(
-    tokens: &ThemeTokens,
-    selected: bool,
-    status: Status,
-) -> button::Style {
-    let r = tokens::resolve(tokens);
-    let panel = ti(tokens.panel_bg);
-    let hovered = matches!(status, Status::Hovered | Status::Pressed);
-    let (fill, line, width) = if selected {
-        let picked = iced::Color {
-            a: r.selected.a * PICKED_TINT,
-            ..r.selected
-        };
-        (
-            tokens::composite_over(picked, panel),
-            r.ink4,
-            SELECTED_BORDER,
-        )
-    } else if hovered {
-        (
-            tokens::composite_over(ti(tokens.hover), panel),
-            ti(tokens.border),
-            1.0,
-        )
-    } else {
-        (panel, ti(tokens.border), 1.0)
-    };
-    button::Style {
-        background: Some(Background::Color(fill)),
-        text_color: ti(tokens.text),
-        border: Border {
-            width,
-            color: line,
-            radius: Radii::GRAPHITE.card.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    }
 }
 
 pub(super) fn mm(value: f64) -> String {
@@ -269,7 +228,7 @@ fn tier_card<'a>(
         .padding([SP.l, SP.l + SP.xs])
         .width(Length::Fill)
         .on_press(NewProjectMsg::ProfilePicked(profile))
-        .style(move |_: &Theme, status| card_style(&style_tokens, picked, status));
+        .style(view_faces::setup_card(style_tokens, picked));
     container(
         mouse_area(card)
             .on_enter(NewProjectMsg::CardHovered {

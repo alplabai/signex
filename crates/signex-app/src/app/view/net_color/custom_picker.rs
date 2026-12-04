@@ -10,7 +10,7 @@ use signex_widgets::{text, text_input};
 
 use super::{SWATCH, hatched, swatch, swatch_button};
 use crate::app::contracts::Channel;
-use crate::kit::{surface, view_faces};
+use crate::kit::{form, surface, view_faces};
 use crate::app::handlers::editing_commands::net_color_palette::{hex_of, parse_hex};
 use crate::app::{Message, NetColorMsg, Signex};
 use crate::styles::{
@@ -182,7 +182,10 @@ impl Signex {
         let error = ti(tokens.error);
         let hex = text_input(t!(i18n, ids::DIALOG_NET_COLOR_HEX), hex_value)
             .on_input(|s| net_message(NetColorMsg::CustomHexChanged(s)))
-            .style(view_faces::flagged_input(hex_invalid.then_some(error)))
+            .style(form::outlined_input(
+                hex_invalid.then_some(error),
+                crate::panels::form_look::text_input_style,
+            ))
             .padding([SP.s, SP.m])
             .size(TS.body);
         let rgb = column![

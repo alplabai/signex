@@ -14,7 +14,6 @@ use signex_types::reuse::summary::SnippetThumbnail;
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{Label, button, segmented, text, text_input};
 
-use super::cards::card_style;
 use super::{PREVIEW_W, SP, TS};
 use crate::app::design_reuse::template_read::TemplateFacts;
 use crate::app::design_reuse::{TemplateFor, TemplateGroupKind, TemplatePicker, TemplatePickerMsg};
@@ -237,9 +236,7 @@ fn card<'a>(
             .padding([SP.m, SP.l])
             .width(Length::Fill)
             .on_press(on_press)
-            .style(view_faces::button_by(move |status| {
-                card_style(&style_tokens, picked, status)
-            })),
+            .style(view_faces::setup_card(style_tokens, picked)),
     )
     .width(Length::FillPortion(1))
     .boxed()
@@ -462,6 +459,6 @@ pub(super) fn preview<'a>(
         .padding([SP.xl + SP.s, SP.xl])
         .width(Length::Fixed(PREVIEW_W))
         .height(Length::Fill)
-        .style(view_faces::outlined(Some(fill), line, 1.0, 0.0))
+        .style(surface::framed(Some(fill), line, 0.0))
         .boxed()
 }

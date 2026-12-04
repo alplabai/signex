@@ -177,7 +177,7 @@ pub(super) fn hover_card<'a>(
     iced::widget::container(content)
         .padding([HOVER_CARD_PAD_Y, HOVER_CARD_PAD_X])
         .width(Length::Fixed(width))
-        .style(crate::kit::view_faces::lifted(
+        .style(crate::kit::note_face::raised_box(
             raised,
             border_c,
             crate::styles::Radii::GRAPHITE.card,
