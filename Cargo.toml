@@ -37,6 +37,7 @@ members = [
     "crates/signex-gerber",
     "crates/signex-notebook",
     "crates/signex-cell-runtime",
+    "crates/signex-wavedrom",
 ]
 # A bare `cargo build` / `cargo test` at the root only builds the daily-
 # driver crates. The library server and the chrome-catalog dev sandbox are
@@ -70,6 +71,7 @@ default-members = [
     "crates/signex-gerber",
     "crates/signex-notebook",
     "crates/signex-cell-runtime",
+    "crates/signex-wavedrom",
 ]
 
 [workspace.package]

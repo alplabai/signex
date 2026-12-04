@@ -1,0 +1,6 @@
+// `config.vscale` (Signex): lanes twice as tall, text upright and unscaled.
+{signal: [
+  {name: "clk", wave: "p...", node: ".a.."},
+  {name: "data", wave: "x3|x", data: "A", node: "..b."},
+  ["grp", {name: "z", wave: "z01z"}],
+], edge: ["a~>b t1"], config: {vscale: 2}, head: {text: "tall", tick: 0}}

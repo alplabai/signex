@@ -1,0 +1,5 @@
+// `.`: each dot repeats the character before it for one more cycle.
+{signal: [
+  {name: "dot", wave: "1...0.1"},
+  {name: "data", wave: "=..=.", data: ["three", "two"]},
+]}

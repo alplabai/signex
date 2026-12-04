@@ -1,0 +1,2 @@
+// `N`: a clock starting low with an arrow on each falling edge.
+{signal: [{name: "N", wave: "N...0N.1N.LN."}]}

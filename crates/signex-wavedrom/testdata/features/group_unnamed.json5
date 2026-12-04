@@ -1,0 +1,7 @@
+// An array without a leading name draws a bracket but no label, and indents
+// less; a leading number names a group too.
+{signal: [
+  {name: "a", wave: "01.."},
+  [{name: "b", wave: "10.."}, {name: "c", wave: "1.0."}],
+  [7, {name: "d", wave: "0.1."}],
+]}

@@ -1,0 +1,2 @@
+// `config.hscale` is rounded and kept within 1..100, as upstream does.
+{signal: [{name: "a", wave: "01"}], config: {hscale: 2.6}}

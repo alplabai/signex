@@ -1,0 +1,7 @@
+// Edge labels sit mid-way, or nearer an end for the connectors that bend
+// near the other.
+{signal: [
+  {name: "A", wave: "0.1.0.1.0.1.", node: ".a.b.c.d.e.."},
+  {},
+  {name: "B", wave: "1.0.1.0.1.0.", node: "....f.g.h.i.j"},
+], edge: ["a-~>f late", "b~->g early", "c-|>h across", "d|->i up", "e<->j 3 ms"]}

@@ -1,0 +1,5 @@
+// `data` as an array: one label per data run; text is escaped.
+{signal: [
+  {name: "MOSI", wave: "x3.4.5.x", data: ["CMD", "ADDR", "a < b & c"]},
+  {name: "MISO", wave: "x...7.x.", data: [42]},
+]}

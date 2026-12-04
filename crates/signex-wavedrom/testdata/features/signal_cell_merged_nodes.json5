@@ -1,0 +1,6 @@
+// A lane with hand-written nodes keeps them when an edge also names it by
+// Signal:Cell; a cell with a hand-written letter reuses it.
+{signal: [
+  {name: "A", wave: "01..0..1", node: ".x..y..."},
+  {name: "B", wave: "0.1...0."},
+], edge: ["x->y hand", "A:1~>B:2 merged", "A:7<->B:6 auto"]}

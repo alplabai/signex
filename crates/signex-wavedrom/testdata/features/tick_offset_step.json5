@@ -1,0 +1,3 @@
+// `"offset step"`: ticks count from offset·step in steps of step, with the
+// step's decimals.
+{signal: [{name: "clk", wave: "p...."}], head: {tick: "2 0.5"}, foot: {tock: "0 10"}}

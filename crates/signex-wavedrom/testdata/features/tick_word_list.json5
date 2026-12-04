@@ -1,0 +1,3 @@
+// A list of three or more words labels the marks in order.
+{signal: [{name: "st", wave: "=.=.=.", data: "A B C"}],
+ head: {tick: "T0 T1 T2 T3"}, foot: {tock: ["idle", "busy", "done"]}}
