@@ -2870,8 +2870,8 @@ signex-cli run demo.snxprj --keep-going < compare.jsonl
    {"id": "5f0c2a9e41d7b3c8", "kind": "extra_on_board",
     "object": {"designator": "TP3"}, "label": "TP3",
     "schematic": null, "board": {"value": "TestPoint", "footprint": "TP_1mm"},
-    "fixes": [{"direction": "update_pcb", "action": "remove_from_board"},
-      {"direction": "update_schematic", "action": "add_to_schematic"}],
+    "fixes": [{"direction": "update_pcb", "action": "remove_from_board", "opt_in": false},
+      {"direction": "update_schematic", "action": "add_to_schematic", "opt_in": false}],
     "blocked": [],
     "default": "skip", "waits": false, "removes_from_board": true,
     "removes_from_schematic": false,
@@ -2879,8 +2879,8 @@ signex-cli run demo.snxprj --keep-going < compare.jsonl
     "schematic_net": null, "board_net": null},
    {"id": "...", "kind": "value_change", "object": {"designator": "R1"},
     "schematic": {"text": "10k"}, "board": {"text": "22k"},
-    "fixes": [{"direction": "update_pcb", "action": "set_value"},
-      {"direction": "update_schematic", "action": "take_board_value"}],
+    "fixes": [{"direction": "update_pcb", "action": "set_value", "opt_in": false},
+      {"direction": "update_schematic", "action": "take_board_value", "opt_in": false}],
     "blocked": [], "default": "update_pcb", "...": "..."}],
  "notes": ["TP7 is not linked to a part"]}
 ```
@@ -2904,18 +2904,21 @@ signex-cli run demo.snxprj --keep-going < compare.jsonl
   `remove_net`, `rename_net`, `move_pin`, `connect_pin`, `disconnect_pin`,
   `swap_footprint`, `take_board_footprint`, `set_value`, `take_board_value`,
   `set_designator`, `take_board_designator`, `add_to_schematic`,
-  `remove_from_schematic`); `blocked` the directions it does not, with the
-  reason in the dialog's words. Update schematic on a Missing on board,
-  Extra on board or pin row (#2691) adds the board-only part off the page
-  (on the root sheet, or the placement its footprint's link names), removes
-  the part the board lacks, or moves the pin
+  `remove_from_schematic`), each with `opt_in`; `blocked` the directions it
+  does not, with the reason in the dialog's words. Update schematic on a
+  Missing on board, Extra on board or pin row (#2691) adds the board-only
+  part to the root sheet by the page's right edge (#3509), removes the part
+  the board lacks, or moves the pin
   to the board's net (`move_pin`, `connect_pin`, `disconnect_pin` then name
   what happens to the schematic pin); a link row and a net-table row
-  (`add_net`, `remove_net`, `rename_net`) have none, as the pin rows carry
-  their change. `default` is the dialog's starting choice, never an Update
+  (`add_net`, `remove_net`, `rename_net`) have none, and name why under
+  `blocked`, as the pin rows carry their change. `default` is the dialog's
+  starting choice, never an Update
   schematic of those rows; `waits` is true for a row whose change needs a
   row that starts skipped. `removes_from_schematic` is true for a row whose
-  Update schematic deletes a part. A footprint placed on the board without
+  Update schematic deletes a part. Removal is opt-in per row (#3509): its
+  `update_schematic` fix has `opt_in: true`, and naming the row in
+  `to_schematic` is the opt-in; no other fix needs one. A footprint placed on the board without
   a part is an `extra_on_board` row (#3394) whose `update_pcb` is under
   `blocked` ("placed on the board without a part; Update PCB keeps it")
   and whose `removes_from_board` is false.
@@ -2952,7 +2955,10 @@ check again. Capability `edit`; it cannot be one of the edits of an
 
 `board_changes` and `schematic_changes` count the change list rows applied
 each way (a row of the report can carry more than one), `sheets` the sheets
-the schematic side changed, `revision` the board's revision after it.
+the schematic side changed, `revision` the board's revision after it. A
+board-only part added under a uuid its footprint's link does not name is
+linked on the board by the same apply, which counts as a board change
+(#3509).
 `removed_from_schematic` lists the rows whose part was deleted from the
 schematic.
 

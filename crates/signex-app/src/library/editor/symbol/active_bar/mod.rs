@@ -132,6 +132,7 @@ pub fn dropdown_overlay<'a>(
         },
         editor.path.clone(),
         theme_id,
+        tokens,
         i18n,
     );
     let width_hint = match menu {

@@ -687,3 +687,6 @@ pcb-reannotate-command-refused = Re-Annotate did not run: { $why }
 # row with no thickness): the pours leave its outline empty on every copper
 # layer. $id is the pocket's id.
 pcb-pocket-depth-unplaced = Pocket { $id }: the layer stack does not give every layer a thickness, so the pours keep clear of it on every copper layer
+# Paste, Paste Special or Duplicate ($command) of a copy holding an item on a
+# copper layer ($layer) the board does not have (#3508): nothing is pasted.
+pcb-paste-layer-missing = { $command }: nothing was pasted. The copy holds an item on { $layer }, which this board does not have. Add the layer in the Layer Stack, or leave that item out of the copy.

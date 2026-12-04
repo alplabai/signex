@@ -28,6 +28,7 @@ pub type Version = u32;
 
 mod components_table;
 mod datasheet;
+mod favorites;
 mod import;
 mod library_message;
 mod placed_part;
@@ -35,6 +36,7 @@ mod range_filter;
 pub use crate::app::core::resolved_placement::ResolvedPlacement;
 pub use components_table::{ComponentsTableMsg, HeaderAction};
 pub use datasheet::{DatasheetMsg, PickedFile, PickedPdf};
+pub use favorites::FavoritesMsg;
 pub use import::LibraryImportMsg;
 pub use library_message::{
     BoardPartError, LibraryMessage, ResolvedBoardPart, ResolvedSymbolChoice,
@@ -98,10 +100,20 @@ pub enum EditorMsg {
     /// Toolbar — clear every override and revert to default 1:1 by
     /// pin/pad number equality.
     PinMapAutoMatchByNumber,
-    /// Toolbar — match by pin name → pad number where unambiguous.
-    /// Stub: emits a tracing warn until the name-based heuristic
-    /// ships in a follow-up patch (see plan §12 task list).
-    PinMapAutoMatchByName,
+    /// Toolbar — give each pin the pad its name equals, as one undo step,
+    /// and list the near matches as suggestions (#3507). Overrides the
+    /// user typed are kept unless `replace_overrides`.
+    PinMapAutoMatchByName {
+        replace_overrides: bool,
+    },
+    /// Accept on a suggested match of the last Match by name run: the
+    /// pin takes the suggested pad.
+    PinMapSuggestionAccepted {
+        pin: String,
+    },
+    /// Accept all under the suggested matches: every pin takes its
+    /// suggested pad, as one undo step.
+    PinMapSuggestionsAllAccepted,
     /// Toolbar — drop every entry in `Revision::pin_map_overrides`.
     /// Equivalent to `PinMapAutoMatchByNumber` for the v0.9 algorithm.
     PinMapClearOverrides,

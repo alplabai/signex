@@ -428,6 +428,32 @@ written like this:
 
 The full grammar is in [NOTEBOOK_ANNOTATIONS.md](NOTEBOOK_ANNOTATIONS.md).
 
+### To-Do panel
+
+The To-Do panel keeps a task list for the project's design work. Open it
+from the status bar's **Panels** list (Project group, under Snippets); it is
+offered while a project is open and shows the tasks of the project in view.
+
+- Type a task in the field at the top and press Enter to add it. To link
+  the task to an object, select one object on a sheet or the board of the
+  project first (a part, a label or any other sheet object; a part on the
+  board), type the task and press the flag button beside the field.
+- Tick a task's box to check it off; it moves to the **Done** group. Tick
+  it again to open it again. Click a group's heading to fold it.
+- Click a task's text to edit it: Enter saves, Esc puts the text back.
+  Point at a task and click the bin at its end to delete it.
+- A linked task shows its link under the text, such as **R4 · power_in**.
+  Click it to open that sheet or board with the object selected. When the
+  object is no longer in the design, the link turns amber and reads **no
+  longer in the design**; the task stays until you delete it.
+- Adding, editing, checking off and deleting are each one undo step of the
+  project, the same history as the Project tab's settings: Ctrl+Z steps it
+  while the Project tab is in front. Each marks the project unsaved, and
+  the tasks are written to the `.snxprj` when you save the project.
+- A project with tasks is saved in a newer project format (`snxprj/1.7`).
+  An older Signex opens such a project read-only, so it cannot lose the
+  tasks. Details: [FORMAT_VERSIONS.md](FORMAT_VERSIONS.md).
+
 ### The footprint and symbol editors
 
 The floating bar over a footprint or a symbol is grouped: the selection tools
@@ -435,6 +461,13 @@ The floating bar over a footprint or a symbol is grouped: the selection tools
 then, in the footprint editor, Shapes. In Sketch mode the footprint editor shows
 the sketch bar instead. A small corner triangle marks a button with a dropdown;
 right-click it to open the dropdown.
+
+In the symbol editor, the Selection Filter dropdown is the schematic's: **All**
+and **None** turn every kind on or off at once, and a chip per kind (Pins,
+Drawings, Texts, Designators, Values, Parameters, Other) toggles that kind.
+**All** is lit when every kind is on, **None** when none is, and neither for a
+mix. The filter is not part of the document, so changing it is not an undo
+step. The Snap dropdown's rows are not built yet.
 
 In the symbol editor, the Place Pin dropdown lists pin types under **Pin
 type** (Input, Output, Passive, Bidirectional, Power input). Picking one arms
@@ -712,6 +745,33 @@ error under it, and **Save** stays disabled with a tooltip naming the field.
 A component of a read-only library shows a read-only footer with **Copy to
 Library…**, disabled until copying a component to another library exists.
 
+**Pin Map buttons.** Under the PIN TO PAD heading on General:
+
+- **Match by number** drops every override, so each pin takes the pad of its
+  own number. **Clear overrides** does the same. Both are greyed while there
+  is no override.
+- **Match by name** (once the symbol and the footprint are loaded) gives each
+  pin the pad whose number equals the pin's name, with case and spaces
+  ignored, as one undo step. Your own overrides stay unless you press
+  **Replace my overrides too** after the run, and then only where a name
+  matches exactly. A name that two pins share, or that two pads have (say
+  `EP` and `ep`), is reported and left for you to pick by hand. So is a
+  name whose pad another pin stays on after the run (by its number or an
+  override), so a run never puts two pins on one pad.
+- After the run a line says how many pins matched, how many are left without
+  a pad and why, and which overrides were kept; a run that finds nothing
+  makes no undo step. The pads it set are tinted.
+- Near matches are only suggested, under **Suggested matches**, with **Accept**
+  per row and **Accept all** (each one undo step). A pin that lands on no pad
+  is offered the one free pad its name is near by the strongest of these
+  rules: equal without `_ - . /` (`V_BUS`, `VBUS`); equal without leading
+  zeros (`PA01`, `PA1`); one is the other plus a separator and more
+  (`SBU1_A`, `SBU1`); an abbreviation, two letters or more from the same
+  first letter in order and the same digits (`SH`, `SHIELD`). Two pads
+  equally near, or one pad near two pins, are reported instead.
+- Matched and accepted pads are stored as overrides, so they show
+  **override** and are saved with the component.
+
 To place a part, open a schematic sheet, then either:
 
 - choose **Place ▸ Component…** (or **File ▸ Library ▸ Place Component…**,
@@ -722,7 +782,20 @@ To place a part, open a schematic sheet, then either:
   first cell, double-click the row, press **Place** in its details, or
   right-click the row and pick **Place**. The menu shows the key that places
   from it, the one your shortcut profile binds to accepting a placement
-  (`Enter` in the default profile; Classic binds none).
+  (`Enter` in the default profile; Classic binds none); or
+- point at a part in the Favorites panel and press **Place**, double-click
+  it, or drag it onto the sheet.
+
+**Favorites.** Point at a part's row in the Components panel and click the
+star at the end of its first cell to keep the part in the Favorites panel
+(the status bar's **Panels** list, Project group); a starred row keeps its
+star lit, and clicking it again takes the part off. The panel lists the
+starred parts in the order you starred them, each with its library, under a
+search field that matches a part number or a library name. Favorites are
+yours, kept in your preferences on this computer rather than in a project,
+and starring is not an undo step. A starred part whose library is no longer
+open stays listed in grey with the library it came from: open that library
+again, or remove the part with the bin at the end of its row.
 
 The picker's header counts the open libraries and their parts. Its search
 field and **Add range filter…** share the top row, and the list shows each
@@ -998,6 +1071,27 @@ chooses what the copies' parts are numbered, as the **Designators on paste**
 preference does. The preview draws the first copies on the sheet grid, with the
 spacing marked. **OK** places every copy as one **Undo** step. The dialog closes
 if you switch to another sheet.
+
+### Reuse blocks (snippets)
+
+A reuse block is a snippet: a piece of circuit saved with the **Save as
+Snippet** command (`save_snippet`, from the command palette) into the
+project's `snippets/` folder (or your library's). To place
+one, pick **Reuse Block…** from the Active Bar's Sheet Symbol menu (or
+**Place ▸ Ports & Connectors ▸ Reuse Block…**). A picker opens under the bar
+with the same list as the **Snippets** panel: search by name, click a card and
+press **Place**, or double-click the card. The block then follows the cursor
+on the grid; `Space` turns it, `X` and `Y` mirror it, a click places it as one
+**Undo** step, and `Esc` closes the picker or drops the block.
+
+Its parts always keep their designators unless the project already uses
+them, and then take the next free number, whatever the **Designators on
+paste** preference says, so placing the same block twice never gives two
+`R1`s. A plain paste keeps following the preference. Its net labels keep
+their names, so a block's `SDA` label joins the sheet's `SDA` net; global
+labels and power ports also join their nets across the project, as they
+always do. Details: [SNIPPETS_AND_TEMPLATES.md](SNIPPETS_AND_TEMPLATES.md),
+"The Reuse Block tool".
 
 ## 6. Wire
 

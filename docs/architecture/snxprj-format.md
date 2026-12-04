@@ -698,6 +698,37 @@ set from the Fonts section, added without a new token:
 - Board strings do not store a family yet: the value is the project
   setting the board text pipeline will place and draw with.
 
+## To-Do tasks (`tasks`, #3505)
+
+An optional top-level list, the To-Do panel's tasks in list order, written
+only while the project has a task and then as `snxprj/1.7`
+(`docs/FORMAT_VERSIONS.md`, "`snxprj/1.7` and older builds"):
+
+```json
+"tasks": [
+  {"id": 1, "text": "Check the FB divider", "target": {
+    "document": "power_in.snxsch",
+    "object": "0193a4c2-5b7e-7c10-9a3d-1f2e3d4c5b6a",
+    "label": "R4"}},
+  {"id": 2, "text": "Annotate the mcu sheet", "done": true}
+]
+```
+
+- `id` is a whole number, one above the highest in use when the task was
+  added: no clock or random source is read, so the same edits write the same
+  file. `done` is written only when true, `target` and its `label` only when
+  set.
+- `target.document` is the sheet or board, relative to the project folder
+  with `/` separators; `target.object` is the object's uuid there, which a
+  move or a rename never changes. A target whose document is open and no
+  longer holds the object, or that the project no longer lists, shows as
+  gone; the task stays.
+- Like `design_checklist`, the list stays in the unknown-key bag and is read
+  and written through `ProjectData::project_tasks` and the task edits, so
+  keys a newer build wrote on a task or its target are kept through every
+  edit. A value this build cannot read is kept as written, still writes
+  `snxprj/1.7`, and refuses every edit (`project::tasks_tests`).
+
 ## Known gaps (open questions)
 
 - **Unknown keys and the version token (#788, fixed).** `ProjectData`,

@@ -11,7 +11,7 @@ use iced::{Color, Element, Point, Rectangle, Renderer, Size, Theme, Widget as _,
 use signex_types::reuse::summary::SnippetThumbnail;
 use signex_types::theme::ThemeTokens;
 
-use super::{PanelMsg, TS};
+use super::TS;
 use crate::app::snippets_panel::SnippetCard;
 use crate::project_thumbnail::{self as art, Inks, Thumbnail};
 use crate::styles::ti;
@@ -26,8 +26,9 @@ const MIN_RADIUS: f32 = 0.6;
 /// Line width of a template thumbnail's wires and part boxes, px.
 const STROKE: f32 = 1.2;
 
-/// The thumbnail of `card`; an unreadable file draws nothing.
-pub(super) fn view<'a>(card: &SnippetCard, tokens: &ThemeTokens) -> Element<'a, PanelMsg> {
+/// The thumbnail of `card`, for any message (the panel's card and the Reuse
+/// Block picker's); an unreadable file draws nothing.
+pub(super) fn view<'a, M: 'a>(card: &SnippetCard, tokens: &ThemeTokens) -> Element<'a, M> {
     Canvas::new(SnippetThumb {
         art: card.art.clone(),
         inks: Inks::new(tokens),

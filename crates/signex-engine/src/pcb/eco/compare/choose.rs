@@ -45,9 +45,11 @@ impl fmt::Display for ChooseRefusal {
 
 impl CompareReport {
     /// Skip every row, then give each row `picks` names its direction.
-    /// Returns whether a footprint row's tick changed, after which the net
-    /// rows must be recomputed ([`Self::refresh_nets`]) and the choice made
-    /// again, as [`Self::set_direction`] says.
+    /// Naming a removal from the schematic is that row's opt-in (#3509);
+    /// no other row stays opted in. Returns whether a footprint row's tick
+    /// changed, after which the net rows must be recomputed
+    /// ([`Self::refresh_nets`]) and the choice made again, as
+    /// [`Self::set_direction`] says.
     pub fn choose(&mut self, picks: &[(String, Direction)]) -> Result<bool, ChooseRefusal> {
         let mut named = HashSet::new();
         let mut chosen = Vec::with_capacity(picks.len());
@@ -59,20 +61,27 @@ impl CompareReport {
             let Some(index) = self.rows.iter().position(|row| row.token() == token) else {
                 return Err(ChooseRefusal::UnknownRow(token.to_string()));
             };
-            if let Some(why) = self.rows[index].unavailable(*direction) {
-                return Err(ChooseRefusal::NotAllowed {
-                    row: token.to_string(),
-                    direction: *direction,
-                    why,
-                });
+            match self.rows[index].unavailable(*direction) {
+                None | Some(Unavailable::RemovalNotOptedIn) => {}
+                Some(why) => {
+                    return Err(ChooseRefusal::NotAllowed {
+                        row: token.to_string(),
+                        direction: *direction,
+                        why,
+                    });
+                }
             }
             chosen.push((index, *direction));
         }
         let mut footprint_changed = false;
         for index in 0..self.rows.len() {
             footprint_changed |= self.set_direction_unfolded(index, Direction::Skip);
+            self.rows[index].removal_opted_in = false;
         }
         for (index, direction) in chosen {
+            let row = &mut self.rows[index];
+            row.removal_opted_in =
+                direction == Direction::UpdateSchematic && row.removes_from_schematic();
             footprint_changed |= self.set_direction_unfolded(index, direction);
         }
         rows::tick_folded(&mut self.eco);
