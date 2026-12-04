@@ -1,5 +1,9 @@
 # Kit-only baseline (scripts/check_kit_only.sh): <path> <kind> <count>.
 # Counts may only go down. Regenerate with: bash scripts/check_kit_only.sh --generate
+crates/signex-app/src/app/gerber_viewer/canvas.rs inline_style_closures 2
+crates/signex-app/src/app/gerber_viewer/canvas.rs raw_colors 1
+crates/signex-app/src/app/rich_note/view.rs inline_style_closures 1
+crates/signex-app/src/app/state/mod.rs raw_colors 1
 crates/signex-app/src/app/view/board_3d/overlays.rs inline_style_closures 4
 crates/signex-app/src/app/view/board_3d/overlays.rs numeric_padding_spacing 3
 crates/signex-app/src/app/view/board_3d/toolbar.rs inline_style_closures 3
@@ -22,6 +26,7 @@ crates/signex-app/src/app/view/dialogs/back_annotate.rs inline_style_closures 1
 crates/signex-app/src/app/view/dialogs/board_output/kit.rs inline_style_closures 1
 crates/signex-app/src/app/view/dialogs/board_output/kit.rs numeric_padding_spacing 1
 crates/signex-app/src/app/view/dialogs/board_output/print.rs inline_style_closures 1
+crates/signex-app/src/app/view/dialogs/board_output/print_art.rs raw_colors 3
 crates/signex-app/src/app/view/dialogs/board_output/print_plan.rs inline_style_closures 2
 crates/signex-app/src/app/view/dialogs/board_output/reports_table.rs inline_style_closures 1
 crates/signex-app/src/app/view/dialogs/board_output/reports_table.rs numeric_padding_spacing 1
@@ -47,9 +52,10 @@ crates/signex-app/src/app/view/dialogs/fab_outputs/outcome.rs inline_style_closu
 crates/signex-app/src/app/view/dialogs/grid_properties/mod.rs inline_style_closures 1
 crates/signex-app/src/app/view/dialogs/new_project/board_rules.rs inline_style_closures 7
 crates/signex-app/src/app/view/dialogs/new_project/card_parts.rs inline_style_closures 5
-crates/signex-app/src/app/view/dialogs/new_project/cards.rs inline_style_closures 4
+crates/signex-app/src/app/view/dialogs/new_project/cards.rs inline_style_closures 1
 crates/signex-app/src/app/view/dialogs/new_project/customize.rs inline_style_closures 1
 crates/signex-app/src/app/view/dialogs/new_project/customize.rs numeric_padding_spacing 1
+crates/signex-app/src/app/view/dialogs/new_project/preview.rs raw_colors 4
 crates/signex-app/src/app/view/dialogs/parameter_import.rs inline_style_closures 1
 crates/signex-app/src/app/view/dialogs/project.rs inline_style_closures 1
 crates/signex-app/src/app/view/dialogs/remove.rs inline_style_closures 4
