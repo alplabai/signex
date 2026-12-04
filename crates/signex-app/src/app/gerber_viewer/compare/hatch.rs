@@ -35,7 +35,13 @@ pub(super) fn hatch(ring: &[Point], spacing: f32, frame: Size) -> Vec<(Point, Po
             .filter_map(|(p, q)| crossing(*p, *q, c))
             .collect();
         crossings.sort_by(|a, b| a.x.total_cmp(&b.x));
-        pieces.extend(crossings.chunks_exact(2).map(|pair| (pair[0], pair[1])));
+        pieces.extend(
+            crossings
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|pair| (pair[0], pair[1])),
+        );
         c += spacing;
     }
     pieces

@@ -3,7 +3,6 @@
 //! section reads and writes `preview.pdf_options` (or the dialog state) so
 //! the rasteriser and the exporter see what the column shows.
 
-use iced::Widget as _;
 use iced::widget::{column, container, pick_list, scrollable};
 use signex_i18n::{I18n, ids, t};
 use signex_output::ColourMode;

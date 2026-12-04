@@ -11,7 +11,7 @@ use crate::app::{LayerSetCard, LayerSetMenuMsg, PcbMsg};
 use crate::layer_strip_prefs::LayerStripPrefs;
 use crate::styles::tokens::resolve;
 use iced::widget::{Space, row};
-use iced::{Length, Widget as _};
+use iced::Length;
 use signex_i18n::{Arg, I18n, Localized, ids, t};
 use signex_renderer::pcb::{BuiltinLayerSet, LayerSetId};
 use signex_types::theme::{ThemeId, ThemeTokens};

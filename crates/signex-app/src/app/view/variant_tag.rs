@@ -5,7 +5,7 @@
 //! (`signex_output::pdf::variant_tag`).
 
 use iced::widget::{container, row};
-use iced::{Background, Border, Element, Length, Padding, Widget as _};
+use iced::{Background, Border, Element, Length, Padding};
 use signex_i18n::UserText;
 use signex_types::theme::ThemeTokens;
 

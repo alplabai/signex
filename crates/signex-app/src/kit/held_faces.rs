@@ -78,7 +78,10 @@ mod tests {
     #[test]
     fn button_pad_is_the_small_step_above_and_six_at_the_sides() {
         let p = history_button_pad();
-        assert_eq!((p.top, p.bottom), (Spacing::DEFAULT.xs, Spacing::DEFAULT.xs));
+        assert_eq!(
+            (p.top, p.bottom),
+            (Spacing::DEFAULT.xs, Spacing::DEFAULT.xs)
+        );
         assert_eq!((p.left, p.right), (6.0, 6.0));
     }
 

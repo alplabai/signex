@@ -160,7 +160,9 @@ fn face_patch(
     let mut corners: Vec<u32> = Vec::new();
     Earcut::new().earcut(uv.iter().copied(), &hole_starts, &mut corners);
     let triangles = corners
-        .chunks_exact(3)
+        .as_chunks::<3>()
+        .0
+        .iter()
         .map(|c| {
             let t = [c[0], c[1], c[2]];
             // Counter-clockwise in UV is along the surface normal.

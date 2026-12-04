@@ -115,7 +115,12 @@ fn is_amber(pixel: &[u8], ink: Color) -> bool {
 }
 
 fn amber_count(pixels: &[u8], ink: Color) -> usize {
-    pixels.chunks_exact(4).filter(|p| is_amber(p, ink)).count()
+    pixels
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|p| is_amber(*p, ink))
+        .count()
 }
 
 /// Whether an amber pixel lies within a pixel of `at`.

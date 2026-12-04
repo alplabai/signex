@@ -822,7 +822,9 @@ mod tests {
             let r = readout(None, surface);
             let pill = layer_pill_view(&r, &tokens).expect("a board has a layer pill");
             crate::layout_probe::draw_pixels(pill, window)
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .any(|p| (0..3).all(|i| p[i].abs_diff(want[i]) <= 1))
         };
         let r = resolve(&tokens);

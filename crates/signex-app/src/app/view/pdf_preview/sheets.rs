@@ -1,7 +1,6 @@
 //! The Sheets and Pages sections of the Export PDF dialog: which sheets
 //! print (Select All · Clear as links), and All / Current / Specific.
 
-use iced::Widget as _;
 use iced::widget::{column, row};
 use signex_i18n::{MessageId, ids, t};
 use signex_output::PageRange;
