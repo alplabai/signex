@@ -1,14 +1,15 @@
 //! The Nets mode: every compiled net with the number of sheets it crosses;
 //! power nets in the schematic power colour. A click goes to the net.
 
-use iced::widget::{Column, column, container, row};
+use iced::widget::{Space, container, row};
 use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{UserText, ids, t};
 use signex_widgets::text;
 
-use super::tree::{COUNT_W, ROW_H, heading};
-use super::{CompiledPanelView, PanelContext, PanelMsg, SP, TS, msg, rule};
+use super::tree::{COUNT_W, count_cell, count_column, no_match_note, table_spec};
+use super::{CompiledPanelView, PanelContext, PanelMsg, SP, TS, msg};
 use crate::app::CompiledDesignMsg;
+use crate::kit::{TableCell, TableColumn, TableRow};
 use crate::styles::{ti, tinted_glyph, tokens::resolve};
 
 /// Size of the net icon.
@@ -20,39 +21,26 @@ pub(super) fn view<'a>(
 ) -> Element<'a, PanelMsg> {
     let i18n = &*ctx.i18n;
     let tokens = &ctx.tokens;
-    let muted = resolve(tokens).ink3;
     let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
     let (info, power, ink) = (
         resolve(tokens).info,
         ti(ctx.canvas_colors.power),
         ti(tokens.text),
     );
-    let mut list: Column<Element<'a, PanelMsg>> = column![
-        heading(
-            ctx,
+    let columns = [
+        TableColumn::new(
             t!(i18n, ids::PANELS_COMPILED_DESIGN_COLUMN_NET),
-            t!(i18n, ids::PANELS_COMPILED_DESIGN_COLUMN_SHEETS),
-            None,
+            Length::Fill,
         ),
-        rule(ctx),
-    ]
-    .width(Length::Fill);
-    if view.nets.is_empty() {
-        list = list.push(
-            container(
-                text(t!(i18n, ids::PANELS_COMPILED_DESIGN_NO_MATCH))
-                    .size(TS.body)
-                    .color(muted),
-            )
-            .padding([SP.m, SP.l])
-            .boxed(),
-        );
-    }
+        count_column(t!(i18n, ids::PANELS_COMPILED_DESIGN_COLUMN_SHEETS)),
+        TableColumn::measured(UserText::new(""), COUNT_W),
+    ];
+    let mut rows = Vec::with_capacity(view.nets.len());
     for net in &view.nets {
         let tint = if net.is_power { power } else { info };
         let name_ink = if net.is_power { power } else { ink };
         let icon = tinted_glyph(crate::icons::icon_dd_net_label(ctx.theme_id), ICON, tint);
-        let line = row![
+        let first = row![
             icon,
             container(
                 text(UserText::new(net.name.as_str()))
@@ -63,27 +51,21 @@ pub(super) fn view<'a>(
             )
             .width(Length::Fill)
             .clip(true),
-            text(UserText::new(net.sheets.to_string()))
-                .size(TS.caption)
-                .font(mono)
-                .color(ink)
-                .width(COUNT_W)
-                .align_x(iced::alignment::Horizontal::Right),
-            iced::widget::Space::new()
-                .width(COUNT_W)
-                .height(Length::Shrink),
         ]
         .spacing(SP.s)
-        .height(ROW_H)
+        .width(Length::Fill)
         .align_y(Alignment::Center);
-        let mut button = signex_widgets::button(line)
-            .width(Length::Fill)
-            .padding(crate::kit::inset::horizontal(SP.l))
-            .style(crate::kit::row_button::style(tokens, false));
+        let mut line = TableRow::new(vec![
+            TableCell::Element(first.boxed()),
+            count_cell(net.sheets, ink),
+            TableCell::Element(Space::new().width(COUNT_W).height(Length::Shrink).boxed()),
+        ]);
         if let Some(target) = &net.target {
-            button = button.on_press(msg(CompiledDesignMsg::TargetClicked(target.clone())));
+            line = line.on_press(msg(CompiledDesignMsg::TargetClicked(target.clone())));
         }
-        list = list.push(button.boxed());
+        rows.push(line);
     }
-    crate::panels::panel_scrollable(list.boxed()).boxed()
+    let note = no_match_note(ctx);
+    let table = crate::kit::table_with(tokens, &table_spec(ctx), &columns, rows, note);
+    crate::panels::panel_scrollable(table).boxed()
 }

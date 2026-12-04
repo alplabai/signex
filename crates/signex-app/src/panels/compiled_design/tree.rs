@@ -1,18 +1,20 @@
 //! The Sheets mode: the compiled hierarchy as a tree of rows with Parts and
 //! Nets columns, and the out-of-date banner above it.
 
-use iced::widget::{Column, Space, column, container, row, svg};
-use iced::{Alignment, Element, Length, Padding, Widget as _};
-use signex_i18n::{UserText, ids, t};
+use iced::alignment::Horizontal;
+use iced::widget::{Space, column, container, row, svg};
+use iced::{Alignment, Color, Element, Length, Padding, Widget as _};
+use signex_i18n::{Localized, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::command_press::CommandPress;
 use signex_widgets::text;
 
-use super::{
-    CompiledPanelView, CompiledRow, CompiledRowKind, PanelContext, PanelMsg, SP, TS, msg, rule,
-};
+use super::{CompiledPanelView, CompiledRow, CompiledRowKind, PanelContext, PanelMsg, SP, TS, msg};
 use crate::app::CompiledDesignMsg;
-use crate::kit::{inset, row_button, surface};
+use crate::kit::{
+    ChevronSpec, HeaderStyle, RowFace, RowRules, TableCell, TableColumn, TableHeader, TableRow,
+    TableSpec, inset, row_chevron_with, surface,
+};
 use crate::styles::{ti, tokens::resolve};
 
 /// Row height: 26 px at the 12 px body.
@@ -34,67 +36,85 @@ pub(super) fn view<'a>(
     view: &'a CompiledPanelView,
 ) -> Element<'a, PanelMsg> {
     let i18n = &*ctx.i18n;
-    let muted = resolve(&ctx.tokens).ink3;
-    let mut list: Column<Element<'a, PanelMsg>> = column![
-        heading(
-            ctx,
+    let columns = [
+        TableColumn::new(
             t!(i18n, ids::PANELS_COMPILED_DESIGN_COLUMN_SHEET),
-            t!(i18n, ids::PANELS_COMPILED_DESIGN_COLUMN_PARTS),
-            Some(t!(i18n, ids::PANELS_COMPILED_DESIGN_COLUMN_NETS)),
+            Length::Fill,
         ),
-        rule(ctx),
-    ]
-    .width(Length::Fill);
-    if view.rows.is_empty() {
-        list = list.push(
-            container(
-                text(t!(i18n, ids::PANELS_COMPILED_DESIGN_NO_MATCH))
-                    .size(TS.body)
-                    .color(muted),
-            )
-            .padding([SP.m, SP.l])
-            .boxed(),
-        );
-    }
+        count_column(t!(i18n, ids::PANELS_COMPILED_DESIGN_COLUMN_PARTS)),
+        count_column(t!(i18n, ids::PANELS_COMPILED_DESIGN_COLUMN_NETS)),
+    ];
+    let mut rows = Vec::with_capacity(view.rows.len());
     for r in &view.rows {
-        list = list.push(sheet_row(ctx, view, r));
+        rows.push(sheet_row(ctx, view, r));
         if r.is_expanded {
-            for child in child_rows(ctx, r) {
-                list = list.push(child);
-            }
+            rows.extend(child_rows(ctx, r));
         }
     }
-    crate::panels::panel_scrollable(list.boxed()).boxed()
+    let note = no_match_note(ctx);
+    let table = crate::kit::table_with(&ctx.tokens, &table_spec(ctx), &columns, rows, note);
+    crate::panels::panel_scrollable(table).boxed()
 }
 
-/// The column heads of both modes.
-pub(super) fn heading<'a>(
-    ctx: &PanelContext,
-    first: signex_i18n::Localized,
-    second: signex_i18n::Localized,
-    third: Option<signex_i18n::Localized>,
-) -> Element<'a, PanelMsg> {
-    let muted = resolve(&ctx.tokens).ink3;
-    let head = |label: signex_i18n::Localized, w: Length, right: bool| -> Element<'a, PanelMsg> {
-        let mut t = text(label).size(TS.section).color(muted).width(w);
-        if right {
-            t = t.align_x(iced::alignment::Horizontal::Right);
-        }
-        t.boxed()
-    };
-    let third: Element<'a, PanelMsg> = match third {
-        Some(label) => head(label, Length::Fixed(COUNT_W), true),
-        None => Space::new().width(COUNT_W).height(Length::Shrink).boxed(),
-    };
-    row![
-        head(first, Length::Fill, false),
-        head(second, Length::Fixed(COUNT_W), true),
-        third,
-    ]
-    .height(ROW_H)
-    .padding(inset::horizontal(SP.l))
-    .align_y(Alignment::Center)
+/// The line under the heading when the search keeps no row.
+pub(super) fn no_match_note<'a>(ctx: &PanelContext) -> Element<'a, PanelMsg> {
+    container(
+        text(t!(ctx.i18n, ids::PANELS_COMPILED_DESIGN_NO_MATCH))
+            .size(TS.body)
+            .color(resolve(&ctx.tokens).ink3),
+    )
+    .padding([SP.m, SP.l])
     .boxed()
+}
+
+/// The table of both modes: 26 px rows with no rules, a 2 px accent edge on
+/// the selected row, a plain heading with the rule under it.
+pub(super) fn table_spec(ctx: &PanelContext) -> TableSpec {
+    let head = HeaderStyle {
+        band: None,
+        text_size: TS.section,
+        ink: resolve(&ctx.tokens).ink3,
+        upper: false,
+        medium: false,
+        padding: Padding::ZERO,
+        height: Some(ROW_H),
+        rule: true,
+        lead: 0.0,
+        inset: None,
+    };
+    TableSpec::default()
+        .row_height(ROW_H)
+        .header(TableHeader::Styled(head))
+        .rules(RowRules::None)
+        .face(RowFace::Edge {
+            width: BAR_W,
+            hover: true,
+            keep_room: false,
+        })
+        .row_padding(inset::horizontal(SP.l))
+        .cell_padding(Padding::ZERO)
+        .column_gap(SP.s)
+        .align_y(Alignment::Center)
+}
+
+/// A Parts, Nets or Sheets column: 40 px, right-aligned, caption-size mono.
+pub(super) fn count_column<'a>(title: Localized) -> TableColumn<'a> {
+    TableColumn::measured(title, COUNT_W)
+        .align(Horizontal::Right)
+        .text_size(TS.caption)
+        .mono(true)
+}
+
+/// A count in `ink`, caption-size mono, in a [`count_column`].
+pub(super) fn count_cell<'a>(n: usize, ink: Color) -> TableCell<'a, PanelMsg> {
+    let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
+    TableCell::Element(
+        text(UserText::new(n.to_string()))
+            .size(TS.caption)
+            .font(mono)
+            .color(ink)
+            .boxed(),
+    )
 }
 
 /// One tree row: the amber dot when stale, the indent, the fold chevron of a
@@ -104,7 +124,7 @@ fn sheet_row<'a>(
     ctx: &'a PanelContext,
     view: &'a CompiledPanelView,
     r: &'a CompiledRow,
-) -> Element<'a, PanelMsg> {
+) -> TableRow<'a, PanelMsg> {
     let tokens = &ctx.tokens;
     let res = resolve(tokens);
     let warn = ti(tokens.warning);
@@ -150,23 +170,26 @@ fn sheet_row<'a>(
         );
     }
 
+    // The fold chevron sits after the dot and the indent, so the cell lays it
+    // out itself (the table's own chevron would come before the dot).
+    let fold = ChevronSpec {
+        size: TS.body,
+        gap: 0.0,
+        ink: Some(chevron_ink),
+    };
     let lead: Element<'a, PanelMsg> = match r.kind {
-        CompiledRowKind::Repeated { open } => {
-            signex_widgets::button(signex_widgets::chevron::chevron(open, TS.body, chevron_ink))
-                .padding(Padding::ZERO)
-                .on_press(msg(CompiledDesignMsg::RowToggled(r.index)))
-                .style(crate::styles::menu_item(tokens))
-                .boxed()
-        }
-        _ if r.has_children => signex_widgets::button(signex_widgets::chevron::chevron(
+        CompiledRowKind::Repeated { open } => row_chevron_with(
+            tokens,
+            fold,
+            open,
+            Some(msg(CompiledDesignMsg::RowToggled(r.index))),
+        ),
+        _ if r.has_children => row_chevron_with(
+            tokens,
+            fold,
             r.is_expanded,
-            TS.body,
-            chevron_ink,
-        ))
-        .padding(Padding::ZERO)
-        .on_press(msg(CompiledDesignMsg::RowExpanded(r.index)))
-        .style(crate::styles::menu_item(tokens))
-        .boxed(),
+            Some(msg(CompiledDesignMsg::RowExpanded(r.index))),
+        ),
         _ => Space::new().width(TS.body).height(Length::Shrink).boxed(),
     };
     let icon = match r.kind {
@@ -181,16 +204,7 @@ fn sheet_row<'a>(
     } else {
         Space::new().width(DOT).height(Length::Shrink).boxed()
     };
-    let count = |n: usize| -> Element<'a, PanelMsg> {
-        text(UserText::new(n.to_string()))
-            .size(TS.caption)
-            .font(mono)
-            .color(ink)
-            .width(COUNT_W)
-            .align_x(iced::alignment::Horizontal::Right)
-            .boxed()
-    };
-    let line = row![
+    let first = row![
         dot,
         Space::new()
             .width(INDENT * r.depth as f32)
@@ -198,61 +212,48 @@ fn sheet_row<'a>(
         lead,
         svg(icon).width(ICON).height(ICON),
         container(label).width(Length::Fill).clip(true),
-        count(r.parts),
-        count(r.nets),
     ]
     .spacing(SP.s)
-    .height(ROW_H)
+    .width(Length::Fill)
     .align_y(Alignment::Center);
 
-    let selected = r.is_selected;
-    let accent = ti(tokens.accent);
-    let tip = (r.is_stale).then(|| {
-        t!(
+    let tip = r.is_stale.then(|| {
+        let words = t!(
             ctx.i18n,
             ids::PANELS_COMPILED_DESIGN_STALE_ROW,
             "time" => view.compiled_at.as_str()
-        )
+        );
+        container(text(words).size(TS.caption))
+            .padding([SP.xs, SP.s])
+            .style(crate::styles::context_menu(tokens))
+            .boxed()
     });
-    let button = signex_widgets::button(line)
-        .width(Length::Fill)
-        .padding(inset::horizontal(SP.l))
-        .on_press(msg(CompiledDesignMsg::RowClicked(r.index)))
-        .style(row_button::style(tokens, selected));
-    // Ctrl+click (Cmd on macOS) opens the source sheet on Editor (#2658).
-    let button: Element<'a, PanelMsg> = CommandPress::new(
-        button.boxed(),
-        msg(CompiledDesignMsg::RowSourceClicked(r.index)),
-    )
-    .boxed();
-    let body: Element<'a, PanelMsg> = match tip {
-        Some(tip) => signex_widgets::tooltip(
-            button,
-            container(text(tip).size(TS.caption))
-                .padding([SP.xs, SP.s])
-                .style(crate::styles::context_menu(tokens)),
-            signex_widgets::tooltip::Position::Bottom,
-        )
-        .boxed(),
-        None => Element::from(button),
-    };
-    if !selected {
-        return body;
-    }
-    row![bar(accent), body].boxed()
-}
-
-/// The 2 px accent bar at the start of the selected row.
-fn bar<'a>(accent: iced::Color) -> Element<'a, PanelMsg> {
-    container(Space::new())
-        .width(BAR_W)
-        .height(ROW_H)
-        .style(surface::fill(Some(accent)))
-        .boxed()
+    let index = r.index;
+    TableRow::new(vec![
+        TableCell::Element(first.boxed()),
+        count_cell(r.parts, ink),
+        count_cell(r.nets, ink),
+    ])
+    .selected(r.is_selected)
+    .on_press(msg(CompiledDesignMsg::RowClicked(index)))
+    .wrap_with(move |button: Element<'a, PanelMsg>| {
+        // Ctrl+click (Cmd on macOS) opens the source sheet on Editor (#2658).
+        let button: Element<'a, PanelMsg> =
+            CommandPress::new(button, msg(CompiledDesignMsg::RowSourceClicked(index))).boxed();
+        match tip {
+            Some(tip) => signex_widgets::tooltip(
+                button,
+                tip,
+                signex_widgets::tooltip::Position::Bottom,
+            )
+            .boxed(),
+            None => button,
+        }
+    })
 }
 
 /// The Parts and Nets of an expanded sheet instance, one level in.
-fn child_rows<'a>(ctx: &'a PanelContext, r: &'a CompiledRow) -> Vec<Element<'a, PanelMsg>> {
+fn child_rows<'a>(ctx: &'a PanelContext, r: &'a CompiledRow) -> Vec<TableRow<'a, PanelMsg>> {
     let i18n = &*ctx.i18n;
     let indent = DOT + SP.s + INDENT * (r.depth + 1) as f32 + TS.body + SP.s;
     let mut out = Vec::with_capacity(r.part_rows.len() + r.net_rows.len() + 2);
@@ -270,18 +271,16 @@ fn child_rows<'a>(ctx: &'a PanelContext, r: &'a CompiledRow) -> Vec<Element<'a, 
         if rows.is_empty() {
             continue;
         }
-        out.push(
+        out.push(TableRow::full(
             row![
                 Space::new().width(indent).height(Length::Shrink),
                 text(title)
                     .size(TS.section)
                     .color(resolve(&ctx.tokens).ink3),
             ]
-            .height(ROW_H)
-            .padding(inset::horizontal(SP.l))
             .align_y(Alignment::Center)
             .boxed(),
-        );
+        ));
         out.extend(rows.iter().map(|child| child_row(ctx, child, indent)));
     }
     out
@@ -292,7 +291,7 @@ fn child_row<'a>(
     ctx: &'a PanelContext,
     child: &'a super::CompiledChildRow,
     indent: f32,
-) -> Element<'a, PanelMsg> {
+) -> TableRow<'a, PanelMsg> {
     let ink = if child.is_power {
         ti(ctx.canvas_colors.power)
     } else {
@@ -311,14 +310,10 @@ fn child_row<'a>(
         .width(Length::Fill)
         .clip(true),
     ]
-    .height(ROW_H)
+    .width(Length::Fill)
     .align_y(Alignment::Center);
-    signex_widgets::button(line)
-        .width(Length::Fill)
-        .padding(inset::horizontal(SP.l))
+    TableRow::full(line.boxed())
         .on_press(msg(CompiledDesignMsg::TargetClicked(child.target.clone())))
-        .style(row_button::style(&ctx.tokens, false))
-        .boxed()
 }
 
 /// The neutral grey "Not fitted (Lite)" pill of a channel the active
