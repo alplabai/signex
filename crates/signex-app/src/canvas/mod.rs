@@ -980,10 +980,10 @@ impl canvas::Program<Message> for SchematicCanvas<'_> {
         cursor: mouse::Cursor,
     ) -> Option<canvas::Action<Message>> {
         // An edge pan moved the view: the redraw replays the pointer (#2872).
-        let replayed = self.edge_pan.replayed(event, cursor);
-        let event = replayed.as_ref().unwrap_or(event);
-        self.edge_pan.observe_event(event, cursor, bounds);
+        let (taken, cursor) = self.edge_pan.intake(event, cursor, bounds);
+        let event = &*taken;
         let action = self.dispatch_event(state, event, bounds, cursor);
+        self.edge_pan.set_dragging(state.is_box_selecting());
         if self.mode == ContentMode::GpuOverlay {
             return self.publish_drag(state, action);
         }
@@ -1049,6 +1049,8 @@ pub enum CanvasEvent {
     RedrawRequested,
     /// The edge pan timer ticked (#2872): pan toward the edge the pointer is at.
     EdgePanTicked,
+    /// What the edge pan hears outside a canvas (#3496).
+    EdgePan(crate::app::edge_pan::EdgePanMsg),
     /// Left-click at world coordinates — triggers hit-testing or tool action.
     Clicked {
         world_x: f64,
