@@ -63,6 +63,36 @@ impl Signex {
             .own_scroll()
     }
 
+    /// The spec of a detachable dialog that a window-wide wrapper places
+    /// (`wrap_dialog`): with `in_window` (its card width and height) it is
+    /// that card, dragged by its title bar; with `None` it is the whole OS
+    /// window, no title bar. Its keys are not registered, as for
+    /// [`Self::kit_sized_spec`].
+    pub(in crate::app::view) fn kit_detachable_spec<'a>(
+        &self,
+        id: &'static str,
+        modal: ModalId,
+        title: Label<'a>,
+        close: Message,
+        in_window: Option<(f32, f32)>,
+    ) -> ModalSpec<'a, Message> {
+        let spec = ModalSpec::new(id, title, ModalSize::Medium, close).own_scroll();
+        let Some((width, height)) = in_window else {
+            return spec.windowed(true);
+        };
+        let (x, y) = self.interaction_state.last_mouse_pos;
+        let offset = self
+            .ui_state
+            .modal_offsets
+            .get(&modal)
+            .copied()
+            .unwrap_or_default();
+        spec.sized(width, Some(height)).draggable(
+            Message::Overlay(OverlayMsg::ModalDragStart { modal, x, y }),
+            offset,
+        )
+    }
+
     /// The keys of `modal`'s spec while its card paints in the main window:
     /// Esc is `close`; Enter does nothing (swallowed, never the keymap's).
     pub(crate) fn kit_dialog_keys(
