@@ -408,11 +408,11 @@ pub(super) fn group_table<'a>(
 }
 
 fn push_table<'a>(
-    col: Column<'a, PanelMsg>,
+    col: Column<Element<'a, PanelMsg>>,
     spec: &TableSpec,
     rows: Vec<TableRow<'a, PanelMsg>>,
     tokens: &ThemeTokens,
-) -> Column<'a, PanelMsg> {
+) -> Column<Element<'a, PanelMsg>> {
     if rows.is_empty() {
         return col;
     }
