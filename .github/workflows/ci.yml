@@ -311,7 +311,7 @@ jobs:
       # of this workflow on this repository's trunk (no fork's branch named
       # trunk, no PR run), whose commit is the base or an ancestor of it, and
       # whose facts carry that commit's tree key (verify_facts.sh). Anything
-      # else: nothing is reused, the base counts direct IO only.
+      # else: nothing is reused, and the base and the head are linted in full.
       - name: Trunk's IO census facts
         id: trunk-facts
         if: ${{ !cancelled() && runner.os == 'Linux' && steps.install-lint.outcome == 'success' }}
@@ -346,23 +346,79 @@ jobs:
           echo "file=$RUNNER_TEMP/trunk-facts/facts.jsonl" >> "$GITHUB_OUTPUT"
           echo "commit=$sha" >> "$GITHUB_OUTPUT"
 
+      # macOS and Windows IO is checked nightly only (totals only): say so on
+      # a PR when the newest successful nightly run is over two days old.
+      - name: Nightly IO census age
+        if: ${{ !cancelled() && runner.os == 'Linux' && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          last="$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?event=schedule&status=success&per_page=1" \
+            --jq '.workflow_runs[0].created_at // empty' || true)"
+          if [ -z "$last" ]; then
+            echo "::notice title=IO census::No successful nightly run yet; macOS- and Windows-only IO is not checked."
+          elif [ $(( $(date -u +%s) - $(date -u -d "$last" +%s) )) -gt $(( 2 * 86400 )) ]; then
+            echo "::notice title=IO census::The newest successful nightly run is from $last; macOS- and Windows-only IO is checked only by that run."
+          fi
+
+      # The base's facts, then the head's (Linux; the nightly macOS and
+      # Windows runs collect the head's only). The base's: trunk's facts when
+      # they are the base's tree, else the base checked out in place and
+      # linted with --reuse of trunk's facts, so only the crates that differ
+      # between them are linted (a full run when trunk's facts are missing
+      # or their names or shared inputs moved). The head's: a full run on a
+      # warm build directory (cargo re-checks only what changed), --reuse of
+      # the base's facts on a cold one. The census never runs without the
+      # base's facts. Base: the merge commit's first parent, or the push's
+      # `before`.
       - name: IO census facts
         id: io-facts
         if: ${{ !cancelled() && steps.install-ast-grep.outcome == 'success' && steps.install-lint.outcome == 'success' }}
         shell: bash
         env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
           CARGO_TARGET_DIR: ${{ runner.temp }}/dylint-target
           CARGO_INCREMENTAL: "0"
           PYO3_PYTHON: ${{ steps.python.outputs.python-path }}
           CACHE_HIT: ${{ steps.io-cache.outputs.cache-matched-key }}
           TRUNK_FACTS: ${{ steps.trunk-facts.outputs.file }}
         run: |
-          mkdir -p "$RUNNER_TEMP/io-facts"
-          args=(-o "$RUNNER_TEMP/io-facts/facts.jsonl")
-          [ "$RUNNER_OS" = Linux ] && args+=(--cell-worker)
-          # A warm build directory already re-checks only what changed; a cold
-          # one re-lints the changed crates and their dependents only.
-          if [ -z "$CACHE_HIT" ] && [ -n "$TRUNK_FACTS" ]; then args+=(--reuse "$TRUNK_FACTS"); fi
+          facts="$RUNNER_TEMP/io-facts"
+          mkdir -p "$facts"
+          cw=()
+          [ "$RUNNER_OS" = Linux ] && cw=(--cell-worker)
+          head_reuse=""
+          if [ "$RUNNER_OS" = Linux ]; then
+            base=HEAD^1
+            if [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
+              git fetch -q --no-tags --depth=1 origin "$BEFORE"
+              base="$BEFORE"
+            fi
+            base="$(git rev-parse "$base")"
+            head="$(git rev-parse HEAD)"
+            if [ -n "$TRUNK_FACTS" ] && bash scripts/io-census/verify_facts.sh "$TRUNK_FACTS" "$base"; then
+              cp "$TRUNK_FACTS" "$facts/base.jsonl"
+            else
+              # The head's collector and census on the base's tree.
+              tools="$RUNNER_TEMP/census-tools"
+              mkdir -p "$tools"
+              cp -R scripts tools dylint.toml "$tools/"
+              reuse=()
+              [ -n "$TRUNK_FACTS" ] && reuse=(--reuse "$TRUNK_FACTS")
+              trap 'git checkout -q --detach "$head"' EXIT
+              git checkout -q --detach "$base"
+              IO_CENSUS_ROOT="$PWD" bash "$tools/scripts/io-census/collect_facts.sh" -o "$facts/base.jsonl" "${cw[@]}" "${reuse[@]}"
+              git checkout -q --detach "$head"
+              trap - EXIT
+            fi
+            head_reuse="$facts/base.jsonl"
+            echo "base=$base" >> "$GITHUB_OUTPUT"
+          fi
+          args=(-o "$facts/facts.jsonl" "${cw[@]}")
+          if [ -z "$CACHE_HIT" ] && [ -n "$head_reuse" ]; then args+=(--reuse "$head_reuse"); fi
           bash scripts/io-census/collect_facts.sh "${args[@]}"
 
       # The lint's own tests (UI test, config unit tests) and the collector
@@ -403,31 +459,17 @@ jobs:
           retention-days: 14
 
       # The census against the base, on the Linux facts (macOS and Windows:
-      # io-census-os, nightly). The base's facts are trunk's when they come
-      # from the base tree; otherwise the base run counts direct IO only
-      # (io-census.md, "Rules"). Base: the merge commit's first parent, or the
-      # push's `before`.
+      # io-census-os, nightly), with the base's facts from the step above;
+      # without them the census stops (io-census.md, "Rules").
       - name: IO census
         if: ${{ !cancelled() && runner.os == 'Linux' && steps.io-facts.outcome == 'success' }}
         shell: bash
         env:
-          EVENT: ${{ github.event_name }}
-          BEFORE: ${{ github.event.before }}
+          BASE: ${{ steps.io-facts.outputs.base }}
           IO_CENSUS_FACTS: ${{ runner.temp }}/io-facts/facts.jsonl
+          IO_CENSUS_BASE_FACTS: ${{ runner.temp }}/io-facts/base.jsonl
           IO_CENSUS_REQUIRED_RUNS: linux/workspace linux/cell-worker
-          TRUNK_FACTS: ${{ steps.trunk-facts.outputs.file }}
-        run: |
-          base=HEAD^1
-          if [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
-            git fetch -q --no-tags --depth=1 origin "$BEFORE"
-            base="$BEFORE"
-          fi
-          # Trunk's facts, already checked to be their commit's, are the
-          # base's only when that commit's tree is the base's.
-          if [ -n "$TRUNK_FACTS" ] && bash scripts/io-census/verify_facts.sh "$TRUNK_FACTS" "$base"; then
-            export IO_CENSUS_BASE_FACTS="$TRUNK_FACTS"
-          fi
-          bash scripts/check_io_census.sh --no-growth "$base"
+        run: bash scripts/check_io_census.sh --no-growth "$BASE"
 
       # The type-resolved half of the IO census (#2431, #3478): clippy with
       # scripts/domain-clippy/clippy.toml over the DOMAIN crates' production
