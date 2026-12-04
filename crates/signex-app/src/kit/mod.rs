@@ -88,7 +88,10 @@ pub use property_grid::{PropertyRow, PropertyValue, property_grid, property_grid
 pub use search_field::search_field;
 pub use section::{Section, section, section_in};
 pub use stat_tile::{Compact, Tone, compact_height, compact_tile, stat_tile, stat_tile_sized};
-pub use table::{TableColumn, TableRow, table, table_header_band, table_rule};
+pub use table::{
+    TableCell, TableColumn, TableRow, TableSpec, row_chevron, table, table_header_band,
+    table_rule, table_with,
+};
 pub use table_header::{table_header, table_header_flush, table_header_sized};
 pub use tile_grid::{Tile, cell_grid, tile_grid};
 pub use tooltip::tooltip;

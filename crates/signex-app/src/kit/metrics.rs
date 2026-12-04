@@ -174,6 +174,10 @@ pub const MODAL_WINDOW_MARGIN: f32 = 24.0;
 
 /// `--row`: height of a list or table row.
 pub const LIST_ROW_HEIGHT: f32 = 24.0;
+/// Indent of a child row under its parent in a table, per level.
+pub const TABLE_CHILD_INDENT: f32 = 16.0;
+/// Padding above and below the text of a table row that wraps.
+pub const TABLE_WRAP_PAD_Y: f32 = 4.0;
 /// `.tline` gap between toolbar controls.
 pub const LIST_TOOLBAR_GAP: f32 = 3.0;
 /// `.empty` padding, top and bottom.
