@@ -224,6 +224,12 @@ mod tests {
                     found.bounds.y + found.bounds.height <= PANEL_TITLE_HEIGHT,
                     "{want}"
                 );
+                // The strip is exactly the kit title bar's height: the name
+                // is centred in it, so its centre is half of it.
+                assert!(
+                    (found.bounds.center_y() - PANEL_TITLE_HEIGHT / 2.0).abs() < 0.5,
+                    "{want}: centred in the {PANEL_TITLE_HEIGHT} px strip"
+                );
             }
             let body_text = crate::layout_probe::find(&texts, "body");
             assert!(body_text.bounds.y >= PANEL_TITLE_HEIGHT, "{id:?}");
