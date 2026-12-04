@@ -1,0 +1,4 @@
+# Callee names the UI test reports (the census writes the real list).
+new
+resolve
+run
