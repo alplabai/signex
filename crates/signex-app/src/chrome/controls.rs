@@ -203,9 +203,8 @@ const FULLSCREEN_SIZE_TOLERANCE: f32 = 1.5;
 
 /// Whether the main window is really fullscreen. The fullscreen flag stays
 /// set until macOS reports the exit at the end of its animation, but the
-/// resize events of that
-/// animation already carry the shrinking size, so a window clearly narrower
-/// than its monitor is not fullscreen. Only the width is compared: on notched
+/// resize events of that animation already carry the shrinking size, so a
+/// window clearly narrower than its monitor is not fullscreen. Only the width is compared: on notched
 /// MacBook screens a fullscreen window sits below the camera housing and is
 /// shorter than the monitor. With no monitor size the flag decides.
 pub fn is_effectively_fullscreen(
