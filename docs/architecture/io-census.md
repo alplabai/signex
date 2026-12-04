@@ -82,7 +82,9 @@ method call on any receiver, a call through a re-export or a renamed import,
 `f::<T>()` and an IO fn used as a value (`.map(confine::resolve)`) all
 count. A trait method call counts when it lands on an IO impl; a `dyn` or
 generic call, whose impl is not known at the call, counts when any impl of
-that trait method is an IO function. Every helper call is watched by the edit
+that trait method is an IO function, or when the trait method's own default
+body is (an impl that does not override it runs that body). Every helper
+call is watched by the edit
 rule. The name-based census before it had a guessed tier (a bare call of a
 shared name, counted but not watched) and a frozen list of shared names
 (`helpers.txt`); both are gone. How the calls are found: "The type-resolved
@@ -91,8 +93,12 @@ callers" below.
 **Limits.** Direct IO sites are always counted, and in the DOMAIN crates the
 clippy half also catches direct calls the text rules miss. The lint sees
 calls, method calls and fn items used as values; an operator (`a + b` on an
-IO impl of `Add`), a `Drop`, and a call in code that no linted OS compiles
-are not counted, and a `dyn` call counts only when the IO impl is in a crate
+IO impl of `Add`) and a `Drop` are not counted. Neither is a call in code
+that no linted build compiles: code under a `cfg` that is false on Linux,
+macOS and Windows alike (`cfg(target_arch = "wasm32")`, another OS, a
+`cfg(any())` stub), and the cell worker's code that only builds off Linux
+(only Linux lints it). Features are all on (`--all-features`), so a
+feature-gated call is seen. A `dyn` call counts only when the IO impl is in a crate
 the calling crate's build sees (a downstream impl of an upstream trait is
 not). A counted call that turns into one of these shapes lowers a total
 without a port; with `--no-growth`, when a crate's totals fall the fns this
@@ -244,8 +250,8 @@ holds.
 - The lint facts must come from this tree: missing facts, facts whose tree
   key differs, or facts collected without one of this tree's IO function
   names stop the census (exit 2); it never falls back to matching names. A
-  facts file that lacks a run (an OS, the cell worker) is a notice, and
-  `--generate` refuses it.
+  facts file that lacks a run (an OS, the cell worker) stops `--generate`,
+  `--no-growth` and the base run (exit 2); a plain check prints a notice.
 - A file that any production `mod` reaches is production, even when a test
   module also names it through `#[path]`.
 
@@ -271,10 +277,27 @@ IO_CENSUS_FACTS=head.jsonl bash scripts/check_io_census.sh --generate
 **Bootstrap.** The PR that adds the census (IO-0) generated the baseline from
 scratch on its final trunk merge; its base had no census, so `--no-growth`
 had nothing to compare. Every later PR only shrinks it. `--generate` refuses
-to raise a total while a baseline exists; a change of what the census counts
-that raises totals (#3484 counts method calls on any receiver) is a
-maintainer's call to regenerate from scratch (`rm` the baseline, then
-`--generate` with the merged facts as above).
+to raise a total while a baseline exists, and `--no-growth` has no "the rules
+changed" exception.
+
+**One-time reset for #3484** (*proposed, needs the maintainer's sign-off and
+a `docs/DECISIONS.md` row*). Counting calls by type moves totals both ways
+(method calls on any receiver now count, same-name non-IO calls no longer
+do), so the baseline is regenerated once, from scratch, under these
+conditions:
+
+1. The PR touches no `crates/**`, so the head tree and the base tree hold
+   the same code.
+2. The facts of every run are merged: Linux (with the cell worker), macOS
+   and Windows, each collected on the PR's head with `collect_facts.sh`.
+3. `rm scripts/io-census-baseline.txt`, then
+   `IO_CENSUS_FACTS=<merged head facts> bash scripts/check_io_census.sh --generate`.
+4. The base tree's own count under the new rules equals it: `--base-run`
+   (with `IO_CENSUS_ROOT` on the unpacked base and its merged facts) prints
+   `T <crate> <kind> <count>` lines that match the new baseline line for
+   line, so the reset changes how IO is counted, not how much there is.
+5. The reset is recorded as a `docs/DECISIONS.md` row (date, maintainer,
+   #3484, the before and after totals) and lands as its own commit.
 
 **A tightened check against an offending base.** The `--no-growth` base run
 uses this change's script, so it runs this change's shell-own and
@@ -318,10 +341,16 @@ is why the facts are merged. `check · ubuntu-latest` also runs the clippy
 half (it needs a build), and `lint` its controls on canned clippy output.
 
 The lint's toolchain, cargo-dylint and its build directory are cached per OS
-(`io-facts-<os>-…`, saved from trunk only, like rust-cache). The added cost
-per `check` job is the lint run on the head (on a warm cache, the workspace
-crates only; cold, every dependency once more with the nightly) and an
-incremental run on the base.
+(`io-facts-<os>-…`, keyed on `tools/dylint/**` and `Cargo.lock`, saved from
+trunk only, like rust-cache). The added cost per `check` job is the lint run
+on the head (on a warm cache, the workspace crates only; cold, every
+dependency once more with the nightly) and an incremental run on the base.
+The cache sizes (nightly with rustc-dev, plus a nightly build directory, on
+three OSes, against the repository's 10 GB cache limit) are not measured
+yet. `check · ubuntu-latest` also runs the lint's own tests (`cargo test` in
+the lint folder: the UI test and the config unit tests) and
+`scripts/io-census/test_collect_facts.sh`, the collector on real lint output
+from a fixture with a nested workspace.
 
 ## The type-resolved callers
 
@@ -359,19 +388,32 @@ source, since it listed only the shared names (194), and a hand list misses
 what nobody thought of. Names, not places, keep the catalogue stable: it
 changes only when an IO function appears, goes or is renamed, so cargo
 re-runs the lint on every crate only then. `collect_facts.sh` writes it to
-`target/io-census/catalogue.txt` (the path in `dylint.toml`) only when it
-changed; the lint loads it through rustc's source map, so it is in each
-crate's dep-info and a changed list re-runs the lint. The config itself
-reaches the lint as `DYLINT_TOML`, which dylint tracks as an environment
-input.
+`target/io-census/catalogue.txt` (the path in `dylint.toml`, relative to the
+repository root) only when it changed; the lint loads it through rustc's
+source map, so it is in each crate's dep-info and a changed list re-runs the
+lint. The config reaches the lint as `DYLINT_TOML`, which dylint tracks as an
+environment input; `collect_facts.sh` adds `[signex_arch.run] root`, the
+repository root, to it.
+
+**Files relative to the repository root.** rustc names a file relative to
+the folder it runs in, which for the cell worker (a workspace of its own) is
+`crates/signex-cell-worker`, and names a path dependency or an upstream crate
+absolute. The lint resolves every name against that folder and writes it
+relative to `run.root`, so a fact names `crates/signex-cell-worker/src/main.rs`
+and a call into a root-workspace crate names its callee
+`crates/<crate>/src/..`; a file outside the root (std, a registry crate)
+stays absolute and is no catalogue callee.
 
 **Fresh facts only.** `collect_facts.sh` writes a `meta` line per run (OS,
 `workspace` / `cell-worker`, and `check_io_census.sh --tree-key`: one hash
-of every `crates/*/src/**/*.rs` path and content, with the checkout's line
-endings normalised by git) and a `name` line per catalogue name. The census
-stops when there is no meta line, when a meta line's key is not this tree's,
-or when one of this tree's IO function names is not among the names; a
-missing run is a notice. The lib and the test build, and a macro that
+of the path and content of every `crates/*/src/**/*.rs`, every
+`crates/*/Cargo.toml` and `Cargo.lock`, the root `Cargo.toml`, `Cargo.lock`
+and `dylint.toml`, and `tools/dylint` without its build output, with the
+checkout's line endings normalised by git) and a `name` line per catalogue
+name. The census stops when there is no meta line, when a meta line's key is
+not this tree's, or when one of this tree's IO function names is not among
+the names. A missing run stops `--generate`, `--no-growth` and the base run,
+and is a notice in a plain check. The lib and the test build, and a macro that
 expands its argument twice, report one call more than once; the census
 counts each call once (file, line, column, callee).
 
@@ -379,7 +421,7 @@ counts each call once (file, line, column, callee).
 facts on Linux, macOS and Windows and merges them. The cell worker is a
 workspace of its own; Linux lints it too (`--cell-worker`, pyo3 against
 CPython 3.12), as only Linux checks it. `--all-features` reaches
-feature-gated code, `--lib --bins` leaves tests, benches and examples out
+feature-gated code; cargo's default targets (libraries and binaries; a crate with only a binary, as the cell worker, works too) leave tests, benches and examples out
 (the census counts only `crates/*/src` production code anyway).
 
 **Toolchain.** A lint library links rustc's own crates, so it builds with a
