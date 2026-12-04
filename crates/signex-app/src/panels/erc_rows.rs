@@ -8,9 +8,10 @@ use signex_i18n::{ids, t};
 use super::erc_panel::{ErcGroup, ErcPanelMsg, erc_row_text};
 use super::erc_waivers::{ErcWaiverStatus, violation_waiver_row, waive_action, waive_editor};
 use super::validation_kit::{
-    FindingRow, GroupHeader, finding_row, group_header, row_action, severity_badge, show_action,
-    small_action, status_pill,
+    FindingRow, GroupHeader, GroupPart, finding_table_row, group_header, group_table, row_action,
+    severity_badge, show_action, small_action, status_pill,
 };
+use crate::kit::TableRow;
 use super::*;
 use crate::styles::{PillTone, Spacing, TypeScale};
 
@@ -26,36 +27,34 @@ pub(super) fn group<'a>(ctx: &'a PanelContext, group: ErcGroup<'a>) -> Element<'
     let i18n = &*ctx.i18n;
     let tokens = &ctx.tokens;
     let open = !ctx.validation.erc.collapsed.contains(group.rule);
-    let mut col: Column<Element<'a, PanelMsg>> =
-        Column::new().width(Length::Fill).push(group_header(
-            GroupHeader {
-                open,
-                badge: Some(severity_badge(
-                    t!(i18n, group.severity.letter()),
-                    group.severity.pill(),
-                    false,
-                    tokens,
-                )),
-                // raw: the rule name is worded by signex-erc (#2062).
-                title: raw(group.rule),
-                title_ink: theme_ext::text_primary(tokens),
-                count: Some(group.rows.len()),
-                trailing: None,
-                on_toggle: erc_msg(ErcPanelMsg::GroupToggled(group.rule.to_string())),
-            },
-            i18n,
-            tokens,
-        ));
-    if !open {
-        return col.boxed();
-    }
-    for entry in group.rows {
-        col = col.push(finding(ctx, entry));
-        if let Some(editor) = waive_editor(entry, ctx) {
-            col = col.push(editor);
+    let mut parts = vec![GroupPart::Flat(group_header(
+        GroupHeader {
+            open,
+            badge: Some(severity_badge(
+                t!(i18n, group.severity.letter()),
+                group.severity.pill(),
+                false,
+                tokens,
+            )),
+            // raw: the rule name is worded by signex-erc (#2062).
+            title: raw(group.rule),
+            title_ink: theme_ext::text_primary(tokens),
+            count: Some(group.rows.len()),
+            trailing: None,
+            on_toggle: erc_msg(ErcPanelMsg::GroupToggled(group.rule.to_string())),
+        },
+        i18n,
+        tokens,
+    ))];
+    if open {
+        for entry in group.rows {
+            parts.push(GroupPart::Finding(finding(ctx, entry)));
+            if let Some(editor) = waive_editor(entry, ctx) {
+                parts.push(GroupPart::Flat(editor));
+            }
         }
     }
-    col.boxed()
+    group_table(parts, tokens)
 }
 
 /// The sheet's name as the mockup writes it, without the extension.
@@ -78,7 +77,7 @@ fn place_text(i18n: &signex_i18n::I18n, v: &ErcDiagnosticEntry) -> signex_i18n::
 
 /// One finding: its message, sheet and point (the full path in a tooltip),
 /// and its actions while hovered or selected.
-fn finding<'a>(ctx: &'a PanelContext, v: &'a ErcDiagnosticEntry) -> Element<'a, PanelMsg> {
+fn finding<'a>(ctx: &'a PanelContext, v: &'a ErcDiagnosticEntry) -> TableRow<'a, PanelMsg> {
     let i18n = &*ctx.i18n;
     let tokens = &ctx.tokens;
     let selected = ctx.erc_focus_index == Some(v.global_index);
@@ -128,7 +127,7 @@ fn finding<'a>(ctx: &'a PanelContext, v: &'a ErcDiagnosticEntry) -> Element<'a, 
     if let Some(waive) = waive_action(v, tokens, i18n) {
         actions.push(waive);
     }
-    finding_row(
+    finding_table_row(
         FindingRow {
             badge: severity_badge(
                 t!(i18n, v.severity.letter()),
@@ -153,11 +152,11 @@ fn finding<'a>(ctx: &'a PanelContext, v: &'a ErcDiagnosticEntry) -> Element<'a, 
 
 /// A stored net waiver in the Waived group: rule and net, its status pill
 /// and Restore.
-fn net_waiver_row<'a>(ctx: &'a PanelContext, w: &'a ErcWaiverEntry) -> Element<'a, PanelMsg> {
+fn net_waiver_row<'a>(ctx: &'a PanelContext, w: &'a ErcWaiverEntry) -> TableRow<'a, PanelMsg> {
     let i18n = &*ctx.i18n;
     let tokens = &ctx.tokens;
     let (status, tone) = ErcWaiverStatus::of_net(w.hidden).pill(i18n);
-    finding_row(
+    finding_table_row(
         FindingRow {
             badge: severity_badge(raw("–"), PillTone::Neutral, false, tokens),
             message: t!(
@@ -199,35 +198,34 @@ pub(super) fn waived_group<'a>(ctx: &'a PanelContext, has_findings: bool) -> Ele
     let i18n = &*ctx.i18n;
     let tokens = &ctx.tokens;
     let open = ctx.validation.erc.is_waived_open(has_findings);
-    let mut col: Column<Element<'a, PanelMsg>> = Column::new()
-        .width(Length::Fill)
+    let mut parts = vec![GroupPart::Flat(group_header(
+        GroupHeader {
+            open,
+            badge: None,
+            title: t!(i18n, ids::PANELS_ERC_WAIVED_GROUP).into(),
+            title_ink: crate::styles::tokens::resolve(tokens).ink3,
+            count: Some(count),
+            trailing: None,
+            on_toggle: erc_msg(ErcPanelMsg::WaivedToggled),
+        },
+        i18n,
+        tokens,
+    ))];
+    if open {
+        for w in &ctx.erc_waivers {
+            parts.push(GroupPart::Finding(net_waiver_row(ctx, w)));
+        }
+        for w in &ctx.erc_violation_waivers {
+            parts.push(GroupPart::Finding(violation_waiver_row(ctx, w)));
+        }
+    }
+    container(group_table(parts, tokens))
         .padding(iced::Padding {
             top: SP.m,
             ..iced::Padding::ZERO
         })
-        .push(group_header(
-            GroupHeader {
-                open,
-                badge: None,
-                title: t!(i18n, ids::PANELS_ERC_WAIVED_GROUP).into(),
-                title_ink: crate::styles::tokens::resolve(tokens).ink3,
-                count: Some(count),
-                trailing: None,
-                on_toggle: erc_msg(ErcPanelMsg::WaivedToggled),
-            },
-            i18n,
-            tokens,
-        ));
-    if !open {
-        return col.boxed();
-    }
-    for w in &ctx.erc_waivers {
-        col = col.push(net_waiver_row(ctx, w));
-    }
-    for w in &ctx.erc_violation_waivers {
-        col = col.push(violation_waiver_row(ctx, w));
-    }
-    col.boxed()
+        .width(Length::Fill)
+        .boxed()
 }
 
 #[cfg(test)]

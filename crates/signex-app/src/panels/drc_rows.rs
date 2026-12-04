@@ -8,9 +8,10 @@ use signex_types::violation::Severity;
 
 use super::drc_results::{DrcPanelMsg, drc_msg, rule_label};
 use super::validation_kit::{
-    FindingRow, GroupHeader, finding_row, group_header, link, link_ink, row_action, severity_badge,
-    show_action,
+    FindingRow, GroupHeader, GroupPart, finding_table_row, group_header, group_table, link,
+    link_ink, row_action, severity_badge, show_action,
 };
+use crate::kit::TableRow;
 use super::waiver_form::{ReasonFormEvents, ReasonFormView, reason_form};
 use super::*;
 use crate::styles::{PillTone, Spacing, TypeScale};
@@ -69,30 +70,28 @@ pub(super) fn group<'a>(
             link_ink(tokens),
         )
     });
-    let mut col: Column<Element<'a, PanelMsg>> =
-        Column::new().width(Length::Fill).push(group_header(
-            GroupHeader {
-                open,
-                badge: Some(severity_badge_of(ctx, first.severity, false)),
-                title: title.into(),
-                title_ink: theme_ext::text_primary(tokens),
-                count: None,
-                trailing: rule_link,
-                on_toggle: drc_msg(DrcPanelMsg::GroupToggled(first.rule.clone())),
-            },
-            i18n,
-            tokens,
-        ));
-    if !open {
-        return col.boxed();
-    }
-    for item in members {
-        col = col.push(violation(ctx, drc, item));
-        if let Some(form) = waive_form(ctx, drc, item) {
-            col = col.push(form);
+    let mut parts = vec![GroupPart::Flat(group_header(
+        GroupHeader {
+            open,
+            badge: Some(severity_badge_of(ctx, first.severity, false)),
+            title: title.into(),
+            title_ink: theme_ext::text_primary(tokens),
+            count: None,
+            trailing: rule_link,
+            on_toggle: drc_msg(DrcPanelMsg::GroupToggled(first.rule.clone())),
+        },
+        i18n,
+        tokens,
+    ))];
+    if open {
+        for item in members {
+            parts.push(GroupPart::Finding(violation(ctx, drc, item)));
+            if let Some(form) = waive_form(ctx, drc, item) {
+                parts.push(GroupPart::Flat(form));
+            }
         }
     }
-    col.boxed()
+    group_table(parts, tokens)
 }
 
 /// The second line of a row: layer, position and object count.
@@ -131,7 +130,7 @@ fn violation<'a>(
     ctx: &'a PanelContext,
     drc: &'a DrcPanel,
     item: &'a DrcRow,
-) -> Element<'a, PanelMsg> {
+) -> TableRow<'a, PanelMsg> {
     let i18n = &*ctx.i18n;
     let tokens = &ctx.tokens;
     let selected = is_open_row(drc, &item.key);
@@ -164,7 +163,7 @@ fn violation<'a>(
             tokens,
         ),
     });
-    finding_row(
+    finding_table_row(
         FindingRow {
             badge: severity_badge_of(ctx, item.severity, selected),
             message: detail.into(),
