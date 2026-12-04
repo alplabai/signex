@@ -74,10 +74,12 @@ mkdir -p "$ROOT/$(dirname "$catalogue")"
 cmp -s "$tmp/names" "$ROOT/$catalogue" 2>/dev/null || cp "$tmp/names" "$ROOT/$catalogue"
 
 # ---- the lint. --cap-lints=warn: the nightly may warn where the workspace's
-# pinned stable does not, and vendor/iced_aw denies warnings.
+# pinned stable does not, and vendor/iced_aw denies warnings. RUSTFLAGS, not
+# DYLINT_RUSTFLAGS: only RUSTFLAGS reaches the path dependency iced_aw;
+# dylint clears it for the lint library's own build.
 config="$(tr -d '\r' < "$CONFIG")"
 lint() {
-  (cd "$ROOT" && DYLINT_TOML="$config" DYLINT_RUSTFLAGS="--cap-lints=warn" \
+  (cd "$ROOT" && DYLINT_TOML="$config" RUSTFLAGS="--cap-lints=warn" \
     cargo dylint --path "$LINT" "$@" -- --lib --bins --all-features --message-format=json) \
     | jq -c 'select(.reason == "compiler-message" and .message.code.code == "io_call_sites") | .message.message | fromjson' \
     || die "the lint run failed ($*)."
