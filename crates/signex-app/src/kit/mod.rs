@@ -48,6 +48,7 @@ pub mod preview_frame;
 pub mod property_grid;
 pub mod row_button;
 pub mod search_field;
+pub mod search_field_look;
 pub mod section;
 pub mod section_header;
 pub mod stat_tile;
@@ -91,6 +92,7 @@ pub use panel::{
 pub use preview_frame::preview_frame;
 pub use property_grid::{PropertyRow, PropertyValue, property_grid, property_grid_in};
 pub use search_field::{SearchLook, search_field, search_field_enabled, search_field_in};
+pub use search_field_look::{SearchFieldLook, search_field_looking};
 pub use section::{Section, section, section_in};
 pub use stat_tile::{Compact, Tone, compact_height, compact_tile, stat_tile, stat_tile_sized};
 pub use svg_glyph::svg_glyph;

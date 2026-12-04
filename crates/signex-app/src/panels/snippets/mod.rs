@@ -38,6 +38,7 @@ const CARD_GAP: f32 = TS.body * 8.0 / 12.0;
 const THUMB_W: f32 = TS.body * 58.0 / 12.0;
 const THUMB_H: f32 = TS.body * 42.0 / 12.0;
 
+const SEARCH: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.3" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.2 10.2l3.3 3.3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>"#;
 const CHEVRON_OPEN: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M4.5 6.5L8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>"#;
 const CHEVRON_FOLDED: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M6.5 4.5L10 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>"#;
 const MOVE: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M8 2v12M2 8h12M8 2L6.3 3.7M8 2l1.7 1.7M8 14l-1.7-1.7M8 14l1.7-1.7M2 8l1.7-1.7M2 8l1.7 1.7M14 8l-1.7-1.7M14 8l-1.7 1.7" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>"#;
@@ -88,13 +89,22 @@ fn search<'a>(
     view: &'a SnippetsView,
     enabled: bool,
 ) -> Element<'a, PanelMsg> {
-    crate::kit::search_field_enabled(
+    let look = crate::kit::SearchFieldLook {
+        height: METRICS.field,
+        pad_left: PAD,
+        pad_right: 0.0,
+        glyph_size: TS.body,
+        glyph_gap: 0.0,
+        input_pad_x: GAP,
+        glyph: crate::icons::static_glyph(SEARCH),
+    };
+    crate::kit::search_field_looking(
         &ctx.tokens,
+        &look,
         t!(ctx.i18n, ids::PANELS_SNIPPETS_SEARCH),
         &view.query,
         enabled,
         |q| msg(SnippetsMsg::QueryChanged(q)),
-        None,
     )
 }
 
