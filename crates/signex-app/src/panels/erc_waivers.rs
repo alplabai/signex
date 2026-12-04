@@ -6,9 +6,10 @@ use iced::widget::text_editor;
 use signex_erc::waivers::violation::WaiverKey;
 use signex_i18n::{I18n, Localized, ids, t};
 
-use super::validation_kit::{FindingRow, finding_row, severity_badge, status_pill};
+use super::validation_kit::{FindingRow, finding_table_row, severity_badge, status_pill};
 use super::waiver_form::{ReasonFormEvents, ReasonFormView, WaiverReason, reason_form};
 use super::*;
+use crate::kit::TableRow;
 use crate::styles::{PillTone, Spacing, TypeScale};
 
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -209,7 +210,7 @@ fn waived_by_line<'a>(
 pub(super) fn violation_waiver_row<'a>(
     ctx: &'a PanelContext,
     w: &'a ErcViolationWaiverEntry,
-) -> Element<'a, PanelMsg> {
+) -> TableRow<'a, PanelMsg> {
     let i18n = &*ctx.i18n;
     let tokens = &ctx.tokens;
     let muted = theme_ext::text_secondary(tokens);
@@ -236,7 +237,7 @@ pub(super) fn violation_waiver_row<'a>(
         true,
         tokens,
     ));
-    finding_row(
+    finding_table_row(
         FindingRow {
             badge: severity_badge(raw("–"), PillTone::Neutral, false, tokens),
             // raw: the finding as signex-erc worded it when it was waived (#2062).

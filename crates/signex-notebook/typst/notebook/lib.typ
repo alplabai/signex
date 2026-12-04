@@ -200,6 +200,52 @@
   )
 }
 
+// The timing diagrams of this compile, drawn by Signex from each block's
+// WaveJSON (the timing module of the signex-notebook crate), in a print
+// theme whose greys follow the preview's page colours.
+#let _timings = json("derived/timings.json")
+
+// A timing diagram: #wavedrom(label: "rd-handshake")[```json ... ```].
+// The page shows the drawing as a numbered figure; the WaveJSON is hidden
+// in print unless the export asks for the block source. A source that does
+// not read shows its last good drawing greyed, then the error.
+#let wavedrom(label: none, caption: none, ..args) = if "timing" in _hidden-kinds { none } else {
+  let body = args.pos().at(0, default: none)
+  let entry = if label == none { none } else { _timings.blocks.at(label, default: none) }
+  let kind = if entry != none and entry.kind == "register" { "REGISTER" } else { "TIMING" }
+  block(
+    breakable: true,
+    width: 100%,
+    above: 1.2em,
+    below: 1.2em,
+    stroke: (left: 1.5pt + luma(35%)),
+    inset: (left: 8pt, rest: 6pt),
+    {
+      text(weight: "bold", size: 0.85em, kind)
+      if label != none { h(0.6em); raw(label) }
+      if entry != none and entry.facts != "" { h(1fr); text(size: 0.85em, entry.facts) }
+      // One "print block source" option for Python cells and timing blocks.
+      let source = _timings.print_source or _on("python-source", false)
+      if source and body != none { parbreak(); body }
+      if label == none {
+        parbreak()
+        text(size: 0.9em, [Not drawn: give the block a label.])
+      } else if entry == none {
+        parbreak()
+        text(size: 0.9em, [Not drawn yet.])
+      } else {
+        if entry.svg != none {
+          figure(image(entry.svg, width: 100%), caption: caption)
+        }
+        if entry.error != none {
+          parbreak()
+          text(size: 0.9em, fill: _amber, entry.error)
+        }
+      }
+    },
+  )
+}
+
 // A bookmark for a captioned figure or table, under the section it is in.
 // It is a heading that takes no room, is not numbered and stays out of the
 // contents.

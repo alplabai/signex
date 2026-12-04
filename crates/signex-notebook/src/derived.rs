@@ -8,7 +8,9 @@
 //! - `attachments/<file>`: each attachment image, as the project holds it;
 //! - `derived/plots/<n>.svg`: each scope capture drawn as vectors;
 //! - `derived/design.json`: what a Calculation's inputs table prints
-//!   (`crate::calculation`).
+//!   (`crate::calculation`);
+//! - `derived/timings.json` and `derived/timing/<n>.svg`: each timing
+//!   block's drawing and what its frame prints (`crate::timing`).
 //!
 //! The first `#attachment` of a file decides how it is drawn.
 
@@ -20,17 +22,19 @@ use crate::attachment::AttachmentKind;
 use crate::bench::record;
 use crate::report::attachment_states;
 use crate::sources::NotebookSources;
+use crate::timing::PageTimings;
 
 /// The manifest's path in the package root.
 pub(crate) const MANIFEST: &str = "derived/attachments.json";
 
 /// The derived files for `sources`, compiled at `computed` (a preview's
-/// time, else none), as (path in the package root, bytes). The manifest
-/// and the design file are always there, so the package never meets a
-/// missing file.
+/// time, else none) with the timing drawings `timings`, as (path in the
+/// package root, bytes). The manifests and the design file are always
+/// there, so the package never meets a missing file.
 pub(crate) fn package_files(
     sources: &NotebookSources,
     computed: Option<&str>,
+    timings: &PageTimings,
 ) -> Vec<(String, Vec<u8>)> {
     let found = record(sources);
     let states = attachment_states(sources, &found);
@@ -70,5 +74,6 @@ pub(crate) fn package_files(
     files.push((MANIFEST.to_string(), manifest.to_string().into_bytes()));
     let design = crate::calculation::design_file(sources, &found, computed);
     files.push((crate::calculation::DESIGN_FILE.to_string(), design));
+    files.extend(timings.package_files());
     files
 }

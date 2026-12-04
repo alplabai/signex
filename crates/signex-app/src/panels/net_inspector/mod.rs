@@ -283,7 +283,7 @@ pub(super) fn no_match<'a>(
         None,
         actions,
     ))
-    .padding([0.0, SP.l])
+    .padding(crate::kit::inset::horizontal(SP.l))
     .width(Length::Fill)
     .boxed()
 }

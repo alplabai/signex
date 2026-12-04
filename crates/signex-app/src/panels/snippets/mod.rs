@@ -13,17 +13,18 @@ mod thumb;
 pub(crate) use reuse_block::view as reuse_block_view;
 pub(crate) use thumb::thumbnail_canvas;
 
-use iced::widget::{Column, Space, column, container, mouse_area, row, svg};
-use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Theme, Widget as _};
+use iced::widget::{Column, Space, column, container, mouse_area, row};
+use iced::{Alignment, Color, Element, Length, Padding, Widget as _};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::reuse::ReuseScope;
-use signex_widgets::{button, text, text_input};
+use signex_widgets::{button, text};
 
 use super::{PanelContext, PanelMsg};
 use crate::app::snippets_panel::{
     SnippetCard, SnippetGroup, SnippetsMsg, SnippetsStatus, SnippetsView,
 };
-use crate::styles::{ChromeMetrics, Radii, TypeScale, ti, tokens::resolve};
+use crate::kit::{divider, inset, surface};
+use crate::styles::{ChromeMetrics, Radii, TypeScale, ti, tinted_glyph, tokens::resolve};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const METRICS: ChromeMetrics = ChromeMetrics::DEFAULT;
@@ -32,6 +33,11 @@ const PAD: f32 = TS.body * 8.0 / 12.0;
 const GAP: f32 = TS.body * 4.0 / 12.0;
 /// The card's inner padding and its thumbnail frame (58 × 42 px).
 const CARD_PAD: f32 = TS.body * 6.0 / 12.0;
+/// Gaps at the 12 px body: a glyph and its text 6, the two lines of a card 2,
+/// a card's thumbnail and its words 8.
+const GLYPH_GAP: f32 = TS.body * 6.0 / 12.0;
+const TEXT_GAP: f32 = TS.body * 2.0 / 12.0;
+const CARD_GAP: f32 = TS.body * 8.0 / 12.0;
 const THUMB_W: f32 = TS.body * 58.0 / 12.0;
 const THUMB_H: f32 = TS.body * 42.0 / 12.0;
 
@@ -57,7 +63,7 @@ pub(crate) fn view(ctx: &PanelContext) -> Element<'_, PanelMsg> {
                 .size(TS.body)
                 .color(resolve(&ctx.tokens).ink3),
         )
-        .padding([0.0, PAD])
+        .padding(inset::horizontal(PAD))
         .boxed(),
         SnippetsStatus::Ready if empty => super::empty_state::dashed_card(
             &ctx.tokens,
@@ -86,43 +92,25 @@ fn search<'a>(
     view: &'a SnippetsView,
     enabled: bool,
 ) -> Element<'a, PanelMsg> {
-    let tokens = &ctx.tokens;
-    let r = resolve(tokens);
-    let mut input = text_input(t!(ctx.i18n, ids::PANELS_SNIPPETS_SEARCH), &view.query)
-        .size(TS.body)
-        .padding([0.0, GAP])
-        .style(bare_input(tokens))
-        .width(Length::Fill);
-    if enabled {
-        input = input.on_input(|q| msg(SnippetsMsg::QueryChanged(q)));
-    }
-    container(
-        row![glyph(SEARCH, TS.body, r.ink4), input]
-            .align_y(Alignment::Center)
-            .padding(Padding {
-                left: PAD,
-                ..Padding::ZERO
-            }),
+    let look = crate::kit::SearchLook {
+        icon: TS.body,
+        pad_left: PAD,
+        pad_right: 0.0,
+        gap: 0.0,
+        input_pad_x: GAP,
+        height: METRICS.field,
+        glyph: Some(crate::icons::static_glyph(SEARCH)),
+        ..crate::kit::SearchLook::KIT
+    };
+    crate::kit::search_field_in(
+        &ctx.tokens,
+        &look,
+        t!(ctx.i18n, ids::PANELS_SNIPPETS_SEARCH),
+        &view.query,
+        enabled,
+        |q| msg(SnippetsMsg::QueryChanged(q)),
+        None,
     )
-    .width(Length::Fill)
-    .center_y(METRICS.field)
-    .style(crate::styles::field(tokens, false))
-    .boxed()
-}
-
-/// A search field without its own frame: the field container draws it.
-fn bare_input(
-    tokens: &signex_types::theme::ThemeTokens,
-) -> impl Fn(&Theme, text_input::Status) -> text_input::Style + 'static {
-    let r = resolve(tokens);
-    let (ink, accent) = (ti(tokens.text), ti(tokens.accent));
-    move |_, _| text_input::Style {
-        background: Background::Color(Color::TRANSPARENT),
-        border: Border::default(),
-        placeholder: r.ink4,
-        value: ink,
-        selection: Color { a: 0.4, ..accent },
-    }
 }
 
 /// The groups, or the no-match line, and the drag hint.
@@ -159,7 +147,7 @@ fn list<'a>(ctx: &'a PanelContext, view: &'a SnippetsView) -> Element<'a, PanelM
                     .size(TS.caption)
                     .color(r.ink4),
             ]
-            .spacing(6)
+            .spacing(GLYPH_GAP)
             .align_y(Alignment::Center),
         )
         .boxed(),
@@ -189,7 +177,7 @@ fn group_header<'a>(ctx: &'a PanelContext, group: &'a SnippetGroup) -> Element<'
             .size(TS.caption)
             .color(r.ink3),
     ]
-    .spacing(6)
+    .spacing(GLYPH_GAP)
     .align_y(Alignment::Center);
     button(label)
         .padding(Padding::ZERO)
@@ -248,16 +236,11 @@ fn card_face<'a, M: 'a>(
     let thumb_frame = container(thumb::view::<M>(card, tokens))
         .center_x(THUMB_W)
         .center_y(THUMB_H)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(paper)),
-            border: Border {
-                color: r.line_soft,
-                width: 1.0,
-                radius: Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(surface::framed(
+            Some(paper),
+            r.line_soft,
+            Radii::GRAPHITE.small,
+        ));
     let words = column![
         text(UserText::new(card.name.as_str()))
             .size(TS.body)
@@ -270,7 +253,7 @@ fn card_face<'a, M: 'a>(
             .wrapping(iced::widget::text::Wrapping::None)
             .ellipsis(iced::widget::text::Ellipsis::End),
     ]
-    .spacing(2)
+    .spacing(TEXT_GAP)
     .width(Length::Fill);
     let (fill, line) = if look.lifted {
         (ti(tokens.hover), r.line_strong)
@@ -284,21 +267,12 @@ fn card_face<'a, M: 'a>(
     };
     container(
         row![thumb_frame, words]
-            .spacing(8)
+            .spacing(CARD_GAP)
             .align_y(Alignment::Center),
     )
     .padding(CARD_PAD)
     .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            color: line,
-            width: 1.0,
-            radius: Radii::GRAPHITE.button.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(surface::framed(Some(fill), line, Radii::GRAPHITE.button))
     .boxed()
 }
 
@@ -319,14 +293,7 @@ fn card_caption(i18n: &I18n, card: &SnippetCard) -> Localized {
 /// The foot: how many snippets are listed, and the sources they come from.
 fn foot<'a>(ctx: &'a PanelContext, view: &'a SnippetsView) -> Element<'a, PanelMsg> {
     let r = resolve(&ctx.tokens);
-    let line = r.line_soft;
-    let rule = container(Space::new())
-        .width(Length::Fill)
-        .height(1.0)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(line)),
-            ..container::Style::default()
-        });
+    let rule = divider::horizontal(&ctx.tokens);
     let sources = t!(
         ctx.i18n,
         ids::PANELS_SNIPPETS_FOOT_SOURCES,
@@ -343,7 +310,7 @@ fn foot<'a>(ctx: &'a PanelContext, view: &'a SnippetsView) -> Element<'a, PanelM
         ]
         .align_y(Alignment::Center),
     )
-    .padding([0.0, PAD])
+    .padding(inset::horizontal(PAD))
     .center_y(METRICS.status)
     .width(Length::Fill);
     column![rule, count].width(Length::Fill).boxed()
@@ -355,14 +322,7 @@ fn glyph<'a>(bytes: &'static [u8], size: f32, ink: Color) -> Element<'a, PanelMs
 
 /// [`glyph`] for any message: the Reuse Block picker's too.
 fn glyph_of<'a, M: 'a>(bytes: &'static [u8], size: f32, ink: Color) -> Element<'a, M> {
-    svg(crate::icons::static_glyph(bytes))
-        .width(size)
-        .height(size)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..svg::Style::default()
-        })
-        .boxed()
+    tinted_glyph(crate::icons::static_glyph(bytes), size, ink)
 }
 
 #[cfg(test)]

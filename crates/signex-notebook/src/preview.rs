@@ -9,8 +9,9 @@
 use crate::compile::PageImage;
 
 /// How far a pixel's channels may differ and still count as grey: the
-/// antialiased edge of black text on white stays within it.
-const GREY_SPREAD: u8 = 24;
+/// antialiased edge of black text on white stays within it. A timing
+/// diagram's fills are greys within it (`crate::timing::page_theme`).
+pub(crate) const GREY_SPREAD: u8 = 24;
 
 /// The colours a page is shown in: the paper, where the page is white, and
 /// the ink, where it is black. RGB, eight bits per channel.

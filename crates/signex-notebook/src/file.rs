@@ -17,10 +17,12 @@
 //! ```
 //!
 //! A file saved with no change is written back exactly as it was read, its
-//! header text included; a header that changed is written in the canonical
-//! form of [`Header::to_toml`].
+//! header text included; a header that changed, or a token that must
+//! change, is written in the canonical form of [`Header::to_toml_as`].
 
-use crate::header::{Header, HeaderError, NOTEBOOK_FORMAT};
+use crate::header::{
+    Header, HeaderError, NOTEBOOK_FORMAT, NOTEBOOK_FORMAT_TIMING, NOTEBOOK_FORMAT_V1,
+};
 use crate::scan::{FrontMatter, front_matter_end};
 
 /// The line that opens and closes the header.
@@ -68,10 +70,12 @@ impl NotebookFile {
     /// A new notebook with `body` as its Typst source. It is written with a
     /// header carrying the format token.
     pub fn new(body: impl Into<String>) -> Self {
+        let body = body.into();
+        let token = token_for(&body).to_string();
         Self {
             header: Header::default(),
-            body: body.into(),
-            token: NOTEBOOK_FORMAT.current.to_string(),
+            body,
+            token,
             as_read: None,
             keeps_header: true,
         }
@@ -84,7 +88,7 @@ impl NotebookFile {
             FrontMatter::None => Ok(Self {
                 header: Header::default(),
                 body: source.to_string(),
-                token: NOTEBOOK_FORMAT.current.to_string(),
+                token: NOTEBOOK_FORMAT_V1.to_string(),
                 as_read: None,
                 keeps_header: false,
             }),
@@ -112,22 +116,33 @@ impl NotebookFile {
         &self.token
     }
 
+    /// The lowest token the file's content needs (Q-N2: each file by its
+    /// own body, an included chapter too): `snxnbk/1.1` while the body
+    /// holds a `#wavedrom` timing block, else `snxnbk/1`.
+    pub fn written_token(&self) -> &'static str {
+        token_for(&self.body)
+    }
+
     /// True when a newer Signex wrote the file: it opens for viewing and
     /// [`Self::write`] refuses it.
     pub fn is_read_only(&self) -> bool {
         NOTEBOOK_FORMAT.is_newer_minor(&self.token)
     }
 
-    /// The whole file text. Unchanged since it was read, it is the text
-    /// that was read; else the header is written canonically, and a file
-    /// that had no header gets one only once it stores something. A file a
-    /// newer Signex wrote is refused, so nothing it holds is dropped.
+    /// The whole file text. With the header and the token unchanged since
+    /// it was read, the header is the text that was read; else it is
+    /// written canonically with [`Self::written_token`] (a comment in it is
+    /// not kept), and a file that had no header gets one only once it
+    /// stores something or needs `snxnbk/1.1`. A file a newer Signex wrote
+    /// is refused, so nothing it holds is dropped.
     pub fn write(&self) -> Result<String, NotebookFileError> {
         NOTEBOOK_FORMAT
             .refuse_save(&self.token)
             .map_err(HeaderError::from)?;
+        let token = self.written_token();
         if let Some(read) = &self.as_read
             && read.header == self.header
+            && self.token == token
         {
             let ReadHeader {
                 open,
@@ -137,13 +152,22 @@ impl NotebookFile {
             } = read;
             return Ok(format!("{open}{text}{close}{}", self.body));
         }
-        if !self.keeps_header && self.header.is_empty() {
+        if !self.keeps_header && self.header.is_empty() && token == NOTEBOOK_FORMAT_V1 {
             return Ok(self.body.clone());
         }
         Ok(format!(
             "{HEADER_FENCE}\n{}{HEADER_FENCE}\n{}",
-            self.header.to_toml(),
+            self.header.to_toml_as(token),
             self.body
         ))
+    }
+}
+
+/// The lowest token a file whose Typst is `body` needs.
+fn token_for(body: &str) -> &'static str {
+    if crate::timing::has_timing_block(body) {
+        NOTEBOOK_FORMAT_TIMING
+    } else {
+        NOTEBOOK_FORMAT_V1
     }
 }

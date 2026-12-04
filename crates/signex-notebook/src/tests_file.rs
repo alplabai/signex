@@ -170,10 +170,10 @@ fn a_bad_header_is_refused_with_its_reason() {
 
 #[test]
 fn a_newer_minor_opens_read_only_and_is_not_saved() {
-    let text = "+++\nformat = \"snxnbk/1.1\"\nlater = true\n+++\nBody\n";
+    let text = "+++\nformat = \"snxnbk/1.2\"\nlater = true\n+++\nBody\n";
     let file = NotebookFile::parse(text).expect("read-only");
     assert!(file.is_read_only());
-    assert_eq!(file.token(), "snxnbk/1.1");
+    assert_eq!(file.token(), "snxnbk/1.2");
     assert!(matches!(
         file.write(),
         Err(NotebookFileError::Header(HeaderError::Version(_)))
