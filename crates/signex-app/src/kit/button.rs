@@ -325,6 +325,32 @@ pub fn small_face<'a, M: Clone + 'a>(
         .boxed()
 }
 
+/// The face of a list row that is a button: the `selected` fill when
+/// `selected`, the `hover` token under the pointer, else bare; ink in the
+/// text token; the small corner.
+pub fn list_row(
+    tokens: &ThemeTokens,
+    selected: bool,
+) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    let on = signex_widgets::theme_ext::selected(tokens);
+    let (hover, ink) = (ti(tokens.hover), ti(tokens.text));
+    move |_: &Theme, status: button::Status| {
+        let hovered = matches!(status, button::Status::Hovered);
+        button::Style {
+            background: if selected {
+                fill(on)
+            } else if hovered {
+                fill(hover)
+            } else {
+                None
+            },
+            text_color: ink,
+            border: rounded(Radii::GRAPHITE.small),
+            ..button::Style::default()
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -355,6 +381,27 @@ mod tests {
 
     fn active<F: Fn(&Theme, button::Status) -> button::Style>(style: F) -> button::Style {
         style(&Theme::Dark, button::Status::Active)
+    }
+
+    /// A list row is bare at rest, washed under the pointer, and on the
+    /// `selected` fill when selected, always at the small corner.
+    #[test]
+    fn a_list_row_is_bare_hovered_or_selected() {
+        for id in THEMES {
+            let t = theme_tokens(id);
+            let rest = active(list_row(&t, false));
+            assert_eq!(rest.background, None, "{id:?}");
+            assert_eq!(rest.border.radius, Radii::GRAPHITE.small.into(), "{id:?}");
+            let hot = list_row(&t, false)(&Theme::Dark, button::Status::Hovered);
+            assert_eq!(hot.background, fill(ti(t.hover)), "{id:?}");
+            let on = list_row(&t, true)(&Theme::Dark, button::Status::Hovered);
+            assert_eq!(
+                on.background,
+                fill(signex_widgets::theme_ext::selected(&t)),
+                "{id:?}"
+            );
+            assert_eq!(on.text_color, ti(t.text), "{id:?}");
+        }
     }
 
     /// A selected option card takes the `selected` fill and ink with a

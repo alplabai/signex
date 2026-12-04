@@ -9,11 +9,15 @@ use signex_widgets::{Label, rich_text, span};
 
 use super::*;
 use crate::styles::tokens::resolve;
-use crate::styles::{ChromeMetrics, PillTone, Radii, Spacing, TypeScale};
+#[cfg(test)]
+use crate::styles::Radii;
+use crate::styles::{ChromeMetrics, PillTone, Spacing, TypeScale};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
 
+/// Gap between the lines of a two-line row.
+pub(super) const LINE_GAP: f32 = SP.xs / 2.0;
 /// Alpha of a banner's edge, drawn in its tone's ink.
 const BANNER_EDGE_ALPHA: f32 = 0.35;
 /// Side inset of a finding row (mockup `.vrow` margin, 0 4.4 px).
@@ -110,7 +114,7 @@ pub(super) fn run_button<'a>(
     button(container(face).center(Length::Fill))
         .width(Length::Fill)
         .height(Length::Fixed(ChromeMetrics::DEFAULT.button))
-        .padding([0.0, SP.m])
+        .padding(crate::kit::inset::horizontal(SP.m))
         .on_press_maybe(on_press)
         .style(crate::styles::primary_button(tokens))
         .boxed()
@@ -137,16 +141,7 @@ pub(super) fn banner<'a>(
     container(line)
         .padding([SP.s, SP.m])
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                color: edge,
-                width: crate::styles::HAIRLINE,
-                radius: Radii::GRAPHITE.control.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::notice(fill, edge))
         .boxed()
 }
 
@@ -203,6 +198,7 @@ pub(super) fn hint_outline(tokens: &ThemeTokens) -> crate::styles::DashedOutline
 
 /// The corner of a finding row's fill: the small radius, whatever the
 /// menu style gave the border.
+#[cfg(test)]
 pub(super) fn row_border(base: Border) -> Border {
     Border {
         radius: Radii::GRAPHITE.small.into(),
@@ -216,18 +212,10 @@ pub(super) fn hint_card<'a>(words: Localized, tokens: &ThemeTokens) -> Element<'
     let r = resolve(tokens);
     let (fill, ink) = (r.sunken, r.ink3);
     let outline = hint_outline(tokens);
-    let radius = outline.radius;
     let card = container(text(words).size(TS.caption).color(ink))
         .padding(SP.m)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                radius: radius.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::soft(fill))
         .boxed();
     crate::styles::dashed_frame(card, outline)
 }
@@ -239,7 +227,7 @@ pub(super) fn status_pill<'a>(
     tokens: &ThemeTokens,
 ) -> Element<'a, PanelMsg> {
     container(text(words).size(TS.caption).wrapping(Wrapping::None))
-        .padding([0.0, SP.s])
+        .padding(crate::kit::inset::horizontal(SP.s))
         .style(crate::styles::pill(tokens, tone))
         .boxed()
 }
@@ -321,7 +309,9 @@ pub(super) fn group_header<'a>(
         .style(crate::styles::menu_item(tokens));
     let mut line = row![toggle].align_y(iced::Alignment::Center);
     if let Some(trailing) = header.trailing {
-        line = line.push(container(trailing).padding([0.0, SP.m]).boxed());
+        line = line.push(container(trailing)
+                .padding(crate::kit::inset::horizontal(SP.m))
+                .boxed());
     }
     line.width(Length::Fill).boxed()
 }
@@ -351,7 +341,7 @@ pub(super) fn finding_row<'a>(item: FindingRow<'a>, tokens: &ThemeTokens) -> Ele
         message = message.wrapping(Wrapping::None).ellipsis(Ellipsis::End);
     }
     let mut lines: Column<Element<'a, PanelMsg>> = Column::new()
-        .spacing(SP.xs / 2.0)
+        .spacing(LINE_GAP)
         .width(Length::Fill)
         .push(message.width(Length::Fill).boxed())
         .push(item.place);
@@ -365,12 +355,10 @@ pub(super) fn finding_row<'a>(item: FindingRow<'a>, tokens: &ThemeTokens) -> Ele
         }
         lines = lines.push(
             container(acts.wrap().vertical_spacing(SP.xs).boxed())
-                .padding([SP.xs, 0.0])
+                .padding(crate::kit::inset::vertical(SP.xs))
                 .boxed(),
         );
     }
-    let fill = item.selected.then(|| theme_ext::selected(tokens));
-    let menu = crate::styles::menu_item(tokens);
     let body = button(
         container(
             row![item.badge, lines]
@@ -383,14 +371,7 @@ pub(super) fn finding_row<'a>(item: FindingRow<'a>, tokens: &ThemeTokens) -> Ele
     .width(Length::Fill)
     .padding([SP.xs, SP.m])
     .on_press_maybe(item.on_press)
-    .style(move |theme: &Theme, status: button::Status| {
-        let base = menu(theme, status);
-        button::Style {
-            background: fill.map(Background::Color).or(base.background),
-            border: row_border(base.border),
-            ..base
-        }
-    });
+    .style(crate::kit::button::list_row(tokens, item.selected));
     // Inset from the dock edges so the selection fill is a rounded card
     // (mockup `.vrow`: margin 0 4.4px, radius 6).
     let inset = container(body).width(Length::Fill).padding(iced::Padding {
