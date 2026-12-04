@@ -9,14 +9,18 @@ use std::sync::LazyLock;
 
 use iced::alignment::Vertical;
 use iced::widget::{Column, Row, Space, container, row, scrollable, svg};
-use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Length, Padding, Widget as _};
 use signex_i18n::Localized;
 use signex_types::theme::ThemeTokens;
 use signex_widgets::tree_view::TreeIcon;
 use signex_widgets::{Label, text};
 
 use super::tokens::{relative_luminance, resolve};
-use super::{Radii, TypeScale, scrollbar_style, thin_vertical, ti};
+use super::{HAIRLINE, Radii, TypeScale, scrollbar_style, thin_vertical, ti};
+use crate::kit::chrome_faces::dialog_faces::{callout_ground, head_row_ground};
+use crate::kit::chrome_faces::paint;
+use crate::kit::surface::{self, framed};
+use crate::kit::svg_glyph::glyph_ink;
 
 const TS: TypeScale = TypeScale::DEFAULT;
 
@@ -82,10 +86,7 @@ fn glyph<'a, M: 'a>(handle: &svg::Handle, size: f32, ink: Color) -> Element<'a, 
     svg(handle.clone())
         .width(Length::Fixed(size))
         .height(Length::Fixed(size))
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        })
+        .style(glyph_ink(ink))
         .boxed()
 }
 
@@ -117,15 +118,7 @@ pub fn dialog_callout<'a, M: 'a>(
     container(glyph_line(tone.glyph(), ink, body))
         .width(Length::Fill)
         .padding(CALLOUT_PADDING)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            text_color: Some(ink),
-            border: Border {
-                radius: Radii::GRAPHITE.control.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(callout_ground(fill, ink))
         .boxed()
 }
 
@@ -138,10 +131,7 @@ pub fn dialog_inline_error<'a, M: 'a>(
     let ink = ti(tokens.error);
     container(glyph_line(&GLYPH_WARN, ink, body))
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            text_color: Some(ink),
-            ..container::Style::default()
-        })
+        .style(surface::ink(ink))
         .boxed()
 }
 
@@ -221,18 +211,9 @@ pub fn dialog_rows<'a, M: 'a>(
     let (fill, line) = (ti(tokens.panel_bg), ti(tokens.border));
     container(outer)
         .width(Length::Fill)
-        .padding(1.0)
+        .padding(HAIRLINE)
         .clip(true)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                width: 1.0,
-                color: line,
-                radius: Radii::GRAPHITE.button.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(framed(Some(fill), line, Radii::GRAPHITE.button))
         .boxed()
 }
 
@@ -241,10 +222,7 @@ fn hairline<'a, M: 'a>(color: Color) -> Element<'a, M> {
     container(Space::new().height(1.0))
         .width(Length::Fill)
         .height(1.0)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(color)),
-            ..container::Style::default()
-        })
+        .style(surface::fill(Some(color)))
         .boxed()
 }
 
@@ -274,17 +252,7 @@ pub fn dialog_head_row<'a, M: 'a>(
         .height(Length::Fit.min(HEAD_MIN_HEIGHT))
         .padding(ROW_PADDING)
         .align_y(Vertical::Center)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            text_color: Some(ink),
-            border: Border {
-                radius: iced::border::Radius::default()
-                    .top_left(radius)
-                    .top_right(radius),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(head_row_ground(fill, ink, radius))
         .boxed()
 }
 
@@ -356,14 +324,7 @@ pub fn dirty_dot<'a, M: 'a>(tokens: &ThemeTokens) -> Element<'a, M> {
     container(Space::new().width(DIRTY_DOT).height(DIRTY_DOT))
         .width(DIRTY_DOT)
         .height(DIRTY_DOT)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                radius: (DIRTY_DOT / 2.0).into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::rounded_fill(Some(fill), DIRTY_DOT / 2.0))
         .boxed()
 }
 
@@ -372,13 +333,13 @@ pub fn dirty_dot<'a, M: 'a>(tokens: &ThemeTokens) -> Element<'a, M> {
 pub fn violet_pair(tokens: &ThemeTokens) -> (Color, Color) {
     if relative_luminance(ti(tokens.panel_bg)) < 0.5 {
         (
-            Color::from_rgb8(0x2A, 0x21, 0x38),
-            Color::from_rgb8(0xC9, 0xB3, 0xEE),
+            paint::opaque8(0x2A, 0x21, 0x38),
+            paint::opaque8(0xC9, 0xB3, 0xEE),
         )
     } else {
         (
-            Color::from_rgb8(0xF1, 0xEA, 0xF8),
-            Color::from_rgb8(0x6B, 0x3F, 0xA0),
+            paint::opaque8(0xF1, 0xEA, 0xF8),
+            paint::opaque8(0x6B, 0x3F, 0xA0),
         )
     }
 }

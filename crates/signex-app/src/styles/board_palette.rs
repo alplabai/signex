@@ -8,6 +8,8 @@
 use iced::Color;
 use signex_gfx::camera3d::LightingPreset;
 
+use crate::kit::chrome_faces::paint;
+
 pub use signex_widgets::board_palette::{BoardPalette, BoardSwatch, LineArtPalette, LineArtRole};
 
 /// The backdrop of the board 3D view under one lighting preset (mockup row 175): a
@@ -30,15 +32,15 @@ impl LightingBackdrop {
             LightingPreset::Dark => ([0x2A, 0x2D, 0x33], [0x0E, 0x0F, 0x12]),
         };
         Self {
-            top: Color::from_rgb8(top[0], top[1], top[2]),
-            bottom: Color::from_rgb8(bottom[0], bottom[1], bottom[2]),
+            top: paint::opaque8(top[0], top[1], top[2]),
+            bottom: paint::opaque8(bottom[0], bottom[1], bottom[2]),
         }
     }
 }
 
 /// The quiet caption on the board 3D view (its interaction hint): the board
 /// canvas label grey, readable on every lighting backdrop.
-pub const BOARD_3D_CAPTION: Color = Color::from_rgb8(0x5C, 0x5E, 0x63);
+pub const BOARD_3D_CAPTION: Color = paint::opaque8(0x5C, 0x5E, 0x63);
 
 #[cfg(test)]
 mod tests {

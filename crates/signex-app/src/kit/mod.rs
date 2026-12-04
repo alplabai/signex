@@ -25,6 +25,7 @@ pub mod callout;
 pub mod card;
 pub mod check_pip;
 pub mod chip;
+pub mod chrome_faces;
 pub mod confirm;
 pub mod dialog;
 pub mod dialog_footer;

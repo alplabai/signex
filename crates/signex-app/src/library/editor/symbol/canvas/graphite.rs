@@ -7,7 +7,7 @@ use signex_types::theme::ThemeTokens;
 use super::SymbolCanvas;
 
 const fn rgb(r: u8, g: u8, b: u8) -> Color {
-    Color::from_rgb(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0)
+    crate::kit::chrome_faces::paint::opaque(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0)
 }
 
 /// Ground, grid dot, symbol ink and text ink of one Graphite canvas.

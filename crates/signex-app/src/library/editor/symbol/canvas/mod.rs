@@ -22,6 +22,7 @@
 //! and shifts the bg fill alpha so the user can pick Black / White
 //! / Dark Gray / Light Gray / Cream per-symbol library.
 
+use crate::kit::chrome_faces::paint;
 use iced::Color;
 use iced::Rectangle;
 use iced::Renderer;
@@ -637,7 +638,7 @@ impl<'a> SymbolCanvas<'a> {
                         // drawn so the legacy auto-body fill below never
                         // leaks onto another rectangle.
                         body_drawn = true;
-                        to_rgba(Color::from_rgba8(fr, fg, fb, fa as f32 / 255.0))
+                        to_rgba(paint::from_bytes(fr, fg, fb, fa))
                     } else if !body_drawn {
                         body_drawn = true;
                         to_rgba(Color {
@@ -666,9 +667,7 @@ impl<'a> SymbolCanvas<'a> {
                 }
                 SymbolGraphicKind::Circle { center, radius } => {
                     let fill = match g.fill {
-                        Some([fr, fg, fb, fa]) => {
-                            to_rgba(Color::from_rgba8(fr, fg, fb, fa as f32 / 255.0))
-                        }
+                        Some([fr, fg, fb, fa]) => to_rgba(paint::from_bytes(fr, fg, fb, fa)),
                         None => [0.0, 0.0, 0.0, 0.0],
                     };
                     polygons.push(PolygonInput {
@@ -717,9 +716,7 @@ impl<'a> SymbolCanvas<'a> {
                 }
                 SymbolGraphicKind::Polygon { vertices } => {
                     let fill = match g.fill {
-                        Some([fr, fg, fb, fa]) => {
-                            to_rgba(Color::from_rgba8(fr, fg, fb, fa as f32 / 255.0))
-                        }
+                        Some([fr, fg, fb, fa]) => to_rgba(paint::from_bytes(fr, fg, fb, fa)),
                         None => [0.0, 0.0, 0.0, 0.0],
                     };
                     polygons.push(PolygonInput {
@@ -744,7 +741,7 @@ impl<'a> SymbolCanvas<'a> {
                 }
                 SymbolGraphicKind::Pie { .. } | SymbolGraphicKind::RoundRectangle { .. } => {
                     let fill = g.fill.map_or([0.0, 0.0, 0.0, 0.0], |[fr, fg, fb, fa]| {
-                        to_rgba(Color::from_rgba8(fr, fg, fb, fa as f32 / 255.0))
+                        to_rgba(paint::from_bytes(fr, fg, fb, fa))
                     });
                     polygons.push(PolygonInput {
                         vertices: g

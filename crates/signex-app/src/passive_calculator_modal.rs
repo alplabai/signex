@@ -105,7 +105,7 @@ fn build<'a>(
         Message::Overlay(OverlayMsg::ClosePassiveCalculator),
         tokens,
     );
-    let card = container(column![header, body].spacing(0))
+    let card = container(column![header, body])
         .width(Length::Fixed(MODAL_W))
         .height(Length::Fixed(MODAL_H))
         .clip(true)

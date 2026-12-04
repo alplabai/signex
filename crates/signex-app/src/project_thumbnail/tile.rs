@@ -8,9 +8,7 @@ use std::sync::Arc;
 
 use iced::widget::text::LineHeight;
 use iced::widget::{canvas, container, stack, tooltip};
-use iced::{
-    Alignment, Background, Border, Color, Element, Length, Point, Size, Theme, Widget as _,
-};
+use iced::{Alignment, Color, Element, Length, Point, Size, Theme, Widget as _};
 use signex_i18n::{I18n, MessageId, ids, t};
 use signex_renderer::pcb::BOARD_OUTLINE;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer, TechnicalLayer};
@@ -19,6 +17,9 @@ use signex_widgets::text;
 use signex_widgets::theme_ext::{DEFAULT_BASE_SIZE, power_port};
 
 use super::{Geometry, Ink, Thumbnail, ThumbnailKind, ThumbnailSlot};
+use crate::kit::chrome_faces::dialog_faces::tile_ground;
+use crate::kit::inset;
+use crate::kit::surface::rounded_fill;
 use crate::styles::board_palette::BoardPalette;
 use crate::styles::tokens::resolve;
 use crate::styles::{RADIUS, Radii, TypeScale, ti};
@@ -158,16 +159,7 @@ fn tile_frame<'a, M: 'a>(
         .width(Length::Fixed(TILE_W))
         .height(Length::Fixed(TILE_H))
         .clip(true)
-        .style(move |_: &Theme| container::Style {
-            background: ground.map(Background::Color),
-            border: Border {
-                width: if edge.is_some() { 1.0 } else { 0.0 },
-                color: edge.unwrap_or(Color::TRANSPARENT),
-                radius: Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(tile_ground(ground, edge, Radii::GRAPHITE.small))
         .boxed()
 }
 
@@ -211,15 +203,8 @@ fn ready<'a, M: 'a>(
             .color(ti(board_chrome.text))
             .boxed(),
     )
-    .padding([0.0, BADGE_PAD_X])
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(badge_ground)),
-        border: Border {
-            radius: RADIUS.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .padding(inset::horizontal(BADGE_PAD_X))
+    .style(rounded_fill(Some(badge_ground), RADIUS))
     .boxed();
     let corner: Element<'a, M> = container(badge)
         .width(Length::Fill)

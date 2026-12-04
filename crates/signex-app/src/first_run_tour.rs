@@ -6,7 +6,7 @@
 //! gesture on a canvas (docs/DECISIONS.md, 2026-11-03 item 9).
 
 use iced::widget::{Column, Space, column, container, row};
-use iced::{Alignment, Background, Border, Element, Length, Padding, Theme, Widget};
+use iced::{Alignment, Element, Length, Padding, Widget};
 use signex_i18n::{I18n, Localized, MessageId, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{Label, button, raw, text};
@@ -17,7 +17,8 @@ use crate::canvas::WheelMode;
 use crate::icons;
 use crate::keyboard_shortcuts_modal::key_cap;
 use crate::keymap::{CompiledKeymap, Modifiers, ModifiersExt, Platform};
-use crate::styles::{self, Radii, TypeScale, ti};
+use crate::kit::{inset, surface};
+use crate::styles::{self, TypeScale, ti};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 
@@ -27,6 +28,15 @@ const CARD_PAD_BOTTOM: f32 = 36.0;
 const HEADER_H: f32 = px(40.0);
 const TILE: f32 = px(30.0);
 const ROW_GAP: f32 = px(10.0);
+/// Gap between the footer's note and its link.
+const NOTE_GAP: f32 = px(4.0);
+/// Padding round the rows.
+const BODY_PAD: Padding = Padding {
+    top: px(12.0),
+    right: px(16.0),
+    bottom: px(12.0),
+    left: px(16.0),
+};
 
 /// What the card reads from the app: the wheel setting and the keys the
 /// keymap binds to the palette and the shortcut sheet.
@@ -116,7 +126,7 @@ fn build<'a>(
         list = list.push(tour_row(i18n, tokens, icon, label, cap));
     }
     let body = container(list)
-        .padding([px(12.0), px(16.0)])
+        .padding(BODY_PAD)
         .width(Length::Fill);
     let footer = footer(i18n, tokens, facts.wheel_mode);
 
@@ -168,16 +178,7 @@ fn tour_row<'a>(
         .height(TILE)
         .center_x(TILE)
         .center_y(TILE)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(sunken)),
-            border: Border {
-                width: 1.0,
-                color: line,
-                radius: Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(surface::tile(sunken, line));
     let mut line_row = row![
         tile,
         text(t!(i18n, label))
@@ -185,7 +186,7 @@ fn tour_row<'a>(
             .color(ti(tokens.text))
             .width(Length::Fill),
     ]
-    .spacing(px(10.0))
+    .spacing(ROW_GAP)
     .align_y(Alignment::Center);
     if let Some(cap) = cap {
         line_row = line_row.push(key_cap(cap, false, tokens));
@@ -205,11 +206,11 @@ fn footer<'a>(i18n: &I18n, tokens: &ThemeTokens, mode: WheelMode) -> Element<'a,
                 .size(TS.caption)
                 .color(r.accent_text)
         )
-        .padding(0)
+        .padding(Padding::ZERO)
         .on_press(Message::Overlay(OverlayMsg::FirstRunTourWheelChangePressed))
         .style(styles::ghost_button(tokens)),
     ]
-    .spacing(px(4.0))
+    .spacing(NOTE_GAP)
     .align_y(Alignment::Center);
     styles::dialog_footer_band(
         vec![note.boxed()],
@@ -230,7 +231,7 @@ fn got_it_button<'a>(i18n: &I18n, tokens: &ThemeTokens) -> Element<'a, Message> 
             .height(Length::Fill)
             .align_y(iced::alignment::Vertical::Center),
     )
-    .padding([0.0, styles::Spacing::DEFAULT.l])
+    .padding(inset::horizontal(styles::Spacing::DEFAULT.l))
     .height(Length::Fixed(styles::ChromeMetrics::DEFAULT.button))
     .on_press(Message::Overlay(OverlayMsg::DismissFirstRunTour))
     .style(styles::primary_button(tokens))

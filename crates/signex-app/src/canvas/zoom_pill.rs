@@ -4,9 +4,14 @@
 //! and its percentage opens the zoom presets (`app/view/overlays/zoom_presets.rs`).
 
 use iced::widget::{Row, Space, Widget, container};
-use iced::{Background, Border, Element, Length, Theme};
+use iced::{Element, Length, Padding, Theme};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{Label, button, raw, text, tooltip};
+
+use crate::kit::chrome_faces::buttons::pill_control;
+use crate::kit::inset;
+use crate::kit::surface::{fill, framed, rounded_fill};
+use crate::kit::svg_glyph::glyph_ink;
 
 use crate::styles::tokens::resolve;
 use crate::styles::{Radii, ti};
@@ -53,16 +58,7 @@ pub fn home_size() -> (f32, f32) {
 pub fn shell_style(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
     let raised = resolve(tokens).raised;
     let line = ti(tokens.border);
-    move |_: &Theme| container::Style {
-        background: Some(Background::Color(raised)),
-        border: Border {
-            width: 1.0,
-            radius: Radii::GRAPHITE.button.into(),
-            color: line,
-            ..Border::default()
-        },
-        ..container::Style::default()
-    }
+    framed(Some(raised), line, Radii::GRAPHITE.button)
 }
 
 /// What the pill's controls send.
@@ -87,18 +83,7 @@ fn control_style(
     tokens: &ThemeTokens,
     pinned: bool,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
-    let ink = ti(tokens.text_secondary);
-    let hover = ti(tokens.hover);
-    move |_: &Theme, status| button::Style {
-        background: (pinned || matches!(status, button::Status::Hovered | button::Status::Pressed))
-            .then_some(Background::Color(hover)),
-        text_color: ink,
-        border: Border {
-            radius: Radii::GRAPHITE.small.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    }
+    pill_control(ti(tokens.text_secondary), ti(tokens.hover), pinned)
 }
 
 /// `control` with `hint` shown above it on hover, in the Graphite hint look
@@ -112,16 +97,10 @@ fn with_hint<'a, M: 'a>(
         return control;
     };
     let r = resolve(tokens);
+    let hint_pad = inset::xy(SP.s * 1.75, SP.xs * 1.5);
     let card = container(text(hint).size(TS.caption).color(r.primary_ink))
-        .padding([SP.xs * 1.5, SP.s * 1.75])
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(r.primary)),
-            border: Border {
-                radius: Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .padding(hint_pad)
+        .style(rounded_fill(Some(r.primary), Radii::GRAPHITE.small));
     tooltip(control, card, tooltip::Position::Top)
         .gap(TIP_GAP)
         .boxed()
@@ -175,7 +154,7 @@ pub fn view_with<'a, M: Clone + 'a>(
         )
         .width(MINI)
         .height(MINI)
-        .padding(0)
+        .padding(Padding::ZERO)
         .on_press(on_press)
         .style(control_style(tokens, false))
         .boxed()
@@ -187,7 +166,7 @@ pub fn view_with<'a, M: Clone + 'a>(
         Some(open) => button(readout_text)
             .width(READOUT_W)
             .height(MINI)
-            .padding(0)
+            .padding(Padding::ZERO)
             .on_press(open)
             .style(control_style(tokens, presets_open))
             .boxed(),
@@ -200,7 +179,7 @@ pub fn view_with<'a, M: Clone + 'a>(
     )
     .width(FIT_W)
     .height(MINI)
-    .padding(0)
+    .padding(Padding::ZERO)
     .on_press(messages.fit_all)
     .style(control_style(tokens, false))
     .boxed();
@@ -208,10 +187,7 @@ pub fn view_with<'a, M: Clone + 'a>(
     let separator: Element<'a, M> = container(Space::new())
         .width(1.0)
         .height(SEPARATOR_H)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(soft)),
-            ..container::Style::default()
-        })
+        .style(fill(Some(soft)))
         .boxed();
 
     let row = Row::<Element<'a, M>>::new()
@@ -249,10 +225,7 @@ pub fn home_view<'a, M: Clone + 'a>(
     let icon = iced::widget::svg(icon)
         .width(glyph)
         .height(glyph)
-        .style(move |_: &Theme, _| iced::widget::svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        });
+        .style(glyph_ink(ink));
     let face = container(icon)
         .width(Length::Fill)
         .height(Length::Fill)
@@ -261,7 +234,7 @@ pub fn home_view<'a, M: Clone + 'a>(
     let control = button(face)
         .width(MINI)
         .height(MINI)
-        .padding(0)
+        .padding(Padding::ZERO)
         .on_press(on_press)
         .style(control_style(tokens, false))
         .boxed();
