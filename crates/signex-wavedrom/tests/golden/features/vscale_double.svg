@@ -74,6 +74,9 @@
 <marker id="wd-tee" viewBox="0 0 1 6" refX="0" refY="3" markerWidth="1" markerHeight="6" markerUnits="strokeWidth" orient="auto">
 <path d="M 0 0 L 0 6" stroke="#0041c4" stroke-width="2"/>
 </marker>
+<clipPath id="wd-waves">
+<rect x="0" y="-66.5" width="160" height="246"/>
+</clipPath>
 </defs>
 <g transform="translate(60.5,66.5)">
 <g>
@@ -148,9 +151,11 @@
 <text text-anchor="middle" y="3" font-size="11" fill="#000000" xml:space="preserve">b</text>
 </g>
 </g>
+<g clip-path="url(#wd-waves)">
 <g>
 <g transform="translate(0,70)">
 <use xlink:href="#wd-gap" transform="translate(100,0)"/>
+</g>
 </g>
 </g>
 </g>

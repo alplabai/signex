@@ -1,0 +1,9 @@
+// `over` and `under`: one character per cycle; `1`…`8` start a bar in that
+// colour, `.` continues it, `0` ends it, any other character starts one in
+// the first colour. An `over` bar ends in a serif.
+{signal: [
+  {name: "clk", wave: "p.........", },
+  {name: "bus", wave: "x3...4...x", data: "A B", over: "0.1..2..0.", under: "3...4.0..."},
+  {name: "colours", wave: "0.........", over: "12345678x0"},
+  {name: "open", wave: "1.........", under: "..1......."},
+]}

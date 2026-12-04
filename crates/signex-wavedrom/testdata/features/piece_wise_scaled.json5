@@ -1,0 +1,7 @@
+// A piece-wise lane follows `config.hscale`, `config.vscale`, its period
+// and its phase; `d` may be an array of commands and numbers.
+{signal: [
+  {name: "clk", wave: "p...."},
+  {name: "slow", wave: ["pw", {d: ["m", 0, 0, "l", 1, 1, "l", 1, -1]}], period: 2},
+  {name: "late", wave: ["pw", {d: "m 0 0.5 l 2 0.5 l 2 -1"}], phase: 0.5},
+], config: {hscale: 2, vscale: 1.5}}

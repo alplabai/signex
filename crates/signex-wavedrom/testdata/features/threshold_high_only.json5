@@ -1,0 +1,9 @@
+// One threshold level only, and the two rails: 100 % and 0 % sit on the
+// high and low lines of the bricks.
+{signal: [
+  {name: "en", wave: "01.0"},
+  {name: "out", wave: "0.1."},
+], edge: [
+  {edge: "en:1->out:2", thresholdHigh: 50},
+  {edge: "out:2<->out:3", thresholdHigh: 100, thresholdLow: 0},
+]}

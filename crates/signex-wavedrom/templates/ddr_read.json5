@@ -1,0 +1,14 @@
+{
+  "signal": [
+    {"name": "CK", "wave": "p.........", "period": 2},
+    {"name": "CK#", "wave": "n.........", "period": 2},
+    {"name": "CMD", "wave": "3.=.4.=.............", "data": ["ACT", "NOP", "READ", "NOP"]},
+    {"name": "ADDR", "wave": "5.x.5.x.............", "data": ["row", "col"]},
+    {"node": "A...B.....C"},
+    {"name": "DQS", "wave": "z.......0.1010.z...."},
+    {"name": "DQ", "wave": "z.........6666z.....", "data": ["D0", "D1", "D2", "D3"]}
+  ],
+  "edge": ["A<->B tRCD", "B<->C CL"],
+  "head": {"text": "DDR SDRAM read: ACT, READ, burst of four (CL = 3)"},
+  "foot": {"text": "On a read, DQS edges line up with the DQ transitions"}
+}

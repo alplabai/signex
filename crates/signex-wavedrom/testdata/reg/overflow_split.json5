@@ -1,0 +1,7 @@
+// 10 bits over three lanes of 4: the last lane is half empty, and a
+// 6-bit field is split over two lanes with its name in each.
+{reg: [
+  {name: 'a', bits: 3},
+  {name: 'wide', bits: 6, type: 4, attr: 'RW'},
+  {name: 'z', bits: 1},
+], config: {lanes: 3}}

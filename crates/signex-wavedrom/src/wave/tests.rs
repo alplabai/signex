@@ -64,18 +64,12 @@ fn period_stretches_every_character() {
 #[test]
 fn a_fractional_phase_shifts_by_the_remainder() {
     let lane = crate::source::Lane {
-        name: None,
         wave: Some(crate::source::Spanned {
             value: "01".to_string(),
             span: crate::error::Span::at(crate::error::Position::START),
         }),
-        data: Vec::new(),
-        node: None,
         phase: 0.25,
-        period: 1.0,
-        indent: 0.0,
-        group_path: Vec::new(),
-        span: crate::error::Span::at(crate::error::Position::START),
+        ..crate::source::Lane::empty(crate::error::Span::at(crate::error::Position::START))
     };
     let result = lane_bricks(&lane, &Config::default(), &mut Vec::new());
     let result = result.unwrap_or_default();
@@ -86,18 +80,11 @@ fn a_fractional_phase_shifts_by_the_remainder() {
 #[test]
 fn an_unknown_character_warns_once_per_lane() {
     let lane = crate::source::Lane {
-        name: None,
         wave: Some(crate::source::Spanned {
             value: "0qq1".to_string(),
             span: crate::error::Span::at(crate::error::Position::START),
         }),
-        data: Vec::new(),
-        node: None,
-        phase: 0.0,
-        period: 1.0,
-        indent: 0.0,
-        group_path: Vec::new(),
-        span: crate::error::Span::at(crate::error::Position::START),
+        ..crate::source::Lane::empty(crate::error::Span::at(crate::error::Position::START))
     };
     let mut warnings = Vec::new();
     assert!(lane_bricks(&lane, &Config::default(), &mut warnings).is_ok());

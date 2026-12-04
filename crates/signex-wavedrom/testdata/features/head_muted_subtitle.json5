@@ -1,0 +1,7 @@
+// A head whose text ends in muted runs: they go on their own line under
+// the title, and the head grows by that line.
+{signal: [{name: "clk", wave: "p......."}],
+ head: {tick: 0, text: ["tspan",
+   ["tspan", {class: "h3"}, "SPI read"],
+   ["tspan", {class: "muted"}, " mode 0, 8 bits"],
+ ]}}

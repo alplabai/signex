@@ -7,12 +7,14 @@
 //! kept. See docs/WAVEFORMS.md, "Signex additions".
 
 mod grammar;
+mod threshold;
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::error::{Error, ErrorKind, Span, Warning, WarningKind};
 use crate::source::{Lane, SignalSource};
 use grammar::Endpoint;
+pub(crate) use threshold::{Direction, Threshold};
 
 /// The letters automatic nodes take, in order.
 const AUTO_LETTERS: &str = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -34,11 +36,13 @@ pub(crate) struct Arc {
     pub label: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct Resolved {
     /// In lane order, then position order (the order upstream places them).
     pub nodes: Vec<NodeMark>,
     pub arcs: Vec<Arc>,
+    /// Threshold levels to draw, in edge order.
+    pub thresholds: Vec<Threshold>,
 }
 
 /// An edge end once its signal is found.
@@ -54,6 +58,8 @@ struct Pending {
     shape: String,
     label: String,
     span: Span,
+    threshold_high: Option<f64>,
+    threshold_low: Option<f64>,
 }
 
 /// Resolves the edges of `source`.
@@ -77,6 +83,7 @@ pub(crate) fn resolve(
         })
         .collect();
     let known: BTreeSet<char> = nodes.iter().map(|node| node.letter).collect();
+    let thresholds = threshold::thresholds(&pending, &nodes);
     let mut arcs = Vec::with_capacity(pending.len());
     for edge in pending {
         let from = letter_of(edge.from, &cells);
@@ -102,7 +109,11 @@ pub(crate) fn resolve(
             label: edge.label,
         });
     }
-    Ok(Resolved { nodes, arcs })
+    Ok(Resolved {
+        nodes,
+        arcs,
+        thresholds,
+    })
 }
 
 /// The letters written in `node` strings, per lane by position.
@@ -143,6 +154,8 @@ fn pending_edges(source: &SignalSource) -> Result<Vec<Pending>, Error> {
             shape: spec.shape,
             label: spec.label,
             span: text.span,
+            threshold_high: edge.threshold_high,
+            threshold_low: edge.threshold_low,
         });
     }
     Ok(pending)
@@ -157,7 +170,7 @@ fn end(endpoint: Endpoint, lanes: &[Lane], span: Span) -> Result<End, Error> {
     let mut matches = lanes
         .iter()
         .enumerate()
-        .filter(|(_, lane)| lane.name.as_deref() == Some(signal.as_str()));
+        .filter(|(_, lane)| lane.name.as_ref().map(|name| name.plain()) == Some(signal.as_str()));
     let Some((index, lane)) = matches.next() else {
         return Err(Error::new(ErrorKind::UnknownSignal { name: signal }, span));
     };

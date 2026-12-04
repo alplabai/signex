@@ -1,0 +1,6 @@
+// `sparse` + `compact`: cell tops drawn per cell, none over reserved bits.
+{reg: [
+  {name: 'go', bits: 2, type: 3},
+  {bits: 6},
+  {name: 'size', bits: 8},
+], config: {lanes: 2, sparse: true, compact: true}}

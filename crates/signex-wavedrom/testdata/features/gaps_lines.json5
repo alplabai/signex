@@ -1,0 +1,7 @@
+// The root `gaps` string: one word per cycle, drawn half a cycle in across
+// every lane on a backdrop; `.` draws nothing, an unknown word warns.
+{signal: [
+  {name: "clk", wave: "p........"},
+  {name: "data", wave: "x3.4.5.6x", data: "a b c d"},
+  {name: "req", wave: "0.1....0."},
+], gaps: ". 0 1 | 2 3 . ?"}

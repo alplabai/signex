@@ -11,6 +11,10 @@ mod groups;
 mod label;
 mod lanes;
 mod marks;
+mod over_under;
+mod piece_wise;
+pub(crate) mod text;
+mod threshold;
 
 use std::collections::BTreeSet;
 
@@ -117,10 +121,19 @@ pub(crate) fn render_document(
     theme: &Theme,
     options: &RenderOptions,
 ) -> Rendered {
-    let layout = layout(document, theme);
+    if let Some(reg) = &document.reg {
+        return crate::reg::render(reg, theme, document.warnings.clone());
+    }
+    let mut layout = layout(document, theme);
+    layout.width += threshold::extra_width(document, &layout, theme);
     let ids = Ids::new(&options.id_prefix);
-    let gap_uses = gaps::gaps(document, &layout, &ids);
-    let defs = defs(document, theme, &ids, gap_uses.is_some());
+    let gaps = gaps::gaps(document, &layout, theme, &ids);
+    let uses_break_mark = gaps.uses_break_mark;
+    let clipped = clipped(document, &layout, theme, &ids, gaps.element);
+    let mut defs = defs(document, theme, &ids, uses_break_mark);
+    if clipped.is_some() {
+        defs.push(waves_clip(&layout, &ids));
+    }
     let mut waves = Element::new("g").attr(
         "transform",
         translate(layout.waves_left(), layout.top() + 0.5),
@@ -134,11 +147,14 @@ pub(crate) fn render_document(
     for lane in lanes::lanes(document, &layout, theme, &ids) {
         waves.push(lane);
     }
+    if let Some(levels) = threshold::thresholds(document, &layout, theme) {
+        waves.push(levels);
+    }
     if let Some(arcs) = arcs::arcs(document, &layout, theme, &ids) {
         waves.push(arcs);
     }
-    if let Some(gap_uses) = gap_uses {
-        waves.push(gap_uses);
+    if let Some(clipped) = clipped {
+        waves.push(clipped);
     }
     let mut svg = root(&layout, theme).child(defs);
     if let Some(background) = theme.background {
@@ -204,6 +220,50 @@ fn defs(document: &Document, theme: &Theme, ids: &Ids, has_gaps: bool) -> Elemen
         }
     }
     defs
+}
+
+/// Bars, gap marks and piece-wise paths, in one group clipped to the wave
+/// area (`waves_clip`), or `None` when there are none.
+fn clipped(
+    document: &Document,
+    layout: &Layout,
+    theme: &Theme,
+    ids: &Ids,
+    gap_marks: Option<Element>,
+) -> Option<Element> {
+    let mut group = Element::new("g").attr("clip-path", ids.url("waves"));
+    for (index, lane) in document.source.lanes.iter().enumerate() {
+        let bars = over_under::over_under(lane, layout, theme);
+        if !bars.is_empty() {
+            group.push(
+                Element::new("g")
+                    .attr(
+                        "transform",
+                        translate(0.0, layout.y0 + index as f64 * layout.yo),
+                    )
+                    .children(bars),
+            );
+        }
+    }
+    if let Some(gap_marks) = gap_marks {
+        group.push(gap_marks);
+    }
+    if let Some(paths) = piece_wise::piece_wise(document, layout, theme) {
+        group.push(paths);
+    }
+    (!group.is_empty()).then_some(group)
+}
+
+/// The wave area, `0..wave_width()` across and the whole SVG down, in the
+/// waves group's coordinates.
+fn waves_clip(layout: &Layout, ids: &Ids) -> Element {
+    Element::new("clipPath").attr("id", ids.id("waves")).child(
+        Element::new("rect")
+            .num("x", 0.0)
+            .num("y", -(layout.top() + 0.5))
+            .num("width", layout.wave_width())
+            .num("height", layout.height),
+    )
 }
 
 fn highlight(layout: &Layout, theme: &Theme, index: usize) -> Element {

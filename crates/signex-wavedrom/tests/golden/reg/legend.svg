@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="77.333" viewBox="0 0 800 77.333" overflow="hidden">
+<g transform="translate(0.5,19.167)" text-anchor="middle" font-size="14.667" font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-weight="normal" fill="#000000">
+<g transform="translate(4,22)">
+<g stroke="#000000" stroke-width="1" stroke-linecap="round">
+<line x1="0" y1="0" x2="791" y2="0"/>
+<line x1="0" y1="0" x2="0" y2="33"/>
+<line x1="0" y1="33" x2="791" y2="33"/>
+<line x1="791" y1="0" x2="791" y2="33"/>
+<line x1="742" y1="0" x2="742" y2="4"/>
+<line x1="742" y1="33" x2="742" y2="29"/>
+<line x1="692" y1="0" x2="692" y2="4"/>
+<line x1="692" y1="33" x2="692" y2="29"/>
+<line x1="643" y1="0" x2="643" y2="4"/>
+<line x1="643" y1="33" x2="643" y2="29"/>
+<line x1="593" y1="0" x2="593" y2="33"/>
+<line x1="544" y1="0" x2="544" y2="4"/>
+<line x1="544" y1="33" x2="544" y2="29"/>
+<line x1="494" y1="0" x2="494" y2="4"/>
+<line x1="494" y1="33" x2="494" y2="29"/>
+<line x1="445" y1="0" x2="445" y2="4"/>
+<line x1="445" y1="33" x2="445" y2="29"/>
+<line x1="396" y1="0" x2="396" y2="4"/>
+<line x1="396" y1="33" x2="396" y2="29"/>
+<line x1="346" y1="0" x2="346" y2="4"/>
+<line x1="346" y1="33" x2="346" y2="29"/>
+<line x1="297" y1="0" x2="297" y2="4"/>
+<line x1="297" y1="33" x2="297" y2="29"/>
+<line x1="247" y1="0" x2="247" y2="4"/>
+<line x1="247" y1="33" x2="247" y2="29"/>
+<line x1="198" y1="0" x2="198" y2="33"/>
+<line x1="148" y1="0" x2="148" y2="4"/>
+<line x1="148" y1="33" x2="148" y2="29"/>
+<line x1="99" y1="0" x2="99" y2="4"/>
+<line x1="99" y1="33" x2="99" y2="29"/>
+<line x1="49" y1="0" x2="49" y2="4"/>
+<line x1="49" y1="33" x2="49" y2="29"/>
+</g>
+<g>
+<g>
+<rect x="593" width="198" height="33" stroke="none" fill="#ff0000" fill-opacity="0.102"/>
+<rect x="198" width="396" height="33" stroke="none" fill="#00ffd5" fill-opacity="0.102"/>
+<rect x="0" width="198" height="33" stroke="none" fill="#006aff" fill-opacity="0.102"/>
+</g>
+<g transform="translate(25,-11)">
+<g transform="translate(742,0)">
+<text y="6">0</text>
+</g>
+<g transform="translate(593,0)">
+<text y="6">3</text>
+</g>
+<g transform="translate(544,0)">
+<text y="6">4</text>
+</g>
+<g transform="translate(198,0)">
+<text y="6">11</text>
+</g>
+<g transform="translate(148,0)">
+<text y="6">12</text>
+</g>
+<g transform="translate(0,0)">
+<text y="6">15</text>
+</g>
+</g>
+<g transform="translate(25,16)">
+<g transform="translate(667,0)">
+<text y="6">cmd</text>
+</g>
+<g transform="translate(371,0)">
+<text y="6">arg</text>
+</g>
+<g transform="translate(74,0)">
+<text y="6">crc</text>
+</g>
+</g>
+<g transform="translate(25,41)"/>
+</g>
+</g>
+<g transform="translate(4,-18.667)">
+<rect x="222" y="3" width="12" height="12" fill="#ff0000" fill-opacity="0.102" stroke="#000000" stroke-width="1.2"/>
+<g transform="translate(240,8)">
+<text y="6" text-anchor="start">Command</text>
+</g>
+<rect x="320" y="3" width="12" height="12" fill="#00ffd5" fill-opacity="0.102" stroke="#000000" stroke-width="1.2"/>
+<g transform="translate(338,8)">
+<text y="6" text-anchor="start">Argument</text>
+</g>
+<rect x="427" y="3" width="12" height="12" fill="#006aff" fill-opacity="0.102" stroke="#000000" stroke-width="1.2"/>
+<g transform="translate(445,8)">
+<text y="6" text-anchor="start">Check</text>
+</g>
+<rect x="507" y="3" width="12" height="12" fill="#000000" fill-opacity="0.102" stroke="#000000" stroke-width="1.2"/>
+<g transform="translate(525,8)">
+<text y="6" text-anchor="start">Other</text>
+</g>
+</g>
+</g>
+</svg>
