@@ -71,6 +71,17 @@ pub fn vertical(y: f32) -> Padding {
     }
 }
 
+/// Padding of `x` at the left and right and `y` above and below: a cell or
+/// a pill that keeps its own inset.
+pub fn xy(x: f32, y: f32) -> Padding {
+    Padding {
+        top: y,
+        right: x,
+        bottom: y,
+        left: x,
+    }
+}
+
 /// Padding of a dialog body.
 pub fn dialog() -> Padding {
     Padding::new(SP.xl)
@@ -92,5 +103,12 @@ mod tests {
         assert_eq!(panel_sides().top, 0.0);
         assert!((dialog().left - 17.5).abs() < 0.1);
         assert_eq!(dialog(), Padding::new(SP.xl));
+    }
+
+    /// `xy` pads x at the sides and y above and below, like `[y, x]`.
+    #[test]
+    fn xy_pads_both_axes() {
+        assert_eq!(xy(3.0, 5.0), Padding::from([5.0, 3.0]));
+        assert_eq!(xy(3.0, 0.0), horizontal(3.0));
     }
 }

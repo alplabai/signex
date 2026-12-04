@@ -16,7 +16,7 @@ mod model_tests;
 mod view_tests;
 
 use iced::widget::{Column, Space, column, container, mouse_area, row};
-use iced::{Alignment, Background, Border, Element, Length, Padding, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Padding, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_widgets::text;
 
@@ -31,7 +31,7 @@ use super::{PanelContext, PanelMsg};
 use crate::kit::metrics::{
     TABLE_FRAME_MARGIN_BOTTOM, TABLE_FRAME_MARGIN_LEFT, TABLE_FRAME_MARGIN_TOP,
 };
-use crate::styles::{Radii, Spacing, TypeScale, ti, tokens::resolve};
+use crate::styles::{Spacing, TypeScale, ti, tokens::resolve};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -230,14 +230,7 @@ fn object_row<'a>(
     )
     .width(Length::Fixed(KIND_W))
     .align_x(iced::alignment::Horizontal::Center)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(resolved.sunken)),
-        border: Border {
-            radius: Radii::GRAPHITE.small.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    });
+    .style(crate::kit::surface::sunken_tile(tokens));
     let name: signex_widgets::Label<'a> = match &r.name {
         RowName::Text(s) => UserText::new(s.as_str()).into(),
         RowName::Noun(noun) => t!(i18n, noun_id(*noun)).into(),
@@ -273,10 +266,7 @@ fn object_row<'a>(
         container(Space::new())
             .width(Length::Fixed(EDGE_W))
             .height(ROW_H)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(edge)),
-                ..container::Style::default()
-            }),
+            .style(crate::kit::surface::fill(Some(edge))),
         container(cells)
             .width(Length::Fill)
             .padding(crate::kit::inset::horizontal(CELL_PAD_X - EDGE_W)),
@@ -284,10 +274,7 @@ fn object_row<'a>(
     .width(Length::Fill);
     let body = container(line)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: fill.map(Background::Color),
-            ..container::Style::default()
-        });
+        .style(crate::kit::surface::fill(fill));
     // A container, not a button: a button would swallow the press the
     // double click is read from.
     mouse_area(body)
@@ -357,7 +344,7 @@ fn cell<'a>(
             .on_input(|t| msg(ObjectListMsg::CellEdit(CellEditMsg::DraftChanged(t))))
             .on_submit(msg(ObjectListMsg::CellEdit(CellEditMsg::Committed)))
             .size(TS.body)
-            .padding([0.0, SP.xs])
+            .padding(crate::kit::inset::horizontal(SP.xs))
             .style(crate::panels::form_look::text_input_style)
             .width(Length::Fill)
             .boxed();

@@ -28,6 +28,20 @@ pub fn sunken(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'st
     fill(Some(resolve(tokens).sunken))
 }
 
+/// A small sunken tile: the `sunken` fill at the small radius (a kind
+/// letter's box).
+pub fn sunken_tile(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
+    let sunken = resolve(tokens).sunken;
+    move |_: &Theme| container::Style {
+        background: Some(Background::Color(sunken)),
+        border: Border {
+            radius: Radii::GRAPHITE.small.into(),
+            ..Border::default()
+        },
+        ..container::Style::default()
+    }
+}
+
 /// A row on the `selected` fill when `on` (the current sheet), bare
 /// otherwise.
 pub fn selected(tokens: &ThemeTokens, on: bool) -> impl Fn(&Theme) -> container::Style + 'static {
@@ -141,6 +155,14 @@ mod tests {
                 "{id:?}"
             );
             assert_eq!(at(sunken(&t)).border, Border::default(), "{id:?}");
+            let tile = at(sunken_tile(&t));
+            assert_eq!(
+                tile.background,
+                Some(Background::Color(r.sunken)),
+                "{id:?}"
+            );
+            let small: iced::border::Radius = Radii::GRAPHITE.small.into();
+            assert_eq!(tile.border.radius, small, "{id:?}");
         }
     }
 
