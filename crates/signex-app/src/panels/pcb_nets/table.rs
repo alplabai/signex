@@ -12,6 +12,7 @@ use signex_widgets::{Label, button, text};
 
 use super::model::{PcbNetChip, PcbNetRow, PcbNetsSummary, PcbPanelMsg, class_of, net_chips};
 use super::{SP, TS, board_classes, msg, separator};
+use crate::kit::{EmptyState, TableCell, TableColumn, TableRow, TableSpec};
 use crate::panels::{PanelContext, PanelMsg};
 use crate::styles::{chip_style, ti, tokens::resolve};
 
@@ -73,52 +74,62 @@ fn top<'a>(ctx: &'a PanelContext, summary: &PcbNetsSummary) -> Element<'a, Panel
         .boxed()
 }
 
-/// A fixed-height cell; numbers sit at its right edge.
-fn cell<'a>(
-    content: Element<'a, PanelMsg>,
-    width: Length,
-    align: Horizontal,
-) -> Element<'a, PanelMsg> {
-    container(content)
-        .width(width)
-        .height(ROW_H)
-        .align_x(align)
-        .align_y(iced::alignment::Vertical::Center)
-        .clip(true)
-        .boxed()
+/// A column with `content` px of room: the table's cell padding comes on
+/// top, so the content keeps its width.
+fn width_of(content: f32) -> Length {
+    Length::Fixed(content + crate::kit::table_header::padding().x())
 }
 
-/// The kit header row on the chrome strip, over the dot column, the name,
-/// the class and the two number columns.
+/// The table's columns: the name (led by the colour dot), the class and the
+/// two number columns. The rows' own table draws no header, so the titles
+/// stay blank; [`header`] draws them over the same widths.
+fn columns<'a>() -> Vec<TableColumn<'a>> {
+    let blank = |width: Length| TableColumn::new(UserText::new(""), width);
+    vec![
+        blank(Length::Fill),
+        blank(width_of(CLASS_W)),
+        blank(width_of(NODES_W)),
+        blank(width_of(LENGTH_W)),
+    ]
+}
+
+/// The kit header row on the chrome strip, over the name (after the dot's
+/// room), the class and the two number columns. Each heading sits in the
+/// padding a table cell has, so it lines up with the cell text under it.
 fn header<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     let i18n = &*ctx.i18n;
-    let head = |id: MessageId, width: Length, align: Horizontal| {
-        crate::kit::table_header_flush(&ctx.tokens, t!(i18n, id), width, align)
+    let head = |id: MessageId, align: Horizontal| {
+        crate::kit::table_header_flush(&ctx.tokens, t!(i18n, id), Length::Fill, align)
+    };
+    let cell = |content: Element<'a, PanelMsg>, width: Length| -> Element<'a, PanelMsg> {
+        container(content)
+            .width(width)
+            .padding(crate::kit::table_header::padding())
+            .boxed()
     };
     let line = row![
-        Space::new().width(DOT_COL).height(Length::Shrink),
-        head(
-            ids::PANELS_PCB_NETS_COLUMN_NET,
-            Length::Fill,
-            Horizontal::Left
+        cell(
+            row![
+                Space::new().width(DOT_COL).height(Length::Shrink),
+                head(ids::PANELS_PCB_NETS_COLUMN_NET, Horizontal::Left),
+            ]
+            .width(Length::Fill)
+            .boxed(),
+            Length::Fill
         ),
-        head(
-            ids::PANELS_PCB_NETS_COLUMN_CLASS,
-            Length::Fixed(CLASS_W),
-            Horizontal::Left
+        cell(
+            head(ids::PANELS_PCB_NETS_COLUMN_CLASS, Horizontal::Left),
+            width_of(CLASS_W)
         ),
-        head(
-            ids::PANELS_PCB_NETS_COLUMN_NODES,
-            Length::Fixed(NODES_W),
-            Horizontal::Right
+        cell(
+            head(ids::PANELS_PCB_NETS_COLUMN_NODES, Horizontal::Right),
+            width_of(NODES_W)
         ),
-        head(
-            ids::PANELS_PCB_NETS_COLUMN_LENGTH,
-            Length::Fixed(LENGTH_W),
-            Horizontal::Right
+        cell(
+            head(ids::PANELS_PCB_NETS_COLUMN_LENGTH, Horizontal::Right),
+            width_of(LENGTH_W)
         ),
-    ]
-    .padding(crate::kit::inset::horizontal(CELL_PAD_X));
+    ];
     // The strip sits above the scroller: it takes the scroller's edges, so
     // the band, its rule and the rows' rules span the same width.
     container(crate::kit::table_header_band(&ctx.tokens, line))
@@ -135,7 +146,7 @@ pub(super) fn net_dot<'a>(ctx: &PanelContext, net: &str, side: f32) -> Element<'
 }
 
 /// One net: a click selects it and highlights it on the board.
-fn net_row<'a>(ctx: &'a PanelContext, net: &'a PcbNetRow) -> Element<'a, PanelMsg> {
+fn net_row<'a>(ctx: &'a PanelContext, net: &'a PcbNetRow) -> TableRow<'a, PanelMsg> {
     let i18n = &*ctx.i18n;
     let is_selected = ctx.pcb_panel.selected.as_deref() == Some(net.name.as_str());
     // The selected net is on the `selected` fill: its text takes the ink.
@@ -155,25 +166,34 @@ fn net_row<'a>(ctx: &'a PanelContext, net: &'a PcbNetRow) -> Element<'a, PanelMs
         Some(name) => UserText::new(name.to_owned()).into(),
         None => t!(i18n, ids::PANELS_PCB_NETS_NO_CLASS).into(),
     };
-    let line = row![
-        cell(
-            net_dot(ctx, &net.name, crate::panels::board_net_classes::DOT_SIDE),
-            Length::Fixed(DOT_COL),
-            Horizontal::Left
-        ),
-        cell(
-            text(UserText::new(net.name.as_str()))
-                .size(TS.body)
-                .font(mono)
-                .color(ink)
+    // A cell's content fills it and clips there; numbers sit at the right.
+    let cell = |content: Element<'a, PanelMsg>, align: Horizontal| {
+        TableCell::Element(
+            container(content)
+                .width(Length::Fill)
+                .align_x(align)
+                .clip(true)
                 .boxed(),
-            Length::Fill,
-            Horizontal::Left
-        ),
+        )
+    };
+    let name = row![
+        container(net_dot(
+            ctx,
+            &net.name,
+            crate::panels::board_net_classes::DOT_SIDE
+        ))
+        .width(DOT_COL),
+        text(UserText::new(net.name.as_str()))
+            .size(TS.body)
+            .font(mono)
+            .color(ink),
+    ]
+    .align_y(iced::Alignment::Center);
+    TableRow::new(vec![
+        cell(name.boxed(), Horizontal::Left),
         cell(
             text(class).size(TS.caption).color(ink).boxed(),
-            Length::Fixed(CLASS_W),
-            Horizontal::Left
+            Horizontal::Left,
         ),
         cell(
             text(t!(i18n, ids::PANELS_PCB_NETS_NODES, "count" => net.nodes))
@@ -181,21 +201,15 @@ fn net_row<'a>(ctx: &'a PanelContext, net: &'a PcbNetRow) -> Element<'a, PanelMs
                 .font(mono)
                 .color(ink)
                 .boxed(),
-            Length::Fixed(NODES_W),
-            Horizontal::Right
+            Horizontal::Right,
         ),
         cell(
             text(length).size(TS.body).font(mono).color(ink).boxed(),
-            Length::Fixed(LENGTH_W),
-            Horizontal::Right
+            Horizontal::Right,
         ),
-    ];
-    button(line)
-        .width(Length::Fill)
-        .padding(crate::kit::inset::horizontal(CELL_PAD_X))
-        .on_press(msg(PcbPanelMsg::NetClicked(net.name.clone())))
-        .style(crate::styles::hover_row(&ctx.tokens, is_selected))
-        .boxed()
+    ])
+    .selected(is_selected)
+    .on_press(msg(PcbPanelMsg::NetClicked(net.name.clone())))
 }
 
 /// A note in a list's place: why it is empty.
@@ -214,23 +228,34 @@ pub(super) fn note<'a>(ctx: &PanelContext, id: MessageId) -> Element<'a, PanelMs
 fn rows<'a>(ctx: &'a PanelContext, summary: &'a PcbNetsSummary) -> Column<Element<'a, PanelMsg>> {
     let i18n = &*ctx.i18n;
     let shown = ctx.pcb_panel.shown(summary, board_classes(ctx), i18n);
-    let mut list: Column<Element<'a, PanelMsg>> = Column::new().width(Length::Fill);
+    let list: Column<Element<'a, PanelMsg>> = Column::new().width(Length::Fill);
     if shown.is_empty() {
         let id = if summary.nets.is_empty() {
             ids::PANELS_PCB_NETS_EMPTY
         } else {
             ids::PANELS_PCB_NETS_NO_MATCH
         };
-        list = list.push(note(ctx, id));
+        return list.push(note(ctx, id));
     }
-    for net in shown {
-        list = list.push(net_row(ctx, net));
-        list = list.push(crate::kit::table_rule(
-            &ctx.tokens,
-            crate::kit::table::ROW_RULE_ID,
-        ));
-    }
-    list
+    let rows: Vec<TableRow<'a, PanelMsg>> = shown.into_iter().map(|net| net_row(ctx, net)).collect();
+    // The header is drawn above the scroller, so the table draws none.
+    let spec = TableSpec::default().row_height(ROW_H).show_header(false);
+    let empty = EmptyState {
+        title: t!(i18n, ids::PANELS_PCB_NETS_EMPTY).into(),
+        hint: None,
+        actions: Vec::new(),
+    };
+    list.push(crate::kit::table_with(
+        &ctx.tokens,
+        &spec,
+        &columns(),
+        rows,
+        empty,
+    ))
+    .push(crate::kit::table_rule(
+        &ctx.tokens,
+        crate::kit::table::ROW_RULE_ID,
+    ))
 }
 
 /// A mode's foot line: its counts.

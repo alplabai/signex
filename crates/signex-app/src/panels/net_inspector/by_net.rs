@@ -4,7 +4,7 @@
 
 use iced::alignment::Horizontal;
 use iced::widget::{Column, Row, Space, column, container, row, svg};
-use iced::{Alignment, Background, Color, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Length, Widget as _};
 use signex_i18n::{Localized, MessageId, UserText, ids, t};
 use signex_widgets::chips::{ChipMetrics, ChipTone, kind_chip};
 use signex_widgets::text;
@@ -132,10 +132,7 @@ fn expanded_wash<'a>(
     container(content)
         .id(iced::advanced::widget::Id::new(NET_WASH_ID))
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: expanded.then_some(Background::Color(fill)),
-            ..container::Style::default()
-        })
+        .style(kit::surface::fill(expanded.then_some(fill)))
         .boxed()
 }
 
@@ -194,38 +191,6 @@ fn name_cell<'a>(ctx: &'a PanelContext, net: &'a NetRow, hovered: bool) -> Eleme
     container(cell).width(Length::Fill).clip(true).boxed()
 }
 
-/// The "No class" chip: the kind chip's shape with no fill, a hairline in
-/// the strong line colour and the faintest ink.
-fn no_class_chip<'a>(
-    label: Localized,
-    metrics: ChipMetrics,
-    tokens: &signex_types::theme::ThemeTokens,
-) -> Element<'a, PanelMsg> {
-    let r = resolve(tokens);
-    let (edge, ink) = (r.line_strong, r.ink4);
-    let radius = ChipMetrics::pill_radius(metrics.kind_height);
-    container(
-        text(label)
-            .size(metrics.caption_size)
-            .color(ink)
-            .wrapping(iced::widget::text::Wrapping::None),
-    )
-    .height(metrics.kind_height)
-    .padding(iced::Padding::from([0.0, metrics.pad_h]))
-    .align_y(iced::alignment::Vertical::Center)
-    .style(move |_: &Theme| container::Style {
-        background: None,
-        border: iced::Border {
-            width: crate::styles::HAIRLINE,
-            color: edge,
-            radius: radius.into(),
-            ..iced::Border::default()
-        },
-        ..container::Style::default()
-    })
-    .boxed()
-}
-
 /// A net: chevron and name, its class as a pill, pin count. Clicking folds
 /// or unfolds it; the pointer over it shows its Highlight.
 fn net_row<'a>(ctx: &'a PanelContext, net: &'a NetRow, hovered: bool) -> Element<'a, PanelMsg> {
@@ -246,11 +211,7 @@ fn net_row<'a>(ctx: &'a PanelContext, net: &'a NetRow, hovered: bool) -> Element
             },
             metrics,
         ),
-        None => no_class_chip(
-            t!(i18n, ids::PANELS_NET_INSPECTOR_NO_CLASS),
-            metrics,
-            tokens,
-        ),
+        None => kit::outline_chip(tokens, t!(i18n, ids::PANELS_NET_INSPECTOR_NO_CLASS), metrics),
     };
     let line = row![
         name_cell(ctx, net, hovered),
@@ -382,13 +343,7 @@ fn kind_icon<'a>(ctx: &'a PanelContext, kind: NetMemberRowKind) -> Element<'a, P
         ),
     };
     let ink = kind_ink(kind, resolve(&ctx.tokens).ink3, ti(ctx.canvas_colors.power));
-    let glyph = svg(handle)
-        .width(TS.body)
-        .height(TS.body)
-        .style(move |_: &Theme, _| svg::Style {
-            color: ink,
-            ..Default::default()
-        });
+    let glyph = kit::svg_glyph(handle, TS.body, ink);
     crate::panels::graphite::hint_tooltip(
         container(glyph).boxed(),
         t!(ctx.i18n, word),
