@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use iced::widget::{Column, Row, Space, column, container, row};
-use iced::{Element, Length, Widget as _};
+use iced::{Element, Length, Padding, Widget as _};
 use pcb_geom::{ItemRef, PickKind};
 use signex_i18n::{UserText, ids, t};
 use signex_types::format::parse_pcb_layer;
@@ -17,6 +17,7 @@ use super::detail::{copper_of, layer_text, length_value, pair_rules};
 use super::model::{PcbDiffPairRow, PcbNetsSummary, PcbPanelMsg, PcbPourChip, PcbPourRow};
 use super::table::{foot, note, page};
 use super::{SP, TS, board_classes, msg, separator};
+use crate::kit::{RowFace, TableEmpty, TableRow, TableSpec};
 use crate::panels::pcb_primitive_properties::{PourMsg, PrimitiveTarget};
 use crate::panels::{PanelContext, PanelMsg, PcbPrimitiveMsg, board_net_classes};
 use crate::pcb_canvas::layer_style::layer_colour;
@@ -55,7 +56,7 @@ pub(super) fn classes_mode<'a>(
 
 /// One pair: its name and skew, each half's net and routed length, and the
 /// gap and width it keeps. A click selects it.
-fn pair_row<'a>(ctx: &'a PanelContext, pair: &'a PcbDiffPairRow) -> Element<'a, PanelMsg> {
+fn pair_row<'a>(ctx: &'a PanelContext, pair: &'a PcbDiffPairRow) -> TableRow<'a, PanelMsg> {
     let i18n = &*ctx.i18n;
     let is_selected = ctx.pcb_panel.pair.as_deref() == Some(pair.name.as_str());
     // The selected pair is on the `selected` fill: its text takes the inks.
@@ -101,12 +102,20 @@ fn pair_row<'a>(ctx: &'a PanelContext, pair: &'a PcbDiffPairRow) -> Element<'a, 
         caption(t!(i18n, ids::PANELS_PCB_PAIRS_RULES, "gap" => gap, "width" => width).into()),
     ]
     .spacing(SP.xs);
-    button(lines)
-        .width(Length::Fill)
-        .padding([SP.s, SP.s])
+    TableRow::full(lines.boxed())
+        .selected(is_selected)
         .on_press(msg(PcbPanelMsg::PairClicked(pair.name.clone())))
-        .style(crate::styles::hover_row(&ctx.tokens, is_selected))
-        .boxed()
+}
+
+/// The pair list's look: no header, rows as tall as their three lines with
+/// [`SP`]`.s` around them, a square hover, a rule under every row.
+fn pairs_spec() -> TableSpec {
+    TableSpec::default()
+        .show_header(false)
+        .content_height()
+        .face(RowFace::Overlay { radius: 0.0 })
+        .row_padding(Padding::new(SP.s))
+        .trailing_rule(true)
 }
 
 /// Differential Pairs: the pairs the router finds, over the selected one.
@@ -114,14 +123,19 @@ pub(super) fn pairs_mode<'a>(
     ctx: &'a PanelContext,
     summary: &'a PcbNetsSummary,
 ) -> Element<'a, PanelMsg> {
-    let mut list: Column<Element<'a, PanelMsg>> = Column::new().width(Length::Fill);
-    if summary.pairs.is_empty() {
-        list = list.push(note(ctx, ids::PANELS_PCB_PAIRS_EMPTY));
-    }
-    for pair in &summary.pairs {
-        list = list.push(pair_row(ctx, pair));
-        list = list.push(separator(ctx));
-    }
+    let rows = summary
+        .pairs
+        .iter()
+        .map(|pair| pair_row(ctx, pair))
+        .collect();
+    let table = crate::kit::table_with(
+        &ctx.tokens,
+        &pairs_spec(),
+        &[],
+        rows,
+        TableEmpty::Note(note(ctx, ids::PANELS_PCB_PAIRS_EMPTY)),
+    );
+    let list: Column<Element<'a, PanelMsg>> = Column::new().width(Length::Fill).push(table);
     let detail = ctx
         .pcb_panel
         .selected_pair(summary)
@@ -233,10 +247,7 @@ fn layer_swatch<'a>(ctx: &PanelContext, layer: &str) -> Element<'a, PanelMsg> {
     container(Space::new())
         .width(TS.caption)
         .height(TS.caption)
-        .style(move |_: &iced::Theme| container::Style {
-            background: fill.map(iced::Background::Color),
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::fill(fill))
         .boxed()
 }
 
@@ -341,7 +352,7 @@ fn pour_row<'a>(
         ),
     ]
     .spacing(SP.xs)
-    .padding([0.0, SP.s])
+    .padding(crate::kit::inset::horizontal(SP.s))
     .align_y(iced::Alignment::Center)
     .boxed()
 }

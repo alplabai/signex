@@ -63,8 +63,22 @@ pub const PROPERTY_LABEL_WIDTH: f32 = 92.0;
 pub const PROPERTY_LABEL_COLUMN: iced::Length = iced::Length::Fixed(PROPERTY_LABEL_WIDTH);
 /// Space above and below a Properties row.
 pub const PROPERTY_ROW_PAD_Y: f32 = 2.0;
+/// No space above or below a Properties row that a wrapper already pads.
+pub const PROPERTY_ROW_FLUSH: f32 = 0.0;
 /// The Properties control column's share beside the fixed label column.
 pub const PROPERTY_CONTROL_PORTION: u16 = 5;
+/// A read-only value box in a Properties row: padding above and below.
+pub const VALUE_BOX_PAD_Y: f32 = 3.0;
+/// A read-only value box (and its tooltip card): padding at the sides.
+pub const VALUE_BOX_PAD_X: f32 = 6.0;
+/// A status pill in a Properties row: padding above and below.
+pub const STATUS_PILL_PAD_Y: f32 = 2.0;
+/// A status pill in a Properties row: padding at the sides.
+pub const STATUS_PILL_PAD_X: f32 = 8.0;
+/// A read-only tag (a net name): padding above and below.
+pub const TAG_PAD_Y: f32 = 1.0;
+/// A read-only tag's corner radius.
+pub const TAG_RADIUS: f32 = 8.0;
 
 /// Clear space kept between pane content and the embedded scrollbar.
 pub const PANE_SCROLL_GUTTER: f32 = 2.0;
@@ -174,6 +188,13 @@ pub const MODAL_WINDOW_MARGIN: f32 = 24.0;
 
 /// `--row`: height of a list or table row.
 pub const LIST_ROW_HEIGHT: f32 = 24.0;
+/// Indent of a child row under its parent in a table, per level.
+pub const TABLE_CHILD_INDENT: f32 = 16.0;
+/// Padding above and below the text of a table row that wraps.
+pub const TABLE_WRAP_PAD_Y: f32 = 4.0;
+/// Room a table row's chevron takes beside the text it leads, beyond its
+/// glyph.
+pub const TABLE_CHEVRON_GAP: f32 = 4.0;
 /// `.tline` gap between toolbar controls.
 pub const LIST_TOOLBAR_GAP: f32 = 3.0;
 /// `.empty` padding, top and bottom.

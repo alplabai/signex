@@ -165,7 +165,7 @@ pub(super) fn push_power_port_sections<'a>(
             ids::PANELS_PLACED_PROPERTIES,
             &ctx.collapsed_sections,
             move || {
-                let mut c = Column::new().spacing(0).width(Length::Fill);
+                let mut c = Column::new().width(Length::Fill);
                 c = c.push(name_row(ctx, id, &name, look));
                 c = c.push(style_grid(ctx, id, &tiles_lib, rotation, st));
                 c = super::library_rows::push_library_rows(
@@ -208,7 +208,7 @@ pub(super) fn push_power_port_sections<'a>(
             ids::PROPERTIES_SECTION_NET,
             &ctx.collapsed_sections,
             move || {
-                let mut c = Column::new().spacing(0).width(Length::Fill);
+                let mut c = Column::new().width(Length::Fill);
                 c = c.push(form_input_row(
                     t!(i18n, ids::PROPERTIES_PHYSICAL_NAME),
                     &physical_name,
@@ -261,7 +261,9 @@ fn name_row<'a>(
             .spacing(SP.m)
             .align_y(iced::Alignment::Center),
     )
-    .padding(crate::kit::inset::vertical(2.0))
+    .padding(crate::kit::inset::vertical(
+        crate::kit::metrics::PROPERTY_ROW_PAD_Y,
+    ))
     .width(Length::Fill)
     .boxed()
 }
@@ -388,7 +390,9 @@ fn style_grid<'a>(
         .spacing(SP.m)
         .align_y(iced::Alignment::Start),
     )
-    .padding(crate::kit::inset::vertical(2.0))
+    .padding(crate::kit::inset::vertical(
+        crate::kit::metrics::PROPERTY_ROW_PAD_Y,
+    ))
     .width(Length::Fill)
     .boxed()
 }

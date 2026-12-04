@@ -15,8 +15,8 @@ mod model_tests;
 #[cfg(test)]
 mod view_tests;
 
-use iced::widget::{Column, Space, column, container, mouse_area, row};
-use iced::{Alignment, Background, Border, Element, Length, Padding, Theme, Widget as _};
+use iced::widget::{Column, column, container, mouse_area};
+use iced::{Element, Length, Padding, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_widgets::text;
 
@@ -31,7 +31,10 @@ use super::{PanelContext, PanelMsg};
 use crate::kit::metrics::{
     TABLE_FRAME_MARGIN_BOTTOM, TABLE_FRAME_MARGIN_LEFT, TABLE_FRAME_MARGIN_TOP,
 };
-use crate::styles::{Radii, Spacing, TypeScale, ti, tokens::resolve};
+use crate::kit::{
+    HeaderStyle, RowFace, TableCell, TableColumn, TableEmpty, TableHeader, TableRow, TableSpec,
+};
+use crate::styles::{Spacing, TypeScale, ti, tokens::resolve};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -120,55 +123,71 @@ fn cell_note<'a>(line: Localized, color: iced::Color) -> Element<'a, PanelMsg> {
 fn table<'a>(ctx: &'a PanelContext, view: &'a ObjectListView) -> Element<'a, PanelMsg> {
     let i18n = &*ctx.i18n;
     let muted = resolve(&ctx.tokens).ink3;
-    // The kit header: upper case on the chrome fill, over the row cells.
-    let head = |id: Option<MessageId>, w: Length| -> Element<'a, PanelMsg> {
-        match id {
-            Some(id) => crate::kit::table_header_flush(
-                &ctx.tokens,
-                t!(i18n, id),
-                w,
-                iced::alignment::Horizontal::Left,
-            ),
-            None => Space::new()
-                .width(w)
-                .height(crate::kit::metrics::TABLE_HEADER_HEIGHT)
-                .boxed(),
-        }
+    let columns = [
+        TableColumn::blank(Length::Fixed(KIND_W)),
+        TableColumn::new(
+            t!(i18n, ids::PANELS_OBJECT_LIST_COLUMN_NAME),
+            Length::FillPortion(2),
+        ),
+        TableColumn::new(
+            t!(i18n, ids::PANELS_OBJECT_LIST_COLUMN_VALUE),
+            Length::FillPortion(3),
+        ),
+        TableColumn::new(
+            t!(i18n, ids::PANELS_OBJECT_LIST_COLUMN_SHEET),
+            Length::Fixed(SHEET_W),
+        ),
+    ];
+    // The headings sit CELL_PAD_X in from both edges; the rows' cells start
+    // there too, past the accent edge, and end an edge's width sooner.
+    let heading = HeaderStyle {
+        padding: Padding::ZERO,
+        inset: Some(crate::kit::inset::horizontal(CELL_PAD_X)),
+        ..HeaderStyle::kit(&ctx.tokens)
     };
-    let heading = crate::kit::table_header_band(
+    let spec = TableSpec::default()
+        .row_height(ROW_H)
+        .header(TableHeader::Styled(heading))
+        .face(RowFace::Edge {
+            width: EDGE_W,
+            hover: false,
+            keep_room: true,
+        })
+        .row_padding(crate::kit::inset::horizontal(CELL_PAD_X - EDGE_W))
+        .cell_padding(Padding::ZERO)
+        .column_gap(SP.s)
+        .trailing_rule(true);
+    let mut rows: Vec<TableRow<'a, PanelMsg>> = view
+        .rows
+        .iter()
+        .take(view.row_limit)
+        .map(|r| object_row(ctx, view, r))
+        .collect();
+    let mut reading = view
+        .reading
+        .then(|| cell_note(t!(i18n, ids::PANELS_OBJECT_LIST_READING), muted));
+    // The reading note leads the rows, or the empty note when there are none.
+    let mut empty = Column::<Element<'a, PanelMsg>>::new().width(Length::Fill);
+    if rows.is_empty() {
+        if let Some(note) = reading.take() {
+            empty = empty.push(note);
+        }
+        empty = empty.push(cell_note(t!(i18n, ids::PANELS_OBJECT_LIST_EMPTY), muted));
+    } else if let Some(note) = reading.take() {
+        let first = rows.remove(0);
+        rows.insert(
+            0,
+            first.wrap_with(move |row| column![note, row].width(Length::Fill).boxed()),
+        );
+    }
+    let mut list: Column<Element<'a, PanelMsg>> = column![crate::kit::table_with(
         &ctx.tokens,
-        row![
-            head(None, Length::Fixed(KIND_W)),
-            head(
-                Some(ids::PANELS_OBJECT_LIST_COLUMN_NAME),
-                Length::FillPortion(2)
-            ),
-            head(
-                Some(ids::PANELS_OBJECT_LIST_COLUMN_VALUE),
-                Length::FillPortion(3)
-            ),
-            head(
-                Some(ids::PANELS_OBJECT_LIST_COLUMN_SHEET),
-                Length::Fixed(SHEET_W)
-            ),
-        ]
-        .spacing(SP.s)
-        .padding(crate::kit::inset::horizontal(CELL_PAD_X)),
-    );
-    let mut list: Column<Element<'a, PanelMsg>> = column![heading].width(Length::Fill);
-    if view.reading {
-        list = list.push(cell_note(t!(i18n, ids::PANELS_OBJECT_LIST_READING), muted));
-    }
-    if view.rows.is_empty() {
-        list = list.push(cell_note(t!(i18n, ids::PANELS_OBJECT_LIST_EMPTY), muted));
-    }
-    for r in view.rows.iter().take(view.row_limit) {
-        list = list.push(object_row(ctx, view, r));
-        list = list.push(crate::kit::table_rule(
-            &ctx.tokens,
-            crate::kit::table::ROW_RULE_ID,
-        ));
-    }
+        &spec,
+        &columns,
+        rows,
+        TableEmpty::Note(empty.boxed()),
+    )]
+    .width(Length::Fill);
     let more = view.rows.len().saturating_sub(view.row_limit);
     if more > 0 {
         let label = t!(i18n, ids::PANELS_OBJECT_LIST_MORE_ROWS, "count" => more);
@@ -209,7 +228,7 @@ fn object_row<'a>(
     ctx: &'a PanelContext,
     view: &ObjectListView,
     r: &'a ObjectRow,
-) -> Element<'a, PanelMsg> {
+) -> TableRow<'a, PanelMsg> {
     let i18n = &*ctx.i18n;
     let tokens = &ctx.tokens;
     let resolved = resolve(tokens);
@@ -230,14 +249,7 @@ fn object_row<'a>(
     )
     .width(Length::Fixed(KIND_W))
     .align_x(iced::alignment::Horizontal::Center)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(resolved.sunken)),
-        border: Border {
-            radius: Radii::GRAPHITE.small.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    });
+    .style(crate::kit::surface::sunken_tile(tokens));
     let name: signex_widgets::Label<'a> = match &r.name {
         RowName::Text(s) => UserText::new(s.as_str()).into(),
         RowName::Noun(noun) => t!(i18n, noun_id(*noun)).into(),
@@ -250,51 +262,17 @@ fn object_row<'a>(
     let value = value_label(i18n, &r.value, ctx.unit);
     let value = cut_cell(ctx, text(value.clone()).size(TS.body).color(ink), value);
     let sheet = sheet_cell(ctx, r.sheet.as_str(), muted);
-    let cells = row![
-        mark,
-        container(cell(view, r, ObjectColumn::Name, name))
-            .width(Length::FillPortion(2))
-            .clip(true),
-        container(cell(view, r, ObjectColumn::Value, value))
-            .width(Length::FillPortion(3))
-            .clip(true),
-        sheet,
-    ]
-    .spacing(SP.s)
-    .height(ROW_H)
-    .align_y(Alignment::Center);
-    let edge = if selected {
-        crate::styles::tokens::accent(tokens)
-    } else {
-        iced::Color::TRANSPARENT
-    };
-    let fill = selected.then_some(resolved.selected);
-    let line = row![
-        container(Space::new())
-            .width(Length::Fixed(EDGE_W))
-            .height(ROW_H)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(edge)),
-                ..container::Style::default()
-            }),
-        container(cells)
-            .width(Length::Fill)
-            .padding(crate::kit::inset::horizontal(CELL_PAD_X - EDGE_W)),
-    ]
-    .width(Length::Fill);
-    let body = container(line)
-        .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: fill.map(Background::Color),
-            ..container::Style::default()
-        });
-    // A container, not a button: a button would swallow the press the
-    // double click is read from.
-    mouse_area(body)
-        .on_press(msg(ObjectListMsg::RowClicked(r.target.clone())))
-        .on_double_click(msg(ObjectListMsg::RowDoubleClicked(r.target.clone())))
-        .interaction(iced::mouse::Interaction::Pointer)
-        .boxed()
+    let clipped =
+        |content: Element<'a, PanelMsg>| container(content).width(Length::Fill).clip(true);
+    TableRow::new(vec![
+        TableCell::Element(mark.boxed()),
+        TableCell::Element(clipped(cell(view, r, ObjectColumn::Name, name)).boxed()),
+        TableCell::Element(clipped(cell(view, r, ObjectColumn::Value, value)).boxed()),
+        TableCell::Element(sheet),
+    ])
+    .selected(selected)
+    .on_press(msg(ObjectListMsg::RowClicked(r.target.clone())))
+    .on_double_click(msg(ObjectListMsg::RowDoubleClicked(r.target.clone())))
 }
 
 /// The Sheet cell (#3039): one line cut with an ellipsis at the column's
@@ -357,7 +335,7 @@ fn cell<'a>(
             .on_input(|t| msg(ObjectListMsg::CellEdit(CellEditMsg::DraftChanged(t))))
             .on_submit(msg(ObjectListMsg::CellEdit(CellEditMsg::Committed)))
             .size(TS.body)
-            .padding([0.0, SP.xs])
+            .padding(crate::kit::inset::horizontal(SP.xs))
             .style(crate::panels::form_look::text_input_style)
             .width(Length::Fill)
             .boxed();
