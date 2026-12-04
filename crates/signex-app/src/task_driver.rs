@@ -107,6 +107,16 @@ impl TaskDriver {
         }
     }
 
+    /// How much work one call may do.
+    pub fn limits(&self) -> DriverLimits {
+        self.limits
+    }
+
+    /// Change how much work later calls may do.
+    pub fn set_limits(&mut self, limits: DriverLimits) {
+        self.limits = limits;
+    }
+
     /// Whether a task asked the app to exit. Once it has, nothing more runs.
     pub fn has_exited(&self) -> bool {
         self.effects.has_exited
