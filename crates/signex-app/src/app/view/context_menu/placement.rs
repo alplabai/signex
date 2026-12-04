@@ -51,11 +51,12 @@ pub(in crate::app::view) fn submenu_origin(
     (x, y)
 }
 
-/// The dim every open menu lays over the window behind it: right-click
-/// menus, Active Bar menus and menus inside dialogs alike (mockup rows 53
-/// and 61). The one place that look is decided.
+/// What every open menu lays over the window behind it: nothing. Only modal
+/// dialogs dim (#3479 D1); right-click menus, Active Bar menus and menus
+/// inside dialogs float over an undimmed window. The one place that look is
+/// decided.
 pub(crate) fn menu_scrim() -> iced::Color {
-    crate::styles::tokens::scrim(crate::styles::tokens::BACKDROP_ALPHA)
+    iced::Color::TRANSPARENT
 }
 
 /// A layer filling its space in [`menu_scrim`], for a click-outside layer

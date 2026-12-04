@@ -25,7 +25,7 @@ const NEW_TOOL_ROWS: &[(&str, &str)] = &[
 
 /// The rows #2416 added.
 const NEW_SHEET_ROWS: &[&str] = &[
-    "Edit/Find Similar Objects...",
+    "Edit/Find Similar Objects…",
     "View/Selection Filter",
     "Design/Net Classes",
 ];
@@ -177,8 +177,8 @@ fn no_connect_row_shows_its_key_and_arms_the_tool() {
 #[test]
 fn find_similar_objects_opens_its_dialog_from_the_selection() {
     let mut app = one_symbol_selected();
-    assert!(row_is_live(&app, "Edit/Find Similar Objects..."));
-    let _ = click(&mut app, "Edit/Find Similar Objects...");
+    assert!(row_is_live(&app, "Edit/Find Similar Objects…"));
+    let _ = click(&mut app, "Edit/Find Similar Objects…");
     assert!(app.ui_state.find_similar.is_some(), "the dialog opened");
 }
 

@@ -5,15 +5,13 @@
 use iced::widget::{Column, Row, container, svg};
 use iced::{Alignment, Element, Length, Padding, Shadow, Theme, Widget};
 use signex_i18n::{I18n, Localized, ids, t};
-use signex_types::theme::{ThemeId, ThemeTokens};
+use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text, tooltip};
 
 use crate::app::document::UndoTarget;
 use crate::app::{ErcMsg, Message, Signex};
-use crate::styles::{
-    ChromeMetrics, DialogButtonKind, card, dialog_button, dialog_footer_height,
-    dialog_footer_split, dialog_icon_button, floating_shadow, hover_row, outline_button, ti,
-};
+use crate::kit::{FooterAction, FooterKind};
+use crate::styles::{card, floating_shadow, hover_row, outline_button, ti};
 
 const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
 const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
@@ -37,7 +35,7 @@ fn icon_button<'a>(
     } else {
         crate::styles::tokens::resolve(theme_tokens).ink4
     };
-    let side = ChromeMetrics::DEFAULT.button;
+    let side = crate::kit::metrics::BUTTON_HEIGHT;
     let glyph = svg(handle)
         .width(side * ICON_IN_BUTTON)
         .height(side * ICON_IN_BUTTON)
@@ -58,22 +56,6 @@ fn icon_button<'a>(
         .padding([SP.xs, SP.m])
         .style(card(theme_tokens));
     tooltip(btn, tip, tooltip::Position::Top).gap(SP.xs).boxed()
-}
-
-/// The primary "▶ Run ERC" (mockup row 84): the play glyph, tinted with the
-/// label colour, before the label.
-fn run_erc_button<'a>(
-    i18n: &I18n,
-    theme_tokens: &ThemeTokens,
-    theme: ThemeId,
-) -> Element<'a, Message> {
-    dialog_icon_button(
-        crate::icons::icon_log_play(theme),
-        t!(i18n, ids::DIALOG_ERC_RUN),
-        DialogButtonKind::Primary,
-        Some(erc(ErcMsg::Run)),
-        theme_tokens,
-    )
 }
 
 impl Signex {
@@ -109,7 +91,7 @@ impl Signex {
             .align_y(Alignment::Center);
         button(container(face).center_y(Length::Fill))
             .padding([0.0, SP.l])
-            .height(ChromeMetrics::DEFAULT.button)
+            .height(crate::kit::metrics::BUTTON_HEIGHT)
             .on_press_maybe(enabled.then(|| erc(ErcMsg::ProfileMenuToggled)))
             .style(outline_button(theme_tokens))
             .boxed()
@@ -146,17 +128,32 @@ impl Signex {
                 theme_tokens,
             ));
         }
-        dialog_footer_split(
-            extras,
+        // Mockup row 84: Close, then the primary "▶ Run ERC" with its glyph.
+        crate::kit::dialog_footer_with(
+            theme_tokens,
             vec![
-                dialog_button(
-                    t!(i18n, ids::DIALOG_BUTTON_CLOSE),
-                    DialogButtonKind::Cancel,
-                    Some(erc(ErcMsg::CloseDialog)),
-                    theme_tokens,
-                ),
-                run_erc_button(i18n, theme_tokens, self.ui_state.effective_theme_id()),
+                FooterAction {
+                    kind: FooterKind::Cancel,
+                    label: t!(i18n, ids::DIALOG_BUTTON_CLOSE).into(),
+                    on_press: Some(erc(ErcMsg::CloseDialog)),
+                    icon: None,
+                },
+                FooterAction {
+                    kind: FooterKind::Primary,
+                    label: t!(i18n, ids::DIALOG_ERC_RUN).into(),
+                    on_press: Some(erc(ErcMsg::Run)),
+                    icon: Some(crate::icons::icon_log_play(
+                        self.ui_state.effective_theme_id(),
+                    )),
+                },
             ],
+            Some(
+                Row::with_children(extras)
+                    .spacing(crate::kit::metrics::DIALOG_FOOTER_GAP)
+                    .align_y(Alignment::Center)
+                    .boxed(),
+            ),
+            None,
         )
     }
 
@@ -196,8 +193,8 @@ impl Signex {
                     shadow,
                     ..base(theme)
                 });
-        // The footer pads its buttons by SP.l; the card sits on that inset,
-        // its bottom edge on the footer's top edge.
+        // The kit footer pads its buttons by SP.m under a hairline; the card
+        // sits SP.xs above the Profile button's top edge.
         Some(
             container(menu)
                 .width(Length::Fill)
@@ -206,7 +203,10 @@ impl Signex {
                 .align_bottom(Length::Fill)
                 .padding(Padding {
                     left: SP.l,
-                    bottom: dialog_footer_height() - SP.l + SP.xs,
+                    bottom: crate::kit::dialog_footer::footer_height()
+                        - crate::kit::metrics::DIVIDER_THICKNESS
+                        - SP.m
+                        + SP.xs,
                     ..Padding::ZERO
                 })
                 .boxed(),
@@ -217,34 +217,31 @@ impl Signex {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::layout_probe::root_size;
+    use crate::layout_probe::{lay_out_texts, root_size};
+    use signex_types::theme::{ThemeId, theme_tokens};
 
-    /// Mockup row 84: Run ERC leads with the play glyph, so it is wider than
-    /// the same primary button without one, at the same height.
+    /// Mockup row 84: Close, then Run ERC last at the right with the play
+    /// glyph before its label, on the kit footer's height, in both themes.
     #[test]
-    fn run_erc_leads_with_the_play_glyph() {
-        let (app, _boot) = Signex::new();
-        let tokens = app.document_view.panel_ctx.tokens;
-        let i18n = I18n::en_us();
-        let window = iced::Size::new(600.0, 100.0);
-        let with_glyph = root_size(
-            run_erc_button(&i18n, &tokens, ThemeId::GraphiteDark),
-            window,
-        );
-        let plain = root_size(
-            dialog_button(
-                t!(i18n, ids::DIALOG_ERC_RUN),
-                DialogButtonKind::Primary,
-                Some(erc(ErcMsg::Run)),
-                &tokens,
-            ),
-            window,
-        );
-        assert!(
-            with_glyph.width > plain.width,
-            "{with_glyph:?} vs {plain:?}"
-        );
-        assert_eq!(with_glyph.height, plain.height);
+    fn run_erc_ends_the_kit_footer_with_its_play_glyph() {
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let (mut app, _boot) = Signex::new();
+            app.document_view.panel_ctx.tokens = theme_tokens(id);
+            let tokens = app.document_view.panel_ctx.tokens;
+            let window = iced::Size::new(1000.0, 200.0);
+            let size = root_size(app.view_erc_footer(false, &tokens), window);
+            assert!(
+                (size.height - crate::kit::dialog_footer::footer_height()).abs() < 0.5,
+                "{id:?}: {size:?}"
+            );
+            let texts = lay_out_texts(app.view_erc_footer(false, &tokens), window);
+            let x = |s: &str| texts.iter().find(|t| t.text == s).unwrap().bounds.x;
+            assert!(x("Close") < x("Run ERC"), "{id:?}");
+            // The glyph takes room before the label: the label is further
+            // right of the primary's left edge than the plain padding.
+            let close = texts.iter().find(|t| t.text == "Close").unwrap().bounds;
+            assert!(x("Run ERC") > close.x + close.width, "{id:?}");
+        }
     }
 
     /// Mockup row 84 draws a project that stores its rules: Undo and Redo

@@ -6,15 +6,15 @@
 
 mod foot;
 mod rows;
+#[cfg(test)]
+mod tests;
 
-use std::sync::OnceLock;
-
-use iced::widget::{Column, Row, column, container, row, scrollable, svg};
+use iced::widget::{Column, Row, column, container, scrollable, svg};
 use iced::{Alignment, Background, Color, Element, Length, Theme, Widget as _};
 use signex_i18n::{UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::chips::{ChipMetrics, chip};
-use signex_widgets::{SegmentedStyle, segmented, text, text_input};
+use signex_widgets::{SegmentedStyle, segmented, text};
 
 use super::{PanelContext, PanelMsg, empty_state_card};
 use crate::app::unions::{UnionScope, UnionsMsg};
@@ -31,12 +31,6 @@ fn um(msg: UnionsMsg) -> PanelMsg {
 pub(crate) fn segmented_style(tokens: &ThemeTokens) -> SegmentedStyle {
     let r = resolve(tokens);
     r.segmented(TS.body).resting_ink(ti(tokens.text_secondary))
-}
-
-const SEARCH: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14"><circle cx="6" cy="6" r="4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M9 9l3.5 3.5" stroke="currentColor" stroke-width="1.3"/></svg>"#;
-
-fn handle(cell: &'static OnceLock<svg::Handle>, bytes: &'static [u8]) -> svg::Handle {
-    cell.get_or_init(|| svg::Handle::from_memory(bytes)).clone()
 }
 
 /// A tinted 14 px icon.
@@ -97,19 +91,16 @@ pub(super) fn rule<'a>(tokens: &ThemeTokens) -> Element<'a, PanelMsg> {
 /// Filter field, the scope switch, the tag chips. Create Union is in the
 /// dock title bar (`title_actions`).
 fn head(ctx: &PanelContext) -> Element<'_, PanelMsg> {
-    static SEARCH_ICON: OnceLock<svg::Handle> = OnceLock::new();
     let v = &ctx.unions;
     let tokens = &ctx.tokens;
     let r = resolve(tokens);
-    let filter = row![
-        icon(handle(&SEARCH_ICON, SEARCH), r.ink3),
-        text_input(t!(ctx.i18n, ids::UNIONS_PANEL_FILTER), &v.filter)
-            .on_input(|s| um(UnionsMsg::FilterEdited(s)))
-            .size(TS.body)
-            .width(Length::Fill),
-    ]
-    .spacing(SP.s)
-    .align_y(Alignment::Center);
+    let filter = crate::kit::search_field(
+        tokens,
+        t!(ctx.i18n, ids::UNIONS_PANEL_FILTER),
+        &v.filter,
+        |s| um(UnionsMsg::FilterEdited(s)),
+        None,
+    );
     let scope = segmented(
         [
             (

@@ -98,19 +98,19 @@ fn the_project_root_menu_has_the_m20_rows_in_order() {
         layout(&rows),
         [
             "Add New to Project",
-            "Add Existing to Project...",
+            "Add Existing to Project…",
             SEP,
             "Validate Project",
             "Update PCB Document",
             SEP,
             "Save",
-            "Rename...",
+            "Rename…",
             "Explore",
             SEP,
-            "Project Options...",
+            "Project Options…",
             "Variant Manager",
             "Design Checklist",
-            "Enable Version Control...",
+            "Enable Version Control…",
             SEP,
             "Close Project Documents",
             "Close Project",
@@ -143,11 +143,7 @@ fn the_project_root_offers_version_control_only_without_git() {
         true,
     );
     let rows = rows_at(&app, &[0]);
-    assert!(
-        !layout(&rows)
-            .iter()
-            .any(|l| l == "Enable Version Control...")
-    );
+    assert!(!layout(&rows).iter().any(|l| l == "Enable Version Control…"));
 }
 
 /// The Planned launcher reads muted and says why, yet opens its flyout on
@@ -292,10 +288,10 @@ fn the_planned_flyout_lists_the_planned_rows_greyed_with_the_pill() {
     assert_eq!(
         layout(&rows),
         [
-            "Make Project Available Online...",
-            "Project Packager...",
-            "Project Releaser...",
-            "Share...",
+            "Make Project Available Online…",
+            "Project Packager…",
+            "Project Releaser…",
+            "Share…",
         ]
     );
     for row in &rows {
@@ -320,13 +316,13 @@ fn the_document_leaf_menu_ends_with_a_live_danger_remove_row() {
         [
             "Open",
             "Explore",
-            "Rename...",
+            "Rename…",
             SEP,
-            "Print...",
-            "Show Differences...",
+            "Print…",
+            "Show Differences…",
             "Show History",
             SEP,
-            "Remove from Project...",
+            "Remove from Project…",
         ]
     );
     let open = item(&rows, "Open");
@@ -337,7 +333,7 @@ fn the_document_leaf_menu_ends_with_a_live_danger_remove_row() {
             ProjectTreeAction::OpenNode(k)
         ))) if *k == key
     ));
-    let remove = item(&rows, "Remove from Project...");
+    let remove = item(&rows, "Remove from Project…");
     assert!(remove.danger && !remove.strong && !remove.disabled);
     assert!(matches!(
         &remove.on_press,
@@ -345,7 +341,7 @@ fn the_document_leaf_menu_ends_with_a_live_danger_remove_row() {
             ProjectTreeAction::OpenRemoveDialog(k)
         ))) if *k == key
     ));
-    let diff = item(&rows, "Show Differences...");
+    let diff = item(&rows, "Show Differences…");
     assert!(diff.disabled && diff.on_press.is_none());
     assert_eq!(badge_of(diff), Some("planned"));
     // Only one strong row and one danger row.
@@ -441,7 +437,7 @@ fn the_library_menu_has_one_add_new_launcher() {
             "Expand",
             "Refresh",
             SEP,
-            "Remove from Project...",
+            "Remove from Project…",
         ]
     );
     let add_new = item(&rows, "Add New");
@@ -455,7 +451,7 @@ fn the_library_menu_has_one_add_new_launcher() {
             _,
         ))
     ));
-    assert!(item(&rows, "Remove from Project...").danger);
+    assert!(item(&rows, "Remove from Project…").danger);
 }
 
 /// The library's Add New flyout runs the same menu messages the three flat
@@ -498,10 +494,10 @@ fn the_add_new_to_project_flyout_is_grouped_documents_libraries_planned() {
     let mut expected = vec![
         "Schematic",
         // Mockup row 216 (#3150).
-        "Schematic from template...",
+        "Schematic from template…",
         "PCB",
         // #3475: the New PCB dialog beside Add PCB.
-        "PCB with different setup...",
+        "PCB with different setup…",
         SEP,
         "Component Library",
         "Symbol Library",

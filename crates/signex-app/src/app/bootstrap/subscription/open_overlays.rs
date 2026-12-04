@@ -207,6 +207,16 @@ impl Signex {
             // Painted only while its window shows a project's sheet or board.
             variant_popover_open: self.variant_popover_shown(),
             title_bar_popover: self.extensions.open_title_bar_dismissal(),
+            kit_modals: self.kit_modal_keys(),
         }
+    }
+
+    /// The keys of every open modal built on `kit::modal`, the frontmost
+    /// last. A migrated modal appends the keys of its own spec here
+    /// (`ModalSpec::keys`) while it is open, so the Esc ladder and the Enter
+    /// claim read the same spec the modal is drawn from. Nothing is built on
+    /// the kit yet.
+    pub(crate) fn kit_modal_keys(&self) -> Vec<crate::kit::modal::ModalKeys<crate::app::Message>> {
+        Vec::new()
     }
 }

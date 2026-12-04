@@ -730,6 +730,11 @@ pub(crate) fn needs(command: &AppCommandId) -> Option<Needs> {
         // Mockup row 175 (Caner, 2026-11-24): on a flat board H and
         // Ctrl+Shift+C are greyed, as they need the 3D view.
         "cycle_board_3d_lighting" | "copy_board_3d_screenshot" => Needs::Board3dView,
+        // D18: the viewpoints the 3D bar does not show; they turn the 3D view.
+        "view_board_3d_bottom"
+        | "view_board_3d_left"
+        | "view_board_3d_right"
+        | "view_board_3d_angled" => Needs::Board3dView,
         "open_library_browser" => Needs::Library,
         "number_schematic_sheets" => Needs::ProjectSheet,
         "compile_project" => Needs::ProjectSheet,

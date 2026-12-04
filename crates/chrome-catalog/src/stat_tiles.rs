@@ -52,7 +52,7 @@ fn filters() -> Vec<StatTile<'static, Message>> {
     ]
 }
 
-/// A clean check run: zero counts keep the neutral ink.
+/// A clean check run: zero counts keep their tone.
 fn clean() -> Vec<StatTile<'static, Message>> {
     vec![
         StatTile::count(0, sample("errors")).tone(Tone::Err),
@@ -110,7 +110,7 @@ mod tests {
         assert!(
             clean()
                 .iter()
-                .all(|t| t.effective_tone() == Tone::Neutral && t.tone != Tone::Neutral)
+                .all(|t| t.effective_tone() == t.tone && t.tone != Tone::Neutral)
         );
     }
 }

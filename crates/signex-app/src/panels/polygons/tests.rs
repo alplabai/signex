@@ -58,7 +58,7 @@ fn apply(ui: &mut PolygonsUi, msg: PolygonMsg) {
 fn the_filters_keep_the_layer_net_and_state_together() {
     let facts = facts();
     let mut ui = PolygonsUi::default();
-    assert_eq!(zones(&ui.tab_rows(&facts)), [1, 2, 3, 4]);
+    assert_eq!(zones(&ui.tab_rows(&facts, I18n::en_us_ref())), [1, 2, 3, 4]);
     apply(
         &mut ui,
         PolygonMsg::NetFilterPicked {
@@ -66,7 +66,7 @@ fn the_filters_keep_the_layer_net_and_state_together() {
             net: Some("GND".into()),
         },
     );
-    assert_eq!(zones(&ui.tab_rows(&facts)), [2, 3]);
+    assert_eq!(zones(&ui.tab_rows(&facts, I18n::en_us_ref())), [2, 3]);
     apply(
         &mut ui,
         PolygonMsg::LayerFilterPicked {
@@ -74,7 +74,7 @@ fn the_filters_keep_the_layer_net_and_state_together() {
             layer: Some("Bottom Layer".into()),
         },
     );
-    assert_eq!(zones(&ui.tab_rows(&facts)), [3]);
+    assert_eq!(zones(&ui.tab_rows(&facts, I18n::en_us_ref())), [3]);
     apply(
         &mut ui,
         PolygonMsg::StateFilterPicked {
@@ -82,7 +82,39 @@ fn the_filters_keep_the_layer_net_and_state_together() {
             state: Some(PourState::Poured),
         },
     );
-    assert!(ui.tab_rows(&facts).is_empty());
+    assert!(ui.tab_rows(&facts, I18n::en_us_ref()).is_empty());
+}
+
+/// Mockup row 178: the name filter keeps the pours whose name or net holds
+/// its text, ignoring case, together with the other filters.
+#[test]
+fn the_name_filter_matches_a_name_or_a_net_ignoring_case() {
+    let facts = facts();
+    let mut ui = PolygonsUi::default();
+    apply(
+        &mut ui,
+        PolygonMsg::NameFilterTyped {
+            board: board(),
+            text: "gnd".into(),
+        },
+    );
+    assert_eq!(zones(&ui.tab_rows(&facts, I18n::en_us_ref())), [2, 3]);
+    apply(
+        &mut ui,
+        PolygonMsg::LayerFilterPicked {
+            board: board(),
+            layer: Some("Bottom Layer".into()),
+        },
+    );
+    assert_eq!(zones(&ui.tab_rows(&facts, I18n::en_us_ref())), [3]);
+    apply(
+        &mut ui,
+        PolygonMsg::NameFilterTyped {
+            board: board(),
+            text: String::new(),
+        },
+    );
+    assert_eq!(zones(&ui.tab_rows(&facts, I18n::en_us_ref())), [3, 4]);
 }
 
 #[test]
@@ -96,7 +128,7 @@ fn the_shelved_page_lists_only_shelved_pours() {
             tab: PolygonSubTab::Shelved,
         },
     );
-    assert_eq!(zones(&ui.tab_rows(&facts)), [3]);
+    assert_eq!(zones(&ui.tab_rows(&facts, I18n::en_us_ref())), [3]);
 }
 
 #[test]

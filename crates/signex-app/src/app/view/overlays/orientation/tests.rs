@@ -78,10 +78,10 @@ fn the_caption_names_the_turn_and_the_bottom_view() {
     assert_eq!(caption(359.96, false), None);
 }
 
-/// The accent dot shows exactly while the view is turned or flipped; a
-/// sheet is always home and has no Flip caption.
+/// The view is away exactly while it is turned or flipped; a sheet is
+/// always home and has no Flip caption. The Home pill itself shows no dot.
 #[test]
-fn the_home_dot_shows_while_the_view_is_away_from_home() {
+fn the_view_is_away_while_turned_or_flipped() {
     let i18n = i18n();
     let board = |degrees: f32, flipped: bool| ViewOrientation::Board {
         rotation: ViewRotation::from_degrees(degrees).with_mirror(flipped),

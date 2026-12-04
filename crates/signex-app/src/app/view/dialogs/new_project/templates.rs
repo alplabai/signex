@@ -19,7 +19,8 @@ use super::{PREVIEW_W, SP, TS};
 use crate::app::design_reuse::template_read::TemplateFacts;
 use crate::app::design_reuse::{TemplateFor, TemplateGroupKind, TemplatePicker, TemplatePickerMsg};
 use crate::app::new_project::{NewProjectMsg, StartFrom};
-use crate::styles::{DialogButtonKind, dialog_icon_button, ti, tokens};
+use crate::kit::{FooterAction, FooterKind};
+use crate::styles::{ti, tokens};
 
 /// Cards to a row, as the mockup draws them.
 const PER_ROW: usize = 3;
@@ -73,22 +74,23 @@ pub(super) fn start_from<'a>(
     .boxed()
 }
 
-/// The ghost "Save current as template…" button at the left of a template
-/// footer, the save glyph before its label; greyed when there is nothing to
-/// save (`enabled` false). The glyph takes the label's colour, so the theme
-/// the handle is read for does not show.
-pub(super) fn save_current_button<'a>(
+/// The "Save current as template…" footer action at the left of a template
+/// footer (the kit footer's left group), the save glyph before its label;
+/// greyed when there is nothing to save (`enabled` false). The glyph takes
+/// the label's colour, so the theme the handle is read for does not show.
+pub(super) fn save_current_action<'a, M>(
     enabled: bool,
     i18n: &I18n,
-    tokens: &ThemeTokens,
-) -> Element<'a, TemplatePickerMsg> {
-    dialog_icon_button(
-        crate::icons::icon_menu_save(signex_types::theme::ThemeId::GraphiteLight),
-        t!(i18n, ids::SETUP_TEMPLATE_SAVE_CURRENT),
-        DialogButtonKind::Ghost,
-        enabled.then_some(TemplatePickerMsg::SaveCurrentRequested),
-        tokens,
-    )
+    to_msg: impl FnOnce(TemplatePickerMsg) -> M,
+) -> FooterAction<'a, M> {
+    FooterAction {
+        kind: FooterKind::Secondary,
+        label: t!(i18n, ids::SETUP_TEMPLATE_SAVE_CURRENT).into(),
+        on_press: enabled.then(|| to_msg(TemplatePickerMsg::SaveCurrentRequested)),
+        icon: Some(crate::icons::icon_menu_save(
+            signex_types::theme::ThemeId::GraphiteLight,
+        )),
+    }
 }
 
 /// The blank card's name and caption for `target`.
@@ -459,7 +461,7 @@ pub(super) fn preview<'a>(
     .width(Length::Fill);
     let fill = tokens::resolve(tokens).sunken;
     let line = ti(tokens.border);
-    container(super::pane_scroll(parts, tokens))
+    container(super::pane_scroll(tokens, parts.boxed()))
         .padding([SP.xl + SP.s, SP.xl])
         .width(Length::Fixed(PREVIEW_W))
         .height(Length::Fill)

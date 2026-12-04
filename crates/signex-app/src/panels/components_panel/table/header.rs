@@ -76,7 +76,8 @@ pub(super) fn view<'a>(
     let (columns, total) = layout(table);
     let ink = ti(tokens.text);
     let r = resolve(tokens);
-    let (muted, line, chrome) = (r.ink3, ti(tokens.border), ti(tokens.toolbar_bg));
+    // The header sits on the panel colour, not the chrome fill (mockup `.th`).
+    let (muted, line, chrome) = (r.ink3, ti(tokens.border), ti(tokens.panel_bg));
     // A drag's drop target takes the `selected` fill, as the body rows do
     // (#3245: a drop target keeps the `selected` fill).
     let selected = r.selected;
@@ -161,13 +162,15 @@ pub(super) fn view<'a>(
                 .boxed(),
         );
     }
-    let strip =
-        scrollable(container(cells).width(Length::Fixed(total_width(total, table, previews))))
-            .id(HEADER_SCROLL)
-            .direction(scrollable::Direction::Horizontal(
-                scrollable::Scrollbar::hidden(),
-            ))
-            .width(Length::Fill);
+    // The body ends in the bar clearance (`kit::pane_scroll_both`); the
+    // header ends in the same, so both reach the same horizontal offset.
+    let width = total_width(total, table, previews) + crate::kit::pane_scroll::bar_clearance();
+    let strip = scrollable(container(cells).width(Length::Fixed(width)))
+        .id(HEADER_SCROLL)
+        .direction(scrollable::Direction::Horizontal(
+            scrollable::Scrollbar::hidden(),
+        ))
+        .width(Length::Fill);
     container(strip)
         .width(Length::Fill)
         .style(move |_: &Theme| container::Style {

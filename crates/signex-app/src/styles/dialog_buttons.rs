@@ -16,9 +16,6 @@ use super::tokens::{self, Overlay};
 /// Border width of every dialog button, whether the border shows or not.
 pub(super) const BORDER_WIDTH: f32 = 1.0;
 
-/// Fill alpha of the danger tint at rest, hover and pressed.
-const DANGER_TINT: [f32; 3] = [0.08, 0.14, 0.24];
-
 /// Black laid over a solid fill (primary, solid danger) on hover and pressed.
 const SOLID_STEP: [f32; 2] = [0.08, 0.16];
 
@@ -63,14 +60,12 @@ fn look(kind: DialogButtonKind, tokens: &ThemeTokens) -> Look {
                 text: tokens::on_accent(tokens),
             }
         }
-        DialogButtonKind::Danger => {
-            let danger = tokens::danger(tokens);
-            Look {
-                fills: DANGER_TINT.map(|a| Color { a, ..danger }),
-                border: danger,
-                text: danger,
-            }
-        }
+        // Drawn by `kit::button::danger`: ink text, an error edge.
+        DialogButtonKind::Danger => Look {
+            fills: overlays(),
+            border: tokens::danger(tokens),
+            text: ti(tokens.text),
+        },
         DialogButtonKind::DangerSolid => {
             let danger = tokens::danger(tokens);
             // White on the light theme's deep red, the dark ink on the dark
@@ -109,8 +104,22 @@ pub(super) fn dialog_label_color(kind: DialogButtonKind, tokens: &ThemeTokens) -
     look(kind, tokens).text
 }
 
-/// The style of an enabled dialog button of `kind`.
-pub(super) fn dialog_button_style(
+/// A button style closure.
+pub(super) type ButtonStyle = Box<dyn Fn(&Theme, button::Status) -> button::Style + 'static>;
+
+/// The style of an enabled dialog button of `kind`. Primary, Secondary,
+/// Cancel and Danger are the kit's `.btn` looks; the rest are drawn here.
+pub(super) fn dialog_button_style(kind: DialogButtonKind, tokens: &ThemeTokens) -> ButtonStyle {
+    use crate::kit::button as kit;
+    match kind.resolved() {
+        DialogButtonKind::Primary => Box::new(kit::primary(tokens)),
+        DialogButtonKind::Secondary | DialogButtonKind::Cancel => Box::new(kit::secondary(tokens)),
+        DialogButtonKind::Danger => Box::new(kit::danger(tokens)),
+        other => Box::new(drawn_style(other, tokens)),
+    }
+}
+
+fn drawn_style(
     kind: DialogButtonKind,
     tokens: &ThemeTokens,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
@@ -213,7 +222,13 @@ mod tests {
                     button::Status::Pressed,
                 ] {
                     let border = style(kind, id, status).border;
-                    assert_eq!(border.width, BORDER_WIDTH, "{id:?} {kind:?} {status:?}");
+                    // The kit's primary is a solid fill with no drawn edge.
+                    let want = if kind == DialogButtonKind::Primary {
+                        0.0
+                    } else {
+                        BORDER_WIDTH
+                    };
+                    assert_eq!(border.width, want, "{id:?} {kind:?} {status:?}");
                     assert_eq!(
                         border.radius,
                         iced::border::Radius::from(Radii::GRAPHITE.button),
@@ -243,10 +258,9 @@ mod tests {
         }
     }
 
-    /// Cancel is a Secondary: a subtle fill and the standard border. Danger
-    /// is a subtle red fill with a red border and red label. Primary is the
-    /// theme's primary fill (mockup row 16), the accent fill on a theme that
-    /// sets none.
+    /// Cancel is a Secondary: the field fill and the standard border. Danger
+    /// at rest is the field fill, ink label and a faint red edge. Primary is
+    /// the theme's primary fill (mockup row 16).
     #[test]
     fn the_roles_differ_only_in_fill_and_colour() {
         for &id in ThemeId::BUILTINS {
@@ -255,22 +269,36 @@ mod tests {
 
             let cancel = rest(DialogButtonKind::Cancel);
             assert_eq!(cancel, rest(DialogButtonKind::Secondary), "{id:?}");
-            assert!(fill(&cancel).is_some(), "{id:?}: Cancel has a fill");
+            let r = tokens::resolve(&tokens);
+            assert_eq!(
+                fill(&cancel),
+                Some(r.field),
+                "{id:?}: Cancel is field-filled"
+            );
             assert_eq!(cancel.border.color, ti(tokens.border), "{id:?}");
 
             let danger = rest(DialogButtonKind::Danger);
             let red = tokens::danger(&tokens);
-            assert_eq!(danger.border.color, red, "{id:?}");
-            assert_eq!(danger.text_color, red, "{id:?}");
-            let tint = fill(&danger).expect("a danger tint");
-            assert_eq!((tint.r, tint.g, tint.b), (red.r, red.g, red.b), "{id:?}");
-            assert!(tint.a > 0.0 && tint.a < 0.5, "{id:?}: a subtle tint");
+            assert_eq!(fill(&danger), Some(r.field), "{id:?}: no red fill at rest");
+            assert_eq!(danger.text_color, ti(tokens.text), "{id:?}");
+            assert_eq!(
+                (
+                    danger.border.color.r,
+                    danger.border.color.g,
+                    danger.border.color.b
+                ),
+                (red.r, red.g, red.b),
+                "{id:?}"
+            );
+            assert!(danger.border.color.a < 0.5, "{id:?}: a faint edge");
+            let hot = style(DialogButtonKind::Danger, id, button::Status::Hovered);
+            assert_eq!(hot.border.color, red, "{id:?}");
 
             let primary = rest(DialogButtonKind::Primary);
-            let r = tokens::resolve(&tokens);
             assert_eq!(fill(&primary), Some(r.primary), "{id:?}");
-            assert_eq!(primary.border.color, r.primary, "{id:?}");
             assert_eq!(primary.text_color, r.primary_ink, "{id:?}");
+            // The kit's primary is a solid fill with no drawn edge.
+            assert_eq!(primary.border.width, 0.0, "{id:?}");
         }
     }
 

@@ -8,7 +8,7 @@ use signex_widgets::active_bar_dropdown::DropdownEntry;
 use crate::active_bar::{ActiveBarAction, ActiveBarMsg};
 use crate::icons as ic;
 
-use super::dd_item;
+use super::{bound_alias, dd_item};
 
 /// One row inside a uniform per-menu entry table — theme- and
 /// context-free, unlike `DropdownEntry`/`DropdownItem`, so the table
@@ -125,7 +125,7 @@ pub(super) const SELECT: &[EntrySpec] = &[
     ),
     EntrySpec::item(
         ic::icon_dd_move_xy,
-        "Move Selection by X, Y...",
+        "Move Selection by X, Y…",
         ActiveBarAction::MoveSelectionXY,
     ),
     EntrySpec::item(
@@ -369,7 +369,7 @@ pub(super) const SHEET_SYMBOL: &[EntrySpec] = &[
     ),
     EntrySpec::item(
         ic::icon_dd_reuse_block,
-        "Reuse Block...",
+        "Reuse Block…",
         ActiveBarAction::PlaceReuseBlock,
     ),
 ];
@@ -468,7 +468,7 @@ pub(super) const SHAPES: &[EntrySpec] = &[
     EntrySpec::Separator,
     EntrySpec::item(
         ic::icon_dd_graphic,
-        "Graphic...",
+        "Graphic…",
         ActiveBarAction::PlaceGraphic,
     ),
 ];
@@ -560,16 +560,22 @@ impl PowerRow {
     }
 }
 
-/// `row` with the active profile's key for its action's command, if any.
+/// `row` with the active profile's key for its action's command, if any:
+/// the action's own command first, else the command a profile binds for it.
 fn with_key_hint(
     row: DropdownEntry<ActiveBarMsg>,
     action: Option<&ActiveBarAction>,
     hint: &dyn Fn(&str) -> String,
 ) -> DropdownEntry<ActiveBarMsg> {
-    let key = action
+    let own = action
         .and_then(crate::app::command::active_bar::id_for_action)
         .map(hint)
         .unwrap_or_default();
+    let key = if own.is_empty() {
+        action.and_then(bound_alias).map(hint).unwrap_or_default()
+    } else {
+        own
+    };
     match row {
         DropdownEntry::Item(item) if !key.is_empty() => DropdownEntry::Item(item.shortcut(key)),
         other => other,

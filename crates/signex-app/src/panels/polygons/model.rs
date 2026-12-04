@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use signex_i18n::{MessageId, ids};
+use signex_i18n::{I18n, MessageId, ids};
 use uuid::Uuid;
 
 use crate::panels::pcb_primitive_properties::parse_number;
@@ -206,6 +206,11 @@ pub enum PolygonMsg {
         board: PathBuf,
         state: Option<PourState>,
     },
+    /// The name filter's text changed: pours whose name or net holds it stay.
+    NameFilterTyped {
+        board: PathBuf,
+        text: String,
+    },
     /// The panel's All / Needs attention chips.
     AttentionPicked {
         board: PathBuf,
@@ -294,6 +299,7 @@ impl PolygonMsg {
             | M::LayerFilterPicked { board, .. }
             | M::NetFilterPicked { board, .. }
             | M::StateFilterPicked { board, .. }
+            | M::NameFilterTyped { board, .. }
             | M::AttentionPicked { board, .. }
             | M::RowClicked { board, .. }
             | M::RowTicked { board, .. }
@@ -323,6 +329,8 @@ pub struct PolygonsUi {
     pub layer: Option<String>,
     pub net: Option<String>,
     pub state: Option<PourState>,
+    /// The name filter's text; empty keeps every pour.
+    pub name: String,
     /// The panel's Needs attention chip is on.
     pub attention: bool,
     /// The ticked rows.
@@ -381,6 +389,7 @@ impl PolygonsUi {
             M::LayerFilterPicked { layer, .. } => self.layer.clone_from(layer),
             M::NetFilterPicked { net, .. } => self.net.clone_from(net),
             M::StateFilterPicked { state, .. } => self.state = *state,
+            M::NameFilterTyped { text, .. } => self.name.clone_from(text),
             M::AttentionPicked { on, .. } => self.attention = *on,
             M::RowClicked { zone, .. } => {
                 self.selected = BTreeSet::from([*zone]);
@@ -448,14 +457,14 @@ impl PolygonsUi {
     }
 
     /// The rows the tab shows: its page and its filters keep them.
-    pub fn tab_rows<'f>(&self, facts: &'f PolygonFacts) -> Vec<&'f PourRow> {
+    pub fn tab_rows<'f>(&self, facts: &'f PolygonFacts, i18n: &I18n) -> Vec<&'f PourRow> {
         let ours = self.is_for(&facts.board);
         let shelved_page = ours && self.sub_tab == PolygonSubTab::Shelved;
         facts
             .rows
             .iter()
             .filter(|row| !shelved_page || row.state == PourState::Shelved)
-            .filter(|row| !ours || self.keeps(row))
+            .filter(|row| !ours || self.keeps(row, i18n))
             .collect()
     }
 
@@ -470,10 +479,23 @@ impl PolygonsUi {
             .collect()
     }
 
-    fn keeps(&self, row: &PourRow) -> bool {
+    fn keeps(&self, row: &PourRow, i18n: &I18n) -> bool {
         self.layer.as_ref().is_none_or(|layer| *layer == row.layer)
             && self.net.as_ref().is_none_or(|net| *net == row.net)
             && self.state.is_none_or(|state| state == row.state)
+            && self.names(row, i18n)
+    }
+
+    /// Whether the row's name or net holds the name filter's text, case
+    /// folded by the UI language; an empty filter keeps every row.
+    fn names(&self, row: &PourRow, i18n: &I18n) -> bool {
+        let wanted = self.name.trim();
+        if wanted.is_empty() {
+            return true;
+        }
+        let wanted = i18n.fold_for_search(wanted);
+        i18n.fold_for_search(&row.name).contains(&wanted)
+            || i18n.fold_for_search(&row.net).contains(&wanted)
     }
 
     /// The draft of a cell, if one is typed.

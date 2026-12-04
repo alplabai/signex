@@ -57,16 +57,16 @@ fn the_menu_lists_every_row_of_the_tab_menu() {
         [
             "Hide L2 (Bottom)",
             "Highlight L2 (Bottom)",
-            "Layer color...",
+            "Layer color…",
             "Reset layer color",
             "Reset all layer colors",
             "Show only this layer",
             "Show all layers",
             "Hide layers",
             "Show layers",
-            "Layer stack...",
-            "Drill symbols...",
-            "Layer drawing order...",
+            "Layer stack…",
+            "Drill symbols…",
+            "Layer drawing order…",
             "Flip board view",
         ]
     );
@@ -92,14 +92,14 @@ fn the_menu_lists_every_row_of_the_tab_menu() {
     assert_eq!(sent("Flip board view"), Some(PcbViewMsg::BoardFlipToggled));
     // #2401: Layer stack... runs `board_layer_stack` from the menu.
     assert!(matches!(
-        row("Layer stack...").1,
+        row("Layer stack…").1,
         Some(Message::Pcb(PcbMsg::LayerTabMenu(
             LayerTabMenuMsg::LayerStackPicked
         )))
     ));
     // 2026-11-18: Layer colour... opens the picker of the tab's layer.
     assert!(matches!(
-        row("Layer color...").1,
+        row("Layer color…").1,
         Some(Message::Pcb(PcbMsg::LayerTabMenu(
             LayerTabMenuMsg::ColourEditRequested(Some(l))
         ))) if l == layer
@@ -107,8 +107,8 @@ fn the_menu_lists_every_row_of_the_tab_menu() {
     // The editors that are not built are greyed, never a silent row; the
     // resets are greyed while the board has no colour to reset.
     for label in [
-        "Drill symbols...",
-        "Layer drawing order...",
+        "Drill symbols…",
+        "Layer drawing order…",
         "Reset layer color",
         "Reset all layer colors",
     ] {
@@ -181,7 +181,7 @@ fn a_read_only_board_greys_the_colour_rows() {
         &state(layer, &view, &prefs, colours),
     ));
     for label in [
-        "Layer color...",
+        "Layer color…",
         "Reset layer color",
         "Reset all layer colors",
     ] {
@@ -203,7 +203,7 @@ fn a_keepout_or_mechanical_layer_greys_layer_colour() {
         &I18n::en_us(),
         &state(keepout, &view, &prefs, TabColours::default()),
     ));
-    let colour = rows.iter().find(|(l, _, _)| l == "Layer color...");
+    let colour = rows.iter().find(|(l, _, _)| l == "Layer color…");
     assert!(colour.is_some_and(|(_, message, _)| message.is_none()));
 }
 
@@ -223,7 +223,7 @@ fn the_layer_stack_row_follows_its_command() {
         )
     };
     let rows = rows(layer_tab_menu_entries(&I18n::en_us(), &state));
-    let stack = rows.iter().find(|(l, _, _)| l == "Layer stack...");
+    let stack = rows.iter().find(|(l, _, _)| l == "Layer stack…");
     assert!(stack.is_some_and(|(_, message, _)| message.is_none()));
 }
 

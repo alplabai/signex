@@ -63,8 +63,10 @@ impl ViewOrientation {
         }
     }
 
-    /// Whether the Home button carries its accent dot: the view is turned or
-    /// flipped, exactly when the tile has a caption.
+    /// Whether the view is turned or flipped, exactly when the tile has a
+    /// caption row. Only the tests read it since the Home pill lost its away
+    /// dot (D15); removable in kit3a1's dead-code pass.
+    #[cfg(test)]
     pub fn away_from_home(self, i18n: &signex_i18n::I18n) -> bool {
         self.caption(i18n).is_some()
     }
@@ -183,7 +185,6 @@ impl Signex {
         let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = &self.ui_state.i18n;
         let caption = orientation.caption(i18n);
-        let away = orientation.away_from_home(i18n);
         let on_board = matches!(orientation, ViewOrientation::Board { .. });
         let hint = if on_board {
             menu_ids::HOME_VIEW_HINT_BOARD
@@ -198,7 +199,6 @@ impl Signex {
             crate::icons::icon_chrome_home(self.ui_state.theme_id),
             Message::Ui(UiMsg::HomeViewRequested),
             t!(i18n, hint).into(),
-            away,
         );
         let mut layers: Stack<Element<'_, Message>> = Stack::new()
             .width(Length::Fill)

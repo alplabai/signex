@@ -328,10 +328,12 @@ impl FileKind {
                 _ => Self::Other,
             }
         };
-        let icon = if kind == Self::Folder {
-            TreeIcon::Folder
-        } else {
-            icon
+        // A schematic is the flat sheet glyph, as the Projects tree draws it
+        // (mockup `i-sheet`), not the hierarchy glyph.
+        let icon = match kind {
+            Self::Folder => TreeIcon::Folder,
+            Self::Schematic => TreeIcon::Sheet,
+            _ => icon,
         };
         (kind, icon)
     }

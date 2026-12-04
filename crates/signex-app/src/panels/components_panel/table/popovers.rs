@@ -670,6 +670,7 @@ fn bound<'a>(
         is_refused: false,
     };
     let menu = UnitMenu {
+        title: Some(crate::library::range_filter::parameter_caption(i18n, key)),
         selected: Some(unit.clone()),
         offers_no_unit: false,
         is_open: is_menu_open,

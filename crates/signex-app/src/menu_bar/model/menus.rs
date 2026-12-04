@@ -290,6 +290,13 @@ fn view_built_in(ctx: &MenuContext) -> Vec<MenuEntry> {
         cmd_item_gated(ctx, cmd("flip_board_view", "")),
         // The board in 3D, or flat again (#2390); greyed without a PCB.
         cmd_item_gated(ctx, cmd("view_board_3d", "")),
+        // The 3D view's viewpoints the bar does not show, and its lighting
+        // (D18, Caner 2026-12-03); greyed until the 3D view is shown.
+        cmd_item_gated(ctx, cmd("view_board_3d_angled", "")),
+        cmd_item_gated(ctx, cmd("view_board_3d_bottom", "")),
+        cmd_item_gated(ctx, cmd("view_board_3d_left", "")),
+        cmd_item_gated(ctx, cmd("view_board_3d_right", "")),
+        cmd_item_gated(ctx, cmd("cycle_board_3d_lighting", "")),
         SEP,
         // Panels work without an active document (they show an empty
         // state), so these are always available.

@@ -211,11 +211,14 @@ fn cell<'a>(
         .style(
             move |theme: &iced::Theme, status: iced::widget::button::Status| {
                 let hovered = matches!(status, iced::widget::button::Status::Hovered);
-                let mut style = segment_cell(theme, on, hovered);
+                let style = segment_cell(theme, on, hovered);
+                // Mockup row 103: the whole cell fades to the disabled
+                // opacity, its label keeps its ink.
                 if greyed {
-                    style.text_color = form_look::FormLook::of(theme).ink4;
+                    crate::styles::dimmed_button(style)
+                } else {
+                    style
                 }
-                style
             },
         )
         .boxed();

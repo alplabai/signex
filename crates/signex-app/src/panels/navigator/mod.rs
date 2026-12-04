@@ -20,6 +20,9 @@
 mod rows;
 mod view;
 
+#[cfg(test)]
+mod filter_tests;
+
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -63,6 +66,8 @@ pub struct NavigatorModel {
     pub numbers: SheetNumbers,
     /// The Filter sheets text; empty lists every row.
     pub filter: String,
+    /// The SHEETS section is folded: only its header shows.
+    pub sheets_collapsed: bool,
 }
 
 /// Page numbers by `(normalised sheet key, placement)`: one entry per
@@ -75,6 +80,8 @@ pub enum NavigatorMsg {
     FilterChanged(String),
     /// The no-match card's Clear filter was pressed.
     FilterCleared,
+    /// The SHEETS section header was pressed: it folds or unfolds.
+    SheetsToggled,
     /// The no-project card's Open Project… was pressed.
     OpenProjectPressed,
 }

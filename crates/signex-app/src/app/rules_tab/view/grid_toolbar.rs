@@ -285,7 +285,7 @@ fn bar_button<'a>(
     let tokens = frame.tokens;
     let face = button(content).padding([SP.xs, SP.m]).on_press_maybe(msg);
     if is_on {
-        face.style(crate::styles::accent_button(tokens)).boxed()
+        face.style(crate::kit::button::selected(tokens)).boxed()
     } else {
         face.style(crate::styles::outline_button(tokens)).boxed()
     }

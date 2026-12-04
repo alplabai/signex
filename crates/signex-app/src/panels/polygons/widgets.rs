@@ -1,5 +1,5 @@
 //! Small pieces both views of the Polygon Manager draw: the state chip, a
-//! ghost button with its hint, a value cell and a dash.
+//! small button with its hint, a value cell and a dash.
 
 use iced::widget::container;
 use iced::widget::text::Wrapping;
@@ -7,11 +7,11 @@ use iced::widget::tooltip::Position;
 use iced::{Element, Widget as _};
 use signex_i18n::{I18n, MessageId, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
-use signex_widgets::{button, text};
+use signex_widgets::text;
 
 use super::{PourRow, PourState, SP, TS};
 use crate::panels::graphite::hint_tooltip;
-use crate::panels::{PanelContext, PanelMsg, form_look};
+use crate::panels::{PanelContext, PanelMsg};
 use crate::styles::{PillTone, pill, ti, tokens::resolve};
 
 /// The tone a state's chip takes.
@@ -39,23 +39,35 @@ pub(super) fn state_chip<'a>(
     .boxed()
 }
 
-/// A ghost button with a hint under it; inert without a message.
+/// A small bordered button (`.btn.sm`) with a hint under it; inert without
+/// a message.
 pub(super) fn action<'a>(
     ctx: &'a PanelContext,
     label: MessageId,
     on_press: Option<PanelMsg>,
     tip: MessageId,
 ) -> Element<'a, PanelMsg> {
-    let face = button(text(t!(ctx.i18n, label)).size(TS.dense))
-        .padding([SP.xs, SP.s])
-        .style(form_look::ghost_button)
-        .on_press_maybe(on_press);
-    hint_tooltip(
-        face.boxed(),
-        t!(ctx.i18n, tip),
-        &ctx.tokens,
-        Position::Bottom,
-    )
+    let face = crate::kit::button::small_labelled(
+        t!(ctx.i18n, label).into(),
+        crate::kit::button::small(&ctx.tokens),
+        on_press,
+    );
+    hint_tooltip(face, t!(ctx.i18n, tip), &ctx.tokens, Position::Bottom)
+}
+
+/// [`action`] in the primary look: the toolbar's one main action.
+pub(super) fn primary_action<'a>(
+    ctx: &'a PanelContext,
+    label: MessageId,
+    on_press: Option<PanelMsg>,
+    tip: MessageId,
+) -> Element<'a, PanelMsg> {
+    let face = crate::kit::button::small_labelled(
+        t!(ctx.i18n, label).into(),
+        crate::kit::button::primary(&ctx.tokens),
+        on_press,
+    );
+    hint_tooltip(face, t!(ctx.i18n, tip), &ctx.tokens, Position::Bottom)
 }
 
 /// A value read from the board, not typed, in `ink` (see [`row_ink`]).

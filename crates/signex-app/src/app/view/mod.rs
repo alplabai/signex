@@ -635,6 +635,7 @@ impl Signex {
                             .pcb_layer_set_menu
                             .as_ref()
                             .is_some_and(|m| self.overlay_belongs_to(m.window, window_id)),
+                        theme: self.ui_state.effective_theme_id(),
                     },
                     &self.ui_state.i18n,
                     &self.document_view.panel_ctx.tokens,

@@ -324,7 +324,6 @@ fn footprint_cell<'a>(
             }
             style
         })
-        .font(mono)
         .placeholder_label(UserText::new(part.current.clone()))
         .on_select(move |c: Choice| {
             af(AssignFootprintsMsg::FootprintPicked {

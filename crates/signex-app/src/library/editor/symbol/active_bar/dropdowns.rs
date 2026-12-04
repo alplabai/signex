@@ -435,7 +435,7 @@ fn shapes_entries(
             "Elliptical Arc",
             SymbolToolMsg::PlaceEllipticalArc,
             SymbolTool::PlaceEllipticalArc,
-            ic::icon_dd_arc(tid),
+            ic::icon_dd_elliptical_arc(tid),
         ),
         shape(
             "Bezier",
@@ -631,7 +631,8 @@ mod tests {
                     assert!(item.icon.is_some(), "{} has a glyph", item.label);
                 }
             }
-            assert_eq!(icon_of("Elliptical Arc"), ic::icon_dd_arc(tid));
+            assert_eq!(icon_of("Elliptical Arc"), ic::icon_dd_elliptical_arc(tid));
+            assert_ne!(icon_of("Elliptical Arc"), icon_of("Arc"));
             assert_eq!(icon_of("Round Rectangle"), ic::icon_dd_round_rect(tid));
             assert_eq!(icon_of("Pie Chart"), ic::icon_dd_pie(tid));
             assert_ne!(icon_of("Pie Chart"), icon_of("Ellipse / Circle"));

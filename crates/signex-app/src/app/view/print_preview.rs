@@ -5,6 +5,7 @@
 //! `Signex` view impl, split across sibling files.
 
 use super::*;
+use crate::kit::{FooterAction, FooterKind};
 use crate::styles::{DialogButtonKind, dialog_body, dialog_button, dialog_footer_split};
 use iced::widget::Widget;
 use signex_i18n::{I18n, Localized, ids, t};
@@ -37,7 +38,7 @@ impl Signex {
         let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = self.ui_state.i18n.as_ref();
         let detached = self.modal_detached(crate::app::state::ModalId::ErrorNotice);
-        let choices = notice_choice_buttons(i18n, notice, tokens);
+        let choices = notice_choice_buttons(i18n, notice);
         let is_choice = !choices.is_empty();
         let footer = self.error_notice_footer(choices);
 
@@ -87,35 +88,41 @@ impl Signex {
         Some(card.boxed())
     }
 
-    /// The error card's footer: Cancel, then `choices` on a choice card;
-    /// Copy and OK on a plain one.
-    fn error_notice_footer<'a>(&self, choices: Vec<Element<'a, Message>>) -> Element<'a, Message> {
+    /// The error card's footer through the kit's D5 order: Cancel and the
+    /// `choices` on a choice card (data-losing choices left, Save As at the
+    /// right); Copy and OK on a plain one.
+    fn error_notice_footer<'a>(
+        &self,
+        mut choices: Vec<FooterAction<'a, Message>>,
+    ) -> Element<'a, Message> {
         let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = self.ui_state.i18n.as_ref();
         let dismiss = || Some(Message::Overlay(OverlayMsg::DismissErrorNotice));
-        if !choices.is_empty() {
-            let cancel = dialog_button(
-                t!(i18n, ids::DIALOG_BUTTON_CANCEL),
-                DialogButtonKind::Cancel,
+        let action = |kind, label: Localized, on_press| FooterAction {
+            kind,
+            label: label.into(),
+            on_press,
+            icon: None,
+        };
+        if choices.is_empty() {
+            choices.push(action(
+                FooterKind::Secondary,
+                t!(i18n, ids::DIALOG_BUTTON_COPY),
+                Some(Message::Overlay(OverlayMsg::ErrorNoticeCopyPressed)),
+            ));
+            choices.push(action(
+                FooterKind::Primary,
+                t!(i18n, ids::DIALOG_BUTTON_OK),
                 dismiss(),
-                tokens,
-            );
-            return dialog_footer_split(vec![cancel], choices);
+            ));
+        } else {
+            choices.push(action(
+                FooterKind::Cancel,
+                t!(i18n, ids::DIALOG_BUTTON_CANCEL),
+                dismiss(),
+            ));
         }
-        let copy = crate::styles::dialog_icon_button(
-            crate::icons::icon_chrome_copy(self.ui_state.effective_theme_id()),
-            t!(i18n, ids::DIALOG_BUTTON_COPY),
-            DialogButtonKind::Secondary,
-            Some(Message::Overlay(OverlayMsg::ErrorNoticeCopyPressed)),
-            tokens,
-        );
-        let ok = dialog_button(
-            t!(i18n, ids::DIALOG_BUTTON_OK),
-            DialogButtonKind::Primary,
-            dismiss(),
-            tokens,
-        );
-        dialog_footer_split(vec![copy], vec![ok])
+        crate::kit::dialog_footer(tokens, choices, None)
     }
 
     /// `card` centred in a dialog's own OS window, on the panel surface.
@@ -472,31 +479,34 @@ fn notice_choice_effects<'a>(
 fn notice_choice_buttons<'a>(
     i18n: &I18n,
     notice: &crate::app::state::ErrorNotice,
-    tokens: &signex_types::theme::ThemeTokens,
-) -> Vec<Element<'a, Message>> {
+) -> Vec<FooterAction<'a, Message>> {
     use crate::app::state::NoticeAction;
     use crate::persist::DiskDrift;
+    let act = |kind, label: Localized, message| FooterAction {
+        kind,
+        label: label.into(),
+        on_press: Some(message),
+        icon: None,
+    };
     let drift = match &notice.action {
         Some(NoticeAction::DiskChanged { drift, .. }) => drift,
         Some(NoticeAction::SaveProjectAs { project }) => {
             let requested = crate::app::SaveProjectAsMsg::Requested {
                 project: Some(*project),
             };
-            return vec![dialog_button(
+            return vec![act(
+                FooterKind::Primary,
                 t!(i18n, signex_i18n::command_ids::CMD_MENU_SAVE_PROJECT_AS),
-                DialogButtonKind::Primary,
-                Some(Message::from(requested)),
-                tokens,
+                Message::from(requested),
             )];
         }
         Some(NoticeAction::RemoveLibraryFromSignex { path }) => {
             let confirmed =
                 crate::start_screen::StartScreenMsg::LibraryRemoveConfirmed(path.clone());
-            return vec![dialog_button(
+            return vec![act(
+                FooterKind::Danger,
                 t!(i18n, ids::START_LIBRARY_REMOVE),
-                DialogButtonKind::Danger,
-                Some(crate::start_screen::message(confirmed)),
-                tokens,
+                crate::start_screen::message(confirmed),
             )];
         }
         Some(NoticeAction::TrustLibraryServer {
@@ -509,37 +519,35 @@ fn notice_choice_buttons<'a>(
                 path: path.clone(),
                 intent: *intent,
             };
-            return vec![dialog_button(
+            return vec![act(
+                FooterKind::Primary,
                 t!(i18n, ids::NOTICE_TRUST_SERVER_CONFIRM),
-                DialogButtonKind::Primary,
-                Some(Message::Library(confirmed)),
-                tokens,
+                Message::Library(confirmed),
             )];
         }
         None => return Vec::new(),
     };
-    let choice =
-        |label: Localized, kind: DialogButtonKind, message: OverlayMsg| -> Element<'a, Message> {
-            dialog_button(label, kind, Some(Message::Overlay(message)), tokens)
-        };
+    let choice = |label: Localized, kind: FooterKind, message: OverlayMsg| {
+        act(kind, label, Message::Overlay(message))
+    };
     match drift {
         DiskDrift::Changed => {
             let mut buttons = vec![
                 choice(
                     t!(i18n, ids::DIALOG_DISK_CONFLICT_RELOAD),
-                    DialogButtonKind::Danger,
+                    FooterKind::Danger,
                     OverlayMsg::DiskConflictReloadChosen,
                 ),
                 choice(
                     t!(i18n, ids::DIALOG_OVERWRITE),
-                    DialogButtonKind::Danger,
+                    FooterKind::Danger,
                     OverlayMsg::DiskConflictOverwriteChosen,
                 ),
             ];
             if notice.offers_save_as() {
                 buttons.push(choice(
                     t!(i18n, ids::DIALOG_DISK_CONFLICT_SAVE_AS),
-                    DialogButtonKind::Primary,
+                    FooterKind::Primary,
                     OverlayMsg::DiskConflictSaveAsChosen,
                 ));
             }
@@ -547,7 +555,7 @@ fn notice_choice_buttons<'a>(
         }
         DiskDrift::Missing => vec![choice(
             t!(i18n, ids::DIALOG_DISK_CONFLICT_RECREATE),
-            DialogButtonKind::Primary,
+            FooterKind::Primary,
             OverlayMsg::DiskConflictOverwriteChosen,
         )],
         // Writing would have to re-create the folder, which a save refuses.

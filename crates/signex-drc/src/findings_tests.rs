@@ -401,6 +401,7 @@ fn the_rule_set_says_the_clearance_the_run_used() {
         track_min_width: 0.0,
         via_min_diameter: 0.0,
         via_min_drill: 0.0,
+        pour_clearance: None,
     });
     let rules = DrcRules::for_board(&b, &[]).unwrap();
     let mut given = Map::new();

@@ -63,6 +63,28 @@ fn click_ch2(held: keyboard::Modifiers) -> Vec<CompiledDesignMsg> {
         .collect()
 }
 
+/// Mockup row 154: the find field is the kit search field (icon, white
+/// field), in Light and Dark.
+#[test]
+fn the_find_field_is_the_kit_search_field() {
+    use crate::kit::metrics::{FIELD_GAP, FIELD_PAD_X, SEARCH_ICON};
+    use crate::layout_probe::lay_out_inputs;
+    use signex_types::theme::{ThemeId, theme_tokens};
+
+    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let mut ctx = context();
+        ctx.tokens = theme_tokens(theme);
+        ctx.theme_id = theme;
+        let inputs = lay_out_inputs(super::view(&ctx), WINDOW);
+        let lead = FIELD_PAD_X + SEARCH_ICON + FIELD_GAP;
+        assert!(
+            inputs[0].bounds.x >= lead - 0.5,
+            "{theme:?} {:?}",
+            inputs[0]
+        );
+    }
+}
+
 #[test]
 fn a_click_on_a_row_opens_it() {
     let sent = click_ch2(keyboard::Modifiers::empty());

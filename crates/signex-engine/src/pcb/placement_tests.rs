@@ -67,6 +67,7 @@ fn the_grid_is_the_setup_step_or_the_default() {
         track_min_width: 0.0,
         via_min_diameter: 0.0,
         via_min_drill: 0.0,
+        pour_clearance: None,
     });
     assert_eq!(grid_step_mm(&b), 0.5);
     b.setup.as_mut().unwrap().grid_size = f64::NAN;

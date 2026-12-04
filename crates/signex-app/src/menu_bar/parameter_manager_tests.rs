@@ -25,7 +25,7 @@ fn design_menu_opens_the_parameter_manager() {
         .entries
         .iter()
         .find_map(|e| match e {
-            MenuEntry::Item(i) if i.label == "Parameter Manager..." => Some(i),
+            MenuEntry::Item(i) if i.label == "Parameter Manager…" => Some(i),
             _ => None,
         })
         .expect("Design > Parameter Manager... row");

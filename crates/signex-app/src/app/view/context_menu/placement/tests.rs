@@ -195,10 +195,10 @@ fn a_canvas_right_click_opens_the_menu_at_the_cursor() {
     assert!(first.x > at.0 && first.x < at.0 + 60.0, "{first:?}");
 }
 
-/// Graphite menu rows are 28 px apart, and the card is fitted between 200
-/// and 320 px.
+/// Graphite menu rows are 26 px apart (mockup `.mi`), and the card is fitted
+/// between 200 and 320 px.
 #[test]
-fn the_canvas_menu_has_28_px_rows_and_a_fitted_width() {
+fn the_canvas_menu_has_26_px_rows_and_a_fitted_width() {
     let (mut app, main) = graphite_app();
     open_canvas_menu(&mut app, (100.0, 100.0));
     let width = crate::layout_probe::root_size(
@@ -220,7 +220,7 @@ fn the_canvas_menu_has_28_px_rows_and_a_fitted_width() {
         b.y + b.height / 2.0
     };
     let pitch = y("smart_paste") - y("paste");
-    assert!((pitch - 28.0).abs() < 0.6, "rows {pitch} px apart");
+    assert!((pitch - 26.0).abs() < 0.6, "rows {pitch} px apart");
 }
 
 /// The click lands on the row that is drawn there: a press in the gap
@@ -388,9 +388,9 @@ fn menu_layers(app: &Signex, which: usize, main: iced::window::Id) -> Vec<Elemen
 
 /// Mockup rows 53, 61 and 42: the schematic canvas menu, a panel row menu,
 /// the schematic and board Active Bar menus and the Properties part ⋯
-/// menu all dim the window behind them, in one scrim.
+/// menu all float over an undimmed window (#3479 D1), alike.
 #[test]
-fn every_menu_dims_the_window_behind_it_alike() {
+fn every_menu_leaves_the_window_undimmed() {
     let window = iced::Size::new(1400.0, 900.0);
     let dims: Vec<[u8; 3]> = (0..APP_MENUS)
         .map(|which| {
@@ -402,13 +402,13 @@ fn every_menu_dims_the_window_behind_it_alike() {
         .collect();
     for (which, rgb) in dims.iter().enumerate() {
         assert!(
-            rgb.iter().all(|&c| c < 200),
-            "menu {which} leaves the window undimmed: {rgb:?}"
+            rgb.iter().all(|&c| c >= 250),
+            "menu {which} dims the window: {rgb:?}"
         );
     }
     assert!(
         dims.windows(2).all(|pair| pair[0] == pair[1]),
-        "the menus dim the window differently: {dims:?}"
+        "the menus leave the window undimmed differently: {dims:?}"
     );
 }
 
@@ -609,11 +609,11 @@ fn in_canvas_menu<'a>(
         .boxed()
 }
 
-/// Mockup rows 53 and 61: the footprint and symbol editors' Active Bar
-/// dropdowns and the sketch constraint menu dim the canvas under them in
-/// the scrim every other menu draws.
+/// D1 (Caner, 2026-12-02): only modal dialogs dim. The footprint and symbol
+/// editors' Active Bar dropdowns and the sketch constraint menu leave the
+/// canvas under them undimmed, as every other menu does.
 #[test]
-fn every_in_canvas_menu_dims_the_canvas_under_it_alike() {
+fn every_in_canvas_menu_leaves_the_canvas_under_it_undimmed() {
     let canvas = iced::Size::new(1400.0, 900.0);
     let (app, main) = app_with_menu(0, canvas);
     let shared = corner_over_white(menu_layers(&app, 0, main), canvas);
@@ -624,11 +624,15 @@ fn every_in_canvas_menu_dims_the_canvas_under_it_alike() {
             vec![in_canvas_menu(&editors, &tokens, which, canvas)],
             canvas,
         );
-        assert!(
-            rgb.iter().all(|&c| c < 200),
-            "in-canvas menu {which} leaves the canvas undimmed: {rgb:?}"
+        assert_eq!(
+            rgb,
+            [255, 255, 255],
+            "in-canvas menu {which} dims the canvas"
         );
-        assert_eq!(rgb, shared, "in-canvas menu {which} dims differently");
+        assert_eq!(
+            rgb, shared,
+            "in-canvas menu {which} differs from the others"
+        );
     }
 }
 

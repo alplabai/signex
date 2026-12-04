@@ -159,13 +159,18 @@ pub fn panel_view(ctx: &PanelContext) -> Element<'_, PanelMsg> {
         .boxed()
 }
 
+/// The no-groups hint: a dashed card, as the mockup's `.hint`.
 fn empty<'a>(ctx: &PanelContext) -> Element<'a, PanelMsg> {
-    empty_state_card(
-        &ctx.tokens,
-        t!(ctx.i18n, ids::PANELS_LENGTH_MATCHING_EMPTY_TITLE),
-        t!(ctx.i18n, ids::PANELS_LENGTH_MATCHING_EMPTY_BODY),
-        None,
-    )
+    let lines = column![
+        text(t!(ctx.i18n, ids::PANELS_LENGTH_MATCHING_EMPTY_TITLE))
+            .size(TS.label)
+            .color(ti(ctx.tokens.text)),
+        text(t!(ctx.i18n, ids::PANELS_LENGTH_MATCHING_EMPTY_BODY))
+            .size(TS.dense)
+            .color(resolve(&ctx.tokens).ink3),
+    ]
+    .spacing(SP.xs);
+    crate::kit::card::dashed(&ctx.tokens, lines.boxed())
 }
 
 /// The All | Out of band control, Show as panel and the live status.
@@ -407,9 +412,9 @@ fn new_group_row<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
             LengthField::NewTolerance,
             String::new()
         ),
-        action(
-            ctx,
-            ids::LENGTH_MATCHING_ADD_GROUP,
+        crate::kit::button::small_labelled(
+            t!(ctx.i18n, ids::LENGTH_MATCHING_ADD_GROUP).into(),
+            crate::kit::button::primary(&ctx.tokens),
             filled.then(|| msg(LengthMatchingMsg::GroupAdded)),
         ),
     ]

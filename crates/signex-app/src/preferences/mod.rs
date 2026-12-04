@@ -39,6 +39,7 @@ pub(crate) use pages_view::controls::{GLYPH_EXPAND, GLYPH_SHRINK};
 mod pcb_defaults;
 mod pcb_display;
 mod profiles;
+mod rule_edge;
 mod schematic_display;
 mod setting_row;
 mod shell;

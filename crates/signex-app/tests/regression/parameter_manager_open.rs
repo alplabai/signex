@@ -40,7 +40,7 @@ fn the_command_is_in_the_catalog() {
     let meta = metadata_for(&AppCommandId::new(COMMAND).unwrap()).expect("catalog entry");
     assert_eq!(
         meta.menu_label_in(signex_i18n::I18n::en_us_ref()),
-        "Parameter Manager..."
+        "Parameter Manager…"
     );
 }
 

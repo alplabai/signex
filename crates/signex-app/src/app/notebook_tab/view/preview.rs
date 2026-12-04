@@ -340,7 +340,7 @@ fn navigator<'a>(
     let id = look.id;
     let small = |label, msg: Option<NotebookMsg>| {
         button(text(look.t(label)).size(TS.caption))
-            .padding([0.0, SP.s])
+            .padding(crate::kit::inset::horizontal(SP.s))
             .style(crate::styles::ghost_button(look.tokens))
             .on_press_maybe(msg)
             .boxed()
@@ -405,7 +405,7 @@ fn navigator<'a>(
         };
         header = header.push(
             button(text(look.t(label)).size(TS.caption))
-                .padding([0.0, SP.s])
+                .padding(crate::kit::inset::horizontal(SP.s))
                 .style(crate::styles::outline_button(look.tokens))
                 .on_press(NotebookMsg::LaneFoldToggled { project_id: id })
                 .boxed(),

@@ -99,21 +99,28 @@ impl Signex {
             }
         }
         list = list.push(foot_caption(&ui.i18n, tokens));
-        let list =
-            list.width(crate::status_bar::POPUP_WIDTH - 2.0 * crate::status_bar::POPUP_PADDING);
         let status_h = crate::status_bar::status_bar_height(tokens);
         let height = card_height(&groups);
         let shown = shown_height(ui.window_size, height, status_h);
-        // A list taller than the room above the bar scrolls inside the card.
+        // A list taller than the room above the bar scrolls inside the card,
+        // its bar in a gutter of its own so no caption runs under the thumb.
+        // A list that fits keeps the same room on its right (LP3 #3518: the
+        // room is always reserved), so nothing moves when it starts to scroll.
         let body: Element<'_, Message> = if shown < height {
-            iced::widget::scrollable(list)
+            crate::kit::pane_scroll(tokens, list.width(Length::Fill).boxed())
                 .height((shown - 2.0 * crate::status_bar::POPUP_PADDING).max(0.0))
-                .direction(crate::styles::thin_vertical())
                 .boxed()
         } else {
-            list.boxed()
+            container(list.width(Length::Fill).boxed())
+                .padding(iced::Padding {
+                    right: crate::kit::pane_scroll::PANE_SCROLL_ROOM,
+                    ..iced::Padding::ZERO
+                })
+                .width(crate::status_bar::POPUP_WIDTH - 2.0 * crate::status_bar::POPUP_PADDING)
+                .boxed()
         };
         let popup = container(body)
+            .width(crate::status_bar::POPUP_WIDTH)
             .padding(crate::status_bar::POPUP_PADDING)
             .style(crate::status_bar::popup(tokens));
         let at = card_origin(ui.window_size, shown, status_h);
@@ -837,5 +844,37 @@ mod tests {
             .dock
             .add_panel(PanelPosition::Bottom, kind);
         assert_eq!(app.panel_region(kind), Some(PanelRegion::Bottom));
+    }
+
+    /// #3479 T9: a list taller than the window scrolls with its bar in a
+    /// gutter of its own, so the right-aligned reason captions end clear of
+    /// the thumb, in Light and Dark. The pane scroller keeps that gutter
+    /// whether or not the list scrolls (#3473), so the captions end at the
+    /// same x in a tall and a short window.
+    #[test]
+    fn a_scrolling_list_keeps_its_content_clear_of_the_bar() {
+        use signex_types::theme::{ThemeId, theme_tokens};
+        let right_edge = |app: &Signex, window: iced::Size| {
+            let texts = crate::layout_probe::lay_out_texts(list_layer(app), window);
+            texts
+                .iter()
+                .filter(|t| t.text == "PCB only")
+                .map(|t| t.bounds.x + t.bounds.width)
+                .fold(f32::MIN, f32::max)
+        };
+        let short = iced::Size::new(TALL_WINDOW.width, 300.0);
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let mut tall_app = sheet_list_app();
+            tall_app.document_view.panel_ctx.tokens = theme_tokens(id);
+            let tall = right_edge(&tall_app, TALL_WINDOW);
+            let mut short_app = sheet_list_app();
+            short_app.document_view.panel_ctx.tokens = theme_tokens(id);
+            short_app.ui_state.window_size = (short.width, short.height);
+            let scrolled = right_edge(&short_app, short);
+            assert!(
+                (scrolled - tall).abs() < 0.5,
+                "{id:?}: content {scrolled} moves as the list scrolls (unscrolled {tall})"
+            );
+        }
     }
 }

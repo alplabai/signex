@@ -137,6 +137,9 @@ define_ids! {
     RULES_MATRIX_CAPTION = "rules-matrix-caption";
     RULES_MATRIX_CLEAR_CELL = "rules-matrix-clear-cell";
     RULES_MATRIX_CLEAR_PAIR = "rules-matrix-clear-pair";
+    RULES_MATRIX_CLEAR_POUR = "rules-matrix-clear-pour";
+    RULES_MATRIX_POUR_TIP = "rules-matrix-pour-tip";
+    RULES_MATRIX_POUR_EDIT = "rules-matrix-pour-edit";
     RULES_MATRIX_FALLBACK_TIP = "rules-matrix-fallback-tip";
     RULES_MATRIX_LEGEND_WRITTEN = "rules-matrix-legend-written";
     RULES_MATRIX_LEGEND_FALLBACK = "rules-matrix-legend-fallback";

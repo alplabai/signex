@@ -45,6 +45,7 @@ define_ids! {
     FAB_OUTPUTS_CLOSE = "fab-outputs-close";
     FAB_OUTPUTS_WRITING = "fab-outputs-writing";
     FAB_OUTPUTS_WRITTEN = "fab-outputs-written";
+    FAB_OUTPUTS_WRITTEN_TO = "fab-outputs-written-to";
     FAB_OUTPUTS_NO_PCB = "fab-outputs-no-pcb";
     FAB_OUTPUTS_BOARD_GONE = "fab-outputs-board-gone";
     FAB_OUTPUTS_NOTHING_SELECTED = "fab-outputs-nothing-selected";

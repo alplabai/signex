@@ -185,3 +185,46 @@ fn mirror_sent_to_a_component_preview_arms_no_card_and_opens_no_editor() {
     assert!(app.document_state.footprint_editors.is_empty());
     assert!(!app.document_state.row_drafts[&address].dirty);
 }
+
+/// Mockup row 191: the card is compact, not across the canvas, and each
+/// pick button sits beside its label, in both Graphite themes.
+#[test]
+fn the_card_is_compact_with_each_pick_button_beside_its_label() {
+    let (mut editor, _, _) = sketch_editor();
+    editor.gui.state.active_tool = SketchTool::Mirror;
+    let i18n = signex_i18n::I18n::en_us();
+    let canvas = iced::Size::new(900.0, 500.0);
+    for id in [
+        signex_types::theme::ThemeId::GraphiteLight,
+        signex_types::theme::ThemeId::GraphiteDark,
+    ] {
+        let tokens = signex_types::theme::theme_tokens(id);
+        let texts: Vec<_> = crate::layout_probe::lay_out_texts(
+            super::overlay(&editor, None, &tokens, &i18n),
+            canvas,
+        )
+        .into_iter()
+        .map(|t| crate::layout_probe::LaidOutText {
+            text: t.text.replace(['\u{2068}', '\u{2069}'], ""),
+            bounds: t.bounds,
+        })
+        .collect();
+        let find = |label: &str| crate::layout_probe::find(&texts, label).bounds;
+        let title = find("Mirror");
+        let caption = find("Copies follow their source. A centerline is taken as the line first.");
+        let objects = find("Objects");
+        let value = find("1 object");
+        assert!(
+            caption.width < 0.5 * canvas.width,
+            "{id:?}: the card is compact: {caption:?}"
+        );
+        assert!(
+            title.x > 0.3 * canvas.width && title.x < 0.7 * canvas.width,
+            "{id:?}: at the canvas's top centre: {title:?}"
+        );
+        assert!(
+            value.x - (objects.x + objects.width) < 8.0 * super::TS.body,
+            "{id:?}: the pick button is near its label: {objects:?} {value:?}"
+        );
+    }
+}

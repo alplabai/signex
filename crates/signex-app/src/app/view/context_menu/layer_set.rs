@@ -291,7 +291,7 @@ mod tests {
         }));
         let save_has_plus = entries.iter().any(|e| {
             matches!(e, DropdownEntry::Item(item)
-                if item.label == "Save current as set..." && item.icon.is_some())
+                if item.label == "Save current as set…" && item.icon.is_some())
         });
         assert!(save_has_plus, "Save current as set... has the plus icon");
         let none = labels(&entries);
@@ -304,8 +304,8 @@ mod tests {
                 "Plane Layers",
                 "Non-signal Layers",
                 "Mechanical Layers",
-                "Save current as set...",
-                "Manage sets...",
+                "Save current as set…",
+                "Manage sets…",
             ]
         );
         assert!(none[0].1, "All is checked without a set");

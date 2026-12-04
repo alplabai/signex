@@ -388,7 +388,7 @@ fn slot_picker<'a>(
     send: &(impl Fn(BrowserEditMsg) -> LibraryMessage + Clone + 'a),
 ) -> Element<'a, LibraryMessage> {
     let fixed_prefix = fixed.and_then(|u| {
-        let menu = row_menu(edit, key, Some(u.clone()), send);
+        let menu = row_menu(edit, key, Some(u.clone()), i18n, send);
         let on_prefix = |prefix| {
             send(BrowserEditMsg::ParamPrefixPicked {
                 key: key.to_string(),
@@ -415,9 +415,11 @@ fn row_menu(
     edit: &EditRowModalState,
     key: &str,
     selected: Option<Unit>,
+    i18n: &I18n,
     send: &impl Fn(BrowserEditMsg) -> LibraryMessage,
 ) -> UnitMenu<LibraryMessage> {
     UnitMenu {
+        title: Some(crate::library::range_filter::parameter_caption(i18n, key)),
         selected,
         offers_no_unit: true,
         is_open: edit.unit_menu_open.as_deref() == Some(key),
@@ -465,7 +467,7 @@ fn menu_segment<'a>(
     i18n: &I18n,
     send: &(impl Fn(BrowserEditMsg) -> LibraryMessage + Clone + 'a),
 ) -> Element<'a, LibraryMessage> {
-    let menu = row_menu(edit, key, selected, send);
+    let menu = row_menu(edit, key, selected, i18n, send);
     let on_prefix = |prefix| {
         send(BrowserEditMsg::ParamPrefixPicked {
             key: key.to_string(),

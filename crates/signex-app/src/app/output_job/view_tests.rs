@@ -81,6 +81,33 @@ fn settings_and_automation_lay_out_their_parts() {
     }
 }
 
+/// A job with no outputs shows the hint card with its one Add Output below
+/// the title and the body, and the toolbar's Run buttons, in both themes.
+#[test]
+fn an_empty_job_shows_the_hint_card_with_add_output_inside() {
+    use crate::layout_probe::find;
+    use signex_types::output_job::OutputJob;
+    use signex_types::theme::{ThemeId, theme_tokens};
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = project_app(dir.path());
+    let job = write_job(dir.path(), &OutputJob::default());
+    let task = app.open_output_job_tab(job.clone());
+    settle(&mut app, task);
+    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        app.document_view.panel_ctx.tokens = theme_tokens(theme);
+        let texts = lay_out_texts(app.view_output_job_tab(job.clone()), WINDOW);
+        let adds = texts.iter().filter(|t| t.text == "Add Output").count();
+        assert_eq!(adds, 1, "{theme:?}: one Add Output, inside the card");
+        let title = find(&texts, "No outputs yet").bounds;
+        let add = find(&texts, "Add Output").bounds;
+        assert!(add.y > title.y, "{theme:?}: Add Output below the title");
+        for part in ["Run profile", "Automation"] {
+            assert!(texts.iter().any(|t| t.text == part), "{theme:?}: {part}");
+        }
+    }
+}
+
 /// A run stopped at Validate shows its banner with Show the findings and
 /// Run again; a complete run's summary offers View in Gerber Viewer and
 /// lists the history.

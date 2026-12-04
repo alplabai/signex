@@ -183,7 +183,7 @@ fn a_locked_bar_greys_the_model_rows_and_keeps_the_app_menu() {
         .collect();
     assert_eq!(
         live,
-        ["/Signex/About Signex", "/Signex/Preferences..."],
+        ["/Signex/About Signex", "/Signex/Preferences…"],
         "only the app menu stays live"
     );
     assert!(row_message(&locked, "File/Save").is_none());
@@ -260,7 +260,7 @@ fn app_menu_has_the_approved_content() {
         [
             "About Signex None",
             "-",
-            "Preferences... Some(\"CmdOrCtrl+,\")",
+            "Preferences\u{2026} Some(\"CmdOrCtrl+,\")",
             "-",
             "Hide",
             "HideOthers",
@@ -278,7 +278,7 @@ fn app_menu_has_the_approved_content() {
         Some(Message::Menu(MenuMessage::OpenAbout))
     ));
     assert!(matches!(
-        row_message(&menu, "Signex/Preferences..."),
+        row_message(&menu, "Signex/Preferences…"),
         Some(Message::Menu(MenuMessage::Command(id))) if id.as_str() == "open_preferences"
     ));
 }
@@ -325,7 +325,7 @@ fn native_rows_show_the_keymap_shortcut_without_a_key_equivalent() {
     let redo = action_at(&menu, "Edit/Redo").unwrap();
     assert_eq!(redo.label, format!("Redo{SHORTCUT_GAP}Ctrl+Y"));
     assert!(redo.shortcut.is_none());
-    let preferences = action_at(&menu, "Signex/Preferences...").unwrap();
+    let preferences = action_at(&menu, "Signex/Preferences…").unwrap();
     assert_eq!(preferences.shortcut.as_deref(), Some("CmdOrCtrl+,"));
     // No model row anywhere registers a key.
     let model_keys = all_rows(&menu)
@@ -341,7 +341,7 @@ fn native_rows_show_the_keymap_shortcut_without_a_key_equivalent() {
 #[test]
 fn the_native_file_menu_has_the_approved_rows() {
     let menu = built(&variants().remove(1));
-    for path in ["File/Close Document", "File/Print..."] {
+    for path in ["File/Close Document", "File/Print…"] {
         assert!(action_at(&menu, path).is_some(), "{path}");
     }
     assert!(action_at(&menu, "File/Exit").is_none());
@@ -363,15 +363,10 @@ fn the_native_file_menu_has_the_approved_rows() {
         Some(MenuMessage::CloseProject)
     ));
     assert!(matches!(
-        chosen(&menu, "File/Print..."),
+        chosen(&menu, "File/Print…"),
         Some(MenuMessage::Command(id)) if id.as_str() == "print"
     ));
-    assert!(
-        action_at(&menu, "File/Print...")
-            .unwrap()
-            .shortcut
-            .is_none()
-    );
+    assert!(action_at(&menu, "File/Print…").unwrap().shortcut.is_none());
 }
 
 fn en() -> std::sync::Arc<signex_i18n::I18n> {

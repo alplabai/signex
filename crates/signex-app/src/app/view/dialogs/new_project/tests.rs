@@ -46,7 +46,7 @@ fn the_new_pcb_intro_follows_whether_the_project_saved_a_setup() {
 }
 
 #[test]
-fn the_selected_card_has_the_accent_border_and_the_selected_fill() {
+fn the_selected_card_has_the_ink4_border_and_the_selected_fill() {
     use signex_types::theme::SelectedSegmentLook::{Accent, Neutral};
     for (id, look) in [
         (ThemeId::GraphiteLight, Neutral),
@@ -59,7 +59,7 @@ fn the_selected_card_has_the_accent_border_and_the_selected_fill() {
         let on = card_style(&t, true, Status::Active);
         let off = card_style(&t, false, Status::Active);
         assert_eq!(on.border.width, SELECTED_BORDER, "{id:?}");
-        assert_eq!(on.border.color, ti(t.accent), "{id:?}");
+        assert_eq!(on.border.color, r.ink4, "{id:?}");
         // Picked: the `selected` fill at 40 % over the panel (#2537 mockup,
         // #3245 for the token).
         let picked = iced::Color {
@@ -86,7 +86,7 @@ fn the_selected_card_has_the_accent_border_and_the_selected_fill() {
 }
 
 #[test]
-fn a_hovered_unselected_card_takes_the_hover_fill_and_a_selected_one_keeps_the_accent() {
+fn a_hovered_unselected_card_takes_the_hover_fill_and_a_selected_one_keeps_its_edge() {
     for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
         let t = theme_tokens(id);
         let rest = card_style(&t, false, Status::Active);
@@ -102,7 +102,7 @@ fn a_hovered_unselected_card_takes_the_hover_fill_and_a_selected_one_keeps_the_a
         assert_eq!(rest.border.color, hover.border.color, "{id:?}");
         assert_eq!(
             card_style(&t, true, Status::Hovered).border.color,
-            ti(t.accent)
+            tokens::resolve(&t).ink4
         );
     }
 }

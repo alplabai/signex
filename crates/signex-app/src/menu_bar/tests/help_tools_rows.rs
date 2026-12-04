@@ -7,7 +7,7 @@ use signex_types::schematic::{SelectedItem, SelectedKind};
 fn preferences_and_the_calculator_and_shortcuts_open_their_dialogs() {
     let mut app = one_symbol_selected();
     let before = probe(&app);
-    let _ = click(&mut app, "Tools/Preferences...");
+    let _ = click(&mut app, "Tools/Preferences…");
     assert_eq!(
         probe(&app),
         Probe {
@@ -17,7 +17,7 @@ fn preferences_and_the_calculator_and_shortcuts_open_their_dialogs() {
     );
 
     let mut app = one_symbol_selected();
-    let _ = click(&mut app, "Tools/Passive Network Calculator...");
+    let _ = click(&mut app, "Tools/Passive Network Calculator…");
     assert_eq!(
         probe(&app),
         Probe {
@@ -119,7 +119,7 @@ fn document_options_is_greyed_outside_a_library_editor() {
     ];
     for make in apps {
         let app = make();
-        assert!(!row_is_live(&app, "Tools/Document Options..."));
+        assert!(!row_is_live(&app, "Tools/Document Options…"));
     }
 }
 
@@ -146,10 +146,10 @@ fn document_options_opens_the_modal_for_an_editor_in_a_mounted_library() {
             kind: tab_kind,
         });
         app.document_state.active_tab = 0;
-        assert!(row_is_live(&app, "Tools/Document Options..."), "{kind}");
+        assert!(row_is_live(&app, "Tools/Document Options…"), "{kind}");
         assert!(app.library.document_options.is_none());
         let before = probe(&app);
-        let _ = click(&mut app, "Tools/Document Options...");
+        let _ = click(&mut app, "Tools/Document Options…");
         let modal = app.library.document_options.as_ref().expect("the modal");
         assert_eq!(
             app.library
@@ -221,8 +221,8 @@ fn stub_rows_are_not_live() {
     for path in [
         "View/Window/Tile Horizontally",
         "View/Window/Tile Vertically",
-        "Tools/Annotation/Back Annotate Schematics...",
-        "Tools/Annotation/Number Schematic Sheets...",
+        "Tools/Annotation/Back Annotate Schematics…",
+        "Tools/Annotation/Number Schematic Sheets…",
     ] {
         assert!(!row_is_live(&app, path), "{path}");
     }
@@ -234,7 +234,7 @@ fn stub_rows_are_not_live() {
     )];
     assert!(!row_is_live(
         &app,
-        "Tools/Annotation/Back Annotate Schematics..."
+        "Tools/Annotation/Back Annotate Schematics…"
     ));
 }
 

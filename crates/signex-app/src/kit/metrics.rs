@@ -1,0 +1,186 @@
+//! Every number of the component kit, in px at the 12 px base, each read
+//! from the mockup v16 CSS (`components-cx.html`, `signex-mockup.html`).
+//! Colours, radii and the spacing scale are not here: they are theme
+//! tokens (`ThemeTokens`, `Radii`, `Spacing`). A kit file takes its lengths
+//! from this file and nowhere else.
+
+/// `.btn` height.
+pub const BUTTON_HEIGHT: f32 = 26.0;
+/// `.btn` horizontal padding.
+pub const BUTTON_PAD_X: f32 = 10.0;
+/// `.btn` gap between icon and label.
+pub const BUTTON_GAP: f32 = 5.0;
+/// `.btn` leading glyph (`svg.i`) side.
+pub const BUTTON_GLYPH: f32 = 12.0;
+/// `.field.sel` picker in a tab toolbar (the Output Jobs Profile field).
+pub const TOOLBAR_FIELD_WIDTH: f32 = 250.0;
+/// `.btn.sm` height.
+pub const BUTTON_SMALL_HEIGHT: f32 = 22.0;
+/// `.btn.sm` horizontal padding.
+pub const BUTTON_SMALL_PAD_X: f32 = 8.0;
+/// Width of a button border.
+pub const BUTTON_BORDER: f32 = 1.0;
+
+/// `.card` padding, top and bottom.
+pub const CARD_PAD_Y: f32 = 12.0;
+/// `.card` padding, left and right.
+pub const CARD_PAD_X: f32 = 14.0;
+/// `.card` border width.
+pub const CARD_BORDER: f32 = 1.0;
+
+/// `.chip` height.
+pub const CHIP_HEIGHT: f32 = 22.0;
+/// `.chip` horizontal padding.
+pub const CHIP_PAD_X: f32 = 8.0;
+
+/// Thickness of a divider: the 1px `line-soft` hairline.
+pub const DIVIDER_THICKNESS: f32 = crate::styles::HAIRLINE;
+
+/// `.field` height (`--field-h`).
+pub const FIELD_HEIGHT: f32 = 26.0;
+/// `.field` horizontal padding.
+pub const FIELD_PAD_X: f32 = 8.0;
+/// `.field` gap between its icon and its input.
+pub const FIELD_GAP: f32 = 6.0;
+/// `.field` border width.
+pub const FIELD_BORDER: f32 = 1.0;
+/// Edge of the search icon (`svg.i`).
+pub const SEARCH_ICON: f32 = 14.0;
+
+/// `.prm` row height.
+pub const FIELD_ROW_HEIGHT: f32 = 23.0;
+/// `.prm` label column, in percent of the row.
+pub const FIELD_ROW_LABEL_PORTION: u16 = 42;
+/// The value column: what is left of the label column.
+pub const FIELD_ROW_VALUE_PORTION: u16 = 100 - FIELD_ROW_LABEL_PORTION;
+/// Gap between a value and its unit.
+pub const FIELD_ROW_UNIT_GAP: f32 = 4.0;
+
+/// Clear space kept between pane content and the embedded scrollbar.
+pub const PANE_SCROLL_GUTTER: f32 = 2.0;
+
+/// Space above a panel's first row (`.tools` `padding-top`).
+pub const INSET_TOP: f32 = 6.0;
+/// Space under a panel's last row (`.secbody` `padding-bottom`).
+pub const INSET_BOTTOM: f32 = 6.0;
+
+/// `kbd` font size.
+pub const KEY_CAP_TEXT: f32 = 10.0;
+/// `kbd` horizontal padding.
+pub const KEY_CAP_PAD_X: f32 = 4.0;
+
+/// `.st-sum div` padding, top and bottom.
+pub const STAT_PAD_Y: f32 = 8.0;
+/// `.st-sum div` padding, left and right.
+pub const STAT_PAD_X: f32 = 10.0;
+/// `.st-sum b` font size.
+pub const STAT_VALUE_TEXT: f32 = 20.0;
+/// `.st-sum span` font size.
+pub const STAT_LABEL_TEXT: f32 = 11.0;
+
+/// `.th` height.
+pub const TABLE_HEADER_HEIGHT: f32 = 25.0;
+/// `.th` font size.
+pub const TABLE_HEADER_TEXT: f32 = 11.5;
+/// `.th` padding, left.
+pub const TABLE_HEADER_PAD_LEFT: f32 = 6.0;
+/// `.th` padding, right.
+pub const TABLE_HEADER_PAD_RIGHT: f32 = 8.0;
+/// Letter-spacing of an upper-case label (`.card h2`), in em. iced text has
+/// no tracking, so it is recorded here and not drawn.
+pub const LABEL_TRACKING_EM: f32 = 0.02;
+
+/// Padding of a tooltip, top and bottom: the spacing scale's `xs` (#3477).
+pub const TOOLTIP_PAD_Y: f32 = crate::styles::Spacing::DEFAULT.xs;
+/// Padding of a tooltip, left and right: the spacing scale's `s` (#3477).
+pub const TOOLTIP_PAD_X: f32 = crate::styles::Spacing::DEFAULT.s;
+/// Gap between a tooltip and what it points at: the spacing scale's `xs`
+/// (#3477).
+pub const TOOLTIP_GAP: f32 = crate::styles::Spacing::DEFAULT.xs;
+
+/// `.dlg-foot` gap between its items. Its padding is `--sp-m` by `--sp-l`.
+pub const DIALOG_FOOTER_GAP: f32 = 8.0;
+
+/// `.dock-title` height.
+pub const PANEL_TITLE_HEIGHT: f32 = 28.0;
+/// `.dock-title .t` font size.
+pub const PANEL_TITLE_TEXT: f32 = 13.0;
+/// `.dock-title` gap between its items.
+pub const PANEL_TITLE_GAP: f32 = 2.0;
+/// `.dock-tabs` height.
+pub const PANEL_TABS_HEIGHT: f32 = 28.0;
+/// `.dtab` horizontal padding.
+pub const PANEL_TAB_PAD_X: f32 = 10.0;
+/// `.tools` bottom padding, under the search field.
+pub const PANEL_TOOLS_PAD_BOTTOM: f32 = 4.0;
+
+/// Gap between a row's value and its inline error or reason (`.err` margin).
+pub const PROPERTY_NOTE_GAP: f32 = 4.0;
+
+/// `.dlg-head` height.
+pub const DIALOG_HEAD_HEIGHT: f32 = 44.0;
+/// `.dlg-head` padding, left.
+pub const DIALOG_HEAD_PAD_LEFT: f32 = 16.0;
+/// `.dlg-head` padding, right.
+pub const DIALOG_HEAD_PAD_RIGHT: f32 = 8.0;
+/// `.dlg-head` gap between its items.
+pub const DIALOG_HEAD_GAP: f32 = 8.0;
+/// `.splitter` width between a dialog's body and its preview.
+pub const DIALOG_SPLITTER_WIDTH: f32 = 5.0;
+/// Share of a split dialog's width for the body.
+pub const DIALOG_BODY_PORTION: u16 = 3;
+/// Share of a split dialog's width for the preview.
+pub const DIALOG_PREVIEW_PORTION: u16 = 2;
+
+/// Width of a small modal, the confirm class (`.dlg` `width:360px`).
+pub const MODAL_WIDTH_SMALL: f32 = 360.0;
+/// Width of a medium modal, the form class (`.dlg` `width:520px`).
+pub const MODAL_WIDTH_MEDIUM: f32 = 520.0;
+/// Width of a large modal, the preview class (`.dlg` `width:900px`).
+pub const MODAL_WIDTH_LARGE: f32 = 900.0;
+/// Edge of the title bar's close button (`.ib`).
+pub const MODAL_CLOSE_SIZE: f32 = 24.0;
+
+/// `--row`: height of a list or table row.
+pub const LIST_ROW_HEIGHT: f32 = 24.0;
+/// `.tline` gap between toolbar controls.
+pub const LIST_TOOLBAR_GAP: f32 = 3.0;
+/// `.empty` padding, top and bottom.
+pub const EMPTY_PAD_Y: f32 = 24.0;
+/// `.empty` padding, left and right.
+pub const EMPTY_PAD_X: f32 = 14.0;
+/// `.empty .big` margin under the title.
+pub const EMPTY_TITLE_GAP: f32 = 4.0;
+/// `.empty .acts` gap between actions, and the margin above them.
+pub const EMPTY_ACTIONS_GAP: f32 = 6.0;
+
+/// `.st-sum` gap between tiles.
+pub const TILE_GRID_GAP: f32 = 8.0;
+
+/// Space above a section's hairline (`.sec` `margin-top`).
+pub const SECTION_MARGIN_TOP: f32 = 4.0;
+/// Height of the section header row (`.sec` `height`).
+pub const SECTION_ROW_HEIGHT: f32 = 26.0;
+/// Space under an open section's rows (`.secbody` `padding-bottom`).
+pub const SECTION_BODY_PAD_BOTTOM: f32 = 4.0;
+/// Side of an icon button (`.ib`).
+pub const ICON_BUTTON_SIZE: f32 = 24.0;
+/// Side of the glyph inside an icon button.
+pub const ICON_BUTTON_GLYPH: f32 = 14.0;
+
+/// Height of a filter kind toggle (mockup #55 `.ftog`).
+pub const FILTER_TOGGLE_HEIGHT: f32 = 28.0;
+/// Gap between filter kind toggles: a 32px pitch.
+pub const FILTER_TOGGLE_GAP: f32 = 4.0;
+/// Side padding inside a filter kind toggle.
+pub const FILTER_TOGGLE_PAD_X: f32 = 8.0;
+/// Padding around the toggle grid: top, bottom, left (right is `--sp-m`).
+pub const FILTER_GRID_PAD_TOP: f32 = 4.0;
+pub const FILTER_GRID_PAD_BOTTOM: f32 = 8.0;
+pub const FILTER_GRID_PAD_LEFT: f32 = 12.0;
+
+/// Margin around a framed table in a side panel (mockup #57): top, bottom,
+/// left; the right is `--sp-m`.
+pub const TABLE_FRAME_MARGIN_TOP: f32 = 2.0;
+pub const TABLE_FRAME_MARGIN_BOTTOM: f32 = 8.0;
+pub const TABLE_FRAME_MARGIN_LEFT: f32 = 12.0;

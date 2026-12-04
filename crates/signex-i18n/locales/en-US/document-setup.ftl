@@ -45,14 +45,18 @@ setup-sheet-no-project = Open a project to add a schematic to it.
 # Dialog title.
 setup-sheet-title = New Schematic
 
-# Intro line of the New PCB dialog; $project is the project name.
-setup-pcb-intro = A new board for { $project }, starting from the project's setup. Every value stays editable after it is made.
+# The question over the intro of the New PCB and New Schematic dialogs; $project is the project name.
+setup-pcb-intro-question = A new board for { $project }
+setup-sheet-intro-question = A new sheet for { $project }
 
-# Intro line of the New PCB dialog for a project with no saved setup.
-setup-pcb-intro-no-setup = A new board for { $project }. This project has no saved setup yet, so pick a profile.
+# Description under the New PCB question.
+setup-pcb-intro = Starting from the project's setup. Every value stays editable after it is made.
 
-# Intro line of the New Schematic dialog; $project is the project name.
-setup-sheet-intro = A new sheet for { $project }, starting from the project's setup. Create asks where to save it; every value stays editable later.
+# Description under the New PCB question for a project with no saved setup.
+setup-pcb-intro-no-setup = This project has no saved setup yet, so pick a profile. Every value stays editable after it is made.
+
+# Description under the New Schematic question.
+setup-sheet-intro = Starting from the project's setup. Create asks where to save it; every value stays editable later.
 
 # Primary button of the New PCB dialog.
 setup-create-pcb = Create PCB
@@ -119,6 +123,9 @@ setup-profile-ucard-pcb = { $layers }L · { $clearance }/{ $track }
 # Caption of a saved profile in the New Schematic row: sheet size and designator standard.
 setup-profile-ucard-sheet = { $paper } · { $designators }
 
+# New PCB form: the via size and drill on one row.
+setup-field-via-pair = Via size / drill
+
 # Summary row of New PCB / New Schematic when the project saved a setup (#2538).
 setup-summary-heading = From project setup:
 
@@ -128,7 +135,10 @@ setup-summary-pcb = { $profile } · { $layers } layers · { $clearance } mm clea
 # The schematic summary; $paper such as A4 landscape, $block the title block, $designators the standard.
 setup-summary-sheet = { $paper } · { $block } · { $designators }
 
-setup-summary-block-default = Signex default title block
+# New Project: the folded "Customize settings" header's value line.
+setup-customize-summary = { $clearance } mm clearance · { $sheet } · { $designators }
+
+setup-summary-block-default =Signex default title block
 
 setup-summary-block-none = No title block
 

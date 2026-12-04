@@ -4,12 +4,13 @@
 
 use super::super::*;
 use iced::widget::{Space, container, row};
-use iced::{Element, Length, Widget};
+use iced::{Element, Widget};
 use signex_i18n::{I18n, Localized, MessageId, ids, t};
 use signex_output::{BomColumn, BomFormat, BomTable};
 use signex_widgets::text;
 
-use crate::styles::{DialogButtonKind, Spacing, TypeScale, dialog_button};
+use crate::kit::FooterKind;
+use crate::styles::{Spacing, TypeScale};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -30,35 +31,41 @@ impl Signex {
         );
         // The dialog closes when an export completes, so it never shows a
         // completed one: the dismiss button is always Cancel.
-        container(
-            row![
-                // The Template menu at the left (mockup row 218, #3164).
-                super::template_menu::template_button(&preview.column_set, i18n, tokens),
-                text(status)
-                    .size(TS.body)
-                    .color(ink3)
-                    .wrapping(iced::widget::text::Wrapping::None),
-                Space::new().width(Length::Fill),
-                dialog_button(
+        // The Template menu at the left (mockup row 218, #3164), then the
+        // status line.
+        let lead = row![
+            super::template_menu::template_button(&preview.column_set, i18n, tokens),
+            text(status)
+                .size(TS.body)
+                .color(ink3)
+                .wrapping(iced::widget::text::Wrapping::None),
+        ]
+        .spacing(SP.m)
+        .align_y(iced::Alignment::Center)
+        .boxed();
+        let action = |kind, label: Localized, on_press| crate::kit::FooterAction {
+            kind,
+            label: label.into(),
+            on_press,
+            icon: None,
+        };
+        crate::kit::dialog_footer_with(
+            tokens,
+            vec![
+                action(
+                    FooterKind::Cancel,
                     t!(i18n, ids::DIALOG_BUTTON_CANCEL),
-                    DialogButtonKind::Cancel,
                     Some(Message::BomPreview(BomPreviewMsg::Close)),
-                    tokens,
                 ),
-                dialog_button(
+                action(
+                    FooterKind::Primary,
                     t!(i18n, export_label(preview.options.format)),
-                    DialogButtonKind::Primary,
                     (!preview.export_pending).then_some(Message::BomPreview(BomPreviewMsg::Export)),
-                    tokens,
                 ),
-            ]
-            .spacing(SP.m)
-            .align_y(iced::Alignment::Center),
+            ],
+            Some(lead),
+            None,
         )
-        .padding([SP.m, SP.l])
-        .width(Length::Fill)
-        .style(crate::styles::modal_footer_strip(tokens))
-        .boxed()
     }
 }
 

@@ -8,8 +8,9 @@ output-job-reading = Reading the Export Job…
 output-job-read-failed = The Export Job could not be read: { $why }
 
 # Toolbar.
-output-job-profile-button = Profile: { $name }
-output-job-profile-none = Profile: all enabled outputs
+# The Profile field: its caption, and its value when the job has no profile.
+output-job-profile-caption = Profile
+output-job-profile-all = All enabled outputs
 output-job-auto = Auto
 output-job-variant = Variant
 output-job-page-settings = Settings

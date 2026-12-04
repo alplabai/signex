@@ -17,9 +17,9 @@ use signex_widgets::text;
 use super::graphite_list::{LIST_ROW_H, group_header, kind_cap, kind_code, list_box, list_row};
 use crate::app::read_only_project;
 use crate::app::state::ModalId;
-use crate::library::modal_chrome::{UnsavedBody, unsaved_body, unsaved_footer_parts};
+use crate::library::modal_chrome::{UnsavedBody, unsaved_body, unsaved_footer};
 use crate::library::state::EditorAddress;
-use crate::styles::{DialogIcon, chrome_px, dialog_footer_split};
+use crate::styles::{DialogIcon, chrome_px};
 
 const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
 
@@ -399,12 +399,11 @@ impl Signex {
 
         // Mockup row 136: the discard at the left; Cancel, then Save All, at
         // the right.
-        let (left, right) = unsaved_footer_parts(
+        let footer = unsaved_footer(
             i18n,
             read_only_project::unsaved_actions(i18n, read_only.as_ref(), true, choose),
             tokens,
         );
-        let footer = dialog_footer_split(left, right);
         container(
             column![header, body, footer]
                 .width(self.dialog_width(ModalId::AppQuitConfirm, super::sizes::APP_QUIT_CONFIRM)),
