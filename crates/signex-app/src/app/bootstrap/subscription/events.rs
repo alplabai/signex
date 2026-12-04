@@ -249,6 +249,9 @@ impl Signex {
             row_lock_tick,
             autosave_tick,
             self.edge_pan_subscription(),
+            // The pointer anywhere in the main window, only while a tool is
+            // armed or a drag is live (#3496).
+            self.edge_pan_pointer_subscription(),
             // Frames only while the 3D view's flip turns or a screenshot waits.
             self.board_3d_subscription(),
             // None unless started with SIGNEX_BENCH_PAN_ZOOM (#2472).

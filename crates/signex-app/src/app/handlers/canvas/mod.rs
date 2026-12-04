@@ -379,6 +379,7 @@ impl Signex {
             }
             CanvasEvent::FitSelection => self.fit_selection(),
             CanvasEvent::EdgePanTicked => return self.edge_pan_ticked(),
+            CanvasEvent::EdgePan(msg) => return self.dispatch_edge_pan_message(msg),
             CanvasEvent::RedrawRequested => {
                 self.clear_active_camera_caches();
                 if self.has_active_schematic() {

@@ -895,6 +895,7 @@ impl Signex {
                 canvases: std::collections::HashMap::new(),
                 pcb_canvas,
                 symbol_edge_pan: Default::default(),
+                edge_pan_text_focused: false,
                 pcb_canvases: std::collections::HashMap::new(),
                 tile_panes: Default::default(),
                 pcb_selection: Default::default(),

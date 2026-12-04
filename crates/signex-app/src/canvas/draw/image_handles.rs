@@ -129,7 +129,7 @@ impl SchematicCanvas<'_> {
         if let Some(scale) = drag.scale_percent(natural) {
             label.push_str(&format!(" · {scale:.1} %"));
         }
-        let tag = super::hud_tag::layout(corner, &label);
+        let tag = super::hud_tag::layout_within(corner, &label, frame.size());
         frame.fill(
             &canvas::Path::rectangle(tag.chip.position(), tag.chip.size()),
             Color::from_rgba(0.0, 0.0, 0.0, 0.75),

@@ -52,6 +52,9 @@ impl SchematicCanvas<'_> {
         allow_shift: bool,
     ) -> SurfaceLayers {
         let _probe = crate::frame_probe::span("canvas");
+        // A tool follows a pointer past the edge at the edge (#3496).
+        let armed = self.has_armed_tool() || self.move_pick.is_some();
+        let cursor = self.edge_pan.drawn_cursor(cursor, bounds, armed);
         let mut layers = Vec::with_capacity(5);
         let mut content_shift = None;
         let mut text_shift = None;
