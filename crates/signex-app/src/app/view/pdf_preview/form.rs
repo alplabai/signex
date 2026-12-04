@@ -406,11 +406,11 @@ impl Signex {
                 container(crate::kit::divider::horizontal(
                     &self.document_view.panel_ctx.tokens,
                 ))
-                    .padding(iced::Padding {
-                        top: SP.s,
-                        ..iced::Padding::ZERO
-                    })
-                    .boxed(),
+                .padding(iced::Padding {
+                    top: SP.s,
+                    ..iced::Padding::ZERO
+                })
+                .boxed(),
             );
         }
         col = col.push(self.pdf_section_header(section, title, summary, is_open));

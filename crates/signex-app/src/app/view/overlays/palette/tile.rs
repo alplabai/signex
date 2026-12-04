@@ -41,7 +41,8 @@ pub(super) fn kind_tile<'a, M: 'a>(
     let r = tokens::resolve(theme_tokens);
     let (fill, ink) = (r.sunken, r.ink3);
     let side = TypeScale::DEFAULT.label;
-    let glyph = crate::styles::tinted_glyph(svg::Handle::from_memory(tile_glyph(source)), side, ink);
+    let glyph =
+        crate::styles::tinted_glyph(svg::Handle::from_memory(tile_glyph(source)), side, ink);
     container(glyph)
         .width(Length::Fixed(TILE_SIDE))
         .height(Length::Fixed(TILE_SIDE))

@@ -192,8 +192,8 @@ impl Signex {
                 container(crate::kit::divider::vertical(
                     &self.document_view.panel_ctx.tokens,
                 ))
-                    .height(TOOLBAR_H - 2.0 * SP.m)
-                    .boxed(),
+                .height(TOOLBAR_H - 2.0 * SP.m)
+                .boxed(),
             );
             bar = bar.push(
                 text(signex_i18n::UserText::new(file.into_owned()))

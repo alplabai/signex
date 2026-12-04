@@ -283,19 +283,17 @@ fn class_menu<'a>(
         );
     }
     let r = tokens::resolve(tokens);
-    container(
-        column![
-            item(
-                ids::DIALOG_DPC_RENAME,
-                unlocked.then_some(DiffPairClassesMsg::ClassRenameStarted(index))
-            ),
-            item(
-                ids::DIALOG_DPC_DUPLICATE,
-                Some(DiffPairClassesMsg::ClassDuplicated(index))
-            ),
-            delete,
-        ],
-    )
+    container(column![
+        item(
+            ids::DIALOG_DPC_RENAME,
+            unlocked.then_some(DiffPairClassesMsg::ClassRenameStarted(index))
+        ),
+        item(
+            ids::DIALOG_DPC_DUPLICATE,
+            Some(DiffPairClassesMsg::ClassDuplicated(index))
+        ),
+        delete,
+    ])
     .padding(SP.xs)
     .style(move |_: &Theme| container::Style {
         background: Some(Background::Color(r.raised)),
