@@ -144,7 +144,7 @@ pub(super) fn search_row<'a>(
 fn search<'a>(ctx: &'a PanelContext, facts: &'a PcbComponentFacts) -> Element<'a, PanelMsg> {
     let form = &Form::new(ctx, facts);
     let ink = resolve(&form.ctx.tokens).ink4;
-    let icon = crate::kit::panel_faces::svg_ink(
+    let icon = crate::kit::svg_glyph::svg_ink(
         crate::icons::icon_chrome_search(signex_types::theme::ThemeId::GraphiteDark),
         TS.body,
         ink,

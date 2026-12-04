@@ -56,7 +56,7 @@ pub(crate) fn kind_glyph_mark<'a, M: 'a>(
     svg(crate::icons::static_glyph(kind_glyph(kind)))
         .width(size)
         .height(size)
-        .style(crate::kit::note_face::glyph_ink(ink))
+        .style(crate::kit::svg_glyph::glyph_ink(ink))
         .boxed()
 }
 

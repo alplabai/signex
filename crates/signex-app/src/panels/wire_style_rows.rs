@@ -135,7 +135,7 @@ fn bare_toggle<'a>(content: Element<'a, PanelMsg>, on_toggle: PanelMsg) -> Eleme
     button(content)
         .padding(iced::Padding::ZERO)
         .on_press(on_toggle)
-        .style(crate::kit::swatch::bare_button)
+        .style(crate::kit::button::bare)
         .boxed()
 }
 
@@ -172,7 +172,7 @@ fn color_field_face<'a>(face: FieldFace<'_>, i18n: &I18n) -> Element<'a, PanelMs
         .on_input(hex.typed())
         .on_submit(left.clone())
         .on_blur(left)
-        .style(crate::kit::swatch::bare_input)
+        .style(crate::kit::form_face::bare_input)
         .boxed();
     let input: Element<'a, PanelMsg> = FocusedEscape::new(input, hex.restored())
         .ahead_of_blur()
@@ -209,7 +209,7 @@ fn menu_row<'a>(
     .width(Length::Fill)
     .height(TS.body * MENU_ROW_EM)
     .padding(crate::kit::inset::horizontal(SP.xs))
-    .style(crate::kit::swatch::menu_row(is_live));
+    .style(crate::kit::swatch::sunken_menu_row(is_live));
     if let Some(msg) = on_press {
         row = row.on_press(msg);
     }
@@ -252,7 +252,7 @@ fn color_popover<'a>(
         .push(
             text(t!(i18n, ids::PROPERTIES_COLOR_PRESETS))
                 .size(TS.caption)
-                .style(crate::kit::swatch::muted_text)
+                .style(crate::kit::form::ink3)
                 .boxed(),
         )
         .push(swatches.boxed())

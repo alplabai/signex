@@ -122,10 +122,10 @@ pub fn pad_row() -> Padding {
     xy(SP.m, super::metrics::PAD_ROW_PAD_Y)
 }
 
-/// A line of a tight list: [`super::metrics::HALF_STEP`] above and below,
-/// `x` at the sides.
+/// A line of a tight list: [`super::metrics::STEP_XS_HALF`] above and
+/// below, `x` at the sides.
 pub fn tight_line(x: f32) -> Padding {
-    xy(x, super::metrics::HALF_STEP)
+    xy(x, super::metrics::STEP_XS_HALF)
 }
 
 /// Padding of `x` at the left and right and `y` above and below: a cell or
@@ -190,13 +190,14 @@ mod tests {
         assert_eq!(action(), Padding::from([2.0, 8.0]));
     }
 
-    /// `xy` pads x at the sides and y above and below, like `[y, x]`.
+    /// The pad table's row and a tight list line keep their paddings.
     #[test]
     fn the_pad_table_insets_keep_their_values() {
         assert_eq!(pad_row(), Padding::from([3.0, SP.m]));
         assert_eq!(tight_line(SP.s), Padding::from([SP.xs / 2.0, SP.s]));
     }
 
+    /// `xy` pads x at the sides and y above and below, like `[y, x]`.
     #[test]
     fn xy_pads_both_axes() {
         assert_eq!(xy(3.0, 5.0), Padding::from([5.0, 3.0]));

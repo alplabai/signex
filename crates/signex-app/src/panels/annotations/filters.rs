@@ -52,7 +52,7 @@ pub(super) fn glyph<'a>(bytes: &'static [u8], size: f32, ink: Color) -> Element<
     svg(crate::icons::static_glyph(bytes))
         .width(size)
         .height(size)
-        .style(crate::kit::note_face::glyph_ink(ink))
+        .style(crate::kit::svg_glyph::glyph_ink(ink))
         .boxed()
 }
 
@@ -86,7 +86,7 @@ fn bare_input(
 ) -> impl Fn(&Theme, text_input::Status) -> text_input::Style + 'static {
     let r = resolve(tokens);
     let (ink, accent) = (ti(tokens.text), ti(tokens.accent));
-    crate::kit::note_face::frameless_input(r.ink4, ink, accent)
+    crate::kit::form::frameless_input(r.ink4, ink, accent)
 }
 
 /// One chip per kind, each with its kind icon and count; a chip that is

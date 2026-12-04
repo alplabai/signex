@@ -143,7 +143,7 @@ fn title_line<'a>(
         Status::Findings => (GLYPH_WARN, ti(tokens.error)),
         Status::NotRun => (GLYPH_IDLE, form.faint()),
     };
-    let icon = crate::kit::panel_faces::svg_ink(crate::icons::static_glyph(glyph), TS.body, ink);
+    let icon = crate::kit::svg_glyph::svg_ink(crate::icons::static_glyph(glyph), TS.body, ink);
     let semibold = iced::Font {
         weight: iced::font::Weight::Semibold,
         ..crate::fonts::iced_font_for_family(crate::fonts::DEFAULT_UI_FONT)

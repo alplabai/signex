@@ -123,7 +123,7 @@ pub fn color_field<'a, M: Clone + 'static>(
             swatch,
             text(label_text)
                 .size(TS.caption)
-                .style(crate::kit::swatch::ink_text),
+                .style(crate::kit::form::ink),
         ]
         .spacing(SP.m)
         .align_y(Alignment::Center),

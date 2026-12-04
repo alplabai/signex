@@ -372,7 +372,7 @@ fn pin_row<'a>(pin: &SymbolPinSummary, issue: PinIssue, form: &Form<'_>) -> Elem
     .padding(iced::Padding::ZERO)
     .width(Length::Fill)
     .on_press(PanelMsg::SymEditorSelectPin(pin.idx))
-    .style(crate::kit::note_face::hover_fill(hover));
+    .style(crate::kit::button::hover_press_fill(hover));
     Column::new()
         .push(pressable.boxed())
         .push(rule(form))

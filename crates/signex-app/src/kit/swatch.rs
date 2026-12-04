@@ -2,10 +2,10 @@
 //! the inline palette. Colours cross as `[u8; 4]` RGBA; each face reads the
 //! Graphite form look ([`FormLook`]) from the theme at draw time.
 
-use iced::widget::{button, container, svg, text, text_input};
+use iced::widget::{button, container, svg};
 use iced::{Background, Border, Color, Padding, Theme};
 
-use crate::panels::form_look::{self, FormLook};
+use crate::panels::form_look::FormLook;
 use crate::panels::graphite::PROPERTY_FIELD_RADIUS;
 use crate::styles::{Radii, Spacing};
 
@@ -111,22 +111,6 @@ pub fn palette_panel(edge: Color) -> impl Fn(&Theme) -> container::Style + 'stat
     }
 }
 
-/// Ink of a caption in the form look.
-pub fn ink_text(theme: &Theme) -> text::Style {
-    text::Style {
-        color: Some(FormLook::of(theme).ink),
-        ..Default::default()
-    }
-}
-
-/// Muted ink of a popover caption.
-pub fn muted_text(theme: &Theme) -> text::Style {
-    text::Style {
-        color: Some(FormLook::of(theme).ink3),
-        ..Default::default()
-    }
-}
-
 /// The small swatch in the Color field: the colour, or the field fill with a
 /// strong hairline for the theme default.
 pub fn field_swatch(current: Option<[u8; 4]>) -> impl Fn(&Theme) -> container::Style + 'static {
@@ -143,20 +127,6 @@ pub fn field_swatch(current: Option<[u8; 4]>) -> impl Fn(&Theme) -> container::S
             ..container::Style::default()
         }
     }
-}
-
-/// The hex text box inside the field: no frame of its own, the field draws it.
-pub fn bare_input(theme: &Theme, status: text_input::Status) -> text_input::Style {
-    text_input::Style {
-        background: Background::Color(Color::TRANSPARENT),
-        border: Border::default(),
-        ..form_look::text_input_style(theme, status)
-    }
-}
-
-/// A swatch or chevron button of the field: no fill or frame.
-pub fn bare_button(_: &Theme, _: button::Status) -> button::Style {
-    button::Style::default()
 }
 
 /// The chevron of the Color field in the faint ink.
@@ -197,9 +167,13 @@ pub fn field_frame(
     }
 }
 
-/// A row of the popover menu (Custom…, Reset): lit on hover while `is_live`,
-/// in the faint ink otherwise.
-pub fn menu_row(is_live: bool) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+/// A row of the popover menu (Custom…, Reset): the sunken fill on hover
+/// while `is_live`, in the faint ink otherwise. (A menu row that greys by
+/// its button status on the hover overlay is
+/// [`super::panel_faces::overlay_menu_row`].)
+pub fn sunken_menu_row(
+    is_live: bool,
+) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     move |theme: &Theme, status| {
         let l = FormLook::of(theme);
         let hovered = matches!(status, button::Status::Hovered);
@@ -268,7 +242,10 @@ mod tests {
     /// translucent grey.
     #[test]
     fn colours_convert_and_a_missing_one_previews_grey() {
-        assert_eq!(from_rgba([255, 0, 0, 255]), Color::from_rgba(1.0, 0.0, 0.0, 1.0));
+        assert_eq!(
+            from_rgba([255, 0, 0, 255]),
+            Color::from_rgba(1.0, 0.0, 0.0, 1.0)
+        );
         assert_eq!(preview(None), Color::from_rgba(0.5, 0.5, 0.5, 0.4));
         assert_eq!(
             preview(Some([255, 255, 255, 255])),
@@ -297,12 +274,12 @@ mod tests {
         let theme = Theme::Dark;
         let l = FormLook::of(&theme);
         assert!(
-            menu_row(true)(&theme, button::Status::Hovered)
+            sunken_menu_row(true)(&theme, button::Status::Hovered)
                 .background
                 .is_some()
         );
         assert!(
-            menu_row(false)(&theme, button::Status::Hovered)
+            sunken_menu_row(false)(&theme, button::Status::Hovered)
                 .background
                 .is_none()
         );

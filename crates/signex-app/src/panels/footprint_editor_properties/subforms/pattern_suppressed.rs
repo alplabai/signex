@@ -15,7 +15,7 @@ use signex_widgets::{button, text};
 use super::super::super::{ArraySummary, PanelMsg, form_look};
 use super::helpers::{SP, Segment, TS, field_row, ghost_action, note, segmented};
 use super::pattern::{PatternKind, kind_of, number_mask, suppressed_cells};
-use crate::kit::metrics::HALF_STEP;
+use crate::kit::metrics::STEP_XS_HALF;
 
 /// The most instances the two side-by-side previews write out.
 const MAX_PREVIEW_INSTANCES: usize = 64;
@@ -143,7 +143,7 @@ fn preview_card<'a>(
 ) -> Element<'a, PanelMsg> {
     let is_active = pattern.suppressed_pads == mode;
     let shown = numbered_by(mode, &pattern.preview, pattern.sweep.unwrap_or_default());
-    let mut body = Column::<Element<'a, PanelMsg>>::new().spacing(HALF_STEP);
+    let mut body = Column::<Element<'a, PanelMsg>>::new().spacing(STEP_XS_HALF);
     for line in number_lines(&shown, mode) {
         body = body.push(text(UserText::new(line)).size(TS.caption).boxed());
     }

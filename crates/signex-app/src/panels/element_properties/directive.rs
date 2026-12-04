@@ -484,7 +484,7 @@ fn rule_filter<'a>(ctx: &PanelContext, query: String) -> Element<'a, PanelMsg> {
         .size(TS.body)
         .padding(iced::Padding::ZERO)
         .width(Length::Fill)
-        .style(crate::kit::form::borderless_input(ink, ink4));
+        .style(crate::kit::form::frameless_input(ink4, ink, ink));
     let field = container(
         iced::widget::row![glyph, input.boxed()]
             .spacing(SP.s)

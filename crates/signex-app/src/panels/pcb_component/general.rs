@@ -102,7 +102,7 @@ fn lock_control<'a>(form: &Form<'a>, facts: &'a PcbComponentFacts) -> Element<'a
         })
     });
     let icon =
-        crate::kit::panel_faces::svg_ink(crate::icons::static_glyph(LOCK_ICON), TS.caption, ink);
+        crate::kit::svg_glyph::svg_ink(crate::icons::static_glyph(LOCK_ICON), TS.caption, ink);
     let control = Row::new()
         .push_boxed(icon)
         .push_boxed(

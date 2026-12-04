@@ -1,16 +1,15 @@
 //! Faces the PCB Properties panels (primitive, board, component, room) share:
-//! a tinted glyph, the read-only value box, a bare input, a swatch, the lock
-//! toggle, the pour menu's button and rows, the opacity slider and the blank
-//! via-type picker. Each is a style or a small element built from theme
-//! tokens, so a panel names what a control is instead of styling it by hand.
+//! the bound segment flags, a swatch, the lock toggle, the pour menu's button
+//! and rows, the opacity slider and the blank via-type picker. Each is a
+//! style built from theme tokens, so a panel names what a control is instead
+//! of styling it by hand.
 
-use iced::widget::{button, container, pick_list, slider, svg, text, text_input};
+use iced::widget::{button, container, pick_list, slider};
 use iced::{Background, Border, Color, Theme};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::dropdown_style::DropdownLook;
 
 use crate::panels::form_look::FormLook;
-use crate::panels::graphite::PROPERTY_FIELD_RADIUS;
 use crate::styles::tokens::{Overlay, overlay, resolve};
 use crate::styles::{HAIRLINE, Radii, Spacing};
 
@@ -26,65 +25,6 @@ pub const GLOBAL_SWATCH: Color = Color::from_rgb(
 pub const FOLD_HEADER_GAP: f32 = 6.0;
 /// Side padding of a fold header's row.
 pub const FOLD_HEADER_PAD_X: f32 = 8.0;
-
-/// `glyph` repainted in one ink.
-pub fn tint<'a>(glyph: svg::Svg<'a>, ink: Color) -> svg::Svg<'a> {
-    glyph.style(move |_: &Theme, _| svg::Style {
-        color: Some(ink),
-        ..Default::default()
-    })
-}
-
-/// `handle` drawn `side` px square in one ink.
-pub fn svg_ink<'a>(handle: svg::Handle, side: f32, ink: Color) -> svg::Svg<'a> {
-    tint(svg(handle).width(side).height(side), ink)
-}
-
-/// A read-only value box of a Properties form: the field fill inside the
-/// field hairline.
-pub fn form_value(theme: &Theme) -> container::Style {
-    value_on(FormLook::of(theme).field, theme)
-}
-
-/// [`form_value`] at half the fill: a value that does not apply.
-pub fn form_value_faint(theme: &Theme) -> container::Style {
-    let fill = FormLook::of(theme).field;
-    value_on(Color { a: 0.5, ..fill }, theme)
-}
-
-fn value_on(fill: Color, theme: &Theme) -> container::Style {
-    container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            width: HAIRLINE,
-            radius: PROPERTY_FIELD_RADIUS.into(),
-            color: FormLook::of(theme).line,
-            ..Border::default()
-        },
-        ..container::Style::default()
-    }
-}
-
-/// Text in the form's ink.
-pub fn form_ink(theme: &Theme) -> text::Style {
-    text::Style {
-        color: Some(FormLook::of(theme).ink),
-        ..Default::default()
-    }
-}
-
-/// A text input inside a framed field (a prefix or an icon beside it): no
-/// fill or border of its own, so the frame's field look shows.
-pub fn bare_input(theme: &Theme, _status: text_input::Status) -> text_input::Style {
-    let l = FormLook::of(theme);
-    text_input::Style {
-        background: Background::Color(Color::TRANSPARENT),
-        border: Border::default(),
-        placeholder: l.ink4,
-        value: l.ink,
-        selection: Color { a: 0.4, ..l.accent },
-    }
-}
 
 /// A segment cell's style with its three flags (chosen, live, disabled)
 /// bound, so `style` draws `(theme, status)`.
@@ -166,8 +106,10 @@ pub fn menu_toggle(
     }
 }
 
-/// A menu row: ink text, the hover fill; greyed when disabled.
-pub fn menu_row(
+/// A menu row: ink text, the hover overlay while hovered or pressed; greyed
+/// when its button is disabled. (A row that lights the sunken fill and greys
+/// by a flag is [`super::swatch::sunken_menu_row`].)
+pub fn overlay_menu_row(
     tokens: &ThemeTokens,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     let (ink, ink4) = (crate::styles::ti(tokens.text), resolve(tokens).ink4);
@@ -227,24 +169,8 @@ pub fn blank_pick(theme: &Theme, status: pick_list::Status) -> pick_list::Style 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// The value box is the field fill in the field hairline; the faint one
-    /// halves only the fill.
-    #[test]
-    fn the_value_box_is_a_field_and_the_faint_one_halves_the_fill() {
-        let theme = Theme::Dark;
-        let l = FormLook::of(&theme);
-        let on = form_value(&theme);
-        assert_eq!(on.background, Some(Background::Color(l.field)));
-        assert_eq!(on.border.color, l.line);
-        assert_eq!(on.border.width, HAIRLINE);
-        assert_eq!(on.border.radius, PROPERTY_FIELD_RADIUS.into());
-        let faint = form_value_faint(&theme);
-        assert_eq!(
-            faint.background,
-            Some(Background::Color(Color { a: 0.5, ..l.field }))
-        );
-    }
+    use crate::kit::form_face::bare_input;
+    use iced::widget::text_input;
 
     /// A bare input paints nothing of its own; a swatch is its fill in its
     /// edge.

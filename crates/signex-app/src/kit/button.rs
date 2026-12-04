@@ -353,10 +353,22 @@ pub fn wash_link(
     }
 }
 
-/// A bare button that takes `fill` only while hovered (a section head).
+/// A bare button that takes `fill` only while hovered, not while pressed
+/// (a section head).
 pub fn hover_fill(fill: Color) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     move |_: &Theme, status: button::Status| button::Style {
         background: matches!(status, button::Status::Hovered).then_some(Background::Color(fill)),
+        ..button::Style::default()
+    }
+}
+
+/// A bare row button that takes `fill` while hovered or pressed, keeping
+/// the button's own ink and no edge.
+pub fn hover_press_fill(fill: Color) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    move |_: &Theme, status: button::Status| button::Style {
+        background: matches!(status, button::Status::Hovered | button::Status::Pressed)
+            .then_some(Background::Color(fill)),
+        border: Border::default(),
         ..button::Style::default()
     }
 }
@@ -388,6 +400,17 @@ mod footprint_properties_tests {
             t.background,
             Some(Background::Color(Color::WHITE.scale_alpha(0.5)))
         );
+    }
+
+    /// The fill-only row lights on hover and press and is bare at rest.
+    #[test]
+    fn a_fill_row_lights_only_when_hovered_or_pressed() {
+        let face = |s| hover_press_fill(Color::WHITE)(&Theme::Dark, s).background;
+        assert_eq!(
+            face(button::Status::Pressed),
+            Some(Background::Color(Color::WHITE))
+        );
+        assert_eq!(face(button::Status::Active), None);
     }
 }
 

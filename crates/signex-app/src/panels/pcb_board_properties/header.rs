@@ -108,7 +108,7 @@ fn filter_button<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Element<'a, Pa
         .width(TS.body)
         .height(TS.body);
     let glyph = if on < total {
-        crate::kit::panel_faces::tint(glyph, accent)
+        glyph.style(crate::kit::svg_glyph::glyph_ink(accent))
     } else {
         glyph
     };

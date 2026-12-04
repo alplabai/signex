@@ -171,7 +171,7 @@ pub(in crate::panels::footprint_editor_properties) fn number_input<'a>(
         .size(TS.caption)
         .width(Length::Fill)
         .padding(SP.xs)
-        .style(crate::kit::form::refused_input(
+        .style(crate::kit::form::outlined_input(
             error,
             crate::panels::form_look::text_input_style,
         ))

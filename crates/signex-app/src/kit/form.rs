@@ -84,13 +84,16 @@ pub fn mixed_input(
 pub fn ink(theme: &Theme) -> text::Style {
     text::Style {
         color: Some(FormLook::of(theme).ink),
+        ..text::Style::default()
     }
 }
 
-/// Text in the form's third ink (labels, read-only values).
+/// Text in the form's third ink (labels, read-only values, a popover
+/// caption).
 pub fn ink3(theme: &Theme) -> text::Style {
     text::Style {
         color: Some(FormLook::of(theme).ink3),
+        ..text::Style::default()
     }
 }
 
@@ -98,6 +101,7 @@ pub fn ink3(theme: &Theme) -> text::Style {
 pub fn ink4(theme: &Theme) -> text::Style {
     text::Style {
         color: Some(FormLook::of(theme).ink4),
+        ..text::Style::default()
     }
 }
 
@@ -118,7 +122,7 @@ pub fn count_pill(theme: &Theme) -> container::Style {
 pub fn disabled_face(theme: &Theme) -> button::Style {
     button::Style {
         text_color: FormLook::of(theme).ink4,
-        ..crate::panels::form_look::segment_cell(theme, false, false)
+        ..super::form_face::segment_face(theme, false, false)
     }
 }
 
@@ -170,8 +174,8 @@ pub fn checkbox_ink(
     }
 }
 
-/// A form text input in the `base` look whose outline takes `error` when
-/// there is one.
+/// A form text input in the `base` look whose outline takes `error` while
+/// there is one (an error, or a refused text).
 pub fn outlined_input(
     error: Option<Color>,
     base: fn(&Theme, text_input::Status) -> text_input::Style,
@@ -185,33 +189,20 @@ pub fn outlined_input(
     }
 }
 
-/// A form text input in the `base` look whose edge takes `refusal` while
-/// the text is refused.
-pub fn refused_input(
-    refusal: Option<Color>,
-    base: fn(&Theme, text_input::Status) -> text_input::Style,
-) -> impl Fn(&Theme, text_input::Status) -> text_input::Style + 'static {
-    move |theme: &Theme, status: text_input::Status| {
-        let mut style = base(theme, status);
-        if let Some(edge) = refusal {
-            style.border.color = edge;
-        }
-        style
-    }
-}
-
-/// A text input with no fill and no edge, for one drawn inside a frame:
-/// `ink` text, `muted` placeholder, a 40% `ink` selection.
-pub fn borderless_input(
-    ink: Color,
-    muted: Color,
+/// A text input with no fill and no edge of its own, for one drawn inside
+/// a frame (the field around it draws it): `value` text, `placeholder`, a
+/// 40% `accent` selection.
+pub fn frameless_input(
+    placeholder: Color,
+    value: Color,
+    accent: Color,
 ) -> impl Fn(&Theme, text_input::Status) -> text_input::Style + 'static {
     move |_: &Theme, _: text_input::Status| text_input::Style {
         background: Background::Color(Color::TRANSPARENT),
         border: Border::default(),
-        placeholder: muted,
-        value: ink,
-        selection: Color { a: 0.4, ..ink },
+        placeholder,
+        value,
+        selection: Color { a: 0.4, ..accent },
     }
 }
 
@@ -308,11 +299,26 @@ mod footprint_properties_tests {
         let theme = Theme::Dark;
         let red = Color::from_rgb(1.0, 0.0, 0.0);
         let st = text_input::Status::Active;
-        assert_eq!(refused_input(Some(red), field)(&theme, st).border.color, red);
         assert_eq!(
-            refused_input(None, field)(&theme, st).border.color,
+            outlined_input(Some(red), field)(&theme, st).border.color,
+            red
+        );
+        assert_eq!(
+            outlined_input(None, field)(&theme, st).border.color,
             Border::default().color
         );
+    }
+
+    /// The frameless input paints nothing of its own.
+    #[test]
+    fn the_frameless_input_has_no_frame() {
+        let s = frameless_input(Color::BLACK, Color::WHITE, Color::WHITE)(
+            &Theme::Dark,
+            text_input::Status::Active,
+        );
+        assert_eq!(s.background, Background::Color(Color::TRANSPARENT));
+        assert_eq!(s.border, Border::default());
+        assert_eq!(s.selection.a, 0.4);
     }
 
     /// The danger ink differs from the plain text ink.
@@ -333,7 +339,7 @@ mod tests {
 
     /// The inks read the form look; the count pill is sunken at the pill
     /// radius; the faint cell scales its own ink; an error recolours the
-    /// outline; the borderless input is clear; the field button is edged.
+    /// outline; the frameless input is clear; the field button is edged.
     #[test]
     fn the_form_inks_and_faces_keep_their_values() {
         let theme = Theme::Dark;
@@ -353,7 +359,7 @@ mod tests {
         let typing = text_input::Status::Active;
         let outlined = outlined_input(Some(red), input)(&theme, typing);
         assert_eq!(outlined.border.color, red);
-        let clear = borderless_input(Color::WHITE, Color::BLACK)(&theme, typing);
+        let clear = frameless_input(Color::BLACK, Color::WHITE, Color::WHITE)(&theme, typing);
         assert_eq!(clear.background, Background::Color(Color::TRANSPARENT));
         assert_eq!(clear.selection.a, 0.4);
         let tokens = theme_tokens(ThemeId::GraphiteDark);

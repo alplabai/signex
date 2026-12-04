@@ -191,7 +191,7 @@ fn global_card<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Shown<'a> {
     ]);
     let faint = form.faint();
     let lock =
-        crate::kit::panel_faces::svg_ink(crate::icons::static_glyph(GLYPH_LOCK), TS.caption, faint);
+        crate::kit::svg_glyph::svg_ink(crate::icons::static_glyph(GLYPH_LOCK), TS.caption, faint);
     let mut second = vec![lock.boxed()];
     second.extend(origin_line(form, origin_text(form, 0.0, 0.0)));
     second.push(iced::widget::Space::new().width(Length::Fill).boxed());

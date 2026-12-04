@@ -1,8 +1,8 @@
 //! Faces of the Annotations panel: a band with one edge, a selectable row,
-//! the reference chip, the raised action box, a glyph in one ink and the
-//! frameless search input. Colours come in resolved from the theme tokens.
+//! the reference chip and the raised action box. Colours come in resolved
+//! from the theme tokens.
 
-use iced::widget::{button, container, svg, text_input};
+use iced::widget::{button, container};
 use iced::{Background, Border, Color, Shadow, Theme};
 
 /// `fill` with `border` and nothing else (a file header, a kind box).
@@ -11,14 +11,6 @@ pub fn band(fill: Color, border: Border) -> impl Fn(&Theme) -> container::Style 
         background: Some(Background::Color(fill)),
         border,
         ..container::Style::default()
-    }
-}
-
-/// A svg glyph drawn in `ink`.
-pub fn glyph_ink(ink: Color) -> impl Fn(&Theme, svg::Status) -> svg::Style + 'static {
-    move |_: &Theme, _| svg::Style {
-        color: Some(ink),
-        ..svg::Style::default()
     }
 }
 
@@ -57,17 +49,6 @@ pub fn hover_row(
             .then_some(Background::Color(hover)),
         text_color: ink,
         border,
-        ..button::Style::default()
-    }
-}
-
-/// A row button that takes `hover` on hover or press and keeps the button's
-/// own ink and no edge.
-pub fn hover_fill(hover: Color) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
-    move |_: &Theme, status: button::Status| button::Style {
-        background: matches!(status, button::Status::Hovered | button::Status::Pressed)
-            .then_some(Background::Color(hover)),
-        border: Border::default(),
         ..button::Style::default()
     }
 }
@@ -133,21 +114,6 @@ pub fn raised_box(
     }
 }
 
-/// A text input without a frame of its own (the field around it draws it).
-pub fn frameless_input(
-    placeholder: Color,
-    value: Color,
-    accent: Color,
-) -> impl Fn(&Theme, text_input::Status) -> text_input::Style + 'static {
-    move |_, _| text_input::Style {
-        background: Background::Color(Color::TRANSPARENT),
-        border: Border::default(),
-        placeholder,
-        value,
-        selection: Color { a: 0.4, ..accent },
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -188,28 +154,5 @@ mod tests {
         assert_eq!(hovered(false).border.color, Color::WHITE);
         assert_eq!(hovered(true).border.color, Color::BLACK);
         assert_eq!(hovered(false).border.width, 1.0);
-    }
-
-    /// The fill-only row lights on hover and press and is bare at rest.
-    #[test]
-    fn a_fill_row_lights_only_when_hovered_or_pressed() {
-        let face = |s| hover_fill(Color::WHITE)(&Theme::Dark, s).background;
-        assert_eq!(
-            face(button::Status::Pressed),
-            Some(Background::Color(Color::WHITE))
-        );
-        assert_eq!(face(button::Status::Active), None);
-    }
-
-    /// The frameless input paints nothing of its own.
-    #[test]
-    fn the_frameless_input_has_no_frame() {
-        let s = frameless_input(Color::BLACK, Color::WHITE, Color::WHITE)(
-            &Theme::Dark,
-            text_input::Status::Active,
-        );
-        assert_eq!(s.background, Background::Color(Color::TRANSPARENT));
-        assert_eq!(s.border, Border::default());
-        assert_eq!(s.selection.a, 0.4);
     }
 }

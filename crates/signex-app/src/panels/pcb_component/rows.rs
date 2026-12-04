@@ -283,7 +283,7 @@ pub(super) fn input_with<'a>(
     field.boxed()
 }
 
-pub(super) use crate::kit::panel_faces::bare_input as bare_input_style;
+pub(super) use crate::kit::form_face::bare_input as bare_input_style;
 
 /// `content` (a bare input and what goes with it) in the field frame.
 pub(super) fn framed<'a>(form: &Form<'a>, content: Element<'a, PanelMsg>) -> Element<'a, PanelMsg> {
@@ -305,12 +305,12 @@ pub(super) fn value<'a>(shown: String) -> Element<'a, PanelMsg> {
             .size(TS.body)
             .wrapping(iced::widget::text::Wrapping::None)
             .ellipsis(iced::widget::text::Ellipsis::End)
-            .style(crate::kit::panel_faces::form_ink),
+            .style(crate::kit::form::ink),
     )
     .padding([SP.s, SP.m])
     .width(Length::Fill)
     .clip(true)
-    .style(crate::kit::panel_faces::form_value)
+    .style(crate::kit::surface::form_box(form_look::value_box))
     .boxed()
 }
 
@@ -416,7 +416,7 @@ pub(super) fn eye<'a>(
         r.ink4
     };
     let icon =
-        crate::kit::panel_faces::svg_ink(super::super::pcb_layers::eye_handle(!open), TS.body, ink);
+        crate::kit::svg_glyph::svg_ink(super::super::pcb_layers::eye_handle(!open), TS.body, ink);
     let mut eye = button(icon)
         .padding([SP.s, SP.s])
         .style(form_look::ghost_button);
@@ -453,8 +453,7 @@ pub(super) fn callout<'a>(
     action: Element<'a, PanelMsg>,
 ) -> Element<'a, PanelMsg> {
     let (ground, ink) = pill_colors(&form.ctx.tokens, PillTone::Warn);
-    let icon =
-        crate::kit::panel_faces::svg_ink(crate::icons::static_glyph(WARN_ICON), TS.body, ink);
+    let icon = crate::kit::svg_glyph::svg_ink(crate::icons::static_glyph(WARN_ICON), TS.body, ink);
     let body = Row::new()
         .push_boxed(icon)
         .push_boxed(text(line).size(TS.caption).color(ink).width(Length::Fill))

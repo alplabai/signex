@@ -232,7 +232,7 @@ pub(super) fn value_box<'a>(look: Look<'a>, value: impl Into<Label<'a>>) -> Elem
     .padding([SP.xs, SP.s])
     .width(Length::Fill)
     .clip(true)
-    .style(crate::kit::panel_faces::form_value)
+    .style(crate::kit::surface::form_box(form_look::value_box))
     .boxed()
 }
 
@@ -503,7 +503,7 @@ pub(super) fn fixed_value<'a>(
     let boxed = container(text(value).size(TS.body).color(resolve(look.tokens()).ink4))
         .padding([SP.xs, SP.s])
         .width(Length::Fill)
-        .style(crate::kit::panel_faces::form_value_faint);
+        .style(crate::kit::form_face::form_value_faint);
     with_tip(look, boxed.boxed(), tip)
 }
 

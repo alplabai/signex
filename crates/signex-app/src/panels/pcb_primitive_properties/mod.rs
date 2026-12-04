@@ -465,7 +465,7 @@ fn lock_icon<'a>(look: rows::Look<'a>, facts: &'a PcbPrimitiveFacts) -> Element<
     } else {
         crate::icons::icon_chrome_lock(theme)
     };
-    let icon = crate::kit::panel_faces::svg_ink(handle, TS.label, ink);
+    let icon = crate::kit::svg_glyph::svg_ink(handle, TS.label, ink);
     // Locked is the toggle's on state; a hover over it unlocked is neutral.
     let (on_fill, hover) = (
         r.selected,
@@ -502,7 +502,7 @@ fn tip_text<'a>(
 /// The search field: a magnifier and the text, in one field frame.
 fn search<'a>(look: rows::Look<'a>, common: &'a PrimitiveCommon) -> Element<'a, PanelMsg> {
     let faint = resolve(look.tokens()).ink4;
-    let icon = crate::kit::panel_faces::svg_ink(
+    let icon = crate::kit::svg_glyph::svg_ink(
         crate::icons::icon_chrome_search(look.ctx.theme_id),
         TS.body,
         faint,
@@ -511,7 +511,7 @@ fn search<'a>(look: rows::Look<'a>, common: &'a PrimitiveCommon) -> Element<'a, 
         .on_input(|text| PanelMsg::PcbPrimitive(PcbPrimitiveMsg::SearchTyped(text)))
         .size(TS.body)
         .padding([SP.xs, SP.xs])
-        .style(crate::kit::panel_faces::bare_input)
+        .style(crate::kit::form_face::bare_input)
         .width(Length::Fill);
     let field = container(
         row![icon, input]
@@ -548,7 +548,7 @@ fn callout<'a>(
     } else {
         crate::icons::icon_chrome_info(theme)
     };
-    let icon = crate::kit::panel_faces::svg_ink(handle, TS.body, ink);
+    let icon = crate::kit::svg_glyph::svg_ink(handle, TS.body, ink);
     let mut line = row![
         icon,
         text(message)

@@ -61,7 +61,7 @@ fn icon_button<'a>(
     let glyph = svg(handle)
         .width(TS.body)
         .height(TS.body)
-        .style(crate::kit::note_face::glyph_ink(ink));
+        .style(crate::kit::svg_glyph::glyph_ink(ink));
     signex_widgets::button(glyph)
         .padding(SP.xs)
         .style(crate::panels::form_look::ghost_button)
@@ -179,7 +179,7 @@ pub(super) fn add_sheet_variable_row<'a>(ctx: &'a PanelContext) -> Element<'a, P
     let glyph = svg(crate::icons::icon_plus(ctx.theme_id))
         .width(TS.body)
         .height(TS.body)
-        .style(crate::kit::note_face::glyph_ink(ink));
+        .style(crate::kit::svg_glyph::glyph_ink(ink));
     let add = signex_widgets::button(
         row![
             glyph,

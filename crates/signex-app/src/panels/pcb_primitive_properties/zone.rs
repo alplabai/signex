@@ -506,7 +506,7 @@ fn pour_menu<'a>(look: Look<'a>, common: &PrimitiveCommon) -> Element<'a, PanelM
         .padding([SP.xs, SP.s])
         .width(Length::Fill)
         .on_press_maybe(msg.map(pour_msg))
-        .style(crate::kit::panel_faces::menu_row(look.tokens()))
+        .style(crate::kit::panel_faces::overlay_menu_row(look.tokens()))
         .boxed()
     };
     let items = column![

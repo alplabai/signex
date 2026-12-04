@@ -1,7 +1,23 @@
-//! A square glyph from an SVG asset, optionally recoloured in one ink.
+//! A square glyph from an SVG asset, optionally recoloured in one ink, and
+//! the one-ink svg style itself.
 
 use iced::widget::svg;
 use iced::{Color, Element, Theme, Widget as _};
+
+/// The svg style that repaints a glyph in `ink`.
+pub fn glyph_ink(ink: Color) -> impl Fn(&Theme, svg::Status) -> svg::Style + 'static {
+    move |_: &Theme, _| svg::Style {
+        color: Some(ink),
+        ..svg::Style::default()
+    }
+}
+
+/// `handle` drawn `side` px square in `ink`, as the svg widget itself (not
+/// boxed, unlike [`svg_glyph`]) for a caller that boxes it or puts it in a
+/// button.
+pub fn svg_ink<'a>(handle: svg::Handle, side: f32, ink: Color) -> svg::Svg<'a> {
+    svg(handle).width(side).height(side).style(glyph_ink(ink))
+}
 
 /// `handle` drawn `side` px square. `ink` repaints every path in one colour;
 /// `None` keeps the asset's own colours (a multi-colour glyph).
@@ -47,6 +63,20 @@ mod tests {
         let handle = svg::Handle::from_memory(SQUARE);
         let size = root_size(
             svg_glyph_by::<()>(handle, 12.0, |_| Color::BLACK, 0.5),
+            iced::Size::new(100.0, 100.0),
+        );
+        assert!((size.width - 12.0).abs() < 0.5 && (size.height - 12.0).abs() < 0.5);
+    }
+
+    /// The one-ink style paints its ink; the inked svg is a square of its
+    /// side.
+    #[test]
+    fn the_ink_style_paints_its_ink_and_the_inked_svg_is_square() {
+        let style = glyph_ink(Color::WHITE)(&Theme::Dark, svg::Status::Idle);
+        assert_eq!(style.color, Some(Color::WHITE));
+        let handle = svg::Handle::from_memory(SQUARE);
+        let size = root_size::<()>(
+            svg_ink(handle, 12.0, Color::BLACK).boxed(),
             iced::Size::new(100.0, 100.0),
         );
         assert!((size.width - 12.0).abs() < 0.5 && (size.height - 12.0).abs() < 0.5);

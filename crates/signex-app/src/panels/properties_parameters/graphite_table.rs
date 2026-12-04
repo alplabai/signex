@@ -101,7 +101,7 @@ pub(super) fn group_header<'a>(
         .padding(iced::Padding::ZERO)
         .width(Length::Fill)
         .on_press(PanelMsg::ToggleSection(key.to_string()))
-        .style(crate::kit::swatch::bare_button)
+        .style(crate::kit::button::bare)
         .boxed()
 }
 

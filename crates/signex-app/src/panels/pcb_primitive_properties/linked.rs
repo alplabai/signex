@@ -5,9 +5,8 @@
 //! rows share: a collapsible section header, a segmented row, the Ends row
 //! and a field with an X / Y / Start / End prefix.
 
-use iced::widget::button::Style as ButtonStyle;
 use iced::widget::{Space, container, mouse_area, row};
-use iced::{Color, Element, Length, Padding, Theme, Widget as _};
+use iced::{Color, Element, Length, Padding, Widget as _};
 use signex_i18n::{Localized, MessageId, ids};
 use signex_types::pcb_end_cap::EndCap;
 use signex_widgets::property_illustration::{
@@ -153,23 +152,7 @@ pub(super) fn segments<'a>(cells: Vec<Segment>) -> Element<'a, PanelMsg> {
 
 /// How a segment cell draws: chosen, live (pressable), disabled (faded as
 /// a whole, as a disabled control is) or inert (greyed text unless chosen).
-pub(super) fn segment_style(
-    theme: &Theme,
-    is_on: bool,
-    is_live: bool,
-    is_disabled: bool,
-    status: iced::widget::button::Status,
-) -> ButtonStyle {
-    if is_disabled && !is_on {
-        return crate::styles::dimmed_button(form_look::segment_cell(theme, false, false));
-    }
-    let hovered = is_live && matches!(status, iced::widget::button::Status::Hovered);
-    let mut style = form_look::segment_cell(theme, is_on, hovered && !is_on);
-    if !is_live && !is_on {
-        style.text_color = form_look::FormLook::of(theme).ink4;
-    }
-    style
-}
+pub(super) use crate::kit::form_face::flagged_segment_face as segment_style;
 
 /// [`segments`] with each cell marked disabled or not.
 fn segment_row<'a>(cells: Vec<(Segment, bool)>) -> Element<'a, PanelMsg> {
@@ -269,7 +252,7 @@ pub(super) fn prefixed_text<'a>(
     let faint = resolve(look.tokens()).ink4;
     let bare = input(common, field, value, look)
         .padding(crate::kit::inset::vertical(SP.s))
-        .style(crate::kit::panel_faces::bare_input);
+        .style(crate::kit::form_face::bare_input);
     container(
         row![text(look.t(prefix)).size(TS.caption).color(faint), bare]
             .spacing(SP.xs)

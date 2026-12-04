@@ -60,7 +60,7 @@ fn remove_button<'a>(
 ) -> Element<'a, PanelMsg> {
     let ink = ti(form.ctx.tokens.text);
     let icon =
-        crate::kit::panel_faces::svg_ink(crate::icons::icon_close(form.ctx.theme_id), TS.body, ink);
+        crate::kit::svg_glyph::svg_ink(crate::icons::icon_close(form.ctx.theme_id), TS.body, ink);
     let mut remove = button(icon)
         .padding([SP.s, SP.s])
         .style(form_look::ghost_button);
