@@ -216,13 +216,18 @@ impl Signex {
     /// overlay that paints it. A migrated modal adds the keys of its own
     /// spec here (`ModalSpec::keys`) while it is open, so the Esc ladder and
     /// the Enter claim read the same spec the modal is drawn from. Built on
-    /// the kit so far: Create Rooms from Sheets, Create Sheet, Close Project
-    /// and the Exit confirm. The order here means nothing: the frontmost is
-    /// the one `PAINT_ORDER` paints last (`OpenOverlays::kit_modal_in_front`).
+    /// the kit so far: the Device Sheet Symbol picker, Create Rooms from
+    /// Sheets, Create Sheet, Close Project and the Exit confirm. The order
+    /// here means nothing: the frontmost is the one `PAINT_ORDER` paints last
+    /// (`OpenOverlays::kit_modal_in_front`).
     pub(super) fn kit_modals_by_overlay(
         &self,
     ) -> Vec<(OverlayId, crate::kit::modal::ModalKeys<crate::app::Message>)> {
         [
+            (
+                OverlayId::DeviceSheetPicker,
+                self.device_sheet_picker_keys(),
+            ),
             (OverlayId::CreateRooms, self.create_rooms_keys()),
             (
                 OverlayId::CreateChildSheetConfirm,

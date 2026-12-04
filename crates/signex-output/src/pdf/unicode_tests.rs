@@ -320,7 +320,7 @@ fn every_builtin_template_with_an_empty_title_defines_all_used_fonts() {
         assert!(ctx.metadata.title.is_empty(), "premise: empty title");
         let opts = PdfOptions {
             include_title_block: true,
-            sheet_template: Some(id.clone()),
+            sheet_templates: super::tests::builtin_on_every_page(&ctx, &id),
             ..Default::default()
         };
         let out = PdfExporter.export(&ctx, &opts).expect("export");

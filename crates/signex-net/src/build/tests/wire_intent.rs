@@ -325,6 +325,7 @@ fn with_sheet_pin(sheet: &mut SchematicSheet, at: Xy) {
             user_moved: false,
         }],
         instances: Vec::new(),
+        library_sheet: None,
     });
 }
 

@@ -106,6 +106,7 @@ fn netted_sheet(sheet_pin: bool) -> SchematicSheet {
                 user_moved: false,
             }],
             instances: Vec::new(),
+            library_sheet: None,
         });
     }
     sheet

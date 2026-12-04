@@ -1462,6 +1462,7 @@ fn fixture_schematic_with_symbol_and_child_sheet()
             fields_autoplaced: false,
             pins: Vec::new(),
             instances: Vec::new(),
+            library_sheet: None,
         }],
         ..Default::default()
     };

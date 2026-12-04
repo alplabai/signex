@@ -370,6 +370,7 @@ pub fn sheet_symbol_from_sheet(
         fields_autoplaced: false,
         pins,
         instances: Vec::new(),
+        library_sheet: None,
     }
 }
 

@@ -355,6 +355,7 @@ fn closing_a_project_keeps_a_same_directory_projects_dirty_child_sheet() {
             fields_autoplaced: false,
             pins: Vec::new(),
             instances: Vec::new(),
+            library_sheet: None,
         });
     let root = signex_engine::Engine::new(root_sheet).expect("engine");
     app.document_state.engines.insert(b_root, root);
@@ -388,6 +389,7 @@ fn write_sheet_with_child(parent: &Path, child_filename: &str) {
             fields_autoplaced: false,
             pins: Vec::new(),
             instances: Vec::new(),
+            library_sheet: None,
         });
     let text = signex_types::format::SnxSchematic::new(sheet)
         .write_string()
@@ -872,6 +874,7 @@ fn an_engine_opened_through_a_raw_dotdot_path_still_marks_its_children_as_the_si
             fields_autoplaced: false,
             pins: Vec::new(),
             instances: Vec::new(),
+            library_sheet: None,
         });
     let mut engine = signex_engine::Engine::new(sheet).expect("engine");
     engine.set_path(Some(raw_b.clone()));
@@ -1065,6 +1068,7 @@ fn engine_referencing(path: &Path, child: &str) -> signex_engine::Engine {
             fields_autoplaced: false,
             pins: Vec::new(),
             instances: Vec::new(),
+            library_sheet: None,
         });
     let mut engine = signex_engine::Engine::new(sheet).expect("engine");
     engine.set_path(Some(path.to_path_buf()));
