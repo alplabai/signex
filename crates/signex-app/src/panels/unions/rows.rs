@@ -7,7 +7,7 @@
 use std::sync::OnceLock;
 
 use iced::widget::{Column, Row, Space, column, container, mouse_area, row, svg};
-use iced::{Alignment, Background, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{UserText, ids, t};
 use signex_widgets::text;
 
@@ -209,10 +209,7 @@ fn union_row<'a>(ctx: &'a PanelContext, u: &'a UnionRow) -> Element<'a, PanelMsg
     let accent_bar = container(Space::new().width(BAR_W).height(Length::Fill))
         .width(BAR_W)
         .height(Length::Fixed(ROW_H))
-        .style(move |_: &Theme| container::Style {
-            background: bar.map(Background::Color),
-            ..container::Style::default()
-        });
+        .style(crate::kit::surface::fill(bar));
     let line = row![
         accent_bar,
         container(body)
@@ -224,10 +221,7 @@ fn union_row<'a>(ctx: &'a PanelContext, u: &'a UnionRow) -> Element<'a, PanelMsg
     mouse_area(
         container(line)
             .width(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                background: fill.map(Background::Color),
-                ..container::Style::default()
-            }),
+            .style(crate::kit::surface::fill(fill)),
     )
     .on_press(um(UnionsMsg::RowPicked { sheet, union }))
     .boxed()

@@ -71,12 +71,20 @@ fn body<'a>(ctx: &'a PanelContext) -> Column<Element<'a, PanelMsg>> {
     let editing = text(preset_editing_line(i18n, idx, preset))
         .size(TS.caption)
         .color(muted);
-    column = column.push(container(editing).padding([0.0, SP.m]).boxed());
+    column = column.push(
+        container(editing)
+            .padding(crate::kit::inset::panel_sides())
+            .boxed(),
+    );
     column = column.push(name_row(ctx, idx, preset));
     let kinds = text(kinds_line(i18n, idx, preset))
         .size(TS.caption)
         .color(muted);
-    column.push(container(kinds).padding([0.0, SP.m]).boxed())
+    column.push(
+        container(kinds)
+            .padding(crate::kit::inset::panel_sides())
+            .boxed(),
+    )
 }
 
 /// A chip per preset, the one selected for editing lit, then Save current,
@@ -169,7 +177,7 @@ fn name_row<'a>(
         .push(field)
         .push(delete);
     container(line)
-        .padding([0.0, SP.m])
+        .padding(crate::kit::inset::panel_sides())
         .width(Length::Fill)
         .boxed()
 }
