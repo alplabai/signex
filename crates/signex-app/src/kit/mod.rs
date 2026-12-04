@@ -3,7 +3,7 @@
 //! come from `ThemeTokens`, `Radii` and `Spacing`.
 //!
 //! Leaf elements: [`button`], [`callout`], [`card`], [`check_pip`],
-//! [`chip`], [`divider`], [`field_row`], [`inset`], [`key_cap`],
+//! [`chip`], [`divider`], [`field_row`], [`form`], [`inset`], [`key_cap`],
 //! [`pane_scroll`], [`search_field`], [`stat_tile`], [`surface`],
 //! [`table_header`], [`tooltip`], [`unit_field`], the [`dialog_footer`]
 //! (plain or a band) and the [`dialog_header`].
@@ -32,6 +32,7 @@ pub mod divider;
 pub mod dot;
 pub mod empty_state;
 pub mod field_row;
+pub mod form;
 pub mod glyph_button;
 pub mod icon_button;
 pub mod inset;

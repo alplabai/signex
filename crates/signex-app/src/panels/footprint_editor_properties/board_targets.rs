@@ -146,7 +146,9 @@ fn picker_row<'a>(
         .spacing(SP.m)
         .align_y(iced::Alignment::Center),
     )
-    .padding(crate::kit::inset::vertical(2.0))
+    .padding(crate::kit::inset::vertical(
+        crate::kit::metrics::PROPERTY_ROW_PAD_Y,
+    ))
     .width(Length::Fill)
     .boxed()
 }

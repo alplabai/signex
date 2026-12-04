@@ -4,8 +4,9 @@
 //! link of an illustration.
 
 use super::super::*;
-use crate::panels::form_look::{self, FormLook};
-use crate::panels::{SelectionFormMsg, graphite::PROPERTY_FIELD_RADIUS};
+use crate::kit::{self, inset, metrics};
+use crate::panels::SelectionFormMsg;
+use crate::panels::form_look;
 use crate::styles::{Spacing, TypeScale};
 use iced::Widget;
 use signex_widgets::Label;
@@ -60,10 +61,7 @@ where
         )
         .padding([SP.s, SP.xs])
         .on_press(on_pick(value))
-        .style(move |theme: &Theme, status: iced::widget::button::Status| {
-            let hovered = matches!(status, iced::widget::button::Status::Hovered);
-            form_look::segment_cell(theme, active, hovered && !active)
-        })
+        .style(kit::form::segment_cell(active, true, form_look::segment_cell))
         .boxed();
         let cell = match tip {
             Some(tip) => signex_widgets::tooltip(
@@ -95,7 +93,7 @@ pub(in crate::panels) fn control_row<'a>(
         .spacing(SP.m)
         .align_y(iced::Alignment::Center),
     )
-    .padding(crate::kit::inset::vertical(2.0))
+    .padding(inset::vertical(metrics::PROPERTY_ROW_PAD_Y))
     .width(Length::Fill)
     .boxed()
 }
@@ -108,19 +106,8 @@ pub(in crate::panels) fn count_pill<'a>(count: String) -> Element<'a, PanelMsg> 
             .font(iced::Font::MONOSPACE)
             .wrapping(iced::widget::text::Wrapping::None),
     )
-    .padding([0.0, SP.s])
-    .style(|theme: &Theme| {
-        let l = FormLook::of(theme);
-        container::Style {
-            background: Some(Background::Color(l.sunken)),
-            text_color: Some(l.ink3),
-            border: Border {
-                radius: PROPERTY_FIELD_RADIUS.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        }
-    })
+    .padding(inset::horizontal(SP.s))
+    .style(kit::form::sunken_pill)
     .boxed()
 }
 
@@ -155,12 +142,11 @@ pub(in crate::panels) fn counted_section<'a>(
         bottom: SP.s,
         left: SP.l,
     }))
-    .padding(0)
+    .padding(iced::Padding::ZERO)
     .width(Length::Fill)
     .on_press(PanelMsg::ToggleSection(key.to_string()))
-    .style(|_: &Theme, _| iced::widget::button::Style::default());
+    .style(kit::button::bare);
     let mut col = Column::new()
-        .spacing(0)
         .width(Length::Fill)
         .push(header.boxed());
     if !is_collapsed {
@@ -181,10 +167,7 @@ pub(in crate::panels) fn hover_linked<'a>(
     let wash = crate::styles::tokens::resolve(&ctx.tokens).selected_hover;
     let row = container(row)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: lit.then_some(Background::Color(wash)),
-            ..container::Style::default()
-        });
+        .style(kit::surface::fill(lit.then_some(wash)));
     let hovered = |message: IllustrationMsg| {
         PanelMsg::SelectionForm(SelectionFormMsg::IllustrationHovered(message))
     };

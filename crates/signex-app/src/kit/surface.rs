@@ -91,6 +91,37 @@ pub fn soft(fill: Color) -> impl Fn(&Theme) -> container::Style + 'static {
     }
 }
 
+/// A read-only value box of a Properties form: `fill` inside a hairline
+/// `edge` at the form field radius.
+pub fn field_box(fill: Color, edge: Color) -> impl Fn(&Theme) -> container::Style + 'static {
+    move |_: &Theme| container::Style {
+        background: Some(Background::Color(fill)),
+        border: Border {
+            width: HAIRLINE,
+            color: edge,
+            radius: crate::panels::graphite::PROPERTY_FIELD_RADIUS.into(),
+            ..Border::default()
+        },
+        ..container::Style::default()
+    }
+}
+
+/// A bar of `fill` (`None`: nothing) with rounded ends of `radius`, as the
+/// marker under a chosen tab.
+pub fn rounded_fill(
+    fill: Option<Color>,
+    radius: f32,
+) -> impl Fn(&Theme) -> container::Style + 'static {
+    move |_: &Theme| container::Style {
+        background: fill.map(Background::Color),
+        border: Border {
+            radius: radius.into(),
+            ..Border::default()
+        },
+        ..container::Style::default()
+    }
+}
+
 /// A small page: `fill` inside a `line` hairline at the small radius (the
 /// file tile a list row leads with).
 pub fn tile(fill: Color, line: Color) -> impl Fn(&Theme) -> container::Style + 'static {
@@ -174,6 +205,25 @@ mod tests {
         let page = at(tile(Color::WHITE, Color::BLACK));
         assert_eq!(page.border.color, Color::BLACK);
         assert_eq!(page.border.radius, Radii::GRAPHITE.small.into());
+    }
+
+    /// A field box is a fill inside a hairline edge at the field radius; a
+    /// rounded fill has no edge and `None` paints nothing.
+    #[test]
+    fn a_field_box_and_a_rounded_fill_follow_their_arguments() {
+        let boxed = at(field_box(Color::WHITE, Color::BLACK));
+        assert_eq!(boxed.background, Some(Background::Color(Color::WHITE)));
+        assert_eq!(boxed.border.width, HAIRLINE);
+        assert_eq!(boxed.border.color, Color::BLACK);
+        assert_eq!(
+            boxed.border.radius,
+            crate::panels::graphite::PROPERTY_FIELD_RADIUS.into()
+        );
+        let bar = at(rounded_fill(Some(Color::BLACK), 3.0));
+        assert_eq!(bar.background, Some(Background::Color(Color::BLACK)));
+        assert_eq!(bar.border.width, 0.0);
+        assert_eq!(bar.border.radius, 3.0.into());
+        assert_eq!(at(rounded_fill(None, 3.0)).background, None);
     }
 
     /// A backdrop fills the window it is laid out in.
