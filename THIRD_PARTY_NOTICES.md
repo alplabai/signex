@@ -106,6 +106,52 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## WaveDrom and bit-field
+
+- Use: the timing diagram renderer in `crates/signex-wavedrom` is a Rust port
+  of WaveDrom's renderer, linked into every binary that draws timing
+  diagrams. Each ported file names the upstream files it derives from in its
+  header. The default skin's brick shapes are carried over as data, and
+  WaveDrom's own test inputs are test fixtures
+  (`crates/signex-wavedrom/testdata/upstream/`). Register diagrams port
+  bit-field's renderer into the same crate (listed here ahead of them).
+- Sources:
+  - WaveDrom, <https://github.com/wavedrom/wavedrom>, commit
+    `bba370ba8d5618bc6c47da7250b3720af837ae60`.
+  - bit-field, <https://github.com/wavedrom/bitfield>, commit `8f5fd3ef86`.
+- Licence: MIT.
+  - WaveDrom: Copyright (c) 2011-2026 Aliaksei Chapyzhenka
+  - bit-field: Copyright (c) 2015-2026 Aliaksei Chapyzhenka
+- Modifications:
+  - the JavaScript was translated to Rust and restructured;
+  - colours and fonts come from a theme instead of skins, as inline SVG
+    attributes;
+  - input is read as JSON5 data with typed errors instead of being
+    evaluated;
+  - Signex additions: Signal:Cell edges, threshold levels, `vscale`.
+
+The MIT licence each of them is under, with its copyright line above:
+
+```text
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## The Python runtime download (#2977)
 
 - Use: the Design Notebook's Python cells run in it. It is a separate

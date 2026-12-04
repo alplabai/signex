@@ -1,0 +1,6 @@
+// `<…>`: characters inside the brackets take half a cycle each.
+{signal: [
+  {name: "clk", wave: "p........."},
+  {name: "bus", wave: "==2<30>2<0xx1>2", data: ["a", "b", "c", "d", "e", "f"]},
+  {name: "gap", wave: "x=<x|>=<x|>=.", data: ["a", "b", "c"]},
+]}

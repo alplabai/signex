@@ -1,0 +1,8 @@
+// `phase` shifts a lane left (positive) or right (negative) by cycles; the
+// data label of a run cut by the shift stays.
+{signal: [
+  {name: "clk", wave: "p....."},
+  {name: "data", wave: "x3.4.x", data: "a b", phase: 0.5},
+  {name: "late", wave: "01.0.", phase: -0.5},
+  {name: "cut", wave: "3..4.x", data: "a b", phase: 1},
+]}

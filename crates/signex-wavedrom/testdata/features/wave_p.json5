@@ -1,0 +1,2 @@
+// `p`: a clock starting high, and entered from low, high and `h`.
+{signal: [{name: "p", wave: "p...0p.1p.hp."}]}

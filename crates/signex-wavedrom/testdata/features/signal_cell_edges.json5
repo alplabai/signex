@@ -1,0 +1,7 @@
+// Signal:Cell edges (Signex): ends name a signal and a 0-based wave cell;
+// node letters are given automatically, a–z first.
+{signal: [
+  {name: "clk", wave: "p......"},
+  {name: "req", wave: "01...0."},
+  {name: "ack", wave: "0..1..0"},
+], edge: ["req:1~>ack:3 t_ack", "ack:3 -|> req:5 t_rel", "req:5<->ack:6"]}

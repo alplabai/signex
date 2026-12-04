@@ -1,0 +1,2 @@
+// `n`: a clock starting low, and entered from low, high and `l`.
+{signal: [{name: "n", wave: "n...0n.1n.ln."}]}

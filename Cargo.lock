@@ -7013,6 +7013,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "signex-wavedrom"
+version = "26.11.1"
+dependencies = [
+ "roxmltree 0.21.2",
+]
+
+[[package]]
 name = "signex-widgets"
 version = "26.11.1"
 dependencies = [

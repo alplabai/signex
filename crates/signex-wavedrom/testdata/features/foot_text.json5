@@ -1,0 +1,2 @@
+// `foot.text`: a caption under the lanes.
+{signal: [{name: "clk", wave: "p..."}], foot: {text: "Figure 1"}}

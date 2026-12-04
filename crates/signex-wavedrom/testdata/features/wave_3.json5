@@ -1,0 +1,2 @@
+// `3`: data in colour 3, into and out of other data.
+{signal: [{name: "3", wave: "x3.2.3.4.3.1", data: ["a", "b", "c", "d", "e"]}]}

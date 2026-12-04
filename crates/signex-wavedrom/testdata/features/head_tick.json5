@@ -1,0 +1,2 @@
+// `head.tick`: numbers on the cycle marks, counting from the value.
+{signal: [{name: "clk", wave: "p...."}], head: {text: "Ticks", tick: 3}}

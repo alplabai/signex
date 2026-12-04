@@ -1,0 +1,2 @@
+// `=`: data in the default colour, entered from each level and from data.
+{signal: [{name: "=", wave: "0=.1=.x=.z=.==.", data: ["a", "b", "c", "d", "e", "f"]}]}

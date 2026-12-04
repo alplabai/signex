@@ -1,0 +1,6 @@
+// The dark theme on every kind of brick.
+{signal: [
+  {name: "clk", wave: "P..|.."},
+  {name: "bus", wave: "x3.45|x", data: "a b c"},
+  {name: "lvl", wave: "01zud0"},
+], head: {text: "Dark", tick: 0}}

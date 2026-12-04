@@ -1,0 +1,165 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="246" viewBox="0 0 240 246" overflow="hidden" font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="14.667">
+<defs>
+<g id="wd-000">
+<path d="m 0,40,20,0" fill="none" stroke="#000000" stroke-width="1" stroke-linecap="round"/>
+</g>
+<g id="wd-0m1">
+<path d="M 0,40,3,40,9,0,20,0" fill="none" stroke="#000000" stroke-width="1" stroke-linecap="round"/>
+</g>
+<g id="wd-111">
+<path d="M 0,0,20,0" fill="none" stroke="#000000" stroke-width="1" stroke-linecap="round"/>
+</g>
+<g id="wd-1mz">
+<path d="m 0,0,3,0 c 7,20,12,20,17,20" fill="none" stroke="#000000" stroke-width="1" stroke-linecap="round"/>
+</g>
+<g id="wd-nclk">
+<path d="m 0,0,0,40,20,0" fill="none" stroke="#000000" stroke-width="1" stroke-linecap="round"/>
+</g>
+<g id="wd-pclk">
+<path d="M 0,40,0,0,20,0" fill="none" stroke="#000000" stroke-width="1" stroke-linecap="round"/>
+</g>
+<g id="wd-vmx-3">
+<path d="M 0,0,0,40,3,40,6,20,3,0" fill="#ffffb4" stroke="none"/>
+<path d="m 0,0,3,0,6,40,11,0" fill="none" stroke="#000000" stroke-width="1" stroke-linecap="round"/>
+<path d="M 0,40,3,40,9,0,20,0" fill="none" stroke="#000000" stroke-width="1" stroke-linecap="round"/>
+<path d="m 20,30,-5,10" fill="none" stroke="#000000" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M 20,20,10,40" fill="none" stroke="#000000" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M 20,10,8,34" fill="none" stroke="#000000" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M 20,0,7,26" fill="none" stroke="#000000" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M 15,0,7,16" fill="none" stroke="#000000" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M 10,0,9,2" fill="none" stroke="#000000" stroke-width="0.5" stroke-linecap="round"/>
+</g>
+<g id="wd-vvv-3">
+<path d="M 20,40,0,40,0,0,20,0" fill="#ffffb4" stroke="none"/>
+<path d="m 0,40,20,0" fill="none" stroke="#000000" stroke-width="1" stroke-linecap="round"/>
+<path d="M 0,0,20,0" fill="none" stroke="#000000" stroke-width="1" stroke-linecap="round"/>
+</g>
+<g id="wd-xmv-3">
+<path d="M 9,0,20,0,20,40,9,40,6,20 z" fill="#ffffb4" stroke="none"/>
+<path d="M 0,40,3,40,9,0,20,0" fill="none" stroke="#000000" stroke-width="1" stroke-linecap="round"/>
+<path d="m 0,0,3,0,6,40,11,0" fill="none" stroke="#000000" stroke-width="1" stroke-linecap="round"/>
+<path d="M 0,10,3.5,3" fill="none" stroke="#000000" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M 0,20,4.5,11" fill="none" stroke="#000000" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M 0,30,6,18" fill="none" stroke="#000000" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M 0,40,4,32" fill="none" stroke="#000000" stroke-width="0.5" stroke-linecap="round"/>
+</g>
+<g id="wd-xxx">
+<path d="m 0,40,20,0" fill="none" stroke="#000000" stroke-width="1" stroke-linecap="round"/>
+<path d="M 0,0,20,0" fill="none" stroke="#000000" stroke-width="1" stroke-linecap="round"/>
+<path d="M 0,10,5,0" fill="none" stroke="#000000" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M 0,20,10,0" fill="none" stroke="#000000" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M 0,30,15,0" fill="none" stroke="#000000" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M 0,40,20,0" fill="none" stroke="#000000" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M 5,40,20,10" fill="none" stroke="#000000" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M 10,40,20,20" fill="none" stroke="#000000" stroke-width="0.5" stroke-linecap="round"/>
+<path d="m 15,40,5,-10" fill="none" stroke="#000000" stroke-width="0.5" stroke-linecap="round"/>
+</g>
+<g id="wd-zm0">
+<path d="m 0,20,6,0,3,20,11,0" fill="none" stroke="#000000" stroke-width="1" stroke-linecap="round"/>
+</g>
+<g id="wd-zzz">
+<path d="m 0,20,20,0" fill="none" stroke="#000000" stroke-width="1" stroke-linecap="round"/>
+</g>
+<g id="wd-gap">
+<path d="m 7,-4,-4,0 c -5,0,-5,48,-10,48 l 4,0 C 2,44,2,-4,7,-4 z" fill="#ffffff" stroke="none"/>
+<path d="M -7,44 C -2,44,-2,-4,3,-4" fill="none" stroke="#000000" stroke-width="1" stroke-linecap="round"/>
+<path d="M -3,44 C 2,44,2,-4,7,-4" fill="none" stroke="#000000" stroke-width="1" stroke-linecap="round"/>
+</g>
+<marker id="wd-arrowhead" viewBox="0 -4 11 8" refX="15" refY="0" markerWidth="10" markerHeight="7" markerUnits="strokeWidth" orient="auto">
+<path d="M0 -4 11 0 0 4z" fill="#0041c4"/>
+</marker>
+<marker id="wd-arrowtail" viewBox="-11 -4 11 8" refX="-15" refY="0" markerWidth="10" markerHeight="7" markerUnits="strokeWidth" orient="auto">
+<path d="M0 -4 -11 0 0 4z" fill="#0041c4"/>
+</marker>
+<marker id="wd-tee" viewBox="0 0 1 6" refX="0" refY="3" markerWidth="1" markerHeight="6" markerUnits="strokeWidth" orient="auto">
+<path d="M 0 0 L 0 6" stroke="#0041c4" stroke-width="2"/>
+</marker>
+</defs>
+<g transform="translate(60.5,66.5)">
+<g>
+<g stroke="#888888" stroke-width="0.5" stroke-dasharray="1,3">
+<line x1="0" y1="0" x2="0" y2="180"/>
+<line x1="40" y1="0" x2="40" y2="180"/>
+<line x1="80" y1="0" x2="80" y2="180"/>
+<line x1="120" y1="0" x2="120" y2="180"/>
+<line x1="160" y1="0" x2="160" y2="180"/>
+</g>
+<text x="80" y="-33" fill="#000000" xml:space="preserve" text-anchor="middle">tall</text>
+<g fill="#888888" text-anchor="middle" xml:space="preserve">
+<text x="0" y="-5">0</text>
+<text x="40" y="-5">1</text>
+<text x="80" y="-5">2</text>
+<text x="120" y="-5">3</text>
+<text x="160" y="-5">4</text>
+</g>
+</g>
+<g transform="translate(0,10)">
+<text x="-10" y="25" fill="#000000" xml:space="preserve" text-anchor="end">clk</text>
+<g transform="translate(0,0)">
+<use xlink:href="#wd-pclk" transform="translate(0,0)"/>
+<use xlink:href="#wd-nclk" transform="translate(20,0)"/>
+<use xlink:href="#wd-pclk" transform="translate(40,0)"/>
+<use xlink:href="#wd-nclk" transform="translate(60,0)"/>
+<use xlink:href="#wd-pclk" transform="translate(80,0)"/>
+<use xlink:href="#wd-nclk" transform="translate(100,0)"/>
+<use xlink:href="#wd-pclk" transform="translate(120,0)"/>
+<use xlink:href="#wd-nclk" transform="translate(140,0)"/>
+</g>
+</g>
+<g transform="translate(0,70)">
+<text x="-10" y="25" fill="#000000" xml:space="preserve" text-anchor="end">data</text>
+<g transform="translate(0,0)">
+<use xlink:href="#wd-xxx" transform="translate(0,0)"/>
+<use xlink:href="#wd-xxx" transform="translate(20,0)"/>
+<use xlink:href="#wd-xmv-3" transform="translate(40,0)"/>
+<use xlink:href="#wd-vvv-3" transform="translate(60,0)"/>
+<use xlink:href="#wd-vvv-3" transform="translate(80,0)"/>
+<use xlink:href="#wd-vvv-3" transform="translate(100,0)"/>
+<use xlink:href="#wd-vmx-3" transform="translate(120,0)"/>
+<use xlink:href="#wd-xxx" transform="translate(140,0)"/>
+<text x="86" y="25" fill="#000000" xml:space="preserve" text-anchor="middle">A</text>
+</g>
+</g>
+<g transform="translate(0,130)">
+<text x="-10" y="25" fill="#000000" xml:space="preserve" text-anchor="end">z</text>
+<g transform="translate(0,0)">
+<use xlink:href="#wd-zzz" transform="translate(0,0)"/>
+<use xlink:href="#wd-zzz" transform="translate(20,0)"/>
+<use xlink:href="#wd-zm0" transform="translate(40,0)"/>
+<use xlink:href="#wd-000" transform="translate(60,0)"/>
+<use xlink:href="#wd-0m1" transform="translate(80,0)"/>
+<use xlink:href="#wd-111" transform="translate(100,0)"/>
+<use xlink:href="#wd-1mz" transform="translate(120,0)"/>
+<use xlink:href="#wd-zzz" transform="translate(140,0)"/>
+</g>
+</g>
+<g>
+<path d="M 46,30 c 28,0 12,60 40,60" fill="none" stroke="#0041c4" stroke-width="1" marker-end="url(#wd-arrowhead)"/>
+<g transform="translate(66,60)">
+<rect x="-7" y="-5" width="15.245" height="11" fill="#ffffff" stroke="none"/>
+<text text-anchor="middle" y="3" font-size="11" fill="#000000" xml:space="preserve">t1</text>
+</g>
+<g transform="translate(46,30)">
+<rect x="-4" y="-5" width="8.623" height="11" fill="#ffffff" stroke="none"/>
+<text text-anchor="middle" y="3" font-size="11" fill="#000000" xml:space="preserve">a</text>
+</g>
+<g transform="translate(86,90)">
+<rect x="-4" y="-5" width="8.623" height="11" fill="#ffffff" stroke="none"/>
+<text text-anchor="middle" y="3" font-size="11" fill="#000000" xml:space="preserve">b</text>
+</g>
+</g>
+<g>
+<g transform="translate(0,70)">
+<use xlink:href="#wd-gap" transform="translate(100,0)"/>
+</g>
+</g>
+</g>
+<g>
+<path d="m 35.5,189.5 c -3,0 -5,2 -5,5 l 0,44 c 0,3 2,5 5,5" fill="none" stroke="#0041c4" stroke-width="1"/>
+<g transform="translate(25,216)">
+<g transform="rotate(270)">
+<text x="0" y="0" fill="#000000" xml:space="preserve" text-anchor="middle">grp</text>
+</g>
+</g>
+</g>
+</svg>
