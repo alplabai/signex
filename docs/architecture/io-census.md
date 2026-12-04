@@ -121,7 +121,18 @@ adapter` (*decided 2026-12-04*, Hakan: guard policy never comes from a name
 pattern). The list holds exact crate names; a pattern entry (`signex_io_*`)
 fails the census and the lint, and a crate that is not declared is counted
 whatever it is called, so a crate named `signex-io-x` cannot leave the
-census by its name alone. No adapter crate exists yet. What keeps adapter
+census by its name alone. Two more checks keep the list from becoming a way
+out of the census:
+
+- A declared name that matches no crate under `crates/` fails: a typo or a
+  stale entry would otherwise exempt a crate created later under that name.
+- With `--no-growth`, declaring a crate that the base already has, without
+  declaring it there, fails: that would take its existing IO out of the
+  census without a port. Only a crate new in the change may join the list
+  (the IO moves into a new adapter crate, ADR-0006); its arrival is printed
+  as a notice for review.
+
+No adapter crate exists yet. What keeps adapter
 IO from being called around a port are the adapter checks instead (ADR-0006,
 "Where the adapters live": only configurators name an adapter crate; GUI and
 CLI adapter code never do). `scripts/io-census/adapter-users.txt` lists the

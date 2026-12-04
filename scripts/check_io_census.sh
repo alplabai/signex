@@ -184,7 +184,7 @@ tree_key() {
   local list p inputs=()
   for p in "${FACT_INPUTS[@]}"; do [[ -e "$p" ]] && inputs+=("$p"); done
   list="$({ find crates \( -path 'crates/*/src/*' -name '*.rs' -o -path 'crates/*/Cargo.toml' -o -path 'crates/*/Cargo.lock' \) -type f
-    (( ${#inputs[@]} )) && find "${inputs[@]}" -name target -prune -o -type f -print; } | sort)"
+    if (( ${#inputs[@]} )); then find "${inputs[@]}" -name target -prune -o -type f -print; fi; } | sort)"
   [[ -n "$list" ]] || { echo none; return 0; }
   # Paths as arguments: --stdin-paths reads them from the repository top,
   # not from a subfolder such as a base tree unpacked inside a checkout.
@@ -234,17 +234,22 @@ declared_adapters() {
       if ($0 ~ /\]/) inlist = 0
     }'
 }
-# adapter_folders <adapter crate names>: the crates/ folders whose package's
-# crate name (`-` read as `_`, as cargo does) is one of them.
-adapter_folders() {
+# crate_names: `<folder>\t<crate name>` per crates/ folder, the crate name
+# being its package name with `-` read as `_` (as cargo does), else the
+# folder name.
+crate_names() {
   local d n toml
   for d in crates/*/; do
     d="${d%/}"; d="${d#crates/}"; toml="crates/$d/Cargo.toml"; n=""
     [[ -f "$toml" ]] && n="$(tr -d '\r' < "$toml" | awk '/^[[:space:]]*\[/ { p = ($0 ~ /^[[:space:]]*\[package\][[:space:]]*$/); next } p && /^[[:space:]]*name[[:space:]]*=/ { v = $0; sub(/^[^"]*"/, "", v); sub(/".*/, "", v); print v; exit }')"
     n="${n:-$d}"
-    if grep -qxF -- "${n//-/_}" <<<"$1"; then printf '%s\n' "$d"; fi
+    printf '%s\t%s\n' "$d" "${n//-/_}"
   done
   return 0
+}
+# adapter_folders <adapter crate names>: the crates/ folders of those crates.
+adapter_folders() {
+  crate_names | awk -F'\t' 'FNR == NR { if (NF) want[$0] = 1; next } ($2 in want) { print $1 }' <(printf '%s\n' "$1") -
 }
 ARCH_CONFIG="dylint.toml"
 adapter_crates="$(declared_adapters "$ARCH_CONFIG")"
@@ -252,6 +257,10 @@ if grep -qF '*' <<<"$adapter_crates"; then
   fail "$ARCH_CONFIG declares an adapter by a pattern; name each adapter crate: $(grep -F '*' <<<"$adapter_crates" | tr '\n' ' ')"
   adapter_crates="$(grep -vF '*' <<<"$adapter_crates" || true)"
 fi
+# A declared name that matches no crate fails: a typo or a stale entry would
+# exempt a crate created later under that name without review.
+unmatched="$(awk -F'\t' 'FNR == NR { if (NF) have[$2] = 1; next } NF && !($0 in have)' <(crate_names) <(printf '%s\n' "$adapter_crates"))"
+[[ -z "$unmatched" ]] || fail "$ARCH_CONFIG declares adapter crates that do not exist under crates/; delete or correct them: $(tr '\n' ' ' <<<"$unmatched")"
 adapters="$(adapter_folders "$adapter_crates")"
 # The adapter folders as one awk `-v` string; `split` makes the set.
 adapter_list="$(tr '\n' ' ' <<<"$adapters")"
@@ -1018,10 +1027,24 @@ $report" | sort -u)"
       git -c core.quotepath=false diff -U0 --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ "$growth_ref" -- "$SHELL_OWN" \
         | awk '/^[-+][^-+#]/ { print "    shell-own path " (substr($0, 1, 1) == "+" ? "added: " : "removed: ") substr($0, 2) }'
     fi
-    # A new adapter crate leaves the census by its folder name alone, so its
-    # arrival is shown for review.
+    # Declaring an adapter takes all its IO out of the census, so only a
+    # crate new against <ref> may join the list: one that <ref> already has,
+    # undeclared there, fails (its IO would leave without a port). A new
+    # adapter crate is shown for review.
     unpack_base
-    base_adapters="$(cd "$base_tree" && adapter_folders "$(declared_adapters "$ARCH_CONFIG" | grep -vF '*' || true)")"
+    base_declared="$(cd "$base_tree" && declared_adapters "$ARCH_CONFIG" | grep -vF '*' || true)"
+    base_adapters="$(cd "$base_tree" && adapter_folders "$base_declared")"
+    base_crates="$(cd "$base_tree" && crate_names)"
+    newly_declared="$(awk -F'\t' '
+      FNR == 1 { part++ }
+      part == 1 { if (NF) declared[$0] = 1; next }
+      part == 2 { if (NF == 2) existed[$2] = 1; next }
+      NF && ($0 in existed) && !($0 in declared) { print "    " $0 }' \
+      <(printf '\n%s\n' "$base_declared") <(printf '\n%s\n' "$base_crates") <(printf '%s\n' "$adapter_crates"))"
+    if [[ -n "$newly_declared" ]]; then
+      fail "$ARCH_CONFIG declares as adapters crates that $growth_ref already has, undeclared; that would take their IO out of the census without a port. Move the IO into a new adapter crate instead (ADR-0006):"
+      printf '%s\n' "$newly_declared"
+    fi
     new_adapters="$(awk 'FNR == 1 { part++ } part == 1 { if (NF) had[$0] = 1; next } NF && !($0 in had) { print "    crates/" $0 }' \
       <(printf '\n%s\n' "$base_adapters") <(printf '%s\n' "$adapters"))"
     if [[ -n "$new_adapters" ]]; then

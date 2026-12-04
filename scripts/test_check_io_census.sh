@@ -23,10 +23,25 @@ tree() {
   printf '%s\n' '# what: keymap files' '# evidence: fixture' '# principle: shell-own' "$APP/keymap" \
     > "$t/scripts/io-census/shell-own.txt"
   : > "$t/scripts/io-census-baseline.txt"
-  # The adapter crates the cases use, declared by name (dylint.toml is the
-  # one list; no crate is an adapter by its name alone).
-  printf '%s\n' '[signex_arch.roles]' 'adapter = ["signex_io_fs", "signex_io_common"]' > "$t/dylint.toml"
+  # gate writes the tree's dylint.toml (default_roles) unless a case writes
+  # its own (own_roles).
+  : > "$t/.census-default-roles"
   printf '%s\n' "$t"
+}
+# default_roles <tree>: dylint.toml declaring the fixtures' adapter crates,
+# by name, that the tree has (dylint.toml is the one list, and a declared
+# name with no crate fails).
+default_roles() {
+  local list="" n
+  for n in signex_io_fs signex_io_common; do
+    [[ -d "$1/crates/${n//_/-}" ]] && list="$list${list:+, }\"$n\""
+  done
+  printf '%s\n' '[signex_arch.roles]' "adapter = [$list]" > "$1/dylint.toml"
+}
+# own_roles <tree> <adapter list>: the case's own dylint.toml.
+own_roles() {
+  rm -f "$1/.census-default-roles"
+  printf '%s\n' '[signex_arch.roles]' "adapter = [$2]" > "$1/dylint.toml"
 }
 
 # put <tree> <file> <body>
@@ -68,6 +83,7 @@ gate() {
   local t="$1" ref="" prev="" a
   shift
   for a in "$@"; do [[ "$prev" == --no-growth ]] && ref="$a"; prev="$a"; done
+  if [[ -f "$t/.census-default-roles" ]]; then default_roles "$t"; fi
   facts_of "$t" "$t/.census-calls" "$t/.census-facts.jsonl"
   if [[ -n "$ref" ]] && git -C "$t" rev-parse -q --verify "$ref^{commit}" >/dev/null 2>&1; then
     rm -rf "$t/.census-base-tree"
@@ -600,7 +616,7 @@ put "$t" crates/signex-io-fs/Cargo.toml '[package]
 name = "fsio"'
 put "$t" crates/demo/Cargo.toml '[dependencies]
 fsio = { path = "../signex-io-fs" }'
-printf '%s\n' '[signex_arch.roles]' 'adapter = ["fsio"]' > "$t/dylint.toml"
+own_roles "$t" '"fsio"'
 expect adapter_package_renamed 1 "$t"
 said adapter_package_renamed 'demo -> signex-io-fs'
 # Only the declared list makes an adapter: a crate named like one but not
@@ -617,13 +633,37 @@ said undeclared_io_named_crate_counted 'signex-io-x file (listed 0, found 1)'
 said undeclared_io_named_crate_counted 'demo helper (listed 0, found 1)'
 printf '%s\n' 'signex-io-x file 1' 'demo helper 1' > "$t/scripts/io-census-baseline.txt"
 expect undeclared_io_named_crate_baselined 0 "$t"
-printf '%s\n' '[signex_arch.roles]' 'adapter = ["signex_io_x"]' > "$t/dylint.toml"
+own_roles "$t" '"signex_io_x"'
 expect declared_adapter_exempt 1 "$t"
 said declared_adapter_exempt 'demo -> signex-io-x'
 said declared_adapter_exempt 'no IO left for these totals'
-printf '%s\n' '[signex_arch.roles]' 'adapter = ["signex_io_*"]' > "$t/dylint.toml"
+own_roles "$t" '"signex_io_*"'
 expect adapter_pattern_rejected 1 "$t"
 said adapter_pattern_rejected 'declares an adapter by a pattern'
+# A declared name with no crate fails: a later crate of that name would leave
+# the census unreviewed.
+own_roles "$t" '"signex_io_x", "signex_io_nope"'
+expect unmatched_adapter_entry_fails 1 "$t"
+said unmatched_adapter_entry_fails 'do not exist under crates/; delete or correct them: signex_io_nope'
+# Declaring a crate the base already has (undeclared there) would take its IO
+# out of the census without a port: it fails under --no-growth. A crate new
+# in this change may be declared.
+t="$(tree existing_crate_newly_declared_adapter_fails)"
+put "$t" crates/tool/src/lib.rs 'pub fn read() { std::fs::read("a"); }'
+own_roles "$t" ''
+printf '%s\n' 'tool file 1' > "$t/scripts/io-census-baseline.txt"
+commit_base "$t"
+own_roles "$t" '"tool"'
+expect existing_crate_newly_declared_adapter_fails 1 "$t" --no-growth HEAD
+said existing_crate_newly_declared_adapter_fails 'crates that HEAD already has, undeclared'
+said existing_crate_newly_declared_adapter_fails '    tool'
+t="$(tree new_crate_declared_adapter_passes)"
+own_roles "$t" ''
+commit_base "$t"
+put "$t" crates/signex-io-new/src/lib.rs 'pub fn read() { std::fs::read("a"); }'
+own_roles "$t" '"signex_io_new"'
+expect new_crate_declared_adapter_passes 0 "$t" --no-growth HEAD
+said new_crate_declared_adapter_passes 'adapter crates new against HEAD'
 # A listed configurator file passes; another file of its crate that names
 # the adapter fails, and so does a renamed adapter dependency.
 t="$(tree adapter_user_listed)"
