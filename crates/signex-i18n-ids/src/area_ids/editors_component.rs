@@ -51,4 +51,35 @@ define_ids! {
     EDITORS_COMPONENT_COLUMN_SKU = "editors-component-column-sku";
     EDITORS_COMPONENT_COLUMN_LINK = "editors-component-column-link";
     EDITORS_COMPONENT_NO_MATCH = "editors-component-no-match";
+    EDITORS_COMPONENT_COLUMN_WHY = "editors-component-column-why";
+    EDITORS_COMPONENT_PIN_MAP_MATCH_BY_NUMBER = "editors-component-pin-map-match-by-number";
+    EDITORS_COMPONENT_PIN_MAP_MATCH_BY_NUMBER_TIP = "editors-component-pin-map-match-by-number-tip";
+    EDITORS_COMPONENT_PIN_MAP_MATCH_BY_NAME = "editors-component-pin-map-match-by-name";
+    EDITORS_COMPONENT_PIN_MAP_MATCH_BY_NAME_TIP = "editors-component-pin-map-match-by-name-tip";
+    EDITORS_COMPONENT_PIN_MAP_CLEAR_OVERRIDES = "editors-component-pin-map-clear-overrides";
+    EDITORS_COMPONENT_PIN_MAP_NAME_MATCHED = "editors-component-pin-map-name-matched";
+    EDITORS_COMPONENT_PIN_MAP_NAME_IN_PLACE = "editors-component-pin-map-name-in-place";
+    EDITORS_COMPONENT_PIN_MAP_NAME_NONE = "editors-component-pin-map-name-none";
+    EDITORS_COMPONENT_PIN_MAP_NAME_LEFT = "editors-component-pin-map-name-left";
+    EDITORS_COMPONENT_PIN_MAP_SHARED_PIN_NAME = "editors-component-pin-map-shared-pin-name";
+    EDITORS_COMPONENT_PIN_MAP_SEVERAL_PADS = "editors-component-pin-map-several-pads";
+    EDITORS_COMPONENT_PIN_MAP_SEVERAL_NEAR_PADS = "editors-component-pin-map-several-near-pads";
+    EDITORS_COMPONENT_PIN_MAP_SHARED_NEAR_PAD = "editors-component-pin-map-shared-near-pad";
+    EDITORS_COMPONENT_PIN_MAP_PAD_TAKEN = "editors-component-pin-map-pad-taken";
+    EDITORS_COMPONENT_PIN_MAP_SUGGESTED_COUNT = "editors-component-pin-map-suggested-count";
+    EDITORS_COMPONENT_PIN_MAP_KEPT = "editors-component-pin-map-kept";
+    EDITORS_COMPONENT_PIN_MAP_KEPT_PAIR = "editors-component-pin-map-kept-pair";
+    EDITORS_COMPONENT_PIN_MAP_SUGGESTED_HEADING = "editors-component-pin-map-suggested-heading";
+    EDITORS_COMPONENT_PIN_MAP_ACCEPT_ALL = "editors-component-pin-map-accept-all";
+    EDITORS_COMPONENT_PIN_MAP_ACCEPT_ALL_TIP = "editors-component-pin-map-accept-all-tip";
+    EDITORS_COMPONENT_PIN_MAP_ACCEPT = "editors-component-pin-map-accept";
+    EDITORS_COMPONENT_PIN_MAP_ACCEPT_TIP = "editors-component-pin-map-accept-tip";
+    EDITORS_COMPONENT_PIN_MAP_WHY_PUNCTUATION = "editors-component-pin-map-why-punctuation";
+    EDITORS_COMPONENT_PIN_MAP_WHY_LEADING_ZERO = "editors-component-pin-map-why-leading-zero";
+    EDITORS_COMPONENT_PIN_MAP_WHY_PREFIX = "editors-component-pin-map-why-prefix";
+    EDITORS_COMPONENT_PIN_MAP_WHY_ABBREVIATION = "editors-component-pin-map-why-abbreviation";
+    EDITORS_COMPONENT_PIN_MAP_STORED_NOTE = "editors-component-pin-map-stored-note";
+    EDITORS_COMPONENT_PIN_MAP_REPLACE_OVERRIDES = "editors-component-pin-map-replace-overrides";
+    EDITORS_COMPONENT_PIN_MAP_REPLACE_OVERRIDES_TIP =
+        "editors-component-pin-map-replace-overrides-tip";
 }

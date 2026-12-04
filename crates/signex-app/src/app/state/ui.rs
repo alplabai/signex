@@ -656,6 +656,9 @@ pub struct UiState {
     /// The Snippets panel's listing, search and card drag (#3141). Boxed:
     /// the `UiState` size ceiling.
     pub snippets: Box<crate::app::snippets_panel::SnippetsPanelState>,
+    /// The To-Do panel's drafts, folds and waiting board link (#3505).
+    /// Boxed: the `UiState` size ceiling.
+    pub todo: Box<crate::app::todo_panel::TodoPanelState>,
     /// The open Paste Array dialog (#1264); boxed as `find_similar`.
     pub paste_array: Option<Box<crate::paste_array::PasteArrayState>>,
     /// How many Paste Array dialogs were opened: tags each one so a numbers

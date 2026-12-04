@@ -4,10 +4,13 @@
 //! hint, and the snippet count and its sources at the foot. Collapse all is
 //! a title-bar action (`panels::title_actions`). With no snippet at all it shows
 //! the dashed empty card. A pure view over [`SnippetsView`], which
-//! `app/snippets_panel/` builds in `update`.
+//! `app/snippets_panel/` builds in `update`. The Active Bar's Reuse Block
+//! picker (#3512) draws the same cards (`reuse_block.rs`).
 
+mod reuse_block;
 mod thumb;
 
+pub(crate) use reuse_block::view as reuse_block_view;
 pub(crate) use thumb::thumbnail_canvas;
 
 use iced::widget::{Column, Space, column, container, mouse_area, row};
@@ -188,18 +191,49 @@ fn group_header<'a>(ctx: &'a PanelContext, group: &'a SnippetGroup) -> Element<'
 /// One snippet's card: thumbnail, name and caption. A press arms a drag,
 /// a double click puts the snippet on the cursor.
 fn card_view<'a>(ctx: &'a PanelContext, card: &'a SnippetCard) -> Element<'a, PanelMsg> {
-    let tokens = &ctx.tokens;
-    let r = resolve(tokens);
     // The dragged card also names its file, as the mockup draws it.
-    let counts = card_caption(&ctx.i18n, card);
-    let caption: signex_widgets::Label<'_> = if card.dragged {
+    let look = CardLook {
+        lifted: card.dragged || card.hovered,
+        outlined: card.dragged,
+        names_file: card.dragged,
+    };
+    let file = &card.file;
+    mouse_area(card_face::<PanelMsg>(&ctx.tokens, &ctx.i18n, card, look))
+        .on_press(msg(SnippetsMsg::CardPressed(file.clone())))
+        .on_double_click(msg(SnippetsMsg::CardDoubleClicked(file.clone())))
+        .on_enter(msg(SnippetsMsg::CardEntered(file.clone())))
+        .on_exit(msg(SnippetsMsg::CardExited(file.clone())))
+        .interaction(iced::mouse::Interaction::Grab)
+        .boxed()
+}
+
+/// How a card is drawn: lifted (the hover fill and a strong line), outlined
+/// in the accent, and naming its file after its counts.
+#[derive(Debug, Clone, Copy, Default)]
+struct CardLook {
+    lifted: bool,
+    outlined: bool,
+    names_file: bool,
+}
+
+/// A card's face, without its pointer handling: the panel's and the Reuse
+/// Block picker's cards are the same card.
+fn card_face<'a, M: 'a>(
+    tokens: &signex_types::theme::ThemeTokens,
+    i18n: &I18n,
+    card: &'a SnippetCard,
+    look: CardLook,
+) -> Element<'a, M> {
+    let r = resolve(tokens);
+    let counts = card_caption(i18n, card);
+    let caption: signex_widgets::Label<'_> = if look.names_file {
         UserText::new(format!("{} · {}", counts.into_string(), card.relative)).into()
     } else {
         counts.into()
     };
     // The thumbnail draws in the canvas inks, so it sits on the paper.
     let paper = ti(crate::project_thumbnail::sheet_canvas(tokens).paper);
-    let thumb_frame = container(thumb::view(card, tokens))
+    let thumb_frame = container(thumb::view::<M>(card, tokens))
         .center_x(THUMB_W)
         .center_y(THUMB_H)
         .style(surface::framed(
@@ -221,32 +255,25 @@ fn card_view<'a>(ctx: &'a PanelContext, card: &'a SnippetCard) -> Element<'a, Pa
     ]
     .spacing(TEXT_GAP)
     .width(Length::Fill);
-    let (fill, line) = if card.dragged || card.hovered {
+    let (fill, line) = if look.lifted {
         (ti(tokens.hover), r.line_strong)
     } else {
         (r.raised, r.line_soft)
     };
-    let line = if card.dragged {
+    let line = if look.outlined {
         ti(tokens.accent)
     } else {
         line
     };
-    let body = container(
+    container(
         row![thumb_frame, words]
             .spacing(CARD_GAP)
             .align_y(Alignment::Center),
     )
     .padding(CARD_PAD)
     .width(Length::Fill)
-    .style(surface::framed(Some(fill), line, Radii::GRAPHITE.button));
-    let file = &card.file;
-    mouse_area(body)
-        .on_press(msg(SnippetsMsg::CardPressed(file.clone())))
-        .on_double_click(msg(SnippetsMsg::CardDoubleClicked(file.clone())))
-        .on_enter(msg(SnippetsMsg::CardEntered(file.clone())))
-        .on_exit(msg(SnippetsMsg::CardExited(file.clone())))
-        .interaction(iced::mouse::Interaction::Grab)
-        .boxed()
+    .style(surface::framed(Some(fill), line, Radii::GRAPHITE.button))
+    .boxed()
 }
 
 /// "2 parts · 3 wires · 2 net labels", or why the file could not be read.
@@ -290,8 +317,15 @@ fn foot<'a>(ctx: &'a PanelContext, view: &'a SnippetsView) -> Element<'a, PanelM
 }
 
 fn glyph<'a>(bytes: &'static [u8], size: f32, ink: Color) -> Element<'a, PanelMsg> {
+    glyph_of(bytes, size, ink)
+}
+
+/// [`glyph`] for any message: the Reuse Block picker's too.
+fn glyph_of<'a, M: 'a>(bytes: &'static [u8], size: f32, ink: Color) -> Element<'a, M> {
     tinted_glyph(crate::icons::static_glyph(bytes), size, ink)
 }
 
+#[cfg(test)]
+mod reuse_block_tests;
 #[cfg(test)]
 mod tests;

@@ -118,6 +118,47 @@ View ▸ Panels ▸ Snippets (#3141, mockup row 212; code:
 - With no snippet at all the panel shows the dashed empty card and the
   search field drawn disabled.
 
+## The Reuse Block tool
+
+Active Bar ▸ Sheet Symbol ▾ ▸ Reuse Block… and Place ▸ Ports & Connectors ▸
+Reuse Block... (`place_reuse_block`, #3512, mockup row 229; code:
+`app/snippets_panel/reuse_block.rs`, `panels/snippets/reuse_block.rs`,
+`view/overlays/reuse_block.rs`). A reuse block is a snippet (Caner,
+2026-12-03): there is one storage, the snippets folders, and no block
+format or block library.
+
+- Arming the tool on a schematic sheet in the main window opens a picker
+  under the Sheet Symbol button: the Snippets panel's listing (the same
+  folders, read the same way, with the same cards), its own search, one
+  captioned group per scope, the note "Same list as the Snippets panel",
+  Cancel and Place. A click picks a card; Place, or a double click on a
+  card, closes the picker and reads the snippet onto the cursor, as a
+  Snippets card's double click does (`read_snippet_for_cursor`). With no
+  snippet at all it shows the dashed empty card, Close and a greyed Place.
+- The block on the cursor is a paste session: it follows the pointer on the
+  grid (the anchor snaps as a copy's does), Space turns it, X and Y mirror
+  it, and a click places it as one undo step through the engine's
+  `DocumentPatch`, then the tool ends. Esc closes the picker; with the block
+  on the cursor it drops the block. A click outside the picker closes it, as
+  does a switch to another sheet.
+- Designators: always Keep unless taken, whatever the Designators on paste
+  preference says (Caner, 2026-12-04): a designator already in use takes
+  the next free number of its prefix, `R?` stays `R?`, so placing a block
+  again never repeats a designator. The rule rides on the block's placement
+  session (`PlacementSession::designators`); a plain paste, and a Snippets
+  card, keep following the preference. The ghost shows the numbers the
+  click will give.
+- Nets: every label keeps its text, so the block's nets join the sheet's
+  nets of the same name. A local net label joins same-named nets on this
+  sheet; a global label and a power port (by its value) join their net
+  across the project; a hierarchical label connects to the sheet symbol pin
+  of its name on the parent sheet. Nothing is renamed: when the block's
+  `SDA` should stay apart from the sheet's `SDA`, rename its label after
+  placing.
+- Not a reuse block: a sheet's sheet symbols are not placed (a snippet holds
+  none). The Reuse Block tool in an undocked window says in Messages that it
+  opens in the main window.
+
 ## Template pickers
 
 Mockup row 216 (#3150, #3456). New Project has **Start from: Profile |
@@ -165,6 +206,11 @@ Save (the sheet).
 
 ## Not drawn yet
 
+- Reuse Block tool: mockup row 229's hint bar under the block on the
+  cursor ("Click to place · Space rotates · Esc cancels" and the "R12, R13 ·
+  renumbered from R1, R2" pill) is not built; the sheet has no placement
+  hint bar yet, and the ghost shows the new designators. The picker's cards
+  have no hover fill.
 - Snippets panel: the card context menu (Rename, Delete, Show in folder) is
   not built (mockup row 212 draws none); a drag started in a panel of an
   undocked window places nothing.

@@ -60,25 +60,6 @@ pub fn label_frame(ink: Color, radius: f32) -> impl Fn(&Theme) -> container::Sty
     }
 }
 
-/// `fill` inside a hairline `edge` at `radius`, with a `shadow`.
-pub fn framed_shadow(
-    fill: Color,
-    edge: Color,
-    (radius, shadow): (f32, Shadow),
-) -> impl Fn(&Theme) -> container::Style + 'static {
-    move |_| container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            color: edge,
-            width: HAIRLINE,
-            radius: radius.into(),
-            ..Border::default()
-        },
-        shadow,
-        ..container::Style::default()
-    }
-}
-
 /// The inks of a text field.
 #[derive(Debug, Clone, Copy)]
 pub struct InputInk {
@@ -178,8 +159,6 @@ mod tests {
         assert_eq!(pop.text_color, Some(B));
         let label = label_frame(B, 2.0)(&theme);
         assert_eq!((label.background, label.text_color), (None, Some(B)));
-        let tile = framed_shadow(A, B, (6.0, Shadow::default()))(&theme);
-        assert_eq!(tile.border.color, B);
     }
 
     #[test]

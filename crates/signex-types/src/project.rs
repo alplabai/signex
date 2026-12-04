@@ -47,6 +47,9 @@ mod setup;
 mod setup_profile;
 #[cfg(test)]
 mod setup_tests;
+mod tasks;
+#[cfg(test)]
+mod tasks_tests;
 mod token;
 #[cfg(test)]
 mod token_tests;
@@ -123,10 +126,11 @@ pub use setup_profile::{
     FabTemplate, LAYER_STEP, MIN_STEPPED_LAYERS, ProjectSetup, ResolvedSetup, SetupProfile,
     designator_token, stepped_layers,
 };
+pub use tasks::{MAX_TASK_CHARS, ProjectTask, TASKS_KEY, TaskProblem, TaskTarget};
 pub use token::{
     SNXPRJ_FORMAT_LIB_SYMBOLS, SNXPRJ_FORMAT_LIB_SYMBOLS_NO_FILL, SNXPRJ_FORMAT_PIN_INSIDE_MARKS,
-    SNXPRJ_FORMAT_SHEET_PREFIXES, SNXPRJ_FORMAT_V1, SNXPRJ_FORMAT_V1_1, SNXPRJ_FORMAT_V1_2,
-    SNXPRJ_VERSION, snxprj_opens_read_only, snxprj_token,
+    SNXPRJ_FORMAT_SHEET_PREFIXES, SNXPRJ_FORMAT_TASKS, SNXPRJ_FORMAT_V1, SNXPRJ_FORMAT_V1_1,
+    SNXPRJ_FORMAT_V1_2, SNXPRJ_VERSION, snxprj_opens_read_only, snxprj_token,
 };
 pub use unknown::UnknownJson;
 pub use user_profile::{

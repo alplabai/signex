@@ -7,7 +7,7 @@
 
 use iced::widget::scrollable::{Direction, Scrollbar};
 use iced::widget::{Column, Space, container, row, scrollable};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::text;
@@ -17,7 +17,8 @@ use super::{
     Look, PanelContext, PanelMsg, SP, TS, icon, icon_button, labelled_button, message, mono,
     source_pill, took_text, weighted,
 };
-use crate::styles::{self, HAIRLINE, Radii, ti, tokens::resolve};
+use crate::kit::{frame, surface};
+use crate::styles::{self, Radii, ti, tokens::resolve};
 
 /// Width of the key column of the facts grid (mock: 76 px).
 const KEY_W: f32 = 76.0;
@@ -55,13 +56,7 @@ pub(super) fn view<'a>(
     container(pane.boxed())
         .width(width)
         .height(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            border: Border {
-                left: iced::border::Side::default().color(edge).width(HAIRLINE),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(frame::left(edge))
         .boxed()
 }
 
@@ -102,13 +97,7 @@ fn pinned_pane<'a>(
     let pinned = container(pinned(ctx, row))
         .padding([SP.m, SP.l + SP.xs])
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            border: Border {
-                top: iced::border::Side::default().color(edge).width(HAIRLINE),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(frame::top(edge));
     Column::<Element<'a, PanelMsg>>::new()
         .push(scrolled.boxed())
         .push(pinned.boxed())
@@ -289,14 +278,7 @@ fn error_banner<'a>(tokens: &ThemeTokens, error: &str) -> Element<'a, PanelMsg> 
     )
     .padding([SP.m, SP.m + SP.xs])
     .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            radius: Radii::GRAPHITE.button.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(surface::soft(fill))
     .boxed()
 }
 
@@ -362,7 +344,7 @@ fn facts<'a>(ctx: &'a PanelContext, row: &'a super::LogRow) -> Element<'a, Panel
             .align_y(Alignment::Center)
             .boxed()
     };
-    let mut grid: Column<Element<'a, PanelMsg>> = Column::new().spacing(SP.xs * 2.0);
+    let mut grid: Column<Element<'a, PanelMsg>> = Column::new().spacing(SP.s);
     grid = grid.push(line(
         ids::COMMAND_LOG_DETAIL_TIME,
         code(row.at.format("%Y-%m-%d %H:%M:%S%.3f").to_string()),
@@ -398,16 +380,7 @@ pub(super) fn code_block<'a>(tokens: &ThemeTokens, json: String) -> Element<'a, 
             .width(Length::Fill),
     )
     .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            width: HAIRLINE,
-            color: line,
-            radius: Radii::GRAPHITE.button.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(surface::framed(Some(fill), line, Radii::GRAPHITE.button))
     .boxed()
 }
 
@@ -460,16 +433,7 @@ fn cli_box<'a>(
         ..iced::Padding::from(SP.xs)
     })
     .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            width: HAIRLINE,
-            color: edge,
-            radius: Radii::GRAPHITE.button.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(surface::framed(Some(fill), edge, Radii::GRAPHITE.button))
     .boxed()
 }
 

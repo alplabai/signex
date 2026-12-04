@@ -248,7 +248,7 @@ pub fn view_properties<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     }
 
     // ── Nothing selected: show Document Options (Altium default) ──
-    let mut col: Column<Element<'a, PanelMsg>> = Column::new().spacing(0).width(Length::Fill);
+    let mut col: Column<Element<'a, PanelMsg>> = Column::new().width(Length::Fill);
 
     // ── Header: the title, then the sheet's file name (#2531) ──
     let mut header = row![
@@ -276,7 +276,9 @@ pub fn view_properties<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     }
     col = col.push(
         container(header)
-            .padding([10.0, 0.0])
+            .padding(crate::kit::inset::vertical(
+                crate::kit::small_panel::DOCUMENT_HEAD_PAD_Y,
+            ))
             .width(Length::Fill)
             .boxed(),
     );
@@ -299,7 +301,7 @@ pub fn view_properties<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
             tab_style,
             PanelMsg::PropertiesTab,
         ))
-        .padding([SP.xs, 0.0])
+        .padding(crate::kit::inset::vertical(SP.xs))
         .boxed(),
     );
     // ── Tab content ──
@@ -317,7 +319,9 @@ pub fn view_properties<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
                 .size(TS.caption)
                 .color(muted),
         )
-        .padding([6.0, 0.0])
+        .padding(crate::kit::inset::vertical(
+            crate::kit::metrics::NOTE_ROW_PAD_Y,
+        ))
         .width(Length::Fill)
         .boxed(),
     );

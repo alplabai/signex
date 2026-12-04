@@ -1,6 +1,7 @@
 //! The button faces of the bars. Each takes ready colours; a plain hover row
 //! or a row with a selected fill is `note_face::hover_row` /
-//! `note_face::selectable_row`.
+//! `note_face::selectable_row`, a bare button that only washes under the
+//! pointer is `button_faces::washed`.
 
 use iced::widget::{button, container};
 use iced::{Background, Border, Color, Shadow, Theme, Vector};
@@ -12,23 +13,6 @@ type ButtonFace = dyn Fn(&Theme, button::Status) -> button::Style;
 
 fn lit(status: button::Status) -> bool {
     matches!(status, button::Status::Hovered | button::Status::Pressed)
-}
-
-/// `hover` under the pointer at `radius` corners, the text colour left to
-/// the button (a cross, a close). [`crate::kit::button::hover_press_fill`]
-/// is the same with square corners.
-pub fn rounded_hover_fill(
-    hover: Color,
-    radius: f32,
-) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
-    move |_, status| button::Style {
-        background: lit(status).then_some(Background::Color(hover)),
-        border: Border {
-            radius: radius.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    }
 }
 
 /// A card as a button: `fill`, a hairline of `line` (`strong` under the
@@ -297,17 +281,6 @@ mod tests {
     const A: Color = Color::from_rgb(0.1, 0.2, 0.3);
     const B: Color = Color::from_rgb(0.4, 0.5, 0.6);
     const C: Color = Color::from_rgb(0.7, 0.8, 0.9);
-
-    #[test]
-    fn a_rounded_hover_fill_lights_only_under_the_pointer() {
-        let theme = Theme::Light;
-        let face = rounded_hover_fill(A, 3.0);
-        assert_eq!(face(&theme, button::Status::Active).background, None);
-        assert_eq!(
-            face(&theme, button::Status::Hovered).background,
-            Some(Background::Color(A))
-        );
-    }
 
     #[test]
     fn the_swap_faces_change_fill_under_the_pointer() {

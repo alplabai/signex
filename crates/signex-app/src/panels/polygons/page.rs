@@ -93,7 +93,7 @@ fn pours_page<'a>(ctx: &'a PanelContext, facts: &'a PolygonFacts) -> Element<'a,
     let shown = ctx.pcb_panel.polygons.tab_rows(facts, &ctx.i18n);
     let mut left: Column<Element<'a, PanelMsg>> = column![filters(ctx, facts)]
         .spacing(SP.s)
-        .padding([SP.s, 0.0])
+        .padding(crate::kit::inset::vertical(SP.s))
         .width(Length::Fill);
     if shown.is_empty() {
         left = left.push(note(ctx, ids::POLYGON_MANAGER_NO_MATCH));
@@ -238,7 +238,7 @@ fn filters<'a>(ctx: &'a PanelContext, facts: &'a PolygonFacts) -> Element<'a, Pa
         }),
     ]
     .spacing(SP.m)
-    .padding([0.0, SP.l])
+    .padding(crate::kit::inset::horizontal(SP.l))
     .align_y(Alignment::Center)
     .boxed()
 }
@@ -356,12 +356,12 @@ fn bulk_page<'a>(ctx: &'a PanelContext, facts: &'a PolygonFacts) -> Element<'a, 
         .size(TS.dense)
         .color(resolve(&ctx.tokens).ink3);
     let page = column![
-        container(hint).padding([0.0, SP.l]),
+        container(hint).padding(crate::kit::inset::horizontal(SP.l)),
         bulk_bar(ctx, facts, &rows),
         table::view(ctx, facts, &rows),
     ]
     .spacing(SP.s)
-    .padding([SP.s, 0.0])
+    .padding(crate::kit::inset::vertical(SP.s))
     .width(Length::Fill);
     crate::kit::pane_scroll::pane_scroll_room(&ctx.tokens, page.boxed()).boxed()
 }
@@ -412,7 +412,9 @@ fn bulk_bar<'a>(
         ids::POLYGON_MANAGER_COL_DEAD,
         bulk_dead(facts, rows),
     ));
-    container(line).padding([0.0, SP.l]).boxed()
+    container(line)
+        .padding(crate::kit::inset::horizontal(SP.l))
+        .boxed()
 }
 
 fn labelled<'a>(

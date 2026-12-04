@@ -333,7 +333,7 @@ on a net the same update adds gets that net's number:
   from a blanket on a sheet that could not be read is kept.
 - A Change or Remove row on a locked pour (#2582) is blocked ("Pour
   locked"): it is never ticked or applied, and the other rows still run.
-  The board clipboard carries no pour, and a piece sliced off a blanket
+  The board clipboard carries no blanket pour (#3508), and a piece sliced off a blanket
   pour is a plain pour; only the piece that keeps the original uuid follows
   the blanket.
 

@@ -364,6 +364,54 @@ fn the_tool_line_fits_a_240_px_dock_below_the_category_line() {
     }
 }
 
+/// #3504 (mockup row 224): a hovered row's star says "Add to Favorites"
+/// and stars the part; a starred row keeps its lit star, which says
+/// "Remove from Favorites" and unstars it.
+#[test]
+fn a_rows_star_stars_and_unstars_the_part_in_both_themes() {
+    use crate::library::messages::FavoritesMsg;
+    use crate::library::state::ComponentsPanelRowKey;
+    let i18n = I18n::en_us();
+    let star_click = |state: &LibraryState, theme: ThemeId, tip: &str| -> Vec<LibraryMessage> {
+        let tokens = theme_tokens(theme);
+        let texts = lay_out_texts(table_block(state, thumb_look(), &tokens, &i18n), DOCK);
+        let y = find(&texts, "C1").bounds.center().y;
+        let points: Vec<iced::Point> = (0..(DOCK.width as usize / 2))
+            .map(|i| iced::Point::new(i as f32 * 2.0, y))
+            .collect();
+        let block = table_block(state, thumb_look(), &tokens, &i18n);
+        crate::layout_probe::probe_points(block, DOCK, &points)
+            .into_iter()
+            .find(|probe| probe.tips.iter().any(|t| t == tip))
+            .map(|probe| probe.clicked)
+            .unwrap_or_default()
+    };
+    let toggles = |clicked: &[LibraryMessage], key: &ComponentsPanelRowKey| {
+        clicked.iter().any(
+            |m| matches!(m, LibraryMessage::Favorites(FavoritesMsg::StarToggled(k)) if k == key),
+        )
+    };
+    for theme in THEMES {
+        let mut state = parts();
+        let c1 = key_of(&state, "C1");
+        state.components_panel.hovered = Some(c1.clone());
+        let clicked = star_click(&state, theme, "Add to Favorites");
+        assert!(toggles(&clicked, &c1), "{theme:?}: {clicked:?}");
+        state.components_panel.hovered = None;
+        state
+            .components_panel
+            .favorites
+            .list
+            .push(crate::fonts::FavoriteComponent {
+                key: c1.clone(),
+                part: "C1".into(),
+                library: "one".into(),
+            });
+        let clicked = star_click(&state, theme, "Remove from Favorites");
+        assert!(toggles(&clicked, &c1), "{theme:?}: {clicked:?}");
+    }
+}
+
 /// A tool is the kit's small bordered button, 22 px high, lit or not.
 #[test]
 fn a_tool_button_is_22_px_high_in_both_themes() {

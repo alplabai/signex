@@ -15,7 +15,7 @@ use super::graphite::{
 use super::{TabMarks, TabMessage};
 use crate::app::{LoadedProject, TabInfo, page_tab};
 use crate::dock::measure::text_width_in;
-use crate::kit::{bar_faces, inset, surface};
+use crate::kit::{bar_faces, button_faces, inset, surface};
 use crate::styles::tokens::resolve;
 use crate::styles::{Radii, TypeScale, ti};
 
@@ -262,7 +262,12 @@ fn hidden_row<M: Clone + 'static>(
     .width(Length::Fill)
     .height(metrics.item_height(false))
     .on_press(message)
-    .style(bar_faces::rounded_hover_fill(paint.hover, paint.radius))
+    .style(button_faces::washed(
+        paint.hover,
+        paint.hover,
+        None,
+        paint.radius,
+    ))
     .boxed()
 }
 

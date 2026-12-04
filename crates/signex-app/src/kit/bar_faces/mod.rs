@@ -2,17 +2,17 @@
 //! tab strip, the menu bar, the Active Bar and the start screen. Each face
 //! takes ready colours, so a bar names what it draws (`flat_swap`,
 //! `popover`) instead of building a style by hand. [`lengths`] holds the
-//! lengths and paddings, [`button_faces`] the button faces and
+//! lengths and paddings, [`controls`] the button faces and
 //! [`frame_faces`] the container and text-input faces; all are re-exported
 //! here.
 
 use iced::Color;
 
-pub mod button_faces;
+pub mod controls;
 pub mod frame_faces;
 pub mod lengths;
 
-pub use button_faces::*;
+pub use controls::*;
 pub use frame_faces::*;
 pub use lengths::*;
 

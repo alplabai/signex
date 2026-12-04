@@ -36,7 +36,7 @@ pub use dashed_outline::dashed_frame;
 pub use disabled::{DISABLED_OPACITY, dimmed, dimmed_button, read_only_field, read_only_row};
 pub use graphite::{
     PillTone, card, chip_style, field, floating_shadow, key_cap, key_cap_of, pill, pill_colors,
-    resize_handle_edge, section_label,
+    resize_handle_edge, section_label, tone_strip,
 };
 pub use metrics::ChromeMetrics;
 pub(crate) use pixel_snap::pixel_snap;
@@ -261,7 +261,7 @@ pub fn rail_tab(
 pub fn menu_item(
     tokens: &ThemeTokens,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
-    crate::kit::chrome_faces::strips::menu_item(tokens)
+    crate::kit::chrome_faces::strips::menu_item_face(tokens)
 }
 
 /// Colours of every board view (PCB canvas, footprint editor, footprint

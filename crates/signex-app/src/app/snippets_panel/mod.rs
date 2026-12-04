@@ -4,12 +4,16 @@
 //! search, and a card dragged onto a sheet (or double-clicked onto the
 //! cursor) placed as `place_snippet` places it. The view is
 //! `panels/snippets/`; rules: `docs/SNIPPETS_AND_TEMPLATES.md`, "The
-//! Snippets panel".
+//! Snippets panel". The Active Bar's Reuse Block picker (#3512) reads the
+//! same listing (`reuse_block.rs`).
 
 mod drag;
 mod listing;
+mod reuse_block;
 mod view_model;
 
+#[cfg(test)]
+mod reuse_block_tests;
 #[cfg(test)]
 mod tests;
 
@@ -22,6 +26,7 @@ use signex_types::reuse::ReuseScope;
 
 pub(crate) use listing::read_listing;
 pub use listing::{ListedSnippet, SnippetListing};
+pub use reuse_block::{ReuseBlockMsg, ReuseBlockPicker};
 pub use view_model::{SnippetCard, SnippetGroup, SnippetsStatus, SnippetsView};
 
 use crate::app::{Message, Signex};
@@ -81,6 +86,11 @@ pub struct SnippetsPanelState {
     /// A card dropped on the sheet before its read landed: the placement
     /// epoch of that read and the world point (mm) to place at.
     pub pending_drop: Option<(u64, (f64, f64))>,
+    /// The Active Bar's Reuse Block picker, while it is open (#3512).
+    pub picker: Option<ReuseBlockPicker>,
+    /// The placement epoch of the reuse block read in flight: when it lands
+    /// on the cursor, its session numbers Keep unless taken.
+    pub reuse_block_read: Option<u64>,
 }
 
 fn msg(msg: SnippetsMsg) -> Message {
@@ -88,11 +98,13 @@ fn msg(msg: SnippetsMsg) -> Message {
 }
 
 impl Signex {
-    /// Keep the listing current: read when the panel is shown and when the
-    /// folders in view change (another project in view). Runs after every
-    /// message.
+    /// Keep the listing current: read when the panel or the Reuse Block
+    /// picker is shown and when the folders in view change (another project
+    /// in view). Runs after every message.
     pub(crate) fn sync_snippets_panel(&mut self) -> Task<Message> {
-        if !self.is_panel_open(PanelKind::Snippets) {
+        self.close_reuse_block_picker_off_its_sheet();
+        let picking = self.ui_state.snippets.picker.is_some();
+        if !picking && !self.is_panel_open(PanelKind::Snippets) {
             self.ui_state.snippets.shown = false;
             return Task::none();
         }
@@ -195,9 +207,16 @@ impl Signex {
         task
     }
 
-    /// Rebuild the view the panel draws from the state.
+    /// Rebuild the views the panel and the Reuse Block picker draw from the
+    /// state.
     pub(crate) fn refresh_snippets_view(&mut self) {
-        let view = view_model::build(&self.ui_state.snippets);
+        let state = &self.ui_state.snippets;
+        let view = view_model::build(state);
+        let picker_view = (state.picker.as_ref())
+            .map(|picker| Arc::new(view_model::build_for_picker(state, &picker.query)));
         self.document_view.panel_ctx.snippets = Arc::new(view);
+        if let (Some(picker), Some(view)) = (self.ui_state.snippets.picker.as_mut(), picker_view) {
+            picker.view = view;
+        }
     }
 }

@@ -18,7 +18,7 @@ use crate::layout_probe::{find, lay_out_texts, messages_on_click_at};
 /// What the item's square shows.
 const FACE: MessageId = ids::PANELS_KIND_TODO;
 /// What its popover shows.
-const POPOVER: MessageId = ids::PANELS_STUB_TODO;
+const POPOVER: MessageId = ids::PANELS_TODO_EMPTY_TITLE;
 /// Its tooltip.
 const TIP: MessageId = ids::MENU_BAR_SEARCH_BUTTON;
 

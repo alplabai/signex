@@ -13,6 +13,7 @@ use signex_widgets::{button, text};
 
 use super::widgets::{action, net_label, state_chip};
 use super::{PolygonFacts, PolygonMsg, PourRow, PourState, SP, TS, msg};
+use crate::kit::inset;
 use crate::panels::paired::PairedHeader;
 use crate::panels::{PanelContext, PanelMsg};
 use crate::styles::{chip_style, ti, tokens::resolve};
@@ -157,7 +158,7 @@ fn line<'a>(
     ];
     let face = button(what)
         .width(Length::Fill)
-        .padding([SP.xs, 0.0])
+        .padding(inset::vertical(SP.xs))
         .on_press(msg(PolygonMsg::RowClicked {
             board: facts.board.clone(),
             zone: pour.zone,
@@ -194,7 +195,7 @@ fn line<'a>(
     ));
     bar = bar.push(action(ctx, label, shelve, tip));
     container(bar)
-        .padding([0.0, SP.l])
+        .padding(inset::horizontal(SP.l))
         .width(Length::Fill)
         .boxed()
 }

@@ -18,10 +18,10 @@ use crate::about_modal::{GLYPH_THEME, px};
 use crate::app::{Message, OverlayMsg};
 use crate::command::catalog::category_title;
 use crate::keymap::{CompiledKeymap, ShortcutProfileSet};
-use crate::kit::chrome_faces::strips::{bottom_rule as rule_below, marked};
+use crate::kit::chrome_faces::strips::marked;
 use crate::kit::form::frameless_input;
-use crate::kit::inset;
 use crate::kit::metrics::{FIELD_GAP, FIELD_PAD_X};
+use crate::kit::{frame, inset};
 use crate::styles::{self, ChromeMetrics, TypeScale, ti};
 
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -199,7 +199,7 @@ pub(crate) fn key_cap<'a, M: 'a>(
 
 /// A container style with a hairline on its lower edge.
 fn bottom_rule(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
-    rule_below(styles::tokens::resolve(tokens).line_soft)
+    frame::bottom(styles::tokens::resolve(tokens).line_soft)
 }
 
 /// The filter field (search glyph, input, clear button while it holds

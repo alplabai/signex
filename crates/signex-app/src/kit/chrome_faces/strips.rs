@@ -291,7 +291,7 @@ pub fn framed_rail_tab(
 }
 
 /// Menu item / popup list button: a full-width hover highlight.
-pub fn menu_item(
+pub fn menu_item_face(
     tokens: &ThemeTokens,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     let hover = ti(tokens.hover);
@@ -306,21 +306,6 @@ pub fn menu_item(
             border: Border::default(),
             text_color: text,
             ..button::Style::default()
-        }
-    }
-}
-
-/// A container style with a 1 px hairline in `rule` on its lower edge only.
-pub fn bottom_rule(rule: Color) -> impl Fn(&Theme) -> container::Style + 'static {
-    move |_| {
-        let mut border = Border {
-            color: rule,
-            ..Border::default()
-        };
-        border.bottom = iced::border::Side::default().width(1.0);
-        container::Style {
-            border,
-            ..container::Style::default()
         }
     }
 }
@@ -363,15 +348,6 @@ pub fn marked(
 mod tests {
     use super::*;
     use signex_types::theme::{ThemeId, theme_tokens};
-
-    /// A bottom rule draws its line on the lower edge only.
-    #[test]
-    fn a_bottom_rule_is_on_the_lower_edge_only() {
-        let s = bottom_rule(Color::WHITE)(&Theme::Dark);
-        assert_eq!(s.border.bottom.width, 1.0);
-        assert_eq!(s.border.top.width, 0.0);
-        assert_eq!(s.background, None);
-    }
 
     /// An edged face swaps only its edge colour, and only when flagged.
     #[test]
@@ -432,7 +408,7 @@ mod tests {
     #[test]
     fn a_menu_item_fills_only_while_hovered() {
         let t = theme_tokens(ThemeId::GraphiteDark);
-        let face = menu_item(&t);
+        let face = menu_item_face(&t);
         assert_eq!(face(&Theme::Dark, button::Status::Active).background, None);
         assert!(
             face(&Theme::Dark, button::Status::Hovered)

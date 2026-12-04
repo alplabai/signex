@@ -18,6 +18,7 @@ use super::super::metrics::{ACTIVE_CARD, DIVIDER, ROW_GAP};
 use super::super::rows::{caps, dot_face, medium};
 use super::super::{LayersPanelMsg, PcbLayersPanel, SP, TS};
 use crate::app::PcbViewMsg;
+use crate::kit::surface;
 use crate::panels::graphite::hint_tooltip;
 use crate::panels::{PanelContext, PanelMsg};
 use crate::pcb_canvas::layer_style;
@@ -124,10 +125,7 @@ pub(super) fn view<'a>(panel: &'a PcbLayersPanel, ctx: &'a PanelContext) -> Elem
     let divider = container(Space::new())
         .width(1.0)
         .height(DIVIDER)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(line)),
-            ..container::Style::default()
-        });
+        .style(surface::fill(Some(line)));
     let sets = pick_list(
         None::<SetChoice>,
         set_choices(panel),

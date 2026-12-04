@@ -271,7 +271,7 @@ fn editor<'a>(ctx: &'a PanelContext) -> Column<Element<'a, PanelMsg>> {
                 .size(TS.caption)
                 .color(muted),
         )
-        .padding([0.0, SP.m])
+        .padding(crate::kit::inset::panel_sides())
         .boxed(),
     );
     c = c.push(
@@ -354,21 +354,14 @@ fn editor<'a>(ctx: &'a PanelContext) -> Column<Element<'a, PanelMsg>> {
     c
 }
 
-/// Ghost look; a disabled button loses its hover and mutes its label.
-fn ghost_style(theme: &Theme, status: button::Status) -> button::Style {
-    let mut style = form_look::ghost_button(theme, status);
-    if status == button::Status::Disabled {
-        style.text_color = form_look::FormLook::of(theme).ink4;
-    }
-    style
-}
-
 /// Text ghost button; disabled without a message.
 fn action_button<'a>(label: Localized, on_press: Option<PanelMsg>) -> Element<'a, PanelMsg> {
+    let face =
+        crate::kit::form::greyable_button(on_press.is_some(), crate::kit::form_face::ghost_face);
     button(text(label).size(TS.caption))
-        .padding([3.0, SP.m])
+        .padding(crate::kit::inset::pad_row())
         .on_press_maybe(on_press)
-        .style(ghost_style)
+        .style(face)
         .boxed()
 }
 
@@ -380,13 +373,11 @@ fn add_class_button<'a>(
     i18n: &I18n,
 ) -> Element<'a, PanelMsg> {
     let ink = resolve(tokens).primary_ink;
-    let glyph = svg(icons::icon_plus(theme_id))
-        .width(crate::kit::metrics::ICON_BUTTON_GLYPH)
-        .height(crate::kit::metrics::ICON_BUTTON_GLYPH)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        });
+    let glyph = crate::kit::svg_glyph::svg_ink(
+        icons::icon_plus(theme_id),
+        crate::kit::metrics::ICON_BUTTON_GLYPH,
+        ink,
+    );
     let size = crate::kit::button::size(true);
     button(
         container(
@@ -421,17 +412,13 @@ fn history_button<'a>(
     } else {
         r.ink4
     };
-    let glyph = svg(handle)
-        .width(14)
-        .height(14)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        });
+    let glyph = crate::kit::svg_glyph::svg_ink(handle, crate::kit::metrics::ICON_BUTTON_GLYPH, ink);
+    let face =
+        crate::kit::form::greyable_button(on_press.is_some(), crate::kit::form_face::ghost_face);
     let btn = button(glyph)
-        .padding([4.0, 6.0])
+        .padding(crate::kit::small_panel::icon_ghost_pad())
         .on_press_maybe(on_press)
-        .style(ghost_style);
+        .style(face);
     crate::kit::tooltip::tooltip(
         btn.boxed(),
         label,
@@ -461,7 +448,10 @@ fn commit_row<'a>(
         .spacing(SP.m)
         .align_y(iced::Alignment::Center),
     )
-    .padding([2, PROPERTY_ROW_PAD_X])
+    .padding(crate::kit::inset::xy(
+        f32::from(PROPERTY_ROW_PAD_X),
+        crate::kit::metrics::PROPERTY_ROW_PAD_Y,
+    ))
     .width(Length::Fill)
     .boxed()
 }

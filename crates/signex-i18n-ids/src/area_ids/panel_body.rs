@@ -111,9 +111,7 @@ define_ids! {
     PANELS_COMPONENTS_DETAILS_FOOTPRINT_UNNAMED = "panels-components-details-footprint-unnamed";
     PANELS_COMPONENTS_DETAILS_NO_PARAMETERS = "panels-components-details-no-parameters";
     PANELS_STUB_BOM_STUDIO = "panels-stub-bom-studio";
-    PANELS_STUB_FAVORITES = "panels-stub-favorites";
     PANELS_STUB_SNIPPETS = "panels-stub-snippets";
-    PANELS_STUB_TODO = "panels-stub-todo";
     PANELS_STUB_LIBRARY = "panels-stub-library";
     // history-show-differences
     PANELS_HISTORY_DIFF_CLOSE = "panels-history-diff-close";
@@ -127,6 +125,31 @@ define_ids! {
     PANELS_HISTORY_DIFF_HUNK = "panels-history-diff-hunk";
     PANELS_HISTORY_DIFF_ADDED_SIGN = "panels-history-diff-added-sign";
     PANELS_HISTORY_DIFF_REMOVED_SIGN = "panels-history-diff-removed-sign";
+    // The To-Do panel (#3505, mockup row 225).
+    PANELS_TODO_ADD = "panels-todo-add";
+    PANELS_TODO_LINK = "panels-todo-link";
+    PANELS_TODO_LINK_NONE = "panels-todo-link-none";
+    PANELS_TODO_GROUP_OPEN = "panels-todo-group-open";
+    PANELS_TODO_GROUP_DONE = "panels-todo-group-done";
+    PANELS_TODO_EDIT_HINT = "panels-todo-edit-hint";
+    PANELS_TODO_DELETE = "panels-todo-delete";
+    PANELS_TODO_TARGET = "panels-todo-target";
+    PANELS_TODO_TARGET_UNNAMED = "panels-todo-target-unnamed";
+    PANELS_TODO_TARGET_SHEET_TIP = "panels-todo-target-sheet-tip";
+    PANELS_TODO_TARGET_BOARD_TIP = "panels-todo-target-board-tip";
+    PANELS_TODO_TARGET_GONE = "panels-todo-target-gone";
+    PANELS_TODO_TARGET_GONE_TIP = "panels-todo-target-gone-tip";
+    PANELS_TODO_FOOT = "panels-todo-foot";
+    PANELS_TODO_FOOT_SAVED = "panels-todo-foot-saved";
+    PANELS_TODO_EMPTY_TITLE = "panels-todo-empty-title";
+    PANELS_TODO_EMPTY_BODY = "panels-todo-empty-body";
+    PANELS_TODO_NO_PROJECT_TITLE = "panels-todo-no-project-title";
+    PANELS_TODO_NO_PROJECT_BODY = "panels-todo-no-project-body";
+    PANELS_TODO_UNREADABLE = "panels-todo-unreadable";
+    PANELS_TODO_REFUSED_EMPTY = "panels-todo-refused-empty";
+    PANELS_TODO_REFUSED_TOO_LONG = "panels-todo-refused-too-long";
+    PANELS_TODO_REFUSED = "panels-todo-refused";
+    PANELS_TODO_TARGET_NOT_FOUND = "panels-todo-target-not-found";
     // The Snippets panel (#3141, mockup row 212).
     PANELS_SNIPPETS_SEARCH = "panels-snippets-search";
     PANELS_SNIPPETS_GROUP_PROJECT = "panels-snippets-group-project";
@@ -142,4 +165,27 @@ define_ids! {
     PANELS_SNIPPETS_NO_MATCH = "panels-snippets-no-match";
     PANELS_SNIPPETS_READING = "panels-snippets-reading";
     PANELS_SNIPPETS_DROPPED_ELSEWHERE = "panels-snippets-dropped-elsewhere";
+    // The Active Bar's Reuse Block picker (#3512, mockup row 229).
+    PANELS_REUSE_BLOCK_TITLE = "panels-reuse-block-title";
+    PANELS_REUSE_BLOCK_CLOSE = "panels-reuse-block-close";
+    PANELS_REUSE_BLOCK_SEARCH = "panels-reuse-block-search";
+    PANELS_REUSE_BLOCK_GROUP = "panels-reuse-block-group";
+    PANELS_REUSE_BLOCK_FOOT = "panels-reuse-block-foot";
+    PANELS_REUSE_BLOCK_PLACE = "panels-reuse-block-place";
+    PANELS_REUSE_BLOCK_EMPTY_TITLE = "panels-reuse-block-empty-title";
+    PANELS_REUSE_BLOCK_EMPTY_BODY = "panels-reuse-block-empty-body";
+    PANELS_REUSE_BLOCK_MAIN_WINDOW_ONLY = "panels-reuse-block-main-window-only";
+    // The Favorites panel (#3504, mockup row 224).
+    PANELS_FAVORITES_SEARCH = "panels-favorites-search";
+    PANELS_FAVORITES_GROUP = "panels-favorites-group";
+    PANELS_FAVORITES_EMPTY_TITLE = "panels-favorites-empty-title";
+    PANELS_FAVORITES_EMPTY_BODY = "panels-favorites-empty-body";
+    PANELS_FAVORITES_HINT = "panels-favorites-hint";
+    PANELS_FAVORITES_NO_MATCH = "panels-favorites-no-match";
+    PANELS_FAVORITES_GONE = "panels-favorites-gone";
+    PANELS_FAVORITES_GONE_WHY = "panels-favorites-gone-why";
+    PANELS_FAVORITES_FOOT = "panels-favorites-foot";
+    PANELS_FAVORITES_FOOT_SCOPE = "panels-favorites-foot-scope";
+    PANELS_FAVORITES_STAR_ADD = "panels-favorites-star-add";
+    PANELS_FAVORITES_STAR_REMOVE = "panels-favorites-star-remove";
 }

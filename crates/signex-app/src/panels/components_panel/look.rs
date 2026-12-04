@@ -2,13 +2,14 @@
 //! the add menu, library and component rows, empty states and separators.
 
 use iced::widget::{container, row};
-use iced::{Alignment, Background, Border, Color, Element, Font, Length, Padding, Theme, Widget};
+use iced::{Alignment, Border, Color, Element, Font, Length, Padding, Widget};
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::{button, text};
 
 use crate::library::messages::LibraryMessage;
 use crate::library::state::{ComponentsMountSource, ComponentsRowStyle};
+use crate::styles::radii::Radii;
 use crate::styles::tokens::{hover_overlay, resolve};
 use crate::styles::{TypeScale, ti};
 
@@ -127,12 +128,9 @@ pub(super) fn match_summary<'a>(
     let fill = r.info_soft;
     Some(
         container(col)
-            .padding([super::SP.xs, EDGE])
+            .padding(crate::kit::inset::xy(EDGE, super::SP.xs))
             .width(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(fill)),
-                ..container::Style::default()
-            })
+            .style(crate::kit::surface::fill(Some(fill)))
             .boxed(),
     )
 }
@@ -145,32 +143,30 @@ pub(super) const THUMB_HEIGHT: f32 = TS.body * 2.5;
 pub(super) fn add_menu<'a>(tokens: &ThemeTokens, i18n: &I18n) -> Element<'a, LibraryMessage> {
     let ink = ti(tokens.text);
     let hover = hover_overlay(tokens);
-    let mut items = iced::widget::Column::new().spacing(0);
+    let mut items = iced::widget::Column::new();
     for source in ComponentsMountSource::ADDABLE {
         items = items.push(
             button(text(t!(i18n, source.message())).size(TS.body).color(ink))
-                .padding([5.0, 10.0])
+                .padding(crate::kit::inset::menu_item())
                 .width(Length::Fill)
                 .on_press(LibraryMessage::ComponentsPanelAddLibrary(*source))
-                .style(move |_: &Theme, status: button::Status| button::Style {
-                    background: matches!(status, button::Status::Hovered | button::Status::Pressed)
-                        .then_some(Background::Color(hover)),
-                    text_color: ink,
-                    border: Border {
-                        radius: 6.0.into(),
+                .style(crate::kit::note_face::hover_row(
+                    hover,
+                    ink,
+                    Border {
+                        radius: Radii::GRAPHITE.small.into(),
                         ..Border::default()
                     },
-                    ..button::Style::default()
-                }),
+                )),
         );
     }
     container(
         container(items)
-            .padding(4.0)
+            .padding(crate::kit::inset::menu_card())
             .width(Length::Fill)
             .style(crate::styles::card(tokens)),
     )
-    .padding([0.0, EDGE])
+    .padding(crate::kit::inset::horizontal(EDGE))
     .width(Length::Fill)
     .boxed()
 }
@@ -201,9 +197,9 @@ pub(super) fn previews_switch<'a>(
             .size(TS.caption)
             .color(r.ink3),
     )
-    .padding(0.0)
+    .padding(Padding::ZERO)
     .on_press(LibraryMessage::ComponentsPanelRowStylePicked(flipped))
-    .style(|_: &Theme, _| button::Style::default());
+    .style(crate::kit::button::bare);
     crate::panels::graphite::hint_tooltip(
         row![switch, label]
             .spacing(super::SP.s)
@@ -246,20 +242,14 @@ fn view_glyph(bytes: &'static [u8], ink: iced::Color) -> iced::widget::Svg<'stat
 }
 
 fn handle_glyph(handle: iced::widget::svg::Handle, ink: iced::Color) -> iced::widget::Svg<'static> {
-    iced::widget::svg(handle)
-        .width(TS.body)
-        .height(TS.body)
-        .style(move |_: &Theme, _| iced::widget::svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        })
+    crate::kit::svg_glyph::svg_ink(handle, TS.body, ink)
 }
 
 /// Height of a Previews row: thumbnail, name and one line of description.
 pub(super) const PREVIEW_ROW_HEIGHT: f32 = TS.body * 10.0 / 3.0;
 
-/// The small "Place" button of a hovered row or a recent part.
-pub(super) fn place_button<'a>(
+/// The small "Place" button of a hovered row, a recent part or a favorite.
+pub(crate) fn place_button<'a>(
     on_press: LibraryMessage,
     tokens: &ThemeTokens,
     i18n: &I18n,

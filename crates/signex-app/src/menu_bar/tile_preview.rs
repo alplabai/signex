@@ -9,7 +9,7 @@ use signex_widgets::text;
 
 use super::model::TilePreview;
 use super::{MENU_SHORTCUT_SIZE, MenuColors, MenuMessage};
-use crate::kit::{bar_faces, surface};
+use crate::kit::{bar_faces, note_face, surface};
 
 /// The panes' drawing inside the card, in pixels.
 const PANES: (f32, f32) = (224.0, 112.0);
@@ -54,10 +54,11 @@ pub(super) fn card(preview: &TilePreview, mc: MenuColors) -> Element<'static, Me
             .spacing(bar_faces::TILE_CARD_GAP),
     )
     .padding(bar_faces::tile_card_pad())
-    .style(bar_faces::framed_shadow(
+    .style(note_face::raised_box(
         mc.panel_bg,
         mc.border,
-        (bar_faces::TILE_CARD_RADIUS, mc.shadow),
+        bar_faces::TILE_CARD_RADIUS,
+        mc.shadow,
     ))
     .boxed()
 }

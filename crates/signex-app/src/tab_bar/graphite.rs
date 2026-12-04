@@ -13,7 +13,7 @@ use signex_widgets::{button, text};
 
 use super::TabMessage;
 use crate::app::TabKind;
-use crate::kit::{bar_faces, inset, surface, svg_glyph};
+use crate::kit::{button_faces, inset, surface, svg_glyph};
 use crate::styles::tokens::resolve;
 use crate::styles::{ChromeMetrics, Radii, TypeScale, chrome_px, ti};
 
@@ -156,7 +156,7 @@ fn close_button(tokens: &ThemeTokens, index: usize, ink: Color) -> Element<'stat
 
 /// The close button's fill: none at rest, `hover` while hovered or pressed.
 fn close_style(hover: Color) -> impl Fn(&iced::Theme, button::Status) -> button::Style + 'static {
-    bar_faces::rounded_hover_fill(hover, Radii::GRAPHITE.small)
+    button_faces::washed(hover, hover, None, Radii::GRAPHITE.small)
 }
 
 fn dirty_dot(tokens: &ThemeTokens) -> Element<'static, TabMessage> {

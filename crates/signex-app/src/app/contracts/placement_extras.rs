@@ -57,4 +57,7 @@ pub enum PlacementExtrasMsg {
         answer: crate::app::design_reuse::ListAnswer,
         listing: Arc<signex_types::reuse::ReuseListing>,
     },
+    /// The Active Bar's Reuse Block picker (#3512): a reuse block is a
+    /// snippet, picked from the Snippets panel's listing.
+    ReuseBlock(crate::app::snippets_panel::ReuseBlockMsg),
 }
