@@ -24,7 +24,7 @@
 use iced::widget::scrollable::RelativeOffset;
 use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{Space, column, container, row};
-use iced::{Background, Border, Color, Element, Length, Theme, Widget};
+use iced::{Color, Element, Length, Widget};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_library::RowId;
 use signex_types::theme::ThemeTokens;
@@ -171,7 +171,7 @@ pub(crate) fn view<'a>(
     let list: Element<'a, LibraryMessage> = if rows.is_empty() {
         empty_card(t!(i18n, ids::LIBRARY_PICKER_EMPTY), tokens)
     } else {
-        let mut list_col = column![].spacing(0);
+        let mut list_col = column![];
         for entry in rows.visible() {
             let is_selected = picker.selected.as_ref().is_some_and(|(p, c)| {
                 p.as_path() == &*entry.path && c.row_id == entry.summary.row_id
@@ -185,7 +185,6 @@ pub(crate) fn view<'a>(
             .boxed()
     };
     let table = column![table_head(i18n, tokens), list]
-        .spacing(0)
         .width(Length::Fill)
         .height(Length::Fill);
     let split = list_and_preview(
@@ -212,7 +211,7 @@ pub(crate) fn view<'a>(
         tokens,
     );
 
-    let body = container(column![top, split].spacing(0))
+    let body = container(column![top, split])
         .width(Length::Fill)
         .height(Length::Fill);
 
@@ -237,17 +236,11 @@ fn list_and_preview<'a>(
     let divider = container(Space::new())
         .width(crate::styles::HAIRLINE)
         .height(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(rule)),
-            ..container::Style::default()
-        });
-    container(row![list, divider.boxed(), preview].spacing(0))
+        .style(crate::kit::surface::fill(Some(rule)));
+    container(row![list, divider.boxed(), preview])
         .width(Length::Fill)
         .height(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            border: Border::default().top(iced::border::Side::default().width(1.0).color(rule)),
-            ..container::Style::default()
-        })
+        .style(crate::kit::library_faces::top_rule(rule))
         .boxed()
 }
 
@@ -322,15 +315,7 @@ pub(crate) fn empty_card<'a, M: 'a>(message: Localized, tokens: &ThemeTokens) ->
         container(text(message).size(TS.body).color(ink))
             .padding([SP.xl, SP.l])
             .center_x(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                border: Border {
-                    width: 1.0,
-                    color: line,
-                    radius: Radii::GRAPHITE.card.into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            }),
+            .style(crate::kit::surface::framed(None, line, Radii::GRAPHITE.card)),
     )
     .padding(SP.m)
     .width(Length::Fill)
@@ -349,7 +334,7 @@ fn cell_width(column: usize) -> Length {
 
 /// The column heads, the kit's table header (upper-case, muted ink).
 fn table_head<'a>(i18n: &I18n, tokens: &ThemeTokens) -> Element<'a, LibraryMessage> {
-    let mut line = row![].spacing(0).align_y(iced::Alignment::Center);
+    let mut line = row![].align_y(iced::Alignment::Center);
     for (column, id) in [
         ids::LIBRARY_PICKER_COLUMN_INTERNAL_PN,
         ids::LIBRARY_PICKER_COLUMN_STATE,
@@ -381,14 +366,7 @@ fn lifecycle_cell<'a>(
     let dot = container(Space::new())
         .width(DOT)
         .height(DOT)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(ink)),
-            border: Border {
-                radius: (DOT / 2.0).into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(crate::kit::surface::rounded_fill(Some(ink), DOT / 2.0));
     let word = text(lifecycle_text(i18n, state)).size(TS.body).color(ink);
     row![dot, word]
         .spacing(SP.s)
@@ -447,41 +425,25 @@ fn part_row<'a>(
         cell(mpn, 2),
         cell(description, 3),
     ]
-    .spacing(0)
     .height(Length::Fill)
     .align_y(iced::Alignment::Center);
-    let (tint, hover, rule, bar) = (
-        r.selected,
-        crate::styles::tokens::hover_overlay(tokens),
-        r.line_soft,
+    let look = crate::kit::library_faces::RuledRow {
+        tint: r.selected,
+        hover: crate::styles::tokens::hover_overlay(tokens),
+        rule: r.line_soft,
         // The copper bar under Neutral, the ink on the accent fill.
-        crate::styles::tokens::mark_on_selected(tokens, crate::styles::ti(tokens.accent)),
-    );
+        bar: crate::styles::tokens::mark_on_selected(tokens, crate::styles::ti(tokens.accent)),
+        bar_width: SELECTED_BAR,
+        ink,
+    };
     button(line)
-        .padding(0)
+        .padding(iced::Padding::ZERO)
         .width(Length::Fill)
         .height(Length::Fixed(ROW_H))
         .on_press(LibraryMessage::Picker(PickerMsg::SelectComponent(
             summary.row_id,
         )))
-        .style(move |_: &Theme, status: iced::widget::button::Status| {
-            let background = match (is_selected, status) {
-                (true, _) => Some(Background::Color(tint)),
-                (false, iced::widget::button::Status::Hovered) => Some(Background::Color(hover)),
-                _ => None,
-            };
-            let mut border =
-                Border::default().bottom(iced::border::Side::default().width(1.0).color(rule));
-            if is_selected {
-                border = border.left(iced::border::Side::default().width(SELECTED_BAR).color(bar));
-            }
-            iced::widget::button::Style {
-                background,
-                border,
-                text_color: ink,
-                ..iced::widget::button::Style::default()
-            }
-        })
+        .style(crate::kit::library_faces::ruled_row(look, is_selected))
         .boxed()
 }
 

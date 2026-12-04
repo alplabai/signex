@@ -6,7 +6,7 @@
 //! measurement slot (mockup row 139).
 
 use iced::widget::{Column, Row, Space, column, container, row};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget};
+use iced::{Alignment, Element, Length, Widget};
 use signex_i18n::{I18n, UserText, ids, t};
 use signex_library::{
     ParamKind, ParamSlot, ParamValue, ParameterTemplate, slot_problem, slot_unit,
@@ -114,13 +114,10 @@ fn table<'a>(
             Space::new().width(REMOVE_COL_W),
         ]
         .align_y(Alignment::Center)
-        .padding([SP.s + SP.xs, 0.0]),
+        .padding(crate::kit::inset::vertical(SP.s + SP.xs)),
     )
     .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(sunken)),
-        ..container::Style::default()
-    });
+    .style(crate::kit::surface::fill(Some(sunken)));
 
     let mut rows: Column<Element<'a, LibraryMessage>> = column![header_row];
     let visible: Vec<(&String, &ParamValue)> = edit
@@ -152,22 +149,14 @@ fn table<'a>(
     container(rows)
         .width(Length::Fill)
         .clip(true)
-        .style(move |_: &Theme| container::Style {
-            border: Border {
-                width: 1.0,
-                radius: Radii::GRAPHITE.button.into(),
-                color: line,
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::framed(None, line, Radii::GRAPHITE.button))
         .boxed()
 }
 
 /// A table cell of `share` width with the cell padding.
 fn cell<'a>(body: Element<'a, LibraryMessage>, share: u16) -> Element<'a, LibraryMessage> {
     container(body)
-        .padding([0.0, CELL_PAD_X])
+        .padding(crate::kit::inset::horizontal(CELL_PAD_X))
         .width(Length::FillPortion(share))
         .boxed()
 }
@@ -178,10 +167,7 @@ fn rule<'a>(tokens: &ThemeTokens) -> Element<'a, LibraryMessage> {
     container(Space::new())
         .width(Length::Fill)
         .height(HAIRLINE)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(soft)),
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::fill(Some(soft)))
         .boxed()
 }
 
@@ -323,7 +309,7 @@ fn param_row<'a>(
         ),
     ]
     .align_y(Alignment::Center)
-    .padding([SP.xs, 0.0])
+    .padding(crate::kit::inset::vertical(SP.xs))
     .boxed()
 }
 
@@ -487,7 +473,7 @@ fn menu_segment<'a>(
 /// The "template" pill after a template slot's key.
 fn template_pill<'a>(tokens: &ThemeTokens, i18n: &I18n) -> Element<'a, LibraryMessage> {
     container(text(t!(i18n, ids::LIBRARY_EDIT_ROW_TEMPLATE_PILL)).size(TS.caption))
-        .padding([0.0, SP.s + SP.xs])
+        .padding(crate::kit::inset::horizontal(SP.s + SP.xs))
         .style(crate::styles::pill(tokens, PillTone::Neutral))
         .boxed()
 }

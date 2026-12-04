@@ -89,7 +89,7 @@ fn list<'a>(
     let i18n = &*ctx.i18n;
     let tokens = &ctx.tokens;
     let needle = i18n.fold_for_search(filter.trim());
-    let mut col: Column<Element<'a, DockMessage>> = Column::new().spacing(0).width(Length::Fill);
+    let mut col: Column<Element<'a, DockMessage>> = Column::new().width(Length::Fill);
     let mut shown = 0;
     for entry in &sym.symbols_in_file {
         if !shows(entry, &needle, i18n) {
@@ -123,7 +123,7 @@ fn list<'a>(
     }
     let mut body: Column<Element<'a, DockMessage>> = column![
         container(col)
-            .padding([0.0, SP.s])
+            .padding(crate::kit::inset::horizontal(SP.s))
             .width(Length::Fill)
             .boxed()
     ]
@@ -183,7 +183,7 @@ fn parts_section<'a>(
     .on_press(panel(PanelMsg::ToggleSection(PARTS_SECTION.to_owned())))
     .style(crate::styles::subtle_button(tokens));
     let mut col: Column<Element<'a, DockMessage>> =
-        column![header.boxed()].spacing(0).width(Length::Fill);
+        column![header.boxed()].width(Length::Fill);
     if collapsed {
         return Some(section_frame(col));
     }

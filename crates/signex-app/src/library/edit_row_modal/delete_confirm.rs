@@ -84,7 +84,7 @@ pub fn view_delete_confirm<'a>(
             Some(secondary),
             tokens
         )]
-        .padding([14.0, SP.xl])
+        .padding(crate::kit::library_faces::confirm_body())
         .width(Length::Fill),
     )
     .width(Length::Fill);

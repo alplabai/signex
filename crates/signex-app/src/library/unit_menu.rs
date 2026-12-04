@@ -6,7 +6,7 @@
 //! editor's Parameters tab and both range filters (#2573).
 
 use iced::widget::{Column, Space, container, row, scrollable};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use iced_aw::DropDown;
 use iced_aw::drop_down::Alignment as DropAlignment;
 use signex_i18n::{I18n, MessageId, UserText, ids, t};
@@ -202,17 +202,7 @@ fn face<'a, M: Clone + 'a>(
         .width(Length::Fill)
         .padding([SP.xs + SP.xs, SP.s + SP.xs])
         .on_press_maybe((!is_open).then_some(on_open))
-        .style(move |_: &Theme, _| iced::widget::button::Style {
-            background: None,
-            text_color: ink,
-            border: Border {
-                width: if is_open { 1.0 } else { 0.0 },
-                color: accent,
-                radius: iced::border::right(radius),
-                ..Border::default()
-            },
-            ..iced::widget::button::Style::default()
-        })
+        .style(crate::kit::library_faces::open_edge(ink, accent, is_open, radius))
         .boxed()
 }
 
@@ -390,14 +380,7 @@ fn entry<'a, M: Clone + 'a>(
         .width(Length::Fill)
         .padding([SP.xs, SP.s + SP.xs])
         .on_press(on_press)
-        .style(move |theme: &Theme, status| {
-            let mut style = idle(theme, status);
-            if is_current {
-                style.background = Some(Background::Color(soft));
-            }
-            style.border.radius = crate::styles::Radii::GRAPHITE.control.into();
-            style
-        })
+        .style(crate::kit::library_faces::current_row(idle, is_current, soft))
         .boxed()
 }
 
