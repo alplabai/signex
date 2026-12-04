@@ -6,7 +6,7 @@ use std::path::Path;
 
 use chrono::Utc;
 use iced::widget::{Column, Row, Space, Stack, column, container, opaque, row, svg};
-use iced::{Alignment, Background, Border, Element, Length, Padding, Theme, Widget};
+use iced::{Alignment, Element, Length, Padding, Widget};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_widgets::branch_switcher::{
     BranchRow, BranchSwitcherIcons, BranchSwitcherMessages, BranchSwitcherState, branch_chip,
@@ -22,6 +22,7 @@ use super::model::{
     HistoryBranchScope, HistoryCommitMsg, HistoryFilterMsg, HistoryPanelMsg, HistoryRepoView,
     HistorySwitcherMsg, RefPromptKind, can_create_branch, document_to_show, file_to_diff,
 };
+use crate::kit::{button_faces, surface};
 use crate::panels::click_away::click_away_backdrop;
 use crate::panels::{PanelContext, PanelMsg, form_look, panel_scrollable};
 use crate::styles::{chip_style, ti};
@@ -102,16 +103,7 @@ fn tip<'a>(s: &HistoryGraphStyle, label: Localized) -> Element<'a, PanelMsg> {
     let s = *s;
     container(text(label).size(s.caption_size).color(s.ink))
         .padding(Padding::from([s.em(ROW_GAP_EM), s.em(HEADER_GAP_EM)]))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(s.panel)),
-            border: Border {
-                color: s.border,
-                width: signex_widgets::theme_ext::HAIRLINE,
-                radius: s.radii.small.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::framed(Some(s.panel), s.border, s.radii.small))
         .boxed()
 }
 
@@ -149,7 +141,7 @@ fn header<'a>(
     )
     .height(s.em(HEADER_EM))
     .align_y(Alignment::Center)
-    .padding(Padding::from([0.0, s.em(SIDE_PAD_EM)]))
+    .padding(crate::kit::inset::horizontal(s.em(SIDE_PAD_EM)))
     .boxed()
 }
 
@@ -165,18 +157,12 @@ fn search_button<'a>(ctx: &PanelContext, s: &HistoryGraphStyle) -> Element<'a, P
     let press = button(face)
         .padding(Padding::ZERO)
         .on_press(filter_msg(HistoryFilterMsg::SearchToggled))
-        .style(move |_: &Theme, status: button::Status| {
-            let hot = matches!(status, button::Status::Hovered | button::Status::Pressed);
-            button::Style {
-                background: hot.then_some(Background::Color(s.hover)),
-                text_color: s.ink3,
-                border: Border {
-                    radius: s.radii.small.into(),
-                    ..Border::default()
-                },
-                ..button::Style::default()
-            }
-        });
+        .style(button_faces::washed(
+            s.hover,
+            s.hover,
+            Some(s.ink3),
+            s.radii.small,
+        ));
     tooltip(
         press,
         tip(&s, t!(ctx.i18n, ids::PANELS_HISTORY_SEARCH)),
@@ -239,7 +225,7 @@ fn search_field<'a>(ctx: &'a PanelContext, s: &HistoryGraphStyle) -> Element<'a,
         .size(s.text_size)
         .padding(s.em(ROW_GAP_EM)),
     )
-    .padding(Padding::from([0.0, s.em(SIDE_PAD_EM)]))
+    .padding(crate::kit::inset::horizontal(s.em(SIDE_PAD_EM)))
     .boxed()
 }
 

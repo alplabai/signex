@@ -4,7 +4,7 @@
 //! as script".
 
 use iced::widget::{Column, container};
-use iced::{Border, Element, Length, Theme, Widget as _};
+use iced::{Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_widgets::text;
 
@@ -13,7 +13,8 @@ use super::{
     CommandLogMsg, CommandLogState, CopyTarget, GLYPH_THEME, LeftOut, LogRow, Look, PanelContext,
     PanelMsg, SP, TS, labelled_button, message, weighted,
 };
-use crate::styles::{HAIRLINE, ti, tokens::resolve};
+use crate::kit::frame;
+use crate::styles::{ti, tokens::resolve};
 
 /// The pane for the picked rows `picked` (oldest first), `width` wide.
 pub(super) fn view<'a>(
@@ -91,13 +92,7 @@ pub(super) fn view<'a>(
     container(body.boxed())
         .width(width)
         .height(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            border: Border {
-                left: iced::border::Side::default().color(edge).width(HAIRLINE),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(frame::left(edge))
         .boxed()
 }
 
