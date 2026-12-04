@@ -9,7 +9,7 @@ use signex_types::theme::ThemeTokens;
 use signex_widgets::{Label, raw, text};
 
 use crate::kit::dialog_header;
-use crate::styles::{Radii, Spacing, TypeScale, ti, tokens};
+use crate::styles::{Spacing, TypeScale, ti, tokens};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -32,11 +32,6 @@ pub(crate) fn scrim_style(
     theme_tokens: &ThemeTokens,
 ) -> impl Fn(&Theme) -> container::Style + 'static {
     crate::kit::modal::scrim_style(theme_tokens)
-}
-
-/// Outer corner radius of a dialog card.
-pub(crate) fn dialog_corner(_theme_tokens: &ThemeTokens) -> f32 {
-    Radii::GRAPHITE.dialog
 }
 
 /// Neutral close button: a quiet 28 px square with a cross, ghost hover.

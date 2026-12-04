@@ -398,7 +398,6 @@ impl Signex {
         summary: Option<Label<'a>>,
         body: impl FnOnce() -> Element<'a, Message>,
     ) -> Element<'a, Message> {
-        let look = Look::of(&self.document_view.panel_ctx.tokens);
         let is_open = preview.dialog.sections.is_open(section);
         let mut col: iced::widget::Column<Element<'a, Message>> = column![].width(Length::Fill);
         if section != PdfSection::Sheets {

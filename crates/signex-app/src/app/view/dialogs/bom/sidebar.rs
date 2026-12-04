@@ -5,7 +5,7 @@
 
 use super::super::*;
 use iced::widget::{Column, Row, Space, column, container, mouse_area, row, scrollable};
-use iced::{Background, Border, Color, Element, Length, Theme, Widget};
+use iced::{Border, Color, Element, Length, Theme, Widget};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_output::{BomColumn, BomFormat};
 use signex_types::theme::ThemeTokens;

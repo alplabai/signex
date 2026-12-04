@@ -18,7 +18,9 @@ use crate::kit::list_box as kit_list;
 pub(crate) const LIST_ROW_H: f32 = kit_list::ROW_HEIGHT;
 /// Minimum height of a row that leads with a file tile (40 px).
 pub(crate) const LIST_TILE_ROW_H: f32 = kit_list::TILE_ROW_HEIGHT;
-/// Height of a group heading (24 px).
+/// Height of a group heading (24 px). Only the tests read it since the
+/// list moved onto `kit::list_box`.
+#[cfg(test)]
 pub(crate) const LIST_GROUP_H: f32 = kit_list::GROUP_HEIGHT;
 /// Width of the file tile (30 px).
 pub(super) const TILE_W: f32 = kit_list::TILE_WIDTH;
