@@ -4,7 +4,7 @@
 //! from measured text widths, the way the dock strip's is (`dock::tab_fit`).
 
 use iced::widget::{Widget, container, row};
-use iced::{Background, Border, Element, Length};
+use iced::{Element, Length};
 use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::active_bar_dropdown::{DropdownEntry, MenuMetrics, RowPaint};
 use signex_widgets::{button, text};
@@ -15,6 +15,7 @@ use super::graphite::{
 use super::{TabMarks, TabMessage};
 use crate::app::{LoadedProject, TabInfo, page_tab};
 use crate::dock::measure::text_width_in;
+use crate::kit::{bar_faces, inset, surface};
 use crate::styles::tokens::resolve;
 use crate::styles::{Radii, TypeScale, ti};
 
@@ -211,18 +212,10 @@ pub(super) fn overflow_button(
             .height(Length::Fill)
             .align_y(iced::alignment::Vertical::Center),
     )
-    .padding([0.0, BUTTON_PAD_X])
+    .padding(inset::horizontal(BUTTON_PAD_X))
     .height(graphite::strip_height())
     .on_press(TabMessage::OverflowMenuToggled)
-    .style(move |_: &iced::Theme, status| button::Style {
-        background: (open || matches!(status, button::Status::Hovered | button::Status::Pressed))
-            .then_some(Background::Color(hover)),
-        border: Border {
-            left: iced::border::Side::default().color(line).width(1.0),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    })
+    .style(bar_faces::overflow_button(hover, line, open))
     .boxed()
 }
 
@@ -243,19 +236,14 @@ fn hidden_row<M: Clone + 'static>(
             .color(cap_ink)
             .font(graphite::mono()),
     )
-    .padding([0.0, KEY_CAP_PAD_X])
+    .padding(inset::horizontal(KEY_CAP_PAD_X))
     .height(KEY_CAP_H)
     .align_y(iced::alignment::Vertical::Center)
-    .style(move |_: &iced::Theme| container::Style {
-        background: Some(Background::Color(cap_fill)),
-        border: Border {
-            width: 1.0,
-            color: cap_line,
-            radius: Radii::GRAPHITE.small.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    });
+    .style(surface::framed(
+        Some(cap_fill),
+        cap_line,
+        Radii::GRAPHITE.small,
+    ));
     let content = row![
         cap.boxed(),
         text(signex_i18n::UserText::new(label))
@@ -270,19 +258,11 @@ fn hidden_row<M: Clone + 'static>(
             .height(Length::Fill)
             .align_y(iced::alignment::Vertical::Center),
     )
-    .padding([0.0, metrics.row_pad_x])
+    .padding(inset::horizontal(metrics.row_pad_x))
     .width(Length::Fill)
     .height(metrics.item_height(false))
     .on_press(message)
-    .style(move |_: &iced::Theme, status| button::Style {
-        background: matches!(status, button::Status::Hovered | button::Status::Pressed)
-            .then_some(Background::Color(paint.hover)),
-        border: Border {
-            radius: paint.radius.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    })
+    .style(bar_faces::hover_fill(paint.hover, paint.radius))
     .boxed()
 }
 

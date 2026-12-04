@@ -23,7 +23,7 @@
 //! The menus live in [`super::menus`]; this module builds the triggers.
 
 use iced::widget::{Space, container};
-use iced::{Border, Color, Element, Length, Theme, Widget};
+use iced::{Element, Length, Widget};
 use signex_i18n::{I18n, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::active_bar::{ActiveBarButton, ActiveBarIcon, ActiveBarItem};
@@ -33,6 +33,7 @@ use signex_widgets::{raw, segmented, text, text_input};
 use super::SketchLinetype;
 use crate::app::FootprintDocument;
 use crate::icons;
+use crate::kit::{bar_faces, surface};
 use crate::library::editor::footprint::state::{FpActiveBarMenu, SketchTool};
 use crate::library::messages::{
     FootprintEditorMsg, LibraryMessage, PrimitiveEdit, SketchConstraintTag,
@@ -540,18 +541,16 @@ fn build_dimension_input<'a>(
         .size(TS.body)
         .padding(iced::Padding::new(SP.xs))
         .width(Length::Fixed(58.0))
-        .style(move |_: &Theme, _| iced::widget::text_input::Style {
-            background: iced::Background::Color(input_bg),
-            border: Border {
-                width: 1.0,
-                radius: 2.0.into(),
-                color: border,
-                ..Border::default()
+        .style(bar_faces::outlined_input(
+            input_bg,
+            (border, border),
+            bar_faces::DIMENSION_FIELD_RADIUS,
+            bar_faces::InputInk {
+                placeholder: muted,
+                value: text_c,
+                selection,
             },
-            placeholder: muted,
-            value: text_c,
-            selection,
-        })
+        ))
         .on_input(move |s| LibraryMessage::PrimitiveEditorEvent {
             path: path.clone(),
             msg: PrimitiveEdit::Footprint(FootprintEditorMsg::SketchDimensionInput(s)),
@@ -567,16 +566,7 @@ fn build_dimension_input<'a>(
     )
     .padding(iced::Padding::from([SP.xs, SP.s]))
     .width(Length::Fixed(DIM_INPUT_W))
-    .style(move |_: &Theme| iced::widget::container::Style {
-        background: None,
-        border: Border {
-            width: 0.0,
-            radius: 0.0.into(),
-            color: Color::TRANSPARENT,
-            ..Border::default()
-        },
-        ..iced::widget::container::Style::default()
-    })
+    .style(surface::fill(None))
     .boxed()
 }
 

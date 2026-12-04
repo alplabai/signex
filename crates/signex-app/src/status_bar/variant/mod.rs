@@ -10,7 +10,7 @@ mod anchor;
 pub(crate) use anchor::{VariantAnchorBar, popover_left};
 
 use iced::widget::{Column, Widget, container, row, svg};
-use iced::{Background, Border, Element, Length, Theme};
+use iced::{Element, Length, Theme};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_output::FittedCounts;
 use signex_types::theme::{ThemeId, ThemeTokens};
@@ -21,6 +21,7 @@ use super::graphite::{
     popup_caption_padding, popup_row, popup_row_active, popup_row_height,
 };
 use crate::app::StatusBarRequest;
+use crate::kit::{bar_faces, inset, surface, svg_glyph};
 use crate::styles::tokens::resolve;
 use crate::styles::{HAIRLINE, ti};
 
@@ -106,7 +107,7 @@ pub(super) fn segment<'a>(
     .spacing(SP.s)
     .align_y(iced::Alignment::Center);
     button(face)
-        .padding([1.5, SEGMENT_PADDING])
+        .padding(bar_faces::pill_pad_x(SEGMENT_PADDING))
         .style(segment_style(tokens))
         .on_press(StatusBarRequest::Variant(VariantEvent::SegmentClicked {
             window: None,
@@ -119,18 +120,7 @@ fn segment_style(
     tokens: &ThemeTokens,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     let (hover, ink) = (ti(tokens.hover), ti(tokens.text));
-    move |_, status| button::Style {
-        background: match status {
-            button::Status::Hovered | button::Status::Pressed => Some(Background::Color(hover)),
-            _ => None,
-        },
-        text_color: ink,
-        border: Border {
-            radius: BAR_CONTROL_RADIUS.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    }
+    bar_faces::hover_row(hover, ink, BAR_CONTROL_RADIUS)
 }
 
 /// The popover card: the "Active variant" caption, Base and each variant
@@ -156,7 +146,7 @@ pub(crate) fn popover_view<'a>(
             "total" => counts.placed,
         ))
     };
-    let mut list: Column<Element<'a, VariantEvent>> = Column::new().spacing(0);
+    let mut list: Column<Element<'a, VariantEvent>> = Column::new();
     list = list.push(caption(counts.is_some(), i18n, tokens));
     list = list.push(variant_row(
         shown_name(i18n, None),
@@ -237,10 +227,7 @@ fn variant_row<'a>(
         svg(crate::icons::icon_chrome_check(GLYPH_THEME))
             .width(TS.body)
             .height(TS.body)
-            .style(move |_: &Theme, _| svg::Style {
-                color: Some(check_c),
-                ..Default::default()
-            })
+            .style(svg_glyph::glyph_ink(check_c))
             .boxed()
     } else {
         iced::widget::Space::new().boxed()
@@ -275,7 +262,7 @@ fn variant_row<'a>(
     }
     let row_button = button(line)
         .width(Length::Fill)
-        .padding([0.0, SP.m])
+        .padding(inset::horizontal(SP.m))
         .height(popup_row_height())
         .on_press(VariantEvent::Picked(variant));
     if is_active {
@@ -324,7 +311,7 @@ fn action_row<'a>(
     .align_y(iced::Alignment::Center);
     button(line)
         .width(Length::Fill)
-        .padding([0.0, SP.m])
+        .padding(inset::horizontal(SP.m))
         .height(popup_row_height())
         .style(popup_row(tokens))
         .on_press_maybe(event)
@@ -338,12 +325,9 @@ fn separator<'a>(tokens: &ThemeTokens) -> Element<'a, VariantEvent> {
         container(iced::widget::Space::new())
             .width(Length::Fill)
             .height(HAIRLINE)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(ink)),
-                ..container::Style::default()
-            }),
+            .style(surface::fill(Some(ink))),
     )
-    .padding([SP.xs, 0.0])
+    .padding(inset::vertical(SP.xs))
     .width(Length::Fill)
     .boxed()
 }

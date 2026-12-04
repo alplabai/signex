@@ -11,6 +11,7 @@ use signex_widgets::text;
 
 use crate::active_bar::{ActiveBarAction, ActiveBarMsg, CustomFilterPreset, SelectionFilter};
 use crate::icons as ic;
+use crate::kit::{bar_faces, inset, surface};
 
 use super::{dd_item, dd_swatch, graphite};
 
@@ -21,37 +22,37 @@ const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 pub(super) const NET_COLORS: [(&str, Color, ActiveBarAction); 7] = [
     (
         "Blue",
-        Color::from_rgb8(0x3B, 0x6F, 0xE0),
+        bar_faces::NET_BLUE,
         ActiveBarAction::NetColorBlue,
     ),
     (
         "Light Green",
-        Color::from_rgb8(0x7C, 0xD2, 0x7C),
+        bar_faces::NET_LIGHT_GREEN,
         ActiveBarAction::NetColorLightGreen,
     ),
     (
         "Light Blue",
-        Color::from_rgb8(0x7C, 0xC4, 0xF0),
+        bar_faces::NET_LIGHT_BLUE,
         ActiveBarAction::NetColorLightBlue,
     ),
     (
         "Red",
-        Color::from_rgb8(0xE0, 0x54, 0x54),
+        bar_faces::NET_RED,
         ActiveBarAction::NetColorRed,
     ),
     (
         "Fuchsia",
-        Color::from_rgb8(0xD9, 0x46, 0xEF),
+        bar_faces::NET_FUCHSIA,
         ActiveBarAction::NetColorFuchsia,
     ),
     (
         "Yellow",
-        Color::from_rgb8(0xE8, 0xC8, 0x40),
+        bar_faces::NET_YELLOW,
         ActiveBarAction::NetColorYellow,
     ),
     (
         "Dark Green",
-        Color::from_rgb8(0x2E, 0x8B, 0x3E),
+        bar_faces::NET_DARK_GREEN,
         ActiveBarAction::NetColorDarkGreen,
     ),
 ];
@@ -211,7 +212,7 @@ pub(crate) fn filter_menu_view<M: Clone + 'static>(
     let (top, kinds) = (one_line(top), lines_of(kinds, 6));
     let mut lines = column![container(top).padding([SP.s, SP.m])].spacing(SP.xs);
     if let Some(editing) = menu.editing {
-        let caption = container(editing_caption(tokens, editing)).padding([0.0, SP.m]);
+        let caption = container(editing_caption(tokens, editing)).padding(inset::horizontal(SP.m));
         lines = lines.push(caption.boxed());
     }
     lines
@@ -356,10 +357,7 @@ pub(super) fn titled_filter_menu_view<M: Clone + 'static>(
     let rule = container(Space::new())
         .height(1.0)
         .width(Length::Fill)
-        .style(move |_: &iced::Theme| container::Style {
-            background: Some(iced::Background::Color(line)),
-            ..container::Style::default()
-        });
+        .style(surface::fill(Some(line)));
     let mut lines = column![
         title,
         wrapped(kinds),

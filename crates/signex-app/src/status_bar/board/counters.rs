@@ -5,7 +5,7 @@
 //! it draws, so a popover can be anchored above it (`anchor.rs`).
 
 use iced::widget::{Row, Space, Widget, container, mouse_area, row};
-use iced::{Background, Border, Color, Element, Length, Theme};
+use iced::{Color, Element, Length, Theme};
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text};
@@ -17,6 +17,7 @@ use super::kit::{
 };
 use super::{BoardCounter, BoardReadout, ConnectionTally, DrcAge, DrcTally};
 use crate::app::StatusBarRequest;
+use crate::kit::{bar_faces, inset, surface};
 use crate::styles::tokens::resolve;
 use crate::styles::{HAIRLINE, ti};
 
@@ -43,16 +44,7 @@ pub(in crate::status_bar) fn layer_swatch<'a, M: 'a>(
     container(Space::new())
         .width(SWATCH)
         .height(SWATCH)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(colour)),
-            border: Border {
-                width: HAIRLINE,
-                color: edge,
-                radius: (2.0 * PX).into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::framed(Some(colour), edge, 2.0 * PX))
         .boxed()
 }
 
@@ -149,7 +141,7 @@ pub(in crate::status_bar) fn board_grid_readout<'a>(
     .spacing(SEGMENT_GAP)
     .align_y(iced::Alignment::Center);
     let readout = button(face)
-        .padding([1.0, SP.s])
+        .padding(bar_faces::readout_pad(SP.s))
         .style(segment_style(tokens, open))
         .on_press(StatusBarRequest::ToggleGrid);
     mouse_area(readout)
@@ -174,17 +166,7 @@ fn segment_style(
     open: bool,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     let (hover, selected, ink) = (ti(tokens.hover), ti(tokens.selection), ti(tokens.text));
-    move |_, status| button::Style {
-        background: match (open, status) {
-            (true, _) => Some(Background::Color(selected)),
-            (false, button::Status::Hovered | button::Status::Pressed) => {
-                Some(Background::Color(hover))
-            }
-            _ => None,
-        },
-        text_color: ink,
-        ..button::Style::default()
-    }
+    bar_faces::counter_face(hover, selected, ink, open)
 }
 
 /// One counter of the bar: `parts` in a full-height button, then the faint
@@ -200,7 +182,7 @@ fn segment<'a>(
         .spacing(SEGMENT_GAP)
         .align_y(iced::Alignment::Center);
     let b = button(container(face).center_y(Length::Fill))
-        .padding([0.0, SEGMENT_PAD])
+        .padding(inset::horizontal(SEGMENT_PAD))
         .height(Length::Fill)
         .style(segment_style(tokens, open))
         .on_press(clicked(counter));
@@ -211,10 +193,7 @@ fn segment<'a>(
     let rule = container(Space::new())
         .width(HAIRLINE)
         .height(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(line)),
-            ..container::Style::default()
-        });
+        .style(surface::fill(Some(line)));
     row![b, rule].height(Length::Fill).boxed()
 }
 
@@ -237,29 +216,15 @@ fn routed_texts(c: ConnectionTally, i18n: &I18n) -> [Localized; 3] {
 fn progress<'a>(percent: usize, tokens: &ThemeTokens) -> Element<'a, StatusBarRequest> {
     let (track, fill) = (resolve(tokens).line_strong, ti(tokens.success));
     let done = PROGRESS_W * percent.min(100) as f32 / 100.0;
-    let radius = iced::border::Radius::from(PROGRESS_H / 2.0 + 0.5);
+    let radius = PROGRESS_H / 2.0 + 0.5;
     let bar = container(Space::new())
         .width(done)
         .height(PROGRESS_H)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                radius,
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(surface::rounded_fill(Some(fill), radius));
     container(bar)
         .width(PROGRESS_W)
         .height(PROGRESS_H)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(track)),
-            border: Border {
-                radius,
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::rounded_fill(Some(track), radius))
         .boxed()
 }
 

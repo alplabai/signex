@@ -4,7 +4,7 @@
 //! a tooltip on hover; the loaded-libraries card is left out.
 
 use iced::widget::{Space, column, container, scrollable, svg};
-use iced::{Color, Element, Length, Widget as _};
+use iced::{Color, Element, Length, Padding, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{Label, button, text, tooltip};
@@ -14,6 +14,7 @@ use super::kit::{GLYPH_THEME, icon, outline_button};
 use super::{Action, StartPage, StartScreenData};
 use crate::app::Message;
 use crate::icons;
+use crate::kit::inset;
 use crate::styles::{self, Spacing, TypeScale, ti, tokens::resolve};
 
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -88,7 +89,7 @@ fn strip_row<'a>(tokens: &ThemeTokens, row: StripRow<'a>) -> Element<'a, Message
     let mut b = button(container(glyph(row.icon, ti(tokens.text))).center(Length::Fill))
         .width(Length::Fill)
         .height(NAV_ROW_H)
-        .padding(0)
+        .padding(Padding::ZERO)
         .style(nav_row_style(tokens, row.active));
     if let Some(message) = row.action {
         b = b.on_press(message);
@@ -185,7 +186,7 @@ pub(super) fn view<'a>(
     for row in pages {
         items = items.push(strip_row(tokens, row));
     }
-    items = items.push(container(nav_divider(tokens)).padding([SP.m, 0.0]).boxed());
+    items = items.push(container(nav_divider(tokens)).padding(inset::vertical(SP.m)).boxed());
     items = items.push(strip_row(tokens, shortcuts));
     // Scrolls in a window too short for every row. The shared thin bar
     // floats in the right-hand padding, clear of the icons.

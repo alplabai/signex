@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, TimeZone, Utc};
 use iced::widget::{column, container, hover, mouse_area, row};
-use iced::{Alignment, Background, Border, Element, Length, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{DateLength, I18n, Localized, MessageId, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text};
@@ -28,6 +28,7 @@ use super::{
     message, project_name, recent_message,
 };
 use crate::app::Message;
+use crate::kit::{bar_faces, inset};
 use crate::pinned_projects::PinnedProjects;
 use crate::project_thumbnail::ProjectThumbnails;
 use crate::recent_projects::RecentProjects;
@@ -39,7 +40,9 @@ use crate::styles::{
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
 /// Row padding (9 x 14 at the default size).
-const ROW_PAD: [f32; 2] = [SP.m, SP.l];
+const ROW_PAD: [f32; 2] = [SP.m, ROW_PAD_X];
+/// Row side padding.
+const ROW_PAD_X: f32 = SP.l;
 /// Width of the last-opened column (84 px at the default size).
 pub(super) const WHEN_W: f32 = TS.body * 7.0;
 /// Width of the Projects page's counts column (120 px at the default size),
@@ -350,16 +353,7 @@ pub(super) fn project_row<'a>(
         .width(Length::Fill)
         .padding(ROW_PAD)
         .on_press(open)
-        .style(move |_: &iced::Theme, status| button::Style {
-            background: matches!(status, button::Status::Hovered | button::Status::Pressed)
-                .then_some(Background::Color(hover_fill)),
-            text_color: ink,
-            border: Border {
-                radius: Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            ..button::Style::default()
-        });
+        .style(bar_faces::hover_row(hover_fill, ink, Radii::GRAPHITE.small));
     let base = mouse_area(base)
         .on_right_press(message(StartScreenMsg::RowRightClicked(path.to_path_buf())))
         .boxed();
@@ -369,7 +363,7 @@ pub(super) fn project_row<'a>(
     let action = container(action)
         .width(Length::Fill)
         .height(Length::Fill)
-        .padding([0.0, ROW_PAD[1]])
+        .padding(inset::horizontal(ROW_PAD_X))
         .align_x(iced::alignment::Horizontal::Right)
         .align_y(iced::alignment::Vertical::Center);
     hover(base, action).boxed()
@@ -423,7 +417,7 @@ fn name_line<'a>(
             .ellipsis(iced::widget::text::Ellipsis::End)
             .boxed()
     ]
-    .spacing(SP.s + SP.xs / 2.0)
+    .spacing(bar_faces::STEP_S_HALF)
     .align_y(Alignment::Center);
     if missing {
         line = line.push(pill(

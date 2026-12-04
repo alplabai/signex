@@ -148,10 +148,10 @@ pub fn entries(
 fn filter_entries(f: SymbolSelectionFilter, path: PathBuf) -> Vec<DropdownEntry<LibraryMessage>> {
     use SymbolFilterKind as K;
     use iced::widget::{column, container, row};
-    use iced::{Color, Length, Widget as _};
+    use iced::{Length, Widget as _};
     use signex_widgets::active_bar_dropdown::chip_btn;
 
-    let chip_border = Color::from_rgba8(0xE7, 0x8B, 0x2A, 1.0);
+    let chip_border = crate::kit::bar_faces::FILTER_CHIP_EDGE;
 
     let make_chip = |label: &'static str, kind: K| -> iced::Element<'static, LibraryMessage> {
         chip_btn(
@@ -202,7 +202,6 @@ fn filter_entries(f: SymbolSelectionFilter, path: PathBuf) -> Vec<DropdownEntry<
         )
         .padding([SP.s, SP.m]),
     ]
-    .spacing(0)
     .width(Length::Shrink);
 
     vec![DropdownEntry::Custom(layout.boxed())]
