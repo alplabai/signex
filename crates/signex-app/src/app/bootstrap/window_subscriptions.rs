@@ -25,7 +25,12 @@ pub(super) fn window_focus() -> Subscription<Message> {
 /// (another screen, or the system setting, #1887), and the fullscreen flag
 /// changed (the fork's `ModeChanged`, one per change, #2256).
 pub(super) fn window_events() -> Subscription<Message> {
-    iced::window::events().filter_map(|(id, event)| match event {
+    iced::window::events().filter_map(|(id, event)| window_event_message(id, event))
+}
+
+/// The message one [`window_events`] event becomes, if any.
+fn window_event_message(id: iced::window::Id, event: iced::window::Event) -> Option<Message> {
+    match event {
         iced::window::Event::Moved(_) => Some(Message::Window(WindowMsg::WindowMoved(id))),
         iced::window::Event::Rescaled(scale) => {
             Some(Message::Window(WindowMsg::WindowScaleChanged(id, scale)))
@@ -34,7 +39,7 @@ pub(super) fn window_events() -> Subscription<Message> {
             WindowMsg::WindowFullscreenChanged(id, fullscreen),
         )),
         _ => None,
-    })
+    }
 }
 
 /// Presses in any window while a net colour chooser is open, so one outside
@@ -142,7 +147,7 @@ pub(super) enum CheckoutInput {
     /// A window's new size.
     Resizes,
     /// A window moved, its scale changed or its fullscreen flag changed.
-    MovesAndRescales,
+    WindowEvents,
 }
 
 /// Everything the app listens to while a checkout runs, in order.
@@ -153,7 +158,7 @@ pub(super) const CHECKOUT_INPUTS: [CheckoutInput; 7] = [
     CheckoutInput::CloseRequests,
     CheckoutInput::ClosedWindows,
     CheckoutInput::Resizes,
-    CheckoutInput::MovesAndRescales,
+    CheckoutInput::WindowEvents,
 ];
 
 /// The only subscriptions while a branch switch's checkout runs: one per
@@ -180,7 +185,7 @@ fn checkout_input(
         CheckoutInput::Resizes => iced::window::resize_events().map(|(id, size)| {
             Message::Window(WindowMsg::WindowResizedFor(id, size.width, size.height))
         }),
-        CheckoutInput::MovesAndRescales => window_events(),
+        CheckoutInput::WindowEvents => window_events(),
     }
 }
 
@@ -203,8 +208,60 @@ mod checkout_input_tests {
                 CheckoutInput::CloseRequests,
                 CheckoutInput::ClosedWindows,
                 CheckoutInput::Resizes,
-                CheckoutInput::MovesAndRescales,
+                CheckoutInput::WindowEvents,
             ]
         );
+    }
+}
+
+#[cfg(test)]
+mod window_event_message_tests {
+    use iced::window::{Event, Id};
+
+    use super::window_event_message;
+    use crate::app::{Message, WindowMsg};
+
+    fn mode_changed(maximized: bool, fullscreen: bool) -> Event {
+        Event::ModeChanged {
+            maximized,
+            minimized: None,
+            fullscreen,
+        }
+    }
+
+    #[test]
+    fn a_fullscreen_mode_change_becomes_the_fullscreen_flag() {
+        let id = Id::unique();
+        assert!(matches!(
+            window_event_message(id, mode_changed(false, true)),
+            Some(Message::Window(WindowMsg::WindowFullscreenChanged(got, true))) if got == id
+        ));
+    }
+
+    #[test]
+    fn a_maximize_without_fullscreen_reports_the_flag_cleared() {
+        let id = Id::unique();
+        assert!(matches!(
+            window_event_message(id, mode_changed(true, false)),
+            Some(Message::Window(WindowMsg::WindowFullscreenChanged(got, false))) if got == id
+        ));
+    }
+
+    #[test]
+    fn moves_and_rescales_still_map() {
+        let id = Id::unique();
+        assert!(matches!(
+            window_event_message(id, Event::Moved(iced::Point::ORIGIN)),
+            Some(Message::Window(WindowMsg::WindowMoved(got))) if got == id
+        ));
+        assert!(matches!(
+            window_event_message(id, Event::Rescaled(2.0)),
+            Some(Message::Window(WindowMsg::WindowScaleChanged(got, scale))) if got == id && scale == 2.0
+        ));
+    }
+
+    #[test]
+    fn an_unrelated_window_event_maps_to_nothing() {
+        assert!(window_event_message(Id::unique(), Event::Focused).is_none());
     }
 }

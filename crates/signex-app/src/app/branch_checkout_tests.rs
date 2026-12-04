@@ -375,7 +375,8 @@ fn during_the_checkout_only_window_events_and_the_agent_listener_subscribe() {
     let fx = checking_out();
     let agent = fx.app.agent_listener_subscription().units();
     // window focus, quit requests, close requests, closed windows, resizes,
-    // moves and rescales (`window_subscriptions::during_checkout`).
+    // window events: moves, rescales, fullscreen changes
+    // (`window_subscriptions::during_checkout`).
     const WINDOW_AND_QUIT: usize = 6;
     assert_eq!(fx.app.subscription().units(), agent + WINDOW_AND_QUIT);
 }

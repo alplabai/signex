@@ -59,8 +59,8 @@ fn a_shrunk_window_is_not_fullscreen_and_the_exit_event_runs_no_task() {
     assert_eq!(task.units(), 0);
 }
 
-/// What the deleted retry loop was for: a window still monitor-wide when the
-/// exit is reported ends not fullscreen at once (the inset is back).
+/// The flag wins over a monitor-sized window: one still monitor-wide when
+/// the exit is reported is not fullscreen.
 #[test]
 fn a_monitor_wide_window_ends_not_fullscreen_when_the_exit_is_reported() {
     let (mut app, main) = app_with_main_window();
@@ -79,10 +79,18 @@ fn a_monitor_wide_window_ends_not_fullscreen_when_the_exit_is_reported() {
 
 /// A main-window resize schedules the monitor read and nothing else (no mode
 /// query). The first resize arms the geometry settle timer; the second adds
-/// no task of its own, so its units are exactly the monitor read's.
+/// no task of its own, so its units are exactly the monitor read's. Only the
+/// native macOS style reads the monitor, so only there is that read non-empty.
 #[test]
 fn a_main_window_resize_schedules_only_the_monitor_read() {
     let (mut app, main) = app_with_main_window();
+    #[cfg(target_os = "macos")]
+    {
+        use crate::chrome::controls::WindowControlsPlacement::Auto;
+        app.ui_state.window_controls_placement_at_boot = Auto;
+        app.ui_state.window_controls_placement = Auto;
+        assert!(app.main_window_monitor_task(main).units() > 0);
+    }
     let resized = || Message::Window(WindowMsg::WindowResizedFor(main, 1000.0, 700.0));
     let _ = app.update(resized());
 
