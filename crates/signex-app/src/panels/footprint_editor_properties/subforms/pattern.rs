@@ -573,7 +573,7 @@ fn number_mask_row<'a>(
             .color(crate::styles::ti(tokens.error));
         rows = rows.push(
             container(line)
-                .padding([0.0, SP.m])
+                .padding(crate::kit::inset::horizontal(SP.m))
                 .width(Length::Fill)
                 .boxed(),
         );

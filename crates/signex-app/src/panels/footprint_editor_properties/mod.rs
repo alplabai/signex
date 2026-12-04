@@ -58,7 +58,7 @@ pub(super) fn view_footprint_editor_properties<'a>(
     i18n: &signex_i18n::I18n,
 ) -> Element<'a, PanelMsg> {
     if let Some(target) = pad_target(fp) {
-        let mut col = Column::new().spacing(0).width(Length::Fill);
+        let mut col = Column::new().width(Length::Fill);
         if let Some(outcome) = fp.bake_outcome.as_ref() {
             let cx = body::Ctx {
                 fp,

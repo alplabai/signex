@@ -5,7 +5,7 @@
 
 use iced::alignment::Horizontal;
 use iced::widget::{Column, Row, container, row, stack};
-use iced::{Background, Border, Element, Length, Padding, Theme, Widget as _};
+use iced::{Element, Length, Padding, Widget as _};
 use signex_i18n::{I18n, Localized};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
@@ -79,15 +79,11 @@ fn count_pill<'a>(label: Localized, tokens: &ThemeTokens) -> Element<'a, PanelMs
     let look = resolve(tokens);
     let (fill, ink) = (look.sunken, look.ink3);
     container(text(label).size(TS.caption).color(ink))
-        .padding([0.0, SP.s + SP.xs])
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                radius: Radii::GRAPHITE.pill.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .padding(crate::kit::inset::horizontal(SP.s + SP.xs))
+        .style(crate::kit::surface::rounded_fill(
+            Some(fill),
+            Radii::GRAPHITE.pill,
+        ))
         .boxed()
 }
 
@@ -218,19 +214,7 @@ pub(super) fn value_box<'a>(value: impl Into<Label<'a>>) -> Element<'a, PanelMsg
     container(text(value).size(TS.caption))
         .padding([SP.xs, SP.s])
         .width(Length::Fill)
-        .style(|theme: &Theme| {
-            let (fill, line, radius) = form_look::value_box(theme);
-            container::Style {
-                background: Some(Background::Color(fill)),
-                border: Border {
-                    width: 1.0,
-                    color: line,
-                    radius: radius.into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            }
-        })
+        .style(crate::kit::surface::form_box(form_look::value_box))
         .boxed()
 }
 
@@ -255,14 +239,11 @@ pub(super) fn segmented<'a>(options: Vec<Segment>) -> Element<'a, PanelMsg> {
         )
         .padding([SP.xs, SP.xs])
         .on_press_maybe(msg)
-        .style(move |theme: &Theme, status: button::Status| {
-            let hovered = matches!(status, button::Status::Hovered);
-            let mut style = form_look::segment_cell(theme, active, hovered && !active);
-            if !enabled && !active {
-                style.text_color = form_look::FormLook::of(theme).ink4;
-            }
-            style
-        });
+        .style(crate::kit::form::segment_cell(
+            active,
+            enabled || active,
+            form_look::segment_cell,
+        ));
         cells.push(cell.boxed());
     }
     form_look::segmented_row(cells, None)
@@ -282,11 +263,10 @@ pub(super) fn check<'a>(
         .size(TS.body)
         .text_size(TS.caption)
         .spacing(SP.s + SP.xs)
-        .style(move |theme: &Theme, status| {
-            let mut style = form_look::checkbox_style(theme, status);
-            style.text_color = Some(ink);
-            style
-        })
+        .style(crate::kit::form::checkbox_ink(
+            ink,
+            form_look::checkbox_style,
+        ))
         .boxed()
 }
 
@@ -378,7 +358,6 @@ pub(super) fn ghost_action<'a>(label: Localized, msg: PanelMsg) -> Element<'a, P
 /// The sub-form body: header, illustration and sections, one column.
 pub(super) fn form<'a>(parts: Vec<Element<'a, PanelMsg>>) -> Element<'a, PanelMsg> {
     Column::with_children(parts)
-        .spacing(0)
         .width(Length::Fill)
         .boxed()
 }

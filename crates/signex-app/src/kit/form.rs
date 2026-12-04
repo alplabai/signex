@@ -6,7 +6,7 @@
 //! Each is a style to pass to `.style(..)`, so a form names what a control
 //! is instead of building the style by hand.
 
-use iced::widget::{button, container, text, text_input};
+use iced::widget::{button, checkbox, container, text, text_input};
 use iced::{Background, Border, Color, Theme};
 
 use signex_types::theme::ThemeTokens;
@@ -145,6 +145,31 @@ pub fn faint_segment_cell(
     }
 }
 
+/// The ink of a constraint row: the palette's danger colour when `danger`,
+/// else its text colour.
+pub fn palette_text(danger: bool) -> impl Fn(&Theme) -> text::Style + 'static {
+    move |theme: &Theme| text::Style {
+        color: Some(if danger {
+            theme.palette().danger.base.color
+        } else {
+            theme.palette().background.base.text
+        }),
+        selection: None,
+    }
+}
+
+/// A form checkbox in the `base` look with its label in `ink`.
+pub fn checkbox_ink(
+    ink: Color,
+    base: fn(&Theme, checkbox::Status) -> checkbox::Style,
+) -> impl Fn(&Theme, checkbox::Status) -> checkbox::Style + 'static {
+    move |theme: &Theme, status: checkbox::Status| {
+        let mut style = base(theme, status);
+        style.text_color = Some(ink);
+        style
+    }
+}
+
 /// A form text input in the `base` look whose outline takes `error` when
 /// there is one.
 pub fn outlined_input(
@@ -155,6 +180,21 @@ pub fn outlined_input(
         let mut style = base(theme, status);
         if let Some(error) = error {
             style.border.color = error;
+        }
+        style
+    }
+}
+
+/// A form text input in the `base` look whose edge takes `refusal` while
+/// the text is refused.
+pub fn refused_input(
+    refusal: Option<Color>,
+    base: fn(&Theme, text_input::Status) -> text_input::Style,
+) -> impl Fn(&Theme, text_input::Status) -> text_input::Style + 'static {
+    move |theme: &Theme, status: text_input::Status| {
+        let mut style = base(theme, status);
+        if let Some(edge) = refusal {
+            style.border.color = edge;
         }
         style
     }
@@ -203,6 +243,87 @@ pub fn fixed_button(
     face: button::Style,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     move |_: &Theme, _: button::Status| face
+}
+
+/// A form button in the `base` look with its text in `ink(theme)`; `quiet`
+/// drops the outline but keeps the corner.
+pub fn inked_button(
+    quiet: bool,
+    ink: fn(&Theme) -> Color,
+    base: fn(&Theme, button::Status) -> button::Style,
+) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    move |theme: &Theme, status: button::Status| {
+        let mut style = base(theme, status);
+        if quiet {
+            style.border = Border {
+                radius: style.border.radius,
+                ..Border::default()
+            };
+        }
+        style.text_color = ink(theme);
+        style
+    }
+}
+
+#[cfg(test)]
+mod footprint_properties_tests {
+    use super::*;
+
+    fn outlined(_: &Theme, _: button::Status) -> button::Style {
+        button::Style {
+            border: Border {
+                width: 1.0,
+                radius: 4.0.into(),
+                ..Border::default()
+            },
+            ..button::Style::default()
+        }
+    }
+
+    fn field(_: &Theme, _: text_input::Status) -> text_input::Style {
+        text_input::Style {
+            background: Background::Color(Color::BLACK),
+            border: Border::default(),
+            placeholder: Color::BLACK,
+            value: Color::BLACK,
+            selection: Color::BLACK,
+        }
+    }
+
+    /// Quiet drops the outline but keeps the corner; the ink always lands.
+    #[test]
+    fn a_quiet_button_keeps_its_corner_only() {
+        let theme = Theme::Dark;
+        let loud = inked_button(false, |_| Color::WHITE, outlined)(&theme, button::Status::Active);
+        let quiet = inked_button(true, |_| Color::WHITE, outlined)(&theme, button::Status::Active);
+        assert_eq!(loud.border.width, 1.0);
+        assert_eq!(quiet.border.width, 0.0);
+        assert_eq!(quiet.border.radius, loud.border.radius);
+        assert_eq!(quiet.text_color, Color::WHITE);
+    }
+
+    /// A refusal recolours the edge; none leaves the base look.
+    #[test]
+    fn a_refused_input_takes_the_edge() {
+        let theme = Theme::Dark;
+        let red = Color::from_rgb(1.0, 0.0, 0.0);
+        let st = text_input::Status::Active;
+        assert_eq!(refused_input(Some(red), field)(&theme, st).border.color, red);
+        assert_eq!(
+            refused_input(None, field)(&theme, st).border.color,
+            Border::default().color
+        );
+    }
+
+    /// The danger ink differs from the plain text ink.
+    #[test]
+    fn a_danger_row_is_inked_apart() {
+        let theme = Theme::Dark;
+        assert_ne!(
+            palette_text(true)(&theme).color,
+            palette_text(false)(&theme).color
+        );
+    }
 }
 
 #[cfg(test)]

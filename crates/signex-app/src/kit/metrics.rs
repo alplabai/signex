@@ -258,3 +258,8 @@ pub const CAPTION_GAP: f32 = 2.0;
 /// Padding of a small action button in a Properties row.
 pub const ACTION_PAD_X: f32 = 8.0;
 pub const ACTION_PAD_Y: f32 = 2.0;
+/// Above and below a pad table's data row.
+pub const PAD_ROW_PAD_Y: f32 = 3.0;
+/// Half the `--sp-xs` step: the gap of a tight list and the padding of its
+/// lines.
+pub const HALF_STEP: f32 = crate::styles::Spacing::DEFAULT.xs / 2.0;

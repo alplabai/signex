@@ -245,10 +245,100 @@ pub fn floating(
     }
 }
 
+/// A veil of white at `alpha` inside an `edge` of `width` at `radius` (a
+/// pad table's head row and its read-only cells).
+pub fn white_wash(
+    alpha: f32,
+    edge: Color,
+    width: f32,
+    radius: f32,
+) -> impl Fn(&Theme) -> container::Style + 'static {
+    move |_: &Theme| container::Style {
+        background: Some(Background::Color(Color {
+            a: alpha,
+            ..Color::WHITE
+        })),
+        border: Border {
+            width,
+            radius: radius.into(),
+            color: edge,
+            ..Border::default()
+        },
+        ..container::Style::default()
+    }
+}
+
 /// A colour from 8-bit channels, `a` the 0..=1 alpha (a picked swatch, a
 /// stored stroke colour).
 pub fn rgba8(r: u8, g: u8, b: u8, a: f32) -> Color {
     Color::from_rgba8(r, g, b, a)
+}
+
+/// A band whose fill is `pick(theme)`, read at draw time.
+pub fn fill_by(pick: fn(&Theme) -> Color) -> impl Fn(&Theme) -> container::Style + 'static {
+    move |theme: &Theme| container::Style {
+        background: Some(Background::Color(pick(theme))),
+        ..container::Style::default()
+    }
+}
+
+/// [`tinted`] from one theme colour: `ink(theme)` is the text and, at
+/// `alpha`, the ground (a warning card).
+pub fn tinted_by(
+    alpha: f32,
+    ink: fn(&Theme) -> Color,
+) -> impl Fn(&Theme) -> container::Style + 'static {
+    move |theme: &Theme| {
+        let ink = ink(theme);
+        tinted(Color { a: alpha, ..ink }, ink)(theme)
+    }
+}
+
+/// A read-only value box drawn from `look(theme)` = (fill, edge, radius):
+/// a 1 px edge round the fill.
+pub fn form_box(
+    look: fn(&Theme) -> (Color, Color, f32),
+) -> impl Fn(&Theme) -> container::Style + 'static {
+    move |theme: &Theme| {
+        let (fill, edge, radius) = look(theme);
+        framed(Some(fill), edge, radius)(theme)
+    }
+}
+
+#[cfg(test)]
+mod footprint_properties_tests {
+    use super::*;
+
+    /// The wash is white at its alpha with the edge it was given.
+    #[test]
+    fn the_wash_is_white_at_its_alpha() {
+        let s = white_wash(0.03, Color::BLACK, 1.0, 2.0)(&Theme::Dark);
+        assert_eq!(
+            s.background,
+            Some(Background::Color(Color::from_rgba(1.0, 1.0, 1.0, 0.03)))
+        );
+        assert_eq!(s.border.width, 1.0);
+        assert_eq!(s.border.color, Color::BLACK);
+    }
+
+    /// `tinted_by` grounds at the alpha and inks in the colour itself;
+    /// `form_box` is a 1 px edge round its fill.
+    #[test]
+    fn the_theme_read_surfaces_follow_their_colours() {
+        let s = tinted_by(0.15, |_| Color::WHITE)(&Theme::Dark);
+        assert_eq!(s.text_color, Some(Color::WHITE));
+        assert_eq!(
+            s.background,
+            Some(Background::Color(Color::WHITE.scale_alpha(0.15)))
+        );
+        let b = form_box(|_| (Color::BLACK, Color::WHITE, 3.0))(&Theme::Dark);
+        assert_eq!(b.border.width, HAIRLINE);
+        assert_eq!(b.border.color, Color::WHITE);
+        assert_eq!(
+            fill_by(|_| Color::BLACK)(&Theme::Dark).background,
+            Some(Background::Color(Color::BLACK))
+        );
+    }
 }
 
 #[cfg(test)]

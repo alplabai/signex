@@ -279,7 +279,7 @@ pub(in crate::panels::footprint_editor_properties) fn pad_input_row_w<'a>(
                 .style(crate::panels::form_look::text_input_style)
                 .on_input(on_input),
         ]
-        .spacing(6)
+        .spacing(crate::kit::metrics::FIELD_GAP)
         .align_y(iced::Alignment::Center),
     )
     .padding([SP.xs, SP.m])
@@ -305,10 +305,10 @@ where
             pick_list(Some(selected), options, |t: &T| t.to_string())
                 .graphite()
                 .on_select(on_change)
-                .padding([3.0, SP.m])
+                .padding(crate::kit::inset::pad_row())
                 .width(fw.1),
         ]
-        .spacing(6)
+        .spacing(crate::kit::metrics::FIELD_GAP)
         .align_y(iced::Alignment::Center),
     )
     .padding([SP.xs, SP.m])

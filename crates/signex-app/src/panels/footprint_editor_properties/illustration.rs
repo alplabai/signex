@@ -4,7 +4,7 @@
 //! these helpers only draw it and publish its events.
 
 use iced::widget::{container, mouse_area};
-use iced::{Background, Element, Length, Theme, Widget as _};
+use iced::{Element, Length, Widget as _};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::property_illustration::{
     FieldId, Illustration, IllustrationHover, IllustrationMsg, property_illustration,
@@ -27,7 +27,7 @@ pub(super) fn view_illustration<'a>(
     tokens: &ThemeTokens,
 ) -> Element<'a, PanelMsg> {
     container(property_illustration(illustration, hover, tokens, TS.caption).map(hover_msg))
-        .padding([0.0, SP.m])
+        .padding(crate::kit::inset::horizontal(SP.m))
         .width(Length::Fill)
         .boxed()
 }
@@ -46,10 +46,7 @@ pub(super) fn linked_field<'a>(
         .then(|| resolve(tokens).selected_hover);
     let body = container(content)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: tint.map(Background::Color),
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::fill(tint))
         .boxed();
     mouse_area(body)
         .on_enter(hover_msg(IllustrationMsg::FieldHovered(field.clone())))
