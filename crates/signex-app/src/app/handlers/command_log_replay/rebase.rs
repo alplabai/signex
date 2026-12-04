@@ -11,7 +11,7 @@ use serde_json::Value;
 use signex_engine::{Command, SheetPort, SymbolEntryRenames};
 use signex_types::schematic::{
     ChildSheet, SchDirective, SchDrawing, SchTable, SchematicSheet, TableColumn,
-    normalize_port_name,
+    normalize_port_name, sheet_entry_port,
 };
 
 /// The object `command` replaces, as it stands on `sheet`, in the same form.
@@ -362,7 +362,8 @@ fn carry_list(before: &Value, after: &Value, live: &mut Value) -> Option<()> {
     Some(())
 }
 
-/// Whether a recorded sync would now drop a pin made since, or add one.
+/// Whether a recorded sync, or a recorded Update from Library (#3511),
+/// would now drop a pin made since, or add one.
 fn sync_no_longer_fits(sheet: &SchematicSheet, commands: &[Command]) -> bool {
     commands.iter().any(|command| match command {
         Command::ReconcileChildSheetPins {
@@ -372,8 +373,25 @@ fn sync_no_longer_fits(sheet: &SchematicSheet, commands: &[Command]) -> bool {
         } => (sheet.child_sheets.iter())
             .filter(|child| child.filename == *child_filename)
             .any(|child| pins_differ(child, ports, renames.as_ref())),
+        Command::ApplyLibrarySheetPorts { sheet_id, ports } => (sheet.child_sheets.iter())
+            .filter(|child| child.uuid == *sheet_id)
+            .any(|child| library_ports_differ(child, ports)),
         _ => false,
     })
+}
+
+/// Whether Update from Library with `ports` would change `child`'s entries:
+/// it drops every entry with no port, a hand-placed one too, and adds one
+/// for every port with none.
+fn library_ports_differ(child: &ChildSheet, ports: &[SheetPort]) -> bool {
+    let names: Vec<Option<&str>> = (child.pins.iter())
+        .map(|pin| sheet_entry_port(&child.name, &pin.name))
+        .collect();
+    let drops_a_pin = names
+        .iter()
+        .any(|name| name.is_none_or(|name| !ports.iter().any(|port| port.name == name)));
+    let adds_a_pin = (ports.iter()).any(|port| !names.contains(&Some(port.name.as_str())));
+    drops_a_pin || adds_a_pin
 }
 
 fn pins_differ(
@@ -853,5 +871,38 @@ mod tests {
     fn a_recorded_sync_that_still_fits_is_not_stale() {
         let sheet = sheet_with_pins(vec![pin("A", 0.0)]);
         assert!(!is_stale(&sheet, &[sync_of(&["A"])], &[]));
+    }
+
+    /// A recorded Update from Library on the sheet symbol 0x51 (#3511).
+    fn library_update_of(names: &[&str]) -> Command {
+        let sync = sync_of(names);
+        let Command::ReconcileChildSheetPins { ports, .. } = sync else {
+            unreachable!("sync_of builds a reconcile");
+        };
+        Command::ApplyLibrarySheetPorts {
+            sheet_id: Uuid::from_u128(0x51),
+            ports,
+        }
+    }
+
+    /// #3511: an Update from Library is refused like a sync when it would
+    /// drop an entry made since, a hand-placed one too, or add one.
+    #[test]
+    fn a_recorded_library_update_that_no_longer_fits_is_stale() {
+        let hand_placed = SheetPin {
+            auto_generated: false,
+            ..pin("DATA", 1.0)
+        };
+        let sheet = sheet_with_pins(vec![pin("A", 0.0), hand_placed]);
+        assert!(is_stale(&sheet, &[library_update_of(&["A"])], &[]));
+        let sheet = sheet_with_pins(vec![pin("A", 0.0)]);
+        assert!(is_stale(&sheet, &[library_update_of(&["A", "B"])], &[]));
+        assert!(!is_stale(&sheet, &[library_update_of(&["A"])], &[]));
+        // Another symbol's update does not touch this one.
+        let other = Command::ApplyLibrarySheetPorts {
+            sheet_id: Uuid::from_u128(0x52),
+            ports: Vec::new(),
+        };
+        assert!(!is_stale(&sheet, &[other], &[]));
     }
 }

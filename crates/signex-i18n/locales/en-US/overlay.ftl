@@ -92,6 +92,11 @@ overlay-locked-window-hint = A dialog is open: click to show it, Esc to cancel
 # Tooltip of the read-only badge: why the sheet cannot be edited and what to
 # do about it.
 overlay-read-only-badge-tooltip = This sheet was saved by a newer { -brand-name }. Edits are off so nothing it wrote is lost. Update { -brand-name } to edit it.
+# The read-only badge of a library device sheet opened from a device sheet
+# symbol (#3511, mockup row 230 state 4), and its tooltip. $library is the
+# library's name.
+overlay-read-only-badge-library = Read-only: library device sheet ({ $library })
+overlay-read-only-badge-library-tooltip = This sheet belongs to the { $library } library and is shared by every project that places it. Edit it in the library.
 # Key hint above the in-place text editor, shown for its first few uses.
 overlay-text-edit-hint = Enter apply · Esc cancel
 # The same hint on a part's field that has a next field to Tab to.

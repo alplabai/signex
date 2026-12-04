@@ -154,6 +154,7 @@ fn new_object_ids(cmd: &Command) -> Vec<Uuid> {
         | Command::MoveSymbolAbsolute { .. }
         | Command::ReorderObjects { .. }
         | Command::ReconcileChildSheetPins { .. }
+        | Command::ApplyLibrarySheetPorts { .. }
         | Command::RenameChildSheetFile { .. }
         | Command::ModifyChildSheet { .. }
         | Command::SetChildSheetInstances { .. }
@@ -163,6 +164,7 @@ fn new_object_ids(cmd: &Command) -> Vec<Uuid> {
         | Command::SetSheetColor { .. }
         | Command::SetPageOrigin { .. }
         | Command::SetPageFormat { .. }
+        | Command::ApplyPageTemplate { .. }
         | Command::SetTitleBlockField { .. }
         | Command::SetSheetVariable { .. }
         | Command::SetSymbolDesignatorIn { .. }

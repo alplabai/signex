@@ -116,6 +116,7 @@ fn child_sheet(name: &str, filename: &str, pins: Vec<SheetPin>) -> ChildSheet {
         fields_autoplaced: false,
         pins,
         instances: Vec::new(),
+        library_sheet: None,
     }
 }
 

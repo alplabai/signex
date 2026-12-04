@@ -1228,10 +1228,9 @@ place_design_block	operand_handler	run_operands: active-tab gate unless a docume
 place_design_block	in_window_rewrite	document_window	gui	window	routing
 place_design_block	refusal_needs	Schematic	gui	active document,window	routing
 place_design_block	headless_missing_operand	needs `at`	core	none	routing
-place_device_sheet_symbol	active_bar	PlaceDeviceSheetSymbol	gui	window	handler
+place_device_sheet_symbol	active_bar	PlaceDeviceSheetSymbol	gui	active document,window	gate
 place_device_sheet_symbol	in_window_rewrite	document_window	gui	window	routing
-place_device_sheet_symbol	refusal_needs	Planned	gui	window	routing
-place_device_sheet_symbol	disabled_still_runs	explains_when_unavailable	gui	window	handler
+place_device_sheet_symbol	refusal_needs	Schematic	gui	active document,window	routing
 place_device_sheet_symbol	headless_refusal	headless_refusal	gui	none	routing
 place_diff_pair	active_bar	PlaceDiffPair	gui	active document,window	gate
 place_diff_pair	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler

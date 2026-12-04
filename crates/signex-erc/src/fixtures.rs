@@ -549,6 +549,7 @@ fn harness_context(kind: RuleKind) -> ErcContext {
             fields_autoplaced: false,
             pins: vec![pin],
             instances: Vec::new(),
+            library_sheet: None,
         });
     sheet.harness.connectors.push(a);
     // The child's port SPI_BUS runs to a connector expecting CS_ADC.

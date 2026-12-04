@@ -211,6 +211,7 @@ fn every_uuid_kind_is_repaired() {
             user_moved: false,
         }],
         instances: vec![],
+        library_sheet: None,
     }];
     sheet.no_connects = vec![NoConnect {
         uuid: id(9),
@@ -349,6 +350,7 @@ fn a_repaired_sheet_symbol_says_its_designators_need_annotating() {
         fields_autoplaced: false,
         pins: vec![],
         instances: vec![],
+        library_sheet: None,
     };
     sheet.child_sheets = vec![child("a"), child("b")];
     let loaded = load(&save(&sheet));

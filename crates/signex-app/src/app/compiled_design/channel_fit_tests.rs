@@ -47,6 +47,7 @@ fn compiled(symbols: Vec<Symbol>) -> (Signex, CompiledResult, std::path::PathBuf
             fields_autoplaced: false,
             pins: Vec::new(),
             instances: Vec::new(),
+            library_sheet: None,
         }],
         ..Default::default()
     };

@@ -141,6 +141,7 @@ mod tests {
             fields_autoplaced: false,
             pins: Vec::new(),
             instances: Vec::new(),
+            library_sheet: None,
         };
         let sheet = signex_types::schematic::SchematicSheet {
             child_sheets: vec![child("a.snxsch")],

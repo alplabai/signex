@@ -10,7 +10,8 @@ use signex_i18n_ids::Translatable;
 
 use super::notice::notice_line;
 use crate::app::core::event::{
-    Notice, NoticeBody, NoticeLevel, locked_skips, read_only_refusal, read_only_refusal_message,
+    Notice, NoticeBody, NoticeLevel, library_device_refusal, library_device_refusal_message,
+    locked_skips, read_only_refusal, read_only_refusal_message,
 };
 
 fn rendered(notice: &Notice) -> String {
@@ -90,6 +91,26 @@ fn the_read_only_notice_reads_as_the_refusal_reason() {
         read_only_refusal_message(None, "snxsch/1.99"),
         "Not changed: This sheet is read-only, written by a newer Signex (snxsch/1.99). \
          Edit it in that version."
+    );
+}
+
+/// #3511: the library device sheet refusal reads the same as a notice and
+/// as the reason an edit returns, and names the library.
+#[test]
+fn the_library_device_notice_reads_as_the_refusal_reason() {
+    let usb = Path::new("/lib/devices/usb.snxsch");
+    for path in [Some(usb), None] {
+        let notice = warning(library_device_refusal(path, "Stock"));
+        assert_eq!(
+            rendered(&notice),
+            library_device_refusal_message(path, "Stock")
+        );
+        assert_translated(&notice);
+    }
+    assert_eq!(
+        library_device_refusal_message(Some(usb), "Stock"),
+        "Not changed: usb.snxsch is read-only, a library device sheet of Stock. \
+         Edit it in the library."
     );
 }
 

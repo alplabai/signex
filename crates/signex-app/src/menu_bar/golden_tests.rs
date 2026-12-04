@@ -507,6 +507,7 @@ const COMMAND_ROW_NAMES: &[(&str, &str)] = &[
     ("place_port", "PlacePort"),
     ("place_off_sheet_connector", "PlaceOffSheetConnector"),
     ("place_sheet_symbol", "PlaceSheetSymbol"),
+    ("place_device_sheet_symbol", "PlaceDeviceSheetSymbol"),
     ("place_no_erc", "PlaceNoErc"),
     ("draw_arc", "DrawArc"),
     ("draw_full_circle", "DrawFullCircle"),
