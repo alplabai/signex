@@ -2242,11 +2242,15 @@ The answer:
   `routed_length_mm` (the net's tracks on the board, `null` for no net)
   and `draft_length_mm` (the legs not landed yet; `null` for Track, whose
   clicks land as they go).
+- `loop_removal`: the person's loop removal switches (#3498),
+  `remove_loops`, `loop_vias` and `net_antennas`, read only.
 
 A token that names no mode, or a size not above zero, refuses the command
-with the reason and changes nothing. Delay and the step 2 behaviours of
-#2719 (arc corners, glossing, loop removal and the rest) are not options
-until the router does them.
+with the reason and changes nothing. So does `remove_loops`, `loop_vias` or
+`net_antennas` (#3498): loop removal is the person's Properties setting,
+and a routing command takes it per call (see "Routing a board"). Delay and
+the step 2 behaviours of #2719 (arc corners, glossing and the rest) are
+not options until the router does them.
 
 ## Export Jobs and PNG pages
 
@@ -2562,14 +2566,16 @@ it is given. Each is one undo step and changes the board in memory only
 
 ```text
 place_board_route document=<board> start=<pt> end=<pt> [through=x,y;x,y]
-                  [layer=..] [width=..] [net=..] [corner=..] [mode=..] [dry_run=..]
+                  [layer=..] [width=..] [net=..] [corner=..] [mode=..] [loops..]
+                  [dry_run=..]
 place_board_track document=<board> start=<pt> end=<pt> [through=..] [layer=..]
                   [width=..] [net=..] [corner=..] [dry_run=..]
-place_board_quick_route  (the operands of place_board_track)
+place_board_quick_route  (the operands of place_board_track, and [loops..])
 place_board_diff_pair document=<board> net=<either net> start=<pt> end=<pt>
-                  [through=..] [layer=..] [corner=..] [dry_run=..]
+                  [through=..] [layer=..] [corner=..] [loops..] [dry_run=..]
 place_board_multi_route document=<board> nets=<a,b,..> start=<pt> end=<pt>
-                  [through=..] [layer=..] [corner=..] [dry_run=..]
+                  [through=..] [layer=..] [corner=..] [loops..] [dry_run=..]
+  loops: [remove_loops=on|off] [loop_vias=on|off] [net_antennas=on|off]
 place_board_via document=<board> at=<pt> [net=..] [layers=<from>,<to>]
                   [via_diameter=..] [via_drill=..] [dry_run=..]
 ```
@@ -2605,14 +2611,25 @@ place_board_via document=<board> at=<pt> [net=..] [layers=<from>,<to>]
   `layers` names the two copper layers it joins.
 - `dry_run=true` answers as the command would and changes nothing; the ids
   in its answer are not on the board. `--dry-run` sets it.
+- Loop removal (#3498): `remove_loops=on` takes off, in the route's undo
+  step, an old run between the same two pads or vias the route joins;
+  `loop_vias=on` lets that run go through vias; `net_antennas=on` takes
+  its dead-ended stubs too. Each takes `on` or `true`, `off` or `false`
+  (anything else is refused with the reason) and is off unless given, on
+  every call: the person's Properties switches are never read. Interactive
+  Routing, Quick Route, Differential Pair Routing and Multi-Route take
+  them; `place_board_track` refuses any of them with the reason, since
+  Track never removes a loop. Rules: `docs/PCB_TOOLS.md`, "Interactive
+  Routing", Loop removal.
 
 A route answers `{"document", "dry_run", "revision", "layer", "width_mm",
-"nets", "tracks", "vias", "pushed", "joined_pads"}`: the nets by name
+"nets", "tracks", "vias", "pushed", "joined_pads", "removed"}`: the nets by name
 (`null` for no net); each track as `{"id", "start", "end", "width_mm",
 "layer", "net"}` and each via as `{"id", "at", "layers", "via_type",
 "diameter_mm", "drill_mm", "net"}`, points as `[x, y]` from the origin; the
-ids of the other nets' tracks it pushed; and each pad that joined a net as
-`{"pad", "net"}`. A via answers `{"document", "dry_run", "revision",
+ids of the other nets' tracks it pushed; each pad that joined a net as
+`{"pad", "net"}`; and the ids of the tracks, arcs and vias loop removal
+took off (or would, for a dry run). A via answers `{"document", "dry_run", "revision",
 "vias"}`. The design rule check is not run by the command; `check_drc`
 reports the board's findings.
 

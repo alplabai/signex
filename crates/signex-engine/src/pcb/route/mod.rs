@@ -10,6 +10,7 @@
 mod bus;
 mod cover;
 mod ends;
+mod loops;
 mod pair;
 mod pair_tracks;
 mod stop;
@@ -37,6 +38,7 @@ pub use ends::{
     PadAt, PadEnd, copper_under, end_via, join_pads, lands_on_pad_of, pad_end, reaches_pad_of,
     start_on_copper, via_fits, via_pad_end,
 };
+pub use loops::{LoopRemoval, LoopWork, loop_removal, loop_removal_counted};
 pub use pair::{PairNets, PairTuned, diff_pair_of, pair_name, pair_width_gap, tune_pair};
 pub use pair_tracks::{coupled_partner, shared_gap_mm, with_partners};
 pub use tune::{Meander, NetsTuned, TuneRefusal, tune_length, tune_net, tune_nets};
@@ -493,6 +495,10 @@ mod cover_tests;
 mod ends_tests;
 #[cfg(test)]
 mod fit_tests;
+#[cfg(test)]
+mod loops_scale_tests;
+#[cfg(test)]
+mod loops_tests;
 #[cfg(test)]
 mod mode_tests;
 #[cfg(test)]

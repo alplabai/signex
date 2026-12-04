@@ -384,6 +384,11 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     ("table", OperandKind::Text),
     ("description", OperandKind::Text),
     ("manufacturer", OperandKind::Text),
+    // Board routing's loop removal switches (#3498): `on` / `off` words, read
+    // by the board route commands and refused by `route_options`.
+    ("remove_loops", OperandKind::Text),
+    ("loop_vias", OperandKind::Text),
+    ("net_antennas", OperandKind::Text),
 ];
 
 /// The commands whose `ids` is still text, not targets (#2326): a design
