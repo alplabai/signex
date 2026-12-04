@@ -50,7 +50,7 @@ fn swatch_button<'a>(rgb: [u8; 3], is_picked: bool, look: &Look) -> Element<'a, 
             ..container::Style::default()
         },
     ))
-    .padding(0)
+    .padding(iced::Padding::ZERO)
     .on_press(Message::from(PdfOptionMsg::WatermarkColourPicked(rgb)))
     .style(|_: &iced::Theme, _| signex_widgets::button::Style::default())
     .boxed()

@@ -33,14 +33,7 @@ const THIN_FROM: u8 = 6;
 
 /// One icon, tinted `ink`.
 pub(super) fn icon<'a, M: 'a>(bytes: &'static [u8], size: f32, ink: Color) -> Element<'a, M> {
-    svg(svg::Handle::from_memory(bytes))
-        .width(Length::Fixed(size))
-        .height(Length::Fixed(size))
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        })
-        .boxed()
+    crate::styles::tinted_glyph(svg::Handle::from_memory(bytes), size, ink)
 }
 
 pub(super) fn pen_icon<'a, M: 'a>(ink: Color) -> Element<'a, M> {
@@ -117,7 +110,7 @@ pub(super) fn glyph<'a, M: 'a>(
     container(content)
         .width(Length::Fixed(GLYPH))
         .height(Length::Fixed(GLYPH))
-        .padding([0.0, SP.m - SP.xs])
+        .padding(crate::kit::inset::horizontal(SP.m - SP.xs))
         .center_x(Length::Fixed(GLYPH))
         .center_y(Length::Fixed(GLYPH))
         .style(move |_: &Theme| container::Style {
@@ -168,16 +161,12 @@ pub(super) fn edited_pill<'a, M: 'a>(i18n: &I18n, tokens: &ThemeTokens) -> Eleme
             .color(r.chip_neutral_ink),
     )
     .height(Length::Fixed(PILL_H))
-    .padding([0.0, SP.s + SP.xs])
+    .padding(crate::kit::inset::horizontal(SP.s + SP.xs))
     .center_y(Length::Fixed(PILL_H))
-    .style(move |_: &Theme| container::Style {
-        background: Some(r.chip_neutral.into()),
-        border: Border {
-            radius: Radii::GRAPHITE.pill.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(crate::styles::pill(
+        tokens,
+        crate::styles::PillTone::Neutral,
+    ))
     .boxed()
 }
 
@@ -198,7 +187,7 @@ pub(super) fn icon_button<'a, M: Clone + 'a>(
             .center_x(Length::Fixed(side))
             .center_y(Length::Fixed(side)),
     )
-    .padding(0)
+    .padding(iced::Padding::ZERO)
     .width(Length::Fixed(side))
     .height(Length::Fixed(side))
     .on_press(on_press)
@@ -233,14 +222,13 @@ pub(super) fn layer_stepper<'a, M: Clone + 'a>(
                 .width(Length::Fill)
                 .align_x(iced::alignment::Horizontal::Center),
         )
-        .padding([0.0, SP.s])
+        .padding(crate::kit::inset::horizontal(SP.s))
         .width(Length::Fixed(TS.body * 1.6))
         .on_press(msg)
         .style(crate::styles::ghost_button(tokens))
         .boxed()
     };
-    let line = ti(tokens.border);
-    let fill = tokens::resolve(tokens).field;
+    // The frame is the field's: field fill, the border, the control radius.
     container(
         row![
             step("\u{2212}", minus),
@@ -254,16 +242,7 @@ pub(super) fn layer_stepper<'a, M: Clone + 'a>(
         ]
         .align_y(Alignment::Center),
     )
-    .style(move |_: &Theme| container::Style {
-        background: Some(fill.into()),
-        border: Border {
-            width: 1.0,
-            color: line,
-            radius: Radii::GRAPHITE.control.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(crate::styles::field(tokens, false))
     .boxed()
 }
 
@@ -319,14 +298,10 @@ pub(super) fn menu_header<'a, M: 'a>(label: Localized, tokens: &ThemeTokens) -> 
 
 /// A hairline between menu rows.
 pub(super) fn menu_separator<'a, M: 'a>(tokens: &ThemeTokens) -> Element<'a, M> {
-    let line = ti(tokens.border);
     container(Space::new())
         .width(Length::Fill)
         .height(Length::Fixed(crate::styles::HAIRLINE))
-        .style(move |_: &Theme| container::Style {
-            background: Some(line.into()),
-            ..container::Style::default()
-        })
+        .style(crate::styles::chrome_separator(tokens))
         .boxed()
 }
 

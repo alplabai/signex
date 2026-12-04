@@ -1,0 +1,128 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="220" viewBox="0 0 800 220" overflow="hidden">
+<g transform="translate(0.5,0.5)" text-anchor="middle" font-size="14.667" font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-weight="normal" fill="#000000">
+<g transform="translate(4,169)">
+<g stroke="#000000" stroke-width="1" stroke-linecap="round">
+<line x1="0" y1="0" x2="791" y2="0"/>
+<line x1="0" y1="0" x2="0" y2="33"/>
+<line x1="0" y1="33" x2="791" y2="33"/>
+<line x1="791" y1="0" x2="791" y2="33"/>
+<line x1="593" y1="0" x2="593" y2="4"/>
+<line x1="593" y1="33" x2="593" y2="29"/>
+<line x1="396" y1="0" x2="396" y2="4"/>
+<line x1="396" y1="33" x2="396" y2="29"/>
+<line x1="198" y1="0" x2="198" y2="33"/>
+</g>
+<g>
+<g>
+<rect x="0" width="198" height="33" stroke="none" fill="#00ffd5" fill-opacity="0.102"/>
+</g>
+<g transform="translate(99,-11)">
+<g transform="translate(593,0)">
+<text y="6">0</text>
+</g>
+<g transform="translate(198,0)">
+<text y="6">2</text>
+</g>
+<g transform="translate(0,0)">
+<text y="6">3</text>
+</g>
+</g>
+<g transform="translate(99,16)">
+<g transform="translate(396,0)">
+<text y="6">a</text>
+</g>
+<g transform="translate(0,0)">
+<text y="6">wide</text>
+</g>
+</g>
+<g transform="translate(99,41)">
+<g>
+<g transform="translate(0,0)">
+<text y="6">RW</text>
+</g>
+</g>
+</g>
+</g>
+</g>
+<g transform="translate(4,95)">
+<g stroke="#000000" stroke-width="1" stroke-linecap="round">
+<line x1="0" y1="0" x2="791" y2="0"/>
+<line x1="0" y1="0" x2="0" y2="33"/>
+<line x1="0" y1="33" x2="791" y2="33"/>
+<line x1="791" y1="0" x2="791" y2="33"/>
+<line x1="593" y1="0" x2="593" y2="4"/>
+<line x1="593" y1="33" x2="593" y2="29"/>
+<line x1="396" y1="0" x2="396" y2="4"/>
+<line x1="396" y1="33" x2="396" y2="29"/>
+<line x1="198" y1="0" x2="198" y2="4"/>
+<line x1="198" y1="33" x2="198" y2="29"/>
+</g>
+<g>
+<g>
+<rect x="0" width="791" height="33" stroke="none" fill="#00ffd5" fill-opacity="0.102"/>
+</g>
+<g transform="translate(99,-11)">
+<g transform="translate(593,0)">
+<text y="6">4</text>
+</g>
+<g transform="translate(0,0)">
+<text y="6">7</text>
+</g>
+</g>
+<g transform="translate(99,16)">
+<g transform="translate(297,0)">
+<text y="6">wide</text>
+</g>
+</g>
+<g transform="translate(99,41)">
+<g>
+<g transform="translate(297,0)">
+<text y="6">RW</text>
+</g>
+</g>
+</g>
+</g>
+</g>
+<g transform="translate(4,22)">
+<g stroke="#000000" stroke-width="1" stroke-linecap="round">
+<line x1="0" y1="0" x2="791" y2="0"/>
+<line x1="0" y1="0" x2="0" y2="33"/>
+<line x1="0" y1="33" x2="791" y2="33"/>
+<line x1="791" y1="0" x2="791" y2="33"/>
+<line x1="593" y1="0" x2="593" y2="33"/>
+<line x1="396" y1="0" x2="396" y2="4"/>
+<line x1="396" y1="33" x2="396" y2="29"/>
+<line x1="198" y1="0" x2="198" y2="4"/>
+<line x1="198" y1="33" x2="198" y2="29"/>
+</g>
+<g>
+<g>
+<rect x="593" width="198" height="33" stroke="none" fill="#00ffd5" fill-opacity="0.102"/>
+</g>
+<g transform="translate(99,-11)">
+<g transform="translate(593,0)">
+<text y="6">8</text>
+</g>
+<g transform="translate(396,0)">
+<text y="6">9</text>
+</g>
+</g>
+<g transform="translate(99,16)">
+<g transform="translate(593,0)">
+<text y="6">wide</text>
+</g>
+<g transform="translate(396,0)">
+<text y="6">z</text>
+</g>
+</g>
+<g transform="translate(99,41)">
+<g>
+<g transform="translate(593,0)">
+<text y="6">RW</text>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+</svg>

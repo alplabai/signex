@@ -233,9 +233,9 @@ fn matrix_cell<M: Clone + 'static>(
         changed,
         (CELL_W, CELL_H, Radii::GRAPHITE.small),
     ))
-    .padding(0)
+    .padding(Padding::ZERO)
     .on_press_maybe(editor.editable.then(|| (editor.on_pin_cell)(row, col)))
-    .style(|_: &Theme, _| button::Style::default())
+    .style(super::super::graphite_annotate::bare_button_style)
     .boxed()
 }
 

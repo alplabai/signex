@@ -755,6 +755,16 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash scripts/test_check_raw_scrollable.sh
 
+      # Kit-only guard (#3480): the files kit3a1 moved onto the component kit
+      # may not grow hand-built styling again (per-file ratchet).
+      - name: Kit-only guard
+        if: ${{ !cancelled() }}
+        run: bash scripts/check_kit_only.sh
+
+      - name: Kit-only guard controls
+        if: ${{ !cancelled() }}
+        run: bash scripts/test_check_kit_only.sh
+
       # Hard gate (#2056): UI text goes through the house widgets, and `raw("…")`
       # is the escape hatch for text not in the message catalog yet. The count
       # of raw call sites may not grow (scripts/check_raw_labels.sh); clippy's

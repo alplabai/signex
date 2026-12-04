@@ -1,0 +1,6 @@
+// `sparse` + `uneven` with an odd width: the last lane is one bit short.
+{reg: [
+  {name: 'x', bits: 9},
+  {name: 'y', bits: 12, type: 4},
+  {name: 'z', bits: 10},
+], config: {lanes: 2, bits: 31, sparse: true, uneven: true}}

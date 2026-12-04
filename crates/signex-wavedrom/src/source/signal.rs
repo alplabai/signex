@@ -5,7 +5,7 @@
 //! nested arrays make.
 
 use super::Spanned;
-use super::text::{js_number, plain_text, wrong_type};
+use super::text::{RichText, js_number, rich_text, wrong_type};
 use crate::error::{Error, ErrorKind, Limit, Span, ValueType, Warning, WarningKind};
 use crate::json5::{Node, Value};
 use crate::limits::{MAX_GROUPS, MAX_LANES, PERIOD_MAX, PHASE_MAX};
@@ -13,9 +13,9 @@ use crate::limits::{MAX_GROUPS, MAX_LANES, PERIOD_MAX, PHASE_MAX};
 /// One row: a signal, a spacer (`{}`) or a row with only nodes.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Lane {
-    pub name: Option<String>,
+    pub name: Option<RichText>,
     pub wave: Option<Spanned<String>>,
-    pub data: Vec<String>,
+    pub data: Vec<RichText>,
     pub node: Option<Spanned<String>>,
     pub phase: f64,
     pub period: f64,
@@ -180,7 +180,7 @@ fn lane(node: &Node, warnings: &mut Vec<Warning>) -> Result<Lane, Error> {
             continue;
         }
         match member.key.as_str() {
-            "name" => lane.name = plain_text(value, "name", warnings)?,
+            "name" => lane.name = rich_text(value, "name", warnings)?,
             "wave" => lane.wave = wave(value, warnings)?,
             "data" => lane.data = data(value, warnings)?,
             "node" => lane.node = Some(spanned_string(value, "node")?),
@@ -209,17 +209,17 @@ fn wave(node: &Node, warnings: &mut Vec<Warning>) -> Result<Option<Spanned<Strin
 }
 
 /// A string is split on whitespace; an array gives one label per item.
-fn data(node: &Node, warnings: &mut Vec<Warning>) -> Result<Vec<String>, Error> {
+fn data(node: &Node, warnings: &mut Vec<Warning>) -> Result<Vec<RichText>, Error> {
     match &node.value {
-        Value::String(text) => Ok(text.split_whitespace().map(str::to_string).collect()),
+        Value::String(text) => Ok(text.split_whitespace().map(RichText::markup).collect()),
         Value::Array(items) => {
             let mut labels = Vec::with_capacity(items.len());
             for item in items {
-                labels.push(plain_text(item, "data", warnings)?.unwrap_or_default());
+                labels.push(rich_text(item, "data", warnings)?.unwrap_or_default());
             }
             Ok(labels)
         }
-        Value::Number(number) => Ok(vec![js_number(*number)]),
+        Value::Number(number) => Ok(vec![RichText::unstyled(js_number(*number))]),
         _ => Err(wrong_type("data", ValueType::Text, node.span)),
     }
 }
@@ -255,7 +255,8 @@ mod tests {
     #[test]
     fn data_string_is_split_on_whitespace() {
         let signals = read("[{data: ' A1  A2 '}]");
-        assert_eq!(signals.lanes[0].data, vec!["A1", "A2"]);
+        let labels: Vec<&str> = signals.lanes[0].data.iter().map(RichText::plain).collect();
+        assert_eq!(labels, vec!["A1", "A2"]);
     }
 
     #[test]

@@ -1,0 +1,7 @@
+// The foot splits the same way: the muted part goes on a line under the
+// title.
+{signal: [{name: "clk", wave: "p......."}],
+ foot: {tock: 1, text: ["tspan",
+   ["tspan", {class: "h4"}, "Figure 3"],
+   ["tspan", {class: "muted"}, " data valid on the rising edge"],
+ ]}}

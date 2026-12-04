@@ -44,7 +44,7 @@ pub(super) fn view<'a>(
             border: Border::default().bottom(iced::border::Side::default().width(1.0).color(rule)),
             ..container::Style::default()
         });
-    let mut rows = column![].spacing(0);
+    let mut rows = column![];
     let mut listed = 0usize;
     for entry in picker
         .rows
@@ -239,7 +239,7 @@ fn pin_tag<'a>(
             .color(ink)
             .wrapping(Wrapping::None),
     )
-    .padding([0.0, SP.s])
+    .padding(crate::kit::inset::horizontal(SP.s))
     .style(crate::styles::pill(tokens, tone))
     .boxed();
     let PinMatch::Differs { row, placed } = pins else {

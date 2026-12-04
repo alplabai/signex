@@ -76,6 +76,20 @@ route-page-gauge = Show length gauge
 # the leg on the pointer.
 route-page-gauge-line = { $total } mm · leg { $leg }
 route-page-terminated = Interactive Routing: the route ended on a pad of its net.
+# Loop removal (#3498): what a landing route takes off.
+route-page-loops = Remove loops
+route-page-loop-vias = Also with vias
+route-page-loop-antennas = Remove net antennas
+route-page-loops-off = Turn on Remove loops first.
+# Messages, when a landing route took an old run off: the board, then how
+# many tracks, arcs and vias went.
+route-page-loops-removed = { $board }: Removed { $count } segments of the old path · Undo
+# `route_options` does not set loop removal: it is the person's setting.
+route-page-loops-not-an-option = Loop removal is a Properties setting; pass remove_loops on each routing command.
+# Track's operand form names loop removal: Track never removes a loop.
+route-page-loops-track = Track does not remove loops; route with place_board_route or place_board_quick_route.
+# A loop removal operand that is neither on nor off.
+route-page-loops-on-off = `{ $operand }` is on, off, true or false.
 
 # Rules: the compiled rules the router applies to the net.
 route-page-rules = Rules for { $net }

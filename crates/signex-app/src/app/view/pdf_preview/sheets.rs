@@ -49,7 +49,7 @@ impl Signex {
         let link = |label: MessageId, msg: PrintPreviewMsg| -> Element<'a, Message> {
             let ink = look.accent_text;
             signex_widgets::button(text(t!(i18n, label)).size(TS.body).color(ink))
-                .padding(0)
+                .padding(iced::Padding::ZERO)
                 .on_press(Message::PrintPreview(msg))
                 .style(move |_: &iced::Theme, _| signex_widgets::button::Style {
                     text_color: ink,

@@ -1,0 +1,8 @@
+// Compact: lanes touch, one row of bit numbers on top, reserved cells
+// lose their inner borders.
+{reg: [
+  {name: 'en', bits: 1, type: 4},
+  {bits: 5},
+  {name: 'mode', bits: 4},
+  {name: 'div', bits: 6, type: 2},
+], config: {lanes: 2, compact: true}}

@@ -149,17 +149,7 @@ impl Signex {
 fn corner_tag<'a>(name: &str, tokens: &ThemeTokens) -> Element<'a, Message> {
     let r = crate::styles::tokens::resolve(tokens);
     let accent = r.accent_text;
-    let dot = container(iced::widget::Space::new())
-        .width(DOT)
-        .height(DOT)
-        .style(move |_: &iced::Theme| container::Style {
-            background: Some(Background::Color(accent)),
-            border: Border {
-                radius: (DOT / 2.0).into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+    let dot = crate::kit::dot(tokens, Some(accent), DOT);
     let label = signex_widgets::text(UserText::new(name))
         .size(TS.caption)
         .font(iced::Font {

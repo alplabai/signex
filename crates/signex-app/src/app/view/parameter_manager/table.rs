@@ -146,7 +146,7 @@ fn read_only_cell<'a>(
             .color(ink)
             .wrapping(Wrapping::None),
     )
-    .padding([0.0, m.pad])
+    .padding(crate::kit::inset::horizontal(m.pad))
     .width(Length::Fixed(width))
     .height(Length::Fixed(m.row_height))
     .align_y(Vertical::Center)
@@ -199,7 +199,7 @@ fn header_text<'a>(words: &str, i18n: &I18n, style: GridStyle) -> Element<'a, Me
 /// A header caption cell.
 fn header_cell<'a>(words: &str, i18n: &I18n, width: f32, style: GridStyle) -> Element<'a, Message> {
     container(header_text(words, i18n, style))
-        .padding([0.0, style.metrics().pad])
+        .padding(crate::kit::inset::horizontal(style.metrics().pad))
         .width(Length::Fixed(width))
         .height(Length::Fixed(style.metrics().row_height))
         .align_y(Vertical::Center)
@@ -353,7 +353,7 @@ fn param_header<'a>(
     };
     mouse_area(
         container(content)
-            .padding([0.0, m.pad])
+            .padding(crate::kit::inset::horizontal(m.pad))
             .width(Length::Fixed(width))
             .height(Length::Fixed(m.row_height))
             .align_y(Vertical::Center),

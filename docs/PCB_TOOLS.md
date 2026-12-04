@@ -145,7 +145,8 @@ they were when Tab was pressed, and goes on placing.
 - A click on the run's end, Esc or a right-click ends the run; the next Esc
   or right-click ends the tool.
 - Track goes where the clicks are, through anything; Interactive Routing
-  (below) keeps the clearance.
+  (below) keeps the clearance. Track never removes a loop (#3498, Caner
+  2026-12-04; see Loop removal under [Interactive Routing](#interactive-routing)).
 
 The Track panel (#2523) opens with the shared primitive header: the kind,
 a count pill ("3 Tracks", "Next to place" while placing), the lock icon
@@ -371,6 +372,47 @@ board".
   discards it. When the tool ends with such a route (another tool, a Move,
   paste or part), the route is discarded with a Messages line; it is never
   dropped silently.
+- **Loop removal** (#3498, Caner 2026-12-04). When a route
+  lands (any of the ends above, Esc and arming another tool included) and
+  it joins two pads or vias of its net that an old run of copper already
+  joins, the old run is taken off in the route's undo step: one undo puts
+  it back and takes the route away. Messages says "<board>: Removed N
+  segments of the old path · Undo", N counting the tracks, arcs and vias
+  taken off. Interactive Routing, Quick Route, Differential Pair Routing
+  and Multi-Route do it; Track never does. The routing page's Behaviour
+  switches set it, read when the route lands: **Remove loops** (on by
+  default), **Also with vias** (off: an old run through a via stays) and
+  **Remove net antennas** (on: dead-ended stubs on the old run go with
+  it); a saved choice wins. The operand forms read only their own
+  operands, off unless given (`docs/CLI.md`). The engine
+  (`signex_engine::pcb::route::loop_removal`, on `pcb_geom::net_graph`)
+  keeps the old copper whenever anything is unclear:
+  - Each end of the route must touch exactly one pad or via of its net,
+    by the copper that pad or via has on the layer they share; a route
+    ending on a track (closing a guard ring, say) or on two pads
+    duplicates nothing.
+  - The old run is a chain of tracks and arcs (and vias, with Also with
+    vias) between those two, each touching only the one before and the one
+    after; only its first and last may touch the route, and only inside
+    the copper of their end pad or via, parting from it at 30° or more. A
+    branch, a pad or a zone on the way, the route crossing it, or the
+    route leaving the pad beside it at a shallow angle, keeps it.
+  - Kept too: anything locked; anything on a zone of its net (a pour, a
+    teardrop, a solid region) or over copper of no net or copper drawn on
+    the board; a via into a plane layer; another net's copper, always.
+    The pads and vias the route ends on are never taken off.
+  - The route alone must join its two ends, and taking the old run off
+    must leave every other item of the net in the island it was in: by
+    the items' own contacts, and only if those show a split, with the
+    net's pours joining by their fill (only those pours are filled). A
+    net with any copper the geometry cannot read gets no removal. A pair
+    or bus removes only if every member's old run qualifies.
+  - The work stays near linear in the net's copper (an R-tree finds the
+    touching items; the route's two ends are read before the whole net;
+    copper of no net is laid out only near the old run), so it runs as
+    the route lands.
+  - It acts only when a route lands; nothing on the board changes when it
+    is opened.
 - **Not yet.** Arcs, blind and buried vias, board-edge clearance, routing
   several layers in one search, and a route kept when its board's tab
   closes mid-route.

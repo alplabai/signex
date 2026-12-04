@@ -1,0 +1,5 @@
+// A filled background behind a register.
+{reg: [
+  {name: 'lo', bits: 8},
+  {name: 'hi', bits: 8, type: 3},
+]}

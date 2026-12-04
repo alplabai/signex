@@ -1,0 +1,11 @@
+// An edge between two lanes draws its levels on both; a stock letter edge
+// finds its lanes through its nodes.
+{signal: [
+  {name: "clk", wave: "p....."},
+  {name: "req", wave: "01..0.", node: ".a..b."},
+  {},
+  {name: "ack", wave: "0.1..0", node: "..c..d"},
+], edge: [
+  {edge: "a~>c t_ack", thresholdHigh: 80, thresholdLow: 20},
+  {edge: "b-|>d", thresholdLow: 12.5},
+]}

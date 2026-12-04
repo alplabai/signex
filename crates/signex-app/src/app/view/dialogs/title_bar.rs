@@ -6,7 +6,7 @@
 use std::sync::LazyLock;
 
 use iced::widget::{Row, Space, container, mouse_area, svg};
-use iced::{Alignment, Background, Border, Element, Length, Theme};
+use iced::{Alignment, Element, Length};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{raw, text};
 
@@ -16,8 +16,9 @@ use crate::styles::{LINE_HEIGHT, Spacing, TypeScale, ti, tokens};
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
 
-/// Height of the title bar of a borderless dialog window.
-pub(crate) const DIALOG_TITLE_BAR_H: f32 = super::header::DIALOG_HEADER_H;
+/// Height of the title bar of a borderless dialog window (the kit's
+/// `dialog_header::window_bar`).
+pub(crate) const DIALOG_TITLE_BAR_H: f32 = crate::kit::dialog_header::HEIGHT;
 /// Side of the mark in the title bar: one line of the title text (#2397).
 const MARK_SIZE: f32 = TS.heading * LINE_HEIGHT;
 
@@ -54,24 +55,7 @@ pub(crate) fn dialog_title_bar<'a>(
         theme_tokens,
         Message::Window(WindowMsg::DialogCloseClicked(window)),
     ));
-    let (paper, rule) = (ti(theme_tokens.paper), r.line_soft);
-    let bar = container(line)
-        .padding([0.0, SP.l])
-        .width(Length::Fill)
-        .height(Length::Fixed(DIALOG_TITLE_BAR_H))
-        .align_y(iced::alignment::Vertical::Center)
-        .style(move |_: &Theme| {
-            let mut border = Border {
-                color: rule,
-                ..Border::default()
-            };
-            border.bottom = iced::border::Side::default().width(1.0);
-            container::Style {
-                background: Some(Background::Color(paper)),
-                border,
-                ..container::Style::default()
-            }
-        });
+    let bar = crate::kit::dialog_header::window_bar(theme_tokens, line.boxed());
     mouse_area(bar)
         .on_press(Message::Window(WindowMsg::DialogTitleBarPressed(window)))
         .boxed()

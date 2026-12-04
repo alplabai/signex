@@ -46,7 +46,7 @@ pub(super) fn view<'a>(
     }
     let r = crate::styles::tokens::resolve(tokens);
     let options = options(change, i18n);
-    let mut head = row![].spacing(0);
+    let mut head = row![];
     for (column, id) in [
         ids::LIBRARY_CHANGE_COMPONENT_COLUMN_OLD_PIN,
         ids::LIBRARY_CHANGE_COMPONENT_COLUMN_NET,
@@ -60,7 +60,7 @@ pub(super) fn view<'a>(
             column,
         ));
     }
-    let mut lines = column![head].spacing(0);
+    let mut lines = column![head];
     for line in &change.pins {
         lines = lines.push(table_row(line, change, &options, tokens, i18n));
     }
@@ -166,7 +166,7 @@ fn net_cell<'a>(
             .color(ink)
             .wrapping(Wrapping::None),
     )
-    .padding([0.0, SP.s])
+    .padding(crate::kit::inset::horizontal(SP.s))
     .style(crate::styles::pill(tokens, PillTone::Warn));
     row![name, tag]
         .spacing(SP.xs)
@@ -290,7 +290,7 @@ fn footer<'a>(
     // No ink of its own: the ghost button greys it while there is no hand
     // mapping to reset.
     let reset = button(text(t!(i18n, ids::LIBRARY_CHANGE_COMPONENT_PIN_RESET)).size(TS.caption))
-        .padding([0.0, SP.xs])
+        .padding(crate::kit::inset::horizontal(SP.xs))
         .on_press_maybe(
             change
                 .pin_map

@@ -96,13 +96,7 @@ fn a_diagram_needs_a_signal_list() {
 }
 
 #[test]
-fn reg_and_assign_diagrams_are_not_drawn_yet() {
-    assert_eq!(
-        error_at("{reg: [{bits: 8}]}").0,
-        ErrorKind::UnsupportedDiagram {
-            kind: "reg".to_string()
-        }
-    );
+fn assign_diagrams_are_not_drawn_yet() {
     assert_eq!(
         error_at("{assign: [['out', 'a']]}").0,
         ErrorKind::UnsupportedDiagram {
@@ -118,6 +112,20 @@ fn a_threshold_out_of_range_is_an_error_with_its_span() {
     let (kind, line, column) = error_at(source);
     assert!(matches!(kind, ErrorKind::OutOfRange { ref key, .. } if key == "thresholdHigh"));
     assert_eq!((line, column), (1, 78));
+}
+
+#[test]
+fn a_nan_or_negative_threshold_is_out_of_range_at_the_value() {
+    let source =
+        "{signal: [{name: 'v', wave: '01'}], edge: [{edge: 'v:0~>v:1', thresholdLow: NaN}]}";
+    let (kind, line, column) = error_at(source);
+    assert!(matches!(kind, ErrorKind::OutOfRange { ref key, .. } if key == "thresholdLow"));
+    assert_eq!((line, column), (1, 77));
+    let source =
+        "{signal: [{name: 'v', wave: '01'}],\n edge: [{edge: 'v:0~>v:1', thresholdHigh: -1}]}";
+    let (kind, line, column) = error_at(source);
+    assert!(matches!(kind, ErrorKind::OutOfRange { ref key, .. } if key == "thresholdHigh"));
+    assert_eq!((line, column), (2, 43));
 }
 
 #[test]

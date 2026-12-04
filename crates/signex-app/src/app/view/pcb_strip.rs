@@ -178,7 +178,6 @@ pub(super) fn layer_strip<'a>(
     if board.layers.is_empty() {
         return None;
     }
-    let (panel, line) = (ti(tokens.panel_bg), ti(tokens.border));
     let active = view.shown_active();
     let copper = board.copper_order();
     let paint = view.paint_of(board);
@@ -230,15 +229,7 @@ pub(super) fn layer_strip<'a>(
         container(content)
             .height(STRIP_HEIGHT)
             .width(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(panel)),
-                border: Border {
-                    width: HAIRLINE,
-                    color: line,
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            })
+            .style(crate::styles::panel_region(tokens))
             .boxed(),
     )
 }
@@ -291,7 +282,7 @@ fn layer_set_button<'a>(
     .align_y(iced::Alignment::Center);
     let opened = Message::Pcb(PcbMsg::LayerSetMenu(LayerSetMenuMsg::Opened { window }));
     let set_button = button(container(content).center_y(Length::Fill))
-        .padding([0.0, SET_PAD_X])
+        .padding(crate::kit::inset::horizontal(SET_PAD_X))
         .height(Length::Fill)
         .style(move |_: &Theme, status| ButtonStyle {
             background: fill
@@ -399,7 +390,7 @@ fn layer_tab<'a>(
     );
     let TabMessages { press, menu } = messages;
     let tab = button(container(content).center_y(Length::Fill))
-        .padding([0.0, TAB_PAD_X])
+        .padding(crate::kit::inset::horizontal(TAB_PAD_X))
         .height(Length::Fill)
         .style(move |_: &Theme, status| {
             let background = if selected {

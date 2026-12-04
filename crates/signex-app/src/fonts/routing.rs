@@ -53,6 +53,9 @@ mod tests {
                 clearance_boundaries: false,
                 reduce_clearance_area: true,
                 length_gauge: false,
+                remove_loops: false,
+                remove_loops_with_vias: true,
+                remove_net_antennas: false,
             },
             preview_hidden: true,
         };

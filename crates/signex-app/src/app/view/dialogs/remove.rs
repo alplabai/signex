@@ -268,18 +268,7 @@ fn radio_mark<'a>(selected: bool, tokens: &ThemeTokens) -> Element<'a, Message> 
     let ring = if selected { accent } else { r.line_strong };
     let field = r.field;
     let dot: Element<'a, Message> = if selected {
-        container(Space::new())
-            .width(Length::Fixed(RADIO_DOT))
-            .height(Length::Fixed(RADIO_DOT))
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(accent)),
-                border: Border {
-                    radius: (RADIO_DOT / 2.0).into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            })
-            .boxed()
+        crate::kit::dot(tokens, Some(accent), RADIO_DOT)
     } else {
         Space::new().boxed()
     };
