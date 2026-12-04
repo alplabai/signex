@@ -126,6 +126,9 @@ while (( $# )); do
     --io-names) mode=io-names ;;
     --tree-key) mode=tree-key ;;
     --crate-keys) mode=crate-keys ;;
+    --unpack-tree)
+      [[ -n "${2:-}" && -n "${3:-}" ]] || stop "--unpack-tree needs a git ref and a folder."
+      mode=unpack-tree; unpack_ref="$2"; unpack_dir="$3"; shift 2 ;;
     --report)
       mode=report
       if [[ -n "${2:-}" && "$2" != --* ]]; then report_file="$2"; shift; fi
@@ -179,16 +182,71 @@ compgen -G "crates/*/src" >/dev/null || stop "no crates/*/src under $ROOT."
 # manifests and lockfiles (features, dependencies), the lint's config and
 # the lint. The --no-growth base run unpacks the same ones (unpack_base).
 FACT_INPUTS=(Cargo.toml Cargo.lock dylint.toml tools/dylint)
-# tree_key: one hash of the path and content of every crates/*/src/**/*.rs,
-# every crates/*/Cargo.toml and Cargo.lock, and FACT_INPUTS (build output
-# under tools/dylint left out): the tree the lint facts must come from. git
+# crate_files: every file under crates/ a crate's build can read: the files
+# the repository tracks there (in a checkout; an unpacked tree holds tracked
+# files only), build output left out.
+crate_files() {
+  if git rev-parse --is-inside-work-tree >/dev/null 2>&1 && [[ -z "$(git rev-parse --show-prefix 2>/dev/null)" ]]; then
+    git ls-files -co --exclude-standard -- crates | while IFS= read -r f; do [[ -f "$f" ]] && printf '%s\n' "$f"; done
+  else
+    find crates -name target -prune -o -type f -print
+  fi
+}
+# rerun_inputs: files outside crates/ that a crates/*/build.rs names in a
+# literal `rerun-if-changed=` line (a generated cfg or resource input; the
+# ones inside the crate are crate files already).
+# rerun_paths_of <crates/d>: those paths for one crate, whether they exist
+# here or not; rerun_inputs_of keeps the ones that do.
+rerun_paths_of() {
+  local b="$1/build.rs"
+  [[ -f "$b" ]] || return 0
+  tr -d '\r' < "$b" | awk -v d="$1" '
+    function norm(p,   n, a, i, m, o, out) {
+      n = split(p, a, "/"); m = 0
+      for (i = 1; i <= n; i++) { if (a[i] == "" || a[i] == ".") continue; if (a[i] == "..") { if (m > 0) m--; continue } o[++m] = a[i] }
+      out = ""; for (i = 1; i <= m; i++) out = out (i > 1 ? "/" : "") o[i]; return out
+    }
+    { while (match($0, /rerun-if-changed=[^"{}]+"/)) { print norm(d "/" substr($0, RSTART + 17, RLENGTH - 18)); $0 = substr($0, RSTART + RLENGTH) } }' \
+    | awk 'index($0, "crates/") != 1' | sort -u
+}
+rerun_inputs_of() {
+  rerun_paths_of "$1" | while IFS= read -r f; do [[ -f "$f" ]] && printf '%s\n' "$f"; done
+  return 0
+}
+rerun_inputs() {
+  local d
+  for d in crates/*/; do rerun_inputs_of "${d%/}"; done | sort -u
+}
+# --unpack-tree <ref> <dir>: the files of <ref> the census and its keys read
+# (crates, scripts, FACT_INPUTS, the build-script inputs outside crates/)
+# into <dir>. The --no-growth base run, verify_facts.sh and the controls use
+# it, so all of them key the same files.
+unpack_tree() {
+  local ref="$1" dir="$2" paths=(crates scripts) p extra=()
+  for p in "${FACT_INPUTS[@]}"; do git cat-file -e "$ref:$p" 2>/dev/null && paths+=("$p"); done
+  git archive "$ref" -- "${paths[@]}" | tar -x -C "$dir" || return 1
+  while IFS= read -r p; do
+    [[ -n "$p" ]] && git cat-file -e "$ref:$p" 2>/dev/null && extra+=("$p")
+  done < <(cd "$dir" && for d in crates/*/; do rerun_paths_of "${d%/}"; done | sort -u)
+  if (( ${#extra[@]} )); then git archive "$ref" -- "${extra[@]}" | tar -x -C "$dir" || return 1; fi
+  return 0
+}
+if [[ "$mode" == unpack-tree ]]; then
+  [[ -d "$unpack_dir" ]] || stop "--unpack-tree: $unpack_dir is no folder."
+  unpack_tree "$unpack_ref" "$unpack_dir" || stop "--unpack-tree: could not unpack $unpack_ref."
+  verdict=ok
+  exit 0
+fi
+# tree_key: one hash of the path and content of every crate file, every
+# build-script input outside crates/, and FACT_INPUTS (build output under
+# tools/dylint left out): the tree the lint facts must come from. git
 # hash-object applies the checkout's line-ending filter, so a Windows
 # checkout gets the same key as Linux.
 tree_key() {
   local list p inputs=()
   for p in "${FACT_INPUTS[@]}"; do [[ -e "$p" ]] && inputs+=("$p"); done
-  list="$({ find crates \( -path 'crates/*/src/*' -name '*.rs' -o -path 'crates/*/Cargo.toml' -o -path 'crates/*/Cargo.lock' \) -type f
-    if (( ${#inputs[@]} )); then find "${inputs[@]}" -name target -prune -o -type f -print; fi; } | sort)"
+  list="$({ crate_files; rerun_inputs
+    if (( ${#inputs[@]} )); then find "${inputs[@]}" -name target -prune -o -type f -print; fi; } | sort -u)"
   [[ -n "$list" ]] || { echo none; return 0; }
   # Paths as arguments: --stdin-paths reads them from the repository top,
   # not from a subfolder such as a base tree unpacked inside a checkout.
@@ -200,21 +258,25 @@ if [[ "$mode" == tree-key ]]; then
   verdict=ok
   exit 0
 fi
-# --crate-keys: `<folder>\t<key>` per crates/ folder (its src/**/*.rs,
-# Cargo.toml and Cargo.lock), and `@global\t<key>` over everything else the
-# facts depend on: FACT_INPUTS, vendor/, the census's rules and this script,
-# the root .cargo/config.toml and rust-toolchain.toml.
+# --crate-keys: `<folder>\t<key>` per crates/ folder (every crate file, and
+# the files outside crates/ its build.rs names), and `@global\t<key>` over
+# everything else the facts depend on: FACT_INPUTS, vendor/, the census's
+# rules and this script, the root .cargo/config.toml and rust-toolchain.toml.
 # collect_facts.sh --reuse relints the crates whose key moved (and their
 # dependents) and keeps the rest only while @global is unchanged.
 if [[ "$mode" == crate-keys ]]; then
   inputs=()
   for p in "${FACT_INPUTS[@]}" vendor scripts/io-census scripts/check_io_census.sh .cargo/config.toml rust-toolchain.toml; do [[ -e "$p" ]] && inputs+=("$p"); done
-  list="$({ find crates \( -path 'crates/*/src/*' -name '*.rs' -o -path 'crates/*/Cargo.toml' -o -path 'crates/*/Cargo.lock' \) -type f
-    if (( ${#inputs[@]} )); then find "${inputs[@]}" -name target -prune -o -type f -print; fi; } | sort)"
+  list="$({ crate_files
+    if (( ${#inputs[@]} )); then find "${inputs[@]}" -name target -prune -o -type f -print; fi; } | sort -u)"
   rows="$(paste <(printf '%s\n' "$list") <(printf '%s\n' "$list" | tr '\n' '\0' | xargs -0 git hash-object -- | tr -d '\r'))"
   for d in crates/*/; do
     d="${d%/}"
-    printf '%s\t%s\n' "${d#crates/}" "$(awk -F'\t' -v p="$d/" 'index($1, p) == 1' <<<"$rows" | git hash-object --stdin | tr -d '\r')"
+    # The crate's own files, and the outside files its build.rs reads.
+    extra="$(rerun_inputs_of "$d")"
+    printf '%s\t%s\n' "${d#crates/}" "$( { awk -F'\t' -v p="$d/" 'index($1, p) == 1' <<<"$rows"
+      if [[ -n "$extra" ]]; then paste <(printf '%s\n' "$extra") <(printf '%s\n' "$extra" | tr '\n' '\0' | xargs -0 git hash-object -- | tr -d '\r'); fi; } \
+      | git hash-object --stdin | tr -d '\r')"
   done
   printf '@global\t%s\n' "$(awk -F'\t' 'index($1, "crates/") != 1' <<<"$rows" | git hash-object --stdin | tr -d '\r')"
   verdict=ok
@@ -945,12 +1007,7 @@ base_facts="${IO_CENSUS_BASE_FACTS:-}"
 unpack_base() {
   [[ -n "$base_tree" ]] && return 0
   base_tree="$(mktemp -d)"
-  local paths=(crates scripts) p
-  for p in "${FACT_INPUTS[@]}"; do
-    git cat-file -e "$growth_ref:$p" 2>/dev/null && paths+=("$p")
-  done
-  git archive "$growth_ref" -- "${paths[@]}" | tar -x -C "$base_tree" \
-    || stop "--no-growth: could not unpack $growth_ref's tree."
+  unpack_tree "$growth_ref" "$base_tree" || stop "--no-growth: could not unpack $growth_ref's tree."
 }
 # base_run <args..>: this census, with this script's rules, on <ref>'s tree.
 # Its stdout goes to $base_out; on failure it and stderr are printed.
