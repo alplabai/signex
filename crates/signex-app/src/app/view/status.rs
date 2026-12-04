@@ -1,7 +1,7 @@
 //! The status bar of one window, fed from the surface that window shows,
 //! and the Grid & Snap popover its Grid read-out opens.
 
-use iced::{Element, Length, Padding, Widget as _};
+use iced::{Element, Length, Padding};
 
 use super::*;
 use crate::status_bar::{GridPopoverEvent, GridSnapSettings, LayerReadout, SurfaceReadout};

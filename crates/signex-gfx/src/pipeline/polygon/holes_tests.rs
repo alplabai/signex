@@ -8,7 +8,9 @@ fn square(lo: f32, hi: f32) -> Vec<[f32; 2]> {
 
 fn fill_triangles(vertices: &[PolygonVertex]) -> Vec<[[f32; 2]; 3]> {
     vertices
-        .chunks_exact(3)
+        .as_chunks::<3>()
+        .0
+        .iter()
         .map(|t| [t[0].position, t[1].position, t[2].position])
         .collect()
 }

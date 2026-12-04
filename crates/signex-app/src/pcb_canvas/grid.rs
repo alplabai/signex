@@ -270,7 +270,7 @@ pub(super) fn each_segment(
         for i in first..=last {
             let c = i as f32 * pitch_mm;
             crossings(region, axis, c, scratch);
-            for pair in scratch.chunks_exact(2) {
+            for pair in scratch.as_chunks::<2>().0.iter() {
                 let a = pair[0].max(view.0[other]);
                 let b = pair[1].min(view.1[other]);
                 if a >= b {

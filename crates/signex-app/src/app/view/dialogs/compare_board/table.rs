@@ -737,7 +737,9 @@ mod tests {
     fn inked(pixels: &[u8], window: Size, xs: std::ops::Range<usize>) -> usize {
         let width = window.width as usize;
         pixels
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .enumerate()
             .filter(|(i, px)| xs.contains(&(i % width)) && px[..3].iter().any(|c| *c > 64))
             .count()

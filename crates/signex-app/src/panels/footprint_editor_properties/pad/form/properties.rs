@@ -186,7 +186,9 @@ mod tests {
         );
         let want = rgb(colour);
         crate::layout_probe::draw_pixels(element, WINDOW)
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .any(|px| {
                 let got = [px[0], px[1], px[2]].map(i32::from);
                 got.iter().zip(want).all(|(g, w)| (g - w).abs() <= 3)

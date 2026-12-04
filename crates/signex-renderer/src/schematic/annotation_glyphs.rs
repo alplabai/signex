@@ -55,7 +55,12 @@ fn stroke(width: f32, coords: &str) -> Stroke {
         .split_whitespace()
         .filter_map(|n| n.parse().ok())
         .collect();
-    let points = numbers.chunks_exact(2).map(|p| [p[0], p[1]]).collect();
+    let points = numbers
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|p| [p[0], p[1]])
+        .collect();
     Stroke { points, width }
 }
 

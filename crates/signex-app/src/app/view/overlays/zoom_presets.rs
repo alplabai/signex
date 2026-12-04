@@ -5,7 +5,6 @@
 //! click outside closes it (`OverlayId::ZoomPresets`).
 
 use iced::Element;
-use iced::widget::Widget as _;
 use signex_i18n::{Arg, I18n, menu_ids, t};
 use signex_widgets::active_bar_dropdown::{DropdownEntry, DropdownItem, MenuMetrics};
 

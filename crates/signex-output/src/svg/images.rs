@@ -326,7 +326,7 @@ pub(super) fn draw_raster(
     let Some((pw, ph, mut rgba)) = decode_rgba(picture) else {
         return;
     };
-    for px in rgba.chunks_exact_mut(4) {
+    for px in rgba.as_chunks_mut::<4>().0.iter_mut() {
         let a = u16::from(px[3]);
         for channel in &mut px[..3] {
             *channel = (u16::from(*channel) * a / 255) as u8;
