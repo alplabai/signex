@@ -312,11 +312,12 @@ mod tests {
         let off = result_row(false, Color::WHITE, Color::BLACK, Color::WHITE);
         assert_eq!(
             on(&Theme::Dark, button::Status::Active).border.left.width,
-            2.0
+            Some(2.0)
         );
+        // An unselected row sets no left side at all (`None`: no edge).
         assert_eq!(
             off(&Theme::Dark, button::Status::Active).border.left.width,
-            0.0
+            None
         );
         assert!(
             off(&Theme::Dark, button::Status::Hovered)
