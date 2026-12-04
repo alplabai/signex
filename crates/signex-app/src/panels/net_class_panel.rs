@@ -356,10 +356,8 @@ fn editor<'a>(ctx: &'a PanelContext) -> Column<Element<'a, PanelMsg>> {
 
 /// Text ghost button; disabled without a message.
 fn action_button<'a>(label: Localized, on_press: Option<PanelMsg>) -> Element<'a, PanelMsg> {
-    let face = crate::kit::form::greyable_button(
-        on_press.is_some(),
-        crate::kit::form_face::ghost_face,
-    );
+    let face =
+        crate::kit::form::greyable_button(on_press.is_some(), crate::kit::form_face::ghost_face);
     button(text(label).size(TS.caption))
         .padding(crate::kit::inset::pad_row())
         .on_press_maybe(on_press)
@@ -415,10 +413,8 @@ fn history_button<'a>(
         r.ink4
     };
     let glyph = crate::kit::svg_glyph::svg_ink(handle, crate::kit::metrics::ICON_BUTTON_GLYPH, ink);
-    let face = crate::kit::form::greyable_button(
-        on_press.is_some(),
-        crate::kit::form_face::ghost_face,
-    );
+    let face =
+        crate::kit::form::greyable_button(on_press.is_some(), crate::kit::form_face::ghost_face);
     let btn = button(glyph)
         .padding(crate::kit::small_panel::icon_ghost_pad())
         .on_press_maybe(on_press)

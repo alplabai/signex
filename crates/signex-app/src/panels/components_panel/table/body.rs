@@ -291,8 +291,7 @@ fn part_line<'a>(
         row_id: key.row_id,
     };
     let template = panel.table.cache.template_of(r);
-    let mut cells_row: Row<Element<'a, LibraryMessage>> =
-        row![].align_y(Alignment::Center);
+    let mut cells_row: Row<Element<'a, LibraryMessage>> = row![].align_y(Alignment::Center);
     if lk.previews {
         let thumb = match panel.thumbs.get(&row_data.symbol_ref) {
             Some(symbol) => lk.thumbs.thumb(symbol.clone()),

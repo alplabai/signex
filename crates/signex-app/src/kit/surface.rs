@@ -337,10 +337,7 @@ mod outlined_when_tests {
         assert_eq!(at(true).border.color, Color::BLACK);
         assert_eq!(at(false).border.width, 0.0);
         assert_eq!(at(false).border.radius, 9.0.into());
-        assert_eq!(
-            at(false).background,
-            Some(Background::Color(Color::WHITE))
-        );
+        assert_eq!(at(false).background, Some(Background::Color(Color::WHITE)));
     }
 }
 

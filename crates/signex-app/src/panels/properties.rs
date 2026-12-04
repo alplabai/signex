@@ -276,7 +276,9 @@ pub fn view_properties<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     }
     col = col.push(
         container(header)
-            .padding(crate::kit::inset::vertical(crate::kit::small_panel::DOCUMENT_HEAD_PAD_Y))
+            .padding(crate::kit::inset::vertical(
+                crate::kit::small_panel::DOCUMENT_HEAD_PAD_Y,
+            ))
             .width(Length::Fill)
             .boxed(),
     );
@@ -317,7 +319,9 @@ pub fn view_properties<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
                 .size(TS.caption)
                 .color(muted),
         )
-        .padding(crate::kit::inset::vertical(crate::kit::metrics::NOTE_ROW_PAD_Y))
+        .padding(crate::kit::inset::vertical(
+            crate::kit::metrics::NOTE_ROW_PAD_Y,
+        ))
         .width(Length::Fill)
         .boxed(),
     );

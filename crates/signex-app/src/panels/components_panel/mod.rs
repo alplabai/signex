@@ -81,12 +81,10 @@ pub(crate) fn view<'a>(
 
     // ── Tool line, then the search field across the dock ──────────
     let mut col: Column<Element<'a, LibraryMessage>> = column![
-        container(
-            column![
-                table::toolbar(panel, tokens, i18n),
-                look::filter_field(&panel.filter, tokens, i18n),
-            ]
-        )
+        container(column![
+            table::toolbar(panel, tokens, i18n),
+            look::filter_field(&panel.filter, tokens, i18n),
+        ])
         .padding(iced::Padding {
             top: SP.s,
             right: look::EDGE,

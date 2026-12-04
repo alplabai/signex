@@ -347,7 +347,11 @@ fn binding_card<'a>(b: Binding, tokens: &ThemeTokens, i18n: &I18n) -> Element<'a
     };
     let card = container(
         row![
-            crate::kit::svg_glyph(crate::icons::static_glyph(glyph_bytes), GLYPH, Some(glyph_ink)),
+            crate::kit::svg_glyph(
+                crate::icons::static_glyph(glyph_bytes),
+                GLYPH,
+                Some(glyph_ink)
+            ),
             column![
                 text(b.title)
                     .size(TS.body)

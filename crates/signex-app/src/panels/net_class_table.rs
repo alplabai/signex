@@ -62,10 +62,9 @@ fn class_row<'a>(
 ) -> Element<'a, PanelMsg> {
     let colour: Element<'a, PanelMsg> = match class.style.color {
         Some(c) => row![
-            container(Space::new())
-                .width(SWATCH)
-                .height(SWATCH)
-                .style(crate::kit::surface::rounded_fill(Some(ti(c)), SWATCH_RADIUS)),
+            container(Space::new()).width(SWATCH).height(SWATCH).style(
+                crate::kit::surface::rounded_fill(Some(ti(c)), SWATCH_RADIUS)
+            ),
             clipped(face(UserText::new(format_hex_color(c)).into()), 1),
         ]
         .spacing(SP.xs)

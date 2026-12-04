@@ -156,7 +156,10 @@ fn outlined_card<'a, M: 'a>(
     ))
     .center_x(TS.body * DISC_EMS)
     .center_y(TS.body * DISC_EMS)
-    .style(crate::kit::surface::rounded_fill(Some(r.sunken), Radii::GRAPHITE.pill));
+    .style(crate::kit::surface::rounded_fill(
+        Some(r.sunken),
+        Radii::GRAPHITE.pill,
+    ));
     let mut lines = column![
         disc,
         text(name)

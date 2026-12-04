@@ -209,9 +209,7 @@ fn static_slider<'a>(ctx: &PanelContext, value: u32) -> Element<'a, PanelMsg> {
 
 /// A checkbox the view cannot honour yet: unticked, faint, no message.
 fn greyed_checkbox<'a>(label: Option<Localized>) -> Element<'a, PanelMsg> {
-    let mut tick = checkbox(false)
-        .size(TS.body)
-        .style(greyed_face);
+    let mut tick = checkbox(false).size(TS.body).style(greyed_face);
     if let Some(label) = label {
         tick = tick.labelled(label).text_size(TS.body).spacing(SP.s);
     }

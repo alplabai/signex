@@ -218,7 +218,10 @@ mod tests {
             ring_swatch(Color::WHITE, on, Color::BLACK, Color::WHITE, 3.0)(&Theme::Dark, status)
         };
         assert_eq!(
-            (face(true, ACTIVE).border.width, face(true, ACTIVE).border.color),
+            (
+                face(true, ACTIVE).border.width,
+                face(true, ACTIVE).border.color
+            ),
             (2.0, Color::BLACK)
         );
         assert_eq!(face(false, HOVERED).border.width, 2.0);
@@ -253,10 +256,7 @@ mod tests {
             slider::HandleShape::Circle { radius } if radius == 6.0
         ));
         let faint = sized_slider(true, 4.0, 12.0)(&Theme::Dark, slider::Status::Active);
-        assert_eq!(
-            faint.handle.border_color,
-            FormLook::of(&Theme::Dark).ink4
-        );
+        assert_eq!(faint.handle.border_color, FormLook::of(&Theme::Dark).ink4);
     }
 
     /// A greyed checkbox reads in the faint ink; a segment fades only when

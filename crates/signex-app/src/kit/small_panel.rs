@@ -185,7 +185,8 @@ mod tests {
     fn a_box_over_a_field_edges_only_when_refusing_or_focused() {
         let idle = clear_over_field(None)(&Theme::Dark, text_input::Status::Active);
         assert_eq!(idle.border.color, Color::TRANSPARENT);
-        let refused = clear_over_field(Some(Color::BLACK))(&Theme::Dark, text_input::Status::Active);
+        let refused =
+            clear_over_field(Some(Color::BLACK))(&Theme::Dark, text_input::Status::Active);
         assert_eq!(refused.border.color, Color::BLACK);
     }
 

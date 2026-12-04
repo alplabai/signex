@@ -436,7 +436,9 @@ fn member_row<'a>(
         .height(Length::Fixed(TS.body * 0.8))
         .style(glyph_ink(r.ink4));
     let grip: Element<'a, PanelMsg> = if facts.read_only {
-        container(grip_glyph).padding(inset::horizontal(SP.xs)).boxed()
+        container(grip_glyph)
+            .padding(inset::horizontal(SP.xs))
+            .boxed()
     } else {
         mouse_area(container(grip_glyph).padding([SP.s, SP.xs]))
             .on_press(msg(LengthMatchingMsg::MemberDragged { group: uuid, net }))
