@@ -389,6 +389,10 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     ("remove_loops", OperandKind::Text),
     ("loop_vias", OperandKind::Text),
     ("net_antennas", OperandKind::Text),
+    // Board routing's gloss strengths: `off`, `weak` or `strong`, read by the
+    // board route commands.
+    ("gloss_route", OperandKind::Text),
+    ("gloss_pushed", OperandKind::Text),
 ];
 
 /// The commands whose `ids` is still text, not targets (#2326): a design

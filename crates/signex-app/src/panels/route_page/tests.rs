@@ -97,6 +97,7 @@ fn facts(half: bool) -> RoutePageFacts {
         conflict_menu_open: false,
         corner: CornerStyle::Angle45,
         toggles: RouteToggles::default(),
+        gloss: Default::default(),
         keys: RouteKeys {
             conflict: "Shift+W".into(),
             corner: "Shift+Space".into(),
@@ -264,6 +265,44 @@ fn the_loop_rows_show_and_grey_under_remove_loops() {
             messages_on_click(view(&ctx, &f), DOCK, "Also with vias").is_empty(),
             "{theme:?}"
         );
+    }
+}
+
+/// #3498: Behaviour holds Gloss route and Gloss pushed tracks, Off / Weak /
+/// Strong each; Strong shows the corner-rule warning; for a pair the
+/// efforts take no press and the reason shows.
+#[test]
+fn the_gloss_rows_pick_an_effort_and_grey_for_a_pair() {
+    use signex_engine::pcb::route::GlossEffort;
+    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let ctx = context(theme);
+        let mut f = facts(false);
+        let laid = lay_out_texts(view(&ctx, &f), DOCK);
+        let y = |s: &str| find(&laid, s).bounds.y;
+        assert!(y("Gloss route") < y("Gloss pushed tracks"), "{theme:?}");
+        let sent = messages_on_click(view(&ctx, &f), DOCK, "Strong");
+        let strong = sent.iter().any(|m| {
+            matches!(
+                m,
+                PanelMsg::RoutePage(RoutePageMsg::GlossPicked {
+                    pushed: false,
+                    effort: GlossEffort::Strong
+                })
+            )
+        });
+        assert!(strong, "{theme:?}: {sent:?}");
+        f.gloss.route = GlossEffort::Strong;
+        let laid = lay_out_texts(view(&ctx, &f), DOCK);
+        let warned = laid.iter().any(|l| l.text.contains("corner rule"));
+        assert!(warned, "{theme:?}: the Strong warning");
+        f.is_pair_tool = true;
+        assert!(
+            messages_on_click(view(&ctx, &f), DOCK, "Weak").is_empty(),
+            "{theme:?}"
+        );
+        let laid = lay_out_texts(view(&ctx, &f), DOCK);
+        let reason = laid.iter().any(|l| l.text.contains("not glossed"));
+        assert!(reason, "{theme:?}: the pair reason");
     }
 }
 
