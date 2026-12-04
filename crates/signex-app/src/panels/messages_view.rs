@@ -18,6 +18,10 @@ use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use super::messages_row::{MessageSource, clock_time, document_name, named_documents};
 use super::*;
 use crate::diagnostics::{DiagnosticEntry, DiagnosticLevel};
+use crate::kit::{
+    HeaderStyle, RowFace, TableCell, TableColumn, TableEmpty, TableHeader, TableRow, TableSpec,
+    table_with,
+};
 use crate::styles::tokens::resolve;
 use crate::styles::{PillTone, Spacing, TypeScale, chip_style};
 
@@ -259,16 +263,24 @@ fn level_chips<'a>(ctx: &'a PanelContext, visible: &[&DiagnosticEntry]) -> Eleme
 /// The filter field: the search glyph and a borderless input in one field
 /// frame (mockup row 86).
 fn filter_field<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
-    let field = crate::kit::search_field(
+    // This panel's field is sized by its text: body-size glyph, the panel's
+    // gaps and the chrome field height, not the kit's 14 / 8 / 6 / 26.
+    let look = crate::kit::SearchLook {
+        icon: TS.body,
+        pad_x: SP.m,
+        gap: SP.s,
+        height: crate::styles::ChromeMetrics::DEFAULT.field,
+        width: Length::FillPortion(2).max(TS.body * FILTER_FIELD_EM),
+    };
+    crate::kit::search_field_in(
         &ctx.tokens,
+        look,
         t!(ctx.i18n, ids::PANELS_MESSAGES_FILTER_HINT),
         &ctx.validation.messages.query,
+        true,
         |q| messages_msg(MessagesPanelMsg::QueryEdited(q)),
         None,
-    );
-    container(field)
-        .width(Length::FillPortion(2).max(TS.body * FILTER_FIELD_EM))
-        .boxed()
+    )
 }
 
 /// One entry of the Source or Document dropdown; `None` is "all".
@@ -427,10 +439,12 @@ fn level_pill<'a>(
         .boxed()
 }
 
-fn cell<'a>(content: Element<'a, PanelMsg>, width: Length) -> Element<'a, PanelMsg> {
+/// A row's cell: the content in the cell padding, cut at the cell's edge.
+/// The table gives it the column's width.
+fn cell<'a>(content: Element<'a, PanelMsg>) -> Element<'a, PanelMsg> {
     container(content)
         .padding(crate::kit::inset::xy(SP.m, SP.xs))
-        .width(width)
+        .width(Length::Fill)
         .clip(true)
         .boxed()
 }
@@ -594,87 +608,83 @@ pub fn view_messages<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     let document_w = Length::FillPortion(DOCUMENT_PORTION);
     let source_w = Length::FillPortion(SOURCE_PORTION);
     let message_w = Length::FillPortion(MESSAGE_PORTION);
-    let rule = move || -> Element<'a, PanelMsg> { crate::kit::divider::horizontal(tokens) };
-    let caps = move |label: MessageId| -> Element<'a, PanelMsg> {
-        text(t!(i18n, label)).size(TS.section).color(ink3).boxed()
+    let columns = [
+        TableColumn::measured(t!(i18n, ids::PANELS_MESSAGES_COLUMN_CLASS), class_w),
+        TableColumn::new(t!(i18n, ids::PANELS_MESSAGES_COLUMN_DOCUMENT), document_w),
+        TableColumn::new(t!(i18n, ids::PANELS_MESSAGES_COLUMN_SOURCE), source_w),
+        TableColumn::new(t!(i18n, ids::PANELS_MESSAGES_COLUMN_MESSAGE), message_w),
+        TableColumn::measured(t!(i18n, ids::PANELS_MESSAGES_COLUMN_TIME), time_w),
+    ];
+    // A sunken band of section-size headings, rows as tall as their content
+    // with cells at the top, a rule after every row. The cells bring their
+    // own padding and clip (`cell`).
+    let heading = HeaderStyle {
+        band: Some(r.sunken),
+        text_size: TS.section,
+        ink: ink3,
+        upper: false,
+        medium: false,
+        padding: crate::kit::inset::xy(SP.m, SP.xs),
+        height: None,
+        ..HeaderStyle::kit(tokens)
     };
-    let mut col: Column<Element<'a, PanelMsg>> = Column::new()
-        .width(Length::Fill)
-        .push(toolbar(ctx, &visible))
-        .push(rule());
-    col = col.push(
-        container(
-            row![
-                cell(
-                    caps(ids::PANELS_MESSAGES_COLUMN_CLASS),
-                    Length::Fixed(class_w)
-                ),
-                cell(caps(ids::PANELS_MESSAGES_COLUMN_DOCUMENT), document_w),
-                cell(caps(ids::PANELS_MESSAGES_COLUMN_SOURCE), source_w),
-                cell(caps(ids::PANELS_MESSAGES_COLUMN_MESSAGE), message_w),
-                cell(
-                    caps(ids::PANELS_MESSAGES_COLUMN_TIME),
-                    Length::Fixed(time_w)
-                ),
-            ]
-            .align_y(iced::Alignment::Center)
-            .width(Length::Fill),
-        )
-        .style(crate::kit::surface::sunken(tokens))
-        .boxed(),
-    );
-    col = col.push(rule());
-    if rows.is_empty() {
-        col = col.push(
-            container(
-                text(t!(i18n, ids::PANELS_MESSAGES_NONE_MATCH))
-                    .size(TS.body)
-                    .color(ink3),
-            )
-            .padding(crate::kit::inset::xy(SP.m, SP.s))
-            .boxed(),
-        );
-        return col.boxed();
-    }
-    for entry in rows {
-        let fill = (entry.level == DiagnosticLevel::Error).then_some(err_soft);
-        col = col.push(
-            container(
-                row![
-                    cell(
-                        level_pill(tokens, i18n, entry.level),
-                        Length::Fixed(class_w)
-                    ),
-                    cell(document_text(i18n, entry, ink3, ink4), document_w,),
-                    cell(
-                        text(t!(i18n, MessageSource::of_code(&entry.code).id()))
-                            .size(TS.body)
-                            .color(ink3)
-                            .wrapping(iced::widget::text::Wrapping::None)
-                            .boxed(),
-                        source_w,
-                    ),
-                    cell(message_text(tokens, i18n, entry, ink), message_w),
-                    cell(
-                        text(UserText::new(clock_time(entry.at)))
-                            .size(TS.body)
-                            .font(mono)
-                            .color(ink3)
-                            .wrapping(iced::widget::text::Wrapping::None)
-                            .boxed(),
-                        Length::Fixed(time_w),
-                    ),
-                ]
-                .align_y(iced::Alignment::Start)
-                .width(Length::Fill),
-            )
-            .width(Length::Fill)
-            .style(crate::kit::surface::fill(fill))
-            .boxed(),
-        );
-        col = col.push(rule());
-    }
-    col.boxed()
+    let spec = TableSpec::default()
+        .content_height()
+        .header(TableHeader::Styled(heading))
+        .face(RowFace::Plain { radius: 0.0 })
+        .cell_padding(iced::Padding::ZERO)
+        .align_y(iced::Alignment::Start)
+        .trailing_rule(true);
+    let none_match = container(
+        text(t!(i18n, ids::PANELS_MESSAGES_NONE_MATCH))
+            .size(TS.body)
+            .color(ink3),
+    )
+    .padding(crate::kit::inset::xy(SP.m, SP.s))
+    .boxed();
+    let table_rows = rows
+        .into_iter()
+        .map(|entry| {
+            let cells = vec![
+                TableCell::Element(cell(level_pill(tokens, i18n, entry.level))),
+                TableCell::Element(cell(document_text(i18n, entry, ink3, ink4))),
+                TableCell::Element(cell(
+                    text(t!(i18n, MessageSource::of_code(&entry.code).id()))
+                        .size(TS.body)
+                        .color(ink3)
+                        .wrapping(iced::widget::text::Wrapping::None)
+                        .boxed(),
+                )),
+                TableCell::Element(cell(message_text(tokens, i18n, entry, ink))),
+                TableCell::Element(cell(
+                    text(UserText::new(clock_time(entry.at)))
+                        .size(TS.body)
+                        .font(mono)
+                        .color(ink3)
+                        .wrapping(iced::widget::text::Wrapping::None)
+                        .boxed(),
+                )),
+            ];
+            let row = TableRow::new(cells);
+            match entry.level {
+                DiagnosticLevel::Error => row.fill(err_soft),
+                _ => row,
+            }
+        })
+        .collect();
+    column![
+        toolbar(ctx, &visible),
+        crate::kit::divider::horizontal(tokens),
+        table_with(
+            tokens,
+            &spec,
+            &columns,
+            table_rows,
+            TableEmpty::Note(none_match)
+        ),
+    ]
+    .width(Length::Fill)
+    .boxed()
 }
 
 #[cfg(test)]
