@@ -9,12 +9,11 @@ use crate::app::UiState;
 use crate::canvas::grid::{
     FAST_GRIDS_MM, fast_grid_field_text, parse_fast_grid_field, pitch_mm_exact,
 };
+use crate::kit::{inset, prefs_faces};
 use crate::styles::{self, ti, tokens};
 use iced::alignment::Horizontal;
 use iced::widget::{Space, container, row};
-use iced::{
-    Alignment, Background, Border, Color, Element, Font, Length, Padding, Theme, Widget as _,
-};
+use iced::{Alignment, Element, Font, Length, Padding, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_types::coord::Unit;
 use signex_types::theme::ThemeTokens;
@@ -60,7 +59,7 @@ pub(super) fn fast_grid_rows<'a>(
                     .size(TS.caption)
                     .style(text_warning),
             )
-            .padding([SP.s, 0.0])
+            .padding(inset::vertical(SP.s))
             .boxed(),
         );
     }
@@ -137,24 +136,12 @@ fn mm_field<'a>(
         .font(Font::MONOSPACE)
         .align_x(Horizontal::Right)
         .width(Length::Fill)
-        .style(move |_: &Theme, _| text_input::Style {
-            background: Background::Color(Color::TRANSPARENT),
-            border: Border::default(),
-            placeholder: ink4,
-            value: ink,
-            selection: Color { a: 0.4, ..ink },
-        });
+        .style(prefs_faces::bare_entry(ink4, ink));
     let frame = styles::field(t, false);
     container(input)
         .padding([SP.s, SP.m])
         .width(Length::Fixed(FIELD_W))
-        .style(move |theme: &Theme| {
-            let mut style = frame(theme);
-            if refused {
-                style.border.color = err;
-            }
-            style
-        })
+        .style(prefs_faces::edge_on_refusal(frame, refused, err))
         .boxed()
 }
 

@@ -11,6 +11,7 @@
 
 use super::snap_preview::{SnapDrawing, SnapGeometry, SnapNotes};
 use crate::canvas::grid::{parse_fast_grid_field, pitch_mm_exact};
+use crate::kit::prefs_faces;
 use crate::preferences::pages_view::controls::{
     GLYPH_PENCIL, PreviewBlock, PreviewColours, glyph, preview_block, view_msg,
 };
@@ -20,10 +21,7 @@ use crate::preferences::{PrefMsg, PrefsView};
 use crate::styles;
 use iced::alignment::{Horizontal, Vertical};
 use iced::widget::{Space, Stack, canvas, container, mouse_area, responsive, row};
-use iced::{
-    Alignment, Background, Border, Element, Font, Length, Point, Rectangle, Size, Theme,
-    Widget as _, mouse,
-};
+use iced::{Alignment, Element, Font, Length, Padding, Point, Rectangle, Size, Widget as _, mouse};
 use signex_i18n::{Arg, I18n, Localized, MessageId, UserText, ids, t};
 use signex_types::coord::Unit;
 use signex_types::theme::ThemeTokens;
@@ -231,19 +229,15 @@ fn tag_view<'a>(tag: LabelTag, c: &PreviewColours) -> Element<'a, PrefMsg> {
         .height(bounds.height)
         .align_x(Horizontal::Center)
         .align_y(Vertical::Center)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                color: edge,
-                width: LABEL_EDGE_W,
-                radius: (RADIUS_EM * LABEL_SIZE).into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(prefs_faces::outlined(
+            Some(fill),
+            edge,
+            LABEL_EDGE_W,
+            RADIUS_EM * LABEL_SIZE,
+        ));
     let pressable = button(face)
-        .padding(0.0)
-        .style(|_: &Theme, _| button::Style::default())
+        .padding(Padding::ZERO)
+        .style(crate::kit::button::bare)
         .on_press(label_msg(DimensionLabelMessage::LabelPressed(tag.index)));
     Translate::new(pressable.boxed(), (bounds.x, bounds.y)).boxed()
 }
@@ -270,40 +264,23 @@ fn field<'a>(tag: LabelTag, draft: &'a str, c: &PreviewColours) -> Element<'a, P
         .padding([PAD_V_EM * LABEL_SIZE, PAD_H_EM * LABEL_SIZE])
         .width(width)
         .align_x(Horizontal::Center)
-        .style(move |_: &Theme, _| text_input::Style {
-            background: Background::Color(fill),
-            border: Border {
-                color: edge,
-                width: FIELD_EDGE_W,
-                radius: (RADIUS_EM * LABEL_SIZE).into(),
-                ..Border::default()
-            },
-            placeholder: ink,
-            value: ink,
-            selection: iced::Color {
-                a: 0.3,
-                ..selection
-            },
-        });
+        .style(prefs_faces::inline_field(
+            fill,
+            edge,
+            FIELD_EDGE_W,
+            RADIUS_EM * LABEL_SIZE,
+            ink,
+            selection,
+        ));
     Translate::new(input.boxed(), (x, bounds.y)).boxed()
 }
 
 /// The ● handle that drags a pitch along the arrow.
 fn handle<'a>(index: usize, at: Point, c: &PreviewColours) -> Element<'a, PrefMsg> {
     let (fill, ring) = (c.raised, c.accent);
-    let dot =
-        container(Space::new().width(HANDLE_DOT).height(HANDLE_DOT)).style(move |_: &Theme| {
-            container::Style {
-                background: Some(Background::Color(fill)),
-                border: Border {
-                    color: ring,
-                    width: HANDLE_RING,
-                    radius: (HANDLE_DOT / 2.0).into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            }
-        });
+    let dot = container(Space::new().width(HANDLE_DOT).height(HANDLE_DOT)).style(
+        prefs_faces::outlined(Some(fill), ring, HANDLE_RING, HANDLE_DOT / 2.0),
+    );
     let target = container(dot)
         .width(HANDLE_HIT)
         .height(HANDLE_HIT)

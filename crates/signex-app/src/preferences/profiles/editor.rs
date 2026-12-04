@@ -17,6 +17,7 @@ use crate::app::view::dialogs::{
     RuleEditor, changed_cell_count, changed_rule_count, matrix_pane, one_rule_line, severity_pane,
     shipped_rules,
 };
+use crate::kit::inset;
 use crate::rule_profiles::{ListedProfile, ProfileKind};
 use crate::styles::{PillTone, pill, tokens::resolve};
 
@@ -109,7 +110,7 @@ fn head<'a>(
     if editable && is_saved {
         title = title.push(
             container(text(t!(i18n, ids::PREFERENCES_PROFILES_SAVED)).size(TS.caption))
-                .padding([0.0, SP.s])
+                .padding(inset::horizontal(SP.s))
                 .style(pill(tokens, PillTone::Ok))
                 .boxed(),
         );

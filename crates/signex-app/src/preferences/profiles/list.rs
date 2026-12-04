@@ -2,8 +2,8 @@
 //! of profiles, New / Duplicate / Rename / Delete under it, and the name field
 //! those actions open.
 
-use iced::widget::{Column, Row, column, container, hover, row, svg};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget};
+use iced::widget::{Column, Row, column, container, hover, row};
+use iced::{Alignment, Element, Length, Padding, Widget};
 use signex_i18n::{I18n, MessageId, UserText, ids, t};
 use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::{Label, button, text, text_input};
@@ -14,6 +14,7 @@ use super::{ProfileNameAction, ProfilePageMsg, ProfilesMsg, page, pane};
 use crate::app::rule_profile_ui::ProfileManager;
 use crate::app::view::dialogs::section_heading;
 use crate::rule_profiles::ProfileKind;
+use crate::kit::{inset, surface, svg_glyph};
 use crate::styles::{Radii, ti, tokens::resolve};
 
 /// The lock and plus glyphs.
@@ -67,15 +68,7 @@ pub(super) fn view<'a>(
     let edge = resolve(tokens).line_strong;
     let frame = container(rows)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            border: Border {
-                width: 1.0,
-                color: edge,
-                radius: Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(surface::framed(None, edge, Radii::GRAPHITE.small));
     let mut out = column![
         section_heading(i18n, ids::PREFERENCES_PROFILES_LIST_HEADING, tokens),
         frame,
@@ -124,7 +117,7 @@ fn list_row<'a>(item: ListRow, tokens: &'a ThemeTokens, i18n: &I18n) -> Element<
     };
     let choose = pane(ProfilesMsg::DefaultChosen(item.choose));
     let mark = button(radio(item.is_default, tokens))
-        .padding(0)
+        .padding(Padding::ZERO)
         .on_press(choose.clone())
         .style(crate::styles::ghost_button(tokens));
     let weight = if item.is_selected {
@@ -159,21 +152,19 @@ fn list_row<'a>(item: ListRow, tokens: &'a ThemeTokens, i18n: &I18n) -> Element<
             Row::new().spacing(SP.xs).align_y(Alignment::Center);
         if item.is_locked {
             line = line.push(
-                svg(crate::icons::icon_chrome_lock(ThemeId::GraphiteDark))
-                    .width(GLYPH)
-                    .height(GLYPH)
-                    .style(move |_: &Theme, _| svg::Style {
-                        color: Some(ink),
-                        ..Default::default()
-                    })
-                    .boxed(),
+                svg_glyph::svg_ink(
+                    crate::icons::icon_chrome_lock(ThemeId::GraphiteDark),
+                    GLYPH,
+                    ink,
+                )
+                .boxed(),
             );
         }
         let line = line.push(text(t!(i18n, note)).size(TS.caption).color(ink).boxed());
         label = label.push(line.boxed());
     }
     let open = button(label)
-        .padding(0)
+        .padding(Padding::ZERO)
         .width(Length::Fill)
         .on_press_maybe(item.select)
         .style(crate::styles::ghost_button(tokens));
@@ -185,10 +176,7 @@ fn list_row<'a>(item: ListRow, tokens: &'a ThemeTokens, i18n: &I18n) -> Element<
             .padding([SP.xs, SP.m]),
     )
     .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: fill.map(Background::Color),
-        ..container::Style::default()
-    });
+    .style(surface::fill(fill));
     if item.is_default {
         return base.boxed();
     }
@@ -201,7 +189,7 @@ fn list_row<'a>(item: ListRow, tokens: &'a ThemeTokens, i18n: &I18n) -> Element<
         container(use_it)
             .width(Length::Fill)
             .height(Length::Fill)
-            .padding([0.0, SP.m])
+            .padding(inset::horizontal(SP.m))
             .align_x(iced::alignment::Horizontal::Right)
             .align_y(iced::alignment::Vertical::Center),
     )
@@ -227,13 +215,7 @@ fn actions<'a>(
     };
     let new = button(
         row![
-            svg(crate::icons::icon_plus(ThemeId::GraphiteDark))
-                .width(GLYPH)
-                .height(GLYPH)
-                .style(move |_: &Theme, _| svg::Style {
-                    color: Some(ink),
-                    ..Default::default()
-                }),
+            svg_glyph::svg_ink(crate::icons::icon_plus(ThemeId::GraphiteDark), GLYPH, ink),
             text(t!(i18n, ids::PREFERENCES_PROFILES_NEW)).size(TS.caption),
         ]
         .spacing(SP.xs)

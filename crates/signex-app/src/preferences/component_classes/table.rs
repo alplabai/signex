@@ -3,9 +3,7 @@
 //! whose key is wrong.
 
 use iced::widget::{Column, Space, column, container, mouse_area, row, scrollable};
-use iced::{
-    Alignment, Background, Border, Color, Element, Font, Length, Padding, Theme, Widget as _,
-};
+use iced::{Alignment, Color, Element, Font, Length, Padding, Widget as _};
 use signex_i18n::{I18n, MessageId, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text, text_input, tooltip};
@@ -13,6 +11,7 @@ use signex_widgets::{button, text, text_input, tooltip};
 use super::rules::{ClassKeyIssue, class_key_issues, matches_filter};
 use super::{ClassesViewMsg, ClassesViewState, SP, TS, classes_msg};
 use crate::fonts::ComponentClassEntry;
+use crate::kit::{inset, prefs_faces, surface, svg_glyph};
 use crate::preferences::PrefMsg;
 use crate::styles::{ChromeMetrics, PillTone, Radii, ti, tokens::resolve};
 
@@ -85,15 +84,7 @@ pub(super) fn table<'a>(
     container(column![header(tokens, i18n), body])
         .width(Length::Fill)
         .clip(true)
-        .style(move |_: &Theme| container::Style {
-            border: Border {
-                width: 1.0,
-                color: line,
-                radius: Radii::GRAPHITE.button.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::framed(None, line, Radii::GRAPHITE.button))
         .boxed()
 }
 
@@ -119,13 +110,13 @@ fn header<'a>(tokens: &ThemeTokens, i18n: &I18n) -> Element<'a, PrefMsg> {
             ids::PREFERENCES_CLASSES_KEY,
             ids::PREFERENCES_CLASSES_KEY_NOTE
         ))
-        .padding([0.0, SP.m])
+        .padding(inset::horizontal(SP.m))
         .width(Length::FillPortion(KEY_SHARE)),
         container(title(
             ids::PREFERENCES_CLASSES_LABEL,
             ids::PREFERENCES_CLASSES_LABEL_NOTE
         ))
-        .padding([0.0, SP.m])
+        .padding(inset::horizontal(SP.m))
         .width(Length::FillPortion(LABEL_SHARE)),
         Space::new().width(REMOVE_W),
     ]
@@ -134,11 +125,7 @@ fn header<'a>(tokens: &ThemeTokens, i18n: &I18n) -> Element<'a, PrefMsg> {
         .height(row_h())
         .width(Length::Fill)
         .align_y(iced::alignment::Vertical::Center)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: bottom_line(line),
-            ..container::Style::default()
-        })
+        .style(prefs_faces::rule_under(Some(fill), line))
         .boxed()
 }
 
@@ -210,7 +197,7 @@ fn class_row<'a>(
     .size(TS.body)
     .padding([SP.xs, SP.s])
     .width(Length::Fill)
-    .style(cell_input_style(
+    .style(prefs_faces::cell_field(
         tokens,
         look.issue.is_some(),
         look.is_drop_target(),
@@ -226,12 +213,12 @@ fn class_row<'a>(
     .size(TS.body)
     .padding([SP.xs, SP.s])
     .width(Length::Fill)
-    .style(cell_input_style(tokens, false, look.is_drop_target()));
+    .style(prefs_faces::cell_field(tokens, false, look.is_drop_target()));
     let mut label_cell = row![label].spacing(SP.s).align_y(Alignment::Center);
     if look.is_new {
         label_cell = label_cell.push(
             container(text(t!(i18n, ids::PREFERENCES_CLASSES_NEW)).size(TS.caption))
-                .padding([SP.xs / 2.0, SP.s + SP.xs])
+                .padding(inset::tight_line(SP.s + SP.xs))
                 .style(crate::styles::pill(tokens, PillTone::Neutral))
                 .boxed(),
         );
@@ -240,10 +227,10 @@ fn class_row<'a>(
     let cells = row![
         grip,
         container(key)
-            .padding([0.0, SP.xs])
+            .padding(inset::horizontal(SP.xs))
             .width(Length::FillPortion(KEY_SHARE)),
         container(label_cell)
-            .padding([0.0, SP.xs])
+            .padding(inset::horizontal(SP.xs))
             .width(Length::FillPortion(LABEL_SHARE)),
         container(remove_button(look, tokens, i18n)).center_x(REMOVE_W),
     ]
@@ -254,11 +241,7 @@ fn class_row<'a>(
         .height(row_h())
         .width(Length::Fill)
         .align_y(iced::alignment::Vertical::Center)
-        .style(move |_: &Theme| container::Style {
-            background: fill.map(Background::Color),
-            border: bottom_line(line),
-            ..container::Style::default()
-        });
+        .style(prefs_faces::rule_under(fill, line));
     let mut area = mouse_area(framed)
         .on_enter(classes_msg(ClassesViewMsg::RowEntered(index)))
         .on_exit(classes_msg(ClassesViewMsg::RowLeft(index)));
@@ -279,27 +262,15 @@ fn remove_button<'a>(look: RowLook<'a>, tokens: &ThemeTokens, i18n: &I18n) -> El
         crate::styles::tokens::hover_overlay(tokens),
         ti(tokens.text),
     );
-    let glyph = iced::widget::svg(crate::icons::icon_close(
-        signex_types::theme::ThemeId::GraphiteDark,
-    ))
-    .width(TS.label)
-    .height(TS.label)
-    .style(move |_: &Theme, _| iced::widget::svg::Style {
-        color: Some(ink4),
-        ..Default::default()
-    });
+    let glyph = svg_glyph::svg_ink(
+        crate::icons::icon_close(signex_types::theme::ThemeId::GraphiteDark),
+        TS.label,
+        ink4,
+    );
     let press = button(glyph)
         .padding(SP.xs)
         .on_press(classes_msg(ClassesViewMsg::RemoveRequested(look.index)))
-        .style(move |_: &Theme, status: button::Status| button::Style {
-            background: matches!(status, button::Status::Hovered | button::Status::Pressed)
-                .then_some(Background::Color(hover)),
-            border: Border {
-                radius: Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            ..button::Style::default()
-        });
+        .style(prefs_faces::wash_button(hover, Radii::GRAPHITE.small));
     let tip = container(
         text(t!(i18n, ids::PREFERENCES_CLASSES_REMOVE))
             .size(TS.caption)
@@ -352,10 +323,7 @@ fn issue_line<'a>(
             right: SP.m,
         })
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            border: bottom_line(line),
-            ..container::Style::default()
-        })
+        .style(prefs_faces::rule_under(None, line))
         .boxed()
 }
 
@@ -364,64 +332,8 @@ fn empty_state<'a>(message: signex_i18n::Localized, tokens: &ThemeTokens) -> Ele
     container(text(message).size(TS.body).color(resolve(tokens).ink3))
         .center_x(Length::Fill)
         .center_y(row_h() * 4.0)
-        .padding([0.0, SP.xl])
+        .padding(inset::horizontal(SP.xl))
         .boxed()
-}
-
-/// A hairline under a row.
-fn bottom_line(color: Color) -> Border {
-    Border {
-        color,
-        bottom: iced::border::Side::default().width(1.0),
-        ..Border::default()
-    }
-}
-
-/// An inline cell editor: plain text at rest, a field when focused, an
-/// error border while `invalid`. At rest on the drop target's `selected`
-/// fill (`on_selected`) its text takes the `selected` inks.
-fn cell_input_style(
-    tokens: &ThemeTokens,
-    invalid: bool,
-    on_selected: bool,
-) -> impl Fn(&Theme, text_input::Status) -> text_input::Style + 'static {
-    let r = resolve(tokens);
-    let (field, accent, error, ink, hint) = (
-        r.field,
-        ti(tokens.accent),
-        ti(tokens.error),
-        ti(tokens.text),
-        r.ink4,
-    );
-    let (on_ink, on_hint) = (r.selected_ink, r.selected_ink_muted);
-    move |_: &Theme, status: text_input::Status| {
-        let focused = matches!(status, text_input::Status::Focused { .. });
-        let (background, line, inks) = match (invalid, focused) {
-            (true, _) => (Background::Color(field), error, (ink, hint)),
-            (false, true) => (Background::Color(field), accent, (ink, hint)),
-            (false, false) => (
-                Background::Color(Color::TRANSPARENT),
-                Color::TRANSPARENT,
-                if on_selected {
-                    (on_ink, on_hint)
-                } else {
-                    (ink, hint)
-                },
-            ),
-        };
-        text_input::Style {
-            background,
-            border: Border {
-                width: 1.0,
-                color: line,
-                radius: Radii::GRAPHITE.control.into(),
-                ..Border::default()
-            },
-            placeholder: inks.1,
-            value: inks.0,
-            selection: Color { a: 0.3, ..accent },
-        }
-    }
 }
 
 #[cfg(test)]

@@ -6,7 +6,7 @@
 
 use crate::render_config::{GridStyle, PinSelectionMode};
 use iced::widget::{Space, Widget, column, container, row, scrollable};
-use iced::{Background, Border, Element, Length, Theme};
+use iced::{Element, Length};
 use signex_types::theme::ThemeId;
 use signex_widgets::{button, raw, text};
 
@@ -666,11 +666,7 @@ fn build_content<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
     )
     .width(Length::Fill)
     .height(Length::Fill)
-    .padding(0)
-    .style(move |theme: &Theme| container::Style {
-        background: Some(Background::Color(theme.palette().background.base.color)),
-        ..container::Style::default()
-    })
+    .style(crate::kit::prefs_faces::page_fill)
     .boxed()
 }
 
@@ -687,7 +683,8 @@ fn build_prefs_file_banner<'a>(
     i18n: &signex_i18n::I18n,
     t: &signex_types::theme::ThemeTokens,
 ) -> Option<Element<'a, PrefMsg>> {
-    use crate::styles::{PillTone, Radii, chrome_px, pill_colors, ti, tokens};
+    use crate::kit::{inset, prefs_faces, surface};
+    use crate::styles::{PillTone, chrome_px, pill_colors, ti, tokens};
     use setting_row::{StatusGlyph, semibold, small_button_style, status_glyph};
     use signex_i18n::{ids, t};
     if load_error.is_none() && status.is_empty() {
@@ -759,7 +756,7 @@ fn build_prefs_file_banner<'a>(
                     .height(Length::Fill)
                     .align_y(iced::alignment::Vertical::Center),
             )
-            .padding([0.0, SP.m])
+            .padding(inset::horizontal(SP.m))
             .height(Length::Fixed(chrome_px(22.0 * 11.0 / 12.0)))
             .on_press(msg)
             .style(small_button_style(t))
@@ -798,16 +795,9 @@ fn build_prefs_file_banner<'a>(
         .spacing(SP.m)
         .align_y(iced::Alignment::Start),
     )
-    .padding([SP.m, chrome_px(10.0 * 11.0 / 12.0)])
+    .padding(prefs_faces::banner_pad())
     .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            radius: Radii::GRAPHITE.button.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    });
+    .style(surface::soft(fill));
     Some(
         container(strip)
             .padding(iced::Padding {

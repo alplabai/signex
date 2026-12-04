@@ -5,14 +5,13 @@
 
 use super::key_catcher::catch_keys;
 use super::{HelpTopic, PagesViewMsg, PreviewKind};
+use crate::kit::{prefs_faces, surface, svg_glyph};
 use crate::preferences::PrefMsg;
 use crate::styles::{self, Radii, ti, tokens};
 use iced::alignment::Horizontal;
 use iced::keyboard::{Key, key::Named};
 use iced::widget::{Space, column, container, row, slider, svg};
-use iced::{
-    Alignment, Background, Border, Color, Element, Font, Length, Padding, Theme, Widget as _,
-};
+use iced::{Alignment, Color, Element, Font, Length, Padding, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{
@@ -152,24 +151,14 @@ pub(in crate::preferences) fn slider_style(
 ) -> impl Fn(&Theme, slider::Status) -> slider::Style + 'static {
     let r = tokens::resolve(t);
     let (accent, rail, knob) = (ti(t.accent), r.line_strong, r.raised);
-    move |_, _| slider::Style {
-        rail: slider::Rail {
-            backgrounds: (Background::Color(accent), Background::Color(rail)),
-            width: SLIDER_RAIL,
-            border: Border {
-                radius: (SLIDER_RAIL / 2.0).into(),
-                ..Border::default()
-            },
-        },
-        handle: slider::Handle {
-            shape: slider::HandleShape::Circle {
-                radius: SLIDER_KNOB_RADIUS,
-            },
-            background: Background::Color(knob),
-            border_width: SLIDER_KNOB_RING,
-            border_color: accent,
-        },
-    }
+    prefs_faces::rail_slider(
+        accent,
+        rail,
+        knob,
+        SLIDER_RAIL,
+        SLIDER_KNOB_RADIUS,
+        SLIDER_KNOB_RING,
+    )
 }
 
 /// A stroke glyph at `side` px in `ink`.
@@ -178,14 +167,7 @@ pub(in crate::preferences) fn glyph<'a>(
     side: f32,
     ink: Color,
 ) -> Element<'a, PrefMsg> {
-    svg(svg::Handle::from_memory(bytes))
-        .width(Length::Fixed(side))
-        .height(Length::Fixed(side))
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        })
-        .boxed()
+    svg_glyph::svg_ink(svg::Handle::from_memory(bytes), side, ink).boxed()
 }
 
 /// A 24 px glyph button with a tooltip. `radius` is the corner of its
@@ -204,20 +186,11 @@ pub(in crate::preferences) fn glyph_button<'a>(
             .center_x(Length::Fill)
             .center_y(Length::Fill),
     )
-    .padding(0)
+    .padding(Padding::ZERO)
     .width(Length::Fixed(ICON_BUTTON))
     .height(Length::Fixed(ICON_BUTTON))
     .on_press(on_press)
-    .style(move |_: &Theme, status: button::Status| button::Style {
-        background: matches!(status, button::Status::Hovered | button::Status::Pressed)
-            .then_some(Background::Color(hover)),
-        text_color: ink,
-        border: Border {
-            radius: radius.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    });
+    .style(prefs_faces::wash_button_inked(hover, ink, radius));
     let tip = container(text(tip).size(TS.caption))
         .padding([SP.xs, SP.m])
         .style(styles::context_menu(t));
@@ -311,16 +284,7 @@ pub(in crate::preferences) fn preview_block<'a>(
         .width(Length::Fill)
         .height(Length::Fixed(preview_height(block.expanded)))
         .clip(true)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(paper)),
-            border: Border {
-                width: 1.0,
-                color: line,
-                radius: Radii::GRAPHITE.card.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(surface::framed(Some(paper), line, Radii::GRAPHITE.card));
     let mut body = column![header, frame].spacing(SP.s).width(Length::Fill);
     if let Some(footer) = block.footer {
         body = body.push(text(footer).size(TS.caption).color(r.ink4).boxed());
@@ -330,10 +294,7 @@ pub(in crate::preferences) fn preview_block<'a>(
         let rule = container(Space::new())
             .width(Length::Fill)
             .height(1)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(soft)),
-                ..container::Style::default()
-            });
+            .style(surface::fill(Some(soft)));
         return column![
             container(body).padding(Padding {
                 top: SP.m,
@@ -350,16 +311,7 @@ pub(in crate::preferences) fn preview_block<'a>(
     let card = container(body)
         .padding([SP.l, SP.xl])
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(panel)),
-            border: Border {
-                width: 1.0,
-                color: edge,
-                radius: Radii::GRAPHITE.dialog.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::framed(Some(panel), edge, Radii::GRAPHITE.dialog))
         .boxed();
     catch_keys(card, move |key, _| {
         matches!(key, Key::Named(Named::Escape)).then(|| toggle_msg.clone())

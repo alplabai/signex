@@ -4,10 +4,11 @@
 //! gesture, an unbound row, an invalid draft) keeps the old chip.
 
 use super::{PrefMsg, TS};
+use crate::kit::{inset, prefs_faces};
 use crate::styles::{ti, tokens::resolve};
 use iced::alignment::Horizontal;
 use iced::widget::{Row, container, row};
-use iced::{Alignment, Background, Border, Element, Font, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Font, Length, Theme, Widget as _};
 use signex_i18n::Localized;
 use signex_types::theme::ThemeTokens;
 use signex_widgets::text;
@@ -42,17 +43,7 @@ fn cap_keys(label: &str) -> Option<Vec<String>> {
 fn cap_style(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
     let r = resolve(tokens);
     let (bg, line, ink) = (r.raised, r.line_strong, ti(tokens.text));
-    move |_| container::Style {
-        background: Some(Background::Color(bg)),
-        text_color: Some(ink),
-        border: Border {
-            width: 1.0,
-            color: line,
-            radius: KEY_RADIUS.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    }
+    prefs_faces::key_cap_face(bg, ink, line, KEY_RADIUS)
 }
 
 fn cap<'a>(key: String, tokens: &ThemeTokens) -> Element<'a, PrefMsg> {
@@ -64,7 +55,7 @@ fn cap<'a>(key: String, tokens: &ThemeTokens) -> Element<'a, PrefMsg> {
             .color(ink)
             .align_x(Horizontal::Center),
     )
-    .padding([0.0, crate::styles::Spacing::DEFAULT.s])
+    .padding(inset::horizontal(crate::styles::Spacing::DEFAULT.s))
     .height(Length::Fixed(KEY_H))
     .center_y(Length::Fixed(KEY_H))
     .width(Length::Shrink)
