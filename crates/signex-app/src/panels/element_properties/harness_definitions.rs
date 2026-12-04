@@ -29,7 +29,7 @@ pub(in crate::panels) fn view_harness_definitions<'a>(
     let i18n: &'a signex_i18n::I18n = &ctx.i18n;
     let facts = &ctx.harness;
     let defs = &facts.definitions;
-    let mut col: Column<Element<'a, PanelMsg>> = Column::new().spacing(0).width(Length::Fill);
+    let mut col: Column<Element<'a, PanelMsg>> = Column::new().width(Length::Fill);
     col = col.push(
         container(
             Column::new()
@@ -86,7 +86,7 @@ pub(in crate::panels) fn view_harness_definitions<'a>(
         };
         col = col.push(
             signex_widgets::button(cell)
-                .padding(0)
+                .padding(iced::Padding::ZERO)
                 .width(Length::Fill)
                 .on_press(msg(HarnessPanelMsg::DefinitionPicked(i)))
                 .boxed(),
@@ -197,9 +197,9 @@ fn kind_cell<'a>(
             container(
                 text(t!(i18n, ids::PANELS_HARNESS_DEFS_NESTED, "entries" => names.as_str()))
                     .size(TS.caption)
-                    .color(ctx.canvas_colors.harness_color().into_iced()),
+                    .color(crate::styles::ti(ctx.canvas_colors.harness_color())),
             )
-            .padding([1.0, SP.s])
+            .padding(crate::kit::inset::tag())
             .style(pill(&ctx.tokens, PillTone::Neutral))
             .boxed()
         }
@@ -257,17 +257,6 @@ fn push_definition<'a>(
         );
     }
     col
-}
-
-/// iced colour of a theme colour.
-trait IntoIced {
-    fn into_iced(self) -> Color;
-}
-
-impl IntoIced for signex_types::theme::Color {
-    fn into_iced(self) -> Color {
-        Color::from_rgba8(self.r, self.g, self.b, f32::from(self.a) / 255.0)
-    }
 }
 
 #[cfg(test)]

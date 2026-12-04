@@ -131,7 +131,7 @@ pub(super) fn check_row<'a>(
         signex_widgets::checkbox(checked)
             .on_toggle(on_toggle)
             .size(TS.body)
-            .spacing(0)
+            .spacing(iced::Pixels::ZERO)
             .style(form_look::checkbox_style)
             .boxed(),
         label_c,
@@ -159,7 +159,7 @@ pub(super) fn value_row<'a>(
                 .width(Length::Fill)
                 .clip(true),
             )
-            .padding([3, 6])
+            .padding(crate::kit::inset::value_box())
             .width(Length::FillPortion(VALUE_PORTION))
             // The sunken look: a value the panel only reports (mockup
             // `fld ro`), not a field.
@@ -168,7 +168,9 @@ pub(super) fn value_row<'a>(
         .spacing(SP.m)
         .align_y(iced::Alignment::Center),
     )
-    .padding(crate::kit::inset::vertical(2.0))
+    .padding(crate::kit::inset::vertical(
+        crate::kit::metrics::PROPERTY_ROW_PAD_Y,
+    ))
     .width(Length::Fill)
     .boxed()
 }
@@ -240,7 +242,9 @@ where
         .spacing(SP.m)
         .align_y(iced::Alignment::Center),
     )
-    .padding(crate::kit::inset::vertical(2.0))
+    .padding(crate::kit::inset::vertical(
+        crate::kit::metrics::PROPERTY_ROW_PAD_Y,
+    ))
     .width(Length::Fill)
     .boxed()
 }

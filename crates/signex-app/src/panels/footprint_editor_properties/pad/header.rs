@@ -3,7 +3,7 @@
 //! pause hint.
 
 use iced::widget::{Row, column, container};
-use iced::{Background, Element, Length, Theme, Widget as _};
+use iced::{Element, Length, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text};
@@ -141,7 +141,7 @@ pub(in crate::panels::footprint_editor_properties) fn view_pad_header<'a>(
         )
         .push(
             container(text(kind).size(TS.caption))
-                .padding([0.0, SP.s])
+                .padding(crate::kit::inset::horizontal(SP.s))
                 .style(crate::styles::pill(tokens, PillTone::Neutral))
                 .boxed(),
         );
@@ -154,7 +154,7 @@ pub(in crate::panels::footprint_editor_properties) fn view_pad_header<'a>(
     {
         first = first.push(
             container(text(t!(i18n, ids::EDITORS_FP_PAD_PILL_CUSTOM)).size(TS.caption))
-                .padding([0.0, SP.s])
+                .padding(crate::kit::inset::horizontal(SP.s))
                 .style(crate::styles::pill(tokens, PillTone::Info))
                 .boxed(),
         );
@@ -183,7 +183,7 @@ pub(in crate::panels::footprint_editor_properties) fn view_pad_header<'a>(
 /// (a no-op for a pad without one).
 fn edit_in_sketch<'a>(pad_idx: usize, tokens: &ThemeTokens, i18n: &I18n) -> Element<'a, PanelMsg> {
     button(text(t!(i18n, ids::EDITORS_FP_PAD_EDIT_IN_SKETCH)).size(TS.caption))
-        .padding([0.0, SP.xs])
+        .padding(crate::kit::inset::horizontal(SP.xs))
         .on_press(PanelMsg::FpEditorEditPadInSketch { pad_idx })
         .style(edit_in_sketch_style(tokens))
         .boxed()
@@ -194,16 +194,7 @@ fn edit_in_sketch<'a>(pad_idx: usize, tokens: &ThemeTokens, i18n: &I18n) -> Elem
 fn edit_in_sketch_style(
     tokens: &ThemeTokens,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + use<> {
-    let r = resolve(tokens);
-    // A text action's hover keeps the copper wash (#3245 ruling 4).
-    // ast-grep-ignore: no-copper-wash
-    let (ink, hover) = (r.accent_text, r.accent_soft);
-    move |_: &Theme, status: button::Status| button::Style {
-        background: matches!(status, button::Status::Hovered | button::Status::Pressed)
-            .then_some(Background::Color(hover)),
-        text_color: ink,
-        ..button::Style::default()
-    }
+    crate::kit::button::wash_link(tokens)
 }
 
 #[cfg(test)]

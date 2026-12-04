@@ -17,7 +17,7 @@ use signex_widgets::Label;
 pub(super) fn edit_row<'a>(ctx: &'a PanelContext, item: SelectedItem) -> Element<'a, PanelMsg> {
     let i18n = &ctx.i18n;
     let edit = signex_widgets::button(signex_widgets::text(t!(i18n, ids::PROPERTIES_NOTE_EDIT)))
-        .padding([2.0, 8.0])
+        .padding(crate::kit::inset::action())
         .style(crate::styles::ghost_button(&ctx.tokens))
         .on_press_maybe(ctx.placed.locked.is_none().then_some(PanelMsg::PlacedEdit(
             PlacedEditMsg::RichNoteEditRequested { item },
@@ -50,7 +50,7 @@ pub(super) fn release_notice<'a>(
         i18n,
         ids::PROPERTIES_NOTE_RERENDER
     )))
-    .padding([2.0, 8.0])
+    .padding(crate::kit::inset::action())
     .style(crate::styles::ghost_button(&ctx.tokens))
     .on_press_maybe(ctx.placed.locked.is_none().then_some(PanelMsg::PlacedEdit(
         PlacedEditMsg::NoteLayoutPicked {
@@ -59,7 +59,7 @@ pub(super) fn release_notice<'a>(
         },
     )));
     let value = Column::<Element<'a, PanelMsg>>::new()
-        .spacing(2)
+        .spacing(crate::kit::metrics::CAPTION_GAP)
         .push(caption.boxed())
         .push(rerender.boxed())
         .boxed();
@@ -104,7 +104,6 @@ pub(super) fn push_sections<'a>(
                 ),
             ];
             Column::new()
-                .spacing(0)
                 .width(Length::Fill)
                 .push(segmented_row(
                     t!(i18n, ids::PROPERTIES_NOTE_FRAME),
@@ -132,18 +131,15 @@ pub(super) fn push_sections<'a>(
                 ),
                 (NoteSize::FixedBox, t!(i18n, ids::PROPERTIES_NOTE_SIZE_BOX)),
             ];
-            let mut c = Column::new()
-                .spacing(0)
-                .width(Length::Fill)
-                .push(segmented_row(
-                    t!(i18n, ids::PROPERTIES_NOTE_SIZE),
-                    sizes,
-                    Some(layout.size),
-                    move |size| picked(RichNoteLayout { size, ..layout }),
-                    st,
-                    &ctx.tokens,
-                    read_only,
-                ));
+            let mut c = Column::new().width(Length::Fill).push(segmented_row(
+                t!(i18n, ids::PROPERTIES_NOTE_SIZE),
+                sizes,
+                Some(layout.size),
+                move |size| picked(RichNoteLayout { size, ..layout }),
+                st,
+                &ctx.tokens,
+                read_only,
+            ));
             if layout.size.has_width() {
                 c = c.push(length_row(ctx, item, NoteLength::Width, layout));
             }

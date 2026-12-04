@@ -5,7 +5,7 @@
 
 use iced::Widget as _;
 use iced::widget::{Column, Space, column, container, mouse_area, row};
-use iced::{Alignment, Background, Border, Element, Length, Point, Rectangle, Size, Theme};
+use iced::{Alignment, Element, Length, Point, Rectangle, Size};
 use signex_i18n::{UserText, ids, t};
 use signex_types::schematic::ChannelRepeat;
 use signex_widgets::enable_section::EnableSection;
@@ -363,15 +363,11 @@ pub(super) fn entries<'a>(
                     .size(TS.caption)
                     .color(on_accent),
             )
-            .padding([0.0, SP.s])
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(accent)),
-                border: Border {
-                    radius: Radii::GRAPHITE.pill.into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            })
+            .padding(crate::kit::inset::horizontal(SP.s))
+            .style(crate::kit::surface::rounded_fill(
+                Some(accent),
+                Radii::GRAPHITE.pill,
+            ))
             .boxed()
         } else {
             text(t!(i18n, ids::PROPERTIES_SHEET_SYMBOL_SHARED))

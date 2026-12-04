@@ -181,7 +181,7 @@ pub(super) fn push_sections<'a>(
             title,
             &ctx.collapsed_sections,
             move || {
-                let mut rows = Column::new().spacing(0).width(Length::Fill);
+                let mut rows = Column::new().width(Length::Fill);
                 if panel.nets.is_empty() {
                     rows = rows.push(caption_row(t!(i18n, ids::PANELS_BLANKET_NO_NETS), ctx));
                 }
@@ -279,10 +279,7 @@ fn net_row<'a>(
     .padding([SP.xs, SP.m]);
     let framed = container(row)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: lit.then_some(Background::Color(tint)),
-            ..container::Style::default()
-        });
+        .style(crate::kit::surface::fill(lit.then_some(tint)));
     iced::widget::mouse_area(framed)
         .on_enter(msg(DirectivePanelMsg::NetRowHovered(Some(
             net.name.clone(),
@@ -294,15 +291,8 @@ fn net_row<'a>(
 /// A small tag on a soft status tint.
 fn pill<'a>(label: signex_widgets::Label<'a>, tint: Color, ink: Color) -> Element<'a, PanelMsg> {
     container(text(label).size(TS.caption).color(ink))
-        .padding([0.0, SP.s])
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(tint)),
-            border: Border {
-                radius: SP.s.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .padding(crate::kit::inset::horizontal(SP.s))
+        .style(crate::kit::surface::rounded_fill(Some(tint), SP.s))
         .boxed()
 }
 

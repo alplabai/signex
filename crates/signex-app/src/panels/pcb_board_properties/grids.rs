@@ -12,8 +12,8 @@
 //! Every field here applies on Enter and when it is left (#3477).
 
 use iced::widget::text::Wrapping;
-use iced::widget::{Column, container, mouse_area, svg};
-use iced::{Element, Length, Theme, Widget as _};
+use iced::widget::{Column, container, mouse_area};
+use iced::{Element, Length, Widget as _};
 use iced_aw::Wrap;
 use signex_i18n::{Localized, ids, t};
 use signex_types::measure::length_field_text;
@@ -31,13 +31,6 @@ use crate::styles::{PillTone, TypeScale, ti};
 const TS: TypeScale = TypeScale::DEFAULT;
 /// Height of the Add Grid link row at the 12 px body (mockup `.addrow`: 26).
 const ADD_ROW_EM: f32 = 26.0 / 12.0;
-
-/// The board's own grid has one colour (mockup row 93, #5C6370).
-const GLOBAL_SWATCH: iced::Color = iced::Color::from_rgb(
-    0x5C as f32 / 255.0,
-    0x63 as f32 / 255.0,
-    0x70 as f32 / 255.0,
-);
 
 const GLYPH_LOCK: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect x="3.5" y="7" width="9" height="6.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>"#;
 
@@ -107,13 +100,13 @@ fn add_row<'a>(
             .color(ink)
             .wrapping(Wrapping::None),
     )
-    .padding([0.0, SP.s])
+    .padding(crate::kit::inset::horizontal(SP.s))
     .height(TS.body * ADD_ROW_EM)
     .width(Length::Fill)
     .on_press_maybe(press)
     .style(crate::styles::link_button(form.tokens()));
     container(row)
-        .padding([0.0, SP.l])
+        .padding(crate::kit::inset::horizontal(SP.l))
         .width(Length::Fill)
         .boxed()
 }
@@ -191,19 +184,14 @@ fn global_card<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Shown<'a> {
         .and_then(msg);
     let header = cards::line(vec![
         cards::no_swatch(),
-        fields::fixed_swatch(form, GLOBAL_SWATCH),
+        fields::fixed_swatch(form, crate::kit::panel_faces::GLOBAL_SWATCH),
         name(form, label.clone()),
         step(form, step_field(form, board)),
         cards::more(form, menu_msg),
     ]);
     let faint = form.faint();
-    let lock = svg(crate::icons::static_glyph(GLYPH_LOCK))
-        .width(TS.caption)
-        .height(TS.caption)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(faint),
-            ..Default::default()
-        });
+    let lock =
+        crate::kit::svg_glyph::svg_ink(crate::icons::static_glyph(GLYPH_LOCK), TS.caption, faint);
     let mut second = vec![lock.boxed()];
     second.extend(origin_line(form, origin_text(form, 0.0, 0.0)));
     second.push(iced::widget::Space::new().width(Length::Fill).boxed());

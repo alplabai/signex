@@ -25,11 +25,13 @@ pub(super) fn push_harness_wire_sections<'a>(
             property_label(label, muted),
             text(UserText::new(value)).size(TS.body),
         ]
-        .padding(crate::kit::inset::vertical(4.0))
+        .padding(crate::kit::inset::vertical(
+            crate::kit::metrics::FACT_ROW_PAD_Y,
+        ))
         .spacing(SP.s)
         .boxed()
     };
-    let mut rows = Column::new().spacing(0).width(Length::Fill).push(line(
+    let mut rows = Column::new().width(Length::Fill).push(line(
         t!(i18n, ids::PANELS_HARNESS_TYPE),
         facts.wire_type.clone().unwrap_or_default(),
     ));

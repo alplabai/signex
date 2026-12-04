@@ -5,7 +5,7 @@
 //! pad features in a closed section.
 
 use iced::widget::{Row, container};
-use iced::{Element, Length, Theme, Widget as _};
+use iced::{Element, Length, Widget as _};
 use signex_i18n::{I18n, MessageId, UserText, ids, t};
 use signex_sketch::attr::{ElectricalType, PadFeature, PadKind, PadSide};
 use signex_sketch::id::SketchEntityId;
@@ -211,9 +211,9 @@ fn header_caption<'a>(
             .size(TS.caption)
             .color(accent),
     )
-    .padding([0.0, SP.xs])
+    .padding(crate::kit::inset::horizontal(SP.xs))
     .on_press(PanelMsg::FpEditorEditSketchPadInPads { id: pad.id })
-    .style(|_: &Theme, _| button::Style::default());
+    .style(crate::kit::button::bare);
     Row::<Element<'a, PanelMsg>>::new()
         .spacing(SP.xs)
         .align_y(iced::Alignment::Center)

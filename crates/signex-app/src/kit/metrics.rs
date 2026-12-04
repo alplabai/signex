@@ -246,6 +246,21 @@ pub const TABLE_FRAME_MARGIN_TOP: f32 = 2.0;
 pub const TABLE_FRAME_MARGIN_BOTTOM: f32 = 8.0;
 pub const TABLE_FRAME_MARGIN_LEFT: f32 = 12.0;
 
+/// Vertical padding of a label-and-fact row (a harness wire's Type line).
+pub const FACT_ROW_PAD_Y: f32 = 4.0;
+/// Vertical padding of a caption row under a section's rows.
+pub const NOTE_ROW_PAD_Y: f32 = 6.0;
+/// Half the extra-small step: the gap of a title over its caption or of a
+/// tight list, and the padding of a tight control row or list line.
+pub const STEP_XS_HALF: f32 = crate::styles::Spacing::DEFAULT.xs / 2.0;
+/// Gap between a caption and the action under it.
+pub const CAPTION_GAP: f32 = 2.0;
+/// Padding of a small action button in a Properties row.
+pub const ACTION_PAD_X: f32 = 8.0;
+pub const ACTION_PAD_Y: f32 = 2.0;
+/// Above and below a pad table's data row.
+pub const PAD_ROW_PAD_Y: f32 = 3.0;
+
 /// A switch row (mockup row 223's `.tg`): its height, and how far a
 /// sub-row is indented under its parent.
 pub const TOGGLE_ROW_HEIGHT: f32 = 28.0;

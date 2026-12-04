@@ -8,7 +8,7 @@ mod illustration;
 use std::collections::BTreeMap;
 
 use iced::widget::{Column, Row, Space, column, container, pick_list, row};
-use iced::{Alignment, Background, Border, Color, Element, Font, Length, Widget as _};
+use iced::{Alignment, Color, Element, Font, Length, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_types::pcb::{Room, RoomLayer, RoomShape};
 use signex_types::schematic::InstancePath;
@@ -140,7 +140,7 @@ pub fn view<'a>(ctx: &'a PanelContext, facts: &'a RoomFacts) -> Element<'a, Pane
         ),
     ]
     .spacing(SP.s)
-    .padding([0.0, SP.m]);
+    .padding(crate::kit::inset::horizontal(SP.m));
     column![header(facts, i18n, tokens), illustration, body]
         .spacing(SP.xs)
         .width(Length::Fill)
@@ -154,30 +154,22 @@ fn header<'a>(facts: &'a RoomFacts, i18n: &I18n, tokens: &ThemeTokens) -> Elemen
     let swatch = container(Space::new())
         .width(Length::Fixed(TS.body))
         .height(Length::Fixed(TS.body))
-        .style(move |_| container::Style {
-            background: Some(Background::Color(Color { a: 0.18, ..colour })),
-            border: Border {
-                color: colour,
-                width: 1.5,
-                radius: (TS.body / 4.0).into(),
-                ..Border::default()
-            },
-            ..Default::default()
-        });
+        .style(crate::kit::panel_faces::swatch(
+            Color { a: 0.18, ..colour },
+            colour,
+            1.5,
+            TS.body / 4.0,
+        ));
     let pill = container(
         text(UserText::new(facts.room.name.clone()))
             .size(TS.caption)
             .color(r.chip_neutral_ink),
     )
-    .padding([0.0, SP.s])
-    .style(move |_| container::Style {
-        background: Some(Background::Color(r.chip_neutral)),
-        border: Border {
-            radius: Radii::GRAPHITE.pill.into(),
-            ..Default::default()
-        },
-        ..Default::default()
-    });
+    .padding(crate::kit::inset::horizontal(SP.s))
+    .style(crate::kit::surface::rounded_fill(
+        Some(r.chip_neutral),
+        Radii::GRAPHITE.pill,
+    ));
     let room = facts.room.uuid;
     let (glyph, tip) = if facts.room.locked {
         (LOCKED, ids::ROOMS_PROPS_UNLOCK)
@@ -338,14 +330,10 @@ fn room_section<'a>(
         container(Space::new())
             .width(Length::Fixed(TS.body * 1.5))
             .height(Length::Fixed(TS.body * 1.5))
-            .style(move |_| container::Style {
-                background: Some(Background::Color(colour)),
-                border: Border {
-                    radius: (TS.body / 3.0).into(),
-                    ..Default::default()
-                },
-                ..Default::default()
-            }),
+            .style(crate::kit::surface::rounded_fill(
+                Some(colour),
+                TS.body / 3.0,
+            )),
         text(UserText::new(facts.room.colour.clone()))
             .size(TS.caption)
             .font(mono())
@@ -424,15 +412,11 @@ fn chip<'a>(part: &RoomPart, i18n: &I18n, tokens: &ThemeTokens) -> Element<'a, P
         Label::from(UserText::new(part.designator.clone()))
     };
     container(text(label).size(TS.caption).font(mono()).color(ink))
-        .padding([0.0, SP.s])
-        .style(move |_| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                radius: Radii::GRAPHITE.pill.into(),
-                ..Default::default()
-            },
-            ..Default::default()
-        })
+        .padding(crate::kit::inset::horizontal(SP.s))
+        .style(crate::kit::surface::rounded_fill(
+            Some(fill),
+            Radii::GRAPHITE.pill,
+        ))
         .boxed()
 }
 
@@ -544,21 +528,16 @@ fn banner<'a>(
             .size(TS.caption)
             .color(warn),
     )
-    .padding(0)
+    .padding(iced::Padding::ZERO)
     .style(form_look::ghost_button)
     .on_press(msg(RoomMsg::PullRequested { room }));
     container(column![text(line).size(TS.caption).color(ti(tokens.text)), link].spacing(SP.xs))
         .padding([SP.s, SP.m])
         .width(Length::Fill)
-        .style(move |_| container::Style {
-            background: Some(Background::Color(r.warn_soft)),
-            border: Border {
-                color: warn,
-                width: 1.0,
-                radius: Radii::GRAPHITE.card.into(),
-                ..Border::default()
-            },
-            ..Default::default()
-        })
+        .style(crate::kit::surface::framed(
+            Some(r.warn_soft),
+            warn,
+            Radii::GRAPHITE.card,
+        ))
         .boxed()
 }

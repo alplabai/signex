@@ -303,10 +303,11 @@ fn scope_switch_row<'a>(switch: Option<PadScope>, i18n: &I18n) -> Element<'a, Pa
             .on_press(PanelMsg::FpEditorSetPadScopeSwitch(
                 (!is_lit).then_some(scope),
             ))
-            .style(move |theme: &iced::Theme, status: button::Status| {
-                let hovered = matches!(status, button::Status::Hovered);
-                form_look::segment_cell(theme, is_lit, hovered && !is_lit)
-            })
+            .style(crate::kit::form::segment_cell(
+                is_lit,
+                true,
+                form_look::segment_cell,
+            ))
             .boxed()
     };
     container(
@@ -334,7 +335,7 @@ fn reset_button<'a>(
     ink: Color,
 ) -> Element<'a, PanelMsg> {
     button(text(label).size(TS.caption).color(ink))
-        .padding([SP.xs / 2.0, SP.s])
+        .padding(crate::kit::inset::tight_line(SP.s))
         .on_press(PanelMsg::FpEditorResetPadOverride(attr))
         .style(form_look::ghost_button)
         .boxed()
@@ -392,7 +393,7 @@ fn cells<'a>(content: [Label<'a>; 4], inks: [Color; 4]) -> Element<'a, PanelMsg>
         );
     }
     container(row)
-        .padding([SP.xs / 2.0, SP.m])
+        .padding(crate::kit::inset::tight_line(SP.m))
         .width(Length::Fill)
         .boxed()
 }

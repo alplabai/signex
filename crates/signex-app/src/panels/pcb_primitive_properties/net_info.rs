@@ -5,7 +5,7 @@
 //! class.
 
 use iced::widget::{container, row};
-use iced::{Color, Element, Length, Theme, Widget as _};
+use iced::{Color, Element, Length, Widget as _};
 use signex_i18n::{Localized, MessageId, UserText, ids, t};
 use signex_widgets::{button, text};
 
@@ -174,7 +174,7 @@ fn rows<'a>(
 /// row 95).
 fn unlinked<'a>(look: Look<'a>, label: Localized) -> Element<'a, PanelMsg> {
     container(text(label).size(TS.body).color(look.muted))
-        .padding([SP.xs, 0.0])
+        .padding(crate::kit::inset::vertical(SP.xs))
         .width(Length::Fill)
         .boxed()
 }
@@ -204,8 +204,8 @@ fn show_more<'a>(
             .size(TS.caption)
             .color(ti(look.tokens().accent)),
     )
-    .padding(0)
-    .style(|_: &Theme, _| iced::widget::button::Style::default())
+    .padding(iced::Padding::ZERO)
+    .style(crate::kit::button::bare)
     .on_press(PanelMsg::PcbPrimitive(PcbPrimitiveMsg::ShowMoreToggled));
     let mut line = row![press].spacing(SP.xs).align_y(iced::Alignment::Center);
     if info.net.is_some_and(|n| n != 0) {

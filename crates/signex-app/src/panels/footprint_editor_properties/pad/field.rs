@@ -3,7 +3,7 @@
 //! red outline and a one-line reason (mockup row 125, Caner, 2026-11-19).
 
 use iced::widget::{Column, container, row};
-use iced::{Color, Element, Length, Theme, Widget as _};
+use iced::{Color, Element, Length, Widget as _};
 use signex_i18n::{I18n, MessageId, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{Label, SegmentedStyle, text, text_input};
@@ -171,13 +171,10 @@ pub(in crate::panels::footprint_editor_properties) fn number_input<'a>(
         .size(TS.caption)
         .width(Length::Fill)
         .padding(SP.xs)
-        .style(move |theme: &Theme, status| {
-            let mut style = crate::panels::form_look::text_input_style(theme, status);
-            if let Some(error) = error {
-                style.border.color = error;
-            }
-            style
-        })
+        .style(crate::kit::form::outlined_input(
+            error,
+            crate::panels::form_look::text_input_style,
+        ))
         .on_input(on_input)
         .boxed()
 }
@@ -193,7 +190,7 @@ pub(super) fn refusal_line<'a>(
             .size(TS.caption)
             .color(ti(tokens.error)),
     )
-    .padding([0.0, SP.m])
+    .padding(crate::kit::inset::horizontal(SP.m))
     .width(Length::Fill)
     .boxed()
 }
