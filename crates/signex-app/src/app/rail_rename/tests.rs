@@ -15,6 +15,8 @@ use crate::app::{EditMsg, Message, Signex};
 use crate::dock::DockMessage;
 use crate::panels::{PanelMsg, PlacedEditMsg};
 
+mod refusals;
+
 const PORT: Uuid = Uuid::from_u128(0x71);
 const CLOSED_PORT: Uuid = Uuid::from_u128(0x72);
 const OTHER_RAIL: Uuid = Uuid::from_u128(0x73);

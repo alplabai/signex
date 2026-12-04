@@ -543,3 +543,76 @@ fn a_closed_board_is_refused_with_the_reason() {
     let why = refusal(run(&mut rig, "check_board_against_schematic", &[&named]));
     assert!(why.contains("is not open"), "{why}");
 }
+
+/// The rig's compare request with a library the read cannot open, at a
+/// path over 100 bytes (#3491); and that library's path.
+fn request_with_a_missing_library(rig: &Rig) -> (super::read::CompareRequest, PathBuf) {
+    let project = rig.app.document_state.projects[0].id;
+    let mut request = (rig.app)
+        .compare_request(project, &rig.board)
+        .expect("a request");
+    let root = crate::diagnostics::long_test_dir().join("Missing3491.snxlib");
+    request
+        .design
+        .libraries
+        .push(crate::app::design_read::LibraryRows {
+            id: Uuid::from_u128(0x3491),
+            root: root.clone(),
+            rows: Vec::new(),
+        });
+    (request, root)
+}
+
+/// #3491: Compare Board with Schematic says why a library did not open,
+/// after its long path.
+#[test]
+fn compare_says_why_a_library_did_not_open_after_a_long_path() {
+    let mut rig = rig();
+    let project = rig.app.document_state.projects[0].id;
+    let (request, root) = request_with_a_missing_library(&rig);
+    let read = super::read::compute(request).expect("the read");
+    let mut state = super::CompareBoardState::new(project, "Proj".into(), rig.board.clone());
+    state.job = 1;
+    state.phase = crate::app::update_pcb::Phase::Computing;
+    rig.app.ui_state.compare_board = Some(Box::new(state));
+
+    let _task = rig.app.update(Message::from(CompareBoardMsg::Read {
+        job: 1,
+        result: Ok(std::sync::Arc::new(read)),
+    }));
+
+    assert!(crate::diagnostics::said_whole(
+        &root,
+        "); its parts have no footprint."
+    ));
+}
+
+/// #3491: Update PCB says why a library did not open, after its long path.
+#[test]
+fn update_pcb_says_why_a_library_did_not_open_after_a_long_path() {
+    let mut rig = rig();
+    let project = rig.app.document_state.projects[0].id;
+    let (request, root) = request_with_a_missing_library(&rig);
+    let computed = crate::app::update_pcb::design::compute(request.design).expect("computed");
+    let mut state = crate::app::update_pcb::UpdatePcbState::new(
+        project,
+        "Proj".into(),
+        Some(rig.board.clone()),
+        false,
+    );
+    state.job = 1;
+    state.phase = crate::app::update_pcb::Phase::Computing;
+    rig.app.ui_state.update_pcb = Some(Box::new(state));
+
+    let _task = rig.app.update(Message::from(
+        crate::app::update_pcb::UpdatePcbMsg::Computed {
+            job: 1,
+            result: Ok(computed),
+        },
+    ));
+
+    assert!(crate::diagnostics::said_whole(
+        &root,
+        "); its parts have no footprint."
+    ));
+}

@@ -158,9 +158,52 @@ fn interactive_routing_is_a_live_tool_and_space_bends_its_route() {
         app.is_routing_board_track(),
         "Space and Shift+Space bend it"
     );
-    let rule = app.interaction_state.corner_rule;
+    // The board's rule: 45° until the user picks one (#3495).
+    let rule = app.interaction_state.board_corner_rule();
     run(&mut app, "rotate_counterclockwise");
-    assert_eq!(app.interaction_state.corner_rule, rule.flipped());
+    assert_eq!(app.interaction_state.board_corner_rule(), rule.flipped());
+}
+
+/// The corner the route on the pointer was routed for, if any.
+fn routed_corner(app: &Signex) -> Option<signex_types::corner::CornerRule> {
+    (app.interaction_state.pcb_tool.as_ref())
+        .and_then(|session| session.router.as_ref())
+        .and_then(|router| router.preview.as_ref())
+        .map(|preview| preview.key.corner)
+}
+
+/// #3495 (Caner 2026-12-03): a fresh board with no corner picked routes a
+/// diagonal target with a straight leg, then a 45° one; a 90° corner the
+/// user picked is kept.
+#[test]
+fn interactive_routing_bends_45_degrees_until_the_user_picks_a_corner() {
+    use signex_types::corner::{CornerMode, CornerRule};
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _path) = app_with(dir.path(), Vec::new(), Vec::new());
+    run(&mut app, "place_board_route");
+    click(&mut app, 0.0, 0.0);
+    hover(&mut app, 4.0, 3.0);
+    assert_eq!(routed_corner(&app), Some(CornerRule::BOARD_ROUTING_DEFAULT));
+    // That rule's legs to (4, 3): straight along the longer axis, then 45°.
+    use signex_types::schematic::Point as At;
+    let legs = CornerRule::BOARD_ROUTING_DEFAULT.legs(At::new(0.0, 0.0), At::new(4.0, 3.0));
+    assert_eq!(
+        legs,
+        [
+            (At::new(0.0, 0.0), At::new(1.0, 0.0)),
+            (At::new(1.0, 0.0), At::new(4.0, 3.0)),
+        ]
+    );
+
+    let picked = crate::active_bar::ActiveBarMsg::CornerModePicked(CornerMode::Ortho90);
+    let _ = app.update(crate::app::Message::ActiveBar(picked));
+    hover(&mut app, 4.0, 2.0);
+    let routed = routed_corner(&app).map(|corner| corner.mode);
+    assert_eq!(
+        routed,
+        Some(CornerMode::Ortho90),
+        "the picked corner is kept"
+    );
 }
 
 /// The route drawn with the tool, if any.

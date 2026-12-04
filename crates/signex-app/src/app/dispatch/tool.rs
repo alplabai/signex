@@ -236,13 +236,13 @@ impl Signex {
                 ])
             }
             ToolMessage::CycleDrawMode => {
-                let rule = self.interaction_state.corner_rule.with_next_mode();
-                self.set_corner_rule(rule);
+                let rule = self.corner_rule_in_use().with_next_mode();
+                self.set_corner_rule_in_use(rule);
                 self.finish_update()
             }
             ToolMessage::CornerFlipRequested => {
-                let rule = self.interaction_state.corner_rule.flipped();
-                self.set_corner_rule(rule);
+                let rule = self.corner_rule_in_use().flipped();
+                self.set_corner_rule_in_use(rule);
                 self.finish_update()
             }
             // The canvas redoes a drag's ghost when it sees the new mode.

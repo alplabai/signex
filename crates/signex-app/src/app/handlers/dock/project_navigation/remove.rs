@@ -496,7 +496,7 @@ impl Signex {
                 signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_DELETE_STILL_OPENING)
                     .arg("path", opening.display().to_string())
                     .arg("name", dialog.display_name.as_str());
-            crate::diagnostics::log_warning(detail.render_en_us());
+            crate::diagnostics::log_worded_warning(detail.render_en_us());
             self.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(detail));
             return iced::Task::none();
         }
@@ -514,7 +514,7 @@ impl Signex {
                 signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_DELETE_STILL_RESTORING)
                     .arg("path", restoring.display().to_string())
                     .arg("name", dialog.display_name.as_str());
-            crate::diagnostics::log_warning(detail.render_en_us());
+            crate::diagnostics::log_worded_warning(detail.render_en_us());
             self.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(detail));
             return iced::Task::none();
         }

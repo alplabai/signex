@@ -266,6 +266,23 @@ fn a_file_that_is_not_a_template_changes_nothing_and_is_said() {
     assert_eq!(crate::diagnostics::logged_count(needle), logged + 1);
 }
 
+/// #3489: the reason a template was not loaded follows its full path and is
+/// kept in Messages.
+#[test]
+fn a_template_not_loaded_says_why_after_a_long_path() {
+    let mut app = app_with_dialog(Some("5V"));
+    let path = crate::diagnostics::long_test_dir().join("unread.snxbomt");
+    send(
+        &mut app,
+        BomColumnSetMsg::TemplateRead(Some((path.clone(), Err("permission denied zq3489".into())))),
+    );
+    assert_eq!(preview(&app).column_set.template_name, None);
+    assert!(crate::diagnostics::said_whole(
+        &path,
+        "not loaded: permission denied zq3489"
+    ));
+}
+
 #[test]
 fn load_with_unsaved_changes_asks_first() {
     let mut app = app_with_dialog(Some("5V"));

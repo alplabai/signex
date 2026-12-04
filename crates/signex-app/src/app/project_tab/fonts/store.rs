@@ -159,7 +159,8 @@ fn remove_copy_now(project_dir: &Path, path: &str, i18n: &I18n) {
                 "path" => target.display().to_string(),
                 "why" => error.to_string()
             );
-            crate::diagnostics::log_warning(line.into_string());
+            // Whole: the reason follows the full path (#3491).
+            crate::diagnostics::log_worded_warning(line.into_string());
         }
     }
 }
@@ -169,3 +170,7 @@ fn too_large(file_name: &str) -> Translatable {
         .arg("file", file_name.to_string())
         .arg("mib", MAX_PROJECT_FONT_BYTES / (1024 * 1024))
 }
+
+#[cfg(test)]
+#[path = "store_tests.rs"]
+mod tests;

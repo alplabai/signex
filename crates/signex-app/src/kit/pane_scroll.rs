@@ -48,6 +48,28 @@ pub fn pane_scroll_styled<'a, M: 'a>(
         .height(Length::Fill)
 }
 
+/// `content` in a full-size vertical scroller that keeps [`PANE_SCROLL_ROOM`]
+/// at its right whether or not the bar shows (LP3 #3518), with no side
+/// inset: for a popup whose card keeps its own padding and whose content
+/// must not move when it starts to scroll. The bar floats inside the room.
+pub fn pane_scroll_room<'a, M: 'a>(
+    tokens: &ThemeTokens,
+    content: impl Into<Element<'a, M>>,
+) -> Scrollable<'a, M> {
+    let content: Element<'a, M> = container(content.into())
+        .width(Length::Fill)
+        .padding(Padding {
+            right: PANE_SCROLL_ROOM,
+            ..Padding::ZERO
+        })
+        .boxed();
+    scrollable(content)
+        .direction(Direction::Vertical(thin_scrollbar()))
+        .style(scrollbar_style(tokens))
+        .width(Length::Fill)
+        .height(Length::Fill)
+}
+
 /// `content` in a full-size vertical scroller whose bar takes its own gutter
 /// beside the content while it shows. For a dialog body, a popup or a
 /// flyout, which keep their own padding; a dock panel body uses

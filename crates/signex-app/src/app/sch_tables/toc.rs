@@ -168,14 +168,15 @@ impl Signex {
                     paths: Some(vec![path]),
                 }))
             }
+            // Both kept whole: the outcome follows the full path (#3489).
             Err(why) if why == "exists" => {
-                crate::diagnostics::log_warning(
+                crate::diagnostics::log_worded_warning(
                     t!(i18n, ids::TABLE_TOC_EXISTS, "file" => file).into_string(),
                 );
                 Task::none()
             }
             Err(why) => {
-                crate::diagnostics::log_warning(
+                crate::diagnostics::log_worded_warning(
                     t!(i18n, ids::TABLE_TOC_FAILED, "file" => file, "why" => why).into_string(),
                 );
                 Task::none()

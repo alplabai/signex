@@ -139,6 +139,33 @@ pub fn log_worded_warning(message: impl AsRef<str>) {
     push_worded_warning(module_path!(), message.as_ref(), EntryTarget::default());
 }
 
+/// An Info line the app worded itself from the catalog, kept whole as
+/// [`log_worded_warning`] keeps a warning (#3491). Its code, Source and level
+/// filter are a plain [`log_info`] line's, and like every Info line it is
+/// held while an agent's edit list runs.
+pub fn log_worded_info(message: impl AsRef<str>) {
+    if configured_level() < LevelFilter::Info {
+        return;
+    }
+    let rendered = message.as_ref();
+    #[cfg(test)]
+    SAID_ON_THREAD.with(|said| said.set(said.get() + 1));
+    let code = diagnostic_code_from_target(module_path!());
+    let message = rendered.split_whitespace().collect::<Vec<_>>().join(" ");
+    let at = chrono::Utc::now();
+    let row = EntryTarget::default();
+    if hold_if_held(&code, &message, rendered, at, &row) {
+        return;
+    }
+    push_to_ring(
+        entries(),
+        &NEXT_ENTRY_ID,
+        (DiagnosticLevel::Info, code, message, at),
+        row,
+    );
+    eprintln!("[INFO] {rendered}");
+}
+
 fn push_worded_warning(target: &str, rendered: &str, row: EntryTarget) {
     #[cfg(test)]
     SAID_ON_THREAD.with(|said| said.set(said.get() + 1));
@@ -286,6 +313,26 @@ pub(crate) fn logged_count(needle: &str) -> usize {
         .iter()
         .filter(|e| e.message.contains(needle))
         .count()
+}
+
+/// A folder whose path is over 100 bytes, so a line naming a file in it
+/// carries its point past the 160-byte cut of a log record (#3489). It is
+/// not created.
+#[cfg(test)]
+pub(crate) fn long_test_dir() -> std::path::PathBuf {
+    std::env::temp_dir().join("a-project-folder-with-a-long-name-3489-".repeat(3))
+}
+
+/// Whether a logged line names `path` and still holds `point`, the words
+/// after it; Fluent's isolation marks are taken out. Installs the logger.
+#[cfg(test)]
+pub(crate) fn said_whole(path: &std::path::Path, point: &str) -> bool {
+    let _ = init_logging();
+    let path = path.display().to_string();
+    recent_entries()
+        .iter()
+        .map(|entry| entry.message.replace(['\u{2068}', '\u{2069}'], ""))
+        .any(|text| text.contains(&path) && text.contains(point))
 }
 
 #[cfg(test)]
@@ -849,5 +896,29 @@ mod entry_target_tests {
         let found = logged(&needle);
         assert_eq!(found.len(), 1);
         assert_eq!((found[0].document.clone(), found[0].object), (None, None));
+    }
+
+    /// #3491: a worded Info line is kept whole, whitespace folded, with a
+    /// plain Info line's level and code, and is held like one.
+    #[test]
+    fn a_worded_info_line_is_kept_whole_and_held_like_info() {
+        let needle = format!("worded-info {}", uuid::Uuid::now_v7());
+        let plain = format!("plain {needle}");
+        let long = format!("{needle}  {}\nend of the line", "x".repeat(200));
+        let _ = init_logging();
+        log_info(&plain);
+        hold_info();
+        log_worded_info(&long);
+        let while_held = logged(&format!("{needle} x"));
+        release_held_info(true);
+        assert!(while_held.is_empty(), "held while the list runs");
+        let found = logged(&format!("{needle} x"));
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].level, DiagnosticLevel::Info);
+        assert!(
+            found[0].message.ends_with("x end of the line"),
+            "kept whole"
+        );
+        assert_eq!(found[0].code, logged(&plain)[0].code);
     }
 }

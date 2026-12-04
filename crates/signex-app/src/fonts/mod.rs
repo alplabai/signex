@@ -784,6 +784,7 @@ pub fn write_symbol_pin_selection_pref(mode: PinSelectionMode) {
 }
 
 mod agent_modes;
+mod board_corner;
 mod board_views;
 pub mod bundled;
 pub mod catalog;
@@ -832,6 +833,7 @@ pub use prefs_file::{
 };
 
 pub use agent_modes::*;
+pub use board_corner::*;
 pub use board_views::*;
 pub use components_views::*;
 pub use dock_layout::*;

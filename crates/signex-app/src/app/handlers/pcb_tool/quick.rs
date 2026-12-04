@@ -42,7 +42,7 @@ impl Signex {
             let defaults = &self.interaction_state.pcb_tool_defaults;
             let classes = self.track_tool_net_classes();
             let (style, via) = next_leg_style(board, session, defaults, anchor, at, layer, classes);
-            let corner = self.interaction_state.corner_rule;
+            let corner = self.interaction_state.board_corner_rule();
             let leg = RoutedLeg {
                 tracks: draw::track_run(anchor, at, corner, style, Uuid::now_v7),
                 via: via.map(|via| rule_via(via, &router.rules)),
@@ -76,7 +76,7 @@ impl Signex {
         let defaults = &self.interaction_state.pcb_tool_defaults;
         let classes = self.track_tool_net_classes();
         let (style, via) = next_leg_style(board, session, defaults, anchor, cursor, layer, classes);
-        let corner = self.interaction_state.corner_rule;
+        let corner = self.interaction_state.board_corner_rule();
         preview
             .segments
             .extend(draw::track_run(anchor, cursor, corner, style, Uuid::nil));

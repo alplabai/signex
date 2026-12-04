@@ -128,9 +128,13 @@ they were when Tab was pressed, and goes on placing.
   started over bare board takes the net of the copper its next point lands
   on.
 - Each later click adds the legs from the run's end to the point, bent by
-  the corner rule wires use (#2372): Space flips the bend, Shift+Space steps
-  the corner mode (90°, 45° start, 45° end, any angle). The rule is shared
-  with wires and buses, and kept across runs.
+  the board's corner rule, drawn as the wire corner rule is (#2372): Space
+  flips the bend, Shift+Space steps the corner mode (90°, 45° start, 45°
+  end, any angle). The board's rule is its own (Caner, 2026-12-03, #3495):
+  45° by default, a straight leg then a 45° leg to the point (45° end); a
+  corner picked during a board run is kept for every later run and drag on
+  a board and saved in `prefs.json` (`board_corner_mode`) for the next
+  launch. Wires keep their own rule, 90° until picked and never saved.
 - Width: the track width of the net's class (the first class of the
   project's table that holds the net, #2400) when it sets one, else
   `PcbSetup::trace_width`, else 0.25 mm. Written rule widths
@@ -299,7 +303,8 @@ board".
 - **Options (#2719, step 1).** `route_options document=<board>` reads the
   options the router uses and sets any it is given: the conflict mode
   (`walkaround`, `push_and_shove`), the corner mode (`90`, `45_start`,
-  `45_end`, `any_angle`, the one Shift+Space steps, shared with wires), the
+  `45_end`, `any_angle`: the board's corner, the one Shift+Space steps on a
+  board run, `45_end` until picked and saved once set, #3495), the
   track width and the via diameter and hole of the next leg; while a route
   is drawn it also names the route's net, class, layer and lengths. The
   command and the keys set one state, and a width set mid-route is the
@@ -1394,11 +1399,12 @@ A stretched track stays at 0°, 45° or 90°, as a routed one does (Caner,
 fixed end, it stays one track. Otherwise it bends at one 45° corner: the
 track keeps the leg at its fixed end and a new track, with its width, layer
 and net, runs from the corner to the moved end (`TrackEnds::stretch`). The
-corner follows the router's corner rule when that bends at 45° (45° start or
+corner follows the board's corner rule (45° end by default, the one a board
+run picks and `prefs.json` keeps, #3495) when that bends at 45° (45° start or
 45° end, with its flip). With the 90° or any-angle rule, the track leaves its
 fixed end straight and turns 45° into the moved end
-(`pcb_geom::stretch_rule`). The rule is read when the drag or Edit ▸ Move
-starts. The dragged track's own ends move with it, so an end of it on a pad
+(`pcb_geom::stretch_rule`). The wires' rule is never read. The rule is read
+when the drag or Edit ▸ Move starts. The dragged track's own ends move with it, so an end of it on a pad
 or via leaves that pad or via.
 
 The same corner applies to every track a move takes along by one end: the

@@ -333,10 +333,13 @@ fn a_footprint_named_twice_or_not_at_all_is_refused() {
 fn moved_with(window: signex_types::corner::CornerMode, extra: &[&str]) -> PcbBoard {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = app_with_board(dir.path());
-    app.interaction_state.corner_rule = signex_types::corner::CornerRule {
+    let window = signex_types::corner::CornerRule {
         mode: window,
         is_flipped: false,
     };
+    // The wires' rule and the board's (#3495): neither may be read.
+    app.interaction_state.corner_rule = window;
+    app.interaction_state.board_corner = Some(window);
     let origin = board(&app, &path).options.origin;
     let to = origin.to_user(Point::new(12.0, 15.0));
     let document = format!("document={}", path.display());
@@ -348,9 +351,30 @@ fn moved_with(window: signex_types::corner::CornerMode, extra: &[&str]) -> PcbBo
     board(&app, &path)
 }
 
+/// #3495 (Caner 2026-12-03): left out, `corner` is 45° end, the route
+/// commands' default: R1's track bends as `corner=45_end` bends it, a
+/// straight leg out of its far end then one 45° leg.
+#[test]
+fn the_footprint_move_corner_defaults_to_45_degrees() {
+    use signex_types::corner::CornerMode;
+    let default = moved_with(CornerMode::Ortho90, &[]);
+    let named = moved_with(CornerMode::Ortho90, &["corner=45_end"]);
+    assert!(
+        same_tracks(&default, &named),
+        "{:?} vs {:?}",
+        tracks(&default),
+        tracks(&named)
+    );
+    let diagonal = default.segments.iter().any(|t| {
+        let (dx, dy) = ((t.end.x - t.start.x).abs(), (t.end.y - t.start.y).abs());
+        dx > 1e-6 && (dx - dy).abs() < 1e-6
+    });
+    assert!(diagonal, "one 45° leg: {:?}", tracks(&default));
+}
+
 /// #2987: `corner` bends the stretched track as the route commands' rule
-/// does; left out it is 90, never the window's corner rule, and a value it
-/// does not know is refused with nothing moved.
+/// does; left out it is 45° end (#3495), never the window's corner rule, and
+/// a value it does not know is refused with nothing moved.
 #[test]
 fn the_corner_operand_bends_the_track_and_its_default_is_not_the_windows_rule() {
     use signex_types::corner::CornerMode;

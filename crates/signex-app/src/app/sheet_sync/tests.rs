@@ -72,7 +72,15 @@ struct Rig {
 /// The parent open and active with its sheet symbol selected; the child a
 /// closed file beside it.
 fn rig(symbol_pins: Vec<SheetPin>, child_labels: Vec<Label>) -> Rig {
-    let dir = tempfile::tempdir().expect("tempdir");
+    rig_in(
+        tempfile::tempdir().expect("tempdir"),
+        symbol_pins,
+        child_labels,
+    )
+}
+
+/// [`rig`] in the folder `dir`.
+fn rig_in(dir: tempfile::TempDir, symbol_pins: Vec<SheetPin>, child_labels: Vec<Label>) -> Rig {
     let parent_path = dir.path().join("parent.snxsch");
     let child = dir.path().join("child.snxsch");
     let child_text = write_sheet(
@@ -670,10 +678,76 @@ fn a_loop_through_two_closed_sheets_is_refused() {
 /// in the Messages panel, and the dialog stays with the reason shown.
 #[test]
 fn apply_after_the_parent_sheet_closed_is_refused_with_a_messages_line() {
-    let mut rig = rig(
+    let rig = rig(
         vec![pin("GONE", "passive", 2.54, true)],
         vec![hierarchical("SDA", "input", 10.0)],
     );
+    apply_after_closing_the_parent(rig);
+}
+
+/// #3491: the closed parent's line keeps its point after a long path.
+#[test]
+fn apply_after_the_parent_sheet_closed_says_so_after_a_long_path() {
+    let rig = rig_in(
+        long_tempdir(),
+        vec![pin("GONE", "passive", 2.54, true)],
+        vec![hierarchical("SDA", "input", 10.0)],
+    );
+    let parent = apply_after_closing_the_parent(rig);
+    assert!(parent.as_os_str().len() > 100, "{}", parent.display());
+    assert!(crate::diagnostics::said_whole(
+        &parent,
+        "is no longer open; nothing was changed."
+    ));
+}
+
+/// #3491: Symbol to Sheet refused because the closed child is being saved
+/// says why after a long path.
+#[test]
+fn a_child_being_saved_says_why_after_a_long_path() {
+    let mut rig = rig_in(
+        long_tempdir(),
+        vec![
+            pin("NEW", "output", 2.54, false),
+            pin("IN1", "input", 2.54, false),
+        ],
+        vec![hierarchical("OLD", "output", 10.0)],
+    );
+    let _ = crate::diagnostics::init_logging();
+    send(&mut rig.app, SheetSyncMsg::Requested);
+    send(
+        &mut rig.app,
+        SheetSyncMsg::DirectionPicked(SheetSyncDirection::SymbolToSheet),
+    );
+    let _saving = (rig.app.document_state.document_saves).begin_work(rig.child.clone());
+
+    send(&mut rig.app, SheetSyncMsg::ApplyRequested);
+
+    let state = rig.app.ui_state.sheet_sync.as_ref().expect("dialog stays");
+    assert_eq!(
+        state.problem,
+        Some(super::SheetSyncProblem::Busy(rig.child.clone()))
+    );
+    assert!(crate::diagnostics::said_whole(
+        &rig.child,
+        "nothing was changed: "
+    ));
+    assert!(crate::diagnostics::said_whole(
+        &rig.child,
+        "is being saved or moved"
+    ));
+}
+
+fn long_tempdir() -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix(&"sheet-sync-3491-".repeat(7))
+        .tempdir()
+        .expect("tempdir")
+}
+
+/// Open the dialog on `rig`, close its parent sheet and press Apply: the
+/// dialog stays stale and Messages names the closed parent. The parent.
+fn apply_after_closing_the_parent(mut rig: Rig) -> PathBuf {
     send(&mut rig.app, SheetSyncMsg::Requested);
     let parent = rig
         .app
@@ -702,12 +776,12 @@ fn apply_after_the_parent_sheet_closed_is_refused_with_a_messages_line() {
     let said = crate::diagnostics::entries_since(mark)
         .entries
         .into_iter()
-        .any(|e| {
-            e.message
-                .starts_with("Synchronize Sheet Entries and Ports:")
-                && e.message.contains(&closed)
+        .map(|e| e.message.replace(['\u{2068}', '\u{2069}'], ""))
+        .any(|message| {
+            message.starts_with("Synchronize Sheet Entries and Ports:") && message.contains(&closed)
         });
     assert!(said, "the Messages panel names the closed parent sheet");
+    parent
 }
 
 /// The Messages lines that say the dialog for `child` has no preview; the

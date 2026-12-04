@@ -269,6 +269,32 @@ that meeting is gone. A net label on a wire gets no dot. Decisions: the
 
 ---
 
+## sch-erc-markers — ERC markers (#3493)
+
+**When they show.** An ERC finding is drawn on the canvas only after the user
+ran ERC (Run ERC, or the re-run the ERC panel starts after a rule or waiver
+edit), or while live ERC is on, which the user turns on (`live_erc`, off by
+default; `docs/ERC_RULES.md`, "Live ERC"). Placing or editing parts on a sheet
+nobody checked draws no marker. The markers are the active sheet's cached
+findings (`refresh_active_erc_from_cache`); the cache lives only in the
+session.
+
+**Geometry** (`schematic_runtime/overlay.rs`). Each size is a world size in mm
+that grows with zoom, floored in screen px:
+
+| Finding | Drawn as |
+|---|---|
+| Error (and Info) at a point | A faint halo (1.2 mm, 18 px floor), a faint disc and a ring (1.0 mm, 10 px), and a cross (half-length 0.7 mm, 6 px), strokes 0.2 mm, 2 px. |
+| Warning at a point, such as an unused pin | A thin X only, about the size of the pin end's dot: half-length 0.35 mm (3.5 px floor), stroke 0.1 mm (1 px). No ring, disc or halo, so it does not read as part of the symbol. |
+| A net-level finding | A ring and a diamond in the net-label colour, whatever the severity. |
+
+The ink is the theme's err or warn colour, pulled toward black or white until
+it reads at 3:1 against the paper and the background. A caption sits centred
+under the halo, or 3 px under a warning's X. The finding itself stays in the
+ERC panel either way. Decision: the 2026-12-03 #3493 row of `docs/DECISIONS.md`.
+
+---
+
 ## sch-pan-reuse — Panning moves retained content (#2078)
 
 The CPU schematic canvas tessellates the content layer once and moves it
