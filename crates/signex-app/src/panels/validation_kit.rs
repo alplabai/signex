@@ -339,15 +339,16 @@ pub(super) struct FindingRow<'a> {
 #[cfg(test)]
 pub(super) fn finding_row<'a>(item: FindingRow<'a>, tokens: &ThemeTokens) -> Element<'a, PanelMsg> {
     group_table(
-        vec![GroupPart::Finding(finding_table_row(item, tokens))],
+        vec![GroupPart::Finding(Box::new(finding_table_row(item, tokens)))],
         tokens,
     )
 }
 
 /// One piece of a group's list, in the order it is drawn.
 pub(super) enum GroupPart<'a> {
-    /// A finding row: inset from the dock edges, on the rounded face.
-    Finding(TableRow<'a, PanelMsg>),
+    /// A finding row: inset from the dock edges, on the rounded face. Boxed:
+    /// a table row is much larger than an element.
+    Finding(Box<TableRow<'a, PanelMsg>>),
     /// A heading or a form: an element across the full width, no inset.
     Flat(Element<'a, PanelMsg>),
 }
@@ -394,7 +395,7 @@ pub(super) fn group_table<'a>(
         match part {
             GroupPart::Finding(row) => {
                 col = push_table(col, &flat_spec(), std::mem::take(&mut flats), tokens);
-                findings.push(row);
+                findings.push(*row);
             }
             GroupPart::Flat(element) => {
                 col = push_table(col, &finding_spec(), std::mem::take(&mut findings), tokens);

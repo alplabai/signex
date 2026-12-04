@@ -85,7 +85,7 @@ pub(super) fn group<'a>(
     ))];
     if open {
         for item in members {
-            parts.push(GroupPart::Finding(violation(ctx, drc, item)));
+            parts.push(GroupPart::Finding(Box::new(violation(ctx, drc, item))));
             if let Some(form) = waive_form(ctx, drc, item) {
                 parts.push(GroupPart::Flat(form));
             }

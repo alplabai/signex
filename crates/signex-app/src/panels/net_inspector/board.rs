@@ -47,7 +47,7 @@ fn table<'a>(ctx: &'a PanelContext, view: &'a BoardNetView) -> Element<'a, Panel
     let i18n = &*ctx.i18n;
     let muted = resolve(&ctx.tokens).ink3;
     let head = |id: MessageId, width: f32| TableColumn::new(t!(i18n, id), Length::Fixed(width));
-    let blank = || TableColumn::new(UserText::new(""), Length::Shrink);
+    let blank = || TableColumn::blank(Length::Shrink);
     let columns = vec![
         TableColumn::new(t!(i18n, ids::PANELS_NET_INSPECTOR_COLUMN_NET), Length::Fill),
         head(ids::BOARD_NETS_COLUMN_LENGTH, LENGTH_W),

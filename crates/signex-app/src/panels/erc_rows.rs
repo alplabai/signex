@@ -48,7 +48,7 @@ pub(super) fn group<'a>(ctx: &'a PanelContext, group: ErcGroup<'a>) -> Element<'
     ))];
     if open {
         for entry in group.rows {
-            parts.push(GroupPart::Finding(finding(ctx, entry)));
+            parts.push(GroupPart::Finding(Box::new(finding(ctx, entry))));
             if let Some(editor) = waive_editor(entry, ctx) {
                 parts.push(GroupPart::Flat(editor));
             }
@@ -213,10 +213,10 @@ pub(super) fn waived_group<'a>(ctx: &'a PanelContext, has_findings: bool) -> Ele
     ))];
     if open {
         for w in &ctx.erc_waivers {
-            parts.push(GroupPart::Finding(net_waiver_row(ctx, w)));
+            parts.push(GroupPart::Finding(Box::new(net_waiver_row(ctx, w))));
         }
         for w in &ctx.erc_violation_waivers {
-            parts.push(GroupPart::Finding(violation_waiver_row(ctx, w)));
+            parts.push(GroupPart::Finding(Box::new(violation_waiver_row(ctx, w))));
         }
     }
     container(group_table(parts, tokens))

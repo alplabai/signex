@@ -33,7 +33,7 @@ pub(super) fn view<'a>(
             Length::Fill,
         ),
         count_column(t!(i18n, ids::PANELS_COMPILED_DESIGN_COLUMN_SHEETS)),
-        TableColumn::measured(UserText::new(""), COUNT_W),
+        TableColumn::blank(Length::Fixed(COUNT_W)),
     ];
     let mut rows = Vec::with_capacity(view.nets.len());
     for net in &view.nets {

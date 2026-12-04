@@ -41,14 +41,12 @@ fn look(tokens: &ThemeTokens, face: RowFace) -> Look {
         radius,
     };
     match face {
-        RowFace::Kit => {
-            return look(
-                tokens,
-                RowFace::Overlay {
-                    radius: Radii::GRAPHITE.small,
-                },
-            );
-        }
+        RowFace::Kit => look(
+            tokens,
+            RowFace::Overlay {
+                radius: Radii::GRAPHITE.small,
+            },
+        ),
         RowFace::Overlay { radius } => Look {
             selected_fill: r.selected,
             selected_ink: r.selected_ink,
