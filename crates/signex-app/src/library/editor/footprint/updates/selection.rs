@@ -267,7 +267,7 @@ fn delete_selected(editor: &mut crate::app::FootprintDocument) {
             if let Some(id) = state.selected_sketch_secondary.take() {
                 push_unique(id, &mut victims, &mut seen);
             }
-            let extras: Vec<_> = state.selected_sketch_extra.drain(..).collect();
+            let extras = std::mem::take(&mut state.selected_sketch_extra);
             for id in extras {
                 push_unique(id, &mut victims, &mut seen);
             }

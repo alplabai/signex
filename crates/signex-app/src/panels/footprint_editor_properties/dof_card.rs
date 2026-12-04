@@ -4,7 +4,7 @@
 //! with Show, which selects what moves so the canvas brings it into view.
 
 use iced::widget::{Column, column, container, row};
-use iced::{Alignment, Background, Border, Element, Length, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_sketch::solver::free_motion::MotionKind;
 use signex_types::sketch::SketchRole;
@@ -186,14 +186,10 @@ pub(super) fn dof_tile<'a>(
     let tile = container(face)
         .padding([SP.s, SP.m])
         .width(Length::Fill)
-        .style(move |_: &iced::Theme| iced::widget::container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                radius: Radii::GRAPHITE.card.into(),
-                ..Border::default()
-            },
-            ..Default::default()
-        });
+        .style(crate::kit::surface::rounded_fill(
+            Some(fill),
+            Radii::GRAPHITE.card,
+        ));
     let tile = container(tile)
         .padding([SP.xs, SP.m])
         .width(Length::Fill)

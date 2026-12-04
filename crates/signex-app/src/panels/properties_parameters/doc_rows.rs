@@ -100,15 +100,9 @@ pub(super) fn axis_field<'a>(
         .on_input(on_input)
         .on_submit(on_submit)
         .size(TS.body)
-        .padding([3, 6])
+        .padding(crate::kit::inset::value_box())
         .width(Length::Fill)
-        .style(move |theme: &Theme, status| {
-            let mut style = form_look::text_input_style(theme, status);
-            if invalid {
-                style.border.color = error;
-            }
-            style
-        });
+        .style(form_look::refusable_input_style(invalid.then_some(error)));
     let mut cells = row![text(axis).size(TS.caption).color(muted), input]
         .spacing(SP.xs)
         .align_y(iced::Alignment::Center);

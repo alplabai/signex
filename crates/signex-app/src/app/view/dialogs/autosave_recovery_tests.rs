@@ -188,7 +188,9 @@ fn a_caption_wider_than_its_row_is_cut_inside_it() {
     let width = window.width as usize;
     let inked = |xs: std::ops::Range<usize>| {
         pixels
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .enumerate()
             .filter(|(i, px)| xs.contains(&(i % width)) && px[..3].iter().any(|c| *c > 24))
             .count()

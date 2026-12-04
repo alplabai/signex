@@ -360,8 +360,8 @@ fn a_document_given_as_a_path_is_confined_but_an_id_is_not() {
         "{}",
         out.stdout
     );
-    for index in 0..2 {
-        let reason = out.lines[index]["reason"].as_str().unwrap();
+    for line in &out.lines[..2] {
+        let reason = line["reason"].as_str().unwrap();
         assert!(reason.starts_with("operand `document`:"), "{reason}");
     }
     // An id reaches the app untouched: it names no open document, and says so.

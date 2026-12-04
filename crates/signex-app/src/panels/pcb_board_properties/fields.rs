@@ -2,8 +2,8 @@
 //! text field whose draft waits for Enter, a colour swatch, a dropdown and
 //! a selectable table row.
 
-use iced::widget::{button as button_style, container, pick_list};
-use iced::{Background, Border, Element, Length, Theme, Widget as _};
+use iced::widget::{container, pick_list};
+use iced::{Element, Length, Widget as _};
 use signex_i18n::Localized;
 use signex_types::measure::length_field_text;
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
@@ -16,6 +16,8 @@ use crate::styles::TypeScale;
 use crate::styles::tokens::resolve;
 
 const TS: TypeScale = TypeScale::DEFAULT;
+/// Corner radius of a colour swatch.
+const SWATCH_RADIUS: f32 = 2.0;
 
 fn msg(m: PcbBoardMsg) -> PanelMsg {
     PanelMsg::PcbBoard(m)
@@ -89,9 +91,9 @@ pub(super) fn swatch<'a>(
 ) -> Element<'a, PanelMsg> {
     let chip = swatch_chip(form, crate::render_config::to_iced(&color));
     let press = button(chip)
-        .padding(0)
+        .padding(iced::Padding::ZERO)
         .on_press(msg(on_press))
-        .style(|_: &Theme, _| button_style::Style::default());
+        .style(crate::kit::button::bare);
     form.tip(press.boxed(), tip)
 }
 
@@ -106,16 +108,7 @@ fn swatch_chip<'a>(form: &Form<'a>, fill: iced::Color) -> Element<'a, PanelMsg> 
     container(iced::widget::Space::new())
         .width(Length::Fixed(TS.body))
         .height(Length::Fixed(TS.body))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                width: crate::styles::HAIRLINE,
-                color: edge,
-                radius: 2.0.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::framed(Some(fill), edge, SWATCH_RADIUS))
         .boxed()
 }
 

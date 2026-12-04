@@ -505,7 +505,9 @@ fn is_flat(pixels: &[u8], window: iced::Size, area: iced::Rectangle) -> bool {
     let first = &pixels[top * stride + left..top * stride + left + 4];
     (top..bottom).all(|y| {
         pixels[y * stride + left..y * stride + right]
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .all(|pixel| pixel == first)
     })
 }

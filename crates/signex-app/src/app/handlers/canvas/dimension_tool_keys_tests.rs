@@ -433,7 +433,9 @@ fn refused_pixels(session: &Session) -> usize {
     let [r, g, b, _] = error.into_rgba8();
     let near = |have: u8, want: u8| have.abs_diff(want) <= 2;
     crate::layout_probe::draw_pixels(session.app.view(session.window), SIZE)
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .filter(|p| near(p[0], r) && near(p[1], g) && near(p[2], b))
         .count()
 }
@@ -444,7 +446,9 @@ fn refused_report(session: &Session, unmarked: usize) -> String {
     let error = crate::styles::ti(session.app.document_view.panel_ctx.tokens.error);
     let [r, g, b, _] = error.into_rgba8();
     let closest = crate::layout_probe::draw_pixels(session.app.view(session.window), SIZE)
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .map(|p| p[0].abs_diff(r).max(p[1].abs_diff(g)).max(p[2].abs_diff(b)))
         .min()
         .unwrap_or(u8::MAX);

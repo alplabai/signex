@@ -442,7 +442,7 @@ fn section<'a>(
     }
     Some(
         ctx.collapsible(key, title, &ctx.collapsed_sections, move || {
-            Column::with_children(rows).spacing(0).width(Length::Fill)
+            Column::with_children(rows).width(Length::Fill)
         })
         .boxed(),
     )
@@ -460,7 +460,7 @@ pub(in crate::panels) fn view_drawing_properties<'a>(
     let kind = rows.get("Type");
     let ink = crate::styles::ti(ctx.tokens.text);
     // The panel header names the kind; the illustration comes first.
-    let mut col: Column<Element<'a, PanelMsg>> = Column::new().spacing(0).width(Length::Fill);
+    let mut col: Column<Element<'a, PanelMsg>> = Column::new().width(Length::Fill);
     let placement = ctx.selected_drawing_placement;
     if let Some(facts) = shape_facts(&kind, &rows, ctx.selected_drawing.as_ref(), placement) {
         let has_sample_wire = matches!(facts, ShapeFacts::Rect { .. });

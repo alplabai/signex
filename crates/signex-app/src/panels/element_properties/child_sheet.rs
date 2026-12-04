@@ -47,7 +47,7 @@ pub(in crate::panels) fn view_child_sheet_properties<'a>(
     let palette = PanelPalette::from_tokens(&ctx.tokens);
     let missing = (ctx.selected_child_sheet_file.as_deref())
         .is_some_and(|file| sheet_file_missing(&ctx.projects, file));
-    let mut col: Column<Element<'a, PanelMsg>> = Column::new().spacing(0).width(Length::Fill);
+    let mut col: Column<Element<'a, PanelMsg>> = Column::new().width(Length::Fill);
     // The multi-channel view of the symbol (#1279): its caption, its stacked
     // illustration and its Repeat, Channel naming and Entries sections.
     let repeat_view = ctx
@@ -74,7 +74,7 @@ pub(in crate::panels) fn view_child_sheet_properties<'a>(
                 .size(TS.caption)
                 .color(muted),
         )
-        .padding([0.0, SP.l])
+        .padding(crate::kit::inset::horizontal(SP.l))
         .width(Length::Fill)
         .boxed(),
     );
@@ -190,16 +190,7 @@ fn missing_banner<'a>(ctx: &'a PanelContext, sheet: &ChildSheet) -> Element<'a, 
         container(body)
             .padding(SP.m)
             .width(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(err_soft)),
-                border: Border {
-                    width: 1.0,
-                    color: error,
-                    radius: crate::panels::graphite::PROPERTY_FIELD_RADIUS.into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            }),
+            .style(crate::kit::surface::field_box(err_soft, error)),
     )
     .padding([SP.s, SP.m])
     .width(Length::Fill)
@@ -267,7 +258,6 @@ fn properties_section<'a>(
                 )
             };
             let rows = Column::new()
-                .spacing(0)
                 .width(Length::Fill)
                 .push(name_row)
                 .push(hover_linked(
@@ -304,13 +294,10 @@ fn text_box<'a>(
         .padding(SP.s)
         .width(Length::Fill)
         .on_input(on_input)
-        .style(move |theme: &Theme, status| {
-            let mut style = form_look::text_input_style(theme, status);
-            if let Some(error) = error {
-                style.border.color = error;
-            }
-            style
-        })
+        .style(crate::kit::form::outlined_input(
+            error,
+            form_look::text_input_style,
+        ))
 }
 
 /// Border, Fill, Line Width and Reset to Default.
@@ -367,7 +354,6 @@ fn style_section<'a>(
             .width(Length::Fill)
             .boxed();
             Column::new()
-                .spacing(0)
                 .width(Length::Fill)
                 .push(hover_linked(ctx, SHEET_BORDER, border))
                 .push(hover_linked(ctx, SHEET_FILL, fill))
@@ -424,7 +410,7 @@ fn entries_section<'a>(
         ids::PROPERTIES_SECTION_ENTRIES,
         Some(i18n.count(rows.len() as i64)),
         move || {
-            let mut c = Column::new().spacing(0).width(Length::Fill);
+            let mut c = Column::new().width(Length::Fill);
             if rows.is_empty() {
                 c = c.push(
                     container(
@@ -498,7 +484,7 @@ fn child_sheet_color_row<'a>(
     // `from_rgba8` reproduces the exact `iced::Color` the old preset path
     // emitted; the handler re-quantises to `StrokeColor` regardless.
     let on_pick: Rc<dyn Fn([u8; 4]) -> PanelMsg + 'static> = Rc::new(move |rgba: [u8; 4]| {
-        let color = iced::Color::from_rgba8(rgba[0], rgba[1], rgba[2], rgba[3] as f32 / 255.0);
+        let color = crate::kit::surface::rgba8(rgba[0], rgba[1], rgba[2], rgba[3] as f32 / 255.0);
         if is_border {
             PanelMsg::EditChildSheetBorderColor(sheet_id, color)
         } else {

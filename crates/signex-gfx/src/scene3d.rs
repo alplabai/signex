@@ -147,7 +147,7 @@ impl Scene3d {
     pub fn ray_hit(&self, range: Range<u32>, origin: [f32; 3], dir: [f32; 3]) -> Option<f32> {
         let indices = self.indices.get(range.start as usize..range.end as usize)?;
         let mut nearest: Option<f32> = None;
-        for tri in indices.chunks_exact(3) {
+        for tri in indices.as_chunks::<3>().0.iter() {
             let corner = |k: usize| self.vertices.get(tri[k] as usize).map(|v| v.position);
             let (Some(a), Some(b), Some(c)) = (corner(0), corner(1), corner(2)) else {
                 continue;

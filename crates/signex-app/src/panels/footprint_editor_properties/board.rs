@@ -246,18 +246,20 @@ fn indented<'a>(rows: Element<'a, PanelMsg>) -> Element<'a, PanelMsg> {
     let bar = container(iced::widget::Space::new())
         .width(Length::Fixed(HAIRLINE))
         .height(Length::Fill)
-        .style(|theme: &iced::Theme| container::Style {
-            background: Some(FormLook::of(theme).line_strong.into()),
-            ..Default::default()
-        });
+        .style(crate::kit::surface::fill_by(strong_line));
     container(
         iced::widget::row![bar, rows]
             .spacing(SP.s)
             .height(Length::Shrink),
     )
-    .padding([0.0, SP.m])
+    .padding(crate::kit::inset::horizontal(SP.m))
     .width(Length::Fill)
     .boxed()
+}
+
+/// The form's strong line colour.
+fn strong_line(theme: &iced::Theme) -> iced::Color {
+    FormLook::of(theme).line_strong
 }
 
 #[cfg(test)]

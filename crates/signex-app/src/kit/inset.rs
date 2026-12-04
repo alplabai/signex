@@ -116,6 +116,18 @@ pub fn tag() -> Padding {
     }
 }
 
+/// A pad table's data row: `PAD_ROW_PAD_Y` above and below, the panel step
+/// at the sides.
+pub fn pad_row() -> Padding {
+    xy(SP.m, super::metrics::PAD_ROW_PAD_Y)
+}
+
+/// A line of a tight list: [`super::metrics::STEP_XS_HALF`] above and
+/// below, `x` at the sides.
+pub fn tight_line(x: f32) -> Padding {
+    xy(x, super::metrics::STEP_XS_HALF)
+}
+
 /// Padding of `x` at the left and right and `y` above and below: a cell or
 /// a pill that keeps its own inset.
 pub fn xy(x: f32, y: f32) -> Padding {
@@ -125,6 +137,17 @@ pub fn xy(x: f32, y: f32) -> Padding {
         bottom: y,
         left: x,
     }
+}
+
+/// Padding of a drop-down list in a Properties row: the extra-small step
+/// above and below, [`VALUE_BOX_PAD_X`] at the sides.
+pub fn picker() -> Padding {
+    xy(VALUE_BOX_PAD_X, SP.xs)
+}
+
+/// Padding of a small action button in a Properties row.
+pub fn action() -> Padding {
+    xy(super::metrics::ACTION_PAD_X, super::metrics::ACTION_PAD_Y)
 }
 
 /// Padding of a dialog body.
@@ -158,6 +181,20 @@ mod tests {
         assert_eq!(value_tip(), Padding::from([SP.xs, 6.0]));
         assert_eq!(status_pill(), Padding::from([2.0, 8.0]));
         assert_eq!(tag(), Padding::from([1.0, SP.s]));
+    }
+
+    /// The picker and the action keep the paddings the rows drew by hand.
+    #[test]
+    fn the_picker_and_the_action_keep_their_values() {
+        assert_eq!(picker(), Padding::from([SP.xs, 6.0]));
+        assert_eq!(action(), Padding::from([2.0, 8.0]));
+    }
+
+    /// The pad table's row and a tight list line keep their paddings.
+    #[test]
+    fn the_pad_table_insets_keep_their_values() {
+        assert_eq!(pad_row(), Padding::from([3.0, SP.m]));
+        assert_eq!(tight_line(SP.s), Padding::from([SP.xs / 2.0, SP.s]));
     }
 
     /// `xy` pads x at the sides and y above and below, like `[y, x]`.

@@ -55,10 +55,7 @@ pub(super) fn view_symbol_editor_properties<'a>(
         SymbolEditorSelection::FieldValue => field_view(sym, &form, false),
     };
     // The pane scroller wraps this (`panel_body`).
-    Column::with_children(body)
-        .spacing(0)
-        .width(Length::Fill)
-        .boxed()
+    Column::with_children(body).width(Length::Fill).boxed()
 }
 
 /// The name of part `part`: "Part 0 (shared)", "Part 1 (A)", or past Z

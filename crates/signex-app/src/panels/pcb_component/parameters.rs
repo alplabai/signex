@@ -3,8 +3,8 @@
 //! that adds a parameter to all of them (#2369). The designator and comment
 //! texts are in the General tab, not here.
 
-use iced::widget::{Column, Row, container, svg};
-use iced::{Element, Length, Theme, Widget as _};
+use iced::widget::{Column, Row, container};
+use iced::{Element, Length, Widget as _};
 use signex_i18n::{MessageId, ids, t};
 use signex_widgets::{button, text, text_input};
 
@@ -23,9 +23,7 @@ pub(super) fn view<'a>(
     facts: &'a PcbComponentFacts,
 ) -> Element<'a, PanelMsg> {
     let form = Form::new(ctx, facts);
-    let mut col = Column::<Element<'a, PanelMsg>>::new()
-        .spacing(0)
-        .width(Length::Fill);
+    let mut col = Column::<Element<'a, PanelMsg>>::new().width(Length::Fill);
     if facts.parameters.is_empty() {
         col = col.push(
             container(
@@ -51,7 +49,7 @@ pub(super) fn view<'a>(
     if facts.is_editable() {
         col = col.push(add_row(&form, facts));
     }
-    col.padding([SP.s, 0.0]).boxed()
+    col.padding(crate::kit::inset::vertical(SP.s)).boxed()
 }
 
 /// The button that removes `key` from every selected component.
@@ -61,13 +59,8 @@ fn remove_button<'a>(
     key: &str,
 ) -> Element<'a, PanelMsg> {
     let ink = ti(form.ctx.tokens.text);
-    let icon = svg(crate::icons::icon_close(form.ctx.theme_id))
-        .width(TS.body)
-        .height(TS.body)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        });
+    let icon =
+        crate::kit::svg_glyph::svg_ink(crate::icons::icon_close(form.ctx.theme_id), TS.body, ink);
     let mut remove = button(icon)
         .padding([SP.s, SP.s])
         .style(form_look::ghost_button);

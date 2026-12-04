@@ -6,18 +6,16 @@
 
 use std::rc::Rc;
 
-use iced::widget::{Column, Row, Space, container, text_input};
-use iced::{Alignment, Background, Border, Color, Element, Font, Length, Theme, Widget};
+use iced::widget::{Column, Row, Space, container};
+use iced::{Alignment, Color, Element, Font, Length, Widget};
 use signex_types::schematic::WireWidthPreset;
 
 use signex_i18n::{I18n, MessageId, UserText, ids, t};
 use signex_widgets::focused_escape::FocusedEscape;
-use signex_widgets::theme_ext::Radii;
 use signex_widgets::{button, text};
 
 use super::element_properties::rows::labelled_row;
-use super::form_look::{self, FormLook};
-use super::graphite::PROPERTY_FIELD_RADIUS;
+use super::form_look;
 use super::{HexEntry, PanelMsg};
 use crate::choice::{Choice, chosen};
 use crate::styles::{Spacing, TypeScale};
@@ -92,10 +90,11 @@ fn width_cell<'a>(
     button(label)
         .padding([SP.xs, SP.s])
         .on_press(on_pick(choice.value))
-        .style(move |theme: &Theme, status| {
-            let hovered = matches!(status, iced::widget::button::Status::Hovered);
-            form_look::segment_cell(theme, is_chosen, hovered && !is_chosen)
-        })
+        .style(crate::kit::form::segment_cell(
+            is_chosen,
+            true,
+            form_look::segment_cell,
+        ))
         .boxed()
 }
 
@@ -119,10 +118,6 @@ pub fn wire_width_row<'a>(
     labelled_row(t!(i18n, ids::PROPERTIES_WIRE_WIDTH), grid)
 }
 
-fn iced_color(rgba: [u8; 4]) -> Color {
-    Color::from_rgba8(rgba[0], rgba[1], rgba[2], f32::from(rgba[3]) / 255.0)
-}
-
 /// The small swatch in the Color field: the colour, or the field fill with
 /// a strong hairline for the theme default.
 fn field_swatch<'a>(current: Option<[u8; 4]>) -> Element<'a, PanelMsg> {
@@ -130,39 +125,17 @@ fn field_swatch<'a>(current: Option<[u8; 4]>) -> Element<'a, PanelMsg> {
     container(Space::new())
         .width(side)
         .height(side)
-        .style(move |theme: &Theme| {
-            let l = FormLook::of(theme);
-            container::Style {
-                background: Some(Background::Color(current.map_or(l.field, iced_color))),
-                border: Border {
-                    width: 1.0,
-                    color: l.line_strong,
-                    radius: Radii::GRAPHITE.small.into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            }
-        })
+        .style(crate::kit::swatch::field_swatch(current))
         .boxed()
-}
-
-/// The hex text box inside the field: no frame of its own, the field draws
-/// it.
-fn bare_input_style(theme: &Theme, status: text_input::Status) -> text_input::Style {
-    text_input::Style {
-        background: Background::Color(Color::TRANSPARENT),
-        border: Border::default(),
-        ..form_look::text_input_style(theme, status)
-    }
 }
 
 /// A swatch or chevron of the field: no fill or frame, a press opens or
 /// closes the popover.
 fn bare_toggle<'a>(content: Element<'a, PanelMsg>, on_toggle: PanelMsg) -> Element<'a, PanelMsg> {
     button(content)
-        .padding(0)
+        .padding(iced::Padding::ZERO)
         .on_press(on_toggle)
-        .style(|_: &Theme, _| iced::widget::button::Style::default())
+        .style(crate::kit::button::bare)
         .boxed()
 }
 
@@ -194,21 +167,18 @@ fn color_field_face<'a>(face: FieldFace<'_>, i18n: &I18n) -> Element<'a, PanelMs
     let input = signex_widgets::text_input(t!(i18n, default_name), hex.text(current))
         .font(Font::MONOSPACE)
         .size(TS.body)
-        .padding([SP.s, 0.0])
+        .padding(crate::kit::inset::vertical(SP.s))
         .width(Length::Fill)
         .on_input(hex.typed())
         .on_submit(left.clone())
         .on_blur(left)
-        .style(bare_input_style)
+        .style(crate::kit::form_face::bare_input)
         .boxed();
     let input: Element<'a, PanelMsg> = FocusedEscape::new(input, hex.restored())
         .ahead_of_blur()
         .into();
     let chevron = signex_widgets::chevron::chevron(true, TS.body, Color::TRANSPARENT)
-        .style(|theme: &Theme, _| iced::widget::svg::Style {
-            color: Some(FormLook::of(theme).ink4),
-            ..Default::default()
-        })
+        .style(crate::kit::swatch::chevron_ink)
         .boxed();
     let row = Row::<Element<'a, PanelMsg>>::new()
         .spacing(FACE_SPACING)
@@ -218,28 +188,8 @@ fn color_field_face<'a>(face: FieldFace<'_>, i18n: &I18n) -> Element<'a, PanelMs
         .push(bare_toggle(chevron, on_toggle));
     container(row)
         .width(Length::Fill)
-        .padding([0.0, SP.s + SP.xs])
-        .style(move |theme: &Theme| {
-            let l = FormLook::of(theme);
-            let edge = if is_refused {
-                theme.palette().danger.base.color
-            } else if is_open {
-                l.accent
-            } else {
-                l.line
-            };
-            container::Style {
-                background: Some(Background::Color(l.field)),
-                text_color: Some(l.ink),
-                border: Border {
-                    width: 1.0,
-                    radius: PROPERTY_FIELD_RADIUS.into(),
-                    color: edge,
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            }
-        })
+        .padding(crate::kit::inset::horizontal(SP.s + SP.xs))
+        .style(crate::kit::swatch::field_frame(is_refused, is_open))
         .boxed()
 }
 
@@ -258,20 +208,8 @@ fn menu_row<'a>(
     )
     .width(Length::Fill)
     .height(TS.body * MENU_ROW_EM)
-    .padding([0.0, SP.xs])
-    .style(move |theme: &Theme, status| {
-        let l = FormLook::of(theme);
-        let hovered = matches!(status, iced::widget::button::Status::Hovered);
-        iced::widget::button::Style {
-            background: (hovered && is_live).then_some(Background::Color(l.sunken)),
-            text_color: if is_live { l.ink } else { l.ink4 },
-            border: Border {
-                radius: Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            ..iced::widget::button::Style::default()
-        }
-    });
+    .padding(crate::kit::inset::horizontal(SP.xs))
+    .style(crate::kit::swatch::sunken_menu_row(is_live));
     if let Some(msg) = on_press {
         row = row.on_press(msg);
     }
@@ -297,22 +235,9 @@ fn color_popover<'a>(
             let swatch = button(Space::new())
                 .width(Length::Fill)
                 .height(side)
-                .padding(0)
+                .padding(iced::Padding::ZERO)
                 .on_press(on_pick(rgba))
-                .style(move |theme: &Theme, status| {
-                    let l = FormLook::of(theme);
-                    let hovered = matches!(status, iced::widget::button::Status::Hovered);
-                    iced::widget::button::Style {
-                        background: Some(Background::Color(iced_color(rgba))),
-                        border: Border {
-                            width: if is_current || hovered { 2.0 } else { 1.0 },
-                            color: if is_current { l.accent } else { l.line_strong },
-                            radius: Radii::GRAPHITE.small.into(),
-                            ..Border::default()
-                        },
-                        ..iced::widget::button::Style::default()
-                    }
-                });
+                .style(crate::kit::swatch::preset_swatch(rgba, is_current));
             row = row.push(swatch.boxed());
         }
         swatches = swatches.push(row.boxed());
@@ -320,20 +245,14 @@ fn color_popover<'a>(
     let rule = container(Space::new())
         .height(signex_widgets::theme_ext::HAIRLINE)
         .width(Length::Fill)
-        .style(|theme: &Theme| container::Style {
-            background: Some(Background::Color(FormLook::of(theme).line)),
-            ..container::Style::default()
-        });
+        .style(crate::kit::swatch::popover_rule);
     let body = Column::<Element<'a, PanelMsg>>::new()
         .spacing(SP.s)
         .width(Length::Fill)
         .push(
             text(t!(i18n, ids::PROPERTIES_COLOR_PRESETS))
                 .size(TS.caption)
-                .style(|theme: &Theme| iced::widget::text::Style {
-                    color: Some(FormLook::of(theme).ink3),
-                    ..Default::default()
-                })
+                .style(crate::kit::form::ink3)
                 .boxed(),
         )
         .push(swatches.boxed())
@@ -346,19 +265,7 @@ fn color_popover<'a>(
     container(body)
         .padding(SP.m)
         .width(TS.body * POPOVER_WIDTH_EM)
-        .style(|theme: &Theme| {
-            let l = FormLook::of(theme);
-            container::Style {
-                background: Some(Background::Color(l.raised)),
-                border: Border {
-                    width: 1.0,
-                    color: l.line,
-                    radius: Radii::GRAPHITE.card.into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            }
-        })
+        .style(crate::kit::swatch::popover_card)
         .boxed()
 }
 
@@ -451,7 +358,7 @@ pub fn popover_color_row_named<'a>(
     let control: Element<'a, PanelMsg> = match picker {
         WireColorPicker::Advanced => iced_aw::ColorPicker::new(
             true,
-            current.map_or(Color::WHITE, iced_color),
+            current.map_or(Color::WHITE, crate::kit::swatch::from_rgba),
             face,
             on_cancel,
             move |c: Color| {

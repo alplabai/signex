@@ -228,7 +228,10 @@ fn builtin_rows<'a>(ctx: &'a PanelContext, shown: &[BuiltinParameter]) -> Vec<Pa
 /// A caption under the list.
 fn hint<'a>(line: signex_i18n::Localized, muted: Color) -> Element<'a, PanelMsg> {
     container(text(line).size(TS.caption).color(muted))
-        .padding([3.0, SP.m])
+        .padding(crate::kit::inset::xy(
+            SP.m,
+            crate::kit::metrics::VALUE_BOX_PAD_Y,
+        ))
         .boxed()
 }
 
@@ -240,7 +243,7 @@ pub fn view_properties_parameters<'a>(
     let i18n = &ctx.i18n;
     let muted = crate::styles::tokens::resolve(&ctx.tokens).ink3;
     let listing = ParameterListing::of(ctx);
-    let mut col: Column<Element<'a, PanelMsg>> = Column::new().spacing(0).width(Length::Fill);
+    let mut col: Column<Element<'a, PanelMsg>> = Column::new().width(Length::Fill);
     col = col.push(filter_field(ctx));
     col = col.push(filter_chips(ctx, &listing));
 

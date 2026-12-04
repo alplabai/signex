@@ -6,7 +6,7 @@
 
 use iced::widget::text::Wrapping;
 use iced::widget::{Column, Row, Space, container, row};
-use iced::{Alignment, Background, Color, Element, Length, Theme, Widget};
+use iced::{Alignment, Color, Element, Length, Widget};
 use signex_i18n::{I18n, Localized, MessageId, ids, t};
 use signex_types::coord::Unit;
 use signex_types::schematic::{HAlign, VAlign, WireWidthPreset};
@@ -82,7 +82,7 @@ pub(super) fn header<'a>(
                 .font(mono())
                 .wrapping(Wrapping::None),
         )
-        .padding([0.0, SP.xs])
+        .padding(crate::kit::inset::horizontal(SP.xs))
         .style(crate::styles::key_cap(tokens))
         .boxed()
     };
@@ -119,10 +119,7 @@ fn hairline<'a>(look: Look) -> Element<'a, PanelMsg> {
     container(Space::new())
         .height(crate::styles::HAIRLINE)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(line)),
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::fill(Some(line)))
         .boxed()
 }
 
@@ -191,13 +188,7 @@ fn coordinate<'a>(
         .size(TS.body)
         .font(mono())
         .padding([SP.xs, SP.xs])
-        .style(move |theme: &Theme, status| {
-            let mut style = form_look::text_input_style(theme, status);
-            if invalid {
-                style.border.color = error;
-            }
-            style
-        })
+        .style(form_look::refusable_input_style(invalid.then_some(error)))
         .width(Length::Fill);
     row![
         text(axis).size(TS.caption).color(look.r.ink4),
@@ -274,10 +265,11 @@ fn segmented_grid<'a>(
             )
             .padding([SP.xs, SP.xs])
             .on_press(msg)
-            .style(move |theme: &Theme, status: button::Status| {
-                let hovered = matches!(status, button::Status::Hovered);
-                form_look::segment_cell(theme, active, hovered && !active)
-            })
+            .style(crate::kit::form::segment_cell(
+                active,
+                true,
+                form_look::segment_cell,
+            ))
             .boxed()
         })
         .collect();

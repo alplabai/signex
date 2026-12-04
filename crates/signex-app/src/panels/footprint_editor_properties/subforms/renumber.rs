@@ -5,7 +5,7 @@
 //! the accent for a selection (#3245).
 
 use iced::widget::{Column, Row, container};
-use iced::{Element, Length, Theme, Widget as _};
+use iced::{Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text};
@@ -228,10 +228,11 @@ fn choice_stack<'a, V: Copy + PartialEq>(
                 .padding([SP.xs, SP.s])
                 .width(Length::Fill)
                 .on_press(msg(pick(value)))
-                .style(move |theme: &Theme, status: button::Status| {
-                    let hovered = matches!(status, button::Status::Hovered);
-                    form_look::segment_cell(theme, active, hovered && !active)
-                })
+                .style(crate::kit::form::segment_cell(
+                    active,
+                    true,
+                    form_look::segment_cell,
+                ))
                 .boxed(),
         );
     }

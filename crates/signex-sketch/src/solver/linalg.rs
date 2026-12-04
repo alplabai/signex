@@ -371,12 +371,11 @@ impl QrDecomposition {
         }
         let n = self.r[0].len();
         let steps = m.min(n);
-        let mut rank = 0;
-        for i in 0..steps {
-            if self.r[i][i].abs() > tol {
-                rank += 1;
-            }
-        }
-        rank
+        self.r
+            .iter()
+            .take(steps)
+            .enumerate()
+            .filter(|(i, row)| row[*i].abs() > tol)
+            .count()
     }
 }

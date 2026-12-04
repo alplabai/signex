@@ -4,8 +4,8 @@
 //! control, Designator, Comment, Description (the Description parameter)
 //! and the read-only Area.
 
-use iced::widget::{Column, Row, Space, container, svg};
-use iced::{Background, Border, Element, Length, Theme, Widget as _};
+use iced::widget::{Column, Row, Space, container};
+use iced::{Element, Length, Widget as _};
 use signex_engine::pcb::component::LocationField;
 use signex_engine::pcb::designators::FootprintTextField;
 use signex_i18n::{Localized, MessageId, ids, t};
@@ -101,13 +101,8 @@ fn lock_control<'a>(form: &Form<'a>, facts: &'a PcbComponentFacts) -> Element<'a
             locked: facts.locked != Shared::Same(true),
         })
     });
-    let icon = svg(crate::icons::static_glyph(LOCK_ICON))
-        .width(TS.caption)
-        .height(TS.caption)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        });
+    let icon =
+        crate::kit::svg_glyph::svg_ink(crate::icons::static_glyph(LOCK_ICON), TS.caption, ink);
     let control = Row::new()
         .push_boxed(icon)
         .push_boxed(
@@ -335,10 +330,11 @@ fn layer_picker<'a>(form: &Form<'a>, facts: &'a PcbComponentFacts) -> Element<'a
         button(container(content).align_x(iced::alignment::Horizontal::Center))
             .padding([SP.xs, SP.s])
             .on_press_maybe(picked)
-            .style(move |theme: &Theme, status| {
-                let hovered = matches!(status, iced::widget::button::Status::Hovered);
-                form_look::segment_cell(theme, active, hovered && !active)
-            })
+            .style(crate::kit::form::segment_cell(
+                active,
+                true,
+                form_look::segment_cell,
+            ))
             .boxed()
     };
     form_look::segmented_row(
@@ -355,13 +351,6 @@ fn dot<'a>(colour: iced::Color) -> Element<'a, PanelMsg> {
     container(Space::new())
         .width(SP.m)
         .height(SP.m)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(colour)),
-            border: Border {
-                radius: SP.m.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::rounded_fill(Some(colour), SP.m))
         .boxed()
 }

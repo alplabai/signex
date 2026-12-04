@@ -40,7 +40,7 @@ fn row_tail(pixels: &[u8], row: iced::Rectangle) -> Vec<u8> {
 /// The colour most pixels of `tail` have: the row's own background.
 fn background(tail: &[u8]) -> [u8; 4] {
     let mut counts = std::collections::HashMap::<[u8; 4], usize>::new();
-    for px in tail.chunks_exact(4) {
+    for px in tail.as_chunks::<4>().0.iter() {
         *counts.entry([px[0], px[1], px[2], px[3]]).or_default() += 1;
     }
     counts
@@ -53,7 +53,11 @@ fn background(tail: &[u8]) -> [u8; 4] {
 /// Pixels of `tail` other than its background.
 fn drawn(tail: &[u8]) -> usize {
     let bg = background(tail);
-    tail.chunks_exact(4).filter(|px| **px != bg).count()
+    tail.as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|px| **px != bg)
+        .count()
 }
 
 /// Pixels of `tail` nearer to `ink` than its background is: the check
@@ -62,7 +66,11 @@ fn inked(tail: &[u8], ink: iced::Color) -> usize {
     let ink = ink.into_rgba8();
     let far = |px: &[u8]| -> u32 { (0..3).map(|c| u32::from(px[c].abs_diff(ink[c]))).sum() };
     let bg = far(&background(tail)[..]);
-    tail.chunks_exact(4).filter(|&px| far(px) < bg).count()
+    tail.as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|&px| far(px) < bg)
+        .count()
 }
 
 #[test]
