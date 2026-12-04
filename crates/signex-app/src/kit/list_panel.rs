@@ -11,7 +11,7 @@ use signex_types::theme::ThemeTokens;
 use super::empty_state::EmptyState;
 use super::inset;
 use super::metrics::LIST_TOOLBAR_GAP;
-use super::table::{TableColumn, TableRow, table};
+use super::table::{TableColumn, TableRow, TableSpec, table_with};
 
 /// What a list panel shows.
 pub struct ListPanel<'a, M> {
@@ -21,6 +21,8 @@ pub struct ListPanel<'a, M> {
     pub rows: Vec<TableRow<'a, M>>,
     /// Shown under the header when there are no rows.
     pub empty: EmptyState<'a, M>,
+    /// The table's options (row height, header, rules, face, insets).
+    pub options: TableSpec,
 }
 
 /// The toolbar (when it has controls), then the table.
@@ -44,7 +46,13 @@ pub fn list_panel<'a, M: Clone + 'a>(
         );
     }
     column
-        .push(table(tokens, &spec.columns, spec.rows, spec.empty))
+        .push(table_with(
+            tokens,
+            &spec.options,
+            &spec.columns,
+            spec.rows,
+            spec.empty,
+        ))
         .boxed()
 }
 
@@ -63,16 +71,9 @@ mod tests {
     fn spec<'a>(with_rows: bool) -> ListPanel<'a, ()> {
         ListPanel {
             toolbar: vec![text(u("Filter")).boxed()],
-            columns: vec![TableColumn {
-                title: u("Name"),
-                width: Length::Fill,
-            }],
+            columns: vec![TableColumn::new(u("Name"), Length::Fill)],
             rows: if with_rows {
-                vec![TableRow {
-                    cells: vec![u("R1")],
-                    selected: false,
-                    on_press: None,
-                }]
+                vec![TableRow::text(vec![u("R1")])]
             } else {
                 Vec::new()
             },
@@ -81,7 +82,28 @@ mod tests {
                 hint: Some(u("Place one to see it here")),
                 actions: Vec::new(),
             },
+            options: TableSpec::default(),
         }
+    }
+
+    /// The table options pass through: a hidden header and a taller row.
+    #[test]
+    fn the_table_options_pass_through() {
+        use crate::layout_probe::lay_out_containers;
+        use iced::advanced::widget::Id;
+        let window = iced::Size::new(300.0, 300.0);
+        let t = theme_tokens(ThemeId::GraphiteLight);
+        let mut panel = spec(true);
+        panel.options = TableSpec::default().show_header(false).row_height(40.0);
+        panel.rows = vec![TableRow::text(vec![u("R1")]).id(Id::new("row"))];
+        let laid = lay_out_texts(list_panel(&t, panel), window);
+        assert!(laid.iter().all(|l| l.text != "NAME"));
+        let mut panel = spec(true);
+        panel.options = TableSpec::default().row_height(40.0);
+        panel.rows = vec![TableRow::text(vec![u("R1")]).id(Id::new("row"))];
+        let boxes = lay_out_containers(list_panel(&t, panel), window);
+        let row = boxes.iter().find(|(i, _)| *i == Id::new("row")).unwrap();
+        assert!((row.1.height - 40.0).abs() < 0.5);
     }
 
     /// Toolbar, then header, then rows; with no rows the empty state replaces

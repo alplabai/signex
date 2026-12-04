@@ -180,14 +180,16 @@ pub(super) fn link_row<'a>(
         iced::widget::row![
             property_label(label, label_c),
             container(link)
-                .padding([3, 6])
+                .padding(crate::kit::inset::value_box())
                 .clip(true)
                 .width(Length::FillPortion(PROPERTY_CONTROL_PORTION)),
         ]
         .spacing(SP.m)
         .align_y(iced::Alignment::Center),
     )
-    .padding(crate::kit::inset::vertical(2.0))
+    .padding(crate::kit::inset::vertical(
+        crate::kit::metrics::PROPERTY_ROW_PAD_Y,
+    ))
     .width(Length::Fill)
     .boxed()
 }
@@ -203,10 +205,7 @@ pub(super) fn linked_row<'a>(
     let glow = crate::styles::tokens::resolve(&ctx.tokens).selected_hover;
     let row = container(row)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: lit.then_some(Background::Color(glow)),
-            ..container::Style::default()
-        });
+        .style(crate::kit::surface::fill(lit.then_some(glow)));
     iced::widget::mouse_area(row)
         .on_enter(part_msg(PartPanelMsg::IllustrationHovered(
             IllustrationMsg::FieldHovered(field.clone()),
@@ -272,7 +271,7 @@ pub(super) fn push_part_menu<'a>(
     let more = signex_widgets::button(
         signex_widgets::text(t!(i18n, ids::PROPERTIES_PART_MORE)).size(TS.body),
     )
-    .padding([0.0, SP.s])
+    .padding(crate::kit::inset::horizontal(SP.s))
     .on_press(part_msg(PartPanelMsg::MenuToggled(part)))
     .style(super::super::form_look::ghost_button);
     let more = signex_widgets::tooltip(

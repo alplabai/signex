@@ -34,7 +34,7 @@ pub(in crate::panels) fn view_selected_element_properties<'a>(
         border_c,
         palette,
     };
-    let mut col: Column<Element<'a, PanelMsg>> = Column::new().spacing(0).width(Length::Fill);
+    let mut col: Column<Element<'a, PanelMsg>> = Column::new().width(Length::Fill);
 
     let elem_type = ctx
         .selection_info
@@ -174,7 +174,6 @@ pub(in crate::panels) fn view_selected_element_properties<'a>(
                 &ctx.collapsed_sections,
                 move || {
                     Column::new()
-                        .spacing(0)
                         .width(Length::Fill)
                         .push(run_width_grid(id, is_bus, width, st, &ctx.i18n))
                         .push(crate::panels::wire_color_row(
@@ -389,7 +388,9 @@ fn run_width_grid<'a>(
         .spacing(SP.m)
         .align_y(iced::Alignment::Center),
     )
-    .padding(crate::kit::inset::vertical(2.0))
+    .padding(crate::kit::inset::vertical(
+        crate::kit::metrics::PROPERTY_ROW_PAD_Y,
+    ))
     .width(Length::Fill)
     .boxed()
 }
