@@ -27,6 +27,9 @@ pub struct InteractionState {
     /// The edge pan link of the main window's symbol editor canvas (#2872):
     /// view state, kept out of the symbol draft.
     pub symbol_edge_pan: crate::canvas::EdgePanLink,
+    /// A text input had the keyboard at the last focus probe: the edge pan
+    /// pauses, so typing in a panel never pans (#3496).
+    pub edge_pan_text_focused: bool,
     /// PCB canvases owned by undocked PCB tab windows, so each window keeps
     /// its own camera, viewport and caches (#494). Populated and drained
     /// alongside `canvases`. Reads go through `pcb_canvas_for_window`.

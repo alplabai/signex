@@ -393,11 +393,11 @@ impl<'a> canvas::Program<CanvasAction> for SymbolCanvas<'a> {
         // camera, keys}`. Arm order + patterns are identical to the
         // pre-split god-function; behaviour is byte-identical.
         // An edge pan moved the view: the redraw replays the pointer (#2872).
-        let replayed = self.edge_pan.and_then(|link| link.replayed(event, cursor));
-        let event = replayed.as_ref().unwrap_or(event);
-        if let Some(link) = self.edge_pan {
-            link.observe_event(event, cursor, bounds);
-        }
+        let (taken, cursor) = match self.edge_pan {
+            Some(link) => link.intake(event, cursor, bounds),
+            None => (std::borrow::Cow::Borrowed(event), cursor),
+        };
+        let event = &*taken;
         state.sync_tool_epoch(self.tool_epoch);
         let followed = self.follow_middle_zoom(state, event, bounds, cursor);
         let routed = match event {
