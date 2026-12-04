@@ -170,11 +170,16 @@ fn a_wrapping_row_grows_and_a_plain_row_does_not() {
                 .wrap(true)
                 .id(Id::new("wrapped")),
             TableRow::text(vec![UserText::new(long).into()]).id(Id::new("one_line")),
-            TableRow::text(vec![u("Short")]).wrap(true).id(Id::new("short")),
+            TableRow::text(vec![u("Short")])
+                .wrap(true)
+                .id(Id::new("short")),
         ];
         let laid = lay_out_containers(table(&t, &narrow(), rows, empty()), WINDOW);
         assert!(row_height_of(&laid, "wrapped") > 40.0, "{id:?}");
-        assert!((row_height_of(&laid, "one_line") - 24.0).abs() < 0.5, "{id:?}");
+        assert!(
+            (row_height_of(&laid, "one_line") - 24.0).abs() < 0.5,
+            "{id:?}"
+        );
         assert!(row_height_of(&laid, "short") >= 23.5, "{id:?}");
     }
 }
@@ -216,7 +221,10 @@ fn the_header_can_be_hidden() {
         let spec = TableSpec::default().show_header(false);
         let view = table_with(&t, &spec, &columns(), rows, empty());
         let laid = lay_out_containers(view, WINDOW);
-        assert!(laid.iter().all(|(i, _)| *i != Id::new(HEADER_BAND_ID)), "{id:?}");
+        assert!(
+            laid.iter().all(|(i, _)| *i != Id::new(HEADER_BAND_ID)),
+            "{id:?}"
+        );
         let top = laid.iter().find(|(i, _)| *i == Id::new("row")).unwrap().1.y;
         assert!(top.abs() < 0.5, "{id:?} {top}");
         let texts = lay_out_texts(

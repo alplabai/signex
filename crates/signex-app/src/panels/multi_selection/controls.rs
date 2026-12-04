@@ -61,7 +61,11 @@ where
         )
         .padding([SP.s, SP.xs])
         .on_press(on_pick(value))
-        .style(kit::form::segment_cell(active, true, form_look::segment_cell))
+        .style(kit::form::segment_cell(
+            active,
+            true,
+            form_look::segment_cell,
+        ))
         .boxed();
         let cell = match tip {
             Some(tip) => signex_widgets::tooltip(
@@ -146,9 +150,7 @@ pub(in crate::panels) fn counted_section<'a>(
     .width(Length::Fill)
     .on_press(PanelMsg::ToggleSection(key.to_string()))
     .style(kit::button::bare);
-    let mut col = Column::new()
-        .width(Length::Fill)
-        .push(header.boxed());
+    let mut col = Column::new().width(Length::Fill).push(header.boxed());
     if !is_collapsed {
         col = col.push(content().boxed());
     }

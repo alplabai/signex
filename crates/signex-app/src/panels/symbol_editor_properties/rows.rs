@@ -195,9 +195,7 @@ impl<'f> Form<'f> {
             .into_iter()
             .collect();
         let rows = if open {
-            Column::with_children(body())
-                .width(Length::Fill)
-                .boxed()
+            Column::with_children(body()).width(Length::Fill).boxed()
         } else {
             Space::new().boxed()
         };

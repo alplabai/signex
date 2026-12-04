@@ -126,7 +126,10 @@ mod tests {
         assert_eq!(on(&theme, button::Status::Hovered).text_color, Color::WHITE);
         let off = segment_cell(false, true, flat);
         assert_eq!(off(&theme, button::Status::Active).text_color, Color::BLACK);
-        assert_eq!(off(&theme, button::Status::Hovered).text_color, Color::WHITE);
+        assert_eq!(
+            off(&theme, button::Status::Hovered).text_color,
+            Color::WHITE
+        );
         let grey = segment_cell(false, false, flat);
         assert_eq!(
             grey(&theme, button::Status::Hovered).text_color,
@@ -139,7 +142,10 @@ mod tests {
     fn a_greyable_button_greys_only_when_disabled() {
         let theme = Theme::Dark;
         let live = greyable_button(true, plain);
-        assert_eq!(live(&theme, button::Status::Active).text_color, Color::WHITE);
+        assert_eq!(
+            live(&theme, button::Status::Active).text_color,
+            Color::WHITE
+        );
         let dead = greyable_button(false, plain);
         assert_eq!(
             dead(&theme, button::Status::Active).text_color,
