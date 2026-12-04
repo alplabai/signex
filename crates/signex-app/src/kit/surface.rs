@@ -105,7 +105,6 @@ pub fn soft(fill: Color) -> impl Fn(&Theme) -> container::Style + 'static {
     }
 }
 
-<<<<<<< HEAD
 /// [`soft`] that also sets the text colour: a banner's ground and its ink.
 pub fn tinted(fill: Color, ink: Color) -> impl Fn(&Theme) -> container::Style + 'static {
     move |_: &Theme| container::Style {
