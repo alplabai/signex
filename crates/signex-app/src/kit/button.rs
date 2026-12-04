@@ -340,7 +340,7 @@ pub fn list_row(
 /// accent behind it while hovered or pressed, no edge.
 pub fn wash_link(
     tokens: &ThemeTokens,
-) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+) -> impl Fn(&Theme, button::Status) -> button::Style + use<> {
     let r = resolve(tokens);
     // A text action's hover keeps the copper wash (#3245 ruling 4).
     // ast-grep-ignore: no-copper-wash
