@@ -1,5 +1,5 @@
 //! Line-art illustrations under the Properties header (epic #2523, mockup rows 40 to 51):
-//! a part, a pin, a footprint thumbnail, a wire or bus, a net label, a port,
+//! a part, a pin, a wire or bus, a net label, a port,
 //! a power port, a text note, a sheet symbol, a drawing shape and a harness
 //! connector (mockup row 152). Each
 //! builder turns the selected object into plain `Illustration` data, with
@@ -8,7 +8,6 @@
 //! drawn, so no builder takes one.
 
 pub(super) mod drawing_shape;
-pub(super) mod footprint_thumb;
 pub(super) mod part;
 pub(super) mod pin;
 pub(super) mod sheet_symbol;

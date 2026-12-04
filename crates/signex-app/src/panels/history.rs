@@ -18,7 +18,7 @@ use signex_i18n::{I18n, Localized, ids, t};
 use signex_widgets::theme_ext;
 use signex_widgets::{button, text};
 
-use super::{PanelContext, PanelMsg};
+use super::{PanelBody, PanelContext, PanelMsg};
 use crate::styles::{Spacing, TypeScale};
 
 mod diff_view;
@@ -124,8 +124,9 @@ pub enum HistoryRenderMode {
 /// Render the History panel. Delegates row rendering to
 /// [`signex_widgets::history_pane()`]; layers on the "no active
 /// file" / "not in a git repo" / "loading" header + the working-
-/// tree pseudo-card.
-pub fn view_history<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
+/// tree pseudo-card. The body scrolls its own rows, so the kit gives it the
+/// whole space.
+pub fn view_history<'a>(ctx: &'a PanelContext) -> PanelBody<'a, PanelMsg> {
     let muted = theme_ext::text_secondary(&ctx.tokens);
     let primary = theme_ext::text_primary(&ctx.tokens);
     let border = theme_ext::border_color(&ctx.tokens);
@@ -137,7 +138,7 @@ pub fn view_history<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     if state.mode == HistoryRenderMode::Ready
         && let Some(repo) = &state.repo
     {
-        return repo_view::view(ctx, repo);
+        return PanelBody::Own(repo_view::view(ctx, repo));
     }
 
     let inner: Element<'a, PanelMsg> = match &state.mode {
@@ -213,10 +214,12 @@ pub fn view_history<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     };
 
     let body = container(inner).padding(SP.m).width(Length::Fill).boxed();
-    super::panel_scrollable(body)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .boxed()
+    PanelBody::Own(
+        super::panel_scrollable(body)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .boxed(),
+    )
 }
 
 /// Single muted card used by the empty/no-repo/loading/error states.

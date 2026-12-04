@@ -11,7 +11,7 @@ use signex_types::pcb_graphic::BoardGraphicKind;
 
 use super::drawing::{self, keys};
 use super::linked::{self, linked_row, prefixed, two_fields, unit};
-use super::rows::{Look, PAD_X, Section, any_layer_value, stack};
+use super::rows::{Look, Section, any_layer_value, stack};
 use super::{GraphicFacts, PrimitiveField as F, SP, TS};
 use crate::panels::{PanelContext, PanelMsg};
 use signex_widgets::property_illustration::FieldId;
@@ -171,7 +171,7 @@ fn text_section<'a>(look: Look<'a>, f: &'a GraphicFacts) -> Option<Element<'a, P
         hot,
         super::frame_text::text_box(look, f),
     ))
-    .padding([SP.xs, PAD_X])
+    .padding(crate::kit::inset::vertical(SP.xs))
     .width(Length::Fill)
     .boxed();
     s.push(
@@ -187,7 +187,6 @@ fn text_section<'a>(look: Look<'a>, f: &'a GraphicFacts) -> Option<Element<'a, P
                 .size(TS.caption)
                 .color(crate::styles::tokens::resolve(look.tokens()).ink4),
         )
-        .padding([0.0, PAD_X])
         .width(Length::Fill)
         .boxed(),
     );

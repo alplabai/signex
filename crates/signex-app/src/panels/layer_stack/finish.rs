@@ -8,7 +8,7 @@
 use std::fmt;
 use std::path::PathBuf;
 
-use iced::widget::{Column, Row, column, pick_list, row, scrollable};
+use iced::widget::{Column, Row, column, pick_list, row};
 use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_types::pcb_stack::{
@@ -188,10 +188,7 @@ pub(super) fn view<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Ele
         col = col.push(note(ids::PCB_STACK_FINISH_DEFAULT));
     }
     col = col.push(note(ids::PCB_STACK_FINISH_NOTE));
-    scrollable(col)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .boxed()
+    crate::panels::panel_scrollable(col.boxed()).boxed()
 }
 
 fn section_title<'a>(ctx: &'a PanelContext, id: MessageId) -> Element<'a, PanelMsg> {

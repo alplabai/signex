@@ -107,7 +107,7 @@ impl Signex {
         // A list that fits keeps the same room on its right (LP3 #3518: the
         // room is always reserved), so nothing moves when it starts to scroll.
         let body: Element<'_, Message> = if shown < height {
-            crate::kit::pane_scroll(tokens, list.width(Length::Fill).boxed())
+            crate::kit::pane_scroll::pane_scroll_room(tokens, list.width(Length::Fill).boxed())
                 .height((shown - 2.0 * crate::status_bar::POPUP_PADDING).max(0.0))
                 .boxed()
         } else {

@@ -35,6 +35,11 @@ pub use diff_pair_classes::{
     ClassMember, class_members, diff_pairs_with_classes, pair_count, pair_tag_nets,
     pairs_by_every_suffix,
 };
+mod net_parameters;
+pub use net_parameters::{
+    NetParamMembers, NetParameterRow, carried_names, net_param_members, net_parameter_rows,
+    sheet_net_members,
+};
 mod diff_pair_partners;
 pub use diff_pair_partners::{
     ListedPair, LonePairMember, PairFoundBy, listed_pairs, lone_pair_members,

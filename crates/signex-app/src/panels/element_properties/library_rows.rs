@@ -114,7 +114,6 @@ pub(super) fn push_footprint_row<'a>(
                     .size(TS.caption)
                     .color(muted),
             )
-            .padding([0, PROPERTY_ROW_PAD_X])
             .boxed(),
         );
     }
@@ -191,7 +190,7 @@ pub(super) fn library_and_id_row<'a>(
         .spacing(SP.m)
         .align_y(iced::Alignment::Center),
     )
-    .padding([2, PROPERTY_ROW_PAD_X])
+    .padding(crate::kit::inset::vertical(2.0))
     .width(Length::Fill)
     .boxed()
 }
@@ -310,7 +309,7 @@ fn out_of_date_row<'a>(
     }
     actions
         .spacing(SP.m)
-        .padding([SP.xs, SP.m])
+        .padding(crate::kit::inset::vertical(SP.xs))
         .align_y(iced::Alignment::Center)
         .boxed()
 }
@@ -373,7 +372,7 @@ pub(super) fn library_banner<'a>(
         });
     Some(
         container(banner)
-            .padding([SP.xs, SP.m])
+            .padding(crate::kit::inset::vertical(SP.xs))
             .width(Length::Fill)
             .boxed(),
     )
@@ -458,7 +457,7 @@ pub(super) fn push_part_actions<'a>(
     .vertical_spacing(crate::kit::metrics::BUTTON_GAP);
     c.push(
         iced::widget::container(buttons)
-            .padding([SP.xs, SP.m])
+            .padding(crate::kit::inset::vertical(SP.xs))
             .width(Length::Fill)
             .boxed(),
     )

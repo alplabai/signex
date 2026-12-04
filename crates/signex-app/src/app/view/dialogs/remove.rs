@@ -10,11 +10,11 @@ use signex_i18n::{I18n, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, button::Status, raw, text};
 
-use super::widgets::modal_title_header;
 use crate::app::state::ModalId;
+use crate::kit::{FooterAction, FooterKind};
 use crate::styles::{
-    CalloutTone, DialogButtonKind, DialogIcon, Radii, chrome_px, dialog_body, dialog_button,
-    dialog_callout, dialog_footer, dialog_intro, ti, tokens,
+    CalloutTone, DialogButtonKind, DialogIcon, Radii, chrome_px, dialog_body, dialog_callout,
+    dialog_intro, ti, tokens,
 };
 
 pub(crate) mod content;
@@ -50,14 +50,29 @@ const DELETE_MIX: f32 = 0.60;
 
 impl Signex {
     pub(in crate::app::view) fn view_remove_dialog(&self) -> Element<'_, Message> {
-        let dialog = self.view_remove_dialog_body();
-        self.wrap_dialog(ModalId::RemoveDialog, dialog, super::sizes::REMOVE)
+        let Some((spec, body)) = self.remove_dialog_parts() else {
+            return container(Space::new()).boxed();
+        };
+        crate::kit::modal::modal(&self.document_view.panel_ctx.tokens, spec, body, None)
     }
 
     pub(in crate::app::view) fn view_remove_dialog_body(&self) -> Element<'_, Message> {
-        let Some(ref st) = self.ui_state.remove_dialog else {
+        let Some((spec, body)) = self.remove_dialog_parts() else {
             return container(Space::new()).boxed();
         };
+        crate::kit::modal::modal_card(&self.document_view.panel_ctx.tokens, spec, body, None)
+    }
+
+    /// The modal's spec (title, size, drag, footer) and its body for the
+    /// stage it is on; `None` while it is closed. The Enter key is the
+    /// modal's own claim (`remove::content`), so no kit keys are registered.
+    fn remove_dialog_parts(
+        &self,
+    ) -> Option<(
+        crate::kit::modal::ModalSpec<'_, Message>,
+        Element<'_, Message>,
+    )> {
+        let st = self.ui_state.remove_dialog.as_ref()?;
 
         let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = self.ui_state.i18n.as_ref();
@@ -66,33 +81,33 @@ impl Signex {
         } else {
             ids::DIALOG_REMOVE_TITLE
         };
-        let header_content: Element<'_, Message> = modal_title_header(
-            t!(i18n, title).into_string(),
+        let mut spec = self.kit_dialog_spec(
+            "remove",
+            ModalId::RemoveDialog,
+            t!(i18n, title).into(),
             Message::Remove(RemoveMsg::Close),
-            tokens,
+            super::sizes::REMOVE,
         );
-        let header = self.modal_header(header_content, ModalId::RemoveDialog);
-        let width = self.dialog_width(ModalId::RemoveDialog, super::sizes::REMOVE);
 
         if st.unsaved_prompt {
             let (body, can_discard) = self.exclude_dirty_prompt(st);
-            return exclude_dirty_card(i18n, body, can_discard, header, width, tokens);
+            let (actions, card) = exclude_dirty_parts(i18n, body, can_discard, tokens);
+            spec.actions = actions;
+            return Some((spec, card));
         }
 
         let content = self.remove_content(st, i18n);
-        let mut buttons = vec![dialog_button(
-            t!(i18n, ids::DIALOG_BUTTON_CANCEL),
-            DialogButtonKind::Cancel,
+        spec = spec.action(
+            FooterKind::Cancel,
+            t!(i18n, ids::DIALOG_BUTTON_CANCEL).into(),
             Some(Message::Remove(RemoveMsg::Close)),
-            tokens,
-        )];
+        );
         if let (Some((label, kind)), Some(choice)) = (content.footer_action(), content.selected) {
-            buttons.push(dialog_button(
-                t!(i18n, label),
-                kind,
+            spec = spec.action(
+                footer_kind(kind),
+                t!(i18n, label).into(),
                 Some(Message::Remove(RemoveMsg::Confirm(choice))),
-                tokens,
-            ));
+            );
         }
 
         let mut body = column![dialog_intro(
@@ -111,10 +126,7 @@ impl Signex {
             body = body.push(option_card(i18n, card, on, tokens));
         }
 
-        container(column![header, dialog_body(body), dialog_footer(buttons)].width(width))
-            .style(crate::styles::modal_card(tokens))
-            .clip(true)
-            .boxed()
+        Some((spec, dialog_body(body)))
     }
 }
 
@@ -291,53 +303,56 @@ fn radio_mark<'a>(selected: bool, tokens: &ThemeTokens) -> Element<'a, Message> 
 
 /// Unsaved-edits stage of the Remove modal (#738): Save / Discard / Cancel.
 /// Cancel is `RemoveMsg::Close`, the same message Esc resolves to.
-fn exclude_dirty_card<'a>(
+fn exclude_dirty_parts<'a>(
     i18n: &I18n,
     body: String,
     can_discard: bool,
-    header: Element<'a, Message>,
-    width: Length,
     tokens: &ThemeTokens,
-) -> Element<'a, Message> {
-    // Discard is withheld when another open project shares the target.
-    let mut buttons = vec![dialog_button(
+) -> (Vec<FooterAction<'a, Message>>, Element<'a, Message>) {
+    let action = |kind, label: signex_i18n::Localized, on_press| FooterAction {
+        kind,
+        label: label.into(),
+        on_press: Some(on_press),
+        icon: None,
+    };
+    let mut buttons = vec![action(
+        FooterKind::Cancel,
         t!(i18n, ids::DIALOG_BUTTON_CANCEL),
-        DialogButtonKind::Cancel,
-        Some(Message::Remove(RemoveMsg::Close)),
-        tokens,
+        Message::Remove(RemoveMsg::Close),
     )];
+    // Discard is withheld when another open project shares the target.
     if can_discard {
-        buttons.push(dialog_button(
+        buttons.push(action(
+            FooterKind::Danger,
             t!(i18n, ids::DIALOG_BUTTON_DISCARD),
-            DialogButtonKind::Danger,
-            Some(Message::Remove(RemoveMsg::ExcludeDirty(
+            Message::Remove(RemoveMsg::ExcludeDirty(
                 crate::app::ExcludeDirtyChoice::Discard,
-            ))),
-            tokens,
+            )),
         ));
     }
-    buttons.push(dialog_button(
+    buttons.push(action(
+        FooterKind::Primary,
         t!(i18n, ids::DIALOG_BUTTON_SAVE),
-        DialogButtonKind::Primary,
-        Some(Message::Remove(RemoveMsg::ExcludeDirty(
+        Message::Remove(RemoveMsg::ExcludeDirty(
             crate::app::ExcludeDirtyChoice::Save,
-        ))),
+        )),
+    ));
+    let intro = dialog_body(dialog_intro(
+        DialogIcon::Warn,
+        t!(i18n, ids::DIALOG_EXCLUDE_DIRTY_QUESTION).into_string(),
+        Some(body),
         tokens,
     ));
-    container(
-        column![
-            header,
-            dialog_body(dialog_intro(
-                DialogIcon::Warn,
-                t!(i18n, ids::DIALOG_EXCLUDE_DIRTY_QUESTION).into_string(),
-                Some(body),
-                tokens,
-            )),
-            dialog_footer(buttons),
-        ]
-        .width(width),
-    )
-    .style(crate::styles::modal_card(tokens))
-    .clip(true)
-    .boxed()
+    (buttons, intro)
+}
+
+/// The kit footer slot of a footer button role: the solid destructive one
+/// is the primary slot's danger look, the tinted one stays at the left.
+fn footer_kind(kind: DialogButtonKind) -> FooterKind {
+    match kind {
+        DialogButtonKind::Primary | DialogButtonKind::Accent => FooterKind::Primary,
+        DialogButtonKind::DangerSolid => FooterKind::DangerPrimary,
+        DialogButtonKind::Danger => FooterKind::Danger,
+        _ => FooterKind::Secondary,
+    }
 }

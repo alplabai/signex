@@ -15,7 +15,7 @@ pub use position::{
     CoordinateReader, PlacementPosition, PositionField, PrePlacementPositionMsg, wire_length,
 };
 
-use iced::widget::{Column, container, scrollable};
+use iced::widget::{Column, container};
 use iced::{Element, Length, Widget};
 use signex_i18n::{I18n, ids, t};
 use signex_types::schematic::Point;
@@ -110,14 +110,8 @@ pub(super) fn view<'a>(pp: &PrePlacementData, ctx: &'a PanelContext) -> Element<
     }
     col = col.push(location(pp, ctx, look).boxed());
     col = col.push(properties(pp, ctx, look));
-    container(
-        scrollable(col)
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .style(form_look::scrollbar_style),
-    )
-    .width(Length::Fill)
-    .boxed()
+    // The pane scroller wraps this (`panel_body`).
+    container(col).width(Length::Fill).boxed()
 }
 
 /// The cursor, the point untyped coordinates follow.

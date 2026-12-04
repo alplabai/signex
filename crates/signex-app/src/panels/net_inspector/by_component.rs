@@ -9,7 +9,9 @@ use signex_i18n::{UserText, ids, t};
 use signex_widgets::text;
 
 use super::by_net::{CHEVRON_LEAD, PINS_W, expanded_fill, heading, more_row};
-use super::{ComponentPinRow, ComponentRow, NetInspectorMsg, NetInspectorView, SP, TS, msg};
+use super::{
+    CELL_PAD_X, ComponentPinRow, ComponentRow, NetInspectorMsg, NetInspectorView, SP, TS, msg,
+};
 use crate::panels::{PanelContext, PanelMsg};
 use crate::styles::{ChromeMetrics, ti, tokens::resolve};
 
@@ -36,31 +38,28 @@ pub(super) fn list<'a>(ctx: &'a PanelContext, view: &'a NetInspectorView) -> Ele
         ]
         .boxed();
     }
-    let mut list: Column<Element<'a, PanelMsg>> = column![
-        heading(
-            ctx,
-            CHEVRON_LEAD,
-            &[
-                (
-                    ids::PANELS_NET_INSPECTOR_COLUMN_PART,
-                    Length::FillPortion(1),
-                    Horizontal::Left
-                ),
-                (
-                    ids::PANELS_NET_INSPECTOR_COLUMN_VALUE_FOOTPRINT,
-                    Length::FillPortion(3),
-                    Horizontal::Left
-                ),
-                (
-                    ids::PANELS_NET_INSPECTOR_COLUMN_PINS,
-                    Length::Fixed(PINS_W),
-                    Horizontal::Right
-                ),
-            ],
-        ),
-        super::rule(ctx),
-    ]
-    .width(Length::Fill);
+    let head = heading(
+        ctx,
+        CHEVRON_LEAD,
+        &[
+            (
+                ids::PANELS_NET_INSPECTOR_COLUMN_PART,
+                Length::FillPortion(1),
+                Horizontal::Left,
+            ),
+            (
+                ids::PANELS_NET_INSPECTOR_COLUMN_VALUE_FOOTPRINT,
+                Length::FillPortion(3),
+                Horizontal::Left,
+            ),
+            (
+                ids::PANELS_NET_INSPECTOR_COLUMN_PINS,
+                Length::Fixed(PINS_W),
+                Horizontal::Right,
+            ),
+        ],
+    );
+    let mut list: Column<Element<'a, PanelMsg>> = column![head].width(Length::Fill);
     for part in &view.components {
         list = list.push(part_block(ctx, part));
     }
@@ -152,7 +151,7 @@ fn part_row<'a>(ctx: &'a PanelContext, part: &'a ComponentRow) -> Element<'a, Pa
     .align_y(Alignment::Center);
     signex_widgets::button(line)
         .width(Length::Fill)
-        .padding([0.0, SP.l])
+        .padding(crate::kit::inset::horizontal(CELL_PAD_X))
         .on_press(msg(NetInspectorMsg::ComponentToggled(part.key.clone())))
         .style(crate::styles::menu_item(tokens))
         .boxed()
@@ -180,7 +179,7 @@ fn pin_heading<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
         .spacing(SP.s)
         .align_y(Alignment::Center),
     )
-    .padding([SP.xs, SP.l])
+    .padding([SP.xs, CELL_PAD_X])
     .width(Length::Fill)
     .boxed()
 }
@@ -237,13 +236,13 @@ fn pin_row<'a>(ctx: &'a PanelContext, pin: &'a ComponentPinRow) -> Element<'a, P
     .align_y(Alignment::Center);
     let Some(net) = &pin.net else {
         return container(line)
-            .padding([SP.xs, SP.l])
+            .padding([SP.xs, CELL_PAD_X])
             .width(Length::Fill)
             .boxed();
     };
     signex_widgets::button(line)
         .width(Length::Fill)
-        .padding([SP.xs, SP.l])
+        .padding([SP.xs, CELL_PAD_X])
         .on_press(msg(NetInspectorMsg::MemberClicked {
             net: net.clone(),
             anchor: pin.anchor.clone(),

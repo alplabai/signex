@@ -22,11 +22,11 @@ use crate::layout_probe::{LaidOutText, lay_out_inputs, lay_out_texts, natural};
 use crate::panels::{PanelContext, PanelMsg};
 
 const VALUE: &str = "12.704";
-/// The width the Properties scroller takes off its content: the thin bar,
-/// its gutter on each side and the gap before it (`panel_scrollable`).
-const PANEL_SCROLL_ROOM: f32 = signex_widgets::theme_ext::ChromeMetrics::DEFAULT.scroller
-    + 2.0 * signex_widgets::theme_ext::ChromeMetrics::DEFAULT.scroller_gutter
-    + crate::panels::scroll::SCROLLBAR_GAP;
+/// The width the Properties scroller takes off its content
+/// (`panel_scrollable`): the page inset on both sides (K0) and the bar's
+/// room (#3473). Rows are flush inside it.
+const PANEL_SCROLL_ROOM: f32 =
+    2.0 * crate::kit::metrics::PANEL_SIDE_INSET + crate::kit::metrics::PANE_SCROLL_ROOM;
 /// The row width inside the default dock, its scrollbar taken off.
 const DEFAULT_ROW: f32 = crate::dock::DEFAULT_RIGHT_DOCK_WIDTH - PANEL_SCROLL_ROOM;
 const NARROW_ROW: f32 = 220.0;

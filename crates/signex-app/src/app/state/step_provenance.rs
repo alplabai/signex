@@ -62,6 +62,14 @@ impl DocumentState {
         }
     }
 
+    /// Close the open typing run on the sheet at `path` only, so its next
+    /// edit is a step of its own.
+    pub(crate) fn end_typing_run_on(&mut self, path: &std::path::Path) {
+        if let Some(engine) = self.engines.get_mut(path) {
+            engine.end_field_edit_run();
+        }
+    }
+
     /// Put the plain steps every sheet and board recorded after `mark` into
     /// one new command group and record which of them hold it (#2959). `None`
     /// (no id spent) when none recorded a step. The app side, which decides

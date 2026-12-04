@@ -529,6 +529,7 @@ fn apply_edit(editor: &mut crate::app::SymbolDocument, msg: SymbolEditorMsg) {
         | SymbolEditorMsg::FlipSelected
         | SymbolEditorMsg::DeleteSelected
         | SymbolEditorMsg::AlignSelectedToGrid
+        | SymbolEditorMsg::AlignSelected(_)
         | SymbolEditorMsg::SetPinNumber { .. }
         | SymbolEditorMsg::SetPinName { .. } => apply_symbol_transform(editor, msg),
 

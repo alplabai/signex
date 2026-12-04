@@ -160,6 +160,9 @@ impl Signex {
             crate::panels::PanelMsg::Directive(event) => {
                 self.directive_panel_event(event);
             }
+            crate::panels::PanelMsg::PortNetParams(event) => {
+                self.port_net_params_event(event);
+            }
             crate::panels::PanelMsg::EditNoErcRules(uuid, edit) => {
                 self.edit_no_erc_rules(*uuid, edit);
             }

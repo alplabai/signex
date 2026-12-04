@@ -16,6 +16,7 @@ use tempfile::TempDir;
 pub(crate) fn empty_sheet() -> SchematicSheet {
     SchematicSheet {
         uuid: uuid::Uuid::now_v7(),
+        net_parameters: Default::default(),
         version: 0,
         generator: String::new(),
         generator_version: String::new(),

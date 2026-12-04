@@ -73,6 +73,7 @@ fn clear_objects(sheet: &mut SchematicSheet) {
         text_widths: _,
         text_extents: _,
         net_colors: _,
+        net_parameters: _,
         drawing_placements: _,
         frame: _,
         page: _,
@@ -129,6 +130,7 @@ fn append_objects(merged: &mut SchematicSheet, copy: SchematicSheet) {
         text_widths: _,
         text_extents: _,
         net_colors: _,
+        net_parameters: _,
         drawing_placements: _,
         frame: _,
         page: _,
@@ -300,5 +302,34 @@ mod tests {
             .map(|l| l.text.as_str())
             .collect();
         assert_eq!(texts, ["FB_1", "FB_2"]);
+    }
+
+    /// A net's parameter list is sheet data, like its colour: the copies
+    /// repeat placed objects only, so the list is carried once, unchanged.
+    #[test]
+    fn a_nets_parameter_list_is_carried_once_not_repeated() {
+        let mut sheet = SchematicSheet::default();
+        sheet
+            .labels
+            .push(Label::new("VCC", Point::new(0.0, 0.0), LabelType::Net));
+        let list = vec![signex_types::schematic::NetParameter {
+            name: "Impedance".into(),
+            value: "50R".into(),
+        }];
+        sheet.net_parameters.insert("VCC".into(), list.clone());
+        let repeated = PlacementPayload::new(sheet).repeated(
+            3,
+            1.0,
+            0.0,
+            &mut SequentialIds::default(),
+            |_, _| None,
+        );
+        let fragment = repeated.fragment();
+        assert_eq!(fragment.labels.len(), 3, "the label is repeated");
+        assert_eq!(fragment.net_parameters.len(), 1);
+        assert_eq!(
+            fragment.net_parameters["VCC"], list,
+            "the list is not tripled"
+        );
     }
 }

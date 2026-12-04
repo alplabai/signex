@@ -114,6 +114,15 @@ pub enum EngineError {
     DirectiveNotFound { kind: &'static str, id: uuid::Uuid },
     #[error("a directive region needs two different corners with finite coordinates")]
     InvalidDirectiveRegion,
+    #[error(
+        "a net parameter needs a name with no space at either end and no control character, \
+         and a value with no control character"
+    )]
+    InvalidNetParameter,
+    #[error("net {net} already has a parameter {name:?}")]
+    NetParameterExists { net: String, name: String },
+    #[error("net {net} has no parameter {name:?}")]
+    NetParameterNotFound { net: String, name: String },
     #[error("no harness {kind} {id} is on this sheet")]
     HarnessNotFound { kind: &'static str, id: uuid::Uuid },
     #[error(

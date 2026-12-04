@@ -9,6 +9,7 @@ use signex_widgets::Label;
 
 use super::metrics::TILE_GRID_GAP;
 use super::stat_tile::stat_tile_sized;
+use crate::styles::pixel_snap;
 
 /// One tile of a grid.
 pub struct Tile<'a> {
@@ -61,6 +62,39 @@ pub fn tile_grid<'a, M: 'a>(
     grid.boxed()
 }
 
+/// Finished `cells`, `columns` to a row with `gap` between them, each on whole
+/// pixels (`pixel_snap`) and of equal width; a short last row is filled out
+/// with space. For cells that bring their own height and press behaviour,
+/// such as a row of [`stat_tile::compact_tile`](super::stat_tile::compact_tile).
+pub fn cell_grid<'a, M: 'a>(
+    columns: usize,
+    gap: f32,
+    cells: Vec<Element<'a, M>>,
+) -> Element<'a, M> {
+    let columns = columns.max(1);
+    let mut grid = Column::<Element<'a, M>>::new()
+        .width(Length::Fill)
+        .spacing(gap);
+    let mut cells = cells.into_iter().peekable();
+    while cells.peek().is_some() {
+        let mut line = Row::<Element<'a, M>>::new()
+            .width(Length::Fill)
+            .height(Length::Shrink)
+            .spacing(gap);
+        for slot in 0..columns {
+            line = match cells.next() {
+                Some(cell) => line.push(pixel_snap(
+                    container(cell).width(Length::FillPortion(1)).boxed(),
+                )),
+                None if slot > 0 => line.push(Space::new().width(Length::FillPortion(1)).boxed()),
+                None => line,
+            };
+        }
+        grid = grid.push(line.boxed());
+    }
+    grid.boxed()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -72,6 +106,42 @@ mod tests {
         Tile {
             value: UserText::new(value).into(),
             label: UserText::new(label).into(),
+        }
+    }
+
+    /// Finished compact tiles fall into equal columns, a row is one
+    /// `compact_height` and the rows are one `gap` apart.
+    #[test]
+    fn a_cell_grid_keeps_its_columns_and_the_compact_height() {
+        use crate::kit::{Compact, Tone, compact_height, compact_tile};
+        use crate::layout_probe::{find, lay_out_texts};
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let t = theme_tokens(id);
+            let cells: Vec<Element<'static, ()>> = ["A", "B", "C", "D"]
+                .into_iter()
+                .map(|label| {
+                    compact_tile(
+                        &t,
+                        Compact {
+                            label: UserText::new(label).into(),
+                            value: UserText::new("1").into(),
+                            tone: Tone::Plain,
+                            hot: false,
+                            wraps: false,
+                        },
+                    )
+                })
+                .collect();
+            let laid = lay_out_texts(cell_grid(3, 4.0, cells), iced::Size::new(300.0, 200.0));
+            let at = |label: &str| find(&laid, label).bounds;
+            let (a, b, c, d) = (at("A"), at("B"), at("C"), at("D"));
+            // Each cell is snapped to a whole pixel, so edges are within one.
+            assert!(((b.x - a.x) - (c.x - b.x)).abs() <= 1.0, "{id:?}: columns");
+            assert!((d.x - a.x).abs() <= 1.0, "{id:?}: the next row restarts");
+            assert!(
+                ((d.y - a.y) - (compact_height() + 4.0)).abs() <= 1.0,
+                "{id:?}: a row is one compact height and a gap"
+            );
         }
     }
 

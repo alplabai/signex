@@ -1,46 +1,14 @@
-//! The Net Parameters chrome of a power port (the All / Parameters / Rules /
-//! Classes tabs, the empty card and its Add button) plus the 3x3
-//! justification-grid picker of a net label. Moved from the former
-//! single-file `properties_parameters` module.
+//! The empty-state row of the Net Parameters section and the 3x3
+//! justification-grid picker of a net label. The section itself is
+//! `port_net_params`.
 
 use super::super::*;
-use crate::styles::{Spacing, TypeScale};
+use crate::styles::TypeScale;
 use iced::Widget;
 use signex_i18n::{MessageId, ids};
 
-/// Default type / spacing scales; equal to the old literals at the default size.
+/// Default type scale; equal to the old literals at the default size.
 const TS: TypeScale = TypeScale::DEFAULT;
-const SP: Spacing = Spacing::DEFAULT;
-
-/// Net Parameters tabs — All / Parameters / Rules / Classes, as a segmented
-/// control. A net holds no parameters, rules or classes here yet, so All
-/// stays on and every tab shows the same empty card.
-pub fn net_params_tabs<'a>(
-    i18n: &signex_i18n::I18n,
-    tokens: &ThemeTokens,
-) -> Element<'a, PanelMsg> {
-    let tabs: [MessageId; 4] = [
-        ids::PROPERTIES_TAB_ALL,
-        ids::PROPERTIES_TAB_PARAMETERS,
-        ids::PROPERTIES_TAB_RULES,
-        ids::PROPERTIES_TAB_CLASSES,
-    ];
-    let options = tabs.into_iter().enumerate().map(|(index, label)| {
-        (
-            index,
-            signex_widgets::Label::from(signex_i18n::t!(i18n, label)),
-        )
-    });
-    let style = crate::styles::tokens::resolve(tokens)
-        .segmented(TS.body)
-        .fill_width(true);
-    // All (the first tab) is the one that stays on; a press changes nothing.
-    let strip = signex_widgets::segmented(options, 0, style, |_| PanelMsg::Noop);
-    container(strip)
-        .padding([4, PROPERTY_ROW_PAD_X])
-        .width(Length::Fill)
-        .boxed()
-}
 
 /// Empty-state row — centered muted text spanning the whole row.
 pub fn empty_section_row<'a>(
@@ -64,25 +32,6 @@ pub fn empty_section_row<'a>(
         },
         ..container::Style::default()
     })
-    .boxed()
-}
-
-/// The Add ▾ button under the Net Parameters card.
-pub fn net_params_add_bar<'a>(i18n: &signex_i18n::I18n) -> Element<'a, PanelMsg> {
-    container(
-        row![
-            Space::new().width(Length::Fill),
-            signex_widgets::button(
-                text(signex_i18n::t!(i18n, ids::PROPERTIES_NET_PARAMS_ADD)).size(TS.body)
-            )
-            .padding([SP.s, SP.l])
-            .on_press(PanelMsg::Noop)
-            .style(crate::panels::form_look::ghost_button),
-        ]
-        .align_y(iced::Alignment::Center),
-    )
-    .padding([6, PROPERTY_ROW_PAD_X])
-    .width(Length::Fill)
     .boxed()
 }
 

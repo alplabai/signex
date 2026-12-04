@@ -85,6 +85,7 @@ pub(super) fn can_change_document(msg: &SymbolEditorMsg) -> bool {
         | M::RotateSelected { .. }
         | M::DeleteSelected
         | M::AlignSelectedToGrid
+        | M::AlignSelected(_)
         | M::SetPinNumber { .. }
         | M::SetPinName { .. }
         | M::PrevPart

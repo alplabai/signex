@@ -69,7 +69,7 @@ fn notes_column<'a>(
 ) -> Column<Element<'a, PanelMsg>> {
     let mut column: Column<Element<'a, PanelMsg>> = Column::new()
         .spacing(SP.xs)
-        .padding([SP.xs, SP.m])
+        .padding(crate::kit::inset::vertical(SP.xs))
         .width(Length::Fill);
     for block in blocks {
         column = column.push(note_row(ctx, block));
