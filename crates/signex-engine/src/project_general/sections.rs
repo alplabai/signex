@@ -287,6 +287,8 @@ pub(super) struct SectionsSnapshot {
     /// The extensions' project data (#3074); only
     /// `ProjectExtensionCommand` writes it.
     extensions: signex_types::project::ExtensionData,
+    /// The To-Do list (#3505) as stored; only `ProjectTaskCommand` writes it.
+    tasks: Option<serde_json::Value>,
 }
 
 impl SectionsSnapshot {
@@ -305,6 +307,7 @@ impl SectionsSnapshot {
             rails: data.rails_value(),
             bom_alternates: data.bom_alternates.clone(),
             extensions: data.extensions.clone(),
+            tasks: data.tasks_value().cloned(),
         }
     }
 
@@ -322,5 +325,6 @@ impl SectionsSnapshot {
         data.restore_rails_value(self.rails);
         data.bom_alternates = self.bom_alternates;
         data.extensions = self.extensions;
+        data.restore_tasks_value(self.tasks);
     }
 }

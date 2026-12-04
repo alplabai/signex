@@ -262,7 +262,7 @@ fn group_line<'a>(
 
 /// A part row: the thumbnail (Previews), then one cell per visible
 /// column, "—" where a value is not set; a hovered row's first cell ends
-/// in Place.
+/// in Place and the star, a starred row's in the lit star.
 fn part_line<'a>(
     state: &'a LibraryState,
     r: &'a TableRow,
@@ -283,6 +283,7 @@ fn part_line<'a>(
         hovered: panel.hovered.as_ref() == Some(&key),
         menu_open: panel.row_menu.as_ref().is_some_and(|m| m.key == key),
     };
+    let starred = panel.favorites.is_starred(&key);
     // A lit row's text takes the inks for its fill.
     let (text_ink, muted_ink) = flags.inks(colors);
     let place = LibraryMessage::ComponentsPanelPlace {
@@ -324,16 +325,21 @@ fn part_line<'a>(
         } else {
             6.0
         };
-        // The inline Place sits in the first column, which never scrolls
-        // out of reach the way the row's end does.
-        let content: Element<'a, LibraryMessage> = if i == 0 && flags.hovered {
-            row![
-                cell.width(Length::Fill),
-                look::place_button(place.clone(), lk.tokens, i18n)
-            ]
-            .spacing(crate::kit::metrics::LIST_INLINE_GAP)
-            .align_y(Alignment::Center)
-            .boxed()
+        // The inline Place and the star sit in the first column, which never
+        // scrolls out of reach the way the row's end does. The star shows on
+        // hover and stays lit on a starred row (mockup row 224).
+        let content: Element<'a, LibraryMessage> = if i == 0 && (flags.hovered || starred) {
+            let mut first = row![cell.width(Length::Fill)]
+                .spacing(crate::kit::metrics::LIST_INLINE_GAP)
+                .align_y(Alignment::Center);
+            if flags.hovered {
+                first = first.push(look::place_button(place.clone(), lk.tokens, i18n));
+            }
+            first
+                .push(crate::panels::favorites::star(
+                    &key, starred, lk.tokens, i18n,
+                ))
+                .boxed()
         } else {
             cell.boxed()
         };

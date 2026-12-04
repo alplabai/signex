@@ -39,6 +39,12 @@ impl FootprintSourceRef {
         };
         (!parsed.version.is_empty() && parsed.to_string() == text).then_some(parsed)
     }
+
+    /// The `<library uuid>:<footprint uuid>` key a part stores to name this
+    /// library footprint (without its version), as Choose footprint writes it.
+    pub fn binding_key(&self) -> String {
+        format!("{}:{}", self.library, self.footprint)
+    }
 }
 
 /// Which pad each symbol pin lands on. Empty is the 1:1 map: pin `n` lands

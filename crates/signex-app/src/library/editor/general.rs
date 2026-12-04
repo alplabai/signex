@@ -453,13 +453,19 @@ fn pin_to_pad_column<'a>(
         },
         ..container::Style::default()
     });
-    column![
-        head,
-        boxed.boxed(),
-        text(t!(i18n, ids::EDITORS_COMPONENT_PIN_TO_PAD_HINT, "pin" => hint_pin))
+    // After Match by name its report takes the hint's place (mockup row 227).
+    let foot = match state.gui.pin_map_state.name_match.as_ref() {
+        Some(run) => super::pin_match::report(run, tokens, i18n, address, read_only),
+        None => text(t!(i18n, ids::EDITORS_COMPONENT_PIN_TO_PAD_HINT, "pin" => hint_pin))
             .size(TS.caption)
             .color(crate::styles::tokens::resolve(tokens).ink4)
             .boxed(),
+    };
+    column![
+        head,
+        super::pin_match::toolbar(state, tokens, i18n, address, read_only),
+        boxed.boxed(),
+        foot,
     ]
     .spacing(SP.s)
     .height(Length::Fill)
@@ -513,6 +519,9 @@ fn pin_row<'a>(
     };
     // A pad cell opens the override editor under its row (read-only: inert).
     let hover = crate::styles::tokens::overlay(tokens, crate::styles::tokens::Overlay::Hover);
+    // A pad the last Match by name set is tinted (mockup row 227).
+    let tint = super::pin_match::name_matched(state, &line.number)
+        .then(|| crate::styles::pill_colors(tokens, PillTone::Info).0);
     let pad = button(cell(&line.pad))
         .padding([0.0, SP.xs])
         .on_press_maybe((!read_only).then(|| {
@@ -523,7 +532,9 @@ fn pin_row<'a>(
         }))
         .style(move |_: &Theme, status| iced::widget::button::Style {
             background: matches!(status, iced::widget::button::Status::Hovered)
-                .then_some(iced::Background::Color(hover)),
+                .then_some(hover)
+                .or(tint)
+                .map(iced::Background::Color),
             text_color: text_c,
             ..iced::widget::button::Style::default()
         })

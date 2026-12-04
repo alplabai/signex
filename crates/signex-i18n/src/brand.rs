@@ -27,7 +27,7 @@ fn override_source(name: &str) -> String {
 /// built-in one in force.
 fn replace_term(bundle: &mut Bundle, name: &str) {
     match FluentResource::try_new(override_source(name)) {
-        Ok(resource) => bundle.add_resource_overriding(resource),
+        Ok(resource) => bundle.add_resource_overriding(std::sync::Arc::new(resource)),
         Err((_, errors)) => log::error!("The product name does not parse: {errors:?}"),
     }
 }

@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use iced::widget::{Column, Row};
 use iced::{Alignment, Element, Length, Widget as _};
 use signex_drc_dsl::table::catalog::Domain;
-use signex_engine::pcb::route::RouteMode;
+use signex_engine::pcb::route::{GlossEffort, RouteGloss, RouteMode};
 use signex_engine::pcb::via_types::ViaTypeKey;
 use signex_i18n::{ids, t};
 use signex_types::corner::CornerMode;
@@ -92,6 +92,12 @@ pub enum RoutePageMsg {
     SectionToggled(RouteSection),
     /// Route as pair: the diff-pair tool, from the route's start point.
     RouteAsPairPressed,
+    /// Gloss while routing (#3498): the effort of the route's own tracks,
+    /// or (`pushed`) of the tracks it pushes.
+    GlossPicked {
+        pushed: bool,
+        effort: GlossEffort,
+    },
     /// A rule card's arrow: the rule in the Rules tab.
     RuleOpened {
         domain: Domain,
@@ -233,6 +239,8 @@ pub struct RoutePageFacts {
     pub conflict_menu_open: bool,
     pub corner: CornerStyle,
     pub toggles: RouteToggles,
+    /// The gloss efforts (#3498).
+    pub gloss: RouteGloss,
     pub keys: RouteKeys,
     pub rules: Vec<RuleFacts>,
     pub folded: Vec<RouteSection>,

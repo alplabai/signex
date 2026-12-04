@@ -15,6 +15,7 @@ mod click_away;
 pub mod compiled_design;
 pub mod components_panel;
 mod element_properties;
+pub mod favorites;
 mod footprint_editor_properties;
 pub mod history;
 pub mod layer_stack;
@@ -149,6 +150,7 @@ pub use selection_filter::{
 pub(crate) mod rotation_steps;
 pub(crate) mod snippets;
 mod symbol_context;
+pub(crate) mod todo;
 pub(crate) mod unions;
 pub mod variants;
 mod widgets;
@@ -368,8 +370,8 @@ pub enum PanelKind {
 
 /// Every panel kind, in the panel list's order. The list leaves out the
 /// tool documents, which open as document tabs (DECISIONS 2026-11-18,
-/// mockup row 7), and To-Do, which folds into the Design Notebook
-/// ([`panel_groups::panel_group`]).
+/// mockup row 7; [`panel_groups::panel_group`]). To-Do follows Snippets in
+/// the Project group (mockup row 225).
 pub const ALL_PANELS: &[PanelKind] = &[
     PanelKind::Projects,
     PanelKind::Components,
@@ -386,12 +388,12 @@ pub const ALL_PANELS: &[PanelKind] = &[
     PanelKind::BomStudio,
     PanelKind::Favorites,
     PanelKind::Snippets,
+    PanelKind::Todo,
     PanelKind::LayerStack,
     PanelKind::Layers,
     PanelKind::NetClasses,
     PanelKind::Variants,
     PanelKind::OutputJobs,
-    PanelKind::Todo,
     PanelKind::SchLibrary,
     PanelKind::FootprintLibrary,
     PanelKind::PcbNets,
@@ -420,9 +422,9 @@ impl PanelKind {
 
     /// Whether this panel needs an open project and no particular document:
     /// Variants is offered whenever a project is open (Caner, 2026-11-30,
-    /// #3153).
+    /// #3153), and so is To-Do, whose tasks the project keeps (#3505).
     pub fn needs_project(self) -> bool {
-        matches!(self, PanelKind::Variants)
+        matches!(self, PanelKind::Variants | PanelKind::Todo)
     }
 
     /// Whether this panel requires a PCB document to be open. Net Classes
@@ -656,9 +658,10 @@ pub fn view_panel<'a>(kind: PanelKind, ctx: &'a PanelContext) -> Element<'a, Pan
 pub fn panel_body<'a>(kind: PanelKind, ctx: &'a PanelContext) -> PanelBody<'a, PanelMsg> {
     use signex_i18n::ids;
     let content: Element<'a, PanelMsg> = match kind {
-        // The Components panel is drawn by `components_panel::view` (the dock and the
-        // detached window both route it there); nothing to show here.
-        PanelKind::Components => iced::widget::Space::new().boxed(),
+        // The Components and Favorites panels are drawn from the library state by
+        // `components_panel::view` and `favorites::view` (the dock and the detached
+        // window both route them there); nothing to show here.
+        PanelKind::Components | PanelKind::Favorites => iced::widget::Space::new().boxed(),
         PanelKind::Projects => view_projects(ctx),
         PanelKind::Navigator => navigator::view(ctx),
         PanelKind::Properties => view_properties(ctx),
@@ -692,12 +695,10 @@ pub fn panel_body<'a>(kind: PanelKind, ctx: &'a PanelContext) -> PanelBody<'a, P
             ids::PANELS_STUB_BOM_STUDIO,
             ctx,
         ),
-        PanelKind::Favorites => {
-            view_stub(ids::PANELS_KIND_FAVORITES, ids::PANELS_STUB_FAVORITES, ctx)
-        }
         // The search stays put and the list scrolls (#3141, mockup row 212).
         PanelKind::Snippets => return PanelBody::Own(snippets::view(ctx)),
-        PanelKind::Todo => view_stub(ids::PANELS_KIND_TODO, ids::PANELS_STUB_TODO, ctx),
+        // The add field stays put and the list scrolls (#3505, mockup row 225).
+        PanelKind::Todo => return PanelBody::Own(todo::view(ctx)),
         // The dock draws the Library panel and its aliases with
         // `library::panel::view`; this arm is only reached by a surface
         // that does not route them there.

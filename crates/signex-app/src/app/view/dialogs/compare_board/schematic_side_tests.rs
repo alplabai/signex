@@ -119,9 +119,12 @@ fn an_extra_on_board_row_with_a_take_offers_add_to_schematic() {
         change: TakeChange::AddPart {
             footprint: TP3,
             sheet: InstancePath::root(),
-            unit: None,
+            unit: signex_engine::pcb::eco::board_part_unit(TP3),
+            relink: true,
             reference: "TP3".into(),
             value: "TestPoint".into(),
+            binding: "TP_1mm".into(),
+            footprint_id: "TP_1mm".into(),
             footprint_name: "TP_1mm".into(),
             pads: vec!["1".into()],
         },

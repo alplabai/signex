@@ -139,13 +139,23 @@ impl CompareReport {
     }
 
     fn row_answer(&self, row: &CompareRow) -> Value {
+        // A removal not opted in is still a fix a command can name: naming
+        // it is the row's opt-in (#3509), which `opt_in` says.
+        let opt_in = |d: Direction| d == Direction::UpdateSchematic && row.needs_opt_in();
         let fixes: Vec<Value> = SIDES
             .into_iter()
-            .filter(|d| row.allows(*d))
-            .map(|d| json!({ "direction": d.token(), "action": row.action(d).map(CompareAction::token) }))
+            .filter(|d| row.allows(*d) || opt_in(*d))
+            .map(|d| {
+                json!({
+                    "direction": d.token(),
+                    "action": row.action(d).map(CompareAction::token),
+                    "opt_in": opt_in(d),
+                })
+            })
             .collect();
         let blocked: Vec<Value> = SIDES
             .into_iter()
+            .filter(|d| !opt_in(*d))
             .filter_map(|d| {
                 let why = row.unavailable(d)?;
                 Some(json!({ "direction": d.token(), "reason": unavailable_text(&why) }))
@@ -186,9 +196,18 @@ pub fn unavailable_text(why: &Unavailable) -> String {
     match why {
         Unavailable::NoBoardChange => "Update PCB has no change for this difference".into(),
         Unavailable::Board(block) => blocked_text(block),
-        Unavailable::SchematicLater => {
-            "taking this difference into the schematic is not built yet".into()
+        Unavailable::LinkOnBoard => "the link is kept on the board, so the schematic has \
+             nothing to change; Update PCB links the footprint to its part"
+            .into(),
+        Unavailable::NetLabels => "a net's name comes from the labels on the sheets: rename \
+             or place them there, or take each of its pin rows to the schematic"
+            .into(),
+        Unavailable::NoTake => {
+            "the design read has no schematic change for this difference; the notes say why".into()
         }
+        Unavailable::RemovalNotOptedIn => "removing a part from the schematic is opt-in per \
+             row: tick Remove from schematic, or name the row with update_schematic"
+            .into(),
         Unavailable::AssignFootprints => ASSIGN_FOOTPRINTS_REASON.into(),
         Unavailable::NoSchematicChange => {
             "Back Annotate has no change for this difference; the notes say why".into()

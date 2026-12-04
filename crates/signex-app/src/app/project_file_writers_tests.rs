@@ -155,6 +155,8 @@ const WRITERS: &[(&str, &str, Writer)] = &[
         Exempt("the volume's case rule, which is not saved")),
     ("app/state/project_extension_data.rs", "apply_project_extension_data",
         Asked(&[("app/project_tab/extension_sections.rs", "store_extension_data")])),
+    ("app/state/project_task.rs", "apply_project_task",
+        Asked(&[("app/todo_panel/mod.rs", "apply_project_task")])),
     ("app/update_pcb/new_pcb.rs", "make_new_pcb",
         Asked(&[("app/update_pcb/new_pcb.rs", "make_new_pcb")])),
     ("persist/project_save.rs", "run_project_write", SAVE),

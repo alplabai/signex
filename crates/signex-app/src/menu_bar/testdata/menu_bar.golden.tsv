@@ -176,7 +176,7 @@ Place/Ports & Connectors/Off Sheet Connector	item	Off Sheet Connector	-	-	PlaceO
 Place/Ports & Connectors/---	separator	-	-	-	-	-	-
 Place/Ports & Connectors/Sheet Symbol	item	Sheet Symbol	-	-	PlaceSheetSymbol	01-00000	cmd:place_sheet_symbol
 Place/Ports & Connectors/Device Sheet Symbol	stub	Device Sheet Symbol	-	-	-	00-00000	never
-Place/Ports & Connectors/Reuse Block…	stub	Reuse Block…	-	-	-	00-00000	never
+Place/Ports & Connectors/Reuse Block…	item	Reuse Block…	-	-	PlaceReuseBlock	01-00000	cmd:place_reuse_block
 Place/Ports & Connectors/---	separator	-	-	-	-	-	-
 Place/Ports & Connectors/Signal Harness	item	Signal Harness	-	-	PlaceSignalHarness	01-00000	cmd:place_signal_harness
 Place/Ports & Connectors/Harness Connector	item	Harness Connector	-	-	PlaceHarnessConnector	01-00000	cmd:place_harness_connector

@@ -291,9 +291,9 @@ mod tests {
         let (app, _boot) = crate::app::Signex::new();
         let ctx = app.document_view.panel_ctx.clone();
         for (kind, what) in [
-            (ids::PANELS_KIND_FAVORITES, ids::PANELS_STUB_FAVORITES),
+            (ids::PANELS_KIND_BOM_STUDIO, ids::PANELS_STUB_BOM_STUDIO),
             (ids::PANELS_KIND_SNIPPETS, ids::PANELS_STUB_SNIPPETS),
-            (ids::PANELS_KIND_TODO, ids::PANELS_STUB_TODO),
+            (ids::PANELS_KIND_LIBRARY, ids::PANELS_STUB_LIBRARY),
         ] {
             let texts: Vec<String> =
                 lay_out_texts(view_stub(kind, what, &ctx), iced::Size::new(220.0, 300.0))

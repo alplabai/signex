@@ -204,3 +204,34 @@ fn touch_within_reads_where_two_tracks_meet() {
     assert!(graph.neighbours[at(12)].contains(&pad));
     assert!(!graph.touch_within(at(12), at(11), pad), "crosses at y 2.4");
 }
+
+/// #3498: `islands_match` compares two boards both ways: the same copper
+/// matches; a track taken off (a split) or added (a merge) does not; a net
+/// with copper the geometry cannot read does not.
+#[test]
+fn islands_match_finds_a_split_and_a_merge() {
+    let pads = || vec![pad_at(1, 0.0, 0.0, 1.0, 1), pad_at(2, 10.0, 0.0, 1.0, 1)];
+    let joined = board(pads(), vec![track_at(10, (0.0, 0.0), (10.0, 0.0), 1)]);
+    let apart = board(pads(), Vec::new());
+    let one = nets(&[1]);
+    assert!(islands_match(&joined, &joined, &one));
+    assert!(!islands_match(&joined, &apart, &one), "a split");
+    assert!(!islands_match(&apart, &joined, &one), "a merge");
+    let mut odd = joined.clone();
+    odd.segments[0].layer = "NoSuchLayer".into();
+    assert!(!islands_match(&joined, &odd, &one), "unreadable copper");
+}
+
+/// #3498 review: a pour piece that a moved track leaves touching nothing
+/// fails the match, though no item changed island.
+#[test]
+fn islands_match_finds_a_pour_piece_left_alone() {
+    let pour = crate::tool_fixture::zone(30, 1, "pour", (0.0, 0.0, 10.0, 10.0));
+    let mut inside = board(Vec::new(), vec![track_at(10, (2.0, 2.0), (8.0, 8.0), 1)]);
+    inside.zones.push(pour);
+    let mut moved = inside.clone();
+    moved.segments[0] = track_at(10, (12.0, 2.0), (18.0, 2.0), 1);
+    let one = nets(&[1]);
+    assert!(islands_match(&inside, &inside, &one));
+    assert!(!islands_match(&inside, &moved, &one));
+}

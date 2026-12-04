@@ -45,6 +45,8 @@ pub mod stock;
 pub mod table;
 pub mod thumbs;
 
+pub(crate) use look::place_button;
+
 const ROW_TEXT_SIZE: f32 = crate::styles::TypeScale::DEFAULT.body;
 /// Hints, counts, manufacturer and empty-state subtext; also the layout unit
 /// for the pointer-travel and list-height constants.

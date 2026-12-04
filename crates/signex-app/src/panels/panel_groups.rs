@@ -64,11 +64,11 @@ pub fn with_extension_panels(
 /// once it opens as a document tab (DECISIONS 2026-11-24, mockup row 7):
 /// Layer Stack does, so it has none; BOM Studio and Variants are still
 /// panels and keep their Project row. Export Jobs keeps its row, which
-/// opens the Export Job tab (mockup row 114). To-Do folds into the Design
-/// Notebook (DECISIONS 2026-11-24, mockup row 7).
+/// opens the Export Job tab (mockup row 114). To-Do is a dock panel of the
+/// Project group (Caner, 2026-12-03; mockup row 225).
 pub fn panel_group(kind: PanelKind) -> Option<PanelGroup> {
     let group = match kind {
-        PanelKind::LayerStack | PanelKind::Todo => return None,
+        PanelKind::LayerStack => return None,
         // Listed under Extensions by `with_extension_panels`, not by kind.
         PanelKind::Extension(_) => return None,
         PanelKind::Projects
@@ -78,6 +78,7 @@ pub fn panel_group(kind: PanelKind) -> Option<PanelGroup> {
         | PanelKind::Annotations
         | PanelKind::Favorites
         | PanelKind::Snippets
+        | PanelKind::Todo
         // Tool documents that do not open as tabs yet; Export Jobs' row
         // opens its tab (mockup row 114).
         | PanelKind::BomStudio
@@ -133,11 +134,11 @@ mod tests {
         PanelKind::Variants,
     ];
 
-    /// Panels the list leaves out: Layer Stack, which opens as a tab, and
-    /// To-Do, which folds into the Design Notebook (DECISIONS 2026-11-24,
-    /// mockup row 7).
+    /// The panel the list leaves out: Layer Stack, which opens as a tab
+    /// (mockup row 7). To-Do is listed since it became a dock panel
+    /// (Caner, 2026-12-03; mockup row 225).
     fn is_unlisted(kind: PanelKind) -> bool {
-        kind == PanelKind::LayerStack || kind == PanelKind::Todo
+        kind == PanelKind::LayerStack
     }
 
     /// Every panel of the list sits in exactly one group, so grouping
@@ -147,7 +148,7 @@ mod tests {
         let grouped = grouped_panels(|_| true);
         let listed: Vec<PanelKind> = grouped.iter().flat_map(|(_, k)| k.clone()).collect();
         let unlisted = ALL_PANELS.iter().filter(|&&k| is_unlisted(k)).count();
-        assert_eq!(unlisted, 2);
+        assert_eq!(unlisted, 1);
         assert_eq!(listed.len(), ALL_PANELS.len() - unlisted);
         for kind in ALL_PANELS {
             let expected = usize::from(!is_unlisted(*kind));
@@ -210,6 +211,7 @@ mod tests {
                 K::BomStudio,
                 K::Favorites,
                 K::Snippets,
+                K::Todo,
                 K::NetClasses,
                 K::Variants,
                 K::OutputJobs,
@@ -240,18 +242,21 @@ mod tests {
         );
     }
 
-    /// DECISIONS 2026-11-24, mockup row 7: To-Do folds into the Design
-    /// Notebook, so the list never lists it, in no group and with no
-    /// document open; it is still a panel kind the command palette reaches.
+    /// Caner (2026-12-03), mockup row 225: To-Do is a dock panel listed in
+    /// the Project group right after Snippets, offered while a project is
+    /// in view. This replaces the 2026-11-24 row that folded it into the
+    /// Design Notebook.
     #[test]
-    fn to_do_is_not_listed() {
-        assert!(ALL_PANELS.contains(&PanelKind::Todo));
-        assert_eq!(panel_group(PanelKind::Todo), None);
-        assert!(
-            grouped_panels(|_| true)
-                .iter()
-                .all(|(_, kinds)| !kinds.contains(&PanelKind::Todo))
-        );
+    fn to_do_is_listed_in_the_project_group_after_snippets() {
+        assert_eq!(panel_group(PanelKind::Todo), Some(PanelGroup::Project));
+        let project = grouped_panels(|_| true)
+            .into_iter()
+            .find(|(group, _)| *group == PanelGroup::Project)
+            .map(|(_, kinds)| kinds)
+            .unwrap_or_default();
+        let at = |kind| project.iter().position(|k| *k == kind);
+        assert_eq!(at(PanelKind::Todo), at(PanelKind::Snippets).map(|i| i + 1));
+        assert!(PanelKind::Todo.needs_project());
     }
 
     /// Mockup row 7 lists the PCB group as Layers, Nets and Length Matching:

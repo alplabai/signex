@@ -24,15 +24,24 @@
 //! [`CompareReport::attach_takes`]; the chosen ones are
 //! [`CompareReport::chosen_takes`]. A footprint Update PCB keeps unlinked
 //! is an Extra on board row too (#3394), whose Update PCB is blocked.
+//!
+//! #3509: a removal from the schematic is opt-in per row (`opt_in.rs`); a
+//! row that cannot take Update schematic names its own reason; the change a
+//! row set to Update schematic stages is [`CompareReport::staged`]
+//! (`staged.rs`); a board-only part added under a new uuid is linked on the
+//! board by the same Apply ([`CompareReport::ticks`]).
 
 mod answer;
 mod choose;
+mod opt_in;
 mod rows;
+mod staged;
 mod text;
 
 pub use answer::unavailable_text;
 pub use choose::ChooseRefusal;
 pub use rows::compare;
+pub use staged::StagedChange;
 
 use signex_net::cross_probe::PartOccurrence;
 use signex_types::pcb::PcbBoard;
@@ -114,7 +123,8 @@ pub enum CompareAction {
     TakeBoardValue,
     SetDesignator,
     TakeBoardDesignator,
-    /// A board-only part goes onto the root sheet, off the page (#2691).
+    /// A board-only part goes onto the root sheet by the page's right edge
+    /// (#2691, #3509).
     AddToSchematic,
     /// A part the board lacks is deleted from its sheet (#2691).
     RemoveFromSchematic,
@@ -190,8 +200,19 @@ pub enum Unavailable {
     NoBoardChange,
     /// Update PCB lists the change but cannot make it.
     Board(EcoBlock),
-    /// Taking this kind of difference into the schematic is not built yet.
-    SchematicLater,
+    /// A link row: the link is stored on the board, so the schematic has
+    /// nothing to take; Update PCB sets it.
+    LinkOnBoard,
+    /// A net-table row (add, remove or rename a net): a net's name comes
+    /// from the labels on the sheets, and its pin rows carry each pin.
+    NetLabels,
+    /// A part, footprint or pin row with no take: the design read found no
+    /// schematic change for it (the part or its pin map could not be read;
+    /// the notes say which).
+    NoTake,
+    /// A row that removes a part from the schematic, not opted in: removal
+    /// is opt-in per row (Caner, 2026-12-03, #3509).
+    RemovalNotOptedIn,
     /// A footprint mismatch: the schematic takes the board's footprint in
     /// Assign Footprints, not as a staged direction (#2653). The dialog's
     /// button opens it; a command refuses and names it.
@@ -241,6 +262,9 @@ pub struct CompareRow {
     pub direction: Direction,
     /// Update PCB deletes something from the board.
     pub removes_from_board: bool,
+    /// The person ticked "Remove from schematic" on this row: only then can
+    /// a removal from the schematic be chosen (`opt_in.rs`, #3509).
+    pub removal_opted_in: bool,
     pub jump: CompareJump,
 }
 
@@ -266,18 +290,35 @@ impl CompareRow {
                 (Some(_), None) => None,
             },
             Direction::UpdateSchematic => match (&self.back, &self.back_blocked) {
-                (None, _) if self.take.is_some() => {
-                    self.take_blocked.clone().map(Unavailable::Take)
-                }
+                (None, _) if self.take.is_some() => match &self.take_blocked {
+                    Some(why) => Some(Unavailable::Take(why.clone())),
+                    None if self.needs_opt_in() => Some(Unavailable::RemovalNotOptedIn),
+                    None => None,
+                },
                 (None, _) if self.kind.takes_schematic_side() => {
                     Some(Unavailable::NoSchematicChange)
                 }
-                (None, _) => Some(Unavailable::SchematicLater),
+                (None, _) => Some(self.no_schematic_side()),
                 (Some(BackKey::Footprint(_)), _) => Some(Unavailable::AssignFootprints),
                 (Some(_), Some(why)) => Some(Unavailable::Schematic(why.clone())),
                 (Some(_), None) => None,
             },
             Direction::Skip => None,
+        }
+    }
+
+    /// Why a row with neither a Back Annotate row nor a take cannot take
+    /// Update schematic, by what its Update PCB row changes (#3509).
+    fn no_schematic_side(&self) -> Unavailable {
+        match &self.pcb {
+            Some(EcoKey::Link(_)) => Unavailable::LinkOnBoard,
+            Some(EcoKey::AddNet(_) | EcoKey::RemoveNet(_) | EcoKey::RenameNet(_)) => {
+                Unavailable::NetLabels
+            }
+            Some(
+                EcoKey::AddFootprint { .. } | EcoKey::RemoveFootprint(_) | EcoKey::PadNet { .. },
+            ) => Unavailable::NoTake,
+            _ => Unavailable::NoSchematicChange,
         }
     }
 
@@ -507,7 +548,9 @@ impl CompareReport {
 
     /// Both lists with only the chosen rows ticked: the Update PCB rows of
     /// rows set to Update PCB, the Back Annotate rows of rows set to Update
-    /// schematic. A blocked row stays unticked.
+    /// schematic. A blocked row stays unticked. The Update PCB list also
+    /// links each board-only part a chosen take adds under a new uuid to its
+    /// footprint (#3509), so the board side of Apply carries the link.
     pub fn ticks(&self) -> (EcoChangeList, BackChangeList) {
         let mut eco = self.eco.clone();
         let mut back = self.back.clone();
@@ -530,6 +573,7 @@ impl CompareReport {
             }
         }
         rows::tick_folded(&mut eco);
+        eco.rows.extend(self.relinks());
         (eco, back)
     }
 
@@ -574,7 +618,8 @@ impl CompareReport {
                 None => true,
             };
             if same_pcb && same_back && same_take {
-                let direction = old.direction;
+                let (direction, opted_in) = (old.direction, old.removal_opted_in);
+                self.rows[index].removal_opted_in = opted_in;
                 self.set_direction_unfolded(index, direction);
             }
         }

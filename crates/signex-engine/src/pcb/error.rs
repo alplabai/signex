@@ -90,6 +90,9 @@ pub enum BoardCommandError {
     /// An arc or dimension moved to a layer this build does not know (#2373).
     #[error("{0} is not a board layer")]
     UnknownLayer(String),
+    /// A paste of an item on a copper layer the board lacks (#3508).
+    #[error("the copy holds an item on {0}, which this board does not have")]
+    LayerNotOnBoard(String),
     #[error("{field} must not be below zero")]
     Negative { field: &'static str },
     #[error("{0} cannot hold a board drawing: drawings go on any layer but a keep-out")]

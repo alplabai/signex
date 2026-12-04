@@ -1,18 +1,21 @@
 //! One Fluent bundle per locale, and rendering a message through it.
 
 use std::borrow::Cow;
+use std::sync::{Arc, OnceLock};
 
 use fluent_bundle::concurrent::FluentBundle;
 use fluent_bundle::{FluentArgs, FluentResource, FluentValue};
 use unic_langid::LanguageIdentifier;
 
-use crate::catalog::{self, EN_XA};
+use crate::catalog::{self, EN_US, EN_XA};
 use crate::numbers::format_value;
 use signex_i18n_ids::ArgValue;
 
 use crate::Arg;
 
-pub(crate) type Bundle = FluentBundle<FluentResource>;
+/// Resources are shared, so every bundle of a locale reuses one parse of its
+/// embedded catalog.
+pub(crate) type Bundle = FluentBundle<Arc<FluentResource>>;
 
 fn pseudolocalize(text: &str) -> Cow<'_, str> {
     fluent_pseudo::transform(text, false, true)
@@ -30,32 +33,68 @@ fn is_pseudo(bundle: &Bundle) -> bool {
 /// The bundle of `tag`, built from its embedded sources. A source that does
 /// not parse keeps its good messages and reports the rest.
 pub(crate) fn build(tag: &str) -> Bundle {
-    build_from(tag, catalog::sources(tag))
+    let mut bundle = empty(tag);
+    for resource in catalog_resources(tag) {
+        add_resource(&mut bundle, tag, resource);
+    }
+    bundle
 }
 
 /// [`build`] over explicit sources.
+#[cfg(test)]
 pub(crate) fn build_from(tag: &str, sources: &[&str]) -> Bundle {
-    let lang: LanguageIdentifier = tag.parse().expect("a catalog tag is a valid BCP 47 tag");
-    let mut bundle = FluentBundle::new_concurrent(vec![lang]);
-    bundle.set_formatter(Some(format_value));
-    if tag == EN_XA {
-        bundle.set_transform(Some(pseudolocalize));
-    }
+    let mut bundle = empty(tag);
     for source in sources {
         add_source(&mut bundle, tag, source);
     }
     bundle
 }
 
+/// A bundle of `tag` with no messages yet: its formatter, and the
+/// pseudolocale's transform.
+fn empty(tag: &str) -> Bundle {
+    let lang: LanguageIdentifier = tag.parse().expect("a catalog tag is a valid BCP 47 tag");
+    let mut bundle = FluentBundle::new_concurrent(vec![lang]);
+    bundle.set_formatter(Some(format_value));
+    if tag == EN_XA {
+        bundle.set_transform(Some(pseudolocalize));
+    }
+    bundle
+}
+
+/// The embedded sources of `tag`, parsed. The en-US catalog, which the
+/// pseudolocale shares, is parsed once per process: every app built here
+/// (each test fixture, each language change) parsed it twice, its locale's
+/// copy and the en-US fallback, at about 57 ms a build (#3534).
+fn catalog_resources(tag: &str) -> Vec<Arc<FluentResource>> {
+    static EN_US_PARSED: OnceLock<Vec<Arc<FluentResource>>> = OnceLock::new();
+    let sources = catalog::sources(tag);
+    if std::ptr::eq(sources, catalog::sources(EN_US)) {
+        return EN_US_PARSED
+            .get_or_init(|| sources.iter().map(|source| parse(EN_US, source)).collect())
+            .clone();
+    }
+    sources.iter().map(|source| parse(tag, source)).collect()
+}
+
 /// Add one `.ftl` source to `bundle`. A source that does not parse keeps its
 /// good messages and reports the rest; an id already in the bundle keeps its
 /// first message.
 pub(crate) fn add_source(bundle: &mut Bundle, tag: &str, source: &str) {
+    add_resource(bundle, tag, parse(tag, source));
+}
+
+/// `source` parsed; what does not parse is reported and left out.
+fn parse(tag: &str, source: &str) -> Arc<FluentResource> {
     let resource =
         FluentResource::try_new(source.to_owned()).unwrap_or_else(|(partial, errors)| {
             log::error!("A {tag} message file does not parse: {errors:?}");
             partial
         });
+    Arc::new(resource)
+}
+
+fn add_resource(bundle: &mut Bundle, tag: &str, resource: Arc<FluentResource>) {
     if let Err(errors) = bundle.add_resource(resource) {
         log::error!("A {tag} message file repeats a message id: {errors:?}");
     }
@@ -87,4 +126,37 @@ pub(crate) fn render(bundle: &Bundle, id: &str, args: &[(&str, Arg)]) -> Option<
         text.into_owned()
     };
     Some(Rendered { text, problems })
+}
+
+#[cfg(test)]
+mod shared_parse_tests {
+    use super::*;
+
+    /// The en-US catalog is parsed once: later builds, and the pseudolocale,
+    /// reuse the same resources (#3534).
+    #[test]
+    fn the_en_us_catalog_is_parsed_once_and_shared() {
+        let first = catalog_resources(EN_US);
+        let again = catalog_resources(EN_US);
+        let pseudo = catalog_resources(EN_XA);
+        assert!(!first.is_empty());
+        assert_eq!(first.len(), again.len());
+        for ((a, b), c) in first.iter().zip(&again).zip(&pseudo) {
+            assert!(Arc::ptr_eq(a, b), "a second build reuses the parse");
+            assert!(Arc::ptr_eq(a, c), "the pseudolocale reuses the en-US parse");
+        }
+    }
+
+    /// Bundles built from shared resources render as before, each with its
+    /// own locale's transform.
+    #[test]
+    fn shared_resources_keep_each_bundles_own_rendering() {
+        let us = build(EN_US);
+        let xa = build(EN_XA);
+        let id = "board-reports-title";
+        let plain = render(&us, id, &[]).expect("en-US has the message");
+        let pseudo = render(&xa, id, &[]).expect("the pseudolocale has the message");
+        assert_eq!(plain.text, "Board Reports");
+        assert_ne!(plain.text, pseudo.text, "the pseudolocale still transforms");
+    }
 }

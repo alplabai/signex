@@ -20,6 +20,7 @@ impl Signex {
             smart_paste_open: self.ui_state.smart_paste.is_some(),
             variant_part_edit_open: self.ui_state.variant_part_edit.is_some(),
             installed_font_picker_open: self.document_view.installed_font_picker.is_some(),
+            reuse_block_picker_open: self.ui_state.snippets.picker.is_some(),
             // Painted over its own sheet only (`rich_note_editor_overlay`).
             rich_note_editor_open: (self.ui_state.rich_notes.editor.as_ref())
                 .is_some_and(|editor| editor.sheet == self.document_state.active_path),

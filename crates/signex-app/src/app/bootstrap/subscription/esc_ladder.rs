@@ -225,7 +225,8 @@ impl OpenOverlays {
             | OverlayId::SmartPaste
             | OverlayId::PlaceImage
             | OverlayId::VariantPartEdit
-            | OverlayId::InstalledFontPicker => self.edit_escape(id),
+            | OverlayId::InstalledFontPicker
+            | OverlayId::ReuseBlockPicker => self.edit_escape(id),
             OverlayId::KeyboardShortcuts => self
                 .kbd_shortcuts_open
                 .then(|| Message::Overlay(OverlayMsg::CloseKeyboardShortcuts)),

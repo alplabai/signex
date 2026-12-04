@@ -34,7 +34,7 @@ pub use dashed_outline::dashed_frame;
 pub use disabled::{DISABLED_OPACITY, dimmed, dimmed_button, read_only_field, read_only_row};
 pub use graphite::{
     PillTone, card, chip_style, field, floating_shadow, key_cap, key_cap_of, pill, pill_colors,
-    resize_handle_edge, section_label,
+    resize_handle_edge, section_label, tone_strip,
 };
 pub use metrics::ChromeMetrics;
 pub(crate) use pixel_snap::pixel_snap;

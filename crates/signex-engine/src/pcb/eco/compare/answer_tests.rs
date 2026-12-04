@@ -154,9 +154,10 @@ fn a_board_only_part_offers_add_to_schematic_once_its_take_is_attached() {
     assert_eq!(extra["removes_from_board"], true);
     assert_eq!(extra["schematic"], serde_json::Value::Null);
     assert_eq!(extra["blocked"][0]["direction"], "update_schematic");
+    // #3509: its own reason, no longer "not built yet".
     assert_eq!(
         extra["blocked"][0]["reason"],
-        "taking this difference into the schematic is not built yet"
+        "the design read has no schematic change for this difference; the notes say why"
     );
 
     let mut report = sample();
@@ -166,9 +167,12 @@ fn a_board_only_part_offers_add_to_schematic_once_its_take_is_attached() {
             change: crate::pcb::eco::TakeChange::AddPart {
                 footprint: u(0xa4),
                 sheet: root(),
-                unit: None,
+                unit: crate::pcb::eco::board_part_unit(u(0xa4)),
+                relink: true,
                 reference: "TP3".into(),
                 value: "TP".into(),
+                binding: "TP_1mm".into(),
+                footprint_id: "TP_1mm".into(),
                 footprint_name: "TP_1mm".into(),
                 pads: vec!["1".into()],
             },
@@ -256,16 +260,19 @@ fn choose_refuses_an_unknown_a_repeated_or_a_blocked_row_and_changes_nothing() {
     );
     let blocked = report
         .choose(&[(tp3.clone(), Direction::UpdateSchematic)])
-        .expect_err("not built yet");
+        .expect_err("no take attached");
     assert_eq!(
         blocked,
         ChooseRefusal::NotAllowed {
             row: tp3,
             direction: Direction::UpdateSchematic,
-            why: Unavailable::SchematicLater,
+            why: Unavailable::NoTake,
         }
     );
-    assert!(blocked.to_string().contains("not built yet"), "{blocked}");
+    assert!(
+        blocked.to_string().contains("no schematic change"),
+        "{blocked}"
+    );
     assert_eq!(report, before, "a refused choice changes no direction");
 }
 

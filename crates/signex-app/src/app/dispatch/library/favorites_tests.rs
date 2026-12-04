@@ -1,0 +1,177 @@
+//! #3504: starring through the panel's messages updates the Favorites
+//! panel, placing from it places like the Components panel does, the list
+//! survives a restart through the app's own prefs store (never the prefs
+//! file the test process shares), and a favorite no loaded library has is
+//! greyed and can be removed.
+
+use crate::app::{Message, Signex};
+use crate::library::messages::{FavoritesMsg, LibraryMessage};
+use crate::library::state::ComponentsPanelRowKey;
+use crate::panels::favorites::tests::{DOCK, click_with_tip, gone, key_of, library, texts_of};
+use crate::task_driver::TaskDriver;
+
+fn send(app: &mut Signex, msg: FavoritesMsg) {
+    let task = app.update(Message::Library(LibraryMessage::Favorites(msg)));
+    TaskDriver::new()
+        .settle(app, task)
+        .expect("the message and its save settle");
+}
+
+fn texts(app: &Signex) -> Vec<String> {
+    texts_of(&app.library, &app.document_view.panel_ctx)
+}
+
+fn has(app: &Signex, want: &str) -> bool {
+    texts(app).iter().any(|t| t == want)
+}
+
+/// An app with Passives (`R1`, `C1`) mounted.
+fn app_with_passives() -> (Signex, ComponentsPanelRowKey, ComponentsPanelRowKey) {
+    let (mut app, _boot) = Signex::new();
+    let lib = library("/libs/passives.snxlib", "Passives", &["R1", "C1"]);
+    let (r1, c1) = (key_of(&lib, "R1"), key_of(&lib, "C1"));
+    app.library.open_libraries.push(lib);
+    (app, r1, c1)
+}
+
+/// The prefs file the app saves its favorites to.
+fn store_of(app: &Signex) -> std::path::PathBuf {
+    let favorites = &app.library.components_panel.favorites;
+    favorites.store.path().to_path_buf()
+}
+
+fn listed(app: &Signex) -> Vec<ComponentsPanelRowKey> {
+    let favorites = &app.library.components_panel.favorites;
+    favorites.list.iter().map(|f| f.key.clone()).collect()
+}
+
+/// Star and unstar through the row star's message: the panel lists what is
+/// starred, in the order it was starred, and empties again.
+#[test]
+fn starring_and_unstarring_updates_the_panel() {
+    let (mut app, r1, c1) = app_with_passives();
+    assert!(has(&app, "No favorites yet"));
+    send(&mut app, FavoritesMsg::StarToggled(r1.clone()));
+    send(&mut app, FavoritesMsg::StarToggled(c1.clone()));
+    assert_eq!(listed(&app), [r1.clone(), c1.clone()]);
+    let first = &app.library.components_panel.favorites.list[0];
+    assert_eq!(
+        (first.part.as_str(), first.library.as_str()),
+        ("R1", "Passives")
+    );
+    assert!(has(&app, "R1") && has(&app, "C1") && has(&app, "2 favorites"));
+    send(&mut app, FavoritesMsg::StarToggled(r1.clone()));
+    assert_eq!(listed(&app), std::slice::from_ref(&c1));
+    assert!(!has(&app, "R1") && has(&app, "1 favorite"));
+    send(&mut app, FavoritesMsg::StarToggled(c1));
+    assert!(has(&app, "No favorites yet"));
+    // A row no loaded library lists cannot be starred.
+    send(&mut app, FavoritesMsg::StarToggled(gone().key));
+    assert!(listed(&app).is_empty());
+}
+
+/// Place on a hovered favorite runs the Components panel's Place: the part
+/// starts placing and is recently placed. A press arms the same drag a
+/// Components panel row arms.
+#[test]
+fn placing_from_the_panel_places_the_component() {
+    let (mut app, r1, _) = app_with_passives();
+    app.document_state.active_path = Some(std::path::PathBuf::from("sheet.snxsch"));
+    send(&mut app, FavoritesMsg::StarToggled(r1.clone()));
+    send(&mut app, FavoritesMsg::RowEntered(r1.clone()));
+    assert!(has(&app, "Place"));
+    let published = crate::layout_probe::messages_on_click(
+        crate::panels::favorites::view(&app.library, &app.document_view.panel_ctx),
+        DOCK,
+        "Place",
+    );
+    let place = published
+        .into_iter()
+        .find(|m| matches!(m, LibraryMessage::ComponentsPanelPlace { .. }))
+        .expect("Place publishes the Components panel's Place");
+    let _ = app.update(Message::Library(place));
+    let recent = app.library.components_panel.recent.parts();
+    assert_eq!(recent.first().map(|p| &p.key), Some(&r1));
+
+    let _ = app.update(Message::Library(LibraryMessage::ComponentsPanelRowPressed(
+        r1.clone(),
+    )));
+    let drag = app.library.components_panel.drag.as_ref().expect("armed");
+    assert_eq!(drag.key, r1);
+}
+
+/// The list is written through the app's own store and read back at the
+/// next launch; the prefs file every test shares never gets it.
+#[test]
+fn the_favorites_survive_a_restart() {
+    let (mut app, r1, c1) = app_with_passives();
+    send(&mut app, FavoritesMsg::StarToggled(c1.clone()));
+    send(&mut app, FavoritesMsg::StarToggled(r1.clone()));
+    let store = store_of(&app);
+    assert_ne!(store, crate::fonts::prefs_file_path(), "a store of its own");
+    let shared = std::fs::read(crate::fonts::prefs_file_path()).ok();
+    let shared = shared.and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok());
+    assert!(
+        shared
+            .as_ref()
+            .and_then(|j| j.get(crate::fonts::FAVORITES_KEY))
+            .is_none()
+    );
+
+    let json: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&store).expect("saved")).expect("json");
+    let (next, _boot) = Signex::new_boxed_from(Some(&json));
+    let favorites = &next.library.components_panel.favorites;
+    assert_eq!(favorites.list, app.library.components_panel.favorites.list);
+    assert_eq!(listed(&next), [c1, r1]);
+}
+
+/// A launch with no saved list, or one it cannot read, starts empty and
+/// writes nothing.
+#[test]
+fn a_missing_or_unreadable_list_launches_empty_and_is_left_as_is() {
+    for raw in [r#"{}"#, r#"{"favorite_components": "R1"}"#] {
+        let json: serde_json::Value = serde_json::from_str(raw).expect("json");
+        let (app, _boot) = Signex::new_boxed_from(Some(&json));
+        let favorites = &app.library.components_panel.favorites;
+        assert!(favorites.list.is_empty(), "{raw}");
+        assert!(!favorites.store.path().exists(), "{raw}: nothing written");
+    }
+}
+
+/// A favorite whose library is not loaded shows greyed with its reason;
+/// its bin removes it, and the removal is saved.
+#[test]
+fn a_missing_component_shows_greyed_and_can_be_removed() {
+    let (mut app, r1, _) = app_with_passives();
+    send(&mut app, FavoritesMsg::StarToggled(r1));
+    app.library.components_panel.favorites.list.push(gone());
+    assert!(has(&app, "BAT54"));
+    assert!(has(&app, "Not in a loaded library · was in diodes"));
+
+    let laid = crate::layout_probe::lay_out_texts(
+        crate::panels::favorites::view(&app.library, &app.document_view.panel_ctx),
+        DOCK,
+    );
+    let at = crate::layout_probe::find(&laid, "BAT54").bounds.center();
+    let clicked = click_with_tip(
+        crate::panels::favorites::view(&app.library, &app.document_view.panel_ctx),
+        at,
+        "Remove from Favorites",
+    );
+    let remove = clicked
+        .into_iter()
+        .find(|m| matches!(m, LibraryMessage::Favorites(FavoritesMsg::RemoveClicked(_))))
+        .expect("the bin publishes Remove");
+    let LibraryMessage::Favorites(remove) = remove else {
+        unreachable!("matched above");
+    };
+    send(&mut app, remove);
+    assert!(!has(&app, "BAT54"));
+    let store = store_of(&app);
+    let json: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&store).expect("saved")).expect("json");
+    let saved = crate::fonts::read_favorites_from(Some(&json));
+    assert_eq!(saved, app.library.components_panel.favorites.list);
+    assert_eq!(saved.len(), 1);
+}

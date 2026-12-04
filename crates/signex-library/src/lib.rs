@@ -46,6 +46,7 @@ pub mod manufacturer;
 pub mod param;
 pub mod param_edit;
 pub mod part_footprint;
+pub mod pin_name_match;
 pub mod placed_value;
 pub mod pricing;
 pub mod pricing_refresh;
@@ -142,6 +143,9 @@ pub use param::{ParamMap, ParamValue};
 pub use param_edit::{
     MeasurementParts, blank_slot_value, commit_measurement, commit_slot_measurement,
     slot_field_seed, slot_problem, slot_unit, violation_words,
+};
+pub use pin_name_match::{
+    Ambiguity, AmbiguousName, NameMatch, NearMatch, PinPadSuggestion, match_pins_by_name,
 };
 pub use placed_value::VALUE_PARAM;
 pub use pricing::{
