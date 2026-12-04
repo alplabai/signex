@@ -41,6 +41,7 @@ mod pour_cut;
 mod quick;
 mod route;
 mod route_end;
+mod route_loops;
 mod route_options;
 mod route_order;
 mod route_page;
@@ -82,6 +83,8 @@ mod graphic_copper_tests;
 mod graphic_tests;
 #[cfg(test)]
 mod layer_tests;
+#[cfg(test)]
+mod loop_removal_tests;
 #[cfg(test)]
 mod net_focus_tests;
 #[cfg(test)]

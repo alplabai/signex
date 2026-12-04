@@ -6,7 +6,9 @@ use super::{
     NetParametersRow, NetParamsTab, OrphanNetParameters, ParameterRowView, PortNetParams,
     PortNetParamsMsg,
 };
-use crate::layout_probe::{LaidOutText, lay_out_texts, messages_for_events};
+use crate::layout_probe::{
+    Capture, LaidOutText, lay_out_inputs, lay_out_texts, messages_for_events,
+};
 use crate::panels::{PanelContext, PanelKind, PanelMsg, view_panel};
 use signex_types::schematic::{NetRules, SelectedKind};
 use signex_types::theme::{ThemeId, theme_tokens};
@@ -38,6 +40,7 @@ fn panel(tab: NetParamsTab, add_open: bool, listed: bool) -> PortNetParams {
         Vec::new()
     };
     PortNetParams {
+        sheet: None,
         owner: port(),
         net: "+3V3".to_string(),
         tab,
@@ -227,8 +230,9 @@ fn go_to_and_the_tabs_send_their_messages() {
     }
 }
 
-/// Parameters of another sheet and an overridden one are read-only lines with
-/// where they come from; the Rules tab lists none of them.
+/// Parameters of another sheet are read-only lines with where they come
+/// from; this sheet's row that a root sheet overrides keeps its boxes and
+/// Remove, marked overridden (#3529). The Rules tab lists none of them.
 #[test]
 fn another_sheets_parameters_are_read_only_with_their_source() {
     let rows = [
@@ -238,22 +242,41 @@ fn another_sheets_parameters_are_read_only_with_their_source() {
     ];
     for theme in THEMES {
         let all = with_parameters(panel(NetParamsTab::Parameters, false, false), &rows);
-        let shown = texts(&context(theme, all));
+        let ctx = context(theme, all);
+        let shown = texts(&ctx);
         for label in [
             "Impedance",
             "50",
+            "3.3 V",
             "from root.snxsch",
             "overridden by root.snxsch",
-            "5 V",
         ] {
             assert!(
                 has(&shown, label),
                 "{label:?} missing in {theme:?}: {shown:#?}"
             );
         }
+        let removes = shown.iter().filter(|t| t.text == "Remove").count();
+        assert_eq!(removes, 1, "only this sheet's row in {theme:?}");
+        let boxes: Vec<String> = lay_out_inputs(view_panel(PanelKind::Properties, &ctx), WINDOW)
+            .into_iter()
+            .map(|t| t.text)
+            .collect();
+        for value in ["Voltage", "5 V"] {
+            assert!(
+                boxes.iter().any(|b| b == value),
+                "{value:?} in {theme:?}: {boxes:?}"
+            );
+        }
+        assert!(!boxes.iter().any(|b| b == "Impedance"), "{theme:?}");
+        let sent = click(&ctx, "Remove");
         assert!(
-            !has(&shown, "Remove"),
-            "nothing here is editable in {theme:?}"
+            sent.iter().any(|m| matches!(
+                m,
+                PanelMsg::PortNetParams(PortNetParamsMsg::ParameterRemoveClicked { name, .. })
+                    if name == "Voltage"
+            )),
+            "{theme:?}: {sent:?}"
         );
         assert!(!has(&shown, "No Parameters"), "{theme:?}");
 
@@ -326,6 +349,97 @@ fn orphan_parameters_are_listed_with_a_hint_and_remove() {
         }
         ctx.orphan_net_parameters.clear();
         assert!(super::orphan_parameters_section(&ctx, muted).is_none());
+    }
+}
+
+fn key(named: iced::keyboard::key::Named) -> iced::Event {
+    use iced::keyboard;
+    let key = keyboard::Key::Named(named);
+    iced::Event::Keyboard(keyboard::Event::KeyPressed {
+        key: key.clone(),
+        modified_key: key,
+        physical_key: keyboard::key::Physical::Unidentified(
+            keyboard::key::NativeCode::Unidentified,
+        ),
+        location: keyboard::Location::Standard,
+        modifiers: keyboard::Modifiers::empty(),
+        text: None,
+        repeat: false,
+    })
+}
+
+fn press() -> [iced::Event; 2] {
+    use iced::mouse;
+    [
+        iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+        iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+    ]
+}
+
+/// The Properties panel of `ctx` with the box showing `shown` focused.
+fn focused_box<'c>(ctx: &'c PanelContext, shown: &str) -> Capture<'c, PanelMsg> {
+    let field = lay_out_inputs(view_panel(PanelKind::Properties, ctx), WINDOW)
+        .into_iter()
+        .find(|b| b.text == shown)
+        .unwrap_or_else(|| panic!("no box shows {shown:?}"))
+        .bounds
+        .center();
+    let mut view = Capture::new(view_panel(PanelKind::Properties, ctx), WINDOW);
+    let _ = view.move_to(field);
+    let _ = view.send(&press());
+    view
+}
+
+fn is_name_left(m: &PanelMsg) -> bool {
+    matches!(
+        m,
+        PanelMsg::PortNetParams(PortNetParamsMsg::ParameterNameSubmitted { name })
+            if name == "Voltage"
+    )
+}
+
+fn is_value_left(m: &PanelMsg) -> bool {
+    matches!(
+        m,
+        PanelMsg::PortNetParams(PortNetParamsMsg::ParameterValueLeft)
+    )
+}
+
+/// #3529: the name box keeps a typed name on Enter and on blur, and Esc
+/// drops it ahead of the blur; the value box ends its run on Enter and blur.
+#[test]
+fn the_boxes_answer_enter_esc_and_blur() {
+    use iced::keyboard::key::Named;
+    let rows = [("Voltage", "3.3 V", "here.snxsch", None)];
+    let away = iced::Point::new(2.0, WINDOW.height - 2.0);
+    for theme in THEMES {
+        let ctx = context(
+            theme,
+            with_parameters(panel(NetParamsTab::Parameters, false, false), &rows),
+        );
+        let sent = focused_box(&ctx, "Voltage").send(&[key(Named::Escape)]);
+        assert!(
+            matches!(
+                sent.first(),
+                Some(PanelMsg::PortNetParams(
+                    PortNetParamsMsg::ParameterNameCancelled { name }
+                )) if name == "Voltage"
+            ),
+            "{theme:?}: {sent:?}"
+        );
+        let sent = focused_box(&ctx, "Voltage").send(&[key(Named::Enter)]);
+        assert!(sent.iter().any(is_name_left), "{theme:?}: {sent:?}");
+        let mut view = focused_box(&ctx, "Voltage");
+        let _ = view.move_to(away);
+        let sent = view.send(&press());
+        assert!(sent.iter().any(is_name_left), "{theme:?}: {sent:?}");
+
+        let sent = focused_box(&ctx, "3.3 V").send(&[key(Named::Enter)]);
+        assert!(sent.iter().any(is_value_left), "{theme:?}: {sent:?}");
+        let mut view = focused_box(&ctx, "3.3 V");
+        let _ = view.move_to(away);
+        let sent = view.send(&press());
+        assert!(sent.iter().any(is_value_left), "{theme:?}: {sent:?}");
     }
 }
 

@@ -13,6 +13,7 @@ use crate::styles::{Spacing, TypeScale};
 use iced::Widget;
 use signex_i18n::{MessageId, UserText, ids};
 use signex_types::schematic::{NetParameter, NetRules, SchematicSheet};
+use signex_widgets::focused_escape::FocusedEscape;
 
 /// The row inset as the float a padding pair takes.
 const PAD_X: f32 = PROPERTY_ROW_PAD_X as f32;
@@ -54,9 +55,11 @@ pub struct ParameterRowView {
 
 /// The selected net's Net Parameters section; rebuilt with the selection and
 /// every edit, keeping the tab, the open Add menu and a name being typed
-/// while the same object stays selected.
+/// while the same object on the same sheet stays selected.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PortNetParams {
+    /// The sheet the section was built on; a typed name is kept only there.
+    pub sheet: Option<std::path::PathBuf>,
     /// The selected object: a power port, a net label or a wire.
     pub owner: uuid::Uuid,
     /// The net it names or lies on.
@@ -93,12 +96,19 @@ pub enum PortNetParamsMsg {
         name: String,
         value: String,
     },
-    /// A parameter's name, as typed so far (a draft until Enter).
+    /// Enter in a value box, or the box left: its typing run ends.
+    ParameterValueLeft,
+    /// A parameter's name, as typed so far (a draft until Enter or blur).
     ParameterNameTyped {
         name: String,
         text: String,
     },
+    /// Enter in a name box, or the box left: the draft is kept.
     ParameterNameSubmitted {
+        name: String,
+    },
+    /// Esc in a name box: the draft is dropped.
+    ParameterNameCancelled {
         name: String,
     },
     ParameterRemoveClicked {
@@ -117,11 +127,16 @@ pub fn net_of_object(sheet: &SchematicSheet, owner: uuid::Uuid) -> Option<String
     if let Some(label) = sheet.labels.iter().find(|l| l.uuid == owner) {
         return Some(label.text.clone());
     }
-    sheet.wires.iter().find(|w| w.uuid == owner)?;
-    signex_net::build_netlist(sheet)
-        .nets
+    named_net_of_wire(sheet, owner)
+}
+
+/// The name a label or power port gives the net of wire `wire`, as the carry
+/// follows it ([`signex_net::sheet_net_members`]), pins or not; `None` for a
+/// net nothing names, whose `N$k` renumbers (#3529).
+fn named_net_of_wire(sheet: &SchematicSheet, wire: uuid::Uuid) -> Option<String> {
+    signex_net::sheet_net_members(sheet)
         .into_iter()
-        .find(|net| net.wires.contains(&owner))
+        .find(|net| net.holds_element(wire))
         .map(|net| net.name)
 }
 
@@ -155,7 +170,7 @@ impl PortNetParams {
         } else {
             std::iter::once((here, active)).chain(ordered).collect()
         };
-        let parameters = signex_net::net_parameter_rows(&net, source)
+        let parameters = signex_net::net_parameter_rows(&net, here, source)
             .into_iter()
             .map(|row| ParameterRowView {
                 here: row.sheet == here,
@@ -166,6 +181,7 @@ impl PortNetParams {
             })
             .collect();
         Some(Self {
+            sheet: None,
             owner,
             net,
             tab: NetParamsTab::default(),
@@ -185,16 +201,17 @@ impl PortNetParams {
     }
 }
 
-/// The nets of `sheet` that hold parameters and are not on it.
+/// The nets of `sheet` that hold parameters and are not on it. A net is on
+/// it when a label or power port names it, a pin on it or not.
 pub fn orphan_parameters(sheet: &SchematicSheet) -> Vec<OrphanNetParameters> {
     if sheet.net_parameters.is_empty() {
         return Vec::new();
     }
-    let netlist = signex_net::build_netlist(sheet);
+    let nets = signex_net::sheet_net_members(sheet);
     sheet
         .net_parameters
         .iter()
-        .filter(|(net, rows)| !rows.is_empty() && !netlist.nets.iter().any(|n| &n.name == *net))
+        .filter(|(net, rows)| !rows.is_empty() && !nets.iter().any(|n| &n.name == *net))
         .map(|(net, rows)| OrphanNetParameters {
             net: net.clone(),
             rows: rows.clone(),
@@ -360,34 +377,38 @@ fn directive_block<'a>(
     block.boxed()
 }
 
+/// A box that sends `on_leave` on Enter and when it loses the focus.
 fn input<'a>(
     placeholder: signex_i18n::Localized,
     value: &str,
     on_input: impl Fn(String) -> PanelMsg + 'a,
-    on_submit: Option<PanelMsg>,
+    on_leave: PanelMsg,
 ) -> Element<'a, PanelMsg> {
-    let mut input = signex_widgets::text_input(placeholder, value.to_string())
+    signex_widgets::text_input(placeholder, value.to_string())
         .on_input(on_input)
+        .on_submit(on_leave.clone())
+        .on_blur(on_leave)
         .size(TS.body)
         .padding(SP.s)
         .style(crate::panels::form_look::refusable_input_style(None))
-        .width(Length::Fill);
-    if let Some(submit) = on_submit {
-        input = input.on_submit(submit);
-    }
-    input.boxed()
+        .width(Length::Fill)
+        .boxed()
 }
 
-/// A parameter of this sheet: its name and value boxes and a Remove button.
+/// A parameter of this sheet: its name and value boxes and a Remove button,
+/// with a note under them when a sheet nearer the root overrides it. A typed
+/// name is kept on Enter or blur; Esc (sent ahead of the blur) drops it.
 fn editable_parameter<'a>(
     ctx: &PanelContext,
     panel: &PortNetParams,
     param: &ParameterRowView,
+    muted: Color,
 ) -> Element<'a, PanelMsg> {
     let i18n = &ctx.i18n;
     let name = param.name.clone();
     let typed_name = name.clone();
     let submitted_name = name.clone();
+    let cancelled_name = name.clone();
     let typed_value = name.clone();
     let remove = signex_widgets::button(
         text(signex_i18n::t!(i18n, ids::PROPERTIES_NET_PARAMS_REMOVE)).size(TS.caption),
@@ -409,12 +430,18 @@ fn editable_parameter<'a>(
                 text,
             })
         },
-        Some(PanelMsg::PortNetParams(
-            PortNetParamsMsg::ParameterNameSubmitted {
-                name: submitted_name,
-            },
-        )),
+        PanelMsg::PortNetParams(PortNetParamsMsg::ParameterNameSubmitted {
+            name: submitted_name,
+        }),
     );
+    let name_box: Element<'a, PanelMsg> = FocusedEscape::new(
+        name_box,
+        PanelMsg::PortNetParams(PortNetParamsMsg::ParameterNameCancelled {
+            name: cancelled_name,
+        }),
+    )
+    .ahead_of_blur()
+    .into();
     let value_box = input(
         signex_i18n::t!(i18n, ids::PROPERTIES_NET_PARAMS_VALUE_HINT),
         &param.value,
@@ -424,24 +451,32 @@ fn editable_parameter<'a>(
                 value,
             })
         },
-        None,
+        PanelMsg::PortNetParams(PortNetParamsMsg::ParameterValueLeft),
     );
-    container(
-        row![
-            container(name_box).width(Length::FillPortion(2)),
-            container(value_box).width(Length::FillPortion(3)),
-            remove,
-        ]
-        .spacing(SP.s)
-        .align_y(iced::Alignment::Center),
-    )
-    .padding([SP.xs, PAD_X])
-    .width(Length::Fill)
-    .boxed()
+    let boxes = row![
+        container(name_box).width(Length::FillPortion(2)),
+        container(value_box).width(Length::FillPortion(3)),
+        remove,
+    ]
+    .spacing(SP.s)
+    .align_y(iced::Alignment::Center);
+    let mut cell: Column<Element<'a, PanelMsg>> = Column::new().push(boxes.boxed());
+    if let Some(winner) = &param.overridden_by {
+        let note = signex_i18n::t!(
+            i18n,
+            ids::PROPERTIES_NET_PARAMS_OVERRIDDEN,
+            "sheet" => winner.as_str()
+        );
+        cell = cell.push(text(note).size(TS.caption).color(muted).boxed());
+    }
+    container(cell)
+        .padding([SP.xs, PAD_X])
+        .width(Length::Fill)
+        .boxed()
 }
 
-/// A parameter another sheet holds, or one an earlier sheet overrides: name
-/// and value read-only, with where it comes from underneath.
+/// A parameter another sheet holds: name and value read-only, with where it
+/// comes from (or the sheet overriding it) underneath.
 fn read_only_parameter<'a>(
     ctx: &PanelContext,
     param: &ParameterRowView,
@@ -483,8 +518,8 @@ fn parameter_row<'a>(
     param: &ParameterRowView,
     muted: Color,
 ) -> Element<'a, PanelMsg> {
-    if param.here && param.overridden_by.is_none() {
-        editable_parameter(ctx, panel, param)
+    if param.here {
+        editable_parameter(ctx, panel, param, muted)
     } else {
         read_only_parameter(ctx, param, muted)
     }
@@ -541,6 +576,7 @@ pub fn port_net_params_body<'a>(
         Some(panel) => panel,
         None => {
             fallback = PortNetParams {
+                sheet: None,
                 owner,
                 net: String::new(),
                 tab: NetParamsTab::default(),

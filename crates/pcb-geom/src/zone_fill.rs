@@ -25,6 +25,7 @@ mod shape;
 pub use shape::shaped_outline_mm;
 
 use std::cmp::Reverse;
+use std::collections::BTreeSet;
 
 use signex_types::pcb::{PcbBoard, Zone};
 use uuid::Uuid;
@@ -132,8 +133,25 @@ impl ZoneFills {
 /// which of the last five it is (a shelved pour is left out on purpose and is
 /// not listed).
 pub fn zone_fills(board: &PcbBoard) -> ZoneFills {
+    fill_in_order(board, pour_fill_order(board), true)
+}
+
+/// The fills of the pours of `nets` (#3498), each as [`zone_fills`] gives
+/// it: only the pours up to the last of those nets in the fill order are
+/// filled, since a pour is cut by the pours filled before it. Pockets are
+/// not resolved.
+pub fn zone_fills_of_nets(board: &PcbBoard, nets: &BTreeSet<u32>) -> ZoneFills {
+    let mut order = pour_fill_order(board);
+    let last = order
+        .iter()
+        .rposition(|&index| nets.contains(&board.zones[index].net));
+    order.truncate(last.map_or(0, |at| at + 1));
+    fill_in_order(board, order, false)
+}
+
+/// The fills of the pours `order` names, in that order.
+fn fill_in_order(board: &PcbBoard, order: Vec<usize>, pockets: bool) -> ZoneFills {
     let inside = board_area(board);
-    let order = pour_fill_order(board);
     let mut fills: Vec<ZoneFill> = Vec::with_capacity(order.len());
     let mut unfilled = Vec::new();
     for index in order {
@@ -149,7 +167,7 @@ pub fn zone_fills(board: &PcbBoard) -> ZoneFills {
     }
     fills.sort_by_key(|fill| fill.index);
     unfilled.sort_by_key(|(index, _, _)| *index);
-    let unresolved_pockets = if fills.is_empty() {
+    let unresolved_pockets = if fills.is_empty() || !pockets {
         Vec::new()
     } else {
         crate::pocket_copper::unresolved_pockets(board)

@@ -210,7 +210,8 @@ pub(super) fn view<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Ele
         table(ctx, facts),
     ]
     .spacing(SP.m)
-    .padding(SP.l)
+    // The scroller keeps the side insets, as on Drill Pairs.
+    .padding(crate::kit::inset::vertical(SP.l))
     .width(Length::Fill);
     if let Some(status) = library_status(ctx, &facts.materials) {
         col = col.push(text(status).size(TS.dense).color(muted).boxed());

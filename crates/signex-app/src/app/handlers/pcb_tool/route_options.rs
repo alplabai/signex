@@ -111,7 +111,15 @@ impl Signex {
         let via_set = defaults.via_diameter_mm.is_some() || defaults.via_hole_mm.is_some();
         let via_from = if via_set { "set" } else { "board" };
         let corner = interaction.board_corner_rule();
+        // The person's loop removal switches (#3498), read only here.
+        let tg = interaction.route_page.toggles;
+        let loops = json!({
+            "remove_loops": tg.remove_loops,
+            "loop_vias": tg.remove_loops_with_vias,
+            "net_antennas": tg.remove_net_antennas,
+        });
         json!({
+            "loop_removal": loops,
             "conflict_mode": interaction.route_mode.token(),
             "conflict_modes": RouteMode::ALL.map(RouteMode::token),
             "corner_mode": corner.mode.token(),

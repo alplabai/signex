@@ -213,7 +213,11 @@ pub fn view_history<'a>(ctx: &'a PanelContext) -> PanelBody<'a, PanelMsg> {
         }
     };
 
-    let body = container(inner).padding(SP.m).width(Length::Fill).boxed();
+    // The scroller keeps the side insets: the cards start at it.
+    let body = container(inner)
+        .padding(crate::kit::inset::vertical(SP.m))
+        .width(Length::Fill)
+        .boxed();
     PanelBody::Own(
         super::panel_scrollable(body)
             .width(Length::Fill)

@@ -1,0 +1,7 @@
+// `vflip`: bit 0 on the left.
+{reg: [
+  {name: 'a', bits: 3, attr: 'RO'},
+  {name: 'b', bits: 5, type: 6},
+  {bits: 4},
+  {name: 'c', bits: 4},
+], config: {vflip: true}}

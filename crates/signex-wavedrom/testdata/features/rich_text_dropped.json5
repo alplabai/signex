@@ -1,0 +1,9 @@
+// Attributes and elements outside the allowlist are left out with a
+// warning: no event handler, style, link or script reaches the SVG.
+{signal: [
+  {name: ["tspan", {onclick: "alert(1)", style: "fill:red", href: "javascript:x"},
+    ["tspan", {"font-weight": "bold", fill: "url(#x)"}, "clk"],
+    ["script", "alert(2)"],
+    ["tspan", {class: "nope info"}, "!"]],
+   wave: "p..."},
+]}

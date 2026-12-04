@@ -79,8 +79,9 @@ pub fn tab_view(ctx: &PanelContext) -> Element<'_, PanelMsg> {
         body = body.push(topology::legend(ctx, facts));
     }
     let shell_style = DocTabShellStyle::from_tokens(&ctx.tokens, TS.body);
+    // The body pads its own sides: the scroller adds only the bar's room.
     let shell = DocTabShell::new(
-        crate::panels::panel_scrollable(body.boxed()).boxed(),
+        crate::kit::pane_scroll::pane_scroll_room(&ctx.tokens, body.boxed()).boxed(),
         shell_style,
     )
     .toolbar(toolbar(ctx, facts))
@@ -128,7 +129,9 @@ pub fn delete_confirm_shown(ctx: &PanelContext) -> bool {
 }
 
 /// The compact dock panel: without a board its empty state alone, else
-/// Open as tab over the filter, the groups and the footer.
+/// Open as tab over the filter, the groups and the footer. Only the groups
+/// scroll, in the panel's one scroller (the kit draws it as an own body),
+/// and their bands and rules run the full width.
 pub fn panel_view(ctx: &PanelContext) -> Element<'_, PanelMsg> {
     let Some(facts) = ctx.length_matching.as_ref() else {
         return container(empty(ctx))
@@ -146,7 +149,7 @@ pub fn panel_view(ctx: &PanelContext) -> Element<'_, PanelMsg> {
         let card = container(empty(ctx)).padding(SP.m).width(Length::Fill);
         return column![header, card].width(Length::Fill).boxed();
     }
-    let list = crate::panels::panel_scrollable(panel_groups(ctx, facts));
+    let list = crate::kit::pane_scroll::pane_scroll_room(&ctx.tokens, panel_groups(ctx, facts));
     let filter = container(panel_filter(ctx, facts)).padding([SP.s, SP.m]);
     let footer = container(note(ctx, ids::LENGTH_MATCHING_PANEL_FOOTER))
         .padding([SP.xs, SP.m])

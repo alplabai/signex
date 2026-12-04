@@ -1,0 +1,8 @@
+// Bars follow the lane's period and phase, and `config.hscale`, the same
+// as its bricks.
+{signal: [
+  {name: "clk", wave: "p.......", },
+  {name: "slow", wave: "x3.4", data: "A B", period: 2, over: "1.0.", under: "0.2."},
+  {name: "late", wave: "x3..4..x", data: "A B", phase: 0.5, over: "0.1..2.0"},
+  {name: "fast", wave: "x3.4.5.6", data: "A B C D", period: 0.5, under: "1.2.3.4."},
+], config: {hscale: 2}}

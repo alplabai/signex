@@ -273,6 +273,27 @@ pub fn form_edit_row_refusable<'a>(
         label_c,
         refused,
         on_input,
+        None,
+    )
+}
+
+/// [`form_edit_row`] that sends `on_leave` on Enter and when the box loses
+/// the focus, for a field whose typing is committed then.
+pub fn form_edit_row_leaving<'a>(
+    label: impl Into<signex_widgets::Label<'a>>,
+    value: &str,
+    label_c: Color,
+    on_input: impl Fn(String) -> PanelMsg + 'a,
+    on_leave: PanelMsg,
+) -> Element<'a, PanelMsg> {
+    edit_row(
+        label,
+        signex_i18n::UserText::new(String::new()),
+        value,
+        label_c,
+        None,
+        on_input,
+        Some(on_leave),
     )
 }
 
@@ -284,7 +305,7 @@ pub fn form_edit_row_placeholder<'a>(
     label_c: Color,
     on_input: impl Fn(String) -> PanelMsg + 'a,
 ) -> Element<'a, PanelMsg> {
-    edit_row(label, placeholder, value, label_c, None, on_input)
+    edit_row(label, placeholder, value, label_c, None, on_input, None)
 }
 
 fn edit_row<'a>(
@@ -294,9 +315,12 @@ fn edit_row<'a>(
     label_c: Color,
     refused: Option<Color>,
     on_input: impl Fn(String) -> PanelMsg + 'a,
+    on_leave: Option<PanelMsg>,
 ) -> Element<'a, PanelMsg> {
     let input = signex_widgets::text_input(placeholder, value.to_string())
         .on_input(on_input)
+        .on_submit_maybe(on_leave.clone())
+        .on_blur_maybe(on_leave)
         .size(TS.body)
         .padding(SP.s)
         .style(form_look::refusable_input_style(refused))

@@ -133,6 +133,12 @@ fn fallback(notice: &EngineNotice) -> Value {
             pins.iter().map(|p| p.pin.clone()).collect(),
         ),
         EngineNotice::MoveRefused { pin, .. } => ("move_refused", vec![pin.clone()]),
+        EngineNotice::NetParameterDropped { net, name, .. } => {
+            ("net_parameter_dropped", vec![net.clone(), name.clone()])
+        }
+        EngineNotice::NetParameterUnnamed { net, name } => {
+            ("net_parameter_unnamed", vec![net.clone(), name.clone()])
+        }
         EngineNotice::GripEndLeft { at } => {
             return json!({ "kind": "grip_end_left", "at": [at.x, at.y], "message": message });
         }

@@ -1,0 +1,6 @@
+// Fractional `hbounds` widen to whole cycles; a lane's data label past the
+// last cycle shown is not drawn.
+{signal: [
+  {name: "clk", wave: "p.........", },
+  {name: "data", wave: "x3..4..5.x", data: "a b c"},
+], config: {hbounds: [0.5, 3.5]}, head: {tick: 0}, foot: {tock: 1}}

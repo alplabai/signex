@@ -96,13 +96,7 @@ fn a_diagram_needs_a_signal_list() {
 }
 
 #[test]
-fn reg_and_assign_diagrams_are_not_drawn_yet() {
-    assert_eq!(
-        error_at("{reg: [{bits: 8}]}").0,
-        ErrorKind::UnsupportedDiagram {
-            kind: "reg".to_string()
-        }
-    );
+fn assign_diagrams_are_not_drawn_yet() {
     assert_eq!(
         error_at("{assign: [['out', 'a']]}").0,
         ErrorKind::UnsupportedDiagram {
@@ -118,6 +112,20 @@ fn a_threshold_out_of_range_is_an_error_with_its_span() {
     let (kind, line, column) = error_at(source);
     assert!(matches!(kind, ErrorKind::OutOfRange { ref key, .. } if key == "thresholdHigh"));
     assert_eq!((line, column), (1, 78));
+}
+
+#[test]
+fn a_nan_or_negative_threshold_is_out_of_range_at_the_value() {
+    let source =
+        "{signal: [{name: 'v', wave: '01'}], edge: [{edge: 'v:0~>v:1', thresholdLow: NaN}]}";
+    let (kind, line, column) = error_at(source);
+    assert!(matches!(kind, ErrorKind::OutOfRange { ref key, .. } if key == "thresholdLow"));
+    assert_eq!((line, column), (1, 77));
+    let source =
+        "{signal: [{name: 'v', wave: '01'}],\n edge: [{edge: 'v:0~>v:1', thresholdHigh: -1}]}";
+    let (kind, line, column) = error_at(source);
+    assert!(matches!(kind, ErrorKind::OutOfRange { ref key, .. } if key == "thresholdHigh"));
+    assert_eq!((line, column), (2, 43));
 }
 
 #[test]
@@ -202,6 +210,77 @@ fn more_than_4096_edges_is_too_large() {
         vec!["'a-a'"; 4097].join(", ")
     );
     assert_eq!(too_large(&source), Some(Limit::Edges));
+}
+
+#[test]
+fn an_over_or_under_string_past_4096_characters_is_too_large() {
+    for key in ["over", "under"] {
+        let bars = |count: usize| {
+            format!(
+                "{{signal: [{{name: 'a', wave: '01', {key}: '{}'}}]}}",
+                "1".repeat(count)
+            )
+        };
+        assert!(parse(&bars(4096)).is_ok());
+        assert_eq!(too_large(&bars(4097)), Some(Limit::BarChars));
+    }
+}
+
+#[test]
+fn gaps_marks_past_16384_are_too_large() {
+    let gaps = |count: usize| {
+        format!(
+            "{{signal: [{{wave: '01'}}], gaps: '{}'}}",
+            "1 ".repeat(count)
+        )
+    };
+    assert!(parse(&gaps(16_384)).is_ok());
+    assert_eq!(too_large(&gaps(16_385)), Some(Limit::GapMarks));
+}
+
+#[test]
+fn piece_wise_paths_past_their_caps_are_too_large() {
+    // `m` plus `count` numbers (whole pairs): count + 1 commands and numbers.
+    let lane = |count: usize| format!("{{wave: ['pw', {{d: 'm {}'}}]}}", "0 ".repeat(count));
+    let one = |count: usize| format!("{{signal: [{}]}}", lane(count));
+    assert!(parse(&one(4094)).is_ok());
+    assert_eq!(too_large(&one(4096)), Some(Limit::PathNumbersPerLane));
+    // Lanes of 4095 tokens: 16 make 65 520, 17 make 69 615, over 65 536.
+    let all = |lanes: usize| format!("{{signal: [{}]}}", vec![lane(4094); lanes].join(", "));
+    assert!(parse(&all(16)).is_ok());
+    assert_eq!(too_large(&all(17)), Some(Limit::PathNumbers));
+}
+
+#[test]
+fn bars_past_65536_in_the_diagram_are_too_large() {
+    // Each `1` starts a bar: 16 lanes of 4096 make 65 536.
+    let lane = format!("{{wave: '01', over: '{}'}}", "1".repeat(4096));
+    let source =
+        |extra: &str| format!("{{signal: [{}{extra}]}}", vec![lane.clone(); 16].join(", "));
+    assert!(parse(&source("")).is_ok());
+    assert_eq!(
+        too_large(&source(", {wave: '01', under: '1'}")),
+        Some(Limit::Bars)
+    );
+}
+
+#[test]
+fn a_piece_wise_d_that_is_not_path_data_is_an_error_at_d() {
+    let source = "{signal: [{wave: ['pw', {d: 'l 1 1'}]}]}";
+    assert_eq!(error_at(source), (ErrorKind::InvalidPath, 1, 29));
+    let wrong = "{signal: [{wave: ['pw', {d: 5}]}]}";
+    assert!(matches!(error_at(wrong).0, ErrorKind::WrongType { .. }));
+}
+
+#[test]
+fn a_gaps_value_that_is_not_a_string_is_wrong_type() {
+    assert_eq!(
+        error_at("{signal: [{wave: '01'}], gaps: [1]}").0,
+        ErrorKind::WrongType {
+            key: "gaps".to_string(),
+            expected: ValueType::String
+        }
+    );
 }
 
 #[test]

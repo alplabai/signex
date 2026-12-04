@@ -232,6 +232,41 @@ fn each_phase_b_mode_is_its_own_greyed_row_with_its_reason() {
     assert_eq!(pushed, vec![Some(RouteMode::Shove)]);
 }
 
+/// #3498: Behaviour holds Remove loops and, under it, Also with vias and
+/// Remove net antennas; those two take no press while loops stay.
+#[test]
+fn the_loop_rows_show_and_grey_under_remove_loops() {
+    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let ctx = context(theme);
+        let mut f = facts(false);
+        let laid = lay_out_texts(view(&ctx, &f), DOCK);
+        let y = |s: &str| find(&laid, s).bounds.y;
+        assert!(y("Remove loops") < y("Also with vias"), "{theme:?}");
+        assert!(y("Also with vias") < y("Remove net antennas"), "{theme:?}");
+        // A toggle row takes its press on the switch (kit::toggle_row), so
+        // each row's switch message is read from the row the page builds.
+        let [loops, vias, antennas] = super::sections::loop_rows(&ctx, &f);
+        let sent = loops.on_toggle.clone();
+        let off = matches!(
+            sent,
+            Some(PanelMsg::RoutePage(RoutePageMsg::ToggleSet {
+                toggle: crate::app::RouteToggle::RemoveLoops,
+                on: false
+            }))
+        );
+        assert!(off, "{theme:?}: {sent:?}");
+        assert!(vias.on_toggle.is_some() && antennas.on_toggle.is_some());
+        f.toggles.remove_loops = false;
+        let [_, vias, antennas] = super::sections::loop_rows(&ctx, &f);
+        assert!(vias.on_toggle.is_none(), "{theme:?}: greyed");
+        assert!(antennas.on_toggle.is_none(), "{theme:?}: greyed");
+        assert!(
+            messages_on_click(view(&ctx, &f), DOCK, "Also with vias").is_empty(),
+            "{theme:?}"
+        );
+    }
+}
+
 /// The open field floats the list; a pick closes it through the page's
 /// messages, and the field shows the current mode.
 #[test]

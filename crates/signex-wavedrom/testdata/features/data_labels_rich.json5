@@ -1,0 +1,10 @@
+// Rich data labels: tspan arrays in the array form, markup in the string
+// form.
+{signal: [
+  {name: "bus", wave: "x3.4.5.x", data: [
+    ["tspan", {class: "error"}, "ERR"],
+    ["tspan", {"font-weight": "bold"}, "OK"],
+    "<i>n</i>",
+  ]},
+  {name: "addr", wave: "x=.=.x..", data: "A<sub>0</sub> <o>B</o>"},
+]}

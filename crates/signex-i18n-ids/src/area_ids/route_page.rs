@@ -64,6 +64,14 @@ define_ids! {
     ROUTE_PAGE_GAUGE = "route-page-gauge";
     ROUTE_PAGE_GAUGE_LINE = "route-page-gauge-line";
     ROUTE_PAGE_TERMINATED = "route-page-terminated";
+    ROUTE_PAGE_LOOPS = "route-page-loops";
+    ROUTE_PAGE_LOOP_VIAS = "route-page-loop-vias";
+    ROUTE_PAGE_LOOP_ANTENNAS = "route-page-loop-antennas";
+    ROUTE_PAGE_LOOPS_OFF = "route-page-loops-off";
+    ROUTE_PAGE_LOOPS_REMOVED = "route-page-loops-removed";
+    ROUTE_PAGE_LOOPS_NOT_AN_OPTION = "route-page-loops-not-an-option";
+    ROUTE_PAGE_LOOPS_TRACK = "route-page-loops-track";
+    ROUTE_PAGE_LOOPS_ON_OFF = "route-page-loops-on-off";
     ROUTE_PAGE_RULES = "route-page-rules";
     ROUTE_PAGE_RULE_WIDTH = "route-page-rule-width";
     ROUTE_PAGE_RULE_VIA = "route-page-rule-via";

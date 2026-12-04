@@ -100,7 +100,9 @@ fn pours_page<'a>(ctx: &'a PanelContext, facts: &'a PolygonFacts) -> Element<'a,
     } else {
         left = left.push(table::view(ctx, facts, &shown));
     }
-    let left = crate::kit::pane_scroll(&ctx.tokens, left.boxed())
+    // The filters, the table and the note pad their own sides: the scroller
+    // keeps only the bar's room, as each page of the tab does.
+    let left = crate::kit::pane_scroll::pane_scroll_room(&ctx.tokens, left.boxed())
         .width(Length::Fill)
         .height(Length::Fill);
     let right = container(detail(ctx, facts))
@@ -324,7 +326,7 @@ fn detail<'a>(ctx: &'a PanelContext, facts: &'a PolygonFacts) -> Element<'a, Pan
         issues(ctx, pour),
     ]
     .spacing(SP.s);
-    crate::panels::panel_scrollable(col.boxed()).boxed()
+    crate::kit::pane_scroll::pane_scroll_room(&ctx.tokens, col.boxed()).boxed()
 }
 
 /// The issues of the pour's fill: why it has none, or none.
@@ -361,7 +363,7 @@ fn bulk_page<'a>(ctx: &'a PanelContext, facts: &'a PolygonFacts) -> Element<'a, 
     .spacing(SP.s)
     .padding([SP.s, 0.0])
     .width(Length::Fill);
-    crate::panels::panel_scrollable(page.boxed()).boxed()
+    crate::kit::pane_scroll::pane_scroll_room(&ctx.tokens, page.boxed()).boxed()
 }
 
 /// One field per typed column and the Dead copper tick box. A field the

@@ -1,0 +1,10 @@
+// From WaveDrom test/reg-opivi.json5 @ bba370ba8d56 (MIT, THIRD_PARTY_NOTICES.md, "WaveDrom and bit-field").
+{reg: [
+    {bits: 7,  name: 0x37, attr: ['OPIVI']},
+    {bits: 5,  name: 'vd', type: 2},
+    {bits: 3,  name: 3},
+    {bits: 5,  name: 'simm5', type: 5},
+    {bits: 5,  name: 'vs2', type: 2},
+    {bits: 1,  name: 'vm'},
+    {bits: 6,  name: 'funct6'},
+]}

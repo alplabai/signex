@@ -200,7 +200,7 @@ pub use properties_parameters::{
     title_block_source, typed_mm,
 };
 pub(super) use properties_parameters::{
-    form_check_row, form_check_row_shortcut, form_choice_row, form_edit_row,
+    form_check_row, form_check_row_shortcut, form_choice_row, form_edit_row, form_edit_row_leaving,
     form_edit_row_placeholder, form_edit_row_refusable, form_input_row, form_label, form_pick_row,
     justification_grid, label_anchor, net_params_section, net_params_section_for_net, thin_sep,
 };
@@ -706,7 +706,8 @@ pub fn panel_body<'a>(kind: PanelKind, ctx: &'a PanelContext) -> PanelBody<'a, P
         }
         // Its list and detail scroll on their own.
         PanelKind::PcbNets => return PanelBody::Own(pcb_nets::view(ctx)),
-        PanelKind::LengthMatching => paired::length_matching_view(ctx),
+        // The header, filter and footer stay put and the groups scroll.
+        PanelKind::LengthMatching => return PanelBody::Own(paired::length_matching_view(ctx)),
         PanelKind::History => return history::view_history(ctx),
         PanelKind::NetInspector => return PanelBody::Own(net_inspector::view(ctx)),
         PanelKind::CompiledDesign => return PanelBody::Own(compiled_design::view(ctx)),

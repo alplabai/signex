@@ -1,0 +1,25 @@
+{
+  "signal": [
+    {"name": "A", "wave": "0.1...0.....", "node": "..a...b"},
+    {"name": "B", "wave": "0...1...0...", "node": "....c...d"},
+    {"name": "C", "wave": "0.....1...0.", "node": "......e...f"},
+    {"node": "..g.......h"},
+    {"node": "....i...j"},
+    {"node": "......k...l"}
+  ],
+  "edge": [
+    "a-b",
+    "a-|c t1",
+    "c|-e t2",
+    "b-|-d",
+    "d->f",
+    "c-|>f",
+    "b|->e",
+    "a-|->d",
+    "e<->f t3",
+    "g<-|>h t4",
+    "i<-|->j",
+    "k+l t5"
+  ],
+  "head": {"text": "Sharp lines between nodes"}
+}

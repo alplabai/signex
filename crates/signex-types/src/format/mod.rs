@@ -36,6 +36,7 @@ mod header_id;
 mod image_rows;
 mod length_groups;
 mod load_repair;
+mod net_parameter_repair;
 mod note_format_extras;
 mod note_layout_extras;
 mod pad_mask_cells;
@@ -208,6 +209,7 @@ pub use drawn_copper::board_has_drawn_copper;
 pub use error::FormatError;
 pub use header_id::document_id_in_header;
 pub use load_repair::{RepairedObject, SheetLoadRepair};
+pub use net_parameter_repair::drop_unusable_net_parameters;
 pub use pcb_rows::{
     PcbFootprintRow, PcbPadRow, PcbTrackRow, PcbViaRow, parse_pcb_layer, pcb_layer_token,
 };
@@ -644,6 +646,8 @@ impl SnxSchematic {
             .unknown
             .load_repairs
             .extend(wire_color_repair::unreadable_wire_colors(&sheet));
+        let parameter_repairs = net_parameter_repair::drop_unusable_net_parameters(&mut sheet);
+        sheet.unknown.load_repairs.extend(parameter_repairs);
 
         Ok(SnxSchematic { format, sheet })
     }

@@ -125,6 +125,13 @@ pub struct Theme {
     pub data_fills: [Color; 8],
     /// The arrows on `P` and `N` clock edges.
     pub clock_arrow: Color,
+    /// Register field fills for `type` 2 … 7, alpha included.
+    pub reg_fills: [Color; 6],
+    /// The fill of a reserved register field or another `type`.
+    pub reg_untyped_fill: Color,
+    /// `over` / `under` bar colours for the characters `1` … `8`; any
+    /// other character takes the first.
+    pub bar_colours: [Color; 8],
     pub font: Font,
     /// Multiplies every stroke width.
     pub stroke_width: f64,
@@ -161,6 +168,27 @@ impl Theme {
                 Color::rgb(0xf5, 0xc2, 0xc0),
             ],
             clock_arrow: Color::rgb(0x00, 0x00, 0x00),
+            // Upstream's colours at 10 % (bit-field render.js `colors`).
+            reg_fills: [
+                Color::rgba(0xff, 0x00, 0x00, 26),
+                Color::rgba(0xaa, 0xff, 0x00, 26),
+                Color::rgba(0x00, 0xff, 0xd5, 26),
+                Color::rgba(0xff, 0xbf, 0x00, 26),
+                Color::rgba(0x00, 0xff, 0x19, 26),
+                Color::rgba(0x00, 0x6a, 0xff, 26),
+            ],
+            reg_untyped_fill: Color::rgba(0x00, 0x00, 0x00, 26),
+            // Upstream's render-over-under.js colours.
+            bar_colours: [
+                Color::rgb(0x00, 0x00, 0x00),
+                Color::rgb(0xe9, 0x00, 0x00),
+                Color::rgb(0x3e, 0xdd, 0x00),
+                Color::rgb(0x00, 0x74, 0xcd),
+                Color::rgb(0xff, 0x15, 0xdb),
+                Color::rgb(0xaf, 0x98, 0x00),
+                Color::rgb(0x00, 0x86, 0x4f),
+                Color::rgb(0xa0, 0x76, 0xff),
+            ],
             font: Font::dejavu_sans_mono(),
             stroke_width: 1.0,
         }
@@ -196,6 +224,26 @@ impl Theme {
                 Color::rgb(0x5c, 0x1e, 0x1e),
             ],
             clock_arrow: Color::rgb(0xe8, 0xe8, 0xe8),
+            // Upstream's dark skin: the colours at 25 %, white at 12 %.
+            reg_fills: [
+                Color::rgba(0xff, 0x00, 0x00, 64),
+                Color::rgba(0xaa, 0xff, 0x00, 64),
+                Color::rgba(0x00, 0xff, 0xd5, 64),
+                Color::rgba(0xff, 0xbf, 0x00, 64),
+                Color::rgba(0x00, 0xff, 0x19, 64),
+                Color::rgba(0x00, 0x6a, 0xff, 64),
+            ],
+            reg_untyped_fill: Color::rgba(0xff, 0xff, 0xff, 31),
+            bar_colours: [
+                Color::rgb(0xe8, 0xe8, 0xe8),
+                Color::rgb(0xff, 0x5a, 0x5f),
+                Color::rgb(0x4c, 0xd9, 0x64),
+                Color::rgb(0x6a, 0xa9, 0xff),
+                Color::rgb(0xff, 0x5c, 0xe1),
+                Color::rgb(0xe0, 0xc4, 0x2e),
+                Color::rgb(0x2f, 0xbf, 0x7f),
+                Color::rgb(0xb8, 0x9a, 0xff),
+            ],
             font: Font::dejavu_sans_mono(),
             stroke_width: 1.0,
         }

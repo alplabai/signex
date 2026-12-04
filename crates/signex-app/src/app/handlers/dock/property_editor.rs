@@ -11,6 +11,76 @@ impl Signex {
             .find(|s| s.uuid == uuid)
     }
 
+    /// Set a label's text from its Properties field as `mark` says: a typed
+    /// keystroke, or the commit of the rename.
+    fn label_text_edit(&mut self, mark: signex_engine::TextMark, text: String) {
+        self.document_state.mark_text_edit(Some(mark));
+        self.apply_engine_command(
+            signex_engine::Command::UpdateText {
+                target: mark.target(),
+                value: text,
+            },
+            true,
+            true,
+        );
+        self.document_state.mark_text_edit(None);
+    }
+
+    /// Commit each label rename typed in Properties whose label no
+    /// Properties panel shows any more (another pick, another sheet in
+    /// view): iced sends the field no blur for a click on the canvas or a
+    /// tab switch (#3529, Caner 2026-12-04). Run by the update loop after
+    /// every message, each on its own sheet.
+    pub(crate) fn settle_typed_label_renames(&mut self) {
+        let owed = self.document_state.typed_labels();
+        for (sheet, label) in owed {
+            if !self.is_label_shown(&sheet, label) {
+                self.commit_label_rename_on(&sheet, label);
+            }
+        }
+    }
+
+    /// Whether the Properties of the main window, or of an undocked window,
+    /// shows label `id` of the sheet at `sheet`, its name field with it.
+    fn is_label_shown(&self, sheet: &std::path::Path, id: uuid::Uuid) -> bool {
+        let shows = |ctx: &crate::panels::PanelContext| {
+            ctx.placed.item.is_some_and(|item| {
+                item.uuid == id && item.kind == signex_types::schematic::SelectedKind::Label
+            })
+        };
+        let docs = &self.document_view;
+        let main = self.document_state.active_path.as_deref() == Some(sheet);
+        (main && shows(&docs.panel_ctx))
+            || docs.window_panel_ctx.iter().any(|(window, ctx)| {
+                let on_sheet = matches!(
+                    self.ui_state.windows.get(window),
+                    Some(crate::app::state::WindowKind::UndockedTab { path, .. }) if path == sheet
+                );
+                on_sheet && shows(ctx)
+            })
+    }
+
+    /// Commit the typed rename of `label` on the sheet at `sheet`, in view or
+    /// not, then close it there, whatever the commit did (a locked label, a
+    /// read-only sheet), so it is not tried again.
+    fn commit_label_rename_on(&mut self, sheet: &std::path::Path, label: uuid::Uuid) {
+        if let Some(text) = self.document_state.label_text_on(sheet, label) {
+            let mark = signex_engine::TextMark::Committed(signex_engine::TextTarget::Label(label));
+            if self.document_state.edit_path() == Some(sheet) {
+                self.label_text_edit(mark, text);
+            } else {
+                let command = signex_engine::Command::UpdateText {
+                    target: mark.target(),
+                    value: text,
+                };
+                self.document_state.mark_text_edit_on(sheet, Some(mark));
+                self.apply_command_to_sheet(sheet, command);
+                self.document_state.mark_text_edit_on(sheet, None);
+            }
+        }
+        self.document_state.forget_typed_label_on(sheet);
+    }
+
     pub(super) fn handle_dock_property_editor_message(
         &mut self,
         panel_msg: &crate::panels::PanelMsg,
@@ -145,14 +215,19 @@ impl Signex {
                 );
             }
             crate::panels::PanelMsg::EditLabelText(uuid, new_text) => {
-                self.apply_engine_command(
-                    signex_engine::Command::UpdateText {
-                        target: signex_engine::TextTarget::Label(*uuid),
-                        value: new_text.to_string(),
-                    },
-                    true,
-                    true,
-                );
+                // One message per key: the keystrokes are one typing run and
+                // move no net parameter; Enter or leaving the field commits
+                // the rename (#3529, Caner 2026-12-04).
+                let target = signex_engine::TextTarget::Label(*uuid);
+                self.label_text_edit(signex_engine::TextMark::Typed(target), new_text.clone());
+            }
+            crate::panels::PanelMsg::LabelTextLeft(uuid) => {
+                // The commit moves the net parameters once, from the name
+                // before the typing to this one.
+                if let Some(text) = self.document_state.edit_label_text(*uuid) {
+                    let target = signex_engine::TextTarget::Label(*uuid);
+                    self.label_text_edit(signex_engine::TextMark::Committed(target), text);
+                }
             }
             crate::panels::PanelMsg::EditBlanket(uuid, edit) => {
                 self.blanket_panel_edited(*uuid, edit);

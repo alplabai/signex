@@ -86,6 +86,50 @@ fn the_band_and_the_rules_span_the_full_width() {
     }
 }
 
+/// #3529: the sunken look is the `sunken` fill over the border colour,
+/// not the chrome look, in Graphite Light and Dark; the band is drawn
+/// in it from the table's left edge to its right.
+#[test]
+fn the_sunken_header_band_draws_the_sunken_fill_over_the_border_rule() {
+    use crate::layout_probe::draw_pixels;
+    const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
+    let pixel = |pixels: &[u8], x: usize, y: usize| {
+        let at = (y * WINDOW.width as usize + x) * 4;
+        [pixels[at], pixels[at + 1], pixels[at + 2]]
+    };
+    let rgb = |c: Color| {
+        let [r, g, b, _] = c.into_rgba8();
+        [r, g, b]
+    };
+    for id in THEMES {
+        let t = theme_tokens(id);
+        let look = HeaderLook::sunken(&t);
+        assert_eq!(look.band, resolve(&t).sunken, "{id:?}");
+        assert_eq!(look.rule, theme_ext::border_color(&t), "{id:?}");
+        assert_ne!(look, HeaderLook::chrome(&t), "{id:?}");
+        let band = || {
+            let cells = Row::<Element<'static, u8>>::new().push(
+                text(u("Name"))
+                    .size(TS.body)
+                    .width(Length::Fixed(60.0))
+                    .boxed(),
+            );
+            table_header_band_in(look, cells)
+        };
+        let laid = lay_out_texts(band(), WINDOW);
+        let name = find(&laid, "Name").bounds;
+        let y = (name.y + name.height / 2.0) as usize;
+        let pixels = draw_pixels(band(), WINDOW);
+        let want = rgb(look.band);
+        // Clear of the 60 px cell, up to the table's right edge.
+        for x in [100, WINDOW.width as usize - 2] {
+            let got = pixel(&pixels, x, y);
+            let near = got.iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 1);
+            assert!(near, "{id:?} x {x}: {got:?}, want {want:?}");
+        }
+    }
+}
+
 /// With no rows the empty state shows under the header.
 #[test]
 fn no_rows_shows_the_empty_state() {

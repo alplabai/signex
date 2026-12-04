@@ -2085,7 +2085,14 @@ While **Interactive Routing** or **Differential Pair Routing** is armed,
   off) ends the route when a leg reaches a pad of its net. **Display clearance boundaries** (`Shift+K`) draws
   the clearance round the route; **Reduce clearance display area** draws it
   round the leg on the pointer only. **Show length gauge** (`Shift+L`) shows
-  the net's length and the leg's beside the pointer.
+  the net's length and the leg's beside the pointer. **Remove loops** (on
+  until you turn it off): when a route joins two pads or vias that an older
+  run of tracks already joins, the older run is removed as the route lands,
+  in the same undo step, and Messages says how many segments went. Under
+  it, **Also with vias** (off) lets an older run through vias go too, and
+  **Remove net antennas** (on) removes the dead-ended stubs left on it.
+  Locked tracks, copper on a pour and runs with a branch are always kept;
+  Track never removes a loop.
 - **Rules** lists the rules the router applies to the net (width, pair gap,
   via, clearance). The arrow on a card opens it in the Rules tab.
 
