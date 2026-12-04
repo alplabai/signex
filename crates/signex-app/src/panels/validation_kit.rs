@@ -2,7 +2,6 @@
 //! button, notice banners, the hint card, links, collapsible group headers
 //! and the two-line finding rows whose actions show on hover or selection.
 
-use iced::widget::mouse_area;
 use iced::widget::text::{Ellipsis, Wrapping};
 use signex_i18n::Localized;
 use signex_widgets::{Label, rich_text, span};
@@ -10,6 +9,7 @@ use signex_widgets::{Label, rich_text, span};
 use super::*;
 #[cfg(test)]
 use crate::styles::Radii;
+use crate::kit::{RowFace, RowRules, TableEmpty, TableRow, TableSpec, table_with};
 use crate::styles::tokens::resolve;
 use crate::styles::{ChromeMetrics, PillTone, Spacing, TypeScale};
 
@@ -335,7 +335,92 @@ pub(super) struct FindingRow<'a> {
     pub on_exit: Option<PanelMsg>,
 }
 
+/// The finding row on its own: a one-row table in the finding spec.
+#[cfg(test)]
 pub(super) fn finding_row<'a>(item: FindingRow<'a>, tokens: &ThemeTokens) -> Element<'a, PanelMsg> {
+    group_table(vec![GroupPart::Finding(finding_table_row(item, tokens))], tokens)
+}
+
+/// One piece of a group's list, in the order it is drawn.
+pub(super) enum GroupPart<'a> {
+    /// A finding row: inset from the dock edges, on the rounded face.
+    Finding(TableRow<'a, PanelMsg>),
+    /// A heading or a form: an element across the full width, no inset.
+    Flat(Element<'a, PanelMsg>),
+}
+
+/// The finding rows: no header, no rules, content-height rows inset 4.4 px
+/// (mockup `.vrow` margin 0 4.4px) with the list-row face and the
+/// `[xs, m]` button padding inside it.
+fn finding_spec() -> TableSpec {
+    TableSpec::default()
+        .show_header(false)
+        .content_height()
+        .rules(RowRules::None)
+        .face(RowFace::MenuItem)
+        .align_y(iced::Alignment::Start)
+        .row_inset(iced::Padding {
+            left: ROW_INSET,
+            right: ROW_INSET,
+            ..iced::Padding::ZERO
+        })
+        .row_padding(iced::Padding::from([SP.xs, SP.m]))
+}
+
+/// Full-width elements (a group heading, a waiver form): the same table
+/// with no inset, no padding and a square, bare face.
+fn flat_spec() -> TableSpec {
+    TableSpec::default()
+        .show_header(false)
+        .content_height()
+        .rules(RowRules::None)
+        .face(RowFace::Plain { radius: 0.0 })
+        .align_y(iced::Alignment::Start)
+}
+
+/// A group's list on the kit table: runs of finding rows share the
+/// inset table, the elements between them the flat one.
+pub(super) fn group_table<'a>(
+    parts: Vec<GroupPart<'a>>,
+    tokens: &ThemeTokens,
+) -> Element<'a, PanelMsg> {
+    let mut col: Column<Element<'a, PanelMsg>> = Column::new().width(Length::Fill);
+    let mut findings: Vec<TableRow<'a, PanelMsg>> = Vec::new();
+    let mut flats: Vec<TableRow<'a, PanelMsg>> = Vec::new();
+    for part in parts {
+        match part {
+            GroupPart::Finding(row) => {
+                col = push_table(col, &flat_spec(), std::mem::take(&mut flats), tokens);
+                findings.push(row);
+            }
+            GroupPart::Flat(element) => {
+                col = push_table(col, &finding_spec(), std::mem::take(&mut findings), tokens);
+                flats.push(TableRow::full(element));
+            }
+        }
+    }
+    col = push_table(col, &finding_spec(), findings, tokens);
+    col = push_table(col, &flat_spec(), flats, tokens);
+    col.boxed()
+}
+
+fn push_table<'a>(
+    col: Column<'a, PanelMsg>,
+    spec: &TableSpec,
+    rows: Vec<TableRow<'a, PanelMsg>>,
+    tokens: &ThemeTokens,
+) -> Column<'a, PanelMsg> {
+    if rows.is_empty() {
+        return col;
+    }
+    let none = TableEmpty::Note(Space::new().boxed());
+    col.push(table_with(tokens, spec, &[], rows, none))
+}
+
+pub(super) fn finding_table_row<'a>(
+    item: FindingRow<'a>,
+    tokens: &ThemeTokens,
+) -> TableRow<'a, PanelMsg> {
     let open = item.selected || item.hovered;
     let (ink, _) = super::erc_panel::erc_row_text(tokens, item.selected);
     let mut message = text(item.message).size(TS.body).color(ink);
@@ -361,34 +446,24 @@ pub(super) fn finding_row<'a>(item: FindingRow<'a>, tokens: &ThemeTokens) -> Ele
                 .boxed(),
         );
     }
-    let body = button(
-        container(
-            row![item.badge, lines]
-                .spacing(SP.s)
-                .align_y(iced::Alignment::Start),
-        )
-        .id(iced::advanced::widget::Id::new(ROW_FACE_ID))
-        .width(Length::Fill),
+    let body = container(
+        row![item.badge, lines]
+            .spacing(SP.s)
+            .align_y(iced::Alignment::Start),
     )
-    .width(Length::Fill)
-    .padding([SP.xs, SP.m])
-    .on_press_maybe(item.on_press)
-    .style(crate::kit::button::list_row(tokens, item.selected));
-    // Inset from the dock edges so the selection fill is a rounded card
-    // (mockup `.vrow`: margin 0 4.4px, radius 6).
-    let inset = container(body).width(Length::Fill).padding(iced::Padding {
-        left: ROW_INSET,
-        right: ROW_INSET,
-        ..iced::Padding::ZERO
-    });
-    let mut area = mouse_area(inset);
+    .id(iced::advanced::widget::Id::new(ROW_FACE_ID))
+    .width(Length::Fill);
+    let mut row = TableRow::full(body.boxed()).selected(item.selected);
+    if let Some(press) = item.on_press {
+        row = row.on_press(press);
+    }
     if let Some(enter) = item.on_enter {
-        area = area.on_enter(enter);
+        row = row.on_enter(enter);
     }
     if let Some(exit) = item.on_exit {
-        area = area.on_exit(exit);
+        row = row.on_exit(exit);
     }
-    area.boxed()
+    row
 }
 
 /// The row action that selects and frames a finding: "Show" behind a
