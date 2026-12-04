@@ -4,7 +4,7 @@
 //! It is not a package layer: it has no grip, colour row or order.
 
 use iced::widget::{Space, container, row};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{ids, t};
 use signex_widgets::{checkbox, text};
 
@@ -13,6 +13,7 @@ use super::colours::{self, BOARD};
 use super::state::{CompareState, file_name};
 use crate::app::gerber_viewer::GerberViewerMsg;
 use crate::app::gerber_viewer::view::Look;
+use crate::kit::tab_faces;
 use crate::panels::graphite::hint_tooltip;
 use crate::styles::board_palette::BoardPalette;
 use crate::styles::tokens::resolve;
@@ -35,17 +36,12 @@ pub fn board_row<'a>(look: Look<'a>, compare: &CompareState) -> Element<'a, Gerb
     // The overlay's white ring on the board's own dark canvas, as it draws
     // on the board: it reads on a light layer list and a dark one.
     let canvas = BoardPalette::new().canvas;
-    let swatch =
-        container(Space::new().width(side).height(side)).style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(canvas)),
-            border: Border {
-                color: edge,
-                width: 1.5,
-                radius: (side / 4.0).into(),
-                ..Border::default()
-            },
-            ..Default::default()
-        });
+    let swatch = container(Space::new().width(side).height(side)).style(tab_faces::edged(
+        Some(canvas),
+        1.5,
+        edge,
+        side / 4.0,
+    ));
     let eye = checkbox(compare.overlay)
         .on_toggle(|_| GerberViewerMsg::Compare(CompareMsg::OverlayToggled));
     let ink = if compare.overlay {

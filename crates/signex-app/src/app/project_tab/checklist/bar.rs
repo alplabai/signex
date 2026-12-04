@@ -5,7 +5,7 @@
 //! opens a name box under the bar.
 
 use iced::widget::{Column, Row, Space, column, container, row};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{MessageId, ids, t};
 use signex_types::project::{DesignChecklist, ItemState, TemplateRef};
 use signex_widgets::{text, text_input};
@@ -16,8 +16,9 @@ use super::view::Ctx;
 use super::words::template_words;
 use super::{ChecklistFilter, ChecklistMsg, message};
 use crate::app::Message;
+use crate::kit::surface;
 use crate::styles::tokens::muted_text;
-use crate::styles::{HAIRLINE, Radii, ti};
+use crate::styles::{Radii, ti};
 
 /// Width of the filter box, in `body`-size characters (200 px).
 const SEARCH_EMS: f32 = 16.7;
@@ -203,16 +204,7 @@ fn more_menu<'a>(ctx: &Ctx) -> Element<'a, Message> {
     let (fill, line) = (ti(tokens.panel_bg), ti(tokens.border));
     let menu = container(rows)
         .padding(SP.s)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                width: HAIRLINE,
-                color: line,
-                radius: Radii::GRAPHITE.card.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(surface::framed(Some(fill), line, Radii::GRAPHITE.card));
     row![Space::new().width(Length::Fill), menu].boxed()
 }
 

@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 
 use iced::alignment::Vertical;
 use iced::widget::{Row, Space, container, mouse_area};
-use iced::{Background, Border, Color, Element, Font, Length, Padding, Theme, Widget as _};
+use iced::{Color, Element, Font, Length, Padding, Widget as _};
 use signex_drc_dsl::table::LimitField;
 use signex_drc_dsl::table::grid::{CellSource, GridScope};
 use signex_i18n::{Localized, ids, t};
@@ -24,6 +24,7 @@ use super::table::act;
 use super::{Frame, TS, user};
 use crate::app::Message;
 use crate::app::rules_tab::grid::{CellShow, RowRef, mm_text};
+use crate::kit::{inset, tab_faces};
 use crate::styles::HAIRLINE;
 
 /// Border width of the selected cell's ring and a set value's edge.
@@ -149,24 +150,19 @@ pub(super) fn view<'a>(
             })
             .on_submit(act(frame, GridMessage::EditSubmitted))
             .size(TS.body)
-            .padding(Padding::from([0.0, m.pad]))
+            .padding(inset::horizontal(m.pad))
             .width(Length::Fill)
-            .style(move |_: &Theme, _| iced::widget::text_input::Style {
-                background: Background::Color(style.field_fill),
-                border: Border {
-                    color: if is_invalid {
-                        style.error
-                    } else {
-                        style.accent
-                    },
-                    width: HAIRLINE,
-                    radius: 0.0.into(),
-                    ..Border::default()
+            .style(tab_faces::cell_editor(
+                style.field_fill,
+                if is_invalid {
+                    style.error
+                } else {
+                    style.accent
                 },
-                placeholder: style.muted_ink,
-                value: style.ink,
-                selection: style.text_selection,
-            })
+                style.muted_ink,
+                style.ink,
+                style.text_selection,
+            ))
             .boxed();
         return container(input)
             .width(m.cell_width)
@@ -208,21 +204,12 @@ pub(super) fn view<'a>(
         (style.line, HAIRLINE)
     };
     let cell = container(body)
-        .padding(Padding::from([0.0, m.pad]))
+        .padding(inset::horizontal(m.pad))
         .width(m.cell_width)
         .height(m.row_height)
         .align_y(Vertical::Center)
         .clip(true)
-        .style(move |_: &Theme| container::Style {
-            background: fill.map(Background::Color),
-            border: Border {
-                color: edge.0,
-                width: edge.1,
-                radius: 0.0.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(tab_faces::edged(fill, edge.1, edge.0, 0.0));
     let press = mouse_area(cell).on_press(act(frame, GridMessage::CellPressed(at)));
     tooltip(
         press,
@@ -285,7 +272,7 @@ fn face<'a>(
         }
     };
     let mut line: Row<Element<'a, Message>> = Row::new()
-        .spacing(m.pad / 2.0)
+        .spacing(tab_faces::half(m.pad))
         .align_y(Vertical::Center)
         .push(
             text(user(value))
@@ -314,9 +301,9 @@ fn reset<'a>(
             .size(TS.body)
             .color(style.muted_ink),
     )
-    .padding(0)
+    .padding(Padding::ZERO)
     .width(m.glyph)
-    .style(|_: &Theme, _| button::Style::default())
+    .style(crate::kit::button::bare)
     .on_press(act(frame, GridMessage::CellReset(at)))
     .boxed()
 }

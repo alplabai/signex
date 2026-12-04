@@ -4,7 +4,7 @@
 
 use iced::alignment::Vertical;
 use iced::widget::{Column, Row, Space, column, container, row};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Theme, Widget as _};
 use signex_i18n::{I18n, MessageId, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text};
@@ -15,6 +15,7 @@ use super::version_control::Repository;
 use super::{ProjectSection, ProjectTabMsg, requirements};
 use crate::app::state::{LoadedProject, ProjectId};
 use crate::app::{Message, ProjectMsg, Signex};
+use crate::kit::{inset, surface, tab_faces};
 use crate::styles::tokens::{Overlay, danger, overlay, resolve};
 use crate::styles::{HAIRLINE, PillTone, Radii, ti};
 
@@ -159,14 +160,7 @@ fn header<'a>(project: &LoadedProject, tokens: &ThemeTokens) -> Element<'a, Mess
     let tile = container(glyph(Glyph::Folder, ICON, soft_ink))
         .center_x(Length::Fixed(TILE))
         .center_y(Length::Fixed(TILE))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(soft)),
-            border: Border {
-                radius: Radii::GRAPHITE.control.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(surface::rounded_fill(Some(soft), Radii::GRAPHITE.control));
     let parent = project
         .dir()
         .parent()
@@ -190,14 +184,7 @@ fn header<'a>(project: &LoadedProject, tokens: &ThemeTokens) -> Element<'a, Mess
     container(row![tile, words].spacing(SP.m).align_y(Alignment::Center))
         .width(Length::Fill)
         .padding([SP.m, SP.m])
-        .style(move |_: &Theme| container::Style {
-            border: Border {
-                color: line_soft,
-                ..Border::default()
-            }
-            .bottom(iced::border::Side::default().width(HAIRLINE)),
-            ..container::Style::default()
-        })
+        .style(tab_faces::rule_below(None, HAIRLINE, Some(line_soft)))
         .boxed()
 }
 
@@ -227,14 +214,7 @@ fn badge_view<'a>(
             let dot = container(Space::new())
                 .width(Length::Fixed(DOT))
                 .height(Length::Fixed(DOT))
-                .style(move |_: &Theme| container::Style {
-                    background: Some(Background::Color(fill)),
-                    border: Border {
-                        radius: (DOT / 2.0).into(),
-                        ..Border::default()
-                    },
-                    ..container::Style::default()
-                });
+                .style(surface::rounded_fill(Some(fill), DOT / 2.0));
             row![count(n), dot]
                 .spacing(SP.s)
                 .align_y(Alignment::Center)
@@ -264,22 +244,12 @@ fn entry_style(
     let soft = resolve(tokens).selected;
     let hover = overlay(tokens, Overlay::Hover);
     let pressed = overlay(tokens, Overlay::Pressed);
-    move |_: &Theme, status: button::Status| button::Style {
-        background: if is_selected {
-            Some(Background::Color(soft))
-        } else {
-            match status {
-                button::Status::Hovered => Some(Background::Color(hover)),
-                button::Status::Pressed => Some(Background::Color(pressed)),
-                _ => None,
-            }
-        },
-        border: Border {
-            radius: Radii::GRAPHITE.control.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    }
+    tab_faces::overlay_button(
+        is_selected.then_some(soft),
+        hover,
+        pressed,
+        Radii::GRAPHITE.control,
+    )
 }
 
 fn entry<'a>(
@@ -320,7 +290,7 @@ fn entry<'a>(
     )
     .width(Length::Fill)
     .height(Length::Fixed(ROW_H))
-    .padding([0.0, SP.m])
+    .padding(inset::horizontal(SP.m))
     .style(entry_style(tokens, is_selected))
     .on_press(Message::Project(ProjectMsg::Tab(
         ProjectTabMsg::SectionSelected {
@@ -332,10 +302,7 @@ fn entry<'a>(
     let edge = container(Space::new())
         .width(Length::Fixed(EDGE_W))
         .height(Length::Fixed(ROW_H))
-        .style(move |_: &Theme| container::Style {
-            background: is_selected.then_some(Background::Color(edge_ink)),
-            ..container::Style::default()
-        });
+        .style(surface::fill(is_selected.then_some(edge_ink)));
     row![edge, pressable]
         .spacing(SP.xs)
         .align_y(Alignment::Center)

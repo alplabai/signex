@@ -5,7 +5,7 @@
 
 use iced::font::Weight;
 use iced::widget::{Column, Row, Space, column, container, row};
-use iced::{Alignment, Background, Border, Color, Element, Font, Length, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Font, Length, Widget as _};
 use signex_erc::Severity;
 use signex_i18n::{I18n, MessageId, ids, t};
 use signex_types::project::AnnotateUndo;
@@ -23,7 +23,8 @@ use super::{ErcFacts, ErcSource};
 use crate::app::Message;
 use crate::app::state::{LoadedProject, ProjectId};
 use crate::styles::tokens::resolve;
-use crate::styles::{HAIRLINE, PillTone, Radii, ti};
+use crate::kit::surface;
+use crate::styles::{PillTone, Radii, ti};
 
 /// The words and tone of the rule source pill in the ERC rules card header.
 pub(super) fn source_pill(source: ErcSource) -> (MessageId, PillTone) {
@@ -141,14 +142,7 @@ fn source_line<'a>(
             // raised fill.
             let raised = resolve(tokens).raised;
             let button = container(button)
-                .style(move |_: &Theme| container::Style {
-                    background: Some(Background::Color(raised)),
-                    border: Border {
-                        radius: Radii::GRAPHITE.small.into(),
-                        ..Border::default()
-                    },
-                    ..container::Style::default()
-                })
+                .style(surface::rounded_fill(Some(raised), Radii::GRAPHITE.small))
                 .boxed();
             warn_line(
                 Glyph::Info,
@@ -210,30 +204,14 @@ fn tile<'a>(
     container(column![figure, words])
         .width(Length::Fill)
         .padding([SP.m + SP.xs, SP.l])
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                width: HAIRLINE,
-                color: line,
-                radius: Radii::GRAPHITE.card.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::framed(Some(fill), line, Radii::GRAPHITE.card))
         .boxed()
 }
 
 /// A round dot of `size` px in `colour`.
 fn dot<'a>(colour: Color, size: f32) -> Element<'a, Message> {
     container(Space::new().width(size).height(size))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(colour)),
-            border: Border {
-                radius: Radii::GRAPHITE.pill.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::rounded_fill(Some(colour), Radii::GRAPHITE.pill))
         .boxed()
 }
 

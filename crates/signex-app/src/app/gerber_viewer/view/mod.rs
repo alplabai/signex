@@ -17,7 +17,7 @@ pub(super) use properties::type_name;
 pub(super) use toolbar::unit_label;
 
 use iced::widget::{Space, column, container, mouse_area, row, stack};
-use iced::{Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::doc_tab_shell::{DocTabShell, DocTabShellStyle, Footer};
@@ -29,6 +29,7 @@ use super::measure;
 use super::state::{GerberViewerState, OpenPackage};
 use super::{GerberViewerMsg, OpenKind};
 use crate::app::{Message, Signex};
+use crate::kit::tab_faces;
 use crate::styles::board_palette::BoardPalette;
 use crate::styles::{HAIRLINE, Spacing, TypeScale, ti};
 
@@ -240,18 +241,8 @@ fn drop_frame<'a>(
             .height(Length::Fill)
             .center_x(Length::Fill)
             .padding(SP.l)
-            .style(move |_: &Theme| container::Style {
-                border: Border {
-                    color: accent,
-                    width: HAIRLINE * 2.0,
-                    radius: SP.xs.into(),
-                    ..Border::default()
-                },
-                // A drop target keeps the copper, like the dock drop zones.
-                // ast-grep-ignore: no-copper-wash
-                background: Some(Background::Color(iced::Color { a: 0.06, ..accent })),
-                ..Default::default()
-            });
+            // A drop target keeps the copper, like the dock drop zones.
+            .style(tab_faces::drop_zone(accent, HAIRLINE * 2.0, SP.xs));
     stack![body, frame.boxed()]
         .width(Length::Fill)
         .height(Length::Fill)

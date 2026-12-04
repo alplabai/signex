@@ -3,7 +3,7 @@
 //! open, its fields in a three-column grid and the last run's findings.
 
 use iced::widget::{Column, Row, Space, column, container, pick_list, row};
-use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Length, Padding, Theme, Widget as _};
 use serde_json::Value;
 use signex_i18n::{I18n, UserText, ids, t};
 use signex_types::check::{CheckReport, Finding, Severity};
@@ -27,8 +27,9 @@ use super::summary::summary_words;
 use super::{Choice, Verdict, board_size, edited_since_run, findings_of, stored_text, verdict};
 use crate::app::Message;
 use crate::app::state::ProjectId;
+use crate::kit::{surface, tab_faces};
 use crate::styles::tokens::{self as ink, resolve};
-use crate::styles::{HAIRLINE, PillTone, Radii, ti};
+use crate::styles::{PillTone, Radii, ti};
 
 /// Fields per row of a card's grid.
 const GRID_COLUMNS: usize = 3;
@@ -478,15 +479,7 @@ impl Card<'_> {
                 project_id,
                 RequirementsMsg::FieldSubmitted { index, field },
             ))
-            .style(move |theme: &Theme, status| {
-                let mut look = crate::panels::form_look::text_input_style(theme, status);
-                if refused {
-                    look.border.color = err;
-                    look.background = Background::Color(err_soft);
-                    look.value = err;
-                }
-                look
-            })
+            .style(tab_faces::refusable_input(refused, err, err_soft))
             .font(mono())
             .size(TS.body)
             .padding(SP.xs)
@@ -638,16 +631,7 @@ fn card_style(tokens: &ThemeTokens, failed: bool) -> impl Fn(&Theme) -> containe
         line
     };
     let fill = ti(tokens.panel_bg);
-    move |_| container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            width: HAIRLINE,
-            color: edge,
-            radius: Radii::GRAPHITE.card.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    }
+    surface::framed(Some(fill), edge, Radii::GRAPHITE.card)
 }
 
 /// The UI face at semibold, for a card's kind name.

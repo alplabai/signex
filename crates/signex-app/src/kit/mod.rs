@@ -61,6 +61,7 @@ pub mod stat_tile;
 pub mod surface;
 pub mod svg_glyph;
 pub mod swatch;
+pub mod tab_faces;
 pub mod table;
 pub mod table_header;
 pub mod tile_grid;

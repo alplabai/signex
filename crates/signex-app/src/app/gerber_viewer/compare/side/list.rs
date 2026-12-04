@@ -4,7 +4,7 @@
 //! the selected row sits on the `selected` fill.
 
 use iced::widget::{Column, Row, Space, column, container, row};
-use iced::{Alignment, Background, Border, Color, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Length, Widget as _};
 use signex_gerber::{Difference, DifferenceKind};
 use signex_i18n::{MessageId, UserText, ids, t};
 use signex_widgets::chips::{ChipMetrics, chip};
@@ -19,6 +19,7 @@ use super::{SP, TS};
 use crate::app::gerber_viewer::state::OpenPackage;
 use crate::app::gerber_viewer::view::{Look, layers};
 use crate::app::gerber_viewer::{GerberViewerMsg, LengthUnit};
+use crate::kit::tab_faces;
 use crate::panels::graphite::hint_tooltip;
 use crate::styles::tokens::resolve;
 use crate::styles::{chip_style, ti};
@@ -163,10 +164,7 @@ fn diff_row<'a>(
     button(line)
         .padding([SP.xs, SP.xs])
         .width(Length::Fill)
-        .style(move |_: &Theme, _| iced::widget::button::Style {
-            background: fill.map(Background::Color),
-            ..Default::default()
-        })
+        .style(tab_faces::fill_button(fill))
         .on_press(GerberViewerMsg::Compare(CompareMsg::DifferencePicked(
             place,
         )))
@@ -230,15 +228,6 @@ fn mark<'a>(kind: DifferenceKind) -> Element<'a, GerberViewerMsg> {
     };
     let edge = colours::colour(colours_of.edge);
     container(Space::new().width(side).height(side))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                color: edge,
-                width: 1.5,
-                radius: (side / 4.0).into(),
-                ..Border::default()
-            },
-            ..Default::default()
-        })
+        .style(tab_faces::edged(Some(fill), 1.5, edge, side / 4.0))
         .boxed()
 }

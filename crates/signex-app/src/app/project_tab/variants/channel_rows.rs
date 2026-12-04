@@ -6,7 +6,7 @@
 //! opens it into one row per copy, each set on its own.
 
 use iced::widget::{Space, column, container, mouse_area, row};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{UserText, ids, t};
 use signex_output::{ChannelFit, RowChannel, VariantMatrix, VariantRow};
 use signex_widgets::text;
@@ -19,8 +19,9 @@ use super::columns::Columns;
 use super::matrix::{ACTIVE_FILL, CELL_EMS, ROW_EMS, ValueAfter, body_cell, cell_pill, value_cell};
 use super::{Manager, VariantCell, VariantManagerMsg, medium, tint_over_panel};
 use crate::app::Message;
+use crate::kit::{inset, surface, tab_faces};
 use crate::styles::tokens::resolve;
-use crate::styles::{Radii, ti};
+use crate::styles::{HAIRLINE, Radii, ti};
 
 /// The row of the part `channel` names, which `first` (its first copy
 /// listed) gives the value of.
@@ -62,14 +63,10 @@ pub(super) fn part_row<'a>(
         let width = columns.variant(index);
         line = line.push(fit_cell(m, matrix, channel, variant, base, width));
     }
-    let side = iced::border::Side::default().width(1.0).color(r.line_soft);
     let boxed = container(line.align_y(Alignment::Center))
         .width(Length::Fill)
         .height(Length::Fixed(TS.body * ROW_EMS))
-        .style(move |_: &Theme| container::Style {
-            border: Border::default().bottom(side),
-            ..container::Style::default()
-        });
+        .style(tab_faces::rule_below(None, HAIRLINE, Some(r.line_soft)));
     let project_id = m.project_id;
     mouse_area(boxed)
         .on_press(tab_message(ProjectTabMsg::VariantManager {
@@ -126,17 +123,10 @@ fn mixed_pill<'a>(m: &Manager<'_>, not_fitted: usize, of: usize) -> Element<'a, 
         .wrapping(iced::widget::text::Wrapping::None),
     )
     .height(Length::Fixed(TS.body * CELL_EMS))
-    .padding([0.0, SP.m * 0.75])
+    .padding(inset::horizontal(tab_faces::PILL_PAD_X))
     .align_y(iced::alignment::Vertical::Center)
     .clip(true)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            radius: Radii::GRAPHITE.small.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(surface::rounded_fill(Some(fill), Radii::GRAPHITE.small))
     .boxed()
 }
 

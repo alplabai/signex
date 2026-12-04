@@ -6,7 +6,7 @@
 use iced::alignment::Horizontal;
 use iced::keyboard::{self, Key, key::Named};
 use iced::widget::{Space, column, container, mouse_area, opaque, row, stack};
-use iced::{Background, Border, Color, Element, Length, Task, Theme, Widget as _};
+use iced::{Color, Element, Length, Task, Widget as _};
 use signex_i18n::{I18n, MessageId, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::dimension_label::{DimensionLabelMessage, DimensionLabels};
@@ -18,6 +18,7 @@ use super::look::{Glyph, icon_button, ui_font};
 use super::table::{SP, TS};
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
+use crate::kit::{surface, tab_faces};
 use crate::styles::{HAIRLINE, Radii, ti, tokens::resolve};
 
 /// How much larger the Schematic defaults drawing is in the window.
@@ -203,10 +204,7 @@ pub(super) fn window<'a>(
         container(Space::new())
             .width(Length::Fill)
             .height(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(dim)),
-                ..container::Style::default()
-            }),
+            .style(surface::fill(Some(dim))),
     )
     .on_press(close.clone());
     let (fill, line) = (ti(tokens.panel_bg), ti(tokens.border));
@@ -214,16 +212,7 @@ pub(super) fn window<'a>(
         .width(Length::Fill.max(WINDOW_MAX_W))
         .padding(HAIRLINE)
         .clip(true)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                width: HAIRLINE,
-                color: line,
-                radius: Radii::GRAPHITE.card.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(surface::framed(Some(fill), line, Radii::GRAPHITE.card));
     let centred = container(opaque(card))
         .center(Length::Fill)
         .padding(SP.l)
@@ -266,14 +255,6 @@ fn title_bar<'a>(
     container(line)
         .width(Length::Fill)
         .padding([SP.xs, SP.m])
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                color: soft,
-                ..Border::default()
-            }
-            .bottom(iced::border::Side::default().width(HAIRLINE)),
-            ..container::Style::default()
-        })
+        .style(tab_faces::rule_below(Some(fill), HAIRLINE, Some(soft)))
         .boxed()
 }

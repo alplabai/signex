@@ -3,7 +3,7 @@
 //! notes. Pure: the project and its facts in, widgets out.
 
 use iced::widget::{Column, Space, container, row};
-use iced::{Alignment, Background, Border, Color, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_library::adapters::local_git::project_repo::LastCommit;
 use signex_types::theme::ThemeTokens;
@@ -19,6 +19,7 @@ use super::{Repository, VersionControlFacts, may_toggle_commit_on_save};
 use crate::app::project_git::{self, ProjectGitState, RepoView};
 use crate::app::state::{LoadedProject, ProjectId};
 use crate::app::{Message, OverlayMsg, ProjectGitMsg};
+use crate::kit::surface;
 use crate::panels::PanelKind;
 use crate::styles::tokens::{danger, on_accent, resolve};
 use crate::styles::{PillTone, Radii, ti};
@@ -341,13 +342,6 @@ fn commit_card<'a>(
 fn pending_dot<'a>(colour: Color) -> Element<'a, Message> {
     let size = SP.s + SP.xs;
     container(Space::new().width(size).height(size))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(colour)),
-            border: Border {
-                radius: Radii::GRAPHITE.pill.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::rounded_fill(Some(colour), Radii::GRAPHITE.pill))
         .boxed()
 }

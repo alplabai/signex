@@ -20,6 +20,7 @@ use super::super::table::{SP, TS, TableRow, grid_table, icon_move_buttons, mono_
 use super::SheetRow;
 use super::preview;
 use crate::app::new_project::NewProjectState;
+use crate::kit::tab_faces;
 use crate::app::state::LoadedProject;
 use crate::app::view::dialogs::new_project::customize;
 use crate::app::{Message, ProjectMsg};
@@ -121,7 +122,7 @@ fn marked<'a>(
     mark: Option<Element<'a, Message>>,
 ) -> Element<'a, Message> {
     let mut line: Row<Element<'a, Message>> = Row::new()
-        .spacing(SP.s + SP.xs * 0.5)
+        .spacing(tab_faces::GLYPH_GAP)
         .align_y(Alignment::Center)
         .push(words);
     if let Some(mark) = mark {

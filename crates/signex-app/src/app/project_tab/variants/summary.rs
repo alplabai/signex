@@ -5,13 +5,14 @@
 //! narrower than one card narrows the card to the pane (mockup row 32).
 
 use iced::widget::{Column, Row, Space, column, container, row};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{Localized, ids, t};
 use signex_widgets::text;
 
 use super::super::table::{SP, TS};
 use super::{Manager, mono, pill, semibold, tint_over_panel};
 use crate::app::Message;
+use crate::kit::{surface, tab_faces};
 use crate::styles::tokens::resolve;
 use crate::styles::{PillTone, Radii, ti};
 
@@ -115,31 +116,21 @@ pub(super) fn card<'a>(
             ),
         },
     ]
-    .spacing(SP.xs / 2.0);
-    let (fill, edge, edge_width) = if is_active {
+    .spacing(tab_faces::half(SP.xs));
+    let (fill, edge) = if is_active {
         (
             tint_over_panel(r.selected, ACTIVE_FILL, m.tokens),
             // `.var-sc.on`: an `ink4` border, not the accent.
             r.ink4,
-            1.0,
         )
     } else {
-        (ti(m.tokens.panel_bg), ti(m.tokens.border), 1.0)
+        (ti(m.tokens.panel_bg), ti(m.tokens.border))
     };
     container(column![head, facts].spacing(SP.s))
         .width(width)
-        .padding([SP.s * 1.5, SP.m])
+        .padding(tab_faces::summary_card_pad())
         .clip(true)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                width: edge_width,
-                color: edge,
-                radius: Radii::GRAPHITE.button.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::framed(Some(fill), edge, Radii::GRAPHITE.button))
         .boxed()
 }
 

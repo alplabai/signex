@@ -5,7 +5,7 @@
 //! box commits on Enter.
 
 use iced::widget::{Column, Space, column, container, pick_list, row};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{Localized, ids, t};
 use signex_types::project::{ChecklistField, ChecklistItem, ChecklistStage, ItemState};
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
@@ -17,6 +17,7 @@ use super::ChecklistMsg;
 use super::view::Ctx;
 use super::words::{problem_words, stage_words, state_words};
 use crate::app::Message;
+use crate::kit::tab_faces;
 use crate::styles::{HAIRLINE, ti};
 
 /// Width of the pane (320 px).
@@ -278,11 +279,6 @@ pub(super) fn pane<'a>(ctx: &Ctx, item: &ChecklistItem) -> Element<'a, Message> 
     container(page_scroller(body.boxed(), tokens))
         .width(Length::Fixed(PANE_W))
         .height(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border::default()
-                .left(iced::border::Side::default().width(HAIRLINE).color(line)),
-            ..container::Style::default()
-        })
+        .style(tab_faces::rule_left(Some(fill), HAIRLINE, line))
         .boxed()
 }

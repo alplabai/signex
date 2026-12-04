@@ -34,7 +34,7 @@ const ROUND_STEPS: usize = 8;
 const FAR_ALPHA: f32 = 0.45;
 const DIM_ALPHA: f32 = 0.15;
 /// Measure's pinned dimensions, light on the board's own dark canvas.
-const DIMENSION_INK: Color = Color::from_rgb(0.94, 0.94, 0.94);
+const DIMENSION_INK: Color = crate::kit::tab_faces::CANVAS_DIMENSION_INK;
 
 /// Where the board sits on the canvas for one camera.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -378,7 +378,7 @@ impl BoardView<'_> {
         let [r, g, b] = look.colour;
         let ink = Color {
             a: strength,
-            ..Color::from_rgb8(r, g, b)
+            ..crate::kit::swatch::opaque([r, g, b])
         };
         let as_rings = self.open.drills_on_top && is_drill(function);
         for object in &entry.image.objects {

@@ -7,7 +7,7 @@
 //! reason a variant edit was refused.
 
 use iced::widget::{Column, Space, column, container, mouse_area, row, scrollable};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{ids, t};
 use signex_widgets::{button, text, text_input};
 
@@ -19,7 +19,8 @@ use super::edits::problem_words;
 use super::{GLYPH_PLUS, GLYPH_STAR, Manager, VariantManagerMsg, glyph, medium, pill, semibold};
 use crate::app::Message;
 use crate::styles::tokens::resolve;
-use crate::styles::{PillTone, Radii, ti};
+use crate::kit::tab_faces;
+use crate::styles::{HAIRLINE, PillTone, Radii, ti};
 
 /// Width of the list, in `body`-size characters.
 const LIST_EMS: f32 = 222.0 / 12.0;
@@ -56,18 +57,15 @@ pub(super) fn view<'a>(m: &Manager<'_>) -> Element<'a, Message> {
         col = col.push(actions(m));
     }
     let chrome = ti(m.tokens.toolbar_bg);
-    let side = iced::border::Side::default()
-        .width(1.0)
-        .color(ti(m.tokens.border));
     container(col)
         .width(Length::Fixed(TS.body * LIST_EMS))
         .height(Length::Fill)
         .padding([SP.m, SP.s])
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(chrome)),
-            border: Border::default().right(side),
-            ..container::Style::default()
-        })
+        .style(tab_faces::rule_right(
+            Some(chrome),
+            HAIRLINE,
+            ti(m.tokens.border),
+        ))
         .boxed()
 }
 
@@ -187,15 +185,15 @@ fn variant_row<'a>(m: &Manager<'_>, variant: Option<&str>) -> Element<'a, Messag
     } else {
         iced::Color::TRANSPARENT
     };
-    let side = iced::border::Side::default().width(EDGE_BAR).color(bar);
     let body = container(line)
         .width(Length::Fill)
         .padding([SP.s, SP.m])
-        .style(move |_: &Theme| container::Style {
-            background: fill.map(Background::Color),
-            border: Border::default().rounded(Radii::GRAPHITE.small).left(side),
-            ..container::Style::default()
-        });
+        .style(tab_faces::rule_left_rounded(
+            fill,
+            Radii::GRAPHITE.small,
+            EDGE_BAR,
+            bar,
+        ));
     let mut area = mouse_area(body)
         .on_press(tab_message(ProjectTabMsg::VariantSelected {
             project_id,
@@ -268,7 +266,6 @@ fn fit_line(m: &Manager<'_>, variant: Option<&str>) -> Option<signex_i18n::Local
 fn actions<'a>(m: &Manager<'_>) -> Element<'a, Message> {
     let r = resolve(m.tokens);
     let presses = ActionPresses::of(m);
-    let line_side = iced::border::Side::default().width(1.0).color(r.line_soft);
     let col = column![
         text(t!(
             m.i18n,
@@ -319,10 +316,7 @@ fn actions<'a>(m: &Manager<'_>) -> Element<'a, Message> {
     container(col)
         .width(Length::Fill)
         .padding([SP.m, SP.s])
-        .style(move |_: &Theme| container::Style {
-            border: Border::default().top(line_side),
-            ..container::Style::default()
-        })
+        .style(tab_faces::rule_above(None, HAIRLINE, r.line_soft))
         .boxed()
 }
 

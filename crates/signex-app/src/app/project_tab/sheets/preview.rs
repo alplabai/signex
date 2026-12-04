@@ -7,7 +7,7 @@
 use iced::alignment::{Horizontal, Vertical};
 use iced::widget::{canvas, column, container, row, stack};
 use iced::{
-    Alignment, Border, Color, Element, Length, Point, Rectangle, Size, Theme, Widget as _, mouse,
+    Alignment, Color, Element, Length, Point, Rectangle, Size, Theme, Widget as _, mouse,
 };
 use signex_i18n::{I18n, UserText, ids, t};
 use signex_output::template::{Frame, FramePrimitive, lower_sheet_frame, standard_title_block};
@@ -21,6 +21,7 @@ use super::super::preview_ui::{PreviewPopup, expand_layer};
 use super::super::table::{SP, TS};
 use crate::app::Message;
 use crate::app::state::ProjectId;
+use crate::kit::{surface, tab_faces};
 use crate::styles::{HAIRLINE, Radii, ti, tokens::resolve};
 
 /// Height of the drawing (200 px); it is as wide as its column, up to
@@ -331,7 +332,7 @@ pub(super) fn view<'a>(
             .align_x(Horizontal::Right)
             .width(Length::Fill),
     ]
-    .spacing(SP.s + SP.xs * 0.5)
+    .spacing(tab_faces::GLYPH_GAP)
     .align_y(Alignment::Center);
     let border = ti(tokens.border);
     let sheet: Element<'a, Message> = canvas(program)
@@ -342,15 +343,7 @@ pub(super) fn view<'a>(
     let drawing = container(stack![sheet, expand])
         .padding(HAIRLINE)
         .clip(true)
-        .style(move |_: &Theme| container::Style {
-            border: Border {
-                width: HAIRLINE,
-                color: border,
-                radius: Radii::GRAPHITE.button.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(surface::framed(None, border, Radii::GRAPHITE.button));
     column![head, drawing]
         .spacing(SP.s)
         .width(Length::Fill.max(PREVIEW_MAX_W))
