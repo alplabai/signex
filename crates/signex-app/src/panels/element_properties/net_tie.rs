@@ -101,7 +101,9 @@ fn property_row<'a>(
         .spacing(SP.m)
         .align_y(iced::Alignment::Center),
     )
-    .padding(crate::kit::inset::vertical(2.0))
+    .padding(crate::kit::inset::vertical(
+        crate::kit::metrics::PROPERTY_ROW_PAD_Y,
+    ))
     .width(Length::Fill)
     .boxed()
 }
@@ -148,16 +150,8 @@ fn net_chip<'a>(net: &str, edge: Color, ink: Color) -> Element<'a, PanelMsg> {
             .color(ink)
             .wrapping(iced::widget::text::Wrapping::None),
     )
-    .padding([1.0, SP.s])
-    .style(move |_: &Theme| container::Style {
-        border: iced::Border {
-            color: edge,
-            width: 1.0,
-            radius: 8.0.into(),
-            ..iced::Border::default()
-        },
-        ..container::Style::default()
-    })
+    .padding(crate::kit::inset::tag())
+    .style(crate::kit::surface::tag_frame(edge))
     .boxed()
 }
 
