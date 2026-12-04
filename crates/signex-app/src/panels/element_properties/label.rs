@@ -83,7 +83,7 @@ pub(super) fn push_label_sections<'a>(
             ids::PANELS_PLACED_PROPERTIES,
             &ctx.collapsed_sections,
             move || {
-                let mut c = Column::new().spacing(0).width(Length::Fill);
+                let mut c = Column::new().width(Length::Fill);
                 let name_label = if port {
                     ids::PROPERTIES_PORT_NAME
                 } else {

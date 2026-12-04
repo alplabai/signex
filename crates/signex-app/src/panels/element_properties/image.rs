@@ -7,7 +7,7 @@
 
 use iced::widget::text::Wrapping;
 use iced::widget::{Column, container, row};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{Localized, UserText, ids, t};
 use signex_types::schematic::{DrawingPlacement, SchImage};
 use signex_widgets::{button, checkbox, text, text_input};
@@ -193,16 +193,11 @@ fn missing_banner<'a>(rows: &Rows<'a>, image: &SchImage) -> Element<'a, PanelMsg
         container(body)
             .padding(SP.s)
             .width(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(iced::Color { a: 0.08, ..warn })),
-                border: Border {
-                    width: 1.0,
-                    color: warn,
-                    radius: 4.0.into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            }),
+            .style(crate::kit::surface::framed(
+                Some(iced::Color { a: 0.08, ..warn }),
+                warn,
+                4.0,
+            )),
     )
     .padding([SP.s, SP.l])
     .width(Length::Fill)
@@ -292,13 +287,13 @@ fn size_rows<'a>(rows: &Rows<'a>, image: &SchImage) -> Vec<Element<'a, PanelMsg>
             .size(TS.caption)
             .color(ti(rows.ctx.tokens.accent)),
     )
-    .padding(0)
+    .padding(iced::Padding::ZERO)
     .on_press_maybe(
         image
             .source_px
             .map(|_| msg(ImagePanelMsg::ResetToFileSizePressed)),
     )
-    .style(|_: &Theme, _| button::Style::default());
+    .style(crate::kit::button::bare);
     vec![
         container(keep).padding([SP.xs, SP.l]).boxed(),
         rows.field(
@@ -378,7 +373,7 @@ pub(super) fn view_image_properties<'a>(
         ctx,
         id: image.uuid,
     };
-    let mut col = Column::new().spacing(0).width(Length::Fill);
+    let mut col = Column::new().width(Length::Fill);
     col = col.push(rows.header(
         crate::icons::icon_dd_graphic(ctx.theme_id),
         rows.t(ids::IMAGES_PANEL_TITLE),

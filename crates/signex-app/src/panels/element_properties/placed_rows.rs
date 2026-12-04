@@ -271,12 +271,14 @@ pub(super) fn push_parameters_section<'a>(
             header,
             &ctx.collapsed_sections,
             move || {
-                let mut c = Column::new().spacing(0).width(Length::Fill);
+                let mut c = Column::new().width(Length::Fill);
                 if params.is_empty() {
                     let none = t!(ctx.i18n, ids::PANELS_PLACED_NO_PARAMETERS);
                     return c.push(
                         container(text(none).size(TS.body).color(look.muted))
-                            .padding(crate::kit::inset::vertical(6.0))
+                            .padding(crate::kit::inset::vertical(
+                                crate::kit::metrics::NOTE_ROW_PAD_Y,
+                            ))
                             .boxed(),
                     );
                 }
@@ -315,7 +317,7 @@ pub(super) fn push_location_section<'a>(
             ids::PANELS_PLACED_LOCATION,
             &ctx.collapsed_sections,
             move || {
-                let mut c = Column::new().spacing(0).width(Length::Fill);
+                let mut c = Column::new().width(Length::Fill);
                 c = push_lock_note(c, ctx, look);
                 c = push_position_rows(c, ctx, look);
                 c = push_rotation_row(c, ctx, look);

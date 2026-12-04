@@ -7,7 +7,9 @@
 //! The choice is a project setting (`app/compiled_design/naming.rs`).
 
 use iced::widget::{Column, column, container, row};
-use iced::{Alignment, Background, Border, Element, Length, Shadow, Theme, Widget as _};
+#[cfg(test)]
+use iced::Background;
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{UserText, ids, t};
 use signex_types::schematic::{ChannelFormatError, ChannelOccurrence};
 use signex_widgets::{text, text_input};
@@ -17,7 +19,8 @@ use super::super::field_dropdown::FieldDropdown;
 use super::super::{PROPERTY_LABEL_WIDTH, PanelContext, PanelMsg};
 use crate::app::CompiledDesignMsg;
 use crate::app::compiled_design::{DESIGNATOR_PRESETS, NET_PRESETS};
-use crate::styles::{Radii, Spacing, TypeScale, ti, tokens::resolve};
+use crate::kit::form::dropdown_face as format_field_look;
+use crate::styles::{Spacing, TypeScale, ti, tokens::resolve};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -121,7 +124,7 @@ fn format_field<'a>(
     .width(Length::Fill)
     .padding([SP.xs, SP.s])
     .on_press(msg(CompiledDesignMsg::NamingMenuToggled(target)))
-    .style(move |_: &Theme, _| look);
+    .style(crate::kit::form::fixed_button(look));
     let field: Element<'a, PanelMsg> = if is_open {
         FieldDropdown::new(field.boxed(), menu(ctx, view, target, ch), SP.xs)
             .on_outside_press(msg(CompiledDesignMsg::NamingMenuClosed))
@@ -146,32 +149,6 @@ fn format_field<'a>(
     .padding(crate::kit::inset::vertical(SP.s))
     .width(Length::Fill)
     .boxed()
-}
-
-/// The face of a format field: the field fill, the text ink on it (the
-/// button default is black, unreadable on the dark field, #2846) and an
-/// accent edge while its menu is open.
-fn format_field_look(
-    tokens: &signex_types::theme::ThemeTokens,
-    is_open: bool,
-) -> iced::widget::button::Style {
-    let res = resolve(tokens);
-    let edge = if is_open {
-        ti(tokens.accent)
-    } else {
-        res.line_soft
-    };
-    iced::widget::button::Style {
-        background: Some(Background::Color(res.field)),
-        text_color: ti(tokens.text),
-        border: Border {
-            color: edge,
-            width: 1.0,
-            radius: Radii::GRAPHITE.control.into(),
-            ..Border::default()
-        },
-        ..iced::widget::button::Style::default()
-    }
 }
 
 /// The open menu: title, a radio row per preset with its example, Custom
@@ -280,21 +257,7 @@ fn menu<'a>(
     let card = container(rows)
         .padding(SP.s)
         .width(MENU_W)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                color: edge,
-                width: 1.0,
-                radius: Radii::GRAPHITE.card.into(),
-                ..Border::default()
-            },
-            shadow: Shadow {
-                color: shadow,
-                blur_radius: SP.m,
-                ..Shadow::default()
-            },
-            ..container::Style::default()
-        });
+        .style(crate::kit::surface::floating(fill, edge, shadow, SP.m));
     card.boxed()
 }
 
@@ -302,10 +265,7 @@ fn rule<'a>(color: iced::Color) -> Element<'a, PanelMsg> {
     container(iced::widget::Space::new())
         .width(Length::Fill)
         .height(1)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(color)),
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::fill(Some(color)))
         .boxed()
 }
 

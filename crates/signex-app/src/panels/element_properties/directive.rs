@@ -410,7 +410,6 @@ fn rules_body<'a>(
         );
     let query = ctx.selection_form.rule_query.clone();
     let mut rules = Column::new()
-        .spacing(0)
         .width(Length::Fill)
         .push(rule_filter(ctx, query.clone()));
     let rows = rule_rows(i18n, &list, &query);
@@ -429,7 +428,6 @@ fn rules_body<'a>(
         None => rules.boxed(),
     };
     let mut body = Column::new()
-        .spacing(0)
         .width(Length::Fill)
         .push(header)
         .push(thin_sep(st.border_c))
@@ -476,27 +474,19 @@ fn rule_total_row<'a>(
 fn rule_filter<'a>(ctx: &PanelContext, query: String) -> Element<'a, PanelMsg> {
     let r = crate::styles::tokens::resolve(&ctx.tokens);
     let (ink, ink4) = (crate::styles::ti(ctx.tokens.text), r.ink4);
-    let glyph = iced::widget::svg(crate::icons::icon_chrome_search(ctx.theme_id))
-        .width(TS.body)
-        .height(TS.body)
-        .style(move |_: &Theme, _| iced::widget::svg::Style {
-            color: Some(ink4),
-            ..Default::default()
-        });
+    let glyph = crate::kit::svg_glyph::<PanelMsg>(
+        crate::icons::icon_chrome_search(ctx.theme_id),
+        TS.body,
+        Some(ink4),
+    );
     let input = signex_widgets::text_input(t!(ctx.i18n, ids::PROPERTIES_RULE_FILTER), query)
         .on_input(|s| PanelMsg::SelectionForm(SelectionFormMsg::RuleQueryChanged(s)))
         .size(TS.body)
         .padding(iced::Padding::ZERO)
         .width(Length::Fill)
-        .style(move |_: &Theme, _| iced::widget::text_input::Style {
-            background: Background::Color(Color::TRANSPARENT),
-            border: iced::Border::default(),
-            placeholder: ink4,
-            value: ink,
-            selection: Color { a: 0.4, ..ink },
-        });
+        .style(crate::kit::form::borderless_input(ink, ink4));
     let field = container(
-        iced::widget::row![glyph.boxed(), input.boxed()]
+        iced::widget::row![glyph, input.boxed()]
             .spacing(SP.s)
             .align_y(iced::Alignment::Center),
     )
@@ -672,10 +662,7 @@ pub(super) fn linked_row<'a>(
     let tint = crate::styles::tokens::resolve(&ctx.tokens).selected_hover;
     let framed = container(content)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: lit.then_some(Background::Color(tint)),
-            ..container::Style::default()
-        });
+        .style(crate::kit::surface::fill(lit.then_some(tint)));
     iced::widget::mouse_area(framed)
         .on_enter(msg(DirectivePanelMsg::Illustration(
             IllustrationMsg::FieldHovered(field.clone()),
@@ -719,7 +706,7 @@ pub(super) fn control_row<'a>(
         .spacing(SP.m)
         .align_y(iced::Alignment::Center),
     )
-    .padding(crate::kit::inset::vertical(SP.xs / 2.0))
+    .padding(crate::kit::inset::vertical(crate::kit::metrics::STEP_XS_HALF))
     .width(Length::Fill)
     .boxed()
 }
@@ -758,7 +745,7 @@ pub(super) fn class_picker<'a>(
         |c: &crate::choice::Choice<Option<String>>| c.label.clone(),
     )
     .graphite()
-    .padding([SP.xs, 6.0])
+    .padding(crate::kit::inset::picker())
     .width(Length::Fill);
     if enabled {
         list.on_select(move |c| on_pick(c.value)).boxed()

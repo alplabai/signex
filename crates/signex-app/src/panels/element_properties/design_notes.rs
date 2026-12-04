@@ -124,7 +124,7 @@ fn note_row<'a>(ctx: &'a PanelContext, block: &'a BlockMention) -> Element<'a, P
     let lines: Column<Element<'a, PanelMsg>> = Column::new().push(head.boxed()).push(meta.boxed());
     button(container(lines).width(Length::Fill))
         .on_press(opened(block))
-        .padding(0)
+        .padding(iced::Padding::ZERO)
         .style(button::text)
         .width(Length::Fill)
         .boxed()

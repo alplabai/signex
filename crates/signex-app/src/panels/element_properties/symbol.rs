@@ -154,7 +154,7 @@ fn general_rows<'a>(
             .map(|label| (label.to_string(), v.clone()))
     });
 
-    let mut c = Column::new().spacing(0).width(Length::Fill);
+    let mut c = Column::new().width(Length::Fill);
     c = c.push(linked_row(
         form_edit_row(
             t!(i18n, ids::PROPERTIES_DESIGNATOR),
@@ -242,12 +242,9 @@ fn graphical_grid<'a>(
             .style(super::super::form_look::checkbox_style)
             .on_toggle(move |_| msg.clone());
         let check = container(check)
-            .padding([SP.xs, 0.0])
+            .padding(crate::kit::inset::vertical(SP.xs))
             .width(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                text_color: Some(ink),
-                ..container::Style::default()
-            });
+            .style(crate::kit::surface::ink(ink));
         linked_row(check.boxed(), field, ctx)
     };
     let pair = |a: Element<'a, PanelMsg>, b: Element<'a, PanelMsg>| -> Element<'a, PanelMsg> {
@@ -285,7 +282,6 @@ fn graphical_grid<'a>(
         DNP,
     );
     Column::new()
-        .spacing(0)
         .width(Length::Fill)
         .padding(iced::Padding {
             top: 0.0,

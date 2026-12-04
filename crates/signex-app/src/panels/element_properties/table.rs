@@ -30,7 +30,7 @@ pub(super) fn view_table_properties<'a>(
 ) -> Element<'a, PanelMsg> {
     let rows = Rows::new(ctx, drawing);
     let (row_count, column_count) = table.size();
-    let mut col = Column::new().spacing(0).width(Length::Fill);
+    let mut col = Column::new().width(Length::Fill);
     col = col.push(rows.header(
         crate::icons::icon_dd_table(ctx.theme_id),
         rows.t(ids::PROPERTIES_TABLE_TITLE),

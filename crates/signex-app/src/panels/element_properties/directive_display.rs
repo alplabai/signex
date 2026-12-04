@@ -47,7 +47,7 @@ pub(super) fn display_row<'a>(
         |c: &crate::choice::Choice<DirectiveDisplay>| c.label.clone(),
     )
     .graphite()
-    .padding([SP.xs, 6.0])
+    .padding(crate::kit::inset::picker())
     .width(Length::Fill)
     .on_select(move |c| msg(DirectivePanelMsg::DisplayPicked(id, c.value)))
     .boxed();

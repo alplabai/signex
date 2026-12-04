@@ -338,7 +338,7 @@ pub(in crate::panels) fn segment_button<'a>(
 
 /// One cell of a Graphite segmented control: raised and bold-ink when on,
 /// flat when off.
-pub(in crate::panels) fn segment_cell(theme: &Theme, active: bool, hovered: bool) -> button::Style {
+pub(crate) fn segment_cell(theme: &Theme, active: bool, hovered: bool) -> button::Style {
     let l = FormLook::of(theme);
     let fill = if active {
         Some(Background::Color(l.raised))

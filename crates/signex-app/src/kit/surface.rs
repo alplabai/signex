@@ -8,7 +8,7 @@
 //! style by hand.
 
 use iced::widget::{Space, container};
-use iced::{Background, Border, Color, Element, Length, Theme, Widget as _};
+use iced::{Background, Border, Color, Element, Length, Shadow, Theme, Widget as _};
 use signex_types::theme::ThemeTokens;
 
 use crate::styles::radii::Radii;
@@ -212,10 +212,63 @@ pub fn tile(fill: Color, line: Color) -> impl Fn(&Theme) -> container::Style + '
     }
 }
 
+/// A container style that only sets the text ink of what it holds.
+pub fn ink(color: Color) -> impl Fn(&Theme) -> container::Style + 'static {
+    move |_: &Theme| container::Style {
+        text_color: Some(color),
+        ..container::Style::default()
+    }
+}
+
+/// A floating card (a menu a field opens): `fill` inside a hairline `edge`
+/// at the card radius, with a shadow of `shadow` blurred over `blur`.
+pub fn floating(
+    fill: Color,
+    edge: Color,
+    shadow: Color,
+    blur: f32,
+) -> impl Fn(&Theme) -> container::Style + 'static {
+    move |_: &Theme| container::Style {
+        background: Some(Background::Color(fill)),
+        border: Border {
+            color: edge,
+            width: HAIRLINE,
+            radius: Radii::GRAPHITE.card.into(),
+            ..Border::default()
+        },
+        shadow: Shadow {
+            color: shadow,
+            blur_radius: blur,
+            ..Shadow::default()
+        },
+        ..container::Style::default()
+    }
+}
+
+/// A colour from 8-bit channels, `a` the 0..=1 alpha (a picked swatch, a
+/// stored stroke colour).
+pub fn rgba8(r: u8, g: u8, b: u8, a: f32) -> Color {
+    Color::from_rgba8(r, g, b, a)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use signex_types::theme::{ThemeId, theme_tokens};
+
+    /// `ink` sets the text colour only; `floating` carries the shadow and
+    /// the hairline edge; `rgba8` keeps the alpha it is given.
+    #[test]
+    fn ink_floating_and_rgba8_keep_their_values() {
+        let s = ink(Color::WHITE)(&Theme::Dark);
+        assert_eq!(s.text_color, Some(Color::WHITE));
+        assert_eq!(s.background, None);
+        let f = floating(Color::WHITE, Color::BLACK, Color::BLACK, 9.0)(&Theme::Dark);
+        assert_eq!(f.border.width, HAIRLINE);
+        assert_eq!(f.shadow.blur_radius, 9.0);
+        assert_eq!(f.background, Some(Background::Color(Color::WHITE)));
+        assert_eq!(rgba8(255, 0, 0, 0.5), Color::from_rgba8(255, 0, 0, 0.5));
+    }
 
     const THEMES: [ThemeId; 2] = [ThemeId::GraphiteLight, ThemeId::GraphiteDark];
 

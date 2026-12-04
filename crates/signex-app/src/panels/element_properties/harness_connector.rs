@@ -186,7 +186,7 @@ pub(super) fn push_harness_connector_sections<'a>(
     let art = super::illustrations::HarnessArt {
         nets: &facts.entry_nets,
         expects: &expects,
-        colour: Color::from_rgb8(swatch.r, swatch.g, swatch.b),
+        colour: crate::kit::surface::rgba8(swatch.r, swatch.g, swatch.b, 1.0),
         warn: crate::styles::ti(ctx.tokens.warning),
     };
     col = col.push(super::illustrations::show(
@@ -212,7 +212,6 @@ pub(super) fn push_harness_connector_sections<'a>(
             &ctx.collapsed_sections,
             move || {
                 Column::new()
-                    .spacing(0)
                     .width(Length::Fill)
                     .push(form_pick_row(
                         t!(i18n, ids::PANELS_HARNESS_TYPE),
@@ -280,7 +279,7 @@ pub(super) fn push_harness_connector_sections<'a>(
             &ctx.collapsed_sections,
             move || {
                 rows.into_iter()
-                    .fold(Column::new().spacing(0).width(Length::Fill), Column::push)
+                    .fold(Column::new().width(Length::Fill), Column::push)
             },
         )
         .boxed(),
@@ -388,7 +387,7 @@ fn entries_list<'a>(
 ) -> Element<'a, PanelMsg> {
     let i18n: &'a signex_i18n::I18n = &ctx.i18n;
     let facts = &ctx.harness;
-    let mut list: Column<Element<'a, PanelMsg>> = Column::new().spacing(0).width(Length::Fill);
+    let mut list: Column<Element<'a, PanelMsg>> = Column::new().width(Length::Fill);
     list = list.push(
         row![
             text(t!(i18n, ids::PANELS_HARNESS_ENTRY))
@@ -420,7 +419,7 @@ fn entries_list<'a>(
                         "expects" => m.expects.as_str()))
                     .size(TS.caption),
                 )
-                .padding([1.0, SP.s])
+                .padding(crate::kit::inset::tag())
                 .style(pill(&ctx.tokens, PillTone::Warn))
                 .boxed(),
             );
@@ -446,13 +445,11 @@ fn entries_list<'a>(
 /// it clickable; the engine refuses the edit.
 fn add_entry_button<'a>(ctx: &'a PanelContext, connector: Uuid) -> Element<'a, PanelMsg> {
     let ink = crate::styles::ti(ctx.tokens.text);
-    let glyph = svg(crate::icons::icon_plus(ctx.theme_id))
-        .width(TS.body)
-        .height(TS.body)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..svg::Style::default()
-        });
+    let glyph = crate::kit::svg_glyph::<PanelMsg>(
+        crate::icons::icon_plus(ctx.theme_id),
+        TS.body,
+        Some(ink),
+    );
     let add = signex_widgets::button(glyph)
         .padding(SP.xs)
         .style(crate::panels::form_look::ghost_button)
@@ -476,22 +473,20 @@ fn colour_row<'a>(
     swatch: signex_types::theme::Color,
     muted: Color,
 ) -> Element<'a, PanelMsg> {
-    let fill = Color::from_rgb8(swatch.r, swatch.g, swatch.b);
+    let fill = crate::kit::surface::rgba8(swatch.r, swatch.g, swatch.b, 1.0);
     let value = row![
-        container(Space::new().width(SWATCH).height(SWATCH)).style(move |_| container::Style {
-            background: Some(iced::Background::Color(fill)),
-            border: iced::Border {
-                radius: SWATCH_RADIUS.into(),
-                ..iced::Border::default()
-            },
-            ..container::Style::default()
-        }),
+        container(Space::new().width(SWATCH).height(SWATCH)).style(
+            crate::kit::surface::rounded_fill(Some(fill), SWATCH_RADIUS)
+        ),
         text(caption).size(TS.caption).color(muted),
     ]
     .spacing(SP.s)
     .align_y(iced::Alignment::Center);
     row![property_label(label, muted), value]
-        .padding([4.0, f32::from(PROPERTY_ROW_PAD_X)])
+        .padding(crate::kit::inset::xy(
+            f32::from(PROPERTY_ROW_PAD_X),
+            crate::kit::metrics::FACT_ROW_PAD_Y,
+        ))
         .spacing(SP.m)
         .align_y(iced::Alignment::Center)
         .boxed()

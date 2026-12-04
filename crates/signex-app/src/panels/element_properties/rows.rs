@@ -66,7 +66,8 @@ pub(super) fn h_align_from_row(row: &str) -> signex_types::schematic::HAlign {
 // sunken read-only value, a checkbox grid. Sizes are Graphite's at a 12 px
 // body, kept as ratios of the type scale; colours come from the form look.
 
-use crate::panels::form_look::{self, FormLook};
+use crate::kit::form::{ink3, ink4};
+use crate::panels::form_look;
 use crate::styles::{Spacing, TypeScale};
 use iced::widget::{Row, stack};
 use iced::{Alignment, Padding};
@@ -115,20 +116,6 @@ pub(in crate::panels) fn unit_suffix(i18n: &I18n, unit: signex_types::coord::Uni
 
 pub(super) fn mono() -> iced::Font {
     crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT)
-}
-
-fn ink3(theme: &Theme) -> iced::widget::text::Style {
-    iced::widget::text::Style {
-        color: Some(FormLook::of(theme).ink3),
-        ..Default::default()
-    }
-}
-
-fn ink4(theme: &Theme) -> iced::widget::text::Style {
-    iced::widget::text::Style {
-        color: Some(FormLook::of(theme).ink4),
-        ..Default::default()
-    }
 }
 
 /// The label cell of a row: the fixed label column in the third ink, cut
@@ -228,7 +215,7 @@ pub(super) fn field_tags<'a>(
     let mut tags = Row::<Element<'a, PanelMsg>>::new()
         .align_y(Alignment::Center)
         .height(Length::Fill)
-        .padding([0.0, SP.s]);
+        .padding(crate::kit::inset::horizontal(SP.s));
     if let Some(axis) = axis {
         tags = tags.push(text(axis).size(TS.caption).style(ink4).boxed());
     }
@@ -356,16 +343,9 @@ pub(in crate::panels) fn count_pill<'a>(i18n: &I18n, count: usize) -> Element<'a
             .wrapping(iced::widget::text::Wrapping::None),
     )
     .height(TS.body * PILL_HEIGHT_EM)
-    .padding([0.0, TS.body * PILL_PAD_EM])
+    .padding(crate::kit::inset::horizontal(TS.body * PILL_PAD_EM))
     .align_y(iced::alignment::Vertical::Center)
-    .style(|theme: &Theme| container::Style {
-        background: Some(Background::Color(FormLook::of(theme).sunken)),
-        border: Border {
-            radius: signex_widgets::theme_ext::Radii::GRAPHITE.pill.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(crate::kit::form::count_pill)
     .boxed()
 }
 
@@ -402,14 +382,11 @@ pub(in crate::panels) fn counted_section<'a>(
         bottom: TS.body * SECTION_PAD_BOTTOM_EM,
         left: pad,
     }))
-    .padding(0)
+    .padding(Padding::ZERO)
     .width(Length::Fill)
     .on_press(PanelMsg::ToggleSection(key.to_string()))
-    .style(|_: &Theme, _| iced::widget::button::Style::default());
-    let mut col = Column::new()
-        .spacing(0)
-        .width(Length::Fill)
-        .push(header.boxed());
+    .style(crate::kit::button::bare);
+    let mut col = Column::new().width(Length::Fill).push(header.boxed());
     if !is_collapsed {
         col = col.push(content().boxed());
     }
@@ -474,7 +451,7 @@ pub(in crate::panels) fn push_state_section<'a>(
             &ctx.collapsed_sections,
             move || {
                 let locked = t!(ctx.i18n, ids::PROPERTIES_LOCKED);
-                Column::new().spacing(0).width(Length::Fill).push(
+                Column::new().width(Length::Fill).push(
                     container(check_item(locked, is_locked, on_toggle))
                         .padding([SP.xs, TS.body * SECTION_PAD_EM])
                         .width(Length::Fill)

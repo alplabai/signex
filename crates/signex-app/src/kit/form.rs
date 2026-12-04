@@ -6,8 +6,14 @@
 //! Each is a style to pass to `.style(..)`, so a form names what a control
 //! is instead of building the style by hand.
 
-use iced::widget::{button, container, text_input};
-use iced::{Background, Border, Theme};
+use iced::widget::{button, container, text, text_input};
+use iced::{Background, Border, Color, Theme};
+
+use signex_types::theme::ThemeTokens;
+
+use crate::styles::radii::Radii;
+use crate::styles::tokens::resolve;
+use crate::styles::{HAIRLINE, ti};
 
 use crate::panels::form_look::FormLook;
 use crate::panels::graphite::PROPERTY_FIELD_RADIUS;
@@ -74,10 +80,170 @@ pub fn mixed_input(
     }
 }
 
+/// Text in the form's primary ink.
+pub fn ink(theme: &Theme) -> text::Style {
+    text::Style {
+        color: Some(FormLook::of(theme).ink),
+    }
+}
+
+/// Text in the form's third ink (labels, read-only values).
+pub fn ink3(theme: &Theme) -> text::Style {
+    text::Style {
+        color: Some(FormLook::of(theme).ink3),
+    }
+}
+
+/// Text in the form's faint fourth ink (tags, units, captions).
+pub fn ink4(theme: &Theme) -> text::Style {
+    text::Style {
+        color: Some(FormLook::of(theme).ink4),
+    }
+}
+
+/// The pill beside a section title that counts its rows: the sunken fill
+/// at the pill radius.
+pub fn count_pill(theme: &Theme) -> container::Style {
+    container::Style {
+        background: Some(Background::Color(FormLook::of(theme).sunken)),
+        border: Border {
+            radius: Radii::GRAPHITE.pill.into(),
+            ..Border::default()
+        },
+        ..container::Style::default()
+    }
+}
+
+/// A flat segment cell in the faint ink: how a disabled style button reads.
+pub fn disabled_face(theme: &Theme) -> button::Style {
+    button::Style {
+        text_color: FormLook::of(theme).ink4,
+        ..crate::panels::form_look::segment_cell(theme, false, false)
+    }
+}
+
+/// [`disabled_face`] as a button style, the same at every status.
+pub fn disabled_cell(theme: &Theme, _: button::Status) -> button::Style {
+    disabled_face(theme)
+}
+
+/// A cell of a segmented control as [`segment_cell`], but a `faint` cell
+/// keeps its own ink at `alpha` instead of the form's faint ink.
+pub fn faint_segment_cell(
+    active: bool,
+    faint: bool,
+    alpha: f32,
+    cell: fn(&Theme, bool, bool) -> button::Style,
+) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    move |theme: &Theme, status: button::Status| {
+        let hovered = matches!(status, button::Status::Hovered);
+        let mut style = cell(theme, active, hovered && !active);
+        if faint {
+            style.text_color = style.text_color.scale_alpha(alpha);
+        }
+        style
+    }
+}
+
+/// A form text input in the `base` look whose outline takes `error` when
+/// there is one.
+pub fn outlined_input(
+    error: Option<Color>,
+    base: fn(&Theme, text_input::Status) -> text_input::Style,
+) -> impl Fn(&Theme, text_input::Status) -> text_input::Style + 'static {
+    move |theme: &Theme, status: text_input::Status| {
+        let mut style = base(theme, status);
+        if let Some(error) = error {
+            style.border.color = error;
+        }
+        style
+    }
+}
+
+/// A text input with no fill and no edge, for one drawn inside a frame:
+/// `ink` text, `muted` placeholder, a 40% `ink` selection.
+pub fn borderless_input(
+    ink: Color,
+    muted: Color,
+) -> impl Fn(&Theme, text_input::Status) -> text_input::Style + 'static {
+    move |_: &Theme, _: text_input::Status| text_input::Style {
+        background: Background::Color(Color::TRANSPARENT),
+        border: Border::default(),
+        placeholder: muted,
+        value: ink,
+        selection: Color { a: 0.4, ..ink },
+    }
+}
+
+/// The face of a drop-down field: the field fill, the text ink on it (the
+/// button default is black, unreadable on the dark field) and a hairline at
+/// the control radius that takes the accent while its menu `is_open`.
+pub fn dropdown_face(tokens: &ThemeTokens, is_open: bool) -> button::Style {
+    let res = resolve(tokens);
+    let edge = if is_open {
+        ti(tokens.accent)
+    } else {
+        res.line_soft
+    };
+    button::Style {
+        background: Some(Background::Color(res.field)),
+        text_color: ti(tokens.text),
+        border: Border {
+            color: edge,
+            width: HAIRLINE,
+            radius: Radii::GRAPHITE.control.into(),
+            ..Border::default()
+        },
+        ..button::Style::default()
+    }
+}
+
+/// A button that looks the same at every status.
+pub fn fixed_button(
+    face: button::Style,
+) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    move |_: &Theme, _: button::Status| face
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use iced::Color;
+    use signex_types::theme::{ThemeId, theme_tokens};
+
+    /// The inks read the form look; the count pill is sunken at the pill
+    /// radius; the faint cell scales its own ink; an error recolours the
+    /// outline; the borderless input is clear; the field button is edged.
+    #[test]
+    fn the_form_inks_and_faces_keep_their_values() {
+        let theme = Theme::Dark;
+        let l = FormLook::of(&theme);
+        assert_eq!(ink(&theme).color, Some(l.ink));
+        assert_eq!(ink3(&theme).color, Some(l.ink3));
+        assert_eq!(ink4(&theme).color, Some(l.ink4));
+        let pill = count_pill(&theme);
+        assert_eq!(pill.background, Some(Background::Color(l.sunken)));
+        assert_eq!(pill.border.radius, Radii::GRAPHITE.pill.into());
+        let at_rest = button::Status::Active;
+        let faint = faint_segment_cell(false, true, 0.5, flat)(&theme, at_rest);
+        assert_eq!(faint.text_color, Color::BLACK.scale_alpha(0.5));
+        let kept = faint_segment_cell(false, false, 0.5, flat)(&theme, at_rest);
+        assert_eq!(kept.text_color, Color::BLACK);
+        let red = Color::from_rgb(1.0, 0.0, 0.0);
+        let typing = text_input::Status::Active;
+        let outlined = outlined_input(Some(red), input)(&theme, typing);
+        assert_eq!(outlined.border.color, red);
+        let clear = borderless_input(Color::WHITE, Color::BLACK)(&theme, typing);
+        assert_eq!(clear.background, Background::Color(Color::TRANSPARENT));
+        assert_eq!(clear.selection.a, 0.4);
+        let tokens = theme_tokens(ThemeId::GraphiteDark);
+        let shut = dropdown_face(&tokens, false);
+        let open = dropdown_face(&tokens, true);
+        assert_eq!(open.border.color, ti(tokens.accent));
+        assert_ne!(shut.border.color, open.border.color);
+        assert_eq!(shut.border.width, HAIRLINE);
+        assert_eq!(fixed_button(open)(&theme, at_rest), open);
+        assert_eq!(disabled_cell(&theme, at_rest).text_color, l.ink4);
+    }
 
     fn flat(_: &Theme, active: bool, hovered: bool) -> button::Style {
         button::Style {
