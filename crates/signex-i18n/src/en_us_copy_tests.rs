@@ -64,7 +64,7 @@ fn no_en_us_value_says_colour() {
     );
 }
 
-/// The values mockup rows 11, 60, 72, 83, 87 and 14 settle.
+/// The values mockup rows 11, 224, 72, 83, 87 and 14 settle.
 #[test]
 fn the_chrome_copy_of_the_settled_mockup_rows() {
     let i18n = I18n::new(&LanguagePref::Locale(EN_US.into()));
@@ -73,7 +73,7 @@ fn the_chrome_copy_of_the_settled_mockup_rows() {
             ids::NOTICE_SAVE_FAILED_EDITS_KEPT,
             "Your edits are still open and unsaved.",
         ),
-        (ids::PANELS_STUB_FAVORITES, "Favorite components"),
+        (ids::PANELS_FAVORITES_EMPTY_TITLE, "No favorites yet"),
         (ids::DIALOG_TITLE_NET_COLOR_CUSTOM, "Custom Net Color"),
         (ids::DIALOG_NET_COLOR_CLEAR_ALL, "Clear all colors"),
         (ids::PCB_REANNOTATE_TITLE, "Re-Annotate Board"),

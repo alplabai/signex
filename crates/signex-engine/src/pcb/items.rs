@@ -138,6 +138,29 @@ pub(super) fn position(board: &PcbBoard, id: BoardItemId) -> Option<usize> {
     }
 }
 
+/// A copy of the item `id` names on `board`; `None` when it is not there.
+pub(super) fn cloned(board: &PcbBoard, id: BoardItemId) -> Option<BoardItem> {
+    let index = position(board, id)?;
+    Some(match id {
+        BoardItemId::Footprint(_) => BoardItem::Footprint(board.footprints[index].clone()),
+        BoardItemId::Segment(_) => BoardItem::Segment(board.segments[index].clone()),
+        BoardItemId::Via(_) => BoardItem::Via(board.vias[index].clone()),
+        BoardItemId::Zone(_) => BoardItem::Zone(board.zones[index].clone()),
+        BoardItemId::Text(_) => BoardItem::Text(board.texts[index].clone()),
+        BoardItemId::Arc(_) => BoardItem::Arc(board.free.arcs[index].clone()),
+        BoardItemId::FreePad(_) => BoardItem::FreePad(board.free.pads[index].clone()),
+        BoardItemId::Dimension(_) => BoardItem::Dimension(board.free.dimensions[index].clone()),
+        BoardItemId::Graphic(_) => BoardItem::Graphic(board.graphics[index].clone()),
+    })
+}
+
+/// Append `item` to the end of its list, unchecked: for a board built only
+/// to be drawn, never for the document (that is [`add`]).
+pub(super) fn append_unchecked(board: &mut PcbBoard, item: BoardItem) {
+    let end = list_len(board, item.id().split().0);
+    put(board, end, item);
+}
+
 fn list_len(board: &PcbBoard, list: ListKind) -> usize {
     match list {
         ListKind::Footprints => board.footprints.len(),

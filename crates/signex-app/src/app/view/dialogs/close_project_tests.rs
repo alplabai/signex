@@ -311,7 +311,7 @@ fn read_only_closing(
 ) -> crate::app::Signex {
     let mut app = crate::app::handlers::menu::export::tests::app_workspace("/p", &[]);
     let project = &mut app.document_state.projects[0];
-    project.data.unknown.newer_minor_source = Some("snxprj/1.7".into());
+    project.data.unknown.newer_minor_source = Some("snxprj/1.8".into());
     let (project_id, prj) = (project.id, project.path.clone());
     let mut dirty_paths = vec![prj];
     dirty_paths.extend(paths(others));

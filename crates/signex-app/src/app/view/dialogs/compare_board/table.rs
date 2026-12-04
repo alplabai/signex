@@ -115,11 +115,15 @@ fn unavailable_text(i18n: &I18n, why: &Unavailable) -> Localized {
         Unavailable::NoBoardChange => t!(i18n, ids::COMPARE_BOARD_UNAVAILABLE_NO_BOARD_CHANGE),
         Unavailable::Board(block) => super::super::update_pcb::texts::blocked(i18n, block),
         Unavailable::AssignFootprints => t!(i18n, ids::COMPARE_BOARD_ASSIGN_FOOTPRINTS_TIP),
-        // SchematicLater only comes from a kind with no Update schematic
-        // segment (`CompareRow::offers`), so the dialog never shows it.
-        Unavailable::NoSchematicChange | Unavailable::SchematicLater => {
+        Unavailable::NoSchematicChange => {
             t!(i18n, ids::COMPARE_BOARD_UNAVAILABLE_NO_SCHEMATIC_CHANGE)
         }
+        // A link or net-table row has no Update schematic segment
+        // (`CompareRow::offers`); its reason still reads in full (#3509).
+        Unavailable::LinkOnBoard => t!(i18n, ids::COMPARE_BOARD_UNAVAILABLE_LINK_ON_BOARD),
+        Unavailable::NetLabels => t!(i18n, ids::COMPARE_BOARD_UNAVAILABLE_NET_LABELS),
+        Unavailable::NoTake => t!(i18n, ids::COMPARE_BOARD_UNAVAILABLE_NO_TAKE),
+        Unavailable::RemovalNotOptedIn => t!(i18n, ids::COMPARE_BOARD_UNAVAILABLE_NOT_OPTED_IN),
         Unavailable::Schematic(block) => super::super::back_annotate::block_text(i18n, block),
         Unavailable::Take(block) => take_block_text(i18n, block),
     }
@@ -217,6 +221,9 @@ pub(super) fn view<'a>(
         ));
         for row in rows {
             body = body.push(row_view(report, row, state.directions_live(), i18n, tokens));
+            if let Some(line) = super::staged::line(report, row, KIND_W + CELL_PAD, i18n, tokens) {
+                body = body.push(line);
+            }
         }
     }
     if !any {
@@ -466,8 +473,8 @@ fn jump_links<'a>(row: &CompareRow, i18n: &I18n, tokens: &ThemeTokens) -> Elemen
     links.boxed()
 }
 
-/// The three-way choice, then the caption naming what the chosen
-/// direction does.
+/// The three-way choice, a removal row's "Remove from schematic" tick
+/// (#3509), then the caption naming what the chosen direction does.
 fn action_cell<'a>(
     report: &CompareReport,
     row: &CompareRow,
@@ -484,9 +491,18 @@ fn action_cell<'a>(
             None => t!(i18n, ids::COMPARE_BOARD_ACTION_SKIP),
         }
     };
+    // The tick leads the caption, so both take their own line together when
+    // the cell cannot hold them beside the control.
+    let mut caption = action_caption(caption, r.ink4);
+    if let Some(tick) = super::staged::opt_in(row, live, i18n, tokens) {
+        caption = row![tick, caption]
+            .spacing(SP.m)
+            .align_y(Alignment::Center)
+            .boxed();
+    }
     action_line(
         direction_control(row, live, i18n, tokens),
-        action_caption(caption, r.ink4),
+        caption,
         SegmentedMetrics::from_text_size(TS.caption).track_height,
     )
 }
@@ -653,7 +669,7 @@ fn segment_face<'a>(
 }
 
 /// A small hover hint in the Graphite tooltip chrome.
-fn hint<'a>(label: Localized, tokens: &ThemeTokens) -> Element<'a, Message> {
+pub(super) fn hint<'a>(label: Localized, tokens: &ThemeTokens) -> Element<'a, Message> {
     let r = tokens::resolve(tokens);
     container(text(label).size(TS.caption).color(ti(tokens.text)))
         .padding([SP.xs, SP.s])

@@ -12,7 +12,7 @@ use super::{Extension, ExtensionHost, ExtensionPoints, ProjectDataView, ViewCont
 /// The heading of every sample step and section.
 pub(crate) const STEP_TITLE: MessageId = ids::PANELS_KIND_TODO;
 /// The text of the button that sends the new value.
-pub(crate) const SET: MessageId = ids::PANELS_STUB_TODO;
+pub(crate) const SET: MessageId = ids::PANELS_TODO_EMPTY_TITLE;
 /// The line a view shows while no value is stored.
 pub(crate) const UNSET: MessageId = ids::DIALOG_NEW_PROJECT_BROWSE;
 

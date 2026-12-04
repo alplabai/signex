@@ -2,7 +2,9 @@
 //! the schematic, then the PCB side as one labelled board step through Update
 //! PCB's Execute path (refused, with nothing applied, once the board moved
 //! since the read), then the schematic side (Back Annotate's edits and the
-//! chosen takes of #2691) as one undo group across its sheets. A closed sheet
+//! chosen takes of #2691) as one undo group across its sheets, then the board
+//! links of parts added under a new uuid (#3509) as a board step of their own,
+//! so a refused schematic side leaves every link as it was. A closed sheet
 //! the schematic side reaches is stated again off the update thread first,
 //! so nothing is applied when it changed on disk.
 
@@ -10,7 +12,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use iced::Task;
-use signex_engine::pcb::eco::{CompareReport, TakeRow, sheet_commands, take_commands};
+use signex_engine::pcb::eco::{
+    CompareReport, EcoChangeList, TakeRow, sheet_commands, take_commands,
+};
 use signex_i18n::{ids, t};
 use signex_types::object_id::UuidV7Ids;
 
@@ -101,7 +105,7 @@ impl Signex {
         report: &CompareReport,
         read: &CompareRead,
     ) -> Result<(PendingApply, Vec<SheetStamp>), String> {
-        let (eco, back) = report.ticks();
+        let (eco, links, back) = report.apply_lists();
         let edits = self.back_annotate_edits(project, &back, &read.back)?;
         let mut takes: BTreeMap<PathBuf, Vec<TakeRow>> = BTreeMap::new();
         for take in report.chosen_takes() {
@@ -122,6 +126,7 @@ impl Signex {
             .collect();
         let pending = PendingApply {
             eco,
+            links,
             back,
             edits,
             takes,
@@ -217,27 +222,33 @@ impl Signex {
     }
 
     /// The PCB side of `pending` as one labelled board step, then its
-    /// schematic side as one undo group, and the line in Messages: the
-    /// dialog's Apply and `apply_board_schematic_differences` both end here.
-    /// A refused PCB side applies nothing; a refused schematic side after
-    /// the board changed says so.
+    /// schematic side as one undo group, then the board links of the parts
+    /// it added under a new uuid as a board step of their own, and the line
+    /// in Messages: the dialog's Apply and
+    /// `apply_board_schematic_differences` both end here. A refused PCB
+    /// side applies nothing; a refused schematic side after the board
+    /// changed says so, and links nothing.
     pub(crate) fn apply_compare_plan(
         &mut self,
         board: &Path,
         read: &CompareRead,
         pending: PendingApply,
     ) -> Result<AppliedCompare, String> {
-        let to_pcb = pending
-            .eco
-            .rows
-            .iter()
-            .filter(|r| pending.eco.applies(r))
-            .count();
+        let applying = |list: &EcoChangeList| list.rows.iter().filter(|r| list.applies(r)).count();
+        let board_rows = applying(&pending.eco);
+        let links = applying(&pending.links);
+        let to_pcb = board_rows + links;
         let taken: usize = pending.takes.values().map(Vec::len).sum();
         let to_schematic = pending.back.rows.iter().filter(|r| r.applies()).count() + taken;
-        if to_pcb > 0 {
-            let label = t!(self.ui_state.i18n, ids::COMPARE_BOARD_TITLE).into_string();
+        let label = t!(self.ui_state.i18n, ids::COMPARE_BOARD_TITLE).into_string();
+        let mut link_list = pending.links;
+        if board_rows > 0 {
             self.execute_eco_list(board, &pending.eco, &label)?;
+            // The links follow the step just made, at the board's revision
+            // after it.
+            if let Some(engine) = self.document_state.board_engine(board) {
+                link_list.revision = engine.revision();
+            }
         }
         let mut sheets = 0;
         if !pending.edits.is_empty() || !pending.takes.is_empty() {
@@ -245,7 +256,7 @@ impl Signex {
                 self.write_compare_schematic(read, pending.edits, pending.takes, &pending.checked);
             match written {
                 Ok(written) => sheets = written,
-                Err(why) if to_pcb > 0 => {
+                Err(why) if board_rows > 0 => {
                     return Err(t!(
                         self.ui_state.i18n,
                         ids::COMPARE_BOARD_SCHEMATIC_REFUSED,
@@ -255,6 +266,9 @@ impl Signex {
                 }
                 Err(why) => return Err(why),
             }
+        }
+        if links > 0 {
+            self.execute_eco_list(board, &link_list, &label)?;
         }
         crate::diagnostics::log_info(
             t!(

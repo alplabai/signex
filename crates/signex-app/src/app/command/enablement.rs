@@ -865,6 +865,8 @@ mod tests {
             "place_harness_connector",
             "place_harness_entry",
             "open_harness_definitions",
+            // #3512: the Reuse Block tool places a snippet on the sheet.
+            "place_reuse_block",
         ] {
             assert!(!is_enabled(&id(name), &off), "{name} without a schematic");
             assert!(is_enabled(&id(name), &on), "{name} with a schematic");

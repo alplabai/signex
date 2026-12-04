@@ -516,6 +516,8 @@ pub(crate) fn needs(command: &AppCommandId) -> Option<Needs> {
         // #1283: a snippet is saved from, or placed onto, the sheet in view.
         | "save_snippet"
         | "place_snippet"
+        // #3512: the Active Bar's Reuse Block places a snippet on it.
+        | "place_reuse_block"
         // #1276: a sheet symbol lands on, or is synced from, the sheet in
         // view; with no sheet symbol selected the sync says what to select.
         | "create_sheet_symbol_from_sheet"

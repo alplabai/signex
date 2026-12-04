@@ -75,6 +75,20 @@ pub fn pill(tokens: &ThemeTokens, tone: PillTone) -> impl Fn(&Theme) -> containe
     }
 }
 
+/// Square-cornered band in a tone's soft fill and ink, e.g. the line under a
+/// Compare Board row that names its staged change.
+pub fn tone_strip(
+    tokens: &ThemeTokens,
+    tone: PillTone,
+) -> impl Fn(&Theme) -> container::Style + 'static {
+    let (bg, ink) = pill_colors(tokens, tone);
+    move |_| container::Style {
+        background: Some(Background::Color(bg)),
+        text_color: Some(ink),
+        ..container::Style::default()
+    }
+}
+
 /// Keyboard key cap ("Ctrl K"): sunken fill, hairline border, small radius.
 pub fn key_cap(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
     key_cap_of(resolve(tokens))

@@ -24,6 +24,9 @@ mod confirm;
 mod link_row_tests;
 #[cfg(test)]
 mod schematic_side_tests;
+mod staged;
+#[cfg(test)]
+mod staged_tests;
 mod table;
 
 const TS: TypeScale = TypeScale::DEFAULT;

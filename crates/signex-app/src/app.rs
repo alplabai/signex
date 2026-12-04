@@ -125,6 +125,7 @@ pub(crate) mod sheet_sync;
 pub(crate) mod sheet_write;
 pub mod snippets_panel;
 pub(crate) mod symbol_repairs;
+pub mod todo_panel;
 pub mod unions;
 pub use project_git::ProjectGitMsg;
 pub use project_save_as::{SaveProjectAsMsg, SaveProjectAsState};

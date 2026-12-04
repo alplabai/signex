@@ -287,11 +287,19 @@ pub enum SymbolEditorMsg {
     /// Close any open symbol-editor active-bar dropdown.
     CloseActiveBarMenu,
 
-    /// "Coming soon" stub for symbol-editor active-bar items.
+    /// "Coming soon" stub for symbol-editor active-bar rows with no tool
+    /// yet (the Snap rows, and the unbuilt Place/Select/Align/Text rows).
     ActiveBarStub(&'static str),
 
     /// Toggle a kind on the symbol-editor selection filter.
     ToggleSelectionFilter(crate::library::editor::symbol::state::SymbolFilterKind),
+
+    /// The All cell of the selection filter's All / None control was
+    /// picked: every kind on. Not an undo step.
+    AllFiltersPicked,
+
+    /// The None cell was picked: every kind off. Not an undo step.
+    NoFiltersPicked,
 
     /// A pin type was picked in the Place Pin dropdown (mockup row 141): it
     /// stays for every following placed pin and arms Place Pin. Picking the
