@@ -7,20 +7,20 @@
 //! the tiles. Reports sits in the section header; Run DRC is on the Health
 //! Check tab.
 
-use iced::widget::text::{Ellipsis, Wrapping};
+use iced::widget::text::Wrapping;
 use iced::widget::{Column, Row, Space, container, responsive, row};
-use iced::{Alignment, Background, Border, Element, Length, Size, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Size, Theme, Widget as _};
 use signex_i18n::{LocalNumber, Localized, MessageId, ids, t};
 use signex_types::coord::Unit;
 use signex_types::measure::{format_length_mm, mm_per};
 use signex_widgets::property_illustration::FieldId;
 use signex_widgets::{Label, button, text};
 
-use super::chrome::{Form, Head, Shown, is_open, mono, toggle_key};
+use super::chrome::{Form, Head, Shown, is_open, toggle_key};
 use super::drawing::{BOARD_HEIGHT, BOARD_WIDTH};
 use super::{ComponentSide, PanelMsg, PcbBoardMsg, PcbBoardSummary, SP};
-use crate::styles::TypeScale;
-use crate::styles::tokens::resolve;
+use crate::kit;
+use crate::styles::{TypeScale, dashed_frame, later_fold_outline};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 
@@ -29,6 +29,12 @@ const MORE_KEY: &str = "pcb_board_info_more";
 /// A tile narrower than this many captions loses its value: below it the
 /// grid takes two tiles a row instead of three.
 const TILE_MIN_EM: f32 = 7.5;
+
+/// The height of every tile: the kit's compact tile (the two-line label case).
+#[cfg(test)]
+pub(super) fn tile_height() -> f32 {
+    kit::compact_height()
+}
 
 pub(super) fn section<'a>(
     form: &Form<'a>,
@@ -48,7 +54,7 @@ pub(super) fn section<'a>(
     .height(Length::Shrink);
     let mut rows = vec![form.row(&refs, grid.boxed())];
     rows.push(more(form, board));
-    let reports = form.action(
+    let reports = form.link_action(
         form.t(ids::PCB_BOARD_REPORTS),
         Some(PanelMsg::PcbBoard(PcbBoardMsg::ReportsOpened)),
         None,
@@ -78,6 +84,8 @@ struct Tile<'a> {
     /// The illustration field it shows, lit with its callout.
     field: Option<FieldId>,
     tip: Option<Localized>,
+    /// The label may wrap onto a second line (a long name).
+    wraps: bool,
 }
 
 fn tile<'a>(form: &Form<'a>, label: MessageId, value: impl Into<Label<'a>>) -> Tile<'a> {
@@ -88,6 +96,7 @@ fn tile<'a>(form: &Form<'a>, label: MessageId, value: impl Into<Label<'a>>) -> T
         warn: false,
         field: None,
         tip: None,
+        wraps: false,
     }
 }
 
@@ -181,21 +190,26 @@ fn tiles<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Vec<Tile<'a>> {
     tiles
 }
 
-/// Nets with a connection left to route; the not-counted state until the
-/// ratsnest of this revision is worked out.
+/// Connections left to route; the not-counted state until the ratsnest of
+/// this revision is worked out.
 fn unrouted<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Tile<'a> {
-    let label = ids::PCB_BOARD_INFO_UNROUTED_NETS;
-    match board.unrouted_nets {
+    let label = ids::PCB_BOARD_INFO_UNROUTED_CONNECTIONS;
+    match board.unrouted_connections {
         Some(n) => {
             let mut shown = tile(form, label, count(form, n));
             shown.warn = n > 0;
+            shown.wraps = true;
             if n > 0 {
                 shown.tip = Some(t!(form.i18n, ids::PCB_BOARD_INFO_UNROUTED_TIP, "count" => n));
             }
             shown
         }
-        None => tile(form, label, form.t(ids::PCB_BOARD_UNSET))
-            .tip(form.t(ids::PCB_BOARD_INFO_NOT_COUNTED)),
+        None => {
+            let mut shown = tile(form, label, form.t(ids::PCB_BOARD_UNSET))
+                .tip(form.t(ids::PCB_BOARD_INFO_NOT_COUNTED));
+            shown.wraps = true;
+            shown
+        }
     }
 }
 
@@ -226,20 +240,12 @@ fn tile_grid<'a>(form: &Form<'a>, tiles: Vec<Tile<'a>>, width: f32) -> Element<'
     } else {
         2
     };
-    let mut grid = Column::new().spacing(gap).width(Length::Fill);
-    let mut tiles = tiles.into_iter().peekable();
-    while tiles.peek().is_some() {
-        let mut line: Row<Element<'a, PanelMsg>> = Row::new().spacing(gap).width(Length::Fill);
-        for slot in 0..columns {
-            line = match tiles.next() {
-                Some(tile) => line.push(stat_tile(form, tile)),
-                None if slot > 0 => line.push(Space::new().width(Length::FillPortion(1)).boxed()),
-                None => line,
-            };
-        }
-        grid = grid.push(line);
-    }
-    container(grid)
+    // Every tile has `tile_height()`, so a row's tiles are one height.
+    let cells = tiles
+        .into_iter()
+        .map(|tile| stat_tile(form, tile))
+        .collect();
+    container(kit::cell_grid(columns, gap, cells))
         .padding([SP.xs, SP.m])
         .width(Length::Fill)
         .boxed()
@@ -255,64 +261,28 @@ fn stat_tile<'a>(form: &Form<'a>, tile: Tile<'a>) -> Element<'a, PanelMsg> {
         warn,
         field,
         tip,
+        wraps,
     } = tile;
-    let tokens = form.tokens();
-    let r = resolve(tokens);
-    let hot = field.as_ref().is_some_and(|f| form.is_hot(f));
-    let value_ink = if warn {
-        crate::styles::ti(tokens.warning)
+    let tone = if warn {
+        kit::Tone::Warn
     } else if matches!(look, Look::Link(..)) {
-        r.accent_text
+        kit::Tone::Link
     } else {
-        form.ink()
+        kit::Tone::Plain
     };
-    let label = text(label)
-        .size(TS.caption)
-        .color(if hot { r.accent_text } else { r.ink4 })
-        .wrapping(Wrapping::None)
-        .ellipsis(Ellipsis::End);
-    let medium = iced::Font {
-        weight: iced::font::Weight::Medium,
-        ..mono()
-    };
-    let value = text(value)
-        .size(TS.body)
-        .font(medium)
-        .color(value_ink)
-        .wrapping(Wrapping::None)
-        .ellipsis(Ellipsis::End);
-    let body = Column::new()
-        .spacing(SP.xs)
-        .width(Length::Fill)
-        .push(label)
-        .push(value);
-    let edge = if hot {
-        crate::styles::ti(tokens.accent)
-    } else if warn {
-        iced::Color::TRANSPARENT
-    } else {
-        r.line_soft
-    };
-    let fill = if warn {
-        r.warn_soft
-    } else {
-        crate::styles::ti(tokens.panel_bg)
-    };
-    let framed = container(body)
-        .padding([SP.xs, SP.s])
-        .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                width: crate::styles::HAIRLINE,
-                color: edge,
-                radius: crate::styles::RADIUS.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+    let hot = field.as_ref().is_some_and(|f| form.is_hot(f));
+    let framed = kit::compact_tile(
+        form.tokens(),
+        kit::Compact {
+            label: label.into(),
+            value,
+            tone,
+            hot,
+            wraps,
+        },
+    );
     let (shown, tip) = match look {
-        Look::Plain => (framed.boxed(), tip),
+        Look::Plain => (framed, tip),
         Look::Link(msg, link_tip) => {
             let pressable = button(framed)
                 .padding(0)
@@ -326,11 +296,10 @@ fn stat_tile<'a>(form: &Form<'a>, tile: Tile<'a>) -> Element<'a, PanelMsg> {
         Some(tip) => form.tip(shown, tip),
         None => shown,
     };
-    let shown = match field {
+    match field {
         Some(field) => form.hover_zone(field, shown),
         None => shown,
-    };
-    container(shown).width(Length::FillPortion(1)).boxed()
+    }
 }
 
 /// The fold under the tiles: Layers and Signal, the hidden nets, and the
@@ -364,10 +333,11 @@ fn more<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Shown<'a> {
                 .color(faint)
                 .wrapping(Wrapping::None),
         ]
-        .spacing(SP.s)
+        .spacing(6.0)
         .align_y(Alignment::Center),
     )
-    .padding([SP.s, SP.m])
+    .padding([0.0, 8.0])
+    .height(Length::Fixed(26.0))
     .width(Length::Fill)
     .on_press(PanelMsg::ToggleSection(toggle_key(MORE_KEY, true)))
     .style(|_: &Theme, _| button::Style::default());
@@ -399,19 +369,11 @@ fn more<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Shown<'a> {
                 .boxed(),
         );
     }
-    let edge = resolve(form.tokens()).line_strong;
-    let fold = container(body)
-        .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            border: Border {
-                width: crate::styles::HAIRLINE,
-                color: edge,
-                radius: crate::styles::RADIUS.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
-    let fold = container(fold).padding([SP.xs, SP.l]).width(Length::Fill);
+    let fold = dashed_frame(
+        container(body).width(Length::Fill).boxed(),
+        later_fold_outline(form.tokens()),
+    );
+    let fold = container(fold).padding([SP.s, SP.m]).width(Length::Fill);
     let refs: Vec<&Localized> = keys.iter().collect();
     form.row(&refs, fold.boxed())
 }
@@ -444,7 +406,8 @@ fn length(form: &Form<'_>, mm: f64) -> Localized {
 fn area(form: &Form<'_>, mm2: f64) -> Localized {
     let unit = shown_unit(form);
     let per = mm_per(unit);
-    measure(form, format!("{:.2} {unit}²", mm2 / (per * per)))
+    // One decimal, as the mockup's "2573.0 mm²": two cut a 3-column tile.
+    measure(form, format!("{:.1} {unit}²", mm2 / (per * per)))
 }
 
 /// A length or area from Signex's own formatter, unit included.

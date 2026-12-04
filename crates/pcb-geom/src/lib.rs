@@ -32,6 +32,7 @@ mod index;
 mod item_box;
 mod measure;
 mod mst;
+mod net_graph;
 mod net_length;
 mod net_report;
 mod obstacle;
@@ -64,6 +65,7 @@ mod transform;
 mod turned_marquee;
 mod union_find;
 mod units;
+mod via_barrel;
 mod zone_fill;
 
 pub use arrange::{arrange_in_box, pack_in_box, placed_extent};
@@ -96,6 +98,9 @@ pub use index::{
 pub use item_box::item_box;
 pub use measure::{Span, edge_gap, shape_gap};
 pub use mst::{Edge, euclidean_mst, spanning_forest};
+pub use net_graph::{
+    IslandCheck, NetGraph, NetNode, NodeKind, end_contacts, net_graph, nodes_touch,
+};
 pub use net_length::{
     item_net, net_copper, net_items, net_members, net_routed_length_mm, nets_of, track_length_mm,
     tracks_length_mm, via_span,
@@ -145,6 +150,8 @@ pub use transform::{Placement, Side, pad_shape, pad_world_center, pad_world_rota
 pub use turned_marquee::{turned_marquee_corners, turned_marquee_mode, turned_marquee_select};
 pub use union_find::UnionFind;
 pub use units::{GeomError, MAX_ABS_NM, NM_PER_MM, PointNm, mm_to_nm, nm_to_mm};
+pub use via_barrel::{net_matched_length_mm, net_via_barrels_mm};
 pub use zone_fill::{
     Unfilled, ZoneFill, ZoneFills, pour_fill_order, shaped_outline_mm, zone_area, zone_fills,
+    zone_fills_of_nets,
 };

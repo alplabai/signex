@@ -269,6 +269,32 @@ that meeting is gone. A net label on a wire gets no dot. Decisions: the
 
 ---
 
+## sch-erc-markers — ERC markers (#3493)
+
+**When they show.** An ERC finding is drawn on the canvas only after the user
+ran ERC (Run ERC, or the re-run the ERC panel starts after a rule or waiver
+edit), or while live ERC is on, which the user turns on (`live_erc`, off by
+default; `docs/ERC_RULES.md`, "Live ERC"). Placing or editing parts on a sheet
+nobody checked draws no marker. The markers are the active sheet's cached
+findings (`refresh_active_erc_from_cache`); the cache lives only in the
+session.
+
+**Geometry** (`schematic_runtime/overlay.rs`). Each size is a world size in mm
+that grows with zoom, floored in screen px:
+
+| Finding | Drawn as |
+|---|---|
+| Error (and Info) at a point | A faint halo (1.2 mm, 18 px floor), a faint disc and a ring (1.0 mm, 10 px), and a cross (half-length 0.7 mm, 6 px), strokes 0.2 mm, 2 px. |
+| Warning at a point, such as an unused pin | A thin X only, about the size of the pin end's dot: half-length 0.35 mm (3.5 px floor), stroke 0.1 mm (1 px). No ring, disc or halo, so it does not read as part of the symbol. |
+| A net-level finding | A ring and a diamond in the net-label colour, whatever the severity. |
+
+The ink is the theme's err or warn colour, pulled toward black or white until
+it reads at 3:1 against the paper and the background. A caption sits centred
+under the halo, or 3 px under a warning's X. The finding itself stays in the
+ERC panel either way. Decision: the 2026-12-03 #3493 row of `docs/DECISIONS.md`.
+
+---
+
 ## sch-pan-reuse — Panning moves retained content (#2078)
 
 The CPU schematic canvas tessellates the content layer once and moves it
@@ -634,16 +660,20 @@ mesh, `signex_gfx::scene3d::Scene3d`):
   The component's body opacity scales its alpha.
 
 **Toolbar** (mockup rows 109 and 175): one floating toolbar at the top
-centre of the view, always shown: the "3D View" title; 2D | 3D; Top, Iso,
-Front, Left, Right, Back, Reset and Fit; Flip and Explode; the lighting
-preset; the screenshot button and its menu chevron. The interaction hint is
+centre of the view, always shown: the "3D View" title; 2D | 3D with the cube
+icon; Top, Angled (Iso), Front, Side (the right edge), Back, Reset and Fit;
+Flip; Explode as an inline slider; the lighting preset; the screenshot button
+and its menu chevron. Bottom, Left, Right and Angled are also View menu rows
+and palette commands (`view_board_3d_*`), as is the lighting
+(`cycle_board_3d_lighting`). The interaction hint is
 a quiet caption at the bottom right, the status pill sits at the bottom
 left, the view cube at the top right, under the toolbar's band so the two
 never overlap at any view width. Under the cube, while the view is tall
 enough, a legend card lists the stack from the laminate out in the scene's
 own materials (mockup row 109). As decided (DECISIONS, the 2026-11-19
-board 3D view toolbar row), the "3D View" title stays and Left and Right
-are separate buttons (no single Side button with Shift+click).
+board 3D view toolbar row and the 2026-12-03 D18 row), the "3D View" title
+stays; Left and Right are no longer bar buttons (the single Side button looks
+from the right edge).
 
 **Camera** (`signex_gfx::camera3d::OrbitCamera`): perspective, orbiting a
 target. Left drag turns it, right or middle drag or Shift left drag slides
@@ -673,14 +703,15 @@ the bottom side's parts and the parts with through-hole pins.
 their own buttons. Esc closes an open one first (`board_3d_popover_escape`
 in the Esc ladder), so it never reaches the tool reset behind the view.
 
-**Explode** opens a popover under its button: a slider from Assembled
-(0 %) to Layers apart (100 %) and two tick boxes, Separate copper and mask
-and Lift components. Apart, the layers keep their stack order: from the
+**Explode** is an inline slider in the bar, from Assembled (0 %) to Layers
+apart (100 %) in whole percents, with its readout; the button beside it opens
+a popover of two tick boxes, Separate copper and mask and Lift components.
+Apart, the layers keep their stack order: from the
 core out on each side, inner copper, outer copper, mask, silkscreen, then
 the parts. The scene the view draws and picks with is
 `BoardScene3d::exploded` of the assembled one (only heights move), cached by
 the assembled scene's generation and the explode, so a click still selects
-a lifted part. The button reads `Explode <n> %` and is tinted while its
+a lifted part. The button is tinted while its
 popover is open or the board stands apart; the status pill says what stands
 apart.
 

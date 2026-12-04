@@ -143,12 +143,6 @@ dialog-new-project-stack-silk-top = Top Silkscreen
 
 dialog-new-project-stack-mask-top = Top Solder
 
-dialog-new-project-stack-copper-top = Top Layer
-
-dialog-new-project-stack-copper-inner = Mid-Layer { $n }
-
-dialog-new-project-stack-copper-bottom = Bottom Layer
-
 dialog-new-project-stack-prepreg = Prepreg
 
 dialog-new-project-stack-core = Core
@@ -196,7 +190,7 @@ dialog-new-project-pick-rules-title = Import rules
 dialog-new-project-pick-rules-filter = Rule file
 
 # Projects panel, empty-area context menu row that opens this dialog.
-dialog-new-project-entry-row = New Project...
+dialog-new-project-entry-row = New Project…
 
 dialog-new-project-field-thickness = Board thickness
 

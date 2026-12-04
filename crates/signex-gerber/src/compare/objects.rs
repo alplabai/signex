@@ -12,7 +12,8 @@ use pcb_geom::{PointNm, RectNm, Shape};
 use crate::package::Package;
 use crate::{FileFunction, Image, Object, ObjectKind, Polarity, SourceLine};
 
-use super::{Difference, DifferenceKind};
+use super::figure::track_ends;
+use super::{Difference, DifferenceKind, Figure};
 
 /// One package layer and what it is compared with.
 pub(super) struct LayerInput<'a> {
@@ -34,6 +35,8 @@ pub(super) struct Pin {
     at: PointNm,
     net: Option<String>,
     pin: Option<(String, String)>,
+    /// The pad's copper, so a track end anywhere on it names the pin.
+    shapes: Vec<Shape>,
 }
 
 /// Every flash with a pin on the board's copper.
@@ -48,6 +51,7 @@ pub(super) fn pins_of(reference: &Package) -> Vec<Pin> {
                 at,
                 net: object.attributes.net.clone(),
                 pin: object.attributes.pin.clone(),
+                shapes: object.shapes.clone(),
             }),
             _ => None,
         })
@@ -69,6 +73,9 @@ pub(super) fn unmatched(layer: usize, image: &Image) -> Difference {
         size_on_board_nm: None,
         inside_keepout: false,
         source: None,
+        shapes: Vec::new(),
+        figure: None,
+        ends: [None, None],
     }
 }
 
@@ -214,7 +221,25 @@ fn row(
         size_on_board_nm: None,
         inside_keepout: false,
         source,
+        shapes: object.shapes.clone(),
+        figure: Some(Figure::of(object)),
+        ends: track_ends(&object.kind).map_or([None, None], |(from, to)| {
+            [pin_on(input, from), pin_on(input, to)]
+        }),
     }
+}
+
+/// The board pin whose pad holds `at`, or whose pad is flashed within the
+/// tolerance of it.
+fn pin_on(input: &LayerInput<'_>, at: PointNm) -> Option<(String, String)> {
+    input
+        .pins
+        .iter()
+        .find(|pad| {
+            near(pad.at, at, input.tolerance)
+                || pad.shapes.iter().any(|s| s.contains(at, input.tolerance))
+        })
+        .and_then(|pad| pad.pin.clone())
 }
 
 fn middle(min: PointNm, max: PointNm) -> PointNm {

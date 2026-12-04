@@ -56,8 +56,8 @@ impl Signex {
             self.set_route_mode(mode);
         }
         if let Some(mode) = edit.corner_mode {
-            let rule = self.interaction_state.corner_rule;
-            self.set_corner_rule(CornerRule { mode, ..rule });
+            let rule = self.interaction_state.board_corner_rule();
+            self.set_board_corner_rule(CornerRule { mode, ..rule });
         }
         let defaults = &mut self.interaction_state.pcb_tool_defaults;
         if let Some(width) = edit.width_mm {
@@ -110,8 +110,16 @@ impl Signex {
         let via = defaults.via(board, Uuid::nil(), Point::new(0.0, 0.0));
         let via_set = defaults.via_diameter_mm.is_some() || defaults.via_hole_mm.is_some();
         let via_from = if via_set { "set" } else { "board" };
-        let corner = interaction.corner_rule;
+        let corner = interaction.board_corner_rule();
+        // The person's loop removal switches (#3498), read only here.
+        let tg = interaction.route_page.toggles;
+        let loops = json!({
+            "remove_loops": tg.remove_loops,
+            "loop_vias": tg.remove_loops_with_vias,
+            "net_antennas": tg.remove_net_antennas,
+        });
         json!({
+            "loop_removal": loops,
             "conflict_mode": interaction.route_mode.token(),
             "conflict_modes": RouteMode::ALL.map(RouteMode::token),
             "corner_mode": corner.mode.token(),

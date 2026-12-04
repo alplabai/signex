@@ -58,15 +58,13 @@ pub(super) fn edit_box<'a>(
         .size(TS.body)
         .padding(SP.s)
         .style(crate::panels::form_look::text_input_style)
-        .width(Length::FillPortion(PROPERTY_CONTROL_PORTION));
-    container(
-        row![property_label(label, look.muted), input]
-            .spacing(SP.m)
-            .align_y(iced::Alignment::Center),
+        .width(Length::Fill);
+    crate::kit::property_row(
+        property_label(label, look.muted),
+        input.boxed(),
+        iced::Alignment::Center,
+        SP.m,
     )
-    .padding([2, PROPERTY_ROW_PAD_X])
-    .width(Length::Fill)
-    .boxed()
 }
 
 /// The lock's reason, above the disabled rows; nothing when unlocked.
@@ -79,7 +77,7 @@ pub(super) fn push_lock_note<'a>(
         let note = t!(ctx.i18n, ids::PANELS_PLACED_LOCKED, "reason" => reason.as_str());
         c = c.push(
             container(text(note).size(TS.caption).color(look.muted))
-                .padding([SP.s, SP.m])
+                .padding(crate::kit::inset::vertical(SP.s))
                 .width(Length::Fill)
                 .boxed(),
         );
@@ -278,7 +276,7 @@ pub(super) fn push_parameters_section<'a>(
                     let none = t!(ctx.i18n, ids::PANELS_PLACED_NO_PARAMETERS);
                     return c.push(
                         container(text(none).size(TS.body).color(look.muted))
-                            .padding([6.0, SP.m])
+                            .padding(crate::kit::inset::vertical(6.0))
                             .boxed(),
                     );
                 }

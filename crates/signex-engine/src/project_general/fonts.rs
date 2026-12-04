@@ -16,6 +16,12 @@ pub enum ProjectFontCommand {
         faces: Vec<FontFace>,
         embedding: FontEmbedding,
     },
+    /// List several files, each as `AddFile` does, as one step and all or
+    /// nothing (#3401 Q12, Add <family> to project): one refused file lists
+    /// none of them.
+    AddFiles {
+        files: Vec<(String, Vec<FontFace>, FontEmbedding)>,
+    },
     Remove {
         family: String,
     },
@@ -42,6 +48,14 @@ impl ProjectFontCommand {
             } => data
                 .add_project_font_file(path, faces, *embedding)
                 .map(|_| ()),
+            Self::AddFiles { files } => {
+                let mut next = data.clone();
+                for (path, faces, embedding) in files {
+                    next.add_project_font_file(path, faces, *embedding)?;
+                }
+                *data = next;
+                Ok(())
+            }
             Self::Remove { family } => data.remove_project_font(family),
             Self::SetLicense { family, license } => data.set_project_font_license(family, license),
             Self::SetBoardTextFont { family } => data.set_board_text_font(family.as_deref()),

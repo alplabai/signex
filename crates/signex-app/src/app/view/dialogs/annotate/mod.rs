@@ -6,13 +6,13 @@
 //! files by concern.
 
 use super::*;
-use iced::widget::{Space, column, container, row};
+use iced::widget::{container, row};
 use iced::{Background, Element, Length, Theme, Widget};
-use signex_i18n::{Localized, ids, t};
+use signex_i18n::{Localized, UserText, ids, t};
 use signex_widgets::text;
 
-use super::widgets::{draggable_header, fit_modal_size, os_title_bar_slot};
-use crate::styles::{DialogButtonKind, dialog_button, dialog_footer_split};
+use super::widgets::fit_modal_size;
+use crate::kit::{self, FooterAction, FooterKind};
 
 mod change_list;
 mod controls;
@@ -22,8 +22,6 @@ mod numbering;
 mod options;
 mod reprefix_confirm;
 mod reset_confirm;
-
-use super::graphite as gr;
 
 /// Default type / spacing scales; equal to the old literals at the default size.
 const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
@@ -66,27 +64,6 @@ impl Signex {
     fn view_annotate_dialog_body_inner(&self, draggable: bool) -> Element<'_, Message> {
         let tokens = &self.document_view.panel_ctx.tokens;
         let r = crate::styles::tokens::resolve(tokens);
-        let border_c = crate::styles::ti(tokens.border);
-
-        // ── Header (draggable when in-window; OS-window-drag when
-        // detached) ──
-        let header_content: Element<'_, Message> = gr::titled_header(
-            self.ui_state
-                .i18n
-                .message_plain(ids::DIALOG_TITLE_ANNOTATE, &[]),
-            self.detached_modal_subtitle(crate::app::state::ModalId::AnnotateDialog),
-            Message::Annotate(AnnotateMsg::CloseDialog),
-            tokens,
-        );
-        let header = if draggable {
-            draggable_header(
-                header_content,
-                crate::app::state::ModalId::AnnotateDialog,
-                self.interaction_state.last_mouse_pos,
-            )
-        } else {
-            os_title_bar_slot()
-        };
 
         // The options column sits on the chrome fill, ruled off the list.
         let chrome = r.sunken;
@@ -99,39 +76,33 @@ impl Signex {
                     background: Some(Background::Color(chrome)),
                     ..container::Style::default()
                 }),
-            container(Space::new().width(1).height(Length::Fill)).style(move |_: &Theme| {
-                container::Style {
-                    background: Some(Background::Color(border_c)),
-                    ..container::Style::default()
-                }
-            }),
+            crate::kit::divider::vertical(tokens),
             container(self.annotate_change_list_column())
                 .padding(COL_PAD)
                 .width(Length::Fill)
                 .height(Length::Fill),
         ]
-        .spacing(0)
         .height(Length::Fill);
 
-        // In-window: the window-capped modal. Detached: fill the OS window.
-        // The body fills what the header and footer leave, with the left
-        // column and the proposed list scrolling, so the footer buttons
-        // stay reachable at any scale (#1227).
-        let (modal_w, modal_h): (Length, Length) = if draggable {
-            let (w, h) = self.annotate_modal_size();
-            (Length::Fixed(w), Length::Fixed(h))
-        } else {
-            (Length::Fill, Length::Fill)
-        };
-        let dialog = container(
-            column![header, body_row, self.annotate_footer()]
-                .width(modal_w)
-                .height(modal_h),
-        )
-        .style(crate::styles::modal_card(tokens))
-        .clip(true);
-
-        dialog.boxed()
+        // In-window: the window-capped card, dragged by its title bar.
+        // Detached: fill the OS window, no title bar. The body fills what
+        // the title bar and footer leave, with the left column and the
+        // proposed list scrolling, so the footer buttons stay reachable at
+        // any scale (#1227).
+        let modal = crate::app::state::ModalId::AnnotateDialog;
+        let i18n = self.ui_state.i18n.as_ref();
+        let mut spec = self.kit_detachable_spec(
+            "annotate",
+            modal,
+            t!(i18n, ids::DIALOG_TITLE_ANNOTATE).into(),
+            Message::Annotate(AnnotateMsg::CloseDialog),
+            draggable.then(|| self.annotate_modal_size()),
+        );
+        if draggable && let Some(subtitle) = self.detached_modal_subtitle(modal) {
+            spec = spec.subtitle(UserText::new(subtitle).into());
+        }
+        let spec = spec.footer_element(self.annotate_footer());
+        crate::kit::modal_card(tokens, spec, body_row.boxed(), None)
     }
 
     /// The footer: both resets (each through its confirm) at the left; the
@@ -144,8 +115,11 @@ impl Signex {
         // start another stay off until it ends (#1753).
         let busy = self.ui_state.annotate_runs.is_running();
         let loading = self.ui_state.annotate_preview.loading;
-        let secondary = |label: Localized, message: Option<Message>| {
-            dialog_button(label, DialogButtonKind::Secondary, message, tokens)
+        let secondary = |label: Localized, message: Option<Message>| FooterAction {
+            kind: FooterKind::Secondary,
+            label: label.into(),
+            on_press: message,
+            icon: None,
         };
         // A prefix typed and not applied (#3458) holds Accept and both resets
         // back, so no run ignores what a field shows (the Run handler refuses
@@ -170,7 +144,18 @@ impl Signex {
         let accept = (changes > 0 && !loading && !busy && !pending).then_some(Message::Annotate(
             AnnotateMsg::Run(signex_engine::AnnotateMode::Incremental),
         ));
-        dialog_footer_split(
+        let accept_label = format!(
+            "{} {}",
+            t!(i18n, ids::DIALOG_ANNOTATE_ACCEPT).into_string(),
+            i18n.count(changes as i64)
+        );
+        let note = text(caption)
+            .size(TS.caption)
+            .color(muted)
+            .wrapping(iced::widget::text::Wrapping::None)
+            .boxed();
+        kit::dialog_footer_with(
+            tokens,
             vec![
                 secondary(
                     t!(i18n, ids::DIALOG_ANNOTATE_RESET_ALL_ELLIPSIS),
@@ -180,22 +165,21 @@ impl Signex {
                     t!(i18n, ids::DIALOG_ANNOTATE_RESET_RENUMBER_ELLIPSIS),
                     reset(signex_engine::AnnotateMode::ResetAndRenumber),
                 ),
+                FooterAction {
+                    kind: FooterKind::Cancel,
+                    label: t!(i18n, ids::DIALOG_BUTTON_CLOSE).into(),
+                    on_press: Some(Message::Annotate(AnnotateMsg::CloseDialog)),
+                    icon: None,
+                },
+                FooterAction {
+                    kind: FooterKind::Primary,
+                    label: signex_i18n::UserText::new(accept_label).into(),
+                    on_press: accept,
+                    icon: None,
+                },
             ],
-            vec![
-                text(caption)
-                    .size(TS.caption)
-                    .color(muted)
-                    .wrapping(iced::widget::text::Wrapping::None)
-                    .boxed(),
-                Space::new().width(SP.m).boxed(),
-                dialog_button(
-                    t!(i18n, ids::DIALOG_BUTTON_CLOSE),
-                    DialogButtonKind::Cancel,
-                    Some(Message::Annotate(AnnotateMsg::CloseDialog)),
-                    tokens,
-                ),
-                controls::accept_button(i18n, changes, accept, tokens),
-            ],
+            None,
+            Some(note),
         )
     }
 }

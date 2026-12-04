@@ -235,7 +235,7 @@ impl SchematicCanvas<'_> {
             // every tool. Keep only the tool-name chip.
             // Tool-name tag beside the marker. Dark text on a
             // semi-opaque light chip so it reads on any canvas bg.
-            let tag = super::hud_tag::layout(cursor_pos, label);
+            let tag = super::hud_tag::layout_within(cursor_pos, label, frame.size());
             let chip = canvas::Path::rectangle(tag.chip.position(), tag.chip.size());
             frame.fill(&chip, Color::from_rgba(0.0, 0.0, 0.0, 0.65));
             frame.fill_text(canvas::Text {

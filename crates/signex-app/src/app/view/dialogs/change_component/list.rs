@@ -7,7 +7,7 @@ use iced::widget::{column, container, row, scrollable};
 use iced::{Background, Border, Element, Length, Theme, Widget};
 use signex_i18n::{I18n, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
-use signex_widgets::chips::{ChipMetrics, ChipStyle, chip};
+use signex_widgets::chips::{ChipMetrics, chip};
 use signex_widgets::theme_ext;
 use signex_widgets::{button, text};
 
@@ -15,7 +15,7 @@ use crate::library::PickerState;
 use crate::library::messages::{LibraryMessage, PickerMsg, PlacedPartMsg};
 use crate::library::picker::{empty_card, mono};
 use crate::library::state::{ChangeFilter, ChangeSession, PickerEntry, PinMatch};
-use crate::styles::{PillTone, dialog_search_field, ti};
+use crate::styles::{PillTone, chip_style, dialog_search_field, ti};
 
 const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
 const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
@@ -44,7 +44,7 @@ pub(super) fn view<'a>(
             border: Border::default().bottom(iced::border::Side::default().width(1.0).color(rule)),
             ..container::Style::default()
         });
-    let mut rows = column![].spacing(0);
+    let mut rows = column![];
     let mut listed = 0usize;
     for entry in picker
         .rows
@@ -75,15 +75,7 @@ fn filter_chips<'a>(
     tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, LibraryMessage> {
-    let r = crate::styles::tokens::resolve(tokens);
-    let style = ChipStyle {
-        fill: r.field,
-        edge: ti(tokens.border),
-        hover: ti(tokens.hover),
-        ink: r.ink3,
-        on_fill: r.selected,
-        on_ink: r.selected_ink,
-    };
+    let style = chip_style(tokens);
     let metrics = ChipMetrics::from_text_size(TS.body);
     let toggle = |filter| LibraryMessage::PlacedPart(PlacedPartMsg::ChangeFilterToggled(filter));
     row![
@@ -247,7 +239,7 @@ fn pin_tag<'a>(
             .color(ink)
             .wrapping(Wrapping::None),
     )
-    .padding([0.0, SP.s])
+    .padding(crate::kit::inset::horizontal(SP.s))
     .style(crate::styles::pill(tokens, tone))
     .boxed();
     let PinMatch::Differs { row, placed } = pins else {

@@ -16,8 +16,25 @@ pub enum PanelMsg {
     SetUnit(Unit),
     RunErc,
     /// A Messages row's command link was pressed: the command and the
-    /// document it acts on (`messages_row::row_action`).
+    /// document it acts on (`messages_row::row_actions`).
     MessageLinkPressed(crate::diagnostics::MessageLink),
+    /// A missing-font notice's action on `document` for `family` (#3401).
+    MissingFontActed {
+        document: std::path::PathBuf,
+        family: String,
+        action: super::MissingFontAction,
+    },
+    /// The Font list's Add font file... and Manage project fonts... (#3401).
+    ProjectFontAddRequested,
+    ProjectFontsManageRequested,
+    /// The Font list's Add <family> to project for the installed family it
+    /// shows: that family's own files are copied in (#3401).
+    ProjectFontAddInstalledRequested {
+        family: String,
+    },
+    /// The Font list's Add installed font...: the picker of this machine's
+    /// font families (#3401 Q13).
+    InstalledFontPickerRequested,
     /// A Properties action button was pressed: the catalog command it runs
     /// (a sheet symbol's Open Sheet, Create Sheet…).
     CommandButtonPressed(&'static str),
@@ -477,15 +494,13 @@ pub enum PanelMsg {
         id: signex_sketch::id::SketchEntityId,
         value: signex_sketch::attr::PocketSide,
     },
-    /// A Pattern sub-form field edit on array `array_id`; the bake
-    /// re-expands.
+    /// A Pattern sub-form field edit on array `array_id`; the bake re-expands.
     FpEditorEditArrayParam {
         array_id: signex_sketch::array::ArrayId,
         field: ArrayParamField,
         value: String,
     },
-    /// An array's numbering scheme, keeping its inner fields where they
-    /// carry over.
+    /// An array's numbering scheme, keeping its inner fields where they carry over.
     FpEditorSetArrayNumberingScheme {
         array_id: signex_sketch::array::ArrayId,
         scheme: NumberingSchemeKindUi,
@@ -705,18 +720,16 @@ pub enum PanelMsg {
     PcbComponent(super::PcbComponentMsg),
     /// The selected tracks', vias' or pads' panel (#2355).
     PcbPrimitive(super::PcbPrimitiveMsg),
+    /// The Interactive Routing page (#3497).
+    RoutePage(super::route_page::RoutePageMsg),
     /// Room Properties (#2457).
     Room(crate::app::rooms::RoomMsg),
     /// The Layer Stack manager (#2401).
     LayerStack(super::LayerStackMsg),
     /// The Length Matching tab and its dock panel (#2797).
     LengthMatching(super::LengthMatchingMsg),
-    /// F15 — Properties panel: open the primitive picker (symbol /
-    /// footprint) for the row described by the active
-    /// `PanelContext.library_row_detail`. Routes to
-    /// `LibraryMessage::OpenPrimitivePicker` with a
-    /// `PrimitivePickerTarget::BrowserRow` so the pick applies +
-    /// persists through the existing adapter path.
+    /// F15: the primitive picker for `PanelContext.library_row_detail`'s
+    /// row, through `LibraryMessage::OpenPrimitivePicker` (`BrowserRow`).
     LibraryRowPickSymbol,
     LibraryRowPickFootprint,
     /// Toggle a collapsible section (by section key).
@@ -799,6 +812,8 @@ pub enum PanelMsg {
     EditBlanket(uuid::Uuid, super::BlanketEdit),
     /// A Net Parameters edit or a hover in a directive's Properties (#1489).
     Directive(super::DirectivePanelMsg),
+    /// A tab, the Add menu or Go to in a power port's Net Parameters (#3482).
+    PortNetParams(super::PortNetParamsMsg),
     /// Edit the rules a No-ERC directive silences (#1699).
     EditNoErcRules(uuid::Uuid, super::NoErcRuleEdit),
     /// Set (`Some`) or clear (`None`, inherit the sheet default) the font

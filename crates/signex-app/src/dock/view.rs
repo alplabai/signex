@@ -1,6 +1,6 @@
 //! Dock rendering: region tab strips, collapsed rails, and floating panels.
 
-use iced::widget::{Column, Space, Widget, canvas, column, container, mouse_area, row, svg};
+use iced::widget::{Column, Widget, canvas, container, mouse_area, row};
 use iced::{Color, Element, Length, Rectangle, Renderer, Theme};
 use signex_i18n::{ids, t};
 use signex_widgets::{button, raw, text};
@@ -10,6 +10,7 @@ use super::measure;
 use super::tab_fit;
 use super::types::*;
 use crate::icons;
+use crate::kit::{Panel, PanelBody, PanelTabs, TabsEdge};
 use crate::panels::components_panel::details::symbol_canvas::SheetGrid;
 use crate::panels::{self, PanelKind};
 use crate::styles::{self, Spacing, TypeScale};
@@ -18,38 +19,32 @@ use crate::styles::{self, Spacing, TypeScale};
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
 
-/// Wrap a themed SVG handle into a 14×14 `Svg` widget. Kept as a free
-/// function so every call site reads `svg_icon(icons::icon_close(tid))`
-/// without extra boilerplate.
-fn svg_icon(handle: svg::Handle) -> iced::widget::Svg<'static> {
-    svg(handle).width(14).height(14)
-}
-
-/// Graphite 24x24 icon button around an already-built icon.
-fn icon_button_of(
-    icon: iced::widget::Svg<'static>,
-    tokens: &signex_types::theme::ThemeTokens,
-) -> iced::widget::Button<
-    'static,
-    DockMessage,
-    iced::widget::Container<'static, iced::widget::Svg<'static>>,
-> {
-    button(container(icon).center(Length::Fill))
-        .width(graphite::ICON_BUTTON)
-        .height(graphite::ICON_BUTTON)
-        .padding(0)
-        .style(graphite::icon_button(tokens))
-}
-
-fn icon_button(
-    handle: svg::Handle,
-    tokens: &signex_types::theme::ThemeTokens,
-) -> iced::widget::Button<
-    'static,
-    DockMessage,
-    iced::widget::Container<'static, iced::widget::Svg<'static>>,
-> {
-    icon_button_of(svg_icon(handle), tokens)
+/// The body `kit::panel` draws for `kind`: the Library and Components panels,
+/// an extension's panel and the rest, each with the scroller it needs. The
+/// docked region, the floating card and the detached window share it.
+pub(crate) fn panel_body<'a>(
+    kind: PanelKind,
+    ctx: &'a panels::PanelContext,
+    library: &'a crate::library::LibraryState,
+    extensions: &'a crate::extension::ExtensionHost,
+    grid: SheetGrid,
+) -> PanelBody<'a, DockMessage> {
+    match kind {
+        // The Library panel, and its alias rows should one ever be docked,
+        // are drawn by the library subsystem.
+        PanelKind::Library | PanelKind::SchLibrary | PanelKind::FootprintLibrary => {
+            PanelBody::Own(crate::library::panel::view(library, ctx))
+        }
+        // Three mount sources (Project / Installed / Global) read through
+        // `library_state` directly, not through the legacy `PanelContext`.
+        PanelKind::Components => PanelBody::Own(
+            panels::components_panel::view(library, ctx, &ctx.tokens, grid)
+                .map(DockMessage::Library)
+                .boxed(),
+        ),
+        PanelKind::Extension(panel) => PanelBody::Own(extension_panel(extensions, panel, ctx)),
+        _ => panels::panel_body(kind, ctx).map(DockMessage::Panel),
+    }
 }
 
 /// The icon actions the active panel puts in its title bar, each with its
@@ -78,15 +73,12 @@ pub(crate) fn title_actions<'a>(
     actions
         .into_iter()
         .map(|(icon, tip, on_press)| {
-            let tip = container(text(tip).size(TS.caption))
-                .padding([SP.xs, SP.s])
-                .style(styles::context_menu(&ctx.tokens));
-            signex_widgets::tooltip(
-                icon_button(icon, &ctx.tokens).on_press_maybe(on_press),
+            crate::kit::tooltip(
+                crate::kit::icon_button(&ctx.tokens, icon, on_press),
                 tip,
+                &ctx.tokens,
                 iced::widget::tooltip::Position::Bottom,
             )
-            .boxed()
         })
         .collect()
 }
@@ -169,7 +161,8 @@ impl DockArea {
                 // document tab bar uses. Panel tabs and document tabs stay
                 // visually in lockstep — the accent line is drawn by
                 // `TabPill` itself from `accent` + `is_active` below.
-                let accent = styles::ti(ctx.tokens.accent);
+                // Ink marker, not the copper accent.
+                let accent = graphite::tab_marker(&ctx.tokens);
                 let fill = if is_dragging_this {
                     styles::tokens::resolve(&ctx.tokens).selected
                 } else {
@@ -261,19 +254,23 @@ impl DockArea {
         })
         .boxed();
 
-        // Collapse button (SVG icon)
+        // Collapse and close, after the panel's own actions in the title bar.
         let tid = ctx.theme_id;
         let collapse_icon = match position {
-            PanelPosition::Left => svg_icon(icons::icon_collapse_left(tid)),
-            PanelPosition::Right => svg_icon(icons::icon_collapse_right(tid)),
-            PanelPosition::Bottom => svg_icon(icons::icon_collapse_down(tid)),
+            PanelPosition::Left => icons::icon_collapse_left(tid),
+            PanelPosition::Right => icons::icon_collapse_right(tid),
+            PanelPosition::Bottom => icons::icon_collapse_down(tid),
         };
-        let close_btn = icon_button(icons::icon_close(tid), &ctx.tokens)
-            .on_press(DockMessage::ClosePanel(position, region.active))
-            .boxed();
-        let collapse_btn = icon_button_of(collapse_icon, &ctx.tokens)
-            .on_press(DockMessage::ToggleCollapse(position))
-            .boxed();
+        let close_btn = crate::kit::icon_button(
+            &ctx.tokens,
+            icons::icon_close(tid),
+            Some(DockMessage::ClosePanel(position, region.active)),
+        );
+        let collapse_btn = crate::kit::icon_button(
+            &ctx.tokens,
+            collapse_icon,
+            Some(DockMessage::ToggleCollapse(position)),
+        );
 
         // Title of the currently active panel — drawn in the top bar
         // so the user can see the panel name without scanning the tab
@@ -282,104 +279,32 @@ impl DockArea {
             Some(p) => t!(ctx.i18n, p.message()).into(),
             None => signex_i18n::UserText::new(String::new()).into(),
         };
-        let title_text = text(active_title)
-            .size(graphite::TITLE_SIZE)
-            .font(graphite::title_font())
-            .color(styles::ti(ctx.tokens.text));
-        let mut title_bar = row![
-            container(title_text).padding([0, 10]),
-            Space::new().width(Length::Fill),
-        ];
+        let mut actions: Vec<Element<'a, DockMessage>> = Vec::new();
         if let Some(panel) = region.panels.get(region.active) {
-            if let Some(open) = open_library_button(*panel, ctx) {
-                title_bar = title_bar.push(open);
-            }
-            for action in title_actions(*panel, ctx, true) {
-                title_bar = title_bar.push(action);
-            }
+            actions.extend(open_library_button(*panel, ctx));
+            actions.extend(title_actions(*panel, ctx, true));
         }
-        let title_bar = title_bar
-            .push(collapse_btn)
-            .push(close_btn)
-            .spacing(0)
-            .align_y(iced::Alignment::Center)
-            .width(Length::Fill);
+        actions.push(collapse_btn);
+        actions.push(close_btn);
 
-        // The tab strip (built above) holds just the tab buttons. Collapse /
-        // close moved up to the title bar so they're always visible
-        // alongside the active panel name.
+        let body = match region.panels.get(region.active) {
+            Some(panel) => panel_body(*panel, ctx, library, extensions, grid),
+            // raw: an empty spacer, no text.
+            None => PanelBody::Own(text(raw("")).boxed()),
+        };
 
-        // Panel content
-        let content: Element<'_, DockMessage> =
-            if let Some(panel) = region.panels.get(region.active) {
-                match *panel {
-                    // The Library panel, and its alias rows should one ever
-                    // be docked, are drawn by the library subsystem.
-                    PanelKind::Library | PanelKind::SchLibrary | PanelKind::FootprintLibrary => {
-                        crate::library::panel::view(library, ctx)
-                    }
-                    PanelKind::Components => {
-                        // v0.9 Stage 9 Components Panel — three mount
-                        // sources (Project / Installed / Global) read
-                        // through `library_state` directly, not
-                        // through the legacy `PanelContext`. Project
-                        // library paths are derived from
-                        // `ctx.projects[].libraries[].root` so the
-                        // dock signature stays narrow.
-                        panels::components_panel::view(library, ctx, &ctx.tokens, grid)
-                            .map(DockMessage::Library)
-                            .boxed()
-                    }
-                    PanelKind::Extension(panel) => extension_panel(extensions, panel, ctx),
-                    _ => panels::view_panel(*panel, ctx)
-                        .map(DockMessage::Panel)
-                        .boxed(),
-                }
-            } else {
-                // raw: an empty spacer, no text.
-                text(raw("")).boxed()
-            };
-
-        // Title + collapse/close on top, tabs on the bottom. Content grows
-        // between them.
-        // Projects panel footer: the ERC / DRC / last-commit summary.
-        let footer = shows_project_summary(
-            position,
-            region.panels.get(region.active),
-            !ctx.projects.is_empty() || !ctx.erc_diagnostics.is_empty(),
-        )
-        .then(|| panels::graphite::summary_card(ctx))
-        .flatten()
-        .map(|card| {
-            container(card.map(DockMessage::Panel))
-                .padding(SP.s)
-                .width(Length::Fill)
-                .boxed()
-        });
-        let mut body = column![
-            container(title_bar)
-                .width(Length::Fill)
-                .center_y(graphite::TITLE_H)
-                .padding([0.0, SP.s])
-                .style(graphite::title_bar(&ctx.tokens)),
-            container(content)
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .padding(0)
-                .clip(true),
-        ];
+        // Projects panel foot: the one-line last commit caption.
+        let footer = shows_last_commit(position, region.panels.get(region.active))
+            .then(|| panels::graphite::last_commit_line(ctx))
+            .flatten()
+            .map(|line| line.map(DockMessage::Panel).boxed());
+        let mut panel = Panel::new(active_title, body)
+            .actions(actions)
+            .tabs(PanelTabs::Strip(tab_strip), TabsEdge::Bottom);
         if let Some(footer) = footer {
-            body = body.push(footer);
+            panel = panel.footer(footer);
         }
-        body.push(
-            container(tab_strip)
-                .width(Length::Fill)
-                .height(graphite::TAB_STRIP_H)
-                .clip(true)
-                .style(graphite::tab_strip(&ctx.tokens))
-                .boxed(),
-        )
-        .boxed()
+        crate::kit::panel(&ctx.tokens, panel)
     }
 
     fn view_rail<'a>(
@@ -398,15 +323,14 @@ impl DockArea {
             // Expand button with SVG arrow
             let tid = ctx.theme_id;
             let expand_icon = match position {
-                PanelPosition::Left => svg_icon(icons::icon_expand_left(tid)),
-                PanelPosition::Right => svg_icon(icons::icon_expand_right(tid)),
-                _ => svg_icon(icons::icon_expand_left(tid)),
+                PanelPosition::Right => icons::icon_expand_right(tid),
+                _ => icons::icon_expand_left(tid),
             };
-            rail = rail.push(
-                icon_button_of(expand_icon, &ctx.tokens)
-                    .on_press(DockMessage::ToggleCollapse(position))
-                    .boxed(),
-            );
+            rail = rail.push(crate::kit::icon_button(
+                &ctx.tokens,
+                expand_icon,
+                Some(DockMessage::ToggleCollapse(position)),
+            ));
 
             for (i, panel) in region.panels.iter().enumerate() {
                 let label = rail_label(*panel, &ctx.i18n);
@@ -496,64 +420,30 @@ impl DockArea {
         let kind = fp.kind;
         let label = t!(ctx.i18n, kind.message());
 
-        let content: Element<'a, DockMessage> = match kind {
-            PanelKind::Library | PanelKind::SchLibrary | PanelKind::FootprintLibrary => {
-                crate::library::panel::view(library, ctx)
-            }
-            PanelKind::Components => {
-                panels::components_panel::view(library, ctx, &ctx.tokens, grid)
-                    .map(DockMessage::Library)
-                    .boxed()
-            }
-            PanelKind::Extension(panel) => extension_panel(extensions, panel, ctx),
-            _ => panels::view_panel(kind, ctx)
-                .map(DockMessage::Panel)
-                .boxed(),
-        };
-
-        // One radius-10 card: title bar, body, themed shadow.
-        let mut bar_row = row![
-            container(
-                text(label)
-                    .size(graphite::TITLE_SIZE)
-                    .font(graphite::title_font())
-                    .color(styles::ti(ctx.tokens.text)),
-            )
-            .padding([0, 10])
-            .width(Length::Fill),
-        ];
-        if let Some(open) = open_library_button(kind, ctx) {
-            bar_row = bar_row.push(open);
-        }
-        for action in title_actions(kind, ctx, true) {
-            bar_row = bar_row.push(action);
-        }
-        let bar = container(
-            bar_row
-                .push(
-                    icon_button(icons::icon_close(ctx.theme_id), &ctx.tokens)
-                        .on_press(DockMessage::DockFloating(idx))
-                        .boxed(),
-                )
-                .align_y(iced::Alignment::Center),
+        // One radius-10 card around the same `kit::panel` the dock draws;
+        // the title bar is the drag handle.
+        let mut actions: Vec<Element<'a, DockMessage>> = Vec::new();
+        actions.extend(open_library_button(kind, ctx));
+        actions.extend(title_actions(kind, ctx, true));
+        actions.push(crate::kit::icon_button(
+            &ctx.tokens,
+            icons::icon_close(ctx.theme_id),
+            Some(DockMessage::DockFloating(idx)),
+        ));
+        let panel = Panel::new(
+            label.into(),
+            panel_body(kind, ctx, library, extensions, grid),
         )
-        .width(Length::Fill)
-        .center_y(graphite::TITLE_H)
-        .padding([0.0, SP.s])
-        .style(graphite::title_bar(&ctx.tokens));
-        let bar = mouse_area(bar)
-            .on_press(DockMessage::StartDragFloating(idx))
-            .on_release(DockMessage::FloatingDragEnd(idx));
-        let card = container(column![
-            bar,
-            container(iced::widget::scrollable(content).width(Length::Fill))
-                .width(Length::Fill)
-                .height(Length::Fill),
-        ])
-        .width(fp.width)
-        .height(fp.height + graphite::TITLE_H)
-        .clip(true)
-        .style(graphite::floating_card(&ctx.tokens));
+        .actions(actions)
+        .on_title_drag(
+            DockMessage::StartDragFloating(idx),
+            Some(DockMessage::FloatingDragEnd(idx)),
+        );
+        let card = container(crate::kit::panel(&ctx.tokens, panel))
+            .width(fp.width)
+            .height(fp.height + graphite::TITLE_H)
+            .clip(true)
+            .style(graphite::floating_card(&ctx.tokens));
         Some(card.boxed())
     }
 }
@@ -570,15 +460,15 @@ fn open_library_button<'a>(
     ) {
         return None;
     }
-    let open = icon_button_of(
-        crate::library::panel::open_library_glyph(&ctx.tokens),
+    let open = crate::kit::icon_button_of(
         &ctx.tokens,
-    )
-    .on_press(DockMessage::Library(
-        crate::library::messages::LibraryMessage::OpenLibraryDialog,
-    ));
-    Some(panels::graphite::hint_tooltip(
-        open.boxed(),
+        crate::library::panel::open_library_glyph(&ctx.tokens),
+        Some(DockMessage::Library(
+            crate::library::messages::LibraryMessage::OpenLibraryDialog,
+        )),
+    );
+    Some(crate::kit::tooltip(
+        open,
         t!(ctx.i18n, ids::LIBRARY_PANEL_OPEN_LIBRARY_ACTION),
         &ctx.tokens,
         iced::widget::tooltip::Position::Bottom,
@@ -587,7 +477,7 @@ fn open_library_button<'a>(
 
 /// The body of an extension panel (#2495), drawn by its extension's view
 /// hook in the window's theme and language.
-pub(crate) fn extension_panel<'a>(
+fn extension_panel<'a>(
     extensions: &'a crate::extension::ExtensionHost,
     panel: crate::extension::points::ExtensionPanelKind,
     ctx: &'a panels::PanelContext,
@@ -618,15 +508,10 @@ fn tab_natural_width(panel: PanelKind, ctx: &panels::PanelContext, font: iced::F
     width + SP.xs
 }
 
-/// Whether a dock region draws the project ERC / DRC summary card: only
-/// under the left dock's Projects tab, and only with a project open or ERC
-/// findings to count (the card has nothing to summarise otherwise, #2262).
-fn shows_project_summary(
-    position: PanelPosition,
-    active: Option<&PanelKind>,
-    has_content: bool,
-) -> bool {
-    position == PanelPosition::Left && active == Some(&PanelKind::Projects) && has_content
+/// Whether a dock region draws the last commit caption: only under the left
+/// dock's Projects tab.
+fn shows_last_commit(position: PanelPosition, active: Option<&PanelKind>) -> bool {
+    position == PanelPosition::Left && active == Some(&PanelKind::Projects)
 }
 
 /// Font size for collapsed rail labels — every other dimension derives from this.
@@ -692,16 +577,14 @@ mod tests {
     }
 
     #[test]
-    fn the_project_summary_shows_under_projects_with_a_project_open_only() {
+    fn the_last_commit_caption_shows_under_the_left_projects_tab_only() {
         let projects = Some(&PanelKind::Projects);
-        assert!(shows_project_summary(PanelPosition::Left, projects, true));
-        assert!(!shows_project_summary(PanelPosition::Left, projects, false));
-        assert!(!shows_project_summary(PanelPosition::Right, projects, true));
-        assert!(!shows_project_summary(
+        assert!(shows_last_commit(PanelPosition::Left, projects));
+        assert!(!shows_last_commit(PanelPosition::Right, projects));
+        assert!(!shows_last_commit(
             PanelPosition::Left,
-            Some(&PanelKind::Navigator),
-            true
+            Some(&PanelKind::Navigator)
         ));
-        assert!(!shows_project_summary(PanelPosition::Left, None, true));
+        assert!(!shows_last_commit(PanelPosition::Left, None));
     }
 }

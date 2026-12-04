@@ -1,0 +1,21 @@
+# Not a census hit: the `#[path = ".."]` of an outline module, which names
+# its file relative to the declaring file's folder. scripts/check_io_census.sh
+# uses it to find the files of test modules.
+id: census-mod-path
+language: rust
+severity: hint
+message: path of an outline module
+rule:
+  kind: attribute_item
+  regex: '^#\[path\s*=\s*"[^"]+"\]$'
+  precedes:
+    stopBy:
+      not:
+        any:
+          - kind: attribute_item
+          - kind: line_comment
+          - kind: block_comment
+    kind: mod_item
+    not:
+      has:
+        kind: declaration_list

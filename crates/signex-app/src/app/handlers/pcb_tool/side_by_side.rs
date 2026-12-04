@@ -12,10 +12,11 @@ use pcb_geom::{CopperItem, ItemRef, PointNm, Shape, layer_bit, nm_to_mm};
 use signex_drc::DrcRules;
 use signex_engine::pcb::draw::TrackStyle;
 use signex_engine::pcb::route::{
-    BusMember, BusStyle, RouteDraft, RouteRefusal, bus_draft, bus_start, bus_tracks, copper_under,
-    diff_pair_of, draft_fits, nearest_net_point, pair_width_gap, route_bus_leg,
+    BusMember, BusStyle, RouteDraft, RouteRefusal, bus_draft, bus_leg_candidates, bus_start,
+    bus_tracks, copper_under, diff_pair_of, draft_fits, nearest_net_point, pair_width_gap,
 };
 use signex_i18n::{ids, t};
+use signex_types::corner::CornerRule;
 use signex_types::net_class::{NetClass, first_matching_class};
 use signex_types::pcb::{PcbBoard, Point, Via};
 use signex_types::pcb_layer::CopperLayer;
@@ -72,7 +73,8 @@ impl Signex {
     }
 
     /// The centre line with the leg from `anchor` to `at` added, and every
-    /// member's tracks along it, checked against the board.
+    /// member's tracks along it, checked against the board
+    /// ([`fit_bus_leg`], as the operand form plans).
     fn bus_leg(&self, anchor: Point, at: Point) -> Result<(Vec<Point>, RouteDraft), RouteRefusal> {
         let session = self.own_board_tool().ok_or(RouteRefusal::Blocked)?;
         let router = session.router.as_ref().ok_or(RouteRefusal::Blocked)?;
@@ -81,19 +83,13 @@ impl Signex {
             .document_state
             .pcb_board(&session.path)
             .ok_or(RouteRefusal::BoardChanged)?;
-        let rules = &router.rules;
-        let clearance = |a: &CopperItem, b: &CopperItem| rules.clearance_between(a, b);
-        let corner = self.interaction_state.corner_rule;
-        let route = walk_rules(board, &clearance, rules, corner);
-        let leg = route_bus_leg(board, &bus.members, anchor, at, &bus.style, &route)?;
+        let corner = self.interaction_state.board_corner_rule();
         let mut centre = session.points.clone();
-        centre.extend(leg);
-        let draft = RouteDraft {
-            vias: bus.start_vias.clone(),
-            ..bus_draft(board, &bus.members, &centre, &bus.style, Uuid::now_v7)?
-        };
-        draft_fits(board, &draft, &clearance, rules.widest_clearance())?;
-        Ok((centre, draft))
+        if centre.last() != Some(&anchor) {
+            centre.push(anchor);
+        }
+        let bus = (&bus.members[..], &bus.style, &bus.start_vias[..]);
+        fit_bus_leg(board, &router.rules, bus, &centre, (at, corner))
     }
 
     /// The first click: the nets, their start points, width and pitch, and
@@ -139,6 +135,8 @@ impl Signex {
             nets: &nets,
             layer,
             width_mm: track.width_mm,
+            // The routing page's Width and Gap for this route (#3497).
+            overrides: self.interaction_state.route_page.overrides,
         };
         let style = bus_style(board, &classes, &rules, &ask);
         track.net = nets[0];
@@ -241,6 +239,45 @@ impl Signex {
     }
 }
 
+/// The centre line `centre` with one more leg to `to`, bent by `corner`, and
+/// every member's tracks along it with the start vias: the first of the
+/// engine's candidate legs whose members keep the rules' clearance from the
+/// board and from each other's start vias (#3495, Caner 2026-12-03: pairs
+/// bend at the board's corner). The one planner of a click and of the
+/// operand form, so the two route alike. Why none fits: the first
+/// candidate's refusal.
+pub(super) fn fit_bus_leg(
+    board: &PcbBoard,
+    rules: &DrcRules,
+    (members, style, start_vias): (&[BusMember], &BusStyle, &[Via]),
+    centre: &[Point],
+    (to, corner): (Point, CornerRule),
+) -> Result<(Vec<Point>, RouteDraft), RouteRefusal> {
+    let anchor = *centre.last().ok_or(RouteRefusal::Blocked)?;
+    let clearance = |a: &CopperItem, b: &CopperItem| rules.clearance_between(a, b);
+    let route = walk_rules(board, &clearance, rules, corner);
+    let candidates = bus_leg_candidates(board, members, anchor, to, style, &route)?;
+    let mut first_refusal = None;
+    for leg in candidates {
+        let mut line = centre.to_vec();
+        line.extend(leg);
+        let checked = bus_draft(board, members, &line, style, Uuid::now_v7).and_then(|tracks| {
+            let draft = RouteDraft {
+                vias: start_vias.to_vec(),
+                ..tracks
+            };
+            draft_fits(board, &draft, &clearance, rules.widest_clearance()).map(|()| draft)
+        });
+        match checked {
+            Ok(draft) => return Ok((line, draft)),
+            Err(refusal) => {
+                first_refusal.get_or_insert(refusal);
+            }
+        }
+    }
+    Err(first_refusal.unwrap_or(RouteRefusal::Blocked))
+}
+
 /// Where each of `nets` starts a pair or bus route at `at` on `layer`: its
 /// copper on `layer` nearest `at`, else its copper on another layer with a
 /// via there (maintainer 2026-11-18), the via `via_at` makes with its net
@@ -295,6 +332,9 @@ pub(super) struct BusAsk<'a> {
     pub layer: CopperLayer,
     /// The width the tool's form or the board gives a track.
     pub width_mm: f64,
+    /// The routing page's Width and Gap for this route (#3497): the width
+    /// held within the written rules, the gap never under the clearance.
+    pub overrides: super::RouteOverrides,
 }
 
 /// The width and pitch of the tracks of `ask.nets` on its layer: the first
@@ -312,6 +352,7 @@ pub(super) fn bus_style(
         nets,
         layer,
         width_mm,
+        overrides,
     } = *ask;
     let style = TrackStyle {
         layer,
@@ -346,6 +387,14 @@ pub(super) fn bus_style(
         }
         _ => (width, least_gap),
     };
+    let width = overrides.width_mm.map_or(width, |w| {
+        let asked = TrackStyle {
+            width_mm: w,
+            ..style
+        };
+        rule_width(board, &[], rules, &asked)
+    });
+    let gap = overrides.gap_mm.map_or(gap, |g| g.max(least_gap));
     BusStyle {
         layer,
         width_mm: width,

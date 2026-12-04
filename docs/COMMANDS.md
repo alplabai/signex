@@ -236,7 +236,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `notebook_references` | List the notebook's references and the stale ones | design | — | — |
 | `notebook_timeline` | Show the measurement timeline of a net, part or pin | design | — | — |
 | `notebook_view` | Set the view, the side panel or the next problem of the Design Notebook tab | view | — | — |
-| `open_command_palette` | Open command palette | commands | `Mod+Shift+P` | `Ctrl+K`, `Mod+Shift+P` |
+| `open_command_palette` | Open command palette | commands | `Ctrl+K`, `Mod+Shift+P` | `Ctrl+K`, `Mod+Shift+P` |
 | `open_compiled_design` | Open Compiled Design panel | panels | — | — |
 | `open_datasheet` | Open datasheet | edit | — | `D` |
 | `open_design_checklist` | Open the design checklist of the project | design | — | — |
@@ -583,7 +583,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `cycle_arc_mode` | Switch the Arc tool between by centre, by edge and any angle | pcb | — | — |
 | `cycle_board_3d_lighting` | Next lighting preset in the 3D view | view | `H` | `H` |
 | `cycle_board_snapping` | Cycle board snapping | view | `Shift+E` | `Shift+E` |
-| `cycle_route_mode` | Switch Interactive Routing between walking around and pushing other nets' tracks | pcb | — | — |
+| `cycle_route_mode` | Cycle Interactive Routing's conflict resolution: ignore obstacles, walk around, push, stop at the first obstacle | pcb | `Shift+W` | `Shift+W` |
 | `delete_layer_set` | Delete a saved layer set | view | — | — |
 | `delete_net_class` | Delete a net class | design | — | — |
 | `edit_layer_color` | Open the color picker of one layer in the Layers panel | view | — | — |
@@ -615,6 +615,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `lock_board_items` | Lock the selected tracks, vias, arcs, strings, dimensions, drawings and copper areas | modify | — | — |
 | `measure_board` | Measure on a board | search | — | — |
 | `new_pcb_document` | New PCB in the project | file | — | — |
+| `new_pcb_with_different_setup` | New PCB with different setup… | file | — | — |
 | `next_layer` | Make the next layer of the board active | view | `+`, `Shift++` | `+`, `Shift++` |
 | `next_signal_layer` | Make the next signal layer active | view | `*`, `Shift+*` | `*`, `Shift+*` |
 | `open_drc_panel` | Open the DRC results panel | pcb | — | — |
@@ -722,6 +723,8 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `toggle_layers_panel` | Show or hide the Layers panel | view | — | — |
 | `toggle_origin_marker` | Show or hide the board origin marker | view | — | — |
 | `toggle_ratsnest` | Show or hide the ratsnest | view | `N` | `C` |
+| `toggle_route_clearance` | Show or hide the clearance boundaries while routing | pcb | `Shift+K` | `Shift+K` |
+| `toggle_route_length_gauge` | Show or hide the length gauge while routing | pcb | `Shift+L` | `Shift+L` |
 | `toggle_single_layer_mode` | Draw only the active layer, or every layer again | view | `Shift+S` | `Shift+S` |
 | `tune_diff_pair` | Lengthen the shorter net of a differential pair with meanders to match the longer one | pcb | — | — |
 | `tune_net_length` | Lengthen the selected tracks' nets with meanders to a target length, or to the longest of them | pcb | — | — |
@@ -729,6 +732,10 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `unlock_board_items` | Unlock the selected tracks, vias, arcs, strings, dimensions, drawings and copper areas | modify | — | — |
 | `unwaive_drc_violation` | Take back the waiver of a DRC violation | pcb | — | — |
 | `view_board_3d` | Show the board in 3D, or flat again | view | `3` | `3` |
+| `view_board_3d_angled` | Show the board from above a front corner in the 3D view | view | — | — |
+| `view_board_3d_bottom` | Show the board from below in the 3D view | view | — | — |
+| `view_board_3d_left` | Show the board from the left edge in the 3D view | view | — | — |
+| `view_board_3d_right` | Show the board from the right edge in the 3D view | view | — | — |
 | `view_rotate` | Rotate the board view clockwise | view | — | — |
 | `view_rotate_180` | Rotate the board view 180° | view | — | — |
 | `view_rotate_ccw` | Rotate the board view 90° counter-clockwise | view | — | — |

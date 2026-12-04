@@ -125,8 +125,8 @@ fn key_names_fold_without_turkic_rules() {
     let tr = signex_i18n::I18n::with_message_locale_for_test("tr");
     let matches = editor.filtered_rows_in(&tr, "ins");
     assert!(
-        matches.iter().any(|row| row.trigger == "INS"),
-        "`ins` finds the `INS` trigger under tr"
+        matches.iter().any(|row| row.trigger == "Ins"),
+        "`ins` finds the `Ins` trigger under tr"
     );
     // A key recorded from a Turkish keyboard is not ASCII; it still folds.
     let mut row = editor.rows().remove(0);

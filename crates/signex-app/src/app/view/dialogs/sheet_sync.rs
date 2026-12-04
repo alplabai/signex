@@ -20,9 +20,10 @@ use crate::app::sheet_sync::{
     SheetSyncMsg, SheetSyncPreviewMode, SheetSyncProblem, SheetSyncState,
 };
 use crate::app::{Message, Signex};
+use crate::kit::modal::{ModalSize, ModalSpec};
+use crate::kit::{FooterAction, FooterKind};
 use crate::styles::{
-    DialogButtonKind, DialogIcon, HAIRLINE, PillTone, Radii, Spacing, TypeScale, dialog_button,
-    pill_colors, ti, tokens,
+    DialogIcon, HAIRLINE, PillTone, Radii, Spacing, TypeScale, pill_colors, ti, tokens,
 };
 
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -53,21 +54,12 @@ impl Signex {
         };
         let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = self.ui_state.i18n.as_ref();
-        let cancel = Some(ss(SheetSyncMsg::CancelRequested));
+        let cancel = ss(SheetSyncMsg::CancelRequested);
         let subtitle = t!(
             i18n,
             ids::SHEET_SYNC_SUBTITLE,
             "symbol" => state.symbol_name.as_str(),
             "file" => state.child_filename.as_str()
-        )
-        .into_string();
-        let header = super::header::graphite_header_closing(
-            t!(i18n, ids::SHEET_SYNC_TITLE).into_string(),
-            Some(subtitle),
-            None,
-            cancel.clone(),
-            super::header::DIALOG_HEADER_H,
-            tokens,
         );
         let (width, height) =
             super::widgets::fit_modal_size(self.ui_state.window_size, sizes::SHEET_SYNC);
@@ -79,40 +71,45 @@ impl Signex {
             .direction(crate::styles::thin_vertical())
             .style(crate::styles::scrollbar_style(tokens))
             .width(Length::Fill)
-            .height(Length::Fill);
-        let footer = footer(state, cancel, i18n, tokens);
-        container(column![header, scroller, footer].width(Length::Fixed(width)))
-            .height(Length::Fixed(height))
-            .style(crate::styles::modal_card(tokens))
-            .clip(true)
-            .boxed()
+            .height(Length::Fill)
+            .boxed();
+        // The kit card at the design size: the title bar with the subtitle,
+        // the body in its own scroller (its padding sets the preview width),
+        // and the D5 footer.
+        let mut spec = ModalSpec::new(
+            "sheet-sync",
+            t!(i18n, ids::SHEET_SYNC_TITLE).into(),
+            ModalSize::Medium,
+            cancel.clone(),
+        )
+        .sized(width, Some(height))
+        .subtitle(subtitle.into())
+        .own_scroll();
+        spec.actions = footer_actions(state, Some(cancel), i18n);
+        crate::kit::modal::modal_card(tokens, spec, scroller, None)
     }
 }
 
 /// Cancel, and Apply with its count.
-fn footer<'a>(
+fn footer_actions<'a>(
     state: &SheetSyncState,
     cancel: Option<Message>,
     i18n: &I18n,
-    tokens: &ThemeTokens,
-) -> Element<'a, Message> {
-    crate::styles::dialog_footer_split(
-        Vec::new(),
-        vec![
-            dialog_button(
-                t!(i18n, ids::SHEET_SYNC_CANCEL),
-                DialogButtonKind::Cancel,
-                cancel,
-                tokens,
-            ),
-            dialog_button(
-                apply_words(state, i18n),
-                super::graphite::call_to_action(tokens),
-                state.can_apply().then(|| ss(SheetSyncMsg::ApplyRequested)),
-                tokens,
-            ),
-        ],
-    )
+) -> Vec<FooterAction<'a, Message>> {
+    vec![
+        FooterAction {
+            kind: FooterKind::Cancel,
+            label: t!(i18n, ids::SHEET_SYNC_CANCEL).into(),
+            on_press: cancel,
+            icon: None,
+        },
+        FooterAction {
+            kind: FooterKind::Primary,
+            label: apply_words(state, i18n).into(),
+            on_press: state.can_apply().then(|| ss(SheetSyncMsg::ApplyRequested)),
+            icon: None,
+        },
+    ]
 }
 
 /// How many changes Apply makes in the chosen direction: a removal left out

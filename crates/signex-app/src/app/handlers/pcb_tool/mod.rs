@@ -41,8 +41,10 @@ mod pour_cut;
 mod quick;
 mod route;
 mod route_end;
+mod route_loops;
 mod route_options;
 mod route_order;
+mod route_page;
 mod route_rats;
 mod router;
 mod side_by_side;
@@ -53,6 +55,10 @@ pub use form::{BoardToolDefaults, PlacementPause};
 pub(crate) use free_form::precision_of;
 pub(crate) use route_options::RouteOptionsEdit;
 pub(crate) use route_order::{RouteMade, RouteOrder, ViaOrder, tool_refusal};
+pub use route_page::{
+    RouteField, RouteOverrides, RoutePageState, RouteSection, RouteToggle, RouteToggles,
+    RoutingPrefs,
+};
 pub use router::RouterState;
 
 #[cfg(test)]
@@ -78,6 +84,8 @@ mod graphic_tests;
 #[cfg(test)]
 mod layer_tests;
 #[cfg(test)]
+mod loop_removal_tests;
+#[cfg(test)]
 mod net_focus_tests;
 #[cfg(test)]
 mod outline_preview_tests;
@@ -93,6 +101,8 @@ mod pour_tests;
 mod route_options_tests;
 #[cfg(test)]
 mod route_order_tests;
+#[cfg(test)]
+mod route_page_tests;
 #[cfg(test)]
 mod route_rats_tests;
 #[cfg(test)]
@@ -171,6 +181,8 @@ impl Signex {
         // A route drawn on any board, this one or another window's, lands
         // (or is discarded, said in Messages) before the tool is replaced.
         self.finish_board_route(true);
+        // A route's overrides end with it (#3497).
+        self.interaction_state.route_page.end_route();
         self.interaction_state.pcb_primitive.net_pick = None;
         // A guide armed by the board panel's Place would take the first
         // click ahead of the tool (#2396).
@@ -239,6 +251,7 @@ impl Signex {
     /// a Messages line when it no longer fits the board.
     pub(crate) fn release_board_tool(&mut self) {
         self.finish_board_route(true);
+        self.interaction_state.route_page.end_route();
         self.interaction_state.pcb_tool = None;
         self.sync_route_ratsnest();
     }
@@ -270,6 +283,8 @@ impl Signex {
             session.route = None;
             session.router = None;
         }
+        // The route ended: its overrides go with it (#3497).
+        self.interaction_state.route_page.end_route();
         self.sync_route_ratsnest();
         self.refresh_pcb_highlight();
     }

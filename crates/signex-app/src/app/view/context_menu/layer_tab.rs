@@ -252,12 +252,12 @@ fn layer_numbers_row(i18n: &I18n, on: bool, tokens: &ThemeTokens) -> DropdownEnt
     .spacing(m.row_spacing)
     .align_y(iced::Alignment::Center);
     let line = container(cells)
-        .padding([0.0, m.row_pad_x])
+        .padding(crate::kit::inset::horizontal(m.row_pad_x))
         .height(m.item_height(true))
         .align_y(iced::alignment::Vertical::Center)
         .width(Length::Fill);
     let row_button = signex_widgets::button(line)
-        .padding(0)
+        .padding(iced::Padding::ZERO)
         .width(Length::Fill)
         .style(move |_: &Theme, status| ButtonStyle {
             background: matches!(status, Status::Hovered | Status::Pressed)
@@ -460,10 +460,23 @@ impl Signex {
         if let (Some(submenu), Some(offset)) = (menu.submenu, card.flyout_offset) {
             let rows = layer_kind_entries(i18n, submenu, layers, &view);
             let flyout = super::placement::menu_card(rows, tokens, font);
-            anchored = anchored.flyout(flyout.element, offset);
+            anchored = anchored.flyout(capped_flyout(tokens, flyout.element), offset);
         }
         Self::anchored_layers(menu_msg(LayerTabMenuMsg::Dismissed), anchored)
     }
+}
+
+/// The flyout card in a scroller that takes its own height and no more than
+/// the window's: every layer keeps its row, and a tall stack scrolls inside
+/// the flyout instead of running off the screen.
+fn capped_flyout<'a>(
+    tokens: &ThemeTokens,
+    card: iced::Element<'a, Message>,
+) -> iced::Element<'a, Message> {
+    crate::kit::pane_scroll::pane_scroll_embedded(tokens, card)
+        .width(Length::Shrink)
+        .height(Length::Shrink)
+        .boxed()
 }
 
 /// The menu's rows in the Graphite Dark look: the row data the tests read.

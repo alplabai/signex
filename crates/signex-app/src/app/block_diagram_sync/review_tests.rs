@@ -470,13 +470,16 @@ fn apply_selected_shows_a_toast_whose_undo_takes_the_unlink_back() {
         toast.text.render_en_us(),
         "1 block unlinked from the sheets · layout kept"
     );
-    assert!(app.toast_undo_is_live(&toast.undo));
+    assert!(app.toast_undo_is_live(toast.undo.as_ref()));
 
     // Undo and Redo on the tab: the unlink is the newest step again.
     send(&mut app, &file, TabEvent::UndoPressed);
-    assert!(!app.toast_undo_is_live(&toast.undo), "already undone");
+    assert!(
+        !app.toast_undo_is_live(toast.undo.as_ref()),
+        "already undone"
+    );
     send(&mut app, &file, TabEvent::RedoPressed);
-    assert!(app.toast_undo_is_live(&toast.undo));
+    assert!(app.toast_undo_is_live(toast.undo.as_ref()));
 
     let _ = app.update(Message::Ui(UiMsg::Toast(ToastMsg::UndoPressed(toast.id))));
     assert!(app.ui_state.toasts.shown().is_empty(), "the toast closes");

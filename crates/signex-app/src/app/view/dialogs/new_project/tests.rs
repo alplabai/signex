@@ -46,7 +46,7 @@ fn the_new_pcb_intro_follows_whether_the_project_saved_a_setup() {
 }
 
 #[test]
-fn the_selected_card_has_the_accent_border_and_the_selected_fill() {
+fn the_selected_card_has_the_ink4_border_and_the_selected_fill() {
     use signex_types::theme::SelectedSegmentLook::{Accent, Neutral};
     for (id, look) in [
         (ThemeId::GraphiteLight, Neutral),
@@ -59,7 +59,7 @@ fn the_selected_card_has_the_accent_border_and_the_selected_fill() {
         let on = card_style(&t, true, Status::Active);
         let off = card_style(&t, false, Status::Active);
         assert_eq!(on.border.width, SELECTED_BORDER, "{id:?}");
-        assert_eq!(on.border.color, ti(t.accent), "{id:?}");
+        assert_eq!(on.border.color, r.ink4, "{id:?}");
         // Picked: the `selected` fill at 40 % over the panel (#2537 mockup,
         // #3245 for the token).
         let picked = iced::Color {
@@ -86,7 +86,7 @@ fn the_selected_card_has_the_accent_border_and_the_selected_fill() {
 }
 
 #[test]
-fn a_hovered_unselected_card_takes_the_hover_fill_and_a_selected_one_keeps_the_accent() {
+fn a_hovered_unselected_card_takes_the_hover_fill_and_a_selected_one_keeps_its_edge() {
     for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
         let t = theme_tokens(id);
         let rest = card_style(&t, false, Status::Active);
@@ -102,7 +102,7 @@ fn a_hovered_unselected_card_takes_the_hover_fill_and_a_selected_one_keeps_the_a
         assert_eq!(rest.border.color, hover.border.color, "{id:?}");
         assert_eq!(
             card_style(&t, true, Status::Hovered).border.color,
-            ti(t.accent)
+            tokens::resolve(&t).ink4
         );
     }
 }
@@ -202,6 +202,29 @@ fn the_stack_up_has_a_copper_layer_per_count_and_a_dielectric_between() {
     );
 }
 
+/// #3456, mockup rows 21 and 22: the stack-up names copper by stack place,
+/// as the board does (#2569): L1 (Top), L2, L3, L4 (Bottom).
+#[test]
+fn the_stack_up_names_copper_by_stack_place() {
+    use super::preview::copper_name;
+    let i18n = signex_i18n::I18n::en_us();
+    let names: Vec<String> = stack_rows(4)
+        .into_iter()
+        .filter(|l| {
+            matches!(
+                l,
+                Layer::TopCopper | Layer::InnerCopper(_) | Layer::BottomCopper
+            )
+        })
+        .map(|l| copper_name(l, 4, &i18n).into_string())
+        .collect();
+    assert_eq!(names, ["L1 (Top)", "L2", "L3", "L4 (Bottom)"]);
+    assert_eq!(
+        copper_name(Layer::BottomCopper, 2, &i18n).into_string(),
+        "L2 (Bottom)"
+    );
+}
+
 /// Mockup row 21: the drawn stack-up ends with Bottom Silkscreen, under
 /// Bottom Solder.
 #[test]
@@ -244,6 +267,42 @@ fn the_preview_column_holds_the_drawing_and_its_caption() {
     let hint = crate::layout_probe::find(&texts, "click a value to edit").bounds;
     assert!(hint.x + hint.width <= PREVIEW_W - SP.xl + 0.5, "{hint:?}");
     assert!(hint.height < 1.8 * TS.caption, "{hint:?}");
+}
+
+/// #3473: on a pane short enough to scroll, the scrollbar sits beside the
+/// content, so the hint and the drawing end before it. New Project and New
+/// PCB (Add PCB) share this pane.
+#[test]
+fn a_scrolling_preview_keeps_the_hint_clear_of_its_scrollbar() {
+    use super::{PANE_SCROLL_ROOM, PREVIEW_W, SP, TS};
+    use signex_i18n::ids;
+    const SHORT_H: f32 = 300.0;
+    let (mut app, _t) = crate::app::Signex::new();
+    let _ = app.update(crate::app::Message::Menu(
+        crate::menu_bar::MenuMessage::NewProject,
+    ));
+    let state = app.ui_state.new_project.as_ref().unwrap();
+    let canvas_colors = &app.document_view.panel_ctx.canvas_colors;
+    for (note, sheet) in [
+        (ids::DIALOG_NEW_PROJECT_PREVIEW_NOTE, Some(canvas_colors)),
+        (ids::SETUP_PCB_PREVIEW_NOTE, None),
+    ] {
+        let pane = super::preview::pane(
+            state,
+            note,
+            sheet,
+            app.ui_state.i18n.as_ref(),
+            &app.document_view.panel_ctx.tokens,
+        );
+        let texts = crate::layout_probe::lay_out_texts(pane, iced::Size::new(PREVIEW_W, SHORT_H));
+        // The content runs past the pane, so the scrollbar shows.
+        let last = texts.last().expect("the note").bounds;
+        assert!(last.y + last.height > SHORT_H, "{note:?}: {last:?}");
+        let hint = crate::layout_probe::find(&texts, "click a value to edit").bounds;
+        let clear = PREVIEW_W - SP.xl - PANE_SCROLL_ROOM;
+        assert!(hint.x + hint.width <= clear + 0.5, "{note:?}: {hint:?}");
+        assert!(hint.height < 1.8 * TS.caption, "{note:?}: {hint:?}");
+    }
 }
 
 /// The width a dialog of `dialog_w` leaves its left column, the cards' room.

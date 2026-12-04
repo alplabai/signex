@@ -3,7 +3,7 @@
 //! accent fill, the previewed row an accent edge; a changed footprint shows
 //! the old name struck and the new one in accent, with a dot on the row.
 
-use iced::widget::{Column, Row, Space, column, container, mouse_area, pick_list, scrollable};
+use iced::widget::{Column, Row, column, container, mouse_area, pick_list, scrollable};
 use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
 use signex_i18n::{I18n, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
@@ -15,7 +15,7 @@ use crate::app::Message;
 use crate::app::assign_footprints::{
     AssignFootprintsMsg, AssignFootprintsState, FootprintPart, PartAccess,
 };
-use crate::styles::{PillTone, Radii, ti, tokens};
+use crate::styles::{PillTone, ti, tokens};
 
 /// Width of the tick column.
 const TICK_W: f32 = TS.body * 13.0 / 6.0;
@@ -60,15 +60,8 @@ pub(super) fn table<'a>(
         ))
         .spacing(SP.m)
         .align_y(Alignment::Center);
-    let (sunken, rule_color) = (r.sunken, r.line_soft);
-    let rule = move || -> Element<'a, Message> {
-        container(Space::new().width(Length::Fill).height(Length::Fixed(1.0)))
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(rule_color)),
-                ..container::Style::default()
-            })
-            .boxed()
-    };
+    let sunken = r.sunken;
+    let rule = || -> Element<'a, Message> { crate::kit::divider::horizontal(tokens) };
     let visible = state.visible_rows();
     let mut list: Column<Element<'a, Message>> = Column::new().width(Length::Fill);
     if visible.is_empty() {
@@ -181,19 +174,7 @@ fn part_row<'a>(
         .align_y(Alignment::Center)
         .width(Length::Fixed(DESIGNATOR_W));
     if state.is_changed(index) {
-        let accent = ti(tokens.accent);
-        designator = designator.push(
-            container(Space::new().width(DOT).height(DOT))
-                .style(move |_: &Theme| container::Style {
-                    background: Some(Background::Color(accent)),
-                    border: Border {
-                        radius: Radii::GRAPHITE.pill.into(),
-                        ..Border::default()
-                    },
-                    ..container::Style::default()
-                })
-                .boxed(),
-        );
+        designator = designator.push(crate::kit::dot(tokens, Some(ti(tokens.accent)), DOT));
     }
     designator = designator.push(
         text(UserText::new(part.designator.clone()))
@@ -256,7 +237,7 @@ fn row_cell<'a>(
                     .size(TS.caption)
                     .color(link),
             )
-            .padding(0)
+            .padding(iced::Padding::ZERO)
             .on_press(af(AssignFootprintsMsg::SameRowTicked(index)))
             .style(crate::styles::ghost_button(tokens))
             .boxed(),
@@ -324,7 +305,6 @@ fn footprint_cell<'a>(
             }
             style
         })
-        .font(mono)
         .placeholder_label(UserText::new(part.current.clone()))
         .on_select(move |c: Choice| {
             af(AssignFootprintsMsg::FootprintPicked {

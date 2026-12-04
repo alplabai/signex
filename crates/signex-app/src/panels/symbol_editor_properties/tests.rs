@@ -518,3 +518,69 @@ fn applies_to_sends_its_choice_only_with_a_selection() {
         "{messages:?}"
     );
 }
+
+/// Mockup `.sec`: the symbol editor's section header is the shared one,
+/// with its hairline above it.
+#[test]
+fn a_symbol_section_has_the_shared_hairline() {
+    use crate::panels::section_header_tests::{assert_sections_ruled, caps};
+    let fx = Fixture::new();
+    let form = fx.form();
+    let title = caps(
+        &fx.i18n,
+        &t!(fx.i18n, ids::EDITORS_SYMPROPS_SECTION_GENERAL).into_string(),
+    );
+    assert_sections_ruled(
+        || {
+            form.section(
+                "symprops.general",
+                t!(fx.i18n, ids::EDITORS_SYMPROPS_SECTION_GENERAL),
+                true,
+                None,
+                Vec::new,
+            )
+        },
+        DOCK,
+        &fx.tokens,
+        &[title],
+    );
+}
+
+/// Mockup row 123 (`--sel-ink`): the chosen tab's marker is drawn in the
+/// ink, never the copper accent, in Graphite Light and Dark.
+#[test]
+fn the_active_tab_marker_is_ink_not_accent() {
+    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let mut fx = Fixture::new();
+        fx.tokens = theme_tokens(id);
+        let form = fx.form();
+        let pick = |tab| PanelMsg::SymbolProps(SymbolPropsMsg::TabPicked(tab));
+        let tabs = form.tabs(vec![
+            (
+                t!(fx.i18n, ids::EDITORS_SYMPROPS_TAB_SYMBOL),
+                None,
+                true,
+                pick(SymbolPropsTab::Symbol),
+            ),
+            (
+                t!(fx.i18n, ids::EDITORS_SYMPROPS_TAB_PINS),
+                Some(3),
+                false,
+                pick(SymbolPropsTab::Pins),
+            ),
+        ]);
+        let pixels = crate::layout_probe::draw_pixels(tabs, Size::new(300.0, 60.0));
+        let rgb = |c: iced::Color| {
+            [
+                (c.r * 255.0).round() as u8,
+                (c.g * 255.0).round() as u8,
+                (c.b * 255.0).round() as u8,
+            ]
+        };
+        let has = |c: iced::Color| pixels.chunks_exact(4).any(|p| p[..3] == rgb(c));
+        let look = Look::of(&fx.tokens);
+        let accent = crate::styles::ti(fx.tokens.accent);
+        assert!(has(look.ink), "{id:?}: the marker is drawn in the ink");
+        assert!(!has(accent), "{id:?}: no accent pixel in the tab bar");
+    }
+}

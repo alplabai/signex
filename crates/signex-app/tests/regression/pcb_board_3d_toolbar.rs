@@ -106,6 +106,48 @@ fn left_and_right_look_from_their_sides() {
     assert_eq!(session!(f).active_preset, Some(ViewPreset::Left));
 }
 
+/// D18 (Caner 2026-12-03): the viewpoints off the bar run from the View
+/// menu and the palette as commands, to the same camera the bar's buttons
+/// gave; on a flat board they do not open the 3D view.
+#[test]
+fn the_viewpoints_off_the_bar_run_as_commands() {
+    let mut flat = open_board();
+    flat.menu("view_board_3d_bottom");
+    assert!(!flat.in_3d(), "the command does not open the 3D view");
+
+    let mut f = in_3d();
+    for (id, preset) in [
+        ("view_board_3d_bottom", ViewPreset::Bottom),
+        ("view_board_3d_left", ViewPreset::Left),
+        ("view_board_3d_right", ViewPreset::Right),
+        ("view_board_3d_angled", ViewPreset::Iso),
+    ] {
+        f.view_3d(Board3dMsg::PresetPicked(ViewPreset::Top));
+        f.menu(id);
+        assert_eq!(session!(f).active_preset, Some(preset), "{id}");
+    }
+}
+
+/// D18: Explode is an inline slider that reaches every whole percent the
+/// popover's slider did, and the two tick boxes stay in the popover.
+#[test]
+fn the_inline_explode_slider_reaches_every_old_level() {
+    let mut f = in_3d();
+    for percent in 0..=100u8 {
+        f.view_3d(Board3dMsg::ExplodeAmountChanged(percent));
+        assert!(
+            (session!(f).explode.amount - f32::from(percent) / 100.0).abs() < 1e-6,
+            "{percent} %"
+        );
+    }
+    f.view_3d(Board3dMsg::ExplodeLayersToggled(true));
+    f.view_3d(Board3dMsg::ExplodePartsToggled(true));
+    assert!(session!(f).explode.separate_copper_and_mask);
+    assert!(session!(f).explode.lift_components);
+    f.view_3d(Board3dMsg::ExplodePopoverToggled);
+    assert!(session!(f).explode_open, "the tick boxes' popover opens");
+}
+
 /// The view opens on Iso (mockup row 175); a preset is the active one
 /// until a turn by hand.
 #[test]

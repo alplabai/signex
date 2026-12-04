@@ -209,7 +209,7 @@ fn find_similar_row_is_enabled_and_routes_to_its_action() {
         None,
         &shortcuts(),
     );
-    assert!(!has_row(&empty, "Find Similar Objects..."));
+    assert!(!has_row(&empty, "Find Similar Objects…"));
     for has_selection in [false, true] {
         let rows = canvas_menu_entries(
             signex_i18n::I18n::en_us_ref(),
@@ -223,11 +223,11 @@ fn find_similar_row_is_enabled_and_routes_to_its_action() {
             None,
             &shortcuts(),
         );
-        assert!(!disabled_of(&rows, "Find Similar Objects..."));
+        assert!(!disabled_of(&rows, "Find Similar Objects…"));
         let item = rows
             .iter()
             .find_map(|e| match e {
-                DropdownEntry::Item(it) if it.label == "Find Similar Objects..." => Some(it),
+                DropdownEntry::Item(it) if it.label == "Find Similar Objects…" => Some(it),
                 _ => None,
             })
             .unwrap();
@@ -278,7 +278,7 @@ fn canvas_menu_grows_and_gates_on_selection() {
         assert!(has_row(&without, row), "missing {row}");
     }
     // Selection rows appear only with a selection, and are hidden without.
-    for row in ["Cut", "Copy", "Duplicate", "Rotate", "Properties..."] {
+    for row in ["Cut", "Copy", "Duplicate", "Rotate", "Properties…"] {
         assert!(!has_row(&without, row), "{row} without a selection");
         assert!(has_row(&with, row), "{row} with a selection");
     }
@@ -373,7 +373,7 @@ fn a_hit_and_a_net_highlight_add_their_rows_to_the_empty_spot_menu() {
         None,
         &shortcuts(),
     );
-    assert!(has_row(&rows, "Find Similar Objects..."));
+    assert!(has_row(&rows, "Find Similar Objects…"));
     assert!(has_row(
         &rows,
         &super::items::command_text(i18n, "highlight_net_under_cursor")
@@ -446,7 +446,7 @@ fn the_selection_menu_keeps_the_drawn_order_and_ends_with_planned() {
             item.label
         );
     }
-    for row in ["Paste", "Paste Special", "Preferences..."] {
+    for row in ["Paste", "Paste Special", "Preferences…"] {
         assert!(!has_row(&rows, row), "{row} is on the empty-spot menu");
     }
 }
@@ -492,7 +492,7 @@ fn project_options_row(entries: &[DropdownEntry<Message>]) -> &DropdownItem<Mess
     entries
         .iter()
         .find_map(|e| match e {
-            DropdownEntry::Item(it) if it.label == "Project Options..." => Some(it),
+            DropdownEntry::Item(it) if it.label == "Project Options…" => Some(it),
             _ => None,
         })
         .expect("Project Options row")
@@ -1077,7 +1077,7 @@ fn canvas_row_text_is_byte_identical_to_the_old_literals() {
         "Mirror X",
         "Mirror Y",
         "Delete",
-        "Properties...",
+        "Properties…",
     ] {
         assert!(has_row(&rows, expected), "missing {expected:?}");
     }
@@ -1090,7 +1090,7 @@ fn canvas_row_text_is_byte_identical_to_the_old_literals() {
         None,
         &shortcuts(),
     );
-    for expected in ["Find", "Paste", "Paste Special", "Preferences..."] {
+    for expected in ["Find", "Paste", "Paste Special", "Preferences…"] {
         assert!(has_row(&empty, expected), "missing {expected:?}");
     }
 }
@@ -1136,8 +1136,8 @@ fn shared_command_ids_read_the_same_label_on_every_surface() {
         ("mirror_x", "Mirror X", &rows),
         ("mirror_y", "Mirror Y", &rows),
         ("delete_selection", "Delete", &rows),
-        ("open_preferences", "Preferences...", &empty),
-        ("edit_selected_object_properties", "Properties...", &rows),
+        ("open_preferences", "Preferences…", &empty),
+        ("edit_selected_object_properties", "Properties…", &rows),
     ] {
         assert_eq!(
             crate::menu_bar::cmd_label(signex_i18n::I18n::en_us_ref(), id, "<missing>"),

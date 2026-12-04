@@ -485,7 +485,8 @@ impl Signex {
                     "file" => file.as_str(),
                     "why" => why.as_str()
                 );
-                crate::diagnostics::log_warning(line.into_string());
+                // Whole: the reason follows the full path (#3491).
+                crate::diagnostics::log_worded_warning(line.into_string());
             }
         }
     }

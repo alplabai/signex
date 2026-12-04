@@ -206,6 +206,8 @@ impl Signex {
             ProjectMsg::Rules(msg) => self.dispatch_rules_tab_message(msg),
             ProjectMsg::Notebook(msg) => self.dispatch_notebook_message(msg),
             ProjectMsg::Git(msg) => self.dispatch_project_git_message(msg),
+            ProjectMsg::MissingFont(msg) => self.dispatch_missing_font_message(msg),
+            ProjectMsg::InstalledFontPicker(msg) => self.dispatch_installed_font_picker(msg),
             ProjectMsg::FileSaved(done) => self.handle_project_file_saved(*done),
             ProjectMsg::AddExistingFilePicked { project_id, paths } => {
                 self.handle_add_existing_file_picked(project_id, paths)

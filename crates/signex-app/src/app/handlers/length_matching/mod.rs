@@ -3,8 +3,11 @@
 //! length-matching group edit (`signex_engine::pcb::length_match`) landed
 //! as one board undo step, the same path `set_length_group` and
 //! `remove_length_group` take, so both views and an agent see one result.
+//! What reaches past the board (the Rules manager, the board tab, the
+//! confirm's rule removal) is in `links`.
 
 mod commands;
+mod links;
 #[cfg(test)]
 mod tests;
 
@@ -13,6 +16,7 @@ pub(crate) use commands::{length_matching, remove_length_group, set_length_group
 use std::path::{Path, PathBuf};
 
 use iced::Task;
+use signex_drc_dsl::table::RuleTable;
 use signex_engine::pcb::BoardCommand;
 use signex_engine::pcb::length_match::{self, GroupEdit, LengthGroupRefusal};
 use signex_engine::pcb::route::{diff_pair_of, pair_name};
@@ -29,12 +33,19 @@ use crate::panels::length_matching::{
 };
 use crate::panels::pcb_primitive_properties::parse_number;
 
-/// The rows of `board`'s groups, each member with the pair it is half of.
-fn facts_of(board: &PcbBoard, classes: &[NetClass], path: PathBuf) -> LengthMatchingFacts {
+/// The rows of `board`'s groups, each member with the pair it is half of;
+/// `rules` is the project's rule table, for which group rules it writes.
+fn facts_of(
+    board: &PcbBoard,
+    classes: &[NetClass],
+    rules: Option<&RuleTable>,
+    path: PathBuf,
+) -> LengthMatchingFacts {
     let groups = length_match::report(board)
         .into_iter()
         .map(|report| LengthGroupRow {
             uuid: report.group.uuid,
+            has_rule: rules.is_some_and(|t| t.row(&report.group.rule_name()).is_some()),
             rule: report.group.rule_name(),
             name: report.group.name,
             target_mm: report.group.target_mm,
@@ -66,6 +77,7 @@ fn facts_of(board: &PcbBoard, classes: &[NetClass], path: PathBuf) -> LengthMatc
         read_only: board.unknown.newer_minor_source.is_some(),
         groups,
         nets,
+        routing: Vec::new(),
     }
 }
 
@@ -100,6 +112,8 @@ impl Signex {
         if let Some(board) = &board {
             ui.follow(board);
         }
+        // What the drop and the confirm act on, before `apply` clears it.
+        let (dragged, asked) = (ui.dragging.clone(), ui.deleting);
         ui.apply(&msg);
         let task = match (msg, board) {
             (M::TabOpened, _) => {
@@ -136,13 +150,29 @@ impl Signex {
                 Task::none()
             }
             (M::GroupDeleted(group), Some(board)) => {
-                if let Some(name) = self.length_group_name(group)
-                    && let Err(why) = self.remove_length_group_on(&board, &name)
-                {
-                    self.refuse_length_edit(why);
+                let also_rule = asked.is_some_and(|a| a.group == group && a.also_rule);
+                self.delete_length_group(&board, group, also_rule);
+                Task::none()
+            }
+            (M::MemberDropped(group), Some(board)) => {
+                if let Some(drag) = dragged.filter(|d| d.from != group) {
+                    self.edit_length_group(&board, group, |edit, members| {
+                        let mut members = members.to_vec();
+                        members.push(drag.net);
+                        edit.members = Some(members);
+                    });
                 }
                 Task::none()
             }
+            (M::MemberClicked { net, .. }, Some(board)) => {
+                self.highlight_length_member(&board, &net);
+                Task::none()
+            }
+            (M::MemberShown { net }, Some(board)) => {
+                self.show_length_member(&board, &net);
+                Task::none()
+            }
+            (M::RulesOpened(group), Some(_)) => self.open_length_group_rule(group),
             _ => Task::none(),
         };
         self.document_view.panel_ctx.length_matching = self.length_matching_facts();
@@ -158,17 +188,23 @@ impl Signex {
             return None;
         }
         let board = docs.pcb_board(&tab.path)?;
-        Some(facts_of(
+        // The project's rule table only matters when there are groups.
+        let rules = (!board.options.length_groups.is_empty())
+            .then(|| self.length_rules_table())
+            .flatten();
+        let mut facts = facts_of(
             board,
             self.board_net_classes(&tab.path),
+            rules.as_ref(),
             tab.path.clone(),
-        ))
-    }
-
-    /// The name of the group `uuid` as the views show it.
-    fn length_group_name(&self, uuid: uuid::Uuid) -> Option<String> {
-        let facts = self.document_view.panel_ctx.length_matching.as_ref()?;
-        facts.group(uuid).map(|g| g.name.clone())
+        );
+        facts.routing = self
+            .board_routing_nets(&tab.path)
+            .into_iter()
+            .filter_map(|net| board.nets.iter().find(|n| n.number == net))
+            .map(|n| n.name.clone())
+            .collect();
+        Some(facts)
     }
 
     /// Edit the group `uuid`: `fill` sets the fields of the edit from the

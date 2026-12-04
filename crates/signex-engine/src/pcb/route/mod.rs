@@ -10,8 +10,10 @@
 mod bus;
 mod cover;
 mod ends;
+mod loops;
 mod pair;
 mod pair_tracks;
+mod stop;
 mod tune;
 
 use pcb_geom::route::{
@@ -29,12 +31,14 @@ use super::draw::TrackStyle;
 use super::items::BoardItem;
 
 pub use bus::{
-    BusMember, BusStyle, bus_draft, bus_start, bus_tracks, nearest_net_point, route_bus_leg,
+    BusMember, BusStyle, bus_draft, bus_leg_candidates, bus_start, bus_tracks, nearest_net_point,
+    route_bus_leg,
 };
 pub use ends::{
-    PadAt, PadEnd, copper_under, end_via, join_pads, pad_end, start_on_copper, via_fits,
-    via_pad_end,
+    PadAt, PadEnd, copper_under, end_via, join_pads, lands_on_pad_of, pad_end, reaches_pad_of,
+    start_on_copper, via_fits, via_pad_end,
 };
+pub use loops::{LoopRemoval, LoopWork, loop_removal, loop_removal_counted};
 pub use pair::{PairNets, PairTuned, diff_pair_of, pair_name, pair_width_gap, tune_pair};
 pub use pair_tracks::{coupled_partner, shared_gap_mm, with_partners};
 pub use tune::{Meander, NetsTuned, TuneRefusal, tune_length, tune_net, tune_nets};
@@ -50,35 +54,50 @@ pub const PREVIEW_BUDGET: usize = 1_500;
 /// multiple of the grid.
 const MAX_STEPS: i64 = 160;
 
-/// How a leg treats other nets' copper in its way.
+/// How a leg treats other nets' copper in its way (#2389, #3497).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RouteMode {
+    /// Lay the corner rule's legs through it; the design rule check flags
+    /// what they cross (#3497).
+    IgnoreObstacles,
     /// Go around it at the clearance the rules ask.
     #[default]
     Walkaround,
     /// Push other nets' tracks aside where they can move and stay legal,
     /// and go around what cannot move.
     Shove,
+    /// Lay the corner rule's legs and stop short of the first conflict
+    /// (#3497).
+    StopAtObstacle,
 }
 
 impl RouteMode {
-    /// The other mode.
+    /// The mode after this one, in the order of [`Self::ALL`], wrapping.
     #[must_use]
     pub fn next(self) -> Self {
         match self {
+            Self::IgnoreObstacles => Self::Walkaround,
             Self::Walkaround => Self::Shove,
-            Self::Shove => Self::Walkaround,
+            Self::Shove => Self::StopAtObstacle,
+            Self::StopAtObstacle => Self::IgnoreObstacles,
         }
     }
 
-    /// Every mode, in [`Self::next`] order.
-    pub const ALL: [Self; 2] = [Self::Walkaround, Self::Shove];
+    /// Every mode, in [`Self::next`] order: the order Properties lists them.
+    pub const ALL: [Self; 4] = [
+        Self::IgnoreObstacles,
+        Self::Walkaround,
+        Self::Shove,
+        Self::StopAtObstacle,
+    ];
 
     /// The mode's name for an agent or the CLI (`route_options`, #2719).
     pub const fn token(self) -> &'static str {
         match self {
+            Self::IgnoreObstacles => "ignore_obstacles",
             Self::Walkaround => "walkaround",
             Self::Shove => "push_and_shove",
+            Self::StopAtObstacle => "stop_at_obstacle",
         }
     }
 
@@ -135,6 +154,12 @@ pub struct RoutedLeg {
     /// The board's same-net tracks the leg's tracks were trimmed against
     /// (#2492), as the board held them.
     pub covers: Vec<Segment>,
+    /// Where the leg ended short of the asked point, in
+    /// [`RouteMode::StopAtObstacle`]; `None` when it reached it.
+    pub stopped_at: Option<Point>,
+    /// The leg was laid in [`RouteMode::IgnoreObstacles`]: it may cross
+    /// other nets' copper.
+    pub through_obstacles: bool,
 }
 
 /// The legs of a route not yet on the board.
@@ -151,6 +176,10 @@ pub struct RouteDraft {
     /// Board tracks the route runs along and so leaves out (#2492), as the
     /// board held them: one gone or changed leaves a gap ([`draft_fits`]).
     pub covers: Vec<Segment>,
+    /// A leg was laid through other nets' copper
+    /// ([`RouteMode::IgnoreObstacles`]): [`draft_fits`] does not hold the
+    /// draft to the clearance, the design rule check reports it instead.
+    pub through_obstacles: bool,
 }
 
 impl RouteDraft {
@@ -161,6 +190,7 @@ impl RouteDraft {
     /// Add a leg; a track pushed again keeps only its latest place, and
     /// the place it had before the first push.
     pub fn add(&mut self, leg: RoutedLeg) {
+        self.through_obstacles |= leg.through_obstacles;
         self.vias.extend(leg.via);
         self.tracks.extend(leg.tracks);
         for moved in leg.shoved {
@@ -253,6 +283,7 @@ pub fn route_leg(
     let (a, b) = (nm(from)?, nm(to)?);
     let width =
         mm_to_nm(style.width_mm, "track width").map_err(|_| RouteRefusal::Unrepresentable)?;
+    let through = rules.mode == RouteMode::IgnoreObstacles;
     let new_via = match &via {
         Some(via) => {
             let shape = via_shape(via).map_err(|_| RouteRefusal::Unrepresentable)?;
@@ -262,7 +293,7 @@ pub fn route_leg(
                 layers: via_layers(via),
                 shape,
             };
-            if !world.is_clear(&new) {
+            if !through && !world.is_clear(&new) {
                 return Err(RouteRefusal::ViaBlocked);
             }
             Some(new)
@@ -277,17 +308,25 @@ pub fn route_leg(
         step: lattice_step(rules.grid_mm, a, b),
         budget: rules.budget,
     };
-    let pushing = match rules.mode {
-        RouteMode::Shove => pushed_way(&world, &walk, new_via, a, b),
-        RouteMode::Walkaround => None,
-    };
-    let (path, pushed) = match pushing {
-        Some(found) => found,
-        None => (
+    let (path, pushed) = match rules.mode {
+        RouteMode::IgnoreObstacles => (stop::rule_path(walk.rule, a, b), Vec::new()),
+        RouteMode::StopAtObstacle => (
+            stop::stop_short(&world, &walk, a, b).ok_or(RouteRefusal::Blocked)?,
+            Vec::new(),
+        ),
+        RouteMode::Shove => match pushed_way(&world, &walk, new_via, a, b) {
+            Some(found) => found,
+            None => (
+                walkaround(&world, a, b, &walk).ok_or(RouteRefusal::Blocked)?,
+                Vec::new(),
+            ),
+        },
+        RouteMode::Walkaround => (
             walkaround(&world, a, b, &walk).ok_or(RouteRefusal::Blocked)?,
             Vec::new(),
         ),
     };
+    let stopped_at = path.last().filter(|end| **end != b).map(|end| end.to_mm());
     let layer = pcb_layer_token(PcbLayer::Copper(style.layer));
     // The leg's ends are the clicked points as given, not their nm image.
     let point = |p: PointNm| match p {
@@ -336,6 +375,8 @@ pub fn route_leg(
         shoved,
         shoved_from,
         covers,
+        stopped_at,
+        through_obstacles: through,
     })
 }
 
@@ -363,6 +404,10 @@ pub fn draft_fits(
         .all(|moved| on_board(moved.uuid).is_some());
     if !unchanged || !present {
         return Err(RouteRefusal::BoardChanged);
+    }
+    // Laid through obstacles on purpose: the check reports the crossings.
+    if draft.through_obstacles {
+        return Ok(());
     }
     let track_ends = draft
         .tracks
@@ -450,6 +495,12 @@ mod cover_tests;
 mod ends_tests;
 #[cfg(test)]
 mod fit_tests;
+#[cfg(test)]
+mod loops_scale_tests;
+#[cfg(test)]
+mod loops_tests;
+#[cfg(test)]
+mod mode_tests;
 #[cfg(test)]
 mod pair_tests;
 #[cfg(test)]

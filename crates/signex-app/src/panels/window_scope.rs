@@ -25,6 +25,9 @@ impl PanelMsg {
             Self::PcbBoard(board) => board.acts_on_board(),
             // The list and its highlight belong to the board the window shows.
             Self::PcbPanel(_) => true,
+            // The net parameters and their directives are the shown
+            // document's.
+            Self::PortNetParams(_) => true,
             // The groups are the window's board's; opening the tab or
             // docking the panel is the main window's.
             Self::LengthMatching(msg) => !matches!(
@@ -50,6 +53,13 @@ impl PanelMsg {
             | Self::CommandLog { .. }
             | Self::MessagesView { .. }
             | Self::MessageLinkPressed { .. }
+            // A missing-font action opens its sheet or a picker; the Font
+            // list's project actions open a picker or the Project tab (#3401).
+            | Self::MissingFontActed { .. }
+            | Self::ProjectFontAddRequested { .. }
+            | Self::ProjectFontAddInstalledRequested { .. }
+            | Self::InstalledFontPickerRequested { .. }
+            | Self::ProjectFontsManageRequested { .. }
             | Self::FpLibraryOpenSibling { .. }
             | Self::RunErc { .. }
             | Self::ClearErc { .. }
@@ -272,6 +282,7 @@ impl PanelMsg {
             | Self::BoardNetClass { .. }
             | Self::PcbComponent { .. }
             | Self::PcbPrimitive { .. }
+            | Self::RoutePage { .. }
             | Self::Room { .. }
             | Self::LayerStack { .. }
             | Self::LibraryRowPickSymbol { .. }

@@ -227,7 +227,10 @@ impl Signex {
         if sheet.unknown.newer_minor_source.is_some() {
             let detail = signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_PASTE_READ_ONLY)
                 .arg("path", target.display().to_string());
-            crate::diagnostics::log_warning(format!("Paste failed: {}", detail.render_en_us()));
+            crate::diagnostics::log_worded_warning(format!(
+                "Paste failed: {}",
+                detail.render_en_us()
+            ));
             self.document_view.error_notice = Some(crate::app::state::ErrorNotice::new(
                 signex_i18n::ids::NOTICE_PASTE_FAILED,
                 detail,
@@ -403,21 +406,34 @@ impl Signex {
             // The mapping always shows the Next free numbers.
             input.rewrite = None;
         }
-        let next_free_text = input.map_or_else(String::new, |input| {
-            let combined = crate::smart_paste::plan::copies_payload(&copied.payload, &input);
-            let numbered = self
-                .paste_numbering_with(
-                    &state.target,
-                    crate::paste_prefs::PasteDesignators::NextFree,
+        let mapping_under = |rule: crate::paste_prefs::PasteDesignators| {
+            input.as_ref().map(|input| {
+                let combined = crate::smart_paste::plan::copies_payload(&copied.payload, input);
+                let numbered = self
+                    .paste_numbering_with(&state.target, rule)
+                    .apply(&combined);
+                crate::smart_paste::plan::designator_mapping(
+                    &source,
+                    numbered.fragment(),
+                    input.copies,
                 )
-                .apply(&combined);
-            let mapping = crate::smart_paste::plan::designator_mapping(
-                &source,
-                numbered.fragment(),
-                input.copies,
-            );
-            crate::smart_paste::plan::mapping_text(&mapping, input.copies)
-        });
+            })
+        };
+        let next_free = mapping_under(crate::paste_prefs::PasteDesignators::NextFree);
+        let next_free_text = match (&next_free, input.as_ref()) {
+            (Some(mapping), Some(input)) => {
+                crate::smart_paste::plan::mapping_text(mapping, input.copies)
+            }
+            _ => String::new(),
+        };
+        // The preview labels each ghost with what the chosen rule calls it.
+        let copy_references = match state.designators {
+            crate::smart_paste::DesignatorChoice::NextFree => next_free,
+            choice @ crate::smart_paste::DesignatorChoice::KeepIfFree => {
+                mapping_under(designator_rule(choice))
+            }
+        }
+        .unwrap_or_default();
         let summary = crate::smart_paste::ClipboardSummary {
             parts: source
                 .symbols
@@ -453,6 +469,7 @@ impl Signex {
             state.names_in_use = names_in_use;
             state.unread_sheets = unread_sheets;
             state.next_free_text = next_free_text;
+            state.copy_references = copy_references;
             state.shapes = shapes;
             state.bounds = bounds;
         }

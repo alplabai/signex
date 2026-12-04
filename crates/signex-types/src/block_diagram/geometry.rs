@@ -6,11 +6,14 @@
 
 use uuid::Uuid;
 
-use super::{Block, BlockDiagram, BlockPort, Endpoint, PortSide};
+use super::{Block, BlockDiagram, BlockPort, BlockShape, Endpoint, PortSide};
 use crate::schematic::Point;
 
 /// The margin a group's frame keeps around its blocks, mm.
 pub const GROUP_MARGIN_MM: f64 = 5.0;
+
+/// A rounded block's corner radius as a share of its box's shorter side.
+const CORNER_SHARE: f64 = 0.15;
 
 /// The gap a block placed without a position keeps from the blocks before
 /// it, mm.
@@ -57,6 +60,45 @@ impl DiagramBox {
             y: self.y - margin,
             width: self.width + 2.0 * margin,
             height: self.height + 2.0 * margin,
+        }
+    }
+}
+
+impl BlockShape {
+    /// The corner radius of a rounded block in a `width` x `height` box.
+    pub fn corner_radius(width: f64, height: f64) -> f64 {
+        width.min(height) * CORNER_SHARE
+    }
+
+    /// How far a hexagon's left and right points stand out past the ends
+    /// of its top and bottom edges, in a `width` x `height` box.
+    pub fn hexagon_point_depth(width: f64, height: f64) -> f64 {
+        (height / 2.0).min(width / 4.0)
+    }
+
+    /// Half the width inside the outline of this shape drawn in a `width`
+    /// x `height` box, `dy` above or below the box's middle (#3402): what a
+    /// line of text centred in the block may take on each side. Any unit;
+    /// `dy` past the top or bottom is held there.
+    pub fn half_width_at(self, width: f64, height: f64, dy: f64) -> f64 {
+        let (half_w, half_h) = (width / 2.0, height / 2.0);
+        if half_w <= 0.0 || half_h <= 0.0 {
+            return 0.0;
+        }
+        let dy = dy.abs().min(half_h);
+        match self {
+            BlockShape::Rectangle => half_w,
+            BlockShape::RoundedRectangle => {
+                let r = Self::corner_radius(width, height);
+                let into = dy - (half_h - r);
+                if into <= 0.0 {
+                    half_w
+                } else {
+                    half_w - r + (r * r - into * into).max(0.0).sqrt()
+                }
+            }
+            BlockShape::Ellipse => half_w * (1.0 - (dy / half_h).powi(2)).max(0.0).sqrt(),
+            BlockShape::Hexagon => half_w - Self::hexagon_point_depth(width, height) * dy / half_h,
         }
     }
 }

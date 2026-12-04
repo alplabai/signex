@@ -1,0 +1,8 @@
+{
+  "signal": [
+    {"name": "TX", "wave": "1.0========1..", "data": ["D0", "D1", "D2", "D3", "D4", "D5", "D6", "D7"]},
+    {"name": "frame", "wave": "x.3=.......4x.", "data": ["start", "data, LSB first", "stop"]}
+  ],
+  "head": {"text": "UART 8N1, one byte"},
+  "foot": {"text": "Idle high; one cell is one bit time"}
+}

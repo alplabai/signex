@@ -1,12 +1,14 @@
 //! Panel implementations, built on signex-widgets.
 
-use iced::widget::{Column, Space, container, row, scrollable, svg};
+use iced::widget::{Column, Space, container, row, svg};
 use iced::{Background, Border, Color, Element, Length, Theme, Widget};
 use signex_types::coord::Unit;
 use signex_types::theme::ThemeTokens;
 use signex_widgets::theme_ext;
 use signex_widgets::tree_view::{TreeIcon, TreeMsg, TreeNode, TreeView};
 use signex_widgets::{button, raw, text};
+
+pub use crate::kit::PanelBody;
 
 pub mod annotations;
 mod click_away;
@@ -16,10 +18,13 @@ mod element_properties;
 mod footprint_editor_properties;
 pub mod history;
 pub mod layer_stack;
-mod pcb_layers;
+pub(crate) mod pcb_layers;
 mod placed_edit;
 pub mod pre_placement;
 mod scroll;
+pub(crate) mod section_header;
+#[cfg(test)]
+pub(crate) mod section_header_tests;
 pub(crate) use scroll::{
     PANEL_SECTION_ID, PROPERTIES_SCROLL_ID, panel_scrollable, reveal_properties_section,
 };
@@ -78,7 +83,7 @@ pub use erc_panel::{
 };
 mod erc_waivers;
 mod messages_view;
-pub use messages_row::MessageSource;
+pub use messages_row::{MessageSource, MissingFontAction};
 pub(super) use messages_view::view_messages;
 pub use messages_view::{MessageLevel, MessagesPanelMsg, MessagesView};
 pub(crate) use messages_view::{
@@ -104,7 +109,7 @@ mod footprint_properties_msg;
 pub use footprint_properties_msg::FpPropertiesMsg;
 mod footprint_subform_msg;
 pub use footprint_subform_msg::{FpSubformMsg, expansion_buffer_key, pour_corner_size_buffer_key};
-mod field_dropdown;
+pub(crate) mod field_dropdown;
 mod field_edits;
 pub(crate) mod form_look;
 pub(crate) mod graphite;
@@ -131,6 +136,7 @@ pub mod pcb_nets;
 pub mod pcb_primitive_properties;
 pub mod pcb_room_properties;
 pub mod polygons;
+pub mod route_page;
 pub use polygons::{PolygonFacts, PolygonMsg, PolygonsUi};
 mod project_rooms;
 mod projects;
@@ -153,6 +159,8 @@ mod wire_style_rows;
 mod contrast_tests;
 #[cfg(test)]
 mod planned_tests;
+#[cfg(test)]
+mod scroll_margin_tests;
 
 pub use element_properties::{
     AnnotationField, AnnotationPanelMsg, AnnotationPanelState, DIMENSION_OVERRIDE_INPUT,
@@ -164,7 +172,7 @@ pub(crate) use element_properties::{
 };
 pub use element_properties::{
     BlanketEdit, FootprintCardFacts, FootprintCardKey, FootprintCardStatus, FootprintCardView,
-    FootprintCards, FootprintThumb, NoErcRuleEdit, PartPanelEffect, PartPanelMsg, PartPanelState,
+    FootprintCards, NoErcRuleEdit, PartPanelEffect, PartPanelMsg, PartPanelState,
 };
 pub use element_properties::{
     BlanketNetRow, DirectivePanel, DirectivePanelMsg, DraftField, NetParametersEdit, NetRule,
@@ -185,14 +193,16 @@ pub use numeric_draft::{
     shown_text as numeric_shown_text,
 };
 pub use properties_parameters::{
-    BuiltinParameter, DocumentOptionsMsg, DocumentOptionsUi, PaperEdge, PaperEdgeDraft,
-    SheetVariableMsg, TitleBlockDraft, TitleBlockField, TitleBlockSource, ZoneAxis, ZoneTake,
-    shown_title_block_value, title_block_source, typed_mm,
+    BuiltinParameter, DocumentOptionsMsg, DocumentOptionsUi, NetParametersRow, NetParamsTab,
+    OrphanNetParameters, PaperEdge, PaperEdgeDraft, ParameterRowView, PortNetParams,
+    PortNetParamsMsg, SheetVariableMsg, TitleBlockDraft, TitleBlockField, TitleBlockSource,
+    ZoneAxis, ZoneTake, net_of_object, orphan_parameters, shown_title_block_value,
+    title_block_source, typed_mm,
 };
 pub(super) use properties_parameters::{
-    empty_section_row, font_style_row, form_check_row, form_check_row_shortcut, form_choice_row,
-    form_edit_row, form_edit_row_placeholder, form_edit_row_refusable, form_input_row, form_label,
-    form_pick_row, justification_grid, label_anchor, net_params_add_bar, net_params_tabs, thin_sep,
+    form_check_row, form_check_row_shortcut, form_choice_row, form_edit_row,
+    form_edit_row_placeholder, form_edit_row_refusable, form_input_row, form_label, form_pick_row,
+    justification_grid, label_anchor, net_params_section, net_params_section_for_net, thin_sep,
 };
 use properties_parameters::{view_properties_general, view_properties_parameters};
 use symbol_editor_properties::view_symbol_editor_properties;
@@ -227,8 +237,8 @@ pub use layer_stack::{LayerStackFacts, LayerStackMsg, StackField};
 pub use library_row::{ComponentSheet, LibraryRowDetail};
 pub(super) use library_row::{view_component_sheet, view_library_row_properties};
 mod doc_grid;
-pub(crate) use doc_grid::typed_pitch_mm;
 pub use doc_grid::{DocGridField, DocGridMsg};
+pub(crate) use doc_grid::{pitch_text, pitch_unit, typed_pitch_mm};
 mod typed_pick;
 pub use messages::{FootprintFeatureEdit, PanelMsg, SheetFrameEdit};
 pub use multi_selection::{
@@ -279,8 +289,8 @@ pub(crate) use projects::{MISSING_MARK, UNREADABLE_MARK};
 pub use projects_graphite::{AssetRow, ProjectsMsg, ProjectsView};
 pub use properties::DrawingFieldId;
 pub(super) use properties::{
-    PROPERTY_CONTROL_PORTION, PROPERTY_LABEL_COLUMN, PROPERTY_LABEL_WIDTH, PROPERTY_ROW_GAP,
-    PROPERTY_ROW_PAD_X, view_properties,
+    PROPERTY_CONTROL_PORTION, PROPERTY_LABEL_COLUMN, PROPERTY_LABEL_WIDTH, PROPERTY_PAGE_INSET,
+    PROPERTY_ROW_GAP, PROPERTY_ROW_PAD_X, view_properties,
 };
 pub use symbol_context::{
     GraphicFieldId, GraphicKindSummary, GraphicSummary, SymbolDeleteRebind, SymbolDeleteWarning,
@@ -625,10 +635,27 @@ pub fn title_actions(kind: PanelKind, ctx: &PanelContext) -> Vec<TitleAction> {
 /// Track which sections are collapsed (by section name).
 pub type CollapsedSections = std::collections::HashSet<String>;
 
-/// Render a panel's content.
+/// Render a panel's content in its own pane scroller.
 pub fn view_panel<'a>(kind: PanelKind, ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
+    match panel_body(kind, ctx) {
+        PanelBody::Scrolled { content, scroll_id } => {
+            let scroller = panel_scrollable(content);
+            match scroll_id {
+                Some(id) => scroller.id(id).boxed(),
+                None => scroller.boxed(),
+            }
+        }
+        PanelBody::Own(body) => body,
+    }
+}
+
+/// What a panel puts between the bars of `kit::panel`: content the kit
+/// scrolls, or a body with its own header that scrolls its own rows. The
+/// dock, the floating card and the detached window all draw it through
+/// `kit::panel`.
+pub fn panel_body<'a>(kind: PanelKind, ctx: &'a PanelContext) -> PanelBody<'a, PanelMsg> {
     use signex_i18n::ids;
-    let content = match kind {
+    let content: Element<'a, PanelMsg> = match kind {
         // The Components panel is drawn by `components_panel::view` (the dock and the
         // detached window both route it there); nothing to show here.
         PanelKind::Components => iced::widget::Space::new().boxed(),
@@ -641,7 +668,7 @@ pub fn view_panel<'a>(kind: PanelKind, ctx: &'a PanelContext) -> Element<'a, Pan
         PanelKind::Erc => view_erc(ctx),
         PanelKind::Messages => view_messages(ctx),
         // The log keeps its header and footer in place and scrolls its rows.
-        PanelKind::CommandLog => return command_log::view(ctx),
+        PanelKind::CommandLog => return PanelBody::Own(command_log::view(ctx)),
         PanelKind::Drc => drc_results::view(ctx),
         // Opens as a document tab (`show_panel`); never docked.
         PanelKind::LayerStack => iced::widget::Space::new().boxed(),
@@ -659,7 +686,7 @@ pub fn view_panel<'a>(kind: PanelKind, ctx: &'a PanelContext) -> Element<'a, Pan
         PanelKind::Variants => variants::view(ctx),
         // Opens as the Export Job document tab (mockup row 114); never docked.
         PanelKind::OutputJobs => iced::widget::Space::new().boxed(),
-        PanelKind::ObjectList => return object_list::view(ctx),
+        PanelKind::ObjectList => return PanelBody::Own(object_list::view(ctx)),
         PanelKind::BomStudio => view_stub(
             ids::PANELS_KIND_BOM_STUDIO,
             ids::PANELS_STUB_BOM_STUDIO,
@@ -669,7 +696,7 @@ pub fn view_panel<'a>(kind: PanelKind, ctx: &'a PanelContext) -> Element<'a, Pan
             view_stub(ids::PANELS_KIND_FAVORITES, ids::PANELS_STUB_FAVORITES, ctx)
         }
         // The search stays put and the list scrolls (#3141, mockup row 212).
-        PanelKind::Snippets => return snippets::view(ctx),
+        PanelKind::Snippets => return PanelBody::Own(snippets::view(ctx)),
         PanelKind::Todo => view_stub(ids::PANELS_KIND_TODO, ids::PANELS_STUB_TODO, ctx),
         // The dock draws the Library panel and its aliases with
         // `library::panel::view`; this arm is only reached by a surface
@@ -678,21 +705,20 @@ pub fn view_panel<'a>(kind: PanelKind, ctx: &'a PanelContext) -> Element<'a, Pan
             view_stub(ids::PANELS_KIND_LIBRARY, ids::PANELS_STUB_LIBRARY, ctx)
         }
         // Its list and detail scroll on their own.
-        PanelKind::PcbNets => return pcb_nets::view(ctx),
+        PanelKind::PcbNets => return PanelBody::Own(pcb_nets::view(ctx)),
         PanelKind::LengthMatching => paired::length_matching_view(ctx),
         PanelKind::History => return history::view_history(ctx),
-        PanelKind::NetInspector => return net_inspector::view(ctx),
-        PanelKind::CompiledDesign => return compiled_design::view(ctx),
-        PanelKind::Unions => return unions::view(ctx),
-        PanelKind::Annotations => return annotations::view(ctx),
+        PanelKind::NetInspector => return PanelBody::Own(net_inspector::view(ctx)),
+        PanelKind::CompiledDesign => return PanelBody::Own(compiled_design::view(ctx)),
+        PanelKind::Unions => return PanelBody::Own(unions::view(ctx)),
+        PanelKind::Annotations => return PanelBody::Own(annotations::view(ctx)),
         // The dock and the detached window draw it with the extension's
         // view hook; this arm is only reached by a surface that does not.
-        PanelKind::Extension(_) => return iced::widget::Space::new().boxed(),
+        PanelKind::Extension(_) => return PanelBody::Own(iced::widget::Space::new().boxed()),
     };
 
-    let scroller = panel_scrollable(content);
-    if kind == PanelKind::Properties {
-        return scroller.id(PROPERTIES_SCROLL_ID).boxed();
+    PanelBody::Scrolled {
+        content,
+        scroll_id: (kind == PanelKind::Properties).then_some(PROPERTIES_SCROLL_ID),
     }
-    scroller.boxed()
 }

@@ -106,6 +106,19 @@ define_ids! {
     PROPERTIES_TAB_CLASSES = "properties-tab-classes";
     PROPERTIES_NET_PARAMS_ADD = "properties-net-params-add";
     PROPERTIES_NET_NO_PARAMETERS = "properties-net-no-parameters";
+    PROPERTIES_NET_PARAMS_DIRECTIVE = "properties-net-params-directive";
+    PROPERTIES_NET_PARAMS_GO_TO = "properties-net-params-go-to";
+    PROPERTIES_NET_PARAMS_NO_WIRE = "properties-net-params-no-wire";
+    PROPERTIES_NET_PARAMS_PARAMETER = "properties-net-params-parameter";
+    PROPERTIES_NET_PARAMS_REMOVE = "properties-net-params-remove";
+    PROPERTIES_NET_PARAMS_NAME_HINT = "properties-net-params-name-hint";
+    PROPERTIES_NET_PARAMS_VALUE_HINT = "properties-net-params-value-hint";
+    PROPERTIES_NET_PARAMS_OVERRIDDEN = "properties-net-params-overridden";
+    PROPERTIES_NET_PARAMS_FROM = "properties-net-params-from";
+    PROPERTIES_NET_PARAMS_ORPHAN = "properties-net-params-orphan";
+    PROPERTIES_NET_PARAMS_ORPHANS = "properties-net-params-orphans";
+    PROPERTIES_NET_PARAMS_CONFLICT = "properties-net-params-conflict";
+    PROPERTIES_NET_PARAMS_REFUSED = "properties-net-params-refused";
     PROPERTIES_WIRE_WIDTH = "properties-wire-width";
     PROPERTIES_WIRE_WIDTH_EXACT = "properties-wire-width-exact";
     PROPERTIES_WIRE_WIDTH_SMALLEST = "properties-wire-width-smallest";
@@ -620,4 +633,11 @@ define_ids! {
     PROPERTIES_NOTE_TYPST = "properties-note-typst";
     PROPERTIES_NOTE_TYPST_RELEASE = "properties-note-typst-release";
     PROPERTIES_NOTE_RERENDER = "properties-note-rerender";
+    // #3401
+    PROPERTIES_FONT_ADD_TO_PROJECT = "properties-font-add-to-project";
+    PROPERTIES_FONT_MANAGE = "properties-font-manage";
+    // #3401 Q3
+    PROPERTIES_FONT_ADD_INSTALLED = "properties-font-add-installed";
+    // #3401 Q13
+    PROPERTIES_FONT_ADD_INSTALLED_FONT = "properties-font-add-installed-font";
 }

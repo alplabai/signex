@@ -11,9 +11,14 @@ use super::operands::{Operand, OperandKind, optional, required};
 /// (`x,y;x,y`, in order), on the copper `layer` (the layer of the copper
 /// under `start` when left out), `width` mm wide (the net class's, held
 /// within the rules, when left out) and on `net` (the net under `start`
-/// when left out). `corner` is how each leg bends: `90` (the default),
-/// `45_start`, `45_end` or `free`. `dry_run` answers without changing the
-/// board. Track and Quick Route take these.
+/// when left out). `corner` is how each leg bends: `90`, `45_start`,
+/// `45_end` (the default, #3495) or `free`. `dry_run` answers without changing the
+/// board. Loop removal (#3498): `remove_loops` takes off an old run the
+/// route duplicates, `loop_vias` lets it go through vias, `net_antennas`
+/// takes its dead-ended stubs; each `on`/`true` or `off`/`false`, off when
+/// left out, the person's switches never read. Track and Quick Route take
+/// these; Track refuses the loop operands with the reason (it never
+/// removes a loop).
 pub const BOARD_TRACK: &[Operand] = &[
     required("document", OperandKind::Document),
     required("start", OperandKind::Point),
@@ -23,11 +28,14 @@ pub const BOARD_TRACK: &[Operand] = &[
     optional("width", OperandKind::Text),
     optional("net", OperandKind::Text),
     optional("corner", OperandKind::Text),
+    optional("remove_loops", OperandKind::Text),
+    optional("loop_vias", OperandKind::Text),
+    optional("net_antennas", OperandKind::Text),
     optional("dry_run", OperandKind::Bool),
 ];
 
-/// Interactive Routing: as [`BOARD_TRACK`], each leg routed around other
-/// nets' copper, or pushing their tracks aside with `mode=shove`
+/// Interactive Routing: as [`BOARD_TRACK`], each leg routed around
+/// other nets' copper, or pushing their tracks aside with `mode=shove`
 /// (`walkaround`, the default).
 pub const BOARD_ROUTE: &[Operand] = &[
     required("document", OperandKind::Document),
@@ -39,12 +47,16 @@ pub const BOARD_ROUTE: &[Operand] = &[
     optional("net", OperandKind::Text),
     optional("corner", OperandKind::Text),
     optional("mode", OperandKind::Text),
+    optional("remove_loops", OperandKind::Text),
+    optional("loop_vias", OperandKind::Text),
+    optional("net_antennas", OperandKind::Text),
     optional("dry_run", OperandKind::Bool),
 ];
 
 /// Differential Pair Routing: the pair of `net` (either of its nets), each
 /// member started at its copper nearest `start`, the centre line routed to
-/// `end` through `through`, at the pair's coupled width and gap.
+/// `end` through `through`, at the pair's coupled width and gap. Loop
+/// removal as [`BOARD_TRACK`]: every member's old run, or none.
 pub const BOARD_PAIR_ROUTE: &[Operand] = &[
     required("document", OperandKind::Document),
     required("net", OperandKind::Text),
@@ -53,6 +65,9 @@ pub const BOARD_PAIR_ROUTE: &[Operand] = &[
     optional("through", OperandKind::Text),
     optional("layer", OperandKind::Text),
     optional("corner", OperandKind::Text),
+    optional("remove_loops", OperandKind::Text),
+    optional("loop_vias", OperandKind::Text),
+    optional("net_antennas", OperandKind::Text),
     optional("dry_run", OperandKind::Bool),
 ];
 
@@ -66,6 +81,9 @@ pub const BOARD_MULTI_ROUTE: &[Operand] = &[
     optional("through", OperandKind::Text),
     optional("layer", OperandKind::Text),
     optional("corner", OperandKind::Text),
+    optional("remove_loops", OperandKind::Text),
+    optional("loop_vias", OperandKind::Text),
+    optional("net_antennas", OperandKind::Text),
     optional("dry_run", OperandKind::Bool),
 ];
 

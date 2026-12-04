@@ -397,3 +397,48 @@ mod net_level {
         assert_eq!((dot.x, dot.y), (-3.0, -3.0));
     }
 }
+
+/// #3491: an ERC jump to a `snxsch/1.6` sheet whose project does not hold its
+/// bodies opens it read-only and says why after its long path.
+#[test]
+fn a_sheet_without_its_bodies_says_why_after_a_long_path() {
+    let _ = crate::diagnostics::init_logging();
+    let dir = tempfile::Builder::new()
+        .prefix(&"erc-bodies-3491-".repeat(7))
+        .tempdir()
+        .expect("tempdir");
+    let body: signex_types::schematic::LibSymbol = serde_json::from_value(serde_json::json!({
+        "id": "L:A",
+        "pin_name_offset": 0.5,
+    }))
+    .expect("lib symbol");
+    let mut sheet = signex_types::schematic::SchematicSheet::default();
+    let key = sheet.embed_body(body).expect("embed");
+    sheet.symbols.push(signex_types::schematic::Symbol {
+        uuid: Uuid::now_v7(),
+        lib_id: "L:A".into(),
+        body_ref: key,
+        reference: "U1".into(),
+        ..Default::default()
+    });
+    let mut table = signex_types::project::ProjectLibSymbols::default();
+    table.hoist_sheets([("a.snxsch", &sheet)]).expect("hoist");
+    // Refs only; the open project's own table is empty.
+    let text = SnxSchematic::new(sheet)
+        .write_string_as(signex_types::format::BodyStorage::Project {
+            table: &table,
+            project_file: "ProjectA.snxprj",
+        })
+        .expect("encode");
+    let path = dir.path().join("a.snxsch");
+    assert!(path.as_os_str().len() > 100, "{}", path.display());
+    std::fs::write(&path, text).expect("write sheet");
+    let mut app = app_workspace(&dir.path().to_string_lossy(), &["a.snxsch"]);
+
+    assert!(app.ensure_sheet_open_and_active(&path));
+
+    assert!(crate::diagnostics::said_whole(
+        &path,
+        "opens read-only: its project does not hold every library symbol body the sheet draws with."
+    ));
+}

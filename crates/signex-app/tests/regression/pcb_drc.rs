@@ -239,6 +239,7 @@ fn the_default_clearance_is_said_and_a_set_rule_is_not() {
         track_min_width: 0.0,
         via_min_diameter: 0.0,
         via_min_drill: 0.0,
+        pour_clearance: None,
     });
     let (mut app, _tmp, _path) = open(set);
     run_drc(&mut app);
@@ -262,6 +263,7 @@ fn the_idle_panel_states_the_boards_own_clearance() {
         track_min_width: 0.0,
         via_min_diameter: 0.0,
         via_min_drill: 0.0,
+        pour_clearance: None,
     });
     let (app, _tmp, _path) = open(set);
     let panel = app.document_view.panel_ctx.pcb_drc.as_ref().expect("panel");

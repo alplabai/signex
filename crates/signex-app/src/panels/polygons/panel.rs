@@ -5,30 +5,17 @@
 //! picks the same pour the tab shows; the panel stays live while routing,
 //! since it reads the board's rows each frame.
 
-use iced::widget::{Column, Row, column, container, row, scrollable};
+use iced::widget::{Column, Row, column, container, row};
 use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{UserText, ids, t};
-use signex_types::theme::ThemeTokens;
-use signex_widgets::chips::{ChipMetrics, ChipStyle, chip};
+use signex_widgets::chips::{ChipMetrics, chip};
 use signex_widgets::{button, text};
 
 use super::widgets::{action, net_label, state_chip};
 use super::{PolygonFacts, PolygonMsg, PourRow, PourState, SP, TS, msg};
 use crate::panels::paired::PairedHeader;
 use crate::panels::{PanelContext, PanelMsg};
-use crate::styles::{ti, tokens::resolve};
-
-fn chip_style(tokens: &ThemeTokens) -> ChipStyle {
-    let r = resolve(tokens);
-    ChipStyle {
-        fill: r.field,
-        edge: ti(tokens.border),
-        hover: ti(tokens.hover),
-        ink: r.ink3,
-        on_fill: r.selected,
-        on_ink: r.selected_ink,
-    }
-}
+use crate::styles::{chip_style, ti, tokens::resolve};
 
 /// The mode for the board in view, or why there is nothing to list.
 pub fn view(ctx: &PanelContext) -> Element<'_, PanelMsg> {
@@ -41,10 +28,7 @@ pub fn view(ctx: &PanelContext) -> Element<'_, PanelMsg> {
     let Some(facts) = ctx.polygons.as_ref() else {
         return column![header].width(Length::Fill).boxed();
     };
-    let list = scrollable(lines(ctx, facts))
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .style(crate::panels::form_look::scrollbar_style);
+    let list = crate::panels::panel_scrollable(lines(ctx, facts).boxed());
     column![header, top(ctx, facts), list]
         .width(Length::Fill)
         .height(Length::Fill)

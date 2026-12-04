@@ -79,7 +79,7 @@ const SP: Spacing = Spacing::DEFAULT;
 /// Room an axis tag (X, Y, W, H) takes inside a field, in captions.
 const AXIS_EM: f32 = 1.0;
 /// Text size of a field's unit tag: the smallest step, so a seven-character
-/// value fits beside it in a pair at the 300 px dock (mockup row 43).
+/// value fits beside it in a pair at the default dock (mockup row 43).
 const UNIT_SIZE: f32 = TS.badge;
 /// Room a unit (mm, mil, pt) takes inside a field, in [`UNIT_SIZE`]s.
 const UNIT_EM: f32 = 1.8;
@@ -177,17 +177,7 @@ fn row_of<'a>(
     control: Element<'a, PanelMsg>,
     align: Alignment,
 ) -> Element<'a, PanelMsg> {
-    container(
-        iced::widget::row![
-            label,
-            container(control).width(Length::FillPortion(PROPERTY_CONTROL_PORTION)),
-        ]
-        .spacing(SP.m)
-        .align_y(align),
-    )
-    .padding([2, PROPERTY_ROW_PAD_X])
-    .width(Length::Fill)
-    .boxed()
+    crate::kit::property_row(label, control, align, SP.m)
 }
 
 /// Two controls side by side in one row (X / Y, W / H, size and style).
@@ -196,7 +186,15 @@ pub(in crate::panels) fn pair_row<'a>(
     first: Element<'a, PanelMsg>,
     second: Element<'a, PanelMsg>,
 ) -> Element<'a, PanelMsg> {
-    labelled_row(label, pair_line(first, second, PAIR_FIELD_MIN))
+    labelled_row(label, pair_controls(first, second))
+}
+
+/// [`pair_row`] without the label.
+pub(in crate::panels) fn pair_controls<'a>(
+    first: Element<'a, PanelMsg>,
+    second: Element<'a, PanelMsg>,
+) -> Element<'a, PanelMsg> {
+    pair_line(first, second, PAIR_FIELD_MIN)
 }
 
 /// Two fields sharing a line while each gets `min_field`, else one above

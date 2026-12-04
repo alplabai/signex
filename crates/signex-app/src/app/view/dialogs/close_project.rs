@@ -10,45 +10,72 @@
 use std::path::PathBuf;
 
 use super::*;
-use iced::widget::{Space, column, container};
+use iced::widget::{Space, container};
 use iced::{Element, Length};
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_widgets::text;
 
 use super::quit_confirm::group_entries;
-use super::widgets::modal_title_header;
 use crate::app::ProjectCloseChoice;
 use crate::app::file_extension::has_extension;
 use crate::app::handlers::modal_sizing::CLOSE_LIST_MAX_HEIGHT;
 use crate::app::read_only_project::{read_only_note, unsaved_actions};
 use crate::app::state::ModalId;
 use crate::app::state::sheet_refs::{bounded_names, file_label};
-use crate::library::modal_chrome::{UnsavedBody, unsaved_body, unsaved_footer_parts};
-use crate::styles::{CalloutTone, dialog_callout, dialog_footer_split, dialog_hint};
+use crate::library::modal_chrome::{UnsavedBody, unsaved_body, unsaved_footer_actions};
+use crate::styles::{CalloutTone, dialog_callout, dialog_hint};
 
 const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
 
 impl Signex {
+    /// The Esc and Enter of the open confirm, while it paints in the main
+    /// window: Esc cancels and Enter saves all (#2262), unless the project
+    /// is read-only with nothing else to save, when Enter does nothing.
+    pub(crate) fn project_close_confirm_keys(
+        &self,
+    ) -> Option<crate::kit::modal::ModalKeys<Message>> {
+        let st = self.ui_state.project_close_confirm.as_ref()?;
+        let cancel = Message::Project(ProjectMsg::CloseConfirm(ProjectCloseChoice::Cancel));
+        let mut keys = self.kit_dialog_keys(
+            "project-close-confirm",
+            ModalId::ProjectCloseConfirm,
+            cancel,
+        )?;
+        let saveable = self
+            .read_only_offer(&st.dirty_paths, st.dirty_rows.len())
+            .is_none_or(|offer| offer.saveable);
+        keys.enter = saveable
+            .then(|| Message::Project(ProjectMsg::CloseConfirm(ProjectCloseChoice::SaveAll)));
+        Some(keys)
+    }
+
     pub(in crate::app::view) fn view_project_close_confirm(&self) -> Element<'_, Message> {
-        let dialog = self.view_project_close_confirm_body();
-        self.wrap_centred_dialog(dialog, super::sizes::PROJECT_CLOSE_CONFIRM)
+        let Some((spec, body)) = self.project_close_confirm_parts() else {
+            return container(Space::new()).boxed();
+        };
+        crate::kit::modal::modal(&self.document_view.panel_ctx.tokens, spec, body, None)
     }
 
     pub(in crate::app::view) fn view_project_close_confirm_body(&self) -> Element<'_, Message> {
-        let Some(ref st) = self.ui_state.project_close_confirm else {
+        let Some((spec, body)) = self.project_close_confirm_parts() else {
             return container(Space::new()).boxed();
         };
+        crate::kit::modal::modal_card(&self.document_view.panel_ctx.tokens, spec, body, None)
+    }
+
+    /// The confirm's spec (title, size, drag, footer) and its body; `None`
+    /// while it is closed.
+    fn project_close_confirm_parts(
+        &self,
+    ) -> Option<(
+        crate::kit::modal::ModalSpec<'_, Message>,
+        Element<'_, Message>,
+    )> {
+        let st = self.ui_state.project_close_confirm.as_ref()?;
 
         let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = self.ui_state.i18n.as_ref();
         let choose = |choice| Message::Project(ProjectMsg::CloseConfirm(choice));
-
-        let header_content: Element<'_, Message> = modal_title_header(
-            t!(i18n, ids::DIALOG_CLOSE_PROJECT_UNSAVED_TITLE).into_string(),
-            choose(ProjectCloseChoice::Cancel),
-            tokens,
-        );
-        let header = self.modal_header(header_content, ModalId::ProjectCloseConfirm);
 
         // An unreadable sheet hides its children: no Discard All, and why.
         let discard_blocked = st.sheet_refs.discard_blocked_reason();
@@ -95,20 +122,18 @@ impl Signex {
             },
             tokens,
         );
-        let (extras, buttons) = unsaved_footer_parts(
-            i18n,
-            unsaved_actions(i18n, read_only.as_ref(), discard_allowed, choose),
-            tokens,
-        );
-
-        let width = self.dialog_width(
+        let mut spec = self.kit_dialog_spec(
+            "project-close-confirm",
             ModalId::ProjectCloseConfirm,
+            t!(i18n, ids::DIALOG_CLOSE_PROJECT_UNSAVED_TITLE).into(),
+            choose(ProjectCloseChoice::Cancel),
             super::sizes::PROJECT_CLOSE_CONFIRM,
         );
-        container(column![header, body, dialog_footer_split(extras, buttons)].width(width))
-            .style(crate::styles::modal_card(tokens))
-            .clip(true)
-            .boxed()
+        spec.actions = unsaved_footer_actions(
+            i18n,
+            unsaved_actions(i18n, read_only.as_ref(), discard_allowed, choose),
+        );
+        Some((spec, body))
     }
 }
 

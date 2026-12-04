@@ -198,20 +198,41 @@ fn a_caption_wider_than_its_row_is_cut_inside_it() {
     assert_eq!(inked(room + 1..width), 0, "drawn past its row");
 }
 
-/// The footer order is unchanged by the redraw: Restore, then Discard, at
-/// the left; Decide later alone at the right. The mockup row 15 split is an open
-/// maintainer question.
+/// Mockup row 15 (D5): the danger Discard stands alone at the left; Decide
+/// later, then Restore, end the footer.
 #[test]
-fn restore_and_discard_lead_and_decide_later_ends_the_footer() {
+fn discard_leads_and_decide_later_then_restore_end_the_footer() {
     for older in [false, true] {
         let texts = laid_out(&offer(older));
-        let restore = find(&texts, "Restore").bounds;
         let discard = find(&texts, "Discard").bounds;
         let later = find(&texts, "Decide later").bounds;
-        assert!(restore.x < discard.x && discard.x < later.x, "{texts:#?}");
+        let restore = find(&texts, "Restore").bounds;
+        assert!(discard.x < later.x && later.x < restore.x, "{texts:#?}");
         assert!(
             later.x - (discard.x + discard.width) > 100.0,
             "Decide later stands apart"
         );
+    }
+}
+
+/// The recovery window is its fixed design size: the kit footer ends inside
+/// it, in both themes.
+#[test]
+fn the_kit_footer_stays_inside_the_recovery_window() {
+    let (w, h) = super::super::sizes::AUTOSAVE_RECOVERY;
+    for id in signex_types::theme::ThemeId::BUILTINS {
+        let (mut app, _boot) = Signex::new();
+        app.ui_state.theme_id = *id;
+        app.document_view.panel_ctx.tokens = app.tokens_for(*id);
+        let texts = lay_out_texts(
+            app.view_autosave_recovery_window(&offer(true)),
+            iced::Size::new(w, h),
+        );
+        let bottom = texts
+            .iter()
+            .map(|t| t.bounds.y + t.bounds.height)
+            .fold(0.0_f32, f32::max);
+        assert!(texts.iter().any(|t| t.text == "Restore"), "{id:?}");
+        assert!(bottom + 4.0 <= h, "{id:?}: reaches {bottom} of {h}");
     }
 }

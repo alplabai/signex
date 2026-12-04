@@ -187,7 +187,7 @@ fn rotate_graphic_90(
     }
 }
 
-fn graphic_geometry_center(kind: &SymbolGraphicKind) -> [f64; 2] {
+pub(super) fn graphic_geometry_center(kind: &SymbolGraphicKind) -> [f64; 2] {
     match kind {
         SymbolGraphicKind::Rectangle { from, to }
         | SymbolGraphicKind::RoundRectangle { from, to, .. }

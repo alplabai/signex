@@ -59,6 +59,7 @@ fn strip<'a>(
         window: None,
         prefs: &prefs,
         set_menu_open,
+        theme: ThemeId::GraphiteDark,
     };
     layer_strip(strip, &I18n::en_us(), tokens).expect("the board declares layers")
 }
@@ -259,5 +260,32 @@ fn the_set_button_draws_pressed_while_its_menu_is_open() {
             let open = draw_pixels(strip(&board, &view, true, &tokens), window);
             assert_ne!(closed, open, "{theme:?}: the open button looks pressed");
         }
+    }
+}
+
+/// D14: a Rotate View button ends the strip, in both Graphite themes; a
+/// click at its right end turns the board view 90° clockwise.
+#[test]
+fn the_strip_ends_with_a_rotate_view_button() {
+    let board = board(&["TopCopper", "BottomCopper"]);
+    let view = PcbLayerView::default();
+    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let tokens = theme_tokens(theme);
+        let window = Size::new(600.0, STRIP_HEIGHT);
+        let at = iced::Point::new(window.width - 8.0, STRIP_HEIGHT / 2.0);
+        let sent = crate::layout_probe::messages_on_click_at(
+            strip(&board, &view, false, &tokens),
+            window,
+            None,
+            at,
+        );
+        assert!(
+            sent.iter().any(|m| matches!(
+                m,
+                Message::Pcb(PcbMsg::ViewRotation(ViewRotationMsg::TurnedBy(d))) if *d == 90.0
+            )),
+            "{theme:?}: {} messages",
+            sent.len()
+        );
     }
 }

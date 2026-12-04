@@ -83,14 +83,16 @@ fn the_shortcut_and_chevron_columns_are_part_of_the_fitted_width() {
     assert!(with_chevron > plain, "{with_chevron} {plain}");
 }
 
-/// Graphite rows are dense: the shared menu label token on 28 px rows, with
-/// or without icons.
+/// Graphite rows are dense: the shared menu label token on 26 px rows
+/// (mockup `.mi`), with or without icons.
 #[test]
-fn graphite_rows_are_28_px_with_dense_type() {
+fn graphite_rows_are_26_px_with_dense_type() {
     let m = MenuMetrics::GRAPHITE;
     assert_eq!(m, MenuMetrics::GRAPHITE);
-    assert_eq!(m.item_height(false), 28.0);
-    assert_eq!(m.item_height(true), 28.0);
+    assert_eq!(m.item_height(false), 26.0);
+    assert_eq!(m.item_height(true), 26.0);
+    assert_eq!(m.row_pad_x, 8.0);
+    assert_eq!(m.panel_pad, 4.0);
     assert_eq!(m.label_size, super::MENU_LABEL_SIZE);
     assert_eq!(m.shortcut_size, super::MENU_SHORTCUT_SIZE);
     assert_eq!(m.icon_size, 16.0);
@@ -208,13 +210,13 @@ fn the_new_builders_set_their_fields() {
 fn a_new_row_is_neither_strong_nor_danger_and_has_no_badge() {
     let item = DropdownItem::new("Open", ());
     assert!(!item.strong && !item.danger && item.badge.is_none());
-    let item = DropdownItem::<()>::passive("Share...");
+    let item = DropdownItem::<()>::passive("Share…");
     assert!(!item.strong && !item.danger && item.badge.is_none());
 }
 
 #[test]
 fn the_builders_set_strong_danger_and_badge() {
-    let item = DropdownItem::new("Remove from Project...", ())
+    let item = DropdownItem::new("Remove from Project…", ())
         .danger()
         .strong()
         .badge(pill());
@@ -267,7 +269,7 @@ fn a_strong_row_uses_the_semibold_weight() {
 #[test]
 fn a_badge_is_part_of_the_fitted_width() {
     let m = MenuMetrics::GRAPHITE;
-    let label = "Project Releaser...";
+    let label = "Project Releaser…";
     let plain = m.fitted_width(&labelled(label), f32::MAX, "");
     let badged = m.fitted_width(
         &[DropdownEntry::Item(
@@ -287,11 +289,7 @@ fn a_card_with_strong_danger_and_badge_rows_builds() {
         let entries = vec![
             DropdownEntry::Item(DropdownItem::new("Open", ()).strong()),
             DropdownEntry::Item(DropdownItem::new("Remove", ()).danger()),
-            DropdownEntry::Item(
-                DropdownItem::passive("Share...")
-                    .disabled(true)
-                    .badge(pill()),
-            ),
+            DropdownEntry::Item(DropdownItem::passive("Share…").disabled(true).badge(pill())),
         ];
         let panel = view(entries, &tokens, Some(240.0));
         use iced::advanced::Widget as _;

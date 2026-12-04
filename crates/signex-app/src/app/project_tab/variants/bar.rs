@@ -2,22 +2,22 @@
 //! that differ, Settings, Compare variants and Open in BOM Studio) and its
 //! footer (#1293, #2949, #3238), the slots of the shared document-tab shell.
 
-use iced::widget::pick_list;
+use iced::widget::{container, pick_list};
 use iced::{Element, Length, Widget as _};
 use signex_i18n::{MessageId, ids, t};
-use signex_widgets::chips::{ChipMetrics, ChipStyle, chip};
+use signex_widgets::chips::{ChipMetrics, chip};
 use signex_widgets::doc_tab_shell::{Footer, Toolbar};
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
-use signex_widgets::{button, text, text_input};
+use signex_widgets::{button, text};
 
 use super::super::ProjectTabMsg;
 use super::super::general::tab_message;
-use super::super::look::{ButtonKind, text_button};
+use super::super::look::{ButtonKind, Glyph, text_button};
 use super::super::table::{SP, TS};
 use super::{Manager, VariantManagerMsg};
 use crate::app::Message;
 use crate::choice::Choice;
-use crate::styles::ti;
+use crate::styles::chip_style;
 use crate::styles::tokens::resolve;
 
 /// Width of the Active variant select, in `body`-size characters.
@@ -45,13 +45,15 @@ pub(super) fn toolbar<'a>(m: &Manager<'_>) -> Toolbar<'a, Message> {
         bar = bar.push_end(read_again(m));
     }
     if !m.definitions.is_empty() {
-        for (id, msg) in actions(m) {
+        // Settings, Compare variants, Open in BOM Studio: 12 px leading glyphs.
+        let glyphs = [Glyph::Gear, Glyph::Layers, Glyph::File];
+        for ((id, msg), glyph) in actions(m).into_iter().zip(glyphs) {
             let press = tab_message(ProjectTabMsg::VariantManager {
                 project_id: m.project_id,
                 msg,
             });
             bar = bar.push_end(text_button(
-                None,
+                Some(glyph),
                 t!(m.i18n, id),
                 Some(press),
                 ButtonKind::Outline,
@@ -118,35 +120,29 @@ fn filter<'a>(m: &Manager<'_>) -> Element<'a, Message> {
     let filter_text = m
         .tab
         .map_or_else(String::new, |tab| tab.variant_filter.clone());
-    text_input(t!(m.i18n, ids::PROJECT_VARIANTS_FILTER), filter_text)
-        .on_input(move |text| tab_message(ProjectTabMsg::VariantFilterEdited { project_id, text }))
-        .style(crate::panels::form_look::text_input_style)
-        .size(TS.body)
-        .padding(SP.s)
+    let field = crate::kit::search_field(
+        m.tokens,
+        t!(m.i18n, ids::PROJECT_VARIANTS_FILTER),
+        filter_text,
+        move |text| tab_message(ProjectTabMsg::VariantFilterEdited { project_id, text }),
+        None,
+    );
+    container(field)
         .width(Length::Fixed(TS.body * FILTER_EMS))
         .boxed()
 }
 
 /// The Only rows that differ chip with its count.
 fn only_differ<'a>(m: &Manager<'_>) -> Element<'a, Message> {
-    let r = resolve(m.tokens);
     let only_differ = m.tab.is_some_and(|tab| tab.variants_only_differ);
     let count = m
         .matrix()
         .map(|matrix| u32::try_from(matrix.differing_rows()).unwrap_or(u32::MAX));
-    let style = ChipStyle {
-        fill: r.field,
-        edge: ti(m.tokens.border),
-        hover: ti(m.tokens.hover),
-        ink: r.ink3,
-        on_fill: r.selected,
-        on_ink: r.selected_ink,
-    };
     chip(
         t!(m.i18n, ids::PROJECT_VARIANTS_ONLY_DIFFER),
         count,
         only_differ,
-        style,
+        chip_style(m.tokens),
         ChipMetrics::from_text_size(TS.body),
         m.i18n,
         Some(tab_message(ProjectTabMsg::VariantDifferingToggled {

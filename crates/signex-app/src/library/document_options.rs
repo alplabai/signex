@@ -43,13 +43,18 @@ const LABEL_W: f32 = 120.0;
 /// Width of the Grid Spacing dropdown, px. The mock's 130 less 10, so the
 /// caption of all four presets stays on one line in the 460 px card.
 const GRID_PICK_W: f32 = 120.0;
-/// Width of the Unit segmented control: 60 px a segment, four segments.
-const UNIT_SEG_W: f32 = 240.0;
+/// Width of the Unit segmented control: 60 px a segment, three segments.
+const UNIT_SEG_W: f32 = 180.0;
 /// Diameter of the Sheet Color swatch, px.
 const SWATCH: f32 = 12.0;
+/// Gap between the field's left edge and the swatch inside it.
+const SWATCH_INSET: f32 = SP.s;
+/// Where the preset's name starts inside the field: after the swatch and a gap.
+const VALUE_LEFT: f32 = SWATCH_INSET + SWATCH + SP.s;
 
-/// The display units, in the segmented control's order.
-const UNITS: [Unit; 4] = [Unit::Mm, Unit::Mil, Unit::Inch, Unit::Micrometer];
+/// The display units, in the segmented control's order: the schematic's set
+/// (#3476), these are the symbol sheets' options.
+const UNITS: [Unit; 3] = Unit::SCHEMATIC;
 
 pub fn view<'a>(
     state: &'a DocumentOptionsModalState,
@@ -182,12 +187,26 @@ fn sheet_color<'a>(
     let picker = pick_list(selected, choices, |c: &Choice<SheetColor>| c.label.clone())
         .graphite()
         .on_select(|c: Choice<SheetColor>| LibraryMessage::DocumentOptionsSetSheetColor(c.value))
-        .padding([SP.xs, SP.s])
+        .padding(iced::Padding {
+            top: SP.xs,
+            right: SP.s,
+            bottom: SP.xs,
+            left: VALUE_LEFT,
+        })
         .width(Length::Fill);
-    row![swatch, picker]
-        .spacing(SP.m)
-        .align_y(iced::Alignment::Center)
-        .boxed()
+    // The swatch sits inside the field, before the value (mockup row 132).
+    iced::widget::stack![
+        picker,
+        container(swatch)
+            .padding(iced::Padding {
+                left: SWATCH_INSET,
+                ..iced::Padding::ZERO
+            })
+            .height(Length::Fill)
+            .align_y(iced::alignment::Vertical::Center),
+    ]
+    .width(Length::Fill)
+    .boxed()
 }
 
 /// The catalog name of a sheet colour preset (the Properties panel's names).
@@ -358,7 +377,8 @@ mod tests {
         );
     }
 
-    /// Every unit the model has is offered, named from the catalog.
+    /// The symbol sheets offer the schematic's units, named from the
+    /// catalog; micrometres are not among them (#3476).
     #[test]
     fn every_unit_is_offered() {
         let i18n = I18n::en_us();
@@ -366,7 +386,7 @@ mod tests {
             .iter()
             .map(|&u| i18n.message_plain(unit_label(u), &[]))
             .collect();
-        assert_eq!(names, ["mm", "mil", "inch", "\u{b5}m"]);
+        assert_eq!(names, ["mm", "mil", "inch"]);
     }
 
     /// The view builds in both Graphite themes, the grid shown and hidden,
@@ -387,6 +407,33 @@ mod tests {
                     let _ = view(&state, &tokens, &i18n, windowed);
                 }
             }
+        }
+    }
+
+    /// Mockup row 132: the swatch is inside the field, so the preset's name
+    /// starts to the right of it, and the field takes the whole width, in
+    /// both Graphite themes.
+    #[test]
+    fn the_sheet_color_value_starts_after_the_swatch_inside_the_field() {
+        let i18n = I18n::en_us();
+        let label = t!(i18n, ids::PROPERTIES_SHEET_COLOR_WHITE).into_string();
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let tokens = signex_types::theme::theme_tokens(id);
+            let field = sheet_color(SheetColor::White, &i18n, &tokens);
+            let texts = crate::layout_probe::lay_out_texts(field, iced::Size::new(300.0, 60.0));
+            // A dropdown reports its whole field as its text's bounds; the
+            // name is drawn VALUE_LEFT inside it.
+            let field = crate::layout_probe::find(&texts, &label).bounds;
+            assert!(
+                (field.width - 300.0).abs() < 0.5,
+                "{id:?}: the field takes the whole width: {field:?}"
+            );
+            let start = field.x + VALUE_LEFT;
+            assert!(
+                start >= field.x + SWATCH_INSET + SWATCH,
+                "{id:?}: the name starts after the swatch: {start}"
+            );
+            assert!(start < 60.0, "{id:?}: and near the field's left: {start}");
         }
     }
 }

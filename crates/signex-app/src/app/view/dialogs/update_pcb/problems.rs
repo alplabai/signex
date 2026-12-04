@@ -12,11 +12,11 @@ use signex_types::theme::ThemeTokens;
 use signex_widgets::{text, tooltip};
 
 use super::change_rows::{StatusGlyph, hint};
-use super::{SP, TS, link, texts, up};
+use super::{SP, TS, texts, up};
 use crate::app::update_pcb::table::{ProblemFix, can_cross_probe, object, problems};
 use crate::app::{Message, UpdatePcbMsg};
 use crate::panels::form_look::ghost_button;
-use crate::styles::{PillTone, Radii, pill, pill_colors, ti, tokens};
+use crate::styles::{PillTone, Radii, pill_colors, ti, tokens};
 
 /// Width of the designator column of a problem line.
 const REF_W: f32 = TS.body * 4.0;
@@ -81,8 +81,23 @@ fn blocked_parts(rows: &[&EcoRow]) -> usize {
     objects.len()
 }
 
-/// One blocked row: designator, reason pill, the reason in full, the fix
-/// button and Cross Probe.
+/// A `.btn.sm`: the fix a problem offers.
+fn fix_button<'a>(
+    label: signex_i18n::Localized,
+    message: Message,
+    tokens: &ThemeTokens,
+) -> Element<'a, Message> {
+    let size = crate::kit::button::size(true);
+    signex_widgets::button(text(label).size(TS.caption))
+        .height(size.height)
+        .padding(size.padding)
+        .on_press(message)
+        .style(crate::kit::small(tokens))
+        .boxed()
+}
+
+/// One blocked row: designator, the title with its context under it, the
+/// fix button and Cross Probe.
 fn line<'a>(r: &EcoRow, i18n: &I18n, tokens: &ThemeTokens) -> Element<'a, Message> {
     let Some(why) = r.blocked.as_ref() else {
         return Space::new().boxed();
@@ -101,22 +116,24 @@ fn line<'a>(r: &EcoRow, i18n: &I18n, tokens: &ThemeTokens) -> Element<'a, Messag
                 .width(REF_W)
                 .boxed(),
         )
+        // Mockup row 81: the title, with the context on a second line.
         .push(
             container(
-                text(texts::problem(i18n, why))
-                    .size(TS.caption)
-                    .color(reason_ink),
-            )
-            .padding([0.0, SP.s])
-            .style(pill(tokens, PillTone::Err))
-            .boxed(),
-        )
-        .push(
-            container(
-                text(texts::blocked(i18n, why))
-                    .size(TS.caption)
-                    .color(tokens::muted_text(tokens))
-                    .wrapping(Wrapping::None),
+                Column::new()
+                    .push(
+                        text(texts::problem(i18n, why))
+                            .size(TS.body)
+                            .color(reason_ink)
+                            .wrapping(Wrapping::None)
+                            .boxed(),
+                    )
+                    .push(
+                        text(texts::blocked(i18n, why))
+                            .size(TS.caption)
+                            .color(tokens::muted_text(tokens))
+                            .wrapping(Wrapping::None)
+                            .boxed(),
+                    ),
             )
             .width(Length::Fill)
             .clip(true)
@@ -124,22 +141,24 @@ fn line<'a>(r: &EcoRow, i18n: &I18n, tokens: &ThemeTokens) -> Element<'a, Messag
         );
     match ProblemFix::of(why) {
         ProblemFix::ChooseFootprint => {
-            line = line.push(link(
+            line = line.push(fix_button(
                 t!(i18n, ids::UPDATE_PCB_FIX_CHOOSE_FOOTPRINT),
                 up(UpdatePcbMsg::ChooseFootprintRequested(r.key.clone())),
+                tokens,
             ));
         }
         ProblemFix::Annotate => {
-            line = line.push(link(
+            line = line.push(fix_button(
                 t!(i18n, ids::UPDATE_PCB_FIX_ANNOTATE),
                 up(UpdatePcbMsg::AnnotateRequested),
+                tokens,
             ));
         }
         ProblemFix::None => {}
     }
     if can_cross_probe(&r.key) {
         let probe = signex_widgets::button(StatusGlyph::CrossProbe.view(ti(tokens.text)))
-            .padding([0.0, SP.xs])
+            .padding(crate::kit::inset::horizontal(SP.xs))
             .on_press(up(UpdatePcbMsg::CrossProbeRequested(r.key.clone())))
             .style(ghost_button);
         line = line.push(

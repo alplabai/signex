@@ -491,7 +491,7 @@ fn moved_dialog_button_labels_keep_their_english() {
             ids::DIALOG_CREATE_CHILD_SHEET_OPEN_EXISTING,
             "Use existing file",
         ),
-        (ids::DIALOG_CREATE_CHILD_SHEET_BROWSE, "Browse..."),
+        (ids::DIALOG_CREATE_CHILD_SHEET_BROWSE, "Browse…"),
         (ids::DIALOG_CREATE_CHILD_SHEET_LATER, "Later"),
         (
             ids::DIALOG_ERC_STORE_RULES,

@@ -14,9 +14,10 @@ use signex_widgets::property_illustration::{
 };
 use signex_widgets::{Label, button, text};
 
-use super::rows::{Look, PAD_X, input, labelled};
+use super::rows::{Look, input, labelled};
 use super::{PcbPrimitiveMsg, PrimitiveCommon, PrimitiveField, SP, TS, format_number};
 use crate::panels::graphite::PROPERTY_FIELD_RADIUS;
+use crate::panels::section_header::{SectionHeader, section_header as shared_section_header};
 use crate::panels::{PanelMsg, form_look};
 use crate::styles::{HAIRLINE, tokens::resolve};
 
@@ -33,9 +34,8 @@ pub(super) fn illustration<'a>(
     container(drawn)
         .padding(Padding {
             top: SP.xs,
-            right: PAD_X,
             bottom: SP.s,
-            left: PAD_X,
+            ..Padding::ZERO
         })
         .width(Length::Fill)
         .boxed()
@@ -120,32 +120,24 @@ pub(super) fn section_header<'a>(
     key: String,
 ) -> Element<'a, PanelMsg> {
     let faint = resolve(look.tokens()).ink4;
-    let mut line = row![
-        signex_widgets::chevron::chevron(is_open, TS.section, faint),
-        crate::panels::widgets::section_title(title, look.tokens(), &look.ctx.i18n),
-        Space::new().width(Length::Fill),
-    ]
-    .spacing(SP.xs)
-    .align_y(iced::Alignment::Center);
-    if let Some(summary) = summary {
-        line = line.push(
-            text(summary)
-                .size(TS.caption)
-                .color(faint)
-                .font(iced::Font::MONOSPACE)
-                .wrapping(iced::widget::text::Wrapping::None)
-                .boxed(),
-        );
-    }
-    if let Some(badge) = badge {
-        line = line.push(badge);
-    }
-    button(container(line).padding([SP.s, PAD_X]).width(Length::Fill))
-        .padding(0)
-        .width(Length::Fill)
-        .on_press(PanelMsg::ToggleSection(key))
-        .style(|_: &Theme, _| iced::widget::button::Style::default())
-        .boxed()
+    let summary = summary.map(|summary| {
+        text(summary)
+            .size(TS.caption)
+            .color(faint)
+            .font(iced::Font::MONOSPACE)
+            .wrapping(iced::widget::text::Wrapping::None)
+            .boxed()
+    });
+    shared_section_header(
+        look.tokens(),
+        &look.ctx.i18n,
+        SectionHeader {
+            title: title.into(),
+            open: is_open,
+            toggle: key,
+            trailing: summary.into_iter().chain(badge).collect(),
+        },
+    )
 }
 
 /// One cell of a segmented row: its label, whether it is the chosen one,
@@ -296,7 +288,7 @@ pub(super) fn prefixed_text<'a>(
 
 /// Narrowest a prefixed field gets beside its partner: its padding, the
 /// prefix and a six-character value, so X and Y share a row at the default
-/// 300 px dock (mockup row 95).
+/// dock (mockup row 95).
 const PREFIXED_FIELD_MIN: f32 = 2.0 * SP.s + SP.xs + TS.caption + TS.body * 3.4;
 
 /// Two prefixed fields and the unit after them, on one row while each keeps

@@ -7,6 +7,7 @@
 use iced::widget::{Row, Space, column, container, row};
 use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{UserText, ids, t};
+use signex_widgets::focused_escape::FocusedEscape;
 use signex_widgets::{text, text_input};
 
 use super::{PanelContext, PanelMsg, SP, TS, icon, um};
@@ -26,6 +27,16 @@ pub(super) fn view(ctx: &PanelContext) -> Option<Element<'_, PanelMsg>> {
             .width(Length::Fill)
             .boxed(),
     )
+}
+
+/// A `.btn.sm` that hugs its label: the kit's small height and padding, so
+/// "Remove selection" is no wider than its text needs.
+pub(super) fn small_button<'a>(
+    ctx: &'a PanelContext,
+    label: signex_i18n::Localized,
+    on_press: Option<PanelMsg>,
+) -> Element<'a, PanelMsg> {
+    crate::kit::button::small_face(&ctx.tokens, text(label).size(TS.body).boxed(), on_press)
 }
 
 fn hidden<'a>(ctx: &'a PanelContext, foot: &'a UnionFoot) -> Element<'a, PanelMsg> {
@@ -63,11 +74,24 @@ fn hidden<'a>(ctx: &'a PanelContext, foot: &'a UnionFoot) -> Element<'a, PanelMs
 fn members<'a>(ctx: &'a PanelContext, foot: &'a UnionFoot) -> Element<'a, PanelMsg> {
     let tokens = &ctx.tokens;
     let r = resolve(tokens);
+    // Typing renames live, the keys one undo step; Enter or leaving the field
+    // closes that step, and Esc (sent ahead of the blur) reverts it (#3482).
+    let mut input = text_input(UserText::new(String::new()), &foot.name)
+        .style(crate::panels::form_look::text_input_style)
+        .size(TS.body)
+        .width(Length::Fill);
+    if !foot.locked {
+        input = input
+            .on_input(|s: String| um(UnionsMsg::RenameEdited(s)))
+            .on_submit(um(UnionsMsg::RenameCommitted))
+            .on_blur(um(UnionsMsg::RenameCommitted));
+    }
+    let input: Element<'a, PanelMsg> =
+        FocusedEscape::new(input.boxed(), um(UnionsMsg::RenameCancelled))
+            .ahead_of_blur()
+            .into();
     let name = row![
-        text_input(UserText::new(String::new()), &foot.name)
-            .on_input_maybe((!foot.locked).then_some(|s: String| um(UnionsMsg::RenameEdited(s))))
-            .size(TS.body)
-            .width(Length::Fill),
+        input,
         text(t!(ctx.i18n, ids::UNIONS_FOOT_MEMBERS, "count" => foot.members as i64))
             .size(TS.caption)
             .color(r.ink3),
@@ -98,18 +122,16 @@ fn members<'a>(ctx: &'a PanelContext, foot: &'a UnionFoot) -> Element<'a, PanelM
     let buttons: Row<Element<'a, PanelMsg>> = Row::new()
         .spacing(SP.s)
         .align_y(Alignment::Center)
-        .push(dialog_button(
+        .push(small_button(
+            ctx,
             t!(ctx.i18n, ids::UNIONS_FOOT_ADD),
-            DialogButtonKind::Secondary,
             foot.can_add.then_some(um(UnionsMsg::AddSelectionRequested)),
-            tokens,
         ))
-        .push(dialog_button(
+        .push(small_button(
+            ctx,
             t!(ctx.i18n, ids::UNIONS_FOOT_REMOVE),
-            DialogButtonKind::Secondary,
             foot.can_remove
                 .then_some(um(UnionsMsg::RemoveSelectionRequested)),
-            tokens,
         ))
         .push(Space::new().width(Length::Fill).boxed())
         .push(dialog_button(

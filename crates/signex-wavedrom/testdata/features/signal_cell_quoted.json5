@@ -1,0 +1,6 @@
+// A quoted signal name can hold any character but a double quote.
+{signal: [
+  {name: "D[3]", wave: "x3..x", data: "bit"},
+  {name: "Data Out", wave: "0.1.0"},
+  {name: "CS#", wave: "10..1"},
+], edge: ['"D[3]":1~>"Data Out":2 t_pd', "CS#:1-|>\"Data Out\":2"]}

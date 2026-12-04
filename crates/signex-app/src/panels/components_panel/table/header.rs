@@ -4,7 +4,7 @@
 //! column's menu and the handle at a cell's right edge resizes it. The
 //! strip scrolls sideways with the body.
 
-use iced::widget::{Row, container, mouse_area, row, scrollable};
+use iced::widget::{Row, column, container, mouse_area, row, scrollable};
 use iced::{Alignment, Background, Element, Length, Theme, Widget};
 use signex_i18n::I18n;
 use signex_library::templates::ColumnKey;
@@ -76,18 +76,31 @@ pub(super) fn view<'a>(
     let (columns, total) = layout(table);
     let ink = ti(tokens.text);
     let r = resolve(tokens);
-    let (muted, line, chrome) = (r.ink3, ti(tokens.border), ti(tokens.toolbar_bg));
+    // The header sits on the panel colour, not the chrome fill (mockup `.th`).
+    let (muted, line, chrome) = (r.ink3, ti(tokens.border), ti(tokens.panel_bg));
     // A drag's drop target takes the `selected` fill, as the body rows do
     // (#3245: a drop target keeps the `selected` fill).
     let selected = r.selected;
     let mut cells: Row<Element<'a, LibraryMessage>> = row![].spacing(0);
     // The Previews thumbnail column has no title.
+    // Its right edge carries the same separator as every column, so the line
+    // continues to the left of the first column.
     if previews {
+        let separator = container(iced::widget::Space::new())
+            .width(1.0)
+            .height(HEADER_HEIGHT)
+            .style(move |_: &Theme| container::Style {
+                background: Some(Background::Color(line)),
+                ..container::Style::default()
+            });
         cells = cells.push(
-            iced::widget::Space::new()
-                .width(thumb_cell_width())
-                .height(HEADER_HEIGHT)
-                .boxed(),
+            row![
+                iced::widget::Space::new()
+                    .width(thumb_cell_width() - 1.0)
+                    .height(HEADER_HEIGHT),
+                separator
+            ]
+            .boxed(),
         );
     }
     for (column, width) in columns {
@@ -161,20 +174,28 @@ pub(super) fn view<'a>(
                 .boxed(),
         );
     }
-    let strip =
-        scrollable(container(cells).width(Length::Fixed(total_width(total, table, previews))))
-            .id(HEADER_SCROLL)
-            .direction(scrollable::Direction::Horizontal(
-                scrollable::Scrollbar::hidden(),
-            ))
-            .width(Length::Fill);
-    container(strip)
+    // The body ends in the bar clearance (`kit::pane_scroll_both`); the
+    // header ends in the same, so both reach the same horizontal offset.
+    let width = total_width(total, table, previews) + crate::kit::pane_scroll::bar_clearance();
+    let strip = scrollable(container(cells).width(Length::Fixed(width)))
+        .id(HEADER_SCROLL)
+        .direction(scrollable::Direction::Horizontal(
+            scrollable::Scrollbar::hidden(),
+        ))
+        .width(Length::Fill);
+    let band = container(strip)
         .width(Length::Fill)
         .style(move |_: &Theme| container::Style {
             background: Some(Background::Color(chrome)),
             ..container::Style::default()
-        })
-        .boxed()
+        });
+    // The header rule runs the table's full width, from its left edge.
+    column![
+        band,
+        crate::kit::table_rule(tokens, crate::kit::table::HEADER_RULE_ID)
+    ]
+    .width(Length::Fill)
+    .boxed()
 }
 
 /// The full width of a line: the columns, their handles and separators.

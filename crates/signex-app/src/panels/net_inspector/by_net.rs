@@ -1,7 +1,8 @@
 //! The By Net list: the heading row, then one row per net; an expanded net
-//! lists its members on the selection fill, with a "+ N more" row past the
-//! preview.
+//! takes the selection fill on its own row and lists its members under it,
+//! with a "+ N more" row past the preview.
 
+use iced::alignment::Horizontal;
 use iced::widget::{Column, Row, Space, column, container, row, svg};
 use iced::{Alignment, Background, Color, Element, Length, Theme, Widget as _};
 use signex_i18n::{Localized, MessageId, UserText, ids, t};
@@ -9,12 +10,16 @@ use signex_widgets::chips::{ChipMetrics, ChipTone, kind_chip};
 use signex_widgets::text;
 
 use super::{
-    NetInspectorMsg, NetInspectorView, NetMemberRow, NetMemberRowKind, NetRow, SP, TS, msg,
+    CELL_PAD_X, NetInspectorMsg, NetInspectorView, NetMemberRow, NetMemberRowKind, NetRow, SP, TS,
+    msg,
 };
+use crate::kit;
 use crate::panels::{PanelContext, PanelMsg};
 use crate::styles::{ChromeMetrics, ti, tokens::resolve};
 
 const CM: ChromeMetrics = ChromeMetrics::DEFAULT;
+/// Id of the container that carries a row's expanded wash, for layout probes.
+const NET_WASH_ID: &str = "net_inspector.expanded_wash";
 /// Width of the Class column.
 pub(super) const CLASS_W: f32 = TS.body * 7.0;
 /// Width of the Pins column.
@@ -34,51 +39,69 @@ pub(super) fn list<'a>(ctx: &'a PanelContext, view: &'a NetInspectorView) -> Ele
         ]
         .boxed();
     }
-    let mut list: Column<Element<'a, PanelMsg>> = column![
-        heading(
-            ctx,
-            &[
-                (ids::PANELS_NET_INSPECTOR_COLUMN_NET, Length::Fill),
-                (
-                    ids::PANELS_NET_INSPECTOR_COLUMN_CLASS,
-                    Length::Fixed(CLASS_W)
-                ),
-                (ids::PANELS_NET_INSPECTOR_COLUMN_PINS, Length::Fixed(PINS_W)),
-            ],
-        ),
-        super::rule(ctx),
-    ]
-    .width(Length::Fill);
+    let head = heading(
+        ctx,
+        CHEVRON_LEAD,
+        &[
+            (
+                ids::PANELS_NET_INSPECTOR_COLUMN_NET,
+                Length::Fill,
+                Horizontal::Left,
+            ),
+            (
+                ids::PANELS_NET_INSPECTOR_COLUMN_CLASS,
+                Length::Fixed(CLASS_W),
+                Horizontal::Left,
+            ),
+            (
+                ids::PANELS_NET_INSPECTOR_COLUMN_PINS,
+                Length::Fixed(PINS_W),
+                Horizontal::Right,
+            ),
+        ],
+    );
+    let mut list: Column<Element<'a, PanelMsg>> = column![head].width(Length::Fill);
     for net in &view.nets {
         let hovered = view.hovered_net.as_deref() == Some(net.name.as_str());
         list = list.push(net_block(ctx, net, hovered));
     }
-    super::scrolled(list.boxed())
+    super::scrolled(ctx, list.boxed())
 }
 
-/// A row of column headings, each `(id, width)`.
+/// A row of column headings on the chrome fill, each `(id, width, align)`,
+/// laid out like the rows under them: the first starts `lead` in, after the
+/// chevron column the rows carry, and a number column is right-aligned over
+/// its digits.
 pub(super) fn heading<'a>(
     ctx: &'a PanelContext,
-    columns: &[(MessageId, Length)],
+    lead: f32,
+    columns: &[(MessageId, Length, Horizontal)],
 ) -> Element<'a, PanelMsg> {
-    let muted = resolve(&ctx.tokens).ink3;
-    let mut line: Row<Element<'a, PanelMsg>> = Row::new().spacing(SP.s).padding([0.0, SP.l]);
-    for &(id, width) in columns {
-        line = line.push(
-            container(text(t!(ctx.i18n, id)).size(TS.section).color(muted))
-                .width(width)
-                .height(CM.row)
-                .align_y(iced::alignment::Vertical::Center)
-                .boxed(),
-        );
+    let mut line: Row<Element<'a, PanelMsg>> = Row::new()
+        .spacing(SP.s)
+        .padding(kit::inset::horizontal(CELL_PAD_X));
+    for (at, &(id, width, align)) in columns.iter().enumerate() {
+        let cell = kit::table_header_flush(&ctx.tokens, t!(ctx.i18n, id), Length::Fill, align);
+        let cell: Element<'a, PanelMsg> = if at == 0 && lead > 0.0 {
+            row![Space::new().width(lead).height(Length::Shrink), cell]
+                .width(Length::Fill)
+                .boxed()
+        } else {
+            cell
+        };
+        line = line.push(container(cell).width(width).boxed());
     }
-    line.boxed()
+    kit::table_header_band(&ctx.tokens, line)
 }
 
-/// A net row and, when expanded, its members: one block on the selection
-/// fill so the members read as the net's.
+/// Width of the chevron column of a net or part row, with its gap to the name.
+pub(super) const CHEVRON_LEAD: f32 = signex_widgets::chevron::side(TS.body) + SP.s;
+
+/// A net row and, when expanded, its members. Only the open net row takes
+/// the selection fill; its members stay on the panel (D8, mockup row 58).
 fn net_block<'a>(ctx: &'a PanelContext, net: &'a NetRow, hovered: bool) -> Element<'a, PanelMsg> {
-    let mut block: Column<Element<'a, PanelMsg>> = column![net_row(ctx, net, hovered)];
+    let head = expanded_wash(ctx, net_row(ctx, net, hovered), net.expanded);
+    let mut block: Column<Element<'a, PanelMsg>> = column![head];
     for member in &net.members {
         block = block.push(member_row(ctx, &net.name, member));
     }
@@ -89,7 +112,7 @@ fn net_block<'a>(ctx: &'a PanelContext, net: &'a NetRow, hovered: bool) -> Eleme
             net.name.clone(),
         ));
     }
-    expanded_fill(ctx, block.boxed(), net.expanded)
+    block.push(row_rule(ctx)).boxed()
 }
 
 /// The overflow row of a net. It counts members (pins, labels, ports and
@@ -99,25 +122,36 @@ fn more_members_label(i18n: &signex_i18n::I18n, count: usize) -> Localized {
     t!(i18n, ids::PANELS_NET_INSPECTOR_MORE_MEMBERS, "count" => count)
 }
 
-/// `content` on the theme's `selection` wash when `expanded`, then a soft
-/// rule. An expanded net is a disclosure, not a selection: it keeps the
+/// `content` on the theme's `selection` wash when `expanded`.
+fn expanded_wash<'a>(
+    ctx: &'a PanelContext,
+    content: Element<'a, PanelMsg>,
+    expanded: bool,
+) -> Element<'a, PanelMsg> {
+    let fill = ti(ctx.tokens.selection);
+    container(content)
+        .id(iced::advanced::widget::Id::new(NET_WASH_ID))
+        .width(Length::Fill)
+        .style(move |_: &Theme| container::Style {
+            background: expanded.then_some(Background::Color(fill)),
+            ..container::Style::default()
+        })
+        .boxed()
+}
+
+/// [`expanded_wash`], then a soft rule. An expanded net is a disclosure, not a selection: it keeps the
 /// quiet `selection` wash under its member rows (#3245).
 pub(super) fn expanded_fill<'a>(
     ctx: &'a PanelContext,
     content: Element<'a, PanelMsg>,
     expanded: bool,
 ) -> Element<'a, PanelMsg> {
-    let fill = ti(ctx.tokens.selection);
-    column![
-        container(content)
-            .width(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                background: expanded.then_some(Background::Color(fill)),
-                ..container::Style::default()
-            }),
-        super::rule(ctx),
-    ]
-    .boxed()
+    column![expanded_wash(ctx, content, expanded), row_rule(ctx)].boxed()
+}
+
+/// The divider between two rows: the kit's, across the table's full width.
+pub(super) fn row_rule<'a>(ctx: &PanelContext) -> Element<'a, PanelMsg> {
+    kit::table_rule(&ctx.tokens, kit::table::ROW_RULE_ID)
 }
 
 /// The Name cell of a net row: chevron and name, and on hover the row's
@@ -235,7 +269,7 @@ fn net_row<'a>(ctx: &'a PanelContext, net: &'a NetRow, hovered: bool) -> Element
     .align_y(Alignment::Center);
     let row = signex_widgets::button(line)
         .width(Length::Fill)
-        .padding([0.0, SP.l])
+        .padding(kit::inset::horizontal(CELL_PAD_X))
         .on_press(msg(NetInspectorMsg::NetToggled(net.name.clone())))
         .style(crate::styles::menu_item(tokens));
     iced::widget::mouse_area(row)
@@ -286,7 +320,7 @@ fn member_row<'a>(
     .align_y(Alignment::Center);
     signex_widgets::button(line)
         .width(Length::Fill)
-        .padding([SP.xs, SP.l])
+        .padding([SP.xs, CELL_PAD_X])
         .on_press(msg(NetInspectorMsg::MemberClicked {
             net: net.to_string(),
             anchor: member.anchor.clone(),
@@ -309,7 +343,7 @@ pub(super) fn more_row<'a>(
     .align_y(Alignment::Center);
     signex_widgets::button(line)
         .width(Length::Fill)
-        .padding([SP.xs, SP.l])
+        .padding([SP.xs, CELL_PAD_X])
         .on_press(msg(NetInspectorMsg::MoreMembersShown(name)))
         .style(crate::styles::menu_item(&ctx.tokens))
         .boxed()

@@ -1,0 +1,17 @@
+id: io-stdio
+language: rust
+severity: info
+message: standard streams; a core or domain crate returns typed diagnostics instead (ADR-0006 N13)
+rule:
+  all:
+    - any:
+        - kind: macro_invocation
+          has:
+            field: macro
+            regex: '^(println|eprintln|print|eprint|dbg)$'
+        - kind: call_expression
+          has:
+            field: function
+            kind: scoped_identifier
+            regex: '^(std::)?io::(stdin|stdout|stderr)$'
+    - not: { matches: in-test }

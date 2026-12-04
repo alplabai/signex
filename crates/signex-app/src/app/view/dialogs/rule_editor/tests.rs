@@ -254,6 +254,140 @@ fn the_shipped_rules_are_the_builtin_profile_resolved_once() {
     );
 }
 
+const THEMES: [signex_types::theme::ThemeId; 2] = [
+    signex_types::theme::ThemeId::GraphiteLight,
+    signex_types::theme::ThemeId::GraphiteDark,
+];
+
+/// Mockup row 148: Rule Profiles lists Off first, then E, W, I; the ERC
+/// dialog keeps E, W, I, Off. An on/off rule reads Off, On in Rule Profiles.
+#[test]
+fn rule_profiles_start_the_control_with_off() {
+    use super::severity_control::{SeverityLook, ordered_segments};
+    let labels = |look, rule, current| -> Vec<_> {
+        ordered_segments(rule, current, look)
+            .iter()
+            .map(|s| s.label)
+            .collect()
+    };
+    let (e, w, i, off) = (
+        ids::DIALOG_RULES_ERROR_SHORT,
+        ids::DIALOG_RULES_WARNING_SHORT,
+        ids::DIALOG_RULES_INFO_SHORT,
+        ids::DIALOG_RULES_OFF,
+    );
+    let rule = RuleKind::UnusedPin;
+    assert_eq!(
+        labels(SeverityLook::ToneText, rule, Severity::Warning),
+        [off, e, w, i]
+    );
+    assert_eq!(
+        labels(SeverityLook::Solid, rule, Severity::Warning),
+        [e, w, i, off]
+    );
+    assert_eq!(
+        labels(
+            SeverityLook::ToneText,
+            RuleKind::PinTypeConflict,
+            Severity::Error
+        ),
+        [off, ids::DIALOG_RULES_ON]
+    );
+}
+
+/// ERC dialog (mockup `.sevseg`): the picked segment is a solid tone fill
+/// with paper text. Rule Profiles: a raised chip with the tone as its text.
+#[test]
+fn the_picked_segment_is_solid_in_the_dialog_and_tone_text_in_profiles() {
+    use super::severity_control::{SeverityLook, segment_colors};
+    use crate::styles::{ti, tokens::resolve};
+    for id in THEMES {
+        let t = signex_types::theme::theme_tokens(id);
+        let r = resolve(&t);
+        let pick = |look, value| segment_colors(&t, &r, look, (value, false), true);
+        let (fill, ink, _) = pick(SeverityLook::Solid, Severity::Error);
+        assert_eq!((fill, ink), (ti(t.error), ti(t.paper)), "{id:?}");
+        let (fill, ink, _) = pick(SeverityLook::Solid, Severity::Warning);
+        assert_eq!((fill, ink), (ti(t.warning), ti(t.paper)), "{id:?}");
+        let (fill, ink, raised) = pick(SeverityLook::Solid, Severity::Off);
+        assert_eq!((fill, ink, raised), (r.raised, ti(t.text), true), "{id:?}");
+        let (fill, ink, raised) = pick(SeverityLook::ToneText, Severity::Info);
+        assert_eq!((fill, ink, raised), (r.raised, r.info, true), "{id:?}");
+        let (fill, ink, _) = pick(SeverityLook::ToneText, Severity::Error);
+        assert_eq!((fill, ink), (r.raised, ti(t.error)), "{id:?}");
+        // "On" is a word: plain ink on the chip.
+        let (_, ink, _) = segment_colors(
+            &t,
+            &r,
+            SeverityLook::ToneText,
+            (Severity::Error, true),
+            true,
+        );
+        assert_eq!(ink, ti(t.text), "{id:?}");
+        let (fill, ink, _) = segment_colors(
+            &t,
+            &r,
+            SeverityLook::ToneText,
+            (Severity::Error, false),
+            false,
+        );
+        assert_eq!((fill, ink), (iced::Color::TRANSPARENT, r.ink3), "{id:?}");
+    }
+}
+
+/// Laid out, Rule Profiles reads Off, E, W, I left to right and the ERC
+/// dialog E, W, I, Off, in both Graphite themes.
+#[test]
+fn the_control_is_laid_out_in_each_surfaces_order() {
+    use crate::layout_probe::lay_out_texts;
+    fn open_rule(_: RuleKind) {}
+    for id in THEMES {
+        let t = signex_types::theme::theme_tokens(id);
+        let i18n = signex_i18n::I18n::en_us();
+        let none = HashMap::new();
+        let none_cells = HashMap::new();
+        for in_profiles in [true, false] {
+            let editor = RuleEditor {
+                i18n: &i18n,
+                tokens: &t,
+                severity: &none,
+                pin_matrix: &none_cells,
+                shipped: shipped_rules(),
+                editable: true,
+                changed_only: false,
+                filter: "",
+                on_severity: |_, _| (),
+                on_pin_cell: |_, _| (),
+                on_changed_only: |_| (),
+                on_filter: |_| (),
+                on_open_rule: in_profiles.then_some(open_rule as fn(RuleKind)),
+                on_open_matrix: None,
+            };
+            let line = one_rule_line(&editor, RuleKind::UnusedPin);
+            let texts = lay_out_texts(line, iced::Size::new(600.0, 100.0));
+            let x = |s: &str| {
+                texts
+                    .iter()
+                    .find(|t| t.text == s)
+                    .unwrap_or_else(|| panic!("no {s:?}: {texts:#?}"))
+                    .bounds
+                    .x
+            };
+            if in_profiles {
+                assert!(
+                    x("Off") < x("E") && x("E") < x("W") && x("W") < x("I"),
+                    "{id:?}"
+                );
+            } else {
+                assert!(
+                    x("E") < x("W") && x("W") < x("I") && x("I") < x("Off"),
+                    "{id:?}"
+                );
+            }
+        }
+    }
+}
+
 /// A hand-edited file may override a pair only on its upper cell: the
 /// drawn lower cell shows that override, as the check reads it.
 #[test]

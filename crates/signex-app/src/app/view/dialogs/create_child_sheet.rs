@@ -13,12 +13,12 @@ use signex_i18n::RenderTranslatable;
 use signex_i18n::{Localized, UserText, ids, t};
 use signex_widgets::{text, text_input};
 
-use super::widgets::modal_title_header;
 use super::*;
 use crate::app::contracts::CreateChildSheetConfirmState;
+use crate::kit::{FooterAction, FooterKind};
 use crate::styles::{
     CalloutTone, DialogButtonKind, dialog_body, dialog_button, dialog_callout, dialog_caption,
-    dialog_field_label, dialog_footer_split,
+    dialog_field_label,
 };
 
 fn msg(m: ProjectMsg) -> Message {
@@ -26,30 +26,48 @@ fn msg(m: ProjectMsg) -> Message {
 }
 
 impl Signex {
+    /// The Esc and Enter of the open dialog, while it paints in the main
+    /// window: Esc is Later; Enter is Create for a new file and nothing when
+    /// the typed name exists, so picking another name stays the safe default.
+    pub(crate) fn create_child_sheet_keys(&self) -> Option<crate::kit::modal::ModalKeys<Message>> {
+        let confirm = self.ui_state.create_child_sheet_confirm.as_ref()?;
+        let modal = crate::app::state::ModalId::CreateChildSheet;
+        let later = msg(ProjectMsg::CreateChildSheetAnswered { create: false });
+        let mut keys = self.kit_dialog_keys("create-child-sheet", modal, later)?;
+        keys.enter =
+            (!confirm.exists).then(|| msg(ProjectMsg::CreateChildSheetAnswered { create: true }));
+        Some(keys)
+    }
+
     pub(in crate::app::view) fn view_create_child_sheet_confirm(&self) -> Element<'_, Message> {
-        self.wrap_centred_dialog(
-            self.view_create_child_sheet_body(),
-            super::sizes::CREATE_CHILD_SHEET,
-        )
+        let Some((spec, body)) = self.create_child_sheet_parts() else {
+            return container(Space::new()).boxed();
+        };
+        crate::kit::modal::modal(&self.document_view.panel_ctx.tokens, spec, body, None)
     }
 
     /// The dialog body: the card in the main window, or the content of its
-    /// own window (no header; the native title bar has the title).
+    /// own window (no title bar; the native one has the title).
     pub(in crate::app::view) fn view_create_child_sheet_body(&self) -> Element<'_, Message> {
-        let Some(confirm) = self.ui_state.create_child_sheet_confirm.as_ref() else {
+        let Some((spec, body)) = self.create_child_sheet_parts() else {
             return container(Space::new()).boxed();
         };
+        crate::kit::modal::modal_card(&self.document_view.panel_ctx.tokens, spec, body, None)
+    }
+
+    /// The dialog's spec (title, size, drag, footer) and its body; `None`
+    /// while it is closed.
+    fn create_child_sheet_parts(
+        &self,
+    ) -> Option<(
+        crate::kit::modal::ModalSpec<'_, Message>,
+        Element<'_, Message>,
+    )> {
+        let confirm = self.ui_state.create_child_sheet_confirm.as_ref()?;
         let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = self.ui_state.i18n.as_ref();
         let later = msg(ProjectMsg::CreateChildSheetAnswered { create: false });
-
-        let header_content: Element<'_, Message> = modal_title_header(
-            t!(i18n, ids::DIALOG_CREATE_CHILD_SHEET_TITLE).into_string(),
-            later.clone(),
-            tokens,
-        );
-        let modal = super::super::super::state::ModalId::CreateChildSheet;
-        let header = self.modal_header(header_content, modal);
+        let modal = crate::app::state::ModalId::CreateChildSheet;
 
         let question = text(t!(
             i18n,
@@ -85,47 +103,30 @@ impl Signex {
             ));
         }
 
-        // In the main window the card is its design width and as tall as its
-        // content; in its own window it fills that window.
-        let width = self.dialog_width(modal, super::sizes::CREATE_CHILD_SHEET);
-        let height = if self.modal_detached(modal) {
-            Length::Fill
-        } else {
-            Length::Shrink
-        };
-        let hint = dialog_caption(t!(i18n, ids::DIALOG_CREATE_CHILD_SHEET_LATER_HINT), tokens);
-        let buttons = footer_buttons(confirm, later, i18n, tokens);
+        let hint = t!(i18n, ids::DIALOG_CREATE_CHILD_SHEET_LATER_HINT);
+        let mut spec = self.kit_dialog_spec(
+            "create-child-sheet",
+            modal,
+            t!(i18n, ids::DIALOG_CREATE_CHILD_SHEET_TITLE).into(),
+            later.clone(),
+            super::sizes::CREATE_CHILD_SHEET,
+        );
+        spec.actions = footer_buttons(confirm, later, i18n);
         // Three buttons and the hint do not share one line at the design
         // width (mockup row 27): the hint goes above the buttons.
-        let footer = if confirm.exists {
-            container(
-                column![
-                    hint,
-                    row![
-                        Space::new().width(Length::Fill),
-                        iced::widget::row(buttons)
-                            .spacing(SP.s)
-                            .align_y(iced::Alignment::Center),
-                    ],
-                ]
-                .spacing(SP.m),
-            )
-            .padding(SP.l)
-            .width(Length::Fill)
-            .boxed()
+        if confirm.exists {
+            body = body.push(
+                container(dialog_caption(hint, tokens))
+                    .padding(iced::Padding {
+                        bottom: SP.m,
+                        ..iced::Padding::ZERO
+                    })
+                    .boxed(),
+            );
         } else {
-            dialog_footer_split(vec![hint], buttons)
-        };
-        container(
-            column![header, dialog_body(body), footer]
-                .width(Length::Fill)
-                .height(height),
-        )
-        .width(width)
-        .height(height)
-        .style(crate::styles::modal_card(tokens))
-        .clip(true)
-        .boxed()
+            spec = spec.hint(hint.into());
+        }
+        Some((spec, dialog_body(body)))
     }
 
     /// The "File" label with the folder the path is relative to on the
@@ -211,29 +212,31 @@ fn footer_buttons<'a>(
     confirm: &CreateChildSheetConfirmState,
     later: Message,
     i18n: &signex_i18n::I18n,
-    tokens: &signex_types::theme::ThemeTokens,
-) -> Vec<Element<'a, Message>> {
-    let mut buttons = vec![dialog_button(
+) -> Vec<FooterAction<'a, Message>> {
+    let action = |kind, label: Localized, on_press| FooterAction {
+        kind,
+        label: label.into(),
+        on_press,
+        icon: None,
+    };
+    let mut buttons = vec![action(
+        FooterKind::Cancel,
         t!(i18n, ids::DIALOG_CREATE_CHILD_SHEET_LATER),
-        DialogButtonKind::Cancel,
         Some(later),
-        tokens,
     )];
     if confirm.exists {
-        buttons.push(dialog_button(
+        buttons.push(action(
+            FooterKind::Apply,
             t!(i18n, ids::DIALOG_CREATE_CHILD_SHEET_OPEN_EXISTING),
-            DialogButtonKind::Secondary,
             Some(msg(ProjectMsg::CreateChildSheetOpenExisting)),
-            tokens,
         ));
     }
     let create =
         (!confirm.exists).then(|| msg(ProjectMsg::CreateChildSheetAnswered { create: true }));
-    buttons.push(dialog_button(
+    buttons.push(action(
+        FooterKind::Primary,
         t!(i18n, ids::DIALOG_BUTTON_CREATE),
-        DialogButtonKind::Primary,
         create,
-        tokens,
     ));
     buttons
 }
@@ -328,7 +331,7 @@ mod tests {
         );
         let texts = lay_out_texts(app.view(window), size);
         assert_apart_and_inside(&texts, Rectangle::with_size(size));
-        let field = find(&texts, "Browse...").bounds;
+        let field = find(&texts, "Browse…").bounds;
         let error = find(&texts, ERROR).bounds;
         assert!(
             error.y >= field.y + field.height,

@@ -31,10 +31,15 @@ impl Scene {
         self.app.escape_overlay_message().is_none()
     }
 
-    /// The corner rule a wire or track run bends by (the status bar's
-    /// corner note shows its mode).
+    /// The corner rule a wire run bends by (the status bar's corner note
+    /// shows its mode).
     pub fn corner_rule(&self) -> CornerRule {
         self.app.interaction_state.corner_rule
+    }
+
+    /// The corner rule a board track run bends by (#3495).
+    pub fn board_corner_rule(&self) -> CornerRule {
+        self.app.interaction_state.board_corner_rule()
     }
 
     /// Whether a wire or bus run is open: its first point is placed.

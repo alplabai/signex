@@ -237,7 +237,18 @@ fn the_overlay_is_the_board_in_the_exporter_frame() {
         .iter()
         .map(|&(x, y)| frame.of_mm(Point::new(x, y), "keepout").expect("finite"))
         .collect();
-    assert_eq!(comparison.overlay.keepouts, vec![keepout]);
+    let rings: Vec<&Vec<PointNm>> = comparison
+        .overlay
+        .keepouts
+        .iter()
+        .map(|k| &k.ring)
+        .collect();
+    assert_eq!(rings, vec![&keepout]);
+    // The keep-out names the copper it keeps clear, for its board label.
+    assert_eq!(
+        comparison.overlay.keepouts[0].layers,
+        vec![signex_types::pcb_layer::CopperLayer::Bottom]
+    );
     let layers: Vec<&FileFunction> = comparison.overlay.copper.iter().map(|(f, _)| f).collect();
     assert_eq!(layers, vec![&top(), &bottom()]);
     assert!(
@@ -269,6 +280,17 @@ fn an_edited_board_lists_each_difference_once() {
     assert_eq!(missing[0].board_layer, Some(top()));
     assert_eq!(missing[0].net.as_deref(), Some("FB"));
     assert_eq!(missing[0].source, None, "only the board has it");
+    // The detail and the board draw the track itself: 0.25 wide, 4 long,
+    // its shapes carried, and no pad at either end.
+    assert_eq!(
+        missing[0].figure,
+        Some(signex_gerber::Figure::Track {
+            width_nm: Some(250_000),
+            length_nm: 4_000_000
+        })
+    );
+    assert!(!missing[0].shapes.is_empty());
+    assert_eq!(missing[0].ends, [None, None]);
 
     let extra = of_kind(&comparison, DifferenceKind::ExtraCopper);
     assert_eq!(extra.len(), 1, "{extra:#?}");

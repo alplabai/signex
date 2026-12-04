@@ -1,0 +1,12 @@
+id: io-python
+language: rust
+severity: info
+message: an embedded Python interpreter
+rule:
+  all:
+    - kind: call_expression
+    - has:
+        field: function
+        kind: scoped_identifier
+        regex: '^pyo3::|^Python::(with_gil|attach|initialize)$|^prepare_freethreaded_python$'
+    - not: { matches: in-test }

@@ -121,7 +121,7 @@ fn no_selection_or_chip_style_resolves_to_the_copper_wash() {
         let flow = FlowProgressStyle::from_tokens(&t, 12.0);
         checked.push((at("running stage"), flow.chip_neutral));
         // A ChipStyle builder.
-        let chip = crate::panels::unions::chip_style(&t);
+        let chip = crate::styles::chip_style(&t);
         checked.push((at("filter chip on"), chip.on_fill));
         checked.push((at("filter chip on ink"), chip.on_ink));
         // The form controls, which read the look from the theme.
@@ -265,5 +265,27 @@ fn a_status_colour_on_the_selected_fill_reads() {
             status_on_selected(ti(t.error), &t, MIN_TEXT_CONTRAST),
             "{id:?} {look:?}"
         );
+    }
+}
+
+/// Mockup T2: a chosen option tile is the selected fill with a neutral
+/// `ink4` hairline; the copper accent stays on radio dots, in Graphite
+/// Light and Dark.
+#[test]
+fn a_chosen_option_tile_has_a_neutral_hairline_not_the_accent() {
+    use crate::panels::form_look::{FormLook, option_tile};
+    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let theme = crate::app::Signex::id_to_iced_theme(id);
+        let look = FormLook::of(&theme);
+        let on = option_tile(true)(&theme, button::Status::Active);
+        assert_eq!(on.border.color, look.ink4, "{id:?}");
+        assert_ne!(on.border.color, look.accent, "{id:?}");
+        assert_eq!(
+            on.background,
+            Some(Background::Color(look.selected)),
+            "{id:?}"
+        );
+        let off = option_tile(false)(&theme, button::Status::Active);
+        assert_eq!(off.border.color, look.line, "{id:?}");
     }
 }

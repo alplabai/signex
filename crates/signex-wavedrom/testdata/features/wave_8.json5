@@ -1,0 +1,2 @@
+// `8`: data in colour 8, into and out of other data.
+{signal: [{name: "8", wave: "d8.9.8.=8.z", data: ["a", "b", "c", "d", "e"]}]}

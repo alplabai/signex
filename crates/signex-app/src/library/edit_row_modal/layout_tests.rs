@@ -305,3 +305,37 @@ fn the_binding_cards_fit_the_left_column() {
         );
     }
 }
+
+/// Mockup row 130: the footer's ends sit on the fields' edges, the body's
+/// inset, not the default footer inset. A fixed-width stand-in for a button
+/// ends exactly `inset` from the right edge (the geometry holds no colour,
+/// so it is the same in both Graphite themes).
+#[test]
+fn the_footer_ends_sit_on_the_bodys_inset() {
+    use iced::Widget as _;
+    use signex_i18n::UserText;
+    use signex_widgets::text;
+    let left: iced::Element<'_, ()> = text(UserText::new("Left")).width(40.0).boxed();
+    let right: iced::Element<'_, ()> = text(UserText::new("Right")).width(60.0).boxed();
+    let footer = crate::styles::dialog_footer_inset(vec![left], vec![right], COLUMN_PAD[1]);
+    let texts = lay_out_texts(footer, CARD);
+    let left = find(&texts, "Left").bounds;
+    let right = find(&texts, "Right").bounds;
+    assert!((left.x - COLUMN_PAD[1]).abs() < 0.5, "{left:?}");
+    assert!(
+        (right.x + right.width - (CARD.width - COLUMN_PAD[1])).abs() < 0.5,
+        "{right:?}"
+    );
+}
+
+/// The modal's Save ends inside the fields' right edge, in both themes.
+#[test]
+fn save_ends_inside_the_fields_right_edge() {
+    let (path, edit) = modal();
+    let (texts, _) = probe(&path, &edit, false, RELOAD);
+    let save = find(&texts, "Save").bounds;
+    assert!(
+        save.x + save.width <= CARD.width - COLUMN_PAD[1] + 0.5,
+        "{save:?}"
+    );
+}

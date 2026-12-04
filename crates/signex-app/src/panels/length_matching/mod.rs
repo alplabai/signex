@@ -7,16 +7,19 @@
 //! [`LengthMatchingUi`], and both send [`LengthMatchingMsg`]. Every edit is
 //! a `set_length_group` or `remove_length_group` step on the board.
 
+mod delete_confirm;
 mod model;
+mod tab_grid;
 #[cfg(test)]
 mod tests;
+mod topology;
 mod view;
 
 pub use model::{
-    LengthField, LengthFilter, LengthGroupRow, LengthMatchingFacts, LengthMatchingMsg,
-    LengthMatchingUi, LengthMemberRow,
+    DeleteAsk, LengthField, LengthFilter, LengthGroupRow, LengthMatchingFacts, LengthMatchingMsg,
+    LengthMatchingUi, LengthMemberRow, MemberDrag,
 };
-pub use view::{panel_view, tab_view};
+pub use view::{delete_confirm_shown, panel_view, tab_view};
 
 use super::PanelMsg;
 

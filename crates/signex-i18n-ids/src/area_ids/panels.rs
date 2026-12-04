@@ -54,10 +54,12 @@ define_ids! {
     PANELS_STATUS_BAR_VARIANT_COMPARE = "panels-status-bar-variant-compare";
     PANELS_STATUS_BAR_VARIANT_MANAGE = "panels-status-bar-variant-manage";
     PANELS_STATUS_BAR_VARIANT_FITTED = "panels-status-bar-variant-fitted";
+    PANELS_STATUS_BAR_VARIANT_FITTED_CAPTION = "panels-status-bar-variant-fitted-caption";
     PANELS_GRID_SNAP_TITLE = "panels-grid-snap-title";
     PANELS_GRID_SNAP_PITCH = "panels-grid-snap-pitch";
     PANELS_GRID_SNAP_PITCH_VALUE = "panels-grid-snap-pitch-value";
     PANELS_GRID_SNAP_FOOT = "panels-grid-snap-foot";
+    PANELS_GRID_SNAP_PREVIEW_CAPTION = "panels-grid-snap-preview-caption";
     PANELS_LIST_GROUP_PROJECT = "panels-list-group-project";
     PANELS_LIST_GROUP_INSPECT = "panels-list-group-inspect";
     PANELS_LIST_GROUP_VERIFY = "panels-list-group-verify";
@@ -80,12 +82,13 @@ define_ids! {
     PANELS_PCB_NETS_COLUMN_CLASS = "panels-pcb-nets-column-class";
     PANELS_PCB_NETS_NO_CLASS = "panels-pcb-nets-no-class";
     PANELS_PCB_NETS_NO_MATCH = "panels-pcb-nets-no-match";
+    PANELS_PCB_NETS_DETAIL_SUB = "panels-pcb-nets-detail-sub";
+    PANELS_PCB_NETS_PAD_COUNT = "panels-pcb-nets-pad-count";
     PANELS_PCB_NETS_DETAIL_PADS = "panels-pcb-nets-detail-pads";
     PANELS_PCB_NETS_DETAIL_PAD = "panels-pcb-nets-detail-pad";
     PANELS_PCB_NETS_DETAIL_MULTI = "panels-pcb-nets-detail-multi";
     PANELS_PCB_NETS_DETAIL_TRACKS = "panels-pcb-nets-detail-tracks";
     PANELS_PCB_NETS_DETAIL_TRACK_COUNT = "panels-pcb-nets-detail-track-count";
-    PANELS_PCB_NETS_DETAIL_LAYER_TRACKS = "panels-pcb-nets-detail-layer-tracks";
     PANELS_PCB_NETS_DETAIL_VIAS = "panels-pcb-nets-detail-vias";
     PANELS_PCB_NETS_DETAIL_MM = "panels-pcb-nets-detail-mm";
     PANELS_NET_CLASSES_SECTION = "panels-net-classes-section";
@@ -312,6 +315,7 @@ define_ids! {
     PANELS_ERC_WAIVED_GROUP = "panels-erc-waived-group";
     PANELS_ERC_NET_WAIVER_TITLE = "panels-erc-net-waiver-title";
     PANELS_ERC_WAIVED_BY = "panels-erc-waived-by";
+    PANELS_ERC_WAIVE_AUTHOR = "panels-erc-waive-author";
     PANELS_WAIVER_NEEDS_REASON = "panels-waiver-needs-reason";
     PANELS_MESSAGES_LEVEL_ALL = "panels-messages-level-all";
     PANELS_MESSAGES_ALL_SOURCES = "panels-messages-all-sources";
@@ -557,8 +561,7 @@ define_ids! {
     PANELS_PCB_POURS_NO_MATCH = "panels-pcb-pours-no-match";
     PANELS_PCB_POURS_SUMMARY = "panels-pcb-pours-summary";
     PANELS_PCB_CLASSES_SUMMARY = "panels-pcb-classes-summary";
-    PANELS_PCB_CLASSES_FIRST_WINS = "panels-pcb-classes-first-wins";
-    PANELS_PCB_CLASSES_RULE_SUMMARY = "panels-pcb-classes-rule-summary";
+    PANELS_PCB_CLASSES_FIRST_WINS = "panels-pcb-classes-first-wins";    PANELS_PCB_CLASSES_RULE_SUMMARY = "panels-pcb-classes-rule-summary";
     PANELS_PCB_CLASSES_VIA_SUMMARY = "panels-pcb-classes-via-summary";
     PANELS_PCB_CLASSES_UNSET = "panels-pcb-classes-unset";
     PANELS_PCB_CLASSES_NETS = "panels-pcb-classes-nets";

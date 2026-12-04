@@ -11,15 +11,15 @@ use std::path::PathBuf;
 use iced::widget::{Row, column, pick_list};
 use signex_i18n::{I18n, MessageId, UserText, ids, t};
 use signex_types::schematic::SelectedItem;
-use signex_widgets::chips::{ChipMetrics, ChipStyle, ChipTone, chip, tag_chip};
+use signex_widgets::chips::{ChipMetrics, ChipTone, chip, tag_chip};
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
-use signex_widgets::text_input;
+use signex_widgets::{PickListPlaceholder as _, text_input};
 
 use super::messages_row::{MessageSource, clock_time, document_name, named_documents};
 use super::*;
 use crate::diagnostics::{DiagnosticEntry, DiagnosticLevel};
 use crate::styles::tokens::resolve;
-use crate::styles::{PillTone, Spacing, TypeScale};
+use crate::styles::{PillTone, Spacing, TypeScale, chip_style};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -28,8 +28,14 @@ const SP: Spacing = Spacing::DEFAULT;
 const GLYPH_ADVANCE_EM: f32 = 0.62;
 /// Width of the filter field, in em of the body size.
 const FILTER_FIELD_EM: f32 = 20.0;
+/// The least the filter field takes on the shared line, in em of the body.
+const FILTER_FIELD_MIN_EM: f32 = 10.0;
 /// Clock time cells are `HH:MM:SS`.
 const TIME_CHARS: usize = 8;
+/// How Document, Source and Message share the width Class and Time leave.
+const DOCUMENT_PORTION: u16 = 2;
+const SOURCE_PORTION: u16 = 2;
+const MESSAGE_PORTION: u16 = 4;
 
 /// A level chip: every visible message, or one level.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -196,18 +202,6 @@ fn messages_msg(msg: MessagesPanelMsg) -> PanelMsg {
     PanelMsg::MessagesView(msg)
 }
 
-fn chip_style(tokens: &ThemeTokens) -> ChipStyle {
-    let r = resolve(tokens);
-    ChipStyle {
-        fill: r.field,
-        edge: theme_ext::border_color(tokens),
-        hover: theme_ext::hover_color(tokens),
-        ink: r.ink3,
-        on_fill: r.selected,
-        on_ink: r.selected_ink,
-    }
-}
-
 /// The tone of a level: the row's CLASS pill and the level chip's tag.
 fn level_tone(level: DiagnosticLevel) -> PillTone {
     match level {
@@ -299,7 +293,7 @@ fn filter_field<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
             .align_y(iced::Alignment::Center),
     )
     .padding([0.0, SP.m])
-    .width(Length::Fixed(TS.body * FILTER_FIELD_EM))
+    .width(Length::FillPortion(2).max(TS.body * FILTER_FIELD_EM))
     .center_y(field_height)
     .style(crate::styles::field(tokens, false))
     .boxed()
@@ -342,35 +336,71 @@ fn toolbar<'a>(ctx: &'a PanelContext, visible: &[&DiagnosticEntry]) -> Element<'
             .map(|d| MessagesChoice::Document(Some(d))),
     );
     let label = move |choice: &MessagesChoice| choice_label(i18n, choice);
-    let dropdown = |selected: MessagesChoice, options: Vec<MessagesChoice>| {
+    let dropdown = |selected: MessagesChoice, options: Vec<MessagesChoice>, width: Length| {
         pick_list(Some(selected), options, label)
             .graphite()
+            .width(width)
             .on_select(|choice: MessagesChoice| match choice {
                 MessagesChoice::Source(s) => messages_msg(MessagesPanelMsg::SourcePicked(s)),
                 MessagesChoice::Document(d) => messages_msg(MessagesPanelMsg::DocumentPicked(d)),
             })
             .boxed()
     };
-    let line = resolve(&ctx.tokens).line_strong;
-    let rule = container(Space::new())
-        .width(Length::Fixed(crate::styles::HAIRLINE))
-        .height(Length::Fixed(TS.body * crate::styles::LINE_HEIGHT))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(line)),
-            ..container::Style::default()
-        });
-    row![
+    // The filter, then the chips and the dropdowns, on one line while they
+    // fit at their natural widths (the filter takes what is left, between
+    // its least and its most); otherwise two rows: the chips, then the
+    // dropdowns and the filter sharing the width (`FitBar`, as the Command
+    // Log's bar). Measured at layout time, never a wrap.
+    let middle = row![
         level_chips(ctx, visible),
-        rule,
-        dropdown(MessagesChoice::Source(view.source), sources),
-        dropdown(MessagesChoice::Document(view.document.clone()), documents),
-        Space::new().width(Length::Fill).height(Length::Shrink),
-        filter_field(ctx),
+        dropdown(
+            MessagesChoice::Source(view.source),
+            sources.clone(),
+            Length::Shrink
+        ),
+        dropdown(
+            MessagesChoice::Document(view.document.clone()),
+            documents.clone(),
+            Length::Shrink
+        ),
     ]
     .spacing(SP.s)
-    .padding([SP.s, SP.m])
-    .align_y(iced::Alignment::Center)
-    .boxed()
+    .align_y(iced::Alignment::Center);
+    let stacked = column![
+        level_chips(ctx, visible),
+        row![
+            dropdown(
+                MessagesChoice::Source(view.source),
+                sources,
+                Length::FillPortion(1)
+            ),
+            dropdown(
+                MessagesChoice::Document(view.document.clone()),
+                documents,
+                Length::FillPortion(1)
+            ),
+            filter_field(ctx),
+        ]
+        .spacing(SP.s)
+        .align_y(iced::Alignment::Center)
+        .width(Length::Fill),
+    ]
+    .spacing(SP.s)
+    .width(Length::Fill);
+    let bar: Element<'a, PanelMsg> = signex_widgets::FitBar::new(
+        filter_field(ctx),
+        middle.boxed(),
+        Space::new().boxed(),
+        stacked.boxed(),
+    )
+    .field_width(TS.body * FILTER_FIELD_MIN_EM, TS.body * FILTER_FIELD_EM)
+    .spacing(SP.s)
+    .into();
+    container(bar)
+        .padding([SP.s, SP.m])
+        .width(Length::Fill)
+        .clip(true)
+        .boxed()
 }
 
 /// Width of a column whose longest value is `chars` long at `size`.
@@ -457,38 +487,75 @@ fn show_message(entry: &DiagnosticEntry) -> Option<MessagesPanelMsg> {
     })
 }
 
-/// The Message cell of a Messages row: the text, then the link to the command
-/// the row offers, if any (`messages_row::row_action`), and Show when the
-/// row names a sheet.
+/// The Message cell of a Messages row: the text, then the actions the row
+/// offers, if any (`messages_row::row_actions`), and Show when the row names
+/// a sheet.
 fn message_text<'a>(
     tokens: &ThemeTokens,
     i18n: &I18n,
     entry: &'a DiagnosticEntry,
     ink: iced::Color,
 ) -> Element<'a, PanelMsg> {
+    use super::messages_row::RowAction;
     let line = text(UserText::new(entry.message.as_str()))
         .size(TS.body)
         .color(ink);
-    let link = super::messages_row::row_action(entry)
-        .map(|(link, label)| (PanelMsg::MessageLinkPressed(link), label));
-    let show = show_message(entry).map(|msg| (messages_msg(msg), ids::PANELS_MESSAGES_SHOW));
-    if link.is_none() && show.is_none() {
+    let mut actions = super::messages_row::row_actions(entry);
+    if let Some(msg) = show_message(entry) {
+        actions.push(RowAction::Button(
+            messages_msg(msg),
+            ids::PANELS_MESSAGES_SHOW,
+        ));
+    }
+    if actions.is_empty() {
         return line.boxed();
     }
+    // The row's links read as accent, underlined, medium (mockup row 86).
+    let accent = super::validation_kit::link_ink(tokens);
+    // The message takes what the links leave and wraps in it, so the links
+    // end at the cell's edge rather than past it.
     let mut cell: Row<Element<'a, PanelMsg>> = Row::new()
-        .push(line.boxed())
-        .push(Space::new().width(6).height(Length::Shrink).boxed())
+        .push(line.width(Length::Fill).boxed())
+        .width(Length::Fill)
+        .spacing(SP.s)
         .align_y(iced::Alignment::Center);
-    for (press, label) in link.into_iter().chain(show) {
-        cell = cell.push(
-            signex_widgets::button(text(t!(i18n, label)).size(TS.body).color(ink))
-                .padding([SP.xs, SP.m])
-                .on_press(press)
-                .style(crate::styles::menu_item(tokens))
-                .boxed(),
-        );
+    for action in actions {
+        cell = cell.push(match action {
+            RowAction::Button(press, label) => {
+                super::validation_kit::link(t!(i18n, label), press, accent)
+            }
+            RowAction::ReplaceFont { document, family } => {
+                replace_font_list(i18n, document, family)
+            }
+        });
     }
     cell.boxed()
+}
+
+/// Replace with another font... (#3401): the project and installed families
+/// other than the missing one; picking one replaces it on the sheet.
+fn replace_font_list<'a>(i18n: &I18n, document: PathBuf, family: String) -> Element<'a, PanelMsg> {
+    use crate::choice::Choice;
+    let choices: Vec<Choice<String>> =
+        super::element_properties::font_row::replacement_families(&family)
+            .into_iter()
+            .map(|name| Choice {
+                label: name.clone(),
+                value: name,
+            })
+            .collect();
+    pick_list(None::<Choice<String>>, choices, |c: &Choice<String>| {
+        c.label.clone()
+    })
+    .graphite()
+    .placeholder_label(t!(i18n, ids::PROJECT_FONTS_REPLACE))
+    .on_select(move |c: Choice<String>| PanelMsg::MissingFontActed {
+        document: document.clone(),
+        family: family.clone(),
+        action: super::MissingFontAction::Replace { with: c.value },
+    })
+    .padding([SP.xs, SP.m])
+    .boxed()
 }
 
 /// The empty state: centred title, the hint, and the variables in mono.
@@ -496,6 +563,24 @@ fn empty_state<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     let i18n = &*ctx.i18n;
     let r = resolve(&ctx.tokens);
     let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
+    let words = |id| text(t!(i18n, id)).size(TS.caption).color(r.ink3);
+    // Environment variables: code, the same in every language.
+    let variable = |name: &'static str| {
+        text(UserText::new(name))
+            .size(TS.caption)
+            .font(mono)
+            .color(r.ink3)
+    };
+    // One line: "Set RUST_LOG=debug or SIGNEX_LOG=debug for verbose output".
+    let hint = row![
+        words(ids::PANELS_MESSAGES_HINT_SET),
+        variable("RUST_LOG=debug"),
+        words(ids::PANELS_MESSAGES_HINT_OR),
+        variable("SIGNEX_LOG=debug"),
+        words(ids::PANELS_MESSAGES_HINT_FOR),
+    ]
+    .spacing(SP.xs)
+    .wrap();
     container(
         column![
             text(t!(i18n, ids::PANELS_MESSAGES_EMPTY))
@@ -505,14 +590,7 @@ fn empty_state<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
                     ..crate::fonts::iced_font_for_family(crate::fonts::DEFAULT_UI_FONT)
                 })
                 .color(theme_ext::text_primary(&ctx.tokens)),
-            text(t!(i18n, ids::PANELS_MESSAGES_VERBOSE_HINT))
-                .size(TS.caption)
-                .color(r.ink3),
-            // Environment variables: code, the same in every language.
-            text(UserText::new("RUST_LOG=debug  ·  SIGNEX_LOG=debug"))
-                .size(TS.caption)
-                .font(mono)
-                .color(r.ink3),
+            hint,
         ]
         .spacing(SP.xs)
         .align_x(iced::Alignment::Center),
@@ -534,20 +612,17 @@ pub fn view_messages<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     }
     let rows = shown(&ctx.diagnostics, view, verbose, i18n);
     let r = resolve(tokens);
-    let (sunken, line, ink3, ink4, err_soft) = (r.sunken, r.line_soft, r.ink3, r.ink4, r.err_soft);
+    let (sunken, ink3, ink4, err_soft) = (r.sunken, r.ink3, r.ink4, r.err_soft);
     let ink = theme_ext::text_primary(tokens);
     let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
-    let [class_w, document_w, source_w, time_w] = column_widths(i18n, &rows);
-    let rule = move || -> Element<'a, PanelMsg> {
-        container(Space::new())
-            .height(Length::Fixed(crate::styles::HAIRLINE))
-            .width(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(line)),
-                ..container::Style::default()
-            })
-            .boxed()
-    };
+    // Class and Time keep their natural width; Document, Source and Message
+    // share the rest, so the row never runs past the pane's content edge in
+    // a narrow dock. A Document or Source value that does not fit is clipped.
+    let [class_w, _, _, time_w] = column_widths(i18n, &rows);
+    let document_w = Length::FillPortion(DOCUMENT_PORTION);
+    let source_w = Length::FillPortion(SOURCE_PORTION);
+    let message_w = Length::FillPortion(MESSAGE_PORTION);
+    let rule = move || -> Element<'a, PanelMsg> { crate::kit::divider::horizontal(tokens) };
     let caps = move |label: MessageId| -> Element<'a, PanelMsg> {
         text(t!(i18n, label)).size(TS.section).color(ink3).boxed()
     };
@@ -562,15 +637,9 @@ pub fn view_messages<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
                     caps(ids::PANELS_MESSAGES_COLUMN_CLASS),
                     Length::Fixed(class_w)
                 ),
-                cell(
-                    caps(ids::PANELS_MESSAGES_COLUMN_DOCUMENT),
-                    Length::Fixed(document_w)
-                ),
-                cell(
-                    caps(ids::PANELS_MESSAGES_COLUMN_SOURCE),
-                    Length::Fixed(source_w)
-                ),
-                cell(caps(ids::PANELS_MESSAGES_COLUMN_MESSAGE), Length::Fill),
+                cell(caps(ids::PANELS_MESSAGES_COLUMN_DOCUMENT), document_w),
+                cell(caps(ids::PANELS_MESSAGES_COLUMN_SOURCE), source_w),
+                cell(caps(ids::PANELS_MESSAGES_COLUMN_MESSAGE), message_w),
                 cell(
                     caps(ids::PANELS_MESSAGES_COLUMN_TIME),
                     Length::Fixed(time_w)
@@ -607,19 +676,16 @@ pub fn view_messages<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
                         level_pill(tokens, i18n, entry.level),
                         Length::Fixed(class_w)
                     ),
-                    cell(
-                        document_text(i18n, entry, ink3, ink4),
-                        Length::Fixed(document_w),
-                    ),
+                    cell(document_text(i18n, entry, ink3, ink4), document_w,),
                     cell(
                         text(t!(i18n, MessageSource::of_code(&entry.code).id()))
                             .size(TS.body)
                             .color(ink3)
                             .wrapping(iced::widget::text::Wrapping::None)
                             .boxed(),
-                        Length::Fixed(source_w),
+                        source_w,
                     ),
-                    cell(message_text(tokens, i18n, entry, ink), Length::Fill),
+                    cell(message_text(tokens, i18n, entry, ink), message_w),
                     cell(
                         text(UserText::new(clock_time(entry.at)))
                             .size(TS.body)

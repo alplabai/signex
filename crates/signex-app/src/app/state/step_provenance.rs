@@ -13,8 +13,8 @@ use crate::app::core::undo_groups::{UndoGroupKind, UndoGroupSheets};
 impl DocumentState {
     /// Give `provenance` to the steps recorded after `mark` in every undo
     /// history held here: sheets, boards, symbol and footprint editors,
-    /// component rows, and each project's General, rule and net-class
-    /// histories.
+    /// block diagrams, component rows, and each project's General, rule and
+    /// net-class histories.
     pub(crate) fn stamp_steps_after(&mut self, mark: StepMark, provenance: &Arc<StepProvenance>) {
         for engine in self.engines.values_mut() {
             engine.stamp_steps_after(mark, provenance);
@@ -26,6 +26,9 @@ impl DocumentState {
             editor.stamp_steps_after(mark, provenance);
         }
         for editor in self.footprint_editors.values_mut() {
+            editor.stamp_steps_after(mark, provenance);
+        }
+        for editor in self.block_diagrams.editors.values_mut() {
             editor.stamp_steps_after(mark, provenance);
         }
         for history in self.general_history.values_mut() {
@@ -56,6 +59,14 @@ impl DocumentState {
         }
         for history in self.general_history.values_mut() {
             history.close_run();
+        }
+    }
+
+    /// Close the open typing run on the sheet at `path` only, so its next
+    /// edit is a step of its own.
+    pub(crate) fn end_typing_run_on(&mut self, path: &std::path::Path) {
+        if let Some(engine) = self.engines.get_mut(path) {
+            engine.end_field_edit_run();
         }
     }
 

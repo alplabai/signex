@@ -269,7 +269,7 @@ fn an_smd_pad_shows_its_own_layer_and_no_pad_stack() {
             "SMD",
             "3 of 8 pads",
             "Edit in Sketch ▸",
-            "Pad · Top Layer",
+            "PAD · TOP LAYER",
             "Size X / Y",
             "Copper offset",
             "Top Paste",
@@ -283,14 +283,14 @@ fn an_smd_pad_shows_its_own_layer_and_no_pad_stack() {
             "Pad Features",
         ],
         &[
-            "Pad Stack",
+            "PAD STACK",
             "Simple",
             "Top-Middle-Bottom",
             "Full Stack",
             "Bottom Paste",
             "Bottom Solder mask",
             "Inner",
-            "Hole Details",
+            "HOLE DETAILS",
             "PASTE",
             "SOLDER",
             // Pad Features starts closed.
@@ -354,12 +354,12 @@ fn a_through_hole_pad_shows_multi_layer_its_pad_stack_and_no_paste() {
         &[
             "Through-hole",
             "Multi-Layer",
-            "Pad Stack",
+            "PAD STACK",
             "Simple",
             "Top-Middle-Bottom",
             "Full Stack",
             "Layers",
-            "Hole Details",
+            "HOLE DETAILS",
             "Plated",
             "Thermal relief",
             "Air gap",
@@ -371,7 +371,7 @@ fn a_through_hole_pad_shows_multi_layer_its_pad_stack_and_no_paste() {
             "Copper offset",
             "Electrical Type",
         ],
-        &["Top Paste", "Bottom Paste", "Pad · Top Layer"],
+        &["Top Paste", "Bottom Paste", "PAD · TOP LAYER"],
     );
 }
 
@@ -418,7 +418,7 @@ fn a_non_plated_hole_hides_what_needs_copper() {
         &pad_texts(&app),
         &[
             "NPTH",
-            "Hole Details",
+            "HOLE DETAILS",
             "Plated",
             "Top Solder mask",
             "Bottom Solder mask",
@@ -426,8 +426,8 @@ fn a_non_plated_hole_hides_what_needs_copper() {
         &[
             "Electrical Type",
             "Copper offset",
-            "Pad Stack",
-            "Pad · Top Layer",
+            "PAD STACK",
+            "PAD · TOP LAYER",
             "Thermal relief",
             "Top Paste",
         ],
@@ -722,7 +722,10 @@ fn the_mask_caption_drops_under_its_label_in_a_narrow_dock() {
     let mut app = app_with_eight_pads();
     edit(&mut app, FootprintEditorMsg::SelectPad(Some(2)));
     let place = |dock: iced::Size| {
-        let texts: Vec<_> = crate::layout_probe::lay_out_texts(view(&app), dock)
+        // In the pane scroller, as the app draws it, so the dock width means
+        // the width left inside the side inset and the bar's room.
+        let scrolled = iced::Widget::boxed(crate::panels::panel_scrollable(view(&app)));
+        let texts: Vec<_> = crate::layout_probe::lay_out_texts(scrolled, dock)
             .into_iter()
             .map(|mut t| {
                 t.text = t.text.replace(['\u{2068}', '\u{2069}'], "");

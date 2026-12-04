@@ -106,15 +106,23 @@ impl Signex {
             .filter(|s| s.stats_key.as_ref() == Some(&key))
             .map_or_else(|| pcb_geom::BoardStats::of(board), |s| s.stats.clone());
         let ratsnest = &self.interaction_state.pcb_ratsnest;
+        // A step typed on another board is not this board's to show (#3477).
+        let mut view = self.ui_state.pcb_board_panel.clone();
+        if view.grid_draft_board.as_ref() != Some(&tab.path) {
+            view.grid_draft = None;
+        }
         let summary = crate::panels::PcbBoardSummary {
-            unrouted_nets: ratsnest.unrouted_nets(&key),
+            // The status bar's Unrouted count, one per ratsnest line.
+            unrouted_connections: ratsnest
+                .counts_for(&tab.path, revision)
+                .map(|counts| counts.unrouted),
             hidden_nets: ratsnest.hidden_net_count(&tab.path),
             filter: self.ui_state.pcb_pick_filter.clone(),
             presets: self.ui_state.pcb_filter_presets.clone(),
             preset_editing: self.ui_state.pcb_filter_preset_editing,
             snap: self.ui_state.pcb_snap.clone(),
             fast_grids_mm: self.ui_state.fast_grids_mm,
-            view: self.ui_state.pcb_board_panel.clone(),
+            view,
             stats_key: Some(key),
             ..crate::panels::PcbBoardSummary::with_stats(board, tab.title.clone(), selected, stats)
         };
@@ -124,14 +132,17 @@ impl Signex {
             .pcb_component_facts(&tab.path, board)
             .filter(|_| placing.is_none());
         let primitive = placing.or_else(|| self.pcb_primitive_facts(&tab.path, board));
-        Some(
-            summary
+        // #3497: an armed route tool's page replaces the Track form.
+        let route = self.route_page_facts(&tab.path, board).map(Box::new);
+        Some(crate::panels::PcbBoardSummary {
+            route,
+            ..summary
                 .with_footprint(footprint)
                 .with_component(component)
                 .with_primitive(primitive)
                 // #2457: one room selected shows Room Properties.
-                .with_room(self.room_facts(&tab.path, board)),
-        )
+                .with_room(self.room_facts(&tab.path, board))
+        })
     }
 
     /// Bring the board summary in step with a selection change, without a

@@ -7,7 +7,7 @@
 use std::sync::LazyLock;
 
 use iced::widget::{Row, Space, TextInput, column, container, stack, svg};
-use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Theme, Widget as _};
+use iced::{Alignment, Background, Border, Element, Length, Padding, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, UserText};
 use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::enable_section::dependents_veil;
@@ -16,7 +16,10 @@ use signex_widgets::{CheckboxLabel as _, Label, SegmentedStyle, checkbox, text};
 
 use crate::app::Message;
 use crate::panels::form_look::{checkbox_style, text_input_style};
-use crate::styles::{HAIRLINE, PillTone, Radii, Spacing, TypeScale, pill, pill_colors, ti, tokens};
+use crate::styles::{
+    HAIRLINE, PillTone, Radii, Spacing, TypeScale, chrome_separator, pill, pill_colors, ti,
+    tinted_glyph, tokens,
+};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -71,13 +74,7 @@ pub(in crate::app::view::dialogs) fn glyph_field<'a>(
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
     let ink = tokens::resolve(tokens).ink4;
-    let icon = svg(glyph.handle(theme))
-        .width(Length::Fixed(GLYPH))
-        .height(Length::Fixed(GLYPH))
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        });
+    let icon = tinted_glyph(glyph.handle(theme), GLYPH, ink);
     let input = input
         .style(text_input_style)
         .padding(Padding {
@@ -144,15 +141,7 @@ pub(in crate::app::view::dialogs) fn status_glyph<'a>(
     tone: PillTone,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
-    let ink = pill_colors(tokens, tone).1;
-    svg(glyph_of(tone))
-        .width(Length::Fixed(GLYPH))
-        .height(Length::Fixed(GLYPH))
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        })
-        .boxed()
+    tinted_glyph(glyph_of(tone), GLYPH, pill_colors(tokens, tone).1)
 }
 
 /// An uppercase section label (LAYER SETS) with an optional count on the
@@ -163,7 +152,6 @@ pub(in crate::app::view::dialogs) fn section_head<'a>(
     i18n: &I18n,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
-    let r = tokens::resolve(tokens);
     let mut line: Row<Element<'a, Message>> =
         Row::new().spacing(SP.m).align_y(Alignment::Center).push(
             container(section_label(label, i18n, tokens))
@@ -173,7 +161,7 @@ pub(in crate::app::view::dialogs) fn section_head<'a>(
     if let Some(count) = count {
         line = line.push(caption(count, tokens));
     }
-    column![line, rule(r.line_soft)]
+    column![line, crate::kit::divider::horizontal(tokens)]
         .spacing(HEAD_RULE_GAP)
         .width(Length::Fill)
         .boxed()
@@ -196,15 +184,13 @@ pub(in crate::app::view::dialogs) fn section_label<'a>(
         .boxed()
 }
 
-/// A full-width hairline in `ink`.
-pub(in crate::app::view::dialogs) fn rule<'a>(ink: Color) -> Element<'a, Message> {
+/// A full-width hairline in the `border` ink (a table's closing rule); the
+/// soft rules are `kit::divider::horizontal`.
+pub(in crate::app::view::dialogs) fn border_rule<'a>(tokens: &ThemeTokens) -> Element<'a, Message> {
     container(Space::new())
         .width(Length::Fill)
         .height(Length::Fixed(HAIRLINE))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(ink)),
-            ..container::Style::default()
-        })
+        .style(chrome_separator(tokens))
         .boxed()
 }
 
@@ -325,5 +311,20 @@ pub(in crate::app::view::dialogs) fn dependent<'a>(
     match dependents_veil(ti(tokens.paper), is_live) {
         Some(veil) => unless_read_only_veiled(true, veil, control),
         None => control,
+    }
+}
+
+/// One button of a [`crate::kit::dialog_footer`]: its kind fixes the side,
+/// the order and the look.
+pub(in crate::app::view::dialogs) fn footer_action<'a>(
+    kind: crate::kit::FooterKind,
+    label: impl Into<Label<'a>>,
+    on_press: Option<Message>,
+) -> crate::kit::FooterAction<'a, Message> {
+    crate::kit::FooterAction {
+        kind,
+        label: label.into(),
+        on_press,
+        icon: None,
     }
 }

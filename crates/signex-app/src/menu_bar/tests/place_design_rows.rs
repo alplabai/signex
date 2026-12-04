@@ -52,7 +52,7 @@ fn net_label_arms_the_net_ghost_and_ends_a_pending_port() {
 fn component_opens_the_part_picker() {
     let mut app = one_symbol_selected();
     let before = probe(&app);
-    let _ = click(&mut app, "Place/Component...");
+    let _ = click(&mut app, "Place/Component…");
     assert_eq!(
         probe(&app),
         Probe {
@@ -69,8 +69,8 @@ fn component_opens_the_part_picker() {
 fn component_on_a_board_opens_the_part_picker() {
     let mut app = loaded_board_app();
     // "Component..." as on a sheet (Caner, 2026-11-25).
-    assert!(row_is_live(&app, "Place/Component..."));
-    let _ = click(&mut app, "Place/Component...");
+    assert!(row_is_live(&app, "Place/Component…"));
+    let _ = click(&mut app, "Place/Component…");
     assert!(app.library.picker.is_some(), "the picker opened");
     assert!(app.interaction_state.pcb_tool.is_none(), "no tool");
     assert!(app.interaction_state.pcb_carry.is_none(), "no part yet");
@@ -107,7 +107,7 @@ fn place_rows_need_a_schematic() {
         "Place/Wire",
         "Place/Bus",
         "Place/Net Label",
-        "Place/Component...",
+        "Place/Component…",
         "Place/Power Port",
         "Place/Junction",
         "Place/Text",
@@ -185,7 +185,7 @@ fn unnumbered(refs: &[&str]) -> Signex {
 fn annotate_opens_its_dialog_and_reset_asks_to_confirm() {
     let mut app = one_symbol_selected();
     let before = probe(&app);
-    let _ = click(&mut app, "Tools/Annotation/Annotate Schematics...");
+    let _ = click(&mut app, "Tools/Annotation/Annotate Schematics…");
     assert_eq!(
         probe(&app),
         Probe {
@@ -195,7 +195,7 @@ fn annotate_opens_its_dialog_and_reset_asks_to_confirm() {
     );
 
     let mut app = one_symbol_selected();
-    let _ = click(&mut app, "Tools/Annotation/Reset Schematic Designators...");
+    let _ = click(&mut app, "Tools/Annotation/Reset Schematic Designators…");
     assert_eq!(
         probe(&app),
         Probe {
@@ -249,7 +249,7 @@ fn reset_duplicates_resets_only_the_repeated_designators() {
     let mut app = unnumbered(&["R1", "R1", "C7"]);
     let task = click(
         &mut app,
-        "Tools/Annotation/Reset Duplicate Schematic Designators...",
+        "Tools/Annotation/Reset Duplicate Schematic Designators…",
     );
     settle_task(&mut app, task);
     assert_eq!(probe(&app).refs, ["R?", "R?", "C7"]);
@@ -273,7 +273,7 @@ fn electrical_rules_check_opens_the_erc_dialog() {
 fn parameter_manager_opens_its_table() {
     let mut app = one_symbol_selected();
     let before = probe(&app);
-    let _ = click(&mut app, "Design/Parameter Manager...");
+    let _ = click(&mut app, "Design/Parameter Manager…");
     assert_eq!(
         probe(&app),
         Probe {
@@ -287,13 +287,13 @@ fn parameter_manager_opens_its_table() {
 fn design_rows_without_a_schematic_are_greyed() {
     let app = bare_app();
     for path in [
-        "Tools/Annotation/Annotate Schematics...",
-        "Tools/Annotation/Reset Schematic Designators...",
-        "Tools/Annotation/Reset Duplicate Schematic Designators...",
+        "Tools/Annotation/Annotate Schematics…",
+        "Tools/Annotation/Reset Schematic Designators…",
+        "Tools/Annotation/Reset Duplicate Schematic Designators…",
         "Tools/Annotation/Annotate Schematics Quietly",
         "Tools/Annotation/Force Annotate All Schematics",
         "Project/Electrical Rules Check",
-        "Design/Parameter Manager...",
+        "Design/Parameter Manager…",
         "Tools/Reports/Bill of Materials…",
     ] {
         assert!(!row_is_live(&app, path), "{path}");
@@ -409,6 +409,17 @@ fn file_new_pcb_follows_the_open_project() {
     assert!(row_is_live(&app, "File/New/PCB"));
 }
 
+/// #3475: File ▸ New ▸ PCB with Different Setup… sits beside PCB and
+/// follows the open project the same way.
+#[test]
+fn file_new_pcb_with_different_setup_follows_the_open_project() {
+    const ROW: &str = "File/New/PCB with Different Setup…";
+    let mut app = bare_app();
+    assert!(!row_is_live(&app, ROW));
+    open_project(&mut app, "P.snxprj");
+    assert!(row_is_live(&app, ROW));
+}
+
 /// The second Design row: Update Schematics (#1312).
 fn update_schematics_row(app: &Signex) -> MenuItem {
     let model = menu_bar_model(&menu_context(app));
@@ -450,12 +461,12 @@ fn tools_back_annotate_is_live_on_a_project_sheet() {
     let mut app = one_symbol_selected();
     assert!(!row_is_live(
         &app,
-        "Tools/Annotation/Back Annotate Schematics..."
+        "Tools/Annotation/Back Annotate Schematics…"
     ));
     open_project(&mut app, "P.snxprj");
     assert!(row_is_live(
         &app,
-        "Tools/Annotation/Back Annotate Schematics..."
+        "Tools/Annotation/Back Annotate Schematics…"
     ));
     let label = update_schematics_row(&app).label;
     assert_eq!(label, "Update Schematics", "{label}");
@@ -491,7 +502,7 @@ fn place_on_a_board_lists_the_boards_tools() {
         labels,
         [
             // #2505: it opens the part picker, so it reads as on a sheet.
-            "Component...",
+            "Component…",
             "Pad",
             "Via",
             "Interactive Routing",

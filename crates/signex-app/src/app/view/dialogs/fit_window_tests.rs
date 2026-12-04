@@ -51,7 +51,9 @@ fn annotate_footer_buttons_stay_inside_a_960_by_540_window() {
             "Reset All…",
             "Reset & Renumber…",
             "Close",
-            "Accept Changes",
+            // The kit button takes one label, so the count is part of it
+            // (mockup `Accept Changes <n>`); the small window has none.
+            "Accept Changes 0",
         ],
     );
 }

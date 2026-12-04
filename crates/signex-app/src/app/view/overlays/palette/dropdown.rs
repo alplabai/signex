@@ -91,7 +91,7 @@ impl Signex {
                     .size(TS.label)
                     .color(muted_c),
             )
-            .padding([SP.l, 14.0])
+            .padding([SP.l, crate::kit::metrics::EMPTY_PAD_X])
             .width(Length::Fill)
             .boxed()
         } else {
@@ -138,7 +138,7 @@ impl Signex {
         let card = container(content.push(body).push(footer))
             .width(card_w)
             .height(Length::Fit.max(CARD_MAX_H))
-            .padding(0)
+            .padding(iced::Padding::ZERO)
             .style(crate::styles::modal_card(tokens));
         signex_widgets::Translate::new(card.boxed(), origin).boxed()
     }
@@ -217,7 +217,7 @@ fn card_input<'a>(
         .on_submit(Message::CommandPalette(CommandPaletteMsg::ExecuteSelected))
         .size(TS.body)
         .width(Length::Fill)
-        .padding(0)
+        .padding(iced::Padding::ZERO)
         .style(move |_: &iced::Theme, _| iced::widget::text_input::Style {
             background: Background::Color(Color::TRANSPARENT),
             border: Border::default(),

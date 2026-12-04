@@ -229,6 +229,25 @@ fn a_missing_stock_library_is_named_over_the_table() {
     }
 }
 
+/// #3473: the stock notice keeps a section gap above the group bar instead
+/// of sitting on it.
+#[test]
+fn the_stock_notice_keeps_a_gap_above_the_group_bar() {
+    let mut state = parts();
+    state.stock_expected = true;
+    state.stock_library_root = Some(std::path::PathBuf::from("Stock.snxlib"));
+    let tokens = theme_tokens(ThemeId::GraphiteLight);
+    let i18n = I18n::en_us();
+    let texts = lay_out_texts(table_block(&state, thumb_look(), &tokens, &i18n), DOCK);
+    let notice = find(&texts, STOCK_MISSING).bounds;
+    let group = find(&texts, "+ Group").bounds;
+    let gap = group.y - (notice.y + notice.height);
+    assert!(
+        gap >= super::view::NOTICE_GAP,
+        "gap {gap}: {notice:?} {group:?}"
+    );
+}
+
 /// With the stock library mounted, or still mounting, no notice shows.
 #[test]
 fn a_mounted_or_mounting_stock_library_shows_no_notice() {
@@ -342,5 +361,88 @@ fn the_tool_line_fits_a_240_px_dock_below_the_category_line() {
         // A picker line sits above the first tool.
         assert!(filter.y > 20.0, "{theme:?}: tools share the picker line");
         assert!(columns.y >= filter.y && previews.y >= filter.y);
+    }
+}
+
+/// A tool is the kit's small bordered button, 22 px high, lit or not.
+#[test]
+fn a_tool_button_is_22_px_high_in_both_themes() {
+    for theme in THEMES {
+        let tokens = theme_tokens(theme);
+        for on in [false, true] {
+            let button = super::view::tool_button(
+                super::super::look::columns_glyph,
+                signex_i18n::t!(
+                    I18n::en_us(),
+                    signex_i18n::ids::PANELS_COMPONENTS_COLUMNS_BUTTON
+                ),
+                on,
+                M::ColumnsToggled,
+                &tokens,
+            );
+            let size = crate::layout_probe::root_size(button, DOCK);
+            assert!(
+                (size.height - 22.0).abs() < 0.5,
+                "{theme:?} on={on}: {size:?}"
+            );
+        }
+    }
+}
+
+/// The header strip and the body scroll to the same horizontal maximum, so
+/// the columns stay under their titles at the far right: both end in the bar
+/// clearance, in both Graphite themes.
+#[test]
+fn the_header_and_the_body_reach_the_same_scroll_offset() {
+    let mut state = parts();
+    show(&mut state, "capacitor");
+    let narrow = Size::new(300.0, 500.0);
+    for theme in THEMES {
+        let tokens = theme_tokens(theme);
+        let i18n = I18n::en_us();
+        let table = &state.components_panel.table;
+        let header = crate::layout_probe::lay_out_scrollables(
+            super::header::view(table, false, &tokens, &i18n),
+            narrow,
+        );
+        let body = crate::layout_probe::lay_out_scrollables(
+            super::body::view(&state, thumb_look(), &tokens, &i18n),
+            narrow,
+        );
+        let header = header.first().expect("the header strip scrolls");
+        let body = body.first().expect("the body scrolls");
+        assert!(
+            body.max_x() > 0.0,
+            "{theme:?}: the table is wider than 300 px"
+        );
+        assert!(
+            (header.max_x() - body.max_x()).abs() < 0.5,
+            "{theme:?}: header {header:?} body {body:?}"
+        );
+    }
+}
+
+/// The group row is a chrome strip (`toolbar_bg`), not bare panel colour.
+#[test]
+fn the_group_row_is_a_chrome_strip() {
+    let mut state = parts();
+    show(&mut state, "capacitor");
+    for theme in THEMES {
+        let tokens = theme_tokens(theme);
+        let i18n = I18n::en_us();
+        let row = super::group_bar::view(&state.components_panel.table, &tokens, &i18n);
+        let window = Size::new(240.0, 40.0);
+        let pixels = crate::layout_probe::draw_pixels(row, window);
+        let want = crate::styles::ti(tokens.toolbar_bg);
+        let want = [want.r, want.g, want.b].map(|c| (c * 255.0).round() as i32);
+        // A pixel inside the strip's padding, clear of any chip.
+        let at = (window.width as usize + 1) * 4;
+        for c in 0..3 {
+            assert!(
+                (pixels[at + c] as i32 - want[c]).abs() <= 2,
+                "{theme:?}: {:?} vs {want:?}",
+                &pixels[at..at + 3]
+            );
+        }
     }
 }

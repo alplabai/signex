@@ -219,7 +219,7 @@ fn show_more<'a>(
         line = line.push(text(counts).size(TS.caption).color(faint).boxed());
     }
     container(line)
-        .padding([SP.xs, super::rows::PAD_X])
+        .padding(crate::kit::inset::vertical(SP.xs))
         .width(Length::Fill)
         .boxed()
 }

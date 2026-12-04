@@ -40,13 +40,15 @@ mod lock_mark_tests;
 mod look;
 mod names;
 #[cfg(test)]
-mod narrow_tests;
+pub(crate) mod narrow_tests;
 mod preview;
 mod price;
 mod rails;
 #[cfg(test)]
 mod rails_tests;
 mod sidebar;
+#[cfg(test)]
+mod sidebar_tests;
 mod size_sensor;
 mod sort;
 pub(crate) mod tiles;

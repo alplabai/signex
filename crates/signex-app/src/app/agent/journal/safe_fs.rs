@@ -219,15 +219,7 @@ mod imp {
 
     /// `openat` on the folder handle, with the private mode.
     fn openat(dir: &SignexDir, name: &CString, flags: libc::c_int) -> std::io::Result<File> {
-        let private: libc::c_uint = 0o600;
-        // SAFETY: the folder handle is open, `name` is a valid NUL-terminated
-        // name, and the mode is passed as the unsigned int `openat` reads.
-        let fd = unsafe { libc::openat(dir.handle.as_raw_fd(), name.as_ptr(), flags, private) };
-        if fd < 0 {
-            return Err(std::io::Error::last_os_error());
-        }
-        // SAFETY: `fd` was just returned by `openat` and is owned by nothing else.
-        Ok(unsafe { File::from_raw_fd(fd) })
+        crate::app::handle_fs::openat(&dir.handle, name, flags, 0o600)
     }
 
     pub(super) fn rename(dir: &SignexDir, from: &str, to: &str) -> std::io::Result<()> {
@@ -288,55 +280,20 @@ mod imp {
 mod imp {
     use std::fs::{File, OpenOptions};
     use std::os::windows::fs::OpenOptionsExt as _;
-    use std::os::windows::io::AsRawHandle as _;
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
 
-    use windows_sys::Win32::Foundation::HANDLE;
-    use windows_sys::Win32::Storage::FileSystem::{
-        BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle, GetFinalPathNameByHandleW,
+    use crate::app::handle_fs::windows::{
+        BACKUP_SEMANTICS, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_SHARE_READ,
+        FILE_SHARE_WRITE, OPEN_REPARSE_POINT, final_path, information,
     };
 
     use super::SignexDir;
-
-    /// `FILE_FLAG_OPEN_REPARSE_POINT`: open a link itself, not what it points at.
-    const OPEN_REPARSE_POINT: u32 = 0x0020_0000;
-    /// `FILE_FLAG_BACKUP_SEMANTICS`: needed to open a folder.
-    const BACKUP_SEMANTICS: u32 = 0x0200_0000;
-    /// Share modes: read and write, never delete.
-    const FILE_SHARE_READ: u32 = 0x1;
-    const FILE_SHARE_WRITE: u32 = 0x2;
-    /// File attributes of an opened handle.
-    const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
-    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
 
     pub(super) enum Mode {
         Append,
         Lock,
         Read,
         Temp,
-    }
-
-    /// The path the system resolves `file` to.
-    fn final_path(file: &File) -> std::io::Result<PathBuf> {
-        use std::os::windows::ffi::OsStringExt as _;
-        let handle = file.as_raw_handle() as HANDLE;
-        let mut buffer = vec![0_u16; 1024];
-        loop {
-            // SAFETY: `handle` is open and `buffer` is writable for its length.
-            let length = unsafe {
-                GetFinalPathNameByHandleW(handle, buffer.as_mut_ptr(), buffer.len() as u32, 0)
-            };
-            if length == 0 {
-                return Err(std::io::Error::last_os_error());
-            }
-            if length as usize > buffer.len() {
-                buffer.resize(length as usize, 0);
-                continue;
-            }
-            return Ok(PathBuf::from(std::ffi::OsString::from_wide(
-                &buffer[..length as usize],
-            )));
-        }
     }
 
     pub(super) fn open_folder(folder: &Path) -> Result<Option<SignexDir>, String> {
@@ -407,20 +364,6 @@ mod imp {
 
     pub(super) fn exists(dir: &SignexDir, name: &str) -> bool {
         std::fs::symlink_metadata(dir.path.join(name)).is_ok()
-    }
-
-    /// What the system says about the opened handle itself.
-    fn information(file: &File) -> std::io::Result<BY_HANDLE_FILE_INFORMATION> {
-        // SAFETY: a zeroed information struct is a valid out-parameter and the
-        // handle is open.
-        let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
-        let done =
-            unsafe { GetFileInformationByHandle(file.as_raw_handle() as HANDLE, &raw mut info) };
-        if done == 0 {
-            Err(std::io::Error::last_os_error())
-        } else {
-            Ok(info)
-        }
     }
 
     pub(super) fn link_count(file: &File, _meta: &std::fs::Metadata) -> std::io::Result<u64> {

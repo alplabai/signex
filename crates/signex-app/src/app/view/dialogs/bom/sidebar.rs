@@ -5,7 +5,7 @@
 
 use super::super::*;
 use iced::widget::{Column, Row, Space, column, container, mouse_area, row, scrollable};
-use iced::{Background, Border, Color, Element, Length, Theme, Widget};
+use iced::{Border, Color, Element, Length, Theme, Widget};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_output::{BomColumn, BomFormat};
 use signex_types::theme::ThemeTokens;
@@ -66,7 +66,6 @@ pub(super) fn section<'a>(
     first: bool,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
-    let r = resolve(tokens);
     let words = t!(i18n, label).into_string();
     // raw: catalog text already rendered, then upper-cased for the locale.
     let mut line: Row<Element<'a, Message>> = Row::new().align_y(iced::Alignment::Center).push(
@@ -83,13 +82,7 @@ pub(super) fn section<'a>(
         Space::new().height(if first { SP.m } else { SECTION_GAP }),
         line,
         Space::new().height(SP.s),
-        container(Space::new())
-            .width(Length::Fill)
-            .height(HAIRLINE)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(r.line_soft)),
-                ..container::Style::default()
-            }),
+        crate::kit::divider::horizontal(tokens),
         Space::new().height(SP.xs),
     ]
     .boxed()
@@ -112,7 +105,7 @@ pub(super) fn check_row<'a>(
         .align_y(iced::Alignment::Center),
     )
     .on_press(on_press)
-    .padding(0)
+    .padding(iced::Padding::ZERO)
     .width(Length::Fill)
     .height(CHECK_ROW_H)
     .style(move |_: &Theme, _: button::Status| button::Style {
@@ -141,6 +134,29 @@ pub(super) fn card_list<'a>(
             ..container::Style::default()
         })
         .boxed()
+}
+
+/// [`card_list`] with a hairline between the rows and none after the last,
+/// so the last row ends at the card edge instead of under a second rule.
+pub(super) fn divided_list<'a>(
+    rows: Vec<Element<'a, Message>>,
+    tokens: &ThemeTokens,
+) -> Element<'a, Message> {
+    let mut spaced = Vec::with_capacity(rows.len() * 2);
+    for (at, row) in rows.into_iter().enumerate() {
+        if at > 0 {
+            spaced.push(crate::kit::divider::horizontal(tokens));
+        }
+        spaced.push(row);
+    }
+    container(card_list(spaced, tokens))
+        .id(columns_list_id())
+        .boxed()
+}
+
+/// The id of the Columns list, for layout probes.
+pub(super) fn columns_list_id() -> iced::widget::Id {
+    iced::widget::Id::new("bom-columns-list")
 }
 
 /// A muted caption line.
@@ -206,7 +222,6 @@ impl Signex {
             .width(Length::Fill)
             .height(Length::Fill),
         ]
-        .spacing(0)
         .boxed()
     }
 }
@@ -250,7 +265,6 @@ fn general_pane<'a>(
         format_row,
         prices(preview, i18n, tokens),
     ]
-    .spacing(0)
     .boxed()
 }
 
@@ -287,7 +301,6 @@ fn prices<'a>(
         Space::new().height(SP.s),
         caption(t!(i18n, ids::BOM_PRICES_NOTE, "count" => unpriced), tokens),
     ]
-    .spacing(0)
     .boxed()
 }
 
@@ -365,11 +378,10 @@ fn columns_pane<'a>(
         Space::new().height(SP.m),
         caption(t!(i18n, ids::BOM_COLUMNS_HINT), tokens),
         Space::new().height(SP.s),
-        card_list(rows, tokens),
+        divided_list(rows, tokens),
         Space::new().height(SP.m),
         super::computed::below_list(&preview.column_set, i18n, tokens),
     ]
-    .spacing(0)
     .boxed()
 }
 
@@ -387,15 +399,16 @@ fn column_row<'a>(
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
     let r = resolve(tokens);
+    // Every row carries the grip so the ticks line up (mockup row 112); only
+    // an exported row's grip drags.
+    // raw: a grip glyph, not language.
+    let glyph = text(raw("\u{283F}")).size(TS.body).color(r.ink4);
     let grip: Element<'a, Message> = match slot {
-        Some(idx) => mouse_area(
-            // raw: a grip glyph, not language.
-            text(raw("\u{283F}")).size(TS.body).color(r.ink4),
-        )
-        .on_press(Message::BomPreview(BomPreviewMsg::ColumnDragStart(idx)))
-        .interaction(iced::mouse::Interaction::Grab)
-        .boxed(),
-        None => Space::new().width(TS.body).boxed(),
+        Some(idx) => mouse_area(glyph)
+            .on_press(Message::BomPreview(BomPreviewMsg::ColumnDragStart(idx)))
+            .interaction(iced::mouse::Interaction::Grab)
+            .boxed(),
+        None => glyph.boxed(),
     };
     let tick = button(
         row![
@@ -406,13 +419,12 @@ fn column_row<'a>(
         .align_y(iced::Alignment::Center),
     )
     .on_press(Message::BomPreview(BomPreviewMsg::ToggleColumn(col)))
-    .padding(0)
+    .padding(iced::Padding::ZERO)
     .width(Length::Fill)
     .style(move |_: &Theme, _: button::Status| button::Style {
         text_color: ink,
         ..button::Style::default()
     });
-    let line = r.line_soft;
     let mut line_items = row![grip, tick]
         .spacing(SP.m)
         .align_y(iced::Alignment::Center);
@@ -420,23 +432,15 @@ fn column_row<'a>(
         line_items = line_items.push(trail);
     }
     let body = container(line_items)
-        .padding([0.0, SP.m])
+        .padding(crate::kit::inset::horizontal(SP.m))
         .width(Length::Fill)
         .height(COLUMN_ROW_H)
         .align_y(iced::alignment::Vertical::Center);
-    let rule = container(Space::new())
-        .width(Length::Fill)
-        .height(HAIRLINE)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(line)),
-            ..container::Style::default()
-        });
-    let item = column![body, rule];
     match (slot, preview.column_drag) {
         // A drag is armed: an exported row takes the dragged column.
-        (Some(idx), Some(_)) => mouse_area(item)
+        (Some(idx), Some(_)) => mouse_area(body)
             .on_release(Message::BomPreview(BomPreviewMsg::ColumnDragDrop(idx)))
             .boxed(),
-        _ => item.boxed(),
+        _ => body.boxed(),
     }
 }

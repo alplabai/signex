@@ -1,0 +1,5 @@
+// The dark theme on every data colour with labels.
+{signal: [
+  {name: "bus", wave: "x=.2.3.4.5.6.7.8.9.x", data: "= 2 3 4 5 6 7 8 9"},
+  {name: "MOSI", wave: "x3.4.5.x", data: ["CMD", "ADDR", "a < b & c"]},
+]}

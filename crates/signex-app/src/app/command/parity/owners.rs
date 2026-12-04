@@ -195,6 +195,12 @@ pub(super) const WRITES: &[(&[&str], Surface, Writes)] = &[
     // the palette and from its operand.
     (&["toggle_live_erc"], Menu, Settings),
     (&["toggle_live_erc"], Operand, Settings),
+    // The routing page's display switches (#3497), saved to the prefs.
+    (
+        &["toggle_route_clearance", "toggle_route_length_gauge"],
+        Menu,
+        Settings,
+    ),
     // Applying or resetting a workspace layout arranges the panels and
     // saves the dock layout and the layout list to the prefs (mockup row
     // 166); Save and Manage only open their dialogs.
@@ -532,6 +538,7 @@ const MENU_SESSION: &[&str] = &[
     "new_document",
     "new_output_job",
     "new_pcb_document",
+    "new_pcb_with_different_setup",
     "new_project_with_profile",
     "new_schematic_sheet",
     "next_document_tab",
@@ -672,6 +679,10 @@ const MENU_SESSION: &[&str] = &[
     "untile_documents",
     "update_pcb_from_schematic",
     "view_board_3d",
+    "view_board_3d_angled",
+    "view_board_3d_bottom",
+    "view_board_3d_left",
+    "view_board_3d_right",
     "view_rotate",
     "view_rotate_180",
     "view_rotate_ccw",

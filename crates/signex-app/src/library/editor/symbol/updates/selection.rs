@@ -22,6 +22,8 @@ pub(super) fn apply_symbol_selection(editor: &mut SymEditor, msg: SymbolEditorMs
                 },
             });
             editor.gui.canvas_cache.clear();
+            // The Select menu's All row picks through here: the menu closes.
+            editor.gui.active_bar_menu = None;
         }
         SymbolEditorMsg::Deselect => {
             editor.gui.selected = None;

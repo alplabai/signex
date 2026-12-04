@@ -212,11 +212,19 @@ To come back later use **File ▸ Open…** or **File ▸ Open Recent**.
 - **Pan:** hold the right mouse button and drag.
   A right-click without dragging opens the context menu, unless you are in the
   middle of drawing a wire, where it cancels the wire.
-- **Pan at the edge:** while a tool is armed or you drag or move something,
-  hold the pointer near an edge of the canvas and the view moves that way,
-  faster the closer you are to the edge; what you are placing or dragging
-  stays under the pointer. Move onto a panel to stop; the tool stays armed.
-  **Preferences ▸ Editing** turns it off and sets its speed.
+- **Pan at the edge:** while a tool is armed or you drag something (a wire,
+  a part, a route, a move, a selection box), hold the pointer near an edge
+  of the canvas and the view moves that way, faster the closer you are to
+  the edge. It keeps going when the pointer leaves the canvas, over a panel,
+  the tab bar, the status bar or outside the window, and the further out the
+  pointer is, the faster it pans: 2.5 times the speed at the edge 100 px
+  out, and four times from 200 px out.
+  What you are placing or dragging stays at the canvas edge, never past it.
+  Outside the window the view keeps the speed it had until the pointer comes
+  back, you click or you press Esc. Esc, releasing the button or ending the
+  tool stops it, and it pauses while you type in a panel field. It works the
+  same on schematics, boards, footprints and symbols. **Preferences ▸
+  Editing** turns it off and sets its speed.
 - **Zoom:** scroll the mouse wheel. Zoom is centred on the pointer. Or hold the
   middle mouse button (the wheel button) and drag: up zooms in, down zooms out,
   about the point you pressed. A tool you have armed stays armed. In the 3D
@@ -1188,8 +1196,8 @@ By default a placed part takes its reference letters from the library symbol
 (`U?`, `R?`). A project can instead follow a designator standard: right-click
 the project in the Projects panel and choose **Project Options...** (or press
 the gear on the project's card at the top of the panel), then pick a
-**Designator standard** (IEEE 315, DIN 40719-2, EN IEC 81346-2 or EN IEC
-81346-2 (full codes)). New parts then get the standard's letters for their
+**Designator standard** (IEEE 315, DIN 40719-2, IEC 81346-2 or IEC 81346-2
+(full); the standard is published as EN IEC 81346-2). New parts then get the standard's letters for their
 component class, for example a diode is `D` under IEEE 315 and `V` under DIN
 40719-2. Power ports and flags keep their `#` references, and a class the
 standard does not name (such as Generic, or a crystal under EN IEC 81346-2)
@@ -2048,12 +2056,55 @@ and the Placement Paused banner shows, as on a sheet. **Resume**, `Enter` or
 
 <!-- screenshot: Interactive Routing between two pads, the route preview on the cursor -->
 
+**The Interactive Routing page**
+
+While **Interactive Routing** or **Differential Pair Routing** is armed,
+**Properties** shows the Interactive Routing page instead of the Track form:
+
+- The header names the net (or the pair) and the active layer. If the net is
+  one half of a differential pair, a notice says so and **Route as pair**
+  switches to the diff-pair tool, starting from the route's start point. Legs
+  of the single route that have not landed are dropped.
+- **Preview** draws the track entering its via from the top, and the via from
+  the side on the board's own layer stack: the drilled span of the chosen
+  **Via Style** and a pad on every layer it spans. **Via Diameter**, **Via
+  Hole Size**, **Width** (and **Gap** for a pair) show the values the rules
+  give the net. Type a value and press `Enter` to use it for this route only;
+  it turns bold, and the arrow next to it puts the rule's value back. These
+  values are never saved. **Hide** folds the drawings away and the page
+  remembers it.
+- **Conflict Resolution** (`Shift+W` cycles it): **Ignore obstacles** routes
+  straight through other nets' copper and leaves it to the design rule check,
+  **Walk around** goes around it, **Push** pushes other nets' tracks aside,
+  and **Stop at first obstacle** stops the leg short of the first conflict.
+  Hug and push, Auto-route on this layer and Auto-route across layers are
+  listed greyed, with the reason: they come with the new router.
+- **Corner Style**: 90°, 45° (the default) or any angle. The arc styles are
+  shown but not available yet. `Space` flips the 45° bend.
+- **Behaviour**: **Automatically terminate routing** (on until you turn it
+  off) ends the route when a leg reaches a pad of its net. **Display clearance boundaries** (`Shift+K`) draws
+  the clearance round the route; **Reduce clearance display area** draws it
+  round the leg on the pointer only. **Show length gauge** (`Shift+L`) shows
+  the net's length and the leg's beside the pointer. **Remove loops** (on
+  until you turn it off): when a route joins two pads or vias that an older
+  run of tracks already joins, the older run is removed as the route lands,
+  in the same undo step, and Messages says how many segments went. Under
+  it, **Also with vias** (off) lets an older run through vias go too, and
+  **Remove net antennas** (on) removes the dead-ended stubs left on it.
+  Locked tracks, copper on a pour and runs with a branch are always kept;
+  Track never removes a loop.
+- **Rules** lists the rules the router applies to the net (width, pair gap,
+  via, clearance). The arrow on a card opens it in the Rules tab.
+
+The conflict mode, the corner, the Behaviour switches and Hide are remembered
+for your next session.
+
 **Push and shove**
 
 By default the route walks around other nets' tracks. To push them aside
-instead, run the palette command (`Ctrl+Shift+P`) **Switch Interactive
-Routing between walking around and pushing other nets' tracks**. Run it again
-to go back. Pushed tracks move just far enough to keep the clearance. A
+instead, pick **Push** under **Conflict Resolution**, or press `Shift+W`
+(**Cycle Interactive Routing's conflict resolution**) until it is chosen.
+Pushed tracks move just far enough to keep the clearance. A
 locked track, a pad or a via is never pushed; the route walks around it.
 
 **Other routing tools**, all under **Place**:
@@ -2191,7 +2242,7 @@ With a panel (**Tools ▸ Panelize Board**) a blue banner at the top holds the
 
 **Assembly drawings**
 
-- **Tools ▸ Reports ▸ Assembly Drawings as SVG…** asks for a folder and writes
+- **Tools ▸ Reports ▸ Assembly SVG** asks for a folder and writes
   `<board>-assembly-top.svg` and `<board>-assembly-bottom.svg`.
 - For a PDF, choose **File ▸ Export ▸ PDF…** on the board. In **Board Print
   / PDF**, tick **Assembly Drawing, Top** and **Assembly Drawing, Bottom**
@@ -2209,8 +2260,8 @@ its holes and cutouts; each part is the body the 3D view shows.
 
 **Board reports**
 
-**Tools ▸ Reports ▸ Board Bill of Materials…**, **Board Netlist…**, **Net Lengths…**
-and **Component Report…** show the board's tables; **Export Report as CSV…**
+**Tools ▸ Reports ▸ Board BOM**, **Board Netlist**, **Net Lengths…**
+and **Components** show the board's tables; **Export Report as CSV…**
 saves the one in view. In **Board Reports**, switch tables at the top, type
 in **Filter rows** to narrow the rows, and click a column heading to sort by
 it (click again to turn the order round). The filter and the sort only

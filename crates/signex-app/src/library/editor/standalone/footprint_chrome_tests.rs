@@ -234,3 +234,80 @@ fn the_pill_text_is_laid_out_whole() {
         }
     }
 }
+
+/// Where the orientation tile lays out in `mode` at `width` x 800, if it
+/// shows.
+fn axis_tile_at(mode: EditorMode, theme: ThemeId, width: f32) -> Option<Rectangle> {
+    editor_containers(mode, theme, width)
+        .into_iter()
+        .find(|(id, _)| *id == super::axis_tile_id())
+        .map(|(_, bounds)| bounds)
+}
+
+/// The containers with an id the editor lays out in `mode` at `width` x 800.
+fn editor_containers(
+    mode: EditorMode,
+    theme: ThemeId,
+    width: f32,
+) -> Vec<(iced::widget::Id, Rectangle)> {
+    let tokens = theme_tokens(theme);
+    let i18n = signex_i18n::I18n::en_us();
+    let editor = editor(mode);
+    let view = super::super::view_footprint(
+        &editor,
+        &tokens,
+        ActiveBarSize::Small,
+        &i18n,
+        false,
+        "Inter",
+        None,
+    );
+    crate::layout_probe::lay_out_containers(view, Size::new(width, 800.0))
+}
+
+/// Caner, 2026-12-03 (#3474): in Pads mode the tile's arrows sit in the
+/// card with the zoom pill's inset on all four sides, in both themes.
+#[test]
+fn the_axis_tile_wraps_its_arrows_with_one_inset() {
+    let inset = crate::canvas::zoom_pill::SHELL_INSET;
+    for theme in THEMES {
+        let containers = editor_containers(EditorMode::Normal, theme, WIDTHS[0]);
+        let insets = crate::app::view::tile_glyph_insets(&containers)
+            .unwrap_or_else(|| panic!("{theme:?}: no tile"));
+        for side in insets {
+            assert!(
+                (side - inset).abs() <= 1.0,
+                "{theme:?}: {insets:?} against {inset}"
+            );
+        }
+    }
+}
+
+/// #3474: the footprint canvas shows its orientation tile in the
+/// bottom-left corner, at the zoom pill's inset, in both themes and at
+/// every width. Sketch mode's mode bar holds that corner, so it has none.
+#[test]
+fn the_axis_tile_sits_bottom_left_at_the_pill_inset() {
+    let inset = super::CORNER_INSET;
+    for theme in THEMES {
+        for width in WIDTHS {
+            let tile = axis_tile_at(EditorMode::Normal, theme, width)
+                .unwrap_or_else(|| panic!("{theme:?} at {width}: no tile"));
+            assert!(
+                (tile.x - inset).abs() < 0.5,
+                "{theme:?} at {width}: {tile:?}"
+            );
+            assert!(
+                (tile.y + tile.height - (800.0 - inset)).abs() < 0.5,
+                "{theme:?} at {width}: {tile:?}"
+            );
+            let normal_texts = editor_texts(&editor(EditorMode::Normal), theme, width);
+            let fit = find(&normal_texts, "Fit");
+            assert!(
+                tile.x + tile.width < fit.bounds.x,
+                "{theme:?} at {width}: the tile meets the zoom pill"
+            );
+            assert_eq!(axis_tile_at(EditorMode::Sketch, theme, width), None);
+        }
+    }
+}

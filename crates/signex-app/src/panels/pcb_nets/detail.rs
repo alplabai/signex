@@ -2,7 +2,7 @@
 //! length, its pads, and its track length per layer plus vias; and the
 //! selected differential pair under the Pairs list.
 
-use iced::widget::{Column, Space, column, container, row, scrollable};
+use iced::widget::{Column, Space, column, container, row};
 use iced::{Element, Length, Widget as _};
 use signex_i18n::{I18n, UserText, ids, t};
 use signex_types::format::parse_pcb_layer;
@@ -70,17 +70,21 @@ fn mm<'a>(i18n: &I18n, value: f64) -> Label<'a> {
 
 fn head<'a>(ctx: &'a PanelContext, net: &'a PcbNetRow) -> Element<'a, PanelMsg> {
     let i18n = &*ctx.i18n;
-    let class: Label<'a> = match class_of(board_classes(ctx), &net.name) {
-        Some(name) => UserText::new(name.to_owned()).into(),
-        None => t!(i18n, ids::PANELS_PCB_NETS_NO_CLASS).into(),
+    let class = match class_of(board_classes(ctx), &net.name) {
+        Some(name) => name.to_owned(),
+        None => t!(i18n, ids::PANELS_PCB_NETS_NO_CLASS).into_string(),
     };
-    let length: Label<'a> = if net.length_mm > 0.0 {
-        mm(i18n, net.length_mm)
+    let length = if net.length_mm > 0.0 {
+        mm(i18n, net.length_mm).as_str().to_owned()
     } else {
-        t!(i18n, ids::PANELS_PCB_NETS_NO_LENGTH).into()
+        t!(i18n, ids::PANELS_PCB_NETS_NO_LENGTH).into_string()
     };
+    let sub = t!(i18n, ids::PANELS_PCB_NETS_DETAIL_SUB, "class" => class, "length" => length);
     let r = resolve(&ctx.tokens);
+    // Mockup `.phd`: the class colour dot, the net's mono name, and
+    // "HighSpeed · 38.91 mm" at the right.
     row![
+        super::table::net_dot(ctx, &net.name, crate::panels::board_net_classes::DOT_SIDE),
         text(UserText::new(net.name.as_str()))
             .size(TS.body)
             .font(crate::fonts::iced_font_for_family(
@@ -88,8 +92,7 @@ fn head<'a>(ctx: &'a PanelContext, net: &'a PcbNetRow) -> Element<'a, PanelMsg> 
             ))
             .color(ti(ctx.tokens.text)),
         Space::new().width(Length::Fill),
-        text(class).size(TS.caption).color(r.ink3),
-        text(length).size(TS.caption).color(r.ink3),
+        text(sub).size(TS.caption).color(r.ink3),
     ]
     .spacing(SP.s)
     .align_y(iced::Alignment::Center)
@@ -141,6 +144,33 @@ fn pad_line<'a>(ctx: &'a PanelContext, pad: &'a PcbNetPad) -> Element<'a, PanelM
     .boxed()
 }
 
+/// One layer's tracks in three columns (mockup `.pm-kv`): the layer, its
+/// track count, and the routed length in mono.
+fn track_line<'a>(
+    ctx: &PanelContext,
+    layer: Label<'a>,
+    count: Label<'a>,
+    length: Label<'a>,
+) -> Element<'a, PanelMsg> {
+    let muted = resolve(&ctx.tokens).ink3;
+    row![
+        text(layer)
+            .size(TS.body)
+            .color(ti(ctx.tokens.text))
+            .width(Length::Fill),
+        text(count).size(TS.caption).color(muted),
+        text(length)
+            .size(TS.body)
+            .font(crate::fonts::iced_font_for_family(
+                crate::fonts::CHROME_MONO_FONT
+            ))
+            .color(ti(ctx.tokens.text)),
+    ]
+    .spacing(SP.s)
+    .align_y(iced::Alignment::Center)
+    .boxed()
+}
+
 fn tracks<'a>(ctx: &'a PanelContext, net: &'a PcbNetRow) -> Column<Element<'a, PanelMsg>> {
     let i18n = &*ctx.i18n;
     let title = t!(i18n, ids::PANELS_PCB_NETS_DETAIL_TRACKS);
@@ -149,13 +179,12 @@ fn tracks<'a>(ctx: &'a PanelContext, net: &'a PcbNetRow) -> Column<Element<'a, P
     for layer in &net.layers {
         let count = t!(i18n, ids::PANELS_PCB_NETS_DETAIL_TRACK_COUNT, "count" => layer.tracks);
         let name = layer_text(i18n, &copper, &layer.layer);
-        let label = t!(
-            i18n,
-            ids::PANELS_PCB_NETS_DETAIL_LAYER_TRACKS,
-            "layer" => name.as_str(),
-            "tracks" => count.into_string()
-        );
-        col = col.push(line(ctx, label.into(), mm(i18n, layer.length_mm)));
+        col = col.push(track_line(
+            ctx,
+            name,
+            count.into(),
+            mm(i18n, layer.length_mm),
+        ));
     }
     let vias = t!(i18n, ids::PANELS_PCB_NETS_NODES, "count" => net.vias);
     col.push(line(
@@ -166,22 +195,27 @@ fn tracks<'a>(ctx: &'a PanelContext, net: &'a PcbNetRow) -> Column<Element<'a, P
 }
 
 /// A detail under a list, scrolling on its own.
-fn scrolled<'a>(content: Column<Element<'a, PanelMsg>>) -> Element<'a, PanelMsg> {
-    scrollable(
+fn scrolled<'a>(
+    ctx: &PanelContext,
+    content: Column<Element<'a, PanelMsg>>,
+) -> Element<'a, PanelMsg> {
+    crate::kit::pane_scroll(
+        &ctx.tokens,
         content
             .spacing(SP.m)
-            .padding([SP.m, SP.l])
-            .width(Length::Fill),
+            .padding(crate::kit::inset::panel_scrolled())
+            .width(Length::Fill)
+            .boxed(),
     )
-    .width(Length::Fill)
-    .height(Length::Fill)
-    .style(crate::panels::form_look::scrollbar_style)
     .boxed()
 }
 
 /// The detail, scrolling on its own under the list.
 pub(super) fn view<'a>(ctx: &'a PanelContext, net: &'a PcbNetRow) -> Element<'a, PanelMsg> {
-    scrolled(column![head(ctx, net), pads(ctx, net), tracks(ctx, net)])
+    scrolled(
+        ctx,
+        column![head(ctx, net), pads(ctx, net), tracks(ctx, net)],
+    )
 }
 
 /// A routed length in mm with two decimals, or `—` with nothing routed.
@@ -255,26 +289,29 @@ pub(super) fn pair<'a>(ctx: &'a PanelContext, pair: &'a PcbDiffPairRow) -> Eleme
     );
     let skew =
         t!(i18n, ids::PANELS_PCB_NETS_DETAIL_MM, "length" => format!("{:.2}", pair.skew_mm()));
-    scrolled(column![
-        caption(ctx, UserText::new(pair.name.clone()).into()),
-        line(
-            ctx,
-            label(ids::PANELS_PCB_PAIRS_DETAIL_POSITIVE),
-            net(&pair.positive)
-        ),
-        line(
-            ctx,
-            label(ids::PANELS_PCB_PAIRS_DETAIL_NEGATIVE),
-            net(&pair.negative)
-        ),
-        gap_width(ctx, class),
-        line(
-            ctx,
-            label(ids::PANELS_PCB_PAIRS_DETAIL_ROUTED),
-            routed.into()
-        ),
-        line(ctx, label(ids::PANELS_PCB_PAIRS_DETAIL_SKEW), skew.into()),
-    ])
+    scrolled(
+        ctx,
+        column![
+            caption(ctx, UserText::new(pair.name.clone()).into()),
+            line(
+                ctx,
+                label(ids::PANELS_PCB_PAIRS_DETAIL_POSITIVE),
+                net(&pair.positive)
+            ),
+            line(
+                ctx,
+                label(ids::PANELS_PCB_PAIRS_DETAIL_NEGATIVE),
+                net(&pair.negative)
+            ),
+            gap_width(ctx, class),
+            line(
+                ctx,
+                label(ids::PANELS_PCB_PAIRS_DETAIL_ROUTED),
+                routed.into()
+            ),
+            line(ctx, label(ids::PANELS_PCB_PAIRS_DETAIL_SKEW), skew.into()),
+        ],
+    )
 }
 
 /// `value mm`, for a value already formatted.

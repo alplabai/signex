@@ -1,0 +1,2 @@
+// An unknown character draws as `x` (with a warning).
+{signal: [{name: "q", wave: "01q0"}]}

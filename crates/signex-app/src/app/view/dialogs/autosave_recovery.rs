@@ -1,6 +1,6 @@
 //! The recovery prompt (#1164): a document was opened and a recovery copy
 //! with edits its file lacks exists. The two versions are listed with their
-//! times, the newer one marked. Discard / Decide later / Restore; Esc and the
+//! times, the newer one marked. Discard, then Decide later and Restore; Esc and the
 //! header close are Decide later (`OpenOverlays::rung`), so a stray key never
 //! deletes or loads anything.
 
@@ -19,9 +19,10 @@ use super::graphite_list::{
     LIST_TILE_ROW_H, TILE_W, kind_code, kind_tile, list_box, list_row, status_pill,
 };
 use crate::autosave::{AutosaveMsg, RecoveryChoice, RecoveryOffer, describe_age};
-use crate::styles::{
-    DialogButtonKind, DialogIcon, dialog_body, dialog_button, dialog_footer_split,
-};
+use crate::kit::FooterAction;
+use crate::kit::FooterKind;
+use crate::kit::modal::{ModalSize, ModalSpec};
+use crate::styles::{DialogIcon, dialog_body};
 
 /// Default type / spacing scales; equal to the old literals at the default size.
 const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
@@ -142,50 +143,18 @@ impl Signex {
         &self,
         offer: &RecoveryOffer,
     ) -> Element<'_, Message> {
-        self.wrap_centred_dialog(
-            self.autosave_recovery_card(offer, false),
-            super::sizes::AUTOSAVE_RECOVERY,
-        )
+        let (spec, body) = self.autosave_recovery_parts(offer, false);
+        crate::kit::modal::modal(&self.document_view.panel_ctx.tokens, spec, body, None)
     }
 
-    /// The prompt as the content of its own OS window (no header, fills it).
+    /// The prompt as the content of its own OS window (no title bar, fills
+    /// it).
     pub(in crate::app::view) fn view_autosave_recovery_window(
         &self,
         offer: &RecoveryOffer,
     ) -> Element<'_, Message> {
-        self.autosave_recovery_card(offer, true)
-    }
-
-    /// The header: the title, and a close that is Decide later, as its
-    /// tooltip says.
-    fn autosave_recovery_header<'a>(&self, later: Message) -> Element<'a, Message> {
-        let i18n = self.ui_state.i18n.as_ref();
-        let tokens = &self.document_view.panel_ctx.tokens;
-        let tip = container(
-            text(t!(i18n, ids::DIALOG_RECOVERY_CLOSE_TOOLTIP))
-                .size(TS.caption)
-                .color(crate::styles::ti(tokens.text)),
-        )
-        .padding([SP.xs, SP.m])
-        .style(signex_widgets::active_bar_dropdown::tooltip_style(
-            crate::styles::tokens::hover_overlay(tokens),
-            crate::styles::ti(tokens.border),
-        ));
-        let close = signex_widgets::tooltip(
-            super::header::neutral_close_button(tokens, later),
-            tip,
-            iced::widget::tooltip::Position::Bottom,
-        )
-        .gap(SP.xs)
-        .boxed();
-        super::header::graphite_header_closing(
-            t!(i18n, ids::DIALOG_TITLE_AUTOSAVE_RECOVERY).into_string(),
-            None,
-            Some(close),
-            None,
-            super::header::DIALOG_HEADER_H,
-            tokens,
-        )
+        let (spec, body) = self.autosave_recovery_parts(offer, true);
+        crate::kit::modal::modal_card(&self.document_view.panel_ctx.tokens, spec, body, None)
     }
 
     /// The two version rows: the recovery copy, then the saved file. A
@@ -335,50 +304,69 @@ impl Signex {
         Column::with_children(notes).spacing(SP.m).boxed()
     }
 
-    /// Restore and Discard at the left, a quiet Decide later at the right;
-    /// Esc keeps meaning Decide later.
-    fn recovery_footer(&self) -> Element<'_, Message> {
+    /// Discard at the left; Decide later, then Restore, at the right. Restore
+    /// is the primary only while the copy is the newer version. Esc keeps
+    /// meaning Decide later.
+    fn recovery_actions(&self, offer: &RecoveryOffer) -> Vec<FooterAction<'_, Message>> {
         let i18n = self.ui_state.i18n.as_ref();
-        let tokens = &self.document_view.panel_ctx.tokens;
         let choose = |choice| Some(Message::Autosave(AutosaveMsg::Recovery(choice)));
-        dialog_footer_split(
-            vec![
-                dialog_button(
-                    t!(i18n, ids::DIALOG_AUTOSAVE_RECOVERY_RESTORE),
-                    DialogButtonKind::Primary,
-                    choose(RecoveryChoice::Restore),
-                    tokens,
-                ),
-                dialog_button(
-                    t!(i18n, ids::DIALOG_BUTTON_DISCARD),
-                    DialogButtonKind::Danger,
-                    choose(RecoveryChoice::Discard),
-                    tokens,
-                ),
-            ],
-            vec![dialog_button(
+        let restore = if copy_is_newer(offer) {
+            FooterKind::Primary
+        } else {
+            FooterKind::Apply
+        };
+        let action = |kind, label: Localized, choice| FooterAction {
+            kind,
+            label: label.into(),
+            on_press: choose(choice),
+            icon: None,
+        };
+        vec![
+            action(
+                FooterKind::Danger,
+                t!(i18n, ids::DIALOG_BUTTON_DISCARD),
+                RecoveryChoice::Discard,
+            ),
+            action(
+                FooterKind::Cancel,
                 t!(i18n, ids::DIALOG_AUTOSAVE_RECOVERY_LATER),
-                DialogButtonKind::Ghost,
-                choose(RecoveryChoice::Later),
-                tokens,
-            )],
-        )
+                RecoveryChoice::Later,
+            ),
+            action(
+                restore,
+                t!(i18n, ids::DIALOG_AUTOSAVE_RECOVERY_RESTORE),
+                RecoveryChoice::Restore,
+            ),
+        ]
     }
 
-    fn autosave_recovery_card(
+    /// The prompt's spec (title, size, footer) and its body.
+    fn autosave_recovery_parts(
         &self,
         offer: &RecoveryOffer,
         windowed: bool,
-    ) -> Element<'_, Message> {
+    ) -> (ModalSpec<'_, Message>, Element<'_, Message>) {
         let i18n = self.ui_state.i18n.as_ref();
         let tokens = &self.document_view.panel_ctx.tokens;
-        let header: Element<'_, Message> = if windowed {
-            super::widgets::os_title_bar_slot()
-        } else {
-            self.autosave_recovery_header(Message::Autosave(AutosaveMsg::Recovery(
-                RecoveryChoice::Later,
-            )))
-        };
+        let later = Message::Autosave(AutosaveMsg::Recovery(RecoveryChoice::Later));
+        // The close is Decide later, as its tooltip says; Esc is the same.
+        let mut spec = ModalSpec::new(
+            "autosave-recovery",
+            t!(i18n, ids::DIALOG_TITLE_AUTOSAVE_RECOVERY).into(),
+            ModalSize::Medium,
+            later,
+        )
+        .sized(
+            super::widgets::modal_card_width(
+                self.ui_state.window_size,
+                super::sizes::AUTOSAVE_RECOVERY.0,
+            ),
+            None,
+        )
+        .own_scroll()
+        .windowed(windowed)
+        .close_hint(t!(i18n, ids::DIALOG_RECOVERY_CLOSE_TOOLTIP).into());
+        spec.actions = self.recovery_actions(offer);
         let (name, library) = self.recovery_subject(offer);
         let lead = text(t!(i18n, ids::DIALOG_RECOVERY_FOUND, "name" => name.as_str()))
             .size(TS.label)
@@ -389,24 +377,7 @@ impl Signex {
             self.recovery_notes(offer, &name),
         ]
         .spacing(SP.l);
-        let footer = self.recovery_footer();
-        let dialog = container(
-            column![header, dialog_body(body), footer].width(if windowed {
-                Length::Fill
-            } else {
-                Length::Fixed(super::widgets::modal_card_width(
-                    self.ui_state.window_size,
-                    super::sizes::AUTOSAVE_RECOVERY.0,
-                ))
-            }),
-        )
-        .style(crate::styles::modal_card(tokens))
-        .clip(true);
-        if windowed {
-            dialog.width(Length::Fill).height(Length::Fill).boxed()
-        } else {
-            dialog.boxed()
-        }
+        (spec, dialog_body(body))
     }
 }
 

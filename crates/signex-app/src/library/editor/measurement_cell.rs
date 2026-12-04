@@ -196,10 +196,13 @@ impl RowEvents<'_> {
         super::params::editor_event(self.address, msg)
     }
 
-    fn menu(&self, selected: Option<Unit>) -> UnitMenu<LibraryMessage> {
+    fn menu(&self, selected: Option<Unit>, i18n: &I18n) -> UnitMenu<LibraryMessage> {
         // "no unit" stays offered only while the row has none.
         let offers_no_unit = selected.is_none();
         UnitMenu {
+            title: Some(crate::library::range_filter::parameter_caption(
+                i18n, self.name,
+            )),
             selected,
             offers_no_unit,
             is_open: self.state.gui.params_unit_menu.as_deref() == Some(self.name),
@@ -240,11 +243,15 @@ fn right_segment<'a>(
     i18n: &I18n,
 ) -> Option<Element<'a, LibraryMessage>> {
     match segment {
-        Segment::Prefixes(unit) => {
-            prefix_menu(row.menu(Some(unit)), prefix, row.on_prefix(), tokens, i18n)
-        }
+        Segment::Prefixes(unit) => prefix_menu(
+            row.menu(Some(unit), i18n),
+            prefix,
+            row.on_prefix(),
+            tokens,
+            i18n,
+        ),
         Segment::Menu(selected) => Some(measurement_menu(
-            row.menu(selected),
+            row.menu(selected, i18n),
             prefix,
             row.on_prefix(),
             row.on_unit(),

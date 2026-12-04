@@ -2,9 +2,9 @@
 //! revision, each with the catalog command that made it, its operands, where
 //! it came from and the objects it added, changed and removed. Every undo
 //! history the app keeps answers: a sheet, a board (and the working copy of
-//! its open sketch), a symbol or footprint file, a component row, and a
-//! project's General, rule and net-class histories as one timeline. Reads the
-//! histories only. The rules are in `docs/PROVENANCE.md`.
+//! its open sketch), a symbol or footprint file, a block diagram, a component
+//! row, and a project's General, rule and net-class histories as one
+//! timeline. Reads the histories only. The rules are in `docs/PROVENANCE.md`.
 
 use serde_json::{Map, Value, json};
 use signex_engine::{AppliedStep, ObjectRef};
@@ -93,10 +93,11 @@ impl Signex {
                 let steps = editor.applied_steps_since(since);
                 (now, vec![("footprint", steps)], None)
             }
-            // A block diagram's undo keeps whole copies with no stamp, so
-            // there is no step provenance to answer with.
-            DocumentKey::BlockDiagram(_) => {
-                return Err("a block diagram's history keeps no step provenance".into());
+            DocumentKey::BlockDiagram(path) => {
+                let editor = (docs.block_diagrams.editors.get(path))
+                    .ok_or("the block diagram is not loaded")?;
+                let steps = editor.applied_steps_since(since);
+                (now, vec![("block_diagram", steps)], None)
             }
             DocumentKey::Row(address) => {
                 let draft = self

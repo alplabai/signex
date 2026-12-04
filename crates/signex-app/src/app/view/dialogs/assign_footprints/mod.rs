@@ -9,11 +9,11 @@ mod preview;
 mod table;
 
 use iced::font::Weight;
-use iced::widget::{Column, Row, Space, column, container, pick_list, row, svg};
+use iced::widget::{Column, Row, Space, container, pick_list, row, svg};
 use iced::{Alignment, Background, Border, Color, Element, Font, Length, Theme, Widget as _};
-use signex_i18n::{I18n, Localized, MessageId, ids, t};
+use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
-use signex_widgets::chips::{ChipMetrics, ChipStyle, FilterSet, filter_chips};
+use signex_widgets::chips::{ChipMetrics, FilterSet, filter_chips};
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::{text, text_input};
 
@@ -23,10 +23,7 @@ use crate::app::assign_footprints::{
     PartAccess, TickedBar,
 };
 use crate::app::{Message, Signex};
-use crate::styles::{
-    DialogButtonKind, PillTone, Radii, Spacing, TypeScale, dialog_button, dialog_footer_split, ti,
-    tokens,
-};
+use crate::styles::{PillTone, Radii, Spacing, TypeScale, chip_style, ti, tokens};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -43,19 +40,9 @@ fn af(msg: AssignFootprintsMsg) -> Message {
     Message::from(msg)
 }
 
-fn s(i18n: &I18n, id: MessageId) -> String {
-    t!(i18n, id).into_string()
-}
-
 /// A monochrome glyph tinted `ink`.
-fn glyph<'a>(bytes: &'static [u8], ink: Color) -> iced::widget::Svg<'a> {
-    svg(svg::Handle::from_memory(bytes))
-        .width(GLYPH)
-        .height(GLYPH)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        })
+fn glyph<'a>(bytes: &'static [u8], ink: Color) -> Element<'a, Message> {
+    crate::styles::tinted_glyph(svg::Handle::from_memory(bytes), GLYPH, ink)
 }
 
 /// The semibold face of the default font.
@@ -77,22 +64,9 @@ fn pill<'a>(
             .size(TS.caption)
             .wrapping(iced::widget::text::Wrapping::None),
     )
-    .padding([0.0, SP.s])
+    .padding(crate::kit::inset::horizontal(SP.s))
     .style(crate::styles::pill(tokens, tone))
     .boxed()
-}
-
-/// Colours of the filter chips.
-fn chip_style(tokens: &ThemeTokens) -> ChipStyle {
-    let r = tokens::resolve(tokens);
-    ChipStyle {
-        fill: r.field,
-        edge: ti(tokens.border),
-        hover: ti(tokens.hover),
-        ink: r.ink3,
-        on_fill: r.selected,
-        on_ink: r.selected_ink,
-    }
 }
 
 /// One entry of a footprint list.
@@ -127,14 +101,6 @@ impl Signex {
         let subtitle = state.parts.as_ref().map(|parts| {
             t!(i18n, ids::DIALOG_ASSIGN_FOOTPRINTS_SUBTITLE, "count" => parts.len()).into_string()
         });
-        let header = super::header::graphite_header_closing(
-            s(i18n, ids::DIALOG_ASSIGN_FOOTPRINTS_TITLE),
-            subtitle,
-            None,
-            cancel.clone(),
-            super::header::DIALOG_HEADER_H,
-            tokens,
-        );
         let left = container(body(state, i18n, tokens))
             .padding([SP.xl, SP.xl + SP.m])
             .width(Length::Fill)
@@ -145,64 +111,64 @@ impl Signex {
         if state.parts.as_ref().is_some_and(|parts| !parts.is_empty()) {
             content = content.push(preview::column(state, i18n, tokens));
         }
-        let changes = state.changes().len();
-        let summary: Element<'_, Message> = if changes > 0 {
-            pill(
-                t!(i18n, ids::DIALOG_ASSIGN_FOOTPRINTS_CHANGES, "count" => changes),
-                PillTone::Neutral,
-                tokens,
-            )
-        } else {
-            Space::new().boxed()
-        };
-        let footer = dialog_footer_split(
-            vec![summary],
-            vec![
-                dialog_button(
-                    t!(i18n, ids::DIALOG_ASSIGN_FOOTPRINTS_CANCEL),
-                    DialogButtonKind::Cancel,
-                    cancel,
-                    tokens,
-                ),
-                apply_button(
-                    i18n,
-                    state
-                        .can_apply()
-                        .then(|| af(AssignFootprintsMsg::ApplyRequested)),
-                    tokens,
-                ),
-            ],
+        let footer = footer(
+            i18n,
+            tokens,
+            state.changes().len(),
+            cancel,
+            state
+                .can_apply()
+                .then(|| af(AssignFootprintsMsg::ApplyRequested)),
         );
-        container(column![header, content, footer].width(Length::Fixed(
-            super::widgets::modal_card_width(self.ui_state.window_size, sizes::ASSIGN_FOOTPRINTS.0),
-        )))
-        .height(Length::Fixed(sizes::ASSIGN_FOOTPRINTS.1))
-        .style(crate::styles::modal_card(tokens))
-        .clip(true)
-        .boxed()
+        let mut spec = self
+            .kit_sized_spec(
+                "assign-footprints",
+                t!(i18n, ids::DIALOG_ASSIGN_FOOTPRINTS_TITLE).into(),
+                af(AssignFootprintsMsg::CancelRequested),
+                sizes::ASSIGN_FOOTPRINTS,
+            )
+            .footer_element(footer);
+        if let Some(subtitle) = subtitle {
+            spec = spec.subtitle(UserText::new(subtitle).into());
+        }
+        crate::kit::modal_card(tokens, spec, content.boxed(), None)
     }
 }
 
-/// Apply on the primary fill (dark ink in the light theme), as mockup row 80
-/// draws it.
-fn apply_button<'a>(
+/// The kit footer (mockup row 80): the "N parts change" pill at the left,
+/// then Cancel and Apply, the primary.
+fn footer<'a>(
     i18n: &I18n,
-    on_press: Option<Message>,
     tokens: &ThemeTokens,
+    changes: usize,
+    cancel: Option<Message>,
+    apply: Option<Message>,
 ) -> Element<'a, Message> {
-    let label = t!(i18n, ids::DIALOG_ASSIGN_FOOTPRINTS_APPLY);
-    crate::styles::primary_dialog_button(
-        |ink| {
-            text(label)
-                .size(TS.label)
-                .color(ink)
-                .height(Length::Fill)
-                .align_y(iced::alignment::Vertical::Center)
-                .wrapping(iced::widget::text::Wrapping::None)
-                .boxed()
-        },
-        on_press,
+    let summary = (changes > 0).then(|| {
+        pill(
+            t!(i18n, ids::DIALOG_ASSIGN_FOOTPRINTS_CHANGES, "count" => changes),
+            PillTone::Neutral,
+            tokens,
+        )
+    });
+    crate::kit::dialog_footer_with(
         tokens,
+        vec![
+            crate::kit::FooterAction {
+                kind: crate::kit::FooterKind::Cancel,
+                label: t!(i18n, ids::DIALOG_ASSIGN_FOOTPRINTS_CANCEL).into(),
+                on_press: cancel,
+                icon: None,
+            },
+            crate::kit::FooterAction {
+                kind: crate::kit::FooterKind::Primary,
+                label: t!(i18n, ids::DIALOG_ASSIGN_FOOTPRINTS_APPLY).into(),
+                on_press: apply,
+                icon: None,
+            },
+        ],
+        summary,
+        None,
     )
 }
 
@@ -321,7 +287,7 @@ fn filter_row<'a>(
             selection: Color { a: 0.4, ..accent },
         });
     let field = container(
-        row![glyph(SEARCH_GLYPH, ink4).boxed(), input.boxed()]
+        row![glyph(SEARCH_GLYPH, ink4), input.boxed()]
             .spacing(SP.s)
             .align_y(Alignment::Center),
     )
@@ -393,14 +359,15 @@ fn ticked_bar<'a>(
             .width(Length::Fixed(BAR_PICK_W))
             .boxed()
     };
+    // `.btn.ghost.sm`: accent text, 22 px tall.
+    let small = crate::kit::button::size(true);
     let clear = signex_widgets::button(
-        text(t!(i18n, ids::DIALOG_ASSIGN_FOOTPRINTS_CLEAR_TICKS))
-            .size(TS.label)
-            .color(ink),
+        text(t!(i18n, ids::DIALOG_ASSIGN_FOOTPRINTS_CLEAR_TICKS)).size(TS.caption),
     )
-    .padding([SP.xs, SP.m])
+    .height(small.height)
+    .padding(small.padding)
     .on_press(af(AssignFootprintsMsg::AllToggled(false)))
-    .style(crate::styles::ghost_button(tokens));
+    .style(crate::kit::link(tokens));
     let line = Row::<Element<'a, Message>>::new()
         .push(count.boxed())
         .push(

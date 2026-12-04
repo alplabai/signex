@@ -292,6 +292,8 @@ const COMMAND_ROW_NAMES: &[(&str, &str)] = &[
     ("new_document", "NewProject"),
     // #1312: fixture names only, like #2247's.
     ("new_pcb_document", "NewPcb"),
+    // #3475: File ▸ New ▸ PCB with Different Setup…, fixture name only.
+    ("new_pcb_with_different_setup", "NewPcbWithDifferentSetup"),
     ("new_schematic_sheet", "NewSchematic"),
     // #2796: File ▸ New ▸ Block Diagram, fixture name only.
     ("new_block_diagram", "NewBlockDiagram"),
@@ -401,6 +403,12 @@ const COMMAND_ROW_NAMES: &[(&str, &str)] = &[
     ("view_rotate_180", "RotateView180"),
     ("view_rotate_reset", "ResetViewRotation"),
     ("view_board_3d", "ViewBoard3d"),
+    // D18: fixture names only.
+    ("view_board_3d_angled", "ViewBoard3dAngled"),
+    ("view_board_3d_bottom", "ViewBoard3dBottom"),
+    ("view_board_3d_left", "ViewBoard3dLeft"),
+    ("view_board_3d_right", "ViewBoard3dRight"),
+    ("cycle_board_3d_lighting", "CycleBoard3dLighting"),
     ("place_wire", "PlaceWire"),
     ("place_bus", "PlaceBus"),
     ("place_net_label", "PlaceLabel"),
@@ -748,8 +756,9 @@ fn model_shortcuts_follow_the_active_keymap() {
     // Mask (#2420) add nine. Edit ▸ Origin ▸ Set adds `E O S` (2026-11-18).
     // File ▸ Save All adds `Mod+Alt+S` (#2844). View ▸ Notebook Badges
     // adds `B` (mockup row 197). View ▸ Next Grid adds `G`, bound on
-    // boards in Signex Standard (#3062).
-    assert_eq!(checked, 62, "the default profile labels 62 menu rows");
+    // boards in Signex Standard (#3062). View ▸ 3D Lighting shows its `H`
+    // (D18, Caner 2026-12-03).
+    assert_eq!(checked, 63, "the default profile labels 63 menu rows");
 }
 
 fn check_shortcuts(menu: &Menu, ctx: &MenuContext, checked: &mut usize) {
@@ -840,19 +849,19 @@ fn reports_and_window_are_submenus_of_tools_and_view() {
         entry_titles(&submenu(root("Tools"), "Reports")),
         [
             "Bill of Materials…",
-            "Netlist (.NET)...",
+            "Netlist (.NET)…",
             "ERC Report…",
             "---",
             // #2923, mockup row 4 (Caner 2026-11-30): Board Print first,
             // the net lengths CSV after Net Lengths.
             "Board Print…",
-            "Board Bill of Materials…",
-            "Board Netlist…",
+            "Board BOM",
+            "Board Netlist",
             "Net Lengths…",
             "Export Net Lengths (CSV)…",
-            "Component Report…",
+            "Components",
             "Export Report as CSV…",
-            "Assembly Drawings as SVG…",
+            "Assembly SVG",
         ]
     );
     assert_eq!(

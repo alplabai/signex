@@ -29,8 +29,8 @@ the column ids: `designators`, `quantity`, `value`, `footprint`,
 `vias`, `designator`, `x_mm`, `y_mm`, `rotation_deg`, `side`. Millimetres are
 written to the nm, degrees to a thousandth, trailing zeros dropped.
 
-Surfaces: Tools ▸ Reports ▸ Board Bill of Materials..., Board Netlist..., Net
-Lengths..., Component Report... (`board_report_bom`, `board_report_netlist`,
+Surfaces: Tools ▸ Reports ▸ Board BOM, Board Netlist, Net
+Lengths…, Components (`board_report_bom`, `board_report_netlist`,
 `board_report_net_length`, `board_report_components`), the Board panel's
 Reports button (the BOM), the palette; Board Reports switches between the
 tables and has Export CSV (`export_board_report`: the table in view, the

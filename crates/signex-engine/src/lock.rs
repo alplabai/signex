@@ -235,6 +235,9 @@ fn locked_targets(cmd: &Command) -> Option<(Vec<Uuid>, &'static str)> {
         | Command::SetNoErcRules { .. }
         | Command::SetDocumentFontFamily { .. }
         | Command::SetNetColors { .. }
+        | Command::AddNetParameter { .. }
+        | Command::UpdateNetParameter { .. }
+        | Command::RemoveNetParameter { .. }
         | Command::PlaceHarnessConnector { .. }
         | Command::PlaceHarnessWire { .. }
         | Command::SetHarnessEntryType { .. }

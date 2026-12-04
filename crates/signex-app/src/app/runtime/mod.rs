@@ -35,6 +35,9 @@ mod sheet_tree;
 #[cfg(test)]
 pub(crate) mod sheet_tree_tests;
 mod symbol_ctx;
+mod unit_set;
+#[cfg(test)]
+mod unit_set_tests;
 mod value_evaluation;
 mod variant_values;
 #[cfg(test)]
@@ -144,6 +147,7 @@ impl Signex {
         let object_list = self.sync_object_list();
         let variants_panel = self.sync_variants_panel();
         let board_parts = self.read_variant_parts_for_board();
+        let font_uses = self.read_font_uses_in_view();
         let footprint_card = self.refresh_footprint_card();
         self.sync_label_class_pick();
         self.sync_diagnostics_panel_ctx();
@@ -192,6 +196,7 @@ impl Signex {
             object_list,
             variants_panel,
             board_parts,
+            font_uses,
             footprint_card,
         ])
     }
@@ -250,6 +255,7 @@ impl Signex {
         }
 
         self.sync_visible_document_from_active_tab();
+        self.settle_unit_for_active_document();
         // The sheet now in view is the history's current one, and the net
         // highlight follows the tab (#1271, #1272).
         self.note_sheet_focused();
@@ -323,6 +329,7 @@ impl Signex {
             .follow_selection(&self.interaction_state.active_canvas().selected);
         self.sync_placed_panel();
         self.refresh_directive_panel();
+        self.refresh_port_net_params();
         self.sync_sheet_symbol_repeat_view();
         self.document_view.panel_ctx.selection_form.kinds =
             crate::panels::SelectionKinds::of(&self.interaction_state.active_canvas().selected);

@@ -209,7 +209,7 @@ fn card<'a>(
         None,
         actions,
     ))
-    .padding([SP.m, SP.l])
+    .padding(crate::kit::inset::vertical(SP.m))
     .width(Length::Fill)
     .boxed()
 }

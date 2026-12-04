@@ -1,0 +1,5 @@
+// The dark theme on edges, labels and node letters.
+{signal: [
+  {name: "A", wave: "01..0.", node: ".a..b."},
+  ["G", {name: "B", wave: "0.1..0", node: "..c..d"}],
+], edge: ["a~>c t1", "b-|>d t2", "a<->b period"]}

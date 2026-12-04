@@ -12,7 +12,8 @@ use super::{SP, TS};
 use crate::app::new_project::{ExtensionStepMsg, NewProjectMsg, NewProjectState};
 use crate::app::{Message, Signex};
 use crate::extension::ViewContext;
-use crate::styles::{DialogButtonKind, dialog_button, ti};
+use crate::kit::{FooterAction, FooterKind};
+use crate::styles::ti;
 
 fn step(msg: ExtensionStepMsg) -> Message {
     Message::from(NewProjectMsg::Step(msg))
@@ -69,31 +70,29 @@ impl Signex {
         })
     }
 
-    /// Back and Skip on a step page, in footer order; none on the dialog's
-    /// own page.
-    pub(super) fn new_project_step_buttons(
+    /// Back and Skip on a step page, between Cancel and the primary; none on
+    /// the dialog's own page.
+    pub(super) fn new_project_step_buttons<'a>(
         &self,
         state: &NewProjectState,
         i18n: &I18n,
-    ) -> Vec<Element<'_, Message>> {
+    ) -> Vec<FooterAction<'a, Message>> {
         if state.steps.page == 0 {
             return Vec::new();
         }
-        let tokens = &self.document_view.panel_ctx.tokens;
         let idle = state.creating.is_none();
+        let action = |label: signex_i18n::MessageId, message: ExtensionStepMsg| FooterAction {
+            kind: FooterKind::Apply,
+            label: t!(i18n, label).into(),
+            on_press: idle.then(|| step(message)),
+            icon: None,
+        };
         vec![
-            dialog_button(
-                t!(i18n, ids::DIALOG_NEW_PROJECT_BACK),
-                DialogButtonKind::Secondary,
-                idle.then(|| step(ExtensionStepMsg::BackRequested)),
-                tokens,
+            action(
+                ids::DIALOG_NEW_PROJECT_BACK,
+                ExtensionStepMsg::BackRequested,
             ),
-            dialog_button(
-                t!(i18n, ids::DIALOG_NEW_PROJECT_SKIP),
-                DialogButtonKind::Secondary,
-                idle.then(|| step(ExtensionStepMsg::Skipped)),
-                tokens,
-            ),
+            action(ids::DIALOG_NEW_PROJECT_SKIP, ExtensionStepMsg::Skipped),
         ]
     }
 }

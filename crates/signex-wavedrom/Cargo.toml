@@ -1,0 +1,20 @@
+[package]
+name = "signex-wavedrom"
+description = "WaveJSON timing diagrams drawn as SVG: a Rust port of the WaveDrom renderer with Signex's theme, Signal:Cell edges and typed errors"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+# Signex's own code is FSL-1.1-ALv2; the files ported from WaveDrom keep
+# their MIT licence (THIRD_PARTY_NOTICES.md, "WaveDrom and bit-field").
+license = "FSL-1.1-ALv2 AND MIT"
+repository.workspace = true
+
+# UI-free and IO-free: text in, SVG text out (docs/WAVEFORMS.md).
+[dependencies]
+
+[dev-dependencies]
+# Every golden and every mutated input's output must be well-formed XML.
+roxmltree = { workspace = true }
+
+[lints]
+workspace = true

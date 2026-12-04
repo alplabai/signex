@@ -258,4 +258,12 @@ define_ids! {
     BLOCK_DIAGRAM_PARTS_MORE = "block-diagram-parts-more";
     // The toast after the Re-sync review's Apply selected (#3051).
     BLOCK_DIAGRAM_REVIEW_APPLIED_TOAST = "block-diagram-review-applied-toast";
+    // Messages lines of a diagram save (#3491).
+    BLOCK_DIAGRAM_LOG_SAVED = "block-diagram-log-saved";
+    BLOCK_DIAGRAM_LOG_SAVE_FAILED = "block-diagram-log-save-failed";
+    BLOCK_DIAGRAM_LOG_OPEN_FAILED = "block-diagram-log-open-failed";
+    // Why a diagram file was not read or written (#3491).
+    BLOCK_DIAGRAM_FAILURE_EXISTS = "block-diagram-failure-exists";
+    BLOCK_DIAGRAM_FAILURE_CHANGED = "block-diagram-failure-changed";
+    BLOCK_DIAGRAM_FAILURE_SUPERSEDED = "block-diagram-failure-superseded";
 }

@@ -9,6 +9,8 @@ use std::path::PathBuf;
 use signex_engine::pcb::rooms::{
     PlanShape, RoomOptions, RoomPlan, SheetMembers, plan_rooms_from_sheets,
 };
+use signex_types::coord::Unit;
+use signex_types::measure::parse_length_field_mm;
 use signex_types::object_id::IdSource;
 use signex_types::pcb::PcbBoard;
 use signex_widgets::property_illustration::IllustrationHover;
@@ -93,7 +95,26 @@ impl IdSource for PreviewIds {
     }
 }
 
+/// Why the margin as typed cannot be used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MarginProblem {
+    /// Not a length at all (empty, letters).
+    NotANumber,
+    /// A length below zero.
+    Negative,
+}
+
 impl CreateRoomsDialog {
+    /// What is wrong with the margin as typed, if anything. The one rule the
+    /// edit handler, the dialog's error look and Create all read.
+    pub(crate) fn margin_problem(&self) -> Option<MarginProblem> {
+        match parse_length_field_mm(&self.margin_text, Unit::Mm) {
+            None => Some(MarginProblem::NotANumber),
+            Some(mm) if mm < 0.0 => Some(MarginProblem::Negative),
+            Some(_) => None,
+        }
+    }
+
     pub(crate) fn new(board: PathBuf, project_file: String, sheets: Vec<SheetMembers>) -> Self {
         let options = RoomOptions::default();
         Self {

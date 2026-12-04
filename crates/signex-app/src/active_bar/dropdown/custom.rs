@@ -21,37 +21,37 @@ const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 pub(super) const NET_COLORS: [(&str, Color, ActiveBarAction); 7] = [
     (
         "Blue",
-        Color::from_rgb(0.40, 0.40, 0.93),
+        Color::from_rgb8(0x3B, 0x6F, 0xE0),
         ActiveBarAction::NetColorBlue,
     ),
     (
         "Light Green",
-        Color::from_rgb(0.40, 0.93, 0.40),
+        Color::from_rgb8(0x7C, 0xD2, 0x7C),
         ActiveBarAction::NetColorLightGreen,
     ),
     (
         "Light Blue",
-        Color::from_rgb(0.40, 0.80, 0.93),
+        Color::from_rgb8(0x7C, 0xC4, 0xF0),
         ActiveBarAction::NetColorLightBlue,
     ),
     (
         "Red",
-        Color::from_rgb(0.93, 0.30, 0.30),
+        Color::from_rgb8(0xE0, 0x54, 0x54),
         ActiveBarAction::NetColorRed,
     ),
     (
         "Fuchsia",
-        Color::from_rgb(0.80, 0.30, 0.80),
+        Color::from_rgb8(0xD9, 0x46, 0xEF),
         ActiveBarAction::NetColorFuchsia,
     ),
     (
         "Yellow",
-        Color::from_rgb(0.93, 0.80, 0.20),
+        Color::from_rgb8(0xE8, 0xC8, 0x40),
         ActiveBarAction::NetColorYellow,
     ),
     (
         "Dark Green",
-        Color::from_rgb(0.13, 0.55, 0.13),
+        Color::from_rgb8(0x2E, 0x8B, 0x3E),
         ActiveBarAction::NetColorDarkGreen,
     ),
 ];
@@ -75,7 +75,7 @@ pub(super) fn net_color_entries(
         dd_item(
             i18n,
             ic::icon_dd_net_color_custom(tid),
-            "Custom Color...",
+            "Custom Color…",
             ActiveBarAction::NetColorCustom,
             sel,
             nc,
@@ -403,4 +403,30 @@ pub(super) fn filter_entry(
 pub(super) fn save_current_message(presets: &[CustomFilterPreset]) -> Option<ActiveBarMsg> {
     (presets.len() < crate::active_bar::CUSTOM_FILTER_PRESET_LIMIT)
         .then_some(ActiveBarMsg::FilterPresetSavePicked)
+}
+
+/// The colour `action` applies when picked: exactly the swatch its row
+/// shows. `None` for an action that is not one of the seven presets.
+pub(crate) fn net_color_rgb(action: &ActiveBarAction) -> Option<(u8, u8, u8)> {
+    let byte = |v: f32| (v * 255.0).round() as u8;
+    NET_COLORS
+        .iter()
+        .find(|(_, _, candidate)| candidate == action)
+        .map(|(_, c, _)| (byte(c.r), byte(c.g), byte(c.b)))
+}
+
+#[cfg(test)]
+mod swatch_tests {
+    use super::*;
+
+    /// Each swatch's drawn colour is the colour its action applies.
+    #[test]
+    fn each_swatch_applies_the_colour_it_shows() {
+        for (label, color, action) in NET_COLORS {
+            let (r, g, b) = net_color_rgb(&action).expect(label);
+            let drawn = [color.r, color.g, color.b].map(|v| (v * 255.0).round() as u8);
+            assert_eq!(drawn, [r, g, b], "{label}");
+        }
+        assert_eq!(net_color_rgb(&ActiveBarAction::NetColorCustom), None);
+    }
 }

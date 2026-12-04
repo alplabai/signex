@@ -168,6 +168,8 @@ pub struct PlacementPause {
     /// The width and net of the run being drawn, which a width or net
     /// edit while paused changes too.
     pub route: Option<TrackStyle>,
+    /// The routing page's overrides for the route (#3497).
+    pub route_overrides: super::RouteOverrides,
 }
 
 /// Whether Properties shows a form for `tool` while it is armed: every tool
@@ -272,6 +274,7 @@ impl Signex {
             defaults: self.interaction_state.pcb_tool_defaults.clone(),
             active_layer: self.pcb_layer_view(&session.path).active(),
             route: session.route,
+            route_overrides: self.interaction_state.route_page.overrides,
         };
         if let Some(session) = self.own_board_tool_mut() {
             session.paused = Some(pause);
@@ -301,6 +304,8 @@ impl Signex {
                 self.submit_primitive_text(&target, field, &text);
             }
         }
+        // The routing page's typed values apply too (#3497).
+        self.submit_route_page_drafts();
         if let Some(session) = self.own_board_tool_mut() {
             session.paused = None;
             forget_routed_leg(session);
@@ -323,6 +328,9 @@ impl Signex {
         let path = session.path.clone();
         self.interaction_state.pcb_tool_defaults = pause.defaults;
         self.interaction_state.pcb_primitive.drop_drafts_of(&path);
+        let page = &mut self.interaction_state.route_page;
+        page.overrides = pause.route_overrides;
+        page.drafts.clear();
         if self.pcb_layer_view(&path).active() != pause.active_layer {
             self.apply_pcb_view_event(window, PcbViewMsg::ActiveLayerPicked(pause.active_layer));
         }

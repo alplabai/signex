@@ -18,6 +18,10 @@ const RESULT_MIN: f32 = TS.body * 100.0 / 12.0;
 /// at layout time (`toolbar::bar`); the search field gives up width first,
 /// down to this, before Follow newest leaves the filters' line.
 pub(super) const SEARCH_MIN: f32 = TS.body * 10.0;
+/// The search field's width once the filters stack: 19 ems keep the whole
+/// placeholder ("Filter by command, id or argument") readable beside the
+/// field's icon and padding.
+pub(super) const SEARCH_STACKED: f32 = TS.body * 19.0;
 /// The search field's width in the mock, the most it takes.
 pub(super) const SEARCH_W: f32 = TS.body * 250.0 / 12.0;
 /// The document filter's width (#2692): room for a sheet's file name; a

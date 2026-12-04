@@ -21,6 +21,13 @@ impl Signex {
                 .is_some_and(|tab| tab.kind.is_length_matching())
     }
 
+    /// Whether the Length Matching tab in front shows its Delete group
+    /// confirm, the read the Esc ladder takes.
+    pub(crate) fn length_group_delete_confirm_shown(&self) -> bool {
+        self.length_matching_tab_in_window(true)
+            && crate::panels::length_matching::delete_confirm_shown(&self.document_view.panel_ctx)
+    }
+
     pub(crate) fn view_length_matching_tab(&self) -> Element<'_, Message> {
         crate::panels::length_matching::tab_view(&self.document_view.panel_ctx)
             .map(|msg| Message::Dock(DockMessage::Panel(msg)))

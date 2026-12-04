@@ -590,6 +590,7 @@ impl SchematicCanvas<'_> {
             snapshot,
             transform,
             &self.prefs.canvas_colors,
+            self.prefs.graphite.accent,
             &self.designators,
             self.wire_widths(),
         );

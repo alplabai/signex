@@ -15,7 +15,7 @@ use iced::widget::{container, mouse_area};
 use iced::{Background, Element, Length, Theme, Widget};
 use signex_types::schematic::SelectedKind;
 use signex_widgets::property_illustration::{
-    self as pi, DEFAULT_HEIGHT_EM, FieldId, Illustration, IllustrationHover, IllustrationMsg, Paint,
+    self as pi, DEFAULT_HEIGHT_EM, FieldId, Illustration, IllustrationHover, IllustrationMsg,
 };
 
 use super::{PanelContext, PanelMsg, PrePlacementKind};
@@ -89,12 +89,6 @@ pub(crate) fn current_hover(ctx: &PanelContext) -> IllustrationHover {
 /// The ink palette of the panel's theme.
 pub(crate) fn palette(ctx: &PanelContext) -> pi::Palette {
     pi::Palette::from_tokens(&ctx.tokens)
-}
-
-/// The power-port colour as a document paint, for a power port's strokes
-/// and its net-name label (review.md: power ports use the power colour).
-pub(crate) fn power_port_paint(ctx: &PanelContext) -> Paint {
-    Paint::Document(signex_widgets::theme_ext::power_port(&ctx.canvas_colors))
 }
 
 /// The illustration of the selected object at the default height: no

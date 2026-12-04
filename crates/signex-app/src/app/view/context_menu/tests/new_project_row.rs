@@ -23,7 +23,7 @@ fn the_empty_area_menu_has_new_project_and_it_opens_the_dialog() {
     let press = rows
         .iter()
         .find_map(|row| match row {
-            DropdownEntry::Item(item) if item.label == "New Project..." => item.on_press.clone(),
+            DropdownEntry::Item(item) if item.label == "New Project…" => item.on_press.clone(),
             _ => None,
         })
         .expect("a live New Project row");

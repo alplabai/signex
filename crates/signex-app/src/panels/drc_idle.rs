@@ -10,10 +10,10 @@ use signex_drc_dsl::table::{LimitField, RuleTable};
 use signex_i18n::{I18n, MessageId, ids, t};
 
 use super::validation_kit::{
-    Tone, banner, hint_card, link, link_ink, notice, run_button, status_pill,
+    Tone, banner, hint_card, link, link_ink, notice, run_button, small_action, status_pill,
 };
 use super::*;
-use crate::styles::{DialogButtonKind, PillTone, Spacing, TypeScale, dialog_button};
+use crate::styles::{PillTone, Spacing, TypeScale};
 use signex_drc_dsl::table::catalog::Domain;
 
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -198,10 +198,10 @@ fn drc_msg(msg: super::DrcPanelMsg) -> PanelMsg {
 
 /// The small Rules button: the project's rules as a document tab (#2398).
 pub(super) fn rules_button<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
-    dialog_button(
+    small_action(
         t!(ctx.i18n, ids::DRC_PANEL_RULES),
-        DialogButtonKind::Secondary,
-        Some(PanelMsg::OpenRules),
+        PanelMsg::OpenRules,
+        false,
         &ctx.tokens,
     )
 }
@@ -333,30 +333,27 @@ fn base_rule<'a>(ctx: &'a PanelContext, drc: &DrcPanel, rule: BaseRule) -> Eleme
 /// "The base rules" with their count, folding, then each rule while open.
 pub(super) fn base_rules<'a>(ctx: &'a PanelContext, drc: &DrcPanel) -> Element<'a, PanelMsg> {
     let i18n = &*ctx.i18n;
-    let tokens = &ctx.tokens;
     let open = !drc.view.base_rules_closed;
-    let mut col: Column<Element<'a, PanelMsg>> =
-        Column::new()
-            .width(Length::Fill)
-            .push(super::validation_kit::group_header(
-                super::validation_kit::GroupHeader {
-                    open,
-                    badge: None,
-                    title: t!(i18n, ids::DRC_BASE_RULES).into(),
-                    title_ink: theme_ext::text_primary(tokens),
-                    count: Some(BaseRule::ALL.len()),
-                    trailing: None,
-                    on_toggle: drc_msg(super::DrcPanelMsg::BaseRulesToggled),
-                },
-                i18n,
-                tokens,
-            ));
+    let mut body: Column<Element<'a, PanelMsg>> = Column::new().width(Length::Fill);
     if open {
         for rule in BaseRule::ALL {
-            col = col.push(base_rule(ctx, drc, rule));
+            body = body.push(base_rule(ctx, drc, rule));
         }
     }
-    col.boxed()
+    // The kit section: upper-case 11 px label and a count pill (mockup `.sec`).
+    crate::kit::section(
+        &ctx.tokens,
+        i18n,
+        |_| drc_msg(super::DrcPanelMsg::BaseRulesToggled),
+        crate::kit::Section {
+            id: "drc.base-rules",
+            title: t!(i18n, ids::DRC_BASE_RULES).into(),
+            collapsed: !open,
+            count: Some(BaseRule::ALL.len() as u32),
+            trailing: Vec::new(),
+            body: body.boxed(),
+        },
+    )
 }
 
 #[cfg(test)]
@@ -400,6 +397,21 @@ mod tests {
     }
 
     const DOCK: iced::Size = iced::Size::new(300.0, 1200.0);
+
+    /// Mockup row 87: Rules is a `.btn.sm`, 22 px tall, in both themes.
+    #[test]
+    fn the_rules_button_is_22_px_tall() {
+        let (app, _boot) = crate::app::Signex::new();
+        let mut ctx = app.document_view.panel_ctx.clone();
+        for id in [
+            signex_types::theme::ThemeId::GraphiteLight,
+            signex_types::theme::ThemeId::GraphiteDark,
+        ] {
+            ctx.tokens = signex_types::theme::theme_tokens(id);
+            let size = crate::layout_probe::root_size(rules_button(&ctx), DOCK);
+            assert!((size.height - 22.0).abs() < 0.5, "{id:?} {size:?}");
+        }
+    }
 
     /// A panel context whose DRC panel has not run and reads `clearance`.
     fn idle_ctx(clearance: &str) -> (PanelContext, DrcPanel) {
@@ -491,7 +503,7 @@ mod tests {
         .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
         .collect();
         assert!(shown.iter().any(|t| t == "Design rule check"), "{shown:?}");
-        assert!(shown.iter().any(|t| t == "The base rules"), "{shown:?}");
+        assert!(shown.iter().any(|t| t == "THE BASE RULES"), "{shown:?}");
         assert!(shown.iter().any(|t| t == "15"), "{shown:?}");
         assert!(
             shown

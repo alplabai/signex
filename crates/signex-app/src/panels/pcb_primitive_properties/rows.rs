@@ -10,11 +10,9 @@ use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::{CheckboxLabel as _, Label, button, checkbox, text, text_input, tooltip};
 
 use super::{PcbPrimitiveMsg, PrimitiveCommon, PrimitiveField, SP, TS, format_number};
-use crate::panels::{PROPERTY_ROW_PAD_X, PanelContext, PanelMsg, form_look};
+use crate::panels::{PanelContext, PanelMsg, form_look};
 use crate::styles::{ti, tokens::resolve};
 
-/// The row inset every Properties row uses.
-pub(super) const PAD_X: f32 = PROPERTY_ROW_PAD_X as f32;
 const LABEL_PORTION: u16 = 4;
 const VALUE_PORTION: u16 = 6;
 
@@ -138,9 +136,13 @@ impl<'a> Section<'a> {
                     self.look.tokens(),
                     &self.look.ctx.i18n
                 ))
-                .padding([SP.s, PAD_X])
+                .padding(crate::kit::inset::vertical(SP.s))
             ]
-            .spacing(SP.xs);
+            .spacing(SP.xs)
+            .padding(iced::Padding {
+                top: SP.m,
+                ..iced::Padding::ZERO
+            });
             for r in self.rows {
                 col = col.push(r);
             }
@@ -161,14 +163,21 @@ impl<'a> Section<'a> {
             for r in self.rows {
                 col = col.push(r);
             }
+            // The mockup's `.secbody` bottom padding.
+            col = col.padding(iced::Padding {
+                bottom: crate::panels::section_header::SECTION_BODY_PAD_BOTTOM,
+                ..iced::Padding::ZERO
+            });
         }
         Some(col.boxed())
     }
 }
 
-/// The sections that are left, one under the other.
+/// The sections that are left, one under the other. The space between two
+/// is the body's bottom padding and the next header's margin, as in the
+/// mockup, so the stack adds none.
 pub(super) fn stack<'a>(sections: Vec<Option<Element<'a, PanelMsg>>>) -> Element<'a, PanelMsg> {
-    let mut col: Column<Element<'a, PanelMsg>> = column![].spacing(SP.m);
+    let mut col: Column<Element<'a, PanelMsg>> = column![].spacing(0);
     for s in sections.into_iter().flatten() {
         col = col.push(s);
     }
@@ -202,17 +211,14 @@ pub(super) fn labelled_text<'a>(
     label: impl Into<Label<'a>>,
     value: Element<'a, PanelMsg>,
 ) -> Element<'a, PanelMsg> {
-    container(
-        row![
-            label_cell(look, label),
-            container(value).width(Length::FillPortion(VALUE_PORTION)),
-        ]
-        .spacing(SP.m)
-        .align_y(iced::Alignment::Center),
+    crate::kit::property_row_in(
+        label_cell(look, label),
+        value,
+        iced::Alignment::Center,
+        SP.m,
+        SP.xs,
+        crate::kit::LabelColumn::Portions(LABEL_PORTION, VALUE_PORTION),
     )
-    .padding([SP.xs, PAD_X])
-    .width(Length::Fill)
-    .boxed()
 }
 
 /// A read-only value in a field box.

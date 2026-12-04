@@ -8,7 +8,7 @@ mod outcome;
 #[cfg(test)]
 mod tests;
 
-use iced::widget::{Column, Space, column, container, scrollable};
+use iced::widget::{Column, Space, container, scrollable};
 use iced::{Element, Length, Widget as _};
 use signex_i18n::{I18n, ids, t};
 use signex_types::theme::{ThemeId, ThemeTokens};
@@ -18,9 +18,8 @@ use super::board_output::kit;
 use super::sizes;
 use crate::app::fab_outputs::{FabOutputKinds, FabOutputsMsg, FabOutputsState, ticked_count};
 use crate::app::{Message, Signex};
-use crate::styles::{
-    DialogButtonKind, PillTone, Spacing, TypeScale, dialog_button, dialog_footer_split, tokens,
-};
+use crate::kit::{FooterKind, ModalSpec};
+use crate::styles::{PillTone, Spacing, TypeScale, tokens};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -40,17 +39,6 @@ impl Signex {
         };
         let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = self.ui_state.i18n.as_ref();
-        let header = super::header::graphite_header_closing(
-            t!(i18n, ids::FAB_OUTPUTS_TITLE).into_string(),
-            Some(
-                t!(i18n, ids::FAB_OUTPUTS_SUBTITLE, "board" => state.board_name.as_str())
-                    .into_string(),
-            ),
-            None,
-            Some(fo(FabOutputsMsg::CancelRequested)),
-            super::header::DIALOG_HEADER_H,
-            tokens,
-        );
         let ticked = self.fab_output_kinds(state);
         let theme = self.ui_state.effective_theme_id();
         let body = scrollable(
@@ -58,14 +46,22 @@ impl Signex {
         )
         .direction(crate::styles::thin_vertical())
         .height(Length::Fill);
-        let footer = footer(state, &ticked, i18n, tokens);
-        container(column![header, body, footer].width(Length::Fixed(
-            super::widgets::modal_card_width(self.ui_state.window_size, sizes::FAB_OUTPUTS.0),
-        )))
-        .height(Length::Fixed(sizes::FAB_OUTPUTS.1))
-        .style(crate::styles::modal_card(tokens))
-        .clip(true)
-        .boxed()
+        let spec = self
+            .kit_sized_spec(
+                "fab-outputs",
+                t!(i18n, ids::FAB_OUTPUTS_TITLE).into(),
+                fo(FabOutputsMsg::CancelRequested),
+                sizes::FAB_OUTPUTS,
+            )
+            .subtitle(
+                t!(i18n, ids::FAB_OUTPUTS_SUBTITLE, "board" => state.board_name.as_str()).into(),
+            );
+        crate::kit::modal_card(
+            tokens,
+            with_footer(spec, state, &ticked, i18n),
+            body.boxed(),
+            None,
+        )
     }
 }
 
@@ -129,48 +125,46 @@ fn footer_caption(
     }
 }
 
-/// Before a run: Cancel and Generate. After one (the footer rule of the
-/// output dialogs): Generate again and Close.
-fn footer<'a>(
+/// `spec` with the footer: before a run, Cancel and Generate; after one (the
+/// footer rule of the output dialogs), Generate again and Close.
+fn with_footer<'a>(
+    mut spec: ModalSpec<'a, Message>,
     state: &FabOutputsState,
     ticked: &FabOutputKinds,
     i18n: &I18n,
-    tokens: &ThemeTokens,
-) -> Element<'a, Message> {
+) -> ModalSpec<'a, Message> {
     let cancel = Some(fo(FabOutputsMsg::CancelRequested));
     let generate = state
         .can_generate(ticked)
         .then(|| fo(FabOutputsMsg::GenerateRequested));
-    let call = super::graphite::call_to_action(tokens);
-    let buttons = if state.has_run() {
+    let actions = if state.has_run() {
         vec![
-            dialog_button(
+            kit::footer_action(
+                FooterKind::Secondary,
                 t!(i18n, ids::FAB_OUTPUTS_GENERATE_AGAIN),
-                DialogButtonKind::Secondary,
                 generate,
-                tokens,
             ),
-            dialog_button(t!(i18n, ids::FAB_OUTPUTS_CLOSE), call, cancel, tokens),
+            kit::footer_action(
+                FooterKind::Primary,
+                t!(i18n, ids::FAB_OUTPUTS_CLOSE),
+                cancel,
+            ),
         ]
     } else {
         vec![
-            dialog_button(
+            kit::footer_action(
+                FooterKind::Cancel,
                 t!(i18n, ids::FAB_OUTPUTS_CANCEL),
-                DialogButtonKind::Cancel,
                 cancel,
-                tokens,
             ),
-            dialog_button(t!(i18n, ids::FAB_OUTPUTS_GENERATE), call, generate, tokens),
+            kit::footer_action(
+                FooterKind::Primary,
+                t!(i18n, ids::FAB_OUTPUTS_GENERATE),
+                generate,
+            ),
         ]
     };
-    let left = footer_caption(state, ticked, i18n)
-        .map(|words| {
-            text(words)
-                .size(TS.body)
-                .color(tokens::resolve(tokens).ink3)
-                .boxed()
-        })
-        .into_iter()
-        .collect();
-    dialog_footer_split(left, buttons)
+    spec.actions = actions;
+    spec.hint = footer_caption(state, ticked, i18n).map(Into::into);
+    spec
 }

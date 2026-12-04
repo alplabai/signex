@@ -1431,9 +1431,11 @@ new_project_with_profile name=.. location=.. [..] [template=..]
   `"kind"` (`sheet` or `project`). A folder that is not there lists nothing;
   one that cannot be read is named in `unreadable`. `folders` is `null` for
   a scope with no folder (no project open, no user config folder).
-- `new_schematic_sheet template=..` gives the new sheet the frame of the
-  sheet template of `scope`; `new_project_with_profile template=..` starts
-  the project from the library's project template. A template name that
+- `new_schematic_sheet template=..` gives the new sheet the frame and the
+  circuit of the sheet template of `scope`, its parts numbered on from the
+  project's designators; `new_project_with_profile template=..` starts the
+  project from the library's project template, with its settings, sheets
+  and board (#3456). A template name that
   fails the name rules is refused; a template that cannot be read makes
   nothing (the write fails and Messages says why).
 
@@ -1569,7 +1571,7 @@ toggle_live_erc [enabled=true|false]
 Live ERC (#1288) re-checks the nets an edit changes in a window
 ([ERC_RULES.md](ERC_RULES.md), "Live ERC"); a headless run never runs it and
 checks with `check_erc`. `toggle_live_erc` turns the preference (`live_erc`
-in `prefs.json`, on by default) on or off: `enabled` sets it, and without it
+in `prefs.json`, off by default since #3493) on or off: `enabled` sets it, and without it
 the command flips it, as its palette row does. It needs no capability beyond
 `read`; a headless run writes the preference under its own config root,
 never the user's (the one exception is the keyboard profile file that
@@ -2207,10 +2209,13 @@ Find by text on a board is `find_items` (designator and value).
 it names, and sets each option it is given first. It changes no board and
 makes no undo step; it is on the agent channel. The options are the ones
 the router reads, the same the routing keys set (`cycle_route_mode`,
-Shift+Space), so a mode set here is the mode the next leg routes in.
+Shift+W since #3497; Shift+Space), so a mode set here is the mode the next
+leg routes in. In a window the conflict mode is saved per user in
+`prefs.json` (`interactive_routing`) with the routing page's switches.
 
 ```text
-route_options document=<board> [conflict_mode=walkaround|push_and_shove]
+route_options document=<board>
+  [conflict_mode=ignore_obstacles|walkaround|push_and_shove|stop_at_obstacle]
   [corner_mode=90|45_start|45_end|any_angle] [width=<mm>]
   [via_diameter=<mm>] [via_hole=<mm>]
 ```
@@ -2219,7 +2224,10 @@ The answer:
 
 - `conflict_mode` and the `conflict_modes` there are; `corner_mode`, the
   `corner_modes` there are and `corner_flipped` (Space swaps the two legs).
-  The corner mode is the one wires use too (#2372).
+  The corner mode is the board's own (#3495): `45_end` (a straight leg,
+  then a 45° one) until one is picked; in a window a mode set here is
+  saved in `prefs.json` (`board_corner_mode`) like one picked in a board
+  run. Wires keep their own.
 - `layer`: the board's active layer, which a route starts on
   (`set_active_layer` sets it).
 - `width_mm` and `width_from`: `route` (the route being drawn), `set` (by
@@ -2234,11 +2242,15 @@ The answer:
   `routed_length_mm` (the net's tracks on the board, `null` for no net)
   and `draft_length_mm` (the legs not landed yet; `null` for Track, whose
   clicks land as they go).
+- `loop_removal`: the person's loop removal switches (#3498),
+  `remove_loops`, `loop_vias` and `net_antennas`, read only.
 
 A token that names no mode, or a size not above zero, refuses the command
-with the reason and changes nothing. Delay and the step 2 behaviours of
-#2719 (arc corners, glossing, loop removal and the rest) are not options
-until the router does them.
+with the reason and changes nothing. So does `remove_loops`, `loop_vias` or
+`net_antennas` (#3498): loop removal is the person's Properties setting,
+and a routing command takes it per call (see "Routing a board"). Delay and
+the step 2 behaviours of #2719 (arc corners, glossing and the rest) are
+not options until the router does them.
 
 ## Export Jobs and PNG pages
 
@@ -2554,14 +2566,16 @@ it is given. Each is one undo step and changes the board in memory only
 
 ```text
 place_board_route document=<board> start=<pt> end=<pt> [through=x,y;x,y]
-                  [layer=..] [width=..] [net=..] [corner=..] [mode=..] [dry_run=..]
+                  [layer=..] [width=..] [net=..] [corner=..] [mode=..] [loops..]
+                  [dry_run=..]
 place_board_track document=<board> start=<pt> end=<pt> [through=..] [layer=..]
                   [width=..] [net=..] [corner=..] [dry_run=..]
-place_board_quick_route  (the operands of place_board_track)
+place_board_quick_route  (the operands of place_board_track, and [loops..])
 place_board_diff_pair document=<board> net=<either net> start=<pt> end=<pt>
-                  [through=..] [layer=..] [corner=..] [dry_run=..]
+                  [through=..] [layer=..] [corner=..] [loops..] [dry_run=..]
 place_board_multi_route document=<board> nets=<a,b,..> start=<pt> end=<pt>
-                  [through=..] [layer=..] [corner=..] [dry_run=..]
+                  [through=..] [layer=..] [corner=..] [loops..] [dry_run=..]
+  loops: [remove_loops=on|off] [loop_vias=on|off] [net_antennas=on|off]
 place_board_via document=<board> at=<pt> [net=..] [layers=<from>,<to>]
                   [via_diameter=..] [via_drill=..] [dry_run=..]
 ```
@@ -2578,7 +2592,8 @@ place_board_via document=<board> at=<pt> [net=..] [layers=<from>,<to>]
   width of its net class (else the board's), held within the rules' track
   width limits; Track does not hold it there, as its click does not. Copper
   under `start` off `layer` starts the route with a via.
-- `corner` bends each leg: `90` (the default), `45_start`, `45_end` or
+- `corner` bends each leg: `90`, `45_start`, `45_end` (the default, a
+  straight leg then a 45° one, as a click with no corner picked; #3495) or
   `free`. `mode` is Interactive Routing's: `walkaround` (the default) goes
   around other nets' copper at the rule clearance, `shove` pushes their
   tracks aside. The person's own corner rule, route mode and tool form are
@@ -2596,14 +2611,25 @@ place_board_via document=<board> at=<pt> [net=..] [layers=<from>,<to>]
   `layers` names the two copper layers it joins.
 - `dry_run=true` answers as the command would and changes nothing; the ids
   in its answer are not on the board. `--dry-run` sets it.
+- Loop removal (#3498): `remove_loops=on` takes off, in the route's undo
+  step, an old run between the same two pads or vias the route joins;
+  `loop_vias=on` lets that run go through vias; `net_antennas=on` takes
+  its dead-ended stubs too. Each takes `on` or `true`, `off` or `false`
+  (anything else is refused with the reason) and is off unless given, on
+  every call: the person's Properties switches are never read. Interactive
+  Routing, Quick Route, Differential Pair Routing and Multi-Route take
+  them; `place_board_track` refuses any of them with the reason, since
+  Track never removes a loop. Rules: `docs/PCB_TOOLS.md`, "Interactive
+  Routing", Loop removal.
 
 A route answers `{"document", "dry_run", "revision", "layer", "width_mm",
-"nets", "tracks", "vias", "pushed", "joined_pads"}`: the nets by name
+"nets", "tracks", "vias", "pushed", "joined_pads", "removed"}`: the nets by name
 (`null` for no net); each track as `{"id", "start", "end", "width_mm",
 "layer", "net"}` and each via as `{"id", "at", "layers", "via_type",
 "diameter_mm", "drill_mm", "net"}`, points as `[x, y]` from the origin; the
-ids of the other nets' tracks it pushed; and each pad that joined a net as
-`{"pad", "net"}`. A via answers `{"document", "dry_run", "revision",
+ids of the other nets' tracks it pushed; each pad that joined a net as
+`{"pad", "net"}`; and the ids of the tracks, arcs and vias loop removal
+took off (or would, for a dry run). A via answers `{"document", "dry_run", "revision",
 "vias"}`. The design rule check is not run by the command; `check_drc`
 reports the board's findings.
 
@@ -2671,8 +2697,9 @@ set_footprint_side document=<board> id=<uuid> side=top|bottom
 
 - `set_footprint_position` moves the footprint's origin to `at` as a drag
   does: the track ends on its pads follow, bent by `corner` (`90`,
-  `45_start`, `45_end` or `free`, as for the route commands; `90` when left
-  out, whatever the window's corner rule is). With `ids`, `points` holds one point per id in the same order, and
+  `45_start`, `45_end` or `free`, as for the route commands; `45_end` when
+  left out, as for the route commands since #3495, whatever the window's
+  corner rule is). With `ids`, `points` holds one point per id in the same order, and
   the whole list is one undo step; a track between two listed footprints
   follows both.
 - `set_footprint_rotation` turns each footprint about its own origin to the
@@ -3394,12 +3421,12 @@ query_provenance document=<document> [since=<revision>]
 
 `query_provenance` (#3067) lists the applied undo steps of any open
 document, oldest first: a sheet, a board, a symbol or footprint file, a
-component row, or a project (its General, rule and net-class histories as
-one timeline). For each step: the history it is on, the catalog command that
-made it, the operands it ran with, where it came from (`window`, `cli` or
-`socket`) and the objects it added, changed and removed. With `since` only
-the steps applied after that revision are listed; `revision` in the answer
-is the one to pass next time. An undone step is not listed, and comes back
+block diagram (#3174), a component row, or a project (its General, rule and
+net-class histories as one timeline). For each step: the history it is
+on, the catalog command that made it, the operands it ran with, where it
+came from (`window`, `cli` or `socket`) and the objects it added, changed
+and removed. With `since` only the steps applied after that revision are
+listed; `revision` in the answer is the one to pass next time. An undone step is not listed, and comes back
 with its command when it is redone. A board in sketch mode also answers
 `sketch_steps`, the steps of the sketch's working copy. A document that is
 not loaded is refused. It reads the histories only. The rules are in

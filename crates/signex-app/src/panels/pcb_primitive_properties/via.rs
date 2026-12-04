@@ -41,8 +41,7 @@ use super::{
 use crate::panels::typed_pick::CHEVRON_ROOM;
 use crate::panels::{PanelContext, PanelMsg};
 use crate::pcb_canvas::layer_style;
-use crate::styles::ti;
-use crate::styles::tokens::{hover_overlay, resolve};
+use crate::styles::tokens::resolve;
 
 /// An event of the Via panel's own rows (mockup row 96).
 #[derive(Debug, Clone, PartialEq)]
@@ -507,15 +506,7 @@ fn bold_mm_field<'a>(
 fn layer_chips<'a>(look: Look<'a>, f: &'a ViaFacts) -> Option<Element<'a, PanelMsg>> {
     let first = f.layer_sizes.first()?;
     let tokens = look.tokens();
-    let r = resolve(tokens);
-    let style = chips::ChipStyle {
-        fill: r.field,
-        edge: r.line_soft,
-        hover: hover_overlay(tokens),
-        ink: ti(tokens.text),
-        on_fill: r.selected,
-        on_ink: r.selected_ink,
-    };
+    let style = crate::styles::chip_style(tokens);
     let selected = f
         .view_layer
         .filter(|l| f.layer_sizes.iter().any(|row| row.layer == *l))
@@ -533,7 +524,7 @@ fn layer_chips<'a>(look: Look<'a>, f: &'a ViaFacts) -> Option<Element<'a, PanelM
     );
     Some(
         iced::widget::container(bar)
-            .padding([SP.xs, super::rows::PAD_X])
+            .padding(crate::kit::inset::vertical(SP.xs))
             .width(Length::Fill)
             .boxed(),
     )

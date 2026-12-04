@@ -48,7 +48,7 @@ fn footprint_section<'a>(
     cx: Ctx<'a, '_>,
 ) -> Column<Element<'a, PanelMsg>> {
     use super::super::pad::{Shown, number_input, with_refusals};
-    use super::super::rows::{control_row, edit_row, edit_row_note, pick_row};
+    use super::super::rows::{edit_row, edit_row_note, half_row, pick_row};
     use crate::library::editor::footprint::FOOTPRINT_HEIGHT_BUFFER;
     use signex_library::primitive::footprint::ComponentType;
     let Ctx { fp, i18n, .. } = cx;
@@ -101,7 +101,7 @@ fn footprint_section<'a>(
         false,
         |_| true,
     );
-    let height_row = control_row(
+    let height_row = half_row(
         &key(ids::EDITORS_FP_PROPS_HEIGHT),
         number_input(&height, PanelMsg::FpEditorSetFootprintHeight, cx.tokens),
         muted,
@@ -122,12 +122,17 @@ fn footprint_section<'a>(
     col.push(units_row(cx))
 }
 
-/// The Units row: mm or mils for the whole panel (`PanelMsg::SetUnit`).
+/// The Units row: mm, mils or µm (the board's set, #3476) for the whole
+/// panel (`PanelMsg::SetUnit`).
 pub(super) fn units_row<'a>(cx: Ctx<'a, '_>) -> Element<'a, PanelMsg> {
     let i18n = cx.i18n;
     let units = [
         (Unit::Mm, Label::from(t!(i18n, ids::PROPERTIES_UNIT_MM))),
         (Unit::Mil, Label::from(t!(i18n, ids::PROPERTIES_UNIT_MILS))),
+        (
+            Unit::Micrometer,
+            Label::from(t!(i18n, ids::PROPERTIES_UNIT_UM)),
+        ),
     ];
     super::super::rows::control_row(
         &t!(i18n, ids::PANELS_PROPERTIES_UNITS).into_string(),

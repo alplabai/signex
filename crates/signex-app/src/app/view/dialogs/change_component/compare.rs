@@ -195,7 +195,7 @@ fn table<'a>(
     i18n: &I18n,
 ) -> Element<'a, LibraryMessage> {
     let r = crate::styles::tokens::resolve(tokens);
-    let mut head = row![].spacing(0);
+    let mut head = row![];
     for (column, id) in [
         ids::LIBRARY_CHANGE_COMPONENT_COLUMN_PARAMETER,
         ids::LIBRARY_CHANGE_COMPONENT_COLUMN_NOW,
@@ -210,7 +210,7 @@ fn table<'a>(
             column,
         ));
     }
-    let mut lines = column![head].spacing(0);
+    let mut lines = column![head];
     for line in &change.rows {
         lines = lines.push(table_row(line, change, tokens, i18n));
     }
@@ -238,6 +238,29 @@ fn field_label<'a>(field: &'a CompareField, i18n: &I18n) -> signex_widgets::Labe
         CompareField::Named(name) => return UserText::new(name.as_str()).into(),
     };
     t!(i18n, id).into()
+}
+
+/// The Keep now cell of a replaced row: the box is off and cannot be
+/// turned on, "replaced" beside it says so and its tooltip says why.
+fn replaced_keep<'a>(tokens: &ThemeTokens, i18n: &I18n) -> Element<'a, LibraryMessage> {
+    let r = crate::styles::tokens::resolve(tokens);
+    let cell = row![
+        checkbox(false)
+            .size(TS.body)
+            .style(crate::panels::form_look::checkbox_style),
+        text(t!(i18n, ids::LIBRARY_CHANGE_COMPONENT_REPLACED))
+            .size(TS.caption)
+            .color(r.ink4)
+            .wrapping(Wrapping::None),
+    ]
+    .spacing(SP.xs)
+    .align_y(iced::Alignment::Center);
+    crate::kit::tooltip::tooltip(
+        cell.boxed(),
+        t!(i18n, ids::LIBRARY_CHANGE_COMPONENT_REPLACED_REASON),
+        tokens,
+        iced::widget::tooltip::Position::Left,
+    )
 }
 
 fn table_row<'a>(
@@ -277,10 +300,7 @@ fn table_row<'a>(
             .size(TS.body)
             .color(r.ink4)
             .boxed(),
-        CompareKind::Replaced => checkbox(false)
-            .size(TS.body)
-            .style(crate::panels::form_look::checkbox_style)
-            .boxed(),
+        CompareKind::Replaced => replaced_keep(tokens, i18n),
         CompareKind::User => match &line.field {
             CompareField::Named(field) => checkbox(!change.dropped.contains(field))
                 .size(TS.body)
@@ -315,7 +335,10 @@ fn table_row<'a>(
 }
 
 /// The connection warnings of the pin preview, in the warning ink; the data
-/// the swap replaces is in the table above.
+/// the swap replaces is in the table above. Each names its pins as pins
+/// ("Pin 2 …"), so a pin number never reads as a count (#3465). A dangling
+/// pin the pin mapping table already marks net dropped is left to the
+/// table and the Kept line.
 fn warnings<'a>(
     change: &ChangePreview,
     tokens: &ThemeTokens,
@@ -327,11 +350,20 @@ fn warnings<'a>(
     if let Some(unit) = preview.missing_unit {
         said.push(t!(i18n, ids::LIBRARY_CHANGE_COMPONENT_WARN_UNIT, "unit" => unit));
     }
+    let marked_dropped = |pin: &String| {
+        change
+            .pins
+            .iter()
+            .any(|row| row.old == *pin && signex_engine::net_dropped(&change.pins, row))
+    };
+    let dangling: Vec<String> = preview
+        .unmatched_connected
+        .iter()
+        .filter(|pin| !marked_dropped(pin))
+        .cloned()
+        .collect();
     for (pins, id) in [
-        (
-            &preview.unmatched_connected,
-            ids::LIBRARY_CHANGE_COMPONENT_WARN_DANGLING,
-        ),
+        (&dangling, ids::LIBRARY_CHANGE_COMPONENT_WARN_DANGLING),
         (
             &preview.moved_connected,
             ids::LIBRARY_CHANGE_COMPONENT_WARN_MOVED,
@@ -340,7 +372,12 @@ fn warnings<'a>(
         (&preview.carried, ids::LIBRARY_CHANGE_COMPONENT_WARN_CARRIED),
     ] {
         if !pins.is_empty() {
-            said.push(t!(i18n, id, "pins" => pins.join(", ")));
+            said.push(t!(
+                i18n,
+                id,
+                "pins" => pins.join(", "),
+                "count" => pins.len()
+            ));
         }
     }
     if let Some(reason) = &preview.refused {

@@ -11,8 +11,8 @@ update-pcb-tree-row = Update PCB Document
 # The dialog.
 update-pcb-title = Update PCB from Schematic
 update-pcb-subtitle = { $project } to { $board }
-update-pcb-computing = Comparing the schematic with the board...
-update-pcb-opening = Opening { $board }...
+update-pcb-computing = Comparing the schematic with the board…
+update-pcb-opening = Opening { $board }…
 update-pcb-nothing = The board is in line with the schematic. Nothing to change.
 update-pcb-failed = The schematic could not be compared with the board: { $why }
 update-pcb-stale = The schematic or the board changed after this list was made.
@@ -98,9 +98,9 @@ update-pcb-blocked-duplicate = Designator { $designator } is used twice.
 update-pcb-blocked-pads = Fewer pads numbered { $pad }; a net or a lock would be lost.
 update-pcb-blocked-unplaceable = Cannot be placed: { $why }
 update-pcb-blocked-not-read = The part could not be read back from its sheet.
-update-pcb-fix-annotate = Annotate...
+update-pcb-fix-annotate = Annotate…
 update-pcb-fix-cross-probe = Cross Probe: show the part on its sheet
-update-pcb-fix-choose-footprint = Choose footprint...
+update-pcb-fix-choose-footprint = Choose footprint…
 update-pcb-fix-sheet-closed = Update PCB: the sheet holding the part is not open, so its footprint was not set. Open the sheet and choose again.
 update-pcb-fix-not-set = Update PCB: the part's footprint was not set (the part is locked or the sheet is read-only).
 
@@ -119,7 +119,7 @@ update-pcb-note-net = { $text }
 update-pcb-valid = Validate: every ticked change applies to the board.
 update-pcb-invalid = Validate: { $why }
 update-pcb-close = Close
-update-pcb-report = Report...
+update-pcb-report = Report…
 update-pcb-validate = Validate
 update-pcb-execute = Execute
 update-pcb-execute-count = { $count ->
@@ -162,6 +162,9 @@ new-pcb-exists = A file named { $file } is already in the project folder.
 new-pcb-check-failed = Could not check whether { $file } is already in the project folder: { $why }
 new-pcb-no-project = Open a project to add a PCB to it.
 new-pcb-created = Created { $board } in { $project }. It is written when you save it.
+# The toast of Add PCB made from the project setup without the dialog
+# (#3475). $setup is the setup's summary line, as the New PCB dialog shows it.
+new-pcb-created-from-setup = { $board } created from project setup: { $setup }
 
 ## Update PCB: the rules the schematic's Net Parameters directives ask for (#1489).
 

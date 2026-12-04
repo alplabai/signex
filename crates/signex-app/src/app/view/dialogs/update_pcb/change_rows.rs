@@ -150,8 +150,8 @@ pub(in crate::app::view::dialogs) fn tick_box<'a>(
             ..container::Style::default()
         });
     let mut press = signex_widgets::button(face)
-        .padding(0)
-        .style(|_: &Theme, _| iced::widget::button::Style::default());
+        .padding(iced::Padding::ZERO)
+        .style(super::super::graphite_annotate::bare_button_style);
     if let Some(message) = on_press {
         press = press.on_press(message);
     }
@@ -234,7 +234,7 @@ pub(in crate::app::view::dialogs) fn group_header<'a>(
         TS.body,
         tokens::muted_text(tokens),
     ))
-    .padding(0)
+    .padding(iced::Padding::ZERO)
     .on_press(header.on_fold.clone())
     .style(ghost_button);
     let mut line: Row<Element<'a, Message>> = Row::new()
@@ -247,7 +247,7 @@ pub(in crate::app::view::dialogs) fn group_header<'a>(
     if let Some((glyph, ink)) = header.mark {
         line = line.push(glyph.view(ink));
     }
-    let (pill_fill, pill_ink) = pill_colors(tokens, PillTone::Neutral);
+    let pill_ink = pill_colors(tokens, PillTone::Neutral).1;
     line = line
         .push(
             text(header.title)
@@ -261,15 +261,8 @@ pub(in crate::app::view::dialogs) fn group_header<'a>(
         )
         .push(
             container(text(header.count).size(TS.caption).color(pill_ink))
-                .padding([0.0, SP.s])
-                .style(move |_: &Theme| container::Style {
-                    background: Some(Background::Color(pill_fill)),
-                    border: Border {
-                        radius: crate::styles::Radii::GRAPHITE.pill.into(),
-                        ..Border::default()
-                    },
-                    ..container::Style::default()
-                })
+                .padding(crate::kit::inset::horizontal(SP.s))
+                .style(pill(tokens, PillTone::Neutral))
                 .boxed(),
         )
         .push(Space::new().width(Length::Fill).boxed());
@@ -381,7 +374,7 @@ pub(in crate::app::view::dialogs) fn change_row<'a>(
         line = line.push(
             container(
                 container(text(word).size(TS.caption).color(ink))
-                    .padding([0.0, SP.s])
+                    .padding(crate::kit::inset::horizontal(SP.s))
                     .style(pill(tokens, tone)),
             )
             .width(PILL_W)
@@ -440,7 +433,11 @@ pub(in crate::app::view::dialogs) fn change_row<'a>(
 
 /// The ink of a row's text: muted when `dimmed`; on a `focused` row's
 /// `selected` fill (#3245) the `selected` inks.
-fn row_ink(dimmed: bool, focused: bool, tokens: &ThemeTokens) -> Color {
+pub(in crate::app::view::dialogs) fn row_ink(
+    dimmed: bool,
+    focused: bool,
+    tokens: &ThemeTokens,
+) -> Color {
     let r = tokens::resolve(tokens);
     match (focused, dimmed) {
         (true, true) => r.selected_ink_muted,

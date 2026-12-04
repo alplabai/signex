@@ -119,3 +119,45 @@ fn the_board_text_font_is_one_undo_step_and_undo_of_a_font_add_leaves_it() {
     assert_eq!(history.apply_font(&mut data, &set(None)), Ok(true));
     assert_eq!(data.board_text_font_raw(), None);
 }
+
+/// One file of `family` at `path`, as `AddFiles` takes it.
+fn file(path: &str, family: &str, style: &str) -> (String, Vec<FontFace>, FontEmbedding) {
+    let face = FontFace {
+        family: family.into(),
+        style: style.into(),
+    };
+    (path.to_string(), vec![face], FontEmbedding::Installable)
+}
+
+/// #3401 Q12 (Caner, 2026-12-02): several files are listed as one undo
+/// step, and one refused file lists none of them.
+#[test]
+fn several_files_are_one_step_and_a_refused_one_lists_none() {
+    let mut data = project();
+    let mut history = ProjectGeneralHistory::default();
+    let three = ProjectFontCommand::AddFiles {
+        files: vec![
+            file(&project_font_asset_path("a1", "ttf"), "House", "Regular"),
+            file(&project_font_asset_path("a2", "ttf"), "House", "Bold"),
+            file(&project_font_asset_path("a3", "ttf"), "House", "Italic"),
+        ],
+    };
+    assert_eq!(history.apply_font(&mut data, &three), Ok(true));
+    assert_eq!(data.project_font_family("House").unwrap().files.len(), 3);
+    assert!(history.undo(&mut data), "one step");
+    assert_eq!(
+        data.project_fonts_raw(),
+        None,
+        "the one undo removes all three"
+    );
+    assert!(!history.undo(&mut data), "there was one step");
+
+    let refused = ProjectFontCommand::AddFiles {
+        files: vec![
+            file(&project_font_asset_path("b1", "ttf"), "Shed", "Regular"),
+            file("not/an/asset.ttf", "Shed", "Bold"),
+        ],
+    };
+    assert!(history.apply_font(&mut data, &refused).is_err());
+    assert_eq!(data.project_fonts_raw(), None, "nothing listed");
+}

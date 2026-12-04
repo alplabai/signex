@@ -7,13 +7,13 @@ mod save;
 mod thumb;
 
 use iced::widget::{Row, Space, container, svg};
-use iced::{Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Element, Length, Widget as _};
 use signex_i18n::{I18n, MessageId, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::text;
 
 use crate::app::{Message, Signex};
-use crate::styles::{Radii, Spacing, TypeScale, ti, tokens};
+use crate::styles::{Spacing, TypeScale, ti, tokens};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -56,14 +56,7 @@ fn list_locked_banner<'a>(i18n: &I18n, tokens: &ThemeTokens) -> Element<'a, Mess
 
 /// An inline icon in `color`.
 fn icon<'a>(handle: svg::Handle, color: iced::Color, side: f32) -> Element<'a, Message> {
-    svg(handle)
-        .width(Length::Fixed(side))
-        .height(Length::Fixed(side))
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(color),
-            ..svg::Style::default()
-        })
-        .boxed()
+    crate::styles::tinted_glyph(handle, side, color)
 }
 
 /// A catalog caption: caption size, the faintest ink.
@@ -99,9 +92,10 @@ fn form_key<'a>(i18n: &I18n, id: MessageId, tokens: &ThemeTokens) -> Element<'a,
 }
 
 /// The Shortcut dropdown, greyed: shortcuts for layouts are not built yet.
+/// The frame is the read-only field's (sunken fill, the border, the control
+/// radius); its text and chevron carry their own ink.
 fn shortcut_field<'a>(i18n: &I18n, tokens: &ThemeTokens, width: Length) -> Element<'a, Message> {
-    let r = tokens::resolve(tokens);
-    let (fill, line, ink) = (r.sunken, ti(tokens.border), r.ink4);
+    let ink = tokens::resolve(tokens).ink4;
     let line_row = Row::<Element<'a, Message>>::new()
         .push(
             text(t!(i18n, signex_i18n::ids::WORKSPACE_LAYOUTS_SHORTCUT_NONE))
@@ -122,15 +116,6 @@ fn shortcut_field<'a>(i18n: &I18n, tokens: &ThemeTokens, width: Length) -> Eleme
         .width(width)
         .height(Length::Fixed(crate::styles::ChromeMetrics::DEFAULT.button))
         .align_y(iced::alignment::Vertical::Center)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                width: 1.0,
-                color: line,
-                radius: Radii::GRAPHITE.control.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::styles::read_only_field(tokens))
         .boxed()
 }

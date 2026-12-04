@@ -8,7 +8,7 @@ use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{Space, column, container, pick_list, row};
 use iced::{Alignment, Background, Border, Element, Length, Theme, Widget};
 use signex_engine::{PinMapRow, net_dropped};
-use signex_i18n::{I18n, UserText, ids, t};
+use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::{button, text, theme_ext};
@@ -46,7 +46,7 @@ pub(super) fn view<'a>(
     }
     let r = crate::styles::tokens::resolve(tokens);
     let options = options(change, i18n);
-    let mut head = row![].spacing(0);
+    let mut head = row![];
     for (column, id) in [
         ids::LIBRARY_CHANGE_COMPONENT_COLUMN_OLD_PIN,
         ids::LIBRARY_CHANGE_COMPONENT_COLUMN_NET,
@@ -60,7 +60,7 @@ pub(super) fn view<'a>(
             column,
         ));
     }
-    let mut lines = column![head].spacing(0);
+    let mut lines = column![head];
     for line in &change.pins {
         lines = lines.push(table_row(line, change, &options, tokens, i18n));
     }
@@ -101,8 +101,9 @@ fn options(change: &ChangePreview, i18n: &I18n) -> Vec<PinOption> {
 }
 
 /// A pin as "1", or "1 · VIN" when its name says more than its number.
-fn pin_label(key: &str, name: &str) -> String {
-    if name.is_empty() || name == key {
+/// "~" is the library's "no name" placeholder, never shown as a name.
+pub(super) fn pin_label(key: &str, name: &str) -> String {
+    if name.is_empty() || name == "~" || name == key {
         key.to_string()
     } else {
         format!("{key} · {name}")
@@ -165,7 +166,7 @@ fn net_cell<'a>(
             .color(ink)
             .wrapping(Wrapping::None),
     )
-    .padding([0.0, SP.s])
+    .padding(crate::kit::inset::horizontal(SP.s))
     .style(crate::styles::pill(tokens, PillTone::Warn));
     row![name, tag]
         .spacing(SP.xs)
@@ -205,9 +206,15 @@ fn table_row<'a>(
         .width(Length::Fill);
     let tint = dropped.then_some(r.warn_soft);
     let rule = r.line_soft;
+    let old_pin = mono_text(pin_label(&line.old, &line.old_name), ink);
+    let old_pin = if dropped {
+        dropped_old_pin(old_pin, line, change, tokens, i18n)
+    } else {
+        old_pin
+    };
     container(
         row![
-            cell(mono_text(pin_label(&line.old, &line.old_name), ink), 0),
+            cell(old_pin, 0),
             cell(net_cell(line, dropped, tokens, i18n), 1),
             cell(new_pin.boxed(), 2),
         ]
@@ -220,6 +227,47 @@ fn table_row<'a>(
         ..container::Style::default()
     })
     .boxed()
+}
+
+/// The Old pin cell of a net-dropped row (mockup row 214): a warning icon
+/// before the pin, and a tooltip naming the net the part drops.
+fn dropped_old_pin<'a>(
+    pin: Element<'a, LibraryMessage>,
+    line: &PinMapRow,
+    change: &ChangePreview,
+    tokens: &ThemeTokens,
+    i18n: &I18n,
+) -> Element<'a, LibraryMessage> {
+    let tip = dropped_tip(line, change, i18n);
+    let icon =
+        crate::styles::DialogIcon::Warn.glyph_element(TS.body, theme_ext::warning_color(tokens));
+    let marked = row![icon, pin]
+        .spacing(SP.xs)
+        .align_y(Alignment::Center)
+        .boxed();
+    let card = container(text(tip).size(TS.caption))
+        .padding([SP.xs, SP.s])
+        .style(crate::styles::context_menu(tokens))
+        .boxed();
+    signex_widgets::tooltip(marked, card, iced::widget::tooltip::Position::Bottom).boxed()
+}
+
+/// The dropped row's tooltip: "FB is dropped from R5".
+pub(super) fn dropped_tip(line: &PinMapRow, change: &ChangePreview, i18n: &I18n) -> Localized {
+    let reference = change.session.reference.as_str();
+    match line.net.as_deref() {
+        Some(net) if !line.unnamed => t!(
+            i18n,
+            ids::LIBRARY_CHANGE_COMPONENT_NET_DROPPED_TIP,
+            "net" => net,
+            "reference" => reference
+        ),
+        _ => t!(
+            i18n,
+            ids::LIBRARY_CHANGE_COMPONENT_NET_DROPPED_TIP_UNNAMED,
+            "reference" => reference
+        ),
+    }
 }
 
 /// "N pins mapped, M left unconnected" and Reset to match by number, live
@@ -242,7 +290,7 @@ fn footer<'a>(
     // No ink of its own: the ghost button greys it while there is no hand
     // mapping to reset.
     let reset = button(text(t!(i18n, ids::LIBRARY_CHANGE_COMPONENT_PIN_RESET)).size(TS.caption))
-        .padding([0.0, SP.xs])
+        .padding(crate::kit::inset::horizontal(SP.xs))
         .on_press_maybe(
             change
                 .pin_map

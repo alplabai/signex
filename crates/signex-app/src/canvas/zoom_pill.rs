@@ -236,14 +236,13 @@ pub fn view_with<'a, M: Clone + 'a>(
 }
 
 /// The Home pill (mockup row 194): one button with the house glyph and
-/// `hint` on hover; `away` puts an accent dot on it while the view is
-/// turned or flipped.
+/// `hint` on hover. Resting, hover and pressed only: no dot marks a turned
+/// view (#3479 D15).
 pub fn home_view<'a, M: Clone + 'a>(
     tokens: &ThemeTokens,
     icon: iced::widget::svg::Handle,
     on_press: M,
     hint: Label<'a>,
-    away: bool,
 ) -> Element<'a, M> {
     let ink = ti(tokens.text_secondary);
     let glyph = TS.body * 4.0 / 3.0;
@@ -254,18 +253,11 @@ pub fn home_view<'a, M: Clone + 'a>(
             color: Some(ink),
             ..Default::default()
         });
-    let mut face: iced::widget::Stack<Element<'a, M>> = iced::widget::Stack::new()
+    let face = container(icon)
         .width(Length::Fill)
         .height(Length::Fill)
-        .push(
-            container(icon)
-                .center_x(Length::Fill)
-                .center_y(Length::Fill)
-                .boxed(),
-        );
-    if away {
-        face = face.push(away_dot(tokens));
-    }
+        .center_x(Length::Fill)
+        .center_y(Length::Fill);
     let control = button(face)
         .width(MINI)
         .height(MINI)
@@ -279,30 +271,6 @@ pub fn home_view<'a, M: Clone + 'a>(
         .width(w)
         .height(h)
         .style(shell_style(tokens))
-        .boxed()
-}
-
-/// The accent dot in the Home button's top-right corner.
-fn away_dot<'a, M: 'a>(tokens: &ThemeTokens) -> Element<'a, M> {
-    let accent = ti(tokens.accent);
-    let size = SP.s * 1.5;
-    let dot = container(Space::new())
-        .width(size)
-        .height(size)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(accent)),
-            border: Border {
-                radius: Radii::GRAPHITE.pill.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
-    container(dot)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .align_x(iced::alignment::Horizontal::Right)
-        .align_y(iced::alignment::Vertical::Top)
-        .padding(SP.xs * 1.5)
         .boxed()
 }
 

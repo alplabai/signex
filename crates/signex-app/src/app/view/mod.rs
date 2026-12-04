@@ -23,6 +23,9 @@ mod library_tab;
 mod modals;
 mod net_color;
 mod overlays;
+pub(crate) use overlays::footprint_axis_tile;
+#[cfg(test)]
+pub(crate) use overlays::tile_glyph_insets;
 pub(crate) mod pane_chrome;
 #[cfg(test)]
 mod pane_chrome_tests;
@@ -622,6 +625,7 @@ impl Signex {
                             .pcb_layer_set_menu
                             .as_ref()
                             .is_some_and(|m| self.overlay_belongs_to(m.window, window_id)),
+                        theme: self.ui_state.effective_theme_id(),
                     },
                     &self.ui_state.i18n,
                     &self.document_view.panel_ctx.tokens,
@@ -811,5 +815,7 @@ mod hover_through_tests;
 mod menu_dismiss_tests;
 #[cfg(test)]
 mod overlay_paint_tests;
+#[cfg(test)]
+mod panel_chrome_tests;
 #[cfg(test)]
 mod start_nav_tests;

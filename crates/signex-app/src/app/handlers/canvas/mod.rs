@@ -52,6 +52,7 @@ mod place_dimension;
 pub(crate) use place_directive::{net_parameters_directive, parse_value};
 mod directive_panel;
 mod place_drawing;
+mod port_net_params;
 pub(crate) use place_dimension::{AnnotationTool, DimensionToolStyle, dimension_from_clicks};
 mod place_label;
 mod place_table;
@@ -156,6 +157,9 @@ impl Signex {
                 self.observe_net_hover(hit, (x as f64, y as f64));
                 // Mockup row 197: a Notebook badge under the pointer shows its card.
                 self.observe_notebook_badge_hover(x as f64, y as f64);
+                // #3401: text drawn in a stand-in font names its family.
+                self.interaction_state.hover_font_family =
+                    hit.and_then(|hit| self.substituted_family_of(hit));
                 let hover_uuid: Option<uuid::Uuid> = hit.and_then(|hit| {
                     matches!(hit.kind, signex_types::schematic::SelectedKind::Symbol)
                         .then_some(hit.uuid)
@@ -375,6 +379,7 @@ impl Signex {
             }
             CanvasEvent::FitSelection => self.fit_selection(),
             CanvasEvent::EdgePanTicked => return self.edge_pan_ticked(),
+            CanvasEvent::EdgePan(msg) => return self.dispatch_edge_pan_message(msg),
             CanvasEvent::RedrawRequested => {
                 self.clear_active_camera_caches();
                 if self.has_active_schematic() {
@@ -437,14 +442,10 @@ impl Signex {
     }
 
     pub(crate) fn handle_unit_cycle_request(&mut self) -> Task<Message> {
-        self.ui_state.unit = match self.ui_state.unit {
-            Unit::Mm => Unit::Mil,
-            Unit::Mil => Unit::Inch,
-            Unit::Inch => Unit::Micrometer,
-            Unit::Micrometer => Unit::Mm,
-        };
-        let unit = self.ui_state.unit;
-        crate::fonts::background_pref_write("unit", move || crate::fonts::write_unit_pref(unit))
+        // The active editor's own set (#3476); the schematic's when none.
+        let set = self.active_unit_set().unwrap_or(&Unit::SCHEMATIC);
+        let next = self.ui_state.unit.next_in(set);
+        self.set_unit(next)
     }
 
     pub(crate) fn resolve_child_sheet_path(

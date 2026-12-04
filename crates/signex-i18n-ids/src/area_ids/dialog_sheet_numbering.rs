@@ -26,4 +26,14 @@ define_ids! {
     DIALOG_SHEET_NUMBERING_AUTO = "dialog-sheet-numbering-auto";
     DIALOG_SHEET_NUMBERING_CANCEL = "dialog-sheet-numbering-cancel";
     DIALOG_SHEET_NUMBERING_APPLY = "dialog-sheet-numbering-apply";
+    // Messages lines (#3491).
+    DIALOG_SHEET_NUMBERING_LOG_REFUSED = "dialog-sheet-numbering-log-refused";
+    DIALOG_SHEET_NUMBERING_WHY_ROOT_UNREADABLE = "dialog-sheet-numbering-why-root-unreadable";
+    DIALOG_SHEET_NUMBERING_WHY_READ_FAILED = "dialog-sheet-numbering-why-read-failed";
+    DIALOG_SHEET_NUMBERING_WHY_STALE = "dialog-sheet-numbering-why-stale";
+    DIALOG_SHEET_NUMBERING_WHY_BUSY = "dialog-sheet-numbering-why-busy";
+    DIALOG_SHEET_NUMBERING_WHY_READ_ONLY = "dialog-sheet-numbering-why-read-only";
+    DIALOG_SHEET_NUMBERING_WHY_NOT_LOADED = "dialog-sheet-numbering-why-not-loaded";
+    DIALOG_SHEET_NUMBERING_WHY_NOT_CHANGED = "dialog-sheet-numbering-why-not-changed";
+    DIALOG_SHEET_NUMBERING_WHY_DISK_CHANGED = "dialog-sheet-numbering-why-disk-changed";
 }

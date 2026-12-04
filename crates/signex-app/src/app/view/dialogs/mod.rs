@@ -35,6 +35,7 @@ mod graphite_annotate;
 pub(crate) mod graphite_list;
 pub(crate) mod grid_properties;
 mod header;
+mod kit_shell;
 mod netlist_incomplete;
 pub(crate) mod new_project;
 // #2945, mockup row 201: Generate design notebook.
@@ -67,12 +68,16 @@ pub(crate) use rule_editor::{
 };
 pub(crate) use title_bar::DIALOG_TITLE_BAR_H;
 mod widgets;
+#[cfg(test)]
+pub(crate) use header::dialog_scrim;
 pub(crate) use header::{
-    PREFERENCES_HEADER_H, dialog_scrim, graphite_header, graphite_header_closing,
-    neutral_close_button, scrim_style,
+    PREFERENCES_HEADER_H, graphite_header, graphite_header_closing, neutral_close_button,
+    scrim_style,
 };
 pub(in crate::app::view) use widgets::{draggable_header, fit_modal_size};
 pub(crate) use widgets::{modal_title_header, os_title_bar_slot};
 
 #[cfg(test)]
 mod fit_window_tests;
+#[cfg(test)]
+mod kit_shell_tests;

@@ -116,6 +116,7 @@ define_ids! {
         CTX_ADD_COMPONENT_LIBRARY = "ctx-add-component-library";
         CTX_ADD_SYMBOL_LIBRARY = "ctx-add-symbol-library";
         CTX_ADD_PCB = "ctx-add-pcb";
+        CTX_ADD_PCB_WITH_DIFFERENT_SETUP = "ctx-add-pcb-with-different-setup";
         CTX_ADD_PCB_LIBRARY = "ctx-add-pcb-library";
         CTX_ADD_OUTPUT_JOB = "ctx-add-output-job";
         CTX_ADD_DESIGN_NOTEBOOK = "ctx-add-design-notebook";

@@ -247,6 +247,7 @@ new_document
 new_library
 new_output_job
 new_pcb_document
+new_pcb_with_different_setup
 new_project_with_profile
 new_schematic_sheet
 next_document_tab
@@ -594,6 +595,8 @@ toggle_origin_marker
 toggle_part_fit
 toggle_properties_panel
 toggle_ratsnest
+toggle_route_clearance
+toggle_route_length_gauge
 toggle_schematic_filter_panel
 toggle_schematic_list_panel
 toggle_search_panel
@@ -613,6 +616,10 @@ unwaive_drc_violation
 update_pcb_from_schematic
 variant_bom
 view_board_3d
+view_board_3d_angled
+view_board_3d_bottom
+view_board_3d_left
+view_board_3d_right
 view_output_job_run
 view_rotate
 view_rotate_180

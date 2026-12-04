@@ -39,7 +39,7 @@ impl Signex {
             .size(TS.caption)
             .wrapping(iced::widget::text::Wrapping::None),
         )
-        .padding([0.0, PILL_PAD_X])
+        .padding(crate::kit::inset::horizontal(PILL_PAD_X))
         .style(crate::styles::pill(
             tokens,
             crate::styles::PillTone::Neutral,

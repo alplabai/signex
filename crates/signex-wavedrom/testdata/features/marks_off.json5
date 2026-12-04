@@ -1,0 +1,2 @@
+// `config.marks: false` drops the dotted cycle marks.
+{signal: [{name: "clk", wave: "p..."}], config: {marks: false}}

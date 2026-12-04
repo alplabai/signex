@@ -10,15 +10,17 @@ pub mod preview_view;
 pub(crate) mod symbol_canvas;
 
 #[cfg(test)]
+mod heads_tests;
+#[cfg(test)]
 #[path = "pan_app_tests.rs"]
 mod pan_app_tests;
 
-use iced::widget::{Column, Space, column, container, pick_list, row, scrollable};
+use iced::widget::{Column, Space, column, container, pick_list, row};
 use iced::{Background, Border, Color, Element, Length, Theme, Widget};
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::{raw, text};
 
-use crate::library::editor::footprint::canvas::PreviewFootprint;
+pub(crate) use crate::library::editor::footprint::canvas::PreviewFootprint;
 use signex_library::primitive::PrimitiveRef;
 use signex_types::schematic::LibSymbol;
 use signex_types::theme::ThemeTokens;
@@ -31,7 +33,7 @@ use crate::library::messages::LibraryMessage;
 use crate::library::state::{ComponentsPanelRowKey, ComponentsPanelState};
 
 /// Height of the Symbol and Footprint preview boxes.
-const PREVIEW_HEIGHT: f32 = HINT_TEXT_SIZE * 12.0;
+pub(crate) const PREVIEW_HEIGHT: f32 = HINT_TEXT_SIZE * 12.0;
 
 /// What the details section shows for one row.
 #[derive(Debug, Clone)]
@@ -347,9 +349,14 @@ pub(crate) fn view<'a>(
         ),
         None => empty(note(ids::PANELS_COMPONENTS_DETAILS_NO_FOOTPRINT), muted),
     };
+    // Both heads are one height, centred, so SYMBOL and FOOTPRINT share a
+    // baseline whether or not the head carries the 2D / 3D switch.
     let half = |head: Element<'a, LibraryMessage>,
                 preview: Element<'a, LibraryMessage>|
      -> Element<'a, LibraryMessage> {
+        let head = container(head)
+            .height(crate::kit::metrics::BUTTON_SMALL_HEIGHT)
+            .center_y(crate::kit::metrics::BUTTON_SMALL_HEIGHT);
         column![head, preview]
             .spacing(SP.xs)
             .width(Length::FillPortion(1))
@@ -406,11 +413,17 @@ pub(crate) fn view<'a>(
     col = col.push(parameters_section(&panel.table, tokens, i18n));
     col = col.push(Space::new().height(SP.m).boxed());
 
-    scrollable(container(col).padding([SP.s, 10.0]).width(Length::Fill))
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .style(crate::panels::form_look::scrollbar_style)
-        .boxed()
+    // The scroller keeps both side insets and the bar's room: no side pad here.
+    let page_pad = iced::Padding {
+        top: SP.s,
+        bottom: SP.s,
+        ..iced::Padding::ZERO
+    };
+    crate::kit::pane_scroll(
+        tokens,
+        container(col).padding(page_pad).width(Length::Fill).boxed(),
+    )
+    .boxed()
 }
 
 /// The Parameters section (mockup row 52): its label, the pinned
@@ -443,10 +456,10 @@ pub(crate) fn parameters_section<'a>(
 const PREVIEW_BORDER_WIDTH: f32 = 1.0;
 
 /// A bordered panel-coloured box around a preview.
-fn preview_box<'a>(
-    inner: Element<'a, LibraryMessage>,
+pub(crate) fn preview_box<'a, M: 'a>(
+    inner: Element<'a, M>,
     tokens: &ThemeTokens,
-) -> Element<'a, LibraryMessage> {
+) -> Element<'a, M> {
     let bg = crate::styles::ti(tokens.panel_bg);
     let border_c = theme_ext::border_color(tokens);
     let radius = crate::styles::Radii::GRAPHITE.control;

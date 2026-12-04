@@ -1,0 +1,12 @@
+# A token of a macro's arguments. ast-grep does not parse a macro's token
+# tree as code, so the rules match a call there token by token:
+# `<prefix> :: <name>` or `. <name>`, one hit per call.
+id: in-macro
+language: rust
+rule:
+  kind: identifier
+  inside:
+    kind: token_tree
+    stopBy: end
+    inside:
+      kind: macro_invocation

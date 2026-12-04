@@ -145,12 +145,31 @@ fn the_clicked_net_lists_its_pads_with_descriptors_and_a_clicked_class_stays_pic
         .windows
         .insert(id, WindowKind::DetachedPanel(PanelKind::PcbNets));
     click(&mut app, "GND");
-    let shown: Vec<String> = crate::layout_probe::lay_out_texts(app.view(id), WINDOW)
-        .into_iter()
-        .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
-        .collect();
+    let plain = |texts: Vec<crate::layout_probe::LaidOutText>| -> Vec<String> {
+        texts
+            .into_iter()
+            .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
+            .collect()
+    };
+    // The docked panel lists the clicked net's pads with their descriptors.
+    let shown = plain(crate::layout_probe::lay_out_texts(
+        crate::panels::pcb_nets::view(&app.document_view.panel_ctx),
+        WINDOW,
+    ));
     for want in ["U1-2", "7805", "Tracks and vias"] {
         assert!(shown.iter().any(|t| t == want), "{want}: {shown:?}");
+    }
+    // Mockup row 8 (U6): a detached window lists the nets compactly (colour
+    // dot, mono name, pad count) and carries no net detail.
+    let detached = plain(crate::layout_probe::lay_out_texts(app.view(id), WINDOW));
+    for want in ["GND", "1 pad"] {
+        assert!(detached.iter().any(|t| t == want), "{want}: {detached:?}");
+    }
+    for absent in ["U1-2", "7805", "Tracks and vias"] {
+        assert!(
+            !detached.iter().any(|t| t == absent),
+            "the compact list has no {absent}: {detached:?}"
+        );
     }
 
     for msg in [

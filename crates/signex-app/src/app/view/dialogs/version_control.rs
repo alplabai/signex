@@ -326,7 +326,7 @@ fn track_list<'a>(
     .boxed()
 }
 
-/// "Select all": an accent text link that ticks every row.
+/// "Select all": the kit accent text link that ticks every row.
 fn select_all_link<'a>(
     i18n: &signex_i18n::I18n,
     tokens: &signex_types::theme::ThemeTokens,
@@ -337,12 +337,8 @@ fn select_all_link<'a>(
             .size(TS.caption)
             .color(ink),
     )
-    .padding(0)
-    .style(move |_: &iced::Theme, _| iced::widget::button::Style {
-        background: None,
-        text_color: ink,
-        ..iced::widget::button::Style::default()
-    })
+    .padding(iced::Padding::ZERO)
+    .style(crate::kit::link(tokens))
     .on_press(Message::EnableVersionControl(
         EnableVersionControlMsg::AllTicked,
     ))

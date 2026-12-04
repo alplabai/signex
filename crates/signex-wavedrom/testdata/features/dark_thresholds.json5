@@ -1,0 +1,6 @@
+// The dark theme on threshold levels.
+{signal: [
+  {name: "vout", wave: "0.1..0.."},
+], edge: [
+  {edge: "vout:1~>vout:2 t_r", thresholdHigh: 90, thresholdLow: 10},
+]}

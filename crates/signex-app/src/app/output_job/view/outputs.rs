@@ -6,6 +6,7 @@ use iced::widget::{Column, column, container, row, scrollable};
 use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{MessageId, UserText, ids, t};
 use signex_types::output_job::{OutputGroup, OutputKind};
+use signex_types::theme::ThemeId;
 
 use super::{Frame, Look, SP, kit};
 use crate::app::Message;
@@ -42,21 +43,33 @@ pub(super) fn kind_label(kind: OutputKind) -> MessageId {
 pub(super) fn view<'a>(frame: &Frame<'a>) -> Element<'a, Message> {
     let look = frame.look;
     let job = frame.job_path();
-    let add = kit::primary(
+    let add = crate::kit::glyph_button(
         look.tokens,
+        crate::kit::GlyphButtonKind::Primary,
+        Some(crate::icons::icon_menu_plus(ThemeId::GraphiteDark)),
         look.t(ids::OUTPUT_JOB_ADD_OUTPUT),
         Some(Message::from(JobTabMsg::AddMenuToggled {
             job: job.clone(),
         })),
     );
-    let mut list: Column<Element<'a, Message>> = column![add].spacing(SP.s).padding(SP.m);
+    // With no outputs the Add Output button sits inside a dashed hint card
+    // (mockup row 114); otherwise it heads the list.
+    let lead: Element<'a, Message> = if frame.draft.outputs.is_empty() {
+        let hint = crate::kit::empty_state(
+            look.tokens,
+            crate::kit::EmptyState {
+                title: look.t(ids::OUTPUT_JOB_EMPTY_TITLE).into(),
+                hint: Some(look.t(ids::OUTPUT_JOB_EMPTY_BODY).into()),
+                actions: vec![add],
+            },
+        );
+        crate::styles::dashed_frame(hint, crate::styles::later_fold_outline(look.tokens))
+    } else {
+        add
+    };
+    let mut list: Column<Element<'a, Message>> = column![lead].spacing(SP.s).padding(SP.m);
     if frame.ui.add_menu {
         list = list.push(add_menu(look, &job));
-    }
-    if frame.draft.outputs.is_empty() {
-        list = list
-            .push(kit::line(look, look.t(ids::OUTPUT_JOB_EMPTY_TITLE)))
-            .push(kit::quiet(look, look.t(ids::OUTPUT_JOB_EMPTY_BODY)));
     }
     for group in OutputGroup::ALL {
         let members: Vec<_> = frame

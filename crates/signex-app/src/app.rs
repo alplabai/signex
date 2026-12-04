@@ -52,10 +52,17 @@ pub use diff_pair_classes::{
     DiffPairClassesMsg, DiffPairClassesState, PairClassField, PairClassProblem, PairMemberRow,
 };
 pub(crate) mod file_extension;
+// #3401: a missing font's notice and Replace across the project.
+pub(crate) mod font_notices;
+pub use font_notices::{FontReplaces, MissingFontMsg};
+// #3401 Q13: the Font list's Add installed font... picker.
+pub(crate) mod installed_fonts;
+pub use installed_fonts::{InstalledFontPicker, InstalledFontPickerMsg};
 pub mod gerber_read;
 // Mockup rows 193 and 193f: the Gerber Viewer tab.
 pub mod gerber_viewer;
 pub use gerber_viewer::{GerberViewerMsg, GerberViewerState};
+pub(crate) mod handle_fs;
 mod handlers;
 #[cfg(test)]
 pub(crate) mod hierarchy_fixture;
@@ -257,6 +264,9 @@ pub use footprint_pad::FootprintContent;
 pub(crate) use handlers::document_files::is_pcb_path;
 #[cfg(test)]
 pub(crate) use handlers::menu::export::tests::app_workspace;
+pub(crate) use handlers::pcb_tool::{
+    RouteField, RouteSection, RouteToggle, RouteToggles, RoutingPrefs,
+};
 pub(crate) use handlers::selection_workflow::passes_filter;
 pub use handlers::window_geometry_events::GeometryReadout;
 pub use handlers::window_tiling::{Tile, TileLayout, TilePlan, grid_tiles, linear_tiles, tiles};
@@ -322,6 +332,10 @@ impl Signex {
         self.settle_owed_note_drafts();
         // A power port's rename in a project reads its closed sheets first.
         tasks.push(self.start_rail_rename());
+        // So do a missing font's notice, counted across the project, and its
+        // Replace with another font... (#3401).
+        tasks.push(self.start_missing_font_counts());
+        tasks.push(self.start_font_replace());
         // So does a drawing value still typed when its field's drawing goes.
         self.settle_live_drawing_edit();
         self.drop_line_width_text_of_another_symbol();
@@ -349,6 +363,9 @@ impl Signex {
         // A board that opened takes its kept view; a changed view is saved
         // soon (#2480).
         tasks.push(self.sync_pcb_layer_views());
+        // A corner picked on a board, and the routing page's mode and
+        // switches, are saved for later sessions (#3495, #3497).
+        tasks.push(self.save_board_corner());
         // A sheet edit starts live ERC's wait (#1288); its timer is a
         // subscription, so this update returns no task for it.
         self.sync_live_erc();

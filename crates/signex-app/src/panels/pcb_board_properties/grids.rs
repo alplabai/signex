@@ -9,6 +9,7 @@
 //! and Other pills (the board's own grid: a lock and "applies to all"). Fast
 //! Grids set the board's step to one of the fast grid preferences (#1672).
 //! Each card, and Visible Grid, lights up with its part of the illustration.
+//! Every field here applies on Enter and when it is left (#3477).
 
 use iced::widget::text::Wrapping;
 use iced::widget::{Column, container, mouse_area, svg};
@@ -20,7 +21,6 @@ use signex_types::pcb_options::BoardGrid;
 use signex_widgets::{ToggleSwitchStyle, button, text, toggle_switch};
 use uuid::Uuid;
 
-use super::super::form_look;
 use super::chrome::{Form, Head, Shown};
 use super::drawing::{SNAP_STEP, VISIBLE_GRID, grid_field};
 use super::info::shown_unit;
@@ -29,6 +29,15 @@ use crate::styles::tokens::resolve;
 use crate::styles::{PillTone, TypeScale, ti};
 
 const TS: TypeScale = TypeScale::DEFAULT;
+/// Height of the Add Grid link row at the 12 px body (mockup `.addrow`: 26).
+const ADD_ROW_EM: f32 = 26.0 / 12.0;
+
+/// The board's own grid has one colour (mockup row 93, #5C6370).
+const GLOBAL_SWATCH: iced::Color = iced::Color::from_rgb(
+    0x5C as f32 / 255.0,
+    0x63 as f32 / 255.0,
+    0x70 as f32 / 255.0,
+);
 
 const GLYPH_LOCK: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect x="3.5" y="7" width="9" height="6.5" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>"#;
 
@@ -42,6 +51,9 @@ pub(super) fn section<'a>(
 ) -> Option<Element<'a, PanelMsg>> {
     let mut rows: Vec<Shown<'a>> = vec![visible_grid(form)];
     rows.push(global_card(form, board));
+    // Mockup row 93: the board's own grid is explained right under its card.
+    let own = form.t(ids::PCB_BOARD_GRID_OWN_NOTE);
+    rows.push(form.row(&[&own], form.caption(own.clone())));
     let count = board.options.grids.len();
     for (index, grid) in board.options.grids.iter().enumerate() {
         rows.push(grid_card(form, board, index, count, grid));
@@ -95,10 +107,11 @@ fn add_row<'a>(
             .color(ink)
             .wrapping(Wrapping::None),
     )
-    .padding([SP.s, SP.s])
+    .padding([0.0, SP.s])
+    .height(TS.body * ADD_ROW_EM)
     .width(Length::Fill)
     .on_press_maybe(press)
-    .style(form_look::ghost_button);
+    .style(crate::styles::link_button(form.tokens()));
     container(row)
         .padding([0.0, SP.l])
         .width(Length::Fill)
@@ -178,7 +191,7 @@ fn global_card<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Shown<'a> {
         .and_then(msg);
     let header = cards::line(vec![
         cards::no_swatch(),
-        cards::no_swatch(),
+        fields::fixed_swatch(form, GLOBAL_SWATCH),
         name(form, label.clone()),
         step(form, step_field(form, board)),
         cards::more(form, menu_msg),
@@ -238,7 +251,7 @@ fn grid_card<'a>(
     };
     let step_value = if editable {
         let label = form.t(ids::PCB_BOARD_GRID_STEP);
-        fields::length(form, board, BoardField::GridStep(id), label, grid.step_mm)
+        fields::length_on_leave(form, board, BoardField::GridStep(id), label, grid.step_mm)
     } else {
         form.value(fields::measure(form, grid.step_mm))
     };
@@ -348,7 +361,7 @@ fn grip<'a>(form: &Form<'a>, id: Uuid, editable: bool) -> Element<'a, PanelMsg> 
 fn editor<'a>(form: &Form<'a>, board: &PcbBoardSummary, grid: &BoardGrid) -> Element<'a, PanelMsg> {
     let id = grid.uuid;
     let name_label = form.t(ids::PCB_BOARD_GRID_NAME);
-    let name = fields::text(
+    let name = fields::text_on_leave(
         form,
         board,
         BoardField::GridName(id),
@@ -372,7 +385,7 @@ fn origin_fields<'a>(
     let origin = board.options.origin;
     let pair = |label, field, mm| {
         let label = form.t(label);
-        let input = fields::length(form, board, field, label.clone(), mm);
+        let input = fields::length_on_leave(form, board, field, label.clone(), mm);
         cards::labelled(form, label, input)
     };
     let x = pair(
@@ -388,8 +401,9 @@ fn origin_fields<'a>(
     cards::line(vec![x, y])
 }
 
-/// The snap grid step: a field in the panel's unit that Enter applies as
-/// one undo step, or the step with a tooltip when the board cannot take one.
+/// The snap grid step: a field in the panel's unit that Enter, or leaving
+/// the field, applies as one undo step (#3477), or the step with a tooltip
+/// when the board cannot take one.
 fn step_field<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Element<'a, PanelMsg> {
     let unit = shown_unit(form);
     let Some(grid_mm) = board.grid_mm.filter(|_| !board.read_only) else {
@@ -411,7 +425,7 @@ fn step_field<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Element<'a, Panel
         .grid_draft
         .clone()
         .unwrap_or_else(|| length_field_text(grid_mm, unit));
-    form.input(
+    form.input_applied_on_leave(
         form.t(ids::PCB_BOARD_GRID_STEP),
         text,
         |s| PanelMsg::PcbBoard(PcbBoardMsg::GridStepTyped(s)),

@@ -23,7 +23,7 @@ gerber-compare-bar-stop = Stop comparing
 ## is the system's reason.
 gerber-compare-pick-not-found = The board { $board } was not found.
 gerber-compare-pick-unknown = These files do not say which board they came from.
-gerber-compare-pick-button = Pick a board...
+gerber-compare-pick-button = Pick a board…
 gerber-compare-pick-title = Pick the board to compare with
 gerber-compare-failed-read = Gerber Viewer: the board { $board } could not be read ({ $why }); nothing was compared.
 gerber-compare-failed-parse = Gerber Viewer: { $board } is not a board Signex can read ({ $why }); nothing was compared.
@@ -61,7 +61,7 @@ gerber-compare-list-filtered = No differences match the filter.
 ## The detail under the list.
 gerber-compare-detail-zoom = Zoom to
 gerber-compare-detail-show = Show on board
-gerber-compare-detail-pick = Pick a board layer...
+gerber-compare-detail-pick = Pick a board layer…
 gerber-compare-row-file = File
 gerber-compare-row-layer = Layer
 gerber-compare-row-board-layer = Board layer
@@ -84,6 +84,31 @@ gerber-compare-val-at = { $x }, { $y } { $unit }
 gerber-compare-val-no-match = no match
 gerber-compare-val-drawn = drawn, not compared
 gerber-compare-val-unreadable = an object the reader could not build
+# What the object is and its size; lengths arrive in the toolbar's unit.
+gerber-compare-row-what = What
+gerber-compare-row-ends = From → to
+gerber-compare-val-track = Track { $width } wide, { $length } { $unit } long
+gerber-compare-val-track-length = Track { $length } { $unit } long
+gerber-compare-val-pad = Pad { $width } × { $height } { $unit }
+gerber-compare-val-region = Region { $width } × { $height } { $unit }
+gerber-compare-val-hole = Hole { $size } { $unit }
+gerber-compare-val-hole-unknown = Hole, size unknown
+# A track's two ends, each a pin such as "U1 pin 5" or "no pad".
+gerber-compare-val-ends = { $from } → { $to }
+gerber-compare-val-no-pad = no pad
+
+## The cards and words over the board.
+gerber-compare-count = { $count ->
+    [one] { $count } difference
+   *[other] { $count } differences
+}
+gerber-compare-legend-board = Board
+gerber-compare-legend-keepout = Keep-out
+# A board keep-out's label; $number counts from 1, $layers names the copper it keeps clear.
+gerber-compare-keepout-label = Keep-Out K{ $number } · { $layers }
+gerber-compare-keepout-top = Top
+gerber-compare-keepout-bottom = Bottom
+gerber-compare-keepout-inner = Inner
 
 ## Layer matching: each file and the board layer it is compared with.
 gerber-compare-match-title = Layer matching

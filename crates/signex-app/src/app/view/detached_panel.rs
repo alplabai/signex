@@ -1,31 +1,19 @@
-//! A dock panel in its own OS window (mockup row 8). The window is borderless where the
-//! dialog windows are: the Graphite title strip (panel name, the main
-//! window's active document in `ink4`, the panel's own actions, Dock back and
-//! the close) moves it, and its edges resize it. The
-//! body is the panel itself, following the main window's active document.
-//! Dock back and the close both close the window, which re-docks the panel
-//! in its home region (`WindowMsg::SecondaryWindowClosed`).
+//! A dock panel in its own OS window (mockup row 8), drawn by the same
+//! `kit::panel` as the docked and the floating panel. The window is
+//! borderless where the dialog windows are: the panel's title bar (name, the
+//! main window's active document, the panel's own actions, Dock back and the
+//! close) moves it, and its edges resize it. The body is the panel itself,
+//! following the main window's active document. Dock back and the close both
+//! close the window, which re-docks the panel in its home region
+//! (`WindowMsg::SecondaryWindowClosed`).
 
 use super::*;
+use crate::kit::{Panel, PanelBody};
 use crate::panels::PanelKind;
-use crate::styles::{Radii, chrome_px, ti, tokens};
-use iced::widget::text::{Ellipsis, Wrapping};
-use iced::widget::{column, container, mouse_area, row, scrollable, stack, svg};
-use iced::{Background, Border, Color};
+use iced::widget::stack;
 use signex_types::theme::{ThemeId, ThemeTokens};
-use signex_widgets::{button, text, tooltip};
 
-/// Height of the title strip (32 px at the default base).
-pub(super) const STRIP_H: f32 = chrome_px(32.0 * 11.0 / 12.0);
-/// Panel name: 13 px at the default base, weight 500, as in a dock title.
-const NAME_SIZE: f32 = chrome_px(13.0 * 11.0 / 12.0);
-/// Side of the Dock back icon button and of its glyph.
-const ICON_BUTTON: f32 = chrome_px(24.0 * 11.0 / 12.0);
-const ICON: f32 = chrome_px(14.0 * 11.0 / 12.0);
-/// Width of the close button.
-const CLOSE_W: f32 = chrome_px(40.0 * 11.0 / 12.0);
-
-/// What the title strip shows and sends.
+/// What the title bar shows and sends.
 pub(super) struct StripFacts {
     pub(super) window: iced::window::Id,
     pub(super) panel_name: signex_i18n::Localized,
@@ -36,156 +24,48 @@ pub(super) struct StripFacts {
     pub(super) theme: ThemeId,
 }
 
-/// The Dock back button: no fill at rest, `hover` while hovered or pressed.
-fn icon_button_style(hover: Color) -> impl Fn(&iced::Theme, button::Status) -> button::Style {
-    move |_, status| button::Style {
-        background: matches!(status, button::Status::Hovered | button::Status::Pressed)
-            .then_some(Background::Color(hover)),
-        border: Border {
-            radius: Radii::GRAPHITE.small.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    }
-}
-
-/// A strip glyph in `ink`.
-fn glyph(handle: svg::Handle, ink: Color) -> Element<'static, Message> {
-    svg(handle)
-        .width(ICON)
-        .height(ICON)
-        .style(move |_: &iced::Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        })
-        .boxed()
-}
-
-fn centred(content: Element<'static, Message>) -> Element<'static, Message> {
-    container(content)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .align_x(iced::alignment::Horizontal::Center)
-        .align_y(iced::alignment::Vertical::Center)
-        .boxed()
-}
-
-/// The Graphite title strip of a detached panel window: the `chrome` band
-/// with a bottom hairline, the name, the document, Dock back, the close.
-pub(super) fn title_strip(
+/// The window's content as one `kit::panel`. Borderless, it has the title bar
+/// with the controls; in a window the OS decorates there is no title bar to
+/// hold the actions, so they get a slim right-aligned row over the body.
+pub(super) fn window_panel<'a>(
     facts: StripFacts,
-    theme_tokens: &ThemeTokens,
-) -> Element<'static, Message> {
-    let r = tokens::resolve(theme_tokens);
-    let (ink, ink2) = (ti(theme_tokens.text), ti(theme_tokens.text_secondary));
-    let (hover, close_hover) = (ti(theme_tokens.hover), ti(theme_tokens.error));
+    borderless: bool,
+    body: PanelBody<'a, Message>,
+    tokens: &ThemeTokens,
+) -> Element<'a, Message> {
+    if !borderless {
+        return crate::kit::panel(tokens, Panel::untitled(facts.actions, body));
+    }
     let window = facts.window;
-    let mut line = row![
-        text(facts.panel_name)
-            .size(NAME_SIZE)
-            .color(ink)
-            .font(iced::Font {
-                weight: iced::font::Weight::Medium,
-                ..signex_widgets::ui_font::regular()
-            })
-            .wrapping(Wrapping::None)
-            .boxed(),
-    ]
-    .spacing(SP.m)
-    .align_y(iced::Alignment::Center);
-    let document = facts.document.unwrap_or_default();
-    line = line.push(
-        text(signex_i18n::UserText::new(document))
-            .size(TS.caption)
-            .color(r.ink4)
-            .wrapping(Wrapping::None)
-            .ellipsis(Ellipsis::End)
-            .width(Length::Fill)
-            .boxed(),
+    let dock_back = crate::kit::tooltip(
+        crate::kit::icon_button(
+            tokens,
+            crate::icons::icon_chrome_dock_back(facts.theme),
+            Some(Message::Window(WindowMsg::DetachedPanelDockBackPressed(
+                window,
+            ))),
+        ),
+        facts.dock_back_tip,
+        tokens,
+        iced::widget::tooltip::Position::Bottom,
     );
-    for action in facts.actions {
-        line = line.push(action);
-    }
-    let dock_back = button(centred(glyph(
-        crate::icons::icon_chrome_dock_back(facts.theme),
-        ink2,
-    )))
-    .width(ICON_BUTTON)
-    .height(ICON_BUTTON)
-    .padding(0)
-    .on_press(Message::Window(WindowMsg::DetachedPanelDockBackPressed(
-        window,
-    )))
-    .style(icon_button_style(hover))
-    .boxed();
-    line = line.push(
-        tooltip(
-            dock_back,
-            container(text(facts.dock_back_tip).size(TS.body))
-                .padding([SP.xs, SP.m])
-                .style(crate::styles::context_menu(theme_tokens)),
-            tooltip::Position::Bottom,
-        )
-        .boxed(),
-    );
-    let close = button(centred(glyph(
+    let close = crate::kit::window_close(
+        tokens,
         crate::icons::icon_chrome_window_close(facts.theme),
-        ink2,
-    )))
-    .width(CLOSE_W)
-    .height(Length::Fill)
-    .padding(0)
-    .on_press(Message::Window(WindowMsg::DialogCloseClicked(window)))
-    .style(move |_: &iced::Theme, status| button::Style {
-        background: matches!(status, button::Status::Hovered | button::Status::Pressed)
-            .then_some(Background::Color(close_hover)),
-        ..button::Style::default()
-    });
-    line = line.push(close.boxed());
-    let (band, rule) = (ti(theme_tokens.toolbar_bg), ti(theme_tokens.border));
-    let strip = container(line)
-        .padding(iced::Padding {
-            left: SP.l,
-            ..iced::Padding::ZERO
-        })
-        .width(Length::Fill)
-        .height(STRIP_H)
-        .align_y(iced::alignment::Vertical::Center)
-        .style(move |_: &iced::Theme| container::Style {
-            background: Some(Background::Color(band)),
-            border: Border {
-                bottom: iced::border::Side::default().color(rule).width(1.0),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
-    // The buttons take their own presses; the rest of the strip moves the
+        Message::Window(WindowMsg::DialogCloseClicked(window)),
+    );
+    let document = facts.document.unwrap_or_default();
+    // The buttons take their own presses; the rest of the bar moves the
     // window.
-    mouse_area(strip)
-        .on_press(Message::Window(WindowMsg::DialogTitleBarPressed(window)))
-        .boxed()
-}
-
-/// The panel's actions in a window the OS decorates: there is no title strip
-/// to hold them, so they get a right-aligned row over the body.
-fn native_action_row(
-    actions: Vec<Element<'static, Message>>,
-    background: Color,
-) -> Element<'static, Message> {
-    let mut line: iced::widget::Row<Element<'static, Message>> =
-        iced::widget::Row::new().align_y(iced::Alignment::Center);
-    for action in actions {
-        line = line.push(action);
-    }
-    container(line)
-        .padding(SP.xs)
-        .width(Length::Fill)
-        .align_x(iced::alignment::Horizontal::Right)
-        .style(move |_: &iced::Theme| container::Style {
-            background: Some(Background::Color(background)),
-            ..container::Style::default()
-        })
-        .boxed()
+    let panel = Panel::new(facts.panel_name.into(), body)
+        .subtitle(signex_i18n::UserText::new(document).into())
+        .actions(facts.actions)
+        .end_controls(vec![dock_back, close])
+        .on_title_drag(
+            Message::Window(WindowMsg::DialogTitleBarPressed(window)),
+            None,
+        );
+    crate::kit::panel(tokens, panel)
 }
 
 impl Signex {
@@ -204,8 +84,8 @@ impl Signex {
         })
     }
 
-    /// The whole detached panel window `window` showing `kind`: the title
-    /// strip over the panel body, inside the resize edges.
+    /// The whole detached panel window `window` showing `kind`: the panel's
+    /// title bar over its body, inside the resize edges.
     pub(super) fn view_detached_panel_window(
         &self,
         window: iced::window::Id,
@@ -215,25 +95,19 @@ impl Signex {
         let owner = self.detached_properties_owner(kind);
         let ctx = owner.map_or(&self.document_view.panel_ctx, |w| self.panel_ctx_for(w));
         let i18n = &self.ui_state.i18n;
-        let panel = match kind {
-            PanelKind::Components => crate::panels::components_panel::view(
-                &self.library,
+        let body = match kind {
+            // The window is narrow: the Nets mode is the compact list.
+            PanelKind::PcbNets => {
+                crate::panels::pcb_nets::compact_body(ctx).map(crate::dock::DockMessage::Panel)
+            }
+            // The same surfaces as the docked and floating panel.
+            other => crate::dock::panel_body(
+                other,
                 ctx,
-                &ctx.tokens,
+                &self.library,
+                &self.extensions,
                 self.sheet_grid(),
-            )
-            .map(crate::dock::DockMessage::Library)
-            .boxed(),
-            // The same surface as the docked and floating Library panel.
-            PanelKind::Library | PanelKind::SchLibrary | PanelKind::FootprintLibrary => {
-                crate::library::panel::view(&self.library, ctx)
-            }
-            PanelKind::Extension(panel) => {
-                crate::dock::extension_panel(&self.extensions, panel, ctx)
-            }
-            other => crate::panels::view_panel(other, ctx)
-                .map(crate::dock::DockMessage::Panel)
-                .boxed(),
+            ),
         }
         .map(move |msg| match owner {
             Some(owner) => self.scope_dock_message(owner, Message::Dock(msg)),
@@ -246,43 +120,22 @@ impl Signex {
             .map(|action| action.map(Message::Dock).boxed())
             .collect();
         let borderless = self.dialog_window_is_borderless(window);
-        let (strip_actions, native_actions) = if borderless {
-            (actions, Vec::new())
-        } else {
-            (Vec::new(), actions)
-        };
         let facts = StripFacts {
             window,
             panel_name: signex_i18n::t!(i18n, kind.message()),
             document: self.detached_strip_document(owner),
-            actions: strip_actions,
+            actions,
             dock_back_tip: signex_i18n::t!(i18n, signex_i18n::menu_ids::CTX_DOCK_BACK),
             theme: self.ui_state.effective_theme_id(),
         };
-        let panel_bg = ti(ctx.tokens.panel_bg);
-        let body = container(scrollable(panel))
-            .padding(SP.m)
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .style(move |_: &iced::Theme| container::Style {
-                background: Some(Background::Color(panel_bg)),
-                ..container::Style::default()
-            });
+        let panel = window_panel(facts, borderless, body, &ctx.tokens);
         // A window the OS decorates (native macOS controls) keeps its own
         // title bar, as the dialog windows do.
         if !borderless {
-            if native_actions.is_empty() {
-                return body.boxed();
-            }
-            return column![native_action_row(native_actions, panel_bg), body]
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .boxed();
+            return panel;
         }
         stack![
-            column![title_strip(facts, &ctx.tokens), body]
-                .width(Length::Fill)
-                .height(Length::Fill),
+            panel,
             Self::resize_edges_overlay_with(move |direction| {
                 Message::Window(WindowMsg::DialogEdgePressed(window, direction))
             }),
@@ -294,6 +147,7 @@ impl Signex {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::kit::metrics::{PANEL_CLOSE_WIDTH, PANEL_TITLE_HEIGHT};
 
     fn facts(document: Option<&str>) -> StripFacts {
         let en = signex_i18n::I18n::en_us();
@@ -307,8 +161,16 @@ mod tests {
         }
     }
 
+    fn body() -> PanelBody<'static, Message> {
+        PanelBody::Scrolled {
+            content: signex_widgets::text(signex_i18n::UserText::new("body")).boxed(),
+            scroll_id: None,
+        }
+    }
+
     /// #2764: a detached panel keeps its header actions, in the borderless
-    /// strip and in a window the OS decorates, and a click reaches the panel.
+    /// title bar and in a window the OS decorates, and a click reaches the
+    /// panel.
     #[test]
     fn a_detached_panel_window_keeps_its_header_actions() {
         use crate::app::state::WindowKind;
@@ -336,35 +198,46 @@ mod tests {
         let sent = crate::layout_probe::messages_on_click_at(app.view(id), WINDOW, None, native);
         assert!(clears(sent), "no Clear in the OS-decorated window");
 
+        // #3480 kit migration: the title bar is the kit panel's, so Clear
+        // ends at the Dock back button and the close, with no gap between.
         app.ui_state.borderless_dialog_windows.insert(id);
-        let right = WINDOW.width - CLOSE_W - SP.m - ICON_BUTTON - SP.m;
-        let strip = iced::Point::new(right - 4.0, STRIP_H / 2.0);
+        let right = WINDOW.width - PANEL_CLOSE_WIDTH - crate::kit::metrics::ICON_BUTTON_SIZE;
+        let strip = iced::Point::new(right - 4.0, PANEL_TITLE_HEIGHT / 2.0);
         let sent = crate::layout_probe::messages_on_click_at(app.view(id), WINDOW, None, strip);
-        assert!(clears(sent), "no Clear in the title strip");
+        assert!(clears(sent), "no Clear in the title bar");
     }
 
-    /// The strip names the panel and the active document, in Graphite
-    /// Light and Dark, and is exactly the strip height.
+    /// The title bar names the panel and the active document, in Graphite
+    /// Light and Dark, and sits in the kit panel's title height.
     #[test]
     fn the_strip_names_the_panel_and_the_document() {
-        use iced::advanced::Widget as _;
         for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
             let t = signex_types::theme::theme_tokens(id);
-            let strip = title_strip(facts(Some("e1m-carrier.snxpcb")), &t);
-            assert_eq!(strip.size().height, Length::Fixed(STRIP_H));
             let texts = crate::layout_probe::lay_out_texts(
-                title_strip(facts(Some("e1m-carrier.snxpcb")), &t),
-                iced::Size::new(300.0, STRIP_H),
+                window_panel(facts(Some("e1m-carrier.snxpcb")), true, body(), &t),
+                iced::Size::new(300.0, 200.0),
             );
             for want in ["Projects", "e1m-carrier.snxpcb"] {
+                let found = texts.iter().find(|x| x.text == want);
+                let found = found.unwrap_or_else(|| panic!("{want} missing: {texts:#?}"));
                 assert!(
-                    texts.iter().any(|x| x.text == want),
-                    "{want} missing: {texts:#?}"
+                    found.bounds.y + found.bounds.height <= PANEL_TITLE_HEIGHT,
+                    "{want}"
+                );
+                // The strip is exactly the kit title bar's height: the name
+                // is centred in it, so its centre is half of it.
+                assert!(
+                    (found.bounds.center_y() - PANEL_TITLE_HEIGHT / 2.0).abs() < 0.5,
+                    "{want}: centred in the {PANEL_TITLE_HEIGHT} px strip"
                 );
             }
+            let body_text = crate::layout_probe::find(&texts, "body");
+            assert!(body_text.bounds.y >= PANEL_TITLE_HEIGHT, "{id:?}");
         }
-        let _ = title_strip(
+        let _ = window_panel(
             facts(None),
+            true,
+            body(),
             &signex_types::theme::theme_tokens(ThemeId::GraphiteDark),
         );
     }

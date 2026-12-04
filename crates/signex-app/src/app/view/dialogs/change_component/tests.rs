@@ -402,7 +402,7 @@ fn a_mapping_that_cannot_be_followed_says_why_and_change_does_nothing() {
     let shown = texts(&state);
     for line in [
         format!("The pin mapping cannot be followed: {why}"),
-        "Connected pins whose wires move with them to the new pin: 2".to_string(),
+        "The wire of pin 2 moves with it to its new pin.".to_string(),
     ] {
         assert!(shown.contains(&line), "{line:?} in {shown:#?}");
     }
@@ -648,4 +648,193 @@ fn the_pin_mapping_builds_on_every_theme() {
         let tokens = theme_tokens(*id);
         assert!(view(state.picker.as_ref().unwrap(), &tokens, i18n, false, look()).is_some());
     }
+}
+
+// The kit shell and the Keep now box of a replaced row (#3482, #3480).
+
+const GRAPHITE: [ThemeId; 2] = [ThemeId::GraphiteLight, ThemeId::GraphiteDark];
+
+/// A replaced row's Keep now box is off and cannot be turned on, and the
+/// cell says "replaced" beside it (its tooltip gives the reason); a kept
+/// user parameter's box still toggles. Light and Dark.
+#[test]
+fn a_replaced_row_cannot_be_kept_and_says_so() {
+    let i18n = I18n::en_us_ref();
+    let state = compared();
+    for id in GRAPHITE {
+        let tokens = theme_tokens(id);
+        let card = || view(state.picker.as_ref().unwrap(), &tokens, i18n, false, look()).unwrap();
+        let laid = lay_out_texts(card(), WINDOW);
+        let caption = crate::layout_probe::find(&laid, "replaced").bounds;
+        // The replacement footprint is shown twice: in the "Replace with"
+        // card above the table and in the After column of the replaced row.
+        // The row's is the one on the caption's line.
+        let footprint = laid
+            .iter()
+            .filter(|t| t.text == "R_0603")
+            .map(|t| t.bounds)
+            .min_by(|a, b| {
+                let (da, db) = (
+                    (a.center_y() - caption.center_y()).abs(),
+                    (b.center_y() - caption.center_y()).abs(),
+                );
+                da.total_cmp(&db)
+            })
+            .expect("the footprint in the table");
+        assert!(
+            (caption.center_y() - footprint.center_y()).abs() < TS_BODY,
+            "{id:?}: the caption is on the replaced row"
+        );
+        let keep = crate::layout_probe::find(&laid, "Keep now").bounds;
+        assert!(caption.x >= keep.x, "{id:?}: in the Keep now column");
+        // The box is left of its caption, one body size wide.
+        let at = iced::Point::new(caption.x - TS_BODY, caption.center_y());
+        let pressed = crate::layout_probe::messages_on_click_at(card(), WINDOW, None, at);
+        assert!(pressed.is_empty(), "{id:?}: nothing to keep {pressed:?}");
+        let same = crate::layout_probe::find(&laid, "same").bounds;
+        assert!(same.y < caption.y, "{id:?}: the unchanged row is above it");
+    }
+}
+
+const TS_BODY: f32 = crate::styles::TypeScale::DEFAULT.body;
+
+/// The shell on both steps: the title and the note in the 44 px title bar,
+/// the body under it, the footer buttons inside the card, Cancel before the
+/// primary. Light and Dark.
+#[test]
+fn the_shell_has_a_title_bar_a_body_and_a_footer_inside_the_card() {
+    use crate::kit::metrics::DIALOG_HEAD_HEIGHT;
+    let i18n = I18n::en_us_ref();
+    for id in GRAPHITE {
+        let tokens = theme_tokens(id);
+        for (state, primary) in [(picked(), "Next"), (compared(), "Change 1 part")] {
+            let card = view(state.picker.as_ref().unwrap(), &tokens, i18n, false, look()).unwrap();
+            let laid: Vec<_> = lay_out_texts(card, WINDOW)
+                .into_iter()
+                .map(|mut t| {
+                    t.text = t.text.replace(['\u{2068}', '\u{2069}'], "");
+                    t
+                })
+                .collect();
+            let title = crate::layout_probe::find(&laid, "Change Component").bounds;
+            assert!(
+                title.y + title.height <= DIALOG_HEAD_HEIGHT,
+                "{id:?} {title:?}"
+            );
+            let note = laid
+                .iter()
+                .find(|t| t.text.contains(" · ") && t.bounds.y < DIALOG_HEAD_HEIGHT)
+                .expect("the note in the title bar");
+            assert!(
+                note.bounds.x > title.x + title.width,
+                "{id:?}: after the title"
+            );
+            let cancel = crate::layout_probe::find(&laid, "Cancel").bounds;
+            let main = crate::layout_probe::find(&laid, primary).bounds;
+            assert!(cancel.x < main.x, "{id:?} {primary}: Cancel before it");
+            for b in [cancel, main] {
+                assert!(b.y > DIALOG_HEAD_HEIGHT, "{id:?}: under the bar");
+                assert!(
+                    b.y + b.height <= super::CARD_H && b.x + b.width <= super::CARD_W,
+                    "{id:?} {primary}: inside the card {b:?}"
+                );
+            }
+        }
+    }
+}
+
+/// In an OS window of its own there is no title bar (the window's carries
+/// the title), the note stays as one line above the body, and the footer
+/// is still there.
+#[test]
+fn a_windowed_card_has_no_title_bar_and_keeps_the_note_and_the_footer() {
+    let i18n = I18n::en_us_ref();
+    let tokens = theme_tokens(ThemeId::GraphiteLight);
+    let state = picked();
+    let card = view(state.picker.as_ref().unwrap(), &tokens, i18n, true, look()).unwrap();
+    let laid = lay_out_texts(card, WINDOW);
+    assert!(laid.iter().all(|t| t.text != "Change Component"));
+    assert!(
+        laid.iter()
+            .any(|t| t.text.contains(" · ") && t.bounds.y < 40.0),
+        "the note, above the body"
+    );
+    let next = crate::layout_probe::find(&laid, "Next").bounds;
+    assert!(next.y + next.height <= WINDOW.height);
+}
+
+// Mockup audit #3465 (row 214).
+
+/// The comparison of a state built by [`compared_with`].
+fn change_of(state: &LibraryState) -> &ChangePreview {
+    match &state.picker.as_ref().unwrap().mode {
+        PickerMode::ChangePreview(change) => change,
+        _ => unreachable!("compared_with builds a comparison"),
+    }
+}
+
+/// "~" is the library's "no name"; the Old pin and New pin read the number.
+#[test]
+fn an_unnamed_pin_shows_its_number_and_never_the_tilde() {
+    assert_eq!(super::pin_map::pin_label("1", "~"), "1");
+    assert_eq!(super::pin_map::pin_label("1", ""), "1");
+    assert_eq!(super::pin_map::pin_label("1", "1"), "1");
+    assert_eq!(super::pin_map::pin_label("1", "VIN"), "1 · VIN");
+    let shown = texts(&compared_with(|change| {
+        pin_2_unconnected(change);
+        for row in &mut change.pins {
+            row.old_name = "~".into();
+        }
+    }));
+    assert!(!shown.iter().any(|t| t.contains('~')), "{shown:#?}");
+}
+
+/// The net-dropped row's tooltip names the net and the part.
+#[test]
+fn a_dropped_row_has_a_tooltip_naming_the_dropped_net() {
+    let i18n = I18n::en_us_ref();
+    let state = compared_with(pin_2_unconnected);
+    let change = change_of(&state);
+    let tip = super::pin_map::dropped_tip(&change.pins[1], change, i18n)
+        .into_string()
+        .replace(['\u{2068}', '\u{2069}'], "");
+    assert_eq!(tip, "FB is dropped from R5");
+    let mut unnamed = change.pins[1].clone();
+    unnamed.unnamed = true;
+    let tip = super::pin_map::dropped_tip(&unnamed, change, i18n)
+        .into_string()
+        .replace(['\u{2068}', '\u{2069}'], "");
+    assert_eq!(tip, "An unnamed net is dropped from R5");
+}
+
+/// No warning ends in a bare pin number: each names the pin as a pin, and
+/// a dangling pin the table marks net dropped is left to the table.
+#[test]
+fn pin_warnings_name_pins_as_pins_and_skip_what_the_table_marks() {
+    let shown = texts(&compared_with(|change| {
+        pin_2_unconnected(change);
+        change.preview.unmatched_connected = vec!["2".into()];
+        change.preview.gained = vec!["2".into()];
+    }));
+    assert!(
+        shown
+            .iter()
+            .any(|t| t == "New pin 2 lands on a wire it was not mapped to."),
+        "{shown:#?}"
+    );
+    assert!(
+        !shown.iter().any(|t| t.contains("will dangle")),
+        "pin 2 is marked net dropped in the table: {shown:#?}"
+    );
+    assert!(
+        !shown.iter().any(|t| t.ends_with(": 2")),
+        "no line ends in a bare pin: {shown:#?}"
+    );
+    let two = texts(&compared_with(|change| {
+        on_two_nets(change);
+        change.preview.unmatched_connected = vec!["1".into(), "2".into()];
+    }));
+    let line =
+        "Pins 1, 2 are connected and have no match on the new part; their wires will dangle.";
+    assert!(two.iter().any(|t| t == line), "{line:?} in {two:#?}");
 }

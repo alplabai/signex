@@ -11,14 +11,14 @@ use signex_i18n::{I18n, Localized};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::property_illustration::{FieldId, IllustrationHover, IllustrationMsg};
-use signex_widgets::{Label, button, checkbox, raw, text, text_input, tooltip};
+use signex_widgets::{Label, button, checkbox, raw, text, text_input};
 
 use super::super::{
     CollapsedSections, NumericDraft, NumericFieldKey, PROPERTY_LABEL_COLUMN, PanelMsg, form_look,
     numeric_input,
 };
 use crate::library::editor::symbol::SymbolPropsMsg;
-use crate::styles::tokens::{hover_overlay, resolve};
+use crate::styles::tokens::resolve;
 use crate::styles::{HAIRLINE, PillTone, Spacing, TypeScale, pill, ti};
 
 pub(super) const TS: TypeScale = TypeScale::DEFAULT;
@@ -26,7 +26,7 @@ pub(super) const SP: Spacing = Spacing::DEFAULT;
 
 /// Height of a tab of the Symbol / Pins bar, in body sizes (32 px at 12).
 const TAB_HEIGHT_EM: f32 = 32.0 / 12.0;
-/// Thickness of the accent bar under the chosen tab, in body sizes.
+/// Thickness of the ink bar under the chosen tab, in body sizes.
 const TAB_BAR_EM: f32 = 2.0 / 12.0;
 
 /// The colours of the forms, from the theme tokens.
@@ -35,7 +35,6 @@ pub(super) struct Look {
     pub ink: Color,
     pub ink3: Color,
     pub ink4: Color,
-    pub accent: Color,
     /// Fill of a selected (lit) row.
     pub selected: Color,
     /// Glow of a hover-linked row: the hover colour under Neutral, the
@@ -55,7 +54,6 @@ impl Look {
             ink: ti(tokens.text),
             ink3: r.ink3,
             ink4: r.ink4,
-            accent: ti(tokens.accent),
             selected: r.selected,
             selected_hover: r.selected_hover,
             sunken: r.sunken,
@@ -187,47 +185,42 @@ impl<'f> Form<'f> {
         body: impl FnOnce() -> Vec<Element<'a, PanelMsg>>,
     ) -> Element<'a, PanelMsg> {
         let open = self.is_open(key, default_open);
-        let ink = self.look.ink3;
-        let mut label: Row<Element<'a, PanelMsg>> = Row::new()
-            .spacing(SP.s)
-            .align_y(Alignment::Center)
-            .push(signex_widgets::chevron::chevron(open, TS.section, ink).boxed())
-            .push(text(self.upper(title)).size(TS.section).color(ink).boxed());
-        if let Some(n) = count {
-            label = label.push(self.pill(
-                signex_i18n::UserText::new(self.i18n.count(n as i64)).into(),
-                PillTone::Neutral,
-            ));
-        }
-        let header = button(
-            container(label)
-                .padding(iced::Padding {
-                    top: SP.m,
-                    right: SP.m,
-                    bottom: SP.xs,
-                    left: SP.m,
-                })
-                .width(Length::Fill),
+        let trailing = count
+            .map(|n| {
+                self.pill(
+                    signex_i18n::UserText::new(self.i18n.count(n as i64)).into(),
+                    PillTone::Neutral,
+                )
+            })
+            .into_iter()
+            .collect();
+        let rows = if open {
+            Column::with_children(body())
+                .spacing(0)
+                .width(Length::Fill)
+                .boxed()
+        } else {
+            Space::new().boxed()
+        };
+        let spec = crate::kit::Section {
+            id: key,
+            title: title.into(),
+            collapsed: !open,
+            count: None,
+            trailing,
+            body: rows,
+        };
+        let below = iced::Padding {
+            bottom: SP.xs,
+            ..iced::Padding::ZERO
+        };
+        crate::kit::section_in(
+            self.tokens,
+            self.i18n,
+            PanelMsg::ToggleSection(key.to_string()),
+            spec,
+            below,
         )
-        .padding(0)
-        .width(Length::Fill)
-        .on_press(PanelMsg::ToggleSection(key.to_string()))
-        .style(|_: &Theme, _| button::Style::default());
-        let mut col: Column<Element<'a, PanelMsg>> =
-            Column::new().width(Length::Fill).push(header.boxed());
-        if open {
-            col = col.push(
-                Column::with_children(body())
-                    .spacing(0)
-                    .width(Length::Fill)
-                    .padding(iced::Padding {
-                        bottom: SP.xs,
-                        ..iced::Padding::ZERO
-                    })
-                    .boxed(),
-            );
-        }
-        col.boxed()
     }
 
     /// Label | control, the label wrapping to a second line rather than
@@ -491,15 +484,27 @@ impl<'f> Form<'f> {
         }
     }
 
+    /// [`Self::ghost`] with no border (the mockup's borderless `.ib`: Add
+    /// and Remove part); a wash on hover.
+    pub fn ghost_borderless<'a>(
+        &self,
+        label: Localized,
+        msg: Option<PanelMsg>,
+        tip: Option<Localized>,
+    ) -> Element<'a, PanelMsg> {
+        let btn = button(text(label).size(TS.body))
+            .padding([SP.xs, SP.m])
+            .on_press_maybe(msg)
+            .style(crate::styles::ghost_button(self.tokens));
+        match tip {
+            Some(tip) => self.tip(btn.boxed(), tip),
+            None => btn.boxed(),
+        }
+    }
+
     /// `content` with `tip` shown under it on hover.
     pub fn tip<'a>(&self, content: Element<'a, PanelMsg>, tip: Localized) -> Element<'a, PanelMsg> {
-        let hint = container(text(tip).size(TS.caption).color(self.look.ink))
-            .padding([SP.xs, SP.m])
-            .style(signex_widgets::active_bar_dropdown::tooltip_style(
-                hover_overlay(self.tokens),
-                self.look.line,
-            ));
-        tooltip(content, hint, Position::Bottom).gap(SP.xs).boxed()
+        crate::kit::tooltip::tooltip(content, tip, self.tokens, Position::Bottom)
     }
 
     /// The Symbol / Pins tab bar: underlined tabs, an optional count after a
@@ -544,12 +549,14 @@ impl<'f> Form<'f> {
             .padding([0.0, SP.l])
             .on_press(msg)
             .style(|_: &Theme, _| button::Style::default());
-            let accent = self.look.accent;
+            // The active marker is the ink, not the accent (mockup
+            // `--sel-ink`, row 123).
+            let marker = self.look.ink;
             let underline = container(Space::new())
                 .height(TS.body * TAB_BAR_EM)
                 .width(Length::Fill)
                 .style(move |_: &Theme| container::Style {
-                    background: active.then_some(Background::Color(accent)),
+                    background: active.then_some(Background::Color(marker)),
                     border: Border {
                         radius: (TS.body * TAB_BAR_EM).into(),
                         ..Border::default()

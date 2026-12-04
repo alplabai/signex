@@ -523,14 +523,15 @@ fn each_pick_list_shows_the_stored_entry() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// #2640 (Caner, 2026-11-27): the Units switch has a segment per unit and
-/// marks the one in use, as drawn (`the_page_switches_report_the_pressed_segment`
-/// presses inch and µm).
+/// #2640 (Caner, 2026-11-27), #3476 (Caner, 2026-12-02): the schematic's
+/// Units switch has a segment per unit (mm / mils / inch, no µm) and marks
+/// the one in use, as drawn.
 #[test]
 fn the_units_switch_marks_each_unit_in_use() {
-    use signex_types::coord::Unit::{Inch, Micrometer, Mil, Mm};
-    let units = [Mm, Mil, Inch, Micrometer];
-    let labels = ["mm", "mils", "inch", "µm"];
+    use signex_types::coord::Unit::{Inch, Mil, Mm};
+    let units = [Mm, Mil, Inch];
+    let labels = ["mm", "mils", "inch"];
+    assert!(!shows(&texts(&document_options()), "µm"), "no µm segment");
     let mut ctx = document_options();
     ctx.unit = Mm;
     let on = segment_fill(&ctx, "Units", "mm");
@@ -769,7 +770,7 @@ fn a_custom_format_swaps_paper_and_orientation_for_typed_w_and_h() {
     assert!(shows(&shown, "Size") && shows(&shown, "W"), "{shown:#?}");
 }
 
-/// #2531: Format, Orientation and Origin (and Units' inch and µm, #2640) are
+/// #2531: Format, Orientation and Origin (and Units' inch, #2640) are
 /// segmented switches; a press on a segment reports its value.
 #[test]
 fn the_page_switches_report_the_pressed_segment() {
@@ -786,7 +787,6 @@ fn the_page_switches_report_the_pressed_segment() {
     assert_eq!(pressed("Lower Left"), ["SetPageOrigin(LowerLeft)"]);
     assert_eq!(pressed("Custom"), ["SetPageFormatMode(Custom)"]);
     assert_eq!(pressed("inch"), ["SetUnit(Inch)"]);
-    assert_eq!(pressed("µm"), ["SetUnit(Micrometer)"]);
 }
 
 /// #2531: the Rules chip shows the empty card, since a sheet has no rules;
@@ -1196,5 +1196,41 @@ fn the_locked_box_comes_before_its_label() {
             "Position"
         };
         assert!(x_of("Locked") > x_of(row_label), "{kind:?}: {shown:#?}");
+    }
+}
+
+/// #3473: Document Options' row labels line up with the page heading, and
+/// the fields end the same inset before the right edge, or before the
+/// scrollbar when the page scrolls.
+#[test]
+fn document_options_rows_share_the_page_heading_inset() {
+    let ctx = document_options();
+    let scrollbar = signex_widgets::theme_ext::ChromeMetrics::DEFAULT.scrollbar_width();
+    for (height, bar) in [(WINDOW.height, 0.0), (300.0, scrollbar)] {
+        let shown: Vec<LaidOutText> = lay_out_texts(
+            view_panel(PanelKind::Properties, &ctx),
+            iced::Size::new(WINDOW.width, height),
+        )
+        .into_iter()
+        .map(|t| LaidOutText {
+            text: t.text.replace(['\u{2068}', '\u{2069}'], ""),
+            bounds: t.bounds,
+        })
+        .collect();
+        let at = |label: &str| crate::layout_probe::find(&shown, label).bounds;
+        let heading = at("Document Options").x;
+        assert!(
+            (heading - PROPERTY_PAGE_INSET).abs() < 0.5,
+            "{height}: {heading}"
+        );
+        assert!(
+            (at("Units").x - heading).abs() < 0.5,
+            "{height}: {shown:#?}"
+        );
+        // The Units choice's last segment ends the row: "inch" on a
+        // schematic, which offers no micrometres (#3476).
+        let right = at("inch");
+        let clear = WINDOW.width - PROPERTY_PAGE_INSET - bar;
+        assert!(right.x + right.width <= clear + 0.5, "{height}: {right:?}");
     }
 }

@@ -1,28 +1,29 @@
 //! The two views of Length Matching (mockup row 107). The tab: a toolbar
-//! with the live status, the filter and Show as panel, a New group row,
-//! then every group with its members' bars against the band, and under the
-//! group picked for editing its fields (name, target, tolerance, topology,
-//! Add net, Remove, Delete group). The panel: Open as tab, the filter and
-//! the same groups, each folding. Both are pure functions of the panel
-//! context.
+//! with the All | Out of band control, Show as panel and the live status,
+//! a New group row, then every group (`tab_grid`) with the picked group's
+//! editor (name, Add net, Remove, Delete group) under it, the topology
+//! legend, and the Delete group confirm while it is up. The panel: Open as
+//! tab, the group filter, the same groups, each folding, with the routed
+//! net's "routing" pill, and its footer. Both are pure functions of the
+//! panel context.
 
-use iced::widget::{Column, Space, column, container, pick_list, row, scrollable};
-use iced::{Alignment, Element, Length, Widget as _};
+use iced::widget::{Column, Space, column, container, mouse_area, pick_list, row, stack};
+use iced::{Alignment, Element, Length, Padding, Widget as _};
 use signex_i18n::{I18n, MessageId, UserText, ids, t};
 use signex_types::coord::Unit;
-use signex_types::pcb_length::LengthTopology;
 use signex_widgets::compact_group::{
     CompactGroup, CompactGroupStyle, GroupHeader, Member, StatusPill, StatusTone,
 };
 use signex_widgets::doc_tab_shell::{DocTabShell, DocTabShellStyle, Footer, Toolbar};
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
+use signex_widgets::segmented::segmented;
 use signex_widgets::{Label, LengthFormat, PickListPlaceholder as _, button, text, text_input};
 use uuid::Uuid;
 
 use super::model::topology_message;
 use super::{
-    LengthField, LengthFilter, LengthGroupRow, LengthMatchingFacts, LengthMatchingMsg,
-    LengthMemberRow, msg,
+    DeleteAsk, LengthField, LengthFilter, LengthGroupRow, LengthMatchingFacts, LengthMatchingMsg,
+    LengthMemberRow, delete_confirm, msg, tab_grid, topology,
 };
 use crate::panels::paired::PairedHeader;
 use crate::panels::{PanelContext, PanelMsg, empty_state_card, form_look};
@@ -51,29 +52,83 @@ pub fn tab_view(ctx: &PanelContext) -> Element<'_, PanelMsg> {
     if !facts.read_only {
         body = body.push(new_group_row(ctx));
     }
-    body = body.push(note(ctx, ids::LENGTH_MATCHING_MEASURED));
+    let ui = &ctx.length_matching_ui;
+    let ours = ui.is_for(&facts.board);
     if facts.groups.is_empty() {
+        body = body.push(note(ctx, ids::LENGTH_MATCHING_MEASURED));
         body = body.push(empty(ctx));
     } else {
-        let ui = &ctx.length_matching_ui;
-        let picked = ui.is_for(&facts.board) && ui.current.is_some();
-        if !picked && !facts.read_only {
-            body = body.push(note(ctx, ids::LENGTH_MATCHING_PICK_GROUP));
-        }
-        body = body.push(groups(ctx, facts, true));
+        let picked = ours && ui.current.is_some();
+        // The hint's slot stays when it hides, so picking a group (typing
+        // in its rule box does) keeps the grid's widgets and the focus.
+        let hint = if !picked && !facts.read_only {
+            container(note(ctx, ids::LENGTH_MATCHING_PICK_GROUP)).padding(Padding {
+                bottom: SP.s,
+                ..Padding::ZERO
+            })
+        } else {
+            container(Space::new().boxed())
+        };
+        let shown = shown_groups(facts, tab_filter(ctx, facts));
+        let grid = if shown.is_empty() {
+            note(ctx, ids::LENGTH_MATCHING_NO_MATCH)
+        } else {
+            tab_grid::groups(ctx, facts, shown)
+        };
+        body = body.push(column![hint, grid].width(Length::Fill).boxed());
+        body = body.push(topology::legend(ctx, facts));
     }
     let shell_style = DocTabShellStyle::from_tokens(&ctx.tokens, TS.body);
-    DocTabShell::new(scrollable(body).height(Length::Fill).boxed(), shell_style)
-        .toolbar(toolbar(ctx, facts))
-        .footer(
-            Footer::new(t!(ctx.i18n, ids::LENGTH_MATCHING_FOOTER))
-                .note(t!(ctx.i18n, ids::LENGTH_MATCHING_FOOTER_NOTE)),
-        )
-        .view()
+    let shell = DocTabShell::new(
+        crate::panels::panel_scrollable(body.boxed()).boxed(),
+        shell_style,
+    )
+    .toolbar(toolbar(ctx, facts))
+    .footer(
+        Footer::new(t!(ctx.i18n, ids::LENGTH_MATCHING_FOOTER))
+            .note(t!(ctx.i18n, ids::LENGTH_MATCHING_FOOTER_NOTE)),
+    )
+    .view();
+    // The same widgets in every state: iced rebuilds a widget whose kind
+    // changes, which would drop the scroll offset and focus when a drag
+    // starts or the confirm opens.
+    let mut shell = mouse_area(shell);
+    if ours && ui.dragging.is_some() {
+        // A member let go outside every group ends the drag.
+        shell = shell.on_release(msg(LengthMatchingMsg::DragEnded));
+    }
+    let confirm: Element<'_, PanelMsg> = match delete_ask(ctx, facts) {
+        Some((ask, group)) => delete_confirm::layer(ctx, ask, group),
+        None => Space::new().boxed(),
+    };
+    stack![shell, confirm]
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .boxed()
+}
+
+/// The Delete group confirm up for this board, and its group.
+fn delete_ask<'a>(
+    ctx: &PanelContext,
+    facts: &'a LengthMatchingFacts,
+) -> Option<(DeleteAsk, &'a LengthGroupRow)> {
+    let ui = &ctx.length_matching_ui;
+    let ask = ui
+        .deleting
+        .filter(|_| ui.is_for(&facts.board) && !facts.read_only)?;
+    facts.group(ask.group).map(|group| (ask, group))
+}
+
+/// Whether the tab paints its Delete group confirm: the read the Esc
+/// ladder takes, so Esc cancels exactly the confirm on screen.
+pub fn delete_confirm_shown(ctx: &PanelContext) -> bool {
+    ctx.length_matching
+        .as_ref()
+        .is_some_and(|facts| delete_ask(ctx, facts).is_some())
 }
 
 /// The compact dock panel: without a board its empty state alone, else
-/// Open as tab over the filter and the groups.
+/// Open as tab over the filter, the groups and the footer.
 pub fn panel_view(ctx: &PanelContext) -> Element<'_, PanelMsg> {
     let Some(facts) = ctx.length_matching.as_ref() else {
         return container(empty(ctx))
@@ -91,27 +146,32 @@ pub fn panel_view(ctx: &PanelContext) -> Element<'_, PanelMsg> {
         let card = container(empty(ctx)).padding(SP.m).width(Length::Fill);
         return column![header, card].width(Length::Fill).boxed();
     }
-    let list = scrollable(groups(ctx, facts, false))
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .style(form_look::scrollbar_style);
-    let filter = container(filter_list(ctx)).padding([SP.s, SP.m]);
-    column![header, filter, list]
+    let list = crate::panels::panel_scrollable(panel_groups(ctx, facts));
+    let filter = container(panel_filter(ctx, facts)).padding([SP.s, SP.m]);
+    let footer = container(note(ctx, ids::LENGTH_MATCHING_PANEL_FOOTER))
+        .padding([SP.xs, SP.m])
+        .width(Length::Fill);
+    column![header, filter, list, footer]
         .width(Length::Fill)
         .height(Length::Fill)
         .boxed()
 }
 
+/// The no-groups hint: a dashed card, as the mockup's `.hint`.
 fn empty<'a>(ctx: &PanelContext) -> Element<'a, PanelMsg> {
-    empty_state_card(
-        &ctx.tokens,
-        t!(ctx.i18n, ids::PANELS_LENGTH_MATCHING_EMPTY_TITLE),
-        t!(ctx.i18n, ids::PANELS_LENGTH_MATCHING_EMPTY_BODY),
-        None,
-    )
+    let lines = column![
+        text(t!(ctx.i18n, ids::PANELS_LENGTH_MATCHING_EMPTY_TITLE))
+            .size(TS.label)
+            .color(ti(ctx.tokens.text)),
+        text(t!(ctx.i18n, ids::PANELS_LENGTH_MATCHING_EMPTY_BODY))
+            .size(TS.dense)
+            .color(resolve(&ctx.tokens).ink3),
+    ]
+    .spacing(SP.xs);
+    crate::kit::card::dashed(&ctx.tokens, lines.boxed())
 }
 
-/// The live status, the filter and Show as panel.
+/// The All | Out of band control, Show as panel and the live status.
 fn toolbar<'a>(ctx: &'a PanelContext, facts: &'a LengthMatchingFacts) -> Toolbar<'a, PanelMsg> {
     let summary = t!(
         ctx.i18n,
@@ -125,8 +185,16 @@ fn toolbar<'a>(ctx: &'a PanelContext, facts: &'a LengthMatchingFacts) -> Toolbar
     } else {
         t!(ctx.i18n, ids::LENGTH_MATCHING_ALL_IN_BAND)
     };
+    let options = LengthFilter::ALL.into_iter().filter_map(|value| {
+        let id = value.message()?;
+        Some((value, Label::from(t!(ctx.i18n, id))))
+    });
+    let style = resolve(&ctx.tokens).segmented(TS.dense);
+    let filter = segmented(options, tab_filter(ctx, facts), style, |value| {
+        msg(LengthMatchingMsg::FilterPicked(value))
+    });
     Toolbar::new()
-        .push(filter_list(ctx))
+        .push(filter)
         .separator()
         .push(action(
             ctx,
@@ -147,80 +215,100 @@ struct Choice<T> {
     label: String,
 }
 
-/// All, or Out of band.
-fn filter_list<'a>(ctx: &PanelContext) -> Element<'a, PanelMsg> {
-    let options: Vec<Choice<LengthFilter>> = LengthFilter::ALL
+/// All groups, Out of band only, then each group by name.
+fn panel_filter<'a>(ctx: &PanelContext, facts: &LengthMatchingFacts) -> Element<'a, PanelMsg> {
+    let mut options: Vec<Choice<LengthFilter>> = LengthFilter::ALL
         .into_iter()
-        .map(|value| Choice {
-            value,
-            label: t!(ctx.i18n, value.message()).into_string(),
+        .filter_map(|value| {
+            let id = value.panel_message()?;
+            Some(Choice {
+                value,
+                label: t!(ctx.i18n, id).into_string(),
+            })
         })
         .collect();
-    let current = ctx.length_matching_ui.filter;
+    options.extend(facts.groups.iter().map(|g| Choice {
+        value: LengthFilter::Group(g.uuid),
+        label: g.name.clone(),
+    }));
+    let current = current_filter(ctx, facts);
     let picked = options.iter().find(|c| c.value == current).cloned();
-    let list = pick_list(picked, options, |c: &Choice<LengthFilter>| c.label.clone())
+    pick_list(picked, options, |c: &Choice<LengthFilter>| c.label.clone())
         .graphite()
         .text_size(TS.dense)
         .padding([SP.xs, SP.s])
-        .on_select(|c: Choice<LengthFilter>| msg(LengthMatchingMsg::FilterPicked(c.value)));
-    labelled(ctx, ids::LENGTH_MATCHING_FILTER, list.boxed())
+        .width(Length::Fill)
+        .on_select(|c: Choice<LengthFilter>| msg(LengthMatchingMsg::FilterPicked(c.value)))
+        .boxed()
 }
 
-/// The groups the filter lets through, open in the tab, folding in the
-/// panel; the tab puts the picked group's fields under it.
-fn groups<'a>(
+/// The filter of this board's view state; All for another board's, or a
+/// group the board no longer has.
+fn current_filter(ctx: &PanelContext, facts: &LengthMatchingFacts) -> LengthFilter {
+    let ui = &ctx.length_matching_ui;
+    match ui.filter {
+        _ if !ui.is_for(&facts.board) => LengthFilter::All,
+        LengthFilter::Group(uuid) if facts.group(uuid).is_none() => LengthFilter::All,
+        filter => filter,
+    }
+}
+
+/// The tab's filter: the panel's one-group pick has no segment in the
+/// tab's All | Out of band control, so the tab reads it as All.
+fn tab_filter(ctx: &PanelContext, facts: &LengthMatchingFacts) -> LengthFilter {
+    match current_filter(ctx, facts) {
+        LengthFilter::Group(_) => LengthFilter::All,
+        filter => filter,
+    }
+}
+
+/// The groups `filter` lets through.
+fn shown_groups(facts: &LengthMatchingFacts, filter: LengthFilter) -> Vec<&LengthGroupRow> {
+    facts.groups.iter().filter(|g| filter.shows(g)).collect()
+}
+
+/// The panel's groups, each folding.
+fn panel_groups<'a>(
     ctx: &'a PanelContext,
     facts: &'a LengthMatchingFacts,
-    is_tab: bool,
 ) -> Element<'a, PanelMsg> {
-    let ui = &ctx.length_matching_ui;
-    let ours = ui.is_for(&facts.board);
-    let filter = if ours { ui.filter } else { LengthFilter::All };
-    let shown: Vec<&LengthGroupRow> = facts.groups.iter().filter(|g| filter.shows(g)).collect();
+    let shown = shown_groups(facts, current_filter(ctx, facts));
     if shown.is_empty() {
         return note(ctx, ids::LENGTH_MATCHING_NO_MATCH);
     }
+    let ui = &ctx.length_matching_ui;
+    let ours = ui.is_for(&facts.board);
     let style = CompactGroupStyle::from_tokens(&ctx.tokens, TS.body);
     let format = LengthFormat::new(&ctx.i18n, Unit::Mm);
     let mut list: Column<Element<'a, PanelMsg>> = column![].width(Length::Fill);
     for group in shown {
-        let is_open = is_tab || !(ours && ui.closed.contains(&group.uuid));
+        let is_open = !(ours && ui.closed.contains(&group.uuid));
         let is_current = ours && ui.current == Some(group.uuid);
         let selected = ui.selected.as_deref().filter(|_| is_current);
         let uuid = group.uuid;
-        let on_toggle = move |g: Uuid| {
-            if is_tab {
-                msg(LengthMatchingMsg::GroupPicked(g))
-            } else {
-                msg(LengthMatchingMsg::GroupToggled(g))
-            }
-        };
         let on_select =
             move |net: String| msg(LengthMatchingMsg::MemberClicked { group: uuid, net });
         let members = group
             .members
             .iter()
-            .map(|m| member(&ctx.i18n, group, m, selected))
+            .map(|m| member(&ctx.i18n, facts, group, m, selected))
             .collect();
         let view = CompactGroup::new(
             uuid,
             header(&ctx.i18n, group),
             members,
             is_open,
-            on_toggle,
+            |g: Uuid| msg(LengthMatchingMsg::GroupToggled(g)),
             on_select,
         )
         .view(&format, style);
         list = list.push(view);
-        if is_tab && is_current && !facts.read_only {
-            list = list.push(editor(ctx, facts, group));
-        }
     }
     list.boxed()
 }
 
-/// A group's header: name, member count, band, topology and rule, and the
-/// out-of-band pill.
+/// A panel group's header: name, member count, band, topology and rule,
+/// and the out-of-band pill.
 fn header<'a>(i18n: &I18n, group: &LengthGroupRow) -> GroupHeader<'a> {
     let format = LengthFormat::new(i18n, Unit::Mm);
     let band = t!(
@@ -253,10 +341,12 @@ fn header<'a>(i18n: &I18n, group: &LengthGroupRow) -> GroupHeader<'a> {
     }
 }
 
-/// A member row: its net, the pair or the status that has no bar, and the
-/// bar against the band. A member with no length draws at zero.
+/// A panel member row: its net, the pair or the status that has no bar,
+/// the "routing" pill while its net is routed, and the bar against the
+/// band. A member with no length draws at zero.
 fn member<'a>(
     i18n: &I18n,
+    facts: &LengthMatchingFacts,
     group: &LengthGroupRow,
     row: &LengthMemberRow,
     selected: Option<&str>,
@@ -275,10 +365,14 @@ fn member<'a>(
         }
         (None, None) => None,
     };
+    let tag = facts
+        .is_routing(&row.net)
+        .then(|| t!(i18n, ids::LENGTH_MATCHING_ROUTING).into());
     Member {
         key: row.net.clone(),
         name: UserText::new(row.net.clone()).into(),
         caption,
+        tag,
         length: row.length_mm.unwrap_or(0.0),
         target: group.target_mm,
         tolerance: group.tolerance_mm,
@@ -316,9 +410,9 @@ fn new_group_row<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
             LengthField::NewTolerance,
             String::new()
         ),
-        action(
-            ctx,
-            ids::LENGTH_MATCHING_ADD_GROUP,
+        crate::kit::button::small_labelled(
+            t!(ctx.i18n, ids::LENGTH_MATCHING_ADD_GROUP).into(),
+            crate::kit::button::primary(&ctx.tokens),
             filled.then(|| msg(LengthMatchingMsg::GroupAdded)),
         ),
     ]
@@ -327,38 +421,22 @@ fn new_group_row<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     .boxed()
 }
 
-/// The picked group's fields under its rows.
-fn editor<'a>(
+/// The picked group's editor under its rows: its name, Add net, Remove
+/// and Delete group. Target, tolerance and topology are typed in its
+/// header's rule box.
+pub(super) fn editor<'a>(
     ctx: &'a PanelContext,
     facts: &'a LengthMatchingFacts,
     group: &'a LengthGroupRow,
 ) -> Element<'a, PanelMsg> {
     let ui = &ctx.length_matching_ui;
-    let format = LengthFormat::new(&ctx.i18n, Unit::Mm);
     let uuid = group.uuid;
-    let fields = row![
-        field(
-            ctx,
-            ids::LENGTH_MATCHING_NAME,
-            LengthField::Name,
-            group.name.clone()
-        ),
-        field(
-            ctx,
-            ids::LENGTH_MATCHING_TARGET,
-            LengthField::Target,
-            format.number(group.target_mm),
-        ),
-        field(
-            ctx,
-            ids::LENGTH_MATCHING_TOLERANCE,
-            LengthField::Tolerance,
-            format.number(group.tolerance_mm),
-        ),
-        topology_list(ctx, uuid, group.topology),
-    ]
-    .spacing(SP.m)
-    .align_y(Alignment::Center);
+    let name = field(
+        ctx,
+        ids::LENGTH_MATCHING_NAME,
+        LengthField::Name,
+        group.name.clone(),
+    );
     let outside: Vec<String> = facts
         .nets
         .iter()
@@ -378,7 +456,9 @@ fn editor<'a>(
             Some(msg(LengthMatchingMsg::MemberRemoved { group: uuid, net })),
         )
     });
-    let mut actions = row![add.boxed()].spacing(SP.m).align_y(Alignment::Center);
+    let mut actions = row![name, add.boxed()]
+        .spacing(SP.m)
+        .align_y(Alignment::Center);
     if let Some(remove) = remove {
         actions = actions.push(remove);
     }
@@ -387,46 +467,17 @@ fn editor<'a>(
         .push(action(
             ctx,
             ids::LENGTH_MATCHING_DELETE_GROUP,
-            Some(msg(LengthMatchingMsg::GroupDeleted(uuid))),
+            Some(msg(LengthMatchingMsg::GroupDeleteAsked(uuid))),
         ));
     let title = t!(ctx.i18n, ids::LENGTH_MATCHING_EDIT, "group" => group.name.clone());
     container(
-        column![caption(ctx, title.into()), fields, actions]
+        column![caption(ctx, title.into()), actions]
             .spacing(SP.s)
             .width(Length::Fill),
     )
     .padding([SP.s, SP.m])
     .width(Length::Fill)
     .boxed()
-}
-
-/// Star, Chain, Fly-by or T.
-fn topology_list<'a>(
-    ctx: &PanelContext,
-    group: Uuid,
-    current: LengthTopology,
-) -> Element<'a, PanelMsg> {
-    let options: Vec<Choice<LengthTopology>> = LengthTopology::ALL
-        .into_iter()
-        .map(|value| Choice {
-            value,
-            label: t!(ctx.i18n, topology_message(value)).into_string(),
-        })
-        .collect();
-    let picked = options.iter().find(|c| c.value == current).cloned();
-    let list = pick_list(picked, options, |c: &Choice<LengthTopology>| {
-        c.label.clone()
-    })
-    .graphite()
-    .text_size(TS.dense)
-    .padding([SP.xs, SP.s])
-    .on_select(move |c: Choice<LengthTopology>| {
-        msg(LengthMatchingMsg::TopologyPicked {
-            group,
-            topology: c.value,
-        })
-    });
-    labelled(ctx, ids::LENGTH_MATCHING_TOPOLOGY, list.boxed())
 }
 
 /// A typed field with its label; Enter applies it.
@@ -480,7 +531,7 @@ fn ghost<'a>(label: Label<'a>, on_press: Option<PanelMsg>) -> Element<'a, PanelM
         .boxed()
 }
 
-fn caption<'a>(ctx: &PanelContext, label: Label<'a>) -> Element<'a, PanelMsg> {
+pub(super) fn caption<'a>(ctx: &PanelContext, label: Label<'a>) -> Element<'a, PanelMsg> {
     text(label)
         .size(TS.dense)
         .color(ti(ctx.tokens.text))

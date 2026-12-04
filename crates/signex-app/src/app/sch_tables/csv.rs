@@ -148,7 +148,8 @@ impl Signex {
                     );
                 }
             }
-            Err(why) => crate::diagnostics::log_warning(
+            // Whole: the reason follows the full path (#3489).
+            Err(why) => crate::diagnostics::log_worded_warning(
                 signex_i18n::t!(
                     self.ui_state.i18n,
                     ids::TABLE_CSV_IMPORT_FAILED,
@@ -201,7 +202,8 @@ impl Signex {
                 signex_i18n::t!(i18n, ids::TABLE_CSV_EXPORTED, "file" => path.display().to_string())
                     .into_string(),
             ),
-            Err(why) => crate::diagnostics::log_warning(
+            // Whole: the reason follows the full path (#3489).
+            Err(why) => crate::diagnostics::log_worded_warning(
                 signex_i18n::t!(
                     i18n,
                     ids::TABLE_CSV_EXPORT_FAILED,

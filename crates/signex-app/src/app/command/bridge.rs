@@ -10,6 +10,7 @@ use crate::app::contracts::BoardOriginMsg;
 use crate::app::pcb_tools::BoardPlaceTool;
 use crate::command::catalog::CatalogTextExt;
 use crate::keymap::AppCommandId;
+use signex_gfx::camera3d::ViewPreset;
 use signex_types::pcb_dimension_kind::DimensionKind;
 
 use super::CommandArgs;
@@ -17,6 +18,13 @@ use super::CommandArgs;
 use super::args::InvocationContext;
 
 use super::super::*;
+
+/// The 3D view turned to `preset`, as the bar's viewpoint button does.
+fn board_3d_preset(preset: ViewPreset) -> Message {
+    Message::Pcb(PcbMsg::Board3d(crate::app::Board3dMsg::PresetPicked(
+        preset,
+    )))
+}
 
 /// Resolve a command for DISPATCH, reporting when it cannot be resolved.
 ///
@@ -519,6 +527,11 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         "copy_board_3d_screenshot" => Message::Pcb(PcbMsg::Board3d(
             crate::app::Board3dMsg::ScreenshotCopyRequested,
         )),
+        // D18: the viewpoints the 3D bar does not show, as the bar's own request.
+        "view_board_3d_bottom" => board_3d_preset(ViewPreset::Bottom),
+        "view_board_3d_left" => board_3d_preset(ViewPreset::Left),
+        "view_board_3d_right" => board_3d_preset(ViewPreset::Right),
+        "view_board_3d_angled" => board_3d_preset(ViewPreset::Iso),
         "place_board_via" => board_tool(BoardPlaceTool::Via),
         "place_board_track" => board_tool(BoardPlaceTool::Track),
         "place_board_fill" => board_tool(BoardPlaceTool::Fill),
@@ -558,6 +571,12 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         "tune_net_length" => Message::Pcb(PcbMsg::Tune(TuneMsg::NetLengthRequested)),
         "tune_diff_pair" => Message::Pcb(PcbMsg::Tune(TuneMsg::DiffPairRequested)),
         "cycle_route_mode" => Message::Pcb(PcbMsg::RouteModeStepped),
+        "toggle_route_clearance" => Message::Pcb(PcbMsg::RouteToggleFlipped(
+            crate::app::handlers::pcb_tool::RouteToggle::ClearanceBoundaries,
+        )),
+        "toggle_route_length_gauge" => Message::Pcb(PcbMsg::RouteToggleFlipped(
+            crate::app::handlers::pcb_tool::RouteToggle::LengthGauge,
+        )),
         "import_dxf" => crate::app::handlers::pcb_dxf_import::requested(false),
         "import_dxf_outline" => crate::app::handlers::pcb_dxf_import::requested(true),
         "place_board_pad" => board_tool(BoardPlaceTool::Pad),
@@ -669,6 +688,10 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         "compare_board_with_schematic" => Message::from(crate::app::CompareBoardMsg::Requested),
         "back_annotate_schematics" => Message::from(crate::app::BackAnnotateMsg::Requested),
         "new_pcb_document" => Message::UpdatePcb(UpdatePcbMsg::NewPcbRequested(None)),
+        // #3475: the New PCB dialog, whatever setup the project has.
+        "new_pcb_with_different_setup" => {
+            Message::UpdatePcb(UpdatePcbMsg::NewPcbDialogRequested(None))
+        }
         // #2796: an empty block diagram named after the project, unsaved.
         "new_block_diagram" => Message::from(crate::app::BlockDiagramMsg::NewRequested),
         // #2232: the setup dialogs; a headless run with `profile` makes the
@@ -1209,6 +1232,31 @@ mod tests {
             assert!(is_dispatchable(&command), "{id}");
             match core_to_message(&command, &CommandArgs::none()) {
                 Some(Message::Pcb(PcbMsg::Board3d(got))) => assert_eq!(got, want, "{id}"),
+                other => panic!("{id} resolved to {other:?}"),
+            }
+        }
+    }
+
+    /// D18 (Caner 2026-12-03): the viewpoints the 3D bar dropped (Bottom,
+    /// Left, Right, Angled) stay commands, for the View menu and the palette,
+    /// and turn the view as the bar's buttons did.
+    #[test]
+    fn the_viewpoints_off_the_3d_bar_reach_the_3d_view() {
+        use crate::app::Board3dMsg;
+        use signex_gfx::camera3d::ViewPreset;
+
+        for (id, want) in [
+            ("view_board_3d_bottom", ViewPreset::Bottom),
+            ("view_board_3d_left", ViewPreset::Left),
+            ("view_board_3d_right", ViewPreset::Right),
+            ("view_board_3d_angled", ViewPreset::Iso),
+        ] {
+            let command = AppCommandId::new(id).expect("a catalog id is valid");
+            assert!(is_dispatchable(&command), "{id}");
+            match core_to_message(&command, &CommandArgs::none()) {
+                Some(Message::Pcb(PcbMsg::Board3d(Board3dMsg::PresetPicked(got)))) => {
+                    assert_eq!(got, want, "{id}")
+                }
                 other => panic!("{id} resolved to {other:?}"),
             }
         }

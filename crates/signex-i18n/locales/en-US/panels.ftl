@@ -24,9 +24,11 @@ panels-messages-column-time = TIME
 # Shown when nothing has been logged.
 panels-messages-empty = No runtime messages yet
 
-# Hint under the empty state; the environment variables that turn on verbose
-# logging follow it on their own line, in mono.
-panels-messages-verbose-hint = Set one of these for verbose output:
+# The empty-state hint, one line in three parts: the two environment variables
+# that turn on verbose logging sit between them, in mono.
+panels-messages-hint-set = Set
+panels-messages-hint-or = or
+panels-messages-hint-for = for verbose output
 
 # A cell with no value (messages carry no document or time yet).
 panels-messages-no-value = —
@@ -113,6 +115,15 @@ panels-pcb-nets-chip-all = All
 panels-pcb-nets-chip-unrouted = Unrouted
 # The chip and the filter leave no net in the list.
 panels-pcb-nets-no-match = No nets match this filter.
+# The selected net's sub line: its class, then its routed length (already
+# formatted, with its unit).
+panels-pcb-nets-detail-sub = { $class } · { $length }
+# A net's pad count in the compact list of a detached panel.
+panels-pcb-nets-pad-count =
+    { $count ->
+        [one] { $count } pad
+       *[other] { $count } pads
+    }
 # Detail of the selected net. $count is a whole number.
 panels-pcb-nets-detail-pads = Pads { $count }
 # One pad: its part's designator and its number.
@@ -125,8 +136,6 @@ panels-pcb-nets-detail-track-count =
         [one] { $count } track
        *[other] { $count } tracks
     }
-# One layer's row: the layer's name and its track count.
-panels-pcb-nets-detail-layer-tracks = { $layer } · { $tracks }
 panels-pcb-nets-detail-vias = Vias
 # A length in millimetres; $length is already formatted.
 panels-pcb-nets-detail-mm = { $length } mm
@@ -528,27 +537,10 @@ panels-component-sheet-no-value = —
 panels-component-sheet-section-component = Component
 panels-component-sheet-section-storage = Storage
 
-## Projects panel footer summary
+## Projects panel foot: last commit
 
-# Caption: electrical rule check results.
-panels-summary-erc = ERC
-# Caption: design rule check results.
-panels-summary-drc = DRC
 # Caption: how long ago the last git commit was made.
 panels-summary-last-commit = Last commit
-# The check has not run on this project yet.
-panels-summary-not-run = Not run
-# DRC result: violations in the last run. $count is a whole number.
-panels-summary-drc-violations = { $count ->
-        [one] { $count } violation
-       *[other] { $count } violations
-    }
-# ERC result counts. Both are whole numbers.
-panels-summary-erc-counts =
-    { $errors ->
-        [one] { $errors } error
-       *[other] { $errors } errors
-    } · { $warnings } warn
 # Age of the last commit, under a minute.
 panels-summary-age-now = just now
 # Age in whole minutes, hours or days.
@@ -687,6 +679,9 @@ panels-status-bar-variant-manage = Manage variants…
 # After a variant in the list: $fitted parts it fits out of $total parts
 # placed, as in mockup row 59 a ("42/48").
 panels-status-bar-variant-fitted = { $fitted }/{ $total }
+# Right of the "Active variant" caption, over those counts: what they count.
+# Lowercase, not set in capitals as the caption is.
+panels-status-bar-variant-fitted-caption = fitted
 # The Grid & Snap popover a right-click on the Grid read-out opens.
 panels-grid-snap-title = Grid & Snap
 # The label of a grid's spacing field.
@@ -694,6 +689,8 @@ panels-grid-snap-pitch = Pitch
 # A pitch callout on the drawing; $pitch is the spacing with its unit symbol.
 panels-grid-snap-pitch-value = { $pitch }
 panels-grid-snap-foot = The same settings as Properties ▸ Document Options ▸ General; a change here shows there.
+# Under the drawing: hovering a dimension lights its field; Enter applies a typed pitch.
+panels-grid-snap-preview-caption = Hover a dimension to find its field. Enter applies a typed pitch.
 # Group captions of the status bar's panel list.
 panels-list-group-project = Project
 panels-list-group-inspect = Inspect
@@ -1118,6 +1115,8 @@ panels-erc-waived-group = Waived
 panels-erc-net-waiver-title = { $rule } · net { $net }
 # Who waived a finding and when, as they wrote it.
 panels-erc-waived-by = by { $author } · { $date }
+# The ERC waive form: who the waiver is stored under, read-only (the git identity).
+panels-erc-waive-author = Author: { $author }
 
 ## The DRC waiver form: one required reason (mockup row 88).
 panels-waiver-needs-reason = Write a reason to waive it.
@@ -1558,7 +1557,7 @@ panels-pcb-classes-summary =
         [one] { $count } class
        *[other] { $count } classes
     }
-panels-pcb-classes-first-wins = The first matching class wins.
+panels-pcb-classes-first-wins = The first matching class wins; reorder to change it.
 # A class's track width and clearance in mm, already formatted.
 panels-pcb-classes-rule-summary = { $width } / { $clearance }
 # The rules, then the via diameter and drill in mm, already formatted.
@@ -1759,7 +1758,7 @@ panels-variants-cost-none = no price
 panels-variants-cost-less = −{ $amount }
 panels-variants-cost-more = +{ $amount }
 # Under Open Variant Manager.
-panels-variants-hint = Click a variant to make it active. Click a change to go to its part.
+panels-variants-hint = Click a variant to make it active; double-click it to open it in the Variant Manager. Click a change to go to the part.
 # Messages: a change row's part is not on the project's sheets any more.
 panels-variants-part-not-found = Variants: { $designator } is not placed on a sheet of the project.
 # Object List footer when the selection also holds $unlisted objects of a

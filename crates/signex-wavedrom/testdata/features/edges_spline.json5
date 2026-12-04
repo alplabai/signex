@@ -1,0 +1,6 @@
+// Every spline connector, plain and with arrowheads.
+{signal: [
+  {name: "A", wave: "0.1.0.1.0.1.0.1.0", node: ".a.b.c.d.e.f.g.h."},
+  {},
+  {name: "B", wave: "1.0.1.0.1.0.1.0.1", node: "..i.j.k.l.m.n.o.p"},
+], edge: ["a~i", "b-~j", "c~-k", "d~>l", "e-~>m", "f~->n", "g<~>o", "h<-~>p"]}

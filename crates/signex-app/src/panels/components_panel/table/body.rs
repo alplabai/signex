@@ -6,7 +6,7 @@
 //! too (mockup row 52). With Previews on, rows are taller and start with
 //! the part's symbol thumbnail (Caner, 2026-11-27).
 
-use iced::widget::{Column, Row, Space, column, container, mouse_area, row, scrollable};
+use iced::widget::{Column, Row, Space, column, container, mouse_area, row};
 use iced::{Alignment, Background, Element, Length, Theme, Widget};
 use signex_i18n::{I18n, ids, t};
 use signex_library::components_view::CellValue;
@@ -115,6 +115,22 @@ struct LineLook<'b> {
     tokens: &'b ThemeTokens,
 }
 
+/// A line with the table's divider on its bottom edge, from the line's left
+/// edge to its right. The line keeps its height, so the windowing holds.
+fn ruled<'a>(lk: LineLook<'_>, line: Element<'a, LibraryMessage>) -> Element<'a, LibraryMessage> {
+    let rule = container(crate::kit::table_rule(
+        lk.tokens,
+        crate::kit::table::ROW_RULE_ID,
+    ))
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .align_y(iced::alignment::Vertical::Bottom);
+    iced::widget::stack![line, rule]
+        .width(Length::Fill)
+        .height(lk.height)
+        .boxed()
+}
+
 pub(super) fn view<'a>(
     state: &'a LibraryState,
     thumb_look: ThumbLook,
@@ -145,7 +161,7 @@ pub(super) fn view<'a>(
         col = col.push(Space::new().height(shown.start as f32 * lk.height).boxed());
     }
     for line in &lines[shown.clone()] {
-        col = col.push(match line {
+        let drawn = match line {
             TableLine::Group {
                 path,
                 column,
@@ -169,7 +185,8 @@ pub(super) fn view<'a>(
                 Some(r) => part_line(state, r, &columns, *depth, lk, i18n),
                 None => Space::new().height(lk.height).boxed(),
             },
-        });
+        };
+        col = col.push(ruled(lk, drawn));
     }
     if shown.end < lines.len() {
         col = col.push(
@@ -178,21 +195,22 @@ pub(super) fn view<'a>(
                 .boxed(),
         );
     }
-    scrollable(container(col).width(Length::Fixed(width.max(1.0))))
-        .id(BODY_SCROLL)
-        .direction(crate::styles::thin_both())
-        .style(crate::panels::form_look::scrollbar_style)
-        .on_scroll(|scroll| {
-            let offset = scroll.viewport.absolute_offset();
-            msg(ComponentsTableMsg::Scrolled {
-                x: offset.x,
-                y: offset.y,
-                viewport_h: scroll.viewport.bounds.height,
-            })
+    // Both bars take their own gutter, so neither covers the last column
+    // (the Description) or the last row.
+    crate::kit::pane_scroll_both(
+        tokens,
+        container(col).width(Length::Fixed(width.max(1.0))).boxed(),
+    )
+    .id(BODY_SCROLL)
+    .on_scroll(|scroll| {
+        let offset = scroll.viewport.absolute_offset();
+        msg(ComponentsTableMsg::Scrolled {
+            x: offset.x,
+            y: offset.y,
+            viewport_h: scroll.viewport.bounds.height,
         })
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .boxed()
+    })
+    .boxed()
 }
 
 /// A group line: chevron, the column's caption, the shared value ("Not

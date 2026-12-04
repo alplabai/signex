@@ -8,6 +8,7 @@
 //! holds no state: the list filter lives in the caller's model.
 
 mod pin_matrix;
+mod severity_control;
 mod severity_list;
 
 use std::collections::HashMap;
@@ -26,6 +27,8 @@ const TS: TypeScale = TypeScale::DEFAULT;
 
 /// Width of the matrix pane: 410 px at the 12 px body.
 const MATRIX_PANE_W: f32 = TS.body * 410.0 / 12.0;
+/// Width of the ERC dialog's matrix column: 400 px at the 12 px body.
+const MATRIX_COL_W: f32 = TS.body * 400.0 / 12.0;
 
 /// The shipped profile's rules, resolved once: a constant that every frame
 /// of the ERC dialog and of Rule Profiles compares with.
@@ -78,14 +81,24 @@ pub(crate) fn matrix_link(rule: RuleKind) -> Option<MessageId> {
         .then_some(ids::PREFERENCES_RULES_MATRIX_LINK)
 }
 
-/// The two-column editor body: the rule list, then the matrix pane.
-pub(crate) fn rule_editor<M: Clone + 'static>(editor: RuleEditor<'_, M>) -> Element<'static, M> {
-    row![
-        container(severity_pane(&editor)).width(Length::Fill),
-        matrix_pane(&editor)
-    ]
-    .align_y(iced::Alignment::Start)
-    .boxed()
+/// The ERC dialog's body (mockup row 84): the rule list scrolling at the
+/// left, a hairline, then the matrix column, 400 px on the chrome fill the
+/// full height of the body, with no frame of its own.
+pub(crate) fn rule_editor_columns<M: Clone + 'static>(
+    editor: RuleEditor<'_, M>,
+) -> Element<'static, M> {
+    let tokens = editor.tokens;
+    let list = crate::kit::pane_scroll::pane_scroll_embedded(tokens, severity_pane(&editor));
+    let matrix = container(crate::kit::pane_scroll::pane_scroll_embedded(
+        tokens,
+        pin_matrix::view(&editor),
+    ))
+    .width(MATRIX_COL_W)
+    .height(Length::Fill)
+    .style(crate::styles::toolbar_strip(tokens));
+    row![list, crate::kit::divider::vertical(tokens), matrix]
+        .height(Length::Fill)
+        .boxed()
 }
 
 /// The rule list on its own, for a surface that shows one half at a time.

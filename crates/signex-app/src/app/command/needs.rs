@@ -611,8 +611,12 @@ pub(crate) fn needs(command: &AppCommandId) -> Option<Needs> {
         | "set_layer_color"
         | "edit_layer_color"
         | "reset_layer_colors" => Needs::EditablePcb,
-        // #2389, #2373: the routing and arc modes change no board.
-        "cycle_route_mode" | "cycle_arc_mode" => Needs::Pcb,
+        // #2389, #2373, #3497: the routing and arc modes and the routing
+        // display switches change no board.
+        "cycle_route_mode"
+        | "cycle_arc_mode"
+        | "toggle_route_clearance"
+        | "toggle_route_length_gauge" => Needs::Pcb,
         // #2424: a drawing's edits on the board `document` names.
         "add_board_graphic" | "set_board_graphic" => Needs::Pcb,
         // #2368: a footprint text on the board `document` names.
@@ -654,6 +658,8 @@ pub(crate) fn needs(command: &AppCommandId) -> Option<Needs> {
         // #2462: gated like Update PCB.
         "compare_board_with_schematic" => Needs::PcbSync,
         "new_pcb_document" | "new_schematic_sheet" | "open_rules" => Needs::OpenProject,
+        // #3475: the New PCB dialog is for a project.
+        "new_pcb_with_different_setup" => Needs::OpenProject,
         // #1291: the checklist is a page of the project.
         "open_design_checklist" => Needs::OpenProject,
         // #2796: the diagram goes in the project's folder.
@@ -728,6 +734,11 @@ pub(crate) fn needs(command: &AppCommandId) -> Option<Needs> {
         // Mockup row 175 (Caner, 2026-11-24): on a flat board H and
         // Ctrl+Shift+C are greyed, as they need the 3D view.
         "cycle_board_3d_lighting" | "copy_board_3d_screenshot" => Needs::Board3dView,
+        // D18: the viewpoints the 3D bar does not show; they turn the 3D view.
+        "view_board_3d_bottom"
+        | "view_board_3d_left"
+        | "view_board_3d_right"
+        | "view_board_3d_angled" => Needs::Board3dView,
         "open_library_browser" => Needs::Library,
         "number_schematic_sheets" => Needs::ProjectSheet,
         "compile_project" => Needs::ProjectSheet,

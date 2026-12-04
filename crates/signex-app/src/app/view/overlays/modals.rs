@@ -821,11 +821,10 @@ impl Signex {
         {
             return Vec::new();
         }
-        // The palette dims the app with the theme's modal scrim, like a dialog,
-        // except over the title-bar field it is typed into.
-        let scrim = crate::app::view::dialogs::dialog_scrim(&self.document_view.panel_ctx.tokens);
+        // The palette floats over an undimmed window (#3479 D1); the layer
+        // only catches the click outside.
         vec![
-            self.command_palette_backdrop(scrim),
+            self.command_palette_backdrop(iced::Color::TRANSPARENT),
             self.view_command_palette_dropdown(),
         ]
     }

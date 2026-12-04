@@ -21,11 +21,11 @@ use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::PcbBoard;
 use signex_types::pcb_copper_order::CopperOrder;
 use signex_types::pcb_layer::PcbLayer;
-use signex_types::theme::ThemeTokens;
+use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::{Label, button, text};
 
 use super::*;
-use crate::app::{LayerSetMenuMsg, LayerTabMenuMsg, PcbMsg, PcbViewMsg};
+use crate::app::{LayerSetMenuMsg, LayerTabMenuMsg, PcbMsg, PcbViewMsg, ViewRotationMsg};
 use crate::layer_strip_prefs::LayerStripPrefs;
 use crate::pcb_canvas::layer_style;
 use crate::styles::{HAIRLINE, chrome_px, ti, tokens::resolve};
@@ -131,6 +131,8 @@ pub(super) struct StripBoard<'b> {
     /// The layer set menu is open for this strip: its button is drawn
     /// pressed (mockup row 104).
     pub set_menu_open: bool,
+    /// The theme the Rotate View icon is tinted for.
+    pub theme: ThemeId,
 }
 
 /// What a click on the tab of `layer` sends.
@@ -171,11 +173,11 @@ pub(super) fn layer_strip<'a>(
         window,
         prefs,
         set_menu_open,
+        theme,
     } = strip;
     if board.layers.is_empty() {
         return None;
     }
-    let (panel, line) = (ti(tokens.panel_bg), ti(tokens.border));
     let active = view.shown_active();
     let copper = board.copper_order();
     let paint = view.paint_of(board);
@@ -219,21 +221,15 @@ pub(super) fn layer_strip<'a>(
         layer_set_button(i18n, view, window, set_menu_open, tokens),
         tab_divider(tokens),
         tabs.boxed(),
+        tab_divider(tokens),
+        rotate_button(i18n, window, theme, tokens),
     ]
     .height(Length::Fill);
     Some(
         container(content)
             .height(STRIP_HEIGHT)
             .width(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(panel)),
-                border: Border {
-                    width: HAIRLINE,
-                    color: line,
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            })
+            .style(crate::styles::panel_region(tokens))
             .boxed(),
     )
 }
@@ -286,7 +282,7 @@ fn layer_set_button<'a>(
     .align_y(iced::Alignment::Center);
     let opened = Message::Pcb(PcbMsg::LayerSetMenu(LayerSetMenuMsg::Opened { window }));
     let set_button = button(container(content).center_y(Length::Fill))
-        .padding([0.0, SET_PAD_X])
+        .padding(crate::kit::inset::horizontal(SET_PAD_X))
         .height(Length::Fill)
         .style(move |_: &Theme, status| ButtonStyle {
             background: fill
@@ -308,17 +304,42 @@ fn layer_set_button<'a>(
     signex_widgets::tooltip(set_button, tip, signex_widgets::tooltip::Position::Top).boxed()
 }
 
+/// Rotate View at the right end of the strip (mockup row 104, decision
+/// D14), besides the Active Bar's View entry: a click turns the board view
+/// 90° clockwise, the `view_rotate` command's turn.
+fn rotate_button<'a>(
+    i18n: &I18n,
+    window: Option<iced::window::Id>,
+    theme: ThemeId,
+    tokens: &ThemeTokens,
+) -> Element<'a, Message> {
+    let turn = ViewRotationMsg::TurnedBy(90.0);
+    let turned = Message::Pcb(match window {
+        None => PcbMsg::ViewRotation(turn),
+        Some(window) => PcbMsg::ViewRotationInWindow {
+            window,
+            event: turn,
+        },
+    });
+    let icon = iced::widget::svg(crate::icons::icon_dd_rotate_cw(theme))
+        .width(TS.body)
+        .height(TS.body);
+    let face = button(container(icon).center_y(Length::Fill))
+        .padding(crate::kit::button::size(true).padding)
+        .height(Length::Fill)
+        .style(crate::kit::button::ghost(tokens))
+        .on_press(turned);
+    crate::kit::tooltip::tooltip(
+        face.boxed(),
+        t!(i18n, ids::PCB_VIEW_ROTATE_TOOLTIP),
+        tokens,
+        signex_widgets::tooltip::Position::Top,
+    )
+}
+
 /// The full-height line between two tabs.
 fn tab_divider<'a>(tokens: &ThemeTokens) -> Element<'a, Message> {
-    let line = resolve(tokens).line_strong;
-    container(Space::new())
-        .width(1.0)
-        .height(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(line)),
-            ..container::Style::default()
-        })
-        .boxed()
+    crate::kit::divider::vertical(tokens)
 }
 
 /// One tab: swatch and name; the active layer's tab is filled `selected`
@@ -369,7 +390,7 @@ fn layer_tab<'a>(
     );
     let TabMessages { press, menu } = messages;
     let tab = button(container(content).center_y(Length::Fill))
-        .padding([0.0, TAB_PAD_X])
+        .padding(crate::kit::inset::horizontal(TAB_PAD_X))
         .height(Length::Fill)
         .style(move |_: &Theme, status| {
             let background = if selected {

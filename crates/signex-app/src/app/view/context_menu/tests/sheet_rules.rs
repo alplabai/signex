@@ -252,7 +252,7 @@ fn unbuilt_rows_are_greyed_and_say_why() {
     // The planned rows sit in the "Planned (N)" flyout, not the menu (mockup
     // row 62); Unions is live (mockup row 158),
     // `the_unions_row_opens_a_live_submenu`.
-    for label in ["References", "Pin Mapping...", "Supplier Links..."] {
+    for label in ["References", "Pin Mapping…", "Supplier Links…"] {
         assert!(
             !top.iter()
                 .any(|e| matches!(e, DropdownEntry::Item(it) if it.label == label)),
@@ -263,10 +263,10 @@ fn unbuilt_rows_are_greyed_and_say_why() {
     rows.extend(super::super::submenu::planned_entries(i18n, TID));
     for (label, reason) in [
         ("References", menu_ids::CTX_REFERENCES_PLANNED),
-        ("Pin Mapping...", menu_ids::CTX_PIN_MAPPING_PLANNED),
-        ("Supplier Links...", menu_ids::CTX_SUPPLIER_LINKS_PLANNED),
+        ("Pin Mapping…", menu_ids::CTX_PIN_MAPPING_PLANNED),
+        ("Supplier Links…", menu_ids::CTX_SUPPLIER_LINKS_PLANNED),
         (
-            "Assign Net Class...",
+            "Assign Net Class…",
             menu_ids::CTX_ASSIGN_NET_CLASS_ELSEWHERE,
         ),
     ] {

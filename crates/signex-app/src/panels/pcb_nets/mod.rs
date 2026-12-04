@@ -18,7 +18,7 @@ mod table;
 mod tests;
 
 use iced::widget::{column, container, pick_list};
-use iced::{Background, Element, Length, Theme, Widget as _};
+use iced::{Element, Length, Widget as _};
 use signex_i18n::{ids, t};
 use signex_types::net_class::NetClass;
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
@@ -30,7 +30,7 @@ pub use model::{
 };
 
 use super::{PanelContext, PanelMsg};
-use crate::styles::{HAIRLINE, Spacing, TypeScale, tokens::resolve};
+use crate::styles::{Spacing, TypeScale, tokens::resolve};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -57,15 +57,7 @@ fn board_classes(ctx: &PanelContext) -> &[NetClass] {
 
 /// A `line-soft` hairline across the panel.
 fn separator<'a>(ctx: &PanelContext) -> Element<'a, PanelMsg> {
-    let rule = resolve(&ctx.tokens).line_soft;
-    container(iced::widget::Space::new())
-        .width(Length::Fill)
-        .height(HAIRLINE)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(rule)),
-            ..container::Style::default()
-        })
-        .boxed()
+    crate::kit::divider::horizontal(&ctx.tokens)
 }
 
 /// A mode's dropdown entry: its name and how many items it lists.
@@ -93,11 +85,47 @@ fn mode_row<'a>(
             c.label.clone()
         })
         .graphite()
+        // The mode switch is a compact button (mockup `.pm-mode`), not a
+        // select across the panel.
+        .width(Length::Shrink)
         .on_select(|c: ModeChoice| msg(PcbPanelMsg::ModePicked(c.mode))),
     )
-    .padding([SP.xs, SP.l])
+    .padding(crate::kit::inset::panel())
     .width(Length::Fill)
     .boxed()
+}
+
+/// The panel in a detached window (mockup row 8): the Nets mode as the
+/// compact list under the mode switch; the other modes as they are docked.
+pub fn compact_view<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
+    let Some(summary) = ctx.pcb_nets.as_ref() else {
+        return view(ctx);
+    };
+    if ctx.pcb_panel.mode != PcbPanelMode::Nets {
+        return view(ctx);
+    }
+    column![
+        mode_row(ctx, summary, ctx.pcb_panel.mode),
+        separator(ctx),
+        table::compact_nets(ctx, summary),
+    ]
+    .width(Length::Fill)
+    .boxed()
+}
+
+/// [`compact_view`] as a `kit::panel` body: the compact list is scrolled by
+/// the kit, the other modes keep their own scrolling.
+pub fn compact_body<'a>(ctx: &'a PanelContext) -> crate::kit::PanelBody<'a, PanelMsg> {
+    let compact = ctx.pcb_nets.is_some() && ctx.pcb_panel.mode == PcbPanelMode::Nets;
+    let content = compact_view(ctx);
+    if compact {
+        crate::kit::PanelBody::Scrolled {
+            content,
+            scroll_id: None,
+        }
+    } else {
+        crate::kit::PanelBody::Own(content)
+    }
 }
 
 /// Render the panel for the active PCB tab.

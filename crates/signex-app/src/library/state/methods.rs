@@ -834,7 +834,7 @@ pub struct OpenLibrary {
 /// editor tab opened from the same `.snxlib`. See [`OpenLibrary::display`].
 #[derive(Debug, Clone, Copy)]
 pub struct LibraryDisplaySettings {
-    /// Coordinate display unit (mm / mil / inch / um) shown in the
+    /// Coordinate display unit (mm / mil / inch) shown in the
     /// per-tab status footer.
     pub unit: Unit,
     /// Visible grid spacing in mm. Cycled through

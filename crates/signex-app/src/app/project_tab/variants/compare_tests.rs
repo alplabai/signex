@@ -247,7 +247,7 @@ fn the_built_top_bar_actions_send_their_messages() {
         .collect();
     assert_eq!(
         labels,
-        ["Settings...", "Compare variants...", "Open in BOM Studio"]
+        ["Settings…", "Compare variants…", "Open in BOM Studio"]
     );
     assert!(matches!(actions[0].1, VariantManagerMsg::SettingsOpened));
     assert!(matches!(actions[1].1, VariantManagerMsg::CompareOpened));

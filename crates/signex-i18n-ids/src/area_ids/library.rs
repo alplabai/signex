@@ -41,6 +41,7 @@ define_ids! {
     LIBRARY_DIGIKEY_CONNECTING = "library-digikey-connecting";
     LIBRARY_DIGIKEY_CONNECTED_AS = "library-digikey-connected-as";
     LIBRARY_DIGIKEY_NOT_CONNECTED = "library-digikey-not-connected";
+    LIBRARY_DIGIKEY_NOT_CONNECTED_TITLE = "library-digikey-not-connected-title";
     LIBRARY_DIGIKEY_HELP = "library-digikey-help";
     LIBRARY_DIGIKEY_DISCONNECT = "library-digikey-disconnect";
     LIBRARY_DIGIKEY_DISCONNECT_FAILED = "library-digikey-disconnect-failed";
@@ -333,6 +334,8 @@ define_ids! {
     LIBRARY_CHANGE_COMPONENT_COLUMN_AFTER = "library-change-component-column-after";
     LIBRARY_CHANGE_COMPONENT_COLUMN_KEEP = "library-change-component-column-keep";
     LIBRARY_CHANGE_COMPONENT_SAME = "library-change-component-same";
+    LIBRARY_CHANGE_COMPONENT_REPLACED = "library-change-component-replaced";
+    LIBRARY_CHANGE_COMPONENT_REPLACED_REASON = "library-change-component-replaced-reason";
     LIBRARY_CHANGE_COMPONENT_NOT_IN_PART = "library-change-component-not-in-part";
     LIBRARY_CHANGE_COMPONENT_USER = "library-change-component-user";
     LIBRARY_CHANGE_COMPONENT_VALUE = "library-change-component-value";
@@ -531,6 +534,7 @@ define_ids! {
     LIBRARY_IMPORT_DIALOG_SKIPPED_BANNER = "library-import-dialog-skipped-banner";
     LIBRARY_IMPORT_DIALOG_REPORT_MISSING = "library-import-dialog-report-missing";
     LIBRARY_IMPORT_DIALOG_NOTHING_WRITTEN = "library-import-dialog-nothing-written";
+    LIBRARY_IMPORT_DIALOG_BACK = "library-import-dialog-back";
     LIBRARY_IMPORT_DIALOG_IMPORT_PARTS = "library-import-dialog-import-parts";
     LIBRARY_IMPORT_DIALOG_PHASE_READ = "library-import-dialog-phase-read";
     LIBRARY_IMPORT_DIALOG_PHASE_CONVERT = "library-import-dialog-phase-convert";
@@ -606,7 +610,6 @@ define_ids! {
     LIBRARY_IMPORT_DIALOG_STDERR = "library-import-dialog-stderr";
     LIBRARY_IMPORT_DIALOG_PARTIAL = "library-import-dialog-partial";
     LIBRARY_IMPORT_DIALOG_UNREADABLE_HINT = "library-import-dialog-unreadable-hint";
-    LIBRARY_BROWSER_IMPORT = "library-browser-import";
     LIBRARY_MFR_LIFECYCLE_ACTIVE = "library-mfr-lifecycle-active";
     LIBRARY_MFR_LIFECYCLE_NRND = "library-mfr-lifecycle-nrnd";
     LIBRARY_MFR_LIFECYCLE_EOL = "library-mfr-lifecycle-eol";
@@ -660,6 +663,8 @@ define_ids! {
     LIBRARY_CHANGE_COMPONENT_PIN_NO_NET = "library-change-component-pin-no-net";
     LIBRARY_CHANGE_COMPONENT_PIN_UNNAMED_NET = "library-change-component-pin-unnamed-net";
     LIBRARY_CHANGE_COMPONENT_NET_DROPPED = "library-change-component-net-dropped";
+    LIBRARY_CHANGE_COMPONENT_NET_DROPPED_TIP = "library-change-component-net-dropped-tip";
+    LIBRARY_CHANGE_COMPONENT_NET_DROPPED_TIP_UNNAMED = "library-change-component-net-dropped-tip-unnamed";
     LIBRARY_CHANGE_COMPONENT_PIN_COUNTS = "library-change-component-pin-counts";
     LIBRARY_CHANGE_COMPONENT_PIN_RESET = "library-change-component-pin-reset";
     LIBRARY_CHANGE_COMPONENT_PIN_HELP = "library-change-component-pin-help";

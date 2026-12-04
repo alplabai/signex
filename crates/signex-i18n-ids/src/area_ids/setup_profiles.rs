@@ -22,6 +22,8 @@ define_ids! {
     SETUP_PCB_INTRO = "setup-pcb-intro";
     SETUP_PCB_INTRO_NO_SETUP = "setup-pcb-intro-no-setup";
     SETUP_SHEET_INTRO = "setup-sheet-intro";
+    SETUP_PCB_INTRO_QUESTION = "setup-pcb-intro-question";
+    SETUP_SHEET_INTRO_QUESTION = "setup-sheet-intro-question";
     SETUP_CREATE_PCB = "setup-create-pcb";
     SETUP_CREATE_SHEET = "setup-create-sheet";
     SETUP_PCB_PREVIEW_NOTE = "setup-pcb-preview-note";
@@ -51,6 +53,8 @@ define_ids! {
     SETUP_SUMMARY_BLOCK_NONE = "setup-summary-block-none";
     SETUP_SUMMARY_OTHER = "setup-summary-other";
     SETUP_SUMMARY_KEEP = "setup-summary-keep";
+    SETUP_CUSTOMIZE_SUMMARY = "setup-customize-summary";
+    SETUP_FIELD_VIA_PAIR = "setup-field-via-pair";
     // Project and sheet templates (mockup row 216).
     SETUP_START_FROM = "setup-start-from";
     SETUP_START_PROFILE = "setup-start-profile";
@@ -78,4 +82,17 @@ define_ids! {
     SETUP_TEMPLATE_NOTE_PROJECT = "setup-template-note-project";
     SETUP_TEMPLATE_NOTE_SHEET = "setup-template-note-sheet";
     SETUP_SHEET_TEMPLATE_TITLE = "setup-sheet-template-title";
+    SETUP_TEMPLATES_SEARCH = "setup-templates-search";
+    SETUP_TEMPLATE_PROJECT_FILES = "setup-template-project-files";
+    SETUP_TEMPLATE_SHEET_PARTS = "setup-template-sheet-parts";
+    SETUP_TEMPLATE_FROM_LIBRARY = "setup-template-from-library";
+    SETUP_TEMPLATE_PAPER = "setup-template-paper";
+    SETUP_TEMPLATE_DESIGNATORS_CONTINUE = "setup-template-designators-continue";
+    SETUP_TEMPLATE_SAVE_CURRENT = "setup-template-save-current";
+    SETUP_TEMPLATE_SAVED = "setup-template-saved";
+    SETUP_TEMPLATE_SAVE_FAILED = "setup-template-save-failed";
+    SETUP_CREATE_SHEET_FROM_TEMPLATE = "setup-create-sheet-from-template";
+    SETUP_TEMPLATE_SHEET_OPENED = "setup-template-sheet-opened";
+    SETUP_TEMPLATE_SHEET_TAKEN = "setup-template-sheet-taken";
+    SETUP_TEMPLATE_SHEET_FAILED = "setup-template-sheet-failed";
 }

@@ -348,6 +348,60 @@ the project). JSON shapes:
 while it is not open. None of the three is run from a key or a menu
 without its operands.
 
+## Confined file access
+
+A headless or agent run reads and writes notebook files only inside the
+project (#3080). A path check alone leaves a gap: a folder or file swapped
+for a link between the check and the open would redirect the open. So the
+decision is taken on what was opened (#3443,
+`document_ids/confined_fs/`):
+
+- The place is checked first: links followed, it must resolve inside the
+  project folder. The path check of #3080 still runs before it, so the
+  reasons it gives are unchanged.
+- The folder holding the file is then opened. On Linux and macOS the
+  opened folder is walked up through `..` handles until it meets the
+  project folder's device and inode (inside) or the top of the tree
+  (outside). On Windows the folder is held without delete sharing, so it
+  cannot be renamed or replaced while it is held, and the system's final
+  path of the opened handle must lie inside the project.
+- The file is opened through that folder: on Linux and macOS with
+  `openat(O_NOFOLLOW | O_NONBLOCK)`, on Windows with
+  `FILE_FLAG_OPEN_REPARSE_POINT` and a final-path check. A link at the
+  file's name is refused. On Windows only a name-surrogate reparse point
+  (a symbolic link, a junction) is a link: a cloud-file placeholder (a
+  OneDrive folder) or a deduplicated file is opened again normally, so
+  the system serves its bytes, and the final-path check of that handle
+  decides. The opened handle must be a regular file within the headless
+  size cap, and no more than the cap is read.
+- A write goes through a temporary file made in the opened folder,
+  checked the same way before anything is written to it, then renamed
+  over the name. A link, a folder or a read-only file at the name is
+  refused, and `New` refuses anything there.
+
+The notebook files, chapters and attachments, the board notes, the cell
+results cache, the generated report, Mark still valid, Attach and an
+agent's export go through it. So do the design's sheets that the
+annotations scan and the notebook's measurement inputs read from disk
+(`project_sheets::assemble_project_sheets_confined_from`).
+
+What it does not close:
+
+- A link that stays inside the project is still followed, because the
+  check resolves it first.
+- Folders a confined write makes are made by path before the folder is
+  opened. A folder swapped in there gets at most an empty folder made
+  outside, and no file is written into it.
+- The platforms are not equivalent. Windows holds the opened folder, so
+  it cannot be renamed while it is used. Linux and macOS do not: a folder
+  renamed out of the project after the walk up has passed is still used
+  by the `openat` or `renameat` that follows, so that window remains.
+- A hard link inside the project to a file outside is read like any
+  file; the agent journals refuse a file with more than one link, the
+  confined notebook access does not.
+- The fabrication outputs folder and the ERC, DRC, BOM and power-tree
+  sheet reads still check the path only.
+
 ## Not yet
 
 - Fold per section (#3213) has no key, no command and no Fold all /

@@ -10,7 +10,7 @@ use std::path::Path;
 
 use iced::Task;
 use serde_json::{Value, json};
-use signex_engine::pcb::route::RouteMode;
+use signex_engine::pcb::route::{LoopRemoval, RouteMode};
 use signex_i18n::{Translatable, ids};
 use signex_types::corner::{CornerMode, CornerRule};
 use signex_types::format::{mm_as_stored_nm, parse_pcb_layer, pcb_layer_token};
@@ -72,14 +72,16 @@ fn route(app: &mut Signex, args: &CommandArgs, tool: BoardPlaceTool) -> Ran {
         Ok(order) => order,
         Err(why) => return disabled(why),
     };
-    let made = match app.run_route_order(&path, &order) {
-        Ok(made) => made,
+    let (made, removed) = match app.run_route_order(&path, &order) {
+        Ok(landed) => landed,
         Err(why) => return disabled(why),
     };
     let Some(board) = app.document_state.pcb_board(&path) else {
         return refused("the board is not open");
     };
-    let answer = route_answer(board, &path, &order, &made);
+    let mut answer = route_answer(board, &path, &order, &made);
+    let removed: Vec<String> = removed.iter().map(|id| id.uuid().to_string()).collect();
+    answer["removed"] = json!(removed);
     (CommandOutcome::Answered(answer), Task::none())
 }
 
@@ -136,14 +138,17 @@ fn route_order(
         Some(names) => net_list(board, names).map_err(refuse)?,
         None => Vec::new(),
     };
+    // Left out, the tool's own default: a straight leg, then a 45° one
+    // (#3495), so a run from operands is the clicked run.
     let corner = (text(args, "corner").map(corner_rule))
         .transpose()
         .map_err(refuse)?
-        .unwrap_or_default();
+        .unwrap_or(CornerRule::BOARD_ROUTING_DEFAULT);
     let mode = (text(args, "mode").map(route_mode))
         .transpose()
         .map_err(refuse)?
         .unwrap_or_default();
+    let loops = loop_operands(args, tool).map_err(refuse)?;
     Ok(RouteOrder {
         tool,
         points,
@@ -153,8 +158,45 @@ fn route_order(
         nets,
         corner,
         mode,
+        loops,
         dry_run: flag(args, "dry_run"),
     })
+}
+
+/// The operands that name loop removal (#3498).
+const LOOP_OPERANDS: [&str; 3] = ["remove_loops", "loop_vias", "net_antennas"];
+
+/// What the order's own operands ask loop removal to do: each off unless
+/// given, never the person's switches (an agent or script passes them on
+/// each call). Track takes none of them: it never removes a loop.
+fn loop_operands(args: &CommandArgs, tool: BoardPlaceTool) -> Result<LoopRemoval, Translatable> {
+    let given = |name: &str| args.operand(name).is_some();
+    if tool == BoardPlaceTool::Track && LOOP_OPERANDS.iter().any(|name| given(name)) {
+        return Err(Translatable::new(ids::ROUTE_PAGE_LOOPS_TRACK));
+    }
+    let on = |name: &'static str| on_off(name, args.operand(name));
+    Ok(LoopRemoval {
+        remove: on("remove_loops")?,
+        with_vias: on("loop_vias")?,
+        net_antennas: on("net_antennas")?,
+    })
+}
+
+/// A switch operand's value: off when left out; `on` or `true`, `off` or
+/// `false` as text, or a value already typed as a flag (as `dry_run` is),
+/// so a typed `true` is never read as left out. Anything else is refused.
+fn on_off(operand: &'static str, value: Option<&OperandValue>) -> Result<bool, Translatable> {
+    let refused = || Translatable::new(ids::ROUTE_PAGE_LOOPS_ON_OFF).arg("operand", operand);
+    match value {
+        None => Ok(false),
+        Some(OperandValue::Bool(on)) => Ok(*on),
+        Some(OperandValue::Text(text)) => match text.trim() {
+            "on" | "true" => Ok(true),
+            "off" | "false" => Ok(false),
+            _ => Err(refused()),
+        },
+        Some(_) => Err(refused()),
+    }
 }
 
 /// The via the operands of `place_board_via` ask for on `board`.
@@ -370,3 +412,7 @@ fn route_answer(board: &PcbBoard, path: &Path, order: &RouteOrder, made: &RouteM
         })).collect::<Vec<_>>(),
     })
 }
+
+#[cfg(test)]
+#[path = "board_route_loop_operand_tests.rs"]
+mod loop_operand_tests;

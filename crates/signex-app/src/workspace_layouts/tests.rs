@@ -62,11 +62,12 @@ fn three() -> Layouts {
     layouts
 }
 
-/// #2751: every built-in opens its right dock at the 300 px default.
+/// #2751, #3473: every built-in opens its right dock at the default width
+/// (320 px since 2026-12-03).
 #[test]
 fn every_built_in_opens_the_right_dock_at_the_default_width() {
     for builtin in BuiltinLayout::ALL {
-        assert_eq!(shipped_dock(builtin).right.width, Some(300), "{builtin:?}");
+        assert_eq!(shipped_dock(builtin).right.width, Some(320), "{builtin:?}");
     }
 }
 

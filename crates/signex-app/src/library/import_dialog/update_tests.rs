@@ -15,6 +15,7 @@ use super::tests::{A, abs, converter, d, dialog, found, import, outcome, picked}
 use super::{FolderAfter, ImportDialogMsg, ImportDialogState, ImportEnd, Step, TargetCheck};
 use crate::app::Signex;
 use crate::library::messages::LibraryImportMsg;
+use crate::library::state::{LibraryDisplaySettings, OpenLibrary};
 use crate::library_import::run_state::{ImportFinished, ImportRun, MountTarget};
 use crate::library_import::{ImportError, ImportJobOutcome, RunFailure, RunMode};
 
@@ -218,11 +219,11 @@ fn a_failed_update_says_whether_the_library_was_put_back() {
     }
 }
 
-#[test]
-fn the_result_says_where_the_library_was_mounted_and_what_it_requires() {
+/// The app with an import into `output` running and its dialog waiting.
+fn importing_into(output: String) -> Signex {
     let (mut app, _boot) = Signex::new();
     app.library.import.running = Some(ImportRun {
-        output: out().into(),
+        output: output.clone().into(),
         mode: RunMode::Import,
         target: MountTarget::Global,
         cancel: Arc::new(AtomicBool::new(false)),
@@ -233,9 +234,71 @@ fn the_result_says_where_the_library_was_mounted_and_what_it_requires() {
     app.library.import_dialog = Some(Box::new(ImportDialogState {
         step: Step::Import,
         awaiting: Some(RunMode::Import),
-        location: out(),
+        location: output,
         ..ImportDialogState::new()
     }));
+    app
+}
+
+/// #3491: an imported library whose id another open library has is not
+/// added, and Messages says so after both long paths.
+#[test]
+fn a_library_id_clash_says_why_after_long_paths() {
+    let folder = crate::diagnostics::long_test_dir();
+    let mut app = importing_into(folder.join("Imported").to_string_lossy().into_owned());
+    let id = uuid::Uuid::from_u128(0x3491);
+    let other = folder.join("Open").join("Open.snxlib");
+    app.library.open_libraries.push(OpenLibrary {
+        root: other.clone(),
+        display_name: "Open".into(),
+        library_id: id,
+        tables: Default::default(),
+        cached_components: Vec::new(),
+        cached_symbols: Vec::new(),
+        cached_footprints: Vec::new(),
+        cached_sims: Vec::new(),
+        cached_classes: Vec::new(),
+        observed_stamp: None,
+        own_edit_stamp: None,
+        display: LibraryDisplaySettings::default(),
+        dangling: Default::default(),
+        pricing: Default::default(),
+        alternate_supply: Default::default(),
+        provenance: Default::default(),
+    });
+    let file = folder.join("Imported").join("Imported.snxlib");
+    let done = ImportJobOutcome {
+        run: outcome(),
+        library_file: Some(file.clone()),
+        commit: None,
+        local_commits: 0,
+        library_id: Some(id),
+        requires: Vec::new(),
+        staged: None,
+    };
+
+    drop(app.update(import(LibraryImportMsg::Finished(Box::new(
+        ImportFinished {
+            result: Ok(done),
+            target: MountTarget::Global,
+        },
+    )))));
+
+    let facts = dialog(&app).finished().and_then(|r| r.run.as_ref());
+    assert_eq!(facts.unwrap().mounted, Some(Mounted::Clash(other.clone())));
+    assert!(crate::diagnostics::said_whole(
+        &other,
+        "which is already open, so it was not added. Close the other library first."
+    ));
+    assert!(crate::diagnostics::said_whole(
+        &file,
+        "has the same library id as"
+    ));
+}
+
+#[test]
+fn the_result_says_where_the_library_was_mounted_and_what_it_requires() {
+    let mut app = importing_into(out());
     let required = uuid::Uuid::from_u128(7);
     let done = ImportJobOutcome {
         run: outcome(),

@@ -1,0 +1,5 @@
+// `config.hscale` widens every cycle.
+{signal: [
+  {name: "clk", wave: "p..."},
+  {name: "data", wave: "x3.x", data: "A"},
+], config: {hscale: 2}, head: {tick: 0}}

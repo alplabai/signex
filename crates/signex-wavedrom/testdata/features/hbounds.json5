@@ -1,0 +1,5 @@
+// `config.hbounds` shows only cycles 1 to 5; ticks count from the first.
+{signal: [
+  {name: "clk", wave: "p......."},
+  {name: "data", wave: "x3.4.5.x", data: "a b c"},
+], config: {hbounds: [1, 5]}, head: {tick: 0}}

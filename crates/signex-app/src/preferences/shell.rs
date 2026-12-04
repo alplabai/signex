@@ -12,7 +12,7 @@ use super::graphite_fields::{
 };
 use super::setting_row::{hairline, medium};
 use super::{PrefMsg, PrefNav, PrefsView, SP, TS, build_content, build_prefs_file_banner};
-use crate::app::view::dialogs::{PREFERENCES_HEADER_H, graphite_header};
+use crate::app::view::dialogs::{PREFERENCES_HEADER_H, graphite_header_closing};
 use crate::styles::{
     self, DialogButtonKind, PillTone, Radii, chrome_px, dialog_button, ti, tokens,
 };
@@ -38,37 +38,26 @@ pub(super) const GRAPHITE_DLG_H: f32 = 680.0;
 pub(super) fn graphite_dialog<'a>(v: PrefsView<'a>, with_header: bool) -> Element<'a, PrefMsg> {
     let t = v.panel_tokens;
     let mut items: Vec<Element<'a, PrefMsg>> = Vec::new();
-    if with_header {
-        let subtitle = t!(
-            v.i18n,
-            ids::PREFERENCES_SUBTITLE,
-            "group" => t!(v.i18n, group_messages(v.nav).0).into_string(),
-            "page" => page_name(v.i18n, v.nav, v.extensions).into_string()
-        )
-        .into_string();
-        items.push(graphite_header(
-            t!(v.i18n, ids::DIALOG_TITLE_PREFERENCES).into_string(),
-            Some(subtitle),
-            None,
-            PrefMsg::Close,
-            PREFERENCES_HEADER_H,
-            t,
-        ));
-    }
+    let subtitle = t!(
+        v.i18n,
+        ids::PREFERENCES_SUBTITLE,
+        "group" => t!(v.i18n, group_messages(v.nav).0).into_string(),
+        "page" => page_name(v.i18n, v.nav, v.extensions).into_string()
+    )
+    .into_string();
+    // The detached window's native bar closes it, so its header has no X.
+    items.push(graphite_header_closing(
+        t!(v.i18n, ids::DIALOG_TITLE_PREFERENCES).into_string(),
+        Some(subtitle),
+        None,
+        with_header.then_some(PrefMsg::Close),
+        PREFERENCES_HEADER_H,
+        t,
+    ));
     if let Some(banner) = build_prefs_file_banner(v.prefs_load_error, v.prefs_status, v.i18n, t) {
         items.push(banner);
     }
-    let divider = {
-        let line = tokens::resolve(t).line_soft;
-        container(Space::new())
-            .width(1)
-            .height(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(line)),
-                ..container::Style::default()
-            })
-            .boxed()
-    };
+    let divider = crate::kit::divider::vertical(t);
     items.push(
         row![graphite_nav(&v), divider, build_content(v)]
             .width(Length::Fill)

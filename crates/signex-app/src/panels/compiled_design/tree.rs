@@ -1,7 +1,7 @@
 //! The Sheets mode: the compiled hierarchy as a tree of rows with Parts and
 //! Nets columns, and the out-of-date banner above it.
 
-use iced::widget::{Column, Space, column, container, row, scrollable, svg};
+use iced::widget::{Column, Space, column, container, row, svg};
 use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
 use signex_i18n::{UserText, ids, t};
 use signex_widgets::command_press::CommandPress;
@@ -62,11 +62,7 @@ pub(super) fn view<'a>(
             }
         }
     }
-    scrollable(list)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .style(super::super::form_look::scrollbar_style)
-        .boxed()
+    crate::panels::panel_scrollable(list.boxed()).boxed()
 }
 
 /// The column heads of both modes.
@@ -139,17 +135,16 @@ fn sheet_row<'a>(
         label = label.push(not_fitted_tag(ctx, variant));
     }
     if let Some(caption) = &r.caption {
+        // Cut first and with an ellipsis ("top.snx…"), never mid-glyph.
         label = label.push(
-            container(
-                text(UserText::new(caption.as_str()))
-                    .size(TS.caption)
-                    .font(mono)
-                    .color(muted)
-                    .wrapping(iced::widget::text::Wrapping::None),
-            )
-            .width(Length::Fill)
-            .clip(true)
-            .boxed(),
+            text(UserText::new(caption.as_str()))
+                .size(TS.caption)
+                .font(mono)
+                .color(muted)
+                .wrapping(iced::widget::text::Wrapping::None)
+                .ellipsis(iced::widget::text::Ellipsis::End)
+                .width(Length::Fill)
+                .boxed(),
         );
     }
 

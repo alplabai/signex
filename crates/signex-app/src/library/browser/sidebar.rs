@@ -2,7 +2,7 @@
 //! group (see `tree.rs`) over the TABLES group, whose header carries the add-table
 //! action as a small ghost button. One row per table with its row count,
 //! the active one in the neutral selection, and the inline rename / delete
-//! / add-table forms.
+//! / add-table forms. Rename and Remove are in the row's right-click menu.
 
 use super::look;
 use super::*;
@@ -31,28 +31,27 @@ pub(super) fn view_sidebar<'a>(
         view_table_list(library_path, lib, browser, tokens, i18n, read_only),
     ]
     .spacing(SP.s)
-    .padding([SP.s, SP.xs])
+    .padding(iced::Padding {
+        top: SP.s,
+        bottom: SP.s,
+        ..iced::Padding::ZERO
+    })
     .width(Length::Fill);
     let panel = crate::styles::ti(tokens.panel_bg);
     let line = theme_ext::border_color(tokens);
-    container(
-        scrollable(body)
-            .direction(crate::styles::thin_vertical())
-            .style(crate::styles::scrollbar_style(tokens))
-            .height(Length::Fill),
-    )
-    .width(Length::Fixed(SIDEBAR_W))
-    .height(Length::Fill)
-    .style(move |_: &Theme| iced::widget::container::Style {
-        background: Some(iced::Background::Color(panel)),
-        border: Border {
-            color: line,
-            right: iced::border::Side::default().width(1.0),
-            ..Border::default()
-        },
-        ..iced::widget::container::Style::default()
-    })
-    .boxed()
+    container(crate::kit::pane_scroll(tokens, body.boxed()))
+        .width(Length::Fixed(SIDEBAR_W))
+        .height(Length::Fill)
+        .style(move |_: &Theme| iced::widget::container::Style {
+            background: Some(iced::Background::Color(panel)),
+            border: Border {
+                color: line,
+                right: iced::border::Side::default().width(1.0),
+                ..Border::default()
+            },
+            ..iced::widget::container::Style::default()
+        })
+        .boxed()
 }
 
 /// The message the TABLES header's add button sends; `None` on a
@@ -304,57 +303,72 @@ fn view_table_list<'a>(
                 }
             });
 
-        // ✎ rename and × delete are siblings of the select button so click
-        // routing stays unambiguous (nested buttons confuse hit testing).
-        // The adapter refuses a non-empty delete; the error shows above.
-        let danger = theme_ext::error_color(tokens);
-        let delete_btn = button(text(raw("×")).size(BROWSER_TEXT_SIZE + 1.0).color(muted))
-            .padding([3.0, SP.s])
-            .on_press_maybe((!read_only).then(|| LibraryMessage::BrowserDeleteTable {
-                library_path: lib_pb.clone(),
-                table: (*name).clone(),
-            }))
-            .style(move |_: &Theme, status: iced::widget::button::Status| {
-                let hot = matches!(
-                    status,
-                    iced::widget::button::Status::Hovered | iced::widget::button::Status::Pressed
-                );
-                iced::widget::button::Style {
-                    background: None,
-                    text_color: if hot { danger } else { muted },
-                    border: Border::default(),
-                    ..iced::widget::button::Style::default()
-                }
-            });
-        let rename_btn = button(text(raw("\u{270E}")).size(BROWSER_TEXT_SIZE).color(muted))
-            .padding([3.0, SP.xs])
-            .on_press_maybe(
-                (!read_only).then(|| LibraryMessage::BrowserBeginRenameTable {
-                    library_path: lib_pb.clone(),
-                    table: (*name).clone(),
-                }),
-            )
-            .style(move |_: &Theme, status: iced::widget::button::Status| {
-                let hot = matches!(
-                    status,
-                    iced::widget::button::Status::Hovered | iced::widget::button::Status::Pressed
-                );
-                iced::widget::button::Style {
-                    background: None,
-                    text_color: if hot { wash_ink } else { muted },
-                    border: Border::default(),
-                    ..iced::widget::button::Style::default()
-                }
-            });
-
-        col = col.push(
-            row![row_btn, rename_btn, delete_btn]
-                .align_y(iced::Alignment::Center)
-                .width(Length::Fill)
-                .boxed(),
-        );
+        // Rename and Remove live in the row's right-click menu. The adapter
+        // refuses a non-empty remove; the error shows above the list.
+        let menu = LibraryMessage::BrowserTableMenuToggled {
+            library_path: lib_pb.clone(),
+            table: (*name).clone(),
+        };
+        col = col.push(mouse_area(row_btn).on_right_press(menu).boxed());
+        if browser.table_menu.as_deref() == Some(name.as_str()) {
+            col = col.push(table_menu(&lib_pb, name, tokens, i18n, read_only));
+        }
     }
     col.boxed()
+}
+
+/// The messages a table row's menu items send, Rename then Remove; `None`
+/// on a read-only library.
+pub(super) fn table_menu_messages(
+    library_path: &std::path::Path,
+    table: &str,
+    read_only: bool,
+) -> (Option<LibraryMessage>, Option<LibraryMessage>) {
+    let rename = LibraryMessage::BrowserBeginRenameTable {
+        library_path: library_path.to_path_buf(),
+        table: table.to_owned(),
+    };
+    let remove = LibraryMessage::BrowserDeleteTable {
+        library_path: library_path.to_path_buf(),
+        table: table.to_owned(),
+    };
+    (!read_only).then_some((rename, remove)).unzip()
+}
+
+/// A table row's right-click menu: Rename, Remove.
+fn table_menu<'a>(
+    library_path: &std::path::Path,
+    table: &str,
+    tokens: &ThemeTokens,
+    i18n: &I18n,
+    read_only: bool,
+) -> Element<'a, LibraryMessage> {
+    use iced::widget::button::{Status, Style};
+    let ink = theme_ext::text_primary(tokens);
+    let off = theme_ext::text_secondary(tokens);
+    let hover = look::row_hover_fill(tokens);
+    let (rename, remove) = table_menu_messages(library_path, table, read_only);
+    let item = |label: signex_i18n::Localized, on_press: Option<LibraryMessage>| {
+        let colour = if on_press.is_some() { ink } else { off };
+        button(text(label).size(TS.body))
+            .padding([SP.xs, SP.m])
+            .width(Length::Fill)
+            .on_press_maybe(on_press)
+            .style(move |_: &Theme, status: Status| Style {
+                background: matches!(status, Status::Hovered | Status::Pressed)
+                    .then_some(iced::Background::Color(hover)),
+                text_color: colour,
+                ..Style::default()
+            })
+    };
+    container(column![
+        item(t!(i18n, ids::LIBRARY_BROWSER_TABLE_MENU_RENAME), rename),
+        item(t!(i18n, ids::LIBRARY_BROWSER_TABLE_MENU_REMOVE), remove),
+    ])
+    .padding(SP.xs)
+    .width(Length::Fill)
+    .style(crate::styles::context_menu(tokens))
+    .boxed()
 }
 
 /// The inline rename form of the table being renamed.

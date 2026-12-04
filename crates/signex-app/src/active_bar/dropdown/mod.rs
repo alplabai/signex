@@ -16,8 +16,8 @@ use super::{ActiveBarAction, ActiveBarMenu, ActiveBarMsg, action_enabled};
 use super::{CustomFilterPreset, SelectionFilter};
 pub use custom::SchematicFilterState;
 pub(crate) use custom::{
-    FilterChip, FilterMenu, editing_line, filter_menu_entry, preset_chips, preset_editing_line,
-    preset_label,
+    FilterChip, FilterMenu, editing_line, filter_menu_entry, net_color_rgb, preset_chips,
+    preset_editing_line, preset_label,
 };
 use custom::{filter_entry, net_color_entries};
 #[cfg(test)]
@@ -76,6 +76,17 @@ struct MenuState<'s> {
     tid: ThemeId,
     sel: bool,
     nc: bool,
+}
+
+/// The placement command a profile binds for an action whose own command id
+/// carries no key: the Wire and Bus rows run `place_wire` / `place_bus`.
+/// Kept above `dd_item`: the label-scan test reads the source after each row call.
+fn bound_alias(action: &ActiveBarAction) -> Option<&'static str> {
+    match action {
+        ActiveBarAction::DrawWire => Some("place_wire"),
+        ActiveBarAction::DrawBus => Some("place_bus"),
+        _ => None,
+    }
 }
 
 /// One icon + label dropdown row. Disabled rows drop their `on_press`

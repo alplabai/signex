@@ -19,6 +19,7 @@ impl Signex {
             union_popover_open: self.ui_state.unions.popover.is_some(),
             smart_paste_open: self.ui_state.smart_paste.is_some(),
             variant_part_edit_open: self.ui_state.variant_part_edit.is_some(),
+            installed_font_picker_open: self.document_view.installed_font_picker.is_some(),
             // Painted over its own sheet only (`rich_note_editor_overlay`).
             rich_note_editor_open: (self.ui_state.rich_notes.editor.as_ref())
                 .is_some_and(|editor| editor.sheet == self.document_state.active_path),
@@ -111,6 +112,8 @@ impl Signex {
                     .symbol_editor
                     .as_ref()
                     .is_some_and(|ctx| ctx.delete_warning.is_some()),
+            // The same read `tab_view` paints the confirm from.
+            length_group_delete_confirm_open: self.length_group_delete_confirm_shown(),
             recovery_kind: self
                 .library
                 .recovery
@@ -204,6 +207,26 @@ impl Signex {
             // Painted only while its window shows a project's sheet or board.
             variant_popover_open: self.variant_popover_shown(),
             title_bar_popover: self.extensions.open_title_bar_dismissal(),
+            kit_modals: self.kit_modal_keys(),
         }
+    }
+
+    /// The keys of every open modal built on `kit::modal`, the frontmost
+    /// last. A migrated modal appends the keys of its own spec here
+    /// (`ModalSpec::keys`) while it is open, so the Esc ladder and the Enter
+    /// claim read the same spec the modal is drawn from. Built on the kit
+    /// so far: Create Rooms from Sheets, Create Sheet, Close Project and the
+    /// Exit confirm (the Exit confirm is last, so it is the frontmost when
+    /// several are open).
+    pub(crate) fn kit_modal_keys(&self) -> Vec<crate::kit::modal::ModalKeys<crate::app::Message>> {
+        [
+            self.create_rooms_keys(),
+            self.create_child_sheet_keys(),
+            self.project_close_confirm_keys(),
+            self.app_quit_confirm_keys(),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
     }
 }

@@ -1,0 +1,2 @@
+// `z`: high impedance, entered from each other level.
+{signal: [{name: "z", wave: "0z.1z.xz.=z.", data: ["d"]}]}

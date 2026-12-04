@@ -353,9 +353,8 @@ impl<'a> canvas::Program<LibraryMessage> for FootprintCanvas<'a> {
             cstate.pan_by(iced::Vector::new(dx, dy));
             self.cache.clear();
         }
-        let replayed = link.replayed(event, cursor);
-        let event = replayed.as_ref().unwrap_or(event);
-        link.observe_event(event, cursor, bounds);
+        let (taken, cursor) = link.intake(event, cursor, bounds);
+        let event = &*taken;
         link.set_dragging(cstate.drag.is_some_and(|drag| drag.moved));
         if let Some(action) = self.end_middle_zoom_on(cstate, event) {
             return Some(action);
@@ -431,6 +430,9 @@ impl<'a> canvas::Program<LibraryMessage> for FootprintCanvas<'a> {
         bounds: Rectangle,
         cursor: mouse::Cursor,
     ) -> Vec<canvas::Geometry> {
+        // A tool follows a pointer past the edge at the edge (#3496).
+        let armed = self.state.edge_pan_armed();
+        let cursor = self.state.edge_pan.drawn_cursor(cursor, bounds, armed);
         let cursor_screen = cursor.position_in(bounds);
         let geom = self.cache.draw(renderer, bounds.size(), |frame| {
             // Layers are painted bottom-to-top; this z-order is

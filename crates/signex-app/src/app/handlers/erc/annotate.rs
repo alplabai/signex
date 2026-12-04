@@ -242,7 +242,7 @@ impl Signex {
         let detail = signex_i18n::Translatable::new(signex_i18n::ids::NOTICE_RUN_PROJECT_MOVING)
             .arg("label", what)
             .arg("path", path.display().to_string());
-        crate::diagnostics::log_warning(detail.render_en_us());
+        crate::diagnostics::log_worded_warning(detail.render_en_us());
         self.document_view.error_notice = Some(crate::app::state::ErrorNotice::annotate(detail));
         true
     }

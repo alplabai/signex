@@ -1,23 +1,21 @@
-//! Mockup row 80: Apply is drawn on the primary fill (the dark ink in the
-//! light theme, not the accent), and "Footprint preview" heads its column
-//! as an uppercase section label.
+//! Mockup row 80: the footer is the kit's (the count pill at the left, then
+//! Cancel and Apply, the primary last; the primary fill itself is the kit's
+//! own test), and "Footprint preview" heads its column as an uppercase
+//! section label.
 
 use std::path::PathBuf;
 
-use iced::{Color, Size};
+use iced::Size;
 use signex_i18n::I18n;
 use signex_types::theme::{ThemeId, theme_tokens};
 use uuid::Uuid;
 
-use super::{apply_button, preview};
+use super::{footer, preview};
 use crate::app::Message;
 use crate::app::assign_footprints::{
     AssignFootprintsMsg, AssignFootprintsState, FootprintOffer, FootprintPart, PartAccess,
 };
-use crate::layout_probe::{draw_pixels, lay_out_texts, root_size};
-use crate::styles::tokens;
-
-const WINDOW: Size = Size::new(200.0, 60.0);
+use crate::layout_probe::lay_out_texts;
 
 fn state() -> AssignFootprintsState {
     let offer = |binding: &str| FootprintOffer {
@@ -42,36 +40,70 @@ fn state() -> AssignFootprintsState {
     state
 }
 
-fn rgb8(c: Color) -> [u8; 3] {
-    let [r, g, b, _] = c.into_rgba8();
-    [r, g, b]
-}
-
-fn near(got: [u8; 3], want: [u8; 3]) -> bool {
-    got.iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 2)
-}
-
 #[test]
-fn apply_is_drawn_on_the_primary_fill_in_both_themes() {
+fn the_footer_reads_count_then_cancel_then_apply_in_both_themes() {
     let i18n = I18n::en_us();
     for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
         let theme = theme_tokens(id);
-        let r = tokens::resolve(&theme);
-        let apply = || {
-            apply_button(
+        let texts = lay_out_texts(
+            footer(
                 &i18n,
-                Some(Message::from(AssignFootprintsMsg::ApplyRequested)),
                 &theme,
+                3,
+                Some(Message::from(AssignFootprintsMsg::CancelRequested)),
+                Some(Message::from(AssignFootprintsMsg::ApplyRequested)),
+            ),
+            Size::new(700.0, 100.0),
+        );
+        let x = |label: &str| {
+            texts
+                .iter()
+                .find(|t| t.text.replace(['\u{2068}', '\u{2069}'], "") == label)
+                .unwrap_or_else(|| panic!("no {label:?}: {texts:#?}"))
+                .bounds
+                .x
+        };
+        assert!(x("3 parts change") < x("Cancel"), "{id:?}");
+        assert!(x("Cancel") < x("Apply"), "{id:?}");
+    }
+}
+
+/// Apply is drawn on the kit's primary fill (the ink, not the accent) inside
+/// the footer: the pixel left of its label, within the button's side padding.
+#[test]
+fn apply_is_drawn_on_the_kit_primary_fill_in_both_themes() {
+    use crate::layout_probe::draw_pixels;
+    use crate::styles::tokens;
+    let i18n = I18n::en_us();
+    let window = Size::new(700.0, 100.0);
+    let rgb8 = |c: iced::Color| {
+        let [r, g, b, _] = c.into_rgba8();
+        [r, g, b]
+    };
+    let near = |got: [u8; 3], want: [u8; 3]| got.iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 2);
+    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let theme = theme_tokens(id);
+        let r = tokens::resolve(&theme);
+        let build = || {
+            footer(
+                &i18n,
+                &theme,
+                3,
+                Some(Message::from(AssignFootprintsMsg::CancelRequested)),
+                Some(Message::from(AssignFootprintsMsg::ApplyRequested)),
             )
         };
-        let size = root_size(apply(), WINDOW);
-        let pixels = draw_pixels(apply(), WINDOW);
-        // Inside the button's side padding, clear of its label and corners.
+        let apply = lay_out_texts(build(), window)
+            .into_iter()
+            .find(|t| t.text == "Apply")
+            .expect("an Apply label")
+            .bounds;
+        let pixels = draw_pixels(build(), window);
         let (x, y) = (
-            (crate::styles::Spacing::DEFAULT.l / 2.0) as usize,
-            (size.height / 2.0) as usize,
+            (apply.x - crate::kit::metrics::BUTTON_PAD_X / 2.0) as usize,
+            apply.center_y() as usize,
         );
-        let i = (y * WINDOW.width as usize + x) * 4;
+        let i = (y * window.width as usize + x) * 4;
         let got = [pixels[i], pixels[i + 1], pixels[i + 2]];
         assert!(
             near(got, rgb8(r.primary)),
@@ -80,7 +112,7 @@ fn apply_is_drawn_on_the_primary_fill_in_both_themes() {
         );
         assert!(
             !near(got, rgb8(tokens::accent_fill(&theme))),
-            "{id:?}: Apply is still on the accent fill"
+            "{id:?}: Apply is on the accent fill"
         );
     }
 }

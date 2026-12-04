@@ -2,16 +2,16 @@
 //! the rules come from, the scope note (and the machine-rules notice), and
 //! the severity count chips.
 
-use iced::widget::{Column, Row, Space, column, container};
-use iced::{Alignment, Background, Element, Length, Theme, Widget};
+use iced::widget::{Column, Row, column, container};
+use iced::{Alignment, Element, Length, Widget};
 use signex_erc::Severity;
 use signex_i18n::{I18n, MessageId, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
-use signex_widgets::chips::{ChipMetrics, ChipStyle, ChipTone, tag_count};
-use signex_widgets::{Label, text, theme_ext};
+use signex_widgets::chips::{ChipMetrics, ChipTone, tag_count};
+use signex_widgets::{Label, text};
 
 use crate::app::{Message, Signex};
-use crate::styles::{HAIRLINE, PillTone, pill, pill_colors, tokens};
+use crate::styles::{PillTone, chip_style, pill, pill_colors, tokens};
 
 const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
 const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
@@ -68,15 +68,7 @@ pub(super) fn severity_chips<'a>(
     tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, Message> {
-    let r = tokens::resolve(tokens);
-    let style = ChipStyle {
-        fill: r.field,
-        edge: theme_ext::border_color(tokens),
-        hover: r.field,
-        ink: r.ink3,
-        on_fill: r.selected,
-        on_ink: r.selected_ink,
-    };
+    let style = chip_style(tokens);
     let metrics = ChipMetrics::from_text_size(TS.body);
     let mut chips: Row<Element<'a, Message>> = Row::new()
         .spacing(metrics.row_gap)
@@ -152,17 +144,9 @@ impl Signex {
             .push(chips)
             .spacing(SP.m)
             .align_y(Alignment::Center);
-        let rule_color = tokens::resolve(theme_tokens).line_soft;
-        let rule =
-            container(Space::new().width(Length::Fill).height(HAIRLINE)).style(move |_: &Theme| {
-                container::Style {
-                    background: Some(Background::Color(rule_color)),
-                    ..container::Style::default()
-                }
-            });
         column![
             container(line).padding([SP.m, SP.xl]).width(Length::Fill),
-            rule
+            crate::kit::divider::horizontal(theme_tokens)
         ]
         .width(Length::Fill)
         .boxed()

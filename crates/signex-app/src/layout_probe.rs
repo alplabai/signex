@@ -515,6 +515,12 @@ impl<'a, M> Capture<'a, M> {
         self.deliver(&[moved])
     }
 
+    /// `events` delivered with the cursor where [`Self::move_to`] left it,
+    /// and what they publish.
+    pub(crate) fn send(&mut self, events: &[iced::Event]) -> Vec<M> {
+        self.deliver(events)
+    }
+
     fn deliver(&mut self, events: &[iced::Event]) -> Vec<M> {
         deliver_with(
             &mut self.element,
@@ -613,6 +619,56 @@ impl<T> Operation<T> for CollectTexts {
         self.0.push(LaidOutText {
             text: text.text().into_owned(),
             bounds,
+        });
+    }
+}
+
+/// One scrollable as laid out: its id, its viewport bounds and the size of
+/// its content.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct LaidOutScroll {
+    pub id: Option<Id>,
+    pub bounds: Rectangle,
+    pub content: Size,
+}
+
+impl LaidOutScroll {
+    /// How far it scrolls sideways at most: content width over viewport width.
+    pub fn max_x(&self) -> f32 {
+        (self.content.width - self.bounds.width).max(0.0)
+    }
+}
+
+/// Every scrollable of `element` laid out in a window of `window`, in tree
+/// order.
+pub(crate) fn lay_out_scrollables<M>(
+    element: Element<'_, M, Theme, iced::Renderer>,
+    window: Size,
+) -> Vec<LaidOutScroll> {
+    let mut collect = CollectScrollables(Vec::new());
+    operate_laid_out(element, window, &mut collect);
+    collect.0
+}
+
+struct CollectScrollables(Vec<LaidOutScroll>);
+
+impl<T> Operation<T> for CollectScrollables {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<T>)) {
+        operate(self);
+    }
+
+    fn scrollable(
+        &mut self,
+        id: Option<&Id>,
+        bounds: Rectangle,
+        content: Size,
+        _translation: iced::Vector,
+        _state: &mut dyn iced::advanced::widget::operation::Scrollable,
+    ) {
+        self.0.push(LaidOutScroll {
+            id: id.cloned(),
+            bounds,
+            content,
         });
     }
 }

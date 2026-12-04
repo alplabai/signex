@@ -16,6 +16,10 @@ const SP: Spacing = Spacing::DEFAULT;
 
 /// Alpha of a banner's edge, drawn in its tone's ink.
 const BANNER_EDGE_ALPHA: f32 = 0.35;
+/// Side inset of a finding row (mockup `.vrow` margin, 0 4.4 px).
+const ROW_INSET: f32 = 4.4;
+/// Id of the container holding a finding row's face, for layout probes.
+const ROW_FACE_ID: &str = "validation.finding_row.face";
 /// Alpha of a key cap shown on a primary button, in the button's ink.
 const KEY_CAP_ALPHA: f32 = 0.7;
 
@@ -192,24 +196,40 @@ pub(super) fn link_ink(tokens: &ThemeTokens) -> Color {
     resolve(tokens).accent_text
 }
 
-/// A hint card for an idle line: sunken fill, strong hairline.
+/// The dashed edge of a hint card: 1 px `line-strong`, button corners.
+pub(super) fn hint_outline(tokens: &ThemeTokens) -> crate::styles::DashedOutline {
+    crate::styles::later_fold_outline(tokens)
+}
+
+/// The corner of a finding row's fill: the small radius, whatever the
+/// menu style gave the border.
+pub(super) fn row_border(base: Border) -> Border {
+    Border {
+        radius: Radii::GRAPHITE.small.into(),
+        ..base
+    }
+}
+
+/// A hint card for an idle line: sunken fill inside a dashed `line-strong`
+/// edge (mockup `.hint`).
 pub(super) fn hint_card<'a>(words: Localized, tokens: &ThemeTokens) -> Element<'a, PanelMsg> {
     let r = resolve(tokens);
-    let (fill, edge, ink) = (r.sunken, r.line_strong, r.ink3);
-    container(text(words).size(TS.caption).color(ink))
+    let (fill, ink) = (r.sunken, r.ink3);
+    let outline = hint_outline(tokens);
+    let radius = outline.radius;
+    let card = container(text(words).size(TS.caption).color(ink))
         .padding(SP.m)
         .width(Length::Fill)
         .style(move |_: &Theme| container::Style {
             background: Some(Background::Color(fill)),
             border: Border {
-                color: edge,
-                width: crate::styles::HAIRLINE,
-                radius: Radii::GRAPHITE.control.into(),
+                radius: radius.into(),
                 ..Border::default()
             },
             ..container::Style::default()
         })
-        .boxed()
+        .boxed();
+    crate::styles::dashed_frame(card, outline)
 }
 
 /// A small status pill ("waived", "default", "always").
@@ -352,9 +372,13 @@ pub(super) fn finding_row<'a>(item: FindingRow<'a>, tokens: &ThemeTokens) -> Ele
     let fill = item.selected.then(|| theme_ext::selected(tokens));
     let menu = crate::styles::menu_item(tokens);
     let body = button(
-        row![item.badge, lines]
-            .spacing(SP.s)
-            .align_y(iced::Alignment::Start),
+        container(
+            row![item.badge, lines]
+                .spacing(SP.s)
+                .align_y(iced::Alignment::Start),
+        )
+        .id(iced::advanced::widget::Id::new(ROW_FACE_ID))
+        .width(Length::Fill),
     )
     .width(Length::Fill)
     .padding([SP.xs, SP.m])
@@ -363,10 +387,18 @@ pub(super) fn finding_row<'a>(item: FindingRow<'a>, tokens: &ThemeTokens) -> Ele
         let base = menu(theme, status);
         button::Style {
             background: fill.map(Background::Color).or(base.background),
+            border: row_border(base.border),
             ..base
         }
     });
-    let mut area = mouse_area(body);
+    // Inset from the dock edges so the selection fill is a rounded card
+    // (mockup `.vrow`: margin 0 4.4px, radius 6).
+    let inset = container(body).width(Length::Fill).padding(iced::Padding {
+        left: ROW_INSET,
+        right: ROW_INSET,
+        ..iced::Padding::ZERO
+    });
+    let mut area = mouse_area(inset);
     if let Some(enter) = item.on_enter {
         area = area.on_enter(enter);
     }
@@ -392,6 +424,28 @@ pub(super) fn show_action<'a>(
     )
 }
 
+/// A `.btn.sm`: 22 px tall, as wide as its label, caption text. Bordered,
+/// or ghost (no edge at rest) when `is_ghost`.
+pub(super) fn small_action<'a>(
+    label: impl Into<Label<'a>>,
+    on_press: PanelMsg,
+    is_ghost: bool,
+    tokens: &ThemeTokens,
+) -> Element<'a, PanelMsg> {
+    let size = crate::kit::button::size(true);
+    let face =
+        container(text(label).size(TS.caption).wrapping(Wrapping::None)).center_y(Length::Fill);
+    let small = button(face)
+        .height(size.height)
+        .padding(size.padding)
+        .on_press(on_press);
+    if is_ghost {
+        small.style(crate::kit::ghost(tokens)).boxed()
+    } else {
+        small.style(crate::kit::small(tokens)).boxed()
+    }
+}
+
 /// A small secondary row action ("Show", "Waive net").
 pub(super) fn row_action<'a>(
     label: impl Into<Label<'a>>,
@@ -405,3 +459,7 @@ pub(super) fn row_action<'a>(
         tokens,
     )
 }
+
+#[cfg(test)]
+#[path = "validation_kit_tests.rs"]
+mod tests;

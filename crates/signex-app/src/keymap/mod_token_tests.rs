@@ -261,8 +261,8 @@ fn macos_flags_the_chords_the_system_owns() {
             "\u{2318}Q",
             "\u{2318}H",
             "\u{2318}M",
-            "\u{2318}SPACE",
-            "\u{2318}TAB",
+            "\u{2318}Space",
+            "\u{2318}Tab",
             "\u{2318}`",
             "\u{2318},"
         ]

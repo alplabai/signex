@@ -409,9 +409,9 @@ fn bound_row_ids(
     count: usize,
 ) -> HashMap<usize, Uuid> {
     let range = visible_rows(scroll, count);
-    // The grid column sits four levels under the container (key, sensor,
-    // scrollable, column).
-    let grid = &tree.children[0].children[0].children[0].children[0];
+    // The grid column sits six levels under the container (key, sensor,
+    // scrollable, the bar-clearance padding, the rows block, column).
+    let grid = &tree.children[0].children[0].children[0].children[0].children[0].children[0];
     let lead = 1 + usize::from(range.start > 0);
     range
         .clone()

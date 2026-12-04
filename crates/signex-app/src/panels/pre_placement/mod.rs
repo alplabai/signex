@@ -15,7 +15,7 @@ pub use position::{
     CoordinateReader, PlacementPosition, PositionField, PrePlacementPositionMsg, wire_length,
 };
 
-use iced::widget::{Column, container, row, scrollable};
+use iced::widget::{Column, container};
 use iced::{Element, Length, Widget};
 use signex_i18n::{I18n, ids, t};
 use signex_types::schematic::Point;
@@ -24,17 +24,12 @@ use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::property_illustration::{IllustrationHover, property_illustration};
 use signex_widgets::text;
 
-use super::{
-    PanelContext, PanelMsg, PanelPalette, font_style_row, form_look, shape_fill_row, wire_color_row,
-};
+use super::{PanelContext, PanelMsg, PanelPalette, form_look, shape_fill_row, wire_color_row};
 use crate::styles::{Spacing, TypeScale};
 use rows::Look;
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
-
-/// The font sizes the Font Size list offers, in points.
-const FONT_SIZES_PT: [u32; 13] = [6, 8, 10, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72];
 
 /// The text field a kind names, if it places text.
 fn text_label(kind: PrePlacementKind) -> Option<signex_i18n::MessageId> {
@@ -115,14 +110,8 @@ pub(super) fn view<'a>(pp: &PrePlacementData, ctx: &'a PanelContext) -> Element<
     }
     col = col.push(location(pp, ctx, look).boxed());
     col = col.push(properties(pp, ctx, look));
-    container(
-        scrollable(col)
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .style(form_look::scrollbar_style),
-    )
-    .width(Length::Fill)
-    .boxed()
+    // The pane scroller wraps this (`panel_body`).
+    container(col).width(Length::Fill).boxed()
 }
 
 /// The cursor, the point untyped coordinates follow.
@@ -311,7 +300,11 @@ fn properties<'a>(
                     .push(rows::field(
                         look,
                         t!(i18n, ids::PROPERTIES_FONT_SIZE),
-                        font_size_row(i18n, size_pt, palette),
+                        super::element_properties::font_row::font_size_controls(
+                            i18n,
+                            size_pt,
+                            PanelMsg::SetPrePlacementFontSize,
+                        ),
                     ))
                     .push(rows::field(
                         look,
@@ -396,26 +389,4 @@ fn text_entry<'a>(value: String, on_input: fn(String) -> PanelMsg) -> Element<'a
         .style(form_look::text_input_style)
         .width(Length::Fill)
         .boxed()
-}
-
-/// Font Size and the B / I / U / T buttons on one row.
-fn font_size_row<'a>(i18n: &I18n, size_pt: u32, palette: PanelPalette) -> Element<'a, PanelMsg> {
-    let sizes: Vec<String> = FONT_SIZES_PT.iter().map(u32::to_string).collect();
-    row![
-        iced::widget::pick_list(Some(size_pt.to_string()), sizes, |s: &String| s.clone())
-            .graphite()
-            .on_select(|s: String| PanelMsg::SetPrePlacementFontSize(s.parse().unwrap_or(10)))
-            .padding([SP.xs, SP.s])
-            .width(Length::FillPortion(2)),
-        container(font_style_row(
-            i18n,
-            palette.muted,
-            palette.input_bg,
-            palette.input_bdr,
-        ))
-        .width(Length::FillPortion(3)),
-    ]
-    .spacing(SP.xs)
-    .align_y(iced::Alignment::Center)
-    .boxed()
 }

@@ -130,6 +130,24 @@ fn a_file_that_does_not_read_or_lies_outside_every_project_is_refused() {
     assert!(app.document_state.block_diagrams.editors.is_empty());
 }
 
+/// #3491: a command's answer for a diagram that did not read carries the
+/// catalog's reason. Said through the answer's builder: a read fails only in
+/// the file system's or the format's words (the test above), so the catalog
+/// reasons reach this path only that way.
+#[test]
+fn a_command_on_a_diagram_that_did_not_read_says_the_catalog_reason() {
+    let path = crate::diagnostics::long_test_dir().join("Superseded.snxblk");
+    let i18n = signex_i18n::I18n::en_us();
+
+    let reason = super::on_demand::unread(&path, &super::FileFailure::Superseded, &i18n);
+
+    assert_eq!(
+        reason.render_en_us().replace(['\u{2068}', '\u{2069}'], ""),
+        "Superseded.snxblk could not be read as a block diagram: \
+         a newer save of the file was written"
+    );
+}
+
 #[test]
 fn export_names_a_diagram_that_is_not_open() {
     let dir = tempfile::tempdir().unwrap();

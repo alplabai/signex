@@ -175,11 +175,8 @@ pub(in crate::panels) fn view_dimension_tool_properties<'a>(
     ctx: &'a PanelContext,
     form: &DimensionToolForm,
 ) -> Element<'a, PanelMsg> {
-    iced::widget::scrollable(super::dimension::view_dimension_tool(ctx, form))
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .style(form_look::scrollbar_style)
-        .boxed()
+    // The pane scroller wraps this (`panel_body`).
+    super::dimension::view_dimension_tool(ctx, form)
 }
 
 /// The Properties of the selected Bezier, dimension or table; `None` for
@@ -320,16 +317,18 @@ impl<'a> Rows<'a> {
 
     /// A box showing `value` or its draft; typing applies once it parses.
     pub fn input(&self, field: AnnotationField, value: String) -> Element<'a, PanelMsg> {
-        self.input_box(field, value, String::new()).boxed()
+        // On whole pixels, so the 1 px refused border is drawn crisp.
+        crate::styles::pixel_snap(self.input_box(field, value, String::new()).boxed())
     }
 
     /// The paused tool's Override box: empty until typed in, with the
     /// measured value showing as its placeholder.
     pub fn override_tool_input(&self, value: String, measured: String) -> Element<'a, PanelMsg> {
-        let input = self
-            .input_box(AnnotationField::OverrideText, value, measured)
-            .id(iced::widget::Id::new(DIMENSION_OVERRIDE_INPUT))
-            .boxed();
+        let input = crate::styles::pixel_snap(
+            self.input_box(AnnotationField::OverrideText, value, measured)
+                .id(iced::widget::Id::new(DIMENSION_OVERRIDE_INPUT))
+                .boxed(),
+        );
         signex_widgets::focused_escape::FocusedEscape::new(
             input,
             msg(AnnotationPanelMsg::OverrideEscaped),
@@ -449,7 +448,11 @@ impl<'a> Rows<'a> {
         self.field(label, pair.boxed())
     }
 
-    /// A segmented control: one cell per `(label, is chosen, edit)`.
+    /// A segmented control: one cell per `(label, is chosen, edit)`. Caption
+    /// text and the narrow side padding, as the other Properties segmented
+    /// rows, so every annotation picker (Dimension Direction, Units and
+    /// Precision, Table Borders, Bezier Style, Curve Fill) stays on one line
+    /// at the default dock (mockup row 157, #3460).
     pub fn segmented(
         &self,
         options: Vec<(MessageId, bool, AnnotationEdit)>,
@@ -465,9 +468,7 @@ impl<'a> Rows<'a> {
             labels.push((index, Label::from(self.t(label))));
             edits.push(edit);
         }
-        let style = resolve(&self.ctx.tokens)
-            .segmented(TS.body)
-            .fill_width(true);
+        let style = super::rows::segmented_style(&self.ctx.tokens).compact(true);
         signex_widgets::segmented(labels, chosen, style, move |index| {
             picked(edits[index].clone())
         })

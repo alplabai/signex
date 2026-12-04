@@ -278,9 +278,11 @@ pub fn build_catalog(app: &super::Signex) -> Vec<CommandEntry> {
         // editor context named by the command's catalog metadata must be
         // live, and the same predicate
         // that greys the menu row must say yes. Global commands carry no
-        // editor context and stay.
+        // editor context and stay. An edit the ERC dialog would send to a
+        // sheet a full-window surface hides is left out too (#3175).
         if !crate::command::catalog::offered_in(&command, &contexts)
             || !crate::app::command::is_enabled(&command, &command_ctx)
+            || app.surface_refusal(&command, window).is_some()
         {
             continue;
         }

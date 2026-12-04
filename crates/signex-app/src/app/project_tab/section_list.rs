@@ -106,6 +106,12 @@ pub(super) fn section_badge(section: ProjectSection, facts: &SectionFacts) -> Op
     }
 }
 
+/// Whether the row opens a document tab of its own rather than a page here:
+/// Variants opens the Variant Manager (mockup row 29).
+pub(super) const fn opens_own_tab(section: ProjectSection) -> bool {
+    matches!(section, ProjectSection::Variants)
+}
+
 const fn section_glyph(section: ProjectSection) -> Glyph {
     match section {
         ProjectSection::General => Glyph::Info,
@@ -130,7 +136,8 @@ impl Signex {
         let tab = self.document_view.project_tabs.get(&project.id);
         SectionFacts {
             sheets: project.data.sheets.len(),
-            variants: project.data.variant_definitions.len(),
+            // Base counts too, as in the Variant Manager header (row 29).
+            variants: project.data.variant_definitions.len() + 1,
             library_missing: libraries
                 .iter()
                 .any(|row| row.mount == super::libraries::LibraryMount::Missing),
@@ -302,6 +309,9 @@ fn entry<'a>(
         );
     if let Some(badge) = section_badge(section, facts) {
         face = face.push(badge_view(badge, i18n, tokens, is_selected));
+    }
+    if opens_own_tab(section) {
+        face = face.push(glyph(Glyph::OpenInTab, ICON, ink));
     }
     let pressable = button(
         container(face)

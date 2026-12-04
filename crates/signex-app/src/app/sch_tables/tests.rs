@@ -740,3 +740,61 @@ fn the_refresh_after_a_compile_with_an_unread_sheet_pushes_no_undo_step() {
     assert_eq!(engine.undo_position(), steps);
     assert_eq!(engine.document().drawings[0], SchDrawing::Table(table));
 }
+
+/// #3489: a table import, export or contents sheet that failed keeps its
+/// reason in Messages after a long file path.
+#[test]
+fn a_failed_csv_import_says_why_after_a_long_path() {
+    let (mut app, _task) = Signex::new();
+    let path = crate::diagnostics::long_test_dir().join("unread.csv");
+    let picked = Some((path.clone(), Err("not UTF-8 zq3489".to_string())));
+
+    let _task = app.csv_import_read(&path, uuid::Uuid::from_u128(1), picked);
+
+    assert!(crate::diagnostics::said_whole(
+        &path,
+        "was not read: not UTF-8 zq3489"
+    ));
+}
+
+#[test]
+fn a_failed_csv_export_says_why_after_a_long_path() {
+    let (mut app, _task) = Signex::new();
+    let path = crate::diagnostics::long_test_dir().join("unwritten.csv");
+
+    app.csv_exported(Some((path.clone(), Err("disk full zq3489".to_string()))));
+
+    assert!(crate::diagnostics::said_whole(
+        &path,
+        "was not written: disk full zq3489"
+    ));
+}
+
+#[test]
+fn a_contents_sheet_not_written_says_why_after_a_long_path() {
+    let (mut app, _task) = Signex::new();
+    let project = crate::app::state::ProjectId::test_id(1);
+    let path = crate::diagnostics::long_test_dir().join("contents.snxsch");
+
+    let _task =
+        app.table_of_contents_written(project, path.clone(), Err("disk full zq3489".into()));
+
+    assert!(crate::diagnostics::said_whole(
+        &path,
+        "was not written: disk full zq3489"
+    ));
+}
+
+#[test]
+fn a_contents_sheet_already_there_says_so_after_a_long_path() {
+    let (mut app, _task) = Signex::new();
+    let project = crate::app::state::ProjectId::test_id(1);
+    let path = crate::diagnostics::long_test_dir().join("kept-contents.snxsch");
+
+    let _task = app.table_of_contents_written(project, path.clone(), Err("exists".into()));
+
+    assert!(crate::diagnostics::said_whole(
+        &path,
+        "is there already and was kept"
+    ));
+}

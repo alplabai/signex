@@ -50,6 +50,36 @@ pub(super) fn text<'a>(
     )
 }
 
+/// [`length`] that leaving the field applies too, as every Grid Manager
+/// field does (#3477).
+pub(super) fn length_on_leave<'a>(
+    form: &Form<'a>,
+    board: &PcbBoardSummary,
+    field: BoardField,
+    label: Localized,
+    mm: f64,
+) -> Element<'a, PanelMsg> {
+    let shown = length_field_text(mm, shown_unit(form));
+    text_on_leave(form, board, field, label, shown)
+}
+
+/// [`text`] that leaving the field applies too (#3477).
+pub(super) fn text_on_leave<'a>(
+    form: &Form<'a>,
+    board: &PcbBoardSummary,
+    field: BoardField,
+    label: Localized,
+    value: String,
+) -> Element<'a, PanelMsg> {
+    let value = board.view.drafts.get(&field).cloned().unwrap_or(value);
+    form.input_applied_on_leave(
+        label,
+        value,
+        move |s| msg(PcbBoardMsg::FieldTyped(field, s)),
+        msg(PcbBoardMsg::FieldSubmitted(field)),
+    )
+}
+
 /// A square of `color` that sends `on_press`: the next swatch colour.
 pub(super) fn swatch<'a>(
     form: &Form<'a>,
@@ -57,9 +87,23 @@ pub(super) fn swatch<'a>(
     on_press: PcbBoardMsg,
     tip: Localized,
 ) -> Element<'a, PanelMsg> {
-    let fill = crate::render_config::to_iced(&color);
+    let chip = swatch_chip(form, crate::render_config::to_iced(&color));
+    let press = button(chip)
+        .padding(0)
+        .on_press(msg(on_press))
+        .style(|_: &Theme, _| button_style::Style::default());
+    form.tip(press.boxed(), tip)
+}
+
+/// A square of `fill` that does nothing: the swatch of a card whose colour
+/// is fixed (the board's own grid).
+pub(super) fn fixed_swatch<'a>(form: &Form<'a>, fill: iced::Color) -> Element<'a, PanelMsg> {
+    swatch_chip(form, fill)
+}
+
+fn swatch_chip<'a>(form: &Form<'a>, fill: iced::Color) -> Element<'a, PanelMsg> {
     let edge = resolve(form.tokens()).line_soft;
-    let chip = container(iced::widget::Space::new())
+    container(iced::widget::Space::new())
         .width(Length::Fixed(TS.body))
         .height(Length::Fixed(TS.body))
         .style(move |_: &Theme| container::Style {
@@ -71,12 +115,8 @@ pub(super) fn swatch<'a>(
                 ..Border::default()
             },
             ..container::Style::default()
-        });
-    let press = button(chip)
-        .padding(0)
-        .on_press(msg(on_press))
-        .style(|_: &Theme, _| button_style::Style::default());
-    form.tip(press.boxed(), tip)
+        })
+        .boxed()
 }
 
 pub(super) use crate::choice::Choice;

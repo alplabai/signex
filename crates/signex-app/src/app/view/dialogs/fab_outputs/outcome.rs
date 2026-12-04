@@ -7,13 +7,13 @@ use iced::widget::{Column, Row, column, container, row};
 use iced::{Alignment, Border, Element, Length, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_types::theme::{ThemeId, ThemeTokens};
-use signex_widgets::{button, text, text_input};
+use signex_widgets::{text, text_input};
 
 use super::{SP, TS, fo, kit};
 use crate::app::Message;
 use crate::app::fab_outputs::{
     FabOutputsMsg, FabOutputsState, FabWritten, NoteSeverity, outcome_notes, problem_text,
-    written_text,
+    written_lead,
 };
 use crate::styles::{PillTone, Radii, chrome_px, ti, tokens};
 
@@ -26,11 +26,7 @@ fn small_button<'a>(
     msg: Option<Message>,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
-    button(text(label).size(TS.body))
-        .padding([SP.s, SP.l])
-        .on_press_maybe(msg)
-        .style(crate::styles::outline_button(tokens))
-        .boxed()
+    crate::kit::glyph_button(tokens, crate::kit::GlyphButtonKind::Small, None, label, msg)
 }
 
 /// One label-and-control line of the destination grid.
@@ -122,6 +118,25 @@ pub(super) fn result<'a>(
     }
 }
 
+/// "**14 files written to** `folder`": the count in the medium weight, the
+/// folder in the mono face (mockup row 115).
+fn written_body<'a>(written: &FabWritten, i18n: &I18n) -> Element<'a, Message> {
+    let folder = written.folder.display().to_string();
+    row![
+        text(written_lead(written, i18n))
+            .size(TS.body)
+            .font(kit::medium()),
+        text(signex_i18n::UserText::new(folder))
+            .size(TS.body)
+            .font(crate::fonts::iced_font_for_family(
+                crate::fonts::CHROME_MONO_FONT,
+            ))
+            .width(Length::Fill),
+    ]
+    .spacing(SP.s)
+    .boxed()
+}
+
 /// What was written and where, with Open folder, then the notes.
 fn written_view<'a>(
     written: &FabWritten,
@@ -135,7 +150,7 @@ fn written_view<'a>(
     );
     let mut col: Column<Element<'a, Message>> = Column::new().spacing(SP.m).push(kit::banner(
         PillTone::Ok,
-        text(written_text(written, i18n)).size(TS.body).boxed(),
+        written_body(written, i18n),
         Some(open),
         tokens,
     ));
@@ -182,7 +197,6 @@ fn notes_list<'a>(
     notes: Vec<(NoteSeverity, Localized)>,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
-    let r = tokens::resolve(tokens);
     let count = notes.len();
     let mut list: Column<Element<'a, Message>> = Column::new().width(Length::Fill);
     for (index, (severity, words)) in notes.into_iter().enumerate() {
@@ -199,7 +213,7 @@ fn notes_list<'a>(
                 .boxed(),
         );
         if index + 1 < count {
-            list = list.push(kit::rule(r.line_soft));
+            list = list.push(crate::kit::divider::horizontal(tokens));
         }
     }
     let border = ti(tokens.border);

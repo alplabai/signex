@@ -35,8 +35,8 @@ pub use filter::SelectionFilter;
 #[cfg(test)]
 pub(crate) use dropdown::filter_card_width;
 pub(crate) use dropdown::{
-    FilterChip, FilterMenu, editing_line, filter_menu_entry, preset_chips, preset_editing_line,
-    preset_label,
+    FilterChip, FilterMenu, editing_line, filter_menu_entry, net_color_rgb, preset_chips,
+    preset_editing_line, preset_label,
 };
 pub use dropdown::{SchematicFilterState, dropdown_x_offset, view_dropdown};
 pub(crate) use layout::{

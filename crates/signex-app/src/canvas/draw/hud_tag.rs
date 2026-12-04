@@ -33,6 +33,31 @@ pub(super) fn layout(cursor: Point, label: &str) -> HudTag {
     }
 }
 
+/// [`layout`] kept inside a canvas `area` big (#3496): a chip that would
+/// pass the right edge sits left of the cursor, one that would pass the
+/// top sits below it, and what still sticks out is pushed back in.
+pub(super) fn layout_within(cursor: Point, label: &str, area: Size) -> HudTag {
+    let tag = layout(cursor, label);
+    let chip = tag.chip;
+    let mut x = chip.x;
+    let mut y = chip.y;
+    if chip.x + chip.width > area.width {
+        // Mirror the chip about the cursor: its right edge where its left was.
+        x = cursor.x - (OFFSET.x - CHIP_BLEED) - chip.width;
+    }
+    if chip.y < 0.0 {
+        // Mirror it below: its top where its bottom was.
+        y = cursor.y - (OFFSET.y + HEIGHT - CHIP_BLEED);
+    }
+    x = x.min(area.width - chip.width).max(0.0);
+    y = y.min(area.height - chip.height).max(0.0);
+    let (dx, dy) = (x - chip.x, y - chip.y);
+    HudTag {
+        chip: Rectangle::new(Point::new(x, y), chip.size()),
+        text_origin: Point::new(tag.text_origin.x + dx, tag.text_origin.y + dy),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -58,5 +83,82 @@ mod tests {
             assert_eq!(tag.text_origin, text, "{label}");
         }
         assert_eq!(FONT_SIZE, 11.0);
+    }
+
+    const AREA: Size = Size {
+        width: 800.0,
+        height: 600.0,
+    };
+
+    fn inside(chip: Rectangle) -> bool {
+        chip.x >= 0.0
+            && chip.y >= 0.0
+            && chip.x + chip.width <= AREA.width
+            && chip.y + chip.height <= AREA.height
+    }
+
+    /// The text keeps its place on the chip, wherever the chip goes.
+    fn text_follows(tag: &HudTag) {
+        assert_eq!(
+            tag.text_origin - tag.chip.position(),
+            iced::Vector::new(CHIP_BLEED + TEXT_INSET.x, CHIP_BLEED + TEXT_INSET.y)
+        );
+    }
+
+    #[test]
+    fn a_tag_with_room_is_where_it_always_was() {
+        let cursor = Point::new(400.0, 300.0);
+        let tag = layout_within(cursor, "Wire", AREA);
+        let free = layout(cursor, "Wire");
+        assert_eq!(tag.chip, free.chip);
+        assert_eq!(tag.text_origin, free.text_origin);
+    }
+
+    /// #3496: the tag at the right edge sits left of the cursor, not cut
+    /// off where the canvas meets the dock.
+    #[test]
+    fn a_tag_at_the_right_edge_flips_left_of_the_cursor() {
+        let cursor = Point::new(795.0, 300.0);
+        let tag = layout_within(cursor, "Place Power Port", AREA);
+        assert!(inside(tag.chip), "{:?}", tag.chip);
+        assert!(
+            tag.chip.x + tag.chip.width <= cursor.x,
+            "left of the cursor"
+        );
+        assert_eq!(tag.chip.y, layout(cursor, "x").chip.y, "same height");
+        text_follows(&tag);
+    }
+
+    #[test]
+    fn a_tag_at_the_top_edge_flips_below_the_cursor() {
+        let cursor = Point::new(400.0, 4.0);
+        let tag = layout_within(cursor, "Wire", AREA);
+        assert!(inside(tag.chip), "{:?}", tag.chip);
+        assert!(tag.chip.y >= cursor.y, "below the cursor");
+        text_follows(&tag);
+    }
+
+    #[test]
+    fn a_tag_in_the_top_right_corner_flips_both_ways() {
+        let cursor = Point::new(799.0, 0.0);
+        let tag = layout_within(cursor, "Wire", AREA);
+        assert!(inside(tag.chip), "{:?}", tag.chip);
+        assert!(tag.chip.x + tag.chip.width <= cursor.x && tag.chip.y >= cursor.y);
+        text_follows(&tag);
+    }
+
+    /// A chip wider than the canvas, or a cursor the flip cannot help, is
+    /// pushed back in as far as it goes.
+    #[test]
+    fn what_the_flip_cannot_fit_is_clamped() {
+        let tag = layout_within(Point::new(3.0, 598.0), "Wire", AREA);
+        assert!(inside(tag.chip), "{:?}", tag.chip);
+        let narrow = Size::new(40.0, 600.0);
+        let tag = layout_within(Point::new(20.0, 300.0), "Place Power Port", narrow);
+        assert_eq!(
+            tag.chip.x, 0.0,
+            "a chip wider than the canvas starts at its left"
+        );
+        text_follows(&tag);
     }
 }

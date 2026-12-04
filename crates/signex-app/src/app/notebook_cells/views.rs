@@ -131,11 +131,14 @@ fn tool<'a>(
     label: MessageId,
     on_press: Option<NotebookCellsMsg>,
 ) -> Element<'a, Message> {
-    button(text(t!(i18n, label)).size(TS.dense).color(ti(tokens.text)))
-        .padding([SP.xs, SP.s])
-        .style(crate::styles::ghost_button(tokens))
-        .on_press_maybe(on_press.map(Message::from))
-        .boxed()
+    crate::kit::button::small_face(
+        tokens,
+        text(t!(i18n, label))
+            .size(TS.dense)
+            .color(ti(tokens.text))
+            .boxed(),
+        on_press.map(Message::from),
+    )
 }
 
 /// The banner over the tab's body: the open question, else the slim

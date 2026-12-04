@@ -468,6 +468,15 @@ the same rule narrowed with `between`. An empty object-pair row shows the
 All objects value it falls back to; ↺ on a written row clears it. Every
 cell edit is one undo step.
 
+Under the object pairs, the card ends with **Pour – Any** (#3479): not a rule
+and not a class pair, but a value of the board, `PcbSetup::pour_clearance`
+(`snxpcb/1.19`, [FORMAT_VERSIONS.md](FORMAT_VERSIONS.md)). It is how far a
+pour keeps from other copper when the pour sets no clearance of its own; a
+pour's own value wins, and unset (shown greyed) it follows the board's
+clearance (`Zone::pour_clearance_mm`, which the fill and so the check read).
+A positive length in mm; empty or ↺ clears it. Each edit is one undo step on
+the board.
+
 The preview row under them follows the hovered cell or object pair, else
 the clicked one (the pin). A value typed on the preview drawing writes the
 pinned cell or object-pair row, as one undo step.

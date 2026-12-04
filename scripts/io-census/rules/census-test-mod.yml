@@ -1,0 +1,13 @@
+# Not a census hit: an outline test module (`#[cfg(test)] mod x;`).
+# scripts/check_io_census.sh leaves the file it names (x.rs, x/mod.rs and
+# everything under x/) out of the census.
+id: census-test-mod
+language: rust
+severity: hint
+message: outline test module
+rule:
+  kind: mod_item
+  not:
+    has:
+      kind: declaration_list
+  matches: in-test

@@ -58,4 +58,5 @@ define_ids! {
     COMMAND_NEEDS_AGENT_BAD_MODE = "command-needs-agent-bad-mode";
     COMMAND_NEEDS_BOARD_VIEW_NOT_SHOWN = "command-needs-board-view-not-shown";
     COMMAND_NEEDS_BOARD_VIEW_NOT_A_BOARD = "command-needs-board-view-not-a-board";
+    COMMAND_NEEDS_DOCUMENTS_SHOWN = "command-needs-documents-shown";
 }

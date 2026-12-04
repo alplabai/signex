@@ -65,6 +65,7 @@ pub(super) use channel_view::channel_view_properties;
 pub(crate) use child_sheet::sheet_file_missing;
 pub(super) use child_sheet::view_child_sheet_properties;
 pub use directive::BlanketEdit;
+pub(in crate::panels) use directive::format_value;
 pub use image::{ImagePanelField, ImagePanelState};
 // #1281, #1489: the Net Parameters and Net Blanket surfaces.
 mod blanket;
@@ -86,7 +87,6 @@ pub use footprint_card::{
 };
 pub use harness_connector::{HarnessField, HarnessMismatchRow, HarnessPanel, HarnessPanelMsg};
 pub(super) use harness_definitions::view_harness_definitions;
-pub use illustrations::footprint_thumb::FootprintThumb;
 pub use no_erc::NoErcRuleEdit;
 pub(crate) use part_panel::open_part_menu;
 pub use part_panel::{PartPanelEffect, PartPanelMsg, PartPanelState};

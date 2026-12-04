@@ -13,10 +13,10 @@ use signex_drc::DrcRules;
 use signex_engine::pcb::draw::{self, TrackStyle};
 use signex_engine::pcb::primitive_edit::{ViaEdit, edit_vias};
 use signex_engine::pcb::route::{
-    LegRequest, PadAt, PadEnd, RouteDraft, RouteMode, RoutedLeg, SEARCH_BUDGET, copper_under,
-    end_via, join_pads, pad_end, start_on_copper, via_pad_end,
+    LegRequest, LoopRemoval, PadAt, PadEnd, RouteDraft, RouteMode, RoutedLeg, SEARCH_BUDGET,
+    copper_under, end_via, join_pads, pad_end, start_on_copper, via_pad_end,
 };
-use signex_engine::pcb::{BoardCommand, BoardItem};
+use signex_engine::pcb::{BoardCommand, BoardItem, BoardItemId};
 use signex_i18n::{Arg, Translatable, ids, t};
 use signex_types::corner::CornerRule;
 use signex_types::net_class::NetClass;
@@ -26,6 +26,7 @@ use signex_types::pcb_stack::board_copper_layers;
 use uuid::Uuid;
 
 use super::route_end::with_end_via;
+use super::route_loops::{removes_loops, route_commands};
 use super::router::{RouterState, refusal_line, route_on, rule_via, rule_width};
 use super::side_by_side::net_name;
 use crate::app::Signex;
@@ -46,6 +47,9 @@ pub(crate) struct RouteOrder {
     pub nets: Vec<u32>,
     pub corner: CornerRule,
     pub mode: RouteMode,
+    /// What the route takes off when it lands (#3498): only what the
+    /// order's own operands ask, never the person's switches.
+    pub loops: LoopRemoval,
     pub dry_run: bool,
 }
 
@@ -84,13 +88,14 @@ pub(crate) fn tool_refusal(tool: BoardPlaceTool, why: impl Into<Arg>) -> Transla
 
 impl Signex {
     /// Route `order` on the board at `path` as one undo step (none for a dry
-    /// run), checked against the revision it was planned on.
+    /// run), checked against the revision it was planned on; with the
+    /// items of the old runs it took off (or would, for a dry run).
     pub(crate) fn run_route_order(
         &mut self,
         path: &Path,
         order: &RouteOrder,
-    ) -> Result<RouteMade, Translatable> {
-        let (made, commands) = {
+    ) -> Result<(RouteMade, Vec<BoardItemId>), Translatable> {
+        let (made, commands, removed) = {
             let board = self
                 .document_state
                 .pcb_board(path)
@@ -104,7 +109,12 @@ impl Signex {
                 }
                 _ => plan_single(board, &rules, &classes, order)?,
             };
-            let mut commands = made.draft.commands();
+            let loops = if removes_loops(order.tool) {
+                order.loops
+            } else {
+                LoopRemoval::default()
+            };
+            let (mut commands, removed) = route_commands(board, &made.draft, &made.nets, loops);
             let joins: Vec<(Uuid, Uuid, u32)> = (made.joined.iter())
                 .map(|(pad, net)| (pad.footprint, pad.pad, *net))
                 .collect();
@@ -114,10 +124,10 @@ impl Signex {
                 })?;
                 commands.push(join);
             }
-            (made, commands)
+            (made, commands, removed)
         };
         let revision = self.land_order(path, order.tool, commands, order.dry_run)?;
-        Ok(RouteMade { revision, ..made })
+        Ok((RouteMade { revision, ..made }, removed))
     }
 
     /// Place `order`'s via on the board at `path` as one undo step (none for

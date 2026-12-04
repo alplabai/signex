@@ -109,18 +109,6 @@ impl PcbRatsnest {
         self.key = None;
     }
 
-    /// How many nets still have a ratsnest line, if the lines held are the
-    /// ones of `key` (#2353); `None` before they are computed for it.
-    pub(crate) fn unrouted_nets(&self, key: &RatsnestKey) -> Option<usize> {
-        (self.key.as_ref() == Some(key)).then(|| {
-            self.lines
-                .iter()
-                .map(|line| line.net)
-                .collect::<BTreeSet<u32>>()
-                .len()
-        })
-    }
-
     /// How many nets of `board` have their ratsnest hidden.
     pub(crate) fn hidden_net_count(&self, board: &Path) -> usize {
         self.hidden_nets.get(board).map_or(0, BTreeSet::len)
@@ -337,6 +325,17 @@ mod tests {
         // No revision: nothing to key the counts by.
         state.refresh(None, &board(&[0.0, 5.0]));
         assert!(state.counts_for(a, 1).is_some());
+    }
+
+    /// LA1 A4: the Board Information tile reads this count, so one
+    /// unrouted 3-pin net is two connections, not one net.
+    #[test]
+    fn a_three_pin_unrouted_net_counts_two_connections() {
+        let mut state = PcbRatsnest::default();
+        state.refresh(key(1), &board(&[0.0, 5.0, 9.0]));
+        let counts = state.counts_for(Path::new("a.snxpcb"), 1).expect("counted");
+        assert_eq!(counts.unrouted, 2);
+        assert_eq!(counts.per_net.len(), 1);
     }
 
     /// #3206: a pocket the stack cannot place is told once per board, not

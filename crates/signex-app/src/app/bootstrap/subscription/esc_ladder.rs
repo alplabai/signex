@@ -32,6 +32,13 @@ impl OpenOverlays {
     /// `every_ladder_field_claims_escape` fails if a new field arrives
     /// without one.
     pub(super) fn escape_message(&self) -> Option<Message> {
+        // A kit modal claims Esc with its own close message, ahead of the
+        // ladder, unless a blocking notice paints over it.
+        if !self.has_blocking_modal()
+            && let Some(keys) = self.kit_modals.last()
+        {
+            return Some(keys.escape.clone());
+        }
         crate::app::view::overlay_id::visible(self.has_blocking_modal())
             .iter()
             .rev()
@@ -74,6 +81,7 @@ impl OpenOverlays {
             || self.annotate_reset_confirm_open
             || self.close_library_confirm_open
             || self.symbol_delete_open
+            || self.length_group_delete_confirm_open
             || self.delete_confirm.is_some()
             || self.recovery_kind.is_some()
             || self.autosave_recovery_open
@@ -116,6 +124,13 @@ impl OpenOverlays {
             OverlayId::NetColorCustom => self
                 .net_color_custom_open
                 .then(|| Message::NetColor(NetColorMsg::CustomShow(false))),
+            OverlayId::LengthGroupDeleteConfirm => self.length_group_delete_confirm_open.then(|| {
+                Message::Dock(crate::dock::DockMessage::Panel(
+                    crate::panels::PanelMsg::LengthMatching(
+                        crate::panels::length_matching::LengthMatchingMsg::GroupDeleteCancelled,
+                    ),
+                ))
+            }),
 
             // ── Right-click menus and popovers: `menu_rungs.rs` ─────
             OverlayId::ContextMenu
@@ -191,7 +206,8 @@ impl OpenOverlays {
             | OverlayId::UnionPopover
             | OverlayId::SmartPaste
             | OverlayId::PlaceImage
-            | OverlayId::VariantPartEdit => self.edit_escape(id),
+            | OverlayId::VariantPartEdit
+            | OverlayId::InstalledFontPicker => self.edit_escape(id),
             OverlayId::KeyboardShortcuts => self
                 .kbd_shortcuts_open
                 .then(|| Message::Overlay(OverlayMsg::CloseKeyboardShortcuts)),

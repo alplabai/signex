@@ -82,6 +82,14 @@ pub struct CornerRule {
 }
 
 impl CornerRule {
+    /// The rule a board track run bends by until the user picks one: a
+    /// straight leg, then a 45° leg to the target (Caner, 2026-12-03, #3495).
+    /// Schematic wires keep [`CornerRule::default`], 90°.
+    pub const BOARD_ROUTING_DEFAULT: Self = Self {
+        mode: CornerMode::Angle45End,
+        is_flipped: false,
+    };
+
     /// This rule with the leg order swapped.
     #[must_use]
     pub fn flipped(self) -> Self {

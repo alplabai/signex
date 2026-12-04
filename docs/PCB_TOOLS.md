@@ -128,9 +128,13 @@ they were when Tab was pressed, and goes on placing.
   started over bare board takes the net of the copper its next point lands
   on.
 - Each later click adds the legs from the run's end to the point, bent by
-  the corner rule wires use (#2372): Space flips the bend, Shift+Space steps
-  the corner mode (90°, 45° start, 45° end, any angle). The rule is shared
-  with wires and buses, and kept across runs.
+  the board's corner rule, drawn as the wire corner rule is (#2372): Space
+  flips the bend, Shift+Space steps the corner mode (90°, 45° start, 45°
+  end, any angle). The board's rule is its own (Caner, 2026-12-03, #3495):
+  45° by default, a straight leg then a 45° leg to the point (45° end); a
+  corner picked during a board run is kept for every later run and drag on
+  a board and saved in `prefs.json` (`board_corner_mode`) for the next
+  launch. Wires keep their own rule, 90° until picked and never saved.
 - Width: the track width of the net's class (the first class of the
   project's table that holds the net, #2400) when it sets one, else
   `PcbSetup::trace_width`, else 0.25 mm. Written rule widths
@@ -141,7 +145,8 @@ they were when Tab was pressed, and goes on placing.
 - A click on the run's end, Esc or a right-click ends the run; the next Esc
   or right-click ends the tool.
 - Track goes where the clicks are, through anything; Interactive Routing
-  (below) keeps the clearance.
+  (below) keeps the clearance. Track never removes a loop (#3498, Caner
+  2026-12-04; see Loop removal under [Interactive Routing](#interactive-routing)).
 
 The Track panel (#2523) opens with the shared primitive header: the kind,
 a count pill ("3 Tracks", "Next to place" while placing), the lock icon
@@ -284,8 +289,42 @@ board".
   not end on, is drawn straight to the pointer in the DRC error colour
   instead of vanishing, and the status bar says why. The route on the cursor is drawn at the full
   colour of its layer, never dimmed.
-- **Push and shove.** `cycle_route_mode` (the palette; no default key)
-  switches between walking around (the default) and pushing. In push mode
+- **Conflict modes (#3497).** `cycle_route_mode` (`Shift+W` in both
+  profiles) steps Ignore obstacles, Walk around (the default), Push and Stop
+  at first obstacle, from Walk around to Push first; the routing page lists
+  them in that order. Ignore obstacles lays the corner rule's legs as they
+  are, through other nets' copper and their vias' clearance; the route lands
+  (it is not checked for clearance when it lands, `RouteDraft::
+  through_obstacles`) and the design rule check reports the crossings. Stop
+  at first obstacle lays the rule's legs up to the last point on the search
+  lattice that keeps the clearance and ends the leg there: the route goes on
+  from that point, no end via and no pad joined. A start inside another
+  net's clearance is refused as Blocked. The engine's modes:
+  `signex_engine::pcb::route::{RouteMode, stop}`.
+- **The Interactive Routing page (#3497, mockup row 223).** While
+  Interactive Routing or Differential Pair Routing is armed, Properties
+  shows the routing page in place of the Track form: the net and layer,
+  Route as pair for one half of a pair (the diff-pair tool from the route's
+  start point; the single route's legs not landed are dropped), the
+  Preview's top and side views, the fields a route can override (Width,
+  Gap, Via Diameter, Via Hole Size: the current route only, cleared when the
+  route lands or is dropped or the tool changes, never saved; Width within
+  the written width limits, Gap never under the pair's clearance), the Via
+  Style (a board via type, applied to a layer-change via only where its
+  span joins the two layers; a pad's end via keeps the rule size), the
+  conflict mode and corner style, the Behaviour switches and the rules
+  list. Automatically terminate routing ends and lands the route when a leg
+  reaches a pad of its net (or a pad of no net it joins); it is on by
+  default (the approved mockup) and a saved choice wins. The Phase B modes
+  are greyed entries of the Conflict Resolution list, each with its reason.
+  Display clearance boundaries draws each route track grown by
+  the clearance its net keeps from every other net (the leg on the pointer
+  only with Reduce clearance display area); Show length gauge writes the
+  net's routed length with the route and the leg beside the pointer. The
+  conflict mode, the switches and Hide are saved per user in `prefs.json`
+  (`interactive_routing`); the corner is the board's own key (#3495).
+- **Push and shove.** `cycle_route_mode` (`Shift+W`, #3497) steps to Push
+  from walking around (the default). In push mode
   the rule's legs go straight to the point and other nets' tracks in the
   way move square to themselves just far enough, carrying the tracks
   joined at their ends (whose far ends stay), and what they crowd is pushed
@@ -298,8 +337,10 @@ board".
   A track of no net is never pushed; the leg walks around it (Caner, 2026-11-25, #2515).
 - **Options (#2719, step 1).** `route_options document=<board>` reads the
   options the router uses and sets any it is given: the conflict mode
-  (`walkaround`, `push_and_shove`), the corner mode (`90`, `45_start`,
-  `45_end`, `any_angle`, the one Shift+Space steps, shared with wires), the
+  (`ignore_obstacles`, `walkaround`, `push_and_shove`, `stop_at_obstacle`),
+  the corner mode (`90`, `45_start`,
+  `45_end`, `any_angle`: the board's corner, the one Shift+Space steps on a
+  board run, `45_end` until picked and saved once set, #3495), the
   track width and the via diameter and hole of the next leg; while a route
   is drawn it also names the route's net, class, layer and lengths. The
   command and the keys set one state, and a width set mid-route is the
@@ -331,6 +372,47 @@ board".
   discards it. When the tool ends with such a route (another tool, a Move,
   paste or part), the route is discarded with a Messages line; it is never
   dropped silently.
+- **Loop removal** (#3498, Caner 2026-12-04). When a route
+  lands (any of the ends above, Esc and arming another tool included) and
+  it joins two pads or vias of its net that an old run of copper already
+  joins, the old run is taken off in the route's undo step: one undo puts
+  it back and takes the route away. Messages says "<board>: Removed N
+  segments of the old path · Undo", N counting the tracks, arcs and vias
+  taken off. Interactive Routing, Quick Route, Differential Pair Routing
+  and Multi-Route do it; Track never does. The routing page's Behaviour
+  switches set it, read when the route lands: **Remove loops** (on by
+  default), **Also with vias** (off: an old run through a via stays) and
+  **Remove net antennas** (on: dead-ended stubs on the old run go with
+  it); a saved choice wins. The operand forms read only their own
+  operands, off unless given (`docs/CLI.md`). The engine
+  (`signex_engine::pcb::route::loop_removal`, on `pcb_geom::net_graph`)
+  keeps the old copper whenever anything is unclear:
+  - Each end of the route must touch exactly one pad or via of its net,
+    by the copper that pad or via has on the layer they share; a route
+    ending on a track (closing a guard ring, say) or on two pads
+    duplicates nothing.
+  - The old run is a chain of tracks and arcs (and vias, with Also with
+    vias) between those two, each touching only the one before and the one
+    after; only its first and last may touch the route, and only inside
+    the copper of their end pad or via, parting from it at 30° or more. A
+    branch, a pad or a zone on the way, the route crossing it, or the
+    route leaving the pad beside it at a shallow angle, keeps it.
+  - Kept too: anything locked; anything on a zone of its net (a pour, a
+    teardrop, a solid region) or over copper of no net or copper drawn on
+    the board; a via into a plane layer; another net's copper, always.
+    The pads and vias the route ends on are never taken off.
+  - The route alone must join its two ends, and taking the old run off
+    must leave every other item of the net in the island it was in: by
+    the items' own contacts, and only if those show a split, with the
+    net's pours joining by their fill (only those pours are filled). A
+    net with any copper the geometry cannot read gets no removal. A pair
+    or bus removes only if every member's old run qualifies.
+  - The work stays near linear in the net's copper (an R-tree finds the
+    touching items; the route's two ends are read before the whole net;
+    copper of no net is laid out only near the old run), so it runs as
+    the route lands.
+  - It acts only when a route lands; nothing on the board changes when it
+    is opened.
 - **Not yet.** Arcs, blind and buried vias, board-edge clearance, routing
   several layers in one search, and a route kept when its board's tab
   closes mid-route.
@@ -1394,11 +1476,12 @@ A stretched track stays at 0°, 45° or 90°, as a routed one does (Caner,
 fixed end, it stays one track. Otherwise it bends at one 45° corner: the
 track keeps the leg at its fixed end and a new track, with its width, layer
 and net, runs from the corner to the moved end (`TrackEnds::stretch`). The
-corner follows the router's corner rule when that bends at 45° (45° start or
+corner follows the board's corner rule (45° end by default, the one a board
+run picks and `prefs.json` keeps, #3495) when that bends at 45° (45° start or
 45° end, with its flip). With the 90° or any-angle rule, the track leaves its
 fixed end straight and turns 45° into the moved end
-(`pcb_geom::stretch_rule`). The rule is read when the drag or Edit ▸ Move
-starts. The dragged track's own ends move with it, so an end of it on a pad
+(`pcb_geom::stretch_rule`). The wires' rule is never read. The rule is read
+when the drag or Edit ▸ Move starts. The dragged track's own ends move with it, so an end of it on a pad
 or via leaves that pad or via.
 
 The same corner applies to every track a move takes along by one end: the
@@ -1650,8 +1733,9 @@ commands above.
 
 ## Orientation tile and Home View
 
-Mockup row 194 (#2508), decided by Caner on 2026-11-25. The bottom-right
-corner of the main window's canvas holds a small cluster:
+Mockup row 194 (#2508), decided by Caner on 2026-11-25; the tile moved to
+the bottom-left corner on 2026-12-02 (#3474). The bottom corners of the main
+window's canvas hold a small cluster:
 
 - The zoom pill (`- 100% + | Fit`) where it always sits, one body line in
   from the canvas edges. On a board the pill's percentage is a plain
@@ -1661,10 +1745,13 @@ corner of the main window's canvas holds a small cluster:
   rotation 0°, Flip off, fit" ("Home View · rotation 0°, fit" on a sheet).
   While the board view is turned or flipped it carries an accent dot in its
   top-right corner.
-- The orientation tile, right-aligned with the zoom pill one medium gap
-  (`Spacing::m`) above it, in the pill's shell (raised fill, hairline
-  border, button radius). It is three rows square (`ChromeMetrics::row` x
-  3), so it scales with the UI font. Two arrows start at an origin dot: +X
+- The orientation tile, in the bottom-left corner with the zoom pill's
+  inset (one body line from the left edge, its bottom on the pill's), where
+  a board view's axes start, in the pill's shell (raised fill, hairline
+  border, button radius). The card is sized to what it draws: the arrows,
+  the origin dot and the labels, with the pill's shell inset (3 px padding
+  and the 1 px border) on all four sides, and the caption row under them
+  when there is one (Caner, 2026-12-03). Two arrows start at an origin dot: +X
   in the theme's error tone, +Y in its ok tone, each labelled, so colour is
   not the only cue. The arrows turn with View Rotation and Flip Board View
   mirrors +X; the labels stay upright. The tile reads the same transform the
@@ -1687,15 +1774,26 @@ Options tab's Orientation eye (General Settings) hides the tile and leaves
 Home and the pill; the choice is kept with the board view, like the origin
 marker, for the session.
 
-The schematic canvas shows the same tile and Home button by its zoom pill.
-A sheet has no Flip and does not turn, so the tile has no caption row and
-Home fits the sheet. Its +Y follows the sheet's page origin: up from a
-lower-left origin, down from an upper-left one.
+The schematic canvas shows Home by its zoom pill and no tile: a sheet has a
+fixed origin, no Flip and does not turn (Caner, 2026-12-02, #3474). Home
+fits the sheet.
+
+The footprint editor's canvas shows the tile in its bottom-left corner at its
+own zoom pill's inset, with no caption row: it never turns. Its +Y points
+down, as its cursor and pad positions read. In Sketch mode the mode bar
+holds that corner and the tile is not shown.
 
 The cluster is laid out against the canvas rectangle of the size the window
 is drawn at (`Signex::canvas_bounds_sized`), so it stays inside the canvas
-beside an open right dock at any dock width (#2911). The tile and Home show
-in the main window only, not on a board shown in 3D or in Board Sketch.
+beside an open right dock at any dock width (#2911). On a board that shows
+its layer strip the cluster sits above the strip, so no overlay covers a
+layer tab (#3474). The tile and Home show in the main window only, not on a
+board shown in 3D or in Board Sketch.
+
+A board fits to its outline when its tab first shows: a new board, a board
+opened in front, and a board opened behind another tab the first time its
+tab is picked (#3474). It uses the Fit All path; a board with no outline and
+nothing on it yet fits the empty board area the canvas draws.
 
 ## Reading a board
 

@@ -31,6 +31,8 @@ struct Scrolled {
 struct Seen {
     texts: Vec<(String, Rectangle)>,
     scrollables: Vec<Scrolled>,
+    /// The grid's header-and-rows block, in window coordinates.
+    rows: Option<Rectangle>,
     /// Scroll offset of the scrollables around the widget being visited.
     offset: Vector,
     /// Offset of a scrollable just met, applied to its content.
@@ -60,6 +62,17 @@ impl iced::advanced::widget::Operation for Seen {
             translation,
         });
         self.pending = translation;
+    }
+
+    fn container(
+        &mut self,
+        id: Option<&iced::advanced::widget::Id>,
+        bounds: Rectangle,
+        _viewport: &Rectangle,
+    ) {
+        if id == Some(&iced::advanced::widget::Id::new(super::grid::GRID_ROWS_ID)) {
+            self.rows = Some(bounds - self.offset);
+        }
     }
 
     fn text(
@@ -108,6 +121,7 @@ struct Live {
     app: Signex,
     cache: Cache,
     width: f32,
+    theme: ThemeId,
 }
 
 impl Live {
@@ -116,6 +130,7 @@ impl Live {
             app,
             cache: Cache::default(),
             width,
+            theme: ThemeId::GraphiteLight,
         }
     }
 
@@ -124,7 +139,7 @@ impl Live {
     /// then every message it published run through `update`.
     fn frame(&mut self, events: &[Event], at: Point) -> Seen {
         let stock = stock_file();
-        let tokens = theme_tokens(ThemeId::GraphiteLight);
+        let tokens = theme_tokens(self.theme);
         let mut renderer = crate::layout_probe::headless_renderer();
         let mut published = Bus::new();
         let mut seen = Seen::default();
@@ -320,4 +335,30 @@ fn at_the_smallest_width_the_grid_sits_between_the_rails_and_scrolls_sideways() 
         grid.content.width > grid.bounds.width,
         "the columns keep their widths and scroll sideways: {grid:?}"
     );
+}
+
+/// Mockup rows 118 and 127: the grid's bars take their own gutter. In a grid
+/// wide enough for its columns, the rows end left of the vertical bar and the
+/// laid-out content is the viewport less the bar, in both Graphite themes.
+#[test]
+fn the_grids_scrollbars_have_their_own_gutter() {
+    let bar = crate::styles::ChromeMetrics::DEFAULT.scroller;
+    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let mut live = Live::new(super::narrow_tests::app_with_a_selected_row(), 1900.0);
+        live.theme = theme;
+        live.redraw();
+        let seen = live.redraw();
+        let grid = seen.grid();
+        assert!(
+            grid.content.height > grid.bounds.height,
+            "{theme:?}: the grid shows its vertical bar: {grid:?}"
+        );
+        // A two-way scroller reserves no gutter, so the rows end in the bar
+        // clearance inside the content: their block ends left of the bar.
+        let rows = seen.rows.expect("the grid's rows block is laid out");
+        assert!(
+            rows.x + rows.width <= grid.bounds.x + grid.bounds.width - bar + 0.5,
+            "{theme:?}: the columns end left of the bar: {rows:?} in {grid:?}"
+        );
+    }
 }

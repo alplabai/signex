@@ -6,12 +6,14 @@
 use super::*;
 use iced::widget::{Stack, column, container};
 use iced::{Element, Length, Widget};
-use signex_i18n::ids;
+use signex_i18n::{UserText, ids, t};
 
-use super::rule_editor::{RuleEditor, rule_editor, shipped_rules};
-use super::widgets::{draggable_header, fit_modal_size, os_title_bar_slot};
+use super::rule_editor::{RuleEditor, rule_editor_columns, shipped_rules};
+use super::widgets::fit_modal_size;
 
 mod footer;
+#[cfg(test)]
+mod layout_tests;
 mod profile_forms;
 mod strip;
 
@@ -38,22 +40,6 @@ impl Signex {
     fn view_erc_dialog_body_inner(&self, draggable: bool) -> Element<'_, Message> {
         let tokens = &self.document_view.panel_ctx.tokens;
 
-        let header_content: Element<'_, Message> = super::graphite::titled_header(
-            self.ui_state.i18n.message_plain(ids::DIALOG_TITLE_ERC, &[]),
-            self.detached_modal_subtitle(crate::app::state::ModalId::ErcDialog),
-            Message::Erc(ErcMsg::CloseDialog),
-            tokens,
-        );
-        let header = if draggable {
-            draggable_header(
-                header_content,
-                super::super::super::state::ModalId::ErcDialog,
-                self.interaction_state.last_mouse_pos,
-            )
-        } else {
-            os_title_bar_slot()
-        };
-
         // A project that stores its own rules shows (and edits) those; the
         // machine preferences only back a project without a rule set.
         let stored = self
@@ -71,7 +57,7 @@ impl Signex {
 
         // The shared rule editor: rules table on the left, pin-connection
         // matrix on the right. Preferences ▸ Rule Profiles draws the same one.
-        let body = rule_editor(RuleEditor {
+        let body = rule_editor_columns(RuleEditor {
             i18n: &self.ui_state.i18n,
             tokens,
             severity: severity_map,
@@ -89,43 +75,45 @@ impl Signex {
             on_open_matrix: None,
         });
 
-        // In-window: sized to the window-capped modal. Detached: the OS
-        // window owns the size, so fill it. The body scrolls; the footer
-        // holds the buttons and stays outside the scrollable (#1227).
-        let (modal_w, modal_h): (Length, Length) = if draggable {
-            let (w, h) = self.erc_modal_size();
-            (Length::Fixed(w), Length::Fixed(h))
-        } else {
-            (Length::Fill, Length::Fill)
+        // In-window: sized to the window-capped card, dragged by its title
+        // bar. Detached: the OS window owns the size, so fill it. The body
+        // scrolls; the footer holds the buttons and stays outside the
+        // scrollable (#1227).
+        let modal = crate::app::state::ModalId::ErcDialog;
+        let in_window = draggable.then(|| self.erc_modal_size());
+        let (modal_w, modal_h): (Length, Length) = match in_window {
+            Some((w, h)) => (Length::Fixed(w), Length::Fixed(h)),
+            None => (Length::Fill, Length::Fill),
         };
+        let i18n = self.ui_state.i18n.as_ref();
+        let mut spec = self.kit_detachable_spec(
+            "erc",
+            modal,
+            t!(i18n, ids::DIALOG_TITLE_ERC).into(),
+            Message::Erc(ErcMsg::CloseDialog),
+            in_window,
+        );
+        if draggable && let Some(subtitle) = self.detached_modal_subtitle(modal) {
+            spec = spec.subtitle(UserText::new(subtitle).into());
+        }
+        let spec = spec.footer_element(self.view_erc_footer(stored.is_some(), tokens));
         let content = column![
-            header,
             self.view_erc_source_strip(stored.is_some(), tokens),
-            container(iced::widget::scrollable(
-                container(body).padding([SP.l, SP.l]).width(Length::Fill)
-            ))
-            .width(Length::Fill)
-            .height(Length::Fill),
+            // The list and the matrix column each scroll on their own.
+            container(body).width(Length::Fill).height(Length::Fill),
             self.view_profile_update_panel(tokens),
             self.view_profile_save_panel(tokens),
-            self.view_erc_footer(stored.is_some(), tokens),
         ]
-        .width(modal_w)
-        .height(modal_h);
+        .width(Length::Fill)
+        .height(Length::Fill);
+        let card = crate::kit::modal_card(tokens, spec, content.boxed(), None);
 
-        // The open Profile menu floats over the body, just above its button.
-        let mut layers: Stack<Element<'_, Message>> = Stack::new()
-            .width(modal_w)
-            .height(modal_h)
-            .push(content.boxed());
+        // The open Profile menu floats over the card, just above its button.
+        let mut layers: Stack<Element<'_, Message>> =
+            Stack::new().width(modal_w).height(modal_h).push(card);
         if let Some(menu) = self.view_erc_profile_menu(tokens) {
             layers = layers.push(menu);
         }
-        container(layers)
-            .style(crate::styles::modal_card(tokens))
-            .clip(true)
-            .boxed()
+        layers.boxed()
     }
 }
-
-const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;

@@ -102,7 +102,15 @@ pub(super) fn plan<'a>(
             tokens
         ))
         .width(Length::Fill),
-        kit::status_pill(count, PillTone::Neutral, tokens),
+        // On the sunken column the neutral pill vanishes in Light: the count
+        // sits on the panel fill with an edge, as a card does.
+        container(
+            signex_widgets::text(count)
+                .size(TS.caption)
+                .color(tokens::resolve(tokens).ink3),
+        )
+        .padding([SP.xs, SP.s + SP.xs])
+        .style(crate::kit::card::style(tokens)),
     ]
     .align_y(Alignment::Center);
     if cards.is_empty() {
@@ -230,7 +238,7 @@ fn empty_state<'a>(i18n: &I18n, tokens: &ThemeTokens) -> Element<'a, Message> {
                 .size(TS.body)
                 .color(r.ink3),
         ]
-        .spacing(SP.xs * 2.0)
+        .spacing(SP.s)
         .align_x(Alignment::Center),
     )
     .padding(SP.l)

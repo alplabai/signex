@@ -175,6 +175,21 @@ impl MeasureState {
         true
     }
 
+    /// The result at `place` goes (its row's trash button). The selection
+    /// stays on the same result, or goes with it. Whether there was one.
+    pub fn remove(&mut self, place: usize) -> bool {
+        if place >= self.items.len() {
+            return false;
+        }
+        self.items.remove(place);
+        self.selected = match self.selected {
+            Some(picked) if picked == place => None,
+            Some(picked) if picked > place => Some(picked - 1),
+            other => other,
+        };
+        true
+    }
+
     /// Every result and a half-made one go.
     pub fn clear_all(&mut self) {
         self.items.clear();

@@ -28,34 +28,47 @@ pub(super) fn section<'a>(
     tokens: &ThemeTokens,
 ) -> Element<'a, NewProjectMsg> {
     let ink = tokens::resolve(tokens).ink3;
-    let header = button(
-        row![
-            signex_widgets::chevron::chevron(state.customize_open, TS.label, ink),
-            text(t!(i18n, ids::DIALOG_NEW_PROJECT_CUSTOMIZE))
-                .size(TS.label)
-                .color(ti(tokens.text)),
-            text(t!(i18n, ids::DIALOG_NEW_PROJECT_CUSTOMIZE_OPTIONAL))
-                .size(TS.label)
-                .color(ink),
-        ]
-        .spacing(SP.m)
-        .align_y(Alignment::Center),
-    )
-    .padding([SP.l, SP.l])
-    .width(Length::Fill)
-    .on_press(NewProjectMsg::CustomizeToggled)
-    .style(crate::styles::ghost_button(tokens));
+    let mut line = row![
+        signex_widgets::chevron::chevron(state.customize_open, TS.label, ink),
+        text(t!(i18n, ids::DIALOG_NEW_PROJECT_CUSTOMIZE))
+            .size(TS.label)
+            .color(ti(tokens.text)),
+        text(t!(i18n, ids::DIALOG_NEW_PROJECT_CUSTOMIZE_OPTIONAL))
+            .size(TS.label)
+            .color(ink),
+    ]
+    .spacing(SP.m)
+    .align_y(Alignment::Center);
+    // Folded, the header sums up the values inside, at the right.
+    if !state.customize_open {
+        let summary = t!(
+            i18n,
+            ids::SETUP_CUSTOMIZE_SUMMARY,
+            "clearance" => super::cards::mm(state.setup.pcb.clearance_mm),
+            "sheet" => state.setup.sheet_line(),
+            "designators" => state.setup.designators.label()
+        );
+        line = line.push(Space::new().width(Length::Fill).boxed()).push(
+            text(summary)
+                .size(TS.caption)
+                .font(super::super::graphite::mono())
+                .color(ink)
+                .boxed(),
+        );
+    }
+    let header = button(line)
+        .padding([SP.l, SP.l])
+        .width(Length::Fill)
+        .on_press(NewProjectMsg::CustomizeToggled)
+        .style(crate::styles::ghost_button(tokens));
     let mut body = column![header];
     if state.customize_open {
+        // The border-colour hairline between the header and the rules.
         let divider = || {
-            let line = ti(tokens.border);
             container(Space::new())
                 .width(Length::Fill)
-                .height(Length::Fixed(1.0))
-                .style(move |_: &Theme| container::Style {
-                    background: Some(line.into()),
-                    ..container::Style::default()
-                })
+                .height(Length::Fixed(crate::styles::HAIRLINE))
+                .style(crate::styles::chrome_separator(tokens))
         };
         body = body.push(divider().boxed()).push(
             row![
@@ -185,7 +198,8 @@ fn stepper<'a>(state: &NewProjectState, tokens: &ThemeTokens) -> Element<'a, New
         .boxed()
 }
 
-fn rule_row<'a>(
+/// A rule field's value box and its unit.
+fn rule_control<'a>(
     state: &NewProjectState,
     field: PcbField,
     i18n: &I18n,
@@ -203,7 +217,7 @@ fn rule_row<'a>(
     .align_x(iced::alignment::Horizontal::Right)
     .padding(SP.s + 1.0)
     .width(Length::Fixed(VALUE_W + SP.xl));
-    let control = row![
+    row![
         input,
         text(t!(i18n, ids::DIALOG_NEW_PROJECT_UNIT_MM))
             .size(TS.body)
@@ -211,22 +225,126 @@ fn rule_row<'a>(
             .width(Length::Fixed(TS.title * 1.4)),
     ]
     .spacing(SP.s)
-    .align_y(Alignment::Center);
+    .align_y(Alignment::Center)
+    .boxed()
+}
+
+/// The error under a rule field, if its draft is refused.
+fn rule_problem<'a>(
+    state: &NewProjectState,
+    field: PcbField,
+    i18n: &I18n,
+    tokens: &ThemeTokens,
+) -> Option<Element<'a, NewProjectMsg>> {
+    state.drafts.problem(field).map(|problem| {
+        text(value_error_text(&problem, i18n))
+            .size(TS.caption)
+            .color(tokens::danger(tokens))
+            .boxed()
+    })
+}
+
+fn rule_row<'a>(
+    state: &NewProjectState,
+    field: PcbField,
+    i18n: &I18n,
+    tokens: &ThemeTokens,
+) -> Element<'a, NewProjectMsg> {
     let mut col = column![labelled_row(
         field_caption(field, i18n),
-        control.boxed(),
+        rule_control(state, field, i18n, tokens),
         tokens
     )]
     .spacing(SP.xs);
-    if let Some(problem) = state.drafts.problem(field) {
-        col = col.push(
-            text(value_error_text(&problem, i18n))
-                .size(TS.caption)
-                .color(tokens::danger(tokens))
-                .boxed(),
-        );
+    if let Some(problem) = rule_problem(state, field, i18n, tokens) {
+        col = col.push(problem);
     }
     col.boxed()
+}
+
+/// New PCB's form (mockup row 22): the fab tier, layers and thickness at
+/// the left, the clearance, the track width and the via size over drill on
+/// one row at the right.
+pub(crate) fn pcb_form<'a>(
+    state: &NewProjectState,
+    with_fab_tier: bool,
+    i18n: &I18n,
+    tokens: &ThemeTokens,
+) -> Element<'a, NewProjectMsg> {
+    let mut left = column![].spacing(SP.m);
+    if with_fab_tier {
+        left = left.push(fab_tier(state, i18n, tokens));
+    }
+    left = left
+        .push(labelled_row(
+            field_caption(PcbField::CopperLayers, i18n),
+            stepper(state, tokens),
+            tokens,
+        ))
+        .push(rule_row(state, PcbField::Thickness, i18n, tokens));
+    let via = labelled_row(
+        t!(i18n, ids::SETUP_FIELD_VIA_PAIR),
+        row![
+            rule_control(state, PcbField::ViaSize, i18n, tokens),
+            rule_control(state, PcbField::ViaDrill, i18n, tokens),
+        ]
+        .spacing(SP.m)
+        .boxed(),
+        tokens,
+    );
+    let mut right = column![
+        rule_row(state, PcbField::Clearance, i18n, tokens),
+        rule_row(state, PcbField::TrackWidth, i18n, tokens),
+        via,
+    ]
+    .spacing(SP.m);
+    for field in [PcbField::ViaSize, PcbField::ViaDrill] {
+        if let Some(problem) = rule_problem(state, field, i18n, tokens) {
+            right = right.push(problem);
+        }
+    }
+    let note_id = if state.setup.imported {
+        ids::DIALOG_NEW_PROJECT_FAB_NOTE_IMPORTED
+    } else {
+        ids::DIALOG_NEW_PROJECT_FAB_NOTE
+    };
+    let import = button(text(t!(i18n, ids::DIALOG_NEW_PROJECT_FAB_IMPORT)).size(TS.body))
+        .padding([SP.s, SP.l])
+        .on_press(NewProjectMsg::ImportRequested)
+        .style(crate::styles::outline_button(tokens));
+    let mut col = column![
+        row![
+            text(t!(i18n, note_id))
+                .size(TS.caption)
+                .color(tokens::muted_text(tokens))
+                .width(Length::Fill),
+            import,
+        ]
+        .spacing(SP.m)
+        .align_y(Alignment::Center),
+    ]
+    .spacing(SP.m);
+    if let Some(why) = &state.import_error {
+        col = col.push(
+            text(t!(
+                i18n,
+                ids::DIALOG_NEW_PROJECT_IMPORT_FAILED,
+                "why" => rule_error_text(why, i18n).into_string()
+            ))
+            .size(TS.caption)
+            .color(tokens::danger(tokens))
+            .boxed(),
+        );
+    }
+    col.push(
+        row![
+            container(left).width(Length::FillPortion(1)),
+            container(right).width(Length::FillPortion(1)),
+        ]
+        .spacing(SP.xl + SP.s)
+        .boxed(),
+    )
+    .boxed()
 }
 
 /// The Fab tier field (#2537): it mirrors the picked card (Custom and a

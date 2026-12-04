@@ -1,0 +1,6 @@
+// A highlighted lane (lane 1) sits on a band, for net cross-probing.
+{signal: [
+  {name: "clk", wave: "p..."},
+  {name: "SDA", wave: "10.1"},
+  {name: "SCL", wave: "1.0."},
+]}

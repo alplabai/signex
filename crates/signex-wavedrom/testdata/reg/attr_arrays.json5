@@ -1,0 +1,8 @@
+// Attribute rows: strings, numbers in binary, a skipped `null` row; the
+// tallest list sets the lane height.
+{reg: [
+  {name: 'op', bits: 4, attr: ['ADD', 'SUB', null, 'XOR']},
+  {name: 'f', bits: 3, attr: [0, 5, 7]},
+  {name: 'mode', bits: 3, attr: 'RW'},
+  {name: 'cnt', bits: 6, attr: 42},
+]}

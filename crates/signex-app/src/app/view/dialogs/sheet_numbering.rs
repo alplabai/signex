@@ -16,10 +16,8 @@ use crate::app::sheet_numbering::{
     NumberedRow, NumberingProblem, SheetNumberingMsg, SheetNumberingState,
 };
 use crate::app::{Message, Signex};
-use crate::styles::{
-    DialogButtonKind, PillTone, Radii, Spacing, TypeScale, dialog_button, dialog_footer_split, ti,
-    tokens,
-};
+use crate::kit::{FooterAction, FooterKind};
+use crate::styles::{PillTone, Radii, Spacing, TypeScale, ti, tokens};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -45,14 +43,7 @@ fn s(i18n: &I18n, id: signex_i18n::MessageId) -> String {
 
 /// A monochrome glyph tinted `ink`.
 fn glyph<'a>(bytes: &'static [u8], ink: Color) -> Element<'a, Message> {
-    svg(svg::Handle::from_memory(bytes))
-        .width(GLYPH)
-        .height(GLYPH)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        })
-        .boxed()
+    crate::styles::tinted_glyph(svg::Handle::from_memory(bytes), GLYPH, ink)
 }
 
 /// The Auto-number button: the footer's, and the banner's fix (`small`).
@@ -115,24 +106,27 @@ impl Signex {
         let body = container(body(state, i18n, tokens))
             .padding([SP.xl, SP.xl + SP.m])
             .height(Length::Fill);
-        let footer = dialog_footer_split(
-            vec![auto_number_button(state, i18n, tokens, false)],
+        // Mockup row 78: Auto-number at the left, then Cancel and Apply.
+        let footer = crate::kit::dialog_footer_with(
+            tokens,
             vec![
-                dialog_button(
-                    t!(i18n, ids::DIALOG_SHEET_NUMBERING_CANCEL),
-                    DialogButtonKind::Cancel,
-                    cancel,
-                    tokens,
-                ),
-                dialog_button(
-                    t!(i18n, ids::DIALOG_SHEET_NUMBERING_APPLY),
-                    super::graphite::call_to_action(tokens),
-                    state
+                FooterAction {
+                    kind: FooterKind::Cancel,
+                    label: t!(i18n, ids::DIALOG_SHEET_NUMBERING_CANCEL).into(),
+                    on_press: cancel,
+                    icon: None,
+                },
+                FooterAction {
+                    kind: FooterKind::Primary,
+                    label: t!(i18n, ids::DIALOG_SHEET_NUMBERING_APPLY).into(),
+                    on_press: state
                         .can_apply()
                         .then(|| sn(SheetNumberingMsg::ApplyRequested)),
-                    tokens,
-                ),
+                    icon: None,
+                },
             ],
+            Some(auto_number_button(state, i18n, tokens, false)),
+            None,
         );
         container(column![header, body, footer].width(Length::Fixed(
             super::widgets::modal_card_width(self.ui_state.window_size, sizes::SHEET_NUMBERING.0),
@@ -177,7 +171,7 @@ fn body<'a>(
     if !lines.is_empty() {
         col = col.push(error_banner(state, lines, i18n, tokens));
     }
-    // A gap only warns (mockup row 78): a warning line that holds nothing back.
+    // A gap only warns, in its own line under the banner (Caner 2026-11-24).
     for line in warning_lines(state, i18n) {
         col = col.push(text(line).size(TS.body).color(ti(tokens.warning)).boxed());
     }
@@ -292,10 +286,15 @@ fn error_banner<'a>(
 ) -> Element<'a, Message> {
     let r = tokens::resolve(tokens);
     let (fill, danger, ink) = (r.err_soft, tokens::danger(tokens), ti(tokens.text));
-    let mut grow: Column<Element<'a, Message>> = Column::new().spacing(SP.xs).width(Length::Fill);
-    for line in lines {
-        grow = grow.push(text(line).size(TS.body).color(ink).boxed());
-    }
+    // One paragraph: the clashes and the gap read as one sentence run.
+    let words = lines
+        .into_iter()
+        .map(Localized::into_string)
+        .collect::<Vec<_>>()
+        .join(" ");
+    let grow: Column<Element<'a, Message>> = Column::new()
+        .width(Length::Fill)
+        .push(text(UserText::new(words)).size(TS.body).color(ink).boxed());
     let bar = Row::<Element<'a, Message>>::new()
         .push(glyph(ERR_GLYPH, danger))
         .push(grow.boxed())
@@ -350,30 +349,14 @@ fn table<'a>(
         ))
         .spacing(SP.m);
     let sunken = r.sunken;
-    let rule_color = r.line_soft;
-    let rule = move || -> Element<'a, Message> {
-        container(Space::new().width(Length::Fill).height(Length::Fixed(1.0)))
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(rule_color)),
-                ..container::Style::default()
-            })
-            .boxed()
-    };
+    // The kit hairline: 1 px of line_soft across the table.
+    let rule = || -> Element<'a, Message> { crate::kit::divider::horizontal(tokens) };
     let bad_fill = r.err_soft;
     let mut list: Column<Element<'a, Message>> = Column::new().width(Length::Fill);
     for (index, numbered) in rows.into_iter().enumerate() {
         let fill = numbered.clash.then_some(bad_fill);
         list = list.push(rule());
-        list = list.push(
-            container(page_row(index, numbered, i18n, tokens))
-                .padding([SP.s, SP.m])
-                .width(Length::Fill)
-                .style(move |_: &Theme| container::Style {
-                    background: fill.map(Background::Color),
-                    ..container::Style::default()
-                })
-                .boxed(),
-        );
+        list = list.push(ruled_row(index, numbered, fill, i18n, tokens));
     }
     let head = container(head)
         .padding([SP.s, SP.m])
@@ -393,6 +376,26 @@ fn table<'a>(
     .clip(true)
     .style(crate::styles::card(tokens))
     .boxed()
+}
+
+/// A page row at the mockup's 26 px, on `fill` when it clashes.
+fn ruled_row<'a>(
+    index: usize,
+    numbered: NumberedRow<'a>,
+    fill: Option<Color>,
+    i18n: &I18n,
+    tokens: &ThemeTokens,
+) -> Element<'a, Message> {
+    container(page_row(index, numbered, i18n, tokens))
+        .padding(iced::Padding::ZERO.left(SP.m).right(SP.m))
+        .width(Length::Fill)
+        .height(Length::Fixed(crate::kit::metrics::FIELD_HEIGHT))
+        .align_y(iced::alignment::Vertical::Center)
+        .style(move |_: &Theme| container::Style {
+            background: fill.map(Background::Color),
+            ..container::Style::default()
+        })
+        .boxed()
 }
 
 /// One page: its name indented by depth (a top-level page with its pill),
@@ -430,7 +433,7 @@ fn page_row<'a>(
                     .size(TS.caption)
                     .wrapping(iced::widget::text::Wrapping::None),
             )
-            .padding([0.0, SP.s])
+            .padding(crate::kit::inset::horizontal(SP.s))
             .style(crate::styles::pill(tokens, PillTone::Neutral))
             .boxed(),
         );
@@ -515,6 +518,33 @@ fn number_ink(numbered: &NumberedRow<'_>, tokens: &ThemeTokens) -> Color {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Mockup row 78: the page rows are 26 px, as the field row, in both
+    /// themes, and a clashing row keeps that height.
+    #[test]
+    fn a_page_row_is_26_px_tall() {
+        use crate::layout_probe::root_size;
+        for id in [
+            signex_types::theme::ThemeId::GraphiteLight,
+            signex_types::theme::ThemeId::GraphiteDark,
+        ] {
+            let en = I18n::en_us();
+            let tokens = signex_types::theme::theme_tokens(id);
+            let mut state = crate::app::sheet_numbering::tests::shown();
+            state.edit(1, "1".into());
+            for (index, numbered) in state.numbered_rows().into_iter().enumerate() {
+                let fill = numbered.clash.then_some(tokens::resolve(&tokens).err_soft);
+                let size = root_size(
+                    ruled_row(index, numbered, fill, &en, &tokens),
+                    iced::Size::new(TS.body * 60.0, 200.0),
+                );
+                assert!(
+                    (size.height - 26.0).abs() < 0.5,
+                    "{id:?} row {index}: {size:?}"
+                );
+            }
+        }
+    }
 
     /// Mockup row 78 (Caner 2026-11-24): with 1, 1, 2 typed the clash is in
     /// the error banner and the gap only in the warning line under it.

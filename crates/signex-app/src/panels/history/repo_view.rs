@@ -12,7 +12,7 @@ use signex_widgets::branch_switcher::{
     BranchRow, BranchSwitcherIcons, BranchSwitcherMessages, BranchSwitcherState, branch_chip,
     branch_popover, chip_name,
 };
-use signex_widgets::chips::{ChipMetrics, ChipStyle, chip};
+use signex_widgets::chips::{ChipMetrics, chip};
 use signex_widgets::history_graph::{commit_detail_picking, more_button, small_button};
 use signex_widgets::theme_ext::TypeScale as GraphScale;
 use signex_widgets::{HistoryGraph, HistoryGraphStyle, Label, button, text, text_input, tooltip};
@@ -24,8 +24,21 @@ use super::model::{
 };
 use crate::panels::click_away::click_away_backdrop;
 use crate::panels::{PanelContext, PanelMsg, form_look, panel_scrollable};
-use crate::styles::tokens::resolve;
-use crate::styles::{file_kind_icon, ti};
+use crate::styles::{chip_style, ti};
+use signex_widgets::tree_view::TreeIcon;
+
+/// Side of the header's file glyph.
+const FILE_GLYPH: f32 = 16.0;
+
+/// The glyph of the tracked file: a schematic is the flat sheet glyph the
+/// Projects tree uses (mockup row 39), not the hierarchy one.
+pub(super) fn header_icon<'a>(file: &Path) -> Element<'a, PanelMsg> {
+    let icon = match TreeIcon::for_path(&file.to_string_lossy()) {
+        TreeIcon::SnxSchematic => TreeIcon::Sheet,
+        other => other,
+    };
+    svg(icon.svg()).width(FILE_GLYPH).height(FILE_GLYPH).boxed()
+}
 
 /// Height of the header row; the switcher popover opens just under it.
 const HEADER_EM: f32 = 44.0 / 12.0;
@@ -130,7 +143,7 @@ fn header<'a>(
         tooltip::Position::Bottom,
     );
     container(
-        row![file_kind_icon::<PanelMsg>(file), names, switch]
+        row![header_icon(file), names, switch]
             .spacing(s.em(HEADER_GAP_EM))
             .align_y(Alignment::Center),
     )
@@ -177,15 +190,7 @@ fn filter_row<'a>(
     repo: &'a HistoryRepoView,
     s: &HistoryGraphStyle,
 ) -> Element<'a, PanelMsg> {
-    let r = resolve(&ctx.tokens);
-    let style = ChipStyle {
-        fill: r.field,
-        edge: ti(ctx.tokens.border),
-        hover: ti(ctx.tokens.hover),
-        ink: r.ink3,
-        on_fill: r.selected,
-        on_ink: r.selected_ink,
-    };
+    let style = chip_style(&ctx.tokens);
     let metrics = ChipMetrics::from_text_size(s.text_size);
     let filter = &ctx.history.ui.filter;
     let scope_chip = |label: Label<'a>, scope: HistoryBranchScope| {

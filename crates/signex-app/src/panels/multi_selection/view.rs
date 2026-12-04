@@ -13,7 +13,7 @@ use iced::Widget;
 use signex_engine::{MultiEdit, SelectionGroups, Shared};
 use signex_i18n::{I18n, MessageId, ids, t};
 use signex_types::schematic::{HAlign, SCHEMATIC_PT_TO_MM, SelectedKind, WireWidthPreset};
-use signex_widgets::chips::{ChipMetrics, ChipStyle, chip};
+use signex_widgets::chips::{ChipMetrics, chip};
 use signex_widgets::{Label, checkbox, text_input};
 
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -61,7 +61,7 @@ pub fn view_multi_selection<'a>(
             .padding([SP.s, SP.m])
             .boxed(),
     );
-    scrollable(col.boxed()).width(Length::Fill).boxed()
+    crate::panels::panel_scrollable(col.boxed()).boxed()
 }
 
 /// "Multi-Selection" with the muted "N objects selected" beside it.
@@ -86,18 +86,6 @@ fn header<'a>(ctx: &'a PanelContext, muted: Color, primary: Color) -> Element<'a
     .padding([6.0, SP.m])
     .width(Length::Fill)
     .boxed()
-}
-
-fn chip_style(tokens: &ThemeTokens) -> ChipStyle {
-    let r = resolve(tokens);
-    ChipStyle {
-        fill: r.field,
-        edge: crate::styles::ti(tokens.border),
-        hover: r.raised,
-        ink: crate::styles::ti(tokens.text_secondary),
-        on_fill: r.selected,
-        on_ink: r.selected_ink,
-    }
 }
 
 /// The kind label of a chip and a section header.
@@ -134,7 +122,7 @@ fn counted_objects(ctx: &PanelContext) -> usize {
 /// only filters the sections; the canvas selection stays as it is.
 fn kind_chips<'a>(ctx: &'a PanelContext, groups: &SelectionGroups) -> Element<'a, PanelMsg> {
     let i18n = &ctx.i18n;
-    let style = chip_style(&ctx.tokens);
+    let style = crate::styles::chip_style(&ctx.tokens);
     let metrics = ChipMetrics::from_text_size(TS.body);
     let on = ctx.selection_form.effective_filter(groups);
     let picked = |kind: Option<MultiKind>| {

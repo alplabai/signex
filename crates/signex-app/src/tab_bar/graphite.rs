@@ -65,6 +65,46 @@ pub fn kind_glyph(kind: &TabKind) -> signex_i18n::MessageId {
     }
 }
 
+/// Side of a kind glyph (the body size).
+pub(super) const KIND_GLYPH: f32 = TS.body;
+
+/// The glyph a document page tab shows in place of its text kind code (mockup
+/// rows 105, 107, 114): layers for the Layer Stack, tune for Length Matching,
+/// a file for an Output Job. Other kinds keep their code.
+pub(super) fn kind_icon(kind: &TabKind) -> Option<&'static [u8]> {
+    match kind {
+        TabKind::LayerStack => Some(include_bytes!("../../assets/icons/status/layers.svg")),
+        TabKind::LengthMatching => Some(include_bytes!("../../assets/icons/chrome/sliders.svg")),
+        TabKind::OutputJob => Some(include_bytes!("../../assets/icons/chrome/file.svg")),
+        _ => None,
+    }
+}
+
+/// A `side` px glyph tinted `ink`: the one place the tab strip tints an icon.
+pub(super) fn glyph<M: 'static>(handle: svg::Handle, side: f32, ink: Color) -> Element<'static, M> {
+    svg(handle)
+        .width(side)
+        .height(side)
+        .style(move |_: &iced::Theme, _| svg::Style {
+            color: Some(ink),
+            ..Default::default()
+        })
+        .boxed()
+}
+
+/// The kind mark of a tab: its glyph where it has one, else the mono code,
+/// both in `ink`.
+fn kind_mark(kind: &TabKind, ink: Color, i18n: &signex_i18n::I18n) -> Element<'static, TabMessage> {
+    match kind_icon(kind) {
+        Some(bytes) => glyph(svg::Handle::from_memory(bytes), KIND_GLYPH, ink),
+        None => text(signex_i18n::t!(i18n, kind_glyph(kind)))
+            .size(TS.caption)
+            .color(ink)
+            .font(mono())
+            .boxed(),
+    }
+}
+
 /// The mono family of the kind code.
 pub(super) fn mono() -> iced::Font {
     crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT)
@@ -78,7 +118,8 @@ pub fn pill_style(
     is_dragging: bool,
     is_last: bool,
 ) -> TabPillStyle {
-    let accent = ti(tokens.accent);
+    // The 2 px active marker is the ink, not the copper accent.
+    let accent = ti(tokens.text);
     let fill = if is_dragging {
         resolve(tokens).selected
     } else if is_active {
@@ -99,13 +140,7 @@ pub fn pill_style(
 /// The 18 px close button: a cross that gets a `hover` fill.
 fn close_button(tokens: &ThemeTokens, index: usize, ink: Color) -> Element<'static, TabMessage> {
     let hover = ti(tokens.hover);
-    let cross = svg(svg::Handle::from_memory(CLOSE_CROSS_SVG))
-        .width(CLOSE_CROSS)
-        .height(CLOSE_CROSS)
-        .style(move |_: &iced::Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        });
+    let cross = glyph::<TabMessage>(svg::Handle::from_memory(CLOSE_CROSS_SVG), CLOSE_CROSS, ink);
     button(
         container(cross)
             .width(CLOSE_SIZE)
@@ -196,13 +231,7 @@ pub struct TabFace<'t> {
 /// The pin a pinned tab shows in the close button's square, so the tab
 /// keeps its width; it takes no press, the tab menu unpins and closes.
 fn pin_mark(theme: ThemeId, ink: Color) -> Element<'static, TabMessage> {
-    let pin = svg(crate::icons::icon_start_pin(theme))
-        .width(CLOSE_CROSS)
-        .height(CLOSE_CROSS)
-        .style(move |_: &iced::Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        });
+    let pin = glyph::<TabMessage>(crate::icons::icon_start_pin(theme), CLOSE_CROSS, ink);
     container(pin)
         .width(CLOSE_SIZE)
         .height(CLOSE_SIZE)
@@ -236,11 +265,7 @@ pub fn tab_inner(
         tab_inks(tokens, face.is_active)
     };
     let mut content = row![
-        text(signex_i18n::t!(i18n, kind_glyph(face.kind)))
-            .size(TS.caption)
-            .color(quiet_ink)
-            .font(mono())
-            .boxed(),
+        kind_mark(face.kind, quiet_ink, i18n),
         text(signex_i18n::UserText::new(face.title))
             .size(TS.body)
             .color(title_ink)
@@ -400,6 +425,54 @@ mod tests {
             assert_ne!(hovered.background, active.background, "{id:?}");
             assert_ne!(pressed.background, active.background, "{id:?}");
         }
+    }
+
+    /// The 2 px active marker is the ink, not the copper accent, in Graphite
+    /// Light and Dark (T1).
+    #[test]
+    fn the_active_marker_is_ink_not_accent() {
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let t = theme_tokens(id);
+            let style = pill_style(&t, true, false, false);
+            assert_eq!(style.accent, ti(t.text), "{id:?}");
+            assert_ne!(style.accent, ti(t.accent), "{id:?}");
+        }
+    }
+
+    /// The Layer Stack, Length Matching and Output Job tabs draw a glyph in
+    /// place of their text code (T16); the others keep the code.
+    #[test]
+    fn page_tabs_draw_a_glyph_in_place_of_the_kind_code() {
+        use crate::layout_probe::lay_out_texts;
+        let t = theme_tokens(ThemeId::GraphiteLight);
+        let i18n = signex_i18n::I18n::en_us();
+        let texts = |kind: &TabKind| -> Vec<String> {
+            let face = TabFace {
+                index: 0,
+                kind,
+                title: "x".into(),
+                is_active: false,
+                is_dirty: false,
+                read_only: false,
+                pinned: false,
+                theme: ThemeId::GraphiteLight,
+                is_dragging: false,
+            };
+            lay_out_texts(tab_inner(face, &t, &i18n), iced::Size::new(400.0, 34.0))
+                .into_iter()
+                .map(|t| t.text)
+                .collect()
+        };
+        for (kind, code) in [
+            (TabKind::LayerStack, "STK"),
+            (TabKind::LengthMatching, "LEN"),
+            (TabKind::OutputJob, "OUT"),
+        ] {
+            assert!(kind_icon(&kind).is_some(), "{kind:?}");
+            assert!(!texts(&kind).iter().any(|s| s == code), "{code}");
+        }
+        assert!(kind_icon(&TabKind::Schematic).is_none());
+        assert!(texts(&TabKind::Schematic).iter().any(|s| s == "SCH"));
     }
 
     /// Mockup row 5: a pinned tab shows a pin where the close button is. The

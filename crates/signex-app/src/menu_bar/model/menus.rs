@@ -19,15 +19,16 @@ const SEP: MenuEntry = MenuEntry::Separator;
 pub(super) fn file(ctx: &MenuContext) -> Vec<MenuEntry> {
     vec![
         cmd_item(ctx, cmd("new_document", "Mod+N")),
-        // A board (#1312) or a sheet (#2232) for the open project, each
-        // through its setup dialog, or a block diagram (mockup row 171);
-        // greyed with no project.
+        // A sheet through its setup dialog (#2232), a board from the project
+        // setup or, beside it, through the New PCB dialog (#3475), or a block
+        // diagram (mockup row 171); greyed with no project.
         submenu(
             ctx,
             menu_ids::MENU_FILE_NEW,
             vec![
                 cmd_item_gated(ctx, cmd("new_schematic_sheet", "")),
                 cmd_item_gated(ctx, cmd("new_pcb_document", "")),
+                cmd_item_gated(ctx, cmd("new_pcb_with_different_setup", "")),
                 cmd_item_gated(ctx, cmd("new_block_diagram", "")),
             ],
         ),
@@ -289,6 +290,13 @@ fn view_built_in(ctx: &MenuContext) -> Vec<MenuEntry> {
         cmd_item_gated(ctx, cmd("flip_board_view", "")),
         // The board in 3D, or flat again (#2390); greyed without a PCB.
         cmd_item_gated(ctx, cmd("view_board_3d", "")),
+        // The 3D view's viewpoints the bar does not show, and its lighting
+        // (D18, Caner 2026-12-03); greyed until the 3D view is shown.
+        cmd_item_gated(ctx, cmd("view_board_3d_angled", "")),
+        cmd_item_gated(ctx, cmd("view_board_3d_bottom", "")),
+        cmd_item_gated(ctx, cmd("view_board_3d_left", "")),
+        cmd_item_gated(ctx, cmd("view_board_3d_right", "")),
+        cmd_item_gated(ctx, cmd("cycle_board_3d_lighting", "")),
         SEP,
         // Panels work without an active document (they show an empty
         // state), so these are always available.

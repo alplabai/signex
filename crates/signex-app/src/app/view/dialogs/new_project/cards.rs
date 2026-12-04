@@ -19,9 +19,8 @@ use super::{SP, TS};
 use crate::app::new_project::{NewProjectMsg, NewProjectState, ProfileTarget, SaveProfileProblem};
 use crate::styles::{Radii, ti, tokens};
 
-/// Width of a picked card's border: the 1 px border and the half-pixel
-/// inset ring of the design.
-pub(super) const SELECTED_BORDER: f32 = 1.5;
+/// Width of a picked card's border: the mockup's 1 px `ink4` edge.
+pub(super) const SELECTED_BORDER: f32 = 1.0;
 
 /// Share of the `selected` fill mixed over the panel in a picked card.
 const PICKED_TINT: f32 = 0.4;
@@ -42,8 +41,8 @@ fn card_text(profile: SetupProfile) -> (signex_i18n::MessageId, signex_i18n::Mes
 }
 
 /// Look of a card: the panel fill and a hairline at rest, the hover token on
-/// hover; a picked card has the accent border and the `selected` fill mixed over
-/// the panel.
+/// hover; a picked card has the neutral `ink4` border and the `selected` fill
+/// mixed over the panel (mockup `.pcard.on`).
 pub(in crate::app::view) fn card_style(
     tokens: &ThemeTokens,
     selected: bool,
@@ -59,7 +58,7 @@ pub(in crate::app::view) fn card_style(
         };
         (
             tokens::composite_over(picked, panel),
-            ti(tokens.accent),
+            r.ink4,
             SELECTED_BORDER,
         )
     } else if hovered {
@@ -242,7 +241,7 @@ fn tier_card<'a>(
         text(t!(i18n, blurb))
             .size(TS.body)
             .color(tokens::resolve(tokens).ink3),
-        container(specs(profile, users, i18n, tokens)).padding([SP.xs, 0.0]),
+        container(specs(profile, users, i18n, tokens)).padding(crate::kit::inset::vertical(SP.xs)),
         container(layer_row).padding(iced::Padding {
             top: SP.xs,
             ..iced::Padding::ZERO

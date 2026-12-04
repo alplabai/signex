@@ -26,6 +26,7 @@ pub(super) fn app_with_wires(wires: Vec<Wire>) -> (Signex, PathBuf) {
     let sheet = SchematicSheet {
         unknown: Default::default(),
         uuid: uuid::Uuid::now_v7(),
+        net_parameters: Default::default(),
         version: 0,
         generator: String::new(),
         generator_version: String::new(),

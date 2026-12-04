@@ -14,13 +14,15 @@ const REPEATS: usize = 5;
 /// Hold Shift+Space in `window`: the first press steps the corner mode and
 /// no repeat steps it again.
 fn assert_held_shift_space_bends_once(scene: &mut Scene, window: iced::window::Id) {
-    let before = scene.corner_rule();
+    // A board run steps the board's rule, a wire run the wires' (#3495).
+    let modes = |scene: &Scene| (scene.corner_rule(), scene.board_corner_rule());
+    let before = modes(scene);
     scene.press_shift_space(window);
-    let stepped = scene.corner_rule();
-    assert_ne!(stepped.mode, before.mode, "the first press bends the run");
+    let stepped = modes(scene);
+    assert_ne!(stepped, before, "the first press bends the run");
     for _ in 0..REPEATS {
         scene.repeat_shift_space(window);
-        assert_eq!(scene.corner_rule(), stepped, "held: once");
+        assert_eq!(modes(scene), stepped, "held: once");
     }
 }
 

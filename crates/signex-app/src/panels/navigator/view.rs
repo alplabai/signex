@@ -9,9 +9,8 @@ use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{Column, Space, column, container, row, svg};
 use iced::{Alignment, Background, Border, Color, Element, Font, Length, Theme, Widget as _};
 use signex_i18n::{UserText, ids, t};
-use signex_widgets::chips::{ChipMetrics, ChipTone, kind_chip};
+use signex_widgets::text;
 use signex_widgets::tree_view::{TreeIcon, TreeMsg};
-use signex_widgets::{text, text_input};
 
 use super::{NavigatorMsg, NavigatorRow};
 use crate::panels::graphite::selected_row_fill;
@@ -60,17 +59,29 @@ pub(crate) fn view<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
         for line in rows {
             list = list.push(sheet_row(ctx, line));
         }
-        iced::widget::scrollable(list)
-            .width(Length::Fill)
+        crate::panels::panel_scrollable(list.boxed())
             .height(Length::Shrink)
-            .style(crate::panels::form_look::scrollbar_style)
             .boxed()
     };
     let muted = resolve(&ctx.tokens).ink3;
+    // The mockup's `.sec`: a fold chevron, the upper-case title and the
+    // sheet count as a pill; a press on it folds the list.
+    let sheets = crate::kit::section(
+        &ctx.tokens,
+        i18n,
+        |_| msg(NavigatorMsg::SheetsToggled),
+        crate::kit::Section {
+            id: "sheets",
+            title: t!(i18n, ids::PANELS_NAVIGATOR_SHEETS).into(),
+            collapsed: navigator.sheets_collapsed,
+            count: u32::try_from(navigator.sheet_count()).ok(),
+            trailing: Vec::new(),
+            body,
+        },
+    );
     column![
         filter_field(ctx),
-        heading(ctx),
-        body,
+        sheets,
         container(
             text(t!(i18n, ids::PANELS_NAVIGATOR_HINT))
                 .size(TS.caption)
@@ -82,18 +93,14 @@ pub(crate) fn view<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     .boxed()
 }
 
-fn filter_field<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
-    container(
-        text_input(
-            t!(ctx.i18n, ids::PANELS_NAVIGATOR_FILTER),
-            &ctx.navigator.filter,
-        )
-        .on_input(|s| msg(NavigatorMsg::FilterChanged(s)))
-        .style(crate::panels::form_look::text_input_style)
-        .size(TS.body)
-        .padding([SP.xs, SP.s])
-        .width(Length::Fill),
-    )
+pub(super) fn filter_field<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
+    container(crate::kit::search_field(
+        &ctx.tokens,
+        t!(ctx.i18n, ids::PANELS_NAVIGATOR_FILTER),
+        &ctx.navigator.filter,
+        |s| msg(NavigatorMsg::FilterChanged(s)),
+        None,
+    ))
     .padding(iced::Padding {
         top: SP.m,
         right: SP.l,
@@ -102,28 +109,6 @@ fn filter_field<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     })
     .width(Length::Fill)
     .boxed()
-}
-
-/// "SHEETS" with the count of sheet placements as a pill.
-fn heading<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
-    let r = resolve(&ctx.tokens);
-    let title = crate::panels::widgets::section_title(
-        t!(ctx.i18n, ids::PANELS_NAVIGATOR_SHEETS),
-        &ctx.tokens,
-        &ctx.i18n,
-    );
-    let count = kind_chip(
-        t!(ctx.i18n, ids::PANELS_NAVIGATOR_SHEET_COUNT, "count" => ctx.navigator.sheet_count()),
-        ChipTone {
-            fill: r.sunken,
-            ink: r.ink3,
-        },
-        ChipMetrics::from_text_size(TS.body),
-    );
-    container(row![title, count].spacing(SP.s).align_y(Alignment::Center))
-        .padding([SP.xs, SP.l])
-        .width(Length::Fill)
-        .boxed()
 }
 
 /// One sheet placement. A click selects it (a second click opens it), the

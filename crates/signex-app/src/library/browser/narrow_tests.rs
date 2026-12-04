@@ -28,7 +28,7 @@ const PREVIEW_FOLDED: f32 = 1200.0;
 const NARROWEST: f32 = super::MIN_BROWSER_W;
 const HEIGHT: f32 = 800.0;
 
-pub(super) fn stock_file() -> PathBuf {
+pub(crate) fn stock_file() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("..")
         .join("..")
@@ -39,7 +39,7 @@ pub(super) fn stock_file() -> PathBuf {
 
 /// An app with the stock library open, read-only, in a Library Browser tab
 /// and no row selected.
-pub(super) fn app_with_the_stock_open() -> Signex {
+pub(crate) fn app_with_the_stock_open() -> Signex {
     let stock = stock_file();
     let (mut app, _boot) = Signex::new();
     app.library.pending_mounts.clear();
@@ -144,7 +144,10 @@ fn the_preview_folds_first_then_the_sidebar_and_the_columns_keep_their_width() {
     let tables = t!(i18n, ids::LIBRARY_BROWSER_TABLES).to_string();
     let edit = t!(i18n, ids::LIBRARY_BROWSER_EDIT_DETAILS).to_string();
     let add = t!(i18n, ids::LIBRARY_BROWSER_ADD_COMPONENT).to_string();
-    let lifecycle = t!(i18n, ids::LIBRARY_BROWSER_LIFECYCLE).to_string();
+    // The column head is drawn in capitals.
+    let lifecycle = t!(i18n, ids::LIBRARY_BROWSER_LIFECYCLE)
+        .to_string()
+        .to_uppercase();
 
     let wide = laid_out(&app, WIDE, ThemeId::GraphiteLight);
     assert!(shows(&wide, &libraries) && shows(&wide, &tables), "sidebar");
@@ -259,7 +262,9 @@ fn the_whole_tab_lays_out_and_reads_in_light_and_dark() {
     let add = t!(i18n, ids::LIBRARY_BROWSER_ADD_COMPONENT).to_string();
     let libraries = t!(i18n, ids::LIBRARY_BROWSER_LIBRARIES).to_string();
     let tables = t!(i18n, ids::LIBRARY_BROWSER_TABLES).to_string();
-    let lifecycle = t!(i18n, ids::LIBRARY_BROWSER_LIFECYCLE).to_string();
+    let lifecycle = t!(i18n, ids::LIBRARY_BROWSER_LIFECYCLE)
+        .to_string()
+        .to_uppercase();
     let edit = t!(i18n, ids::LIBRARY_BROWSER_EDIT_DETAILS).to_string();
     for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
         for width in [WIDE, PREVIEW_FOLDED, NARROWEST] {

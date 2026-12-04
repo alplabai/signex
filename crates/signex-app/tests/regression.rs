@@ -475,6 +475,10 @@ mod cross_probe_nets;
 #[path = "regression/document_setup.rs"]
 mod document_setup;
 
+// #3475 — Add PCB from the project setup; New PCB with different setup….
+#[path = "regression/add_pcb_direct.rs"]
+mod add_pcb_direct;
+
 // #1312 — Update PCB from schematic, its entry points and New PCB.
 #[path = "regression/update_pcb.rs"]
 mod update_pcb;

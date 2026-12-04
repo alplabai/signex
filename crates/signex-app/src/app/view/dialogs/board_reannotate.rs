@@ -8,7 +8,7 @@
 use iced::widget::{Column, Space, canvas, column, container, row, scrollable};
 use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
 use signex_engine::pcb::designators::{BottomSideOrder, Kept, KeptReason, ReannotateOrder};
-use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
+use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{
     CheckboxLabel as _, Label, button, checkbox, rich_text, segmented, span, text,
@@ -17,10 +17,8 @@ use signex_widgets::{
 use super::sizes;
 use crate::app::board_reannotate::preview::{PreviewRow, rows};
 use crate::app::{BoardReannotateMsg, BoardReannotateState, Message, ReannotateProblem, Signex};
-use crate::styles::{
-    DialogButtonKind, PillTone, Radii, Spacing, TypeScale, dialog_button, dialog_footer_split, ti,
-    tokens,
-};
+use crate::kit::FooterKind;
+use crate::styles::{PillTone, Radii, Spacing, TypeScale, ti, tokens};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -40,10 +38,6 @@ fn ra(msg: BoardReannotateMsg) -> Message {
     Message::from(msg)
 }
 
-fn s(i18n: &I18n, id: MessageId) -> String {
-    t!(i18n, id).into_string()
-}
-
 impl Signex {
     pub(in crate::app::view) fn view_board_reannotate_dialog(&self) -> Element<'_, Message> {
         self.wrap_centred_dialog(self.view_board_reannotate_card(), sizes::BOARD_REANNOTATE)
@@ -55,53 +49,34 @@ impl Signex {
         };
         let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = self.ui_state.i18n.as_ref();
-        let cancel = Some(ra(BoardReannotateMsg::CancelRequested));
-        let header = super::header::graphite_header_closing(
-            s(i18n, ids::PCB_REANNOTATE_TITLE),
-            Some(
-                t!(i18n, ids::PCB_REANNOTATE_SUBTITLE, "board" => state.board_name.as_str())
-                    .into_string(),
-            ),
-            None,
-            cancel.clone(),
-            super::header::DIALOG_HEADER_H,
-            tokens,
-        );
         let body = container(body(state, i18n, tokens))
             .padding([SP.l, SP.xl])
             .height(Length::Fill);
         let renamed = state.plan.renames.len();
-        let footer = dialog_footer_split(
-            vec![
-                text(t!(i18n, ids::PCB_REANNOTATE_FOOTER_NOTE))
-                    .size(TS.body)
-                    .color(tokens::muted_text(tokens))
-                    .boxed(),
-            ],
-            vec![
-                dialog_button(
-                    t!(i18n, ids::PCB_REANNOTATE_CANCEL),
-                    DialogButtonKind::Cancel,
-                    cancel,
-                    tokens,
-                ),
-                dialog_button(
-                    t!(i18n, ids::PCB_REANNOTATE_EXECUTE_COUNT, "count" => renamed),
-                    super::graphite::call_to_action(tokens),
-                    state
-                        .can_execute()
-                        .then(|| ra(BoardReannotateMsg::ExecuteRequested)),
-                    tokens,
-                ),
-            ],
-        );
-        container(column![header, body, footer].width(Length::Fixed(
-            super::widgets::modal_card_width(self.ui_state.window_size, sizes::BOARD_REANNOTATE.0),
-        )))
-        .height(Length::Fixed(sizes::BOARD_REANNOTATE.1))
-        .style(crate::styles::modal_card(tokens))
-        .clip(true)
-        .boxed()
+        let spec = self
+            .kit_sized_spec(
+                "board-reannotate",
+                t!(i18n, ids::PCB_REANNOTATE_TITLE).into(),
+                ra(BoardReannotateMsg::CancelRequested),
+                sizes::BOARD_REANNOTATE,
+            )
+            .subtitle(
+                t!(i18n, ids::PCB_REANNOTATE_SUBTITLE, "board" => state.board_name.as_str()).into(),
+            )
+            .hint(t!(i18n, ids::PCB_REANNOTATE_FOOTER_NOTE).into())
+            .action(
+                FooterKind::Cancel,
+                t!(i18n, ids::PCB_REANNOTATE_CANCEL).into(),
+                Some(ra(BoardReannotateMsg::CancelRequested)),
+            )
+            .action(
+                FooterKind::Primary,
+                t!(i18n, ids::PCB_REANNOTATE_EXECUTE_COUNT, "count" => renamed).into(),
+                state
+                    .can_execute()
+                    .then(|| ra(BoardReannotateMsg::ExecuteRequested)),
+            );
+        crate::kit::modal_card(tokens, spec, body.boxed(), None)
     }
 }
 
@@ -210,18 +185,7 @@ pub(super) fn radio_mark<'a>(on: bool, tokens: &ThemeTokens) -> Element<'a, Mess
     let edge = if on { accent } else { r.line_strong };
     let dot_side = RADIO / 2.0;
     let dot: Element<'a, Message> = if on {
-        container(Space::new())
-            .width(dot_side)
-            .height(dot_side)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(accent)),
-                border: Border {
-                    radius: (dot_side / 2.0).into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            })
-            .boxed()
+        crate::kit::dot(tokens, Some(accent), dot_side)
     } else {
         Space::new().boxed()
     };

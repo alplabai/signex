@@ -27,6 +27,9 @@ pub struct InteractionState {
     /// The edge pan link of the main window's symbol editor canvas (#2872):
     /// view state, kept out of the symbol draft.
     pub symbol_edge_pan: crate::canvas::EdgePanLink,
+    /// A text input had the keyboard at the last focus probe: the edge pan
+    /// pauses, so typing in a panel never pans (#3496).
+    pub edge_pan_text_focused: bool,
     /// PCB canvases owned by undocked PCB tab windows, so each window keeps
     /// its own camera, viewport and caches (#494). Populated and drained
     /// alongside `canvases`. Reads go through `pcb_canvas_for_window`.
@@ -77,6 +80,9 @@ pub struct InteractionState {
     /// Whether Messages has had the board sketch mode hint this session:
     /// it is said once, not on every entry (mockup row 187).
     pub board_sketch_hint_said: bool,
+    /// Boards opened behind another tab and not shown yet: each fits to
+    /// its outline when its tab first shows (#3474).
+    pub boards_awaiting_fit: std::collections::HashSet<std::path::PathBuf>,
     /// The open Import DXF card of each footprint tab's sketch (mockup row
     /// 219, #2818), by the `.snxfpt` path. Session only; an entry goes on
     /// Cancel or Done, or when its tab closes.
@@ -93,6 +99,9 @@ pub struct InteractionState {
     /// The track, via and pad panel's drafts, search, Show More and net
     /// pick (#2355).
     pub pcb_primitive: crate::app::handlers::pcb_primitive::PcbPrimitivePanel,
+    /// The Interactive Routing page: its switches (saved per user) and the
+    /// route's own overrides (#3497).
+    pub route_page: crate::app::handlers::pcb_tool::RoutePageState,
     /// The Layer Stack manager's selected row and unapplied cells (#2401).
     pub pcb_layer_stack: crate::app::handlers::pcb_layer_stack::LayerStackPanel,
     pub dragging: Option<DragTarget>,
@@ -130,8 +139,19 @@ pub struct InteractionState {
     /// and boards: a copy on one clears the other, so at most one is set.
     pub pcb_clipboard: Option<signex_engine::pcb::BoardClipboard>,
     /// How a wire or bus run bends at its corner. Kept across segments and
-    /// tools until the user flips it or changes the mode (#2372).
+    /// tools until the user flips it or changes the mode (#2372); never
+    /// saved. A board reads [`Self::board_corner_rule`].
     pub corner_rule: signex_types::corner::CornerRule,
+    /// The corner rule the user picked on a board, loaded from and saved to
+    /// `prefs.json` (`board_corner_mode`); `None` until one is picked
+    /// (#3495, Caner 2026-12-03).
+    pub board_corner: Option<signex_types::corner::CornerRule>,
+    /// The board corner `prefs.json` holds as far as this session knows: a
+    /// change from it is written once by the update tail.
+    pub board_corner_saved: Option<signex_types::corner::CornerRule>,
+    /// Where the board corner is saved: the user's `prefs.json`; a test
+    /// app's own file in the crate's tests.
+    pub board_corner_store: crate::fonts::BoardCornerStore,
     /// How the wires that follow a dragged pin bend (`cycle_wiring_mode`,
     /// #1669). Kept across drags; a move commit carries it as an operand.
     pub drag_wiring: signex_types::corner::DragWiringMode,
@@ -191,6 +211,10 @@ pub struct InteractionState {
     /// surfaces a built-in `on_double_click` for them, so we time the
     /// clicks ourselves at the app layer.
     pub last_tree_click: crate::double_click::DoubleClick<signex_widgets::tree_view::TreeKey>,
+    /// The previous click on a Variants panel row (project, variant; `None`
+    /// is Base): a double click opens it in the Variant Manager (row 59).
+    pub last_variants_panel_click:
+        crate::double_click::DoubleClick<(crate::app::state::ProjectId, Option<String>)>,
     pub active_bar_menu: Option<crate::active_bar::ActiveBarMenu>,
     /// The undocked window `active_bar_menu` was opened in; `None` for the
     /// main window. Only that window paints the dropdown (#1910).
@@ -285,6 +309,9 @@ pub struct InteractionState {
     /// card tracks the cursor (offset to bottom-right by ~16 px so it
     /// doesn't obscure the symbol).
     pub hover_screen_pos: Option<(f32, f32)>,
+    /// The family the text under the cursor asks for when it is drawn in a
+    /// stand-in font (#3401): the hover line names it. Set by `CursorAt`.
+    pub hover_font_family: Option<String>,
     /// The zoom pill's preset menu is up (Graphite mockup #64): opened by a click on the
     /// pill's percentage, closed by a pick, Esc or a click outside it.
     pub zoom_presets_open: bool,
@@ -294,6 +321,14 @@ pub struct InteractionState {
 }
 
 impl InteractionState {
+    /// The corner rule a board track run and a drag's stretched tracks bend
+    /// by: the one the user picked on a board (saved across sessions), else
+    /// 45° (a straight leg, then a 45° one; Caner, 2026-12-03, #3495).
+    pub fn board_corner_rule(&self) -> signex_types::corner::CornerRule {
+        self.board_corner
+            .unwrap_or(signex_types::corner::CornerRule::BOARD_ROUTING_DEFAULT)
+    }
+
     /// Forget a sheet Tab pause once placement is no longer paused, so a
     /// later Esc never restores its stale values. A footprint pause stays.
     pub fn end_sheet_placement_pause(&mut self) {

@@ -71,6 +71,9 @@ pub struct PcbBoardPanelView {
     pub search: String,
     /// The snap grid step being typed, until Enter applies it.
     pub grid_draft: Option<String>,
+    /// The board that step was typed on: only that board shows or takes it
+    /// (#3477).
+    pub grid_draft_board: Option<std::path::PathBuf>,
     /// Other fields being typed, until Enter applies them (#2374).
     pub drafts: BTreeMap<BoardField, String>,
     /// The grid card whose ⋯ menu is open (#2386).
@@ -173,8 +176,10 @@ pub enum PcbBoardMsg {
     /// Other's board materials link: runs `board_layer_stack`, where the
     /// board's materials and finish live (#2523).
     LayerStackOpened,
+    /// Text typed in a Global Snap Grid step field (the card's header or
+    /// its Step).
     GridStepTyped(String),
-    /// Enter in the grid step field: apply the typed step.
+    /// Enter in that field, or the field left: apply the typed step.
     GridStepSubmitted,
     SnapToGuidesToggled,
     SnapToAxesToggled,
@@ -247,6 +252,9 @@ impl PcbBoardMsg {
             | Self::ReportsOpened
             | Self::BoardShapeEditPressed
             | Self::LayerStackOpened
+            // Typed and applied in the same window, so the draft is tied to
+            // the board both see (#3477).
+            | Self::GridStepTyped(_)
             | Self::GridStepSubmitted
             | Self::FieldSubmitted(_)
             | Self::GuideAdded(_)
@@ -283,7 +291,6 @@ impl PcbBoardMsg {
             | Self::SnapObjectToggled(_)
             | Self::DrcResultsOpened
             | Self::IllustrationHovered(_)
-            | Self::GridStepTyped(_)
             | Self::SnapToGuidesToggled
             | Self::SnapToAxesToggled
             | Self::FieldTyped(..)
@@ -322,9 +329,9 @@ pub struct PcbBoardSummary {
     /// The board and revision `stats` were counted for; a refresh at the
     /// same revision reuses them.
     pub stats_key: Option<(PathBuf, u64)>,
-    /// Nets with a connection left to route; `None` until the ratsnest of
-    /// this revision is worked out.
-    pub unrouted_nets: Option<usize>,
+    /// Connections left to route (the status bar's Unrouted); `None` until
+    /// the ratsnest of this revision is worked out.
+    pub unrouted_connections: Option<usize>,
     /// Nets whose ratsnest is hidden.
     pub hidden_nets: usize,
     /// The snap grid step in use, mm; `None` when the board has no setup
@@ -357,6 +364,8 @@ pub struct PcbBoardSummary {
     pub primitive: Option<super::PcbPrimitiveFacts>,
     /// The one selected room (#2457).
     pub room: Option<super::pcb_room_properties::RoomFacts>,
+    /// The Interactive Routing page, while a route tool is armed (#3497).
+    pub route: Option<Box<super::route_page::RoutePageFacts>>,
 }
 
 impl PcbBoardSummary {
@@ -445,18 +454,19 @@ fn is_rectangle(outline: &[signex_types::pcb::Point], extent: (f64, f64, f64, f6
     ring.len() == 4 && ring.iter().all(|p| on(p.x, x0, x1) && on(p.y, y0, y1))
 }
 
-/// The unit the panel shows and reads lengths in: mm or mil, as its Units
-/// toggle offers; any other unit reads as mm.
+/// The unit the panel shows and reads lengths in: mm, mil or µm, as its
+/// Units toggle offers (`Unit::BOARD`); any other unit reads as mm.
 pub fn shown_unit(unit: Unit) -> Unit {
-    match unit {
-        Unit::Mil => Unit::Mil,
-        _ => Unit::Mm,
-    }
+    unit.settled_in(&Unit::BOARD)
 }
 
 /// The panel body for `board`.
 pub fn view<'a>(ctx: &'a PanelContext, board: &'a PcbBoardSummary) -> Element<'a, PanelMsg> {
     let i18n = &*ctx.i18n;
+    // An armed route tool shows its page in place of the Track form.
+    if let Some(route) = board.route.as_deref() {
+        return super::route_page::view(ctx, route);
+    }
     if let Some(room) = board.room.as_ref() {
         return super::pcb_room_properties::view(ctx, room);
     }
@@ -481,8 +491,9 @@ pub fn view<'a>(ctx: &'a PanelContext, board: &'a PcbBoardSummary) -> Element<'a
         .boxed();
     }
     let form = Form::new(ctx, &board.view.search, &board.view.illustration_hover);
-    // One order on every PCB Properties panel (#2523, mockup row 93): the
-    // header row and the tabs, Search, the illustration, then the sections.
+    // Mockup row 93: the header row and the tabs, the illustration with Edit
+    // board shape, Search, then the sections. (The component row does the
+    // same; the other PCB objects put Search first.)
     let mut col: Column<Element<'a, PanelMsg>> = Column::new()
         .width(Length::Fill)
         .push(header::view(&form, board));
@@ -490,8 +501,8 @@ pub fn view<'a>(ctx: &'a PanelContext, board: &'a PcbBoardSummary) -> Element<'a
         return col.push(health::view(&form)).boxed();
     }
     col = col
-        .push(header::search(&form, board))
-        .push(drawing::view(&form, board));
+        .push(drawing::view(&form, board))
+        .push(header::search(&form, board));
     let sections = [
         filter::section(&form, board),
         snap::section(&form, board),

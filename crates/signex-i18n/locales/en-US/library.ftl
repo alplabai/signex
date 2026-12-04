@@ -83,6 +83,12 @@ library-browser-tables = TABLES
 # Check-mark button that applies a table rename.
 library-browser-rename-confirm = ✓
 
+# Right-click menu of a sidebar table row: rename the table.
+library-browser-table-menu-rename = Rename
+
+# Right-click menu of a sidebar table row: remove the (empty) table.
+library-browser-table-menu-remove = Remove
+
 # Button that creates the table named in the add-table form.
 library-browser-create-table = Create
 
@@ -310,6 +316,8 @@ library-digikey-connecting = Connecting…
 # $account is the signed-in DigiKey account.
 library-digikey-connected-as = Connected as { $account }
 library-digikey-not-connected = Not connected
+# Name of the DigiKey card while nothing is connected: the account, then the state.
+library-digikey-not-connected-title = DigiKey, not connected
 library-digikey-help = OAuth2: opens your browser, then stores the refresh token in the OS keyring.
 # Button of a connected DigiKey card: forgets the account and its stored token.
 library-digikey-disconnect = Disconnect
@@ -859,6 +867,10 @@ library-change-component-column-after = After
 library-change-component-column-keep = Keep now
 # Keep now cell of a row the new part gives the same value.
 library-change-component-same = same
+# Keep now cell of a row the new part replaces: the off box, this caption
+# beside it and the reason below as its tooltip.
+library-change-component-replaced = replaced
+library-change-component-replaced-reason = The new part sets this value, so it cannot be kept.
 # After cell of a user parameter the new part does not have.
 library-change-component-not-in-part = not in part
 # Caption after a user parameter's name.
@@ -897,13 +909,25 @@ library-change-component-apply-anyway = { $count ->
     }
 # Footer caption of Change Component.
 library-change-component-footer = One undo step. The PCB footprint changes on Update PCB.
-# Change Component warnings; $unit is a whole number, $pins a comma-separated list of pin numbers.
+# Change Component warnings; $unit is a whole number, $pins a comma-separated list of pin numbers and $count how many there are. Each names the pins as pins, so a pin number never reads as a count.
 library-change-component-warn-unit = The new part has no drawing for unit { $unit }.
-library-change-component-warn-dangling = Connected pins with no match, their wires will dangle: { $pins }
-library-change-component-warn-moved = Connected pins that sit elsewhere on the new part, their wires will no longer reach them: { $pins }
-library-change-component-warn-gained = New pins landing on a wire they were not mapped to: { $pins }
+library-change-component-warn-dangling = { $count ->
+        [one] Pin { $pins } is connected and has no match on the new part; its wire will dangle.
+       *[other] Pins { $pins } are connected and have no match on the new part; their wires will dangle.
+    }
+library-change-component-warn-moved = { $count ->
+        [one] Pin { $pins } sits elsewhere on the new part; its wire will no longer reach it.
+       *[other] Pins { $pins } sit elsewhere on the new part; their wires will no longer reach them.
+    }
+library-change-component-warn-gained = { $count ->
+        [one] New pin { $pins } lands on a wire it was not mapped to.
+       *[other] New pins { $pins } land on wires they were not mapped to.
+    }
 # A hand pin mapping carries these connected pins' wires to their new pins.
-library-change-component-warn-carried = Connected pins whose wires move with them to the new pin: { $pins }
+library-change-component-warn-carried = { $count ->
+        [one] The wire of pin { $pins } moves with it to its new pin.
+       *[other] The wires of pins { $pins } move with them to their new pins.
+    }
 # A hand pin mapping the sheet cannot follow; $reason says why. Change is refused.
 library-change-component-warn-refused = The pin mapping cannot be followed: { $reason }
 # range-filter-chip glyph
@@ -1132,6 +1156,8 @@ library-import-dialog-skipped-banner = { $count ->
 # $why says what was wrong with the report.
 library-import-dialog-report-missing = The converter left no readable report ({ $why }); only the counts are shown.
 library-import-dialog-nothing-written = Nothing is written until Import.
+# Step 2's Back, with the arrow of the mockup (row 211).
+library-import-dialog-back = ← Back
 # $count is a whole number.
 library-import-dialog-import-parts = { $count ->
         [one] Import 1 part
@@ -1250,8 +1276,6 @@ library-import-dialog-partial = { $count ->
        *[other] Imported with losses: { $count } items were dropped or not imported. The loss report lists each one.
     }
 library-import-dialog-unreadable-hint = Install a library converter that reads this kind of file, then press Look again.
-# The Library Browser's LIBRARIES header (#3122).
-library-browser-import = Import…
 # A manufacturer part's lifecycle as its maker states it (#3046); not the
 # library row's own Draft / Released state.
 library-mfr-lifecycle-active = Active
@@ -1354,6 +1378,10 @@ library-change-component-pin-no-net = not connected
 library-change-component-pin-unnamed-net = unnamed net
 # Tag on a row whose net would lose its only connection to the part.
 library-change-component-net-dropped = net dropped
+# Tooltip on a net-dropped row's warning icon; $net is a net name, $reference the designator.
+library-change-component-net-dropped-tip = { $net } is dropped from { $reference }
+# The same for a net no label names.
+library-change-component-net-dropped-tip-unnamed = An unnamed net is dropped from { $reference }
 # Table footer; $mapped and $unconnected are whole numbers of old pins.
 library-change-component-pin-counts = { $mapped ->
         [one] { $mapped } pin mapped

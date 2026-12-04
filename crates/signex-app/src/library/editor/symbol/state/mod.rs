@@ -584,6 +584,7 @@ fn next_pin_number(sym: &Symbol) -> String {
     (highest + 1).to_string()
 }
 
+mod align;
 mod body;
 mod context_menu;
 mod curve_grips;
@@ -602,6 +603,7 @@ mod selection_history;
 #[cfg(test)]
 mod tests;
 
+pub use align::{SymbolAlign, align_selected, selected_len};
 pub use body::{BodyScope, BodyScopeRow, assign_body, body_assign_targets, body_scope_row};
 pub use context_menu::*;
 pub use fields::*;

@@ -207,6 +207,10 @@ impl Signex {
         }
         let remember_window_geometry = crate::fonts::read_remember_window_geometry_pref_from(prefs);
         let live_erc = crate::fonts::read_live_erc_pref_from(prefs);
+        // The corner the user picked on a board, if one was saved (#3495).
+        let board_corner = crate::fonts::read_board_corner_pref_from(prefs);
+        // The routing page's conflict mode and switches (#3497).
+        let routing = crate::fonts::read_routing_pref_from(prefs);
         let drag_direction_select = crate::fonts::read_drag_direction_select_pref_from(prefs);
         let increment_step = crate::fonts::read_increment_step_pref_from(prefs);
         let paste_designators = crate::fonts::read_paste_designators_pref_from(prefs);
@@ -322,7 +326,9 @@ impl Signex {
                 // fall back to defaults when the prefs file is absent
                 // or the key missing — same as a fresh install.
                 theme_id: crate::fonts::read_theme_pref_from(prefs),
-                unit: crate::fonts::read_unit_pref_from(prefs),
+                unit: crate::fonts::read_schematic_unit_pref_from(prefs),
+                schematic_unit: crate::fonts::read_schematic_unit_pref_from(prefs),
+                board_unit: crate::fonts::read_board_unit_pref_from(prefs),
                 grid_visible: crate::fonts::read_grid_visible_pref_from(prefs),
                 snap_enabled: crate::fonts::read_snap_enabled_pref_from(prefs),
                 cursor_x: 0.0,
@@ -724,6 +730,8 @@ impl Signex {
                 navigator_job: Default::default(),
                 window_hierarchies: Default::default(),
                 missing_fonts: Default::default(),
+                font_replaces: Default::default(),
+                installed_font_picker: None,
                 pad_clipboard: None,
                 project_tabs: std::collections::HashMap::new(),
                 window_panel_ctx: std::collections::HashMap::new(),
@@ -813,6 +821,8 @@ impl Signex {
                     selected_child_sheet: None,
                     selected_child_sheet_file: None,
                     directive_panel: None,
+                    port_net_params: None,
+                    orphan_net_parameters: Vec::new(),
                     child_sheet_border_picker_open: false,
                     wire_color_picker: Default::default(),
                     harness: Default::default(),
@@ -887,6 +897,7 @@ impl Signex {
                 canvases: std::collections::HashMap::new(),
                 pcb_canvas,
                 symbol_edge_pan: Default::default(),
+                edge_pan_text_focused: false,
                 pcb_canvases: std::collections::HashMap::new(),
                 tile_panes: Default::default(),
                 pcb_selection: Default::default(),
@@ -906,11 +917,13 @@ impl Signex {
                 cross_select: Default::default(),
                 board_sketch: None,
                 board_sketch_hint_said: false,
+                boards_awaiting_fit: std::collections::HashSet::new(),
                 footprint_dxf_dialogs: std::collections::HashMap::new(),
                 board_3d: None,
                 pcb_footprint_draft: None,
                 pcb_component: Default::default(),
                 pcb_primitive: Default::default(),
+                route_page: crate::app::handlers::pcb_tool::RoutePageState::booted(routing),
                 pcb_layer_stack: Default::default(),
                 dragging: None,
                 drag_start_pos: None,
@@ -928,8 +941,11 @@ impl Signex {
                 clipboard_text: None,
                 pcb_clipboard: None,
                 corner_rule: Default::default(),
+                board_corner,
+                board_corner_saved: board_corner,
+                board_corner_store: crate::fonts::BoardCornerStore::for_boot(),
                 drag_wiring: Default::default(),
-                route_mode: Default::default(),
+                route_mode: routing.conflict_mode,
                 editing_text: None,
                 context_menu: None,
                 project_tree_context_menu: None,
@@ -945,6 +961,7 @@ impl Signex {
                 submenu_unhovered_since: None,
                 last_mouse_pos: (0.0, 0.0),
                 last_tree_click: Default::default(),
+                last_variants_panel_click: Default::default(),
                 active_bar_menu: None,
                 active_bar_menu_window: None,
                 swallow_right_release: false,
@@ -979,6 +996,7 @@ impl Signex {
                 clicked_pin: None,
                 hover_started_at: None,
                 hover_screen_pos: None,
+                hover_font_family: None,
             },
             library: crate::library::LibraryState {
                 // The values parsed above, not a second read of `prefs.json`.

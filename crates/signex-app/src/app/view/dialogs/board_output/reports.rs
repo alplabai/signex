@@ -14,7 +14,8 @@ use signex_widgets::{Label, segmented, text, text_input};
 
 use super::{SP, TS, kit, out};
 use crate::app::{BoardOutputMsg, BoardReportsState, Message};
-use crate::styles::{DialogButtonKind, chrome_px, dialog_button, dialog_footer_split, tokens};
+use crate::kit::FooterKind;
+use crate::styles::{chrome_px, tokens};
 
 type Parts<'a> = (
     Element<'a, Message>,
@@ -104,31 +105,27 @@ pub(super) fn parts<'a>(
     let shown = &state.shown;
     let body = column![
         toolbar(state, shown.len(), theme, i18n, tokens),
-        kit::rule(tokens::resolve(tokens).line_soft),
+        crate::kit::divider::horizontal(tokens),
+        // The table runs to the dialog's edges (mockup row 117 `.tblwrap`).
         super::reports_table::table(state, shown, unit, i18n, tokens),
     ]
     .height(Length::Fill)
     .boxed();
-    let caption = text(kind_caption(state.report.kind, unit, i18n))
-        .size(TS.body)
-        .color(tokens::resolve(tokens).ink3)
-        .boxed();
-    let footer = dialog_footer_split(
-        vec![caption],
+    let footer = crate::kit::dialog_footer(
+        tokens,
         vec![
-            dialog_button(
+            kit::footer_action(
+                FooterKind::Cancel,
                 t!(i18n, ids::BOARD_REPORTS_CANCEL),
-                DialogButtonKind::Cancel,
                 close,
-                tokens,
             ),
-            dialog_button(
+            kit::footer_action(
+                FooterKind::Primary,
                 t!(i18n, ids::BOARD_REPORTS_EXPORT_CSV),
-                super::super::graphite::call_to_action(tokens),
                 Some(out(BoardOutputMsg::CsvExportRequested)),
-                tokens,
             ),
         ],
+        Some(kind_caption(state.report.kind, unit, i18n).into()),
     );
     (header, body, footer)
 }

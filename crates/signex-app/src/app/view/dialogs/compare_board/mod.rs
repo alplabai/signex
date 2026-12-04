@@ -11,13 +11,13 @@ use iced::{Alignment, Background, Border, Color, Element, Length, Theme, Widget 
 use signex_engine::pcb::eco::{CompareKind, CompareReport, Direction};
 use signex_i18n::{I18n, Localized, MessageId, ids, t};
 use signex_types::theme::ThemeTokens;
-use signex_widgets::chips::{ChipMetrics, ChipStyle, chip};
+use signex_widgets::chips::{ChipMetrics, chip};
 use signex_widgets::segmented::segmented_disabled;
 use signex_widgets::{Label, button, segmented, text};
 
 use crate::app::compare_board::CompareBoardState;
 use crate::app::{CompareBoardMsg, Message, Signex};
-use crate::styles::{DialogButtonKind, Spacing, TypeScale, dialog_button, ti, tokens};
+use crate::styles::{DialogButtonKind, Spacing, TypeScale, chip_style, dialog_button, ti, tokens};
 
 mod confirm;
 #[cfg(test)]
@@ -102,26 +102,7 @@ static GLYPHS: LazyLock<[svg::Handle; 9]> = LazyLock::new(|| {
 
 /// `which` at `side` px in `ink`.
 fn glyph<'a>(which: Glyph, side: f32, ink: Color) -> Element<'a, Message> {
-    svg(GLYPHS[which as usize].clone())
-        .width(Length::Fixed(side))
-        .height(Length::Fixed(side))
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        })
-        .boxed()
-}
-
-/// A 1 px rule in `color`.
-fn rule<'a>(color: Color) -> Element<'a, Message> {
-    container(Space::new())
-        .width(Length::Fill)
-        .height(Length::Fixed(1.0))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(color)),
-            ..container::Style::default()
-        })
-        .boxed()
+    crate::styles::tinted_glyph(GLYPHS[which as usize].clone(), side, ink)
 }
 
 impl Signex {
@@ -135,7 +116,6 @@ impl Signex {
         };
         let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = self.ui_state.i18n.as_ref();
-        let r = tokens::resolve(tokens);
         let report = state.report().filter(|_| state.failure().is_none());
         let in_sync = report.is_some_and(CompareReport::in_sync) && state.is_ready();
         let mut card = Column::new().push(header(state, i18n, tokens));
@@ -143,7 +123,7 @@ impl Signex {
             Some(report) if !in_sync => {
                 card = card
                     .push(chips_bar(state, report, i18n, tokens))
-                    .push(rule(r.line_soft));
+                    .push(crate::kit::divider::horizontal(tokens));
                 if let Some(line) = self.compare_board_banner(state, tokens) {
                     card = card.push(line);
                 }
@@ -154,7 +134,7 @@ impl Signex {
         }
         let rows = report.filter(|_| !in_sync);
         card = card
-            .push(rule(r.line_soft))
+            .push(crate::kit::divider::horizontal(tokens))
             .push(self.compare_board_footer(state, rows, i18n, tokens));
         container(card.width(Length::Fixed(super::widgets::modal_card_width(
             self.ui_state.window_size,
@@ -302,7 +282,7 @@ fn export_button<'a>(i18n: &I18n, tokens: &ThemeTokens, live: bool) -> Element<'
     button(face)
         .padding([SP.xs, SP.m])
         .on_press_maybe(live.then(|| cb(CompareBoardMsg::ExportRequested)))
-        .style(crate::styles::ghost_button(tokens))
+        .style(crate::styles::link_button(tokens))
         .boxed()
 }
 
@@ -340,7 +320,7 @@ fn header<'a>(
         .spacing(SP.s)
         .align_y(Alignment::Center),
     )
-    .padding([0.0, SP.m])
+    .padding(crate::kit::inset::horizontal(SP.m))
     .height(Length::Fixed(SMALL_BUTTON_H))
     .on_press_maybe(again_live.then(|| cb(CompareBoardMsg::CompareAgainRequested)))
     .style(crate::styles::outline_button(tokens));
@@ -352,19 +332,6 @@ fn header<'a>(
         super::header::DIALOG_HEADER_H,
         tokens,
     )
-}
-
-/// The colours of a filter chip (mockup row 162 `.chip`).
-fn chip_style(tokens: &ThemeTokens) -> ChipStyle {
-    let r = tokens::resolve(tokens);
-    ChipStyle {
-        fill: r.field,
-        edge: ti(tokens.border),
-        hover: tokens::hover_overlay(tokens),
-        ink: r.ink3,
-        on_fill: r.selected,
-        on_ink: r.selected_ink,
-    }
 }
 
 /// The kind chips (All and the five kinds, each with its count), then

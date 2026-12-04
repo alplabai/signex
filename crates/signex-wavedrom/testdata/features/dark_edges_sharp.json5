@@ -1,0 +1,12 @@
+// The dark theme on every sharp connector, the tee and an unknown one.
+{signal: [
+  {name: "A", wave: "0.1.0.1.0.1.0.1.0", node: ".a.b.c.d.e.f.g.h."},
+  {},
+  {name: "B", wave: "1.0.1.0.1.0.1.0.1", node: "..i.j.k.l.m.n.o.p"},
+  {name: "C", wave: "0.1.0.1.0.1.0.1.0", node: ".q.r.s.t.u......"},
+  {},
+  {name: "D", wave: "1.0.1.0.1.0.1.0.1", node: "..v.w.x.y.z......"},
+], edge: [
+  "a-i", "b-|j", "c|-k", "d-|-l", "e->m", "f-|>n", "g|->o", "h-|->p",
+  "q<->v", "r<-|>w", "s<-|->x", "t+y", "u=>z",
+]}

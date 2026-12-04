@@ -7,7 +7,7 @@ use pcb_geom::CopperItem;
 use signex_drc::DrcRules;
 use signex_engine::pcb::draw::{self, TrackStyle};
 use signex_engine::pcb::route::{
-    BusMember, RouteDraft, bus_draft, bus_start, diff_pair_of, draft_fits, route_bus_leg,
+    BusMember, RouteDraft, bus_draft, bus_start, diff_pair_of, draft_fits,
 };
 use signex_i18n::{Translatable, ids};
 use signex_types::net_class::NetClass;
@@ -16,8 +16,7 @@ use signex_types::pcb_layer::CopperLayer;
 use uuid::Uuid;
 
 use super::route_order::{RouteMade, RouteOrder, order_layer, tool_refusal};
-use super::router::walk_rules;
-use super::side_by_side::{BusAsk, bus_style, member_starts, net_name};
+use super::side_by_side::{BusAsk, bus_style, fit_bus_leg, member_starts, net_name};
 use crate::app::pcb_tools::BoardPlaceTool;
 
 /// The nets an order routes side by side: the pair of its `net`, or the
@@ -97,25 +96,35 @@ pub(super) fn plan_bus(
         nets: &nets,
         layer,
         width_mm: TrackStyle::starting_at(board, start, layer).width_mm,
+        // A route from operands sets no page override (#3497).
+        overrides: Default::default(),
     };
     let style = bus_style(board, classes, rules, &ask);
-    let clearance = |a: &CopperItem, b: &CopperItem| rules.clearance_between(a, b);
-    let route = walk_rules(board, &clearance, rules, order.corner);
+    // Leg by leg, as the clicks plan them (`fit_bus_leg`, #3495).
     let mut centre = vec![centre_start];
+    let mut fitted = None;
     for &to in rest {
-        let anchor = centre.last().copied().unwrap_or(centre_start);
-        let leg = route_bus_leg(board, &members, anchor, to, &style, &route)
+        let bus = (&members[..], &style, &start_vias[..]);
+        let (line, draft) = fit_bus_leg(board, rules, bus, &centre, (to, order.corner))
             .map_err(|refusal| refused(refusal.to_string()))?;
-        centre.extend(leg);
+        centre = line;
+        fitted = Some(draft);
     }
-    let tracks = bus_draft(board, &members, &centre, &style, Uuid::now_v7)
-        .map_err(|refusal| refused(refusal.to_string()))?;
-    let draft = RouteDraft {
-        vias: start_vias,
-        ..tracks
+    let draft = match fitted {
+        Some(draft) => draft,
+        None => {
+            let tracks = bus_draft(board, &members, &centre, &style, Uuid::now_v7)
+                .map_err(|refusal| refused(refusal.to_string()))?;
+            let draft = RouteDraft {
+                vias: start_vias,
+                ..tracks
+            };
+            let clearance = |a: &CopperItem, b: &CopperItem| rules.clearance_between(a, b);
+            draft_fits(board, &draft, &clearance, rules.widest_clearance())
+                .map_err(|refusal| refused(refusal.to_string()))?;
+            draft
+        }
     };
-    draft_fits(board, &draft, &clearance, rules.widest_clearance())
-        .map_err(|refusal| refused(refusal.to_string()))?;
     Ok(RouteMade {
         draft,
         joined: Vec::new(),

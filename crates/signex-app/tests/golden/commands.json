@@ -1230,6 +1230,11 @@
     "category": "file"
   },
   {
+    "id": "new_pcb_with_different_setup",
+    "group": "Pcb",
+    "category": "file"
+  },
+  {
     "id": "new_project_with_profile",
     "group": "General",
     "category": "file"
@@ -2965,6 +2970,16 @@
     "category": "view"
   },
   {
+    "id": "toggle_route_clearance",
+    "group": "Pcb",
+    "category": "pcb"
+  },
+  {
+    "id": "toggle_route_length_gauge",
+    "group": "Pcb",
+    "category": "pcb"
+  },
+  {
     "id": "toggle_schematic_filter_panel",
     "group": "General",
     "category": "panels"
@@ -3056,6 +3071,26 @@
   },
   {
     "id": "view_board_3d",
+    "group": "Pcb",
+    "category": "view"
+  },
+  {
+    "id": "view_board_3d_angled",
+    "group": "Pcb",
+    "category": "view"
+  },
+  {
+    "id": "view_board_3d_bottom",
+    "group": "Pcb",
+    "category": "view"
+  },
+  {
+    "id": "view_board_3d_left",
+    "group": "Pcb",
+    "category": "view"
+  },
+  {
+    "id": "view_board_3d_right",
     "group": "Pcb",
     "category": "view"
   },

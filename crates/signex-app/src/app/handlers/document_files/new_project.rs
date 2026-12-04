@@ -462,6 +462,7 @@ fn write_into(
             template,
             &target.project_path,
             &sch_path,
+            &mut created.files,
         )
         .map_err(anyhow::Error::msg)?;
     }

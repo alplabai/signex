@@ -10,9 +10,9 @@ pub(crate) use rules::saved_classes;
 
 use iced::widget::{Space, container, mouse_area, row};
 use iced::{Background, Border, Element, Length, Padding, Theme, Widget as _};
-use signex_i18n::{I18n, ids, t};
+use signex_i18n::{I18n, MessageId, ids, t};
 use signex_types::theme::ThemeTokens;
-use signex_widgets::{text, text_input};
+use signex_widgets::{button, text};
 
 use super::setting_row;
 use super::{PrefMsg, PrefNav, PrefsView};
@@ -162,65 +162,53 @@ fn toolbar<'a>(
     tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, PrefMsg> {
-    row![
-        filter_field(filter, tokens, i18n),
+    // `.btn.sm`: 22 px high, content width, like the mockup's toolbar.
+    let small = crate::kit::button::size(true);
+    let action = |label: MessageId, msg: ClassesViewMsg, ghost: bool| {
+        let look = button(text(t!(i18n, label)).size(TS.caption))
+            .height(small.height)
+            .padding(small.padding)
+            .on_press(classes_msg(msg));
+        if ghost {
+            look.style(crate::kit::button::ghost(tokens))
+        } else {
+            look.style(crate::kit::button::small(tokens))
+        }
+    };
+    // 12 px under the intro (4 px already in its padding), 8 px above the table.
+    let bar = row![
+        container(crate::kit::search_field(
+            tokens,
+            t!(i18n, ids::PREFERENCES_CLASSES_FILTER),
+            filter,
+            |q| classes_msg(ClassesViewMsg::FilterChanged(q)),
+            None,
+        ))
+        .width(FILTER_W),
         text(t!(i18n, ids::PREFERENCES_CLASSES_COUNT, "count" => count))
             .size(TS.caption)
             .color(resolve(tokens).ink3),
         Space::new().width(Length::Fill),
-        dialog_button(
-            t!(i18n, ids::PREFERENCES_CLASSES_RESET),
-            DialogButtonKind::Ghost,
-            Some(classes_msg(ClassesViewMsg::ResetRequested)),
-            tokens,
+        action(
+            ids::PREFERENCES_CLASSES_RESET,
+            ClassesViewMsg::ResetRequested,
+            true
         ),
-        dialog_button(
-            t!(i18n, ids::PREFERENCES_CLASSES_ADD),
-            DialogButtonKind::Secondary,
-            Some(classes_msg(ClassesViewMsg::AddRequested)),
-            tokens,
+        action(
+            ids::PREFERENCES_CLASSES_ADD,
+            ClassesViewMsg::AddRequested,
+            false
         ),
     ]
     .spacing(SP.m)
-    .align_y(iced::Alignment::Center)
-    .boxed()
-}
-
-/// The "Filter classes" field: a search glyph and a borderless input in a
-/// Graphite field frame.
-fn filter_field<'a>(query: &'a str, tokens: &ThemeTokens, i18n: &I18n) -> Element<'a, PrefMsg> {
-    let r = resolve(tokens);
-    let (hint, ink) = (r.ink4, ti(tokens.text));
-    let glyph = iced::widget::svg(crate::icons::icon_chrome_search(
-        signex_types::theme::ThemeId::GraphiteDark,
-    ))
-    .width(TS.label)
-    .height(TS.label)
-    .style(move |_: &Theme, _| iced::widget::svg::Style {
-        color: Some(hint),
-        ..Default::default()
-    });
-    let input = text_input(t!(i18n, ids::PREFERENCES_CLASSES_FILTER), query)
-        .on_input(|q| classes_msg(ClassesViewMsg::FilterChanged(q)))
-        .padding(Padding::ZERO)
-        .size(TS.body)
-        .width(Length::Fill)
-        .style(move |_: &Theme, _| text_input::Style {
-            background: Background::Color(iced::Color::TRANSPARENT),
-            border: Border::default(),
-            placeholder: hint,
-            value: ink,
-            selection: iced::Color { a: 0.3, ..ink },
-        });
-    container(
-        row![glyph, input]
-            .spacing(SP.s + SP.xs / 2.0)
-            .align_y(iced::Alignment::Center),
-    )
-    .padding([SP.s, SP.m])
-    .width(FILTER_W)
-    .style(crate::styles::field(tokens, false))
-    .boxed()
+    .align_y(iced::Alignment::Center);
+    container(bar)
+        .padding(Padding {
+            top: SP.m,
+            bottom: SP.m,
+            ..Padding::ZERO
+        })
+        .boxed()
 }
 
 /// The inline confirmation Reset to Defaults… asks before replacing the list.
@@ -269,6 +257,58 @@ fn reset_confirmation<'a>(count: usize, tokens: &ThemeTokens, i18n: &I18n) -> El
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::layout_probe::{find, lay_out_texts, root_size};
+    use signex_types::theme::{ThemeId, theme_tokens};
+
+    /// Mockup row 150: the toolbar is a 26 px filter beside 22 px small
+    /// buttons, 8 px apart, 8 px under the heading's padding and 8 px above
+    /// the table.
+    #[test]
+    fn the_toolbar_is_a_26_px_filter_beside_22_px_buttons_with_8_px_around() {
+        let i18n = I18n::en_us();
+        let window = iced::Size::new(900.0, 400.0);
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let tokens = theme_tokens(id);
+            let bar = || toolbar(12, "", &tokens, &i18n);
+            let size = root_size(bar(), window);
+            let tall = crate::kit::metrics::FIELD_HEIGHT;
+            assert!(
+                (size.height - (tall + 2.0 * SP.m)).abs() < 0.5,
+                "{id:?}: {size:?} is not the 26 px filter plus 8 px above and below"
+            );
+
+            let texts = lay_out_texts(bar(), window);
+            let reset = find(
+                &texts,
+                &t!(i18n, ids::PREFERENCES_CLASSES_RESET).into_string(),
+            );
+            let add = find(
+                &texts,
+                &t!(i18n, ids::PREFERENCES_CLASSES_ADD).into_string(),
+            );
+            let button_h = crate::kit::metrics::BUTTON_SMALL_HEIGHT;
+            for label in [reset, add] {
+                // The label fills its button, so its height is the button's.
+                assert!(
+                    (label.bounds.height - button_h).abs() < 0.5,
+                    "{id:?}: {label:?}"
+                );
+                // Centred in the 26 px band, so a 22 px button fits in it.
+                let mid = SP.m + tall / 2.0;
+                assert!(
+                    (label.bounds.center_y() - mid).abs() < 1.0,
+                    "{id:?}: {label:?}"
+                );
+            }
+            // Text to text: both buttons' side padding and the 8 px gap.
+            let pad = crate::kit::metrics::BUTTON_SMALL_PAD_X;
+            let gap = add.bounds.x - (reset.bounds.x + reset.bounds.width);
+            assert!(
+                (gap - (2.0 * pad + SP.m)).abs() < 1.0,
+                "{id:?}: the buttons are {gap} px apart"
+            );
+        }
+    }
 
     /// Mockup row 150: the help says the list only seeds new libraries, so
     /// removing a class here leaves existing libraries as they are.

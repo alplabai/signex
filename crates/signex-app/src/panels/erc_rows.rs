@@ -9,7 +9,7 @@ use super::erc_panel::{ErcGroup, ErcPanelMsg, erc_row_text};
 use super::erc_waivers::{ErcWaiverStatus, violation_waiver_row, waive_action, waive_editor};
 use super::validation_kit::{
     FindingRow, GroupHeader, finding_row, group_header, row_action, severity_badge, show_action,
-    status_pill,
+    small_action, status_pill,
 };
 use super::*;
 use crate::styles::{PillTone, Spacing, TypeScale};
@@ -58,11 +58,19 @@ pub(super) fn group<'a>(ctx: &'a PanelContext, group: ErcGroup<'a>) -> Element<'
     col.boxed()
 }
 
-/// Where a finding is, on one line: the sheet's file name and the point.
+/// The sheet's name as the mockup writes it, without the extension.
+fn sheet_label(v: &ErcDiagnosticEntry) -> String {
+    v.sheet_path.file_stem().map_or_else(
+        || v.sheet_name.clone(),
+        |s| s.to_string_lossy().into_owned(),
+    )
+}
+
+/// Where a finding is, on one line: the sheet's name and the point.
 fn place_text(i18n: &signex_i18n::I18n, v: &ErcDiagnosticEntry) -> signex_i18n::Localized {
     t!(
         i18n, ids::PANELS_ERC_FINDING_PLACE,
-        "sheet" => v.sheet_name.as_str(),
+        "sheet" => sheet_label(v),
         "x" => format!("{:.2}", v.world_x),
         "y" => format!("{:.2}", v.shown_y)
     )
@@ -158,18 +166,20 @@ fn net_waiver_row<'a>(ctx: &'a PanelContext, w: &'a ErcWaiverEntry) -> Element<'
             )
             .into(),
             place: status_pill(status, tone, tokens),
-            extra: vec![row_action(
+            extra: vec![small_action(
                 t!(i18n, ids::PANELS_ERC_RESTORE),
                 PanelMsg::ErcNetWaiverSet {
                     rule_id: w.rule_id.clone(),
                     net: w.net.clone(),
                     waive: false,
                 },
+                true,
                 tokens,
             )],
             actions: Vec::new(),
             selected: false,
-            hovered: true,
+            // Not open: line 1 stays on one line with an ellipsis (#85).
+            hovered: false,
             on_press: None,
             on_enter: None,
             on_exit: None,
@@ -245,7 +255,7 @@ mod tests {
         let label = place_text(&i18n, &entries[0])
             .to_string()
             .replace(['\u{2068}', '\u{2069}'], "");
-        assert_eq!(label, "top.snxsch · 12.35, -6.00");
+        assert_eq!(label, "top · 12.35, -6.00");
         assert!(!label.contains('/') && !label.contains('\\') && !label.contains('\n'));
     }
 }

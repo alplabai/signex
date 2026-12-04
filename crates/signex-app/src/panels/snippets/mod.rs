@@ -8,6 +8,8 @@
 
 mod thumb;
 
+pub(crate) use thumb::thumbnail_canvas;
+
 use iced::widget::{Column, Space, column, container, mouse_area, row, svg};
 use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
@@ -126,11 +128,7 @@ fn list<'a>(ctx: &'a PanelContext, view: &'a SnippetsView) -> Element<'a, PanelM
     let mut list = Column::new().width(Length::Fill);
     if view.groups.is_empty() {
         let line = t!(ctx.i18n, ids::PANELS_SNIPPETS_NO_MATCH, "filter" => view.query.trim());
-        list = list.push(
-            container(text(line).size(TS.body).color(r.ink3))
-                .padding([0.0, PAD])
-                .boxed(),
-        );
+        list = list.push(container(text(line).size(TS.body).color(r.ink3)).boxed());
         return list.boxed();
     }
     for group in &view.groups {
@@ -143,9 +141,7 @@ fn list<'a>(ctx: &'a PanelContext, view: &'a SnippetsView) -> Element<'a, PanelM
                 container(card_view(ctx, card))
                     .padding(Padding {
                         top: GAP,
-                        left: PAD,
-                        right: PAD,
-                        bottom: 0.0,
+                        ..Padding::ZERO
                     })
                     .boxed(),
             );
@@ -163,7 +159,6 @@ fn list<'a>(ctx: &'a PanelContext, view: &'a SnippetsView) -> Element<'a, PanelM
             .spacing(6)
             .align_y(Alignment::Center),
         )
-        .padding([0.0, PAD])
         .boxed(),
     )
     .boxed()
@@ -194,7 +189,7 @@ fn group_header<'a>(ctx: &'a PanelContext, group: &'a SnippetGroup) -> Element<'
     .spacing(6)
     .align_y(Alignment::Center);
     button(label)
-        .padding([0.0, PAD])
+        .padding(Padding::ZERO)
         .width(Length::Fill)
         .height(METRICS.row)
         .style(crate::styles::ghost_button(&ctx.tokens))

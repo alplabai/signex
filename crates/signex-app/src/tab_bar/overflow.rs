@@ -3,7 +3,7 @@
 //! and ends in a "+N" button whose menu lists the rest. The fit is computed
 //! from measured text widths, the way the dock strip's is (`dock::tab_fit`).
 
-use iced::widget::{Widget, container, row, svg};
+use iced::widget::{Widget, container, row};
 use iced::{Background, Border, Element, Length};
 use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::active_bar_dropdown::{DropdownEntry, MenuMetrics, RowPaint};
@@ -78,18 +78,38 @@ pub(crate) fn tab_label(
 ) -> String {
     let page_title = page_tab::tab_title(&tab.kind, projects, i18n);
     super::ellipsize_title(
-        page_title.as_deref().unwrap_or(&tab.title),
+        page_title.as_deref().unwrap_or_else(|| display_name(tab)),
         super::MAX_TAB_TITLE_CHARS,
     )
+}
+
+/// The name a tab carries: a schematic or board tab shows its file name with
+/// the extension (`power.snxsch`), every other tab its title.
+pub(crate) fn display_name(tab: &TabInfo) -> &str {
+    let names_document = matches!(
+        tab.kind,
+        crate::app::TabKind::Schematic | crate::app::TabKind::Pcb
+    );
+    names_document
+        .then(|| super::tab_file_path(tab))
+        .flatten()
+        .and_then(|path| path.file_name())
+        .and_then(|name| name.to_str())
+        .unwrap_or(&tab.title)
 }
 
 /// Natural width of `tab` in the strip: its kind code, label, dirty dot,
 /// read-only pill, close button, padding and its 1 px edge.
 fn tab_width(tab: &TabInfo, marks: &TabMarks<'_>) -> f32 {
     let i18n = marks.i18n;
-    let code = signex_i18n::t!(i18n, graphite::kind_glyph(&tab.kind)).into_string();
+    let mark = if graphite::kind_icon(&tab.kind).is_some() {
+        graphite::KIND_GLYPH
+    } else {
+        let code = signex_i18n::t!(i18n, graphite::kind_glyph(&tab.kind)).into_string();
+        text_width_in(&code, TS.caption, graphite::mono())
+    };
     let mut w = TAB_PAD_LEFT
-        + text_width_in(&code, TS.caption, graphite::mono())
+        + mark
         + TAB_GAP
         + text_width_in(
             &tab_label(tab, marks.projects, i18n),
@@ -154,7 +174,7 @@ pub(crate) fn strip_split(
         .iter()
         .map(|&i| tab_width(&tabs[i], marks))
         .collect();
-    let room = marks.strip_width - project_name_width(marks) - super::find::field_room(marks);
+    let room = marks.strip_width - project_name_width(marks);
     let active_at = visible.iter().position(|&i| i == active);
     let at = split(&widths, active_at, room, button_width(visible.len(), marks));
     Split {
@@ -175,19 +195,14 @@ pub(super) fn overflow_button(
 ) -> Element<'static, TabMessage> {
     let ink = resolve(tokens).ink3;
     let (hover, line) = (ti(tokens.hover), ti(tokens.border));
-    let chevron = svg(crate::icons::icon_chrome_chevron_down(theme))
-        .width(CHEVRON)
-        .height(CHEVRON)
-        .style(move |_: &iced::Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        });
+    let chevron =
+        graphite::glyph::<TabMessage>(crate::icons::icon_chrome_chevron_down(theme), CHEVRON, ink);
     let content = row![
         text(button_label(count, i18n))
             .size(TS.caption)
             .color(ink)
             .boxed(),
-        chevron.boxed(),
+        chevron,
     ]
     .spacing(BUTTON_GAP)
     .align_y(iced::Alignment::Center);
@@ -273,13 +288,15 @@ fn hidden_row<M: Clone + 'static>(
 
 /// The menu of the "+N" button: the "Hidden tabs" caption, then one row
 /// per tab in `hidden` (indices into `tabs`, page tabs titled from
-/// `projects`); picking a row sends `on_pick(index)`.
+/// `projects`), a separator and the `find` row; picking a row sends
+/// `on_pick(index)`.
 pub(crate) fn hidden_tab_entries<M: Clone + 'static>(
     (tabs, projects): (&[TabInfo], &[LoadedProject]),
     hidden: &[usize],
     i18n: &signex_i18n::I18n,
     tokens: &ThemeTokens,
     on_pick: impl Fn(usize) -> M,
+    find: Element<'static, M>,
 ) -> Vec<DropdownEntry<M>> {
     let caption =
         signex_i18n::t!(i18n, signex_i18n::menu_ids::CTX_TAB_OVERFLOW_CAPTION).into_string();
@@ -294,6 +311,7 @@ pub(crate) fn hidden_tab_entries<M: Clone + 'static>(
                 tokens,
             )))
         }))
+        .chain([DropdownEntry::Separator, DropdownEntry::Custom(find)])
         .collect()
 }
 
@@ -409,10 +427,10 @@ mod tests {
         assert!(narrow.hidden.iter().all(|i| !narrow.shown.contains(i)));
     }
 
-    /// The Find a tab field takes its room from the tabs: a strip that just
-    /// holds every tab hides some once the field shows.
+    /// The strip has no Find a tab field, so a typed filter takes no room
+    /// from the tabs: a strip that just holds every tab hides none.
     #[test]
-    fn the_find_field_takes_its_room_from_the_tabs() {
+    fn a_find_filter_takes_no_room_from_the_tabs() {
         let tabs: Vec<TabInfo> = (0..3)
             .map(|i| tab(&format!("sheet-{i}.snxsch"), TabKind::Schematic))
             .collect();
@@ -420,18 +438,15 @@ mod tests {
         let (none, i18n) = (HashSet::new(), signex_i18n::I18n::en_us());
         let probe = marks(&none, &i18n, 0.0);
         let total: f32 = tabs.iter().map(|t| tab_width(t, &probe)).sum();
-        let without = marks(&none, &i18n, total + 1.0);
-        assert!(strip_split(&tabs, &visible, 0, &without).hidden.is_empty());
         let with = TabMarks {
-            find_query: Some(""),
+            find_query: Some("sheet"),
             ..marks(&none, &i18n, total + 1.0)
         };
-        let split = strip_split(&tabs, &visible, 0, &with);
-        assert!(!split.hidden.is_empty(), "{split:?}");
-        assert!(split.shown.contains(&0), "the active tab still shows");
+        assert!(strip_split(&tabs, &visible, 0, &with).hidden.is_empty());
     }
 
-    /// The menu is the caption, then one row per hidden tab.
+    /// The menu is the caption, one row per hidden tab, a separator and the
+    /// Find a tab row last (ruling D7).
     #[test]
     fn the_menu_lists_the_hidden_tabs_under_its_caption() {
         let tabs = [
@@ -441,17 +456,35 @@ mod tests {
         ];
         let i18n = signex_i18n::I18n::en_us();
         let tokens = signex_types::theme::theme_tokens(ThemeId::GraphiteDark);
-        let rows = hidden_tab_entries((&tabs, &[]), &[1, 2], &i18n, &tokens, |i| i);
-        assert_eq!(rows.len(), 3);
+        let find = container(iced::widget::space::horizontal()).boxed();
+        let rows = hidden_tab_entries((&tabs, &[]), &[1, 2], &i18n, &tokens, |i| i, find);
+        assert_eq!(rows.len(), 5);
         assert!(matches!(&rows[0], DropdownEntry::Header(h) if h == "Hidden tabs"));
+        assert!(matches!(&rows[3], DropdownEntry::Separator));
         assert!(
-            rows[1..]
+            rows[1..3]
                 .iter()
+                .chain(&rows[4..])
                 .all(|r| matches!(r, DropdownEntry::Custom(_)))
         );
         let width = hidden_menu_width((&tabs, &[]), &[1, 2], &i18n, iced::Font::DEFAULT);
         let metrics = MenuMetrics::GRAPHITE;
         assert!((metrics.min_width..=metrics.max_width).contains(&width));
+    }
+
+    /// A schematic or board tab carries its file name with the extension;
+    /// other tabs keep their title.
+    #[test]
+    fn a_document_tab_carries_its_file_extension() {
+        let mut sheet = tab("power", TabKind::Schematic);
+        sheet.path = PathBuf::from("/w/proj/power.snxsch");
+        assert_eq!(display_name(&sheet), "power.snxsch");
+        let mut board = tab("carrier", TabKind::Pcb);
+        board.path = PathBuf::from("/w/proj/carrier.snxpcb");
+        assert_eq!(display_name(&board), "carrier.snxpcb");
+        let mut other = tab("Stack", TabKind::LayerStack);
+        other.path = PathBuf::from("/w/proj/carrier.snxpcb");
+        assert_eq!(display_name(&other), "Stack");
     }
 
     #[test]

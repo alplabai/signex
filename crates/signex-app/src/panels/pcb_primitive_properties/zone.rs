@@ -22,10 +22,9 @@ use super::linked::{
 };
 use super::pour_shape;
 use super::rows::{
-    Look, PAD_X, Section, chip, dropdown, field, labelled, live_checkbox, mm_field, net_row, stack,
+    Look, Section, chip, dropdown, field, labelled, live_checkbox, mm_field, net_row, stack,
     with_tip,
 };
-use super::stack_rows::caption;
 use super::{
     PcbPrimitiveMsg, PrimitiveCommon, PrimitiveField as F, PrimitiveTarget, SP, TS, ZoneFacts,
     ZoneKind, format_number, net_info,
@@ -191,20 +190,6 @@ fn pour<'a>(look: Look<'a>, f: &'a ZoneFacts) -> Option<Element<'a, PanelMsg>> {
         false,
         None,
     );
-    // The Copper card, with Repour and Shelve, leads the section (Caner,
-    // 2026-11-24). What a pour about to be placed holds is not known yet.
-    if !common.target.is_placement() {
-        s.push(
-            common,
-            ids::PCB_PRIM_POUR_COPPER,
-            linked(look, common, dz::SHELVE, copper_card(look, f)),
-        );
-        s.push(
-            common,
-            ids::PCB_PRIM_POUR_COPPER,
-            caption(look, look.t(ids::PCB_PRIM_POUR_SHELVE_NOTE)),
-        );
-    }
     for (label, row) in pour_shape::fill_rows(look, f) {
         s.push(common, label, row);
     }
@@ -282,10 +267,19 @@ fn pour<'a>(look: Look<'a>, f: &'a ZoneFacts) -> Option<Element<'a, PanelMsg>> {
                 on,
             },
         ))
-        .padding([SP.xs, PAD_X])
+        .padding(crate::kit::inset::vertical(SP.xs))
         .width(Length::Fill)
         .boxed(),
     );
+    // The Copper card ends the section (mockup row 99, D12). What a pour
+    // about to be placed holds is not known yet.
+    if !common.target.is_placement() {
+        s.push(
+            common,
+            ids::PCB_PRIM_POUR_COPPER,
+            linked(look, common, dz::SHELVE, copper_card(look, f)),
+        );
+    }
     s.finish()
 }
 
@@ -401,16 +395,21 @@ fn copper_card<'a>(look: Look<'a>, f: &'a ZoneFacts) -> Element<'a, PanelMsg> {
             .width(Length::Fill)
             .style(card_style(look.tokens())),
     )
-    .padding([SP.xs, PAD_X])
+    .padding(crate::kit::inset::vertical(SP.xs))
     .width(Length::Fill)
     .boxed()
 }
 
-/// Repour (greyed while shelved), Unfill (#2506), Shelve or Unshelve, and
-/// the ⋯ button.
+/// Repour with its 12 px icon (greyed while shelved), Shelve or Unshelve,
+/// Unfill (#2506), then the ⋯ button at the right end.
 fn card_actions<'a>(look: Look<'a>, f: &'a ZoneFacts) -> Element<'a, PanelMsg> {
     let shelved = f.shelved == Some(true);
-    let repour = small_button(look, look.t(ids::PCB_PRIM_POUR_REPOUR), repour_message(f));
+    let repour = small_button(
+        look,
+        look.t(ids::PCB_PRIM_POUR_REPOUR),
+        Some(GLYPH_REPOUR),
+        repour_message(f),
+    );
     let repour = if shelved {
         with_tip(look, repour, ids::PCB_PRIM_POUR_REPOUR_SHELVED_TIP)
     } else {
@@ -418,15 +417,30 @@ fn card_actions<'a>(look: Look<'a>, f: &'a ZoneFacts) -> Element<'a, PanelMsg> {
     };
     let unfill = with_tip(
         look,
-        small_button(look, look.t(ids::PCB_PRIM_POUR_UNFILL), unfill_message(f)),
+        small_button(
+            look,
+            look.t(ids::PCB_PRIM_POUR_UNFILL),
+            None,
+            unfill_message(f),
+        ),
         ids::PCB_PRIM_POUR_UNFILL_TIP,
     );
     let shelve = if shelved {
-        small_button(look, look.t(ids::PCB_PRIM_POUR_UNSHELVE), shelve_message(f))
+        small_button(
+            look,
+            look.t(ids::PCB_PRIM_POUR_UNSHELVE),
+            None,
+            shelve_message(f),
+        )
     } else {
         with_tip(
             look,
-            small_button(look, look.t(ids::PCB_PRIM_POUR_SHELVE), shelve_message(f)),
+            small_button(
+                look,
+                look.t(ids::PCB_PRIM_POUR_SHELVE),
+                None,
+                shelve_message(f),
+            ),
             ids::PCB_PRIM_POUR_SHELVE_TIP,
         )
     };
@@ -436,8 +450,8 @@ fn card_actions<'a>(look: Look<'a>, f: &'a ZoneFacts) -> Element<'a, PanelMsg> {
         .style(menu_button_style(look.tokens(), f.menu_open));
     row![
         repour,
-        unfill,
         shelve,
+        unfill,
         Space::new().width(Length::Fill),
         with_tip(look, menu_button.boxed(), ids::PCB_PRIM_POUR_MENU_TIP),
     ]
@@ -514,43 +528,40 @@ fn pour_menu<'a>(look: Look<'a>, common: &PrimitiveCommon) -> Element<'a, PanelM
         .boxed()
 }
 
-/// A small card button: caption text on the field fill with a
-/// hairline; greyed and deaf without a message.
+/// The 12 px Repour glyph (mockup `#i-repour`).
+const GLYPH_REPOUR: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M13 8a5 5 0 11-1.5-3.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M12 1.8v2.8H9.2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>"#;
+/// Side of a glyph inside a small button.
+const BUTTON_GLYPH: f32 = 12.0;
+
+/// A small card button (the kit's `.btn.sm`): caption text, led by `glyph`
+/// when given; greyed and deaf without a message.
 fn small_button<'a>(
     look: Look<'a>,
     label: impl Into<Label<'a>>,
+    glyph: Option<&'static [u8]>,
     msg: Option<PourMsg>,
 ) -> Element<'a, PanelMsg> {
     let tokens = look.tokens();
-    let r = resolve(tokens);
-    let (fill, line, ink, ink4) = (r.field, ti(tokens.border), ti(tokens.text), r.ink4);
-    let hover = overlay(tokens, Overlay::Hover);
-    button(
-        text(label)
-            .size(TS.caption)
-            .wrapping(iced::widget::text::Wrapping::None),
-    )
-    .padding([SP.xs, SP.m])
-    .on_press_maybe(msg.map(pour_msg))
-    .style(move |_: &Theme, status| {
-        let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
-        button::Style {
-            background: Some(Background::Color(if hovered { hover } else { fill })),
-            text_color: if status == button::Status::Disabled {
-                ink4
-            } else {
-                ink
-            },
-            border: Border {
-                width: 1.0,
-                color: line,
-                radius: Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            ..button::Style::default()
-        }
-    })
-    .boxed()
+    let ink = if msg.is_some() {
+        ti(tokens.text)
+    } else {
+        resolve(tokens).ink4
+    };
+    let caption = text(label)
+        .size(TS.caption)
+        .wrapping(iced::widget::text::Wrapping::None)
+        .boxed();
+    let face = match glyph {
+        Some(bytes) => row![
+            crate::styles::tinted_glyph(crate::icons::static_glyph(bytes), BUTTON_GLYPH, ink),
+            caption
+        ]
+        .spacing(SP.xs)
+        .align_y(iced::Alignment::Center)
+        .boxed(),
+        None => caption,
+    };
+    crate::kit::button::small_face(tokens, face, msg.map(pour_msg))
 }
 
 /// The ⋯ icon button: no frame at rest, the hover fill, and the
@@ -722,48 +733,66 @@ mod tests {
         assert_eq!(unfill_message(&read_only), None);
     }
 
-    /// Caner, 2026-11-25: the Copper card's buttons read Repour, Unfill,
-    /// Shelve from left to right, on one line.
+    /// D12: the Copper card's buttons read Repour, Shelve, Unfill from left
+    /// to right, on one line, in Light and Dark; the buttons are the small
+    /// 22 px height.
     #[test]
-    fn the_copper_card_puts_unfill_between_repour_and_shelve() {
+    fn the_copper_card_reads_repour_shelve_then_unfill_on_one_line() {
         use crate::layout_probe::{find, lay_out_texts};
-        let (app, _boot) = crate::app::Signex::new();
-        let ctx = app.document_view.panel_ctx.clone();
-        let look = Look::of(&ctx);
-        let f = pour(Some(false));
-        let texts = lay_out_texts(card_actions(look, &f), iced::Size::new(400.0, 200.0));
-        let (repour, unfill, shelve) = (
-            find(&texts, "Repour").bounds,
-            find(&texts, "Unfill").bounds,
-            find(&texts, "Shelve").bounds,
-        );
-        assert!(repour.x < unfill.x && unfill.x < shelve.x);
-        assert!((repour.y - unfill.y).abs() < 0.5 && (unfill.y - shelve.y).abs() < 0.5);
+        for id in [
+            signex_types::theme::ThemeId::GraphiteLight,
+            signex_types::theme::ThemeId::GraphiteDark,
+        ] {
+            let mut ctx = context();
+            ctx.tokens = signex_types::theme::theme_tokens(id);
+            let look = Look::of(&ctx);
+            let f = pour(Some(false));
+            let texts = lay_out_texts(card_actions(look, &f), iced::Size::new(400.0, 200.0));
+            let (repour, shelve, unfill) = (
+                find(&texts, "Repour").bounds,
+                find(&texts, "Shelve").bounds,
+                find(&texts, "Unfill").bounds,
+            );
+            assert!(repour.x < shelve.x && shelve.x < unfill.x, "{id:?}");
+            // A button's text fills its height, but the one led by a glyph sits
+            // in a row at its own height; one line means the same centre.
+            assert!(
+                (repour.center_y() - shelve.center_y()).abs() < 0.5
+                    && (shelve.center_y() - unfill.center_y()).abs() < 0.5,
+                "{id:?}: {repour:?} {shelve:?} {unfill:?}"
+            );
+            let size = crate::layout_probe::root_size(
+                card_actions(look, &f),
+                iced::Size::new(400.0, 200.0),
+            );
+            assert!(size.height <= 24.5, "{id:?}: small buttons, {size:?}");
+        }
     }
 
-    /// Caner, 2026-11-24: a placed pour's Copper card, with Repour and
-    /// Shelve, is the first row of its Pour section, above Fill Mode.
+    /// D12 (mockup row 99): a placed pour's Copper card is the last row of
+    /// its Pour section, below Remove Dead Copper, and the "Shelve is one
+    /// undo step" sentence is gone.
     #[test]
-    fn the_copper_card_leads_the_pour_section() {
+    fn the_copper_card_ends_the_pour_section() {
         use crate::layout_probe::{find, lay_out_texts};
-        let (app, _boot) = crate::app::Signex::new();
-        let ctx = app.document_view.panel_ctx.clone();
-        let look = Look::of(&ctx);
-        let f = pour(Some(false));
-        let section = super::pour(look, &f).expect("a pour has a Pour section");
-        let texts = lay_out_texts(section, iced::Size::new(400.0, 2000.0));
-        let copper = find(&texts, "Copper").bounds.y;
-        let repour = find(&texts, "Repour").bounds.y;
-        let shelve = find(&texts, "Shelve").bounds.y;
-        let fill_mode = find(&texts, "Fill Mode").bounds.y;
-        assert!(copper < fill_mode && repour < fill_mode && shelve < fill_mode);
-        // Only the section's title is above the card.
-        let above: Vec<&str> = texts
-            .iter()
-            .filter(|t| t.bounds.y < copper)
-            .map(|t| t.text.as_str())
-            .collect();
-        assert_eq!(above.len(), 1, "the title alone: {above:?}");
+        for id in [
+            signex_types::theme::ThemeId::GraphiteLight,
+            signex_types::theme::ThemeId::GraphiteDark,
+        ] {
+            let mut ctx = context();
+            ctx.tokens = signex_types::theme::theme_tokens(id);
+            let look = Look::of(&ctx);
+            let f = pour(Some(false));
+            let section = super::pour(look, &f).expect("a pour has a Pour section");
+            let texts = lay_out_texts(section, iced::Size::new(400.0, 2000.0));
+            let copper = find(&texts, "Copper").bounds.y;
+            let dead = find(&texts, "Remove Dead Copper").bounds.y;
+            let fill_mode = find(&texts, "Fill Mode").bounds.y;
+            assert!(fill_mode < dead && dead < copper, "{id:?}");
+            for t in &texts {
+                assert!(!t.text.starts_with("Shelve is one undo step"), "{id:?}");
+            }
+        }
     }
 
     /// Mockup row 99: Corner Size is greyed and takes no typing while the

@@ -151,6 +151,12 @@ fn a_route_from_operands_lands_as_the_clicked_route_in_one_step() {
     let net_b = || vec![pad(3, 5.0, 0.0, (2, "B"))];
     let clicked_dir = tempfile::tempdir().unwrap();
     let (mut clicked, clicked_path) = open(clicked_dir.path(), around_board(net_b(), vec![]));
+    // The clicked route reaches P2 and is ended by Esc (#3497).
+    clicked
+        .interaction_state
+        .route_page
+        .toggles
+        .terminate_at_pad = false;
     run(&mut clicked, "place_board_route");
     click(&mut clicked, 0.0, 0.0);
     click(&mut clicked, 10.0, 0.0);
@@ -546,4 +552,87 @@ fn a_pair_start_off_the_layer_is_planned_alike_by_click_and_operands() {
     let (vias, tracks) = starts(&app, &path);
     assert_eq!(vias.len(), 1, "one start via: {vias:?}");
     assert_eq!((vias, tracks), starts(&clicked, &clicked_path));
+}
+
+/// The off-layer pair of the test above, routed with the board's corner.
+fn off_layer_pair() -> Value {
+    let mut board = pair_board(["USB_P", "USB_N"]);
+    board["segments"][1]["layer"] = json!("BottomCopper");
+    board
+}
+
+/// The off-layer pair routed from operands at the board's default corner.
+fn route_off_layer_pair_by_operands(dir: &Path) -> (Signex, PathBuf) {
+    let (mut app, path) = open(dir, off_layer_pair());
+    let operands = [
+        document(&path),
+        "net=USB_N".into(),
+        point(&app, &path, "start", 1.0, 0.5),
+        point(&app, &path, "end", 11.0, 0.0),
+    ];
+    answered(headless(&mut app, "place_board_diff_pair", &operands));
+    (app, path)
+}
+
+/// #3495 (Caner 2026-12-03): a pair bends at the board's 45° default. Its
+/// detour round net C's pad takes 45° legs, and net USB_P's member keeps
+/// the 0.2 mm clearance from USB_N's own start via at (1, −0.5), which
+/// the centre line alone does not see.
+#[test]
+fn a_pair_at_45_degrees_keeps_the_clearance_from_the_other_nets_start_via() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, path) = route_off_layer_pair_by_operands(dir.path());
+    let board = board_of(&app, &path);
+    let via = board
+        .vias
+        .iter()
+        .find(|v| v.net == 2)
+        .expect("USB_N's start via");
+    assert_eq!(via.position, Point::new(1.0, -0.5));
+    let via_shape = pcb_geom::via_shape(via).expect("a via shape");
+    let routed: Vec<_> = (board.segments.iter())
+        .filter(|s| s.layer == "TopCopper" && (s.net == 1 || s.net == 2))
+        .collect();
+    assert!(routed.len() > 2, "the pair landed: {routed:?}");
+    for track in routed.iter().filter(|t| t.net == 1) {
+        let shape = pcb_geom::track_shape(track).expect("a track shape");
+        let (gap, _, _) = pcb_geom::shape_gap(&shape, &via_shape);
+        assert!(gap >= 200_000, "{track:?}: {gap} nm from the via");
+    }
+    let run_of =
+        |t: &signex_types::pcb::Segment| ((t.end.x - t.start.x).abs(), (t.end.y - t.start.y).abs());
+    let axis_or_45 = routed.iter().all(|t| {
+        let (dx, dy) = run_of(t);
+        dx < 1e-6 || dy < 1e-6 || (dx - dy).abs() < 1e-6
+    });
+    assert!(axis_or_45, "{routed:?}");
+    let diagonal = routed.iter().any(|t| {
+        let (dx, dy) = run_of(t);
+        dx > 1e-6 && (dx - dy).abs() < 1e-6
+    });
+    assert!(diagonal, "the detour bends at 45°: {routed:?}");
+    assert_eq!(
+        app.interaction_state.board_corner_rule(),
+        signex_types::corner::CornerRule::BOARD_ROUTING_DEFAULT
+    );
+}
+
+/// #3495: a click and the operand form plan the off-layer pair alike at
+/// 45°: both land, with the same tracks and vias.
+#[test]
+fn a_pair_bends_alike_at_45_degrees_by_click_and_operands() {
+    let clicked_dir = tempfile::tempdir().unwrap();
+    let (mut clicked, clicked_path) = open(clicked_dir.path(), off_layer_pair());
+    let before = board_of(&clicked, &clicked_path).segments.len();
+    run(&mut clicked, "place_board_diff_pair");
+    click(&mut clicked, 1.0, 0.5);
+    click(&mut clicked, 11.0, 0.0);
+    escape(&mut clicked);
+    let landed = board_of(&clicked, &clicked_path);
+    assert!(landed.segments.len() > before, "the click landed the pair");
+    assert_eq!(landed.vias.len(), 1, "with its start via");
+
+    let dir = tempfile::tempdir().unwrap();
+    let (app, path) = route_off_layer_pair_by_operands(dir.path());
+    assert_eq!(copper(&app, &path), copper(&clicked, &clicked_path));
 }

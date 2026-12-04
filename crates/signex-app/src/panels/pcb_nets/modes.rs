@@ -15,12 +15,12 @@ use signex_widgets::{Label, button, text};
 
 use super::detail::{copper_of, layer_text, length_value, pair_rules};
 use super::model::{PcbDiffPairRow, PcbNetsSummary, PcbPanelMsg, PcbPourChip, PcbPourRow};
-use super::table::{chip_style, foot, note, page};
+use super::table::{foot, note, page};
 use super::{SP, TS, board_classes, msg, separator};
 use crate::panels::pcb_primitive_properties::{PourMsg, PrimitiveTarget};
 use crate::panels::{PanelContext, PanelMsg, PcbPrimitiveMsg, board_net_classes};
 use crate::pcb_canvas::layer_style::layer_colour;
-use crate::styles::{DialogButtonKind, dialog_button, ti, tokens::resolve};
+use crate::styles::{DialogButtonKind, chip_style, dialog_button, ti, tokens::resolve};
 
 fn semibold() -> iced::Font {
     iced::Font {
@@ -103,7 +103,7 @@ fn pair_row<'a>(ctx: &'a PanelContext, pair: &'a PcbDiffPairRow) -> Element<'a, 
     .spacing(SP.xs);
     button(lines)
         .width(Length::Fill)
-        .padding([SP.s, SP.l])
+        .padding([SP.s, SP.s])
         .on_press(msg(PcbPanelMsg::PairClicked(pair.name.clone())))
         .style(crate::styles::hover_row(&ctx.tokens, is_selected))
         .boxed()

@@ -35,6 +35,7 @@ define_ids! {
     SKETCH_PARAMETERS_USE_GRID = "sketch-parameters-use-grid";
     SKETCH_PARAMETERS_USE_CIRCULAR = "sketch-parameters-use-circular";
     SKETCH_PARAMETERS_USE_PAD = "sketch-parameters-use-pad";
+    SKETCH_PARAMETERS_USE_PADS = "sketch-parameters-use-pads";
     SKETCH_PARAMETERS_USE_POUR = "sketch-parameters-use-pour";
     SKETCH_PARAMETERS_USE_CUTOUT = "sketch-parameters-use-cutout";
     SKETCH_PARAMETERS_USE_HOLE = "sketch-parameters-use-hole";

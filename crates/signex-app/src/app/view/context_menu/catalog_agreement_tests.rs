@@ -60,14 +60,14 @@ const SURFACE_LOCAL: &[(&str, &str)] = &[
     ("1 planned tool…", "planned tools, no behaviour"),
     // Project tree: the Print row keeps its own wording (menu text per
     // surface is a later concern).
-    ("Print...", "tree-addressed wording, no per-surface id"),
+    ("Print…", "tree-addressed wording, no per-surface id"),
     // Canvas: planned rows that run nothing yet, in the "Planned (N)"
     // flyout (docs/MENU_BAR.md, "Sheet right-click menu").
     ("References", "planned submenu stub"),
     ("Snippets", "planned submenu stub"),
-    ("Comment...", "planned, no behaviour"),
-    ("Pin Mapping...", "planned, no behaviour"),
-    ("Supplier Links...", "planned, no behaviour"),
+    ("Comment…", "planned, no behaviour"),
+    ("Pin Mapping…", "planned, no behaviour"),
+    ("Supplier Links…", "planned, no behaviour"),
     // Canvas: the In variant flyout (mockup row 62). Fitted and Not fitted set
     // the one selected part in the active variant (#3137); the catalog's
     // `toggle_part_fit` toggles the selection instead, so the rows have no
@@ -82,34 +82,33 @@ const SURFACE_LOCAL: &[(&str, &str)] = &[
     ("New variant…", "project-addressed"),
     // Project tree: every action is addressed by a tree key or path the
     // palette cannot supply.
-    (
-        "Make Project Available Online...",
-        "planned, tree-addressed",
-    ),
+    ("Make Project Available Online…", "planned, tree-addressed"),
     ("Validate Project", "tree-addressed"),
     // #1312: runs for the clicked project, which the palette cannot name.
     ("Update PCB Document", "tree-addressed"),
-    ("Add Existing to Project...", "tree-addressed"),
-    ("Rename...", "tree-addressed"),
+    ("Add Existing to Project…", "tree-addressed"),
+    ("Rename…", "tree-addressed"),
     ("Close Project Documents", "tree-addressed"),
     ("Close Project", "tree-addressed"),
     ("Explore", "tree-addressed"),
     ("Variant Manager", "tree-addressed"),
-    ("Project Packager...", "planned, tree-addressed"),
-    ("Project Releaser...", "planned, tree-addressed"),
-    ("Share...", "planned, tree-addressed"),
-    ("Enable Version Control...", "tree-addressed"),
+    ("Project Packager…", "planned, tree-addressed"),
+    ("Project Releaser…", "planned, tree-addressed"),
+    ("Share…", "planned, tree-addressed"),
+    ("Enable Version Control…", "tree-addressed"),
     // The library node's Add New flyout (mockup row 20).
     ("Component", "library-node action"),
     ("Symbol Library", "library-node or project action"),
     ("Footprint Library", "library-node action"),
     ("Refresh All Pricing", "library-node action"),
-    ("Remove from Project...", "tree-addressed"),
+    ("Remove from Project…", "tree-addressed"),
     ("Open", "tree-addressed"),
     // The project root's Add New to Project flyout.
     ("Schematic", "tree-addressed"),
-    ("Schematic from template...", "tree-addressed"),
+    ("Schematic from template…", "tree-addressed"),
     ("PCB", "tree-addressed"),
+    // #3475: the New PCB dialog for the clicked project.
+    ("PCB with different setup…", "tree-addressed"),
     ("Component Library", "project action"),
     ("PCB Library", "tree-addressed"),
     ("Design Notebook", "tree-addressed"),
@@ -118,7 +117,7 @@ const SURFACE_LOCAL: &[(&str, &str)] = &[
     ("Export Job", "planned, tree-addressed"),
     ("Constraint File", "planned, tree-addressed"),
     ("VHDL File", "planned, tree-addressed"),
-    ("Show Differences...", "planned, tree-addressed"),
+    ("Show Differences…", "planned, tree-addressed"),
     ("Show History", "tree-addressed"),
     ("Collapse", "tree-addressed"),
     ("Expand", "tree-addressed"),

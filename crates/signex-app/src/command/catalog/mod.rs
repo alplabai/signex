@@ -241,9 +241,9 @@ mod tests {
         // fails here (drift guard toward #271/#272). (command id, menu text)
         const MENU: &[(&str, &str)] = &[
             ("new_document", "New Project"),
-            ("open_document", "Open..."),
+            ("open_document", "Open…"),
             ("save_document", "Save"),
-            ("save_document_as", "Save As..."),
+            ("save_document_as", "Save As…"),
             ("smart_paste", "Paste Special"),
             ("delete_selection", "Delete"),
             ("select_all", "Select All"),
@@ -253,11 +253,11 @@ mod tests {
             ("place_wire", "Wire"),
             ("place_bus", "Bus"),
             ("place_net_label", "Net Label"),
-            ("open_components_panel", "Component..."),
+            ("open_components_panel", "Component…"),
             ("run_erc", "Electrical Rules Check"),
             ("open_erc_dialog", "Electrical Rules Check"),
             ("next_grid", "Cycle Grid Size"),
-            ("open_preferences", "Preferences..."),
+            ("open_preferences", "Preferences…"),
             ("show_current_command_hotkeys", "Keyboard Shortcuts"),
         ];
         for (id, expected) in MENU {

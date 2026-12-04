@@ -9,7 +9,7 @@ use iced::widget::{Column, Row, container};
 use iced::{Alignment, Element, Length, Widget as _};
 use iced_aw::Wrap;
 use signex_i18n::{I18n, ListKind, UserText, ids, t};
-use signex_widgets::chips::{ChipMetrics, ChipStyle, chip};
+use signex_widgets::chips::{ChipMetrics, chip};
 use signex_widgets::{button, text, text_input};
 
 use super::SchFilterMsg;
@@ -19,8 +19,8 @@ use crate::active_bar::{
 use crate::panels::form_look::{ghost_button, text_input_style, value_field_button};
 use crate::panels::graphite::hint_tooltip;
 use crate::panels::{PanelContext, PanelMsg};
-use crate::styles::tokens::{hover_overlay, resolve};
-use crate::styles::{Spacing, TypeScale, ti};
+use crate::styles::tokens::resolve;
+use crate::styles::{Spacing, TypeScale, chip_style};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -34,10 +34,13 @@ fn msg(m: SchFilterMsg) -> PanelMsg {
 
 /// The Presets section, collapsible like a Properties section.
 pub(super) fn section<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
-    ctx.collapsible(
+    // The saved-preset count rides the header as a pill (mockup #56 `.sec`).
+    let count = u32::try_from(ctx.custom_filter_presets.len()).unwrap_or(u32::MAX);
+    ctx.collapsible_with_action(
         SECTION_KEY,
         ids::PANELS_FILTER_PRESETS,
         &ctx.collapsed_sections,
+        crate::kit::section::count_pill(&ctx.tokens, &ctx.i18n, count),
         || body(ctx),
     )
     .width(Length::Fill)
@@ -80,7 +83,7 @@ fn body<'a>(ctx: &'a PanelContext) -> Column<Element<'a, PanelMsg>> {
 /// inert at the limit with why on hover.
 fn chips<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     let i18n = &*ctx.i18n;
-    let style = chip_style(ctx);
+    let style = chip_style(&ctx.tokens);
     let metrics = ChipMetrics::from_text_size(TS.body);
     let presets = &ctx.custom_filter_presets;
     let mut wrap = Wrap::new().spacing(SP.s).line_spacing(SP.s);
@@ -117,18 +120,6 @@ fn chips<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
         iced::widget::tooltip::Position::Bottom,
     );
     container(wrap.push(save)).width(Length::Fill).boxed()
-}
-
-fn chip_style(ctx: &PanelContext) -> ChipStyle {
-    let r = resolve(&ctx.tokens);
-    ChipStyle {
-        fill: r.field,
-        edge: ti(ctx.tokens.border),
-        hover: hover_overlay(&ctx.tokens),
-        ink: r.ink3,
-        on_fill: r.selected,
-        on_ink: r.selected_ink,
-    }
 }
 
 /// Name | the preset's name, Delete. A click on the name opens it for
