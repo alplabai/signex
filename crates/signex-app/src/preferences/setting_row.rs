@@ -6,7 +6,7 @@
 use std::sync::LazyLock;
 
 use iced::widget::{Column, Space, column, container, row, svg};
-use iced::{Alignment, Background, Border, Color, Element, Font, Length, Padding, Theme};
+use iced::{Alignment, Color, Element, Font, Length, Padding, Theme};
 use iced::{Widget as _, font};
 use signex_i18n::Localized;
 use signex_types::theme::ThemeTokens;
@@ -14,7 +14,8 @@ use signex_widgets::{button, rich_text, span, text};
 
 use super::PrefMsg;
 use super::rule_edge::{Edge, ruled};
-use crate::styles::{self, PillTone, Radii, Spacing, TypeScale, chrome_px, ti, tokens};
+use crate::kit::{inset, prefs_faces, surface, svg_glyph};
+use crate::styles::{self, PillTone, Spacing, TypeScale, chrome_px, ti, tokens};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -79,10 +80,7 @@ pub(in crate::preferences) fn hairline<'a>(t: &ThemeTokens) -> Element<'a, PrefM
     container(Space::new())
         .width(Length::Fill)
         .height(1)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(line)),
-            ..container::Style::default()
-        })
+        .style(surface::fill(Some(line)))
         .boxed()
 }
 
@@ -246,10 +244,7 @@ fn row_with_control_column<'a>(
         let tinted = container(content)
             .padding([ROW_PAD_Y, PAGE_PAD])
             .width(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(fill)),
-                ..container::Style::default()
-            });
+            .style(surface::fill(Some(fill)));
         container(tinted)
             .padding(Padding {
                 left: -PAGE_PAD,
@@ -260,7 +255,7 @@ fn row_with_control_column<'a>(
             .boxed()
     } else {
         container(content)
-            .padding([ROW_PAD_Y, 0.0])
+            .padding(inset::vertical(ROW_PAD_Y))
             .width(Length::Fill)
             .boxed()
     };
@@ -308,7 +303,7 @@ pub(in crate::preferences) fn tone_pill<'a>(
     t: &ThemeTokens,
 ) -> Element<'a, PrefMsg> {
     container(text(label).size(TS.caption))
-        .padding([0.0, SP.s + SP.xs])
+        .padding(inset::horizontal(SP.s + SP.xs))
         .height(Length::Fixed(px(16.0)))
         .align_y(iced::alignment::Vertical::Center)
         .style(styles::pill(t, tone))
@@ -326,23 +321,7 @@ pub(in crate::preferences) fn small_button_style(
         ti(t.border),
         ti(t.text),
     );
-    move |_: &Theme, status: button::Status| button::Style {
-        background: Some(Background::Color(
-            if matches!(status, button::Status::Hovered | button::Status::Pressed) {
-                hover
-            } else {
-                fill
-            },
-        )),
-        text_color: ink,
-        border: Border {
-            width: 1.0,
-            color: line,
-            radius: Radii::GRAPHITE.small.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    }
+    prefs_faces::small_outline(fill, hover, line, ink)
 }
 
 /// The face of a small button with no action, for a preview of how buttons
@@ -353,19 +332,10 @@ pub(in crate::preferences) fn small_button_face<'a>(
 ) -> Element<'a, PrefMsg> {
     let (fill, line) = (tokens::resolve(t).field, ti(t.border));
     container(text(label).size(TS.caption).color(ti(t.text)))
-        .padding([0.0, SP.m])
+        .padding(inset::horizontal(SP.m))
         .height(Length::Fixed(SMALL_BUTTON_H))
         .align_y(iced::alignment::Vertical::Center)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                width: 1.0,
-                color: line,
-                radius: Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::tile(fill, line))
         .boxed()
 }
 
@@ -396,14 +366,7 @@ pub(in crate::preferences) fn status_glyph<'a>(
         StatusGlyph::Warn => GLYPHS[0].clone(),
         StatusGlyph::Info => GLYPHS[1].clone(),
     };
-    svg(handle)
-        .width(Length::Fixed(GLYPH))
-        .height(Length::Fixed(GLYPH))
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        })
-        .boxed()
+    svg_glyph::svg_ink(handle, GLYPH, ink).boxed()
 }
 
 /// A tone banner (`.banner`): the glyph in the tone's ink on its soft fill,
@@ -426,16 +389,9 @@ pub(in crate::preferences) fn banner<'a>(
         .spacing(SP.m)
         .align_y(Alignment::Start),
     )
-    .padding([SP.m, px(10.0)])
+    .padding(prefs_faces::banner_pad())
     .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            radius: Radii::GRAPHITE.button.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(surface::soft(fill))
     .boxed()
 }
 

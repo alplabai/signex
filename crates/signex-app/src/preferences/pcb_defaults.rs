@@ -4,7 +4,7 @@
 
 use iced::alignment::Horizontal;
 use iced::widget::container;
-use iced::{Background, Border, Color, Element, Font, Length, Padding, Theme, Widget as _};
+use iced::{Element, Font, Length, Padding, Widget as _};
 use signex_engine::pcb::primitive_edit::{DIMENSION_MAX_PRECISION, DimensionStyleEdit as E};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_types::pcb_dimension_style::{
@@ -16,6 +16,7 @@ use signex_widgets::text_input;
 use super::PrefMsg;
 use super::pages_view::controls::{segmented_choice, toggle};
 use super::setting_row::{SettingRow, help_text, page, section_header, setting_row};
+use crate::kit::prefs_faces;
 use crate::panels::pcb_primitive_properties::{PrimitiveField as F, format_number};
 use crate::pcb_defaults_prefs::PcbDefaultsDraft;
 use crate::styles::{self, ti, tokens};
@@ -247,23 +248,11 @@ fn entry<'a>(field: F, text: String, refused: bool, t: &ThemeTokens) -> Element<
         .font(Font::MONOSPACE)
         .align_x(Horizontal::Right)
         .width(Length::Fill)
-        .style(move |_: &Theme, _| text_input::Style {
-            background: Background::Color(Color::TRANSPARENT),
-            border: Border::default(),
-            placeholder: ink4,
-            value: ink,
-            selection: Color { a: 0.4, ..ink },
-        });
+        .style(prefs_faces::bare_entry(ink4, ink));
     let frame = styles::field(t, false);
     container(input)
         .padding([SP.s, SP.m])
         .width(Length::Fixed(FIELD_W))
-        .style(move |theme: &Theme| {
-            let mut style = frame(theme);
-            if refused {
-                style.border.color = err;
-            }
-            style
-        })
+        .style(prefs_faces::edge_on_refusal(frame, refused, err))
         .boxed()
 }

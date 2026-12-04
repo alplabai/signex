@@ -13,13 +13,14 @@ mod tests;
 
 use iced::alignment::Vertical;
 use iced::widget::container;
-use iced::{Background, Border, Color, Element, Length, Theme, Widget as _};
+use iced::{Color, Element, Length, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, ids, shortcut_ids as sids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, raw, text};
 
 use super::{PrefMsg, PrefsView, setting_row};
 use crate::keymap::Platform;
+use crate::kit::{inset, prefs_faces};
 use crate::styles::{self, Radii, ti, tokens};
 
 pub use filters::KeymapContextFilter;
@@ -228,18 +229,11 @@ fn page_button<'a>(
             .height(Length::Fill)
             .align_y(Vertical::Center),
     )
-    .padding([0.0, pad])
+    .padding(inset::horizontal(pad))
     .height(Length::Fixed(height))
     .on_press_maybe(on_press)
     .style(button_style(t, look, radius))
     .boxed()
-}
-
-fn faded(c: Color, alpha: f32) -> Color {
-    Color {
-        a: c.a * alpha,
-        ..c
-    }
 }
 
 fn button_style(
@@ -255,25 +249,15 @@ fn button_style(
     };
     let hover = tokens::composite_over(tokens::overlay(t, tokens::Overlay::Hover), fill);
     let pressed = tokens::composite_over(tokens::overlay(t, tokens::Overlay::Pressed), fill);
-    move |_: &Theme, status: button::Status| {
-        let (bg, alpha) = match status {
-            button::Status::Hovered => (hover, 1.0),
-            button::Status::Pressed => (pressed, 1.0),
-            button::Status::Disabled => (fill, styles::DISABLED_OPACITY),
-            button::Status::Active => (fill, 1.0),
-        };
-        button::Style {
-            background: Some(Background::Color(faded(bg, alpha))),
-            text_color: faded(ink, alpha),
-            border: Border {
-                width: 1.0,
-                color: faded(edge, alpha),
-                radius: radius.into(),
-                ..Border::default()
-            },
-            ..button::Style::default()
-        }
-    }
+    prefs_faces::faded_button(
+        fill,
+        hover,
+        pressed,
+        ink,
+        edge,
+        radius,
+        styles::DISABLED_OPACITY,
+    )
 }
 
 /// The name of a shortcut context, as the table writes it.

@@ -4,13 +4,14 @@
 //! `DraftTheme`; nothing is written to disk.
 
 use super::PrefMsg;
+use crate::kit::{prefs_faces, surface};
 use crate::preferences::setting_row::tone_pill;
 use crate::styles::{self, PillTone, Radii, ti, tokens};
 use iced::font::Weight;
 use iced::widget::{Space, canvas, column, container, row};
 use iced::{
-    Alignment, Background, Border, Color, Element, Font, Length, Point, Rectangle, Size, Theme,
-    Widget as _, mouse,
+    Alignment, Color, Element, Font, Length, Padding, Point, Rectangle, Size, Theme, Widget as _,
+    mouse,
 };
 use signex_i18n::{I18n, MessageId, ids, t};
 use signex_types::theme::{SelectedSegmentLook, ThemeId, ThemeTokens, theme_tokens};
@@ -106,20 +107,10 @@ fn card<'a>(
     ];
     let panel = ti(active.panel_bg);
     let card = button(body)
-        .padding(0)
+        .padding(Padding::ZERO)
         .width(Length::Fill)
         .on_press(PrefMsg::DraftTheme(id))
-        .style(move |_: &Theme, _| button::Style {
-            background: Some(Background::Color(panel)),
-            text_color: ink,
-            border: Border {
-                width: 1.0,
-                color: edge,
-                radius: Radii::GRAPHITE.card.into(),
-                ..Border::default()
-            },
-            ..button::Style::default()
-        })
+        .style(prefs_faces::card_button(panel, ink, edge, Radii::GRAPHITE.card))
         .boxed();
     if !selected {
         return container(card).width(Length::FillPortion(1)).boxed();
@@ -137,15 +128,7 @@ fn selected_ring<'a>(color: Color) -> Element<'a, PrefMsg> {
     container(Space::new())
         .width(Length::Fill)
         .height(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            border: Border {
-                width: 2.0,
-                color,
-                radius: Radii::GRAPHITE.card.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(prefs_faces::outlined(None, color, 2.0, Radii::GRAPHITE.card))
         .boxed()
 }
 
@@ -156,29 +139,17 @@ pub(super) fn radio<'a>(selected: bool, t: &ThemeTokens) -> Element<'a, PrefMsg>
     let dot = container(Space::new())
         .width(Length::Fixed(RADIO - 2.0 * RADIO_DOT_INSET))
         .height(Length::Fixed(RADIO - 2.0 * RADIO_DOT_INSET))
-        .style(move |_: &Theme| container::Style {
-            background: selected.then_some(Background::Color(accent)),
-            border: Border {
-                radius: RADIO.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(surface::rounded_fill(selected.then_some(accent), RADIO));
     container(dot)
         .width(Length::Fixed(RADIO))
         .height(Length::Fixed(RADIO))
         .center_x(Length::Fixed(RADIO))
         .center_y(Length::Fixed(RADIO))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                width: 1.0,
-                color: if selected { accent } else { ring },
-                radius: RADIO.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::framed(
+            Some(fill),
+            if selected { accent } else { ring },
+            RADIO,
+        ))
         .boxed()
 }
 

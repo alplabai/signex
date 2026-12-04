@@ -5,7 +5,7 @@
 //! the dialog's Apply / OK then saves it.
 
 use iced::widget::{Row, Space, column, container, row};
-use iced::{Alignment, Background, Border, Element, Font, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Font, Length, Widget as _};
 use signex_i18n::{I18n, MessageId, ids, shortcut_ids as sids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{raw, text};
@@ -14,6 +14,7 @@ use super::table::{ChipTone, shortcut_chip};
 use super::{ButtonLook, SP, TS, page_button, stroke_labels};
 use crate::app::KeymapRecorderState;
 use crate::keymap::{ModifiersExt as _, Platform};
+use crate::kit::{prefs_faces, surface};
 use crate::preferences::{PrefMsg, keycaps};
 use crate::styles::{self, Radii, ti, tokens};
 
@@ -128,18 +129,7 @@ pub(super) fn recorder_popover<'a>(
     container(body)
         .padding(SP.m + SP.xs)
         .width(Length::Fixed(POPOVER_W))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(raised)),
-            text_color: Some(ink),
-            border: Border {
-                width: 1.0,
-                color: line,
-                radius: Radii::GRAPHITE.card.into(),
-                ..Border::default()
-            },
-            shadow,
-            ..container::Style::default()
-        })
+        .style(prefs_faces::raised_card(raised, ink, line, shadow))
         .boxed()
 }
 
@@ -198,16 +188,7 @@ fn recording_box<'a>(
     .padding(SP.m + SP.xs)
     .width(Length::Fill)
     .center_x(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(field)),
-        border: Border {
-            width: 1.0,
-            color: accent,
-            radius: Radii::GRAPHITE.control.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(surface::framed(Some(field), accent, Radii::GRAPHITE.control))
     .boxed()
 }
 
