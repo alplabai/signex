@@ -91,3 +91,11 @@ crates/signex-app/src/app/view/pdf_preview/watermark.rs
 crates/signex-app/src/app/view/print_preview.rs
 crates/signex-app/src/app/view/variant_tag.rs
 crates/signex-app/src/library/close_prompt.rs
+crates/signex-app/src/panels/net_inspector/by_net.rs
+crates/signex-app/src/panels/net_inspector/mod.rs
+crates/signex-app/src/panels/net_inspector/by_component.rs
+crates/signex-app/src/panels/net_inspector/board.rs
+crates/signex-app/src/panels/pcb_nets/mod.rs
+crates/signex-app/src/panels/pcb_nets/modes.rs
+crates/signex-app/src/panels/pcb_nets/table.rs
+crates/signex-app/src/panels/pcb_nets/detail.rs

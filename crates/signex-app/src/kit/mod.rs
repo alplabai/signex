@@ -41,6 +41,7 @@ pub mod list_box;
 pub mod list_panel;
 pub mod metrics;
 pub mod modal;
+pub mod outline_chip;
 pub mod pane_scroll;
 pub mod panel;
 pub mod preview_frame;
@@ -50,6 +51,7 @@ pub mod section;
 pub mod section_header;
 pub mod stat_tile;
 pub mod surface;
+pub mod svg_glyph;
 pub mod table;
 pub mod table_header;
 pub mod tile_grid;
@@ -80,6 +82,7 @@ pub use list_panel::{ListPanel, list_panel};
 pub use modal::{
     ModalChrome, ModalKeys, ModalSize, ModalSpec, fit_to_window, modal, modal_card, modal_height,
 };
+pub use outline_chip::outline_chip;
 pub use pane_scroll::{pane_scroll, pane_scroll_both};
 pub use panel::{
     Panel, PanelBody, PanelSearch, PanelTab, PanelTabs, TabsEdge, panel, window_close,
@@ -89,6 +92,7 @@ pub use property_grid::{PropertyRow, PropertyValue, property_grid, property_grid
 pub use search_field::search_field;
 pub use section::{Section, section, section_in};
 pub use stat_tile::{Compact, Tone, compact_height, compact_tile, stat_tile, stat_tile_sized};
+pub use svg_glyph::svg_glyph;
 pub use table::{
     TableCell, TableColumn, TableRow, TableSpec, row_chevron, table, table_header_band, table_rule,
     table_with,

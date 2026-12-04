@@ -233,10 +233,7 @@ fn layer_swatch<'a>(ctx: &PanelContext, layer: &str) -> Element<'a, PanelMsg> {
     container(Space::new())
         .width(TS.caption)
         .height(TS.caption)
-        .style(move |_: &iced::Theme| container::Style {
-            background: fill.map(iced::Background::Color),
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::fill(fill))
         .boxed()
 }
 
@@ -341,7 +338,7 @@ fn pour_row<'a>(
         ),
     ]
     .spacing(SP.xs)
-    .padding([0.0, SP.s])
+    .padding(crate::kit::inset::horizontal(SP.s))
     .align_y(iced::Alignment::Center)
     .boxed()
 }

@@ -136,7 +136,7 @@ pub fn view<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
                 .size(TS.caption)
                 .color(resolve(&ctx.tokens).ink3),
         )
-        .padding([6.0, SP.m])
+        .padding(crate::kit::inset::panel())
         .width(Length::Fill)
         .boxed();
     };
