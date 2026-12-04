@@ -66,7 +66,7 @@ pub(crate) fn measurement_slot<'a, M: Clone + 'a>(
     }
     let Some(picker) = picker else {
         return input
-            .style(crate::kit::library_faces::slot_input(
+            .style(crate::kit::library_faces::refusable_input(
                 text_input_style,
                 RADIUS,
                 is_refused.then_some(error),
@@ -75,7 +75,10 @@ pub(crate) fn measurement_slot<'a, M: Clone + 'a>(
     };
     // The outer frame draws the shared border; the input shows its own only
     // as the focus ring, on its rounded side.
-    let input = input.style(crate::kit::library_faces::joined_input(text_input_style, RADIUS));
+    let input = input.style(crate::kit::library_faces::joined_input(
+        text_input_style,
+        RADIUS,
+    ));
     let line = if is_refused {
         error
     } else {

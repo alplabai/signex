@@ -136,7 +136,7 @@ fn mm_field<'a>(
         .font(Font::MONOSPACE)
         .align_x(Horizontal::Right)
         .width(Length::Fill)
-        .style(prefs_faces::bare_entry(ink4, ink));
+        .style(crate::kit::form::frameless_input(ink4, ink, ink));
     let frame = styles::field(t, false);
     container(input)
         .padding([SP.s, SP.m])

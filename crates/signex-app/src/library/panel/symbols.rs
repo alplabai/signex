@@ -182,8 +182,7 @@ fn parts_section<'a>(
     .width(Length::Fill)
     .on_press(panel(PanelMsg::ToggleSection(PARTS_SECTION.to_owned())))
     .style(crate::styles::subtle_button(tokens));
-    let mut col: Column<Element<'a, DockMessage>> =
-        column![header.boxed()].width(Length::Fill);
+    let mut col: Column<Element<'a, DockMessage>> = column![header.boxed()].width(Length::Fill);
     if collapsed {
         return Some(section_frame(col));
     }

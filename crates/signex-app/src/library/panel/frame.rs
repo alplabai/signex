@@ -373,7 +373,13 @@ fn tool_button<'a>(
         .padding(crate::kit::inset::horizontal(SP.m))
         .height(TOOL_H)
         .on_press_maybe(on_press)
-        .style(crate::kit::library_faces::tool_face(fill, hover, ink, edge, RADII.small));
+        .style(crate::kit::library_faces::tool_face(
+            fill,
+            hover,
+            ink,
+            edge,
+            RADII.small,
+        ));
     hint_tooltip(b.boxed(), tip, tokens, Position::Bottom)
 }
 
@@ -391,7 +397,11 @@ fn delete_button<'a>(
         .height(CM.row)
         .padding(Padding::ZERO)
         .on_press_maybe(on_press)
-        .style(crate::kit::library_faces::hover_flat(hover, shown, RADII.small));
+        .style(crate::kit::note_face::hover_row(
+            hover,
+            shown,
+            iced::border::rounded(RADII.small),
+        ));
     hint_tooltip(b.boxed(), tip, tokens, Position::Bottom)
 }
 
@@ -514,7 +524,9 @@ pub(super) fn list_row<'a>(
         .height(height)
         .width(Length::Fill)
         .on_press(on_press)
-        .style(crate::kit::library_faces::lit_row(marked, hover, ink, true))
+        .style(crate::kit::library_faces::picked_row(
+            marked, hover, ink, true,
+        ))
         .boxed()
 }
 

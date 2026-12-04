@@ -306,7 +306,12 @@ fn item_row<'a>(
         .width(Length::Fill)
         .padding(crate::kit::inset::horizontal(SP.s))
         .on_press(msg(ImportDialogMsg::ItemSelected(index)))
-        .style(crate::kit::library_faces::lit_row(selected.then_some(picked), hover, ink, true))
+        .style(crate::kit::library_faces::picked_row(
+            selected.then_some(picked),
+            hover,
+            ink,
+            true,
+        ))
         .boxed()
 }
 

@@ -156,13 +156,14 @@ fn floating_link<'a>(
             path: editor.path.clone(),
             msg: PrimitiveEdit::Footprint(FootprintEditorMsg::PadLink(msg)),
         })
-        .style(crate::kit::editor_faces::rimmed_link(
+        .style(crate::kit::prefs_faces::faded_button(
             rest,
             hover,
             pressed,
             ink,
             rim,
             crate::styles::Radii::GRAPHITE.small,
+            crate::kit::prefs_faces::NEVER_FADED,
         ));
     link.boxed()
 }

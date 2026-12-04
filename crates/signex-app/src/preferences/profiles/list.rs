@@ -13,8 +13,8 @@ use super::super::{PrefMsg, SP, TS, danger_button_style, text_muted, text_warnin
 use super::{ProfileNameAction, ProfilePageMsg, ProfilesMsg, page, pane};
 use crate::app::rule_profile_ui::ProfileManager;
 use crate::app::view::dialogs::section_heading;
-use crate::rule_profiles::ProfileKind;
 use crate::kit::{inset, surface, svg_glyph};
+use crate::rule_profiles::ProfileKind;
 use crate::styles::{Radii, ti, tokens::resolve};
 
 /// The lock and plus glyphs.
@@ -66,9 +66,11 @@ pub(super) fn view<'a>(
         ));
     }
     let edge = resolve(tokens).line_strong;
-    let frame = container(rows)
-        .width(Length::Fill)
-        .style(surface::framed(None, edge, Radii::GRAPHITE.small));
+    let frame = container(rows).width(Length::Fill).style(surface::framed(
+        None,
+        edge,
+        Radii::GRAPHITE.small,
+    ));
     let mut out = column![
         section_heading(i18n, ids::PREFERENCES_PROFILES_LIST_HEADING, tokens),
         frame,

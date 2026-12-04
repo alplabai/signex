@@ -191,7 +191,10 @@ fn stepper<'a>(current: Step, tokens: &ThemeTokens, i18n: &I18n) -> Element<'a, 
         )
         .center_x(Length::Fixed(STEP_DISC))
         .center_y(Length::Fixed(STEP_DISC))
-        .style(crate::kit::surface::rounded_fill(Some(fill), STEP_DISC / 2.0));
+        .style(crate::kit::surface::rounded_fill(
+            Some(fill),
+            STEP_DISC / 2.0,
+        ));
         let name_ink = if reached { ti(tokens.text) } else { r.ink4 };
         line = line.push(
             row![
@@ -254,7 +257,9 @@ pub(super) fn chip<'a>(
     button(text(label).size(TS.caption).wrapping(Wrapping::None))
         .padding([SP.xs, SP.m])
         .on_press(message)
-        .style(crate::kit::library_faces::choice_pill(on, fill, ink, off_ink, line))
+        .style(crate::kit::library_faces::choice_pill(
+            on, fill, ink, off_ink, line,
+        ))
         .boxed()
 }
 
@@ -367,6 +372,10 @@ pub(super) fn count_tile<'a>(
     )
     .padding([SP.m, SP.l])
     .width(Length::Fill)
-    .style(crate::kit::surface::framed(None, line, Radii::GRAPHITE.button))
+    .style(crate::kit::surface::framed(
+        None,
+        line,
+        Radii::GRAPHITE.button,
+    ))
     .boxed()
 }

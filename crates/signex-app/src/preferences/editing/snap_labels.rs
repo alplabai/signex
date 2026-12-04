@@ -229,7 +229,7 @@ fn tag_view<'a>(tag: LabelTag, c: &PreviewColours) -> Element<'a, PrefMsg> {
         .height(bounds.height)
         .align_x(Horizontal::Center)
         .align_y(Vertical::Center)
-        .style(prefs_faces::outlined(
+        .style(prefs_faces::framed_with_width(
             Some(fill),
             edge,
             LABEL_EDGE_W,
@@ -279,7 +279,7 @@ fn field<'a>(tag: LabelTag, draft: &'a str, c: &PreviewColours) -> Element<'a, P
 fn handle<'a>(index: usize, at: Point, c: &PreviewColours) -> Element<'a, PrefMsg> {
     let (fill, ring) = (c.raised, c.accent);
     let dot = container(Space::new().width(HANDLE_DOT).height(HANDLE_DOT)).style(
-        prefs_faces::outlined(Some(fill), ring, HANDLE_RING, HANDLE_DOT / 2.0),
+        prefs_faces::framed_with_width(Some(fill), ring, HANDLE_RING, HANDLE_DOT / 2.0),
     );
     let target = container(dot)
         .width(HANDLE_HIT)

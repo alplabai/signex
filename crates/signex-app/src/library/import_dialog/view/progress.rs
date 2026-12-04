@@ -201,7 +201,11 @@ fn phase_list<'a>(
     container(column(rows).spacing(SP.s))
         .padding(SP.m)
         .width(Length::Fill)
-        .style(crate::kit::surface::framed(None, line, Radii::GRAPHITE.button))
+        .style(crate::kit::surface::framed(
+            None,
+            line,
+            Radii::GRAPHITE.button,
+        ))
         .boxed()
 }
 

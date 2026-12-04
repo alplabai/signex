@@ -5,7 +5,7 @@
 
 use super::key_catcher::catch_keys;
 use super::{HelpTopic, PagesViewMsg, PreviewKind};
-use crate::kit::{prefs_faces, surface, svg_glyph};
+use crate::kit::{note_face, prefs_faces, surface, svg_glyph};
 use crate::preferences::PrefMsg;
 use crate::styles::{self, Radii, ti, tokens};
 use iced::alignment::Horizontal;
@@ -190,7 +190,11 @@ pub(in crate::preferences) fn glyph_button<'a>(
     .width(Length::Fixed(ICON_BUTTON))
     .height(Length::Fixed(ICON_BUTTON))
     .on_press(on_press)
-    .style(prefs_faces::wash_button_inked(hover, ink, radius));
+    .style(note_face::hover_row(
+        hover,
+        ink,
+        iced::border::rounded(radius),
+    ));
     let tip = container(text(tip).size(TS.caption))
         .padding([SP.xs, SP.m])
         .style(styles::context_menu(t));

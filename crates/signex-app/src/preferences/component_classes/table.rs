@@ -11,7 +11,7 @@ use signex_widgets::{button, text, text_input, tooltip};
 use super::rules::{ClassKeyIssue, class_key_issues, matches_filter};
 use super::{ClassesViewMsg, ClassesViewState, SP, TS, classes_msg};
 use crate::fonts::ComponentClassEntry;
-use crate::kit::{inset, prefs_faces, surface, svg_glyph};
+use crate::kit::{inset, library_faces, prefs_faces, surface, svg_glyph};
 use crate::preferences::PrefMsg;
 use crate::styles::{ChromeMetrics, PillTone, Radii, ti, tokens::resolve};
 
@@ -125,7 +125,7 @@ fn header<'a>(tokens: &ThemeTokens, i18n: &I18n) -> Element<'a, PrefMsg> {
         .height(row_h())
         .width(Length::Fill)
         .align_y(iced::alignment::Vertical::Center)
-        .style(prefs_faces::rule_under(Some(fill), line))
+        .style(library_faces::ruled_band(Some(fill), None, line, true))
         .boxed()
 }
 
@@ -213,7 +213,11 @@ fn class_row<'a>(
     .size(TS.body)
     .padding([SP.xs, SP.s])
     .width(Length::Fill)
-    .style(prefs_faces::cell_field(tokens, false, look.is_drop_target()));
+    .style(prefs_faces::cell_field(
+        tokens,
+        false,
+        look.is_drop_target(),
+    ));
     let mut label_cell = row![label].spacing(SP.s).align_y(Alignment::Center);
     if look.is_new {
         label_cell = label_cell.push(
@@ -241,7 +245,7 @@ fn class_row<'a>(
         .height(row_h())
         .width(Length::Fill)
         .align_y(iced::alignment::Vertical::Center)
-        .style(prefs_faces::rule_under(fill, line));
+        .style(library_faces::ruled_band(fill, None, line, true));
     let mut area = mouse_area(framed)
         .on_enter(classes_msg(ClassesViewMsg::RowEntered(index)))
         .on_exit(classes_msg(ClassesViewMsg::RowLeft(index)));
@@ -270,7 +274,7 @@ fn remove_button<'a>(look: RowLook<'a>, tokens: &ThemeTokens, i18n: &I18n) -> El
     let press = button(glyph)
         .padding(SP.xs)
         .on_press(classes_msg(ClassesViewMsg::RemoveRequested(look.index)))
-        .style(prefs_faces::wash_button(hover, Radii::GRAPHITE.small));
+        .style(prefs_faces::hover_press_round(hover, Radii::GRAPHITE.small));
     let tip = container(
         text(t!(i18n, ids::PREFERENCES_CLASSES_REMOVE))
             .size(TS.caption)
@@ -323,7 +327,7 @@ fn issue_line<'a>(
             right: SP.m,
         })
         .width(Length::Fill)
-        .style(prefs_faces::rule_under(None, line))
+        .style(library_faces::ruled_band(None, None, line, true))
         .boxed()
 }
 

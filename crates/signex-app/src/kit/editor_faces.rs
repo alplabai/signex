@@ -13,13 +13,11 @@ use signex_widgets::theme_ext;
 use crate::styles::tokens::resolve;
 use crate::styles::{HAIRLINE, Radii, Spacing};
 
-/// Vertical inset of a one-line note in a side panel.
-pub const NOTE_PAD_Y: f32 = 6.0;
-
-/// Padding of a one-line note in a side panel: [`NOTE_PAD_Y`] above and
-/// below, the medium step at the sides.
+/// Padding of a one-line note in a side panel:
+/// [`super::metrics::NOTE_ROW_PAD_Y`] above and below, the medium step at
+/// the sides.
 pub fn note_pad() -> Padding {
-    super::inset::xy(Spacing::DEFAULT.m, NOTE_PAD_Y)
+    super::inset::xy(Spacing::DEFAULT.m, super::metrics::NOTE_ROW_PAD_Y)
 }
 
 /// White at `alpha`, the veil under a toggle or a wash button.
@@ -33,7 +31,7 @@ fn white(alpha: f32) -> Color {
 /// A layer toggle pill: a faint wash, and a hairline rim in the layer's
 /// `swatch` colour while the layer is `on`, in a half-strength `edge`
 /// otherwise.
-pub fn layer_pill(
+pub fn layer_toggle_pill(
     on: bool,
     swatch: Color,
     edge: Color,
@@ -51,8 +49,9 @@ pub fn layer_pill(
     }
 }
 
-/// A button on a white wash of `alpha` inside a 1 px `edge` at `radius`.
-pub fn wash_button(
+/// A button on a white wash of `alpha` inside a 1 px `edge` at `radius`
+/// (the button form of [`super::surface::white_wash`]).
+pub fn white_wash_button(
     alpha: f32,
     edge: Color,
     radius: f32,
@@ -227,10 +226,11 @@ pub fn outline_ghost(
     }
 }
 
-/// One cell of a segmented switch: `raised` while `active`, `hover` while
-/// the pointer is over another cell, the text in `ink` (`dim` when not
-/// active), rounded at `radius`.
-pub fn segment_cell(
+/// One cell of a segmented switch in colours the caller resolves (unlike
+/// [`super::form::segment_cell`], which reads the form look): `raised`
+/// while `active`, `hover` while the pointer is over another cell, the text
+/// in `ink` (`dim` when not active), rounded at `radius`.
+pub fn raised_segment_cell(
     active: bool,
     raised: Color,
     hover: Color,
@@ -252,36 +252,6 @@ pub fn segment_cell(
             ..Border::default()
         },
         ..button::Style::default()
-    }
-}
-
-/// A floating link: `rest` at rest, `hover` or `pressed` under the pointer,
-/// its text in `ink` inside a hairline `rim` at `radius`.
-pub fn rimmed_link(
-    rest: Color,
-    hover: Color,
-    pressed: Color,
-    ink: Color,
-    rim: Color,
-    radius: f32,
-) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
-    move |_: &Theme, status: button::Status| {
-        let fill = match status {
-            button::Status::Hovered => hover,
-            button::Status::Pressed => pressed,
-            _ => rest,
-        };
-        button::Style {
-            background: Some(Background::Color(fill)),
-            text_color: ink,
-            border: Border {
-                radius: radius.into(),
-                width: 1.0,
-                color: rim,
-                ..Border::default()
-            },
-            ..button::Style::default()
-        }
     }
 }
 
@@ -360,8 +330,14 @@ mod tests {
     /// A pill is rimmed in its swatch while on, in half its edge otherwise.
     #[test]
     fn a_layer_pill_rims_in_the_swatch_only_while_on() {
-        let on = face(layer_pill(true, INK, EDGE, 2.0), button::Status::Active);
-        let off = face(layer_pill(false, INK, EDGE, 2.0), button::Status::Active);
+        let on = face(
+            layer_toggle_pill(true, INK, EDGE, 2.0),
+            button::Status::Active,
+        );
+        let off = face(
+            layer_toggle_pill(false, INK, EDGE, 2.0),
+            button::Status::Active,
+        );
         assert_eq!(on.border.color, INK);
         assert_eq!(off.border.color, Color { a: 0.5, ..EDGE });
         assert_eq!(on.background, Some(Background::Color(white(0.05))));
@@ -371,7 +347,7 @@ mod tests {
     /// A wash button is the white veil in a 1 px edge.
     #[test]
     fn a_wash_button_is_a_veil_in_an_edge() {
-        let s = face(wash_button(0.02, EDGE, 3.0), button::Status::Active);
+        let s = face(white_wash_button(0.02, EDGE, 3.0), button::Status::Active);
         assert_eq!(s.background, Some(Background::Color(white(0.02))));
         assert_eq!(s.border.color, EDGE);
         assert_eq!(s.border.width, 1.0);
@@ -470,36 +446,17 @@ mod tests {
     #[test]
     fn the_active_segment_is_raised() {
         let on = face(
-            segment_cell(true, EDGE, Color::WHITE, INK, Color::BLACK, 6.0),
+            raised_segment_cell(true, EDGE, Color::WHITE, INK, Color::BLACK, 6.0),
             button::Status::Active,
         );
         assert_eq!(on.background, Some(Background::Color(EDGE)));
         assert_eq!(on.text_color, INK);
         let off = face(
-            segment_cell(false, EDGE, Color::WHITE, INK, Color::BLACK, 6.0),
+            raised_segment_cell(false, EDGE, Color::WHITE, INK, Color::BLACK, 6.0),
             button::Status::Hovered,
         );
         assert_eq!(off.background, Some(Background::Color(Color::WHITE)));
         assert_eq!(off.text_color, Color::BLACK);
-    }
-
-    /// The link takes the hover and pressed fills and keeps its rim.
-    #[test]
-    fn the_link_takes_hover_and_pressed_fills() {
-        let f = rimmed_link(EDGE, Color::WHITE, Color::BLACK, INK, INK, 2.0);
-        assert_eq!(
-            face(&f, button::Status::Active).background,
-            Some(Background::Color(EDGE))
-        );
-        assert_eq!(
-            face(&f, button::Status::Hovered).background,
-            Some(Background::Color(Color::WHITE))
-        );
-        assert_eq!(
-            face(&f, button::Status::Pressed).background,
-            Some(Background::Color(Color::BLACK))
-        );
-        assert_eq!(face(&f, button::Status::Active).border.color, INK);
     }
 
     /// The by-theme faces read their colour from the theme at draw time.
@@ -531,7 +488,8 @@ mod tests {
     #[test]
     fn the_note_pad_is_six_by_the_medium_step() {
         let p = note_pad();
-        assert_eq!((p.top, p.bottom), (NOTE_PAD_Y, NOTE_PAD_Y));
+        let y = crate::kit::metrics::NOTE_ROW_PAD_Y;
+        assert_eq!((p.top, p.bottom), (y, y));
         assert_eq!((p.left, p.right), (Spacing::DEFAULT.m, Spacing::DEFAULT.m));
     }
 }

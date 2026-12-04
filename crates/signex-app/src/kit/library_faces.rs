@@ -72,7 +72,7 @@ pub fn ruled_band(
 
 /// A row button on the small corner: `selected_fill` while it is the picked
 /// one, else `hover` under the pointer (a press too while `press_lights`).
-pub fn lit_row(
+pub fn picked_row(
     selected_fill: Option<Color>,
     hover: Color,
     ink: Color,
@@ -114,7 +114,7 @@ pub struct RuledRow {
 
 /// A picker row with a hairline under it: tinted and barred on the left
 /// while `selected`, lit by the pointer otherwise.
-pub fn ruled_row(
+pub fn ruled_picker_row(
     look: RuledRow,
     selected: bool,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
@@ -142,24 +142,6 @@ pub fn flat_ink(ink: Color) -> impl Fn(&Theme, button::Status) -> button::Style 
     move |_: &Theme, _: button::Status| button::Style {
         background: None,
         text_color: ink,
-        ..button::Style::default()
-    }
-}
-
-/// A button on `hover` while hovered or pressed, in `ink`, at `radius`.
-pub fn hover_flat(
-    hover: Color,
-    ink: Color,
-    radius: f32,
-) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
-    move |_: &Theme, status: button::Status| button::Style {
-        background: matches!(status, button::Status::Hovered | button::Status::Pressed)
-            .then_some(Background::Color(hover)),
-        text_color: ink,
-        border: Border {
-            radius: radius.into(),
-            ..Border::default()
-        },
         ..button::Style::default()
     }
 }
@@ -234,8 +216,9 @@ pub fn choice_pill(
 }
 
 /// A button with no fill, its text in `ink`, inside a hairline `line` at
-/// `radius`, at every status.
-pub fn outlined_card(
+/// `radius`, at every status (with a fill:
+/// [`super::prefs_faces::filled_card_button`]).
+pub fn outlined_card_button(
     ink: Color,
     line: Color,
     radius: f32,
@@ -295,7 +278,7 @@ where
 }
 
 /// `base`'s look with its corner set to `radius`.
-pub fn rounded<F>(
+pub fn with_radius<F>(
     base: F,
     radius: f32,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static
@@ -309,9 +292,10 @@ where
     }
 }
 
-/// A number field on its own: `base` at `radius`, its outline in `refusal`
-/// while its text is refused.
-pub fn slot_input(
+/// A number field on its own: `base` at `radius`, its outline a hairline
+/// in `refusal` while its text is refused (unlike
+/// [`super::form::outlined_input`], which keeps the base corner and width).
+pub fn refusable_input(
     base: fn(&Theme, text_input::Status) -> text_input::Style,
     radius: f32,
     refusal: Option<Color>,
@@ -343,9 +327,11 @@ pub fn joined_input(
     }
 }
 
-/// A text field: the field fill in a hairline, the accent outline while
-/// focused, a 30% accent selection.
-pub fn field_face(
+/// A text field read from the tokens whose edge changes only on focus: the
+/// field fill in a hairline, the accent outline while focused, a 30% accent
+/// selection (no hover edge, unlike [`super::form_face::text_input_face`]
+/// and [`super::editor_faces::checked_field`]).
+pub fn focus_ring_field(
     tokens: &ThemeTokens,
 ) -> impl Fn(&Theme, text_input::Status) -> text_input::Style + 'static {
     let r = resolve(tokens);
@@ -382,9 +368,10 @@ mod tests {
     const B: Color = Color::BLACK;
 
     #[test]
-    fn a_lit_row_is_picked_hovered_or_bare() {
-        let row =
-            |picked, press, status| lit_row(picked, A, B, press)(&Theme::Dark, status).background;
+    fn a_picked_row_is_picked_hovered_or_bare() {
+        let row = |picked, press, status| {
+            picked_row(picked, A, B, press)(&Theme::Dark, status).background
+        };
         assert_eq!(
             row(Some(B), false, button::Status::Hovered),
             Some(Background::Color(B))
@@ -411,8 +398,8 @@ mod tests {
             bar_width: 3.0,
             ink: B,
         };
-        let picked = ruled_row(look, true)(&Theme::Dark, button::Status::Active);
-        let bare = ruled_row(look, false)(&Theme::Dark, button::Status::Active);
+        let picked = ruled_picker_row(look, true)(&Theme::Dark, button::Status::Active);
+        let bare = ruled_picker_row(look, false)(&Theme::Dark, button::Status::Active);
         assert_eq!(picked.background, Some(Background::Color(A)));
         let barred = Border::default()
             .bottom(edge(B))
@@ -451,7 +438,7 @@ mod tests {
 
     #[test]
     fn the_hover_faces_light_on_hover_and_press() {
-        let flat = hover_flat(A, B, 3.0);
+        let flat = crate::kit::note_face::hover_row(A, B, iced::border::rounded(3.0));
         assert_eq!(
             flat(&Theme::Dark, button::Status::Pressed).background,
             Some(Background::Color(A))
@@ -473,7 +460,7 @@ mod tests {
     #[test]
     fn the_inputs_follow_their_arguments() {
         let base = crate::kit::form_face::text_input_face;
-        let alone = slot_input(base, 4.0, Some(A))(&Theme::Dark, text_input::Status::Active);
+        let alone = refusable_input(base, 4.0, Some(A))(&Theme::Dark, text_input::Status::Active);
         assert_eq!(alone.border.color, A);
         assert_eq!(alone.border.width, HAIRLINE);
         assert_eq!(alone.border.radius, 4.0.into());
@@ -486,5 +473,55 @@ mod tests {
     fn the_small_pads_keep_their_values() {
         assert_eq!(bound_action(), Padding::from([2.0, 6.0]));
         assert_eq!(confirm_body(), Padding::from([14.0, SP.xl]));
+    }
+
+    /// The flat ink and the outlined card keep one look at every status.
+    #[test]
+    fn the_still_buttons_keep_one_look() {
+        for status in [button::Status::Active, button::Status::Hovered] {
+            let ink = flat_ink(A)(&Theme::Dark, status);
+            assert_eq!((ink.background, ink.text_color), (None, A));
+            let card = outlined_card_button(A, B, 5.0)(&Theme::Dark, status);
+            assert_eq!((card.background, card.text_color), (None, A));
+            assert_eq!((card.border.color, card.border.width), (B, HAIRLINE));
+            assert_eq!(card.border.radius, 5.0.into());
+        }
+    }
+
+    /// The open edge rings its right side only while its menu is open.
+    #[test]
+    fn the_open_edge_rings_only_while_open() {
+        let open = open_edge(A, B, true, 4.0)(&Theme::Dark, button::Status::Active);
+        let shut = open_edge(A, B, false, 4.0)(&Theme::Dark, button::Status::Active);
+        assert_eq!((open.border.width, open.border.color), (HAIRLINE, B));
+        assert_eq!(open.border.radius, iced::border::right(4.0));
+        assert_eq!(shut.border.width, 0.0);
+    }
+
+    /// The corner wrappers keep the base look and set the corner; the
+    /// current entry takes the soft fill.
+    #[test]
+    fn the_corner_wrappers_set_the_corner() {
+        let base = |_: &Theme, _: button::Status| button::Style::default();
+        let current = current_row(base, true, A)(&Theme::Dark, button::Status::Active);
+        assert_eq!(current.background, Some(Background::Color(A)));
+        assert_eq!(current.border.radius, Radii::GRAPHITE.control.into());
+        let idle = current_row(base, false, A)(&Theme::Dark, button::Status::Active);
+        assert_eq!(idle.background, None);
+        let round = with_radius(base, 7.0)(&Theme::Dark, button::Status::Active);
+        assert_eq!(round.border.radius, 7.0.into());
+    }
+
+    /// The focus-ring field takes the accent edge only while focused.
+    #[test]
+    fn the_focus_ring_field_lights_only_on_focus() {
+        use signex_types::theme::{ThemeId, theme_tokens};
+        let t = theme_tokens(ThemeId::GraphiteDark);
+        let face = focus_ring_field(&t);
+        let focused = text_input::Status::Focused { is_hovered: false };
+        assert_eq!(face(&Theme::Dark, focused).border.color, ti(t.accent));
+        let hovered = face(&Theme::Dark, text_input::Status::Hovered);
+        assert_eq!(hovered.border.color, ti(t.border));
+        assert_eq!(hovered.border.width, HAIRLINE);
     }
 }

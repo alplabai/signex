@@ -188,7 +188,11 @@ fn recording_box<'a>(
     .padding(SP.m + SP.xs)
     .width(Length::Fill)
     .center_x(Length::Fill)
-    .style(surface::framed(Some(field), accent, Radii::GRAPHITE.control))
+    .style(surface::framed(
+        Some(field),
+        accent,
+        Radii::GRAPHITE.control,
+    ))
     .boxed()
 }
 

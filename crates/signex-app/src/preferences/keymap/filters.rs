@@ -16,7 +16,7 @@ use super::{KeymapViewMsg, SP, TS};
 use crate::keymap::{
     BindingConflict, KeymapEditorModel, KeymapEditorRow, Platform, ShortcutContext, ShortcutTrigger,
 };
-use crate::kit::{inset, prefs_faces, svg_glyph};
+use crate::kit::{form, inset, svg_glyph};
 use crate::preferences::PrefMsg;
 use crate::styles::{self, ti, tokens};
 
@@ -268,7 +268,7 @@ pub(super) fn filter_bar<'a>(
         .padding(Padding::ZERO)
         .size(TS.body)
         .width(Length::Fill)
-        .style(prefs_faces::bare_entry(ink4, ink));
+        .style(form::frameless_input(ink4, ink, ink));
     let field = container(row![icon, input].spacing(SP.s).align_y(Alignment::Center))
         .padding(inset::horizontal(SP.m))
         .height(Length::Fixed(styles::ChromeMetrics::DEFAULT.field))

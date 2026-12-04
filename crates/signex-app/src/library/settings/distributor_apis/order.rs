@@ -101,7 +101,12 @@ fn order_list<'a>(
                 .height(ChromeMetrics::DEFAULT.field + SP.m)
                 .align_y(iced::alignment::Vertical::Center)
                 .width(Length::Fill)
-                .style(crate::kit::library_faces::ruled_band(fill, name_ink, line_soft, i < last));
+                .style(crate::kit::library_faces::ruled_band(
+                    fill,
+                    name_ink,
+                    line_soft,
+                    i < last,
+                ));
             let mut area = mouse_area(cell);
             if settings.preferred_order_drag.is_some() {
                 area = area
@@ -113,7 +118,11 @@ fn order_list<'a>(
     container(Column::with_children(rows))
         .width(Length::Fill)
         .clip(true)
-        .style(crate::kit::surface::framed(None, line, Radii::GRAPHITE.button))
+        .style(crate::kit::surface::framed(
+            None,
+            line,
+            Radii::GRAPHITE.button,
+        ))
         .boxed()
 }
 
@@ -147,7 +156,10 @@ pub(crate) fn grip_handle<'a, M: 'a>(tokens: &ThemeTokens) -> Element<'a, M> {
     let ink = resolve(tokens).ink4;
     let dot = move || -> Element<'a, M> {
         container(Space::new().width(GRIP_DOT).height(GRIP_DOT))
-            .style(crate::kit::surface::rounded_fill(Some(ink), Radii::GRAPHITE.pill))
+            .style(crate::kit::surface::rounded_fill(
+                Some(ink),
+                Radii::GRAPHITE.pill,
+            ))
             .boxed()
     };
     let dots = column![

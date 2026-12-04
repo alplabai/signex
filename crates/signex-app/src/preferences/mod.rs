@@ -70,9 +70,7 @@ use schematic_display::{DisplayPage, content_schematic_display};
 // Shared style / text / button helpers live in `widgets`; re-export them
 // at their original module-local visibility so the shell here and every
 // section submodule keep resolving them through `use super::*`.
-pub(in crate::preferences) use widgets::{
-    danger_button_style, text_muted, text_primary, text_warning,
-};
+pub(in crate::preferences) use widgets::{danger_button_style, text_muted, text_warning};
 
 // ─── Navigation Items ─────────────────────────────────────────
 
@@ -683,7 +681,7 @@ fn build_prefs_file_banner<'a>(
     i18n: &signex_i18n::I18n,
     t: &signex_types::theme::ThemeTokens,
 ) -> Option<Element<'a, PrefMsg>> {
-    use crate::kit::{inset, prefs_faces, surface};
+    use crate::kit::{callout, inset, surface};
     use crate::styles::{PillTone, chrome_px, pill_colors, ti, tokens};
     use setting_row::{StatusGlyph, semibold, small_button_style, status_glyph};
     use signex_i18n::{ids, t};
@@ -795,7 +793,7 @@ fn build_prefs_file_banner<'a>(
         .spacing(SP.m)
         .align_y(iced::Alignment::Start),
     )
-    .padding(prefs_faces::banner_pad())
+    .padding(callout::padding())
     .width(Length::Fill)
     .style(surface::soft(fill));
     Some(

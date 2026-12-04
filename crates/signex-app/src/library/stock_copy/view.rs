@@ -277,7 +277,11 @@ fn empty_card<'a>(i18n: &I18n, tokens: &ThemeTokens) -> Element<'a, LibraryMessa
     .padding([EMPTY_CARD_PAD_Y, EMPTY_CARD_PAD_X])
     .width(Length::Fill)
     // iced draws no dashed border: the strong line stands in for it.
-    .style(crate::kit::surface::framed(None, line, Radii::GRAPHITE.card))
+    .style(crate::kit::surface::framed(
+        None,
+        line,
+        Radii::GRAPHITE.card,
+    ))
     .boxed()
 }
 
@@ -353,7 +357,12 @@ fn library_row<'a>(
         .width(Length::Fill)
         .padding(crate::kit::inset::horizontal(ROW_PAD_X))
         .on_press(pick)
-        .style(crate::kit::library_faces::lit_row(selected.then_some(picked), hover, ink, true))
+        .style(crate::kit::library_faces::picked_row(
+            selected.then_some(picked),
+            hover,
+            ink,
+            true,
+        ))
         .boxed()
 }
 
@@ -367,7 +376,10 @@ fn radio_mark<'a>(selected: bool, tokens: &ThemeTokens) -> Element<'a, LibraryMe
     let dot = container(Space::new())
         .width(Length::Fixed(RADIO_DOT))
         .height(Length::Fixed(RADIO_DOT))
-        .style(crate::kit::surface::rounded_fill(selected.then_some(accent), RADIO_DOT / 2.0));
+        .style(crate::kit::surface::rounded_fill(
+            selected.then_some(accent),
+            RADIO_DOT / 2.0,
+        ));
     container(dot)
         .width(Length::Fixed(GLYPH))
         .height(Length::Fixed(GLYPH))

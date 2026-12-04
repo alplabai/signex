@@ -131,9 +131,7 @@ pub(crate) fn view<'a>(
         .height(Length::Fill)
         .style(crate::kit::library_faces::top_rule(rule))
         .boxed();
-    let mut body = column![list]
-        .width(Length::Fill)
-        .height(Length::Fill);
+    let mut body = column![list].width(Length::Fill).height(Length::Fill);
     if let Some(err) = picker.error.as_ref() {
         let message = text(UserText::new(err.as_str()))
             .size(TS.body)
@@ -369,7 +367,7 @@ fn primitive_row<'a>(
         .width(Length::Fill)
         .height(ROW_H)
         .on_press(on_press)
-        .style(crate::kit::library_faces::lit_row(
+        .style(crate::kit::library_faces::picked_row(
             is_highlighted.then_some(r.selected),
             hover,
             ink,

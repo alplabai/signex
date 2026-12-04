@@ -10,7 +10,7 @@ use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, segmented, text};
 
-use super::super::{PrefMsg, SP, TS, danger_button_style, text_muted, text_primary, text_warning};
+use super::super::{PrefMsg, SP, TS, danger_button_style, text_muted, text_warning};
 use super::{ProfileEditorTab, ProfilePageMsg, ProfilesMsg, page, pane};
 use crate::app::rule_profile_ui::ProfileManager;
 use crate::app::view::dialogs::{
@@ -103,7 +103,7 @@ fn head<'a>(
         text(UserText::new(name.to_string()))
             .size(TS.label)
             .font(signex_widgets::ui_font::at(iced::font::Weight::Semibold))
-            .style(text_primary)
+            .style(crate::kit::form::palette_text(false))
     ]
     .spacing(SP.s)
     .align_y(Alignment::Center);
@@ -204,7 +204,7 @@ fn one_rule(
         row![
             text(title)
                 .size(TS.label)
-                .style(text_primary)
+                .style(crate::kit::form::palette_text(false))
                 .width(Length::Fill),
             button(text(t!(i18n, ids::DIALOG_BUTTON_CLOSE)).size(TS.body))
                 .padding([SP.xs, SP.m])

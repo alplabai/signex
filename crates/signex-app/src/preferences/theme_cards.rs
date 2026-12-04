@@ -110,7 +110,12 @@ fn card<'a>(
         .padding(Padding::ZERO)
         .width(Length::Fill)
         .on_press(PrefMsg::DraftTheme(id))
-        .style(prefs_faces::card_button(panel, ink, edge, Radii::GRAPHITE.card))
+        .style(prefs_faces::filled_card_button(
+            panel,
+            ink,
+            edge,
+            Radii::GRAPHITE.card,
+        ))
         .boxed();
     if !selected {
         return container(card).width(Length::FillPortion(1)).boxed();
@@ -128,7 +133,12 @@ fn selected_ring<'a>(color: Color) -> Element<'a, PrefMsg> {
     container(Space::new())
         .width(Length::Fill)
         .height(Length::Fill)
-        .style(prefs_faces::outlined(None, color, 2.0, Radii::GRAPHITE.card))
+        .style(prefs_faces::framed_with_width(
+            None,
+            color,
+            2.0,
+            Radii::GRAPHITE.card,
+        ))
         .boxed()
 }
 

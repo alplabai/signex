@@ -10,7 +10,7 @@ use signex_widgets::{button, text};
 use super::setting_row::{self, SettingRow};
 use super::theme_cards;
 use super::{PrefMsg, PrefNav, PrefsView};
-use crate::kit::prefs_faces;
+use crate::kit::library_faces;
 use crate::styles::{Spacing, TypeScale, chrome_px, ti, tokens};
 
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -73,7 +73,7 @@ pub(super) fn content_annotation<'a>(v: PrefsView<'a>) -> Element<'a, PrefMsg> {
     )
     .padding(Padding::ZERO)
     .on_press(PrefMsg::Nav(PrefNav::Editing))
-    .style(prefs_faces::text_link(accent));
+    .style(library_faces::flat_ink(accent));
 
     setting_row::page(vec![
         setting_row::page_heading(

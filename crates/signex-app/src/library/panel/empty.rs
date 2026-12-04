@@ -46,7 +46,11 @@ pub(super) fn card<'a>(tokens: &ThemeTokens, i18n: &I18n) -> Element<'a, DockMes
         container(body)
             .padding([SP.xl, SP.l])
             .width(Length::Fill)
-            .style(crate::kit::surface::framed(None, edge, Radii::GRAPHITE.card)),
+            .style(crate::kit::surface::framed(
+                None,
+                edge,
+                Radii::GRAPHITE.card,
+            )),
     )
     .padding(SP.m)
     .width(Length::Fill)

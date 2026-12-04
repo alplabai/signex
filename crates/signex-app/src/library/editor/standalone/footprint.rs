@@ -212,7 +212,9 @@ fn view_footprint_layers_strip<'a>(
             path: toggle_path,
             msg: PrimitiveEdit::Footprint(FootprintEditorMsg::ToggleLayer(layer_standard)),
         })
-        .style(crate::kit::editor_faces::layer_pill(on, swatch, border, 2.0));
+        .style(crate::kit::editor_faces::layer_toggle_pill(
+            on, swatch, border, 2.0,
+        ));
         row_widget = row_widget.push(pill.boxed());
     }
 
@@ -275,7 +277,7 @@ fn view_footprint_toolbar<'a>(
             path: toggle_path,
             msg: PrimitiveEdit::Footprint(FootprintEditorMsg::ToggleLayer(layer_standard)),
         })
-        .style(crate::kit::editor_faces::layer_pill(
+        .style(crate::kit::editor_faces::layer_toggle_pill(
             on,
             swatch,
             border,
@@ -296,7 +298,7 @@ fn view_footprint_toolbar<'a>(
             path: auto_fit_path,
             msg: PrimitiveEdit::Footprint(FootprintEditorMsg::ToggleAutoFit),
         })
-        .style(crate::kit::editor_faces::wash_button(
+        .style(crate::kit::editor_faces::white_wash_button(
             0.02,
             border,
             crate::styles::RADIUS,
@@ -313,7 +315,7 @@ fn view_footprint_toolbar<'a>(
         path: save_path,
         msg: PrimitiveEdit::Save,
     })
-    .style(crate::kit::editor_faces::wash_button(
+    .style(crate::kit::editor_faces::white_wash_button(
         0.02,
         border,
         crate::styles::RADIUS,
@@ -334,7 +336,7 @@ fn view_footprint_toolbar<'a>(
                 path,
                 msg: PrimitiveEdit::Footprint(FootprintEditorMsg::SetMode(target)),
             })
-            .style(crate::kit::editor_faces::wash_button(
+            .style(crate::kit::editor_faces::white_wash_button(
                 if active { 0.08 } else { 0.02 },
                 border,
                 crate::styles::RADIUS,

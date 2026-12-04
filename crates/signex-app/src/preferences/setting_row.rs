@@ -14,7 +14,7 @@ use signex_widgets::{button, rich_text, span, text};
 
 use super::PrefMsg;
 use super::rule_edge::{Edge, ruled};
-use crate::kit::{inset, prefs_faces, surface, svg_glyph};
+use crate::kit::{callout, inset, prefs_faces, surface, svg_glyph};
 use crate::styles::{self, PillTone, Spacing, TypeScale, chrome_px, ti, tokens};
 
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -389,7 +389,7 @@ pub(in crate::preferences) fn banner<'a>(
         .spacing(SP.m)
         .align_y(Alignment::Start),
     )
-    .padding(prefs_faces::banner_pad())
+    .padding(callout::padding())
     .width(Length::Fill)
     .style(surface::soft(fill))
     .boxed()

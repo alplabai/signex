@@ -164,7 +164,11 @@ pub(crate) fn range_filter_add_unavailable<'a, M: 'a>(
     .align_y(iced::Alignment::Center);
     container(face)
         .padding(SP.s)
-        .style(crate::kit::surface::framed(Some(look.field), look.line, FIELD_RADIUS))
+        .style(crate::kit::surface::framed(
+            Some(look.field),
+            look.line,
+            FIELD_RADIUS,
+        ))
         .boxed()
 }
 

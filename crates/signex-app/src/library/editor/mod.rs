@@ -213,8 +213,8 @@ fn view_tabs<'a>(
     let accent = crate::styles::ti(tokens.accent);
     let order = PreviewTab::GRAPHITE_ORDER;
     let last = order.len().saturating_sub(1);
-    let mut row_widget: iced::widget::Row<Element<'_, LibraryMessage>> = iced::widget::Row::new()
-        .align_y(iced::Alignment::End);
+    let mut row_widget: iced::widget::Row<Element<'_, LibraryMessage>> =
+        iced::widget::Row::new().align_y(iced::Alignment::End);
     for (i, tab) in order.iter().enumerate() {
         let is_active = *tab == state.gui.active_tab;
         let (fill, text_c) = if is_active {

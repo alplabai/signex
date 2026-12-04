@@ -116,7 +116,7 @@ fn graphite_toolbar<'a>(
         button(text(label).size(TS.caption))
             .padding([SP.xs, SP.m])
             .on_press(msg)
-            .style(crate::kit::editor_faces::segment_cell(
+            .style(crate::kit::editor_faces::raised_segment_cell(
                 active, raised, hover, ink, ink3, 6.0,
             ))
     };

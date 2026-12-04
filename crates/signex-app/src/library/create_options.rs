@@ -181,7 +181,11 @@ pub(crate) fn option_card<'a>(
     .width(Length::Fill)
     .padding([CARD_GAP, SP.l])
     .on_press(on_toggle)
-    .style(crate::kit::library_faces::outlined_card(ink, line, Radii::GRAPHITE.card))
+    .style(crate::kit::library_faces::outlined_card_button(
+        ink,
+        line,
+        Radii::GRAPHITE.card,
+    ))
     .boxed()
 }
 
@@ -221,7 +225,10 @@ fn small_btn<'a>(
     button(text(label).size(TS.caption))
         .padding([SP.xs, SP.m])
         .on_press(message)
-        .style(crate::kit::library_faces::rounded(look, Radii::GRAPHITE.small))
+        .style(crate::kit::library_faces::with_radius(
+            look,
+            Radii::GRAPHITE.small,
+        ))
         .boxed()
 }
 

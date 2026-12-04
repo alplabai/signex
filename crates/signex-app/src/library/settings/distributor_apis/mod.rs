@@ -19,7 +19,7 @@ use signex_types::theme::ThemeTokens;
 use signex_widgets::{Label, text};
 
 // A Graphite text field: field fill, hairline, accent border when focused.
-use crate::kit::library_faces::field_face as field_style;
+use crate::kit::library_faces::focus_ring_field as field_style;
 use crate::styles::{PillTone, Spacing, TypeScale, ti, tokens::resolve};
 
 use super::super::messages::{LibraryMessage, SettingsMsg};

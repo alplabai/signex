@@ -149,7 +149,11 @@ fn table<'a>(
     container(rows)
         .width(Length::Fill)
         .clip(true)
-        .style(crate::kit::surface::framed(None, line, Radii::GRAPHITE.button))
+        .style(crate::kit::surface::framed(
+            None,
+            line,
+            Radii::GRAPHITE.button,
+        ))
         .boxed()
 }
 

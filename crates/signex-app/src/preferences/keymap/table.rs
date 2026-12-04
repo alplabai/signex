@@ -426,7 +426,10 @@ pub(super) fn shortcut_chip<'a>(i18n: &I18n, label: &str, tone: ChipTone) -> Ele
         // raw: a key sequence shown with the catalog's key names (#2314).
         text(raw(label))
             .size(TS.body)
-            .style(prefs_faces::shortcut_chip_ink(matches!(tone, ChipTone::Warning))),
+            .style(prefs_faces::shortcut_chip_ink(matches!(
+                tone,
+                ChipTone::Warning
+            ))),
     )
     .padding(inset::pad_row())
     .width(Length::Shrink)

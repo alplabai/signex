@@ -96,8 +96,8 @@ pub(crate) fn section_header<'a, M: 'a>(
             .boxed(),
         rule(tokens)
     ]
-        .width(Length::Fill)
-        .boxed()
+    .width(Length::Fill)
+    .boxed()
 }
 
 /// Bordered card around `content`.

@@ -202,7 +202,9 @@ fn face<'a, M: Clone + 'a>(
         .width(Length::Fill)
         .padding([SP.xs + SP.xs, SP.s + SP.xs])
         .on_press_maybe((!is_open).then_some(on_open))
-        .style(crate::kit::library_faces::open_edge(ink, accent, is_open, radius))
+        .style(crate::kit::library_faces::open_edge(
+            ink, accent, is_open, radius,
+        ))
         .boxed()
 }
 
@@ -380,7 +382,9 @@ fn entry<'a, M: Clone + 'a>(
         .width(Length::Fill)
         .padding([SP.xs, SP.s + SP.xs])
         .on_press(on_press)
-        .style(crate::kit::library_faces::current_row(idle, is_current, soft))
+        .style(crate::kit::library_faces::current_row(
+            idle, is_current, soft,
+        ))
         .boxed()
 }
 

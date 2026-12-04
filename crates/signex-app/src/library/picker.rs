@@ -315,7 +315,11 @@ pub(crate) fn empty_card<'a, M: 'a>(message: Localized, tokens: &ThemeTokens) ->
         container(text(message).size(TS.body).color(ink))
             .padding([SP.xl, SP.l])
             .center_x(Length::Fill)
-            .style(crate::kit::surface::framed(None, line, Radii::GRAPHITE.card)),
+            .style(crate::kit::surface::framed(
+                None,
+                line,
+                Radii::GRAPHITE.card,
+            )),
     )
     .padding(SP.m)
     .width(Length::Fill)
@@ -443,7 +447,10 @@ fn part_row<'a>(
         .on_press(LibraryMessage::Picker(PickerMsg::SelectComponent(
             summary.row_id,
         )))
-        .style(crate::kit::library_faces::ruled_row(look, is_selected))
+        .style(crate::kit::library_faces::ruled_picker_row(
+            look,
+            is_selected,
+        ))
         .boxed()
 }
 

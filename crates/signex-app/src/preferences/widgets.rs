@@ -7,7 +7,8 @@
 #[cfg(test)]
 use crate::kit::prefs_faces::muted_color;
 pub(super) use crate::kit::prefs_faces::{
-    danger_button_style, text_muted, text_primary, text_warning,
+    palette_danger_button as danger_button_style, palette_muted_text as text_muted,
+    palette_warning_text as text_warning,
 };
 
 #[cfg(test)]

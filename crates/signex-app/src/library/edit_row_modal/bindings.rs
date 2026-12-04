@@ -118,7 +118,11 @@ pub(super) fn card<'a>(
     )
     .padding([SP.m, SP.m + SP.xs])
     .width(Length::Fill)
-    .style(crate::kit::surface::framed(None, line, Radii::GRAPHITE.card))
+    .style(crate::kit::surface::framed(
+        None,
+        line,
+        Radii::GRAPHITE.card,
+    ))
     .boxed()
 }
 
