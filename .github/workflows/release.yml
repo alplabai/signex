@@ -105,7 +105,9 @@ jobs:
         with:
           submodules: false
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@1.97.0 # keep in lockstep with rust-toolchain.toml
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1" # keep in lockstep with rust-toolchain.toml
       - uses: Swatinem/rust-cache@v2
       # apt list + toolchain pin mirror ci.yml's `test · workspace` job; keep in sync.
       - name: Install Linux dependencies
@@ -209,8 +211,9 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-      - uses: dtolnay/rust-toolchain@1.97.0 # keep in lockstep with rust-toolchain.toml
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: "1.100.1" # keep in lockstep with rust-toolchain.toml
           targets: ${{ matrix.rust_targets || matrix.target }}
 
       - uses: Swatinem/rust-cache@v2
@@ -701,7 +704,9 @@ jobs:
           submodules: false
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@1.97.0 # keep in lockstep with rust-toolchain.toml
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1" # keep in lockstep with rust-toolchain.toml
 
       - name: Install cargo-cyclonedx
         run: cargo install cargo-cyclonedx --version "=${CARGO_CYCLONEDX_VERSION}" --locked

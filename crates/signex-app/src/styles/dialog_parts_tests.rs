@@ -90,7 +90,9 @@ fn a_file_icon_keeps_its_asset_colours() {
         let pixels =
             crate::layout_probe::draw_pixels(file_kind_icon::<()>(Path::new(path)), window);
         let mut hues: Vec<[u8; 3]> = pixels
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .filter(|p| p[0].max(p[1]).max(p[2]) > 96)
             .map(|p| {
                 let top = u16::from(p[0].max(p[1]).max(p[2]));

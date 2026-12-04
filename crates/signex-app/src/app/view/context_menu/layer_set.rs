@@ -12,7 +12,7 @@ use crate::layer_strip_prefs::LayerStripPrefs;
 use crate::styles::tokens::resolve;
 use iced::widget::button::{Status, Style as ButtonStyle};
 use iced::widget::{Space, row};
-use iced::{Background, Border, Length, Theme, Widget as _};
+use iced::{Background, Border, Length, Theme};
 use signex_i18n::{Arg, I18n, Localized, ids, t};
 use signex_renderer::pcb::{BuiltinLayerSet, LayerSetId};
 use signex_types::theme::{ThemeId, ThemeTokens};

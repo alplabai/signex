@@ -329,7 +329,9 @@ mod tests {
     fn has_pixel(pixels: &[u8], colour: iced::Color) -> bool {
         let want = colour.into_rgba8();
         pixels
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .any(|p| (0..3).all(|i| p[i].abs_diff(want[i]) <= 1))
     }
 

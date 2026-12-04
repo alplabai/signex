@@ -12,7 +12,7 @@ mod axes;
 mod tests;
 mod tile;
 
-use iced::widget::{Stack, Widget as _};
+use iced::widget::Stack;
 use iced::{Element, Length, Rectangle};
 use signex_gfx::view_rotation::ViewRotation;
 use signex_i18n::{menu_ids, t};

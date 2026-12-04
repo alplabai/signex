@@ -215,8 +215,6 @@ where
     }
 
     fn layout(&mut self, tree: &mut Tree, renderer: &Renderer, limits: &Limits) {
-        use std::f32;
-
         let state = tree.state.downcast_mut::<State<Renderer::Paragraph>>();
 
         let limits = limits.width(self.width).height(self.height);

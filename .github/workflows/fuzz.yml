@@ -2,7 +2,7 @@
 #
 # Fuzz build smoke (#113). Non-required. Its own workflow so the `paths`
 # filter does not gate the other CI jobs. cargo-fuzz needs nightly, so this is
-# the one deliberate exception to the 1.97.0 lockstep pin; the nightly is
+# the one deliberate exception to the 1.100.1 lockstep pin; the nightly is
 # pinned to a date so a toolchain regression cannot redden unrelated PRs.
 # `fuzz/` is outside the workspace.
 

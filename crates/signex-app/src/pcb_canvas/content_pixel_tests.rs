@@ -138,7 +138,8 @@ fn built_offset(pcb: &PcbCanvas) -> Option<(f32, f32)> {
 
 /// The frame shows the board, not a flat fill.
 fn assert_drawn(frame: &Frame) {
-    let colours: std::collections::HashSet<&[u8]> = frame.data.chunks_exact(4).collect();
+    let colours: std::collections::HashSet<&[u8; 4]> =
+        frame.data.as_chunks::<4>().0.iter().collect();
     assert!(colours.len() >= 3, "{} colours", colours.len());
 }
 

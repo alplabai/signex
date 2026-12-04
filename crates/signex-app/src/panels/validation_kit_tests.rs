@@ -2,8 +2,8 @@
 //! Light and Dark: the dashed hint edge, the 22 px small buttons and the
 //! inset, rounded finding row.
 
+use iced::Size;
 use iced::advanced::widget::Id;
-use iced::{Size, Widget as _};
 use signex_i18n::UserText;
 use signex_types::theme::{ThemeId, theme_tokens};
 

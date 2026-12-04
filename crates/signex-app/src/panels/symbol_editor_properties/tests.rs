@@ -3,7 +3,7 @@
 //! back from Pin properties, and what the illustrations leave out.
 
 use iced::widget::Column;
-use iced::{Element, Size, Widget as _};
+use iced::{Element, Size};
 use signex_i18n::{I18n, UserText, ids, t};
 use signex_types::theme::{ThemeId, ThemeTokens, theme_tokens};
 use signex_widgets::property_illustration::{FieldId, IllustrationHover, Primitive};
@@ -577,7 +577,7 @@ fn the_active_tab_marker_is_ink_not_accent() {
                 (c.b * 255.0).round() as u8,
             ]
         };
-        let has = |c: iced::Color| pixels.chunks_exact(4).any(|p| p[..3] == rgb(c));
+        let has = |c: iced::Color| pixels.as_chunks::<4>().0.iter().any(|p| p[..3] == rgb(c));
         let look = Look::of(&fx.tokens);
         let accent = crate::styles::ti(fx.tokens.accent);
         assert!(has(look.ink), "{id:?}: the marker is drawn in the ink");

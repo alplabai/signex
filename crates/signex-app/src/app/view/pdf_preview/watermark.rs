@@ -3,7 +3,6 @@
 //! the preview drops the watermark, and the settings stay for when it is on
 //! again.
 
-use iced::Widget as _;
 use iced::widget::{Space, column, container, row, slider};
 use signex_i18n::{ids, t};
 use signex_output::WatermarkPages;
