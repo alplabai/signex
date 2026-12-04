@@ -261,24 +261,14 @@ holds.
   removed line of the same text (indentation and trailing whitespace
   ignored; whitespace inside the line, string literals included, is kept)
   that held a hit in the base.
-- **Base facts are optional** (*decided 2026-12-05*, Hakan: no lint run on
-  the base). With `IO_CENSUS_BASE_FACTS` (CI passes trunk's Linux facts when
-  they come from the base tree) the base run counts helper calls too.
-  Without them it counts the base's direct IO only, and two rules adapt: the
-  helper cap is the base's baseline line, and an added helper line is a move
-  when it pairs with a removed line of the same text (the base's helper
-  lines are unknown). Every case the base facts covered is still caught
-  without them (controls `no_base_facts_*`): an edited helper line fails, a
-  helper line moved unchanged passes, a new helper call fails on the total
-  and as an added line, a line whose callee gained IO fails on the total
-  (the callee's new IO line is an edit too), a deleted call passes. One case
-  needs the base's facts: a call line that stays as it is but resolves to
-  an IO function after another line changed (a `use`), inside slack a shrink
-  left in the helper total; no added line holds it, and the cap falls back
-  to the baseline line, so it passes (control
-  `resolution_change_into_slack_without_base_facts_is_a_known_limit`; with
-  base facts it fails). Trunk's facts close it whenever they are fresh, and
-  the next `--generate` removes the slack.
+- **`--no-growth` needs the base's facts** (`IO_CENSUS_BASE_FACTS`); without
+  them it stops (exit 2). Matching the base's helper lines by text instead
+  is not safe: a line of the same text can be a non-IO call in the base and
+  an IO call in the head (another `use` in scope), so a swap that keeps the
+  totals equal would pass as a move (control `same_text_swap_into_io_fails`),
+  and without the base's helper count the cap could not hold slack
+  (`resolution_change_into_slack_with_base_facts_fails`). CI produces the
+  base's facts cheaply (see "CI").
   The base's hits come from running the census on the base tree, so one removed
   line excuses one added copy, and a removed test-code line excuses nothing.
   Renaming the fn that holds an IO call, or moving the call to another fn,
@@ -383,13 +373,21 @@ differs, and a local run should use the same version.
 
 **On every run (PRs, the merge queue, trunk pushes): Linux** (*decided
 2026-12-05*, Hakan: the per-PR cost of three OSes and a base run was too
-high). `check · ubuntu-latest` collects the Linux facts of the head (the
-workspace and the cell worker; no lint run on the base), uploads them as
+high). `check · ubuntu-latest` collects the Linux facts (the workspace and
+the cell worker) of the base and of the head, uploads the head's as
 `io-census-facts-ubuntu-latest`, and runs `--no-growth` against the base
-with `IO_CENSUS_REQUIRED_RUNS="linux/workspace linux/cell-worker"`. As the
-base's facts it passes trunk's latest Linux facts artifact when that comes
-from the base tree (its tree key), else none (see "Base facts are
-optional"). It is part of `check`, so `ci · required` stands for it.
+with `IO_CENSUS_REQUIRED_RUNS="linux/workspace linux/cell-worker"`. It is
+part of `check`, so `ci · required` stands for it.
+
+- **The base's facts, cheaply.** Trunk's latest Linux facts when they are
+  the base's tree (no lint run at all; the common case for a PR). Otherwise
+  (a merge-queue entry after the first, a base whose trunk run is not done
+  or not green) the base is checked out in place and linted with `--reuse`
+  of trunk's facts, so only the crates that differ between trunk's facts
+  and the base are linted. Without usable trunk facts that is a full run.
+  The census never runs without them (exit 2).
+- **The head's facts.** A full run on a warm build directory, where cargo
+  re-checks only what changed; `--reuse` of the base's facts on a cold one.
 
 Trunk's facts are trusted only by where they come from and what they
 claim: the artifact of the latest successful `push` run of this workflow on
@@ -397,30 +395,35 @@ this repository's `trunk` (a run of a fork's branch that happens to be
 called `trunk`, or any PR run, is never read; artifacts are not looked up by
 name or branch alone), whose commit is the base or an ancestor of it (the
 compare API), and whose facts carry that commit's tree key
-(`scripts/io-census/verify_facts.sh`). Anything else is dropped: the lint
-runs in full and the base counts direct IO only. A forged or mismatched
-file is refused (controls `forged_*`).
+(`scripts/io-census/verify_facts.sh`). Anything else is dropped: the base's
+and the head's facts are linted in full. A forged or mismatched file is
+refused (controls `forged_*`).
 
-- The lint's build directory is cached (Linux, saved from trunk): with it
-  warm, cargo re-checks only the crates a change touches and the crates
-  that depend on them, and replays the rest. When the cache misses,
-  `collect_facts.sh --reuse <trunk's facts>` re-lints only those crates and
-  keeps trunk's facts for the others; it falls back to a full run when
-  trunk's facts are missing, of another OS or run, or their `@global` key
-  differs (the lint, its config, the manifests, `vendor/`, the census
-  rules). It never matches by name. A measured note: `--reuse` lints with
-  `-p` per crate, and that feature selection differs from `--workspace`,
-  so on a build directory warmed by `--workspace` runs it rebuilds some
-  dependencies (on a 10-core Mac: 97 s against 38 s for a plain warm full
-  run after a change to one crate); hence it is used on a cache miss only.
-- **macOS and Windows: nightly.** The scheduled run (and a manual one)
-  collects every OS's facts in its `check` jobs, and `io census · every OS
-  (nightly)` merges them and runs the census with all four runs. It fails
-  when the totals exceed the baseline and then opens, or comments on, one
-  issue. An IO call in code that only macOS or Windows compiles is
-  therefore caught up to a day after it lands, not on its PR; and the edit
-  rule does not see such lines at all (only the totals do). The nightly job
-  is not part of `ci · required`.
+- **`collect_facts.sh --reuse <facts>`** re-lints the crates whose key moved
+  or that are new, and every crate that depends on one (path dependencies,
+  `cargo metadata`); it keeps the earlier facts for the other crates this
+  tree still has (a deleted or renamed crate's old facts go). It runs in
+  full when the earlier facts are of another OS or run, when their `@global`
+  key differs (the lint, its config, the manifests and lockfile, `vendor/`,
+  the root `.cargo/config.toml` and `rust-toolchain.toml`, the census
+  rules), or when the IO function names grew (the earlier facts never kept
+  calls of a new name, for instance a `dyn` call of a trait method whose
+  impl became IO in a crate the caller does not depend on). It never
+  matches by name. The build directory is cached (Linux, saved from trunk);
+  with it warm a full run is already incremental in cargo, and `--reuse`
+  lints with `-p` per crate, whose feature selection differs from
+  `--workspace` and rebuilds some dependencies (on a 10-core Mac: 97 s
+  against 38 s for a warm full run after a change to one crate); hence the
+  head uses it on a cold build directory only.
+- **macOS and Windows: nightly, totals only.** The scheduled run (and a
+  manual one) collects every OS's facts in its `check` jobs, and `io census
+  · every OS (nightly)` merges them and runs the plain census with all four
+  runs: it fails when the totals exceed the baseline, and then opens, or
+  comments on, one issue. An IO call in code that only macOS or Windows
+  compiles is caught up to a day after it lands, not on its PR, and an
+  edited OS-only IO line is not edit-checked at all (only the totals are).
+  A PR prints a notice when the newest successful nightly run is over two
+  days old. The nightly job is not part of `ci · required`.
 
 `lint · repo gates` runs the controls on canned facts. ast-grep reads source
 text whatever the `cfg`, so the direct hits are the same on every OS; only
@@ -435,9 +438,12 @@ Cost and cache (estimates; the CI numbers are not measured yet). Locally on
 a 10-core Mac: a warm full lint run of the workspace 38 s (check 22 s plus
 the census's name listing), cold about 100 s plus dependencies. On a CI
 runner (4 cores) expect per PR, Linux only: warm cache about 2 to 4 min
-(toolchain restore, the lint run, the census's head and base runs), cold
-about 10 to 15 min (cargo-dylint build, the nightly download, every
-dependency checked once with the nightly). The cache entry is the nightly
+(toolchain restore, the base's facts from trunk with no lint run, the
+head's lint run, the census's head and base runs), plus about 1 to 2 min
+when the base's facts must be linted (a merge-queue entry after the first;
+only the crates that differ from trunk's facts), cold about 10 to 15 min
+(cargo-dylint build, the nightly download, every dependency checked once
+with the nightly). The cache entry is the nightly
 with rustc-dev (about 2 GB unpacked locally) and the build directory
 (9.3 GB unpacked locally with incremental data and debuginfo; CI sets
 `CARGO_INCREMENTAL=0` and line-tables debuginfo, so smaller), one entry on
