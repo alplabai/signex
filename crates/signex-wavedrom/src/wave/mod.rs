@@ -12,6 +12,7 @@ pub(crate) use markers::data_markers;
 
 use crate::error::{Error, ErrorKind, Limit, Span, Warning, WarningKind};
 use crate::limits::{MAX_BRICKS, MAX_BRICKS_PER_LANE};
+use crate::source::text::RichText;
 use crate::source::{Config, Lane};
 use brick::{TooManyBricks, gen_brick, loops};
 
@@ -20,7 +21,7 @@ use brick::{TooManyBricks, gen_brick, loops};
 pub(crate) struct LaneBricks {
     pub bricks: Vec<String>,
     /// Data labels after those hidden by the phase.
-    pub data: Vec<String>,
+    pub data: Vec<RichText>,
     /// Shift right, in bricks, left over from a fractional phase.
     pub x_offset: f64,
     /// Break marks the wave's `|` characters draw.

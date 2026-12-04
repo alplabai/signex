@@ -55,9 +55,34 @@ pub const FIELD_ROW_LABEL_PORTION: u16 = 42;
 pub const FIELD_ROW_VALUE_PORTION: u16 = 100 - FIELD_ROW_LABEL_PORTION;
 /// Gap between a value and its unit.
 pub const FIELD_ROW_UNIT_GAP: f32 = 4.0;
+/// Width of the Properties label column: the fixed grid column, so a label
+/// such as "Designator" is never clipped by a narrow dock.
+pub const PROPERTY_LABEL_WIDTH: f32 = 92.0;
+/// The Properties label column: fixed, so a wide dock gives its extra width
+/// to the fields (#2347).
+pub const PROPERTY_LABEL_COLUMN: iced::Length = iced::Length::Fixed(PROPERTY_LABEL_WIDTH);
+/// Space above and below a Properties row.
+pub const PROPERTY_ROW_PAD_Y: f32 = 2.0;
+/// The Properties control column's share beside the fixed label column.
+pub const PROPERTY_CONTROL_PORTION: u16 = 5;
 
 /// Clear space kept between pane content and the embedded scrollbar.
 pub const PANE_SCROLL_GUTTER: f32 = 2.0;
+
+/// The side inset of a dock panel's page: 13 px (Caner, 2026-12-03, #3473),
+/// the Properties pages' inset. A whole pixel, so 1 px rules and borders
+/// that start at it stay crisp; the large spacing step (about 13.09 px) is
+/// fractional.
+pub const PANEL_SIDE_INSET: f32 = 13.0;
+
+/// Room a pane keeps at its right edge for the thin scrollbar (#3473): the
+/// thumb, a gutter on each side of it and the extra-small gap before the
+/// content. The bar floats inside it, so the content ends in the same place
+/// whether or not the bar shows. A fixed-width pane adds it to its content
+/// width.
+pub const PANE_SCROLL_ROOM: f32 = crate::styles::ChromeMetrics::DEFAULT.scroller
+    + 2.0 * crate::styles::ChromeMetrics::DEFAULT.scroller_gutter
+    + crate::styles::Spacing::DEFAULT.xs;
 
 /// Space above a panel's first row (`.tools` `padding-top`).
 pub const INSET_TOP: f32 = 6.0;
@@ -105,8 +130,11 @@ pub const DIALOG_FOOTER_GAP: f32 = 8.0;
 pub const PANEL_TITLE_HEIGHT: f32 = 28.0;
 /// `.dock-title .t` font size.
 pub const PANEL_TITLE_TEXT: f32 = 13.0;
-/// `.dock-title` gap between its items.
-pub const PANEL_TITLE_GAP: f32 = 2.0;
+/// Space left of the title text: the title bar's small padding step plus the
+/// title's own 10 px, as the dock has always drawn it.
+pub const PANEL_TITLE_PAD_LEFT: f32 = crate::styles::Spacing::DEFAULT.s + 10.0;
+/// Width of a detached window's close button, which sits flush right.
+pub const PANEL_CLOSE_WIDTH: f32 = 40.0;
 /// `.dock-tabs` height.
 pub const PANEL_TABS_HEIGHT: f32 = 28.0;
 /// `.dtab` horizontal padding.
@@ -140,6 +168,9 @@ pub const MODAL_WIDTH_MEDIUM: f32 = 520.0;
 pub const MODAL_WIDTH_LARGE: f32 = 900.0;
 /// Edge of the title bar's close button (`.ib`).
 pub const MODAL_CLOSE_SIZE: f32 = 24.0;
+/// Gap a hard-sized modal keeps from the window edge, so a high OS or
+/// interface scale never clips its footer (#1227).
+pub const MODAL_WINDOW_MARGIN: f32 = 24.0;
 
 /// `--row`: height of a list or table row.
 pub const LIST_ROW_HEIGHT: f32 = 24.0;
@@ -153,6 +184,15 @@ pub const EMPTY_PAD_X: f32 = 14.0;
 pub const EMPTY_TITLE_GAP: f32 = 4.0;
 /// `.empty .acts` gap between actions, and the margin above them.
 pub const EMPTY_ACTIONS_GAP: f32 = 6.0;
+
+/// `.tile` padding, top and bottom.
+pub const COMPACT_PAD_Y: f32 = 4.0;
+/// `.tile` padding, left and right.
+pub const COMPACT_PAD_X: f32 = 6.0;
+/// Lines a compact tile's label may take (`.tile .k.wrap`).
+pub const COMPACT_LABEL_LINES: f32 = 2.0;
+/// iced's default relative line height; the mockup's wrapped label is 1.2.
+pub const COMPACT_LINE: f32 = 1.3;
 
 /// `.st-sum` gap between tiles.
 pub const TILE_GRID_GAP: f32 = 8.0;
@@ -184,3 +224,24 @@ pub const FILTER_GRID_PAD_LEFT: f32 = 12.0;
 pub const TABLE_FRAME_MARGIN_TOP: f32 = 2.0;
 pub const TABLE_FRAME_MARGIN_BOTTOM: f32 = 8.0;
 pub const TABLE_FRAME_MARGIN_LEFT: f32 = 12.0;
+
+/// A switch row (mockup row 223's `.tg`): its height, and how far a
+/// sub-row is indented under its parent.
+pub const TOGGLE_ROW_HEIGHT: f32 = 28.0;
+pub const TOGGLE_SUB_INDENT: f32 = 16.0;
+
+/// A rule card (mockup row 223's `.gcard`): padding top and bottom, left
+/// and right, and the gap between its two lines.
+pub const RULE_CARD_PAD_Y: f32 = 6.0;
+pub const RULE_CARD_PAD_LEFT: f32 = 8.0;
+pub const RULE_CARD_PAD_RIGHT: f32 = 6.0;
+pub const RULE_CARD_LINE_GAP: f32 = 3.0;
+
+/// The routing preview drawings (mockup row 223): their view boxes, wide
+/// as the dock's content, and their height in captions.
+pub const ROUTE_TOP_VIEW_W: f32 = 264.0;
+pub const ROUTE_TOP_VIEW_H: f32 = 120.0;
+pub const ROUTE_TOP_VIEW_EM: f32 = 12.0;
+pub const VIA_SECTION_VIEW_W: f32 = 264.0;
+pub const VIA_SECTION_VIEW_H: f32 = 120.0;
+pub const VIA_SECTION_VIEW_EM: f32 = 12.0;

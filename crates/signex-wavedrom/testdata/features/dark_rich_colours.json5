@@ -1,0 +1,8 @@
+// The colour classes on the dark theme: the same source, the dark colours.
+{signal: [{name: ["tspan", {class: "warning"}, "irq"], wave: "0.1.0..."}],
+ head: {text: ["tspan",
+   ["tspan", {class: "error"}, "error "],
+   ["tspan", {class: "info"}, "info "],
+   ["tspan", {class: "success"}, "success "],
+   ["tspan", {class: "muted"}, "muted"],
+ ]}}

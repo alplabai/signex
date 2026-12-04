@@ -149,7 +149,7 @@ impl Signex {
         let page = container(face)
             .width(THUMB_W)
             .height(THUMB_H)
-            .padding(1)
+            .padding(crate::styles::HAIRLINE)
             .style(move |_: &iced::Theme| container::Style {
                 background: Some(iced::Color::WHITE.into()),
                 border: Border {

@@ -115,6 +115,22 @@ struct LineLook<'b> {
     tokens: &'b ThemeTokens,
 }
 
+/// A line with the table's divider on its bottom edge, from the line's left
+/// edge to its right. The line keeps its height, so the windowing holds.
+fn ruled<'a>(lk: LineLook<'_>, line: Element<'a, LibraryMessage>) -> Element<'a, LibraryMessage> {
+    let rule = container(crate::kit::table_rule(
+        lk.tokens,
+        crate::kit::table::ROW_RULE_ID,
+    ))
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .align_y(iced::alignment::Vertical::Bottom);
+    iced::widget::stack![line, rule]
+        .width(Length::Fill)
+        .height(lk.height)
+        .boxed()
+}
+
 pub(super) fn view<'a>(
     state: &'a LibraryState,
     thumb_look: ThumbLook,
@@ -145,7 +161,7 @@ pub(super) fn view<'a>(
         col = col.push(Space::new().height(shown.start as f32 * lk.height).boxed());
     }
     for line in &lines[shown.clone()] {
-        col = col.push(match line {
+        let drawn = match line {
             TableLine::Group {
                 path,
                 column,
@@ -169,7 +185,8 @@ pub(super) fn view<'a>(
                 Some(r) => part_line(state, r, &columns, *depth, lk, i18n),
                 None => Space::new().height(lk.height).boxed(),
             },
-        });
+        };
+        col = col.push(ruled(lk, drawn));
     }
     if shown.end < lines.len() {
         col = col.push(

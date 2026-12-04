@@ -23,6 +23,11 @@ const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 /// Id of the grid's header-and-rows block, the content the bar clearance pads.
 pub(super) const GRID_ROWS_ID: &str = "library-browser-grid-rows";
 
+/// The inset of the header and of every row at each end. With the cell's own
+/// padding it puts the first text one panel side inset in from the grid's
+/// edge, as in every dock panel.
+const ROW_INSET_X: f32 = crate::kit::metrics::PANEL_SIDE_INSET - layout::CELL_PAD_X;
+
 /// Width of the tile column of thumbnail rows.
 const TILE_SLOT_W: f32 = crate::library::panel::THUMB_TILE_W + 2.0 * layout::CELL_PAD_X;
 
@@ -169,7 +174,7 @@ pub(super) fn view_grid<'a>(
             });
         }
         container(r)
-            .padding([SP.xs, SP.s])
+            .padding([SP.xs, ROW_INSET_X])
             .height(Length::Fixed(look::header_height()))
             .style(move |_: &Theme| iced::widget::container::Style {
                 background: Some(iced::Background::Color(header_fill)),
@@ -519,7 +524,7 @@ pub(super) fn view_grid<'a>(
             let table_for_msg = table.to_string();
             let row_border = look::row_border(tokens);
             let row_container = container(data_row)
-                .padding([0.0, SP.s])
+                .padding([0.0, ROW_INSET_X])
                 .width(Length::Fill)
                 .height(Length::Fixed(row_h))
                 .style(move |_: &Theme| iced::widget::container::Style {
@@ -599,7 +604,7 @@ pub(super) fn view_grid<'a>(
 /// of thumbnail rows, and the row insets at both ends.
 pub(super) fn columns_width(slots: &[Slot<'_>], thumbs: bool) -> f32 {
     let tile = if thumbs { TILE_SLOT_W } else { 0.0 };
-    slots.iter().map(Slot::width).sum::<f32>() + tile + 2.0 * SP.s
+    slots.iter().map(Slot::width).sum::<f32>() + tile + 2.0 * ROW_INSET_X
 }
 
 /// `content` with `tip` shown under it on hover, in the context-menu card.

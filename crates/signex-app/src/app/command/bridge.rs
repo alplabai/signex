@@ -571,6 +571,12 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         "tune_net_length" => Message::Pcb(PcbMsg::Tune(TuneMsg::NetLengthRequested)),
         "tune_diff_pair" => Message::Pcb(PcbMsg::Tune(TuneMsg::DiffPairRequested)),
         "cycle_route_mode" => Message::Pcb(PcbMsg::RouteModeStepped),
+        "toggle_route_clearance" => Message::Pcb(PcbMsg::RouteToggleFlipped(
+            crate::app::handlers::pcb_tool::RouteToggle::ClearanceBoundaries,
+        )),
+        "toggle_route_length_gauge" => Message::Pcb(PcbMsg::RouteToggleFlipped(
+            crate::app::handlers::pcb_tool::RouteToggle::LengthGauge,
+        )),
         "import_dxf" => crate::app::handlers::pcb_dxf_import::requested(false),
         "import_dxf_outline" => crate::app::handlers::pcb_dxf_import::requested(true),
         "place_board_pad" => board_tool(BoardPlaceTool::Pad),

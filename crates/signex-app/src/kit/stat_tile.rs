@@ -2,15 +2,19 @@
 //! semibold value over an 11px muted label.
 
 use iced::font::Weight;
+use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{Column, container};
-use iced::{Border, Element, Font, Length, Padding, Theme, Widget as _};
+use iced::{Background, Border, Color, Element, Font, Length, Padding, Theme, Widget as _};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{Label, text};
 
-use super::metrics::{STAT_LABEL_TEXT, STAT_PAD_X, STAT_PAD_Y, STAT_VALUE_TEXT};
+use super::metrics::{
+    COMPACT_LABEL_LINES, COMPACT_LINE, COMPACT_PAD_X, COMPACT_PAD_Y, STAT_LABEL_TEXT, STAT_PAD_X,
+    STAT_PAD_Y, STAT_VALUE_TEXT,
+};
 use crate::styles::radii::Radii;
-use crate::styles::ti;
 use crate::styles::tokens::resolve;
+use crate::styles::{HAIRLINE, Spacing, TypeScale, ti};
 
 /// Padding inside a tile.
 pub fn padding() -> Padding {
@@ -67,6 +71,106 @@ pub fn stat_tile_sized<'a, M: 'a>(
         .height(height)
         .padding(padding())
         .style(style(tokens))
+        .boxed()
+}
+
+/// How a compact tile reads: its value's ink and the tile's fill.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tone {
+    Plain,
+    /// A count that does something: accent value.
+    Link,
+    /// A count above zero that needs work: warning value on the soft fill.
+    Warn,
+}
+
+/// A compact tile (mockup `.tile`): a muted label over a medium mono value.
+pub struct Compact<'a> {
+    pub label: Label<'a>,
+    pub value: Label<'a>,
+    pub tone: Tone,
+    /// The accent ring and label of a tile whose illustration callout is lit.
+    pub hot: bool,
+    /// The label may take a second line (`.k.wrap`).
+    pub wraps: bool,
+}
+
+/// The height of every compact tile: the two-line label case, in whole
+/// pixels so that the bottom border, like the top one, is one crisp row.
+pub fn compact_height() -> f32 {
+    let ts = TypeScale::DEFAULT;
+    (2.0 * (HAIRLINE + COMPACT_PAD_Y)
+        + COMPACT_LABEL_LINES * ts.caption * COMPACT_LINE
+        + Spacing::DEFAULT.xs
+        + ts.body * COMPACT_LINE)
+        .round()
+}
+
+/// A compact tile of [`compact_height`], as wide as its cell.
+pub fn compact_tile<'a, M: 'a>(tokens: &ThemeTokens, tile: Compact<'a>) -> Element<'a, M> {
+    let Compact {
+        label,
+        value,
+        tone,
+        hot,
+        wraps,
+    } = tile;
+    let ts = TypeScale::DEFAULT;
+    let r = resolve(tokens);
+    let value_ink = match tone {
+        Tone::Warn => ti(tokens.warning),
+        Tone::Link => r.accent_text,
+        Tone::Plain => ti(tokens.text),
+    };
+    let label = text(label)
+        .size(ts.caption)
+        .color(if hot { r.accent_text } else { r.ink4 })
+        .wrapping(if wraps {
+            Wrapping::Word
+        } else {
+            Wrapping::None
+        })
+        .ellipsis(Ellipsis::End);
+    let value = text(value)
+        .size(ts.body)
+        .font(Font {
+            weight: Weight::Medium,
+            ..crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT)
+        })
+        .color(value_ink)
+        .wrapping(Wrapping::None)
+        .ellipsis(Ellipsis::End);
+    let body = Column::<Element<'a, M>>::new()
+        .spacing(Spacing::DEFAULT.xs)
+        .width(Length::Fill)
+        .push(label.boxed())
+        .push(value.boxed());
+    let edge = if hot {
+        ti(tokens.accent)
+    } else if tone == Tone::Warn {
+        Color::TRANSPARENT
+    } else {
+        r.line_soft
+    };
+    let fill = if tone == Tone::Warn {
+        r.warn_soft
+    } else {
+        ti(tokens.panel_bg)
+    };
+    container(body)
+        .padding([COMPACT_PAD_Y, COMPACT_PAD_X])
+        .width(Length::Fill)
+        .height(Length::Fixed(compact_height()))
+        .style(move |_: &Theme| container::Style {
+            background: Some(Background::Color(fill)),
+            border: Border {
+                width: HAIRLINE,
+                color: edge,
+                radius: Radii::GRAPHITE.button.into(),
+                ..Border::default()
+            },
+            ..container::Style::default()
+        })
         .boxed()
 }
 

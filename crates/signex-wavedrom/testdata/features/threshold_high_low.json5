@@ -1,0 +1,7 @@
+// Threshold levels (Signex): an edge object's thresholdHigh / thresholdLow
+// draw dashed lines between the lane's rails, 0 % on the low rail.
+{signal: [
+  {name: "vout", wave: "0.1..0.."},
+], edge: [
+  {edge: "vout:1~>vout:2 t_r", thresholdHigh: 90, thresholdLow: 10},
+]}

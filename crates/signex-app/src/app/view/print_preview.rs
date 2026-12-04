@@ -332,11 +332,11 @@ fn notice_close_button<'a>(
             .center_x(Length::Fill)
             .center_y(Length::Fill),
     )
-    .padding(0)
+    .padding(iced::Padding::ZERO)
     .width(Length::Fixed(NOTICE_CLOSE))
     .height(Length::Fixed(NOTICE_CLOSE))
     .on_press(close)
-    .style(crate::styles::ghost_button(tokens))
+    .style(crate::kit::ghost(tokens))
     .boxed()
 }
 

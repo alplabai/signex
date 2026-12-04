@@ -1,0 +1,7 @@
+// `trim`: names wider than their field end in "...".
+{reg: [
+  {name: 'INTERRUPT_ENABLE', bits: 2},
+  {name: 'DMA_REQUEST_LINE_SELECT', bits: 4},
+  {name: 'OK', bits: 2},
+  {name: 'TRANSMIT_FIFO_THRESHOLD_LEVEL', bits: 8, type: 5},
+], config: {trim: 8, hspace: 480}}

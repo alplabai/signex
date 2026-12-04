@@ -4,7 +4,7 @@
 //! Drill Pairs, Materials or Finish page. Under the table: the drill pair
 //! legend with the edit hint, and the layer pairs.
 
-use iced::widget::{Row, Space, column, container, row, scrollable};
+use iced::widget::{Row, Space, column, container, row};
 use iced::{Alignment, Background, Element, Length, Theme, Widget as _};
 use signex_i18n::{MessageId, UserText, ids, t};
 use signex_widgets::doc_tab_shell::{DocTabShell, DocTabShellStyle, Footer, SubTab, SubTabs};
@@ -80,11 +80,12 @@ fn footer<'a>(ctx: &'a PanelContext, facts: &LayerStackFacts) -> Footer<'a> {
 
 /// The table with its notes, beside the two drawings.
 fn stack_page<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Element<'a, PanelMsg> {
-    let left = scrollable(
+    let left = crate::panels::panel_scrollable(
         column![table::view(ctx, facts), notes(ctx, facts)]
             .spacing(SP.s)
             .padding([SP.s, 0.0])
-            .width(Length::Fill),
+            .width(Length::Fill)
+            .boxed(),
     )
     .width(Length::FillPortion(TABLE_SHARE))
     .height(Length::Fill);

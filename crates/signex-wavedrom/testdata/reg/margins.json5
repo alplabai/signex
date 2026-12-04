@@ -1,0 +1,5 @@
+// Margins set by hand; a given `top` makes the default `bottom` 4.
+{reg: [
+  {name: 'x', bits: 8, attr: 'RO'},
+  {name: 'y', bits: 8},
+], config: {margin: {top: 30, left: 40, right: 40}}}

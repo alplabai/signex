@@ -1,0 +1,14 @@
+{
+  "signal": [
+    {"name": "CK", "wave": "p............", "period": 2},
+    {"name": "CK#", "wave": "n............", "period": 2},
+    {"name": "CMD", "wave": "3.=...4.=.................", "data": ["ACT", "DES", "WR", "DES"]},
+    {"name": "ADDR", "wave": "5.x...5.x.................", "data": ["row", "col"]},
+    {"node": "A.....B.........C"},
+    {"name": "DQS", "wave": "z.............0.10101010z."},
+    {"name": "DQ", "wave": "z...............========z.", "data": ["D0", "D1", "D2", "D3", "D4", "D5", "D6", "D7"], "phase": 0.5}
+  ],
+  "edge": ["A<->B tRCD", "B<->C CWL"],
+  "head": {"text": "DDR4 write: ACT, WR, burst of eight (CWL = 5)"},
+  "foot": {"text": "On a write, DQS edges sit in the middle of each DQ bit; one-clock preamble"}
+}

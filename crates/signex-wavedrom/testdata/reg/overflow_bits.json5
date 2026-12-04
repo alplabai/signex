@@ -1,0 +1,6 @@
+// `bits` narrower than the fields: what lies past bit 15 is not drawn.
+{reg: [
+  {name: 'lo', bits: 10},
+  {name: 'cut', bits: 10, type: 2},
+  {name: 'gone', bits: 4},
+], config: {bits: 16}}

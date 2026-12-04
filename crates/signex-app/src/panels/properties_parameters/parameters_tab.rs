@@ -304,6 +304,9 @@ pub fn view_properties_parameters<'a>(
             col = col.push(parameter_table(&ctx.tokens, rows));
         }
     }
+    if let Some(section) = super::port_net_params::orphan_parameters_section(ctx, muted) {
+        col = col.push(section);
+    }
     col = col.push(hint(t!(i18n, ids::PROPERTIES_TITLE_BLOCK_HINT), muted));
     col.push(hint(t!(i18n, ids::PROPERTIES_PARAMETERS_FOOTER), muted))
 }

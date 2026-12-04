@@ -2,9 +2,10 @@
 // Copyright (c) 2011-2026 Aliaksei Chapyzhenka. MIT licence; see THIRD_PARTY_NOTICES.md, "WaveDrom and bit-field".
 
 //! The dotted cycle marks, the head and foot text, and the tick and tock
-//! labels.
+//! labels. A caption's trailing muted part is a line of its own (see
+//! `render::text`).
 
-use super::lanes::text;
+use super::text::caption;
 use crate::document::Document;
 use crate::layout::Layout;
 use crate::source::text::{js_number, js_to_number};
@@ -45,10 +46,15 @@ pub(super) fn marks(document: &Document, layout: &Layout, theme: &Theme) -> Elem
     let foot = &document.source.foot;
     let head_y = if layout.yh0 > 0.0 { -33.0 } else { -13.0 };
     let foot_y = bottom + if layout.yf0 > 0.0 { 45.0 } else { 25.0 };
-    let captions = [(head, layout.head_x, head_y), (foot, layout.foot_x, foot_y)];
-    for (caption, x, y) in captions {
-        if let Some(content) = caption.text.as_deref().filter(|text| !text.is_empty()) {
-            group.push(text(content, x, y, theme).attr("text-anchor", "middle"));
+    let captions = [
+        (head, layout.head_x, head_y, true),
+        (foot, layout.foot_x, foot_y, false),
+    ];
+    for (side, x, y, is_head) in captions {
+        if let Some(content) = side.text.as_ref().filter(|text| !text.is_empty()) {
+            for line in caption(content, x, y, is_head, theme) {
+                group.push(line);
+            }
         }
     }
     let xmin_shift = layout.xmin / 2.0;

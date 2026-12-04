@@ -47,7 +47,12 @@ mod features {
         tick_offset_step, tick_word_list,
         edges_spline, edges_sharp, edge_labels, node_letters, arc_font_size,
         signal_cell_edges, signal_cell_quoted, signal_cell_mixed, signal_cell_merged_nodes,
+        threshold_high_low, threshold_high_only, threshold_two_lanes, threshold_with_vscale,
         dark_signals, dark_edges, filled_background, highlighted_lane,
+        head_rich_headings, head_rich_colours, head_bold_italic,
+        head_muted_subtitle, foot_muted_subtitle, dark_rich_colours,
+        names_rich, data_labels_rich, edge_labels_markup, text_markup_tags,
+        rich_text_dropped,
     );
 }
 

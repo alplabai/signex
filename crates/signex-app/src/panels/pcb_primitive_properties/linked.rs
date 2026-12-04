@@ -14,7 +14,7 @@ use signex_widgets::property_illustration::{
 };
 use signex_widgets::{Label, button, text};
 
-use super::rows::{Look, PAD_X, input, labelled};
+use super::rows::{Look, input, labelled};
 use super::{PcbPrimitiveMsg, PrimitiveCommon, PrimitiveField, SP, TS, format_number};
 use crate::panels::graphite::PROPERTY_FIELD_RADIUS;
 use crate::panels::section_header::{SectionHeader, section_header as shared_section_header};
@@ -34,9 +34,8 @@ pub(super) fn illustration<'a>(
     container(drawn)
         .padding(Padding {
             top: SP.xs,
-            right: PAD_X,
             bottom: SP.s,
-            left: PAD_X,
+            ..Padding::ZERO
         })
         .width(Length::Fill)
         .boxed()

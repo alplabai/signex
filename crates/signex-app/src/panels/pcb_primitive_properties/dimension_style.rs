@@ -12,7 +12,7 @@ use signex_types::pcb_dimension_style::{
 
 use super::drawing::dimension as dd;
 use super::linked::{Segment, linked_row, prefixed, segments, two_fields, unit, with_unit};
-use super::rows::{Look, PAD_X, Section, field, live_checkbox, mm_field};
+use super::rows::{Look, Section, field, live_checkbox, mm_field};
 use super::{DimensionFacts, PcbPrimitiveMsg, PrimitiveField as F, SP};
 use crate::panels::PanelMsg;
 
@@ -88,7 +88,7 @@ fn check<'a>(
             edit: pick(on),
         }
     }))
-    .padding([SP.xs, PAD_X])
+    .padding(crate::kit::inset::vertical(SP.xs))
     .width(Length::Fill)
     .boxed()
 }

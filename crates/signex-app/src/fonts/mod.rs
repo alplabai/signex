@@ -810,6 +810,7 @@ mod presets;
 pub mod project_fonts;
 mod recent;
 pub mod resolve;
+mod routing;
 mod setup_profiles;
 
 #[cfg(test)]
@@ -854,6 +855,7 @@ pub(crate) use ordered_write::{install_wait_probe, take_wait_probe};
 pub(crate) use pcb_bar::*;
 pub use presets::*;
 pub use recent::*;
+pub use routing::*;
 pub use setup_profiles::{
     SETUP_PROFILES_KEY, SetupProfileEdit, apply_setup_profile_edit, read_setup_profiles_from,
     unusable_setup_profiles,

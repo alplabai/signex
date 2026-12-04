@@ -105,7 +105,7 @@ pub(super) fn parts<'a>(
     let shown = &state.shown;
     let body = column![
         toolbar(state, shown.len(), theme, i18n, tokens),
-        kit::rule(tokens::resolve(tokens).line_soft),
+        crate::kit::divider::horizontal(tokens),
         // The table runs to the dialog's edges (mockup row 117 `.tblwrap`).
         super::reports_table::table(state, shown, unit, i18n, tokens),
     ]

@@ -109,7 +109,6 @@ pub(super) fn table<'a>(
         .center_y(Length::Fill)
         .boxed();
     }
-    let r = tokens::resolve(tokens);
     let mut rows: Column<Element<'a, Message>> = Column::new().width(Length::Fill);
     for &index in shown {
         let Some(cells) = report.rows.get(index) else {
@@ -125,11 +124,11 @@ pub(super) fn table<'a>(
             ));
         }
         rows = rows.push(line.boxed());
-        rows = rows.push(kit::rule(r.line_soft));
+        rows = rows.push(crate::kit::divider::horizontal(tokens));
     }
     column![
         headings(state, tokens, i18n),
-        kit::rule(ti(tokens.border)),
+        kit::border_rule(tokens),
         scrollable(rows)
             .direction(crate::styles::thin_vertical())
             .height(Length::Fill),
@@ -159,7 +158,7 @@ fn cell_view<'a>(
         cell = cell.font(super::super::graphite::mono());
     }
     let boxed = container(cell)
-        .padding([0.0, CELL_PAD])
+        .padding(crate::kit::inset::horizontal(CELL_PAD))
         .width(column_width(kind, column))
         .height(Length::Fill)
         .center_y(Length::Fill);
@@ -204,7 +203,7 @@ fn headings<'a>(
         }
         line = line.push(
             button(container(words).center_y(Length::Fill))
-                .padding([0.0, CELL_PAD])
+                .padding(crate::kit::inset::horizontal(CELL_PAD))
                 .width(column_width(state.report.kind, *column))
                 .height(Length::Fill)
                 .on_press(out(BoardOutputMsg::ReportSortPicked(*column)))

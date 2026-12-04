@@ -1,0 +1,9 @@
+{
+  "signal": [
+    {"name": "CLK", "wave": "p......................"},
+    {"name": "CMD", "wave": "1013.4...51..0.36...51.", "data": ["CMD52", "argument", "CRC7", "52", "R5 response", "CRC7"]},
+    {"name": "driver", "wave": "x7.........z.8........z", "data": ["host command", "card response"]}
+  ],
+  "head": {"text": "SDIO command and response on CMD (CMD52)"},
+  "foot": {"text": "Start bit 0, direction bit (1 host, 0 card), index, payload, CRC7, end bit 1; widths are not to scale"}
+}

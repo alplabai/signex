@@ -37,21 +37,30 @@ impl Signex {
         }
     }
 
-    /// The board corner a pick changed since `prefs.json` last held it,
-    /// written off the UI thread; run by the update tail after every
-    /// message, so every path that picks a board corner is saved once.
+    /// The board corner a pick changed since `prefs.json` last held it, and
+    /// the routing page's settings when they changed (#3497), written off
+    /// the UI thread in one ordered write; run by the update tail after
+    /// every message, so every path that picks either is saved once.
     pub(crate) fn save_board_corner(&mut self) -> iced::Task<Message> {
+        let routing = self.take_owed_routing_prefs();
         let interaction = &mut self.interaction_state;
-        let Some(rule) = interaction.board_corner else {
-            return iced::Task::none();
-        };
-        if interaction.board_corner_saved == Some(rule) {
+        let corner = interaction
+            .board_corner
+            .filter(|rule| interaction.board_corner_saved != Some(*rule));
+        if corner.is_none() && routing.is_none() {
             return iced::Task::none();
         }
-        interaction.board_corner_saved = Some(rule);
+        if corner.is_some() {
+            interaction.board_corner_saved = corner;
+        }
         let store = interaction.board_corner_store.clone();
         crate::fonts::background_pref_write(crate::fonts::BOARD_CORNER_KEY, move || {
-            store.write(rule)
+            if let Some(rule) = corner {
+                store.write(rule);
+            }
+            if let Some(prefs) = routing {
+                store.write_routing(prefs);
+            }
         })
     }
 

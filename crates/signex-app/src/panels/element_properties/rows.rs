@@ -177,17 +177,7 @@ fn row_of<'a>(
     control: Element<'a, PanelMsg>,
     align: Alignment,
 ) -> Element<'a, PanelMsg> {
-    container(
-        iced::widget::row![
-            label,
-            container(control).width(Length::FillPortion(PROPERTY_CONTROL_PORTION)),
-        ]
-        .spacing(SP.m)
-        .align_y(align),
-    )
-    .padding([2, PROPERTY_ROW_PAD_X])
-    .width(Length::Fill)
-    .boxed()
+    crate::kit::property_row(label, control, align, SP.m)
 }
 
 /// Two controls side by side in one row (X / Y, W / H, size and style).

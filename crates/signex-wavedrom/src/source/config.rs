@@ -3,7 +3,7 @@
 
 //! `config`, `head` and `foot`. `vscale` is a Signex extension.
 
-use super::text::{plain_text, wrong_type};
+use super::text::{RichText, plain_text, rich_text, wrong_type};
 use crate::error::{Error, ErrorKind, Span, ValueType, Warning, WarningKind};
 use crate::json5::{Node, Value};
 use crate::limits::{ARC_FONT_MAX, ARC_FONT_MIN, HSCALE_MAX, TICK_MAX, VSCALE_MAX, VSCALE_MIN};
@@ -47,7 +47,7 @@ pub(crate) enum Ticks {
 /// `head` or `foot`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct Caption {
-    pub text: Option<String>,
+    pub text: Option<RichText>,
     pub tick: Option<Ticks>,
     pub tock: Option<Ticks>,
     pub every: Option<f64>,
@@ -149,7 +149,7 @@ pub(crate) fn caption(
     for member in node.members() {
         let value = &member.node;
         match member.key.as_str() {
-            "text" => caption.text = plain_text(value, "text", warnings)?,
+            "text" => caption.text = rich_text(value, "text", warnings)?,
             "tick" => caption.tick = ticks(value, "tick", warnings)?,
             "tock" => caption.tock = ticks(value, "tock", warnings)?,
             "every" => caption.every = Some(ranged(value, "every", 1e-9, TICK_MAX)?),

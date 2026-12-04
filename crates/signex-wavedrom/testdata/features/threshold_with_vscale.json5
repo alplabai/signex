@@ -1,0 +1,8 @@
+// vscale stretches the rails apart; the levels follow, the labels stay
+// upright and the same size.
+{signal: [
+  {name: "vin", wave: "01.0"},
+  {name: "vout", wave: "0.1.0"},
+], edge: [
+  {edge: "vout:1~>vout:2 t_r", thresholdHigh: 90, thresholdLow: 10},
+], config: {vscale: 2}}

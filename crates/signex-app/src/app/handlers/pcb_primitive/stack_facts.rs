@@ -45,7 +45,9 @@ fn drill_pair(i18n: &I18n, kind: ViaType, (from, to): (usize, usize)) -> String 
     t!(i18n, ids::PCB_PRIM_VIA_DRILL_PAIR, "kind" => kind, "from" => from, "to" => to).into_string()
 }
 
-fn type_choice(i18n: &I18n, def: &ViaTypeDef) -> ViaTypeChoice {
+/// The via type `def` as a dropdown names it: the Via panel's list and the
+/// routing page's Via Style (#3497).
+pub(crate) fn type_choice(i18n: &I18n, def: &ViaTypeDef) -> ViaTypeChoice {
     let name = span_label(i18n, def.kind, def.span);
     let spec = t!(
         i18n,

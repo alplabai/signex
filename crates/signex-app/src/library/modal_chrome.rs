@@ -279,7 +279,16 @@ pub(crate) fn unsaved_footer<'a, M: Clone + 'a>(
     actions: UnsavedActions<M>,
     tokens: &ThemeTokens,
 ) -> Element<'a, M> {
-    use crate::kit::{FooterAction, FooterKind, dialog_footer};
+    crate::kit::dialog_footer(tokens, unsaved_footer_actions(i18n, actions), None)
+}
+
+/// The buttons of [`unsaved_footer`], for a kit modal spec that draws the
+/// footer itself.
+pub(crate) fn unsaved_footer_actions<'a, M>(
+    i18n: &I18n,
+    actions: UnsavedActions<M>,
+) -> Vec<crate::kit::FooterAction<'a, M>> {
+    use crate::kit::{FooterAction, FooterKind};
     let UnsavedActions {
         discard,
         discard_label,
@@ -313,7 +322,7 @@ pub(crate) fn unsaved_footer<'a, M: Clone + 'a>(
         let label = t!(i18n, ids::DIALOG_BUTTON_SAVE_ALL);
         footer.push(action(FooterKind::Primary, label, message));
     }
-    dialog_footer(tokens, footer, None)
+    footer
 }
 
 /// A notice inside a dialog body: `body` on the soft fill of `tone`, in the

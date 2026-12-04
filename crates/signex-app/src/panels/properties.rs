@@ -67,22 +67,21 @@ impl DrawingFieldId {
 
 // ─── Properties Panel (matched to Altium Designer) ───────────
 
-/// Width of the property-row label column: the fixed grid column, so a label
-/// such as "Designator" is never clipped by a narrow dock.
-pub const PROPERTY_LABEL_WIDTH: f32 = 92.0;
-/// Property-row label column: fixed, so a wide dock gives its extra width to
-/// the fields (#2347).
-pub const PROPERTY_LABEL_COLUMN: Length = Length::Fixed(PROPERTY_LABEL_WIDTH);
-pub const PROPERTY_CONTROL_PORTION: u16 = 5;
-/// Side inset of a property row, on both sides: the page heading and the
-/// section headers sit at the same inset, so labels line up under them and
-/// fields keep that gap from the scrollbar (#3473). The default side dock
-/// is wide enough for an X / Y pair inside this inset
-/// (`DEFAULT_RIGHT_DOCK_WIDTH`, mockup rows 43, 95 and 98).
-pub const PROPERTY_ROW_PAD_X: u16 = SP.l as u16;
-/// [`PROPERTY_ROW_PAD_X`] as a length, for the page heading and the
-/// section headers.
-pub const PROPERTY_PAGE_INSET: f32 = PROPERTY_ROW_PAD_X as f32;
+pub use crate::kit::metrics::{
+    PROPERTY_CONTROL_PORTION, PROPERTY_LABEL_COLUMN, PROPERTY_LABEL_WIDTH,
+};
+/// The Properties page's side inset (#3473: 13 px at the 12 px body), where
+/// the page heading, the section headers and the row labels start, and as
+/// far again from the scrollbar's room at the right. The pane scroller keeps
+/// it ([`crate::kit::metrics::PANEL_SIDE_INSET`], K0), so nothing inside the
+/// page pads by it again.
+pub const PROPERTY_PAGE_INSET: f32 = crate::kit::metrics::PANEL_SIDE_INSET;
+/// Side padding of a property row inside the page: none, as the pane
+/// scroller keeps [`PROPERTY_PAGE_INSET`] on both sides; labels line up under
+/// the page heading and the section headers. The default side dock is wide
+/// enough for an X / Y pair inside that inset (`DEFAULT_RIGHT_DOCK_WIDTH`,
+/// mockup rows 43, 95 and 98).
+pub const PROPERTY_ROW_PAD_X: u16 = 0;
 /// Gap between a property row's label and its field.
 pub const PROPERTY_ROW_GAP: f32 = 6.0;
 
@@ -277,7 +276,7 @@ pub fn view_properties<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     }
     col = col.push(
         container(header)
-            .padding([10.0, PROPERTY_PAGE_INSET])
+            .padding([10.0, 0.0])
             .width(Length::Fill)
             .boxed(),
     );
@@ -300,7 +299,7 @@ pub fn view_properties<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
             tab_style,
             PanelMsg::PropertiesTab,
         ))
-        .padding([SP.xs, PROPERTY_PAGE_INSET])
+        .padding([SP.xs, 0.0])
         .boxed(),
     );
     // ── Tab content ──
@@ -318,16 +317,14 @@ pub fn view_properties<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
                 .size(TS.caption)
                 .color(muted),
         )
-        .padding([6.0, PROPERTY_PAGE_INSET])
+        .padding([6.0, 0.0])
         .width(Length::Fill)
         .boxed(),
     );
 
-    scrollable(col)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .style(super::form_look::scrollbar_style)
-        .boxed()
+    // The pane scroller (`panel_body`, `PROPERTIES_SCROLL_ID`) wraps this and
+    // keeps the side inset; wrapping here too applied it twice.
+    col.boxed()
 }
 
 #[cfg(test)]

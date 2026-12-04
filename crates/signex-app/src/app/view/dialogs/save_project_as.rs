@@ -10,9 +10,8 @@ use signex_widgets::{text, text_input};
 
 use crate::app::project_save_as::{NAME_INPUT_ID, SaveProjectAsMsg, SaveProjectAsState};
 use crate::app::{Message, Signex};
-use crate::styles::{
-    DialogButtonKind, Spacing, TypeScale, dialog_button, dialog_footer_split, ti, tokens,
-};
+use crate::kit::{FooterAction, FooterKind};
+use crate::styles::{Spacing, TypeScale, ti, tokens};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -75,22 +74,27 @@ impl Signex {
                 SaveProjectAsMsg::SubmitRequested,
             )
         };
-        let footer = dialog_footer_split(
-            Vec::new(),
+        let action = |kind, label: signex_i18n::Localized, on_press| FooterAction {
+            kind,
+            label: label.into(),
+            on_press,
+            icon: None,
+        };
+        let footer = crate::kit::dialog_footer(
+            tokens,
             vec![
-                dialog_button(
+                action(
+                    FooterKind::Cancel,
                     t!(i18n, ids::DIALOG_BUTTON_CANCEL),
-                    DialogButtonKind::Cancel,
                     cancel,
-                    tokens,
                 ),
-                dialog_button(
+                action(
+                    FooterKind::Primary,
                     t!(i18n, save_label),
-                    super::graphite::call_to_action(tokens),
                     state.can_save().then(|| sa(save_msg)),
-                    tokens,
                 ),
             ],
+            None,
         );
         let width = super::widgets::modal_card_width(self.ui_state.window_size, SIZE.0);
         container(column![header, body, footer].width(Length::Fixed(width)))

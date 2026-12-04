@@ -25,7 +25,7 @@ pub(super) fn push_harness_wire_sections<'a>(
             property_label(label, muted),
             text(UserText::new(value)).size(TS.body),
         ]
-        .padding([4.0, SP.m])
+        .padding(crate::kit::inset::vertical(4.0))
         .spacing(SP.s)
         .boxed()
     };

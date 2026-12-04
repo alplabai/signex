@@ -1,0 +1,6 @@
+// A legend above the diagram, one square per type, in source order.
+{reg: [
+  {name: 'cmd', bits: 4, type: 2},
+  {name: 'arg', bits: 8, type: 4},
+  {name: 'crc', bits: 4, type: 7},
+], config: {legend: {Command: 2, Argument: 4, Check: 7, Other: 9}}}

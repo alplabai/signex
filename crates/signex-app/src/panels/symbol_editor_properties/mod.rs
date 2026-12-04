@@ -7,14 +7,13 @@
 //! filter, the part chip and the illustration hover are editor state
 //! (`SymbolPropsUi`), routed through `PanelMsg::SymbolProps`.
 
-use iced::widget::{Column, scrollable};
+use iced::widget::Column;
 use iced::{Color, Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_types::theme::ThemeTokens;
 
 use super::{
     CollapsedSections, NumericDraft, PanelMsg, SymbolEditorPanelContext, SymbolEditorSelection,
-    form_look,
 };
 use crate::library::editor::pin_labels::part_label;
 
@@ -55,9 +54,10 @@ pub(super) fn view_symbol_editor_properties<'a>(
         SymbolEditorSelection::FieldReference => field_view(sym, &form, true),
         SymbolEditorSelection::FieldValue => field_view(sym, &form, false),
     };
-    scrollable(Column::with_children(body).spacing(0).width(Length::Fill))
+    // The pane scroller wraps this (`panel_body`).
+    Column::with_children(body)
+        .spacing(0)
         .width(Length::Fill)
-        .style(form_look::scrollbar_style)
         .boxed()
 }
 

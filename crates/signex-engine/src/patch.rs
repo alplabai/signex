@@ -63,9 +63,12 @@ impl DocumentPatch {
     pub const HARNESS: Self = Self(1 << 16);
     /// The sheet's named unions.
     pub const UNIONS: Self = Self(1 << 17);
+    /// The name/value parameters of the sheet's nets (#3482). Nothing is
+    /// drawn from them and no net depends on them.
+    pub const NET_PARAMETERS: Self = Self(1 << 18);
     /// Every named bit and no other, so the OR of all of them is FULL.
-    /// UNIONS is the top bit; a new bit moves this.
-    pub const FULL: Self = Self((Self::UNIONS.0 << 1) - 1);
+    /// NET_PARAMETERS is the top bit; a new bit moves this.
+    pub const FULL: Self = Self((Self::NET_PARAMETERS.0 << 1) - 1);
     /// Every collection a net is derived from: pins (symbols and the library
     /// parts they instantiate), wires, labels, junctions, no-connects, buses,
     /// sheet entries and harnesses. An edit outside this set cannot change

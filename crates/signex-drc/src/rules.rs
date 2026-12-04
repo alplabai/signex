@@ -229,6 +229,15 @@ impl DrcRules {
         )
     }
 
+    /// The written rule that sets `kind` for one object of `net` on
+    /// `layers`: its value in nm and its name, as the Rules tab lists it;
+    /// `None` where no written rule does (#3497, the routing page's rules).
+    pub fn written_limit(&self, kind: LimitKind, net: u32, layers: u32) -> Option<(i64, String)> {
+        let (nm, id) = self.object_limit(kind, net, layers)?;
+        let rule = self.user.iter().find(|s| s.rule.id() == id)?;
+        Some((nm, rule.rule.name.clone()))
+    }
+
     /// The smallest drill the written rules hold `via` to, in mm: the limit
     /// the check measures its drill against (its net, the layers it
     /// reaches); `None` where no rule sets one (#2735).

@@ -131,6 +131,109 @@ pub fn footer_height() -> f32 {
     super::metrics::DIVIDER_THICKNESS + super::metrics::BUTTON_HEIGHT + 2.0 * SP.m
 }
 
+/// Vertical padding of a footer band (10 px at the default base).
+pub const BAND_PAD_Y: f32 = SP.m + SP.xs;
+
+/// Gap between the items of a footer band (8 px at the default base).
+pub const BAND_GAP: f32 = crate::styles::chrome_px(DIALOG_FOOTER_GAP * 11.0 / 12.0);
+
+/// The padding of a footer band whose ends line up with a body inset by
+/// `side`: the band's own vertical padding, `side` at the left and right.
+pub fn band_padding(side: f32) -> Padding {
+    Padding::from([BAND_PAD_Y, side])
+}
+
+/// Height of a footer band padded by [`band_padding`] around controls
+/// `control` px tall. The band's hairline is its top border, drawn inside
+/// its bounds, so it takes no layout room.
+pub const fn band_height(control: f32) -> f32 {
+    control + 2.0 * BAND_PAD_Y
+}
+
+/// The look of a footer band: the chrome fill under a `line-soft` hairline
+/// along its top edge. In the main window its lower corners follow the
+/// card's; in a dialog window of its own it is square.
+pub fn band_style(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
+    let fill = ti(tokens.toolbar_bg);
+    let rule = crate::styles::tokens::resolve(tokens).line_soft;
+    let corner = crate::styles::Radii::GRAPHITE.dialog;
+    move |theme: &Theme| {
+        let radius = if crate::styles::is_dialog_window(theme) {
+            iced::border::Radius::default()
+        } else {
+            iced::border::Radius::default()
+                .bottom_left(corner)
+                .bottom_right(corner)
+        };
+        let mut border = iced::Border {
+            color: rule,
+            radius,
+            ..iced::Border::default()
+        };
+        border.top = iced::border::Side::default().width(1.0);
+        container::Style {
+            background: Some(Background::Color(fill)),
+            border,
+            ..container::Style::default()
+        }
+    }
+}
+
+/// A footer band (the band some dialogs end on, mockup row 23): `left` at
+/// the left end, `right` at the right end, [`BAND_GAP`] apart, padded by
+/// `padding` (usually [`band_padding`]) on [`band_style`].
+pub fn band_footer<'a, M: 'a>(
+    tokens: &ThemeTokens,
+    left: Vec<Element<'a, M>>,
+    right: Vec<Element<'a, M>>,
+    padding: Padding,
+) -> Element<'a, M> {
+    let group = |items: Vec<Element<'a, M>>| -> Element<'a, M> {
+        Row::<Element<'a, M>>::with_children(items)
+            .spacing(BAND_GAP)
+            .align_y(Alignment::Center)
+            .boxed()
+    };
+    let line = Row::<Element<'a, M>>::new()
+        .align_y(Alignment::Center)
+        .push(group(left))
+        .push(Space::new().width(Length::Fill).boxed())
+        .push(group(right));
+    container(line)
+        .padding(padding)
+        .width(Length::Fill)
+        .style(band_style(tokens))
+        .boxed()
+}
+
+/// [`band_footer`] of kit buttons: the actions in the D5 order, `note` a
+/// caption after the left ones.
+pub fn band_footer_actions<'a, M: Clone + 'a>(
+    tokens: &ThemeTokens,
+    actions: Vec<FooterAction<'a, M>>,
+    note: Option<Label<'a>>,
+    padding: Padding,
+) -> Element<'a, M> {
+    let (left, right) = arranged(actions);
+    let mut lead: Vec<Element<'a, M>> = left
+        .into_iter()
+        .map(|action| action_button(tokens, action))
+        .collect();
+    if let Some(note) = note {
+        lead.push(
+            text(note)
+                .size(TS.caption)
+                .color(crate::styles::tokens::resolve(tokens).ink3)
+                .boxed(),
+        );
+    }
+    let trail: Vec<Element<'a, M>> = right
+        .into_iter()
+        .map(|action| action_button(tokens, action))
+        .collect();
+    band_footer(tokens, lead, trail, padding)
+}
+
 /// The footer row. `note` is a caption beside the left actions.
 pub fn dialog_footer<'a, M: Clone + 'a>(
     tokens: &ThemeTokens,
@@ -298,6 +401,70 @@ mod tests {
             assert!(x("Close") < x("Apply"), "{id:?}");
             assert!(x("Apply") < x("Done"), "{id:?}");
         }
+    }
+
+    /// A footer band is as tall as [`band_height`] says, which is the
+    /// height of the band the dialogs build by hand
+    /// (`styles::dense_band_footer_height`), and keeps its left items left
+    /// of its right ones.
+    #[test]
+    fn a_band_is_as_tall_as_its_sum_and_keeps_its_sides() {
+        use crate::layout_probe::root_size;
+        let control = crate::styles::ChromeMetrics::DEFAULT.button;
+        assert!((band_height(control) - crate::styles::dense_band_footer_height()).abs() < 0.01);
+        for id in THEMES {
+            let t = theme_tokens(id);
+            let cell =
+                || -> Element<'static, ()> { Space::new().width(40.0).height(control).boxed() };
+            let size = root_size(
+                band_footer(&t, vec![cell()], vec![cell(), cell()], band_padding(SP.l)),
+                iced::Size::new(500.0, 300.0),
+            );
+            assert!(
+                (size.height - band_height(control)).abs() < 0.5,
+                "{id:?} {size:?}"
+            );
+            let laid = lay_out_texts(
+                band_footer_actions(
+                    &t,
+                    actions(),
+                    Some(UserText::new("2 changes").into()),
+                    band_padding(SP.l),
+                ),
+                iced::Size::new(800.0, 100.0),
+            );
+            let x = |s: &str| find(&laid, s).bounds.x;
+            assert!(x("Uninstall") < x("Open Folder"), "{id:?}");
+            assert!(x("Open Folder") < x("2 changes"), "{id:?}");
+            assert!(x("2 changes") < x("Close"), "{id:?}");
+            assert!(x("Close") < x("Apply"), "{id:?}");
+            assert!(x("Apply") < x("Done"), "{id:?}");
+        }
+    }
+
+    /// A band is the chrome fill under a 1 px `line-soft` top edge, its
+    /// lower corners the card's in the main window.
+    #[test]
+    fn a_band_has_the_chrome_fill_under_a_top_hairline() {
+        for id in THEMES {
+            let t = theme_tokens(id);
+            let s = band_style(&t)(&Theme::Dark);
+            assert_eq!(
+                s.background,
+                Some(Background::Color(ti(t.toolbar_bg))),
+                "{id:?}"
+            );
+            assert_eq!(s.border.color, resolve(&t).line_soft, "{id:?}");
+            assert_eq!(s.border.width, 0.0, "{id:?}");
+            assert_eq!(s.border.top.width, Some(1.0), "{id:?}");
+            assert_eq!(s.border.radius.top_left, 0.0, "{id:?}");
+            assert_eq!(
+                s.border.radius.bottom_left,
+                crate::styles::Radii::GRAPHITE.dialog,
+                "{id:?}"
+            );
+        }
+        assert_eq!(band_padding(12.0), Padding::from([BAND_PAD_Y, 12.0]));
     }
 
     /// The footer lays out as tall as [`HEIGHT`].

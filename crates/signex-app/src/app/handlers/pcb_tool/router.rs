@@ -17,7 +17,7 @@ use signex_engine::pcb::draw::{self, TrackStyle};
 use signex_engine::pcb::placement::grid_step_mm;
 use signex_engine::pcb::route::{
     BusMember, BusStyle, LegRequest, PREVIEW_BUDGET, RouteDraft, RouteMode, RouteRefusal,
-    RouteRules, RoutedLeg, SEARCH_BUDGET, draft_fits, join_pads, route_leg,
+    RouteRules, RoutedLeg, SEARCH_BUDGET, draft_fits, join_pads, reaches_pad_of, route_leg,
 };
 use signex_i18n::{MessageId, ids, t};
 use signex_types::corner::CornerRule;
@@ -28,7 +28,7 @@ use uuid::Uuid;
 
 use super::BoardToolSession;
 use super::route::{next_leg_style, start_on_copper};
-use super::route_end::{joined_line, leg_end, router_line, with_end_via};
+use super::route_end::{joined_line, leg_end, router_line, with_end_via_unless_stopped};
 use crate::app::Signex;
 use crate::app::pcb_tools::BoardPlaceTool;
 use crate::app::state::pcb_edit::CheckedStep;
@@ -143,7 +143,10 @@ impl Signex {
         };
         let defaults = &self.interaction_state.pcb_tool_defaults;
         let classes = self.board_net_classes(&session.path);
+        let from = session.route.map_or(layer, |route| route.layer);
         let (style, via) = next_leg_style(board, session, defaults, anchor, at, layer, classes);
+        // The routing page's Via Style and sizes (#3497).
+        let via = via.map(|via| self.page_via(board, via, (from, layer)));
         let i18n = &self.ui_state.i18n;
         let end = match leg_end(
             i18n,
@@ -170,12 +173,11 @@ impl Signex {
         let interaction = &self.interaction_state;
         let corner = interaction.board_corner_rule();
         let modes = (corner, interaction.route_mode, SEARCH_BUDGET);
+        let end_via = end.via;
+        // A leg that stopped short of an obstacle (#3497) ends where it
+        // stopped: no end via, no pad joined there.
         let routed = route_on(board, router, leg, modes, Uuid::now_v7)
-            .and_then(|leg| with_end_via(board, router, leg, end.via, corner));
-        let joined = end.joins.map(|pad| {
-            let line = joined_line(i18n, board, &pad, style.net);
-            ((pad.footprint, pad.pad, style.net), line)
-        });
+            .and_then(|leg| with_end_via_unless_stopped(board, router, leg, end_via, corner));
         let legs = match routed {
             Ok(legs) => legs,
             Err(refusal) => {
@@ -184,8 +186,20 @@ impl Signex {
                 return;
             }
         };
+        let stopped = legs.first().and_then(|leg| leg.stopped_at);
+        let joined = end.joins.filter(|_| stopped.is_none()).map(|pad| {
+            let line = joined_line(i18n, board, &pad, style.net);
+            ((pad.footprint, pad.pad, style.net), line)
+        });
+        let reached = stopped.unwrap_or(at);
+        // Automatically terminate routing (#3497): a leg that reaches a pad
+        // of the route's net (or a pad it joins) ends the route; ending on
+        // the pad it left (a click snapped to its edge) does not.
+        let terminates = self.interaction_state.route_page.toggles.terminate_at_pad
+            && stopped.is_none()
+            && (joined.is_some() || reaches_pad_of(board, anchor, at, style.net));
         if let Some(session) = self.own_board_tool_mut() {
-            session.points.push(at);
+            session.points.push(reached);
             session.route = Some(style);
             if let Some(router) = session.router.as_mut() {
                 for leg in legs {
@@ -199,6 +213,12 @@ impl Signex {
             }
             // The status bar says which pad took the route's net.
             session.note = joined.map(|(_, line)| line);
+        }
+        if terminates {
+            crate::diagnostics::log_info(
+                t!(self.ui_state.i18n, ids::ROUTE_PAGE_TERMINATED).into_string(),
+            );
+            self.end_route_shape();
         }
     }
 
@@ -233,6 +253,14 @@ impl Signex {
             &classes
         };
         style.width_mm = rule_width(board, classes, &rules, &style);
+        // The routing page's Width for this route, within the rules (#3497).
+        if let Some(width) = self.interaction_state.route_page.overrides.width_mm {
+            let asked = TrackStyle {
+                width_mm: width,
+                ..style
+            };
+            style.width_mm = rule_width(board, &[], &rules, &asked);
+        }
         if let Some(session) = self.own_board_tool_mut() {
             session.points = vec![at];
             session.route = Some(style);
@@ -384,20 +412,22 @@ impl Signex {
         self.own_board_tool_mut()?.router.as_mut()
     }
 
-    /// `cycle_route_mode`: walk around other nets, or push their tracks.
-    /// The Messages panel says which; a route being drawn redraws its next
-    /// leg.
+    /// `cycle_route_mode` (Shift+W): the next conflict mode, in the routing
+    /// page's order (#3497). The Messages panel says which; a route being
+    /// drawn redraws its next leg.
     pub(crate) fn step_route_mode(&mut self) {
         self.set_route_mode(self.interaction_state.route_mode.next());
     }
 
-    /// Route in `mode` from now on: `cycle_route_mode` and `route_options`
-    /// (#2719) both set it here.
+    /// Route in `mode` from now on: `cycle_route_mode`, `route_options`
+    /// (#2719) and the routing page (#3497) all set it here.
     pub(crate) fn set_route_mode(&mut self, mode: RouteMode) {
         self.interaction_state.route_mode = mode;
         let id = match mode {
+            RouteMode::IgnoreObstacles => ids::ROUTE_PAGE_MODE_IGNORE_LINE,
             RouteMode::Walkaround => ids::PCB_ROUTE_MODE_WALKAROUND,
             RouteMode::Shove => ids::PCB_ROUTE_MODE_SHOVE,
+            RouteMode::StopAtObstacle => ids::ROUTE_PAGE_MODE_STOP_LINE,
         };
         crate::diagnostics::log_info(t!(self.ui_state.i18n, id).into_string());
         if self.is_routing_board_track() {
@@ -471,9 +501,11 @@ impl Signex {
         };
         let defaults = &self.interaction_state.pcb_tool_defaults;
         let classes = self.board_net_classes(&session.path);
+        let from = session.route.map_or(key.layer, |route| route.layer);
         let (style, via) = next_leg_style(
             board, session, defaults, key.anchor, key.cursor, key.layer, classes,
         );
+        let via = via.map(|via| self.page_via(board, via, (from, key.layer)));
         let i18n = &self.ui_state.i18n;
         let why = match leg_end(
             i18n,
@@ -495,8 +527,9 @@ impl Signex {
                 let modes = (key.corner, key.mode, PREVIEW_BUDGET);
                 match route_on(board, router, leg, modes, Uuid::nil) {
                     Ok(leg) => {
+                        // A leg stopped short (#3497) reaches no pad.
+                        out.end_via = end.via.filter(|_| leg.stopped_at.is_none());
                         out.leg = Some(leg);
-                        out.end_via = end.via;
                         return out;
                     }
                     Err(RouteRefusal::Blocked) => {

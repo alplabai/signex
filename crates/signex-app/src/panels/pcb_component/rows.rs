@@ -14,7 +14,7 @@ use signex_widgets::{button, text, text_input, tooltip};
 use super::super::form_look;
 use super::super::section_header::{SectionHeader, section_header as shared_section_header};
 use super::super::widgets::property_label;
-use super::super::{PROPERTY_CONTROL_PORTION, PROPERTY_ROW_PAD_X, PanelContext, PanelMsg};
+use super::super::{PanelContext, PanelMsg};
 use super::{PcbComponentFacts, PcbComponentMsg, Shared};
 use crate::styles::tokens::resolve;
 use crate::styles::{HAIRLINE, PillTone, Radii, Spacing, TypeScale, pill_colors, ti};
@@ -241,26 +241,13 @@ fn labelled<'a>(
     if let Some(tip) = tip {
         label = form.with_tip(label, tip);
     }
-    container(
-        Row::new()
-            .push(label)
-            .push(
-                container(control)
-                    .width(Length::FillPortion(PROPERTY_CONTROL_PORTION))
-                    .boxed(),
-            )
-            .spacing(SP.m)
-            .align_y(iced::Alignment::Center),
-    )
-    .padding([SP.xs, f32::from(PROPERTY_ROW_PAD_X)])
-    .width(Length::Fill)
-    .boxed()
+    crate::kit::property_row_padded(label, control, iced::Alignment::Center, SP.m, SP.xs)
 }
 
 /// A row without a label column (a checkbox with its own label).
 pub(super) fn wide<'a>(control: Element<'a, PanelMsg>) -> Element<'a, PanelMsg> {
     container(control)
-        .padding([SP.xs, f32::from(PROPERTY_ROW_PAD_X)])
+        .padding(crate::kit::inset::vertical(SP.xs))
         .width(Length::Fill)
         .boxed()
 }
@@ -533,7 +520,7 @@ pub(super) fn callout<'a>(
                 ..container::Style::default()
             }),
     )
-    .padding([SP.xs, f32::from(PROPERTY_ROW_PAD_X)])
+    .padding(crate::kit::inset::vertical(SP.xs))
     .width(Length::Fill)
     .boxed()
 }

@@ -722,7 +722,10 @@ fn the_mask_caption_drops_under_its_label_in_a_narrow_dock() {
     let mut app = app_with_eight_pads();
     edit(&mut app, FootprintEditorMsg::SelectPad(Some(2)));
     let place = |dock: iced::Size| {
-        let texts: Vec<_> = crate::layout_probe::lay_out_texts(view(&app), dock)
+        // In the pane scroller, as the app draws it, so the dock width means
+        // the width left inside the side inset and the bar's room.
+        let scrolled = iced::Widget::boxed(crate::panels::panel_scrollable(view(&app)));
+        let texts: Vec<_> = crate::layout_probe::lay_out_texts(scrolled, dock)
             .into_iter()
             .map(|mut t| {
                 t.text = t.text.replace(['\u{2068}', '\u{2069}'], "");

@@ -867,6 +867,10 @@ library-change-component-column-after = After
 library-change-component-column-keep = Keep now
 # Keep now cell of a row the new part gives the same value.
 library-change-component-same = same
+# Keep now cell of a row the new part replaces: the off box, this caption
+# beside it and the reason below as its tooltip.
+library-change-component-replaced = replaced
+library-change-component-replaced-reason = The new part sets this value, so it cannot be kept.
 # After cell of a user parameter the new part does not have.
 library-change-component-not-in-part = not in part
 # Caption after a user parameter's name.

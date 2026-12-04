@@ -94,6 +94,21 @@ pub(super) fn with_end_via(
     Ok(vec![leg, end])
 }
 
+/// [`with_end_via`], except that a leg that stopped short of an obstacle
+/// (#3497) ends where it stopped, with no end via.
+pub(super) fn with_end_via_unless_stopped(
+    board: &PcbBoard,
+    router: &RouterState,
+    leg: RoutedLeg,
+    via: Option<Via>,
+    corner: CornerRule,
+) -> Result<Vec<RoutedLeg>, RouteRefusal> {
+    if leg.stopped_at.is_some() {
+        return Ok(vec![leg]);
+    }
+    with_end_via(board, router, leg, via, corner)
+}
+
 /// `why`, said as Interactive Routing's.
 pub(super) fn router_line(i18n: &I18n, why: String) -> String {
     tool_line(i18n, BoardPlaceTool::InteractiveRouting, why)

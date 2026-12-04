@@ -49,30 +49,8 @@ pub(crate) fn rule_style(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::
     }
 }
 
-/// 1 px soft rule between body rows.
-pub(crate) fn row_separator_style(
-    tokens: &ThemeTokens,
-) -> impl Fn(&Theme) -> container::Style + 'static {
-    let line = resolve(tokens).line_soft;
-    move |_| container::Style {
-        background: Some(Background::Color(line)),
-        ..container::Style::default()
-    }
-}
-
-/// Table header band: the sunken fill.
-pub(crate) fn header_band_style(
-    tokens: &ThemeTokens,
-) -> impl Fn(&Theme) -> container::Style + 'static {
-    let fill = resolve(tokens).sunken;
-    move |_| container::Style {
-        background: Some(Background::Color(fill)),
-        ..container::Style::default()
-    }
-}
-
 /// Body-row fill: a hovered or pressed row takes the hover / pressed
-/// overlay. Rows are flat and split by [`row_separator_style`].
+/// overlay. Rows are flat and split by the kit table's row rule.
 pub(crate) fn row_background(tokens: &ThemeTokens, status: button::Status) -> Option<Background> {
     let color = match status {
         button::Status::Hovered => tokens::overlay(tokens, Overlay::Hover),
@@ -268,16 +246,7 @@ pub(crate) fn table_header<'a, M: 'a>(
         };
         line = line.push(cell);
     }
-    column![
-        container(line)
-            .padding([SP.s, SP.m])
-            .width(Length::Fill)
-            .style(header_band_style(tokens))
-            .boxed(),
-        rule(tokens)
-    ]
-    .width(Length::Fill)
-    .boxed()
+    crate::kit::table_header_band(tokens, line.padding([SP.s, SP.m]))
 }
 
 /// Table body row; with `on_press` the row also shows hover / pressed fills
@@ -314,11 +283,7 @@ pub(crate) fn table_row<'a, M: Clone + 'a>(
     };
     column![
         item,
-        container(Space::new())
-            .width(Length::Fill)
-            .height(HAIRLINE)
-            .style(row_separator_style(tokens))
-            .boxed()
+        crate::kit::table_rule(tokens, crate::kit::table::ROW_RULE_ID)
     ]
     .width(Length::Fill)
     .boxed()

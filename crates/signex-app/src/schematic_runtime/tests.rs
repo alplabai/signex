@@ -4,6 +4,7 @@ pub(super) fn empty_snapshot() -> SchematicRenderSnapshot {
     SchematicRenderSnapshot {
         unknown: Default::default(),
         uuid: uuid::Uuid::nil(),
+        net_parameters: Default::default(),
         version: 1,
         generator: "signex-test".into(),
         generator_version: "0.0.0".into(),

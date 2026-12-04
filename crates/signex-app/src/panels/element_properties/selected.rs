@@ -98,7 +98,7 @@ pub(in crate::panels) fn view_selected_element_properties<'a>(
     if is_power_port && let Some(id) = uuid {
         col = super::power_port::push_power_port_sections(col, ctx, id, st);
         col = push_status_bar(col, ctx, muted, border_c);
-        return scrollable(col).width(Length::Fill).boxed();
+        return col.boxed();
     }
 
     match selected_kind {
@@ -210,7 +210,7 @@ pub(in crate::panels) fn view_selected_element_properties<'a>(
     }
 
     col = push_status_bar(col, ctx, muted, border_c);
-    scrollable(col).width(Length::Fill).boxed()
+    col.boxed()
 }
 
 /// The muted header line of a wire (mockup row 43): `net /SPI_CLK`, empty
@@ -389,7 +389,7 @@ fn run_width_grid<'a>(
         .spacing(SP.m)
         .align_y(iced::Alignment::Center),
     )
-    .padding([2, PROPERTY_ROW_PAD_X])
+    .padding(crate::kit::inset::vertical(2.0))
     .width(Length::Fill)
     .boxed()
 }

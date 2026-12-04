@@ -6,7 +6,7 @@ mod common;
 
 use common::{inputs, read_input, style_for};
 use roxmltree::Node;
-use signex_wavedrom::{FontMetrics, RenderOptions, Theme, render};
+use signex_wavedrom::{FontMetrics, RenderOptions, Theme, render, templates};
 
 /// A drawn text's left and right edge in SVG units, and its characters.
 #[derive(Debug)]
@@ -161,6 +161,39 @@ fn every_feature_and_upstream_text_is_inside_the_svg() {
                 Err(error) => panic!("{suite}/{name}: {error}"),
             };
             assert_inside(&format!("{suite}/{name}"), &svg, &theme);
+        }
+    }
+}
+
+#[test]
+fn every_template_text_is_inside_the_svg() {
+    for template in templates() {
+        for theme in [Theme::light(), Theme::dark()] {
+            let svg = match render(template.source, &theme, &RenderOptions::default()) {
+                Ok(rendered) => rendered.svg,
+                Err(error) => panic!("template {}: {error}", template.id),
+            };
+            assert_inside(&format!("template {}", template.id), &svg, &theme);
+        }
+    }
+}
+
+#[test]
+fn a_rich_caption_and_its_long_subtitle_fit() {
+    let subtitle = "a muted subtitle line much longer than its title";
+    for side in ["head", "foot"] {
+        let source = format!(
+            "{{signal: [{{name: 'a', wave: '01'}}], {side}: {{text: ['tspan', \
+             ['tspan', {{class: 'h3'}}, 'Title'], ['tspan', {{class: 'muted'}}, ' {subtitle}']]}}}}"
+        );
+        let svg = draw(&source);
+        let (width, boxes) = text_boxes(&svg, &Theme::light());
+        for line in ["Title", subtitle] {
+            let found = boxes.iter().find(|text| text.text == line);
+            assert!(
+                found.is_some_and(|text| text.left >= 3.99 && text.right <= width - 3.99),
+                "{side} line {line:?}: {found:?} in 0..{width}"
+            );
         }
     }
 }

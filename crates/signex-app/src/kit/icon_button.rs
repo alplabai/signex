@@ -29,6 +29,16 @@ pub fn icon_button<'a, M: Clone + 'a>(
             color: Some(ink),
             ..Default::default()
         });
+    icon_button_of(tokens, icon, on_press)
+}
+
+/// The same 24 px button around an icon the caller already built (a glyph
+/// with its own tint); inert without `on_press`.
+pub fn icon_button_of<'a, M: Clone + 'a>(
+    tokens: &ThemeTokens,
+    icon: svg::Svg<'a>,
+    on_press: Option<M>,
+) -> Element<'a, M> {
     let face = container(icon)
         .center_x(Length::Fill)
         .center_y(Length::Fill);

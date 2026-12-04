@@ -12,7 +12,7 @@ use iced::font::Weight;
 use iced::widget::button::{Status, Style as ButtonStyle};
 use iced::widget::text::Wrapping;
 use iced::widget::{Space, container, mouse_area, row, slider};
-use iced::{Alignment, Background, Border, Element, Font, Length, Padding, Theme, Widget as _};
+use iced::{Alignment, Background, Border, Element, Font, Length, Theme, Widget as _};
 use signex_gfx::camera3d::{ViewPreset, ViewSide};
 use signex_i18n::{I18n, Localized, MessageId, Translatable, ids, t};
 use signex_widgets::active_bar_dropdown::tooltip_style;
@@ -76,13 +76,13 @@ pub(super) fn toolbar<'a>(
     };
     let presets = row(TOOLBAR_PRESETS.iter().map(|p| preset(*p))).spacing(M.bar_gap);
     let reset = tool_button(
-        icon(Icon::Reset, M.icon, look.ink2).boxed(),
+        icon(Icon::Reset, M.icon, look.ink2),
         false,
         Board3dMsg::ResetRequested,
         look,
     );
     let fit = tool_button(
-        icon(Icon::Fit, M.icon, look.ink2).boxed(),
+        icon(Icon::Fit, M.icon, look.ink2),
         false,
         Board3dMsg::FitRequested,
         look,
@@ -94,7 +94,7 @@ pub(super) fn toolbar<'a>(
             .color(look.text)
             .wrapping(Wrapping::None),
     )
-    .padding(Padding::from([0.0, M.button_pad]));
+    .padding(crate::kit::inset::horizontal(M.button_pad));
     let bar = row![
         title,
         separator(look),
@@ -267,7 +267,7 @@ fn screenshot_buttons<'a>(
     look: &Look,
 ) -> Element<'a, Message> {
     let copy = tool_button(
-        icon(Icon::Camera, M.icon, look.ink2).boxed(),
+        icon(Icon::Camera, M.icon, look.ink2),
         false,
         Board3dMsg::ScreenshotCopyRequested,
         look,
@@ -368,7 +368,7 @@ fn tool_button_with<'a>(
         .align_y(Vertical::Center);
     button(content)
         .height(M.button)
-        .padding(Padding::from([0.0, M.button_pad]))
+        .padding(crate::kit::inset::horizontal(M.button_pad))
         .on_press(message)
         .style(move |_: &Theme, status| ButtonStyle {
             background: if on {
@@ -408,7 +408,7 @@ fn separator<'a>(look: &Look) -> Element<'a, Message> {
             ..container::Style::default()
         });
     container(rule)
-        .padding(Padding::from([0.0, M.sep_margin]))
+        .padding(crate::kit::inset::horizontal(M.sep_margin))
         .boxed()
 }
 

@@ -252,12 +252,12 @@ fn layer_numbers_row(i18n: &I18n, on: bool, tokens: &ThemeTokens) -> DropdownEnt
     .spacing(m.row_spacing)
     .align_y(iced::Alignment::Center);
     let line = container(cells)
-        .padding([0.0, m.row_pad_x])
+        .padding(crate::kit::inset::horizontal(m.row_pad_x))
         .height(m.item_height(true))
         .align_y(iced::alignment::Vertical::Center)
         .width(Length::Fill);
     let row_button = signex_widgets::button(line)
-        .padding(0)
+        .padding(iced::Padding::ZERO)
         .width(Length::Fill)
         .style(move |_: &Theme, status| ButtonStyle {
             background: matches!(status, Status::Hovered | Status::Pressed)
@@ -473,7 +473,7 @@ fn capped_flyout<'a>(
     tokens: &ThemeTokens,
     card: iced::Element<'a, Message>,
 ) -> iced::Element<'a, Message> {
-    crate::kit::pane_scroll::pane_scroll(tokens, card)
+    crate::kit::pane_scroll::pane_scroll_embedded(tokens, card)
         .width(Length::Shrink)
         .height(Length::Shrink)
         .boxed()

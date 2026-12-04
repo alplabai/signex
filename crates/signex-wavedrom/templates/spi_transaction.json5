@@ -1,0 +1,10 @@
+{
+  "signal": [
+    {"name": "CS#", "wave": "10........1."},
+    {"name": "SCLK", "wave": "0.p.......0."},
+    {"name": "MOSI", "wave": "x.========x..", "data": ["D7", "D6", "D5", "D4", "D3", "D2", "D1", "D0"], "phase": 0.5},
+    {"name": "MISO", "wave": "z.55555555z..", "data": ["D7", "D6", "D5", "D4", "D3", "D2", "D1", "D0"], "phase": 0.5}
+  ],
+  "head": {"text": "SPI mode 0 (CPOL 0, CPHA 0), one byte, MSB first"},
+  "foot": {"text": "Data changes on the falling SCLK edge and is sampled on the rising edge"}
+}

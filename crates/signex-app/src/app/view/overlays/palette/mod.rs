@@ -360,7 +360,7 @@ pub(super) fn result_row<'a, M: Clone + 'a>(
     button(line)
         .width(Length::Fill)
         .height(Length::Fixed(ROW_H))
-        .padding([0.0, SP.l])
+        .padding(crate::kit::inset::horizontal(SP.l))
         .on_press(on_press)
         .style(move |_: &Theme, status: button::Status| {
             // The active row keeps its fill under the pointer, so its

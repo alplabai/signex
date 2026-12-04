@@ -266,7 +266,7 @@ fn mono() -> iced::Font {
 /// One net row: the swatch in a fixed column, then the name in mono. The
 /// row whose chooser is open keeps the selection fill.
 fn palette_row<'a>(net_row: &PaletteRow, open: bool, tokens: &ThemeTokens) -> Element<'a, Message> {
-    let ghost = crate::styles::ghost_button(tokens);
+    let ghost = crate::kit::ghost(tokens);
     let open_fill = crate::panels::graphite::selected_row_fill(tokens);
     // The open row only ever closes: its press has already dismissed the
     // chooser, and a toggle in the same event batch would reopen it.
@@ -291,7 +291,7 @@ fn palette_row<'a>(net_row: &PaletteRow, open: bool, tokens: &ThemeTokens) -> El
     button(face)
         .width(Length::Fill)
         .height(Length::Fixed(ChromeMetrics::DEFAULT.row))
-        .padding([0.0, SP.m])
+        .padding(crate::kit::inset::horizontal(SP.m))
         .on_press(net_message(press))
         .style(move |theme: &Theme, status| {
             let mut style = ghost(theme, status);

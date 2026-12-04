@@ -43,14 +43,7 @@ fn s(i18n: &I18n, id: signex_i18n::MessageId) -> String {
 
 /// A monochrome glyph tinted `ink`.
 fn glyph<'a>(bytes: &'static [u8], ink: Color) -> Element<'a, Message> {
-    svg(svg::Handle::from_memory(bytes))
-        .width(GLYPH)
-        .height(GLYPH)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        })
-        .boxed()
+    crate::styles::tinted_glyph(svg::Handle::from_memory(bytes), GLYPH, ink)
 }
 
 /// The Auto-number button: the footer's, and the banner's fix (`small`).
@@ -356,15 +349,8 @@ fn table<'a>(
         ))
         .spacing(SP.m);
     let sunken = r.sunken;
-    let rule_color = r.line_soft;
-    let rule = move || -> Element<'a, Message> {
-        container(Space::new().width(Length::Fill).height(Length::Fixed(1.0)))
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(rule_color)),
-                ..container::Style::default()
-            })
-            .boxed()
-    };
+    // The kit hairline: 1 px of line_soft across the table.
+    let rule = || -> Element<'a, Message> { crate::kit::divider::horizontal(tokens) };
     let bad_fill = r.err_soft;
     let mut list: Column<Element<'a, Message>> = Column::new().width(Length::Fill);
     for (index, numbered) in rows.into_iter().enumerate() {
@@ -447,7 +433,7 @@ fn page_row<'a>(
                     .size(TS.caption)
                     .wrapping(iced::widget::text::Wrapping::None),
             )
-            .padding([0.0, SP.s])
+            .padding(crate::kit::inset::horizontal(SP.s))
             .style(crate::styles::pill(tokens, PillTone::Neutral))
             .boxed(),
         );

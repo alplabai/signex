@@ -132,14 +132,17 @@ impl Signex {
             .pcb_component_facts(&tab.path, board)
             .filter(|_| placing.is_none());
         let primitive = placing.or_else(|| self.pcb_primitive_facts(&tab.path, board));
-        Some(
-            summary
+        // #3497: an armed route tool's page replaces the Track form.
+        let route = self.route_page_facts(&tab.path, board).map(Box::new);
+        Some(crate::panels::PcbBoardSummary {
+            route,
+            ..summary
                 .with_footprint(footprint)
                 .with_component(component)
                 .with_primitive(primitive)
                 // #2457: one room selected shows Room Properties.
-                .with_room(self.room_facts(&tab.path, board)),
-        )
+                .with_room(self.room_facts(&tab.path, board))
+        })
     }
 
     /// Bring the board summary in step with a selection change, without a

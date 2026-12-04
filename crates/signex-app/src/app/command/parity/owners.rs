@@ -195,6 +195,12 @@ pub(super) const WRITES: &[(&[&str], Surface, Writes)] = &[
     // the palette and from its operand.
     (&["toggle_live_erc"], Menu, Settings),
     (&["toggle_live_erc"], Operand, Settings),
+    // The routing page's display switches (#3497), saved to the prefs.
+    (
+        &["toggle_route_clearance", "toggle_route_length_gauge"],
+        Menu,
+        Settings,
+    ),
     // Applying or resetting a workspace layout arranges the panels and
     // saves the dock layout and the layout list to the prefs (mockup row
     // 166); Save and Manage only open their dialogs.

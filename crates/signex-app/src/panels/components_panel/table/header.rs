@@ -4,7 +4,7 @@
 //! column's menu and the handle at a cell's right edge resizes it. The
 //! strip scrolls sideways with the body.
 
-use iced::widget::{Row, container, mouse_area, row, scrollable};
+use iced::widget::{Row, column, container, mouse_area, row, scrollable};
 use iced::{Alignment, Background, Element, Length, Theme, Widget};
 use signex_i18n::I18n;
 use signex_library::templates::ColumnKey;
@@ -83,12 +83,24 @@ pub(super) fn view<'a>(
     let selected = r.selected;
     let mut cells: Row<Element<'a, LibraryMessage>> = row![].spacing(0);
     // The Previews thumbnail column has no title.
+    // Its right edge carries the same separator as every column, so the line
+    // continues to the left of the first column.
     if previews {
+        let separator = container(iced::widget::Space::new())
+            .width(1.0)
+            .height(HEADER_HEIGHT)
+            .style(move |_: &Theme| container::Style {
+                background: Some(Background::Color(line)),
+                ..container::Style::default()
+            });
         cells = cells.push(
-            iced::widget::Space::new()
-                .width(thumb_cell_width())
-                .height(HEADER_HEIGHT)
-                .boxed(),
+            row![
+                iced::widget::Space::new()
+                    .width(thumb_cell_width() - 1.0)
+                    .height(HEADER_HEIGHT),
+                separator
+            ]
+            .boxed(),
         );
     }
     for (column, width) in columns {
@@ -171,13 +183,19 @@ pub(super) fn view<'a>(
             scrollable::Scrollbar::hidden(),
         ))
         .width(Length::Fill);
-    container(strip)
+    let band = container(strip)
         .width(Length::Fill)
         .style(move |_: &Theme| container::Style {
             background: Some(Background::Color(chrome)),
             ..container::Style::default()
-        })
-        .boxed()
+        });
+    // The header rule runs the table's full width, from its left edge.
+    column![
+        band,
+        crate::kit::table_rule(tokens, crate::kit::table::HEADER_RULE_ID)
+    ]
+    .width(Length::Fill)
+    .boxed()
 }
 
 /// The full width of a line: the columns, their handles and separators.

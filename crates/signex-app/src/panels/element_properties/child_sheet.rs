@@ -363,7 +363,7 @@ fn style_section<'a>(
                     .on_press(PanelMsg::ResetChildSheetStyle(id))
                     .style(form_look::ghost_button),
             )
-            .padding([SP.s, SP.m])
+            .padding(crate::kit::inset::vertical(SP.s))
             .width(Length::Fill)
             .boxed();
             Column::new()

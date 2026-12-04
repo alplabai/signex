@@ -560,6 +560,9 @@ impl Signex {
         let kept_project_tree = if tree_unchanged { kept_tree } else { vec![] };
         // Taken before the snapshot below borrows `self`.
         let directive_panel = self.document_view.panel_ctx.directive_panel.take();
+        let port_net_params = self.document_view.panel_ctx.port_net_params.take();
+        let orphan_net_parameters =
+            std::mem::take(&mut self.document_view.panel_ctx.orphan_net_parameters);
         // Moved, not cloned: a clone of an editor's content loses its cursor.
         let pcb_frame_text = self.document_view.panel_ctx.pcb_frame_text.take();
         let active_schematic_snapshot = self.active_render_snapshot();
@@ -798,6 +801,8 @@ impl Signex {
             selected_child_sheet,
             selected_child_sheet_file,
             directive_panel,
+            port_net_params,
+            orphan_net_parameters,
             child_sheet_border_picker_open,
             child_sheet_fill_picker_open,
             child_sheet_border_advanced_open,

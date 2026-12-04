@@ -37,7 +37,7 @@ pub(super) fn trail<'a>(name: &str, i18n: &I18n, tokens: &ThemeTokens) -> Elemen
                 .size(TS.caption)
                 .color(r.chip_neutral_ink),
         )
-        .padding([0.0, SP.s])
+        .padding(crate::kit::inset::horizontal(SP.s))
         .style(move |_: &Theme| container::Style {
             background: Some(Background::Color(r.chip_neutral)),
             border: Border {
@@ -48,8 +48,8 @@ pub(super) fn trail<'a>(name: &str, i18n: &I18n, tokens: &ThemeTokens) -> Elemen
         }),
     )
     .on_press(msg(BomColumnSetMsg::EditFormOpened(name.to_string())))
-    .padding(0)
-    .style(|_: &Theme, _: button::Status| button::Style::default());
+    .padding(iced::Padding::ZERO)
+    .style(super::super::graphite_annotate::bare_button_style);
     let ink4 = r.ink4;
     let menu = button(
         text(t!(i18n, ids::BOM_COMPUTED_MORE))
@@ -57,8 +57,8 @@ pub(super) fn trail<'a>(name: &str, i18n: &I18n, tokens: &ThemeTokens) -> Elemen
             .color(ink4),
     )
     .on_press(msg(BomColumnSetMsg::RowMenuToggled(name.to_string())))
-    .padding([0.0, SP.xs])
-    .style(|_: &Theme, _: button::Status| button::Style::default());
+    .padding(crate::kit::inset::horizontal(SP.xs))
+    .style(super::super::graphite_annotate::bare_button_style);
     let menu = signex_widgets::tooltip(
         menu,
         text(t!(i18n, ids::BOM_COMPUTED_ROW_MENU)).size(TS.caption),
@@ -335,7 +335,7 @@ fn field_list<'a>(
         );
     }
     let edge = ti(tokens.border);
-    container(Column::with_children(rows).spacing(0))
+    container(Column::with_children(rows))
         .padding(SP.xs)
         .width(Length::Fill)
         .style(move |_: &Theme| container::Style {

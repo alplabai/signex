@@ -96,7 +96,7 @@ pub(super) fn swatch_button<'a>(
                 ..container::Style::default()
             }),
     )
-    .padding(0)
+    .padding(iced::Padding::ZERO)
     .on_press(message)
     .style(|_: &Theme, _| iced::widget::button::Style {
         background: None,
