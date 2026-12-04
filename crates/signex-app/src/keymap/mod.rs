@@ -86,6 +86,8 @@ mod mod_token_tests;
 #[cfg(test)]
 mod profile_tests;
 #[cfg(test)]
+mod route_page_binding_tests;
+#[cfg(test)]
 mod save_over_tests;
 #[cfg(test)]
 mod schematic_binding_tests;

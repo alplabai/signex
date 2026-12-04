@@ -593,6 +593,8 @@ toggle_origin_marker	Pcb	119d310e454dd5e4
 toggle_part_fit	-	4e7c417219dca1bf
 toggle_properties_panel	-	f2929686b07ef725
 toggle_ratsnest	Pcb	119d310e454dd5e4
+toggle_route_clearance	Pcb	119d310e454dd5e4
+toggle_route_length_gauge	Pcb	119d310e454dd5e4
 toggle_schematic_filter_panel	-	f2929686b07ef725
 toggle_schematic_list_panel	-	f2929686b07ef725
 toggle_search_panel	-	f2929686b07ef725

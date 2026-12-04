@@ -99,6 +99,9 @@ pub struct InteractionState {
     /// The track, via and pad panel's drafts, search, Show More and net
     /// pick (#2355).
     pub pcb_primitive: crate::app::handlers::pcb_primitive::PcbPrimitivePanel,
+    /// The Interactive Routing page: its switches (saved per user) and the
+    /// route's own overrides (#3497).
+    pub route_page: crate::app::handlers::pcb_tool::RoutePageState,
     /// The Layer Stack manager's selected row and unapplied cells (#2401).
     pub pcb_layer_stack: crate::app::handlers::pcb_layer_stack::LayerStackPanel,
     pub dragging: Option<DragTarget>,

@@ -162,6 +162,34 @@ fn pads_at(board: &PcbBoard, at: Point, layers: u32) -> Vec<PadAt> {
     hits
 }
 
+/// Whether `at` is on a pad of `net` (not 0), on any copper layer: where
+/// Automatically terminate routing ends a route (#3497).
+pub fn lands_on_pad_of(board: &PcbBoard, at: Point, net: u32) -> bool {
+    net != 0
+        && pads_at(board, at, u32::MAX)
+            .iter()
+            .any(|pad| pad.net == net)
+}
+
+/// Whether a leg from `from` to `at` reaches a pad of `net`: `at` is on a
+/// pad of `net` that `from` is not on. A leg that leaves a pad and ends on
+/// that same pad (a click snapped to its edge) reaches none, so
+/// Automatically terminate routing does not end the route there (#3497).
+pub fn reaches_pad_of(board: &PcbBoard, from: Point, at: Point, net: u32) -> bool {
+    if net == 0 {
+        return false;
+    }
+    let left = pads_at(board, from, u32::MAX);
+    pads_at(board, at, u32::MAX)
+        .iter()
+        .filter(|pad| pad.net == net)
+        .any(|pad| {
+            !left
+                .iter()
+                .any(|start| start.pad == pad.pad && start.footprint == pad.footprint)
+        })
+}
+
 /// What a leg of `style` ending at `to` does at the pads there: those on
 /// its layer, or with an end `via` those on the via's span. Any pad of
 /// another net refuses it. A route of no net yet ends anywhere (it takes

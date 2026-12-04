@@ -24,6 +24,30 @@ pub fn unit_field<'a, M: Clone + 'a>(
     on_input: impl Fn(String) -> M + 'a,
     on_submit: M,
 ) -> Element<'a, M> {
+    let plain = FieldExtras::default();
+    unit_field_with(tokens, value, unit, is_refused, plain, on_input, on_submit)
+}
+
+/// What a [`unit_field_with`] adds to the plain field.
+#[derive(Debug, Clone, Default)]
+pub struct FieldExtras {
+    /// The input's id, for a task that focuses it (Tab while placing).
+    pub id: Option<iced::widget::Id>,
+    /// The value in the medium weight: a value changed from the rule's
+    /// (mockup row 223's `.pv-ov`).
+    pub is_bold: bool,
+}
+
+/// [`unit_field`] with an id and the changed-value weight.
+pub fn unit_field_with<'a, M: Clone + 'a>(
+    tokens: &ThemeTokens,
+    value: String,
+    unit: impl Into<Label<'a>>,
+    is_refused: bool,
+    extras: FieldExtras,
+    on_input: impl Fn(String) -> M + 'a,
+    on_submit: M,
+) -> Element<'a, M> {
     let r = resolve(tokens);
     let (ink, muted, tag) = (ti(tokens.text), r.ink4, r.ink3);
     // The text input's selection highlight, which the rule allows (not a row or selected state).
@@ -37,7 +61,7 @@ pub fn unit_field<'a, M: Clone + 'a>(
             ti(tokens.border)
         },
     );
-    let input = text_input(signex_i18n::UserText::new(String::new()), value)
+    let mut input = text_input(signex_i18n::UserText::new(String::new()), value)
         .on_input(on_input)
         .on_submit(on_submit)
         .padding(0)
@@ -50,6 +74,15 @@ pub fn unit_field<'a, M: Clone + 'a>(
             value: ink,
             selection,
         });
+    if let Some(id) = extras.id {
+        input = input.id(id);
+    }
+    if extras.is_bold {
+        input = input.font(iced::Font {
+            weight: iced::font::Weight::Semibold,
+            ..signex_widgets::ui_font::regular()
+        });
+    }
     container(
         iced::widget::row![input, text(unit).size(TS.caption).color(tag)]
             .spacing(FIELD_GAP)
@@ -108,5 +141,34 @@ mod tests {
                 "{id:?}"
             );
         }
+    }
+
+    /// A field with an id and the changed-value weight lays out as the
+    /// plain one: same height, the value and the unit shown.
+    #[test]
+    fn a_field_with_an_id_and_bold_value_lays_out_as_the_plain_one() {
+        let t = theme_tokens(ThemeId::GraphiteLight);
+        let size = iced::Size::new(200.0, 40.0);
+        let extras = FieldExtras {
+            id: Some(iced::widget::Id::new("kit.unit_field.test")),
+            is_bold: true,
+        };
+        let el = || {
+            unit_field_with(
+                &t,
+                "0.250".to_owned(),
+                UserText::new("mm"),
+                false,
+                extras.clone(),
+                |s| s,
+                String::new(),
+            )
+        };
+        let inputs = lay_out_inputs(el(), size);
+        assert!(inputs.iter().any(|i| i.text == "0.250"));
+        assert_eq!(
+            crate::layout_probe::root_size(el(), size).height,
+            FIELD_HEIGHT
+        );
     }
 }

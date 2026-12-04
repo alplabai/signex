@@ -250,6 +250,9 @@ impl Signex {
         highlight.net = self.board_net_shapes();
         highlight.measure = self.board_measure_line();
         highlight.blocked = self.router_blocked_shapes();
+        // The routing page's clearance boundary and length gauge (#3497).
+        highlight.clearance = self.router_clearance_shapes();
+        highlight.gauge = self.router_length_gauge();
         let part = self.pcb_part_ghost(carry.as_ref());
         // A route or track run being drawn is drawn whole, never dimmed.
         let whole = part.is_none() && self.is_routing_board_track();

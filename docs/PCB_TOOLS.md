@@ -288,8 +288,42 @@ board".
   not end on, is drawn straight to the pointer in the DRC error colour
   instead of vanishing, and the status bar says why. The route on the cursor is drawn at the full
   colour of its layer, never dimmed.
-- **Push and shove.** `cycle_route_mode` (the palette; no default key)
-  switches between walking around (the default) and pushing. In push mode
+- **Conflict modes (#3497).** `cycle_route_mode` (`Shift+W` in both
+  profiles) steps Ignore obstacles, Walk around (the default), Push and Stop
+  at first obstacle, from Walk around to Push first; the routing page lists
+  them in that order. Ignore obstacles lays the corner rule's legs as they
+  are, through other nets' copper and their vias' clearance; the route lands
+  (it is not checked for clearance when it lands, `RouteDraft::
+  through_obstacles`) and the design rule check reports the crossings. Stop
+  at first obstacle lays the rule's legs up to the last point on the search
+  lattice that keeps the clearance and ends the leg there: the route goes on
+  from that point, no end via and no pad joined. A start inside another
+  net's clearance is refused as Blocked. The engine's modes:
+  `signex_engine::pcb::route::{RouteMode, stop}`.
+- **The Interactive Routing page (#3497, mockup row 223).** While
+  Interactive Routing or Differential Pair Routing is armed, Properties
+  shows the routing page in place of the Track form: the net and layer,
+  Route as pair for one half of a pair (the diff-pair tool from the route's
+  start point; the single route's legs not landed are dropped), the
+  Preview's top and side views, the fields a route can override (Width,
+  Gap, Via Diameter, Via Hole Size: the current route only, cleared when the
+  route lands or is dropped or the tool changes, never saved; Width within
+  the written width limits, Gap never under the pair's clearance), the Via
+  Style (a board via type, applied to a layer-change via only where its
+  span joins the two layers; a pad's end via keeps the rule size), the
+  conflict mode and corner style, the Behaviour switches and the rules
+  list. Automatically terminate routing ends and lands the route when a leg
+  reaches a pad of its net (or a pad of no net it joins); it is on by
+  default (the approved mockup) and a saved choice wins. The Phase B modes
+  are greyed entries of the Conflict Resolution list, each with its reason.
+  Display clearance boundaries draws each route track grown by
+  the clearance its net keeps from every other net (the leg on the pointer
+  only with Reduce clearance display area); Show length gauge writes the
+  net's routed length with the route and the leg beside the pointer. The
+  conflict mode, the switches and Hide are saved per user in `prefs.json`
+  (`interactive_routing`); the corner is the board's own key (#3495).
+- **Push and shove.** `cycle_route_mode` (`Shift+W`, #3497) steps to Push
+  from walking around (the default). In push mode
   the rule's legs go straight to the point and other nets' tracks in the
   way move square to themselves just far enough, carrying the tracks
   joined at their ends (whose far ends stay), and what they crowd is pushed
@@ -302,7 +336,8 @@ board".
   A track of no net is never pushed; the leg walks around it (Caner, 2026-11-25, #2515).
 - **Options (#2719, step 1).** `route_options document=<board>` reads the
   options the router uses and sets any it is given: the conflict mode
-  (`walkaround`, `push_and_shove`), the corner mode (`90`, `45_start`,
+  (`ignore_obstacles`, `walkaround`, `push_and_shove`, `stop_at_obstacle`),
+  the corner mode (`90`, `45_start`,
   `45_end`, `any_angle`: the board's corner, the one Shift+Space steps on a
   board run, `45_end` until picked and saved once set, #3495), the
   track width and the via diameter and hole of the next leg; while a route

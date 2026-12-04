@@ -61,6 +61,9 @@ fn app_with(
     let mut app = app_workspace(&dir.to_string_lossy(), &[]);
     let path = dir.join("board.snxpcb");
     app.open_pcb_tab(path.clone(), "board".into(), board);
+    // These routes end on a pad of their net and are ended by a click on
+    // their end or Esc: Automatically terminate routing is off (#3497).
+    app.interaction_state.route_page.toggles.terminate_at_pad = false;
     (app, path)
 }
 
@@ -135,7 +138,16 @@ fn push_mode_moves_an_other_net_track_and_keeps_it_legal() {
 
     undo(&mut app);
     assert_eq!(live(&app, &path), before, "route and push are one step");
-    run(&mut app, "cycle_route_mode");
+    // #3497: the cycle runs Push, Stop at first obstacle, Ignore obstacles
+    // and back to Walk around.
+    for mode in [
+        RouteMode::StopAtObstacle,
+        RouteMode::IgnoreObstacles,
+        RouteMode::Walkaround,
+    ] {
+        run(&mut app, "cycle_route_mode");
+        assert_eq!(app.interaction_state.route_mode, mode);
+    }
     assert_eq!(
         app.interaction_state.route_mode,
         RouteMode::Walkaround,

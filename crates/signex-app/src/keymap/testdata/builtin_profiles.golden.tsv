@@ -118,7 +118,10 @@ signex_standard	bind	Pcb	P V	command:place_board_via
 signex_standard	bind	Pcb	Shift+*	command:next_signal_layer
 signex_standard	bind	Pcb	Shift++	command:next_layer
 signex_standard	bind	Pcb	Shift+E	command:cycle_board_snapping
+signex_standard	bind	Pcb	Shift+K	command:toggle_route_clearance
+signex_standard	bind	Pcb	Shift+L	command:toggle_route_length_gauge
 signex_standard	bind	Pcb	Shift+S	command:toggle_single_layer_mode
+signex_standard	bind	Pcb	Shift+W	command:cycle_route_mode
 signex_standard	bind	Pcb	T D	command:run_drc
 signex_standard	bind	Board3d	F	command:flip_board_3d
 signex_standard	bind	Footprint	1	command:footprint_mode_sketch
@@ -359,7 +362,9 @@ signex_standard	hint	-	-	place_signal_harness
 signex_standard	hint	-	-	place_harness_connector
 signex_standard	hint	-	-	place_harness_entry
 signex_standard	hint	-	-	place_board_route
-signex_standard	hint	-	-	cycle_route_mode
+signex_standard	hint	-	Shift+W	cycle_route_mode
+signex_standard	hint	-	Shift+K	toggle_route_clearance
+signex_standard	hint	-	Shift+L	toggle_route_length_gauge
 signex_standard	hint	-	-	route_options
 signex_standard	hint	-	-	cycle_arc_mode
 signex_standard	hint	-	-	place_board_diff_pair
@@ -873,10 +878,13 @@ classic	bind	Pcb	Alt+Shift+F	command:place_board_fill
 classic	bind	Pcb	Alt+Shift+R	command:place_board_region
 classic	bind	Pcb	Shift+E	command:cycle_board_snapping
 classic	bind	Pcb	Shift+G	command:place_board_polygon_pour
+classic	bind	Pcb	Shift+K	command:toggle_route_clearance
+classic	bind	Pcb	Shift+L	command:toggle_route_length_gauge
 classic	bind	Pcb	Shift+O	command:set_board_origin
 classic	bind	Pcb	Shift+S	command:toggle_single_layer_mode
 classic	bind	Pcb	Shift+T	command:place_board_track
 classic	bind	Pcb	Shift+V	command:place_board_via
+classic	bind	Pcb	Shift+W	command:cycle_route_mode
 classic	bind	Board3d	F	command:flip_board_3d
 classic	bind	Footprint	1	command:footprint_mode_sketch
 classic	bind	Footprint	2	command:footprint_mode_pads
@@ -1113,7 +1121,9 @@ classic	hint	-	-	place_signal_harness
 classic	hint	-	-	place_harness_connector
 classic	hint	-	-	place_harness_entry
 classic	hint	-	-	place_board_route
-classic	hint	-	-	cycle_route_mode
+classic	hint	-	Shift+W	cycle_route_mode
+classic	hint	-	Shift+K	toggle_route_clearance
+classic	hint	-	Shift+L	toggle_route_length_gauge
 classic	hint	-	-	route_options
 classic	hint	-	-	cycle_arc_mode
 classic	hint	-	-	place_board_diff_pair

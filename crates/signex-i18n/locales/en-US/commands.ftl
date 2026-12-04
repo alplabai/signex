@@ -683,7 +683,10 @@ cmd-unfill-selected = Clear the copper of the selected polygon pours until the n
 cmd-menu-unfill-selected = Unfill Selected
 cmd-place-board-route = Route on the active copper layer around other nets, keeping the rule clearance
 cmd-menu-place-board-route = Interactive Routing
-cmd-cycle-route-mode = Switch Interactive Routing between walking around and pushing other nets' tracks
+cmd-cycle-route-mode = Cycle Interactive Routing's conflict resolution: ignore obstacles, walk around, push, stop at the first obstacle
+# #3497: the Interactive Routing page's two display switches.
+cmd-toggle-route-clearance = Show or hide the clearance boundaries while routing
+cmd-toggle-route-length-gauge = Show or hide the length gauge while routing
 # #2719: the routing options an agent or the CLI reads and sets.
 cmd-route-options = Read or set the Interactive Routing options of a board
 # #2401: the layer stack manager, and its edit for an agent or the CLI.

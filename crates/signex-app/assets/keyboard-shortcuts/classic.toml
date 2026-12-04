@@ -201,6 +201,9 @@ context = "global"
 # #2509: the board Place tools take the default profile's letter: `Shift+T`
 # Track, `Shift+V` Via, `Shift+G` Polygon Pour, and `Shift+Alt+F` Fill and
 # `Shift+Alt+R` Solid Region, as `Shift+F` and `Shift+R` are global keys.
+# #3497 (Caner, 2026-12-03): the Interactive Routing page's keys, as in
+# Signex Standard: `Shift+W` conflict resolution, `Shift+K` clearance
+# boundaries, `Shift+L` length gauge.
 [[keyboard_shortcuts.sections]]
 context = "pcb"
 
@@ -224,10 +227,13 @@ context = "pcb"
 "Shift+Alt+R" = "place_board_region"
 "Shift+E" = "cycle_board_snapping"
 "Shift+G" = "place_board_polygon_pour"
+"Shift+K" = "toggle_route_clearance"
+"Shift+L" = "toggle_route_length_gauge"
 "Shift+O" = "set_board_origin"
 "Shift+S" = "toggle_single_layer_mode"
 "Shift+T" = "place_board_track"
 "Shift+V" = "place_board_via"
+"Shift+W" = "cycle_route_mode"
 
 # The board 3D view (mockup row 175): live only while the board is shown in
 # 3D, where it outranks the board's own keys, so `F` turns the board over
