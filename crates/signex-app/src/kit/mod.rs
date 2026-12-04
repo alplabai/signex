@@ -44,6 +44,7 @@ pub mod modal;
 pub mod outline_chip;
 pub mod pane_scroll;
 pub mod panel;
+pub mod panel_faces;
 pub mod preview_frame;
 pub mod property_grid;
 pub mod row_button;

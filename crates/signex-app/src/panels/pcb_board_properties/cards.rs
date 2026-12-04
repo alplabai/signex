@@ -53,7 +53,7 @@ pub(super) fn no_swatch<'a>() -> Element<'a, PanelMsg> {
 /// The ⋯ button that opens or closes a card's menu.
 pub(super) fn more<'a>(form: &Form<'a>, msg: Option<PanelMsg>) -> Element<'a, PanelMsg> {
     let shown = button(text(form.t(ids::PCB_BOARD_MORE)).size(TS.body))
-        .padding([0.0, SP.s])
+        .padding(crate::kit::inset::horizontal(SP.s))
         .on_press_maybe(msg)
         .style(crate::styles::ghost_button(form.tokens()));
     form.tip(shown.boxed(), form.t(ids::PCB_BOARD_MORE_TIP))
@@ -90,7 +90,9 @@ pub(super) fn menu<'a>(
     for (label, msg) in actions {
         wrap = wrap.push(form.action(label, msg, None));
     }
-    container(wrap).padding([SP.xs, 0.0]).boxed()
+    container(wrap)
+        .padding(crate::kit::inset::vertical(SP.xs))
+        .boxed()
 }
 
 /// A field with its label over it, for a card's value pairs.

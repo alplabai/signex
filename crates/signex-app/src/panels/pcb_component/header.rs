@@ -3,8 +3,8 @@
 //! the General / Parameters tabs with the parameter count. The row search
 //! follows the illustration on the General tab and the tabs on Parameters.
 
-use iced::widget::{Column, Row, Space, container, svg};
-use iced::{Element, Length, Padding, Theme, Widget as _};
+use iced::widget::{Column, Row, Space, container};
+use iced::{Element, Length, Padding, Widget as _};
 use signex_i18n::{UserText, ids, t};
 use signex_widgets::{button, text, text_input};
 
@@ -57,7 +57,7 @@ fn title<'a>(ctx: &'a PanelContext, facts: &'a PcbComponentFacts) -> Element<'a,
         _ => t!(i18n, ids::PCB_COMPONENT_COUNT, "count" => facts.footprints.len()).into(),
     };
     let pill = container(text(summary).size(TS.caption))
-        .padding([0.0, SP.s])
+        .padding(crate::kit::inset::horizontal(SP.s))
         .style(crate::styles::pill(tokens, PillTone::Neutral));
     let mut row = Row::<Element<'a, PanelMsg>>::new()
         .push_boxed(
@@ -103,10 +103,11 @@ fn tabs<'a>(ctx: &'a PanelContext, facts: &'a PcbComponentFacts) -> Element<'a, 
         )
         .padding([SP.xs, SP.s])
         .on_press(PanelMsg::PropertiesTab(index))
-        .style(move |theme: &Theme, status| {
-            let hovered = matches!(status, iced::widget::button::Status::Hovered);
-            form_look::segment_cell(theme, active, hovered && !active)
-        })
+        .style(crate::kit::form::segment_cell(
+            active,
+            true,
+            form_look::segment_cell,
+        ))
         .boxed()
     };
     let general =
@@ -143,15 +144,11 @@ pub(super) fn search_row<'a>(
 fn search<'a>(ctx: &'a PanelContext, facts: &'a PcbComponentFacts) -> Element<'a, PanelMsg> {
     let form = &Form::new(ctx, facts);
     let ink = resolve(&form.ctx.tokens).ink4;
-    let icon = svg(crate::icons::icon_chrome_search(
-        signex_types::theme::ThemeId::GraphiteDark,
-    ))
-    .width(TS.body)
-    .height(TS.body)
-    .style(move |_: &Theme, _| svg::Style {
-        color: Some(ink),
-        ..Default::default()
-    });
+    let icon = crate::kit::panel_faces::svg_ink(
+        crate::icons::icon_chrome_search(signex_types::theme::ThemeId::GraphiteDark),
+        TS.body,
+        ink,
+    );
     let input = text_input(
         t!(form.ctx.i18n, ids::PCB_COMPONENT_SEARCH),
         facts.search.clone(),

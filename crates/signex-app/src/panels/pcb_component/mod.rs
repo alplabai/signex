@@ -297,7 +297,7 @@ pub fn view<'a>(
     facts: &'a PcbComponentFacts,
     single: Option<&'a PcbFootprintFacts>,
 ) -> Element<'a, PanelMsg> {
-    let mut col: Column<Element<'a, PanelMsg>> = Column::new().spacing(0).width(Length::Fill);
+    let mut col: Column<Element<'a, PanelMsg>> = Column::new().width(Length::Fill);
     col = col.push(header::view(ctx, facts));
     col = if ctx.properties_tab == 1 {
         col.push(parameters::view(ctx, facts))

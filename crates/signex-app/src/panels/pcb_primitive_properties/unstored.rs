@@ -4,12 +4,13 @@
 //! the reason.
 
 use iced::widget::{Column, column, container, row};
-use iced::{Element, Length, Theme, Widget as _};
+use iced::{Element, Length, Widget as _};
 use signex_i18n::{ids, t};
 use signex_widgets::{button, text};
 
 use super::rows::Look;
 use super::{PcbPrimitiveMsg, PrimitiveCommon, SP, TS};
+use crate::kit::panel_faces::{FOLD_HEADER_GAP, FOLD_HEADER_PAD_X};
 use crate::panels::PanelMsg;
 use crate::styles::tokens::resolve;
 use crate::styles::{dashed_frame, later_fold_outline};
@@ -34,18 +35,18 @@ pub(super) fn group<'a>(
                 signex_widgets::chevron::chevron(is_open, TS.caption, faint),
                 text(label).size(TS.caption).color(faint),
             ]
-            .spacing(6.0)
+            .spacing(FOLD_HEADER_GAP)
             .align_y(iced::Alignment::Center),
         )
-        .padding([0.0, 8.0])
+        .padding(crate::kit::inset::horizontal(FOLD_HEADER_PAD_X))
         .height(Length::Fixed(26.0))
         .align_y(iced::alignment::Vertical::Center)
         .width(Length::Fill),
     )
-    .padding(0)
+    .padding(iced::Padding::ZERO)
     .width(Length::Fill)
     .on_press(PanelMsg::PcbPrimitive(PcbPrimitiveMsg::UnstoredToggled))
-    .style(|_: &Theme, _| iced::widget::button::Style::default());
+    .style(crate::kit::button::bare);
     let mut body: Column<Element<'a, PanelMsg>> = column![header.boxed()].spacing(SP.xs);
     if is_open {
         for r in rows {

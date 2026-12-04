@@ -5,8 +5,8 @@
 //! label so the header's search can leave it out; a row linked to the
 //! illustration lights up with its callout and reports its hover.
 
-use iced::widget::{Column, Row, container, mouse_area, svg};
-use iced::{Background, Border, Element, Length, Padding, Theme, Widget as _};
+use iced::widget::{Column, Row, container, mouse_area};
+use iced::{Element, Length, Padding, Theme, Widget as _};
 use signex_i18n::{Localized, MessageId, UserText, t};
 use signex_widgets::property_illustration::{FieldId, IllustrationHover, IllustrationMsg};
 use signex_widgets::{button, text, text_input, tooltip};
@@ -17,7 +17,7 @@ use super::super::widgets::property_label;
 use super::super::{PanelContext, PanelMsg};
 use super::{PcbComponentFacts, PcbComponentMsg, Shared};
 use crate::styles::tokens::resolve;
-use crate::styles::{HAIRLINE, PillTone, Radii, Spacing, TypeScale, pill_colors, ti};
+use crate::styles::{PillTone, Radii, Spacing, TypeScale, pill_colors, ti};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -141,15 +141,12 @@ pub(super) fn section_with<'a>(
             &form.ctx.collapsed_sections,
         );
     let mut col = Column::new()
-        .spacing(0)
         .width(Length::Fill)
         .push(section_header(form, spec, open));
     if open {
         let body = rows
             .into_iter()
-            .fold(Column::new().spacing(0).width(Length::Fill), |col, row| {
-                col.push(row)
-            })
+            .fold(Column::new().width(Length::Fill), |col, row| col.push(row))
             .padding(Padding {
                 bottom: SP.xs,
                 ..Padding::ZERO
@@ -207,15 +204,11 @@ pub(super) fn linked_row<'a>(
         let accent = ti(form.ctx.tokens.accent);
         let outlined = container(control)
             .width(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                border: Border {
-                    width: HAIRLINE,
-                    color: accent,
-                    radius: Radii::GRAPHITE.control.into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            })
+            .style(crate::kit::surface::framed(
+                None,
+                accent,
+                Radii::GRAPHITE.control,
+            ))
             .boxed();
         (r.accent_text, outlined)
     } else {
@@ -290,21 +283,7 @@ pub(super) fn input_with<'a>(
     field.boxed()
 }
 
-/// A text input inside a framed field (a prefix or an icon beside it): no
-/// fill or border of its own, so the frame's field look shows.
-pub(super) fn bare_input_style(
-    theme: &Theme,
-    _status: iced::widget::text_input::Status,
-) -> iced::widget::text_input::Style {
-    let l = form_look::FormLook::of(theme);
-    iced::widget::text_input::Style {
-        background: Background::Color(iced::Color::TRANSPARENT),
-        border: Border::default(),
-        placeholder: l.ink4,
-        value: l.ink,
-        selection: iced::Color { a: 0.4, ..l.accent },
-    }
-}
+pub(super) use crate::kit::panel_faces::bare_input as bare_input_style;
 
 /// `content` (a bare input and what goes with it) in the field frame.
 pub(super) fn framed<'a>(form: &Form<'a>, content: Element<'a, PanelMsg>) -> Element<'a, PanelMsg> {
@@ -326,27 +305,12 @@ pub(super) fn value<'a>(shown: String) -> Element<'a, PanelMsg> {
             .size(TS.body)
             .wrapping(iced::widget::text::Wrapping::None)
             .ellipsis(iced::widget::text::Ellipsis::End)
-            .style(|theme: &Theme| iced::widget::text::Style {
-                color: Some(form_look::FormLook::of(theme).ink),
-                ..Default::default()
-            }),
+            .style(crate::kit::panel_faces::form_ink),
     )
     .padding([SP.s, SP.m])
     .width(Length::Fill)
     .clip(true)
-    .style(|theme: &Theme| {
-        let (bg, line, radius) = form_look::value_box(theme);
-        container::Style {
-            background: Some(Background::Color(bg)),
-            border: Border {
-                width: HAIRLINE,
-                radius: radius.into(),
-                color: line,
-                ..Border::default()
-            },
-            ..container::Style::default()
-        }
-    })
+    .style(crate::kit::panel_faces::form_value)
     .boxed()
 }
 
@@ -451,13 +415,8 @@ pub(super) fn eye<'a>(
     } else {
         r.ink4
     };
-    let icon = svg(super::super::pcb_layers::eye_handle(!open))
-        .width(TS.body)
-        .height(TS.body)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        });
+    let icon =
+        crate::kit::panel_faces::svg_ink(super::super::pcb_layers::eye_handle(!open), TS.body, ink);
     let mut eye = button(icon)
         .padding([SP.s, SP.s])
         .style(form_look::ghost_button);
@@ -494,13 +453,8 @@ pub(super) fn callout<'a>(
     action: Element<'a, PanelMsg>,
 ) -> Element<'a, PanelMsg> {
     let (ground, ink) = pill_colors(&form.ctx.tokens, PillTone::Warn);
-    let icon = svg(crate::icons::static_glyph(WARN_ICON))
-        .width(TS.body)
-        .height(TS.body)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        });
+    let icon =
+        crate::kit::panel_faces::svg_ink(crate::icons::static_glyph(WARN_ICON), TS.body, ink);
     let body = Row::new()
         .push_boxed(icon)
         .push_boxed(text(line).size(TS.caption).color(ink).width(Length::Fill))
@@ -511,14 +465,7 @@ pub(super) fn callout<'a>(
         container(body)
             .padding([SP.s, SP.m])
             .width(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(ground)),
-                border: Border {
-                    radius: Radii::GRAPHITE.button.into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            }),
+            .style(crate::kit::surface::soft(ground)),
     )
     .padding(crate::kit::inset::vertical(SP.xs))
     .width(Length::Fill)
@@ -534,13 +481,10 @@ pub(super) fn small_button<'a>(
     button(text(line).size(TS.caption))
         .padding([SP.xs, SP.m])
         .on_press_maybe(pressed)
-        .style(move |theme: &Theme, status| {
-            let mut style = form_look::ghost_button(theme, status);
-            if !enabled {
-                style.text_color = form_look::FormLook::of(theme).ink4;
-            }
-            style
-        })
+        .style(crate::kit::form::greyable_button(
+            enabled,
+            form_look::ghost_button,
+        ))
         .boxed()
 }
 

@@ -3,7 +3,7 @@
 //! disabled rows (with a tooltip) for what the board cannot store yet.
 
 use iced::widget::{Column, Space, column, container, row};
-use iced::{Background, Border, Color, Element, Length, Theme, Widget as _};
+use iced::{Color, Element, Length, Theme, Widget as _};
 use signex_i18n::{Localized, MessageId, UserText, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
@@ -177,7 +177,7 @@ impl<'a> Section<'a> {
 /// is the body's bottom padding and the next header's margin, as in the
 /// mockup, so the stack adds none.
 pub(super) fn stack<'a>(sections: Vec<Option<Element<'a, PanelMsg>>>) -> Element<'a, PanelMsg> {
-    let mut col: Column<Element<'a, PanelMsg>> = column![].spacing(0);
+    let mut col: Column<Element<'a, PanelMsg>> = column![];
     for s in sections.into_iter().flatten() {
         col = col.push(s);
     }
@@ -232,19 +232,7 @@ pub(super) fn value_box<'a>(look: Look<'a>, value: impl Into<Label<'a>>) -> Elem
     .padding([SP.xs, SP.s])
     .width(Length::Fill)
     .clip(true)
-    .style(|theme: &Theme| {
-        let (bg, line, radius) = form_look::value_box(theme);
-        container::Style {
-            background: Some(Background::Color(bg)),
-            border: Border {
-                width: 1.0,
-                radius: radius.into(),
-                color: line,
-                ..Border::default()
-            },
-            ..container::Style::default()
-        }
-    })
+    .style(crate::kit::panel_faces::form_value)
     .boxed()
 }
 
@@ -440,16 +428,11 @@ pub(super) fn chip<'a>(colour: Color) -> Element<'a, PanelMsg> {
     container(Space::new())
         .width(Length::Fixed(TS.body))
         .height(Length::Fixed(TS.body))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(colour)),
-            border: Border {
-                width: 1.0,
-                color: Color { a: 0.5, ..colour },
-                radius: (TS.body / 5.0).into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::framed(
+            Some(colour),
+            Color { a: 0.5, ..colour },
+            TS.body / 5.0,
+        ))
         .boxed()
 }
 
@@ -466,8 +449,8 @@ pub(super) fn link<'a>(
         return value_box(look, label);
     };
     let link = button(text(label).size(TS.body).color(accent))
-        .padding([SP.xs, 0.0])
-        .style(|_: &Theme, _| iced::widget::button::Style::default())
+        .padding(crate::kit::inset::vertical(SP.xs))
+        .style(crate::kit::button::bare)
         .on_press(PanelMsg::PcbPrimitive(msg));
     with_tip(look, link.boxed(), tip)
 }
@@ -520,19 +503,7 @@ pub(super) fn fixed_value<'a>(
     let boxed = container(text(value).size(TS.body).color(resolve(look.tokens()).ink4))
         .padding([SP.xs, SP.s])
         .width(Length::Fill)
-        .style(|theme: &Theme| {
-            let (bg, line, radius) = form_look::value_box(theme);
-            container::Style {
-                background: Some(Background::Color(Color { a: 0.5, ..bg })),
-                border: Border {
-                    width: 1.0,
-                    radius: radius.into(),
-                    color: line,
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            }
-        });
+        .style(crate::kit::panel_faces::form_value_faint);
     with_tip(look, boxed.boxed(), tip)
 }
 
