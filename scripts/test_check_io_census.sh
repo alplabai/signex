@@ -1333,6 +1333,34 @@ else
 fi
 run_with_facts required_runs_default_all 2 "$t" "$TMP/required_runs_linux.jsonl" 'missing: macos/workspace windows/workspace' --no-growth HEAD
 
+# ---- downloaded facts are used only when they carry their commit's tree
+# key (scripts/io-census/verify_facts.sh, which CI runs on trunk's
+# artifact): a forged or mismatched file is refused, never trusted.
+VERIFY="$ROOT/scripts/io-census/verify_facts.sh"
+t="$(repo forged_facts)"
+facts_of "$t" /dev/null "$TMP/forged_ok.jsonl"
+# verified <name> <want exit> <facts> <commit>
+verified() {
+  local status=0
+  (cd "$t" && bash "$VERIFY" "$3" "$4") > "$TMP/$1.out" 2>&1 || status=$?
+  if [[ $status -ne $2 ]]; then
+    echo "FAIL  $1 — expected exit $2, verify_facts exit $status"; sed 's/^/      /' "$TMP/$1.out"; failures=$((failures + 1))
+  else
+    echo "ok    $1"
+  fi
+}
+verified facts_of_the_commit_accepted 0 "$TMP/forged_ok.jsonl" HEAD
+jq -c 'if .fact == "meta" then .tree = "0000000000000000000000000000000000000000" else . end' "$TMP/forged_ok.jsonl" > "$TMP/forged_key.jsonl"
+verified forged_tree_key_refused 1 "$TMP/forged_key.jsonl" HEAD
+{ cat "$TMP/forged_ok.jsonl"; printf '%s\n' '{"fact":"meta","os":"linux","tree":"bad","runs":["workspace"]}'; } > "$TMP/forged_extra.jsonl"
+verified forged_extra_run_refused 1 "$TMP/forged_extra.jsonl" HEAD
+put "$t" "$LIB" 'fn f() { std::fs::read("other"); }'
+git -C "$t" -c user.name=t -c user.email=t@t commit -qam other
+verified facts_of_another_commit_refused 1 "$TMP/forged_ok.jsonl" HEAD
+verified facts_of_the_parent_accepted 0 "$TMP/forged_ok.jsonl" HEAD~1
+grep -v '"fact":"meta"' "$TMP/forged_ok.jsonl" > "$TMP/forged_nometa.jsonl"
+verified facts_without_run_refused 1 "$TMP/forged_nometa.jsonl" HEAD~1
+
 # ---- launch hits in test code are keyed by their test fn
 case_one launch_test_fn_keys 1 "$APP/app/menu.rs" '#[cfg(test)]
 mod tests {

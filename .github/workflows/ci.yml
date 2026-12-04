@@ -304,11 +304,14 @@ jobs:
         with:
           python-version: "3.12"
 
-      # Trunk's latest Linux facts (the artifact of its last push run). They
-      # serve twice: as the base's facts when they come from the base tree,
-      # and, when the build cache missed, as the facts of every crate this
-      # change does not touch (collect_facts.sh --reuse). Missing or stale,
-      # nothing is reused and nothing is guessed.
+      # Trunk's latest Linux facts. They serve twice: as the base's facts
+      # when they come from the base tree, and, when the build cache missed,
+      # as the facts of every crate this change does not touch
+      # (collect_facts.sh --reuse). Trusted only from a successful push run
+      # of this workflow on this repository's trunk (no fork's branch named
+      # trunk, no PR run), whose commit is the base or an ancestor of it, and
+      # whose facts carry that commit's tree key (verify_facts.sh). Anything
+      # else: nothing is reused, the base counts direct IO only.
       - name: Trunk's IO census facts
         id: trunk-facts
         if: ${{ !cancelled() && runner.os == 'Linux' && steps.install-lint.outcome == 'success' }}
@@ -316,17 +319,32 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
         run: |
+          drop() { echo "Trunk's IO census facts not used: $*"; exit 0; }
+          base=HEAD^1
+          if [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then base="$BEFORE"; fi
+          git cat-file -e "$base^{commit}" 2>/dev/null || git fetch -q --no-tags --depth=1 origin "$base" || drop "no base commit"
+          base="$(git rev-parse "$base")"
+          run="$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?branch=trunk&event=push&status=success&per_page=20" \
+            --jq "[.workflow_runs[] | select(.event == \"push\" and .head_branch == \"trunk\" and .head_repository.full_name == \"$REPO\")][0] // empty | [.id, .head_sha] | @tsv")" \
+            || drop "the runs could not be listed"
+          [ -n "$run" ] || drop "no successful trunk push run"
+          read -r run_id sha <<<"$run"
+          # The run's commit is the base or behind it on trunk.
+          status="$(gh api "repos/$REPO/compare/$sha...$base" --jq .status)" || drop "cannot compare $sha with the base"
+          case "$status" in identical | ahead) ;; *) drop "$sha is not an ancestor of the base ($status)" ;; esac
+          id="$(gh api "repos/$REPO/actions/runs/$run_id/artifacts" \
+            --jq '[.artifacts[] | select(.name == "io-census-facts-ubuntu-latest" and (.expired | not))][0].id // empty')" || drop "the artifacts could not be listed"
+          [ -n "$id" ] || drop "run $run_id left no Linux facts"
           mkdir -p "$RUNNER_TEMP/trunk-facts"
-          id="$(gh api "repos/$REPO/actions/artifacts?name=io-census-facts-ubuntu-latest&per_page=30" \
-            --jq '[.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == "trunk")][0].id // empty' || true)"
-          if [ -n "$id" ] && gh api "repos/$REPO/actions/artifacts/$id/zip" > "$RUNNER_TEMP/trunk-facts.zip" \
-            && unzip -q -o "$RUNNER_TEMP/trunk-facts.zip" -d "$RUNNER_TEMP/trunk-facts" \
-            && [ -f "$RUNNER_TEMP/trunk-facts/facts.jsonl" ]; then
-            echo "file=$RUNNER_TEMP/trunk-facts/facts.jsonl" >> "$GITHUB_OUTPUT"
-          else
-            echo "No trunk facts artifact found; the lint runs in full and the base run counts direct IO only."
-          fi
+          gh api "repos/$REPO/actions/artifacts/$id/zip" > "$RUNNER_TEMP/trunk-facts.zip" || drop "download failed"
+          unzip -q -o "$RUNNER_TEMP/trunk-facts.zip" -d "$RUNNER_TEMP/trunk-facts" || drop "unzip failed"
+          git cat-file -e "$sha^{commit}" 2>/dev/null || git fetch -q --no-tags --depth=1 origin "$sha" || drop "cannot fetch $sha"
+          bash scripts/io-census/verify_facts.sh "$RUNNER_TEMP/trunk-facts/facts.jsonl" "$sha" || drop "the facts are not $sha's"
+          echo "file=$RUNNER_TEMP/trunk-facts/facts.jsonl" >> "$GITHUB_OUTPUT"
+          echo "commit=$sha" >> "$GITHUB_OUTPUT"
 
       - name: IO census facts
         id: io-facts
@@ -404,15 +422,10 @@ jobs:
             git fetch -q --no-tags --depth=1 origin "$BEFORE"
             base="$BEFORE"
           fi
-          if [ -n "$TRUNK_FACTS" ]; then
-            tree="$(mktemp -d)"
-            paths=(crates scripts)
-            for p in Cargo.toml Cargo.lock dylint.toml tools/dylint; do git cat-file -e "$base:$p" 2>/dev/null && paths+=("$p"); done
-            git archive "$base" -- "${paths[@]}" | tar -x -C "$tree"
-            key="$(IO_CENSUS_ROOT="$tree" bash scripts/check_io_census.sh --tree-key 2>/dev/null)"
-            if jq -e --arg key "$key" 'select(.fact == "meta" and .tree == $key)' "$TRUNK_FACTS" >/dev/null; then
-              export IO_CENSUS_BASE_FACTS="$TRUNK_FACTS"
-            fi
+          # Trunk's facts, already checked to be their commit's, are the
+          # base's only when that commit's tree is the base's.
+          if [ -n "$TRUNK_FACTS" ] && bash scripts/io-census/verify_facts.sh "$TRUNK_FACTS" "$base"; then
+            export IO_CENSUS_BASE_FACTS="$TRUNK_FACTS"
           fi
           bash scripts/check_io_census.sh --no-growth "$base"
 

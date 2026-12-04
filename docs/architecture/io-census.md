@@ -391,6 +391,16 @@ base's facts it passes trunk's latest Linux facts artifact when that comes
 from the base tree (its tree key), else none (see "Base facts are
 optional"). It is part of `check`, so `ci · required` stands for it.
 
+Trunk's facts are trusted only by where they come from and what they
+claim: the artifact of the latest successful `push` run of this workflow on
+this repository's `trunk` (a run of a fork's branch that happens to be
+called `trunk`, or any PR run, is never read; artifacts are not looked up by
+name or branch alone), whose commit is the base or an ancestor of it (the
+compare API), and whose facts carry that commit's tree key
+(`scripts/io-census/verify_facts.sh`). Anything else is dropped: the lint
+runs in full and the base counts direct IO only. A forged or mismatched
+file is refused (controls `forged_*`).
+
 - The lint's build directory is cached (Linux, saved from trunk): with it
   warm, cargo re-checks only the crates a change touches and the crates
   that depend on them, and replays the rest. When the cache misses,
