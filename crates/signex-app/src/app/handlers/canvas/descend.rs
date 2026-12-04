@@ -91,13 +91,26 @@ impl Signex {
     /// Show the file `sheet_symbol` references and record that placement. A
     /// sheet already open is focused at once; otherwise the file is read on a
     /// worker and the tab is installed, and the placement recorded, when it
-    /// arrives. `on_missing` says what a file not on disk does.
+    /// arrives. `on_missing` says what a file not on disk does. A device
+    /// sheet symbol opens its library sheet, read-only, from its library
+    /// (#3511), never a project file of its link's path.
     fn descend(
         &mut self,
         sheet_symbol: Uuid,
         filename: &str,
         on_missing: OnMissingFile,
     ) -> Task<Message> {
+        let link = self.document_state.active_engine().and_then(|engine| {
+            let document = engine.document();
+            let symbol = document
+                .child_sheets
+                .iter()
+                .find(|s| s.uuid == sheet_symbol)?;
+            symbol.library_sheet.clone()
+        });
+        if let Some(link) = link {
+            return self.open_device_sheet(link);
+        }
         let Some(path) = self.resolve_child_sheet_path(filename) else {
             return Task::none();
         };

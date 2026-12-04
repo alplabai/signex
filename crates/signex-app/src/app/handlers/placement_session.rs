@@ -92,14 +92,21 @@ impl Signex {
         }
     }
 
-    /// The ghost the window showing `window_id` draws: the session's, when
-    /// that window shows the session's target sheet.
+    /// The ghost the window showing `window_id` draws: the session's, or the
+    /// device sheet symbol's on the cursor (#3511), when that window shows
+    /// the sheet it was armed for.
     pub fn placement_ghost_for_window(
         &self,
         window_id: iced::window::Id,
     ) -> Option<&PlacementGhost> {
         use crate::app::state::WindowKind;
-        let session = self.interaction_state.placement.as_ref()?;
+        let (target, ghost) = match self.interaction_state.placement.as_ref() {
+            Some(session) => (&session.target_sheet, &session.ghost),
+            None => {
+                let placing = self.ui_state.device_sheet.placing.as_deref()?;
+                (&placing.target, &placing.ghost)
+            }
+        };
         let shown = if self.ui_state.main_window_id == Some(window_id) {
             self.document_state.active_path.as_deref()?
         } else {
@@ -108,7 +115,7 @@ impl Signex {
                 _ => return None,
             }
         };
-        (shown == session.target_sheet).then_some(&session.ghost)
+        (shown == target.as_path()).then_some(ghost)
     }
 
     /// What the Tab form starts from: the part's value, the designator the

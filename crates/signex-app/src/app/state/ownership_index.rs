@@ -385,6 +385,7 @@ mod tests {
             fields_autoplaced: false,
             pins: Vec::new(),
             instances: Vec::new(),
+            library_sheet: None,
         });
         signex_engine::Engine::new(sheet).unwrap()
     }

@@ -6,6 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use iced::Task;
+use signex_i18n::{ids, t};
 use signex_types::schematic::{ChildSheet, SchematicSheet};
 
 use super::{
@@ -18,8 +19,9 @@ use crate::library::closed_sheets::FileStamp;
 pub(super) const LABEL: &str = "Synchronize Sheet Entries and Ports";
 
 /// Read the closed child sheet at `path` and stamp its file first, so a
-/// write after the stamp is seen. Blocking: run it off the UI thread.
-fn read_child(path: &Path) -> Result<Arc<ChildRead>, String> {
+/// write after the stamp is seen. Blocking: run it off the UI thread. Also
+/// the device sheet listing's read of a library device sheet (#3511).
+pub(crate) fn read_child(path: &Path) -> Result<Arc<ChildRead>, String> {
     let stamp = FileStamp::of(path);
     match crate::app::project_sheets::load_sheet_file(path) {
         Ok(Some(sheet)) => Ok(Arc::new(ChildRead { sheet, stamp })),
@@ -63,6 +65,19 @@ impl Signex {
         let Some(parent) = self.document_state.active_path.clone() else {
             return Task::none();
         };
+        // A device sheet's ports come from its library sheet (#3511): its
+        // child is a library file, never synced.
+        let device = self.document_state.active_engine().and_then(|engine| {
+            let document = engine.document();
+            let found = document.child_sheets.iter().find(|s| s.uuid == symbol)?;
+            found.library_sheet.is_some().then(|| found.name.clone())
+        });
+        if let Some(name) = device {
+            let line =
+                t!(self.ui_state.i18n, ids::SHEET_SYNC_DEVICE_LOG_SYNC_REFUSED, "name" => name);
+            crate::diagnostics::log_worded_warning(line.into_string());
+            return Task::none();
+        }
         let Some(child_path) = self.resolve_child_sheet_path(&child_filename) else {
             crate::diagnostics::log_warning(format!(
                 "{LABEL}: the sheet symbol refers to no file ('{child_filename}')"

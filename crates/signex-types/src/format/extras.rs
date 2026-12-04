@@ -543,7 +543,7 @@ impl SheetExtras {
                 settings: s.frame,
                 unknown: s.unknown.frame.clone(),
             },
-            page: PageExtras::of(s.page, &s.unknown.page),
+            page: PageExtras::of(s.page, s.page_template.clone(), &s.unknown.page),
             variables: s.variables.clone(),
             harness_connectors: s.harness.connectors.clone(),
             harness_wires: s.harness.wires.clone(),
@@ -553,7 +553,8 @@ impl SheetExtras {
             unknown: {
                 // A kept non-table `page` gives way to a real page table.
                 let mut extras = s.unknown.extras.clone();
-                if !s.page.is_default() || !s.unknown.page.is_empty() {
+                let page_set = !s.page.is_default() || s.page_template.is_some();
+                if page_set || !s.unknown.page.is_empty() {
                     extras.remove("page");
                 }
                 super::typst_release_extras::encode(s, &mut extras);

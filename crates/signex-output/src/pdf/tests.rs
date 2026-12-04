@@ -367,11 +367,22 @@ fn fit_to_page_does_not_upscale_small_content() {
     assert!(out.page_count == 1);
 }
 
+/// Every page of `ctx` drawn with the built-in `id` (#3510).
+pub(super) fn builtin_on_every_page(
+    ctx: &ExportContext,
+    id: &crate::template::TemplateId,
+) -> std::collections::HashMap<PathBuf, Template> {
+    let template = crate::template::load_builtin(id).expect("a built-in id");
+    (ctx.sheets.iter())
+        .map(|sheet| (sheet.path.clone(), template.clone()))
+        .collect()
+}
+
 #[test]
 fn template_draws_the_frame() {
     let ctx = sample_ctx(1);
     let with_frame = PdfOptions {
-        sheet_template: Some(TemplateId::from("iso_a4_landscape")),
+        sheet_templates: builtin_on_every_page(&ctx, &"iso_a4_landscape".into()),
         include_title_block: true,
         ..Default::default()
     };
@@ -399,7 +410,7 @@ fn template_renders_substituted_text_in_title_block() {
     ctx.metadata.revision = "A".to_string();
 
     let opts = PdfOptions {
-        sheet_template: Some(TemplateId::from("iso_a4_landscape")),
+        sheet_templates: builtin_on_every_page(&ctx, &"iso_a4_landscape".into()),
         include_title_block: true,
         ..Default::default()
     };

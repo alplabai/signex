@@ -120,5 +120,6 @@ fn child_sheet((name, filename, uuid): &ChildRef) -> ChildSheet {
         fields_autoplaced: false,
         pins: Vec::new(),
         instances: Vec::new(),
+        library_sheet: None,
     }
 }

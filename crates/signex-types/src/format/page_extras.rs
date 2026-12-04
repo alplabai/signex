@@ -1,9 +1,9 @@
 //! `[extras.sheet.page]` (#2034): the sheet's paper colour, coordinate
-//! origin and Format mode (#3482), plus every key this build cannot read,
-//! kept raw so a save writes it back unchanged: a key a newer build added,
-//! or a `color` / `origin` / `format` value it wrote in a form this build
-//! does not know. Such a value shows as the default until the user picks a
-//! new one, which replaces it.
+//! origin, Format mode (#3482) and frame template id (#3510), plus every key
+//! this build cannot read, kept raw so a save writes it back unchanged: a key
+//! a newer build added, or a `color` / `origin` / `format` / `template` value
+//! it wrote in a form this build does not know. Such a value shows as the
+//! default until the user picks a new one, which replaces it.
 
 use std::collections::BTreeMap;
 
@@ -17,6 +17,10 @@ use crate::theme::Color;
 pub(in crate::format) struct PageExtras {
     #[serde(flatten)]
     pub(in crate::format) settings: SheetPageSettings,
+    /// The sheet's frame template id (`template`, #3510): written only when
+    /// set, and never checked against the templates that exist.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(in crate::format) template: Option<String>,
     #[serde(flatten)]
     pub(in crate::format) unknown: UnknownFields,
     /// A `page` value that is not a table (`page = 5`): the sheet still
@@ -28,13 +32,21 @@ pub(in crate::format) struct PageExtras {
 
 impl PageExtras {
     pub(in crate::format) fn is_default(&self) -> bool {
-        self.settings.is_default() && self.unknown.is_empty()
+        self.settings.is_default() && self.template.is_none() && self.unknown.is_empty()
     }
 
-    /// The table for `settings` and the raw keys kept from the file. A key
-    /// the settings write now is never written twice.
-    pub(in crate::format) fn of(settings: SheetPageSettings, kept: &UnknownFields) -> Self {
+    /// The table for `settings`, the template id and the raw keys kept from
+    /// the file. A key the settings or the id write now is never written
+    /// twice.
+    pub(in crate::format) fn of(
+        settings: SheetPageSettings,
+        template: Option<String>,
+        kept: &UnknownFields,
+    ) -> Self {
         let mut unknown = kept.clone();
+        if template.is_some() {
+            unknown.remove("template");
+        }
         if settings.color.is_some() {
             unknown.remove("color");
         }
@@ -46,6 +58,7 @@ impl PageExtras {
         }
         Self {
             settings,
+            template,
             unknown,
             not_a_table: None,
         }
@@ -79,6 +92,12 @@ impl<'de> Deserialize<'de> for PageExtras {
                     .try_into::<PageFormatMode>()
                     .map(|format| out.settings.format = format)
                     .is_ok(),
+                // Not a string, or empty: no id, and the value is kept raw.
+                "template" => value
+                    .as_str()
+                    .filter(|id| !id.is_empty())
+                    .map(|id| out.template = Some(id.to_owned()))
+                    .is_some(),
                 _ => false,
             };
             if !read {

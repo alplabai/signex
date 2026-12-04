@@ -196,7 +196,8 @@ pub use numeric_draft::{
 };
 pub use properties_parameters::{
     BuiltinParameter, DocumentOptionsMsg, DocumentOptionsUi, NetParametersRow, NetParamsTab,
-    OrphanNetParameters, PaperEdge, PaperEdgeDraft, ParameterRowView, PortNetParams,
+    OrphanNetParameters, PageTemplateFacts, PageTemplateGroup, PageTemplateGroupKind,
+    PageTemplateMsg, PageTemplateRow, PaperEdge, PaperEdgeDraft, ParameterRowView, PortNetParams,
     PortNetParamsMsg, SheetVariableMsg, TitleBlockDraft, TitleBlockField, TitleBlockSource,
     ZoneAxis, ZoneTake, net_of_object, orphan_parameters, shown_title_block_value,
     title_block_source, typed_mm,

@@ -164,6 +164,7 @@ impl Signex {
             ProjectMsg::CompiledDesign(msg) => self.dispatch_compiled_design_message(msg),
             ProjectMsg::BlockDiagramSync(msg) => self.dispatch_block_diagram_sync_message(msg),
             ProjectMsg::VariantPartEdit(msg) => self.dispatch_variant_part_edit_message(msg),
+            ProjectMsg::SheetTemplates(msg) => self.dispatch_sheet_templates_message(msg),
             ProjectMsg::CloseRefsResolved { project_id, result } => {
                 self.handle_close_refs_resolved(project_id, result)
             }
@@ -554,6 +555,7 @@ impl Signex {
                     ContextAction::OpenChildSheet => {
                         self.open_selected_child_sheet().unwrap_or_else(Task::none)
                     }
+                    ContextAction::DeviceSheet(msg) => self.dispatch_device_sheet(msg),
                     ContextAction::CreateChildSheet => match self.selected_child_sheet() {
                         Some((symbol, _)) => self.create_child_sheet_from_symbol(symbol),
                         None => Task::none(),
