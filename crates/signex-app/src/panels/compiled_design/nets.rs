@@ -1,15 +1,15 @@
 //! The Nets mode: every compiled net with the number of sheets it crosses;
 //! power nets in the schematic power colour. A click goes to the net.
 
-use iced::widget::{Column, column, container, row, svg};
-use iced::{Alignment, Background, Element, Length, Theme, Widget as _};
+use iced::widget::{Column, column, container, row};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{UserText, ids, t};
 use signex_widgets::text;
 
 use super::tree::{COUNT_W, ROW_H, heading};
 use super::{CompiledPanelView, PanelContext, PanelMsg, SP, TS, msg, rule};
 use crate::app::CompiledDesignMsg;
-use crate::styles::{ti, tokens::resolve};
+use crate::styles::{ti, tinted_glyph, tokens::resolve};
 
 /// Size of the net icon.
 const ICON: f32 = TS.body * 14.0 / 12.0;
@@ -27,7 +27,6 @@ pub(super) fn view<'a>(
         ti(ctx.canvas_colors.power),
         ti(tokens.text),
     );
-    let hover = ti(tokens.hover);
     let mut list: Column<Element<'a, PanelMsg>> = column![
         heading(
             ctx,
@@ -52,13 +51,7 @@ pub(super) fn view<'a>(
     for net in &view.nets {
         let tint = if net.is_power { power } else { info };
         let name_ink = if net.is_power { power } else { ink };
-        let icon = svg(crate::icons::icon_dd_net_label(ctx.theme_id))
-            .width(ICON)
-            .height(ICON)
-            .style(move |_: &iced::Theme, _| svg::Style {
-                color: Some(tint),
-                ..Default::default()
-            });
+        let icon = tinted_glyph(crate::icons::icon_dd_net_label(ctx.theme_id), ICON, tint);
         let line = row![
             icon,
             container(
@@ -85,14 +78,8 @@ pub(super) fn view<'a>(
         .align_y(Alignment::Center);
         let mut button = signex_widgets::button(line)
             .width(Length::Fill)
-            .padding([0.0, SP.l])
-            .style(move |_: &Theme, status: iced::widget::button::Status| {
-                iced::widget::button::Style {
-                    background: matches!(status, iced::widget::button::Status::Hovered)
-                        .then_some(Background::Color(hover)),
-                    ..iced::widget::button::Style::default()
-                }
-            });
+            .padding(crate::kit::inset::horizontal(SP.l))
+            .style(crate::kit::row_button::style(tokens, false));
         if let Some(target) = &net.target {
             button = button.on_press(msg(CompiledDesignMsg::TargetClicked(target.clone())));
         }

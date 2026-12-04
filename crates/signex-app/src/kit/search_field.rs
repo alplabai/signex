@@ -22,14 +22,27 @@ pub fn search_field<'a, M: Clone + 'a>(
     on_input: impl Fn(String) -> M + 'a,
     on_submit: Option<M>,
 ) -> Element<'a, M> {
+    search_field_enabled(tokens, placeholder, value, true, on_input, on_submit)
+}
+
+/// [`search_field`] that takes no input while `enabled` is false: it draws
+/// the same, and sends nothing.
+pub fn search_field_enabled<'a, M: Clone + 'a>(
+    tokens: &ThemeTokens,
+    placeholder: impl Into<Label<'a>>,
+    value: impl iced::advanced::text::IntoFragment<'a>,
+    enabled: bool,
+    on_input: impl Fn(String) -> M + 'a,
+    on_submit: Option<M>,
+) -> Element<'a, M> {
     let r = resolve(tokens);
     let (ink, muted) = (ti(tokens.text), r.ink4);
     // The text input's selection highlight, which the rule allows (not a row or selected state).
     // ast-grep-ignore: no-copper-wash
     let selection = selection_tint(tokens);
     let input = text_input(placeholder, value)
-        .on_input(on_input)
-        .on_submit_maybe(on_submit)
+        .on_input_maybe(enabled.then_some(on_input))
+        .on_submit_maybe(on_submit.filter(|_| enabled))
         .padding(0)
         .size(TS.body)
         .width(Length::Fill)
@@ -85,6 +98,21 @@ mod tests {
             assert_eq!(input.text, "Search", "{id:?}");
             let size = crate::layout_probe::root_size(view(&t), WINDOW);
             assert!((size.height - 26.0).abs() < 0.5, "{id:?} {size:?}");
+        }
+    }
+
+    /// A disabled field lays out as the enabled one does.
+    #[test]
+    fn a_disabled_field_keeps_the_same_layout() {
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let t = theme_tokens(id);
+            let off = search_field_enabled(&t, UserText::new("Search"), "", false, |_| (), None);
+            let off_size = crate::layout_probe::root_size(off, WINDOW);
+            let on_size = crate::layout_probe::root_size(view(&t), WINDOW);
+            assert_eq!(off_size, on_size, "{id:?}");
+            let off = search_field_enabled(&t, UserText::new("Search"), "", false, |_| (), None);
+            let inputs = lay_out_inputs(off, WINDOW);
+            assert_eq!(inputs[0].text, "Search", "{id:?}");
         }
     }
 

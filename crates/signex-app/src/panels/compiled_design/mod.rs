@@ -15,8 +15,8 @@ pub use variant_summary::{ChannelCopies, ChannelVariantSummary, MixedPart};
 
 use std::path::PathBuf;
 
-use iced::widget::{Space, column, container};
-use iced::{Background, Element, Length, Theme, Widget as _};
+use iced::widget::{column, container};
+use iced::{Element, Length, Widget as _};
 use signex_i18n::{ids, t};
 use signex_types::project::ChannelNaming;
 use signex_types::schematic::{ChannelFormatError, ChannelOccurrence, ChannelRepeat};
@@ -369,22 +369,11 @@ fn footer<'a>(ctx: &'a PanelContext, view: &'a CompiledPanelView) -> Element<'a,
     container(text(line).size(TS.caption).color(muted))
         .padding([SP.s, SP.l])
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(chrome)),
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::fill(Some(chrome)))
         .boxed()
 }
 
 /// A one-pixel soft rule across the panel.
 pub(super) fn rule<'a>(ctx: &PanelContext) -> Element<'a, PanelMsg> {
-    let color = resolve(&ctx.tokens).line_soft;
-    container(Space::new())
-        .width(Length::Fill)
-        .height(1)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(color)),
-            ..container::Style::default()
-        })
-        .boxed()
+    crate::kit::divider::horizontal(&ctx.tokens)
 }

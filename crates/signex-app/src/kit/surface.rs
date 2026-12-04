@@ -178,6 +178,25 @@ pub fn notice(fill: Color, edge: Color) -> impl Fn(&Theme) -> container::Style +
     }
 }
 
+/// `fill` (none paints nothing) inside a 1 px `edge` at `radius`: a banner,
+/// a card, a framed thumbnail.
+pub fn framed(
+    fill: Option<Color>,
+    edge: Color,
+    radius: f32,
+) -> impl Fn(&Theme) -> container::Style + 'static {
+    move |_: &Theme| container::Style {
+        background: fill.map(Background::Color),
+        border: Border {
+            width: HAIRLINE,
+            color: edge,
+            radius: radius.into(),
+            ..Border::default()
+        },
+        ..container::Style::default()
+    }
+}
+
 /// A small page: `fill` inside a `line` hairline at the small radius (the
 /// file tile a list row leads with).
 pub fn tile(fill: Color, line: Color) -> impl Fn(&Theme) -> container::Style + 'static {
@@ -308,6 +327,18 @@ mod tests {
         assert_eq!(bar.border.width, 0.0);
         assert_eq!(bar.border.radius, 3.0.into());
         assert_eq!(at(rounded_fill(None, 3.0)).background, None);
+    }
+
+    /// A framed surface is its fill inside a 1 px edge at the radius given;
+    /// with no fill it paints only the edge.
+    #[test]
+    fn a_framed_surface_is_a_fill_inside_an_edge() {
+        let on = at(framed(Some(Color::WHITE), Color::BLACK, 6.0));
+        assert_eq!(on.background, Some(Background::Color(Color::WHITE)));
+        assert_eq!(on.border.width, HAIRLINE);
+        assert_eq!(on.border.color, Color::BLACK);
+        assert_eq!(on.border.radius, 6.0.into());
+        assert_eq!(at(framed(None, Color::BLACK, 6.0)).background, None);
     }
 
     /// A backdrop fills the window it is laid out in.

@@ -10,17 +10,18 @@ mod thumb;
 
 pub(crate) use thumb::thumbnail_canvas;
 
-use iced::widget::{Column, Space, column, container, mouse_area, row, svg};
-use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Theme, Widget as _};
+use iced::widget::{Column, Space, column, container, mouse_area, row};
+use iced::{Alignment, Color, Element, Length, Padding, Widget as _};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::reuse::ReuseScope;
-use signex_widgets::{button, text, text_input};
+use signex_widgets::{button, text};
 
 use super::{PanelContext, PanelMsg};
 use crate::app::snippets_panel::{
     SnippetCard, SnippetGroup, SnippetsMsg, SnippetsStatus, SnippetsView,
 };
-use crate::styles::{ChromeMetrics, Radii, TypeScale, ti, tokens::resolve};
+use crate::kit::{divider, inset, surface};
+use crate::styles::{ChromeMetrics, Radii, TypeScale, ti, tinted_glyph, tokens::resolve};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const METRICS: ChromeMetrics = ChromeMetrics::DEFAULT;
@@ -29,10 +30,14 @@ const PAD: f32 = TS.body * 8.0 / 12.0;
 const GAP: f32 = TS.body * 4.0 / 12.0;
 /// The card's inner padding and its thumbnail frame (58 × 42 px).
 const CARD_PAD: f32 = TS.body * 6.0 / 12.0;
+/// Gaps at the 12 px body: a glyph and its text 6, the two lines of a card 2,
+/// a card's thumbnail and its words 8.
+const GLYPH_GAP: f32 = TS.body * 6.0 / 12.0;
+const TEXT_GAP: f32 = TS.body * 2.0 / 12.0;
+const CARD_GAP: f32 = TS.body * 8.0 / 12.0;
 const THUMB_W: f32 = TS.body * 58.0 / 12.0;
 const THUMB_H: f32 = TS.body * 42.0 / 12.0;
 
-const SEARCH: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.3" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M10.2 10.2l3.3 3.3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>"#;
 const CHEVRON_OPEN: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M4.5 6.5L8 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>"#;
 const CHEVRON_FOLDED: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M6.5 4.5L10 8l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>"#;
 const MOVE: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M8 2v12M2 8h12M8 2L6.3 3.7M8 2l1.7 1.7M8 14l-1.7-1.7M8 14l1.7-1.7M2 8l1.7-1.7M2 8l1.7 1.7M14 8l-1.7-1.7M14 8l-1.7 1.7" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>"#;
@@ -54,7 +59,7 @@ pub(crate) fn view(ctx: &PanelContext) -> Element<'_, PanelMsg> {
                 .size(TS.body)
                 .color(resolve(&ctx.tokens).ink3),
         )
-        .padding([0.0, PAD])
+        .padding(inset::horizontal(PAD))
         .boxed(),
         SnippetsStatus::Ready if empty => super::empty_state::dashed_card(
             &ctx.tokens,
@@ -83,43 +88,14 @@ fn search<'a>(
     view: &'a SnippetsView,
     enabled: bool,
 ) -> Element<'a, PanelMsg> {
-    let tokens = &ctx.tokens;
-    let r = resolve(tokens);
-    let mut input = text_input(t!(ctx.i18n, ids::PANELS_SNIPPETS_SEARCH), &view.query)
-        .size(TS.body)
-        .padding([0.0, GAP])
-        .style(bare_input(tokens))
-        .width(Length::Fill);
-    if enabled {
-        input = input.on_input(|q| msg(SnippetsMsg::QueryChanged(q)));
-    }
-    container(
-        row![glyph(SEARCH, TS.body, r.ink4), input]
-            .align_y(Alignment::Center)
-            .padding(Padding {
-                left: PAD,
-                ..Padding::ZERO
-            }),
+    crate::kit::search_field_enabled(
+        &ctx.tokens,
+        t!(ctx.i18n, ids::PANELS_SNIPPETS_SEARCH),
+        &view.query,
+        enabled,
+        |q| msg(SnippetsMsg::QueryChanged(q)),
+        None,
     )
-    .width(Length::Fill)
-    .center_y(METRICS.field)
-    .style(crate::styles::field(tokens, false))
-    .boxed()
-}
-
-/// A search field without its own frame: the field container draws it.
-fn bare_input(
-    tokens: &signex_types::theme::ThemeTokens,
-) -> impl Fn(&Theme, text_input::Status) -> text_input::Style + 'static {
-    let r = resolve(tokens);
-    let (ink, accent) = (ti(tokens.text), ti(tokens.accent));
-    move |_, _| text_input::Style {
-        background: Background::Color(Color::TRANSPARENT),
-        border: Border::default(),
-        placeholder: r.ink4,
-        value: ink,
-        selection: Color { a: 0.4, ..accent },
-    }
 }
 
 /// The groups, or the no-match line, and the drag hint.
@@ -156,7 +132,7 @@ fn list<'a>(ctx: &'a PanelContext, view: &'a SnippetsView) -> Element<'a, PanelM
                     .size(TS.caption)
                     .color(r.ink4),
             ]
-            .spacing(6)
+            .spacing(GLYPH_GAP)
             .align_y(Alignment::Center),
         )
         .boxed(),
@@ -186,7 +162,7 @@ fn group_header<'a>(ctx: &'a PanelContext, group: &'a SnippetGroup) -> Element<'
             .size(TS.caption)
             .color(r.ink3),
     ]
-    .spacing(6)
+    .spacing(GLYPH_GAP)
     .align_y(Alignment::Center);
     button(label)
         .padding(Padding::ZERO)
@@ -214,16 +190,11 @@ fn card_view<'a>(ctx: &'a PanelContext, card: &'a SnippetCard) -> Element<'a, Pa
     let thumb_frame = container(thumb::view(card, tokens))
         .center_x(THUMB_W)
         .center_y(THUMB_H)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(paper)),
-            border: Border {
-                color: r.line_soft,
-                width: 1.0,
-                radius: Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(surface::framed(
+            Some(paper),
+            r.line_soft,
+            Radii::GRAPHITE.small,
+        ));
     let words = column![
         text(UserText::new(card.name.as_str()))
             .size(TS.body)
@@ -236,7 +207,7 @@ fn card_view<'a>(ctx: &'a PanelContext, card: &'a SnippetCard) -> Element<'a, Pa
             .wrapping(iced::widget::text::Wrapping::None)
             .ellipsis(iced::widget::text::Ellipsis::End),
     ]
-    .spacing(2)
+    .spacing(TEXT_GAP)
     .width(Length::Fill);
     let (fill, line) = if card.dragged || card.hovered {
         (ti(tokens.hover), r.line_strong)
@@ -250,21 +221,12 @@ fn card_view<'a>(ctx: &'a PanelContext, card: &'a SnippetCard) -> Element<'a, Pa
     };
     let body = container(
         row![thumb_frame, words]
-            .spacing(8)
+            .spacing(CARD_GAP)
             .align_y(Alignment::Center),
     )
     .padding(CARD_PAD)
     .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            color: line,
-            width: 1.0,
-            radius: Radii::GRAPHITE.button.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    });
+    .style(surface::framed(Some(fill), line, Radii::GRAPHITE.button));
     let file = &card.file;
     mouse_area(body)
         .on_press(msg(SnippetsMsg::CardPressed(file.clone())))
@@ -292,14 +254,7 @@ fn card_caption(i18n: &I18n, card: &SnippetCard) -> Localized {
 /// The foot: how many snippets are listed, and the sources they come from.
 fn foot<'a>(ctx: &'a PanelContext, view: &'a SnippetsView) -> Element<'a, PanelMsg> {
     let r = resolve(&ctx.tokens);
-    let line = r.line_soft;
-    let rule = container(Space::new())
-        .width(Length::Fill)
-        .height(1.0)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(line)),
-            ..container::Style::default()
-        });
+    let rule = divider::horizontal(&ctx.tokens);
     let sources = t!(
         ctx.i18n,
         ids::PANELS_SNIPPETS_FOOT_SOURCES,
@@ -316,21 +271,14 @@ fn foot<'a>(ctx: &'a PanelContext, view: &'a SnippetsView) -> Element<'a, PanelM
         ]
         .align_y(Alignment::Center),
     )
-    .padding([0.0, PAD])
+    .padding(inset::horizontal(PAD))
     .center_y(METRICS.status)
     .width(Length::Fill);
     column![rule, count].width(Length::Fill).boxed()
 }
 
 fn glyph<'a>(bytes: &'static [u8], size: f32, ink: Color) -> Element<'a, PanelMsg> {
-    svg(crate::icons::static_glyph(bytes))
-        .width(size)
-        .height(size)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..svg::Style::default()
-        })
-        .boxed()
+    tinted_glyph(crate::icons::static_glyph(bytes), size, ink)
 }
 
 #[cfg(test)]
