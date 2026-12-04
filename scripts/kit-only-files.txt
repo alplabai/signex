@@ -290,3 +290,8 @@ crates/signex-app/src/panels/unions/mod.rs
 crates/signex-app/src/panels/unions/rows.rs
 crates/signex-app/src/panels/variants/list.rs
 crates/signex-app/src/panels/widgets.rs
+crates/signex-app/src/panels/history.rs
+crates/signex-app/src/panels/layer_stack/materials.rs
+crates/signex-app/src/panels/layer_stack/page.rs
+crates/signex-app/src/panels/navigator/view.rs
+crates/signex-app/src/panels/polygons/page.rs
