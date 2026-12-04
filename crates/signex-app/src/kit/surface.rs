@@ -105,6 +105,7 @@ pub fn soft(fill: Color) -> impl Fn(&Theme) -> container::Style + 'static {
     }
 }
 
+<<<<<<< HEAD
 /// [`soft`] that also sets the text colour: a banner's ground and its ink.
 pub fn tinted(fill: Color, ink: Color) -> impl Fn(&Theme) -> container::Style + 'static {
     move |_: &Theme| container::Style {
@@ -157,6 +158,21 @@ pub fn rounded_fill(
         background: fill.map(Background::Color),
         border: Border {
             radius: radius.into(),
+            ..Border::default()
+        },
+        ..container::Style::default()
+    }
+}
+
+/// A notice's ground: a soft tone `fill` inside a `edge` hairline at the
+/// control radius.
+pub fn notice(fill: Color, edge: Color) -> impl Fn(&Theme) -> container::Style + 'static {
+    move |_: &Theme| container::Style {
+        background: Some(Background::Color(fill)),
+        border: Border {
+            width: HAIRLINE,
+            color: edge,
+            radius: Radii::GRAPHITE.control.into(),
             ..Border::default()
         },
         ..container::Style::default()
@@ -251,6 +267,11 @@ mod tests {
         let ground = at(soft(Color::WHITE));
         assert_eq!(ground.border.width, 0.0);
         assert_eq!(ground.border.radius, Radii::GRAPHITE.button.into());
+        let note = at(notice(Color::WHITE, Color::BLACK));
+        assert_eq!(note.background, Some(Background::Color(Color::WHITE)));
+        assert_eq!(note.border.color, Color::BLACK);
+        assert_eq!(note.border.width, HAIRLINE);
+        assert_eq!(note.border.radius, Radii::GRAPHITE.control.into());
         let page = at(tile(Color::WHITE, Color::BLACK));
         assert_eq!(page.border.color, Color::BLACK);
         assert_eq!(page.border.radius, Radii::GRAPHITE.small.into());
