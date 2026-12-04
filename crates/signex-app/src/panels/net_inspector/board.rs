@@ -2,13 +2,13 @@
 //! with its routed length, vias, pads, state and its Select and Highlight.
 
 use iced::widget::{column, container};
-use iced::{Element, Length, Widget as _};
+use iced::{Element, Length, Padding, Widget as _};
 use signex_i18n::{MessageId, UserText, ids, t};
 use signex_widgets::{Label, text};
 
 use super::by_net::PINS_W;
-use super::{BoardNetRow, BoardNetView, NetInspectorMsg, SP, TS, msg};
-use crate::kit::{self, EmptyState, TableCell, TableColumn, TableRow, TableSpec};
+use super::{BoardNetRow, BoardNetView, CELL_PAD_X, NetInspectorMsg, SP, TS, msg};
+use crate::kit::{self, TableCell, TableColumn, TableEmpty, TableRow, TableSpec};
 use crate::panels::{PanelContext, PanelMsg};
 use crate::styles::{ChromeMetrics, ti, tokens::resolve};
 
@@ -41,35 +41,39 @@ pub(super) fn view<'a>(ctx: &'a PanelContext, board: &'a BoardNetView) -> Elemen
     .boxed()
 }
 
-/// A column of `content` px of room: the table's cell padding comes on top.
-fn width_of(content: f32) -> Length {
-    Length::Fixed(content + kit::table_header::padding().x())
-}
-
-/// The heading row, then one row per net, in the kit table.
+/// The heading row, then one row per net, in the kit table: no cell
+/// padding, the rows' own side inset and a gap between the cells.
 fn table<'a>(ctx: &'a PanelContext, view: &'a BoardNetView) -> Element<'a, PanelMsg> {
     let i18n = &*ctx.i18n;
-    let head = |id: MessageId, width: Length| TableColumn::new(t!(i18n, id), width);
+    let muted = resolve(&ctx.tokens).ink3;
+    let head = |id: MessageId, width: f32| TableColumn::new(t!(i18n, id), Length::Fixed(width));
     let blank = || TableColumn::new(UserText::new(""), Length::Shrink);
     let columns = vec![
-        head(ids::PANELS_NET_INSPECTOR_COLUMN_NET, Length::Fill),
-        head(ids::BOARD_NETS_COLUMN_LENGTH, width_of(LENGTH_W)),
-        head(ids::BOARD_NETS_COLUMN_VIAS, width_of(PINS_W)),
-        head(ids::BOARD_NETS_COLUMN_PADS, width_of(PINS_W)),
-        head(ids::BOARD_NETS_COLUMN_STATE, width_of(STATE_W)),
+        TableColumn::new(t!(i18n, ids::PANELS_NET_INSPECTOR_COLUMN_NET), Length::Fill),
+        head(ids::BOARD_NETS_COLUMN_LENGTH, LENGTH_W),
+        head(ids::BOARD_NETS_COLUMN_VIAS, PINS_W),
+        head(ids::BOARD_NETS_COLUMN_PADS, PINS_W),
+        head(ids::BOARD_NETS_COLUMN_STATE, STATE_W),
         blank(),
         blank(),
     ];
     let rows = view.nets.iter().map(|net| net_row(ctx, net)).collect();
-    let empty = EmptyState {
-        title: t!(i18n, ids::BOARD_NETS_EMPTY).into(),
-        hint: None,
-        actions: Vec::new(),
-    };
-    let spec = TableSpec::default().row_height(CM.field);
+    let note = container(
+        text(t!(i18n, ids::BOARD_NETS_EMPTY))
+            .size(TS.body)
+            .color(muted),
+    )
+    .padding([SP.m, CELL_PAD_X])
+    .boxed();
+    let spec = TableSpec::default()
+        .row_height(CM.field)
+        .cell_padding(Padding::ZERO)
+        .column_gap(SP.s)
+        .row_padding(kit::inset::horizontal(CELL_PAD_X))
+        .trailing_rule(true);
     super::scrolled(
         ctx,
-        kit::table_with(&ctx.tokens, &spec, &columns, rows, empty),
+        kit::table_with(&ctx.tokens, &spec, &columns, rows, TableEmpty::Note(note)),
     )
 }
 
