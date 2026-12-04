@@ -6,8 +6,6 @@
 
 use super::*;
 
-use iced::Widget as _;
-
 use super::items::{dd_msg, text};
 use crate::panels::PanelKind;
 use signex_widgets::active_bar_dropdown::MenuMetrics;

@@ -126,7 +126,7 @@ mod tests {
             let tokens = theme_tokens(*id);
             let rest = crate::layout_probe::draw_pixels(handle(false, false, &tokens), WINDOW);
             assert!(
-                rest.chunks_exact(4).any(|p| p[..3] != [0, 0, 0]),
+                rest.as_chunks::<4>().0.iter().any(|p| p[..3] != [0, 0, 0]),
                 "{id:?}: the divider paints something at rest"
             );
             let hovered = crate::layout_probe::draw_pixels(handle(true, false, &tokens), WINDOW);

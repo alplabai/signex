@@ -17,7 +17,7 @@ use crate::styles::tokens::resolve;
 use iced::widget::button::{Status, Style as ButtonStyle};
 use iced::widget::svg::Handle;
 use iced::widget::{container, row};
-use iced::{Background, Border, Length, Padding, Theme, Widget as _};
+use iced::{Background, Border, Length, Padding, Theme};
 use signex_i18n::{Arg, I18n, Localized, MessageId, ids, t};
 use signex_renderer::pcb::{BoardPaint, LayerKind, PcbLayerView, kind_layers};
 use signex_types::pcb::LayerDef;

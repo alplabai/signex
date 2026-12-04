@@ -236,8 +236,6 @@ fn duration(time: libc::timeval) -> Duration {
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::process::ExitStatusExt as _;
-
     use super::*;
 
     /// Minor 15: a crash is not reported as the memory cap.

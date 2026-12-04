@@ -5,7 +5,6 @@
 
 use std::path::PathBuf;
 
-use iced::Widget as _;
 use iced::widget::Column;
 use signex_i18n::I18n;
 use signex_library::{Footprint, FootprintFile};

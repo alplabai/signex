@@ -4,8 +4,8 @@
 //! follow the Graphite settings column (mockup row 111: 76 px labels, 22 px
 //! dependent indent, 56 px numeric fields).
 
+use iced::Color;
 use iced::widget::{Space, column, container, row};
-use iced::{Color, Widget as _};
 use signex_i18n::{MessageId, t};
 use signex_output::PdfOptions;
 use signex_widgets::enable_section::dependents_veil;

@@ -34,7 +34,7 @@ impl PageColours {
             return image.clone();
         }
         let mut rgba = image.rgba.clone();
-        for pixel in rgba.chunks_exact_mut(4) {
+        for pixel in rgba.as_chunks_mut::<4>().0.iter_mut() {
             let [r, g, b] = [pixel[0], pixel[1], pixel[2]];
             let (low, high) = (r.min(g).min(b), r.max(g).max(b));
             if high - low > GREY_SPREAD {

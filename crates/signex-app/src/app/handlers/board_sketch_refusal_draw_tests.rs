@@ -77,8 +77,10 @@ fn rendered(app: &Signex, at_mm: (f64, f64)) -> Vec<u8> {
 /// middle, and their colour in `with`.
 fn added(with: &[u8], without: &[u8]) -> Vec<((f32, f32), [u8; 4])> {
     assert_eq!(with.len(), without.len());
-    with.chunks_exact(4)
-        .zip(without.chunks_exact(4))
+    with.as_chunks::<4>()
+        .0
+        .iter()
+        .zip(without.as_chunks::<4>().0.iter())
         .enumerate()
         .filter(|(_, (a, b))| a != b)
         .map(|(i, (a, _))| {

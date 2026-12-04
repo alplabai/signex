@@ -3,7 +3,6 @@
 //! every price, `LibraryFile::write`). Whatever path the adapter takes, the
 //! bytes it writes and the edits it refuses must match the model exactly.
 
-use super::helpers::*;
 use super::*;
 use crate::alternate_symbol::AlternateSymbol;
 use crate::cascade::{CascadeKind, PrimitiveSave, apply_cascade_bump, needs_bump};

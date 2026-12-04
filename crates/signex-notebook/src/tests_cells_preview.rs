@@ -142,7 +142,9 @@ fn preview_pixels(page: PageCells) -> usize {
         .map(|image| {
             image
                 .rgba
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .filter(|pixel| (0..3).all(|c| pixel[c].abs_diff(ink[c]) <= 24))
                 .count()
         })

@@ -6,7 +6,7 @@
 use std::sync::LazyLock;
 
 use iced::widget::{Row, Space, container, mouse_area, svg};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Background, Border, Element, Length, Theme};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{raw, text};
 

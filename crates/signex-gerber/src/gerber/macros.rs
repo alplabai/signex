@@ -249,7 +249,9 @@ fn outline(args: &[f64], scale: Scale, out: &mut Vec<Shape>) -> Result<(), Fault
     let a = at_least(args, 2 + coords)?;
     let turn = rotation(a, 2 + coords);
     let corners = a[2..2 + coords]
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|xy| Ok(to_point(rotate((scale.nm(xy[0])?, scale.nm(xy[1])?), turn))))
         .collect::<Result<Vec<_>, Fault>>()?;
     out.push(polygon_shape(&corners).ok_or(Fault::Bad)?);

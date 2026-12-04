@@ -3,7 +3,6 @@
 //! the right. The modal shell (header, footer) is in `print_preview.rs`.
 //! Rules: docs/MENU_BAR.md, "File ▸ Export ▸ PDF".
 
-use iced::Widget as _;
 use iced::widget::row;
 use signex_i18n::{ids, t};
 

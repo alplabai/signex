@@ -93,7 +93,9 @@ fn reference_path(name: &str) -> PathBuf {
 }
 
 fn count_near(rgba: &[u8], rgb: [u8; 3]) -> usize {
-    rgba.chunks_exact(4)
+    rgba.as_chunks::<4>()
+        .0
+        .iter()
         .filter(|px| (0..3).all(|c| px[c].abs_diff(rgb[c]) <= COLOUR_SLACK))
         .count()
 }
@@ -112,7 +114,9 @@ fn coarse_invariants(case: &Case, rgba: &[u8]) -> Result<(), String> {
     // Pixels are u8, so NaN cannot survive readback; an all-black frame is the
     // failure mode of a pipeline that drew nothing.
     let lit = rgba
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .filter(|px| px[..3].iter().any(|&c| c > 16))
         .count();
     if lit == 0 {

@@ -3,7 +3,6 @@
 //! it, and a caption in paper units ("A4 landscape · 297 × 210 mm · Fit to
 //! Page"). Drag pans a zoomed page; the wheel zooms.
 
-use iced::Widget as _;
 use iced::widget::{Space, column, container, image, row, stack, svg};
 use signex_i18n::{I18n, ids, t};
 use signex_output::{PdfOptions, PdfScale};
@@ -421,7 +420,9 @@ mod tests {
     /// rounding of the image filter.
     fn shows(pixels: &[u8], rgb: [u8; 3]) -> bool {
         pixels
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .any(|p| (0..3).all(|c| p[c].abs_diff(rgb[c]) <= 2))
     }
 
