@@ -246,7 +246,10 @@ pub(crate) fn table_header<'a, M: 'a>(
         };
         line = line.push(cell);
     }
-    crate::kit::table_header_band(tokens, line.padding([SP.s, SP.m]))
+    crate::kit::table_header_band_in(
+        crate::kit::HeaderLook::sunken(tokens),
+        line.padding([SP.s, SP.m]),
+    )
 }
 
 /// Table body row; with `on_press` the row also shows hover / pressed fills
@@ -534,6 +537,40 @@ mod tests {
             let pressed = bg(row_background(&t, button::Status::Pressed));
             assert!(hover.is_some() && hover != active, "{id:?}");
             assert_ne!(hover, pressed, "{id:?}");
+        }
+    }
+
+    /// #3529: the editor tables' header band is drawn in the `sunken` fill
+    /// (not the chrome fill, which nearly vanishes on Graphite Light), from
+    /// the table's left edge to its right, in Light and Dark.
+    #[test]
+    fn the_table_header_band_is_sunken_in_light_and_dark() {
+        use crate::kit::table::HEADER_BAND_ID;
+        use crate::layout_probe::{draw_pixels, lay_out_containers};
+        use iced::advanced::widget::Id;
+        const WINDOW: iced::Size = iced::Size::new(300.0, 80.0);
+        let columns: [TableColumn; 1] = [(
+            Some(signex_i18n::ids::EDITORS_PINS_COLUMN_NAME),
+            Length::Fixed(60.0),
+        )];
+        let i18n = signex_i18n::I18n::en_us_ref();
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let t = theme_tokens(id);
+            let band = lay_out_containers(table_header::<()>(&columns, i18n, &t), WINDOW)
+                .into_iter()
+                .find(|(found, _)| *found == Id::new(HEADER_BAND_ID))
+                .map(|(_, bounds)| bounds)
+                .expect("the header band");
+            let y = (band.y + band.height / 2.0) as usize;
+            let pixels = draw_pixels(table_header::<()>(&columns, i18n, &t), WINDOW);
+            let [r, g, b, _] = resolve(&t).sunken.into_rgba8();
+            // Clear of the 60 px title cell, up to the right edge.
+            for x in [200, WINDOW.width as usize - 2] {
+                let at = (y * WINDOW.width as usize + x) * 4;
+                let got = [pixels[at], pixels[at + 1], pixels[at + 2]];
+                let near = got.iter().zip([r, g, b]).all(|(p, w)| p.abs_diff(w) <= 1);
+                assert!(near, "{id:?} x {x}: {got:?}, want {:?}", [r, g, b]);
+            }
         }
     }
 

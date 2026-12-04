@@ -42,7 +42,12 @@ pub(crate) fn panel_body<'a>(
                 .map(DockMessage::Library)
                 .boxed(),
         ),
-        PanelKind::Extension(panel) => PanelBody::Own(extension_panel(extensions, panel, ctx)),
+        // The kit scrolls an extension's body, so rows below the fold are
+        // reachable docked, floating and in its own window.
+        PanelKind::Extension(panel) => PanelBody::Scrolled {
+            content: extension_panel(extensions, panel, ctx),
+            scroll_id: None,
+        },
         _ => panels::panel_body(kind, ctx).map(DockMessage::Panel),
     }
 }

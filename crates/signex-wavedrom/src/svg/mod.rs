@@ -135,7 +135,12 @@ pub(crate) fn number(value: f64) -> String {
     if !value.is_finite() {
         return "0".to_string();
     }
-    let rounded = (value * 1000.0).round() / 1000.0;
+    let thousandths = value * 1000.0;
+    if !thousandths.is_finite() {
+        // Too large to need rounding (and never "inf").
+        return format!("{}", value.round());
+    }
+    let rounded = thousandths.round() / 1000.0;
     if rounded == 0.0 {
         return "0".to_string();
     }
@@ -202,5 +207,6 @@ mod tests {
         assert_eq!(number(0.1 + 0.2), "0.3");
         assert_eq!(number(f64::NAN), "0");
         assert_eq!(number(-2.5), "-2.5");
+        assert!(!number(1e306).contains("inf"));
     }
 }

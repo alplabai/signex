@@ -98,5 +98,6 @@ pub(super) fn view<'a>(
         }
         list = list.push(button.boxed());
     }
-    crate::panels::panel_scrollable(list.boxed()).boxed()
+    // The rows pad their own sides: the scroller keeps only the bar's room.
+    crate::kit::pane_scroll::pane_scroll_room(&ctx.tokens, list.boxed()).boxed()
 }

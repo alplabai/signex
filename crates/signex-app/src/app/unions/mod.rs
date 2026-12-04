@@ -11,6 +11,8 @@ mod update;
 pub(crate) use update::UNIONS_VIEW_BUILDS;
 
 #[cfg(test)]
+mod rename_tests;
+#[cfg(test)]
 mod state_tests;
 
 pub(crate) use popover::{UNION_NAME_INPUT_ID, tag_pill, view as popover_view};

@@ -70,6 +70,62 @@ impl DocumentState {
         }
     }
 
+    /// Close the open typing run on the sheet being edited, so its next
+    /// edit is a step of its own.
+    pub(crate) fn end_edit_typing_run(&mut self) {
+        if let Some(engine) = self.edit_engine_mut() {
+            engine.end_field_edit_run();
+        }
+    }
+
+    /// Mark how the next text edit on the sheet being edited edits its label
+    /// (`Engine::mark_text_edit`: a keystroke or the rename's commit); `None`
+    /// clears the mark.
+    pub(crate) fn mark_text_edit(&mut self, mark: Option<signex_engine::TextMark>) {
+        if let Some(engine) = self.edit_engine_mut() {
+            engine.mark_text_edit(mark);
+        }
+    }
+
+    /// [`Self::mark_text_edit`] on the sheet at `sheet`, in view or not.
+    pub(crate) fn mark_text_edit_on(
+        &mut self,
+        sheet: &std::path::Path,
+        mark: Option<signex_engine::TextMark>,
+    ) {
+        if let Some(engine) = self.engines.get_mut(sheet) {
+            engine.mark_text_edit(mark);
+        }
+    }
+
+    /// The text of label `id` on the sheet being edited.
+    pub(crate) fn edit_label_text(&self, id: uuid::Uuid) -> Option<String> {
+        self.label_text_on(self.edit_path()?, id)
+    }
+
+    /// The text of label `id` on the sheet at `sheet`.
+    pub(crate) fn label_text_on(&self, sheet: &std::path::Path, id: uuid::Uuid) -> Option<String> {
+        let engine = self.engines.get(sheet)?;
+        let label = engine.document().labels.iter().find(|l| l.uuid == id)?;
+        Some(label.text.clone())
+    }
+
+    /// Each open sheet with a label rename typed in Properties and not
+    /// committed yet, with that label (`Engine::typed_label`).
+    pub(crate) fn typed_labels(&self) -> Vec<(std::path::PathBuf, uuid::Uuid)> {
+        (self.engines.iter())
+            .filter_map(|(path, engine)| Some((path.clone(), engine.typed_label()?)))
+            .collect()
+    }
+
+    /// Close the typed label rename of the sheet at `sheet`, committed or
+    /// not, so it is not committed again (`Engine::forget_typed_label`).
+    pub(crate) fn forget_typed_label_on(&mut self, sheet: &std::path::Path) {
+        if let Some(engine) = self.engines.get_mut(sheet) {
+            engine.forget_typed_label();
+        }
+    }
+
     /// Put the plain steps every sheet and board recorded after `mark` into
     /// one new command group and record which of them hold it (#2959). `None`
     /// (no id spent) when none recorded a step. The app side, which decides

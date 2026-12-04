@@ -22,7 +22,8 @@ const SP: Spacing = Spacing::DEFAULT;
 /// The four turns a label offers, as in the single-label panel.
 const LABEL_TURNS: [u32; 4] = [0, 90, 180, 270];
 
-/// The multi-selection Properties body.
+/// The multi-selection Properties body. The Properties pane scrolls it and
+/// keeps its side insets, so it has no scroller of its own.
 pub fn view_multi_selection<'a>(
     ctx: &'a PanelContext,
     muted: Color,
@@ -61,7 +62,7 @@ pub fn view_multi_selection<'a>(
             .padding([SP.s, SP.m])
             .boxed(),
     );
-    crate::panels::panel_scrollable(col.boxed()).boxed()
+    col.boxed()
 }
 
 /// "Multi-Selection" with the muted "N objects selected" beside it.

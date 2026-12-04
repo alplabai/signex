@@ -1,0 +1,8 @@
+// `s` places the break mark on every lane whose wave reaches that cycle,
+// with no backdrop.
+{signal: [
+  {name: "long", wave: "p......."},
+  {name: "short", wave: "01.0"},
+  {},
+  {name: "data", wave: "x3.4.5.x", data: "a b c"},
+], gaps: ". . s . . s"}

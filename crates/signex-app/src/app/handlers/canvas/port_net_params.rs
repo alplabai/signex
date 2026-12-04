@@ -35,16 +35,17 @@ pub(crate) fn net_directive_point(sheet: &SchematicSheet, owner: uuid::Uuid) -> 
                 .find(|w| w.uuid == owner)
                 .map(|w| Point::new((w.start.x + w.end.x) / 2.0, (w.start.y + w.end.y) / 2.0))
         })?;
-    let netlist = signex_net::build_netlist(sheet);
-    let net = netlist.nets.iter().find(|n| n.name == net_name)?;
+    let members = signex_net::sheet_net_members(sheet);
+    let net = members.iter().find(|n| n.name == net_name)?;
     let on_net_wire =
-        signex_net::wire_at_point(sheet, &own).is_some_and(|wire| net.wires.contains(&wire));
+        signex_net::wire_at_point(sheet, &own).is_some_and(|wire| net.holds_element(wire));
     if on_net_wire {
         return Some(own);
     }
-    net.wires
+    sheet
+        .wires
         .iter()
-        .find_map(|id| sheet.wires.iter().find(|w| w.uuid == *id))
+        .find(|w| net.holds_element(w.uuid))
         .map(|wire| wire.start)
 }
 
@@ -96,16 +97,29 @@ impl Signex {
 
     /// Rebuild the Net Parameters section of the selected power port, net
     /// label or wire, keeping its tab, open Add menu and typed name while the
-    /// same object stays selected, and the list of parameters kept for nets
-    /// that are not on the sheet.
+    /// same object on the same sheet stays selected, and the list of
+    /// parameters kept for nets that are not on the sheet. Another selection
+    /// keeps a typed name, as the name box's blur would, and ends a value's
+    /// typing run, so a later edit is its own undo step.
     pub(crate) fn refresh_port_net_params(&mut self) {
         let previous = self.document_view.panel_ctx.port_net_params.take();
-        let (panel, orphans) = self.net_parameters_snapshot();
+        let (mut panel, mut orphans) = self.net_parameters_snapshot();
+        let shown = panel.as_ref().map(|p| (p.owner, p.sheet.clone()));
+        let is_same = |old: &PortNetParams| shown == Some((old.owner, old.sheet.clone()));
+        if let Some(old) = previous.as_ref().filter(|old| !is_same(old)) {
+            if self.keep_left_name_draft(old) {
+                (panel, orphans) = self.net_parameters_snapshot();
+            }
+            match &old.sheet {
+                Some(path) => self.document_state.end_typing_run_on(path),
+                None => self.end_net_parameter_typing_run(),
+            }
+        }
         self.document_view.panel_ctx.orphan_net_parameters = orphans;
         let Some(mut panel) = panel else {
             return;
         };
-        match previous.filter(|old| old.owner == panel.owner) {
+        match previous.filter(|old| is_same(old)) {
             Some(old) => {
                 panel.tab = old.tab;
                 panel.add_open = old.add_open;
@@ -116,6 +130,41 @@ impl Signex {
             None => self.log_net_parameter_conflicts(&panel),
         }
         self.document_view.panel_ctx.port_net_params = Some(Box::new(panel));
+    }
+
+    /// Rename the parameter whose name `old`'s section was still typing when
+    /// the selection moved on: a canvas click can land ahead of the name
+    /// box's blur. Only while the sheet being edited is still the one the
+    /// section was built on (after a tab switch the draft is dropped, never
+    /// written to another sheet's net of that name), and only a parameter it
+    /// still holds under the stored name; whether a rename was sent.
+    fn keep_left_name_draft(&mut self, old: &PortNetParams) -> bool {
+        let Some((stored, text)) = old.name_draft.as_ref().filter(|(s, t)| s != t) else {
+            return false;
+        };
+        if old.sheet.as_deref() != self.document_state.edit_path() {
+            return false;
+        }
+        let held = self.document_state.edit_engine().is_some_and(|engine| {
+            let rows = engine.document().net_parameters.get(&old.net);
+            rows.is_some_and(|rows| rows.iter().any(|row| &row.name == stored))
+        });
+        if !held {
+            return false;
+        }
+        // Not through the selection refresh: this runs inside it. The
+        // gateway logs a refusal itself.
+        self.apply_engine_command_reporting(
+            signex_engine::Command::UpdateNetParameter {
+                net: old.net.clone(),
+                name: stored.clone(),
+                new_name: Some(text.clone()),
+                value: None,
+            },
+            true,
+            false,
+        );
+        true
     }
 
     fn net_parameters_snapshot(
@@ -147,7 +196,12 @@ impl Signex {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
         let sheets = self.sheets_root_most_first();
-        let panel = PortNetParams::build(active, &here, item.uuid, &sheets);
+        let sheet = self
+            .document_state
+            .edit_path()
+            .map(std::path::Path::to_path_buf);
+        let panel = PortNetParams::build(active, &here, item.uuid, &sheets)
+            .map(|panel| PortNetParams { sheet, ..panel });
         (panel, orphans)
     }
 
@@ -195,6 +249,7 @@ impl Signex {
             PortNetParamsMsg::ParameterValueTyped { name, value } => {
                 self.update_net_parameter(name, None, Some(value.clone()));
             }
+            PortNetParamsMsg::ParameterValueLeft => self.end_net_parameter_typing_run(),
             PortNetParamsMsg::ParameterNameTyped { name, text } => {
                 if let Some(panel) = self.document_view.panel_ctx.port_net_params.as_mut() {
                     panel.name_draft = Some((name.clone(), text.clone()));
@@ -207,10 +262,20 @@ impl Signex {
                     .port_net_params
                     .as_mut()
                     .and_then(|panel| panel.name_draft.take())
-                    .filter(|(stored, _)| stored == name)
+                    .filter(|(stored, text)| stored == name && text != name)
                     .map(|(_, text)| text);
                 if let Some(text) = typed {
                     self.update_net_parameter(name, Some(text), None);
+                }
+            }
+            PortNetParamsMsg::ParameterNameCancelled { name } => {
+                if let Some(panel) = self.document_view.panel_ctx.port_net_params.as_mut()
+                    && panel
+                        .name_draft
+                        .as_ref()
+                        .is_some_and(|(stored, _)| stored == name)
+                {
+                    panel.name_draft = None;
                 }
             }
             PortNetParamsMsg::ParameterRemoveClicked { net, name } => {
@@ -243,18 +308,33 @@ impl Signex {
         }
     }
 
-    /// Add a parameter with a free name and no value to the selected net.
+    /// Close the typing run of the sheet a parameter edit acts on.
+    fn end_net_parameter_typing_run(&mut self) {
+        self.document_state.end_edit_typing_run();
+    }
+
+    /// Add a parameter to the selected net, named apart from every listed
+    /// row, this sheet's or another's, and with no value. A net nothing names
+    /// is refused, with the reason in Messages.
     fn add_net_parameter(&mut self) {
         let Some(panel) = self.document_view.panel_ctx.port_net_params.as_ref() else {
             return;
         };
         let net = panel.net.clone();
-        let taken: Vec<String> = panel
-            .parameters
-            .iter()
-            .filter(|p| p.here)
-            .map(|p| p.name.clone())
-            .collect();
+        let taken: Vec<String> = panel.parameters.iter().map(|p| p.name.clone()).collect();
+        let unnamed = self
+            .document_state
+            .edit_engine()
+            .is_some_and(|engine| !signex_net::is_user_named_net(engine.document(), &net));
+        if unnamed {
+            let line = signex_i18n::t!(
+                self.ui_state.i18n,
+                signex_i18n::ids::PROPERTIES_NET_PARAMS_UNNAMED,
+                "net" => net.as_str()
+            );
+            crate::diagnostics::log_info(line.into_string());
+            return;
+        }
         // The gateway logs a refusal itself.
         self.apply_engine_command_reporting(
             signex_engine::Command::AddNetParameter {
@@ -317,3 +397,7 @@ impl Signex {
         self.net_parameters_click(at);
     }
 }
+
+#[cfg(test)]
+#[path = "port_net_params_tests.rs"]
+mod tests;

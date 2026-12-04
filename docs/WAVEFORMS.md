@@ -40,10 +40,38 @@ Drawn now:
 
 - Rich text in lane names, data labels, `head`/`foot` text and edge labels
   (see below).
+- `over` / `under` on a lane: bars on its high and low rail, one character
+  per cycle; `1`..`8` start a bar in `Theme::bar_colours` (any other
+  character but `.` and `0` in the first), `.` continues it, `0` ends it. An
+  `over` bar ends in a serif. Bars follow the lane's period and phase,
+  `hscale` and `hbounds`, like its bricks.
+- The root `gaps` string: one word per cycle, drawn half a cycle in across
+  every lane: `0` (backdrop only), `1` or `|`, `2`, `3` (lines), `[` `]`
+  (square brackets), `(` `)` `)(` `((` `))` (round brackets) on a backdrop
+  of `surface` at 80 %, and `s` (the break mark on every lane whose wave
+  reaches that cycle). `.` draws nothing; another word is left out with an
+  `UnknownGapMark` warning.
+- Piece-wise analog lanes: `wave: ["pw", {d: …}]`, SVG path data (a string,
+  or an array of commands and numbers) with x in cycles of the lane and y in
+  lane heights up from the low rail. The path follows the lane's period and
+  phase, `hscale`, `vscale` and `hbounds`. The diagram widens to the path's
+  right-most point, and grows down to its lowest and up to its highest point
+  (at most 1000 units each way; growth up moves everything, lane bands
+  included, down). `d` that is not path data is an `InvalidPath` error: it
+  must start with `M`/`m`, use only path commands, give each command whole
+  steps of numbers (none after `Z`), arc flags 0 or 1, and numbers within
+  ±1 000 000. SVG's packed forms read as in SVG (`l.5.5` is two numbers,
+  arc flags may be written together, `a1 1 0 011 1`). A mirrored arc's
+  rotation and sweep are flipped; a rotated arc under unequal x and y scales
+  keeps its rotation, as upstream. Another wave array is left out with a
+  warning.
+- Bars, gap marks and piece-wise paths are clipped to the wave area (from
+  the waves' left edge to the last cycle shown, `RenderOptions::id_prefix`
+  + `-waves` names the clip): nothing of theirs draws over the lane names
+  or left of an `hbounds` start, and one lying wholly outside is left out.
 
 Read but not drawn yet (a warning says so): rich text in tick labels (drawn
-as its plain text), `over`/`under`, `gaps`, piece-wise waves. `assign`
-diagrams are an `UnsupportedDiagram` error.
+as its plain text). `assign` diagrams are an `UnsupportedDiagram` error.
 
 ## Rich text
 
@@ -163,7 +191,12 @@ errors at the offending value (the edge string, the `period` number).
 Caps (each over-run is `TooLarge`, never a silent cut): 1 MiB of source,
 nesting 64, 1024 lanes, 1024 groups, 16 384 half-cycle bricks per lane,
 262 144 in the diagram, 4096 edges. A `|` break mark counts as a brick
-against both brick caps. Ranges: `hscale` 1..100 (rounded),
+against both brick caps. 4096 characters in one `over` or `under` string
+and 65 536 bars in the diagram (each character but `.` and `0` starts one);
+16 384 marks from the root `gaps` string (an `s` counts once per lane it
+marks), with the first 16 distinct unknown words warned about one by one
+and the rest in one `MoreUnknownGapMarks` warning; 4096 commands and numbers in one piece-wise path and 65 536 in all
+of them. Ranges: `hscale` 1..100 (rounded),
 `vscale` 0.25..4, `period` above 0 up to 64, `phase` within ±4096,
 `arcFontSize` 4..72.
 
@@ -171,9 +204,11 @@ against both brick caps. Ranges: `hscale` 1..100 (rounded),
 
 `Theme` carries every colour (foreground, surface, hatch, grid, muted, accent,
 node label and its box, highlight, info / success / warning / error,
-threshold high and low, the eight data fills, the clock arrows) and the font.
-`background: None` leaves the diagram transparent; `surface` is still used
-where a mark must hide what is under it (the `|` break).
+threshold high and low, the eight data fills, the clock arrows, the register
+fills, the eight `over`/`under` bar colours) and the font. `background:
+None` leaves the diagram transparent; `surface` is still used where a mark
+must hide what is under it (the `|` break, and the backdrop of `gaps` marks
+at 80 %).
 
 The SVG uses inline presentation attributes only: no CSS, no
 `foreignObject`. Brick shapes sit once in `<defs>` and are placed with

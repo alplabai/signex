@@ -13,6 +13,13 @@ impl Signex {
         self.open_overlays(None).escape_message()
     }
 
+    /// The keys of the kit modal Esc would close in the main window, or
+    /// `None` when the frontmost overlay is not a kit modal. Enter reads
+    /// them, so Enter and Esc answer the same card.
+    pub(crate) fn kit_modal_in_front(&self) -> Option<crate::kit::modal::ModalKeys<Message>> {
+        self.open_overlays(None).kit_modal_in_front().cloned()
+    }
+
     /// The ladder for an Esc typed in an undocked tab window. A document
     /// pane's ⋯ menu paints only in main, so it is not that window's to
     /// close (#3251).
