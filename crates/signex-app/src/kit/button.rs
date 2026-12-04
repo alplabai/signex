@@ -327,28 +327,13 @@ pub fn small_face<'a, M: Clone + 'a>(
 
 /// The face of a list row that is a button: the `selected` fill when
 /// `selected`, the `hover` token under the pointer, else bare; ink in the
-/// text token; the small corner.
+/// text token; the small corner. It is the table's
+/// [`super::table::RowFace::MenuItem`] face.
 pub fn list_row(
     tokens: &ThemeTokens,
     selected: bool,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
-    let on = signex_widgets::theme_ext::selected(tokens);
-    let (hover, ink) = (ti(tokens.hover), ti(tokens.text));
-    move |_: &Theme, status: button::Status| {
-        let hovered = matches!(status, button::Status::Hovered);
-        button::Style {
-            background: if selected {
-                fill(on)
-            } else if hovered {
-                fill(hover)
-            } else {
-                None
-            },
-            text_color: ink,
-            border: rounded(Radii::GRAPHITE.small),
-            ..button::Style::default()
-        }
-    }
+    super::table::face_style(tokens, super::table::RowFace::MenuItem, selected)
 }
 
 #[cfg(test)]
