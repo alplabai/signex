@@ -139,11 +139,22 @@ out of the census:
   (ADR-0006) passes: a module moved into a new adapter crate leaves its
   source crate in place. Only a crate new in the change may join the list;
   its arrival is printed as a notice for review.
-- Accepted limits, left to review: a crate deleted in one change and
-  re-added as an adapter in a later one passes the later change (the first
-  is a visible removal of behaviour and its IO, which review catches); and a
-  stub left in the old crate that calls the adapter names it, so it must be
-  a configurator listed in `adapter-users.txt`, where review sees it.
+  A crate is its manifest: a base crate counts as gone when its
+  `crates/<d>/Cargo.toml` is gone, so a README or `.gitkeep` left in the old
+  folder does not keep it. With a new adapter declared, the base crates
+  whose IO totals all fall to 0 are printed as a notice.
+- Accepted limits, left to review:
+  - A crate deleted in one change and re-added as an adapter in a later one
+    passes the later change; the first is a visible removal of behaviour and
+    its IO, which review catches.
+  - A stub left in the old crate that calls the adapter names it, so it must
+    be a configurator listed in `adapter-users.txt`, where review sees it.
+  - An empty stub crate left in place (a `Cargo.toml` and an empty `lib.rs`
+    that calls nothing) lets a whole crate move into a new adapter. What
+    remains to see it: the new-adapter notice, the totals-to-0 notice, the
+    stale baseline totals, and CODEOWNERS on `dylint.toml`.
+- An honest deletion or rename of a crate in the same change that declares
+  a new adapter fails by design: split it into two changes.
 
 No adapter crate exists yet. What keeps adapter
 IO from being called around a port are the adapter checks instead (ADR-0006,

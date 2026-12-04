@@ -1054,11 +1054,27 @@ $report" | sort -u)"
       [[ -n "$d" && -d "$base_tree/crates/$d" ]] && same_crate+="    crates/$d (the base has this folder as an undeclared crate)"$'\n'
     done <<<"$added_adapters"
     if [[ -n "$added_adapters" ]]; then
-      for d in "$base_tree"/crates/*/; do
-        d="${d%/}"; d="${d##*/}"
+      # A crate is its manifest: a folder left with only a README or a
+      # .gitkeep is a crate gone.
+      restore_nullglob="$(shopt -p nullglob || true)"
+      shopt -s nullglob
+      for m in "$base_tree"/crates/*/Cargo.toml; do
+        d="${m%/Cargo.toml}"; d="${d##*/}"
         grep -qxF -- "$d" <<<"$base_adapters" && continue
-        [[ -d "crates/$d" ]] || same_crate+="    crates/$d (an undeclared crate of the base, gone while an adapter is declared)"$'\n'
+        [[ -f "crates/$d/Cargo.toml" ]] || same_crate+="    crates/$d (an undeclared crate of the base, gone while an adapter is declared)"$'\n'
       done
+      eval "$restore_nullglob"
+      # A crate left in place as a stub can still hand its IO to the new
+      # adapter: name the base crates whose totals all fell to 0.
+      emptied="$(awk 'FNR == 1 { part++ }
+        part == 1 { if (NF == 3) base[$1] += $3; next }
+        NF == 3 { now[$1] += $3 }
+        END { for (c in base) if (base[c] > 0 && !(c in now)) print "    " c " (" base[c] " in the base, 0 now)" }' \
+        <(printf '\n%s\n' "$base_totals") <(printf '%s\n' "$found") | sort)"
+      if [[ -n "$emptied" ]]; then
+        echo "IO census: notice — this change declares a new adapter, and these crates' IO totals fell to 0; check the IO moved behind a port, not into the adapter with its crate (ADR-0006):"
+        printf '%s\n' "$emptied"
+      fi
     fi
     newly_declared="$(printf '%s\n%s\n' "$newly_declared" "$same_crate" | grep -v '^$' || true)"
     if [[ -n "$newly_declared" ]]; then

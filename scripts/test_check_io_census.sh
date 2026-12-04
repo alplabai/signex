@@ -703,6 +703,24 @@ own_roles "$t" '"signex_io_tool"'
 git -C "$t" add -A
 expect padded_whole_crate_rename_fails 1 "$t" --no-growth HEAD
 said padded_whole_crate_rename_fails 'crates/tool (an undeclared crate of the base, gone while an adapter is declared)'
+said padded_whole_crate_rename_fails 'tool (2 in the base, 0 now)'
+# A file left in the old folder does not keep the crate: a crate is its
+# manifest.
+t="$(tree whole_crate_rename_with_leftover_file_fails)"
+put "$t" crates/tool/src/lib.rs 'pub fn read() { std::fs::read("a"); }'
+put "$t" crates/tool/Cargo.toml '[package]
+name = "tool"'
+own_roles "$t" ''
+printf '%s\n' 'tool file 1' > "$t/scripts/io-census-baseline.txt"
+commit_base "$t"
+git -C "$t" mv crates/tool crates/signex-io-tool
+put "$t" crates/signex-io-tool/Cargo.toml '[package]
+name = "signex-io-tool"'
+put "$t" crates/tool/README.md 'moved'
+own_roles "$t" '"signex_io_tool"'
+git -C "$t" add -A
+expect whole_crate_rename_with_leftover_file_fails 1 "$t" --no-growth HEAD
+said whole_crate_rename_with_leftover_file_fails 'crates/tool (an undeclared crate of the base, gone while an adapter is declared)'
 # An honest migration (ADR-0006): one module moved into a new adapter crate,
 # the source crate stays.
 t="$(tree honest_module_moved_into_new_adapter_passes)"
