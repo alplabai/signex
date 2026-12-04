@@ -2,7 +2,7 @@
 //! Top-Middle-Bottom and Full Stack modes: header, rows and data cells.
 
 use iced::widget::{Widget, container, pick_list};
-use iced::{Color, Length, Theme};
+use iced::{Color, Length};
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::{raw, text, text_input};
 
@@ -12,7 +12,14 @@ use super::form::{
     PadEditTarget, PadFormValues, pad_shape_msg, pad_size_x_msg, pad_size_y_msg,
     pad_thermal_relief_msg,
 };
+use crate::kit::{inset, surface};
 use crate::styles::{Spacing, TypeScale};
+
+/// Alpha of the white veil under a table's head row.
+const HEADER_WASH_ALPHA: f32 = 0.03;
+
+/// Alpha of the white veil in a read-only cell.
+const CELL_WASH_ALPHA: f32 = 0.02;
 
 /// Default type / spacing scales; equal to the old literals at the default size.
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -74,18 +81,7 @@ pub(super) fn pad_table_header<'a>(
     container(row)
         .padding([SP.s, SP.m])
         .width(Length::Fill)
-        .style(move |_: &Theme| iced::widget::container::Style {
-            background: Some(iced::Background::Color(iced::Color::from_rgba(
-                1.0, 1.0, 1.0, 0.03,
-            ))),
-            border: iced::Border {
-                width: 0.0,
-                radius: 0.0.into(),
-                color: border_c,
-                ..iced::Border::default()
-            },
-            ..iced::widget::container::Style::default()
-        })
+        .style(surface::white_wash(HEADER_WASH_ALPHA, border_c, 0.0, 0.0))
         .boxed()
 }
 
@@ -108,7 +104,7 @@ pub(super) fn pad_table_row<'a>(
         row = row.push(container(cell).width(Length::FillPortion(portion)).boxed());
     }
     container(row)
-        .padding([3.0, SP.m])
+        .padding(inset::pad_row())
         .width(Length::Fill)
         .boxed()
 }
@@ -140,7 +136,7 @@ where
     pick_list(Some(selected), options, |t: &T| t.to_string())
         .graphite()
         .on_select(on_change)
-        .padding([SP.xs, 6.0])
+        .padding(inset::value_tip())
         .width(Length::Fill)
         .boxed()
 }
@@ -154,10 +150,10 @@ pub(super) fn pad_table_check_cell<'a>(
         signex_widgets::checkbox(on)
             .on_toggle(on_toggle)
             .size(TS.label)
-            .spacing(0)
+            .spacing(iced::Pixels::ZERO)
             .style(crate::panels::form_look::checkbox_style),
     )
-    .padding([SP.xs, 0.0])
+    .padding(inset::vertical(SP.xs))
     .boxed()
 }
 
@@ -172,18 +168,7 @@ pub(super) fn pad_table_disabled_cell<'a>(
 ) -> iced::Element<'a, PanelMsg> {
     container(cell_text(value, muted, 1))
         .padding([SP.xs, SP.xs])
-        .style(move |_: &Theme| iced::widget::container::Style {
-            background: Some(iced::Background::Color(iced::Color::from_rgba(
-                1.0, 1.0, 1.0, 0.02,
-            ))),
-            border: iced::Border {
-                width: 1.0,
-                radius: 2.0.into(),
-                color: border_c,
-                ..iced::Border::default()
-            },
-            ..iced::widget::container::Style::default()
-        })
+        .style(surface::white_wash(CELL_WASH_ALPHA, border_c, 1.0, 2.0))
         .width(Length::Fill)
         .boxed()
 }

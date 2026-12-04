@@ -3,14 +3,14 @@
 //! pills, banners, full-width segments, checkbox grids and key-value rows.
 
 use iced::widget::{Column, Row, Space, container, row};
-use iced::{Background, Border, Color, Element, Font, Length, Padding, Theme, Widget as _};
+use iced::{Color, Element, Font, Length, Padding, Widget as _};
 use signex_i18n::{I18n, Localized};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{Label, SegmentedStyle, button, checkbox, raw, segmented, text};
 
 use crate::panels::{CollapsedSections, PanelMsg, form_look};
 use crate::styles::tokens::resolve;
-use crate::styles::{PillTone, Radii, Spacing, TypeScale, pill_colors, ti};
+use crate::styles::{PillTone, Spacing, TypeScale, pill_colors, ti};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -41,7 +41,7 @@ pub(in crate::panels::footprint_editor_properties) fn object_header<'a>(
     status: Option<Label<'a>>,
     tokens: &ThemeTokens,
 ) -> Element<'a, PanelMsg> {
-    let mut lines = Column::new().spacing(0).push(
+    let mut lines = Column::new().push(
         text(title)
             .size(TS.label)
             .font(ui_font(iced::font::Weight::Semibold))
@@ -126,7 +126,7 @@ pub(in crate::panels::footprint_editor_properties) fn section_toggle<'a>(
         .padding([SP.s, SP.xs])
         .width(Length::Fill)
         .on_press(PanelMsg::ToggleSection(key.to_string()))
-        .style(|_: &Theme, _| button::Style::default());
+        .style(crate::kit::button::bare);
     let mut line = Row::new()
         .push(toggle.boxed())
         .align_y(iced::Alignment::Center)
@@ -190,7 +190,7 @@ pub(in crate::panels::footprint_editor_properties) fn pill<'a>(
 ) -> Element<'a, PanelMsg> {
     let (_, ink) = pill_colors(tokens, tone);
     container(text(label).size(TS.caption).color(ink))
-        .padding([0.0, SP.s])
+        .padding(crate::kit::inset::horizontal(SP.s))
         .style(crate::styles::pill(tokens, tone))
         .boxed()
 }
@@ -211,14 +211,7 @@ pub(in crate::panels::footprint_editor_properties) fn banner<'a>(
         )
         .padding([SP.s, SP.l])
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                radius: Radii::GRAPHITE.button.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        }),
+        .style(crate::kit::surface::soft(fill)),
     )
     .padding([SP.s, SP.m])
     .width(Length::Fill)
@@ -272,7 +265,7 @@ pub(in crate::panels::footprint_editor_properties) fn check_cell<'a>(
         checkbox(is_on)
             .on_toggle(move |_| toggle.clone())
             .size(TS.body)
-            .spacing(0)
+            .spacing(iced::Pixels::ZERO)
             .style(form_look::checkbox_style),
         text(label)
             .size(TS.body)
@@ -282,10 +275,10 @@ pub(in crate::panels::footprint_editor_properties) fn check_cell<'a>(
     .spacing(SP.s)
     .align_y(iced::Alignment::Center);
     button(content)
-        .padding([SP.xs, 0.0])
+        .padding(crate::kit::inset::vertical(SP.xs))
         .width(Length::Fill)
         .on_press(msg)
-        .style(|_: &Theme, _| button::Style::default())
+        .style(crate::kit::button::bare)
         .boxed()
 }
 
@@ -293,7 +286,7 @@ pub(in crate::panels::footprint_editor_properties) fn check_cell<'a>(
 pub(in crate::panels::footprint_editor_properties) fn check_grid<'a>(
     cells: Vec<Element<'a, PanelMsg>>,
 ) -> Element<'a, PanelMsg> {
-    let mut grid = Column::new().spacing(0).width(Length::Fill);
+    let mut grid = Column::new().width(Length::Fill);
     let mut cells = cells.into_iter();
     while let Some(first) = cells.next() {
         let second = cells
@@ -374,10 +367,7 @@ pub(in crate::panels::footprint_editor_properties) fn rule<'a>(
 ) -> Element<'a, PanelMsg> {
     let line: Color = resolve(tokens).line_soft;
     container(Space::new().width(Length::Fill).height(Length::Fixed(1.0)))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(line)),
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::fill(Some(line)))
         .width(Length::Fill)
         .boxed()
 }
@@ -389,18 +379,9 @@ pub(in crate::panels::footprint_editor_properties) fn link<'a>(
     msg: PanelMsg,
     tokens: &ThemeTokens,
 ) -> Element<'a, PanelMsg> {
-    let r = resolve(tokens);
-    // A text action's hover keeps the copper wash (#3245 ruling 4).
-    // ast-grep-ignore: no-copper-wash
-    let (ink, hover) = (r.accent_text, r.accent_soft);
     button(text(label).size(TS.caption))
-        .padding([0.0, SP.xs])
+        .padding(crate::kit::inset::horizontal(SP.xs))
         .on_press(msg)
-        .style(move |_: &Theme, status: button::Status| button::Style {
-            background: matches!(status, button::Status::Hovered | button::Status::Pressed)
-                .then_some(Background::Color(hover)),
-            text_color: ink,
-            ..button::Style::default()
-        })
+        .style(crate::kit::button::wash_link(tokens))
         .boxed()
 }

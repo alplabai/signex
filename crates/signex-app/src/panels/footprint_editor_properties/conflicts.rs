@@ -7,7 +7,7 @@
 //! On a footprint sketch each row has a Suppressed check box (#2687).
 
 use iced::widget::{container, mouse_area};
-use iced::{Background, Element, Length, Theme, Widget};
+use iced::{Element, Length, Theme, Widget};
 use signex_i18n::{Arg, I18n, ids, t};
 use signex_widgets::{CheckboxLabel as _, button, checkbox, raw, text};
 
@@ -20,6 +20,9 @@ use signex_sketch::id::{ConstraintId, SketchEntityId};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
+
+/// Alpha of a clickable conflict row's danger wash.
+const DANGER_ROW_ALPHA: f32 = 0.06;
 
 /// Alpha of a greyed glyph button.
 const GREYED_ALPHA: f32 = 0.4;
@@ -98,14 +101,12 @@ fn danger_text(label: String) -> iced::widget::Text<'static, Theme> {
 pub(super) fn row_text(label: String, danger: bool) -> iced::widget::Text<'static, Theme> {
     text(raw(label))
         .size(TS.caption)
-        .style(move |theme: &Theme| iced::widget::text::Style {
-            color: Some(if danger {
-                theme.palette().danger.base.color
-            } else {
-                theme.palette().background.base.text
-            }),
-            selection: None,
-        })
+        .style(crate::kit::form::palette_text(danger))
+}
+
+/// The theme's danger colour.
+fn danger_ink(theme: &Theme) -> iced::Color {
+    theme.palette().danger.base.color
 }
 
 /// One clickable (when it has a focus entity) conflict row. `suppressed`:
@@ -121,12 +122,7 @@ pub(super) fn conflict_row<'a>(
             .padding([SP.xs, SP.m])
             .width(Length::Fill)
             .on_press(PanelMsg::FpEditorSelectSketchEntity { id })
-            .style(|theme: &Theme, _| iced::widget::button::Style {
-                background: Some(Background::Color(
-                    theme.palette().danger.base.color.scale_alpha(0.06),
-                )),
-                ..iced::widget::button::Style::default()
-            })
+            .style(crate::kit::button::tint_by(danger_ink, DANGER_ROW_ALPHA))
             .boxed(),
         None => container(danger_text(row.label.clone()))
             .padding([SP.xs, SP.m])
@@ -239,19 +235,12 @@ fn glyph_button<'a>(
     msg: Option<PanelMsg>,
     (i18n, tip): (&signex_i18n::I18n, signex_i18n::MessageId),
 ) -> Element<'a, PanelMsg> {
-    use iced::widget::svg;
     let alpha = if msg.is_some() { 1.0 } else { GREYED_ALPHA };
-    let glyph = svg(icon)
-        .width(Length::Fixed(TS.body))
-        .height(Length::Fixed(TS.body))
-        .style(move |theme: &Theme, _| svg::Style {
-            color: Some(tint(theme).scale_alpha(alpha)),
-            ..Default::default()
-        });
+    let glyph = crate::kit::svg_glyph::svg_glyph_by(icon, TS.body, tint, alpha);
     let pressable = button(glyph)
         .padding([SP.xs, SP.s])
         .on_press_maybe(msg)
-        .style(|_: &Theme, _| iced::widget::button::Style::default());
+        .style(crate::kit::button::bare);
     let tip = container(text(t!(i18n, tip)).size(TS.caption))
         .padding([SP.xs, SP.s])
         .style(crate::panels::form_look::value_tip);

@@ -245,3 +245,9 @@ pub const FILTER_GRID_PAD_LEFT: f32 = 12.0;
 pub const TABLE_FRAME_MARGIN_TOP: f32 = 2.0;
 pub const TABLE_FRAME_MARGIN_BOTTOM: f32 = 8.0;
 pub const TABLE_FRAME_MARGIN_LEFT: f32 = 12.0;
+
+/// Above and below a pad table's data row.
+pub const PAD_ROW_PAD_Y: f32 = 3.0;
+/// Half the `--sp-xs` step: the gap of a tight list and the padding of its
+/// lines.
+pub const HALF_STEP: f32 = crate::styles::Spacing::DEFAULT.xs / 2.0;

@@ -336,6 +336,61 @@ pub fn list_row(
     super::table::face_style(tokens, super::table::RowFace::MenuItem, selected)
 }
 
+/// An accent text link ("Edit in Sketch"): accent text on no fill, the soft
+/// accent behind it while hovered or pressed, no edge.
+pub fn wash_link(
+    tokens: &ThemeTokens,
+) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    let r = resolve(tokens);
+    // A text action's hover keeps the copper wash (#3245 ruling 4).
+    // ast-grep-ignore: no-copper-wash
+    let (ink, hover) = (r.accent_text, r.accent_soft);
+    move |_: &Theme, status: button::Status| button::Style {
+        background: matches!(status, button::Status::Hovered | button::Status::Pressed)
+            .then_some(Background::Color(hover)),
+        text_color: ink,
+        ..button::Style::default()
+    }
+}
+
+/// A bare button that takes `fill` only while hovered (a section head).
+pub fn hover_fill(fill: Color) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    move |_: &Theme, status: button::Status| button::Style {
+        background: matches!(status, button::Status::Hovered).then_some(Background::Color(fill)),
+        ..button::Style::default()
+    }
+}
+
+/// A bare button on `pick(theme)` at `alpha` (a row that is itself a
+/// warning).
+pub fn tint_by(
+    pick: fn(&Theme) -> Color,
+    alpha: f32,
+) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    move |theme: &Theme, _: button::Status| button::Style {
+        background: Some(Background::Color(pick(theme).scale_alpha(alpha))),
+        ..button::Style::default()
+    }
+}
+
+#[cfg(test)]
+mod footprint_properties_tests {
+    use super::*;
+
+    /// A hover-only fill is bare at rest; a tint is bare but for its fill.
+    #[test]
+    fn the_hover_fill_shows_only_under_the_pointer() {
+        let f = hover_fill(Color::WHITE);
+        assert!(f(&Theme::Dark, button::Status::Active).background.is_none());
+        assert!(f(&Theme::Dark, button::Status::Hovered).background.is_some());
+        let t = tint_by(|_| Color::WHITE, 0.5)(&Theme::Dark, button::Status::Active);
+        assert_eq!(
+            t.background,
+            Some(Background::Color(Color::WHITE.scale_alpha(0.5)))
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

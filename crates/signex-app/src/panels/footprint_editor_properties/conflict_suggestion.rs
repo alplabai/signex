@@ -4,7 +4,7 @@
 //! actions are the conflict rows' own (Caner 2026-11-20).
 
 use iced::widget::{Row, column, container};
-use iced::{Background, Border, Element, Length, Widget as _};
+use iced::{Element, Length, Widget as _};
 use signex_i18n::{I18n, MessageId, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text};
@@ -58,16 +58,11 @@ pub(super) fn view<'a>(
     let card = container(column![line, buttons].spacing(SP.s))
         .padding([SP.s, SP.m])
         .width(Length::Fill)
-        .style(move |_: &iced::Theme| iced::widget::container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                radius: Radii::GRAPHITE.card.into(),
-                width: 1.0,
-                color: ink,
-                ..Border::default()
-            },
-            ..Default::default()
-        });
+        .style(crate::kit::surface::framed(
+            Some(fill),
+            ink,
+            Radii::GRAPHITE.card,
+        ));
     container(card)
         .padding([SP.xs, SP.m])
         .width(Length::Fill)

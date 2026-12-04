@@ -116,6 +116,18 @@ pub fn tag() -> Padding {
     }
 }
 
+/// A pad table's data row: `PAD_ROW_PAD_Y` above and below, the panel step
+/// at the sides.
+pub fn pad_row() -> Padding {
+    xy(SP.m, super::metrics::PAD_ROW_PAD_Y)
+}
+
+/// A line of a tight list: [`super::metrics::HALF_STEP`] above and below,
+/// `x` at the sides.
+pub fn tight_line(x: f32) -> Padding {
+    xy(x, super::metrics::HALF_STEP)
+}
+
 /// Padding of `x` at the left and right and `y` above and below: a cell or
 /// a pill that keeps its own inset.
 pub fn xy(x: f32, y: f32) -> Padding {
@@ -161,6 +173,12 @@ mod tests {
     }
 
     /// `xy` pads x at the sides and y above and below, like `[y, x]`.
+    #[test]
+    fn the_pad_table_insets_keep_their_values() {
+        assert_eq!(pad_row(), Padding::from([3.0, SP.m]));
+        assert_eq!(tight_line(SP.s), Padding::from([SP.xs / 2.0, SP.s]));
+    }
+
     #[test]
     fn xy_pads_both_axes() {
         assert_eq!(xy(3.0, 5.0), Padding::from([5.0, 3.0]));

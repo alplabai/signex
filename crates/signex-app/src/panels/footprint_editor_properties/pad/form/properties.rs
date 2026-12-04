@@ -4,7 +4,7 @@
 //! the layer's colour dot.
 
 use iced::widget::{Column, Space, container, pick_list, row};
-use iced::{Background, Border, Color, Element, Length, Theme, Widget as _};
+use iced::{Color, Element, Length, Widget as _};
 use signex_i18n::{UserText, ids, t};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
@@ -137,14 +137,7 @@ fn layer_dot<'a>(colour: Color) -> Element<'a, PanelMsg> {
     container(Space::new())
         .width(Length::Fixed(side))
         .height(Length::Fixed(side))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(colour)),
-            border: Border {
-                radius: (side / 2.0).into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::rounded_fill(Some(colour), side / 2.0))
         .boxed()
 }
 
