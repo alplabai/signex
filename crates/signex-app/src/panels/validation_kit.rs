@@ -339,7 +339,9 @@ pub(super) struct FindingRow<'a> {
 #[cfg(test)]
 pub(super) fn finding_row<'a>(item: FindingRow<'a>, tokens: &ThemeTokens) -> Element<'a, PanelMsg> {
     group_table(
-        vec![GroupPart::Finding(Box::new(finding_table_row(item, tokens)))],
+        vec![GroupPart::Finding(Box::new(finding_table_row(
+            item, tokens,
+        )))],
         tokens,
     )
 }
