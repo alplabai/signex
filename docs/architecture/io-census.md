@@ -268,7 +268,22 @@ holds.
   totals equal would pass as a move (control `same_text_swap_into_io_fails`),
   and without the base's helper count the cap could not hold slack
   (`resolution_change_into_slack_with_base_facts_fails`). CI produces the
-  base's facts cheaply (see "CI").
+  base's facts cheaply (see "CI"). A local `--no-growth` run needs them too,
+  collected on the base's tree with this change's lint and rules:
+
+  ```
+  bash scripts/io-census/collect_facts.sh -o head.jsonl
+  git worktree add /tmp/census-base <base>
+  IO_CENSUS_ROOT=/tmp/census-base bash scripts/io-census/collect_facts.sh -o base.jsonl --reuse head.jsonl
+  git worktree remove /tmp/census-base
+  IO_CENSUS_FACTS=head.jsonl IO_CENSUS_BASE_FACTS=base.jsonl \
+    IO_CENSUS_REQUIRED_RUNS="<this OS>/workspace" bash scripts/check_io_census.sh --no-growth <base>
+  ```
+
+  (`--reuse` of the head's facts relints only the crates that differ; the
+  worktree gets its own build directory, so the first base run there is
+  cold. `<this OS>` is `macos`, `linux` or `windows`; the cell worker joins
+  with `--cell-worker` on Linux.)
   The base's hits come from running the census on the base tree, so one removed
   line excuses one added copy, and a removed test-code line excuses nothing.
   Renaming the fn that holds an IO call, or moving the call to another fn,
@@ -327,21 +342,38 @@ changed" exception.
 **One-time reset for #3484** (*proposed, needs the maintainer's sign-off and
 a `docs/DECISIONS.md` row*). Counting calls by type moves totals both ways
 (method calls on any receiver now count, same-name non-IO calls no longer
-do), so the baseline is regenerated once, from scratch, under these
-conditions:
+do), so the baseline is regenerated once, from scratch. The baseline keeps
+one total per crate and kind over all runs merged: a site every OS compiles
+counts once (the census counts a call once per site and callee, whichever
+runs saw it), and a site only macOS or only Windows compiles counts too, so
+the reset needs every run's facts, not the Linux ones a PR collects. A
+manual run of the CI workflow (`workflow_dispatch`) collects them on every
+OS, as the nightly does. The steps, on the PR's branch:
 
-1. The PR touches no `crates/**`, so the head tree and the base tree hold
-   the same code.
-2. The facts of every run are merged: Linux (with the cell worker), macOS
-   and Windows, each collected on the PR's head with `collect_facts.sh`.
-3. `rm scripts/io-census-baseline.txt`, then
-   `IO_CENSUS_FACTS=<merged head facts> bash scripts/check_io_census.sh --generate`.
-4. The base tree's own count under the new rules equals it: `--base-run`
-   (with `IO_CENSUS_ROOT` on the unpacked base and its merged facts) prints
-   `T <crate> <kind> <count>` lines that match the new baseline line for
-   line, so the reset changes how IO is counted, not how much there is.
-5. The reset is recorded as a `docs/DECISIONS.md` row (date, maintainer,
-   #3484, the before and after totals) and lands as its own commit.
+1. The PR touches no `crates/**`: `git diff --quiet origin/trunk... -- crates`
+   holds, so the base and the head hold the same code, and the reset changes
+   how IO is counted, not how much there is. (The base's facts cannot be
+   reused for it: the tree key also covers the lint and its config, which
+   the base does not have yet.)
+2. Push the branch, then `gh workflow run ci.yml --ref <branch>`. In that
+   run every `check · <os>` job collects and uploads
+   `io-census-facts-<os>` (the Linux one with the cell worker) before its
+   census step; the Linux census step and `io census · every OS` fail on
+   the old baseline, which is expected here.
+3. `gh run download <run id> -p 'io-census-facts-*'`, then
+   `cat io-census-facts-*/facts.jsonl > all.jsonl`, and check it:
+   `bash scripts/io-census/verify_facts.sh all.jsonl HEAD` (every run is the
+   head commit's tree) and four runs present (`linux/workspace`,
+   `linux/cell-worker`, `macos/workspace`, `windows/workspace`; `--generate`
+   refuses fewer).
+4. `rm scripts/io-census-baseline.txt`, then
+   `IO_CENSUS_FACTS=all.jsonl bash scripts/check_io_census.sh --generate`,
+   and commit the baseline on its own (the baseline is outside the tree key,
+   so the facts stay valid).
+5. Add the `docs/DECISIONS.md` row (date, maintainer, #3484, the before and
+   after totals per crate). The PR's own `--no-growth` then fails on the
+   grown lines against trunk's baseline, as it must (there is no "rules
+   changed" exception); it merges on the maintainer's signed-off decision.
 
 **A tightened check against an offending base.** The `--no-growth` base run
 uses this change's script, so it runs this change's shell-own and
@@ -380,9 +412,12 @@ with `IO_CENSUS_REQUIRED_RUNS="linux/workspace linux/cell-worker"`. It is
 part of `check`, so `ci · required` stands for it.
 
 - **The base's facts, cheaply.** Trunk's latest Linux facts when they are
-  the base's tree (no lint run at all; the common case for a PR). Otherwise
-  (a merge-queue entry after the first, a base whose trunk run is not done
-  or not green) the base is checked out in place and linted with `--reuse`
+  the base's tree and trunk's commit has the head's census rules, lint and
+  `dylint.toml` (`verify_facts.sh --same-rules-as`; no lint run at all, the
+  common case for a PR). Otherwise (a change to the rules, the lint or its
+  config; a merge-queue entry after the first; a base whose trunk run is not
+  done or not green) the base is checked out in place and linted with
+  the head's tools and `--reuse`
   of trunk's facts, so only the crates that differ between trunk's facts
   and the base are linted. Without usable trunk facts that is a full run.
   The census never runs without them (exit 2).
@@ -504,10 +539,13 @@ stays absolute and is no catalogue callee.
 
 **Fresh facts only.** `collect_facts.sh` writes a `meta` line per run (OS,
 `workspace` / `cell-worker`, and `check_io_census.sh --tree-key`: one hash
-of the path and content of every `crates/*/src/**/*.rs`, every
-`crates/*/Cargo.toml` and `Cargo.lock`, the root `Cargo.toml`, `Cargo.lock`
-and `dylint.toml`, and `tools/dylint` without its build output, with the
-checkout's line endings normalised by git) and a `name` line per catalogue
+of the path and content of every file under `crates/` (the tracked ones in
+a checkout, build output left out: a build script, an asset its generated
+`cfg` reads), every file outside `crates/` a `crates/*/build.rs` names in a
+literal `rerun-if-changed=` line, the root `Cargo.toml`, `Cargo.lock` and
+`dylint.toml`, and `tools/dylint` without its build output, with the
+checkout's line endings normalised by git; a crate's key in `crate-key`
+covers the same for that crate) and a `name` line per catalogue
 name. The census stops when there is no meta line, when a meta line's key is
 not this tree's, or when one of this tree's IO function names is not among
 the names. A missing run stops `--generate`, `--no-growth` and the base run,
