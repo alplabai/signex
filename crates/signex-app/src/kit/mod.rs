@@ -38,6 +38,7 @@ pub mod form;
 pub mod form_face;
 pub mod frame;
 pub mod glyph_button;
+pub mod held_faces;
 pub mod icon_button;
 pub mod inset;
 pub mod key_cap;

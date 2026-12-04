@@ -5,7 +5,7 @@
 //! legend with the edit hint, and the layer pairs.
 
 use iced::widget::{Row, Space, column, container, row};
-use iced::{Alignment, Background, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{MessageId, UserText, ids, t};
 use signex_widgets::doc_tab_shell::{DocTabShell, DocTabShellStyle, Footer, SubTab, SubTabs};
 use signex_widgets::text;
@@ -83,7 +83,7 @@ fn stack_page<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Element<
     let left = crate::panels::panel_scrollable(
         column![table::view(ctx, facts), notes(ctx, facts)]
             .spacing(SP.s)
-            .padding([SP.s, 0.0])
+            .padding(crate::kit::inset::vertical(SP.s))
             .width(Length::Fill)
             .boxed(),
     )
@@ -166,10 +166,7 @@ fn legend<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Element<'a, 
         let key = container(Space::new())
             .width(Length::Fixed(TS.body * KEY_EMS))
             .height(Length::Fixed(2.0 * HAIRLINE))
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(colour)),
-                ..container::Style::default()
-            });
+            .style(crate::kit::surface::fill(Some(colour)));
         let name = text(UserText::new(pair.name.clone()))
             .size(TS.dense)
             .color(ti(ctx.tokens.text));
