@@ -229,6 +229,23 @@ impl DrcRules {
         )
     }
 
+    /// The board-edge clearance copper of `net` on `layers` keeps, in nm, as
+    /// the edge check measures it (#3498, gloss while routing): 0 where no
+    /// written rule sets one.
+    pub fn edge_clearance(&self, net: u32, layers: u32) -> i64 {
+        if !self.sets(LimitKind::MinEdgeClearance) {
+            return 0;
+        }
+        self.object_limit(LimitKind::MinEdgeClearance, net, layers)
+            .map_or(0, |(nm, _)| nm)
+    }
+
+    /// The widest board-edge clearance any written rule sets, in nm: the
+    /// safe side when an item's own cannot be read.
+    pub fn widest_edge_clearance(&self) -> i64 {
+        self.widest_limit(LimitKind::MinEdgeClearance)
+    }
+
     /// The written rule that sets `kind` for one object of `net` on
     /// `layers`: its value in nm and its name, as the Rules tab lists it;
     /// `None` where no written rule does (#3497, the routing page's rules).

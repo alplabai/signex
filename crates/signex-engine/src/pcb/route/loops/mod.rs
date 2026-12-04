@@ -71,7 +71,9 @@ pub fn loop_removal_counted(
     if nets.contains(&0) || drafted != nets {
         return (Vec::new(), work);
     }
-    let after = board_after(board, draft);
+    // The one board-as-it-will-be builder (#3498): a glossed draft's merged
+    // tracks are gone from it, its kept tracks at their new place.
+    let after = draft.applied_to(board);
     let items: BTreeSet<ItemRef> = route_items(draft).collect();
     // Two pad or via ends per net, or nothing to do: read before the graph.
     let two_ends = |net: &u32| end_contacts(&after, *net, &items).len() == 2;
@@ -109,20 +111,6 @@ pub fn loop_removal_counted(
         return (Vec::new(), work);
     }
     (ids.into_iter().collect(), work)
-}
-
-/// `board` with the draft's vias and tracks added and the tracks it pushed
-/// at their new place.
-fn board_after(board: &PcbBoard, draft: &RouteDraft) -> PcbBoard {
-    let mut after = board.clone();
-    for moved in &draft.shoved {
-        if let Some(held) = after.segments.iter_mut().find(|s| s.uuid == moved.uuid) {
-            *held = moved.clone();
-        }
-    }
-    after.vias.extend(draft.vias.iter().cloned());
-    after.segments.extend(draft.tracks.iter().cloned());
-    after
 }
 
 /// The route's own copper: its tracks and vias, and the board tracks it

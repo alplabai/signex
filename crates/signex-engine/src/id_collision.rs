@@ -206,7 +206,7 @@ fn id_index(sheet: &SchematicSheet) -> IdIndex {
 }
 
 /// Whether any object of `sheet` carries `id`.
-fn holds_id(sheet: &SchematicSheet, id: Uuid) -> bool {
+pub(crate) fn holds_id(sheet: &SchematicSheet, id: Uuid) -> bool {
     sheet.symbols.iter().any(|o| o.uuid == id)
         || sheet.wires.iter().any(|o| o.uuid == id)
         || sheet.buses.iter().any(|o| o.uuid == id)

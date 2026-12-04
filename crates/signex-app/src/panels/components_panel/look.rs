@@ -258,8 +258,8 @@ fn handle_glyph(handle: iced::widget::svg::Handle, ink: iced::Color) -> iced::wi
 /// Height of a Previews row: thumbnail, name and one line of description.
 pub(super) const PREVIEW_ROW_HEIGHT: f32 = TS.body * 10.0 / 3.0;
 
-/// The small "Place" button of a hovered row or a recent part.
-pub(super) fn place_button<'a>(
+/// The small "Place" button of a hovered row, a recent part or a favorite.
+pub(crate) fn place_button<'a>(
     on_press: LibraryMessage,
     tokens: &ThemeTokens,
     i18n: &I18n,

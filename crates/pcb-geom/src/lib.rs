@@ -85,7 +85,7 @@ pub use free::{
     ARC_CHORD_ERROR_MM, arc_is_copper, arc_shapes, dimension_shapes, free_copper_on,
     free_pad_shape, text_shape,
 };
-pub use gloss::{Glossed, gloss};
+pub use gloss::{GlossDirections, GlossRules, Glossed, StrictGloss, gloss, gloss_with};
 pub use graphic::{
     GraphicShape, PlacedGraphic, board_graphic_placement, board_text_placement, circle_radius,
     footprint_graphic_placement, is_polygon_token,
@@ -99,7 +99,7 @@ pub use item_box::item_box;
 pub use measure::{Span, edge_gap, shape_gap};
 pub use mst::{Edge, euclidean_mst, spanning_forest};
 pub use net_graph::{
-    IslandCheck, NetGraph, NetNode, NodeKind, end_contacts, net_graph, nodes_touch,
+    IslandCheck, NetGraph, NetNode, NodeKind, end_contacts, islands_match, net_graph, nodes_touch,
 };
 pub use net_length::{
     item_net, net_copper, net_items, net_members, net_routed_length_mm, nets_of, track_length_mm,

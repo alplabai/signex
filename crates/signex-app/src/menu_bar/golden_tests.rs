@@ -551,6 +551,8 @@ const COMMAND_ROW_NAMES: &[(&str, &str)] = &[
     ("open_diff_pair_classes", "OpenDiffPairClasses"),
     // #1116: Graphic... goes live, fixture name only.
     ("place_graphic", "PlaceGraphic"),
+    // #3512: Reuse Block... goes live, fixture name only.
+    ("place_reuse_block", "PlaceReuseBlock"),
 ];
 
 fn action_name(action: &MenuMessage) -> String {

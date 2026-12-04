@@ -1,12 +1,11 @@
 //! The part a board-only footprint is added to the schematic as (#2691): a
 //! box with one pin per pad number, half down the left side and the rest
 //! down the right, on the 2.54 mm grid. The person swaps it for a library
-//! part later (Change Component) and assigns its footprint (#2653); this
-//! carries the designator, value and pads over, and names the library entry
-//! after the board's footprint.
+//! part later (Change Component); this carries the designator, value and
+//! pads over, and names the library entry after the board's footprint.
 
 use signex_types::schematic::{
-    FillType, Graphic, LibGraphic, LibPin, LibSymbol, Pin, PinDirection, PinShapeStyle, Point,
+    Aabb, FillType, Graphic, LibGraphic, LibPin, LibSymbol, Pin, PinDirection, PinShapeStyle, Point,
 };
 
 const GRID: f64 = 2.54;
@@ -18,10 +17,17 @@ fn rows(pads: usize) -> usize {
     pads.div_ceil(2).max(1)
 }
 
-/// Height of the body, mm: one grid step above the first pin row and below
-/// the last.
-pub(super) fn body_height(pads: usize) -> f64 {
-    (rows(pads) as f64 + 1.0) * GRID
+/// The box the part covers with its origin at `at`, in sheet space (Y
+/// down): across its pin tips, from one grid step above the first pin row
+/// to one below the last, where the body ends.
+pub(super) fn part_bounds(at: Point, pads: usize) -> Aabb {
+    let reach = HALF_WIDTH + GRID;
+    Aabb::new(
+        at.x - reach,
+        at.y - GRID,
+        at.x + reach,
+        at.y + rows(pads) as f64 * GRID,
+    )
 }
 
 /// The letters a designator starts with (`R` of `R12`), for the library

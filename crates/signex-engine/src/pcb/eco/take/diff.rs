@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 
 use signex_net::pin_detach;
 use signex_types::designator::compare_references;
+use signex_types::part::FootprintSourceRef;
 use signex_types::pcb::{Footprint, Pad};
 use signex_types::schematic::{
     InstancePath, LabelType, LibPin, PIN_LENGTH_MM, Point, SchematicSheet, Symbol, SymbolTransform,
@@ -13,7 +14,8 @@ use signex_types::schematic::{
 };
 use uuid::Uuid;
 
-use super::{PinMove, TakeBlock, TakeChange, TakeKey, TakeList, TakeRow};
+use super::{PinMove, TakeBlock, TakeChange, TakeKey, TakeList, TakeRow, free_board_part_unit};
+use crate::id_collision::holds_id;
 use crate::pcb::eco::BackPart;
 
 /// One placed sheet, as the takes read it.
@@ -132,15 +134,21 @@ fn add_part_row(input: &TakeInput, fp: &Footprint, designators: &HashSet<&str>) 
     } else {
         None
     };
-    let (sheet, unit) = add_part_place(input, fp);
+    let (sheet, unit, relink) = add_part_place(input, fp);
     TakeRow {
         key: TakeKey::AddPart(fp.uuid),
         change: TakeChange::AddPart {
             footprint: fp.uuid,
             sheet,
             unit,
+            relink,
             reference: reference.to_string(),
             value: fp.value.clone(),
+            binding: fp
+                .library_ref
+                .as_ref()
+                .map_or_else(|| fp.footprint_id.clone(), FootprintSourceRef::binding_key),
+            footprint_id: fp.footprint_id.clone(),
             footprint_name: fp
                 .library_ref
                 .as_ref()
@@ -151,27 +159,32 @@ fn add_part_row(input: &TakeInput, fp: &Footprint, designators: &HashSet<&str>) 
     }
 }
 
-/// Where a board-only part goes: on the placement its footprint's link
-/// names, with the link's first unit uuid, when that placement is read, is
-/// placed once and no longer holds the unit (the link then holds again);
-/// else on the root sheet with a new uuid.
-fn add_part_place(input: &TakeInput, fp: &Footprint) -> (InstancePath, Option<Uuid>) {
+/// Where a board-only part goes (Caner, 2026-12-03, #3509): always the
+/// project's root sheet. It takes the link's first unit uuid when the link
+/// names the root sheet, which is placed once and holds that id on none of
+/// its pages, so the link holds again; else [`free_board_part_unit`], and
+/// the footprint is linked to it on Apply (`relink`). Free means no object
+/// of a root page carries the id, the engine's own id check.
+fn add_part_place(input: &TakeInput, fp: &Footprint) -> (InstancePath, Uuid, bool) {
+    let root = input
+        .sheets
+        .first()
+        .map_or_else(InstancePath::root, |s| s.placement.clone());
+    let pages: Vec<&TakeSheet> = input
+        .sheets
+        .iter()
+        .filter(|s| s.placement == root)
+        .collect();
+    let held = |unit: Uuid| pages.iter().any(|s| holds_id(s.sheet, unit));
     let linked = fp.schematic_link.as_ref().and_then(|link| {
         let unit = *link.units.first()?;
-        let sheet = input
-            .sheets
-            .iter()
-            .find(|s| s.placement == link.sheet && !s.shared)?;
-        let free = !sheet.sheet.symbols.iter().any(|s| s.uuid == unit);
-        free.then(|| (link.sheet.clone(), Some(unit)))
+        let free = link.sheet == root && pages.iter().all(|s| !s.shared) && !held(unit);
+        free.then_some(unit)
     });
-    linked.unwrap_or_else(|| {
-        let root = input
-            .sheets
-            .first()
-            .map_or_else(InstancePath::root, |s| s.placement.clone());
-        (root, None)
-    })
+    match linked {
+        Some(unit) => (root, unit, false),
+        None => (root, free_board_part_unit(fp.uuid, held), true),
+    }
 }
 
 /// One pin of a part that lands on a pad.

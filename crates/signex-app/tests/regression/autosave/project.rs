@@ -224,7 +224,7 @@ fn a_newer_minor_project_gets_no_sidecar_and_autosave_stays_quiet() {
     write_project(&file, &project()).unwrap();
     let mut body: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
-    body["format"] = serde_json::json!("snxprj/1.7");
+    body["format"] = serde_json::json!("snxprj/1.8");
     let before = serde_json::to_vec_pretty(&body).unwrap();
     std::fs::write(&file, &before).unwrap();
     let recovery = tmp.path().join("recovery");

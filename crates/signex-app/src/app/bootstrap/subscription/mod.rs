@@ -46,6 +46,8 @@ struct OpenOverlays {
     variant_part_edit_open: bool,
     /// The Font list's Add installed font... picker (#3401 Q13).
     installed_font_picker_open: bool,
+    /// The Active Bar's Reuse Block picker (#3512).
+    reuse_block_picker_open: bool,
     /// The rich note editor, painted in the `TextEdit` slot (#3248).
     rich_note_editor_open: bool,
     kbd_shortcuts_open: bool,

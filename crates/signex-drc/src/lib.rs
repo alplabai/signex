@@ -198,6 +198,8 @@ mod class_pair_tests;
 #[cfg(test)]
 mod drawn_copper_tests;
 #[cfg(test)]
+mod edge_clearance_tests;
+#[cfg(test)]
 mod explain_tests;
 #[cfg(test)]
 mod findings_tests;
