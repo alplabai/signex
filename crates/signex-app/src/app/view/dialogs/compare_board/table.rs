@@ -154,7 +154,7 @@ fn line_box<'a>(
 /// One cell `width` wide, padded like mockup row 162's `td`.
 fn cell<'a>(content: Element<'a, Message>, width: Length) -> Element<'a, Message> {
     container(content)
-        .padding([0.0, CELL_PAD])
+        .padding(crate::kit::inset::horizontal(CELL_PAD))
         .width(width)
         .clip(true)
         .boxed()
@@ -440,12 +440,12 @@ fn jump_links<'a>(row: &CompareRow, i18n: &I18n, tokens: &ThemeTokens) -> Elemen
             .spacing(SP.xs)
             .align_y(Alignment::Center),
         )
-        .padding(0)
+        .padding(iced::Padding::ZERO)
         .on_press(cb(CompareBoardMsg::JumpRequested {
             side,
             target: row.jump.clone(),
         }))
-        .style(|_: &Theme, _| signex_widgets::button::Style::default())
+        .style(super::super::graphite_annotate::bare_button_style)
         .boxed()
     };
     let mut links = Row::new().spacing(SP.m).align_y(Alignment::Center);
@@ -552,7 +552,7 @@ fn direction_control<'a>(
         let face = segment_face(direction, is_on, ink, i18n);
         let (fill, shadow) = (r.raised, r.shadow);
         let segment = button(face)
-            .padding([0.0, m.segment_pad_h])
+            .padding(crate::kit::inset::horizontal(m.segment_pad_h))
             .height(Length::Fixed(m.segment_height))
             .on_press_maybe(can_press.then(|| {
                 if opens_assign {
@@ -613,7 +613,7 @@ fn direction_control<'a>(
         .filter(|d| !row.offers(*d))
         .fold(line, |line, missing| {
             let measure = container(segment_face(missing, false, Color::TRANSPARENT, i18n))
-                .padding([0.0, m.segment_pad_h])
+                .padding(crate::kit::inset::horizontal(m.segment_pad_h))
                 .height(Length::Fixed(m.segment_height))
                 .boxed();
             let room: Element<'a, Message> =

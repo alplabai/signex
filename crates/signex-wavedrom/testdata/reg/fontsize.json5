@@ -1,0 +1,6 @@
+// `fontsize` (rounded) sets text size, lane height and margins; a bold
+// weight is kept.
+{reg: [
+  {name: 'status', bits: 8, attr: ['R', 'W']},
+  {name: 'code', bits: 8, type: 7},
+], config: {fontsize: 10.4, fontweight: 'bold'}}

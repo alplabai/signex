@@ -5,6 +5,7 @@
 
 mod config;
 mod edge;
+pub(crate) mod reg;
 mod signal;
 pub(crate) mod text;
 
@@ -23,7 +24,7 @@ pub(crate) struct Spanned<T> {
 }
 
 /// A timing diagram as written.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct SignalSource {
     pub lanes: Vec<Lane>,
     pub groups: Vec<Group>,
@@ -71,17 +72,15 @@ pub(crate) fn read(root: &Node, warnings: &mut Vec<Warning>) -> Result<SignalSou
     Ok(source)
 }
 
-/// No `signal`: name the kind written instead, if any.
+/// No `signal` (nor `reg`, read before this): name `assign` if written.
 fn missing_diagram(root: &Node) -> Error {
-    for kind in ["reg", "assign"] {
-        if let Some(node) = root.get(kind) {
-            return Error::new(
-                ErrorKind::UnsupportedDiagram {
-                    kind: kind.to_string(),
-                },
-                node.span,
-            );
-        }
+    if let Some(node) = root.get("assign") {
+        return Error::new(
+            ErrorKind::UnsupportedDiagram {
+                kind: "assign".to_string(),
+            },
+            node.span,
+        );
     }
     Error::new(ErrorKind::NoDiagram, Span::at(root.span.start))
 }

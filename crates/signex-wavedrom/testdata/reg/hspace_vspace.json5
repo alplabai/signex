@@ -1,0 +1,5 @@
+// `hspace` sets the width, `vspace` each lane's height.
+{reg: [
+  {name: 'a', bits: 4},
+  {name: 'b', bits: 4, type: 2},
+], config: {hspace: 320, vspace: 90, lanes: 2}}

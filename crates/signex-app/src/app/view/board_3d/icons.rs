@@ -3,8 +3,8 @@
 
 use std::sync::OnceLock;
 
-use iced::widget::{Svg, svg};
-use iced::{Color, Theme};
+use iced::widget::svg;
+use iced::{Color, Element};
 
 /// One of the toolbar's icons.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,12 +72,6 @@ impl Icon {
 }
 
 /// `icon` at `size` px, tinted `ink`.
-pub(super) fn icon(icon: Icon, size: f32, ink: Color) -> Svg<'static> {
-    svg(icon.handle())
-        .width(size)
-        .height(size)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        })
+pub(super) fn icon<'a, Msg: 'a>(icon: Icon, size: f32, ink: Color) -> Element<'a, Msg> {
+    crate::styles::tinted_glyph(icon.handle(), size, ink)
 }

@@ -5,7 +5,7 @@
 //! borderless, so the OS title that also counts them shows only in the
 //! taskbar.
 
-use iced::widget::{container, row, space};
+use iced::widget::{container, row};
 use iced::{Alignment, Background, Border, Element, Length, Widget as _};
 use signex_i18n::{I18n, ids, t};
 use signex_widgets::{button, text};
@@ -85,20 +85,9 @@ pub(super) fn unsaved_pill(
     let (fill, ink) = styles::pill_colors(tokens, PillTone::Neutral);
     let accent = ti(tokens.accent);
     let line = ti(tokens.border);
-    let dot =
-        container(space::horizontal())
-            .width(DOT)
-            .height(DOT)
-            .style(move |_: &iced::Theme| container::Style {
-                background: Some(Background::Color(accent)),
-                border: Border {
-                    radius: (DOT / 2.0).into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            });
+    let dot = crate::kit::dot(tokens, Some(accent), DOT);
     let content = row![
-        dot.boxed(),
+        dot,
         text(pill_label(i18n, count))
             .size(TS.caption)
             .color(ink)
@@ -112,7 +101,7 @@ pub(super) fn unsaved_pill(
             .height(Length::Fill)
             .align_y(iced::alignment::Vertical::Center),
     )
-    .padding([0.0, PILL_PAD_X])
+    .padding(crate::kit::inset::horizontal(PILL_PAD_X))
     .width(width)
     .height(PILL_H)
     .on_press(Message::Menu(MenuMessage::SaveAll))

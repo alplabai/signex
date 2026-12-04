@@ -168,6 +168,9 @@ pub const MODAL_WIDTH_MEDIUM: f32 = 520.0;
 pub const MODAL_WIDTH_LARGE: f32 = 900.0;
 /// Edge of the title bar's close button (`.ib`).
 pub const MODAL_CLOSE_SIZE: f32 = 24.0;
+/// Gap a hard-sized modal keeps from the window edge, so a high OS or
+/// interface scale never clips its footer (#1227).
+pub const MODAL_WINDOW_MARGIN: f32 = 24.0;
 
 /// `--row`: height of a list or table row.
 pub const LIST_ROW_HEIGHT: f32 = 24.0;

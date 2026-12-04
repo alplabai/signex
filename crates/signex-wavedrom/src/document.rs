@@ -4,6 +4,7 @@
 use crate::error::{Error, Span, Warning};
 use crate::json5;
 use crate::resolve::{self, Resolved};
+use crate::source::reg::RegSource;
 use crate::source::{self, SignalSource};
 use crate::wave::{self, LaneBricks};
 
@@ -13,6 +14,8 @@ use crate::wave::{self, LaneBricks};
 pub enum DiagramKind {
     /// Signals: `{signal: [...]}`.
     Signal,
+    /// A bit-field register: `{reg: [...]}`.
+    Reg,
 }
 
 /// A lane's name and where it is written.
@@ -35,11 +38,17 @@ pub struct Document {
     pub(crate) resolved: Resolved,
     pub(crate) lanes: Vec<LaneBricks>,
     pub(crate) warnings: Vec<Warning>,
+    /// A register diagram; the signal parts above are then empty.
+    pub(crate) reg: Option<RegSource>,
 }
 
 impl Document {
     pub fn kind(&self) -> DiagramKind {
-        DiagramKind::Signal
+        if self.reg.is_some() {
+            DiagramKind::Reg
+        } else {
+            DiagramKind::Signal
+        }
     }
 
     pub fn lane_names(&self) -> Vec<LaneName> {
@@ -49,7 +58,10 @@ impl Document {
             .enumerate()
             .map(|(index, lane)| LaneName {
                 index,
-                name: lane.name.clone().unwrap_or_default(),
+                name: lane
+                    .name
+                    .as_ref()
+                    .map_or_else(String::new, |name| name.plain().to_string()),
                 group_path: lane.group_path.clone(),
                 span: lane.span,
             })
@@ -67,6 +79,15 @@ impl Document {
 pub fn parse(text: &str) -> Result<Document, Error> {
     let mut warnings = Vec::new();
     let root = json5::parse(text, &mut warnings)?;
+    if let Some(reg) = source::reg::read(&root, &mut warnings)? {
+        return Ok(Document {
+            source: SignalSource::default(),
+            resolved: Resolved::default(),
+            lanes: Vec::new(),
+            warnings,
+            reg: Some(reg),
+        });
+    }
     let source = source::read(&root, &mut warnings)?;
     let resolved = resolve::resolve(&source, &mut warnings)?;
     let lanes = wave::lanes(&source.lanes, &source.config, &mut warnings)?;
@@ -75,5 +96,6 @@ pub fn parse(text: &str) -> Result<Document, Error> {
         resolved,
         lanes,
         warnings,
+        reg: None,
     })
 }

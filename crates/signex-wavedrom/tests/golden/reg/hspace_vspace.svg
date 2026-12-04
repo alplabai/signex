@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" viewBox="0 0 320 180" overflow="hidden">
+<g transform="translate(0.5,0.5)" text-anchor="middle" font-size="14.667" font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-weight="normal" fill="#000000">
+<g transform="translate(4,112)">
+<g stroke="#000000" stroke-width="1" stroke-linecap="round">
+<line x1="0" y1="0" x2="311" y2="0"/>
+<line x1="0" y1="0" x2="0" y2="64"/>
+<line x1="0" y1="64" x2="311" y2="64"/>
+<line x1="311" y1="0" x2="311" y2="64"/>
+<line x1="233" y1="0" x2="233" y2="8"/>
+<line x1="233" y1="64" x2="233" y2="56"/>
+<line x1="156" y1="0" x2="156" y2="8"/>
+<line x1="156" y1="64" x2="156" y2="56"/>
+<line x1="78" y1="0" x2="78" y2="8"/>
+<line x1="78" y1="64" x2="78" y2="56"/>
+</g>
+<g>
+<g/>
+<g transform="translate(39,-11)">
+<g transform="translate(233,0)">
+<text y="6">0</text>
+</g>
+<g transform="translate(0,0)">
+<text y="6">3</text>
+</g>
+</g>
+<g transform="translate(39,32)">
+<g transform="translate(117,0)">
+<text y="6">a</text>
+</g>
+</g>
+<g transform="translate(39,72)"/>
+</g>
+</g>
+<g transform="translate(4,22)">
+<g stroke="#000000" stroke-width="1" stroke-linecap="round">
+<line x1="0" y1="0" x2="311" y2="0"/>
+<line x1="0" y1="0" x2="0" y2="64"/>
+<line x1="0" y1="64" x2="311" y2="64"/>
+<line x1="311" y1="0" x2="311" y2="64"/>
+<line x1="233" y1="0" x2="233" y2="8"/>
+<line x1="233" y1="64" x2="233" y2="56"/>
+<line x1="156" y1="0" x2="156" y2="8"/>
+<line x1="156" y1="64" x2="156" y2="56"/>
+<line x1="78" y1="0" x2="78" y2="8"/>
+<line x1="78" y1="64" x2="78" y2="56"/>
+</g>
+<g>
+<g>
+<rect x="0" width="311" height="64" stroke="none" fill="#ff0000" fill-opacity="0.102"/>
+</g>
+<g transform="translate(39,-11)">
+<g transform="translate(233,0)">
+<text y="6">4</text>
+</g>
+<g transform="translate(0,0)">
+<text y="6">7</text>
+</g>
+</g>
+<g transform="translate(39,32)">
+<g transform="translate(117,0)">
+<text y="6">b</text>
+</g>
+</g>
+<g transform="translate(39,72)"/>
+</g>
+</g>
+</g>
+</svg>

@@ -41,7 +41,7 @@ pub(super) fn section<'a>(
             RuleChange::Unchanged => (ids::UPDATE_PCB_RULE_UNCHANGED, r.sunken),
         };
         let pill = container(text(t!(i18n, tag)).size(TS.caption).color(ink))
-            .padding([0.0, SP.s])
+            .padding(crate::kit::inset::horizontal(SP.s))
             .style(move |_: &iced::Theme| container::Style {
                 background: Some(iced::Background::Color(tint)),
                 border: iced::Border {

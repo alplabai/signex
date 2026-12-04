@@ -1,0 +1,7 @@
+// A number name is drawn in binary, one digit per bit, bit 0 rightmost.
+{reg: [
+  {name: 0x37, bits: 7},
+  {name: 'rd', bits: 5},
+  {name: 3, bits: 3, type: 2},
+  {name: -1, bits: 4},
+]}

@@ -2,8 +2,8 @@
 //! and lock toggles, the field box, the order-preview cell and the sheets
 //! table.
 
-use iced::widget::{Column, Row, Space, canvas, container};
-use iced::{Background, Border, Color, Element, Length, Theme, Widget as _};
+use iced::widget::{Column, Row, canvas, container};
+use iced::{Color, Element, Length, Padding, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, raw, text};
@@ -11,7 +11,8 @@ use signex_widgets::{button, raw, text};
 use crate::app::handlers::erc::{PlacementLabel, SheetTickRow, TickState, tick_state};
 use crate::app::state::AnnotateOrder;
 use crate::app::{AnnotateMsg, Message};
-use crate::styles::{PillTone, Radii, Spacing, TypeScale, tokens};
+use crate::kit::{self, check_pip, check_pip::PipMark};
+use crate::styles::{PillTone, Spacing, TypeScale, tokens};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -26,42 +27,14 @@ pub(super) fn checkbox_pip<'a, M: 'a>(theme_tokens: &ThemeTokens, on: bool) -> E
 }
 
 /// A checkbox pip in one of three states: ticked, unticked, or a dash for
-/// a header over a mix.
+/// a header over a mix (the kit's `check_pip`).
 pub(super) fn tick_pip<'a, M: 'a>(theme_tokens: &ThemeTokens, state: TickState) -> Element<'a, M> {
-    let r = tokens::resolve(theme_tokens);
-    let accent = tokens::accent_fill(theme_tokens);
-    let side = TS.body + 2.0;
     let mark = match state {
-        TickState::All => "\u{2713}",
-        TickState::Some => "\u{2013}",
-        TickState::None => " ",
+        TickState::All => PipMark::On,
+        TickState::Some => PipMark::Mixed,
+        TickState::None => PipMark::Off,
     };
-    let (fill, edge) = if state == TickState::None {
-        (r.field, r.line_strong)
-    } else {
-        (accent, accent)
-    };
-    container(
-        // raw: a tick glyph (or a blank), not language.
-        text(raw(mark))
-            .size(TS.caption)
-            .color(tokens::on_accent(theme_tokens)),
-    )
-    .width(Length::Fixed(side))
-    .height(Length::Fixed(side))
-    .align_x(iced::alignment::Horizontal::Center)
-    .align_y(iced::alignment::Vertical::Center)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            width: 1.0,
-            color: edge,
-            radius: 4.0.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
-    .boxed()
+    check_pip::check_pip(theme_tokens, mark)
 }
 
 /// Greyed checkbox pip for an option that cannot be changed yet: sunken
@@ -70,60 +43,17 @@ pub(super) fn disabled_checkbox_pip<'a, M: 'a>(
     theme_tokens: &ThemeTokens,
     on: bool,
 ) -> Element<'a, M> {
-    let r = tokens::resolve(theme_tokens);
-    let side = TS.body + 2.0;
-    let mark = if on { "\u{2713}" } else { " " };
-    let (fill, edge) = (r.sunken, r.line_soft);
-    // raw: a tick glyph (or a blank), not language.
-    container(text(raw(mark)).size(TS.caption).color(r.ink4))
-        .width(Length::Fixed(side))
-        .height(Length::Fixed(side))
-        .align_x(iced::alignment::Horizontal::Center)
-        .align_y(iced::alignment::Vertical::Center)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                width: 1.0,
-                color: edge,
-                radius: 4.0.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
-        .boxed()
+    check_pip::disabled_pip(theme_tokens, on)
 }
 
 /// Option-card style (order choice, direction, numbering): selected takes
 /// the `selected` fill, its ink and a neutral `ink4` hairline (mockup
-/// `.opt.on`); unselected is a field box.
+/// `.opt.on`); unselected is a field box (the kit's `button::option`).
 pub(super) fn toggle_style(
     theme_tokens: &ThemeTokens,
     selected: bool,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
-    let r = tokens::resolve(theme_tokens);
-    let ink = crate::styles::ti(theme_tokens.text);
-    let hover = tokens::hover_overlay(theme_tokens);
-    move |_: &Theme, status: button::Status| {
-        let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
-        let (fill, edge, fg) = if selected {
-            (r.selected, r.ink4, r.selected_ink)
-        } else if hovered {
-            (hover, r.line_strong, ink)
-        } else {
-            (r.field, r.line_soft, ink)
-        };
-        button::Style {
-            background: Some(Background::Color(fill)),
-            text_color: fg,
-            border: Border {
-                width: 1.0,
-                color: edge,
-                radius: Radii::GRAPHITE.button.into(),
-                ..Border::default()
-            },
-            ..button::Style::default()
-        }
-    }
+    crate::kit::button::option(theme_tokens, selected)
 }
 
 /// Field box around a read-only value or a list: field fill, hairline.
@@ -134,9 +64,7 @@ pub(super) fn field_box(
 }
 
 /// Bare button style: no fill, no border. The lock checkbox draws itself.
-pub(super) fn bare_button_style(_: &Theme, _: button::Status) -> button::Style {
-    button::Style::default()
-}
+pub(super) use crate::kit::button::bare as bare_button_style;
 
 /// Order diagram size, px: the mock's 76 x 52 card.
 const DIAGRAM_W: f32 = 76.0;
@@ -348,7 +276,7 @@ fn start_cell<'a>(
 /// A tick button over `pip`: sends `message` when the table is editable.
 fn tick_button<'a>(pip: Element<'a, Message>, message: Option<Message>) -> Element<'a, Message> {
     button(pip)
-        .padding(0.0)
+        .padding(Padding::ZERO)
         .style(bare_button_style)
         .on_press_maybe(message)
         .boxed()
@@ -403,22 +331,15 @@ fn sheet_name_cell<'a>(
         cell = cell.push(text(label).size(TS.body).color(faint).font(mono()).boxed());
     }
     if sheet.is_current {
-        let (fill, pill_ink) = crate::styles::pill_colors(theme_tokens, PillTone::Neutral);
+        let (_, pill_ink) = crate::styles::pill_colors(theme_tokens, PillTone::Neutral);
         cell = cell.push(
             container(
                 text(t!(i18n, ids::DIALOG_ANNOTATE_SHEET_CURRENT))
                     .size(TS.caption)
                     .color(pill_ink),
             )
-            .padding([0.0, SP.s])
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(fill)),
-                border: Border {
-                    radius: Radii::GRAPHITE.pill.into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            })
+            .padding(kit::inset::horizontal(SP.s))
+            .style(crate::styles::pill(theme_tokens, PillTone::Neutral))
             .boxed(),
         );
     }
@@ -471,27 +392,15 @@ pub(super) fn sheet_table<'a>(
                 .boxed(),
         },
     );
-    let sunken = r.sunken;
     let mut body: Column<Element<'a, Message>> = Column::new().width(Length::Fill);
     body = body.push(
         container(head)
             .padding([SP.s, SP.m])
             .width(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(sunken)),
-                ..container::Style::default()
-            })
+            .style(kit::surface::sunken(theme_tokens))
             .boxed(),
     );
-    let rule_color = r.line_soft;
-    let rule = move || -> Element<'a, Message> {
-        container(Space::new().width(Length::Fill).height(Length::Fixed(1.0)))
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(rule_color)),
-                ..container::Style::default()
-            })
-            .boxed()
-    };
+    let rule = || -> Element<'a, Message> { kit::divider::horizontal(theme_tokens) };
     if rows.is_empty() {
         body = body.push(rule());
         body = body.push(
@@ -500,7 +409,6 @@ pub(super) fn sheet_table<'a>(
                 .boxed(),
         );
     }
-    let current_fill = r.selected;
     for sheet in rows {
         let toggle =
             editable.then(|| Message::Annotate(AnnotateMsg::SheetTickToggled(sheet.path.clone())));
@@ -509,18 +417,14 @@ pub(super) fn sheet_table<'a>(
             sheet_name_cell(theme_tokens, i18n, sheet),
             start_cell(theme_tokens, i18n, sheet, &column, editable),
         );
-        let fill = sheet.is_current.then_some(current_fill);
         body = body.push(rule());
         body = body.push(
             container(line)
-                .padding([0.0, SP.m])
+                .padding(kit::inset::horizontal(SP.m))
                 .width(Length::Fill)
                 .height(Length::Fixed(TS.body + 2.0 * SP.m + SP.s))
                 .align_y(iced::alignment::Vertical::Center)
-                .style(move |_: &Theme| container::Style {
-                    background: fill.map(Background::Color),
-                    ..container::Style::default()
-                })
+                .style(kit::surface::selected(theme_tokens, sheet.is_current))
                 .boxed(),
         );
     }

@@ -168,15 +168,7 @@ fn glyph(kind: WindowButton, theme_id: ThemeId) -> svg::Handle {
 }
 
 fn icon(kind: WindowButton, pal: Palette, size: f32) -> Element<'static, Message> {
-    let text = pal.text;
-    svg(glyph(kind, pal.theme_id))
-        .width(size)
-        .height(size)
-        .style(move |_: &iced::Theme, _| svg::Style {
-            color: Some(text),
-            ..Default::default()
-        })
-        .boxed()
+    crate::styles::tinted_glyph(glyph(kind, pal.theme_id), size, pal.text)
 }
 
 fn centered(content: Element<'static, Message>) -> Element<'static, Message> {
@@ -204,7 +196,7 @@ fn windows_button(kind: WindowButton, pal: Palette) -> Element<'static, Message>
     button(centered(icon(kind, pal, WINDOWS_ICON)))
         .width(windows_width(pal.graphite))
         .height(MENU_BAR_HEIGHT)
-        .padding(0)
+        .padding(iced::Padding::ZERO)
         .on_press(press_message(kind))
         .style(move |_: &iced::Theme, status| {
             let hot = is_hot(status);
@@ -226,7 +218,7 @@ fn linux_button(kind: WindowButton, pal: Palette) -> Element<'static, Message> {
     button(centered(icon(kind, pal, LINUX_ICON)))
         .width(LINUX_BTN)
         .height(LINUX_BTN)
-        .padding(0)
+        .padding(iced::Padding::ZERO)
         .on_press(press_message(kind))
         .style(move |_: &iced::Theme, status| button::Style {
             background: Some(Background::Color(if is_hot(status) {
@@ -254,7 +246,7 @@ fn mac_drawn_button(kind: WindowButton) -> Element<'static, Message> {
     button(Space::new())
         .width(MAC_DOT)
         .height(MAC_DOT)
-        .padding(0)
+        .padding(iced::Padding::ZERO)
         .on_press(press_message(kind))
         .style(move |_: &iced::Theme, status| {
             let shade = if is_hot(status) { 0.85 } else { 1.0 };

@@ -1,0 +1,18 @@
+{
+  "signal": [
+    {"name": "clk", "wave": "p......."},
+    ["Host",
+      {"name": "cmd", "wave": "x3.x4.x.", "data": ["RD", "WR"]},
+      {"name": "addr", "wave": "x5.x5.x.", "data": ["0x10", "0x14"]}
+    ],
+    {},
+    ["Device",
+      {"name": "rdata", "wave": "x..6x...", "data": ["data"]},
+      ["status",
+        {"name": "busy", "wave": "0.10.10."},
+        {"name": "err", "wave": "0......."}
+      ]
+    ]
+  ],
+  "head": {"text": "Lanes in named, nested groups"}
+}

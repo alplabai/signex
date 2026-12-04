@@ -1,0 +1,5 @@
+// Edge labels take string markup; the label box fits the plain text.
+{signal: [
+  {name: "clk", wave: "p.....", node: ".a.b.."},
+  {name: "d", wave: "x.=.x.", node: "..c.d."},
+], edge: ["a~>c t<sub>su</sub>", "b-|>d t<sub>h</sub>", "c<->d <b>valid</b>"]}

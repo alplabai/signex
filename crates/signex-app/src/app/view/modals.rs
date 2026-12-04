@@ -212,7 +212,7 @@ fn offset_field<'a>(
     let unit_suffix = container(text(suffix).size(TS.caption).color(ink3))
         .width(iced::Length::Fill)
         .height(iced::Length::Fill)
-        .padding([0.0, SP.m])
+        .padding(crate::kit::inset::horizontal(SP.m))
         .align_x(iced::alignment::Horizontal::Right)
         .align_y(iced::alignment::Vertical::Center);
     column![

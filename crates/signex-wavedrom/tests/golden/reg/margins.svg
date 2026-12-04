@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="73.333" viewBox="0 0 800 73.333" overflow="hidden">
+<g transform="translate(0.5,0.5)" text-anchor="middle" font-size="14.667" font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-weight="normal" fill="#000000">
+<g transform="translate(40,30)">
+<g stroke="#000000" stroke-width="1" stroke-linecap="round">
+<line x1="0" y1="0" x2="719" y2="0"/>
+<line x1="0" y1="0" x2="0" y2="39"/>
+<line x1="0" y1="39" x2="719" y2="39"/>
+<line x1="719" y1="0" x2="719" y2="39"/>
+<line x1="674" y1="0" x2="674" y2="4"/>
+<line x1="674" y1="39" x2="674" y2="35"/>
+<line x1="629" y1="0" x2="629" y2="4"/>
+<line x1="629" y1="39" x2="629" y2="35"/>
+<line x1="584" y1="0" x2="584" y2="4"/>
+<line x1="584" y1="39" x2="584" y2="35"/>
+<line x1="539" y1="0" x2="539" y2="4"/>
+<line x1="539" y1="39" x2="539" y2="35"/>
+<line x1="494" y1="0" x2="494" y2="4"/>
+<line x1="494" y1="39" x2="494" y2="35"/>
+<line x1="449" y1="0" x2="449" y2="4"/>
+<line x1="449" y1="39" x2="449" y2="35"/>
+<line x1="404" y1="0" x2="404" y2="4"/>
+<line x1="404" y1="39" x2="404" y2="35"/>
+<line x1="360" y1="0" x2="360" y2="39"/>
+<line x1="315" y1="0" x2="315" y2="4"/>
+<line x1="315" y1="39" x2="315" y2="35"/>
+<line x1="270" y1="0" x2="270" y2="4"/>
+<line x1="270" y1="39" x2="270" y2="35"/>
+<line x1="225" y1="0" x2="225" y2="4"/>
+<line x1="225" y1="39" x2="225" y2="35"/>
+<line x1="180" y1="0" x2="180" y2="4"/>
+<line x1="180" y1="39" x2="180" y2="35"/>
+<line x1="135" y1="0" x2="135" y2="4"/>
+<line x1="135" y1="39" x2="135" y2="35"/>
+<line x1="90" y1="0" x2="90" y2="4"/>
+<line x1="90" y1="39" x2="90" y2="35"/>
+<line x1="45" y1="0" x2="45" y2="4"/>
+<line x1="45" y1="39" x2="45" y2="35"/>
+</g>
+<g>
+<g/>
+<g transform="translate(22,-11)">
+<g transform="translate(674,0)">
+<text y="6">0</text>
+</g>
+<g transform="translate(360,0)">
+<text y="6">7</text>
+</g>
+<g transform="translate(315,0)">
+<text y="6">8</text>
+</g>
+<g transform="translate(0,0)">
+<text y="6">15</text>
+</g>
+</g>
+<g transform="translate(22,20)">
+<g transform="translate(517,0)">
+<text y="6">x</text>
+</g>
+<g transform="translate(157,0)">
+<text y="6">y</text>
+</g>
+</g>
+<g transform="translate(22,48)">
+<g>
+<g transform="translate(517,0)">
+<text y="6">RO</text>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+</svg>

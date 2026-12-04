@@ -63,15 +63,12 @@ pub(super) fn section<'a>(
         .style(crate::styles::ghost_button(tokens));
     let mut body = column![header];
     if state.customize_open {
+        // The border-colour hairline between the header and the rules.
         let divider = || {
-            let line = ti(tokens.border);
             container(Space::new())
                 .width(Length::Fill)
-                .height(Length::Fixed(1.0))
-                .style(move |_: &Theme| container::Style {
-                    background: Some(line.into()),
-                    ..container::Style::default()
-                })
+                .height(Length::Fixed(crate::styles::HAIRLINE))
+                .style(crate::styles::chrome_separator(tokens))
         };
         body = body.push(divider().boxed()).push(
             row![

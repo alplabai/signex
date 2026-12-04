@@ -123,3 +123,44 @@ fn a_transparent_theme_draws_no_background() {
         .unwrap_or_default();
     assert!(svg.contains("<rect width="));
 }
+
+#[test]
+fn rich_text_draws_without_warnings_and_names_stay_plain() {
+    let source = "{signal: [
+      {name: ['tspan', {class: 'info'}, 'C', ['tspan', {'font-weight': 'bold'}, 'S']], wave: '10.1'},
+      {name: '<o>RD</o>', wave: 'x=.x', data: [['tspan', {class: 'h6'}, 'A']]},
+    ], edge: ['CS:1~>RD:1 t<sub>su</sub>'],
+    head: {text: ['tspan', 'Read', ['tspan', {class: 'muted'}, 'subtitle']]}}";
+    let rendered = render(source, &Theme::light(), &RenderOptions::default());
+    assert!(rendered.is_ok(), "{rendered:?}");
+    let Ok(rendered) = rendered else { return };
+    assert!(rendered.warnings.is_empty(), "{:?}", rendered.warnings);
+    let names: Vec<&str> = rendered
+        .lanes
+        .iter()
+        .map(|lane| lane.name.as_str())
+        .collect();
+    assert_eq!(names, ["CS", "RD"]);
+    for drawn in [
+        "<tspan font-weight=\"bold\" fill=\"#0041c4\">S</tspan>",
+        "<tspan text-decoration=\"overline\">RD</tspan>",
+        "baseline-shift=\"sub\">su</tspan>",
+        ">Read</text>",
+        ">subtitle</tspan>",
+    ] {
+        assert!(rendered.svg.contains(drawn), "{drawn} missing");
+    }
+}
+
+#[test]
+fn rich_text_nested_too_deep_is_an_error() {
+    let mut name = String::from("'x'");
+    for _ in 0..9 {
+        name = format!("['tspan', {name}]");
+    }
+    let source = format!("{{signal: [{{name: {name}, wave: '01'}}]}}");
+    assert!(matches!(
+        parse(&source).map(|_| ()).map_err(|error| error.kind),
+        Err(signex_wavedrom::ErrorKind::RichTextTooDeep { limit: 8 })
+    ));
+}

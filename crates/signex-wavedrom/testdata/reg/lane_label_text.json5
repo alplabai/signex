@@ -1,0 +1,5 @@
+// A string lane label repeats on every lane.
+{reg: [
+  {name: 'lo', bits: 8},
+  {name: 'hi', bits: 8},
+], config: {lanes: 2, label: {left: 'CSR'}}}

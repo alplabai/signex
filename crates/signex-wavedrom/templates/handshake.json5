@@ -1,0 +1,13 @@
+{
+  "signal": [
+    {"name": "DATA", "wave": "x2....x....", "data": ["valid"]},
+    {"name": "REQ", "wave": "0.1...0...."},
+    {"name": "ACK", "wave": "0...1...0.."}
+  ],
+  "edge": [
+    "REQ:2 ~> ACK:4",
+    "ACK:4 ~> REQ:6",
+    "REQ:6 ~> ACK:8"
+  ],
+  "head": {"text": "Four-phase request/acknowledge handshake"}
+}

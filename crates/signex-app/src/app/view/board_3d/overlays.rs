@@ -124,7 +124,7 @@ pub(super) fn shot_menu<'a>(
     items = items.push(
         container(option)
             .height(M.menu_item)
-            .padding(Padding::from([0.0, M.button_pad]))
+            .padding(crate::kit::inset::horizontal(M.button_pad))
             .align_y(Vertical::Center)
             .boxed(),
     );
@@ -162,7 +162,7 @@ fn menu_item<'a>(
     )
     .width(Length::Fill)
     .height(M.menu_item)
-    .padding(Padding::from([0.0, M.button_pad]))
+    .padding(crate::kit::inset::horizontal(M.button_pad))
     .on_press(event(press))
     .style(move |_: &Theme, status| ButtonStyle {
         background: matches!(status, Status::Hovered | Status::Pressed)
@@ -326,7 +326,7 @@ pub(super) fn unread_toast<'a>(
         );
     }
     let close = button(icon(Icon::Close, M.icon, warn))
-        .padding(0)
+        .padding(Padding::ZERO)
         .on_press(event(Board3dMsg::UnreadNoticeDismissed))
         .style(move |_: &Theme, _| ButtonStyle {
             text_color: warn,

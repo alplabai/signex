@@ -1,0 +1,303 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="460" height="256" viewBox="0 0 460 256" overflow="hidden" font-family="DejaVu Sans Mono, Menlo, Consolas, monospace" font-size="14.667">
+<defs>
+<g id="wd-000">
+<path d="m0,20 20,0" fill="none" stroke="#e8e8e8" stroke-width="1" stroke-linecap="round"/>
+</g>
+<g id="wd-0m1">
+<path d="M0,20 3,20 9,0 20,0" fill="none" stroke="#e8e8e8" stroke-width="1" stroke-linecap="round"/>
+</g>
+<g id="wd-111">
+<path d="M0,0 20,0" fill="none" stroke="#e8e8e8" stroke-width="1" stroke-linecap="round"/>
+</g>
+<g id="wd-1m0">
+<path d="m0,0 3,0 6,20 11,0" fill="none" stroke="#e8e8e8" stroke-width="1" stroke-linecap="round"/>
+</g>
+<g id="wd-nclk">
+<path d="m0,0 0,20 20,0" fill="none" stroke="#e8e8e8" stroke-width="1" stroke-linecap="round"/>
+</g>
+<g id="wd-pclk">
+<path d="M0,20 0,0 20,0" fill="none" stroke="#e8e8e8" stroke-width="1" stroke-linecap="round"/>
+</g>
+<g id="wd-vmx-3">
+<path d="M0,0 0,20 3,20 6,10 3,0" fill="#5c5c1e" stroke="none"/>
+<path d="m0,0 3,0 6,20 11,0" fill="none" stroke="#e8e8e8" stroke-width="1" stroke-linecap="round"/>
+<path d="M0,20 3,20 9,0 20,0" fill="none" stroke="#e8e8e8" stroke-width="1" stroke-linecap="round"/>
+<path d="m20,15 -5,5" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M20,10 10,20" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M20,5 8,17" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M20,0 7,13" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M15,0 7,8" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M10,0 9,1" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+</g>
+<g id="wd-vmx-4">
+<path d="M0,0 0,20 3,20 6,10 3,0" fill="#5c3d1e" stroke="none"/>
+<path d="m0,0 3,0 6,20 11,0" fill="none" stroke="#e8e8e8" stroke-width="1" stroke-linecap="round"/>
+<path d="M0,20 3,20 9,0 20,0" fill="none" stroke="#e8e8e8" stroke-width="1" stroke-linecap="round"/>
+<path d="m20,15 -5,5" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M20,10 10,20" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M20,5 8,17" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M20,0 7,13" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M15,0 7,8" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M10,0 9,1" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+</g>
+<g id="wd-vmx-5">
+<path d="M0,0 0,20 3,20 6,10 3,0" fill="#1e3d5c" stroke="none"/>
+<path d="m0,0 3,0 6,20 11,0" fill="none" stroke="#e8e8e8" stroke-width="1" stroke-linecap="round"/>
+<path d="M0,20 3,20 9,0 20,0" fill="none" stroke="#e8e8e8" stroke-width="1" stroke-linecap="round"/>
+<path d="m20,15 -5,5" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M20,10 10,20" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M20,5 8,17" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M20,0 7,13" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M15,0 7,8" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M10,0 9,1" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+</g>
+<g id="wd-vmx-6">
+<path d="M0,0 0,20 3,20 6,10 3,0" fill="#1e5c5c" stroke="none"/>
+<path d="m0,0 3,0 6,20 11,0" fill="none" stroke="#e8e8e8" stroke-width="1" stroke-linecap="round"/>
+<path d="M0,20 3,20 9,0 20,0" fill="none" stroke="#e8e8e8" stroke-width="1" stroke-linecap="round"/>
+<path d="m20,15 -5,5" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M20,10 10,20" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M20,5 8,17" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M20,0 7,13" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M15,0 7,8" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M10,0 9,1" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+</g>
+<g id="wd-vvv-3">
+<path d="M20,20 0,20 0,0 20,0" fill="#5c5c1e" stroke="none"/>
+<path d="m0,20 20,0" fill="none" stroke="#e8e8e8" stroke-width="1" stroke-linecap="round"/>
+<path d="M0,0 20,0" fill="none" stroke="#e8e8e8" stroke-width="1" stroke-linecap="round"/>
+</g>
+<g id="wd-vvv-4">
+<path d="M20,20 0,20 0,0 20,0" fill="#5c3d1e" stroke="none"/>
+<path d="m0,20 20,0" fill="none" stroke="#e8e8e8" stroke-width="1" stroke-linecap="round"/>
+<path d="M0,0 20,0" fill="none" stroke="#e8e8e8" stroke-width="1" stroke-linecap="round"/>
+</g>
+<g id="wd-vvv-5">
+<path d="M20,20 0,20 0,0 20,0" fill="#1e3d5c" stroke="none"/>
+<path d="m0,20 20,0" fill="none" stroke="#e8e8e8" stroke-width="1" stroke-linecap="round"/>
+<path d="M0,0 20,0" fill="none" stroke="#e8e8e8" stroke-width="1" stroke-linecap="round"/>
+</g>
+<g id="wd-vvv-6">
+<path d="M20,20 0,20 0,0 20,0" fill="#1e5c5c" stroke="none"/>
+<path d="m0,20 20,0" fill="none" stroke="#e8e8e8" stroke-width="1" stroke-linecap="round"/>
+<path d="M0,0 20,0" fill="none" stroke="#e8e8e8" stroke-width="1" stroke-linecap="round"/>
+</g>
+<g id="wd-xmv-3">
+<path d="M9,0 20,0 20,20 9,20 6,10 z" fill="#5c5c1e" stroke="none"/>
+<path d="M0,20 3,20 9,0 20,0" fill="none" stroke="#e8e8e8" stroke-width="1" stroke-linecap="round"/>
+<path d="m0,0 3,0 6,20 11,0" fill="none" stroke="#e8e8e8" stroke-width="1" stroke-linecap="round"/>
+<path d="M0,5 3.5,1.5" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M0,10 4.5,5.5" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M0,15 6,9" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M0,20 4,16" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+</g>
+<g id="wd-xmv-4">
+<path d="M9,0 20,0 20,20 9,20 6,10 z" fill="#5c3d1e" stroke="none"/>
+<path d="M0,20 3,20 9,0 20,0" fill="none" stroke="#e8e8e8" stroke-width="1" stroke-linecap="round"/>
+<path d="m0,0 3,0 6,20 11,0" fill="none" stroke="#e8e8e8" stroke-width="1" stroke-linecap="round"/>
+<path d="M0,5 3.5,1.5" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M0,10 4.5,5.5" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M0,15 6,9" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M0,20 4,16" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+</g>
+<g id="wd-xmv-5">
+<path d="M9,0 20,0 20,20 9,20 6,10 z" fill="#1e3d5c" stroke="none"/>
+<path d="M0,20 3,20 9,0 20,0" fill="none" stroke="#e8e8e8" stroke-width="1" stroke-linecap="round"/>
+<path d="m0,0 3,0 6,20 11,0" fill="none" stroke="#e8e8e8" stroke-width="1" stroke-linecap="round"/>
+<path d="M0,5 3.5,1.5" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M0,10 4.5,5.5" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M0,15 6,9" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M0,20 4,16" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+</g>
+<g id="wd-xmv-6">
+<path d="M9,0 20,0 20,20 9,20 6,10 z" fill="#1e5c5c" stroke="none"/>
+<path d="M0,20 3,20 9,0 20,0" fill="none" stroke="#e8e8e8" stroke-width="1" stroke-linecap="round"/>
+<path d="m0,0 3,0 6,20 11,0" fill="none" stroke="#e8e8e8" stroke-width="1" stroke-linecap="round"/>
+<path d="M0,5 3.5,1.5" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M0,10 4.5,5.5" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M0,15 6,9" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M0,20 4,16" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+</g>
+<g id="wd-xxx">
+<path d="m0,20 20,0" fill="none" stroke="#e8e8e8" stroke-width="1" stroke-linecap="round"/>
+<path d="M0,0 20,0" fill="none" stroke="#e8e8e8" stroke-width="1" stroke-linecap="round"/>
+<path d="M0,5 5,0" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M0,10 10,0" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M0,15 15,0" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M0,20 20,0" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M5,20 20,5" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="M10,20 20,10" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+<path d="m15,20 5,-5" fill="none" stroke="#b0b0b0" stroke-width="0.5" stroke-linecap="round"/>
+</g>
+</defs>
+<g transform="translate(120.5,46.5)">
+<g>
+<g stroke="#666666" stroke-width="0.5" stroke-dasharray="1,3">
+<line x1="0" y1="0" x2="0" y2="210"/>
+<line x1="40" y1="0" x2="40" y2="210"/>
+<line x1="80" y1="0" x2="80" y2="210"/>
+<line x1="120" y1="0" x2="120" y2="210"/>
+<line x1="160" y1="0" x2="160" y2="210"/>
+<line x1="200" y1="0" x2="200" y2="210"/>
+<line x1="240" y1="0" x2="240" y2="210"/>
+<line x1="280" y1="0" x2="280" y2="210"/>
+<line x1="320" y1="0" x2="320" y2="210"/>
+</g>
+<text x="160" y="-13" fill="#e8e8e8" xml:space="preserve" text-anchor="middle">Lanes in named, nested groups</text>
+</g>
+<g transform="translate(0,5)">
+<text x="-10" y="15" fill="#e8e8e8" xml:space="preserve" text-anchor="end">clk</text>
+<g transform="translate(0,0)">
+<use xlink:href="#wd-pclk" transform="translate(0,0)"/>
+<use xlink:href="#wd-nclk" transform="translate(20,0)"/>
+<use xlink:href="#wd-pclk" transform="translate(40,0)"/>
+<use xlink:href="#wd-nclk" transform="translate(60,0)"/>
+<use xlink:href="#wd-pclk" transform="translate(80,0)"/>
+<use xlink:href="#wd-nclk" transform="translate(100,0)"/>
+<use xlink:href="#wd-pclk" transform="translate(120,0)"/>
+<use xlink:href="#wd-nclk" transform="translate(140,0)"/>
+<use xlink:href="#wd-pclk" transform="translate(160,0)"/>
+<use xlink:href="#wd-nclk" transform="translate(180,0)"/>
+<use xlink:href="#wd-pclk" transform="translate(200,0)"/>
+<use xlink:href="#wd-nclk" transform="translate(220,0)"/>
+<use xlink:href="#wd-pclk" transform="translate(240,0)"/>
+<use xlink:href="#wd-nclk" transform="translate(260,0)"/>
+<use xlink:href="#wd-pclk" transform="translate(280,0)"/>
+<use xlink:href="#wd-nclk" transform="translate(300,0)"/>
+</g>
+</g>
+<g transform="translate(0,35)">
+<text x="-10" y="15" fill="#e8e8e8" xml:space="preserve" text-anchor="end">cmd</text>
+<g transform="translate(0,0)">
+<use xlink:href="#wd-xxx" transform="translate(0,0)"/>
+<use xlink:href="#wd-xxx" transform="translate(20,0)"/>
+<use xlink:href="#wd-xmv-3" transform="translate(40,0)"/>
+<use xlink:href="#wd-vvv-3" transform="translate(60,0)"/>
+<use xlink:href="#wd-vvv-3" transform="translate(80,0)"/>
+<use xlink:href="#wd-vvv-3" transform="translate(100,0)"/>
+<use xlink:href="#wd-vmx-3" transform="translate(120,0)"/>
+<use xlink:href="#wd-xxx" transform="translate(140,0)"/>
+<use xlink:href="#wd-xmv-4" transform="translate(160,0)"/>
+<use xlink:href="#wd-vvv-4" transform="translate(180,0)"/>
+<use xlink:href="#wd-vvv-4" transform="translate(200,0)"/>
+<use xlink:href="#wd-vvv-4" transform="translate(220,0)"/>
+<use xlink:href="#wd-vmx-4" transform="translate(240,0)"/>
+<use xlink:href="#wd-xxx" transform="translate(260,0)"/>
+<use xlink:href="#wd-xxx" transform="translate(280,0)"/>
+<use xlink:href="#wd-xxx" transform="translate(300,0)"/>
+<text x="86" y="15" fill="#e8e8e8" xml:space="preserve" text-anchor="middle">RD</text>
+<text x="206" y="15" fill="#e8e8e8" xml:space="preserve" text-anchor="middle">WR</text>
+</g>
+</g>
+<g transform="translate(0,65)">
+<text x="-10" y="15" fill="#e8e8e8" xml:space="preserve" text-anchor="end">addr</text>
+<g transform="translate(0,0)">
+<use xlink:href="#wd-xxx" transform="translate(0,0)"/>
+<use xlink:href="#wd-xxx" transform="translate(20,0)"/>
+<use xlink:href="#wd-xmv-5" transform="translate(40,0)"/>
+<use xlink:href="#wd-vvv-5" transform="translate(60,0)"/>
+<use xlink:href="#wd-vvv-5" transform="translate(80,0)"/>
+<use xlink:href="#wd-vvv-5" transform="translate(100,0)"/>
+<use xlink:href="#wd-vmx-5" transform="translate(120,0)"/>
+<use xlink:href="#wd-xxx" transform="translate(140,0)"/>
+<use xlink:href="#wd-xmv-5" transform="translate(160,0)"/>
+<use xlink:href="#wd-vvv-5" transform="translate(180,0)"/>
+<use xlink:href="#wd-vvv-5" transform="translate(200,0)"/>
+<use xlink:href="#wd-vvv-5" transform="translate(220,0)"/>
+<use xlink:href="#wd-vmx-5" transform="translate(240,0)"/>
+<use xlink:href="#wd-xxx" transform="translate(260,0)"/>
+<use xlink:href="#wd-xxx" transform="translate(280,0)"/>
+<use xlink:href="#wd-xxx" transform="translate(300,0)"/>
+<text x="86" y="15" fill="#e8e8e8" xml:space="preserve" text-anchor="middle">0x10</text>
+<text x="206" y="15" fill="#e8e8e8" xml:space="preserve" text-anchor="middle">0x14</text>
+</g>
+</g>
+<g transform="translate(0,95)">
+<g transform="translate(0,0)"/>
+</g>
+<g transform="translate(0,125)">
+<text x="-10" y="15" fill="#e8e8e8" xml:space="preserve" text-anchor="end">rdata</text>
+<g transform="translate(0,0)">
+<use xlink:href="#wd-xxx" transform="translate(0,0)"/>
+<use xlink:href="#wd-xxx" transform="translate(20,0)"/>
+<use xlink:href="#wd-xxx" transform="translate(40,0)"/>
+<use xlink:href="#wd-xxx" transform="translate(60,0)"/>
+<use xlink:href="#wd-xxx" transform="translate(80,0)"/>
+<use xlink:href="#wd-xxx" transform="translate(100,0)"/>
+<use xlink:href="#wd-xmv-6" transform="translate(120,0)"/>
+<use xlink:href="#wd-vvv-6" transform="translate(140,0)"/>
+<use xlink:href="#wd-vmx-6" transform="translate(160,0)"/>
+<use xlink:href="#wd-xxx" transform="translate(180,0)"/>
+<use xlink:href="#wd-xxx" transform="translate(200,0)"/>
+<use xlink:href="#wd-xxx" transform="translate(220,0)"/>
+<use xlink:href="#wd-xxx" transform="translate(240,0)"/>
+<use xlink:href="#wd-xxx" transform="translate(260,0)"/>
+<use xlink:href="#wd-xxx" transform="translate(280,0)"/>
+<use xlink:href="#wd-xxx" transform="translate(300,0)"/>
+<text x="146" y="15" fill="#e8e8e8" xml:space="preserve" text-anchor="middle">data</text>
+</g>
+</g>
+<g transform="translate(0,155)">
+<text x="-10" y="15" fill="#e8e8e8" xml:space="preserve" text-anchor="end">busy</text>
+<g transform="translate(0,0)">
+<use xlink:href="#wd-000" transform="translate(0,0)"/>
+<use xlink:href="#wd-000" transform="translate(20,0)"/>
+<use xlink:href="#wd-000" transform="translate(40,0)"/>
+<use xlink:href="#wd-000" transform="translate(60,0)"/>
+<use xlink:href="#wd-0m1" transform="translate(80,0)"/>
+<use xlink:href="#wd-111" transform="translate(100,0)"/>
+<use xlink:href="#wd-1m0" transform="translate(120,0)"/>
+<use xlink:href="#wd-000" transform="translate(140,0)"/>
+<use xlink:href="#wd-000" transform="translate(160,0)"/>
+<use xlink:href="#wd-000" transform="translate(180,0)"/>
+<use xlink:href="#wd-0m1" transform="translate(200,0)"/>
+<use xlink:href="#wd-111" transform="translate(220,0)"/>
+<use xlink:href="#wd-1m0" transform="translate(240,0)"/>
+<use xlink:href="#wd-000" transform="translate(260,0)"/>
+<use xlink:href="#wd-000" transform="translate(280,0)"/>
+<use xlink:href="#wd-000" transform="translate(300,0)"/>
+</g>
+</g>
+<g transform="translate(0,185)">
+<text x="-10" y="15" fill="#e8e8e8" xml:space="preserve" text-anchor="end">err</text>
+<g transform="translate(0,0)">
+<use xlink:href="#wd-000" transform="translate(0,0)"/>
+<use xlink:href="#wd-000" transform="translate(20,0)"/>
+<use xlink:href="#wd-000" transform="translate(40,0)"/>
+<use xlink:href="#wd-000" transform="translate(60,0)"/>
+<use xlink:href="#wd-000" transform="translate(80,0)"/>
+<use xlink:href="#wd-000" transform="translate(100,0)"/>
+<use xlink:href="#wd-000" transform="translate(120,0)"/>
+<use xlink:href="#wd-000" transform="translate(140,0)"/>
+<use xlink:href="#wd-000" transform="translate(160,0)"/>
+<use xlink:href="#wd-000" transform="translate(180,0)"/>
+<use xlink:href="#wd-000" transform="translate(200,0)"/>
+<use xlink:href="#wd-000" transform="translate(220,0)"/>
+<use xlink:href="#wd-000" transform="translate(240,0)"/>
+<use xlink:href="#wd-000" transform="translate(260,0)"/>
+<use xlink:href="#wd-000" transform="translate(280,0)"/>
+<use xlink:href="#wd-000" transform="translate(300,0)"/>
+</g>
+</g>
+</g>
+<g>
+<path d="m 35.5,79.5 c -3,0 -5,2 -5,5 l 0,44 c 0,3 2,5 5,5" fill="none" stroke="#6aa9ff" stroke-width="1"/>
+<g transform="translate(25,106)">
+<g transform="rotate(270)">
+<text x="0" y="0" fill="#e8e8e8" xml:space="preserve" text-anchor="middle">Host</text>
+</g>
+</g>
+<path d="m 60.5,199.5 c -3,0 -5,2 -5,5 l 0,44 c 0,3 2,5 5,5" fill="none" stroke="#6aa9ff" stroke-width="1"/>
+<g transform="translate(50,226)">
+<g transform="rotate(270)">
+<text x="0" y="0" fill="#e8e8e8" xml:space="preserve" text-anchor="middle">status</text>
+</g>
+</g>
+<path d="m 35.5,169.5 c -3,0 -5,2 -5,5 l 0,74 c 0,3 2,5 5,5" fill="none" stroke="#6aa9ff" stroke-width="1"/>
+<g transform="translate(25,211)">
+<g transform="rotate(270)">
+<text x="0" y="0" fill="#e8e8e8" xml:space="preserve" text-anchor="middle">Device</text>
+</g>
+</g>
+</g>
+</svg>

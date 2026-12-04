@@ -193,7 +193,7 @@ fn room_row<'a>(row_: &RoomRow, i18n: &I18n, tokens: &ThemeTokens) -> Element<'a
             .size(TS.caption)
             .color(r.ink3),
     )
-    .padding([0.0, SP.s])
+    .padding(crate::kit::inset::horizontal(SP.s))
     .style(move |_| container::Style {
         background: Some(Background::Color(r.sunken)),
         border: Border {
