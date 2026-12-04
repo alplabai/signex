@@ -26,6 +26,8 @@ pub fn unit_field<'a, M: Clone + 'a>(
 ) -> Element<'a, M> {
     let r = resolve(tokens);
     let (ink, muted, tag) = (ti(tokens.text), r.ink4, r.ink3);
+    // The text input's selection highlight, which the rule allows (not a row or selected state).
+    // ast-grep-ignore: no-copper-wash
     let selection = selection_tint(tokens);
     let (fill, line) = (
         r.field,

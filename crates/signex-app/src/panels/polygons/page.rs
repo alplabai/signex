@@ -90,7 +90,7 @@ fn footer<'a>(ctx: &'a PanelContext) -> Footer<'a> {
 
 /// Filters and table on the left, the selected pour on the right.
 fn pours_page<'a>(ctx: &'a PanelContext, facts: &'a PolygonFacts) -> Element<'a, PanelMsg> {
-    let shown = ctx.pcb_panel.polygons.tab_rows(facts);
+    let shown = ctx.pcb_panel.polygons.tab_rows(facts, &ctx.i18n);
     let mut left: Column<Element<'a, PanelMsg>> = column![filters(ctx, facts)]
         .spacing(SP.s)
         .padding([SP.s, 0.0])
