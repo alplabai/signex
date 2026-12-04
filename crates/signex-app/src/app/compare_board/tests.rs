@@ -133,3 +133,23 @@ fn a_kind_chip_filters_and_clears_the_shown_rows_choice() {
     assert_eq!(state.filter(), Some(kind));
     assert_eq!(state.shown_choice, None);
 }
+
+/// #3489: an Apply refused by a sheet keeps the reason in Messages after a
+/// long sheet path, and the dialog shows it. Said directly: reaching a
+/// refusing write through the dialog takes a board, a read and picked rows.
+#[test]
+fn a_refused_apply_says_why_after_a_long_path() {
+    use crate::app::sheet_write::SheetWriteRefusal;
+    let sheet = crate::diagnostics::long_test_dir().join("compared.snxsch");
+    let mut app = app_with_state(1);
+    let why = app.sheet_write_refusal_text(SheetWriteRefusal::Busy(sheet.clone()));
+
+    let _task = app.refuse_compare_apply(why.clone());
+
+    assert!(crate::diagnostics::said_whole(
+        &sheet,
+        "is being saved or moved."
+    ));
+    let state = app.ui_state.compare_board.as_ref().expect("the dialog");
+    assert_eq!(state.error.as_deref(), Some(why.as_str()));
+}

@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use signex_i18n::{MessageId, ids};
+use signex_i18n::{I18n, MessageId, ids};
 use uuid::Uuid;
 
 use crate::panels::pcb_primitive_properties::parse_number;
@@ -457,14 +457,14 @@ impl PolygonsUi {
     }
 
     /// The rows the tab shows: its page and its filters keep them.
-    pub fn tab_rows<'f>(&self, facts: &'f PolygonFacts) -> Vec<&'f PourRow> {
+    pub fn tab_rows<'f>(&self, facts: &'f PolygonFacts, i18n: &I18n) -> Vec<&'f PourRow> {
         let ours = self.is_for(&facts.board);
         let shelved_page = ours && self.sub_tab == PolygonSubTab::Shelved;
         facts
             .rows
             .iter()
             .filter(|row| !shelved_page || row.state == PourState::Shelved)
-            .filter(|row| !ours || self.keeps(row))
+            .filter(|row| !ours || self.keeps(row, i18n))
             .collect()
     }
 
@@ -479,20 +479,23 @@ impl PolygonsUi {
             .collect()
     }
 
-    fn keeps(&self, row: &PourRow) -> bool {
+    fn keeps(&self, row: &PourRow, i18n: &I18n) -> bool {
         self.layer.as_ref().is_none_or(|layer| *layer == row.layer)
             && self.net.as_ref().is_none_or(|net| *net == row.net)
             && self.state.is_none_or(|state| state == row.state)
-            && self.names(row)
+            && self.names(row, i18n)
     }
 
-    /// Whether the row's name or net holds the name filter's text, ignoring
-    /// case; an empty filter keeps every row.
-    fn names(&self, row: &PourRow) -> bool {
-        let wanted = self.name.trim().to_lowercase();
-        wanted.is_empty()
-            || row.name.to_lowercase().contains(&wanted)
-            || row.net.to_lowercase().contains(&wanted)
+    /// Whether the row's name or net holds the name filter's text, case
+    /// folded by the UI language; an empty filter keeps every row.
+    fn names(&self, row: &PourRow, i18n: &I18n) -> bool {
+        let wanted = self.name.trim();
+        if wanted.is_empty() {
+            return true;
+        }
+        let wanted = i18n.fold_for_search(wanted);
+        i18n.fold_for_search(&row.name).contains(&wanted)
+            || i18n.fold_for_search(&row.net).contains(&wanted)
     }
 
     /// The draft of a cell, if one is typed.

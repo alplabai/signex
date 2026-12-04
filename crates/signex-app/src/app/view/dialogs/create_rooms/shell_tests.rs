@@ -27,7 +27,9 @@ const BLOCKED: &str = "Create is off until the margin is a length of 0 mm or mor
 /// The Create button's label as the catalog renders it, with the isolates
 /// around the count that the click probe matches on.
 fn create_label() -> String {
-    I18n::en_us_ref().message_plain(ids::ROOMS_CREATE, &[("count", Arg::from(2_usize))])
+    I18n::en_us_ref()
+        .message(ids::ROOMS_CREATE, &[("count", Arg::from(2_usize))])
+        .into_string()
 }
 
 /// An app with the board open and Create Rooms open on it, the margin

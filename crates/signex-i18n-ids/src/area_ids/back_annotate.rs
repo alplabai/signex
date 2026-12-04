@@ -53,4 +53,6 @@ define_ids! {
     BACK_ANNOTATE_REFUSED = "back-annotate-refused";
     BACK_ANNOTATE_NO_FILE = "back-annotate-no-file";
     BACK_ANNOTATE_DONE = "back-annotate-done";
+    // Messages line (#3491).
+    BACK_ANNOTATE_LIBRARY_NOT_OPENED = "back-annotate-library-not-opened";
 }

@@ -93,3 +93,6 @@ back-annotate-duplicate-exists = { $designator } already exists on another part
 back-annotate-duplicate-contested = Another rename also changes a part to { $designator }; tick one of them
 # A `back_annotate_schematics` run that changed nothing; $why is the reason in words.
 back-annotate-command-refused = Back Annotate did not run: { $why }
+# Messages line (#3491): a library of the project did not open. $library is
+# its full path; $why is the reason.
+back-annotate-library-not-opened = Back Annotate: library { $library } did not open: { $why }

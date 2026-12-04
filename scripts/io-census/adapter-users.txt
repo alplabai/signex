@@ -1,0 +1,8 @@
+# Configurator files that may name a signex-io-* adapter crate
+# (scripts/check_io_census.sh, #3478, ADR-0006 "Where the adapters live").
+# Only the configurators name an adapter crate; GUI and CLI adapter code never
+# do. The desktop and CLI `main.rs` join this list at 5a. A crate may depend
+# on a signex-io-* crate only when one of its files is listed here, and a
+# `signex_io_<x>` crate name in production code outside the signex-io-*
+# crates may appear only in a listed file; no file re-exports one. One file
+# path per line; dev-dependencies need no line.

@@ -29,7 +29,7 @@ impl Signex {
         let window = self.interaction_state.acting_window;
         let mut carry = PcbCarry::new(CarryKind::Drag, path.to_path_buf(), window, BTreeSet::new());
         carry.anchor = Some(from);
-        carry.stretch_corner = pcb_geom::stretch_rule(self.interaction_state.corner_rule);
+        carry.stretch_corner = pcb_geom::stretch_rule(self.interaction_state.board_corner_rule());
         match refused {
             Some(refusal) => refuse("Move", &refusal),
             None => {

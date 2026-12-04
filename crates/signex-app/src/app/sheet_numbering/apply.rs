@@ -15,6 +15,7 @@ use std::path::PathBuf;
 
 use iced::Task;
 use signex_engine::Command;
+use signex_i18n::{ids, t};
 use signex_types::schematic::InstancePath;
 use uuid::Uuid;
 
@@ -133,12 +134,12 @@ impl Signex {
     }
 
     /// Keep the dialog open with `problem` shown; the Messages panel gets the
-    /// English line.
+    /// line too, whole: most reasons start with a full sheet path (#3491).
     fn refuse_sheet_numbers(&mut self, problem: NumberingProblem) -> Task<Message> {
-        crate::diagnostics::log_warning(format!(
-            "{LABEL}: nothing was changed: {}",
-            problem.english()
-        ));
+        let i18n = &self.ui_state.i18n;
+        let why = problem.reason(i18n);
+        let line = t!(i18n, ids::DIALOG_SHEET_NUMBERING_LOG_REFUSED, "why" => why.as_str());
+        crate::diagnostics::log_worded_warning(line.into_string());
         if let Some(state) = self.ui_state.sheet_numbering.as_mut() {
             state.error = Some(problem);
         }

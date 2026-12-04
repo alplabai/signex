@@ -97,3 +97,17 @@ sheet-sync-err-disk-changed = { $path } changed on disk after it was read. Close
 
 sheet-sync-cancel = Cancel
 sheet-sync-apply = Apply
+
+# Messages lines (#3491). $why is one of the sheet-sync-why-* reasons; $path
+# is the sheet file's full path.
+sheet-sync-log-refused = Synchronize Sheet Entries and Ports: nothing was changed: { $why }
+sheet-sync-log-parent-closed = Synchronize Sheet Entries and Ports: { $path } is no longer open; nothing was changed.
+# $why is the read's own reason.
+sheet-sync-why-read-failed = the sheet could not be read ({ $why })
+sheet-sync-why-stale = the sheet, the sheet symbol or the open sheets changed
+sheet-sync-why-changed = the sheets changed since the preview
+sheet-sync-why-busy = { $path } is being saved or moved
+sheet-sync-why-read-only = { $path } opens read-only
+sheet-sync-why-not-loaded = { $path } could not be loaded
+sheet-sync-why-not-changed = { $path } refused the change
+sheet-sync-why-disk-changed = { $path } changed on disk after it was read

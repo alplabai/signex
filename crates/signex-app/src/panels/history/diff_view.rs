@@ -251,7 +251,16 @@ mod tests {
 
     use super::*;
     use crate::layout_probe::{lay_out_texts, messages_on_click};
-    use crate::panels::history::{HistoryRenderMode, HistoryRepoView, view_history};
+    use crate::panels::PanelBody;
+    use crate::panels::history::{HistoryRenderMode, HistoryRepoView};
+
+    /// The History panel's body as one element, as the dock lays it out.
+    fn view_history(ctx: &PanelContext) -> iced::Element<'_, PanelMsg> {
+        match crate::panels::history::view_history(ctx) {
+            PanelBody::Own(body) => body,
+            PanelBody::Scrolled { content, .. } => content,
+        }
+    }
 
     /// The panel as the mockup draws it: 340 px, tall enough to show all.
     const WINDOW: iced::Size = iced::Size::new(340.0, 4000.0);

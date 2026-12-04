@@ -2,8 +2,8 @@
 //! (#1931): a file picker and an opener (browser, file viewer, file manager).
 //!
 //! The GUI uses the native adapters in [`native`], the only module allowed to
-//! name `rfd` or `webbrowser` or start a launcher process
-//! (`scripts/check_io_ports.sh`). A headless run takes picker answers from
+//! name `rfd` or `webbrowser` or start a launcher process (rule io-launch of
+//! `scripts/check_io_census.sh`). A headless run takes picker answers from
 //! plain arguments and refuses every launch, reporting why. Delete moves files
 //! to the OS bin through a third port, [`RecycleBin`] (#2652).
 

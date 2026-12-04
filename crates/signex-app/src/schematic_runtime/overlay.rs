@@ -45,6 +45,21 @@ const _: () = assert!(
         && MARKER_RING_RADIUS_MM < MARKER_HALO_RADIUS_MM
 );
 
+/// A warning's point marker (#3493, Caner 2026-12-03): a thin X about the
+/// size of the pin end's dot (the 3.5 px focused-pin tip, the 0.35 mm
+/// junction), with no ring, disc or halo, so it never reads as part of the
+/// symbol. Errors keep the full marker above.
+const WARNING_CROSS_HALF_LEN_MM: f32 = 0.35;
+const WARNING_CROSS_HALF_LEN_MIN_PX: f32 = 3.5;
+const WARNING_STROKE_MM: f32 = 0.1;
+const WARNING_STROKE_MIN_PX: f32 = 1.0;
+/// Space between a warning's X and its caption, in screen px.
+const WARNING_CAPTION_GAP_PX: f32 = 3.0;
+const _: () = assert!(
+    WARNING_CROSS_HALF_LEN_MIN_PX < MARKER_CROSS_HALF_LEN_MIN_PX
+        && WARNING_STROKE_MIN_PX < MARKER_STROKE_MIN_PX
+);
+
 /// Least contrast (WCAG ratio) a marker's ring and cross keep against the sheet.
 const MARKER_MIN_CONTRAST: f32 = 3.0;
 
@@ -103,23 +118,8 @@ pub fn draw_erc_markers(
         return;
     }
 
-    let mut overlays = OverlayInputs::default();
-    for marker in markers {
-        if marker.net_level {
-            push_net_marker(&mut overlays, marker, transform, colors);
-            continue;
-        }
-        let stroke = point_marker_stroke(marker.severity, colors, graphite);
-        let fill = Color {
-            a: MARKER_DISC_ALPHA,
-            ..stroke
-        };
-
-        push_point_marker(&mut overlays, marker, transform, stroke, fill);
-    }
-
     let snapshot = RendererSnapshot {
-        overlays,
+        overlays: erc_markers_overlay(markers, transform, colors, graphite),
         ..Default::default()
     };
 
@@ -130,6 +130,34 @@ pub fn draw_erc_markers(
         DirtyFlags::OVERLAY,
         transform,
     );
+}
+
+/// The overlay primitives of `markers`: a net marker for a net finding, the
+/// small X for a warning, the full marker otherwise.
+fn erc_markers_overlay(
+    markers: &[ErcMarker],
+    transform: &ScreenTransform,
+    colors: &CanvasColors,
+    graphite: &crate::canvas::GraphiteCanvasInk,
+) -> OverlayInputs {
+    let mut overlays = OverlayInputs::default();
+    for marker in markers {
+        if marker.net_level {
+            push_net_marker(&mut overlays, marker, transform, colors);
+            continue;
+        }
+        let stroke = point_marker_stroke(marker.severity, colors, graphite);
+        if marker.severity == ErcSeverity::Warning {
+            push_warning_cross(&mut overlays, marker, transform, stroke);
+            continue;
+        }
+        let fill = Color {
+            a: MARKER_DISC_ALPHA,
+            ..stroke
+        };
+        push_point_marker(&mut overlays, marker, transform, stroke, fill);
+    }
+    overlays
 }
 
 /// The ring and cross ink of a point marker. Graphite: errors in the theme's
@@ -401,11 +429,42 @@ fn push_entry_tint(
 }
 
 /// The top centre of a marker's caption in screen px: right under the halo,
-/// which keeps its px floor zoomed out.
+/// which keeps its px floor zoomed out; under a warning's small X, which has
+/// no halo, just below the X.
 fn caption_top_centre(marker: &ErcMarker, transform: &ScreenTransform) -> iced::Point {
     let at = transform.world_to_screen((marker.x_mm, marker.y_mm));
-    let halo_px = (MARKER_HALO_RADIUS_MM * transform.scale).max(MARKER_HALO_RADIUS_MIN_PX);
-    iced::Point::new(at.x, at.y + halo_px)
+    let below_px = if marker.severity == ErcSeverity::Warning && !marker.net_level {
+        (WARNING_CROSS_HALF_LEN_MM * transform.scale).max(WARNING_CROSS_HALF_LEN_MIN_PX)
+            + WARNING_CAPTION_GAP_PX
+    } else {
+        (MARKER_HALO_RADIUS_MM * transform.scale).max(MARKER_HALO_RADIUS_MIN_PX)
+    };
+    iced::Point::new(at.x, at.y + below_px)
+}
+
+/// A warning's point finding: a thin X at the point, no ring, disc or halo
+/// (#3493), sized like the full marker in mm with its own px floors.
+fn push_warning_cross(
+    overlays: &mut OverlayInputs,
+    marker: &ErcMarker,
+    transform: &ScreenTransform,
+    stroke: Color,
+) {
+    let size = |mm: f32, min_px: f32| mm.max(screen_px_to_world_mm(min_px, transform.scale) as f32);
+    let arm = size(WARNING_CROSS_HALF_LEN_MM, WARNING_CROSS_HALF_LEN_MIN_PX);
+    let width_mm = size(WARNING_STROKE_MM, WARNING_STROKE_MIN_PX);
+    let (cx, cy) = (marker.x_mm as f32, marker.y_mm as f32);
+    for (p0, p1) in [
+        ([cx - arm, cy - arm], [cx + arm, cy + arm]),
+        ([cx - arm, cy + arm], [cx + arm, cy - arm]),
+    ] {
+        overlays.preview_lines.push(OverlayLineInput {
+            p0,
+            p1,
+            width_mm,
+            color: to_rgba(stroke),
+        });
+    }
 }
 
 /// A point finding: a faint halo and disc, a severity ring and a cross, all
@@ -529,13 +588,14 @@ mod tests {
     }
 
     /// Mockup row 152: a caption sits centred right under its marker's halo
-    /// at every zoom, so the marker never covers it.
+    /// at every zoom, so the marker never covers it. An error's marker has
+    /// the halo; a warning's small X has none (#3493, below).
     #[test]
     fn a_caption_sits_under_the_halo_at_every_zoom() {
         let marker = ErcMarker {
             x_mm: 10.0,
             y_mm: 20.0,
-            severity: ErcSeverity::Warning,
+            severity: ErcSeverity::Error,
             net_level: false,
         };
         for scale in [1.5_f32, 3.0, 12.0, 40.0] {
@@ -551,6 +611,69 @@ mod tests {
             let halo_px = (MARKER_HALO_RADIUS_MM * scale).max(MARKER_HALO_RADIUS_MIN_PX);
             assert!((top.y - centre.y - halo_px).abs() < 1e-3, "@{scale}");
             assert!(top.y - centre.y >= MARKER_HALO_RADIUS_MIN_PX - 1e-3);
+        }
+    }
+
+    /// #3493 (Caner 2026-12-03): a warning, such as an unused pin, draws a
+    /// thin X about the pin end's size and nothing else; an error keeps the
+    /// halo, the disc, the ring and the cross. A warning's caption sits just
+    /// under its X.
+    #[test]
+    fn a_warning_draws_a_small_x_only_and_an_error_the_full_marker() {
+        let (colors, graphite) = graphite_light();
+        let at = |severity| ErcMarker {
+            x_mm: 10.0,
+            y_mm: 20.0,
+            severity,
+            net_level: false,
+        };
+        for scale in [1.5_f32, 3.0, 12.0, 40.0] {
+            let transform = at_scale(scale);
+            let warning =
+                erc_markers_overlay(&[at(ErcSeverity::Warning)], &transform, &colors, &graphite);
+            assert!(
+                warning.snap_circles.is_empty(),
+                "@{scale}: no ring, disc or halo"
+            );
+            assert!(warning.ghost_polygons.is_empty());
+            assert_eq!(warning.preview_lines.len(), 2, "@{scale}: an X");
+            let warn = point_marker_stroke(ErcSeverity::Warning, &colors, &graphite);
+            for line in &warning.preview_lines {
+                let half_px = ((line.p1[0] - line.p0[0]) * 0.5 * scale).abs();
+                let want = WARNING_CROSS_HALF_LEN_MIN_PX.max(WARNING_CROSS_HALF_LEN_MM * scale);
+                assert!((half_px - want).abs() < 1e-3, "@{scale}: arm {half_px} px");
+                assert!(
+                    half_px < MARKER_CROSS_HALF_LEN_MIN_PX.max(MARKER_CROSS_HALF_LEN_MM * scale)
+                );
+                let width_px = line.width_mm * scale;
+                let want = WARNING_STROKE_MIN_PX.max(WARNING_STROKE_MM * scale);
+                assert!(
+                    (width_px - want).abs() < 1e-3,
+                    "@{scale}: thin {width_px} px"
+                );
+                assert_eq!(line.color, to_rgba(warn));
+            }
+
+            let error =
+                erc_markers_overlay(&[at(ErcSeverity::Error)], &transform, &colors, &graphite);
+            assert_eq!(error.snap_circles.len(), 3, "@{scale}: halo, disc and ring");
+            let halo = &error.snap_circles[0];
+            let want = MARKER_HALO_RADIUS_MIN_PX.max(MARKER_HALO_RADIUS_MM * scale);
+            assert!(
+                (halo.radius_mm * scale - want).abs() < 1e-3,
+                "@{scale}: halo"
+            );
+            assert!(
+                error.snap_circles.iter().any(|c| c.stroke_width_mm > 0.0),
+                "@{scale}: the ring"
+            );
+            assert_eq!(error.preview_lines.len(), 2, "@{scale}: the cross");
+
+            let marker = at(ErcSeverity::Warning);
+            let centre = transform.world_to_screen((marker.x_mm, marker.y_mm));
+            let top = caption_top_centre(&marker, &transform);
+            let arm_px = WARNING_CROSS_HALF_LEN_MIN_PX.max(WARNING_CROSS_HALF_LEN_MM * scale);
+            assert!((top.y - centre.y - arm_px - WARNING_CAPTION_GAP_PX).abs() < 1e-3);
         }
     }
 

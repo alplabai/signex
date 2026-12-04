@@ -244,7 +244,7 @@ impl Signex {
         let window = self.interaction_state.acting_window;
         let mut carry = PcbCarry::new(CarryKind::Drag, path.to_path_buf(), window, BTreeSet::new());
         carry.anchor = Some(from);
-        carry.stretch_corner = pcb_geom::stretch_rule(self.interaction_state.corner_rule);
+        carry.stretch_corner = pcb_geom::stretch_rule(self.interaction_state.board_corner_rule());
         match refused {
             Some(refusal) => refuse("Move", &refusal),
             None => {
@@ -299,7 +299,7 @@ impl Signex {
         let refused = selection_refusal(board, &all);
         let via_tracks = !pcb_geom::tracks_on_vias(board, &all.vias).is_empty()
             || !pcb_geom::arcs_on_vias(board, &all.vias).is_empty();
-        let corner = pcb_geom::stretch_rule(self.interaction_state.corner_rule);
+        let corner = pcb_geom::stretch_rule(self.interaction_state.board_corner_rule());
         let Some(carry) = self.interaction_state.pcb_carry.as_mut() else {
             return;
         };

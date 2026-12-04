@@ -665,8 +665,22 @@ fn a_replaced_row_cannot_be_kept_and_says_so() {
         let tokens = theme_tokens(id);
         let card = || view(state.picker.as_ref().unwrap(), &tokens, i18n, false, look()).unwrap();
         let laid = lay_out_texts(card(), WINDOW);
-        let footprint = crate::layout_probe::find(&laid, "R_0603").bounds;
         let caption = crate::layout_probe::find(&laid, "replaced").bounds;
+        // The replacement footprint is shown twice: in the "Replace with"
+        // card above the table and in the After column of the replaced row.
+        // The row's is the one on the caption's line.
+        let footprint = laid
+            .iter()
+            .filter(|t| t.text == "R_0603")
+            .map(|t| t.bounds)
+            .min_by(|a, b| {
+                let (da, db) = (
+                    (a.center_y() - caption.center_y()).abs(),
+                    (b.center_y() - caption.center_y()).abs(),
+                );
+                da.total_cmp(&db)
+            })
+            .expect("the footprint in the table");
         assert!(
             (caption.center_y() - footprint.center_y()).abs() < TS_BODY,
             "{id:?}: the caption is on the replaced row"

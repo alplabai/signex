@@ -7,9 +7,7 @@
 use signex_types::schematic::{Point, SchematicSheet, SelectedItem, SelectedKind};
 
 use super::super::super::*;
-use super::place_directive::net_parameters_directive;
 use crate::app::sheet_hierarchy::SheetNodeKind;
-use crate::ignore::IgnoreResult;
 use crate::panels::{PortNetParams, PortNetParamsMsg, net_of_object, orphan_parameters};
 
 /// Where a Net Parameters directive for the net of `owner` goes: the object's
@@ -314,8 +312,8 @@ impl Signex {
             crate::diagnostics::log_info(line.into_string());
             return;
         };
-        // The gateway logs a refusal itself.
-        self.place_net_parameters(net_parameters_directive(at))
-            .ignore("the gateway logs a refusal itself");
+        // The point is on a wire of the net, so the Net Parameters tool's
+        // click places the flag there (its gateway logs a refusal itself).
+        self.net_parameters_click(at);
     }
 }

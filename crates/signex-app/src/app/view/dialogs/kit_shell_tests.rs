@@ -19,7 +19,7 @@ use crate::layout_probe::{
 
 /// The texts and the text inputs' values of `view`, isolates stripped: the
 /// path of Create Sheet lives in an input.
-fn texts_and_inputs<'a>(app: &'a Signex, view: View) -> Vec<LaidOutText> {
+fn texts_and_inputs(app: &Signex, view: View) -> Vec<LaidOutText> {
     let mut all = lay_out_texts(view(app), WINDOW);
     all.extend(lay_out_inputs(view(app), WINDOW));
     plain(all)

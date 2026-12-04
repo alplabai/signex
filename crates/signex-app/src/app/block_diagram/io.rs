@@ -12,7 +12,7 @@
 use std::path::{Path, PathBuf};
 
 use iced::Task;
-use signex_i18n::{Translatable, ids};
+use signex_i18n::{I18n, Translatable, ids, t};
 use signex_types::block_diagram::{
     BlockDiagram, ReadBlockDiagram, encode_block_diagram, parse_block_diagram,
 };
@@ -126,11 +126,15 @@ impl Signex {
                 return self.check_block_diagram_sync(&path);
             }
             Err(failure) => {
-                let reason = failure_text(&failure);
-                crate::diagnostics::log_warning(format!(
-                    "Open of {} failed: {reason}",
-                    path.display()
-                ));
+                let reason = failure_text(&failure, &self.ui_state.i18n);
+                let line = t!(
+                    self.ui_state.i18n,
+                    ids::BLOCK_DIAGRAM_LOG_OPEN_FAILED,
+                    "path" => path.display().to_string(),
+                    "reason" => reason.as_str()
+                );
+                // Whole: the reason follows the full path (#3491).
+                crate::diagnostics::log_worded_warning(line.into_string());
                 let detail =
                     Translatable::new(ids::BLOCK_DIAGRAM_OPEN_FAILED).arg("file", file_name(&path));
                 self.document_view.error_notice =
@@ -238,7 +242,12 @@ impl Signex {
                 docs.document_saves.set_baseline(path.clone(), hash);
                 docs.document_saves.clear_failure(&path);
                 docs.sync_block_diagram_dirty(&path);
-                crate::diagnostics::log_info(format!("Saved {}", path.display()));
+                let line = t!(
+                    self.ui_state.i18n,
+                    ids::BLOCK_DIAGRAM_LOG_SAVED,
+                    "path" => path.display().to_string()
+                );
+                crate::diagnostics::log_worded_info(line.into_string());
             }
             Err(FileFailure::Superseded) => {
                 crate::diagnostics::log_info(format!(
@@ -253,8 +262,15 @@ impl Signex {
     }
 
     fn say_save_failed(&mut self, path: &Path, failure: FileFailure) {
-        let reason = failure_text(&failure);
-        crate::diagnostics::log_warning(format!("Save of {} failed: {reason}", path.display()));
+        let reason = failure_text(&failure, &self.ui_state.i18n);
+        let line = t!(
+            self.ui_state.i18n,
+            ids::BLOCK_DIAGRAM_LOG_SAVE_FAILED,
+            "path" => path.display().to_string(),
+            "reason" => reason.as_str()
+        );
+        // Whole: the reason follows the full path (#3491).
+        crate::diagnostics::log_worded_warning(line.into_string());
         self.document_state
             .document_saves
             .record_failure(path.to_path_buf(), reason);
@@ -281,11 +297,15 @@ fn outcome(done: SaveOutcome) -> Result<(), FileFailure> {
     }
 }
 
-pub(super) fn failure_text(failure: &FileFailure) -> String {
-    match failure {
-        FileFailure::Exists => "a file is already at the path".to_string(),
-        FileFailure::Changed => "the file changed on disk since it was opened or saved".to_string(),
-        FileFailure::Superseded => "a newer save of the file was written".to_string(),
-        FileFailure::Failed(text) => text.clone(),
-    }
+/// Why a diagram file was not read or written: from the catalog, or the
+/// file system's or the format's own words for `Failed`. The one wording
+/// of the save, open and on-demand read paths.
+pub(super) fn failure_text(failure: &FileFailure, i18n: &I18n) -> String {
+    let id = match failure {
+        FileFailure::Exists => ids::BLOCK_DIAGRAM_FAILURE_EXISTS,
+        FileFailure::Changed => ids::BLOCK_DIAGRAM_FAILURE_CHANGED,
+        FileFailure::Superseded => ids::BLOCK_DIAGRAM_FAILURE_SUPERSEDED,
+        FileFailure::Failed(text) => return text.clone(),
+    };
+    t!(i18n, id).into_string()
 }

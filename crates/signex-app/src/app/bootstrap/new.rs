@@ -207,6 +207,8 @@ impl Signex {
         }
         let remember_window_geometry = crate::fonts::read_remember_window_geometry_pref_from(prefs);
         let live_erc = crate::fonts::read_live_erc_pref_from(prefs);
+        // The corner the user picked on a board, if one was saved (#3495).
+        let board_corner = crate::fonts::read_board_corner_pref_from(prefs);
         let drag_direction_select = crate::fonts::read_drag_direction_select_pref_from(prefs);
         let increment_step = crate::fonts::read_increment_step_pref_from(prefs);
         let paste_designators = crate::fonts::read_paste_designators_pref_from(prefs);
@@ -935,6 +937,9 @@ impl Signex {
                 clipboard_text: None,
                 pcb_clipboard: None,
                 corner_rule: Default::default(),
+                board_corner,
+                board_corner_saved: board_corner,
+                board_corner_store: crate::fonts::BoardCornerStore::for_boot(),
                 drag_wiring: Default::default(),
                 route_mode: Default::default(),
                 editing_text: None,

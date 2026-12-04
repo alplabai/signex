@@ -706,7 +706,7 @@ pub fn panel_body<'a>(kind: PanelKind, ctx: &'a PanelContext) -> PanelBody<'a, P
         // Its list and detail scroll on their own.
         PanelKind::PcbNets => return PanelBody::Own(pcb_nets::view(ctx)),
         PanelKind::LengthMatching => paired::length_matching_view(ctx),
-        PanelKind::History => return PanelBody::Own(history::view_history(ctx)),
+        PanelKind::History => return history::view_history(ctx),
         PanelKind::NetInspector => return PanelBody::Own(net_inspector::view(ctx)),
         PanelKind::CompiledDesign => return PanelBody::Own(compiled_design::view(ctx)),
         PanelKind::Unions => return PanelBody::Own(unions::view(ctx)),

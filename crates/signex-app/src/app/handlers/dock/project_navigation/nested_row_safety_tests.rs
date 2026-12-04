@@ -253,3 +253,57 @@ fn a_symbol_naming_a_file_without_the_sheet_extension_is_still_activatable() {
         "the double-click is answered, not ignored"
     );
 }
+
+/// A one-sheet project in a folder whose path is over 100 bytes, the
+/// sheet's Remove dialog open; and the sheet's path (#3489).
+fn remove_dialog_in_a_long_folder(tmp: &tempfile::TempDir) -> (Signex, PathBuf) {
+    write_sheet(tmp.path(), "top.snxsch", &[]);
+    let dir = tmp.path().to_string_lossy().into_owned();
+    let mut app = app_workspace(&dir, &["top.snxsch"]);
+    settle(&mut app, false);
+    let key = key(&app, &["top.snxsch"]);
+    open_remove(&mut app, &key);
+    let sheet = tmp.path().join("top.snxsch");
+    assert!(sheet.as_os_str().len() > 100, "{}", sheet.display());
+    (app, sheet)
+}
+
+fn long_tempdir() -> tempfile::TempDir {
+    let _ = crate::diagnostics::init_logging();
+    tempfile::Builder::new()
+        .prefix(&"remove-3489-".repeat(9))
+        .tempdir()
+        .expect("tempdir")
+}
+
+#[test]
+fn a_delete_of_a_sheet_still_opening_says_why_after_a_long_path() {
+    let tmp = long_tempdir();
+    let (mut app, sheet) = remove_dialog_in_a_long_folder(&tmp);
+    assert!(app.document_state.pending_opens.insert(sheet.clone()));
+
+    let confirmed = app.handle_remove_confirm(RemoveChoice::DeleteFile);
+
+    assert_eq!(confirmed.units(), 0);
+    assert!(sheet.exists(), "nothing is deleted");
+    assert!(crate::diagnostics::said_whole(
+        &sheet,
+        "was not deleted. Delete it again once it has opened."
+    ));
+}
+
+#[test]
+fn a_delete_of_a_sheet_being_restored_says_why_after_a_long_path() {
+    let tmp = long_tempdir();
+    let (mut app, sheet) = remove_dialog_in_a_long_folder(&tmp);
+    let _generation = app.document_state.pending_restores.begin(sheet.clone());
+
+    let confirmed = app.handle_remove_confirm(RemoveChoice::DeleteFile);
+
+    assert_eq!(confirmed.units(), 0);
+    assert!(sheet.exists(), "nothing is deleted");
+    assert!(crate::diagnostics::said_whole(
+        &sheet,
+        "was not deleted. Delete it again once the restore has finished."
+    ));
+}
