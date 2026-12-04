@@ -16,7 +16,8 @@ use super::metrics::{
 use super::rows::{dot_face, medium};
 use super::{LayersPanelMsg, LayersPanelUi, PcbLayersPanel, SP, TS, row_button};
 use crate::app::PcbViewMsg;
-use crate::kit::layer_faces::{lifted_card, ring_swatch};
+use crate::kit::layer_faces::ring_swatch;
+use crate::kit::note_face::raised_box;
 use crate::kit::surface;
 use crate::kit::svg_glyph::svg_ink;
 use crate::kit::swatch::opaque;
@@ -101,7 +102,7 @@ pub(super) fn view<'a>(
     let card = container(body)
         .width(CARD)
         .padding(CARD_PAD)
-        .style(lifted_card(fill, line, shadow));
+        .style(raised_box(fill, line, Radii::GRAPHITE.card, shadow));
     Some(
         container(card)
             .padding(Padding {

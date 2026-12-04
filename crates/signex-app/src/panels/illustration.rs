@@ -129,7 +129,7 @@ pub(crate) fn field_row<'a>(
     let is_lit = is_field_highlighted(ctx, &field);
     let row = container(content)
         .width(Length::Fill)
-        .style(crate::kit::small_panel::lit_row(is_lit));
+        .style(crate::kit::small_panel::hover_link_glow(is_lit));
     mouse_area(row)
         .on_enter(PanelMsg::Illustration(IllustrationMsg::FieldHovered(
             field.clone(),

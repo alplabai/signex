@@ -1,8 +1,8 @@
 //! Object Visibility (All Objects, then one row per kind) and Mask and Dim
 //! Settings, on the same four columns.
 
-use iced::widget::tooltip::Position;
 use iced::widget::container;
+use iced::widget::tooltip::Position;
 use iced::{Element, Length, Padding, Widget};
 use signex_i18n::{MessageId, ids, t};
 use signex_renderer::pcb::{BoardObject, DIMMED_ALPHA};
@@ -16,10 +16,10 @@ use super::{
     static_slider,
 };
 use crate::app::PcbViewMsg;
+use crate::kit::frame;
+use crate::kit::svg_glyph::svg_ink;
 use crate::panels::graphite::hint_tooltip;
 use crate::panels::{PanelContext, PanelMsg};
-use crate::kit::layer_faces::bottom_rule;
-use crate::kit::svg_glyph::svg_ink;
 use crate::styles::{ChromeMetrics, ti, tokens::resolve};
 
 /// Alpha of the All Objects eye while the kinds differ.
@@ -104,7 +104,7 @@ fn all_objects_row<'a>(panel: &PcbLayersPanel, ctx: &PanelContext) -> Element<'a
         },
         ChromeMetrics::DEFAULT.row,
     )
-    .style(bottom_rule(rule))
+    .style(frame::bottom(rule))
     .boxed()
 }
 

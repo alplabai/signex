@@ -1,20 +1,15 @@
 //! Faces of the PCB Layers, Layer Stack, Polygons and Length Matching
 //! panels that no other kit piece draws: a ringed or outlined button, a
-//! palette swatch button, a card under a shadow, a bottom rule, a sized
-//! slider, a greyed checkbox and segment cell, and a colour from channels
-//! that a panel keeps as data.
+//! palette swatch button, a sized slider, a greyed checkbox and segment
+//! cell. (Their card under a shadow is [`super::note_face::raised_box`],
+//! their bottom rule [`super::frame::bottom`].)
 
-use iced::widget::{button, checkbox, container, slider};
-use iced::{Background, Border, Color, Shadow, Theme};
+use iced::widget::{button, checkbox, slider};
+use iced::{Background, Border, Color, Theme};
 
 use super::form_face::{checkbox_face, segment_face};
 use crate::panels::form_look::FormLook;
 use crate::styles::{HAIRLINE, Radii};
-
-/// A colour from channels in 0..=1 (a stack material, a shade of one).
-pub const fn rgb(r: f32, g: f32, b: f32) -> Color {
-    Color::from_rgb(r, g, b)
-}
 
 /// A round button with no fill and a ring of `width`: `accent` while `open`,
 /// `hover` under the pointer, none otherwise (a colour dot).
@@ -117,37 +112,6 @@ pub fn ringed(
             ..Border::default()
         };
         style
-    }
-}
-
-/// A card: `fill` inside a hairline `edge` at the card radius, under
-/// `shadow`.
-pub fn lifted_card(
-    fill: Color,
-    edge: Color,
-    shadow: Shadow,
-) -> impl Fn(&Theme) -> container::Style + 'static {
-    move |_: &Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            width: HAIRLINE,
-            color: edge,
-            radius: Radii::GRAPHITE.card.into(),
-            ..Border::default()
-        },
-        shadow,
-        ..container::Style::default()
-    }
-}
-
-/// A hairline `color` along the bottom edge only.
-pub fn bottom_rule(color: Color) -> impl Fn(&Theme) -> container::Style + 'static {
-    move |_: &Theme| container::Style {
-        border: Border {
-            bottom: iced::border::Side::default().width(HAIRLINE).color(color),
-            ..Border::default()
-        },
-        ..container::Style::default()
     }
 }
 
@@ -277,24 +241,6 @@ mod tests {
         assert_eq!(s.border.radius, 4.0.into());
     }
 
-    /// The card is its fill in a hairline under the given shadow; the rule
-    /// is on the bottom side only.
-    #[test]
-    fn the_card_and_the_rule_draw_what_they_name() {
-        let shadow = Shadow {
-            blur_radius: 7.0,
-            ..Shadow::default()
-        };
-        let card = lifted_card(Color::WHITE, Color::BLACK, shadow)(&Theme::Dark);
-        assert_eq!(card.shadow, shadow);
-        assert_eq!(card.border.width, HAIRLINE);
-        assert_eq!(card.border.radius, Radii::GRAPHITE.card.into());
-        let rule = bottom_rule(Color::BLACK)(&Theme::Dark);
-        assert_eq!(rule.border.width, 0.0);
-        assert_eq!(rule.border.bottom.width, HAIRLINE);
-        assert_eq!(rule.border.bottom.color, Color::BLACK);
-    }
-
     /// The slider's rail and handle follow the sizes given; a faint one
     /// draws the faint ink on both.
     #[test]
@@ -314,9 +260,9 @@ mod tests {
     }
 
     /// A greyed checkbox reads in the faint ink; a segment fades only when
-    /// greyed; `rgb` keeps its channels.
+    /// greyed.
     #[test]
-    fn greyed_pieces_fade_and_rgb_keeps_channels() {
+    fn greyed_pieces_fade() {
         let tick = greyed_checkbox(&Theme::Dark, checkbox::Status::Active { is_checked: false });
         assert_eq!(tick.text_color, Some(FormLook::of(&Theme::Dark).ink4));
         let plain = dimmed_segment(true, false)(&Theme::Dark, ACTIVE);
@@ -328,6 +274,5 @@ mod tests {
             faded.text_color,
             crate::styles::dimmed_button(want).text_color
         );
-        assert_eq!(rgb(0.1, 0.2, 0.3), Color::from_rgb(0.1, 0.2, 0.3));
     }
 }

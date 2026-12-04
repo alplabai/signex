@@ -71,7 +71,9 @@ pub fn field_swap(
 /// A `.btn` with a glyph and a label: the theme's primary fill when
 /// `primary`, else the field fill washed by the hover overlay (hover and
 /// press alike) inside a hairline edge. The label takes `ink`, the corners
-/// `radius`; without `enabled` the whole face fades.
+/// `radius`; without `enabled` the whole face fades. Not `primary` at the
+/// small radius it is also the small outlined button (a library row's
+/// Pick…).
 pub fn labelled(
     tokens: &ThemeTokens,
     primary: bool,
@@ -150,6 +152,18 @@ mod tests {
             face(&Theme::Dark, button::Status::Active).text_color,
             Color::WHITE
         );
+    }
+
+    /// A small outlined button (the library row's Pick…) keeps its hairline
+    /// and fades only while disabled.
+    #[test]
+    fn the_outlined_button_fades_while_disabled() {
+        let t = signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteDark);
+        let face = |enabled| labelled(&t, false, ti(t.text), Radii::GRAPHITE.small, enabled);
+        let live = face(true)(&Theme::Dark, button::Status::Active);
+        let off = face(false)(&Theme::Dark, button::Status::Disabled);
+        assert_eq!(live.border.width, HAIRLINE);
+        assert!(off.text_color.a < live.text_color.a);
     }
 
     /// A picked row keeps its fill under the pointer; a bare row shows the

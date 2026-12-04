@@ -1,8 +1,11 @@
 //! Faces and measures the small panels share (the library row, the net
 //! class list, the selection filter, a part list, the document options):
-//! an outlined button that fades while off, a text link, a list row washed
-//! on hover, a ghost button that mutes its label while disabled and the
-//! row a hovered callout lights.
+//! a kind toggle that fades while off, a text link, a list row washed on
+//! hover, a text input laid over a pick list and the row a hovered callout
+//! lights. (A small outlined button that fades while disabled is
+//! [`super::button_faces::labelled`]; a ghost button that mutes its label
+//! while disabled is [`super::form::greyable_button`] over
+//! [`super::form_face::ghost_face`].)
 
 use iced::widget::{button, container, text_input};
 use iced::{Background, Border, Color, Padding, Theme};
@@ -11,7 +14,7 @@ use signex_types::theme::ThemeTokens;
 use super::inset;
 use crate::panels::form_look::FormLook;
 use crate::styles::radii::Radii;
-use crate::styles::tokens::{Overlay, composite_over, overlay, resolve};
+use crate::styles::tokens::resolve;
 use crate::styles::{HAIRLINE, dimmed_button, ti};
 
 /// Gap between the lines of an empty-state card (title, body, caption).
@@ -27,38 +30,6 @@ const PART_ROW_HOVER_ALPHA: f32 = 0.04;
 /// sides.
 pub fn icon_ghost_pad() -> Padding {
     inset::xy(6.0, 4.0)
-}
-
-/// A small outlined button (Pick…): the field fill, a hairline in the
-/// border token, the small radius, a hover wash; faded as a whole while
-/// disabled.
-pub fn outlined_fading(
-    tokens: &ThemeTokens,
-) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
-    let fill = resolve(tokens).field;
-    let (ink, edge) = (ti(tokens.text), ti(tokens.border));
-    let hover = composite_over(overlay(tokens, Overlay::Hover), fill);
-    move |_: &Theme, status: button::Status| {
-        let style = button::Style {
-            background: Some(Background::Color(match status {
-                button::Status::Hovered | button::Status::Pressed => hover,
-                _ => fill,
-            })),
-            text_color: ink,
-            border: Border {
-                width: HAIRLINE,
-                color: edge,
-                radius: Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            ..button::Style::default()
-        };
-        if status == button::Status::Disabled {
-            dimmed_button(style)
-        } else {
-            style
-        }
-    }
 }
 
 /// A kind toggle's face: the field fill (sunken on hover while `live`), a
@@ -128,16 +99,6 @@ pub fn part_row(
     }
 }
 
-/// The form ghost button; a disabled one loses its hover and mutes its
-/// label to the faint ink.
-pub fn muting_ghost(theme: &Theme, status: button::Status) -> button::Style {
-    let mut style = super::form_face::ghost_face(theme, status);
-    if status == button::Status::Disabled {
-        style.text_color = FormLook::of(theme).ink4;
-    }
-    style
-}
-
 /// The form text input on a clear fill, laid over a field that is the real
 /// box (a pick list): the edge shows only while focused or refusing
 /// (`error` is the refusal's ink).
@@ -155,9 +116,9 @@ pub fn clear_over_field(
     }
 }
 
-/// A field row's ground: the form's hover-link glow while `lit`, nothing
-/// otherwise.
-pub fn lit_row(lit: bool) -> impl Fn(&Theme) -> container::Style + 'static {
+/// A field row's ground (a container, not a button face): the form's
+/// hover-link glow while `lit`, nothing otherwise.
+pub fn hover_link_glow(lit: bool) -> impl Fn(&Theme) -> container::Style + 'static {
     move |theme: &Theme| container::Style {
         background: lit.then(|| Background::Color(FormLook::of(theme).selected_hover)),
         ..container::Style::default()
@@ -171,16 +132,6 @@ mod tests {
 
     fn dark() -> ThemeTokens {
         theme_tokens(ThemeId::GraphiteDark)
-    }
-
-    /// The outlined button fades only while disabled.
-    #[test]
-    fn the_outlined_button_fades_while_disabled() {
-        let face = outlined_fading(&dark());
-        let live = face(&Theme::Dark, button::Status::Active);
-        let off = face(&Theme::Dark, button::Status::Disabled);
-        assert_eq!(live.border.width, HAIRLINE);
-        assert!(off.text_color.a < live.text_color.a);
     }
 
     /// A toggle that is off fades; one that is on and not live ignores hover.
@@ -238,13 +189,10 @@ mod tests {
         assert_eq!(refused.border.color, Color::BLACK);
     }
 
-    /// A disabled ghost mutes its label; a lit row has a ground, an unlit one none.
+    /// A lit row has a ground, an unlit one none.
     #[test]
-    fn a_disabled_ghost_mutes_and_only_a_lit_row_glows() {
-        let live = muting_ghost(&Theme::Dark, button::Status::Active);
-        let off = muting_ghost(&Theme::Dark, button::Status::Disabled);
-        assert_ne!(live.text_color, off.text_color);
-        assert!(lit_row(true)(&Theme::Dark).background.is_some());
-        assert!(lit_row(false)(&Theme::Dark).background.is_none());
+    fn only_a_lit_row_glows() {
+        assert!(hover_link_glow(true)(&Theme::Dark).background.is_some());
+        assert!(hover_link_glow(false)(&Theme::Dark).background.is_none());
     }
 }

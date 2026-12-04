@@ -99,6 +99,16 @@ mod tests {
         assert_eq!(at(band), [false, false, true, false]);
     }
 
+    /// A bottom rule is a hairline of its colour on the bottom side, with
+    /// no all-round edge.
+    #[test]
+    fn a_bottom_rule_is_a_hairline_of_its_colour() {
+        let rule = bottom(Color::BLACK)(&Theme::Dark);
+        assert_eq!(rule.border.width, 0.0);
+        assert_eq!(rule.border.bottom.width, Some(HAIRLINE));
+        assert_eq!(rule.border.bottom.color, Some(Color::BLACK));
+    }
+
     /// A framed ground has its fill, its ink and a hairline all round.
     #[test]
     fn a_framed_ground_keeps_its_ink() {

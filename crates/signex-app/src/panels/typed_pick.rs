@@ -2,13 +2,15 @@
 //! text box lies over a pick list's field and leaves its chevron free, so a
 //! press on the chevron opens the list at the field's full width.
 
-use iced::widget::text_input::{Status as InputStatus, Style as InputFace};
 use iced::widget::{Space, row, stack};
-use iced::{Alignment, Color, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Length, Widget as _};
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::{Label, text, text_input};
 
 use super::PanelMsg;
+// The form field look on a clear fill: the pick list under it is the
+// field. Its edge shows only while focused or refusing.
+use crate::kit::small_panel::clear_over_field as over_field_style;
 use crate::styles::{Spacing, TypeScale};
 
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -65,15 +67,10 @@ impl<'a> TypedPick<'a> {
     }
 }
 
-/// The form field look on a clear fill: the pick list under it is the
-/// field. Its edge shows only while focused or refusing.
-fn over_field_style(error: Option<Color>) -> impl Fn(&Theme, InputStatus) -> InputFace {
-    crate::kit::small_panel::clear_over_field(error)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use iced::Theme;
     use signex_i18n::UserText;
 
     fn control<'a>() -> Element<'a, PanelMsg> {

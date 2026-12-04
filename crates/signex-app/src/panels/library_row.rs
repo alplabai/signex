@@ -388,10 +388,17 @@ fn small_button<'a>(
     on_press: Option<PanelMsg>,
     tokens: &ThemeTokens,
 ) -> Element<'a, PanelMsg> {
+    let face = crate::kit::button_faces::labelled(
+        tokens,
+        false,
+        ti(tokens.text),
+        RADII.small,
+        on_press.is_some(),
+    );
     button(text(label).size(TS.caption))
         .padding([SP.xs, SP.m])
         .on_press_maybe(on_press)
-        .style(crate::kit::small_panel::outlined_fading(tokens))
+        .style(face)
         .boxed()
 }
 
