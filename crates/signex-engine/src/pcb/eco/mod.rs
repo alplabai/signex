@@ -55,8 +55,8 @@ pub use change::{
 };
 pub use compare::{
     ChooseRefusal, CompareAction, CompareCounts, CompareJump, CompareKind, CompareObject,
-    CompareReport, CompareRow, CompareRowId, CompareValue, Compared, Direction, Unavailable,
-    compare, unavailable_text,
+    CompareReport, CompareRow, CompareRowId, CompareValue, Compared, Direction, StagedChange,
+    Unavailable, compare, unavailable_text,
 };
 pub use diff::diff_board;
 pub(crate) use diff::remint_pads_and_cutouts;
@@ -65,8 +65,8 @@ pub use nets::refresh_nets;
 pub use pours::{BlanketPourWant, blanket_pour_wants};
 pub use report::{blocked_text, note_text, report_text};
 pub use take::{
-    PinMove, TakeBlock, TakeChange, TakeInput, TakeKey, TakeList, TakeRow, TakeSheet, diff_takes,
-    take_commands,
+    PinMove, TakeBlock, TakeChange, TakeInput, TakeKey, TakeList, TakeRow, TakeSheet,
+    board_part_unit, diff_takes, take_commands,
 };
 
 #[cfg(test)]

@@ -15,7 +15,7 @@ use signex_widgets::text;
 use super::fit;
 
 use crate::app::{CompiledDesignMsg, Message};
-use crate::kit::{surface, tab_faces};
+use crate::kit::{prefs_faces, surface};
 use crate::panels::PanelContext;
 use crate::panels::compiled_design::{ChannelStripView, ChannelTabView};
 use crate::styles::{Radii, TypeScale, ti, tokens::resolve};
@@ -135,10 +135,10 @@ fn card<'a>(
     let content = container(column![header, body].spacing(GAP))
         .padding(GAP)
         .width(Length::Fill)
-        .style(tab_faces::edged(
+        .style(prefs_faces::framed_with_width(
             Some(fill),
-            if is_on { 2.0 } else { 1.0 },
             if is_on { accent } else { edge },
+            if is_on { 2.0 } else { 1.0 },
             Radii::GRAPHITE.card,
         ));
     // A channel the variant leaves out is greyed and crossed (#2662).

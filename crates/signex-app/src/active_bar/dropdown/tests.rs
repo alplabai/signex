@@ -727,7 +727,7 @@ const GOLDEN: &[(ActiveBarMenu, bool, bool, &[&str])] = &[
             "ITEM:Sheet Symbol|disabled=false|icon=true|checked=false|shortcut=None",
             "ITEM:Sheet Entry|disabled=false|icon=true|checked=false|shortcut=None",
             "ITEM:Device Sheet Symbol|disabled=true|icon=true|checked=false|shortcut=None",
-            "ITEM:Reuse Block…|disabled=true|icon=true|checked=false|shortcut=None",
+            "ITEM:Reuse Block…|disabled=false|icon=true|checked=false|shortcut=None",
         ],
     ),
     (
@@ -738,7 +738,7 @@ const GOLDEN: &[(ActiveBarMenu, bool, bool, &[&str])] = &[
             "ITEM:Sheet Symbol|disabled=false|icon=true|checked=false|shortcut=None",
             "ITEM:Sheet Entry|disabled=false|icon=true|checked=false|shortcut=None",
             "ITEM:Device Sheet Symbol|disabled=true|icon=true|checked=false|shortcut=None",
-            "ITEM:Reuse Block…|disabled=true|icon=true|checked=false|shortcut=None",
+            "ITEM:Reuse Block…|disabled=false|icon=true|checked=false|shortcut=None",
         ],
     ),
     (
@@ -749,7 +749,7 @@ const GOLDEN: &[(ActiveBarMenu, bool, bool, &[&str])] = &[
             "ITEM:Sheet Symbol|disabled=false|icon=true|checked=false|shortcut=None",
             "ITEM:Sheet Entry|disabled=false|icon=true|checked=false|shortcut=None",
             "ITEM:Device Sheet Symbol|disabled=true|icon=true|checked=false|shortcut=None",
-            "ITEM:Reuse Block…|disabled=true|icon=true|checked=false|shortcut=None",
+            "ITEM:Reuse Block…|disabled=false|icon=true|checked=false|shortcut=None",
         ],
     ),
     (
@@ -760,7 +760,7 @@ const GOLDEN: &[(ActiveBarMenu, bool, bool, &[&str])] = &[
             "ITEM:Sheet Symbol|disabled=false|icon=true|checked=false|shortcut=None",
             "ITEM:Sheet Entry|disabled=false|icon=true|checked=false|shortcut=None",
             "ITEM:Device Sheet Symbol|disabled=true|icon=true|checked=false|shortcut=None",
-            "ITEM:Reuse Block…|disabled=true|icon=true|checked=false|shortcut=None",
+            "ITEM:Reuse Block…|disabled=false|icon=true|checked=false|shortcut=None",
         ],
     ),
     (

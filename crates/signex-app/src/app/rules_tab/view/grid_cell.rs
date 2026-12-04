@@ -24,7 +24,8 @@ use super::table::act;
 use super::{Frame, TS, user};
 use crate::app::Message;
 use crate::app::rules_tab::grid::{CellShow, RowRef, mm_text};
-use crate::kit::{inset, tab_faces, view_faces};
+use crate::kit::bar_faces::{self, InputInk};
+use crate::kit::{inset, prefs_faces, tab_faces};
 use crate::styles::HAIRLINE;
 
 /// Border width of the selected cell's ring and a set value's edge.
@@ -137,6 +138,11 @@ pub(super) fn view<'a>(
         let placeholder: signex_widgets::Label<'a> =
             user(parent.written().unwrap_or_default().to_string()).into();
         let is_invalid = edit.is_invalid;
+        let edge = if is_invalid {
+            style.error
+        } else {
+            style.accent
+        };
         let input: Element<'a, Message> = text_input(placeholder, edit.text.as_str())
             .id(EDITOR_ID)
             .on_input({
@@ -152,17 +158,15 @@ pub(super) fn view<'a>(
             .size(TS.body)
             .padding(inset::horizontal(m.pad))
             .width(Length::Fill)
-            .style(view_faces::inline_editor(
+            .style(bar_faces::focus_edged_input(
                 style.field_fill,
-                if is_invalid {
-                    style.error
-                } else {
-                    style.accent
-                },
+                (edge, edge),
                 0.0,
-                style.muted_ink,
-                style.ink,
-                style.text_selection,
+                InputInk {
+                    placeholder: style.muted_ink,
+                    value: style.ink,
+                    selection: style.text_selection,
+                },
             ))
             .boxed();
         return container(input)
@@ -210,7 +214,7 @@ pub(super) fn view<'a>(
         .height(m.row_height)
         .align_y(Vertical::Center)
         .clip(true)
-        .style(tab_faces::edged(fill, edge.1, edge.0, 0.0));
+        .style(prefs_faces::framed_with_width(fill, edge.0, edge.1, 0.0));
     let press = mouse_area(cell).on_press(act(frame, GridMessage::CellPressed(at)));
     tooltip(
         press,

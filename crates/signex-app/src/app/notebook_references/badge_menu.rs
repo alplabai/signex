@@ -165,7 +165,7 @@ pub fn badge_menu_list<'a>(
                 .padding([SP.xs, SP.s])
                 .width(Length::Fill)
                 .on_press(NotebookReferenceMsg::BadgeMenuRowPicked { row: index })
-                .style(crate::kit::view_faces::washed(
+                .style(crate::kit::view_faces::fill_ink(
                     chosen.then_some(selection),
                     ink,
                 ))

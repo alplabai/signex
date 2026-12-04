@@ -21,7 +21,7 @@ use crate::app::Message;
 use crate::app::rules_tab::RulesTabMsg;
 use crate::app::rules_tab::grid::{RowGroup, RowRef, RulesGrid, sets_on};
 use crate::app::rules_tab::search::{column_label, group_label, type_label};
-use crate::kit::{inset, surface, tab_faces};
+use crate::kit::{bar_faces, inset, surface, tab_faces};
 use crate::styles::tokens::resolve;
 use crate::styles::{Radii, ti};
 
@@ -195,10 +195,11 @@ fn group_header<'a>(
         .width(group_width(frame.grid(), id, m))
         .height(m.row_height)
         .on_press(act(frame, GridMessage::GroupToggled(id)))
-        .style(tab_faces::ruled_button(
+        .style(bar_faces::card_button(
             style.header_fill,
             style.ink,
-            style.line,
+            (style.line, style.line),
+            0.0,
         ));
     let tip = if is_open {
         ids::RULES_GROUP_COLLAPSE

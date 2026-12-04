@@ -16,6 +16,7 @@ use signex_widgets::text;
 use super::look::{Glyph, ICON, glyph, icon_button, mono_font, ui_font};
 use super::row_drag::GRIP_W;
 use crate::app::Message;
+use crate::kit::chrome_faces::dialog_faces::row_ground;
 use crate::kit::{inset, surface, tab_faces};
 use crate::styles::{HAIRLINE, Radii, Spacing, TypeScale, tokens as ink};
 
@@ -386,6 +387,6 @@ fn hover_layer<'a>(
     container(overlay)
         .width(Length::Fill)
         .height(Length::Fill)
-        .style(tab_faces::shaped_fill(Some(hovered), radius))
+        .style(row_ground(Some(hovered), radius))
         .boxed()
 }

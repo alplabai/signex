@@ -13,12 +13,15 @@
 
 use chrono::Utc;
 use iced::widget::{Column, column, container};
-use iced::{Border, Color, Element, Length, Theme, Widget};
+use iced::{Color, Element, Length, Widget};
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_widgets::theme_ext;
 use signex_widgets::{button, text};
 
 use super::{PanelBody, PanelContext, PanelMsg};
+use crate::kit::held_faces::{
+    HISTORY_CARD_GAP, history_button_pad, history_card_pad, outlined_card, quiet_outline_button,
+};
 use crate::styles::{Spacing, TypeScale};
 
 mod diff_view;
@@ -175,7 +178,7 @@ pub fn view_history<'a>(ctx: &'a PanelContext) -> PanelBody<'a, PanelMsg> {
             panel_bg,
         ),
         HistoryRenderMode::Ready => {
-            let mut col: Column<Element<'a, PanelMsg>> = column![].spacing(6);
+            let mut col: Column<Element<'a, PanelMsg>> = column![].spacing(HISTORY_CARD_GAP);
 
             if state.dirty {
                 col = col.push(working_tree_card(i18n, primary, muted, border, panel_bg));
@@ -236,19 +239,9 @@ fn message_card<'a, M: 'a>(
     bg: Option<iced::Background>,
 ) -> Element<'a, M> {
     container(text(msg).size(TS.label).color(muted))
-        .padding([6.0, SP.m])
+        .padding(history_card_pad())
         .width(Length::Fill)
-        .style(move |_theme: &iced::Theme| container::Style {
-            background: bg,
-            text_color: Some(muted),
-            border: Border {
-                width: 1.0,
-                radius: 3.0.into(),
-                color: border_c,
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(outlined_card(bg, muted, border_c))
         .boxed()
 }
 
@@ -290,21 +283,11 @@ fn commit_card<'a>(
         ids::PANELS_HISTORY_RESTORE
     };
     let restore_btn = button(text(t!(i18n, restore_label)).size(TS.caption).color(muted))
-        .padding([SP.xs, 6.0])
+        .padding(history_button_pad())
         .on_press(PanelMsg::HistoryRestoreClicked {
             sha: entry.sha.clone(),
         })
-        .style(move |_t: &Theme, _| iced::widget::button::Style {
-            background: None,
-            border: Border {
-                width: 1.0,
-                radius: 2.0.into(),
-                color: border_c,
-                ..Border::default()
-            },
-            text_color: muted,
-            ..iced::widget::button::Style::default()
-        });
+        .style(quiet_outline_button(muted, border_c));
 
     let mut footer = iced::widget::row![
         text(signex_i18n::UserText::new(short_sha(&entry.sha)))
@@ -321,19 +304,9 @@ fn commit_card<'a>(
                     .size(TS.caption)
                     .color(muted),
             )
-            .padding([SP.xs, 6.0])
+            .padding(history_button_pad())
             .on_press(PanelMsg::HistoryRestoreCancelled)
-            .style(move |_t: &Theme, _| iced::widget::button::Style {
-                background: None,
-                border: Border {
-                    width: 1.0,
-                    radius: 2.0.into(),
-                    color: border_c,
-                    ..Border::default()
-                },
-                text_color: muted,
-                ..iced::widget::button::Style::default()
-            })
+            .style(quiet_outline_button(muted, border_c))
             .boxed(),
         );
     }
@@ -349,19 +322,9 @@ fn commit_card<'a>(
     .spacing(SP.xs);
 
     container(card_inner)
-        .padding([6.0, SP.m])
+        .padding(history_card_pad())
         .width(Length::Fill)
-        .style(move |_theme: &Theme| container::Style {
-            background: bg,
-            text_color: Some(primary),
-            border: Border {
-                width: 1.0,
-                radius: 3.0.into(),
-                color: border_c,
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(outlined_card(bg, primary, border_c))
         .boxed()
 }
 
@@ -425,19 +388,9 @@ fn working_tree_card<'a, M: 'a>(
     ]
     .spacing(SP.xs);
     container(inner)
-        .padding([6.0, SP.m])
+        .padding(history_card_pad())
         .width(Length::Fill)
-        .style(move |_theme: &iced::Theme| container::Style {
-            background: bg,
-            text_color: Some(primary),
-            border: Border {
-                width: 1.0,
-                radius: 3.0.into(),
-                color: border_c,
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(outlined_card(bg, primary, border_c))
         .boxed()
 }
 

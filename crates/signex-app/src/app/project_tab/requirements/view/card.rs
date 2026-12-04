@@ -479,7 +479,7 @@ impl Card<'_> {
                 project_id,
                 RequirementsMsg::FieldSubmitted { index, field },
             ))
-            .style(tab_faces::refusable_input(refused, err, err_soft))
+            .style(tab_faces::error_tinted_input(refused, err, err_soft))
             .font(mono())
             .size(TS.body)
             .padding(SP.xs)

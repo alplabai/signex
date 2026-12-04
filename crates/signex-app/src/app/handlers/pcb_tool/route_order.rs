@@ -7,18 +7,19 @@
 //! one undo step. The pair and Multi-Route plans are `bus_order`. See
 //! `docs/CLI.md`, "Routing a board".
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use signex_drc::DrcRules;
 use signex_engine::pcb::draw::{self, TrackStyle};
 use signex_engine::pcb::primitive_edit::{ViaEdit, edit_vias};
 use signex_engine::pcb::route::{
-    LegRequest, LoopRemoval, PadAt, PadEnd, RouteDraft, RouteMode, RoutedLeg, SEARCH_BUDGET,
-    copper_under, end_via, join_pads, pad_end, start_on_copper, via_pad_end,
+    LegRequest, LoopRemoval, PadAt, PadEnd, RouteDraft, RouteGloss, RouteMode, RoutedLeg,
+    SEARCH_BUDGET, copper_under, end_via, join_pads, pad_end, start_on_copper, via_pad_end,
 };
 use signex_engine::pcb::{BoardCommand, BoardItem, BoardItemId};
 use signex_i18n::{Arg, Translatable, ids, t};
-use signex_types::corner::CornerRule;
+use signex_types::corner::{CornerMode, CornerRule};
 use signex_types::net_class::NetClass;
 use signex_types::pcb::{PcbBoard, Point, Via};
 use signex_types::pcb_layer::CopperLayer;
@@ -26,6 +27,9 @@ use signex_types::pcb_stack::board_copper_layers;
 use uuid::Uuid;
 
 use super::route_end::with_end_via;
+use super::route_gloss::{
+    GlossInputs, checked_route_gloss, first_and_last, glosses, moved_by_gloss,
+};
 use super::route_loops::{removes_loops, route_commands};
 use super::router::{RouterState, refusal_line, route_on, rule_via, rule_width};
 use super::side_by_side::net_name;
@@ -50,7 +54,19 @@ pub(crate) struct RouteOrder {
     /// What the route takes off when it lands (#3498): only what the
     /// order's own operands ask, never the person's switches.
     pub loops: LoopRemoval,
+    /// How the route and the tracks it pushes are glossed (#3498): only
+    /// the order's own operands, off unless given.
+    pub gloss: RouteGloss,
     pub dry_run: bool,
+}
+
+/// What an order landed, or for a dry run would land: the route, the items
+/// of the old runs it took off, and the tracks gloss moved (#3498).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct RouteLanded {
+    pub made: RouteMade,
+    pub removed: Vec<BoardItemId>,
+    pub glossed: Vec<Uuid>,
 }
 
 /// What an order made, or for a dry run would make.
@@ -94,8 +110,8 @@ impl Signex {
         &mut self,
         path: &Path,
         order: &RouteOrder,
-    ) -> Result<(RouteMade, Vec<BoardItemId>), Translatable> {
-        let (made, commands, removed) = {
+    ) -> Result<RouteLanded, Translatable> {
+        let (made, commands, removed, glossed) = {
             let board = self
                 .document_state
                 .pcb_board(path)
@@ -103,11 +119,36 @@ impl Signex {
             let (rules, classes) = self
                 .board_design_rules(path, board)
                 .map_err(|why| Translatable::new(ids::PCB_ROUTE_NO_RULES).arg("why", why))?;
-            let made = match order.tool {
+            let mut made = match order.tool {
                 BoardPlaceTool::DiffPairRouting | BoardPlaceTool::MultiRoute => {
                     super::bus_order::plan_bus(board, &rules, &classes, order)?
                 }
                 _ => plan_single(board, &rules, &classes, order)?,
+            };
+            // Glossed and checked here, with no drawn copy (#3498, B).
+            let laid: BTreeMap<Uuid, CornerMode> = (made.draft.tracks.iter())
+                .map(|t| (t.uuid, order.corner.mode))
+                .collect();
+            let inputs = GlossInputs {
+                board,
+                rules: &rules,
+                classes: &classes,
+                efforts: if glosses(order.tool) {
+                    order.gloss
+                } else {
+                    RouteGloss::default()
+                },
+                frozen: order.corner.mode,
+                laid: &laid,
+                pinned: first_and_last(&order.points),
+            };
+            let glossed = match checked_route_gloss(&inputs, &made.draft) {
+                Some(landing) => {
+                    let moved = moved_by_gloss(&made.draft, &landing);
+                    made.draft = landing;
+                    moved
+                }
+                None => Vec::new(),
             };
             let loops = if removes_loops(order.tool) {
                 order.loops
@@ -124,10 +165,14 @@ impl Signex {
                 })?;
                 commands.push(join);
             }
-            (made, commands, removed)
+            (made, commands, removed, glossed)
         };
         let revision = self.land_order(path, order.tool, commands, order.dry_run)?;
-        Ok((RouteMade { revision, ..made }, removed))
+        Ok(RouteLanded {
+            made: RouteMade { revision, ..made },
+            removed,
+            glossed,
+        })
     }
 
     /// Place `order`'s via on the board at `path` as one undo step (none for
@@ -275,6 +320,7 @@ fn plan_single(
         bus: None,
         joined: Vec::new(),
         joined_lines: Vec::new(),
+        gloss: Default::default(),
     };
     let mut joined = Vec::new();
     let mut anchor = start;

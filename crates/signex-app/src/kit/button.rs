@@ -383,6 +383,89 @@ pub fn tint_by(
     }
 }
 
+/// A bare button in `ink`: no fill, no edge, the same at every status (a
+/// glyph or a link inside a chip).
+pub fn flat_ink(ink: Color) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    move |_: &Theme, _: button::Status| button::Style {
+        background: None,
+        text_color: ink,
+        ..button::Style::default()
+    }
+}
+
+/// A bare row button: `lit` paints it `tint`, else a hover (not a press)
+/// paints `hover`; the ink stays the button's own.
+pub fn lit_row(
+    lit: bool,
+    tint: Color,
+    hover: Color,
+) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    move |_: &Theme, status: button::Status| button::Style {
+        background: if lit {
+            Some(Background::Color(tint))
+        } else {
+            matches!(status, button::Status::Hovered).then_some(Background::Color(hover))
+        },
+        ..button::Style::default()
+    }
+}
+
+/// `base` that, while `on`, takes `fill` and `ink` inside its own edge (a
+/// tool button whose popover is open).
+pub fn lit(
+    base: impl Fn(&Theme, button::Status) -> button::Style + 'static,
+    on: bool,
+    fill: Color,
+    ink: Color,
+) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    move |theme: &Theme, status: button::Status| {
+        let mut style = base(theme, status);
+        if on {
+            style.background = Some(Background::Color(fill));
+            style.text_color = ink;
+        }
+        style
+    }
+}
+
+#[cfg(test)]
+mod lit_tests {
+    use super::*;
+
+    #[test]
+    fn a_lit_row_takes_the_tint_before_the_hover() {
+        let at = |lit, status| lit_row(lit, Color::WHITE, Color::BLACK)(&Theme::Dark, status);
+        assert_eq!(
+            at(true, button::Status::Active).background,
+            Some(Background::Color(Color::WHITE))
+        );
+        assert_eq!(
+            at(false, button::Status::Hovered).background,
+            Some(Background::Color(Color::BLACK))
+        );
+        assert_eq!(at(false, button::Status::Pressed).background, None);
+    }
+
+    #[test]
+    fn a_lit_button_keeps_its_edge_and_a_flat_one_has_none() {
+        let edged = |_: &Theme, _: button::Status| button::Style {
+            border: Border {
+                width: 1.0,
+                ..Border::default()
+            },
+            ..button::Style::default()
+        };
+        let on = lit(edged, true, Color::WHITE, Color::BLACK)(&Theme::Dark, button::Status::Active);
+        assert_eq!(on.background, Some(Background::Color(Color::WHITE)));
+        assert_eq!(on.text_color, Color::BLACK);
+        assert_eq!(on.border.width, 1.0);
+        let flat = flat_ink(Color::WHITE)(&Theme::Dark, button::Status::Hovered);
+        assert_eq!((flat.background, flat.text_color), (None, Color::WHITE));
+        let still = flat_ink(Color::WHITE)(&Theme::Dark, button::Status::Active);
+        assert_eq!((still.background, still.text_color), (None, Color::WHITE));
+    }
+}
+
 #[cfg(test)]
 mod footprint_properties_tests {
     use super::*;

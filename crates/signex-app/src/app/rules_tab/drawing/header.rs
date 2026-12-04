@@ -11,8 +11,8 @@ use signex_widgets::{Label, button, text, tooltip};
 
 use super::clearance::Object;
 use super::{PreviewMsg, PreviewTarget};
+use crate::kit::button_faces;
 use crate::kit::svg_glyph::svg_ink;
-use crate::kit::tab_faces;
 use crate::styles::tokens::{Overlay, muted_text, overlay, resolve};
 use crate::styles::{ChromeMetrics, Radii, Spacing, TypeScale, ti};
 
@@ -81,10 +81,10 @@ fn expand_button<'a>(
     .height(side)
     .padding(Padding::ZERO)
     .on_press(PreviewMsg::ExpandToggled)
-    .style(tab_faces::inked_overlay_button(
-        ink,
+    .style(button_faces::washed(
         hover,
         pressed,
+        Some(ink),
         Radii::GRAPHITE.control,
     ));
     let tip = if is_expanded {

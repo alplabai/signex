@@ -61,6 +61,10 @@ pub struct PlacementSession {
     /// The payload as drawn at the cursor; rebuilt whenever the payload
     /// changes.
     pub ghost: PlacementGhost,
+    /// The designator rule this session's copy is numbered by, whatever the
+    /// Designators on paste preference says: a reuse block's Keep unless
+    /// taken (#3512). `None`, as every other session has: the paste rule.
+    pub designators: Option<crate::paste_prefs::PasteDesignators>,
 }
 
 impl PlacementSession {
@@ -74,6 +78,7 @@ impl PlacementSession {
             reference_override: None,
             kind,
             ghost,
+            designators: None,
         }
     }
 

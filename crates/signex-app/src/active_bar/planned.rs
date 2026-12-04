@@ -14,13 +14,10 @@ use super::ActiveBarAction;
 
 /// Every tool that is still a placeholder, with the name the Messages line
 /// uses when it refuses the click.
-pub const PLANNED_TOOLS: &[(ActiveBarAction, &str)] = &[
-    (
-        ActiveBarAction::PlaceDeviceSheetSymbol,
-        "Device Sheet Symbol",
-    ),
-    (ActiveBarAction::PlaceReuseBlock, "Reuse Block"),
-];
+pub const PLANNED_TOOLS: &[(ActiveBarAction, &str)] = &[(
+    ActiveBarAction::PlaceDeviceSheetSymbol,
+    "Device Sheet Symbol",
+)];
 
 /// The user-facing name of `action` when it is a planned placeholder.
 pub fn planned_name(action: &ActiveBarAction) -> Option<&'static str> {
@@ -50,7 +47,8 @@ mod tests {
     /// fails here; add a real tool instead, or — if a placeholder really
     /// must ship — add its name to this list in the same change and say
     /// why in the PR.
-    const EXPECTED: &[&str] = &["Device Sheet Symbol", "Reuse Block"];
+    /// Reuse Block left with #3512.
+    const EXPECTED: &[&str] = &["Device Sheet Symbol"];
 
     #[test]
     fn planned_tool_set_can_only_shrink() {

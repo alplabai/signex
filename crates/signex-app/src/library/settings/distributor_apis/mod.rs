@@ -12,13 +12,15 @@ mod order;
 pub(crate) use order::grip_handle;
 
 use iced::widget::{column, container, mouse_area, row};
-use iced::{Background, Border, Element, Font, Length, Theme, Widget};
+use iced::{Element, Font, Length, Theme, Widget};
 use signex_i18n::I18n;
 use signex_library::DistributorSource;
 use signex_types::theme::ThemeTokens;
-use signex_widgets::{Label, text, text_input};
+use signex_widgets::{Label, text};
 
-use crate::styles::{PillTone, Radii, Spacing, TypeScale, ti, tokens::resolve};
+// A Graphite text field: field fill, hairline, accent border when focused.
+use crate::kit::library_faces::focus_ring_field as field_style;
+use crate::styles::{PillTone, Spacing, TypeScale, ti, tokens::resolve};
 
 use super::super::messages::{LibraryMessage, SettingsMsg};
 use super::super::state::DistributorSettings;
@@ -144,32 +146,4 @@ fn empty_card<'a>(
         .width(Length::Fill)
         .style(crate::styles::panel_content(tokens));
     crate::styles::dashed_frame(inside.boxed(), crate::styles::empty_card_outline(tokens))
-}
-
-/// A Graphite text field: field fill, hairline, accent border when focused.
-fn field_style(tokens: &ThemeTokens) -> impl Fn(&Theme, text_input::Status) -> text_input::Style {
-    let r = resolve(tokens);
-    let (fill, line, focus, ink, hint) = (
-        r.field,
-        ti(tokens.border),
-        ti(tokens.accent),
-        ti(tokens.text),
-        r.ink4,
-    );
-    move |_: &Theme, status: text_input::Status| text_input::Style {
-        background: Background::Color(fill),
-        border: Border {
-            width: 1.0,
-            color: if matches!(status, text_input::Status::Focused { .. }) {
-                focus
-            } else {
-                line
-            },
-            radius: Radii::GRAPHITE.control.into(),
-            ..Border::default()
-        },
-        placeholder: hint,
-        value: ink,
-        selection: iced::Color { a: 0.3, ..focus },
-    }
 }

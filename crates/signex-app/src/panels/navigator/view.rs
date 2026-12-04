@@ -7,7 +7,7 @@
 
 use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{Column, Space, column, container, row, svg};
-use iced::{Alignment, Background, Border, Color, Element, Font, Length, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Font, Length, Widget as _};
 use signex_i18n::{UserText, ids, t};
 use signex_widgets::text;
 use signex_widgets::tree_view::{TreeIcon, TreeMsg};
@@ -151,7 +151,7 @@ fn sheet_row<'a>(ctx: &'a PanelContext, line: NavigatorRow) -> Element<'a, Panel
             TS.body,
             quiet,
         ))
-        .padding(0)
+        .padding(iced::Padding::ZERO)
         .on_press(PanelMsg::Navigator(TreeMsg::Toggle(line.key.clone())))
         .style(crate::styles::ghost_button(tokens))
         .boxed()
@@ -221,20 +221,16 @@ fn sheet_row<'a>(ctx: &'a PanelContext, line: NavigatorRow) -> Element<'a, Panel
     let bar_ink = line.is_active.then(|| ti(tokens.accent));
     let pressed = signex_widgets::button(content)
         .width(Length::Fill)
-        .padding([0.0, SP.s])
+        .padding(crate::kit::inset::horizontal(SP.s))
         .on_press(PanelMsg::Navigator(TreeMsg::Select(line.key)))
         .style(crate::styles::menu_item(tokens));
     let framed = row![accent_bar(bar_ink), pressed].align_y(Alignment::Center);
     container(framed)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: fill.map(Background::Color),
-            border: Border {
-                radius: Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::rounded_fill(
+            fill,
+            Radii::GRAPHITE.small,
+        ))
         .boxed()
 }
 
@@ -251,7 +247,7 @@ fn full_names_tip<'a>(
             text(UserText::new(label.to_owned())).size(TS.caption),
             text(UserText::new(file.to_owned())).size(TS.caption),
         ]
-        .spacing(SP.xs / 2.0),
+        .spacing(crate::kit::metrics::STEP_XS_HALF),
     )
     .padding([SP.xs, SP.s])
     .style(crate::styles::context_menu(&ctx.tokens));
@@ -266,10 +262,7 @@ fn accent_bar<'a>(ink: Option<Color>) -> Element<'a, PanelMsg> {
     container(Space::new())
         .width(2.0 * HAIRLINE)
         .height(CM.row)
-        .style(move |_: &Theme| container::Style {
-            background: ink.map(Background::Color),
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::fill(ink))
         .boxed()
 }
 

@@ -140,6 +140,10 @@ pub struct PinMapInlineState {
     /// Live buffer for the target pad-number text input. Cleared on
     /// open / save / cancel.
     pub override_buf: String,
+    /// The last Match by name run (#3507): its report and the suggestions
+    /// not accepted yet. Match by number, Clear overrides, an undo and a
+    /// redo drop it.
+    pub name_match: Option<signex_library::NameMatch>,
 }
 
 /// Component Preview tab state — one open row held whole, while it is

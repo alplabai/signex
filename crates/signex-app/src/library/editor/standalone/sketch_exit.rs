@@ -8,7 +8,7 @@
 
 use iced::alignment::{Horizontal, Vertical};
 use iced::widget::{Space, column, container, row};
-use iced::{Border, Element, Length, Widget as _};
+use iced::{Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, ids, t};
 use signex_types::sketch::baked_kinds::BakedKind;
 use signex_types::sketch::{SketchHost, SketchRole};
@@ -71,14 +71,10 @@ pub fn mode_bar<'a, M: Clone + 'a>(
     let dot = container(Space::new())
         .width(Length::Fixed(dot_size))
         .height(Length::Fixed(dot_size))
-        .style(move |_: &iced::Theme| iced::widget::container::Style {
-            background: Some(iced::Background::Color(accent)),
-            border: Border {
-                radius: crate::styles::Radii::GRAPHITE.pill.into(),
-                ..Border::default()
-            },
-            ..Default::default()
-        });
+        .style(crate::kit::surface::rounded_fill(
+            Some(accent),
+            crate::styles::Radii::GRAPHITE.pill,
+        ));
     let mut bar = row![
         dot,
         text(look.title)
@@ -205,23 +201,15 @@ pub fn status_line<'a, M: Clone + 'a>(
     let dot = container(Space::new())
         .width(Length::Fixed(dot_size))
         .height(Length::Fixed(dot_size))
-        .style(move |theme: &iced::Theme| iced::widget::container::Style {
-            background: Some(iced::Background::Color(colour(theme))),
-            border: Border {
-                radius: crate::styles::Radii::GRAPHITE.pill.into(),
-                ..Border::default()
-            },
-            ..Default::default()
-        });
+        .style(crate::kit::editor_faces::pill_fill_by(colour));
     let label = text(label)
         .size(TS.caption)
-        .style(move |theme: &iced::Theme| iced::widget::text::Style {
-            color: Some(match status {
+        .style(crate::kit::editor_faces::text_ink_by(
+            move |theme| match status {
                 CheckStatus::Failed => colour(theme),
                 _ => theme.palette().background.base.text,
-            }),
-            selection: None,
-        });
+            },
+        ));
     let content = row![dot, label]
         .spacing(SP.s)
         .align_y(iced::Alignment::Center);
@@ -230,17 +218,10 @@ pub fn status_line<'a, M: Clone + 'a>(
             .padding([SP.xs, SP.s])
             .width(Length::Fill)
             .on_press(msg)
-            .style(|theme: &iced::Theme, _| iced::widget::button::Style {
-                background: Some(iced::Background::Color(
-                    theme
-                        .palette()
-                        .danger
-                        .base
-                        .color
-                        .scale_alpha(SELECTABLE_TINT),
-                )),
-                ..iced::widget::button::Style::default()
-            })
+            .style(crate::kit::button::tint_by(
+                |theme| theme.palette().danger.base.color,
+                SELECTABLE_TINT,
+            ))
             .boxed(),
         None => container(content)
             .padding([SP.xs, SP.s])

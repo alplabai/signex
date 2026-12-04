@@ -17,7 +17,8 @@ use crate::app::Message;
 use crate::app::project_tab::ProjectTabMsg;
 use crate::app::project_tab::general::tab_message;
 use crate::app::state::ProjectId;
-use crate::kit::tab_faces;
+use crate::kit::chrome_faces::fields::bare_search_input;
+use crate::kit::frame;
 use crate::styles::{Radii, ti, tokens as ink};
 
 /// Width of a numeric box (120 px at the default size), in `body` units.
@@ -183,7 +184,7 @@ fn bare_input(
     tokens: &ThemeTokens,
 ) -> impl Fn(&Theme, text_input::Status) -> text_input::Style + 'static {
     let (placeholder, value) = (ink::resolve(tokens).ink4, ti(tokens.text));
-    tab_faces::bare_field(placeholder, value, Color { a: 0.4, ..value })
+    bare_search_input(value, placeholder, Color { a: 0.4, ..value })
 }
 
 /// The box of a field in `state`: hairline when built-in, the accent when
@@ -199,5 +200,5 @@ fn box_style(
         FieldState::Invalid => (r.err_soft, ti(tokens.error)),
     };
     let words = ti(tokens.text);
-    tab_faces::framed_text(fill, words, line, Radii::GRAPHITE.control)
+    frame::framed_ink(fill, words, line, Radii::GRAPHITE.control)
 }

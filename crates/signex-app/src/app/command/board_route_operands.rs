@@ -10,18 +10,19 @@ use std::path::Path;
 
 use iced::Task;
 use serde_json::{Value, json};
-use signex_engine::pcb::route::{LoopRemoval, RouteMode};
+use signex_engine::pcb::route::{GlossEffort, LoopRemoval, RouteGloss, RouteMode};
 use signex_i18n::{Translatable, ids};
 use signex_types::corner::{CornerMode, CornerRule};
 use signex_types::format::{mm_as_stored_nm, parse_pcb_layer, pcb_layer_token};
 use signex_types::pcb::{PcbBoard, Point, Segment, Via};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_types::pcb_stack::board_copper_layers;
+use uuid::Uuid;
 
 use super::operand_handlers::refused;
 use super::operand_mm::operand_mm;
 use super::{CommandArgs, CommandOutcome, OperandValue};
-use crate::app::handlers::pcb_tool::{RouteMade, RouteOrder, ViaOrder, tool_refusal};
+use crate::app::handlers::pcb_tool::{RouteLanded, RouteMade, RouteOrder, ViaOrder, tool_refusal};
 use crate::app::pcb_tools::BoardPlaceTool;
 use crate::app::{Message, Signex};
 
@@ -72,7 +73,11 @@ fn route(app: &mut Signex, args: &CommandArgs, tool: BoardPlaceTool) -> Ran {
         Ok(order) => order,
         Err(why) => return disabled(why),
     };
-    let (made, removed) = match app.run_route_order(&path, &order) {
+    let RouteLanded {
+        made,
+        removed,
+        glossed,
+    } = match app.run_route_order(&path, &order) {
         Ok(landed) => landed,
         Err(why) => return disabled(why),
     };
@@ -82,6 +87,9 @@ fn route(app: &mut Signex, args: &CommandArgs, tool: BoardPlaceTool) -> Ran {
     let mut answer = route_answer(board, &path, &order, &made);
     let removed: Vec<String> = removed.iter().map(|id| id.uuid().to_string()).collect();
     answer["removed"] = json!(removed);
+    let ids = |uuids: &[Uuid]| uuids.iter().map(Uuid::to_string).collect::<Vec<_>>();
+    answer["glossed"] = json!(ids(&glossed));
+    answer["glossed_away"] = json!(ids(&made.draft.glossed_away));
     (CommandOutcome::Answered(answer), Task::none())
 }
 
@@ -149,6 +157,7 @@ fn route_order(
         .map_err(refuse)?
         .unwrap_or_default();
     let loops = loop_operands(args, tool).map_err(refuse)?;
+    let gloss = gloss_operands(args, tool).map_err(refuse)?;
     Ok(RouteOrder {
         tool,
         points,
@@ -159,7 +168,28 @@ fn route_order(
         corner,
         mode,
         loops,
+        gloss,
         dry_run: flag(args, "dry_run"),
+    })
+}
+
+/// How the order glosses (#3498): `gloss_route` and `gloss_pushed`, each
+/// `off`, `weak` or `strong`, off unless given, never the person's
+/// setting. Track never glosses and refuses them.
+fn gloss_operands(args: &CommandArgs, tool: BoardPlaceTool) -> Result<RouteGloss, Translatable> {
+    let names = ["gloss_route", "gloss_pushed"];
+    if tool == BoardPlaceTool::Track && names.iter().any(|name| args.operand(name).is_some()) {
+        return Err(Translatable::new(ids::ROUTE_PAGE_GLOSS_TRACK));
+    }
+    let effort = |name: &'static str| match args.operand(name) {
+        None => Ok(GlossEffort::Off),
+        Some(OperandValue::Text(text)) => GlossEffort::from_token(text)
+            .ok_or_else(|| Translatable::new(ids::ROUTE_PAGE_GLOSS_EFFORT).arg("operand", name)),
+        Some(_) => Err(Translatable::new(ids::ROUTE_PAGE_GLOSS_EFFORT).arg("operand", name)),
+    };
+    Ok(RouteGloss {
+        route: effort("gloss_route")?,
+        pushed: effort("gloss_pushed")?,
     })
 }
 

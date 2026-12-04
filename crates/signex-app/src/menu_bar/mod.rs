@@ -11,10 +11,8 @@ use signex_widgets::text;
 
 use crate::command::catalog::CatalogTextExt;
 use crate::keymap::{AppCommandId, CompiledKeymap};
+use crate::kit::inset;
 use crate::styles;
-
-/// Default type / spacing scales; equal to the old literals at the default size.
-const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 
 // ─── Messages ─────────────────────────────────────────────────
 
@@ -526,7 +524,7 @@ mod shortcut_tests;
 pub fn wrap_plain<'a, M: 'a>(menu: Element<'a, M>, tokens: &ThemeTokens) -> Element<'a, M> {
     iced::advanced::Widget::_boxed(
         container(menu)
-            .padding([0.0, SP.m])
+            .padding(inset::panel_sides())
             .width(Length::Fill)
             .style(styles::toolbar_strip(tokens)),
     )

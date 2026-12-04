@@ -183,8 +183,8 @@ with no board or no root sheet is refused with a notice.
 
 | Kind | From | Update PCB does | Update schematic does |
 |---|---|---|---|
-| Missing on board | Add footprints, Links | Add to board, Link to its part | Remove from schematic (a part with no footprint); none on a link row |
-| Extra on board | Remove footprints, and the footprints Update PCB keeps unlinked | Remove from board; blocked on a footprint kept unlinked | Add to schematic |
+| Missing on board | Add footprints, Links | Add to board, Link to its part | Remove from schematic (a part with no footprint), opt-in per row; none on a link row |
+| Extra on board | Remove footprints, and the footprints Update PCB keeps unlinked | Remove from board; blocked on a footprint kept unlinked | Add to schematic (root sheet, right edge) |
 | Net differences | Nets, Pad nets | Add, remove or rename a net; move, connect or disconnect a pin | a pin row: the pin goes on the board's net; none on a net-table row |
 | Footprint mismatches | Change footprints (+ Back Annotate's footprint row) | Swap footprint | opens Assign Footprints with the part ticked (not a staged choice) |
 | Value changes | Values, Designators (+ Back Annotate's rows) | Set value, Set designator | Take board value, Take board designator |
@@ -204,6 +204,14 @@ report keeps the "Update schematic blocked" line of a footprint row, so an
 agent or a reader sees why the direction is refused. A value row keeps the choice; when
 Back Annotate has no row for it (the footprint is not linked, or its part
 is gone or unread), its greyed choice says so and the notes say which.
+
+No row reads "not built yet" any more (#3509); each names why it cannot
+take Update schematic: a link row, that the link is kept on the board and
+Update PCB sets it; a net-table row, that a net's name comes from the labels
+on the sheets (rename or place them there, or take each pin row); a part or
+pin row whose take the design read could not make (its part or pin map
+unread), that the read found no schematic change and the notes say why; a
+removal not opted in, that removal is opt-in per row (below).
 
 A Links row is a footprint on the board with the part's designator but no
 link to the part (or a link to another one). Its Board cell reads "not
@@ -241,15 +249,40 @@ is a "take" (`signex_engine::pcb::eco::take`), read with Back Annotate's
 design read and paired with the row by its Update PCB key:
 
 - **Add to schematic** (Extra on board): a generated box part, one pin per
-  pad number, with the board's designator and value, off the page (25.4 mm
-  right of the page edge, below any part already there). It goes on the
-  placement the footprint's stale link names, under the link's unit uuid,
-  so the link holds again; when that placement is gone, or the footprint
-  has no link at all, on the root sheet.
-  It binds no footprint: Assign Footprints gives it one (#2653).
+  pad number, with the board's designator and value, its pins on no net. It
+  binds what Update PCB reads as the board footprint, so it never asks for
+  a footprint swap: the `<library uuid>:<footprint uuid>` key of the
+  library footprint the board footprint was built from, else the board
+  footprint's name. It always goes on the project's
+  root sheet (Caner, 2026-12-03, #3509), by the page's right edge
+  (`take/place.rs`): the frame is the page inset by 12.7 mm (five grid
+  steps), less 30.48 mm at the bottom for the title block when the sheet
+  shows one. The part, with 5.08 mm above and below for its designator and
+  value, takes the first 2.54 mm grid spot down the rightmost column inside
+  the frame that keeps 2.54 mm clear of every symbol (its body, with 5.08 mm
+  round it for pins and fields), wire, bus, label, note, junction,
+  no-connect mark and sheet symbol on the sheet, and of the parts added
+  before it; then the next column a part width to the left, as far as the
+  page's middle. When the right half has no room it goes in a column right
+  of the page, below anything there. Drawings, images and tables are not
+  read. It takes the uuid of the unit the footprint's link names when the
+  link names the root sheet and no page of it holds that id, so the link
+  holds again; otherwise a uuid made from the footprint's (the same on every
+  read, so a choice survives Compare again; when a root page already holds
+  that id, the next one made from the footprint's that none holds), and the
+  same Apply links the footprint to it on the board (a Link row on the PCB
+  side), so Compare again finds the pair. The uuid is decided once, when
+  the takes are read: the part is placed under it and the link names it. A
+  sheet that gained it since refuses the whole schematic side.
 - **Remove from schematic** (a part with no footprint): every unit of the
-  part is deleted at its placement. The confirmation before Apply lists it
-  ("Removes C6 from the schematic").
+  part is deleted at its placement. It is opt-in per row (Caner,
+  2026-12-03, #3509): the row carries a "Remove from schematic" tick, off
+  at first, and its Update schematic is greyed ("Tick Remove from schematic
+  first") until the tick is on. No default, "Set shown rows" or Compare
+  again removes a part on its own; unticking a row set to Update schematic
+  skips it. The opt-in is kept over Compare again with the direction. On
+  the command line, naming the row in `to_schematic` is its opt-in. The
+  confirmation before Apply lists it ("Removes C6 from the schematic").
 - **A pin row**: what ties the pin alone comes off (`signex_net::pin_detach`:
   a label or no-connect on the bare tip, or its own wire run up to the first
   point where anything else connects, or to a loose end with the labels
@@ -265,7 +298,16 @@ another open project, a locked part, wire or label it would delete, a pad no
 pin or several pins land on, a hidden pin, a pin whose wire or label also
 connects other pins (rewire it on its sheet), or a board net the schematic
 has with no label on the pin's sheet (a net named only by a power port
-included). Decisions: `DECISIONS.md`, 2026-11-29, #2691.
+included). Decisions: `DECISIONS.md`, 2026-11-29, #2691, and 2026-12-03,
+#3509.
+
+A row set to Update schematic shows what it stages on a tinted line under
+it (mockup row 228, `CompareReport::staged`): "Staged: R4 value 10k → 12k",
+"Staged: designator R9 → R1", "Staged: TP3, TestPoint, TP_1mm goes on the
+root sheet by the page's right edge, its pins unconnected", "Staged: C6 is
+deleted from its sheet", "Staged: C2 pin 1 goes on net VIN" or "… is
+disconnected". A footprint mismatch stages nothing; it goes to Assign
+Footprints.
 
 ### Directions
 
@@ -281,7 +323,8 @@ schematic (the board wins) or Skip. The defaults:
   default.
 
 "Set shown rows" sets every row the kind chip shows; a row that does not
-allow the direction keeps its own. A footprint row's direction changes the
+allow the direction keeps its own, so it never removes a part whose row is
+not opted in. A footprint row's direction changes the
 board the net rows are computed for, so the net rows are recomputed on the
 worker, keeping every direction that still means the same change. Compare
 again reads both lists anew and keeps the directions the same way. While
@@ -295,16 +338,24 @@ from the schematic, a confirmation lists every deletion first ("Removes TP3
 from the board", "Removes C6 from the schematic"); Cancel applies nothing.
 Apply then runs:
 
-1. the PCB side: the Update PCB rows of the rows set to Update PCB, through
-   Update PCB's Execute path, as one labelled board undo step at the read's
-   revision. A board that moved since the read refuses it, and nothing is
-   applied;
+1. the PCB side: the Update PCB rows of the rows set to Update PCB,
+   through Update PCB's Execute path, as one labelled board undo step at the
+   read's revision. A board that moved since the read refuses it, and
+   nothing is applied;
 2. the schematic side: the Back Annotate rows and the takes of the rows set
    to Update schematic, as one undo group across the changed sheets. A
    closed sheet is stated again off the update thread first; one that
-   changed on disk refuses Apply before anything is applied.
+   changed on disk refuses Apply before anything is applied. The written
+   sheets are left unsaved, as any edit leaves them;
+3. the board links: the link of each part the schematic side added under a
+   new uuid (#3509), as a labelled board step of its own. It runs only once
+   the schematic side has landed, so a schematic side that is refused
+   (after step 1 changed the board) leaves every footprint's link as it
+   was.
 
-On success the dialog closes and Messages says how many changes went each
+The schematic side is one undo step in the schematic; the board side, when
+there is one, is its own step in the board, and the links a further one
+(the two documents keep separate histories). On success the dialog closes and Messages says how many changes went each
 way. Export report… writes the report, directions included, as plain text
 through the file port.
 
@@ -313,7 +364,8 @@ through the file port.
 `check_board_against_schematic` answers the same report as JSON, with an
 id for every row, and changes nothing; `apply_board_schematic_differences`
 takes rows by id to the board or to the schematic and runs this Apply (one
-board undo step, one schematic undo group). `board_status` counts the same
+board undo step, one schematic undo group, and the board links step when a
+part is added under a new uuid). `board_status` counts the same
 differences. Operands, answers and limits: [CLI.md](CLI.md), "Board against
 schematic" and "Board status".
 

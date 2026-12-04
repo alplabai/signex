@@ -19,7 +19,7 @@ use super::super::table::{SP, TS, note};
 use super::{Manager, VariantManagerMsg, medium, mono};
 use crate::app::Message;
 use crate::kit::svg_glyph::glyph_ink;
-use crate::kit::{inset, surface, tab_faces};
+use crate::kit::{inset, prefs_faces, surface};
 use crate::styles::tokens::{composite_over, resolve};
 use crate::styles::{Radii, ti};
 
@@ -155,10 +155,10 @@ fn card<'a>(m: &Manager<'_>, look: NotFittedStyle, number: usize) -> Element<'a,
     let boxed = container(face)
         .padding(SP.s)
         .width(Length::Fixed(TS.body * CARD_EMS))
-        .style(tab_faces::edged(
+        .style(prefs_faces::framed_with_width(
             Some(panel),
-            if drawn { 1.5 } else { 1.0 },
             edge,
+            if drawn { 1.5 } else { 1.0 },
             Radii::GRAPHITE.button,
         ))
         .boxed();

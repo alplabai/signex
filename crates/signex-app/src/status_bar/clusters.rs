@@ -4,7 +4,7 @@
 //! [`segments`] says what the bar holds in which order; [`view`] draws it.
 
 use iced::widget::{Row, Widget, container, mouse_area, row, space, svg};
-use iced::{Element, Length, Theme};
+use iced::{Element, Length};
 use signex_i18n::{I18n, ids, t};
 use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::{button, text};
@@ -17,6 +17,7 @@ use super::graphite::{
     snap_pill, view_angle, zoom_text,
 };
 use crate::app::StatusBarRequest;
+use crate::kit::{bar_faces, svg_glyph};
 use crate::styles::tokens::resolve;
 use crate::styles::{ChromeMetrics, ti};
 
@@ -244,7 +245,7 @@ fn segment_view<'a>(
         Segment::Spacer => space::horizontal().boxed(),
         Segment::Variant => super::variant::segment(r.surface.variant.as_ref()?, tokens, i18n),
         Segment::Selection => button(mono_message(r.selection.clone()?, ink))
-            .padding([1.5, 6.0])
+            .padding(bar_faces::pill_pad())
             .style(selection_pill(tokens))
             .on_press(StatusBarRequest::OpenPropertiesForSelection)
             .boxed(),
@@ -256,7 +257,7 @@ fn segment_view<'a>(
             t!(i18n, ids::LIBRARY_RECOVERY_MISSING_CHIP, "count" => r.surface.missing_libraries),
             signex_widgets::theme_ext::warning_color(tokens),
         ))
-        .padding([1.5, 6.0])
+        .padding(bar_faces::pill_pad())
         .style(selection_pill(tokens))
         .on_press(StatusBarRequest::LibraryMissingChipClicked)
         .boxed(),
@@ -264,7 +265,7 @@ fn segment_view<'a>(
             t!(i18n, ids::IMAGES_STATUS_MISSING, "count" => r.surface.missing_assets),
             signex_widgets::theme_ext::warning_color(tokens),
         ))
-        .padding([1.5, 6.0])
+        .padding(bar_faces::pill_pad())
         .boxed(),
         Segment::Zoom => mono_message(zoom_text(i18n, r.zoom), muted).boxed(),
         Segment::Panels => panels(tokens, i18n),
@@ -292,7 +293,7 @@ fn cursor_cluster<'a>(
             .width(Y_COLUMN)
             .align_x(iced::alignment::Horizontal::Right),
         button(mono_text(r.unit.to_string(), muted))
-            .padding([1.0, SP.xs])
+            .padding(bar_faces::readout_pad(SP.xs))
             .width(UNIT_COLUMN)
             .style(button::text)
             .on_press(StatusBarRequest::CycleUnit),
@@ -343,7 +344,7 @@ fn grid_snap_cluster<'a>(
             muted
         },
     ))
-    .padding([1.5, 6.0])
+    .padding(bar_faces::pill_pad())
     .style(snap_pill(tokens, r.snap_enabled))
     .on_press(StatusBarRequest::ToggleSnap);
     row![grid, snap]
@@ -383,13 +384,13 @@ fn layer_pill_view<'a>(
     let pill: Element<'a, StatusBarRequest> = if layer.opens_list {
         face = face.push(super::board::layer_chevron(tokens));
         button(face)
-            .padding([1.5, 6.0])
+            .padding(bar_faces::pill_pad())
             .style(layer_pill(tokens))
             .on_press(opened(super::BoardCounter::Layer))
             .boxed()
     } else {
         container(face)
-            .padding([1.5, 6.0])
+            .padding(bar_faces::pill_pad())
             .style(layer_label(tokens))
             .boxed()
     };
@@ -436,10 +437,7 @@ fn panels<'a>(tokens: &ThemeTokens, i18n: &I18n) -> Element<'a, StatusBarRequest
     let icon = svg(crate::icons::icon_chrome_panels(GLYPH_THEME))
         .width(PANELS_ICON)
         .height(PANELS_ICON)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        });
+        .style(svg_glyph::glyph_ink(ink));
     button(
         row![
             icon,
@@ -450,7 +448,7 @@ fn panels<'a>(tokens: &ThemeTokens, i18n: &I18n) -> Element<'a, StatusBarRequest
         .spacing(SP.s)
         .align_y(iced::Alignment::Center),
     )
-    .padding([1.5, 10.0])
+    .padding(bar_faces::panels_pad())
     .style(panels_button(tokens))
     .on_press(StatusBarRequest::TogglePanelList)
     .boxed()

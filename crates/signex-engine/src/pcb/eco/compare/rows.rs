@@ -201,6 +201,7 @@ fn kept_unlinked_row(footprint: Uuid, reference: &str) -> CompareRow {
         schematic_action: None,
         direction: Direction::Skip,
         removes_from_board: false,
+        removal_opted_in: false,
         jump: CompareJump {
             footprint: Some(footprint),
             ..CompareJump::default()
@@ -227,6 +228,7 @@ fn eco_row(eco: &EcoRow) -> Option<(CompareRow, bool)> {
         schematic_action: None,
         direction: Direction::Skip,
         removes_from_board: false,
+        removal_opted_in: false,
         jump: CompareJump::default(),
     };
     let (kind, action) = match &eco.change {
@@ -431,6 +433,7 @@ fn back_only_row(back: &BackRow) -> CompareRow {
         schematic_action: None,
         direction: Direction::Skip,
         removes_from_board: false,
+        removal_opted_in: false,
         jump: CompareJump {
             footprint: Some(footprint),
             ..CompareJump::default()

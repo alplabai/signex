@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use iced::widget::{Row, Widget, column, container, pick_list, row};
-use iced::{Background, Border, Element, Length};
+use iced::{Element, Length};
 use signex_i18n::{I18n, ids, t};
 use signex_library::RangeOp;
 use signex_types::quantity::Unit;
@@ -164,16 +164,11 @@ pub(crate) fn range_filter_add_unavailable<'a, M: 'a>(
     .align_y(iced::Alignment::Center);
     container(face)
         .padding(SP.s)
-        .style(move |_: &iced::Theme| container::Style {
-            background: Some(Background::Color(look.field)),
-            border: Border {
-                width: 1.0,
-                radius: FIELD_RADIUS.into(),
-                color: look.line,
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::framed(
+            Some(look.field),
+            look.line,
+            FIELD_RADIUS,
+        ))
         .boxed()
 }
 
@@ -227,19 +222,14 @@ fn filter_chip<'a, M: Clone + 'a>(
     let r = crate::styles::tokens::resolve(tokens);
     let (fill, ink) = (r.selected, r.selected_ink);
     let metrics = ChipMetrics::from_text_size(TS.body);
-    let flat = move |_: &iced::Theme, _: button::Status| button::Style {
-        background: None,
-        text_color: ink,
-        ..button::Style::default()
-    };
     let open = button(
         text(chip_text)
             .size(metrics.text_size)
             .color(ink)
             .wrapping(iced::widget::text::Wrapping::None),
     )
-    .padding(0)
-    .style(flat)
+    .padding(iced::Padding::ZERO)
+    .style(crate::kit::button::flat_ink(ink))
     .on_press(wrap(RangeFilterMsg::ChipPressed {
         key: key.to_string(),
     }));
@@ -248,7 +238,7 @@ fn filter_chip<'a, M: Clone + 'a>(
             .size(TS.caption)
             .boxed()
     ]
-    .spacing(2);
+    .spacing(crate::kit::metrics::CAPTION_GAP);
     if dropped > 0 {
         tip = tip.push(
             text(t!(
@@ -266,8 +256,8 @@ fn filter_chip<'a, M: Clone + 'a>(
             .size(metrics.caption_size)
             .color(ink),
     )
-    .padding(0)
-    .style(flat)
+    .padding(iced::Padding::ZERO)
+    .style(crate::kit::button::flat_ink(ink))
     .on_press(wrap(RangeFilterMsg::Cleared {
         key: key.to_string(),
     }));
@@ -286,16 +276,9 @@ fn filter_chip<'a, M: Clone + 'a>(
     .align_y(iced::Alignment::Center);
     let radius = ChipMetrics::pill_radius(metrics.height);
     container(content)
-        .padding(iced::Padding::from([0.0, metrics.pad_h]))
+        .padding(crate::kit::inset::horizontal(metrics.pad_h))
         .height(metrics.height)
-        .style(move |_: &iced::Theme| container::Style {
-            background: Some(iced::Background::Color(fill)),
-            border: iced::Border {
-                radius: radius.into(),
-                ..iced::Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::rounded_fill(Some(fill), radius))
         .boxed()
 }
 
@@ -342,7 +325,7 @@ fn filter_row<'a, M: Clone + 'a>(
                 op,
             })
         })
-        .padding([3, 6])
+        .padding(crate::kit::inset::value_box())
     };
 
     let mut line = row![
@@ -382,7 +365,7 @@ fn filter_row<'a, M: Clone + 'a>(
     // does the same.
     if draft.filter().is_some() {
         let done = button(text(t!(i18n, ids::LIBRARY_RANGE_FILTER_DONE)).size(TS.body))
-            .padding([2, 6])
+            .padding(crate::kit::inset::compact_button_tall())
             .style(button::text)
             .on_press(wrap(RangeFilterMsg::EditingFinished {
                 key: key.to_string(),
@@ -392,7 +375,7 @@ fn filter_row<'a, M: Clone + 'a>(
     let clear = {
         let (w, key) = (Rc::clone(wrap), key.to_string());
         button(text(raw("✕")).size(TS.body).color(muted))
-            .padding([2, 6])
+            .padding(crate::kit::inset::compact_button_tall())
             .style(button::text)
             .on_press(w(RangeFilterMsg::Cleared { key }))
     };
@@ -419,7 +402,7 @@ fn filter_row<'a, M: Clone + 'a>(
             )),
             Some(_) => None,
         });
-    let mut out = column![line].spacing(2);
+    let mut out = column![line].spacing(crate::kit::metrics::CAPTION_GAP);
     if let Some((msg, color)) = status {
         out = out.push(text(msg).size(TS.caption).color(color).boxed());
     }

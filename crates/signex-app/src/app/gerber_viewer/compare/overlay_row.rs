@@ -13,7 +13,7 @@ use super::colours::{self, BOARD};
 use super::state::{CompareState, file_name};
 use crate::app::gerber_viewer::GerberViewerMsg;
 use crate::app::gerber_viewer::view::Look;
-use crate::kit::tab_faces;
+use crate::kit::prefs_faces;
 use crate::panels::graphite::hint_tooltip;
 use crate::styles::board_palette::BoardPalette;
 use crate::styles::tokens::resolve;
@@ -36,12 +36,9 @@ pub fn board_row<'a>(look: Look<'a>, compare: &CompareState) -> Element<'a, Gerb
     // The overlay's white ring on the board's own dark canvas, as it draws
     // on the board: it reads on a light layer list and a dark one.
     let canvas = BoardPalette::new().canvas;
-    let swatch = container(Space::new().width(side).height(side)).style(tab_faces::edged(
-        Some(canvas),
-        1.5,
-        edge,
-        side / 4.0,
-    ));
+    let swatch = container(Space::new().width(side).height(side)).style(
+        prefs_faces::framed_with_width(Some(canvas), edge, 1.5, side / 4.0),
+    );
     let eye = checkbox(compare.overlay)
         .on_toggle(|_| GerberViewerMsg::Compare(CompareMsg::OverlayToggled));
     let ink = if compare.overlay {

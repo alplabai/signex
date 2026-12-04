@@ -10,7 +10,7 @@ use super::measure;
 use super::tab_fit;
 use super::types::*;
 use crate::icons;
-use crate::kit::{Panel, PanelBody, PanelTabs, TabsEdge};
+use crate::kit::{Panel, PanelBody, PanelTabs, TabsEdge, inset};
 use crate::panels::components_panel::details::symbol_canvas::SheetGrid;
 use crate::panels::{self, PanelKind};
 use crate::styles::{self, Spacing, TypeScale};
@@ -39,6 +39,13 @@ pub(crate) fn panel_body<'a>(
         // `library_state` directly, not through the legacy `PanelContext`.
         PanelKind::Components => PanelBody::Own(
             panels::components_panel::view(library, ctx, &ctx.tokens, grid)
+                .map(DockMessage::Library)
+                .boxed(),
+        ),
+        // Favorites (#3504) scrolls its own list under a fixed search, as
+        // Components does.
+        PanelKind::Favorites => PanelBody::Own(
+            panels::favorites::view(library, ctx)
                 .map(DockMessage::Library)
                 .boxed(),
         ),
@@ -127,10 +134,7 @@ impl DockArea {
                 .map(|panel| tab_natural_width(*panel, ctx, font))
                 .collect();
             let widths = tab_fit::fit_widths(&natural, size.width);
-            let mut tab_row = row![]
-                .spacing(0.0)
-                .align_y(iced::Alignment::End)
-                .height(Length::Fill);
+            let mut tab_row = row![].align_y(iced::Alignment::End).height(Length::Fill);
 
             // Last visible panel index drives the `is_last` flag so
             // adjacent tabs share their L/R borders and the rightmost
@@ -216,7 +220,7 @@ impl DockArea {
                                 .size(TS.caption)
                                 .boxed(),
                         )
-                        .padding([0.0, SP.s])
+                        .padding(inset::horizontal(SP.s))
                         .style(styles::pill(&ctx.tokens, tone))
                         .boxed(),
                     ]
@@ -363,7 +367,7 @@ impl DockArea {
                         .width(Length::Fill)
                         .height(tab_h),
                     )
-                    .padding(0)
+                    .padding(iced::Padding::ZERO)
                     .width(Length::Fill)
                     .on_press(DockMessage::SelectTab(position, i))
                     .style(tab_style)
@@ -405,7 +409,7 @@ impl DockArea {
             container(rail)
                 .width(Length::Fill)
                 .height(graphite::TAB_STRIP_H)
-                .padding([0.0, SP.s])
+                .padding(inset::horizontal(SP.s))
                 .center_y(graphite::TAB_STRIP_H)
                 .style(graphite::rail(&ctx.tokens, position))
                 .boxed()

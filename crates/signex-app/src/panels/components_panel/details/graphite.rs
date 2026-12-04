@@ -2,7 +2,7 @@
 //! lifecycle pill, the section labels and the parameter table.
 
 use iced::widget::{Column, column, container, row};
-use iced::{Alignment, Border, Element, Font, Length, Padding, Theme, Widget};
+use iced::{Alignment, Element, Font, Length, Padding, Widget};
 use signex_i18n::{I18n, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{text, theme_ext};
@@ -13,7 +13,7 @@ use crate::library::editor::kit::{
 };
 use crate::library::messages::LibraryMessage;
 use crate::styles::tokens::resolve;
-use crate::styles::{HAIRLINE, Radii, Spacing, TypeScale, ti};
+use crate::styles::{Radii, Spacing, TypeScale, ti};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -68,9 +68,10 @@ pub(super) fn header_card<'a>(
         ),
         place,
     ]
-    .spacing(8)
+    .spacing(crate::kit::metrics::LIST_TITLE_GAP)
     .align_y(Alignment::Center);
-    let mut card: Column<Element<'a, LibraryMessage>> = column![title].spacing(4);
+    let mut card: Column<Element<'a, LibraryMessage>> =
+        column![title].spacing(crate::kit::metrics::LIST_INLINE_GAP);
     match subtitle {
         Some(line) => {
             card = card.push(text(line).size(TS.caption).color(r.ink3).boxed());
@@ -102,7 +103,7 @@ pub(super) fn header_card<'a>(
         );
     }
     container(card)
-        .padding(10)
+        .padding(crate::kit::inset::detail_card())
         .width(Length::Fill)
         .style(crate::styles::card(tokens))
         .boxed()
@@ -155,7 +156,7 @@ pub(super) fn parameter_table<'a>(
                 .size(TS.caption)
                 .color(star_ink),
         )
-        .padding(0)
+        .padding(Padding::ZERO)
         .on_press(LibraryMessage::ComponentsTable(
             crate::library::messages::ComponentsTableMsg::PinToggled(line.name.clone()),
         ))
@@ -184,15 +185,11 @@ pub(super) fn parameter_table<'a>(
     container(table)
         .width(Length::Fill)
         .clip(true)
-        .style(move |_: &Theme| container::Style {
-            border: Border {
-                width: HAIRLINE,
-                radius: Radii::GRAPHITE.control.into(),
-                color: line,
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::framed(
+            None,
+            line,
+            Radii::GRAPHITE.control,
+        ))
         .boxed()
 }
 

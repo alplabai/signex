@@ -324,7 +324,7 @@ impl Rows<'_> {
         let header = button(line)
             .width(Length::Fill)
             .padding(inset::horizontal(SP.m))
-            .style(view_faces::washed(Some(look.sunken), look.ink3))
+            .style(view_faces::fill_ink(Some(look.sunken), look.ink3))
             .on_press(tab_message(ProjectTabMsg::ParameterGroupToggled {
                 project_id,
                 group,
@@ -539,7 +539,7 @@ impl Rows<'_> {
             t!(self.i18n, ids::PROJECT_PARAMETERS_NOT_SET)
         };
         let field = text_input(placeholder, value.to_string())
-            .style(tab_faces::inline_field(
+            .style(tab_faces::hover_framed_field(
                 look.field,
                 look.line,
                 look.accent,

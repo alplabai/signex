@@ -108,7 +108,7 @@ pub(super) fn padded<'a>(
 ) -> Element<'a, Message> {
     let inner = container(content)
         .width(Length::Fill)
-        .padding(tab_faces::page_pad());
+        .padding(tab_faces::tab_page_pad());
     page_scroller(inner.boxed(), tokens)
 }
 

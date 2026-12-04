@@ -108,6 +108,35 @@ pub fn end_contacts(board: &PcbBoard, net: u32, route: &BTreeSet<ItemRef>) -> Ve
     found
 }
 
+/// Whether every item of `nets` on both boards is in the same island on
+/// each, both ways: none comes loose and no two islands join (#3498, gloss
+/// while routing). Each board's pours join through their own fill,
+/// recomputed. An item on one board only (a track merged away) is not
+/// compared. A pour piece left touching no item where none was before
+/// fails too. `false` when either board's copper of `nets` cannot all be
+/// read.
+pub fn islands_match(before: &PcbBoard, after: &PcbBoard, nets: &BTreeSet<u32>) -> bool {
+    let (Some(old), Some(new)) = (net_graph(before, nets), net_graph(after, nets)) else {
+        return false;
+    };
+    let (was, was_alone) = old.item_islands(before);
+    let (now, now_alone) = new.item_islands(after);
+    if now_alone > was_alone {
+        return false;
+    }
+    let mut forward: BTreeMap<usize, usize> = BTreeMap::new();
+    let mut back: BTreeMap<usize, usize> = BTreeMap::new();
+    for (item, &a) in &was {
+        let Some(&b) = now.get(item) else {
+            continue;
+        };
+        if *forward.entry(a).or_insert(b) != b || *back.entry(b).or_insert(a) != a {
+            return false;
+        }
+    }
+    true
+}
+
 /// The graph of `nets`' copper on `board`; `None` when any pad, track,
 /// arc, via or zone of those nets does not become a node.
 pub fn net_graph(board: &PcbBoard, nets: &BTreeSet<u32>) -> Option<NetGraph> {
@@ -494,6 +523,17 @@ impl NetGraph {
                 pours_filled: 0,
             };
         }
+        let (areas, pours_filled) = self.zone_copper(board);
+        IslandCheck {
+            kept: self.same_islands(&areas, removed),
+            pours_filled,
+        }
+    }
+
+    /// The copper of the graph's zones on `board`: a pour's fill pieces (the
+    /// pours of the graph's nets and those filled before them are filled),
+    /// any other zone's outline; and how many pours were filled.
+    fn zone_copper(&self, board: &PcbBoard) -> (Vec<(u32, u32, Polygon)>, usize) {
         let fills = zone_fills_of_nets(board, &self.nets);
         let pours_filled = fills.iter().count() + fills.unfilled_pours().len();
         let mut areas: Vec<(u32, u32, Polygon)> = Vec::new();
@@ -507,10 +547,26 @@ impl NetGraph {
                 areas.push((zone.net, zone.layers, zone.outline.clone()));
             }
         }
-        IslandCheck {
-            kept: self.same_islands(&areas, removed),
-            pours_filled,
-        }
+        (areas, pours_filled)
+    }
+
+    /// The island of every item of the graph on `board` (the board it was
+    /// built from), the zones joining through their copper; and how many
+    /// islands are zone copper touching no item.
+    fn item_islands(&self, board: &PcbBoard) -> (BTreeMap<ItemRef, usize>, usize) {
+        let (areas, _) = self.zone_copper(board);
+        let links = self.area_links(&areas);
+        let roots = self.islands(areas.len(), &links, &BTreeSet::new());
+        let count = self.nodes.len();
+        let held: BTreeSet<usize> = roots[..count].iter().copied().collect();
+        let alone: BTreeSet<usize> = (roots[count..].iter())
+            .filter(|root| !held.contains(root))
+            .copied()
+            .collect();
+        let items = (self.nodes.iter().enumerate())
+            .map(|(i, node)| (node.item, roots[i]))
+            .collect();
+        (items, alone.len())
     }
 
     /// Whether every node not in `removed`, and every area, is in the same

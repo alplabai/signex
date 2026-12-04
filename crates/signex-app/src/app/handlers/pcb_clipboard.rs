@@ -9,11 +9,11 @@
 //! the other kind is refused with the reason in the Messages panel.
 
 use iced::Task;
-use pcb_geom::{BoardIndex, ItemRef};
+use pcb_geom::{BoardIndex, ItemRef, PickKind};
 use signex_engine::pcb::placement::{self, grid_step_mm};
-use signex_engine::pcb::{BoardClipboard, BoardItemId};
+use signex_engine::pcb::{BoardClipboard, BoardCommandError, BoardItemId};
 use signex_i18n::{ids, t};
-use signex_types::pcb::Point;
+use signex_types::pcb::{PcbBoard, Point};
 use uuid::Uuid;
 
 use crate::app::handlers::clipboard_workflows::{CopyOutcome, DEFAULT_PASTE_OFFSET_MM};
@@ -225,8 +225,9 @@ impl Signex {
     }
 
     /// What Copy carries of the board selection: footprints (a selected
-    /// pad's included), tracks and vias; the board copy leaves drawn areas
-    /// out.
+    /// pad's included), tracks, vias, areas, strings, free arcs, pads and
+    /// dimensions, and drawings (#3508). The engine leaves a Net Blanket's
+    /// pour out.
     fn pcb_copy_items(&mut self) -> Vec<BoardItemId> {
         self.with_pcb_selection(|state, _| deletable_items(state.selection()))
             .unwrap_or_default()
@@ -272,17 +273,37 @@ impl Signex {
 
     /// Add `copy` to the board in view with its origin at `at` as one step,
     /// and select what was added. Designators follow the paste preference,
-    /// as on a sheet.
+    /// as on a sheet. A copy the board cannot take is refused whole, with
+    /// the reason in the Messages panel.
     fn place_board_copy(&mut self, what: &str, copy: &BoardClipboard, at: Point) {
         let (Some(board), Some(path)) = (self.active_pcb(), self.active_tab_path()) else {
             return;
         };
         let mut numbering = self.board_paste_numbering(board);
         let mut rename = |old: &str| numbering.rename(old);
-        let (command, added) = copy.paste_command(board, at, &mut Uuid::now_v7, &mut rename);
+        let (command, added) = match copy.paste_command(board, at, &mut Uuid::now_v7, &mut rename) {
+            Ok(paste) => paste,
+            Err(BoardCommandError::LayerNotOnBoard(layer)) => {
+                crate::diagnostics::log_warning(
+                    t!(self.ui_state.i18n, ids::PCB_PASTE_LAYER_MISSING,
+                        "command" => what, "layer" => layer)
+                    .into_string(),
+                );
+                return;
+            }
+            Err(error) => {
+                crate::diagnostics::log_warning(format!("{what}: {error}; nothing changed"));
+                return;
+            }
+        };
         match self.execute_board_commands(&path, vec![command], None) {
             Ok(_) => {
-                let picked: Vec<ItemRef> = added.into_iter().filter_map(item_ref).collect();
+                let picked: Vec<ItemRef> = match self.active_pcb() {
+                    Some(board) => (added.into_iter())
+                        .filter_map(|id| item_ref(board, id))
+                        .collect(),
+                    None => Vec::new(),
+                };
                 self.select_pcb_items(&picked);
                 self.refresh_pcb_highlight();
             }
@@ -308,7 +329,9 @@ fn board_copy_written() -> Task<Message> {
     iced::clipboard::write(String::new()).discard()
 }
 
-fn item_ref(id: BoardItemId) -> Option<ItemRef> {
+/// What selects the pasted item `id` of `board`. An area or drawing is
+/// picked by its kind, as the selection index names it.
+fn item_ref(board: &PcbBoard, id: BoardItemId) -> Option<ItemRef> {
     match id {
         BoardItemId::Footprint(id) => Some(ItemRef::Footprint(id)),
         BoardItemId::Segment(id) => Some(ItemRef::Track(id)),
@@ -317,6 +340,19 @@ fn item_ref(id: BoardItemId) -> Option<ItemRef> {
         BoardItemId::Arc(id) => Some(ItemRef::Arc(id)),
         BoardItemId::FreePad(id) => Some(ItemRef::FreePad(id)),
         BoardItemId::Dimension(id) => Some(ItemRef::Dimension(id)),
-        BoardItemId::Zone(_) | BoardItemId::Graphic(_) => None,
+        BoardItemId::Zone(id) => {
+            let zone = board.zones.iter().find(|zone| zone.uuid == id)?;
+            Some(ItemRef::Zone {
+                zone: id,
+                kind: PickKind::of_zone(zone)?,
+            })
+        }
+        BoardItemId::Graphic(id) => {
+            let graphic = board.graphics.iter().find(|graphic| graphic.uuid == id)?;
+            Some(ItemRef::Graphic {
+                graphic: id,
+                kind: PickKind::of_graphic(graphic.kind()?),
+            })
+        }
     }
 }

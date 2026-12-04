@@ -3,8 +3,8 @@
 //! short key hint above it for the first few uses.
 
 use super::*;
+use crate::kit::bar_faces::{self, InputInk};
 use iced::widget::{Space, column, container, row, stack};
-use crate::kit::view_faces;
 use signex_types::schematic::{HAlign, SelectedKind};
 
 /// Default type / spacing scales; equal to the old literals at the default size.
@@ -234,7 +234,12 @@ fn editor_style(
     // Text selection keeps the copper wash (#3245 ruling 1).
     // ast-grep-ignore: no-copper-wash
     let (placeholder, selection) = (r.ink4, r.accent_soft);
-    view_faces::inline_editor(paper, accent, EDITOR_RADIUS, placeholder, ink, selection)
+    let inks = InputInk {
+        placeholder,
+        value: ink,
+        selection,
+    };
+    bar_faces::focus_edged_input(paper, (accent, accent), EDITOR_RADIUS, inks)
 }
 
 /// The 3 px soft accent ring around the editor.

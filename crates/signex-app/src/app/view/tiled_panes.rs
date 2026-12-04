@@ -94,7 +94,9 @@ impl Signex {
         let edge = container(Space::new())
             .width(Length::Fill)
             .height(Length::Fill)
-            .style(crate::kit::tab_faces::outlined(width, color, 0.0));
+            .style(crate::kit::prefs_faces::framed_with_width(
+                None, color, width, 0.0,
+            ));
         if focused {
             return stack![content, edge].boxed();
         }

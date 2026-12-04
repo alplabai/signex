@@ -19,7 +19,7 @@ use crate::app::gerber_viewer::GerberViewerMsg;
 use crate::app::gerber_viewer::state::OpenPackage;
 use crate::app::gerber_viewer::view::Look;
 use crate::app::gerber_viewer::view::board_overlay::{INK, card};
-use crate::kit::tab_faces;
+use crate::kit::prefs_faces;
 use crate::styles::{Spacing, TypeScale};
 
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -84,7 +84,7 @@ fn key<'a>(
 ) -> Element<'a, GerberViewerMsg> {
     let side = TS.caption * SWATCH_EMS;
     let swatch = container(Space::new().width(side).height(side))
-        .style(tab_faces::edged(fill, 1.5, edge, side / 5.0));
+        .style(prefs_faces::framed_with_width(fill, edge, 1.5, side / 5.0));
     row![swatch, text(look.t(name)).size(TS.caption).color(INK)]
         .spacing(SP.xs)
         .align_y(Alignment::Center)

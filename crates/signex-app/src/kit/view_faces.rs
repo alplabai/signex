@@ -1,14 +1,15 @@
 //! Faces and lengths the app's own views (dialogs, overlays, notebook and
 //! channel views) share, so a view names what it draws instead of building
-//! a style by hand: lifted containers, plain-ink buttons, the setup cards,
-//! the channel strip's tabs, a gradient channel slider, an edged editor and
-//! the few insets that belong to one view.
+//! a style by hand: shadowed containers, plain-ink buttons, the setup cards,
+//! the channel strip's tabs, a gradient channel slider and the few insets
+//! that belong to one view. A lifted card with ink is `bar_faces::popover`,
+//! an edged editor `bar_faces::focus_edged_input` with one edge colour.
 //!
 //! Every face is a plain function of resolved colours or theme tokens; none
 //! reads state.
 
 use iced::advanced::text::highlighter;
-use iced::widget::{button, checkbox, container, slider, text_input};
+use iced::widget::{button, checkbox, container, slider};
 use iced::{Background, Border, Color, Padding, Shadow, Theme};
 use signex_types::theme::{ThemeId, ThemeTokens};
 
@@ -62,22 +63,6 @@ pub fn backed(
     }
 }
 
-/// A floating card ([`super::note_face::raised_box`]) that also sets the
-/// text ink of what it holds.
-pub fn lifted_ink(
-    fill: Color,
-    ink: Color,
-    edge: Color,
-    radius: f32,
-    shadow: Shadow,
-) -> impl Fn(&Theme) -> container::Style + 'static {
-    let raised = super::note_face::raised_box(fill, edge, radius, shadow);
-    move |theme: &Theme| container::Style {
-        text_color: Some(ink),
-        ..raised(theme)
-    }
-}
-
 /// `base` with `shadow` under it.
 pub fn shadowed(
     base: impl Fn(&Theme) -> container::Style + 'static,
@@ -110,15 +95,15 @@ pub fn ground_ink(
 }
 
 /// A button on `background` (none: bare) with `ink` text, no edge.
-pub fn washed(
+pub fn fill_ink(
     background: Option<Color>,
     ink: Color,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
-    move |_: &Theme, _: button::Status| washed_look(background, ink)
+    move |_: &Theme, _: button::Status| fill_ink_look(background, ink)
 }
 
-/// The look [`washed`] gives every status.
-pub fn washed_look(background: Option<Color>, ink: Color) -> button::Style {
+/// The look [`fill_ink`] gives every status.
+pub fn fill_ink_look(background: Option<Color>, ink: Color) -> button::Style {
     button::Style {
         background: background.map(Background::Color),
         text_color: ink,
@@ -137,7 +122,7 @@ pub fn channel_tab_look(tokens: &ThemeTokens, is_on: bool, hovered: bool) -> but
         (false, true) => (Some(ti(tokens.hover)), ti(tokens.text_secondary)),
         (false, false) => (None, ti(tokens.text_secondary)),
     };
-    washed_look(background, text_color)
+    fill_ink_look(background, text_color)
 }
 
 /// A channel strip tab: [`channel_tab_look`] with the hover the pointer gives.
@@ -280,30 +265,6 @@ pub fn set_button(
     }
 }
 
-/// A text input of `paper` inside an `edge` of one pixel at `radius` (the
-/// canvas text editor's field; a grid cell's editor at radius zero).
-pub fn inline_editor(
-    paper: Color,
-    edge: Color,
-    radius: f32,
-    placeholder: Color,
-    ink: Color,
-    selection: Color,
-) -> impl Fn(&Theme, text_input::Status) -> text_input::Style + 'static {
-    move |_: &Theme, _: text_input::Status| text_input::Style {
-        background: Background::Color(paper),
-        border: Border {
-            color: edge,
-            width: 1.0,
-            radius: radius.into(),
-            ..Border::default()
-        },
-        placeholder,
-        value: ink,
-        selection,
-    }
-}
-
 /// A highlighted span's look: `color` and a font `style`.
 pub fn span_look(color: Option<Color>, style: Option<iced::font::Style>) -> highlighter::Style {
     highlighter::Style { color, style }
@@ -366,16 +327,21 @@ pub fn graphite_theme(id: ThemeId) -> Theme {
 
 #[cfg(test)]
 mod tests {
+    use iced::widget::text_input;
     use signex_types::theme::theme_tokens;
 
     use super::*;
 
-    /// A lifted card keeps the raised box's hairline and adds its ink.
+    /// A lifted card (a popover at its radius) keeps the hairline and adds
+    /// its ink.
     #[test]
     fn the_lifted_card_carries_its_ink_and_edge() {
-        let s = lifted_ink(Color::WHITE, Color::BLACK, Color::BLACK, 3.0, Shadow::default())(
-            &Theme::Dark,
-        );
+        let s = crate::kit::bar_faces::popover(
+            Color::WHITE,
+            Color::BLACK,
+            Color::BLACK,
+            (3.0, Shadow::default()),
+        )(&Theme::Dark);
         assert_eq!(s.text_color, Some(Color::BLACK));
         assert_eq!(s.border.width, HAIRLINE);
         assert_eq!(s.border.radius, 3.0_f32.into());
@@ -384,11 +350,11 @@ mod tests {
     /// A washed button is bare but for its ground and ink.
     #[test]
     fn the_washed_button_changes_only_what_it_names() {
-        let b = washed_look(Some(Color::WHITE), Color::BLACK);
+        let b = fill_ink_look(Some(Color::WHITE), Color::BLACK);
         assert_eq!(b.background, Some(Background::Color(Color::WHITE)));
         assert_eq!(b.text_color, Color::BLACK);
         assert_eq!(b.border, Border::default());
-        assert!(washed(None, Color::BLACK)(&Theme::Dark, button::Status::Active)
+        assert!(fill_ink(None, Color::BLACK)(&Theme::Dark, button::Status::Active)
             .background
             .is_none());
     }
@@ -459,7 +425,13 @@ mod tests {
     #[test]
     fn the_editor_and_span_faces_keep_their_colours() {
         let (w, k) = (Color::WHITE, Color::BLACK);
-        let e = inline_editor(w, k, 0.0, k, k, w)(&Theme::Dark, text_input::Status::Active);
+        let ink = crate::kit::bar_faces::InputInk {
+            placeholder: k,
+            value: k,
+            selection: w,
+        };
+        let editor = crate::kit::bar_faces::focus_edged_input(w, (k, k), 0.0, ink);
+        let e = editor(&Theme::Dark, text_input::Status::Active);
         assert_eq!(e.background, Background::Color(w));
         assert_eq!((e.border.width, e.border.color), (1.0, k));
         let s = span_look(Some(w), Some(iced::font::Style::Italic));

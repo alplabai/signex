@@ -6,7 +6,7 @@
 use std::sync::LazyLock;
 
 use iced::widget::{Row, container, row, svg};
-use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Padding, Widget as _};
 use signex_i18n::{I18n, MessageId, ids, shortcut_ids as sids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::chips::{self, ChipMetrics};
@@ -16,6 +16,7 @@ use super::{KeymapViewMsg, SP, TS};
 use crate::keymap::{
     BindingConflict, KeymapEditorModel, KeymapEditorRow, Platform, ShortcutContext, ShortcutTrigger,
 };
+use crate::kit::{form, inset, svg_glyph};
 use crate::preferences::PrefMsg;
 use crate::styles::{self, ti, tokens};
 
@@ -261,27 +262,15 @@ pub(super) fn filter_bar<'a>(
     let r = tokens::resolve(t);
     let (ink4, ink) = (r.ink4, ti(t.text));
     let glyph = TS.body;
-    let icon = svg(SEARCH_HANDLE.clone())
-        .width(Length::Fixed(glyph))
-        .height(Length::Fixed(glyph))
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink4),
-            ..Default::default()
-        });
+    let icon = svg_glyph::svg_ink(SEARCH_HANDLE.clone(), glyph, ink4);
     let input = text_input(t!(i18n, sids::PREF_KEYMAP_SEARCH), search)
         .on_input(PrefMsg::KeymapSearchChanged)
         .padding(Padding::ZERO)
         .size(TS.body)
         .width(Length::Fill)
-        .style(move |_: &Theme, _| text_input::Style {
-            background: Background::Color(Color::TRANSPARENT),
-            border: Border::default(),
-            placeholder: ink4,
-            value: ink,
-            selection: Color { a: 0.4, ..ink },
-        });
+        .style(form::frameless_input(ink4, ink, ink));
     let field = container(row![icon, input].spacing(SP.s).align_y(Alignment::Center))
-        .padding([0.0, SP.m])
+        .padding(inset::horizontal(SP.m))
         .height(Length::Fixed(styles::ChromeMetrics::DEFAULT.field))
         .center_y(Length::Fixed(styles::ChromeMetrics::DEFAULT.field))
         .width(Length::Fixed(SEARCH_W))

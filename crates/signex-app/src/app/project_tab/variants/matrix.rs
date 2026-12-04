@@ -309,7 +309,12 @@ fn variant_cell<'a>(
     let boxed = container(body_cell(face, Length::Fill, fill))
         .width(width)
         .height(Length::Fill)
-        .style(tab_faces::outlined(ACTIVE_RULE, edge, Radii::GRAPHITE.small));
+        .style(prefs_faces::framed_with_width(
+            None,
+            edge,
+            ACTIVE_RULE,
+            Radii::GRAPHITE.small,
+        ));
     let project_id = m.project_id;
     mouse_area(boxed)
         .on_press(tab_message(ProjectTabMsg::VariantManager {

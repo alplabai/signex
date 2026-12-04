@@ -1,5 +1,5 @@
 # Style ratchet baseline (scripts/check_style_ratchet.sh). Counts may only go down.
 # Regenerate with: bash scripts/check_style_ratchet.sh --generate
-inline_style_closures=658
-raw_colors=157
-numeric_padding_spacing=449
+inline_style_closures=228
+raw_colors=137
+numeric_padding_spacing=73

@@ -119,6 +119,7 @@ impl Signex {
             conflict_menu_open: page.conflict_menu_open,
             corner: CornerStyle::of(self.interaction_state.board_corner_rule().mode),
             toggles: page.toggles,
+            gloss: page.gloss,
             keys: RouteKeys {
                 conflict: keymap.shortcut_label_for_id("cycle_route_mode"),
                 corner: keymap.shortcut_label_for_id("rotate_clockwise"),

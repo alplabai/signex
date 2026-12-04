@@ -358,10 +358,7 @@ fn param_row<'a>(
     let wash = crate::styles::tokens::resolve(tokens).err_soft;
     iced::widget::container(row)
         .width(Length::Fill)
-        .style(move |_: &iced::Theme| iced::widget::container::Style {
-            background: Some(iced::Background::Color(wash)),
-            ..iced::widget::container::Style::default()
-        })
+        .style(crate::kit::surface::fill(Some(wash)))
         .boxed()
 }
 

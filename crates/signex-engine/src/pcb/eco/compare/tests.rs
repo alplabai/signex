@@ -464,7 +464,8 @@ fn a_blocked_side_keeps_its_reason_and_is_never_chosen() {
     );
     assert_eq!(
         row.unavailable(Direction::UpdateSchematic),
-        Some(Unavailable::SchematicLater)
+        Some(Unavailable::NoTake),
+        "no take attached: its own reason (#3509)"
     );
     assert!(!report.set_direction(&row_id, Direction::UpdatePcb));
     assert_eq!(report.rows[0].direction, Direction::Skip);
@@ -526,9 +527,12 @@ fn sample_takes() -> crate::pcb::eco::TakeList {
         change: TakeChange::AddPart {
             footprint: u(0xa4),
             sheet: root(),
-            unit: None,
+            unit: crate::pcb::eco::board_part_unit(u(0xa4)),
+            relink: true,
             reference: "TP3".into(),
             value: "TP".into(),
+            binding: "TP_1mm".into(),
+            footprint_id: "TP_1mm".into(),
             footprint_name: "TP_1mm".into(),
             pads: vec!["1".into()],
         },
@@ -543,19 +547,26 @@ fn sample_takes() -> crate::pcb::eco::TakeList {
 /// its takes attached, as the dialog always does, value rows and the
 /// Missing and Extra on board rows offer Update schematic; link, net-table
 /// and footprint rows offer no dead choice. Without a take a Missing or
-/// Extra row reads "not built yet" (`SchematicLater`), never a silent
-/// fallback. A value row Back Annotate has nothing for says so, rather
-/// than "not built".
+/// Extra row gives its own reason (`NoTake`, #3509), never a silent
+/// fallback. A value row Back Annotate has nothing for says so. The
+/// removal of C6 needs its row's opt-in first (#3509).
 #[test]
 fn with_its_takes_value_missing_and_extra_rows_offer_update_schematic() {
     let mut report = sample();
     let extra = by_pcb(&report, &remove_tp3().key);
     assert_eq!(
         extra.unavailable(Direction::UpdateSchematic),
-        Some(Unavailable::SchematicLater),
+        Some(Unavailable::NoTake),
         "no take attached"
     );
     report.attach_takes(sample_takes());
+    let c6 = by_pcb(&report, &add_c6().key);
+    assert_eq!(
+        c6.unavailable(Direction::UpdateSchematic),
+        Some(Unavailable::RemovalNotOptedIn)
+    );
+    let c6 = c6.id();
+    report.set_removal_opt_in(&c6, true);
     let taken = [add_c6().key, remove_tp3().key];
     for row in &report.rows {
         let has_take = row.pcb.as_ref().is_some_and(|k| taken.contains(k));

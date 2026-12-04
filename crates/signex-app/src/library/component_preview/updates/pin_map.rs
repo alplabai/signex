@@ -2,27 +2,41 @@
 //!
 //! The pin map defaults to a 1:1 symbol-pin → footprint-pad mapping by
 //! number; this module owns the inline override editor that lets a user
-//! pin specific pads, plus the toolbar actions that clear or auto-match
-//! the overrides.
+//! pin specific pads, plus the toolbar action that clears the overrides.
+//! Match by name lives in `pin_name_match`.
 
 use crate::library::state::RowEditorMut;
 
 /// Clear every override, reverting to the default number-based match,
-/// and collapse the inline override editor.
+/// and collapse the inline override editor. The last Match by name
+/// report goes with the overrides it described.
 pub(super) fn clear_overrides(state: &mut RowEditorMut<'_>) {
     state.draft.row.pin_map_overrides.clear();
     state.gui.pin_map_state.expanded_row = None;
     state.gui.pin_map_state.override_buf.clear();
+    state.gui.pin_map_state.name_match = None;
     state.draft.mark_dirty();
 }
 
-/// Auto-match by pin name. Stubbed until the name-based heuristic ships;
-/// emits a tracing warning and leaves the overrides untouched.
-pub(super) fn warn_auto_match_by_name() {
-    tracing::warn!(
-        target: "signex::library",
-        "Pin Map: Auto-Match by Name is stubbed; awaiting heuristic implementation"
-    );
+/// Point `pin` at `pad`: the existing override is updated in place, else a
+/// new one is pushed.
+pub(super) fn set_override(
+    overrides: &mut Vec<signex_library::PinPadOverride>,
+    pin: &str,
+    pad: &str,
+) {
+    if let Some(existing) = overrides.iter_mut().find(|o| o.symbol_pin_number == pin) {
+        existing.footprint_pad_number = pad.to_string();
+    } else {
+        overrides.push(signex_library::PinPadOverride::new(pin, pad));
+    }
+}
+
+/// A pin set by hand no longer needs its suggestion from Match by name.
+fn drop_suggestion(state: &mut RowEditorMut<'_>, pin: &str) {
+    if let Some(run) = state.gui.pin_map_state.name_match.as_mut() {
+        run.suggestions.retain(|s| s.pin != pin);
+    }
 }
 
 /// Expand the inline override editor for `pin`, seeding the edit buffer
@@ -61,20 +75,9 @@ pub(super) fn add_override(state: &mut RowEditorMut<'_>, pin: String, pad: Strin
             .row
             .pin_map_overrides
             .retain(|o| o.symbol_pin_number != pin);
-    } else if let Some(existing) = state
-        .draft
-        .row
-        .pin_map_overrides
-        .iter_mut()
-        .find(|o| o.symbol_pin_number == pin)
-    {
-        existing.footprint_pad_number = trimmed.to_string();
     } else {
-        state
-            .draft
-            .row
-            .pin_map_overrides
-            .push(signex_library::PinPadOverride::new(pin, trimmed));
+        set_override(&mut state.draft.row.pin_map_overrides, &pin, trimmed);
+        drop_suggestion(state, &pin);
     }
     state.gui.pin_map_state.expanded_row = None;
     state.gui.pin_map_state.override_buf.clear();

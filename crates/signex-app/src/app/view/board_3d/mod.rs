@@ -149,7 +149,7 @@ fn card_style(
     radius: f32,
     shadow: iced::Shadow,
 ) -> impl Fn(&iced::Theme) -> container::Style + 'static {
-    crate::kit::view_faces::lifted_ink(look.r.raised, look.text, look.border, radius, shadow)
+    crate::kit::bar_faces::popover(look.r.raised, look.text, look.border, (radius, shadow))
 }
 
 const M: Metrics = Metrics::at(TS.body);

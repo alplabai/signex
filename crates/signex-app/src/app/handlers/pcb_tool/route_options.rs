@@ -118,8 +118,14 @@ impl Signex {
             "loop_vias": tg.remove_loops_with_vias,
             "net_antennas": tg.remove_net_antennas,
         });
+        let gloss = interaction.route_page.gloss;
+        let gloss = json!({
+            "route": gloss.route.token(),
+            "pushed": gloss.pushed.token(),
+        });
         json!({
             "loop_removal": loops,
+            "gloss": gloss,
             "conflict_mode": interaction.route_mode.token(),
             "conflict_modes": RouteMode::ALL.map(RouteMode::token),
             "corner_mode": corner.mode.token(),

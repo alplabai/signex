@@ -508,7 +508,7 @@ pub fn picker_list<'a>(
                 .padding([SP.xs, SP.s])
                 .width(Length::Fill)
                 .on_press(entry.clone())
-                .style(view_faces::washed(chosen.then_some(selection), ink))
+                .style(view_faces::fill_ink(chosen.then_some(selection), ink))
                 .boxed(),
         );
     }

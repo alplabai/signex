@@ -162,9 +162,7 @@ panels-components-details-no-parameters = No parameters.
 
 ## Planned panels: what each will do, under its name and the planned note
 panels-stub-bom-studio = Bill of Materials management
-panels-stub-favorites = Favorite components
 panels-stub-snippets = Reusable schematic snippets
-panels-stub-todo = Task and issue tracking
 panels-stub-library = Open a library from the Projects panel to browse it.
 
 # history-show-differences
@@ -186,6 +184,42 @@ panels-history-diff-hunk = Line { $old } before, line { $new } after
 # Marks in front of an added and a removed line.
 panels-history-diff-added-sign = +
 panels-history-diff-removed-sign = −
+# The To-Do panel (#3505, mockup row 225): the project's tasks, saved in
+# the project file.
+panels-todo-add = Add a task (Enter)
+# The button beside the field: add the typed task linked to the selection.
+panels-todo-link = Link the new task to the selection
+panels-todo-link-none = Select one object on a sheet or the board of this project to link a task to it
+# The two groups of tasks.
+panels-todo-group-open = Open
+panels-todo-group-done = Done
+panels-todo-edit-hint = Enter saves · Esc cancels
+panels-todo-delete = Delete task
+# A task's link. $object is what the object was called when it was linked
+# (a designator), $document the sheet or board it is on.
+panels-todo-target = { $object } · { $document }
+# The name a link shows for an object that had none when it was linked.
+panels-todo-target-unnamed = Object
+panels-todo-target-sheet-tip = Open the sheet with { $object } selected
+panels-todo-target-board-tip = Open the board with { $object } selected
+# A link whose object is gone from the design.
+panels-todo-target-gone = { $object } · no longer in the design
+panels-todo-target-gone-tip = The linked object is gone. The task stays; delete it when it is done.
+# The foot of the panel. $open and $done are whole numbers.
+panels-todo-foot = { $open } open · { $done } done
+panels-todo-foot-saved = saved with the project
+panels-todo-empty-title = No tasks yet
+panels-todo-empty-body = Type a task above. Select an object first to link the task to it.
+panels-todo-no-project-title = No project open
+panels-todo-no-project-body = Open a project to keep its To-Do list.
+panels-todo-unreadable = A newer Signex wrote this project's To-Do list. It is kept as it is and cannot be edited here.
+# Why a task edit was refused, in the Messages panel.
+panels-todo-refused-empty = A task needs text.
+# $max is a whole number.
+panels-todo-refused-too-long = A task is at most { $max } characters.
+# $why says why, as the app worded it.
+panels-todo-refused = The task was not changed: { $why }
+panels-todo-target-not-found = The task's object is no longer on { $document }.
 # The Snippets panel (#3141, mockup row 212).
 panels-snippets-search = Search snippets
 panels-snippets-group-project = Project
@@ -231,3 +265,39 @@ panels-snippets-empty-body = Save a selection as a snippet (Edit ▸ Save as Sni
 panels-snippets-no-match = No snippet named { $filter }
 panels-snippets-reading = Reading snippets…
 panels-snippets-dropped-elsewhere = The snippet was released off the sheet; nothing was placed.
+# The Active Bar's Reuse Block picker (#3512, mockup row 229): a reuse block is
+# a snippet, listed as the Snippets panel lists it.
+panels-reuse-block-title = Reuse Block
+# The picker's close button tooltip, and its Close button with no block listed.
+panels-reuse-block-close = Close
+panels-reuse-block-search = Search blocks
+# A group caption: $group is the scope name (Project, Library), $count how many.
+panels-reuse-block-group = { $group } · { $count }
+panels-reuse-block-foot = Same list as the Snippets panel
+panels-reuse-block-place = Place
+panels-reuse-block-empty-title = No reuse blocks yet
+panels-reuse-block-empty-body = Save a selection as a snippet (Edit ▸ Save as Snippet), then place it here.
+panels-reuse-block-main-window-only = Reuse Block opens in the main window; show the sheet there to place a block.
+# The Favorites panel (#3504, mockup row 224): the components the user
+# starred, kept with the user's preferences.
+panels-favorites-search = Search favorites
+# The heading of the one group, the starred components.
+panels-favorites-group = Components
+panels-favorites-empty-title = No favorites yet
+panels-favorites-empty-body = Star a component in the Components panel to keep it here.
+panels-favorites-hint = Place, or drag a row onto a sheet
+# $filter is the search text.
+panels-favorites-no-match = No favorite matches { $filter }
+# A favorite no loaded library has. $library is the library it was starred in.
+panels-favorites-gone = Not in a loaded library · was in { $library }
+panels-favorites-gone-why = This component is in no loaded library. Load its library again, or remove it from Favorites.
+# The foot of the panel. $count is a whole number.
+panels-favorites-foot = { $count ->
+        [one] { $count } favorite
+       *[other] { $count } favorites
+    }
+# The foot's right side: where the list is kept.
+panels-favorites-foot-scope = yours, on this computer
+# The star on a row and its hover hint.
+panels-favorites-star-add = Add to Favorites
+panels-favorites-star-remove = Remove from Favorites

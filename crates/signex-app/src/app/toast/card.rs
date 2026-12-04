@@ -212,7 +212,7 @@ fn action_button<'a>(
     )
     .padding(Padding::ZERO)
     .on_press_maybe(action.on_press)
-    .style(view_faces::washed(None, ink))
+    .style(view_faces::fill_ink(None, ink))
     .boxed()
 }
 

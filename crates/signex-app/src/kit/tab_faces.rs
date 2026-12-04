@@ -2,7 +2,9 @@
 //! viewer) draw with: a ruled band, an edged box, a bare or inline text
 //! field, an overlay button and the canvas chrome of the board cards. Each
 //! takes the colours its caller resolved from the theme tokens, so a tab
-//! names the face it wants instead of building a style by hand.
+//! names the face it wants instead of building a style by hand. An edged
+//! box is `prefs_faces::framed_with_width`, a framed ground with ink
+//! `frame::framed_ink`, a bare field `chrome_faces::fields::bare_search_input`.
 
 use iced::border::{Radius, Side};
 use iced::widget::{button, container, pick_list, text_editor, text_input};
@@ -25,7 +27,7 @@ pub fn grid_half_pad(m: GridMetrics) -> f32 {
 }
 
 /// The padding of a Project tab page: a large step over twice that across.
-pub fn page_pad() -> Padding {
+pub fn tab_page_pad() -> Padding {
     inset::xy(SP.xl * 2.0, SP.xl + SP.s)
 }
 
@@ -43,54 +45,6 @@ pub const CANVAS_EDGE: Color = Color::from_rgb8(0x34, 0x36, 0x3C);
 pub const CANVAS_INK: Color = Color::from_rgb8(0xEC, 0xEA, 0xE5);
 /// A fact's name on a board card.
 pub const CANVAS_KEY: Color = Color::from_rgb8(0x8E, 0x90, 0x97);
-
-/// A box of `fill` (none for bare) with an edge of `width` and `radius`.
-pub fn edged(
-    fill: Option<Color>,
-    width: f32,
-    color: Color,
-    radius: f32,
-) -> impl Fn(&Theme) -> container::Style + 'static {
-    move |_: &Theme| container::Style {
-        background: fill.map(Background::Color),
-        border: Border {
-            width,
-            color,
-            radius: radius.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    }
-}
-
-/// An edge of `width` and `radius` around nothing.
-pub fn outlined(
-    width: f32,
-    color: Color,
-    radius: f32,
-) -> impl Fn(&Theme) -> container::Style + 'static {
-    edged(None, width, color, radius)
-}
-
-/// A box of `fill` and `ink` with a hairline edge of `radius`.
-pub fn framed_text(
-    fill: Color,
-    ink: Color,
-    edge: Color,
-    radius: f32,
-) -> impl Fn(&Theme) -> container::Style + 'static {
-    move |_: &Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        text_color: Some(ink),
-        border: Border {
-            width: HAIRLINE,
-            color: edge,
-            radius: radius.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    }
-}
 
 /// `ink` text on `fill` with rounded corners.
 pub fn tinted_radius(
@@ -119,21 +73,6 @@ pub fn tint_when(
         text_color: tint.map(|(_, ink)| ink),
         border: Border {
             radius: radius.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    }
-}
-
-/// `fill` with per-corner `radius` (a hover layer over a rounded row).
-pub fn shaped_fill(
-    fill: Option<Color>,
-    radius: Radius,
-) -> impl Fn(&Theme) -> container::Style + 'static {
-    move |_: &Theme| container::Style {
-        background: fill.map(Background::Color),
-        border: Border {
-            radius,
             ..Border::default()
         },
         ..container::Style::default()
@@ -231,7 +170,7 @@ pub fn rule_left_rounded(
 
 /// The card laid over a board's corner: canvas chrome, ink and a hairline.
 pub fn canvas_card() -> impl Fn(&Theme) -> container::Style + 'static {
-    framed_text(CANVAS_CARD, CANVAS_INK, CANVAS_EDGE, Radii::GRAPHITE.button)
+    super::frame::framed_ink(CANVAS_CARD, CANVAS_INK, CANVAS_EDGE, Radii::GRAPHITE.button)
 }
 
 /// The frame a drop target takes over its tab: an `accent` edge of `width`
@@ -251,34 +190,6 @@ pub fn drop_zone(
         // ast-grep-ignore: no-copper-wash
         background: Some(Background::Color(Color { a: 0.06, ..accent })),
         ..container::Style::default()
-    }
-}
-
-/// A button of `fill` and `ink` with a hairline edge and square corners.
-pub fn ruled_button(
-    fill: Color,
-    ink: Color,
-    line: Color,
-) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
-    move |_: &Theme, _: button::Status| button::Style {
-        background: Some(Background::Color(fill)),
-        text_color: ink,
-        border: Border {
-            color: line,
-            width: HAIRLINE,
-            ..Border::default()
-        },
-        ..button::Style::default()
-    }
-}
-
-/// A button that is `fill` (or bare) whatever the pointer does.
-pub fn fill_button(
-    fill: Option<Color>,
-) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
-    move |_: &Theme, _: button::Status| button::Style {
-        background: fill.map(Background::Color),
-        ..button::Style::default()
     }
 }
 
@@ -333,24 +244,6 @@ pub fn overlay_button(
     }
 }
 
-/// [`overlay_button`] with its words in `ink` and nothing selected.
-pub fn inked_overlay_button(
-    ink: Color,
-    hover: Color,
-    pressed: Color,
-    radius: f32,
-) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
-    move |_: &Theme, status: button::Status| button::Style {
-        background: overlay_fill(None, hover, pressed, status),
-        text_color: ink,
-        border: Border {
-            radius: radius.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    }
-}
-
 /// The colours of a [`choice_card`].
 #[derive(Debug, Clone, Copy)]
 pub struct ChoiceCard {
@@ -391,25 +284,9 @@ pub fn choice_card(
     }
 }
 
-/// A text input with no fill or edge of its own: the box around it carries
-/// the look.
-pub fn bare_field(
-    placeholder: Color,
-    value: Color,
-    selection: Color,
-) -> impl Fn(&Theme, text_input::Status) -> text_input::Style + 'static {
-    move |_: &Theme, _: text_input::Status| text_input::Style {
-        background: Background::Color(Color::TRANSPARENT),
-        border: Border::default(),
-        placeholder,
-        value,
-        selection,
-    }
-}
-
 /// A text input with no frame at rest, the `field` fill and a `line`
 /// hairline on hover, the `accent` frame while focused.
-pub fn inline_field(
+pub fn hover_framed_field(
     field: Color,
     line: Color,
     accent: Color,
@@ -471,7 +348,7 @@ pub fn built_in_pick(
 
 /// A form text input that turns to the error colours while its value is
 /// `refused`.
-pub fn refusable_input(
+pub fn error_tinted_input(
     refused: bool,
     err: Color,
     err_soft: Color,
@@ -490,6 +367,11 @@ pub fn refusable_input(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::kit::bar_faces::{card_button, lit_cell};
+    use crate::kit::chrome_faces::dialog_faces::row_ground;
+    use crate::kit::chrome_faces::fields::bare_search_input;
+    use crate::kit::frame::framed_ink;
+    use crate::kit::prefs_faces::framed_with_width;
 
     const A: Color = Color::from_rgb(1.0, 0.0, 0.0);
     const B: Color = Color::from_rgb(0.0, 1.0, 0.0);
@@ -500,17 +382,21 @@ mod tests {
         let m = GridMetrics::for_text(12.0);
         assert_eq!(grid_half_pad(m), m.pad / 2.0);
         assert!((GLYPH_GAP - (SP.s + SP.xs / 2.0)).abs() < f32::EPSILON);
-        assert_eq!(page_pad(), Padding::from([SP.xl + SP.s, SP.xl * 2.0]));
+        assert_eq!(tab_page_pad(), Padding::from([SP.xl + SP.s, SP.xl * 2.0]));
         assert_eq!(summary_card_pad(), Padding::from([SP.s * 1.5, SP.m]));
     }
 
     #[test]
     fn an_edged_box_has_its_fill_width_and_radius() {
-        let s = edged(Some(A), 1.5, B, 4.0)(&Theme::Dark);
+        let s = framed_with_width(Some(A), B, 1.5, 4.0)(&Theme::Dark);
         assert_eq!(s.background, Some(Background::Color(A)));
         assert_eq!((s.border.width, s.border.color), (1.5, B));
         assert_eq!(s.border.radius, Radius::from(4.0));
-        assert!(outlined(1.0, B, 0.0)(&Theme::Dark).background.is_none());
+        assert!(
+            framed_with_width(None, B, 1.0, 0.0)(&Theme::Dark)
+                .background
+                .is_none()
+        );
     }
 
     #[test]
@@ -548,9 +434,13 @@ mod tests {
         assert_eq!((off.background, off.text_color), (None, None));
         let s = tinted_radius(A, B, 5.0)(&Theme::Dark);
         assert_eq!(s.text_color, Some(B));
-        let f = framed_text(A, B, C, 3.0)(&Theme::Dark);
+        let f = framed_ink(A, B, C, 3.0)(&Theme::Dark);
         assert_eq!((f.border.color, f.border.width), (C, HAIRLINE));
-        assert!(shaped_fill(None, Radius::from(1.0))(&Theme::Dark).background.is_none());
+        assert!(
+            row_ground(None, Radius::from(1.0))(&Theme::Dark)
+                .background
+                .is_none()
+        );
     }
 
     #[test]
@@ -585,15 +475,18 @@ mod tests {
             chosen(&Theme::Dark, button::Status::Hovered).background,
             Some(Background::Color(C))
         );
-        let inked = inked_overlay_button(C, A, B, 2.0)(&Theme::Dark, button::Status::Active);
+        let inked = crate::kit::button_faces::washed(A, B, Some(C), 2.0)(
+            &Theme::Dark,
+            button::Status::Active,
+        );
         assert_eq!(inked.text_color, C);
     }
 
     #[test]
     fn the_plain_buttons_keep_their_fill_and_edge() {
-        let r = ruled_button(A, B, C)(&Theme::Dark, button::Status::Active);
+        let r = card_button(A, B, (C, C), 0.0)(&Theme::Dark, button::Status::Active);
         assert_eq!((r.border.color, r.border.width), (C, HAIRLINE));
-        assert!(fill_button(None)(&Theme::Dark, button::Status::Active).background.is_none());
+        assert!(lit_cell(None, 0.0)(&Theme::Dark, button::Status::Active).background.is_none());
         let w = swatch_button(A, B, 3.0)(&Theme::Dark, button::Status::Active);
         assert_eq!(w.border.radius, Radius::from(3.0));
     }
@@ -615,12 +508,12 @@ mod tests {
 
     #[test]
     fn the_bare_fields_draw_no_frame_and_the_inline_one_frames_on_focus() {
-        let bare = bare_field(A, B, C)(&Theme::Dark, text_input::Status::Active);
+        let bare = bare_search_input(B, A, C)(&Theme::Dark, text_input::Status::Active);
         assert_eq!(bare.background, Background::Color(Color::TRANSPARENT));
         assert_eq!((bare.placeholder, bare.value, bare.selection), (A, B, C));
-        let rest = inline_field(A, B, C, A, B)(&Theme::Dark, text_input::Status::Active);
+        let rest = hover_framed_field(A, B, C, A, B)(&Theme::Dark, text_input::Status::Active);
         assert_eq!(rest.border.color, Color::TRANSPARENT);
-        let hovered = inline_field(A, B, C, A, B)(&Theme::Dark, text_input::Status::Hovered);
+        let hovered = hover_framed_field(A, B, C, A, B)(&Theme::Dark, text_input::Status::Hovered);
         assert_eq!((hovered.background, hovered.border.color), (Background::Color(A), B));
         let editor = bare_editor(A, B, C)(&Theme::Dark, text_editor::Status::Active);
         assert_eq!(editor.value, B);
@@ -637,10 +530,10 @@ mod tests {
 
     #[test]
     fn a_refused_input_turns_to_the_error_colours() {
-        let s = refusable_input(true, A, B)(&Theme::Dark, text_input::Status::Active);
+        let s = error_tinted_input(true, A, B)(&Theme::Dark, text_input::Status::Active);
         assert_eq!((s.border.color, s.value), (A, A));
         assert_eq!(s.background, Background::Color(B));
-        let ok = refusable_input(false, A, B)(&Theme::Dark, text_input::Status::Active);
+        let ok = error_tinted_input(false, A, B)(&Theme::Dark, text_input::Status::Active);
         assert_ne!(ok.value, A);
     }
 }

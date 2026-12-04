@@ -9,6 +9,7 @@ use iced::{Color, Element, Length, Point, Rectangle, Renderer, Size, Theme, Widg
 use signex_types::pcb_stack::{LayerStack, StackLayerKind};
 
 use super::{LayerStackFacts, TS};
+use crate::kit::surface;
 use crate::panels::{PanelContext, PanelMsg};
 use crate::styles::{HAIRLINE, ti, tokens::resolve};
 
@@ -16,12 +17,19 @@ use crate::styles::{HAIRLINE, ti, tokens::resolve};
 const PREVIEW_EMS: f32 = 12.0;
 /// Height of a mark for a row with no thickness, as a share of the drawing.
 const MARK_SHARE: f32 = 0.006;
+/// A physical material's colour from channels in 0..=1: drawing data (the
+/// stack's copper, core, mask), the same in both themes as on a real board,
+/// not an interface colour.
+const fn material_rgb(r: f32, g: f32, b: f32) -> Color {
+    Color::from_rgb(r, g, b)
+}
+
 /// Physical material colours: the same in both themes, as on a real board.
-const COPPER: Color = Color::from_rgb(0.78, 0.63, 0.17);
-const DIELECTRIC: Color = Color::from_rgb(0.72, 0.61, 0.38);
-const MASK: Color = Color::from_rgb(0.18, 0.42, 0.23);
-const PASTE: Color = Color::from_rgb(0.62, 0.62, 0.65);
-const SILK: Color = Color::from_rgb(0.95, 0.95, 0.95);
+const COPPER: Color = material_rgb(0.78, 0.63, 0.17);
+const DIELECTRIC: Color = material_rgb(0.72, 0.61, 0.38);
+const MASK: Color = material_rgb(0.18, 0.42, 0.23);
+const PASTE: Color = material_rgb(0.62, 0.62, 0.65);
+const SILK: Color = material_rgb(0.95, 0.95, 0.95);
 /// The side of the slab, darker than its top.
 const SHADE: f32 = 0.7;
 
@@ -75,7 +83,7 @@ fn colour(kind: StackLayerKind) -> Color {
 }
 
 fn shaded(c: Color) -> Color {
-    Color::from_rgb(c.r * SHADE, c.g * SHADE, c.b * SHADE)
+    material_rgb(c.r * SHADE, c.g * SHADE, c.b * SHADE)
 }
 
 /// A drill span over the section, as shares of its height.
@@ -222,14 +230,7 @@ fn framed<'a>(
     container(drawing)
         .width(Length::Fill)
         .height(height)
-        .style(move |_: &Theme| container::Style {
-            border: iced::Border {
-                color: line,
-                width: HAIRLINE,
-                ..iced::Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::framed(None, line, 0.0))
         .boxed()
 }
 
@@ -268,5 +269,11 @@ mod tests {
             .find(|b| b.kind == StackLayerKind::Overlay)
             .unwrap();
         assert!(silk.height > 0.0);
+    }
+
+    /// A material colour keeps its channels.
+    #[test]
+    fn a_material_colour_keeps_its_channels() {
+        assert_eq!(material_rgb(0.1, 0.2, 0.3), Color::from_rgb(0.1, 0.2, 0.3));
     }
 }

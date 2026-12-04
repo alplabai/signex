@@ -13,7 +13,7 @@ mod overlay;
 mod update;
 
 use serde_json::{Map, Value, json};
-use signex_engine::pcb::route::{LoopRemoval, RouteMode};
+use signex_engine::pcb::route::{GlossEffort, LoopRemoval, RouteGloss, RouteMode};
 use signex_engine::pcb::via_types::ViaTypeKey;
 
 /// One of the page's Behaviour switches.
@@ -138,11 +138,29 @@ impl RouteToggles {
 /// What the page saves per user: the conflict mode, the switches and
 /// whether the Preview drawing is hidden. The corner is the board's own
 /// saved rule (#3495). Overrides are never saved.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RoutingPrefs {
     pub conflict_mode: RouteMode,
     pub toggles: RouteToggles,
     pub preview_hidden: bool,
+    /// Gloss while routing (#3498).
+    pub gloss: RouteGloss,
+}
+
+impl Default for RoutingPrefs {
+    /// Gloss: the route Weak, the tracks it pushes Off (Caner, 2026-12-04,
+    /// #3498). A saved choice wins over these.
+    fn default() -> Self {
+        Self {
+            conflict_mode: RouteMode::default(),
+            toggles: RouteToggles::default(),
+            preview_hidden: false,
+            gloss: RouteGloss {
+                route: GlossEffort::Weak,
+                pushed: GlossEffort::Off,
+            },
+        }
+    }
 }
 
 impl RoutingPrefs {
@@ -154,6 +172,8 @@ impl RoutingPrefs {
             map.insert(toggle.key().into(), json!(self.toggles.get(toggle)));
         }
         map.insert("preview_hidden".into(), json!(self.preview_hidden));
+        map.insert("gloss_route".into(), json!(self.gloss.route.token()));
+        map.insert("gloss_pushed".into(), json!(self.gloss.pushed.token()));
         Value::Object(map)
     }
 
@@ -178,6 +198,18 @@ impl RoutingPrefs {
         }
         if let Some(hidden) = value.get("preview_hidden").and_then(Value::as_bool) {
             prefs.preview_hidden = hidden;
+        }
+        let effort = |key: &str| {
+            value
+                .get(key)
+                .and_then(Value::as_str)
+                .and_then(GlossEffort::from_token)
+        };
+        if let Some(route) = effort("gloss_route") {
+            prefs.gloss.route = route;
+        }
+        if let Some(pushed) = effort("gloss_pushed") {
+            prefs.gloss.pushed = pushed;
         }
         prefs
     }
@@ -241,6 +273,9 @@ pub enum RouteSection {
 pub struct RoutePageState {
     pub toggles: RouteToggles,
     pub preview_hidden: bool,
+    /// Gloss while routing (#3498): read at each click and when a route
+    /// lands.
+    pub gloss: RouteGloss,
     /// What `prefs.json` holds as far as this session knows: a change from
     /// it is written once by the update tail.
     pub saved: RoutingPrefs,
@@ -260,6 +295,7 @@ impl RoutePageState {
         Self {
             toggles: prefs.toggles,
             preview_hidden: prefs.preview_hidden,
+            gloss: prefs.gloss,
             saved: prefs,
             ..Self::default()
         }
@@ -271,6 +307,7 @@ impl RoutePageState {
             conflict_mode: mode,
             toggles: self.toggles,
             preview_hidden: self.preview_hidden,
+            gloss: self.gloss,
         }
     }
 
@@ -322,10 +359,15 @@ mod tests {
                     remove_loops_with_vias: bits & 64 != 0,
                     remove_net_antennas: bits & 128 != 0,
                 };
+                let effort = |n: u16| GlossEffort::ALL[usize::from(n % 3)];
                 let prefs = RoutingPrefs {
                     conflict_mode,
                     toggles,
                     preview_hidden: bits & 16 != 0,
+                    gloss: RouteGloss {
+                        route: effort(bits),
+                        pushed: effort(bits / 3),
+                    },
                 };
                 assert_eq!(RoutingPrefs::from_json(Some(&prefs.to_json())), prefs);
             }

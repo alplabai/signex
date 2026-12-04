@@ -58,6 +58,7 @@ pub(crate) mod project_case;
 mod project_extension_data;
 pub(crate) mod project_fs;
 pub(crate) mod project_hierarchy;
+mod project_task;
 mod reference_policy;
 mod row_retable;
 pub(crate) mod rule_profile_ui;

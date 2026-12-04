@@ -19,7 +19,7 @@
 //! name. An info line under the header counts what each bare number matched.
 
 use iced::widget::{Column, Space, column, container};
-use iced::{Background, Color, Element, Length, Theme, Widget};
+use iced::{Color, Element, Length, Widget};
 use signex_widgets::{button, raw, text};
 
 use signex_i18n::{I18n, ids, t};
@@ -45,6 +45,8 @@ pub mod stock;
 pub mod table;
 pub mod thumbs;
 
+pub(crate) use look::place_button;
+
 const ROW_TEXT_SIZE: f32 = crate::styles::TypeScale::DEFAULT.body;
 /// Hints, counts, manufacturer and empty-state subtext; also the layout unit
 /// for the pointer-travel and list-height constants.
@@ -69,7 +71,7 @@ pub(crate) fn view<'a>(
     // Nothing mounted: the card, and the menu its Add Library… opens.
     if state.open_libraries.is_empty() {
         let stock_missing = state.is_stock_missing();
-        let mut empty = column![empty::nothing_mounted(tokens, i18n, stock_missing)].spacing(0);
+        let mut empty = column![empty::nothing_mounted(tokens, i18n, stock_missing)];
         if panel.add_menu_open {
             empty = empty.push(look::add_menu(tokens, i18n));
         }
@@ -81,13 +83,10 @@ pub(crate) fn view<'a>(
 
     // ── Tool line, then the search field across the dock ──────────
     let mut col: Column<Element<'a, LibraryMessage>> = column![
-        container(
-            column![
-                table::toolbar(panel, tokens, i18n),
-                look::filter_field(&panel.filter, tokens, i18n),
-            ]
-            .spacing(0)
-        )
+        container(column![
+            table::toolbar(panel, tokens, i18n),
+            look::filter_field(&panel.filter, tokens, i18n),
+        ])
         .padding(iced::Padding {
             top: SP.s,
             right: look::EDGE,
@@ -97,7 +96,6 @@ pub(crate) fn view<'a>(
         .width(Length::Fill)
         .boxed(),
     ]
-    .spacing(0)
     .width(Length::Fill);
     if let Some(summary) = look::match_summary(panel.rows.match_summary(), tokens, i18n) {
         col = col.push(summary);
@@ -201,10 +199,7 @@ fn thin_sep<'a, M: 'a>(border_c: Color) -> Element<'a, M> {
     container(Space::new())
         .height(1.0)
         .width(Length::Fill)
-        .style(move |_: &Theme| iced::widget::container::Style {
-            background: Some(Background::Color(border_c)),
-            ..iced::widget::container::Style::default()
-        })
+        .style(crate::kit::surface::fill(Some(border_c)))
         .boxed()
 }
 

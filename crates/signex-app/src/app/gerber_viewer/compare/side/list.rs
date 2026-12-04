@@ -19,7 +19,7 @@ use super::{SP, TS};
 use crate::app::gerber_viewer::state::OpenPackage;
 use crate::app::gerber_viewer::view::{Look, layers};
 use crate::app::gerber_viewer::{GerberViewerMsg, LengthUnit};
-use crate::kit::tab_faces;
+use crate::kit::{bar_faces, prefs_faces};
 use crate::panels::graphite::hint_tooltip;
 use crate::styles::tokens::resolve;
 use crate::styles::{chip_style, ti};
@@ -164,7 +164,7 @@ fn diff_row<'a>(
     button(line)
         .padding([SP.xs, SP.xs])
         .width(Length::Fill)
-        .style(tab_faces::fill_button(fill))
+        .style(bar_faces::lit_cell(fill, 0.0))
         .on_press(GerberViewerMsg::Compare(CompareMsg::DifferencePicked(
             place,
         )))
@@ -228,6 +228,11 @@ fn mark<'a>(kind: DifferenceKind) -> Element<'a, GerberViewerMsg> {
     };
     let edge = colours::colour(colours_of.edge);
     container(Space::new().width(side).height(side))
-        .style(tab_faces::edged(Some(fill), 1.5, edge, side / 4.0))
+        .style(prefs_faces::framed_with_width(
+            Some(fill),
+            edge,
+            1.5,
+            side / 4.0,
+        ))
         .boxed()
 }
