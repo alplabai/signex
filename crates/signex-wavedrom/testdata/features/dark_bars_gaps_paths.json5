@@ -1,0 +1,6 @@
+// The dark theme on bars, gap marks and piece-wise paths.
+{signal: [
+  {name: "bus", wave: "x3...4...x", data: "A B", over: "0.1..2..0.", under: "3...4.0..."},
+  {name: "colours", wave: "0.........", over: "12345678x0"},
+  {name: "ramp", wave: ["pw", {d: "m 0 0 l 4 1 v -1 l 4 1"}]},
+], gaps: ". 1 ( ) s 3"}

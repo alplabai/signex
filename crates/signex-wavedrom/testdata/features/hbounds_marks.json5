@@ -1,0 +1,7 @@
+// `config.hbounds` also moves bars, gap marks and piece-wise paths, so they
+// stay over the cycles they name.
+{signal: [
+  {name: "clk", wave: "p.......", over: "1..0....", under: "....2.0."},
+  {name: "data", wave: "x3.4.5.x", data: "a b c"},
+  {name: "ramp", wave: ["pw", {d: "m 0 0 l 4 1 l 4 -1"}]},
+], gaps: ". . | . s", config: {hbounds: [2, 6]}, head: {tock: 0}}

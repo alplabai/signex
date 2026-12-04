@@ -1,0 +1,5 @@
+// The dark theme with `config.hbounds`.
+{signal: [
+  {name: "clk", wave: "p......."},
+  {name: "data", wave: "x3.4.5.x", data: "a b c"},
+], config: {hbounds: [1, 5]}, head: {tick: 0}}

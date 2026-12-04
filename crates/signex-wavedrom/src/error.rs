@@ -138,6 +138,16 @@ pub enum Limit {
     RegLegend,
     RegTextBytes,
     RegAttrRows,
+    /// Characters of one `over` or `under` string.
+    BarChars,
+    /// Bars all `over` and `under` strings start.
+    Bars,
+    /// Marks the root `gaps` string draws.
+    GapMarks,
+    /// Commands and numbers in one piece-wise path.
+    PathNumbersPerLane,
+    /// Commands and numbers in all piece-wise paths.
+    PathNumbers,
 }
 
 impl fmt::Display for Limit {
@@ -155,6 +165,11 @@ impl fmt::Display for Limit {
             Limit::RegLegend => "legend entries",
             Limit::RegTextBytes => "bytes of register label text",
             Limit::RegAttrRows => "attribute rows in one field",
+            Limit::BarChars => "characters in one over or under bar string",
+            Limit::Bars => "over and under bars",
+            Limit::GapMarks => "gap marks",
+            Limit::PathNumbersPerLane => "commands and numbers in one piece-wise path",
+            Limit::PathNumbers => "commands and numbers in all piece-wise paths",
         })
     }
 }
@@ -222,6 +237,9 @@ pub enum ErrorKind {
     RichTextTooDeep {
         limit: usize,
     },
+    /// The `d` of a piece-wise wave is not SVG path data: it must start
+    /// with a command and hold only path commands and finite numbers.
+    InvalidPath,
 }
 
 impl fmt::Display for ErrorKind {
@@ -270,6 +288,7 @@ impl fmt::Display for ErrorKind {
             ErrorKind::RichTextTooDeep { limit } => {
                 write!(f, "rich text is nested deeper than {limit} levels")
             }
+            ErrorKind::InvalidPath => f.write_str("the piece-wise path \"d\" cannot be read"),
         }
     }
 }
@@ -304,6 +323,12 @@ pub enum WarningKind {
     DroppedAttribute(String),
     /// A `class` word rich text does not know; it is left out.
     UnknownTextClass(String),
+    /// A word of the root `gaps` string that names no mark; nothing is
+    /// drawn for it.
+    UnknownGapMark(String),
+    /// More distinct unknown `gaps` words than are warned about one by one;
+    /// the number of the rest.
+    MoreUnknownGapMarks(usize),
 }
 
 impl fmt::Display for WarningKind {
@@ -320,6 +345,10 @@ impl fmt::Display for WarningKind {
                 write!(f, "the rich-text attribute {name:?} is not allowed here")
             }
             WarningKind::UnknownTextClass(class) => write!(f, "unknown text class {class:?}"),
+            WarningKind::UnknownGapMark(mark) => write!(f, "unknown gap mark {mark:?}"),
+            WarningKind::MoreUnknownGapMarks(count) => {
+                write!(f, "{count} more unknown gap marks")
+            }
         }
     }
 }
