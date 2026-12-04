@@ -103,8 +103,9 @@ mod tests {
     #[test]
     fn the_rail_line_is_on_one_edge() {
         let s = ruled_fill(Color::BLACK, Color::WHITE, Edge::Top)(&Theme::Dark);
-        assert_eq!(s.border.top.width, 1.0);
-        assert_eq!(s.border.left.width, 0.0);
-        assert_eq!(s.border.right.width, 0.0);
+        // A side the face does not set has no width of its own (`None`).
+        assert_eq!(s.border.top.width, Some(1.0));
+        assert_eq!(s.border.left.width, None);
+        assert_eq!(s.border.right.width, None);
     }
 }
