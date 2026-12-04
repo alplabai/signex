@@ -8,7 +8,7 @@ use crate::layout_probe::{
     find, lay_out_containers, lay_out_texts, messages_for_moves, messages_on_click_at,
 };
 use iced::alignment::Horizontal;
-use iced::{Alignment, Padding, Point, Rectangle};
+use iced::{Alignment, Padding, Point, Rectangle, Widget as _};
 use signex_i18n::UserText;
 use signex_types::theme::{ThemeId, theme_tokens};
 use signex_widgets::{Label, text};
@@ -172,12 +172,13 @@ fn a_row_fill_lies_under_the_row() {
 fn a_full_row_spans_the_width() {
     let t = theme_tokens(ThemeId::GraphiteDark);
     let full = |name: &'static str| {
-        TableRow::full(Element::from(
+        TableRow::full(
             container(Space::new())
                 .id(Id::new(name))
                 .width(Length::Fill)
-                .height(Length::Fixed(10.0)),
-        ))
+                .height(Length::Fixed(10.0))
+                .boxed(),
+        )
     };
     let rows = vec![
         full("top"),
@@ -231,7 +232,7 @@ fn wrap_with_wraps_the_row() {
     let t = theme_tokens(ThemeId::GraphiteLight);
     let rows = vec![
         TableRow::text(vec![u("R")])
-            .wrap_with(|row| Element::from(container(row).id(Id::new("wrapped")))),
+            .wrap_with(|row| container(row).id(Id::new("wrapped")).boxed()),
     ];
     let laid = lay_out_containers(table_with(&t, &hidden(), &one(), rows, none()), WINDOW);
     let wrapped = boxes(&laid, "wrapped");
@@ -328,7 +329,7 @@ fn the_edge_face_draws_its_edge() {
 #[test]
 fn a_note_can_replace_the_empty_state() {
     let t = theme_tokens(ThemeId::GraphiteLight);
-    let note = TableEmpty::Note(Element::from(text(u("No match"))));
+    let note = TableEmpty::Note(text(u("No match")).boxed());
     let laid = lay_out_texts(
         table_with(
             &t,
