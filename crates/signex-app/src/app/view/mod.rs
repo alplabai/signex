@@ -826,4 +826,6 @@ mod menu_dismiss_tests;
 #[cfg(test)]
 mod overlay_paint_tests;
 #[cfg(test)]
+mod panel_chrome_tests;
+#[cfg(test)]
 mod start_nav_tests;

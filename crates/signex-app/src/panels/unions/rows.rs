@@ -65,7 +65,7 @@ pub(super) fn list(ctx: &PanelContext) -> Element<'_, PanelMsg> {
                     .size(TS.body)
                     .color(r.ink3),
             )
-            .padding(SP.m)
+            .padding(crate::kit::inset::vertical(SP.m))
             .boxed(),
         );
     }
@@ -90,7 +90,7 @@ fn group_title<'a>(
     .align_y(Alignment::Center);
     signex_widgets::button(line)
         .width(Length::Fill)
-        .padding([SP.s, SP.m])
+        .padding(crate::kit::inset::vertical(SP.s))
         .style(crate::styles::ghost_button(&ctx.tokens))
         .on_press(um(UnionsMsg::GroupToggled(sheet)))
         .boxed()
@@ -215,7 +215,9 @@ fn union_row<'a>(ctx: &'a PanelContext, u: &'a UnionRow) -> Element<'a, PanelMsg
         });
     let line = row![
         accent_bar,
-        container(body).padding([0.0, SP.m]).width(Length::Fill)
+        container(body)
+            .padding(crate::kit::inset::horizontal(SP.xs))
+            .width(Length::Fill)
     ]
     .width(Length::Fill);
     let (sheet, union) = sel();

@@ -473,7 +473,7 @@ fn capped_flyout<'a>(
     tokens: &ThemeTokens,
     card: iced::Element<'a, Message>,
 ) -> iced::Element<'a, Message> {
-    crate::kit::pane_scroll::pane_scroll(tokens, card)
+    crate::kit::pane_scroll::pane_scroll_embedded(tokens, card)
         .width(Length::Shrink)
         .height(Length::Shrink)
         .boxed()

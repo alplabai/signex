@@ -65,7 +65,7 @@ pub(super) fn naming_section<'a>(
                     .size(TS.caption)
                     .color(ti(ctx.tokens.warning)),
             )
-            .padding([SP.xs, SP.m])
+            .padding(crate::kit::inset::vertical(SP.xs))
             .boxed(),
         );
     }
@@ -78,7 +78,7 @@ pub(super) fn naming_section<'a>(
                 .size(TS.caption)
                 .color(resolve(&ctx.tokens).ink3),
         )
-        .padding([SP.xs, SP.m])
+        .padding(crate::kit::inset::vertical(SP.xs))
         .boxed(),
     );
     ctx.collapsible(
@@ -143,7 +143,7 @@ fn format_field<'a>(
         .spacing(SP.s)
         .align_y(Alignment::Center),
     )
-    .padding([SP.s, SP.m])
+    .padding(crate::kit::inset::vertical(SP.s))
     .width(Length::Fill)
     .boxed()
 }

@@ -611,8 +611,12 @@ pub(crate) fn needs(command: &AppCommandId) -> Option<Needs> {
         | "set_layer_color"
         | "edit_layer_color"
         | "reset_layer_colors" => Needs::EditablePcb,
-        // #2389, #2373: the routing and arc modes change no board.
-        "cycle_route_mode" | "cycle_arc_mode" => Needs::Pcb,
+        // #2389, #2373, #3497: the routing and arc modes and the routing
+        // display switches change no board.
+        "cycle_route_mode"
+        | "cycle_arc_mode"
+        | "toggle_route_clearance"
+        | "toggle_route_length_gauge" => Needs::Pcb,
         // #2424: a drawing's edits on the board `document` names.
         "add_board_graphic" | "set_board_graphic" => Needs::Pcb,
         // #2368: a footprint text on the board `document` names.

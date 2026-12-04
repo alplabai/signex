@@ -53,7 +53,7 @@ impl std::ops::BitOrAssign for RenderInvalidation {
 
 /// The render collections each document change redraws. The sheet default
 /// font is inherited by every kind of text, so it redraws all four.
-const PROJECTION: [(DocumentPatch, RenderInvalidation); 18] = {
+const PROJECTION: [(DocumentPatch, RenderInvalidation); 19] = {
     use RenderInvalidation as R;
     [
         (DocumentPatch::SYMBOLS, R::SYMBOLS),
@@ -73,6 +73,8 @@ const PROJECTION: [(DocumentPatch, RenderInvalidation); 18] = {
         (DocumentPatch::PAPER, R::PAPER),
         (DocumentPatch::NET_COLORS, R::NET_COLORS),
         (DocumentPatch::UNIONS, R::UNIONS),
+        // Nothing is drawn from a net's parameters.
+        (DocumentPatch::NET_PARAMETERS, R::NONE),
         (
             DocumentPatch::FONT_FAMILY,
             R(R::SYMBOLS.0 | R::LABELS.0 | R::TEXT_NOTES.0 | R::CHILD_SHEETS.0),

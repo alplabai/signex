@@ -222,27 +222,9 @@ pub(super) fn push_power_port_sections<'a>(
         .boxed(),
     );
 
-    // ── Net Parameters ──: no parameters, rules or classes on a net yet.
-    col = col.push(
-        ctx.collapsible(
-            "sel_net_params",
-            ids::PROPERTIES_SECTION_NET_PARAMS,
-            &ctx.collapsed_sections,
-            move || {
-                Column::new()
-                    .spacing(0)
-                    .width(Length::Fill)
-                    .push(net_params_tabs(i18n, &ctx.tokens))
-                    .push(empty_section_row(
-                        t!(i18n, ids::PROPERTIES_NET_NO_PARAMETERS),
-                        muted,
-                        border_c,
-                    ))
-                    .push(net_params_add_bar(i18n))
-            },
-        )
-        .boxed(),
-    );
+    // ── Net Parameters ──: the net's parameters and the Net Parameters
+    // directives on it, and the Add menu (#3482).
+    col = col.push(net_params_section(ctx, id, muted, border_c));
 
     // ── State ──: a power port locks like any part.
     super::rows::push_state_section(col, ctx, locked, PanelMsg::ToggleSymbolLocked(id))
@@ -279,7 +261,7 @@ fn name_row<'a>(
             .spacing(SP.m)
             .align_y(iced::Alignment::Center),
     )
-    .padding([2, PROPERTY_ROW_PAD_X])
+    .padding(crate::kit::inset::vertical(2.0))
     .width(Length::Fill)
     .boxed()
 }
@@ -334,7 +316,7 @@ fn push_net_flags<'a>(
             .spacing(SP.m)
             .align_y(iced::Alignment::Center),
         )
-        .padding([SP.s, f32::from(PROPERTY_ROW_PAD_X)])
+        .padding(crate::kit::inset::vertical(SP.s))
         .width(Length::Fill)
         .boxed(),
     )
@@ -406,7 +388,7 @@ fn style_grid<'a>(
         .spacing(SP.m)
         .align_y(iced::Alignment::Start),
     )
-    .padding([2, PROPERTY_ROW_PAD_X])
+    .padding(crate::kit::inset::vertical(2.0))
     .width(Length::Fill)
     .boxed()
 }

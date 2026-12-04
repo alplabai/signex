@@ -30,4 +30,4 @@ pub use types::{
     DockArea, DockMenuRows, DockMessage, DockTabAction, DockTabMenu, EditorContext, FloatingPanel,
     PanelPosition, PanelSite, PanelTitleRow,
 };
-pub(crate) use view::{extension_panel, title_actions};
+pub(crate) use view::{panel_body, title_actions};

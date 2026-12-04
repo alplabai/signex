@@ -1345,6 +1345,13 @@ editors-pin-table-length-refused = Pin length { $value } was not applied: a pin 
 # The header of the symbol editor's Place Pin dropdown (mockup row 141): the
 # type picked under it stays for every following pin.
 editors-symbol-bar-pin-type = Pin type
+# Why a symbol editor Active Bar row is greyed (#3482), shown as its tooltip.
+editors-symbol-bar-needs-selection = Select a pin or graphic first.
+editors-symbol-bar-needs-two = Select two or more items first.
+editors-symbol-bar-needs-three = Select three or more items first.
+editors-symbol-bar-rotate-one = Rotate turns one pin or graphic: select just one.
+editors-symbol-bar-drag-is-move = A symbol has no wires to stretch, so Drag is the same as Move.
+editors-symbol-bar-unavailable = Not available in the symbol editor yet.
 # Why edit_symbol_pins (#2817) and the symbol_draw_* commands (#2838) did
 # nothing: the symbol file they name has no open editor.
 editors-symbol-file-not-open = the symbol file is not open

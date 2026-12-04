@@ -201,7 +201,6 @@ pub(super) fn protection<'a>(look: Look<'a>, f: &'a ViaFacts) -> Option<Element<
             look,
             look.t(ids::PCB_PRIM_EDIT_VIA_TYPES),
         ))
-        .padding([0.0, super::rows::PAD_X])
         .boxed(),
     );
     s.finish()

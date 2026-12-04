@@ -595,6 +595,8 @@ toggle_origin_marker
 toggle_part_fit
 toggle_properties_panel
 toggle_ratsnest
+toggle_route_clearance
+toggle_route_length_gauge
 toggle_schematic_filter_panel
 toggle_schematic_list_panel
 toggle_search_panel

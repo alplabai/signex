@@ -264,6 +264,9 @@ pub use footprint_pad::FootprintContent;
 pub(crate) use handlers::document_files::is_pcb_path;
 #[cfg(test)]
 pub(crate) use handlers::menu::export::tests::app_workspace;
+pub(crate) use handlers::pcb_tool::{
+    RouteField, RouteSection, RouteToggle, RouteToggles, RoutingPrefs,
+};
 pub(crate) use handlers::selection_workflow::passes_filter;
 pub use handlers::window_geometry_events::GeometryReadout;
 pub use handlers::window_tiling::{Tile, TileLayout, TilePlan, grid_tiles, linear_tiles, tiles};
@@ -360,7 +363,8 @@ impl Signex {
         // A board that opened takes its kept view; a changed view is saved
         // soon (#2480).
         tasks.push(self.sync_pcb_layer_views());
-        // A corner picked on a board is saved for later sessions (#3495).
+        // A corner picked on a board, and the routing page's mode and
+        // switches, are saved for later sessions (#3495, #3497).
         tasks.push(self.save_board_corner());
         // A sheet edit starts live ERC's wait (#1288); its timer is a
         // subscription, so this update returns no task for it.

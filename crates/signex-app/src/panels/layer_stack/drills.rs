@@ -3,7 +3,7 @@
 //! the via types are the stack's stored ones, then those read from the
 //! other vias (#2576, `via_types`). A via's type is picked in the Via panel.
 
-use iced::widget::{Column, Row, column, container, scrollable};
+use iced::widget::{Column, Row, column, container};
 use iced::{Element, Length, Widget as _};
 use signex_i18n::{MessageId, UserText, ids, t};
 use signex_widgets::text;
@@ -37,7 +37,13 @@ pub(super) fn view<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Ele
         .iter()
         .map(|row| pair_cells(ctx, facts.unit, row))
         .collect();
-    scrollable(
+    // The scroller keeps the side insets: the page pads top and bottom.
+    let page_pad = iced::Padding {
+        top: SP.l,
+        bottom: SP.l,
+        ..iced::Padding::ZERO
+    };
+    crate::panels::panel_scrollable(
         column![
             heading(
                 ctx,
@@ -49,11 +55,10 @@ pub(super) fn view<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Ele
             super::via_types::table(ctx, facts),
         ]
         .spacing(SP.m)
-        .padding(SP.l)
-        .width(Length::Fill),
+        .padding(page_pad)
+        .width(Length::Fill)
+        .boxed(),
     )
-    .width(Length::Fill)
-    .height(Length::Fill)
     .boxed()
 }
 

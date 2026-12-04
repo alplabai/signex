@@ -880,6 +880,7 @@ impl Engine {
             None
         };
         self.crossed_taps.clear();
+        let members_before = self.net_members_before(&cmd);
 
         let mut result = match cmd {
             Command::ReplaceDocument { .. }
@@ -946,6 +947,9 @@ impl Engine {
             | Command::SetSheetVariable { .. }
             | Command::SetDocumentFontFamily { .. }
             | Command::SetNetColors { .. } => self.exec_structure(before, cmd),
+            Command::AddNetParameter { .. }
+            | Command::UpdateNetParameter { .. }
+            | Command::RemoveNetParameter { .. } => self.exec_net_parameters(before, cmd),
             Command::ArrangeDrawings { .. } | Command::SetDrawingPlacement { .. } => {
                 self.exec_drawings(before, cmd)
             }
@@ -971,6 +975,7 @@ impl Engine {
             }
         };
         self.prune_union_members(&mut result);
+        self.carry_net_parameters(members_before, &mut result);
         self.taps_before = None;
         // A pin end the edit left bare where wires of two nets overlap: no dot
         // merges two nets (2026-11-19), and the user is told which. A drag

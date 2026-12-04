@@ -524,7 +524,7 @@ fn layer_chips<'a>(look: Look<'a>, f: &'a ViaFacts) -> Option<Element<'a, PanelM
     );
     Some(
         iced::widget::container(bar)
-            .padding([SP.xs, super::rows::PAD_X])
+            .padding(crate::kit::inset::vertical(SP.xs))
             .width(Length::Fill)
             .boxed(),
     )

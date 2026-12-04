@@ -34,6 +34,7 @@ pub(crate) use dimension_style::dimension_style_edit;
 pub(crate) use free::dimension_edit;
 pub(crate) use graphic::graphic_edit;
 pub(crate) use pair::set_diff_pair_width;
+pub(crate) use stack_facts::type_choice;
 pub(crate) use zone::zone_edit;
 
 use std::collections::BTreeMap;

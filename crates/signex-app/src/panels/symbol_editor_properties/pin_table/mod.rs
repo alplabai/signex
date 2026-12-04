@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 
-use iced::widget::{Column, Space, column, container, row, scrollable};
+use iced::widget::{Column, Space, column, container, row};
 use iced::{Alignment, Background, Element, Length, Theme, Widget as _};
 use signex_i18n::{I18n, ids, t};
 use signex_types::theme::ThemeTokens;
@@ -106,13 +106,7 @@ pub(crate) fn view_pin_table<'a>(
     } else {
         grid::view(sym, &listed, &issues, ui, &form)
     };
-    body = body.push(
-        scrollable(rows)
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .style(form_look::scrollbar_style)
-            .boxed(),
-    );
+    body = body.push(crate::panels::panel_scrollable(rows).boxed());
     body = body.push(rule(&form));
     body = body.push(foot(sym, &form));
     container(body)

@@ -59,6 +59,7 @@ mod properties;
 mod render_view;
 mod requirements;
 mod rooms;
+mod route_page;
 mod rules;
 mod sheet_sync;
 mod sketch_bake;
@@ -164,6 +165,7 @@ pub use properties::*;
 pub use render_view::*;
 pub use requirements::*;
 pub use rooms::*;
+pub use route_page::*;
 pub use rules::*;
 pub use sheet_sync::*;
 pub use sketch_bake::*;
@@ -271,6 +273,7 @@ pub(crate) fn area_lists() -> Vec<crate::MessageId> {
         render_view::RENDER_VIEW,
         requirements::REQUIREMENTS,
         rooms::ROOMS,
+        route_page::ROUTE_PAGE,
         rules::RULES,
         sheet_sync::SHEET_SYNC,
         sketch_snap::SKETCH_SNAP,

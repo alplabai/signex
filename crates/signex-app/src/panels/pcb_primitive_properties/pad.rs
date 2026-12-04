@@ -245,7 +245,7 @@ fn copper_table<'a>(look: Look<'a>, f: &'a PadFacts) -> Element<'a, PanelMsg> {
         ));
     }
     container(table)
-        .padding([SP.xs, super::rows::PAD_X])
+        .padding(crate::kit::inset::vertical(SP.xs))
         .width(Length::Fill)
         .boxed()
 }

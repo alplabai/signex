@@ -228,6 +228,7 @@ pub(in crate::canvas) mod tests {
         let sheet = signex_types::schematic::SchematicSheet {
             unknown: Default::default(),
             uuid: uuid::Uuid::now_v7(),
+            net_parameters: Default::default(),
             version: 0,
             generator: String::new(),
             generator_version: String::new(),

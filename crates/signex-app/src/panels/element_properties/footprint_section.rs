@@ -1,28 +1,23 @@
-//! The FOOTPRINT section of a placed part's Properties: a card with the
-//! footprint thumbnail, its name, pitch and pad count, and whether a 3D
-//! model is attached. The footprint is read off the UI thread; the card
-//! says so while it waits.
+//! The FOOTPRINT section of a placed part's Properties: the footprint's
+//! name, pitch and pad count, whether a 3D model is attached, and under
+//! them the Components panel's own footprint preview (#3494). The footprint
+//! is read off the UI thread; the section says so while it waits, and says
+//! so when the footprint cannot be read, instead of drawing a stand-in.
 
 use super::super::*;
 use super::footprint_card::{FootprintCardStatus, FootprintCardView};
-use super::illustrations::footprint_thumb::{THUMB_HEIGHT_EM, THUMB_WIDTH_EM};
+use crate::panels::components_panel::details::{PREVIEW_HEIGHT, footprint_canvas, preview_box};
 use crate::styles::tokens::resolve;
-use crate::styles::{TypeScale, ti};
+use crate::styles::{Spacing, TypeScale, ti};
 use iced::Widget;
-use iced::widget::Row;
 
+const SP: Spacing = Spacing::DEFAULT;
 const TS: TypeScale = TypeScale::DEFAULT;
 
 /// Collapse key of the Footprint section.
 pub(super) const FOOTPRINT_SECTION_KEY: &str = "sel_footprint";
-/// Inner padding of the card, px.
-const CARD_PAD: f32 = 10.0;
-/// Gap between the thumbnail and the text column, px.
-const CARD_GAP: f32 = 12.0;
-/// Side margin of the card inside the panel, px.
-const CARD_MARGIN_X: f32 = 12.0;
 
-/// The lines of text beside the thumbnail, top to bottom: the name (mono),
+/// The lines of text over the preview, top to bottom: the name (mono),
 /// then the secondary lines.
 pub(super) fn card_lines(card: &FootprintCardView, i18n: &signex_i18n::I18n) -> Vec<String> {
     use signex_i18n::ids;
@@ -74,7 +69,8 @@ fn footprint_card<'a>(card: &'a FootprintCardView, ctx: &PanelContext) -> Elemen
     let r = resolve(tokens);
     let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
     let mut lines = card_lines(card, i18n).into_iter();
-    let mut text_col: Column<Element<'a, PanelMsg>> = Column::new().spacing(3).width(Length::Fill);
+    let mut text_col: Column<Element<'a, PanelMsg>> =
+        Column::new().spacing(SP.xs).width(Length::Fill);
     if let Some(name) = lines.next() {
         text_col = text_col.push(
             text(signex_i18n::UserText::new(name))
@@ -93,51 +89,30 @@ fn footprint_card<'a>(card: &'a FootprintCardView, ctx: &PanelContext) -> Elemen
         // raw: a card line, already rendered from the catalog by `card_lines`.
         text_col = text_col.push(text(raw(line)).size(TS.caption).color(ink).boxed());
     }
-    let mut body: Row<Element<'a, PanelMsg>> = Row::new()
-        .spacing(CARD_GAP)
-        .align_y(iced::Alignment::Center);
-    if let Some(thumb) = thumbnail(card, tokens, &ctx.part_panel.hover) {
-        body = body.push(thumb);
+    let mut body = Column::<Element<'a, PanelMsg>>::new()
+        .spacing(SP.s)
+        .width(Length::Fill)
+        .push(text_col.boxed());
+    if let Some(preview) = preview(card, tokens) {
+        body = body.push(preview);
     }
-    body = body.push(text_col.boxed());
-    container(
-        container(body)
-            .padding(CARD_PAD)
-            .width(Length::Fill)
-            .style(crate::styles::card(tokens)),
-    )
-    .padding([4.0, CARD_MARGIN_X])
-    .width(Length::Fill)
-    .boxed()
+    container(body)
+        .padding(crate::kit::inset::vertical(SP.xs))
+        .width(Length::Fill)
+        .boxed()
 }
 
-/// The footprint as transparent line art; an empty box while it is read,
-/// none for a part without a library footprint.
-fn thumbnail<'a>(
-    card: &'a FootprintCardView,
-    tokens: &ThemeTokens,
-    hover: &signex_widgets::property_illustration::IllustrationHover,
-) -> Option<Element<'a, PanelMsg>> {
-    let (width, height) = (TS.caption * THUMB_WIDTH_EM, TS.caption * THUMB_HEIGHT_EM);
-    let inner: Element<'a, PanelMsg> = match &card.status {
-        FootprintCardStatus::Ready(facts) => match facts.thumb.illustration() {
-            Some(drawing) => signex_widgets::property_illustration::property_illustration(
-                drawing, hover, tokens, TS.caption,
-            )
-            .map(|m| PanelMsg::Part(super::part_panel::PartPanelMsg::IllustrationHovered(m)))
-            .boxed(),
-            None => Space::new().boxed(),
-        },
-        FootprintCardStatus::Loading | FootprintCardStatus::Failed(_) => Space::new().boxed(),
-        FootprintCardStatus::Unlinked => return None,
+/// The Components panel's footprint preview of the read footprint: the
+/// section's width, pads with numbers, courtyard, scale bar and size. None
+/// while the footprint is read or when it cannot be (the lines say so).
+fn preview<'a>(card: &'a FootprintCardView, tokens: &ThemeTokens) -> Option<Element<'a, PanelMsg>> {
+    let FootprintCardStatus::Ready(facts) = &card.status else {
+        return None;
     };
-    Some(
-        container(inner)
-            .width(width)
-            .height(height)
-            .clip(true)
-            .boxed(),
-    )
+    Some(preview_box(
+        footprint_canvas::fitted_footprint(&facts.preview, tokens, PREVIEW_HEIGHT),
+        tokens,
+    ))
 }
 
 #[cfg(test)]

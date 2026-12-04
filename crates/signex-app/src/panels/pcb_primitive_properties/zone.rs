@@ -22,7 +22,7 @@ use super::linked::{
 };
 use super::pour_shape;
 use super::rows::{
-    Look, PAD_X, Section, chip, dropdown, field, labelled, live_checkbox, mm_field, net_row, stack,
+    Look, Section, chip, dropdown, field, labelled, live_checkbox, mm_field, net_row, stack,
     with_tip,
 };
 use super::{
@@ -267,7 +267,7 @@ fn pour<'a>(look: Look<'a>, f: &'a ZoneFacts) -> Option<Element<'a, PanelMsg>> {
                 on,
             },
         ))
-        .padding([SP.xs, PAD_X])
+        .padding(crate::kit::inset::vertical(SP.xs))
         .width(Length::Fill)
         .boxed(),
     );
@@ -395,7 +395,7 @@ fn copper_card<'a>(look: Look<'a>, f: &'a ZoneFacts) -> Element<'a, PanelMsg> {
             .width(Length::Fill)
             .style(card_style(look.tokens())),
     )
-    .padding([SP.xs, PAD_X])
+    .padding(crate::kit::inset::vertical(SP.xs))
     .width(Length::Fill)
     .boxed()
 }

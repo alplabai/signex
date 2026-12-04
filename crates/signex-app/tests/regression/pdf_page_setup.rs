@@ -15,6 +15,7 @@ use std::path::PathBuf;
 fn app_with_sheet(paper: &str) -> Signex {
     let sheet = SchematicSheet {
         uuid: uuid::Uuid::now_v7(),
+        net_parameters: Default::default(),
         version: 0,
         generator: String::new(),
         generator_version: String::new(),

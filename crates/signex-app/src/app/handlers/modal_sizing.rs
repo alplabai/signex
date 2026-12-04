@@ -138,6 +138,7 @@ pub(crate) fn footer_height(modal: ModalId) -> f32 {
         | ModalId::CreateChildSheet
         | ModalId::ErrorNotice
         | ModalId::SelectionFilterCustom
+        | ModalId::RemoveDialog
         | ModalId::LibraryCloseConfirm => crate::kit::dialog_footer::HEIGHT,
         _ => crate::styles::dense_footer_height(),
     }

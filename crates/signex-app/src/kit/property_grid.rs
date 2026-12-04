@@ -12,7 +12,7 @@ use signex_types::theme::ThemeTokens;
 use signex_widgets::{Label, text};
 
 use super::divider;
-use super::field_row::field_line;
+use super::field_row::{LabelColumn, field_line_in};
 use super::metrics::PROPERTY_NOTE_GAP;
 use crate::styles::tokens::resolve;
 use crate::styles::{TypeScale, ti};
@@ -87,6 +87,15 @@ pub fn property_grid<'a, M: 'a>(
     tokens: &ThemeTokens,
     rows: Vec<PropertyRow<'a, M>>,
 ) -> Element<'a, M> {
+    property_grid_in(tokens, LabelColumn::Proportional, rows)
+}
+
+/// [`property_grid`] with the label column set by `column`.
+pub fn property_grid_in<'a, M: 'a>(
+    tokens: &ThemeTokens,
+    column: LabelColumn,
+    rows: Vec<PropertyRow<'a, M>>,
+) -> Element<'a, M> {
     let r = resolve(tokens);
     let mut grid = Column::<Element<'a, M>>::new().width(Length::Fill);
     for row in rows {
@@ -105,7 +114,7 @@ pub fn property_grid<'a, M: 'a>(
         if let Some(error) = row.error {
             notes.push(note(error, ti(tokens.error)));
         }
-        grid = grid.push(field_line(tokens, row.label, value, row.unit));
+        grid = grid.push(field_line_in(tokens, row.label, value, row.unit, column));
         for n in notes {
             grid = grid.push(n);
         }

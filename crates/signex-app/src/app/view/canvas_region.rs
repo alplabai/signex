@@ -81,8 +81,15 @@ pub(in crate::app) fn fit_side_docks(
         if overflow <= 0.0 || !open[side] {
             continue;
         }
-        let give = overflow.min((sizes[side] - MIN_SIDE_DOCK_WIDTH).max(0.0));
-        sizes[side] -= give;
+        let room = (sizes[side] - MIN_SIDE_DOCK_WIDTH).max(0.0);
+        let give = overflow.min(room);
+        // Taking all the room lands exactly on the minimum, not a rounding
+        // of `size - (size - minimum)`.
+        sizes[side] = if give >= room {
+            MIN_SIDE_DOCK_WIDTH
+        } else {
+            sizes[side] - give
+        };
         overflow -= give;
     }
     (sizes[0], sizes[1])

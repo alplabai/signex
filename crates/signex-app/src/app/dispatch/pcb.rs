@@ -77,6 +77,10 @@ impl Signex {
                 self.step_route_mode();
                 Task::none()
             }
+            PcbMsg::RouteToggleFlipped(toggle) => {
+                self.flip_route_toggle(toggle);
+                Task::none()
+            }
             PcbMsg::ArcModeStepped => {
                 self.step_arc_mode();
                 Task::none()

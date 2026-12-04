@@ -231,7 +231,9 @@ place_signal_harness	place	Place signal harness	Signal Harness	Schematic	-	-	Req
 place_harness_connector	place	Place harness connector	Harness Connector	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-
 place_harness_entry	place	Place harness entry	Harness Entry	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-
 place_board_route	place	Route on the active copper layer around other nets, keeping the rule clearance	Interactive Routing	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,start:point/mm,end:point/mm,through:text?,layer:text?,width:text?,net:text?,corner:text?,mode:text?,dry_run:bool?
-cycle_route_mode	pcb	Switch Interactive Routing between walking around and pushing other nets' tracks	-	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
+cycle_route_mode	pcb	Cycle Interactive Routing's conflict resolution: ignore obstacles, walk around, push, stop at the first obstacle	-	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
+toggle_route_clearance	pcb	Show or hide the clearance boundaries while routing	-	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
+toggle_route_length_gauge	pcb	Show or hide the length gauge while routing	-	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
 route_options	pcb	Read or set the Interactive Routing options of a board	-	PCB	-	-	RequiresDocument(Pcb)	-	document:document,conflict_mode:text?,corner_mode:text?,width:text?,via_diameter:text?,via_hole:text?
 cycle_arc_mode	pcb	Switch the Arc tool between by centre, by edge and any angle	-	PCB	-	-	RequiresDocument(Pcb)	gui_only	-
 place_board_diff_pair	place	Route a differential pair side by side at its coupled width and gap, around other nets	Differential Pair Routing	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,net:text,start:point/mm,end:point/mm,through:text?,layer:text?,corner:text?,dry_run:bool?

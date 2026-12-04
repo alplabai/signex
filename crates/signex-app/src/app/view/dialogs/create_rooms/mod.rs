@@ -4,6 +4,8 @@
 //! handlers: `app/rooms/`.
 
 mod preview;
+#[cfg(test)]
+mod shell_tests;
 
 use iced::widget::{Column, Space, column, container, row, scrollable};
 use iced::{Alignment, Background, Border, Color, Element, Font, Length, Widget as _};
@@ -11,18 +13,17 @@ use signex_engine::pcb::rooms::PlanShape;
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_types::pcb::RoomLayer;
 use signex_types::theme::ThemeTokens;
-use signex_widgets::{
-    CheckboxLabel as _, Label, SegmentedStyle, checkbox, segmented, text, text_input,
-};
+use signex_widgets::{CheckboxLabel as _, Label, SegmentedStyle, checkbox, segmented, text};
 
-use crate::app::rooms::{CreateRoomsDialog, CreateRoomsMsg, RoomRow};
+use crate::app::rooms::{CreateRoomsDialog, CreateRoomsMsg, MarginProblem, RoomRow};
 use crate::app::{Message, Signex};
+use crate::kit::dialog_footer::FooterKind;
+use crate::kit::modal::{ModalKeys, ModalSize, ModalSpec, modal};
+use crate::kit::unit_field::unit_field;
 use crate::panels::form_look;
 use crate::panels::pcb_room_properties::room_colour;
 use crate::styles::tokens::resolve;
-use crate::styles::{
-    DialogButtonKind, Radii, Spacing, TypeScale, dialog_button, dialog_footer_split, ti,
-};
+use crate::styles::{Radii, Spacing, TypeScale, ti};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -32,6 +33,8 @@ const SIZE: (f32, f32) = (920.0, 560.0);
 const LEFT_W: f32 = 380.0;
 /// The options' label column.
 const LABEL_W: f32 = 96.0;
+/// The margin field, its unit tag included.
+const MARGIN_W: f32 = 140.0;
 
 fn cr(msg: CreateRoomsMsg) -> Message {
     Message::from(msg)
@@ -43,10 +46,6 @@ fn mono() -> Font {
 
 impl Signex {
     pub(in crate::app::view) fn view_create_rooms_dialog(&self) -> Element<'_, Message> {
-        self.wrap_centred_dialog(self.view_create_rooms_card(), SIZE)
-    }
-
-    fn view_create_rooms_card(&self) -> Element<'_, Message> {
         let Some(dialog) = self.ui_state.rooms.create.as_ref() else {
             return container(Space::new()).boxed();
         };
@@ -56,6 +55,38 @@ impl Signex {
         let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = self.ui_state.i18n.as_ref();
         let plan = dialog.preview(board);
+        let spec = self.create_rooms_spec(dialog, plan.rooms.len(), plan.moves.len());
+        let left = scrollable(
+            container(left_column(dialog, &dialog.rows(board), i18n, tokens))
+                .padding([SP.l, SP.l])
+                .width(Length::Fixed(LEFT_W)),
+        )
+        .height(Length::Fill);
+        let right = right_column(preview::Preview::of(board, &plan), i18n, tokens);
+        let body = row![left, right].height(Length::Fill).boxed();
+        modal(tokens, spec, body, None)
+    }
+
+    /// The Esc and Enter of the open dialog, from its own spec: Esc
+    /// cancels; Enter does nothing (it is swallowed, never the keymap's),
+    /// since Create rewrites the board and the margin field takes Enter
+    /// while it is typed in. `None` while the dialog is not painted.
+    pub(crate) fn create_rooms_keys(&self) -> Option<ModalKeys<Message>> {
+        let dialog = self.ui_state.rooms.create.as_ref()?;
+        self.document_state.pcb_board(&dialog.board)?;
+        Some(self.create_rooms_spec(dialog, 0, 0).keys())
+    }
+
+    /// What the dialog is: title and project, the card's size, the footer.
+    /// Create waits for a plan with rooms in it and a margin that reads; the
+    /// footer note says which, when it is the margin.
+    fn create_rooms_spec(
+        &self,
+        dialog: &CreateRoomsDialog,
+        rooms: usize,
+        parts: usize,
+    ) -> ModalSpec<'_, Message> {
+        let i18n = self.ui_state.i18n.as_ref();
         let (sheets, channels) = dialog.counts();
         let channels = if channels == 0 {
             t!(i18n, ids::ROOMS_DIALOG_NO_CHANNELS).into_string()
@@ -67,56 +98,34 @@ impl Signex {
             "project" => dialog.project_file.clone(), "sheets" => sheets, "channels" => channels
         )
         .into_string();
-        let cancel = Some(cr(CreateRoomsMsg::Cancelled));
-        let header = super::header::graphite_header_closing(
-            t!(i18n, ids::ROOMS_DIALOG_TITLE).into_string(),
-            Some(subtitle),
-            None,
+        let margin_ok = dialog.margin_problem().is_none();
+        let note: Label<'_> = if margin_ok {
+            t!(i18n, ids::ROOMS_FOOTER, "rooms" => rooms, "parts" => parts).into()
+        } else {
+            t!(i18n, ids::ROOMS_CREATE_BLOCKED_MARGIN).into()
+        };
+        let (width, height) = super::widgets::fit_modal_size(self.ui_state.window_size, SIZE);
+        let cancel = cr(CreateRoomsMsg::Cancelled);
+        ModalSpec::new(
+            "create-rooms",
+            t!(i18n, ids::ROOMS_DIALOG_TITLE).into(),
+            ModalSize::Large,
             cancel.clone(),
-            super::header::DIALOG_HEADER_H,
-            tokens,
-        );
-        let left = scrollable(
-            container(left_column(dialog, &dialog.rows(board), i18n, tokens))
-                .padding([SP.l, SP.l])
-                .width(Length::Fixed(LEFT_W)),
         )
-        .height(Length::Fill);
-        let right = right_column(preview::Preview::of(board, &plan), i18n, tokens);
-        let body = row![left, right].height(Length::Fill);
-        let rooms = plan.rooms.len();
-        let footer = dialog_footer_split(
-            vec![
-                text(t!(
-                    i18n, ids::ROOMS_FOOTER,
-                    "rooms" => rooms, "parts" => plan.moves.len()
-                ))
-                .size(TS.caption)
-                .color(resolve(tokens).ink3)
-                .boxed(),
-            ],
-            vec![
-                dialog_button(
-                    t!(i18n, ids::ROOMS_CANCEL),
-                    DialogButtonKind::Cancel,
-                    cancel,
-                    tokens,
-                ),
-                dialog_button(
-                    t!(i18n, ids::ROOMS_CREATE, "count" => rooms),
-                    DialogButtonKind::Primary,
-                    (rooms > 0).then(|| cr(CreateRoomsMsg::Confirmed)),
-                    tokens,
-                ),
-            ],
-        );
-        container(column![header, body, footer].width(Length::Fixed(
-            super::widgets::modal_card_width(self.ui_state.window_size, SIZE.0),
-        )))
-        .height(Length::Fixed(SIZE.1))
-        .style(crate::styles::modal_card(tokens))
-        .clip(true)
-        .boxed()
+        .sized(width, Some(height))
+        .subtitle(UserText::new(subtitle).into())
+        .own_scroll()
+        .hint(note)
+        .action(
+            FooterKind::Cancel,
+            t!(i18n, ids::ROOMS_CANCEL).into(),
+            Some(cancel),
+        )
+        .action(
+            FooterKind::Primary,
+            t!(i18n, ids::ROOMS_CREATE, "count" => rooms).into(),
+            (rooms > 0 && margin_ok).then(|| cr(CreateRoomsMsg::Confirmed)),
+        )
     }
 }
 
@@ -262,6 +271,41 @@ fn check<'a>(
     col.boxed()
 }
 
+/// The margin field: the kit's unit field, in the error look with a line
+/// under it saying what is wrong while the text is not a length of 0 mm or
+/// more (`CreateRoomsDialog::margin_problem`).
+fn margin_control<'a>(
+    dialog: &CreateRoomsDialog,
+    i18n: &I18n,
+    tokens: &ThemeTokens,
+) -> Element<'a, Message> {
+    let problem = dialog.margin_problem();
+    let field = unit_field(
+        tokens,
+        dialog.margin_text.clone(),
+        t!(i18n, ids::ROOMS_UNIT_MM),
+        problem.is_some(),
+        |text| cr(CreateRoomsMsg::MarginEdited(text)),
+        // Enter in the field leaves the text as it is.
+        cr(CreateRoomsMsg::MarginEdited(dialog.margin_text.clone())),
+    );
+    let mut control: Column<Element<'a, Message>> =
+        column![container(field).width(Length::Fixed(MARGIN_W))].spacing(SP.xs);
+    if let Some(problem) = problem {
+        let why = match problem {
+            MarginProblem::NotANumber => ids::ROOMS_MARGIN_NOT_A_NUMBER,
+            MarginProblem::Negative => ids::ROOMS_MARGIN_NEGATIVE,
+        };
+        control = control.push(
+            text(t!(i18n, why))
+                .size(TS.caption)
+                .color(ti(tokens.error))
+                .boxed(),
+        );
+    }
+    control.boxed()
+}
+
 fn left_column<'a>(
     dialog: &CreateRoomsDialog,
     rows: &[RoomRow],
@@ -323,24 +367,13 @@ fn left_column<'a>(
     let layer = segmented(layers, options.layer, segmented_style(tokens), |l| {
         cr(CreateRoomsMsg::LayerPicked(l))
     });
-    let margin = row![
-        text_input(t!(i18n, ids::ROOMS_UNIT_MM), dialog.margin_text.clone())
-            .size(TS.body)
-            .font(mono())
-            .padding([SP.xs, SP.s])
-            .on_input(|text| cr(CreateRoomsMsg::MarginEdited(text)))
-            .style(form_look::text_input_style)
-            .width(Length::Fixed(LABEL_W)),
-        caption(t!(i18n, ids::ROOMS_UNIT_MM), tokens),
-    ]
-    .spacing(SP.xs)
-    .align_y(Alignment::Center);
+    let margin = margin_control(dialog, i18n, tokens);
     column![
         small_label(ids::ROOMS_DIALOG_TO_CREATE, i18n, tokens),
         list,
         small_label(ids::ROOMS_DIALOG_OPTIONS, i18n, tokens),
         option_row(ids::ROOMS_OPTION_SHAPE, i18n, tokens, shape),
-        option_row(ids::ROOMS_OPTION_MARGIN, i18n, tokens, margin.boxed()),
+        option_row(ids::ROOMS_OPTION_MARGIN, i18n, tokens, margin),
         option_row(ids::ROOMS_OPTION_LAYER, i18n, tokens, layer),
         check(
             options.move_parts,

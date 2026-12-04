@@ -13,7 +13,6 @@ use signex_i18n::RenderTranslatable;
 use signex_i18n::{Localized, UserText, ids, t};
 use signex_widgets::{text, text_input};
 
-use super::widgets::modal_title_header;
 use super::*;
 use crate::app::contracts::CreateChildSheetConfirmState;
 use crate::kit::{FooterAction, FooterKind};
@@ -27,30 +26,48 @@ fn msg(m: ProjectMsg) -> Message {
 }
 
 impl Signex {
+    /// The Esc and Enter of the open dialog, while it paints in the main
+    /// window: Esc is Later; Enter is Create for a new file and nothing when
+    /// the typed name exists, so picking another name stays the safe default.
+    pub(crate) fn create_child_sheet_keys(&self) -> Option<crate::kit::modal::ModalKeys<Message>> {
+        let confirm = self.ui_state.create_child_sheet_confirm.as_ref()?;
+        let modal = crate::app::state::ModalId::CreateChildSheet;
+        let later = msg(ProjectMsg::CreateChildSheetAnswered { create: false });
+        let mut keys = self.kit_dialog_keys("create-child-sheet", modal, later)?;
+        keys.enter =
+            (!confirm.exists).then(|| msg(ProjectMsg::CreateChildSheetAnswered { create: true }));
+        Some(keys)
+    }
+
     pub(in crate::app::view) fn view_create_child_sheet_confirm(&self) -> Element<'_, Message> {
-        self.wrap_centred_dialog(
-            self.view_create_child_sheet_body(),
-            super::sizes::CREATE_CHILD_SHEET,
-        )
+        let Some((spec, body)) = self.create_child_sheet_parts() else {
+            return container(Space::new()).boxed();
+        };
+        crate::kit::modal::modal(&self.document_view.panel_ctx.tokens, spec, body, None)
     }
 
     /// The dialog body: the card in the main window, or the content of its
-    /// own window (no header; the native title bar has the title).
+    /// own window (no title bar; the native one has the title).
     pub(in crate::app::view) fn view_create_child_sheet_body(&self) -> Element<'_, Message> {
-        let Some(confirm) = self.ui_state.create_child_sheet_confirm.as_ref() else {
+        let Some((spec, body)) = self.create_child_sheet_parts() else {
             return container(Space::new()).boxed();
         };
+        crate::kit::modal::modal_card(&self.document_view.panel_ctx.tokens, spec, body, None)
+    }
+
+    /// The dialog's spec (title, size, drag, footer) and its body; `None`
+    /// while it is closed.
+    fn create_child_sheet_parts(
+        &self,
+    ) -> Option<(
+        crate::kit::modal::ModalSpec<'_, Message>,
+        Element<'_, Message>,
+    )> {
+        let confirm = self.ui_state.create_child_sheet_confirm.as_ref()?;
         let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = self.ui_state.i18n.as_ref();
         let later = msg(ProjectMsg::CreateChildSheetAnswered { create: false });
-
-        let header_content: Element<'_, Message> = modal_title_header(
-            t!(i18n, ids::DIALOG_CREATE_CHILD_SHEET_TITLE).into_string(),
-            later.clone(),
-            tokens,
-        );
-        let modal = super::super::super::state::ModalId::CreateChildSheet;
-        let header = self.modal_header(header_content, modal);
+        let modal = crate::app::state::ModalId::CreateChildSheet;
 
         let question = text(t!(
             i18n,
@@ -86,37 +103,30 @@ impl Signex {
             ));
         }
 
-        // In the main window the card is its design width and as tall as its
-        // content; in its own window it fills that window.
-        let width = self.dialog_width(modal, super::sizes::CREATE_CHILD_SHEET);
-        let height = if self.modal_detached(modal) {
-            Length::Fill
-        } else {
-            Length::Shrink
-        };
         let hint = t!(i18n, ids::DIALOG_CREATE_CHILD_SHEET_LATER_HINT);
-        let buttons = footer_buttons(confirm, later, i18n);
+        let mut spec = self.kit_dialog_spec(
+            "create-child-sheet",
+            modal,
+            t!(i18n, ids::DIALOG_CREATE_CHILD_SHEET_TITLE).into(),
+            later.clone(),
+            super::sizes::CREATE_CHILD_SHEET,
+        );
+        spec.actions = footer_buttons(confirm, later, i18n);
         // Three buttons and the hint do not share one line at the design
         // width (mockup row 27): the hint goes above the buttons.
-        let footer = if confirm.exists {
-            column![
-                container(dialog_caption(hint, tokens)).padding([SP.m, SP.l]),
-                crate::kit::dialog_footer(tokens, buttons, None),
-            ]
-            .boxed()
+        if confirm.exists {
+            body = body.push(
+                container(dialog_caption(hint, tokens))
+                    .padding(iced::Padding {
+                        bottom: SP.m,
+                        ..iced::Padding::ZERO
+                    })
+                    .boxed(),
+            );
         } else {
-            crate::kit::dialog_footer(tokens, buttons, Some(hint.into()))
-        };
-        container(
-            column![header, dialog_body(body), footer]
-                .width(Length::Fill)
-                .height(height),
-        )
-        .width(width)
-        .height(height)
-        .style(crate::styles::modal_card(tokens))
-        .clip(true)
-        .boxed()
+            spec = spec.hint(hint.into());
+        }
+        Some((spec, dialog_body(body)))
     }
 
     /// The "File" label with the folder the path is relative to on the

@@ -329,6 +329,7 @@ impl Signex {
             .follow_selection(&self.interaction_state.active_canvas().selected);
         self.sync_placed_panel();
         self.refresh_directive_panel();
+        self.refresh_port_net_params();
         self.sync_sheet_symbol_repeat_view();
         self.document_view.panel_ctx.selection_form.kinds =
             crate::panels::SelectionKinds::of(&self.interaction_state.active_canvas().selected);

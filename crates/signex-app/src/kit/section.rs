@@ -35,8 +35,9 @@ pub(crate) const SECTION_BODY_PAD_BOTTOM: f32 = metrics::SECTION_BODY_PAD_BOTTOM
 /// Side inset of the header row, left of the chevron and right of the
 /// trailing controls: the property page's inset (#3473), so the chevron
 /// lines up with the page heading and the row labels, and the controls end
-/// where the fields do.
-pub(crate) const SECTION_SIDE: f32 = crate::panels::PROPERTY_PAGE_INSET;
+/// where the fields do. The pane scroller keeps it (K0), so the row itself
+/// is flush.
+pub const SECTION_SIDE: f32 = crate::panels::PROPERTY_PAGE_INSET;
 
 /// What a section header shows.
 pub(crate) struct SectionHeader<'a> {
@@ -134,11 +135,6 @@ fn header<'a, M: Clone + 'a>(
         .spacing(SP.s)
         .align_y(Alignment::Center)
         .height(Length::Fixed(SECTION_ROW_HEIGHT))
-        .padding(Padding {
-            left: SECTION_SIDE,
-            right: SECTION_SIDE,
-            ..Padding::ZERO
-        })
         .push(toggle.boxed());
     for control in trailing {
         line = line.push(control);
@@ -187,6 +183,27 @@ pub fn section<'a, M: Clone + 'a>(
     on_toggle: impl Fn(&str) -> M,
     spec: Section<'a, M>,
 ) -> Element<'a, M> {
+    let body = Padding {
+        left: SP.m,
+        right: SP.m,
+        bottom: SECTION_BODY_PAD_BOTTOM,
+        ..Padding::ZERO
+    };
+    let toggle = on_toggle(spec.id);
+    section_in(tokens, i18n, toggle, spec, body)
+}
+
+/// [`section`] with the message of a header press given and the padding of
+/// the open body set by the caller: a panel body inside `kit::pane_scroll`
+/// passes none, as the pane keeps the side inset. `spec.id` is not read, so
+/// a surface whose id does not live as long as the section passes `""`.
+pub fn section_in<'a, M: Clone + 'a>(
+    tokens: &ThemeTokens,
+    i18n: &I18n,
+    toggle: M,
+    spec: Section<'a, M>,
+    body_padding: Padding,
+) -> Element<'a, M> {
     let mut trailing = spec.trailing;
     if let Some(count) = spec.count {
         trailing.insert(0, count_pill(tokens, i18n, count));
@@ -196,7 +213,7 @@ pub fn section<'a, M: Clone + 'a>(
         i18n,
         spec.title,
         !spec.collapsed,
-        on_toggle(spec.id),
+        toggle,
         trailing,
     );
     let mut column = Column::<Element<'a, M>>::new()
@@ -206,12 +223,7 @@ pub fn section<'a, M: Clone + 'a>(
         column = column.push(
             container(spec.body)
                 .width(Length::Fill)
-                .padding(Padding {
-                    left: SP.m,
-                    right: SP.m,
-                    bottom: SECTION_BODY_PAD_BOTTOM,
-                    ..Padding::ZERO
-                })
+                .padding(body_padding)
                 .boxed(),
         );
     }

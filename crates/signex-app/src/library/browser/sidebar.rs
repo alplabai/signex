@@ -31,28 +31,27 @@ pub(super) fn view_sidebar<'a>(
         view_table_list(library_path, lib, browser, tokens, i18n, read_only),
     ]
     .spacing(SP.s)
-    .padding([SP.s, SP.xs])
+    .padding(iced::Padding {
+        top: SP.s,
+        bottom: SP.s,
+        ..iced::Padding::ZERO
+    })
     .width(Length::Fill);
     let panel = crate::styles::ti(tokens.panel_bg);
     let line = theme_ext::border_color(tokens);
-    container(
-        scrollable(body)
-            .direction(crate::styles::thin_vertical())
-            .style(crate::styles::scrollbar_style(tokens))
-            .height(Length::Fill),
-    )
-    .width(Length::Fixed(SIDEBAR_W))
-    .height(Length::Fill)
-    .style(move |_: &Theme| iced::widget::container::Style {
-        background: Some(iced::Background::Color(panel)),
-        border: Border {
-            color: line,
-            right: iced::border::Side::default().width(1.0),
-            ..Border::default()
-        },
-        ..iced::widget::container::Style::default()
-    })
-    .boxed()
+    container(crate::kit::pane_scroll(tokens, body.boxed()))
+        .width(Length::Fixed(SIDEBAR_W))
+        .height(Length::Fill)
+        .style(move |_: &Theme| iced::widget::container::Style {
+            background: Some(iced::Background::Color(panel)),
+            border: Border {
+                color: line,
+                right: iced::border::Side::default().width(1.0),
+                ..Border::default()
+            },
+            ..iced::widget::container::Style::default()
+        })
+        .boxed()
 }
 
 /// The message the TABLES header's add button sends; `None` on a

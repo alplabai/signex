@@ -81,6 +81,9 @@ define_ids! {
     ROOMS_PREVIEW_CAPTION = "rooms-preview-caption";
     ROOMS_FOOTER = "rooms-footer";
     ROOMS_CANCEL = "rooms-cancel";
+    ROOMS_MARGIN_NOT_A_NUMBER = "rooms-margin-not-a-number";
+    ROOMS_MARGIN_NEGATIVE = "rooms-margin-negative";
+    ROOMS_CREATE_BLOCKED_MARGIN = "rooms-create-blocked-margin";
     ROOMS_CREATE = "rooms-create";
     ROOMS_NO_PROJECT = "rooms-no-project";
     ROOMS_READ_FAILED = "rooms-read-failed";

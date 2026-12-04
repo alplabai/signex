@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 
 use super::*;
-use iced::widget::{Space, column, container};
+use iced::widget::{Space, container};
 use iced::{Element, Length, Widget};
 use signex_i18n::{I18n, Localized, MessageId, Translatable, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
@@ -17,7 +17,7 @@ use signex_widgets::text;
 use super::graphite_list::{LIST_ROW_H, group_header, kind_cap, kind_code, list_box, list_row};
 use crate::app::read_only_project;
 use crate::app::state::ModalId;
-use crate::library::modal_chrome::{UnsavedBody, unsaved_body, unsaved_footer};
+use crate::library::modal_chrome::{UnsavedBody, unsaved_body, unsaved_footer_actions};
 use crate::library::state::EditorAddress;
 use crate::styles::{DialogIcon, chrome_px};
 
@@ -325,16 +325,41 @@ impl Signex {
         list_box(items, tokens)
     }
 
+    /// The Esc and Enter of the open confirm, while it paints in the main
+    /// window: Esc cancels and Enter is swallowed, so it never saves or
+    /// discards by accident.
+    pub(crate) fn app_quit_confirm_keys(&self) -> Option<crate::kit::modal::ModalKeys<Message>> {
+        self.ui_state.app_quit_confirm.as_ref()?;
+        let cancel = Message::Project(ProjectMsg::AppQuitConfirm(
+            crate::app::ProjectCloseChoice::Cancel,
+        ));
+        self.kit_dialog_keys("app-quit-confirm", ModalId::AppQuitConfirm, cancel)
+    }
+
     pub(in crate::app::view) fn view_app_quit_confirm(&self) -> Element<'_, Message> {
-        let dialog = self.view_app_quit_confirm_body();
-        self.wrap_centred_dialog(dialog, super::sizes::APP_QUIT_CONFIRM)
+        let Some((spec, body)) = self.app_quit_confirm_parts() else {
+            return container(Space::new()).boxed();
+        };
+        crate::kit::modal::modal(&self.document_view.panel_ctx.tokens, spec, body, None)
     }
 
     pub(in crate::app::view) fn view_app_quit_confirm_body(&self) -> Element<'_, Message> {
-        use crate::app::ProjectCloseChoice;
-        let Some(ref st) = self.ui_state.app_quit_confirm else {
+        let Some((spec, body)) = self.app_quit_confirm_parts() else {
             return container(Space::new()).boxed();
         };
+        crate::kit::modal::modal_card(&self.document_view.panel_ctx.tokens, spec, body, None)
+    }
+
+    /// The confirm's spec (title, size, drag, footer) and its body; `None`
+    /// while it is closed.
+    fn app_quit_confirm_parts(
+        &self,
+    ) -> Option<(
+        crate::kit::modal::ModalSpec<'_, Message>,
+        Element<'_, Message>,
+    )> {
+        use crate::app::ProjectCloseChoice;
+        let st = self.ui_state.app_quit_confirm.as_ref()?;
 
         let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = self.ui_state.i18n.as_ref();
@@ -343,19 +368,6 @@ impl Signex {
         let macos = cfg!(target_os = "macos");
         let pick = |quit: MessageId, exit: MessageId| if macos { quit } else { exit };
         let choose = |choice| Message::Project(ProjectMsg::AppQuitConfirm(choice));
-        let header_content: Element<'_, Message> = super::widgets::modal_title_header(
-            t!(
-                i18n,
-                pick(
-                    ids::DIALOG_QUIT_UNSAVED_TITLE,
-                    ids::DIALOG_EXIT_UNSAVED_TITLE
-                )
-            )
-            .into_string(),
-            choose(ProjectCloseChoice::Cancel),
-            tokens,
-        );
-        let header = self.modal_header(header_content, ModalId::AppQuitConfirm);
 
         let groups = group_entries(self.quit_entries(&st.dirty_paths, &st.dirty_rows));
         let summary = QuitSummary::of(&groups, st.dirty_rows.len());
@@ -399,18 +411,25 @@ impl Signex {
 
         // Mockup row 136: the discard at the left; Cancel, then Save All, at
         // the right.
-        let footer = unsaved_footer(
+        let mut spec = self.kit_dialog_spec(
+            "app-quit-confirm",
+            ModalId::AppQuitConfirm,
+            t!(
+                i18n,
+                pick(
+                    ids::DIALOG_QUIT_UNSAVED_TITLE,
+                    ids::DIALOG_EXIT_UNSAVED_TITLE
+                )
+            )
+            .into(),
+            choose(ProjectCloseChoice::Cancel),
+            super::sizes::APP_QUIT_CONFIRM,
+        );
+        spec.actions = unsaved_footer_actions(
             i18n,
             read_only_project::unsaved_actions(i18n, read_only.as_ref(), true, choose),
-            tokens,
         );
-        container(
-            column![header, body, footer]
-                .width(self.dialog_width(ModalId::AppQuitConfirm, super::sizes::APP_QUIT_CONFIRM)),
-        )
-        .style(crate::styles::modal_card(tokens))
-        .clip(true)
-        .boxed()
+        Some((spec, body))
     }
 }
 

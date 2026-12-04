@@ -49,7 +49,7 @@ pub(super) fn view<'a>(ctx: &'a PanelContext, facts: &'a VariantsFacts) -> Eleme
             .width(Length::Fill)
             .style(crate::styles::card(&ctx.tokens)),
     )
-    .padding([SP.m, SP.l])
+    .padding(crate::kit::inset::vertical(SP.m))
     .width(Length::Fill)
     .boxed()
 }

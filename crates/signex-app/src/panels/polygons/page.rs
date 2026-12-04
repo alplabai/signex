@@ -3,7 +3,7 @@
 //! and, on the right, the selected pour with the issues of its fill. Bulk
 //! edit puts the fields the ticked pours share over the table of them.
 
-use iced::widget::{Column, column, container, pick_list, row, scrollable};
+use iced::widget::{Column, column, container, pick_list, row};
 use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{I18n, MessageId, UserText, ids, t};
 use signex_widgets::doc_tab_shell::{DocTabShell, DocTabShellStyle, Footer, SubTab, SubTabs};
@@ -324,7 +324,7 @@ fn detail<'a>(ctx: &'a PanelContext, facts: &'a PolygonFacts) -> Element<'a, Pan
         issues(ctx, pour),
     ]
     .spacing(SP.s);
-    scrollable(col).height(Length::Fill).boxed()
+    crate::panels::panel_scrollable(col.boxed()).boxed()
 }
 
 /// The issues of the pour's fill: why it has none, or none.
@@ -361,7 +361,7 @@ fn bulk_page<'a>(ctx: &'a PanelContext, facts: &'a PolygonFacts) -> Element<'a, 
     .spacing(SP.s)
     .padding([SP.s, 0.0])
     .width(Length::Fill);
-    scrollable(page).height(Length::Fill).boxed()
+    crate::panels::panel_scrollable(page.boxed()).boxed()
 }
 
 /// One field per typed column and the Dead copper tick box. A field the

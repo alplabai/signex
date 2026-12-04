@@ -237,6 +237,9 @@ context = "schematic"
 # Mockup row 175: in the 3D view `H` steps to the next lighting preset and
 # `Mod+Shift+C` copies a screenshot of the view; both are greyed on a flat
 # board.
+# #3497 (Caner, 2026-12-03): the Interactive Routing page's keys, the same in
+# Classic: `Shift+W` cycles the conflict resolution, `Shift+K` the clearance
+# boundaries and `Shift+L` the length gauge.
 [[keyboard_shortcuts.sections]]
 context = "pcb"
 
@@ -262,6 +265,9 @@ context = "pcb"
 "P T" = "place_board_track"
 "P V" = "place_board_via"
 "Shift+E" = "cycle_board_snapping"
+"Shift+K" = "toggle_route_clearance"
+"Shift+L" = "toggle_route_length_gauge"
+"Shift+W" = "cycle_route_mode"
 "Shift+S" = "toggle_single_layer_mode"
 "T D" = "run_drc"
 
