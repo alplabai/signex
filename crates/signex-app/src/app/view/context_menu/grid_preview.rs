@@ -170,8 +170,6 @@ pub(super) fn grid_preview_card<'a>(
         TS.caption,
     )
     .map(|_| Message::Ui(UiMsg::Noop));
-    let skin = crate::styles::tokens::resolve(tokens);
-    let border = crate::styles::ti(tokens.border);
     container(
         column![
             row![
@@ -189,16 +187,7 @@ pub(super) fn grid_preview_card<'a>(
     )
     .width(Length::Fixed(TS.body * CARD_WIDTH_EM))
     .padding(SP.m)
-    .style(move |_: &iced::Theme| container::Style {
-        background: Some(iced::Background::Color(skin.raised)),
-        border: iced::Border {
-            width: 1.0,
-            radius: crate::styles::Radii::GRAPHITE.card.into(),
-            color: border,
-            ..iced::Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(crate::styles::card(tokens))
     .boxed()
 }
 

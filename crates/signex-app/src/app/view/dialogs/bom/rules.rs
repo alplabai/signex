@@ -134,7 +134,7 @@ fn issue_pill<'a>(
     // raw: a count, not language.
     Some(
         container(text(raw(report.issues.len().to_string())).size(TS.caption))
-            .padding([0.0, SP.s])
+            .padding(crate::kit::inset::horizontal(SP.s))
             .style(crate::styles::pill(tokens, tone))
             .boxed(),
     )
@@ -190,7 +190,6 @@ fn issue_row<'a>(
         );
     }
     let hover = ti(tokens.hover);
-    let line = r.line_soft;
     // The zero-width strut keeps the row at least as tall as drawn.
     // raw: a status glyph, not language.
     let content = column![
@@ -209,20 +208,14 @@ fn issue_row<'a>(
         )
         .padding([SP.xs, SP.m])
         .width(Length::Fill),
-        container(Space::new())
-            .width(Length::Fill)
-            .height(crate::styles::HAIRLINE)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(line)),
-                ..container::Style::default()
-            }),
+        crate::kit::divider::horizontal(tokens),
     ];
     // An issue on no line (its parts are left out of the BOM) has nothing
     // to select.
     let on_press = at.map(|_| Message::BomPreview(BomPreviewMsg::IssueSelected(index)));
     let pressable = on_press.is_some();
     button(content)
-        .padding(0)
+        .padding(iced::Padding::ZERO)
         .width(Length::Fill)
         .on_press_maybe(on_press)
         .style(move |_: &Theme, status: button::Status| {

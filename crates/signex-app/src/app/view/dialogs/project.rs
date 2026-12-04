@@ -10,7 +10,7 @@ use crate::library::editor::footprint::SelectionFilterKind;
 use iced::widget::{Space, column, container, row};
 use iced::{Element, Length};
 use signex_i18n::{MessageId, ids, t};
-use signex_widgets::{Label, text};
+use signex_widgets::text;
 
 use crate::kit::{FooterAction, FooterKind};
 use crate::styles::dialog_body;
@@ -25,59 +25,52 @@ impl Signex {
     /// Apply. Apply writes the draft into `editor.gui.state.selection_filter`
     /// and saves it as a preset under the typed name.
     pub(in crate::app::view) fn view_selection_filter_custom_dialog(&self) -> Element<'_, Message> {
-        let dialog = self.view_selection_filter_custom_body();
-        self.wrap_dialog(
-            crate::app::state::ModalId::SelectionFilterCustom,
-            dialog,
-            super::sizes::SELECTION_FILTER_CUSTOM,
-        )
-    }
-
-    pub(in crate::app::view) fn view_selection_filter_custom_body(&self) -> Element<'_, Message> {
-        let Some(ref st) = self.ui_state.selection_filter_custom else {
+        let Some((spec, body)) = self.selection_filter_custom_parts() else {
             return container(Space::new()).boxed();
         };
+        crate::kit::modal::modal(&self.document_view.panel_ctx.tokens, spec, body, None)
+    }
+
+    /// The card in the main window, or the content of its own window (no
+    /// title bar; the native one has the title).
+    pub(in crate::app::view) fn view_selection_filter_custom_body(&self) -> Element<'_, Message> {
+        let Some((spec, body)) = self.selection_filter_custom_parts() else {
+            return container(Space::new()).boxed();
+        };
+        crate::kit::modal::modal_card(&self.document_view.panel_ctx.tokens, spec, body, None)
+    }
+
+    /// The dialog's kit spec (title and subtitle, drag, the selectable count
+    /// as the footer note, Cancel / Apply) and its body; `None` while it is
+    /// closed.
+    fn selection_filter_custom_parts(
+        &self,
+    ) -> Option<(
+        crate::kit::modal::ModalSpec<'_, Message>,
+        Element<'_, Message>,
+    )> {
+        let st = self.ui_state.selection_filter_custom.as_ref()?;
         let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = self.ui_state.i18n.as_ref();
-        let text_c = crate::styles::ti(tokens.text);
-        let border_c = crate::styles::ti(tokens.border);
         let r = crate::styles::tokens::resolve(tokens);
         let msg = Message::SelectionFilter;
 
-        let header_content: Element<'_, Message> = super::header::graphite_header(
-            t!(i18n, ids::DIALOG_SELECTION_FILTER_TITLE).into_string(),
-            Some(t!(i18n, ids::DIALOG_SELECTION_FILTER_SUBTITLE).into_string()),
-            None,
-            msg(SelectionFilterMsg::CloseCustom),
-            super::header::DIALOG_HEADER_H,
-            tokens,
-        );
-        let header = self.modal_header(
-            header_content,
-            super::super::super::state::ModalId::SelectionFilterCustom,
-        );
-
-        // "Selectable kinds" with All / None beside it.
+        // "Selectable kinds" with All / None beside it: the kit's small
+        // bordered buttons.
         let heading = row![
             text(t!(i18n, ids::DIALOG_SELECTION_FILTER_INTRO))
                 .size(TS.section)
                 .style(crate::styles::section_label(tokens))
                 .width(Length::Fill),
-            grid_segment(
-                t!(i18n, ids::DIALOG_SELECTION_FILTER_ALL),
-                false,
-                msg(SelectionFilterMsg::CustomKindsAllSet(true)),
-                text_c,
-                border_c,
-                tokens,
+            crate::kit::button::small_labelled(
+                t!(i18n, ids::DIALOG_SELECTION_FILTER_ALL).into(),
+                crate::kit::small(tokens),
+                Some(msg(SelectionFilterMsg::CustomKindsAllSet(true))),
             ),
-            grid_segment(
-                t!(i18n, ids::DIALOG_SELECTION_FILTER_NONE),
-                false,
-                msg(SelectionFilterMsg::CustomKindsAllSet(false)),
-                text_c,
-                border_c,
-                tokens,
+            crate::kit::button::small_labelled(
+                t!(i18n, ids::DIALOG_SELECTION_FILTER_NONE).into(),
+                crate::kit::small(tokens),
+                Some(msg(SelectionFilterMsg::CustomKindsAllSet(false))),
             ),
         ]
         .spacing(SP.xs)
@@ -143,73 +136,30 @@ impl Signex {
             icon: None,
         };
 
-        let dialog = container(
-            column![
-                header,
-                dialog_body(body),
-                crate::kit::dialog_footer(
-                    tokens,
-                    vec![
-                        action(
-                            FooterKind::Cancel,
-                            t!(i18n, ids::DIALOG_BUTTON_CANCEL),
-                            msg(SelectionFilterMsg::CloseCustom),
-                        ),
-                        action(
-                            FooterKind::Primary,
-                            t!(i18n, ids::DIALOG_BUTTON_APPLY),
-                            msg(SelectionFilterMsg::ApplyCustom),
-                        ),
-                    ],
-                    Some(selectable.into()),
-                ),
-            ]
-            .width(self.dialog_width(
-                super::super::super::state::ModalId::SelectionFilterCustom,
+        let mut spec = self
+            .kit_dialog_spec(
+                "selection-filter-custom",
+                crate::app::state::ModalId::SelectionFilterCustom,
+                t!(i18n, ids::DIALOG_SELECTION_FILTER_TITLE).into(),
+                msg(SelectionFilterMsg::CloseCustom),
                 super::sizes::SELECTION_FILTER_CUSTOM,
-            )),
-        )
-        .style(crate::styles::modal_card(tokens))
-        .clip(true);
-        dialog.boxed()
+            )
+            .subtitle(t!(i18n, ids::DIALOG_SELECTION_FILTER_SUBTITLE).into())
+            .hint(selectable.into());
+        spec.actions = vec![
+            action(
+                FooterKind::Cancel,
+                t!(i18n, ids::DIALOG_BUTTON_CANCEL),
+                msg(SelectionFilterMsg::CloseCustom),
+            ),
+            action(
+                FooterKind::Primary,
+                t!(i18n, ids::DIALOG_BUTTON_APPLY),
+                msg(SelectionFilterMsg::ApplyCustom),
+            ),
+        ];
+        Some((spec, dialog_body(body)))
     }
-}
-
-/// One small bordered segment button (All / None beside the Custom
-/// Selection Filter heading): tinted while `active`.
-fn grid_segment<'a>(
-    label: impl Into<Label<'a>>,
-    active: bool,
-    on_press: Message,
-    text_c: iced::Color,
-    border_c: iced::Color,
-    tokens: &signex_types::theme::ThemeTokens,
-) -> Element<'a, Message> {
-    // The `selected` fill while active, else the field fill.
-    let bg = if active {
-        crate::styles::tokens::resolve(tokens).selected
-    } else {
-        crate::styles::tokens::resolve(tokens).field
-    };
-    let text_c = if active {
-        crate::styles::tokens::resolve(tokens).selected_ink
-    } else {
-        text_c
-    };
-    signex_widgets::button(text(label).size(TS.caption).color(text_c))
-        .padding([3, 10])
-        .on_press(on_press)
-        .style(move |_: &iced::Theme, _| iced::widget::button::Style {
-            background: Some(iced::Background::Color(bg)),
-            border: iced::Border {
-                width: 1.0,
-                radius: 3.0.into(),
-                color: border_c,
-                ..iced::Border::default()
-            },
-            ..iced::widget::button::Style::default()
-        })
-        .boxed()
 }
 
 /// Width of the "Preset name" label, in label-size ems.
@@ -270,7 +220,7 @@ fn kind_tile<'a>(
     if !is_kind_wired(kind) {
         line = line.push(
             container(text(t!(i18n, ids::DIALOG_SELECTION_FILTER_NOT_WIRED)).size(TS.caption))
-                .padding([0.0, SP.s])
+                .padding(crate::kit::inset::horizontal(SP.s))
                 .style(crate::styles::pill(
                     tokens,
                     crate::styles::PillTone::Neutral,

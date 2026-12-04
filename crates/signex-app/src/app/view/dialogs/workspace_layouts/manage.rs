@@ -12,9 +12,9 @@ use signex_widgets::{button, text, text_input, tooltip};
 use super::{GLYPH_THEME, ICON, SP, TS, caption, form_key, form_row, icon, shortcut_field};
 use crate::app::handlers::workspace_layouts::RENAME_INPUT_ID;
 use crate::app::{Message, Signex};
-use crate::styles::{
-    DialogButtonKind, PillTone, Radii, dialog_button, dialog_footer_split, ti, tokens,
-};
+use crate::kit::FooterKind;
+use crate::kit::modal::{ModalSize, ModalSpec};
+use crate::styles::{DialogButtonKind, PillTone, Radii, dialog_button, ti, tokens};
 use crate::workspace_layouts::{
     BuiltinLayout, LayoutId, Layouts, ManageLayoutsDialog, ManageLayoutsMsg, NameClash, Naming,
     WorkspaceLayout,
@@ -128,7 +128,7 @@ fn small_button<'a>(
 /// A neutral pill: "yours" or "built-in".
 fn pill<'a>(label: Localized, tokens: &ThemeTokens) -> Element<'a, Message> {
     container(text(label).size(TS.caption))
-        .padding([0.0, SP.s + SP.xs])
+        .padding(crate::kit::inset::horizontal(SP.s + SP.xs))
         .style(crate::styles::pill(tokens, PillTone::Neutral))
         .boxed()
 }
@@ -251,35 +251,20 @@ impl Signex {
         let naming = self.layout_naming();
         let layouts = &self.ui_state.workspace_layouts.layouts;
         let close = manage(ManageLayoutsMsg::Closed);
-        let header = crate::app::view::dialogs::graphite_header_closing(
-            t!(i18n, ids::WORKSPACE_LAYOUTS_MANAGE_TITLE).into_string(),
-            Some(t!(i18n, ids::WORKSPACE_LAYOUTS_MANAGE_SUBTITLE).into_string()),
-            None,
-            Some(close.clone()),
-            crate::app::view::dialogs::DIALOG_HEADER_H,
-            tokens,
-        );
-        let line_soft = tokens::resolve(tokens).line_soft;
+        // The list and the detail split by the kit hairline.
         let list = container(scrollable(layout_list(
             layouts, dialog, &naming, i18n, tokens,
         )))
         .padding(SP.m)
         .width(Length::Fixed(LIST_WIDTH))
-        .height(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            border: Border {
-                right: iced::border::Side::default().width(1.0),
-                color: line_soft,
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .height(Length::Fill);
         let detail = container(scrollable(self.layout_detail(dialog, &naming)))
             .padding([SP.l, SP.xl])
             .width(Length::Fill)
             .height(Length::Fill);
         let body = Row::<Element<'a, Message>>::new()
             .push(list.boxed())
+            .push(crate::kit::divider::vertical(tokens))
             .push(detail.boxed())
             .height(Length::Fill);
         let has_user = !layouts.user().is_empty();
@@ -289,38 +274,39 @@ impl Signex {
         } else {
             Space::new().height(Length::Fixed(0.0)).boxed()
         };
-        let footer = dialog_footer_split(
-            vec![
-                dialog_button(
-                    t!(i18n, ids::WORKSPACE_LAYOUTS_IMPORT),
-                    DialogButtonKind::Ghost,
-                    (!is_locked).then(|| manage(ManageLayoutsMsg::ImportRequested)),
-                    tokens,
-                ),
-                dialog_button(
-                    t!(i18n, ids::WORKSPACE_LAYOUTS_EXPORT),
-                    DialogButtonKind::Secondary,
-                    has_user.then(|| manage(ManageLayoutsMsg::ExportRequested)),
-                    tokens,
-                ),
-            ],
-            vec![dialog_button(
-                t!(i18n, ids::WORKSPACE_LAYOUTS_CLOSE),
-                DialogButtonKind::Secondary,
-                Some(close),
-                tokens,
-            )],
-        );
         let width = super::super::widgets::modal_card_width(
             self.ui_state.window_size,
             super::MANAGE_LAYOUTS.0,
         );
-        let card = container(column![header, banner, body, footer])
-            .width(Length::Fixed(width))
-            .height(Length::Fixed(super::MANAGE_LAYOUTS.1))
-            .style(crate::styles::modal_card(tokens))
-            .clip(true)
-            .boxed();
+        // The kit card at the mock's fixed size: its title bar with the
+        // subtitle, the panes as an own-scroll body, and the D5 footer
+        // (Import and Export at the left, Close at the right).
+        let spec = ModalSpec::new(
+            "manage-layouts",
+            t!(i18n, ids::WORKSPACE_LAYOUTS_MANAGE_TITLE).into(),
+            ModalSize::Large,
+            close.clone(),
+        )
+        .sized(width, Some(super::MANAGE_LAYOUTS.1))
+        .subtitle(t!(i18n, ids::WORKSPACE_LAYOUTS_MANAGE_SUBTITLE).into())
+        .own_scroll()
+        .action(
+            FooterKind::Secondary,
+            t!(i18n, ids::WORKSPACE_LAYOUTS_IMPORT).into(),
+            (!is_locked).then(|| manage(ManageLayoutsMsg::ImportRequested)),
+        )
+        .action(
+            FooterKind::Secondary,
+            t!(i18n, ids::WORKSPACE_LAYOUTS_EXPORT).into(),
+            has_user.then(|| manage(ManageLayoutsMsg::ExportRequested)),
+        )
+        .action(
+            FooterKind::Cancel,
+            t!(i18n, ids::WORKSPACE_LAYOUTS_CLOSE).into(),
+            Some(close),
+        );
+        let panes = column![banner, body].height(Length::Fill).boxed();
+        let card = crate::kit::modal::modal_card(tokens, spec, panes, None);
         let Some(toast) = dialog.toast.as_ref() else {
             return card;
         };

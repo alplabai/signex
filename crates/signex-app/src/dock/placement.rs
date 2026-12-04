@@ -134,8 +134,8 @@ impl PanelPosition {
     /// docked in all three at once: a panel booted Left, the View menu
     /// added a second one Bottom, and the panel list a third Right.
     ///
-    /// The values match the first-run layout seeded in
-    /// `app/bootstrap/new.rs` for the kinds it seeds. Kinds reachable
+    /// The values match the first-run layout (`dock::graphite_first_run`
+    /// and the editor seeds below) for the kinds it seeds. Kinds reachable
     /// only from the panel list default to `Right`, which is where
     /// that list used to send everything.
     pub fn default_for(kind: PanelKind) -> Self {
@@ -145,11 +145,11 @@ impl PanelPosition {
             | PanelKind::Library
             | PanelKind::SchLibrary
             | PanelKind::FootprintLibrary
-            | PanelKind::PcbNets
             // A sibling tab of Projects (#1308, DECISIONS 2026-11-19).
             | PanelKind::CompiledDesign => PanelPosition::Left,
-            // Beside Messages, the mockup's default layout (#3479 D6).
-            PanelKind::Erc => PanelPosition::Bottom,
+            // Beside Messages, the mockup's default layout (#3479 D6; DRC
+            // as mockup row 86's "DRC Results" tab, #3515).
+            PanelKind::Erc | PanelKind::Drc => PanelPosition::Bottom,
             // A wide table, like the mock's bottom dock (#2458).
             PanelKind::CommandLog => PanelPosition::Bottom,
             PanelKind::Navigator
@@ -157,9 +157,10 @@ impl PanelPosition {
             | PanelKind::Messages
             | PanelKind::Filter
             | PanelKind::ObjectList
-            | PanelKind::Drc
             | PanelKind::LayerStack
             | PanelKind::Layers
+            // Beside Properties and Layers, mockup row 93 (#3515).
+            | PanelKind::PcbNets
             | PanelKind::NetClasses
             | PanelKind::Variants
             | PanelKind::OutputJobs
@@ -183,9 +184,10 @@ impl DockArea {
     /// Give a fresh Graphite layout the panels an editor tab needs: the
     /// footprint editor gets Layers and the Library panel (in front) on the
     /// left, the symbol editor the Library panel in front on the left (it
-    /// opens on that editor's kind, mockup row 119), the board editor its Nets on the
-    /// left and a DRC tab on the right, the component editor folds the left
-    /// dock to its rail. Runs once per context and only for a layout
+    /// opens on that editor's kind, mockup row 119), the board editor Layers
+    /// and its PCB panel behind Properties on the right (mockup row 93) and a
+    /// DRC tab behind Messages and ERC at the bottom (mockup row 86; #3479
+    /// D6, #3515), the component editor folds the left dock to its rail. Runs once per context and only for a layout
     /// `graphite_first_run` built; a saved layout (the user's own
     /// arrangement) never has a seed owed, so it is never touched.
     pub fn seed_for_editor(&mut self, context: EditorContext) {
@@ -201,10 +203,13 @@ impl DockArea {
             }
             EditorContext::Pcb if self.editor_seeds.pcb => {
                 self.editor_seeds.pcb = false;
-                self.show_panel_at(PanelPosition::Left, PanelKind::PcbNets);
-                // The DRC results get their own tab beside Properties (#2262),
-                // not a block at the top of Messages; Properties stays in front.
-                self.add_panel(PanelPosition::Right, PanelKind::Drc);
+                // Right Properties / Layers / PCB, bottom Messages / ERC /
+                // DRC, the mockup's default (#3479 D6, #3515). The DRC
+                // results keep their own tab (#2262), not a block at the top
+                // of Messages; Properties and Messages stay in front.
+                self.add_panel(PanelPosition::Right, PanelKind::Layers);
+                self.add_panel(PanelPosition::Right, PanelKind::PcbNets);
+                self.add_panel(PanelPosition::Bottom, PanelKind::Drc);
             }
             EditorContext::Component if self.editor_seeds.component => {
                 self.editor_seeds.component = false;
@@ -436,22 +441,25 @@ mod tests {
     }
 
     /// #2262: a fresh layout's first board tab docks the DRC results as a
-    /// right-hand tab, behind Properties; a saved layout gets none.
+    /// tab of their own, behind Messages in the bottom dock (#3479 D6,
+    /// #3515: mockup row 86); a saved layout gets none.
     #[test]
     fn a_fresh_layout_docks_a_drc_tab_for_the_board_editor() {
         let mut dock = crate::dock::graphite_first_run();
-        let front = dock.is_frontmost(PanelKind::Properties);
+        let front = dock.is_frontmost(PanelKind::Messages);
         dock.seed_for_editor(EditorContext::Pcb);
         assert!(matches!(
             dock.locate(PanelKind::Drc),
-            Some(crate::dock::PanelSite::Docked(PanelPosition::Right, _))
+            Some(crate::dock::PanelSite::Docked(PanelPosition::Bottom, _))
         ));
-        assert_eq!(dock.is_frontmost(PanelKind::Properties), front);
+        assert_eq!(dock.is_frontmost(PanelKind::Messages), front);
         assert!(!dock.is_frontmost(PanelKind::Drc));
 
         let mut saved = DockArea::new();
         saved.seed_for_editor(EditorContext::Pcb);
         assert!(saved.locate(PanelKind::Drc).is_none());
+        assert!(saved.locate(PanelKind::Layers).is_none());
+        assert!(saved.locate(PanelKind::PcbNets).is_none());
     }
 
     /// #1259: the Object List opens as a tab of the group that holds

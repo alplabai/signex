@@ -11,7 +11,9 @@ use signex_widgets::{CheckboxLabel as _, checkbox, text, text_input};
 use super::{GLYPH_THEME, ICON, SP, TS, form_key, form_row, icon, shortcut_field};
 use crate::app::handlers::workspace_layouts::SAVE_NAME_INPUT_ID;
 use crate::app::{Message, Signex};
-use crate::styles::{DialogButtonKind, Radii, dialog_button, dialog_footer, tokens};
+use crate::kit::FooterKind;
+use crate::kit::modal::{ModalSize, ModalSpec};
+use crate::styles::{Radii, tokens};
 use crate::workspace_layouts::{NameClash, SaveLayoutDialog, SaveLayoutMsg};
 
 /// The mock's 90 px key column.
@@ -94,14 +96,6 @@ impl Signex {
             && self.save_layout_stores_something(dialog);
         let confirm = can_save.then(|| Message::from(SaveLayoutMsg::Confirmed));
         let cancel = Message::from(SaveLayoutMsg::Cancelled);
-        let header = crate::app::view::dialogs::graphite_header_closing(
-            t!(i18n, ids::WORKSPACE_LAYOUTS_SAVE_TITLE).into_string(),
-            None,
-            None,
-            Some(cancel.clone()),
-            crate::app::view::dialogs::DIALOG_HEADER_H,
-            tokens,
-        );
 
         let name = text_input(t!(i18n, ids::WORKSPACE_LAYOUTS_NAME), &dialog.name)
             .id(SAVE_NAME_INPUT_ID.clone())
@@ -192,31 +186,28 @@ impl Signex {
         } else {
             ids::WORKSPACE_LAYOUTS_SAVE
         };
-        let footer = dialog_footer(vec![
-            dialog_button(
-                t!(i18n, ids::WORKSPACE_LAYOUTS_CANCEL),
-                DialogButtonKind::Cancel,
-                Some(cancel),
-                tokens,
-            ),
-            dialog_button(
-                t!(i18n, save_label),
-                DialogButtonKind::Primary,
-                confirm,
-                tokens,
-            ),
-        ]);
-        container(
-            column![header, container(body).padding([SP.l, SP.xl]), footer].width(Length::Fixed(
-                super::super::widgets::modal_card_width(
-                    self.ui_state.window_size,
-                    super::SAVE_LAYOUT.0,
-                ),
-            )),
+        // The kit card: its title bar and its D5 footer. The body pads
+        // itself, as it did inside the old shell.
+        let width = super::super::widgets::modal_card_width(
+            self.ui_state.window_size,
+            super::SAVE_LAYOUT.0,
+        );
+        let spec = ModalSpec::new(
+            "save-layout",
+            t!(i18n, ids::WORKSPACE_LAYOUTS_SAVE_TITLE).into(),
+            ModalSize::Medium,
+            cancel.clone(),
         )
-        .style(crate::styles::modal_card(tokens))
-        .clip(true)
-        .boxed()
+        .sized(width, None)
+        .own_scroll()
+        .action(
+            FooterKind::Cancel,
+            t!(i18n, ids::WORKSPACE_LAYOUTS_CANCEL).into(),
+            Some(cancel),
+        )
+        .action(FooterKind::Primary, t!(i18n, save_label).into(), confirm);
+        let body = container(body).padding([SP.l, SP.xl]).boxed();
+        crate::kit::modal::modal_card(tokens, spec, body, None)
     }
 }
 

@@ -86,14 +86,7 @@ impl Signex {
             super::header::DIALOG_HEADER_H,
             tokens,
         );
-        let r = tokens::resolve(tokens);
-        let divider = container(Space::new())
-            .width(Length::Fixed(signex_widgets::theme_ext::HAIRLINE))
-            .height(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(r.line_soft)),
-                ..container::Style::default()
-            });
+        let divider = crate::kit::divider::vertical(tokens);
         let body = row![
             class_list(state, i18n, tokens),
             divider,
@@ -290,20 +283,17 @@ fn class_menu<'a>(
         );
     }
     let r = tokens::resolve(tokens);
-    container(
-        column![
-            item(
-                ids::DIALOG_DPC_RENAME,
-                unlocked.then_some(DiffPairClassesMsg::ClassRenameStarted(index))
-            ),
-            item(
-                ids::DIALOG_DPC_DUPLICATE,
-                Some(DiffPairClassesMsg::ClassDuplicated(index))
-            ),
-            delete,
-        ]
-        .spacing(0),
-    )
+    container(column![
+        item(
+            ids::DIALOG_DPC_RENAME,
+            unlocked.then_some(DiffPairClassesMsg::ClassRenameStarted(index))
+        ),
+        item(
+            ids::DIALOG_DPC_DUPLICATE,
+            Some(DiffPairClassesMsg::ClassDuplicated(index))
+        ),
+        delete,
+    ])
     .padding(SP.xs)
     .style(move |_: &Theme| container::Style {
         background: Some(Background::Color(r.raised)),
@@ -369,7 +359,7 @@ fn group<'a>(label: signex_i18n::Localized, tokens: &ThemeTokens) -> Element<'a,
                 ..signex_widgets::ui_font::regular()
             }),
     )
-    .padding([SP.m, 0.0])
+    .padding(crate::kit::inset::vertical(SP.m))
     .boxed()
 }
 
@@ -466,7 +456,7 @@ fn class_form<'a>(
     .style(crate::panels::form_look::ghost_button)
     .boxed();
     let pair_by_suffix = class.pair_by_suffix;
-    let mut members = Column::new().spacing(0).push(member_row(
+    let mut members = Column::new().push(member_row(
         [
             t!(i18n, ids::DIALOG_DPC_COL_PAIR).into_string(),
             t!(i18n, ids::DIALOG_DPC_COL_P).into_string(),
@@ -541,7 +531,9 @@ fn class_form<'a>(
 
 /// One Members table line: Pair | P net | N net | Source.
 fn member_row<'a>(cells: [String; 4], ink: Color) -> Element<'a, Message> {
-    let mut line = Row::new().spacing(SP.s).padding([SP.xs, 0.0]);
+    let mut line = Row::new()
+        .spacing(SP.s)
+        .padding(crate::kit::inset::vertical(SP.xs));
     for (i, cell) in cells.into_iter().enumerate() {
         let width = if i < 3 {
             Length::FillPortion(22)

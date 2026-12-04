@@ -154,7 +154,7 @@ pub(super) fn lock_all_header<'a>(
     }
     button(ga::checkbox_pip(theme_tokens, all_locked))
         .on_press(lock_all_message(all_locked))
-        .padding(0.0)
+        .padding(iced::Padding::ZERO)
         .style(ga::bare_button_style)
         .boxed()
 }

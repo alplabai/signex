@@ -16,7 +16,7 @@ use super::{SP, TS, kit, out};
 use crate::app::board_output::set_label;
 use crate::app::{BoardOutputMsg, BoardPrintFlag, BoardPrintState, Message};
 use crate::kit::FooterKind;
-use crate::styles::{HAIRLINE, chrome_px, tokens};
+use crate::styles::{chrome_px, tokens};
 
 type Parts<'a> = (
     Element<'a, Message>,
@@ -77,7 +77,7 @@ pub(super) fn parts<'a>(
         style,
         tokens,
     ))
-    .padding([0.0, OPTIONS_SIDE]);
+    .padding(crate::kit::inset::horizontal(OPTIONS_SIDE));
     let left: Element<'a, Message> = MeasuredWidth::new(left.boxed(), measure.boxed())
         .min_width(OPTIONS_MIN)
         .into();
@@ -95,7 +95,8 @@ pub(super) fn parts<'a>(
         background: Some(Background::Color(sunken)),
         ..container::Style::default()
     });
-    let body = row![left, vertical_rule(tokens), right]
+    // The soft line between the options and the page plan.
+    let body = row![left, crate::kit::divider::vertical(tokens), right]
         .height(Length::Fill)
         .boxed();
     let can_export = !options.page_plan().is_empty();
@@ -117,19 +118,6 @@ pub(super) fn parts<'a>(
         None,
     );
     (header, body, footer)
-}
-
-/// The soft line between the options and the page plan.
-fn vertical_rule<'a>(tokens: &ThemeTokens) -> Element<'a, Message> {
-    let ink = tokens::resolve(tokens).line_soft;
-    container(iced::widget::Space::new())
-        .width(Length::Fixed(HAIRLINE))
-        .height(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(ink)),
-            ..container::Style::default()
-        })
-        .boxed()
 }
 
 /// The three option groups: Layer Sets, Layout and Show.

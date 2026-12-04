@@ -229,7 +229,7 @@ fn join_row<'a>(dialog: &SketchDxfDialog, tokens: &ThemeTokens, i18n: &I18n) -> 
         signex_widgets::checkbox(dialog.join)
             .on_toggle(SketchDxfMsg::JoinToggled)
             .size(TS.body)
-            .spacing(0)
+            .spacing(iced::Pixels::ZERO)
             .style(form_look::checkbox_style),
         text(t!(i18n, ids::BOARD_SKETCH_DXF_JOIN))
             .size(TS.caption)

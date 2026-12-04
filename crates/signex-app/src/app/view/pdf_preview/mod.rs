@@ -31,12 +31,12 @@ impl Signex {
         &'a self,
         preview: &'a PreviewState,
     ) -> Element<'a, Message> {
-        let look = form::Look::of(&self.document_view.panel_ctx.tokens);
+        let tokens = &self.document_view.panel_ctx.tokens;
         row![
             self.view_pdf_rail(preview),
-            form::rule(look.line_soft, true),
+            crate::kit::divider::vertical(tokens),
             self.view_pdf_viewer(preview),
-            form::rule(look.line_soft, true),
+            crate::kit::divider::vertical(tokens),
             self.view_pdf_settings_column(preview),
         ]
         .width(Length::Fill)

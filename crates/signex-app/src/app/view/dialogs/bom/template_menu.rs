@@ -211,7 +211,7 @@ fn item<'a>(
             .align_y(iced::alignment::Vertical::Center),
     )
     .on_press(msg(on_press))
-    .padding([0.0, SP.m])
+    .padding(crate::kit::inset::horizontal(SP.m))
     .width(Length::Fill)
     .style(move |_: &Theme, status: button::Status| button::Style {
         background: matches!(status, button::Status::Hovered).then_some(Background::Color(hover)),
