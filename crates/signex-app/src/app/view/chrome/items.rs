@@ -77,7 +77,7 @@ impl Signex {
         )
         .width(ITEM_W)
         .height(ChromeMetrics::DEFAULT.field)
-        .padding(0)
+        .padding(iced::Padding::ZERO)
         .on_press(item.pressed())
         .style(move |_: &iced::Theme, status| button::Style {
             background: (is_open

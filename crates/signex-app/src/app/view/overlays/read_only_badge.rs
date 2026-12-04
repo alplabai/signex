@@ -40,13 +40,7 @@ pub(in crate::app::view) fn read_only_badge<'a>(
         a: OUTLINE_ALPHA,
         ..ink
     };
-    let lock = svg(LOCK_GLYPH.clone())
-        .width(Length::Fixed(TS.caption))
-        .height(Length::Fixed(TS.caption))
-        .style(move |_: &iced::Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        });
+    let lock = styles::tinted_glyph(LOCK_GLYPH.clone(), TS.caption, ink);
     let badge = signex_i18n::t!(i18n, signex_i18n::ids::OVERLAY_READ_ONLY_BADGE);
     let label = text(badge)
         .size(TS.caption)
@@ -62,7 +56,7 @@ pub(in crate::app::view) fn read_only_badge<'a>(
     )
     .height(Length::Fixed(styles::ChromeMetrics::DEFAULT.field))
     .align_y(iced::alignment::Vertical::Center)
-    .padding([0.0, SP.m + SP.xs])
+    .padding(crate::kit::inset::horizontal(SP.m + SP.xs))
     .style(move |_: &iced::Theme| container::Style {
         background: Some(Background::Color(fill)),
         border: Border {

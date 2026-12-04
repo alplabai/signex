@@ -277,7 +277,7 @@ impl Signex {
             );
             rows = rows.push(
                 container(line)
-                    .padding([0.0, SP.m])
+                    .padding(crate::kit::inset::horizontal(SP.m))
                     .height(Length::Fixed(ROW_H))
                     .align_y(iced::alignment::Vertical::Center)
                     .boxed(),
@@ -290,7 +290,7 @@ impl Signex {
                         .size(TS.body)
                         .color(r.ink3),
                 )
-                .padding([0.0, SP.m])
+                .padding(crate::kit::inset::horizontal(SP.m))
                 .height(Length::Fixed(ROW_H))
                 .align_y(iced::alignment::Vertical::Center)
                 .boxed(),

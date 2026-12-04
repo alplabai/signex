@@ -158,7 +158,7 @@ fn line<'a>(r: &EcoRow, i18n: &I18n, tokens: &ThemeTokens) -> Element<'a, Messag
     }
     if can_cross_probe(&r.key) {
         let probe = signex_widgets::button(StatusGlyph::CrossProbe.view(ti(tokens.text)))
-            .padding([0.0, SP.xs])
+            .padding(crate::kit::inset::horizontal(SP.xs))
             .on_press(up(UpdatePcbMsg::CrossProbeRequested(r.key.clone())))
             .style(ghost_button);
         line = line.push(

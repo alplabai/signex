@@ -15,7 +15,7 @@ use std::borrow::Cow;
 use std::path::Path;
 
 use super::*;
-use iced::widget::{Space, column, svg};
+use iced::widget::{Space, column};
 use iced::{Alignment, Padding};
 use signex_i18n::{Arg, I18n, ids, t};
 use signex_output::parameter_csv;
@@ -291,15 +291,11 @@ impl Signex {
         let table = &self.ui_state.parameter_table;
         let r = resolve(tokens);
         let (ink, ink4) = (ti(tokens.text), r.ink4);
-        let icon = svg(crate::icons::icon_chrome_search(
-            self.ui_state.effective_theme_id(),
-        ))
-        .width(TS.body)
-        .height(TS.body)
-        .style(move |_: &iced::Theme, _| svg::Style {
-            color: Some(ink4),
-            ..Default::default()
-        });
+        let icon = styles::tinted_glyph(
+            crate::icons::icon_chrome_search(self.ui_state.effective_theme_id()),
+            TS.body,
+            ink4,
+        );
         let filter_input = text_input(
             t!(i18n, ids::PLACEHOLDER_PARAMETER_MANAGER_FILTER),
             &table.filter,

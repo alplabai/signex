@@ -173,7 +173,7 @@ impl Signex {
             .spacing(SP.s)
             .align_y(Alignment::Center),
         )
-        .padding(0.0)
+        .padding(iced::Padding::ZERO)
         .width(Length::Fill)
         .style(ga::bare_button_style)
         .on_press(Message::Annotate(AnnotateMsg::FixedOptionsToggled));

@@ -373,7 +373,6 @@ impl Signex {
             self.bom_table_header(preview, &widths, table_width, tokens),
             body
         ]
-        .spacing(0)
         .boxed()
     }
 
@@ -426,7 +425,7 @@ impl Signex {
             let cell = container(label)
                 .width(Length::Fixed(widths[idx]))
                 .height(m.row_height)
-                .padding([0.0, m.pad])
+                .padding(crate::kit::inset::horizontal(m.pad))
                 .align_x(if is_numeric(c) {
                     iced::alignment::Horizontal::Right
                 } else {
@@ -458,7 +457,7 @@ impl Signex {
                 let handle = container(rule)
                     .width(HANDLE_W)
                     .height(m.row_height)
-                    .padding([SP.s, 0.0])
+                    .padding(crate::kit::inset::vertical(SP.s))
                     .align_x(iced::alignment::Horizontal::Center);
                 heads = heads.push(
                     mouse_area(handle)
@@ -579,7 +578,7 @@ fn table_line<'a>(
             container(face)
                 .width(Length::Fixed(widths[idx]))
                 .height(cell_h)
-                .padding([0.0, m.pad])
+                .padding(crate::kit::inset::horizontal(m.pad))
                 .align_x(if is_numeric(c) {
                     iced::alignment::Horizontal::Right
                 } else {
@@ -605,7 +604,7 @@ fn table_line<'a>(
     let rest = line_fill(tokens, flag, selected);
     let hover = ti(tokens.hover);
     button(content)
-        .padding(0)
+        .padding(iced::Padding::ZERO)
         .width(Length::Fixed(table_width))
         .on_press(Message::BomPreview(BomPreviewMsg::RowSelected(row_idx)))
         .style(move |_: &Theme, status: button::Status| {

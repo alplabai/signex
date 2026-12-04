@@ -201,13 +201,11 @@ pub(in crate::app::view::dialogs) fn expand_button<'a>(
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
     let ink = crate::styles::tokens::resolve(tokens).ink3;
-    let glyph = iced::widget::svg(crate::icons::static_glyph(expand_glyph(expanded)))
-        .width(TS.body)
-        .height(TS.body)
-        .style(move |_: &iced::Theme, _| iced::widget::svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        });
+    let glyph = crate::styles::tinted_glyph(
+        crate::icons::static_glyph(expand_glyph(expanded)),
+        TS.body,
+        ink,
+    );
     signex_widgets::tooltip(
         signex_widgets::button(container(glyph).padding(SP.xs).boxed())
             .padding(SP.xs)
@@ -328,13 +326,7 @@ fn grid_form<'a>(
         multiplier_field = multiplier_field.push(caption(value, tokens));
     }
 
-    let divider_c = crate::styles::tokens::resolve(tokens).line_soft;
-    let divider = container(Space::new().height(crate::styles::HAIRLINE))
-        .width(Length::Fill)
-        .style(move |_: &iced::Theme| container::Style {
-            background: Some(iced::Background::Color(divider_c)),
-            ..container::Style::default()
-        });
+    let divider = crate::kit::divider::horizontal(tokens);
 
     column![
         form_row(ids::DIALOG_GRID_STEP, step_field, i18n, tokens),

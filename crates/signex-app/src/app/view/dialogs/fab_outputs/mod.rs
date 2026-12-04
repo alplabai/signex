@@ -8,7 +8,7 @@ mod outcome;
 #[cfg(test)]
 mod tests;
 
-use iced::widget::{Column, Space, column, container, scrollable};
+use iced::widget::{Column, Space, container, scrollable};
 use iced::{Element, Length, Widget as _};
 use signex_i18n::{I18n, ids, t};
 use signex_types::theme::{ThemeId, ThemeTokens};
@@ -18,7 +18,7 @@ use super::board_output::kit;
 use super::sizes;
 use crate::app::fab_outputs::{FabOutputKinds, FabOutputsMsg, FabOutputsState, ticked_count};
 use crate::app::{Message, Signex};
-use crate::kit::FooterKind;
+use crate::kit::{FooterKind, ModalSpec};
 use crate::styles::{PillTone, Spacing, TypeScale, tokens};
 
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -39,17 +39,6 @@ impl Signex {
         };
         let tokens = &self.document_view.panel_ctx.tokens;
         let i18n = self.ui_state.i18n.as_ref();
-        let header = super::header::graphite_header_closing(
-            t!(i18n, ids::FAB_OUTPUTS_TITLE).into_string(),
-            Some(
-                t!(i18n, ids::FAB_OUTPUTS_SUBTITLE, "board" => state.board_name.as_str())
-                    .into_string(),
-            ),
-            None,
-            Some(fo(FabOutputsMsg::CancelRequested)),
-            super::header::DIALOG_HEADER_H,
-            tokens,
-        );
         let ticked = self.fab_output_kinds(state);
         let theme = self.ui_state.effective_theme_id();
         let body = scrollable(
@@ -57,14 +46,22 @@ impl Signex {
         )
         .direction(crate::styles::thin_vertical())
         .height(Length::Fill);
-        let footer = footer(state, &ticked, i18n, tokens);
-        container(column![header, body, footer].width(Length::Fixed(
-            super::widgets::modal_card_width(self.ui_state.window_size, sizes::FAB_OUTPUTS.0),
-        )))
-        .height(Length::Fixed(sizes::FAB_OUTPUTS.1))
-        .style(crate::styles::modal_card(tokens))
-        .clip(true)
-        .boxed()
+        let spec = self
+            .kit_sized_spec(
+                "fab-outputs",
+                t!(i18n, ids::FAB_OUTPUTS_TITLE).into(),
+                fo(FabOutputsMsg::CancelRequested),
+                sizes::FAB_OUTPUTS,
+            )
+            .subtitle(
+                t!(i18n, ids::FAB_OUTPUTS_SUBTITLE, "board" => state.board_name.as_str()).into(),
+            );
+        crate::kit::modal_card(
+            tokens,
+            with_footer(spec, state, &ticked, i18n),
+            body.boxed(),
+            None,
+        )
     }
 }
 
@@ -128,14 +125,14 @@ fn footer_caption(
     }
 }
 
-/// Before a run: Cancel and Generate. After one (the footer rule of the
-/// output dialogs): Generate again and Close.
-fn footer<'a>(
+/// `spec` with the footer: before a run, Cancel and Generate; after one (the
+/// footer rule of the output dialogs), Generate again and Close.
+fn with_footer<'a>(
+    mut spec: ModalSpec<'a, Message>,
     state: &FabOutputsState,
     ticked: &FabOutputKinds,
     i18n: &I18n,
-    tokens: &ThemeTokens,
-) -> Element<'a, Message> {
+) -> ModalSpec<'a, Message> {
     let cancel = Some(fo(FabOutputsMsg::CancelRequested));
     let generate = state
         .can_generate(ticked)
@@ -167,6 +164,7 @@ fn footer<'a>(
             ),
         ]
     };
-    let note = footer_caption(state, ticked, i18n).map(Into::into);
-    crate::kit::dialog_footer(tokens, actions, note)
+    spec.actions = actions;
+    spec.hint = footer_caption(state, ticked, i18n).map(Into::into);
+    spec
 }

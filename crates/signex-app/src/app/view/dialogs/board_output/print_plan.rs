@@ -238,7 +238,7 @@ fn empty_state<'a>(i18n: &I18n, tokens: &ThemeTokens) -> Element<'a, Message> {
                 .size(TS.body)
                 .color(r.ink3),
         ]
-        .spacing(SP.xs * 2.0)
+        .spacing(SP.s)
         .align_x(Alignment::Center),
     )
     .padding(SP.l)

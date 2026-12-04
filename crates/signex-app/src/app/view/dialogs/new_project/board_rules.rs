@@ -141,17 +141,11 @@ fn expand_button<'a>(
 ) -> Element<'a, NewProjectMsg> {
     let ink = ti(tokens.text_secondary);
     let side = TS.body * 2.0;
-    let glyph = svg(EXPAND.clone())
-        .width(TS.title)
-        .height(TS.title)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        });
+    let glyph = crate::styles::tinted_glyph(EXPAND.clone(), TS.title, ink);
     let press = button(container(glyph).center(Length::Fill))
         .width(Length::Fixed(side))
         .height(Length::Fixed(side))
-        .padding(0.0)
+        .padding(iced::Padding::ZERO)
         .on_press(msg(SetupPreviewMsg::Expanded(Some(view))))
         .style(crate::styles::outline_button(tokens));
     let tip = container(

@@ -150,6 +150,41 @@ pub fn selected(
     }
 }
 
+/// An option card (mockup `.opt`: an order choice, a direction, a
+/// numbering scheme): selected takes the `selected` fill, its ink and a
+/// neutral `ink4` edge (`.opt.on`, never the accent); unselected is a field
+/// box with a `line-soft` edge that a hover washes and strengthens.
+pub fn option(
+    tokens: &ThemeTokens,
+    selected: bool,
+) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    let r = resolve(tokens);
+    let ink = ti(tokens.text);
+    let hover = tokens::hover_overlay(tokens);
+    move |_: &Theme, status: button::Status| {
+        let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
+        let (base, edge, text) = if selected {
+            (r.selected, r.ink4, r.selected_ink)
+        } else if hovered {
+            (hover, r.line_strong, ink)
+        } else {
+            (r.field, r.line_soft, ink)
+        };
+        button::Style {
+            background: fill(base),
+            text_color: text,
+            border: edged(edge, Radii::GRAPHITE.button),
+            ..button::Style::default()
+        }
+    }
+}
+
+/// A bare button: no fill, no border, the default ink. For a face that
+/// draws itself (a checkbox pip).
+pub fn bare(_: &Theme, _: button::Status) -> button::Style {
+    button::Style::default()
+}
+
 /// Quiet action ("Decide later"): no fill or border at rest, a hover overlay.
 pub fn ghost(tokens: &ThemeTokens) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     let ink = ti(tokens.text);
@@ -320,6 +355,35 @@ mod tests {
 
     fn active<F: Fn(&Theme, button::Status) -> button::Style>(style: F) -> button::Style {
         style(&Theme::Dark, button::Status::Active)
+    }
+
+    /// A selected option card takes the `selected` fill and ink with a
+    /// neutral `ink4` edge whatever the pointer does; an unselected one is a
+    /// field box whose hover washes it and strengthens its edge.
+    #[test]
+    fn an_option_card_is_selected_or_a_field_box() {
+        for id in THEMES {
+            let t = theme_tokens(id);
+            let r = resolve(&t);
+            let on = active(option(&t, true));
+            assert_eq!(on.background, fill(r.selected), "{id:?}");
+            assert_eq!(on.text_color, r.selected_ink, "{id:?}");
+            assert_eq!(on.border.color, r.ink4, "{id:?}");
+            let on_hover = option(&t, true)(&Theme::Dark, button::Status::Hovered);
+            assert_eq!(on_hover.background, fill(r.selected), "{id:?}");
+            let off = active(option(&t, false));
+            assert_eq!(off.background, fill(r.field), "{id:?}");
+            assert_eq!(off.border.color, r.line_soft, "{id:?}");
+            assert_eq!(off.border.width, metrics::BUTTON_BORDER, "{id:?}");
+            let off_hover = option(&t, false)(&Theme::Dark, button::Status::Hovered);
+            assert_eq!(
+                off_hover.background,
+                fill(tokens::hover_overlay(&t)),
+                "{id:?}"
+            );
+            assert_eq!(off_hover.border.color, r.line_strong, "{id:?}");
+        }
+        assert_eq!(active(bare), button::Style::default());
     }
 
     /// The primary fill is the `primary` token (near black on light, near

@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use iced::widget::{Column, Space, column, container, row};
+use iced::widget::{Column, Space, container, row};
 use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
 use signex_engine::pcb::eco::{
     BackBlock, BackChange, BackChangeList, BackGroup, BackKey, BackNote, BackRow,
@@ -36,10 +36,6 @@ fn ba(msg: BackAnnotateMsg) -> Message {
     Message::from(msg)
 }
 
-fn s(i18n: &I18n, id: MessageId) -> String {
-    t!(i18n, id).into_string()
-}
-
 impl Signex {
     pub(in crate::app::view) fn view_back_annotate_dialog(&self) -> Element<'_, Message> {
         self.wrap_centred_dialog(self.view_back_annotate_card(), sizes::BACK_ANNOTATE)
@@ -59,14 +55,6 @@ impl Signex {
         )
         .into_string();
         let close = Some(ba(BackAnnotateMsg::CloseRequested));
-        // Mockup row 82: the subtitle on a second line, as in Update PCB.
-        let header = super::header::graphite_header_stacked(
-            s(i18n, ids::BACK_ANNOTATE_TITLE),
-            subtitle,
-            close.clone(),
-            super::header::STACKED_HEADER_H,
-            tokens,
-        );
         let muted = tokens::muted_text(tokens);
         let flagged = state.duplicate_renames();
         let mut body = Column::new()
@@ -128,13 +116,17 @@ impl Signex {
             None,
         );
         let body = container(body).padding([SP.l, SP.xl]).height(Length::Fill);
-        container(column![header, body, footer].width(Length::Fixed(
-            super::widgets::modal_card_width(self.ui_state.window_size, sizes::BACK_ANNOTATE.0),
-        )))
-        .height(Length::Fixed(sizes::BACK_ANNOTATE.1))
-        .style(crate::styles::modal_card(tokens))
-        .clip(true)
-        .boxed()
+        // Mockup row 82: the subtitle on a second line, as in Update PCB.
+        let spec = self
+            .kit_sized_spec(
+                "back-annotate",
+                t!(i18n, ids::BACK_ANNOTATE_TITLE).into(),
+                ba(BackAnnotateMsg::CloseRequested),
+                sizes::BACK_ANNOTATE,
+            )
+            .stacked_subtitle(UserText::new(subtitle).into())
+            .footer_element(footer);
+        crate::kit::modal_card(tokens, spec, body.boxed(), None)
     }
 
     /// What stands in the way (no board, opening, reading, a failure, a
@@ -274,7 +266,7 @@ pub(super) fn footer_left<'a>(
                 .size(TS.caption)
                 .color(ink),
             )
-            .padding([0.0, SP.s])
+            .padding(crate::kit::inset::horizontal(SP.s))
             .style(pill(tokens, PillTone::Neutral))
             .boxed(),
         );

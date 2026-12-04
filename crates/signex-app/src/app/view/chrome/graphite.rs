@@ -223,16 +223,12 @@ impl Signex {
     ) -> Element<'a, Message> {
         let r = resolve(tokens);
         let (ink, ink4) = (ti(tokens.text), r.ink4);
-        let icon = svg(crate::icons::icon_chrome_search(
-            self.ui_state.effective_theme_id(),
-        ))
         // The glyph is as tall as title text (13 px at the default base).
-        .width(TS.title)
-        .height(TS.title)
-        .style(move |_: &iced::Theme, _| svg::Style {
-            color: Some(ink4),
-            ..Default::default()
-        });
+        let icon = styles::tinted_glyph(
+            crate::icons::icon_chrome_search(self.ui_state.effective_theme_id()),
+            TS.title,
+            ink4,
+        );
         let palette = &self.ui_state.command_palette;
         let open_here = palette.open && palette.window.is_none();
         let query: &'a str = if palette.window.is_none() {
@@ -273,7 +269,7 @@ impl Signex {
             let cap = container(text(label).size(TS.caption).font(
                 crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT),
             ))
-            .padding([0.0, SP.m])
+            .padding(crate::kit::inset::horizontal(SP.m))
             .height(KEY_CAP_H)
             .align_y(iced::alignment::Vertical::Center)
             .style(styles::key_cap(tokens));
@@ -312,13 +308,7 @@ fn search_button(
         t!(i18n, ids::MENU_BAR_SEARCH_BUTTON_KEY, "key" => hint)
     };
     // The same glyph size as the field's search icon.
-    let glyph = svg(crate::icons::icon_chrome_search(theme_id))
-        .width(TS.title)
-        .height(TS.title)
-        .style(move |_: &iced::Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        });
+    let glyph = styles::tinted_glyph(crate::icons::icon_chrome_search(theme_id), TS.title, ink);
     let btn = button(
         container(glyph)
             .width(Length::Fill)
@@ -328,7 +318,7 @@ fn search_button(
     )
     .width(SEARCH_BUTTON_W)
     .height(SEARCH_BUTTON_W)
-    .padding(0)
+    .padding(iced::Padding::ZERO)
     .on_press(Message::CommandPalette(CommandPaletteMsg::Open))
     .style(move |_: &iced::Theme, status| button::Style {
         background: matches!(status, button::Status::Hovered | button::Status::Pressed)
@@ -380,13 +370,7 @@ fn theme_toggle(
             ids::MENU_BAR_DARK_THEME
         }
     );
-    let glyph = svg(if dark_bar { SUN.clone() } else { MOON.clone() })
-        .width(15)
-        .height(15)
-        .style(move |_: &iced::Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        });
+    let glyph = styles::tinted_glyph(if dark_bar { SUN.clone() } else { MOON.clone() }, 15.0, ink);
     let btn = button(
         container(glyph)
             .width(Length::Fill)
@@ -396,7 +380,7 @@ fn theme_toggle(
     )
     .width(THEME_W)
     .height(ChromeMetrics::DEFAULT.field)
-    .padding(0)
+    .padding(iced::Padding::ZERO)
     .on_press(Message::Ui(UiMsg::ThemeChanged(target)))
     .style(move |_: &iced::Theme, status| button::Style {
         background: matches!(status, button::Status::Hovered | button::Status::Pressed)
