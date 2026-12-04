@@ -43,6 +43,7 @@ fn menu_rows(
         },
         PathBuf::from(TAB),
         tid,
+        &signex_types::theme::theme_tokens(tid),
         &I18n::en_us(),
     )
 }

@@ -422,7 +422,8 @@ mod tests {
 
     /// DECISIONS 2026-11-24, mockup row 7: with a sheet open the Project
     /// group still lists BOM Studio, Export Jobs and Variants, which do not
-    /// open as tabs yet; To-Do and Layer Stack are not rows.
+    /// open as tabs yet; Layer Stack is not a row. To-Do is a Project row
+    /// while a project is in view (Caner, 2026-12-03; mockup row 225).
     #[test]
     fn a_sheet_lists_the_tool_documents_that_are_not_tabs_yet() {
         let sheet = OpenDocuments {
@@ -444,9 +445,14 @@ mod tests {
         ] {
             assert!(project.contains(&kind), "{kind:?} in {project:?}");
         }
+        assert!(project.contains(&PanelKind::Todo), "{project:?}");
         let listed: Vec<PanelKind> = groups.into_iter().flat_map(|(_, k)| k).collect();
-        assert!(!listed.contains(&PanelKind::Todo), "{listed:?}");
         assert!(!listed.contains(&PanelKind::LayerStack), "{listed:?}");
+        let no_project = OpenDocuments {
+            project: false,
+            ..sheet
+        };
+        assert!(!no_project.lists(PanelKind::Todo), "no project, no tasks");
     }
 
     /// #3189, mockup row 60b: the Wiki dock panel is retired. No row of the

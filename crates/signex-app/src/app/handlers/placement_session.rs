@@ -178,12 +178,21 @@ impl Signex {
         if !session.kind.is_paste() {
             return;
         }
-        let numbered = self
-            .paste_numbering(&session.target_sheet)
-            .apply(&session.payload);
+        let numbered = self.numbered_paste(session);
         if let Some(session) = self.interaction_state.placement.as_mut() {
             session.ghost = PlacementGhost::new(&numbered);
         }
+    }
+
+    /// The payload of a pasted `session` as its click numbers it: by its own
+    /// rule when it carries one (a reuse block's Keep unless taken, #3512),
+    /// else by the paste rule.
+    fn numbered_paste(&self, session: &PlacementSession) -> PlacementPayload {
+        let mut numbering = match session.designators {
+            Some(mode) => self.paste_numbering_with(&session.target_sheet, mode),
+            None => self.paste_numbering(&session.target_sheet),
+        };
+        numbering.apply(&session.payload)
     }
 
     /// A click at `(x, y)` (already snapped): place the payload there as one
@@ -215,7 +224,7 @@ impl Signex {
             Some(reference) => session
                 .payload
                 .map_symbols(|s| s.reference = reference.clone()),
-            None => self.paste_numbering(&target).apply(&session.payload),
+            None => self.numbered_paste(session),
         };
         let placed = match self.place_part_at(&payload, Point::new(x, y)) {
             Ok(placed) => placed,

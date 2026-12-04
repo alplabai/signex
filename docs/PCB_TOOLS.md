@@ -1558,6 +1558,38 @@ value=<v>` with `field` one of `x`, `y` (from the board origin, Y up),
 `rotation`, `height` and `justify` (`left`, `center`, `right`). Rules:
 `docs/RENDERING_RULES.md`, "pcb-footprint-text".
 
+## Copy, cut and paste {#copy-paste}
+
+Copy, Cut, Paste, Paste Special and Duplicate (#2361) carry every board
+object a selection holds: components with their pads, tracks, vias, fills,
+solid regions, pours, keepouts and pour cutouts, strings, drawings, free
+arcs, free pads and dimensions (#3508). The rows, keys and menus are in
+`docs/MENU_BAR.md`, "Edit clipboard on a board". The engine side is
+`signex_engine::pcb::BoardClipboard`.
+
+- **Where it lands.** The copy is held about the centre of its points
+  (component origins, track ends, via centres, area corners, the points of
+  the other objects) put on the grid. Paste puts that centre on the pointer,
+  on the grid, and a click places it; Paste Special and Duplicate place it at
+  once beside where it was copied. Every pasted object takes a new id and
+  keeps its layer.
+- **Nets.** A track, via, area, arc or pad keeps its net when the board has a
+  net of that name, and has none otherwise.
+- **Pours.** A pasted pour keeps its net, layer and settings. Its copper is
+  not copied: the fill is worked out from the board after every edit
+  (`pcb_geom::zone_fills`), so the pasted pour is filled where it lands,
+  as a moved pour is. A pour that follows a Net Blanket is not carried:
+  Update PCB keeps one pour per blanket (#2664).
+- **Free pads** keep their number, as the Pad tool gives every pad the same
+  number until it is changed.
+- **Radial dimensions** follow the arc or circle they measure. Pasted with
+  it, a radial dimension measures the pasted copy; pasted without it, it
+  measures nothing and stays where it was pasted.
+- **One undo step.** A paste is one `AddItems`; Cut is a copy and one
+  delete, so a cut and a paste move the objects in two steps.
+- The copy is held in memory only; it is never written to a file or to the
+  system clipboard.
+
 ## Layer tabs
 
 The strip under the board has a tab for every layer the Layers panel shows

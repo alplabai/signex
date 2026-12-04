@@ -348,6 +348,8 @@ fn apply_edit(editor: &mut crate::app::SymbolDocument, msg: SymbolEditorMsg) {
         | SymbolEditorMsg::CloseActiveBarMenu
         | SymbolEditorMsg::ActiveBarStub(_)
         | SymbolEditorMsg::ToggleSelectionFilter(_)
+        | SymbolEditorMsg::AllFiltersPicked
+        | SymbolEditorMsg::NoFiltersPicked
         | SymbolEditorMsg::PinTypePicked(_) => apply_symbol_ui(editor, msg),
 
         // ── Graphics placement ───────────────────────────────────

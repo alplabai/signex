@@ -1,8 +1,10 @@
 //! What the Snippets panel draws, built in `update` from its state: one
 //! group per scope with its count, the cards the search keeps, and the
-//! hovered and dragged card.
+//! hovered and dragged card. The Reuse Block picker (#3512) draws the same
+//! listing through [`build_for_picker`].
 
-use std::path::PathBuf;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use signex_types::reuse::ReuseScope;
@@ -61,18 +63,51 @@ pub struct SnippetCard {
 
 /// The view of `state`.
 pub(super) fn build(state: &SnippetsPanelState) -> SnippetsView {
-    let Some(listing) = state.listing.as_ref() else {
-        return SnippetsView {
-            query: state.query.clone(),
-            ..SnippetsView::default()
-        };
-    };
-    let needle = state.query.trim().to_lowercase();
     let dragged = state
         .drag
         .as_ref()
         .filter(|drag| drag.started)
         .map(|drag| drag.file.as_path());
+    let look = CardsLook {
+        query: &state.query,
+        folded: &state.folded,
+        hovered: state.hovered.as_deref(),
+        dragged,
+    };
+    build_with(state, &look)
+}
+
+/// The Reuse Block picker's list (#3512): the same listing, searched by the
+/// picker's own `query`; no group is folded and no card hovered or dragged.
+pub(super) fn build_for_picker(state: &SnippetsPanelState, query: &str) -> SnippetsView {
+    let unfolded = BTreeSet::new();
+    let look = CardsLook {
+        query,
+        folded: &unfolded,
+        hovered: None,
+        dragged: None,
+    };
+    build_with(state, &look)
+}
+
+/// What a view of the listing searches by and marks.
+struct CardsLook<'a> {
+    query: &'a str,
+    folded: &'a BTreeSet<ReuseScope>,
+    hovered: Option<&'a Path>,
+    dragged: Option<&'a Path>,
+}
+
+/// The listing of `state` as `look` searches and marks it.
+fn build_with(state: &SnippetsPanelState, look: &CardsLook<'_>) -> SnippetsView {
+    let Some(listing) = state.listing.as_ref() else {
+        return SnippetsView {
+            query: look.query.to_string(),
+            ..SnippetsView::default()
+        };
+    };
+    let needle = look.query.trim().to_lowercase();
+    let dragged = look.dragged;
     let scope_listed = |scope| listing.snippets.iter().any(|s| s.entry.scope == scope);
     let mut groups: Vec<SnippetGroup> = Vec::new();
     for listed in &listing.snippets {
@@ -84,7 +119,7 @@ pub(super) fn build(state: &SnippetsPanelState) -> SnippetsView {
             groups.push(SnippetGroup {
                 scope,
                 count: 0,
-                folded: state.folded.contains(&scope),
+                folded: look.folded.contains(&scope),
                 cards: Vec::new(),
             });
         }
@@ -99,13 +134,13 @@ pub(super) fn build(state: &SnippetsPanelState) -> SnippetsView {
             relative: relative(file, &listed.root),
             summary: Arc::clone(&listed.summary),
             art: listed.art.clone(),
-            hovered: state.hovered.as_ref() == Some(file),
+            hovered: look.hovered == Some(file.as_path()),
             dragged: dragged == Some(file.as_path()),
         });
     }
     SnippetsView {
         status: SnippetsStatus::Ready,
-        query: state.query.clone(),
+        query: look.query.to_string(),
         total: listing.snippets.len(),
         has_project: scope_listed(ReuseScope::Project),
         has_library: scope_listed(ReuseScope::Library),

@@ -7,21 +7,22 @@
 //! buttons + overlay positioning are owned by `symbol/active_bar.rs`.
 //!
 //! Wiring philosophy mirrors the footprint editor: items that map to
-//! existing primitives (Selection Filter pills, Shape tools) emit the
-//! real `SymbolEditorMsg`. The Move, Select, Align and Text rows (#3482)
-//! each run the command the schematic editor's row runs, or show greyed
-//! with the reason (`unavailable`, `gated`); none is a live-looking dead
-//! click. Only the Filter "All" chip and the Snap rows still emit
-//! `ActiveBarStub`, which logs a "coming soon" line.
+//! existing primitives (the Selection Filter and its All / None, Shape
+//! tools) emit the real `SymbolEditorMsg`. The Move, Select, Align and Text
+//! rows (#3482) each run the command the schematic editor's row runs, or
+//! show greyed with the reason (`unavailable`, `gated`); none is a
+//! live-looking dead click. Only the Snap rows still emit `ActiveBarStub`,
+//! which logs a "coming soon" line.
 
 use std::path::PathBuf;
 
 use signex_i18n::{I18n, MessageId, ids, t};
 use signex_library::Symbol;
 use signex_types::schematic::PinDirection;
-use signex_types::theme::ThemeId;
+use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::active_bar_dropdown::{DropdownEntry, DropdownItem};
 
+use crate::active_bar::{FilterChip, FilterMenu, filter_menu_entry};
 use crate::icons as ic;
 use crate::library::editor::symbol::canvas::SymbolTool;
 use crate::library::editor::symbol::state::{
@@ -64,9 +65,6 @@ impl SelectionFacts {
         }
     }
 }
-
-/// Default type / spacing scales; equal to the old literals at the default size.
-const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 
 /// Convenience: route a `SymbolEditorMsg` to the editor at `path`.
 fn sym(path: PathBuf, msg: SymbolEditorMsg) -> LibraryMessage {
@@ -119,12 +117,13 @@ fn section_header(i18n: &I18n, id: MessageId) -> DropdownEntry<LibraryMessage> {
 /// Build the entries for the dropdown matching `menu`. `tid` resolves
 /// the per-theme accent tint on each SVG icon (icons reuse the
 /// schematic active bar's icon set for visual consistency across
-/// editors).
+/// editors); `tokens` paint the Selection Filter's chips.
 pub fn entries(
     menu: SymActiveBarMenu,
     state: MenuState,
     path: PathBuf,
     tid: ThemeId,
+    tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Vec<DropdownEntry<LibraryMessage>> {
     let MenuState {
@@ -134,7 +133,7 @@ pub fn entries(
         facts,
     } = state;
     match menu {
-        SymActiveBarMenu::Filter => filter_entries(selection_filter, path),
+        SymActiveBarMenu::Filter => filter_entries(selection_filter, path, tokens),
         SymActiveBarMenu::Snap => snap_entries(path),
         SymActiveBarMenu::Place => place_entries(path, tid, facts, i18n),
         SymActiveBarMenu::Select => select_entries(path, tid, i18n),
@@ -145,67 +144,39 @@ pub fn entries(
     }
 }
 
-fn filter_entries(f: SymbolSelectionFilter, path: PathBuf) -> Vec<DropdownEntry<LibraryMessage>> {
-    use SymbolFilterKind as K;
-    use iced::widget::{column, container, row};
-    use iced::{Color, Length, Widget as _};
-    use signex_widgets::active_bar_dropdown::chip_btn;
+/// The Selection Filter menu: the schematic's dropdown (one builder,
+/// `active_bar::filter_menu_entry`, mockup row #61) with the symbol kinds.
+/// All / None sets every kind on or off; a chip toggles its kind.
+fn filter_entries(
+    f: SymbolSelectionFilter,
+    path: PathBuf,
+    tokens: &ThemeTokens,
+) -> Vec<DropdownEntry<LibraryMessage>> {
+    vec![filter_menu_entry(tokens, filter_menu(f, path))]
+}
 
-    let chip_border = Color::from_rgba8(0xE7, 0x8B, 0x2A, 1.0);
-
-    let make_chip = |label: &'static str, kind: K| -> iced::Element<'static, LibraryMessage> {
-        chip_btn(
-            label,
-            LibraryMessage::PrimitiveEditorEvent {
-                path: path.clone(),
-                msg: PrimitiveEdit::Symbol(SymbolEditorMsg::ToggleSelectionFilter(kind)),
-            },
-            f.get(kind),
-            chip_border,
-        )
-    };
-
-    // All-On / All-Off toggle.
-    let all_on = K::ALTIUM_PILLS.iter().all(|k| f.get(*k));
-    let all_btn = chip_btn(
-        if all_on { "All - On" } else { "All - Off" },
-        LibraryMessage::PrimitiveEditorEvent {
-            path: path.clone(),
-            msg: PrimitiveEdit::Symbol(SymbolEditorMsg::ActiveBarStub("All filters")),
-        },
-        all_on,
-        chip_border,
-    );
-
-    let layout = column![
-        container(row![all_btn].spacing(SP.s).align_y(iced::Alignment::Center))
-            .padding([SP.s, SP.m]),
-        container(
-            row![
-                make_chip("Pins", K::Pins),
-                make_chip("Drawings", K::Drawings),
-                make_chip("Texts", K::Texts),
-                make_chip("Designators", K::Designators),
-            ]
-            .spacing(SP.s)
-            .align_y(iced::Alignment::Center),
-        )
-        .padding([SP.s, SP.m]),
-        container(
-            row![
-                make_chip("Values", K::Values),
-                make_chip("Parameters", K::Parameters),
-                make_chip("Other", K::Other),
-            ]
-            .spacing(SP.s)
-            .align_y(iced::Alignment::Center),
-        )
-        .padding([SP.s, SP.m]),
-    ]
-    .spacing(0)
-    .width(Length::Shrink);
-
-    vec![DropdownEntry::Custom(layout.boxed())]
+/// What the Selection Filter menu shows and sends for the filter `f`.
+fn filter_menu(f: SymbolSelectionFilter, path: PathBuf) -> FilterMenu<LibraryMessage> {
+    let chips = SymbolFilterKind::ALTIUM_PILLS
+        .iter()
+        .map(|&kind| FilterChip {
+            label: kind.label().to_string(),
+            on: f.get(kind),
+            msg: Some(sym(
+                path.clone(),
+                SymbolEditorMsg::ToggleSelectionFilter(kind),
+            )),
+            why: None,
+        })
+        .collect();
+    FilterMenu {
+        chips,
+        presets: Vec::new(),
+        editing: None,
+        on: f.on_count(),
+        all: sym(path.clone(), SymbolEditorMsg::AllFiltersPicked),
+        none: sym(path, SymbolEditorMsg::NoFiltersPicked),
+    }
 }
 
 fn snap_entries(path: PathBuf) -> Vec<DropdownEntry<LibraryMessage>> {
@@ -598,6 +569,7 @@ mod row_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::SymbolDocument;
     use signex_i18n::menu_ids;
     use signex_types::theme::ThemeId;
 
@@ -700,6 +672,143 @@ mod tests {
                     assert_eq!(payload, stub);
                 }
                 other => panic!("row {label:?}: expected routed ActiveBarStub, got {other:?}"),
+            }
+        }
+    }
+
+    const WINDOW: iced::Size = iced::Size::new(1200.0, 800.0);
+
+    fn filter_editor() -> SymbolDocument {
+        use signex_library::{Symbol, SymbolFile};
+        let mut editor = SymbolDocument::new(
+            PathBuf::from("t.snxsym"),
+            SymbolFile::from_symbol(Symbol::empty("T")),
+        );
+        editor.gui.active_bar_menu = Some(SymActiveBarMenu::Filter);
+        editor
+    }
+
+    /// The Selection Filter dropdown of `editor`, laid out as one chip grid.
+    fn filter_grid(
+        editor: &SymbolDocument,
+        tokens: &ThemeTokens,
+    ) -> iced::Element<'static, LibraryMessage> {
+        let mut entries = filter_entries(editor.gui.selection_filter, editor.path.clone(), tokens);
+        assert_eq!(entries.len(), 1, "the filter menu is one entry");
+        match entries.pop() {
+            Some(DropdownEntry::Custom(grid)) => grid,
+            _ => panic!("the filter menu is one chip grid"),
+        }
+    }
+
+    /// #3506 (Caner 2026-12-03, mockup row #61): the Selection Filter's All /
+    /// None cells, clicked in the laid-out menu, turn every kind on or off as
+    /// the schematic's do; the menu then reads the new state (all lit, or
+    /// none), stays open, and neither pick is an undo step or an edit.
+    #[test]
+    fn all_and_none_set_every_filter_kind_and_are_not_undo_steps() {
+        use crate::library::editor::symbol::updates::apply_symbol_primitive_edit;
+        use signex_types::theme::theme_tokens;
+        for tid in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let tokens = theme_tokens(tid);
+            let mut editor = filter_editor();
+            // A mixed set: neither cell is lit.
+            editor.gui.selection_filter.toggle(SymbolFilterKind::Pins);
+            let menu = filter_menu(editor.gui.selection_filter, editor.path.clone());
+            assert_eq!(menu.on, SymbolFilterKind::ALTIUM_PILLS.len() - 1);
+
+            for (cell, all) in [
+                ("All", true),
+                ("None", false),
+                ("None", false),
+                ("All", true),
+            ] {
+                let sent = crate::layout_probe::messages_on_click(
+                    filter_grid(&editor, &tokens),
+                    WINDOW,
+                    cell,
+                );
+                let [
+                    LibraryMessage::PrimitiveEditorEvent {
+                        path,
+                        msg: PrimitiveEdit::Symbol(msg),
+                    },
+                ] = sent.as_slice()
+                else {
+                    panic!("{tid:?} {cell}: one symbol event, got {sent:?}");
+                };
+                assert_eq!(path, &editor.path, "{cell} routes the tab path");
+                apply_symbol_primitive_edit(&mut editor, msg.clone());
+
+                for &kind in SymbolFilterKind::ALTIUM_PILLS {
+                    assert_eq!(
+                        editor.gui.selection_filter.get(kind),
+                        all,
+                        "{tid:?} {cell}: {kind:?}"
+                    );
+                }
+                let menu = filter_menu(editor.gui.selection_filter, editor.path.clone());
+                let expected_on = if all { menu.chips.len() } else { 0 };
+                assert_eq!(menu.on, expected_on, "{tid:?} {cell}: the lit cell");
+                assert!(menu.chips.iter().all(|chip| chip.on == all), "{cell}");
+                assert_eq!(editor.draft.history.undo_len(), 0, "{cell} is no undo step");
+                assert!(!editor.is_dirty(), "{cell} is no edit");
+                assert_eq!(
+                    editor.gui.active_bar_menu,
+                    Some(SymActiveBarMenu::Filter),
+                    "the menu stays open"
+                );
+            }
+        }
+    }
+
+    /// #3506: the Selection Filter lays out like the schematic's (mockup row
+    /// #61) in Light and Dark: All / None on one line above the kind chips,
+    /// every label on one line, no two labels overlapping.
+    #[test]
+    fn the_filter_menu_lays_out_all_none_above_the_kinds_in_both_themes() {
+        use signex_types::theme::theme_tokens;
+        let editor = filter_editor();
+        for tid in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let tokens = theme_tokens(tid);
+            let texts = crate::layout_probe::lay_out_texts(filter_grid(&editor, &tokens), WINDOW);
+            let labels: Vec<&str> = texts.iter().map(|t| t.text.as_str()).collect();
+            let mut expected = vec!["All", "None"];
+            expected.extend(SymbolFilterKind::ALTIUM_PILLS.iter().map(|k| k.label()));
+            assert_eq!(labels, expected, "{tid:?}");
+
+            let all = crate::layout_probe::find(&texts, "All").bounds;
+            let none = crate::layout_probe::find(&texts, "None").bounds;
+            assert!(
+                (all.y - none.y).abs() < 1.0,
+                "{tid:?}: All / None share a line"
+            );
+            for text in &texts[2..] {
+                assert!(
+                    text.bounds.y > all.y + all.height / 2.0,
+                    "{tid:?}: {} under All",
+                    text.text
+                );
+            }
+            for text in &texts {
+                assert!(
+                    text.bounds.height <= all.height * 1.5,
+                    "{tid:?}: {} on one line",
+                    text.text
+                );
+            }
+            for (i, a) in texts.iter().enumerate() {
+                for b in &texts[i + 1..] {
+                    let same_line = (a.bounds.y - b.bounds.y).abs() < 1.0;
+                    let apart = a.bounds.x + a.bounds.width <= b.bounds.x
+                        || b.bounds.x + b.bounds.width <= a.bounds.x;
+                    assert!(
+                        !same_line || apart,
+                        "{tid:?}: {} and {} overlap",
+                        a.text,
+                        b.text
+                    );
+                }
             }
         }
     }

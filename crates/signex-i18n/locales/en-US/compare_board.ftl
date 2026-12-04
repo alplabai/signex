@@ -66,7 +66,7 @@ compare-board-action-take-value = Take board value
 compare-board-action-set-designator = Set designator
 compare-board-action-take-designator = Take board designator
 # Update schematic on an Extra on board row: the part goes on the root sheet,
-# off the page, for the person to place.
+# by the page's right edge, for the person to move.
 compare-board-action-add-to-schematic = Add to schematic
 # Update schematic on a Missing on board row: the part is deleted.
 compare-board-action-remove-from-schematic = Remove from schematic
@@ -96,6 +96,22 @@ compare-board-assign-footprints-tip = Opens Assign Footprints with this part tic
 # not tick the row's part; $part is its designator.
 compare-board-assign-footprints-not-ticked = Assign Footprints did not tick { $part }: it cannot be edited here (its sheet is closed or read-only, its library is not open, or its row offers one footprint only).
 compare-board-unavailable-no-schematic-change = Back Annotate has nothing to change for this row; the notes below say why.
+# Why Update schematic cannot be chosen on a row with no schematic change.
+compare-board-unavailable-link-on-board = The link is kept on the board, so the schematic has nothing to change. Update PCB links the footprint to its part.
+compare-board-unavailable-net-labels = A net's name comes from the labels on the sheets. Rename or place them there, or take each of its pin rows to the schematic.
+compare-board-unavailable-no-take = Comparing found no schematic change for this row; the notes below say why.
+compare-board-unavailable-not-opted-in = Tick "Remove from schematic" first: a removal is opt-in per row.
+# The tick a row that removes a part from the schematic needs before its
+# Update schematic can be chosen; $part is the part's designator.
+compare-board-remove-opt-in = Remove from schematic
+compare-board-remove-opt-in-tip = Opt in to removing { $part } from its sheet
+# The line under a row set to Update schematic: what Apply writes there.
+compare-board-staged-designator = Staged: designator { $from } → { $to }
+compare-board-staged-value = Staged: { $part } value { $from } → { $to }
+compare-board-staged-add-part = Staged: { $part }, { $value }, { $footprint } goes on the root sheet by the page's right edge, its pins unconnected
+compare-board-staged-remove-part = Staged: { $part } is deleted from its sheet
+compare-board-staged-pin-net = Staged: { $part } pin { $pin } goes on net { $net }
+compare-board-staged-pin-disconnected = Staged: { $part } pin { $pin } is disconnected
 
 compare-board-export = Export report…
 # Title of the save dialog.

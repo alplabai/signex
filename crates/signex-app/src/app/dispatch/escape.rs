@@ -52,6 +52,10 @@ impl Signex {
         if self.cancel_object_list_cell_edit() {
             return self.finish_update();
         }
+        // Esc in an edited To-Do task puts its text back (#3505).
+        if self.cancel_todo_edit() {
+            return self.finish_update();
+        }
         // Esc in the status bar's angle field closes it and goes no further
         // (#2316): the board's tool and selection stay.
         if self.close_view_angle_entry_in(window) {
