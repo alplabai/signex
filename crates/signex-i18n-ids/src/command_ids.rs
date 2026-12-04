@@ -974,5 +974,7 @@ define_ids! {
         CMD_EXPORT_NOTEBOOK_TIMELINE = "cmd-export-notebook-timeline";
         CMD_MARK_NOTEBOOK_ATTACHMENT_VALID = "cmd-mark-notebook-attachment-valid";
         CMD_ATTACH_NOTEBOOK_FILE = "cmd-attach-notebook-file";
+        // notebook timing blocks (#3522)
+        CMD_NOTEBOOK_TIMING_SVG = "cmd-notebook-timing-svg";
     }
 }

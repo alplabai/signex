@@ -112,6 +112,20 @@ pub(crate) fn export_notebook_timeline(app: &mut Signex, args: &CommandArgs) -> 
     start_by_id(app, id, args, ask)
 }
 
+/// `notebook_timing_svg document=<project> label=<block> [path=<file.svg>]`
+/// (#3522): the timing block's SVG in the answer, or written to `path`.
+pub(crate) fn notebook_timing_svg(app: &mut Signex, args: &CommandArgs) -> Ran {
+    let id = "notebook_timing_svg";
+    let ask = match text(args, "label") {
+        Some(label) => Ok(Ask::TimingSvg {
+            label: label.to_string(),
+            path: path(args, id).ok(),
+        }),
+        None => Err(needs_operand(id, "label")),
+    };
+    start_by_id(app, id, args, ask)
+}
+
 /// `mark_notebook_attachment_valid document=<project> (file=<attachment> |
 /// id=<MEAS-..>)`: Mark still valid.
 pub(crate) fn mark_notebook_attachment_valid(app: &mut Signex, args: &CommandArgs) -> Ran {
@@ -214,6 +228,14 @@ impl Signex {
         let mut ask = ask;
         if let Ask::ExportTimeline { path, .. } = &mut ask {
             *path = export_target(project.dir(), path, "csv", overwrite(args))?;
+        }
+        // #3522: a timing block's SVG replaces the file `path` names; it is
+        // still an `.svg`, never a Signex document or a reserved place.
+        if let Ask::TimingSvg {
+            path: Some(path), ..
+        } = &mut ask
+        {
+            *path = crate::app::notebook_project::export_path(project.dir(), path, "svg")?;
         }
         let job = Job {
             ask,

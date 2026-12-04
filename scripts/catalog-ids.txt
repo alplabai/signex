@@ -266,6 +266,7 @@ notebook_reference_card
 notebook_reference_picker
 notebook_references
 notebook_timeline
+notebook_timing_svg
 notebook_view
 number_schematic_sheets
 open_child_sheet

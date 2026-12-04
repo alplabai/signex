@@ -5,7 +5,8 @@
 //! one print theme, not a light and a dark one: every fill is a grey,
 //! which follows the page, and every colour reads at 3:1 or better on a
 //! white page and on the dark preview page (`docs/WAVEFORMS.md`, "In the
-//! notebook").
+//! notebook"). Threshold-low also labels its level in small text, so it
+//! reads at 4.5:1 on the white and the light preview page.
 
 use signex_wavedrom::{Color, Theme};
 
@@ -21,6 +22,9 @@ const ACCENT: Color = Color::rgb(0x2a, 0x7d, 0xe1);
 const AMBER: Color = Color::rgb(0xa8, 0x6a, 0x00);
 const RED: Color = Color::rgb(0xd0, 0x30, 0x30);
 const GREEN: Color = Color::rgb(0x1a, 0x8a, 0x3a);
+/// The threshold-low level and its "TH↓" label: 4.77:1 on white, 4.65:1
+/// on the light preview paper, 3.83:1 on the dark one.
+const THRESHOLD_LOW: Color = Color::rgb(0xa6, 0x63, 0x00);
 /// Everything a greyed drawing shows in ink.
 const GREYED_INK: Color = Color::rgb(0x8c, 0x8c, 0x8c);
 /// Its tick labels and cycle marks.
@@ -45,7 +49,7 @@ pub fn page_theme() -> Theme {
         warning: AMBER,
         error: RED,
         threshold_high: Color::rgb(0x2f, 0x6f, 0xdb),
-        threshold_low: Color::rgb(0xc7, 0x77, 0x00),
+        threshold_low: THRESHOLD_LOW,
         data_fills: [
             PAPER,
             Color::rgb(0xee, 0xee, 0xee),

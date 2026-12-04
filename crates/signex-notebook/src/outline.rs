@@ -37,21 +37,28 @@ pub struct Section {
     pub at: SourceAt,
 }
 
-/// Whether a figure holds a table.
+/// Whether a figure holds a table or a timing block's drawing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FigureKind {
     Figure,
     Table,
+    /// A labelled `#wavedrom` block (signals or a register). Typst numbers
+    /// its drawing with the figures.
+    Timing,
 }
 
-/// One `#figure(..)`, numbered within its kind as Typst numbers it.
+/// One `#figure(..)` or labelled `#wavedrom`, numbered within its kind as
+/// Typst numbers it. A Python cell's plots are not listed: how many there
+/// are is known only once the cell has run.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Figure {
     pub kind: FigureKind,
     pub number: u32,
     /// The `caption:` text; empty when there is none.
     pub caption: String,
+    /// A timing block's `label:`; `None` for the other kinds.
+    pub label: Option<String>,
     pub at: SourceAt,
 }
 
@@ -94,6 +101,15 @@ impl Outline {
     pub fn block_ids(&self) -> impl Iterator<Item = &BlockId> {
         self.blocks.iter().filter_map(|block| block.id.as_ref())
     }
+
+    /// Every timing block label the notebook already uses, for a new
+    /// block's free one.
+    pub fn timing_labels(&self) -> impl Iterator<Item = &str> {
+        self.figures
+            .iter()
+            .filter(|figure| figure.kind == FigureKind::Timing)
+            .filter_map(|figure| figure.label.as_deref())
+    }
 }
 
 /// What one file says, in source order, before numbering.
@@ -107,6 +123,7 @@ enum Item {
     Figure {
         kind: FigureKind,
         caption: String,
+        label: Option<String>,
         line: u32,
     },
     Block {
@@ -177,11 +194,13 @@ fn add_file(
             Item::Figure {
                 kind,
                 caption,
+                label,
                 line,
             } => out.figures.push(Figure {
                 kind,
                 number: numbering.figure(kind),
                 caption,
+                label,
                 at: at(line),
             }),
             Item::Block {
@@ -226,7 +245,7 @@ impl Numbering {
 
     fn figure(&mut self, kind: FigureKind) -> u32 {
         let counter = match kind {
-            FigureKind::Figure => &mut self.figures,
+            FigureKind::Figure | FigureKind::Timing => &mut self.figures,
             FigureKind::Table => &mut self.tables,
         };
         *counter += 1;
@@ -294,6 +313,16 @@ fn call_item(call: ast::FuncCall<'_>, line: u32) -> Option<Item> {
         return Some(Item::Figure {
             kind: figure_kind(call),
             caption: named_text(call, "caption").unwrap_or_default(),
+            label: None,
+            line,
+        });
+    }
+    if name == crate::timing::TIMING_FUNCTION {
+        // Only a block with a text label is drawn, so only it is a figure.
+        return Some(Item::Figure {
+            kind: FigureKind::Timing,
+            caption: named_text(call, "caption").unwrap_or_default(),
+            label: Some(text_label(call)?),
             line,
         });
     }
@@ -307,6 +336,17 @@ fn call_item(call: ast::FuncCall<'_>, line: u32) -> Option<Item> {
         id: named_text(call, "id").and_then(|id| BlockId::parse_for(kind, &id)),
         title: named_text(call, "title").unwrap_or_default(),
         line,
+    })
+}
+
+/// The `label:` of a call, when it is a quoted string.
+fn text_label(call: ast::FuncCall<'_>) -> Option<String> {
+    call.args().items().find_map(|arg| match arg {
+        ast::Arg::Named(named) if named.name().as_str() == "label" => match named.expr() {
+            ast::Expr::Str(text) => Some(text.get().to_string()),
+            _ => None,
+        },
+        _ => None,
     })
 }
 

@@ -784,6 +784,8 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     "notebook_timeline",
                     "notebook_attachments",
                     "export_notebook_timeline",
+                    // #3522: a timing block's SVG.
+                    "notebook_timing_svg",
                     "mark_notebook_attachment_valid",
                     "attach_notebook_file",
                     // #2838: the symbol editor's curve shapes, on the
