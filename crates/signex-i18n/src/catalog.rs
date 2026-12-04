@@ -6,7 +6,7 @@ pub(crate) const EN_US: &str = "en-US";
 /// that are hardcoded or that overflow.
 pub(crate) const EN_XA: &str = "en-XA";
 
-pub(crate) const EN_US_SOURCES: [&str; 74] = [
+pub(crate) const EN_US_SOURCES: [&str; 75] = [
     include_str!("../locales/en-US/back_annotate.ftl"),
     include_str!("../locales/en-US/compare_board.ftl"),
     include_str!("../locales/en-US/board_query.ftl"),
@@ -81,6 +81,7 @@ pub(crate) const EN_US_SOURCES: [&str; 74] = [
     include_str!("../locales/en-US/parameter_io.ftl"),
     include_str!("../locales/en-US/render_view.ftl"),
     include_str!("../locales/en-US/images.ftl"),
+    include_str!("../locales/en-US/route_page.ftl"),
 ];
 
 /// Every locale negotiation may pick, in language-code order.

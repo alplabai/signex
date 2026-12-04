@@ -135,6 +135,8 @@ impl Signex {
             nets: &nets,
             layer,
             width_mm: track.width_mm,
+            // The routing page's Width and Gap for this route (#3497).
+            overrides: self.interaction_state.route_page.overrides,
         };
         let style = bus_style(board, &classes, &rules, &ask);
         track.net = nets[0];
@@ -330,6 +332,9 @@ pub(super) struct BusAsk<'a> {
     pub layer: CopperLayer,
     /// The width the tool's form or the board gives a track.
     pub width_mm: f64,
+    /// The routing page's Width and Gap for this route (#3497): the width
+    /// held within the written rules, the gap never under the clearance.
+    pub overrides: super::RouteOverrides,
 }
 
 /// The width and pitch of the tracks of `ask.nets` on its layer: the first
@@ -347,6 +352,7 @@ pub(super) fn bus_style(
         nets,
         layer,
         width_mm,
+        overrides,
     } = *ask;
     let style = TrackStyle {
         layer,
@@ -381,6 +387,14 @@ pub(super) fn bus_style(
         }
         _ => (width, least_gap),
     };
+    let width = overrides.width_mm.map_or(width, |w| {
+        let asked = TrackStyle {
+            width_mm: w,
+            ..style
+        };
+        rule_width(board, &[], rules, &asked)
+    });
+    let gap = overrides.gap_mm.map_or(gap, |g| g.max(least_gap));
     BusStyle {
         layer,
         width_mm: width,

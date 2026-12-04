@@ -198,6 +198,16 @@ profiles names a command enabled on a board; `H` and `Mod+Shift+C` (the 3D
 view's lighting and screenshot copy) are the exception, greyed on a flat
 board because they need the 3D view.
 
+The Interactive Routing page (#3497, Caner 2026-12-03) has three board keys,
+the same in both profiles and shown next to their controls: `Shift+W`
+`cycle_route_mode` (Ignore obstacles, Walk around, Push, Stop at first
+obstacle, round again), `Shift+K` `toggle_route_clearance` (Display clearance
+boundaries) and `Shift+L` `toggle_route_length_gauge` (Show length gauge). All
+three were free on a board in both profiles; Classic's `L` (Flip Selection)
+and `K` (Keepout) keep their keys. The page shows the corner key the active
+profile binds to `rotate_clockwise` (`Shift+Space` in Signex Standard,
+`Shift+R` in Classic).
+
 The `board_3d` context (mockup row 175) is live, after `pcb`, only while the
 main window shows the board in 3D, so its bindings outrank the board's: both
 profiles bind `F` there to Flip (`flip_board_3d`), and `F` stays Change

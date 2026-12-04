@@ -209,6 +209,8 @@ impl Signex {
         let live_erc = crate::fonts::read_live_erc_pref_from(prefs);
         // The corner the user picked on a board, if one was saved (#3495).
         let board_corner = crate::fonts::read_board_corner_pref_from(prefs);
+        // The routing page's conflict mode and switches (#3497).
+        let routing = crate::fonts::read_routing_pref_from(prefs);
         let drag_direction_select = crate::fonts::read_drag_direction_select_pref_from(prefs);
         let increment_step = crate::fonts::read_increment_step_pref_from(prefs);
         let paste_designators = crate::fonts::read_paste_designators_pref_from(prefs);
@@ -921,6 +923,7 @@ impl Signex {
                 pcb_footprint_draft: None,
                 pcb_component: Default::default(),
                 pcb_primitive: Default::default(),
+                route_page: crate::app::handlers::pcb_tool::RoutePageState::booted(routing),
                 pcb_layer_stack: Default::default(),
                 dragging: None,
                 drag_start_pos: None,
@@ -942,7 +945,7 @@ impl Signex {
                 board_corner_saved: board_corner,
                 board_corner_store: crate::fonts::BoardCornerStore::for_boot(),
                 drag_wiring: Default::default(),
-                route_mode: Default::default(),
+                route_mode: routing.conflict_mode,
                 editing_text: None,
                 context_menu: None,
                 project_tree_context_menu: None,

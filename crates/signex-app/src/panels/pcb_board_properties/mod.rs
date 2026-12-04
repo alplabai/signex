@@ -364,6 +364,8 @@ pub struct PcbBoardSummary {
     pub primitive: Option<super::PcbPrimitiveFacts>,
     /// The one selected room (#2457).
     pub room: Option<super::pcb_room_properties::RoomFacts>,
+    /// The Interactive Routing page, while a route tool is armed (#3497).
+    pub route: Option<Box<super::route_page::RoutePageFacts>>,
 }
 
 impl PcbBoardSummary {
@@ -461,6 +463,10 @@ pub fn shown_unit(unit: Unit) -> Unit {
 /// The panel body for `board`.
 pub fn view<'a>(ctx: &'a PanelContext, board: &'a PcbBoardSummary) -> Element<'a, PanelMsg> {
     let i18n = &*ctx.i18n;
+    // An armed route tool shows its page in place of the Track form.
+    if let Some(route) = board.route.as_deref() {
+        return super::route_page::view(ctx, route);
+    }
     if let Some(room) = board.room.as_ref() {
         return super::pcb_room_properties::view(ctx, room);
     }
