@@ -293,6 +293,11 @@ impl PcbCanvas {
         self.carry.get()
     }
 
+    /// Whether a selection box is being dragged out on this canvas.
+    pub fn is_marqueeing(&self) -> bool {
+        self.marquee.get().is_some()
+    }
+
     /// Drop a box or a footprint drag in progress (Esc); the gesture sees
     /// it gone and quits.
     pub fn cancel_marquee(&self) {
@@ -678,9 +683,8 @@ impl canvas::Program<Message> for PcbCanvas {
         // Remember the bounds so menu zoom (no cursor) can find the view centre.
         self.viewport.set(bounds);
         // An edge pan moved the view: the redraw replays the pointer (#2872).
-        let replayed = self.edge_pan.replayed(event, cursor);
-        let event = replayed.as_ref().unwrap_or(event);
-        self.edge_pan.observe_event(event, cursor, bounds);
+        let (taken, cursor) = self.edge_pan.intake(event, cursor, bounds);
+        let event = &*taken;
         if let Some(action) = self.middle_zoom_event(state, event, bounds, cursor) {
             return Some(action);
         }

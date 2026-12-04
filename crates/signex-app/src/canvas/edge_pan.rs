@@ -1,31 +1,63 @@
-//! Edge pan (#2872): the pointer in a thin band at a canvas edge pans the
-//! view while a tool is armed or a drag or move is in progress. This module
-//! holds the band geometry and the link a canvas shares with the app; the
-//! timer and the pan itself live in `crate::app::edge_pan`.
+//! Edge pan (#2872, #3496): while a tool is armed or a drag or move is in
+//! progress, the pointer in the band at a canvas edge, or anywhere past it
+//! (over a panel, outside the window), pans the view, faster further out.
+//! This module holds the link a canvas shares with the app and the band;
+//! the speed is in `speed`, the timer and the pan in `crate::app::edge_pan`.
+//! The rule is in docs/DECISIONS.md, 2026-12-03.
 
+mod speed;
+
+use std::borrow::Cow;
 use std::cell::Cell;
 
 use iced::event::Event;
-use iced::{Point, Size, mouse};
+use iced::{Point, Rectangle, Size, mouse};
 
-/// The pointer over one canvas, in canvas pixels, and that canvas's size.
+pub use speed::edge_step;
+
+/// The pointer relative to one canvas, in canvas pixels (outside `size`
+/// when it is past an edge), and that canvas's size.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct EdgePointer {
     pub at: Point,
     pub size: Size,
 }
 
+impl EdgePointer {
+    /// The pointer held inside the canvas: what follows the pointer (a
+    /// ghost, a route, a dragged object) stops at the edge, never past it.
+    pub fn clamped(self) -> Point {
+        clamp_into(Rectangle::with_size(self.size), self.at)
+    }
+}
+
+/// `at` moved to the nearest point of `bounds` a hit test still counts as
+/// inside (`Rectangle::contains` leaves out the right and bottom edges).
+fn clamp_into(bounds: Rectangle, at: Point) -> Point {
+    let x_max = bounds.x + (bounds.width - 1.0).max(0.0);
+    let y_max = bounds.y + (bounds.height - 1.0).max(0.0);
+    Point::new(at.x.clamp(bounds.x, x_max), at.y.clamp(bounds.y, y_max))
+}
+
 /// What a canvas and the app share about edge panning. The canvas writes
-/// where the pointer is on every event; the app reads it on each tick and
-/// marks the view moved, so the canvas replays the pointer at its next
-/// redraw and what follows the pointer (a ghost, a dragged object) catches
-/// up. A canvas whose camera lives in the widget takes the pan it is owed.
+/// its window-space bounds and the pointer on every event, the app's raw
+/// pointer listener writes the pointer wherever it is in the window; the
+/// app reads both on each tick and marks the view moved, so the canvas
+/// replays the pointer, held at its edge, at its next redraw. A canvas
+/// whose camera lives in the widget takes the pan it is owed.
 #[derive(Debug, Default)]
 pub struct EdgePanLink {
-    pointer: Cell<Option<EdgePointer>>,
+    /// The pointer, in window coordinates.
+    pointer: Cell<Option<Point>>,
+    /// The canvas, in window coordinates.
+    bounds: Cell<Option<Rectangle>>,
+    /// The pointer left the window: the last pointer stands for it.
+    left_window: Cell<bool>,
     view_moved: Cell<bool>,
     owed_pan: Cell<(f32, f32)>,
     dragging: Cell<bool>,
+    /// The left button came up since the last press on this canvas.
+    drag_released: Cell<bool>,
 }
 
 /// A copy is a fresh link: what one canvas saw is not another's.
@@ -36,36 +68,89 @@ impl Clone for EdgePanLink {
 }
 
 impl EdgePanLink {
-    /// A canvas event saw the pointer at `at` (canvas pixels), or not over
-    /// the canvas (`None`: off it, or a panel or overlay covers it).
+    /// The pointer at `at` on a canvas `size` big at the window's origin, or
+    /// none (`None`). Tests stand in for a canvas event with this.
     pub fn observe(&self, at: Option<Point>, size: Size) {
-        self.pointer.set(at.map(|at| EdgePointer { at, size }));
+        self.bounds.set(Some(Rectangle::with_size(size)));
+        self.pointer.set(at);
+        self.left_window.set(false);
     }
 
-    /// Record the pointer a canvas event over `bounds` reports: none once
-    /// the window loses the focus or the pointer leaves it, wherever the
-    /// cursor last was.
-    pub fn observe_event(&self, event: &Event, cursor: mouse::Cursor, bounds: iced::Rectangle) {
-        let gone = matches!(
-            event,
-            Event::Window(iced::window::Event::Unfocused) | Event::Mouse(mouse::Event::CursorLeft)
-        );
-        let at = if gone {
-            None
-        } else {
-            cursor.position_in(bounds)
-        };
-        self.observe(at, bounds.size());
+    /// Record what a canvas event over `bounds` tells: the bounds, and the
+    /// pointer wherever the cursor is, over the canvas or not. The focus
+    /// leaving forgets the pointer; the pointer leaving the window keeps
+    /// the last one, so the pan goes on at the speed it had.
+    pub fn observe_event(&self, event: &Event, cursor: mouse::Cursor, bounds: Rectangle) {
+        self.bounds.set(Some(bounds));
+        match event {
+            Event::Window(iced::window::Event::Unfocused) => self.forget_pointer(),
+            Event::Mouse(mouse::Event::CursorLeft) => self.left_window.set(true),
+            _ => {
+                if let Some(at) = cursor.position() {
+                    self.window_pointer_moved(at);
+                }
+                if matches!(event, Event::Mouse(mouse::Event::ButtonPressed(_)))
+                    && cursor.is_over(bounds)
+                {
+                    self.drag_released.set(false);
+                }
+            }
+        }
+    }
+
+    /// Record `event`, then return the event and cursor the canvas handles
+    /// in its place: once the view moved, the next redraw is a move of the
+    /// pointer held inside the canvas.
+    pub fn intake<'e>(
+        &self,
+        event: &'e Event,
+        cursor: mouse::Cursor,
+        bounds: Rectangle,
+    ) -> (Cow<'e, Event>, mouse::Cursor) {
+        self.observe_event(event, cursor, bounds);
+        match self.replayed(event, cursor, bounds) {
+            Some((replayed, cursor)) => (Cow::Owned(replayed), cursor),
+            None => (Cow::Borrowed(event), cursor),
+        }
+    }
+
+    /// The pointer moved to `at` (window coordinates).
+    pub fn window_pointer_moved(&self, at: Point) {
+        self.pointer.set(Some(at));
+        self.left_window.set(false);
+    }
+
+    /// The pointer left the window; the last pointer stays.
+    pub fn window_left(&self) {
+        self.left_window.set(true);
+    }
+
+    /// A click or Esc with the pointer outside the window stops the pan
+    /// that pointer left running.
+    pub fn stop_outside_window(&self) {
+        if self.left_window.get() {
+            self.forget_pointer();
+        }
     }
 
     /// Forget the pointer: the focus left or a dialog covers the canvas.
     pub fn forget_pointer(&self) {
         self.pointer.set(None);
+        self.left_window.set(false);
     }
 
-    /// Where the pointer was at the canvas's last event.
+    /// Where the pointer is relative to the canvas, from its last event and
+    /// the pointer listener.
     pub fn pointer(&self) -> Option<EdgePointer> {
-        self.pointer.get()
+        let (at, bounds) = (self.pointer.get()?, self.bounds.get()?);
+        Some(EdgePointer {
+            at: Point::new(at.x - bounds.x, at.y - bounds.y),
+            size: bounds.size(),
+        })
+    }
+
+    pub fn has_left_window(&self) -> bool {
+        self.left_window.get()
     }
 
     /// The app moved the view under the pointer.
@@ -92,18 +177,52 @@ impl EdgePanLink {
         (owed != (0.0, 0.0)).then_some(owed)
     }
 
-    /// A widget-held drag is in flight (the footprint canvas writes this).
+    /// A widget-held drag is in flight (a box select, a footprint drag).
     pub fn set_dragging(&self, dragging: bool) {
         self.dragging.set(dragging);
     }
 
-    pub fn is_dragging(&self) -> bool {
-        self.dragging.get()
+    /// The left button came up, wherever the pointer was: a drag this
+    /// canvas may not have seen end no longer pans.
+    pub fn mark_drag_released(&self) {
+        self.drag_released.set(true);
     }
 
-    /// The event a canvas handles in place of `event`: once the view moved
-    /// under a still pointer, its next redraw replays the pointer as a move.
-    pub fn replayed(&self, event: &Event, cursor: mouse::Cursor) -> Option<Event> {
+    /// Whether a drag `live` by the app's reading, or one the canvas
+    /// writes, is held with no release seen since its press.
+    pub fn drag_held(&self, live: bool) -> bool {
+        (live || self.dragging.get()) && !self.drag_released.get()
+    }
+
+    pub fn is_dragging(&self) -> bool {
+        self.drag_held(false)
+    }
+
+    /// The cursor what follows the pointer is drawn at: while `armed`, a
+    /// pointer off the canvas is held at its edge.
+    pub fn drawn_cursor(
+        &self,
+        cursor: mouse::Cursor,
+        bounds: Rectangle,
+        armed: bool,
+    ) -> mouse::Cursor {
+        if !armed {
+            return cursor;
+        }
+        match cursor.position().or(self.pointer.get()) {
+            Some(at) if !bounds.contains(at) => mouse::Cursor::Available(clamp_into(bounds, at)),
+            _ => cursor,
+        }
+    }
+
+    /// The pointer move a redraw stands for once the view moved under the
+    /// pointer, held inside `bounds`, and the cursor it is at.
+    fn replayed(
+        &self,
+        event: &Event,
+        cursor: mouse::Cursor,
+        bounds: Rectangle,
+    ) -> Option<(Event, mouse::Cursor)> {
         if !matches!(
             event,
             Event::Window(iced::window::Event::RedrawRequested(_))
@@ -112,40 +231,20 @@ impl EdgePanLink {
             return None;
         }
         self.view_moved.set(false);
-        let position = cursor.position()?;
-        Some(Event::Mouse(mouse::Event::CursorMoved { position }))
+        let at = self.pointer.get().or(cursor.position())?;
+        let position = clamp_into(bounds, at);
+        Some((
+            Event::Mouse(mouse::Event::CursorMoved { position }),
+            mouse::Cursor::Available(position),
+        ))
     }
 }
 
 /// The width of the band at each edge, in logical pixels: two lines of body
-/// text, so it follows the type scale rather than a fixed size.
+/// text, so it follows the type scale rather than a fixed size. Every
+/// canvas (sheet, board, symbol, footprint) reads this one value.
 pub fn band_px() -> f32 {
     crate::styles::TypeScale::DEFAULT.body * 2.0
-}
-
-/// The pan one tick owes for `pointer`, in canvas pixels toward the edge it
-/// is near (positive x: the right edge): `max_step` at the edge, falling to
-/// nothing at the band's inner side. `None` outside every band, or on a
-/// canvas too small to have one.
-pub fn edge_step(pointer: EdgePointer, band: f32, max_step: f32) -> Option<(f32, f32)> {
-    let EdgePointer { at, size } = pointer;
-    let usable = band.is_finite() && max_step.is_finite() && band > 0.0 && max_step > 0.0;
-    if !usable || size.width <= band * 2.0 || size.height <= band * 2.0 {
-        return None;
-    }
-    let axis = |pos: f32, len: f32| -> f32 {
-        if !(0.0..=len).contains(&pos) {
-            return 0.0;
-        }
-        let depth = ((band - pos.min(len - pos)) / band).clamp(0.0, 1.0);
-        if pos < len / 2.0 {
-            -depth * max_step
-        } else {
-            depth * max_step
-        }
-    };
-    let step = (axis(at.x, size.width), axis(at.y, size.height));
-    (step != (0.0, 0.0)).then_some(step)
 }
 
 impl super::CanvasSlot {
@@ -153,6 +252,15 @@ impl super::CanvasSlot {
     /// right-button drag does.
     pub fn pan_view(&self, dx: f32, dy: f32) {
         self.camera_mut().pan(dx, dy);
+    }
+}
+
+impl super::CanvasState {
+    /// A box select is being dragged out.
+    pub(in crate::canvas) fn is_box_selecting(&self) -> bool {
+        self.select_drag_start.is_some()
+            && self.select_drag_end.is_some()
+            && !self.click_on_selected
     }
 }
 
@@ -165,56 +273,54 @@ mod tests {
         height: 600.0,
     };
 
-    fn at(x: f32, y: f32) -> EdgePointer {
-        EdgePointer {
-            at: Point::new(x, y),
-            size: SIZE,
-        }
-    }
-
-    #[test]
-    fn the_band_steps_toward_its_edge_faster_nearer_it() {
-        let (band, max) = (24.0, 12.0);
-        let (near, _) = edge_step(at(799.0, 300.0), band, max).expect("in the right band");
-        let (far, _) = edge_step(at(780.0, 300.0), band, max).expect("in the right band");
-        assert!(near > far && far > 0.0, "{near} vs {far}");
-        let (left, _) = edge_step(at(1.0, 300.0), band, max).expect("in the left band");
-        assert!(left < 0.0);
-        let (_, down) = edge_step(at(400.0, 599.0), band, max).expect("in the bottom band");
-        assert!(down > 0.0);
-    }
-
-    #[test]
-    fn the_middle_and_a_tiny_canvas_have_no_step() {
-        assert_eq!(edge_step(at(400.0, 300.0), 24.0, 12.0), None);
-        let tiny = EdgePointer {
-            at: Point::new(1.0, 1.0),
-            size: Size::new(40.0, 40.0),
-        };
-        assert_eq!(edge_step(tiny, 24.0, 12.0), None);
+    fn redraw() -> Event {
+        Event::Window(iced::window::Event::RedrawRequested(
+            iced::time::Instant::now(),
+        ))
     }
 
     #[test]
     fn a_moved_view_replays_the_pointer_once_at_the_next_redraw() {
         let link = EdgePanLink::default();
+        let bounds = Rectangle::with_size(SIZE);
         let cursor = mouse::Cursor::Available(Point::new(5.0, 6.0));
-        let redraw = Event::Window(iced::window::Event::RedrawRequested(
-            iced::time::Instant::now(),
-        ));
-        assert!(link.replayed(&redraw, cursor).is_none());
+        assert!(link.replayed(&redraw(), cursor, bounds).is_none());
         link.mark_view_moved();
         let moved = Event::Mouse(mouse::Event::CursorMoved {
             position: Point::new(5.0, 6.0),
         });
         assert!(
-            link.replayed(&moved, cursor).is_none(),
+            link.replayed(&moved, cursor, bounds).is_none(),
             "only a redraw replays"
         );
         assert!(matches!(
-            link.replayed(&redraw, cursor),
-            Some(Event::Mouse(mouse::Event::CursorMoved { position })) if position == Point::new(5.0, 6.0)
+            link.replayed(&redraw(), cursor, bounds),
+            Some((Event::Mouse(mouse::Event::CursorMoved { position }), _)) if position == Point::new(5.0, 6.0)
         ));
-        assert!(link.replayed(&redraw, cursor).is_none());
+        assert!(link.replayed(&redraw(), cursor, bounds).is_none());
+    }
+
+    /// #3496: a pointer past the edge is replayed held at the edge, so a
+    /// ghost never lands off the canvas.
+    #[test]
+    fn a_replayed_pointer_past_the_edge_is_held_inside_the_canvas() {
+        let link = EdgePanLink::default();
+        let bounds = Rectangle::new(Point::new(100.0, 50.0), SIZE);
+        let over_the_dock = Point::new(1_100.0, 300.0);
+        let cursor = mouse::Cursor::Available(over_the_dock);
+        link.mark_view_moved();
+        let redraw = redraw();
+        let (event, cursor) = link.intake(&redraw, cursor, bounds);
+        let held = Point::new(899.0, 300.0);
+        assert!(matches!(
+            &*event,
+            Event::Mouse(mouse::Event::CursorMoved { position }) if *position == held
+        ));
+        assert_eq!(cursor, mouse::Cursor::Available(held));
+        assert!(cursor.is_over(bounds), "the canvas reads it as its own");
+        let pointer = link.pointer().expect("the pointer");
+        assert_eq!(pointer.at, Point::new(1_000.0, 250.0), "canvas pixels");
+        assert_eq!(pointer.clamped(), Point::new(799.0, 250.0));
     }
 
     #[test]
@@ -227,24 +333,107 @@ mod tests {
         assert_eq!(link.take_owed_pan(), None);
     }
 
-    /// The focus leaving or the pointer leaving the window drops the
-    /// pointer, though the cursor still reads where it last was.
+    /// The focus leaving drops the pointer, though the cursor still reads
+    /// where it last was.
     #[test]
-    fn losing_the_focus_or_the_window_forgets_the_pointer() {
+    fn losing_the_focus_forgets_the_pointer() {
         let link = EdgePanLink::default();
-        let bounds = iced::Rectangle::with_size(SIZE);
+        let bounds = Rectangle::with_size(SIZE);
         let cursor = mouse::Cursor::Available(Point::new(799.0, 300.0));
         let moved = Event::Mouse(mouse::Event::CursorMoved {
             position: Point::new(799.0, 300.0),
         });
-        for gone in [
-            Event::Window(iced::window::Event::Unfocused),
-            Event::Mouse(mouse::Event::CursorLeft),
-        ] {
-            link.observe_event(&moved, cursor, bounds);
-            assert_eq!(link.pointer().map(|p| p.at), Some(Point::new(799.0, 300.0)));
-            link.observe_event(&gone, cursor, bounds);
-            assert_eq!(link.pointer(), None);
-        }
+        link.observe_event(&moved, cursor, bounds);
+        assert_eq!(link.pointer().map(|p| p.at), Some(Point::new(799.0, 300.0)));
+        link.observe_event(
+            &Event::Window(iced::window::Event::Unfocused),
+            cursor,
+            bounds,
+        );
+        assert_eq!(link.pointer(), None);
+    }
+
+    /// #3496 (Caner, 2026-12-03): the pointer leaving the window keeps the
+    /// last pointer, so the pan goes on at the speed it had, until the
+    /// pointer comes back or a click or Esc outside stops it.
+    #[test]
+    fn leaving_the_window_keeps_the_last_pointer_until_a_click_outside() {
+        let link = EdgePanLink::default();
+        let bounds = Rectangle::with_size(SIZE);
+        let at_the_edge = Point::new(820.0, 300.0);
+        let moved = Event::Mouse(mouse::Event::CursorMoved {
+            position: at_the_edge,
+        });
+        link.observe_event(&moved, mouse::Cursor::Available(at_the_edge), bounds);
+        link.observe_event(
+            &Event::Mouse(mouse::Event::CursorLeft),
+            mouse::Cursor::Unavailable,
+            bounds,
+        );
+        assert!(link.has_left_window());
+        assert_eq!(link.pointer().map(|p| p.at), Some(at_the_edge));
+        link.stop_outside_window();
+        assert_eq!(link.pointer(), None, "a click outside stops it");
+
+        link.window_pointer_moved(at_the_edge);
+        link.window_left();
+        link.window_pointer_moved(Point::new(400.0, 300.0));
+        link.stop_outside_window();
+        assert!(
+            link.pointer().is_some(),
+            "back in the window: a click is a click"
+        );
+    }
+
+    /// A pointer over a dock panel next to the canvas is still the pointer.
+    #[test]
+    fn a_pointer_off_the_canvas_is_kept_in_canvas_pixels() {
+        let link = EdgePanLink::default();
+        let bounds = Rectangle::new(Point::new(200.0, 40.0), SIZE);
+        let over_the_dock = Point::new(1_200.0, 300.0);
+        let moved = Event::Mouse(mouse::Event::CursorMoved {
+            position: over_the_dock,
+        });
+        link.observe_event(&moved, mouse::Cursor::Available(over_the_dock), bounds);
+        let pointer = link.pointer().expect("kept off the canvas");
+        assert_eq!(pointer.at, Point::new(1_000.0, 260.0));
+        assert_eq!(pointer.size, SIZE);
+    }
+
+    /// A release seen anywhere ends a drag; the next press on the canvas
+    /// starts a new one.
+    #[test]
+    fn a_release_ends_a_drag_until_the_next_press_on_the_canvas() {
+        let link = EdgePanLink::default();
+        let bounds = Rectangle::with_size(SIZE);
+        link.set_dragging(true);
+        assert!(link.is_dragging());
+        link.mark_drag_released();
+        assert!(!link.is_dragging());
+        assert!(!link.drag_held(true), "a drag the app reads ends too");
+        let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+        let off = mouse::Cursor::Available(Point::new(900.0, 10.0));
+        link.observe_event(&press, off, bounds);
+        assert!(
+            !link.is_dragging(),
+            "a press off the canvas is not its drag"
+        );
+        let on = mouse::Cursor::Available(Point::new(100.0, 10.0));
+        link.observe_event(&press, on, bounds);
+        assert!(link.is_dragging());
+    }
+
+    #[test]
+    fn an_armed_canvas_draws_a_pointer_past_its_edge_at_the_edge() {
+        let link = EdgePanLink::default();
+        let bounds = Rectangle::with_size(SIZE);
+        let off = mouse::Cursor::Available(Point::new(950.0, -20.0));
+        assert_eq!(link.drawn_cursor(off, bounds, false), off, "nothing armed");
+        assert_eq!(
+            link.drawn_cursor(off, bounds, true),
+            mouse::Cursor::Available(Point::new(799.0, 0.0))
+        );
+        let on = mouse::Cursor::Available(Point::new(10.0, 10.0));
+        assert_eq!(link.drawn_cursor(on, bounds, true), on);
     }
 }
