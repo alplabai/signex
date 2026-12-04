@@ -8,7 +8,7 @@ use crate::layout_probe::{
     find, lay_out_containers, lay_out_texts, messages_for_moves, messages_on_click_at,
 };
 use iced::alignment::Horizontal;
-use iced::{Alignment, Padding, Point, Rectangle, Widget as _};
+use iced::{Alignment, Padding, Point, Rectangle};
 use signex_i18n::UserText;
 use signex_types::theme::{ThemeId, theme_tokens};
 use signex_widgets::{Label, text};
