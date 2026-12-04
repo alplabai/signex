@@ -1,7 +1,7 @@
 //! Panel implementations, built on signex-widgets.
 
 use iced::widget::{Column, Space, container, row, svg};
-use iced::{Background, Border, Color, Element, Length, Theme, Widget};
+use iced::{Background, Color, Element, Length, Theme, Widget};
 use signex_types::coord::Unit;
 use signex_types::theme::ThemeTokens;
 use signex_widgets::theme_ext;
