@@ -177,6 +177,7 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     ("annotations", OperandKind::Text),
     ("contents", OperandKind::Bool),
     ("bookmarks", OperandKind::Bool),
+    ("block_source", OperandKind::Bool),
     ("python_source", OperandKind::Bool),
     // #2495: a key binding: the command id it runs, its key sequence and
     // the shortcut context it applies in.

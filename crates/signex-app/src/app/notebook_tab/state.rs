@@ -217,6 +217,9 @@ pub struct NotebookTab {
     pub cells: crate::app::notebook_cells::CellsTab,
     /// The disk poll of the notebook file (#3082).
     pub disk: super::disk::DiskWatch,
+    /// The timing blocks' cascade, completion, figure menu and drawing
+    /// cache (#3522).
+    pub timing: super::timing::TimingTab,
 }
 
 impl NotebookTab {

@@ -245,6 +245,7 @@ fn the_preview_shows_on_the_tab_never_in_the_pdf_and_goes_once_the_cell_runs() {
             trust: Trust::Trusted,
             now: "2026-11-26T09:00",
             cache,
+            timings: None,
         };
         let sources = NotebookSources::new("design.snxnbk", format!("{PACKAGE_IMPORT}\n{RIPPLE}"));
         let options = ExportOptions::default();

@@ -1,10 +1,11 @@
 //! The toolbar (mockup row 195): Source | Split | Preview, then Insert
 //! reference, Calculation, Measurement, Figure and Block (its dropdown
-//! under it: Note, Issue, Decision, Python cell), and at the end
-//! Annotations (#3386), Export PDF… and Save (Ctrl+S). With no notebook
-//! the view switch and Export PDF are greyed.
+//! under it: the annotation blocks, Python cell and Timing diagram ▸ with
+//! its templates' cascade, #3522), and at the end Annotations (#3386),
+//! Export PDF… and Save (Ctrl+S). With no notebook the view switch and
+//! Export PDF are greyed.
 
-use iced::widget::{Column, column, container};
+use iced::widget::row;
 use iced::{Element, Length, Widget as _};
 use iced_aw::DropDown;
 use iced_aw::drop_down::Alignment as DropAlignment;
@@ -18,6 +19,7 @@ use signex_widgets::{button, segmented, text};
 use super::{Look, SP, TS};
 use crate::app::Message;
 use crate::app::notebook_tab::{Load, NotebookMsg, NotebookTab, ViewMode};
+use crate::kit::MenuItem;
 use crate::panels::graphite::hint_tooltip;
 use crate::styles::ti;
 use crate::styles::tokens::resolve;
@@ -215,7 +217,14 @@ fn block_dropdown<'a>(look: Look<'a>, tab: &NotebookTab) -> Element<'a, Notebook
         ids::NOTEBOOK_TAB_INSERT_BLOCK,
         (!open).then_some(toggle.clone()),
     );
-    let list = PressOutside::new(block_menu(look), open.then_some(toggle)).boxed();
+    // #3522: Timing diagram ▸ opens the templates' cascade beside the menu.
+    let mut menus = row![block_menu(look, tab.timing.cascade)]
+        .spacing(crate::kit::metrics::MENU_CASCADE_GAP)
+        .align_y(iced::Alignment::Start);
+    if tab.timing.cascade {
+        menus = menus.push(super::timing::cascade(look));
+    }
+    let list = PressOutside::new(menus.boxed(), open.then_some(toggle)).boxed();
     DropDown::new(face, list, open)
         .width(Length::Shrink)
         .alignment(DropAlignment::Bottom)
@@ -223,28 +232,30 @@ fn block_dropdown<'a>(look: Look<'a>, tab: &NotebookTab) -> Element<'a, Notebook
         .boxed()
 }
 
-/// The Block dropdown: Note, Issue, Decision, Python cell.
-fn block_menu<'a>(look: Look<'a>) -> Element<'a, NotebookMsg> {
+/// The Block dropdown (mockup row 230): the annotation blocks, then the
+/// computed ones, Python cell and Timing diagram ▸, on the kit menu.
+fn block_menu<'a>(look: Look<'a>, cascade: bool) -> Element<'a, NotebookMsg> {
     let id = look.id;
-    let mut rows: Column<Element<'a, NotebookMsg>> = column![].spacing(SP.xs);
-    for (insertion, label) in BLOCK_ROWS {
-        rows = rows.push(
-            button(text(look.t(label)).size(TS.dense))
-                .padding([SP.xs, SP.s])
-                .width(Length::Fill)
-                .style(crate::styles::ghost_button(look.tokens))
-                .on_press(NotebookMsg::InsertPressed {
-                    project_id: id,
-                    insertion,
-                })
-                .boxed(),
-        );
-    }
-    container(rows)
-        .padding(SP.xs)
-        .width(Length::Fixed(TS.body * BLOCK_MENU_EMS))
-        .style(crate::styles::card(look.tokens))
-        .boxed()
+    let row_of = |(insertion, label): (Insertion, MessageId)| {
+        MenuItem::row(
+            look.t(label),
+            NotebookMsg::InsertPressed {
+                project_id: id,
+                insertion,
+            },
+        )
+    };
+    let (annotations, computed) = BLOCK_ROWS.split_at(BLOCK_ROWS.len() - 1);
+    let mut items = vec![MenuItem::head(look.t(ids::NOTEBOOK_TAB_BLOCK_ANNOTATIONS))];
+    items.extend(annotations.iter().cloned().map(row_of));
+    items.push(MenuItem::head(look.t(ids::NOTEBOOK_TAB_BLOCK_COMPUTED)));
+    items.extend(computed.iter().cloned().map(row_of));
+    items.push(MenuItem::cascade(
+        look.t(ids::NOTEBOOK_TAB_BLOCK_TIMING),
+        cascade,
+        NotebookMsg::Timing(crate::app::notebook_tab::TimingMsg::CascadeToggled { project_id: id }),
+    ));
+    crate::kit::menu(look.tokens, items, TS.body * BLOCK_MENU_EMS)
 }
 
 /// Save, the primary action, with its shortcut; greyed while the text is

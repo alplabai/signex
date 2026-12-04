@@ -68,6 +68,9 @@ pub struct CompileOutcome {
     pub lane: Lane,
     /// The Python cells' counts and where each is (#2977).
     pub cells: crate::app::notebook_cells::CellsOutcome,
+    /// The timing blocks' drawing cache after this compile and their
+    /// problems (#3522).
+    pub timing: super::timing::TimingOutcome,
 }
 
 /// A page ready for the image widget.
@@ -132,6 +135,9 @@ struct CompileJob {
     /// What the page prints of the Python cells (#2977); `None` with no
     /// project folder.
     cells: Option<crate::app::notebook_cells::CellsInput>,
+    /// The tab's timing drawings, so only a block whose source changed is
+    /// drawn again and a broken one keeps its last good drawing (#3522).
+    timing: signex_notebook::timing::TimingCache,
 }
 
 impl CompileJob {
@@ -167,10 +173,12 @@ impl CompileJob {
             .as_ref()
             .map(|input| crate::app::notebook_cells::page_cells(input, &self.sources, &values))
             .unwrap_or_default();
+        let cache = std::mem::take(&mut self.timing);
+        let (page_timings, timing) = super::timing::draw(cache, &self.sources);
         let options = CompileOptions {
             today,
             cells: page_cells,
-            timings: None,
+            timings: Some(page_timings),
             // The preview's Calculations say when they were computed.
             computed_at: Some(chrono::Local::now().format("%H:%M").to_string()),
         };
@@ -228,6 +236,7 @@ impl CompileJob {
             thumbnails,
             lane,
             cells,
+            timing,
         }
     }
 }
@@ -326,6 +335,7 @@ impl Signex {
                 waiting: tab.cells.asking.is_some(),
                 refused: tab.cells.refused,
             }),
+            timing: tab.timing.cache.clone(),
         };
         tab.compile.running = Some(job.generation);
         tab.compile.owed = false;
@@ -451,6 +461,10 @@ pub(super) async fn run_compile(
 /// good one when it gave pages.
 pub(super) fn land(tab: &mut NotebookTab, outcome: Arc<CompileOutcome>) {
     tab.compile.running = None;
+    // A worker that died drew nothing: the cache it took stays the tab's.
+    if let Some(cache) = &outcome.timing.cache {
+        tab.timing.cache = cache.clone();
+    }
     if outcome.status.compiled {
         if let Some((page, image)) = &outcome.page {
             tab.page = *page;
@@ -499,6 +513,7 @@ impl CompileOutcome {
             thumbnails: Vec::new(),
             lane: Lane::default(),
             cells: Default::default(),
+            timing: Default::default(),
         }
     }
 }

@@ -25,6 +25,10 @@ use crate::world::{NotebookWorld, project_id};
 /// `signex-ref:<kind>:<name>`, kind `component`, `pin` or `net`.
 pub const REFERENCE_LINK_PREFIX: &str = "signex-ref:";
 
+/// The link target the preview style gives a timing block's drawing:
+/// `signex-timing:<label>`.
+pub const TIMING_LINK_PREFIX: &str = "signex-timing:";
+
 /// How many source leaves [`CompiledNotebook::page_of`] looks at on each
 /// side of the line for printed text.
 const LEAF_SEARCH: usize = 256;
@@ -104,6 +108,9 @@ pub struct PageReference {
 pub enum PageHit {
     /// A reference, in a compile with the preview style.
     Reference(PageReference),
+    /// The drawing of the timing block labelled `label`, in a compile with
+    /// the preview style.
+    Timing { label: String },
     /// Text, a shape or an image written at this place in a notebook file.
     Source(SourceSpot),
 }
@@ -115,10 +122,10 @@ impl IdeWorld for NotebookWorld {
 }
 
 impl CompiledNotebook {
-    /// What the point `at` shows: a reference first, else the place in a
-    /// notebook file it was written at. `None` off the pages, on empty
-    /// paper, and on what the bundled package prints by itself (a block's
-    /// header, a page number).
+    /// What the point `at` shows: a reference first, then a timing block's
+    /// drawing, else the place in a notebook file it was written at. `None`
+    /// off the pages, on empty paper, and on what the bundled package
+    /// prints by itself (a block's header, a page number).
     pub fn hit(&self, at: PagePoint) -> Option<PageHit> {
         if let Some(found) = self
             .references_on(at.page)
@@ -126,6 +133,9 @@ impl CompiledNotebook {
             .find(|found| found.rect.contains(at))
         {
             return Some(PageHit::Reference(found));
+        }
+        if let Some(label) = self.timing_at(at) {
+            return Some(PageHit::Timing { label });
         }
         let position = PagedPosition {
             page: NonZeroUsize::new(at.page.checked_add(1)?)?,
@@ -210,6 +220,35 @@ impl CompiledNotebook {
             .zip(outer)
             .filter_map(|(found, outer)| outer.then_some(found))
             .collect()
+    }
+
+    /// Every timing block drawing on page `page` (0-based) and its label,
+    /// in drawing order. Empty for a compile without the preview style,
+    /// which draws no such link.
+    pub fn timings_on(&self, page: usize) -> Vec<(String, PageRect)> {
+        let Some(shown) = self.document.pages().get(page) else {
+            return Vec::new();
+        };
+        let mut found = Vec::new();
+        walk(&shown.frame, Transform::identity(), &mut |ts, item| {
+            let FrameItem::Link(Destination::Url(url), size) = item else {
+                return;
+            };
+            if let Some(label) = url.as_str().strip_prefix(TIMING_LINK_PREFIX)
+                && !label.is_empty()
+            {
+                found.push((label.to_string(), bounds(page, ts, Point::zero(), *size)));
+            }
+        });
+        found
+    }
+
+    /// The label of the timing block whose drawing is under `at`.
+    fn timing_at(&self, at: PagePoint) -> Option<String> {
+        self.timings_on(at.page)
+            .into_iter()
+            .find(|(_, rect)| rect.contains(at))
+            .map(|(label, _)| label)
     }
 
     /// The area the text written on lines `first..=last` (1-based) of

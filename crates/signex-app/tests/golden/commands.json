@@ -1325,6 +1325,11 @@
     "category": "design"
   },
   {
+    "id": "notebook_timing_svg",
+    "group": "General",
+    "category": "reports"
+  },
+  {
     "id": "notebook_view",
     "group": "General",
     "category": "view"

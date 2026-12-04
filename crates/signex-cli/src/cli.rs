@@ -30,7 +30,7 @@ USAGE:
                [--notebook <file>]
                [--pages all|current|3-7] [--paper document|a4|letter] [--variant <name>]
                [--annotations <kinds>] [--stale warn|fail] [--no-title-block]
-               [--no-contents] [--no-bookmarks] [--python-source] [OPTIONS]
+               [--no-contents] [--no-bookmarks] [--print-block-source] [OPTIONS]
     signex-cli library render <library> [--out <dir>] [--symbol <uuid|name>]...
                [--footprint <uuid|name>]... [--png]
     signex-cli library textconv <file.snxfpt>

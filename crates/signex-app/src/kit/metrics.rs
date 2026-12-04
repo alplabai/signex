@@ -281,3 +281,11 @@ pub const ROUTE_TOP_VIEW_EM: f32 = 12.0;
 pub const VIA_SECTION_VIEW_W: f32 = 264.0;
 pub const VIA_SECTION_VIEW_H: f32 = 120.0;
 pub const VIA_SECTION_VIEW_EM: f32 = 12.0;
+
+/// A menu and its submenu (mockup row 62's `.menu`, row 230's cascade):
+/// the height of a row and of a section head, the card's padding, and the
+/// gap between a row and its submenu card.
+pub const MENU_ROW_HEIGHT: f32 = 26.0;
+pub const MENU_HEAD_HEIGHT: f32 = 23.0;
+pub const MENU_PAD: f32 = 4.0;
+pub const MENU_CASCADE_GAP: f32 = 2.0;
