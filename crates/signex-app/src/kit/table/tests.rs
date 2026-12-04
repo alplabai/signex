@@ -1,4 +1,5 @@
 use super::*;
+use crate::kit::EmptyState;
 use crate::layout_probe::{find, lay_out_containers, lay_out_texts, messages_on_click};
 use signex_i18n::UserText;
 use signex_types::theme::{ThemeId, theme_tokens};
@@ -13,14 +14,8 @@ fn u(s: &'static str) -> Label<'static> {
 
 fn columns() -> Vec<TableColumn<'static>> {
     vec![
-        TableColumn {
-            title: u("Name"),
-            width: Length::FillPortion(2),
-        },
-        TableColumn {
-            title: u("Kind"),
-            width: Length::FillPortion(1),
-        },
+        TableColumn::new(u("Name"), Length::FillPortion(2)),
+        TableColumn::new(u("Kind"), Length::FillPortion(1)),
     ]
 }
 
@@ -64,14 +59,8 @@ fn header_then_rows_and_a_row_press() {
 fn the_band_and_the_rules_span_the_full_width() {
     let columns = || {
         vec![
-            TableColumn {
-                title: u("Part"),
-                width: Length::Fixed(100.0),
-            },
-            TableColumn {
-                title: u("Kind"),
-                width: Length::Fixed(60.0),
-            },
+            TableColumn::new(u("Part"), Length::Fixed(100.0)),
+            TableColumn::new(u("Kind"), Length::Fixed(60.0)),
         ]
     };
     let rows = || {

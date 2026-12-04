@@ -1,39 +1,28 @@
 //! The look of a pressable list row: the `selected` fill while it is the
 //! current one, the hover token while the pointer is over it, nothing
-//! otherwise. No edge, no radius: the row fills its band.
+//! otherwise. No edge, no radius: the row fills its band. It is the table's
+//! square `RowFace::Plain` face.
 
+use iced::Theme;
 use iced::widget::button;
-use iced::{Background, Theme};
 use signex_types::theme::ThemeTokens;
 
-use crate::styles::tokens::resolve;
-use crate::styles::ti;
+use super::table::{RowFace, face_style};
 
 /// Style of a row button; `selected` paints the `selected` fill.
 pub fn style(
     tokens: &ThemeTokens,
     selected: bool,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
-    let (soft, hover) = (resolve(tokens).selected, ti(tokens.hover));
-    move |_: &Theme, status: button::Status| {
-        let hovered = matches!(status, button::Status::Hovered);
-        let fill = if selected {
-            Some(soft)
-        } else if hovered {
-            Some(hover)
-        } else {
-            None
-        };
-        button::Style {
-            background: fill.map(Background::Color),
-            ..button::Style::default()
-        }
-    }
+    face_style(tokens, RowFace::Plain { radius: 0.0 }, selected)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::styles::ti;
+    use crate::styles::tokens::resolve;
+    use iced::Background;
     use signex_types::theme::{ThemeId, theme_tokens};
 
     /// Selected paints the `selected` fill whatever the pointer does; a

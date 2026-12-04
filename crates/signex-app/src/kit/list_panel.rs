@@ -21,7 +21,7 @@ pub struct ListPanel<'a, M> {
     pub rows: Vec<TableRow<'a, M>>,
     /// Shown under the header when there are no rows.
     pub empty: EmptyState<'a, M>,
-    /// Row height, header visibility and child indent of the table.
+    /// The table's options (row height, header, rules, face, insets).
     pub options: TableSpec,
 }
 
@@ -71,10 +71,7 @@ mod tests {
     fn spec<'a>(with_rows: bool) -> ListPanel<'a, ()> {
         ListPanel {
             toolbar: vec![text(u("Filter")).boxed()],
-            columns: vec![TableColumn {
-                title: u("Name"),
-                width: Length::Fill,
-            }],
+            columns: vec![TableColumn::new(u("Name"), Length::Fill)],
             rows: if with_rows {
                 vec![TableRow::text(vec![u("R1")])]
             } else {
