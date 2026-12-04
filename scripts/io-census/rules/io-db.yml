@@ -1,0 +1,17 @@
+id: io-db
+language: rust
+severity: info
+message: a database query or connection
+rule:
+  all:
+    - kind: call_expression
+    - any:
+        - has:
+            field: function
+            kind: scoped_identifier
+            regex: '^(sqlx|rusqlite)::|^(PgPool|SqlitePool|PgPoolOptions|SqlitePoolOptions|AnyPool)::|^Connection::open'
+        - has:
+            field: function
+            kind: identifier
+            regex: '^(query|query_as|query_scalar|query_with)$'
+    - not: { matches: in-test }

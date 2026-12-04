@@ -1,0 +1,12 @@
+id: io-thread
+language: rust
+severity: info
+message: a thread or async runtime; the shell's effect runner owns them
+rule:
+  all:
+    - kind: call_expression
+    - has:
+        field: function
+        kind: scoped_identifier
+        regex: '^(std::)?thread::(spawn|Builder::new|scope)$|^tokio::(spawn|task::spawn|task::spawn_blocking|runtime::Builder::new_[a-z_]+|runtime::Runtime::new)$|^(tokio::task::)?spawn_blocking$|^(tokio::)?runtime::Handle::current$'
+    - not: { matches: in-test }

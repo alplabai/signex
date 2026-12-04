@@ -1,27 +1,30 @@
 #!/usr/bin/env bash
 #
-# Domain IO gate (#2431, #2326 principle S3): the DOMAIN crates listed in
-# scripts/check_arch_guard.sh do no IO and read no clock or randomness, so the
-# same core runs on the desktop, in a server and in a browser. Clippy's
-# `disallowed-methods` with the ban list in scripts/domain-clippy/clippy.toml
-# (std::fs, Path probes, Instant/SystemTime/chrono ::now, Uuid::now_v7/new_v4,
-# reqwest::blocking::get and blocking Client::get/post/execute, #3220) runs over their lib and bin targets only, so tests are exempt.
+# Domain IO, the type-resolved half of the IO census (#2431, #3478, ADR-0006
+# "One IO path"). Both halves enforce one rule with one baseline: the census
+# (scripts/check_io_census.sh) counts every production IO site against
+# scripts/io-census-baseline.txt; this script makes sure the census sees every
+# call clippy's bans resolve in the DOMAIN crates (scripts/check_arch_guard.sh),
+# so a renamed or glob import cannot hide one. It has no list of its own.
 #
-# Sites not moved yet are listed in scripts/domain-io-allowlist.txt as
-# `<file> <hits>  # reason`. The gate fails on a hit in a file not listed, and
-# on a listed count that differs from the tree (higher: new IO; lower: lower
-# the number), so the list only shrinks. Uuid hits in signex-engine belong to
-# scripts/check_engine_ids.sh (#2429) and are not counted here.
-# Blind spot: the count is per file, so swapping one banned call for another in
-# an allowlisted file passes; review catches that.
+# Clippy's `disallowed-methods` with the ban list in
+# scripts/domain-clippy/clippy.toml (std::fs, Path probes,
+# Instant/SystemTime/chrono ::now, Uuid::now_v7/new_v4,
+# reqwest::blocking::get and blocking Client::get/post/execute) runs over
+# their lib and bin targets, so tests are exempt. Every hit must be counted by
+# its own census hit of the same kind (`check_io_census.sh --hits`, matching
+# below); a hit the census does not count fails, and the fix is to write the call so the census rules see it
+# (a plain path, no renamed import) or to extend a rule in
+# scripts/io-census/rules/. Whether the counted site may exist at all is the
+# census baseline's question, not this script's.
 #
 # Usage: scripts/check_domain_io.sh
 # DOMAIN_IO_CLIPPY_JSON=<file> reads clippy's JSON from a file and
-# DOMAIN_IO_ALLOWLIST=<file> overrides the list (scripts/test_check_domain_io.sh).
+# DOMAIN_IO_CENSUS_HITS=<file> reads the census hits from a file
+# (scripts/test_check_domain_io.sh).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-ALLOWLIST="${DOMAIN_IO_ALLOWLIST:-$ROOT/scripts/domain-io-allowlist.txt}"
 cd "$ROOT"
 
 # The one DOMAIN list lives in check_arch_guard.sh.
@@ -45,60 +48,77 @@ clippy_json() {
     cargo clippy --locked --all-features --message-format=json "${args[@]}"
 }
 
-# A build error must fail the gate, never read as "no hits".
+census_hits() {
+  if [[ -n "${DOMAIN_IO_CENSUS_HITS:-}" ]]; then
+    cat "$DOMAIN_IO_CENSUS_HITS"
+    return
+  fi
+  bash scripts/check_io_census.sh --hits
+}
+
+# A build or census error must fail the gate, never read as "no hits".
 if ! json="$(clippy_json)"; then
   echo "Domain IO gate: FAIL — clippy did not build the DOMAIN crates."
   exit 2
 fi
+if ! counted="$(census_hits)"; then
+  echo "Domain IO gate: FAIL — the IO census could not list its hits."
+  exit 2
+fi
 
-# `<file> <hits>`, one row per file, each site counted once.
+# `<file>:<line>\t<message>`, one row per banned call clippy resolved.
 found="$(
   jq -r '
     select(.reason == "compiler-message") | .message
     | select(.code.code == "clippy::disallowed_methods")
     | (.spans[] | select(.is_primary)) as $s
-    | [$s.file_name, $s.line_start, $s.column_start, .message] | @tsv
-  ' <<<"$json" | tr -d '\r' | sort -u \
-    | awk -F'\t' '!($1 ~ /^crates\/signex-engine\// && $4 ~ /uuid::Uuid::/) { n[$1]++ }
-        END { for (f in n) print f, n[f] }' | sort
+    | "\($s.file_name):\($s.line_start):\($s.column_start)\t\(.message)"
+  ' <<<"$json" | tr -d '\r' | sort -u | sort -t: -k1,1 -k2,2n -k3,3n
 )"
-listed=""
-if [[ -f "$ALLOWLIST" ]]; then
-  listed="$(
-    { grep -vE '^[[:space:]]*(#|$)' "$ALLOWLIST" || true; } \
-      | awk '{ print $1, ($2 ~ /^[0-9]+$/ ? $2 : 0) }' | sort
-  )"
-fi
-
-report="$(
-  awk '
-    FNR == NR { if (NF) listed[$1] = $2; next }
-    NF { found[$1] = $2 }
-    END {
-      for (f in found) {
-        if (!(f in listed)) print "new", f, found[f]
-        else if (found[f] > listed[f]) print "grown", f, listed[f], found[f]
-        else if (found[f] < listed[f]) print "shrunk", f, listed[f], found[f]
-      }
-      for (f in listed) if (!(f in found)) print "stale", f
+# A clippy hit is counted by one census hit of its kind (fs and Path calls:
+# file; `now`: clock; Uuid: random; reqwest: network) in the same file whose
+# lines hold it (clippy points at a method's name, the census at the whole
+# call). The innermost such hit is taken and each census hit counts one call,
+# so a renamed call inside a counted call of another kind, or a second call
+# on the line of a counted one, is still unseen.
+unseen="$(awk -F'\t' '
+  FNR == NR { if (NF >= 4) { n[$1]++; s[$1, n[$1]] = $2 + 0; k[$1, n[$1]] = $3; e[$1, n[$1]] = $4 + 0 } next }
+  NF {
+    split($1, at, ":"); f = at[1]; l = at[2] + 0
+    if ($2 ~ /std::fs::|std::path::Path::/) want = "file"
+    else if ($2 ~ /::now`/) want = "clock"
+    else if ($2 ~ /uuid::Uuid::/) want = "random"
+    else if ($2 ~ /reqwest::/) want = "network"
+    else want = ""
+    best = 0
+    for (i = 1; i <= n[f]; i++) {
+      if (k[f, i] != want || used[f, i] || s[f, i] > l || l > e[f, i]) continue
+      if (!best || e[f, i] - s[f, i] < e[f, best] - s[f, best]) best = i
     }
-  ' <(printf '%s\n' "$listed") <(printf '%s\n' "$found") | sort
-)"
+    if (best) used[f, best] = 1
+    else print f ":" l "\t" $2
+  }
+' <(printf '%s\n' "$counted") <(printf '%s\n' "$found"))"
 
-status=0
-section() {
-  local kind="$1" title="$2" rows
-  rows="$(printf '%s\n' "$report" | awk -v k="$kind" '$1 == k { $1 = ""; sub(/^ /, ""); print "  " $0 }')"
-  [[ -z "$rows" ]] && return 0
-  echo "Domain IO gate: FAIL — $title"
-  printf '%s\n' "$rows"
-  status=1
-}
-section new "IO, clock or id minting in a DOMAIN crate; take it from the host (file, hits):"
-section grown "more IO in an allowlisted file; take it from the host (file, listed, found):"
-section shrunk "fewer hits than listed; lower the count in ${ALLOWLIST#"$ROOT"/} (file, listed, found):"
-section stale "no hits left; delete the entry from ${ALLOWLIST#"$ROOT"/}:"
-if [[ $status -eq 0 ]]; then
-  echo "Domain IO gate: OK — DOMAIN crates do IO only in the $(printf '%s\n' "$listed" | grep -c . || true) allowlisted files."
+# Test code by the census's own definition (scripts/io-census/utils/in-test.yml)
+# that a test feature builds into the lib target is not the census's either.
+if [[ -n "$unseen" && -z "${DOMAIN_IO_CENSUS_HITS:-}" ]]; then
+  files=()
+  while IFS= read -r f; do files+=("$f"); done < <(cut -d: -f1 <<<"$unseen" | sort -u)
+  test_lines="$(ast-grep scan -c scripts/io-census/sgconfig.yml --json=stream --inline-rules '
+id: domain-io-test-line
+language: rust
+rule:
+  kind: identifier
+  matches: in-test' "${files[@]}" | jq -r '"\(.file | gsub("\\\\"; "/")):\(.range.start.line + 1)"' | sort -u)" \
+    || { echo "Domain IO gate: FAIL — ast-grep could not read the test code."; exit 2; }
+  unseen="$(awk -F'\t' 'FNR == NR { t[$0] = 1; next } NF && !($1 in t)' <(printf '%s\n' "$test_lines") <(printf '%s\n' "$unseen"))"
 fi
-exit $status
+unseen="$(awk -F'\t' 'NF { print "  " $1 "  " $2 }' <<<"$unseen")"
+
+if [[ -n "$unseen" ]]; then
+  echo "Domain IO gate: FAIL — IO in a DOMAIN crate that the IO census does not count (a renamed or glob import?); write the call plainly or extend scripts/io-census/rules/:"
+  printf '%s\n' "$unseen"
+  exit 1
+fi
+echo "Domain IO gate: OK — the IO census counts all $(grep -c . <<<"$found" || true) banned calls clippy finds in the DOMAIN crates."

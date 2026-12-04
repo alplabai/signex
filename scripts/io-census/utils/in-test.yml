@@ -1,0 +1,31 @@
+# Test code: the node or one of its ancestors carries a test attribute among
+# the attributes and comments right above it: `#[test]`, `#[tokio::test]`,
+# `#[cfg(test)]`, `#[cfg(all(test, ..))]`, or a cfg that builds only for tests
+# and the internal test features (`any(test, feature = "__internal_tests" |
+# "test-support" | "test-identity")`, `feature = "test-support"`). Test files
+# and outline `#[cfg(test)] mod x;` targets are left out by
+# scripts/check_io_census.sh.
+id: in-test
+language: rust
+rule:
+  any:
+    - follows:
+        stopBy:
+          not:
+            any:
+              - kind: attribute_item
+              - kind: line_comment
+              - kind: block_comment
+        kind: attribute_item
+        regex: '^#\[(cfg\((all\(test\b|test\)|any\(test, feature = "(__internal_tests|test-support|test-identity)"\)|feature = "test-support"\))|test\]|tokio::test)'
+    - inside:
+        stopBy: end
+        follows:
+          stopBy:
+            not:
+              any:
+                - kind: attribute_item
+                - kind: line_comment
+                - kind: block_comment
+          kind: attribute_item
+          regex: '^#\[(cfg\((all\(test\b|test\)|any\(test, feature = "(__internal_tests|test-support|test-identity)"\)|feature = "test-support"\))|test\]|tokio::test)'

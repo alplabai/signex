@@ -1,0 +1,9 @@
+# IO census rules (ADR-0006 "One IO path", #3478). Run them through
+# scripts/check_io_census.sh, which adds the test-file, shell-own and baseline
+# handling; see docs/architecture/io-census.md. These rules are not part of the repo-wide
+# `ast-grep scan` (sgconfig.yml at the root): every hit here is a census line,
+# not a lint error.
+ruleDirs:
+  - rules
+utilDirs:
+  - utils

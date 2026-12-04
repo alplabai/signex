@@ -1,0 +1,43 @@
+id: io-network
+language: rust
+severity: info
+message: a network client, socket or listener
+rule:
+  all:
+    - kind: call_expression
+    - any:
+        - has:
+            field: function
+            kind: scoped_identifier
+            regex: '^(reqwest|ureq|hyper)::|^(reqwest::)?(blocking::)?Client(Builder)?::(new|builder)$|^((std|tokio)::)?(net::)?(TcpListener|TcpStream|UdpSocket)::(bind|connect)$|^axum::serve$|^tokio::net::'
+        # A request built on a field or variable named `client` in a file that
+        # names reqwest (`self.client.post(url)`).
+        - all:
+            - has:
+                field: function
+                kind: field_expression
+                all:
+                  - has:
+                      field: field
+                      regex: '^(get|post|put|delete|patch|head|request)$'
+                  - has:
+                      field: value
+                      regex: '(^|\.)client$'
+            - inside:
+                stopBy: end
+                kind: source_file
+                regex: 'reqwest::'
+        # A request sent on an existing client: `.send()` / `.execute()` in a
+        # file that names reqwest (a channel's `.send()` there counts too).
+        - all:
+            - has:
+                field: function
+                kind: field_expression
+                has:
+                  field: field
+                  regex: '^(send|execute)$'
+            - inside:
+                stopBy: end
+                kind: source_file
+                regex: 'reqwest::'
+    - not: { matches: in-test }

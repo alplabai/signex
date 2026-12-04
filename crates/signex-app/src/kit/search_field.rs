@@ -24,6 +24,8 @@ pub fn search_field<'a, M: Clone + 'a>(
 ) -> Element<'a, M> {
     let r = resolve(tokens);
     let (ink, muted) = (ti(tokens.text), r.ink4);
+    // The text input's selection highlight, which the rule allows (not a row or selected state).
+    // ast-grep-ignore: no-copper-wash
     let selection = selection_tint(tokens);
     let input = text_input(placeholder, value)
         .on_input(on_input)

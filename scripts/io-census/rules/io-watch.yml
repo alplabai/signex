@@ -1,0 +1,12 @@
+id: io-watch
+language: rust
+severity: info
+message: a file-system watcher
+rule:
+  all:
+    - kind: call_expression
+    - has:
+        field: function
+        kind: scoped_identifier
+        regex: '^notify::|^(recommended_watcher|RecommendedWatcher::new|PollWatcher::new)$'
+    - not: { matches: in-test }
