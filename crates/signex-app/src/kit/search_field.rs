@@ -35,6 +35,55 @@ pub fn search_field_enabled<'a, M: Clone + 'a>(
     on_input: impl Fn(String) -> M + 'a,
     on_submit: Option<M>,
 ) -> Element<'a, M> {
+    search_field_in(
+        tokens,
+        SearchLook::KIT,
+        placeholder,
+        value,
+        enabled,
+        on_input,
+        on_submit,
+    )
+}
+
+/// The size of a search field: the icon, the side padding, the gap after the
+/// icon, the height and the width.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SearchLook {
+    /// Side of the search icon.
+    pub icon: f32,
+    /// Padding left and right of the icon and input.
+    pub pad_x: f32,
+    /// Room between the icon and the input.
+    pub gap: f32,
+    /// Height of the field.
+    pub height: f32,
+    /// Width of the field.
+    pub width: Length,
+}
+
+impl SearchLook {
+    /// The mockup field: 14 px icon, 8 px padding, 6 px gap, 26 px high, as
+    /// wide as the room it has.
+    pub const KIT: Self = Self {
+        icon: SEARCH_ICON,
+        pad_x: FIELD_PAD_X,
+        gap: FIELD_GAP,
+        height: FIELD_HEIGHT,
+        width: Length::Fill,
+    };
+}
+
+/// [`search_field_enabled`] at the size of `look`.
+pub fn search_field_in<'a, M: Clone + 'a>(
+    tokens: &ThemeTokens,
+    look: SearchLook,
+    placeholder: impl Into<Label<'a>>,
+    value: impl iced::advanced::text::IntoFragment<'a>,
+    enabled: bool,
+    on_input: impl Fn(String) -> M + 'a,
+    on_submit: Option<M>,
+) -> Element<'a, M> {
     let r = resolve(tokens);
     let (ink, muted) = (ti(tokens.text), r.ink4);
     // The text input's selection highlight, which the rule allows (not a row or selected state).
@@ -54,20 +103,20 @@ pub fn search_field_enabled<'a, M: Clone + 'a>(
             selection,
         });
     let icon = svg(crate::icons::icon_chrome_search(ThemeId::GraphiteDark))
-        .width(SEARCH_ICON)
-        .height(SEARCH_ICON)
+        .width(look.icon)
+        .height(look.icon)
         .style(move |_: &Theme, _| svg::Style {
             color: Some(muted),
             ..Default::default()
         });
     container(
         row![icon, input]
-            .spacing(FIELD_GAP)
+            .spacing(look.gap)
             .align_y(Alignment::Center),
     )
-    .padding([0.0, FIELD_PAD_X])
-    .width(Length::Fill)
-    .center_y(Length::Fixed(FIELD_HEIGHT))
+    .padding([0.0, look.pad_x])
+    .width(look.width)
+    .center_y(Length::Fixed(look.height))
     .style(field(tokens, false))
     .boxed()
 }
@@ -98,6 +147,28 @@ mod tests {
             assert_eq!(input.text, "Search", "{id:?}");
             let size = crate::layout_probe::root_size(view(&t), WINDOW);
             assert!((size.height - 26.0).abs() < 0.5, "{id:?} {size:?}");
+        }
+    }
+
+    /// A look sets the icon, padding, gap, height and width of the field.
+    #[test]
+    fn a_look_sets_the_size_of_the_field() {
+        let look = SearchLook {
+            icon: 20.0,
+            pad_x: 12.0,
+            gap: 10.0,
+            height: 32.0,
+            width: Length::Fixed(150.0),
+        };
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let t = theme_tokens(id);
+            let field =
+                || search_field_in(&t, look, UserText::new("Search"), "", true, |_| (), None);
+            let size = crate::layout_probe::root_size(field(), WINDOW);
+            assert!((size.height - 32.0).abs() < 0.5, "{id:?} {size:?}");
+            assert!((size.width - 150.0).abs() < 0.5, "{id:?} {size:?}");
+            let inputs = lay_out_inputs(field(), WINDOW);
+            assert!(inputs[0].bounds.x >= 12.0 + 20.0 + 10.0 - 0.5, "{id:?}");
         }
     }
 
