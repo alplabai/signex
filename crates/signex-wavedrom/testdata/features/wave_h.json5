@@ -1,0 +1,2 @@
+// `h`: high with a sharp edge, entered from low, `l`, `n` and `x`.
+{signal: [{name: "h", wave: "0h.lh.nh.xh."}]}

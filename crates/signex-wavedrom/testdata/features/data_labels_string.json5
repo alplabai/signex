@@ -1,0 +1,2 @@
+// `data` as a string: split on whitespace.
+{signal: [{name: "addr", wave: "x3.x4..x", data: "  A1   A2 "}]}

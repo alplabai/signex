@@ -1,0 +1,20 @@
+// Every pair of level characters: each lane starts from one character and
+// visits every other one, returning to it in between.
+{signal: [
+  {name: "0", wave: "001000x0z0u0d0h0l0H0L0p0n0P0N0=030"},
+  {name: "1", wave: "101110x1z1u1d1h1l1H1L1p1n1P1N1=131"},
+  {name: "x", wave: "x0x1xxxxzxuxdxhxlxHxLxpxnxPxNx=x3x"},
+  {name: "z", wave: "z0z1zxzzzzuzdzhzlzHzLzpznzPzNz=z3z"},
+  {name: "u", wave: "u0u1uxuzuuuuduhuluHuLupunuPuNu=u3u"},
+  {name: "d", wave: "d0d1dxdzdudddhdldHdLdpdndPdNd=d3d"},
+  {name: "h", wave: "h0h1hxhzhuhdhhhlhHhLhphnhPhNh=h3h"},
+  {name: "l", wave: "l0l1lxlzluldlhlllHlLlplnlPlNl=l3l"},
+  {name: "H", wave: "H0H1HxHzHuHdHhHlHHHLHpHnHPHNH=H3H"},
+  {name: "L", wave: "L0L1LxLzLuLdLhLlLHLLLpLnLPLNL=L3L"},
+  {name: "p", wave: "p0p1pxpzpupdphplpHpLpppnpPpNp=p3p"},
+  {name: "n", wave: "n0n1nxnznundnhnlnHnLnpnnnPnNn=n3n"},
+  {name: "P", wave: "P0P1PxPzPuPdPhPlPHPLPpPnPPPNP=P3P"},
+  {name: "N", wave: "N0N1NxNzNuNdNhNlNHNLNpNnNPNNN=N3N"},
+  {name: "=", wave: "=0=1=x=z=u=d=h=l=H=L=p=n=P=N===3=", data: "a b c d e f g h i j k l m n o p q r s t"},
+  {name: "3", wave: "3031373z3u3d3h3l3H3L3p3n3P3N3=333", data: "a b c d e f g h i j k l m n o p q r s t"},
+]}

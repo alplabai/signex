@@ -36,6 +36,7 @@ DOMAIN=(
   signex-bom signex-output signex-library signex-sketch signex-bake
   signex-3d-model-importer pcb-geom signex-drc signex-drc-dsl signex-i18n-ids
   signex-commands signex-req signex-mcad signex-gerber signex-notebook signex-expr
+  signex-wavedrom
 )
 # signex-cell-runtime is not DOMAIN: it is the host side of Python cells (worker
 # processes, confinement, the runtime install), so it does IO by design.

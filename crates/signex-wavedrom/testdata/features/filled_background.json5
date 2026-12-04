@@ -1,0 +1,2 @@
+// A theme with a background colour fills the whole diagram behind it.
+{signal: [{name: "clk", wave: "p..."}, {name: "d", wave: "x3.x", data: "A"}]}

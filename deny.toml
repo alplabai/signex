@@ -81,6 +81,8 @@ exceptions = [
     { crate = "signex-req", allow = ["FSL-1.1-ALv2"] },
     { crate = "signex-sketch", allow = ["FSL-1.1-ALv2"] },
     { crate = "signex-types", allow = ["FSL-1.1-ALv2"] },
+    # FSL-1.1-ALv2 AND MIT: its ported WaveDrom files stay MIT (allowed above).
+    { crate = "signex-wavedrom", allow = ["FSL-1.1-ALv2"] },
     { crate = "signex-widgets", allow = ["FSL-1.1-ALv2"] },
 ]
 

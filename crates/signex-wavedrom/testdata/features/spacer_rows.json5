@@ -1,0 +1,9 @@
+// `{}` and `null` are empty rows; a row with only nodes is empty but
+// carries the nodes.
+{signal: [
+  {name: "a", wave: "01.0", node: ".a.."},
+  {},
+  null,
+  {node: "...b"},
+  {name: "b", wave: "1.0."},
+], edge: ["a-|b"]}

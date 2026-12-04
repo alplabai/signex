@@ -1,0 +1,2 @@
+// `head.tock`: numbers between the cycle marks.
+{signal: [{name: "clk", wave: "p...."}], head: {tock: 1}}

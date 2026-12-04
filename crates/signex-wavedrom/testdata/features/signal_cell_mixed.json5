@@ -1,0 +1,6 @@
+// A Signal:Cell end and a hand-written node letter in one edge; automatic
+// letters skip the hand-written ones.
+{signal: [
+  {name: "A", wave: "01..0.", node: ".a..b."},
+  {name: "B", wave: "0.1..0"},
+], edge: ["a~>B:2 rise", "b-|>B:5 fall"]}

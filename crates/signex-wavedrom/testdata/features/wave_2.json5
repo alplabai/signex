@@ -1,0 +1,2 @@
+// `2`: data in colour 2 (the same as `=`), into and out of other data.
+{signal: [{name: "2", wave: "x2.3.2.9.2.0", data: ["a", "b", "c", "d", "e"]}]}

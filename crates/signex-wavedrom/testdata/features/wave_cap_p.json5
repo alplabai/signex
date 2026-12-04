@@ -1,0 +1,2 @@
+// `P`: a clock starting high with an arrow on each rising edge.
+{signal: [{name: "P", wave: "P...0P.1P.HP."}]}

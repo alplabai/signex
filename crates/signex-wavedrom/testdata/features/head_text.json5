@@ -1,0 +1,2 @@
+// `head.text`: a title above the lanes.
+{signal: [{name: "clk", wave: "p..."}], head: {text: "Read cycle"}}

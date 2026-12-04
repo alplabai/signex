@@ -1,0 +1,4 @@
+// `config.arcFontSize` sizes node letters and edge labels.
+{signal: [
+  {name: "A", wave: "01..0.", node: ".a..b."},
+], edge: ["a<->b 120 ns"], config: {arcFontSize: 16}}

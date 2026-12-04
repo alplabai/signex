@@ -1,0 +1,6 @@
+// Lowercase letters and digits are written at their nodes, uppercase ones
+// are not; a node shifted left of the waves is not written either.
+{signal: [
+  {name: "A", wave: "01.0.1", node: ".a.B.1"},
+  {name: "B", wave: "1.0.1.", node: "c..0..", phase: 1},
+], edge: ["a~>B", "B-1", "c->0"]}
