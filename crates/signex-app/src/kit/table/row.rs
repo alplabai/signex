@@ -4,7 +4,8 @@
 use iced::advanced::widget::Id;
 use iced::alignment::Horizontal;
 use iced::{Color, Element, Length};
-use signex_widgets::{Label, raw};
+use signex_i18n::UserText;
+use signex_widgets::Label;
 
 use super::super::empty_state::EmptyState;
 use super::spec::RowHeight;
@@ -42,9 +43,10 @@ impl<'a> TableColumn<'a> {
         Self::new(title, Length::Fixed(px))
     }
 
-    /// A column with no heading (a glyph or dot column).
+    /// A column with no heading (a glyph or dot column). The heading holds
+    /// no text at all, so there is nothing to translate.
     pub fn blank(width: Length) -> Self {
-        Self::new(raw(""), width)
+        Self::new(UserText::new(String::new()), width)
     }
 
     /// Sets the width.
