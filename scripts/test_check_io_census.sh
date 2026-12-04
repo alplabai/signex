@@ -88,10 +88,8 @@ gate() {
   if [[ -n "$ref" ]] && git -C "$t" rev-parse -q --verify "$ref^{commit}" >/dev/null 2>&1; then
     rm -rf "$t/.census-base-tree"
     mkdir "$t/.census-base-tree"
-    # The paths the census unpacks for its base run (unpack_base).
-    local paths=(crates scripts) p
-    for p in Cargo.toml Cargo.lock dylint.toml tools/dylint; do git -C "$t" cat-file -e "$ref:$p" 2>/dev/null && paths+=("$p"); done
-    git -C "$t" archive "$ref" -- "${paths[@]}" | tar -x -C "$t/.census-base-tree"
+    # The files the census unpacks for its base run.
+    (cd "$t" && IO_CENSUS_ROOT="$t" bash "$GATE" --unpack-tree "$ref" "$t/.census-base-tree" >/dev/null 2>&1)
     facts_of "$t/.census-base-tree" "$t/.census-base-calls" "$t/.census-base-facts.jsonl"
   fi
   # NO_BASE_FACTS=1: the base has no lint facts (as in PR CI, which lints
@@ -1314,10 +1312,10 @@ run_with_facts required_runs_default_all 2 "$t" "$TMP/required_runs_linux.jsonl"
 VERIFY="$ROOT/scripts/io-census/verify_facts.sh"
 t="$(repo forged_facts)"
 facts_of "$t" /dev/null "$TMP/forged_ok.jsonl"
-# verified <name> <want exit> <facts> <commit>
+# verified <name> <want exit> <facts> <commit> [--same-rules-as <rev>]
 verified() {
   local status=0
-  (cd "$t" && bash "$VERIFY" "$3" "$4") > "$TMP/$1.out" 2>&1 || status=$?
+  (cd "$t" && bash "$VERIFY" "${@:3}") > "$TMP/$1.out" 2>&1 || status=$?
   if [[ $status -ne $2 ]]; then
     echo "FAIL  $1 — expected exit $2, verify_facts exit $status"; sed 's/^/      /' "$TMP/$1.out"; failures=$((failures + 1))
   else
@@ -1335,6 +1333,42 @@ verified facts_of_another_commit_refused 1 "$TMP/forged_ok.jsonl" HEAD
 verified facts_of_the_parent_accepted 0 "$TMP/forged_ok.jsonl" HEAD~1
 grep -v '"fact":"meta"' "$TMP/forged_ok.jsonl" > "$TMP/forged_nometa.jsonl"
 verified facts_without_run_refused 1 "$TMP/forged_nometa.jsonl" HEAD~1
+# Facts collected under other census rules do not stand in for the base's in
+# a change that edits the rules (CI then lints the base with the head's).
+verified facts_under_the_same_rules_accepted 0 "$TMP/forged_ok.jsonl" HEAD~1 --same-rules-as HEAD
+printf '%s\n' '# a rules change' >> "$t/scripts/io-census/shell-own.txt"
+git -C "$t" -c user.name=t -c user.email=t@t commit -qam rules
+verified facts_under_other_rules_refused 1 "$TMP/forged_ok.jsonl" HEAD~2 --same-rules-as HEAD
+# A change that edits the rules, with the base's facts collected under its
+# own (the head's) rules, runs: no exit 2.
+put "$t" "$LIB" 'fn f() { std::fs::read("other"); }
+fn g() {}'
+expect rules_change_with_base_facts_runs 0 "$t" --no-growth HEAD
+
+# ---- the keys cover what a crate's build reads: every crate file (not only
+# src/**/*.rs) and the files outside crates/ its build.rs names, so a change
+# there relints the crate (collect_facts.sh --reuse) and the facts' tree key
+# moves; the unpacked base holds those files too.
+t="$(repo build_inputs)"
+put "$t" crates/demo/build.rs 'fn main() { println!("cargo:rerun-if-changed=../../assets/logo.png"); }'
+put "$t" assets/logo.png 'logo 1'
+git -C "$t" -c user.name=t -c user.email=t@t add -A
+git -C "$t" -c user.name=t -c user.email=t@t commit -qm build
+key_of() { (cd "$t" && IO_CENSUS_ROOT="$t" bash "$GATE" --crate-keys 2>/dev/null) | awk -F'\t' -v c="$1" '$1 == c { print $2 }'; }
+tree_of() { (cd "$t" && IO_CENSUS_ROOT="$t" bash "$GATE" --tree-key 2>/dev/null); }
+demo0="$(key_of demo)"; global0="$(key_of @global)"; tree0="$(tree_of)"
+facts_of "$t" /dev/null "$TMP/build_inputs.jsonl"
+verified build_input_unpacked_with_the_base 0 "$TMP/build_inputs.jsonl" HEAD
+put "$t" assets/logo.png 'logo 2'
+demo1="$(key_of demo)"; tree1="$(tree_of)"
+put "$t" crates/demo/build.rs 'fn main() { println!("cargo:rerun-if-changed=../../assets/logo.png"); println!("cargo:rustc-cfg=x"); }'
+demo2="$(key_of demo)"
+same_global="$(key_of @global)"
+if [[ "$demo0" != "$demo1" && "$demo1" != "$demo2" && "$tree0" != "$tree1" && "$global0" == "$same_global" ]]; then
+  echo "ok    build_inputs_move_the_crate_key"
+else
+  echo "FAIL  build_inputs_move_the_crate_key — demo $demo0 $demo1 $demo2, tree $tree0 $tree1, global $global0 $same_global"; failures=$((failures + 1))
+fi
 
 # ---- launch hits in test code are keyed by their test fn
 case_one launch_test_fn_keys 1 "$APP/app/menu.rs" '#[cfg(test)]

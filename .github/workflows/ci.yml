@@ -399,7 +399,10 @@ jobs:
             fi
             base="$(git rev-parse "$base")"
             head="$(git rev-parse HEAD)"
-            if [ -n "$TRUNK_FACTS" ] && bash scripts/io-census/verify_facts.sh "$TRUNK_FACTS" "$base"; then
+            # Trunk's facts stand in for the base's only when they are the
+            # base's tree and were collected under the head's rules, lint
+            # and config; otherwise the base is linted with the head's.
+            if [ -n "$TRUNK_FACTS" ] && bash scripts/io-census/verify_facts.sh "$TRUNK_FACTS" "$base" --same-rules-as "$head"; then
               cp "$TRUNK_FACTS" "$facts/base.jsonl"
             else
               # The head's collector and census on the base's tree.
