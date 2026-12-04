@@ -2,9 +2,9 @@
 //! read-out texts and the small controls the clusters are made of. Legacy
 //! themes never reach these helpers.
 
-use iced::widget::{Text, Widget, container, row};
 #[cfg(test)]
 use iced::Background;
+use iced::widget::{Text, Widget, container, row};
 use iced::{Color, Element, Padding, Theme};
 use signex_i18n::{I18n, Localized, MessageId, ids, t};
 use signex_types::coord::Unit;
@@ -13,7 +13,7 @@ use signex_widgets::{button, raw, text};
 
 use super::ViewAngleReadout;
 use crate::app::StatusBarRequest;
-use crate::kit::{bar_faces, inset, surface};
+use crate::kit::{bar_faces, inset, note_face, surface};
 use crate::styles::tokens::resolve;
 use crate::styles::{ChromeMetrics, HAIRLINE, LINE_HEIGHT, Radii, Spacing, TypeScale, ti};
 
@@ -176,7 +176,7 @@ pub fn popup_row(
     tokens: &ThemeTokens,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     let (hover, ink) = (ti(tokens.hover), ti(tokens.text));
-    bar_faces::hover_row(hover, ink, Radii::GRAPHITE.small)
+    note_face::hover_row(hover, ink, iced::border::rounded(Radii::GRAPHITE.small))
 }
 
 /// The picked row of a popover list: the `selected` fill and ink, hovered or
@@ -362,7 +362,7 @@ pub(super) fn view_angle<'a>(
         .padding(inset::horizontal(SP.xs))
         // Room for "-359.9" in the mono face.
         .width(TS.body * 5.0)
-        .style(bar_faces::outlined_input(
+        .style(bar_faces::focus_edged_input(
             field_bg,
             (line, accent),
             BAR_CONTROL_RADIUS,

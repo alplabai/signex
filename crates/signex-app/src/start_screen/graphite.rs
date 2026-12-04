@@ -22,7 +22,8 @@ use super::{
     project_sections, projects_page,
 };
 use crate::app::Message;
-use crate::kit::{bar_faces, inset, surface};
+use crate::kit::chrome_faces::dock_faces::{self, Edge};
+use crate::kit::{bar_faces, inset, note_face, surface};
 use crate::styles::{
     self, ChromeMetrics, LINE_HEIGHT, PillTone, Radii, Spacing, TypeScale, ti,
     tokens::{hover_overlay, resolve},
@@ -84,7 +85,8 @@ pub(super) fn nav_row_style(
         resolve(tokens).sunken,
         ti(tokens.text),
     );
-    bar_faces::nav_row(hover, selected, ink, active, Radii::GRAPHITE.control)
+    let corners = iced::border::rounded(Radii::GRAPHITE.control);
+    note_face::selectable_row(active, selected, hover, ink, corners)
 }
 
 /// Fill and right-hand rule of the navigation column.
@@ -93,7 +95,7 @@ pub(super) fn nav_chrome(
 ) -> impl Fn(&iced::Theme) -> container::Style + 'static {
     let chrome = ti(tokens.panel_bg);
     let line = ti(tokens.border);
-    bar_faces::side_rule(chrome, line)
+    dock_faces::ruled_fill(chrome, line, Edge::Right)
 }
 
 /// The page a navigation row opens, and what it sends: nothing for the

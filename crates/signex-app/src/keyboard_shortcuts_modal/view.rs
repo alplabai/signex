@@ -258,15 +258,11 @@ fn toolbar<'a>(
     }))
     .width(SCOPE_W);
 
-    container(
-        row![field, scope]
-            .spacing(GAP)
-            .align_y(Alignment::Center),
-    )
-    .padding(TOOLBAR_PAD)
-    .width(Length::Fill)
-    .style(bottom_rule(tokens))
-    .boxed()
+    container(row![field, scope].spacing(GAP).align_y(Alignment::Center))
+        .padding(TOOLBAR_PAD)
+        .width(Length::Fill)
+        .style(bottom_rule(tokens))
+        .boxed()
 }
 
 /// The two columns and the count under them, or the no-match state;

@@ -125,9 +125,7 @@ fn build<'a>(
     for (icon, label, cap) in rows {
         list = list.push(tour_row(i18n, tokens, icon, label, cap));
     }
-    let body = container(list)
-        .padding(BODY_PAD)
-        .width(Length::Fill);
+    let body = container(list).padding(BODY_PAD).width(Length::Fill);
     let footer = footer(i18n, tokens, facts.wheel_mode);
 
     if windowed {

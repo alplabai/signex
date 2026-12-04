@@ -209,8 +209,8 @@ impl Signex {
                     .ui_state
                     .pending_net_color
                     .filter(|c| c.a != 0)
-                    .map(|c| crate::kit::surface::rgba8(c.r, c.g, c.b, 1.0))
-                    .unwrap_or(crate::kit::bar_faces::NET_PICKER_SEED);
+                    .map(|c| iced::Color::from_rgb8(c.r, c.g, c.b))
+                    .unwrap_or(iced::Color::from_rgb(0.40, 0.40, 0.93));
                 self.ui_state.net_color_custom.draft = seed;
                 // The pen, not a palette row's net.
                 self.ui_state.net_color_custom.net = None;

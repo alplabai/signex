@@ -17,7 +17,7 @@ use super::kit::{
 };
 use super::{BoardCounter, BoardReadout, ConnectionTally, DrcAge, DrcTally};
 use crate::app::StatusBarRequest;
-use crate::kit::{bar_faces, inset, surface};
+use crate::kit::{bar_faces, inset, note_face, surface};
 use crate::styles::tokens::resolve;
 use crate::styles::{HAIRLINE, ti};
 
@@ -166,7 +166,7 @@ fn segment_style(
     open: bool,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     let (hover, selected, ink) = (ti(tokens.hover), ti(tokens.selection), ti(tokens.text));
-    bar_faces::counter_face(hover, selected, ink, open)
+    note_face::selectable_row(open, selected, hover, ink, iced::Border::default())
 }
 
 /// One counter of the bar: `parts` in a full-height button, then the faint

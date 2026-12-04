@@ -6,16 +6,16 @@
 
 use std::sync::LazyLock;
 
-use iced::widget::{Row, Space, container, svg};
 #[cfg(test)]
 use iced::Background;
+use iced::widget::{Row, Space, container, svg};
 use iced::{Element, Length, Padding, Theme, Widget as _};
 use iced_aw::style::menu_bar as menu_style;
 use signex_widgets::active_bar_dropdown::{DropdownEntry, DropdownItem, MenuMetrics};
 use signex_widgets::{button, raw, text};
 
 use super::{MenuColors, MenuMessage, model};
-use crate::kit::{bar_faces, inset, surface, svg_glyph};
+use crate::kit::{bar_faces, inset, note_face, surface, svg_glyph};
 
 /// Width of the leading check-mark column every row keeps, so all labels of
 /// a dropdown start on one line: 14 px at the 12 px menu label (mockup row
@@ -68,7 +68,11 @@ pub(super) fn root_btn(label: &str, mc: MenuColors) -> Element<'static, MenuMess
     let btn = button(text(raw(label.to_owned())).size(ROOT_LABEL_SIZE).color(ink))
         .padding([ROOT_PAD_Y, ROOT_PAD_X])
         .on_press(MenuMessage::NoOp)
-        .style(bar_faces::hover_row(hover_bg, ink, ITEM_RADIUS));
+        .style(note_face::hover_row(
+            hover_bg,
+            ink,
+            iced::border::rounded(ITEM_RADIUS),
+        ));
     iced::advanced::Widget::_boxed(btn)
 }
 
@@ -309,9 +313,12 @@ fn row_button(
     )
     .padding(Padding::ZERO)
     .width(Length::Fill)
-    .style(bar_faces::menu_row(hover, enabled, M.row_radius, move |hovered| {
-        mark_ink(mc, enabled, hovered)
-    }));
+    .style(bar_faces::hover_inked_menu_row(
+        hover,
+        enabled,
+        M.row_radius,
+        move |hovered| mark_ink(mc, enabled, hovered),
+    ));
     match msg {
         Some(m) => btn.on_press(m).boxed(),
         None => btn.boxed(),

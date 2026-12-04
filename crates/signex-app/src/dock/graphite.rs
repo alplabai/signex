@@ -7,9 +7,10 @@ use iced::{Color, Theme};
 use signex_types::theme::ThemeTokens;
 
 use super::types::PanelPosition;
+use crate::kit::bar_faces;
 use crate::kit::chrome_faces::dock_faces::{self, Edge};
 use crate::styles::tokens::{hover_overlay, resolve};
-use crate::styles::{ChromeMetrics, floating_shadow, ti};
+use crate::styles::{ChromeMetrics, Radii, floating_shadow, ti};
 
 /// Height of the title bar and of the tab strip (`kit::panel` draws both).
 pub(super) const TITLE_H: f32 = ChromeMetrics::DEFAULT.dock_title;
@@ -31,11 +32,7 @@ pub(super) fn rail(
     tokens: &ThemeTokens,
     position: PanelPosition,
 ) -> impl Fn(&Theme) -> container::Style + 'static {
-    dock_faces::rail(
-        ti(tokens.panel_bg),
-        ti(tokens.border),
-        inner_edge(position),
-    )
+    dock_faces::ruled_fill(ti(tokens.panel_bg), ti(tokens.border), inner_edge(position))
 }
 
 /// Rail tab: the active one shows the accent on the edge facing the canvas.
@@ -44,7 +41,7 @@ pub(super) fn rail_tab(
     position: PanelPosition,
     is_active: bool,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
-    dock_faces::rail_tab(
+    dock_faces::accent_rail_tab(
         hover_overlay(tokens),
         ti(tokens.accent),
         resolve(tokens).selected,
@@ -55,11 +52,11 @@ pub(super) fn rail_tab(
 
 /// Floating panel: one card (radius 10, hairline, themed shadow).
 pub(super) fn floating_card(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
-    dock_faces::floating_card(
+    bar_faces::popover(
         ti(tokens.panel_bg),
         ti(tokens.text),
         ti(tokens.border),
-        floating_shadow(tokens),
+        (Radii::GRAPHITE.card, floating_shadow(tokens)),
     )
 }
 

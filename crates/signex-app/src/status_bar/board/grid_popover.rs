@@ -202,7 +202,7 @@ fn custom_row<'a>(
     .size(TS.body)
     .padding(bar_faces::pop_field_pad())
     .width(FIELD_W)
-    .style(bar_faces::outlined_input(
+    .style(bar_faces::focus_edged_input(
         field_bg,
         if refused { (err, err) } else { (line, accent) },
         Radii::GRAPHITE.small,

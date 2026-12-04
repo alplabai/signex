@@ -17,7 +17,7 @@ use super::kit::{GLYPH_THEME, Look, Size, action_button, command, list_card, wei
 use super::projects::{DayWords, day_label_in};
 use super::{RecentDocument, RecentDocumentKind, recent_label};
 use crate::app::Message;
-use crate::kit::{bar_faces, surface};
+use crate::kit::{bar_faces, note_face, surface};
 use crate::styles::{
     self, Radii, Spacing, TypeScale, ti,
     tokens::{hover_overlay, resolve},
@@ -253,11 +253,12 @@ fn recent_row<'a>(
     .spacing(SP.m)
     .align_y(Alignment::Center);
     let hover_fill = hover_overlay(tokens);
+    let corners = iced::border::rounded(Radii::GRAPHITE.small);
     let open = Message::File(crate::app::FileMsg::Opened(Some(document.path.clone())));
     button(entry)
         .width(Length::Fill)
         .padding([SP.s, SP.m])
         .on_press(open)
-        .style(bar_faces::hover_row(hover_fill, ink, Radii::GRAPHITE.small))
+        .style(note_face::hover_row(hover_fill, ink, corners))
         .boxed()
 }

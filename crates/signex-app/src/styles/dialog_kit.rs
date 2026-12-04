@@ -8,8 +8,8 @@ use iced::{Alignment, Element, Length, Theme};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{Label, button, raw, text};
 
-use crate::kit::chrome_faces::buttons::inert_face;
-use crate::kit::chrome_faces::strips::band_footer_face;
+use crate::kit::chrome_faces::buttons::{inert_face, pinned_at};
+use crate::kit::dialog_footer::band_style;
 use crate::kit::inset;
 use crate::kit::surface::framed;
 
@@ -270,9 +270,7 @@ fn label_color(kind: DialogButtonKind, disabled: bool, tokens: &ThemeTokens) -> 
 fn disabled_button(kind: DialogButtonKind, tokens: &ThemeTokens) -> ButtonStyle {
     if kind == DialogButtonKind::Primary {
         let faded = crate::kit::button::primary(tokens);
-        return Box::new(move |theme: &Theme, _: button::Status| {
-            faded(theme, button::Status::Disabled)
-        });
+        return Box::new(pinned_at(faded, button::Status::Disabled));
     }
     let border = if kind == DialogButtonKind::Link {
         iced::Color::TRANSPARENT
@@ -342,13 +340,10 @@ pub fn dialog_footer_band<'a, M: 'a>(
     padding: iced::Padding,
     theme_tokens: &ThemeTokens,
 ) -> Element<'a, M> {
-    let fill = ti(theme_tokens.toolbar_bg);
-    let rule = tokens::resolve(theme_tokens).line_soft;
-    let corner = super::Radii::GRAPHITE.dialog;
     container(footer_line(extras, buttons, BAND_GAP))
         .padding(padding)
         .width(Length::Fill)
-        .style(band_footer_face(fill, rule, corner))
+        .style(band_style(theme_tokens))
         .boxed()
 }
 

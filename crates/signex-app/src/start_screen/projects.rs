@@ -28,7 +28,7 @@ use super::{
     message, project_name, recent_message,
 };
 use crate::app::Message;
-use crate::kit::{bar_faces, inset};
+use crate::kit::{bar_faces, inset, note_face};
 use crate::pinned_projects::PinnedProjects;
 use crate::project_thumbnail::ProjectThumbnails;
 use crate::recent_projects::RecentProjects;
@@ -349,11 +349,12 @@ pub(super) fn project_row<'a>(
         RowKind::Pinned { .. } => message(StartScreenMsg::PinnedProjectClicked(path.to_path_buf())),
     };
     let hover_fill = hover_overlay(tokens);
+    let corners = iced::border::rounded(Radii::GRAPHITE.small);
     let base = button(entry)
         .width(Length::Fill)
         .padding(ROW_PAD)
         .on_press(open)
-        .style(bar_faces::hover_row(hover_fill, ink, Radii::GRAPHITE.small));
+        .style(note_face::hover_row(hover_fill, ink, corners));
     let base = mouse_area(base)
         .on_right_press(message(StartScreenMsg::RowRightClicked(path.to_path_buf())))
         .boxed();

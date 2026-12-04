@@ -3,9 +3,9 @@
 //! and the project name on the right. Legacy themes never reach these
 //! helpers.
 
-use iced::widget::{Widget, container, row, space, stack, svg};
 #[cfg(test)]
 use iced::Background;
+use iced::widget::{Widget, container, row, space, stack, svg};
 use iced::{Color, Element, Length, Padding};
 use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::tab_pill::{AccentPosition, TabPillStyle};
@@ -156,7 +156,7 @@ fn close_button(tokens: &ThemeTokens, index: usize, ink: Color) -> Element<'stat
 
 /// The close button's fill: none at rest, `hover` while hovered or pressed.
 fn close_style(hover: Color) -> impl Fn(&iced::Theme, button::Status) -> button::Style + 'static {
-    bar_faces::hover_fill(hover, Radii::GRAPHITE.small)
+    bar_faces::rounded_hover_fill(hover, Radii::GRAPHITE.small)
 }
 
 fn dirty_dot(tokens: &ThemeTokens) -> Element<'static, TabMessage> {

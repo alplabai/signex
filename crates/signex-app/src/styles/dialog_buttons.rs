@@ -9,11 +9,11 @@ use iced::{Border, Color, Theme};
 use signex_types::theme::ThemeTokens;
 
 use super::DialogButtonKind;
-use crate::kit::chrome_faces::buttons::stepped_face;
-use crate::kit::chrome_faces::paint;
 use super::radii::Radii;
 use super::ti;
 use super::tokens::{self, Overlay};
+use crate::kit::chrome_faces::buttons::stepped_face;
+use crate::kit::chrome_faces::paint;
 
 /// Border width of every dialog button, whether the border shows or not.
 pub(super) const BORDER_WIDTH: f32 = 1.0;

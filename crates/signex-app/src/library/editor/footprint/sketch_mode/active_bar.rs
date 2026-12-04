@@ -541,7 +541,7 @@ fn build_dimension_input<'a>(
         .size(TS.body)
         .padding(iced::Padding::new(SP.xs))
         .width(Length::Fixed(58.0))
-        .style(bar_faces::outlined_input(
+        .style(bar_faces::focus_edged_input(
             input_bg,
             (border, border),
             bar_faces::DIMENSION_FIELD_RADIUS,

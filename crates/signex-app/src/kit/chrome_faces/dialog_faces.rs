@@ -1,9 +1,23 @@
-//! Faces of the dialog body parts: a callout's ground and a list's head row.
+//! Faces of the dialog body parts: a callout's ground, a list's head row,
+//! a tile, a row, and the library kind's violet.
 
 use iced::widget::container;
 use iced::{Background, Border, Color, Theme};
 
 use crate::styles::radii::Radii;
+
+/// `(fill, ink)` of the library kind's violet on a dark panel. It has no
+/// token: a fixed pair per light / dark panel.
+pub const VIOLET_ON_DARK: (Color, Color) = (
+    Color::from_rgb8(0x2A, 0x21, 0x38),
+    Color::from_rgb8(0xC9, 0xB3, 0xEE),
+);
+
+/// `(fill, ink)` of the library kind's violet on a light panel.
+pub const VIOLET_ON_LIGHT: (Color, Color) = (
+    Color::from_rgb8(0xF1, 0xEA, 0xF8),
+    Color::from_rgb8(0x6B, 0x3F, 0xA0),
+);
 
 /// A callout's ground: the soft tone `fill` at the control radius, its text
 /// in `ink`.
@@ -77,6 +91,16 @@ pub fn row_ground(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The violet pairs keep their colours: a dark fill under a light ink on
+    /// a dark panel, the reverse on a light one.
+    #[test]
+    fn the_violet_pairs_keep_their_values() {
+        assert_eq!(VIOLET_ON_DARK.0, Color::from_rgb8(0x2A, 0x21, 0x38));
+        assert_eq!(VIOLET_ON_DARK.1, Color::from_rgb8(0xC9, 0xB3, 0xEE));
+        assert_eq!(VIOLET_ON_LIGHT.0, Color::from_rgb8(0xF1, 0xEA, 0xF8));
+        assert_eq!(VIOLET_ON_LIGHT.1, Color::from_rgb8(0x6B, 0x3F, 0xA0));
+    }
 
     /// A tile draws an edge only when it is given one.
     #[test]

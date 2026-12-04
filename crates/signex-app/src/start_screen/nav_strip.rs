@@ -186,7 +186,11 @@ pub(super) fn view<'a>(
     for row in pages {
         items = items.push(strip_row(tokens, row));
     }
-    items = items.push(container(nav_divider(tokens)).padding(inset::vertical(SP.m)).boxed());
+    items = items.push(
+        container(nav_divider(tokens))
+            .padding(inset::vertical(SP.m))
+            .boxed(),
+    );
     items = items.push(strip_row(tokens, shortcuts));
     // Scrolls in a window too short for every row. The shared thin bar
     // floats in the right-hand padding, clear of the icons.

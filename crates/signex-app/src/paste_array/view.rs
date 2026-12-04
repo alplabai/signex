@@ -145,7 +145,11 @@ fn field_frame<'a>(
     container(line)
         .padding(inset::horizontal(SP.s))
         .width(Length::Fill)
-        .style(surface::framed(Some(r.field), edge, Radii::GRAPHITE.control))
+        .style(surface::framed(
+            Some(r.field),
+            edge,
+            Radii::GRAPHITE.control,
+        ))
         .boxed()
 }
 

@@ -17,8 +17,9 @@ use signex_widgets::{Label, text};
 
 use super::tokens::{relative_luminance, resolve};
 use super::{HAIRLINE, Radii, TypeScale, scrollbar_style, thin_vertical, ti};
-use crate::kit::chrome_faces::dialog_faces::{callout_ground, head_row_ground};
-use crate::kit::chrome_faces::paint;
+use crate::kit::chrome_faces::dialog_faces::{
+    VIOLET_ON_DARK, VIOLET_ON_LIGHT, callout_ground, head_row_ground,
+};
 use crate::kit::surface::{self, framed};
 use crate::kit::svg_glyph::glyph_ink;
 
@@ -332,15 +333,9 @@ pub fn dirty_dot<'a, M: 'a>(tokens: &ThemeTokens) -> Element<'a, M> {
 /// fixed pair per light / dark panel.
 pub fn violet_pair(tokens: &ThemeTokens) -> (Color, Color) {
     if relative_luminance(ti(tokens.panel_bg)) < 0.5 {
-        (
-            paint::opaque8(0x2A, 0x21, 0x38),
-            paint::opaque8(0xC9, 0xB3, 0xEE),
-        )
+        VIOLET_ON_DARK
     } else {
-        (
-            paint::opaque8(0xF1, 0xEA, 0xF8),
-            paint::opaque8(0x6B, 0x3F, 0xA0),
-        )
+        VIOLET_ON_LIGHT
     }
 }
 

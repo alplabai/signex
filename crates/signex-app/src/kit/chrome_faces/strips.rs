@@ -9,12 +9,6 @@ use signex_types::theme::ThemeTokens;
 use crate::styles::radii::Radii;
 use crate::styles::{MODAL_CORNER_RADIUS, floating_shadow, is_dialog_window, ti, tokens};
 
-/// A signex-types colour as an iced colour (8-bit channels, 0..=1 alpha).
-#[inline]
-pub fn theme_color(c: signex_types::theme::Color) -> Color {
-    Color::from_rgba8(c.r, c.g, c.b, c.a as f32 / 255.0)
-}
-
 /// Panel region (left/right/bottom docks).
 pub fn panel_region(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
     let bg = ti(tokens.panel_bg);
@@ -29,15 +23,6 @@ pub fn panel_region(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style
             color: border,
             ..Border::default()
         },
-        ..container::Style::default()
-    }
-}
-
-/// 1 px divider between two strips of chrome.
-pub fn chrome_separator(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
-    let border = ti(tokens.border);
-    move |_| container::Style {
-        background: Some(Background::Color(border)),
         ..container::Style::default()
     }
 }
@@ -157,15 +142,6 @@ pub fn tab_bar_strip(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Styl
     }
 }
 
-/// Resize handle between panels (thin draggable border).
-pub fn resize_handle(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
-    let bg = ti(tokens.border);
-    move |_| container::Style {
-        background: Some(bg.into()),
-        ..container::Style::default()
-    }
-}
-
 /// Panel content area (inside the dock).
 pub fn panel_content(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
     let bg = ti(tokens.panel_bg);
@@ -200,7 +176,7 @@ pub fn context_menu(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style
 
 /// A dialog's surface: the rounded, bordered, shadowed card in the main
 /// window, and a flat fill of the same colour inside its own OS window.
-pub fn modal_card(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
+pub fn modal_card_face(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
     let bg = ti(tokens.paper);
     let text = ti(tokens.text);
     let border = ti(tokens.border);
@@ -286,8 +262,10 @@ pub fn dock_tab_container(
     }
 }
 
-/// Rail tab button (collapsed dock), rounded corners.
-pub fn rail_tab(
+/// Rail tab button (collapsed dock): a 1 px border all round at rounded
+/// corners, the hover fill while active or hovered (unlike
+/// [`super::dock_faces::accent_rail_tab`], which marks one edge).
+pub fn framed_rail_tab(
     tokens: &ThemeTokens,
     is_active: bool,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
@@ -381,36 +359,6 @@ pub fn marked(
     }
 }
 
-/// A dialog's footer band: `fill` under a 1 px `rule` along its top edge.
-/// In the main window its lower corners follow the card's (`corner`); in a
-/// dialog's own window it is flat.
-pub fn band_footer_face(
-    fill: Color,
-    rule: Color,
-    corner: f32,
-) -> impl Fn(&Theme) -> container::Style + 'static {
-    move |theme: &Theme| {
-        let radius = if is_dialog_window(theme) {
-            iced::border::Radius::default()
-        } else {
-            iced::border::Radius::default()
-                .bottom_left(corner)
-                .bottom_right(corner)
-        };
-        let mut border = Border {
-            color: rule,
-            radius,
-            ..Border::default()
-        };
-        border.top = iced::border::Side::default().width(1.0);
-        container::Style {
-            background: Some(Background::Color(fill)),
-            border,
-            ..container::Style::default()
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -447,17 +395,6 @@ mod tests {
         assert_eq!(off.text_color, None);
     }
 
-    /// The footer band rounds its lower corners in the main window only.
-    #[test]
-    fn the_footer_band_is_flat_in_a_dialog_window() {
-        let face = band_footer_face(Color::BLACK, Color::WHITE, 8.0);
-        let main = face(&Theme::Dark);
-        assert_eq!(main.border.radius.bottom_left, 8.0);
-        assert_eq!(main.border.top.width, 1.0);
-        let window = crate::styles::dialog_window_theme(&Theme::Dark, Color::BLACK);
-        assert_eq!(face(&window).border.radius.bottom_left, 0.0);
-    }
-
     /// The status bar draws a line on its top edge only.
     #[test]
     fn the_status_bar_has_a_top_rule_only() {
@@ -472,10 +409,36 @@ mod tests {
     fn the_modal_card_is_flat_in_a_dialog_window() {
         let t = theme_tokens(ThemeId::GraphiteDark);
         let theme = crate::styles::dialog_window_theme(&Theme::Dark, Color::BLACK);
-        let s = modal_card(&t)(&theme);
+        let s = modal_card_face(&t)(&theme);
         assert_eq!(s.border.width, 0.0);
-        let main = modal_card(&t)(&Theme::Dark);
+        let main = modal_card_face(&t)(&Theme::Dark);
         assert_eq!(main.border.width, 1.0);
+    }
+
+    /// A framed rail tab keeps its border; it fills while active or hovered.
+    #[test]
+    fn a_framed_rail_tab_fills_while_active_or_hovered() {
+        let t = theme_tokens(ThemeId::GraphiteDark);
+        let idle = framed_rail_tab(&t, false)(&Theme::Dark, button::Status::Active);
+        assert_eq!(idle.background, None);
+        assert_eq!(idle.border.width, 1.0);
+        let hovered = framed_rail_tab(&t, false)(&Theme::Dark, button::Status::Hovered);
+        assert!(hovered.background.is_some());
+        let active = framed_rail_tab(&t, true)(&Theme::Dark, button::Status::Active);
+        assert!(active.background.is_some());
+    }
+
+    /// A menu item fills only while hovered.
+    #[test]
+    fn a_menu_item_fills_only_while_hovered() {
+        let t = theme_tokens(ThemeId::GraphiteDark);
+        let face = menu_item(&t);
+        assert_eq!(face(&Theme::Dark, button::Status::Active).background, None);
+        assert!(
+            face(&Theme::Dark, button::Status::Hovered)
+                .background
+                .is_some()
+        );
     }
 
     /// An inactive dock tab is a fainter fill than the active one.

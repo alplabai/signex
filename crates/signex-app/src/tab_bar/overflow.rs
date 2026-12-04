@@ -262,7 +262,7 @@ fn hidden_row<M: Clone + 'static>(
     .width(Length::Fill)
     .height(metrics.item_height(false))
     .on_press(message)
-    .style(bar_faces::hover_fill(paint.hover, paint.radius))
+    .style(bar_faces::rounded_hover_fill(paint.hover, paint.radius))
     .boxed()
 }
 

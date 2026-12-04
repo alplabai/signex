@@ -75,13 +75,14 @@ pub fn pill(tokens: &ThemeTokens, tone: PillTone) -> impl Fn(&Theme) -> containe
     }
 }
 
-/// Keyboard key cap ("Ctrl K"): sunken fill, hairline border, small radius.
-pub fn key_cap(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
-    key_cap_of(resolve(tokens))
+/// The face of a keyboard key cap ("Ctrl K"): sunken fill, hairline border,
+/// small radius. [`crate::kit::key_cap::key_cap`] draws a whole cap.
+pub fn key_cap_face(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
+    key_cap_face_of(resolve(tokens))
 }
 
-/// [`key_cap`] from tokens already resolved.
-pub fn key_cap_of(r: ResolvedTokens) -> impl Fn(&Theme) -> container::Style + 'static {
+/// [`key_cap_face`] from tokens already resolved.
+pub fn key_cap_face_of(r: ResolvedTokens) -> impl Fn(&Theme) -> container::Style + 'static {
     let (bg, ink, line) = (r.sunken, r.ink3, r.line_soft);
     move |_| container::Style {
         background: Some(Background::Color(bg)),
@@ -106,8 +107,9 @@ pub fn section_label(tokens: &ThemeTokens) -> impl Fn(&Theme) -> text::Style + '
     }
 }
 
-/// Card: raised fill, hairline border, card radius, no shadow.
-pub fn card(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
+/// Card: raised fill, hairline border, card radius, no shadow (unlike
+/// [`crate::kit::card::style`], which sits on the panel fill).
+pub fn raised_card(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
     let (bg, ink) = (resolve(tokens).raised, ti(tokens.text));
     let line = ti(tokens.border);
     move |_| container::Style {

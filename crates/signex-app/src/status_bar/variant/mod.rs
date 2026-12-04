@@ -21,7 +21,7 @@ use super::graphite::{
     popup_caption_padding, popup_row, popup_row_active, popup_row_height,
 };
 use crate::app::StatusBarRequest;
-use crate::kit::{bar_faces, inset, surface, svg_glyph};
+use crate::kit::{bar_faces, inset, note_face, surface, svg_glyph};
 use crate::styles::tokens::resolve;
 use crate::styles::{HAIRLINE, ti};
 
@@ -120,7 +120,7 @@ fn segment_style(
     tokens: &ThemeTokens,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     let (hover, ink) = (ti(tokens.hover), ti(tokens.text));
-    bar_faces::hover_row(hover, ink, BAR_CONTROL_RADIUS)
+    note_face::hover_row(hover, ink, iced::border::rounded(BAR_CONTROL_RADIUS))
 }
 
 /// The popover card: the "Active variant" caption, Base and each variant

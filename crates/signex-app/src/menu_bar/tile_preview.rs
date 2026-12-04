@@ -8,8 +8,8 @@ use iced::{Element, Length, Widget as _};
 use signex_widgets::text;
 
 use super::model::TilePreview;
-use crate::kit::{bar_faces, surface};
 use super::{MENU_SHORTCUT_SIZE, MenuColors, MenuMessage};
+use crate::kit::{bar_faces, surface};
 
 /// The panes' drawing inside the card, in pixels.
 const PANES: (f32, f32) = (224.0, 112.0);

@@ -29,7 +29,8 @@ pub mod tokens;
 pub mod typography;
 
 pub use crate::kit::button::{
-    ghost as ghost_button, link as link_button, primary as primary_button, small as small_button,
+    danger as danger_button, ghost as ghost_button, link as link_button, primary as primary_button,
+    small as small_button,
 };
 pub use dashed_outline::dashed_frame;
 pub use disabled::{DISABLED_OPACITY, dimmed, dimmed_button, read_only_field, read_only_row};
@@ -45,7 +46,7 @@ pub use scrollbar::{scrollbar_colors, scrollbar_style, thin_both, thin_scrollbar
 pub use dialog_kit::{dense_band_footer_height, dialog_band_padding};
 
 pub use buttons::{
-    accent_button, danger_button, hover_row, outline_button, subtle_button, subtle_button_with_rest,
+    accent_button, hover_row, outline_button, subtle_button, subtle_button_with_rest,
 };
 pub use dialog_kit::{
     DialogButtonKind, dense_footer_height, dialog_body, dialog_button, dialog_footer,
@@ -86,7 +87,7 @@ mod typography_tests;
 /// Convert a signex-types Color to an iced Color.
 #[inline]
 pub fn ti(c: signex_types::theme::Color) -> Color {
-    crate::kit::chrome_faces::strips::theme_color(c)
+    crate::kit::chrome_faces::paint::theme_color(c)
 }
 
 // ─── Container styles ─────────────────────────────────────────
@@ -100,7 +101,7 @@ pub fn panel_region(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style
 /// used between the menu/Active-Bar row and the document tab strip
 /// so the two zones read as separate UI bands.
 pub fn chrome_separator(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
-    crate::kit::chrome_faces::strips::chrome_separator(tokens)
+    crate::kit::surface::fill(Some(ti(tokens.border)))
 }
 
 /// Toolbar / menu bar strip
@@ -145,7 +146,7 @@ pub fn tab_bar_strip(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Styl
 
 /// Resize handle between panels (thin draggable border)
 pub fn resize_handle(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
-    crate::kit::chrome_faces::strips::resize_handle(tokens)
+    crate::kit::surface::fill(Some(ti(tokens.border)))
 }
 
 /// Panel content area (inside the dock)
@@ -186,12 +187,15 @@ pub fn is_dialog_window(theme: &Theme) -> bool {
 /// window, and a flat fill of the same colour inside its own OS window (no
 /// second frame, no inset).
 pub fn modal_card(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
-    crate::kit::chrome_faces::strips::modal_card(tokens)
+    crate::kit::chrome_faces::strips::modal_card_face(tokens)
 }
 
 /// The dock region a dragged floating panel would dock into if released now
 /// (mockup row 8): `accent-soft` fill, a 2 px accent border, card corners.
 pub fn dock_zone_highlight(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
+    // The dock drop zone keeps the copper wash (#3245 ruling 3); this is its
+    // one delegate, called only by the dock overlay.
+    // ast-grep-ignore: no-copper-wash
     crate::kit::chrome_faces::strips::dock_zone_highlight(tokens)
 }
 
@@ -250,7 +254,7 @@ pub fn rail_tab(
     tokens: &ThemeTokens,
     is_active: bool,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
-    crate::kit::chrome_faces::strips::rail_tab(tokens, is_active)
+    crate::kit::chrome_faces::strips::framed_rail_tab(tokens, is_active)
 }
 
 /// Menu item / popup list button — full-width hover highlight.

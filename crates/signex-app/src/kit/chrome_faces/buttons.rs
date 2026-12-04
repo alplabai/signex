@@ -85,9 +85,10 @@ pub fn outline_button(
 
 /// List-row button: transparent, hover overlay; `selected` rows get the
 /// `selected` fill and ink (kept on hover, #3245). Full-width, square, no
-/// border. Children that set their own colour take
+/// border (unlike [`crate::kit::button::list_row`], which rounds its
+/// corners). Children that set their own colour take
 /// `panels::graphite::selected_row_inks` on a selected row.
-pub fn hover_row(
+pub fn list_hover_row(
     tokens: &ThemeTokens,
     selected: bool,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
@@ -249,17 +250,27 @@ pub fn inert_face(
     }
 }
 
-/// Destructive action (Discard, Delete, Remove): the kit's danger button,
-/// ink text with a faint error edge at rest and the soft error fill on hover.
-pub fn danger_button(
-    tokens: &ThemeTokens,
+/// `face` as it looks at `status`, whatever the pointer does (a primary
+/// without an action keeps its faded, disabled look).
+pub fn pinned_at(
+    face: impl Fn(&Theme, button::Status) -> button::Style + 'static,
+    status: button::Status,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
-    crate::kit::button::danger(tokens)
+    move |theme: &Theme, _: button::Status| face(theme, status)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A pinned face ignores the pointer and draws its pinned status.
+    #[test]
+    fn a_pinned_face_ignores_the_pointer() {
+        let t = signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteDark);
+        let face = pinned_at(crate::kit::button::primary(&t), button::Status::Disabled);
+        let disabled = crate::kit::button::primary(&t)(&Theme::Dark, button::Status::Disabled);
+        assert_eq!(face(&Theme::Dark, button::Status::Hovered), disabled);
+    }
 
     /// A pill control washes on hover, or always when pinned.
     #[test]
@@ -267,9 +278,17 @@ mod tests {
         let hover = Color::from_rgba(1.0, 1.0, 1.0, 0.1);
         let rest = pill_control(Color::WHITE, hover, false);
         assert_eq!(rest(&Theme::Dark, button::Status::Active).background, None);
-        assert!(rest(&Theme::Dark, button::Status::Hovered).background.is_some());
+        assert!(
+            rest(&Theme::Dark, button::Status::Hovered)
+                .background
+                .is_some()
+        );
         let pinned = pill_control(Color::WHITE, hover, true);
-        assert!(pinned(&Theme::Dark, button::Status::Active).background.is_some());
+        assert!(
+            pinned(&Theme::Dark, button::Status::Active)
+                .background
+                .is_some()
+        );
     }
 
     /// An off toggle washes on hover; an on one keeps its fill.
@@ -291,9 +310,19 @@ mod tests {
     fn only_the_selected_result_has_the_accent_bar() {
         let on = result_row(true, Color::WHITE, Color::BLACK, Color::WHITE);
         let off = result_row(false, Color::WHITE, Color::BLACK, Color::WHITE);
-        assert_eq!(on(&Theme::Dark, button::Status::Active).border.left.width, 2.0);
-        assert_eq!(off(&Theme::Dark, button::Status::Active).border.left.width, 0.0);
-        assert!(off(&Theme::Dark, button::Status::Hovered).background.is_some());
+        assert_eq!(
+            on(&Theme::Dark, button::Status::Active).border.left.width,
+            2.0
+        );
+        assert_eq!(
+            off(&Theme::Dark, button::Status::Active).border.left.width,
+            0.0
+        );
+        assert!(
+            off(&Theme::Dark, button::Status::Hovered)
+                .background
+                .is_some()
+        );
     }
 
     /// An inert face looks the same at every status and has no fill.
@@ -316,6 +345,9 @@ mod tests {
         let at = |s| face(&Theme::Dark, s).background;
         assert_eq!(at(button::Status::Active), None);
         assert_eq!(at(button::Status::Hovered), Some(Background::Color(hover)));
-        assert_eq!(at(button::Status::Pressed), Some(Background::Color(pressed)));
+        assert_eq!(
+            at(button::Status::Pressed),
+            Some(Background::Color(pressed))
+        );
     }
 }

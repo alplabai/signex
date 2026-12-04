@@ -11,7 +11,7 @@ use signex_widgets::{button, text, text_input, tooltip};
 use super::TabMessage;
 use super::graphite::{self, CLOSE_CROSS_SVG};
 use crate::app::{LoadedProject, TabInfo, page_tab};
-use crate::kit::{bar_faces, inset};
+use crate::kit::{bar_faces, form, inset};
 use crate::styles::tokens::resolve;
 use crate::styles::{self, ChromeMetrics, Radii, Spacing, TypeScale, ti};
 
@@ -99,11 +99,7 @@ pub(crate) fn find_row(
     .padding(iced::Padding::ZERO)
     .size(TS.body)
     .width(Length::Fill)
-    .style(bar_faces::borderless_input(bar_faces::InputInk {
-        placeholder: ink4,
-        value: ink,
-        selection: Color { a: 0.4, ..ink },
-    }));
+    .style(form::frameless_input(ink4, ink, ink));
     let mut content = row![glyph, input.boxed()]
         .spacing(SP.m)
         .align_y(iced::Alignment::Center);
@@ -139,7 +135,7 @@ fn clear_button(
     let btn = button(container(cross))
         .padding(Padding::ZERO)
         .on_press(TabMessage::FindCleared)
-        .style(bar_faces::hover_fill(hover, Radii::GRAPHITE.small));
+        .style(bar_faces::rounded_hover_fill(hover, Radii::GRAPHITE.small));
     let tip = signex_i18n::t!(i18n, signex_i18n::ids::CHROME_TAB_FIND_CLEAR);
     tooltip(
         btn.boxed(),

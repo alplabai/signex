@@ -127,9 +127,7 @@ impl DockArea {
                 .map(|panel| tab_natural_width(*panel, ctx, font))
                 .collect();
             let widths = tab_fit::fit_widths(&natural, size.width);
-            let mut tab_row = row![]
-                .align_y(iced::Alignment::End)
-                .height(Length::Fill);
+            let mut tab_row = row![].align_y(iced::Alignment::End).height(Length::Fill);
 
             // Last visible panel index drives the `is_last` flag so
             // adjacent tabs share their L/R borders and the rightmost

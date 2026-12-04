@@ -10,7 +10,7 @@ use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::{button, text, text_input};
 
 use crate::app::Message;
-use crate::kit::{bar_faces, inset, surface, svg_glyph};
+use crate::kit::{bar_faces, form, inset, surface, svg_glyph};
 use crate::styles::{
     self, ChromeMetrics, PillTone, Radii, Spacing, TypeScale, ti,
     tokens::{composite_over, hover_overlay, resolve},
@@ -303,11 +303,7 @@ pub(super) fn filter_field<'a>(
         .padding(Padding::ZERO)
         .size(TS.body)
         .width(Length::Fill)
-        .style(bar_faces::borderless_input(bar_faces::InputInk {
-            placeholder: ink4,
-            value: ink,
-            selection: Color { a: 0.4, ..accent },
-        }));
+        .style(form::frameless_input(ink4, ink, accent));
     container(
         row![
             icon(crate::icons::icon_chrome_search(GLYPH_THEME), ICON, ink4),

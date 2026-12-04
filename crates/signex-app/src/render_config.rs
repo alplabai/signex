@@ -90,5 +90,5 @@ impl std::fmt::Display for PinSelectionMode {
 }
 
 pub fn to_iced(c: &signex_types::theme::Color) -> iced::Color {
-    crate::kit::chrome_faces::paint::from_bytes(c.r, c.g, c.b, c.a)
+    iced::Color::from_rgba8(c.r, c.g, c.b, c.a as f32 / 255.0)
 }
