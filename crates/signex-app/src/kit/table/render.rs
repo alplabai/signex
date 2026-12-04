@@ -148,7 +148,7 @@ fn cell_element<'a, M: 'a>(
         Some((indent, chevron)) if indent > 0.0 || chevron.is_some() => {
             let mut front = Row::<Element<'a, M>>::new().align_y(Alignment::Center);
             if indent > 0.0 {
-                front = front.push(Space::new().width(Length::Fixed(indent)));
+                front = front.push(Space::new().width(Length::Fixed(indent)).boxed());
             }
             if let Some(chevron) = chevron {
                 front = front.push(chevron);
