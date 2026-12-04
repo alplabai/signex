@@ -18,7 +18,7 @@
 
 use iced::widget::text::Wrapping;
 use iced::widget::{Space, column, container, row};
-use iced::{Alignment, Background, Element, Font, Length, Padding, Theme, Widget as _, font};
+use iced::{Alignment, Element, Font, Length, Padding, Widget as _, font};
 use signex_i18n::{I18n, MessageId, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text};
@@ -69,24 +69,13 @@ impl<M: Clone> PairedHeader<M> {
                 .size(TS.body)
                 .wrapping(Wrapping::None),
         )
-        .padding(0)
+        .padding(Padding::ZERO)
         .on_press(self.open_tab_message())
-        .style(move |_: &Theme, status: button::Status| button::Style {
-            text_color: if matches!(status, button::Status::Hovered | button::Status::Pressed) {
-                link_hot
-            } else {
-                link_ink
-            },
-            ..button::Style::default()
-        });
-        let line_soft = r.line_soft;
+        .style(crate::kit::small_panel::text_link(link_ink, link_hot));
         let rule = container(Space::new())
             .width(Length::Fill)
             .height(HAIRLINE)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(line_soft)),
-                ..container::Style::default()
-            });
+            .style(crate::kit::surface::fill(Some(r.line_soft)));
         let bar = row![title, Space::new().width(Length::Fill), link]
             .spacing(SP.s)
             .align_y(Alignment::Center)

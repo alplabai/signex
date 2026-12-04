@@ -60,6 +60,7 @@ pub mod search_field;
 pub mod section;
 pub mod section_header;
 pub mod segmented;
+pub mod small_panel;
 pub mod stat_tile;
 pub mod surface;
 pub mod svg_glyph;

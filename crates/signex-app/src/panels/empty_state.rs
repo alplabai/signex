@@ -6,10 +6,9 @@
 //! it is never taken for an empty real panel.
 
 use iced::widget::canvas::{self, Canvas, LineDash, Path, Stroke};
-use iced::widget::{Column, Row, column, container, stack, svg};
+use iced::widget::{Column, Row, column, container, stack};
 use iced::{
-    Alignment, Background, Border, Color, Element, Length, Point, Rectangle, Renderer, Size, Theme,
-    Widget as _, mouse,
+    Alignment, Color, Element, Length, Point, Rectangle, Renderer, Size, Theme, Widget as _, mouse,
 };
 use signex_i18n::Localized;
 use signex_types::theme::ThemeTokens;
@@ -83,7 +82,7 @@ fn lines<'a, M: 'a>(
         text(title).size(TS.label).color(ti(tokens.text)),
         text(body).size(TS.dense).color(ti(tokens.text_secondary)),
     ]
-    .spacing(6);
+    .spacing(crate::kit::small_panel::EMPTY_CARD_LINE_GAP);
     if let Some(caption) = caption {
         lines = lines.push(
             text(caption)
@@ -97,7 +96,7 @@ fn lines<'a, M: 'a>(
 
 fn card<'a, M: 'a>(tokens: &ThemeTokens, content: Column<Element<'a, M>>) -> Element<'a, M> {
     container(content)
-        .padding(12)
+        .padding(crate::kit::metrics::CARD_PAD_Y)
         .width(Length::Fill)
         .style(styles::card(tokens))
         .boxed()
@@ -150,26 +149,14 @@ fn outlined_card<'a, M: 'a>(
     what: Localized,
 ) -> Element<'a, M> {
     let r = resolve(tokens);
-    let disc_fill = r.sunken;
-    let disc = container(
-        svg(crate::icons::static_glyph(icon))
-            .width(TS.body * ICON_EMS)
-            .height(TS.body * ICON_EMS)
-            .style(move |_: &Theme, _| svg::Style {
-                color: Some(r.ink3),
-                ..Default::default()
-            }),
-    )
+    let disc = container(crate::kit::svg_glyph(
+        crate::icons::static_glyph(icon),
+        TS.body * ICON_EMS,
+        Some(r.ink3),
+    ))
     .center_x(TS.body * DISC_EMS)
     .center_y(TS.body * DISC_EMS)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(disc_fill)),
-        border: Border {
-            radius: Radii::GRAPHITE.pill.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    });
+    .style(crate::kit::surface::rounded_fill(Some(r.sunken), Radii::GRAPHITE.pill));
     let mut lines = column![
         disc,
         text(name)
@@ -183,7 +170,7 @@ fn outlined_card<'a, M: 'a>(
     if let Some(pill) = pill {
         lines = lines.push(
             container(text(pill).size(TS.caption))
-                .padding([0.0, SP.m])
+                .padding(crate::kit::inset::panel_sides())
                 .style(styles::pill(tokens, PillTone::Warn))
                 .boxed(),
         );
