@@ -28,7 +28,8 @@ const STATE_W: f32 = TS.body * 12.5;
 const ACTIONS_W: f32 = TS.body * 6.7;
 /// Shares of the width the fixed columns leave: Name takes 3 and Location 2,
 /// so a typical library name shows whole at the default tab width while the
-/// location is cut from its start (#2994).
+/// location is cut from its start (#2994). The mockup's 2 : 3 fails that fit
+/// rule (DECISIONS 2026-12-03, S25).
 const NAME_SHARE: u16 = 3;
 const LOCATION_SHARE: u16 = 2;
 /// Most characters a location shows before it is cut from the start.
@@ -71,7 +72,7 @@ fn import_button<'a>(
         None,
         t!(i18n, ids::PROJECT_LIBRARIES_IMPORT),
         Some(message),
-        ButtonKind::Small,
+        ButtonKind::Outline,
         tokens,
     )
 }

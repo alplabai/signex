@@ -231,6 +231,10 @@ impl Signex {
             PanelKind::Extension(panel) => {
                 crate::dock::extension_panel(&self.extensions, panel, ctx)
             }
+            // The window is narrow: the Nets mode is the compact list.
+            PanelKind::PcbNets => crate::panels::pcb_nets::compact_view(ctx)
+                .map(crate::dock::DockMessage::Panel)
+                .boxed(),
             other => crate::panels::view_panel(other, ctx)
                 .map(crate::dock::DockMessage::Panel)
                 .boxed(),

@@ -19,7 +19,7 @@ use super::{SP, TS};
 use crate::app::handlers::erc::{
     AnnotateListView, AnnotatePreviewEntry, change_count, changing_sheets, is_changing, listed_rows,
 };
-use crate::styles::{DialogButtonKind, DialogIcon, PillTone, dialog_button};
+use crate::styles::{DialogIcon, PillTone};
 
 /// Column widths: the mock's 56 / 110 / 130 / 130 px at the 12 px body.
 const LOCK_COL_W: f32 = TS.body * 56.0 / 12.0;
@@ -212,18 +212,19 @@ impl Signex {
         let busy = self.ui_state.annotate_runs.is_running();
         let reprefix = (has_standard && !self.ui_state.annotate_preview.loading && !busy)
             .then_some(Message::Annotate(AnnotateMsg::ReprefixPressed));
+        let button_size = crate::kit::button::size(false);
         // The filter takes its full width before the spacer gets any, and
         // gives some back only on a line shorter than the controls.
         let controls = row![
             iced::widget::Space::new().width(Length::Fill),
             switch,
             container(filter).width(Length::Fill.min(FILTER_W).max(FILTER_W)),
-            dialog_button(
-                t!(i18n, ids::DIALOG_ANNOTATE_REPREFIX),
-                DialogButtonKind::Secondary,
-                reprefix,
-                tokens,
-            ),
+            // Hugs its label, as the mockup's `.btn`.
+            button(text(t!(i18n, ids::DIALOG_ANNOTATE_REPREFIX)).size(TS.body))
+                .height(button_size.height)
+                .padding(button_size.padding)
+                .on_press_maybe(reprefix)
+                .style(crate::kit::secondary(tokens)),
         ]
         .spacing(SP.s + SP.xs)
         .align_y(Alignment::Center);

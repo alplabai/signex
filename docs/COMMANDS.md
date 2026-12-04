@@ -236,7 +236,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `notebook_references` | List the notebook's references and the stale ones | design | — | — |
 | `notebook_timeline` | Show the measurement timeline of a net, part or pin | design | — | — |
 | `notebook_view` | Set the view, the side panel or the next problem of the Design Notebook tab | view | — | — |
-| `open_command_palette` | Open command palette | commands | `Mod+Shift+P` | `Ctrl+K`, `Mod+Shift+P` |
+| `open_command_palette` | Open command palette | commands | `Ctrl+K`, `Mod+Shift+P` | `Ctrl+K`, `Mod+Shift+P` |
 | `open_compiled_design` | Open Compiled Design panel | panels | — | — |
 | `open_datasheet` | Open datasheet | edit | — | `D` |
 | `open_design_checklist` | Open the design checklist of the project | design | — | — |
@@ -730,6 +730,10 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `unlock_board_items` | Unlock the selected tracks, vias, arcs, strings, dimensions, drawings and copper areas | modify | — | — |
 | `unwaive_drc_violation` | Take back the waiver of a DRC violation | pcb | — | — |
 | `view_board_3d` | Show the board in 3D, or flat again | view | `3` | `3` |
+| `view_board_3d_angled` | Show the board from above a front corner in the 3D view | view | — | — |
+| `view_board_3d_bottom` | Show the board from below in the 3D view | view | — | — |
+| `view_board_3d_left` | Show the board from the left edge in the 3D view | view | — | — |
+| `view_board_3d_right` | Show the board from the right edge in the 3D view | view | — | — |
 | `view_rotate` | Rotate the board view clockwise | view | — | — |
 | `view_rotate_180` | Rotate the board view 180° | view | — | — |
 | `view_rotate_ccw` | Rotate the board view 90° counter-clockwise | view | — | — |

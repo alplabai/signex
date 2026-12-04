@@ -20,6 +20,7 @@ use signex_widgets::{Label, LengthFormat, button, text, text_input, tooltip};
 use super::{Frame, SP, TS, up};
 use crate::app::Message;
 use crate::app::rules_tab::RulesTabMsg;
+use crate::app::rules_tab::grid::mm_text;
 use crate::app::rules_tab::matrix::{
     ClassClearances, MatrixDefaults, MatrixPreview, Shown, default_key, matrix_preview, shown,
 };
@@ -273,6 +274,7 @@ fn object_card<'a>(frame: &Frame<'a>, a: String, b: String) -> Element<'a, Messa
         };
         rows = rows.push(pair_row(frame, key, Some(&whole)));
     }
+    rows = rows.push(pour_row(frame));
     let rows = mouse_area(rows).on_exit(up(RulesTabMsg::MatrixHovered {
         project_id: id,
         key: None,
@@ -378,13 +380,7 @@ fn pair_row<'a>(frame: &Frame<'a>, key: CellKey, whole: Option<&CellKey>) -> Ele
         } else {
             tokens::muted_text(tokens)
         };
-        let glyph = svg(UNDO.clone())
-            .width(TS.body)
-            .height(TS.body)
-            .style(move |_: &Theme, _| svg::Style {
-                color: Some(ink),
-                ..svg::Style::default()
-            });
+        let glyph = undo_glyph(ink);
         tooltip(
             button(glyph)
                 .padding(SP.xs)
@@ -428,6 +424,85 @@ fn pair_row<'a>(frame: &Frame<'a>, key: CellKey, whole: Option<&CellKey>) -> Ele
             project_id: id,
             key,
         }))
+        .boxed()
+}
+
+/// The ↺ of a written row, in `ink`.
+fn undo_glyph<'a>(ink: iced::Color) -> iced::widget::Svg<'a> {
+    svg(UNDO.clone())
+        .width(TS.body)
+        .height(TS.body)
+        .style(move |_: &Theme, _| svg::Style {
+            color: Some(ink),
+            ..svg::Style::default()
+        })
+}
+
+/// The grey text of an unset Pour – Any row: the global clearance it follows,
+/// in the cell's own fallback wording, "(0.2 mm)".
+pub(in crate::app::rules_tab) fn pour_placeholder(follows_mm: f64, i18n: &I18n) -> Label<'static> {
+    cell_text(
+        PairClearance::Fallback(follows_mm),
+        LengthFormat::new(i18n, Unit::Mm),
+        &matrix_words(i18n),
+    )
+}
+
+/// The Pour – Any row (#3479): the board's pour clearance, typed in place,
+/// with ↺ once the board sets one. Grey is the global clearance it follows.
+fn pour_row<'a>(frame: &Frame<'a>) -> Element<'a, Message> {
+    let (i18n, tokens, id, pour) = (frame.i18n, frame.tokens, frame.id, frame.pour);
+    let m = GridStyle::from_tokens(tokens, TS.body).metrics();
+    let pair = ["pour".to_string(), "any".to_string()];
+    let label = tooltip(
+        text(pair_label(i18n, &pair))
+            .size(TS.body)
+            .width(pair_width(m)),
+        text(t!(i18n, ids::RULES_MATRIX_POUR_TIP)).size(TS.caption),
+        tooltip::Position::Bottom,
+    );
+    let placeholder = pour_placeholder(pour.follows_mm, i18n);
+    let value = match frame.state.pour_edit.as_ref() {
+        Some(typed) => typed.clone(),
+        None => pour.set_mm.map(mm_text).unwrap_or_default(),
+    };
+    let mut input = text_input(placeholder, value)
+        .size(TS.body)
+        .font(mono())
+        .padding(SP.xs)
+        .align_x(iced::alignment::Horizontal::Right)
+        .width(clearance_width(m))
+        .style(crate::panels::form_look::text_input_style);
+    if pour.has_board {
+        input = input
+            .on_input(move |text| {
+                up(RulesTabMsg::PourClearanceTyped {
+                    project_id: id,
+                    text,
+                })
+            })
+            .on_submit(up(RulesTabMsg::PourClearanceCommitted { project_id: id }));
+    }
+    let clear: Element<'a, Message> = if pour.set_mm.is_some() {
+        let glyph = undo_glyph(tokens::muted_text(tokens));
+        tooltip(
+            button(glyph)
+                .padding(SP.xs)
+                .style(crate::styles::ghost_button(tokens))
+                .on_press(up(RulesTabMsg::PourClearanceCleared { project_id: id })),
+            text(t!(i18n, ids::RULES_MATRIX_CLEAR_POUR)).size(TS.caption),
+            tooltip::Position::Bottom,
+        )
+        .boxed()
+    } else {
+        Space::new().width(m.row_height).boxed()
+    };
+    Row::new()
+        .spacing(SP.s)
+        .align_y(Alignment::Center)
+        .push(label.boxed())
+        .push(input.boxed())
+        .push(clear)
         .boxed()
 }
 

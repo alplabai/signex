@@ -22,7 +22,7 @@ use signex_types::project::ChannelNaming;
 use signex_types::schematic::{ChannelFormatError, ChannelOccurrence, ChannelRepeat};
 use signex_widgets::property_illustration::IllustrationHover;
 use signex_widgets::segmented::segmented;
-use signex_widgets::{text, text_input};
+use signex_widgets::text;
 use uuid::Uuid;
 
 use super::{PanelContext, PanelMsg};
@@ -319,18 +319,20 @@ fn controls<'a>(
     let switch = segmented(options, view.mode, style, |mode| {
         msg(CompiledDesignMsg::ModePicked(mode))
     });
-    let mut find = text_input(t!(i18n, ids::PANELS_COMPILED_DESIGN_FIND), &view.find)
-        .style(super::form_look::text_input_style)
-        .size(TS.body)
-        .padding([SP.xs, SP.s])
-        .width(Length::Fill);
-    if is_live {
-        find = find.on_input(|s| msg(CompiledDesignMsg::FindChanged(s)));
-    }
-    let switch: Element<'a, PanelMsg> = if is_live {
-        switch
+    let find = crate::kit::search_field(
+        &ctx.tokens,
+        t!(i18n, ids::PANELS_COMPILED_DESIGN_FIND),
+        &view.find,
+        |s| msg(CompiledDesignMsg::FindChanged(s)),
+        None,
+    );
+    let (switch, find): (Element<'a, PanelMsg>, Element<'a, PanelMsg>) = if is_live {
+        (switch, find)
     } else {
-        signex_widgets::inert::Inert::new(switch, veil(ctx)).boxed()
+        (
+            signex_widgets::inert::Inert::new(switch, veil(ctx)).boxed(),
+            signex_widgets::inert::Inert::new(find, veil(ctx)).boxed(),
+        )
     };
     container(column![switch, find].spacing(SP.s + SP.xs))
         .padding([SP.m, SP.l])

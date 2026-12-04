@@ -9,7 +9,7 @@ use signex_i18n::{MessageId, ids, t};
 use signex_widgets::doc_tab_shell::Toolbar;
 use signex_widgets::text;
 
-use super::widgets::action;
+use super::widgets::{action, primary_action};
 use super::{PolygonFacts, PolygonMsg, PourState, TS, msg};
 use crate::panels::{PanelContext, PanelMsg};
 use crate::styles::ti;
@@ -22,7 +22,7 @@ pub(super) fn view<'a>(ctx: &'a PanelContext, facts: &'a PolygonFacts) -> Toolba
     let shelved = facts.count(PourState::Shelved);
     let live = |on: bool, event: PolygonMsg| on.then(|| msg(event));
     Toolbar::new()
-        .push(action(
+        .push(primary_action(
             ctx,
             ids::PCB_PRIM_POUR_REPOUR_ALL,
             live(has_pours, PolygonMsg::RepourAllPressed { board: board() }),

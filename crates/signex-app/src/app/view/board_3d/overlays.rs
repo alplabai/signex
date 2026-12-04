@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use iced::alignment::Vertical;
 use iced::font::Weight;
 use iced::widget::button::{Status, Style as ButtonStyle};
-use iced::widget::{column, container, mouse_area, row, slider};
+use iced::widget::{column, container, mouse_area, row};
 use iced::{Alignment, Background, Border, Element, Font, Length, Padding, Theme, Widget as _};
 use signex_gfx::camera3d::{LightingPreset, ViewSide};
 use signex_i18n::{I18n, MessageId, Translatable, UserText, ids, t};
@@ -29,8 +29,8 @@ use crate::styles::board_palette::BOARD_3D_CAPTION;
 /// Designators a status pill lists before it says how many more.
 const LISTED: usize = 4;
 
-/// The Explode popover: its amount, the slider from Assembled to Layers
-/// apart, and what moves apart.
+/// The Explode popover: its amount and what moves apart. The amount's
+/// slider is inline in the toolbar (D18, Caner 2026-12-03).
 pub(super) fn explode_popover<'a>(
     i18n: &I18n,
     session: &Board3dSession,
@@ -53,20 +53,6 @@ pub(super) fn explode_popover<'a>(
             .font(mono),
     ]
     .align_y(Alignment::Center);
-    let value = u8::try_from(percent.min(100)).unwrap_or(100);
-    let amount = slider(0..=100u8, value, |p| {
-        event(Board3dMsg::ExplodeAmountChanged(p))
-    })
-    .width(Length::Fill);
-    let captions = row![
-        text(t!(i18n, ids::PCB_3D_EXPLODE_ASSEMBLED))
-            .size(TS.caption)
-            .color(look.r.ink4)
-            .width(Length::Fill),
-        text(t!(i18n, ids::PCB_3D_EXPLODE_APART))
-            .size(TS.caption)
-            .color(look.r.ink4),
-    ];
     let explode = session.explode;
     let layers = tick(
         explode.separate_copper_and_mask,
@@ -78,7 +64,7 @@ pub(super) fn explode_popover<'a>(
         t!(i18n, ids::PCB_3D_EXPLODE_PARTS),
         Board3dMsg::ExplodePartsToggled,
     );
-    let body = column![title, amount, captions, layers, parts].spacing(M.popover_gap * 1.5);
+    let body = column![title, layers, parts].spacing(M.popover_gap * 1.5);
     popover(body.boxed(), M.popover_pad, look)
 }
 

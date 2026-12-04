@@ -139,17 +139,16 @@ fn sheet_row<'a>(
         label = label.push(not_fitted_tag(ctx, variant));
     }
     if let Some(caption) = &r.caption {
+        // Cut first and with an ellipsis ("top.snx…"), never mid-glyph.
         label = label.push(
-            container(
-                text(UserText::new(caption.as_str()))
-                    .size(TS.caption)
-                    .font(mono)
-                    .color(muted)
-                    .wrapping(iced::widget::text::Wrapping::None),
-            )
-            .width(Length::Fill)
-            .clip(true)
-            .boxed(),
+            text(UserText::new(caption.as_str()))
+                .size(TS.caption)
+                .font(mono)
+                .color(muted)
+                .wrapping(iced::widget::text::Wrapping::None)
+                .ellipsis(iced::widget::text::Ellipsis::End)
+                .width(Length::Fill)
+                .boxed(),
         );
     }
 

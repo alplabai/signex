@@ -59,6 +59,11 @@ fab-outputs-written = { $count ->
     [one] One file written to { $folder }.
    *[other] { $count } files written to { $folder }.
 }
+# The banner's bold lead; the folder follows it in the mono face.
+fab-outputs-written-to = { $count ->
+    [one] One file written to
+   *[other] { $count } files written to
+}
 # Messages line when the command runs with no board in view.
 fab-outputs-no-pcb = Fabrication Outputs: open a PCB first.
 fab-outputs-board-gone = The board was closed. Nothing was written.

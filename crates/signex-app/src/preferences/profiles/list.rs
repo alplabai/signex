@@ -4,9 +4,9 @@
 
 use iced::widget::{Column, Row, column, container, hover, row, svg};
 use iced::{Alignment, Background, Border, Element, Length, Theme, Widget};
-use signex_i18n::{I18n, Localized, MessageId, ids, t};
+use signex_i18n::{I18n, MessageId, UserText, ids, t};
 use signex_types::theme::{ThemeId, ThemeTokens};
-use signex_widgets::{button, text, text_input};
+use signex_widgets::{Label, button, text, text_input};
 
 use super::super::theme_cards::radio;
 use super::super::{PrefMsg, SP, TS, danger_button_style, text_muted, text_warning};
@@ -29,7 +29,8 @@ pub(super) fn view<'a>(
 ) -> Column<Element<'a, PrefMsg>> {
     let mut rows: Column<Element<'a, PrefMsg>> = Column::new().width(Length::Fill).push(list_row(
         ListRow {
-            title: t!(i18n, ids::PREFERENCES_PROFILES_AUTOMATIC_NAME),
+            title: t!(i18n, ids::PREFERENCES_PROFILES_AUTOMATIC_NAME).into(),
+            version: None,
             note: Some(ids::PREFERENCES_PROFILES_AUTOMATIC_NOTE),
             is_locked: false,
             is_default: default_profile.is_none(),
@@ -50,12 +51,8 @@ pub(super) fn view<'a>(
         };
         rows = rows.push(list_row(
             ListRow {
-                title: t!(
-                    i18n,
-                    ids::PREFERENCES_PROFILES_ROW,
-                    "name" => name,
-                    "version" => listed.profile.version.as_str()
-                ),
+                title: UserText::new(name.to_string()).into(),
+                version: Some(UserText::new(format!("v{}", listed.profile.version))),
                 note,
                 is_locked: listed.kind == ProfileKind::Builtin,
                 is_default,
@@ -102,7 +99,9 @@ pub(super) fn view<'a>(
 
 /// One row of the list.
 struct ListRow {
-    title: Localized,
+    title: Label<'static>,
+    /// `v1.0`, shown after the name; the Automatic row has none.
+    version: Option<UserText>,
     note: Option<MessageId>,
     is_locked: bool,
     is_default: bool,
@@ -133,13 +132,27 @@ fn list_row<'a>(item: ListRow, tokens: &'a ThemeTokens, i18n: &I18n) -> Element<
     } else {
         iced::font::Weight::Normal
     };
-    let mut label: Column<Element<'a, PrefMsg>> = Column::new().push(
-        text(item.title)
-            .size(TS.label)
-            .font(signex_widgets::ui_font::at(weight))
-            .color(title_ink)
-            .boxed(),
-    );
+    // The name, then the version as a mono caption (the mockup's `.caption.mono`).
+    let mut name_line: Row<Element<'a, PrefMsg>> =
+        Row::new().spacing(SP.s).align_y(Alignment::Center).push(
+            text(item.title)
+                .size(TS.label)
+                .font(signex_widgets::ui_font::at(weight))
+                .color(title_ink)
+                .boxed(),
+        );
+    if let Some(version) = item.version {
+        name_line = name_line.push(
+            text(version)
+                .size(TS.caption)
+                .font(crate::fonts::iced_font_for_family(
+                    crate::fonts::CHROME_MONO_FONT,
+                ))
+                .color(note_ink)
+                .boxed(),
+        );
+    }
+    let mut label: Column<Element<'a, PrefMsg>> = Column::new().push(name_line.boxed());
     if let Some(note) = item.note {
         let ink = note_ink;
         let mut line: Row<Element<'a, PrefMsg>> =
@@ -203,11 +216,14 @@ fn actions<'a>(
 ) -> Element<'a, PrefMsg> {
     let kind = manager.selected_profile().map(|l| l.kind);
     let ink = ti(tokens.text);
+    // `.btn.sm`: 22 px high, content width.
+    let small = crate::kit::button::size(true);
     let action = |label: MessageId, enabled: bool, msg: PrefMsg| {
-        button(text(t!(i18n, label)).size(TS.body))
-            .padding([SP.xs, SP.m])
+        button(text(t!(i18n, label)).size(TS.caption))
+            .height(small.height)
+            .padding(small.padding)
             .on_press_maybe(enabled.then_some(msg))
-            .style(crate::styles::outline_button(tokens))
+            .style(crate::kit::button::small(tokens))
     };
     let new = button(
         row![
@@ -218,16 +234,17 @@ fn actions<'a>(
                     color: Some(ink),
                     ..Default::default()
                 }),
-            text(t!(i18n, ids::PREFERENCES_PROFILES_NEW)).size(TS.body),
+            text(t!(i18n, ids::PREFERENCES_PROFILES_NEW)).size(TS.caption),
         ]
         .spacing(SP.xs)
         .align_y(Alignment::Center),
     )
-    .padding([SP.xs, SP.m])
+    .height(small.height)
+    .padding(small.padding)
     .on_press(page(ProfilePageMsg::NamePromptOpened(
         ProfileNameAction::New,
     )))
-    .style(crate::styles::outline_button(tokens));
+    .style(crate::kit::button::small(tokens));
     let can_delete = kind == Some(ProfileKind::User);
     let delete_ink = if can_delete {
         ti(tokens.error)
@@ -236,12 +253,13 @@ fn actions<'a>(
     };
     let delete = button(
         text(t!(i18n, ids::PREFERENCES_PROFILES_DELETE_ACTION))
-            .size(TS.body)
+            .size(TS.caption)
             .color(delete_ink),
     )
-    .padding([SP.xs, SP.m])
+    .height(small.height)
+    .padding(small.padding)
     .on_press_maybe(can_delete.then_some(pane(ProfilesMsg::DeleteRequested)))
-    .style(crate::styles::outline_button(tokens));
+    .style(crate::kit::button::small(tokens));
     let bar: Row<Element<'a, PrefMsg>> = Row::new()
         .spacing(SP.xs)
         .push(new.boxed())
@@ -392,8 +410,7 @@ mod tests {
 
     /// The top of the row title that starts with `name`.
     fn title_top(texts: &[LaidOutText], name: &str) -> f32 {
-        let title = format!("{name}  v1.0");
-        crate::layout_probe::find(texts, &title).bounds.y
+        crate::layout_probe::find(texts, name).bounds.y
     }
 
     /// Mockup row 148: the custom profile that is the default carries

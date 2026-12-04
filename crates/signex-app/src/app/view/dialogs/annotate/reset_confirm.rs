@@ -8,7 +8,7 @@
 use super::super::*;
 use iced::widget::text::Span;
 use iced::widget::{column, container};
-use iced::{Element, Length, Padding, Widget};
+use iced::{Element, Length, Widget};
 use signex_i18n::{I18n, Localized, MessageId, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{rich_text, span};
@@ -16,7 +16,8 @@ use signex_widgets::{rich_text, span};
 use super::super::board_output::kit;
 use super::super::widgets::{draggable_header, modal_title_header, os_title_bar_slot};
 use super::{SP, TS};
-use crate::styles::{DialogButtonKind, PillTone, dialog_body, dialog_button, dialog_footer_band};
+use crate::kit::{FooterAction, FooterKind};
+use crate::styles::{PillTone, dialog_body};
 
 impl Signex {
     pub(in crate::app::view) fn view_annotate_reset_confirm(&self) -> Element<'_, Message> {
@@ -81,7 +82,7 @@ impl Signex {
         let undo = t!(i18n, undo_id, "undo" => shortcut.clone());
         let banner = kit::banner(
             PillTone::Warn,
-            undo_caveat(undo, &shortcut, ink, tokens),
+            undo_caveat(undo, &shortcut, (ink, TS.caption), tokens),
             None,
             tokens,
         );
@@ -121,59 +122,46 @@ impl Signex {
 /// "Save all first": a reset writes no file and one undo restores every
 /// sheet, so saving first protects nothing (mockup row 76, Caner
 /// 2026-11-24).
-fn footer_buttons(action: MessageId) -> [(MessageId, DialogButtonKind, FooterAction); 2] {
-    [
-        (
-            ids::DIALOG_BUTTON_CANCEL,
-            DialogButtonKind::Cancel,
-            FooterAction::Close,
-        ),
-        (action, DialogButtonKind::DangerSolid, FooterAction::Reset),
+fn footer_actions<'a>(
+    action: MessageId,
+    run: Option<Message>,
+    i18n: &I18n,
+) -> Vec<FooterAction<'a, Message>> {
+    vec![
+        FooterAction {
+            kind: FooterKind::Cancel,
+            label: t!(i18n, ids::DIALOG_BUTTON_CANCEL).into(),
+            on_press: Some(Message::Annotate(AnnotateMsg::CloseResetConfirm)),
+            icon: None,
+        },
+        // Mockup row 76: the danger action is the primary, at the right.
+        FooterAction {
+            kind: FooterKind::DangerPrimary,
+            label: t!(i18n, action).into(),
+            on_press: run,
+            icon: None,
+        },
     ]
 }
 
-/// The footer band under its rule, with [`footer_buttons`] on the right.
-/// `run` is the reset's message, `None` while a run is going.
+/// The kit footer with [`footer_actions`]. `run` is the reset's message,
+/// `None` while a run is going.
 fn footer<'a>(
     action: MessageId,
     run: Option<Message>,
     i18n: &I18n,
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
-    let buttons = footer_buttons(action)
-        .into_iter()
-        .map(|(label, kind, does)| {
-            let on_press = match does {
-                FooterAction::Reset => run.clone(),
-                FooterAction::Close => Some(Message::Annotate(AnnotateMsg::CloseResetConfirm)),
-            };
-            dialog_button(t!(i18n, label), kind, on_press, tokens)
-        })
-        .collect();
-    dialog_footer_band(
-        Vec::new(),
-        buttons,
-        Padding::from([SP.m + SP.xs, SP.xl]),
-        tokens,
-    )
-}
-
-/// What a footer button of the confirm does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum FooterAction {
-    /// Closes the confirm and resets nothing.
-    Close,
-    /// Runs the reset asked for.
-    Reset,
+    crate::kit::dialog_footer(tokens, footer_actions(action, run, i18n), None)
 }
 
 /// The undo caveat as one wrapping paragraph, its shortcut drawn as a key
 /// cap where the sentence names it (mockup row 76). A translation that
 /// leaves the shortcut out shows as plain words.
-fn undo_caveat<'a>(
+pub(super) fn undo_caveat<'a>(
     undo: Localized,
     shortcut: &str,
-    ink: iced::Color,
+    (ink, size): (iced::Color, f32),
     tokens: &ThemeTokens,
 ) -> Element<'a, Message> {
     let spans = match undo.split_around(shortcut) {
@@ -185,7 +173,7 @@ fn undo_caveat<'a>(
         None => vec![span::<()>(undo).color(ink)],
     };
     rich_text::<(), Message, iced::Theme>(spans)
-        .size(TS.caption)
+        .size(size)
         .wrapping(iced::widget::text::Wrapping::Word)
         .width(Length::Fill)
         .boxed()
@@ -222,6 +210,8 @@ mod tests {
         for id in [
             ids::DIALOG_ANNOTATE_RESET_ONE_STEP,
             ids::DIALOG_ANNOTATE_RESET_PER_SHEET,
+            // Mockup row 77: the Re-prefix confirm draws it the same way.
+            ids::DIALOG_REPREFIX_BULLET_UNDO,
         ] {
             let undo = t!(i18n, id, "undo" => shortcut.clone());
             let (_, cap, _) = undo.split_around(&shortcut).expect("the shortcut");
@@ -233,21 +223,23 @@ mod tests {
     /// reset only, with no "Save all first", for both resets.
     #[test]
     fn the_reset_confirm_offers_cancel_and_the_reset_only() {
-        use super::{FooterAction, footer_buttons};
-        use crate::styles::DialogButtonKind;
+        use super::footer_actions;
+        use crate::kit::FooterKind;
+        let i18n = I18n::en_us();
         for action in [
             ids::DIALOG_ANNOTATE_RESET_ALL,
             ids::DIALOG_ANNOTATE_RESET_RENUMBER,
         ] {
+            let actions = footer_actions(action, Some(crate::app::Message::noop()), &i18n);
+            let shape: Vec<_> = actions
+                .iter()
+                .map(|a| (a.kind, a.label.as_str().to_owned()))
+                .collect();
             assert_eq!(
-                footer_buttons(action),
+                shape,
                 [
-                    (
-                        ids::DIALOG_BUTTON_CANCEL,
-                        DialogButtonKind::Cancel,
-                        FooterAction::Close
-                    ),
-                    (action, DialogButtonKind::DangerSolid, FooterAction::Reset),
+                    (FooterKind::Cancel, "Cancel".to_owned()),
+                    (FooterKind::DangerPrimary, t!(i18n, action).into_string()),
                 ]
             );
         }
@@ -292,20 +284,28 @@ mod tests {
 
     const THEMES: [ThemeId; 2] = [ThemeId::GraphiteLight, ThemeId::GraphiteDark];
 
-    /// Mockup row 76: the reset is the solid danger button, so the fill
-    /// left of its label is the danger colour, not a pale tint.
+    /// Mockup row 76: the reset is the danger button at the right edge of
+    /// the footer, after Cancel; the fill left of its label is reddish,
+    /// not the footer band.
     #[test]
-    fn the_reset_button_is_drawn_solid_danger() {
+    fn the_reset_button_is_the_danger_primary_at_the_right() {
         for id in THEMES {
             let (app, texts, pixels) = drawn(id);
             let i18n = app.ui_state.i18n.as_ref();
             let words = t!(i18n, app.ui_state.annotate_session.reset_action()).to_string();
-            // A dialog button's label fills the button, centred in it: its
-            // left edge is the button's, and the label's ink starts later.
             let label = find(&texts, &words).bounds;
-            let beside = pixel(&pixels, label.x + SP.s, label.center_y());
-            let danger = crate::styles::tokens::danger(&app.document_view.panel_ctx.tokens);
-            assert!(near(beside, danger, 2), "{id:?}: {beside:?}");
+            let cancel = find(&texts, "Cancel").bounds;
+            assert!(cancel.x + cancel.width < label.x, "{id:?}");
+            let beside = pixel(&pixels, label.x - SP.s, label.center_y());
+            let band = crate::styles::ti(app.document_view.panel_ctx.tokens.toolbar_bg);
+            assert!(!near(beside, band, 2), "{id:?}: {beside:?} is the band");
+            // The kit's danger button rests on the field fill with a faint
+            // error edge (mockup `.btn.danger`), so its fill is the field's.
+            let field = crate::styles::tokens::resolve(&app.document_view.panel_ctx.tokens).field;
+            assert!(
+                near(beside, field, 2),
+                "{id:?}: {beside:?} is not the danger fill"
+            );
         }
     }
 

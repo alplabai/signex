@@ -16,7 +16,6 @@ use super::{Look, SP, TS};
 use crate::app::block_diagram::canvas_pending::PendingTips;
 use crate::app::block_diagram::{CHANGES_LIST_ID, OpenDiagram, SyncState, TabEvent};
 use crate::panels::graphite::hint_tooltip;
-use crate::styles::tokens::resolve;
 use crate::styles::{
     DialogButtonKind, LINE_HEIGHT, PillTone, dialog_button, pill, pill_colors, ti,
 };
@@ -72,14 +71,31 @@ pub(super) fn pending_tips(look: Look<'_>, editor: OpenDiagram<'_>) -> PendingTi
     tips
 }
 
+/// The status as a chip (mockup row 171): the kit chip height and padding,
+/// the pill fill and ink of `tone`.
+pub(super) fn status_chip<'a>(
+    look: Look<'a>,
+    tone: PillTone,
+    line: Localized,
+) -> Element<'a, TabEvent> {
+    let ink = pill_colors(look.tokens, tone).1;
+    container(text(line).size(TS.dense).color(ink))
+        .padding(crate::kit::inset::horizontal(
+            crate::kit::metrics::CHIP_PAD_X,
+        ))
+        .center_y(Length::Fixed(crate::kit::metrics::CHIP_HEIGHT))
+        .style(pill(look.tokens, tone))
+        .boxed()
+}
+
 /// The toolbar's status after Re-sync; `None` before any check landed.
 pub(super) fn status<'a>(look: Look<'a>, editor: OpenDiagram<'_>) -> Option<Element<'a, TabEvent>> {
     let sync = &editor.tab.sync;
-    let caption = |line: Localized, ink| text(line).size(TS.dense).color(ink).boxed();
+    let caption = |line: Localized, tone| status_chip(look, tone, line);
     match sync.state() {
         SyncState::Unknown if sync.checking => Some(caption(
             look.t(ids::BLOCK_DIAGRAM_SYNC_CHECKING),
-            resolve(look.tokens).ink3,
+            PillTone::Neutral,
         )),
         SyncState::Unknown => None,
         SyncState::InSync {
@@ -88,18 +104,12 @@ pub(super) fn status<'a>(look: Look<'a>, editor: OpenDiagram<'_>) -> Option<Elem
         } => Some(caption(
             t!(look.i18n, ids::BLOCK_DIAGRAM_SYNC_IN,
                 "sheets" => sheets, "connections" => connections),
-            ti(look.tokens.success),
+            PillTone::Ok,
         )),
-        SyncState::OutOfSync { changes } => {
-            let line = t!(look.i18n, ids::BLOCK_DIAGRAM_SYNC_CHANGES, "changes" => changes);
-            let ink = pill_colors(look.tokens, PillTone::Warn).1;
-            Some(
-                container(text(line).size(TS.dense).color(ink))
-                    .padding([SP.xs * 0.5, SP.s])
-                    .style(pill(look.tokens, PillTone::Warn))
-                    .boxed(),
-            )
-        }
+        SyncState::OutOfSync { changes } => Some(caption(
+            t!(look.i18n, ids::BLOCK_DIAGRAM_SYNC_CHANGES, "changes" => changes),
+            PillTone::Warn,
+        )),
         SyncState::NotChecked => {
             let reason = sync
                 .refused
@@ -107,10 +117,7 @@ pub(super) fn status<'a>(look: Look<'a>, editor: OpenDiagram<'_>) -> Option<Elem
                 .map_or_else(String::new, |why| why.render(look.i18n));
             let tip = t!(look.i18n, ids::BLOCK_DIAGRAM_SYNC_NOT_CHECKED_TIP, "reason" => reason);
             Some(hint_tooltip(
-                caption(
-                    look.t(ids::BLOCK_DIAGRAM_SYNC_NOT_CHECKED),
-                    ti(look.tokens.warning),
-                ),
+                caption(look.t(ids::BLOCK_DIAGRAM_SYNC_NOT_CHECKED), PillTone::Warn),
                 tip,
                 look.tokens,
                 iced::widget::tooltip::Position::Bottom,

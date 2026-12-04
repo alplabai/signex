@@ -24,11 +24,9 @@ chrome-unsaved-pill-tooltip = { $count ->
 
 ## Tab strip
 
-# Hover text of a document tab whose sheet was written by a newer Signex.
-# $path is the file's full path, on the first line.
-chrome-tab-read-only-tooltip =
-    { $path }
-    Read-only: written by a newer { -brand-name }. Edit it in that version.
+# The note under the file path in the hover card of a document tab whose
+# sheet was written by a newer Signex.
+chrome-tab-read-only-tooltip = Read-only: written by a newer { -brand-name }. Edit it in that version.
 # Placeholder of the field at the right of the tab strip that filters the
 # open tabs by name or kind code.
 chrome-tab-find-placeholder = Find a tab…

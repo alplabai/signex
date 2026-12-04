@@ -235,7 +235,7 @@ define_ids! {
     PROJECT_VCS_SWITCH_UNSAFE_PATH = "project-vcs-switch-unsafe-path";
     PROJECT_VCS_SWITCH_NOT_RESTORED = "project-vcs-switch-not-restored";
     PROJECT_VCS_LAST_COMMIT = "project-vcs-last-commit";
-    PROJECT_VCS_LAST_COMMIT_LINE = "project-vcs-last-commit-line";
+    PROJECT_VCS_LAST_COMMIT_REST = "project-vcs-last-commit-rest";
     PROJECT_VCS_NO_COMMITS = "project-vcs-no-commits";
     PROJECT_VCS_READ_FAILED = "project-vcs-read-failed";
     PROJECT_VCS_AUTHOR = "project-vcs-author";

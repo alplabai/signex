@@ -215,13 +215,14 @@ fn preview<'a>(v: &PrefsView<'a>) -> Element<'a, PrefMsg> {
         ..container::Style::default()
     });
 
+    // Its rule is above it, like a setting row's: the page ends without one.
     column![
+        setting_row::hairline(t),
         container(column![heading, samples].spacing(SP.m).width(Length::Fill)).padding(Padding {
             top: SP.l - SP.xs,
             bottom: SP.l,
             ..Padding::ZERO
         }),
-        setting_row::hairline(t),
     ]
     .width(Length::Fill)
     .boxed()

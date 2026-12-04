@@ -2199,7 +2199,7 @@ With a panel (**Tools ▸ Panelize Board**) a blue banner at the top holds the
 
 **Assembly drawings**
 
-- **Tools ▸ Reports ▸ Assembly Drawings as SVG…** asks for a folder and writes
+- **Tools ▸ Reports ▸ Assembly SVG** asks for a folder and writes
   `<board>-assembly-top.svg` and `<board>-assembly-bottom.svg`.
 - For a PDF, choose **File ▸ Export ▸ PDF…** on the board. In **Board Print
   / PDF**, tick **Assembly Drawing, Top** and **Assembly Drawing, Bottom**
@@ -2217,8 +2217,8 @@ its holes and cutouts; each part is the body the 3D view shows.
 
 **Board reports**
 
-**Tools ▸ Reports ▸ Board Bill of Materials…**, **Board Netlist…**, **Net Lengths…**
-and **Component Report…** show the board's tables; **Export Report as CSV…**
+**Tools ▸ Reports ▸ Board BOM**, **Board Netlist**, **Net Lengths…**
+and **Components** show the board's tables; **Export Report as CSV…**
 saves the one in view. In **Board Reports**, switch tables at the top, type
 in **Filter rows** to narrow the rows, and click a column heading to sort by
 it (click again to turn the order round). The filter and the sort only

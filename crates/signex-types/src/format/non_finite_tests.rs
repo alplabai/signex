@@ -256,6 +256,7 @@ fn a_non_finite_manifest_stackup_or_zone_number_fails_the_save() {
         track_min_width: 0.1,
         via_min_diameter: 0.4,
         via_min_drill: 0.2,
+        pour_clearance: None,
     };
     let zone = |min_thickness| Zone {
         uuid: uuid::Uuid::nil(),

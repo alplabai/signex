@@ -319,8 +319,9 @@ project-vcs-switch-unsafe-path = { $file } on that branch would be written outsi
 # $files is a comma-separated list of paths inside the repository.
 project-vcs-switch-not-restored = The branch was not switched, and these files could not be put back: { $files }. Check them before your next commit.
 project-vcs-last-commit = Last commit
-# $sha is the short commit id, $age how long ago, as the History panel says it.
-project-vcs-last-commit-line = { $sha } · { $subject } · { $age }
+# After the short commit id, which is drawn in mono: the subject and how long
+# ago, as the History panel says it.
+project-vcs-last-commit-rest = · { $subject } · { $age }
 project-vcs-no-commits = No commits yet
 project-vcs-read-failed = The repository could not be read: { $why }
 project-vcs-author = Author
@@ -376,8 +377,8 @@ project-preview-hint-sheet = Esc closes
 # "<project> — Variants" and its short kind code in the tab strip.
 variant-manager-tab-title = Variants
 variant-manager-tab-kind = VAR
-variant-manager-settings = Settings...
-variant-manager-compare = Compare variants...
+variant-manager-settings = Settings…
+variant-manager-compare = Compare variants…
 variant-manager-open-bom = Open in BOM Studio
 # Compare variants (mockup row 59, view d): the button between the two
 # sides, its tooltip, a parameter other than the value, the line shown when
@@ -400,7 +401,7 @@ variant-manager-compare-close = Close
 # the "Fitted, marked" preview, and the designator and value of the sample
 # part every preview draws. A click on a card chooses the project's style.
 variant-manager-settings-heading = Not-fitted parts on the canvas
-variant-manager-settings-where = Variant Manager ▸ Settings...
+variant-manager-settings-where = Variant Manager ▸ Settings…
 variant-manager-settings-note = One style per project, stored in the project file. Sheets, the board, and SVG and PDF export draw a part that is not fitted in the active variant in it while Cross out not-fitted parts is on (Preferences ▸ Schematic ▸ Display). Click a card to choose; Grey + cross is the default.
 variant-manager-settings-close = Close
 variant-manager-style-number = { $number }
@@ -436,7 +437,7 @@ variant-manager-copy-name-n = { $name } copy { $n }
 variant-manager-detail-in = { $designator } in { $variant }
 variant-manager-detail-empty = Click a cell in the matrix to see that part in that variant.
 variant-manager-fitting = Fitting in { $variant }
-variant-manager-alternate = Alternate...
+variant-manager-alternate = Alternate…
 # Back to the fit the sheets give the part in this variant.
 variant-manager-as-on-sheets = As on the sheets
 variant-manager-base-fitting = Base fits what the sheets say: change it on the sheets.
@@ -624,8 +625,8 @@ project-fonts-summary = { $families ->
     [one] 1 font file
    *[other] { $files } font files
 }
-project-fonts-add = Add font file...
-project-fonts-adding = Adding...
+project-fonts-add = Add font file…
+project-fonts-adding = Adding…
 project-fonts-empty = No fonts are stored with this project. Add a .ttf, .otf or .ttc file to keep a font that is not installed everywhere with the project.
 project-fonts-col-family = Family
 project-fonts-col-styles = Styles
@@ -694,7 +695,7 @@ project-fonts-not-loaded-reserved = { $family } is a bundled or installed font, 
 project-fonts-not-loaded-unreadable = it is not a font this build can read
 project-fonts-not-loaded-too-many = a project loads at most { $max } font files
 project-fonts-not-loaded-too-big = a project loads at most { $mib } MiB of fonts
-project-fonts-not-loaded-not-hashed = its name is not the SHA-256 of its content, which Add font file... gives every project font
+project-fonts-not-loaded-not-hashed = its name is not the SHA-256 of its content, which Add font file… gives every project font
 project-fonts-not-loaded-family-absent = the font inside does not contain the family { $family } the project lists for it, so that name is not registered
 # Block diagram from the sheet hierarchy (#2968), said in Messages. $path is
 # the .snxblk file, $blocks and $connections what it holds, $changes how many
@@ -790,8 +791,8 @@ project-fonts-copy-left = { $path } was copied for a font that was not added and
 ## line (#3401, mockup row 205). $family is the font the texts ask for,
 ## $standin the bundled font drawn instead, $document a sheet's file name,
 ## $with the font picked to replace it.
-project-fonts-locate = Locate font files...
-project-fonts-replace = Replace with another font...
+project-fonts-locate = Locate font files…
+project-fonts-replace = Replace with another font…
 project-fonts-show-texts = Show texts
 project-fonts-sheet-not-open = { $document } is not open; open it to change its texts
 project-fonts-no-texts = No text on { $document } uses { $family } now
@@ -837,7 +838,7 @@ project-fonts-replace-why-not-changed = { $path } refused the change: it is lock
 ## added, $path the project's file it would be copied to, $family the
 ## installed font.
 project-fonts-target-exists = { $path } is a font file the project lists, with other content, so it was left as it is and { $file } was not copied.
-project-fonts-no-installed-files = No font files of { $family } were found on this computer, so nothing was added; use Add font file... to pick its files
+project-fonts-no-installed-files = No font files of { $family } were found on this computer, so nothing was added; use Add font file… to pick its files
 
 ## A project-wide Replace refused because a sheet is also part of another
 ## open project (Caner, 2026-12-02, #3401 Q11). $path is the sheet, $project
@@ -849,6 +850,6 @@ project-fonts-replace-another-project = another project
 ## machine's font families. $why is the system's reason.
 project-fonts-picker-title = Add installed font
 project-fonts-picker-filter = Filter fonts
-project-fonts-picker-scanning = Reading this computer's fonts...
+project-fonts-picker-scanning = Reading this computer's fonts…
 project-fonts-picker-empty = No installed font can be added.
 project-fonts-scan-failed = The installed fonts could not be listed: { $why }

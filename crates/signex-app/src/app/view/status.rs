@@ -211,8 +211,14 @@ impl Signex {
             .active_keymap
             .shortcut_label_for_id(crate::status_bar::HOTSPOTS_COMMAND);
         let tokens = &self.document_view.panel_ctx.tokens;
+        let ctx = &self.document_view.panel_ctx;
+        let drafts = crate::status_bar::GridDrafts {
+            visible: ctx.visible_grid_draft.as_deref(),
+            snap: ctx.snap_grid_draft.as_deref(),
+        };
         let card = crate::status_bar::grid_popover_view(
             &settings,
+            drafts,
             &popover.hover,
             file_name,
             hotspot_key,
@@ -504,6 +510,41 @@ mod tests {
         )));
         assert!((app.ui_state.visible_grid_mm - 5.08).abs() < f32::EPSILON);
         assert!((app.document_view.panel_ctx.visible_grid_mm - 5.08).abs() < f32::EPSILON);
+    }
+
+    /// A pitch typed in the popover waits in the panel context (the Document
+    /// Options row's draft); Enter applies it through the grid-size message,
+    /// and text the snap limits refuse stays, marked, with the pitch kept.
+    #[test]
+    fn a_typed_pitch_applies_on_enter_through_the_grid_size_path() {
+        use crate::panels::{DocGridField, DocGridMsg};
+        let (mut app, _window) = app_with_window();
+        app.ui_state.unit = signex_types::coord::Unit::Mm;
+        let doc_grid =
+            |msg| grid_popover_message(GridPopoverEvent::SettingChanged(PanelMsg::DocGrid(msg)));
+        let _ = app.update(doc_grid(DocGridMsg::DraftChanged(
+            DocGridField::Snap,
+            "abc".into(),
+        )));
+        let before = app.ui_state.grid_size_mm;
+        let _ = app.update(doc_grid(DocGridMsg::DraftSubmitted(DocGridField::Snap)));
+        assert_eq!(
+            app.ui_state.grid_size_mm, before,
+            "a refused pitch changes nothing"
+        );
+        assert_eq!(
+            app.document_view.panel_ctx.snap_grid_draft.as_deref(),
+            Some("abc")
+        );
+
+        let _ = app.update(doc_grid(DocGridMsg::DraftChanged(
+            DocGridField::Snap,
+            "0.5".into(),
+        )));
+        let _ = app.update(doc_grid(DocGridMsg::DraftSubmitted(DocGridField::Snap)));
+        assert!((app.ui_state.grid_size_mm - 0.5).abs() < 1e-6);
+        assert!((app.document_view.panel_ctx.grid_size_mm - 0.5).abs() < 1e-6);
+        assert!(app.document_view.panel_ctx.snap_grid_draft.is_none());
     }
 
     /// A hover on a Pitch row lights its callout through the popover state.

@@ -93,6 +93,8 @@ define_ids! {
     PCB_3D_FRONT = "pcb-3d-front";
     PCB_3D_LEFT = "pcb-3d-left";
     PCB_3D_RIGHT = "pcb-3d-right";
+    PCB_3D_SIDE = "pcb-3d-side";
+    PCB_3D_SIDE_TOOLTIP = "pcb-3d-side-tooltip";
     PCB_3D_BACK = "pcb-3d-back";
     PCB_3D_ISO = "pcb-3d-iso";
     PCB_3D_RESET = "pcb-3d-reset";
@@ -101,11 +103,10 @@ define_ids! {
     PCB_3D_FLIP_TOOLTIP = "pcb-3d-flip-tooltip";
     PCB_3D_FLIP_BACK_TOOLTIP = "pcb-3d-flip-back-tooltip";
     PCB_3D_EXPLODE = "pcb-3d-explode";
-    PCB_3D_EXPLODE_AMOUNT = "pcb-3d-explode-amount";
     PCB_3D_EXPLODE_CLOSE = "pcb-3d-explode-close";
     PCB_3D_EXPLODE_READOUT = "pcb-3d-explode-readout";
-    PCB_3D_EXPLODE_ASSEMBLED = "pcb-3d-explode-assembled";
-    PCB_3D_EXPLODE_APART = "pcb-3d-explode-apart";
+    PCB_3D_EXPLODE_SLIDER_TOOLTIP = "pcb-3d-explode-slider-tooltip";
+    PCB_3D_EXPLODE_OPTIONS_TOOLTIP = "pcb-3d-explode-options-tooltip";
     PCB_3D_EXPLODE_LAYERS = "pcb-3d-explode-layers";
     PCB_3D_EXPLODE_PARTS = "pcb-3d-explode-parts";
     PCB_3D_LIGHTING_STUDIO = "pcb-3d-lighting-studio";

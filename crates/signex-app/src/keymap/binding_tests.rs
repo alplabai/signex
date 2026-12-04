@@ -22,16 +22,16 @@ fn parses_modified_named_key() {
 #[test]
 fn displays_localization_free_named_keys() {
     let cases = [
-        ("Escape", "ESC"),
-        ("Ctrl+Escape", "Ctrl+ESC"),
-        ("Delete", "DEL"),
-        ("Insert", "INS"),
-        ("PageUp", "PGUP"),
-        ("PageDown", "PGDN"),
-        ("ArrowUp", "UP"),
-        ("ArrowDown", "DOWN"),
-        ("ArrowLeft", "LEFT"),
-        ("ArrowRight", "RIGHT"),
+        ("Escape", "Esc"),
+        ("Ctrl+Escape", "Ctrl+Esc"),
+        ("Delete", "Del"),
+        ("Insert", "Ins"),
+        ("PageUp", "PgUp"),
+        ("PageDown", "PgDn"),
+        ("ArrowUp", "Up"),
+        ("ArrowDown", "Down"),
+        ("ArrowLeft", "Left"),
+        ("ArrowRight", "Right"),
     ];
 
     for (input, expected) in cases {

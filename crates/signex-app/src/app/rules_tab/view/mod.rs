@@ -11,6 +11,8 @@ mod grid_icons;
 mod grid_preview;
 mod grid_toolbar;
 mod matrix;
+#[cfg(test)]
+pub(super) use matrix::pour_placeholder;
 mod presets;
 // #1489: "from schematic" under a rule Update PCB wrote.
 mod schematic_source;
@@ -71,6 +73,19 @@ pub(super) struct Frame<'a> {
     /// What an empty clearance cell checks with; `None` when the open
     /// board's setup clearance is not usable.
     pub builtin_clearance: Option<grid_cell::BuiltinClearance>,
+    /// The board's pour clearance, for the matrix card's Pour – Any row.
+    pub pour: PourRow,
+}
+
+/// The open board's pour clearance (#3479, `PcbSetup::pour_clearance`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct PourRow {
+    /// What the board sets; `None` follows the global clearance.
+    pub set_mm: Option<f64>,
+    /// What an unset value follows: `PcbBoard::pour_clearance_mm`.
+    pub follows_mm: f64,
+    /// Whether the project's board is open to take the value.
+    pub has_board: bool,
 }
 
 impl<'a> Frame<'a> {
@@ -306,6 +321,18 @@ impl Signex {
             Some((_, board)) => grid_cell::BuiltinClearance::of(board, net_classes),
             None => Some(grid_cell::BuiltinClearance::without_board(net_classes)),
         };
+        let pour = match board.as_ref() {
+            Some((_, board)) => PourRow {
+                set_mm: board.setup.as_ref().and_then(|s| s.pour_clearance),
+                follows_mm: board.pour_clearance_mm(),
+                has_board: true,
+            },
+            None => PourRow {
+                set_mm: None,
+                follows_mm: signex_types::pcb::PCB_DEFAULT_CLEARANCE_MM,
+                has_board: false,
+            },
+        };
         Frame {
             id,
             i18n,
@@ -321,6 +348,7 @@ impl Signex {
             layer: self.rules_drc_layer(id),
             sets: self.rules_drc_of(id).map(|d| d.sets).unwrap_or_default(),
             builtin_clearance,
+            pour,
         }
     }
 }

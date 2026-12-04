@@ -44,7 +44,7 @@ fn a_window_menu_over_a_wide_wire_counts_as_over_an_object() {
     assert_eq!(menu.world, Some(OFF_THE_WIRE));
     assert!(menu.hit_object, "the window's 4 mm wire is under the point");
     assert!(
-        has(&f.app, window, "Find Similar Objects..."),
+        has(&f.app, window, "Find Similar Objects…"),
         "the window's menu offers Find Similar"
     );
 }
@@ -56,5 +56,5 @@ fn a_window_menu_off_every_object_offers_no_object_rows() {
     right_click(&mut f.app, window, &sheet, (15.0, 40.0));
     let menu = f.app.interaction_state.context_menu.as_ref().expect("open");
     assert!(!menu.hit_object);
-    assert!(!has(&f.app, window, "Find Similar Objects..."));
+    assert!(!has(&f.app, window, "Find Similar Objects…"));
 }

@@ -37,6 +37,26 @@ fn the_card_is_opaque_with_a_border_in_both_graphite_themes() {
     }
 }
 
+/// The kit's tooltip style is that card: the paper fill, the border token
+/// and the shadow token, on both themes, padded from the spacing scale.
+#[test]
+fn the_tooltip_is_opaque_with_a_shadow() {
+    use crate::styles::{Spacing, ti};
+    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let t = theme_tokens(id);
+        let s = super::style(&t)(&Theme::Dark);
+        let Some(Background::Color(fill)) = s.background else {
+            panic!("{id:?}: no fill");
+        };
+        assert_eq!(fill, ti(t.paper), "{id:?}");
+        assert_eq!(fill.a, 1.0, "{id:?}: the fill is opaque");
+        assert_eq!(s.border.color, ti(t.border), "{id:?}");
+        assert!(s.shadow.blur_radius > 0.0, "{id:?}");
+    }
+    let sp = Spacing::DEFAULT;
+    assert_eq!(super::padding(), iced::Padding::from([sp.xs, sp.s]));
+}
+
 /// The ⋯ button at the right edge of a docked panel: the hint stays below
 /// it, inside the window, and leaves the button uncovered.
 #[test]

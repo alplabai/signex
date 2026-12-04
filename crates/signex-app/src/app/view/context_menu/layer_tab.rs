@@ -460,10 +460,23 @@ impl Signex {
         if let (Some(submenu), Some(offset)) = (menu.submenu, card.flyout_offset) {
             let rows = layer_kind_entries(i18n, submenu, layers, &view);
             let flyout = super::placement::menu_card(rows, tokens, font);
-            anchored = anchored.flyout(flyout.element, offset);
+            anchored = anchored.flyout(capped_flyout(tokens, flyout.element), offset);
         }
         Self::anchored_layers(menu_msg(LayerTabMenuMsg::Dismissed), anchored)
     }
+}
+
+/// The flyout card in a scroller that takes its own height and no more than
+/// the window's: every layer keeps its row, and a tall stack scrolls inside
+/// the flyout instead of running off the screen.
+fn capped_flyout<'a>(
+    tokens: &ThemeTokens,
+    card: iced::Element<'a, Message>,
+) -> iced::Element<'a, Message> {
+    crate::kit::pane_scroll::pane_scroll(tokens, card)
+        .width(Length::Shrink)
+        .height(Length::Shrink)
+        .boxed()
 }
 
 /// The menu's rows in the Graphite Dark look: the row data the tests read.

@@ -7,7 +7,7 @@ use iced::{Element, Padding};
 use signex_i18n::{I18n, ids, t};
 
 use super::super::pages_view::controls::toggle;
-use super::super::setting_row::{SettingRow, help_text, setting_row};
+use super::super::setting_row::{PAGE_PAD, SettingRow, help_text, setting_row};
 use super::super::{PrefMsg, SP};
 use super::{ProfilesMsg, pane};
 use crate::app::view::dialogs::section_heading;
@@ -35,12 +35,12 @@ pub(super) fn view<'a>(
         ),
     ]
     .spacing(SP.xs)
-    // The page's 20 px sides, and a gap above the profile list.
+    // The page's sides, and a gap above the profile list.
     .padding(Padding {
         top: 0.0,
-        right: 20.0,
-        bottom: 16.0,
-        left: 20.0,
+        right: PAGE_PAD,
+        bottom: SP.xl,
+        left: PAGE_PAD,
     })
     .boxed()
 }

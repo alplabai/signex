@@ -388,6 +388,24 @@ fn the_problems_cross_probe_is_a_drawn_glyph_that_still_probes() {
             laid.iter().all(|l| !l.text.contains('\u{2316}')),
             "{id:?}: no ⌖ text is drawn"
         );
+        // Mockup row 81: the title, with its context on a line under it.
+        let why = EcoBlock::MissingFootprint(FootprintResolveError::NoFootprint);
+        let words =
+            |s: signex_i18n::Localized| s.into_string().replace(['\u{2068}', '\u{2069}'], "");
+        let title = words(super::texts::problem(&i18n, &why));
+        let context = words(super::texts::blocked(&i18n, &why));
+        let at = |s: &str| {
+            laid.iter()
+                .find(|l| l.text.replace(['\u{2068}', '\u{2069}'], "") == s)
+                .unwrap_or_else(|| panic!("{id:?}: no {s:?} in {laid:#?}"))
+                .bounds
+        };
+        let (title, context) = (at(&title), at(&context));
+        assert!(
+            context.y > title.y,
+            "{id:?}: the context is under the title"
+        );
+        assert!((context.x - title.x).abs() < 1.0, "{id:?}: same left edge");
         let points: Vec<iced::Point> = (0..160)
             .step_by(4)
             .flat_map(|y| {
@@ -595,6 +613,33 @@ fn back_annotate_ticks_a_validated_row_and_says_so_beside_the_pill() {
     assert_eq!(status, RowStatus::Applies);
     assert!(caption.is_none());
     assert_eq!(footer_left(&state, i18n, &t).len(), 2, "pill and verdict");
+}
+
+/// Mockup row 82: a rename row draws the new designator in the accent text
+/// and mono; the old one stays in the row ink. Checked in both themes by the
+/// accent pixels the row paints and by the order of the two designators.
+#[test]
+fn a_back_annotate_rename_draws_the_new_designator_in_the_accent() {
+    use super::super::back_annotate::rename_detail;
+    use crate::layout_probe::draw_pixels;
+
+    let i18n = signex_i18n::I18n::en_us_ref();
+    let window = iced::Size::new(300.0, 40.0);
+    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let t = theme_tokens(id);
+        let accent = crate::styles::tokens::resolve(&t).accent_text;
+        let pixels = draw_pixels(
+            rename_detail(i18n, ("R17", "R12"), (false, false), &t),
+            window,
+        );
+        let [ar, ag, ab, _] = accent.into_rgba8();
+        let near =
+            |p: &[u8]| p[0].abs_diff(ar) < 40 && p[1].abs_diff(ag) < 40 && p[2].abs_diff(ab) < 40;
+        assert!(
+            pixels.chunks(4).any(near),
+            "{id:?}: no accent pixel in the rename row"
+        );
+    }
 }
 
 /// Mockup rows 81, 82: both dialogs stack the subtitle under the title, so

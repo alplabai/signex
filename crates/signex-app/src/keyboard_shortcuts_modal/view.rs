@@ -18,7 +18,8 @@ use crate::about_modal::{GLYPH_THEME, px};
 use crate::app::{Message, OverlayMsg};
 use crate::command::catalog::category_title;
 use crate::keymap::{CompiledKeymap, ShortcutProfileSet};
-use crate::styles::{self, ChromeMetrics, DialogButtonKind, TypeScale, ti};
+use crate::kit::metrics::{FIELD_GAP, FIELD_PAD_X};
+use crate::styles::{self, ChromeMetrics, TypeScale, ti};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 
@@ -214,7 +215,7 @@ fn toolbar<'a>(
         selection: Color { a: 0.4, ..accent },
     });
     let mut field_line: Row<Element<'a, Message>> = Row::new()
-        .spacing(px(6.0))
+        .spacing(FIELD_GAP)
         .align_y(Alignment::Center)
         .push(styles::tinted_glyph(
             crate::icons::icon_chrome_search(GLYPH_THEME),
@@ -237,7 +238,7 @@ fn toolbar<'a>(
     }
     let field_h = ChromeMetrics::DEFAULT.field;
     let field = container(field_line)
-        .padding([0.0, px(8.0)])
+        .padding([0.0, FIELD_PAD_X])
         .height(field_h)
         .center_y(field_h)
         .width(Length::Fill)
@@ -317,7 +318,7 @@ fn section_column<'a>(
     filter: &str,
 ) -> Element<'a, Message> {
     let mut list: Column<Element<'a, Message>> = Column::new().width(Length::Fill);
-    for section in sections {
+    for (index, section) in sections.iter().enumerate() {
         let heading = i18n.upper_for_display(&category_title(i18n, section.category));
         list = list.push(
             // raw: the category title, already rendered from the catalog.
@@ -327,7 +328,8 @@ fn section_column<'a>(
                     .style(styles::section_label(tokens)),
             )
             .padding(Padding {
-                top: px(12.0),
+                // The first heading sits on the body padding, with no gap.
+                top: if index == 0 { 0.0 } else { px(12.0) },
                 bottom: px(4.0),
                 ..Padding::ZERO
             })
@@ -458,27 +460,29 @@ fn no_match<'a>(i18n: &I18n, tokens: &ThemeTokens, sheet: &ShortcutSheet) -> Ele
 
 /// "F1 opens and closes this sheet", Edit in Preferences… and Close.
 fn footer<'a>(i18n: &I18n, tokens: &ThemeTokens, facts: &SheetFacts) -> Element<'a, Message> {
-    let hint = text(t!(i18n, ids::DIALOG_SHORTCUTS_KEY_HINT, "key" => facts.sheet_key.as_str()))
-        .size(TS.caption)
-        .color(styles::tokens::resolve(tokens).ink4);
-    styles::dialog_footer_band(
-        vec![hint.boxed()],
+    use crate::kit::{FooterAction, FooterKind, dialog_footer};
+    let hint = t!(i18n, ids::DIALOG_SHORTCUTS_KEY_HINT, "key" => facts.sheet_key.as_str());
+    let action = |kind, label: Localized, message| FooterAction {
+        kind,
+        label: label.into(),
+        on_press: Some(Message::Overlay(message)),
+        icon: None,
+    };
+    dialog_footer(
+        tokens,
         vec![
-            styles::dialog_button(
+            action(
+                FooterKind::Secondary,
                 t!(i18n, ids::DIALOG_SHORTCUTS_EDIT_IN_PREFERENCES),
-                DialogButtonKind::Secondary,
-                Some(Message::Overlay(OverlayMsg::ShortcutsPreferencesPressed)),
-                tokens,
+                OverlayMsg::ShortcutsPreferencesPressed,
             ),
-            styles::dialog_button(
+            action(
+                FooterKind::Cancel,
                 t!(i18n, ids::DIALOG_BUTTON_CLOSE),
-                DialogButtonKind::Primary,
-                Some(Message::Overlay(OverlayMsg::CloseKeyboardShortcuts)),
-                tokens,
+                OverlayMsg::CloseKeyboardShortcuts,
             ),
         ],
-        Padding::from([px(12.0), px(16.0)]),
-        tokens,
+        Some(hint.into()),
     )
 }
 

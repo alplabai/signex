@@ -2,17 +2,15 @@
 //! the Changed-only chip and the name filter, then the rules under their
 //! group subheads, each with its severity control.
 
-use iced::widget::{Column, Row, Space, column, container, row, svg};
-use iced::{Alignment, Background, Border, Color, Element, Font, Length, Padding, Shadow, Theme};
-use iced::{Vector, Widget};
+use iced::widget::{Column, Space, column, container, row, svg};
+use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Theme, Widget};
 use signex_erc::{RuleKind, Severity};
 use signex_i18n::{ids, t};
-use signex_types::theme::ThemeTokens;
 use signex_widgets::chips::{ChipMetrics, chip};
-use signex_widgets::segmented::SegmentedMetrics;
 use signex_widgets::{button, raw, text, text_input};
 
-use super::{RuleEditor, RuleRow, Segment, TS, rule_sections, section_heading, severity_segments};
+use super::severity_control::{SEVERITY_COL, severity_control};
+use super::{RuleEditor, RuleRow, TS, rule_sections, section_heading};
 use crate::styles::tokens::{ResolvedTokens, resolve};
 use crate::styles::{ChromeMetrics, Radii, Spacing, ti};
 
@@ -23,13 +21,7 @@ const CM: ChromeMetrics = ChromeMetrics::DEFAULT;
 const FILTER_W: f32 = TS.body * 180.0 / 12.0;
 const ROW_H: f32 = TS.body * 28.0 / 12.0;
 const DOT: f32 = TS.body * 6.0 / 12.0;
-const SEG_H: f32 = TS.body * 20.0 / 12.0;
-const SEG_LETTER_W: f32 = TS.body * 26.0 / 12.0;
-const SEG_OFF_W: f32 = TS.body * 34.0 / 12.0;
-const SEG_ON_W: f32 = TS.body * 40.0 / 12.0;
 const ICON: f32 = TS.body * 13.0 / 12.0;
-/// The Severity column of the page's table head: the control's width.
-const SEVERITY_COL: f32 = SEG_LETTER_W * 3.0 + SEG_OFF_W + SP.s;
 
 /// The header row and the grouped rule list.
 pub(super) fn view<M: Clone + 'static>(editor: &RuleEditor<'_, M>) -> Element<'static, M> {
@@ -315,108 +307,5 @@ fn matrix_link<M: Clone + 'static>(
         .padding(0)
         .on_press(open)
         .style(crate::styles::ghost_button(editor.tokens))
-        .boxed()
-}
-
-/// The fill and the label colour of a selected segment.
-fn selected_colors(tokens: &ThemeTokens, r: &ResolvedTokens, value: Severity) -> (Color, Color) {
-    let paper = ti(tokens.paper);
-    match value {
-        Severity::Error => (ti(tokens.error), paper),
-        Severity::Warning => (ti(tokens.warning), paper),
-        Severity::Info => (r.info, paper),
-        Severity::Off => (r.raised, ti(tokens.text)),
-    }
-}
-
-/// A rule's severity control: a sunken track of E / W / I / Off segments
-/// (On / Off for an on/off-only rule), the selected one filled in its
-/// severity colour. Inert when the editor is read-only.
-fn severity_control<M: Clone + 'static>(
-    editor: &RuleEditor<'_, M>,
-    r: &ResolvedTokens,
-    rule: RuleKind,
-    current: Severity,
-) -> Element<'static, M> {
-    let tokens = editor.tokens;
-    let m = SegmentedMetrics::from_text_size(TS.body);
-    let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
-    let (ink4, shadow) = (r.ink4, r.shadow);
-    let mut track: Row<Element<'static, M>> = Row::new().spacing(m.gap);
-    for Segment {
-        value,
-        label,
-        selected,
-    } in severity_segments(rule, current)
-    {
-        // Off and On are words; E / W / I are mono letters.
-        let is_word = value == Severity::Off || rule.is_on_off_only();
-        let width = match (value, is_word) {
-            (Severity::Off, _) => SEG_OFF_W,
-            (_, true) => SEG_ON_W,
-            (_, false) => SEG_LETTER_W,
-        };
-        let (fill, ink) = if selected {
-            selected_colors(tokens, r, value)
-        } else {
-            (Color::TRANSPARENT, ink4)
-        };
-        let raised = selected && value == Severity::Off;
-        let font = if is_word {
-            Font {
-                weight: iced::font::Weight::Medium,
-                ..signex_widgets::ui_font::regular()
-            }
-        } else {
-            Font {
-                weight: iced::font::Weight::Semibold,
-                ..mono
-            }
-        };
-        let segment = button(
-            text(t!(editor.i18n, label))
-                .size(TS.caption)
-                .font(font)
-                .color(ink)
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .align_x(iced::alignment::Horizontal::Center)
-                .align_y(iced::alignment::Vertical::Center),
-        )
-        .padding(0)
-        .width(width)
-        .height(SEG_H)
-        .on_press_maybe(editor.editable.then(|| (editor.on_severity)(rule, value)))
-        .style(move |_: &Theme, _| button::Style {
-            background: Some(Background::Color(fill)),
-            text_color: ink,
-            border: Border {
-                radius: m.segment_radius.into(),
-                ..Border::default()
-            },
-            shadow: if raised {
-                Shadow {
-                    color: shadow,
-                    offset: Vector::new(0.0, m.shadow_offset),
-                    blur_radius: m.shadow_blur,
-                }
-            } else {
-                Shadow::default()
-            },
-            ..button::Style::default()
-        });
-        track = track.push(segment.boxed());
-    }
-    let sunken = r.sunken;
-    container(track)
-        .padding(m.track_pad)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(sunken)),
-            border: Border {
-                radius: Radii::GRAPHITE.control.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
         .boxed()
 }

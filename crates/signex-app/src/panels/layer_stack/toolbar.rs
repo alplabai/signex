@@ -47,29 +47,28 @@ pub(super) fn view<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Too
         .push(on_row(
             ctx,
             facts,
-            ids::PCB_STACK_MOVE_UP,
+            crate::icons::icon_chrome_arrow_up(ctx.theme_id),
             moved(true),
             ids::PCB_STACK_MOVE_UP,
         ))
         .push(on_row(
             ctx,
             facts,
-            ids::PCB_STACK_MOVE_DOWN,
+            crate::icons::icon_chrome_arrow_down(ctx.theme_id),
             moved(false),
             ids::PCB_STACK_MOVE_DOWN,
         ))
         .push(on_row(
             ctx,
             facts,
-            ids::PCB_STACK_REMOVE,
+            crate::icons::icon_chrome_trash(ctx.theme_id),
             removed,
             ids::PCB_STACK_REMOVE_TIP,
         ))
         .separator()
-        .push(action(
+        .push(menu_action(
             ctx,
             ids::PCB_STACK_PRESETS,
-            None,
             ids::PCB_STACK_PRESETS_UNAVAILABLE,
         ))
         .push(action(
@@ -78,10 +77,9 @@ pub(super) fn view<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Too
             None,
             ids::PCB_STACK_IMPORT_UNAVAILABLE,
         ))
-        .push(action(
+        .push(menu_action(
             ctx,
             ids::PCB_STACK_EXPORT,
-            None,
             ids::PCB_STACK_EXPORT_UNAVAILABLE,
         ))
         .push(symmetric(ctx, facts))
@@ -172,32 +170,54 @@ fn add_list<'a>(ctx: &'a PanelContext, facts: &'a LayerStackFacts) -> Element<'a
     )
 }
 
-/// A button that acts on the selected row; inert without one.
+/// An icon button that acts on the selected row; inert without one.
 fn on_row<'a>(
     ctx: &'a PanelContext,
     facts: &LayerStackFacts,
-    label: MessageId,
+    glyph: iced::widget::svg::Handle,
     event: LayerStackMsg,
     tip: MessageId,
 ) -> Element<'a, PanelMsg> {
     let live = !facts.read_only && facts.selected.is_some();
     let tip = if live { tip } else { ids::PCB_STACK_SELECT_TIP };
-    action(ctx, label, live.then(|| msg(event)), tip)
+    let face = crate::kit::icon_button(&ctx.tokens, glyph, live.then(|| msg(event)));
+    hint_tooltip(
+        face,
+        t!(ctx.i18n, tip),
+        &ctx.tokens,
+        iced::widget::tooltip::Position::Bottom,
+    )
 }
 
-/// A ghost button with a hint; inert without a message.
+/// A small bordered button with a hint; inert without a message.
 fn action<'a>(
     ctx: &'a PanelContext,
     label: MessageId,
     on_press: Option<PanelMsg>,
     tip: MessageId,
 ) -> Element<'a, PanelMsg> {
-    let face = button(text(t!(ctx.i18n, label)).size(TS.dense))
-        .padding([SP.xs, SP.s])
-        .style(form_look::ghost_button)
-        .on_press_maybe(on_press);
+    let face = crate::kit::button::small_labelled(
+        t!(ctx.i18n, label).into(),
+        crate::kit::button::small(&ctx.tokens),
+        on_press,
+    );
     hint_tooltip(
-        face.boxed(),
+        face,
+        t!(ctx.i18n, tip),
+        &ctx.tokens,
+        iced::widget::tooltip::Position::Bottom,
+    )
+}
+
+/// [`action`] with a menu chevron; inert, with its reason as the hint.
+fn menu_action<'a>(
+    ctx: &'a PanelContext,
+    label: MessageId,
+    tip: MessageId,
+) -> Element<'a, PanelMsg> {
+    let face = crate::kit::button::small_menu(&ctx.tokens, t!(ctx.i18n, label).into(), None);
+    hint_tooltip(
+        face,
         t!(ctx.i18n, tip),
         &ctx.tokens,
         iced::widget::tooltip::Position::Bottom,
@@ -258,9 +278,13 @@ fn fab_profile<'a>(ctx: &'a PanelContext, facts: &LayerStackFacts) -> Element<'a
     } else {
         ids::PCB_STACK_FAB_NO_PROJECT_TIP
     };
-    let face = button(text(name).size(TS.dense).color(ti(ctx.tokens.accent)))
-        .padding([SP.xs, SP.s])
-        .style(form_look::ghost_button)
+    // The accent link text of the mockup's `.lnk`; neutral (disabled ink)
+    // without a project, never a copper chip.
+    let size = crate::kit::button::size(true);
+    let face = button(text(name).size(TS.dense))
+        .height(size.height)
+        .padding(size.padding)
+        .style(crate::kit::button::link(&ctx.tokens))
         .on_press_maybe(facts.has_project.then_some(PanelMsg::OpenRules));
     let link = hint_tooltip(
         face.boxed(),

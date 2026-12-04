@@ -219,7 +219,7 @@ fn a_saved_set_survives_a_restart() {
     let (mut app, path, main) = open();
     let _ = app.update(Message::Pcb(PcbMsg::View(PcbViewMsg::LayerHidden(BOTTOM))));
     open_set_menu(&mut app, main, "All");
-    pick_row(&mut app, main, "Save current as set...");
+    pick_row(&mut app, main, "Save current as set…");
     let set_menu = |m: LayerSetMenuMsg| Message::Pcb(PcbMsg::LayerSetMenu(m));
     let _ = app.update(set_menu(LayerSetMenuMsg::NameEdited("Top side".into())));
     let _ = app.update(set_menu(LayerSetMenuMsg::NameSubmitted));

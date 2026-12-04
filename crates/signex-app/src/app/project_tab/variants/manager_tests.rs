@@ -362,7 +362,7 @@ fn the_style_names_read_from_the_catalog() {
     let i18n = signex_i18n::I18n::en_us();
     assert_eq!(
         i18n.message_plain(signex_i18n::ids::VARIANT_MANAGER_SETTINGS, &[]),
-        "Settings..."
+        "Settings…"
     );
     let labels: Vec<String> = NotFittedStyle::ALL
         .iter()

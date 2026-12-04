@@ -775,8 +775,10 @@ mod tests {
     }
 
     /// The search field gives up width first: the widest panel gives it
-    /// the mock's width, a side dock its least, the bottom dock what lies
-    /// between, and Follow newest stays in the panel.
+    /// the mock's width; a side dock stacks it on a row of its own at the
+    /// stacked width (U14); the bottom dock shares the row with the
+    /// filters, so the field shrinks there, never under its minimum and
+    /// never over the mock's width; Follow newest stays in the panel.
     #[test]
     fn the_search_field_shrinks_so_follow_newest_stays_in_the_dock() {
         let ctx = context_with_one_row();
@@ -793,10 +795,29 @@ mod tests {
         };
         let (wide, dock, side) = (input_width(1400.0), input_width(890.0), input_width(290.0));
         assert!(
-            (wide - side - (layout::SEARCH_W - layout::SEARCH_MIN)).abs() < 0.5,
-            "the mock's width at 1400 px, the least in a side dock: {wide} {side}"
+            (wide - side - (layout::SEARCH_W - layout::SEARCH_STACKED)).abs() < 0.5,
+            "the mock's width at 1400 px, the stacked width in a side dock: {wide} {side}"
         );
-        assert!(side <= dock && dock <= wide, "{side} {dock} {wide}");
+        // The probe reads the text area inside the field (its own padding
+        // and search glyph): the same inset in every dock, taken from the
+        // widest one, where the field has the mock's width.
+        let pad = layout::SEARCH_W - wide;
+        assert!(
+            pad > 0.0 && pad < layout::SEARCH_MIN / 2.0,
+            "the field's inset at 1400 px: {pad} ({wide})"
+        );
+        assert!(
+            (side - (layout::SEARCH_STACKED - pad)).abs() < 0.5,
+            "the stacked width in a side dock: {side}"
+        );
+        assert!(
+            layout::SEARCH_MIN - pad - 0.5 <= dock && dock <= wide,
+            "the bottom dock shrinks the field between its minimum and the mock's width: {dock} ({wide})"
+        );
+        // The stacked field keeps room for the placeholder (about 0.45 em a
+        // character), so a side dock never cuts it.
+        let text_em = placeholder.chars().count() as f32 * 0.45;
+        assert!(side >= text_em * TS.body, "{side} cuts {placeholder:?}");
         let follow = bounds(&laid_out(&ctx, SHORT_DOCK), "Follow newest");
         assert!(follow.x + follow.width <= SHORT_DOCK.width, "{follow:?}");
     }

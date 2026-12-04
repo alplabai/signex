@@ -484,7 +484,7 @@ fn the_net_classes_mode_is_a_class_list_over_the_selected_class() {
     let texts = panel_texts(&ctx);
     for want in [
         "Add Class",
-        "The first matching class wins.",
+        "The first matching class wins; reorder to change it.",
         "Power",
         "0.500 / 0.300",
         "1 + 1 pattern",
@@ -577,4 +577,38 @@ fn a_class_summary_reads_unset_rules_as_a_dash_and_shows_vias_once_set() {
     let count = super::super::board_net_classes::member_count;
     class.nets = vec!["A".into(), "B".into()];
     assert_eq!(clean(count(i18n, &class)), "2 nets");
+}
+
+/// Mockup row 106: the Nets table heads are the kit's upper-case header.
+#[test]
+fn the_nets_table_has_upper_case_heads() {
+    let ctx = panel_ctx(PcbPanelMode::Nets);
+    let texts = panel_texts(&ctx);
+    for want in ["NET", "CLASS", "NODES", "LENGTH", "GND"] {
+        assert!(shows(&texts, want), "{want}: {texts:?}");
+    }
+}
+
+/// Mockup row 8: a detached panel lists the nets compactly (name and pad
+/// count under the mode switch), without the table's heads, in both themes;
+/// the other modes keep their docked view.
+#[test]
+fn a_detached_panel_lists_the_nets_compactly() {
+    use signex_types::theme::{ThemeId, theme_tokens};
+    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let mut ctx = panel_ctx(PcbPanelMode::Nets);
+        ctx.tokens = theme_tokens(id);
+        let texts: Vec<String> = crate::layout_probe::lay_out_texts(compact_view(&ctx), PANEL)
+            .into_iter()
+            .map(|t| t.text.replace(['\u{2068}', '\u{2069}'], ""))
+            .collect();
+        for want in ["GND", "USB_P", "0 pads"] {
+            assert!(shows(&texts, want), "{id:?} {want}: {texts:?}");
+        }
+        assert!(!shows(&texts, "NODES"), "{id:?}: no table heads: {texts:?}");
+    }
+    let ctx = panel_ctx(PcbPanelMode::DiffPairs);
+    let docked = crate::layout_probe::lay_out_texts(view(&ctx), PANEL);
+    let detached = crate::layout_probe::lay_out_texts(compact_view(&ctx), PANEL);
+    assert_eq!(docked, detached, "another mode is the docked view");
 }

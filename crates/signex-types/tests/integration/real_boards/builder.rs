@@ -89,6 +89,7 @@ impl Builder {
             track_min_width: 0.15,
             via_min_diameter: 0.45,
             via_min_drill: 0.2,
+            pour_clearance: None,
         });
         let mut builder = Builder {
             board,

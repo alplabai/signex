@@ -186,6 +186,7 @@ impl PcbDefaults {
                 track_min_width: self.track_width_mm,
                 via_min_diameter: self.via_diameter_mm,
                 via_min_drill: self.via_drill_mm,
+                pour_clearance: None,
             }),
             nets: Vec::new(),
             footprints: Vec::new(),

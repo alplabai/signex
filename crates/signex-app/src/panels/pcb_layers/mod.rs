@@ -48,7 +48,7 @@ const EYE_OFF: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="14" he
 
 /// The eye icons, built once (the shared icon set will take them over).
 /// The Component Properties' text eyes draw the same icons.
-pub(in crate::panels) fn eye_handle(hidden: bool) -> svg::Handle {
+pub(crate) fn eye_handle(hidden: bool) -> svg::Handle {
     static OPEN: OnceLock<svg::Handle> = OnceLock::new();
     static SHUT: OnceLock<svg::Handle> = OnceLock::new();
     let (cell, bytes) = if hidden {

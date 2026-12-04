@@ -151,12 +151,14 @@ pub(crate) fn view<'a>(
     }
 
     let footer = footer_strip(
-        vec![dialog_button(
-            t!(i18n, ids::LIBRARY_PRIMITIVE_PICKER_BROWSE),
-            DialogButtonKind::Ghost,
-            Some(msg(PrimitivePickerMsg::Browse)),
-            tokens,
-        )],
+        vec![
+            // An accent text link, not a bordered button (mockup row 131).
+            button(text(t!(i18n, ids::LIBRARY_PRIMITIVE_PICKER_BROWSE)).size(TS.body))
+                .padding([SP.xs, SP.m])
+                .style(crate::kit::link(tokens))
+                .on_press(msg(PrimitivePickerMsg::Browse))
+                .boxed(),
+        ],
         vec![
             cancel_btn(
                 t!(i18n, ids::DIALOG_BUTTON_CANCEL),

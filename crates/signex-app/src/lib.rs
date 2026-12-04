@@ -68,8 +68,7 @@ pub mod smart_paste;
 mod ignore;
 pub mod keyboard_shortcuts_modal;
 pub mod keymap;
-// The shared view builders (#3480); crate-internal.
-mod kit;
+pub mod kit;
 pub mod launch;
 pub mod layer_strip_prefs;
 #[cfg(test)]

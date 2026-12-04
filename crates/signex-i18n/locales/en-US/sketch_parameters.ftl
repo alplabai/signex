@@ -44,6 +44,8 @@ sketch-parameters-use-linear = linear pattern
 sketch-parameters-use-grid = grid pattern
 sketch-parameters-use-circular = circular pattern
 sketch-parameters-use-pad = pad { $number }
+# Several pads read one parameter: the Used by column shows their count.
+sketch-parameters-use-pads = { $count } pads
 sketch-parameters-use-pour = pour
 sketch-parameters-use-cutout = cutout
 sketch-parameters-use-hole = mounting hole

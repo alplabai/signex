@@ -52,6 +52,9 @@ const FILL_BOTTOM_INSET: f32 = 22.0;
 const PAD_Y: f32 = 62.0;
 const OWN_PAD_X: f32 = 86.0;
 const OTHER_PAD_X: f32 = 196.0;
+/// Right edge of the Clearance label (mockup row 99: 236 of 264), so it
+/// stands clear of the panel's right edge.
+const CLEARANCE_LABEL_X: f32 = VIEW_W - 28.0;
 
 /// The illustration of the selected areas `f`.
 pub(in crate::panels::pcb_primitive_properties) fn illustration(
@@ -138,7 +141,7 @@ pub(in crate::panels::pcb_primitive_properties) fn illustration(
         .part(
             Part::leader(Leader {
                 at: edge_out,
-                label_at: Point::new(VIEW_W - 6.0, TOP + 8.0),
+                label_at: Point::new(CLEARANCE_LABEL_X, TOP + 12.0),
                 label: t!(i18n, ids::PCB_PRIM_CLEARANCE).into(),
                 anchor: Anchor::End,
             })

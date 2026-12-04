@@ -93,20 +93,20 @@ pub(super) fn disabled_checkbox_pip<'a, M: 'a>(
         .boxed()
 }
 
-/// Toggle-pill style (order choice, lock): selected takes the `selected`
-/// fill, its ink and an accent hairline; unselected is a field box.
+/// Option-card style (order choice, direction, numbering): selected takes
+/// the `selected` fill, its ink and a neutral `ink4` hairline (mockup
+/// `.opt.on`); unselected is a field box.
 pub(super) fn toggle_style(
     theme_tokens: &ThemeTokens,
     selected: bool,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     let r = tokens::resolve(theme_tokens);
-    let accent = tokens::accent(theme_tokens);
     let ink = crate::styles::ti(theme_tokens.text);
     let hover = tokens::hover_overlay(theme_tokens);
     move |_: &Theme, status: button::Status| {
         let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
         let (fill, edge, fg) = if selected {
-            (r.selected, accent, r.selected_ink)
+            (r.selected, r.ink4, r.selected_ink)
         } else if hovered {
             (hover, r.line_strong, ink)
         } else {

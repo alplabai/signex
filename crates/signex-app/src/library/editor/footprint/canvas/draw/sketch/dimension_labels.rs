@@ -364,6 +364,9 @@ pub(in crate::library::editor::footprint::canvas::draw) fn draw_sketch_values(
 mod tests {
     use super::*;
 
+    /// Any ink: these tests measure where labels go, not their colour.
+    const TEST_INK: Color = Color::from_rgb(1.0, 0.0, 0.0);
+
     fn label_rect(text: &str) -> Rectangle {
         crate::library::editor::footprint::canvas::glyph_layout::label_rect(
             Point::new(100.0, 50.0),
@@ -376,7 +379,7 @@ mod tests {
     /// value in the label's own ink.
     #[test]
     fn a_bound_dimension_draws_its_name_in_the_parameter_ink() {
-        let ink = LabelInk::new(Color::from_rgb(1.0, 0.0, 0.0));
+        let ink = LabelInk::new(TEST_INK);
         let text = "pitch · 0.65 mm";
         let runs = name_runs(text, label_rect(text), &ink, ink.text).expect("a name");
         assert_eq!(runs[0].text, "pitch");
@@ -392,7 +395,7 @@ mod tests {
     /// the value turns to danger.
     #[test]
     fn a_conflicting_value_leaves_the_name_ink_alone() {
-        let ink = LabelInk::new(Color::from_rgb(1.0, 0.0, 0.0));
+        let ink = LabelInk::new(TEST_INK);
         let text = "pitch · 0.65 mm";
         let runs = name_runs(text, label_rect(text), &ink, ink.danger).expect("a name");
         assert_eq!(runs[0].colour, ink.parameter);
@@ -401,7 +404,7 @@ mod tests {
 
     #[test]
     fn a_label_without_a_name_has_no_runs() {
-        let ink = LabelInk::new(Color::from_rgb(1.0, 0.0, 0.0));
+        let ink = LabelInk::new(TEST_INK);
         assert!(name_runs("0.70 mm", label_rect("0.70 mm"), &ink, ink.text).is_none());
     }
 
@@ -413,7 +416,7 @@ mod tests {
         let ground = super::super::super::graphite::board_look().bg;
         let luminance = |c: Color| 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
         for _theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
-            let ink = LabelInk::new(Color::from_rgb(1.0, 0.0, 0.0));
+            let ink = LabelInk::new(TEST_INK);
             assert_eq!(ink.parameter, SketchInk::board().parameter);
             assert!((luminance(ink.parameter) - luminance(ground)).abs() > 0.3);
         }
@@ -424,7 +427,7 @@ mod tests {
 
     #[test]
     fn an_edited_value_draws_in_the_accent_and_an_unreadable_one_in_danger() {
-        let ink = LabelInk::new(Color::from_rgb(1.0, 0.0, 0.0));
+        let ink = LabelInk::new(TEST_INK);
         let paint = |editing, invalid, conflicting| {
             value_look(&ink, editing, invalid, conflicting, false).paint
         };
@@ -437,7 +440,7 @@ mod tests {
 
     #[test]
     fn a_reference_value_draws_dashed_in_the_reference_ink() {
-        let ink = LabelInk::new(Color::from_rgb(1.0, 0.0, 0.0));
+        let ink = LabelInk::new(TEST_INK);
         assert_eq!(ink.reference, SketchInk::board().reference);
         let look = value_look(&ink, false, false, false, true);
         assert!(look.dashed);
@@ -460,7 +463,7 @@ mod tests {
 
     #[test]
     fn the_board_ground_labels_take_the_mockup_pill() {
-        let ink = LabelInk::new(Color::from_rgb(1.0, 0.0, 0.0));
+        let ink = LabelInk::new(TEST_INK);
         assert_eq!(ink.fill, SketchInk::board().pill);
         assert_eq!(ink.text, SketchInk::board().label);
         assert_eq!(ink.border, SketchInk::board().pill_border);

@@ -15,8 +15,8 @@ mod model_tests;
 #[cfg(test)]
 mod view_tests;
 
-use iced::widget::{Column, Space, column, container, mouse_area, row, scrollable};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::widget::{Column, Space, column, container, mouse_area, row};
+use iced::{Alignment, Background, Border, Element, Length, Padding, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_widgets::text;
 
@@ -28,6 +28,9 @@ pub use model::{
 use model::{ObjectNoun, RowName, RowValue, ValueWord};
 
 use super::{PanelContext, PanelMsg};
+use crate::kit::metrics::{
+    TABLE_FRAME_MARGIN_BOTTOM, TABLE_FRAME_MARGIN_LEFT, TABLE_FRAME_MARGIN_TOP,
+};
 use crate::styles::{Radii, Spacing, TypeScale, ti, tokens::resolve};
 
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -113,18 +116,22 @@ fn rule<'a>(ctx: &PanelContext) -> Element<'a, PanelMsg> {
 fn table<'a>(ctx: &'a PanelContext, view: &'a ObjectListView) -> Element<'a, PanelMsg> {
     let i18n = &*ctx.i18n;
     let muted = resolve(&ctx.tokens).ink3;
+    // The kit header: upper case on the chrome fill, over the row cells.
     let head = |id: Option<MessageId>, w: Length| -> Element<'a, PanelMsg> {
-        let label: Element<'a, PanelMsg> = match id {
-            Some(id) => text(t!(i18n, id)).size(TS.caption).color(muted).boxed(),
-            None => Space::new().boxed(),
-        };
-        container(label)
-            .width(w)
-            .height(ROW_H)
-            .align_y(iced::alignment::Vertical::Center)
-            .boxed()
+        match id {
+            Some(id) => crate::kit::table_header_flush(
+                &ctx.tokens,
+                t!(i18n, id),
+                w,
+                iced::alignment::Horizontal::Left,
+            ),
+            None => Space::new()
+                .width(w)
+                .height(crate::kit::metrics::TABLE_HEADER_HEIGHT)
+                .boxed(),
+        }
     };
-    let mut list: Column<Element<'a, PanelMsg>> = column![
+    let heading = container(
         row![
             head(None, Length::Fixed(KIND_W)),
             head(
@@ -142,9 +149,10 @@ fn table<'a>(ctx: &'a PanelContext, view: &'a ObjectListView) -> Element<'a, Pan
         ]
         .spacing(SP.s)
         .padding([0.0, SP.l]),
-        rule(ctx),
-    ]
-    .width(Length::Fill);
+    )
+    .width(Length::Fill)
+    .style(crate::styles::toolbar_strip(&ctx.tokens));
+    let mut list: Column<Element<'a, PanelMsg>> = column![heading, rule(ctx)].width(Length::Fill);
     if view.reading {
         list = list.push(note(t!(i18n, ids::PANELS_OBJECT_LIST_READING), muted));
     }
@@ -153,6 +161,7 @@ fn table<'a>(ctx: &'a PanelContext, view: &'a ObjectListView) -> Element<'a, Pan
     }
     for r in view.rows.iter().take(view.row_limit) {
         list = list.push(object_row(ctx, view, r));
+        list = list.push(rule(ctx));
     }
     let more = view.rows.len().saturating_sub(view.row_limit);
     if more > 0 {
@@ -169,10 +178,22 @@ fn table<'a>(ctx: &'a PanelContext, view: &'a ObjectListView) -> Element<'a, Pan
     if !view.rows.is_empty() {
         list = list.push(note(t!(i18n, ids::PANELS_OBJECT_LIST_HINT), muted));
     }
-    scrollable(list)
+    // The table sits in a bordered, rounded frame (mockup #57) with its own
+    // margin; the scrollbar takes a gutter inside it.
+    let frame = container(crate::kit::pane_scroll(&ctx.tokens, list.boxed()))
         .width(Length::Fill)
         .height(Length::Fill)
-        .style(super::form_look::scrollbar_style)
+        .clip(true)
+        .style(crate::styles::card(&ctx.tokens));
+    container(frame)
+        .padding(Padding {
+            top: TABLE_FRAME_MARGIN_TOP,
+            right: SP.m,
+            bottom: TABLE_FRAME_MARGIN_BOTTOM,
+            left: TABLE_FRAME_MARGIN_LEFT,
+        })
+        .width(Length::Fill)
+        .height(Length::Fill)
         .boxed()
 }
 

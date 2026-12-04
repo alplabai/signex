@@ -327,3 +327,18 @@ pub(in crate::app::view::dialogs) fn dependent<'a>(
         None => control,
     }
 }
+
+/// One button of a [`crate::kit::dialog_footer`]: its kind fixes the side,
+/// the order and the look.
+pub(in crate::app::view::dialogs) fn footer_action<'a>(
+    kind: crate::kit::FooterKind,
+    label: impl Into<Label<'a>>,
+    on_press: Option<Message>,
+) -> crate::kit::FooterAction<'a, Message> {
+    crate::kit::FooterAction {
+        kind,
+        label: label.into(),
+        on_press,
+        icon: None,
+    }
+}

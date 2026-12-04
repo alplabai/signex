@@ -160,7 +160,7 @@ fn a_newer_minors_link_form_opens_read_only_and_keeps_its_value() {
     let wider = format!("{}@channel-2", link());
     let text = save(&board).replace(&link().to_string(), &wider).replacen(
         SNXPCB_FORMAT_V1_15,
-        "snxpcb/1.19",
+        "snxpcb/1.99",
         1,
     );
     let file = SnxPcb::parse(&text).expect("a newer minor opens");

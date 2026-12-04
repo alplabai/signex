@@ -3,7 +3,7 @@
 //! narrow dock; these give it four of nine so a long label wraps by word.
 
 use iced::widget::{container, row};
-use iced::{Background, Border, Color, Element, Length, Theme, Widget};
+use iced::{Color, Element, Length, Widget};
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
 use signex_widgets::{raw, text, text_input};
 
@@ -169,19 +169,9 @@ pub(super) fn value_row<'a>(
             )
             .padding([3, 6])
             .width(Length::FillPortion(VALUE_PORTION))
-            .style(move |theme: &Theme| {
-                let (bg, bdr, radius) = form_look::value_box(theme);
-                container::Style {
-                    background: Some(Background::Color(bg)),
-                    border: Border {
-                        width: 1.0,
-                        radius: radius.into(),
-                        color: bdr,
-                        ..Border::default()
-                    },
-                    ..container::Style::default()
-                }
-            }),
+            // The sunken look: a value the panel only reports (mockup
+            // `fld ro`), not a field.
+            .style(form_look::read_only_value),
         ]
         .spacing(SP.m)
         .align_y(iced::Alignment::Center),
@@ -189,6 +179,25 @@ pub(super) fn value_row<'a>(
     .padding([2, PROPERTY_ROW_PAD_X])
     .width(Length::Fill)
     .boxed()
+}
+
+/// A row whose `control` takes half the value column and leaves the other
+/// half empty (mockup `.pr.two`: a short number).
+pub(super) fn half_row<'a>(
+    key: &str,
+    control: Element<'a, PanelMsg>,
+    label_c: Color,
+) -> Element<'a, PanelMsg> {
+    control_row(
+        key,
+        row![
+            container(control).width(Length::Fill),
+            iced::widget::Space::new().width(Length::Fill),
+        ]
+        .spacing(SP.s)
+        .boxed(),
+        label_c,
+    )
 }
 
 /// A pick-list row aligned with `edit_row`: the Graphite pick-list look and
@@ -242,4 +251,52 @@ where
     .padding([2, PROPERTY_ROW_PAD_X])
     .width(Length::Fill)
     .boxed()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::layout_probe::lay_out_inputs;
+    use signex_types::theme::ThemeId;
+
+    const DOCK: iced::Size = iced::Size::new(300.0, 80.0);
+
+    fn field<'a>() -> Element<'a, PanelMsg> {
+        text_input(raw(""), "1.750".to_owned())
+            .width(Length::Fill)
+            .boxed()
+    }
+
+    /// S80 (mockup `.pr.two`): a half row's field is about half the width of
+    /// a full row's, in Graphite Light and Dark.
+    #[test]
+    fn a_half_row_takes_half_the_value_column() {
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let tokens = signex_types::theme::theme_tokens(id);
+            let muted = crate::styles::ti(tokens.text_secondary);
+            let full = lay_out_inputs(control_row("Height", field(), muted), DOCK)[0].bounds;
+            let half = lay_out_inputs(half_row("Height", field(), muted), DOCK)[0].bounds;
+            assert!(
+                half.width < full.width * 0.6,
+                "{id:?}: {half:?} vs {full:?}"
+            );
+            assert!(
+                half.width > full.width * 0.4,
+                "{id:?}: {half:?} vs {full:?}"
+            );
+            assert!((half.x - full.x).abs() < 0.5, "{id:?}: same left edge");
+        }
+    }
+
+    /// S80: a read-only value (Version) is the sunken fill with no border,
+    /// in both themes.
+    #[test]
+    fn a_read_only_value_is_sunken_and_borderless() {
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let theme = crate::app::Signex::id_to_iced_theme(id);
+            let style = form_look::read_only_value(&theme);
+            assert_eq!(style.border.width, 0.0, "{id:?}");
+            assert!(style.background.is_some(), "{id:?}");
+        }
+    }
 }

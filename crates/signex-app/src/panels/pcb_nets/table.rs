@@ -3,11 +3,12 @@
 //! the page every mode shares (list, detail, foot).
 
 use iced::alignment::Horizontal;
-use iced::widget::{Column, Row, column, container, row, scrollable};
-use iced::{Element, Length, Widget as _};
+use iced::widget::{Column, Row, Space, column, container, row};
+use iced::{Element, Length, Padding, Widget as _};
 use signex_i18n::{I18n, MessageId, UserText, ids, t};
+use signex_types::net_class::first_matching_class;
 use signex_widgets::chips::{ChipMetrics, chip};
-use signex_widgets::{Label, button, text, text_input};
+use signex_widgets::{Label, button, text};
 
 use super::model::{PcbNetChip, PcbNetRow, PcbNetsSummary, PcbPanelMsg, class_of, net_chips};
 use super::{SP, TS, board_classes, msg, separator};
@@ -19,6 +20,8 @@ const ROW_H: f32 = TS.body * 2.4;
 const CLASS_W: f32 = TS.body * 5.0;
 const NODES_W: f32 = TS.body * 3.5;
 const LENGTH_W: f32 = TS.body * 4.5;
+/// Width of the colour-dot column ahead of the net name.
+const DOT_COL: f32 = 14.0;
 /// While a detail shows, the list keeps the height of its rows up to this
 /// many net rows and the detail takes the rest, so a short list leaves the
 /// detail room to show whole at the dock's usual height (#3001).
@@ -38,12 +41,13 @@ fn top<'a>(ctx: &'a PanelContext, summary: &PcbNetsSummary) -> Element<'a, Panel
     let i18n = &*ctx.i18n;
     let ui = &ctx.pcb_panel;
     let classes = board_classes(ctx);
-    let filter = text_input(t!(i18n, ids::PANELS_PCB_NETS_FILTER), &ui.filter)
-        .on_input(|s| msg(PcbPanelMsg::FilterChanged(s)))
-        .style(crate::panels::form_look::text_input_style)
-        .size(TS.body)
-        .padding([SP.xs, SP.s])
-        .width(Length::Fill);
+    let filter = crate::kit::search_field(
+        &ctx.tokens,
+        t!(i18n, ids::PANELS_PCB_NETS_FILTER),
+        &ui.filter,
+        |s| msg(PcbPanelMsg::FilterChanged(s)),
+        None,
+    );
     let in_force = ui.chip_in_force(summary, classes);
     let metrics = ChipMetrics::from_text_size(TS.body);
     let mut chips: Row<Element<'a, PanelMsg>> = Row::new().spacing(metrics.row_gap);
@@ -81,17 +85,15 @@ fn cell<'a>(
         .boxed()
 }
 
+/// The kit header row on the chrome strip, over the dot column, the name,
+/// the class and the two number columns.
 fn header<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
     let i18n = &*ctx.i18n;
-    let muted = resolve(&ctx.tokens).ink3;
     let head = |id: MessageId, width: Length, align: Horizontal| {
-        cell(
-            text(t!(i18n, id)).size(TS.section).color(muted).boxed(),
-            width,
-            align,
-        )
+        crate::kit::table_header_flush(&ctx.tokens, t!(i18n, id), width, align)
     };
-    row![
+    let line = row![
+        Space::new().width(DOT_COL).height(Length::Shrink),
         head(
             ids::PANELS_PCB_NETS_COLUMN_NET,
             Length::Fill,
@@ -113,8 +115,22 @@ fn header<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
             Horizontal::Right
         ),
     ]
-    .padding([0.0, SP.l])
-    .boxed()
+    .padding(Padding {
+        left: SP.l,
+        right: SP.l,
+        ..Padding::ZERO
+    });
+    container(line)
+        .width(Length::Fill)
+        .style(crate::styles::toolbar_strip(&ctx.tokens))
+        .boxed()
+}
+
+/// The net's colour dot: its class's colour, or a ring with no class colour.
+pub(super) fn net_dot<'a>(ctx: &PanelContext, net: &str, side: f32) -> Element<'a, PanelMsg> {
+    let color = first_matching_class(board_classes(ctx), net)
+        .and_then(crate::panels::board_net_classes::class_color);
+    crate::kit::dot(&ctx.tokens, color, side)
 }
 
 /// One net: a click selects it and highlights it on the board.
@@ -139,6 +155,11 @@ fn net_row<'a>(ctx: &'a PanelContext, net: &'a PcbNetRow) -> Element<'a, PanelMs
         None => t!(i18n, ids::PANELS_PCB_NETS_NO_CLASS).into(),
     };
     let line = row![
+        cell(
+            net_dot(ctx, &net.name, crate::panels::board_net_classes::DOT_SIDE),
+            Length::Fixed(DOT_COL),
+            Horizontal::Left
+        ),
         cell(
             text(UserText::new(net.name.as_str()))
                 .size(TS.body)
@@ -247,16 +268,11 @@ pub(super) fn page<'a>(
     } else {
         (Length::Fill, Length::Fill)
     };
-    let list = container(
-        scrollable(list)
-            .width(Length::Fill)
-            .height(scroll_h)
-            .style(crate::panels::form_look::scrollbar_style),
-    )
-    .width(Length::Fill)
-    .height(box_h)
-    .clip(true)
-    .boxed();
+    let list = container(crate::kit::pane_scroll(&ctx.tokens, list.boxed()).height(scroll_h))
+        .width(Length::Fill)
+        .height(box_h)
+        .clip(true)
+        .boxed();
     let mut page: Column<Element<'a, PanelMsg>> =
         Column::new().width(Length::Fill).height(Length::Fill);
     for part in head {
@@ -273,6 +289,80 @@ pub(super) fn page<'a>(
         );
     }
     page.push(separator(ctx)).push(foot).boxed()
+}
+
+/// One net of the compact list (mockup `.lrow`): its colour dot, its name in
+/// mono and its pad count; a click selects it like a row of the table.
+fn compact_row<'a>(ctx: &'a PanelContext, net: &'a PcbNetRow) -> Element<'a, PanelMsg> {
+    let i18n = &*ctx.i18n;
+    let is_selected = ctx.pcb_panel.selected.as_deref() == Some(net.name.as_str());
+    let (ink, muted) = if is_selected {
+        crate::panels::graphite::selected_row_inks(&ctx.tokens)
+    } else {
+        (ti(ctx.tokens.text), resolve(&ctx.tokens).ink4)
+    };
+    let mono = crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT);
+    let line = row![
+        net_dot(ctx, &net.name, crate::panels::board_net_classes::DOT_SIDE),
+        text(UserText::new(net.name.as_str()))
+            .size(TS.body)
+            .font(mono)
+            .color(ink)
+            .width(Length::Fill)
+            .wrapping(iced::widget::text::Wrapping::None)
+            .ellipsis(iced::widget::text::Ellipsis::End),
+        text(t!(i18n, ids::PANELS_PCB_NETS_PAD_COUNT, "count" => net.pads.len()))
+            .size(TS.caption)
+            .color(muted)
+            .wrapping(iced::widget::text::Wrapping::None),
+    ]
+    .spacing(SP.s)
+    .height(ROW_H)
+    .align_y(iced::Alignment::Center);
+    button(line)
+        .width(Length::Fill)
+        .padding(Padding {
+            left: SP.s,
+            right: SP.s,
+            ..Padding::ZERO
+        })
+        .on_press(msg(PcbPanelMsg::NetClicked(net.name.clone())))
+        .style(crate::styles::hover_row(&ctx.tokens, is_selected))
+        .boxed()
+}
+
+/// The Nets mode of a detached panel window (mockup row 8): the filter over
+/// the compact `.lrow` list, in place of the table.
+pub(super) fn compact_nets<'a>(
+    ctx: &'a PanelContext,
+    summary: &'a PcbNetsSummary,
+) -> Element<'a, PanelMsg> {
+    let filter = crate::kit::search_field(
+        &ctx.tokens,
+        t!(&*ctx.i18n, ids::PANELS_PCB_NETS_FILTER),
+        &ctx.pcb_panel.filter,
+        |s| msg(PcbPanelMsg::FilterChanged(s)),
+        None,
+    );
+    let mut list = column![
+        container(filter)
+            .padding(crate::kit::inset::panel())
+            .width(Length::Fill)
+    ]
+    .width(Length::Fill);
+    let shown = ctx.pcb_panel.shown(summary, board_classes(ctx), &ctx.i18n);
+    if shown.is_empty() {
+        let id = if summary.nets.is_empty() {
+            ids::PANELS_PCB_NETS_EMPTY
+        } else {
+            ids::PANELS_PCB_NETS_NO_MATCH
+        };
+        list = list.push(note(ctx, id));
+    }
+    for net in shown {
+        list = list.push(compact_row(ctx, net));
+    }
+    list.push(footer(ctx, summary)).boxed()
 }
 
 /// The whole mode: list on top, the selected net's detail below it.

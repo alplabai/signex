@@ -38,6 +38,15 @@ pub(crate) fn written_text(written: &FabWritten, i18n: &I18n) -> Localized {
     )
 }
 
+/// The bold lead of the written banner: "14 files written to".
+pub(crate) fn written_lead(written: &FabWritten, i18n: &I18n) -> Localized {
+    t!(
+        i18n,
+        ids::FAB_OUTPUTS_WRITTEN_TO,
+        "count" => written.files.len()
+    )
+}
+
 /// The catalog message of why Generate wrote nothing, and its `why`.
 fn problem_message(problem: &FabProblem) -> (MessageId, Option<String>) {
     let (id, why) = match problem {

@@ -12,7 +12,8 @@ use iced::{Element, Length};
 use signex_i18n::{MessageId, ids, t};
 use signex_widgets::{Label, text};
 
-use crate::styles::{DialogButtonKind, dialog_body, dialog_button, dialog_footer_split};
+use crate::kit::{FooterAction, FooterKind};
+use crate::styles::dialog_body;
 
 /// Default type / spacing scales; equal to the old literals at the default size.
 const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
@@ -129,36 +130,38 @@ impl Signex {
 
         let count = st.shown_on_count();
         let total = crate::app::SelectionFilterCustomState::SHOWN.len();
-        let selectable = text(t!(
+        let selectable = t!(
             i18n,
             ids::DIALOG_SELECTION_FILTER_SELECTABLE,
             "count" => count,
             "total" => total
-        ))
-        .size(TS.caption)
-        .color(r.ink3)
-        .boxed();
+        );
+        let action = |kind, label: signex_i18n::Localized, message| FooterAction {
+            kind,
+            label: label.into(),
+            on_press: Some(message),
+            icon: None,
+        };
 
         let dialog = container(
             column![
                 header,
                 dialog_body(body),
-                dialog_footer_split(
-                    vec![selectable],
+                crate::kit::dialog_footer(
+                    tokens,
                     vec![
-                        dialog_button(
+                        action(
+                            FooterKind::Cancel,
                             t!(i18n, ids::DIALOG_BUTTON_CANCEL),
-                            DialogButtonKind::Cancel,
-                            Some(Message::SelectionFilter(SelectionFilterMsg::CloseCustom)),
-                            tokens
+                            msg(SelectionFilterMsg::CloseCustom),
                         ),
-                        dialog_button(
+                        action(
+                            FooterKind::Primary,
                             t!(i18n, ids::DIALOG_BUTTON_APPLY),
-                            DialogButtonKind::Primary,
-                            Some(msg(SelectionFilterMsg::ApplyCustom)),
-                            tokens
+                            msg(SelectionFilterMsg::ApplyCustom),
                         ),
-                    ]
+                    ],
+                    Some(selectable.into()),
                 ),
             ]
             .width(self.dialog_width(
@@ -276,7 +279,7 @@ fn kind_tile<'a>(
         );
     }
     let (fill, line_c) = if on {
-        (r.selected, crate::styles::ti(tokens.accent))
+        (r.selected, r.ink4)
     } else {
         (r.field, crate::styles::ti(tokens.border))
     };

@@ -71,14 +71,13 @@ impl DialogIcon {
     /// copper are the neutral chip (Caner, delegated 2026-11-28, #3245).
     pub fn tone(self) -> PillTone {
         match self {
-            Self::Info | Self::File | Self::Copy => PillTone::Info,
+            // A sheet is the schematic blue (mockup `.fi.sch`).
+            Self::Info | Self::File | Self::Copy | Self::Sheet => PillTone::Info,
             Self::Warn | Self::Git | Self::RemoveFile => PillTone::Warn,
             Self::Error | Self::Trash | Self::Folder => PillTone::Err,
-            Self::Library
-            | Self::Settings
-            | Self::VersionControl
-            | Self::NewSheet
-            | Self::Sheet => PillTone::Neutral,
+            Self::Library | Self::Settings | Self::VersionControl | Self::NewSheet => {
+                PillTone::Neutral
+            }
         }
     }
 
@@ -325,19 +324,18 @@ mod tests {
     }
 
     /// Version Control and New Sheet are neutral tiles (#3245), Remove File
-    /// a warn tile and Sheet the neutral sunken tile with the secondary ink.
+    /// a warn tile and Sheet the schematic-blue info tile (#23).
     #[test]
     fn the_project_dialog_kinds_take_their_tones() {
         assert_eq!(DialogIcon::VersionControl.tone(), PillTone::Neutral);
         assert_eq!(DialogIcon::NewSheet.tone(), PillTone::Neutral);
         assert_eq!(DialogIcon::RemoveFile.tone(), PillTone::Warn);
-        assert_eq!(DialogIcon::Sheet.tone(), PillTone::Neutral);
+        assert_eq!(DialogIcon::Sheet.tone(), PillTone::Info);
         for id in ThemeId::BUILTINS {
             let t = signex_types::theme::theme_tokens(*id);
-            let r = tokens::resolve(&t);
             assert_eq!(
                 pill_colors(&t, DialogIcon::Sheet.tone()),
-                (r.sunken, r.ink3)
+                pill_colors(&t, PillTone::Info)
             );
         }
     }

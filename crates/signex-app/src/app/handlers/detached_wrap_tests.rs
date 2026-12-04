@@ -137,7 +137,7 @@ fn a_short_name_leaves_the_close_and_delete_windows_at_their_base_height() {
     // line naming the library, and what Graphite adds (the intro title and
     // the dense footer). A short name wraps nothing, so nothing more.
     let fixed = crate::app::handlers::erc::modal_size(ModalId::LibraryCloseConfirm).height;
-    let graphite = crate::styles::DIALOG_INTRO_EXTRA + crate::styles::dense_footer_height()
+    let graphite = crate::styles::DIALOG_INTRO_EXTRA + crate::kit::dialog_footer::HEIGHT
         - crate::styles::dialog_footer_height();
     let logical = (fixed - LIST_MAX_H + list_height(1) + NOTE_LINE_H + graphite).ceil();
     let expected = (logical * app.ui_state.ui_scale).ceil();
@@ -249,5 +249,59 @@ fn every_recovery_case_keeps_its_footer_in_its_window() {
                 "Skip for now",
             );
         }
+    }
+}
+
+/// The dialogs drawn with the kit footer keep it, the same height as
+/// `kit::dialog_footer::HEIGHT`, inside their window (D5).
+#[test]
+fn the_kit_footer_dialogs_keep_their_footer_in_their_window() {
+    use crate::app::state::ErrorNotice;
+    use crate::app::{AppQuitConfirmState, ProjectCloseConfirmState};
+    for &theme_id in ThemeId::BUILTINS {
+        let what = format!("{theme_id:?}");
+
+        let mut app = app_on(theme_id);
+        app.ui_state.app_quit_confirm = Some(AppQuitConfirmState {
+            dirty_paths: vec!["/p/a.snxsch".into(), "/p/b.snxpcb".into()],
+            dirty_rows: Vec::new(),
+        });
+        let _ = app.sync_detached_modals();
+        let id = window_of(&app, ModalId::AppQuitConfirm);
+        assert_footer_inside(&app, id, ModalId::AppQuitConfirm, &format!("quit {what}"));
+
+        let mut app = app_on(theme_id);
+        let project_id = app.document_state.mint_project_id();
+        app.ui_state.project_close_confirm = Some(Box::new(ProjectCloseConfirmState {
+            project_id,
+            project_name: "P".into(),
+            dirty_paths: vec!["/p/a.snxsch".into()],
+            dirty_rows: Vec::new(),
+            kept_paths: Vec::new(),
+            sheet_refs: Default::default(),
+        }));
+        let _ = app.sync_detached_modals();
+        let id = window_of(&app, ModalId::ProjectCloseConfirm);
+        assert_footer_inside(
+            &app,
+            id,
+            ModalId::ProjectCloseConfirm,
+            &format!("close project {what}"),
+        );
+
+        let mut app = app_on(theme_id);
+        app.document_view.error_notice = Some(ErrorNotice::new(
+            signex_i18n::ids::BACK_ANNOTATE_TITLE,
+            signex_i18n::ids::BACK_ANNOTATE_TITLE,
+        ));
+        let _ = app.sync_detached_modals();
+        let id = window_of(&app, ModalId::ErrorNotice);
+        assert_footer_with_inside(
+            &app,
+            id,
+            ModalId::ErrorNotice,
+            &format!("error {what}"),
+            "OK",
+        );
     }
 }
