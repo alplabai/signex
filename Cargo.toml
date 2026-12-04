@@ -153,6 +153,7 @@ signex-3d-model-importer = { path = "crates/signex-3d-model-importer" }
 signex-mcad = { path = "crates/signex-mcad" }
 signex-gerber = { path = "crates/signex-gerber" }
 signex-notebook = { path = "crates/signex-notebook" }
+signex-wavedrom = { path = "crates/signex-wavedrom" }
 signex-cell-runtime = { path = "crates/signex-cell-runtime" }
 
 # Design Notebook: the Typst compiler, its paged layout, PDF and raster
