@@ -231,8 +231,7 @@ fn a_chevron_without_children() {
 fn wrap_with_wraps_the_row() {
     let t = theme_tokens(ThemeId::GraphiteLight);
     let rows = vec![
-        TableRow::text(vec![u("R")])
-            .wrap_with(|row| container(row).id(Id::new("wrapped")).boxed()),
+        TableRow::text(vec![u("R")]).wrap_with(|row| container(row).id(Id::new("wrapped")).boxed()),
     ];
     let laid = lay_out_containers(table_with(&t, &hidden(), &one(), rows, none()), WINDOW);
     let wrapped = boxes(&laid, "wrapped");
