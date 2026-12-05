@@ -93,27 +93,26 @@ fn the_empty_state_shows_both_templates_and_the_three_ways_in() {
 /// Graphite themes.
 #[test]
 fn the_tab_builds_in_both_graphite_themes() {
-    let (first, second, third) = (
-        tempfile::tempdir().unwrap(),
-        tempfile::tempdir().unwrap(),
-        tempfile::tempdir().unwrap(),
-    );
-    let (mut empty, empty_id) = app_in(first.path());
-    open(&mut empty, empty_id);
-    let (open_app, open_id) = app_with_notebook(second.path(), NOTEBOOK);
-    let (broken_app, broken_id) = app_with_notebook(third.path(), &broken());
-    let mut cases = [
-        (empty, empty_id, "Create from template"),
-        (open_app, open_id, "Recompiles as you type"),
-        (broken_app, broken_id, "Go to error"),
-    ];
-    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
-        for (app, id, part) in &mut cases {
+    // One app at a time: three live apps on a 1 MB Windows test stack
+    // overflow it.
+    fn both_themes(mut app: Box<Signex>, id: ProjectId, part: &str) {
+        for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
             app.document_view.panel_ctx.tokens = theme_tokens(theme);
-            let texts = shown(app, *id);
+            let texts = shown(&app, id);
             assert!(has(&texts, part), "{theme:?}: {part} in {texts:?}");
         }
     }
+    let first = tempfile::tempdir().unwrap();
+    let (empty, empty_id) = app_in(first.path());
+    let mut empty = Box::new(empty);
+    open(&mut empty, empty_id);
+    both_themes(empty, empty_id, "Create from template");
+    let second = tempfile::tempdir().unwrap();
+    let (open_app, open_id) = app_with_notebook(second.path(), NOTEBOOK);
+    both_themes(Box::new(open_app), open_id, "Recompiles as you type");
+    let third = tempfile::tempdir().unwrap();
+    let (broken_app, broken_id) = app_with_notebook(third.path(), &broken());
+    both_themes(Box::new(broken_app), broken_id, "Go to error");
 }
 
 #[test]

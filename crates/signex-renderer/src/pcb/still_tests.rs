@@ -162,7 +162,7 @@ fn silkscreen_alone_has_an_extent() {
         ..PcbSnapshot::default()
     };
     let scene = still_scene(snapshot, &ResolvedTheme::builtin_default());
-    let extent = scene_extent_mm(&scene, &SceneSvgOptions::new([0.0, 0.0, 0.0, 1.0]));
+    let extent = scene_extent_mm(&scene, &SceneSvgOptions::new(Default::default()));
     let [x0, _, x1, _] = extent.expect("the silkscreen is drawn");
     assert!(x0 < -3.9 && x1 > 3.9, "{x0}..{x1}");
 }

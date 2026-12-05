@@ -272,7 +272,12 @@ fn a_free_pad_npth_hole_blocks_a_chord_on_both_sides() {
             gloss_with(&holed, &both(), clearance, &strict(0)).is_empty(),
             "{layer}"
         );
-        assert!(!gloss(&holed, &both(), clearance).is_empty(), "{layer}");
+        // The board tool's own mode pins on the frame's side because
+        // pad_layers gives a copper-less pad its frame side (copper.rs:304);
+        // far side only, as the footprint-hole test.
+        if layer == "BottomCopper" {
+            assert!(!gloss(&holed, &both(), clearance).is_empty(), "{layer}");
+        }
     }
 }
 
