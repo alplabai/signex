@@ -393,6 +393,7 @@ fn the_sheet_symbol_colour_rows_open_their_own_pickers() {
         fields_autoplaced: false,
         pins: Vec::new(),
         instances: Vec::new(),
+        library_sheet: None,
     });
     let shown = texts(&ctx);
     let boxes =
@@ -629,6 +630,7 @@ fn a_single_sheet_symbol_lists_entry_directions() {
             user_moved: false,
         }],
         instances: Vec::new(),
+        library_sheet: None,
     });
     ctx.compiled_design.sheet_symbol = Some(SheetSymbolRepeatView {
         sheet_symbol: id,

@@ -76,7 +76,7 @@ pub(crate) fn read_templates(roots: &[TemplateRoot], kind: ReuseKind) -> Templat
 fn facts_of(kind: ReuseKind, file: &Path) -> TemplateFacts {
     match kind {
         ReuseKind::ProjectTemplate => project_facts(file),
-        ReuseKind::SheetTemplate | ReuseKind::Snippet => {
+        ReuseKind::SheetTemplate | ReuseKind::Snippet | ReuseKind::DeviceSheet => {
             let name = file
                 .file_name()
                 .and_then(|n| n.to_str())
@@ -85,6 +85,8 @@ fn facts_of(kind: ReuseKind, file: &Path) -> TemplateFacts {
             facts.sheets = name.into_iter().collect();
             facts
         }
+        // A frame template is no circuit template: this picker never lists it.
+        ReuseKind::FrameTemplate => TemplateFacts::default(),
     }
 }
 

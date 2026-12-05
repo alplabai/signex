@@ -894,6 +894,7 @@ mod tests {
                     user_moved: false,
                 }],
                 instances: Vec::new(),
+                library_sheet: None,
             }],
             ..Default::default()
         };

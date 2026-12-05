@@ -393,6 +393,7 @@ fn a_sheet_pin_finding_is_waivable() {
                 user_moved: false,
             }],
             instances: Vec::new(),
+            library_sheet: None,
         }],
         ..Default::default()
     };

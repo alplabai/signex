@@ -168,8 +168,9 @@ impl Signex {
         plan: &[PlannedOutput],
         variant: &str,
     ) -> Result<JobBuild, String> {
-        let (ctx, issues) = super::build_export_scope_for_source(&self.document_state, source)
-            .ok_or_else(|| format!("{} is not open", source.display()))?;
+        let templates = self.ui_state.sheet_templates.set();
+        let scope = super::build_export_scope_for_source(&self.document_state, source, templates);
+        let (ctx, issues) = scope.ok_or_else(|| format!("{} is not open", source.display()))?;
         if issues.channel_naming_unreadable {
             return Err(channel_naming_refusal());
         }
@@ -223,8 +224,9 @@ impl Signex {
         file: &str,
         dpi: u32,
     ) -> Result<(JobWork, String), String> {
-        let (ctx, issues) = super::build_export_scope_for_source(&self.document_state, source)
-            .ok_or_else(|| format!("{} is not open", source.display()))?;
+        let templates = self.ui_state.sheet_templates.set();
+        let scope = super::build_export_scope_for_source(&self.document_state, source, templates);
+        let (ctx, issues) = scope.ok_or_else(|| format!("{} is not open", source.display()))?;
         if issues.channel_naming_unreadable {
             return Err(channel_naming_refusal());
         }
@@ -271,6 +273,7 @@ impl Signex {
             super::class_styles::export_class_styles(&self.document_state, source, ctx);
         options.schematic_defaults = self.document_state.schematic_defaults_for(source);
         options.variant = Some(variant.to_string());
+        options.sheet_templates = self.pdf_sheet_templates(ctx);
         let mut ctx = ctx.clone();
         super::apply_printed_variant(&mut ctx.metadata, &mut options.variant);
         Ok((ctx, options))

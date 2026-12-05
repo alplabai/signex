@@ -305,6 +305,7 @@ fn undocked_app(repeated: bool) -> (Signex, iced::window::Id, tempfile::TempDir)
         fields_autoplaced: false,
         pins: Vec::new(),
         instances: Vec::new(),
+        library_sheet: None,
     };
     let top = dir.path().join("top.snxsch");
     let top_sheet = SchematicSheet {

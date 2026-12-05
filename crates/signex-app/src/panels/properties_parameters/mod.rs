@@ -18,6 +18,7 @@
 //!   Properties surface.
 //! - `net_params` — the empty-state row and the justification-grid pickers.
 //! - `port_net_params` — a power port's Net Parameters section.
+//! - `page_template` — Page Options ▸ Template: the frame template menu.
 
 mod doc_rows;
 mod document_options;
@@ -31,6 +32,9 @@ mod graphite_table;
 mod grid_illustration;
 mod net_params;
 mod page_options;
+mod page_template;
+#[cfg(test)]
+mod page_template_tests;
 mod parameters_tab;
 mod port_net_params;
 #[cfg(test)]
@@ -53,6 +57,9 @@ pub use form_rows::{
 pub(crate) use general::seg_text;
 pub use general::view_properties_general;
 pub use net_params::{justification_grid, label_anchor};
+pub use page_template::{
+    PageTemplateFacts, PageTemplateGroup, PageTemplateGroupKind, PageTemplateMsg, PageTemplateRow,
+};
 pub use parameters_tab::{BuiltinParameter, view_properties_parameters};
 #[cfg(test)]
 pub(crate) use port_net_params::orphan_parameters_section;

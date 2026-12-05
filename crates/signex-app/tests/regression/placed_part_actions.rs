@@ -1036,6 +1036,7 @@ fn a_child_sheet_that_is_neither_open_nor_a_declared_page_refuses_the_change() {
         fields_autoplaced: false,
         pins: Vec::new(),
         instances: Vec::new(),
+        library_sheet: None,
     });
     app.document_state
         .active_engine_mut()

@@ -198,6 +198,7 @@ fn a_sheet_entry_takes_and_drops_a_harness_type() {
             user_moved: false,
         }],
         instances: Vec::new(),
+        library_sheet: None,
     });
     let mut engine = Engine::new(sheet).unwrap();
     engine

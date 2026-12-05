@@ -67,11 +67,23 @@ pub(super) fn fact_lines(done: &ExportDone, i18n: &I18n) -> Vec<String> {
         Some(true) => t!(i18n, ids::NOTEBOOK_PDF_DONE_SAME, "sum" => sum),
         Some(false) => t!(i18n, ids::NOTEBOOK_PDF_DONE_CHANGED, "sum" => sum),
     };
-    vec![
+    let mut lines = vec![
         facts.into_string(),
         bookmarks.into_string(),
         checksum.into_string(),
-    ]
+    ];
+    // #3522, Q-N7: a timing block whose source does not read printed its
+    // last good drawing greyed; each is listed.
+    lines.extend(summary.broken_timing_blocks.iter().map(|broken| {
+        t!(
+            i18n, ids::NOTEBOOK_PDF_DONE_BROKEN_TIMING,
+            "label" => broken.label.as_str(),
+            "line" => broken.line,
+            "message" => broken.message.as_str()
+        )
+        .into_string()
+    }));
+    lines
 }
 
 pub(super) fn parts<'a>(done: &'a ExportDone, i18n: &I18n, tokens: &ThemeTokens) -> Parts<'a> {

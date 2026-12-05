@@ -247,6 +247,50 @@ notebook-tab-folded-lines = { $count ->
     [one] 1 line folded
    *[other] { $count } lines folded
 }
+## Timing blocks (#3522, mockup row 230)
+# The Block dropdown's section heads and its Timing diagram ▸ row.
+notebook-tab-block-annotations = Annotation blocks
+notebook-tab-block-computed = Computed
+notebook-tab-block-timing = Timing diagram
+# The completion under `#wav…`: $typed is what was typed after the `#`.
+notebook-tab-completion-head = Blocks "#{ $typed }" · { $count }
+notebook-tab-completion-timing = Timing diagram (WaveJSON) block
+notebook-tab-completion-register = Register diagram (reg) block
+notebook-tab-completion-keys = Enter inserts · ↑↓ choose · Esc closes
+# The right-click menu of a timing figure on the preview page.
+notebook-tab-timing-copy-svg = Copy as SVG
+notebook-tab-timing-save-svg = Save SVG…
+notebook-tab-timing-show-in-source = Show in source
+notebook-tab-timing-save-title = Save the timing diagram as SVG
+notebook-tab-timing-svg-filter = SVG drawing
+notebook-tab-timing-svg-saved = Saved the timing diagram { $label } to { $path }
+notebook-tab-timing-svg-failed = The timing diagram { $label } was not saved to { $path }: { $why }
+notebook-tab-timing-svg-none = The timing block { $label } has no drawing: { $why }
+# A timing block that is not drawn, in the gutter peek and the Problems strip.
+notebook-tab-timing-no-label = Not drawn: give the block a label.
+notebook-tab-timing-label-not-text = Not drawn: the label is not quoted text, as in label: "rd-handshake".
+notebook-tab-timing-duplicate-label = Not drawn: an earlier timing block already has the label { $label }.
+notebook-tab-timing-no-source = Not drawn: the block holds no ```json raw block.
+notebook-tab-timing-not-json = Not drawn: the raw block is { $language }; a timing block holds ```json.
+notebook-tab-timing-unknown-argument = The argument { $argument } is ignored.
+# $message is the WaveJSON reader's own text, as the page prints it.
+notebook-tab-timing-error = JSON error, line { $line }, column { $column }: { $message }
+notebook-tab-timing-warning = Line { $line }, column { $column }: { $message }
+# The status footer, after the compile result.
+notebook-tab-status-timing-errors = { $count ->
+    [one] 1 timing block does not parse
+   *[other] { $count } timing blocks do not parse
+} · line { $line }
+notebook-tab-status-timing-no-label = { $count ->
+    [one] 1 timing block not drawn: no label
+   *[other] { $count } timing blocks not drawn: no label
+} · line { $line }
+notebook-tab-status-with-timing = { $status } · { $timing }
+# notebook_timing_svg refusals.
+notebook-tab-cmd-timing-no-label = `label` names no timing block of the notebook: { $value }
+notebook-tab-cmd-timing-not-drawn = The timing block { $label } does not read: { $why }
+# notebook_insert kind=timing name=<template>: $templates lists the ids.
+notebook-tab-cmd-bad-template = `name` is no timing template: { $value }; one of { $templates }
 ## The design report tab (#2978, mockup row 201): the report Generate made,
 ## unsaved until Save, with Regenerate, its sections, sources and preview.
 notebook-tab-report-title = Design Report

@@ -45,6 +45,7 @@ fn child_ref(filename: &str) -> ChildSheet {
         fields_autoplaced: false,
         pins: Vec::new(),
         instances: Vec::new(),
+        library_sheet: None,
     }
 }
 
@@ -751,8 +752,9 @@ pub(super) fn pdf_request_all_sheets(
     app: &Signex,
     source: &std::path::Path,
 ) -> crate::app::state::PdfExportRequest {
-    let (ctx, _) =
-        super::build_export_scope_for_source(&app.document_state, source).expect("source is open");
+    let templates = app.ui_state.sheet_templates.set();
+    let scope = super::build_export_scope_for_source(&app.document_state, source, templates);
+    let (ctx, _) = scope.expect("source is open");
     crate::app::state::PdfExportRequest {
         source: source.to_path_buf(),
         options: Default::default(),

@@ -265,6 +265,7 @@ fn a_sheet_entry_takes_a_harness_type_from_properties() {
             user_moved: false,
         }],
         instances: Vec::new(),
+        library_sheet: None,
     });
     let mut app = app_with(sheet);
     harness(

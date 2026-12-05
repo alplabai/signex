@@ -843,6 +843,8 @@ mod tests {
             // #2415: the rest of the sheet's Place tools.
             "place_bus_entry",
             "place_sheet_symbol",
+            // #3511: the device sheet picker opens on a sheet only.
+            "place_device_sheet_symbol",
             "place_no_connect",
             "place_no_erc",
             "place_text_string",
@@ -1219,9 +1221,15 @@ mod tests {
     #[test]
     fn planned_tool_commands_are_never_enabled_but_always_explain() {
         let ids = planned_ids();
-        assert!(ids.contains(&"place_device_sheet_symbol"), "{ids:?}");
-        // #1280: the harness tools are built.
-        assert!(!ids.contains(&"place_signal_harness"), "{ids:?}");
+        // #1280, #3511, #3512: the harness tools, Device Sheet Symbol and
+        // Reuse Block are built, so no tool is planned; both sheet tools are
+        // live on a schematic.
+        assert!(ids.is_empty(), "{ids:?}");
+        let sheet = with_schematic();
+        for built in ["place_device_sheet_symbol", "place_reuse_block"] {
+            assert!(enabled(&sheet, built), "{built} on a schematic");
+            assert!(!is_planned_command(&id(built)), "{built}");
+        }
         let with_command = crate::active_bar::PLANNED_TOOLS
             .iter()
             .filter(|(planned, _)| {
@@ -1259,19 +1267,19 @@ mod tests {
     }
 
     #[test]
-    fn a_planned_tool_keystroke_still_logs_the_refusal() {
+    fn a_built_sheet_tool_keystroke_logs_no_planned_refusal() {
+        // No tool is planned since #3511 and #3512: neither sheet tool's
+        // keystroke may end in the planned refusal.
         let _ = crate::diagnostics::init_logging();
-        let (mut app, _t) = Signex::new();
-        let _ = app.dispatch_command(
-            &id("place_device_sheet_symbol"),
-            CommandArgs::default(),
-            None,
-        );
+        let mut app = with_schematic();
+        for command in ["place_device_sheet_symbol", "place_reuse_block"] {
+            let _ = app.dispatch_command(&id(command), CommandArgs::default(), None);
+        }
         assert!(
-            crate::diagnostics::recent_entries().iter().any(|e| e
-                .message
-                .starts_with("Planned, not available yet: Device Sheet Symbol")),
-            "the refusal must reach the Messages panel, not be dropped"
+            !crate::diagnostics::recent_entries()
+                .iter()
+                .any(|e| e.message.starts_with("Planned, not available yet")),
+            "a built tool was refused as planned"
         );
     }
 

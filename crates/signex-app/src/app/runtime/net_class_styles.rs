@@ -25,6 +25,7 @@ use uuid::Uuid;
 
 use crate::app::contracts::{Message, UiMsg};
 use crate::app::project_sheets::{self, OpenSheets};
+use crate::app::sheet_templates::TemplateSet;
 use crate::app::state::net_class_styles::{
     ProjectKey, ResolveFailed, ResolvedProject, ResolvedStyles,
 };
@@ -65,17 +66,19 @@ struct ProjectJob {
 /// reads; nothing else in this module does.
 pub(crate) struct ClassStyleJob {
     open: Arc<OpenSheets>,
+    /// The frame templates the cross-reference zones are read on (#3510).
+    templates: TemplateSet,
     jobs: Vec<ProjectJob>,
 }
 
 impl ClassStyleJob {
     /// Stitch each project and join its class table. Blocking.
     pub(crate) fn run(self) -> ResolvedStyles {
-        let open = self.open;
+        let (open, templates) = (self.open, self.templates);
         let projects = self
             .jobs
             .into_iter()
-            .map(|job| resolve_project(&open, job))
+            .map(|job| resolve_project(&open, &templates, job))
             .collect();
         ResolvedStyles { projects }
     }
@@ -86,7 +89,7 @@ impl ClassStyleJob {
     }
 }
 
-fn resolve_project(open: &OpenSheets, job: ProjectJob) -> ResolvedProject {
+fn resolve_project(open: &OpenSheets, templates: &TemplateSet, job: ProjectJob) -> ResolvedProject {
     let ProjectJob {
         project,
         key,
@@ -120,6 +123,7 @@ fn resolve_project(open: &OpenSheets, job: ProjectJob) -> ResolvedProject {
             Some(project_dir),
             &naming,
             &project_name,
+            templates,
         )
     });
     resolved.warnings = stitched.warnings.clone();
@@ -275,6 +279,7 @@ impl Signex {
         let open = project_sheets::open_sheets_snapshot_of(&self.document_state, &snapshot_paths);
         Some(ClassStyleJob {
             open: Arc::new(open),
+            templates: self.ui_state.sheet_templates.set().clone(),
             jobs,
         })
     }

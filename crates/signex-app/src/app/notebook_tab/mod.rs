@@ -32,6 +32,7 @@ mod panes;
 mod picker;
 mod save;
 mod state;
+mod timing;
 mod update;
 mod view;
 
@@ -64,6 +65,8 @@ mod tests_replace;
 #[cfg(test)]
 mod tests_save;
 #[cfg(test)]
+mod tests_timing;
+#[cfg(test)]
 mod tests_view;
 
 use std::path::PathBuf;
@@ -84,6 +87,8 @@ pub use picker::Picker;
 pub use state::{
     Load, NotebookTab, NotebookTabs, NotebookText, SidePanel, TimelineTarget, ViewMode,
 };
+pub use timing::TimingMsg;
+pub(crate) use timing::timing_svg_answer;
 
 use crate::app::state::ProjectId;
 
@@ -453,6 +458,9 @@ pub enum NotebookMsg {
     /// The Python cells (#2977, mockup row 200), routed to the
     /// `notebook_cells` slice.
     Cells(crate::app::notebook_cells::NotebookCellsMsg),
+    /// The timing blocks (#3522, mockup row 230): the Block menu's cascade,
+    /// the `#wav…` completion and a timing figure's menu.
+    Timing(TimingMsg),
 }
 
 impl From<NotebookMsg> for crate::app::Message {
@@ -472,6 +480,7 @@ impl NotebookMsg {
             | M::ExportPdfRequested { project } => *project,
             M::BadgesToggled | M::Generate(_) => None,
             M::Cells(msg) => msg.project_id(),
+            M::Timing(msg) => Some(msg.project_id()),
             M::Read { project_id, .. }
             | M::TextActed { project_id, .. }
             | M::SelectionCopied { project_id }

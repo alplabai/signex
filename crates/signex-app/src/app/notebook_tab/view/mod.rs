@@ -20,6 +20,7 @@ pub(super) mod place;
 mod preview;
 mod references;
 mod side;
+pub(super) mod timing;
 mod toolbar;
 
 pub(super) use editor::line_offset;

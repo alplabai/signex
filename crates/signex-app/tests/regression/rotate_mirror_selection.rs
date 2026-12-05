@@ -515,6 +515,7 @@ fn a_selection_holding_a_sheet_symbol_is_refused_whole() {
         fields_autoplaced: false,
         pins: Vec::new(),
         instances: Vec::new(),
+        library_sheet: None,
     };
     let child_item = SelectedItem::new(child.uuid, SelectedKind::ChildSheet);
     sheet.child_sheets.push(child);

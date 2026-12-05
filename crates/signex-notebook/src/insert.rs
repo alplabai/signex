@@ -10,7 +10,7 @@ use crate::id::BlockId;
 use crate::outline::Outline;
 use crate::reference::Reference;
 use crate::template::next_block_id;
-use crate::timing::TIMING_SKELETON;
+use crate::timing::{TIMING_SKELETON, free_label};
 
 /// What to insert.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -103,10 +103,13 @@ pub fn insertion_text(insertion: &Insertion, outline: &Outline, file: &str, line
             ),
             id: None,
         },
-        Insertion::Timing { template } => Inserted {
-            text: crate::timing::block_text(&format!("timing-{line}"), timing_source(*template)),
-            id: None,
-        },
+        Insertion::Timing { template } => {
+            let label = free_label(&format!("timing-{line}"), outline);
+            Inserted {
+                text: crate::timing::block_text(&label, timing_source(*template)),
+                id: None,
+            }
+        }
         Insertion::Block(kind) => {
             let section = section_of(*kind, outline, file, line);
             let id = next_block_id(*kind, &section, outline.block_ids());

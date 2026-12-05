@@ -1054,7 +1054,8 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     (PLANNED, StillRunsUnavailable, &[]),
 ];
 
-const PLANNED: &[&str] = &["place_device_sheet_symbol"];
+/// Empty: Device Sheet Symbol (#3511) and Reuse Block (#3512) were built.
+const PLANNED: &[&str] = &[];
 
 pub(super) type Annotation = (&'static [&'static str], Form, &'static [Input]);
 

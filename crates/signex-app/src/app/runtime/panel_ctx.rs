@@ -802,6 +802,7 @@ impl Signex {
             annotation,
             selected_child_sheet,
             selected_child_sheet_file,
+            selected_device_sheet: self.document_view.panel_ctx.selected_device_sheet.clone(),
             directive_panel,
             port_net_params,
             orphan_net_parameters,
@@ -844,6 +845,10 @@ impl Signex {
             page_format_mode: active_schematic_snapshot
                 .map(|snapshot| snapshot.page.format)
                 .unwrap_or_default(),
+            page_templates: self
+                .ui_state
+                .sheet_templates
+                .facts(active_schematic_snapshot),
             sheet_frame: active_schematic_snapshot
                 .map(|snapshot| snapshot.frame)
                 .unwrap_or_default(),

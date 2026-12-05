@@ -78,6 +78,7 @@ fn parent(names: &[&str]) -> SchematicSheet {
         fields_autoplaced: false,
         pins: vec![pin],
         instances: Vec::new(),
+        library_sheet: None,
     });
     s.harness.connectors.push(c);
     s

@@ -122,6 +122,8 @@ pub(crate) mod sheet_numbering;
 pub(crate) mod sheet_repairs;
 pub(crate) mod sheet_swap;
 pub(crate) mod sheet_sync;
+// #3510: the frame templates Page Options picks from.
+pub(crate) mod sheet_templates;
 pub(crate) mod sheet_write;
 pub mod snippets_panel;
 pub(crate) mod symbol_repairs;
@@ -135,6 +137,9 @@ pub use sch_tables::TablesMsg;
 pub(crate) mod design_read;
 pub(crate) mod design_reuse;
 pub(crate) mod designator_scan;
+// #3511: Device Sheet Symbol, the picker and the tool.
+pub(crate) mod device_sheet;
+pub use device_sheet::DeviceSheetMsg;
 #[cfg(test)]
 mod designator_scan_tests;
 pub(crate) mod document_setup;
@@ -281,6 +286,7 @@ pub use output_job::{
 pub use sheet_numbering::{NumberingProblem, SheetNumberingMsg, SheetNumberingState};
 pub use sheet_swap::SheetSwapMsg;
 pub use sheet_sync::{SheetSyncMsg, SheetSyncProblem, SheetSyncState};
+pub use sheet_templates::{SheetTemplates, SheetTemplatesMsg};
 pub use signex_history::History;
 pub(crate) use signex_history::SavePoint;
 #[cfg(test)]
@@ -357,6 +363,12 @@ impl Signex {
         // The Snippets panel reads its folders when shown or when the
         // project in view changes (#3141).
         tasks.push(self.sync_snippets_panel());
+        // The frame templates are read again when a project opens or the
+        // open libraries change (#3510).
+        tasks.push(self.sync_sheet_templates());
+        // A device sheet symbol on a sheet that opened is checked against
+        // its library sheet, read off the update thread (#3511).
+        tasks.push(self.sync_device_sheets());
         // The Parameter Manager's closed-sheet copies follow the tabs and
         // the active project.
         tasks.push(self.sync_closed_parameter_sheets());

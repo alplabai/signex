@@ -180,6 +180,7 @@ fn undocked_sheet_with_a_selected_symbol(dir: &Path) -> (Signex, iced::window::I
             fields_autoplaced: false,
             pins: Vec::new(),
             instances: Vec::new(),
+            library_sheet: None,
         }],
         ..Default::default()
     };

@@ -941,6 +941,9 @@ notebook_references	refusal_needs_operands	needs_operands_reason	gui	none	routin
 notebook_references	headless_missing_operand	needs `document`	gui	none	routing
 notebook_timeline	query	run_query	core	origin	handler
 notebook_timeline	headless_missing_operand	needs `document`	core	none	routing
+notebook_timing_svg	operand_handler	run_operands: named document	core	origin	handler
+notebook_timing_svg	refusal_needs_operands	needs_operands_reason	gui	none	routing
+notebook_timing_svg	headless_missing_operand	needs `document`	core	none	routing
 notebook_view	operand_handler	run_operands: named document	gui	origin	handler
 notebook_view	refusal_needs_operands	needs_operands_reason	gui	none	routing
 notebook_view	headless_missing_operand	needs `document`	gui	none	routing
@@ -1228,10 +1231,9 @@ place_design_block	operand_handler	run_operands: active-tab gate unless a docume
 place_design_block	in_window_rewrite	document_window	gui	window	routing
 place_design_block	refusal_needs	Schematic	gui	active document,window	routing
 place_design_block	headless_missing_operand	needs `at`	core	none	routing
-place_device_sheet_symbol	active_bar	PlaceDeviceSheetSymbol	gui	window	handler
+place_device_sheet_symbol	active_bar	PlaceDeviceSheetSymbol	gui	active document,window	gate
 place_device_sheet_symbol	in_window_rewrite	document_window	gui	window	routing
-place_device_sheet_symbol	refusal_needs	Planned	gui	window	routing
-place_device_sheet_symbol	disabled_still_runs	explains_when_unavailable	gui	window	handler
+place_device_sheet_symbol	refusal_needs	Schematic	gui	active document,window	routing
 place_device_sheet_symbol	headless_refusal	headless_refusal	gui	none	routing
 place_diff_pair	active_bar	PlaceDiffPair	gui	active document,window	gate
 place_diff_pair	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
