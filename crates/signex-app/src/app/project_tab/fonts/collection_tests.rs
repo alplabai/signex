@@ -274,7 +274,7 @@ fn the_cut_faces_count_toward_the_byte_budget() {
     let tight = run(both.len() as u64 + font.len() as u64 / 2);
     assert_eq!(
         tight.refused,
-        [path.clone()],
+        std::slice::from_ref(&path),
         "the file fits, its cuts do not"
     );
     assert!(tight.files.is_empty());
