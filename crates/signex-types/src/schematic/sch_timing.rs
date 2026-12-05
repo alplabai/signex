@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::Point;
+use super::{Point, SchDrawing, SchematicSheet};
 use crate::format::UnknownFields;
 
 /// Smallest scale a diagram takes, in percent.
@@ -108,6 +108,21 @@ impl SchTimingDiagram {
         }
     }
 
+    /// What findings, the caption and export summaries call the diagram, the
+    /// `index`-th of its sheet (from 0, [`SchematicSheet::timing_diagrams`]
+    /// order): its name, else the WaveJSON `head` text the caller read with
+    /// the renderer, else "Timing diagram N" (N = `index` + 1). A name or
+    /// head text that is blank counts as none.
+    pub fn display_name(&self, index: usize, head_text: Option<&str>) -> String {
+        if !self.name.trim().is_empty() {
+            return self.name.clone();
+        }
+        match head_text.map(str::trim) {
+            Some(head) if !head.is_empty() => head.to_string(),
+            _ => format!("Timing diagram {}", index + 1),
+        }
+    }
+
     /// The scale as a factor.
     pub fn scale(&self) -> f64 {
         f64::from(self.scale_percent) / 100.0
@@ -153,5 +168,16 @@ impl SchTimingDiagram {
         self.rotation = (self.rotation % 4 + quarter_turns % 4) % 4;
         let (w, h) = self.drawn_size();
         self.position = Point::new(moved.x - w / 2.0, moved.y - h / 2.0);
+    }
+}
+
+impl SchematicSheet {
+    /// The sheet's timing diagrams in drawing order: the order
+    /// [`SchTimingDiagram::display_name`] numbers them in, kept by a save.
+    pub fn timing_diagrams(&self) -> impl Iterator<Item = &SchTimingDiagram> {
+        self.drawings.iter().filter_map(|d| match d {
+            SchDrawing::TimingDiagram(t) => Some(t),
+            _ => None,
+        })
     }
 }

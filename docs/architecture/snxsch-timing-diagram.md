@@ -16,7 +16,7 @@ One `[[extras.sheet.timing_diagrams]]` row per diagram, in drawing order
 | Key | Type | Default (not written) | Meaning |
 |---|---|---|---|
 | `uuid` | uuid | (required) | The object's id |
-| `name` | string | `""` | What ERC findings, the caption and export summaries call it; empty is unnamed, and names need not be unique. Readers fall back to the WaveJSON head text, then "Timing diagram N" |
+| `name` | string | `""` | What ERC findings, the caption and export summaries call it; empty is unnamed, and names need not be unique. A blank name falls back to the WaveJSON `head` text, then "Timing diagram N" (N counts the sheet's diagrams in drawing order), all through `SchTimingDiagram::display_name` (Caner, 2026-12-05) |
 | `position` | `{ x, y }` mm | (required) | Top-left corner of the drawn box |
 | `rotation` | integer | `0` | Quarter turns clockwise on screen, 0 to 3 |
 | `scale_percent` | integer | `100` | 10 to 1000; at 100 % the diagram's text em is the sheet's default text size |
@@ -27,7 +27,8 @@ One `[[extras.sheet.timing_diagrams]]` row per diagram, in drawing order
 
 A binding is `{ lane, lane_name, net }`: the lane's index, its name when it
 was bound, and the net's name. When the lane at that index now has another
-name, the binding is kept and shown as stale (`LaneBinding::is_current`); it
+name, the binding is kept and shown as stale (`LaneBinding::is_current`),
+and "keep for <new name>" re-records `lane_name` at the same index; it
 never moves to another lane on its own. Any key this build does not know, in
 a row or a binding, is kept and written back.
 
