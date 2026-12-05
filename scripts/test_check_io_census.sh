@@ -23,17 +23,89 @@ tree() {
   printf '%s\n' '# what: keymap files' '# evidence: fixture' '# principle: shell-own' "$APP/keymap" \
     > "$t/scripts/io-census/shell-own.txt"
   : > "$t/scripts/io-census-baseline.txt"
+  # gate writes the tree's dylint.toml (default_roles) unless a case writes
+  # its own (own_roles).
+  : > "$t/.census-default-roles"
   printf '%s\n' "$t"
+}
+# default_roles <tree>: dylint.toml declaring the fixtures' adapter crates,
+# by name, that the tree has (dylint.toml is the one list, and a declared
+# name with no crate fails).
+default_roles() {
+  local list="" n
+  for n in signex_io_fs signex_io_common; do
+    [[ -d "$1/crates/${n//_/-}" ]] && list="$list${list:+, }\"$n\""
+  done
+  printf '%s\n' '[signex_arch.roles]' "adapter = [$list]" > "$1/dylint.toml"
+}
+# own_roles <tree> <adapter list>: the case's own dylint.toml.
+own_roles() {
+  rm -f "$1/.census-default-roles"
+  printf '%s\n' '[signex_arch.roles]' "adapter = [$2]" > "$1/dylint.toml"
 }
 
 # put <tree> <file> <body>
 put() { mkdir -p "$(dirname "$1/$2")"; printf '%s\n' "$3" > "$1/$2"; }
 
+# The census counts helper calls from the io_call_sites lint's facts
+# (scripts/io-census/collect_facts.sh). The controls run no lint: a case
+# states its calls, as the lint resolves them, one per line of
+# <tree>/.census-calls:
+#   <site file> <line> <end line> <col> <callee file> <callee line> <name> [<trait fn of a dyn call> [unresolved]]
+# and an impl fact as `impl <trait fn> <impl file> <impl line> <name>`.
+# commit_base keeps the base's calls in .census-base-calls.
+# calls <tree> <rows>: set the tree's calls.
+calls() { printf '%s\n' "$2" > "$1/.census-calls"; }
+# facts_of <root> <calls file> <out>: the facts collect_facts.sh would write
+# for <root>, with every run (each OS and the cell worker) covered.
+facts_of() {
+  local key names
+  key="$(IO_CENSUS_ROOT="$1" bash "$GATE" --tree-key 2>/dev/null)"
+  names="$(cd "$1" && IO_CENSUS_ROOT="$1" bash "$GATE" --io-names 2>/dev/null || true)"
+  {
+    for os in linux macos windows; do
+      runs='["workspace"]'
+      [[ "$os" == linux ]] && runs='["workspace","cell-worker"]'
+      printf '{"fact":"meta","os":"%s","tree":"%s","runs":%s}\n' "$os" "$key" "$runs"
+    done
+    printf '%s\n' "$names" | jq -cR 'select(. != "") | {fact: "name", name: .}'
+    if [[ -f "$2" ]]; then
+      jq -cR 'split(" ") | select(length >= 5)
+        | if .[0] == "impl" then {fact: "impl", trait_fn: .[1], impl_file: .[2], impl_line: (.[3] | tonumber), name: .[4]}
+          else {fact: "call", file: .[0], line: (.[1] | tonumber), end: (.[2] | tonumber), col: (.[3] | tonumber),
+                callee_file: .[4], callee_line: (.[5] | tonumber), name: .[6], dyn: (length > 7), callee: (.[7] // .[6]),
+                unresolved: (.[8] == "unresolved")} end' "$2"
+    fi
+  } > "$3"
+}
+# gate <tree> [gate args...]: the census on <tree> with its facts, and with
+# `--no-growth <ref>` the facts of <ref>'s tree from .census-base-calls.
+gate() {
+  local t="$1" ref="" prev="" a
+  shift
+  for a in "$@"; do [[ "$prev" == --no-growth ]] && ref="$a"; prev="$a"; done
+  if [[ -f "$t/.census-default-roles" ]]; then default_roles "$t"; fi
+  facts_of "$t" "$t/.census-calls" "$t/.census-facts.jsonl"
+  if [[ -n "$ref" ]] && git -C "$t" rev-parse -q --verify "$ref^{commit}" >/dev/null 2>&1; then
+    rm -rf "$t/.census-base-tree"
+    mkdir "$t/.census-base-tree"
+    # The files the census unpacks for its base run.
+    (cd "$t" && IO_CENSUS_ROOT="$t" bash "$GATE" --unpack-tree "$ref" "$t/.census-base-tree" >/dev/null 2>&1)
+    facts_of "$t/.census-base-tree" "$t/.census-base-calls" "$t/.census-base-facts.jsonl"
+  fi
+  # NO_BASE_FACTS=1: the base has no lint facts (as in PR CI, which lints
+  # the head only).
+  local base_facts="$t/.census-base-facts.jsonl"
+  [[ -n "${NO_BASE_FACTS:-}" ]] && base_facts=""
+  (cd "$t" && IO_CENSUS_ROOT="$t" IO_CENSUS_FACTS="$t/.census-facts.jsonl" \
+    IO_CENSUS_BASE_FACTS="$base_facts" bash "$GATE" "$@")
+}
+
 # expect <name> <exit> <tree> [gate args...]
 expect() {
   local name="$1" want="$2" t="$3" status=0
   shift 3
-  (cd "$t" && IO_CENSUS_ROOT="$t" bash "$GATE" "$@") >"$TMP/$name.out" 2>&1 || status=$?
+  gate "$t" "$@" >"$TMP/$name.out" 2>&1 || status=$?
   if [[ $status -ne $want ]]; then
     echo "FAIL  $name — expected exit $want, gate exit $status"
     sed 's/^/      /' "$TMP/$name.out"
@@ -43,12 +115,13 @@ expect() {
   fi
 }
 
-# case_one <name> <exit> <file> <body> [baseline line]
+# case_one <name> <exit> <file> <body> [baseline line] [calls]
 case_one() {
   local t
   t="$(tree "$1")"
   put "$t" "$3" "$4"
   [[ -n "${5:-}" ]] && printf '%s\n' "$5" > "$t/scripts/io-census-baseline.txt"
+  [[ -n "${6:-}" ]] && calls "$t" "$6"
   expect "$1" "$2" "$t"
 }
 
@@ -66,8 +139,15 @@ case_one stale_line 0 "$LIB" 'fn f() {}' 'demo file 1'
 case_one moved_to_other_fn_passes 0 "$LIB" 'fn g() { std::fs::read("a"); }' 'demo file 1'
 # reported <case> <line>: --report on the case's tree prints <line>.
 reported() {
-  if ! (cd "$TMP/$1" && IO_CENSUS_ROOT="$TMP/$1" bash "$GATE" --report) 2>/dev/null | grep -xF "$2" >/dev/null; then
+  if ! (gate "$TMP/$1" --report) 2>/dev/null | grep -xF "$2" >/dev/null; then
     echo "FAIL  $1 — --report has no line: $2"
+    failures=$((failures + 1))
+  fi
+}
+# not_reported <case> <fn key>: --report on the case's tree names no hit in <fn key>.
+not_reported() {
+  if (gate "$TMP/$1" --report) 2>/dev/null | grep -F "$2 " >/dev/null; then
+    echo "FAIL  $1 — --report counts: $2"
     failures=$((failures + 1))
   fi
 }
@@ -77,7 +157,6 @@ case_one inner_fn_key 0 "$LIB" 'fn f() { fn g() { std::fs::read("a"); } }' 'demo
 reported inner_fn_key 'demo src/lib.rs::g file 1'
 reported moved_to_other_fn_passes 'demo src/lib.rs::g file 1'
 case_one bad_baseline_line 1 "$LIB" 'fn f() {}' 'demo f file 1'
-case_one qualified_helper_caller 0 "$LIB" 'fn f(p: &Path) { signex_engine::Engine::open(p); }' 'demo helper 1'
 case_one fn_pointer_fs 1 "$LIB" 'fn f(p: Option<&Path>) { p.map_or(Ok(()), fs::create_dir_all); }'
 case_one suppression 1 "$LIB" 'fn f() {
     // ast-grep-ignore: io-file
@@ -183,7 +262,7 @@ case_one launch_macro_in_adapter 0 "$APP/io_ports/native.rs" 'fn f() { vec![rfd:
 # `ast-grep-ignore: <id>, ..` naming no io- rule passes.
 # said <case> <text>: the case's output names <text>.
 said() {
-  if ! grep -qF "$2" "$TMP/$1.out"; then
+  if ! grep -qF -- "$2" "$TMP/$1.out"; then
     echo "FAIL  $1 — output does not say: $2"
     failures=$((failures + 1))
   fi
@@ -209,87 +288,192 @@ case_one suppression_other_rule 0 "$LIB" 'fn f() {
     std::fs::read("a");
 }' 'demo file 1'
 
-# ---- callers of IO functions (helpers), one level.
-case_one caller_of_private_io_fn 0 "$LIB" 'fn read_it() { std::fs::read("a"); }
+# ---- callers of IO functions (helpers), one level, from the lint's facts.
+CALLER='fn read_it() { std::fs::read("a"); }
 pub fn load() { read_it(); }
-fn user() { load(); }' 'demo file 1
-demo helper 1'
+fn user() { load(); }'
+CALLER_FACTS="$LIB 2 2 17 $LIB 1 read_it
+$LIB 3 3 13 $LIB 2 load"
+case_one caller_of_private_io_fn 0 "$LIB" "$CALLER" 'demo file 1
+demo helper 1' "$CALLER_FACTS"
+reported caller_of_private_io_fn 'demo src/lib.rs::load helper 1'
 # A caller of a caller is not counted: `user` calls `load`, which holds only a
 # helper hit, so a total of 2 helper calls is too high (a notice).
-case_one caller_of_caller_not_counted 0 "$LIB" 'fn read_it() { std::fs::read("a"); }
-pub fn load() { read_it(); }
-fn user() { load(); }' 'demo file 1
-demo helper 2'
+case_one caller_of_caller_not_counted 0 "$LIB" "$CALLER" 'demo file 1
+demo helper 2' "$CALLER_FACTS"
 said caller_of_caller_not_counted 'demo helper (listed 2, found 1)'
-case_one caller_not_on_baseline 1 "$LIB" 'fn read_it() { std::fs::read("a"); }
-pub fn load() { read_it(); }' 'demo file 1'
-case_one recursion_not_a_caller 0 "$LIB" 'fn walk(n: u32) { std::fs::read("a"); if n > 0 { walk(n - 1); } }' 'demo file 1'
-# Another crate's calls count only when it declares the IO fn's crate as a
-# dependency and the fn is pub.
+case_one caller_not_on_baseline 1 "$LIB" "$CALLER" 'demo file 1' "$CALLER_FACTS"
+case_one recursion_not_a_caller 0 "$LIB" 'fn walk(n: u32) { std::fs::read("a"); if n > 0 { walk(n - 1); } }' 'demo file 1' \
+  "$LIB 1 1 52 $LIB 1 walk"
+# A call in another crate counts as the lint resolved it.
 t="$(tree caller_in_other_crate)"
 put "$t" "$LIB" 'pub fn load_prefs() { std::fs::read("a"); }'
 put "$t" crates/other/src/lib.rs 'fn user() { demo::load_prefs(); }'
-put "$t" crates/other/Cargo.toml '[package]
-name = "other"
-
-[dependencies]
-serde = "1"
-demo = { path = "../demo" }
-
-[dev-dependencies]
-tempfile = "3"'
+calls "$t" "crates/other/src/lib.rs 1 1 13 $LIB 1 load_prefs"
 printf '%s\n' 'demo file 1' 'other helper 1' > "$t/scripts/io-census-baseline.txt"
 expect caller_in_other_crate 0 "$t"
 reported caller_in_other_crate 'other src/lib.rs::user helper 1'
-# The other dependency spellings: `x.workspace = true`, a target table, a
-# `[dependencies.x]` table, a `package = ".."` rename.
-for spelling in 'demo.workspace = true' "[target.'cfg(unix)'.dependencies]
-demo = { workspace = true }" '[dependencies.demo]
-workspace = true' 'renamed = { package = "demo", path = "../demo" }'; do
-  case "$spelling" in \[*) toml="$spelling" ;; *) toml="[dependencies]
-$spelling" ;; esac
-  put "$t" crates/other/Cargo.toml "$toml"
-  if ! (cd "$t" && IO_CENSUS_ROOT="$t" bash "$GATE" --report) 2>/dev/null | grep -xF 'other src/lib.rs::user helper 1' >/dev/null; then
-    echo "FAIL  caller_in_other_crate — not counted with: $spelling"
-    failures=$((failures + 1))
-  fi
-done
-# A dev-dependency is no dependency of production code.
-put "$t" crates/other/Cargo.toml '[dev-dependencies]
-demo = { path = "../demo" }'
-expect caller_in_crate_without_dependency 0 "$t"
-said caller_in_crate_without_dependency 'other helper (listed 1, found 0)'
-# A private IO fn is not reachable from another crate.
-t="$(tree caller_of_private_fn_in_other_crate)"
-put "$t" "$LIB" 'fn load_prefs() { std::fs::read("a"); }'
-put "$t" crates/other/src/lib.rs 'fn user() { demo::load_prefs(); }'
-put "$t" crates/other/Cargo.toml '[dependencies]
-demo = { path = "../demo" }'
-printf '%s\n' 'demo file 1' > "$t/scripts/io-census-baseline.txt"
-expect caller_of_private_fn_in_other_crate 0 "$t"
-# A same-named fn in a crate that does not depend on the IO fn's crate: its
-# calls are not counted (the review's `resolve` in a binary crate).
-t="$(tree same_name_unrelated_crate)"
-put "$t" crates/cli/src/lib.rs 'pub fn resolve() { std::fs::read("a"); }'
-put "$t" "$LIB" 'fn resolve() -> u32 { 1 }
-fn user() { resolve(); }'
-printf '%s\n' 'cli file 1' > "$t/scripts/io-census-baseline.txt"
-printf '%s\n' 'ambiguous resolve' > "$t/scripts/io-census/helpers.txt"
-expect same_name_unrelated_crate 0 "$t"
-# ..and counted (guessed) once the crate depends on it.
-put "$t" crates/demo/Cargo.toml '[dependencies]
-cli = { path = "../cli" }'
-expect same_name_dependent_crate 1 "$t"
-said same_name_dependent_crate 'demo helper (listed 0, found 1)'
-t="$(tree ambiguous_io_fn_unlisted)"
-put "$t" "$LIB" 'pub fn open() { std::fs::read("a"); }
-fn user() { open(); }'
-put "$t" crates/other/src/lib.rs 'pub fn open() {}'
+# Same name, other fn: only the call the lint resolved to the IO fn counts
+# (the guessed tier the name-based census had, #3484).
+t="$(tree same_name_non_io_not_counted)"
+put "$t" "$LIB" 'mod confine;
+mod other;
+fn user() { confine::resolve(); other::resolve(); }'
+put "$t" crates/demo/src/confine.rs 'pub fn resolve() { std::fs::read("a"); }'
+put "$t" crates/demo/src/other.rs 'pub fn resolve() {}'
+calls "$t" "$LIB 3 3 13 crates/demo/src/confine.rs 1 resolve
+$LIB 3 3 34 crates/demo/src/other.rs 1 resolve"
 printf '%s\n' 'demo file 1' 'demo helper 1' > "$t/scripts/io-census-baseline.txt"
-expect ambiguous_io_fn_unlisted 1 "$t"
-said ambiguous_io_fn_unlisted 'helpers.txt does not match'
-printf '%s\n' 'ambiguous open' > "$t/scripts/io-census/helpers.txt"
-expect ambiguous_io_fn_listed 0 "$t"
+expect same_name_non_io_not_counted 0 "$t"
+reported same_name_non_io_not_counted 'demo src/lib.rs::user helper 1'
+# A trait method call that statically lands on an IO impl counts (concrete
+# receiver or `<Io as Runner>::run`). A `dyn` or generic call is a port call,
+# not the caller's IO, even when an impl does IO: that IO counts in the impl
+# (decided 2026-12-05, #3484). The call on the pure impl does not count.
+t="$(tree trait_impl_and_dyn)"
+put "$t" "$LIB" 'pub trait Runner { fn run(&self); }
+pub struct Io;
+impl Runner for Io { fn run(&self) { std::fs::read("a"); } }
+pub struct Pure;
+impl Runner for Pure { fn run(&self) {} }
+fn on_io(x: &Io) { x.run(); }
+fn on_pure(x: &Pure) { x.run(); }
+fn on_dyn(x: &dyn Runner) { x.run(); }
+fn on_generic<R: Runner>(x: &R) { x.run(); }
+fn on_qualified(x: &Io) { <Io as Runner>::run(x); }'
+calls "$t" "impl demo::Runner::run $LIB 3 run
+impl demo::Runner::run $LIB 5 run
+$LIB 6 6 20 $LIB 3 run
+$LIB 7 7 24 $LIB 5 run
+$LIB 8 8 29 $LIB 1 run demo::Runner::run
+$LIB 9 9 35 $LIB 1 run demo::Runner::run
+$LIB 10 10 27 $LIB 3 run"
+printf '%s\n' 'demo file 1' 'demo helper 2' > "$t/scripts/io-census-baseline.txt"
+expect trait_impl_and_dyn 0 "$t"
+reported trait_impl_and_dyn 'demo src/lib.rs::on_io helper 1'
+reported trait_impl_and_dyn 'demo src/lib.rs::on_qualified helper 1'
+not_reported trait_impl_and_dyn 'demo src/lib.rs::on_dyn'
+not_reported trait_impl_and_dyn 'demo src/lib.rs::on_generic'
+not_reported trait_impl_and_dyn 'demo src/lib.rs::on_pure'
+# A `dyn` call of a trait method whose own default body does IO counts (the
+# body is shared code, not a port impl), also with no impl that overrides it.
+t="$(tree trait_default_body_dyn)"
+put "$t" "$LIB" 'pub trait Store { fn save(&self) { std::fs::write("a", ""); } }
+pub struct S;
+impl Store for S {}
+fn on_dyn(x: &dyn Store) { x.save(); }'
+calls "$t" "$LIB 4 4 29 $LIB 1 save demo::Store::save"
+printf '%s\n' 'demo file 1' 'demo helper 1' > "$t/scripts/io-census-baseline.txt"
+expect trait_default_body_dyn 0 "$t"
+reported trait_default_body_dyn 'demo src/lib.rs::on_dyn helper 1'
+# The IO default body stays shared code when an impl overrides it with a
+# pure fn: the dyn call still counts.
+t="$(tree default_body_io_impl_pure)"
+put "$t" "$LIB" 'pub trait Store { fn save(&self) { std::fs::write("a", ""); } }
+pub struct P;
+impl Store for P { fn save(&self) {} }
+fn on_dyn(x: &dyn Store) { x.save(); }'
+calls "$t" "impl demo::Store::save $LIB 3 save
+$LIB 4 4 29 $LIB 1 save demo::Store::save"
+printf '%s\n' 'demo file 1' 'demo helper 1' > "$t/scripts/io-census-baseline.txt"
+expect default_body_io_impl_pure 0 "$t"
+reported default_body_io_impl_pure 'demo src/lib.rs::on_dyn helper 1'
+# A pure default body with an impl overriding it with IO: the dyn call is a
+# port call, not counted; the impl's own IO is.
+t="$(tree default_body_pure_impl_io)"
+put "$t" "$LIB" 'pub trait Store { fn save(&self) {} }
+pub struct Io;
+impl Store for Io { fn save(&self) { std::fs::write("a", ""); } }
+fn on_dyn(x: &dyn Store) { x.save(); }'
+calls "$t" "impl demo::Store::save $LIB 3 save
+$LIB 4 4 29 $LIB 1 save demo::Store::save"
+printf '%s\n' 'demo file 1' > "$t/scripts/io-census-baseline.txt"
+expect default_body_pure_impl_io 0 "$t"
+reported default_body_pure_impl_io 'demo src/lib.rs::save file 1'
+not_reported default_body_pure_impl_io 'demo src/lib.rs::on_dyn'
+# A trait method call on a concrete receiver the lint could not resolve
+# (`unresolved`) is no port call: it counts when an impl is IO.
+t="$(tree unresolved_static_call)"
+put "$t" "$LIB" 'pub trait Runner { fn run(&self); }
+pub struct Io;
+impl Runner for Io { fn run(&self) { std::fs::read("a"); } }
+fn on_io(x: &Io) { x.run(); }
+fn on_dyn(x: &dyn Runner) { x.run(); }'
+calls "$t" "impl demo::Runner::run $LIB 3 run
+$LIB 4 4 20 $LIB 1 run demo::Runner::run unresolved
+$LIB 5 5 29 $LIB 1 run demo::Runner::run"
+printf '%s\n' 'demo file 1' 'demo helper 1' > "$t/scripts/io-census-baseline.txt"
+expect unresolved_static_call 0 "$t"
+reported unresolved_static_call 'demo src/lib.rs::on_io helper 1'
+not_reported unresolved_static_call 'demo src/lib.rs::on_dyn'
+# A call in test code, a shell-own path or a declared adapter crate is no
+# helper hit.
+t="$(tree caller_out_of_scope)"
+put "$t" "$LIB" 'pub fn load() { std::fs::read("a"); }
+#[cfg(test)]
+mod tests { fn t() { crate::load(); } }'
+put "$t" "$APP/keymap/x.rs" 'fn k() { demo::load(); }'
+put "$t" crates/signex-io-fs/src/lib.rs 'fn a() { demo::load(); }'
+calls "$t" "$LIB 3 3 22 $LIB 1 load
+$APP/keymap/x.rs 1 1 10 $LIB 1 load
+crates/signex-io-fs/src/lib.rs 1 1 10 $LIB 1 load"
+printf '%s\n' 'demo file 1' > "$t/scripts/io-census-baseline.txt"
+expect caller_out_of_scope 0 "$t"
+# The lib and the test build report one call twice: counted once.
+case_one duplicate_fact_counted_once 0 "$LIB" "$CALLER" 'demo file 1
+demo helper 1' "$CALLER_FACTS
+$LIB 2 2 17 $LIB 1 read_it"
+
+# ---- the facts: missing, from another tree, or without a name stop the
+# census (no fall back to names); a partial set is a notice, and --generate
+# refuses it.
+t="$(tree facts_missing)"
+put "$t" "$LIB" 'fn f() { std::fs::read("a"); }'
+printf '%s\n' 'demo file 1' > "$t/scripts/io-census-baseline.txt"
+status=0
+(cd "$t" && IO_CENSUS_ROOT="$t" bash "$GATE") > "$TMP/facts_missing.out" 2>&1 || status=$?
+if [[ $status -ne 2 ]] || ! grep -q 'no lint facts' "$TMP/facts_missing.out"; then
+  echo "FAIL  facts_missing — expected exit 2 naming the missing facts, gate exit $status"
+  failures=$((failures + 1))
+else
+  echo "ok    facts_missing"
+fi
+# run_with_facts <name> <exit> <tree> <facts file> <text> [gate args..]: the
+# census with a hand-made facts file; its output must say <text>.
+run_with_facts() {
+  local name="$1" want="$2" t="$3" facts="$4" text="$5" status=0
+  shift 5
+  (cd "$t" && IO_CENSUS_ROOT="$t" IO_CENSUS_FACTS="$facts" bash "$GATE" "$@") > "$TMP/$name.out" 2>&1 || status=$?
+  if [[ $status -ne $want ]] || ! grep -qF -- "$text" "$TMP/$name.out"; then
+    echo "FAIL  $name — expected exit $want saying: $text; gate exit $status"
+    sed 's/^/      /' "$TMP/$name.out"
+    failures=$((failures + 1))
+  else
+    echo "ok    $name"
+  fi
+}
+facts_of "$t" /dev/null "$TMP/facts_stale.jsonl"
+put "$t" "$LIB" 'fn f() { std::fs::read("b"); }'
+run_with_facts facts_stale 2 "$t" "$TMP/facts_stale.jsonl" 'come from another tree'
+facts_of "$t" /dev/null "$TMP/facts_names.jsonl"
+grep -v '"fact":"name"' "$TMP/facts_names.jsonl" > "$TMP/facts_no_names.jsonl"
+run_with_facts facts_without_names 2 "$t" "$TMP/facts_no_names.jsonl" 'collected without these IO function names'
+grep -v '"os":"windows"' "$TMP/facts_names.jsonl" > "$TMP/facts_partial.jsonl"
+run_with_facts facts_partial_notice 0 "$t" "$TMP/facts_partial.jsonl" 'lack these runs: windows/workspace'
+run_with_facts facts_partial_generate 2 "$t" "$TMP/facts_partial.jsonl" '--generate needs the lint facts of every run' --generate
+git -C "$t" init -q
+git -C "$t" -c user.name=t -c user.email=t@t add -A
+git -C "$t" -c user.name=t -c user.email=t@t commit -qm base
+run_with_facts facts_partial_no_growth 2 "$t" "$TMP/facts_partial.jsonl" '--no-growth needs the lint facts of the runs in IO_CENSUS_REQUIRED_RUNS' --no-growth HEAD
+# The tree key covers the manifests and the lint config too: facts of a tree
+# with another Cargo.toml are stale.
+facts_of "$t" /dev/null "$TMP/facts_manifest.jsonl"
+put "$t" crates/demo/Cargo.toml '[features]
+extra = []'
+run_with_facts facts_stale_manifest 2 "$t" "$TMP/facts_manifest.jsonl" 'come from another tree'
+facts_of "$t" /dev/null "$TMP/facts_config.jsonl"
+printf '%s\n' '# another policy' >> "$t/dylint.toml"
+run_with_facts facts_stale_config 2 "$t" "$TMP/facts_config.jsonl" 'come from another tree'
 
 # ---- --hits fails when the census itself fails
 t="$(tree hits_with_bad_shell_own)"
@@ -302,8 +486,7 @@ put "$t" "$LIB" 'fn f() {
     std::fs::read("a");
 }'
 expect hits_with_suppression 1 "$t" --hits
-# --hits-all and --base-run (the --no-growth base run) fail the same way,
-# but not on a helpers.txt that does not match.
+# --hits-all and --base-run (the --no-growth base run) fail the same way.
 expect hits_all_with_suppression 1 "$t" --hits-all
 expect base_run_with_suppression 1 "$t" --base-run
 t="$(tree hits_all_with_bad_shell_own)"
@@ -311,14 +494,13 @@ put "$t" "$LIB" 'fn f() {}'
 printf '%s\n' "$APP/keymap" > "$t/scripts/io-census/shell-own.txt"
 expect hits_all_with_bad_shell_own 1 "$t" --hits-all
 expect base_run_with_bad_shell_own 1 "$t" --base-run
-t="$(tree hits_all_with_stale_helpers)"
+t="$(tree base_run_prints)"
 put "$t" "$LIB" 'fn f() { std::fs::read("a"); }'
-printf '%s\n' 'ambiguous gone' > "$t/scripts/io-census/helpers.txt"
-expect hits_all_with_stale_helpers 0 "$t" --hits-all
-expect base_run_with_stale_helpers 0 "$t" --base-run
+expect hits_all_prints 0 "$t" --hits-all
+expect base_run_prints 0 "$t" --base-run
 # --base-run prints the totals and the watched lines.
-said base_run_with_stale_helpers 'T demo file 1'
-said base_run_with_stale_helpers $'W\tcrates/demo/src/lib.rs\t1\tfile'
+said base_run_prints 'T demo file 1'
+said base_run_prints $'W\tcrates/demo/src/lib.rs\t1\tfile'
 
 # ---- core-scope files in the real shell-own list stay counted (ADR-0006
 # boundary test): each gets one fs call in a copy of the list's tree.
@@ -342,7 +524,7 @@ expect real_shell_own_list_baselined 0 "$t"
 for p in fonts/erc.rs fonts/library_origins.rs fonts/agent_modes.rs fonts/extension_prefs.rs \
          fonts/component_class.rs fonts/setup_profiles.rs fonts/mod.rs fonts/prefs_file.rs fonts/misc.rs fonts/catalog.rs \
          panels/components_panel/global_prefs.rs; do
-  if ! (cd "$t" && IO_CENSUS_ROOT="$t" bash "$GATE" --report) 2>/dev/null | grep -xF "signex-app src/$p::core_$(basename "$p" .rs) file 1" >/dev/null; then
+  if ! (gate "$t" --report) 2>/dev/null | grep -xF "signex-app src/$p::core_$(basename "$p" .rs) file 1" >/dev/null; then
     echo "FAIL  real_shell_own_list — $p is not counted"
     failures=$((failures + 1))
   fi
@@ -377,10 +559,12 @@ repo() {
   git -C "$t" -c user.name=t -c user.email=t@t commit -qm base
   printf '%s\n' "$t"
 }
-# commit_base <tree>: generate the baseline and helpers.txt, commit as the base.
+# commit_base <tree>: generate the baseline, commit as the base, and keep the
+# tree's calls as the base's.
 commit_base() {
   rm -f "$1/scripts/io-census-baseline.txt"
-  (cd "$1" && IO_CENSUS_ROOT="$1" bash "$GATE" --generate) >/dev/null 2>&1
+  (gate "$1" --generate) >/dev/null 2>&1
+  if [[ -f "$1/.census-calls" ]]; then cp "$1/.census-calls" "$1/.census-base-calls"; else rm -f "$1/.census-base-calls"; fi
   git -C "$1" init -q
   git -C "$1" -c user.name=t -c user.email=t@t add -A
   git -C "$1" -c user.name=t -c user.email=t@t commit -qm base
@@ -474,7 +658,7 @@ fs = { package = "signex-io-fs", path = "../signex-io-fs" }'; do
   said "adapter_dependency_$n" 'demo -> signex-io-fs'
 done
 # Edges found by resolved path: a root [workspace.dependencies] rename, and an
-# adapter folder whose package has another name (which fails on its own too).
+# adapter declared by its package's crate name (`fsio`) in another folder.
 t="$(tree adapter_workspace_rename)"
 put "$t" "$LIB" 'fn f() { fs::go(); }'
 put "$t" crates/signex-io-fs/src/lib.rs "$ADAPTER_FS"
@@ -491,9 +675,126 @@ put "$t" crates/signex-io-fs/Cargo.toml '[package]
 name = "fsio"'
 put "$t" crates/demo/Cargo.toml '[dependencies]
 fsio = { path = "../signex-io-fs" }'
+own_roles "$t" '"fsio"'
 expect adapter_package_renamed 1 "$t"
 said adapter_package_renamed 'demo -> signex-io-fs'
-said adapter_package_renamed 'crates/signex-io-fs: [package] name is fsio'
+# Only the declared list makes an adapter: a crate named like one but not
+# declared is counted (its IO, its callers) and others may depend on it; a
+# pattern entry in the list fails.
+t="$(tree undeclared_io_named_crate_counted)"
+put "$t" crates/signex-io-x/src/lib.rs 'pub fn read() { std::fs::read("a"); }'
+put "$t" crates/demo/Cargo.toml '[dependencies]
+signex-io-x = { path = "../signex-io-x" }'
+put "$t" "$LIB" 'fn f() { signex_io_x::read(); }'
+calls "$t" "$LIB 1 1 10 crates/signex-io-x/src/lib.rs 1 read"
+expect undeclared_io_named_crate_counted 1 "$t"
+said undeclared_io_named_crate_counted 'signex-io-x file (listed 0, found 1)'
+said undeclared_io_named_crate_counted 'demo helper (listed 0, found 1)'
+printf '%s\n' 'signex-io-x file 1' 'demo helper 1' > "$t/scripts/io-census-baseline.txt"
+expect undeclared_io_named_crate_baselined 0 "$t"
+own_roles "$t" '"signex_io_x"'
+expect declared_adapter_exempt 1 "$t"
+said declared_adapter_exempt 'demo -> signex-io-x'
+said declared_adapter_exempt 'no IO left for these totals'
+own_roles "$t" '"signex_io_*"'
+expect adapter_pattern_rejected 1 "$t"
+said adapter_pattern_rejected 'declares an adapter by a pattern'
+# A declared name with no crate fails: a later crate of that name would leave
+# the census unreviewed.
+own_roles "$t" '"signex_io_x", "signex_io_nope"'
+expect unmatched_adapter_entry_fails 1 "$t"
+said unmatched_adapter_entry_fails 'do not exist under crates/; delete or correct them: signex_io_nope'
+# Declaring a crate the base already has (undeclared there) would take its IO
+# out of the census without a port: it fails under --no-growth. A crate new
+# in this change may be declared.
+t="$(tree existing_crate_newly_declared_adapter_fails)"
+put "$t" crates/tool/src/lib.rs 'pub fn read() { std::fs::read("a"); }'
+own_roles "$t" ''
+printf '%s\n' 'tool file 1' > "$t/scripts/io-census-baseline.txt"
+commit_base "$t"
+own_roles "$t" '"tool"'
+expect existing_crate_newly_declared_adapter_fails 1 "$t" --no-growth HEAD
+said existing_crate_newly_declared_adapter_fails 'crates that HEAD already has, undeclared'
+said existing_crate_newly_declared_adapter_fails '    tool'
+t="$(tree new_crate_declared_adapter_passes)"
+own_roles "$t" ''
+commit_base "$t"
+put "$t" crates/signex-io-new/src/lib.rs 'pub fn read() { std::fs::read("a"); }'
+own_roles "$t" '"signex_io_new"'
+git -C "$t" add -A
+expect new_crate_declared_adapter_passes 0 "$t" --no-growth HEAD
+said new_crate_declared_adapter_passes 'adapter crates new against HEAD'
+# The same crate under a new package name is no new crate: renaming the
+# package in place and then declaring it fails, and so does any change that
+# declares a new adapter while an undeclared crate of the base is gone (the
+# folder and the package renamed, whatever the files' content).
+t="$(tree package_renamed_in_place_then_declared_fails)"
+put "$t" crates/tool/src/lib.rs 'pub fn read() { std::fs::read("a"); }'
+put "$t" crates/tool/Cargo.toml '[package]
+name = "tool"'
+own_roles "$t" ''
+printf '%s\n' 'tool file 1' > "$t/scripts/io-census-baseline.txt"
+commit_base "$t"
+put "$t" crates/tool/Cargo.toml '[package]
+name = "signex-io-tool"'
+own_roles "$t" '"signex_io_tool"'
+git -C "$t" add -A
+expect package_renamed_in_place_then_declared_fails 1 "$t" --no-growth HEAD
+said package_renamed_in_place_then_declared_fails 'crates/tool (the base has this folder as an undeclared crate)'
+# The whole crate renamed, folder and package, with its file padded past
+# git's rename similarity: still caught, since the base crate is gone.
+t="$(tree padded_whole_crate_rename_fails)"
+put "$t" crates/tool/src/lib.rs 'pub fn read() { std::fs::read("a"); }
+pub fn write() { std::fs::write("a", "b"); }'
+put "$t" crates/tool/Cargo.toml '[package]
+name = "tool"'
+own_roles "$t" ''
+printf '%s\n' 'tool file 2' > "$t/scripts/io-census-baseline.txt"
+commit_base "$t"
+git -C "$t" mv crates/tool crates/signex-io-tool
+put "$t" crates/signex-io-tool/Cargo.toml '[package]
+name = "signex-io-tool"'
+padding=""
+for n in $(seq 1 40); do padding+="// padding line $n"$'\n'; done
+put "$t" crates/signex-io-tool/src/lib.rs "${padding}pub fn read() { std::fs::read(\"a\"); }
+pub fn write() { std::fs::write(\"a\", \"b\"); }"
+own_roles "$t" '"signex_io_tool"'
+git -C "$t" add -A
+expect padded_whole_crate_rename_fails 1 "$t" --no-growth HEAD
+said padded_whole_crate_rename_fails 'crates/tool (an undeclared crate of the base, gone while an adapter is declared)'
+said padded_whole_crate_rename_fails 'tool (2 in the base, 0 now)'
+# A file left in the old folder does not keep the crate: a crate is its
+# manifest.
+t="$(tree whole_crate_rename_with_leftover_file_fails)"
+put "$t" crates/tool/src/lib.rs 'pub fn read() { std::fs::read("a"); }'
+put "$t" crates/tool/Cargo.toml '[package]
+name = "tool"'
+own_roles "$t" ''
+printf '%s\n' 'tool file 1' > "$t/scripts/io-census-baseline.txt"
+commit_base "$t"
+git -C "$t" mv crates/tool crates/signex-io-tool
+put "$t" crates/signex-io-tool/Cargo.toml '[package]
+name = "signex-io-tool"'
+put "$t" crates/tool/README.md 'moved'
+own_roles "$t" '"signex_io_tool"'
+git -C "$t" add -A
+expect whole_crate_rename_with_leftover_file_fails 1 "$t" --no-growth HEAD
+said whole_crate_rename_with_leftover_file_fails 'crates/tool (an undeclared crate of the base, gone while an adapter is declared)'
+# An honest migration (ADR-0006): one module moved into a new adapter crate,
+# the source crate stays.
+t="$(tree honest_module_moved_into_new_adapter_passes)"
+put "$t" crates/app/src/lib.rs 'mod io;
+pub fn run() {}'
+put "$t" crates/app/src/io.rs 'pub fn read() { std::fs::read("a"); }'
+own_roles "$t" ''
+commit_base "$t"
+mkdir -p "$t/crates/signex-io-fs/src"
+git -C "$t" mv crates/app/src/io.rs crates/signex-io-fs/src/lib.rs
+put "$t" crates/app/src/lib.rs 'pub fn run() {}'
+own_roles "$t" '"signex_io_fs"'
+git -C "$t" add -A
+expect honest_module_moved_into_new_adapter_passes 0 "$t" --no-growth HEAD
+said honest_module_moved_into_new_adapter_passes 'adapter crates new against HEAD'
 # A listed configurator file passes; another file of its crate that names
 # the adapter fails, and so does a renamed adapter dependency.
 t="$(tree adapter_user_listed)"
@@ -581,7 +882,7 @@ put "$t" crates/signex-io-fs/src/lib.rs 'pub struct FsStore;
 impl FsStore { pub fn new() -> FsStore { FsStore } fn raw(&self) { std::fs::read("a"); } }'
 expect adapter_common_names 0 "$t" --no-growth HEAD
 # A new adapter crate against the base is shown for review.
-said adapter_common_names 'notice — new signex-io-* crates against HEAD'
+said adapter_common_names 'notice — adapter crates new against HEAD'
 said adapter_common_names '    crates/signex-io-fs'
 # A site moved into the adapter crate with no new direct caller passes.
 t="$(repo no_growth_moved_to_io_crate)"
@@ -594,39 +895,45 @@ put "$t" crates/signex-io-fs/src/lib.rs 'pub fn read(p: &str) {
 expect no_growth_moved_to_io_crate 0 "$t" --no-growth HEAD
 said no_growth_moved_to_io_crate 'demo file (listed 1, found 0)'
 # Slack a shrink left in the baseline is no room for new calls: the base
-# (PR1 merged) dropped one of two guessed `resolve` calls without lowering
+# (PR1 merged) dropped one of two `resolve` calls without lowering
 # `demo helper 2`; PR2 adds a new caller and fails, naming it.
 t="$(tree slack_spent)"
-put "$t" "$LIB" 'mod theme;
-pub fn resolve(p: u32) { std::fs::read("a"); }
+put "$t" "$LIB" 'pub fn resolve(p: u32) { std::fs::read("a"); }
 fn a() { resolve(1); }
 fn b() { resolve(2); }'
-put "$t" crates/demo/src/theme.rs 'pub fn resolve(x: u32) -> u32 { x }'
+calls "$t" "$LIB 2 2 10 $LIB 1 resolve
+$LIB 3 3 10 $LIB 1 resolve"
 commit_base "$t"
-put "$t" "$LIB" 'mod theme;
-pub fn resolve(p: u32) { std::fs::read("a"); }
+put "$t" "$LIB" 'pub fn resolve(p: u32) { std::fs::read("a"); }
 fn a() { resolve(1); }'
+calls "$t" "$LIB 2 2 10 $LIB 1 resolve"
 git -C "$t" -c user.name=t -c user.email=t@t commit -qam 'PR1: drop a caller, baseline kept'
 expect slack_left_is_a_notice 0 "$t" --no-growth HEAD~1
 said slack_left_is_a_notice 'demo helper (listed 2, found 1)'
-put "$t" "$LIB" 'mod theme;
-pub fn resolve(p: u32) { std::fs::read("a"); }
+cp "$t/.census-calls" "$t/.census-base-calls"
+put "$t" "$LIB" 'pub fn resolve(p: u32) { std::fs::read("a"); }
 fn a() { resolve(1); }
 fn c() { resolve(3); }'
+calls "$t" "$LIB 2 2 10 $LIB 1 resolve
+$LIB 3 3 10 $LIB 1 resolve"
 expect slack_spent 1 "$t" --no-growth HEAD
 said slack_spent 'demo helper (1 on HEAD, 2 now)'
 said slack_spent 'demo src/lib.rs::c helper (0 in the base, 1 now)'
 # The documented limit (io-census.md, "Rules"): renaming an IO function
 # changes the text of its call lines, so each fails the edit rule; the
-# totals do not change. #3484 renames the non-IO fns instead.
-t="$(pair_repo io_fn_renamed_fails 'pub fn save_prefs() { std::fs::write("a", ""); }
+# totals do not change.
+t="$(tree io_fn_renamed_fails)"
+put "$t" "$LIB" 'pub fn save_prefs() { std::fs::write("a", ""); }
 fn f() {
     save_prefs();
-}')"
+}'
+calls "$t" "$LIB 3 3 5 $LIB 1 save_prefs"
+commit_base "$t"
 put "$t" "$LIB" 'pub fn write_prefs() { std::fs::write("a", ""); }
 fn f() {
     write_prefs();
 }'
+calls "$t" "$LIB 3 3 5 $LIB 1 write_prefs"
 expect io_fn_renamed_fails 1 "$t" --no-growth HEAD
 said io_fn_renamed_fails 'src/lib.rs:3  helper'
 # When the base run fails, its output is printed.
@@ -666,52 +973,27 @@ said diff_header_in_hunk 'src/lib.rs:5  file'
 t="$(repo no_growth_bad_ref)"
 expect no_growth_bad_ref 1 "$t" --no-growth no-such-ref
 
-# ---- a fn that takes an IO function's name may not hide its callers
-t="$(tree shared_name_repro)"
-put "$t" "$LIB" 'pub fn io_fn() { std::fs::read("a"); }
-fn c() { io_fn(); }'
-commit_base "$t"
-put "$t" "$LIB" 'pub fn io_fn() { std::fs::read("a"); }
-fn c() { io_fn(); }
-mod other { pub fn io_fn() {} }
-fn d() { io_fn(); io_fn(); }'
-(cd "$t" && IO_CENSUS_ROOT="$t" bash "$GATE" --generate) >/dev/null 2>&1 || true
-expect shared_name_repro 1 "$t" --no-growth HEAD
-# The same with a method on another receiver, which the census cannot count:
-# only the helpers.txt growth catches it, after --generate shrank the baseline.
-t="$(tree shared_name_method)"
+# ---- a method call on any receiver counts once the lint resolves it (the
+# name-based census could not see `s.io_m()`); adding one is growth and an
+# edited IO line.
+t="$(tree method_on_receiver)"
 put "$t" "$LIB" 'pub struct S;
 impl S { pub fn io_m(&self) { std::fs::read("a"); } }
 fn c(s: &S) { s.io_m(); }'
+calls "$t" "$LIB 3 3 15 $LIB 2 io_m"
 commit_base "$t"
 put "$t" "$LIB" 'pub struct S;
 impl S { pub fn io_m(&self) { std::fs::read("a"); } }
 fn c(s: &S) { s.io_m(); }
 pub struct T;
-impl T { pub fn io_m(&self) {} }'
-(cd "$t" && IO_CENSUS_ROOT="$t" bash "$GATE" --generate) >/dev/null 2>&1 || true
-expect shared_name_method 1 "$t" --no-growth HEAD
-said shared_name_method 'gained names'
-# A bare call of a shared name still counts (an over-count, not a hole).
-t="$(tree shared_name_listed)"
-put "$t" "$LIB" 'pub fn io_fn() { std::fs::read("a"); }
-mod other { pub fn io_fn() {} }
-fn d() { io_fn(); io_fn(); }'
-printf '%s\n' 'demo file 1' 'demo helper 2' > "$t/scripts/io-census-baseline.txt"
-printf '%s\n' 'ambiguous io_fn' > "$t/scripts/io-census/helpers.txt"
-expect shared_name_listed 0 "$t"
-# A new non-IO fn with a name helpers.txt already lists changes nothing.
-t="$(tree listed_name_new_fn)"
-put "$t" "$LIB" 'pub fn open() { std::fs::read("a"); }
-mod other { pub fn open() {} }
-fn user() { open(); }'
-commit_base "$t"
-put "$t" "$LIB" 'pub fn open() { std::fs::read("a"); }
-mod other { pub fn open() {} }
-fn user() { open(); }
-pub struct Z;
-impl Z { pub fn open(&self) {} }'
-expect listed_name_new_fn 0 "$t" --no-growth HEAD
+impl T { pub fn io_m(&self) {} }
+fn d(s: &S, t: &T) { s.io_m(); t.io_m(); }'
+calls "$t" "$LIB 3 3 15 $LIB 2 io_m
+$LIB 6 6 22 $LIB 2 io_m
+$LIB 6 6 32 $LIB 5 io_m"
+expect method_on_receiver 1 "$t" --no-growth HEAD
+said method_on_receiver 'demo helper (1 on HEAD, 2 now)'
+said method_on_receiver 'src/lib.rs:6  helper'
 
 # ---- the edit rule's moves pair 1:1 with removed lines that held a certain
 # hit in the base
@@ -779,9 +1061,9 @@ put "$t" "$LIB" 'fn f() {
     std::fs::read("b");
 }'
 status=0
-(cd "$t" && GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=diff.noprefix GIT_CONFIG_VALUE_0=true \
+(GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=diff.noprefix GIT_CONFIG_VALUE_0=true \
   GIT_CONFIG_KEY_1=diff.mnemonicPrefix GIT_CONFIG_VALUE_1=true \
-  IO_CENSUS_ROOT="$t" bash "$GATE" --no-growth HEAD) > "$TMP/no_growth_noprefix_config.out" 2>&1 || status=$?
+  gate "$t" --no-growth HEAD) > "$TMP/no_growth_noprefix_config.out" 2>&1 || status=$?
 if [[ $status -ne 1 ]]; then
   echo "FAIL  no_growth_noprefix_config — expected exit 1, gate exit $status"
   failures=$((failures + 1))
@@ -801,33 +1083,29 @@ put "$t" crates/demo/src/prod.rs 'pub fn f() { std::fs::read("a"); }'
 expect path_double_inclusion 1 "$t"
 reported path_double_inclusion 'demo src/prod.rs::f file 1'
 
-# ---- guessed tier (helper?): calls of a shared IO name
-# shared_tree <name>: `resolve` is an IO fn in lib.rs and a theme fn in
-# theme.rs; heading() calls the shared name. Base committed.
+# ---- helper calls of a name another fn shares are watched like any other
+# (the name-based census left them unwatched, #3484): `resolve` is an IO fn
+# in lib.rs and a theme fn in theme.rs.
+# shared_tree <name>: heading() calls the IO `resolve`. Base committed.
+SHARED='mod theme;
+pub fn resolve(p: u32) { std::fs::read("a"); }
+fn heading() { resolve(1); }'
 shared_tree() {
   local t
   t="$(tree "$1")"
-  put "$t" "$LIB" 'mod theme;
-pub fn resolve(p: u32) { std::fs::read("a"); }
-fn heading() { resolve(1); }'
+  put "$t" "$LIB" "$SHARED"
   put "$t" crates/demo/src/theme.rs 'pub fn resolve(x: u32) -> u32 { x }'
+  calls "$t" "$LIB 3 3 16 $LIB 2 resolve"
   commit_base "$t"
   printf '%s\n' "$t"
 }
-t="$(shared_tree guessed_line_edit_passes)"
-if ! (cd "$t" && IO_CENSUS_ROOT="$t" bash "$GATE" --report) 2>/dev/null | grep -xF 'demo src/lib.rs::heading helper? 1' >/dev/null; then
-  echo "FAIL  guessed_line_edit_passes — heading is not a helper? call"
-  failures=$((failures + 1))
-fi
-put "$t" "$LIB" 'mod theme;
-pub fn resolve(p: u32) { std::fs::read("a"); }
-fn heading() { resolve(2); }'
-expect guessed_line_edit_passes 0 "$t" --no-growth HEAD
-# The documented limit (io-census.md, "Guessed tier", until #3484): guessed
-# calls are not watched, so x dropping `io_fn()` while a new y calls the
-# shared `resolve` passes under an equal helper total (w keeps `resolve` in
-# the base helpers.txt, so the gained-name check does not decide this case).
-t="$(tree guessed_swap_limit)"
+t="$(shared_tree shared_name_line_edit_fails)"
+put "$t" "$LIB" "${SHARED/resolve(1)/resolve(2)}"
+expect shared_name_line_edit_fails 1 "$t" --no-growth HEAD
+said shared_name_line_edit_fails 'src/lib.rs:3  helper'
+# x drops `io_fn()` while a new y calls the IO `resolve`: the totals stay
+# equal, and the new call line fails the edit rule.
+t="$(tree swap_of_helper_calls_fails)"
 put "$t" "$LIB" 'mod theme;
 pub fn resolve(p: u32) { std::fs::read("a"); }
 pub fn io_fn() { std::fs::read("b"); }
@@ -836,6 +1114,8 @@ fn x() {
     io_fn();
 }'
 put "$t" crates/demo/src/theme.rs 'pub fn resolve(x: u32) -> u32 { x }'
+calls "$t" "$LIB 4 4 10 $LIB 2 resolve
+$LIB 6 6 5 $LIB 3 io_fn"
 commit_base "$t"
 put "$t" "$LIB" 'mod theme;
 pub fn resolve(p: u32) { std::fs::read("a"); }
@@ -846,7 +1126,17 @@ fn x() {
 fn y(p: u32) {
     resolve(p);
 }'
-expect guessed_swap_limit 0 "$t" --no-growth HEAD
+calls "$t" "$LIB 4 4 10 $LIB 2 resolve
+$LIB 8 8 5 $LIB 2 resolve"
+expect swap_of_helper_calls_fails 1 "$t" --no-growth HEAD
+said swap_of_helper_calls_fails 'src/lib.rs:8  helper'
+# The theme fn's calls are not the IO fn's: a new one changes nothing.
+t="$(shared_tree shared_name_other_fn_call_passes)"
+put "$t" "$LIB" "$SHARED
+fn footer() -> u32 { theme::resolve(3) }"
+calls "$t" "$LIB 3 3 16 $LIB 2 resolve
+$LIB 4 4 22 crates/demo/src/theme.rs 1 resolve"
+expect shared_name_other_fn_call_passes 0 "$t" --no-growth HEAD
 # The edit rule watches a multi-line call's every line.
 t="$(pair_repo multi_line_call_edited 'fn f(temp: &str) {
     let x = 1;
@@ -875,12 +1165,15 @@ put "$t" "$LIB" 'fn f() {
 }'
 expect closure_body_edited 0 "$t" --no-growth HEAD
 # A helper call covers its whole call: editing an argument line fails.
-t="$(pair_repo helper_multi_line_edited 'pub fn with_retry(p: &str) { std::fs::read(p); }
+t="$(tree helper_multi_line_edited)"
+put "$t" "$LIB" 'pub fn with_retry(p: &str) { std::fs::read(p); }
 fn f() {
     with_retry(
         "/tmp/scratch",
     );
-}')"
+}'
+calls "$t" "$LIB 3 5 5 $LIB 1 with_retry"
+commit_base "$t"
 put "$t" "$LIB" 'pub fn with_retry(p: &str) { std::fs::read(p); }
 fn f() {
     with_retry(
@@ -906,124 +1199,252 @@ said closure_arg_path_edited 'src/lib.rs:3  file'
 t="$(pair_repo closure_arg_body_edited "$FS_MAP")"
 put "$t" "$LIB" "${FS_MAP/r + 1/r + 2}"
 expect closure_arg_body_edited 0 "$t" --no-growth HEAD
-# Guessed calls are not watched: one moved to a new fn while braces move
-# around it passes.
-t="$(tree guessed_one_hunk_move)"
+# A helper call moved into a line of other text is an edit; moved as its own
+# line, with braces moving around it, it passes.
+t="$(shared_tree helper_call_moved_into_other_line)"
 put "$t" "$LIB" 'mod theme;
 pub fn resolve(p: u32) { std::fs::read("a"); }
 fn heading() {
+}
+fn new_caller() { resolve(1); }'
+calls "$t" "$LIB 5 5 19 $LIB 2 resolve"
+expect helper_call_moved_into_other_line 1 "$t" --no-growth HEAD
+said helper_call_moved_into_other_line 'src/lib.rs:5  helper'
+t="$(tree helper_line_moved)"
+put "$t" "$LIB" 'pub fn resolve(p: u32) { std::fs::read("a"); }
+fn heading() {
     resolve(1);
 }'
-put "$t" crates/demo/src/theme.rs 'pub fn resolve(x: u32) -> u32 { x }'
+calls "$t" "$LIB 3 3 5 $LIB 1 resolve"
 commit_base "$t"
-put "$t" "$LIB" 'mod theme;
-pub fn resolve(p: u32) { std::fs::read("a"); }
+put "$t" "$LIB" 'pub fn resolve(p: u32) { std::fs::read("a"); }
 fn heading() {
 }
 fn new_caller() {
     resolve(1);
 }'
-expect guessed_one_hunk_move 0 "$t" --no-growth HEAD
-# A pure rename of a fn that holds a guessed call passes (ren3).
+calls "$t" "$LIB 5 5 5 $LIB 1 resolve"
+expect helper_line_moved 0 "$t" --no-growth HEAD
+# A pure rename of a fn that holds a helper call passes (ren3).
 t="$(tree ren3)"
-put "$t" "$LIB" 'mod theme;
-pub fn resolve(p: u32) { std::fs::read("a"); }
+put "$t" "$LIB" 'pub fn resolve(p: u32) { std::fs::read("a"); }
 fn heading() {
     resolve(1);
 }'
-put "$t" crates/demo/src/theme.rs 'pub fn resolve(x: u32) -> u32 { x }'
+calls "$t" "$LIB 3 3 5 $LIB 1 resolve"
 commit_base "$t"
-put "$t" "$LIB" 'mod theme;
-pub fn resolve(p: u32) { std::fs::read("a"); }
+put "$t" "$LIB" 'pub fn resolve(p: u32) { std::fs::read("a"); }
 fn title() {
     resolve(1);
 }'
 expect ren3 0 "$t" --no-growth HEAD
-# A fn moved unchanged to another file passes, with its guessed call.
-t="$(tree guessed_fn_moved_file)"
-put "$t" "$LIB" 'mod theme;
-mod other;
+# A fn moved unchanged to another file passes, with its helper call.
+t="$(tree helper_fn_moved_file)"
+put "$t" "$LIB" 'mod other;
 pub fn resolve(p: u32) { std::fs::read("a"); }
 fn heading() {
     resolve(1);
 }'
-put "$t" crates/demo/src/theme.rs 'pub fn resolve(x: u32) -> u32 { x }'
 put "$t" crates/demo/src/other.rs 'pub fn keep() {}'
+calls "$t" "$LIB 4 4 5 $LIB 2 resolve"
 commit_base "$t"
-put "$t" "$LIB" 'mod theme;
-mod other;
+put "$t" "$LIB" 'mod other;
 pub fn resolve(p: u32) { std::fs::read("a"); }'
 put "$t" crates/demo/src/other.rs 'pub fn keep() {}
 fn heading() {
+    crate::resolve(1);
+}'
+calls "$t" "crates/demo/src/other.rs 3 3 5 $LIB 2 resolve"
+expect helper_fn_moved_file 1 "$t" --no-growth HEAD
+put "$t" crates/demo/src/other.rs 'use crate::resolve;
+pub fn keep() {}
+fn heading() {
     resolve(1);
 }'
-expect guessed_fn_moved_file 0 "$t" --no-growth HEAD
-# The base run skips the helpers.txt comparison: a rules change that alters
-# the shared names (here, a base helpers.txt from other rules) does not stop
-# --no-growth.
-t="$(tree base_helpers_from_other_rules)"
-put "$t" "$LIB" 'fn f() {
-    let x = 1;
-    std::fs::read("a");
-}'
+calls "$t" "crates/demo/src/other.rs 4 4 5 $LIB 2 resolve"
+expect helper_fn_moved_file_same_text 0 "$t" --no-growth HEAD
+t="$(shared_tree helper_site_new_fails)"
+put "$t" "$LIB" "$SHARED
+fn footer() { resolve(3); }"
+calls "$t" "$LIB 3 3 16 $LIB 2 resolve
+$LIB 4 4 15 $LIB 2 resolve"
+expect helper_site_new_fails 1 "$t" --no-growth HEAD
+said helper_site_new_fails 'more helper calls'
+# A call that leaves through a shape the lint does not report lowers the
+# total; the edited fn is named for review.
+t="$(tree call_left_notice)"
+put "$t" "$LIB" 'pub fn load(p: u32) { std::fs::read("a"); }
+fn heading() { load(1); }'
+calls "$t" "$LIB 2 2 16 $LIB 1 load"
 commit_base "$t"
-printf '%s\n' 'ambiguous gone' > "$t/scripts/io-census/helpers.txt"
-git -C "$t" -c user.name=t -c user.email=t@t commit -qam 'old rules'
-: > "$t/scripts/io-census/helpers.txt"
-put "$t" "$LIB" 'fn f() {
-    let x = 2;
-    std::fs::read("a");
-}'
-expect base_helpers_from_other_rules 0 "$t" --no-growth HEAD
-t="$(shared_tree guessed_site_new_fails)"
-put "$t" "$LIB" 'mod theme;
-pub fn resolve(p: u32) { std::fs::read("a"); }
-fn heading() { resolve(1); }
-fn footer() { resolve(3); }'
-expect guessed_site_new_fails 1 "$t" --no-growth HEAD
-said guessed_site_new_fails 'more helper calls'
-if grep -qiE '(behind|through) a port' "$TMP/guessed_site_new_fails.out"; then
-  echo "FAIL  guessed_site_new_fails — a helper growth message mentions a port"
-  failures=$((failures + 1))
+put "$t" "$LIB" 'pub fn load(p: u32) { std::fs::read("a"); }
+fn heading() { let f = &load; f(1); }'
+calls "$t" ""
+expect call_left_notice 0 "$t" --no-growth HEAD
+said call_left_notice 'src/lib.rs::heading'
+
+# ---- --no-growth needs the base's facts: without them it stops (exit 2),
+# never matching the base's calls by text instead.
+t="$(shared_tree no_base_facts_exits_2)"
+put "$t" "$LIB" "${SHARED/resolve(1)/resolve(2)}"
+NO_BASE_FACTS=1 expect no_base_facts_exits_2 2 "$t" --no-growth HEAD
+said no_base_facts_exits_2 '--no-growth needs IO_CENSUS_BASE_FACTS'
+# Why: a line of the same text can be a non-IO call in the base and an IO
+# call in the head (another `use` in scope). Swapped for an IO call the change
+# removes, the totals stay equal; with the base's facts the added line is no
+# move (the removed one held no hit), so it fails.
+t="$(tree same_text_swap_into_io_fails)"
+put "$t" "$LIB" 'mod theme { pub fn resolve(x: u32) -> u32 { x } }
+mod confine { pub fn resolve(x: u32) { std::fs::read("a"); } }
+mod a { use crate::theme::resolve; fn w() {
+    resolve(0);
+} }
+mod b { use crate::confine::resolve; fn v() {
+} }
+fn x() { confine::resolve(9); }'
+calls "$t" "$LIB 4 4 5 $LIB 1 resolve
+$LIB 8 8 10 $LIB 2 resolve"
+commit_base "$t"
+put "$t" "$LIB" 'mod theme { pub fn resolve(x: u32) -> u32 { x } }
+mod confine { pub fn resolve(x: u32) { std::fs::read("a"); } }
+mod a { use crate::theme::resolve; fn w() {
+} }
+mod b { use crate::confine::resolve; fn v() {
+    resolve(0);
+} }
+fn x() {}'
+calls "$t" "$LIB 6 6 5 $LIB 2 resolve"
+expect same_text_swap_into_io_fails 1 "$t" --no-growth HEAD
+said same_text_swap_into_io_fails 'src/lib.rs:6  helper'
+# With the base's facts the cap is the base's own count: a call line that
+# stays as it is but resolves to an IO function after a `use` changed does
+# not spend slack a shrink left in the helper total.
+t="$(tree resolution_change_into_slack)"
+put "$t" "$LIB" 'mod theme { pub fn resolve(x: u32) -> u32 { x } }
+mod confine { pub fn resolve(x: u32) { std::fs::read("a"); } }
+use theme::resolve;
+fn a() { confine::resolve(1); }
+fn b() { confine::resolve(2); }
+fn w() { resolve(0); }'
+calls "$t" "$LIB 4 4 10 $LIB 2 resolve
+$LIB 5 5 10 $LIB 2 resolve
+$LIB 6 6 10 $LIB 1 resolve"
+commit_base "$t"
+put "$t" "$LIB" 'mod theme { pub fn resolve(x: u32) -> u32 { x } }
+mod confine { pub fn resolve(x: u32) { std::fs::read("a"); } }
+use theme::resolve;
+fn a() { confine::resolve(1); }
+fn w() { resolve(0); }'
+calls "$t" "$LIB 4 4 10 $LIB 2 resolve
+$LIB 5 5 10 $LIB 1 resolve"
+git -C "$t" -c user.name=t -c user.email=t@t commit -qam 'PR1: drop a caller, baseline kept'
+cp "$t/.census-calls" "$t/.census-base-calls"
+put "$t" "$LIB" 'mod theme { pub fn resolve(x: u32) -> u32 { x } }
+mod confine { pub fn resolve(x: u32) { std::fs::read("a"); } }
+use confine::resolve;
+fn a() { confine::resolve(1); }
+fn w() { resolve(0); }'
+calls "$t" "$LIB 4 4 10 $LIB 2 resolve
+$LIB 5 5 10 $LIB 2 resolve"
+expect resolution_change_into_slack_with_base_facts_fails 1 "$t" --no-growth HEAD
+said resolution_change_into_slack_with_base_facts_fails 'demo helper (1 on HEAD, 2 now)'
+# Linux-only facts pass --no-growth when IO_CENSUS_REQUIRED_RUNS names the
+# Linux runs (PR CI), and fail without it.
+t="$(repo required_runs_linux_only)"
+facts_of "$t" /dev/null "$TMP/required_runs.jsonl"
+grep -vE '"os":"(macos|windows)"' "$TMP/required_runs.jsonl" > "$TMP/required_runs_linux.jsonl"
+status=0
+(cd "$t" && IO_CENSUS_ROOT="$t" IO_CENSUS_FACTS="$TMP/required_runs_linux.jsonl" IO_CENSUS_BASE_FACTS="$TMP/required_runs_linux.jsonl" \
+  IO_CENSUS_REQUIRED_RUNS="linux/workspace linux/cell-worker" bash "$GATE" --no-growth HEAD) > "$TMP/required_runs.out" 2>&1 || status=$?
+if [[ $status -ne 0 ]]; then
+  echo "FAIL  required_runs_linux_only — expected exit 0, gate exit $status"; sed 's/^/      /' "$TMP/required_runs.out"; failures=$((failures + 1))
+else
+  echo "ok    required_runs_linux_only"
 fi
-# Resolving a shared name passes: renaming theme::resolve turns heading's
-# guessed call certain, and the helper total stays.
-t="$(shared_tree shared_name_resolved_passes)"
-put "$t" crates/demo/src/theme.rs 'pub fn shade(x: u32) -> u32 { x }'
-(cd "$t" && IO_CENSUS_ROOT="$t" bash "$GATE" --generate) >/dev/null 2>&1 || true
-expect shared_name_resolved_passes 0 "$t" --no-growth HEAD
-# A call through the IO fn's module or type is certain, also for a shared
-# name and an inline module; a bare call stays guessed.
-t="$(tree qualified_shared_call_certain)"
-put "$t" "$LIB" 'mod a { pub fn resolve() { std::fs::read("a"); } }
-mod b { pub fn resolve() {} }
-fn heading() { a::resolve(); }
-fn footer() { resolve(); }'
-printf '%s\n' 'demo file 1' 'demo helper 2' > "$t/scripts/io-census-baseline.txt"
-printf '%s\n' 'ambiguous resolve' > "$t/scripts/io-census/helpers.txt"
-expect qualified_shared_call_certain 0 "$t"
-reported qualified_shared_call_certain 'demo src/lib.rs::heading helper 1'
-reported qualified_shared_call_certain 'demo src/lib.rs::footer helper? 1'
-# A certain line keeps the edit rule.
-t="$(tree certain_line_edit_fails)"
-put "$t" "$LIB" 'pub fn load(p: u32) { std::fs::read("a"); }
-fn heading() { load(1); }'
-commit_base "$t"
-put "$t" "$LIB" 'pub fn load(p: u32) { std::fs::read("a"); }
-fn heading() { load(2); }'
-expect certain_line_edit_fails 1 "$t" --no-growth HEAD
-said certain_line_edit_fails 'adds or edits IO lines'
-# A certain call that leaves through an uncounted shape (a generic call)
-# lowers the total; the edited fn is named for review.
-t="$(tree certain_call_left_notice)"
-put "$t" "$LIB" 'pub fn load(p: u32) { std::fs::read("a"); }
-fn heading() { load(1); }'
-commit_base "$t"
-put "$t" "$LIB" 'pub fn load(p: u32) { std::fs::read("a"); }
-fn heading() { load::<u8>(1); }'
-(cd "$t" && IO_CENSUS_ROOT="$t" bash "$GATE" --generate) >/dev/null 2>&1 || true
-expect certain_call_left_notice 0 "$t" --no-growth HEAD
-said certain_call_left_notice 'src/lib.rs::heading'
+run_with_facts required_runs_default_all 2 "$t" "$TMP/required_runs_linux.jsonl" 'missing: macos/workspace windows/workspace' --no-growth HEAD
+
+# ---- downloaded facts are used only when they carry their commit's tree
+# key (scripts/io-census/verify_facts.sh, which CI runs on trunk's
+# artifact): a forged or mismatched file is refused, never trusted.
+VERIFY="$ROOT/scripts/io-census/verify_facts.sh"
+t="$(repo forged_facts)"
+facts_of "$t" /dev/null "$TMP/forged_ok.jsonl"
+# verified <name> <want exit> <facts> <commit> [--same-rules-as <rev>]
+verified() {
+  local status=0
+  (cd "$t" && bash "$VERIFY" "${@:3}") > "$TMP/$1.out" 2>&1 || status=$?
+  if [[ $status -ne $2 ]]; then
+    echo "FAIL  $1 — expected exit $2, verify_facts exit $status"; sed 's/^/      /' "$TMP/$1.out"; failures=$((failures + 1))
+  else
+    echo "ok    $1"
+  fi
+}
+verified facts_of_the_commit_accepted 0 "$TMP/forged_ok.jsonl" HEAD
+jq -c 'if .fact == "meta" then .tree = "0000000000000000000000000000000000000000" else . end' "$TMP/forged_ok.jsonl" > "$TMP/forged_key.jsonl"
+verified forged_tree_key_refused 1 "$TMP/forged_key.jsonl" HEAD
+{ cat "$TMP/forged_ok.jsonl"; printf '%s\n' '{"fact":"meta","os":"linux","tree":"bad","runs":["workspace"]}'; } > "$TMP/forged_extra.jsonl"
+verified forged_extra_run_refused 1 "$TMP/forged_extra.jsonl" HEAD
+put "$t" "$LIB" 'fn f() { std::fs::read("other"); }'
+git -C "$t" -c user.name=t -c user.email=t@t commit -qam other
+verified facts_of_another_commit_refused 1 "$TMP/forged_ok.jsonl" HEAD
+verified facts_of_the_parent_accepted 0 "$TMP/forged_ok.jsonl" HEAD~1
+grep -v '"fact":"meta"' "$TMP/forged_ok.jsonl" > "$TMP/forged_nometa.jsonl"
+verified facts_without_run_refused 1 "$TMP/forged_nometa.jsonl" HEAD~1
+# Facts collected under other census rules do not stand in for the base's in
+# a change that edits the rules (CI then lints the base with the head's).
+verified facts_under_the_same_rules_accepted 0 "$TMP/forged_ok.jsonl" HEAD~1 --same-rules-as HEAD
+printf '%s\n' '# a rules change' >> "$t/scripts/io-census/shell-own.txt"
+git -C "$t" -c user.name=t -c user.email=t@t commit -qam rules
+verified facts_under_other_rules_refused 1 "$TMP/forged_ok.jsonl" HEAD~2 --same-rules-as HEAD
+# A change that edits the rules, with the base's facts collected under its
+# own (the head's) rules, runs: no exit 2.
+put "$t" "$LIB" 'fn f() { std::fs::read("other"); }
+fn g() {}'
+expect rules_change_with_base_facts_runs 0 "$t" --no-growth HEAD
+
+# ---- the keys cover what a crate's build reads: every crate file (not only
+# src/**/*.rs) and the files outside crates/ its build.rs names, so a change
+# there relints the crate (collect_facts.sh --reuse) and the facts' tree key
+# moves; the unpacked base holds those files too.
+t="$(repo build_inputs)"
+put "$t" crates/demo/build.rs 'fn main() { println!("cargo:rerun-if-changed=../../assets/logo.png"); }'
+put "$t" assets/logo.png 'logo 1'
+git -C "$t" -c user.name=t -c user.email=t@t add -A
+git -C "$t" -c user.name=t -c user.email=t@t commit -qm build
+key_of() { (cd "$t" && IO_CENSUS_ROOT="$t" bash "$GATE" --crate-keys 2>/dev/null) | awk -F'\t' -v c="$1" '$1 == c { print $2 }'; }
+tree_of() { (cd "$t" && IO_CENSUS_ROOT="$t" bash "$GATE" --tree-key 2>/dev/null); }
+demo0="$(key_of demo)"; global0="$(key_of @global)"; tree0="$(tree_of)"
+facts_of "$t" /dev/null "$TMP/build_inputs.jsonl"
+verified build_input_unpacked_with_the_base 0 "$TMP/build_inputs.jsonl" HEAD
+put "$t" assets/logo.png 'logo 2'
+demo1="$(key_of demo)"; tree1="$(tree_of)"
+put "$t" crates/demo/build.rs 'fn main() { println!("cargo:rerun-if-changed=../../assets/logo.png"); println!("cargo:rustc-cfg=x"); }'
+demo2="$(key_of demo)"
+same_global="$(key_of @global)"
+if [[ "$demo0" != "$demo1" && "$demo1" != "$demo2" && "$tree0" != "$tree1" && "$global0" == "$same_global" ]]; then
+  echo "ok    build_inputs_move_the_crate_key"
+else
+  echo "FAIL  build_inputs_move_the_crate_key — demo $demo0 $demo1 $demo2, tree $tree0 $tree1, global $global0 $same_global"; failures=$((failures + 1))
+fi
+# An unpacked tree (--unpack-tree) gives the same --crate-keys, @global
+# included, and the same --tree-key as its checkout.
+t="$(repo unpacked_keys)"
+put "$t" vendor/lib/src/lib.rs 'pub fn v() {}'
+put "$t" rust-toolchain.toml '[toolchain]'
+put "$t" .cargo/config.toml '[build]'
+put "$t" dylint.toml '[signex_arch.roles]'
+rm -f "$t/.census-default-roles"
+git -C "$t" -c user.name=t -c user.email=t@t add -A
+git -C "$t" -c user.name=t -c user.email=t@t commit -qm inputs
+mkdir "$TMP/unpacked_keys_tree"
+(cd "$t" && IO_CENSUS_ROOT="$t" bash "$GATE" --unpack-tree HEAD "$TMP/unpacked_keys_tree" >/dev/null 2>&1)
+keys_checkout="$(cd "$t" && IO_CENSUS_ROOT="$t" bash "$GATE" --crate-keys 2>/dev/null; IO_CENSUS_ROOT="$t" bash "$GATE" --tree-key 2>/dev/null)"
+keys_unpacked="$(IO_CENSUS_ROOT="$TMP/unpacked_keys_tree" bash "$GATE" --crate-keys 2>/dev/null; IO_CENSUS_ROOT="$TMP/unpacked_keys_tree" bash "$GATE" --tree-key 2>/dev/null)"
+if [[ -n "$keys_checkout" && "$keys_checkout" == "$keys_unpacked" ]] && grep -q '^@global' <<<"$keys_checkout"; then
+  echo "ok    unpacked_tree_keys_match_the_checkout"
+else
+  echo "FAIL  unpacked_tree_keys_match_the_checkout"; diff <(printf '%s\n' "$keys_checkout") <(printf '%s\n' "$keys_unpacked") | sed 's/^/      /'; failures=$((failures + 1))
+fi
 
 # ---- launch hits in test code are keyed by their test fn
 case_one launch_test_fn_keys 1 "$APP/app/menu.rs" '#[cfg(test)]
@@ -1035,7 +1456,7 @@ reported launch_test_fn_keys 'signex-app src/app/menu.rs::a launch 1'
 reported launch_test_fn_keys 'signex-app src/app/menu.rs::b launch 1'
 
 # ---- CODEOWNERS covers the census files
-for p in /scripts/check_io_census.sh /scripts/io-census-baseline.txt /scripts/io-census/ /scripts/io-census/adapter-users.txt \
+for p in /scripts/check_io_census.sh /scripts/io-census-baseline.txt /scripts/io-census/ /scripts/io-census/adapter-users.txt /tools/dylint/ /dylint.toml \
          /scripts/check_domain_io.sh /scripts/test_check_domain_io.sh; do
   if ! grep -qE "^${p//./\\.}[[:space:]]" "$ROOT/.github/CODEOWNERS"; then
     echo "FAIL  codeowners — $p has no owner line"
