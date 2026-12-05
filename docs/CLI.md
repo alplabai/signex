@@ -3426,11 +3426,18 @@ canvases build from the document, replayed as SVG and rasterised, so a
 sheet's wires, symbol bodies, pins, reference and value text, text notes, net,
 global and hierarchical labels, power ports and junction dots are drawn, and
 a board's copper tracks, pads, vias and pours (the computed copper, with the
-clearance cut) in the colours of the theme. Text is set in the bundled
-faces, so the image does not depend on the fonts of the machine. It is the
-canvas base layers; what the window adds over them is left out: selection,
-DRC and ERC markers, the ratsnest, the grid, and the board's outline stroke
-and footprint text, which the window draws on canvas layers of their own.
+clearance cut) in the board canvas colours, with the board area, its outline
+stroke, its cutouts and mounting holes drawn open, keepouts, and the
+silkscreen, fab and board drawings and not-fitted crosses over the copper
+(#3513). Text is set in the bundled faces, so the image does not depend on
+the fonts of the machine. A board is drawn from the document alone, whatever
+the window shows of it: every layer and kind of object shown, seen from
+the top, with top copper as the active layer, no layer highlighted, no
+single-layer mode, no net in focus, nothing dimmed by Show only unrouted and
+none of the transparencies set in the window; its own layer colours and the
+project's active variant apply (#3513). What the window adds for editing is left out:
+selection, DRC and ERC markers, the ratsnest, the grid, and board and
+footprint text, which the window draws on a canvas layer of its own.
 The PNG is encoded in memory and the answer carries it
 as base64 text in `png_base64`, with `media_type` `image/png` and the
 image's `width` and `height`; no file is written, so nothing is left behind
@@ -3790,11 +3797,17 @@ in the middle of continues.
   project it has open, so the CLI filters each answer before it prints it:
   a document whose `path` lies outside the folders this run may use (the
   project folder and `--allow-path`) is dropped, and so is an element whose
-  `document` is outside. Only the keys that name documents are judged (the
-  answer's `document`, `element` and `project`, and the lists `documents`,
-  `sheets`, `elements` and `not_loaded`); the rest of an answer, such as a
-  `read_document`'s instances and libraries, comes back whole, because a `path`
-  inside it is not a file. `count` is recomputed.
+  `document` is outside. Only the keys the command's catalog row declares
+  in `path_keys` are judged (#2959): an object under `document`, `element`
+  or `project` that is outside refuses the whole answer, and a list under
+  `documents`, `sheets`, `elements` or `not_loaded` keeps what is inside.
+  Every row whose answer names a document as an object declares it, among
+  them `render_view` and `query_provenance` (#3516): a `render_view` with no
+  `document` draws the person's active tab, and when that is another
+  project's the answer is refused ("names files outside the folders this
+  run may use"). The rest of an answer, such as a `read_document`'s
+  instances and libraries, comes back whole, because a `path` inside it is
+  not a file. `count` is recomputed.
   `resolve` of an id outside answers `{"found": false, "what": "unknown"}`,
   the same as for an id that does not exist. `changed` keeps only files
   inside. The app's log lines (`messages`) are shown for no command, queries

@@ -900,6 +900,45 @@ fn a_pin_query_cannot_reach_another_open_projects_part() {
     assert_eq!(sent[0]["args"]["document"], SHEET_A);
 }
 
+/// #3516: `render_view` with no `document` draws the person's active tab. When
+/// that is another open project's sheet, the answer (its path and its image)
+/// is refused; a render of this run's own sheet comes through whole.
+#[test]
+fn a_render_of_another_projects_active_sheet_is_refused() {
+    let w = world();
+    let sheet = w.fx.sheet.to_str().unwrap().to_string();
+    let render = |path: &str, project: &str| {
+        json!({"id": "render_view", "status": "answered", "messages": [], "changed": [],
+            "data": {"document": {"id": "d", "kind": "schematic", "path": path,
+                "project": {"path": project}},
+                "media_type": "image/png", "png_base64": "SECRET-IMAGE"}})
+    };
+    let app = w.app(&[
+        render(OTHER_PROJECT_SHEET, "/somewhere/else/ProjectB/B.snxprj"),
+        render(&sheet, w.project()),
+    ]);
+    let commands = jsonl(&[
+        json!({"id": "render_view"}),
+        json!({"id": "render_view", "args": {"document": SHEET_A}}),
+    ]);
+    let out = w.cli(&["run", w.project(), "--keep-going"], &commands);
+    app.finish();
+
+    assert_eq!(out.lines.len(), 2, "{}", out.stdout);
+    assert_eq!(out.lines[0]["status"], "refused", "{}", out.lines[0]);
+    let reason = out.lines[0]["reason"].as_str().unwrap();
+    assert!(reason.contains("outside the folders"), "{reason}");
+    for leaked in ["somewhere/else", "SECRET-IMAGE"] {
+        assert!(
+            !out.lines[0].to_string().contains(leaked),
+            "{leaked} leaked: {}",
+            out.lines[0]
+        );
+    }
+    assert_eq!(out.lines[1]["status"], "answered", "{}", out.lines[1]);
+    assert_eq!(out.lines[1]["data"]["document"]["path"], sheet);
+}
+
 /// Sent with no `document`, the app would act on the person's active
 /// document, which the run's folders were never checked against.
 #[test]

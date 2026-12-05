@@ -581,7 +581,7 @@ properties-parameters-group-title-block = Title block
 properties-parameters-group-sheet-variables = Sheet variables
 properties-parameters-group-built-in = Built-in
 properties-parameters-read-only = read-only
-properties-parameters-read-only-tip = Read-only: set by Signex
+properties-parameters-read-only-tip = Read-only: set by { -brand-name }
 # Pill on a title-block row whose value comes from the project.
 properties-parameters-from-project = project
 properties-parameters-from-project-tip = Inherited from the project; type to override

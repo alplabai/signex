@@ -3,7 +3,8 @@
 //! board, or the active document when none is named, drawn to a PNG that the
 //! answer carries as base64, so no file is written anywhere. The drawing is
 //! the window's own (#3147): the scene the schematic and PCB canvases build
-//! (wires, text, labels, junctions, pours), made in `update` from the model;
+//! (wires, text, labels, junctions, pours; a board also its drawings and
+//! openings, from the document alone, #3513), made in `update` from the model;
 //! replaying it as SVG and rasterising it run off the UI thread, and the
 //! request is answered with the image and the world rectangle it shows.
 //! Changes no document. See `docs/CLI.md`, "Rendering a view".
@@ -14,13 +15,12 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use iced::Task;
 use serde_json::{Value, json};
-use signex_gfx::scene::{DirtyFlags, Scene};
+use signex_gfx::scene::Scene;
 use signex_i18n::Translatable;
 use signex_i18n::ids;
 use signex_output::view_raster::{MAX_VIEW_EDGE_PX, ViewRect, check_size, image_bounds};
-use signex_renderer::pcb::{PcbRenderer, PcbSnapshot};
+use signex_renderer::pcb::{PcbSnapshot, still_scene};
 use signex_renderer::scene_svg::{SceneSvgOptions, scene_extent_mm};
-use signex_renderer::schematic::ViewRenderer;
 use signex_renderer::theme::ResolvedTheme;
 use signex_types::theme::{CanvasColors, ThemeId, canvas_colors};
 
@@ -160,16 +160,10 @@ pub(super) fn fits_reply(encoded: u64, limit: u64) -> Result<(), String> {
 /// enough that no item is culled.
 const WORLD_PX: f32 = 1.0e7;
 
-/// The board scene the PCB canvas builds from `snapshot`, its base buckets.
-fn board_scene(snapshot: &PcbSnapshot, colors: CanvasColors) -> Scene {
-    let mut scene = Scene::default();
-    PcbRenderer::build_scene(
-        snapshot,
-        &ResolvedTheme::from_canvas_colors(colors),
-        DirtyFlags::LINES | DirtyFlags::CIRCLES | DirtyFlags::POLYGONS | DirtyFlags::OVERLAY,
-        &mut scene,
-    );
-    scene
+/// The board scene the PCB canvas builds from `snapshot`, as one still
+/// image: its base buckets with the overlay drawings over them (#3513).
+fn board_scene(snapshot: PcbSnapshot, colors: CanvasColors) -> Scene {
+    still_scene(snapshot, &ResolvedTheme::from_canvas_colors(colors))
 }
 
 fn rgba(colour: &signex_types::theme::Color) -> [f32; 4] {
@@ -343,11 +337,12 @@ impl Signex {
             Some(DocumentKey::Pcb(path)) => {
                 let board = docs.pcb_board(path).ok_or_else(not_loaded)?;
                 let colors = crate::styles::board_canvas_colors();
+                // The document alone, not the window's view (ADR-0006).
                 let snapshot = self
-                    .pcb_snapshot_for(path, board)
+                    .pcb_document_snapshot_for(path, board)
                     .with_zone_fills(&pcb_geom::zone_fills(board));
                 Ok((
-                    Some(board_scene(&snapshot, colors)),
+                    Some(board_scene(snapshot, colors)),
                     rgba(&colors.background),
                 ))
             }

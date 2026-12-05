@@ -224,6 +224,7 @@ mod layer_view;
 mod not_fitted;
 mod only_unrouted;
 mod ratsnest;
+mod still;
 mod used_layers;
 mod zone_fill;
 pub use board_features::{BoardFeaturesInput, HoleInput, PocketInput};
@@ -246,6 +247,7 @@ pub use layer_view::{
 };
 pub use not_fitted::{NotFittedInput, NotFittedMark};
 pub use ratsnest::ratsnest_inputs;
+pub use still::still_scene;
 pub use used_layers::used_layers;
 pub use zone_fill::ZoneFillPiece;
 

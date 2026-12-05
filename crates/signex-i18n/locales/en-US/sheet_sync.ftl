@@ -90,7 +90,7 @@ sheet-sync-err-changed = The sheets changed since the preview, which now shows t
 
 # $path is the sheet file.
 sheet-sync-err-busy = { $path } is being saved or moved. Try again when that is done.
-sheet-sync-err-read-only = { $path } was written by a newer Signex and opens read-only.
+sheet-sync-err-read-only = { $path } was written by a newer { -brand-name } and opens read-only.
 sheet-sync-err-not-loaded = { $path } could not be loaded.
 sheet-sync-err-not-changed = { $path } refused the change. The Messages panel says why.
 sheet-sync-err-disk-changed = { $path } changed on disk after it was read. Close this dialog and open it again.

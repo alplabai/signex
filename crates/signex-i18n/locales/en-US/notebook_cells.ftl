@@ -41,18 +41,18 @@ notebook-cells-install = Install Python runtime…
 notebook-cells-install-size = Install Python runtime… ({ $size } MB)
 notebook-cells-installing = Installing the Python runtime…
 notebook-cells-install-failed = The Python runtime was not installed: { $why }
-notebook-cells-not-published = No Python runtime is published for this build of Signex yet.
+notebook-cells-not-published = No Python runtime is published for this build of { -brand-name } yet.
 # Windows and macOS until the OS confinement there lands (#3215).
 notebook-cells-no-confinement = OS confinement for cells is not available on this platform yet, so cells do not run here and show their last results greyed.
 
 ## Why an export off the window printed the cached results
 notebook-cells-export-no-confinement = Python cells were not run: OS confinement for cells is not available on this platform yet. The PDF prints their cached results.
 notebook-cells-export-no-capability = Python cells were not run: this run does not hold the run-cells capability. The PDF prints their cached results.
-notebook-cells-export-not-allowed = Python cells were not run: no answer is kept that allows these cells in this project folder (run them once in Signex and allow them). The PDF prints their cached results.
+notebook-cells-export-not-allowed = Python cells were not run: no answer is kept that allows these cells in this project folder (run them once in { -brand-name } and allow them). The PDF prints their cached results.
 
 ## Why the runtime cannot be used
 notebook-cells-problem-unreadable = The Python runtime's manifest could not be read: { $why }
-notebook-cells-problem-other-format = The Python runtime was made for another Signex ({ $found }).
+notebook-cells-problem-other-format = The Python runtime was made for another { -brand-name } ({ $found }).
 notebook-cells-problem-other-platform = The Python runtime is for { $found }, not this computer.
 notebook-cells-problem-changed = The Python runtime changed since it was installed: { $file }. Install it again.
 
@@ -64,7 +64,7 @@ notebook-cells-worker-not-confined = The Python worker could not be confined, so
 notebook-cells-worker-hand-off = The cell could not be handed to the worker: { $why }
 notebook-cells-worker-not-watched = The Python worker could not be watched: { $why }
 notebook-cells-worker-inside = The Python worker did not run the cell: { $why }
-notebook-cells-worker-other-protocol = The Python worker speaks protocol { $found }; this Signex speaks { $expected }. Install the runtime again.
+notebook-cells-worker-other-protocol = The Python worker speaks protocol { $found }; this { -brand-name } speaks { $expected }. Install the runtime again.
 notebook-cells-worker-ended = The Python worker stopped ({ $status }) { $last }
 notebook-cells-worker-crashed = The Python worker crashed (signal { $signal }).
 # What the sweep after a run did, every part in one line. A Signex document
@@ -93,11 +93,11 @@ notebook-cells-worker-privileged = Cells do not run as root or with raised privi
 notebook-cells-worker-threads-left = The worker still had { $count } threads when it closed the sandbox, where it must have one; the cell did not run.
 notebook-cells-worker-weak-landlock = This computer's Landlock does not hold the cell's files in full (it needs Linux 6.2 or later), so the cell did not run.
 notebook-cells-worker-read-implies-exec = The worker was started with all readable memory executable (setarch -X, READ_IMPLIES_EXEC), which would let native code run data, so the cell did not run.
-notebook-cells-worker-hidden-tasks = Signex runs in a container whose process list does not show all of your processes, so the worker could not cap the threads a cell starts; the cell did not run. Run Signex outside the container, or in one with its own user namespace.
+notebook-cells-worker-hidden-tasks = { -brand-name } runs in a container whose process list does not show all of your processes, so the worker could not cap the threads a cell starts; the cell did not run. Run { -brand-name } outside the container, or in one with its own user namespace.
 notebook-cells-worker-hard-linked-file = { $path } is another name of a file elsewhere (a hard link), so a cell could write through it to that file. Remove it, then run the cells.
-notebook-cells-worker-helpers-too-many = { $path } holds too many files for Signex to check before a cell runs, so the cell did not run.
-notebook-cells-worker-helpers-too-large = { $path } holds Python files too large for Signex to check before a cell imports them, so the cell did not run.
-notebook-cells-worker-helpers-unreadable = { $path } could not be read, so Signex could not check it before a cell runs and the cell did not run.
+notebook-cells-worker-helpers-too-many = { $path } holds too many files for { -brand-name } to check before a cell runs, so the cell did not run.
+notebook-cells-worker-helpers-too-large = { $path } holds Python files too large for { -brand-name } to check before a cell imports them, so the cell did not run.
+notebook-cells-worker-helpers-unreadable = { $path } could not be read, so { -brand-name } could not check it before a cell runs and the cell did not run.
 notebook-cells-worker-helpers-link = { $path } is a link that leads out of the project or nowhere, where a cell could import from, so the cell did not run.
 notebook-cells-worker-helpers-bytecode = { $path } is compiled or packed Python (a .pyc, __pycache__, .zip, .whl or .egg), which may not be under notebook/: it could run in place of the source you can read. Move it out of notebook/ (or delete it, if a cell made it), then run the cells.
 notebook-cells-worker-helpers-not-a-folder = { $path } is a file where the notebook folder belongs, so the cell did not run.
