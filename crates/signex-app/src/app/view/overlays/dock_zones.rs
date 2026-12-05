@@ -6,9 +6,9 @@
 use super::*;
 use crate::dock::{DropGeometry, PanelPosition};
 use crate::styles::DashedOutline;
-use iced::widget::{Space, Stack, canvas, container};
 #[cfg(test)]
 use iced::Background;
+use iced::widget::{Space, Stack, canvas, container};
 use iced::{Color, Point, Rectangle, Size, Theme};
 use signex_i18n::menu_ids;
 use signex_widgets::text;
