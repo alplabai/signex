@@ -207,7 +207,9 @@ fn update_pcb_with_the_board_closed_reads_only_the_projects_libraries() {
     closed_board(&mut app, a.path());
     // B's root is its `.snxlib` file.
     std::fs::remove_file(b.path().join("B.snxlib")).expect("remove B's library file");
-    let named = b.path().display().to_string();
+    // B's library file, the root a read of it names; not B's folder, which
+    // other lines name too (the agent registry's `Q.snxprj`).
+    let named = b.path().join("B.snxlib").display().to_string();
     let ask = |app: &mut Signex| {
         let reply = call_settled(
             app,
