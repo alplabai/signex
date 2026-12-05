@@ -18,8 +18,8 @@ use crate::app::state::pcb_query::BoardNetHighlight;
 
 /// Side of the rendered image, px; the region is 12 mm square round the
 /// origin, so 25 px per mm and the origin at the centre.
-const SIDE: u32 = 300;
-const HALF_MM: f64 = 6.0;
+pub(super) const SIDE: u32 = 300;
+pub(super) const HALF_MM: f64 = 6.0;
 const PX_PER_MM: f64 = SIDE as f64 / (2.0 * HALF_MM);
 
 /// The pixel at board point `(x, y)`, mm.
@@ -38,7 +38,7 @@ fn ground() -> [u8; 4] {
     [c.r, c.g, c.b, c.a]
 }
 
-fn silk_line() -> BoardGraphic {
+pub(super) fn silk_line() -> BoardGraphic {
     serde_json::from_value(json!({
         "uuid": Uuid::now_v7(),
         "graphic_type": "line",
@@ -83,7 +83,7 @@ fn board() -> PcbBoard {
 }
 
 /// An app with `board` open as `board.snxpcb`.
-fn board_app(dir: &tempfile::TempDir, board: PcbBoard) -> (Signex, PathBuf) {
+pub(super) fn board_app(dir: &tempfile::TempDir, board: PcbBoard) -> (Signex, PathBuf) {
     let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
     app.ui_state.first_run_tour_open = false;
     let path = dir.path().join("board.snxpcb");
