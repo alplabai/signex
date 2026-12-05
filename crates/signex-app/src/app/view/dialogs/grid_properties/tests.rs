@@ -5,8 +5,8 @@ use signex_widgets::property_illustration::Primitive;
 use super::preview::{self, PreviewLabel, PreviewSize};
 use super::{coarse_caption, footer_buttons};
 use crate::app::{GridPropertiesMsg, GridPropertiesState};
+use crate::kit::dialog_footer::FooterKind;
 use crate::library::editor::footprint::GridDisplay;
-use crate::styles::DialogButtonKind;
 
 fn draft(
     step: &str,
@@ -82,10 +82,10 @@ fn the_title_is_grid_properties_with_the_cartesian_note() {
 fn ok_sends_apply_and_cancel_closes() {
     let [cancel, ok] = footer_buttons();
     assert_eq!(en().message_plain(cancel.0, &[]), "Cancel");
-    assert_eq!(cancel.1, DialogButtonKind::Cancel);
+    assert_eq!(cancel.1, FooterKind::Cancel);
     assert!(matches!(cancel.2, GridPropertiesMsg::CancelPressed));
     assert_eq!(en().message_plain(ok.0, &[]), "OK");
-    assert_eq!(ok.1, DialogButtonKind::Primary);
+    assert_eq!(ok.1, FooterKind::Primary);
     assert!(matches!(ok.2, GridPropertiesMsg::Apply));
 }
 

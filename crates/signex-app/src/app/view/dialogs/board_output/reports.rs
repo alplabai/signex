@@ -15,13 +15,11 @@ use signex_widgets::{Label, segmented, text, text_input};
 use super::{SP, TS, kit, out};
 use crate::app::{BoardOutputMsg, BoardReportsState, Message};
 use crate::kit::FooterKind;
+use crate::kit::modal::{ModalSize, ModalSpec};
 use crate::styles::{chrome_px, tokens};
 
-type Parts<'a> = (
-    Element<'a, Message>,
-    Element<'a, Message>,
-    Element<'a, Message>,
-);
+/// What the card is, and its body.
+type Parts<'a> = (ModalSpec<'a, Message>, Element<'a, Message>);
 
 /// Width of the kind switch (440 px).
 const SWITCH_W: f32 = chrome_px(440.0 * 11.0 / 12.0);
@@ -82,7 +80,8 @@ pub(super) fn cell_text(cell: &ReportCell, unit: Unit, i18n: &I18n) -> Label<'st
     }
 }
 
-/// Header, the toolbar over the table, and the footer.
+/// The card's spec (title, subtitle, the unit caption and the footer
+/// buttons) and the toolbar over the table.
 pub(super) fn parts<'a>(
     state: &'a BoardReportsState,
     unit: Unit,
@@ -90,17 +89,26 @@ pub(super) fn parts<'a>(
     i18n: &I18n,
     tokens: &ThemeTokens,
 ) -> Parts<'a> {
-    let close = Some(out(BoardOutputMsg::Closed));
-    let header = super::super::header::graphite_header_closing(
-        t!(i18n, ids::BOARD_REPORTS_TITLE).into_string(),
-        Some(
-            t!(i18n, ids::BOARD_REPORTS_SUBTITLE, "board" => state.board_name.as_str())
-                .into_string(),
-        ),
-        None,
+    // The X and Esc close the dialog; no Enter is claimed.
+    let close = out(BoardOutputMsg::Closed);
+    let spec = ModalSpec::new(
+        "board-reports",
+        t!(i18n, ids::BOARD_REPORTS_TITLE).into(),
+        ModalSize::Medium,
         close.clone(),
-        super::super::header::DIALOG_HEADER_H,
-        tokens,
+    )
+    .own_scroll()
+    .subtitle(t!(i18n, ids::BOARD_REPORTS_SUBTITLE, "board" => state.board_name.as_str()).into())
+    .hint(kind_caption(state.report.kind, unit, i18n).into())
+    .action(
+        FooterKind::Cancel,
+        t!(i18n, ids::BOARD_REPORTS_CANCEL).into(),
+        Some(close),
+    )
+    .action(
+        FooterKind::Primary,
+        t!(i18n, ids::BOARD_REPORTS_EXPORT_CSV).into(),
+        Some(out(BoardOutputMsg::CsvExportRequested)),
     );
     let shown = &state.shown;
     let body = column![
@@ -111,23 +119,7 @@ pub(super) fn parts<'a>(
     ]
     .height(Length::Fill)
     .boxed();
-    let footer = crate::kit::dialog_footer(
-        tokens,
-        vec![
-            kit::footer_action(
-                FooterKind::Cancel,
-                t!(i18n, ids::BOARD_REPORTS_CANCEL),
-                close,
-            ),
-            kit::footer_action(
-                FooterKind::Primary,
-                t!(i18n, ids::BOARD_REPORTS_EXPORT_CSV),
-                Some(out(BoardOutputMsg::CsvExportRequested)),
-            ),
-        ],
-        Some(kind_caption(state.report.kind, unit, i18n).into()),
-    );
-    (header, body, footer)
+    (spec, body)
 }
 
 /// The kind switch, the filter field and the row count.
