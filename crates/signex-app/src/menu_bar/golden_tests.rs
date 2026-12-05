@@ -503,6 +503,8 @@ const COMMAND_ROW_NAMES: &[(&str, &str)] = &[
     // #2415: the sheet's Place tools, fixture names only.
     ("place_bus_entry", "PlaceBusEntry"),
     ("place_text_frame", "PlaceTextFrame"),
+    // #3522 W5: fixture name only.
+    ("place_timing_diagram", "PlaceTimingDiagram"),
     ("place_note", "PlaceNote"),
     ("place_port", "PlacePort"),
     ("place_off_sheet_connector", "PlaceOffSheetConnector"),

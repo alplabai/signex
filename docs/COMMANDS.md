@@ -515,6 +515,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `place_text` | Place text | place | — | `T` |
 | `place_text_frame` | Place text frame | place | — | — |
 | `place_text_string` | Place text string | place | — | — |
+| `place_timing_diagram` | Place timing diagram | place | — | — |
 | `place_wire` | Place wire | place | `Ctrl+W`, `P W` | `W` |
 | `place_wire_to_bus_entry` | Place wire-to-bus entry | place | — | — |
 | `previous_highlighted_net_item` | Previous item on highlighted net | select | — | `Shift+Tab` |
@@ -546,6 +547,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `set_text_note_format` | Set a text note to plain or rich text | edit | — | — |
 | `set_text_note_frame` | Set the frame of a rich text note | edit | — | — |
 | `set_text_note_size` | Set the size of a rich text note | edit | — | — |
+| `set_timing_diagram` | Set the source, template, scale, turn or name of a timing diagram | edit | — | — |
 | `sheet_navigation_back` | Sheet navigation back | navigation | `Alt+Left` | `Alt+Left` |
 | `sheet_navigation_forward` | Sheet navigation forward | navigation | — | `Alt+Right` |
 | `show_image_in_folder` | Show an image's file in its folder | edit | — | — |

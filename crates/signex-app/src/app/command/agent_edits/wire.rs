@@ -835,6 +835,8 @@ mod tests {
             "place_snippet",
             "place_text",
             "place_text_string",
+            // #3522 W5: a timing diagram and its Properties, one step each.
+            "place_timing_diagram",
             "place_wire",
             // The sheet's bare pin touches get their dots.
             "repair_pin_junctions",
@@ -856,6 +858,7 @@ mod tests {
             // #1114: a rich note's Frame and Size sections.
             "set_text_note_frame",
             "set_text_note_size",
+            "set_timing_diagram",
             // #1276; `to_sheet` brings the child into the list's step (#2501).
             "sync_sheet_entries",
             "sync_sheet_pins",

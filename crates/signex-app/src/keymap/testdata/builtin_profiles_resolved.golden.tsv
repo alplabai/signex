@@ -259,6 +259,7 @@ signex_standard	hint	-	-	set_sheet_variable
 signex_standard	hint	-	-	set_text_note_format
 signex_standard	hint	-	-	set_text_note_frame
 signex_standard	hint	-	-	set_text_note_size
+signex_standard	hint	-	-	set_timing_diagram
 signex_standard	hint	-	-	apply_rich_note_edit
 signex_standard	hint	-	-	edit_rich_note
 signex_standard	hint	-	-	cancel_rich_note_edit
@@ -326,6 +327,7 @@ signex_standard	hint	-	-	place_blanket
 signex_standard	hint	-	-	place_text
 signex_standard	hint	-	-	place_text_string
 signex_standard	hint	-	-	place_text_frame
+signex_standard	hint	-	-	place_timing_diagram
 signex_standard	hint	-	-	place_note
 signex_standard	hint	-	-	place_graphic
 signex_standard	hint	-	-	place_board_component
@@ -1020,6 +1022,7 @@ classic	hint	-	-	set_sheet_variable
 classic	hint	-	-	set_text_note_format
 classic	hint	-	-	set_text_note_frame
 classic	hint	-	-	set_text_note_size
+classic	hint	-	-	set_timing_diagram
 classic	hint	-	-	apply_rich_note_edit
 classic	hint	-	-	edit_rich_note
 classic	hint	-	-	cancel_rich_note_edit
@@ -1087,6 +1090,7 @@ classic	hint	-	-	place_blanket
 classic	hint	-	T	place_text
 classic	hint	-	-	place_text_string
 classic	hint	-	-	place_text_frame
+classic	hint	-	-	place_timing_diagram
 classic	hint	-	-	place_note
 classic	hint	-	-	place_graphic
 classic	hint	-	-	place_board_component

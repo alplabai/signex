@@ -741,6 +741,8 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         // #1283: the snippets dialog, and the selection saved as a snippet.
         "place_snippet" => extras(PlacementExtrasMsg::SnippetRequested),
         "save_snippet" => extras(PlacementExtrasMsg::SnippetSaveRequested),
+        // #3522 W5: the timing skeleton on the cursor.
+        "place_timing_diagram" => Message::from(crate::app::TimingMsg::PlaceRequested),
         // BRIDGE_ARMS_END — `tests::match_block` scans for command-id
         // literals up to this marker and no further. Everything below is
         // fallthrough machinery whose own string literals must not be

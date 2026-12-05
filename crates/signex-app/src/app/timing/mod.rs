@@ -11,6 +11,11 @@ mod palette;
 mod scale;
 mod state;
 mod sync;
+// #3522 W5: placing a diagram, its Properties and the Source draft.
+mod draft;
+pub(crate) mod edit;
+mod panel;
+pub(crate) mod place;
 // #3522 W6: lane ↔ net links, the cross-probe, bindings and the query.
 mod bind;
 mod lanes;
@@ -23,9 +28,14 @@ mod tests;
 #[cfg(test)]
 mod tests_cross_probe;
 #[cfg(test)]
+mod tests_draft;
+#[cfg(test)]
 mod tests_lanes;
+#[cfg(test)]
+mod tests_place;
 
 pub use bind::TimingLaneMsg;
+pub use panel::TimingPanelMsg;
 pub use probe::{LaneMarks, LaneProbe};
 
 use std::sync::Arc;
@@ -46,6 +56,8 @@ pub enum TimingMsg {
     },
     /// The scale grip of the diagram `id` was dropped at `scale_percent`.
     ScaleDropped { id: uuid::Uuid, scale_percent: u16 },
+    /// Place ▸ Timing Diagram: the skeleton goes on the cursor (#3522 W5).
+    PlaceRequested,
     /// Something happened in Properties ▸ Lanes and nets (#3522 W6).
     Lane(TimingLaneMsg),
 }
@@ -82,6 +94,10 @@ impl Signex {
             TimingMsg::Drawn { outcomes } => self.timing_drawn(&outcomes),
             TimingMsg::ScaleDropped { id, scale_percent } => {
                 self.timing_scale_dropped(id, scale_percent);
+                self.finish_update()
+            }
+            TimingMsg::PlaceRequested => {
+                self.timing_place_requested();
                 self.finish_update()
             }
             TimingMsg::Lane(msg) => {

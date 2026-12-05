@@ -363,6 +363,7 @@ place_table	Schematic	8e09f593453af6e9
 place_text	Schematic	8e09f593453af6e9
 place_text_frame	Schematic	8e09f593453af6e9
 place_text_string	Schematic	8e09f593453af6e9
+place_timing_diagram	Schematic	8e09f593453af6e9
 place_wire	Schematic	8e09f593453af6e9
 place_wire_to_bus_entry	-	4e7c417219dca1bf
 placement_accept	-	f2929686b07ef725
@@ -547,6 +548,7 @@ set_teardrop_rule	Pcb	0cb63c9a2aad9cbf
 set_text_note_format	-	4e7c417219dca1bf
 set_text_note_frame	-	4e7c417219dca1bf
 set_text_note_size	-	4e7c417219dca1bf
+set_timing_diagram	-	4e7c417219dca1bf
 set_via_span	Pcb	0cb63c9a2aad9cbf
 sheet_navigation_back	-	f2929686b07ef725
 sheet_navigation_forward	-	f2929686b07ef725

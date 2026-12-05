@@ -53,6 +53,9 @@ mod symbol;
 mod symbol_field;
 mod table;
 mod text_note;
+// #3522 W5: a timing diagram's Properties and what they keep.
+mod timing;
+mod timing_state;
 
 pub(super) use annotation::view_dimension_tool_properties;
 pub use annotation::{
@@ -68,6 +71,7 @@ pub(super) use child_sheet::view_child_sheet_properties;
 pub use directive::BlanketEdit;
 pub(in crate::panels) use directive::format_value;
 pub use image::{ImagePanelField, ImagePanelState};
+pub use timing_state::{TimingFacts, TimingField, TimingPanelState, TimingReadOnly, TimingSource};
 // #1281, #1489: the Net Parameters and Net Blanket surfaces.
 mod blanket;
 // #2664: a Net Blanket's board pour.

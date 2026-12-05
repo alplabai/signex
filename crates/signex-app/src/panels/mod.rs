@@ -166,7 +166,8 @@ mod scroll_margin_tests;
 
 pub use element_properties::{
     AnnotationField, AnnotationPanelMsg, AnnotationPanelState, DIMENSION_OVERRIDE_INPUT,
-    DIMENSION_TEXT_SECTION, DimensionToolForm, ImagePanelField, ImagePanelState,
+    DIMENSION_TEXT_SECTION, DimensionToolForm, ImagePanelField, ImagePanelState, TimingFacts,
+    TimingField, TimingPanelState, TimingReadOnly, TimingSource,
 };
 pub(crate) use element_properties::{
     BODY_ALTERNATE, BODY_ALTERNATE_MISSING, BODY_NORMAL, BODY_NORMAL_CAN_SWITCH, open_part_menu,

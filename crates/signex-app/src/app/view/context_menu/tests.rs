@@ -1039,6 +1039,8 @@ fn place_and_align_row_text_is_byte_identical_to_the_old_literals() {
             "Compile Mask",
             "Text String",
             "Text Frame",
+            // #3522 W5, mockup #m231: after Text Frame.
+            "Timing Diagram",
             "Note",
         ]
     );

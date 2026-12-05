@@ -201,6 +201,15 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         "bind_timing_lane",
         super::timing_lane_operands::bind_timing_lane,
     ),
+    // #3522 W5: a timing diagram on a sheet, and its Properties.
+    (
+        "place_timing_diagram",
+        super::timing_operands::place_timing_diagram,
+    ),
+    (
+        "set_timing_diagram",
+        super::timing_operands::set_timing_diagram,
+    ),
     // #2665: the Smart Paste dialog's choices, placed at once.
     ("smart_paste", smart_paste::smart_paste),
     ("place_component", part::place_component),

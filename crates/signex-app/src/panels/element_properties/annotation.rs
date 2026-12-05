@@ -108,6 +108,8 @@ pub enum AnnotationPanelMsg {
     CsvExportRequested,
     /// A row or button of Properties ▸ Image (#1116).
     Image(crate::app::images::ImagePanelMsg),
+    /// A row of Properties ▸ Timing Diagram (#3522 W5).
+    Timing(crate::app::timing::TimingPanelMsg),
 }
 
 /// The Properties state of the selected annotation drawing.
@@ -131,6 +133,8 @@ pub struct AnnotationPanelState {
     pub timing_lanes: Option<std::sync::Arc<super::timing_lanes::TimingLanesView>>,
     /// The selected image's draft and file facts (#1116).
     pub image: super::image::ImagePanelState,
+    /// The selected timing diagram's Source field and drafts (#3522 W5).
+    pub timing: super::timing_state::TimingPanelState,
 }
 
 impl AnnotationPanelState {
@@ -200,12 +204,12 @@ pub(super) fn view_annotation_properties<'a>(
         SchDrawing::Table(t) => Some(super::table::view_table_properties(ctx, drawing, t)),
         SchDrawing::Image(i) => Some(super::image::view_image_properties(ctx, i)),
         SchDrawing::Curve(c) => Some(super::curve::view_curve_properties(ctx, drawing, c)),
+        SchDrawing::TimingDiagram(t) => Some(super::timing::view_timing_properties(ctx, t)),
         SchDrawing::Line { .. }
         | SchDrawing::Rect { .. }
         | SchDrawing::Circle { .. }
         | SchDrawing::Arc { .. }
-        | SchDrawing::Polyline { .. }
-        | SchDrawing::TimingDiagram(_) => None,
+        | SchDrawing::Polyline { .. } => None,
     }
 }
 

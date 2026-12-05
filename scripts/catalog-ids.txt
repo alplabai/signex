@@ -365,6 +365,7 @@ place_table
 place_text
 place_text_frame
 place_text_string
+place_timing_diagram
 place_wire
 place_wire_to_bus_entry
 placement_accept
@@ -549,6 +550,7 @@ set_teardrop_rule
 set_text_note_format
 set_text_note_frame
 set_text_note_size
+set_timing_diagram
 set_via_span
 sheet_navigation_back
 sheet_navigation_forward

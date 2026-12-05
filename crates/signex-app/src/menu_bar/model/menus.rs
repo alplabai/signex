@@ -433,6 +433,8 @@ fn sheet_place(ctx: &MenuContext) -> Vec<MenuEntry> {
             ctx.commands.has_schematic,
         ),
         cmd_item_gated(ctx, cmd("place_text_frame", "")),
+        // #3522 W5, mockup #m231: one row, the timing skeleton on the cursor.
+        cmd_item_gated(ctx, cmd("place_timing_diagram", "")),
         cmd_item_gated(ctx, cmd("place_note", "")),
         // Runs `place_no_connect`, so the row shows its key (#2416); the
         // command has no menu text of its own.
