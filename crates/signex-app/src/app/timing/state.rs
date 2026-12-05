@@ -150,15 +150,6 @@ impl TimingRenders {
         }
     }
 
-    /// The drawings of the one sheet `sheet`, as a canvas reads them.
-    #[must_use]
-    pub fn of_sheet<'a>(&'a self, sheet: &'a Path) -> SheetTimings<'a> {
-        SheetTimings {
-            renders: self,
-            sheet,
-        }
-    }
-
     /// The live palette the drawings were asked for.
     #[must_use]
     pub fn palette(&self) -> Option<&TimingPalette> {

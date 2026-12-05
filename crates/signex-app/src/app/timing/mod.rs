@@ -19,7 +19,9 @@ use std::sync::Arc;
 
 use iced::Task;
 
-pub use state::{ShownTiming, TimingDiagrams, TimingKey, TimingOutcome, TimingRenders};
+pub use state::{
+    SheetTimings, ShownTiming, TimingDiagrams, TimingKey, TimingOutcome, TimingRenders,
+};
 
 use crate::app::{EditMsg, Message, Signex};
 

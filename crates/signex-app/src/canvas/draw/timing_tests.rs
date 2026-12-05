@@ -68,10 +68,10 @@ fn layer_colours(renders: &TimingRenders) -> Vec<[f32; 4]> {
 }
 
 /// The solid vertex colours the canvas of the sheet file `sheet` paints.
-fn sheet_colours(renders: &TimingRenders, sheet: &Path) -> Vec<[f32; 4]> {
+fn sheet_colours(renders: &TimingRenders, sheet_file: &Path) -> Vec<[f32; 4]> {
     let (overrides, filters) = Default::default();
     let mut prefs = test_prefs(&overrides, &filters);
-    prefs.timing = Some(renders.of_sheet(sheet));
+    prefs.timing = Some(renders.of_sheet(sheet_file));
     let slot = CanvasSlot::new();
     *slot.camera_mut() = Camera {
         offset: iced::Point::new(0.0, 0.0),
