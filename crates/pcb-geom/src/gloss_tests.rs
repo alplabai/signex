@@ -1,5 +1,5 @@
 use signex_types::corner::CornerMode;
-use signex_types::pcb::{PadType, Point};
+use signex_types::pcb::{DrillDef, PadType, Point};
 
 use super::*;
 use crate::tool_fixture::{clearance, empty_board, pad_part, track, via};
@@ -273,6 +273,28 @@ fn a_free_pad_npth_hole_blocks_a_chord_on_both_sides() {
             "{layer}"
         );
         assert!(!gloss(&holed, &both(), clearance).is_empty(), "{layer}");
+    }
+}
+
+/// #3573 (#3547 nit 9): a bare unplated pad smaller than its drill blocks
+/// as wide as its drill, as the DRC measures the hole. The 0.2 mm pad sits
+/// 0.71 mm off the chord: clear by its size and by a 0.2 mm drill, blocked
+/// by a 2 mm drill.
+#[test]
+fn an_npth_pad_smaller_than_its_drill_blocks_as_its_drill() {
+    for (drill, blocked) in [(0.2, false), (2.0, true)] {
+        let mut holed = board();
+        let mut hole = pad_part(60, (3.0, 2.0), 0.2, 0);
+        hole.pads[0].pad_type = PadType::NpThru;
+        hole.pads[0].layers.clear();
+        hole.pads[0].drill = Some(DrillDef {
+            diameter: drill,
+            shape: String::new(),
+            slot: None,
+        });
+        holed.footprints.push(hole);
+        let glossed = gloss_with(&holed, &both(), clearance, &strict(0));
+        assert_eq!(glossed.is_empty(), blocked, "drill {drill}");
     }
 }
 

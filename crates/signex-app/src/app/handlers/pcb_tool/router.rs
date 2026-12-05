@@ -349,6 +349,7 @@ impl Signex {
         // Decision 5: a gloss drawn on a board that has moved since is not
         // landed; read before the recheck moves the route's revision.
         let stale = self.gloss_is_stale();
+        let say_dropped = stale && self.stale_gloss_dropped();
         self.recheck_route()?;
         let glossed = if stale { None } else { self.landing_gloss() };
         let Some(session) = self.interaction_state.pcb_tool.as_ref() else {
@@ -386,7 +387,7 @@ impl Signex {
         };
         self.execute_board_commands(&path, commands, Some(step))
             .map_err(|error| error.to_string())?;
-        if stale {
+        if say_dropped {
             self.say_gloss_dropped(&path);
         }
         self.say_loops_removed(&path, removed.len());
