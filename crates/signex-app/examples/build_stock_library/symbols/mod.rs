@@ -63,7 +63,7 @@ pub fn pin(
     p
 }
 
-/// Hide the pin name text (two-terminal parts draw only the number).
+/// Hide the pin name text (connectors and transistors draw only the number).
 pub fn name_hidden(mut p: SymbolPin) -> SymbolPin {
     p.name_visible = false;
     p
@@ -75,7 +75,8 @@ pub fn with_length(mut p: SymbolPin, length: f64) -> SymbolPin {
     p
 }
 
-/// Hide both the number and the name text.
+/// Hide both the number and the name text (two-terminal parts and power
+/// ports, #1961).
 pub fn labels_hidden(mut p: SymbolPin) -> SymbolPin {
     p.name_visible = false;
     p.designator_visible = false;
