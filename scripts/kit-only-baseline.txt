@@ -4,6 +4,7 @@ crates/signex-app/src/app/gerber_viewer/canvas.rs inline_style_closures 2
 crates/signex-app/src/app/gerber_viewer/canvas.rs raw_colors 1
 crates/signex-app/src/app/rich_note/view.rs inline_style_closures 1
 crates/signex-app/src/app/state/mod.rs raw_colors 1
+crates/signex-app/src/app/view/board_3d/legend.rs raw_colors 1
 crates/signex-app/src/app/view/board_3d/overlays.rs inline_style_closures 4
 crates/signex-app/src/app/view/board_3d/overlays.rs numeric_padding_spacing 3
 crates/signex-app/src/app/view/board_3d/toolbar.rs inline_style_closures 3

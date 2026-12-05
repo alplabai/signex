@@ -120,7 +120,7 @@ fn swatch<'a>(entry: Entry, look: &Look) -> Element<'a, Message> {
         Swatch::Square => (SQUARE, SQUARE),
     };
     let [r, g, b, _] = entry.colour;
-    let fill = Color::new(r, g, b, 1.0);
+    let fill = Color::from_rgb(r, g, b);
     let line = look.r.line_soft;
     container(Space::new())
         .width(width)
