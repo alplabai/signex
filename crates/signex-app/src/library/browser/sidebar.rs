@@ -72,7 +72,11 @@ fn tables_header<'a>(
     let add = button(text(t!(i18n, ids::LIBRARY_BROWSER_ADD_CLASS)).size(TS.caption))
         .padding(crate::kit::inset::horizontal(SP.s))
         .on_press_maybe(add_table_message(library_path, read_only))
-        .style(browser_faces::hover_link(r.accent_text, r.ink4, look::hover_fill(tokens)));
+        .style(browser_faces::hover_link(
+            r.accent_text,
+            r.ink4,
+            look::hover_fill(tokens),
+        ));
     container(
         row![
             text(t!(i18n, ids::LIBRARY_BROWSER_TABLES))
@@ -243,7 +247,12 @@ fn view_table_list<'a>(
             .padding(browser_faces::entry_row())
             .width(Length::Fill)
             .on_press(on_press)
-            .style(picked_row(is_active.then_some(active_bg), hover_bg, name_ink, false));
+            .style(picked_row(
+                is_active.then_some(active_bg),
+                hover_bg,
+                name_ink,
+                false,
+            ));
 
         // Rename and Remove live in the row's right-click menu. The adapter
         // refuses a non-empty remove; the error shows above the list.

@@ -182,7 +182,10 @@ mod tests {
         assert_eq!(rest.background, None);
         assert_eq!(pressed.background, rest.background);
         assert_eq!(pressed.text_color, rest.text_color);
-        assert_eq!(look(button::Status::Hovered).background, Some(Background::Color(B)));
+        assert_eq!(
+            look(button::Status::Hovered).background,
+            Some(Background::Color(B))
+        );
         assert_eq!(look(button::Status::Disabled).text_color, B);
         assert_eq!(rest.text_color, A);
         assert_eq!(rest.border.radius, Radii::GRAPHITE.small.into());

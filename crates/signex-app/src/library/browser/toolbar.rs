@@ -124,7 +124,9 @@ fn column_button<'a>(
         .on_press(LibraryMessage::BrowserColumnsMenuToggled {
             library_path: chooser.library_path.to_path_buf(),
         })
-        .style(crate::kit::browser_faces::edged_toggle(open, hover, ink, edge));
+        .style(crate::kit::browser_faces::edged_toggle(
+            open, hover, ink, edge,
+        ));
     super::grid::with_tooltip(b.boxed(), t!(i18n, ids::LIBRARY_BROWSER_COLUMNS), tokens)
 }
 

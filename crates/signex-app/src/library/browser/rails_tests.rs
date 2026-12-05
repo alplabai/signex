@@ -205,7 +205,10 @@ fn the_rail_lays_out_and_opens_its_menu_in_both_graphite_themes() {
     for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
         let tokens = theme_tokens(id);
         let at = icon_in(&app, &stock, id);
-        assert!(at.x + at.width <= RAIL_W, "{id:?}: the icon is on the rail: {at:?}");
+        assert!(
+            at.x + at.width <= RAIL_W,
+            "{id:?}: the icon is on the rail: {at:?}"
+        );
 
         let containers = lay_out_containers(view(&app, &stock, &tokens), WINDOW);
         let badge = containers
@@ -225,8 +228,12 @@ fn the_rail_lays_out_and_opens_its_menu_in_both_graphite_themes() {
             mouse::Event::ButtonReleased(mouse::Button::Right),
         ]
         .map(iced::Event::Mouse);
-        let sent =
-            messages_for_events(view(&app, &stock, &tokens), WINDOW, at.center(), &right_click);
+        let sent = messages_for_events(
+            view(&app, &stock, &tokens),
+            WINDOW,
+            at.center(),
+            &right_click,
+        );
         let toggle = sent
             .into_iter()
             .find(|m| {

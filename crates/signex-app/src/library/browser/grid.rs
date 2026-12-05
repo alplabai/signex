@@ -111,8 +111,7 @@ pub(super) fn view_grid<'a>(
     let header_ink = look::header_ink(tokens);
     let header_fill = look::header_fill(tokens);
     let header_row = {
-        let mut r: iced::widget::Row<Element<'a, LibraryMessage>> =
-            iced::widget::Row::new();
+        let mut r: iced::widget::Row<Element<'a, LibraryMessage>> = iced::widget::Row::new();
         if thumbs.is_some() {
             r = r.push(Space::new().width(Length::Fixed(TILE_SLOT_W)).boxed());
         }
@@ -187,8 +186,7 @@ pub(super) fn view_grid<'a>(
             .style(crate::kit::surface::rounded_fill(Some(header_fill), 2.0))
     };
 
-    let mut col: Column<Element<'a, LibraryMessage>> =
-        column![header_row].width(Length::Fill);
+    let mut col: Column<Element<'a, LibraryMessage>> = column![header_row].width(Length::Fill);
 
     if rows.is_empty() {
         col = col.push(
@@ -326,11 +324,8 @@ pub(super) fn view_grid<'a>(
                 // Cached price: read-only; Refresh All Pricing is the only
                 // writer.
                 if matches!(c.kind, ColumnKind::Price) {
-                    data_row = data_row.push(text_cell(
-                        fit(prices.text(r), c.width),
-                        cell_muted,
-                        c.width,
-                    ));
+                    data_row =
+                        data_row.push(text_cell(fit(prices.text(r), c.width), cell_muted, c.width));
                     continue;
                 }
 
@@ -481,7 +476,9 @@ pub(super) fn view_grid<'a>(
                 .padding(crate::kit::inset::horizontal(ROW_INSET_X))
                 .width(Length::Fill)
                 .height(Length::Fixed(row_h))
-                .style(crate::kit::library_faces::ruled_band(bg_color, None, row_rule, true));
+                .style(crate::kit::library_faces::ruled_band(
+                    bg_color, None, row_rule, true,
+                ));
 
             // Click selects the row; the preview pane shows it and its
             // "Edit Details" button opens the full Edit Component Details
