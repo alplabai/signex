@@ -7,7 +7,7 @@
 
 use crate::library::editor::footprint::state::FootprintContent;
 use iced::widget::canvas::{self, Path, Stroke};
-use iced::{Color, Point};
+use iced::Point;
 use signex_sketch::SketchData;
 use signex_sketch::array::{ArrayId, ArrayKind};
 use signex_sketch::entity::{Entity, EntityKind};
@@ -15,6 +15,7 @@ use signex_sketch::geom::shapes;
 use signex_sketch::geom::{Point2, extension_hit};
 use signex_sketch::id::SketchEntityId;
 
+use super::super::graphite::board_ink;
 use super::pattern_instances::source_slots;
 use crate::library::editor::footprint::canvas::FootprintCanvasState;
 use crate::library::editor::footprint::sketch_mode::mirror_card::{
@@ -25,13 +26,6 @@ use crate::library::editor::footprint::state::tool::{
 };
 use crate::library::editor::footprint::state::{FootprintEditorState, SketchTool, ToolPending};
 
-/// The ghost colour of `preview::draw_sketch_tool_preview`.
-const GHOST: Color = Color {
-    r: 0.40,
-    g: 0.70,
-    b: 1.00,
-    a: 0.85,
-};
 const GHOST_PX: f32 = 1.5;
 /// A picked or hovered Line is drawn this wide.
 const PICKED_PX: f32 = 3.0;
@@ -205,7 +199,9 @@ fn closed_outline(frame: &mut canvas::Frame, cstate: &FootprintCanvasState, at: 
 }
 
 fn stroke(width: f32) -> Stroke<'static> {
-    Stroke::default().with_width(width).with_color(GHOST)
+    Stroke::default()
+        .with_width(width)
+        .with_color(board_ink().tool_ghost)
 }
 
 fn dashed(frame: &mut canvas::Frame, p0: Point, p1: Point) {

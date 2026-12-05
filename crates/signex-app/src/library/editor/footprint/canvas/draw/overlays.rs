@@ -5,10 +5,11 @@
 //! `Program::draw`.
 
 use iced::widget::canvas::{self, Path, Stroke};
-use iced::{Color, Point, Radians, Vector};
+use iced::{Point, Radians, Vector};
 
 use super::super::{DRAG_THRESHOLD_PX, FootprintCanvas, FootprintCanvasState};
 use super::cursor_ink::CursorInk;
+use super::graphite::board_ink;
 use super::sketch::draw_sketch_values;
 use super::sketch::{
     draw_dof_direction_arrows, draw_sketch_overlay, draw_sketch_snap_glyph,
@@ -208,7 +209,7 @@ impl FootprintCanvas<'_> {
                 Some(c) => cstate.world_to_screen(c),
                 None => p0,
             };
-            let line_col = Color::from_rgba(0.10, 0.55, 0.85, 1.00);
+            let line_col = board_ink().touch_lasso_line;
             frame.stroke(
                 &Path::line(p0, p1),
                 Stroke::default().with_width(1.5).with_color(line_col),
@@ -226,8 +227,8 @@ impl FootprintCanvas<'_> {
         cstate: &FootprintCanvasState,
     ) {
         if self.state.lasso_mode_active && !self.state.lasso_vertices.is_empty() {
-            let lasso_col = Color::from_rgba(0.10, 0.55, 0.85, 1.00);
-            let lasso_fill = Color::from_rgba(0.30, 0.55, 0.90, 0.18);
+            let ink = board_ink();
+            let (lasso_col, lasso_fill) = (ink.touch_lasso_line, ink.select_fill);
             let path = Path::new(|builder| {
                 let first = cstate.world_to_screen(self.state.lasso_vertices[0]);
                 builder.move_to(first);
@@ -275,12 +276,13 @@ impl FootprintCanvas<'_> {
                 let h = (c.y - a.y).abs();
                 let rect_path = Path::rectangle(Point::new(x0, y0), iced::Size::new(w, h));
                 // Altium pen: cyan-ish translucent fill + 1 px outline.
-                frame.fill(&rect_path, Color::from_rgba(0.30, 0.55, 0.90, 0.18));
+                let ink = board_ink();
+                frame.fill(&rect_path, ink.select_fill);
                 frame.stroke(
                     &rect_path,
                     Stroke::default()
                         .with_width(1.0)
-                        .with_color(Color::from_rgba(0.50, 0.75, 1.00, 0.95)),
+                        .with_color(ink.select_rect_edge),
                 );
             }
         }

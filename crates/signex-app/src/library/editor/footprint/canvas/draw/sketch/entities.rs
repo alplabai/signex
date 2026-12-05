@@ -10,6 +10,7 @@ use crate::library::editor::footprint::canvas::FootprintCanvasState;
 use crate::library::editor::footprint::canvas::glyph_layout::sketch_glyphs;
 use crate::library::editor::footprint::state::FootprintEditorState;
 
+use super::super::graphite::board_ink;
 use super::constraints::draw_constraint_icons;
 use super::fills::draw_filled_closed_loops;
 use super::sketch_ink::SketchInk;
@@ -252,11 +253,11 @@ pub(in crate::library::editor::footprint::canvas::draw) fn draw_sketch_overlay(
                 // outline picks up the DOF palette so a fully-
                 // constrained Circle's handle is rimmed in black.
                 let handle = Path::circle(Point::new(centre.x + r_screen, centre.y), 4.0);
-                frame.fill(&handle, Color::from_rgba(0.20, 0.65, 0.95, 1.00));
+                frame.fill(&handle, board_ink().handle_fill);
                 frame.stroke(
                     &handle,
                     Stroke::default().with_width(1.0).with_color(if unsolved {
-                        Color::from_rgba(0.05, 0.30, 0.55, 1.0)
+                        board_ink().handle_edge_unsolved
                     } else {
                         dof
                     }),
