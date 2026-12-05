@@ -418,8 +418,8 @@ mod tests {
     }
 
     /// Mockup row 152 (#3460): the Entry pitch callout, its line and both
-    /// extensions, crosses no entry name, at the default and the narrow
-    /// dock, for short and long names; a 20 character first name, which the
+    /// extensions, crosses no entry name, at a 300 px dock (narrower than
+    /// the 320 px default) and the narrowest, 220 px, for short and long names; a 20 character first name, which the
     /// clamped line reaches, too (#3519).
     #[test]
     fn the_entry_pitch_callout_crosses_no_entry_name() {

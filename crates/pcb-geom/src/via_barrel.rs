@@ -1,6 +1,6 @@
 //! The length a net runs inside its vias (#3462): a via counts the barrel
-//! between the outermost copper layers its net's tracks leave it on, measured
-//! from copper centre to copper centre in the board's stack (stored, or the
+//! between the outermost copper layers its net's tracks and copper arcs leave
+//! it on, measured from copper centre to copper centre in the board's stack (stored, or the
 //! one it shows). Length Matching adds it to the routed length, so a member
 //! is measured through its vias. See `docs/PCB_LENGTH_MATCHING.md`.
 
@@ -12,8 +12,8 @@ use crate::pocket_copper::{copper_spans, shown_stack};
 use crate::units::{PointNm, mm_to_nm, nm_to_mm};
 
 /// The barrel length of `via` in nm: from the centre of the topmost to the
-/// centre of the bottommost copper layer a track of its net ends on inside
-/// it; 0 when tracks meet it on fewer than two layers. `centres` holds each
+/// centre of the bottommost copper layer a track or copper arc of its net
+/// ends on inside it; 0 when they meet it on fewer than two layers. `centres` holds each
 /// copper layer's [`layer_bit`] and centre depth, mm.
 fn barrel_nm(board: &PcbBoard, via: &Via, centres: &[(u32, f64)]) -> i64 {
     let Ok(at) = PointNm::from_mm(via.position, "via position") else {
@@ -24,11 +24,21 @@ fn barrel_nm(board: &PcbBoard, via: &Via, centres: &[(u32, f64)]) -> i64 {
     // A blind or micro via reaches every copper layer between the ones it names.
     let spans = via_layers(via);
     let inside = |p| PointNm::from_mm(p, "track end").is_ok_and(|p| p.distance_sq(at) <= reach);
-    let depths: Vec<f64> = board
+    // Tracks and copper arcs both count, as in the routed length.
+    let tracks = board
         .segments
         .iter()
         .filter(|s| s.net == via.net && (inside(s.start) || inside(s.end)))
-        .filter_map(|s| s.pcb_layer()?.copper())
+        .map(|s| s.pcb_layer());
+    let arcs = board
+        .free
+        .arcs
+        .iter()
+        .filter(|a| a.net == via.net && (inside(a.start) || inside(a.end)))
+        .map(|a| a.pcb_layer());
+    let depths: Vec<f64> = tracks
+        .chain(arcs)
+        .filter_map(|layer| layer?.copper())
         .map(layer_bit)
         .filter(|bit| spans & (1 << bit) != 0)
         .filter_map(|bit| centres.iter().find(|(b, _)| *b == bit).map(|(_, d)| *d))

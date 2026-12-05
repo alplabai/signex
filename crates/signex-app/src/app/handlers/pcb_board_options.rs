@@ -79,11 +79,16 @@ impl Signex {
         mm
     }
 
-    /// Enter in one of the panel's fields: apply its draft.
+    /// Enter in one of the panel's fields: apply its draft. A draft typed on
+    /// another board is dropped: a field left after a board switch edits
+    /// nothing (#3519, as the step's #3477).
     pub(crate) fn submit_pcb_board_field(&mut self, field: BoardField) {
         let Some(text) = self.ui_state.pcb_board_panel.drafts.remove(&field) else {
             return;
         };
+        if self.ui_state.pcb_board_panel.drafts_board != self.active_tab_path() {
+            return;
+        }
         if let BoardField::Panel(setting) = field {
             self.submit_board_panel_setting(setting, &text);
             return;

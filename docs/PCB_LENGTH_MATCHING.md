@@ -25,7 +25,8 @@ one group: adding a net that is in another group moves it.
 A member's length is `pcb_geom::net_matched_length_mm`: its net's routed
 length (every track and copper arc, the length the Track panel and the Net
 Length report show) plus its via barrels (#3462). A via counts the barrel
-between the outermost copper layers the net's tracks end on inside its pad
+between the outermost copper layers the net's tracks and copper arcs end on
+inside its pad
 (of the layers it reaches: all of them for a through via, every layer
 between its named ends for a blind or micro via, `pcb_geom::via_layers`),
 from copper centre to copper centre in the board's layer stack (the stored

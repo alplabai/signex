@@ -74,6 +74,13 @@ impl Signex {
                 snap.to_axes = !snap.to_axes;
             }
             PcbBoardMsg::FieldTyped(field, text) => {
+                let typed_on = self.active_tab_path();
+                let view = &mut self.ui_state.pcb_board_panel;
+                // #3519: what was typed on another board is not this one's.
+                if view.drafts_board != typed_on {
+                    view.drafts.clear();
+                    view.drafts_board = typed_on;
+                }
                 view.drafts.insert(*field, text.clone());
             }
             PcbBoardMsg::FieldSubmitted(field) => self.submit_pcb_board_field(*field),

@@ -71,6 +71,64 @@ fn a_saved_project_becomes_a_listed_project_template() {
     assert!(into.join("buck.snxprj").is_file(), "nothing was replaced");
 }
 
+/// #3519: a copy that fails after a sheet in a subfolder takes the subfolder
+/// back too, so the template folder is gone and a retry is not refused.
+#[test]
+fn a_failed_copy_leaves_no_folder_to_block_a_retry() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let project_dir = tmp.path().join("buck");
+    std::fs::create_dir_all(project_dir.join("sub")).expect("folders");
+    let file = project_dir.join("buck.snxprj");
+    let mut data =
+        signex_types::project::parse_project_bytes(&file, b"", |_| false).expect("blank");
+    data.sheets = vec![
+        serde_json::from_value(serde_json::json!({
+            "name": "power", "filename": "sub/power.snxsch"
+        }))
+        .expect("entry"),
+    ];
+    // Listed but not on disk: the copy fails after the sheet.
+    data.pcb_file = Some("buck.snxpcb".to_string());
+    signex_types::project::write_project(&file, &data).expect("project");
+    std::fs::write(project_dir.join("sub/power.snxsch"), sheet_text("A3")).expect("sheet");
+
+    let into = tmp.path().join("library").join("buck");
+    copy_project(&file, &into).expect_err("the board is missing");
+    assert!(!into.exists(), "nothing of the failed copy is left");
+
+    std::fs::write(project_dir.join("buck.snxpcb"), b"board").expect("board");
+    copy_project(&file, &into).expect("the retry saves");
+    assert!(into.join("sub/power.snxsch").is_file());
+}
+
+/// #3519: the card facts read a template's sheet only inside its folder,
+/// as Create does; a root sheet named outside it gives no paper.
+#[test]
+fn a_template_card_reads_no_sheet_outside_its_folder() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let library = tmp.path().join("library");
+    let folder = ReuseKind::ProjectTemplate.entry_path(&library, "escape");
+    std::fs::create_dir_all(&folder).expect("folder");
+    // `library/templates/projects/escape/../../../../` is the temp folder.
+    std::fs::write(tmp.path().join("outside.snxsch"), sheet_text("A3")).expect("sheet");
+    let file = folder.join("escape.snxprj");
+    let mut data =
+        signex_types::project::parse_project_bytes(&file, b"", |_| false).expect("blank");
+    data.schematic_root = Some("../../../../outside.snxsch".to_string());
+    signex_types::project::write_project(&file, &data).expect("project");
+
+    let read = read_templates(
+        &[TemplateRoot {
+            scope: ReuseScope::Library,
+            root: library.clone(),
+            library: None,
+        }],
+        ReuseKind::ProjectTemplate,
+    );
+    let entry = read.listing.entries.first().expect("listed");
+    assert_eq!(read.facts[&entry.file].paper, None, "no sheet was read");
+}
+
 #[test]
 fn a_sheet_template_is_written_once() {
     let tmp = tempfile::tempdir().expect("tempdir");
