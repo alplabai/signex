@@ -98,7 +98,10 @@ struct BoardDrawing {
 
 impl Drawing {
     /// The drawn extent, mm. A board's is taken without its pour fills: a
-    /// pour's outline is always stroked and its copper lies inside it.
+    /// pour's outline is always stroked and its copper lies inside it. The
+    /// unfilled scene is built here, on the UI thread, so the refusals stay
+    /// synchronous; why no cheaper source is used: `docs/DECISIONS.md`,
+    /// 2026-12-05, "render_view board extent".
     fn extent_mm(&self, options: &SceneSvgOptions) -> Option<[f32; 4]> {
         match self {
             Self::Sheet(scene) => scene_extent_mm(scene, options),
