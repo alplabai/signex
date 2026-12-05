@@ -16,13 +16,11 @@ use super::{SP, TS, kit, out};
 use crate::app::board_output::set_label;
 use crate::app::{BoardOutputMsg, BoardPrintFlag, BoardPrintState, Message};
 use crate::kit::FooterKind;
+use crate::kit::modal::{ModalSize, ModalSpec};
 use crate::styles::{chrome_px, tokens};
 
-type Parts<'a> = (
-    Element<'a, Message>,
-    Element<'a, Message>,
-    Element<'a, Message>,
-);
+/// What the card is, and its body.
+type Parts<'a> = (ModalSpec<'a, Message>, Element<'a, Message>);
 
 /// The options column's least width (340 px, mockup row 116). It is wider
 /// when the Layout lines need more to keep each control on one line.
@@ -40,25 +38,41 @@ fn flag_label(flag: BoardPrintFlag) -> MessageId {
     }
 }
 
-/// Header, the options beside the page plan, and the footer.
+/// The card's spec (title, subtitle and the footer buttons) and the options
+/// beside the page plan.
 pub(super) fn parts<'a>(
     state: &'a BoardPrintState,
     board: Option<&PcbBoard>,
     i18n: &I18n,
     tokens: &ThemeTokens,
 ) -> Parts<'a> {
-    let close = Some(out(BoardOutputMsg::Closed));
-    let header = super::super::header::graphite_header_closing(
-        t!(i18n, ids::BOARD_PRINT_TITLE).into_string(),
-        Some(
-            t!(i18n, ids::BOARD_PRINT_SUBTITLE, "board" => state.board_name.as_str()).into_string(),
-        ),
-        None,
-        close.clone(),
-        super::super::header::DIALOG_HEADER_H,
-        tokens,
-    );
+    // The X and Esc close the dialog; no Enter is claimed.
+    let close = out(BoardOutputMsg::Closed);
     let options = &state.options;
+    let can_export = !options.page_plan().is_empty();
+    let spec = ModalSpec::new(
+        "board-print",
+        t!(i18n, ids::BOARD_PRINT_TITLE).into(),
+        ModalSize::Medium,
+        close.clone(),
+    )
+    .own_scroll()
+    .subtitle(t!(i18n, ids::BOARD_PRINT_SUBTITLE, "board" => state.board_name.as_str()).into())
+    .action(
+        FooterKind::Secondary,
+        t!(i18n, ids::BOARD_PRINT_EXPORT_SVG).into(),
+        Some(out(BoardOutputMsg::SvgExportRequested)),
+    )
+    .action(
+        FooterKind::Cancel,
+        t!(i18n, ids::BOARD_PRINT_CANCEL).into(),
+        Some(close),
+    )
+    .action(
+        FooterKind::Primary,
+        t!(i18n, ids::BOARD_PRINT_EXPORT).into(),
+        can_export.then(|| out(BoardOutputMsg::PdfExportRequested)),
+    );
     let left = scrollable(container(options_column(options, i18n, tokens)).padding(
         iced::Padding {
             top: SP.xs * 2.0,
@@ -99,25 +113,7 @@ pub(super) fn parts<'a>(
     let body = row![left, crate::kit::divider::vertical(tokens), right]
         .height(Length::Fill)
         .boxed();
-    let can_export = !options.page_plan().is_empty();
-    let footer = crate::kit::dialog_footer(
-        tokens,
-        vec![
-            kit::footer_action(
-                FooterKind::Secondary,
-                t!(i18n, ids::BOARD_PRINT_EXPORT_SVG),
-                Some(out(BoardOutputMsg::SvgExportRequested)),
-            ),
-            kit::footer_action(FooterKind::Cancel, t!(i18n, ids::BOARD_PRINT_CANCEL), close),
-            kit::footer_action(
-                FooterKind::Primary,
-                t!(i18n, ids::BOARD_PRINT_EXPORT),
-                can_export.then(|| out(BoardOutputMsg::PdfExportRequested)),
-            ),
-        ],
-        None,
-    );
-    (header, body, footer)
+    (spec, body)
 }
 
 /// The three option groups: Layer Sets, Layout and Show.

@@ -6,8 +6,8 @@ use iced::{Background, Border, Color, Shadow, Theme, Vector};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::chips::ChipStyle;
 
+use super::paint::theme_color as ti;
 use crate::styles::radii::Radii;
-use crate::styles::ti;
 use crate::styles::tokens::{ResolvedTokens, composite_over, hover_overlay, resolve};
 
 /// The one toggle-chip look (mockup `.chip`): off is the field fill, the

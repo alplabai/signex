@@ -356,6 +356,28 @@ mod tests {
         assert_eq!(shut.background, None);
     }
 
+    /// The line is one hairline on the left edge, open or shut: the other
+    /// sides set nothing and the border itself has no width to inherit.
+    #[test]
+    fn the_overflow_line_is_a_hairline_on_the_left_only() {
+        let theme = Theme::Light;
+        let line = iced::border::Side {
+            color: Some(B),
+            width: Some(HAIRLINE),
+        };
+        for open in [true, false] {
+            for status in [button::Status::Active, button::Status::Hovered] {
+                let border = overflow_button(A, B, open)(&theme, status).border;
+                assert_eq!(border.left, line);
+                assert_eq!(border.left.width, Some(HAIRLINE));
+                assert_eq!(border.top, iced::border::Side::default());
+                assert_eq!(border.right, iced::border::Side::default());
+                assert_eq!(border.bottom, iced::border::Side::default());
+                assert_eq!(border.width, 0.0);
+            }
+        }
+    }
+
     #[test]
     fn a_card_hover_button_veils_its_card_under_the_pointer() {
         let theme = Theme::Light;

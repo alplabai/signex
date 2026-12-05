@@ -22,6 +22,7 @@ crates/signex-app/src/app/view/dialogs/assign_footprints/preview.rs
 crates/signex-app/src/app/view/dialogs/assign_footprints/table.rs
 crates/signex-app/src/app/view/dialogs/back_annotate.rs
 crates/signex-app/src/app/view/dialogs/board_output/kit.rs
+crates/signex-app/src/app/view/dialogs/board_output/mod.rs
 crates/signex-app/src/app/view/dialogs/board_output/print_plan.rs
 crates/signex-app/src/app/view/dialogs/board_output/print.rs
 crates/signex-app/src/app/view/dialogs/board_output/reports.rs
@@ -38,7 +39,9 @@ crates/signex-app/src/app/view/dialogs/bom/toolbar.rs
 crates/signex-app/src/app/view/dialogs/change_component/compare.rs
 crates/signex-app/src/app/view/dialogs/change_component/list.rs
 crates/signex-app/src/app/view/dialogs/change_component/pin_map.rs
+crates/signex-app/src/app/view/dialogs/compare_board/confirm.rs
 crates/signex-app/src/app/view/dialogs/compare_board/mod.rs
+crates/signex-app/src/app/view/dialogs/compare_board/staged.rs
 crates/signex-app/src/app/view/dialogs/compare_board/table.rs
 crates/signex-app/src/app/view/dialogs/create_rooms/mod.rs
 crates/signex-app/src/app/view/dialogs/diff_pair_classes/mod.rs
@@ -46,6 +49,7 @@ crates/signex-app/src/app/view/dialogs/erc/footer.rs
 crates/signex-app/src/app/view/dialogs/erc/strip.rs
 crates/signex-app/src/app/view/dialogs/fab_outputs/outcome.rs
 crates/signex-app/src/app/view/dialogs/grid_properties/mod.rs
+crates/signex-app/src/app/view/dialogs/grid_properties/preview.rs
 crates/signex-app/src/app/view/dialogs/netlist_incomplete.rs
 crates/signex-app/src/app/view/dialogs/new_project/board_rules.rs
 crates/signex-app/src/app/view/dialogs/new_project/card_parts.rs
