@@ -22,12 +22,14 @@
 //!
 //! `scripts/check_style_ratchet.sh` counts what is still hand-written.
 
+pub mod bar_faces;
 pub mod button;
 pub mod button_faces;
 pub mod callout;
 pub mod card;
 pub mod check_pip;
 pub mod chip;
+pub mod chrome_faces;
 pub mod code_field;
 pub mod confirm;
 pub mod dialog;
@@ -36,6 +38,7 @@ pub mod dialog_header;
 pub mod divider;
 pub mod dot;
 pub mod dropdown;
+pub mod editor_faces;
 pub mod empty_state;
 pub(crate) mod entry_field;
 pub mod error_line;
@@ -49,6 +52,7 @@ pub mod icon_button;
 pub mod inset;
 pub mod key_cap;
 pub mod layer_faces;
+pub mod library_faces;
 pub mod list_box;
 pub mod list_panel;
 pub(crate) mod list_row;
@@ -60,6 +64,7 @@ pub mod outline_chip;
 pub mod pane_scroll;
 pub mod panel;
 pub mod panel_faces;
+pub mod prefs_faces;
 pub mod preview_frame;
 pub mod property_grid;
 pub mod route_drawing;

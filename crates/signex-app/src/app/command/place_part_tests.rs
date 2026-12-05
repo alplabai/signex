@@ -3,34 +3,26 @@
 
 use super::*;
 use crate::active_bar::{ActiveBarAction, ActiveBarMsg};
-use crate::app::{TabInfo, TabKind};
 use crate::keymap::AppCommandId;
+use crate::test_gui::Scene;
 use signex_types::schematic::SchematicSheet;
 
-fn app_with_sheet() -> Signex {
-    let path = std::path::PathBuf::from("place_part.snxsch");
+/// An A4 sheet opened through File ▸ Open, shown in the main window; the
+/// folder it lives in.
+fn app_with_sheet() -> (Signex, tempfile::TempDir) {
     let sheet = SchematicSheet {
         paper_size: "A4".to_string(),
         ..Default::default()
     };
-    let engine = signex_engine::Engine::new(sheet).expect("engine");
-    let (mut app, _task) = Signex::new();
-    app.document_state.engines.insert(path.clone(), engine);
-    app.document_state.tabs.push(TabInfo {
-        title: "place_part".to_string(),
-        path: path.clone(),
-        project_id: None,
-        kind: TabKind::Schematic,
-    });
-    app.document_state.active_tab = 0;
-    app.document_state.active_path = Some(path);
-    app
+    let mut scene = Scene::new();
+    scene.open_sheet("place_part.snxsch", &sheet);
+    scene.into_parts()
 }
 
 #[test]
 fn the_part_commands_open_the_picker_and_arm_no_tool() {
     for id in ["open_components_panel", "place_symbol", "place_component"] {
-        let mut app = app_with_sheet();
+        let (mut app, _dir) = app_with_sheet();
         let command = AppCommandId::new(id).unwrap();
         let _ = app.dispatch_command(&command, CommandArgs::none(), None);
         assert!(app.library.picker.is_some(), "{id} opens the picker");
@@ -40,7 +32,7 @@ fn the_part_commands_open_the_picker_and_arm_no_tool() {
 
 #[test]
 fn the_active_bar_part_button_opens_the_picker() {
-    let mut app = app_with_sheet();
+    let (mut app, _dir) = app_with_sheet();
     let _ = app.update(Message::ActiveBar(ActiveBarMsg::Action(
         ActiveBarAction::PlaceComponent,
     )));
@@ -50,7 +42,7 @@ fn the_active_bar_part_button_opens_the_picker() {
 
 #[test]
 fn a_power_port_still_arms_the_component_tool() {
-    let mut app = app_with_sheet();
+    let (mut app, _dir) = app_with_sheet();
     let _ = app.update(Message::ActiveBar(ActiveBarMsg::Action(
         ActiveBarAction::PlacePowerGND,
     )));

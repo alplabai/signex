@@ -97,12 +97,12 @@ fn filter_entries(
 ) -> Vec<DropdownEntry<LibraryMessage>> {
     use SelectionFilterKind as K;
     use iced::widget::{column, container, row};
-    use iced::{Color, Length, Widget};
+    use iced::{Length, Widget};
     use signex_widgets::active_bar_dropdown::chip_btn;
 
     let f = state.selection_filter;
     // Theme accent — matches the schematic Filter dropdown chips.
-    let chip_border = Color::from_rgba8(0xE7, 0x8B, 0x2A, 1.0);
+    let chip_border = crate::kit::bar_faces::FILTER_CHIP_EDGE;
 
     // Chip factory delegates to the shared `chip_btn` helper so PCB +
     // schematic + footprint render identical chip chrome.
@@ -200,7 +200,6 @@ fn filter_entries(
         )
         .padding([SP.s, SP.m]),
     ]
-    .spacing(0)
     .width(Length::Shrink);
 
     vec![DropdownEntry::Custom(layout.boxed())]

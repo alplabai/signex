@@ -2,7 +2,7 @@
 //! primitive's drawing and, for a symbol, its pin and part counts.
 
 use iced::widget::{Column, column, container};
-use iced::{Border, Element, Length, Theme, Widget};
+use iced::{Element, Length, Widget};
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_library::{PrimitiveKind, PrimitiveRef};
 use signex_types::theme::ThemeTokens;
@@ -158,10 +158,7 @@ pub(super) fn pane<'a>(
         .padding(SP.m)
         .width(Length::Fixed(PREVIEW_W))
         .height(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            border: Border::default().left(iced::border::Side::default().width(1.0).color(rule)),
-            ..container::Style::default()
-        })
+        .style(crate::kit::frame::left(rule))
         .boxed()
 }
 

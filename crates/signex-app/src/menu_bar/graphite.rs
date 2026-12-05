@@ -6,13 +6,16 @@
 
 use std::sync::LazyLock;
 
+#[cfg(test)]
+use iced::Background;
 use iced::widget::{Row, Space, container, svg};
-use iced::{Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Element, Length, Padding, Theme, Widget as _};
 use iced_aw::style::menu_bar as menu_style;
 use signex_widgets::active_bar_dropdown::{DropdownEntry, DropdownItem, MenuMetrics};
 use signex_widgets::{button, raw, text};
 
 use super::{MenuColors, MenuMessage, model};
+use crate::kit::{bar_faces, inset, note_face, surface, svg_glyph};
 
 /// Width of the leading check-mark column every row keeps, so all labels of
 /// a dropdown start on one line: 14 px at the 12 px menu label (mockup row
@@ -65,40 +68,28 @@ pub(super) fn root_btn(label: &str, mc: MenuColors) -> Element<'static, MenuMess
     let btn = button(text(raw(label.to_owned())).size(ROOT_LABEL_SIZE).color(ink))
         .padding([ROOT_PAD_Y, ROOT_PAD_X])
         .on_press(MenuMessage::NoOp)
-        .style(move |_: &Theme, status: button::Status| button::Style {
-            background: matches!(status, button::Status::Hovered | button::Status::Pressed)
-                .then_some(Background::Color(hover_bg)),
-            text_color: ink,
-            border: Border {
-                radius: ITEM_RADIUS.into(),
-                ..Border::default()
-            },
-            ..button::Style::default()
-        });
+        .style(note_face::hover_row(
+            hover_bg,
+            ink,
+            iced::border::rounded(ITEM_RADIUS),
+        ));
     iced::advanced::Widget::_boxed(btn)
 }
 
 /// Bar and dropdown frame: radius-10 dropdown with the floating shadow, a
 /// borderless rounded highlight behind the open root.
-pub(super) fn bar_style(mc: MenuColors) -> menu_style::Style {
-    menu_style::Style {
-        bar_background: Background::Color(mc.toolbar_bg),
-        bar_border: Border::default(),
-        bar_shadow: iced::Shadow::default(),
-        menu_background: Background::Color(mc.panel_bg),
-        menu_border: Border {
-            width: 1.0,
-            radius: DROPDOWN_RADIUS.into(),
-            color: mc.border,
-            ..Border::default()
-        },
-        menu_shadow: mc.shadow,
-        path: Background::Color(mc.hover),
-        path_border: Border {
-            radius: ITEM_RADIUS.into(),
-            ..Border::default()
-        },
-    }
+pub(super) fn bar_style(
+    mc: MenuColors,
+) -> impl Fn(&Theme, iced_aw::style::Status) -> menu_style::Style + 'static {
+    bar_faces::menu_frame(bar_faces::MenuFrame {
+        bar: mc.toolbar_bg,
+        panel: mc.panel_bg,
+        edge: mc.border,
+        hover: mc.hover,
+        shadow: mc.shadow,
+        dropdown_radius: DROPDOWN_RADIUS,
+        item_radius: ITEM_RADIUS,
+    })
 }
 
 /// Columns every row of one dropdown reserves.
@@ -198,7 +189,7 @@ pub(super) fn header_row(label: &str, mc: MenuColors) -> Element<'static, MenuMe
             .color(mc.text_muted)
             .wrapping(text::Wrapping::None),
     )
-    .padding([0.0, M.row_pad_x])
+    .padding(inset::horizontal(M.row_pad_x))
     .height(M.header_row_height())
     .align_y(iced::alignment::Vertical::Center)
     .width(Length::Fill)
@@ -219,12 +210,9 @@ pub(super) fn separator(mc: MenuColors) -> Element<'static, MenuMessage> {
         container(Space::new())
             .height(1.0)
             .width(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(line)),
-                ..container::Style::default()
-            }),
+            .style(surface::fill(Some(line))),
     )
-    .padding([M.separator_margin, 0.0])
+    .padding(inset::vertical(M.separator_margin))
     .width(Length::Fill)
     .boxed()
 }
@@ -274,10 +262,7 @@ fn icon_cell(icon: model::MenuIcon, ink: iced::Color) -> Element<'static, MenuMe
     svg(handle)
         .width(Length::Fixed(MARK_WIDTH))
         .height(Length::Fixed(MARK_WIDTH))
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..svg::Style::default()
-        })
+        .style(svg_glyph::glyph_ink(ink))
         .boxed()
 }
 
@@ -321,26 +306,19 @@ fn row_button(
     let (hover, enabled) = (mc.hover, msg.is_some());
     let btn = button(
         container(cells)
-            .padding([0.0, M.row_pad_x])
+            .padding(inset::horizontal(M.row_pad_x))
             .height(M.item_height(false))
             .align_y(iced::alignment::Vertical::Center)
             .width(Length::Fill),
     )
-    .padding(0)
+    .padding(Padding::ZERO)
     .width(Length::Fill)
-    .style(move |_: &Theme, status: button::Status| {
-        let hovered =
-            enabled && matches!(status, button::Status::Hovered | button::Status::Pressed);
-        button::Style {
-            background: hovered.then_some(Background::Color(hover)),
-            text_color: mark_ink(mc, enabled, hovered),
-            border: Border {
-                radius: M.row_radius.into(),
-                ..Border::default()
-            },
-            ..button::Style::default()
-        }
-    });
+    .style(bar_faces::hover_inked_menu_row(
+        hover,
+        enabled,
+        M.row_radius,
+        move |hovered| mark_ink(mc, enabled, hovered),
+    ));
     match msg {
         Some(m) => btn.on_press(m).boxed(),
         None => btn.boxed(),

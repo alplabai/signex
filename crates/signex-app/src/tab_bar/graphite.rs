@@ -3,14 +3,17 @@
 //! and the project name on the right. Legacy themes never reach these
 //! helpers.
 
+#[cfg(test)]
+use iced::Background;
 use iced::widget::{Widget, container, row, space, stack, svg};
-use iced::{Background, Border, Color, Element, Length};
+use iced::{Color, Element, Length, Padding};
 use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::tab_pill::{AccentPosition, TabPillStyle};
 use signex_widgets::{button, text};
 
 use super::TabMessage;
 use crate::app::TabKind;
+use crate::kit::{button_faces, inset, surface, svg_glyph};
 use crate::styles::tokens::resolve;
 use crate::styles::{ChromeMetrics, Radii, TypeScale, chrome_px, ti};
 
@@ -85,10 +88,7 @@ pub(super) fn glyph<M: 'static>(handle: svg::Handle, side: f32, ink: Color) -> E
     svg(handle)
         .width(side)
         .height(side)
-        .style(move |_: &iced::Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        })
+        .style(svg_glyph::glyph_ink(ink))
         .boxed()
 }
 
@@ -148,25 +148,15 @@ fn close_button(tokens: &ThemeTokens, index: usize, ink: Color) -> Element<'stat
             .align_x(iced::alignment::Horizontal::Center)
             .align_y(iced::alignment::Vertical::Center),
     )
-    .padding(0)
+    .padding(Padding::ZERO)
     .style(close_style(hover))
     .on_press(TabMessage::CloseClicked(index))
     .boxed()
 }
 
 /// The close button's fill: none at rest, `hover` while hovered or pressed.
-fn close_style(hover: Color) -> impl Fn(&iced::Theme, button::Status) -> button::Style {
-    move |_, status| button::Style {
-        background: match status {
-            button::Status::Hovered | button::Status::Pressed => Some(Background::Color(hover)),
-            _ => None,
-        },
-        border: Border {
-            radius: Radii::GRAPHITE.small.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    }
+fn close_style(hover: Color) -> impl Fn(&iced::Theme, button::Status) -> button::Style + 'static {
+    button_faces::washed(hover, hover, None, Radii::GRAPHITE.small)
 }
 
 fn dirty_dot(tokens: &ThemeTokens) -> Element<'static, TabMessage> {
@@ -174,14 +164,7 @@ fn dirty_dot(tokens: &ThemeTokens) -> Element<'static, TabMessage> {
     container(space::horizontal())
         .width(DIRTY_DOT)
         .height(DIRTY_DOT)
-        .style(move |_: &iced::Theme| container::Style {
-            background: Some(Background::Color(accent)),
-            border: Border {
-                radius: (DIRTY_DOT / 2.0).into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::rounded_fill(Some(accent), DIRTY_DOT / 2.0))
         .boxed()
 }
 
@@ -198,17 +181,10 @@ fn read_only_pill(tokens: &ThemeTokens, i18n: &signex_i18n::I18n) -> Element<'st
         .size(TS.caption)
         .color(r.ink3),
     )
-    .padding([0.0, PILL_PAD_X])
+    .padding(inset::horizontal(PILL_PAD_X))
     .height(PILL_H)
     .align_y(iced::alignment::Vertical::Center)
-    .style(move |_: &iced::Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            radius: Radii::GRAPHITE.pill.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(surface::rounded_fill(Some(fill), Radii::GRAPHITE.pill))
     .boxed()
 }
 
@@ -309,10 +285,7 @@ pub fn strip<'a>(
     let baseline = container(space::horizontal())
         .width(Length::Fill)
         .height(1)
-        .style(move |_: &iced::Theme| container::Style {
-            background: Some(Background::Color(line)),
-            ..container::Style::default()
-        });
+        .style(surface::fill(Some(line)));
     let baseline_layer = container(baseline)
         .width(Length::Fill)
         .height(Length::Fill)
@@ -330,7 +303,7 @@ pub fn strip<'a>(
                     .size(TS.caption)
                     .color(resolve(tokens).ink4),
             )
-            .padding([0.0, NAME_PAD_X])
+            .padding(inset::horizontal(NAME_PAD_X))
             .boxed(),
         );
     }
@@ -338,10 +311,7 @@ pub fn strip<'a>(
     container(stack![baseline_layer, top])
         .width(Length::Fill)
         .height(strip_height())
-        .style(move |_: &iced::Theme| container::Style {
-            background: Some(Background::Color(bg)),
-            ..container::Style::default()
-        })
+        .style(surface::fill(Some(bg)))
         .boxed()
 }
 

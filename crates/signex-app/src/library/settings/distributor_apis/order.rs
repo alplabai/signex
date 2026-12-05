@@ -2,7 +2,7 @@
 //! row, the help line and the path of `distributors.toml`.
 
 use iced::widget::{Column, Space, column, container, mouse_area, row};
-use iced::{Alignment, Background, Border, Color, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Length, Widget as _};
 use signex_i18n::{I18n, UserText, ids, t};
 use signex_library::DistributorSource;
 use signex_types::theme::ThemeTokens;
@@ -101,12 +101,12 @@ fn order_list<'a>(
                 .height(ChromeMetrics::DEFAULT.field + SP.m)
                 .align_y(iced::alignment::Vertical::Center)
                 .width(Length::Fill)
-                .style(move |_: &Theme| container::Style {
-                    background: fill.map(Background::Color),
-                    text_color: name_ink,
-                    border: separator(line_soft, i < last),
-                    ..container::Style::default()
-                });
+                .style(crate::kit::library_faces::ruled_band(
+                    fill,
+                    name_ink,
+                    line_soft,
+                    i < last,
+                ));
             let mut area = mouse_area(cell);
             if settings.preferred_order_drag.is_some() {
                 area = area
@@ -118,15 +118,11 @@ fn order_list<'a>(
     container(Column::with_children(rows))
         .width(Length::Fill)
         .clip(true)
-        .style(move |_: &Theme| container::Style {
-            border: Border {
-                width: 1.0,
-                color: line,
-                radius: Radii::GRAPHITE.button.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::framed(
+            None,
+            line,
+            Radii::GRAPHITE.button,
+        ))
         .boxed()
 }
 
@@ -154,32 +150,16 @@ fn row_fill(
     }
 }
 
-/// A hairline under every row but the last.
-fn separator(color: Color, below: bool) -> Border {
-    let mut border = Border {
-        color,
-        ..Border::default()
-    };
-    if below {
-        border.bottom = iced::border::Side::default().width(1.0);
-    }
-    border
-}
-
 /// The drag handle of a reorderable row: two columns of three dots in the
 /// faint ink. Shared with the Component Classes table.
 pub(crate) fn grip_handle<'a, M: 'a>(tokens: &ThemeTokens) -> Element<'a, M> {
     let ink = resolve(tokens).ink4;
     let dot = move || -> Element<'a, M> {
         container(Space::new().width(GRIP_DOT).height(GRIP_DOT))
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(ink)),
-                border: Border {
-                    radius: Radii::GRAPHITE.pill.into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            })
+            .style(crate::kit::surface::rounded_fill(
+                Some(ink),
+                Radii::GRAPHITE.pill,
+            ))
             .boxed()
     };
     let dots = column![

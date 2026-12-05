@@ -7,7 +7,7 @@
 //! light and dark themes alike.
 
 use iced::widget::{Space, Widget, column, container, row};
-use iced::{Background, Border, Color, Element, Length, Theme};
+use iced::{Background, Color, Element, Length, Theme};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::theme_ext;
 use signex_widgets::{button, raw, text};
@@ -26,27 +26,13 @@ pub(crate) const SP: Spacing = Spacing::DEFAULT;
 pub(crate) fn card_style(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
     // Raised fill, card radius (the `styles::card` look).
     let fill = resolve(tokens).raised;
-    let radius = Radii::GRAPHITE.card;
     let border = theme_ext::border_color(tokens);
-    move |_| container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            width: HAIRLINE,
-            radius: radius.into(),
-            color: border,
-            ..Border::default()
-        },
-        ..container::Style::default()
-    }
+    crate::kit::surface::framed(Some(fill), border, Radii::GRAPHITE.card)
 }
 
 /// 1 px rule in the border colour (header underline).
 pub(crate) fn rule_style(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
-    let border = theme_ext::border_color(tokens);
-    move |_| container::Style {
-        background: Some(Background::Color(border)),
-        ..container::Style::default()
-    }
+    crate::kit::surface::fill(Some(theme_ext::border_color(tokens)))
 }
 
 /// Body-row fill: a hovered or pressed row takes the hover / pressed
@@ -63,12 +49,7 @@ pub(crate) fn row_background(tokens: &ThemeTokens, status: button::Status) -> Op
 fn row_style(tokens: &ThemeTokens) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     let tokens = *tokens;
     let text_c = theme_ext::text_primary(&tokens);
-    move |_: &Theme, status| button::Style {
-        background: row_background(&tokens, status),
-        text_color: text_c,
-        border: Border::default(),
-        ..button::Style::default()
-    }
+    crate::kit::editor_faces::row_face(move |status| row_background(&tokens, status), text_c)
 }
 
 /// Destructive button: outline shape with `tokens.error` text and border.
@@ -79,29 +60,7 @@ pub(crate) fn danger_button_style(
     let disabled = tokens::disabled_text(tokens);
     let hover = tokens::overlay(tokens, Overlay::Hover);
     let pressed = tokens::overlay(tokens, Overlay::Pressed);
-    let button_radius = Radii::GRAPHITE.button;
-    move |_: &Theme, status| {
-        let ink = if status == button::Status::Disabled {
-            disabled
-        } else {
-            danger
-        };
-        button::Style {
-            background: match status {
-                button::Status::Hovered => Some(Background::Color(hover)),
-                button::Status::Pressed => Some(Background::Color(pressed)),
-                _ => None,
-            },
-            text_color: ink,
-            border: Border {
-                width: HAIRLINE,
-                radius: button_radius.into(),
-                color: ink,
-                ..Border::default()
-            },
-            ..button::Style::default()
-        }
-    }
+    crate::kit::editor_faces::outline_danger(danger, disabled, hover, pressed)
 }
 
 // ─── Layout pieces ───────────────────────────────────────────
@@ -131,9 +90,14 @@ pub(crate) fn section_header<'a, M: 'a>(
     if let Some(t) = trailing {
         line = line.push(t);
     }
-    column![container(line).padding([SP.s, 0.0]).boxed(), rule(tokens)]
-        .width(Length::Fill)
-        .boxed()
+    column![
+        container(line)
+            .padding(crate::kit::inset::vertical(SP.s))
+            .boxed(),
+        rule(tokens)
+    ]
+    .width(Length::Fill)
+    .boxed()
 }
 
 /// Bordered card around `content`.
@@ -208,16 +172,11 @@ pub(crate) fn preview_tile<'a, M: 'a>(
         .height(Length::Fixed(height))
         .padding(HAIRLINE)
         .clip(true)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                width: HAIRLINE,
-                radius: Radii::GRAPHITE.button.into(),
-                color: line,
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::framed(
+            Some(fill),
+            line,
+            Radii::GRAPHITE.button,
+        ))
         .boxed()
 }
 
@@ -271,14 +230,11 @@ pub(crate) fn table_row<'a, M: Clone + 'a>(
         .width(Length::Fill);
     let item: Element<'a, M> = if on_press.is_none() {
         let fill = row_background(tokens, button::Status::Active);
-        body.style(move |_: &Theme| container::Style {
-            background: fill,
-            ..container::Style::default()
-        })
-        .boxed()
+        body.style(crate::kit::editor_faces::fill_background(fill))
+            .boxed()
     } else {
         button(body)
-            .padding(0)
+            .padding(iced::Padding::ZERO)
             .width(Length::Fill)
             .on_press_maybe(on_press)
             .style(row_style(tokens))
@@ -408,14 +364,7 @@ fn pill_with_radius<'a, M: 'a>(
 ) -> Element<'a, M> {
     container(text(raw(label)).size(TS.caption).color(ink).boxed())
         .padding([SP.xs, SP.s])
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                radius: radius.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::rounded_fill(Some(fill), radius))
         .boxed()
 }
 

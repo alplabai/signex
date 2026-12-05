@@ -222,7 +222,12 @@ fn a_draft_is_committed_before_quit() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, path) = app_with_diagram(dir.path());
     type_source(&mut app, TYPED);
-    let _ = app.handle_app_quit_requested();
+    // Closing the main window is the quit request; its tasks are run, and
+    // the quit asks first because the sheet is dirty.
+    send(
+        &mut app,
+        Message::Window(crate::app::WindowMsg::CloseMainWindow),
+    );
     assert_eq!(stored_on(&app, &path), TYPED);
     let asks = app.ui_state.app_quit_confirm.is_some();
     assert!(asks, "the quit asks first");

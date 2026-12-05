@@ -461,6 +461,8 @@ mod lit_tests {
         assert_eq!(on.border.width, 1.0);
         let flat = flat_ink(Color::WHITE)(&Theme::Dark, button::Status::Hovered);
         assert_eq!((flat.background, flat.text_color), (None, Color::WHITE));
+        let still = flat_ink(Color::WHITE)(&Theme::Dark, button::Status::Active);
+        assert_eq!((still.background, still.text_color), (None, Color::WHITE));
     }
 }
 

@@ -18,6 +18,7 @@ use super::super::graphite::{SP, TS};
 use super::counters::layer_swatch;
 use super::kit::{PX, active_list_row, card, list_row, ui_font};
 use super::{BoardPopoverEvent, LayerChoice};
+use crate::kit::bar_faces;
 use crate::styles::tokens::resolve;
 use crate::styles::{section_label, ti};
 
@@ -148,7 +149,7 @@ pub(super) fn layer_column<'a>(
         lines.push(
             // The sets column's header height, so the two lists start level.
             container(group_heading(group.group, tokens, i18n))
-                .padding([0.0, 6.0 * PX])
+                .padding(bar_faces::pop_head_pad())
                 .height(MenuMetrics::GRAPHITE.header_row_height())
                 .align_y(iced::alignment::Vertical::Center)
                 .boxed(),
