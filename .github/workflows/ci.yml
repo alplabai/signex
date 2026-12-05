@@ -264,35 +264,40 @@ jobs:
         with:
           tool: ast-grep@0.51.3
 
-      # The lint's nightly (with rustc-dev) and cargo-dylint, and on Linux the
-      # lint's build directory: with it warm, cargo re-checks only the crates
-      # a change touches and their dependents, and replays the rest. Saved
-      # from trunk only, like rust-cache.
-      - name: Restore the lint toolchain and build
+      # Only the lint's build directory is cached (Linux, saved from trunk,
+      # like rust-cache): with it warm, cargo re-checks only the crates a
+      # change touches and their dependents. The nightly is downloaded and
+      # cargo-dylint comes prebuilt, so neither takes cache space (#3587:
+      # the repository's caches share 10 GB).
+      - name: Restore the lint build
         id: io-cache
         if: ${{ !cancelled() && env.IO_FACTS_RUN == 'true' }}
         uses: actions/cache/restore@v4
         with:
-          path: |
-            ~/.rustup/toolchains/nightly-2026-08-20-*
-            ~/.rustup/update-hashes/nightly-2026-08-20-*
-            ~/.cargo/bin/cargo-dylint*
-            ~/.cargo/bin/dylint-link*
-            ~/.dylint_drivers
-            ${{ runner.temp }}/dylint-target
-          key: io-facts-${{ runner.os }}-${{ hashFiles('tools/dylint/**', 'Cargo.lock') }}
-          restore-keys: io-facts-${{ runner.os }}-
+          path: ${{ runner.temp }}/dylint-target
+          key: io-facts-target-${{ runner.os }}-${{ hashFiles('tools/dylint/**', 'Cargo.lock') }}
+          restore-keys: io-facts-target-${{ runner.os }}-
+
+      # Prebuilt binaries from the dylint releases (through cargo-binstall).
+      - name: Install cargo-dylint
+        if: ${{ !cancelled() && env.IO_FACTS_RUN == 'true' }}
+        continue-on-error: true
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-dylint@6.4.0,dylint-link@6.4.0
 
       - name: Install the lint toolchain
         id: install-lint
         if: ${{ !cancelled() && env.IO_FACTS_RUN == 'true' }}
         shell: bash
         working-directory: ${{ runner.temp }}
-        # cargo-dylint builds with the job's toolchain (1.100.1, the default
-        # outside the repo); the nightly is only for the lint library.
+        # The nightly is only for the lint library. If the prebuilt
+        # cargo-dylint was not installed, it builds with the job's toolchain
+        # (1.100.1, the default outside the repo).
         run: |
           rustup toolchain install nightly-2026-08-20 --profile minimal --component rustc-dev,llvm-tools-preview
           if ! command -v cargo-dylint >/dev/null || ! command -v dylint-link >/dev/null; then
+            echo "::warning title=IO census::prebuilt cargo-dylint/dylint-link missing; building them from source"
             cargo install --locked cargo-dylint@6.4.0 dylint-link@6.4.0
           fi
 
@@ -442,20 +447,23 @@ jobs:
           (cd tools/dylint/signex_arch && cargo test)
           bash scripts/io-census/test_collect_facts.sh
 
+      # The sizes behind the cache entry, so the 10 GB budget is measured,
+      # not guessed (#3587).
+      - name: Report the lint cache size
+        if: ${{ !cancelled() && runner.os == 'Linux' && steps.io-facts.outcome == 'success' }}
+        shell: bash
+        run: |
+          du -sh "$RUNNER_TEMP/dylint-target" "$RUNNER_TEMP"/dylint-target/* \
+            ~/.rustup/toolchains/nightly-2026-08-20-* ~/.dylint_drivers 2>/dev/null || true
+
       # Linux only: the nightly macOS and Windows runs start cold rather than
       # spend the repository's cache on a build directory per OS.
-      - name: Save the lint toolchain and build
+      - name: Save the lint build
         if: ${{ !cancelled() && runner.os == 'Linux' && github.ref == 'refs/heads/trunk' && steps.io-facts.outcome == 'success' }}
         uses: actions/cache/save@v4
         with:
-          path: |
-            ~/.rustup/toolchains/nightly-2026-08-20-*
-            ~/.rustup/update-hashes/nightly-2026-08-20-*
-            ~/.cargo/bin/cargo-dylint*
-            ~/.cargo/bin/dylint-link*
-            ~/.dylint_drivers
-            ${{ runner.temp }}/dylint-target
-          key: io-facts-${{ runner.os }}-${{ hashFiles('tools/dylint/**', 'Cargo.lock') }}
+          path: ${{ runner.temp }}/dylint-target
+          key: io-facts-target-${{ runner.os }}-${{ hashFiles('tools/dylint/**', 'Cargo.lock') }}
 
       # Trunk's push runs leave the Linux facts for the next PRs (reuse and
       # base facts); the schedule leaves every OS's for io-census-os.
