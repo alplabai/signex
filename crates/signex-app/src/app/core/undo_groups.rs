@@ -85,10 +85,12 @@ impl UndoGroupSheets {
         }
     }
 
-    /// The step as a message names it: "the project-wide annotate".
+    /// The step as a message names it: "the project-wide annotate". A CLI or
+    /// socket command may have edited one sheet only, so it is "the command".
     pub(crate) fn wide(&self) -> String {
         let scope = match self.kind {
             UndoGroupKind::AgentEdit => "cross-sheet",
+            UndoGroupKind::Command => return self.noun().to_string(),
             _ => "project-wide",
         };
         format!("{scope} {}", self.noun())
@@ -161,4 +163,26 @@ pub(crate) fn file_names(paths: &[std::path::PathBuf]) -> String {
         })
         .collect::<Vec<_>>()
         .join(", ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #3573: a command's group may hold one sheet; its refusals name it
+    /// "the command", while a project-wide run keeps its scope.
+    #[test]
+    fn a_command_group_is_not_called_project_wide() {
+        let command = UndoGroupSheets {
+            kind: UndoGroupKind::Command,
+            ..UndoGroupSheets::default()
+        };
+        assert_eq!(command.wide(), "command");
+        let agent = UndoGroupSheets {
+            kind: UndoGroupKind::AgentEdit,
+            ..UndoGroupSheets::default()
+        };
+        assert_eq!(agent.wide(), "cross-sheet agent edit");
+        assert_eq!(UndoGroupSheets::default().wide(), "project-wide annotate");
+    }
 }
