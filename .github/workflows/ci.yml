@@ -905,10 +905,23 @@ jobs:
 
       # ADR-0001 D5 (#664): workspace dependency edges are an allow-list in
       # scripts/arch-edges.txt, and domain crates may not depend on the
-      # UI/GPU stack. Rules and rationale live in the script.
+      # UI/GPU stack; every crate has a role (scripts/arch-roles.txt), and
+      # roles only tighten against the base (#3531). Rules and rationale live
+      # in the script.
       - name: Architecture guard
         if: ${{ !cancelled() }}
-        run: bash scripts/check_arch_guard.sh
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # The base as in the core closure guard: HEAD^1 is the branch a
+          # pull_request or merge_group run lands on; a push compares with
+          # the tip before it. fetch-depth: 0 above keeps both in the clone.
+          base=HEAD^1
+          if [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then
+            base="$BEFORE"
+          fi
+          bash scripts/check_arch_guard.sh --no-growth "$base"
 
       - name: Architecture guard controls
         if: ${{ !cancelled() }}

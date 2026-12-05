@@ -229,3 +229,6 @@ unused_must_use = "deny"
 # edits dropping their `CommandResult` — the undo half of that is #583/#584,
 # the dirty half is #585. Deny keeps them from coming back.
 let_underscore_must_use = "deny"
+
+[package.metadata.signex]
+role = "app"
