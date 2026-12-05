@@ -99,7 +99,7 @@ query_cross_references	file	Query off-sheet cross references	-	General	-	-	Alway
 query_power_tree	design	Query the project's power tree	-	General	-	-	Always	-	document:document,variant:text?
 query_net_ties	file	Query net ties	-	General	-	-	Always	-	document:document
 query_provenance	file	Query who made each undo step	-	General	-	-	Always	-	document:document,since:text?
-query_library	library	Query a library	-	General	-	-	Always	-	library:text,part:text?,text:text?
+query_library	library	Query a library	-	General	-	-	Always	-	library:text,part:text?,text:text?,document:document?
 resolve	file	Resolve id	-	General	-	-	Always	-	id:text
 list_annotations	design	List the annotation blocks of the project's Design Notebook	-	General	-	-	Always	-	document:document,id:text?,kind:text?,part:text?
 apply_edits	edit	Apply edits (agent)	-	General	-	-	Always	mutates_doc,undoable	document:document,expect_revision:text,edits:text,summary:text?,expect_revisions:text?
@@ -630,7 +630,7 @@ bom_add_alternate	design	Add an alternate part to a BOM line	-	General	-	-	Alway
 bom_remove_alternate	design	Remove an alternate part from a BOM line	-	General	-	-	Always	mutates_doc,undoable	document:document,line:text,library:text,part:text
 bom_set_alternate_order	design	Move an alternate part in a BOM line's order	-	General	-	-	Always	mutates_doc,undoable	document:document,line:text,library:text,part:text,position:text
 query_bom	design	Query the priced BOM	-	General	-	-	Always	-	document:document,quantity:text?,currency:text?,variant:text?
-search_parts	library	Search parts by parameters	-	General	-	-	Always	-	query:text?,value:text?,package:text?,tolerance:text?,rating:text?,min_stock:text?,quantity:text?,refresh:bool?,limit:text?
+search_parts	library	Search parts by parameters	-	General	-	-	Always	-	query:text?,value:text?,package:text?,tolerance:text?,rating:text?,min_stock:text?,quantity:text?,refresh:bool?,limit:text?,document:document?
 show_project_in_folder	file	Show a recent or pinned project in its folder	-	General	-	-	Always	-	path:path
 copy_project_path	file	Copy the path of a recent or pinned project	-	General	-	-	Always	-	path:path
 remove_recent_project	file	Remove a project from the recent list	-	General	-	-	Always	-	path:path

@@ -301,6 +301,13 @@ impl Engine {
             .any(|step| step.group() == Some(group))
     }
 
+    /// Whether any undo or redo entry still belongs to `group`.
+    pub fn holds_group(&self, group: UndoGroupId) -> bool {
+        let undo = self.history.undo_steps().iter();
+        undo.chain(self.history.redo_steps())
+            .any(|step| step.group() == Some(group))
+    }
+
     /// Group of the entry the next [`Engine::undo`] would revert, if any.
     pub fn next_undo_group(&self) -> Option<UndoGroupId> {
         self.history

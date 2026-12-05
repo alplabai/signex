@@ -79,12 +79,20 @@ impl Signex {
         let (library, footprint) = named
             .rsplit_once(':')
             .ok_or_else(|| format!("`footprint` {named} is not <library>:<footprint>"))?;
-        let library = self.open_library_named(library).or_else(|why| {
+        // The id, path or display name finds the library; on the agent
+        // channel it must also be one of the document's project (#3571), and
+        // the refusal is the same whether the library exists or not.
+        let found = self.open_library_named(library).or_else(|why| {
             let mut by_name = self.library.open_libraries.iter();
             by_name
                 .find(|lib| lib.display_name == library.trim())
                 .ok_or(why)
-        })?;
+        });
+        let library = match found {
+            Ok(lib) if self.library_in_scope(lib, args) => lib,
+            Err(why) if !self.agent.serving => return Err(why),
+            _ => return Err(super::library_scope::outside_project(library)),
+        };
         let footprint = footprint.trim();
         let id = Uuid::parse_str(footprint).ok();
         let mut found = library
@@ -171,7 +179,7 @@ impl Signex {
                 if !seen.insert(symbol.reference.clone()) && !symbol.reference.ends_with('?') {
                     continue;
                 }
-                parts.push(self.assignment_answer(path, symbol));
+                parts.push(self.assignment_answer(path, symbol, args));
             }
         }
         Ok(json!({
@@ -182,12 +190,25 @@ impl Signex {
     }
 
     /// One part as the assignment query answers it.
-    fn assignment_answer(&self, sheet: &Path, symbol: &Symbol) -> Value {
-        let (_, binding) = self.footprint_offers(symbol);
+    fn assignment_answer(&self, sheet: &Path, symbol: &Symbol, args: &CommandArgs) -> Value {
+        // On the agent channel only the document's project's libraries
+        // count (#3571): a part whose row is in another project's library has
+        // no binding, and another project's footprint does not resolve.
+        let in_scope = symbol
+            .library_id
+            .is_some_and(|library| self.library_id_in_scope(library, args));
+        let binding = if in_scope {
+            self.footprint_offers(symbol).1
+        } else {
+            None
+        };
         let resolves = binding
             .as_deref()
             .and_then(PrimitiveRef::parse_key)
-            .is_some_and(|address| self.library.footprint_name(&address).is_some());
+            .is_some_and(|address| {
+                self.library_id_in_scope(address.library_id, args)
+                    && self.library.footprint_name(&address).is_some()
+            });
         json!({
             "id": symbol.uuid,
             "sheet": sheet.display().to_string(),

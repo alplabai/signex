@@ -97,7 +97,7 @@ fn body<'a>(
         );
         col = col.push(kit::banner(PillTone::Info, whole, None, tokens));
     }
-    col = col.push(kinds::grid(ticked, state.step_without_vias, i18n, tokens));
+    col = col.push(kinds::grid(ticked, state.step_with_vias, i18n, tokens));
     col = col.push(outcome::destination(state, theme, i18n, tokens));
     if let Some(result) = outcome::result(state, i18n, tokens) {
         col = col.push(result);

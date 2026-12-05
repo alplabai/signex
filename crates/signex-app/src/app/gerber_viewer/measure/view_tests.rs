@@ -70,11 +70,20 @@ fn the_measure_bar_and_the_measurements_list_show_while_measuring() {
         "Kept in this tab only. Nothing is written to a file.",
         "M1 details",
         "Copy",
-        // The readout corner over the board, for the selected result.
         "dX",
         "Angle",
     ] {
         assert!(shows(&app, text), "{text}: {:?}", shown(&app));
+    }
+    // The readout corner over the board, for the selected result: its dX
+    // and Angle sit on the board, left of the list whose details card holds
+    // them too (#3519).
+    let laid = crate::layout_probe::lay_out_texts(app.view_gerber_viewer_tab(), TAB);
+    for key in ["dX", "Angle"] {
+        let on_board = laid
+            .iter()
+            .any(|t| t.text == key && t.bounds.x < TAB.width / 2.0);
+        assert!(on_board, "{key} in the readout corner: {laid:?}");
     }
     // Both ends with their X and Y, for the selected result.
     assert!(shows(&app, "X 0.000"), "{:?}", shown(&app));
@@ -224,6 +233,19 @@ fn the_measure_button_carries_its_m_key_cap() {
         (name_mid - cap_mid).abs() < name.bounds.height,
         "{name:?} {cap:?}"
     );
+}
+
+/// #3519: a row's trash removes that row while the Delete key removes the
+/// selected one, so the trash's tip names no key.
+#[test]
+fn the_row_trash_tip_names_no_key() {
+    let tip = signex_i18n::t!(
+        I18n::en_us_ref(),
+        signex_i18n::ids::GERBER_MEASURE_REMOVE_TIP
+    )
+    .into_string();
+    assert_eq!(tip, "Remove this measurement");
+    assert!(!tip.contains("Delete"), "{tip}");
 }
 
 /// A drill hit carries no pin: a point snapped to it reads the pin of the

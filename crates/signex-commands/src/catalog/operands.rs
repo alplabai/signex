@@ -578,8 +578,8 @@ pub const ASSEMBLY_DRAWING: &[Operand] = &[
     optional("monochrome", OperandKind::Bool),
 ];
 /// A board written as a STEP model (#2488): which board and the file;
-/// `schema` is `ap214` (the default) or `ap242`; `vias=false` leaves the
-/// via drills out of the board body (#2498).
+/// `schema` is `ap214` (the default) or `ap242`; the via drills are left
+/// out of the board body unless `vias=true` (#2498).
 pub const BOARD_STEP: &[Operand] = &[
     required("document", OperandKind::Document),
     required("path", OperandKind::Path),

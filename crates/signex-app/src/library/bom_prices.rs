@@ -19,8 +19,20 @@ use super::state::{LibraryState, OpenLibrary};
 /// opened (so only as stable as that order), tables by name, rows in table
 /// order.
 pub fn price_book(library: &LibraryState) -> PriceBook {
+    price_book_in(library, None)
+}
+
+/// [`price_book`] over the libraries whose id is in `allowed`; `None` is
+/// every open library (#3571: an agent's scope).
+pub fn price_book_in(
+    library: &LibraryState,
+    allowed: Option<&std::collections::HashSet<uuid::Uuid>>,
+) -> PriceBook {
     let mut book = PriceBook::default();
     for open in &library.open_libraries {
+        if allowed.is_some_and(|ids| !ids.contains(&open.library_id)) {
+            continue;
+        }
         let mut tables: Vec<_> = open.tables.iter().collect();
         tables.sort_by(|a, b| a.0.cmp(b.0));
         for row in tables.into_iter().flat_map(|(_, rows)| rows) {

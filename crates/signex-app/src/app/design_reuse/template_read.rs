@@ -117,8 +117,10 @@ fn project_facts(folder: &Path) -> TemplateFacts {
         .schematic_root
         .clone()
         .or_else(|| data.sheets.first().map(|sheet| sheet.filename.clone()));
+    // Only a sheet inside the folder is read, as Create reads it (#3519).
     let mut facts = first
         .as_ref()
+        .filter(|name| super::store::inside(folder, name).is_ok())
         .map(|name| sheet_facts(&folder.join(name)))
         .unwrap_or_default();
     facts.sheets = first.iter().cloned().collect();

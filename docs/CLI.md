@@ -3330,8 +3330,12 @@ the agent gate.
 ## Library rows
 
 ```text
-query_library library=<id or path> [part=<row id or part number>] [text=<text>]
+query_library library=<id or path> [part=<row id or part number>] [text=<text>] [document=<sheet or project>]
 ```
+
+On the agent channel `document` is needed and names the project whose libraries
+may be read; a library outside it is refused as a library that does not exist
+(#3571, [AGENT_SOCKET.md](AGENT_SOCKET.md), "Library scope").
 
 `query_library` (#2944) answers the rows of one open library as the app
 holds them: no file is read and no library server is reached. `library`
@@ -3341,7 +3345,11 @@ Without `part` or `text` every row is listed, table by table in name order;
 part number (internal or manufacturer), and `text` to the rows whose part
 numbers, manufacturer, class or description hold it (case folded). A
 library that is not open, or a part it does not have, is refused with the
-reason. It is a query on the agent channel and needs only `read`.
+reason. It is a query on the agent channel and needs only `read`. The
+answer's `library` object is a declared path key of the row (#3568): an
+attached run gets the answer only when the library's `path` lies inside its
+own project folders, as for a document, and never one of another open
+project's libraries.
 
 ```json
 {

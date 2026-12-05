@@ -40,8 +40,7 @@ pub use ends::{
     start_on_copper, via_fits, via_pad_end,
 };
 pub use gloss::{
-    GlossAsk, GlossEffort, GlossSkip, RouteGloss, checked_gloss, gloss_draft, gloss_limits,
-    gloss_skip,
+    GlossAsk, GlossEffort, GlossSkip, RouteGloss, checked_gloss, gloss_limits, gloss_skip,
 };
 pub use loops::{LoopRemoval, LoopWork, loop_removal, loop_removal_counted};
 pub use pair::{PairNets, PairTuned, diff_pair_of, pair_name, pair_width_gap, tune_pair};
@@ -197,8 +196,8 @@ impl RouteDraft {
     }
 
     /// Add a leg; a track pushed again keeps only its latest place, and
-    /// the place it had before the first push. A track gloss merged away
-    /// is never taken back.
+    /// the place it had before the first push. Legs go to the unglossed
+    /// draft only: a glossed copy is made from it and never grows.
     pub fn add(&mut self, leg: RoutedLeg) {
         debug_assert!(
             self.glossed_away.is_empty(),
@@ -206,11 +205,8 @@ impl RouteDraft {
         );
         self.through_obstacles |= leg.through_obstacles;
         self.vias.extend(leg.via);
-        let away = |uuid: &Uuid| self.glossed_away.contains(uuid);
-        let tracks: Vec<Segment> = leg.tracks.into_iter().filter(|t| !away(&t.uuid)).collect();
-        let shoved: Vec<Segment> = leg.shoved.into_iter().filter(|t| !away(&t.uuid)).collect();
-        self.tracks.extend(tracks);
-        for moved in shoved {
+        self.tracks.extend(leg.tracks);
+        for moved in leg.shoved {
             match self.shoved.iter_mut().find(|held| held.uuid == moved.uuid) {
                 Some(held) => *held = moved,
                 None => self.shoved.push(moved),

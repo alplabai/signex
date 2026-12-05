@@ -120,7 +120,7 @@ impl Signex {
             .edit_path()
             .map(Path::to_path_buf)
             .ok_or("no schematic is open")?;
-        let library = self.open_library_named(&text(args, "library")?)?;
+        let library = self.open_library_scoped(&text(args, "library")?, args)?;
         let (table, row_id) = library_row(library, &text(args, "part")?)?;
         let resolved = self.prefetched_part(&(library.root.clone(), table, row_id))?;
         if resolved.is_power {

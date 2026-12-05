@@ -110,15 +110,14 @@ impl Signex {
             None => self.setup_body(state),
         };
         // The template picker's footer starts with Save current as
-        // template… (mockup row 216); the setup dialogs keep the hint.
+        // template… (mockup row 216); every footer keeps New Project's hint
+        // (Caner, 2026-12-05, #3573).
         let mut actions = Vec::new();
-        let hint = if state.picks_a_template() {
+        if state.picks_a_template() {
             let can_save = self.can_save_template(PickerOwner::DocumentSetup);
             actions.push(templates::save_current_action(can_save, i18n, template));
-            None
-        } else {
-            Some(t!(i18n, ids::DIALOG_NEW_PROJECT_FOOTER_HINT).into())
-        };
+        }
+        let hint = Some(t!(i18n, ids::DIALOG_NEW_PROJECT_FOOTER_HINT).into());
         actions.extend([
             FooterAction {
                 kind: FooterKind::Cancel,

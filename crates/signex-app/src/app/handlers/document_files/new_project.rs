@@ -218,17 +218,21 @@ fn holds_a_project(dir: &Path) -> Result<bool> {
 /// What one New Project call put on disk, so a failure can take it back.
 #[derive(Default)]
 struct Created {
+    /// This call made the project folder.
     folder: bool,
-    files: Vec<PathBuf>,
+    /// The files this call wrote and the subfolders it asked for them.
+    files: crate::app::design_reuse::Made,
 }
 
 impl Created {
-    /// Remove what this call created: its own files, then the folder with a
-    /// non-recursive `remove_dir` when this call made it (it fails safely if
-    /// something else landed there). Best effort; a leftover would make a
-    /// retry refuse.
-    fn roll_back(&self, dir: &Path) {
-        for file in &self.files {
+    /// Remove what this call created: its own files, then the subfolders it
+    /// asked for or wrote into (a template's sheets, #3519), deepest first,
+    /// whether or not the project folder was already there (#3580), and the
+    /// folder when this call made it. Each goes with a non-recursive
+    /// `remove_dir` (it fails safely if something else landed there). Best
+    /// effort; a leftover would make a retry refuse.
+    fn roll_back(&self, root: &Path) {
+        for file in self.files.files() {
             if let Err(e) = std::fs::remove_file(file) {
                 crate::diagnostics::log_warning(format!(
                     "[new project] could not remove {} after a failure: {e}",
@@ -236,14 +240,23 @@ impl Created {
                 ));
             }
         }
-        if self.folder
-            && let Err(e) = std::fs::remove_dir(dir)
-        {
-            crate::diagnostics::log_warning(format!(
-                "[new project] could not remove {} after a failure: {e}",
-                dir.display()
-            ));
+        let subfolders = self.files.subfolders_within(root);
+        for dir in subfolders.iter().map(PathBuf::as_path).chain([root]) {
+            if self.made(dir, root)
+                && let Err(e) = std::fs::remove_dir(dir)
+            {
+                crate::diagnostics::log_warning(format!(
+                    "[new project] could not remove {} after a failure: {e}",
+                    dir.display()
+                ));
+            }
         }
+    }
+
+    /// Whether `dir` is this call's to take back: every subfolder of `root`
+    /// it lists, and `root` itself only when this call made it.
+    fn made(&self, dir: &Path, root: &Path) -> bool {
+        self.folder || dir != root
     }
 }
 
@@ -667,10 +680,18 @@ mod tests {
         std::fs::write(&ours, b"").unwrap();
         let created = Created {
             folder: true,
-            files: vec![ours],
+            files: written(vec![ours]),
         };
         created.roll_back(&dir);
         assert!(!dir.exists());
+    }
+
+    fn written(files: Vec<PathBuf>) -> crate::app::design_reuse::Made {
+        let mut made = crate::app::design_reuse::Made::default();
+        for file in files {
+            made.push(file);
+        }
+        made
     }
 
     #[test]
@@ -683,11 +704,60 @@ mod tests {
         std::fs::write(dir.join("notes.txt"), b"theirs").unwrap();
         let created = Created {
             folder: true,
-            files: vec![ours.clone()],
+            files: written(vec![ours.clone()]),
         };
         created.roll_back(&dir);
         assert!(!ours.exists());
         assert_eq!(std::fs::read(dir.join("notes.txt")).unwrap(), b"theirs");
+    }
+
+    /// #3519: a template sheet in a subfolder leaves no empty folder behind
+    /// to block a retry.
+    #[test]
+    fn a_rollback_removes_the_subfolders_our_files_are_in() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("P");
+        let sub = dir.join("sheets").join("power");
+        std::fs::create_dir_all(&sub).unwrap();
+        let ours = dir.join("P.snxprj");
+        std::fs::write(&ours, b"").unwrap();
+        let sheet = sub.join("Power.snxsch");
+        std::fs::write(&sheet, b"").unwrap();
+        let created = Created {
+            folder: true,
+            files: written(vec![ours, sheet]),
+        };
+        created.roll_back(&dir);
+        assert!(!dir.exists(), "the folder and its subfolders are gone");
+    }
+
+    /// #3580: in a folder the user made, the subfolders this call made go
+    /// too, the folder stays; a subfolder asked for whose file then failed
+    /// is taken back as well.
+    #[test]
+    fn a_rollback_in_the_users_folder_removes_the_subfolders_and_keeps_the_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("P");
+        let sub = dir.join("sheets").join("power");
+        let failed = dir.join("fresh");
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::create_dir(&failed).unwrap();
+        let sheet = sub.join("Power.snxsch");
+        std::fs::write(&sheet, b"").unwrap();
+        let mut files = written(vec![sheet]);
+        files.asked_for(&sub);
+        files.asked_for(&failed);
+        let created = Created {
+            folder: false,
+            files,
+        };
+        created.roll_back(&dir);
+        assert!(dir.is_dir(), "the user's folder stays");
+        assert_eq!(
+            std::fs::read_dir(&dir).unwrap().count(),
+            0,
+            "no subfolder left"
+        );
     }
 
     #[test]
@@ -698,7 +768,7 @@ mod tests {
         std::fs::write(tmp.path().join(".DS_Store"), b"x").unwrap();
         let created = Created {
             folder: false,
-            files: vec![ours.clone()],
+            files: written(vec![ours.clone()]),
         };
         created.roll_back(tmp.path());
         assert!(!ours.exists());

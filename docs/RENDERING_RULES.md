@@ -314,7 +314,9 @@ device pixels), at the camera offset of the build. It is reused while:
 - the pan from the build offset is within the clip margin;
 - that pan is a whole number of device pixels (within 1e-3). Hairline
   snapping works on the frame's device pixel grid and only commutes with
-  whole-pixel shifts. A pan off the grid tessellates again, as before.
+  whole-pixel shifts. A pan off the grid tessellates again, as before. This
+  is the rule for atlas (bitmap) text and hairlines. The outline-text layer is
+  exempt (see `sch-rotated-text`): it moves by any offset within the margin.
 
 The move-drag layers do not use it.
 
@@ -371,7 +373,10 @@ nothing is deleted from either render path (Hakan's direction on #2128,
   their own (`outline_text_surface`, layer 2b of `SurfaceLayers`, drawn with
   `text_shift`) right above the content layer, which then draws only atlas
   text. The layer follows the `sch-pan-reuse` rules: built once, reused
-  unchanged on idle frames, moved on whole-pixel pans, rebuilt on a zoom, a
+  unchanged on idle frames, moved on any pan within the clip margin (outline
+  text is vector meshes, so a sub-pixel translation is exact; atlas layers
+  still move by whole device pixels only; `any_shift` in `canvas::pan_reuse`),
+  rebuilt on a pan past the margin, a zoom, a
   display or viewport change, another scene (theme, document, focus) and on
   `clear_content_cache`. It opens with an empty atlas text, so its outlines
   start a renderer section above the content's atlas texts, as they did when

@@ -292,13 +292,19 @@ impl Signex {
             return Task::none();
         };
         let project_dir = project.dir().to_path_buf();
+        // A run from operands reads the scope its request fixed: this pass
+        // can come after the board opened, outside the request (#3580).
+        let scope = match &self.agent.update_pcb_job {
+            Some(job) => job.libraries.clone(),
+            None => self.project_library_ids(Some(project)),
+        };
         let request = DesignRequest {
             naming: crate::app::saved_channel_naming::SavedChannelNaming::of(&project.data),
             plan: plan_project_sheets_for(&self.document_state, &root),
             project_dir,
             board,
             revision,
-            libraries: self.library_rows(),
+            libraries: self.library_rows_in(scope.as_ref()),
             open_revisions: self
                 .document_state
                 .engines
@@ -464,11 +470,25 @@ impl Signex {
     }
 
     /// Every open library's rows, snapshotted on the update thread for the
-    /// design read of Update PCB and Back Annotate.
-    pub(crate) fn library_rows(&self) -> Vec<LibraryRows> {
+    /// design read of Update PCB and Back Annotate. On the agent channel only
+    /// the libraries `project` lists (#3571).
+    pub(crate) fn library_rows(
+        &self,
+        project: &crate::app::state::LoadedProject,
+    ) -> Vec<LibraryRows> {
+        self.library_rows_in(self.project_library_ids(Some(project)).as_ref())
+    }
+
+    /// [`Self::library_rows`] of the libraries in `scope` (`None`: every
+    /// open one).
+    pub(crate) fn library_rows_in(
+        &self,
+        scope: Option<&std::collections::HashSet<uuid::Uuid>>,
+    ) -> Vec<LibraryRows> {
         self.library
             .open_libraries
             .iter()
+            .filter(|lib| scope.is_none_or(|ids| ids.contains(&lib.library_id)))
             .map(|lib| LibraryRows {
                 id: lib.library_id,
                 root: lib.root.clone(),

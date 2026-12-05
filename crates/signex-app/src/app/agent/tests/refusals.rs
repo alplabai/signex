@@ -548,3 +548,36 @@ fn a_command_while_a_checkout_runs_is_refused_with_the_reason() {
     let _ = app.end_checkout();
     assert!(app.checkout_branch().is_none());
 }
+
+/// #3568: a run attached to project P that names a library of another open
+/// project Q (here by id, with a sheet of P as its `document`) edits
+/// nothing: no library row write is on the channel, whatever it names.
+#[test]
+fn a_library_row_write_naming_another_projects_library_is_refused() {
+    let mut app = app_at_work();
+    let other = uuid::Uuid::now_v7().to_string();
+    for (id, extra) in [
+        ("library_add_row", json!({"table": "R", "part": "R-9"})),
+        (
+            "library_set_row",
+            json!({"part": "R-1", "field": "description", "value": "x"}),
+        ),
+        ("library_remove_row", json!({"part": "R-1"})),
+        (
+            "library_set_state",
+            json!({"part": "R-1", "state": "released"}),
+        ),
+        ("library_set_part", json!({"part": "R-1", "mpn": "X"})),
+    ] {
+        let mut args = extra;
+        args["library"] = json!(other);
+        args["document"] = json!(doc("a.snxsch"));
+        let request = line(&app, id, args);
+        refused_with(
+            &mut app,
+            Input::Line(request),
+            &format!("`{id}`"),
+            "is not on the agent channel",
+        );
+    }
+}

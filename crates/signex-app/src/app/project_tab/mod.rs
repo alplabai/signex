@@ -78,6 +78,8 @@ pub(crate) use commands::{
     project_set_annotate_undo, project_set_default_variant, project_set_version_control,
 };
 pub use fonts::{FontsTabState, ProjectFontsMsg};
+#[cfg(test)]
+pub(super) use fonts::{font_collection, spare_font};
 pub(crate) use fonts::{project_add_font, project_remove_font, project_set_font_license};
 pub use general::ProjectGeneralFacts;
 pub use parameters::ParameterGroup;

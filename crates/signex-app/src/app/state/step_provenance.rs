@@ -131,6 +131,7 @@ impl DocumentState {
     /// (no id spent) when none recorded a step. The app side, which decides
     /// when a run's steps are grouped, is `crate::app::command::request::undo_group`.
     pub(crate) fn group_steps_after(&mut self, mark: StepMark) -> Option<UndoGroupId> {
+        self.prune_command_groups();
         let group = UndoGroupId::new(self.next_undo_group);
         let mut sheets = UndoGroupSheets {
             kind: UndoGroupKind::Command,
@@ -152,5 +153,31 @@ impl DocumentState {
         self.next_undo_group += 1;
         self.record_undo_group(group, sheets);
         Some(group)
+    }
+
+    /// Drop the record of every command group no sheet or board history
+    /// holds any more, on its undo or redo side (#3573): no step reaches it.
+    /// A group one history still holds keeps its record even when another
+    /// member was saved and closed, so its step refuses (#2760).
+    fn prune_command_groups(&mut self) {
+        let unheld: Vec<UndoGroupId> = (self.undo_groups.iter())
+            .filter(|(group, record)| {
+                record.kind == UndoGroupKind::Command && !self.history_holds(**group)
+            })
+            .map(|(group, _)| *group)
+            .collect();
+        for group in unheld {
+            self.undo_groups.remove(&group);
+        }
+    }
+
+    /// Whether an open or parked sheet or board history holds `group`.
+    fn history_holds(&self, group: UndoGroupId) -> bool {
+        self.engines
+            .values()
+            .any(|engine| engine.holds_group(group))
+            || (self.boards.values())
+                .chain(self.parked_pcb_boards.values())
+                .any(|board| board.holds_group(group))
     }
 }

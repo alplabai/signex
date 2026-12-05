@@ -188,6 +188,47 @@ fn the_sheet_template_dialog_builds_with_its_title() {
     let _ = app.view_document_setup_dialog();
 }
 
+/// #3573 (Caner, 2026-12-05): the sheet template picker's footer shows New
+/// Project's "Enter to create · Esc to cancel" hint beside Save current as
+/// template….
+#[test]
+fn the_sheet_template_pickers_footer_shows_the_enter_esc_hint() {
+    use crate::app::new_project::NewProjectState;
+    use crate::app::{DocumentSetupState, SetupKind};
+    let (mut app, _task) = Signex::new();
+    let project = app.document_state.mint_project_id();
+    let mut picker_state = TemplatePicker::new(TemplateFor::Sheet);
+    picker_state.apply(listed(vec![sheet_entry(
+        "Buck channel",
+        ReuseScope::Project,
+    )]));
+    let state = DocumentSetupState {
+        kind: SetupKind::Sheet,
+        project,
+        project_name: "dcdc-buck".to_string(),
+        draft: NewProjectState::of_setup(Default::default()),
+        project_had_designators: false,
+        designators_picked: false,
+        profile_picked: false,
+        project_setup: None,
+        other_profile_open: false,
+        templates: Some(picker_state),
+    };
+    assert!(state.picks_a_template());
+    app.ui_state.document_setup = Some(Box::new(state));
+    let hint =
+        signex_i18n::t!(app.ui_state.i18n, ids::DIALOG_NEW_PROJECT_FOOTER_HINT).into_string();
+    assert_eq!(hint, "Enter to create · Esc to cancel");
+    let shown: Vec<String> = lay_out_texts(
+        app.view_document_setup_dialog(),
+        iced::Size::new(1440.0, 900.0),
+    )
+    .into_iter()
+    .map(|t| t.text)
+    .collect();
+    assert!(shown.contains(&hint), "{shown:?}");
+}
+
 /// New Project: Template swaps the profile cards for the template cards,
 /// Create takes the picked card, and Profile drops it again.
 #[test]
