@@ -2650,16 +2650,20 @@ place_board_via document=<board> at=<pt> [net=..] [layers=<from>,<to>]
   Route take them; `place_board_track` refuses them with the reason; the
   pair and Multi-Route forms do not take them. A route of one net of a
   differential pair (#3547) is not glossed at all, whatever both efforts
-  say: neither its own tracks nor the tracks it pushes, and `glossed` and
-  `glossed_away` answer empty, as for a gloss that cut nothing. A pushed
-  track of a pair's net or of a length group's member is never glossed.
+  say: neither its own tracks nor the tracks it pushes. `glossed` and
+  `glossed_away` answer empty and the answer adds `"gloss_skipped":
+  "pair"`, which says why. The field is left out when the gloss ran
+  (whatever it cut) or was not asked for. A pushed track of a pair's net
+  or of a length group's member is never glossed; that only narrows the
+  gloss, so it adds no `gloss_skipped`.
   The glossed route is checked
   in full as it lands and lands unglossed when any check fails. Rules:
   `docs/PCB_TOOLS.md`, "Interactive Routing", Gloss while routing.
 
 A route answers `{"document", "dry_run", "revision", "layer", "width_mm",
 "nets", "tracks", "vias", "pushed", "joined_pads", "removed", "glossed",
-"glossed_away"}`: the nets by name
+"glossed_away"}`, plus `"gloss_skipped"` when an asked gloss could not
+run at all (see Gloss above): the nets by name
 (`null` for no net); each track as `{"id", "start", "end", "width_mm",
 "layer", "net"}` and each via as `{"id", "at", "layers", "via_type",
 "diameter_mm", "drill_mm", "net"}`, points as `[x, y]` from the origin; the

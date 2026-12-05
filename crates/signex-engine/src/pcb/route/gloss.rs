@@ -96,22 +96,42 @@ pub struct GlossAsk<'a> {
     pub excluded: &'a BTreeSet<u32>,
 }
 
+/// Why a route asked to gloss was not glossed at all (#3547), as a route
+/// answer names it (`gloss_skipped`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GlossSkip {
+    /// The route is of one net of a differential pair (Decision 4).
+    Pair,
+}
+
+/// Why `draft`, asked to gloss with `efforts`, is not glossed at all;
+/// `None` when no effort is asked or the gloss may run.
+pub fn gloss_skip(
+    board: &PcbBoard,
+    draft: &RouteDraft,
+    efforts: RouteGloss,
+    classes: &[NetClass],
+) -> Option<GlossSkip> {
+    let route_net = draft.tracks.first().map_or(0, |t| t.net);
+    (!efforts.is_off() && diff_pair_of(board, classes, route_net).is_some())
+        .then_some(GlossSkip::Pair)
+}
+
 /// The efforts `draft` is glossed with and the pushed nets left alone,
 /// whoever asks (#3547): a route of one net of a differential pair is not
-/// glossed at all, its pushed tracks neither (Decision 4); a pushed track
-/// of a pair's net or of a length group's member never is (Decision 9);
-/// nor one of `ask.excluded`.
+/// glossed at all, its pushed tracks neither (Decision 4, [`gloss_skip`]);
+/// a pushed track of a pair's net or of a length group's member never is
+/// (Decision 9); nor one of `ask.excluded`.
 pub fn gloss_limits(
     board: &PcbBoard,
     draft: &RouteDraft,
     ask: &GlossAsk,
 ) -> (RouteGloss, BTreeSet<u32>) {
     let in_pair = |net: u32| diff_pair_of(board, ask.classes, net).is_some();
-    let route_net = draft.tracks.first().map_or(0, |t| t.net);
-    let efforts = if in_pair(route_net) {
-        RouteGloss::default()
-    } else {
-        ask.efforts
+    let efforts = match gloss_skip(board, draft, ask.efforts, ask.classes) {
+        Some(_) => RouteGloss::default(),
+        None => ask.efforts,
     };
     let grouped: BTreeSet<&str> = (board.options.length_groups.iter())
         .flat_map(|group| group.members.iter().map(String::as_str))

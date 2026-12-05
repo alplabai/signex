@@ -390,6 +390,30 @@ fn place_board_route_with_gloss_route_weak_lands_glossed() {
     assert_eq!(tracks(&app, &path), [DIAGONAL]);
 }
 
+/// #3547 decision 6: a route of one net of a pair asked to gloss answers
+/// why nothing was glossed (`gloss_skipped: "pair"`); a route the gloss
+/// ran on, or one not asked to gloss, has no such field.
+#[test]
+fn a_pair_route_answers_why_it_was_not_glossed() {
+    let dir = tempfile::tempdir().unwrap();
+    let pair = json!([{"number": 1, "name": "USB_P"}, {"number": 2, "name": "USB_N"}]);
+    let (mut app, path) = app_with_nets(dir.path(), "gloss-3547-skip.snxpcb", pair);
+    let asked = bent(&path, &["gloss_pushed=weak"]);
+    let skipped = answered(headless(&mut app, "place_board_route", &asked));
+    assert_eq!(skipped["gloss_skipped"], json!("pair"));
+    assert_eq!(skipped["glossed"], json!([]));
+    undo(&mut app);
+    let plain = answered(headless(&mut app, "place_board_route", &bent(&path, &[])));
+    assert!(plain.get("gloss_skipped").is_none(), "not asked to gloss");
+
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with(dir.path(), "gloss-3547-ran.snxpcb");
+    let asked = bent(&path, &["gloss_route=weak"]);
+    let glossed = answered(headless(&mut app, "place_board_route", &asked));
+    assert_eq!(glossed["glossed"].as_array().map(Vec::len), Some(1));
+    assert!(glossed.get("gloss_skipped").is_none(), "the gloss ran");
+}
+
 /// Track's operand form refuses a gloss operand with the reason.
 #[test]
 fn place_board_track_refuses_gloss() {
