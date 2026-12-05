@@ -425,6 +425,34 @@ fn rounded_ink(background: Option<Color>, ink: Color, radius: f32) -> button::St
     }
 }
 
+/// A button on `rest` that takes `over` under the pointer (not while
+/// pressed), inside a hairline `edge`, `ink` text, corners of `radius`.
+pub fn hover_swap_button(
+    (rest, over): (Color, Color),
+    edge: Color,
+    ink: Color,
+    radius: f32,
+) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    move |_: &Theme, status: button::Status| {
+        let fill = if matches!(status, button::Status::Hovered) {
+            over
+        } else {
+            rest
+        };
+        button::Style {
+            background: Some(Background::Color(fill)),
+            text_color: ink,
+            border: Border {
+                width: HAIRLINE,
+                color: edge,
+                radius: radius.into(),
+                ..Border::default()
+            },
+            ..button::Style::default()
+        }
+    }
+}
+
 /// A table line as a button: its `rest` fill (a flagged or selected line
 /// keeps it), else `hover` under the pointer or while pressed, with `ink`
 /// text and no edge.
@@ -687,6 +715,21 @@ mod tests {
         assert_eq!(held.background, Some(Background::Color(A)));
         let none = hover_press_ink_rounded(None, B, 3.0)(&theme, button::Status::Hovered);
         assert!(none.background.is_none());
+    }
+
+    #[test]
+    fn a_hover_swap_button_lights_on_hover_only() {
+        let theme = Theme::Dark;
+        let at = |status| hover_swap_button((A, B), C, A, 3.0)(&theme, status);
+        assert_eq!(
+            at(button::Status::Hovered).background,
+            Some(Background::Color(B))
+        );
+        let rest = at(button::Status::Active);
+        assert_eq!(rest.background, Some(Background::Color(A)));
+        assert_eq!(at(button::Status::Pressed).background, rest.background);
+        assert_eq!((rest.border.color, rest.border.width), (C, HAIRLINE));
+        assert_eq!(rest.border.radius, Radius::from(3.0));
     }
 
     #[test]

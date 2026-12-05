@@ -12,10 +12,9 @@ use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text};
 
 use crate::app::state::{BomColumnSet, TemplateMenu};
-use crate::kit::bar_faces::bordered_swap;
 use crate::kit::surface::fill;
 use crate::kit::tab_faces::{
-    MENU_STACK_GAP, hover_ink_rounded, line_pad, menu_popover, toggle_pad,
+    MENU_STACK_GAP, hover_ink_rounded, hover_swap_button, line_pad, menu_popover, toggle_pad,
 };
 use crate::styles::tokens::resolve;
 use crate::styles::{DialogButtonKind, HAIRLINE, Radii, Spacing, TypeScale, dialog_button, ti};
@@ -60,7 +59,7 @@ pub(super) fn template_button<'a>(
     let toggle = button(face)
         .on_press(msg(BomColumnSetMsg::TemplateMenuToggled))
         .padding(toggle_pad())
-        .style(bordered_swap(
+        .style(hover_swap_button(
             (r.field, r.raised),
             edge,
             ink,
