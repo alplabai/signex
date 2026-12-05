@@ -338,7 +338,7 @@ pub(super) fn read_font_files(
                     warn_absent_families(&mut read, &path, &listed, &families);
                     read.names.insert(path.clone(), families);
                     if cut.is_empty() {
-                        read.kept.push(path);
+                        read.kept.push(path.clone());
                     }
                     for face in cut {
                         read.files.push(ReadFontFile {
