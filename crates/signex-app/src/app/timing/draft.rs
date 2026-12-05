@@ -96,7 +96,8 @@ impl Signex {
     }
 
     /// Write the active sheet's timing drafts: before a Delete or a Cut, so
-    /// the undo of either brings the typed text back and a Cut copies it.
+    /// a Delete's undo brings the typed text back. The clipboard carries no
+    /// drawing, so a Cut leaves the diagram, holding the typed text.
     pub(crate) fn commit_active_timing_drafts(&mut self) {
         if let Some(path) = self.document_state.active_path.clone() {
             self.commit_timing_drafts_where(&|sheet: &Path| sheet == path);

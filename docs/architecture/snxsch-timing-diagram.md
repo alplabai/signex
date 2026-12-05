@@ -156,7 +156,8 @@ undo, redo, close, project close or switch, export and quit, through the
 draft commit those paths already run (`commit_title_block_drafts_where`).
 An undo first writes the draft and then takes it back, so a redo brings it
 again. A Delete or a Cut of the active sheet's selection writes it first
-too, so their undo brings the typed text back and a Cut copies it. An
+too, so a Delete's undo brings the typed text back; the clipboard carries
+no drawing, so a Cut leaves the diagram, holding the typed text. An
 undocked window's Properties keeps drafts of its own: they are written by
 the same moments, and when the window closes or its tab is reattached they
 are owed to their sheets and written at once. A draft that does not read
