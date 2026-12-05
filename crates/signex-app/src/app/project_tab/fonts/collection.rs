@@ -12,7 +12,7 @@ use crate::fonts::project_fonts::LoadedContent;
 /// same `fontdb` parse the font system uses, every name record of every
 /// platform and language, not one name per face. No face at all means the
 /// bytes are not a font. Each face comes with its index in the file.
-pub(super) fn registered_faces(bytes: &[u8]) -> Vec<(usize, Vec<String>)> {
+pub(super) fn registered_families(bytes: &[u8]) -> Vec<(usize, Vec<String>)> {
     let mut db = fontdb::Database::new();
     db.load_font_data(bytes.to_vec());
     db.faces()
