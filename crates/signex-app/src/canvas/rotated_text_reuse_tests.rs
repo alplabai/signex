@@ -646,12 +646,55 @@ fn diff_report(
         (mass, centre)
     };
     let ((zoomed_mass, zc), (fresh_mass, fc)) = (ink(zoomed), ink(fresh));
+    // The centroid moves with ink gained or lost on one side as much as with
+    // a translation, so also find the whole-pixel shift of the zoomed frame
+    // that best matches the fresh one (sum of channel differences over the
+    // box), and refine it to a sub-pixel estimate on each axis.
+    let mismatch = |dx: i32, dy: i32| -> f64 {
+        pixels()
+            .map(|(x, y)| {
+                let (sx, sy) = (x as i32 - dx, y as i32 - dy);
+                let inside =
+                    sx >= 0 && sy >= 0 && (sx as u32) < zoomed.width && (sy as u32) < zoomed.height;
+                let p = if inside {
+                    zoomed.px(sx as u32, sy as u32)
+                } else {
+                    paper
+                };
+                let q = fresh.px(x, y);
+                (0..3).map(|c| f64::from(p[c].abs_diff(q[c]))).sum::<f64>()
+            })
+            .sum()
+    };
+    let mut best = (0, 0, mismatch(0, 0));
+    let at_zero = best.2;
+    for dy in -3..=3 {
+        for dx in -3..=3 {
+            let m = mismatch(dx, dy);
+            if m < best.2 {
+                best = (dx, dy, m);
+            }
+        }
+    }
+    let refine = |minus: f64, here: f64, plus: f64| {
+        let curve = minus - 2.0 * here + plus;
+        if curve > 0.0 {
+            0.5 * (minus - plus) / curve
+        } else {
+            0.0
+        }
+    };
+    let (bx, by, bm) = best;
+    let sub_x = f64::from(bx) + refine(mismatch(bx - 1, by), bm, mismatch(bx + 1, by));
+    let sub_y = f64::from(by) + refine(mismatch(bx, by - 1), bm, mismatch(bx, by + 1));
     format!(
         "{count} pixels differ by more than {tolerance}/255, box x {}..={}, y {}..={} \
          (frame {}x{}); max {}/255\n\
          ink in the box +16 px (paper {paper:?}): zoomed mass {zoomed_mass:.0} centroid \
          ({:.2}, {:.2}); fresh mass {fresh_mass:.0} centroid ({:.2}, {:.2}); \
-         centroid shift ({:+.3}, {:+.3}) px",
+         centroid shift ({:+.3}, {:+.3}) px\n\
+         best-matching shift of the zoomed frame: ({bx}, {by}) px, mismatch {bm:.0} \
+         against {at_zero:.0} unshifted; sub-pixel estimate ({sub_x:+.2}, {sub_y:+.2}) px",
         min.0,
         max.0,
         min.1,
