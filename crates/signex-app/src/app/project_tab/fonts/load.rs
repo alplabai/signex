@@ -36,7 +36,9 @@ use crate::app::state::untrusted_file::read_regular_file;
 use crate::fonts::catalog::FontCatalog;
 use crate::fonts::project_fonts::LoadedContent;
 
-use super::collection;
+use super::collection::{
+    self, is_listed, lacks_listed_face, listed_face_names, names_listed, registered_faces,
+};
 
 /// One font file read from the project's folder and accepted.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -151,37 +153,6 @@ fn families_listing<'a>(fonts: &'a [ProjectFontFamily], path: &str) -> Vec<&'a s
         .collect()
 }
 
-/// The family names the font database registers, per face of `bytes`: the
-/// same `fontdb` parse the font system uses, every name record of every
-/// platform and language, not one name per face. No face at all means the
-/// bytes are not a font. Each face comes with its index in the file.
-pub(super) fn registered_faces(bytes: &[u8]) -> Vec<(usize, Vec<String>)> {
-    let mut db = fontdb::Database::new();
-    db.load_font_data(bytes.to_vec());
-    db.faces()
-        .map(|face| {
-            let names = face.families.iter().map(|(name, _)| name.clone());
-            (face.index as usize, names.collect())
-        })
-        .collect()
-}
-
-/// Whether `path` is a collection already in the font system that lacks a
-/// face for a family the project lists: another project loaded it for other
-/// families, so it is read again and the missing faces are loaded (#3453).
-fn lacks_listed_face(path: &str, listed: &[&str], content: &LoadedContent) -> bool {
-    collection::is_collection_path(path)
-        && listed
-            .iter()
-            .any(|family| !content.families.iter().any(|name| is_listed(&[*family], name)))
-}
-
-fn is_listed(listed: &[&str], family: &str) -> bool {
-    listed
-        .iter()
-        .any(|name| name.trim().eq_ignore_ascii_case(family.trim()))
-}
-
 /// Why a font whose faces register `faces` may not load for a file the
 /// project lists under `listed`, if it may not. Any reserved name refuses it,
 /// wherever in the name table it sits, in every face. At least one face must
@@ -210,24 +181,6 @@ fn judge(
         Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_WRONG_FAMILY)
             .arg("found", faces[0].first().cloned().unwrap_or_default()),
     )
-}
-
-/// Whether one face's names include a family the project lists.
-fn names_listed(face: &[String], listed: &[&str]) -> bool {
-    face.iter().any(|name| is_listed(listed, name))
-}
-
-/// The names registered for a file: those of its faces that name a family
-/// the project lists for it, each once, sorted. A collection's other faces
-/// are skipped, so no family resolves from a file it was not listed under.
-fn listed_face_names(faces: Vec<Vec<String>>, listed: &[&str]) -> Vec<String> {
-    let mut names: Vec<String> = (faces.into_iter())
-        .filter(|face| names_listed(face, listed))
-        .flatten()
-        .collect();
-    names.sort();
-    names.dedup();
-    names
 }
 
 /// Whether the file name of `path` is the SHA-256 of `bytes`.

@@ -422,3 +422,42 @@ fn a_sheet_shared_with_another_open_project_refuses_the_whole_replace() {
     );
     assert!(line.contains(&expected), "{line}");
 }
+
+/// #3453: a collection of Foo and Bar listed for Foo registers Foo only
+/// (`project_tab::fonts::collection`), so a text naming Bar resolves to the
+/// fallback and the notice names Bar, while Foo resolves as a project font.
+#[test]
+fn an_unlisted_family_of_a_partly_listed_collection_is_missing_and_noticed() {
+    const FOO: &str = "Robotk 3453";
+    const BAR: &str = "Robotl 3453";
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, top, _child) = ghost_project(&dir, BAR);
+    let project_dir = app.document_state.projects[0].dir().to_path_buf();
+    crate::fonts::project_fonts::register_sourced(
+        &project_dir,
+        vec![(FOO.to_string(), vec!["assets/fonts/both.ttc".to_string()])],
+    );
+
+    assert!(crate::fonts::resolve::resolve_installed(Some(FOO), None).is_some());
+    assert!(
+        crate::fonts::resolve::resolve_installed(Some(BAR), None).is_none(),
+        "the unlisted sibling draws with the fallback"
+    );
+
+    app.report_missing_fonts(&top);
+    let count = app.start_missing_font_counts();
+    crate::task_driver::TaskDriver::new()
+        .settle(&mut app, count)
+        .expect("the count settled");
+
+    let said = notices(BAR);
+    let [(_, text)] = said.as_slice() else {
+        panic!("one notice naming the unlisted family: {said:?}");
+    };
+    assert!(
+        text.starts_with(&format!("Font “{BAR}” is missing")) && text.contains("Iosevka"),
+        "{text}"
+    );
+    assert!(notices(FOO).is_empty(), "the listed family is not missing");
+    crate::fonts::project_fonts::forget(&project_dir);
+}

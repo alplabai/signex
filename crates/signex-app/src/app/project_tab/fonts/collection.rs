@@ -4,6 +4,57 @@
 //! standalone single-face font, and only those reach the font system.
 //! Rules: `docs/PROJECT_TAB.md`, "Fonts".
 
+use crate::fonts::project_fonts::LoadedContent;
+
+/// The family names the font database registers, per face of `bytes`: the
+/// same `fontdb` parse the font system uses, every name record of every
+/// platform and language, not one name per face. No face at all means the
+/// bytes are not a font. Each face comes with its index in the file.
+pub(super) fn registered_faces(bytes: &[u8]) -> Vec<(usize, Vec<String>)> {
+    let mut db = fontdb::Database::new();
+    db.load_font_data(bytes.to_vec());
+    db.faces()
+        .map(|face| {
+            let names = face.families.iter().map(|(name, _)| name.clone());
+            (face.index as usize, names.collect())
+        })
+        .collect()
+}
+
+/// Whether `path` is a collection already in the font system that lacks a
+/// face for a family the project lists: another project loaded it for other
+/// families, so it is read again and the missing faces are loaded (#3453).
+pub(super) fn lacks_listed_face(path: &str, listed: &[&str], content: &LoadedContent) -> bool {
+    is_collection_path(path)
+        && listed
+            .iter()
+            .any(|family| !content.families.iter().any(|name| is_listed(&[*family], name)))
+}
+
+pub(super) fn is_listed(listed: &[&str], family: &str) -> bool {
+    listed
+        .iter()
+        .any(|name| name.trim().eq_ignore_ascii_case(family.trim()))
+}
+
+/// Whether one face's names include a family the project lists.
+pub(super) fn names_listed(face: &[String], listed: &[&str]) -> bool {
+    face.iter().any(|name| is_listed(listed, name))
+}
+
+/// The names registered for a file: those of its faces that name a family
+/// the project lists for it, each once, sorted. A collection's other faces
+/// are skipped, so no family resolves from a file it was not listed under.
+pub(super) fn listed_face_names(faces: Vec<Vec<String>>, listed: &[&str]) -> Vec<String> {
+    let mut names: Vec<String> = (faces.into_iter())
+        .filter(|face| names_listed(face, listed))
+        .flatten()
+        .collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
 /// One face to hand to the font system.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct FaceFile {

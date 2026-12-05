@@ -7,10 +7,8 @@ use std::path::Path;
 use sha2::{Digest, Sha256};
 use signex_types::project::{FontEmbedding, ProjectFontFamily, ProjectFontFile};
 
-use super::collection::{is_collection, single_face};
-use super::load::{
-    ProjectFontRead, ReadPlan, present_families, read_font_files, registered_faces,
-};
+use super::collection::{is_collection, registered_faces, single_face};
+use super::load::{ProjectFontRead, ReadPlan, present_families, read_font_files};
 use super::tests::{collection, spare_font};
 use crate::fonts::project_fonts::{self, LoadedContent};
 
