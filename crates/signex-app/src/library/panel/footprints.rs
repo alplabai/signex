@@ -107,7 +107,7 @@ fn list<'a>(
     let i18n = &*ctx.i18n;
     let tokens = &ctx.tokens;
     let needle = i18n.fold_for_search(filter.trim());
-    let mut col: Column<Element<'a, DockMessage>> = Column::new().spacing(0).width(Length::Fill);
+    let mut col: Column<Element<'a, DockMessage>> = Column::new().width(Length::Fill);
     let mut shown = 0;
     for (idx, row) in fp.internal_footprints.iter().enumerate() {
         if !shows(row, &needle, i18n) {
@@ -142,7 +142,7 @@ fn list<'a>(
         ));
     }
     container(col)
-        .padding([0.0, SP.s])
+        .padding(crate::kit::inset::horizontal(SP.s))
         .width(Length::Fill)
         .boxed()
 }

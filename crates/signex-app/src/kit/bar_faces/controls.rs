@@ -296,9 +296,22 @@ mod tests {
         );
         let edged = bordered_swap((A, B), C, C, 2.0)(&theme, button::Status::Active);
         assert_eq!((edged.border.width, edged.border.color), (HAIRLINE, C));
+        let outline = bordered_swap((A, B), C, C, 2.0);
+        assert_eq!(
+            outline(&theme, button::Status::Hovered).background,
+            Some(Background::Color(B))
+        );
+        assert_eq!(
+            outline(&theme, button::Status::Active).background,
+            Some(Background::Color(A))
+        );
         let card = card_button(A, B, (B, C), 4.0);
         assert_eq!(card(&theme, button::Status::Hovered).border.color, C);
         assert_eq!(card(&theme, button::Status::Active).border.color, B);
+        // One edge for both states: a card that is a button (a theme card).
+        let still = card_button(A, B, (C, C), 6.0)(&theme, button::Status::Hovered);
+        assert_eq!(still.background, Some(Background::Color(A)));
+        assert_eq!(still.text_color, B);
     }
 
     #[test]

@@ -9,13 +9,14 @@ mod table;
 pub(crate) use rules::saved_classes;
 
 use iced::widget::{Space, container, mouse_area, row};
-use iced::{Background, Border, Element, Length, Padding, Theme, Widget as _};
+use iced::{Element, Length, Padding, Widget as _};
 use signex_i18n::{I18n, MessageId, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text};
 
 use super::setting_row;
 use super::{PrefMsg, PrefNav, PrefsView};
+use crate::kit::surface;
 use crate::styles::{
     DialogButtonKind, Radii, Spacing, TypeScale, dialog_button, ti, tokens::resolve,
 };
@@ -241,16 +242,7 @@ fn reset_confirmation<'a>(count: usize, tokens: &ThemeTokens, i18n: &I18n) -> El
     )
     .padding([SP.m, SP.l])
     .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            width: 1.0,
-            color: line,
-            radius: Radii::GRAPHITE.card.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(surface::framed(Some(fill), line, Radii::GRAPHITE.card))
     .boxed()
 }
 
