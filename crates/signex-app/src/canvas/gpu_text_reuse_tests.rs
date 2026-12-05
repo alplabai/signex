@@ -98,11 +98,28 @@ fn a_zoom_inside_one_bucket_scales_the_gpu_text_layer_and_one_past_it_rebuilds()
     let rebuilds = || slot.gpu_text_surface.borrow().rebuilds();
     layer();
     assert_eq!(rebuilds(), 1, "the first frame builds");
+    let built = slot.camera().clone();
     zoom(&slot, 0.9);
     let zoomed = layer();
     assert_eq!(rebuilds(), 1, "a zoom inside the bucket rebuilt");
     assert!((zoomed.scale - 0.9).abs() < 1e-5, "{}", zoomed.scale);
     assert!(zoomed.is_moved());
+    // A world point of the layer lands where the live camera puts it.
+    let live = slot.camera().clone();
+    for world in [5.0_f32, 27.0] {
+        let placed_x = (built.offset.x + world * built.scale) * zoomed.scale + zoomed.shift.x;
+        let placed_y = (built.offset.y + world * built.scale) * zoomed.scale + zoomed.shift.y;
+        let wanted_x = live.offset.x + world * live.scale;
+        let wanted_y = live.offset.y + world * live.scale;
+        assert!(
+            (placed_x - wanted_x).abs() < 1e-2,
+            "{placed_x} vs {wanted_x}"
+        );
+        assert!(
+            (placed_y - wanted_y).abs() < 1e-2,
+            "{placed_y} vs {wanted_y}"
+        );
+    }
     zoom(&slot, 1.25);
     let past = layer();
     assert_eq!(rebuilds(), 2, "9 px/mm is the next bucket");

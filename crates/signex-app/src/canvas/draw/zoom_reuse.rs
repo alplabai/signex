@@ -1,7 +1,8 @@
 //! Reusing the retained outline-text layer across a zoom (#2128): drawn under
 //! a scale and a translation instead of laid out again, while the zoom stays
-//! inside one tessellation tolerance bucket. See `docs/RENDERING_RULES.md`,
-//! "sch-rotated-text".
+//! inside one quarter-octave bucket of signex's own ([`tolerance_bucket`]),
+//! which caps how far the reused flattening error can grow. See
+//! `docs/RENDERING_RULES.md`, "sch-rotated-text".
 
 use std::hash::{Hash, Hasher};
 
@@ -13,13 +14,16 @@ use crate::renderer_scene_canvas::SceneDrawOptions;
 use crate::renderer_scene_canvas::rotated_text::cpu_draws_beside_gpu;
 use crate::schematic_runtime::ScreenTransform;
 
-/// Tolerance buckets per doubling of the scale: the quarter octave the fork's
-/// glyph mesh cache keys its tessellation on (alplabai/iced#79, #2230).
+/// Tolerance buckets per doubling of the scale. The same quarter-octave step
+/// as the fork's glyph mesh cache (alplabai/iced#79), but a ratio cap of its
+/// own: the fork buckets on the frame transform, which signex's rotate-only
+/// text frames keep at its bucket 0, so a zoom reaches the fork as a new font
+/// size, not a new bucket. Bound: `docs/RENDERING_RULES.md`, "sch-rotated-text".
 const BUCKETS_PER_OCTAVE: f64 = 4.0;
 
-/// The tolerance bucket of a device scale (device pixels per mm): its log2
-/// rounded up to a quarter octave, as the fork rounds a glyph transform.
-/// `None` for a scale that is not finite and positive.
+/// The bucket of a device scale (device pixels per mm): its log2 rounded up
+/// to a quarter octave. Two scales in one bucket differ by less than
+/// 2^(1/4). `None` for a scale that is not finite and positive.
 pub(crate) fn tolerance_bucket(scale: f32, device_px_per_logical_px: f32) -> Option<i32> {
     let device = f64::from(scale) * f64::from(device_px_per_logical_px);
     (device.is_finite() && device > 0.0).then(|| (device.log2() * BUCKETS_PER_OCTAVE).ceil() as i32)
@@ -95,8 +99,12 @@ impl WorldRect {
         }
     }
 
-    fn contains(&self, at: [f32; 2]) -> bool {
-        (self.min[0]..=self.max[0]).contains(&at[0]) && (self.min[1]..=self.max[1]).contains(&at[1])
+    /// Whether the disc of radius `reach` about `at` touches the rectangle.
+    fn touches(&self, at: [f32; 2], reach: f32) -> bool {
+        at[0] + reach >= self.min[0]
+            && at[0] - reach <= self.max[0]
+            && at[1] + reach >= self.min[1]
+            && at[1] - reach <= self.max[1]
     }
 }
 
@@ -108,7 +116,18 @@ impl WorldRect {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct TextMark {
     at: [u32; 2],
+    /// How far, in world mm, the drawn text can reach from `at` in any
+    /// direction (bits of an `f32`).
+    reach: u32,
     digest: u64,
+}
+
+/// A conservative bound on how far a text reaches from its anchor: every
+/// character, a line break included, at most one em of the face with the
+/// smallest cap height, plus two ems for alignment and line height.
+fn text_reach_mm(content: &str, size_mm: f32) -> f32 {
+    let em_mm = size_mm / signex_types::font::MIN_MM_PER_EM;
+    em_mm * (content.chars().count() as f32 + 2.0)
 }
 
 impl TextMark {
@@ -139,12 +158,14 @@ impl TextMark {
         std::mem::discriminant(v_align).hash(&mut hasher);
         Self {
             at: position.map(f32::to_bits),
+            reach: text_reach_mm(content, *size_mm).to_bits(),
             digest: hasher.finish(),
         }
     }
 
-    fn at(&self) -> [f32; 2] {
-        self.at.map(f32::from_bits)
+    /// Whether the drawn text can reach into `region`.
+    fn touches(&self, region: &WorldRect) -> bool {
+        region.touches(self.at.map(f32::from_bits), f32::from_bits(self.reach))
     }
 }
 
@@ -168,13 +189,16 @@ pub(crate) fn outline_text_marks(
         .collect()
 }
 
-/// Whether `built` and `live` hold the same texts anchored in `region`: the
-/// layer built from `built` then shows what one built from `live` would.
+/// Whether `built` and `live` hold the same texts among those that can reach
+/// into `region` (by [`text_reach_mm`], not only by anchor, so a long text
+/// anchored outside but drawn inside counts): the layer built from `built`
+/// then shows what one built from `live` would. A text one side counts and
+/// the other does not (culled from one scene) only causes a rebuild.
 pub(crate) fn same_texts_in(built: &[TextMark], live: &[TextMark], region: WorldRect) -> bool {
     let sum = |marks: &[TextMark]| {
         marks
             .iter()
-            .filter(|mark| region.contains(mark.at()))
+            .filter(|mark| mark.touches(&region))
             .fold((0_usize, 0_u64), |(count, digest), mark| {
                 (count + 1, digest.wrapping_add(mark.digest))
             })
@@ -318,5 +342,28 @@ mod tests {
         assert!(!same_texts_in(&built, &live, all));
         let changed = [TextMark::of(&text(1.0, "C"))];
         assert!(!same_texts_in(&built, &changed, near));
+    }
+
+    /// A long text anchored outside the region but reaching into it counts.
+    #[test]
+    fn a_long_text_anchored_outside_the_region_counts() {
+        let long = |color: [f32; 4]| TextItem {
+            content: "V".repeat(40),
+            position: [30.0, 0.0],
+            size_mm: 1.0,
+            rotation: 1.5,
+            color,
+            ..TextItem::default()
+        };
+        let region = WorldRect {
+            min: [0.0, -1.0],
+            max: [10.0, 1.0],
+        };
+        let built = [TextMark::of(&long([1.0; 4]))];
+        let live = [TextMark::of(&long([0.5, 0.5, 0.5, 1.0]))];
+        assert!(
+            !same_texts_in(&built, &live, region),
+            "the recoloured text was missed"
+        );
     }
 }

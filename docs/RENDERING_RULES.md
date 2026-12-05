@@ -385,16 +385,33 @@ nothing is deleted from either render path (Hakan's direction on #2128,
   both were one frame; the pixels do not change.
 - **Zoom inside one bucket reuses the layer** (Caner, 2026-12-05). A zoom
   counts as a change of the transform only. While the device scale (px/mm
-  times the display scale) stays in one quarter-octave tolerance bucket,
-  the bucket the fork keys its glyph meshes on (#2230), the layer is drawn
-  scaled by the zoom ratio and moved, instead of being rebuilt
-  (`canvas/draw/zoom_reuse.rs`, `SurfaceLayers::scaled`). Inside a bucket the
-  scale changes by at most 2^(1/4), so the flattening error of the reused
-  meshes stays within that factor of the fork's tolerance. A zoom into another
-  bucket rebuilds the layer, as before. The layer is reused only when:
+  times the display scale) stays in one quarter-octave bucket, the layer is
+  drawn scaled by the zoom ratio and moved, instead of being rebuilt
+  (`canvas/draw/zoom_reuse.rs`, `SurfaceLayers::scaled`). A zoom into another
+  bucket rebuilds the layer, as before.
+  - **The bucket is signex's own ratio cap.** It uses the same quarter-octave
+    step as the fork's glyph mesh cache, but does not follow it. The fork
+    buckets on the stretch of the frame transform
+    (`wgpu/src/geometry/glyph_mesh.rs`, `bucket`). Signex's text frames only
+    rotate, so they are always in the fork's bucket 0. A zoom reaches the fork
+    as a new font size in the `GlyphKey`, so a rebuilt layer after a zoom
+    does not hit the fork's mesh cache.
+  - **Error bound.** A fresh build flattens each outline within the fill
+    tolerance `tol`. The reused layer is that geometry scaled by the zoom
+    ratio k, and k < 2^(1/4) inside a bucket, so its error is within k·tol.
+    A curved edge of a reused layer and of a fresh build at the same camera
+    can differ by about (1 + 2^(1/4))·tol. Straight edges are the same. A pan
+    (k = 1) is exact.
+
+  The layer is reused only when:
   - the zoomed layer still covers the viewport;
-  - the live scene holds the same outline texts as the build, where both
-    clips overlap. Each text is compared by its world anchor and a digest of
+  - the live scene holds the same outline texts as the build, among the texts
+    that can reach into the area where both clips overlap. A text counts by
+    its extent, not its anchor alone: a disc about the anchor of one em of
+    the narrowest-cap face per character, plus two
+    (`zoom_reuse::text_reach_mm`), so a long text anchored outside that area
+    but drawn inside it is compared too. Each text is compared by its world
+    anchor and a digest of
     every field of the scene text (`zoom_reuse::TextMark` destructures
     `TextItem` exhaustively, so a new field does not compile until it is
     covered). The scene build resolves the theme and focus or not-fitted
@@ -403,7 +420,8 @@ nothing is deleted from either render path (Hakan's direction on #2128,
     or outline at the new size, or a text sized in screen pixels rebuilds the
     layer (`every_change_to_drawn_text_rebuilds_the_layer_after_a_pan_or_a_zoom`);
   - no oversize text is on the layer, because its drawn part depends on the
-    camera (`oversize_text::reach`).
+    camera (`oversize_text::reach`;
+    `a_layer_with_oversize_text_rebuilds_after_an_in_bucket_zoom_or_a_rebuilt_scene`).
 
   The same rule holds for the GPU mount's layer. A pan whose scene was rebuilt
   goes through the same text comparison (a zoom ratio of 1) instead of

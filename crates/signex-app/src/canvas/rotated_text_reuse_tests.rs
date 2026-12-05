@@ -235,8 +235,10 @@ fn a_pan_past_the_margin_rebuilds_the_rotated_text_layer() {
     assert_eq!(text_layer_rebuilds(&slot), 2, "the rebuilt layer is reused");
 }
 
+/// The fixture's 8 px/mm is the top of tolerance bucket 12 (`zoom_reuse`), so
+/// a zoom in by x1.05 crosses into bucket 13.
 #[test]
-fn a_zoom_rebuilds_the_rotated_text_layer_once() {
+fn a_zoom_across_a_bucket_rebuilds_the_rotated_text_layer_once() {
     let renderer = crate::layout_probe::headless_renderer();
     let slot = slot_with(&labelled_sheet(16));
     draw_frame(&slot, &renderer);
@@ -692,12 +694,11 @@ enum Motion {
     Zoom,
 }
 
-/// Text layer builds after one frame, `change`, a scene rebuild for an
-/// unrelated reason (the render cache swapped without `clear_content_cache`)
-/// and `motion`.
-fn builds_after(change: Option<&TextChange>, motion: Motion) -> u32 {
+/// Text layer builds of `sheet` after one frame, `change`, a scene rebuild
+/// for an unrelated reason (the render cache swapped without
+/// `clear_content_cache`) and `motion`.
+fn builds_after(mut sheet: SchematicSheet, change: Option<&TextChange>, motion: Motion) -> u32 {
     let renderer = crate::layout_probe::headless_renderer();
-    let mut sheet = digest_sheet();
     let mut slot = slot_with(&sheet);
     slot.camera_mut().scale = BUCKET_START_SCALE;
     let (overrides, filters) = (Default::default(), Default::default());
@@ -734,13 +735,13 @@ fn builds_after(change: Option<&TextChange>, motion: Motion) -> u32 {
 fn every_change_to_drawn_text_rebuilds_the_layer_after_a_pan_or_a_zoom() {
     let mut wrong = Vec::new();
     for motion in [Motion::Pan, Motion::Zoom] {
-        if builds_after(None, motion) != 1 {
+        if builds_after(digest_sheet(), None, motion) != 1 {
             wrong.push(format!(
                 "no change, {motion:?}: rebuilt, so nothing below is tested"
             ));
         }
         for change in TEXT_CHANGES {
-            if builds_after(Some(change), motion) != 2 {
+            if builds_after(digest_sheet(), Some(change), motion) != 2 {
                 wrong.push(format!(
                     "{}, {motion:?}: the old layer was reused",
                     change.field
@@ -749,4 +750,62 @@ fn every_change_to_drawn_text_rebuilds_the_layer_after_a_pan_or_a_zoom() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A layer with oversize text is never reused across a zoom or after a scene
+/// rebuild: what of it is drawn depends on the camera (#2128). The label is
+/// far past the atlas limit at `BUCKET_START_SCALE` and nothing else changes.
+#[test]
+fn a_layer_with_oversize_text_rebuilds_after_an_in_bucket_zoom_or_a_rebuilt_scene() {
+    let mut sheet = labelled_sheet(4);
+    sheet.labels.push(Label {
+        rotation: 90.0,
+        font_size: 200.0,
+        ..Label::new("BIG", Point::new(30.0, 20.0), LabelType::Net)
+    });
+    for motion in [Motion::Pan, Motion::Zoom] {
+        assert_eq!(
+            builds_after(sheet.clone(), None, motion),
+            2,
+            "oversize text, {motion:?}: the old layer was reused"
+        );
+    }
+}
+
+/// A long rotated label anchored above the compared region whose text reaches
+/// down into the viewport: centred, 40 characters of a 10 mm text span far
+/// more than the distance from its anchor to the view. It is the only
+/// outline text on the sheet.
+fn long_label_sheet() -> SchematicSheet {
+    let mut sheet = SchematicSheet::default();
+    sheet.labels.push(Label {
+        rotation: 90.0,
+        font_size: 10.0,
+        justify: signex_types::schematic::HAlign::Center,
+        ..Label::new("V".repeat(40), Point::new(30.0, -95.0), LabelType::Net)
+    });
+    sheet
+}
+
+/// A text is compared by how far it reaches, not by its anchor alone: the
+/// long label recoloured by a theme change rebuilds the layer after a pan or
+/// an in-bucket zoom, while unchanged it is reused.
+#[test]
+fn a_long_text_anchored_outside_the_compared_region_still_rebuilds_on_a_change() {
+    let recolour = TEXT_CHANGES
+        .iter()
+        .find(|change| change.field == "colour (theme token)")
+        .expect("the theme row");
+    for motion in [Motion::Pan, Motion::Zoom] {
+        assert_eq!(
+            builds_after(long_label_sheet(), None, motion),
+            1,
+            "unchanged, {motion:?}: rebuilt, so the case below is not tested"
+        );
+        assert_eq!(
+            builds_after(long_label_sheet(), Some(recolour), motion),
+            2,
+            "recoloured long text, {motion:?}: the old colour was reused"
+        );
+    }
 }
