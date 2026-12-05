@@ -580,8 +580,92 @@ fn a_zoomed_text_layer_renders_like_a_fresh_one() {
     let diff = max_channel_diff(&zoomed_frame, &fresh_frame);
     assert!(
         diff <= FRACTIONAL_PAN_TOLERANCE,
-        "the zoomed layer differs from a fresh one by {diff}/255 per channel"
+        "the zoomed layer differs from a fresh one by {diff}/255 per channel\n\
+         camera: built scale {BUCKET_START_SCALE}, live {:?}\n{}",
+        zoomed.camera(),
+        diff_report(&zoomed_frame, &fresh_frame, FRACTIONAL_PAN_TOLERANCE)
     );
+}
+
+/// Where and how two frames differ, for a failed pixel comparison (#2128):
+/// the pixels off by more than `tolerance`, their bounding box, and in that
+/// box grown by 16 px the ink of each frame (distance from the commonest
+/// colour there, the paper): its mass and centroid. An equal mass and a
+/// centroid shift well under a pixel is rasterisation; a shift is a
+/// misplaced layer; a mass gap is text missing from one frame.
+fn diff_report(
+    zoomed: &super::gpu_mount_tests::Frame,
+    fresh: &super::gpu_mount_tests::Frame,
+    tolerance: u8,
+) -> String {
+    let (mut count, mut min, mut max) = (0_usize, (u32::MAX, u32::MAX), (0_u32, 0_u32));
+    for y in 0..zoomed.height {
+        for x in 0..zoomed.width {
+            let (p, q) = (zoomed.px(x, y), fresh.px(x, y));
+            if (0..4).any(|c| p[c].abs_diff(q[c]) > tolerance) {
+                count += 1;
+                min = (min.0.min(x), min.1.min(y));
+                max = (max.0.max(x), max.1.max(y));
+            }
+        }
+    }
+    if count == 0 {
+        return "no pixel differs past the tolerance".into();
+    }
+    let window = (
+        min.0.saturating_sub(16),
+        min.1.saturating_sub(16),
+        (max.0 + 16).min(zoomed.width - 1),
+        (max.1 + 16).min(zoomed.height - 1),
+    );
+    let (x0, y0, x1, y1) = window;
+    let pixels = move || (y0..=y1).flat_map(move |y| (x0..=x1).map(move |x| (x, y)));
+    let mut histogram = std::collections::HashMap::<[u8; 4], usize>::new();
+    for (x, y) in pixels() {
+        *histogram.entry(fresh.px(x, y)).or_default() += 1;
+    }
+    let paper = histogram
+        .into_iter()
+        .max_by_key(|(_, n)| *n)
+        .map(|(colour, _)| colour)
+        .unwrap_or_default();
+    let ink = |frame: &super::gpu_mount_tests::Frame| {
+        let (mut mass, mut sx, mut sy) = (0.0_f64, 0.0_f64, 0.0_f64);
+        for (x, y) in pixels() {
+            let p = frame.px(x, y);
+            let w: f64 = (0..3).map(|c| f64::from(p[c].abs_diff(paper[c]))).sum();
+            mass += w;
+            sx += w * f64::from(x);
+            sy += w * f64::from(y);
+        }
+        let centre = if mass > 0.0 {
+            (sx / mass, sy / mass)
+        } else {
+            (f64::NAN, f64::NAN)
+        };
+        (mass, centre)
+    };
+    let ((zoomed_mass, zc), (fresh_mass, fc)) = (ink(zoomed), ink(fresh));
+    format!(
+        "{count} pixels differ by more than {tolerance}/255, box x {}..={}, y {}..={} \
+         (frame {}x{}); max {}/255\n\
+         ink in the box +16 px (paper {paper:?}): zoomed mass {zoomed_mass:.0} centroid \
+         ({:.2}, {:.2}); fresh mass {fresh_mass:.0} centroid ({:.2}, {:.2}); \
+         centroid shift ({:+.3}, {:+.3}) px",
+        min.0,
+        max.0,
+        min.1,
+        max.1,
+        zoomed.width,
+        zoomed.height,
+        max_channel_diff(zoomed, fresh),
+        zc.0,
+        zc.1,
+        fc.0,
+        fc.1,
+        zc.0 - fc.0,
+        zc.1 - fc.1,
+    )
 }
 
 /// The rotated labels of [`labelled_sheet`] and a part with no library
