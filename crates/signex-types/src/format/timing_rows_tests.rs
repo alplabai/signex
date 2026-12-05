@@ -122,7 +122,10 @@ fn a_sheet_with_a_timing_diagram_writes_1_12() {
 fn without_one_it_keeps_its_token_byte_for_byte() {
     let cases = [
         (empty_sheet(), SNXSCH_FORMAT_V1),
-        (directive_display(empty_sheet()), SNXSCH_FORMAT_DIRECTIVE_DISPLAY),
+        (
+            directive_display(empty_sheet()),
+            SNXSCH_FORMAT_DIRECTIVE_DISPLAY,
+        ),
         (net_parameters(empty_sheet()), SNXSCH_FORMAT_NET_PARAMETERS),
     ];
     for (plain, token) in cases {
@@ -244,7 +247,10 @@ fn an_out_of_range_turn_or_scale_is_repaired_and_reported() {
             ..
         }
     ));
-    assert!(repairs[1].describe().contains("scale_percent 5"), "{repairs:?}");
+    assert!(
+        repairs[1].describe().contains("scale_percent 5"),
+        "{repairs:?}"
+    );
     let huge = edited_row(&text, |row| {
         row.insert("scale_percent".into(), toml::Value::Integer(99_999));
     });
@@ -266,7 +272,12 @@ fn the_name_round_trips_and_an_absent_one_reads_as_empty() {
         panic!("a timing diagram");
     };
     assert_eq!(t.name, "");
-    for name in ["spi-read", "  two  spaces ", "quote \" and \\ slash", "spi-read"] {
+    for name in [
+        "spi-read",
+        "  two  spaces ",
+        "quote \" and \\ slash",
+        "spi-read",
+    ] {
         let mut sheet = with_diagram(empty_sheet());
         if let Some(SchDrawing::TimingDiagram(t)) = sheet.drawings.first_mut() {
             t.name = name.to_string();

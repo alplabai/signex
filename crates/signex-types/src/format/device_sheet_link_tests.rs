@@ -195,9 +195,16 @@ fn a_1_13_sheet_opens_for_editing() {
 /// and refused by name.
 #[test]
 fn a_1_12_sheet_opens_for_editing() {
-    assert!(SNXSCH_VERSION.readable.contains(&SNXSCH_FORMAT_TIMING_DIAGRAMS));
+    assert!(
+        SNXSCH_VERSION
+            .readable
+            .contains(&SNXSCH_FORMAT_TIMING_DIAGRAMS)
+    );
     let read = SnxSchematic::parse(&save(&with_timing_diagram(empty_sheet()))).unwrap();
-    assert!(starts_with_token(&save(&read.sheet), SNXSCH_FORMAT_TIMING_DIAGRAMS));
+    assert!(starts_with_token(
+        &save(&read.sheet),
+        SNXSCH_FORMAT_TIMING_DIAGRAMS
+    ));
     assert!(!read.is_from_newer_minor());
     assert!(!read.sheet.is_read_only());
 }

@@ -85,9 +85,7 @@ fn row_of(t: &SchTimingDiagram) -> TimingRow {
 
 /// The diagrams of `rows` as drawings, painted after the other drawings, and
 /// one repair for each turn or scale brought back into range.
-pub(in crate::format) fn drawings(
-    rows: Vec<TimingRow>,
-) -> (Vec<SchDrawing>, Vec<SheetLoadRepair>) {
+pub(in crate::format) fn drawings(rows: Vec<TimingRow>) -> (Vec<SchDrawing>, Vec<SheetLoadRepair>) {
     let mut repairs = Vec::new();
     let drawings = rows
         .into_iter()

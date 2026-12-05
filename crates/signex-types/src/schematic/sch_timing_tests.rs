@@ -53,7 +53,11 @@ fn a_move_keeps_the_turn() {
     d.rotation = 2;
     d.map_points(|p| Point::new(p.x + 2.54, p.y - 1.27));
     assert_eq!(d.rotation, 2);
-    assert!(close(d.position, Point::new(12.54, 18.73)), "{:?}", d.position);
+    assert!(
+        close(d.position, Point::new(12.54, 18.73)),
+        "{:?}",
+        d.position
+    );
 }
 
 /// The name, else the head text, else "Timing diagram N"; blank counts as

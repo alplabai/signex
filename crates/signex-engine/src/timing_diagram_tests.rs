@@ -76,11 +76,18 @@ fn a_move_shifts_the_box_and_keeps_everything_else() {
         })
         .expect("moved");
     let t = the_diagram(&engine);
-    assert!(close(t.position, Point::new(12.54, 18.73)), "{:?}", t.position);
+    assert!(
+        close(t.position, Point::new(12.54, 18.73)),
+        "{:?}",
+        t.position
+    );
     let SchDrawing::TimingDiagram(before) = diagram() else {
         unreachable!()
     };
-    assert_eq!((t.rotation, &t.source, &t.name), (0, &before.source, &before.name));
+    assert_eq!(
+        (t.rotation, &t.source, &t.name),
+        (0, &before.source, &before.name)
+    );
 }
 
 /// A clockwise quarter turn about the origin steps the turn, carries the
@@ -92,14 +99,22 @@ fn a_quarter_turn_steps_the_rotation_about_the_centre() {
     transform(&mut engine, SelectionTransform::RotateClockwise).expect("turned");
     let t = the_diagram(&engine);
     assert_eq!(t.rotation, 1);
-    assert!(close(t.centre(), Point::new(-centre.y, centre.x)), "{:?}", t.centre());
+    assert!(
+        close(t.centre(), Point::new(-centre.y, centre.x)),
+        "{:?}",
+        t.centre()
+    );
     assert_eq!(t.drawn_size(), (10.0, 40.0));
     for _ in 0..3 {
         transform(&mut engine, SelectionTransform::RotateClockwise).expect("turned");
     }
     let t = the_diagram(&engine);
     assert_eq!(t.rotation, 0);
-    assert!(close(t.position, Point::new(10.0, 20.0)), "{:?}", t.position);
+    assert!(
+        close(t.position, Point::new(10.0, 20.0)),
+        "{:?}",
+        t.position
+    );
     transform(&mut engine, SelectionTransform::RotateCounterclockwise).expect("turned");
     assert_eq!(the_diagram(&engine).rotation, 3);
 }
@@ -161,7 +176,11 @@ fn a_payload_places_a_copy_under_a_fresh_id() {
         unreachable!()
     };
     assert_ne!(copy.uuid, source.uuid);
-    assert!(close(copy.position, Point::new(15.0, 25.0)), "{:?}", copy.position);
+    assert!(
+        close(copy.position, Point::new(15.0, 25.0)),
+        "{:?}",
+        copy.position
+    );
     assert_eq!(
         (&copy.source, &copy.name, &copy.bindings),
         (&source.source, &source.name, &source.bindings)

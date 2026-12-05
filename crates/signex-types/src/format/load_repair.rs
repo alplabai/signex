@@ -224,7 +224,10 @@ impl SheetLoadRepair {
                 field,
                 old,
                 new,
-            } => format!("{} had {field} {old}, out of range; set to {new}", object.label()),
+            } => format!(
+                "{} had {field} {old}, out of range; set to {new}",
+                object.label()
+            ),
         }
     }
 }

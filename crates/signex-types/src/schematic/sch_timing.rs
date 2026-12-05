@@ -133,7 +133,9 @@ impl SchTimingDiagram {
     /// finite positive number counts as 0.
     pub fn drawn_size(&self) -> (f64, f64) {
         let k = self.scale();
-        let [w, h] = self.size_mm.map(|v| if v.is_finite() { v.max(0.0) * k } else { 0.0 });
+        let [w, h] = self
+            .size_mm
+            .map(|v| if v.is_finite() { v.max(0.0) * k } else { 0.0 });
         if self.rotation % 2 == 1 {
             (h, w)
         } else {
