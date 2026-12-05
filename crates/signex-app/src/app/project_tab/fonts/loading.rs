@@ -67,7 +67,7 @@ impl Signex {
                         project_fonts::note_loaded(
                             &file.path,
                             project_fonts::LoadedContent {
-                                bytes: file.bytes.len() as u64,
+                                bytes: file.file_bytes,
                                 families: file.families.clone(),
                             },
                         );

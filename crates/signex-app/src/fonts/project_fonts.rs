@@ -114,13 +114,22 @@ pub fn loaded_content(name: &str) -> Option<LoadedContent> {
         .cloned()
 }
 
-/// Remember that the file named `name` is in the font system.
+/// Remember that the file named `name` is in the font system. A collection
+/// is loaded face by face, a project at a time: what was noted before stays,
+/// with the new family names added.
 pub fn note_loaded(name: &str, content: LoadedContent) {
-    REGISTRY
-        .write()
-        .unwrap_or_else(|e| e.into_inner())
-        .content
-        .insert(name.to_string(), content);
+    let mut registry = REGISTRY.write().unwrap_or_else(|e| e.into_inner());
+    match registry.content.get_mut(name) {
+        Some(known) => {
+            known.bytes = known.bytes.max(content.bytes);
+            known.families.extend(content.families);
+            known.families.sort();
+            known.families.dedup();
+        }
+        None => {
+            registry.content.insert(name.to_string(), content);
+        }
+    }
 }
 
 /// Whether a project other than the one in `project_dir` has registered
