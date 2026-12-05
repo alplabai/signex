@@ -151,6 +151,13 @@ pub struct PdfOptions {
     pub include_diff_pairs: bool,
     pub include_notes: bool,
     pub include_collapsed_notes: bool,
+    /// The sheets' timing diagrams (#3522), as vector with their text as
+    /// outlines. On by default.
+    pub include_timing_diagrams: bool,
+    /// The last source of each timing diagram that drew (#3522): a diagram
+    /// whose source no longer reads prints from it, greyed. The app passes
+    /// what its canvas last drew; empty prints such a diagram's empty frame.
+    pub timing_last_good: crate::timing::TimingLastGood,
     /// Bookmark target zoom level for component / net jumps inside the
     /// PDF reader. Range 0.0 (Far) → 1.0 (Close).
     pub bookmark_zoom: f32,
@@ -238,6 +245,9 @@ pub struct PdfOutput {
     /// Rich notes printed as their source because their compile was stopped
     /// at its limit or found no free slot (#3248); the caller should warn.
     pub unfinished_notes: usize,
+    /// Timing diagrams whose source did not draw, printed greyed (#3522),
+    /// in page order; the export summary lists them.
+    pub broken_timing_diagrams: Vec<crate::timing::BrokenTiming>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -324,6 +334,8 @@ impl Default for PdfOptions {
             include_diff_pairs: false,
             include_notes: true,
             include_collapsed_notes: false,
+            include_timing_diagrams: true,
+            timing_last_good: Default::default(),
             bookmark_zoom: 0.5,
             generate_nets_info: true,
             bookmark_pins: true,
@@ -566,6 +578,9 @@ impl Exporter for PdfExporter {
             blank_images: image_objects.blanks(),
             table_links: row_links,
             unfinished_notes: contents.iter().map(|page| page.unfinished_notes).sum(),
+            broken_timing_diagrams: (contents.iter())
+                .flat_map(|page| page.broken_timing.iter().cloned())
+                .collect(),
         })
     }
 }

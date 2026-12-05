@@ -75,8 +75,60 @@ A `rotation` outside 0 to 3 is taken modulo 4 and a `scale_percent` outside
 A source over the renderer's input cap is kept as is and draws an error; it
 is never cut.
 
+## Drawing
+
+One lowering serves the canvas, the SVG and the PDF export
+(`DECISIONS.md`, 2026-12-05):
+
+- `signex_output::timing::draw_timing` renders the WaveJSON in a
+  `TimingPalette` through `timing_theme` and lowers the SVG with
+  `signex_notebook::note::svg_drawing` (usvg with text shaping, a font
+  database holding only the bundled DejaVu Sans Mono faces) to the rich
+  notes' `NoteDrawing` paths in mm. Text becomes glyph outlines. A dashed
+  stroke is cut into its dashes in the lowering, so no drawer needs a dash.
+- The drawing sits on a frame filled with the paper and outlined in
+  `--ink2`, with a caption band of 1.6 text ems at its foot. Only the
+  canvas writes the caption, "WaveJSON · name · scale N %", the name from
+  `SchTimingDiagram::display_name`.
+- Units: at 100 % the text em is the sheet's default text size
+  (`timing_unit_mm`). `TimingPlacement` scales the drawing about its
+  top-left corner and turns it in quarter turns inside its turned box, whose
+  top-left stays at `position`.
+- Colours: waves and lane names in `--sch-wire` (the renderer has one
+  colour for both), node and edge labels in `--ink`, ticks in `--ink3`,
+  hatching in `--ink4`, cycle marks in `--line-strong`, edges in
+  `--accent-text`, data fills as light greys of the ink on the paper. The
+  canvas passes the live palette, so a theme switch draws again; the export
+  passes the print palette of its `SchematicPalette`. The greyed variant has
+  `--ink4` for every ink and keeps the fills.
+- Canvas (`app/timing/`, `canvas/draw/timing.rs`): the drawing is made in a
+  task, plain and greyed, and kept by a hash of the source, the palette and
+  the text size. What a canvas shows, its caption and the last good
+  source an export prints are kept per sheet file and diagram id, since a
+  copied sheet holds the same ids. A dashed placeholder stands in until it
+  lands; a source that does not draw keeps the last good drawing, greyed.
+  Diagrams are on a
+  layer of their own after the content and the images above the circuit,
+  never in the content scene. A selected, unlocked diagram has one scale
+  grip at its box's bottom right; the drop is one `UpdateSchDrawing`.
+- Export (`svg/timing.rs`): after every other drawing, in the Timing
+  diagrams PDF layer, unless `PdfOptions::include_timing_diagrams` is off. A
+  broken diagram prints the greyed drawing of its last good source
+  (`PdfOptions::timing_last_good`), or its empty frame, and is listed in
+  `PdfOutput::broken_timing_diagrams` (`docs/PDF_EXPORT.md`).
+
+The drawn box follows the drawing's own size once it has drawn. The stored
+`size_mm`, which the hit test and the selection read, is at 100 % and
+upright, so a scale or a turn needs no new size; placing a diagram and
+setting its source store it from the drawing (the Place and Properties
+commands, #3522 W5).
+
 ## Tests
 
 `signex-types` `format::timing_rows::tests::*`,
 `format::body_storage_tests::a_project_sheet_with_a_timing_diagram_writes_1_12_with_refs_only`,
-`schematic::sch_timing_tests::*`; `signex-engine` `timing_diagram_tests::*`.
+`schematic::sch_timing_tests::*`; `signex-engine` `timing_diagram_tests::*`;
+`signex-notebook` `note::tests_svg_drawing::*`, `note::dash::tests::*`;
+`signex-output` `timing::tests::*`, `svg::timing_tests::*`; `signex-app`
+`app::timing::tests::*`, `canvas::draw::timing_tests::*`,
+`canvas::timing_grip::tests::*`.

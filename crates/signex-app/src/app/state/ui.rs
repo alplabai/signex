@@ -678,6 +678,9 @@ pub struct UiState {
     /// drawings the canvas shows and the in-place editor. Boxed: the
     /// `UiState` size ceiling.
     pub rich_notes: Box<crate::app::rich_note::RichNotes>,
+    /// Timing diagrams on a sheet (#3522): the drawings by key and what the
+    /// canvas shows. Boxed: the `UiState` size ceiling.
+    pub timing: Box<crate::app::timing::TimingDiagrams>,
     /// v0.18.14.1 — Custom Selection Filter modal draft. `Some`
     /// while the dialog is visible; the eight-bool draft mirror
     /// commits on Apply, discards on Cancel. Boxed as `find_similar`.

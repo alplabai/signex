@@ -21,3 +21,7 @@ mod previews;
 mod retained;
 pub(in crate::canvas) use retained::{RetainedBackground, RetainedContent, RetainedLayer};
 mod scene;
+// #3522: timing diagrams, on a layer above the circuit.
+mod timing;
+#[cfg(test)]
+mod timing_tests;

@@ -5,12 +5,15 @@
 //! name `rfd` or `webbrowser` or start a launcher process (rule io-launch of
 //! `scripts/check_io_census.sh`). A headless run takes picker answers from
 //! plain arguments and refuses every launch, reporting why. Delete moves files
-//! to the OS bin through a third port, [`RecycleBin`] (#2652).
+//! to the OS bin through a third port, [`RecycleBin`] (#2652). Pure work
+//! runs off the UI thread through the shell's effect runner, [`worker`]
+//! (#3522).
 
 mod clock;
 mod native;
 mod picker;
 mod recycle_bin;
+pub(crate) mod worker;
 
 pub use clock::Clock;
 pub(crate) use picker::replace_refusal;

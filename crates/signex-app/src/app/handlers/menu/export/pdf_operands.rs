@@ -187,6 +187,9 @@ impl Signex {
             draw_not_fitted: self.ui_state.cross_out_not_fitted,
             // Rich notes compile in the model's slots (#3248).
             note_compiler: self.ui_state.rich_notes.compiler.clone(),
+            // A timing diagram that does not read prints greyed from the last
+            // drawing the canvas showed (#3522).
+            timing_last_good: self.ui_state.timing.renders.last_good(),
             // Each page's frame and title block are its template's (#3510).
             sheet_templates: self.pdf_sheet_templates(ctx),
             ..PdfOptions::default()
