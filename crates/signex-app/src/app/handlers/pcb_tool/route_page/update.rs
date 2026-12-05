@@ -7,7 +7,7 @@
 use iced::Task;
 use signex_drc_dsl::table::catalog::Domain;
 use signex_engine::pcb::draw::{TrackStyle, default_track_width};
-use signex_engine::pcb::route::RouteDraft;
+use signex_engine::pcb::route::{GlossEffort, RouteDraft};
 use signex_engine::pcb::via_types::{ViaTypeKey, via_types};
 use signex_types::coord::Unit;
 use signex_types::corner::{CornerMode, CornerRule};
@@ -55,14 +55,7 @@ impl Signex {
             }
             RoutePageMsg::SectionToggled(section) => self.fold_route_section(section),
             RoutePageMsg::RouteAsPairPressed => self.route_as_pair(),
-            RoutePageMsg::GlossPicked { pushed, effort } => {
-                let gloss = &mut self.interaction_state.route_page.gloss;
-                if pushed {
-                    gloss.pushed = effort;
-                } else {
-                    gloss.route = effort;
-                }
-            }
+            RoutePageMsg::GlossPicked { pushed, effort } => self.pick_route_gloss(pushed, effort),
             RoutePageMsg::RuleOpened { domain, rule } => return self.open_route_rule(domain, rule),
         }
         Task::none()
@@ -83,6 +76,21 @@ impl Signex {
             CornerStyle::Arc90 | CornerStyle::Arc45 => return,
         };
         self.set_board_corner_rule(CornerRule { mode, ..rule });
+    }
+
+    /// A gloss effort picked: a route being drawn has its glossed copy made
+    /// again at once, so the gloss drawn is the one that lands (#3547).
+    pub(crate) fn pick_route_gloss(&mut self, pushed: bool, effort: GlossEffort) {
+        let gloss = &mut self.interaction_state.route_page.gloss;
+        if pushed {
+            gloss.pushed = effort;
+        } else {
+            gloss.route = effort;
+        }
+        self.refresh_route_gloss();
+        if self.is_routing_board_track() {
+            self.refresh_pcb_highlight();
+        }
     }
 
     /// A Behaviour switch set; the route on the pointer is drawn again.

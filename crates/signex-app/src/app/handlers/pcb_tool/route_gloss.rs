@@ -3,8 +3,9 @@
 //! (`signex_engine::pcb::route::gloss`). The draft a route is drawn and
 //! extended with is never glossed (Decision 7): after each click a glossed
 //! copy is made for drawing and cached with the board revision it was made
-//! on; the cache goes only with a new click or the end of the route, never
-//! with a revision change. At land the gloss is made again and checked in
+//! on; it is made again on a new click or an effort picked mid-route
+//! (#3547), goes with the end of the route, never with a revision change.
+//! At land the gloss is made again and checked in
 //! full; when a cache exists and the board moved past its revision, the
 //! route lands unglossed and Messages says so (Decision 5). Interactive
 //! Routing and Quick Route gloss; Track, Differential Pair Routing and
@@ -16,9 +17,7 @@ use std::path::Path;
 
 use pcb_geom::CopperItem;
 use signex_drc::DrcRules;
-use signex_engine::pcb::route::{
-    GlossAsk, GlossEffort, RouteDraft, RouteGloss, RoutedLeg, checked_gloss, diff_pair_of,
-};
+use signex_engine::pcb::route::{GlossAsk, RouteDraft, RouteGloss, RoutedLeg, checked_gloss};
 use signex_i18n::{ids, t};
 use signex_types::corner::CornerMode;
 use signex_types::net_class::NetClass;
@@ -84,15 +83,10 @@ pub(super) struct GlossInputs<'a> {
 }
 
 /// `draft` glossed and checked in full on `inputs.board`; `None` when it
-/// cannot be, so the unglossed draft lands.
+/// cannot be, so the unglossed draft lands. The pair and length-group
+/// limits (Decisions 4, 9) are the engine's (`gloss_limits`).
 pub(super) fn checked_route_gloss(inputs: &GlossInputs, draft: &RouteDraft) -> Option<RouteDraft> {
-    let mut efforts = inputs.efforts;
-    // A route of one net of a differential pair is not glossed, even by
-    // single-track Interactive Routing (extends Decision 4).
-    let net = draft.tracks.first().map_or(0, |t| t.net);
-    if diff_pair_of(inputs.board, inputs.classes, net).is_some() {
-        efforts.route = GlossEffort::Off;
-    }
+    let efforts = inputs.efforts;
     if efforts.is_off() {
         return None;
     }
@@ -101,7 +95,7 @@ pub(super) fn checked_route_gloss(inputs: &GlossInputs, draft: &RouteDraft) -> O
     let gap = |a: u32, b: u32| rules.net_pair_clearance(a, b);
     // Each track's own edge clearance, as the design rule check measures it.
     let edge = |net: u32, layers: u32| rules.edge_clearance(net, layers);
-    let excluded = excluded_nets(inputs.board, inputs.classes, draft);
+    let excluded = BTreeSet::new();
     let ask = GlossAsk {
         efforts,
         frozen: inputs.frozen,
@@ -110,6 +104,7 @@ pub(super) fn checked_route_gloss(inputs: &GlossInputs, draft: &RouteDraft) -> O
         net_gap: &gap,
         edge: &edge,
         widest_edge: rules.widest_edge_clearance(),
+        classes: inputs.classes,
         excluded: &excluded,
     };
     checked_gloss(
@@ -130,23 +125,6 @@ pub(super) fn moved_by_gloss(draft: &RouteDraft, landing: &RouteDraft) -> Vec<Uu
     (landing.tracks.iter().chain(&landing.shoved))
         .filter(|t| !was(t))
         .map(|t| t.uuid)
-        .collect()
-}
-
-/// The pushed nets gloss never touches (Decision 9): a differential pair's
-/// and a length group's.
-fn excluded_nets(board: &PcbBoard, classes: &[NetClass], draft: &RouteDraft) -> BTreeSet<u32> {
-    let grouped: BTreeSet<&str> = (board.options.length_groups.iter())
-        .flat_map(|group| group.members.iter().map(String::as_str))
-        .collect();
-    let named = |net: u32| {
-        (board.nets.iter())
-            .find(|n| n.number == net)
-            .is_some_and(|n| grouped.contains(n.name.as_str()))
-    };
-    (draft.shoved.iter())
-        .map(|t| t.net)
-        .filter(|&net| diff_pair_of(board, classes, net).is_some() || named(net))
         .collect()
 }
 

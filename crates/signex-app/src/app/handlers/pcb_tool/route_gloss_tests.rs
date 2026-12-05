@@ -260,6 +260,41 @@ fn a_route_of_one_net_of_a_pair_is_not_glossed() {
     assert_eq!(tracks(&app, &path).len(), 2);
 }
 
+/// Pick `effort` for the route's own tracks on the routing page.
+fn pick_route_effort(app: &mut Signex, effort: GlossEffort) {
+    let picked = crate::panels::route_page::RoutePageMsg::GlossPicked {
+        pushed: false,
+        effort,
+    };
+    let _ = app.handle_route_page(&picked);
+}
+
+/// #3547 item 2: an effort picked mid-route draws the gloss again at once,
+/// so the gloss drawn is the one that lands. Off picked after a drawn
+/// gloss takes the drawn copy away and lands unglossed; Weak picked after
+/// a route drawn with Off draws the diagonal, and it lands.
+#[test]
+fn an_effort_picked_mid_route_is_drawn_and_lands() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with(dir.path(), "gloss-3547-off.snxpcb");
+    route_bent(&mut app, "place_board_route");
+    assert_eq!(drawn(&app), Some(vec![DIAGONAL]));
+    pick_route_effort(&mut app, GlossEffort::Off);
+    assert_eq!(drawn(&app), None, "Off draws no glossed copy");
+    escape(&mut app);
+    assert_eq!(tracks(&app, &path).len(), 2, "lands unglossed, as drawn");
+
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with(dir.path(), "gloss-3547-weak.snxpcb");
+    app.interaction_state.route_page.gloss.route = GlossEffort::Off;
+    route_bent(&mut app, "place_board_route");
+    assert_eq!(drawn(&app), None);
+    pick_route_effort(&mut app, GlossEffort::Weak);
+    assert_eq!(drawn(&app), Some(vec![DIAGONAL]), "Weak is drawn at once");
+    escape(&mut app);
+    assert_eq!(tracks(&app, &path), [DIAGONAL]);
+}
+
 #[test]
 fn a_clicked_track_never_glosses() {
     let dir = tempfile::tempdir().unwrap();

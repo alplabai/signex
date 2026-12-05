@@ -306,6 +306,31 @@ fn the_gloss_rows_pick_an_effort_and_grey_for_a_pair() {
     }
 }
 
+/// #3547 item 5: under the single route tool on one net of a pair, both
+/// gloss rows take no press and the reason shows, in both themes; on a
+/// net of no pair they take it.
+#[test]
+fn the_gloss_rows_grey_for_one_net_of_a_pair() {
+    let picks = |sent: &[PanelMsg]| {
+        sent.iter()
+            .any(|m| matches!(m, PanelMsg::RoutePage(RoutePageMsg::GlossPicked { .. })))
+    };
+    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let ctx = context(theme);
+        let plain = facts(false);
+        assert!(picks(&messages_on_click(view(&ctx, &plain), DOCK, "Weak")));
+        let f = facts(true);
+        assert!(!f.is_pair_tool);
+        for effort in ["Weak", "Strong"] {
+            let sent = messages_on_click(view(&ctx, &f), DOCK, effort);
+            assert!(!picks(&sent), "{theme:?} {effort}: {sent:?}");
+        }
+        let laid = lay_out_texts(view(&ctx, &f), DOCK);
+        let reason = laid.iter().any(|l| l.text.contains("not glossed"));
+        assert!(reason, "{theme:?}: the pair reason");
+    }
+}
+
 /// The open field floats the list; a pick closes it through the page's
 /// messages, and the field shows the current mode.
 #[test]
