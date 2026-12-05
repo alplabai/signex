@@ -3790,11 +3790,17 @@ in the middle of continues.
   project it has open, so the CLI filters each answer before it prints it:
   a document whose `path` lies outside the folders this run may use (the
   project folder and `--allow-path`) is dropped, and so is an element whose
-  `document` is outside. Only the keys that name documents are judged (the
-  answer's `document`, `element` and `project`, and the lists `documents`,
-  `sheets`, `elements` and `not_loaded`); the rest of an answer, such as a
-  `read_document`'s instances and libraries, comes back whole, because a `path`
-  inside it is not a file. `count` is recomputed.
+  `document` is outside. Only the keys the command's catalog row declares
+  in `path_keys` are judged (#2959): an object under `document`, `element`
+  or `project` that is outside refuses the whole answer, and a list under
+  `documents`, `sheets`, `elements` or `not_loaded` keeps what is inside.
+  Every row whose answer names a document as an object declares it, among
+  them `render_view` and `query_provenance` (#3516): a `render_view` with no
+  `document` draws the person's active tab, and when that is another
+  project's the answer is refused ("names files outside the folders this
+  run may use"). The rest of an answer, such as a `read_document`'s
+  instances and libraries, comes back whole, because a `path` inside it is
+  not a file. `count` is recomputed.
   `resolve` of an id outside answers `{"found": false, "what": "unknown"}`,
   the same as for an id that does not exist. `changed` keeps only files
   inside. The app's log lines (`messages`) are shown for no command, queries

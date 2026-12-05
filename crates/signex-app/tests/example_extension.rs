@@ -25,7 +25,7 @@ mod extension;
 use std::sync::Arc;
 
 use extension::{
-    GREETING, GreetingChosen, NAME, NOTES, NotesPressed, SAY_HELLO, Shared, WELCOME,
+    GREETING, GreetingChosen, HelloAsked, NAME, NOTES, NotesPressed, SAY_HELLO, Shared, WELCOME,
     WelcomePressed, example_host,
 };
 use signex_app::app::{PcbBarMsg, PcbMsg, Signex};
@@ -164,6 +164,23 @@ fn an_active_bar_row_in_the_text_group_runs_its_command_when_picked() {
     let picked = Message::Pcb(PcbMsg::Bar(PcbBarMsg::CommandPicked(row.command.clone())));
     let _task = app.update(picked);
     assert_eq!(seen.lock().expect("seen").hellos, 1);
+}
+
+/// #3513: the documented way for an extension to run a command, through
+/// `signex_app::extension` alone: its `update` returns
+/// `Message::Menu(MenuMessage::Command(id))` and the command runs.
+#[test]
+fn the_extension_runs_its_command_by_returning_the_menu_message() {
+    let (app, seen) = app_with_example();
+    let mut app = Box::new(app);
+    let asked = ExtensionMsg::new(owner_of(&app), HelloAsked);
+    TaskDriver::new()
+        .send(&mut app, Message::Extension(asked))
+        .expect("the returned task settled");
+    assert_eq!(seen.lock().expect("seen").hellos, 1);
+    // The re-exports are the application's own types, not copies.
+    let _same: fn(signex_app::extension::AppCommandId) -> MenuMessage =
+        signex_app::extension::MenuMessage::Command;
 }
 
 #[test]
