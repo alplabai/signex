@@ -21,12 +21,14 @@
 //!
 //! `scripts/check_style_ratchet.sh` counts what is still hand-written.
 
+pub mod bar_faces;
 pub mod button;
 pub mod button_faces;
 pub mod callout;
 pub mod card;
 pub mod check_pip;
 pub mod chip;
+pub mod chrome_faces;
 pub mod confirm;
 pub mod dialog;
 pub mod dialog_footer;

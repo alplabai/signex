@@ -4,11 +4,12 @@
 //! documents each receives, and a line saying what the arrangement does.
 
 use iced::widget::{Column, container};
-use iced::{Border, Element, Length, Theme, Widget as _};
+use iced::{Element, Length, Widget as _};
 use signex_widgets::text;
 
 use super::model::TilePreview;
 use super::{MENU_SHORTCUT_SIZE, MenuColors, MenuMessage};
+use crate::kit::{bar_faces, note_face, surface};
 
 /// The panes' drawing inside the card, in pixels.
 const PANES: (f32, f32) = (224.0, 112.0);
@@ -26,20 +27,15 @@ pub(super) fn card(preview: &TilePreview, mc: MenuColors) -> Element<'static, Me
                     .color(mc.text)
                     .boxed()
             });
-            container(Column::with_children(lines).spacing(2.0))
-                .padding(4.0)
+            container(Column::with_children(lines).spacing(bar_faces::TILE_LINE_GAP))
+                .padding(bar_faces::tile_cell_pad())
                 .width(Length::Fill)
                 .height(Length::Fill)
-                .style(move |_: &Theme| container::Style {
-                    background: Some(mc.toolbar_bg.into()),
-                    border: Border {
-                        color: mc.border,
-                        width: 1.0,
-                        radius: 3.0.into(),
-                        ..Border::default()
-                    },
-                    ..container::Style::default()
-                })
+                .style(surface::framed(
+                    Some(mc.toolbar_bg),
+                    mc.border,
+                    bar_faces::TILE_CELL_RADIUS,
+                ))
                 .boxed()
         })
         .collect();
@@ -53,20 +49,18 @@ pub(super) fn card(preview: &TilePreview, mc: MenuColors) -> Element<'static, Me
         .size(MENU_SHORTCUT_SIZE)
         .color(mc.text_muted)
         .width(Length::Fixed(PANES.0));
-    container(Column::with_children([title.boxed(), panes.boxed(), note.boxed()]).spacing(6.0))
-        .padding(8.0)
-        .style(move |_: &Theme| container::Style {
-            background: Some(mc.panel_bg.into()),
-            border: Border {
-                color: mc.border,
-                width: 1.0,
-                radius: 6.0.into(),
-                ..Border::default()
-            },
-            shadow: mc.shadow,
-            ..container::Style::default()
-        })
-        .boxed()
+    container(
+        Column::with_children([title.boxed(), panes.boxed(), note.boxed()])
+            .spacing(bar_faces::TILE_CARD_GAP),
+    )
+    .padding(bar_faces::tile_card_pad())
+    .style(note_face::raised_box(
+        mc.panel_bg,
+        mc.border,
+        bar_faces::TILE_CARD_RADIUS,
+        mc.shadow,
+    ))
+    .boxed()
 }
 
 #[cfg(test)]

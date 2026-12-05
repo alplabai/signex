@@ -107,6 +107,8 @@ mod tests {
         assert_eq!(rule.border.width, 0.0);
         assert_eq!(rule.border.bottom.width, Some(HAIRLINE));
         assert_eq!(rule.border.bottom.color, Some(Color::BLACK));
+        assert_eq!(rule.border.top.width, None);
+        assert_eq!(rule.background, None);
     }
 
     /// A framed ground has its fill, its ink and a hairline all round.

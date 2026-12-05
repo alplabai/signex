@@ -8,7 +8,7 @@
 
 use chrono::{DateTime, Utc};
 use iced::widget::{column, container, responsive, row};
-use iced::{Alignment, Background, Border, Element, Length, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{I18n, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text};
@@ -17,6 +17,7 @@ use super::kit::{GLYPH_THEME, Look, Size, action_button, command, list_card, wei
 use super::projects::{DayWords, day_label_in};
 use super::{RecentDocument, RecentDocumentKind, recent_label};
 use crate::app::Message;
+use crate::kit::{bar_faces, note_face, surface};
 use crate::styles::{
     self, Radii, Spacing, TypeScale, ti,
     tokens::{hover_overlay, resolve},
@@ -149,7 +150,7 @@ fn hint_column<'a>(
             .width(Length::Fill)
             .align_x(centred),
     ]
-    .spacing(SP.xs * 2.0)
+    .spacing(bar_faces::STEP_XS_DOUBLE)
     .width(width)
     .align_x(Alignment::Center);
     // An empty project has nothing recent: the mockup's empty state shows
@@ -206,10 +207,7 @@ fn recent_list<'a>(
         right: SP.m + SP.xs / 2.0,
         ..iced::Padding::ZERO
     })
-    .style(move |_: &iced::Theme| container::Style {
-        background: Some(Background::Color(sunken)),
-        ..container::Style::default()
-    });
+    .style(surface::fill(Some(sunken)));
     let mut rows: Vec<Element<'a, Message>> = vec![heading.boxed()];
     rows.extend(
         recent
@@ -255,20 +253,12 @@ fn recent_row<'a>(
     .spacing(SP.m)
     .align_y(Alignment::Center);
     let hover_fill = hover_overlay(tokens);
+    let corners = iced::border::rounded(Radii::GRAPHITE.small);
     let open = Message::File(crate::app::FileMsg::Opened(Some(document.path.clone())));
     button(entry)
         .width(Length::Fill)
         .padding([SP.s, SP.m])
         .on_press(open)
-        .style(move |_: &iced::Theme, status| button::Style {
-            background: matches!(status, button::Status::Hovered | button::Status::Pressed)
-                .then_some(Background::Color(hover_fill)),
-            text_color: ink,
-            border: Border {
-                radius: Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            ..button::Style::default()
-        })
+        .style(note_face::hover_row(hover_fill, ink, corners))
         .boxed()
 }
