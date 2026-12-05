@@ -623,6 +623,12 @@ impl Engine {
                         info.push(("Width".into(), format!("{:.3}", i.width)));
                         info.push(("Height".into(), format!("{:.3}", i.height)));
                     }
+                    SchDrawing::TimingDiagram(t) => {
+                        info.push(("Type".into(), "Timing Diagram".into()));
+                        info.push(("Scale".into(), format!("{} %", t.scale_percent)));
+                        let degrees = u16::from(t.rotation) * 90;
+                        info.push(("Rotation".into(), format!("{degrees}°")));
+                    }
                 }
             }
             SelectedKind::SymbolRefField => {

@@ -119,6 +119,7 @@ fn drawing_name(drawing: &signex_types::schematic::SchDrawing) -> String {
         SchDrawing::Dimension(d) => ("dimension", &d.from),
         SchDrawing::Table(t) => ("table", &t.position),
         SchDrawing::Image(i) => ("image", &i.position),
+        SchDrawing::TimingDiagram(t) => ("timing diagram", &t.position),
         SchDrawing::Curve(c) => match &c.shape {
             CurveShape::Ellipse { center, .. }
             | CurveShape::EllipticalArc { center, .. }

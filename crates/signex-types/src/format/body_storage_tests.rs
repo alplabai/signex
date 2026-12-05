@@ -346,3 +346,37 @@ fn a_project_sheet_with_a_directive_display_writes_1_10_with_refs_only() {
     assert_eq!(read.sheet.directives, sheet.directives);
     assert_eq!(read.write_string().unwrap(), text, "unhydrated, unchanged");
 }
+
+/// #3522: a project sheet with a timing diagram writes `snxsch/1.12` with
+/// refs only, names its holder, and reads back waiting for its bodies as a
+/// 1.6 sheet does; hydrated, it writes the same bytes again.
+#[test]
+fn a_project_sheet_with_a_timing_diagram_writes_1_12_with_refs_only() {
+    use crate::schematic::{Point, SchDrawing, SchTimingDiagram};
+    let (mut sheet, key) = sheet_with_part();
+    let diagram = SchTimingDiagram::new(
+        uuid::Uuid::from_u128(0x23),
+        Point::new(10.16, 10.16),
+        "{ signal: [{ name: \"clk\", wave: \"p..\" }] }".to_string(),
+        [40.0, 12.5],
+    );
+    sheet.drawings.push(SchDrawing::TimingDiagram(diagram));
+    let table = table_of(&sheet);
+    let text = SnxSchematic::new(sheet.clone())
+        .write_string_as(project(&table))
+        .unwrap();
+    assert!(text.starts_with("format = \"snxsch/1.12\""), "{text}");
+    assert!(text.contains("body_table = \"Proj.snxprj\""), "{text}");
+    assert!(text.contains(&format!("body_ref = \"{key}\"")), "{text}");
+    let read = SnxSchematic::parse(&text).unwrap();
+    assert!(!read.is_from_newer_minor(), "1.12 is this build's own");
+    assert!(read.sheet.unknown.bodies_pending);
+    assert_eq!(read.sheet.drawings, sheet.drawings);
+    assert_eq!(read.write_string().unwrap(), text, "unhydrated, unchanged");
+    let mut hydrated = read.sheet.clone();
+    table.hydrate(&mut hydrated);
+    let again = SnxSchematic::new(hydrated)
+        .write_string_as(project(&table))
+        .unwrap();
+    assert_eq!(again, text, "byte for byte");
+}

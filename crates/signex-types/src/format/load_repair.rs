@@ -28,6 +28,7 @@ pub(in crate::format) mod kind {
     pub const HARNESS_ENTRY: &str = "harness entry";
     pub const HARNESS_WIRE: &str = "harness wire";
     pub const UNION: &str = "union";
+    pub const TIMING_DIAGRAM: &str = "timing diagram";
     pub const FOOTPRINT: &str = "footprint";
     pub const PAD: &str = "pad";
     pub const TRACK: &str = "track";
@@ -117,6 +118,14 @@ pub enum SheetLoadRepair {
         net: String,
         name: String,
         value: String,
+    },
+    /// A timing diagram's `field` held `old`, outside the range a diagram
+    /// takes; it now holds `new` (#3522).
+    TimingValueRepaired {
+        object: RepairedObject,
+        field: &'static str,
+        old: i64,
+        new: i64,
     },
 }
 
@@ -210,6 +219,12 @@ impl SheetLoadRepair {
             Self::NetParameterInvalid { net, name, value } => format!(
                 "net {net} had parameter {name:?} = {value:?}, a blank, padded or control-character name or a control character in the value; dropped"
             ),
+            Self::TimingValueRepaired {
+                object,
+                field,
+                old,
+                new,
+            } => format!("{} had {field} {old}, out of range; set to {new}", object.label()),
         }
     }
 }

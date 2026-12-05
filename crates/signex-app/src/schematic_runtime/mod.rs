@@ -1050,7 +1050,8 @@ fn drawing_aabb(drawing: &SchDrawing) -> Aabb {
         | SchDrawing::Dimension(_)
         | SchDrawing::Table(_)
         | SchDrawing::Image(_)
-        | SchDrawing::Curve(_) => annotation_aabb(drawing),
+        | SchDrawing::Curve(_)
+        | SchDrawing::TimingDiagram(_) => annotation_aabb(drawing),
     }
 }
 

@@ -378,11 +378,11 @@ fn a_sheet_and_a_board_keep_their_uuid_across_write_and_parse() {
 /// knew only 1.2 sees 1.3 as a newer minor. 1.5 (curves, #1267), 1.6
 /// (project bodies, #2212), 1.7 (explicit No fill, #2511), 1.8 (Net
 /// Blanket board pours, #2664), 1.9 (pin inside marks, #3229), 1.10
-/// (directive Display, #3397) and 1.11 (net parameters, #3482) are this
-/// build's own tokens.
+/// (directive Display, #3397), 1.11 (net parameters, #3482) and 1.12
+/// (timing diagrams, #3522) are this build's own tokens.
 #[test]
 fn snxsch_1_3_is_read_and_a_newer_minor_opens_read_only() {
-    assert_eq!(SNXSCH_VERSION.current, SNXSCH_FORMAT_NET_PARAMETERS);
+    assert_eq!(SNXSCH_VERSION.current, SNXSCH_FORMAT_TIMING_DIAGRAMS);
     for own in [
         SNXSCH_FORMAT_CURVES,
         SNXSCH_FORMAT_PROJECT_BODIES,
@@ -391,6 +391,7 @@ fn snxsch_1_3_is_read_and_a_newer_minor_opens_read_only() {
         SNXSCH_FORMAT_PIN_INSIDE_MARKS,
         SNXSCH_FORMAT_DIRECTIVE_DISPLAY,
         SNXSCH_FORMAT_NET_PARAMETERS,
+        SNXSCH_FORMAT_TIMING_DIAGRAMS,
     ] {
         assert!(SNXSCH_VERSION.readable.contains(&own), "{own}");
     }

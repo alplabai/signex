@@ -58,6 +58,7 @@ mod sch_token;
 mod stackup;
 mod text_extents_extras;
 mod text_size_repair;
+mod timing_rows;
 mod tsv;
 mod typst_release_extras;
 mod units;
@@ -226,7 +227,8 @@ pub use sch_token::{
     SNXSCH_FORMAT_BLANKET_POURS, SNXSCH_FORMAT_BUS_STYLE, SNXSCH_FORMAT_CURVES,
     SNXSCH_FORMAT_DIRECTIVE_DISPLAY, SNXSCH_FORMAT_EXPLICIT_NO_FILL, SNXSCH_FORMAT_NET_PARAMETERS,
     SNXSCH_FORMAT_NO_ERC_RULES, SNXSCH_FORMAT_PIN_INSIDE_MARKS, SNXSCH_FORMAT_PROJECT_BODIES,
-    SNXSCH_FORMAT_REFINEMENT, SNXSCH_FORMAT_V1, SNXSCH_VERSION, snxsch_token,
+    SNXSCH_FORMAT_REFINEMENT, SNXSCH_FORMAT_TIMING_DIAGRAMS, SNXSCH_FORMAT_V1, SNXSCH_VERSION,
+    snxsch_token,
 };
 pub use text_size_repair::MAX_TEXT_SIZE_MM;
 pub use tsv::{parse_tsv_block, write_tsv_block};
@@ -532,6 +534,7 @@ impl SnxSchematic {
         let (note_layouts, unread_note_layouts) =
             note_layout_extras::decode(sheet_extras.note_layouts);
         let typst_release = typst_release_extras::decode(&mut sheet_extras.unknown);
+        let (timing_drawings, timing_repairs) = timing_rows::drawings(sheet_extras.timing_diagrams);
         let mut sheet = SchematicSheet {
             uuid: raw.schematic_id,
             version: raw.version,
@@ -581,6 +584,7 @@ impl SnxSchematic {
                     drawing
                 })
                 .chain(image_rows::drawings(sheet_extras.images))
+                .chain(timing_drawings)
                 .collect(),
             no_erc_directives: sheet_extras.no_erc_directives,
             directives: sheet_extras.directives,
@@ -648,6 +652,7 @@ impl SnxSchematic {
             .extend(wire_color_repair::unreadable_wire_colors(&sheet));
         let parameter_repairs = net_parameter_repair::drop_unusable_net_parameters(&mut sheet);
         sheet.unknown.load_repairs.extend(parameter_repairs);
+        sheet.unknown.load_repairs.extend(timing_repairs);
 
         Ok(SnxSchematic { format, sheet })
     }

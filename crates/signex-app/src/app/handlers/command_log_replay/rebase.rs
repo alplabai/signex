@@ -175,6 +175,8 @@ fn drawing_stores(drawing: &SchDrawing, after: &SchDrawing, live: &SchDrawing, k
         }
         // #1116: every key of an image is typed on its own.
         SchDrawing::Image(_) => key != "position" && key != "uuid",
+        // #3522: the drawn size follows the source and scale.
+        SchDrawing::TimingDiagram(_) => !matches!(key, "position" | "uuid" | "size_mm"),
         SchDrawing::Table(t) => {
             // A source switched back keeps the other's columns; a CSV import
             // reuses the keys, so the titles must match too.
