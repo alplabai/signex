@@ -303,6 +303,38 @@ fn an_npth_pad_smaller_than_its_drill_blocks_as_its_drill() {
     }
 }
 
+/// #3580 item 14: a drill slot that is faulty (shorter than its drill) or
+/// not a number still blocks, as the disc of its drill.
+#[test]
+fn an_npth_pad_with_a_faulty_slot_blocks_as_its_drill_disc() {
+    use signex_types::pcb_drill_slot::DrillSlot;
+    for slot in [
+        DrillSlot {
+            length: 1.0,
+            rotation: 0.0,
+        },
+        DrillSlot {
+            length: f64::NAN,
+            rotation: 0.0,
+        },
+    ] {
+        let mut holed = board();
+        let mut hole = pad_part(60, (3.0, 2.0), 0.2, 0);
+        hole.pads[0].pad_type = PadType::NpThru;
+        hole.pads[0].layers.clear();
+        hole.pads[0].drill = Some(DrillDef {
+            diameter: 2.0,
+            shape: String::new(),
+            slot: Some(slot),
+        });
+        holed.footprints.push(hole);
+        assert!(
+            gloss_with(&holed, &both(), clearance, &strict(0)).is_empty(),
+            "slot {slot:?}"
+        );
+    }
+}
+
 /// #3547 item 6: a free pad of no net at the corner pins it by itself. The
 /// pad is no copper of the route's net, so nothing else refuses the cut:
 /// with no free pad the corner is cut.
