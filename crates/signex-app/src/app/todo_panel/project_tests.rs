@@ -1,16 +1,18 @@
 //! #3551 and #3549 items 8 and 13: an open task edit belongs to the project
 //! it was opened in, whatever project is in view when it is stored; the
-//! panel or project closing drops it; a link names its sheet or board by
-//! path key, not by raw text; a refusal is worded by the panel.
+//! panel or project closing drops it, and Esc leaves a hidden one alone; a
+//! link names its sheet or board by path key and opens it by the name the
+//! project lists, not by raw text; a refusal is worded by the panel.
 
 use signex_engine::ProjectTaskCommand;
 use signex_types::project::TaskTarget;
 use uuid::Uuid;
 
 use super::TodoMsg;
-use super::tests::{add, app, send};
+use super::tests::{SHEET, add, app, send, with_selected_label};
 use crate::app::state::ProjectId;
 use crate::app::{CaseFold, Signex};
+use crate::dock::PanelSite;
 use crate::panels::PanelKind;
 
 fn texts(app: &Signex, project: usize) -> Vec<(u64, String)> {
@@ -108,6 +110,42 @@ fn closing_the_panel_drops_the_open_edit() {
     assert!(!app.cancel_todo_edit(), "Esc goes on to the canvas");
 }
 
+/// #3551: with the panel docked behind another tab, Esc goes to the canvas
+/// and the edit waits; in front again, its box shows the typed text.
+#[test]
+fn esc_with_the_panel_behind_another_tab_leaves_the_edit_alone() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut app = app(tmp.path());
+    add(&mut app, "A task");
+    send(&mut app, TodoMsg::EditStarted(1));
+    send(&mut app, TodoMsg::EditChanged("typed".into()));
+    let dock = &mut app.document_view.dock;
+    let Some(PanelSite::Docked(position, _)) = dock.locate(PanelKind::Todo) else {
+        panic!("the panel is docked");
+    };
+    let other = crate::panels::ALL_PANELS
+        .iter()
+        .copied()
+        .find(|&kind| kind != PanelKind::Todo && dock.locate(kind).is_none())
+        .expect("a panel that is not open");
+    dock.show_panel_at(position, other);
+    let _ = app.finish_update();
+    assert!(app.is_panel_open(PanelKind::Todo), "still docked");
+    assert!(!app.is_panel_shown(PanelKind::Todo), "behind another tab");
+
+    let _ = app.update(crate::app::Message::Input(
+        crate::app::InputMsg::EscapePressed { window: None },
+    ));
+    assert!(!app.cancel_todo_edit(), "Esc is not taken");
+    assert!(app.ui_state.todo.editing.is_some(), "the edit waits");
+
+    app.document_view.dock.show_panel(PanelKind::Todo);
+    let _ = app.finish_update();
+    let view = &app.document_view.panel_ctx.todo;
+    assert_eq!(view.open[0].editing.as_deref(), Some("typed"));
+    assert!(app.cancel_todo_edit(), "in front, Esc puts the text back");
+}
+
 /// #3551: an edit whose project is no longer loaded is refused with a
 /// Messages line and changes no other project.
 #[test]
@@ -191,4 +229,71 @@ fn an_unknown_task_is_worded_by_the_panel() {
     );
     assert!(said("it is no longer in the project's To-Do list"));
     assert!(!said("has no task 424242"));
+}
+
+fn link_to_object(document: &str, object: Uuid) -> ProjectTaskCommand {
+    ProjectTaskCommand::Add {
+        text: format!("Look at {document}"),
+        target: Some(TaskTarget {
+            document: document.into(),
+            object,
+            label: None,
+            unknown: Default::default(),
+        }),
+    }
+}
+
+fn task_ids(app: &Signex) -> Vec<u64> {
+    let tasks = app.document_state.projects[0].data.project_tasks().unwrap();
+    tasks.iter().map(|task| task.id).collect()
+}
+
+/// #3549 item 8: a case variant of a listed sheet, on a volume that ignores
+/// case, is checked against the open sheet under its listed name, and its
+/// link goes to that tab, not a second one.
+#[test]
+fn a_case_variant_link_reaches_the_listed_sheets_tab() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut app = app(tmp.path());
+    app.document_state.projects[0].case_fold = CaseFold::from_probe(true);
+    let (path, label) = with_selected_label(&mut app, tmp.path());
+    let project = app.document_state.projects[0].id;
+    for object in [label, Uuid::from_u128(5)] {
+        let command = link_to_object("A_ROOT.snxsch", object);
+        assert_eq!(app.apply_project_task(project, &command), Ok(true));
+    }
+    let _ = app.finish_update();
+    let gone: Vec<bool> = app
+        .document_view
+        .panel_ctx
+        .todo
+        .open
+        .iter()
+        .map(|row| row.link.as_ref().unwrap().is_gone)
+        .collect();
+    assert_eq!(gone, [false, true], "checked against the open sheet");
+
+    app.open_project_tab(0);
+    let _ = app.finish_update();
+    let tabs = app.document_state.tabs.len();
+    let id = task_ids(&app)[0];
+    send(&mut app, TodoMsg::TargetClicked(id));
+    assert_eq!(app.document_state.tabs.len(), tabs, "no second tab");
+    assert!(app.ui_state.pending_sheet_opens.is_empty(), "no read");
+    assert_eq!(app.active_tab_path().as_deref(), Some(path.as_path()));
+}
+
+/// #3549 item 8: an `x/../name` link opens the path the project lists, so
+/// `x` (a symlink, say) is never followed.
+#[test]
+fn a_dot_dot_link_opens_the_listed_path() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut app = app(tmp.path());
+    let project = app.document_state.projects[0].id;
+    let command = link_to_object(&format!("x/../{SHEET}"), Uuid::from_u128(9));
+    assert_eq!(app.apply_project_task(project, &command), Ok(true));
+    let id = task_ids(&app)[0];
+    send(&mut app, TodoMsg::TargetClicked(id));
+    let opened: Vec<_> = app.ui_state.pending_sheet_opens.keys().cloned().collect();
+    assert_eq!(opened, [tmp.path().join(SHEET)]);
 }

@@ -18,7 +18,7 @@ use crate::app::{EditMsg, Message, Signex, TabInfo, TabKind};
 use crate::dock::DockMessage;
 use crate::panels::{PanelKind, PanelMsg};
 
-const SHEET: &str = "a_root.snxsch";
+pub(super) const SHEET: &str = "a_root.snxsch";
 
 pub(super) fn app(dir: &std::path::Path) -> Signex {
     let mut app = app_workspace(&dir.to_string_lossy(), &[SHEET]);
@@ -141,7 +141,7 @@ fn tasks_survive_a_save_and_a_read_of_the_project() {
 
 /// A sheet of the project with one net label, shown in the main window with
 /// that label selected.
-fn with_selected_label(app: &mut Signex, dir: &std::path::Path) -> (PathBuf, Uuid) {
+pub(super) fn with_selected_label(app: &mut Signex, dir: &std::path::Path) -> (PathBuf, Uuid) {
     let path = dir.join(SHEET);
     let label = Uuid::from_u128(77);
     let sheet = SchematicSheet {

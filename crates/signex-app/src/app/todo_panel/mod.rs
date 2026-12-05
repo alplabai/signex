@@ -213,10 +213,10 @@ impl Signex {
     }
 
     /// Esc in an edited task puts its text back. Whether a box was open: an
-    /// edit whose box is not shown (another project is in view) leaves Esc
-    /// to the canvas.
+    /// edit whose box is not shown (another project is in view, or the
+    /// panel sits behind another dock tab) leaves Esc to the canvas.
     pub(crate) fn cancel_todo_edit(&mut self) -> bool {
-        if self.todo_edit_in_view().is_none() || !self.is_panel_open(PanelKind::Todo) {
+        if self.todo_edit_in_view().is_none() || !self.is_panel_shown(PanelKind::Todo) {
             return false;
         }
         self.ui_state.todo.editing.take().is_some()
@@ -303,7 +303,9 @@ impl Signex {
     }
 
     /// Drop an open edit once the panel or the edit's project is closed: no
-    /// box shows it any more, so it would only take a later Esc (#3551).
+    /// box shows it any more, so it would only take a later Esc (#3551). A
+    /// panel behind another dock tab keeps it, as another project in view
+    /// does; Esc passes it by (`cancel_todo_edit`).
     fn drop_orphan_todo_edit(&mut self) {
         let Some(edit) = self.ui_state.todo.editing.as_ref() else {
             return;
