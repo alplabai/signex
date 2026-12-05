@@ -597,7 +597,8 @@ impl Signex {
         let drawing_edit_buf_for = self.document_view.panel_ctx.drawing_edit_buf_for;
         let selected_drawing = self.document_view.panel_ctx.selected_drawing.clone();
         let selected_drawing_placement = self.document_view.panel_ctx.selected_drawing_placement;
-        let annotation = self.annotation_panel_state();
+        let mut annotation = self.annotation_panel_state();
+        annotation.timing = self.take_timing_panel_state();
         let selected_child_sheet = self.document_view.panel_ctx.selected_child_sheet.clone();
         let selected_child_sheet_file = self
             .document_view

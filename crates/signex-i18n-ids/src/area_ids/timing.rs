@@ -1,6 +1,7 @@
 //! Ids of `locales/en-US/timing.ftl`: the timing diagram templates and
 //! their groups (#3522), by `signex_wavedrom::templates()`'s ids, the
-//! caption under a diagram on a sheet and the export's broken-diagram line.
+//! caption under a diagram on a sheet, the export's broken-diagram line,
+//! and placing a diagram and its Properties on a sheet.
 
 define_ids! {
     TIMING;
@@ -29,4 +30,40 @@ define_ids! {
     TIMING_TEMPLATE_THRESHOLD_LEVELS = "timing-template-threshold-levels";
     TIMING_CAPTION = "timing-caption";
     TIMING_EXPORT_BROKEN = "timing-export-broken";
+    TIMING_PLACE_NOT_ON_SHEET = "timing-place-not-on-sheet";
+    PROPERTIES_TIMING_TITLE = "properties-timing-title";
+    PROPERTIES_TIMING_HEADER = "properties-timing-header";
+    PROPERTIES_TIMING_HEADER_ERROR = "properties-timing-header-error";
+    PROPERTIES_TIMING_NAME = "properties-timing-name";
+    PROPERTIES_TIMING_NAME_HINT = "properties-timing-name-hint";
+    PROPERTIES_TIMING_LOCATION = "properties-timing-location";
+    PROPERTIES_TIMING_POSITION = "properties-timing-position";
+    PROPERTIES_TIMING_ROTATION = "properties-timing-rotation";
+    PROPERTIES_TIMING_SCALE = "properties-timing-scale";
+    PROPERTIES_TIMING_PERCENT = "properties-timing-percent";
+    PROPERTIES_TIMING_MM = "properties-timing-mm";
+    PROPERTIES_TIMING_X = "properties-timing-x";
+    PROPERTIES_TIMING_Y = "properties-timing-y";
+    PROPERTIES_TIMING_ROTATION_0 = "properties-timing-rotation-0";
+    PROPERTIES_TIMING_ROTATION_90 = "properties-timing-rotation-90";
+    PROPERTIES_TIMING_ROTATION_180 = "properties-timing-rotation-180";
+    PROPERTIES_TIMING_ROTATION_270 = "properties-timing-rotation-270";
+    PROPERTIES_TIMING_DIAGRAM = "properties-timing-diagram";
+    PROPERTIES_TIMING_TEMPLATE = "properties-timing-template";
+    PROPERTIES_TIMING_TEMPLATE_NONE = "properties-timing-template-none";
+    PROPERTIES_TIMING_START = "properties-timing-start";
+    PROPERTIES_TIMING_SOURCE = "properties-timing-source";
+    PROPERTIES_TIMING_SOURCE_LIVE = "properties-timing-source-live";
+    PROPERTIES_TIMING_SOURCE_SKELETON = "properties-timing-source-skeleton";
+    PROPERTIES_TIMING_SOURCE_DRAFT = "properties-timing-source-draft";
+    PROPERTIES_TIMING_SOURCE_COMMIT = "properties-timing-source-commit";
+    PROPERTIES_TIMING_SOURCE_GREYED = "properties-timing-source-greyed";
+    PROPERTIES_TIMING_ERROR_TITLE = "properties-timing-error-title";
+    PROPERTIES_TIMING_ERROR_NOTE = "properties-timing-error-note";
+    PROPERTIES_TIMING_STATE = "properties-timing-state";
+    PROPERTIES_TIMING_LOCKED = "properties-timing-locked";
+    PROPERTIES_TIMING_READ_ONLY_LOCKED = "properties-timing-read-only-locked";
+    PROPERTIES_TIMING_READ_ONLY_SHEET = "properties-timing-read-only-sheet";
+    TIMING_DRAFT_REFUSED = "timing-draft-refused";
+    TIMING_DRAFT_DROPPED = "timing-draft-dropped";
 }

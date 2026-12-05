@@ -141,6 +141,7 @@ impl Signex {
         ctx.history = Default::default();
         // Main's typed boxes stay main's: a copy would apply them twice.
         ctx.placed = Default::default();
+        ctx.annotation.timing = Default::default();
         ctx.pcb_frame_text = None;
         // A zone count has one owner (#2637): main's count for the sheet the
         // window shows moves to the window, where it is seen and saved; any

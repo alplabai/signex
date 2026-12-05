@@ -76,6 +76,8 @@ pub(super) const NAMED_DOCUMENT_ONLY: &[&str] = &[
     "set_image",
     "relink_image",
     "show_image_in_folder",
+    // #3522 W5: a timing diagram's Properties, by `id`.
+    "set_timing_diagram",
     "set_net_tie",
     "project_move_sheet",
     "project_add_variant",
@@ -186,6 +188,8 @@ pub(super) const PLACEMENTS: &[&str] = &[
     "place_graphic",
     // #1283: a snippet is placed as a design block.
     "place_snippet",
+    // #3522 W5: a timing diagram, its corner on the grid like a click's.
+    "place_timing_diagram",
 ];
 
 /// The library row writes (#2944): the browser's row edits, from operands.

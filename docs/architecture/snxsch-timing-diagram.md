@@ -120,6 +120,44 @@ upright, so a scale or a turn needs no new size; placing a diagram and
 setting its source store it from the drawing (the Place and Properties
 commands, #3522 W5).
 
+## Properties
+
+Place ▸ Timing Diagram (`place_timing_diagram`, menu bar and canvas
+right-click, after Text Frame) puts the timing skeleton on the cursor,
+anchored at its top-left corner; one click places it as one
+`PlaceSchDrawing` (`app/timing/place.rs`). Properties ▸ Timing Diagram
+(`panels/element_properties/timing.rs`) sets Name, Position, Rotation,
+Scale, Template, Source and Locked; every row but Source is one
+`UpdateSchDrawing` through `Signex::edit_timing_diagram`
+(`app/timing/edit.rs`), the edit `set_timing_diagram` runs.
+
+Every edit that can change the source stores `size_mm` from it in the same
+command: `signex_output::timing::timing_size_mm` lays the source out
+without lowering it and gives exactly the frame `draw_timing` draws, so
+the selection box is the drawn box. A source that does not read keeps the
+stored size, which is the size of its last good drawing, the one the
+canvas shows greyed. The size is computed in `update`: it is the parse and
+layout half of a render, bounded by the renderer's input cap and limits,
+and runs once per commit, never per keystroke, so no follow-up edit and no
+unrecorded size write is needed. A sheet whose stored size drifted from a
+newer renderer's layout is corrected at its next edit.
+
+The Source field types a draft (`app/timing/draft.rs`). The canvas draws
+the draft in place of the stored source, so there is no thumbnail. One
+editing session lands as one `UpdateSchDrawing`, written on Ctrl+Enter or
+Esc in the field, on another row of the panel, when the diagram is no
+longer the selected one (a pick, a tab switch, a delete), and before every
+save, undo, redo, close, project close or switch, export and quit, through
+the draft commit those paths already run
+(`commit_title_block_drafts_where`). An undo first writes the draft and
+then takes it back, so a redo brings it again. A draft that does not read
+is written all the same: the text is the user's. A commit the engine
+refuses (a lock set meanwhile, a read-only sheet) keeps the draft and says
+so in Messages; a draft whose diagram or sheet is gone is said in Messages
+and dropped. A discard of the sheet drops its draft with its other edits.
+iced's text editor sends no blur, so a click elsewhere that changes no
+selection leaves the draft drawn and owed until one of the moments above.
+
 ## Tests
 
 `signex-types` `format::timing_rows::tests::*`,
@@ -127,5 +165,6 @@ commands, #3522 W5).
 `schematic::sch_timing_tests::*`; `signex-engine` `timing_diagram_tests::*`;
 `signex-notebook` `note::tests_svg_drawing::*`, `note::dash::tests::*`;
 `signex-output` `timing::tests::*`, `svg::timing_tests::*`; `signex-app`
-`app::timing::tests::*`, `canvas::draw::timing_tests::*`,
+`app::timing::tests::*`, `app::timing::tests_place::*`,
+`app::timing::tests_draft::*`, `canvas::draw::timing_tests::*`,
 `canvas::timing_grip::tests::*`.

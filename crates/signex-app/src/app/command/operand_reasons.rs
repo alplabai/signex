@@ -145,6 +145,11 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
             "the rich text note commands need the operand `id` — \
              double-click the note to edit it in place",
         ),
+        // #3522 W5: a person edits a timing diagram in its Properties.
+        "set_timing_diagram" => Some(
+            "`set_timing_diagram` needs the operand `id` — \
+             select the timing diagram and use Properties",
+        ),
         // #1116: a person edits an image in Properties ▸ Image.
         "set_image" => Some(
             "`set_image` needs the operands `id`, `field` and `value` — \

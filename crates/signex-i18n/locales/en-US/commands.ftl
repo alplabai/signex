@@ -492,6 +492,10 @@ cmd-place-text-string = Place text string
 cmd-menu-place-text-string = Text String
 cmd-place-text-frame = Place text frame
 cmd-menu-place-text-frame = Text Frame
+# #3522: a timing diagram (WaveJSON) on the sheet.
+cmd-place-timing-diagram = Place timing diagram
+cmd-menu-place-timing-diagram = Timing Diagram
+cmd-set-timing-diagram = Set the source, template, scale, turn or name of a timing diagram
 cmd-place-note = Place note
 # Noun: a text note placed on the sheet.
 cmd-menu-place-note = Note

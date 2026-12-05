@@ -196,6 +196,15 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         "show_image_in_folder",
         super::image_operands::show_image_in_folder,
     ),
+    // #3522 W5: a timing diagram on a sheet, and its Properties.
+    (
+        "place_timing_diagram",
+        super::timing_operands::place_timing_diagram,
+    ),
+    (
+        "set_timing_diagram",
+        super::timing_operands::set_timing_diagram,
+    ),
     // #2665: the Smart Paste dialog's choices, placed at once.
     ("smart_paste", smart_paste::smart_paste),
     ("place_component", part::place_component),

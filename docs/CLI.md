@@ -1337,6 +1337,29 @@ answers each file's facts, use count and whether it is missing. Without
 operands, `set_image`, `relink_image` and `show_image_in_folder` say which
 Properties row runs them.
 
+## Timing diagrams
+
+```text
+place_timing_diagram at=x,y [template=<id> | source=<WaveJSON>] [scale=<percent>] [name=..] [document=..]
+set_timing_diagram id=<diagram> [source=<WaveJSON> | template=<id>] [scale=<percent>] [rotation=0|90|180|270] [name=..] [document=..]
+```
+
+`place_timing_diagram` (#3522) places a timing diagram with its top-left
+corner on `at`, refused off the grid as any placement. Without `template` or
+`source` it holds the timing skeleton (one lane `clk`); `template` is an id
+of the crate's 18 templates (`spi_transaction`, `uart_byte`, …; a wrong id
+is refused with the list). `scale` is 10 to 1000 percent. One undo step.
+`set_timing_diagram` sets what Properties ▸ Timing Diagram sets, as one undo
+step; a locked diagram or a read-only sheet refuses it with the reason. Both
+store the size the source draws at, so the selection box matches the
+drawing, and both answer `{"id", "changed", "name", "position", "rotation",
+"scale", "size", "lanes"}`, with `"error"` (line, column and message) when
+the source does not read: such a source is placed or set all the same, as
+the text is the caller's. Without operands, in a window,
+`place_timing_diagram` puts the skeleton on the cursor; `set_timing_diagram`
+says which Properties row runs it. Rules in
+[architecture/snxsch-timing-diagram.md](architecture/snxsch-timing-diagram.md).
+
 ## Dimensions
 
 The operand form of the sheet's two dimension tools (#2836). It is one undo

@@ -467,6 +467,38 @@ description, as a numbered figure in the preview and the exported PDF:
 The WaveJSON subset and the Signex extensions are in
 [WAVEFORMS.md](WAVEFORMS.md).
 
+### Timing diagrams on a sheet
+
+A timing diagram can also sit on a schematic sheet, beside the circuit it
+describes, drawn in the sheet's own colours.
+
+- **Place one** with **Place ▸ Timing Diagram** (the menu bar, or the
+  canvas right-click menu under Directives and text, after Text Frame). The
+  timing skeleton, one lane `clk`, follows the cursor by its top-left
+  corner; one click places it as one undo step, Esc cancels.
+- **Properties** shows the diagram's header ("Timing diagram 1 · 1 lane"),
+  then **Name**, **Location** (Position, Rotation 0° / 90° / 180° / 270°,
+  Scale in percent), **Diagram** (Template ▾ and Source) and **State**
+  (Locked). An empty Name shows what the diagram goes by: its head text,
+  else "Timing diagram N". A diagram is never mirrored.
+- **Template ▾** lists the 18 templates in their five groups. Picking one
+  replaces the source as one undo step.
+- **Source** is the WaveJSON, with line numbers. The sheet follows as you
+  type; there is no separate preview. What you type is a draft: it becomes
+  one undo step when you leave the field (Ctrl+Enter, Esc, another row or
+  another selection), and before a save, an undo, a tab switch, a close or
+  a quit, so nothing typed is lost. A source that does not read is kept as
+  typed and saved with the sheet: the field marks the line and the column,
+  the error line under it gives the message, and the sheet keeps the last
+  good drawing, greyed.
+- A locked diagram, or one on a read-only sheet, shows its rows but takes
+  no edit; Locked unlocks it.
+- From the command line or an agent: `place_timing_diagram at=x,y
+  [template=<id> | source=<WaveJSON>] [scale=<percent>] [name=..]
+  [document=..]` places one, and `set_timing_diagram id=.. [source=.. |
+  template=..] [scale=..] [rotation=0|90|180|270] [name=..] [document=..]`
+  sets what Properties sets; see [CLI.md](CLI.md), "Timing diagrams".
+
 ### To-Do panel
 
 The To-Do panel keeps a task list for the project's design work. Open it

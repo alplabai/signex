@@ -5,10 +5,12 @@
 //! canvas shows a dashed placeholder; a source that does not draw keeps the
 //! last good drawing on the sheet, greyed. The palette is the live one, so
 //! a theme switch draws every diagram again. A source is copied only when
-//! it is drawn or newly shown. Rules:
+//! it is drawn or newly shown. A diagram whose Source field holds a typed
+//! draft is drawn from the draft (#3522 W5, Q-S8). Rules:
 //! `docs/architecture/snxsch-timing-diagram.md`, "Drawing".
 
 use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::Task;
@@ -33,6 +35,8 @@ impl Signex {
     /// drawn here.
     pub(crate) fn sync_timing_diagrams(&mut self) -> Task<Message> {
         let palette = self.live_timing_palette();
+        // A Source draft is drawn in place of the stored source (Q-S8).
+        let drafts = self.timing_draft_texts();
         let i18n = &self.ui_state.i18n;
         let timing = &mut *self.ui_state.timing;
         let mut changed = timing.renders.set_palette(palette);
@@ -42,15 +46,17 @@ impl Signex {
         for (path, engine) in &self.document_state.engines {
             let text_mm = (self.document_state.schematic_defaults_for(path)).placed_text_mm();
             for (index, diagram) in engine.document().timing_diagrams().enumerate() {
-                let key = timing_key(&diagram.source, &palette, text_mm);
+                let source = drawn_source(&drafts, path, diagram);
+                let key = timing_key(source, &palette, text_mm);
                 in_use.insert(key);
                 live.insert(diagram.uuid);
                 match timing.drawn.get(&key) {
                     Some(outcome) => {
-                        changed |= show_outcome(&mut timing.renders, diagram, key, outcome)
+                        let renders = &mut timing.renders;
+                        changed |= show_outcome(renders, diagram.uuid, source, key, outcome);
                     }
                     None if !timing.pending.contains(&key) && jobs.iter().all(|j| j.key != key) => {
-                        jobs.push(TimingJob::new(&diagram.source, palette, text_mm));
+                        jobs.push(TimingJob::new(source, palette, text_mm));
                     }
                     None => {}
                 }
@@ -113,16 +119,18 @@ pub(super) fn caption_text(
     )
 }
 
-/// Show `outcome`, drawn from `key`, for `diagram`: its drawing, or the
-/// last good one greyed when it did not draw. `true` when the canvas
-/// changes. The newest key shown already is left as it is.
+/// Show `outcome`, drawn from `source` under `key`, for the diagram
+/// `diagram`: its drawing, or the last good one greyed when it did not
+/// draw. `true` when the canvas changes. The newest key shown already is
+/// left as it is.
 pub(super) fn show_outcome(
     renders: &mut TimingRenders,
-    diagram: &SchTimingDiagram,
+    diagram: uuid::Uuid,
+    source: &str,
     key: TimingKey,
     outcome: &TimingOutcome,
 ) -> bool {
-    let previous = renders.get(diagram.uuid);
+    let previous = renders.get(diagram);
     if previous.is_some_and(|shown| shown.key == key) {
         return false;
     }
@@ -131,7 +139,7 @@ pub(super) fn show_outcome(
             key,
             drawn: Some(Arc::clone(drawn)),
             failed: false,
-            last_good_source: Some(Arc::from(diagram.source.as_str())),
+            last_good_source: Some(Arc::from(source)),
         },
         Err(_) => ShownTiming {
             key,
@@ -140,5 +148,31 @@ pub(super) fn show_outcome(
             last_good_source: previous.and_then(|p| p.last_good_source.clone()),
         },
     };
-    renders.set(diagram.uuid, shown)
+    renders.set(diagram, shown)
+}
+
+/// The source the canvas draws for `diagram` on `sheet`: the typed draft of
+/// its Source field, else the stored source.
+fn drawn_source<'a>(
+    drafts: &'a [(PathBuf, uuid::Uuid, String)],
+    sheet: &Path,
+    diagram: &'a SchTimingDiagram,
+) -> &'a str {
+    drafts
+        .iter()
+        .find(|(path, id, _)| *id == diagram.uuid && path == sheet)
+        .map_or(diagram.source.as_str(), |(_, _, text)| text.as_str())
+}
+
+impl Signex {
+    /// Every typed Source draft: its sheet, its diagram and its text.
+    fn timing_draft_texts(&self) -> Vec<(PathBuf, uuid::Uuid, String)> {
+        let docs = &self.document_view;
+        std::iter::once(&docs.panel_ctx)
+            .chain(docs.window_panel_ctx.values())
+            .flat_map(|ctx| ctx.annotation.timing.drafts())
+            .filter(|draft| draft.edited)
+            .map(|draft| (draft.sheet.clone(), draft.diagram, draft.text()))
+            .collect()
+    }
 }

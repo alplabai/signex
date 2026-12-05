@@ -72,6 +72,9 @@ impl Signex {
         if self.commit_live_drawing_edit() {
             return true;
         }
+        // A timing source being typed lands as its own step first, so this
+        // undo takes it back and a redo brings it again (#3522 W5).
+        self.commit_timing_drafts_where(&|_| true);
         if self.active_pick_refused(true) {
             return false;
         }
@@ -102,6 +105,7 @@ impl Signex {
     /// One redo of the active sheet, see [`Self::undo_active_sheet`].
     pub(crate) fn redo_active_sheet(&mut self) -> bool {
         self.commit_live_drawing_edit();
+        self.commit_timing_drafts_where(&|_| true);
         if self.active_pick_refused(false) {
             return false;
         }

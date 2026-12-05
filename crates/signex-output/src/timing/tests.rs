@@ -120,6 +120,20 @@ fn the_text_em_is_the_sheets_default_text_size() {
     assert!((timing_unit_mm(1.27) * em_px - 1.27).abs() < 1e-12);
 }
 
+/// #3522 R6: the size a sheet stores is the drawn size exactly, in every
+/// palette and greyed or not, so the selection box is the drawing's box.
+#[test]
+fn the_stored_size_is_the_drawn_size_in_every_palette() {
+    let size = timing_size_mm(SOURCE, 1.27).expect("it reads");
+    let print = TimingPalette::print(&crate::SchematicPalette::classic());
+    for (palette, greyed) in [(palette(), false), (palette(), true), (print, false)] {
+        let drawn = draw_timing(SOURCE, &palette, greyed, 1.27).expect("it draws");
+        assert_eq!(size, [drawn.drawing.width_mm, drawn.drawing.height_mm]);
+    }
+    let error = timing_size_mm("{ \"signal\": [ { \"name\" } ] }", 1.27).expect_err("no size");
+    assert!(error.to_string().starts_with("line 1, column "), "{error}");
+}
+
 #[test]
 fn a_greyed_drawing_draws_its_inks_in_ink4() {
     let p = palette();

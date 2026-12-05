@@ -84,6 +84,9 @@ enum PlaceRow {
         MessageId,
         crate::active_bar::ActiveBarAction,
     ),
+    /// A placement that is no Active Bar tool: its command, labelled and
+    /// keyed by the catalog (#3522 W5, Timing Diagram).
+    Command(fn(ThemeId) -> iced::widget::svg::Handle, &'static str),
 }
 
 /// The Place flyout (Graphite mockup #62), under the Wiring / Ports and power / Parts and
@@ -139,6 +142,7 @@ const PLACE_ROWS: &[PlaceRow] = &[
     PlaceRow::Tool(ic::icon_dd_blanket, A::PlaceCompileMask),
     PlaceRow::Tool(ic::icon_dd_text_string, A::PlaceTextString),
     PlaceRow::Tool(ic::icon_dd_text_frame, A::PlaceTextFrame),
+    PlaceRow::Command(ic::icon_dd_timing_diagram, "place_timing_diagram"),
     PlaceRow::Tool(ic::icon_dd_note, A::PlaceNote),
 ];
 
@@ -157,6 +161,9 @@ pub(super) fn place_entries(
     for row in PLACE_ROWS {
         match row {
             PlaceRow::Head(id) => v.push(DropdownEntry::Header(text(i18n, *id))),
+            PlaceRow::Command(icon, id) => {
+                v.push(dd_command(i18n, Some(icon(tid)), *id, &hint(id), None));
+            }
             PlaceRow::Tool(icon, action) => match crate::active_bar::planned_name(action) {
                 Some(name) => planned.push(name),
                 None => v.push(active_bar_row(

@@ -208,7 +208,8 @@ impl Signex {
             }
             AnnotationPanelMsg::CsvImportRequested
             | AnnotationPanelMsg::CsvExportRequested
-            | AnnotationPanelMsg::Image(_) => {}
+            | AnnotationPanelMsg::Image(_)
+            | AnnotationPanelMsg::Timing(_) => {}
         }
         self.sync_annotation_draft();
         Task::none()

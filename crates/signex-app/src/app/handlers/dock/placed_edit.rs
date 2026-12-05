@@ -150,6 +150,8 @@ impl Signex {
         drop(self.take_note_drafts(matches, true));
         drop(self.take_port_name_drafts(matches, true));
         self.document_state.rail_rename.drop_where(matches);
+        // A timing diagram's Source draft goes with them (#3522 W5).
+        self.drop_timing_drafts_where(matches);
     }
 
     /// Drop what is still typed or waiting on sheets no engine holds any
@@ -168,6 +170,7 @@ impl Signex {
             .cloned()
             .collect();
         let closed: Vec<std::path::PathBuf> = (self.typed_note_sheets().into_iter())
+            .chain(self.timing_draft_sheets())
             .chain(dropped_rails.iter().map(|r| r.sheet.clone()))
             .filter(|sheet| !self.document_state.engines.contains_key(sheet))
             .collect();

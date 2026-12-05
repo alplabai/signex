@@ -209,6 +209,20 @@ pub(super) const PROPERTIES: &[CommandMetadata] = &[
         operands: operands::TEXT_NOTE_SIZE,
         ..CommandMetadata::DEFAULT
     },
+    // #3522, mockup #m231: a timing diagram's Properties (Source, Template,
+    // Scale, Rotation, Name) from operands, one undo step with the size it
+    // draws at.
+    CommandMetadata {
+        id: "set_timing_diagram",
+        category: "edit",
+        label: command_ids::CMD_SET_TIMING_DIAGRAM,
+        menu_label: None,
+        group: CommandGroup::Schematic,
+        enable: Enablement::RequiresDocument(DocumentKind::Schematic),
+        flags: CommandFlags::MUTATES,
+        operands: operands::SET_TIMING_DIAGRAM,
+        ..CommandMetadata::DEFAULT
+    },
     CommandMetadata {
         id: "apply_rich_note_edit",
         category: "edit",
