@@ -171,7 +171,7 @@ ast-grep() { command ast-grep "$@" | tr -d '\r'; }
 jq() { command jq "$@" | tr -d '\r'; }
 # The version CI pins (.github/workflows/ci.yml, `ast-grep@`): another grammar
 # version can change the counts. The base runs inherit the parent's warning.
-AST_GREP_VERSION=0.51.1
+AST_GREP_VERSION=0.51.3
 if [[ -z "${IO_CENSUS_BASE_RUN:-}" ]]; then
   have_version="$(ast-grep --version 2>/dev/null | awk '{ print $2 }')"
   [[ "$have_version" == "$AST_GREP_VERSION" ]] \

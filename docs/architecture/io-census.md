@@ -412,7 +412,7 @@ PRs that each lower a total still pass.
 
 ## CI
 
-CI installs ast-grep 0.51.1 (`.github/workflows/ci.yml`); another grammar
+CI installs ast-grep 0.51.3 (`.github/workflows/ci.yml`); another grammar
 version can change the counts, so the script warns when `ast-grep --version`
 differs, and a local run should use the same version.
 

@@ -262,7 +262,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: taiki-e/install-action@v2
         with:
-          tool: ast-grep@0.51.1
+          tool: ast-grep@0.51.3
 
       # The lint's nightly (with rustc-dev) and cargo-dylint, and on Linux the
       # lint's build directory: with it warm, cargo re-checks only the crates
@@ -1048,7 +1048,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: taiki-e/install-action@v2
         with:
-          tool: ast-grep@0.51.1
+          tool: ast-grep@0.51.3
 
       # Skipped when the install failed: that step has already failed the job.
       - name: ast-grep rules
@@ -1331,7 +1331,7 @@ jobs:
 
       - uses: taiki-e/install-action@v2
         with:
-          tool: ast-grep@0.51.1
+          tool: ast-grep@0.51.3
 
       - uses: actions/download-artifact@v4
         with:
