@@ -358,6 +358,9 @@ pub enum SchDrawing {
     /// An ellipse, elliptical arc or round rectangle (#1267); see
     /// `drawing_curve.rs`.
     Curve(super::SchCurve),
+    /// A timing diagram (#3522); see `sch_timing.rs`. Stored in the file's
+    /// `timing_diagrams` rows, not among the drawings.
+    TimingDiagram(super::SchTimingDiagram),
 }
 
 // ---------------------------------------------------------------------------

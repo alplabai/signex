@@ -7,8 +7,8 @@ use super::*;
 use crate::format_version::{FormatVersion, MissingToken, NewerMinor};
 use crate::project::ProjectLibSymbols;
 use crate::schematic::{
-    Bus, ChildSheet, FillType, LibSymbol, LibrarySheetLink, NetParameter, Point, SchematicSheet,
-    Symbol,
+    Bus, ChildSheet, FillType, LibSymbol, LibrarySheetLink, NetParameter, Point, SchDrawing,
+    SchTimingDiagram, SchematicSheet, Symbol,
 };
 
 /// The uuid the link names; written as this text in the file.
@@ -190,13 +190,62 @@ fn a_1_13_sheet_opens_for_editing() {
     assert!(!read.sheet.is_read_only());
 }
 
-/// 1.12 is reserved by another change and is not a token of this build: a
-/// file carrying it is refused by name, never read as 1.13's content.
+/// 1.12 (timing diagrams, #3522) sits below 1.13 and is this build's own
+/// token: a 1.12 file opens for editing. Until 1.12 landed it was reserved
+/// and refused by name.
 #[test]
-fn the_reserved_1_12_is_refused_by_name() {
-    let err = SNXSCH_VERSION.read(Some("snxsch/1.12")).unwrap_err();
-    assert!(err.to_string().contains("snxsch/1.12"), "{err}");
-    assert!(!SNXSCH_VERSION.readable.contains(&"snxsch/1.12"));
+fn a_1_12_sheet_opens_for_editing() {
+    assert!(
+        SNXSCH_VERSION
+            .readable
+            .contains(&SNXSCH_FORMAT_TIMING_DIAGRAMS)
+    );
+    let read = SnxSchematic::parse(&save(&with_timing_diagram(empty_sheet()))).unwrap();
+    assert!(starts_with_token(
+        &save(&read.sheet),
+        SNXSCH_FORMAT_TIMING_DIAGRAMS
+    ));
+    assert!(!read.is_from_newer_minor());
+    assert!(!read.sheet.is_read_only());
+}
+
+fn with_timing_diagram(mut sheet: SchematicSheet) -> SchematicSheet {
+    let diagram = SchTimingDiagram::new(
+        Uuid::from_u128(0x7d),
+        Point::new(25.4, 50.8),
+        "{ signal: [ { name: \"clk\", wave: \"p...\" } ] }".to_string(),
+        [61.5, 22.75],
+    );
+    sheet.drawings.push(SchDrawing::TimingDiagram(diagram));
+    sheet
+}
+
+/// 1.13 is 1.12 plus device sheet links: a sheet with a link and a timing
+/// diagram writes 1.13 on both token paths, keeps both, and writes 1.12 again
+/// once the link is gone.
+#[test]
+fn a_link_and_a_timing_diagram_write_1_13() {
+    let mut sheet = with_timing_diagram(sheet_with_link());
+    assert_eq!(snxsch_token(&sheet), SNXSCH_FORMAT_DEVICE_SHEETS);
+    for refs_only in [false, true] {
+        assert_eq!(
+            sch_token::snxsch_token_for(&sheet, refs_only),
+            SNXSCH_FORMAT_DEVICE_SHEETS,
+            "refs_only {refs_only}"
+        );
+    }
+    let again = load(&save(&sheet));
+    assert_eq!(again.drawings, sheet.drawings);
+    assert_eq!(again.child_sheets, sheet.child_sheets);
+    sheet.child_sheets[0].library_sheet = None;
+    assert_eq!(snxsch_token(&sheet), SNXSCH_FORMAT_TIMING_DIAGRAMS);
+    for refs_only in [false, true] {
+        assert_eq!(
+            sch_token::snxsch_token_for(&sheet, refs_only),
+            SNXSCH_FORMAT_TIMING_DIAGRAMS,
+            "refs_only {refs_only}"
+        );
+    }
 }
 
 /// Other sheet extras and the unlinked sheet symbol are not disturbed.

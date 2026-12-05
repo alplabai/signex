@@ -225,7 +225,9 @@ pub enum Command {
     /// the centre; symbols, labels and text notes also update their own
     /// orientation. A selection holding a sheet symbol or sheet pin is
     /// refused whole (`EngineError::SelectionTransformUnsupported`) before
-    /// anything is touched; a symbol's ref/value fields travel with their
+    /// anything is touched, and so is a mirror of one holding a timing
+    /// diagram (`EngineError::TimingDiagramMirrorRefused`), which a rotation
+    /// turns in quarter turns; a symbol's ref/value fields travel with their
     /// symbol. Callers pick the centre (see `Engine::selection_centre`) and
     /// choose a pivot that keeps on-grid points on the grid.
     TransformSelection {
