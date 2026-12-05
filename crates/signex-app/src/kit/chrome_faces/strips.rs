@@ -6,8 +6,10 @@ use iced::widget::{button, container};
 use iced::{Background, Border, Color, Shadow, Theme};
 use signex_types::theme::ThemeTokens;
 
+use super::graphite::floating_shadow;
+use super::paint::theme_color as ti;
 use crate::styles::radii::Radii;
-use crate::styles::{MODAL_CORNER_RADIUS, floating_shadow, is_dialog_window, ti, tokens};
+use crate::styles::{MODAL_CORNER_RADIUS, is_dialog_window, tokens};
 
 /// Panel region (left/right/bottom docks).
 pub fn panel_region(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {

@@ -75,7 +75,7 @@ pub fn entries(
 ) -> Vec<DropdownEntry<LibraryMessage>> {
     use crate::library::editor::footprint::sketch_mode::menus;
     match menu {
-        FpActiveBarMenu::Filter => filter_entries(state, path, footprint_presets),
+        FpActiveBarMenu::Filter => filter_entries(state, path, tid, footprint_presets),
         FpActiveBarMenu::Snap => {
             super::snap_menu::with_board_rows(snap_entries(state, path.clone()), state, path, i18n)
         }
@@ -93,6 +93,7 @@ pub fn entries(
 fn filter_entries(
     state: &FootprintEditorState,
     path: PathBuf,
+    tid: ThemeId,
     footprint_presets: &[crate::active_bar::FootprintFilterPreset],
 ) -> Vec<DropdownEntry<LibraryMessage>> {
     use SelectionFilterKind as K;
@@ -101,8 +102,8 @@ fn filter_entries(
     use signex_widgets::active_bar_dropdown::chip_btn;
 
     let f = state.selection_filter;
-    // Theme accent — matches the schematic Filter dropdown chips.
-    let chip_border = crate::kit::bar_faces::FILTER_CHIP_EDGE;
+    let chip_border =
+        crate::kit::bar_faces::filter_chip_edge(&signex_types::theme::theme_tokens(tid));
 
     // Chip factory delegates to the shared `chip_btn` helper so PCB +
     // schematic + footprint render identical chip chrome.

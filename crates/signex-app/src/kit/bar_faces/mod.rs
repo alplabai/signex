@@ -7,6 +7,7 @@
 //! here.
 
 use iced::Color;
+use signex_types::theme::ThemeTokens;
 
 pub mod controls;
 pub mod frame_faces;
@@ -16,15 +17,36 @@ pub use controls::*;
 pub use frame_faces::*;
 pub use lengths::*;
 
-/// The edge of a selection filter chip in an editor's Active Bar.
-pub const FILTER_CHIP_EDGE: Color = Color::from_rgb8(0xE7, 0x8B, 0x2A);
+/// The edge of a selection filter chip in an editor's Active Bar: the
+/// theme accent.
+pub fn filter_chip_edge(tokens: &ThemeTokens) -> Color {
+    crate::kit::chrome_faces::paint::theme_color(tokens.accent)
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use signex_types::theme::{ThemeId, theme_tokens};
 
+    /// The chip edge is each theme's accent token, not a fixed colour.
     #[test]
-    fn the_filter_chip_edge_keeps_its_value() {
-        assert_eq!(FILTER_CHIP_EDGE, Color::from_rgba8(0xE7, 0x8B, 0x2A, 1.0));
+    fn the_filter_chip_edge_follows_the_theme_accent() {
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let tokens = theme_tokens(id);
+            let a = tokens.accent;
+            assert_eq!(
+                filter_chip_edge(&tokens),
+                Color::from_rgba8(a.r, a.g, a.b, f32::from(a.a) / 255.0),
+                "{id:?}"
+            );
+        }
+        let mut other = theme_tokens(ThemeId::GraphiteDark);
+        other.accent = signex_types::theme::Color {
+            r: 0x20,
+            g: 0x60,
+            b: 0xC0,
+            a: 255,
+        };
+        assert_eq!(filter_chip_edge(&other), Color::from_rgb8(0x20, 0x60, 0xC0));
     }
 }
