@@ -52,7 +52,11 @@ pub(super) fn view_empty_state<'a>(
         .align_x(iced::Alignment::Center),
     )
     .padding(crate::kit::library_faces::empty_card_pad())
-    .style(crate::kit::surface::framed(Some(card_bg), border, card_radius))
+    .style(crate::kit::surface::framed(
+        Some(card_bg),
+        border,
+        card_radius,
+    ))
     .boxed();
 
     container(card)

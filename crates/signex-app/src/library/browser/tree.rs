@@ -94,7 +94,12 @@ pub(super) fn view_libraries_tree<'a>(
             .padding(browser_faces::entry_row())
             .width(Length::Fill)
             .on_press(LibraryMessage::OpenLibraryBrowser(lib.root.clone()))
-            .style(picked_row(is_current.then_some(active_bg), hover_bg, name_ink, false));
+            .style(picked_row(
+                is_current.then_some(active_bg),
+                hover_bg,
+                name_ink,
+                false,
+            ));
         let menu = import_dialog::msg(ImportDialogMsg::LibraryMenuToggled(lib.root.clone()));
         col = col.push(mouse_area(entry).on_right_press(menu).boxed());
         if library_state.import_menu.as_deref() == Some(lib.root.as_path()) {

@@ -296,7 +296,8 @@ fn code<'a>(
             .is_some_and(|(first, last)| (first..=last).contains(&line))
     };
     let mut wash: Column<Element<'a, NotebookMsg>> = Column::new();
-    let mut gutter: Column<Element<'a, NotebookMsg>> = Column::new().padding(inset::horizontal(SP.s));
+    let mut gutter: Column<Element<'a, NotebookMsg>> =
+        Column::new().padding(inset::horizontal(SP.s));
     for line in 0..lines {
         let body_line = folds.text_line(line);
         let mark = super::fold::worst(&marks, line);
