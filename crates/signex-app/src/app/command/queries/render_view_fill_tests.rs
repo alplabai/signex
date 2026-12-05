@@ -3,11 +3,12 @@
 
 use serde_json::json;
 use signex_gfx::scene::Scene;
+use signex_renderer::scene_svg::{SceneSvgOptions, scene_extent_mm};
 use signex_types::pcb::Zone;
 use signex_types::project::SetupProfile;
 use uuid::Uuid;
 
-use super::{Drawing, board_scene};
+use super::{BoardDrawing, Drawing, board_scene};
 use crate::app::command::CommandArgs;
 use crate::app::handlers::menu::export::tests::app_workspace;
 use crate::keymap::AppCommandId;
@@ -21,8 +22,9 @@ fn copper(scene: &Scene) -> usize {
         .count()
 }
 
-#[test]
-fn a_board_render_job_fills_its_pours_off_the_ui_thread() {
+/// The board drawing `render_view` hands its job for an open board with one
+/// pour and no `region`, and the job's page colour.
+fn board_with_a_pour() -> (Box<BoardDrawing>, [f32; 4]) {
     let dir = tempfile::tempdir().unwrap();
     let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
     app.ui_state.first_run_tour_open = false;
@@ -52,6 +54,12 @@ fn a_board_render_job_fills_its_pours_off_the_ui_thread() {
     let Drawing::Board(drawing) = job.drawing else {
         panic!("a board is drawn as a board");
     };
+    (drawing, job.ground)
+}
+
+#[test]
+fn a_board_render_job_fills_its_pours_off_the_ui_thread() {
+    let (drawing, _) = board_with_a_pour();
     let pour = drawing
         .snapshot
         .zones
@@ -68,5 +76,28 @@ fn a_board_render_job_fills_its_pours_off_the_ui_thread() {
     assert!(
         copper(&filled) > copper(&unfilled),
         "the job draws the pour's copper"
+    );
+}
+
+/// Without `region`, `update` frames a board by its scene without the pour
+/// fills; the copper the job then draws must not reach past that frame, or
+/// an auto-framed render would crop it.
+#[test]
+fn the_unfilled_board_extent_equals_the_filled_one() {
+    let (drawing, ground) = board_with_a_pour();
+    let options = SceneSvgOptions::new(ground);
+    let unfilled = board_scene(drawing.snapshot.clone(), drawing.colors);
+    let drawing = Drawing::Board(drawing);
+    let framed = drawing.extent_mm(&options);
+    let filled = drawing.into_scene();
+    assert!(
+        copper(&filled) > copper(&unfilled),
+        "the pour has copper, so the two scenes differ"
+    );
+    assert!(framed.is_some(), "the board draws something");
+    assert_eq!(
+        framed,
+        scene_extent_mm(&filled, &options),
+        "the extent taken without the fills is the drawn one"
     );
 }
