@@ -293,23 +293,19 @@ fn delete_then_undo_gives_back_the_typed_source() {
     assert_eq!(stored_on(&app, &path), STORED, "the draft was its own step");
 }
 
-/// A Cut writes the draft first: the copy carries the typed source, and
-/// the undo of the cut brings it back.
+/// A Cut writes the draft first. The clipboard carries no drawing
+/// (`clipboard_can_carry`, as on trunk), so the diagram stays on the sheet,
+/// now holding the typed source as its own undo step.
 #[test]
-fn cut_copies_the_typed_source() {
+fn cut_writes_the_typed_source_first() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, path) = app_with_diagram(dir.path());
     type_source(&mut app, TYPED);
-    let _ = app.update(Message::Edit(EditMsg::Cut));
-    assert_eq!(diagram_count(&app, &path), 0, "the diagram is cut");
-    {
-        let copied = app.interaction_state.clipboard.as_ref().expect("a copy");
-        let mut diagrams = copied.payload.fragment().timing_diagrams();
-        let diagram = diagrams.next().expect("the diagram is copied");
-        assert_eq!(diagram.source, TYPED);
-    }
+    send(&mut app, Message::Edit(EditMsg::Cut));
+    assert_eq!(diagram_count(&app, &path), 1, "a drawing is not cut");
+    assert_eq!(stored_on(&app, &path), TYPED, "the draft was written");
     send(&mut app, Message::Edit(EditMsg::Undo));
-    assert_eq!(stored_on(&app, &path), TYPED);
+    assert_eq!(stored_on(&app, &path), STORED, "the draft was its own step");
 }
 
 /// An agent's edit comes after the person's typed text: the draft lands
