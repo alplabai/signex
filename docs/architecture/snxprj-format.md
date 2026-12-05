@@ -717,12 +717,19 @@ only while the project has a task and then as `snxprj/1.7`
 - `id` is a whole number, one above the highest in use when the task was
   added: no clock or random source is read, so the same edits write the same
   file. `done` is written only when true, `target` and its `label` only when
-  set.
+  set. When the highest id is `u64::MAX`, a new task takes the lowest free id
+  from 1. A list that repeats an id (a merged file can) is read with every
+  repeat after the first given a free id in list order, the same ids on
+  every read, so an edit or a delete touches one task; the next edit writes
+  those ids (#3549).
 - `target.document` is the sheet or board, relative to the project folder
   with `/` separators; `target.object` is the object's uuid there, which a
   move or a rename never changes. A target whose document is open and no
   longer holds the object, or that the project no longer lists, shows as
-  gone; the task stays.
+  gone; the task stays. The document is matched against the project's sheet
+  list, root sheet and board by path key under the project's volume rules
+  (`./` and `a/..` resolved, case folded where the volume ignores it), not
+  by raw text (#3549).
 - Like `design_checklist`, the list stays in the unknown-key bag and is read
   and written through `ProjectData::project_tasks` and the task edits, so
   keys a newer build wrote on a task or its target are kept through every
