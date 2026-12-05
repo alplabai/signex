@@ -234,6 +234,18 @@ impl Signex {
         cached.is_some_and(|cache| Some(cache.revision) != live)
     }
 
+    /// Whether a stale gloss is worth the "landed without gloss" line: a
+    /// glossed copy was drawn, or the effort is now Off (#3547 (d)). Not
+    /// when the gloss drew nothing, since what lands is what was drawn.
+    pub(super) fn stale_gloss_dropped(&self) -> bool {
+        let Some(session) = self.interaction_state.pcb_tool.as_ref() else {
+            return false;
+        };
+        let cached = session.router.as_ref().and_then(|r| r.gloss.cache.as_ref());
+        let off = self.gloss_efforts(session.tool).is_off();
+        cached.is_some_and(|cache| cache.drawn.is_some() || off)
+    }
+
     /// The glossed draft a clicked route lands with, made again and checked
     /// in full now; `None` lands the drawn draft.
     pub(super) fn landing_gloss(&self) -> Option<RouteDraft> {
