@@ -298,3 +298,11 @@ pub const LIST_CELL_PAD_X: f32 = 6.0;
 pub const LIST_INLINE_GAP: f32 = 4.0;
 pub const LIST_LINE_GAP: f32 = 6.0;
 pub const LIST_TITLE_GAP: f32 = 8.0;
+
+/// A menu and its submenu (mockup row 62's `.menu`, row 230's cascade):
+/// the height of a row and of a section head, the card's padding, and the
+/// gap between a row and its submenu card.
+pub const MENU_ROW_HEIGHT: f32 = 26.0;
+pub const MENU_HEAD_HEIGHT: f32 = 23.0;
+pub const MENU_PAD: f32 = 4.0;
+pub const MENU_CASCADE_GAP: f32 = 2.0;

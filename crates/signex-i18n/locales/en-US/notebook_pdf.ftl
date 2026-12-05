@@ -37,8 +37,12 @@ notebook-pdf-title-block = Title block and revision
 notebook-pdf-contents = Contents
 notebook-pdf-bookmarks = PDF bookmarks
 notebook-pdf-bookmarks-detail = sections, figures and tables
-notebook-pdf-python-source = Python cell source
-notebook-pdf-python-source-detail = results and plots always print
+# One option for Python cells and timing blocks (#3522, Q-N6).
+notebook-pdf-block-source = Print block source
+notebook-pdf-block-source-detail = Python cells and timing blocks; results and drawings always print
+# The done card: a timing block whose source does not read printed its last
+# good drawing greyed (Q-N7). $message is the page's error line.
+notebook-pdf-done-broken-timing = Timing block { $label } (line { $line }) printed greyed: { $message }
 notebook-pdf-annotations = Annotation blocks
 notebook-pdf-annotations-caption = as in Output Jobs
 notebook-pdf-stale = Stale references

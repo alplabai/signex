@@ -941,6 +941,9 @@ notebook_references	refusal_needs_operands	needs_operands_reason	gui	none	routin
 notebook_references	headless_missing_operand	needs `document`	gui	none	routing
 notebook_timeline	query	run_query	core	origin	handler
 notebook_timeline	headless_missing_operand	needs `document`	core	none	routing
+notebook_timing_svg	operand_handler	run_operands: named document	core	origin	handler
+notebook_timing_svg	refusal_needs_operands	needs_operands_reason	gui	none	routing
+notebook_timing_svg	headless_missing_operand	needs `document`	core	none	routing
 notebook_view	operand_handler	run_operands: named document	gui	origin	handler
 notebook_view	refusal_needs_operands	needs_operands_reason	gui	none	routing
 notebook_view	headless_missing_operand	needs `document`	gui	none	routing

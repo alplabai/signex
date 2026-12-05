@@ -604,7 +604,7 @@ block_ungroup	edit	Remove a block group	-	General	-	-	Always	mutates_doc,undoabl
 query_block_diagram	search	Query a block diagram	-	General	-	-	Always	-	document:document
 open_design_notebook	design	Open the Design Notebook of the project (Wiki)	Open Design Notebook	General	-	-	Always	gui_only	-
 generate_design_notebook	design	Generate a design notebook from the project	Generate from Project…	General	-	-	Always	-	document:document,sections:text?,variant:text?,template:text?,document_number:text?,revision:text?,checks:text?,fail_on:text?,save:bool?,update:bool?
-export_notebook_pdf	file	Export the Design Notebook as PDF	Design Notebook PDF…	General	-	-	Always	-	document:document,path:path?,overwrite:bool?,notebook:text?,pages:text?,paper:text?,variant:text?,annotations:text?,stale:text?,title_block:bool?,contents:bool?,bookmarks:bool?,python_source:bool?
+export_notebook_pdf	file	Export the Design Notebook as PDF	Design Notebook PDF…	General	-	-	Always	-	document:document,path:path?,overwrite:bool?,notebook:text?,pages:text?,paper:text?,variant:text?,annotations:text?,stale:text?,title_block:bool?,contents:bool?,bookmarks:bool?,block_source:bool?,python_source:bool?
 notebook_references	design	List the notebook's references and the stale ones	-	General	-	-	Always	-	document:document,file:text?
 notebook_reference_card	design	Read the hover card of a notebook reference	-	General	-	-	Always	-	document:document,kind:text,name:text,file:text?
 notebook_reference_picker	design	List what the @ reference picker offers	-	General	-	-	Always	-	document:document,text:text?,limit:text?
@@ -621,6 +621,7 @@ notebook_attachments	design	List the notebook's attachments and their stale mark
 export_notebook_timeline	reports	Export a measurement timeline as a CSV file	-	General	-	-	Always	-	document:document,net:text?,part:text?,pin:text?,quantity:text?,path:path,overwrite:bool?
 mark_notebook_attachment_valid	design	Mark a stale attachment or reading as still valid	-	General	-	-	Always	-	document:document,file:text?,id:text?
 attach_notebook_file	design	Copy a file into the notebook as an attachment	-	General	-	-	Always	-	document:document,path:path,kind:text?,text:text?,net:text?,part:text?,pin:text?
+notebook_timing_svg	reports	Give a notebook timing block as SVG, or save it to a file	-	General	-	-	Always	-	document:document,label:text,path:path?
 bom_add_alternate	design	Add an alternate part to a BOM line	-	General	-	-	Always	mutates_doc,undoable	document:document,line:text,library:text,part:text
 bom_remove_alternate	design	Remove an alternate part from a BOM line	-	General	-	-	Always	mutates_doc,undoable	document:document,line:text,library:text,part:text
 bom_set_alternate_order	design	Move an alternate part in a BOM line's order	-	General	-	-	Always	mutates_doc,undoable	document:document,line:text,library:text,part:text,position:text
