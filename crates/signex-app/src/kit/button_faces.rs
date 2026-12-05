@@ -164,6 +164,10 @@ mod tests {
             face(&Theme::Light, button::Status::Hovered).background,
             wash(Color::WHITE)
         );
+        assert_eq!(
+            face(&Theme::Light, button::Status::Pressed).background,
+            wash(Color::WHITE)
+        );
     }
 
     /// A small outlined button (the library row's Pick…) keeps its hairline

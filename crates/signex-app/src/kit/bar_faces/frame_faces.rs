@@ -157,6 +157,10 @@ mod tests {
         assert_eq!(band.border.radius.bottom_left, 0.0);
         let pop = popover(A, B, C, (4.0, Shadow::default()))(&theme);
         assert_eq!(pop.text_color, Some(B));
+        // At the card radius it is the keymap recorder's floating card.
+        let radius = crate::styles::Radii::GRAPHITE.card;
+        let card = popover(A, B, C, (radius, Shadow::default()))(&theme);
+        assert_eq!(card.border.radius, radius.into());
         let label = label_frame(B, 2.0)(&theme);
         assert_eq!((label.background, label.text_color), (None, Some(B)));
     }
