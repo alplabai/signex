@@ -100,8 +100,11 @@ impl WorldRect {
     }
 }
 
-/// One text of an outline layer: its world anchor and a digest of everything
-/// else it is drawn from (content, size, colour, face, turn, alignment).
+/// One text of an outline layer: its world anchor and a digest of every field
+/// of the scene's [`TextItem`]. The scene build resolves everything that
+/// changes drawn text into those fields (theme and focus dimming into the
+/// colour, mirroring into rotation and alignment, a hidden or unplaced text
+/// into its absence), so equal marks draw equal text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct TextMark {
     at: [u32; 2],
@@ -110,18 +113,32 @@ pub(crate) struct TextMark {
 
 impl TextMark {
     fn of(text: &TextItem) -> Self {
+        // Exhaustive on purpose: a new `TextItem` field fails to compile here
+        // until the digest covers it.
+        let TextItem {
+            content,
+            position,
+            size_mm,
+            color,
+            bold,
+            italic,
+            family,
+            rotation,
+            h_align,
+            v_align,
+        } = text;
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
-        text.content.hash(&mut hasher);
-        text.position.map(f32::to_bits).hash(&mut hasher);
-        text.size_mm.to_bits().hash(&mut hasher);
-        text.color.map(f32::to_bits).hash(&mut hasher);
-        (text.bold, text.italic).hash(&mut hasher);
-        text.family.hash(&mut hasher);
-        text.rotation.to_bits().hash(&mut hasher);
-        std::mem::discriminant(&text.h_align).hash(&mut hasher);
-        std::mem::discriminant(&text.v_align).hash(&mut hasher);
+        content.hash(&mut hasher);
+        position.map(f32::to_bits).hash(&mut hasher);
+        size_mm.to_bits().hash(&mut hasher);
+        color.map(f32::to_bits).hash(&mut hasher);
+        (bold, italic).hash(&mut hasher);
+        family.hash(&mut hasher);
+        rotation.to_bits().hash(&mut hasher);
+        std::mem::discriminant(h_align).hash(&mut hasher);
+        std::mem::discriminant(v_align).hash(&mut hasher);
         Self {
-            at: text.position.map(f32::to_bits),
+            at: position.map(f32::to_bits),
             digest: hasher.finish(),
         }
     }

@@ -395,10 +395,13 @@ nothing is deleted from either render path (Hakan's direction on #2128,
   - the zoomed layer still covers the viewport;
   - the live scene holds the same outline texts as the build, where both
     clips overlap. Each text is compared by its world anchor and a digest of
-    its content, size, colour, face, rotation and alignment
-    (`zoom_reuse::TextMark`). So a theme change, a text that changes atlas or
-    outline at the new size, or a text sized in screen pixels rebuilds the
-    layer;
+    every field of the scene text (`zoom_reuse::TextMark` destructures
+    `TextItem` exhaustively, so a new field does not compile until it is
+    covered). The scene build resolves the theme and focus or not-fitted
+    dimming into the colour, mirroring into rotation and alignment, and a
+    hidden text into its absence. So any of those, a text that changes atlas
+    or outline at the new size, or a text sized in screen pixels rebuilds the
+    layer (`every_change_to_drawn_text_rebuilds_the_layer_after_a_pan_or_a_zoom`);
   - no oversize text is on the layer, because its drawn part depends on the
     camera (`oversize_text::reach`).
 

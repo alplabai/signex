@@ -581,3 +581,172 @@ fn a_zoomed_text_layer_renders_like_a_fresh_one() {
         "the zoomed layer differs from a fresh one by {diff}/255 per channel"
     );
 }
+
+/// The rotated labels of [`labelled_sheet`] and a part with no library
+/// symbol whose designator field is turned 90 degrees, left and bottom
+/// justified: the field carries mirroring, visibility and not-fitted state.
+fn digest_sheet() -> SchematicSheet {
+    let mut sheet = labelled_sheet(4);
+    sheet.symbols.push(signex_types::schematic::Symbol {
+        lib_id: "NO_SUCH_PART".into(),
+        reference: "R7".into(),
+        position: Point::new(40.0, 20.0),
+        ref_text: Some(signex_types::schematic::TextProp {
+            position: Point::new(40.0, 15.0),
+            rotation: 90.0,
+            font_size: 1.27,
+            font_family: None,
+            justify_h: signex_types::schematic::HAlign::Left,
+            justify_v: signex_types::schematic::VAlign::Bottom,
+            hidden: false,
+        }),
+        ..signex_types::schematic::Symbol::default()
+    });
+    sheet
+}
+
+/// One change to what the outline layer draws, made on the sheet, the slot
+/// or the view preferences.
+struct TextChange {
+    field: &'static str,
+    apply: fn(&mut SchematicSheet, &mut CanvasSlot, &mut CanvasViewPrefs<'_>),
+}
+
+fn rotated_label(sheet: &mut SchematicSheet) -> &mut Label {
+    &mut sheet.labels[1]
+}
+
+fn designator(sheet: &mut SchematicSheet) -> &mut signex_types::schematic::TextProp {
+    sheet.symbols[0].ref_text.as_mut().expect("the field")
+}
+
+/// Every input that changes drawn outline text, one per row.
+const TEXT_CHANGES: &[TextChange] = &[
+    TextChange {
+        field: "string",
+        apply: |sheet, _, _| rotated_label(sheet).text = "VX".into(),
+    },
+    TextChange {
+        field: "font face",
+        apply: |sheet, _, _| rotated_label(sheet).font_family = Some("Roboto".into()),
+    },
+    TextChange {
+        field: "size",
+        apply: |sheet, _, _| {
+            let label = rotated_label(sheet);
+            label.font_size = label.font_size * 1.5 + 0.5;
+        },
+    },
+    TextChange {
+        field: "colour (theme token)",
+        apply: |_, _, prefs| {
+            prefs.canvas_colors =
+                signex_types::theme::canvas_colors(signex_types::theme::ThemeId::GraphiteDark);
+        },
+    },
+    TextChange {
+        field: "rotation",
+        apply: |sheet, _, _| rotated_label(sheet).rotation = 45.0,
+    },
+    TextChange {
+        field: "anchor",
+        apply: |sheet, _, _| rotated_label(sheet).position.x += 0.5,
+    },
+    TextChange {
+        field: "alignment",
+        apply: |sheet, _, _| designator(sheet).justify_h = signex_types::schematic::HAlign::Right,
+    },
+    TextChange {
+        field: "mirror x",
+        apply: |sheet, _, _| sheet.symbols[0].mirror_x = true,
+    },
+    TextChange {
+        field: "mirror y",
+        apply: |sheet, _, _| sheet.symbols[0].mirror_y = true,
+    },
+    TextChange {
+        field: "hidden",
+        apply: |sheet, _, _| designator(sheet).hidden = true,
+    },
+    TextChange {
+        field: "not fitted, hidden style",
+        apply: |sheet, slot, _| {
+            slot.not_fitted.insert(sheet.symbols[0].uuid);
+            slot.not_fitted_style = signex_types::schematic::NotFittedStyle::Hidden;
+        },
+    },
+    TextChange {
+        field: "focus dimming",
+        apply: |sheet, slot, prefs| {
+            prefs.auto_focus = true;
+            slot.selected = vec![SelectedItem::new(sheet.labels[0].uuid, SelectedKind::Label)];
+        },
+    },
+];
+
+/// How the camera moves after the change: a pan of a fraction of a pixel, or
+/// a zoom inside the tolerance bucket. Either reuses an unchanged layer.
+#[derive(Debug, Clone, Copy)]
+enum Motion {
+    Pan,
+    Zoom,
+}
+
+/// Text layer builds after one frame, `change`, a scene rebuild for an
+/// unrelated reason (the render cache swapped without `clear_content_cache`)
+/// and `motion`.
+fn builds_after(change: Option<&TextChange>, motion: Motion) -> u32 {
+    let renderer = crate::layout_probe::headless_renderer();
+    let mut sheet = digest_sheet();
+    let mut slot = slot_with(&sheet);
+    slot.camera_mut().scale = BUCKET_START_SCALE;
+    let (overrides, filters) = (Default::default(), Default::default());
+    let mut prefs = test_prefs(&overrides, &filters);
+    let draw = |slot: &CanvasSlot, prefs| {
+        SchematicCanvas::new(slot, prefs).draw_surface(
+            &CanvasState::default(),
+            &renderer,
+            bounds(),
+            mouse::Cursor::Unavailable,
+            true,
+        )
+    };
+    draw(&slot, prefs);
+    assert_eq!(text_layer_rebuilds(&slot), 1, "the first frame builds");
+    if let Some(change) = change {
+        (change.apply)(&mut sheet, &mut slot, &mut prefs);
+    }
+    slot.set_render_cache(Some(
+        crate::schematic_runtime::SchematicRenderCache::from_sheet_at(&sheet, 2),
+    ));
+    match motion {
+        Motion::Pan => pan(&slot, 0.37, 0.21),
+        Motion::Zoom => zoom(&slot, 1.04),
+    }
+    draw(&slot, prefs);
+    text_layer_rebuilds(&slot)
+}
+
+/// A pan or an in-bucket zoom after a scene rebuild reuses the outline layer
+/// only while nothing it draws changed: each input that changes drawn text,
+/// alone on an otherwise unchanged sheet, forces a rebuild (#2128).
+#[test]
+fn every_change_to_drawn_text_rebuilds_the_layer_after_a_pan_or_a_zoom() {
+    let mut wrong = Vec::new();
+    for motion in [Motion::Pan, Motion::Zoom] {
+        if builds_after(None, motion) != 1 {
+            wrong.push(format!(
+                "no change, {motion:?}: rebuilt, so nothing below is tested"
+            ));
+        }
+        for change in TEXT_CHANGES {
+            if builds_after(Some(change), motion) != 2 {
+                wrong.push(format!(
+                    "{}, {motion:?}: the old layer was reused",
+                    change.field
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
