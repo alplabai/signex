@@ -235,8 +235,10 @@ fn a_pan_past_the_margin_rebuilds_the_rotated_text_layer() {
     assert_eq!(text_layer_rebuilds(&slot), 2, "the rebuilt layer is reused");
 }
 
+/// The fixture's 8 px/mm is the top of tolerance bucket 12 (`zoom_reuse`), so
+/// a zoom in by x1.05 crosses into bucket 13.
 #[test]
-fn a_zoom_rebuilds_the_rotated_text_layer_once() {
+fn a_zoom_across_a_bucket_rebuilds_the_rotated_text_layer_once() {
     let renderer = crate::layout_probe::headless_renderer();
     let slot = slot_with(&labelled_sheet(16));
     draw_frame(&slot, &renderer);
@@ -432,4 +434,378 @@ fn a_fractionally_panned_text_layer_renders_like_a_fresh_one() {
         diff <= FRACTIONAL_PAN_TOLERANCE,
         "the reused layer differs from a fresh one by {diff}/255 per channel"
     );
+}
+
+/// A scale inside the quarter-octave tolerance bucket that ends at 8 px/mm
+/// (`zoom_reuse::tolerance_bucket`), where these zoom tests start.
+const BUCKET_START_SCALE: f32 = 7.0;
+
+/// Zoom by `factor` about the middle of the viewport, as the wheel does.
+fn zoom(slot: &CanvasSlot, factor: f32) {
+    let centre = bounds().center();
+    let mut camera = slot.camera_mut();
+    camera.scale *= factor;
+    camera.offset.x = centre.x - (centre.x - camera.offset.x) * factor;
+    camera.offset.y = centre.y - (centre.y - camera.offset.y) * factor;
+}
+
+/// A zoom that stays inside one tolerance bucket draws the retained outline
+/// layer scaled and moved (#2128): no rebuild, no text laid out, and a world
+/// point of the layer lands where the live camera puts it.
+#[test]
+fn a_zoom_inside_one_bucket_scales_the_rotated_text_layer_without_a_rebuild() {
+    let renderer = crate::layout_probe::headless_renderer();
+    let slot = slot_with(&labelled_sheet(16));
+    slot.camera_mut().scale = BUCKET_START_SCALE;
+    draw_frame(&slot, &renderer);
+    let built = slot.camera().clone();
+    let laid_out = outline_texts(&slot);
+    for (step, factor) in [1.04_f32, 1.04, 1.04, 0.97].into_iter().enumerate() {
+        zoom(&slot, factor);
+        let frame = draw_frame(&slot, &renderer);
+        assert_eq!(text_layer_rebuilds(&slot), 1, "zoom step {step} rebuilt");
+        let (at, scale) = frame.scaled.expect("the text layer is scaled");
+        let (shifted, shift) = frame.text_shift.expect("and moved");
+        assert_eq!(at, shifted, "the scale and the shift are of one layer");
+        let live = slot.camera().clone();
+        assert!((scale - live.scale / built.scale).abs() < 1e-5, "{scale}");
+        let world = 37.0_f32;
+        let placed = (built.offset.x + world * built.scale) * scale + shift.x;
+        let wanted = live.offset.x + world * live.scale;
+        assert!((placed - wanted).abs() < 1e-2, "{placed} vs {wanted}");
+    }
+    assert_eq!(
+        outline_texts(&slot),
+        laid_out,
+        "a zoom laid out rotated text"
+    );
+    let idle = draw_frame(&slot, &renderer);
+    assert_eq!(text_layer_rebuilds(&slot), 1, "the idle frame after it");
+    assert!(
+        idle.scaled.is_some(),
+        "the idle frame keeps the reused layer"
+    );
+}
+
+/// A zoom out of the bucket rebuilds the layer, in or out.
+#[test]
+fn a_zoom_past_the_bucket_rebuilds_the_rotated_text_layer() {
+    let renderer = crate::layout_probe::headless_renderer();
+    let slot = slot_with(&labelled_sheet(16));
+    slot.camera_mut().scale = BUCKET_START_SCALE;
+    draw_frame(&slot, &renderer);
+    zoom(&slot, 1.25);
+    let frame = draw_frame(&slot, &renderer);
+    assert_eq!(
+        text_layer_rebuilds(&slot),
+        2,
+        "8.75 px/mm is the next bucket"
+    );
+    assert_eq!(frame.scaled, None);
+    assert_eq!(frame.text_shift, None);
+    zoom(&slot, 0.7);
+    let frame = draw_frame(&slot, &renderer);
+    assert_eq!(text_layer_rebuilds(&slot), 3, "6.1 px/mm is a bucket lower");
+    assert_eq!(frame.scaled, None);
+}
+
+/// A zoom inside the bucket with the text colours changed must not scale the
+/// old geometry: the live scene holds other texts, so the layer rebuilds.
+#[test]
+fn a_zoom_after_a_theme_change_rebuilds_the_rotated_text_layer() {
+    let renderer = crate::layout_probe::headless_renderer();
+    let slot = slot_with(&labelled_sheet(16));
+    slot.camera_mut().scale = BUCKET_START_SCALE;
+    draw_frame(&slot, &renderer);
+    zoom(&slot, 1.04);
+    let frame = draw_in(&slot, &renderer, signex_types::theme::ThemeId::GraphiteDark);
+    assert_eq!(text_layer_rebuilds(&slot), 2, "the old colours were scaled");
+    assert_eq!(frame.scaled, None);
+}
+
+/// `n` labels turned 90 degrees whose names are straight strokes only, so a
+/// glyph outline has no curve to flatten and the meshes at two scales of one
+/// bucket differ by the scale alone.
+fn straight_labelled_sheet(n: usize) -> SchematicSheet {
+    const NAMES: [&str; 4] = ["VIEW", "HALT", "LIFT", "ZINK"];
+    let mut sheet = SchematicSheet::default();
+    for i in 0..n {
+        let (x, y) = (5.0 + (i % 6) as f64 * 9.0, 5.0 + (i / 6) as f64 * 9.0);
+        sheet.labels.push(Label {
+            rotation: 90.0,
+            ..Label::new(
+                NAMES[i % NAMES.len()].to_string(),
+                Point::new(x, y),
+                LabelType::Net,
+            )
+        });
+    }
+    sheet
+}
+
+/// After zooms inside one bucket that reused the retained outline layer, the
+/// frame reads like one built fresh at the same camera (#2128), within the
+/// tolerance of the fractional-pan test.
+#[test]
+fn a_zoomed_text_layer_renders_like_a_fresh_one() {
+    let mut gpu = gpu();
+    let sheet = straight_labelled_sheet(12);
+    let render = |gpu: &mut Gpu, slot: &CanvasSlot| {
+        let overrides = Box::leak(Box::new(std::collections::HashMap::new()));
+        let filters = Box::leak(Box::new(std::collections::HashSet::new()));
+        let mut prefs = test_prefs(overrides, filters);
+        prefs.grid_visible = false;
+        let element = SchematicSurface::new(SchematicCanvas::new(slot, prefs)).boxed();
+        render_in(gpu, DOCKED, element)
+    };
+    let zoomed = slot_with(&sheet);
+    zoomed.camera_mut().scale = BUCKET_START_SCALE;
+    render(&mut gpu, &zoomed);
+    for _ in 0..3 {
+        zoom(&zoomed, 1.04);
+        render(&mut gpu, &zoomed);
+    }
+    let zoomed_frame = render(&mut gpu, &zoomed);
+    assert_eq!(
+        text_layer_rebuilds(&zoomed),
+        1,
+        "the zooms rebuilt the text layer"
+    );
+
+    let fresh = slot_with(&sheet);
+    *fresh.camera_mut() = zoomed.camera().clone();
+    let fresh_frame = render(&mut gpu, &fresh);
+    assert_eq!(text_layer_rebuilds(&fresh), 1);
+
+    let diff = max_channel_diff(&zoomed_frame, &fresh_frame);
+    assert!(
+        diff <= FRACTIONAL_PAN_TOLERANCE,
+        "the zoomed layer differs from a fresh one by {diff}/255 per channel"
+    );
+}
+
+/// The rotated labels of [`labelled_sheet`] and a part with no library
+/// symbol whose designator field is turned 90 degrees, left and bottom
+/// justified: the field carries mirroring, visibility and not-fitted state.
+fn digest_sheet() -> SchematicSheet {
+    let mut sheet = labelled_sheet(4);
+    sheet.symbols.push(signex_types::schematic::Symbol {
+        lib_id: "NO_SUCH_PART".into(),
+        reference: "R7".into(),
+        position: Point::new(40.0, 20.0),
+        ref_text: Some(signex_types::schematic::TextProp {
+            position: Point::new(40.0, 15.0),
+            rotation: 90.0,
+            font_size: 1.27,
+            font_family: None,
+            justify_h: signex_types::schematic::HAlign::Left,
+            justify_v: signex_types::schematic::VAlign::Bottom,
+            hidden: false,
+        }),
+        ..signex_types::schematic::Symbol::default()
+    });
+    sheet
+}
+
+/// One change to what the outline layer draws, made on the sheet, the slot
+/// or the view preferences.
+struct TextChange {
+    field: &'static str,
+    apply: fn(&mut SchematicSheet, &mut CanvasSlot, &mut CanvasViewPrefs<'_>),
+}
+
+fn rotated_label(sheet: &mut SchematicSheet) -> &mut Label {
+    &mut sheet.labels[1]
+}
+
+fn designator(sheet: &mut SchematicSheet) -> &mut signex_types::schematic::TextProp {
+    sheet.symbols[0].ref_text.as_mut().expect("the field")
+}
+
+/// Every input that changes drawn outline text, one per row.
+const TEXT_CHANGES: &[TextChange] = &[
+    TextChange {
+        field: "string",
+        apply: |sheet, _, _| rotated_label(sheet).text = "VX".into(),
+    },
+    TextChange {
+        field: "font face",
+        apply: |sheet, _, _| rotated_label(sheet).font_family = Some("Roboto".into()),
+    },
+    TextChange {
+        field: "size",
+        apply: |sheet, _, _| {
+            let label = rotated_label(sheet);
+            label.font_size = label.font_size * 1.5 + 0.5;
+        },
+    },
+    TextChange {
+        field: "colour (theme token)",
+        apply: |_, _, prefs| {
+            prefs.canvas_colors =
+                signex_types::theme::canvas_colors(signex_types::theme::ThemeId::GraphiteDark);
+        },
+    },
+    TextChange {
+        field: "rotation",
+        apply: |sheet, _, _| rotated_label(sheet).rotation = 45.0,
+    },
+    TextChange {
+        field: "anchor",
+        apply: |sheet, _, _| rotated_label(sheet).position.x += 0.5,
+    },
+    TextChange {
+        field: "alignment",
+        apply: |sheet, _, _| designator(sheet).justify_h = signex_types::schematic::HAlign::Right,
+    },
+    TextChange {
+        field: "mirror x",
+        apply: |sheet, _, _| sheet.symbols[0].mirror_x = true,
+    },
+    TextChange {
+        field: "mirror y",
+        apply: |sheet, _, _| sheet.symbols[0].mirror_y = true,
+    },
+    TextChange {
+        field: "hidden",
+        apply: |sheet, _, _| designator(sheet).hidden = true,
+    },
+    TextChange {
+        field: "not fitted, hidden style",
+        apply: |sheet, slot, _| {
+            slot.not_fitted.insert(sheet.symbols[0].uuid);
+            slot.not_fitted_style = signex_types::schematic::NotFittedStyle::Hidden;
+        },
+    },
+    TextChange {
+        field: "focus dimming",
+        apply: |sheet, slot, prefs| {
+            prefs.auto_focus = true;
+            slot.selected = vec![SelectedItem::new(sheet.labels[0].uuid, SelectedKind::Label)];
+        },
+    },
+];
+
+/// How the camera moves after the change: a pan of a fraction of a pixel, or
+/// a zoom inside the tolerance bucket. Either reuses an unchanged layer.
+#[derive(Debug, Clone, Copy)]
+enum Motion {
+    Pan,
+    Zoom,
+}
+
+/// Text layer builds of `sheet` after one frame, `change`, a scene rebuild
+/// for an unrelated reason (the render cache swapped without
+/// `clear_content_cache`) and `motion`.
+fn builds_after(mut sheet: SchematicSheet, change: Option<&TextChange>, motion: Motion) -> u32 {
+    let renderer = crate::layout_probe::headless_renderer();
+    let mut slot = slot_with(&sheet);
+    slot.camera_mut().scale = BUCKET_START_SCALE;
+    let (overrides, filters) = (Default::default(), Default::default());
+    let mut prefs = test_prefs(&overrides, &filters);
+    let draw = |slot: &CanvasSlot, prefs| {
+        SchematicCanvas::new(slot, prefs).draw_surface(
+            &CanvasState::default(),
+            &renderer,
+            bounds(),
+            mouse::Cursor::Unavailable,
+            true,
+        )
+    };
+    draw(&slot, prefs);
+    assert_eq!(text_layer_rebuilds(&slot), 1, "the first frame builds");
+    if let Some(change) = change {
+        (change.apply)(&mut sheet, &mut slot, &mut prefs);
+    }
+    slot.set_render_cache(Some(
+        crate::schematic_runtime::SchematicRenderCache::from_sheet_at(&sheet, 2),
+    ));
+    match motion {
+        Motion::Pan => pan(&slot, 0.37, 0.21),
+        Motion::Zoom => zoom(&slot, 1.04),
+    }
+    draw(&slot, prefs);
+    text_layer_rebuilds(&slot)
+}
+
+/// A pan or an in-bucket zoom after a scene rebuild reuses the outline layer
+/// only while nothing it draws changed: each input that changes drawn text,
+/// alone on an otherwise unchanged sheet, forces a rebuild (#2128).
+#[test]
+fn every_change_to_drawn_text_rebuilds_the_layer_after_a_pan_or_a_zoom() {
+    let mut wrong = Vec::new();
+    for motion in [Motion::Pan, Motion::Zoom] {
+        if builds_after(digest_sheet(), None, motion) != 1 {
+            wrong.push(format!(
+                "no change, {motion:?}: rebuilt, so nothing below is tested"
+            ));
+        }
+        for change in TEXT_CHANGES {
+            if builds_after(digest_sheet(), Some(change), motion) != 2 {
+                wrong.push(format!(
+                    "{}, {motion:?}: the old layer was reused",
+                    change.field
+                ));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A layer with oversize text is never reused across a zoom or after a scene
+/// rebuild: what of it is drawn depends on the camera (#2128). The label is
+/// far past the atlas limit at `BUCKET_START_SCALE` and nothing else changes.
+#[test]
+fn a_layer_with_oversize_text_rebuilds_after_an_in_bucket_zoom_or_a_rebuilt_scene() {
+    let mut sheet = labelled_sheet(4);
+    sheet.labels.push(Label {
+        rotation: 90.0,
+        font_size: 200.0,
+        ..Label::new("BIG", Point::new(30.0, 20.0), LabelType::Net)
+    });
+    for motion in [Motion::Pan, Motion::Zoom] {
+        assert_eq!(
+            builds_after(sheet.clone(), None, motion),
+            2,
+            "oversize text, {motion:?}: the old layer was reused"
+        );
+    }
+}
+
+/// A long rotated label anchored above the compared region whose text reaches
+/// down into the viewport: centred, 40 characters of a 10 mm text span far
+/// more than the distance from its anchor to the view. It is the only
+/// outline text on the sheet.
+fn long_label_sheet() -> SchematicSheet {
+    let mut sheet = SchematicSheet::default();
+    sheet.labels.push(Label {
+        rotation: 90.0,
+        font_size: 10.0,
+        justify: signex_types::schematic::HAlign::Center,
+        ..Label::new("V".repeat(40), Point::new(30.0, -95.0), LabelType::Net)
+    });
+    sheet
+}
+
+/// A text is compared by how far it reaches, not by its anchor alone: the
+/// long label recoloured by a theme change rebuilds the layer after a pan or
+/// an in-bucket zoom, while unchanged it is reused.
+#[test]
+fn a_long_text_anchored_outside_the_compared_region_still_rebuilds_on_a_change() {
+    let recolour = TEXT_CHANGES
+        .iter()
+        .find(|change| change.field == "colour (theme token)")
+        .expect("the theme row");
+    for motion in [Motion::Pan, Motion::Zoom] {
+        assert_eq!(
+            builds_after(long_label_sheet(), None, motion),
+            1,
+            "unchanged, {motion:?}: rebuilt, so the case below is not tested"
+        );
+        assert_eq!(
+            builds_after(long_label_sheet(), Some(recolour), motion),
+            2,
+            "recoloured long text, {motion:?}: the old colour was reused"
+        );
+    }
 }
