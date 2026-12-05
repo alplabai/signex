@@ -35,6 +35,9 @@ pub mod screw;
 pub mod soic;
 pub mod sot23;
 pub mod symbols;
+pub mod write;
+
+pub use write::write_library;
 
 use std::error::Error;
 use std::path::Path;
@@ -225,6 +228,9 @@ pub struct RenderedStockFile {
     pub footprint_name: String,
     pub pad_count: usize,
     pub text: String,
+    /// Set by [`write_library`]: the file on disk already held this
+    /// content, so it was left as committed (its token included).
+    pub kept_committed: bool,
 }
 
 /// Render every stock footprint to its `.snxfpt` text. Pure and
@@ -245,33 +251,10 @@ pub fn render_all() -> Result<Vec<RenderedStockFile>, Box<dyn Error>> {
             footprint_name,
             pad_count,
             text: file.to_toml_string()?,
+            kept_committed: false,
         });
     }
     Ok(out)
-}
-
-/// Write the whole stock library under `root`: the `Stock.snxlib`
-/// manifest, the `symbols/` set and the footprints. Pure function of
-/// the id tables, so a rerun rewrites identical bytes. Never runs
-/// `git init`: the bundled tree is a plain directory inside the Signex
-/// repo.
-pub fn write_library(root: &Path) -> Result<Vec<RenderedStockFile>, Box<dyn Error>> {
-    let footprints = root.join("footprints");
-    std::fs::create_dir_all(&footprints)?;
-    let symbols_dir = root.join("symbols");
-    std::fs::create_dir_all(&symbols_dir)?;
-    for sym in symbols::render_all()? {
-        std::fs::write(symbols_dir.join(&sym.file_name), sym.text.as_bytes())?;
-    }
-    std::fs::write(
-        root.join(manifest::SNXLIB_FILE_NAME),
-        manifest::render_manifest()?.as_bytes(),
-    )?;
-    let rendered = render_all()?;
-    for file in &rendered {
-        std::fs::write(footprints.join(&file.file_name), file.text.as_bytes())?;
-    }
-    Ok(rendered)
 }
 
 #[allow(
@@ -294,8 +277,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let rendered = write_library(root)?;
     for file in &rendered {
+        let verb = if file.kept_committed { "kept " } else { "wrote" };
         println!(
-            "wrote {:<44} name={:<22} pads={}",
+            "{verb} {:<44} name={:<22} pads={}",
             file.file_name, file.footprint_name, file.pad_count
         );
     }
