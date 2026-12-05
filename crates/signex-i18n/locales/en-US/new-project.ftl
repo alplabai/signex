@@ -104,7 +104,7 @@ dialog-new-project-sch-size = Sheet size
 
 dialog-new-project-sch-title-block = Title block
 
-dialog-new-project-sch-title-block-default = Signex default
+dialog-new-project-sch-title-block-default = { -brand-name } default
 
 dialog-new-project-sch-title-block-none = None
 

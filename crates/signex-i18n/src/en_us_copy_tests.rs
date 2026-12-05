@@ -64,20 +64,11 @@ fn no_en_us_value_says_colour() {
     );
 }
 
-/// The entries that still say "Signex" in their text, waiting on a product
-/// call (#3513): the file family's name ("a Signex document"), the built-in
-/// title block's name and the library folder the code makes.
-const UNBRANDED: [&str; 9] = [
-    "setup-summary-block-default",
-    "dialog-new-project-sch-title-block-default",
-    "library-import-dialog-location-caption",
-    "notebook-tab-cmd-snx-target",
-    "output-job-clear-folder-note",
-    "output-job-package-kept-name",
-    "output-job-package-kept-on-disk",
-    "notebook-cells-worker-planted",
-    "preferences-notebook-runtime-help",
-];
+/// The one entry that still says "Signex" in its text (#3513, Caner
+/// 2026-12-05): the library folder the code makes, `~/Signex/Libraries`,
+/// which is a real path and stays literal. The file family's name and the
+/// built-in title block's name go through the brand term.
+const UNBRANDED: [&str; 1] = ["library-import-dialog-location-caption"];
 
 /// #2958, #3513: a value names the app through `{ -brand-name }`, so a
 /// binary's product name replaces it everywhere; only the term itself and

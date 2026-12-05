@@ -73,8 +73,8 @@ notebook-cells-worker-crashed = The Python worker crashed (signal { $signal }).
 notebook-cells-worker-moved-place = { $from } to { $to }
 notebook-cells-worker-planted = { $moved ->
     [0] {""}
-    [one] A Signex document appeared while the cell ran and was moved, not deleted: { $place }.
-   *[other] { $moved } Signex documents appeared while the cell ran and were moved, not deleted: { $place } and { $more } more.
+    [one] A { -brand-name } document appeared while the cell ran and was moved, not deleted: { $place }.
+   *[other] { $moved } { -brand-name } documents appeared while the cell ran and were moved, not deleted: { $place } and { $more } more.
 }{ $kept ->
     [0] {""}
    *[other] {" "}{ $kept } could not be moved and stay where they are: { $kept_paths }.
@@ -83,10 +83,10 @@ notebook-cells-worker-planted = { $moved ->
    *[other] {" "}The cell made { $removed } links, FIFOs or devices, which cells may not make; removed: { $removed_paths }.
 }{ $changed ->
     [0] {""}
-   *[other] {" "}A cell changed { $changed } Signex documents: { $changed_paths }.
+   *[other] {" "}A cell changed { $changed } { -brand-name } documents: { $changed_paths }.
 }{ $gone ->
     [0] {""}
-   *[other] {" "}{ $gone } Signex documents are gone after the cell ran: { $gone_paths }.
+   *[other] {" "}{ $gone } { -brand-name } documents are gone after the cell ran: { $gone_paths }.
 }
 notebook-cells-worker-too-many-entries = { $folder } holds more than { $limit } files for the cell folders to be checked, so cells do not run until it is cleared.
 notebook-cells-worker-privileged = Cells do not run as root or with raised privileges: the limits would not hold the worker.

@@ -138,7 +138,7 @@ setup-summary-sheet = { $paper } · { $block } · { $designators }
 # New Project: the folded "Customize settings" header's value line.
 setup-customize-summary = { $clearance } mm clearance · { $sheet } · { $designators }
 
-setup-summary-block-default =Signex default title block
+setup-summary-block-default ={ -brand-name } default title block
 
 setup-summary-block-none = No title block
 
