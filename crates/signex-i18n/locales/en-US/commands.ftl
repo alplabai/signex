@@ -544,6 +544,9 @@ cmd-set-image = Set one field of a placed image
 cmd-relink-image = Point images at another image file
 cmd-show-image-in-folder = Show an image's file in its folder
 cmd-list-image-assets = List the project's image assets
+# Timing diagram lanes and their nets (#3522).
+cmd-bind-timing-lane = Bind a timing diagram lane to a net
+cmd-query-timing-diagrams = List a sheet's timing diagrams and their lanes' nets
 # The Start screen project row actions (#2696).
 cmd-show-project-in-folder = Show a recent or pinned project in its folder
 cmd-copy-project-path = Copy the path of a recent or pinned project

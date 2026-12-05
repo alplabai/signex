@@ -123,6 +123,11 @@ pub use harness::{
 mod names_in_use;
 pub use names_in_use::sheet_net_names;
 
+mod lane_link;
+#[cfg(test)]
+mod lane_link_tests;
+pub use lane_link::{LaneHow, LaneLink, NetNames, lanes_on_net, link_lanes, sheet_lane_nets};
+
 #[cfg(test)]
 mod net_tie_tests;
 pub mod power_tree;

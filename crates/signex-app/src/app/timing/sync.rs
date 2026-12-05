@@ -65,6 +65,7 @@ impl Signex {
         changed |= timing.renders.revision() != before;
         timing.pending.extend(jobs.iter().map(|job| job.key));
         timing.drawings += jobs.len() as u64;
+        changed |= self.sync_timing_lane_marks();
         if changed {
             self.repaint_timing();
         }
@@ -89,7 +90,7 @@ impl Signex {
     }
 
     /// The canvases draw the diagrams again.
-    fn repaint_timing(&mut self) {
+    pub(super) fn repaint_timing(&mut self) {
         for canvas in self.interaction_state.all_schematic_canvases_mut() {
             canvas.clear_overlay_cache();
         }

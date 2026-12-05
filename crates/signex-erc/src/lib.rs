@@ -43,6 +43,9 @@ pub mod project_rules;
 mod project_units;
 pub mod rule;
 mod rules;
+mod timing;
+#[cfg(test)]
+mod timing_tests;
 pub mod waivers;
 
 pub use context::ErcContext;
@@ -59,6 +62,7 @@ pub use project_names::{
 };
 pub use project_units::project_units_not_placed;
 pub use rule::{AnalysisScope, Applicability, RuleDefinition, RuleId, RuleTarget};
+pub use timing::{ErcTiming, ErcTimingDiagram, ErcTimingLane};
 
 /// What kind of violation this is. Stable identifier that maps to a severity
 /// in the user's configuration. Ordered by the Altium ERC matrix conventions.
@@ -174,6 +178,12 @@ pub enum RuleKind {
     /// An image on the sheet names a file that is gone, refused or holds
     /// other content than the image placed (#1116).
     ImageFileMissing,
+    /// A named lane of a timing diagram stands for no net: none matches,
+    /// or several match ignoring case and none is bound (#3522).
+    TimingLaneUnmatched,
+    /// A timing lane's binding was made when the lane had another name; it
+    /// is kept, not moved (#3522).
+    TimingLaneBindingStale,
 }
 
 impl RuleKind {
@@ -220,6 +230,8 @@ impl RuleKind {
             RuleKind::NetClassConflict => "Net class conflict",
             RuleKind::DiffPairPartnerMissing => "Differential pair partner missing",
             RuleKind::ImageFileMissing => "Image file missing",
+            RuleKind::TimingLaneUnmatched => "Timing lane matches no net",
+            RuleKind::TimingLaneBindingStale => "Timing lane binding is stale",
         }
     }
 
@@ -243,7 +255,7 @@ impl RuleKind {
     }
 
     /// Every built-in rule, in the order the ERC dialog lists them.
-    pub const ALL: [RuleKind; 40] = [
+    pub const ALL: [RuleKind; 42] = [
         RuleKind::UnusedPin,
         RuleKind::DuplicateRefDesignator,
         RuleKind::HierPortDisconnected,
@@ -284,6 +296,8 @@ impl RuleKind {
         RuleKind::NetClassConflict,
         RuleKind::DiffPairPartnerMissing,
         RuleKind::ImageFileMissing,
+        RuleKind::TimingLaneUnmatched,
+        RuleKind::TimingLaneBindingStale,
     ];
 
     /// The one source of truth for a rule's severity: [`Diagnostic::new`]
@@ -329,6 +343,7 @@ impl RuleKind {
             | RuleKind::DiffPairPartnerMissing
             | RuleKind::ImageFileMissing => Severity::Warning,
             RuleKind::NetMultipleNames => Severity::Info,
+            RuleKind::TimingLaneUnmatched | RuleKind::TimingLaneBindingStale => Severity::Info,
             RuleKind::MissingPowerFlag | RuleKind::SymbolOutsideSheet => Severity::Info,
             RuleKind::PartWithoutFootprint | RuleKind::PartWithoutValue | RuleKind::OffGrid => {
                 Severity::Info

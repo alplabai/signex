@@ -75,7 +75,12 @@ impl SchematicCanvas<'_> {
             }
             match shown {
                 Some(drawn) => {
-                    paint_drawing(frame, &cam, bounds, &placed.placement, &drawn.drawing)
+                    paint_drawing(frame, &cam, bounds, &placed.placement, &drawn.drawing);
+                    if let Some(renders) = renders {
+                        let at = (&cam, bounds, &placed.placement);
+                        let id = diagram.uuid;
+                        super::timing_lanes::paint_lane_marks(frame, at, drawn, renders, id);
+                    }
                 }
                 None => paint_placeholder(frame, &cam, bounds, &placed.placement, quiet),
             }
@@ -106,7 +111,7 @@ impl SchematicCanvas<'_> {
 
 /// A drawing's straight RGBA bytes: the palette the app's task drew in, so
 /// no colour is chosen here.
-fn rgba(c: [u8; 4]) -> Color {
+pub(super) fn rgba(c: [u8; 4]) -> Color {
     let [r, g, b, a] = c.map(|v| f32::from(v) / 255.0);
     Color { r, g, b, a }
 }
@@ -125,7 +130,7 @@ fn placeholder_size(diagram: &SchTimingDiagram) -> (f64, f64) {
     }
 }
 
-fn to_screen(
+pub(super) fn to_screen(
     cam: &Camera,
     bounds: Rectangle,
     placement: &TimingPlacement,

@@ -196,6 +196,11 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         "show_image_in_folder",
         super::image_operands::show_image_in_folder,
     ),
+    // #3522: a timing lane bound to a net, as Lanes and nets binds it.
+    (
+        "bind_timing_lane",
+        super::timing_lane_operands::bind_timing_lane,
+    ),
     // #2665: the Smart Paste dialog's choices, placed at once.
     ("smart_paste", smart_paste::smart_paste),
     ("place_component", part::place_component),

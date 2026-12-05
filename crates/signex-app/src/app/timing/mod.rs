@@ -11,9 +11,22 @@ mod palette;
 mod scale;
 mod state;
 mod sync;
+// #3522 W6: lane ↔ net links, the cross-probe, bindings and the query.
+mod bind;
+mod lanes;
+mod lanes_view;
+mod probe;
+mod query;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_cross_probe;
+#[cfg(test)]
+mod tests_lanes;
+
+pub use bind::TimingLaneMsg;
+pub use probe::{LaneMarks, LaneProbe};
 
 use std::sync::Arc;
 
@@ -33,6 +46,8 @@ pub enum TimingMsg {
     },
     /// The scale grip of the diagram `id` was dropped at `scale_percent`.
     ScaleDropped { id: uuid::Uuid, scale_percent: u16 },
+    /// Something happened in Properties ▸ Lanes and nets (#3522 W6).
+    Lane(TimingLaneMsg),
 }
 
 impl From<TimingMsg> for Message {
@@ -67,6 +82,10 @@ impl Signex {
             TimingMsg::Drawn { outcomes } => self.timing_drawn(&outcomes),
             TimingMsg::ScaleDropped { id, scale_percent } => {
                 self.timing_scale_dropped(id, scale_percent);
+                self.finish_update()
+            }
+            TimingMsg::Lane(msg) => {
+                self.timing_lane_msg(msg);
                 self.finish_update()
             }
         }

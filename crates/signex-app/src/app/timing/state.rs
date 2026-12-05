@@ -94,6 +94,8 @@ pub struct TimingRenders {
     shown: HashMap<uuid::Uuid, ShownTiming>,
     captions: HashMap<uuid::Uuid, String>,
     palette: Option<TimingPalette>,
+    /// The lanes the cross-probe lights (#3522 W6).
+    marks: super::probe::LaneMarks,
     revision: u64,
 }
 
@@ -101,6 +103,22 @@ impl TimingRenders {
     #[must_use]
     pub fn revision(&self) -> u64 {
         self.revision
+    }
+
+    /// The lanes the cross-probe lights and the one under the pointer.
+    #[must_use]
+    pub fn marks(&self) -> &super::probe::LaneMarks {
+        &self.marks
+    }
+
+    /// Light `marks`; `false` when they are lit already.
+    pub fn set_marks(&mut self, marks: super::probe::LaneMarks) -> bool {
+        if self.marks == marks {
+            return false;
+        }
+        self.marks = marks;
+        self.revision += 1;
+        true
     }
 
     #[must_use]
@@ -185,4 +203,8 @@ pub struct TimingDiagrams {
     pub renders: TimingRenders,
     /// How many drawings were asked for this session.
     pub drawings: u64,
+    /// The lane under the pointer and what the probe line says (#3522 W6).
+    pub probe: super::probe::LaneProbe,
+    /// The lane whose net list is open in Properties ▸ Lanes and nets.
+    pub lane_pick: Option<(uuid::Uuid, u32)>,
 }

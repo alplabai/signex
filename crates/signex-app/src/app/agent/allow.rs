@@ -245,6 +245,8 @@ mod tests {
                 // #2470: Back Annotate and Re-Annotate Board on the named
                 // project or board.
                 "back_annotate_schematics",
+                // #3522: a timing lane bound to a net on the named sheet.
+                "bind_timing_lane",
                 // #2796: the block diagram edits, on the named diagram.
                 "block_add",
                 "block_group",
@@ -434,6 +436,8 @@ mod tests {
                 // #3067: who made each applied undo step.
                 "query_provenance",
                 "query_rail_budget",
+                // #3522: a query, the named sheet's timing diagrams.
+                "query_timing_diagrams",
                 "read_document",
                 "reannotate_board",
                 "remove_board_panel",

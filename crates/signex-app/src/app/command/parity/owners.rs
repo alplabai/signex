@@ -715,6 +715,8 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "attach_notebook_file",
     "auto_place",
     "autoplace_fields",
+    // #3522: a timing lane's binding.
+    "bind_timing_lane",
     "block_add",
     "block_group",
     "block_group_set",

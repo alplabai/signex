@@ -120,8 +120,60 @@ upright, so a scale or a turn needs no new size; placing a diagram and
 setting its source store it from the drawing (the Place and Properties
 commands, #3522 W5).
 
+## Lanes and nets
+
+Which net a lane stands for is decided in one place,
+`signex_net::link_lanes` (`signex-net/src/lane_link.rs`), read by
+Properties, the canvas cross-probe, ERC and `query_timing_diagrams`
+(DECISIONS, 2026-12-05). It never reads the renderer: the caller passes
+the lanes (index and name, spacers counted) and the net names in scope.
+
+1. A binding for the lane's index wins, whatever net or bus member it
+   names. When the lane at that index now has another name, the binding is
+   kept on its net and the lane is shown stale; it never moves to another
+   lane. Keep for <new name>, or picking a net again, records the new name
+   at the same index, one undo step.
+2. Else the net of the lane's exact name.
+3. Else the one net whose name matches ignoring case. The sheet's own nets
+   are asked first, then the project's; two or more matches in the first
+   scope that has any are a choice ("2 matches · choose"), never bound on
+   their own.
+
+An unnamed lane or a spacer has no link. The names in scope are the
+sheet's labels and power ports, with every member of a bus label (`D[0..7]`
+gives `D0` to `D7`, as the netlist names them,
+`signex_net::sheet_lane_nets`); the project scope adds every other sheet of
+the project and, in the app, the nets of the project index in hand. A
+diagram is never a netlist input: `build_netlist` ignores it
+(`a_timing_diagram_adds_no_net`).
+
+Cross-probe (`app/timing/probe.rs`, Q-S10): the drawing keeps each lane's
+band in mm (`TimingDrawing::lanes`), so the pointer is mapped back through
+`TimingPlacement::from_sheet` and tested only against diagrams whose box
+holds it. Hovering a lane previews its net, drawn as the net highlight is
+and gone when the pointer leaves, with a line "SCK lane ↔ net SCK · 2 pins
+(U2 PA5, U5 CLK)". Clicking a lane of a selected diagram highlights the net
+on every sheet, and with Cross Select Mode on the board's net of the same
+name. The other way, the highlighted net and the nets of the selection
+light the lanes that stand for them: the canvas strokes a halo on those
+bands and dims the other named lanes with the paper, over the drawing it
+already has; nothing is drawn again.
+
+ERC (`signex-erc/src/timing.rs`): `timing_lane_unmatched`, "Lane {lane} of
+{diagram} matches no net", for a named lane with no net or an ambiguous
+one, and `timing_lane_binding_stale`, "Lane {lane} of {diagram} was bound
+as {bound name}". Both Info, in the Parts group beside the annotation
+rules, at the lane band's centre; {diagram} is `display_name` with the
+head text the parse read. The bands come from the renderer's layout scaled
+by the stored size, so ERC needs no drawing; `ErcConfig::project_net_names`
+carries the project scope.
+
 ## Tests
 
+`signex-net` `lane_link_tests::*`; `signex-erc` `timing_tests::*`;
+`signex-app` `app::timing::tests_cross_probe::*`,
+`app::timing::tests_lanes::*`,
+`panels::element_properties::timing_lanes_tests::*`;
 `signex-types` `format::timing_rows::tests::*`,
 `format::body_storage_tests::a_project_sheet_with_a_timing_diagram_writes_1_12_with_refs_only`,
 `schematic::sch_timing_tests::*`; `signex-engine` `timing_diagram_tests::*`;

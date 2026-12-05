@@ -76,6 +76,8 @@ pub(super) const NAMED_DOCUMENT_ONLY: &[&str] = &[
     "set_image",
     "relink_image",
     "show_image_in_folder",
+    // #3522: a timing lane's binding, by diagram `uuid`.
+    "bind_timing_lane",
     "set_net_tie",
     "project_move_sheet",
     "project_add_variant",

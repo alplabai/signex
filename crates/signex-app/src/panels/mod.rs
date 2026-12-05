@@ -181,6 +181,8 @@ pub use element_properties::{
     OutlineField,
 };
 pub use element_properties::{HarnessField, HarnessMismatchRow, HarnessPanel, HarnessPanelMsg};
+// #3522 W6: Properties ▸ Lanes and nets of a timing diagram.
+pub use element_properties::timing_lanes::{LaneRowView, TimingLanesView, lanes_and_nets};
 use element_properties::{
     view_child_sheet_properties, view_drawing_properties, view_harness_definitions,
     view_selected_element_properties,

@@ -58,6 +58,8 @@ impl RuleId {
             RuleKind::NetClassConflict => "builtin::net_class_conflict",
             RuleKind::DiffPairPartnerMissing => "builtin::diff_pair_partner_missing",
             RuleKind::ImageFileMissing => "builtin::image_file_missing",
+            RuleKind::TimingLaneUnmatched => "builtin::timing_lane_unmatched",
+            RuleKind::TimingLaneBindingStale => "builtin::timing_lane_binding_stale",
         };
         RuleId(id.to_string())
     }
@@ -279,6 +281,14 @@ mod tests {
             "builtin::diff_pair_partner_missing",
         ),
         (RuleKind::ImageFileMissing, "builtin::image_file_missing"),
+        (
+            RuleKind::TimingLaneUnmatched,
+            "builtin::timing_lane_unmatched",
+        ),
+        (
+            RuleKind::TimingLaneBindingStale,
+            "builtin::timing_lane_binding_stale",
+        ),
     ];
 
     #[test]

@@ -774,6 +774,8 @@ mod tests {
     fn the_editable_commands_are_the_sheet_placements_and_net_colours() {
         let expected = [
             "autoplace_fields",
+            // #3522: a timing lane bound to a net, by diagram `uuid`.
+            "bind_timing_lane",
             // #2796: the block diagram edits (DECISIONS, "Block diagram
             // tab", point 8).
             "block_add",

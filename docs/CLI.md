@@ -1337,6 +1337,36 @@ answers each file's facts, use count and whether it is missing. Without
 operands, `set_image`, `relink_image` and `show_image_in_folder` say which
 Properties row runs them.
 
+## Timing lanes and nets
+
+```text
+bind_timing_lane document=<sheet> uuid=<diagram> lane=<index> [net=<net>]
+query_timing_diagrams document=<sheet>
+```
+
+`bind_timing_lane` (#3522) binds lane `lane` of the timing diagram `uuid`
+(its index from 0, spacers counted) to `net`, a net or a bus member such as
+`D3`, as a pick in Properties ▸ Lanes and nets does, one undo step. The
+binding records the lane's name now, so binding a stale lane again (or
+Keep for <new name>) makes it current. Without `net`, or with an empty one,
+the binding is removed and the lane links by name again. A lane the
+diagram does not have, a source that does not read, and a locked diagram
+are refused with the reason. It answers `{"changed", "bindings": [{"lane",
+"lane_name", "net"}]}`.
+
+`query_timing_diagrams` is a query: per diagram of the open sheet its `id`,
+`name` (the name, else the head text, else "Timing diagram N"), `kind`
+(`signal` or `register`, none when the source does not read), `position`,
+`rotation`, `scale_percent`, `size_mm`, `locked`, `error`, `warnings`, its
+`bindings`, and each named lane `{index, name, net, how, candidates,
+stale_as}`. `how` is `bound`, `exact`, `case_folded`, `ambiguous` (then
+`candidates` lists the nets that match ignoring case and `net` is null) or
+`none`; `stale_as` is the name a binding was made under when the lane has
+been renamed since. The rule is in
+[architecture/snxsch-timing-diagram.md](architecture/snxsch-timing-diagram.md),
+"Lanes and nets". Without operands `bind_timing_lane` says which Properties
+section runs it.
+
 ## Dimensions
 
 The operand form of the sheet's two dimension tools (#2836). It is one undo

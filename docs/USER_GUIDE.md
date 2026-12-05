@@ -1290,6 +1290,40 @@ its entry wires labelled. A group (`{SDA SCL}`) joins only a group with the same
 content. Still to come: a bus joined to another bus by geometry across sheets,
 and bus-aware rendering of the pin (see #1049).
 
+### Timing lanes and nets
+
+Each named lane of a timing diagram on a sheet stands for a net. Properties ▸
+**Lanes and nets** lists the lanes of the selected diagram with the net each
+one has:
+
+- **auto (SCK):** a net carries the lane's name, or exactly one net does
+  when case is ignored. The sheet's own nets are asked first, then the
+  project's.
+- **A net with the bound pill:** you picked it. Open the lane's list to bind
+  it to any net or bus member (a bus `D[0..7]` offers `D0` to `D7`); "auto"
+  or "no net" at the top of the list removes the binding. Each pick is one
+  undo step.
+- **2 matches · choose:** two nets match ignoring case (`HOLD_N` and
+  `Hold_N`). The lane is never bound by itself; the line under it says which
+  nets and where, and its list shows them first.
+- **A net with the stale pill:** the lane was bound under another name and
+  has been renamed since. The binding stays on its net and never moves to
+  another lane; **Keep for DQ2** records the new name in one undo step, and
+  picking a net again rebinds it too.
+- **no net:** nothing matches.
+
+On the canvas, rest the pointer on a lane to light its net, with a line
+such as "SCK lane ↔ net SCK · 2 pins (U2 PA5, U5 CLK)"; it goes when the
+pointer leaves. Click a lane of the selected diagram to highlight its net on
+every sheet, and, with **Tools ▸ Cross Select Mode** on, the net of the same
+name on the board. The other way, highlighting a net or selecting one of its
+wires or labels lights the lanes that stand for it, and dims the diagram's
+other lanes. ERC reports a lane that matches no net and a stale binding as
+information (see [ERC_RULES.md](ERC_RULES.md), "Timing lanes"). From the
+command line or an agent, `bind_timing_lane` binds a lane and
+`query_timing_diagrams` lists each lane's net ([CLI.md](CLI.md), "Timing
+lanes and nets").
+
 ### Net colours
 
 The net colour palette (`F5` in the default profile, or **Net Color...** in the

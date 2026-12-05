@@ -91,6 +91,7 @@ impl Signex {
         let is_tool_paused_elsewhere = self.is_pause_of_another(None);
         let is_placement_form_idle = self.is_placement_form_idle_for(ctx.pre_placement.as_ref());
         let image = self.image_panel_state();
+        let timing_lanes = self.timing_lanes_view();
         let Some(engine) = self.document_state.active_engine() else {
             return AnnotationPanelState {
                 draft,
@@ -113,6 +114,7 @@ impl Signex {
             dimension_tool,
             is_tool_paused_elsewhere,
             is_placement_form_idle,
+            timing_lanes,
             image,
         }
     }

@@ -69,6 +69,7 @@ mod sketch_snap;
 mod sketch_tools;
 mod sketch_warnings;
 mod timing;
+mod timing_lanes;
 mod update_pcb;
 mod workspace_layouts;
 
@@ -176,6 +177,7 @@ pub use sketch_snap::*;
 pub use sketch_tools::*;
 pub use sketch_warnings::*;
 pub use timing::*;
+pub use timing_lanes::*;
 pub use update_pcb::*;
 pub use workspace_layouts::*;
 
@@ -288,6 +290,7 @@ pub(crate) fn area_lists() -> Vec<crate::MessageId> {
         sketch_tools::SKETCH_TOOLS,
         sketch_warnings::SKETCH_WARNINGS,
         timing::TIMING,
+        timing_lanes::TIMING_LANES,
         back_annotate::BACK_ANNOTATE,
         cross_probe::CROSS_PROBE,
         dialog_annotate::DIALOG_ANNOTATE,

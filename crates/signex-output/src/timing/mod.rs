@@ -16,7 +16,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 pub use drawn::{
-    CAPTION_BAND_EM, FRAME_LINE_EM, TimingDrawError, TimingDrawing, draw_timing, timing_unit_mm,
+    CAPTION_BAND_EM, FRAME_LINE_EM, TimingDrawError, TimingDrawing, TimingLaneBand, draw_timing,
+    lane_bands, timing_unit_mm,
 };
 pub use placement::TimingPlacement;
 pub use theme::{Rgba, TimingPalette, mix, opaque, timing_theme};

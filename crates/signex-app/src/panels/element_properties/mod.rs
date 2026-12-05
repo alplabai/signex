@@ -92,3 +92,5 @@ pub use no_erc::NoErcRuleEdit;
 pub(crate) use part_panel::open_part_menu;
 pub use part_panel::{PartPanelEffect, PartPanelMsg, PartPanelState};
 pub(super) use selected::view_selected_element_properties;
+// #3522 W6: Properties ▸ Lanes and nets of a timing diagram.
+pub(crate) mod timing_lanes;

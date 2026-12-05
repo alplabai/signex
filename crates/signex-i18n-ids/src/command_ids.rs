@@ -524,6 +524,8 @@ define_ids! {
         CMD_RELINK_IMAGE = "cmd-relink-image";
         CMD_SHOW_IMAGE_IN_FOLDER = "cmd-show-image-in-folder";
         CMD_LIST_IMAGE_ASSETS = "cmd-list-image-assets";
+        CMD_BIND_TIMING_LANE = "cmd-bind-timing-lane";
+        CMD_QUERY_TIMING_DIAGRAMS = "cmd-query-timing-diagrams";
         CMD_SHOW_PROJECT_IN_FOLDER = "cmd-show-project-in-folder";
         CMD_COPY_PROJECT_PATH = "cmd-copy-project-path";
         CMD_REMOVE_RECENT_PROJECT = "cmd-remove-recent-project";

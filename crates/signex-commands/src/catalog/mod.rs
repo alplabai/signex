@@ -45,6 +45,8 @@ mod route_operands;
 mod search;
 mod selection;
 mod start_screen;
+// #3522: a timing lane bound to a net, and a sheet's timing diagrams.
+mod timing_lanes;
 mod tool;
 mod transform;
 mod variant_operands;
@@ -364,6 +366,7 @@ const TABLES: &[&[CommandMetadata]] = &[
     wiring::WIRING,
     drawing::DRAWING,
     images::IMAGES,
+    timing_lanes::TIMING_LANES,
     tool::TOOL,
     hierarchy::HIERARCHY,
     annotate::ANNOTATE,

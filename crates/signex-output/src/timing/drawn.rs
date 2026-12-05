@@ -27,6 +27,51 @@ pub struct TimingDrawing {
     pub head: Option<String>,
     /// The height of the caption band at the bottom of the frame, mm.
     pub band_mm: f64,
+    /// Where each lane was drawn, top to bottom, spacers included: the
+    /// cross-probe's hit boxes (#3522 W6).
+    pub lanes: Vec<TimingLaneBand>,
+}
+
+/// One lane's row across the waves, in drawing mm at 100 % and upright.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TimingLaneBand {
+    /// The lane's index, spacers counted.
+    pub index: u32,
+    /// Its name as plain text; empty for a spacer or an unnamed lane.
+    pub name: String,
+    /// Left, top, width and height, mm.
+    pub band: [f64; 4],
+}
+
+impl TimingLaneBand {
+    /// Whether `p` (drawing mm) lies in the band.
+    #[must_use]
+    pub fn contains(&self, p: [f64; 2]) -> bool {
+        let [x, y, w, h] = self.band;
+        p[0] >= x && p[0] <= x + w && p[1] >= y && p[1] <= y + h
+    }
+
+    /// The band's centre, drawing mm.
+    #[must_use]
+    pub fn centre(&self) -> [f64; 2] {
+        let [x, y, w, h] = self.band;
+        [x + w / 2.0, y + h / 2.0]
+    }
+}
+
+/// The lanes of `rendered` in drawing mm, one SVG unit `unit_mm`.
+#[must_use]
+pub fn lane_bands(rendered: &signex_wavedrom::Rendered, unit_mm: f64) -> Vec<TimingLaneBand> {
+    rendered
+        .lanes
+        .iter()
+        .map(|lane| TimingLaneBand {
+            index: u32::try_from(lane.index).unwrap_or(u32::MAX),
+            name: lane.name.clone(),
+            band: [lane.band.x, lane.band.y, lane.band.width, lane.band.height]
+                .map(|v| v * unit_mm),
+        })
+        .collect()
 }
 
 /// Why a diagram did not draw.
@@ -69,14 +114,15 @@ pub fn draw_timing(
     let document = signex_wavedrom::parse(source).map_err(TimingDrawError::Source)?;
     let theme = timing_theme(palette, greyed);
     let rendered = signex_wavedrom::render_document(&document, &theme, &RenderOptions::default());
-    let diagram =
-        svg_drawing(&rendered.svg, timing_unit_mm(text_mm)).map_err(TimingDrawError::Drawing)?;
+    let unit_mm = timing_unit_mm(text_mm);
+    let diagram = svg_drawing(&rendered.svg, unit_mm).map_err(TimingDrawError::Drawing)?;
     let em = text_em_mm(text_mm);
     let frame_ink = if greyed { palette.ink4 } else { palette.frame };
     Ok(TimingDrawing {
         drawing: framed(diagram, palette.paper, frame_ink, em),
         head: document.head_text().map(str::to_string),
         band_mm: CAPTION_BAND_EM * em,
+        lanes: lane_bands(&rendered, unit_mm),
     })
 }
 

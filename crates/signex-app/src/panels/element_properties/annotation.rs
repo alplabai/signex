@@ -127,6 +127,8 @@ pub struct AnnotationPanelState {
     /// No placement tool is armed: the stored pre-placement form keeps its
     /// values for the next placement and does not take Properties.
     pub is_placement_form_idle: bool,
+    /// Lanes and nets of the selected timing diagram (#3522 W6).
+    pub timing_lanes: Option<std::sync::Arc<super::timing_lanes::TimingLanesView>>,
     /// The selected image's draft and file facts (#1116).
     pub image: super::image::ImagePanelState,
 }

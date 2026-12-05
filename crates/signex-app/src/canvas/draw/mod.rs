@@ -23,5 +23,7 @@ pub(in crate::canvas) use retained::{RetainedBackground, RetainedContent, Retain
 mod scene;
 // #3522: timing diagrams, on a layer above the circuit.
 mod timing;
+// #3522 W6: the cross-probe marks on a diagram's lanes.
+mod timing_lanes;
 #[cfg(test)]
 mod timing_tests;
