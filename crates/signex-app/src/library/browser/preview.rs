@@ -161,7 +161,7 @@ pub(super) fn view_preview<'a>(
             bottom: SP.m,
             left: SP.l,
         }),
-        container(tiles).padding([0.0, SP.l]),
+        container(tiles).padding(crate::kit::inset::horizontal(SP.l)),
         container(field_list(row, names, source.library_state, tokens, i18n)).padding(SP.l),
     ];
     let uses = source.library_state.where_used_for(row_id);
@@ -200,15 +200,7 @@ pub(super) fn view_preview<'a>(
     )
     .width(Length::Fixed(PREVIEW_W))
     .height(Length::Fill)
-    .style(move |_: &Theme| iced::widget::container::Style {
-        background: Some(iced::Background::Color(panel)),
-        border: Border {
-            color: line,
-            left: iced::border::Side::default().width(1.0),
-            ..Border::default()
-        },
-        ..iced::widget::container::Style::default()
-    })
+    .style(crate::kit::library_faces::left_ruled(panel, line))
     .boxed()
 }
 
@@ -230,7 +222,7 @@ fn action_row<'a>(
         .center_x(Length::Fixed(size))
         .center_y(Length::Fixed(size)),
     )
-    .padding(0)
+    .padding(iced::Padding::ZERO)
     .on_press_maybe(acts.more.clone())
     .style(crate::styles::ghost_button(tokens));
     let more = super::grid::with_tooltip(

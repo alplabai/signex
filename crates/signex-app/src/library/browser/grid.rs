@@ -31,6 +31,25 @@ const ROW_INSET_X: f32 = crate::kit::metrics::PANEL_SIDE_INSET - layout::CELL_PA
 /// Width of the tile column of thumbnail rows.
 const TILE_SLOT_W: f32 = crate::library::panel::THUMB_TILE_W + 2.0 * layout::CELL_PAD_X;
 
+/// The padding of a grid cell: `y` above and below, the cell inset at the sides.
+fn cell_pad(y: f32) -> iced::Padding {
+    crate::kit::inset::xy(layout::CELL_PAD_X, y)
+}
+
+/// A read-only text cell `width` wide, its text in `ink`.
+fn text_cell<'a>(shown: String, ink: iced::Color, width: f32) -> Element<'a, LibraryMessage> {
+    container(
+        text(UserText::new(shown))
+            .size(BROWSER_TEXT_SIZE)
+            .wrapping(iced::widget::text::Wrapping::None)
+            .color(ink),
+    )
+    .padding(cell_pad(SP.s))
+    .width(Length::Fixed(width))
+    .clip(true)
+    .boxed()
+}
+
 /// The read-only caches the grid cells draw from.
 pub(super) struct GridCaches<'a> {
     pub(super) dangling: &'a DanglingSweep,
@@ -80,7 +99,6 @@ pub(super) fn view_grid<'a>(
     };
     let muted = theme_ext::text_secondary(tokens);
     let _text_c = theme_ext::text_primary(tokens);
-    let border = theme_ext::border_color(tokens);
     let selected = browser.selected_row;
     // Hoisted owned path — see the comment in `sidebar::view_table_list`.
     let lib_pb: std::path::PathBuf = library_path.to_path_buf();
@@ -94,7 +112,7 @@ pub(super) fn view_grid<'a>(
     let header_fill = look::header_fill(tokens);
     let header_row = {
         let mut r: iced::widget::Row<Element<'a, LibraryMessage>> =
-            iced::widget::Row::new().spacing(0);
+            iced::widget::Row::new();
         if thumbs.is_some() {
             r = r.push(Space::new().width(Length::Fixed(TILE_SLOT_W)).boxed());
         }
@@ -143,22 +161,12 @@ pub(super) fn view_grid<'a>(
                     .wrapping(iced::widget::text::Wrapping::None)
                     .color(muted),
             )
-            .padding([SP.s, 6.0])
+            .padding(cell_pad(SP.s))
             .on_press(LibraryMessage::BrowserSortColumn {
                 library_path: library_for_sort,
                 column_key,
             })
-            .style(move |_: &Theme, _| iced::widget::button::Style {
-                background: None,
-                text_color: header_ink,
-                border: Border {
-                    width: 0.0,
-                    radius: 0.0.into(),
-                    color: iced::Color::TRANSPARENT,
-                    ..Default::default()
-                },
-                ..iced::widget::button::Style::default()
-            });
+            .style(crate::kit::button::flat_ink(header_ink));
             let cell = container(header_btn)
                 .width(Length::Fixed(slot.width()))
                 .clip(true);
@@ -176,20 +184,11 @@ pub(super) fn view_grid<'a>(
         container(r)
             .padding([SP.xs, ROW_INSET_X])
             .height(Length::Fixed(look::header_height()))
-            .style(move |_: &Theme| iced::widget::container::Style {
-                background: Some(iced::Background::Color(header_fill)),
-                border: Border {
-                    width: 0.0,
-                    radius: 2.0.into(),
-                    color: border,
-                    ..Default::default()
-                },
-                ..Default::default()
-            })
+            .style(crate::kit::surface::rounded_fill(Some(header_fill), 2.0))
     };
 
     let mut col: Column<Element<'a, LibraryMessage>> =
-        column![header_row].spacing(0).width(Length::Fill);
+        column![header_row].width(Length::Fill);
 
     if rows.is_empty() {
         col = col.push(
@@ -199,7 +198,7 @@ pub(super) fn view_grid<'a>(
                     .wrapping(iced::widget::text::Wrapping::None)
                     .color(muted),
             )
-            .padding([SP.l, 6.0])
+            .padding(cell_pad(SP.l))
             .boxed(),
         );
     } else {
@@ -234,16 +233,16 @@ pub(super) fn view_grid<'a>(
             // they're shown alongside released rows under the
             // `IncludeDeprecated` filter (plan §6).
             let lifecycle_tint = matches!(r.state, LifecycleState::Deprecated)
-                .then(|| iced::Background::Color(look::deprecated_fill(tokens)));
+                .then(|| look::deprecated_fill(tokens));
             let bg_color = if is_selected {
-                Some(iced::Background::Color(look::selected_fill(tokens)))
+                Some(look::selected_fill(tokens))
             } else {
                 lifecycle_tint
             };
 
             // The Lifecycle pill carries the state; no leading dot repeats it.
             let mut data_row: iced::widget::Row<Element<'a, LibraryMessage>> =
-                iced::widget::Row::new().spacing(0);
+                iced::widget::Row::new();
             // A thumbnail row starts with the part's symbol; its cells sit
             // on the row's middle.
             if let Some(thumbs) = thumbs {
@@ -275,7 +274,7 @@ pub(super) fn view_grid<'a>(
                                 tokens,
                             ))
                             .width(Length::Fixed(slot.width()))
-                            .padding([0.0, layout::CELL_PAD_X])
+                            .padding(crate::kit::inset::horizontal(layout::CELL_PAD_X))
                             .center_y(Length::Fill)
                             .clip(true)
                             .boxed(),
@@ -304,16 +303,7 @@ pub(super) fn view_grid<'a>(
                 if matches!(c.kind, ColumnKind::Description | ColumnKind::Updated) {
                     let shown = fit(row_value.clone(), c.width);
                     let cut = shown != row_value;
-                    let cell = container(
-                        text(UserText::new(shown))
-                            .size(BROWSER_TEXT_SIZE)
-                            .wrapping(iced::widget::text::Wrapping::None)
-                            .color(cell_muted),
-                    )
-                    .padding([SP.s, 6.0])
-                    .width(Length::Fixed(c.width))
-                    .clip(true)
-                    .boxed();
+                    let cell = text_cell(shown, cell_muted, c.width);
                     // A Description cut short shows whole in its tooltip.
                     data_row = data_row.push(if cut {
                         with_tooltip(cell, UserText::new(row_value), tokens)
@@ -329,37 +319,18 @@ pub(super) fn view_grid<'a>(
                     } else {
                         row_value.clone()
                     };
-                    let color = cell_muted;
-                    data_row = data_row.push(
-                        container(
-                            text(UserText::new(fit(label, c.width)))
-                                .size(BROWSER_TEXT_SIZE)
-                                .wrapping(iced::widget::text::Wrapping::None)
-                                .color(color),
-                        )
-                        .padding([SP.s, 6.0])
-                        .width(Length::Fixed(c.width))
-                        .clip(true)
-                        .boxed(),
-                    );
+                    data_row = data_row.push(text_cell(fit(label, c.width), cell_muted, c.width));
                     continue;
                 }
 
                 // Cached price: read-only; Refresh All Pricing is the only
                 // writer.
                 if matches!(c.kind, ColumnKind::Price) {
-                    data_row = data_row.push(
-                        container(
-                            text(UserText::new(fit(prices.text(r), c.width)))
-                                .size(BROWSER_TEXT_SIZE)
-                                .wrapping(iced::widget::text::Wrapping::None)
-                                .color(cell_muted),
-                        )
-                        .padding([SP.s, 6.0])
-                        .width(Length::Fixed(c.width))
-                        .clip(true)
-                        .boxed(),
-                    );
+                    data_row = data_row.push(text_cell(
+                        fit(prices.text(r), c.width),
+                        cell_muted,
+                        c.width,
+                    ));
                     continue;
                 }
 
@@ -368,18 +339,8 @@ pub(super) fn view_grid<'a>(
                 // tag editing a modal-only flow until a chip-input
                 // widget lands).
                 if matches!(c.kind, ColumnKind::Tags) {
-                    data_row = data_row.push(
-                        container(
-                            text(UserText::new(fit(row_value, c.width)))
-                                .size(BROWSER_TEXT_SIZE)
-                                .wrapping(iced::widget::text::Wrapping::None)
-                                .color(cell_muted),
-                        )
-                        .padding([SP.s, 6.0])
-                        .width(Length::Fixed(c.width))
-                        .clip(true)
-                        .boxed(),
-                    );
+                    data_row =
+                        data_row.push(text_cell(fit(row_value, c.width), cell_muted, c.width));
                     continue;
                 }
 
@@ -436,7 +397,7 @@ pub(super) fn view_grid<'a>(
                                 .boxed(),
                             lock_icon,
                         ))
-                        .padding([SP.s, 6.0])
+                        .padding(cell_pad(SP.s))
                         .width(Length::Fixed(c.width))
                         .clip(true)
                         .boxed(),
@@ -458,20 +419,13 @@ pub(super) fn view_grid<'a>(
                             .wrapping(iced::widget::text::Wrapping::None)
                             .color(text_c),
                     )
-                    .padding([2, 6])
+                    .padding(crate::kit::library_faces::cell_button_pad())
                     .width(Length::Fill)
                     .on_press(open)
-                    .style(move |_: &Theme, status| {
-                        iced::widget::button::Style {
-                            background: matches!(status, iced::widget::button::Status::Hovered)
-                                .then_some(iced::Background::Color(hover)),
-                            text_color: text_c,
-                            ..iced::widget::button::Style::default()
-                        }
-                    });
+                    .style(crate::kit::editor_faces::hover_ink(hover, None, text_c));
                     data_row = data_row.push(
                         container(cell)
-                            .padding([2, 2])
+                            .padding(crate::kit::library_faces::cell_button_slot())
                             .width(Length::Fixed(c.width))
                             .clip(true)
                             .boxed(),
@@ -505,7 +459,7 @@ pub(super) fn view_grid<'a>(
                         row_id,
                         column: column_for_submit,
                     })
-                    .padding([SP.xs, 6.0])
+                    .padding(cell_pad(SP.xs))
                     .font(look::cell_font(&c.kind))
                     .size(BROWSER_TEXT_SIZE);
                 let input = input.style(look::plain_cell_input(tokens, is_selected));
@@ -522,16 +476,12 @@ pub(super) fn view_grid<'a>(
             // menu (mockup row 118).
             let library_for_msg = lib_pb.clone();
             let table_for_msg = table.to_string();
-            let row_border = look::row_border(tokens);
+            let row_rule = look::row_rule(tokens);
             let row_container = container(data_row)
-                .padding([0.0, ROW_INSET_X])
+                .padding(crate::kit::inset::horizontal(ROW_INSET_X))
                 .width(Length::Fill)
                 .height(Length::Fixed(row_h))
-                .style(move |_: &Theme| iced::widget::container::Style {
-                    background: bg_color,
-                    border: row_border,
-                    ..Default::default()
-                });
+                .style(crate::kit::library_faces::ruled_band(bg_color, None, row_rule, true));
 
             // Click selects the row; the preview pane shows it and its
             // "Edit Details" button opens the full Edit Component Details
@@ -593,7 +543,6 @@ pub(super) fn view_grid<'a>(
         ),
     );
     container(scroller)
-        .padding([0, 0])
         .width(Length::Fill)
         .height(Length::Fill)
         .style(crate::styles::modal_card(tokens))
@@ -686,25 +635,14 @@ pub(super) fn status_dot<'a>(
             ids::LIBRARY_BROWSER_FOOTPRINT_MISSING,
         ),
     };
-    let diameter = SP.m;
-    let dot = container(Space::new())
-        .width(Length::Fixed(diameter))
-        .height(Length::Fixed(diameter))
-        .style(move |_: &Theme| iced::widget::container::Style {
-            background: Some(iced::Background::Color(color)),
-            border: Border {
-                radius: crate::styles::Radii::GRAPHITE.pill.into(),
-                ..Border::default()
-            },
-            ..iced::widget::container::Style::default()
-        });
+    let dot = crate::kit::dot(tokens, Some(color), SP.m);
     let mark: Element<'a, LibraryMessage> = match pick {
         Some(pick) => button(dot)
             .padding(SP.xs)
             .on_press(pick)
-            .style(|_: &Theme, _| iced::widget::button::Style::default())
+            .style(crate::kit::button::bare)
             .boxed(),
-        None => dot.boxed(),
+        None => dot,
     };
     with_tooltip(mark, t!(i18n, tip), tokens)
 }

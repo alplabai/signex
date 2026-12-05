@@ -65,13 +65,9 @@ pub(super) fn inert_fill(tokens: &ThemeTokens) -> Color {
     resolve(tokens).sunken
 }
 
-/// Border of a body row: a 1 px soft line below it.
-pub(super) fn row_border(tokens: &ThemeTokens) -> Border {
-    Border {
-        color: resolve(tokens).line_soft,
-        bottom: iced::border::Side::default().width(1.0),
-        ..Border::default()
-    }
+/// Colour of the 1 px line under a body row.
+pub(super) fn row_rule(tokens: &ThemeTokens) -> Color {
+    resolve(tokens).line_soft
 }
 
 /// Hover wash of a sidebar row (the old 4 % white wash).
