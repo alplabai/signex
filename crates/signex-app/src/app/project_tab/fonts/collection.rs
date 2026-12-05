@@ -6,13 +6,17 @@
 
 use signex_i18n::{Translatable, ids};
 
-use crate::fonts::project_fonts::LoadedContent;
+use crate::fonts::project_fonts::{LoadedContent, LoadedFace};
 
 /// The family names the font database registers, per face of `bytes`: the
 /// same `fontdb` parse the font system uses, every name record of every
 /// platform and language, not one name per face. No face at all means the
-/// bytes are not a font. Each face comes with its index in the file.
+/// bytes are not a font. Each face comes with its index in the file. A
+/// collection whose header fails [`header_fits`] has no face.
 pub(super) fn registered_families(bytes: &[u8]) -> Vec<(usize, Vec<String>)> {
+    if !header_fits(bytes) {
+        return Vec::new();
+    }
     let mut db = fontdb::Database::new();
     db.load_font_data(bytes.to_vec());
     db.faces()
@@ -23,17 +27,28 @@ pub(super) fn registered_families(bytes: &[u8]) -> Vec<(usize, Vec<String>)> {
         .collect()
 }
 
-/// Whether `path` is a collection already in the font system that lacks a
-/// face for a family the project lists: another project loaded it for other
-/// families, so it is read again and the missing faces are loaded (#3453).
-pub(super) fn lacks_listed_face(path: &str, listed: &[&str], content: &LoadedContent) -> bool {
-    is_collection_path(path)
-        && listed.iter().any(|family| {
-            !content
-                .families
-                .iter()
-                .any(|name| is_listed(&[*family], name))
-        })
+/// Whether a file already in the font system lacks a family the project
+/// lists for it: another project loaded a collection for other families, so
+/// it is read again and the missing faces are loaded (#3453). Decided on the
+/// names, not the extension: Add font file keeps the source's extension, so
+/// a collection may be stored as `.ttf`.
+pub(super) fn lacks_listed_face(listed: &[&str], content: &LoadedContent) -> bool {
+    listed.iter().any(|family| {
+        !content
+            .families
+            .iter()
+            .any(|name| is_listed(&[*family], name))
+    })
+}
+
+/// The bytes of the faces in `faces` that were cut out of a collection and
+/// name a family in `listed`: what a project listing them is charged on top
+/// of the file, whichever read cut them.
+pub(super) fn listed_cut_bytes(faces: &[LoadedFace], listed: &[&str]) -> u64 {
+    (faces.iter())
+        .filter(|face| names_listed(&face.families, listed))
+        .map(|face| face.cut_bytes)
+        .sum()
 }
 
 pub(super) fn is_listed(listed: &[&str], family: &str) -> bool {
@@ -66,6 +81,8 @@ pub(super) struct FaceFile {
     pub bytes: Vec<u8>,
     /// Every family name the font database registers for the face.
     pub families: Vec<String>,
+    /// The face's index in the file; 0 for a file handed over whole.
+    pub index: usize,
 }
 
 /// Whether `bytes` is a collection: it starts with the `ttcf` tag.
@@ -73,10 +90,24 @@ pub(super) fn is_collection(bytes: &[u8]) -> bool {
     bytes.starts_with(b"ttcf")
 }
 
-/// Whether a stored path names a collection by its extension.
-pub(super) fn is_collection_path(path: &str) -> bool {
-    path.rsplit_once('.')
-        .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("ttc") || ext.eq_ignore_ascii_case("otc"))
+/// The most entries a collection's header may list. Many entries may point
+/// at one table directory (one face), so this sits above
+/// [`MAX_FACES_PER_COLLECTION`], but the font database allocates and parses
+/// one face per entry, so it is bounded all the same.
+pub(super) const MAX_COLLECTION_ENTRIES: usize = 16 * MAX_FACES_PER_COLLECTION;
+
+/// Whether a collection's header may reach the font database: its face count
+/// (`numFonts`, a big-endian u32 at offset 8) has an offset for every face
+/// in the file and is at most [`MAX_COLLECTION_ENTRIES`]. Bytes that are not
+/// a collection pass.
+pub(super) fn header_fits(bytes: &[u8]) -> bool {
+    if !is_collection(bytes) {
+        return true;
+    }
+    let Some(count) = be32(bytes, 8) else {
+        return false;
+    };
+    count <= bytes.len().saturating_sub(12) / 4 && count <= MAX_COLLECTION_ENTRIES
 }
 
 fn be16(bytes: &[u8], at: usize) -> Option<usize> {
@@ -129,31 +160,26 @@ pub(super) fn single_face(bytes: &[u8], index: usize) -> Option<Vec<u8>> {
 
 /// The faces of a file that must be handed to the font system: those that
 /// name a family the project lists (`listed`) and are not in the font
-/// system yet (a name of the face is in `loaded`). `faces` is the family
+/// system yet (`loaded` holds the indices of the faces that are; tracked by
+/// face, not by name, since faces may share a name). `faces` is the family
 /// names per face, with the face's index in the file. A single-face file is
 /// handed over whole; a collection yields one standalone font per distinct
 /// table directory (indices pointing at one directory are one face), at most
 /// [`MAX_FACES_PER_COLLECTION`], and the cut fonts together add up to at most
-/// `budget` bytes, checked as each is cut so nothing past it is allocated.
+/// `budget` bytes. The budget is checked after each cut: the face that
+/// crosses it is cut and dropped, and no face after it is cut.
 pub(super) fn faces_to_load(
     bytes: Vec<u8>,
     faces: &[(usize, Vec<String>)],
     listed: &dyn Fn(&[String]) -> bool,
-    loaded: &[String],
+    loaded: &[usize],
     budget: u64,
 ) -> Result<Vec<FaceFile>, CutRefusal> {
-    let is_loaded = |names: &[String]| {
-        names.iter().any(|name| {
-            loaded
-                .iter()
-                .any(|l| l.trim().eq_ignore_ascii_case(name.trim()))
-        })
-    };
-    let wanted = faces
-        .iter()
-        .filter(|(_, names)| listed(names) && !is_loaded(names));
+    let wanted = faces.iter().filter(|(_, names)| listed(names));
     if !is_collection(&bytes) {
-        let mut names: Vec<String> = wanted.flat_map(|(_, names)| names.clone()).collect();
+        let mut names: Vec<String> = (wanted.filter(|(index, _)| !loaded.contains(index)))
+            .flat_map(|(_, names)| names.clone())
+            .collect();
         names.sort();
         names.dedup();
         return Ok(if names.is_empty() {
@@ -162,14 +188,20 @@ pub(super) fn faces_to_load(
             vec![FaceFile {
                 bytes,
                 families: names,
+                index: 0,
             }]
         });
     }
-    let mut seen = std::collections::HashSet::new();
+    let directory_of = |index: usize| be32(&bytes, 12usize.checked_add(index.checked_mul(4)?)?);
+    // A loaded face covers every index that points at its directory.
+    let mut seen: std::collections::HashSet<usize> = loaded
+        .iter()
+        .filter_map(|&index| directory_of(index))
+        .collect();
     let mut cut = Vec::new();
     let mut spent = 0_u64;
     for (index, names) in wanted {
-        let directory = be32(&bytes, 12 + 4 * index).ok_or(CutRefusal::Unreadable)?;
+        let directory = directory_of(*index).ok_or(CutRefusal::Unreadable)?;
         if !seen.insert(directory) {
             continue;
         }
@@ -187,6 +219,7 @@ pub(super) fn faces_to_load(
         cut.push(FaceFile {
             bytes: face,
             families,
+            index: *index,
         });
     }
     Ok(cut)
