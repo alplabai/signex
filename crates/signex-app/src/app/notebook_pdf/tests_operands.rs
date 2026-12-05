@@ -269,9 +269,25 @@ fn the_operands_set_the_export_settings() {
     assert_eq!(parsed.paper, signex_notebook::export::Paper::Letter);
     assert_eq!(parsed.variant, "Lite");
     assert_eq!(parsed.annotations.len(), 2);
-    assert!(!parsed.title_block && parsed.python_source);
+    assert!(!parsed.title_block && parsed.print_block_source);
     let none = export_options(&args(&["annotations=none"], &project)).expect("settings");
     assert!(none.annotations.is_empty());
+}
+
+/// #3522, Q-N6: `block_source` is the operand of Print block source;
+/// `python_source`, its old name, is still read, and the new name wins.
+#[test]
+fn block_source_is_read_and_python_source_is_its_old_name() {
+    let project = std::env::temp_dir().join("ProjectA.snxprj");
+    let read = |operands: &[&str]| {
+        export_options(&args(operands, &project))
+            .expect("settings")
+            .print_block_source
+    };
+    assert!(read(&["block_source=true"]));
+    assert!(read(&["python_source=true"]));
+    assert!(!read(&["python_source=true", "block_source=false"]));
+    assert!(!read(&[]), "off unless asked for");
 }
 
 /// #3080 review: an agent's export writes its default file only inside the

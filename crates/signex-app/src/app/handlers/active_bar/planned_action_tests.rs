@@ -13,14 +13,17 @@ use crate::app::command::CommandArgs;
 use crate::keymap::AppCommandId;
 use signex_types::schematic::SchematicSheet;
 
-fn app_with_empty_sheet() -> Signex {
+/// The app is boxed (`Signex::new_boxed`, #2325): `every_path` holds three
+/// at once, and three apps by value overflow the 1 MB stack of a Windows
+/// test thread.
+fn app_with_empty_sheet() -> Box<Signex> {
     let path = std::path::PathBuf::from("param-set-unit.snxsch");
     let sheet = SchematicSheet {
         paper_size: "A4".to_string(),
         ..Default::default()
     };
     let engine = signex_engine::Engine::new(sheet).expect("engine");
-    let (mut app, _task) = Signex::new();
+    let (mut app, _task) = Signex::new_boxed();
     app.document_state.engines.insert(path.clone(), engine);
     app.document_state.tabs.push(TabInfo {
         title: "param-set-unit".to_string(),
@@ -35,7 +38,7 @@ fn app_with_empty_sheet() -> Signex {
 
 /// `action` through the Active Bar, the context menu and the palette/keymap
 /// command path, each on a fresh sheet.
-fn every_path(action: ActiveBarAction, id: &AppCommandId) -> [(Signex, &'static str); 3] {
+fn every_path(action: ActiveBarAction, id: &AppCommandId) -> [(Box<Signex>, &'static str); 3] {
     let mut by_bar = app_with_empty_sheet();
     let _ = by_bar.update(Message::ActiveBar(ActiveBarMsg::Action(action)));
     let mut by_menu = app_with_empty_sheet();

@@ -106,7 +106,9 @@ pub enum IncludeFlag {
     TitleBlock,
     Contents,
     Bookmarks,
-    PythonSource,
+    /// Print block source (#3522, Q-N6): the source of Python cells and
+    /// timing blocks above what they print.
+    BlockSource,
 }
 
 impl IncludeFlag {
@@ -114,7 +116,7 @@ impl IncludeFlag {
         Self::TitleBlock,
         Self::Contents,
         Self::Bookmarks,
-        Self::PythonSource,
+        Self::BlockSource,
     ];
 
     /// The setting in `options` this tick is.
@@ -123,7 +125,7 @@ impl IncludeFlag {
             Self::TitleBlock => options.title_block,
             Self::Contents => options.contents,
             Self::Bookmarks => options.bookmarks,
-            Self::PythonSource => options.python_source,
+            Self::BlockSource => options.print_block_source,
         }
     }
 
@@ -132,7 +134,7 @@ impl IncludeFlag {
             Self::TitleBlock => &mut options.title_block,
             Self::Contents => &mut options.contents,
             Self::Bookmarks => &mut options.bookmarks,
-            Self::PythonSource => &mut options.python_source,
+            Self::BlockSource => &mut options.print_block_source,
         };
         *flag = !*flag;
     }
@@ -242,6 +244,10 @@ pub struct BuildRequest {
     pub generation: Option<u64>,
     /// The command waiting for the answer; `None` for the dialog.
     pub waiting: Option<WaitingCommand>,
+    /// The notebook tab's timing drawings, when the tab is held: a block
+    /// whose source does not read prints its last good drawing greyed
+    /// (#3522, Q-N7). `None` draws every block afresh.
+    pub timings: Option<signex_notebook::timing::TimingCache>,
 }
 
 /// A made PDF and the file it goes to.

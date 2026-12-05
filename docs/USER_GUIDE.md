@@ -428,6 +428,45 @@ written like this:
 
 The full grammar is in [NOTEBOOK_ANNOTATIONS.md](NOTEBOOK_ANNOTATIONS.md).
 
+### Timing diagrams in the Design Notebook
+
+A timing block draws a timing or register diagram from a WaveJSON
+description, as a numbered figure in the preview and the exported PDF:
+
+````text
+#wavedrom(label: "rd-handshake", caption: "Read handshake")[```json
+{ "signal": [ { "name": "clk", "wave": "p......." } ] }
+```]
+````
+
+- **Insert one** from the toolbar's **Block ▾ ▸ Timing diagram ▸**: it lists
+  18 templates in five groups (Basic, Bus protocols, Memory, Debug and test,
+  Annotations). Picking one adds a new block holding a copy of it. Or type
+  `#wav` in the editor and pick the timing or register skeleton (↑↓ choose,
+  Enter inserts, Esc closes).
+- **The page redraws as you type.** A source that does not read keeps its
+  last good drawing, greyed, with the error line under it. The editor marks
+  the line with a red dot and a wavy underline at the column, and the peek
+  under the line and the Problems strip give the error. The status bar
+  reads "1 timing block does not parse · line 217".
+- **A block needs a label.** Without one it is not drawn: the editor marks
+  it in amber with "Not drawn: give the block a label." and the status bar
+  reads "1 timing block not drawn: no label · line 212".
+- **Right-click a timing figure** in the preview for **Copy as SVG**,
+  **Save SVG…** and **Show in source**. The SVG is the printed drawing on a
+  transparent background. A click on the figure also moves the cursor to
+  its block.
+- **Export PDF…** prints each diagram as a vector figure. A block that does
+  not read prints greyed with its error, and the done card lists it.
+  **Print block source** prints the WaveJSON (and a Python cell's source)
+  above its drawing.
+- From the command line or an agent, `notebook_timing_svg document=<project>
+  label=<block> [path=<file.svg>]` gives the SVG, or writes it to `path`;
+  `notebook_insert kind=timing name=<template>` inserts a template.
+
+The WaveJSON subset and the Signex extensions are in
+[WAVEFORMS.md](WAVEFORMS.md).
+
 ### To-Do panel
 
 The To-Do panel keeps a task list for the project's design work. Open it

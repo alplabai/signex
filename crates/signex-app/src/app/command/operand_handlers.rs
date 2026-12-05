@@ -463,6 +463,11 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
         "export_notebook_timeline",
         crate::app::notebook_measurements::export_notebook_timeline,
     ),
+    // #3522: a timing block's SVG, given back or written to `path`.
+    (
+        "notebook_timing_svg",
+        crate::app::notebook_measurements::notebook_timing_svg,
+    ),
     (
         "mark_notebook_attachment_valid",
         crate::app::notebook_measurements::mark_notebook_attachment_valid,

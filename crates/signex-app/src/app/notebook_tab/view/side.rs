@@ -98,7 +98,8 @@ fn outline<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Element<'a, NotebookMsg>
         list = list.push(group(look, ids::NOTEBOOK_TAB_OUTLINE_FIGURES));
         for figure in &outline.figures {
             let kind = match figure.kind {
-                FigureKind::Figure => "figure",
+                // #3522: a timing block prints as a numbered figure.
+                FigureKind::Figure | FigureKind::Timing => "figure",
                 FigureKind::Table => "table",
             };
             let label = t!(

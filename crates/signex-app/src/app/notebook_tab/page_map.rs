@@ -236,6 +236,7 @@ impl Signex {
             return Task::none();
         };
         tab.preview.menu = None;
+        tab.timing.figure_menu = None;
         tab.preview.has_keys = true;
         let hit = tab.preview.pointer.and_then(|at| {
             let good = tab.compile.last_good.as_ref()?;
@@ -251,15 +252,34 @@ impl Signex {
                 self.notebook_line_picked(id, spot.line);
                 Task::none()
             }
+            // #3522: a timing figure, Show in source as its menu's row.
+            Some(PageHit::Timing { label }) => self.timing_block_shown(id, &label),
             Some(PageHit::Source(_)) | None => Task::none(),
         }
     }
 
     /// A right-click on the page: the menu of the reference under the
-    /// pointer opens; off a reference an open one closes.
+    /// pointer opens, or a timing figure's (#3522); off both an open one
+    /// closes.
     pub(super) fn notebook_page_menu_requested(&mut self, id: ProjectId) {
-        if let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) {
-            tab.preview.menu = tab.preview.pointer.and_then(|at| reference_at(tab, at));
+        let Some(tab) = self.ui_state.notebook_tabs.get_mut(&id) else {
+            return;
+        };
+        tab.timing.figure_menu = None;
+        tab.preview.menu = tab.preview.pointer.and_then(|at| reference_at(tab, at));
+        if tab.preview.menu.is_some() {
+            return;
+        }
+        let Some(at) = tab.preview.pointer else {
+            return;
+        };
+        let hit = tab
+            .compile
+            .last_good
+            .as_ref()
+            .and_then(|good| good.notebook.as_ref()?.hit(at));
+        if let Some(PageHit::Timing { label }) = hit {
+            self.open_timing_figure_menu(id, label, at);
         }
     }
 
