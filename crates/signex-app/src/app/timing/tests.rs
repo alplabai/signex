@@ -197,12 +197,12 @@ fn the_scale_grip_drop_is_one_undo_step() {
 fn a_locked_diagram_keeps_its_scale() {
     let dir = tempfile::tempdir().expect("tempdir");
     let mut app = app_with(dir.path(), GOOD);
-    let locked = SchTimingDiagram {
+    let command = signex_engine::Command::SetItemLocked {
+        item: signex_types::schematic::SelectedItem::new(
+            diagram_id(),
+            signex_types::schematic::SelectedKind::Drawing,
+        ),
         locked: true,
-        ..diagram(&app)
-    };
-    let command = signex_engine::Command::UpdateSchDrawing {
-        drawing: SchDrawing::TimingDiagram(locked),
     };
     apply(&mut app, command);
     assert!(diagram(&app).locked);
