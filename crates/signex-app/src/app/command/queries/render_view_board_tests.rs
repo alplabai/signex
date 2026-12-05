@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use serde_json::json;
-use signex_renderer::pcb::PcbLayerView;
+use signex_renderer::pcb::{BoardObject, PcbLayerView};
 use signex_types::pcb::{BoardGraphic, PcbBoard, Point, Zone};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer, TechnicalLayer};
 use signex_types::pcb_sketch::{BoardSketch, PcbCutout, PcbHole};
@@ -187,4 +187,38 @@ fn a_board_render_ignores_the_windows_layer_view_and_net_focus() {
     });
     let viewed = render(&mut app, &path);
     assert!(plain == viewed, "the window's view changed the render");
+}
+
+/// The view's own paint (a transparency set in the window) and a board
+/// seen from below change nothing either: the default view is pinned
+/// beyond what is shown.
+#[test]
+fn a_board_render_ignores_the_windows_paint_and_a_flipped_view() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut board = board();
+    let pour: Zone = serde_json::from_value(json!({
+        "uuid": Uuid::now_v7(),
+        "net": 1,
+        "layer": "TopCopper",
+        "fill_type": "pour",
+        "clearance": 0.3,
+        "outline": [
+            { "x": 3.0, "y": -6.0 }, { "x": 6.0, "y": -6.0 },
+            { "x": 6.0, "y": 6.0 }, { "x": 3.0, "y": 6.0 },
+        ],
+    }))
+    .expect("a pour");
+    board.zones.push(pour);
+    let (mut app, path) = board_app(&dir, board);
+    let plain = render(&mut app, &path);
+
+    let mut view = PcbLayerView::default();
+    view.set_object_transparency(BoardObject::Polygons, 60);
+    view.toggle_flipped();
+    app.ui_state.pcb_layer_views.insert(path.clone(), view);
+    let viewed = render(&mut app, &path);
+    assert!(
+        plain == viewed,
+        "the window's paint or flip changed the render"
+    );
 }

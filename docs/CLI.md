@@ -3426,9 +3426,11 @@ stroke, its cutouts and mounting holes drawn open, keepouts, and the
 silkscreen, fab and board drawings and not-fitted crosses over the copper
 (#3513). Text is set in the bundled faces, so the image does not depend on
 the fonts of the machine. A board is drawn from the document alone, whatever
-the window shows of it: every layer shown, no net in focus and nothing
-dimmed by Show only unrouted; its own layer colours and the project's active
-variant apply (#3513). What the window adds for editing is left out:
+the window shows of it: every layer and kind of object shown, seen from
+the top, with top copper as the active layer, no layer highlighted, no
+single-layer mode, no net in focus, nothing dimmed by Show only unrouted and
+none of the transparencies set in the window; its own layer colours and the
+project's active variant apply (#3513). What the window adds for editing is left out:
 selection, DRC and ERC markers, the ratsnest, the grid, and board and
 footprint text, which the window draws on a canvas layer of its own.
 The PNG is encoded in memory and the answer carries it
