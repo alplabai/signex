@@ -7,9 +7,12 @@ use signex_types::object_id::SequentialIds;
 use signex_types::schematic::{Point, SchDrawing, SchTimingDiagram, SelectedKind};
 use uuid::Uuid;
 
+/// Not an id `SequentialIds` hands out early, so a fresh id is never this.
+const DIAGRAM_ID: u128 = 0xd1a6_0000;
+
 fn diagram() -> SchDrawing {
     let mut t = SchTimingDiagram::new(
-        Uuid::from_u128(1),
+        Uuid::from_u128(DIAGRAM_ID),
         Point::new(10.0, 20.0),
         "{ signal: [{ name: \"clk\", wave: \"p...\" }] }".to_string(),
         [40.0, 10.0],
