@@ -7,7 +7,12 @@ use std::path::Path;
 use sha2::{Digest, Sha256};
 use signex_types::project::{FontEmbedding, ProjectFontFamily, ProjectFontFile};
 
-use super::collection::{is_collection, registered_faces, single_face};
+use signex_i18n::RenderTranslatable;
+
+use super::collection::{
+    CutRefusal, FaceFile, MAX_FACES_PER_COLLECTION, faces_to_load, is_collection, registered_faces,
+    single_face,
+};
 use super::load::{ProjectFontRead, ReadPlan, present_families, read_font_files};
 use super::tests::{collection, spare_font};
 use crate::fonts::project_fonts::{self, LoadedContent};
@@ -171,4 +176,97 @@ fn a_sibling_family_another_project_holds_does_not_refuse_the_file() {
     assert_eq!(read.files.len(), 1);
     assert_eq!(present_families(&fonts, &read), ["Roboth"]);
     project_fonts::forget(a_dir);
+}
+
+/// A collection of `faces` entries that all point at one table directory.
+fn shared_directory(font: &[u8], faces: usize) -> Vec<u8> {
+    let start = (12 + 4 * faces).next_multiple_of(4);
+    let mut out = b"ttcf".to_vec();
+    out.extend(0x0001_0000_u32.to_be_bytes());
+    out.extend((faces as u32).to_be_bytes());
+    for _ in 0..faces {
+        out.extend((start as u32).to_be_bytes());
+    }
+    let mut moved = font.to_vec();
+    let tables = usize::from(u16::from_be_bytes([moved[4], moved[5]]));
+    for record in (0..tables).map(|i| 12 + 16 * i) {
+        let at = &moved[record + 8..record + 12];
+        let offset = u32::from_be_bytes([at[0], at[1], at[2], at[3]]) + start as u32;
+        moved[record + 8..record + 12].copy_from_slice(&offset.to_be_bytes());
+    }
+    out.resize(start, 0);
+    out.extend(moved);
+    out
+}
+
+fn all_faces(bytes: &[u8], budget: u64) -> Result<Vec<FaceFile>, CutRefusal> {
+    let faces = registered_faces(bytes);
+    faces_to_load(bytes.to_vec(), &faces, &|_| true, &[], budget)
+}
+
+/// Indices that point at one table directory are one face: one cut, not one
+/// copy of the tables per index.
+#[test]
+fn faces_sharing_one_table_directory_are_cut_once() {
+    let many = shared_directory(&spare_font('m'), 5);
+    assert_eq!(registered_faces(&many).len(), 5, "five faces to the database");
+    let cut = all_faces(&many, u64::MAX).expect("cut");
+    assert_eq!(cut.len(), 1, "one cut");
+    assert!(names_of(&cut[0].bytes).contains(&"Robotm".to_string()));
+}
+
+#[test]
+fn more_faces_than_the_limit_are_refused_with_the_too_many_notice() {
+    let fonts = vec![spare_font('p'); MAX_FACES_PER_COLLECTION + 1];
+    let many = collection(&fonts);
+    assert_eq!(
+        all_faces(&many, u64::MAX).unwrap_err(),
+        CutRefusal::TooManyFaces
+    );
+    let at_limit = collection(&fonts[..MAX_FACES_PER_COLLECTION]);
+    assert_eq!(
+        all_faces(&at_limit, u64::MAX).expect("cut").len(),
+        MAX_FACES_PER_COLLECTION
+    );
+
+    let (dir, path) = folder_with(&many);
+    let fonts = [listed("Robotp", &path)];
+    let read = read(dir.path(), &fonts, &|_| None, &|_, _| false);
+    assert_eq!(read.refused, [path]);
+    assert!(read.files.is_empty(), "nothing reaches the font system");
+    let said = read.warnings[0].why.render_en_us();
+    assert!(said.contains("at most 16"), "{said}");
+}
+
+/// What is cut counts toward the project's byte budget, on top of the file
+/// it came from: a budget the file fits in but its cut faces do not refuses
+/// it, and a budget with room for both loads it.
+#[test]
+fn the_cut_faces_count_toward_the_byte_budget() {
+    let font = spare_font('q');
+    let both = collection(&[font.clone(), font.clone()]);
+    assert_eq!(
+        all_faces(&both, font.len() as u64 / 2).unwrap_err(),
+        CutRefusal::OverBudget
+    );
+    let (dir, path) = folder_with(&both);
+    let fonts = [listed("Robotq", &path)];
+    let none = HashSet::new();
+    let run = |max_total_bytes: u64| {
+        let plan = ReadPlan {
+            max_total_bytes,
+            ..ReadPlan::new(&fonts, &none, &|_| None)
+        };
+        read_font_files(dir.path(), &plan, &no_reserved)
+    };
+
+    let tight = run(both.len() as u64 + font.len() as u64 / 2);
+    assert_eq!(tight.refused, [path.clone()], "the file fits, its cuts do not");
+    assert!(tight.files.is_empty());
+    let said = tight.warnings[0].why.render_en_us();
+    assert!(said.contains("MiB"), "{said}");
+
+    let roomy = run(both.len() as u64 + 3 * font.len() as u64);
+    assert!(roomy.refused.is_empty(), "{:?}", roomy.refused);
+    assert_eq!(roomy.files.len(), 2);
 }

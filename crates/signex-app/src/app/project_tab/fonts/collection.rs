@@ -4,6 +4,8 @@
 //! standalone single-face font, and only those reach the font system.
 //! Rules: `docs/PROJECT_TAB.md`, "Fonts".
 
+use signex_i18n::{Translatable, ids};
+
 use crate::fonts::project_fonts::LoadedContent;
 
 /// The family names the font database registers, per face of `bytes`: the
@@ -122,14 +124,17 @@ pub(super) fn single_face(bytes: &[u8], index: usize) -> Option<Vec<u8>> {
 /// name a family the project lists (`listed`) and are not in the font
 /// system yet (a name of the face is in `loaded`). `faces` is the family
 /// names per face, with the face's index in the file. A single-face file is
-/// handed over whole; a collection yields one standalone font per face.
-/// `None` when a face cannot be cut out.
+/// handed over whole; a collection yields one standalone font per distinct
+/// table directory (indices pointing at one directory are one face), at most
+/// [`MAX_FACES_PER_COLLECTION`], and the cut fonts together add up to at most
+/// `budget` bytes, checked as each is cut so nothing past it is allocated.
 pub(super) fn faces_to_load(
     bytes: Vec<u8>,
     faces: &[(usize, Vec<String>)],
     listed: &dyn Fn(&[String]) -> bool,
     loaded: &[String],
-) -> Option<Vec<FaceFile>> {
+    budget: u64,
+) -> Result<Vec<FaceFile>, CutRefusal> {
     let is_loaded = |names: &[String]| {
         names
             .iter()
@@ -142,7 +147,7 @@ pub(super) fn faces_to_load(
         let mut names: Vec<String> = wanted.flat_map(|(_, names)| names.clone()).collect();
         names.sort();
         names.dedup();
-        return Some(if names.is_empty() {
+        return Ok(if names.is_empty() {
             Vec::new()
         } else {
             vec![FaceFile {
@@ -151,12 +156,58 @@ pub(super) fn faces_to_load(
             }]
         });
     }
-    wanted
-        .map(|(index, names)| {
-            let mut families = names.clone();
-            families.sort();
-            families.dedup();
-            single_face(&bytes, *index).map(|bytes| FaceFile { bytes, families })
-        })
-        .collect()
+    let mut seen = std::collections::HashSet::new();
+    let mut cut = Vec::new();
+    let mut spent = 0_u64;
+    for (index, names) in wanted {
+        let directory = be32(&bytes, 12 + 4 * index).ok_or(CutRefusal::Unreadable)?;
+        if !seen.insert(directory) {
+            continue;
+        }
+        if cut.len() >= MAX_FACES_PER_COLLECTION {
+            return Err(CutRefusal::TooManyFaces);
+        }
+        let mut families = names.clone();
+        families.sort();
+        families.dedup();
+        let face = single_face(&bytes, *index).ok_or(CutRefusal::Unreadable)?;
+        spent = spent.saturating_add(face.len() as u64);
+        if spent > budget {
+            return Err(CutRefusal::OverBudget);
+        }
+        cut.push(FaceFile {
+            bytes: face,
+            families,
+        });
+    }
+    Ok(cut)
+}
+
+/// The most faces cut out of one collection. A real collection holds a
+/// family's few styles; a crafted one with many faces over shared tables
+/// would otherwise cost a copy of the file per face.
+pub(super) const MAX_FACES_PER_COLLECTION: usize = 16;
+
+/// Why a collection's faces were not cut.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum CutRefusal {
+    /// A face cannot be cut out of the file.
+    Unreadable,
+    /// More faces than [`MAX_FACES_PER_COLLECTION`] are wanted.
+    TooManyFaces,
+    /// The cut faces add up to more than the project's font budget.
+    OverBudget,
+}
+
+impl CutRefusal {
+    /// The Messages words for the refusal.
+    pub(super) fn why(self, max_total_bytes: u64) -> Translatable {
+        match self {
+            Self::Unreadable => Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_UNREADABLE),
+            Self::TooManyFaces => Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_TOO_MANY)
+                .arg("max", MAX_FACES_PER_COLLECTION),
+            Self::OverBudget => Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_TOO_BIG)
+                .arg("mib", max_total_bytes / (1024 * 1024)),
+        }
+    }
 }

@@ -307,13 +307,17 @@ pub(super) fn read_font_files(
             };
             let file_bytes = bytes.len() as u64;
             let loaded_names = prior.map(|prior| prior.families).unwrap_or_default();
+            // The faces cut from a collection count toward the byte budget
+            // as well as the file they came from.
+            let cut_bytes = collection::is_collection(&bytes);
             let cut = match why {
-                Some(_) => None,
+                Some(_) => Ok(Vec::new()),
                 None => collection::faces_to_load(
                     bytes,
                     &indexed,
                     &|names| names_listed(names, &listed),
                     &loaded_names,
+                    plan.max_total_bytes.saturating_sub(total),
                 ),
             };
             match (why, cut) {
@@ -321,12 +325,15 @@ pub(super) fn read_font_files(
                     read.refused.push(path.clone());
                     read.warnings.push(RefusedFont { path, why });
                 }
-                (None, None) => {
-                    let why = Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_UNREADABLE);
+                (None, Err(refusal)) => {
+                    let why = refusal.why(plan.max_total_bytes);
                     read.refused.push(path.clone());
                     read.warnings.push(RefusedFont { path, why });
                 }
-                (None, Some(cut)) => {
+                (None, Ok(cut)) => {
+                    if cut_bytes {
+                        total += cut.iter().map(|face| face.bytes.len() as u64).sum::<u64>();
+                    }
                     let families = listed_face_names(faces, &listed);
                     warn_absent_families(&mut read, &path, &listed, &families);
                     read.names.insert(path.clone(), families);
