@@ -12,9 +12,10 @@ pub(crate) mod views;
 
 pub(crate) use design::DesignInputs;
 pub use job::NotebookRead;
+pub(crate) use job::{NotebookPlace, write_bytes};
 pub(crate) use operands::{
     QUERY_IDS, attach_notebook_file, export_notebook_timeline, mark_notebook_attachment_valid,
-    query,
+    notebook_timing_svg, query,
 };
 
 #[cfg(test)]

@@ -234,7 +234,13 @@ impl Signex {
         let Some((doc, tab)) = self.notebook_parts_mut(id) else {
             return Task::none();
         };
-        match act(doc, tab, action) {
+        let scrolls = matches!(action, Action::Scroll { .. });
+        let acted = act(doc, tab, action);
+        // #3522: `#wav…` opens the completion; a scroll leaves it open.
+        if !scrolls {
+            self.refresh_timing_completion(id, acted == Acted::Edited);
+        }
+        match acted {
             Acted::Moved => Task::none(),
             Acted::Edited => self.notebook_edited(id),
             Acted::OpensPicker => self.open_notebook_picker(id),
@@ -277,6 +283,7 @@ impl Signex {
             return (None, Task::none());
         };
         tab.block_menu = false;
+        tab.timing.cascade = false;
         if doc.is_read_only() {
             return (None, Task::none());
         }

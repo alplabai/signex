@@ -29,6 +29,13 @@ pub(crate) async fn ask_two(title: &str, description: &str, yes: &str, no: &str)
     native::ask_two(title, description, yes, no).await
 }
 
+/// Put `text` on the clipboard: the shell's clipboard, a task iced runs
+/// (ADR-0006: dialogs and clipboard are shell-own). The notebook's Copy as
+/// SVG (#3522) goes through it.
+pub(crate) fn copy_text<T: Send + 'static>(text: String) -> iced::Task<T> {
+    iced::clipboard::write(text).discard()
+}
+
 /// The ports `update` hands to the tasks it returns.
 #[derive(Debug, Clone, Default)]
 pub struct IoPorts {

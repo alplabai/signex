@@ -246,16 +246,39 @@ A Design Notebook holds a diagram as a timing block (`signex_notebook::timing`):
   `TimingCache` draws a block again only when its source changed. A source
   that does not read keeps its last good drawing, greyed, with the error
   under it in file lines and columns (columns count characters); with no
-  good drawing yet, only the error prints. The WaveJSON prints above the
-  drawing only with the export's source option, the one Python cells use.
+  good drawing yet, only the error prints. Its header then reads "JSON
+  error, line N" (the file line of the error) in place of the lane count.
+  The WaveJSON prints above the drawing only with the export's "print block
+  source" option (`ExportOptions::print_block_source`, read from a setting
+  saved as `python_source` too), the one Python cells use.
+- The PDF export draws the blocks with the tab's `TimingCache` when it has
+  one (`ExportCells::timings`), so a broken block prints its greyed last
+  good drawing and its error line; the export is not refused, and its
+  summary lists the block (`ExportSummary::broken_timing_blocks`: label,
+  line, message). Without a cache only the error prints.
+- In the preview each drawing is a link `signex-timing:<label>`, so a click
+  on it is `PageHit::Timing { label }` (`CompiledNotebook::timings_on`
+  gives the areas); the PDF has no such link. The outline lists a labelled
+  block as a figure of kind `timing`, numbered with the figures as Typst
+  numbers it; a Python cell's plots are not listed, since their count is
+  known only once the cell has run.
 - One print theme (`timing::page_theme`), not a light and a dark one: the
   preview draws the page black on white and recolours its grey pixels to
   the app theme's paper and ink (`PageColours`), so every fill is a grey
   within that recolour's spread and every colour reads at 3:1 or better on
-  white and on both Graphite papers. The background is transparent; an SVG
-  copied from the page uses the same theme.
+  white and on both Graphite papers. Threshold-low (`#A66300`) also labels
+  its level in small text, so it reads at 4.5:1 on white (4.77:1) and on
+  the light paper (4.65:1); on the dark paper it is 3.83:1. A colour keeps
+  its pixels in the dark preview, and no colour reaches 4.5:1 on both a
+  light and a dark paper (the best is about 4.2:1). The background is
+  transparent.
+- `timing::timing_svg(source, label)` draws one block of a file's text as a
+  standalone SVG in the print theme on a transparent background: what Copy
+  as SVG, Save SVG… and `notebook_timing_svg` give.
 - `#wav` completes to a timing or a register block (`block_completions`);
-  nothing is completed inside the WaveJSON.
+  nothing is completed inside the WaveJSON. A completed or inserted block is
+  labelled `timing-<line>` or `register-<line>`, with `-2`, `-3`, … added
+  when the notebook already has that label.
 
 ## Tests
 

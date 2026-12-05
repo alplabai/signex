@@ -44,6 +44,8 @@ const VERBS: &[Verb] = &[
             ("--no-title-block", "title_block", false),
             ("--no-contents", "contents", false),
             ("--no-bookmarks", "bookmarks", false),
+            // Print block source (#3522); --python-source is its old name.
+            ("--print-block-source", "block_source", true),
             ("--python-source", "python_source", true),
         ],
         status_exit: false,
@@ -223,6 +225,16 @@ mod tests {
         );
         assert_eq!(options.route, Route::Headless);
         assert_eq!(options.allow_paths, [std::path::PathBuf::from("/tmp")]);
+    }
+
+    /// #3522, Q-N6: --print-block-source is the option's name; the old
+    /// --python-source above is still read.
+    #[test]
+    fn print_block_source_becomes_its_operand() {
+        let options =
+            notebook(&["export-pdf", "p.snxprj", "--print-block-source"]).expect("parses");
+        let (_, operands) = options.single.expect("one command");
+        assert_eq!(operands, ["document=p.snxprj", "block_source=true"]);
     }
 
     #[test]
