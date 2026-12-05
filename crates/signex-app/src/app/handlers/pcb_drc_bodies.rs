@@ -49,7 +49,14 @@ impl Signex {
         let dir = project_dir.or_else(|| board.parent());
         let confine = dir.and_then(|dir| self.read_confinement(dir));
         let Some(roots) = libraries_operand(args) else {
-            let session = self.session_library_roots();
+            // On the agent channel only the document's project's libraries
+            // are read (#3571); a person or a headless run reads all open.
+            let session = DrcLibraries::open(
+                self.scoped_open_library_roots(args)
+                    .into_iter()
+                    .map(|(id, file)| LibraryRoot::known(id, file))
+                    .collect(),
+            );
             let Some(_) = confine else {
                 return Ok(session);
             };
@@ -66,7 +73,7 @@ impl Signex {
         };
         // Resolved once, here: the worker opens exactly the file checked.
         let open: Vec<PathBuf> = self
-            .open_library_roots()
+            .scoped_open_library_roots(args)
             .iter()
             .filter_map(|(_, file)| std::fs::canonicalize(file).ok())
             .collect();

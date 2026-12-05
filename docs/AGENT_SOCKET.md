@@ -742,6 +742,25 @@ holds the lock, so an entry that stays after its run was killed is stale and is
 ignored; if the notice appears with no run alive (it should not), delete the
 entry file it names.
 
+## Library scope
+
+The app holds every open project's libraries, but a request on the channel
+(`agent.serving`) names only the libraries of the project that owns its
+`document` (the project's `libraries` list, matched by id or by path). The
+rows that resolve a library check this before any file of it is read or any
+sheet written: `query_library` (which takes `document`, needed on the
+channel), `place_component` (also inside `apply_edits`), `change_component`,
+`assign_footprint` and `change_footprint`, the BOM alternates, the `resolves`
+of `query_footprint_assignments`, and the library sweeps of `check_drc`,
+`query_part_heights` and the DRC fixes. A library outside the project, and a
+library that does not exist, get one refusal: "library `X` is not a library of
+the document's project". The window and the headless CLI keep every open
+library (#3571).
+
+Not scoped yet: `search_parts`, `check_requirements`, `apply_library_updates`,
+`update_pcb_from_schematic` and the priced BOM read the open libraries as a
+whole.
+
 ## Known limits
 
 - The lock keeps a window and a run apart (one or the other has it), but the

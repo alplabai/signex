@@ -18,7 +18,9 @@ impl Signex {
         let Some(named) = text_operand(args, "library") else {
             return Err("`query_library` needs the operand `library`".to_string());
         };
-        let library = self.open_library_named(named)?;
+        // On the agent channel `document` names the project whose libraries
+        // may be read (#3571).
+        let library = self.open_library_scoped(named, args)?;
         let one = match text_operand(args, "part") {
             Some(part) => Some(library_row(library, part)?),
             None => None,

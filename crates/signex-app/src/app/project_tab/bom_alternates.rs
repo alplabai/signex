@@ -102,6 +102,13 @@ impl Signex {
     /// library that is not mounted can still be taken off.
     fn alternate_row_key(&self, args: &CommandArgs) -> Result<String, String> {
         let (library, part) = (text(args, "library")?, text(args, "part")?);
+        // On the agent channel a library outside the document's project, open
+        // or not, is refused alike, and no key of it is stored (#3571).
+        if self.agent.serving {
+            let open = self.open_library_scoped(library, args)?;
+            let (_, row) = library_row(open, part)?;
+            return Ok(format!("{}/{row}", open.library_id));
+        }
         match self.open_library_named(library) {
             Ok(open) => {
                 let (_, row) = library_row(open, part)?;

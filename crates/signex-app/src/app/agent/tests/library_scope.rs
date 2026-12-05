@@ -1,0 +1,268 @@
+//! #3571: a request on the agent channel reaches the libraries of the
+//! project its `document` is in, never another open project's. Project A
+//! (`P`, the fixture's) lists library A; project B is open beside it with
+//! library B. The requests go through `AgentMsg::Request`, the path a socket
+//! client's line takes, so the CLI's scrub is not involved.
+
+use std::path::Path;
+
+use serde_json::{Value, json};
+use signex_library::adapters::local_git::{LibraryInitOptions, LocalGitAdapter};
+use signex_library::library_file::{FORMAT_TOKEN, LibrarySection, SnxlibManifest};
+use signex_library::manifest::{LibraryMode, UsersConfig, WorkflowConfig};
+use signex_library::{InternalPn, LibraryAdapter, PrimitiveRef};
+use signex_types::project::{LibraryEntry, LibraryEntryKind};
+use uuid::Uuid;
+
+use super::{AgentCall, AgentMsg, AgentReply, Input, app_in, line};
+use crate::app::command::CommandArgs;
+use crate::app::{Message, Signex};
+use crate::keymap::AppCommandId;
+use crate::library::component_preview::test_row;
+
+/// The words every out-of-scope refusal says.
+const RULE: &str = "is not a library of the document's project";
+
+/// Sheet `a` of project A, whose folder is `dir`.
+fn doc(dir: &Path) -> String {
+    dir.join("a.snxsch").display().to_string()
+}
+
+/// A library at `root` with one part `R-1`; its id.
+fn library_on_disk(root: &Path) -> Uuid {
+    let manifest = SnxlibManifest {
+        format: FORMAT_TOKEN.into(),
+        library_id: Uuid::now_v7(),
+        library: LibrarySection {
+            name: "parts".into(),
+            description: None,
+            ..Default::default()
+        },
+        mode: LibraryMode::default(),
+        workflow: WorkflowConfig::default(),
+        users: UsersConfig::default(),
+        classes: Vec::new(),
+    };
+    let options = LibraryInitOptions {
+        enable_git: false,
+        use_lfs: false,
+    };
+    let adapter = LocalGitAdapter::init(root, manifest, options).expect("init library");
+    let mut row = test_row();
+    row.row_id = Uuid::now_v7();
+    row.internal_pn = InternalPn::new("R-1");
+    row.symbol_ref = PrimitiveRef::new(adapter.library_id(), Uuid::now_v7());
+    adapter.insert_row("R", row, "seed").expect("insert row");
+    adapter.library_id()
+}
+
+fn entry(file: &str, id: Uuid) -> LibraryEntry {
+    LibraryEntry {
+        path: file.into(),
+        kind: LibraryEntryKind::ProjectLocal,
+        library_id: Some(id),
+        unknown: Default::default(),
+    }
+}
+
+/// An app with project A (sheets `a` and `b`, lists library A) and project B
+/// (lists library B) open, both libraries mounted, and the app serving an
+/// agent. Returns the ids of library A and library B.
+fn two_projects(dir_a: &Path, dir_b: &Path) -> (Signex, Uuid, Uuid) {
+    let id_a = library_on_disk(&dir_a.join("A.snxlib"));
+    let id_b = library_on_disk(&dir_b.join("B.snxlib"));
+    let mut app = app_in(dir_a);
+    app.library.pending_mounts.clear();
+    app.library.open_library(dir_a.join("A.snxlib")).expect("A");
+    app.library.open_library(dir_b.join("B.snxlib")).expect("B");
+    app.document_state.projects[0].data.libraries = vec![entry("A.snxlib", id_a)];
+    let mut other = app.document_state.projects[0].clone();
+    other.id = app.document_state.mint_project_id();
+    other.path = dir_b.join("Q.snxprj");
+    other.data.name = "Q".into();
+    other.data.dir = dir_b.to_string_lossy().into_owned();
+    other.data.sheets.clear();
+    other.data.schematic_root = None;
+    other.data.libraries = vec![entry("B.snxlib", id_b)];
+    app.document_state.projects.push(other);
+    app.agent.serving = true;
+    (app, id_a, id_b)
+}
+
+fn args_of(id: &str, operands: &[String]) -> (AppCommandId, CommandArgs) {
+    let command = AppCommandId::new(id).expect("a catalog id");
+    let refs: Vec<&str> = operands.iter().map(String::as_str).collect();
+    let args = CommandArgs::parse_operands(&command, &refs).expect("operands parse");
+    (command, args)
+}
+
+/// The reply to `request` when the app answered inside `update`.
+fn reply_now(app: &mut Signex, request: String) -> Option<Value> {
+    let (reply, mut answer) = AgentReply::channel();
+    let call = AgentCall {
+        pid: Some(4242),
+        input: Input::Line(request),
+        reply,
+    };
+    let _ = app.update(Message::Agent(AgentMsg::Request(call)));
+    let text = answer.try_recv().ok()??;
+    Some(serde_json::from_str(&text).expect("a reply is JSON"))
+}
+
+/// Library B named by a request of project A's document is refused with the
+/// rule, whatever the row; the answer is the same for a library that does not
+/// exist; nothing of the sheet changes.
+#[test]
+fn every_row_refuses_the_other_projects_library_the_same_as_a_missing_one() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (mut app, _, id_b) = two_projects(a.path(), b.path());
+    let missing = Uuid::now_v7();
+    let sheet = a.path().join("a.snxsch");
+    let revision = app.document_state.engines[&sheet].revision();
+    let dir = a.path();
+
+    let rows: [(&str, Box<dyn Fn(String) -> Value + '_>); 6] = [
+        (
+            "query_library",
+            Box::new(|id| json!({"library": id, "document": doc(dir)})),
+        ),
+        (
+            "apply_edits",
+            Box::new(|id| {
+                json!({"document": doc(dir), "edits": [{"id": "place_component",
+                    "args": {"library": id, "part": "R-1", "at": [10, 10]}}]})
+            }),
+        ),
+        (
+            "change_component",
+            Box::new(|id| {
+                json!({"document": doc(dir), "id": Uuid::now_v7().to_string(),
+                    "library": id, "part": "R-1"})
+            }),
+        ),
+        (
+            "assign_footprint",
+            Box::new(|id| {
+                json!({"document": doc(dir), "designator": "R1",
+                    "footprint": format!("{id}:fp")})
+            }),
+        ),
+        (
+            "bom_add_alternate",
+            Box::new(|id| {
+                json!({"document": doc(dir), "line": "x", "library": id, "part": "R-1"})
+            }),
+        ),
+        (
+            "bom_remove_alternate",
+            Box::new(|id| {
+                json!({"document": doc(dir), "line": "x", "library": id,
+                    "part": Uuid::now_v7().to_string()})
+            }),
+        ),
+    ];
+    for (id, args) in rows {
+        let mut said = Vec::new();
+        for library in [id_b, missing] {
+            let request = line(&app, id, args(library.to_string()));
+            // A request that waits for reads has not touched B either: it
+            // plans none for a library outside the scope.
+            if let Some(reply) = reply_now(&mut app, request) {
+                let text = reply.to_string();
+                assert!(text.contains(RULE), "{id}: {text}");
+                assert!(!text.contains(&b.path().display().to_string()), "{id}: {text}");
+                said.push(text.replace(&library.to_string(), "<library>"));
+            }
+        }
+        if let [for_b, for_missing] = said.as_slice() {
+            assert_eq!(for_b, for_missing, "{id}: B and a missing library differ");
+        }
+    }
+    assert_eq!(
+        app.document_state.engines[&sheet].revision(),
+        revision,
+        "the sheet changed"
+    );
+}
+
+/// Library A, the project's own, is let through by every row's resolution,
+/// and `query_library` answers its rows.
+#[test]
+fn the_projects_own_library_is_accepted() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (mut app, id_a, _) = two_projects(a.path(), b.path());
+    let request = line(
+        &app,
+        "query_library",
+        json!({"library": id_a.to_string(), "document": doc(a.path())}),
+    );
+    let reply = reply_now(&mut app, request).expect("answered");
+    assert_eq!(reply["status"], "answered", "{reply}");
+    assert_eq!(reply["data"]["library"]["id"], id_a.to_string());
+    assert_eq!(reply["data"]["count"], 1);
+
+    let (_, args) = args_of(
+        "place_component",
+        &[
+            format!("library={id_a}"),
+            "part=R-1".into(),
+            "at=10,10".into(),
+            format!("document={}", doc(a.path())),
+        ],
+    );
+    let named = id_a.to_string();
+    assert!(app.open_library_scoped(&named, &args).is_ok());
+    assert!(app.library_id_in_scope(id_a, &args));
+}
+
+/// The sweeps that read every open library (`query_part_heights`,
+/// `check_drc`, the DRC fixes, the footprint reads of an assignment) see only
+/// project A's libraries; `query_footprint_assignments` resolves nothing in
+/// B's.
+#[test]
+fn a_sweep_of_the_open_libraries_leaves_the_other_project_out() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (mut app, id_a, id_b) = two_projects(a.path(), b.path());
+    let (_, args) = args_of(
+        "query_part_heights",
+        &[format!("document={}", doc(a.path()))],
+    );
+    let ids: Vec<Uuid> = app
+        .scoped_open_library_roots(&args)
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    assert_eq!(ids, [id_a]);
+    assert!(!app.library_id_in_scope(id_b, &args));
+    // A person's window and a headless run keep every open library.
+    app.agent.serving = false;
+    assert_eq!(app.scoped_open_library_roots(&args).len(), 2);
+    assert!(app.library_id_in_scope(id_b, &args));
+}
+
+/// The window is unchanged: a person's placement or edit may use another open
+/// project's library by id or path, and the refusal is the old one for a
+/// library that is not open.
+#[test]
+fn the_window_still_reaches_every_open_library() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (mut app, _, id_b) = two_projects(a.path(), b.path());
+    app.agent.serving = false;
+    let (_, args) = args_of(
+        "place_component",
+        &[
+            format!("library={id_b}"),
+            "part=R-1".into(),
+            "at=10,10".into(),
+            format!("document={}", doc(a.path())),
+        ],
+    );
+    let named = id_b.to_string();
+    assert_eq!(
+        app.open_library_scoped(&named, &args).map(|l| l.library_id),
+        Ok(id_b)
+    );
+    let missing = Uuid::now_v7().to_string();
+    let why = app.open_library_scoped(&missing, &args).unwrap_err();
+    assert!(why.contains("is not open"), "{why}");
+}
