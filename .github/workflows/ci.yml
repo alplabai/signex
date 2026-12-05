@@ -385,6 +385,7 @@ jobs:
           PYO3_PYTHON: ${{ steps.python.outputs.python-path }}
           CACHE_HIT: ${{ steps.io-cache.outputs.cache-matched-key }}
           TRUNK_FACTS: ${{ steps.trunk-facts.outputs.file }}
+          TRUNK_COMMIT: ${{ steps.trunk-facts.outputs.commit }}
         run: |
           facts="$RUNNER_TEMP/io-facts"
           mkdir -p "$facts"
@@ -401,8 +402,13 @@ jobs:
             head="$(git rev-parse HEAD)"
             # Trunk's facts stand in for the base's only when they are the
             # base's tree and were collected under the head's rules, lint
-            # and config; otherwise the base is linted with the head's.
-            if [ -n "$TRUNK_FACTS" ] && bash scripts/io-census/verify_facts.sh "$TRUNK_FACTS" "$base" --same-rules-as "$head"; then
+            # and config (trunk's commit against the head: a rules-only
+            # trunk commit whose push run has not finished keeps the base's
+            # tree key, not its rules); otherwise the base is linted with
+            # the head's.
+            if [ -n "$TRUNK_FACTS" ] \
+              && bash scripts/io-census/verify_facts.sh "$TRUNK_FACTS" "$TRUNK_COMMIT" --same-rules-as "$head" \
+              && bash scripts/io-census/verify_facts.sh "$TRUNK_FACTS" "$base"; then
               cp "$TRUNK_FACTS" "$facts/base.jsonl"
             else
               # The head's collector and census on the base's tree.

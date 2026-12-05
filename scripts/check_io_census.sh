@@ -187,7 +187,7 @@ FACT_INPUTS=(Cargo.toml Cargo.lock dylint.toml tools/dylint)
 # files only), build output left out.
 crate_files() {
   if git rev-parse --is-inside-work-tree >/dev/null 2>&1 && [[ -z "$(git rev-parse --show-prefix 2>/dev/null)" ]]; then
-    git ls-files -co --exclude-standard -- crates | while IFS= read -r f; do [[ -f "$f" ]] && printf '%s\n' "$f"; done
+    git -c core.quotepath=false ls-files -co --exclude-standard -- crates | while IFS= read -r f; do [[ -f "$f" ]] && printf '%s\n' "$f"; done
   else
     find crates -name target -prune -o -type f -print
   fi
