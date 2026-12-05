@@ -5,8 +5,9 @@
 //! the window's own (#3147): the scene the schematic and PCB canvases build
 //! (wires, text, labels, junctions, pours; a board also its drawings and
 //! openings, from the document alone, #3513), made in `update` from the model;
-//! replaying it as SVG and rasterising it run off the UI thread, and the
-//! request is answered with the image and the world rectangle it shows.
+//! a board's pour fills (#3573), replaying the scene as SVG and rasterising
+//! it run off the UI thread, and the request is answered with the image and
+//! the world rectangle it shows.
 //! Changes no document. See `docs/CLI.md`, "Rendering a view".
 
 use std::path::PathBuf;
@@ -22,6 +23,7 @@ use signex_output::view_raster::{MAX_VIEW_EDGE_PX, ViewRect, check_size, image_b
 use signex_renderer::pcb::{PcbSnapshot, still_scene};
 use signex_renderer::scene_svg::{SceneSvgOptions, scene_extent_mm};
 use signex_renderer::theme::ResolvedTheme;
+use signex_types::pcb::PcbBoard;
 use signex_types::theme::{CanvasColors, ThemeId, canvas_colors};
 
 use super::read::Region;
@@ -79,10 +81,54 @@ impl Theme {
     }
 }
 
-/// Everything the off-thread half needs: the window's scene, what to show of
-/// it and how big.
+/// What a render draws: a sheet's scene, built in `update`, or a board whose
+/// pour fills and scene are made off the UI thread (#3573).
+enum Drawing {
+    Sheet(Box<Scene>),
+    Board(Box<BoardDrawing>),
+}
+
+/// A board as the render draws it: its snapshot without pour fills, the
+/// board the fills are computed from, and the board canvas colours.
+struct BoardDrawing {
+    snapshot: PcbSnapshot,
+    board: PcbBoard,
+    colors: CanvasColors,
+}
+
+impl Drawing {
+    /// The drawn extent, mm. A board's is taken without its pour fills: a
+    /// pour's outline is always stroked and its copper lies inside it.
+    fn extent_mm(&self, options: &SceneSvgOptions) -> Option<[f32; 4]> {
+        match self {
+            Self::Sheet(scene) => scene_extent_mm(scene, options),
+            Self::Board(board) => {
+                scene_extent_mm(&board_scene(board.snapshot.clone(), board.colors), options)
+            }
+        }
+    }
+
+    /// The scene to draw; a board's pour fills are computed here.
+    fn into_scene(self) -> Scene {
+        match self {
+            Self::Sheet(scene) => *scene,
+            Self::Board(board) => {
+                let BoardDrawing {
+                    snapshot,
+                    board,
+                    colors,
+                } = *board;
+                let fills = pcb_geom::zone_fills(&board);
+                board_scene(snapshot.with_zone_fills(&fills), colors)
+            }
+        }
+    }
+}
+
+/// Everything the off-thread half needs: what to draw, what to show of it
+/// and how big.
 struct RenderJob {
-    scene: Scene,
+    drawing: Drawing,
     region: ViewRect,
     width: u32,
     height: u32,
@@ -99,7 +145,8 @@ impl RenderJob {
     fn run(self) -> Result<Value, String> {
         let shown = image_bounds(self.region, self.width, self.height)
             .map_err(|error| error.to_string())?;
-        let png = scene_png(&self.scene, shown, self.width, self.height, self.ground)?;
+        let scene = self.drawing.into_scene();
+        let png = scene_png(&scene, shown, self.width, self.height, self.ground)?;
         fits_reply(base64_len(png.len()), MAX_REPLY_BYTES)?;
         Ok(json!({
             "document": self.document,
@@ -240,10 +287,11 @@ impl Signex {
             }
             None => None,
         };
-        let (scene, ground) = self.render_scene(&entry, theme, named, (width, height))?;
-        let region = match (named, &scene) {
+        let (drawing, ground) = self.render_drawing(&entry, theme, named, (width, height))?;
+        let region = match (named, &drawing) {
             (Some(region), _) => region,
-            (None, Some(scene)) => scene_extent_mm(scene, &SceneSvgOptions::new(ground))
+            (None, Some(drawing)) => drawing
+                .extent_mm(&SceneSvgOptions::new(ground))
                 .map(|[x0, y0, x1, y1]| {
                     ViewRect::from_corners(
                         [f64::from(x0), f64::from(y0)],
@@ -260,7 +308,7 @@ impl Signex {
             return Err(Translatable::new(ids::RENDER_VIEW_EMPTY_REGION));
         }
         let job = RenderJob {
-            scene: scene.unwrap_or_default(),
+            drawing: drawing.unwrap_or_else(|| Drawing::Sheet(Box::default())),
             region,
             width,
             height,
@@ -286,17 +334,18 @@ impl Signex {
             .map_err(refused_because)
     }
 
-    /// The scene of `entry` as the window builds it (`None` when nothing is
-    /// drawn) and the page colour under it. A sheet is lowered at the zoom
+    /// What `entry` draws, as the window builds it (`None` when nothing is
+    /// drawn), and the page colour under it. A sheet is lowered at the zoom
     /// that fits `named`, else its paper, into `size`; a board keeps the dark
-    /// board canvas in both themes, as the editor shows it.
-    fn render_scene(
+    /// board canvas in both themes, as the editor shows it, and its pour
+    /// fills are left to the render job.
+    fn render_drawing(
         &self,
         entry: &DocumentEntry,
         theme: Theme,
         named: Option<ViewRect>,
         size: (u32, u32),
-    ) -> Result<(Option<Scene>, [f32; 4]), Translatable> {
+    ) -> Result<(Option<Drawing>, [f32; 4]), Translatable> {
         let not_loaded =
             || Translatable::new(ids::RENDER_VIEW_NOT_LOADED).arg("name", entry.name.clone());
         if !matches!(entry.kind, DocumentKind::Schematic | DocumentKind::Pcb) {
@@ -332,17 +381,20 @@ impl Signex {
                     None,
                     SceneOverrides::default(),
                 );
-                Ok((scene, rgba(&colors.paper)))
+                let drawing = scene.map(|scene| Drawing::Sheet(Box::new(scene)));
+                Ok((drawing, rgba(&colors.paper)))
             }
             Some(DocumentKey::Pcb(path)) => {
                 let board = docs.pcb_board(path).ok_or_else(not_loaded)?;
                 let colors = crate::styles::board_canvas_colors();
                 // The document alone, not the window's view (ADR-0006).
-                let snapshot = self
-                    .pcb_document_snapshot_for(path, board)
-                    .with_zone_fills(&pcb_geom::zone_fills(board));
+                let drawing = BoardDrawing {
+                    snapshot: self.pcb_document_snapshot_for(path, board),
+                    board: board.clone(),
+                    colors,
+                };
                 Ok((
-                    Some(board_scene(snapshot, colors)),
+                    Some(Drawing::Board(Box::new(drawing))),
                     rgba(&colors.background),
                 ))
             }
@@ -350,3 +402,7 @@ impl Signex {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "render_view_fill_tests.rs"]
+mod fill_tests;

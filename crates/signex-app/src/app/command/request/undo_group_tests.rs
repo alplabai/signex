@@ -165,6 +165,42 @@ fn a_board_edit_reports_its_group_and_undo_takes_the_run_back_in_one_step() {
     assert_eq!(board(&app).unwrap(), before, "one undo took the run back");
 }
 
+/// #3573: a command group's record stays while a history holds the group,
+/// on its redo side too, and goes once none does.
+#[test]
+fn a_command_group_record_goes_once_no_history_holds_it() {
+    let mut app = app_at_work();
+    select_the_wire(&mut app);
+    let b = path("b.snxsch");
+    let outcome = run_read_as_headless(&mut app, "delete_selection");
+    let group = outcome.undo_group().expect("a delete lands in a group");
+    app.handle_undo_requested();
+    assert_eq!(
+        app.document_state.engines[&b].next_redo_group(),
+        Some(group)
+    );
+
+    let now = signex_engine::step_mark();
+    assert_eq!(app.document_state.group_steps_after(now), None);
+    assert!(
+        app.document_state.undo_groups.contains_key(&group),
+        "the redo side still holds the group"
+    );
+
+    // A new edit cuts the redo branch: no history holds the group now.
+    let mut colors = std::collections::HashMap::new();
+    colors.insert(uid(WIRE_A), colours::color(6));
+    let engine = app.document_state.engines.get_mut(&b).unwrap();
+    engine.execute(Command::SetNetColors { colors }).unwrap();
+    assert!(!app.document_state.engines[&b].holds_group(group));
+    let now = signex_engine::step_mark();
+    assert_eq!(app.document_state.group_steps_after(now), None);
+    assert!(
+        !app.document_state.undo_groups.contains_key(&group),
+        "the record outlived every step of its group"
+    );
+}
+
 #[test]
 fn a_project_wide_edit_reports_the_group_it_minted() {
     let mut app = app_with(&[("a.snxsch", 100), ("b.snxsch", 101)]);
