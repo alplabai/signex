@@ -152,22 +152,19 @@ pub(crate) fn view_at<'a>(
     let lib = match library_state.library_at(library_path) {
         Some(lib) => lib,
         None => {
-            return container(
-                column![
-                    text(t!(
-                        i18n,
-                        ids::LIBRARY_BROWSER_NOT_MOUNTED,
-                        "path" => library_path.display().to_string()
-                    ))
-                    .size(TS.title)
-                    .color(text_c),
-                    Space::new().height(SP.s),
-                    text(t!(i18n, ids::LIBRARY_BROWSER_REOPEN_HINT))
-                        .size(TS.body)
-                        .color(muted),
-                ]
-                .spacing(0),
-            )
+            return container(column![
+                text(t!(
+                    i18n,
+                    ids::LIBRARY_BROWSER_NOT_MOUNTED,
+                    "path" => library_path.display().to_string()
+                ))
+                .size(TS.title)
+                .color(text_c),
+                Space::new().height(SP.s),
+                text(t!(i18n, ids::LIBRARY_BROWSER_REOPEN_HINT))
+                    .size(TS.body)
+                    .color(muted),
+            ])
             .padding(SP.xl)
             .center(Length::Fill)
             .style(crate::styles::modal_card(tokens))
@@ -327,15 +324,13 @@ pub(crate) fn view_at<'a>(
     };
     let toolbar = toolbar::view_toolbar(range_bar, &count, chooser, row_style, tokens, i18n);
     let grid_area = column![toolbar, grid]
-        .spacing(0)
         .width(Length::Fill)
         .height(Length::Fill);
 
     // The Row needs explicit `Length::Fill` width: a Fill child inside a
     // Shrink Row collapses the Row to the child's intrinsic minimum, and
     // the grid then renders empty.
-    let mut body: iced::widget::Row<Element<'a, LibraryMessage>> =
-        row![sidebar, grid_area.boxed()].spacing(0);
+    let mut body: iced::widget::Row<Element<'a, LibraryMessage>> = row![sidebar, grid_area.boxed()];
     if show_rail {
         body = body.push(rails::preview_rail(
             library_path,
