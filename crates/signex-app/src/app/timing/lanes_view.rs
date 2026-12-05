@@ -51,7 +51,7 @@ impl Signex {
             .map(|link| (link.lane, link.net))
             .collect();
         let sheets = if links.iter().any(|l| l.how == LaneHow::Ambiguous) {
-            self.sheets_naming(path)
+            self.lane_net_sheets(path)
         } else {
             BTreeMap::new()
         };
@@ -81,7 +81,7 @@ impl Signex {
 
     /// The first open sheet of `path`'s project, by file name, that names
     /// each net: an ambiguous lane's line says where its nets are.
-    fn sheets_naming(&self, path: &Path) -> BTreeMap<String, String> {
+    fn lane_net_sheets(&self, path: &Path) -> BTreeMap<String, String> {
         let docs = &self.document_state;
         let project = docs.document_project(path).map(|p| p.id);
         let mut paths: Vec<&std::path::PathBuf> = docs

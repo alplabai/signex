@@ -24,7 +24,7 @@ impl Signex {
                 .color(crate::styles::ti(tokens.text))
                 .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
         )
-        .max_width(CARD_MAX_W)
+        .width(CARD_MAX_W)
         .padding(crate::kit::tooltip::padding())
         .style(crate::kit::tooltip::style(tokens));
         let (x, y) = canvas_region::place_card(
@@ -32,6 +32,6 @@ impl Signex {
             (CARD_MAX_W, CARD_H),
             self.card_bounds(window_id),
         );
-        Some(signex_widgets::Translate::new(card, (x, y)).boxed())
+        Some(signex_widgets::Translate::new(card.boxed(), (x, y)).boxed())
     }
 }

@@ -419,11 +419,14 @@ mod tests {
         let i18n = I18n::en_us();
         let tokens = theme_tokens(ThemeId::GraphiteLight);
         let close = TimingLaneMsg::PickClosed;
-        let mut view = view();
+        let editable = view();
+        let read_only = TimingLanesView {
+            editable: false,
+            ..view()
+        };
         let _open: Element<'_, TimingLaneMsg> =
-            lanes_and_nets(&tokens, &i18n, &view, false, close.clone(), |m| m);
-        view.editable = false;
+            lanes_and_nets(&tokens, &i18n, &editable, false, close.clone(), |m| m);
         let _read_only: Element<'_, TimingLaneMsg> =
-            lanes_and_nets(&tokens, &i18n, &view, true, close, |m| m);
+            lanes_and_nets(&tokens, &i18n, &read_only, true, close, |m| m);
     }
 }
