@@ -228,11 +228,12 @@ fn bare_hole(footprint: &Footprint, pad: &Pad, item: ItemRef) -> Vec<Obstacle> {
         .collect()
 }
 
-/// The hole `pad`'s drill cuts: its exact slot, else a disc of the drill at
-/// the pad's centre; `None` without a drill.
+/// The hole `pad`'s drill cuts: its exact slot, else (no slot, or a faulty
+/// or unreadable one) a disc of the drill at the pad's centre; `None`
+/// without a drill.
 fn drill_cut(footprint: &Footprint, pad: &Pad) -> Option<Shape> {
     let drill = pad.drill.as_ref().filter(|d| d.diameter > 0.0)?;
-    if let Some(slot) = pad_drill_slot(footprint, pad).ok()? {
+    if let Ok(Some(slot)) = pad_drill_slot(footprint, pad) {
         return Some(slot);
     }
     Some(Shape::Disc {

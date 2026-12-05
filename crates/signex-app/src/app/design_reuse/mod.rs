@@ -28,8 +28,7 @@ use signex_types::reuse::{NameRefusal, ReuseKind, ReuseListing, ReuseScope};
 pub use picker::{TemplateFor, TemplateGroupKind, TemplatePicker, TemplatePickerMsg};
 pub(crate) use save_template::PickerOwner;
 pub(crate) use store::{
-    ProjectTemplate, apply_project_template_to, read_project_template, sheet_from_template,
-    subfolders_within,
+    Made, ProjectTemplate, apply_project_template_to, read_project_template, sheet_from_template,
 };
 
 use crate::app::agent::WaitingCommand;
