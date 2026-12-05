@@ -15,6 +15,15 @@ use crate::app::{Message, Signex};
 
 /// Short enough that the stock rows do not fit: the grid scrolls.
 const HEIGHT: f32 = 420.0;
+const THEMES: [ThemeId; 2] = [ThemeId::GraphiteLight, ThemeId::GraphiteDark];
+
+/// Each of `widths` in both Graphite themes.
+fn in_both_themes<const N: usize>(widths: [f32; N]) -> Vec<(f32, ThemeId)> {
+    widths
+        .iter()
+        .flat_map(|&width| THEMES.map(|theme| (width, theme)))
+        .collect()
+}
 
 /// One scrollable as a frame shows it, in window coordinates.
 #[derive(Debug, Clone)]
@@ -202,8 +211,9 @@ fn click(at: Point) -> [Event; 3] {
 /// folded preview the pick adds the rail and the pane.
 #[test]
 fn picking_a_row_that_opens_the_preview_keeps_the_grids_place() {
-    for width in [1340.0, fit::SIDEBAR_FOLD_W + 10.0] {
+    for (width, theme) in in_both_themes([1340.0, fit::SIDEBAR_FOLD_W + 10.0]) {
         let mut live = Live::new(app_with_the_stock_open(), width);
+        live.theme = theme;
         let stock = stock_file();
         live.app
             .library
@@ -271,7 +281,7 @@ fn picking_a_row_that_opens_the_preview_keeps_the_grids_place() {
 /// on the right of the columns scrolled out of view.
 #[test]
 fn the_vertical_scrollbar_stays_in_view_while_the_grid_scrolls_sideways() {
-    for width in [1310.0, 1340.0, 1373.0] {
+    for (width, theme) in in_both_themes([1310.0, 1340.0, 1373.0]) {
         let mut app = super::narrow_tests::app_with_a_selected_row();
         let stock = stock_file();
         // A folded preview is held open, so the pane shows at every width.
@@ -281,6 +291,7 @@ fn the_vertical_scrollbar_stays_in_view_while_the_grid_scrolls_sideways() {
             .expect("browser")
             .preview_open = true;
         let mut live = Live::new(app, width);
+        live.theme = theme;
         live.redraw();
         let seen = live.redraw();
         let grid = seen.grid();
@@ -316,10 +327,18 @@ fn the_vertical_scrollbar_stays_in_view_while_the_grid_scrolls_sideways() {
 /// their widths and scroll sideways.
 #[test]
 fn at_the_smallest_width_the_grid_sits_between_the_rails_and_scrolls_sideways() {
+    for theme in THEMES {
+        the_grid_sits_between_the_rails(theme);
+    }
+}
+
+/// One theme's run of the smallest-width check.
+fn the_grid_sits_between_the_rails(theme: ThemeId) {
     let width = super::MIN_BROWSER_W;
     let fit = fit::Fit::at(width);
     assert!(fit.sidebar_folded() && fit.preview_folded());
     let mut live = Live::new(super::narrow_tests::app_with_a_selected_row(), width);
+    live.theme = theme;
     live.redraw();
     let seen = live.redraw();
     let grid = seen.grid();

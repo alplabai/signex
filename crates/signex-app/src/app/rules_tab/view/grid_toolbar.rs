@@ -7,7 +7,7 @@
 
 use iced::alignment::Vertical;
 use iced::widget::{Row, Space, container, row};
-use iced::{Background, Border, Element, Length, Padding, Theme, Widget as _};
+use iced::{Element, Length, Padding, Theme, Widget as _};
 use signex_drc_dsl::table::RuleKind;
 use signex_drc_dsl::table::catalog::Domain;
 use signex_i18n::{Localized, ids, t};
@@ -22,6 +22,7 @@ use super::{Checked, Frame, SP, TS, up, user};
 use crate::app::Message;
 use crate::app::rules_tab::search::{column_label, domain_label, group_label, type_label};
 use crate::app::rules_tab::{ClearanceView, RulesPanel, RulesTabMsg};
+use crate::kit::{inset, surface, tab_faces};
 use crate::styles::tokens::resolve;
 use crate::styles::{HAIRLINE, Radii, chip_style, ti};
 
@@ -144,7 +145,7 @@ pub(super) fn find_bar<'a>(frame: &Frame<'a>) -> Element<'a, Message> {
         msg: GridMessage::ColumnQuerySubmitted,
     }))
     .size(TS.body)
-    .padding(0)
+    .padding(Padding::ZERO)
     .width(Length::Fill)
     .style(bare_input(frame));
     let field = container(
@@ -216,15 +217,9 @@ fn bare_input(
 {
     let r = resolve(frame.tokens);
     let ink = ti(frame.tokens.text);
-    move |_: &Theme, _| iced::widget::text_input::Style {
-        background: Background::Color(iced::Color::TRANSPARENT),
-        border: Border::default(),
-        placeholder: r.ink4,
-        value: ink,
-        // Text selection keeps the copper wash (#3245 ruling 1).
-        // ast-grep-ignore: no-copper-wash
-        selection: r.accent_soft,
-    }
+    // Text selection keeps the copper wash (#3245 ruling 1).
+    // ast-grep-ignore: no-copper-wash
+    crate::kit::chrome_faces::fields::bare_search_input(ink, r.ink4, r.accent_soft)
 }
 
 /// What the find box landed on, how many it matched, or that it matched
@@ -268,10 +263,7 @@ fn divider<'a>(frame: &Frame<'a>) -> Element<'a, Message> {
     container(Space::new())
         .width(HAIRLINE)
         .height(metrics().height * 0.75)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(line)),
-            ..container::Style::default()
-        })
+        .style(surface::fill(Some(line)))
         .boxed()
 }
 
@@ -300,17 +292,13 @@ pub(super) fn quiet_pill<'a>(
     let m = metrics();
     container(label)
         .height(m.badge_height)
-        .padding(Padding::from([0.0, m.badge_pad_h]))
+        .padding(inset::horizontal(m.badge_pad_h))
         .align_y(Vertical::Center)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(r.sunken)),
-            text_color: Some(r.ink3),
-            border: Border {
-                radius: Radii::GRAPHITE.pill.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(tab_faces::tinted_radius(
+            r.sunken,
+            r.ink3,
+            Radii::GRAPHITE.pill,
+        ))
         .boxed()
 }
 
@@ -413,13 +401,6 @@ pub(super) fn info_banner<'a>(frame: &Frame<'a>, line: Localized) -> Element<'a,
     )
     .padding([SP.xs, SP.m])
     .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(r.info_soft)),
-        border: Border {
-            radius: Radii::GRAPHITE.button.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(surface::soft(r.info_soft))
     .boxed()
 }

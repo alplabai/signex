@@ -3,7 +3,7 @@
 
 use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{Column, Row, Space, column, container, row};
-use iced::{Alignment, Background, Border, Color, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_library::{AlternateStatus, AlternateSupply, LifecycleState};
 use signex_types::theme::ThemeTokens;
@@ -16,6 +16,8 @@ use super::candidates::{
 use super::state::EditedPart;
 use super::wiring::{PinProblem, pin_problem};
 use crate::app::Message;
+use crate::kit::metrics::STEP_XS_HALF as LINE_GAP;
+use crate::kit::{inset, surface};
 use crate::library::alternate_supply_words::{SupplyValue, lifecycle_words, source_line};
 use crate::library::picker::mono;
 use crate::styles::tokens::resolve;
@@ -89,7 +91,7 @@ pub(super) fn status_pill<'a>(
         .wrapping(Wrapping::None)
         .ellipsis(Ellipsis::End);
     container(label)
-        .padding([0.0, SP.s])
+        .padding(inset::horizontal(SP.s))
         .style(pill(tokens, tone))
         .boxed()
 }
@@ -159,7 +161,7 @@ pub(super) fn base_card<'a>(
             .color(ink),
         words(t!(i18n, ids::VARIANT_EDIT_BASE_PART), TS.caption, r.ink4),
     ]
-    .spacing(SP.xs / 2.0);
+    .spacing(LINE_GAP);
     let (fit, tone) = if fitted {
         (ids::VARIANT_EDIT_FITTED_IN, PillTone::Neutral)
     } else {
@@ -178,14 +180,7 @@ pub(super) fn base_card<'a>(
     )
     .width(Length::Fill)
     .padding([SP.s, SP.m])
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            radius: Radii::GRAPHITE.control.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(surface::rounded_fill(Some(fill), Radii::GRAPHITE.control))
     .boxed()
 }
 
@@ -380,7 +375,7 @@ pub(super) fn candidate_row<'a>(
             .height(Length::Fixed(TS.body * ROW_EMS))
             .align_y(iced::alignment::Vertical::Center),
     )
-    .padding([0.0, SP.m])
+    .padding(inset::horizontal(SP.m))
     .width(Length::Fill)
     .on_press(Message::from(VariantPartEditMsg::CandidatePicked(at)))
     .style(crate::styles::hover_row(tokens, is_picked))
@@ -401,20 +396,11 @@ fn compare_cell<'a>(
             text(head).size(TS.body).font(medium_font()).color(ink),
             detail
         ]
-        .spacing(SP.xs / 2.0),
+        .spacing(LINE_GAP),
     )
     .width(Length::Fill)
     .padding([SP.s, SP.m])
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            width: 1.0,
-            color: line,
-            radius: Radii::GRAPHITE.control.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(surface::framed(Some(fill), line, Radii::GRAPHITE.control))
     .boxed()
 }
 
@@ -576,7 +562,7 @@ fn supply_cell<'a>(
             tokens
         ),
     ]
-    .spacing(SP.xs / 2.0)
+    .spacing(LINE_GAP)
     .boxed();
     compare_cell(
         t!(i18n, ids::VARIANT_EDIT_SUPPLY_HEAD),

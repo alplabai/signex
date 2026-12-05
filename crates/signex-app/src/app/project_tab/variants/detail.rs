@@ -7,7 +7,7 @@
 //! draws one placed part.
 
 use iced::widget::{Column, Row, Space, column, container, row, scrollable};
-use iced::{Alignment, Background, Border, Color, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Length, Widget as _};
 use signex_i18n::{MessageId, UserText, ids, t};
 use signex_output::{VariantMatrix, VariantRow};
 use signex_types::project::{FOOTPRINT_PARAMETER, VALUE_PARAMETER};
@@ -20,8 +20,9 @@ use super::super::look::{ButtonKind, Glyph, field_label, icon_button, text_butto
 use super::super::table::{SP, TS, note};
 use super::{Manager, VariantCell, VariantManagerMsg, mono, semibold};
 use crate::app::Message;
-use crate::styles::ti;
+use crate::kit::tab_faces;
 use crate::styles::tokens::resolve;
+use crate::styles::{HAIRLINE, ti};
 
 /// Width of the pane, in `body`-size characters.
 const PANE_EMS: f32 = 300.0 / 12.0;
@@ -40,9 +41,6 @@ pub(super) fn view<'a>(m: &Manager<'_>) -> Element<'a, Message> {
     let body =
         selected.unwrap_or_else(|| note(t!(m.i18n, ids::VARIANT_MANAGER_DETAIL_EMPTY), m.tokens));
     let chrome = ti(m.tokens.toolbar_bg);
-    let side = iced::border::Side::default()
-        .width(1.0)
-        .color(ti(m.tokens.border));
     container(
         scrollable(container(body).padding(SP.l))
             .direction(crate::styles::thin_vertical())
@@ -51,11 +49,11 @@ pub(super) fn view<'a>(m: &Manager<'_>) -> Element<'a, Message> {
     )
     .width(Length::Fixed(TS.body * PANE_EMS))
     .height(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(chrome)),
-        border: Border::default().left(side),
-        ..container::Style::default()
-    })
+    .style(tab_faces::rule_left(
+        Some(chrome),
+        HAIRLINE,
+        ti(m.tokens.border),
+    ))
     .boxed()
 }
 

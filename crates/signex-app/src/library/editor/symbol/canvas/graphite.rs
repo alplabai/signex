@@ -2,9 +2,10 @@
 //! (dark) ground, dot colour and symbol ink of the Graphite design.
 
 use iced::Color;
-use signex_types::theme::ThemeTokens;
+use signex_types::theme::{ThemeId, ThemeTokens};
 
 use super::SymbolCanvas;
+use crate::kit::canvas_ink::CanvasInk;
 
 const fn rgb(r: u8, g: u8, b: u8) -> Color {
     Color::from_rgb(r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0)
@@ -42,10 +43,16 @@ fn ink_for(tokens: &ThemeTokens) -> Ink {
     if luma > 0.5 { LIGHT } else { DARK }
 }
 
+/// The chrome colours before a theme is applied (the same in both themes).
+pub(super) fn default_ink() -> CanvasInk {
+    CanvasInk::for_theme(ThemeId::GraphiteLight)
+}
+
 impl SymbolCanvas<'_> {
     /// Paint with the Graphite canvas colours of `tokens`.
     pub fn with_graphite(mut self, tokens: &ThemeTokens) -> Self {
         let ink = ink_for(tokens);
+        self.ink = CanvasInk::from_tokens(tokens);
         self.bg_color = ink.ground;
         self.grid_color = ink.dot;
         self.body_color = ink.sym;

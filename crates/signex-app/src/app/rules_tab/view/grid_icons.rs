@@ -2,7 +2,9 @@
 //! Table and Text switch), drawn in one ink.
 
 use iced::widget::svg;
-use iced::{Color, Element, Theme, Widget as _};
+use iced::{Color, Element};
+
+use crate::kit::svg_glyph::svg_glyph;
 
 const PLAY: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16"><path d="M5 3.5v9l7.5-4.5z" fill="currentColor"/></svg>"#;
 const SEARCH: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4"/><path d="M10 10l3.5 3.5"/></svg>"#;
@@ -34,12 +36,5 @@ impl Icon {
 
 /// `icon` `side` px square in `ink`.
 pub(super) fn icon<'a, M: 'a>(icon: Icon, side: f32, ink: Color) -> Element<'a, M> {
-    svg(svg::Handle::from_memory(icon.bytes()))
-        .width(side)
-        .height(side)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..svg::Style::default()
-        })
-        .boxed()
+    svg_glyph(svg::Handle::from_memory(icon.bytes()), side, Some(ink))
 }

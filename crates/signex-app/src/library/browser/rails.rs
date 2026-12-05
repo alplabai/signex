@@ -6,6 +6,8 @@ use super::fit::RAIL_W;
 use super::toolbar::COLUMN_BUTTON;
 use super::*;
 use super::{grid, header, look};
+use crate::kit::browser_faces;
+use crate::kit::library_faces::picked_row;
 use crate::library::import_dialog::{self, ImportDialogMsg};
 use iced::widget::svg::Handle;
 use iced_aw::DropDown;
@@ -60,17 +62,7 @@ pub(super) fn sidebar_rail<'a>(
             i18n,
         ));
     }
-    let line = crate::styles::tokens::resolve(tokens).line_soft;
-    col = col.push(
-        container(Space::new())
-            .width(Length::Fill)
-            .height(1.0)
-            .style(move |_: &Theme| iced::widget::container::Style {
-                background: Some(iced::Background::Color(line)),
-                ..iced::widget::container::Style::default()
-            })
-            .boxed(),
-    );
+    col = col.push(crate::kit::divider::horizontal(tokens));
     let mut names: Vec<&String> = lib.tables.keys().collect();
     names.sort();
     for name in names {
@@ -169,16 +161,7 @@ fn read_only_badge<'a>(
     ))
     .id(read_only_badge_id(root))
     .center(Length::Fixed(BADGE_W))
-    .style(move |_: &Theme| iced::widget::container::Style {
-        background: Some(iced::Background::Color(fill)),
-        border: Border {
-            width: 1.0,
-            color: line,
-            radius: crate::styles::Radii::GRAPHITE.pill.into(),
-            ..Border::default()
-        },
-        ..iced::widget::container::Style::default()
-    });
+    .style(browser_faces::ringed_pill(fill, line));
     container(badge)
         .align_right(Length::Fixed(COLUMN_BUTTON))
         .align_bottom(Length::Fixed(COLUMN_BUTTON))
@@ -192,7 +175,6 @@ fn rail_button<'a>(
     on_press: LibraryMessage,
     tokens: &ThemeTokens,
 ) -> Element<'a, LibraryMessage> {
-    use iced::widget::button::{Status, Style};
     let (active_bg, hover_bg) = (look::active_fill(tokens), look::row_hover_fill(tokens));
     let ink = if active {
         crate::panels::graphite::selected_row_inks(tokens).0
@@ -202,23 +184,9 @@ fn rail_button<'a>(
     let b = button(container(header::tinted_icon(icon, TS.body, ink)).center(Length::Fill))
         .width(COLUMN_BUTTON)
         .height(COLUMN_BUTTON)
-        .padding(0)
+        .padding(iced::Padding::ZERO)
         .on_press(on_press)
-        .style(move |_: &Theme, status: Status| Style {
-            background: if active {
-                Some(iced::Background::Color(active_bg))
-            } else if matches!(status, Status::Hovered | Status::Pressed) {
-                Some(iced::Background::Color(hover_bg))
-            } else {
-                None
-            },
-            text_color: ink,
-            border: Border {
-                radius: crate::styles::Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            ..Style::default()
-        });
+        .style(picked_row(active.then_some(active_bg), hover_bg, ink, true));
     b.boxed()
 }
 
@@ -231,7 +199,6 @@ pub(super) fn preview_rail<'a>(
     tokens: &'a ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, LibraryMessage> {
-    use iced::widget::button::{Status, Style};
     let r = crate::styles::tokens::resolve(tokens);
     let (edge, ink) = (theme_ext::border_color(tokens), r.ink3);
     let hover = crate::styles::tokens::overlay(tokens, crate::styles::tokens::Overlay::Hover);
@@ -249,22 +216,11 @@ pub(super) fn preview_rail<'a>(
     let toggle = button(container(header::tinted_icon(icon, TS.body, ink)).center(Length::Fill))
         .width(COLUMN_BUTTON)
         .height(COLUMN_BUTTON)
-        .padding(0)
+        .padding(iced::Padding::ZERO)
         .on_press(LibraryMessage::BrowserPreviewToggled {
             library_path: library_path.to_path_buf(),
         })
-        .style(move |_: &Theme, status: Status| Style {
-            background: (open || matches!(status, Status::Hovered | Status::Pressed))
-                .then_some(iced::Background::Color(hover)),
-            text_color: ink,
-            border: Border {
-                width: 1.0,
-                color: edge,
-                radius: crate::styles::Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            ..Style::default()
-        });
+        .style(browser_faces::edged_toggle(open, hover, ink, edge));
     let body = iced::widget::column![grid::with_tooltip(toggle.boxed(), t!(i18n, tip), tokens)]
         .align_x(iced::Alignment::Center)
         .width(Length::Fill)
@@ -287,22 +243,6 @@ fn rail_frame<'a>(
     container(content)
         .width(Length::Fixed(RAIL_W))
         .height(Length::Fill)
-        .style(move |_: &Theme| iced::widget::container::Style {
-            background: Some(iced::Background::Color(panel)),
-            border: if line_left {
-                Border {
-                    color: line,
-                    left: iced::border::Side::default().width(1.0),
-                    ..Border::default()
-                }
-            } else {
-                Border {
-                    color: line,
-                    right: iced::border::Side::default().width(1.0),
-                    ..Border::default()
-                }
-            },
-            ..iced::widget::container::Style::default()
-        })
+        .style(browser_faces::side_pane(panel, line, line_left))
         .boxed()
 }

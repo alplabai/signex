@@ -10,7 +10,7 @@
 //! the open libraries' cached prices at the project's board quantity.
 
 use iced::widget::{Column, Row, column, container, pick_list, row, scrollable};
-use iced::{Alignment, Element, Length, Widget as _};
+use iced::{Alignment, Element, Length, Padding, Widget as _};
 use signex_i18n::{UserText, ids, t};
 use signex_output::{
     ComparedPart, PartChange, PartInVariant, VariantComparison, VariantCost, VariantMatrix,
@@ -27,6 +27,7 @@ use super::manager::CompareSides;
 use super::{Manager, Parts, VariantManagerMsg, medium, mono};
 use crate::app::Message;
 use crate::choice::Choice;
+use crate::kit::{inset, list_box};
 use crate::styles::tokens::resolve;
 use crate::styles::{PillTone, ti};
 
@@ -146,7 +147,7 @@ pub(super) fn probe_message(m: &Manager<'_>, part: &ComparedPart) -> Message {
 /// The two side selects with the swap button between them.
 fn header<'a>(m: &Manager<'_>, sides: &CompareSides) -> Element<'a, Message> {
     let swap = button(text(t!(m.i18n, ids::VARIANT_MANAGER_COMPARE_SWAP_MARK)).size(TS.body))
-        .padding([0.0, SP.m])
+        .padding(inset::horizontal(SP.m))
         .style(crate::styles::ghost_button(m.tokens))
         .on_press(manager_message(m, VariantManagerMsg::CompareSwapped));
     let swap = signex_widgets::tooltip(
@@ -300,7 +301,7 @@ fn difference<'a>(
     };
     let from = text(UserText::new(from)).size(TS.body).color(ink).boxed();
     button(three(designator, from, value_pill(to, tone, m)))
-        .padding(0.0)
+        .padding(Padding::ZERO)
         .width(Length::Fill)
         .style(crate::styles::ghost_button(m.tokens))
         .on_press(probe_message(m, part))
@@ -354,7 +355,7 @@ fn parameter_tone(name: &str) -> PillTone {
 /// The right side of a difference: a pill of `words` in `tone`.
 fn value_pill<'a>(words: String, tone: PillTone, m: &Manager<'_>) -> Element<'a, Message> {
     container(text(UserText::new(words)).size(TS.caption).font(medium()))
-        .padding([0.0, SP.m * 0.75])
+        .padding(inset::horizontal(list_box::PILL_PAD_X))
         .style(crate::styles::pill(m.tokens, tone))
         .boxed()
 }

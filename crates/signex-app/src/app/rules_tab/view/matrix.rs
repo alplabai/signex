@@ -8,7 +8,7 @@
 use std::sync::LazyLock;
 
 use iced::widget::{Column, Row, Space, container, mouse_area, scrollable, svg};
-use iced::{Alignment, Background, Border, Element, Length, Point, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Point, Widget as _};
 use signex_drc_dsl::table::matrix::{self, CellKey, OBJECT_PAIRS};
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_types::coord::Unit;
@@ -24,6 +24,8 @@ use crate::app::rules_tab::grid::mm_text;
 use crate::app::rules_tab::matrix::{
     ClassClearances, MatrixDefaults, MatrixPreview, Shown, default_key, matrix_preview, shown,
 };
+use crate::kit::svg_glyph::svg_ink;
+use crate::kit::{surface, tab_faces};
 use crate::styles::{Radii, ti, tokens, tokens::resolve};
 
 static UNDO: LazyLock<svg::Handle> = LazyLock::new(|| {
@@ -292,16 +294,7 @@ fn object_card<'a>(frame: &Frame<'a>, a: String, b: String) -> Element<'a, Messa
             .push(rows.boxed()),
     )
     .padding([SP.m, SP.l])
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(raised)),
-        border: Border {
-            width: 1.0,
-            color: accent,
-            radius: Radii::GRAPHITE.card.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(surface::framed(Some(raised), accent, Radii::GRAPHITE.card))
     .boxed()
 }
 
@@ -405,16 +398,11 @@ fn pair_row<'a>(frame: &Frame<'a>, key: CellKey, whole: Option<&CellKey>) -> Ele
             .push(input.boxed())
             .push(clear),
     )
-    .style(move |_: &Theme| container::Style {
-        background: is_pinned.then_some(Background::Color(wash)),
-        // The pair label on the pinned row's fill takes its ink.
-        text_color: is_pinned.then_some(wash_ink),
-        border: Border {
-            radius: Radii::GRAPHITE.small.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    });
+    // The pair label on the pinned row's fill takes its ink.
+    .style(tab_faces::tint_when(
+        is_pinned.then_some((wash, wash_ink)),
+        Radii::GRAPHITE.small,
+    ));
     mouse_area(line)
         .on_enter(up(RulesTabMsg::MatrixHovered {
             project_id: id,
@@ -429,13 +417,7 @@ fn pair_row<'a>(frame: &Frame<'a>, key: CellKey, whole: Option<&CellKey>) -> Ele
 
 /// The ↺ of a written row, in `ink`.
 fn undo_glyph<'a>(ink: iced::Color) -> iced::widget::Svg<'a> {
-    svg(UNDO.clone())
-        .width(TS.body)
-        .height(TS.body)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..svg::Style::default()
-        })
+    svg_ink(UNDO.clone(), TS.body, ink)
 }
 
 /// The grey text of an unset Pour – Any row: the global clearance it follows,

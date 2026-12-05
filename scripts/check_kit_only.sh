@@ -4,10 +4,14 @@
 # (scripts/kit-only-files.txt) may not grow hand-built styling again. For each
 # listed file, the production code (everything before an inline
 # `#[cfg(test)] mod x {`) is scanned for the three shapes the style ratchet
-# counts, with the same patterns as scripts/check_style_ratchet.sh:
+# counts, with the patterns of scripts/check_style_ratchet.sh, widened for raw
+# colours (#3501):
 #
 #   inline_style_closures   `.style(|`, `.style(move |` or `<mod>::Style {`
-#   raw_colors              `Color::from_rgb`, `from_rgba`, `from_rgb8`, `from_rgba8`
+#   raw_colors              `Color::from_rgb`, `from_rgba`, `from_rgb8`, `from_rgba8`,
+#                           a `Color { .. }` literal or a `parse_hex(` call; a
+#                           `-> Color {` or `for Color {` (a body, not a colour)
+#                           is not counted
 #   numeric_padding_spacing `.padding(` / `.spacing(` with a numeric literal
 #
 # A line counts once per kind; comment lines are not counted.
@@ -53,11 +57,17 @@ found_counts() {
       kinds[1] = "inline_style_closures"
       pats[1]  = "\\.style\\((move[[:space:]]+)?\\||[a-z_]+::Style[[:space:]]*\\{"
       kinds[2] = "raw_colors"
-      pats[2]  = "Color::from_rgba?8?\\("
+      # A literal that sets the red channel builds a colour; one that only
+      # sets alpha over a token (`Color { a: 0.4, ..ink }`) does not count.
+      pats[2]  = "Color::from_rgba?8?\\(|parse_hex\\(|(^|[^A-Za-z0-9_])Color[[:space:]]*\\{[[:space:]]*r[[:space:]]*[:,]"
+      # A `Color {` that ends its line, unless it opens a body
+      # (`-> Color {`, `for Color {`): the next line decides.
+      open_lit = "(^|[^A-Za-z0-9_])Color[[:space:]]*\\{[[:space:]]*$"
+      type_pos = "(->|[^A-Za-z0-9_]for)[[:space:]]+([A-Za-z0-9_]+::)*Color[[:space:]]*\\{[[:space:]]*$"
       kinds[3] = "numeric_padding_spacing"
       pats[3]  = "\\.(padding|spacing)\\(([^)]*[^A-Za-z0-9_.])?[0-9]"
     }
-    FNR == 1 { skip = 0; pending = 0 }
+    FNR == 1 { skip = 0; pending = 0; lit = 0 }
     skip { next }
     {
       line = $0
@@ -76,8 +86,10 @@ found_counts() {
       }
       if (line ~ /^[[:space:]]*#\[cfg\(test\)\]/) { pending = 1; next }
       if (line ~ /^[[:space:]]*\/\//) { next }
+      split_red = (lit && line ~ /^[[:space:]]*r[[:space:]]*[:,]/)
+      lit = (line ~ open_lit && line !~ type_pos)
       for (i = 1; i <= 3; i++)
-        if (line ~ pats[i]) n[FILENAME " " kinds[i]]++
+        if (line ~ pats[i] || (i == 2 && split_red)) n[FILENAME " " kinds[i]]++
     }
     END { for (k in n) print k, n[k] }
   ' | sort

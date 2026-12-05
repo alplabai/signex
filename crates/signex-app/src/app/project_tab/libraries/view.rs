@@ -18,6 +18,7 @@ use super::super::table::{SP, TS, TableRow, grid_table, icon_move_buttons, secti
 use super::{LibraryMount, LibraryRow, kind_words, path_tail};
 use crate::app::Message;
 use crate::app::state::ProjectId;
+use crate::kit::tab_faces;
 use crate::styles::{ti, tokens::resolve};
 
 /// Width of the Kind column (110 px).
@@ -160,7 +161,7 @@ fn name_cell<'a>(library: &LibraryRow, tokens: &ThemeTokens) -> Element<'a, Mess
             .wrapping(iced::widget::text::Wrapping::None)
             .ellipsis(iced::widget::text::Ellipsis::End),
     ]
-    .spacing(SP.s + SP.xs * 0.5)
+    .spacing(tab_faces::GLYPH_GAP)
     .align_y(Alignment::Center)
     .boxed()
 }

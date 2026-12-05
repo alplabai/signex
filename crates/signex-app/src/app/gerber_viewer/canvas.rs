@@ -378,7 +378,7 @@ impl BoardView<'_> {
         let [r, g, b] = look.colour;
         let ink = Color {
             a: strength,
-            ..Color::from_rgb8(r, g, b)
+            ..crate::kit::swatch::opaque([r, g, b])
         };
         let as_rings = self.open.drills_on_top && is_drill(function);
         for object in &entry.image.objects {

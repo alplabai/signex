@@ -5,7 +5,7 @@
 //! the selected kind and each keep-out's "Keep-Out K1 · Bottom".
 
 use iced::widget::{Row, Space, container, row};
-use iced::{Alignment, Background, Border, Color, Element, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Widget as _};
 use signex_gerber::DifferenceKind;
 use signex_i18n::{Arg, I18n, MessageId, ids, t};
 use signex_types::pcb_layer::CopperLayer;
@@ -19,6 +19,7 @@ use crate::app::gerber_viewer::GerberViewerMsg;
 use crate::app::gerber_viewer::state::OpenPackage;
 use crate::app::gerber_viewer::view::Look;
 use crate::app::gerber_viewer::view::board_overlay::{INK, card};
+use crate::kit::prefs_faces;
 use crate::styles::{Spacing, TypeScale};
 
 const TS: TypeScale = TypeScale::DEFAULT;
@@ -82,17 +83,8 @@ fn key<'a>(
     edge: Color,
 ) -> Element<'a, GerberViewerMsg> {
     let side = TS.caption * SWATCH_EMS;
-    let swatch =
-        container(Space::new().width(side).height(side)).style(move |_: &Theme| container::Style {
-            background: fill.map(Background::Color),
-            border: Border {
-                color: edge,
-                width: 1.5,
-                radius: (side / 5.0).into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+    let swatch = container(Space::new().width(side).height(side))
+        .style(prefs_faces::framed_with_width(fill, edge, 1.5, side / 5.0));
     row![swatch, text(look.t(name)).size(TS.caption).color(INK)]
         .spacing(SP.xs)
         .align_y(Alignment::Center)

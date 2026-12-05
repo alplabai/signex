@@ -177,10 +177,7 @@ impl Signex {
             container(iced::widget::Space::new())
                 .width(Length::Fill)
                 .height(Length::Fill)
-                .style(move |_: &iced::Theme| container::Style {
-                    background: Some(iced::Background::Color(scrim)),
-                    ..container::Style::default()
-                }),
+                .style(crate::kit::surface::fill(Some(scrim))),
         )
         .on_press(on_press)
         .boxed()

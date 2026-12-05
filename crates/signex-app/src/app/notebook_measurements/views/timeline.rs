@@ -6,7 +6,7 @@
 //! Design notes, which the Notebook tab routes here.
 
 use iced::widget::{Column, Row, canvas, column, container, pick_list, row};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Padding, Widget as _};
 use signex_i18n::{I18n, UserText, ids, t};
 use signex_notebook::Reference;
 use signex_notebook::measurement::{Timeline, TimelineEntry, Verdict, quantity_text};
@@ -17,7 +17,18 @@ use signex_widgets::{button, text};
 
 use super::chart::{ChartInk, TimelineChart, layout, limit_line};
 use super::{GAP, PAD, TS, target_label};
+use crate::kit::surface;
 use crate::styles::{DialogButtonKind, dialog_button, ghost_button, ti, tokens::resolve};
+
+/// The gap in the header between the title and the quantity pick.
+const HEADING_GAP: f32 = GAP * 1.5;
+/// The gap between a pair that sits side by side (a count and its export, a
+/// row's text and its value).
+const PAIR_GAP: f32 = GAP * 2.0;
+/// The gap between the chart's captions.
+const CAPTION_GAP: f32 = GAP * 3.0;
+/// The gap between the lines of an entry.
+const LINE_GAP: f32 = GAP / 2.0;
 
 /// The chart's height, from the type scale.
 const CHART_HEIGHT: f32 = TS.body * 96.0 / 12.0;
@@ -73,7 +84,7 @@ pub(crate) fn timeline_panel<'a, M: Clone + 'a>(
             .size(TS.body)
             .color(r.ink3),
     ]
-    .spacing(GAP * 1.5)
+    .spacing(HEADING_GAP)
     .align_y(Alignment::Center);
     if several {
         heading = heading.push(quantity_pick(
@@ -128,12 +139,12 @@ pub(crate) fn timeline_panel<'a, M: Clone + 'a>(
             .size(TS.caption)
             .color(r.accent_text),
     )
-    .padding(0)
+    .padding(Padding::ZERO)
     .style(ghost_button(tokens))
     .on_press(actions.export_pressed);
     body = body.push(
         row![text(summary).size(TS.caption).color(r.ink3), export]
-            .spacing(GAP * 2.0)
+            .spacing(PAIR_GAP)
             .align_y(Alignment::Center)
             .boxed(),
     );
@@ -142,15 +153,7 @@ pub(crate) fn timeline_panel<'a, M: Clone + 'a>(
     container(body)
         .padding(PAD)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                color: line,
-                width: 1.0,
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::framed(Some(fill), line, 0.0))
         .boxed()
 }
 
@@ -195,7 +198,7 @@ fn chart_block<'a, M: Clone + 'a>(
         limit: ti(tokens.error),
         computed: r.info,
     };
-    let mut captions = Row::new().spacing(GAP * 3.0);
+    let mut captions = Row::new().spacing(CAPTION_GAP);
     if let Some(limit) = timeline.limit {
         let value = quantity_text(&si::number(limit_line(limit), 3), &timeline.unit);
         captions = captions.push(
@@ -246,7 +249,7 @@ fn entry_row<'a, M: Clone + 'a>(
         let board = entry.board.as_str();
         head.push(t!(i18n, ids::NOTEBOOK_TIMELINE_BOARD, "board" => board).into_string());
     }
-    let mut lines = Column::new().spacing(GAP / 2.0).width(Length::Fill).push(
+    let mut lines = Column::new().spacing(LINE_GAP).width(Length::Fill).push(
         text(UserText::new(head.join(" · ")))
             .size(TS.caption)
             .color(ti(tokens.text)),
@@ -294,7 +297,7 @@ fn entry_row<'a, M: Clone + 'a>(
         lines,
         text(UserText::new(value)).size(TS.caption).color(value_ink),
     ]
-    .spacing(GAP * 2.0)
+    .spacing(PAIR_GAP)
     .align_y(Alignment::Start);
     button(content)
         .padding(GAP)

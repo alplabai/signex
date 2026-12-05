@@ -67,10 +67,7 @@ pub(crate) fn menu_scrim_fill<'a, M: 'a>() -> Element<'a, M> {
     iced::widget::container(iced::widget::Space::new())
         .width(iced::Length::Fill)
         .height(iced::Length::Fill)
-        .style(move |_: &iced::Theme| iced::widget::container::Style {
-            background: Some(iced::Background::Color(scrim)),
-            ..iced::widget::container::Style::default()
-        })
+        .style(crate::kit::surface::fill(Some(scrim)))
         .boxed()
 }
 

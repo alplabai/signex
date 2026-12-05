@@ -43,6 +43,8 @@ use super::*;
 /// Default type / spacing scales; equal to the old literals at the default size.
 const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
 const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
+/// How dark the dim over a locked window is.
+const LOCKED_DIM: f32 = 0.22;
 /// Narrowest the chrome search bar shrinks to before it starts
 /// overlapping the menu row. Still wide enough for a few query words.
 pub(crate) const CHROME_SEARCH_BAR_MIN_WIDTH: f32 = 160.0;
@@ -160,7 +162,10 @@ impl Signex {
                 .size(TS.body)
                 .color(text_c)
         ])
-        .padding([SP.s, 10.0])
+        .padding(crate::kit::inset::xy(
+            crate::kit::view_faces::TAB_TIP_PAD_X,
+            SP.s,
+        ))
         .boxed();
         let pill = TabPill::new(inner, pill_style).boxed();
         // Anchor near the cursor (right + below) so the pointer
@@ -460,12 +465,10 @@ impl Signex {
         .center_x(Length::Fill)
         .center_y(Length::Fill)
         // A light dim, so a locked window reads as locked at a glance.
-        .style(|_: &iced::Theme| iced::widget::container::Style {
-            background: Some(iced::Background::Color(iced::Color::from_rgba(
-                0.0, 0.0, 0.0, 0.22,
-            ))),
-            ..Default::default()
-        });
+        .style(crate::kit::surface::fill(Some(iced::Color {
+            a: LOCKED_DIM,
+            ..iced::Color::BLACK
+        })));
         iced::widget::opaque(
             iced::widget::mouse_area(hint)
                 .on_press(Message::Window(WindowMsg::LockedWindowClicked)),

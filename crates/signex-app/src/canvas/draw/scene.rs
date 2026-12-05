@@ -420,7 +420,7 @@ impl SchematicCanvas<'_> {
                 let sy0 = p_min.y.min(p_max.y) - margin;
                 let sx1 = p_min.x.max(p_max.x) + margin;
                 let sy1 = p_min.y.max(p_max.y) + margin;
-                let dim = iced::Color::from_rgba(0.05, 0.05, 0.08, 0.55);
+                let dim = self.prefs.canvas_ink.dim_wash;
                 let dim_frame = {
                     let mut f = canvas::Frame::new(renderer, bounds.size());
                     let bw = bounds.width;

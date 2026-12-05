@@ -7,10 +7,10 @@
 
 use std::ops::Range;
 
-use iced::advanced::text::{self as core_text, highlighter};
+use iced::advanced::text as core_text;
 use iced::widget::text::LineHeight;
 use iced::widget::{Column, Row, Space, Stack, container, scrollable, text_editor};
-use iced::{Alignment, Background, Border, Color, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Theme, Widget as _};
 use signex_drc_dsl::{Diagnostic, Level};
 use signex_i18n::{ids, t};
 use signex_widgets::{button, text};
@@ -18,6 +18,7 @@ use signex_widgets::{button, text};
 use super::{Frame, SP, TS, up, user};
 use crate::app::Message;
 use crate::app::rules_tab::{RulesTabMsg, RulesText};
+use crate::kit::{inset, surface, tab_faces, view_faces};
 use crate::styles::{Radii, ti, tokens::resolve};
 
 /// Line height of the code field and its gutter, in em of the text size.
@@ -197,34 +198,16 @@ pub(super) fn view<'a>(frame: &Frame<'a>, rules_text: &'a RulesText) -> Element<
         .padding([SP.m, SP.m])
         .wrapping(core_text::Wrapping::None)
         .height(Length::Shrink)
-        .style(move |_: &Theme, _| text_editor::Style {
-            background: Background::Color(Color::TRANSPARENT),
-            border: Border::default(),
-            placeholder: faint,
-            value: ink,
-            selection,
-        })
+        .style(tab_faces::bare_editor(faint, ink, selection))
         .highlight_with::<RuleHighlighter>(marks, move |token: Token, _: &Theme| match token {
-            Token::Keyword => highlighter::Style {
-                color: Some(keyword),
-                style: None,
-            },
-            Token::Number => highlighter::Style {
-                color: Some(number),
-                style: None,
-            },
-            Token::Quoted => highlighter::Style {
-                color: Some(quoted),
-                style: None,
-            },
-            Token::Problem => highlighter::Style {
-                color: Some(error),
-                style: Some(iced::font::Style::Italic),
-            },
+            Token::Keyword => view_faces::span_look(Some(keyword), None),
+            Token::Number => view_faces::span_look(Some(number), None),
+            Token::Quoted => view_faces::span_look(Some(quoted), None),
+            Token::Problem => view_faces::span_look(Some(error), Some(iced::font::Style::Italic)),
         });
     // One strip per line under the editor; a rejected line gets the wash.
     let lines = rules_text.content.line_count().max(1);
-    let mut wash: Column<Element<'a, Message>> = Column::new().padding([SP.m, 0.0]);
+    let mut wash: Column<Element<'a, Message>> = Column::new().padding(inset::vertical(SP.m));
     let mut gutter: Column<Element<'a, Message>> = Column::new().padding([SP.m, SP.s]);
     let err_soft = r.err_soft;
     for line in 0..lines {
@@ -233,10 +216,7 @@ pub(super) fn view<'a>(frame: &Frame<'a>, rules_text: &'a RulesText) -> Element<
             container(Space::new())
                 .width(Length::Fill)
                 .height(line_px)
-                .style(move |_: &Theme| container::Style {
-                    background: bad.then_some(Background::Color(err_soft)),
-                    ..container::Style::default()
-                })
+                .style(surface::fill(bad.then_some(err_soft)))
                 .boxed(),
         );
         gutter = gutter.push(
@@ -256,10 +236,7 @@ pub(super) fn view<'a>(frame: &Frame<'a>, rules_text: &'a RulesText) -> Element<
         .push_under(wash.boxed())
         .width(Length::Fill);
     let (field, line, sunken) = (r.field, ti(tokens.border), r.sunken);
-    let gutter = container(gutter).style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(sunken)),
-        ..container::Style::default()
-    });
+    let gutter = container(gutter).style(surface::fill(Some(sunken)));
     let code_field = container(
         scrollable(
             Row::new()
@@ -272,16 +249,7 @@ pub(super) fn view<'a>(frame: &Frame<'a>, rules_text: &'a RulesText) -> Element<
         .height(Length::Fill),
     )
     .height(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(field)),
-        border: Border {
-            width: 1.0,
-            color: line,
-            radius: Radii::GRAPHITE.control.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    });
+    .style(surface::framed(Some(field), line, Radii::GRAPHITE.control));
     let mut body: Column<Element<'a, Message>> = Column::new()
         .spacing(SP.s)
         .height(Length::Fill)
@@ -355,15 +323,7 @@ fn banner<'a>(
     container(content)
         .padding([SP.s, SP.m])
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            text_color: Some(ink),
-            border: Border {
-                radius: Radii::GRAPHITE.control.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(tab_faces::tinted_radius(fill, ink, Radii::GRAPHITE.control))
         .boxed()
 }
 

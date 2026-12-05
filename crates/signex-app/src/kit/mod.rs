@@ -23,9 +23,11 @@
 //! `scripts/check_style_ratchet.sh` counts what is still hand-written.
 
 pub mod bar_faces;
+pub mod browser_faces;
 pub mod button;
 pub mod button_faces;
 pub mod callout;
+pub mod canvas_ink;
 pub mod card;
 pub mod check_pip;
 pub mod chip;
@@ -81,12 +83,14 @@ pub mod stat_tile;
 pub mod surface;
 pub mod svg_glyph;
 pub mod swatch;
+pub mod tab_faces;
 pub mod table;
 pub mod table_header;
 pub mod tile_grid;
 pub mod toggle_row;
 pub mod tooltip;
 pub mod unit_field;
+pub mod view_faces;
 
 pub use button::{ButtonSize, danger, ghost, link, primary, secondary, small};
 pub use callout::callout;

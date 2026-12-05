@@ -100,6 +100,25 @@ fn the_dialog_reads_as_drawn() {
     );
 }
 
+/// The dialog's toolbar, grid, sidebar and footer build in both Graphite
+/// themes.
+#[test]
+fn the_dialog_builds_in_both_graphite_themes() {
+    use signex_types::theme::{ThemeId, theme_tokens};
+
+    let mut app = app_with_dialog();
+    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        app.document_view.panel_ctx.tokens = theme_tokens(theme);
+        let texts = shown(&app);
+        for label in ["Variant", "Grouped", "Cancel", "Export CSV\u{2026}"] {
+            assert!(
+                texts.iter().any(|t| t == label),
+                "{theme:?}: {label:?} not in {texts:#?}"
+            );
+        }
+    }
+}
+
 /// Mockup row 112: the Columns list ends with its last row (Alternates)
 /// wholly inside the card, with no rule under it, in both themes.
 #[test]

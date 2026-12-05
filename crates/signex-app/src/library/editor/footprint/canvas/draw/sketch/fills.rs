@@ -8,15 +8,13 @@ use crate::library::editor::footprint::state::FootprintContent;
 use iced::Color;
 use iced::widget::canvas::{self, Path};
 
+use super::super::graphite::board_ink;
 use super::role_tags::{draw_loop_tag, loop_tag};
 use crate::library::editor::footprint::canvas::FootprintCanvasState;
 use crate::library::editor::footprint::layers::{FpLayer, LayerPalette};
 use crate::library::editor::footprint::state::FootprintEditorState;
 
-/// The plate of a selected and of an idle loop without a role, and the
-/// alpha a role's colour fills an idle and a selected loop at.
-const SELECTED_PLATE: Color = Color::from_rgba(0.30, 0.55, 0.92, 0.45);
-const IDLE_PLATE: Color = Color::from_rgba(0.55, 0.75, 0.98, 0.18);
+/// The alpha a role's colour fills an idle and a selected loop at.
 const ROLE_ALPHA: f32 = 0.20;
 const SELECTED_ROLE_ALPHA: f32 = 0.45;
 
@@ -227,8 +225,8 @@ fn loop_fill(sketch: &signex_sketch::SketchData, closed: &ClosedLoop, selected: 
             ..c
         },
         (Some(c), false) => Color { a: ROLE_ALPHA, ..c },
-        (None, true) => SELECTED_PLATE,
-        (None, false) => IDLE_PLATE,
+        (None, true) => board_ink().loop_selected_plate,
+        (None, false) => board_ink().loop_idle_plate,
     }
 }
 
@@ -278,6 +276,10 @@ mod tests {
 
     use super::*;
     use crate::library::editor::footprint::sketch_dispatch::set_entity_role;
+
+    /// The plate of a selected and of an idle loop without a role.
+    const SELECTED_PLATE: Color = Color::from_rgba(0.30, 0.55, 0.92, 0.45);
+    const IDLE_PLATE: Color = Color::from_rgba(0.55, 0.75, 0.98, 0.18);
 
     /// A 4 x 2 mm rectangle of four lines, and its lines.
     fn rectangle() -> (Footprint, Vec<SketchEntityId>) {

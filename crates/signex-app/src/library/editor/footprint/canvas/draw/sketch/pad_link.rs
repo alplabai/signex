@@ -16,12 +16,15 @@ use crate::library::editor::footprint::canvas::FootprintCanvasState;
 use crate::library::editor::footprint::state::pad_link::driving_profile;
 use crate::library::editor::footprint::state::{FootprintEditorState, PadLinkOutline};
 
-use super::SELECTION;
+use super::selection;
 
-const HALO: Color = Color {
-    a: 0.30,
-    ..SELECTION
-};
+/// The wide soft stroke under a highlighted path.
+fn halo() -> Color {
+    Color {
+        a: 0.30,
+        ..selection()
+    }
+}
 const STROKE_PX: f32 = 2.5;
 const HALO_PX: f32 = 7.0;
 const POINT_RING_PX: f32 = 6.0;
@@ -87,7 +90,7 @@ pub(in crate::library::editor::footprint::canvas::draw) fn draw_pad_link_profile
     }
     for corner in handle_points(&outlines) {
         let dot = Path::circle(cstate.world_to_screen(corner), HANDLE_RADIUS_PX);
-        frame.fill(&dot, SELECTION);
+        frame.fill(&dot, selection());
     }
     let label = state.canvas_text.pad_link_label.as_str();
     if let Some(source) = outlines.iter().find(|o| !o.is_instance)
@@ -96,7 +99,7 @@ pub(in crate::library::editor::footprint::canvas::draw) fn draw_pad_link_profile
         frame.fill_text(canvas::Text {
             content: label.to_string(),
             position: label_anchor(source.corners.map(|c| cstate.world_to_screen(c))),
-            color: SELECTION,
+            color: selection(),
             size: LABEL_TEXT_PX.into(),
             align_y: iced::alignment::Vertical::Bottom,
             ..canvas::Text::default()
@@ -106,12 +109,15 @@ pub(in crate::library::editor::footprint::canvas::draw) fn draw_pad_link_profile
 
 /// The halo and selection stroke of a highlighted path.
 fn paint(frame: &mut canvas::Frame, path: &Path) {
-    frame.stroke(path, Stroke::default().with_width(HALO_PX).with_color(HALO));
+    frame.stroke(
+        path,
+        Stroke::default().with_width(HALO_PX).with_color(halo()),
+    );
     frame.stroke(
         path,
         Stroke::default()
             .with_width(STROKE_PX)
-            .with_color(SELECTION),
+            .with_color(selection()),
     );
 }
 
@@ -193,7 +199,7 @@ fn stroke_instance(frame: &mut canvas::Frame, outline: &Path) {
             },
             ..Stroke::default()
                 .with_width(STROKE_PX)
-                .with_color(SELECTION)
+                .with_color(selection())
         },
     );
 }
