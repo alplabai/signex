@@ -19,6 +19,9 @@
 //! toward both whether it is accepted or not, and a file already in the font
 //! system (`fonts::project_fonts::loaded_content`) counts again for each
 //! project that lists it, so closing and reopening a project resets nothing.
+//! The faces cut out of a collection count toward the byte cap on top of
+//! the file, on the read that cuts them and on every later one that keeps
+//! them.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -34,10 +37,10 @@ use signex_types::project::{
 
 use crate::app::state::untrusted_file::read_regular_file;
 use crate::fonts::catalog::FontCatalog;
-use crate::fonts::project_fonts::LoadedContent;
+use crate::fonts::project_fonts::{LoadedContent, LoadedFace};
 
 use super::collection::{
-    self, is_listed, lacks_listed_face, listed_face_names, names_listed, registered_families,
+    self, lacks_listed_face, listed_cut_bytes, listed_face_names, names_listed, registered_families,
 };
 
 /// One font file read from the project's folder and accepted.
@@ -51,6 +54,27 @@ pub struct ReadFontFile {
     /// The size of the file on disk, the whole collection when `bytes` is
     /// one face of it: what counts toward the caps.
     pub file_bytes: u64,
+    /// The face's index in the file; 0 for a file handed over whole.
+    pub index: usize,
+    /// The size of `bytes` when they were cut out of a collection, which
+    /// counts toward the byte cap too; 0 for a file handed over whole.
+    pub cut_bytes: u64,
+}
+
+impl ReadFontFile {
+    /// What the process-wide record keeps once this face is in the font
+    /// system: a later read keeps the file and charges what this one did.
+    pub fn loaded_content(&self) -> LoadedContent {
+        LoadedContent {
+            bytes: self.file_bytes,
+            families: self.families.clone(),
+            faces: vec![LoadedFace {
+                index: self.index,
+                families: self.families.clone(),
+                cut_bytes: self.cut_bytes,
+            }],
+        }
+    }
 }
 
 /// A file this read refused, and why, for the Messages line.
@@ -214,23 +238,16 @@ pub(super) fn read_font_files(
             read.missing.push(path);
         } else if plan.rejected.contains(&path) {
             read.refused.push(path);
-        } else if let Some(content) = (plan.loaded)(&path).filter(|content| {
-            !lacks_listed_face(&path, &families_listing(plan.fonts, &path), content)
-        }) {
+        } else if let Some(content) = (plan.loaded)(&path)
+            .filter(|content| !lacks_listed_face(&families_listing(plan.fonts, &path), content))
+        {
             if !std::fs::metadata(&target).is_ok_and(|meta| meta.is_file()) {
                 read.missing.push(path);
                 continue;
             }
+            // Every listed family is in the content (a file lacking one is
+            // read again below), so only the names are checked here.
             let listed = families_listing(plan.fonts, &path);
-            if !content.families.iter().any(|name| is_listed(&listed, name)) {
-                let why = Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_WRONG_FAMILY).arg(
-                    "found",
-                    content.families.first().cloned().unwrap_or_default(),
-                );
-                read.refused.push(path.clone());
-                read.warnings.push(RefusedFont { path, why });
-                continue;
-            }
             // The content passed this when it was loaded, but another project
             // may hold one of its names now from different content. The same
             // file under the same name in two projects is fine.
@@ -246,7 +263,10 @@ pub(super) fn read_font_files(
                 continue;
             }
             count += 1;
-            total = total.saturating_add(content.bytes);
+            // The same charge as the read that loaded it: the file, plus the
+            // listed faces cut out of it.
+            total = (total.saturating_add(content.bytes))
+                .saturating_add(listed_cut_bytes(&content.faces, &listed));
             warn_absent_families(&mut read, &path, &listed, &content.families);
             read.names.insert(path.clone(), content.families);
             read.kept.push(path);
@@ -306,18 +326,21 @@ pub(super) fn read_font_files(
                 Some(Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_NOT_HASHED))
             };
             let file_bytes = bytes.len() as u64;
-            let loaded_names = prior.map(|prior| prior.families).unwrap_or_default();
+            let prior_faces = prior.map(|prior| prior.faces).unwrap_or_default();
+            let loaded_faces: Vec<usize> = prior_faces.iter().map(|face| face.index).collect();
             // The faces cut from a collection count toward the byte budget
-            // as well as the file they came from.
-            let cut_bytes = collection::is_collection(&bytes);
+            // as well as the file they came from: those cut now, and the
+            // listed ones an earlier read cut (as the kept path charges).
+            let is_cut = collection::is_collection(&bytes);
+            let prior_cut = listed_cut_bytes(&prior_faces, &listed);
             let cut = match why {
                 Some(_) => Ok(Vec::new()),
                 None => collection::faces_to_load(
                     bytes,
                     &faces,
                     &|names| names_listed(names, &listed),
-                    &loaded_names,
-                    plan.max_total_bytes.saturating_sub(total),
+                    &loaded_faces,
+                    (plan.max_total_bytes.saturating_sub(total)).saturating_sub(prior_cut),
                 ),
             };
             match (why, cut) {
@@ -331,9 +354,7 @@ pub(super) fn read_font_files(
                     read.warnings.push(RefusedFont { path, why });
                 }
                 (None, Ok(cut)) => {
-                    if cut_bytes {
-                        total += cut.iter().map(|face| face.bytes.len() as u64).sum::<u64>();
-                    }
+                    total = total.saturating_add(prior_cut);
                     let families = listed_face_names(names, &listed);
                     warn_absent_families(&mut read, &path, &listed, &families);
                     read.names.insert(path.clone(), families);
@@ -341,11 +362,15 @@ pub(super) fn read_font_files(
                         read.kept.push(path.clone());
                     }
                     for face in cut {
+                        let cut_bytes = if is_cut { face.bytes.len() as u64 } else { 0 };
+                        total = total.saturating_add(cut_bytes);
                         read.files.push(ReadFontFile {
                             path: path.clone(),
                             bytes: Arc::new(face.bytes),
                             families: face.families,
                             file_bytes,
+                            index: face.index,
+                            cut_bytes,
                         });
                     }
                 }
@@ -519,6 +544,7 @@ mod tests {
             (path == second).then(|| LoadedContent {
                 bytes: 5,
                 families: vec!["Roboto".into()],
+                faces: Vec::new(),
             })
         };
         let none = HashSet::new();
@@ -678,6 +704,7 @@ mod tests {
             (path == first).then(|| LoadedContent {
                 bytes: 10,
                 families: vec!["Roboto".into()],
+                faces: Vec::new(),
             })
         };
         let none = HashSet::new();
@@ -746,6 +773,7 @@ mod tests {
             (path == first).then(|| LoadedContent {
                 bytes: 10,
                 families: vec!["Roboto".into()],
+                faces: Vec::new(),
             })
         };
         let none = HashSet::new();

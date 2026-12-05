@@ -406,8 +406,16 @@ such faces are registered, the others skipped (#3401 Q12). A collection is
 loaded face by face (#3453): each listed face is cut out as a standalone
 font, so an unlisted sibling family never reaches the font system, and only
 the listed faces' names are judged. A second project listing another family
-of the same file loads that family's faces too, and is not refused. The file
-is named by
+of the same file loads that family's faces too, and is not refused: a file
+already loaded is read again whenever a family the project lists for it is
+missing from what was loaded, and whether it is a collection is read from
+its content (the `ttcf` tag), not its extension, since Add font file keeps
+the source's extension. Loaded faces are remembered face by face, not by
+family name, so a face sharing a name with a loaded one still loads. One
+collection loads at most 16 faces (header entries that point at one table
+directory are one face); a collection header that counts more faces than
+the file has room for, or more than 256 entries, is refused as unreadable
+before the font reader parses it. The file is named by
 the SHA-256 of its content, as Add font file... names it. A file that fails,
 or is not a readable font, is refused with a Messages line naming it and is
 not read again until the project is reopened. Only names the file really
@@ -427,7 +435,10 @@ read lands, not while it runs. A project loads at most 64 font files and 64 MiB 
 already in the font system counts toward both for every project that lists
 it, and a file read from disk counts whether it was accepted or not, so
 reopening resets nothing; the first file past a cap is named once and the
-rest are left unloaded.
+rest are left unloaded. The faces cut out of a collection count toward the
+64 MiB on top of the file: on the read that cuts them, and the same again
+on every later read that keeps the file loaded, so a font past the budget
+when the project opened is still past it after a font is added or removed.
 
 A family row carries the Schematic default badge when it is the Schematic
 defaults font (`font_family`, no new key), and Use for new text on the

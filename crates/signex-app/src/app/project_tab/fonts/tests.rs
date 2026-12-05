@@ -397,7 +397,7 @@ fn settle(app: &mut Signex, task: iced::Task<Message>) {
 /// a project font may not take the name of a bundled one. Same lengths, so
 /// the table offsets hold. Each test takes its own tag: a family another
 /// project registered is refused, and the tests run side by side.
-pub(super) fn spare_font(tag: char) -> Vec<u8> {
+pub(crate) fn spare_font(tag: char) -> Vec<u8> {
     let spare = format!("Robot{tag}");
     fn swap(bytes: &mut [u8], from: &[u8], to: &[u8]) {
         let mut at = 0;
@@ -945,7 +945,7 @@ fn respelled(bytes: &[u8], from: &str, to: &str) -> Vec<u8> {
 
 /// A collection (`.ttc`) of `fonts`, each font's table offsets moved to
 /// where it lands in the file.
-pub(super) fn collection(fonts: &[Vec<u8>]) -> Vec<u8> {
+pub(crate) fn collection(fonts: &[Vec<u8>]) -> Vec<u8> {
     let header = 12 + 4 * fonts.len();
     let mut starts = Vec::with_capacity(fonts.len());
     let mut at = header.next_multiple_of(4);
