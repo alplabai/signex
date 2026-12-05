@@ -768,7 +768,8 @@ facts="$(jq -rn '
   | if .fact == "meta" then ["M", .os, .tree, ((.runs // []) | join(","))]
     elif .fact == "name" then ["N", .name]
     elif .fact == "call" then ["C", .file, .line, .end, .col, .name,
-      (.impl_file // .callee_file), (.impl_line // .callee_line)]
+      (.impl_file // .callee_file), (.impl_line // .callee_line), (if .unresolved then .callee else "-" end)]
+    elif .fact == "impl" then ["I", .trait_fn, .impl_file, .impl_line, .name]
     else empty end
   | map(tostring) | @tsv' "$FACTS")" || stop "jq could not read the lint facts in $FACTS."
 key_now="$(tree_key)"
@@ -815,8 +816,10 @@ fi
 # function is a `helper` hit, unless it sits inside that IO function
 # (recursion). A `dyn` or generic call of a trait method is a port call: it
 # counts only when the trait method's own default body is IO, never by its
-# impls (an impl's direct IO counts in the impl). Rows of
-# test files, shell-own paths and the adapter crates are left out by
+# impls (an impl's direct IO counts in the impl). A call the lint marks
+# `unresolved` (a concrete receiver it could not resolve) counts when any
+# impl of its trait method is IO, so a static call is never taken for a
+# port call. Rows of test files, shell-own paths and the adapter crates are left out by
 # in_scope, calls inside test items below. A helper hit does not make its
 # caller an IO function.
 derived="$(awk -F'\t' -v OFS='\t' '
@@ -829,16 +832,18 @@ derived="$(awk -F'\t' -v OFS='\t' '
   FNR == 1 { part++ }
   part == 1 { if (NF) { n = ++nio; iof[n] = $1; ios[n] = $2 + 0; ioe[n] = $3 + 0; ion[n] = $4; byname[$4] = byname[$4] " " n } next }
   part == 2 { if (NF) { nt[$1]++; ts[$1, nt[$1]] = $2 + 0; te[$1, nt[$1]] = $3 + 0 } next }
+  part == 3 { if ($1 == "I" && !($2 in ioimpl)) { k = io_at($3, $4 + 0, $5); if (k) ioimpl[$2] = k } next }
   NF {
     for (i = 1; i <= nt[$1]; i++) if (ts[$1, i] <= $2 + 0 && $2 + 0 <= te[$1, i]) next
-    k = io_at($6, $7 + 0, $5)
+    k = ($8 != "-" && ($8 in ioimpl)) ? ioimpl[$8] : 0
+    if (!k) k = io_at($6, $7 + 0, $5)
     if (!k || (iof[k] == $1 && ios[k] <= $2 + 0 && $2 + 0 <= ioe[k])) next
     # The lib and test builds, and a macro expanding its argument twice,
     # report one call more than once.
     if (($1, $2, $4, k) in seen) next
     seen[$1, $2, $4, k] = 1
     print "hit", $1, $2, "helper", $3, $4, ion[k]
-  }' <(printf '%s\n' "$iofns") <(printf '\n%s\n' "$test_items") \
+  }' <(printf '%s\n' "$iofns") <(printf '\n%s\n' "$test_items") <(printf '%s\n' "$facts") \
     <(awk -F'\t' -v OFS='\t' '$1 == "C" { $1 = ""; sub(/^\t/, ""); print }' <<<"$facts" | grep -E '^crates/[^/]+/src/' | in_scope code))"
 # Hit rows: `<file>\t<line>\t<kind>\t<end>\t<col>\t<callee name or ->\t<edit end>`.
 hits="$(printf '%s\n%s\n' "$hits" "$(awk -F'\t' -v OFS='\t' '$1 == "hit" { print $2, $3, $4, $5, $6, $7, $5 }' <<<"$derived")" | grep -v '^$' || true)"

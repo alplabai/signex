@@ -87,7 +87,11 @@ is not known at the call, is a port call (ADR-0006) and is not the caller's
 IO, even when an impl of that trait method does IO: the impl's own direct IO
 counts in the impl (*decided 2026-12-05*, #3484). It counts only when the
 trait method's own default body is an IO function, since that body is
-shared code, not a port impl. Every helper
+shared code, not a port impl. A port call is one whose trait `Self` at the
+call is a `dyn` type or a type parameter; a call on a concrete receiver the
+lint could not resolve is marked `unresolved` instead and counts when any
+impl of the trait method is an IO function, so a static call is never taken
+for a port call (an over-count at worst). Every helper
 call is watched by the edit
 rule. The name-based census before it had a guessed tier (a bare call of a
 shared name, counted but not watched) and a frozen list of shared names
@@ -509,15 +513,16 @@ A fact is one JSON line:
 
 - `{"fact":"call", file, line, col, end, shape, name, crate, module, role,
   callee, callee_file, callee_line, callee_module, callee_role, impl,
-  impl_file, impl_line, …, dyn}`: a call (`call`), method call (`method`)
+  impl_file, impl_line, …, dyn, unresolved}`: a call (`call`), method call (`method`)
   or fn item used as a value (`fn-ref`) whose callee, or the impl it lands
   on, has a catalogue name and is defined in the linted tree, or whose path
   starts with a listed prefix (`std::fs::`, …). `module` and `callee_module`
   are module paths, `role` and `callee_role` their roles in `dylint.toml`;
-  `dyn` marks a trait method call whose impl is not known at the call.
+  `dyn` marks a trait method call whose impl is not known at the call, and
+  `unresolved` the subset whose receiver is concrete (not a port call).
 - `{"fact":"impl", trait_fn, impl, impl_file, impl_line, name, …}`: an impl
-  method of a catalogue name. The census does not read it: a `dyn` or
-  generic call is a port call and is not joined to its impls.
+  method of a catalogue name, so an `unresolved` call can be joined to its
+  impls. A `dyn` or generic call is a port call and is not joined.
 
 **Which names, and where they come from.** The census decides which calls
 are IO by place: a fact counts when its callee's (or impl's) file and line

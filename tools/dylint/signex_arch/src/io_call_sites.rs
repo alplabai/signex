@@ -7,7 +7,7 @@ use rustc_hir::def::{DefKind, Res};
 use rustc_hir::def_id::DefId;
 use rustc_hir::{Expr, ExprKind, ImplItem, ImplItemKind, Node};
 use rustc_lint::{LateContext, LateLintPass, LintContext};
-use rustc_middle::ty::{GenericArgsRef, Instance, InstanceKind};
+use rustc_middle::ty::{GenericArgsRef, Instance, InstanceKind, TypeVisitableExt};
 use rustc_span::Span;
 use serde_json::{Value, json};
 
@@ -161,17 +161,42 @@ fn end_line(cx: &LateContext<'_>, span: Span) -> usize {
     cx.sess().source_map().lookup_char_pos(span.hi()).line
 }
 
-/// Where a trait method call lands: `Some(impl or default method)` when the
-/// receiver type is known at the call, `None` for `dyn` and unresolved
-/// generic calls.
-fn resolve<'tcx>(cx: &LateContext<'tcx>, id: DefId, args: GenericArgsRef<'tcx>) -> Option<DefId> {
-    cx.tcx.trait_of_assoc(id)?;
+/// Where a call lands.
+enum Landing {
+    /// Not a trait method: the callee itself.
+    Free,
+    /// A trait method whose impl (or default method) is known at the call.
+    Known(DefId),
+    /// A trait method reached through `dyn` or a generic bound: a port call.
+    Port,
+    /// A trait method on a concrete receiver the lint could not resolve.
+    Unresolved,
+}
+
+fn resolve<'tcx>(cx: &LateContext<'tcx>, id: DefId, args: GenericArgsRef<'tcx>) -> Landing {
+    if cx.tcx.trait_of_assoc(id).is_none() {
+        return Landing::Free;
+    }
+    // The trait's `Self`: `dyn Trait`, or a type parameter (a generic bound,
+    // `Self` in a default body), makes the call a port call.
+    let is_port = args
+        .types()
+        .next()
+        .is_some_and(|self_ty| self_ty.is_trait() || self_ty.has_param());
+    let fallback = if is_port {
+        Landing::Port
+    } else {
+        Landing::Unresolved
+    };
     // Typeck records no args at some calls; resolving those would ICE.
     if args.len() != cx.tcx.generics_of(id).count() {
-        return None;
+        return fallback;
     }
-    let inst = Instance::try_resolve(cx.tcx, cx.typing_env(), id, args).ok()??;
-    (!matches!(inst.def, InstanceKind::Virtual(..))).then(|| inst.def_id())
+    match Instance::try_resolve(cx.tcx, cx.typing_env(), id, args) {
+        Ok(Some(inst)) if matches!(inst.def, InstanceKind::Virtual(..)) => Landing::Port,
+        Ok(Some(inst)) => Landing::Known(inst.def_id()),
+        Ok(None) | Err(_) => fallback,
+    }
 }
 
 fn is_callee(cx: &LateContext<'_>, expr: &Expr<'_>) -> bool {
@@ -262,8 +287,11 @@ impl<'tcx> LateLintPass<'tcx> for IoCallSites {
             _ => return,
         };
         let name = cx.tcx.item_name(id);
-        let resolved = resolve(cx, id, args);
-        let landed = resolved.filter(|&r| r != id);
+        let landing = resolve(cx, id, args);
+        let landed = match landing {
+            Landing::Known(r) if r != id => Some(r),
+            _ => None,
+        };
         let mut defs = vec![id];
         defs.extend(landed);
         if !defs.iter().any(|&d| self.wanted(cx, name.as_str(), d)) {
@@ -289,19 +317,22 @@ impl<'tcx> LateLintPass<'tcx> for IoCallSites {
         if let Some(r) = landed {
             self.def_fields(cx, "impl", r, &mut fact);
         }
-        // A trait method reached through `dyn` or a generic bound: the impl
-        // is not known here. The census does not read this flag: such a call
-        // is a port call, not the caller's IO (#3484, decided 2026-12-05).
+        // `dyn`: a trait method whose impl is not known here. A port call
+        // (`dyn` or generic) is not the caller's IO (#3484, decided
+        // 2026-12-05); `unresolved` marks a concrete receiver the lint could
+        // not resolve, which the census joins with the `impl` facts.
+        let unresolved = matches!(landing, Landing::Unresolved);
         fact.insert(
             "dyn".into(),
-            json!(cx.tcx.trait_of_assoc(id).is_some() && resolved.is_none()),
+            json!(unresolved || matches!(landing, Landing::Port)),
         );
+        fact.insert("unresolved".into(), json!(unresolved));
         self.emit(cx, expr.span, Value::Object(fact));
     }
 
-    /// An impl method of a catalogue name: which trait method it implements.
-    /// The census does not read these facts: a `dyn` or generic call of the
-    /// trait method is a port call, not joined to its impls (#3484, decided
+    /// An impl method of a catalogue name: which trait method it implements,
+    /// so the census can join an `unresolved` call to its impls. A `dyn` or
+    /// generic call is a port call and is not joined (#3484, decided
     /// 2026-12-05).
     fn check_impl_item(&mut self, cx: &LateContext<'tcx>, item: &'tcx ImplItem<'tcx>) {
         if !matches!(item.kind, ImplItemKind::Fn(..)) {

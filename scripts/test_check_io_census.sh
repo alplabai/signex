@@ -51,7 +51,7 @@ put() { mkdir -p "$(dirname "$1/$2")"; printf '%s\n' "$3" > "$1/$2"; }
 # (scripts/io-census/collect_facts.sh). The controls run no lint: a case
 # states its calls, as the lint resolves them, one per line of
 # <tree>/.census-calls:
-#   <site file> <line> <end line> <col> <callee file> <callee line> <name> [<trait fn of a dyn call>]
+#   <site file> <line> <end line> <col> <callee file> <callee line> <name> [<trait fn of a dyn call> [unresolved]]
 # and an impl fact as `impl <trait fn> <impl file> <impl line> <name>`.
 # commit_base keeps the base's calls in .census-base-calls.
 # calls <tree> <rows>: set the tree's calls.
@@ -73,7 +73,8 @@ facts_of() {
       jq -cR 'split(" ") | select(length >= 5)
         | if .[0] == "impl" then {fact: "impl", trait_fn: .[1], impl_file: .[2], impl_line: (.[3] | tonumber), name: .[4]}
           else {fact: "call", file: .[0], line: (.[1] | tonumber), end: (.[2] | tonumber), col: (.[3] | tonumber),
-                callee_file: .[4], callee_line: (.[5] | tonumber), name: .[6], dyn: (length > 7), callee: (.[7] // .[6])} end' "$2"
+                callee_file: .[4], callee_line: (.[5] | tonumber), name: .[6], dyn: (length > 7), callee: (.[7] // .[6]),
+                unresolved: (.[8] == "unresolved")} end' "$2"
     fi
   } > "$3"
 }
@@ -365,6 +366,46 @@ calls "$t" "$LIB 4 4 29 $LIB 1 save demo::Store::save"
 printf '%s\n' 'demo file 1' 'demo helper 1' > "$t/scripts/io-census-baseline.txt"
 expect trait_default_body_dyn 0 "$t"
 reported trait_default_body_dyn 'demo src/lib.rs::on_dyn helper 1'
+# The IO default body stays shared code when an impl overrides it with a
+# pure fn: the dyn call still counts.
+t="$(tree default_body_io_impl_pure)"
+put "$t" "$LIB" 'pub trait Store { fn save(&self) { std::fs::write("a", ""); } }
+pub struct P;
+impl Store for P { fn save(&self) {} }
+fn on_dyn(x: &dyn Store) { x.save(); }'
+calls "$t" "impl demo::Store::save $LIB 3 save
+$LIB 4 4 29 $LIB 1 save demo::Store::save"
+printf '%s\n' 'demo file 1' 'demo helper 1' > "$t/scripts/io-census-baseline.txt"
+expect default_body_io_impl_pure 0 "$t"
+reported default_body_io_impl_pure 'demo src/lib.rs::on_dyn helper 1'
+# A pure default body with an impl overriding it with IO: the dyn call is a
+# port call, not counted; the impl's own IO is.
+t="$(tree default_body_pure_impl_io)"
+put "$t" "$LIB" 'pub trait Store { fn save(&self) {} }
+pub struct Io;
+impl Store for Io { fn save(&self) { std::fs::write("a", ""); } }
+fn on_dyn(x: &dyn Store) { x.save(); }'
+calls "$t" "impl demo::Store::save $LIB 3 save
+$LIB 4 4 29 $LIB 1 save demo::Store::save"
+printf '%s\n' 'demo file 1' > "$t/scripts/io-census-baseline.txt"
+expect default_body_pure_impl_io 0 "$t"
+reported default_body_pure_impl_io 'demo src/lib.rs::save file 1'
+not_reported default_body_pure_impl_io 'demo src/lib.rs::on_dyn'
+# A trait method call on a concrete receiver the lint could not resolve
+# (`unresolved`) is no port call: it counts when an impl is IO.
+t="$(tree unresolved_static_call)"
+put "$t" "$LIB" 'pub trait Runner { fn run(&self); }
+pub struct Io;
+impl Runner for Io { fn run(&self) { std::fs::read("a"); } }
+fn on_io(x: &Io) { x.run(); }
+fn on_dyn(x: &dyn Runner) { x.run(); }'
+calls "$t" "impl demo::Runner::run $LIB 3 run
+$LIB 4 4 20 $LIB 1 run demo::Runner::run unresolved
+$LIB 5 5 29 $LIB 1 run demo::Runner::run"
+printf '%s\n' 'demo file 1' 'demo helper 1' > "$t/scripts/io-census-baseline.txt"
+expect unresolved_static_call 0 "$t"
+reported unresolved_static_call 'demo src/lib.rs::on_io helper 1'
+not_reported unresolved_static_call 'demo src/lib.rs::on_dyn'
 # A call in test code, a shell-own path or a declared adapter crate is no
 # helper hit.
 t="$(tree caller_out_of_scope)"
