@@ -2,7 +2,7 @@
 //! the circuit in their own layer, left out when the include switch is off,
 //! and a broken one printed greyed and listed for the export summary.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use signex_types::schematic::{Point, SchDrawing, SchTimingDiagram, SchematicSheet, Wire};
@@ -17,6 +17,8 @@ use crate::{Exporter, PdfExporter, SheetSnapshot};
 const GOOD: &str = r#"{ "signal": [ { "name": "clk", "wave": "p..." } ] }"#;
 const BROKEN: &str = r#"{ "signal": [ { "name" } ] }"#;
 const DIAGRAM: Uuid = Uuid::from_u128(0x3522);
+/// The file `snapshot`'s sheet is read from.
+const SHEET: &str = "timing.snxsch";
 
 /// A sheet with a wire under a timing diagram of `source`, listed first so
 /// file order alone would draw it under the wire.
@@ -40,7 +42,7 @@ fn snapshot(source: &str) -> SheetSnapshot {
         ..Default::default()
     });
     SheetSnapshot {
-        path: PathBuf::from("timing.snxsch"),
+        path: PathBuf::from(SHEET),
         schematic: sheet,
         sheet_name: "Timing".to_string(),
         sheet_number: 1,
@@ -130,7 +132,8 @@ fn the_include_switch_leaves_every_diagram_out() {
 #[test]
 fn a_broken_diagram_prints_its_last_good_drawing_greyed() {
     let mut opts = PdfOptions::default();
-    opts.timing_last_good.insert(DIAGRAM, Arc::from(GOOD));
+    opts.timing_last_good
+        .insert(Path::new(SHEET), DIAGRAM, Arc::from(GOOD));
     let (svg, run) = page(&snapshot(BROKEN), &opts);
     assert!(run.len() > 5, "the greyed drawing: {run:?}");
     let print = TimingPalette::print(&opts.palette);
@@ -149,6 +152,29 @@ fn a_broken_diagram_prints_its_last_good_drawing_greyed() {
     );
 }
 
+/// #3522 review: a copied sheet holds the same diagram id, so the last good
+/// drawing is kept per sheet file; a broken diagram prints its own sheet's,
+/// named by that drawing's head text.
+#[test]
+fn a_broken_diagram_prints_the_last_good_drawing_of_its_own_sheet() {
+    let head = |text: &str| {
+        format!(
+            r#"{{ "signal": [ {{ "name": "clk", "wave": "p..." }} ], "head": {{ "text": "{text}" }} }}"#
+        )
+    };
+    let mut opts = PdfOptions::default();
+    opts.timing_last_good.insert(
+        Path::new("copy.snxsch"),
+        DIAGRAM,
+        Arc::from(head("from the copy")),
+    );
+    opts.timing_last_good
+        .insert(Path::new(SHEET), DIAGRAM, Arc::from(head("its own")));
+    let (svg, _) = page(&snapshot(BROKEN), &opts);
+    let names: Vec<&str> = svg.broken_timing.iter().map(|b| b.name.as_str()).collect();
+    assert_eq!(names, ["its own"]);
+}
+
 #[test]
 fn a_diagram_that_never_drew_prints_its_empty_frame() {
     let (svg, run) = page(&snapshot(BROKEN), &PdfOptions::default());
@@ -161,7 +187,8 @@ fn the_pdf_lists_a_broken_diagram_for_the_export_summary() {
     let mut ctx = crate::pdf::tests::sample_ctx(1);
     ctx.sheets[0] = snapshot(BROKEN);
     let mut opts = PdfOptions::default();
-    opts.timing_last_good.insert(DIAGRAM, Arc::from(GOOD));
+    opts.timing_last_good
+        .insert(Path::new(SHEET), DIAGRAM, Arc::from(GOOD));
     let out = PdfExporter
         .export(&ctx, &opts)
         .expect("a broken diagram is no refusal");

@@ -103,8 +103,11 @@ One lowering serves the canvas, the SVG and the PDF export
   `--ink4` for every ink and keeps the fills.
 - Canvas (`app/timing/`, `canvas/draw/timing.rs`): the drawing is made in a
   task, plain and greyed, and kept by a hash of the source, the palette and
-  the text size. A dashed placeholder stands in until it lands; a source
-  that does not draw keeps the last good drawing, greyed. Diagrams are on a
+  the text size. What a canvas shows, its caption and the last good
+  source an export prints are kept per sheet file and diagram id, since a
+  copied sheet holds the same ids. A dashed placeholder stands in until it
+  lands; a source that does not draw keeps the last good drawing, greyed.
+  Diagrams are on a
   layer of their own after the content and the images above the circuit,
   never in the content scene. A selected, unlocked diagram has one scale
   grip at its box's bottom right; the drop is one `UpdateSchDrawing`.

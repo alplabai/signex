@@ -40,7 +40,7 @@ pub(super) fn push_timing_diagrams(
             }
             Err(error) => error,
         };
-        let greyed = (opts.timing_last_good.get(diagram.uuid))
+        let greyed = (opts.timing_last_good.get(&sheet.path, diagram.uuid))
             .and_then(|source| draw_timing(source, &print, true, text_mm).ok());
         let head = greyed.as_ref().and_then(|drawn| drawn.head.as_deref());
         broken.push(BrokenTiming {

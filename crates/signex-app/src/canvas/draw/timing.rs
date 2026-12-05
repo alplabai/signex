@@ -5,8 +5,10 @@
 //! by `signex_output::timing::TimingPlacement`, the export's own placement:
 //! the frame, the diagram, and the caption in the band at its foot. Until
 //! the first drawing lands a dashed placeholder stands in; a source that no
-//! longer reads shows its last good drawing greyed. Drawn every frame, as
-//! the images are; a diagram off screen is skipped.
+//! longer reads shows its last good drawing greyed. The prefs hand over the
+//! drawings of this canvas's own sheet only (`SheetTimings`): a copied sheet
+//! holds the same diagram ids. Drawn every frame, as the images are; a
+//! diagram off screen is skipped.
 
 use iced::advanced::graphics::geometry::Renderer as GeometryRenderer;
 use signex_notebook::note::{NoteDrawing, NotePaint, NoteShapeKind};
@@ -14,7 +16,6 @@ use signex_output::timing::{CAPTION_BAND_EM, TimingDrawing, TimingPlacement};
 use signex_types::schematic::SchTimingDiagram;
 
 use super::super::*;
-use crate::app::timing::TimingRenders;
 
 /// Dash and gap of the placeholder's outline, screen px.
 const PLACEHOLDER_DASH_PX: [f32; 2] = [6.0, 4.0];
@@ -61,7 +62,7 @@ impl SchematicCanvas<'_> {
         let cam = self.camera().clone();
         let renders = self.prefs.timing;
         let quiet = renders
-            .and_then(TimingRenders::palette)
+            .and_then(|r| r.palette())
             .map_or(self.prefs.graphite.line_strong, |p| rgba(p.ink4));
         let em_mm = self.prefs.schematic_defaults.placed_text_mm();
         for diagram in sheet.timing_diagrams() {
