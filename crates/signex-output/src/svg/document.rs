@@ -589,6 +589,11 @@ impl SvgRenderContext {
             &opts.schematic_defaults,
             &opts.images,
         );
+        // Timing diagrams are always above the circuit (#3522, Q-S6).
+        let timing_start = elements.len();
+        let broken_timing =
+            super::timing::push_timing_diagrams(&mut elements, sheet, &xform, palette, opts);
+        layers.mark(PdfLayer::TimingDiagrams, timing_start..elements.len());
 
         (
             Self {
@@ -597,6 +602,7 @@ impl SvgRenderContext {
                 elements,
                 paper: palette.paper,
                 unfinished_notes,
+                broken_timing,
             },
             layers,
         )

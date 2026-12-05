@@ -1,0 +1,76 @@
+//! Timing diagrams on a schematic sheet (#3522, mockup #m231): their
+//! drawings, made in tasks and kept by key, what the canvas shows for each
+//! (a dashed placeholder until the first drawing lands, the last good one
+//! greyed when the source stops reading), and the scale grip's drop. The
+//! drawing and the lowering are `signex_output::timing`'s. Rules:
+//! `docs/architecture/snxsch-timing-diagram.md`.
+
+mod draw;
+pub(crate) mod export;
+mod palette;
+mod scale;
+mod state;
+mod sync;
+
+#[cfg(test)]
+mod tests;
+
+use std::sync::Arc;
+
+use iced::Task;
+
+pub use state::{
+    SheetTimings, ShownTiming, TimingDiagrams, TimingKey, TimingOutcome, TimingRenders,
+};
+
+use crate::app::{EditMsg, Message, Signex};
+
+/// What happened to the sheets' timing diagrams. Namespaced under
+/// `Message::Edit`.
+#[derive(Debug, Clone)]
+pub enum TimingMsg {
+    /// Drawings of the open sheets' diagrams landed, by key.
+    Drawn {
+        outcomes: Arc<Vec<(TimingKey, Arc<TimingOutcome>)>>,
+    },
+    /// The scale grip of the diagram `id` was dropped at `scale_percent`.
+    ScaleDropped { id: uuid::Uuid, scale_percent: u16 },
+}
+
+impl From<TimingMsg> for Message {
+    fn from(msg: TimingMsg) -> Self {
+        Message::Edit(EditMsg::Timing(msg))
+    }
+}
+
+/// What the canvas shows for `source` drawn in `palette`, as a landed task
+/// leaves it; `failed` shows it as the last good drawing of a source that
+/// no longer reads. For the canvas tests.
+#[cfg(test)]
+pub(crate) fn shown_for_test(
+    source: &str,
+    palette: signex_output::timing::TimingPalette,
+    failed: bool,
+) -> ShownTiming {
+    let job = draw::TimingJob::new(source, palette, signex_types::schematic::SCHEMATIC_TEXT_MM);
+    let drawn = job.run().drawn.expect("the source draws");
+    ShownTiming {
+        key: job.key,
+        drawn: Some(drawn),
+        failed,
+        last_good_source: Some(Arc::from(source)),
+    }
+}
+
+impl Signex {
+    /// The router: every message to its handler.
+    pub(crate) fn dispatch_timing(&mut self, msg: TimingMsg) -> Task<Message> {
+        match msg {
+            TimingMsg::Drawn { outcomes } => self.timing_drawn(&outcomes),
+            TimingMsg::ScaleDropped { id, scale_percent } => {
+                self.timing_scale_dropped(id, scale_percent);
+                self.finish_update()
+            }
+        }
+    }
+}

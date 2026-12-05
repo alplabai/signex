@@ -68,6 +68,13 @@ impl Document {
             .collect()
     }
 
+    /// The `head` text without style, when it has some: what a sheet calls
+    /// an unnamed diagram (`SchTimingDiagram::display_name`).
+    pub fn head_text(&self) -> Option<&str> {
+        let head = self.source.head.text.as_ref()?.plain().trim();
+        (!head.is_empty()).then_some(head)
+    }
+
     /// Things drawn differently from what was probably meant.
     pub fn warnings(&self) -> &[Warning] {
         &self.warnings

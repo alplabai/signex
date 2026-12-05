@@ -29,6 +29,7 @@ mod reference_display;
 pub mod substitution;
 pub mod svg;
 pub mod template;
+pub mod timing;
 pub mod variant_fit;
 pub mod view_raster;
 

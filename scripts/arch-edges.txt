@@ -79,6 +79,7 @@ signex-output -> signex-bom
 signex-output -> signex-net  # a pair's Tag names its half from its net (#3397)
 signex-output -> signex-notebook  # rich text notes drawn in the SVG / PDF export (#1114)
 signex-output -> signex-types
+signex-output -> signex-wavedrom  # sheet timing diagrams drawn in the SVG / PDF export (#3522)
 signex-renderer -> pcb-geom
 signex-renderer -> signex-3d-model-importer
 signex-renderer -> signex-gfx
