@@ -2,8 +2,8 @@
 #
 # Controls for scripts/check_uifree_state.sh: each shape the gate claims to
 # catch must fail it, and each shape it must leave alone must pass. Every case
-# runs on a small synthetic signex-app tree with the real check_arch_guard.sh
-# (DOMAIN is read from it), a rule file naming `Doc` and the listed UI-free
+# runs on a small synthetic signex-app tree (the DOMAIN crates are read from
+# this repository's workspace), a rule file naming `Doc` and the listed UI-free
 # module `app/clean.rs`, and the baseline the unmodified tree generates.
 #
 # Usage: scripts/test_check_uifree_state.sh
@@ -50,7 +50,6 @@ pub enum Kind { Unit, Tuple(u8), Named { at: std::path::PathBuf } }'
 make_tree() {
   local t="$1" src="$1/crates/signex-app/src"
   mkdir -p "$t/scripts" "$src/app/core"
-  cp "$ROOT/scripts/check_arch_guard.sh" "$t/scripts/"
   printf '%s\n' '[package]' 'name = "signex-app"' '' '[dependencies]' \
     'signex-types = { workspace = true }' 'iced = { workspace = true }' 'uuid = "1"' \
     > "$t/crates/signex-app/Cargo.toml"

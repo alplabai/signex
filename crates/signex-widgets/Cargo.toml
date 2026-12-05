@@ -22,3 +22,6 @@ workspace = true
 iced_vello_cpu = "0.15.0-dev"
 # `I18n::en_us_ref` for the widget tests.
 signex-i18n = { workspace = true, features = ["test-support"] }
+
+[package.metadata.signex]
+role = "mixed"

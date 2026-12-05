@@ -242,7 +242,8 @@ in Preferences (mockup row 144a) keeps the choice as a draft
 `update`) and calls that entry on Apply or OK.
 
 It is a UI-layer crate and the only one that imports Fluent or ICU4X; domain
-crates cannot depend on it (`scripts/check_arch_guard.sh`).
+crates cannot depend on it (`scripts/check_arch_guard.sh`; crate roles in
+`docs/architecture/crate-roles.md`).
 
 ### 5.5. Native `.snx*` codec (`signex-types`)
 

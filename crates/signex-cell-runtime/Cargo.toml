@@ -67,3 +67,6 @@ escape-tests = []
 
 [lints]
 workspace = true
+
+[package.metadata.signex]
+role = "mixed"
