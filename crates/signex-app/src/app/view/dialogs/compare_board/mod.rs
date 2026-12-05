@@ -221,12 +221,7 @@ impl Signex {
             .align_y(Alignment::Center)
             .push(export_button(i18n, tokens, ready))
             .push(caption);
-        dialog_footer_with(
-            tokens,
-            vec![again, close, apply],
-            Some(lead.boxed()),
-            None,
-        )
+        dialog_footer_with(tokens, vec![again, close, apply], Some(lead.boxed()), None)
     }
 }
 

@@ -85,10 +85,7 @@ fn the_card_builds_in_both_graphite_themes() {
     let words = |id: signex_i18n::MessageId| t!(i18n, id).into_string();
     for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
         let tokens = theme_tokens(id);
-        let laid = lay_out_texts(
-            card(&state(&[BoardLayerSet::Top]), &i18n, &tokens),
-            WINDOW,
-        );
+        let laid = lay_out_texts(card(&state(&[BoardLayerSet::Top]), &i18n, &tokens), WINDOW);
         let title = find(&laid, &words(ids::BOARD_PRINT_TITLE)).bounds;
         assert!(
             title.y + title.height <= crate::kit::metrics::DIALOG_HEAD_HEIGHT,

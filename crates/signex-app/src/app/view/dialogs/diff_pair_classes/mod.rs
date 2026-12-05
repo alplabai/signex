@@ -134,11 +134,7 @@ impl Signex {
             icon: None,
         };
         let actions = vec![
-            action(
-                FooterKind::Cancel,
-                t!(i18n, ids::DIALOG_DPC_CANCEL),
-                cancel,
-            ),
+            action(FooterKind::Cancel, t!(i18n, ids::DIALOG_DPC_CANCEL), cancel),
             action(
                 FooterKind::Primary,
                 t!(i18n, ids::DIALOG_DPC_OK),

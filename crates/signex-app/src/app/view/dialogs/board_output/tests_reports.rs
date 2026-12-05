@@ -109,11 +109,7 @@ fn net_lengths() -> BoardReportsState {
 const WINDOW: Size = Size::new(900.0, 620.0);
 
 /// The dialog's kit card at the probe window's size, under theme `id`.
-fn card<'a>(
-    state: &'a BoardReportsState,
-    i18n: &I18n,
-    id: ThemeId,
-) -> iced::Element<'a, Message> {
+fn card<'a>(state: &'a BoardReportsState, i18n: &I18n, id: ThemeId) -> iced::Element<'a, Message> {
     let tokens = theme_tokens(id);
     let (spec, body) = parts(state, Unit::Mm, id, i18n, &tokens);
     crate::kit::modal_card(
