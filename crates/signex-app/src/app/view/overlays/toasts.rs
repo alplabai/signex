@@ -1,5 +1,6 @@
 //! The shell's toasts (#3350, mockup row 208): centred at the foot of the
-//! main window's canvas, the newest at the bottom, each saying what an edit
+//! main window's canvas (above a board's layer strip), the newest at the
+//! bottom, each saying what an edit
 //! did with its Undo, or with a link to where it can be changed (#3475).
 //! Only the cards take the pointer.
 
@@ -33,7 +34,7 @@ impl Signex {
         // Placed against the canvas of the size it is laid out at, as the
         // zoom pill is: `window_size` only moves on a resize event.
         let layer = iced::widget::responsive(move |size: iced::Size| {
-            let canvas = self.canvas_bounds_sized(None, (size.width, size.height));
+            let canvas = self.toast_canvas(window_id, size);
             let cards = shown.iter().fold(
                 Column::<Element<'_, Message>>::new()
                     .spacing(SP.s)
@@ -54,6 +55,22 @@ impl Signex {
                 .boxed()
         });
         Some(layer.boxed())
+    }
+
+    /// The part of the canvas, laid out at `size`, the toasts sit at the
+    /// foot of: on a board that shows its layer strip, the canvas above it,
+    /// as the orientation cluster is, so a toast never covers a layer tab
+    /// (#3474, #3519).
+    pub(in crate::app::view) fn toast_canvas(
+        &self,
+        window_id: iced::window::Id,
+        size: iced::Size,
+    ) -> iced::Rectangle {
+        let canvas = self.canvas_bounds_sized(None, (size.width, size.height));
+        match self.view_orientation(window_id) {
+            Some(orientation) => self.cluster_canvas(window_id, orientation, canvas),
+            None => canvas,
+        }
     }
 
     /// One toast: the check, what was done, its "Change…" link when it has

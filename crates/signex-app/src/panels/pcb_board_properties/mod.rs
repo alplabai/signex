@@ -181,12 +181,17 @@ pub enum PcbBoardMsg {
     GridStepTyped(String),
     /// Enter in that field, or the field left: apply the typed step.
     GridStepSubmitted,
+    /// Esc in that field: drop the typed step; it arrives ahead of the
+    /// blur, so leaving with Esc applies nothing (#3519).
+    GridStepEscaped,
     SnapToGuidesToggled,
     SnapToAxesToggled,
     /// Text typed in one of the panel's fields (#2374).
     FieldTyped(BoardField, String),
     /// Enter in that field: apply what was typed.
     FieldSubmitted(BoardField),
+    /// Esc in a field that leaving applies: drop its draft (#3519).
+    FieldEscaped(BoardField),
     /// The Guide Manager's Add: a guide of this kind through the origin.
     GuideAdded(GuideKind),
     /// The Guide Manager's Place: the next click on the board sets a guide

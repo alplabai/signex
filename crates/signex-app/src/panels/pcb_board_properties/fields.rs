@@ -79,6 +79,7 @@ pub(super) fn text_on_leave<'a>(
         value,
         move |s| msg(PcbBoardMsg::FieldTyped(field, s)),
         msg(PcbBoardMsg::FieldSubmitted(field)),
+        msg(PcbBoardMsg::FieldEscaped(field)),
     )
 }
 

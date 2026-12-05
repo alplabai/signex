@@ -35,7 +35,10 @@ thread, the commands). Board reuse blocks are a separate store
   sheet) whole, the other listed sheets are copied under their names with
   new ids and listed, and the board is copied as `<project>.snxpcb`. A
   listed file that is missing or outside the template folder refuses the
-  template.
+  template. So does a project named after one of the template's other
+  sheets, in any case (`feedback` for a `feedback.snxsch`): its own first
+  sheet takes that name, so New Project says which sheet clashes and asks
+  for another name, and nothing is left on disk (#3519).
 
 ## Where they are kept
 

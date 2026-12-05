@@ -418,6 +418,7 @@ fn step_field<'a>(form: &Form<'a>, board: &PcbBoardSummary) -> Element<'a, Panel
         text,
         |s| PanelMsg::PcbBoard(PcbBoardMsg::GridStepTyped(s)),
         PanelMsg::PcbBoard(PcbBoardMsg::GridStepSubmitted),
+        PanelMsg::PcbBoard(PcbBoardMsg::GridStepEscaped),
     )
 }
 

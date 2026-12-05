@@ -461,3 +461,47 @@ fn a_new_project_from_a_template_takes_its_sheets_and_board() {
     assert!(write_new_project_files_with(&other, &seed, &plan).is_err());
     assert!(!tmp.path().join("Other").exists(), "nothing is made");
 }
+
+/// #3519: a project named after one of the template's other sheets, in any
+/// case, is refused with the reason, not a bare "already exists"; nothing
+/// is made.
+#[test]
+fn a_project_named_after_a_template_sheet_is_refused_with_the_reason() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let template = tmp.path().join("buck");
+    std::fs::create_dir_all(&template).expect("template folder");
+    let file = template.join("buck.snxprj");
+    let mut data =
+        signex_types::project::parse_project_bytes(&file, b"", |_| false).expect("blank");
+    data.schematic_root = Some("power.snxsch".to_string());
+    data.sheets = ["power.snxsch", "feedback.snxsch"]
+        .into_iter()
+        .map(|name| serde_json::from_value(json!({"name": name, "filename": name})).expect("entry"))
+        .collect();
+    signex_types::project::write_project(&file, &data).expect("template project");
+    for name in ["power.snxsch", "feedback.snxsch"] {
+        let text = signex_types::format::SnxSchematic::new(sheet())
+            .write_string()
+            .expect("encodes");
+        std::fs::write(template.join(name), text).expect("template sheet");
+    }
+    let seed = RuleSeed {
+        dir: Some(tmp.path().join("no-library-yet")),
+        ..RuleSeed::default()
+    };
+    let plan = NewProjectPlan {
+        layout: NewProjectLayout::NamedFolder,
+        setup: None,
+        template: Some(template.clone()),
+        extension_data: Default::default(),
+    };
+    for name in ["feedback", "Feedback"] {
+        let chosen = tmp.path().join(format!("{name}.snxprj"));
+        let refused = write_new_project_files_with(&chosen, &seed, &plan)
+            .expect_err("the sheet names clash")
+            .to_string();
+        assert!(refused.contains("`feedback.snxsch`"), "{name}: {refused}");
+        assert!(refused.contains("another name"), "{name}: {refused}");
+        assert!(!tmp.path().join(name).exists(), "{name}: nothing is made");
+    }
+}

@@ -44,6 +44,9 @@ const PILL_EM: f32 = 5.0;
 const DROP_EDGE: f32 = 2.0;
 /// How much of a dragged row shows through (the mockup's `lm-dragging`).
 const DRAGGED_OPACITY: f32 = 0.45;
+/// A kind or state tag ("rule", "routing"): the neutral chip, as the dock
+/// panel's tag pill (#3245, #3519).
+pub(super) const TAG_TONE: PillTone = PillTone::Neutral;
 /// Name and bar columns share the rest, 2 : 3.
 const NAME_PORTION: u16 = 2;
 const BAR_PORTION: u16 = 3;
@@ -220,11 +223,7 @@ fn rule_box<'a>(
     );
     let topology = topology::picker(ctx, editable.then_some(group.uuid), group.topology);
     let values = row![
-        status_pill(
-            ctx,
-            t!(ctx.i18n, ids::LENGTH_MATCHING_RULE_TAG),
-            PillTone::Info
-        ),
+        status_pill(ctx, t!(ctx.i18n, ids::LENGTH_MATCHING_RULE_TAG), TAG_TONE),
         muted(ctx, t!(ctx.i18n, ids::LENGTH_MATCHING_TARGET)),
         target,
         muted(ctx, t!(ctx.i18n, ids::LENGTH_MATCHING_MM_PLUS_MINUS)),
@@ -377,7 +376,7 @@ fn member_row<'a>(
         name = name.push(status_pill(
             ctx,
             t!(ctx.i18n, ids::LENGTH_MATCHING_ROUTING),
-            PillTone::Info,
+            TAG_TONE,
         ));
     }
     let number = |shown: String, color: Color| {
