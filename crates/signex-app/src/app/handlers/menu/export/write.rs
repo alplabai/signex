@@ -173,6 +173,9 @@ fn build_and_write_pdf(
             .chain(crate::app::images::export::blank_images_warning(
                 &output.blank_images,
             ))
+            .chain(crate::app::timing::export::broken_timing_warning(
+                &output.broken_timing_diagrams,
+            ))
             .collect(),
         preview_source: Some(source.to_path_buf()),
     }

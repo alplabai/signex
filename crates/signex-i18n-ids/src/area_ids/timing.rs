@@ -1,5 +1,6 @@
 //! Ids of `locales/en-US/timing.ftl`: the timing diagram templates and
-//! their groups (#3522), by `signex_wavedrom::templates()`'s ids.
+//! their groups (#3522), by `signex_wavedrom::templates()`'s ids, the
+//! caption under a diagram on a sheet and the export's broken-diagram line.
 
 define_ids! {
     TIMING;
@@ -26,4 +27,6 @@ define_ids! {
     TIMING_TEMPLATE_GROUPED_SIGNALS = "timing-template-grouped-signals";
     TIMING_TEMPLATE_HEAD_FOOT_TICKS = "timing-template-head-foot-ticks";
     TIMING_TEMPLATE_THRESHOLD_LEVELS = "timing-template-threshold-levels";
+    TIMING_CAPTION = "timing-caption";
+    TIMING_EXPORT_BROKEN = "timing-export-broken";
 }

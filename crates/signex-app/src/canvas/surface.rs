@@ -125,8 +125,9 @@ impl SchematicCanvas<'_> {
                     layers.push(texts.geometry);
                 }
             }
-            // Images above the circuit (#1116).
+            // Images above the circuit (#1116), then timing diagrams (#3522).
             layers.extend(self.draw_images(renderer, bounds, snapshot, ABOVE));
+            layers.extend(self.draw_timing_diagrams(renderer, bounds, snapshot));
 
             // Layer 2.5: AutoFocus dim
             if let Some(dim) = self.draw_autofocus_dim(renderer, bounds, snapshot) {
@@ -172,6 +173,7 @@ impl SchematicCanvas<'_> {
             }
         }
         layers.extend(self.draw_images(renderer, bounds, self.active_snapshot(), ABOVE));
+        layers.extend(self.draw_timing_diagrams(renderer, bounds, self.active_snapshot()));
 
         // Layer 2.5: AutoFocus dim
         if let Some(dim) = self.draw_autofocus_dim(renderer, bounds, moving) {

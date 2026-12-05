@@ -752,6 +752,8 @@ pub enum EditMsg {
     /// Images as project assets (#1116): Place ▸ Graphic…, the picture
     /// reads and the copy into the project on save.
     Images(crate::app::ImagesMsg),
+    /// Timing diagrams on a sheet (#3522): drawings landed, the scale grip.
+    Timing(crate::app::TimingMsg),
     /// Named unions (mockup row 158): the canvas menu rows, the keymap and the Create
     /// Union popover.
     Unions(crate::app::unions::UnionsMsg),

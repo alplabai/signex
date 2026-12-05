@@ -96,6 +96,9 @@ impl JobWork {
                 let warnings = super::uncovered_chars_warning(&pdf.uncovered_chars)
                     .into_iter()
                     .chain(super::unfinished_notes_warning(pdf.unfinished_notes))
+                    .chain(crate::app::timing::export::broken_timing_warning(
+                        &pdf.broken_timing_diagrams,
+                    ))
                     .map(|warning| format!("{output}: {warning}"))
                     .collect();
                 let bytes = pdf.bytes;
@@ -274,6 +277,7 @@ impl Signex {
         options.schematic_defaults = self.document_state.schematic_defaults_for(source);
         options.variant = Some(variant.to_string());
         options.sheet_templates = self.pdf_sheet_templates(ctx);
+        options.timing_last_good = self.ui_state.timing.renders.last_good();
         let mut ctx = ctx.clone();
         super::apply_printed_variant(&mut ctx.metadata, &mut options.variant);
         Ok((ctx, options))

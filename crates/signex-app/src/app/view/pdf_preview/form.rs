@@ -274,7 +274,7 @@ fn toggle(
 }
 
 /// Schematics include: what the sheets print.
-pub(super) fn schematics_include() -> [Toggle; 9] {
+pub(super) fn schematics_include() -> [Toggle; 10] {
     use signex_i18n::ids;
     [
         toggle(
@@ -330,6 +330,13 @@ pub(super) fn schematics_include() -> [Toggle; 9] {
             |o| o.include_collapsed_notes,
             PrintPreviewMsg::SetIncludeCollapsedNotes,
             true,
+        ),
+        // #3522 (mockup rows 111 and 168): after the notes, on by default.
+        toggle(
+            ids::PDF_TIMING_DIAGRAMS,
+            |o| o.include_timing_diagrams,
+            |on| PrintPreviewMsg::PdfOption(PdfOptionMsg::TimingDiagramsToggled(on)),
+            false,
         ),
     ]
 }

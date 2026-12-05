@@ -116,6 +116,7 @@ impl Signex {
             EditMsg::RailRename(msg) => self.dispatch_rail_rename(msg),
             EditMsg::Tables(msg) => self.dispatch_tables(msg),
             EditMsg::Images(msg) => self.dispatch_images(msg),
+            EditMsg::Timing(msg) => self.dispatch_timing(msg),
             EditMsg::Unions(msg) => {
                 let task = self.handle_unions_message(msg);
                 Task::batch([task, self.finish_update()])
@@ -652,10 +653,17 @@ impl Signex {
                 self.finish_update()
             }
             // Watermark, PDF Layers and Bookmarks (#1298): no re-render, the
-            // preview draws the watermark over the page.
+            // preview draws the watermark over the page. Timing diagrams
+            // (#3522) change the page.
             PrintPreviewMsg::PdfOption(msg) => {
+                let redraws = msg.redraws_pages();
                 self.handle_print_preview_pdf_option(msg);
-                self.finish_update()
+                if redraws {
+                    let task = self.handle_print_preview_rerender();
+                    Task::batch([task, self.finish_update()])
+                } else {
+                    self.finish_update()
+                }
             }
             PrintPreviewMsg::PanStart => {
                 self.handle_print_preview_pan_start();
