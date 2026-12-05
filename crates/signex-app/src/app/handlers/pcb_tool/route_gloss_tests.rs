@@ -295,6 +295,44 @@ fn an_effort_picked_mid_route_is_drawn_and_lands() {
     assert_eq!(tracks(&app, &path), [DIAGONAL]);
 }
 
+/// #3547 review: an effort picked after the board changed under the route
+/// does not make the gloss fresh. The route still lands unglossed and
+/// Messages says why (Decision 5), also when Off came between.
+#[test]
+fn an_effort_picked_after_a_board_change_keeps_decision_5() {
+    let _ = crate::diagnostics::init_logging();
+    let said = |needle: &str| {
+        crate::diagnostics::recent_entries()
+            .into_iter()
+            .map(|e| e.message.replace(['\u{2068}', '\u{2069}'], ""))
+            .filter(|m| m.contains(needle))
+            .count()
+    };
+    let orders: [&[GlossEffort]; 2] =
+        [&[GlossEffort::Weak], &[GlossEffort::Off, GlossEffort::Weak]];
+    for (n, picks) in orders.into_iter().enumerate() {
+        let dir = tempfile::tempdir().unwrap();
+        let name = format!("gloss-3547-stale-{n}.snxpcb");
+        let (mut app, path) = app_with(dir.path(), &name);
+        route_bent(&mut app, "place_board_route");
+        let far = place_via(
+            board_of(&app, &path),
+            Uuid::from_u128(77),
+            Point::new(30.0, 30.0),
+        );
+        app.execute_board_commands(&path, vec![far], None)
+            .expect("an edit under the route");
+        for effort in picks {
+            pick_route_effort(&mut app, *effort);
+        }
+        let line = format!("{name}: the board changed under the route");
+        let before = said(&line);
+        escape(&mut app);
+        assert_eq!(tracks(&app, &path).len(), 2, "{picks:?}: unglossed");
+        assert_eq!(said(&line), before + 1, "{picks:?}: Messages says why");
+    }
+}
+
 #[test]
 fn a_clicked_track_never_glosses() {
     let dir = tempfile::tempdir().unwrap();

@@ -79,7 +79,8 @@ impl Signex {
     }
 
     /// A gloss effort picked: a route being drawn has its glossed copy made
-    /// again at once, so the gloss drawn is the one that lands (#3547).
+    /// again at once, so the gloss drawn is the one that lands (#3547); a
+    /// board changed since the last click still lands it unglossed.
     pub(crate) fn pick_route_gloss(&mut self, pushed: bool, effort: GlossEffort) {
         let gloss = &mut self.interaction_state.route_page.gloss;
         if pushed {
@@ -87,7 +88,7 @@ impl Signex {
         } else {
             gloss.route = effort;
         }
-        self.refresh_route_gloss();
+        self.refresh_picked_gloss();
         if self.is_routing_board_track() {
             self.refresh_pcb_highlight();
         }

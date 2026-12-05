@@ -257,3 +257,20 @@ fn islands_match_compares_lone_pour_pieces_one_by_one() {
         "the left piece is left alone"
     );
 }
+
+/// #3547 review: a net-1 pour no item holds, cut in two by a net-2 track
+/// moved across it, is two lone pieces where one was. Each lies on copper
+/// that was lone before, so no new floating copper area: it matches (the
+/// old count of lone pieces, 1 to 2, refused it).
+#[test]
+fn islands_match_takes_a_lone_pour_piece_split_in_two() {
+    let pour = crate::tool_fixture::zone(30, 1, "pour", (0.0, 0.0, 20.0, 10.0));
+    let away = track_at(20, (25.0, -1.0), (25.0, 11.0), 2);
+    let mut whole = board(Vec::new(), vec![away]);
+    whole.zones.push(pour);
+    let mut cut = whole.clone();
+    cut.segments[0] = track_at(20, (10.0, -1.0), (10.0, 11.0), 2);
+    let one = nets(&[1]);
+    assert!(islands_match(&whole, &cut, &one), "a lone piece split");
+    assert!(islands_match(&cut, &whole, &one), "two lone pieces joined");
+}

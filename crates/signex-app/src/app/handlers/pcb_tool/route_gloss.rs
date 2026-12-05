@@ -4,7 +4,8 @@
 //! extended with is never glossed (Decision 7): after each click a glossed
 //! copy is made for drawing and cached with the board revision it was made
 //! on; it is made again on a new click or an effort picked mid-route
-//! (#3547), goes with the end of the route, never with a revision change.
+//! (#3547; a pick keeps a stale revision), goes with the end of the route,
+//! never with a revision change.
 //! At land the gloss is made again and checked in
 //! full; when a cache exists and the board moved past its revision, the
 //! route lands unglossed and Messages says so (Decision 5). Interactive
@@ -193,6 +194,29 @@ impl Signex {
         if let (Some(cache), Some(router)) = (made, self.own_router_mut()) {
             router.gloss.cache = cache;
         }
+    }
+
+    /// An effort picked mid-route: the drawn copy is made again, but a
+    /// gloss already stale keeps its old revision, even through Off, so
+    /// the route still lands unglossed and says so (Decision 5).
+    pub(super) fn refresh_picked_gloss(&mut self) {
+        let stale = self.stale_gloss_revision();
+        self.refresh_route_gloss();
+        let Some(revision) = stale else {
+            return;
+        };
+        if let Some(router) = self.own_router_mut() {
+            let drawn = router.gloss.cache.take().and_then(|cache| cache.drawn);
+            router.gloss.cache = Some(GlossCache { revision, drawn });
+        }
+    }
+
+    /// The revision of the drawn route's gloss, when the board has since
+    /// moved past it.
+    fn stale_gloss_revision(&self) -> Option<u64> {
+        let session = self.interaction_state.pcb_tool.as_ref()?;
+        let cache = session.router.as_ref()?.gloss.cache.as_ref()?;
+        self.gloss_is_stale().then_some(cache.revision)
     }
 
     /// Whether the drawn route's gloss was made on a board revision the
