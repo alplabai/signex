@@ -21,14 +21,14 @@ use crate::keymap::AppCommandId;
 use crate::library::component_preview::test_row;
 
 /// The words every out-of-scope refusal says.
-const RULE: &str = "is not a library of the document's project";
+pub(super) const RULE: &str = "is not a library of the document's project";
 
 /// A request row: the command id and how it builds its request for a
 /// library id.
 type Row<'a> = (&'a str, Box<dyn Fn(String) -> Value + 'a>);
 
 /// Sheet `a` of project A, whose folder is `dir`.
-fn doc(dir: &Path) -> String {
+pub(super) fn doc(dir: &Path) -> String {
     dir.join("a.snxsch").display().to_string()
 }
 
@@ -60,7 +60,7 @@ fn library_on_disk(root: &Path) -> Uuid {
     adapter.library_id()
 }
 
-fn entry(file: &str, id: Uuid) -> LibraryEntry {
+pub(super) fn entry(file: &str, id: Uuid) -> LibraryEntry {
     LibraryEntry {
         path: file.into(),
         kind: LibraryEntryKind::ProjectLocal,
@@ -72,7 +72,7 @@ fn entry(file: &str, id: Uuid) -> LibraryEntry {
 /// An app with project A (sheets `a` and `b`, lists library A) and project B
 /// (lists library B) open, both libraries mounted, and the app serving an
 /// agent. Returns the ids of library A and library B.
-fn two_projects(dir_a: &Path, dir_b: &Path) -> (Signex, Uuid, Uuid) {
+pub(super) fn two_projects(dir_a: &Path, dir_b: &Path) -> (Signex, Uuid, Uuid) {
     let id_a = library_on_disk(&dir_a.join("A.snxlib"));
     let id_b = library_on_disk(&dir_b.join("B.snxlib"));
     let mut app = app_in(dir_a);

@@ -17,6 +17,7 @@ mod journal;
 mod layout_plan;
 mod lease;
 mod library_scope;
+mod library_scope_alternates;
 #[cfg(unix)]
 mod live;
 mod live_drawing_edit;

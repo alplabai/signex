@@ -34,17 +34,15 @@ fn text<'a>(args: &'a CommandArgs, name: &str) -> Result<&'a str, String> {
 
 /// `bom_add_alternate {document, line, library, part}`.
 pub(crate) fn bom_add_alternate(app: &mut Signex, args: &CommandArgs) -> Ran {
-    edit(app, args, |line, row| ProjectBomCommand::AddAlternate {
-        line,
-        row,
+    edit(app, args, true, |line, row| {
+        ProjectBomCommand::AddAlternate { line, row }
     })
 }
 
 /// `bom_remove_alternate {document, line, library, part}`.
 pub(crate) fn bom_remove_alternate(app: &mut Signex, args: &CommandArgs) -> Ran {
-    edit(app, args, |line, row| ProjectBomCommand::RemoveAlternate {
-        line,
-        row,
+    edit(app, args, false, |line, row| {
+        ProjectBomCommand::RemoveAlternate { line, row }
     })
 }
 
@@ -56,18 +54,22 @@ pub(crate) fn bom_set_alternate_order(app: &mut Signex, args: &CommandArgs) -> R
         Ok(Err(_)) => return refused("`position` is a whole number, 1 for the first alternate"),
         Err(reason) => return refused(reason),
     };
-    edit(app, args, |line, row| ProjectBomCommand::MoveAlternate {
-        line,
-        row,
-        position,
+    edit(app, args, false, |line, row| {
+        ProjectBomCommand::MoveAlternate {
+            line,
+            row,
+            position,
+        }
     })
 }
 
 /// Build the edit from the operands, apply it to the named project and
-/// answer with the line's alternates.
+/// answer with the line's alternates. `adds`: the edit puts a new key on the
+/// line, rather than taking one that is held off or moving it.
 fn edit(
     app: &mut Signex,
     args: &CommandArgs,
+    adds: bool,
     command: impl FnOnce(String, String) -> ProjectBomCommand,
 ) -> Ran {
     let id = match app.rules_project_named(args) {
@@ -79,7 +81,7 @@ fn edit(
         Ok(Err(problem)) => return refused(problem.to_string()),
         Err(reason) => return refused(reason),
     };
-    let row = match app.alternate_row_key(args) {
+    let row = match app.alternate_row_key(id, &line, adds, args) {
         Ok(row) => row,
         Err(reason) => return refused(reason),
     };
@@ -99,15 +101,29 @@ impl Signex {
     /// The library row key `library` and `part` name: a row of an open
     /// library, as `place_component` finds it, or, for a library that is
     /// not open, its id and the row id as given, so an alternate of a
-    /// library that is not mounted can still be taken off.
-    fn alternate_row_key(&self, args: &CommandArgs) -> Result<String, String> {
+    /// library that is not mounted can still be taken off. On the agent
+    /// channel the unmounted form is taken for a library the project lists,
+    /// or, off the add, for a key the project already holds (#3580).
+    fn alternate_row_key(
+        &self,
+        project: ProjectId,
+        line: &str,
+        adds: bool,
+        args: &CommandArgs,
+    ) -> Result<String, String> {
         let (library, part) = (text(args, "library")?, text(args, "part")?);
         // On the agent channel a library outside the document's project, open
         // or not, is refused alike, and no key of it is stored (#3571).
         if self.agent.serving {
-            let open = self.open_library_scoped(library, args)?;
-            let (_, row) = library_row(open, part)?;
-            return Ok(format!("{}/{row}", open.library_id));
+            return match self.open_library_scoped(library, args) {
+                Ok(open) => {
+                    let (_, row) = library_row(open, part)?;
+                    Ok(format!("{}/{row}", open.library_id))
+                }
+                Err(outside) => self
+                    .unmounted_alternate_key(project, line, adds, (library, part))
+                    .ok_or(outside),
+            };
         }
         match self.open_library_named(library) {
             Ok(open) => {
@@ -123,6 +139,29 @@ impl Signex {
                 _ => Err(not_open),
             },
         }
+    }
+
+    /// The key of the ids `named` (library, row) when `project` may keep it
+    /// without the library mounted: it lists the library, or (not `adds`) its
+    /// `line` already holds the key. The edit reads no library.
+    fn unmounted_alternate_key(
+        &self,
+        project: ProjectId,
+        line: &str,
+        adds: bool,
+        named: (&str, &str),
+    ) -> Option<String> {
+        let (library, part) = named;
+        let library_id = Uuid::parse_str(library.trim()).ok()?;
+        Uuid::parse_str(part.trim()).ok()?;
+        let key = bom_row_key(&format!("{library}/{part}")).ok()?;
+        let data = &self.document_state.project_by_id(project)?.data;
+        let lists = data
+            .libraries
+            .iter()
+            .any(|entry| entry.library_id == Some(library_id));
+        let holds = !adds && data.bom_alternates_of(line).contains(&key);
+        (lists || holds).then_some(key)
     }
 
     /// Apply one alternates edit to project `id` as one step of its General
