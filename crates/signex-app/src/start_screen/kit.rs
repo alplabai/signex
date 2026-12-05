@@ -4,12 +4,13 @@
 //! state.
 
 use iced::widget::{Space, column, container, row, svg};
-use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Widget as _};
+use iced::{Alignment, Color, Element, Length, Padding, Widget as _};
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::{button, text, text_input};
 
 use crate::app::Message;
+use crate::kit::{bar_faces, form, inset, surface, svg_glyph};
 use crate::styles::{
     self, ChromeMetrics, PillTone, Radii, Spacing, TypeScale, ti,
     tokens::{composite_over, hover_overlay, resolve},
@@ -37,10 +38,7 @@ pub(super) fn icon<'a>(handle: svg::Handle, side: f32, ink: Color) -> Element<'a
     svg(handle)
         .width(side)
         .height(side)
-        .style(move |_: &iced::Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        })
+        .style(svg_glyph::glyph_ink(ink))
         .boxed()
 }
 
@@ -129,20 +127,12 @@ pub(super) fn outline_button(
         ti(tokens.border),
         ti(tokens.text),
     );
-    move |_, status| button::Style {
-        background: Some(Background::Color(match status {
-            button::Status::Hovered | button::Status::Pressed => composite_over(hover, raised),
-            _ => raised,
-        })),
-        text_color: ink,
-        border: Border {
-            width: 1.0,
-            color: line,
-            radius: Radii::GRAPHITE.button.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    }
+    bar_faces::bordered_swap(
+        (raised, composite_over(hover, raised)),
+        line,
+        ink,
+        Radii::GRAPHITE.button,
+    )
 }
 
 /// Borderless link button in the accent ink ("Show all", "Clear filter").
@@ -154,20 +144,7 @@ pub(super) fn ghost_link(
         hover_overlay(tokens),
         resolve(tokens).ink4,
     );
-    move |_, status| button::Style {
-        background: matches!(status, button::Status::Hovered | button::Status::Pressed)
-            .then_some(Background::Color(hover)),
-        text_color: if matches!(status, button::Status::Disabled) {
-            muted
-        } else {
-            ink
-        },
-        border: Border {
-            radius: Radii::GRAPHITE.button.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    }
+    bar_faces::ghost_link(ink, hover, muted, Radii::GRAPHITE.button)
 }
 
 /// A button in `look` and `size`, with an optional leading glyph; greyed
@@ -218,7 +195,7 @@ fn sized_button<'a>(
         Look::Ghost => resolve(tokens).accent_text,
     };
     let mut content = row![]
-        .spacing(SP.s + SP.xs / 2.0)
+        .spacing(bar_faces::STEP_S_HALF)
         .align_y(Alignment::Center);
     if let Some(glyph) = glyph {
         let side = size.glyph();
@@ -247,18 +224,8 @@ fn sized_button<'a>(
     };
     let mut b = button(container(content).center_y(Length::Fill))
         .height(size.height())
-        .padding([0.0, size.pad_x()])
-        .style(move |theme: &iced::Theme, status| {
-            if !visible {
-                return button::Style {
-                    text_color: Color::TRANSPARENT,
-                    ..button::Style::default()
-                };
-            }
-            let mut s = style(theme, status);
-            s.border.radius = radius.into();
-            s
-        });
+        .padding(inset::horizontal(size.pad_x()))
+        .style(bar_faces::sized_face(style, visible, radius));
     if let Some(message) = on_press {
         b = b.on_press(message);
     }
@@ -311,7 +278,7 @@ pub(super) fn page_heading<'a>(
             .color(ti(tokens.text)),
         text(body).size(TS.label).color(resolve(tokens).ink3),
     ]
-    .spacing(SP.s + SP.xs / 2.0)
+    .spacing(bar_faces::STEP_S_HALF)
     .boxed()
 }
 
@@ -336,22 +303,16 @@ pub(super) fn filter_field<'a>(
         .padding(Padding::ZERO)
         .size(TS.body)
         .width(Length::Fill)
-        .style(move |_: &iced::Theme, _| text_input::Style {
-            background: Background::Color(Color::TRANSPARENT),
-            border: Border::default(),
-            placeholder: ink4,
-            value: ink,
-            selection: Color { a: 0.4, ..accent },
-        });
+        .style(form::frameless_input(ink4, ink, accent));
     container(
         row![
             icon(crate::icons::icon_chrome_search(GLYPH_THEME), ICON, ink4),
             input.boxed()
         ]
-        .spacing(SP.s + SP.xs / 2.0)
+        .spacing(bar_faces::STEP_S_HALF)
         .align_y(Alignment::Center),
     )
-    .padding([0.0, SP.m])
+    .padding(inset::horizontal(SP.m))
     .width(width)
     .height(ChromeMetrics::DEFAULT.field)
     .center_y(ChromeMetrics::DEFAULT.field)
@@ -383,7 +344,7 @@ pub(super) fn pill<'a>(
             .size(TS.caption)
             .wrapping(iced::widget::text::Wrapping::None),
     )
-    .padding([0.0, SP.s + SP.xs / 2.0])
+    .padding(inset::horizontal(bar_faces::STEP_S_HALF))
     .height(TS.body * 4.0 / 3.0)
     .center_y(TS.body * 4.0 / 3.0)
     .style(styles::pill(tokens, tone))
@@ -406,7 +367,7 @@ pub(super) fn list_card<'a>(
     }
     container(list)
         .width(Length::Fill)
-        .padding(1)
+        .padding(Padding::new(styles::HAIRLINE))
         .style(styles::card(tokens))
         .boxed()
 }
@@ -415,10 +376,7 @@ pub(super) fn list_card<'a>(
 pub(super) fn hairline<'a>(line: Color) -> Element<'a, Message> {
     container(Space::new().height(styles::HAIRLINE))
         .width(Length::Fill)
-        .style(move |_: &iced::Theme| container::Style {
-            background: Some(Background::Color(line)),
-            ..container::Style::default()
-        })
+        .style(surface::fill(Some(line)))
         .boxed()
 }
 

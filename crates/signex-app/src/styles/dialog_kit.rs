@@ -4,9 +4,14 @@
 //! Header and close come from the header helpers of each dialog family.
 
 use iced::widget::{Space, Widget, column, container, row, scrollable};
-use iced::{Alignment, Border, Element, Length, Theme};
+use iced::{Alignment, Element, Length, Theme};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{Label, button, raw, text};
+
+use crate::kit::chrome_faces::buttons::{inert_face, pinned_at};
+use crate::kit::dialog_footer::band_style;
+use crate::kit::inset;
+use crate::kit::surface::framed;
 
 use super::dialog_buttons::{ButtonStyle, dialog_border, dialog_button_style, dialog_label_color};
 use super::{ChromeMetrics, RADIUS, Spacing, TypeScale, chrome_px, ti, tokens};
@@ -114,16 +119,7 @@ pub fn dialog_list<'a, M: 'a>(items: Vec<Element<'a, M>>, tokens: &ThemeTokens) 
     )
     .width(Length::Fill)
     .padding(SP.s)
-    .style(move |_: &Theme| container::Style {
-        background: Some(bg.into()),
-        border: Border {
-            width: 1.0,
-            radius: RADIUS.into(),
-            color: border,
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(framed(Some(bg), border, RADIUS))
     .boxed()
 }
 
@@ -150,7 +146,7 @@ pub fn dialog_button<'a, M: Clone + 'a>(
         .align_x(iced::alignment::Horizontal::Center)
         .align_y(iced::alignment::Vertical::Center);
     let btn = button(face)
-        .padding(0)
+        .padding(iced::Padding::ZERO)
         .width(Length::Fixed(width))
         .height(Length::Fixed(height))
         .on_press_maybe(on_press);
@@ -198,7 +194,7 @@ pub fn dialog_icon_button<'a, M: Clone + 'a>(
     .align_x(iced::alignment::Horizontal::Center)
     .align_y(iced::alignment::Vertical::Center);
     let btn = button(face)
-        .padding(0)
+        .padding(iced::Padding::ZERO)
         .width(Length::Fixed(width + BUTTON_GLYPH + BUTTON_GLYPH_GAP))
         .height(Length::Fixed(height))
         .on_press_maybe(on_press);
@@ -231,7 +227,7 @@ pub fn primary_dialog_button<'a, M: Clone + 'a>(
         }
     };
     button(face(ink))
-        .padding([0.0, SP.l])
+        .padding(inset::horizontal(SP.l))
         .height(Length::Fixed(ChromeMetrics::DEFAULT.button))
         .on_press_maybe(on_press)
         .style(super::primary_button(tokens))
@@ -274,9 +270,7 @@ fn label_color(kind: DialogButtonKind, disabled: bool, tokens: &ThemeTokens) -> 
 fn disabled_button(kind: DialogButtonKind, tokens: &ThemeTokens) -> ButtonStyle {
     if kind == DialogButtonKind::Primary {
         let faded = crate::kit::button::primary(tokens);
-        return Box::new(move |theme: &Theme, _: button::Status| {
-            faded(theme, button::Status::Disabled)
-        });
+        return Box::new(pinned_at(faded, button::Status::Disabled));
     }
     let border = if kind == DialogButtonKind::Link {
         iced::Color::TRANSPARENT
@@ -287,12 +281,7 @@ fn disabled_button(kind: DialogButtonKind, tokens: &ThemeTokens) -> ButtonStyle 
         }
     };
     let text = ti(tokens.text_secondary);
-    Box::new(move |_: &Theme, _: button::Status| button::Style {
-        background: None,
-        text_color: text,
-        border: dialog_border(border),
-        ..button::Style::default()
-    })
+    Box::new(inert_face(text, dialog_border(border)))
 }
 
 /// Right-aligned button row with the standard gaps and padding.
@@ -351,32 +340,10 @@ pub fn dialog_footer_band<'a, M: 'a>(
     padding: iced::Padding,
     theme_tokens: &ThemeTokens,
 ) -> Element<'a, M> {
-    let fill = ti(theme_tokens.toolbar_bg);
-    let rule = tokens::resolve(theme_tokens).line_soft;
-    let corner = super::Radii::GRAPHITE.dialog;
     container(footer_line(extras, buttons, BAND_GAP))
         .padding(padding)
         .width(Length::Fill)
-        .style(move |theme: &Theme| {
-            let radius = if super::is_dialog_window(theme) {
-                iced::border::Radius::default()
-            } else {
-                iced::border::Radius::default()
-                    .bottom_left(corner)
-                    .bottom_right(corner)
-            };
-            let mut border = Border {
-                color: rule,
-                radius,
-                ..Border::default()
-            };
-            border.top = iced::border::Side::default().width(1.0);
-            container::Style {
-                background: Some(iced::Background::Color(fill)),
-                border,
-                ..container::Style::default()
-            }
-        })
+        .style(band_style(theme_tokens))
         .boxed()
 }
 

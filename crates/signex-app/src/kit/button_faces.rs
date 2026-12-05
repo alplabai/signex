@@ -154,6 +154,18 @@ mod tests {
         );
     }
 
+    /// One wash for hover and press (a tab bar's cross) lights only under
+    /// the pointer.
+    #[test]
+    fn a_single_wash_lights_only_under_the_pointer() {
+        let face = washed(Color::WHITE, Color::WHITE, None, 3.0);
+        assert_eq!(face(&Theme::Light, button::Status::Active).background, None);
+        assert_eq!(
+            face(&Theme::Light, button::Status::Hovered).background,
+            wash(Color::WHITE)
+        );
+    }
+
     /// A small outlined button (the library row's Pick…) keeps its hairline
     /// and fades only while disabled.
     #[test]

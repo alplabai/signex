@@ -4,12 +4,13 @@
 use super::state::{shown_kind, shown_seed};
 use super::{FindSimilarMsg, FindSimilarState, SimilarScope};
 use iced::widget::{Column, Row, Space, column, container, row};
-use iced::{Alignment, Background, Border, Element, Font, Length, Theme, Widget};
+use iced::{Alignment, Element, Font, Length, Widget};
 use signex_engine::SimilarValue;
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{Label, SegmentedStyle, segmented, text, tooltip};
 
+use crate::kit::chrome_faces::dialog_faces::row_ground;
 use crate::styles::{
     self, PillTone, Radii, Spacing, TypeScale, chrome_px, dialog_body, ti, tokens,
 };
@@ -199,14 +200,7 @@ fn property_row<'a>(
     let radius = row_corners(is_last);
     container(line)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: fill.map(Background::Color),
-            border: Border {
-                radius,
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(row_ground(fill, radius))
         .boxed()
 }
 

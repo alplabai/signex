@@ -172,4 +172,12 @@ mod tests {
         assert_eq!(card.border.width, HAIRLINE);
         assert_eq!(card.border.radius, Radii::GRAPHITE.card.into());
     }
+
+    /// A raised box (the View ▸ Window tile preview card) draws its edge in
+    /// the colour given.
+    #[test]
+    fn a_raised_box_keeps_its_edge_colour() {
+        let tile = raised_box(Color::WHITE, Color::BLACK, 6.0, Shadow::default())(&Theme::Light);
+        assert_eq!(tile.border.color, Color::BLACK);
+    }
 }
