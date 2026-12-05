@@ -96,6 +96,8 @@ impl UndoGroupSheets {
         format!("{scope} {}", self.noun())
     }
 
+    /// What the redo-dropped line asks to run again: "Run Annotate again";
+    /// a CLI or socket command has no name here, so "Run the command again".
     pub(crate) fn title(&self) -> &'static str {
         match self.kind {
             UndoGroupKind::Annotate => "Annotate",
@@ -113,7 +115,7 @@ impl UndoGroupSheets {
             UndoGroupKind::Parameters => "Parameter Manager",
             UndoGroupKind::LibraryUpdate => "Update from library",
             UndoGroupKind::FontReplace => "Replace font",
-            UndoGroupKind::Command => "Command",
+            UndoGroupKind::Command => "the command",
         }
     }
 
@@ -184,5 +186,22 @@ mod tests {
         };
         assert_eq!(agent.wide(), "cross-sheet agent edit");
         assert_eq!(UndoGroupSheets::default().wide(), "project-wide annotate");
+    }
+
+    /// #3573: a command's redo-dropped line asks to "Run the command again",
+    /// not "Run Command again"; a named run keeps its name.
+    #[test]
+    fn a_command_groups_redo_dropped_line_asks_for_the_command() {
+        let command = UndoGroupSheets {
+            kind: UndoGroupKind::Command,
+            dropped: vec![std::path::PathBuf::from("/w/a.snxsch")],
+            ..UndoGroupSheets::default()
+        };
+        let expected = Translatable::new(ids::NOTICE_EDIT_GROUP_REDO_DROPPED)
+            .arg("run", "command")
+            .arg("files", "a.snxsch")
+            .arg("command", "the command");
+        assert_eq!(command.redo_dropped(), expected);
+        assert_eq!(UndoGroupSheets::default().title(), "Annotate");
     }
 }

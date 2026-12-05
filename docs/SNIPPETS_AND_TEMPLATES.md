@@ -207,10 +207,9 @@ New Schematic still asks where to save.
   user's library; the sheet picker's writes the sheet in view of that
   project, unsaved edits included, as `templates/sheets/<sheet name>.snxsch`
   of the project. A name already taken is refused; nothing is replaced. The
-  picker is read again after it. New Project's footer keeps its "Enter to
-  create · Esc to cancel" hint beside the button; the sheet picker's footer
-  has no hint (Enter and Esc still create and cancel), while the plain
-  sheet and board setup dialogs keep it.
+  picker is read again after it. Both footers show New Project's "Enter to
+  create · Esc to cancel" hint beside the button, as the plain sheet and
+  board setup dialogs do (#3573).
 
 The folders are read off the update thread when a picker first shows
 (`app/design_reuse/picker.rs`, `template_read.rs`); until then the
