@@ -176,6 +176,61 @@ fn a_whole_pixel_pan_moves_the_rotated_text_layer_with_the_content() {
     assert_eq!(outline_texts(&slot), 16, "a pan laid out rotated text");
 }
 
+/// Outline text is vector meshes, so a pan of any fraction moves the layer
+/// (#2128): no rebuild, no text laid out, and the shift is the pan itself.
+#[test]
+fn a_fractional_pan_moves_the_rotated_text_layer_without_laying_out_text() {
+    let renderer = crate::layout_probe::headless_renderer();
+    let slot = slot_with(&labelled_sheet(16));
+    draw_frame(&slot, &renderer);
+    let laid_out = outline_texts(&slot);
+    for step in 1..=10 {
+        pan(&slot, 0.37, 0.21);
+        let frame = draw_frame(&slot, &renderer);
+        assert_eq!(text_layer_rebuilds(&slot), 1, "pan step {step} rebuilt");
+        let (_, shift) = frame.text_shift.expect("the text layer is moved");
+        assert!((shift.x - 0.37 * step as f32).abs() < 1e-3, "{shift:?}");
+        assert!((shift.y - 0.21 * step as f32).abs() < 1e-3, "{shift:?}");
+    }
+    assert_eq!(
+        outline_texts(&slot),
+        laid_out,
+        "a fractional pan laid out rotated text"
+    );
+}
+
+/// The whole-pixel rule is unchanged for the layer with atlas (bitmap) text:
+/// the content layer rebuilds on a fractional pan, the text layer does not.
+#[test]
+fn a_fractional_pan_still_rebuilds_the_atlas_text_layer() {
+    let renderer = crate::layout_probe::headless_renderer();
+    let slot = slot_with(&labelled_sheet(16));
+    draw_frame(&slot, &renderer);
+    let content_builds = || slot.content_surface.borrow().rebuilds();
+    assert_eq!(content_builds(), 1, "the first frame builds");
+    pan(&slot, 0.5, 0.0);
+    let frame = draw_frame(&slot, &renderer);
+    assert_eq!(content_builds(), 2, "the atlas layer slid off the pixel grid");
+    assert_eq!(frame.content_shift, None);
+    assert_eq!(text_layer_rebuilds(&slot), 1);
+}
+
+/// A pan past the clip margin still rebuilds the outline layer, fractional
+/// or not.
+#[test]
+fn a_pan_past_the_margin_rebuilds_the_rotated_text_layer() {
+    let renderer = crate::layout_probe::headless_renderer();
+    let slot = slot_with(&labelled_sheet(16));
+    draw_frame(&slot, &renderer);
+    pan(&slot, bounds().width + 40.5, 0.0);
+    let frame = draw_frame(&slot, &renderer);
+    assert_eq!(text_layer_rebuilds(&slot), 2);
+    assert_eq!(frame.text_shift, None);
+    pan(&slot, -5.25, 0.0);
+    draw_frame(&slot, &renderer);
+    assert_eq!(text_layer_rebuilds(&slot), 2, "the rebuilt layer is reused");
+}
+
 #[test]
 fn a_zoom_rebuilds_the_rotated_text_layer_once() {
     let renderer = crate::layout_probe::headless_renderer();
