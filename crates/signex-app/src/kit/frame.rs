@@ -111,11 +111,26 @@ mod tests {
         assert_eq!(rule.background, None);
     }
 
+    /// A top or left rule (a picker's foot, a preview's side) is a hairline
+    /// of its colour on that side alone.
+    #[test]
+    fn the_top_and_left_rules_are_hairlines_of_their_colour() {
+        let c = Color::BLACK;
+        assert_eq!(top(c)(&Theme::Dark).border, Border::default().top(side(c)));
+        assert_eq!(
+            left(c)(&Theme::Dark).border,
+            Border::default().left(side(c))
+        );
+    }
+
     /// A framed ground has its fill, its ink and a hairline all round.
     #[test]
     fn a_framed_ground_keeps_its_ink() {
         let s = framed_ink(Color::BLACK, Color::WHITE, Color::WHITE, 4.0)(&Theme::Dark);
         assert_eq!(s.text_color, Some(Color::WHITE));
         assert_eq!(s.border.width, HAIRLINE);
+        // A key cap (Preferences) is a framed ground: its line colour holds.
+        let cap = framed_ink(Color::WHITE, Color::BLACK, Color::BLACK, 3.0)(&Theme::Dark);
+        assert_eq!((cap.border.color, cap.border.width), (Color::BLACK, 1.0));
     }
 }

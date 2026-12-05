@@ -5,7 +5,7 @@
 //! table with its own actions.
 
 use iced::widget::{Column, Space, Widget, column, container, row, scrollable};
-use iced::{Element, Length, Theme};
+use iced::{Element, Length};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::theme::{CanvasColors, ThemeTokens};
 use signex_widgets::{button, text, theme_ext, tooltip};
@@ -444,15 +444,11 @@ fn pin_to_pad_column<'a>(
     .height(Length::Fill)
     .padding(crate::styles::HAIRLINE)
     .clip(true)
-    .style(move |_: &Theme| container::Style {
-        border: iced::Border {
-            width: crate::styles::HAIRLINE,
-            radius: crate::styles::Radii::GRAPHITE.button.into(),
-            color: line_c,
-            ..iced::Border::default()
-        },
-        ..container::Style::default()
-    });
+    .style(crate::kit::surface::framed(
+        None,
+        line_c,
+        crate::styles::Radii::GRAPHITE.button,
+    ));
     // After Match by name its report takes the hint's place (mockup row 227).
     let foot = match state.gui.pin_map_state.name_match.as_ref() {
         Some(run) => super::pin_match::report(run, tokens, i18n, address, read_only),
@@ -523,21 +519,14 @@ fn pin_row<'a>(
     let tint = super::pin_match::name_matched(state, &line.number)
         .then(|| crate::styles::pill_colors(tokens, PillTone::Info).0);
     let pad = button(cell(&line.pad))
-        .padding([0.0, SP.xs])
+        .padding(crate::kit::inset::horizontal(SP.xs))
         .on_press_maybe((!read_only).then(|| {
             editor_event(
                 address,
                 EditorMsg::PinMapOpenOverrideEdit(line.number.clone()),
             )
         }))
-        .style(move |_: &Theme, status| iced::widget::button::Style {
-            background: matches!(status, iced::widget::button::Status::Hovered)
-                .then_some(hover)
-                .or(tint)
-                .map(iced::Background::Color),
-            text_color: text_c,
-            ..iced::widget::button::Style::default()
-        })
+        .style(crate::kit::editor_faces::hover_ink(hover, tint, text_c))
         .boxed();
     let cells = vec![
         (cell(&line.number), widths[0]),

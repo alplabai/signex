@@ -7,7 +7,7 @@
 
 use iced::alignment::Horizontal;
 use iced::widget::{Row, Space, column, container, row};
-use iced::{Alignment, Border, Color, Element, Length, Widget as _};
+use iced::{Alignment, Color, Element, Length, Widget as _};
 use signex_i18n::{I18n, MessageId, ids, t};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer, TechnicalLayer};
 use signex_types::theme::ThemeTokens;
@@ -90,10 +90,7 @@ fn entry<'a>(
             .width(TS.caption)
             .height(TS.caption * SWATCH_HEIGHT),
     )
-    .style(move |_: &iced::Theme| container::Style {
-        background: Some(colour.into()),
-        ..container::Style::default()
-    });
+    .style(crate::kit::surface::fill(Some(colour)));
     row![swatch, text(t!(i18n, label)).size(TS.caption).color(ink)]
         .spacing(SP.xs)
         .align_y(Alignment::Center)
@@ -125,18 +122,13 @@ pub fn overlay<'a>(
     let line = theme_ext::border_color(tokens);
     let card = container(row)
         .padding([SP.xs, SP.m])
-        .style(move |_: &iced::Theme| container::Style {
-            background: Some(fill.into()),
-            border: Border {
-                width: 1.0,
-                color: line,
-                radius: Radii::GRAPHITE.card.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(crate::kit::surface::framed(
+            Some(fill),
+            line,
+            Radii::GRAPHITE.card,
+        ));
     container(column![Space::new().height(top_clearance(bar_size)), card])
-        .padding([0.0, SP.m])
+        .padding(crate::kit::inset::horizontal(SP.m))
         .width(Length::Fill)
         .height(Length::Fill)
         .align_x(Horizontal::Right)

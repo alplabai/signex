@@ -8,7 +8,7 @@
 use iced::alignment::Vertical;
 use iced::widget::text::Ellipsis;
 use iced::widget::{Column, Row, Space, column, container, hover, mouse_area, row, stack};
-use iced::{Alignment, Background, Border, Color, Element, Font, Length, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Font, Length, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, shortcut_ids as sids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{raw, text, tooltip};
@@ -17,6 +17,7 @@ use super::filters::RowState;
 use super::{ButtonLook, SP, TS, context_label, page_button, recorder, stroke_labels};
 use crate::command::catalog::category_title;
 use crate::keymap::{BindingConflict, KeymapEditorRow, Platform, ShortcutTrigger};
+use crate::kit::{inset, prefs_faces, surface};
 use crate::preferences::{PrefMsg, keycaps};
 use crate::styles::{self, HAIRLINE, PillTone, Radii, ti, tokens};
 
@@ -86,15 +87,7 @@ pub(super) fn shortcut_table<'a>(input: TableInput<'_>) -> Element<'a, PrefMsg> 
     let card = container(Column::with_children(lines))
         .width(Length::Fill)
         .clip(true)
-        .style(move |_: &Theme| container::Style {
-            border: Border {
-                width: HAIRLINE,
-                color: border,
-                radius: Radii::GRAPHITE.button.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(surface::framed(None, border, Radii::GRAPHITE.button));
 
     let Some(recorder) = recorder else {
         return card.boxed();
@@ -129,7 +122,7 @@ fn cell<'a>(content: Element<'a, PrefMsg>, share: u16) -> Element<'a, PrefMsg> {
     container(content)
         .width(Length::FillPortion(share))
         .height(Length::Fill)
-        .padding([0.0, SP.m])
+        .padding(inset::horizontal(SP.m))
         .align_y(Vertical::Center)
         .clip(true)
         .boxed()
@@ -140,10 +133,7 @@ fn rule<'a>(color: Color) -> Element<'a, PrefMsg> {
     container(Space::new())
         .width(Length::Fill)
         .height(Length::Fixed(HAIRLINE))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(color)),
-            ..container::Style::default()
-        })
+        .style(surface::fill(Some(color)))
         .boxed()
 }
 
@@ -188,10 +178,7 @@ fn header<'a>(i18n: &I18n, tokens: &ThemeTokens) -> Element<'a, PrefMsg> {
     column![
         container(line)
             .width(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(sunken)),
-                ..container::Style::default()
-            }),
+            .style(surface::fill(Some(sunken))),
         rule(ti(tokens.border)),
     ]
     .boxed()
@@ -244,10 +231,7 @@ fn table_row<'a>(
     let selected = r.selected;
     let base = container(column![cells, rule(r.line_soft)])
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: is_open.then_some(Background::Color(selected)),
-            ..container::Style::default()
-        });
+        .style(surface::fill(is_open.then_some(selected)));
 
     let edit = edit_message(row_model, active_is_custom).map(|message| {
         page_button(
@@ -267,11 +251,8 @@ fn table_row<'a>(
     }
     let top = container(top_line)
         .width(Length::Fill)
-        .padding([0.0, SP.m])
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(hover_fill)),
-            ..container::Style::default()
-        });
+        .padding(inset::horizontal(SP.m))
+        .style(surface::fill(Some(hover_fill)));
     let line: Element<'a, PrefMsg> = hover(base, top).boxed();
 
     // A fixed app key that claims the stroke first is named in the tooltip;
@@ -416,7 +397,7 @@ fn pill<'a>(label: Localized, tone: PillTone, tokens: &ThemeTokens) -> Element<'
             .color(ink)
             .wrapping(iced::widget::text::Wrapping::None),
     )
-    .padding([0.0, SP.s + SP.xs])
+    .padding(inset::horizontal(SP.s + SP.xs))
     .height(Length::Fixed(height))
     .center_y(Length::Fixed(height))
     .style(styles::pill(tokens, tone))
@@ -445,29 +426,14 @@ pub(super) fn shortcut_chip<'a>(i18n: &I18n, label: &str, tone: ChipTone) -> Ele
         // raw: a key sequence shown with the catalog's key names (#2314).
         text(raw(label))
             .size(TS.body)
-            .style(move |theme: &Theme| text::Style {
-                color: Some(match tone {
-                    ChipTone::Neutral => theme.palette().background.weak.text,
-                    ChipTone::Warning => theme.palette().warning.base.color,
-                }),
-                ..text::Style::default()
-            }),
+            .style(prefs_faces::shortcut_chip_ink(matches!(
+                tone,
+                ChipTone::Warning
+            ))),
     )
-    .padding([3.0, SP.m])
+    .padding(inset::pad_row())
     .width(Length::Shrink)
-    .style(move |theme: &Theme| {
-        let palette = theme.palette();
-        container::Style {
-            background: Some(Background::Color(palette.background.weak.color)),
-            border: Border {
-                width: 1.0,
-                color: palette.background.strong.color,
-                radius: 3.0.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        }
-    })
+    .style(prefs_faces::shortcut_chip_frame)
     .boxed()
 }
 

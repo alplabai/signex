@@ -4,7 +4,7 @@
 
 use iced::font::Weight;
 use iced::widget::{Space, column, container, row};
-use iced::{Border, Color, Element, Font, Length, Theme, Widget};
+use iced::{Color, Element, Font, Length, Widget};
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::enable_section::dependents_veil;
@@ -181,17 +181,11 @@ pub(crate) fn option_card<'a>(
     .width(Length::Fill)
     .padding([CARD_GAP, SP.l])
     .on_press(on_toggle)
-    .style(move |_: &Theme, _| signex_widgets::button::Style {
-        background: None,
-        text_color: ink,
-        border: Border {
-            width: 1.0,
-            color: line,
-            radius: Radii::GRAPHITE.card.into(),
-            ..Border::default()
-        },
-        ..signex_widgets::button::Style::default()
-    })
+    .style(crate::kit::library_faces::outlined_card_button(
+        ink,
+        line,
+        Radii::GRAPHITE.card,
+    ))
     .boxed()
 }
 
@@ -231,11 +225,10 @@ fn small_btn<'a>(
     button(text(label).size(TS.caption))
         .padding([SP.xs, SP.m])
         .on_press(message)
-        .style(move |theme: &Theme, status| {
-            let mut style = look(theme, status);
-            style.border.radius = Radii::GRAPHITE.small.into();
-            style
-        })
+        .style(crate::kit::library_faces::with_radius(
+            look,
+            Radii::GRAPHITE.small,
+        ))
         .boxed()
 }
 
