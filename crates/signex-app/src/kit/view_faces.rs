@@ -31,6 +31,12 @@ pub const SETUP_CARD_PICKED_BORDER: f32 = 1.0;
 /// Share of the `selected` fill mixed over the panel in a picked setup card.
 const SETUP_CARD_PICKED_TINT: f32 = 0.4;
 
+/// The quiet caption on the board 3D view (its interaction hint): the board
+/// canvas label grey, readable on every lighting backdrop. A UI colour, the
+/// same in both themes, since the backdrop under it follows the lighting
+/// preset only (Caner, 2026-12-05).
+pub const BOARD_3D_CAPTION: Color = Color::from_rgb8(0x5C, 0x5E, 0x63);
+
 /// Padding of a profile form's panel: 14 at the sides, 8 above and below.
 pub fn profile_form_pad() -> Padding {
     inset::xy(14.0, 8.0)
@@ -329,6 +335,12 @@ mod tests {
     use signex_types::theme::theme_tokens;
 
     use super::*;
+
+    /// The board 3D caption keeps its grey, #5C5E63, in the kit.
+    #[test]
+    fn the_board_3d_caption_keeps_its_grey() {
+        assert_eq!(BOARD_3D_CAPTION.into_rgba8(), [0x5C, 0x5E, 0x63, 0xFF]);
+    }
 
     /// A lifted card (a popover at its radius) keeps the hairline and adds
     /// its ink.

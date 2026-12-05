@@ -23,8 +23,8 @@ use super::toolbar::{explode_percent, swatch};
 use super::{Look, M, TS, card_style, event, lighting_name, preset_name, shadow};
 use crate::app::state::Board3dSession;
 use crate::app::{Board3dMsg, Message};
+use crate::kit::view_faces::BOARD_3D_CAPTION;
 use crate::styles::Radii;
-use crate::styles::board_palette::BOARD_3D_CAPTION;
 
 /// Designators a status pill lists before it says how many more.
 const LISTED: usize = 4;
