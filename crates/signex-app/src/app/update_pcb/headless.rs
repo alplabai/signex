@@ -26,7 +26,10 @@ impl Signex {
     /// The list is ready and no dialog shows it: a run from operands is
     /// answered; a state no caller waits on executes as before.
     pub(super) fn finish_update_pcb_list(&mut self) -> Task<Message> {
-        let Some(UpdatePcbJob { waiting, dry_run }) = self.update_pcb_run() else {
+        let Some(UpdatePcbJob {
+            waiting, dry_run, ..
+        }) = self.update_pcb_run()
+        else {
             return self.execute_update_pcb();
         };
         let target = self.update_pcb_run_target();

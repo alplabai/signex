@@ -44,6 +44,10 @@ pub(crate) struct UpdatePcbJob {
     pub(crate) waiting: crate::app::agent::WaitingCommand,
     /// `dry_run=true`: answer the list and change nothing.
     pub(crate) dry_run: bool,
+    /// The libraries the request may read (#3571), fixed when it arrived:
+    /// the read starts in a later pass, where `agent.serving` is off.
+    /// `None`: every open library.
+    pub(crate) libraries: Option<std::collections::HashSet<uuid::Uuid>>,
 }
 
 /// The Update PCB dialog, while open (or a run from operands).
