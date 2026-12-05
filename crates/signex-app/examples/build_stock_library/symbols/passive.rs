@@ -60,8 +60,8 @@ fn two_terminal(
     body: Vec<super::SymbolGraphic>,
 ) -> Symbol {
     let pins = vec![
-        name_hidden(pin(top.0, top.1, Passive, 0.0, 3.81, Down)),
-        name_hidden(pin(bottom.0, bottom.1, Passive, 0.0, -3.81, Up)),
+        labels_hidden(pin(top.0, top.1, Passive, 0.0, 3.81, Down)),
+        labels_hidden(pin(bottom.0, bottom.1, Passive, 0.0, -3.81, Up)),
     ];
     symbol(name, designator, description, pins, body)
 }
@@ -95,11 +95,11 @@ fn leaded_two_terminal(
     body: Vec<super::SymbolGraphic>,
 ) -> Symbol {
     let pins = vec![
-        name_hidden(with_length(
+        labels_hidden(with_length(
             pin("1", "1", Passive, 0.0, PIN_END_Y, Down),
             lead,
         )),
-        name_hidden(with_length(
+        labels_hidden(with_length(
             pin("2", "2", Passive, 0.0, -PIN_END_Y, Up),
             lead,
         )),
@@ -189,8 +189,8 @@ fn fuse() -> Symbol {
 fn diode_pins_and_triangle() -> (Vec<SymbolPin>, Vec<super::SymbolGraphic>) {
     (
         vec![
-            name_hidden(pin("2", "A", Passive, 0.0, 3.81, Down)),
-            name_hidden(pin("1", "K", Passive, 0.0, -3.81, Up)),
+            labels_hidden(pin("2", "A", Passive, 0.0, 3.81, Down)),
+            labels_hidden(pin("1", "K", Passive, 0.0, -3.81, Up)),
         ],
         vec![
             polygon(vec![[-1.27, 1.27], [1.27, 1.27], [0.0, -1.27]]),
@@ -253,9 +253,9 @@ fn led() -> Symbol {
 /// down-right. Pins follow the common SOT-23 order: 1 B, 2 E, 3 C.
 fn transistor_bjt(name: &str, is_npn: bool) -> Symbol {
     let pins = vec![
-        pin("1", "B", Passive, -5.08, 0.0, Right),
-        pin("2", "E", Passive, 2.54, -5.08, Up),
-        pin("3", "C", Passive, 2.54, 5.08, Down),
+        name_hidden(pin("1", "B", Passive, -5.08, 0.0, Right)),
+        name_hidden(pin("2", "E", Passive, 2.54, -5.08, Up)),
+        name_hidden(pin("3", "C", Passive, 2.54, 5.08, Down)),
     ];
     let mut body = vec![
         line([-2.54, 0.0], [-1.27, 0.0]),
@@ -281,9 +281,9 @@ fn transistor_bjt(name: &str, is_npn: bool) -> Symbol {
 /// Pins follow the common SOT-23 order: 1 G, 2 S, 3 D.
 fn transistor_mos(name: &str, is_n_channel: bool) -> Symbol {
     let pins = vec![
-        pin("1", "G", Passive, -5.08, 0.0, Right),
-        pin("2", "S", Passive, 2.54, -5.08, Up),
-        pin("3", "D", Passive, 2.54, 5.08, Down),
+        name_hidden(pin("1", "G", Passive, -5.08, 0.0, Right)),
+        name_hidden(pin("2", "S", Passive, 2.54, -5.08, Up)),
+        name_hidden(pin("3", "D", Passive, 2.54, 5.08, Down)),
     ];
     let mut body = vec![
         // Gate lead, gate plate, three-segment channel.
@@ -317,8 +317,8 @@ fn transistor_mos(name: &str, is_n_channel: bool) -> Symbol {
 
 fn crystal() -> Symbol {
     let pins = vec![
-        name_hidden(pin("1", "1", Passive, -3.81, 0.0, Right)),
-        name_hidden(pin("2", "2", Passive, 3.81, 0.0, Left)),
+        labels_hidden(pin("1", "1", Passive, -3.81, 0.0, Right)),
+        labels_hidden(pin("2", "2", Passive, 3.81, 0.0, Left)),
     ];
     let body = vec![
         line([-1.27, 0.0], [-1.016, 0.0]),
