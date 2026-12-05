@@ -38,6 +38,10 @@ typst-ide = { workspace = true }
 typst-layout = { workspace = true }
 typst-pdf = { workspace = true }
 typst-render = { workspace = true }
+# A sheet timing diagram's SVG lowered to vector paths (src/note/svg_drawing.rs),
+# its text shaped with the bundled DejaVu Sans Mono only: the release
+# signex-output and resvg already use, with text shaping on.
+usvg = { version = "0.48", default-features = false, features = ["text"] }
 uuid = { workspace = true }
 
 [lints]

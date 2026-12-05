@@ -143,6 +143,7 @@ pdf-layer-parts = Parts
 pdf-layer-net-labels = Net labels and ports
 pdf-layer-power-ports = Power ports
 pdf-layer-title-block = Title block and border
+pdf-layer-timing-diagrams = Timing diagrams
 pdf-layer-not-fitted = Not-fitted parts (variant)
 pdf-layer-watermark = Watermark
 # Beside the Watermark layer while a watermark prints, and while none does.
@@ -178,6 +179,7 @@ pdf-compile-masks = Compile Masks
 pdf-diff-pairs = Differential Pairs
 pdf-notes = Notes
 pdf-collapsed-notes = Collapsed notes
+pdf-timing-diagrams = Timing diagrams
 # Paper size names in the page-size picker.
 pdf-page-size-iso-a0 = ISO A0
 pdf-page-size-iso-a1 = ISO A1

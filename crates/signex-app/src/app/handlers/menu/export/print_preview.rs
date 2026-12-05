@@ -527,9 +527,11 @@ impl Signex {
         }
     }
 
-    /// The Watermark, PDF Layers and Bookmarks controls (#1298). None of them
-    /// changes the rasterised page: the preview draws the watermark over it.
-    /// The dispatcher routes every `PrintPreviewMsg::PdfOption` here.
+    /// The Watermark, PDF Layers and Bookmarks controls (#1298), and the
+    /// Timing diagrams switch (#3522). Only the switch changes the
+    /// rasterised page (`PdfOptionMsg::redraws_pages`): the preview draws
+    /// the watermark over it. The dispatcher routes every
+    /// `PrintPreviewMsg::PdfOption` here.
     pub(crate) fn handle_print_preview_pdf_option(&mut self, msg: PdfOptionMsg) {
         let Some(preview) = self.document_view.preview.as_mut() else {
             return;
@@ -553,6 +555,7 @@ impl Signex {
             PdfOptionMsg::BookmarkSheetsToggled(on) => options.bookmark_sheets = on,
             PdfOptionMsg::BookmarkPartsToggled(on) => options.bookmark_parts = on,
             PdfOptionMsg::PartBookmarkOrderPicked(order) => options.part_bookmark_order = order,
+            PdfOptionMsg::TimingDiagramsToggled(on) => options.include_timing_diagrams = on,
         }
     }
 

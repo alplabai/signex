@@ -33,6 +33,16 @@ pub enum PdfOptionMsg {
     BookmarkPartsToggled(bool),
     /// The part bookmarks' grouping (by sheet, A–Z) was picked.
     PartBookmarkOrderPicked(signex_output::PartBookmarkOrder),
+    /// Schematics include ▸ "Timing diagrams" was ticked or cleared (#3522).
+    TimingDiagramsToggled(bool),
+}
+
+impl PdfOptionMsg {
+    /// Whether the change redraws the pages: the preview rasterises again.
+    /// The others are drawn over the page or written into the file only.
+    pub fn redraws_pages(&self) -> bool {
+        matches!(self, Self::TimingDiagramsToggled(_))
+    }
 }
 
 impl From<PdfOptionMsg> for super::PrintPreviewMsg {

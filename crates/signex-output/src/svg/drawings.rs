@@ -63,8 +63,9 @@ pub(super) fn push_sch_drawing_path(
             }
         }
         SchDrawing::Curve(c) => out.push(curve_path(c, xform, palette, defaults)),
-        // #3522: the diagram's box only until the diagram itself is drawn.
-        SchDrawing::TimingDiagram(t) => out.push(box_outline(t.bounds(), xform, defaults, stroke)),
+        // #3522: drawn above the circuit after every drawing, whatever its
+        // place in the list (`timing.rs`).
+        SchDrawing::TimingDiagram(_) => {}
         SchDrawing::Line {
             start, end, width, ..
         } => {
@@ -202,8 +203,7 @@ pub(super) fn stroke_rgb(color: Option<StrokeColor>, fallback: (f32, f32, f32)) 
 }
 
 /// The unfilled outline of the box `(lo, hi)` in the default shape stroke:
-/// an image's border (#1116, docs/SCHEMATIC_IMAGES.md, "Export") or a timing
-/// diagram's box (#3522).
+/// an image's border (#1116, docs/SCHEMATIC_IMAGES.md, "Export").
 fn box_outline(
     (lo, hi): (Point, Point),
     xform: &PageTransform,

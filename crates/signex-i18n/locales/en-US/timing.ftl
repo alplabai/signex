@@ -26,3 +26,15 @@ timing-template-sharp-lines = Sharp lines
 timing-template-grouped-signals = Grouped signals
 timing-template-head-foot-ticks = Head/foot ticks
 timing-template-threshold-levels = Threshold levels
+
+# Under a timing diagram on a sheet, in the band at the foot of its frame
+# (mockup #m231). { $name } is the diagram's name, else its head text, else
+# "Timing diagram N"; { $scale } is its scale in percent.
+timing-caption = WaveJSON · { $name } · scale { $scale } %
+# A Messages line after a PDF export: diagrams whose source does not read
+# print their last good drawing, greyed. { $diagrams } lists each as
+# "name (sheet): line L, column C: what".
+timing-export-broken = PDF export: { $count ->
+        [one] 1 timing diagram does not read and prints its last good drawing, greyed
+       *[other] { $count } timing diagrams do not read and print their last good drawing, greyed
+    }: { $diagrams }

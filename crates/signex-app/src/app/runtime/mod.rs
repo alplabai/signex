@@ -713,6 +713,11 @@ impl Signex {
             rich_notes: Some(&self.ui_state.rich_notes.renders),
             device_px_per_logical_px: self.ui_state.device_px_per_logical_px(window),
             image_cache: Some(&self.ui_state.image_cache),
+            // The window's own sheet: a copy holds the same diagram ids.
+            timing: self
+                .document_state
+                .sheet_path_for_window(window, &self.ui_state)
+                .map(|path| self.ui_state.timing.renders.of_sheet(path)),
         }
     }
 

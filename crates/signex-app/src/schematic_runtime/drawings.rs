@@ -77,12 +77,10 @@ pub(super) fn push_drawing(
             }
             return;
         }
-        // #3522: the diagram's box only until the diagram itself is drawn.
-        SchDrawing::TimingDiagram(t) => {
-            let base = focus_color(to_iced(&colors.body), focus_set, t.uuid);
-            out.push(box_outline(t.bounds(), base, defaults));
-            return;
-        }
+        // #3522: not in the content scene. The canvas draws it on a layer
+        // above the circuit (`canvas/draw/timing.rs`), whatever its place in
+        // the drawing list.
+        SchDrawing::TimingDiagram(_) => return,
         SchDrawing::Line {
             uuid,
             width,
@@ -167,7 +165,7 @@ pub(super) fn push_drawing(
 }
 
 /// The unfilled outline of the box `(lo, hi)` in `color` and the default
-/// shape stroke: an image's border or a timing diagram's box.
+/// shape stroke: an image's border.
 fn box_outline(
     (lo, hi): (Point, Point),
     color: Color,

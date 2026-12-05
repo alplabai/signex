@@ -191,6 +191,9 @@ impl Signex {
             placement: None,
             unions: self.union_view(Some(path)),
             notebook_badges: self.notebook_badge_view(Some(path)),
+            // This pane's sheet: a copy holds the same diagram ids (#3522).
+            timing: (self.document_state.engines.get_key_value(path))
+                .map(|(sheet, _)| self.ui_state.timing.renders.of_sheet(sheet)),
             ..prefs
         };
         let marks = self.canvas_mark_layer(Some(path));
