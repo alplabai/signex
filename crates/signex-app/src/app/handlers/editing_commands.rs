@@ -5,6 +5,9 @@ use signex_types::schematic::{SelectedItem, SelectedKind};
 impl Signex {
     /// Delete the selection. `true` when something was deleted.
     pub(crate) fn handle_selection_delete_requested(&mut self) -> bool {
+        // A timing source being typed lands first, so the undo of the
+        // delete brings the typed text back (#3522).
+        self.commit_active_timing_drafts();
         if let Some(engine) = self.document_state.active_engine()
             && engine.has_selected_items(&self.interaction_state.active_canvas().selected)
             && self.apply_engine_command(
@@ -26,6 +29,8 @@ impl Signex {
     /// (`command::translator`), and the selection clears when something
     /// went. A selection holding nothing the sheet has does nothing.
     pub(crate) fn delete_sheet_selection(&mut self) -> Task<Message> {
+        // As for any delete: a typed timing source lands first (#3522).
+        self.commit_active_timing_drafts();
         let selected = &self.interaction_state.active_canvas().selected;
         let (Some(path), Some(engine)) = (
             self.document_state.active_path.clone(),

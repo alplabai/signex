@@ -23,6 +23,8 @@ mod tests;
 mod tests_draft;
 #[cfg(test)]
 mod tests_place;
+#[cfg(test)]
+mod tests_window;
 
 pub use panel::TimingPanelMsg;
 

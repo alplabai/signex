@@ -11,8 +11,11 @@
 //!   as one undo step.
 //!
 //! A source that does not read is placed or set all the same (the text is
-//! the caller's) and the answer carries its `error`. See docs/CLI.md,
-//! "Timing diagrams".
+//! the caller's) and the answer carries its `error`. A typed Source draft
+//! on the sheet lands first, as its own undo step, so the edit is what the
+//! sheet keeps. See docs/CLI.md, "Timing diagrams".
+
+use std::path::Path;
 
 use iced::Task;
 use serde_json::Value;
@@ -26,6 +29,7 @@ use crate::app::mutation_gateway::MutationOutcome;
 use crate::app::timing::edit::{TimingEdit, timing_answer};
 use crate::app::timing::place::{SHEET_TIMING_SKELETON, template_named, unknown_template};
 use crate::app::{Message, Signex};
+use crate::keymap::AppCommandId;
 
 type Ran = (CommandOutcome, Task<Message>);
 
@@ -87,10 +91,30 @@ fn rotation_operand(args: &CommandArgs) -> Result<Option<u8>, String> {
     }
 }
 
+/// Whether `command` first writes the person's typed timing source on the
+/// sheet it acts on, as its own undo step: the operand edits of timing
+/// diagrams, a delete by ids and an agent's save (#3522). The edit then
+/// applies over the typed text instead of being overwritten by it later.
+pub(super) fn lands_timing_drafts_first(command: &AppCommandId) -> bool {
+    matches!(
+        command.as_str(),
+        "place_timing_diagram" | "set_timing_diagram" | "delete_selection" | "save_document"
+    )
+}
+
+/// Write the typed timing drafts of the sheet the edit acts on. An agent's
+/// request has done it already, outside its own step.
+fn land_drafts_of_target(app: &mut Signex) {
+    if let Some(path) = app.document_state.edit_path().map(Path::to_path_buf) {
+        app.commit_timing_drafts_where(&|sheet: &Path| sheet == path);
+    }
+}
+
 /// `place_timing_diagram at=x,y [template | source] [scale] [name]
 /// [document]`.
 pub(super) fn place_timing_diagram(app: &mut Signex, args: &CommandArgs) -> Ran {
     run_edit(app, args, |app| {
+        land_drafts_of_target(app);
         let at = app.grid_point(args, "at")?;
         let source = source_operand(args)?.unwrap_or_else(|| SHEET_TIMING_SKELETON.to_string());
         let scale = scale_operand(args)?;
@@ -138,6 +162,7 @@ pub(super) fn set_timing_diagram(app: &mut Signex, args: &CommandArgs) -> Ran {
                     .to_string(),
             );
         }
+        land_drafts_of_target(app);
         app.edit_timing_diagram(id, &edit).map(answered)
     })
 }

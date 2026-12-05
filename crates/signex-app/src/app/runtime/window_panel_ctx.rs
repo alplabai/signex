@@ -306,11 +306,13 @@ impl Signex {
 
     /// Move the typed note boxes of a context that is going away into the
     /// main Properties' owed set, which the update loop applies to their
-    /// sheets (`settle_owed_note_drafts`).
+    /// sheets (`settle_owed_note_drafts`). Its typed timing sources go the
+    /// same way (`settle_timing_drafts`, #3522).
     pub(crate) fn owe_note_drafts_of(&mut self, mut ctx: PanelContext) {
         let typed = ctx.placed.take_typed_notes(&|_| true);
         let owed = &mut self.document_view.panel_ctx.placed.notes_owed;
         owed.extend(typed);
+        self.owe_timing_drafts_of(&mut ctx.annotation.timing);
     }
 
     /// The project the main window's Navigator is built for.

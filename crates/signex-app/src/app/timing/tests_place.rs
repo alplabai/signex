@@ -168,6 +168,24 @@ fn headless_place_keeps_a_source_that_does_not_read() {
     assert!(error.starts_with("line 1, column "), "{error}");
 }
 
+/// A placed source that does not read has no drawing to measure: it takes
+/// the skeleton's size, never a zero box nothing can pick.
+#[test]
+fn a_source_that_does_not_read_is_placed_at_the_skeletons_size() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, _path) = app_in(dir.path());
+    let source = r#"source={ "signal": [ { "name" } ] }"#;
+    answered(run_id(
+        &mut app,
+        "place_timing_diagram",
+        &["at=50.8,50.8", source],
+    ));
+    let size = diagrams(&app)[0].size_mm;
+    let skeleton = timing_size_mm(SHEET_TIMING_SKELETON, text_mm(&app)).expect("it reads");
+    assert_eq!(size, skeleton);
+    assert!(size[0] > 0.0 && size[1] > 0.0, "{size:?}");
+}
+
 #[test]
 fn headless_place_refuses_what_it_cannot_place() {
     let dir = tempfile::tempdir().expect("tempdir");
