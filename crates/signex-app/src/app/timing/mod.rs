@@ -33,6 +33,8 @@ mod tests_draft;
 mod tests_lanes;
 #[cfg(test)]
 mod tests_place;
+#[cfg(test)]
+mod tests_window;
 
 pub use bind::TimingLaneMsg;
 pub use panel::TimingPanelMsg;

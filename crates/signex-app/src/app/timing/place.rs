@@ -88,7 +88,9 @@ pub fn unknown_template(id: &str) -> String {
 
 impl Signex {
     /// A new upright diagram at 100 % holding `source`, its top-left corner
-    /// at `at`, sized as it draws on the sheet `target`.
+    /// at `at`, sized as it draws on the sheet `target`. A source that does
+    /// not read has no drawing yet: it takes the skeleton's size, so it has
+    /// a box to pick and select.
     pub(crate) fn new_timing_diagram(
         &self,
         target: &Path,
@@ -96,7 +98,10 @@ impl Signex {
         source: String,
     ) -> SchTimingDiagram {
         let text_mm = self.timing_text_mm(target);
-        let size = signex_output::timing::timing_size_mm(&source, text_mm).unwrap_or([0.0, 0.0]);
+        let size_of = |text: &str| signex_output::timing::timing_size_mm(text, text_mm);
+        let size = size_of(&source)
+            .or_else(|_| size_of(SHEET_TIMING_SKELETON))
+            .unwrap_or([0.0, 0.0]);
         SchTimingDiagram::new(UuidV7Ids.next_id(), at, source, size)
     }
 

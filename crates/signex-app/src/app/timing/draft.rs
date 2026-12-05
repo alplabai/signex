@@ -2,11 +2,15 @@
 //! R7): typing edits a draft the canvas draws at once, and the draft lands
 //! as one `UpdateSchDrawing`, one undo step per editing session. It lands
 //! on Ctrl+Enter or Esc in the field, on another row of the panel, when the
-//! diagram is no longer the selected one (a pick, a tab switch, a delete),
-//! and before every save, undo, redo, close, project switch and
-//! quit, through the draft commit those paths already run
-//! (`commit_title_block_drafts_where`). A draft that does not read is
-//! written too: the text is the user's. Rules:
+//! diagram is no longer the selected one (a pick, a tab switch), before a
+//! Delete or a Cut of the active sheet's selection, before an operand edit
+//! of a diagram, a delete by ids or an agent's save on its sheet, when an
+//! undocked window holding it closes or is reattached, and before every
+//! save, undo, redo, close, project switch and quit, through the draft
+//! commit those paths already run (`commit_title_block_drafts_where`). The
+//! drafts of every Properties are written, an undocked window's included;
+//! a refused one goes back to the Properties it came from. A draft that
+//! does not read is written too: the text is the user's. Rules:
 //! `docs/architecture/snxsch-timing-diagram.md`, "Properties".
 
 use std::path::Path;
@@ -29,33 +33,52 @@ enum Landed {
     Gone,
 }
 
+/// The Properties a draft came from: `None` for the context in the main
+/// slot (the main window's, or a window's while it is swapped in), else
+/// that undocked window's own.
+type Origin = Option<iced::window::Id>;
+
 impl Signex {
-    /// Every Properties context: the main window's and each window's own.
-    fn timing_panels_mut(&mut self) -> impl Iterator<Item = &mut TimingPanelState> {
+    /// Every Properties context with its origin: the main slot's, then each
+    /// window's own.
+    fn timing_panels_mut(&mut self) -> impl Iterator<Item = (Origin, &mut TimingPanelState)> {
         let docs = &mut self.document_view;
-        std::iter::once(&mut docs.panel_ctx.annotation.timing).chain(
+        std::iter::once((None, &mut docs.panel_ctx.annotation.timing)).chain(
             docs.window_panel_ctx
-                .values_mut()
-                .map(|c| &mut c.annotation.timing),
+                .iter_mut()
+                .map(|(id, c)| (Some(*id), &mut c.annotation.timing)),
         )
     }
 
+    /// The Properties `origin` names; the main slot's once that window is
+    /// gone.
+    fn timing_panel_of(&mut self, origin: Origin) -> &mut TimingPanelState {
+        let docs = &mut self.document_view;
+        match origin.and_then(|id| docs.window_panel_ctx.get_mut(&id)) {
+            Some(ctx) => &mut ctx.annotation.timing,
+            None => &mut docs.panel_ctx.annotation.timing,
+        }
+    }
+
     /// The typed drafts of the sheets `matches` picks, taken out of every
-    /// Properties: the owed ones, and the selected field's copy (which then
-    /// matches what is written).
-    fn take_timing_drafts(&mut self, matches: &dyn Fn(&Path) -> bool) -> Vec<TimingSource> {
+    /// Properties with their origin: the owed ones, and the selected
+    /// field's copy (which then matches what is written).
+    fn take_timing_drafts(
+        &mut self,
+        matches: &dyn Fn(&Path) -> bool,
+    ) -> Vec<(Origin, TimingSource)> {
         let mut taken = Vec::new();
-        for panel in self.timing_panels_mut() {
+        for (origin, panel) in self.timing_panels_mut() {
             let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut panel.owed)
                 .into_iter()
                 .partition(|draft| matches(&draft.sheet));
             panel.owed = rest;
-            taken.extend(mine);
+            taken.extend(mine.into_iter().map(|draft| (origin, draft)));
             if let Some(source) = panel.source.as_mut()
                 && source.is_draft()
                 && matches(&source.sheet)
             {
-                taken.push(source.clone());
+                taken.push((origin, source.clone()));
                 source.committed();
             }
         }
@@ -67,14 +90,23 @@ impl Signex {
     /// a close, an export or a quit, so what the field shows is what is
     /// written. A refused draft is kept and said in Messages.
     pub(crate) fn commit_timing_drafts_where(&mut self, matches: &dyn Fn(&Path) -> bool) {
-        for draft in self.take_timing_drafts(matches) {
-            self.land_timing_draft(draft, true);
+        for (origin, draft) in self.take_timing_drafts(matches) {
+            self.land_timing_draft(origin, draft, true);
+        }
+    }
+
+    /// Write the active sheet's timing drafts: before a Delete or a Cut, so
+    /// the undo of either brings the typed text back and a Cut copies it.
+    pub(crate) fn commit_active_timing_drafts(&mut self) {
+        if let Some(path) = self.document_state.active_path.clone() {
+            self.commit_timing_drafts_where(&|sheet: &Path| sheet == path);
         }
     }
 
     /// Run after every message: a draft whose diagram is no longer the
-    /// selected one (a pick, a tab switch, a delete) is owed to its sheet
-    /// and written now. A field that matches the sheet follows it (an undo).
+    /// selected one (a pick, a tab switch) is owed to its sheet, and the
+    /// owed drafts of every Properties, the windows' included, are written
+    /// now. A field that matches the sheet follows it (an undo).
     pub(crate) fn settle_timing_drafts(&mut self) {
         let selected = self.selected_timing_diagram();
         let timing = &mut self.document_view.panel_ctx.annotation.timing;
@@ -88,16 +120,34 @@ impl Signex {
         {
             timing.owed.push(source);
         }
-        let owed: Vec<TimingSource> = timing.owed.extract_if(.., |d| !d.refused).collect();
-        for draft in owed {
-            self.land_timing_draft(draft, false);
+        let mut owed: Vec<(Origin, TimingSource)> = Vec::new();
+        for (origin, panel) in self.timing_panels_mut() {
+            let ready = panel.owed.extract_if(.., |d| !d.refused);
+            owed.extend(ready.map(|draft| (origin, draft)));
+        }
+        for (origin, draft) in owed {
+            self.land_timing_draft(origin, draft, false);
         }
         self.follow_stored_timing_source();
     }
 
-    /// Write `draft`; a refused one goes back to the owed drafts. `retry`
-    /// says the refusal again for a draft refused before.
-    fn land_timing_draft(&mut self, mut draft: TimingSource, retry: bool) {
+    /// The timing drafts of a Properties that goes away (a window closed or
+    /// reattached): owed to their sheets in the main slot, which the next
+    /// settle writes. The field is taken only when typed in.
+    pub(crate) fn owe_timing_drafts_of(&mut self, timing: &mut TimingPanelState) {
+        let mut drafts = std::mem::take(&mut timing.owed);
+        drafts.extend(timing.source.take().filter(TimingSource::is_draft));
+        for draft in &mut drafts {
+            draft.refused = false;
+        }
+        let main = &mut self.document_view.panel_ctx.annotation.timing;
+        main.owed.extend(drafts);
+    }
+
+    /// Write `draft`, taken from the Properties `origin`; a refused one goes
+    /// back there, into its field when that still shows its diagram.
+    /// `retry` says the refusal again for a draft refused before.
+    fn land_timing_draft(&mut self, origin: Origin, mut draft: TimingSource, retry: bool) {
         let label = self.timing_draft_label(&draft);
         match self.write_timing_draft(&draft) {
             Landed::Written => {}
@@ -110,7 +160,7 @@ impl Signex {
                     );
                 }
                 draft.refused = true;
-                let timing = &mut self.document_view.panel_ctx.annotation.timing;
+                let timing = self.timing_panel_of(origin);
                 match timing.source.as_mut() {
                     Some(source) if source.is_of(&draft.sheet, draft.diagram) => {
                         *source = draft;
@@ -199,7 +249,7 @@ impl Signex {
     /// Drop the timing drafts of the sheets `matches` picks, unwritten: a
     /// discard throws them away with the sheet's other edits.
     pub(crate) fn drop_timing_drafts_where(&mut self, matches: &dyn Fn(&Path) -> bool) {
-        for panel in self.timing_panels_mut() {
+        for (_, panel) in self.timing_panels_mut() {
             panel.owed.retain(|draft| !matches(&draft.sheet));
             if panel.source.as_ref().is_some_and(|s| matches(&s.sheet)) {
                 panel.source = None;
@@ -209,7 +259,7 @@ impl Signex {
 
     /// A sheet was renamed or moved: its timing drafts follow it.
     pub(crate) fn rekey_timing_drafts(&mut self, old: &Path, new: &Path) {
-        for panel in self.timing_panels_mut() {
+        for (_, panel) in self.timing_panels_mut() {
             let fields = panel.source.iter_mut().chain(panel.owed.iter_mut());
             for draft in fields.filter(|draft| draft.sheet == old) {
                 draft.sheet = new.to_path_buf();

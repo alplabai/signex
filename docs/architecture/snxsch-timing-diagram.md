@@ -184,7 +184,9 @@ command: `signex_output::timing::timing_size_mm` lays the source out
 without lowering it and gives exactly the frame `draw_timing` draws, so
 the selection box is the drawn box. A source that does not read keeps the
 stored size, which is the size of its last good drawing, the one the
-canvas shows greyed. The size is computed in `update`: it is the parse and
+canvas shows greyed; a new diagram whose source does not read takes the
+skeleton's size, so it still has a box to pick. The size is computed in
+`update`: it is the parse and
 layout half of a render, bounded by the renderer's input cap and limits,
 and runs once per commit, never per keystroke, so no follow-up edit and no
 unrecorded size write is needed. A sheet whose stored size drifted from a
@@ -194,15 +196,26 @@ The Source field types a draft (`app/timing/draft.rs`). The canvas draws
 the draft in place of the stored source, so there is no thumbnail. One
 editing session lands as one `UpdateSchDrawing`, written on Ctrl+Enter or
 Esc in the field, on another row of the panel, when the diagram is no
-longer the selected one (a pick, a tab switch, a delete), and before every
-save, undo, redo, close, project close or switch, export and quit, through
-the draft commit those paths already run
-(`commit_title_block_drafts_where`). An undo first writes the draft and
-then takes it back, so a redo brings it again. A draft that does not read
+longer the selected one (a pick, a tab switch), and before every save,
+undo, redo, close, project close or switch, export and quit, through the
+draft commit those paths already run (`commit_title_block_drafts_where`).
+An undo first writes the draft and then takes it back, so a redo brings it
+again. A Delete or a Cut of the active sheet's selection writes it first
+too, so their undo brings the typed text back and a Cut copies it. An
+undocked window's Properties keeps drafts of its own: they are written by
+the same moments, and when the window closes or its tab is reattached they
+are owed to their sheets and written at once. A draft that does not read
 is written all the same: the text is the user's. A commit the engine
-refuses (a lock set meanwhile, a read-only sheet) keeps the draft and says
-so in Messages; a draft whose diagram or sheet is gone is said in Messages
-and dropped. A discard of the sheet drops its draft with its other edits.
+refuses (a lock set meanwhile, a read-only sheet) keeps the draft, back in
+the Properties it came from, and says so in Messages; a draft whose
+diagram or sheet is gone is said in Messages and dropped.
+
+The person's draft comes before another edit of its sheet: an operand edit
+of a diagram (`place_timing_diagram`, `set_timing_diagram`, from the CLI
+or an agent), a delete by ids and an agent's save first write the typed
+text as its own undo step, outside any agent step, then apply. So an
+agent's source is what the sheet keeps, and an undo gives back the
+person's typed text; an open draft never overwrites a later edit. A discard of the sheet drops its draft with its other edits.
 iced's text editor sends no blur, so a click elsewhere that changes no
 selection leaves the draft drawn and owed until one of the moments above.
 

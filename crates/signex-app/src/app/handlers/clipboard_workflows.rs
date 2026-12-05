@@ -48,6 +48,9 @@ impl Signex {
     /// untouched (#341 — sheet clipboard support itself stays out of
     /// scope; Cut just can't silently eat what Copy drops).
     pub(crate) fn handle_selection_cut_requested(&mut self) -> Task<Message> {
+        // A typed timing source lands first, so the copy carries it and the
+        // undo of the cut brings it back (#3522).
+        self.commit_active_timing_drafts();
         let selected = self.interaction_state.active_canvas().selected.clone();
         let (carriable, mut kept) = signex_engine::partition_cuttable(&selected);
         // Delete skips locked symbols; Cut must too, or Copy would overwrite

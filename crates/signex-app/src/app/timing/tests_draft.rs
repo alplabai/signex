@@ -20,16 +20,16 @@ use crate::app::{EditMsg, FileMsg, Message, Signex, UiMsg};
 use crate::panels::{AnnotationPanelMsg, PanelMsg};
 use crate::task_driver::TaskDriver;
 
-const STORED: &str = r#"{ "signal": [ { "name": "clk", "wave": "p..." } ] }"#;
-const TYPED: &str =
+pub(super) const STORED: &str = r#"{ "signal": [ { "name": "clk", "wave": "p..." } ] }"#;
+pub(super) const TYPED: &str =
     r#"{ "signal": [ { "name": "clk", "wave": "p..." }, { "name": "cs", "wave": "10.1" } ] }"#;
 const BROKEN: &str = r#"{ "signal": [ { "name": "clk" "wave": "p..." } ] }"#;
 
-fn diagram_id() -> Uuid {
+pub(super) fn diagram_id() -> Uuid {
     Uuid::from_u128(0x3522_0005)
 }
 
-fn sheet_with_diagram() -> SchematicSheet {
+pub(super) fn sheet_with_diagram() -> SchematicSheet {
     SchematicSheet {
         uuid: Uuid::now_v7(),
         paper_size: "A4".into(),
@@ -62,7 +62,7 @@ fn select_diagram(app: &mut Signex) {
 }
 
 /// Send `msg` and run every task it starts to the end.
-fn send(app: &mut Signex, msg: Message) {
+pub(super) fn send(app: &mut Signex, msg: Message) {
     let task = app.update(msg);
     TaskDriver::new()
         .settle(app, task)
@@ -87,7 +87,12 @@ fn diagram_on(app: &Signex, path: &Path) -> SchTimingDiagram {
     diagrams.next().expect("the diagram").clone()
 }
 
-fn stored_on(app: &Signex, path: &Path) -> String {
+fn diagram_count(app: &Signex, path: &Path) -> usize {
+    let engine = &app.document_state.engines[path];
+    engine.document().timing_diagrams().count()
+}
+
+pub(super) fn stored_on(app: &Signex, path: &Path) -> String {
     diagram_on(app, path).source
 }
 
@@ -271,4 +276,58 @@ fn a_locked_diagram_takes_no_typing() {
     assert_eq!(field_text(&app).as_deref(), Some(STORED));
     assert_eq!(app.timing_draft_sheets(), Vec::<PathBuf>::new());
     assert_eq!(stored_on(&app, &path), STORED);
+}
+
+/// A Delete writes the draft first, so the undo of the delete brings the
+/// typed text back, not the old source.
+#[test]
+fn delete_then_undo_gives_back_the_typed_source() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = app_with_diagram(dir.path());
+    type_source(&mut app, TYPED);
+    send(&mut app, Message::Edit(EditMsg::DeleteSelected));
+    assert_eq!(diagram_count(&app, &path), 0, "the diagram is deleted");
+    send(&mut app, Message::Edit(EditMsg::Undo));
+    assert_eq!(stored_on(&app, &path), TYPED);
+    send(&mut app, Message::Edit(EditMsg::Undo));
+    assert_eq!(stored_on(&app, &path), STORED, "the draft was its own step");
+}
+
+/// A Cut writes the draft first: the copy carries the typed source, and
+/// the undo of the cut brings it back.
+#[test]
+fn cut_copies_the_typed_source() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = app_with_diagram(dir.path());
+    type_source(&mut app, TYPED);
+    let _ = app.update(Message::Edit(EditMsg::Cut));
+    assert_eq!(diagram_count(&app, &path), 0, "the diagram is cut");
+    let copied = app.interaction_state.clipboard.as_ref().expect("a copy");
+    let mut diagrams = copied.payload.fragment().timing_diagrams();
+    let diagram = diagrams.next().expect("the diagram is copied");
+    assert_eq!(diagram.source, TYPED);
+    send(&mut app, Message::Edit(EditMsg::Undo));
+    assert_eq!(stored_on(&app, &path), TYPED);
+}
+
+/// An agent's edit comes after the person's typed text: the draft lands
+/// as its own step first, so the agent's source is kept and an undo gives
+/// the typed text back.
+#[test]
+fn an_agents_source_is_kept_and_undo_gives_the_typed_one() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = app_with_diagram(dir.path());
+    type_source(&mut app, TYPED);
+    let id = format!("id={}", diagram_id());
+    let outcome =
+        super::tests_place::run_id(&mut app, "set_timing_diagram", &[&id, "template=uart_byte"]);
+    let answer = super::tests_place::answered(outcome);
+    assert_eq!(answer["changed"], true);
+    let uart = template_named("uart_byte").expect("a template").source;
+    assert_eq!(stored_on(&app, &path), uart);
+    send(&mut app, Message::Ui(UiMsg::Noop));
+    assert_eq!(stored_on(&app, &path), uart, "no draft overwrites it");
+    assert_eq!(field_text(&app).as_deref(), Some(uart), "the field follows");
+    send(&mut app, Message::Edit(EditMsg::Undo));
+    assert_eq!(stored_on(&app, &path), TYPED);
 }
