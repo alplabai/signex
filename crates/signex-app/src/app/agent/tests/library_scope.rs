@@ -23,6 +23,10 @@ use crate::library::component_preview::test_row;
 /// The words every out-of-scope refusal says.
 const RULE: &str = "is not a library of the document's project";
 
+/// A request row: the command id and how it builds its request for a
+/// library id.
+type Row<'a> = (&'a str, Box<dyn Fn(String) -> Value + 'a>);
+
 /// Sheet `a` of project A, whose folder is `dir`.
 fn doc(dir: &Path) -> String {
     dir.join("a.snxsch").display().to_string()
@@ -78,6 +82,8 @@ fn two_projects(dir_a: &Path, dir_b: &Path) -> (Signex, Uuid, Uuid) {
     app.document_state.projects[0].data.libraries = vec![entry("A.snxlib", id_a)];
     let mut other = app.document_state.projects[0].clone();
     other.id = app.document_state.mint_project_id();
+    // A project of its own, not a copy of A: its own document id.
+    other.data.document_id = Some(signex_types::document_id::DocumentId::new());
     other.path = dir_b.join("Q.snxprj");
     other.data.name = "Q".into();
     other.data.dir = dir_b.to_string_lossy().into_owned();
@@ -121,7 +127,7 @@ fn every_row_refuses_the_other_projects_library_the_same_as_a_missing_one() {
     let revision = app.document_state.engines[&sheet].revision();
     let dir = a.path();
 
-    let rows: [(&str, Box<dyn Fn(String) -> Value + '_>); 6] = [
+    let rows: [Row<'_>; 6] = [
         (
             "query_library",
             Box::new(|id| json!({"library": id, "document": doc(dir)})),
