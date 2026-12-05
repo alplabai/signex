@@ -5,8 +5,7 @@
 
 use std::path::PathBuf;
 
-use iced::widget::column;
-use iced::{Length, Size, Widget as _};
+use iced::{Length, Size};
 use signex_i18n::{I18n, ids, t};
 use signex_output::{BoardReport, BoardReportKind, ReportCell, ReportColumn, ReportSide};
 use signex_types::coord::Unit;
@@ -107,16 +106,60 @@ fn net_lengths() -> BoardReportsState {
     )
 }
 
-fn shown_texts(state: &BoardReportsState, i18n: &I18n) -> Vec<String> {
-    let tokens = theme_tokens(ThemeId::BUILTINS[0]);
-    let (header, body, footer) = parts(state, Unit::Mm, ThemeId::BUILTINS[0], i18n, &tokens);
-    lay_out_texts(
-        column![header, body, footer].boxed(),
-        Size::new(900.0, 620.0),
+const WINDOW: Size = Size::new(900.0, 620.0);
+
+/// The dialog's kit card at the probe window's size, under theme `id`.
+fn card<'a>(
+    state: &'a BoardReportsState,
+    i18n: &I18n,
+    id: ThemeId,
+) -> iced::Element<'a, Message> {
+    let tokens = theme_tokens(id);
+    let (spec, body) = parts(state, Unit::Mm, id, i18n, &tokens);
+    crate::kit::modal_card(
+        &tokens,
+        spec.sized(WINDOW.width, Some(WINDOW.height)),
+        body,
+        None,
     )
-    .into_iter()
-    .map(|t| t.text)
-    .collect()
+}
+
+/// The card builds in both Graphite themes: the title is in the kit title
+/// bar, and the caption and the buttons are inside the card, under it.
+#[test]
+fn the_card_builds_in_both_graphite_themes() {
+    let i18n = I18n::en_us();
+    let state = net_lengths();
+    let words = |id: signex_i18n::MessageId| t!(i18n, id).into_string();
+    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let laid = lay_out_texts(card(&state, &i18n, id), WINDOW);
+        let title = find(&laid, &words(ids::BOARD_REPORTS_TITLE)).bounds;
+        assert!(
+            title.y + title.height <= crate::kit::metrics::DIALOG_HEAD_HEIGHT,
+            "{id:?}: the title is in the title bar {title:?}"
+        );
+        let caption = kind_caption(BoardReportKind::NetLength, Unit::Mm, &i18n).to_string();
+        for text in [
+            caption,
+            words(ids::BOARD_REPORTS_CANCEL),
+            words(ids::BOARD_REPORTS_EXPORT_CSV),
+        ] {
+            let b = find(&laid, &text).bounds;
+            assert!(
+                b.y > title.y + title.height
+                    && b.y + b.height <= WINDOW.height
+                    && b.x + b.width <= WINDOW.width,
+                "{id:?}: {text:?} inside the card {b:?}"
+            );
+        }
+    }
+}
+
+fn shown_texts(state: &BoardReportsState, i18n: &I18n) -> Vec<String> {
+    lay_out_texts(card(state, i18n, ThemeId::BUILTINS[0]), WINDOW)
+        .into_iter()
+        .map(|t| t.text)
+        .collect()
 }
 
 /// The Filter rows field on its own, its input's box and a probe window.

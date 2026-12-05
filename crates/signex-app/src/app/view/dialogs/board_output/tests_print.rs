@@ -4,12 +4,11 @@
 
 use std::path::PathBuf;
 
-use iced::widget::column;
-use iced::{Size, Widget as _};
+use iced::Size;
 use signex_i18n::{I18n, ids, t};
 use signex_output::{BoardLayerSet, BoardPrintOptions, BoardPrintPages};
 use signex_types::pcb::PcbBoard;
-use signex_types::theme::{ThemeId, theme_tokens};
+use signex_types::theme::{ThemeId, ThemeTokens, theme_tokens};
 
 use super::print::parts;
 use super::print_art::art_x;
@@ -43,6 +42,21 @@ fn board() -> PcbBoard {
     .expect("a board")
 }
 
+/// The dialog's kit card at the probe window's size, under `tokens`.
+fn card<'a>(
+    state: &'a BoardPrintState,
+    i18n: &I18n,
+    tokens: &ThemeTokens,
+) -> iced::Element<'a, Message> {
+    let (spec, body) = parts(state, None, i18n, tokens);
+    crate::kit::modal_card(
+        tokens,
+        spec.sized(WINDOW.width, Some(WINDOW.height)),
+        body,
+        None,
+    )
+}
+
 /// What clicking `label` (or the point `at`) in the dialog sends.
 fn clicks(
     state: &BoardPrintState,
@@ -51,8 +65,7 @@ fn clicks(
     at: iced::Point,
 ) -> Vec<Message> {
     let tokens = theme_tokens(ThemeId::BUILTINS[0]);
-    let (header, body, footer) = parts(state, None, i18n, &tokens);
-    let element = column![header, body, footer].boxed();
+    let element = card(state, i18n, &tokens);
     match label {
         Some(label) => messages_on_click(element, WINDOW, label),
         None => messages_on_click_at(element, WINDOW, None, at),
@@ -61,8 +74,40 @@ fn clicks(
 
 fn texts(state: &BoardPrintState, i18n: &I18n) -> Vec<crate::layout_probe::LaidOutText> {
     let tokens = theme_tokens(ThemeId::BUILTINS[0]);
-    let (header, body, footer) = parts(state, None, i18n, &tokens);
-    lay_out_texts(column![header, body, footer].boxed(), WINDOW)
+    lay_out_texts(card(state, i18n, &tokens), WINDOW)
+}
+
+/// The card builds in both Graphite themes: the title is in the kit title
+/// bar and the footer's buttons are inside the card, under it.
+#[test]
+fn the_card_builds_in_both_graphite_themes() {
+    let i18n = I18n::en_us();
+    let words = |id: signex_i18n::MessageId| t!(i18n, id).into_string();
+    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let tokens = theme_tokens(id);
+        let laid = lay_out_texts(
+            card(&state(&[BoardLayerSet::Top]), &i18n, &tokens),
+            WINDOW,
+        );
+        let title = find(&laid, &words(ids::BOARD_PRINT_TITLE)).bounds;
+        assert!(
+            title.y + title.height <= crate::kit::metrics::DIALOG_HEAD_HEIGHT,
+            "{id:?}: the title is in the title bar {title:?}"
+        );
+        for button in [
+            ids::BOARD_PRINT_EXPORT_SVG,
+            ids::BOARD_PRINT_CANCEL,
+            ids::BOARD_PRINT_EXPORT,
+        ] {
+            let b = find(&laid, &words(button)).bounds;
+            assert!(
+                b.y > title.y + title.height
+                    && b.y + b.height <= WINDOW.height
+                    && b.x + b.width <= WINDOW.width,
+                "{id:?}: {button:?} inside the card {b:?}"
+            );
+        }
+    }
 }
 
 fn sent_export(sent: &[Message]) -> bool {
