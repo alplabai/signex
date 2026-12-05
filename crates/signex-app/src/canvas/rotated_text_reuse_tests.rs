@@ -382,3 +382,50 @@ fn the_rotated_text_layer_renders_like_one_frame() {
         off.first()
     );
 }
+
+/// Per-channel tolerance (of 255) between a reused, sub-pixel-shifted text
+/// layer and one built fresh at the same camera. The meshes are the same;
+/// only where the rasteriser's anti-aliasing samples fall differs. A starting
+/// value: 2/255, to be tightened or widened by what the first run measures.
+const FRACTIONAL_PAN_TOLERANCE: u8 = 2;
+
+/// After fractional pans that reused the retained outline layer, the frame
+/// reads like one built fresh at the same camera (#2128): rotated text looks
+/// the same however the layer got to its place. The device pixel ratio of
+/// `test_prefs` is 1, so these pans are fractions of a device pixel.
+#[test]
+fn a_fractionally_panned_text_layer_renders_like_a_fresh_one() {
+    let mut gpu = gpu();
+    let sheet = labelled_sheet(12);
+    let render = |gpu: &mut _, slot: &CanvasSlot| {
+        let overrides = Box::leak(Box::new(std::collections::HashMap::new()));
+        let filters = Box::leak(Box::new(std::collections::HashSet::new()));
+        let mut prefs = test_prefs(overrides, filters);
+        prefs.grid_visible = false;
+        let element = SchematicSurface::new(SchematicCanvas::new(slot, prefs)).boxed();
+        render_in(gpu, DOCKED, element)
+    };
+    let panned = slot_with(&sheet);
+    render(&mut gpu, &panned);
+    for _ in 0..4 {
+        pan(&panned, 0.37, 0.21);
+        render(&mut gpu, &panned);
+    }
+    let panned_frame = render(&mut gpu, &panned);
+    assert_eq!(
+        text_layer_rebuilds(&panned),
+        1,
+        "the fractional pans rebuilt the text layer"
+    );
+
+    let fresh = slot_with(&sheet);
+    fresh.camera_mut().offset = panned.camera().offset;
+    let fresh_frame = render(&mut gpu, &fresh);
+    assert_eq!(text_layer_rebuilds(&fresh), 1);
+
+    let diff = max_channel_diff(&panned_frame, &fresh_frame);
+    assert!(
+        diff <= FRACTIONAL_PAN_TOLERANCE,
+        "the reused layer differs from a fresh one by {diff}/255 per channel"
+    );
+}
