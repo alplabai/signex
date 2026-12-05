@@ -26,26 +26,45 @@ with_roles() {
     else "domain" end)}} end)}' <<<"$1"
 }
 
+# fixture_files <prefix>: from <prefix>.json, writes the role table
+# <prefix>.roles (ROLE_TABLE when set, else `<crate> <role>` for every crate
+# with a role) and <prefix>.dylint (DYLINT_TOML when set, else the app and
+# adapter crates as dylint names, plus a module-path `view` entry the gate
+# must skip).
+fixture_files() {
+  local p="$1"
+  if [[ -n "${ROLE_TABLE+set}" ]]; then
+    printf '%s\n' "$ROLE_TABLE" > "$p.roles"
+  else
+    jq -r '.packages[] | select((.metadata.signex.role? // "") != "")
+      | "\(.name) \(.metadata.signex.role)"' "$p.json" > "$p.roles"
+  fi
+  if [[ -n "${DYLINT_TOML+set}" ]]; then
+    printf '%s\n' "$DYLINT_TOML" > "$p.dylint"
+    return
+  fi
+  names() {
+    jq -r --arg r "$1" '[.packages[] | select(.metadata.signex.role? == $r)
+      | "\"" + (.name | gsub("-"; "_")) + "\""] | join(", ")' "$p.json"
+  }
+  printf '%s\n' '[signex_arch.roles]' "adapter = [$(names adapter)]" "app = [$(names app)]" \
+    'view = ["signex_app::app::view"]' > "$p.dylint"
+}
+
 # run_case <name> <expected: fail|pass> <edges file body> <packages JSON array> [message]
 #
 # The exit code alone is not enough: a gate that crashes under `set -e` also
 # exits 1, so a "must fail" case would pass without testing its rule. A fail
 # case must print `message`; a pass case must print the OK line.
-# The mixed list is MIXED_LIST when set (newline-separated), else exactly the
-# case's mixed crates.
 run_case() {
   local name="$1" expect="$2" edges="$3" packages="$4" want="${5:-}" status out
   printf '%s\n' "$edges" > "$TMP/$name.edges"
   with_roles "$packages" > "$TMP/$name.json"
-  if [[ -n "${MIXED_LIST+set}" ]]; then
-    printf '%s\n' "$MIXED_LIST" > "$TMP/$name.mixed"
-  else
-    jq -r '.packages[] | select(.metadata.signex.role? == "mixed") | .name' \
-      "$TMP/$name.json" > "$TMP/$name.mixed"
-  fi
+  fixture_files "$TMP/$name"
   status=0
   out="$(ARCH_GUARD_EDGES="$TMP/$name.edges" ARCH_GUARD_METADATA="$TMP/$name.json" \
-    ARCH_GUARD_MIXED="$TMP/$name.mixed" bash "$GATE" 2>&1)" || status=$?
+    ARCH_GUARD_ROLES="$TMP/$name.roles" ARCH_GUARD_DYLINT="$TMP/$name.dylint" \
+    bash "$GATE" 2>&1)" || status=$?
   [[ "$expect" == pass ]] && want="Arch guard: OK"
   if [[ "$expect" == fail && $status -ne 1 ]] || [[ "$expect" == pass && $status -ne 0 ]]; then
     echo "FAIL  $name — expected $expect, gate exit $status"
@@ -185,27 +204,88 @@ run_case app_crate_on_mixed_and_app_is_fine pass \
 signex-app -> signex-cli' \
   "[{\"name\": \"signex-cli\", $(role app), \"dependencies\": [$(dep signex-renderer)]}, $RENDERER, {\"name\": \"signex-app\", \"dependencies\": [$(dep signex-cli)]}]"
 
-MIXED_LIST='' run_case mixed_crate_count_rises fail \
+# --- the role table: every role change is a reviewed line ------------------
+
+ROLE_TABLE='signex-types domain' run_case new_mixed_crate_without_table_line fail \
   '# no workspace edges' \
   "[$TYPES, $RENDERER]" \
-  "crate 'signex-renderer' is mixed but not listed"
+  "crate 'signex-renderer' has role 'mixed' in its Cargo.toml, but scripts/arch-roles.txt says ''"
 
-# Same count, another crate: a stricter crate going back to mixed is caught.
-MIXED_LIST='signex-renderer' run_case domain_crate_becomes_mixed fail \
+ROLE_TABLE='signex-types domain
+signex-renderer mixed' run_case domain_crate_becomes_mixed fail \
   '# no workspace edges' \
-  "[{\"name\": \"signex-types\", $(role mixed), \"dependencies\": []}, {\"name\": \"signex-renderer\", $(role domain), \"dependencies\": []}]" \
-  "crate 'signex-types' is mixed but not listed"
+  "[{\"name\": \"signex-types\", $(role mixed), \"dependencies\": []}, $RENDERER]" \
+  "crate 'signex-types' has role 'mixed' in its Cargo.toml, but scripts/arch-roles.txt says 'domain'"
 
-MIXED_LIST='signex-renderer
-signex-gfx' run_case listed_mixed_crate_left_mixed fail \
+ROLE_TABLE='signex-types domain' run_case domain_crate_becomes_app fail \
   '# no workspace edges' \
-  "[$TYPES, $RENDERER]" \
-  "lists 'signex-gfx', which is no longer a mixed crate"
+  "[{\"name\": \"signex-types\", $(role app), \"dependencies\": []}]" \
+  "crate 'signex-types' has role 'app' in its Cargo.toml, but scripts/arch-roles.txt says 'domain'"
 
-MIXED_LIST='# header
-signex-renderer  # why it is still mixed' run_case mixed_list_comments pass \
+# Cargo.toml and table changed together pass the gate: CODEOWNERS on
+# scripts/arch-roles.txt makes that a maintainer's review.
+run_case role_change_with_its_table_line_passes pass \
+  '# no workspace edges' \
+  "[{\"name\": \"signex-types\", $(role app), \"dependencies\": []}]"
+
+ROLE_TABLE='signex-types domain
+signex-gone mixed' run_case table_line_without_crate fail \
+  '# no workspace edges' \
+  "[$TYPES]" \
+  "lists 'signex-gone mixed', which no workspace Cargo.toml declares"
+
+ROLE_TABLE='signex-types domain
+signex-types app' run_case table_lists_crate_twice fail \
+  '# no workspace edges' \
+  "[$TYPES]" \
+  "lists 'signex-types' more than once"
+
+ROLE_TABLE='# header
+signex-types     domain   # why
+
+signex-renderer  mixed' run_case role_table_comments_and_spacing pass \
   '# no workspace edges' \
   "[$TYPES, $RENDERER]"
+
+# --- dylint.toml crate-level roles agree with the metadata -----------------
+
+DYLINT_TOML='[signex_arch.roles]
+adapter = []
+app = []' run_case dylint_misses_an_app_crate fail \
+  '# no workspace edges' \
+  "[$TYPES, $CLI]" \
+  "dylint.toml [signex_arch.roles] does not list 'signex_cli' under 'app'"
+
+DYLINT_TOML='[signex_arch.roles]
+adapter = []
+app = ["signex_cli", "signex_types"]' run_case dylint_lists_a_domain_crate_as_app fail \
+  '# no workspace edges' \
+  "[$TYPES, $CLI]" \
+  "dylint.toml [signex_arch.roles] lists 'signex_types' under 'app'"
+
+DYLINT_TOML='[signex_arch.roles]
+adapter = []
+app = ["signex_cli"]
+domain = ["signex_renderer"]' run_case dylint_other_role_entry_must_match fail \
+  '# no workspace edges' \
+  "[$TYPES, $CLI, $RENDERER]" \
+  "lists 'signex_renderer' under 'domain'"
+
+# Multi-line lists, comments and module paths; strings of another section
+# are not roles.
+DYLINT_TOML='# header
+[signex_arch.roles]
+adapter = []
+app = [
+  "signex_cli",  # the CLI
+  "signex_app",
+]
+view = ["signex_app::app::view"]
+
+[signex_arch.io_call_sites]
+paths = ["std::fs::", "signex_types"]' run_case dylint_multiline_and_module_paths pass \
+  '# no workspace edges' \
+  "[$TYPES, $CLI, {\"name\": \"signex-app\", \"dependencies\": []}]"
 
 # A table holding only comments is an empty table, not a crash.
 run_case comment_only_table_with_no_edges pass \
@@ -244,11 +324,15 @@ chmod +x "$TMP/shim/jq"
 # before it is what the fix has to strip.
 printf 'signex-net -> signex-types\nsignex-erc -> signex-types\n' > "$TMP/crlf.edges"
 ERC_OK="{\"name\": \"signex-erc\", \"dependencies\": [$(dep signex-types)]}"
-# A CR left on a role would read as an unknown role or an unlisted mixed crate.
-with_roles "[$TYPES, $NET_OK, $ERC_OK, $RENDERER]" > "$TMP/crlf.json"
-printf 'signex-renderer\r\n' > "$TMP/crlf.mixed"
+# A CR left on a role would read as an unknown role or a table mismatch; the
+# role table and dylint.toml are CRLF files here too.
+with_roles "[$TYPES, $NET_OK, $ERC_OK, $RENDERER, $CLI]" > "$TMP/crlf.json"
+printf 'signex-types domain\r\nsignex-net domain\r\nsignex-erc domain\r\nsignex-renderer mixed\r\nsignex-cli app\r\n' \
+  > "$TMP/crlf.roles"
+printf '[signex_arch.roles]\r\nadapter = []\r\napp = [\r\n  "signex_cli",\r\n]\r\n' > "$TMP/crlf.dylint"
 crlf_out="$(PATH="$TMP/shim:$PATH" ARCH_GUARD_EDGES="$TMP/crlf.edges" \
-  ARCH_GUARD_METADATA="$TMP/crlf.json" ARCH_GUARD_MIXED="$TMP/crlf.mixed" bash "$GATE" 2>&1)" || true
+  ARCH_GUARD_METADATA="$TMP/crlf.json" ARCH_GUARD_ROLES="$TMP/crlf.roles" \
+  ARCH_GUARD_DYLINT="$TMP/crlf.dylint" bash "$GATE" 2>&1)" || true
 if [[ "$crlf_out" == *"Arch guard: OK"* ]]; then
   echo "ok    jq_crlf_output_is_tolerated"
 else

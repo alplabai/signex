@@ -29,7 +29,8 @@ role.
 `view`, `port` and `core` join the vocabulary when the first crate or module
 of that kind exists. Module roles (`signex_arch::role!`) come with the #2326
 slices that need them; until then `dylint.toml` `[signex_arch.roles]` keeps
-the module-level `view` entry and the crate lists the IO census reads.
+the module-level `view` entry and the crate lists the IO census reads, held
+equal to the roles by rule 6 below.
 
 ## Rules (`scripts/check_arch_guard.sh`)
 
@@ -39,14 +40,32 @@ the module-level `view` entry and the crate lists the IO census reads.
    (`UI_STACK` in the script).
 4. A `domain` crate has normal dependencies on `domain` workspace crates only.
    Dev-dependencies are exempt.
-5. `mixed` only shrinks. The mixed crates are exactly the ones listed in
-   `scripts/arch-mixed-crates.txt` (code-owned by the maintainers). A crate
-   that becomes mixed, new or from a stricter role, fails; a listed crate
-   that is no longer mixed fails until its line is deleted.
+5. Every role change is reviewed. The roles must equal
+   `scripts/arch-roles.txt` (`<crate> <role>` per line, comments allowed),
+   crate for crate, and that table is code-owned by both maintainers. A
+   `Cargo.toml` role edit without its table line fails, and so does a table
+   line no `Cargo.toml` matches or a crate listed twice.
+6. The crate-level entries of `dylint.toml` `[signex_arch.roles]` agree with
+   the roles: for `app`, `adapter` and any role that lists a crate there,
+   dylint names exactly the crates with that role (as `snake_case` crate
+   names). Module paths such as `signex_app::app::view` are skipped. The IO
+   census and its lint keep reading `dylint.toml`; this rule only stops the
+   two from drifting.
 
-A list, not a count: it catches a swap (one crate leaves `mixed` while
-another joins) that an unchanged count would miss, and it needs no base ref,
-so it gives the same answer locally, on a PR and in the merge queue.
+What the gate catches and what review catches:
+
+- A role edit in `Cargo.toml` alone (for example `domain` to `app`, or any
+  crate to `mixed`) fails the gate.
+- A role edit in `Cargo.toml` together with its line in `arch-roles.txt`
+  passes the gate. CODEOWNERS on the table makes it a maintainer's review,
+  and the review rule there is that `mixed` only shrinks: no crate moves to
+  `mixed` and no new crate starts there.
+
+So the mixed crates are always exactly the table's mixed lines, as with the
+earlier mixed list. What the table cannot do without a base ref is refuse a
+reviewed move to `mixed` by itself; that is the maintainers' call. Without a
+base ref the gate gives the same answer locally, on a PR and in the merge
+queue.
 
 The controls are in `scripts/test_check_arch_guard.sh`.
 
@@ -62,4 +81,5 @@ The controls are in `scripts/test_check_arch_guard.sh`.
 
 - `adapter` does not depend on `app`; nothing but `app` depends on `app`.
 - Each #2326 slice gives the crates and modules it moves their role and a
-  `role!` marker, and the `mixed` list shrinks to empty by the end of #2326.
+  `role!` marker, and the `mixed` lines of `scripts/arch-roles.txt` are gone
+  by the end of #2326.

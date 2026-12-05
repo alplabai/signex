@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Architecture guard (ADR-0001 D5: "a boundary that is not machine-checked
-# erodes"). Five rules, all read from `cargo metadata`:
+# erodes"). Six rules, all read from `cargo metadata`:
 #
 #   1. Workspace edges are an allow-list. Every normal (non-dev, non-build)
 #      dependency from one workspace crate on another must appear in
@@ -15,10 +15,15 @@
 #   3. Domain crates (role "domain") stay UI-free: no direct dependency on the
 #      UI / GPU stack (UI_STACK below).
 #   4. A domain crate depends only on domain crates (normal deps).
-#   5. "mixed" only shrinks: the mixed crates are exactly those listed in
-#      scripts/arch-mixed-crates.txt. A crate that becomes mixed (new, or from
-#      a stricter role) fails; a listed crate that is no longer mixed fails
-#      until its line is deleted.
+#   5. Every role change is reviewed: the roles must equal the code-owned
+#      table scripts/arch-roles.txt (`<crate> <role>` per line), crate for
+#      crate. A Cargo.toml role edit without its table line fails, and so does
+#      a table line no Cargo.toml matches. That keeps the mixed crates exactly
+#      the table's mixed lines; that they only go is the table's review rule.
+#   6. The crate-level entries of dylint.toml `[signex_arch.roles]` (crate
+#      names; module paths such as `signex_app::app::view` are skipped) agree
+#      with the roles: for `app`, `adapter` and any role listing a crate there,
+#      dylint names exactly the crates with that role.
 #   Vocabulary and plan: docs/architecture/crate-roles.md.
 #
 # jq.exe on Windows ends lines with CRLF; it is stripped so a local run
@@ -31,14 +36,15 @@
 #   scripts/check_arch_guard.sh --generate # rewrite arch-edges.txt from the tree
 #
 # ARCH_GUARD_METADATA=<file> reads metadata JSON from a file instead of running
-# cargo, and ARCH_GUARD_MIXED=<file> replaces the mixed list (both used by
-# scripts/test_check_arch_guard.sh).
+# cargo; ARCH_GUARD_ROLES=<file> and ARCH_GUARD_DYLINT=<file> replace the role
+# table and dylint.toml (all used by scripts/test_check_arch_guard.sh).
 #
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 EDGES="${ARCH_GUARD_EDGES:-$ROOT/scripts/arch-edges.txt}"
-MIXED="${ARCH_GUARD_MIXED:-$ROOT/scripts/arch-mixed-crates.txt}"
+ROLE_FILE="${ARCH_GUARD_ROLES:-$ROOT/scripts/arch-roles.txt}"
+DYLINT="${ARCH_GUARD_DYLINT:-$ROOT/dylint.toml}"
 
 # The closed role vocabulary. `view`, `port` and `core` join when the first
 # crate or module of that kind exists (#3531).
@@ -170,22 +176,68 @@ for crate in $(awk -F'\t' '$2 == "domain" { print $1 }' <<<"$role_table"); do
   done <<<"$deps"
 done
 
-listed_mixed="$(table_lines "$MIXED")"
-actual_mixed="$(awk -F'\t' '$2 == "mixed" { print $1 }' <<<"$role_table" | sort -u)"
+# Rule 5: the declared roles equal the code-owned table, crate for crate.
+table_roles="$(table_lines "$ROLE_FILE" | awk '{ print $1 "\t" $2 }' | sort -u)"
+meta_roles="$(awk -F'\t' '$2 != ""' <<<"$role_table" | sort -u)"
 while IFS= read -r crate; do
   [[ -z "$crate" ]] && continue
-  echo "Arch guard: crate '$crate' is mixed but not listed in scripts/arch-mixed-crates.txt."
-  echo "  The mixed crates only shrink (#3531): give it a stricter role (domain, adapter or app)."
+  echo "Arch guard: scripts/arch-roles.txt lists '$crate' more than once; keep one line per crate."
   fail=1
-done < <(comm -13 <(echo "$listed_mixed") <(echo "$actual_mixed"))
-while IFS= read -r crate; do
+done < <(cut -f1 <<<"$table_roles" | sort | uniq -d)
+while IFS=$'\t' read -r crate role; do
   [[ -z "$crate" ]] && continue
-  echo "Arch guard: scripts/arch-mixed-crates.txt lists '$crate', which is no longer a mixed crate."
-  echo "  Delete the line so the list only shrinks."
+  listed="$(awk -F'\t' -v c="$crate" '$1 == c { print $2 }' <<<"$table_roles" | tr '\n' ' ')"
+  echo "Arch guard: crate '$crate' has role '$role' in its Cargo.toml, but scripts/arch-roles.txt says '${listed% }'."
+  echo "  A role change is a reviewed line in scripts/arch-roles.txt; change both in the same PR."
   fail=1
-done < <(comm -23 <(echo "$listed_mixed") <(echo "$actual_mixed"))
+done < <(comm -13 <(echo "$table_roles") <(echo "$meta_roles"))
+while IFS=$'\t' read -r crate role; do
+  [[ -z "$crate" ]] && continue
+  # A crate whose Cargo.toml declares another role is reported above.
+  if [[ -z "$(awk -F'\t' -v c="$crate" '$1 == c && $2 != ""' <<<"$role_table")" ]]; then
+    echo "Arch guard: scripts/arch-roles.txt lists '$crate $role', which no workspace Cargo.toml declares."
+    echo "  Delete the line, or declare the role in the crate's Cargo.toml."
+    fail=1
+  fi
+done < <(comm -23 <(echo "$table_roles") <(echo "$meta_roles"))
+
+# Rule 6: `<crate>\t<role>` for each crate-level entry of dylint.toml
+# [signex_arch.roles]; a module path (one with `::`) is skipped.
+dylint_roles() {
+  [[ -f "$DYLINT" ]] || return 0
+  tr -d '\r' < "$DYLINT" | awk '
+    /^[[:space:]]*\[/ { s = $0; sub(/#.*/, "", s); gsub(/[[:space:]]/, "", s); sec = (s == "[signex_arch.roles]"); role = ""; next }
+    !sec { next }
+    { line = $0; sub(/#.*/, "", line) }
+    line ~ /^[[:space:]]*[A-Za-z_]+[[:space:]]*=/ {
+      role = line; sub(/^[[:space:]]*/, "", role); sub(/[[:space:]]*=.*/, "", role); sub(/^[^=]*=/, "", line)
+    }
+    role != "" {
+      while (match(line, /"[^"]*"/)) {
+        v = substr(line, RSTART + 1, RLENGTH - 2)
+        if (index(v, "::") == 0) print v "\t" role
+        line = substr(line, RSTART + RLENGTH)
+      }
+      if (line ~ /\]/) role = ""
+    }'
+}
+dylint_crates="$(dylint_roles | sort -u)"
+# The roles compared: app and adapter always, and any role dylint lists a crate under.
+compared="$( { printf 'app\nadapter\n'; cut -f2 <<<"$dylint_crates"; } | grep -v '^$' | sort -u)"
+want_dylint="$(awk -F'\t' 'FNR == NR { r[$1] = 1; next } ($2 in r) { n = $1; gsub(/-/, "_", n); print n "\t" $2 }' \
+  <(echo "$compared") <(echo "$role_table") | sort -u)"
+while IFS=$'\t' read -r crate role; do
+  [[ -z "$crate" ]] && continue
+  echo "Arch guard: dylint.toml [signex_arch.roles] does not list '$crate' under '$role', its Cargo.toml role."
+  fail=1
+done < <(comm -13 <(echo "$dylint_crates") <(echo "$want_dylint"))
+while IFS=$'\t' read -r crate role; do
+  [[ -z "$crate" ]] && continue
+  echo "Arch guard: dylint.toml [signex_arch.roles] lists '$crate' under '$role', but no workspace crate of that name has that role."
+  fail=1
+done < <(comm -23 <(echo "$dylint_crates") <(echo "$want_dylint"))
 
 if [[ $fail -eq 0 ]]; then
-  echo "Arch guard: OK — $(echo "$actual" | grep -c .) workspace edges match the table; every crate has a role; domain crates are UI-free and depend only on domain crates; $(echo "$actual_mixed" | grep -c .) mixed crates, as listed."
+  echo "Arch guard: OK — $(echo "$actual" | grep -c .) workspace edges match the table; every crate has a role, as in scripts/arch-roles.txt and dylint.toml; domain crates are UI-free and depend only on domain crates."
 fi
 exit $fail

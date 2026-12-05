@@ -1,0 +1,37 @@
+# The architecture role of every workspace crate (#3531, #3541). It must equal
+# the `[package.metadata.signex] role` of each Cargo.toml (scripts/check_arch_guard.sh),
+# so a role change is a line here, code-owned by the maintainers.
+# Review rule: a crate never moves to `mixed`, and no new crate starts there;
+# the mixed lines only go. Vocabulary and rules: docs/architecture/crate-roles.md.
+chrome-catalog             app
+pcb-geom                   domain
+signex-3d-model-importer   domain
+signex-app                 app
+signex-bake                domain
+signex-bom                 domain
+signex-cell-runtime        mixed
+signex-cli                 app
+signex-commands            domain
+signex-drc                 domain
+signex-drc-dsl             domain
+signex-engine              domain
+signex-erc                 domain
+signex-erc-dsl             domain
+signex-expr                domain
+signex-gerber              domain
+signex-gfx                 mixed
+signex-history             domain
+signex-i18n                mixed
+signex-i18n-ids            domain
+signex-library             domain
+signex-library-server      mixed
+signex-mcad                domain
+signex-net                 domain
+signex-notebook            domain
+signex-output              domain
+signex-renderer            mixed
+signex-req                 domain
+signex-sketch              domain
+signex-types               domain
+signex-wavedrom            domain
+signex-widgets             mixed
