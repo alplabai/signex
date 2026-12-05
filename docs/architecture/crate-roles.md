@@ -59,6 +59,12 @@ equal to the roles by rule 6 below.
    `mixed` to anything, `app` to `domain` and the like are fine. So the mixed
    crates never gain a name, whatever files a change edits together.
 
+   **Blind spot.** Only crates present at head are followed. A `domain`
+   crate that is gone at head (renamed to a new crate with a looser role, or
+   deleted with its code merged into an `app` crate) does not fail; the
+   guard prints a NOTE naming it, and review checks that a rename or merge
+   keeps the role. Follow-up: #3582.
+
    **First run.** When `<ref>` has no `scripts/arch-roles.txt` (the change
    that adds it), the base roles are derived: the crates of the `DOMAIN`
    array in `<ref>`'s `scripts/check_arch_guard.sh` are `domain`, the head's

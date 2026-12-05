@@ -382,6 +382,18 @@ BASE_GUARD='echo no list here' run_case base_without_table_or_domain_list fail \
   "[$TYPES]" \
   "has neither scripts/arch-roles.txt nor a DOMAIN list"
 
+# Blind spot (#3582): a domain crate renamed to a looser one is not followed;
+# it passes, but the guard must name the gone crate in a NOTE.
+BASE_TABLE="$BASE" run_case gone_domain_crate_is_noted pass \
+  '# no workspace edges' \
+  "[$TYPES, {\"name\": \"signex-renamed\", $(role app), \"dependencies\": []}]" \
+  "NOTE — domain crate 'signex-leaf' is gone since HEAD"
+
+BASE_GUARD="$OLD_GUARD" run_case first_run_gone_domain_crate_is_noted pass \
+  '# no workspace edges' \
+  "[$TYPES]" \
+  "NOTE — domain crate 'signex-leaf' is gone since HEAD"
+
 # A table holding only comments is an empty table, not a crash.
 run_case comment_only_table_with_no_edges pass \
   '# no workspace edges' \

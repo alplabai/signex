@@ -30,6 +30,10 @@
 #      it), its roles come from its DOMAIN array (domain), the head's app
 #      crates (app) and mixed for the rest; that run cannot tell a new crate
 #      from an old one, so it only checks the moves.
+#      Blind spot: only head crates are followed. A base domain crate that is
+#      gone at head (renamed to a new crate with a looser role, or merged into
+#      an app crate) is not a failure, only a NOTE naming it for review
+#      (follow-up: #3582).
 #   Vocabulary and plan: docs/architecture/crate-roles.md.
 #
 # jq.exe on Windows ends lines with CRLF; it is stripped so a local run
@@ -264,8 +268,9 @@ base_roles() {
   fi
   guard="$(git -C "$GIT_ROOT" show "$growth_ref:scripts/check_arch_guard.sh" 2>/dev/null)" || return 1
   grep -q '^DOMAIN=(' <<<"$guard" || return 1
-  awk -F'\t' 'FNR == NR { d[$1] = 1; next }
-    $2 != "" { print $1 "\t" (($1 in d) ? "domain" : ($2 == "app" ? "app" : "mixed")) }' \
+  awk -F'\t' 'FNR == NR { if ($1 != "") d[$1] = 1; next }
+    $2 != "" { seen[$1] = 1; print $1 "\t" (($1 in d) ? "domain" : ($2 == "app" ? "app" : "mixed")) }
+    END { for (c in d) if (!(c in seen)) print c "\tdomain" }' \
     <(awk '/^DOMAIN=\(/ { on = 1; next } on && /^\)/ { exit } on' <<<"$guard" | tr -s '[:space:]' '\n') \
     <(printf '%s\n' "$role_table")
 }
@@ -301,6 +306,13 @@ if [[ -n "$growth_ref" ]]; then
         fail=1
       fi
     done <<<"$meta_roles"
+    # Blind spot: a domain crate that is gone at head (renamed, or merged into
+    # another crate) cannot be followed, so it is a loud note for review.
+    while IFS= read -r crate; do
+      [[ -z "$crate" ]] && continue
+      echo "Arch guard: NOTE — domain crate '$crate' is gone since $growth_ref; a rename or merge must keep its role — review it."
+    done < <(comm -23 <(awk -F'\t' '$2 == "domain" { print $1 }' <<<"$base" | sort -u) \
+      <(cut -f1 <<<"$meta_roles" | sort -u))
   fi
 fi
 
