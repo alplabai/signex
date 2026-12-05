@@ -5,9 +5,10 @@ use iced::{Background, Border, Color, Theme};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::button;
 
+use super::paint::theme_color as ti;
+use crate::styles::RADIUS;
 use crate::styles::radii::Radii;
 use crate::styles::tokens::{self, Overlay, composite_over};
-use crate::styles::{RADIUS, ti};
 
 fn fill(c: Color) -> Option<Background> {
     Some(Background::Color(c))

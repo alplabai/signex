@@ -1,7 +1,10 @@
 # Kit-only baseline (scripts/check_kit_only.sh): <path> <kind> <count>.
 # Counts may only go down. Regenerate with: bash scripts/check_kit_only.sh --generate
+crates/signex-app/src/active_bar/dropdown/custom.rs raw_colors 7
 crates/signex-app/src/app/gerber_viewer/canvas.rs inline_style_closures 2
 crates/signex-app/src/app/gerber_viewer/canvas.rs raw_colors 1
+crates/signex-app/src/app/handlers/active_bar/placement_presets.rs raw_colors 4
+crates/signex-app/src/app/handlers/editing_commands/net_color_palette.rs raw_colors 2
 crates/signex-app/src/app/rich_note/view.rs inline_style_closures 1
 crates/signex-app/src/app/state/mod.rs raw_colors 1
 crates/signex-app/src/app/view/board_3d/legend.rs raw_colors 1
@@ -63,6 +66,7 @@ crates/signex-app/src/app/view/dialogs/update_pcb/schematic_rules.rs inline_styl
 crates/signex-app/src/app/view/dialogs/version_control.rs numeric_padding_spacing 2
 crates/signex-app/src/app/view/dialogs/workspace_layouts/manage.rs inline_style_closures 2
 crates/signex-app/src/app/view/dialogs/workspace_layouts/save.rs inline_style_closures 1
+crates/signex-app/src/app/view/net_color/custom_picker.rs raw_colors 2
 crates/signex-app/src/app/view/net_color/mod.rs inline_style_closures 3
 crates/signex-app/src/app/view/net_color/palette.rs inline_style_closures 2
 crates/signex-app/src/app/view/net_color/palette.rs raw_colors 2
@@ -85,28 +89,24 @@ crates/signex-app/src/app/view/pdf_preview/watermark.rs inline_style_closures 2
 crates/signex-app/src/app/view/pdf_preview/watermark.rs raw_colors 1
 crates/signex-app/src/app/view/print_preview.rs inline_style_closures 5
 crates/signex-app/src/app/view/variant_tag.rs inline_style_closures 1
-crates/signex-app/src/panels/form_look.rs inline_style_closures 13
-crates/signex-app/src/active_bar/dropdown/custom.rs raw_colors 7
-crates/signex-app/src/app/handlers/active_bar/placement_presets.rs raw_colors 4
 crates/signex-app/src/canvas/draw/overlay.rs raw_colors 1
 crates/signex-app/src/canvas/draw/timing.rs raw_colors 1
 crates/signex-app/src/layout_probe.rs inline_style_closures 1
-crates/signex-app/src/library/editor/footprint/preview3d.rs raw_colors 12
 crates/signex-app/src/library/editor/footprint/canvas/draw/board_backdrop.rs raw_colors 2
 crates/signex-app/src/library/editor/footprint/canvas/draw/sketch/bake_overlay.rs raw_colors 2
+crates/signex-app/src/library/editor/footprint/preview3d.rs raw_colors 12
 crates/signex-app/src/library/editor/symbol/canvas/graphite.rs raw_colors 1
 crates/signex-app/src/library/editor/symbol/canvas/mod.rs raw_colors 4
 crates/signex-app/src/library/editor/symbol/canvas/pins.rs raw_colors 10
+crates/signex-app/src/panels/form_look.rs inline_style_closures 13
+crates/signex-app/src/panels/layer_stack/section.rs raw_colors 1
+crates/signex-app/src/panels/pcb_room_properties/mod.rs raw_colors 2
 crates/signex-app/src/pcb_canvas/grid.rs raw_colors 1
 crates/signex-app/src/pcb_canvas/layer_style.rs raw_colors 2
 crates/signex-app/src/pcb_canvas/rooms.rs raw_colors 2
+crates/signex-app/src/project_thumbnail/tile.rs raw_colors 1
 crates/signex-app/src/render_config.rs raw_colors 1
 crates/signex-app/src/renderer_scene_canvas.rs raw_colors 1
 crates/signex-app/src/schematic_runtime/mod.rs raw_colors 2
 crates/signex-app/src/schematic_runtime/overlay.rs raw_colors 1
 crates/signex-app/src/styles/board_palette.rs raw_colors 2
-crates/signex-app/src/panels/layer_stack/section.rs raw_colors 1
-crates/signex-app/src/app/handlers/editing_commands/net_color_palette.rs raw_colors 2
-crates/signex-app/src/app/view/net_color/custom_picker.rs raw_colors 2
-crates/signex-app/src/panels/pcb_room_properties/mod.rs raw_colors 2
-crates/signex-app/src/project_thumbnail/tile.rs raw_colors 1

@@ -109,4 +109,26 @@ mod tests {
         assert_eq!(s.border.left.width, None);
         assert_eq!(s.border.right.width, None);
     }
+
+    /// Every edge draws the line, in its colour and 1 px, on that side only:
+    /// the start screen's navigation column rules its Right edge.
+    #[test]
+    fn each_edge_rules_its_own_side_only() {
+        let line = side(Color::WHITE, 1.0);
+        let none = border::Side::default();
+        for edge in [Edge::Left, Edge::Right, Edge::Top] {
+            let s = ruled_fill(Color::BLACK, Color::WHITE, edge)(&Theme::Dark);
+            let b = s.border;
+            assert_eq!(s.background, Some(Background::Color(Color::BLACK)));
+            assert_eq!(b.width, 0.0);
+            assert_eq!(b.bottom, none);
+            let expect = |e: Edge| if e == edge { line } else { none };
+            assert_eq!(b.left, expect(Edge::Left), "{edge:?}: left");
+            assert_eq!(b.right, expect(Edge::Right), "{edge:?}: right");
+            assert_eq!(b.top, expect(Edge::Top), "{edge:?}: top");
+        }
+        let right = ruled_fill(Color::BLACK, Color::WHITE, Edge::Right)(&Theme::Dark);
+        assert_eq!(right.border.right.color, Some(Color::WHITE));
+        assert_eq!(right.border.right.width, Some(1.0));
+    }
 }
