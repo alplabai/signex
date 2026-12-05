@@ -7,7 +7,7 @@
 //! be chosen. See `docs/PROJECT_TAB.md`, "Variants".
 
 use iced::widget::{Row, Space, Stack, column, container, mouse_area, row, svg};
-use iced::{Alignment, Background, Border, Color, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Length, Widget as _};
 use signex_i18n::{MessageId, ids, t};
 use signex_types::schematic::NotFittedStyle;
 use signex_widgets::text;
@@ -18,6 +18,8 @@ use super::super::look::{ButtonKind, text_button};
 use super::super::table::{SP, TS, note};
 use super::{Manager, VariantManagerMsg, medium, mono};
 use crate::app::Message;
+use crate::kit::svg_glyph::glyph_ink;
+use crate::kit::{inset, prefs_faces, surface};
 use crate::styles::tokens::{composite_over, resolve};
 use crate::styles::{Radii, ti};
 
@@ -153,16 +155,12 @@ fn card<'a>(m: &Manager<'_>, look: NotFittedStyle, number: usize) -> Element<'a,
     let boxed = container(face)
         .padding(SP.s)
         .width(Length::Fixed(TS.body * CARD_EMS))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(panel)),
-            border: Border {
-                width: if drawn { 1.5 } else { 1.0 },
-                color: edge,
-                radius: Radii::GRAPHITE.button.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(prefs_faces::framed_with_width(
+            Some(panel),
+            edge,
+            if drawn { 1.5 } else { 1.0 },
+            Radii::GRAPHITE.button,
+        ))
         .boxed();
     if drawn || m.settings_locked {
         return boxed;
@@ -241,16 +239,7 @@ fn preview<'a>(m: &Manager<'_>, look: NotFittedStyle) -> Element<'a, Message> {
     )
     .width(Length::Fill)
     .height(Length::Fixed(TS.body * PREVIEW_EMS))
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(paper)),
-        border: Border {
-            width: 1.0,
-            color: line,
-            radius: Radii::GRAPHITE.small.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(surface::framed(Some(paper), line, Radii::GRAPHITE.small))
     .boxed()
 }
 
@@ -259,10 +248,7 @@ fn layer<'a>(bytes: &'static [u8], color: Color) -> Element<'a, Message> {
     svg(crate::icons::static_glyph(bytes))
         .width(Length::Fill)
         .height(Length::Fill)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(color),
-            ..Default::default()
-        })
+        .style(glyph_ink(color))
         .boxed()
 }
 
@@ -291,15 +277,8 @@ fn mark<'a>(m: &Manager<'_>, id: MessageId, fill: Color, ink: Color) -> Element<
             .font(super::semibold())
             .color(ink),
     )
-    .padding([0.0, SP.xs])
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            radius: Radii::GRAPHITE.small.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    });
+    .padding(inset::horizontal(SP.xs))
+    .style(surface::rounded_fill(Some(fill), Radii::GRAPHITE.small));
     container(badge)
         .width(Length::Fill)
         .height(Length::Fill)

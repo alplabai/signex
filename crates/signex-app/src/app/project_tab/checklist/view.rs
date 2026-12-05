@@ -5,7 +5,7 @@
 //! (`empty`); unreadable, it says so and offers nothing.
 
 use iced::widget::{Column, Row, Space, column, container, mouse_area, row};
-use iced::{Alignment, Background, Border, Color, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::check::CheckReport;
 use signex_types::project::{
@@ -24,6 +24,7 @@ use super::words::{
 use super::{ChecklistMsg, ChecklistTabState, message};
 use crate::app::Message;
 use crate::app::state::{LoadedProject, ProjectId};
+use crate::kit::{surface, tab_faces};
 use crate::styles::tokens::{muted_text, resolve};
 use crate::styles::{HAIRLINE, PillTone, Radii, ti};
 
@@ -107,7 +108,7 @@ pub(super) fn padded<'a>(
 ) -> Element<'a, Message> {
     let inner = container(content)
         .width(Length::Fill)
-        .padding([SP.xl + SP.s, SP.xl * 2.0]);
+        .padding(tab_faces::tab_page_pad());
     page_scroller(inner.boxed(), tokens)
 }
 
@@ -205,16 +206,7 @@ fn stage_card<'a>(ctx: &Ctx, name: Localized, counts: StateCounts) -> Element<'a
     container(body)
         .width(Length::FillPortion(1))
         .padding([SP.m, SP.l])
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                width: HAIRLINE,
-                color: line,
-                radius: Radii::GRAPHITE.card.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::framed(Some(fill), line, Radii::GRAPHITE.card))
         .boxed()
 }
 
@@ -245,10 +237,7 @@ fn segment<'a>(count: usize, color: Color) -> Element<'a, Message> {
     container(Space::new().width(Length::Fill).height(Length::Fill))
         .width(Length::FillPortion(portion))
         .height(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(color)),
-            ..container::Style::default()
-        })
+        .style(surface::fill(Some(color)))
         .boxed()
 }
 
@@ -314,15 +303,7 @@ fn table<'a>(ctx: &Ctx, checklist: &DesignChecklist) -> Element<'a, Message> {
     let line = ti(tokens.border);
     container(rows)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            border: Border {
-                width: HAIRLINE,
-                color: line,
-                radius: Radii::GRAPHITE.card.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::framed(None, line, Radii::GRAPHITE.card))
         .boxed()
 }
 
@@ -372,10 +353,7 @@ fn group_head<'a>(ctx: &Ctx, stage: ChecklistStage, counts: StateCounts) -> Elem
     container(line)
         .width(Length::Fill)
         .padding([SP.s, SP.l])
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            ..container::Style::default()
-        })
+        .style(surface::fill(Some(fill)))
         .boxed()
 }
 
@@ -515,12 +493,11 @@ fn item_row<'a>(ctx: &Ctx, item: &ChecklistItem) -> Element<'a, Message> {
     let (fill, rule) = (r.selected, r.line_soft);
     let framed = container(line)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: is_selected.then_some(Background::Color(fill)),
-            border: Border::default()
-                .top(iced::border::Side::default().width(HAIRLINE).color(rule)),
-            ..container::Style::default()
-        });
+        .style(tab_faces::rule_above(
+            is_selected.then_some(fill),
+            HAIRLINE,
+            rule,
+        ));
     mouse_area(framed)
         .on_press(ctx.send(ChecklistMsg::ItemSelected(item.id.clone())))
         .boxed()

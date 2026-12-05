@@ -166,18 +166,10 @@ pub(super) fn preview<'a>(
     let board = container(stack![drawing, overlay, corner.boxed()])
         .width(Length::Fixed(g.width_px()))
         .height(Length::Fixed(g.height_px()));
-    let framed =
-        container(board)
-            .padding(SP.s)
-            .center_x(Length::Fill)
-            .style(move |_: &iced::Theme| container::Style {
-                background: Some(iced::Background::Color(ground)),
-                border: iced::Border {
-                    radius: SP.xs.into(),
-                    ..iced::Border::default()
-                },
-                ..container::Style::default()
-            });
+    let framed = container(board)
+        .padding(SP.s)
+        .center_x(Length::Fill)
+        .style(crate::kit::surface::rounded_fill(Some(ground), SP.xs));
     let mut framed: Element<'a, Message> = framed.boxed();
     if state.preview.labels.dragging_index().is_some() {
         framed = mouse_area(framed)

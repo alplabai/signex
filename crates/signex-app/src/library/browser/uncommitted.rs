@@ -66,10 +66,7 @@ pub(super) fn view_uncommitted_banner<'a>(
     container(line)
         .padding([SP.s, SP.l])
         .width(Length::Fill)
-        .style(move |_: &Theme| iced::widget::container::Style {
-            background: Some(iced::Background::Color(fill)),
-            ..iced::widget::container::Style::default()
-        })
+        .style(crate::kit::surface::fill(Some(fill)))
         .boxed()
 }
 

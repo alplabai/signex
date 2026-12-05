@@ -19,6 +19,7 @@ use super::editor::mono;
 use super::{Look, SP, TS, user};
 use crate::app::notebook_references::views::summary_line;
 use crate::app::notebook_tab::NotebookMsg;
+use crate::kit::inset;
 use crate::styles::ti;
 use crate::styles::tokens::resolve;
 
@@ -128,7 +129,7 @@ fn reference_row<'a>(
     ]
     .spacing(SP.s);
     button(face)
-        .padding([0.0, SP.xs])
+        .padding(inset::horizontal(SP.xs))
         .width(Length::Fill)
         .style(crate::styles::ghost_button(look.tokens))
         .on_press(NotebookMsg::ReferenceShown {

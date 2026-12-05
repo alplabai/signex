@@ -149,6 +149,9 @@ define_ids! {
     PANELS_TODO_REFUSED_EMPTY = "panels-todo-refused-empty";
     PANELS_TODO_REFUSED_TOO_LONG = "panels-todo-refused-too-long";
     PANELS_TODO_REFUSED = "panels-todo-refused";
+    PANELS_TODO_REFUSED_UNKNOWN = "panels-todo-refused-unknown";
+    PANELS_TODO_REFUSED_NOT_STORED = "panels-todo-refused-not-stored";
+    PANELS_TODO_REFUSED_PROJECT_CLOSED = "panels-todo-refused-project-closed";
     PANELS_TODO_TARGET_NOT_FOUND = "panels-todo-target-not-found";
     // The Snippets panel (#3141, mockup row 212).
     PANELS_SNIPPETS_SEARCH = "panels-snippets-search";

@@ -4,7 +4,7 @@
 
 use super::super::*;
 use iced::widget::{Column, Space, column, container, row};
-use iced::{Background, Color, Element, Length, Theme, Widget};
+use iced::{Color, Element, Length, Widget};
 use signex_i18n::{UserText, ids, t};
 use signex_output::{BomIssueSeverity, BomRule, BomValidationIssue};
 use signex_types::theme::ThemeTokens;
@@ -12,6 +12,7 @@ use signex_widgets::{button, raw, text};
 
 use super::sidebar::{caption, card_list, check_row, section};
 use crate::app::state::BomIssueLine;
+use crate::kit::tab_faces::hover_press_ink_rounded;
 use crate::styles::tokens::resolve;
 use crate::styles::{PillTone, Radii, Spacing, TypeScale, ti};
 
@@ -218,17 +219,10 @@ fn issue_row<'a>(
         .padding(iced::Padding::ZERO)
         .width(Length::Fill)
         .on_press_maybe(on_press)
-        .style(move |_: &Theme, status: button::Status| {
-            let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
-            button::Style {
-                background: (pressable && hovered).then_some(Background::Color(hover)),
-                text_color: ink,
-                border: iced::Border {
-                    radius: Radii::GRAPHITE.small.into(),
-                    ..iced::Border::default()
-                },
-                ..button::Style::default()
-            }
-        })
+        .style(hover_press_ink_rounded(
+            pressable.then_some(hover),
+            ink,
+            Radii::GRAPHITE.small,
+        ))
         .boxed()
 }

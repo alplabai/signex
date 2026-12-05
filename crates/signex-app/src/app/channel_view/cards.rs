@@ -8,13 +8,14 @@
 //! (`fit`, #2662).
 
 use iced::widget::{Column, Row, Space, column, container, row, scrollable};
-use iced::{Alignment, Background, Border, Element, Length, Padding, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Padding, Widget as _};
 use signex_i18n::{UserText, ids, t};
 use signex_widgets::text;
 
 use super::fit;
 
 use crate::app::{CompiledDesignMsg, Message};
+use crate::kit::{prefs_faces, surface};
 use crate::panels::PanelContext;
 use crate::panels::compiled_design::{ChannelStripView, ChannelTabView};
 use crate::styles::{Radii, TypeScale, ti, tokens::resolve};
@@ -70,10 +71,7 @@ pub(super) fn view<'a>(
     ))
     .width(Length::Fill)
     .height(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(sunken)),
-        ..container::Style::default()
-    })
+    .style(surface::fill(Some(sunken)))
     .boxed()
 }
 
@@ -137,16 +135,12 @@ fn card<'a>(
     let content = container(column![header, body].spacing(GAP))
         .padding(GAP)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                color: if is_on { accent } else { edge },
-                width: if is_on { 2.0 } else { 1.0 },
-                radius: Radii::GRAPHITE.card.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(prefs_faces::framed_with_width(
+            Some(fill),
+            if is_on { accent } else { edge },
+            if is_on { 2.0 } else { 1.0 },
+            Radii::GRAPHITE.card,
+        ));
     // A channel the variant leaves out is greyed and crossed (#2662).
     let content: Element<'a, Message> = if is_not_fitted {
         iced::widget::stack![content, fit::cross(ctx)].boxed()
@@ -154,12 +148,12 @@ fn card<'a>(
         content.boxed()
     };
     signex_widgets::button(content)
-        .padding(0)
+        .padding(Padding::ZERO)
         .width(Length::Fill)
         .on_press(Message::from(CompiledDesignMsg::ChannelPicked {
             sheet: view.sheet.clone(),
             channel: Some(tab.channel.index),
         }))
-        .style(|_: &Theme, _| iced::widget::button::Style::default())
+        .style(crate::kit::button::bare)
         .boxed()
 }

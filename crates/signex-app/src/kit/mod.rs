@@ -5,7 +5,8 @@
 //! Leaf elements: [`button`], [`callout`], [`card`], [`check_pip`],
 //! [`chip`], [`divider`], [`field_row`], [`form`], [`inset`], [`key_cap`],
 //! [`menu`] (a menu card with section heads and a cascade row),
-//! [`squiggle`] (a wavy underline under a column of code),
+//! [`squiggle`] (a wavy underline under a column of code), [`code_field`]
+//! (line-numbered code with its error marked) and [`error_line`],
 //! [`pane_scroll`], [`search_field`], [`stat_tile`], [`surface`],
 //! [`table_header`], [`tooltip`], [`unit_field`], the [`dialog_footer`]
 //! (plain or a band) and the [`dialog_header`].
@@ -22,13 +23,16 @@
 //! `scripts/check_style_ratchet.sh` counts what is still hand-written.
 
 pub mod bar_faces;
+pub mod browser_faces;
 pub mod button;
 pub mod button_faces;
 pub mod callout;
+pub mod canvas_ink;
 pub mod card;
 pub mod check_pip;
 pub mod chip;
 pub mod chrome_faces;
+pub mod code_field;
 pub mod confirm;
 pub mod dialog;
 pub mod dialog_footer;
@@ -39,6 +43,7 @@ pub mod dropdown;
 pub mod editor_faces;
 pub mod empty_state;
 pub(crate) mod entry_field;
+pub mod error_line;
 pub mod field_row;
 pub mod form;
 pub mod form_face;
@@ -78,18 +83,21 @@ pub mod stat_tile;
 pub mod surface;
 pub mod svg_glyph;
 pub mod swatch;
+pub mod tab_faces;
 pub mod table;
 pub mod table_header;
 pub mod tile_grid;
 pub mod toggle_row;
 pub mod tooltip;
 pub mod unit_field;
+pub mod view_faces;
 
 pub use button::{ButtonSize, danger, ghost, link, primary, secondary, small};
 pub use callout::callout;
 pub use card::card;
 pub use check_pip::{PipMark, check_pip};
 pub use chip::{chip, plain_chip};
+pub use code_field::{CodeField, code_field};
 pub use confirm::{Choice, Confirm, confirm};
 pub use dialog::{Dialog, dialog, dialog_card};
 pub use dialog_footer::{
@@ -98,6 +106,7 @@ pub use dialog_footer::{
 pub use dot::dot;
 pub use dropdown::{DropdownItem, DropdownMenu, dropdown_menu};
 pub use empty_state::{EmptyState, empty_state};
+pub use error_line::error_line;
 pub use field_row::{
     LabelColumn, field_line, field_line_in, field_row, property_row, property_row_in,
     property_row_padded,

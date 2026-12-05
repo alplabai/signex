@@ -423,6 +423,9 @@ fn deliver(
             graphite: signex_app::canvas::GraphiteCanvasInk::from_tokens(
                 &signex_types::theme::theme_tokens(signex_types::theme::ThemeId::GraphiteLight),
             ),
+            canvas_ink: signex_app::kit::canvas_ink::CanvasInk::for_theme(
+                signex_types::theme::ThemeId::GraphiteLight,
+            ),
             snap_enabled: false,
             snap_grid_mm: 1.27,
             snap_hotspots: false,

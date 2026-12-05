@@ -4,9 +4,10 @@
 use std::sync::LazyLock;
 
 use iced::widget::svg;
-use iced::{Color, Element, Length, Theme, Widget as _};
+use iced::{Color, Element, Widget as _};
 
 use crate::app::Message;
+use crate::kit::svg_glyph::svg_ink;
 
 /// A glyph of the Project tab look.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -163,12 +164,5 @@ pub(in crate::app::project_tab) fn glyph<'a>(
     size: f32,
     color: Color,
 ) -> Element<'a, Message> {
-    svg(HANDLES[g.index()].clone())
-        .width(Length::Fixed(size))
-        .height(Length::Fixed(size))
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(color),
-            ..Default::default()
-        })
-        .boxed()
+    svg_ink(HANDLES[g.index()].clone(), size, color).boxed()
 }

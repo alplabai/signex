@@ -30,7 +30,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use super::{Origin, Outcome, RefusalKind, TestAdapter};
 use crate::command::catalog::{Operand, OperandKind, all_command_ids, metadata_for};
@@ -48,6 +48,19 @@ const KNOWN_HANGS: &[(&str, &str)] = &[];
 /// not under test, and a slow runner stalling one of the walk's ~6,500 setup
 /// deliveries must not fail the walk (#3534).
 const DELIVER_LIMIT: Duration = Duration::from_secs(5);
+
+/// A step at least this slow is printed with its time, so a `--nocapture`
+/// run on a slow runner shows how near setup and the calls under test come
+/// to their limits (#3546; what to read from it: docs/PERFORMANCE.md).
+const SLOW_STEP: Duration = Duration::from_secs(1);
+
+/// Print `what` of `step` with the time since `started`, when it is slow.
+fn note_if_slow(step: &str, what: &str, started: Instant) {
+    let took = started.elapsed();
+    if took >= SLOW_STEP {
+        eprintln!("SLOW {step} {what}: {took:?}");
+    }
+}
 
 /// Per kind, a floor under the junk calls that reached a handler: about half
 /// of what trunk reached when this landed (point 141, angle 12, turn 3,
@@ -90,10 +103,14 @@ fn fixture_with(board_text: String) -> Fixture {
     std::fs::write(&board, board_text).expect("write the board");
     let project = dir.join("P.snxprj");
     signex_types::project::write_project(&project, &project_data(&dir)).expect("write the project");
+    let started = Instant::now();
     open(&mut adapter, &project);
+    note_if_slow("setup", "open_document", started);
     for path in [&sheet, &board] {
+        let started = Instant::now();
         let read = adapter.open_from_tree(path).expect("the tree opens it");
         adapter.deliver(read).expect("the read finishes");
+        note_if_slow("setup", "open_from_tree", started);
     }
     Fixture {
         adapter,
@@ -295,8 +312,14 @@ enum Failure {
 fn call(fixture: &mut Fixture, id: &str, args: &[String]) -> Result<Outcome, Failure> {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let ran = catch_unwind(AssertUnwindSafe(|| {
+        // The handler runs before the deliver limit starts: time it apart.
+        let started = Instant::now();
         let (outcome, pending) = fixture.adapter.execute(id, &args, Origin::Agent);
-        deliver_within(&mut fixture.adapter, pending, DELIVER_LIMIT).map(|()| outcome)
+        note_if_slow("handler", id, started);
+        let started = Instant::now();
+        let delivered = deliver_within(&mut fixture.adapter, pending, DELIVER_LIMIT);
+        note_if_slow("delivery", id, started);
+        delivered.map(|()| outcome)
     }));
     match ran {
         Ok(Ok(outcome)) => Ok(outcome),

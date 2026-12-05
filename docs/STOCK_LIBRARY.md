@@ -66,6 +66,47 @@ it would discard every edit made in Signex, so it refuses to write while
 cargo run --example build_stock_library -p signex-app -- --force
 ```
 
+The generator reproduces the committed library (#3472): on a clean
+checkout `--force` changes no file. It writes a file only when its content
+differs. A footprint that differs from the committed file only in its
+`format = "snxfpt/…"` line is left as committed: 19 stock footprints keep
+the older token `snxfpt/1`, which reads the same content as `snxfpt/1.1`.
+A footprint whose content changes is written whole, with the lowest token
+its new content needs (`FootprintFile::format_token`), so a change that
+needs a newer token moves that one file to it. The output lists each
+footprint as `wrote` or `kept`.
+
+### Adding a part
+
+A new part touches only its own files and rows:
+
+1. Edit the generator, not the committed files: a footprint in its land
+   module (`chip.rs`, `soic.rs`, `header.rs`, `screw.rs`, `crystal.rs`, or a
+   new one registered in `main.rs`), a symbol in
+   `examples/build_stock_library/symbols/` (`passive.rs`, `connector.rs`,
+   `logic.rs`). Give it a pinned id row in `ids.rs` (footprints, symbols) and
+   a component row in `rows.rs`. Set the pin text in the builder: the
+   helpers `name_hidden` and `labels_hidden` hide the name, or both name and
+   number; a pin with neither is drawn with both.
+2. Run the command above. The parts you did not touch come out byte for byte
+   as committed, so `git status` lists only the new files and the
+   manifest.
+3. Commit the generated files with the generator change, and add a
+   `changelog.d/` fragment.
+
+If an edit made in Signex (`SIGNEX_EDIT_STOCK=1`) changes a part, carry the
+same change into the generator in the same PR, or the next `--force` would
+undo it.
+
+`stock_library_determinism.rs` pins this, in three tests:
+`reseeding_the_committed_library_changes_no_file` runs the generator over a
+copy of `assets/stock-library/` and fails if any file changes;
+`generator_output_pins_the_committed_library` writes into an empty folder and
+compares every file with the committed one byte for byte, except that a
+footprint's format line may read `snxfpt/1.1` where the committed file says
+`snxfpt/1`; `a_changed_footprint_is_rewritten_and_the_rest_are_kept` checks
+that only a footprint whose content changed is rewritten.
+
 The four power ports (GND, VCC, +3V3, +5V) take their stem and head
 geometry from `power_port_lib_symbol` in `signex-types`, so a stock port
 and a built-in one are the same size (#2091, #2101). Their committed files

@@ -26,6 +26,9 @@ impl Signex {
             // A Grid Manager card dragged by its handle: the release may
             // land outside the card.
             || self.ui_state.pcb_board_panel.grid_drag.is_some()
+            // A Length Matching member dragged by its grip: let go outside
+            // the tab, no widget there sends its release (#3519).
+            || self.document_view.panel_ctx.length_matching_ui.dragging.is_some()
             || self.document_view
                 .dock
                 .floating

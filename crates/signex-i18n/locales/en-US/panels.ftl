@@ -84,7 +84,7 @@ panels-components-empty-installed = No session libraries. Click "+ Add Library�
 # Empty Global section.
 panels-components-empty-global = No global libraries. Click "+ Add Library…" or promote an installed library.
 # Empty Stock section: the bundled library is missing.
-panels-components-empty-stock = Stock library not found. Reinstall Signex to restore the bundled parts.
+panels-components-empty-stock = Stock library not found. Reinstall { -brand-name } to restore the bundled parts.
 
 # Section labels of the selected component's details, in capitals.
 panels-components-details-symbol = SYMBOL
@@ -400,7 +400,7 @@ start-libraries-column-library = LIBRARY
 start-libraries-column-scope = SCOPE
 start-libraries-column-components = COMPONENTS
 # Caption under the library that comes with the install.
-start-libraries-stock-caption = ships with Signex · read-only
+start-libraries-stock-caption = ships with { -brand-name } · read-only
 start-libraries-no-match = No libraries match “{ $query }”
 start-libraries-none = No libraries loaded
 start-libraries-none-body = Add a library to use its parts in every project.

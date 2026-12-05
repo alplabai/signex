@@ -4,7 +4,7 @@
 //! the page, and the status footer. Pure: reads the tab and emits messages.
 
 use iced::widget::{Column, Row, column, container, image, row, scrollable};
-use iced::{Alignment, Background, Border, ContentFit, Element, Length, Theme, Widget as _};
+use iced::{Alignment, ContentFit, Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_notebook::generate::generated_path;
 use signex_types::theme::ThemeTokens;
@@ -213,15 +213,11 @@ fn bar<'a>(look: Look<'a>, content: Element<'a, ReportTabMsg>) -> Element<'a, Re
     container(content)
         .padding([SP.xs, SP.m])
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            text_color: Some(ink),
-            border: Border {
-                radius: Radii::GRAPHITE.control.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::tab_faces::tinted_radius(
+            fill,
+            ink,
+            Radii::GRAPHITE.control,
+        ))
         .boxed()
 }
 

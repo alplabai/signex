@@ -11,6 +11,8 @@ mod link;
 mod view_model;
 
 #[cfg(test)]
+mod project_tests;
+#[cfg(test)]
 mod tests;
 
 use std::collections::BTreeSet;
@@ -61,13 +63,24 @@ pub enum TodoMsg {
     TargetClicked(u64),
 }
 
+/// A task open for editing. Its project is kept with it: ids are per
+/// project, so the text is stored in that project's task only (#3551).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TodoEdit {
+    pub project: ProjectId,
+    pub id: u64,
+    /// The text as typed.
+    pub text: String,
+}
+
 /// The panel's state in the Model.
 #[derive(Debug, Clone, Default)]
 pub struct TodoPanelState {
     /// The new task's text.
     pub draft: String,
-    /// The task being edited and its text as typed.
-    pub editing: Option<(u64, String)>,
+    /// The task being edited. Its box shows only while its project is the
+    /// one in view; it is dropped when the panel or its project closes.
+    pub editing: Option<TodoEdit>,
     pub hovered: Option<u64>,
     pub folded: BTreeSet<TodoGroup>,
     /// A link to a board object whose board is being opened: shown once it
@@ -95,21 +108,17 @@ impl Signex {
             }
             TodoMsg::EditStarted(id) => return self.start_todo_edit(id),
             TodoMsg::EditChanged(text) => {
-                if let Some((_, draft)) = state.editing.as_mut() {
-                    *draft = text;
+                if let Some(edit) = state.editing.as_mut() {
+                    edit.text = text;
                 }
             }
             TodoMsg::EditSubmitted => self.submit_todo_edit(),
             TodoMsg::Deleted(id) => {
                 if self.edit_todo(&ProjectTaskCommand::Remove { id }) {
-                    let state = &mut self.ui_state.todo;
-                    if state
-                        .editing
-                        .as_ref()
-                        .is_some_and(|(editing, _)| *editing == id)
-                    {
-                        state.editing = None;
+                    if self.todo_edit_in_view().is_some_and(|edit| edit.id == id) {
+                        self.ui_state.todo.editing = None;
                     }
+                    let state = &mut self.ui_state.todo;
                     if state.hovered == Some(id) {
                         state.hovered = None;
                     }
@@ -155,32 +164,61 @@ impl Signex {
         }
     }
 
-    /// Open task `id` for editing with its stored text.
+    /// Open task `id` of the project in view for editing with its stored
+    /// text.
     fn start_todo_edit(&mut self, id: u64) -> Task<Message> {
-        let text = self.todo_project().and_then(|project| {
-            let data = &self.document_state.project_by_id(project)?.data;
-            let tasks = data.project_tasks().ok()?;
-            tasks.into_iter().find(|task| task.id == id).map(|t| t.text)
-        });
+        let Some(project) = self.todo_project() else {
+            return Task::none();
+        };
+        let text = self
+            .document_state
+            .project_by_id(project)
+            .and_then(|p| p.data.project_tasks().ok())
+            .and_then(|tasks| tasks.into_iter().find(|task| task.id == id))
+            .map(|task| task.text);
         let Some(text) = text else {
             return Task::none();
         };
-        self.ui_state.todo.editing = Some((id, text));
+        self.ui_state.todo.editing = Some(TodoEdit { project, id, text });
         iced::widget::operation::focus(TODO_EDIT_INPUT_ID.clone())
     }
 
-    /// Store the edited text; a refused text keeps the box open.
+    /// The task open for editing, when its project is the one in view (its
+    /// box is shown).
+    pub(crate) fn todo_edit_in_view(&self) -> Option<&TodoEdit> {
+        let edit = self.ui_state.todo.editing.as_ref()?;
+        (Some(edit.project) == self.todo_project()).then_some(edit)
+    }
+
+    /// Store the edited text in the project the edit was opened in, never
+    /// the one in view (#3551); a refused text keeps the box open. A project
+    /// closed since is said in Messages and the edit is dropped.
     fn submit_todo_edit(&mut self) {
-        let Some((id, text)) = self.ui_state.todo.editing.clone() else {
+        let Some(edit) = self.ui_state.todo.editing.clone() else {
             return;
         };
-        if self.edit_todo(&ProjectTaskCommand::SetText { id, text }) {
+        if self.document_state.project_by_id(edit.project).is_none() {
+            self.ui_state.todo.editing = None;
+            let line = t!(self.ui_state.i18n, ids::PANELS_TODO_REFUSED_PROJECT_CLOSED);
+            crate::diagnostics::log_warning(line.into_string());
+            return;
+        }
+        let command = ProjectTaskCommand::SetText {
+            id: edit.id,
+            text: edit.text,
+        };
+        if self.edit_project_todo(edit.project, &command) {
             self.ui_state.todo.editing = None;
         }
     }
 
-    /// Esc in an edited task puts its text back. Whether a box was open.
+    /// Esc in an edited task puts its text back. Whether a box was open: an
+    /// edit whose box is not shown (another project is in view, or the
+    /// panel sits behind another dock tab) leaves Esc to the canvas.
     pub(crate) fn cancel_todo_edit(&mut self) -> bool {
+        if self.todo_edit_in_view().is_none() || !self.is_panel_shown(PanelKind::Todo) {
+            return false;
+        }
         self.ui_state.todo.editing.take().is_some()
     }
 
@@ -190,18 +228,31 @@ impl Signex {
         let Some(project) = self.todo_project() else {
             return false;
         };
+        self.edit_project_todo(project, command)
+    }
+
+    /// Apply `command` to `project` and say a refusal in the Messages
+    /// panel. Whether the edit went through (changed or not).
+    fn edit_project_todo(&mut self, project: ProjectId, command: &ProjectTaskCommand) -> bool {
         match self.apply_project_task(project, command) {
             Ok(_) => true,
             Err(problem) => {
                 let i18n = Arc::clone(&self.ui_state.i18n);
-                let why = problem.to_string();
+                // Every refusal is worded here, never by its English
+                // `Display` (#3549 item 13).
                 let line = match &problem {
                     TaskProblem::EmptyText => t!(i18n, ids::PANELS_TODO_REFUSED_EMPTY),
                     TaskProblem::TooLong => {
                         t!(i18n, ids::PANELS_TODO_REFUSED_TOO_LONG, "max" => MAX_TASK_CHARS)
                     }
                     TaskProblem::Unreadable => t!(i18n, ids::PANELS_TODO_UNREADABLE),
-                    _ => t!(i18n, ids::PANELS_TODO_REFUSED, "why" => why.as_str()),
+                    TaskProblem::UnknownTask(_) => t!(i18n, ids::PANELS_TODO_REFUSED_UNKNOWN),
+                    TaskProblem::NotStored(why) => {
+                        t!(i18n, ids::PANELS_TODO_REFUSED_NOT_STORED, "why" => why.as_str())
+                    }
+                    TaskProblem::Held(why) => {
+                        t!(i18n, ids::PANELS_TODO_REFUSED, "why" => why.as_str())
+                    }
                 }
                 .into_string();
                 crate::diagnostics::log_warning(line);
@@ -237,6 +288,7 @@ impl Signex {
     /// the panel is closed or nothing it shows changed.
     pub(crate) fn sync_todo_panel(&mut self) {
         self.show_pending_todo_board();
+        self.drop_orphan_todo_edit();
         if !self.is_panel_open(PanelKind::Todo) {
             self.ui_state.todo.built_from = None;
             return;
@@ -248,5 +300,19 @@ impl Signex {
         let view = self.todo_view(&key);
         self.ui_state.todo.built_from = Some(key);
         self.document_view.panel_ctx.todo = Arc::new(view);
+    }
+
+    /// Drop an open edit once the panel or the edit's project is closed: no
+    /// box shows it any more, so it would only take a later Esc (#3551). A
+    /// panel behind another dock tab keeps it, as another project in view
+    /// does; Esc passes it by (`cancel_todo_edit`).
+    fn drop_orphan_todo_edit(&mut self) {
+        let Some(edit) = self.ui_state.todo.editing.as_ref() else {
+            return;
+        };
+        let project_open = self.document_state.project_by_id(edit.project).is_some();
+        if !project_open || !self.is_panel_open(PanelKind::Todo) {
+            self.ui_state.todo.editing = None;
+        }
     }
 }

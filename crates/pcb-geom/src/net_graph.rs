@@ -112,16 +112,16 @@ pub fn end_contacts(board: &PcbBoard, net: u32, route: &BTreeSet<ItemRef>) -> Ve
 /// each, both ways: none comes loose and no two islands join (#3498, gloss
 /// while routing). Each board's pours join through their own fill,
 /// recomputed. An item on one board only (a track merged away) is not
-/// compared. A pour piece left touching no item where none was before
-/// fails too. `false` when either board's copper of `nets` cannot all be
-/// read.
+/// compared. A pour piece left touching no item fails too, piece by piece
+/// ([`left_alone`]). `false` when either board's copper of `nets` cannot
+/// all be read.
 pub fn islands_match(before: &PcbBoard, after: &PcbBoard, nets: &BTreeSet<u32>) -> bool {
     let (Some(old), Some(new)) = (net_graph(before, nets), net_graph(after, nets)) else {
         return false;
     };
-    let (was, was_alone) = old.item_islands(before);
-    let (now, now_alone) = new.item_islands(after);
-    if now_alone > was_alone {
+    let (was, was_pieces) = old.item_islands(before);
+    let (now, now_pieces) = new.item_islands(after);
+    if left_alone(&was_pieces, &now_pieces) {
         return false;
     }
     let mut forward: BTreeMap<usize, usize> = BTreeMap::new();
@@ -135,6 +135,30 @@ pub fn islands_match(before: &PcbBoard, after: &PcbBoard, nets: &BTreeSet<u32>) 
         }
     }
     true
+}
+
+/// One piece of zone copper of a graph's nets, as [`islands_match`] reads
+/// it: its net, layers and area, and whether its island holds no item.
+struct ZonePiece {
+    net: u32,
+    layers: u32,
+    area: Polygon,
+    alone: bool,
+}
+
+/// Whether a piece of zone copper touching no item `now` is copper that
+/// was held `was`: it overlaps a piece of its net and layer that an item
+/// held, or overlaps no piece at all (new floating copper). Piece by
+/// piece, so a piece left alone is not hidden by another, of this net or
+/// any other, that an item now reaches.
+fn left_alone(was: &[ZonePiece], now: &[ZonePiece]) -> bool {
+    now.iter().filter(|piece| piece.alone).any(|piece| {
+        let under: Vec<&ZonePiece> = (was.iter())
+            .filter(|old| old.net == piece.net && old.layers & piece.layers != 0)
+            .filter(|old| areas_meet(&old.area, &piece.area))
+            .collect();
+        under.is_empty() || under.iter().any(|old| !old.alone)
+    })
 }
 
 /// The graph of `nets`' copper on `board`; `None` when any pad, track,
@@ -551,22 +575,26 @@ impl NetGraph {
     }
 
     /// The island of every item of the graph on `board` (the board it was
-    /// built from), the zones joining through their copper; and how many
-    /// islands are zone copper touching no item.
-    fn item_islands(&self, board: &PcbBoard) -> (BTreeMap<ItemRef, usize>, usize) {
+    /// built from), the zones joining through their copper; and every piece
+    /// of zone copper, marked when its island holds no item.
+    fn item_islands(&self, board: &PcbBoard) -> (BTreeMap<ItemRef, usize>, Vec<ZonePiece>) {
         let (areas, _) = self.zone_copper(board);
         let links = self.area_links(&areas);
         let roots = self.islands(areas.len(), &links, &BTreeSet::new());
         let count = self.nodes.len();
         let held: BTreeSet<usize> = roots[..count].iter().copied().collect();
-        let alone: BTreeSet<usize> = (roots[count..].iter())
-            .filter(|root| !held.contains(root))
-            .copied()
+        let pieces = (areas.into_iter().enumerate())
+            .map(|(z, (net, layers, area))| ZonePiece {
+                net,
+                layers,
+                area,
+                alone: !held.contains(&roots[count + z]),
+            })
             .collect();
         let items = (self.nodes.iter().enumerate())
             .map(|(i, node)| (node.item, roots[i]))
             .collect();
-        (items, alone.len())
+        (items, pieces)
     }
 
     /// Whether every node not in `removed`, and every area, is in the same

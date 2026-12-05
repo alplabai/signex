@@ -54,7 +54,7 @@ impl SchematicCanvas<'_> {
         crate::schematic_runtime::power_port_preview_snapshot(
             preview,
             transform,
-            Color::from_rgba(0.3, 0.8, 1.0, 0.7),
+            self.prefs.canvas_ink.ghost,
             &self.prefs.schematic_defaults,
         )
     }
@@ -120,7 +120,7 @@ impl SchematicCanvas<'_> {
                 scale: cam.scale,
                 device_px_per_logical_px: self.prefs.device_px_per_logical_px,
             };
-            let ghost_color = Color::from_rgba(0.3, 0.8, 1.0, 0.7);
+            let ghost_color = self.prefs.canvas_ink.ghost;
             crate::schematic_runtime::text::draw_text_note_preview(
                 &mut *frame,
                 &preview,
@@ -169,7 +169,7 @@ impl SchematicCanvas<'_> {
         frame.stroke(
             &canvas::Path::line(from, to),
             canvas::Stroke::default()
-                .with_color(Color::from_rgba(0.3, 0.8, 1.0, 0.7))
+                .with_color(self.prefs.canvas_ink.ghost)
                 .with_width(width),
         );
     }
@@ -242,8 +242,8 @@ impl SchematicCanvas<'_> {
                 scale: cam.scale,
                 device_px_per_logical_px: self.prefs.device_px_per_logical_px,
             };
-            let ghost_color = Color::from_rgba(0.3, 0.8, 1.0, 0.7);
-            let ghost_fill = Color::from_rgba(0.3, 0.8, 1.0, 0.15);
+            let ghost_color = self.prefs.canvas_ink.ghost;
+            let ghost_fill = self.prefs.canvas_ink.ghost_fill;
             crate::schematic_runtime::label::draw_label_preview(
                 &mut *frame,
                 &preview_label,

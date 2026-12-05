@@ -9,14 +9,12 @@ use signex_sketch::SketchData;
 use signex_sketch::id::SketchEntityId;
 use signex_types::theme::{ThemeId, theme_tokens};
 
+use super::super::graphite::board_ink;
 use crate::library::editor::footprint::canvas::FootprintCanvasState;
 use crate::library::editor::footprint::snap::SnapKind;
 use crate::library::editor::footprint::snap_board::{self, BoardFeatureKind};
 use crate::library::editor::footprint::state::FootprintEditorState;
 
-/// The snap glyph's cyan, darkened to read on the dark board ground and
-/// on a white sketch ground alike (the look it has had since v0.27).
-const SNAP_INK: Color = Color::from_rgba(0.10, 0.60, 0.90, 1.00);
 /// The badge pill's corner, down and right of the snap point, in px.
 const BADGE_OFFSET_PX: f32 = 12.0;
 /// The badge pill's corner radius in px.
@@ -57,7 +55,7 @@ pub(in crate::library::editor::footprint::canvas::draw) fn draw_sketch_snap_glyp
         None => return,
     };
     let p = cstate.world_to_screen(snap.pos);
-    let c = SNAP_INK;
+    let c = board_ink().snap_glyph;
     let fill = Color { a: 0.30, ..c };
     let stroke = Stroke::default().with_width(1.5).with_color(c);
 

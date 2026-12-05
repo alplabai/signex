@@ -6,7 +6,7 @@
 use std::sync::LazyLock;
 
 use iced::widget::{Column, Row, Space, container, scrollable, svg};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_drc_dsl::table::RuleKind;
 use signex_drc_dsl::table::presets::{RowChange, RowChangeKind};
 use signex_i18n::{ids, t};
@@ -20,6 +20,8 @@ use crate::app::rules_tab::presets::{
     change_kind, change_values, profile_preset, tier_preset, tier_spec,
 };
 use crate::app::rules_tab::{PresetPreview, RulesTabMsg};
+use crate::kit::svg_glyph::svg_ink;
+use crate::kit::{inset, surface, tab_faces};
 use crate::styles::{PillTone, Radii, ti, tokens, tokens::resolve};
 
 static CLOSE: LazyLock<svg::Handle> = LazyLock::new(|| {
@@ -152,15 +154,7 @@ pub(super) fn view<'a>(
     )
     .width(Length::Fill)
     .height(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(panel_fill)),
-        border: Border {
-            width: 1.0,
-            color: line,
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(surface::framed(Some(panel_fill), line, 0.0))
     .boxed()
 }
 
@@ -169,14 +163,7 @@ fn icon<'a>(
     tokens: &signex_types::theme::ThemeTokens,
 ) -> Element<'a, Message> {
     let ink = tokens::muted_text(tokens);
-    svg(handle.clone())
-        .width(TS.body)
-        .height(TS.body)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..svg::Style::default()
-        })
-        .boxed()
+    svg_ink(handle.clone(), TS.body, ink).boxed()
 }
 
 /// A tier card: its name and "clearance · width · drill · annular mm" in
@@ -236,28 +223,16 @@ fn card_button<'a>(
     button(face)
         .padding([SP.s, SP.m])
         .width(Length::Fill)
-        .style(move |_: &Theme, status| {
-            let base = if on { wash } else { fill };
-            let background = match status {
-                iced::widget::button::Status::Hovered | iced::widget::button::Status::Pressed
-                    if !on =>
-                {
-                    tokens::composite_over(hover, fill)
-                }
-                _ => base,
-            };
-            iced::widget::button::Style {
-                background: Some(Background::Color(background)),
-                text_color: ink,
-                border: Border {
-                    width: 1.0,
-                    color: edge,
-                    radius: Radii::GRAPHITE.card.into(),
-                    ..Border::default()
-                },
-                ..iced::widget::button::Style::default()
-            }
-        })
+        .style(tab_faces::choice_card(
+            tab_faces::ChoiceCard {
+                fill,
+                wash,
+                hover: tokens::composite_over(hover, fill),
+                ink,
+                edge,
+            },
+            on,
+        ))
         .on_press(up(RulesTabMsg::PresetPicked {
             project_id: id,
             preset,
@@ -274,7 +249,7 @@ fn change_row<'a>(frame: &Frame<'a>, change: &RowChange) -> Element<'a, Message>
         RowChangeKind::Removed => (ids::RULES_PRESET_PILL_REMOVED, PillTone::Err),
     };
     let pill = container(text(t!(i18n, word)).size(TS.caption))
-        .padding([0.0, SP.s])
+        .padding(inset::horizontal(SP.s))
         .style(crate::styles::pill(tokens, tone));
     let values = match change_values(change) {
         (Some(from), Some(to)) => {
@@ -417,16 +392,7 @@ fn preview_card<'a>(frame: &Frame<'a>, preview: &PresetPreview) -> Element<'a, M
     container(lines)
         .padding(SP.m)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                width: 1.0,
-                color: line,
-                radius: Radii::GRAPHITE.card.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::framed(Some(fill), line, Radii::GRAPHITE.card))
         .boxed()
 }
 

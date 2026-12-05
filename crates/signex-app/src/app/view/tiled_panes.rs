@@ -12,7 +12,7 @@
 //! `handlers::document_panes`.
 
 use iced::widget::{Column, Space, canvas, container, mouse_area, opaque, stack};
-use iced::{Border, Element, Length, Widget as _};
+use iced::{Element, Length, Widget as _};
 use std::path::Path;
 
 use crate::app::{Message, Signex, UiMsg, WindowMsg};
@@ -94,14 +94,9 @@ impl Signex {
         let edge = container(Space::new())
             .width(Length::Fill)
             .height(Length::Fill)
-            .style(move |_: &iced::Theme| container::Style {
-                border: Border {
-                    color,
-                    width,
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            });
+            .style(crate::kit::prefs_faces::framed_with_width(
+                None, color, width, 0.0,
+            ));
         if focused {
             return stack![content, edge].boxed();
         }

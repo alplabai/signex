@@ -15,6 +15,7 @@ use super::facts::{Fact, facts, row_ends, row_head, row_name, row_value};
 use crate::app::gerber_viewer::view::Look;
 use crate::app::gerber_viewer::view::icons::{Icon, icon};
 use crate::app::gerber_viewer::{GerberViewerMsg, LengthUnit, OpenPackage};
+use crate::kit::inset;
 use crate::panels::graphite::hint_tooltip;
 use crate::styles::tokens::resolve;
 use crate::styles::{PillTone, Spacing, TypeScale, ti};
@@ -67,7 +68,7 @@ pub(in crate::app::gerber_viewer) fn list<'a>(
 /// "Measurements", the count, and Clear all (greyed with none).
 fn header<'a>(look: Look<'a>, count: usize) -> Element<'a, GerberViewerMsg> {
     let pill = container(text(UserText::new(count.to_string())).size(TS.caption))
-        .padding([0.0, SP.xs])
+        .padding(inset::horizontal(SP.xs))
         .style(crate::styles::pill(look.tokens, PillTone::Neutral));
     let clear = button(text(look.t(ids::GERBER_MEASURE_CLEAR_ALL)).size(TS.dense))
         .padding([SP.xs, SP.s])

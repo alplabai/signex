@@ -664,6 +664,9 @@ impl Signex {
             graphite: crate::canvas::GraphiteCanvasInk::from_tokens(
                 &self.tokens_for(self.ui_state.preferences_draft_theme),
             ),
+            canvas_ink: crate::kit::canvas_ink::CanvasInk::from_tokens(
+                &self.tokens_for(self.ui_state.preferences_draft_theme),
+            ),
             snap_enabled: self.ui_state.snap_enabled,
             snap_grid_mm: crate::canvas::grid::pitch_mm_exact(self.ui_state.grid_size_mm),
             snap_hotspots: self.ui_state.snap_hotspots,

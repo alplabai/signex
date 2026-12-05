@@ -170,6 +170,11 @@
     "category": "pcb_sync"
   },
   {
+    "id": "bind_timing_lane",
+    "group": "Schematic",
+    "category": "edit"
+  },
+  {
     "id": "block_add",
     "group": "General",
     "category": "edit"
@@ -1815,6 +1820,11 @@
     "category": "place"
   },
   {
+    "id": "place_timing_diagram",
+    "group": "Schematic",
+    "category": "place"
+  },
+  {
     "id": "place_wire",
     "group": "Schematic",
     "category": "place"
@@ -2118,6 +2128,11 @@
     "id": "query_rail_budget",
     "group": "General",
     "category": "validation"
+  },
+  {
+    "id": "query_timing_diagrams",
+    "group": "General",
+    "category": "file"
   },
   {
     "id": "read_document",
@@ -2726,6 +2741,11 @@
   },
   {
     "id": "set_text_note_size",
+    "group": "Schematic",
+    "category": "edit"
+  },
+  {
+    "id": "set_timing_diagram",
     "group": "Schematic",
     "category": "edit"
   },

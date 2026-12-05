@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use iced::widget::{Column, Space, canvas, column, container, pick_list, row, stack};
-use iced::{Alignment, Background, Border, Element, Font, Length, Widget as _};
+use iced::{Alignment, Element, Font, Length, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, Translatable, ids, t};
 use signex_types::net_class::NetLineStyle;
 use signex_types::project::{SchematicDefaultField, SchematicDefaultOverrides};
@@ -26,7 +26,8 @@ use crate::app::project_tab::preview_ui::{
     PreviewPopup, ProjectPreviewMsg, ProjectPreviewUi, expand_layer, preview_message,
 };
 use crate::app::state::{LoadedProject, ProjectId};
-use crate::styles::{HAIRLINE, Radii, ti, tokens as ink};
+use crate::kit::{surface, tab_faces};
+use crate::styles::{Radii, ti, tokens as ink};
 
 /// The fields of the Lines card, before its line style picker.
 const LINE_FIELDS: [SchematicDefaultField; 4] = [
@@ -202,13 +203,7 @@ fn picker<'a, T: Copy + PartialEq + 'static>(
     let built_in = current.is_none();
     pick_list(selected, choices, Choice::to_string)
         .graphite()
-        .style(move |_, status| {
-            let mut style = look.field_style(status);
-            if built_in {
-                style.text_color = look.ink3;
-            }
-            style
-        })
+        .style(tab_faces::built_in_pick(look, built_in))
         .on_select(move |choice: Choice<Option<T>>| picked(choice.value))
         .padding([SP.s, SP.m])
         .width(Length::Fixed(TS.body * WIDE_BOX_EMS))
@@ -294,15 +289,7 @@ fn preview<'a>(
     let framed = container(stack![on_paper(art, canvas_colors), expand])
         .width(Length::Fill)
         .clip(true)
-        .style(move |_| container::Style {
-            border: Border {
-                width: HAIRLINE,
-                color: line,
-                radius: Radii::GRAPHITE.button.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(surface::framed(None, line, Radii::GRAPHITE.button));
     column![header, framed]
         .spacing(SP.xs)
         .width(Length::Fill)
@@ -334,10 +321,7 @@ fn on_paper<'a>(art: Element<'a, Message>, canvas_colors: &CanvasColors) -> Elem
     let paper = ti(canvas_colors.paper);
     container(art)
         .center_x(Length::Fill)
-        .style(move |_| container::Style {
-            background: Some(Background::Color(paper)),
-            ..container::Style::default()
-        })
+        .style(surface::fill(Some(paper)))
         .boxed()
 }
 

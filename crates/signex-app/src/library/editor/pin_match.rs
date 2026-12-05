@@ -192,19 +192,26 @@ fn ambiguity_line(a: &AmbiguousName, i18n: &I18n) -> Localized {
             "pins" => pins,
             "pad" => a.name.as_str()
         ),
-        Ambiguity::PadTaken => {
-            let others = a.pins.get(1..).unwrap_or_default();
-            t!(
-                i18n,
-                ids::EDITORS_COMPONENT_PIN_MAP_PAD_TAKEN,
-                "pin" => first_pin,
-                "name" => a.name.as_str(),
-                "pad" => a.pads.first().map_or("", String::as_str),
-                "count" => others.len(),
-                "others" => i18n.list(others, ListKind::And)
-            )
+        Ambiguity::PadTaken => taken_line(a, ids::EDITORS_COMPONENT_PIN_MAP_PAD_TAKEN, i18n),
+        Ambiguity::SuggestionTaken => {
+            taken_line(a, ids::EDITORS_COMPONENT_PIN_MAP_SUGGESTION_TAKEN, i18n)
         }
     }
+}
+
+/// A pin left off its pad because other pins are on it: the pin first in
+/// `a.pins`, then those on the pad.
+fn taken_line(a: &AmbiguousName, id: MessageId, i18n: &I18n) -> Localized {
+    let others = a.pins.get(1..).unwrap_or_default();
+    t!(
+        i18n,
+        id,
+        "pin" => a.pins.first().map_or("", String::as_str),
+        "name" => a.name.as_str(),
+        "pad" => a.pads.first().map_or("", String::as_str),
+        "count" => others.len(),
+        "others" => i18n.list(others, ListKind::And)
+    )
 }
 
 /// The catalog word for why a pad is suggested.

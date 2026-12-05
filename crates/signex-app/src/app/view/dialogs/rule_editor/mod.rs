@@ -14,7 +14,7 @@ mod severity_list;
 use std::collections::HashMap;
 
 use iced::widget::{container, row};
-use iced::{Background, Border, Element, Length, Theme, Widget};
+use iced::{Element, Length, Widget};
 use signex_erc::pin_matrix::pair_cell;
 use signex_erc::project_rules::ResolvedRules;
 use signex_erc::{PinAxis, RuleGroup, RuleKind, Severity};
@@ -121,16 +121,11 @@ pub(crate) fn matrix_pane<M: Clone + 'static>(editor: &RuleEditor<'_, M>) -> Ele
     let line = crate::styles::ti(tokens.border);
     container(pin_matrix::view(editor))
         .width(MATRIX_PANE_W)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(chrome)),
-            border: Border {
-                width: crate::styles::HAIRLINE,
-                color: line,
-                radius: Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::framed(
+            Some(chrome),
+            line,
+            Radii::GRAPHITE.small,
+        ))
         .boxed()
 }
 

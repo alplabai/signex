@@ -39,7 +39,10 @@ pub use ends::{
     PadAt, PadEnd, copper_under, end_via, join_pads, lands_on_pad_of, pad_end, reaches_pad_of,
     start_on_copper, via_fits, via_pad_end,
 };
-pub use gloss::{GlossAsk, GlossEffort, RouteGloss, checked_gloss, gloss_draft};
+pub use gloss::{
+    GlossAsk, GlossEffort, GlossSkip, RouteGloss, checked_gloss, gloss_draft, gloss_limits,
+    gloss_skip,
+};
 pub use loops::{LoopRemoval, LoopWork, loop_removal, loop_removal_counted};
 pub use pair::{PairNets, PairTuned, diff_pair_of, pair_name, pair_width_gap, tune_pair};
 pub use pair_tracks::{coupled_partner, shared_gap_mm, with_partners};

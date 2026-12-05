@@ -347,7 +347,10 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   could replace a template of theirs whatever its grant (#3250, in
   `WRITES_USER_CONFIG`). The Fonts section's `project_remove_font` and
   `project_set_font_license` (#1178; `project_add_font` takes a file path)
-  and the sheet query `query_cross_references` (#1273) are on it too. A test
+  and the sheet query `query_cross_references` (#1273) are on it too, as
+  are the timing lane commands `bind_timing_lane` and
+  `query_timing_diagrams` (#3522; [CLI.md](CLI.md), "Timing lanes and
+  nets"). A test
   pins this set, so a catalog row that joins or leaves it is a visible
   decision.
   The window-layout commands `tile_windows_horizontally`,

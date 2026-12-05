@@ -122,6 +122,8 @@ const QUERY_IDS: &[&str] = &[
     "list_annotations",
     // #1116: the project's image assets, read off the UI thread.
     "list_image_assets",
+    // #3522: a sheet's timing diagrams and the net of each lane.
+    "query_timing_diagrams",
     // #2937: every part's footprint (`footprint_assign_operands`).
     "query_footprint_assignments",
     "check_board_against_schematic",
@@ -306,6 +308,10 @@ impl Signex {
             "search_parts" => self.search_parts_query(args),
             "query_library" => self.query_library(args),
             "query_provenance" => self.query_provenance(args),
+            "query_timing_diagrams" => {
+                super::document_operands::named_sheet(self, args, "`query_timing_diagrams`")
+                    .and_then(|sheet| self.query_timing_diagrams(&sheet))
+            }
             _ => self.read_document(args),
         };
         // The heads of referenced files that were never read are read now,
@@ -356,9 +362,13 @@ mod check_requirements_tests;
 #[cfg(test)]
 mod library_tests;
 #[cfg(test)]
+mod path_keys_tests;
+#[cfg(test)]
 pub(crate) mod power_tree_tests;
 #[cfg(test)]
 mod rail_budget_tests;
+#[cfg(test)]
+mod render_view_board_tests;
 #[cfg(test)]
 mod render_view_kinds_tests;
 #[cfg(test)]

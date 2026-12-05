@@ -572,7 +572,9 @@ Every surface runs a catalog command through one function,
 extension hook receives a `&mut Signex`, so an extension cannot, and it is
 not part of the extension contract (ADR-0006 plans one core `execute` for it).
 An extension runs a command by returning `Message::Menu(MenuMessage::Command(id))`
-from `update`, which takes the same path a menu click does.
+from `update`, which takes the same path a menu click does; `Message`,
+`MenuMessage` and `AppCommandId` are all reached through
+`signex_app::extension`.
 
 - **`CommandRequest`**: the command id, its `CommandArgs` and an optional
   `if_revision`.
@@ -857,6 +859,10 @@ host to `Signex::new()` through `with_extensions`; a binary passes the same
   separator and the row, "Say hello". The
   row's `MenuMessage::Command` is what a click sends; `app.update` runs the
   command through `dispatch_command`, and the extension receives `HelloSaid`.
+- *Run the command from the extension.* On its own `HelloAsked` the
+  extension's `update` returns
+  `Task::done(Message::Menu(MenuMessage::Command(id)))`, and the command
+  runs as the menu row's does.
 - *Add a Start-screen section, an Active Bar row and a saved preference.*
   The section registers under `StartScreenSlot::HomeEnd`, and a message for
   its key reaches its own `update`. The Active Bar row (Text group) is
@@ -886,9 +892,19 @@ Each version has a section below, and the release's changelog names the
 change.
 
 `InstallError`, `MenuRoot` and `PcbBarGroup` are `#[non_exhaustive]`, like
-the rest of the API's enums, so a new variant is an addition: a `match` on one of them from another crate needs a `_` arm, and
-one without it does not compile. (The repository has no `compile_fail`
-doctest for this; the attribute is the guard.)
+the enums `signex_app::extension` defines itself (`StartScreenSlot`,
+`RegisterError`, `EditKind`, `SelectedObject`, the canvas mark enums), so a
+new variant is an addition: a `match` on one of them from another crate
+needs a `_` arm, and one without it does not compile. (The repository has no
+`compile_fail` doctest for this; the attribute is the guard.)
+
+The application's own enums the API re-exports or names, `PanelPosition`,
+`SelectedKind`, `ItemRef`, `ViewedDocument`, `PrefNav`, `PanelGroup` and
+`MenuMessage`, are not (#3513): the application matches them exhaustively
+across its own crates. The application adds variants to them, so an
+extension that matches one gives the `match` a `_` arm.
+`extension_api_doc::the_versioning_section_says_which_enums_are_exhaustive`
+checks this paragraph against the source.
 
 A new built-in command is a catalog addition and does not raise the version.
 It cannot refuse an installed extension: install compares a command id whole
@@ -953,7 +969,9 @@ const _: () = assert!(signex_app::extension::API_VERSION == 1);
   menu model a window draws; and the example extension
   (`crates/signex-app/tests/example_extension.rs`).
 - An extension runs a command by returning
-  `Message::Menu(MenuMessage::Command(id))` from `update`. The request path
+  `Message::Menu(MenuMessage::Command(id))` from `update`, with
+  `MenuMessage` and `AppCommandId` re-exported from `signex_app::extension`
+  (#3513; the example's `HelloAsked` does it). The request path
   (`Signex::run_command_request` and its types) is for the surfaces of the
   application and its tests; it is not part of the extension contract (see
   "One request path").
@@ -1053,7 +1071,14 @@ rule.
   `signex_app::launch::run_with(Branding::new("Acme EDA", "acme-eda"), extensions)`
   instead of `run`. The product name replaces the `-brand-name` catalog term,
   so the window title, the macOS app menu, dialog titles such as Quit and
-  Exit, About and every message that names the app show it. It also names the
+  Exit, About and the catalog messages that name the app show it
+  (`every_en_us_value_names_the_app_through_the_brand_term` holds the
+  catalog to it), except a few that spell "Signex" pending a product call:
+  the file family's name ("a Signex document"), the built-in title block's
+  name and the `~/Signex/Libraries` folder the code makes.
+  English-only lines written in Rust (some Messages reasons, the agent
+  client's errors, file metadata) are not catalog messages and still say
+  Signex. It also names the
   app in the first log line, About's copied version block and the
   read-only-document warning. The binary name is what `--help`, `--version`
   and the `[name]` prefix of a refused launch show. `run(extensions)` keeps

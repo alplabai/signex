@@ -3,7 +3,7 @@
 //! button beside an edited box, and the refusal note under it. Pure.
 
 use iced::widget::{Row, Space, container, row};
-use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Length, Padding, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_types::project::{SchematicDefaultField, SchematicDefaultOverrides};
 use signex_types::schematic::SCHEMATIC_DEFAULT_FONT;
@@ -17,7 +17,9 @@ use crate::app::Message;
 use crate::app::project_tab::ProjectTabMsg;
 use crate::app::project_tab::general::tab_message;
 use crate::app::state::ProjectId;
-use crate::styles::{HAIRLINE, Radii, ti, tokens as ink};
+use crate::kit::chrome_faces::fields::bare_search_input;
+use crate::kit::frame;
+use crate::styles::{Radii, ti, tokens as ink};
 
 /// Width of a numeric box (120 px at the default size), in `body` units.
 const NUMBER_BOX_EMS: f32 = 10.0;
@@ -182,13 +184,7 @@ fn bare_input(
     tokens: &ThemeTokens,
 ) -> impl Fn(&Theme, text_input::Status) -> text_input::Style + 'static {
     let (placeholder, value) = (ink::resolve(tokens).ink4, ti(tokens.text));
-    move |_, _| text_input::Style {
-        background: Background::Color(Color::TRANSPARENT),
-        border: Border::default(),
-        placeholder,
-        value,
-        selection: Color { a: 0.4, ..value },
-    }
+    bare_search_input(value, placeholder, Color { a: 0.4, ..value })
 }
 
 /// The box of a field in `state`: hairline when built-in, the accent when
@@ -204,15 +200,5 @@ fn box_style(
         FieldState::Invalid => (r.err_soft, ti(tokens.error)),
     };
     let words = ti(tokens.text);
-    move |_| container::Style {
-        background: Some(Background::Color(fill)),
-        text_color: Some(words),
-        border: Border {
-            width: HAIRLINE,
-            color: line,
-            radius: Radii::GRAPHITE.control.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    }
+    frame::framed_ink(fill, words, line, Radii::GRAPHITE.control)
 }

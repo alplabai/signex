@@ -145,6 +145,11 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
             "the rich text note commands need the operand `id` — \
              double-click the note to edit it in place",
         ),
+        // #3522 W5: a person edits a timing diagram in its Properties.
+        "set_timing_diagram" => Some(
+            "`set_timing_diagram` needs the operand `id` — \
+             select the timing diagram and use Properties",
+        ),
         // #1116: a person edits an image in Properties ▸ Image.
         "set_image" => Some(
             "`set_image` needs the operands `id`, `field` and `value` — \
@@ -157,6 +162,11 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
         "show_image_in_folder" => Some(
             "`show_image_in_folder` needs the operand `id` — \
              use Show in folder in Properties ▸ Image",
+        ),
+        // #3522: a person binds a lane in Properties ▸ Lanes and nets.
+        "bind_timing_lane" => Some(
+            "`bind_timing_lane` needs the operands `document`, `uuid` and `lane` — \
+             select the timing diagram and use Lanes and nets in Properties",
         ),
         // #1277: no Properties row yet; a part placed from a Net Tie library
         // symbol is a tie already.

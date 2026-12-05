@@ -5,7 +5,7 @@
 //! comparing.
 
 use iced::widget::{Row, Space, container, mouse_area, row};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{UserText, ids, t};
 use signex_widgets::toggle_switch::{ToggleSwitchStyle, toggle_switch};
 use signex_widgets::{button, text, text_input};
@@ -16,6 +16,7 @@ use super::{CompareMsg, stale, tolerance};
 use crate::app::gerber_viewer::view::Look;
 use crate::app::gerber_viewer::view::icons::{Icon, icon};
 use crate::app::gerber_viewer::{GerberViewerMsg, LengthUnit};
+use crate::kit::surface;
 use crate::panels::graphite::hint_tooltip;
 use crate::styles::tokens::{on_accent, resolve};
 use crate::styles::{Spacing, TypeScale, ti};
@@ -323,15 +324,7 @@ pub fn banner<'a>(
             .width(Length::Fill)
             .padding([SP.xs, SP.m])
             // An information banner, not a selection: the info tone (#3245).
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(info_soft)),
-                border: Border {
-                    color: info,
-                    width: 1.0,
-                    ..Border::default()
-                },
-                ..Default::default()
-            })
+            .style(surface::framed(Some(info_soft), info, 0.0))
             .boxed(),
     )
 }

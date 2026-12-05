@@ -394,6 +394,8 @@ pub const CONVENTION: &[(&str, OperandKind)] = &[
     // board route commands.
     ("gloss_route", OperandKind::Text),
     ("gloss_pushed", OperandKind::Text),
+    // #3522: a lane of a sheet timing diagram, by its index from 0.
+    ("lane", OperandKind::Text),
 ];
 
 /// The commands whose `ids` is still text, not targets (#2326): a design

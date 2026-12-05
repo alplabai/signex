@@ -23,8 +23,9 @@ impl Signex {
     }
 
     /// Keep the net called `net` bright on the board at `path`; already
-    /// bright, it stays so (a row press never turns it off).
-    pub(super) fn highlight_length_member(&mut self, path: &Path, net: &str) {
+    /// bright, it stays so (a row press never turns it off). A timing
+    /// lane's click highlights its board net through it too (#3522).
+    pub(crate) fn highlight_length_member(&mut self, path: &Path, net: &str) {
         let Some(number) = self
             .document_state
             .pcb_board(path)

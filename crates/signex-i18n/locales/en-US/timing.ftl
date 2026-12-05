@@ -38,3 +38,51 @@ timing-export-broken = PDF export: { $count ->
         [one] 1 timing diagram does not read and prints its last good drawing, greyed
        *[other] { $count } timing diagrams do not read and print their last good drawing, greyed
     }: { $diagrams }
+
+# Placing a timing diagram and its Properties on a sheet (#3522 W5, mockup
+# #m231 states Placing, Just placed, Selected, JSON error and Typing).
+# Messages when Place ▸ Timing Diagram has no sheet to place on.
+timing-place-not-on-sheet = Timing Diagram works on a schematic sheet.
+# The Properties header: the kind, then the name and the lane count.
+properties-timing-title = Timing Diagram
+properties-timing-header = { $name } · { $lanes ->
+        [one] 1 lane
+       *[other] { $lanes } lanes
+    }
+# The header while the source does not read.
+properties-timing-header-error = { $name } · JSON error, line { $line }
+properties-timing-name = Name
+properties-timing-name-hint = Used in this header, the caption on the sheet, ERC messages and the cross-probe status line. When it is empty, the head text is used, then "Timing diagram N".
+properties-timing-location = Location
+properties-timing-position = Position
+properties-timing-rotation = Rotation
+properties-timing-scale = Scale
+properties-timing-percent = %
+properties-timing-mm = mm
+properties-timing-x = X
+properties-timing-y = Y
+properties-timing-rotation-0 = 0°
+properties-timing-rotation-90 = 90°
+properties-timing-rotation-180 = 180°
+properties-timing-rotation-270 = 270°
+properties-timing-diagram = Diagram
+properties-timing-template = Template
+properties-timing-template-none = Pick a template…
+# Just placed: the source is the timing skeleton.
+properties-timing-start = Start from a template: Template ▾ replaces this source with one of 18 (one undo step). Or type WaveJSON below; the sheet follows as you type.
+properties-timing-source = Source
+properties-timing-source-live = WaveJSON · edits update the sheet live
+properties-timing-source-skeleton = WaveJSON · the timing skeleton
+properties-timing-source-draft = Draft · the sheet draws it as you type
+properties-timing-source-commit = The draft becomes one undo step when you leave the field: Ctrl+Enter, Esc, another row or another selection, and before a save, an undo, a tab switch or a close.
+properties-timing-source-greyed = A parse error keeps the last good drawing on the sheet, greyed, as in the notebook.
+properties-timing-error-title = JSON error
+properties-timing-error-note = The sheet keeps the last good drawing, greyed. The text stays as typed and is saved with the sheet.
+properties-timing-state = State
+properties-timing-locked = Locked
+properties-timing-read-only-locked = Locked: unlock it to edit the diagram.
+properties-timing-read-only-sheet = This sheet is read-only.
+# Messages: a typed source that could not be written to its diagram.
+timing-draft-refused = The source typed for timing diagram { $name } was not written: { $reason }. It stays in Properties.
+# Messages: the diagram a typed source belonged to is gone from its sheet.
+timing-draft-dropped = The source typed for timing diagram { $name } was not written: the diagram is no longer on { $sheet }.

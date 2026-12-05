@@ -6,6 +6,7 @@ use iced::{Color, Point, Radians, Vector};
 use super::super::super::layers::LayerPalette;
 use super::super::super::state::{EditorPad, FootprintEditorState, PadsTool, PlaceArcPending};
 use super::super::FootprintCanvasState;
+use super::graphite::board_ink;
 
 /// When a pad carries its number.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -230,7 +231,7 @@ pub(super) fn draw_pad_number(
             content: pad.number.clone(),
             position: Point::new(centre.x, centre.y - text_size / 2.0),
             size: text_size.into(),
-            color: Color::from_rgb(0.05, 0.05, 0.05),
+            color: board_ink().pad_number,
             align_x: iced::alignment::Horizontal::Center.into(),
             align_y: iced::alignment::Vertical::Top,
             ..canvas::Text::default()
@@ -250,7 +251,7 @@ pub(in crate::library::editor::footprint::canvas) fn draw_pads_tool_preview(
     let Some(cursor) = state.cursor_mm else {
         return;
     };
-    let ghost_colour = Color::from_rgba(1.0, 1.0, 1.0, 0.55);
+    let ghost_colour = board_ink().pad_tool_ghost;
     let stroke_px = 1.2_f32;
     let stroke = || {
         Stroke::default()

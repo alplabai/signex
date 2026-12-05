@@ -3,7 +3,8 @@
 //! [`BoardPalette`], [`BoardSwatch`], [`LineArtPalette`] and [`LineArtRole`]
 //! live in `signex_widgets::board_palette` (#2562), so the chrome catalog
 //! lists the swatches the app draws; they are re-exported here. The board
-//! 3D view's backdrop and caption stay with the app.
+//! 3D view's backdrop stays with the app; its caption is a UI colour
+//! (`kit::view_faces::BOARD_3D_CAPTION`).
 
 use iced::Color;
 use signex_gfx::camera3d::LightingPreset;
@@ -35,10 +36,6 @@ impl LightingBackdrop {
         }
     }
 }
-
-/// The quiet caption on the board 3D view (its interaction hint): the board
-/// canvas label grey, readable on every lighting backdrop.
-pub const BOARD_3D_CAPTION: Color = Color::from_rgb8(0x5C, 0x5E, 0x63);
 
 #[cfg(test)]
 mod tests {

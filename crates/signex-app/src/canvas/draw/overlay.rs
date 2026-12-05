@@ -155,7 +155,7 @@ impl SchematicCanvas<'_> {
             // yellow paper fill without competing with the
             // theme's accent colours.
             let stroke = canvas::Stroke::default()
-                .with_color(Color::from_rgba(0.55, 0.55, 0.58, 0.9))
+                .with_color(self.prefs.canvas_ink.placement_cross)
                 .with_width(1.5);
             frame.stroke(&a, stroke);
             frame.stroke(&b, stroke);
@@ -177,7 +177,7 @@ impl SchematicCanvas<'_> {
             let body = if c.a == 0 {
                 // Clear-mode sentinel — render a grey pencil so
                 // the user still sees the armed state.
-                Color::from_rgb(0.75, 0.75, 0.75)
+                self.prefs.canvas_ink.pen_clear
             } else {
                 Color::from_rgb8(c.r, c.g, c.b)
             };
@@ -193,7 +193,7 @@ impl SchematicCanvas<'_> {
             frame.stroke(
                 &shaft,
                 canvas::Stroke::default()
-                    .with_color(Color::from_rgba(0.0, 0.0, 0.0, 0.45))
+                    .with_color(self.prefs.canvas_ink.pen_outline)
                     .with_width(1.0),
             );
             // Small triangle at tip to look like a pencil nib
@@ -203,7 +203,7 @@ impl SchematicCanvas<'_> {
                 b.line_to(iced::Point::new(tip.x - 2.0, tip.y + 3.0));
                 b.close();
             });
-            frame.fill(&nib, Color::from_rgb(0.15, 0.15, 0.15));
+            frame.fill(&nib, self.prefs.canvas_ink.pen_nib);
         }
     }
 
@@ -238,11 +238,11 @@ impl SchematicCanvas<'_> {
             // semi-opaque light chip so it reads on any canvas bg.
             let tag = super::hud_tag::layout_within(cursor_pos, label, frame.size());
             let chip = canvas::Path::rectangle(tag.chip.position(), tag.chip.size());
-            frame.fill(&chip, Color::from_rgba(0.0, 0.0, 0.0, 0.65));
+            frame.fill(&chip, self.prefs.canvas_ink.tool_chip_fill);
             frame.fill_text(canvas::Text {
                 content: label.clone(),
                 position: tag.text_origin,
-                color: Color::from_rgba(1.0, 1.0, 1.0, 0.95),
+                color: self.prefs.canvas_ink.chip_text,
                 size: iced::Pixels(super::hud_tag::FONT_SIZE),
                 font: crate::render_config::IOSEVKA,
                 ..canvas::Text::default()

@@ -7,7 +7,7 @@
 
 use iced::keyboard::{self, Key, key::Named};
 use iced::widget::{Column, Row};
-use iced::{Alignment, Element, Length, Task, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Task, Widget as _};
 use signex_i18n::{I18n, UserText, ids, t};
 use signex_notebook::{Badge, BadgeTarget, BlockMention, badge_of};
 use signex_types::theme::ThemeTokens;
@@ -165,11 +165,10 @@ pub fn badge_menu_list<'a>(
                 .padding([SP.xs, SP.s])
                 .width(Length::Fill)
                 .on_press(NotebookReferenceMsg::BadgeMenuRowPicked { row: index })
-                .style(move |_: &Theme, _status| button::Style {
-                    background: chosen.then_some(iced::Background::Color(selection)),
-                    text_color: ink,
-                    ..button::Style::default()
-                })
+                .style(crate::kit::view_faces::fill_ink(
+                    chosen.then_some(selection),
+                    ink,
+                ))
                 .boxed(),
         );
     }

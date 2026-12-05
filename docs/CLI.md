@@ -1337,6 +1337,59 @@ answers each file's facts, use count and whether it is missing. Without
 operands, `set_image`, `relink_image` and `show_image_in_folder` say which
 Properties row runs them.
 
+## Timing lanes and nets
+
+```text
+bind_timing_lane document=<sheet> id=<diagram> lane=<index> [net=<net>]
+query_timing_diagrams document=<sheet>
+```
+
+`bind_timing_lane` (#3522) binds lane `lane` of the timing diagram `id`
+(its index from 0, spacers counted) to `net`, a net or a bus member such as
+`D3`, as a pick in Properties ▸ Lanes and nets does, one undo step. The
+binding records the lane's name now, so binding a stale lane again (or
+Keep for <new name>) makes it current. Without `net`, or with an empty one,
+the binding is removed and the lane links by name again. A lane the
+diagram does not have, a source that does not read, and a locked diagram
+are refused with the reason. It answers `{"changed", "bindings": [{"lane",
+"lane_name", "net"}]}`.
+
+`query_timing_diagrams` is a query: per diagram of the open sheet its `id`,
+`name` (the name, else the head text, else "Timing diagram N"), `kind`
+(`signal` or `register`, none when the source does not read), `position`,
+`rotation`, `scale_percent`, `size_mm`, `locked`, `error`, `warnings`, its
+`bindings`, and each named lane `{index, name, net, how, candidates,
+stale_as}`. `how` is `bound`, `exact`, `case_folded`, `ambiguous` (then
+`candidates` lists the nets that match ignoring case and `net` is null) or
+`none`; `stale_as` is the name a binding was made under when the lane has
+been renamed since. The rule is in
+[architecture/snxsch-timing-diagram.md](architecture/snxsch-timing-diagram.md),
+"Lanes and nets". Without operands `bind_timing_lane` says which Properties
+section runs it.
+
+## Timing diagrams
+
+```text
+place_timing_diagram at=x,y [template=<id> | source=<WaveJSON>] [scale=<percent>] [name=..] [document=..]
+set_timing_diagram id=<diagram> [source=<WaveJSON> | template=<id>] [scale=<percent>] [rotation=0|90|180|270] [name=..] [document=..]
+```
+
+`place_timing_diagram` (#3522) places a timing diagram with its top-left
+corner on `at`, refused off the grid as any placement. Without `template` or
+`source` it holds the timing skeleton (one lane `clk`); `template` is an id
+of the crate's 18 templates (`spi_transaction`, `uart_byte`, …; a wrong id
+is refused with the list). `scale` is 10 to 1000 percent. One undo step.
+`set_timing_diagram` sets what Properties ▸ Timing Diagram sets, as one undo
+step; a locked diagram or a read-only sheet refuses it with the reason. Both
+store the size the source draws at, so the selection box matches the
+drawing, and both answer `{"id", "changed", "name", "position", "rotation",
+"scale", "size", "lanes"}`, with `"error"` (line, column and message) when
+the source does not read: such a source is placed or set all the same, as
+the text is the caller's. Without operands, in a window,
+`place_timing_diagram` puts the skeleton on the cursor; `set_timing_diagram`
+says which Properties row runs it. Rules in
+[architecture/snxsch-timing-diagram.md](architecture/snxsch-timing-diagram.md).
+
 ## Dimensions
 
 The operand form of the sheet's two dimension tools (#2836). It is one undo
@@ -2648,13 +2701,22 @@ place_board_via document=<board> at=<pt> [net=..] [layers=<from>,<to>]
   the corner rule) or `strong` (any angle), off unless given, on every
   call: the person's efforts are never read. Interactive Routing and Quick
   Route take them; `place_board_track` refuses them with the reason; the
-  pair and Multi-Route forms do not take them. The glossed route is checked
+  pair and Multi-Route forms do not take them. A route of one net of a
+  differential pair (#3547) is not glossed at all, whatever both efforts
+  say: neither its own tracks nor the tracks it pushes. `glossed` and
+  `glossed_away` answer empty and the answer adds `"gloss_skipped":
+  "pair"`, which says why. The field is left out when the gloss ran
+  (whatever it cut) or was not asked for. A pushed track of a pair's net
+  or of a length group's member is never glossed; that only narrows the
+  gloss, so it adds no `gloss_skipped`.
+  The glossed route is checked
   in full as it lands and lands unglossed when any check fails. Rules:
   `docs/PCB_TOOLS.md`, "Interactive Routing", Gloss while routing.
 
 A route answers `{"document", "dry_run", "revision", "layer", "width_mm",
 "nets", "tracks", "vias", "pushed", "joined_pads", "removed", "glossed",
-"glossed_away"}`: the nets by name
+"glossed_away"}`, plus `"gloss_skipped"` when an asked gloss could not
+run at all (see Gloss above): the nets by name
 (`null` for no net); each track as `{"id", "start", "end", "width_mm",
 "layer", "net"}` and each via as `{"id", "at", "layers", "via_type",
 "diameter_mm", "drill_mm", "net"}`, points as `[x, y]` from the origin; the
@@ -3421,11 +3483,18 @@ canvases build from the document, replayed as SVG and rasterised, so a
 sheet's wires, symbol bodies, pins, reference and value text, text notes, net,
 global and hierarchical labels, power ports and junction dots are drawn, and
 a board's copper tracks, pads, vias and pours (the computed copper, with the
-clearance cut) in the colours of the theme. Text is set in the bundled
-faces, so the image does not depend on the fonts of the machine. It is the
-canvas base layers; what the window adds over them is left out: selection,
-DRC and ERC markers, the ratsnest, the grid, and the board's outline stroke
-and footprint text, which the window draws on canvas layers of their own.
+clearance cut) in the board canvas colours, with the board area, its outline
+stroke, its cutouts and mounting holes drawn open, keepouts, and the
+silkscreen, fab and board drawings and not-fitted crosses over the copper
+(#3513). Text is set in the bundled faces, so the image does not depend on
+the fonts of the machine. A board is drawn from the document alone, whatever
+the window shows of it: every layer and kind of object shown, seen from
+the top, with top copper as the active layer, no layer highlighted, no
+single-layer mode, no net in focus, nothing dimmed by Show only unrouted and
+none of the transparencies set in the window; its own layer colours and the
+project's active variant apply (#3513). What the window adds for editing is left out:
+selection, DRC and ERC markers, the ratsnest, the grid, and board and
+footprint text, which the window draws on a canvas layer of its own.
 The PNG is encoded in memory and the answer carries it
 as base64 text in `png_base64`, with `media_type` `image/png` and the
 image's `width` and `height`; no file is written, so nothing is left behind
@@ -3785,11 +3854,22 @@ in the middle of continues.
   project it has open, so the CLI filters each answer before it prints it:
   a document whose `path` lies outside the folders this run may use (the
   project folder and `--allow-path`) is dropped, and so is an element whose
-  `document` is outside. Only the keys that name documents are judged (the
-  answer's `document`, `element` and `project`, and the lists `documents`,
-  `sheets`, `elements` and `not_loaded`); the rest of an answer, such as a
-  `read_document`'s instances and libraries, comes back whole, because a `path`
-  inside it is not a file. `count` is recomputed.
+  `document` is outside. Only the keys the command's catalog row declares
+  in `path_keys` are judged (#2959): an object under `document`, `element`
+  or `project` that is outside refuses the whole answer, and a list under
+  `documents`, `sheets`, `elements` or `not_loaded` keeps what is inside.
+  Every query whose answer names a document as an object declares it, among
+  them `render_view` and `query_provenance` (#3516). A test runs every query
+  on one fixture and fails for an answer with an undeclared top-level
+  document or element object; the queries that fixture cannot answer (they
+  need a board, a library, a notebook or files on disk) are listed in the
+  test with why, and a new query is checked unless it is added to that
+  list. A `render_view` with no
+  `document` draws the person's active tab, and when that is another
+  project's the answer is refused ("names files outside the folders this
+  run may use"). The rest of an answer, such as a `read_document`'s
+  instances and libraries, comes back whole, because a `path` inside it is
+  not a file. `count` is recomputed.
   `resolve` of an id outside answers `{"found": false, "what": "unknown"}`,
   the same as for an id that does not exist. `changed` keeps only files
   inside. The app's log lines (`messages`) are shown for no command, queries

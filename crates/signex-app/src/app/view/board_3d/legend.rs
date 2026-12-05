@@ -5,10 +5,10 @@
 
 use iced::widget::text::Wrapping;
 use iced::widget::{Space, column, container, row};
-use iced::{Alignment, Background, Border, Color, Element, Padding, Widget as _};
+use iced::{Alignment, Color, Element, Padding, Widget as _};
 use signex_i18n::{I18n, MessageId, ids, t};
 use signex_renderer::board3d::{Board3dColors, mask_over_copper};
-use signex_widgets::{text, theme_ext};
+use signex_widgets::text;
 
 use super::{Look, M, TS, card_style, shadow};
 use crate::app::Message;
@@ -125,15 +125,7 @@ fn swatch<'a>(entry: Entry, look: &Look) -> Element<'a, Message> {
     container(Space::new())
         .width(width)
         .height(height)
-        .style(move |_| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                width: theme_ext::HAIRLINE,
-                color: line,
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::framed(Some(fill), line, 0.0))
         .boxed()
 }
 

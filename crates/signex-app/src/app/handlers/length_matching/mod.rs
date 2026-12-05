@@ -179,6 +179,12 @@ impl Signex {
         task
     }
 
+    /// A left release anywhere ends a member drag (#3519). One let go
+    /// over a group was dropped there first, by that group's own release.
+    pub(crate) fn end_length_member_drag(&mut self) {
+        self.document_view.panel_ctx.length_matching_ui.dragging = None;
+    }
+
     /// The groups of the board in view, on its PCB tab or its Length
     /// Matching tab; `None` without one.
     pub(crate) fn length_matching_facts(&self) -> Option<LengthMatchingFacts> {

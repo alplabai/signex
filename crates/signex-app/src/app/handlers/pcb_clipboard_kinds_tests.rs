@@ -65,9 +65,13 @@ fn board() -> PcbBoard {
 }
 
 fn app_with_board(dir: &Path) -> (Signex, PathBuf) {
+    app_with(dir, board())
+}
+
+fn app_with(dir: &Path, board: PcbBoard) -> (Signex, PathBuf) {
     let mut app = app_workspace(&dir.to_string_lossy(), &[]);
     let path = dir.join("board.snxpcb");
-    app.open_pcb_tab(path.clone(), "board".into(), board());
+    app.open_pcb_tab(path.clone(), "board".into(), board);
     (app, path)
 }
 
@@ -326,4 +330,66 @@ fn a_mixed_paste_round_trips_through_save_and_load() {
         let reread = first_point(board, item, new).map(stored);
         assert_eq!(reread, Some(stored(at)), "{item:?} survives");
     }
+}
+
+/// #3549 nit 15: Cut deletes what it copied. A pour that follows a Net
+/// Blanket is not copied, so it stays on the board; the string beside it
+/// is cut.
+#[test]
+fn cut_leaves_a_blanket_pour_it_did_not_copy() {
+    use signex_types::schematic::InstancePath;
+    use signex_types::zone_blanket::BlanketPourLink;
+    let dir = tempfile::tempdir().unwrap();
+    let mut source = board();
+    let link = BlanketPourLink::new(InstancePath::default(), Uuid::from_u128(0x51));
+    source.zones[0].blanket = Some(link);
+    let (mut app, path) = app_with(dir.path(), source);
+    select(&mut app, &[new_kinds()[0], ItemRef::Text(TEXT)]);
+    run(&mut app, "cut");
+    let board = live_board(&app, &path);
+    assert!(board.texts.is_empty(), "the string is cut");
+    assert_eq!(board.zones.len(), 1, "the blanket pour stays");
+    let copy = app
+        .interaction_state
+        .pcb_clipboard
+        .as_ref()
+        .expect("a copy");
+    assert_eq!(copy.len(), 1, "only the string was copied");
+}
+
+/// #3549 nit 17: a paste onto a board without a copper layer the copy
+/// uses is refused whole, with the Messages line naming the layer.
+#[test]
+fn a_paste_onto_a_board_without_the_copys_layer_says_so() {
+    use signex_engine::pcb::{BoardClipboard, BoardItemId};
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with_board(dir.path());
+    let mut four_layers = board();
+    four_layers.layers = serde_json::from_value(serde_json::json!([
+        {"id": 0, "name": "TopCopper", "layer_type": "signal"},
+        {"id": 1, "name": "Inner1Copper", "layer_type": "signal"},
+        {"id": 2, "name": "Inner2Copper", "layer_type": "signal"},
+        {"id": 31, "name": "BottomCopper", "layer_type": "signal"}
+    ]))
+    .unwrap();
+    four_layers.texts[0].layer = "Inner1Copper".into();
+    let copy = BoardClipboard::copy(&four_layers, &[BoardItemId::Text(TEXT)], 1.0)
+        .unwrap()
+        .expect("the string is copied");
+    app.interaction_state.pcb_clipboard = Some(copy);
+    let needle = "which this board does not have";
+    let before = crate::diagnostics::logged_count(needle);
+    let unchanged = live(&app, &path);
+    run(&mut app, "paste");
+    point_at(&mut app, 30.0, 60.0);
+    click(&mut app, 30.0, 60.0);
+    assert_eq!(live(&app, &path), unchanged, "nothing was pasted");
+    assert_eq!(crate::diagnostics::logged_count(needle), before + 1);
+    let said = crate::diagnostics::recent_entries()
+        .into_iter()
+        .map(|entry| entry.message.replace(['\u{2068}', '\u{2069}'], ""))
+        .any(|line| {
+            line.contains("Paste: nothing was pasted. The copy holds an item on Inner1Copper")
+        });
+    assert!(said, "the line names the command and the layer");
 }

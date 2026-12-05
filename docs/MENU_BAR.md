@@ -678,8 +678,11 @@ three has a default key).
 
 Place on a sheet lists every schematic placement tool the Active Bar has
 (#2415). The top rows are the wiring, part and text tools: Wire, Bus, Bus
-Entry, Net Label, Component, Power Port, Junction, Text, Text Frame, Note, No
-Connect and Sheet Entry. Design Block... (`place_design_block`) and Import
+Entry, Net Label, Component, Power Port, Junction, Text, Text Frame, Timing
+Diagram, Note, No Connect and Sheet Entry. Timing Diagram
+(`place_timing_diagram`, #3522) puts the timing skeleton on the cursor; it
+is no Active Bar tool, and the canvas right-click Place flyout lists it after
+Text Frame too. Design Block... (`place_design_block`) and Import
 Graphics... (`import_graphics`) follow (#1667): each asks for a file and puts
 its content on the cursor. Three submenus follow, grouped like the bar's
 buttons (`menu_bar/model/sheet_place.rs`):

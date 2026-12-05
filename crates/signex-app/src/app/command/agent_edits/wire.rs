@@ -774,6 +774,8 @@ mod tests {
     fn the_editable_commands_are_the_sheet_placements_and_net_colours() {
         let expected = [
             "autoplace_fields",
+            // #3522: a timing lane bound to a net, by diagram `uuid`.
+            "bind_timing_lane",
             // #2796: the block diagram edits (DECISIONS, "Block diagram
             // tab", point 8).
             "block_add",
@@ -833,6 +835,8 @@ mod tests {
             "place_snippet",
             "place_text",
             "place_text_string",
+            // #3522 W5: a timing diagram and its Properties, one step each.
+            "place_timing_diagram",
             "place_wire",
             // The sheet's bare pin touches get their dots.
             "repair_pin_junctions",
@@ -854,6 +858,7 @@ mod tests {
             // #1114: a rich note's Frame and Size sections.
             "set_text_note_frame",
             "set_text_note_size",
+            "set_timing_diagram",
             // #1276; `to_sheet` brings the child into the list's step (#2501).
             "sync_sheet_entries",
             "sync_sheet_pins",

@@ -299,3 +299,23 @@ the files on its own thread and names the missing ones in
 `ErcConfig::missing_images`; an image picked but not saved yet is not
 missing. The shipped profile `Signex Default` went to 1.6 for it. See
 `docs/SCHEMATIC_IMAGES.md`, "Missing files".
+
+## Timing lanes
+
+Added for #3522. Two rules about the lanes of a timing diagram on the sheet,
+both Info, in group Parts beside the annotation rules, one finding per lane
+at the centre of its band, selecting the diagram:
+
+| Rule | Message | When |
+|---|---|---|
+| `timing_lane_unmatched` | "Lane {lane} of {diagram} matches no net" | A named lane stands for no net: no net has its name, or two or more match ignoring case and none is bound |
+| `timing_lane_binding_stale` | "Lane {lane} of {diagram} was bound as {bound name}" | The lane was bound under another name and has been renamed since; Keep for <new name> clears it |
+
+{diagram} is the diagram's name, else its head text, else "Timing diagram
+N". Which net a lane stands for is `signex_net::link_lanes`'s answer, the one
+Properties ▸ Lanes and nets shows; the project run passes every project
+sheet's net names in `ErcConfig::project_net_names`, live ERC checks the
+sheet's own. The lanes and their bands come from the renderer's layout, so
+ERC needs no drawing; a source that does not read has no lanes and raises
+neither rule. The shipped profile `Signex Default` went to 1.7 for them. See
+`docs/architecture/snxsch-timing-diagram.md`, "Lanes and nets".

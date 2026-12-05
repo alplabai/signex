@@ -3,7 +3,7 @@
 //! box's top-left corner at the diagram's position. The canvas and the
 //! export map every point through it.
 
-use signex_types::schematic::{Point, SchTimingDiagram};
+use signex_types::schematic::{Point, SchTimingDiagram, timing_point_on_sheet};
 
 /// The map from drawing mm (x right, y down from its top-left, at 100 %
 /// and upright) to sheet mm.
@@ -45,17 +45,26 @@ impl TimingPlacement {
     /// `p`, a point of the drawing, on the sheet.
     #[must_use]
     pub fn to_sheet(&self, p: [f64; 2]) -> [f64; 2] {
+        timing_point_on_sheet(self.position, self.rotation, self.scale, self.size, p)
+    }
+
+    /// `p`, a point of the sheet, in the drawing: the inverse of
+    /// [`Self::to_sheet`]. `None` at a zero scale.
+    #[must_use]
+    pub fn from_sheet(&self, p: [f64; 2]) -> Option<[f64; 2]> {
         let k = self.scale;
-        let (x, y) = (p[0] * k, p[1] * k);
+        if !(k.is_finite() && k > 0.0) {
+            return None;
+        }
+        let (dx, dy) = (p[0] - self.position.x, p[1] - self.position.y);
         let (w, h) = (self.size.0 * k, self.size.1 * k);
-        // Clockwise on screen, y down: right turns to down.
-        let (dx, dy) = match self.rotation {
-            1 => (h - y, x),
-            2 => (w - x, h - y),
-            3 => (y, w - x),
-            _ => (x, y),
+        let (x, y) = match self.rotation {
+            1 => (dy, h - dx),
+            2 => (w - dx, h - dy),
+            3 => (w - dy, dx),
+            _ => (dx, dy),
         };
-        [self.position.x + dx, self.position.y + dy]
+        Some([x / k, y / k])
     }
 
     /// The turned box on the sheet: top-left and bottom-right.

@@ -141,8 +141,8 @@ pub struct PinMapInlineState {
     /// open / save / cancel.
     pub override_buf: String,
     /// The last Match by name run (#3507): its report and the suggestions
-    /// not accepted yet. Match by number, Clear overrides, an undo and a
-    /// redo drop it.
+    /// not accepted yet. Match by number, Clear overrides, an undo, a redo
+    /// and a new symbol or footprint (bound or re-read) drop it.
     pub name_match: Option<signex_library::NameMatch>,
 }
 
@@ -263,12 +263,21 @@ impl RowEditorView {
         }
     }
 
-    /// Replace the resolved footprint and rebuild its preview model.
+    /// Replace the resolved footprint and rebuild its preview model. The
+    /// last Match by name report named the old pads, so it goes (#3550).
     pub fn set_footprint(&mut self, footprint: Option<Footprint>) {
         self.footprint_preview = footprint
             .as_ref()
             .map(crate::library::editor::footprint::canvas::PreviewFootprint::build);
         self.footprint = footprint;
+        self.pin_map_state.name_match = None;
+    }
+
+    /// Replace the resolved symbol. The last Match by name report named the
+    /// old pins, so it goes (#3550).
+    pub fn set_symbol(&mut self, symbol: Option<Symbol>) {
+        self.symbol = symbol;
+        self.pin_map_state.name_match = None;
     }
 
     /// The editor's model of the resolved footprint, if any.

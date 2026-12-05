@@ -4,7 +4,7 @@
 //! setup".
 
 use iced::widget::{Space, container, row};
-use iced::{Alignment, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_types::project::{ProjectSetup, UserProfile};
 use signex_types::schematic::SheetSize;
@@ -14,6 +14,7 @@ use signex_widgets::{button, text};
 use super::cards::mm;
 use super::{SP, TS};
 use crate::app::{DocumentSetupMsg, SetupKind};
+use crate::kit::surface;
 use crate::styles::{Radii, ti, tokens};
 
 const CHECK: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>"#;
@@ -116,15 +117,6 @@ pub(crate) fn row_view<'a>(
     container(content)
         .padding([SP.m + SP.xs, SP.l])
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(fill.into()),
-            border: Border {
-                width: 1.0,
-                color: line,
-                radius: Radii::GRAPHITE.card.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::framed(Some(fill), line, Radii::GRAPHITE.card))
         .boxed()
 }

@@ -26,6 +26,8 @@ const SHOWN: &str = "1.270";
 enum Leave {
     Enter,
     ClickElsewhere,
+    /// Esc backs out of the field (#3519).
+    Escape,
 }
 
 /// The board's snap grid in the document.
@@ -70,6 +72,9 @@ fn type_into(app: &Signex, field: Rectangle, typed: &str, leave: Leave) -> Vec<P
         Leave::ClickElsewhere => {
             ui.point_at(Point::new(2.0, WINDOW.height - 2.0));
             let _ = ui.simulate(iced_test::simulator::click());
+        }
+        Leave::Escape => {
+            let _ = ui.tap_key(Key::Named(Named::Escape));
         }
     }
     ui.into_messages().collect()
@@ -187,4 +192,44 @@ fn an_extra_grid_step_applies_when_left() {
     assert_eq!(extra(&app).1, 0.3, "the extra grid's step");
     let _ = app.update(Message::Edit(EditMsg::Undo));
     assert_eq!(extra(&app).1, 0.375, "one undo step");
+}
+
+/// #3519: Esc backs out of the header field. The blur that Esc causes
+/// applies nothing: the grid, the dirty flag and the draft are as before.
+#[test]
+fn esc_in_the_header_field_drops_the_typed_step() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = shown_app(dir.path());
+    assert_eq!(app.document_state.dirty_document_count(), 0);
+    let fields = step_fields(&app);
+    let messages = type_into(&app, fields[0], "0.05", Leave::Escape);
+    send_all(&mut app, messages);
+    assert_eq!(grid(&app, &path), 1.27, "the board's snap grid");
+    assert_eq!(app.ui_state.pcb_board_panel.grid_draft, None);
+    assert_eq!(app.document_state.dirty_document_count(), 0);
+    assert_eq!(step_fields(&app).len(), 1, "the field shows the grid again");
+}
+
+/// #3519: an extra grid's field drops its draft on Esc too.
+#[test]
+fn esc_in_an_extra_grid_field_drops_the_typed_step() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = shown_app(dir.path());
+    panel(&mut app, PcbBoardMsg::GridAdded);
+    let extra = |app: &Signex| {
+        let board = app.document_state.pcb_board(&path).expect("board");
+        let grid = board.options.grids.first().expect("an extra grid");
+        (grid.uuid, grid.step_mm)
+    };
+    let (id, _) = extra(&app);
+    let step = BoardField::GridStep(id);
+    panel(&mut app, PcbBoardMsg::FieldTyped(step, "0.375".into()));
+    panel(&mut app, PcbBoardMsg::FieldSubmitted(step));
+
+    let fields = fields_showing(&app, "0.375");
+    assert_eq!(fields.len(), 1, "the extra grid's step field: {fields:?}");
+    let messages = type_into(&app, fields[0], "0.3", Leave::Escape);
+    send_all(&mut app, messages);
+    assert_eq!(extra(&app).1, 0.375, "the extra grid's step");
+    assert!(!app.ui_state.pcb_board_panel.drafts.contains_key(&step));
 }

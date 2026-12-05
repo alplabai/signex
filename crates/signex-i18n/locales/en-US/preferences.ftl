@@ -4,7 +4,7 @@
 preferences-agent-connections-label = Allow agent connections
 
 # Help text under that checkbox.
-preferences-agent-connections-help = When on, Signex listens for agents running as you on this computer, through a socket only you can open. An agent names its document and edits it without changing your tab, selection or tool; every request it makes is listed in Messages. Turning this off closes the socket and drops its connections. Off by default.
+preferences-agent-connections-help = When on, { -brand-name } listens for agents running as you on this computer, through a socket only you can open. An agent names its document and edits it without changing your tab, selection or tool; every request it makes is listed in Messages. Turning this off closes the socket and drops its connections. Off by default.
 
 # Label of the Mouse wheel setting (Zoom or Scroll).
 preferences-wheel-mode-label = Mouse wheel
@@ -108,7 +108,7 @@ preferences-appearance-zoom-speed-help = How far one mouse-wheel notch, or a mid
 preferences-appearance-trackpad-pan = Two-finger scroll pans
 preferences-appearance-trackpad-pan-help = When on, a two-finger trackpad scroll pans the schematic, PCB, symbol and footprint canvases instead of zooming them. Pinching and Ctrl/Cmd + scroll still zoom, and a mouse wheel notch still zooms. Off by default.
 preferences-appearance-remember-geometry = Remember window size and position
-preferences-appearance-remember-geometry-help = When on, Signex reopens the main window at the size and position it had when you last closed it. Off by default.
+preferences-appearance-remember-geometry-help = When on, { -brand-name } reopens the main window at the size and position it had when you last closed it. Off by default.
 preferences-appearance-window-buttons = Window buttons
 preferences-appearance-window-buttons-help = Where minimize, maximize and close sit. Automatic follows your system.
 preferences-appearance-restart-note = Takes effect after restart.
@@ -132,7 +132,7 @@ pref-keymap-context-modal = Modal
 pref-keymap-context-text-input = Text Input
 pref-keymap-context-command-palette = Command Palette
 pref-keymap-context-placement = Placement
-pref-keymap-intro = Configure keyboard shortcut profiles. Command names and categories come from Signex command metadata.
+pref-keymap-intro = Configure keyboard shortcut profiles. Command names and categories come from { -brand-name } command metadata.
 # Banner when the saved shortcuts file could not be loaded. { $location } is its path, { $error } the reason.
 pref-keymap-load-error = Your saved keyboard shortcuts could not be loaded from { $location } — { $error }. The built-in profiles are in use for this session and that file has not been changed. Saving from this pane overwrites it, so the original is kept beside it as a .bak file.
 # Stands for the path of the shortcuts file when it is not known.
@@ -692,7 +692,7 @@ preferences-group-notebook-heading = NOTEBOOK
 preferences-page-notebook = Python cells
 preferences-section-notebook-runtime = Python runtime
 preferences-notebook-runtime = Runtime
-preferences-notebook-runtime-help = Each cell runs in a process of its own, under the sandbox: it reads the project, writes only under notebook/cell-output/ and .signex/cells/, never a Signex document, and cannot start programs, open network connections or load native code.
+preferences-notebook-runtime-help = Each cell runs in a process of its own, under the sandbox: it reads the project, writes only under notebook/cell-output/ and .signex/cells/, never a { -brand-name } document, and cannot start programs, open network connections or load native code.
 preferences-section-notebook-limits = Limits
 preferences-notebook-cell-seconds = Time limit per cell
 preferences-notebook-cell-seconds-help = A cell that runs longer is stopped. Memory is capped at 1 GiB, printed text at 1 MB, and figures at 20 of at most 5 MB each.

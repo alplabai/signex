@@ -103,6 +103,8 @@ mod need_context;
 mod needs;
 #[cfg(test)]
 mod needs_reason_tests;
+// #3522 W6: a timing lane bound to a net.
+mod timing_lane_operands;
 /// The enablement gate, for the hostile-operand test's not-reached set.
 #[cfg(test)]
 pub(crate) use needs::needs as enablement_gate;
@@ -196,6 +198,8 @@ mod text_note_format_tests;
 #[cfg(test)]
 mod thermal_operand_tests;
 mod thermal_operands;
+// #3522 W5: placing and setting a sheet timing diagram.
+mod timing_operands;
 pub(crate) mod translator;
 #[cfg(test)]
 mod undo_agreement_tests;
