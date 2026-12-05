@@ -65,6 +65,17 @@ expect test_module_ignored pass "$t"
 t="$(new_tree comment_ignored '// w.style(|t| s(t)) and Color::from_rgb8(1, 2, 3)')"
 expect comment_ignored pass "$t"
 
+t="$(new_tree alpha_over_token 'fn v() { let a = Color { a: 0.4, ..ink }; }')"
+expect alpha_over_token pass "$t"
+
+t="$(new_tree colour_returning_body 'fn ink(t: &T) -> Color {
+    t.text
+}
+impl From<Rgb> for iced::Color {
+    fn from(c: Rgb) -> Self { c.into() }
+}')"
+expect colour_returning_body pass "$t"
+
 # --- must fail --------------------------------------------------------------
 
 t="$(new_tree debt_fell 'fn v() { kit::card(tokens, body) }' "$F inline_style_closures 2")"
@@ -81,6 +92,22 @@ expect added_style_struct fail "$t"
 
 t="$(new_tree added_raw_color 'fn v() { Color::from_rgba8(1, 2, 3, 0.5) }')"
 expect added_raw_color fail "$t"
+
+t="$(new_tree added_colour_literal 'fn v() { Color { r: 0.2, g: 0.3, b: 0.4, a: 1.0 } }')"
+expect added_colour_literal fail "$t"
+
+t="$(new_tree added_split_colour_literal 'fn v() -> Color {
+    Color {
+        r: 0.2,
+        g: 0.3,
+        b: 0.4,
+        a: 1.0,
+    }
+}')"
+expect added_split_colour_literal fail "$t"
+
+t="$(new_tree added_parse_hex 'fn v() { Color::parse_hex("#336699") }')"
+expect added_parse_hex fail "$t"
 
 t="$(new_tree added_numeric_padding 'fn v() { col.spacing(6.0).padding(4) }')"
 expect added_numeric_padding fail "$t"
