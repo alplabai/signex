@@ -7,9 +7,9 @@
 #
 #   field ratchet  Each field type of a named struct, and of each variant of a
 #                  named enum, is resolved to an origin.
-#                  Allowed: std/core/alloc and primitives, the crates in DOMAIN
-#                  of scripts/check_arch_guard.sh (read from that script; an
-#                  entry ending in `*` is a prefix),
+#                  Allowed: std/core/alloc and primitives, the DOMAIN crates
+#                  (role "domain", read by scripts/crate_roles.sh from this
+#                  repository's workspace, also when UIFREE_ROOT is set),
 #                  signex-commands, signex-i18n-ids, `crate::app::core`, the
 #                  data crates and the UI-free modules the rule file lists.
 #                  Every other origin counts: iced, a GUI module of signex-app
@@ -78,7 +78,7 @@ for tool in ast-grep jq; do
     exit 2
   fi
 done
-for f in "$RULES" scripts/check_arch_guard.sh crates/signex-app/Cargo.toml; do
+for f in "$RULES" crates/signex-app/Cargo.toml; do
   if [[ ! -f "$f" ]]; then
     echo "UI-free state: FAIL — no $f under $ROOT."
     exit 2
@@ -93,11 +93,11 @@ entries() {
   { grep -E "^$1[[:space:]]" "$RULES" || true; } | sed 's/#.*$//; s/[[:space:]]*$//' | tr -d '\r'
 }
 
-# DOMAIN=( ... ) of check_arch_guard.sh, as Rust idents.
+# The DOMAIN crates (role "domain"), as Rust idents.
+DOMAIN_CRATES="$(bash "$SCRIPTS/crate_roles.sh" domain)" \
+  || { echo "UI-free state: FAIL — scripts/crate_roles.sh could not read the crate roles."; exit 2; }
 domain() {
-  awk '/^DOMAIN=\(/ { on = 1; sub(/^DOMAIN=\(/, "") }
-       on { line = $0; if (sub(/\).*$/, "", line)) on = 0; print line; if (!on) exit }' \
-    scripts/check_arch_guard.sh | tr -s ' \t' '\n' | grep -v '^$' | tr '-' '_'
+  tr '-' '_' <<<"$DOMAIN_CRATES" | grep -v '^$'
 }
 
 # Every dependency key of signex-app's Cargo.toml, as Rust idents.
@@ -118,7 +118,7 @@ modpath() {
 
 ALLOWED="$(domain | tr '\n' ' ') signex_commands signex_i18n_ids $(entries crate | awk '{ print $2 }' | tr '\n' ' ')"
 if ! domain | grep -q .; then
-  echo "UI-free state: FAIL — no DOMAIN list found in scripts/check_arch_guard.sh."
+  echo "UI-free state: FAIL — no crate has role \"domain\" (scripts/crate_roles.sh)."
   exit 2
 fi
 DEPS="$(deps | tr '\n' ' ')"

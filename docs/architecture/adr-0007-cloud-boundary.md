@@ -79,6 +79,7 @@ This record applies those clauses to a hosted service.
 - **This narrowly reopens ADR-0006 epic D10**, for a read-only viewer only. There is no editing web front end and no browser shell for `AppCore`.
   - The viewer uses the DOMAIN crates directly, without `AppCore`: it is a system that hosts no core (ADR-0006, "One IO path", scope). Hierarchy resolution, the project netlist and the export context move into DOMAIN crates and are never re-implemented in the viewer.
   - A `wasm32` check gate covers the `DOMAIN` set in `scripts/check_arch_guard.sh`, so a crate that joins the set joins the gate. The `check` job already builds `signex-mcad` for `wasm32-unknown-unknown`. A spike found the other DOMAIN crates the viewer needs compile too (open question 2).
+    - *Amended 2026-12-05 (#3531, #3541, Hakan):* `DOMAIN` is no longer a list in the script; it is the set of crates whose `Cargo.toml` says `[package.metadata.signex] role = "domain"`. See [crate-roles.md](crate-roles.md).
   - **#2431** keeps them that way: no disk, clock or randomness in DOMAIN crates, enforced by `disallowed-methods` and the `wasm32` check gate.
 - **Storage access from the browser is coarse-grained.** The viewer asks for "the project at commit X" in one request, as a pack or archive of that commit, not as per-file reads.
 - **The same rule binds a future browser shell** (*amended 2026-12-02*, ADR-0006 N10). If a browser shell for `AppCore` is ever scheduled, its `DocumentStore` adapter (`signex-io-browser`) serves per-key reads from a project pack fetched in that one request. ADR-0006's completion-style ports are already asynchronous, so such an adapter would fit without core changes. This record schedules no such shell.
@@ -121,6 +122,7 @@ The PR also adds an "Amended" header line to ADR-0006. If this record is not acc
 1. **The `wasm32` gate.**
    - ADR-0006, "Enforcement", says: "**No `wasm32-unknown-unknown` gate now** (epic D10: native first)."
    - **New rule:** a `wasm32` check gate covers the `DOMAIN` set in `scripts/check_arch_guard.sh` (D5, #2431). It does not cover `AppCore`, `signex-core` or `signex-app`.
+     - *Amended 2026-12-05 (#3531, #3541, Hakan):* `DOMAIN` is no longer a list in the script; it is the set of crates whose `Cargo.toml` says `[package.metadata.signex] role = "domain"`. See [crate-roles.md](crate-roles.md).
    - `docs/ROADMAP.md`, Application Core, "Not in this plan", is amended to match.
 2. **When the I/O lint reaches the domain crates.**
    - ADR-0006, "Enforcement", says: "The lint reaches the domain crates only after slice S-IO, because `signex-types` and `signex-engine` still call `std::fs` today."

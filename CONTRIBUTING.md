@@ -119,7 +119,7 @@ CI hard gates — see "Merge rules for `trunk`" below. The repo-level gates CI
 runs in its `lint · repo gates` job are plain scripts you can run locally:
 
 ```bash
-bash scripts/check_arch_guard.sh        # crate dependency edges vs scripts/arch-edges.txt
+bash scripts/check_arch_guard.sh        # crate dependency edges vs scripts/arch-edges.txt, and crate roles
 bash scripts/check_core_guard.sh        # app/core/ free of UI, runtimes, IO and the rest of the app (ADR-0006)
 bash scripts/check_file_size.sh         # god-file ratchet
 bash scripts/check_discarded_tasks.sh   # no `let _ =` on an iced::Task
@@ -393,7 +393,15 @@ In short:
   `scripts/arch-edges.txt` and keeps domain crates off the UI/GPU stack. A new
   crate edge is a design change: name the edge and its reason in the PR
   description. A domain crate never gains an edge onto the UI/GPU stack.
-  `--generate` only regenerates the table after that decision), the god-file and
+  `--generate` only regenerates the table after that decision. **A new crate
+  needs a role**: `[package.metadata.signex] role = "..."` in its
+  `Cargo.toml`, one of `domain`, `adapter`, `app`, `mixed`, and the same
+  line in `scripts/arch-roles.txt`. Roles only tighten against the base: a
+  new crate does not start as `mixed`, no crate moves to `mixed`, and a
+  `domain` crate keeps its role. An `app` or
+  `adapter` crate is also listed in `dylint.toml` `[signex_arch.roles]`. A
+  domain crate depends only on domain crates. See
+  `docs/architecture/crate-roles.md`), the god-file and
   discarded-Task ratchets, lint lockstep and the changelog fragment check). A
   PR that touches only prose skips the Rust jobs and still gets a green
   `ci · required` from the lint job. The `cargo-deny` sources/advisories steps
