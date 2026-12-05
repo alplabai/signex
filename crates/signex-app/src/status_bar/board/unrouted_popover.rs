@@ -14,10 +14,11 @@ use signex_widgets::text;
 
 use super::super::graphite::TS;
 use super::kit::{
-    Glyph, PX, ROW_GLYPH, Tone, badge, caption, card, card_width, detail, footer, glyph, header,
+    Glyph, ROW_GLYPH, Tone, badge, caption, card, card_width, detail, footer, glyph, header,
     list_row, mono_weight, scrolling, small_button, two_line_row, zoom_link,
 };
 use super::{BoardPopoverEvent, BoardPopoverKind, NetRow, UnroutedList};
+use crate::kit::bar_faces;
 use crate::styles::ti;
 
 /// Pad pairs written out on a row; more than fit end in the ellipsis.
@@ -108,7 +109,7 @@ pub(super) fn view<'a>(
                 "count" => net.pair_count()
             );
             let first = row![name, caption(count, tokens)]
-                .spacing(4.0 * PX)
+                .spacing(bar_faces::POP_GAP)
                 .align_y(iced::Alignment::Center);
             two_line_row(
                 glyph(Glyph::Ratsnest, ROW_GLYPH, warn),

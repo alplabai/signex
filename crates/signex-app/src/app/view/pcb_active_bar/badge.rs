@@ -5,7 +5,7 @@
 //! layer is text and fills only and takes no input.
 
 use iced::widget::{Space, column, container, row, stack};
-use iced::{Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Element, Length, Widget as _};
 use pcb_geom::{PickFilter, PickKind};
 use signex_i18n::{I18n, ids, t};
 use signex_types::theme::ThemeTokens;
@@ -13,6 +13,7 @@ use signex_widgets::text;
 
 use crate::active_bar::ActiveBarSize;
 use crate::app::Message;
+use crate::kit::surface;
 use crate::styles::tokens::resolve;
 use crate::styles::{Radii, TypeScale, chrome_px};
 
@@ -70,14 +71,7 @@ pub(super) fn with_filter_badge<'a>(
         .height(Length::Fixed(badge_size))
         .center_x(Length::Fixed(width))
         .center_y(Length::Fixed(badge_size))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                radius: Radii::GRAPHITE.pill.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(surface::rounded_fill(Some(fill), Radii::GRAPHITE.pill));
     let right = slot_x + m.btn - badge_inset;
     let layer = column![
         Space::new().height(m.padding + badge_inset),
