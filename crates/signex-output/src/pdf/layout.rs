@@ -136,7 +136,8 @@ pub fn schematic_bbox(sheet: &SheetSnapshot) -> (f64, f64, f64, f64) {
             | SchDrawing::Dimension(_)
             | SchDrawing::Table(_)
             | SchDrawing::Image(_)
-            | SchDrawing::Curve(_) => {
+            | SchDrawing::Curve(_)
+            | SchDrawing::TimingDiagram(_) => {
                 for p in crate::svg::annotation_extent(drawing) {
                     extend(p.x, p.y);
                 }

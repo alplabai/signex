@@ -10,7 +10,7 @@ use std::path::PathBuf;
 
 use iced::widget::text::{Ellipsis, Wrapping};
 use iced::widget::{Space, column, container, opaque, row, scrollable};
-use iced::{Alignment, Border, Color, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Length, Theme, Widget as _};
 use signex_i18n::{I18n, ListKind, Localized, UserText, ids, t};
 use signex_sketch::parameter_refs::{
     AttributeField, ParameterNameError, ParameterUse, PatternKind, RowValue, resolve_rows,
@@ -291,14 +291,7 @@ fn column_titles<'a>(look: Look, i18n: &I18n) -> Element<'a, LibraryMessage> {
         .spacing(SP.m),
     )
     .padding([SP.xs, SP.s])
-    .style(move |_: &Theme| container::Style {
-        border: Border {
-            width: 1.0,
-            color: look.line,
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(crate::kit::surface::framed(None, look.line, 0.0))
     .boxed()
 }
 
@@ -363,14 +356,10 @@ fn row_view<'a>(
     let background = focused.then_some(look.focus);
     container(block)
         .padding([SP.xs, SP.s])
-        .style(move |_: &Theme| container::Style {
-            background: background.map(Into::into),
-            border: Border {
-                radius: Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::rounded_fill(
+            background,
+            Radii::GRAPHITE.small,
+        ))
         .boxed()
 }
 
@@ -848,16 +837,11 @@ pub(super) fn popup<'a>(
     let (raised, line) = (r.raised, r.line_strong);
     container(content)
         .padding(SP.s)
-        .style(move |_: &Theme| container::Style {
-            background: Some(raised.into()),
-            border: Border {
-                width: 1.0,
-                color: line,
-                radius: Radii::GRAPHITE.card.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(crate::kit::surface::framed(
+            Some(raised),
+            line,
+            Radii::GRAPHITE.card,
+        ))
         .boxed()
 }
 
@@ -870,32 +854,7 @@ pub(crate) fn field_style(
     tokens: &ThemeTokens,
     bad: bool,
 ) -> impl Fn(&Theme, text_input::Status) -> text_input::Style + 'static {
-    let r = crate::styles::tokens::resolve(tokens);
-    let (field, line_strong, placeholder) = (r.field, r.line_strong, r.ink4);
-    let accent = theme_ext::accent(tokens);
-    let line = theme_ext::border_color(tokens);
-    let error = theme_ext::error_color(tokens);
-    let ink = theme_ext::text_primary(tokens);
-    move |_: &Theme, status: text_input::Status| {
-        let border = match status {
-            _ if bad => error,
-            text_input::Status::Focused { .. } => accent,
-            text_input::Status::Hovered => line_strong,
-            _ => line,
-        };
-        text_input::Style {
-            background: field.into(),
-            border: Border {
-                width: 1.0,
-                radius: Radii::GRAPHITE.control.into(),
-                color: border,
-                ..Border::default()
-            },
-            placeholder,
-            value: if bad { error } else { ink },
-            selection: Color { a: 0.4, ..accent },
-        }
-    }
+    crate::kit::editor_faces::checked_field(tokens, bad)
 }
 
 #[cfg(test)]

@@ -58,29 +58,14 @@ pub(super) fn push_sch_drawing_path(
         // #1116: an image's border line, over the picture
         // `push_placed_drawings` put down (docs/SCHEMATIC_IMAGES.md, "Export").
         SchDrawing::Image(i) => {
-            if !i.border {
-                return;
+            if i.border {
+                out.push(box_outline(i.bounds(), xform, defaults, stroke));
             }
-            let (lo, hi) = i.bounds();
-            let w_mm = defaults.shape_stroke_mm(0.0);
-            let x1 = xform.x(lo.x).min(xform.x(hi.x));
-            let y1 = xform.px_y(lo.y).min(xform.px_y(hi.y));
-            let x2 = xform.x(lo.x).max(xform.x(hi.x));
-            let y2 = xform.px_y(lo.y).max(xform.px_y(hi.y));
-            out.push(rect_path(
-                x1,
-                y1,
-                x2 - x1,
-                y2 - y1,
-                SvgStyle {
-                    stroke_alpha: 1.0,
-                    stroke_rgb: Some(stroke),
-                    fill_rgb: None,
-                    stroke_width: (w_mm * xform.mm_to_unit) as f32,
-                },
-            ));
         }
         SchDrawing::Curve(c) => out.push(curve_path(c, xform, palette, defaults)),
+        // #3522: drawn above the circuit after every drawing, whatever its
+        // place in the list (`timing.rs`).
+        SchDrawing::TimingDiagram(_) => {}
         SchDrawing::Line {
             start, end, width, ..
         } => {
@@ -215,6 +200,28 @@ pub(super) fn stroke_rgb(color: Option<StrokeColor>, fallback: (f32, f32, f32)) 
             f32::from(c.b) / 255.0,
         )
     })
+}
+
+/// The unfilled outline of the box `(lo, hi)` in the default shape stroke:
+/// an image's border (#1116, docs/SCHEMATIC_IMAGES.md, "Export").
+fn box_outline(
+    (lo, hi): (Point, Point),
+    xform: &PageTransform,
+    defaults: &SchematicDefaults,
+    rgb: (f32, f32, f32),
+) -> SvgElement {
+    let w_mm = defaults.shape_stroke_mm(0.0);
+    let x1 = xform.x(lo.x).min(xform.x(hi.x));
+    let y1 = xform.px_y(lo.y).min(xform.px_y(hi.y));
+    let x2 = xform.x(lo.x).max(xform.x(hi.x));
+    let y2 = xform.px_y(lo.y).max(xform.px_y(hi.y));
+    let style = SvgStyle {
+        stroke_alpha: 1.0,
+        stroke_rgb: Some(rgb),
+        fill_rgb: None,
+        stroke_width: (w_mm * xform.mm_to_unit) as f32,
+    };
+    rect_path(x1, y1, x2 - x1, y2 - y1, style)
 }
 
 /// Unfilled segments as one path element.
@@ -399,6 +406,10 @@ pub(crate) fn annotation_extent(drawing: &SchDrawing) -> Vec<Point> {
         }
         SchDrawing::Image(i) => {
             let (lo, hi) = i.bounds();
+            vec![lo, hi]
+        }
+        SchDrawing::TimingDiagram(t) => {
+            let (lo, hi) = t.bounds();
             vec![lo, hi]
         }
         SchDrawing::Line { .. }

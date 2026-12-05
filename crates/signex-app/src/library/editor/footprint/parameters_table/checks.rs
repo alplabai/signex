@@ -4,7 +4,7 @@
 //! re-read on every solve.
 
 use iced::widget::{Space, column, container, row, scrollable};
-use iced::{Alignment, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_sketch::unit::Quantity;
 use signex_widgets::text;
@@ -183,14 +183,10 @@ fn warned_line<'a>(label: Localized, look: Look) -> Element<'a, LibraryMessage> 
     let dot = container(Space::new())
         .width(Length::Fixed(dot_size))
         .height(Length::Fixed(dot_size))
-        .style(move |_: &Theme| container::Style {
-            background: Some(warn.into()),
-            border: Border {
-                radius: crate::styles::Radii::GRAPHITE.pill.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(crate::kit::surface::rounded_fill(
+            Some(warn),
+            crate::styles::Radii::GRAPHITE.pill,
+        ));
     container(
         row![dot, text(label).size(TS.caption).color(warn)]
             .spacing(SP.s)

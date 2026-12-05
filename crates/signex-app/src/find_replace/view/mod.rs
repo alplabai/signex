@@ -128,7 +128,9 @@ fn build<'a>(
         column![
             header,
             container(top).padding([SP.l, SP.xl]),
-            container(body).padding([0.0, SP.xl]).height(body_h),
+            container(body)
+                .padding(crate::kit::inset::horizontal(SP.xl))
+                .height(body_h),
             footer::footer(state, theme_tokens, i18n),
         ]
         .width(dialog_w)

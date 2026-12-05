@@ -419,7 +419,6 @@ pub fn overlay<'a>(
                 )),
             })
             .size(TS.body)
-            .spacing(0)
             .style(crate::panels::form_look::checkbox_style),
         text(t!(i18n, ids::SKETCH_TOOLS_MIRROR_KEEP_LINKED))
             .size(TS.caption)

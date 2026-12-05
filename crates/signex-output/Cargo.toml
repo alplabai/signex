@@ -17,6 +17,9 @@ signex-net = { path = "../signex-net" }
 # PDF export, the same paths the canvas draws.
 signex-notebook = { path = "../signex-notebook" }
 signex-types = { path = "../signex-types" }
+# Timing diagrams on a sheet (#3522): drawn from their WaveJSON in the
+# sheet's colours, as the canvas draws them (src/timing/).
+signex-wavedrom = { workspace = true }
 thiserror = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

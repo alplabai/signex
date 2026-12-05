@@ -12,10 +12,11 @@ use signex_widgets::text;
 
 use super::super::graphite::TS;
 use super::kit::{
-    Glyph, PX, ROW_GLYPH, caption, card, card_width, detail, footer, glyph, header, list_row,
+    Glyph, ROW_GLYPH, caption, card, card_width, detail, footer, glyph, header, list_row,
     scrolling, small_button, two_line_row, zoom_link,
 };
 use super::{BoardPopoverEvent, BoardPopoverKind, DrcList};
+use crate::kit::bar_faces;
 use crate::panels::DrcRow;
 use crate::styles::ti;
 use crate::styles::tokens::resolve;
@@ -83,7 +84,7 @@ fn violation_row<'a>(
             .wrapping(iced::widget::text::Wrapping::None),
         detail(broke, tokens),
     ]
-    .spacing(4.0 * PX)
+    .spacing(bar_faces::POP_GAP)
     .align_y(iced::Alignment::Center);
     two_line_row(
         severity_glyph(row_data.severity, tokens),

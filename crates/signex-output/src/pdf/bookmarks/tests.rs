@@ -74,6 +74,8 @@ fn default_opts() -> PdfOptions {
         include_diff_pairs: false,
         include_notes: false,
         include_collapsed_notes: false,
+        include_timing_diagrams: false,
+        timing_last_good: Default::default(),
         bookmark_zoom: 0.5,
         generate_nets_info: false,
         bookmark_pins: false,

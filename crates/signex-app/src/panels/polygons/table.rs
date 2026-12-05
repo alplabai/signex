@@ -7,12 +7,13 @@
 
 use iced::widget::tooltip::Position;
 use iced::widget::{Column, Row, container, row};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{MessageId, UserText, ids, t};
 use signex_widgets::{button, checkbox, text, text_input};
 
 use super::widgets::{action, area_text, dash, net_label, row_ink, state_chip, value_in};
 use super::{PolygonFacts, PolygonMsg, PourField, PourRow, PourState, SP, TS, msg};
+use crate::kit::{inset, surface};
 use crate::panels::graphite::{hint_tooltip, selected_row_fill};
 use crate::panels::pcb_primitive_properties::format_number;
 use crate::panels::{PanelContext, PanelMsg, form_look};
@@ -90,7 +91,7 @@ pub(super) fn view<'a>(
         &ctx.tokens,
         table.boxed(),
     ))
-    .padding([0.0, SP.l])
+    .padding(inset::horizontal(SP.l))
     .width(Length::Fill)
     .boxed()
 }
@@ -165,7 +166,7 @@ fn group_label<'a>(ctx: &PanelContext, pour: &PourRow) -> Element<'a, PanelMsg> 
             .font(semibold)
             .color(ti(ctx.tokens.text)),
     )
-    .padding([SP.xs, 0.0])
+    .padding(inset::vertical(SP.xs))
     .boxed()
 }
 
@@ -199,14 +200,7 @@ fn pour_row<'a>(
     let fill = (ticked || current).then(|| selected_row_fill(&ctx.tokens));
     container(line)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: fill.map(Background::Color),
-            border: Border {
-                radius: (TS.body / 3.0).into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::rounded_fill(fill, TS.body / 3.0))
         .boxed()
 }
 
@@ -257,7 +251,7 @@ fn name_cell<'a>(
             .font(mono)
             .color(ink),
     )
-    .padding([SP.xs, 0.0])
+    .padding(inset::vertical(SP.xs))
     .style(form_look::ghost_button)
     .on_press(msg(PolygonMsg::RowClicked {
         board: facts.board.clone(),

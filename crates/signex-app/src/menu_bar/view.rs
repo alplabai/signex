@@ -5,9 +5,7 @@ use super::model::{
     ItemState, Menu as MenuModel, MenuBarModel, MenuEntry, MenuItem, menu_bar_model,
 };
 use super::*;
-
-/// Default type / spacing scales; equal to the old literals at the default size.
-const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
+use crate::kit::bar_faces;
 
 type MenuItemView = Item<'static, MenuMessage, Theme, iced::Renderer>;
 
@@ -46,8 +44,8 @@ fn render_menu_bar(
             .map(|menu| render_root(menu, mc, ui_font, planned))
             .collect(),
     )
-    .spacing(1.0)
-    .padding([1.0, SP.s])
+    .spacing(bar_faces::MENU_ROOT_GAP)
+    .padding(bar_faces::menu_bar_pad())
     .close_on_item_click_global(true)
     .close_on_background_click_global(true)
     // `Backdrop` paints `styling.path` behind the active root while its
@@ -56,7 +54,7 @@ fn render_menu_bar(
     // Altium. `FakeHovering` (the default) only affects items inside the
     // dropdown and leaves the root dark.
     .draw_path(DrawPath::Backdrop)
-    .style(move |_theme: &Theme, _status| graphite::bar_style(mc))
+    .style(graphite::bar_style(mc))
 }
 
 fn render_root(
@@ -98,7 +96,6 @@ fn render_dropdown(
     Menu::new(items)
         .width(Length::Fixed(graphite::dropdown_width(menu, ui_font)))
         .offset(4.0)
-        .spacing(0.0)
         .padding(graphite::dropdown_padding())
 }
 
@@ -155,7 +152,7 @@ fn render_item(
         None => text(planned.clone()),
     };
     let hint = container(hint_text.size(MENU_SHORTCUT_SIZE).color(mc.text))
-        .padding([3, 8])
+        .padding(bar_faces::hint_pad())
         .style(signex_widgets::active_bar_dropdown::tooltip_style(
             mc.hover, mc.border,
         ));
