@@ -998,6 +998,13 @@ pub use sch_table::{
 mod drawing_kinds_tests;
 mod sch_image;
 pub use sch_image::{SchImage, first_size_mm, free_area_mm};
+mod sch_timing;
+#[cfg(test)]
+mod sch_timing_tests;
+pub use sch_timing::{
+    LaneBinding, SchTimingDiagram, TIMING_SCALE_FULL_PERCENT, TIMING_SCALE_MAX_PERCENT,
+    TIMING_SCALE_MIN_PERCENT,
+};
 mod sch_image_edit;
 pub use sch_image_edit::{
     IMAGE_MAX_EDGE_MM, ImageEdit, ImageEditRefusal, ImageHandle, resized_by_handle,

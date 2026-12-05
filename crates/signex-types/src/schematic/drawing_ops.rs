@@ -19,6 +19,7 @@ impl SchDrawing {
             Self::Table(t) => t.uuid,
             Self::Image(i) => i.uuid,
             Self::Curve(c) => c.uuid,
+            Self::TimingDiagram(t) => t.uuid,
         }
     }
 
@@ -35,6 +36,7 @@ impl SchDrawing {
             Self::Table(t) => t.uuid = id,
             Self::Image(i) => i.uuid = id,
             Self::Curve(c) => c.uuid = id,
+            Self::TimingDiagram(t) => t.uuid = id,
         }
     }
 
@@ -51,6 +53,7 @@ impl SchDrawing {
             Self::Table(t) => t.locked,
             Self::Image(i) => i.locked,
             Self::Curve(c) => c.locked,
+            Self::TimingDiagram(t) => t.locked,
         }
     }
 
@@ -67,6 +70,7 @@ impl SchDrawing {
             Self::Table(t) => t.locked = value,
             Self::Image(i) => i.locked = value,
             Self::Curve(c) => c.locked = value,
+            Self::TimingDiagram(t) => t.locked = value,
         }
     }
 
@@ -83,9 +87,15 @@ impl SchDrawing {
         matches!(self, Self::Curve(_))
     }
 
+    /// Whether a sheet holding this drawing needs format `snxsch/1.12`: a
+    /// timing diagram (#3522).
+    pub fn needs_timing_format(&self) -> bool {
+        matches!(self, Self::TimingDiagram(_))
+    }
+
     /// Map an annotation kind's points through `f` (move, rotate, mirror);
     /// `false` for the classic shapes, which their callers move point by
-    /// point.
+    /// point. A timing diagram's centre follows `f` and it keeps its turn.
     pub fn map_annotation_points(&mut self, f: impl Fn(Point) -> Point) -> bool {
         match self {
             Self::Bezier(b) => b.map_points(f),
@@ -93,6 +103,7 @@ impl SchDrawing {
             Self::Table(t) => t.map_points(f),
             Self::Image(i) => i.map_points(f),
             Self::Curve(c) => c.map_points(f),
+            Self::TimingDiagram(t) => t.map_points(f),
             Self::Line { .. }
             | Self::Rect { .. }
             | Self::Circle { .. }
