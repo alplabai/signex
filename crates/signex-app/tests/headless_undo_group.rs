@@ -121,7 +121,7 @@ impl Session {
             .unwrap_or_else(|| panic!("{name} reports no group: {outcome:?}"));
         let record = &self.app.document_state.undo_groups[&group];
         assert_eq!(record.kind, UndoGroupKind::Command, "{name}");
-        assert_eq!(record.live, [self.path.clone()], "{name}");
+        assert_eq!(record.live, std::slice::from_ref(&self.path), "{name}");
         let engine = &self.app.document_state.engines[&self.path];
         assert_eq!(engine.next_undo_group(), Some(group), "{name}");
     }

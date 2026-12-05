@@ -41,6 +41,9 @@ pub(super) fn paint_lane_marks<R: GeometryRenderer>(
     let accent = rgba(palette.accent);
     let wash = Color {
         a: WASH_ALPHA,
+        // The lane cross-probe is the schematic canvas net highlight (#3245
+        // ruling 2 keeps that copper), not a selected row or chip.
+        // ast-grep-ignore: no-copper-wash
         ..accent
     };
     let dim = Color {
