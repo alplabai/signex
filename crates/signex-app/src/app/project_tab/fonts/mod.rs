@@ -7,6 +7,7 @@
 //! (`store`). Catalog commands: `commands`. Rules: `docs/PROJECT_TAB.md`,
 //! "Fonts".
 
+mod collection;
 mod commands;
 mod installed;
 mod load;
@@ -17,6 +18,8 @@ mod tab_state;
 mod uses;
 mod view;
 
+#[cfg(test)]
+mod collection_tests;
 #[cfg(test)]
 mod tests;
 
