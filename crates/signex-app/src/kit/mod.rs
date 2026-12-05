@@ -26,6 +26,7 @@ pub mod browser_faces;
 pub mod button;
 pub mod button_faces;
 pub mod callout;
+pub mod canvas_ink;
 pub mod card;
 pub mod check_pip;
 pub mod chip;

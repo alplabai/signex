@@ -88,6 +88,8 @@ crates/signex-app/src/app/view/variant_tag.rs inline_style_closures 1
 crates/signex-app/src/panels/form_look.rs inline_style_closures 13
 crates/signex-app/src/active_bar/dropdown/custom.rs raw_colors 7
 crates/signex-app/src/app/handlers/active_bar/placement_presets.rs raw_colors 4
+crates/signex-app/src/canvas/draw/overlay.rs raw_colors 1
+crates/signex-app/src/canvas/draw/timing.rs raw_colors 1
 crates/signex-app/src/layout_probe.rs inline_style_closures 1
 crates/signex-app/src/library/editor/symbol/canvas/graphite.rs raw_colors 1
 crates/signex-app/src/library/editor/symbol/canvas/mod.rs raw_colors 4

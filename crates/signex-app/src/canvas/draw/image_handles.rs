@@ -132,12 +132,12 @@ impl SchematicCanvas<'_> {
         let tag = super::hud_tag::layout_within(corner, &label, frame.size());
         frame.fill(
             &canvas::Path::rectangle(tag.chip.position(), tag.chip.size()),
-            Color::from_rgba(0.0, 0.0, 0.0, 0.75),
+            self.prefs.canvas_ink.readout_chip_fill,
         );
         frame.fill_text(canvas::Text {
             content: label,
             position: tag.text_origin,
-            color: Color::from_rgba(1.0, 1.0, 1.0, 0.95),
+            color: self.prefs.canvas_ink.chip_text,
             size: iced::Pixels(super::hud_tag::FONT_SIZE),
             font: crate::render_config::IOSEVKA,
             ..canvas::Text::default()
