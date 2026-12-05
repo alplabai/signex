@@ -261,6 +261,7 @@ impl PcbBoardMsg {
             // the board both see (#3477).
             | Self::GridStepTyped(_)
             | Self::GridStepSubmitted
+            | Self::GridStepEscaped
             | Self::FieldSubmitted(_)
             | Self::GuideAdded(_)
             | Self::GuidePlaceArmed(_)
@@ -299,6 +300,7 @@ impl PcbBoardMsg {
             | Self::SnapToGuidesToggled
             | Self::SnapToAxesToggled
             | Self::FieldTyped(..)
+            | Self::FieldEscaped(_)
             | Self::GuideMenuToggled(_)
             | Self::GuideAddMenuToggled
             | Self::GuidePlaceModeToggled
