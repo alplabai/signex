@@ -490,6 +490,9 @@ head's lint run, the census's head and base runs), plus about 1 to 2 min
 when the base's facts must be linted (a merge-queue entry after the first;
 only the crates that differ from trunk's facts), cold about 10 to 15 min
 (the nightly download, every dependency checked once with the nightly).
+Every run also rebuilds the dylint driver (`~/.dylint_drivers` is not
+cached); it builds into the cached target directory, so a warm run redoes
+only its root crate and link.
 The cache entry is the lint's build directory only, one entry on Linux
 only. The nightly is downloaded with rustup, and cargo-dylint and
 dylint-link are installed as prebuilt release binaries, because the

@@ -297,6 +297,7 @@ jobs:
         run: |
           rustup toolchain install nightly-2026-08-20 --profile minimal --component rustc-dev,llvm-tools-preview
           if ! command -v cargo-dylint >/dev/null || ! command -v dylint-link >/dev/null; then
+            echo "::warning title=IO census::prebuilt cargo-dylint/dylint-link missing; building them from source"
             cargo install --locked cargo-dylint@6.4.0 dylint-link@6.4.0
           fi
 
@@ -446,8 +447,6 @@ jobs:
           (cd tools/dylint/signex_arch && cargo test)
           bash scripts/io-census/test_collect_facts.sh
 
-      # Linux only: the nightly macOS and Windows runs start cold rather than
-      # spend the repository's cache on a build directory per OS.
       # The sizes behind the cache entry, so the 10 GB budget is measured,
       # not guessed (#3587).
       - name: Report the lint cache size
@@ -455,8 +454,10 @@ jobs:
         shell: bash
         run: |
           du -sh "$RUNNER_TEMP/dylint-target" "$RUNNER_TEMP"/dylint-target/* \
-            ~/.rustup/toolchains/nightly-2026-08-20-* 2>/dev/null || true
+            ~/.rustup/toolchains/nightly-2026-08-20-* ~/.dylint_drivers 2>/dev/null || true
 
+      # Linux only: the nightly macOS and Windows runs start cold rather than
+      # spend the repository's cache on a build directory per OS.
       - name: Save the lint build
         if: ${{ !cancelled() && runner.os == 'Linux' && github.ref == 'refs/heads/trunk' && steps.io-facts.outcome == 'success' }}
         uses: actions/cache/save@v4
