@@ -5,11 +5,12 @@
 //! canvas shows a dashed placeholder; a source that does not draw keeps the
 //! last good drawing on the sheet, greyed. The palette is the live one, so
 //! a theme switch draws every diagram again. A source is copied only when
-//! it is drawn or newly shown. A diagram whose Source field holds a typed
-//! draft is drawn from the draft (#3522 W5, Q-S8). Rules:
-//! `docs/architecture/snxsch-timing-diagram.md`, "Drawing".
+//! it is drawn or newly shown. What is shown is kept per sheet file and
+//! diagram id: a copied sheet holds the same ids. A diagram whose Source
+//! field holds a typed draft is drawn from the draft (#3522 W5, Q-S8).
+//! Rules: `docs/architecture/snxsch-timing-diagram.md`, "Drawing".
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -42,32 +43,34 @@ impl Signex {
         let mut changed = timing.renders.set_palette(palette);
         let mut jobs: Vec<TimingJob> = Vec::new();
         let mut in_use: HashSet<TimingKey> = HashSet::new();
-        let mut live: HashSet<uuid::Uuid> = HashSet::new();
+        let mut live: HashMap<&Path, HashSet<uuid::Uuid>> = HashMap::new();
         for (path, engine) in &self.document_state.engines {
             let text_mm = (self.document_state.schematic_defaults_for(path)).placed_text_mm();
             for (index, diagram) in engine.document().timing_diagrams().enumerate() {
                 let source = drawn_source(&drafts, path, diagram);
                 let key = timing_key(source, &palette, text_mm);
                 in_use.insert(key);
-                live.insert(diagram.uuid);
+                live.entry(path.as_path()).or_default().insert(diagram.uuid);
                 match timing.drawn.get(&key) {
                     Some(outcome) => {
                         let renders = &mut timing.renders;
-                        changed |= show_outcome(renders, diagram.uuid, source, key, outcome);
+                        changed |= show_outcome(renders, path, diagram.uuid, source, key, outcome);
                     }
                     None if !timing.pending.contains(&key) && jobs.iter().all(|j| j.key != key) => {
                         jobs.push(TimingJob::new(source, palette, text_mm));
                     }
                     None => {}
                 }
-                let head = timing.renders.get(diagram.uuid).and_then(ShownTiming::head);
+                let head = (timing.renders.get(path, diagram.uuid)).and_then(ShownTiming::head);
                 let caption = caption_text(i18n, diagram, index, head);
-                changed |= timing.renders.set_caption(diagram.uuid, caption);
+                changed |= timing.renders.set_caption(path, diagram.uuid, caption);
             }
         }
         timing.drawn.retain(|key, _| in_use.contains(key));
         let before = timing.renders.revision();
-        timing.renders.retain(|id| live.contains(&id));
+        timing
+            .renders
+            .retain(|sheet, id| live.get(sheet).is_some_and(|ids| ids.contains(&id)));
         changed |= timing.renders.revision() != before;
         timing.pending.extend(jobs.iter().map(|job| job.key));
         timing.drawings += jobs.len() as u64;
@@ -120,17 +123,18 @@ pub(super) fn caption_text(
 }
 
 /// Show `outcome`, drawn from `source` under `key`, for the diagram
-/// `diagram`: its drawing, or the last good one greyed when it did not
-/// draw. `true` when the canvas changes. The newest key shown already is
-/// left as it is.
+/// `diagram` on `sheet`: its drawing, or the last good one greyed when it
+/// did not draw. `true` when the canvas changes. The newest key shown
+/// already is left as it is.
 pub(super) fn show_outcome(
     renders: &mut TimingRenders,
+    sheet: &Path,
     diagram: uuid::Uuid,
     source: &str,
     key: TimingKey,
     outcome: &TimingOutcome,
 ) -> bool {
-    let previous = renders.get(diagram);
+    let previous = renders.get(sheet, diagram);
     if previous.is_some_and(|shown| shown.key == key) {
         return false;
     }
@@ -148,7 +152,7 @@ pub(super) fn show_outcome(
             last_good_source: previous.and_then(|p| p.last_good_source.clone()),
         },
     };
-    renders.set(diagram, shown)
+    renders.set(sheet, diagram, shown)
 }
 
 /// The source the canvas draws for `diagram` on `sheet`: the typed draft of

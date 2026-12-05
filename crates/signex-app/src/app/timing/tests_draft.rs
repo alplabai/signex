@@ -111,7 +111,7 @@ fn typing_is_a_draft_the_canvas_draws_and_the_sheet_does_not_hold_yet() {
     assert_eq!(stored_on(&app, &path), STORED, "nothing is written yet");
     assert!(!app.document_state.engines[&path].can_undo());
     let renders = &app.ui_state.timing.renders;
-    let shown = renders.get(diagram_id()).expect("drawn");
+    let shown = renders.get(&path, diagram_id()).expect("drawn");
     let drawn_from = shown.last_good_source.as_deref();
     assert_eq!(drawn_from, Some(TYPED), "the draft is drawn");
     assert_eq!(app.timing_draft_sheets(), [path]);
@@ -302,10 +302,12 @@ fn cut_copies_the_typed_source() {
     type_source(&mut app, TYPED);
     let _ = app.update(Message::Edit(EditMsg::Cut));
     assert_eq!(diagram_count(&app, &path), 0, "the diagram is cut");
-    let copied = app.interaction_state.clipboard.as_ref().expect("a copy");
-    let mut diagrams = copied.payload.fragment().timing_diagrams();
-    let diagram = diagrams.next().expect("the diagram is copied");
-    assert_eq!(diagram.source, TYPED);
+    {
+        let copied = app.interaction_state.clipboard.as_ref().expect("a copy");
+        let mut diagrams = copied.payload.fragment().timing_diagrams();
+        let diagram = diagrams.next().expect("the diagram is copied");
+        assert_eq!(diagram.source, TYPED);
+    }
     send(&mut app, Message::Edit(EditMsg::Undo));
     assert_eq!(stored_on(&app, &path), TYPED);
 }

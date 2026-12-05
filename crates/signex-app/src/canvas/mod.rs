@@ -738,9 +738,9 @@ pub struct CanvasViewPrefs<'a> {
     /// The pictures of placed images read so far (#1116); `None` draws
     /// every image as still loading.
     pub image_cache: Option<&'a crate::app::images::ImageCache>,
-    /// The drawn timing diagrams (#3522); `None` draws every one as its
-    /// placeholder.
-    pub timing: Option<&'a crate::app::timing::TimingRenders>,
+    /// The drawn timing diagrams of this canvas's sheet (#3522); `None`
+    /// draws every one as its placeholder.
+    pub timing: Option<crate::app::timing::SheetTimings<'a>>,
 }
 
 impl CanvasViewPrefs<'_> {

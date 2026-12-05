@@ -5,7 +5,7 @@
 //! theme; the scale grip's drop is one undo step; an export lists what it
 //! printed greyed.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use signex_output::timing::BrokenTiming;
@@ -22,6 +22,9 @@ use crate::task_driver::TaskDriver;
 
 const GOOD: &str = r#"{ "signal": [ { "name": "clk", "wave": "p..." } ] }"#;
 const BROKEN: &str = r#"{ "signal": [ { "name" } ] }"#;
+/// Another good source: two lanes.
+const OTHER: &str =
+    r#"{ "signal": [ { "name": "clk", "wave": "p..." }, { "name": "cs", "wave": "10.1" } ] }"#;
 
 fn diagram_id() -> Uuid {
     Uuid::from_u128(0x3522)
@@ -29,7 +32,13 @@ fn diagram_id() -> Uuid {
 
 fn app_with(dir: &Path, source: &str) -> Signex {
     let (mut app, _task) = Signex::new();
-    let sheet = SchematicSheet {
+    add_sheet_with(&mut app, &dir.join("main.snxsch"), sheet_of(source));
+    app
+}
+
+/// A sheet holding the one diagram `diagram_id()` with `source`.
+fn sheet_of(source: &str) -> SchematicSheet {
+    SchematicSheet {
         paper_size: "A4".into(),
         drawings: vec![SchDrawing::TimingDiagram(SchTimingDiagram::new(
             diagram_id(),
@@ -38,9 +47,12 @@ fn app_with(dir: &Path, source: &str) -> Signex {
             [40.0, 10.0],
         ))],
         ..Default::default()
-    };
-    add_sheet_with(&mut app, &dir.join("main.snxsch"), sheet);
-    app
+    }
+}
+
+/// The file of the sheet the edits act on.
+fn active_sheet(app: &Signex) -> PathBuf {
+    app.document_state.active_path.clone().expect("a sheet")
 }
 
 /// Send `msg` and run every task it starts to the end.
@@ -66,7 +78,7 @@ fn shown(app: &Signex) -> &super::ShownTiming {
     app.ui_state
         .timing
         .renders
-        .get(diagram_id())
+        .get(&active_sheet(app), diagram_id())
         .expect("shown")
 }
 
@@ -120,8 +132,13 @@ fn a_diagram_shows_its_placeholder_until_its_drawing_lands() {
     let dir = tempfile::tempdir().expect("tempdir");
     let mut app = app_with(dir.path(), GOOD);
     let task = app.update(Message::noop());
+    let sheet = active_sheet(&app);
     assert!(
-        app.ui_state.timing.renders.get(diagram_id()).is_none(),
+        app.ui_state
+            .timing
+            .renders
+            .get(&sheet, diagram_id())
+            .is_none(),
         "the placeholder: nothing drawn yet"
     );
     assert_eq!(app.ui_state.timing.pending.len(), 1, "one task asked");
@@ -129,7 +146,7 @@ fn a_diagram_shows_its_placeholder_until_its_drawing_lands() {
         .ui_state
         .timing
         .renders
-        .caption(diagram_id())
+        .caption(&sheet, diagram_id())
         .expect("a caption");
     assert!(caption.contains("Timing diagram 1"), "{caption}");
     assert!(caption.contains("scale 100 %"), "{caption}");
@@ -151,9 +168,7 @@ fn an_error_keeps_the_last_good_drawing_greyed() {
     let dir = tempfile::tempdir().expect("tempdir");
     let mut app = app_with(dir.path(), GOOD);
     send(&mut app, Message::noop());
-    let good = (app.ui_state.timing.renders.get(diagram_id()))
-        .and_then(|shown| shown.drawn.clone())
-        .expect("drawn");
+    let good = shown(&app).drawn.clone().expect("drawn");
 
     set_source(&mut app, BROKEN);
     let greyed = shown(&app);
@@ -162,12 +177,52 @@ fn an_error_keeps_the_last_good_drawing_greyed() {
     assert!(Arc::ptr_eq(kept, &good));
     assert_eq!(greyed.drawing(), Some(&good.greyed), "drawn greyed");
     let last_good = app.ui_state.timing.renders.last_good();
-    assert_eq!(last_good.get(diagram_id()), Some(GOOD));
+    assert_eq!(last_good.get(&active_sheet(&app), diagram_id()), Some(GOOD));
 
     set_source(&mut app, GOOD);
     let plain = shown(&app);
     assert!(!plain.failed);
     assert_eq!(plain.drawing(), Some(&good.plain));
+}
+
+/// #3522 review: a file copy of a sheet holds the same diagram id. Each
+/// sheet keeps its own drawing, a broken source on one leaves the other as
+/// it was, the export's last good source is the broken sheet's own, and an
+/// unchanged pair settles: no redraw on the next update.
+#[test]
+fn two_sheets_with_one_diagram_id_each_draw_their_own() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut app = app_with(dir.path(), GOOD);
+    let main = active_sheet(&app);
+    add_sheet_with(&mut app, &dir.path().join("copy.snxsch"), sheet_of(OTHER));
+    let copy = active_sheet(&app);
+    assert_ne!(main, copy);
+    send(&mut app, Message::noop());
+    let renders = &app.ui_state.timing.renders;
+    let drawn = |sheet: &Path| {
+        (renders.get(sheet, diagram_id()))
+            .and_then(|shown| shown.drawn.clone())
+            .expect("drawn")
+    };
+    let (on_main, on_copy) = (drawn(&main), drawn(&copy));
+    assert!(!Arc::ptr_eq(&on_main, &on_copy), "two drawings");
+    assert_ne!(on_main.plain, on_copy.plain);
+    let revision = renders.revision();
+    send(&mut app, Message::noop());
+    assert_eq!(
+        app.ui_state.timing.renders.revision(),
+        revision,
+        "settled: nothing redrawn"
+    );
+
+    set_source(&mut app, BROKEN);
+    let renders = &app.ui_state.timing.renders;
+    let shown_on = |sheet: &Path| renders.get(sheet, diagram_id()).expect("shown");
+    assert!(shown_on(&copy).failed);
+    assert!(!shown_on(&main).failed, "the other sheet is untouched");
+    let last_good = renders.last_good();
+    assert_eq!(last_good.get(&copy, diagram_id()), Some(OTHER));
+    assert_eq!(last_good.get(&main, diagram_id()), Some(GOOD));
 }
 
 /// The scale grip's drop is one `UpdateSchDrawing`: one undo step puts the
