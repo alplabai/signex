@@ -244,6 +244,13 @@ mod tests {
             ("revert", vec![sheets]),
             ("relink_image", vec![sheets]),
             ("project_settings", vec![sheets]),
+            // #3568: the library every library row answers names.
+            ("query_library", vec![document("library")]),
+            ("library_add_row", vec![document("library")]),
+            ("library_set_row", vec![document("library")]),
+            ("library_remove_row", vec![document("library")]),
+            ("library_set_state", vec![document("library")]),
+            ("library_set_part", vec![document("library")]),
         ];
         let mut declared: Vec<(&str, Vec<PathKey>)> = all_command_ids()
             .filter(|id| !command(id).path_keys.is_empty())
@@ -290,6 +297,42 @@ mod tests {
         let kept = scrub_command(command("document_info"), project, &inside).unwrap();
         assert_eq!(kept["sheets"], json!([{"path": "/a/s"}]));
         assert_eq!(kept["save_writes"], json!(["/a/l"]));
+    }
+
+    /// #3568: project A is attached and project B is open in the same app.
+    /// Every library row's answer for B's library is gone, for A's it stays
+    /// whole, and the scrub also drops the answer when run without the row
+    /// (the fail-closed form).
+    #[test]
+    fn a_library_row_answer_of_another_projects_library_is_dropped() {
+        let answer = |path: &str| {
+            json!({
+                "library": {"id": "1", "name": "parts", "path": path},
+                "count": 1,
+                "rows": [{"id": "r", "internal_pn": "SECRET-PN"}],
+            })
+        };
+        for id in [
+            "query_library",
+            "library_add_row",
+            "library_set_row",
+            "library_remove_row",
+            "library_set_state",
+            "library_set_part",
+        ] {
+            let own = answer("/a/parts.snxlib");
+            assert_eq!(
+                scrub_command(command(id), own.clone(), &inside),
+                Some(own),
+                "{id}: the run's own library stays"
+            );
+            let other = answer("/b/parts.snxlib");
+            assert!(
+                scrub_command(command(id), other.clone(), &inside).is_none(),
+                "{id}: another project's library is dropped"
+            );
+            assert!(scrub_data(other, &inside).is_none(), "{id}: fail closed");
+        }
     }
 
     /// `find_items` filters its not-loaded files and recounts its elements.

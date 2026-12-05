@@ -142,6 +142,7 @@ pub(super) const QUERY: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::NONE,
         operands: operands::QUERY_LIBRARY,
+        path_keys: super::path_keys::LIBRARY_ROWS,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {

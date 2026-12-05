@@ -94,3 +94,8 @@ pub(super) const READ_DOCUMENT: &[PathKey] = &[PathKey::document("document")];
 /// The sheets an answer says it changed: an edit list, a revert, an image
 /// relink, a project section.
 pub(super) const SHEETS: &[PathKey] = &[PathKey::sheets("sheets")];
+/// The library rows (`query_library` and the five row writes): the answer
+/// names its library as `{id, name, path}`, and the `.snxlib` path is judged
+/// like a document's, so a library outside the run's folders drops the answer
+/// (#3568).
+pub(super) const LIBRARY_ROWS: &[PathKey] = &[PathKey::document("library")];
