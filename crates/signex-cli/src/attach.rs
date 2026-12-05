@@ -22,7 +22,7 @@ use crate::edits::{authorize_edits, named_document_paths, scrub_sheets};
 use crate::policy::{Approved, Policy};
 use crate::protocol::{Mode, Request, ResultLine, Status};
 use crate::roots::folder_and_roots;
-use crate::scrub::{scrub_changed, scrub_command, scrub_reason, unknown_id};
+use crate::scrub::{OUTSIDE_REASON, scrub_changed, scrub_command, scrub_reason, unknown_id};
 use signex_app::keymap::capability::{Capability, capability_of};
 
 pub struct Attached {
@@ -162,9 +162,7 @@ impl Attached {
                     Some(unknown_id(id))
                 }
                 None => {
-                    return Err(refused(
-                        "the answer names files outside the folders this run may use".into(),
-                    ));
+                    return Err(refused(OUTSIDE_REASON.into()));
                 }
             };
         }

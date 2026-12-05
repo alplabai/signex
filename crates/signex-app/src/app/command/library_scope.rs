@@ -118,6 +118,26 @@ impl Signex {
         self.project_library_ids(self.library_scope_project(args))
     }
 
+    /// The drift report's `lib_id` -> library/part names, kept to the libraries
+    /// in `allowed` (`None` keeps all), so a BOM's LibRef column names no
+    /// library outside the scope.
+    pub(crate) fn names_in_scope(
+        &self,
+        allowed: Option<&HashSet<Uuid>>,
+    ) -> std::collections::HashMap<String, String> {
+        self.library
+            .drift
+            .names
+            .iter()
+            .filter(|(lib_id, _)| {
+                allowed.is_none_or(|ids| {
+                    crate::library::drift::library_of(lib_id).is_some_and(|id| ids.contains(&id))
+                })
+            })
+            .map(|(lib_id, name)| (lib_id.clone(), name.clone()))
+            .collect()
+    }
+
     /// The open libraries' ids and files that the request may read: all of
     /// them off the agent channel, the scoping project's on it.
     pub(crate) fn scoped_open_library_roots(&self, args: &CommandArgs) -> Vec<(Uuid, PathBuf)> {

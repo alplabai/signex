@@ -23,6 +23,10 @@ mod collection_tests;
 #[cfg(test)]
 mod tests;
 
+/// Test fonts for the font notices' tests, which read a real collection.
+#[cfg(test)]
+pub(crate) use tests::{collection as font_collection, spare_font};
+
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

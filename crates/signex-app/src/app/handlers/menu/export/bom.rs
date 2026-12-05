@@ -90,7 +90,7 @@ impl Signex {
         if self.refused_for_channel_naming(&issues) {
             return Task::none();
         }
-        let (table, validation_report) = self.bom_table_of(ctx, &opts);
+        let (table, validation_report) = self.bom_table_of(ctx, &opts, None);
         // Default sort: ascending by the Designator column when it exists
         // in the column set, so lines open in designator order.
         let default_sort = opts
@@ -500,7 +500,7 @@ impl Signex {
         opts: &BomOptions,
     ) -> Option<(signex_output::BomTable, signex_output::BomValidationReport)> {
         let ctx = super::build_bom_export_context(&self.document_state)?;
-        Some(self.bom_table_of(ctx, opts))
+        Some(self.bom_table_of(ctx, opts, None))
     }
 
     /// The rolled-up table and its validation of an assembled scope.
@@ -508,10 +508,11 @@ impl Signex {
         &self,
         mut ctx: signex_output::ExportContext,
         opts: &BomOptions,
+        scope: Option<&std::collections::HashSet<uuid::Uuid>>,
     ) -> (signex_output::BomTable, signex_output::BomValidationReport) {
-        crate::library::drift::apply_library_names(&mut ctx, &self.library.drift.names);
+        crate::library::drift::apply_library_names(&mut ctx, &self.names_in_scope(scope));
         let opts = BomOptions {
-            price_book: crate::library::bom_prices::price_book(&self.library),
+            price_book: crate::library::bom_prices::price_book_in(&self.library, scope),
             board_left_out: self.active_board_left_out_of_bom(),
             alternates: self
                 .document_state

@@ -53,9 +53,15 @@ pub(crate) fn update_pcb_from_schematic(app: &mut Signex, args: &CommandArgs) ->
         Ok(command) => command,
         Err(why) => return refused(did_not_run(why)),
     };
+    let libraries = app.project_library_ids(app.document_state.project_by_id(project));
     let waiting = app.wait_for_command(&command, args);
     let ticket = waiting.ticket;
-    let task = match app.open_update_pcb_run(project, UpdatePcbJob { waiting, dry_run }) {
+    let job = UpdatePcbJob {
+        waiting,
+        dry_run,
+        libraries,
+    };
+    let task = match app.open_update_pcb_run(project, job) {
         Ok(task) => task,
         Err(why) => return refused(why),
     };

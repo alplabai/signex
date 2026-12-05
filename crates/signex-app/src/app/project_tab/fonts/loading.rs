@@ -64,13 +64,7 @@ impl Signex {
                         crate::fonts::measure::add_font(Arc::new(file.bytes.to_vec()));
                         // Remembered for the process: a reopened project, or
                         // another one carrying the file, does not load it again.
-                        project_fonts::note_loaded(
-                            &file.path,
-                            project_fonts::LoadedContent {
-                                bytes: file.file_bytes,
-                                families: file.families.clone(),
-                            },
-                        );
+                        project_fonts::note_loaded(&file.path, file.loaded_content());
                     }
                     read
                 })

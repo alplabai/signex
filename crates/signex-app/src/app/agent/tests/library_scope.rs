@@ -14,21 +14,21 @@ use signex_library::{InternalPn, LibraryAdapter, PrimitiveRef};
 use signex_types::project::{LibraryEntry, LibraryEntryKind};
 use uuid::Uuid;
 
-use super::{AgentCall, AgentMsg, AgentReply, Input, app_in, line};
+use super::{AgentCall, AgentMsg, AgentReply, Input, app_in, call_settled, line};
 use crate::app::command::CommandArgs;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 use crate::library::component_preview::test_row;
 
 /// The words every out-of-scope refusal says.
-const RULE: &str = "is not a library of the document's project";
+pub(super) const RULE: &str = "is not a library of the document's project";
 
 /// A request row: the command id and how it builds its request for a
 /// library id.
 type Row<'a> = (&'a str, Box<dyn Fn(String) -> Value + 'a>);
 
 /// Sheet `a` of project A, whose folder is `dir`.
-fn doc(dir: &Path) -> String {
+pub(super) fn doc(dir: &Path) -> String {
     dir.join("a.snxsch").display().to_string()
 }
 
@@ -60,7 +60,7 @@ fn library_on_disk(root: &Path) -> Uuid {
     adapter.library_id()
 }
 
-fn entry(file: &str, id: Uuid) -> LibraryEntry {
+pub(super) fn entry(file: &str, id: Uuid) -> LibraryEntry {
     LibraryEntry {
         path: file.into(),
         kind: LibraryEntryKind::ProjectLocal,
@@ -72,7 +72,7 @@ fn entry(file: &str, id: Uuid) -> LibraryEntry {
 /// An app with project A (sheets `a` and `b`, lists library A) and project B
 /// (lists library B) open, both libraries mounted, and the app serving an
 /// agent. Returns the ids of library A and library B.
-fn two_projects(dir_a: &Path, dir_b: &Path) -> (Signex, Uuid, Uuid) {
+pub(super) fn two_projects(dir_a: &Path, dir_b: &Path) -> (Signex, Uuid, Uuid) {
     let id_a = library_on_disk(&dir_a.join("A.snxlib"));
     let id_b = library_on_disk(&dir_b.join("B.snxlib"));
     let mut app = app_in(dir_a);
@@ -134,8 +134,11 @@ fn every_row_refuses_the_other_projects_library_the_same_as_a_missing_one() {
         ),
         (
             "apply_edits",
+            // At the sheet's current revision, so the library check is what
+            // answers, not the missing operand.
             Box::new(|id| {
-                json!({"document": doc(dir), "edits": [{"id": "place_component",
+                json!({"document": doc(dir), "expect_revision": revision,
+                    "edits": [{"id": "place_component",
                     "args": {"library": id, "part": "R-1", "at": [10, 10]}}]})
             }),
         ),
@@ -146,21 +149,25 @@ fn every_row_refuses_the_other_projects_library_the_same_as_a_missing_one() {
                     "library": id, "part": "R-1"})
             }),
         ),
+        // Each request is otherwise well formed (U3 is the fixture sheet's
+        // part, `mpn:x` a BOM line key), so the library check answers.
         (
             "assign_footprint",
             Box::new(|id| {
-                json!({"document": doc(dir), "designator": "R1",
+                json!({"document": doc(dir), "designator": "U3",
                     "footprint": format!("{id}:fp")})
             }),
         ),
         (
             "bom_add_alternate",
-            Box::new(|id| json!({"document": doc(dir), "line": "x", "library": id, "part": "R-1"})),
+            Box::new(
+                |id| json!({"document": doc(dir), "line": "mpn:x", "library": id, "part": "R-1"}),
+            ),
         ),
         (
             "bom_remove_alternate",
             Box::new(|id| {
-                json!({"document": doc(dir), "line": "x", "library": id,
+                json!({"document": doc(dir), "line": "mpn:x", "library": id,
                     "part": Uuid::now_v7().to_string()})
             }),
         ),
@@ -168,22 +175,19 @@ fn every_row_refuses_the_other_projects_library_the_same_as_a_missing_one() {
     for (id, args) in rows {
         let mut said = Vec::new();
         for library in [id_b, missing] {
-            let request = line(&app, id, args(library.to_string()));
-            // A request that waits for reads has not touched B either: it
-            // plans none for a library outside the scope.
-            if let Some(reply) = reply_now(&mut app, request) {
-                let text = reply.to_string();
-                assert!(text.contains(RULE), "{id}: {text}");
-                assert!(
-                    !text.contains(&b.path().display().to_string()),
-                    "{id}: {text}"
-                );
-                said.push(text.replace(&library.to_string(), "<library>"));
-            }
+            // A request that waits for reads is driven to its reply, and a
+            // missing reply fails the test: no row is skipped.
+            let reply = call_settled(&mut app, id, args(library.to_string()));
+            let text = reply.to_string();
+            assert!(text.contains(RULE), "{id}: {text}");
+            assert!(
+                !text.contains(&b.path().display().to_string()),
+                "{id}: {text}"
+            );
+            said.push(text.replace(&library.to_string(), "<library>"));
         }
-        if let [for_b, for_missing] = said.as_slice() {
-            assert_eq!(for_b, for_missing, "{id}: B and a missing library differ");
-        }
+        assert_eq!(said.len(), 2, "{id}: a reply for B and one for a missing");
+        assert_eq!(said[0], said[1], "{id}: B and a missing library differ");
     }
     assert_eq!(
         app.document_state.engines[&sheet].revision(),
@@ -272,6 +276,20 @@ fn the_window_still_reaches_every_open_library() {
     let missing = Uuid::now_v7().to_string();
     let why = app.open_library_scoped(&missing, &args).unwrap_err();
     assert!(why.contains("is not open"), "{why}");
+}
+
+/// `query_library` on the channel needs its `document`, as `search_parts`
+/// does; it is not answered "not a library of the document's project".
+#[test]
+fn query_library_on_the_channel_needs_its_document() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (mut app, id_a, _) = two_projects(a.path(), b.path());
+    let bare = line(&app, "query_library", json!({"library": id_a.to_string()}));
+    let reply = reply_now(&mut app, bare).expect("answered");
+    assert_ne!(reply["status"], "answered", "{reply}");
+    let text = reply.to_string();
+    assert!(text.contains("needs the operand `document`"), "{text}");
+    assert!(!text.contains(RULE), "{text}");
 }
 
 /// `search_parts` on the channel needs a `document` and then lists only that

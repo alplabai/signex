@@ -118,12 +118,15 @@ impl Signex {
                     .into(),
             );
         }
-        crate::library::drift::apply_library_names(&mut ctx, &self.library.drift.names);
+        // On the agent channel only the source project's own libraries name
+        // and price it (#3571).
+        let scope = self.project_library_ids(self.document_state.document_project(source));
+        crate::library::drift::apply_library_names(&mut ctx, &self.names_in_scope(scope.as_ref()));
         let opts = BomOptions {
             columns,
             grouping,
             active_variant: variant.clone(),
-            price_book: crate::library::bom_prices::price_book(&self.library),
+            price_book: crate::library::bom_prices::price_book_in(&self.library, scope.as_ref()),
             board_left_out: self.board_left_out_of_bom(source),
             alternates: self.bom_alternates_of(source),
             ..BomOptions::default()
