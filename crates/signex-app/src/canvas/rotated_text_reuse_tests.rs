@@ -809,3 +809,78 @@ fn a_long_text_anchored_outside_the_compared_region_still_rebuilds_on_a_change()
         );
     }
 }
+
+/// Swap the document under `slot` without `clear_content_cache`, so only the
+/// scene, not the retained layers, is dropped.
+fn swap_document(slot: &mut CanvasSlot, sheet: &SchematicSheet, revision: u64) {
+    slot.set_render_cache(Some(
+        crate::schematic_runtime::SchematicRenderCache::from_sheet_at(sheet, revision),
+    ));
+}
+
+/// #3592: at the build camera, a rebuilt scene is checked too. With its
+/// outline texts unchanged the layer is reused, and the next idle frame skips
+/// the check; with a rotated text changed (and no `clear_content_cache`) the
+/// layer is rebuilt and lays the texts out again.
+#[test]
+fn a_rebuilt_scene_at_the_build_camera_rebuilds_the_text_layer_only_when_its_texts_changed() {
+    let renderer = crate::layout_probe::headless_renderer();
+    let mut sheet = labelled_sheet(4);
+    let mut slot = slot_with(&sheet);
+    draw_frame(&slot, &renderer);
+    let laid_out = outline_texts(&slot);
+    assert_eq!(laid_out, 4, "the first frame lays out each rotated label");
+
+    swap_document(&mut slot, &sheet, 2);
+    let frame = draw_frame(&slot, &renderer);
+    assert_eq!(
+        text_layer_rebuilds(&slot),
+        1,
+        "an unchanged scene rebuilt the layer"
+    );
+    assert_eq!(frame.text_shift, None, "drawn where it was built");
+    draw_frame(&slot, &renderer);
+    assert_eq!(text_layer_rebuilds(&slot), 1, "the idle frame after it");
+
+    sheet.labels[1].text = "VCHANGED".into();
+    swap_document(&mut slot, &sheet, 3);
+    draw_frame(&slot, &renderer);
+    assert_eq!(text_layer_rebuilds(&slot), 2, "the stale text was kept");
+    assert_eq!(
+        outline_texts(&slot),
+        2 * laid_out,
+        "the rebuild laid the rotated texts out again"
+    );
+}
+
+/// #3592: the rebuilt layer draws the new string: the frame after a changed
+/// rotated text at the same camera is the frame of a slot opened on the
+/// changed sheet.
+#[test]
+fn a_changed_rotated_text_at_the_build_camera_renders_like_a_fresh_sheet() {
+    let mut gpu = gpu();
+    let mut sheet = labelled_sheet(4);
+    let render = |gpu: &mut Gpu, slot: &CanvasSlot| {
+        let overrides = Box::leak(Box::new(std::collections::HashMap::new()));
+        let filters = Box::leak(Box::new(std::collections::HashSet::new()));
+        let mut prefs = test_prefs(overrides, filters);
+        prefs.grid_visible = false;
+        let element = SchematicSurface::new(SchematicCanvas::new(slot, prefs)).boxed();
+        render_in(gpu, DOCKED, element)
+    };
+    let mut edited = slot_with(&sheet);
+    render(&mut gpu, &edited);
+    sheet.labels[1].text = "VCHANGED".into();
+    swap_document(&mut edited, &sheet, 2);
+    let edited_frame = render(&mut gpu, &edited);
+
+    let fresh = slot_with(&sheet);
+    let fresh_frame = render(&mut gpu, &fresh);
+    let off = differing(&edited_frame, &fresh_frame);
+    assert!(
+        off.is_empty(),
+        "{} pixels differ from the changed sheet (max channel diff {}): the old text stayed",
+        off.len(),
+        max_channel_diff(&edited_frame, &fresh_frame)
+    );
+}

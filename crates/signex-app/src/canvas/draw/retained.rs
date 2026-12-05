@@ -223,8 +223,12 @@ impl SchematicCanvas<'_> {
             .shift_to(transform, viewport, any_fraction)
             .filter(|s| allow_shift || (s.x == 0.0 && s.y == 0.0));
         // A moved camera needs the scene that covers it; if the scene cache
-        // had to build another, the geometry is of the old one.
-        if shift.is_some_and(|s| s.x != 0.0 || s.y != 0.0) {
+        // had to build another, the geometry is of the old one. The
+        // outline-text layer checks at the build camera too (#3592): a scene
+        // rebuilt without `clear_content_cache` goes to the text comparison
+        // below, and an unchanged generation skips it.
+        let moved = shift.is_some_and(|s| s.x != 0.0 || s.y != 0.0);
+        if moved || (any_fraction && shift.is_some()) {
             let generation = snapshot.and_then(|snapshot| {
                 self.content_scene.borrow_mut().generation_for(
                     snapshot,
@@ -252,6 +256,17 @@ impl SchematicCanvas<'_> {
                 focus_set,
             };
             placement = self.zoomed_outline_layer(&mut retained, view);
+            // At the build camera the comparison covered the whole clip, so
+            // the layer stands for the live scene: later frames skip it.
+            let in_place = Placement {
+                scale: 1.0,
+                shift: iced::Vector::ZERO,
+            };
+            if placement == Some(in_place)
+                && let Some(built) = retained.built.as_mut()
+            {
+                built.scene_generation = self.content_scene.borrow().generation();
+            }
         }
         let rebuild = placement.is_none();
         if rebuild {

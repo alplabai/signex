@@ -234,3 +234,50 @@ fn the_cpu_content_layer_and_the_gpu_text_layer_are_retained_apart() {
     assert_eq!(slot.content_surface.borrow().rebuilds(), 1);
     assert_eq!(slot.gpu_text_surface.borrow().rebuilds(), 1);
 }
+
+/// #3592: the GPU text layer checks a rebuilt scene at the build camera too.
+/// The document is swapped without `clear_content_cache`: unchanged, the
+/// layer is reused; with the rotated label's text changed, it is rebuilt.
+#[test]
+fn a_rebuilt_scene_in_place_rebuilds_the_gpu_text_layer_only_when_its_texts_change() {
+    let mut sheet = fixture();
+    let mut slot = slot_with(&sheet);
+    let renderer = crate::layout_probe::headless_renderer();
+    let (overrides, filters) = (Default::default(), Default::default());
+    let prefs = test_prefs(&overrides, &filters);
+    let draw = |slot: &CanvasSlot| {
+        SchematicCanvas::new(slot, prefs)
+            .gpu_overlay()
+            .static_text_layer(&renderer, bounds())
+    };
+    let swap =
+        |slot: &mut CanvasSlot, sheet: &signex_types::schematic::SchematicSheet, revision: u64| {
+            slot.set_render_cache(Some(
+                crate::schematic_runtime::SchematicRenderCache::from_sheet_at(sheet, revision),
+            ));
+        };
+    draw(&slot);
+    assert_eq!(slot.gpu_text_surface.borrow().rebuilds(), 1);
+
+    swap(&mut slot, &sheet, 2);
+    let layer = draw(&slot);
+    assert_eq!(
+        slot.gpu_text_surface.borrow().rebuilds(),
+        1,
+        "an unchanged scene rebuilt the layer"
+    );
+    assert!(!layer.is_moved(), "drawn where it was built");
+
+    assert_eq!(
+        sheet.labels[1].rotation, 90.0,
+        "the fixture's rotated label"
+    );
+    sheet.labels[1].text = "NETCHANGED".into();
+    swap(&mut slot, &sheet, 3);
+    draw(&slot);
+    assert_eq!(
+        slot.gpu_text_surface.borrow().rebuilds(),
+        2,
+        "the stale text was kept"
+    );
+}
