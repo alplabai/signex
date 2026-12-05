@@ -191,9 +191,17 @@ impl Signex {
 
     /// One part as the assignment query answers it.
     fn assignment_answer(&self, sheet: &Path, symbol: &Symbol, args: &CommandArgs) -> Value {
-        let (_, binding) = self.footprint_offers(symbol);
         // On the agent channel only the document's project's libraries
-        // count (#3571); another project's footprint does not resolve.
+        // count (#3571): a part whose row is in another project's library has
+        // no binding, and another project's footprint does not resolve.
+        let in_scope = symbol
+            .library_id
+            .is_some_and(|library| self.library_id_in_scope(library, args));
+        let binding = if in_scope {
+            self.footprint_offers(symbol).1
+        } else {
+            None
+        };
         let resolves = binding
             .as_deref()
             .and_then(PrimitiveRef::parse_key)
