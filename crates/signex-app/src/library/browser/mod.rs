@@ -13,7 +13,7 @@
 use std::collections::BTreeMap;
 
 use iced::widget::{Column, Space, column, container, mouse_area, row, scrollable};
-use iced::{Border, Element, Length, Theme, Widget};
+use iced::{Element, Length, Widget};
 use signex_i18n::{I18n, UserText, ids, t};
 use signex_library::{ComponentRow, LifecycleState, RowId};
 use signex_types::theme::{CanvasColors, ThemeTokens};
