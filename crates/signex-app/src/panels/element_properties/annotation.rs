@@ -202,7 +202,8 @@ pub(super) fn view_annotation_properties<'a>(
         | SchDrawing::Rect { .. }
         | SchDrawing::Circle { .. }
         | SchDrawing::Arc { .. }
-        | SchDrawing::Polyline { .. } => None,
+        | SchDrawing::Polyline { .. }
+        | SchDrawing::TimingDiagram(_) => None,
     }
 }
 

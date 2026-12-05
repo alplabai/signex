@@ -81,6 +81,8 @@ mod annotation_tests;
 mod curve_drawing_tests;
 #[cfg(test)]
 mod document_id_tests;
+#[cfg(test)]
+mod timing_diagram_tests;
 
 #[cfg(test)]
 mod carry_guard_tests;
