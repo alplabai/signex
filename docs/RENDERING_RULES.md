@@ -378,7 +378,11 @@ nothing is deleted from either render path (Hakan's direction on #2128,
   still move by whole device pixels only; `any_shift` in `canvas::pan_reuse`),
   rebuilt on a pan past the margin, a display or viewport change, a scene
   whose outline texts differ (theme, focus; see the zoom rule below) and on
-  `clear_content_cache` (a document change). The GPU mount's rotated-text
+  `clear_content_cache` (a document change). The scene check also runs with
+  the camera at the build camera (#3592): a scene rebuilt without
+  `clear_content_cache` is compared by its outline texts, and the layer is
+  rebuilt if they differ. An idle frame whose scene generation is unchanged
+  skips the comparison. The GPU mount's rotated-text
   layer (`gpu_text_surface`) follows the same rules. It opens with an empty
   atlas text, so its outlines
   start a renderer section above the content's atlas texts, as they did when
