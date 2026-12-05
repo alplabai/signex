@@ -154,6 +154,8 @@ pub(crate) enum OverlayId {
     SheetNumbering,
     /// Design ▸ Synchronize Sheet Entries and Ports (#1276).
     SheetSync,
+    /// Place ▸ Device Sheet Symbol's picker (#3511).
+    DeviceSheetPicker,
     /// Tools ▸ Re-Annotate Board (#1312).
     BoardReannotate,
     /// Design ▸ Rooms ▸ Create Rooms from Sheets (#2457).
@@ -222,7 +224,7 @@ const PRE_BLOCKING: usize = 5;
 /// behaviour change to both the paint stack and the Esc precedence, and
 /// `paint_order_is_exhaustive_and_unique` keeps it honest about covering
 /// every [`OverlayId`] exactly once.
-pub(crate) const PAINT_ORDER: [OverlayId; 101] = [
+pub(crate) const PAINT_ORDER: [OverlayId; 102] = [
     OverlayId::ErrorNotice,
     OverlayId::NetlistIncompletePrompt,
     OverlayId::PrintPreview,
@@ -295,6 +297,7 @@ pub(crate) const PAINT_ORDER: [OverlayId; 101] = [
     OverlayId::AssignFootprints,
     OverlayId::SheetNumbering,
     OverlayId::SheetSync,
+    OverlayId::DeviceSheetPicker,
     OverlayId::BoardReannotate,
     OverlayId::CreateRooms,
     OverlayId::FabOutputs,
@@ -458,6 +461,7 @@ pub(crate) fn swallows_scroll(id: OverlayId) -> bool {
         | OverlayId::AssignFootprints
         | OverlayId::SheetNumbering
         | OverlayId::SheetSync
+        | OverlayId::DeviceSheetPicker
         | OverlayId::BoardReannotate
         | OverlayId::CreateRooms
         | OverlayId::FabOutputs
@@ -734,6 +738,7 @@ impl Signex {
             OverlayId::AssignFootprints => layers.extend(self.assign_footprints_overlay()),
             OverlayId::SheetNumbering => layers.extend(self.sheet_numbering_overlay()),
             OverlayId::SheetSync => layers.extend(self.sheet_sync_overlay()),
+            OverlayId::DeviceSheetPicker => layers.extend(self.device_sheet_overlay()),
             OverlayId::BoardReannotate => layers.extend(self.board_reannotate_overlay()),
             OverlayId::CreateRooms => layers.extend(self.create_rooms_overlay()),
             OverlayId::FabOutputs => layers.extend(self.fab_outputs_overlay()),

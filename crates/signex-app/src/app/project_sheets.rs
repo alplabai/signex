@@ -549,10 +549,12 @@ fn read_any(path: &Path) -> Result<Option<String>, SheetUnreadable> {
     }
 }
 
-/// [`read_any`] under `confine` (a headless or agent run): only a sheet
-/// inside that project folder, decided on the opened file (#3080, #3443).
-/// A refusal (kind `Other`) is `Refused`, as the path guard's was.
-fn read_confined(confine: Option<&Path>, path: &Path) -> Result<Option<String>, SheetUnreadable> {
+/// [`read_any`] under `confine` (headless or agent run): only a file inside that folder, decided
+/// on the opened file (#3080, #3443); a refusal (kind `Other`) is `Refused`.
+pub(crate) fn read_confined(
+    confine: Option<&Path>,
+    path: &Path,
+) -> Result<Option<String>, SheetUnreadable> {
     use UnreadableCause::{ReadFailed, Refused};
     if confine.is_none() {
         return read_any(path);
@@ -1239,6 +1241,7 @@ mod tests {
             fields_autoplaced: false,
             pins: Vec::new(),
             instances: Vec::new(),
+            library_sheet: None,
         }
     }
 

@@ -51,6 +51,7 @@ fn empty_sheet() -> SchematicSheet {
         drawing_placements: Default::default(),
         frame: Default::default(),
         page: Default::default(),
+        page_template: None,
         font_family: None,
         typst_release: None,
     }

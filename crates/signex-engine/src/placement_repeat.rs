@@ -77,6 +77,7 @@ fn clear_objects(sheet: &mut SchematicSheet) {
         drawing_placements: _,
         frame: _,
         page: _,
+        page_template: _,
         unknown: _,
     } = sheet;
     symbols.clear();
@@ -134,6 +135,7 @@ fn append_objects(merged: &mut SchematicSheet, copy: SchematicSheet) {
         drawing_placements: _,
         frame: _,
         page: _,
+        page_template: _,
         unknown: _,
     } = copy;
     merged.symbols.extend(symbols);

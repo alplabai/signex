@@ -89,6 +89,11 @@ fn every_need() -> Vec<Needs> {
             all.push(need);
         }
     }
+    // No tool is planned since #3511 and #3512, so no catalog id reaches
+    // `Planned`; its reason stays pinned for the next planned tool.
+    if !all.contains(&Needs::Planned) {
+        all.push(Needs::Planned);
+    }
     all
 }
 

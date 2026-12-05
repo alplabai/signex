@@ -182,7 +182,7 @@ pub use outline::{
 pub use page_flow::step_reference;
 pub use page_map::{
     PageHit, PagePoint, PageRect, PageReference, REFERENCE_LINK_PREFIX, SourceSpot,
-    reference_of_link,
+    TIMING_LINK_PREFIX, reference_of_link,
 };
 pub use preview::{PageColours, preview_inputs};
 pub use record::{
@@ -281,3 +281,5 @@ mod tests_scope;
 mod tests_timing;
 #[cfg(test)]
 mod tests_timing_file;
+#[cfg(test)]
+mod tests_timing_page;

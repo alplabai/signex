@@ -264,6 +264,7 @@ notebook_reference_card	-	f2929686b07ef725
 notebook_reference_picker	-	f2929686b07ef725
 notebook_references	-	f2929686b07ef725
 notebook_timeline	-	f2929686b07ef725
+notebook_timing_svg	-	f2929686b07ef725
 notebook_view	-	f2929686b07ef725
 number_schematic_sheets	ProjectSheet	b9cf07c7e6ca1a9f
 open_child_sheet	-	f2929686b07ef725
@@ -333,7 +334,7 @@ place_bus_entry	Schematic	8e09f593453af6e9
 place_compile_mask	Schematic	8e09f593453af6e9
 place_component	-	4e7c417219dca1bf
 place_design_block	Schematic	8e09f593453af6e9
-place_device_sheet_symbol	Planned	51d88627df287325
+place_device_sheet_symbol	Schematic	8e09f593453af6e9
 place_diff_pair	Schematic	8e09f593453af6e9
 place_global_label	Schematic	8e09f593453af6e9
 place_graphic	Schematic	8e09f593453af6e9

@@ -611,18 +611,20 @@ mod tests {
         let _ = crate::diagnostics::init_logging();
         let (mut app, _task) = Signex::new();
 
-        let command = AppCommandId::new("place_device_sheet_symbol").unwrap();
+        // Up Hierarchy with no sheet open: no tool is planned since #3511
+        // and #3512, so a handler that explains itself stands in.
+        let command = AppCommandId::new("navigate_up_hierarchy").unwrap();
         let (outcome, _task) = app.dispatch_command_reporting(&command, CommandArgs::none(), None);
 
         assert!(
             matches!(&outcome, CommandOutcome::Disabled { reason }
-                if reason.render_en_us() == "Planned, not available yet"),
+                if reason.render_en_us() == "The active sheet has no parent sheet"),
             "{outcome:?}"
         );
         assert!(
-            crate::diagnostics::recent_entries().iter().any(|e| e
-                .message
-                .starts_with("Planned, not available yet: Device Sheet Symbol")),
+            crate::diagnostics::recent_entries()
+                .iter()
+                .any(|e| e.message.starts_with("Up Hierarchy:")),
             "the handler ran and explained"
         );
     }

@@ -11,6 +11,7 @@ mod backdrop;
 mod board_menu;
 mod board_part_rows;
 mod components_row;
+mod device_sheet_rows;
 mod dock_tab;
 mod grid_picker;
 mod grid_preview;

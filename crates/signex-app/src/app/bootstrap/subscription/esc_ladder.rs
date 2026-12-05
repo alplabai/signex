@@ -281,6 +281,8 @@ impl OpenOverlays {
             OverlayId::SheetSync => self
                 .sheet_sync_open
                 .then(|| Message::from(crate::app::SheetSyncMsg::CancelRequested)),
+            // A kit modal: its own spec claims Esc first (`kit_modals`).
+            OverlayId::DeviceSheetPicker => None,
             OverlayId::BoardReannotate => self
                 .board_reannotate_open
                 .then(|| Message::from(crate::app::BoardReannotateMsg::CancelRequested)),

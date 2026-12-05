@@ -55,6 +55,8 @@ mod pour_cutouts;
 mod refinement_extras;
 mod sch_rows;
 mod sch_token;
+mod sheet_template;
+mod sheet_template_rows;
 mod stackup;
 mod text_extents_extras;
 mod text_size_repair;
@@ -100,6 +102,8 @@ mod bus_style_tests;
 #[cfg(test)]
 mod curve_drawing_tests;
 #[cfg(test)]
+mod device_sheet_link_tests;
+#[cfg(test)]
 mod directive_tests;
 #[cfg(test)]
 mod drawing_placement_tests;
@@ -135,6 +139,8 @@ mod note_format_tests;
 mod note_layout_tests;
 #[cfg(test)]
 mod object_lock_tests;
+#[cfg(test)]
+mod page_template_tests;
 #[cfg(test)]
 mod part_field_expression_tests;
 #[cfg(test)]
@@ -175,6 +181,8 @@ mod refinement_tests;
 mod sheet_frame_tests;
 #[cfg(test)]
 mod sheet_page_tests;
+#[cfg(test)]
+mod sheet_template_tests;
 #[cfg(test)]
 mod sheet_variables_tests;
 #[cfg(test)]
@@ -225,10 +233,15 @@ pub use pcb_token::{
 pub use sch_rows::{SchComponentRow, SchJunctionRow, SchLabelRow, SchWireRow};
 pub use sch_token::{
     SNXSCH_FORMAT_BLANKET_POURS, SNXSCH_FORMAT_BUS_STYLE, SNXSCH_FORMAT_CURVES,
-    SNXSCH_FORMAT_DIRECTIVE_DISPLAY, SNXSCH_FORMAT_EXPLICIT_NO_FILL, SNXSCH_FORMAT_NET_PARAMETERS,
-    SNXSCH_FORMAT_NO_ERC_RULES, SNXSCH_FORMAT_PIN_INSIDE_MARKS, SNXSCH_FORMAT_PROJECT_BODIES,
-    SNXSCH_FORMAT_REFINEMENT, SNXSCH_FORMAT_TIMING_DIAGRAMS, SNXSCH_FORMAT_V1, SNXSCH_VERSION,
-    snxsch_token,
+    SNXSCH_FORMAT_DEVICE_SHEETS, SNXSCH_FORMAT_DIRECTIVE_DISPLAY, SNXSCH_FORMAT_EXPLICIT_NO_FILL,
+    SNXSCH_FORMAT_NET_PARAMETERS, SNXSCH_FORMAT_NO_ERC_RULES, SNXSCH_FORMAT_PIN_INSIDE_MARKS,
+    SNXSCH_FORMAT_PROJECT_BODIES, SNXSCH_FORMAT_REFINEMENT, SNXSCH_FORMAT_TIMING_DIAGRAMS,
+    SNXSCH_FORMAT_V1, SNXSCH_VERSION, snxsch_token,
+};
+pub use sheet_template::{
+    CUSTOM_PAGE_TOKEN, MAX_TEMPLATE_CELLS, MAX_TEMPLATE_FIELDS, SNXSHT_FORMAT_V1, SNXSHT_VERSION,
+    SheetTemplateError, SheetTemplateFile, SheetTemplateUnknown, TemplateCell, TemplateField,
+    TemplateFontStyle, TemplateFrame, TemplatePageSize, TemplateTitleBlock,
 };
 pub use text_size_repair::MAX_TEXT_SIZE_MM;
 pub use tsv::{parse_tsv_block, write_tsv_block};
@@ -608,6 +621,7 @@ impl SnxSchematic {
             drawing_placements,
             frame: sheet_extras.frame.settings,
             page: sheet_extras.page.settings,
+            page_template: sheet_extras.page.template,
             unknown: SheetUnknown {
                 manifest: raw.unknown,
                 extras: {
@@ -628,6 +642,7 @@ impl SnxSchematic {
                 source_hash: None,
                 bodies_pending: false,
                 body_table: None,
+                library_device: None,
                 note_formats: unread_note_formats,
                 note_layouts: unread_note_layouts,
             },

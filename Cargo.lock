@@ -1556,7 +1556,7 @@ checksum = "117240f60069e65410b3ae1bb213295bd828f707b5bec6596a1afc8793ce0cbc"
 [[package]]
 name = "dpi"
 version = "0.1.1"
-source = "git+https://github.com/alplabai/winit.git?rev=0570f8454e03e9d86bbc079047a54a82a766ffaf#0570f8454e03e9d86bbc079047a54a82a766ffaf"
+source = "git+https://github.com/alplabai/winit.git?rev=cb4f2acd880df0eb0983393c0be98a95b4fdc032#cb4f2acd880df0eb0983393c0be98a95b4fdc032"
 
 [[package]]
 name = "dpi"
@@ -2943,7 +2943,7 @@ dependencies = [
 [[package]]
 name = "iced"
 version = "0.15.0-dev"
-source = "git+https://github.com/alplabai/iced?rev=cc3924c4c0c210e14380915510d7aa9b3ddc0e53#cc3924c4c0c210e14380915510d7aa9b3ddc0e53"
+source = "git+https://github.com/alplabai/iced?rev=d8aa6f0ba94f4705706c649bffd3b1a6876cf061#d8aa6f0ba94f4705706c649bffd3b1a6876cf061"
 dependencies = [
  "iced_core",
  "iced_debug",
@@ -2972,7 +2972,7 @@ dependencies = [
 [[package]]
 name = "iced_core"
 version = "0.15.0-dev"
-source = "git+https://github.com/alplabai/iced?rev=cc3924c4c0c210e14380915510d7aa9b3ddc0e53#cc3924c4c0c210e14380915510d7aa9b3ddc0e53"
+source = "git+https://github.com/alplabai/iced?rev=d8aa6f0ba94f4705706c649bffd3b1a6876cf061#d8aa6f0ba94f4705706c649bffd3b1a6876cf061"
 dependencies = [
  "bitflags 2.11.1",
  "bytes",
@@ -2991,7 +2991,7 @@ dependencies = [
 [[package]]
 name = "iced_debug"
 version = "0.15.0-dev"
-source = "git+https://github.com/alplabai/iced?rev=cc3924c4c0c210e14380915510d7aa9b3ddc0e53#cc3924c4c0c210e14380915510d7aa9b3ddc0e53"
+source = "git+https://github.com/alplabai/iced?rev=d8aa6f0ba94f4705706c649bffd3b1a6876cf061#d8aa6f0ba94f4705706c649bffd3b1a6876cf061"
 dependencies = [
  "iced_core",
  "iced_futures",
@@ -3022,7 +3022,7 @@ dependencies = [
 [[package]]
 name = "iced_futures"
 version = "0.15.0-dev"
-source = "git+https://github.com/alplabai/iced?rev=cc3924c4c0c210e14380915510d7aa9b3ddc0e53#cc3924c4c0c210e14380915510d7aa9b3ddc0e53"
+source = "git+https://github.com/alplabai/iced?rev=d8aa6f0ba94f4705706c649bffd3b1a6876cf061#d8aa6f0ba94f4705706c649bffd3b1a6876cf061"
 dependencies = [
  "futures",
  "iced_core",
@@ -3036,7 +3036,7 @@ dependencies = [
 [[package]]
 name = "iced_graphics"
 version = "0.15.0-dev"
-source = "git+https://github.com/alplabai/iced?rev=cc3924c4c0c210e14380915510d7aa9b3ddc0e53#cc3924c4c0c210e14380915510d7aa9b3ddc0e53"
+source = "git+https://github.com/alplabai/iced?rev=d8aa6f0ba94f4705706c649bffd3b1a6876cf061#d8aa6f0ba94f4705706c649bffd3b1a6876cf061"
 dependencies = [
  "bitflags 2.11.1",
  "bytemuck",
@@ -3056,7 +3056,7 @@ dependencies = [
 [[package]]
 name = "iced_program"
 version = "0.15.0-dev"
-source = "git+https://github.com/alplabai/iced?rev=cc3924c4c0c210e14380915510d7aa9b3ddc0e53#cc3924c4c0c210e14380915510d7aa9b3ddc0e53"
+source = "git+https://github.com/alplabai/iced?rev=d8aa6f0ba94f4705706c649bffd3b1a6876cf061#d8aa6f0ba94f4705706c649bffd3b1a6876cf061"
 dependencies = [
  "iced_graphics",
  "iced_runtime",
@@ -3065,7 +3065,7 @@ dependencies = [
 [[package]]
 name = "iced_renderer"
 version = "0.15.0-dev"
-source = "git+https://github.com/alplabai/iced?rev=cc3924c4c0c210e14380915510d7aa9b3ddc0e53#cc3924c4c0c210e14380915510d7aa9b3ddc0e53"
+source = "git+https://github.com/alplabai/iced?rev=d8aa6f0ba94f4705706c649bffd3b1a6876cf061#d8aa6f0ba94f4705706c649bffd3b1a6876cf061"
 dependencies = [
  "iced_graphics",
  "iced_vello_cpu",
@@ -3077,7 +3077,7 @@ dependencies = [
 [[package]]
 name = "iced_runtime"
 version = "0.15.0-dev"
-source = "git+https://github.com/alplabai/iced?rev=cc3924c4c0c210e14380915510d7aa9b3ddc0e53#cc3924c4c0c210e14380915510d7aa9b3ddc0e53"
+source = "git+https://github.com/alplabai/iced?rev=d8aa6f0ba94f4705706c649bffd3b1a6876cf061#d8aa6f0ba94f4705706c649bffd3b1a6876cf061"
 dependencies = [
  "bytes",
  "iced_core",
@@ -3088,7 +3088,7 @@ dependencies = [
 [[package]]
 name = "iced_selector"
 version = "0.15.0-dev"
-source = "git+https://github.com/alplabai/iced?rev=cc3924c4c0c210e14380915510d7aa9b3ddc0e53#cc3924c4c0c210e14380915510d7aa9b3ddc0e53"
+source = "git+https://github.com/alplabai/iced?rev=d8aa6f0ba94f4705706c649bffd3b1a6876cf061#d8aa6f0ba94f4705706c649bffd3b1a6876cf061"
 dependencies = [
  "iced_core",
 ]
@@ -3096,7 +3096,7 @@ dependencies = [
 [[package]]
 name = "iced_test"
 version = "0.15.0-dev"
-source = "git+https://github.com/alplabai/iced?rev=cc3924c4c0c210e14380915510d7aa9b3ddc0e53#cc3924c4c0c210e14380915510d7aa9b3ddc0e53"
+source = "git+https://github.com/alplabai/iced?rev=d8aa6f0ba94f4705706c649bffd3b1a6876cf061#d8aa6f0ba94f4705706c649bffd3b1a6876cf061"
 dependencies = [
  "iced_futures",
  "iced_program",
@@ -3112,7 +3112,7 @@ dependencies = [
 [[package]]
 name = "iced_vello_cpu"
 version = "0.15.0-dev"
-source = "git+https://github.com/alplabai/iced?rev=cc3924c4c0c210e14380915510d7aa9b3ddc0e53#cc3924c4c0c210e14380915510d7aa9b3ddc0e53"
+source = "git+https://github.com/alplabai/iced?rev=d8aa6f0ba94f4705706c649bffd3b1a6876cf061#d8aa6f0ba94f4705706c649bffd3b1a6876cf061"
 dependencies = [
  "bytemuck",
  "iced_debug",
@@ -3127,7 +3127,7 @@ dependencies = [
 [[package]]
 name = "iced_wgpu"
 version = "0.15.0-dev"
-source = "git+https://github.com/alplabai/iced?rev=cc3924c4c0c210e14380915510d7aa9b3ddc0e53#cc3924c4c0c210e14380915510d7aa9b3ddc0e53"
+source = "git+https://github.com/alplabai/iced?rev=d8aa6f0ba94f4705706c649bffd3b1a6876cf061#d8aa6f0ba94f4705706c649bffd3b1a6876cf061"
 dependencies = [
  "bitflags 2.11.1",
  "bytemuck",
@@ -3138,6 +3138,7 @@ dependencies = [
  "iced_graphics",
  "log",
  "lyon",
+ "objc2-quartz-core",
  "resvg 0.48.1",
  "rustc-hash 2.1.2",
  "thiserror 2.0.18",
@@ -3147,7 +3148,7 @@ dependencies = [
 [[package]]
 name = "iced_widget"
 version = "0.15.0-dev"
-source = "git+https://github.com/alplabai/iced?rev=cc3924c4c0c210e14380915510d7aa9b3ddc0e53#cc3924c4c0c210e14380915510d7aa9b3ddc0e53"
+source = "git+https://github.com/alplabai/iced?rev=d8aa6f0ba94f4705706c649bffd3b1a6876cf061#d8aa6f0ba94f4705706c649bffd3b1a6876cf061"
 dependencies = [
  "iced_renderer",
  "iced_runtime",
@@ -3161,7 +3162,7 @@ dependencies = [
 [[package]]
 name = "iced_winit"
 version = "0.15.0-dev"
-source = "git+https://github.com/alplabai/iced?rev=cc3924c4c0c210e14380915510d7aa9b3ddc0e53#cc3924c4c0c210e14380915510d7aa9b3ddc0e53"
+source = "git+https://github.com/alplabai/iced?rev=d8aa6f0ba94f4705706c649bffd3b1a6876cf061#d8aa6f0ba94f4705706c649bffd3b1a6876cf061"
 dependencies = [
  "arboard",
  "block2",
@@ -4430,8 +4431,7 @@ checksum = "13d2233c9842d08cfe13f9eac96e207ca6a2ea10b80259ebe8ad0268be27d2af"
 [[package]]
 name = "naga"
 version = "30.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a616d2fb8c89516ac2723a581f69d6c18576046bed761bd6b305e5618e6ae130"
+source = "git+https://github.com/alplabai/wgpu.git?rev=e738655e169b416fb53c31e3ceb9581d1a63035e#e738655e169b416fb53c31e3ceb9581d1a63035e"
 dependencies = [
  "arrayvec",
  "bit-set 0.10.0",
@@ -4456,8 +4456,7 @@ dependencies = [
 [[package]]
 name = "naga-types"
 version = "30.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "590afbf58a6f4f62873cd5cff4468061844bafa1cdf399cc954537c22d768d49"
+source = "git+https://github.com/alplabai/wgpu.git?rev=e738655e169b416fb53c31e3ceb9581d1a63035e#e738655e169b416fb53c31e3ceb9581d1a63035e"
 dependencies = [
  "hashbrown 0.17.2",
  "indexmap",
@@ -6600,6 +6599,7 @@ dependencies = [
  "signex-req",
  "signex-sketch",
  "signex-types",
+ "signex-wavedrom",
  "signex-widgets",
  "tempfile",
  "tokio",
@@ -9545,8 +9545,7 @@ checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
 [[package]]
 name = "wgpu"
 version = "30.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "527ccdf43dd5b2e8676eed9984ce00e2bbb0a1b85b70c1969dcb6cd2eb55ab9e"
+source = "git+https://github.com/alplabai/wgpu.git?rev=e738655e169b416fb53c31e3ceb9581d1a63035e#e738655e169b416fb53c31e3ceb9581d1a63035e"
 dependencies = [
  "arrayvec",
  "bitflags 2.11.1",
@@ -9575,8 +9574,7 @@ dependencies = [
 [[package]]
 name = "wgpu-core"
 version = "30.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "14c018fce9b6270aa203c2fdd56f3cce996713534bd757e4ea58c8560b121f14"
+source = "git+https://github.com/alplabai/wgpu.git?rev=e738655e169b416fb53c31e3ceb9581d1a63035e#e738655e169b416fb53c31e3ceb9581d1a63035e"
 dependencies = [
  "arrayvec",
  "bit-set 0.10.0",
@@ -9609,8 +9607,7 @@ dependencies = [
 [[package]]
 name = "wgpu-core-deps-apple"
 version = "30.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "061f3d319a40d39d00b1ecc2c33b89fe21d4e6fe01859df3500a3a8ecccd6b68"
+source = "git+https://github.com/alplabai/wgpu.git?rev=e738655e169b416fb53c31e3ceb9581d1a63035e#e738655e169b416fb53c31e3ceb9581d1a63035e"
 dependencies = [
  "wgpu-hal",
 ]
@@ -9618,8 +9615,7 @@ dependencies = [
 [[package]]
 name = "wgpu-core-deps-emscripten"
 version = "30.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d98b86cf4abf524a902dd35f18ca6a3f08fc2ae9847c8f10b48e30491b1f0b86"
+source = "git+https://github.com/alplabai/wgpu.git?rev=e738655e169b416fb53c31e3ceb9581d1a63035e#e738655e169b416fb53c31e3ceb9581d1a63035e"
 dependencies = [
  "wgpu-hal",
 ]
@@ -9627,8 +9623,7 @@ dependencies = [
 [[package]]
 name = "wgpu-core-deps-windows-linux-android"
 version = "30.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7586165fd5f6d881cb9ce4bb71f40d6caab2c0f1837e3fc1d9788a197fb6004f"
+source = "git+https://github.com/alplabai/wgpu.git?rev=e738655e169b416fb53c31e3ceb9581d1a63035e#e738655e169b416fb53c31e3ceb9581d1a63035e"
 dependencies = [
  "wgpu-hal",
 ]
@@ -9636,8 +9631,7 @@ dependencies = [
 [[package]]
 name = "wgpu-hal"
 version = "30.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b6b7fb58561a792bc237628ba0792e332de418fefe145f13b5ed8201e6d52f58"
+source = "git+https://github.com/alplabai/wgpu.git?rev=e738655e169b416fb53c31e3ceb9581d1a63035e#e738655e169b416fb53c31e3ceb9581d1a63035e"
 dependencies = [
  "android_system_properties",
  "arrayvec",
@@ -9692,8 +9686,7 @@ dependencies = [
 [[package]]
 name = "wgpu-naga-bridge"
 version = "30.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d2f62e73117bb7a62bfd9c5a5841438a823f6566c6442a808ee269d2d055c081"
+source = "git+https://github.com/alplabai/wgpu.git?rev=e738655e169b416fb53c31e3ceb9581d1a63035e#e738655e169b416fb53c31e3ceb9581d1a63035e"
 dependencies = [
  "naga",
  "wgpu-types",
@@ -9702,8 +9695,7 @@ dependencies = [
 [[package]]
 name = "wgpu-types"
 version = "30.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "99dad6f1fbdbbdb4c278a6508b059d44688f5cebddf78d005a46a31340269286"
+source = "git+https://github.com/alplabai/wgpu.git?rev=e738655e169b416fb53c31e3ceb9581d1a63035e#e738655e169b416fb53c31e3ceb9581d1a63035e"
 dependencies = [
  "bitflags 2.11.1",
  "bytemuck",
@@ -10168,7 +10160,7 @@ checksum = "d6bbff5f0aada427a1e5a6da5f1f98158182f26556f345ac9e04d36d0ebed650"
 [[package]]
 name = "winit"
 version = "0.30.13"
-source = "git+https://github.com/alplabai/winit.git?rev=0570f8454e03e9d86bbc079047a54a82a766ffaf#0570f8454e03e9d86bbc079047a54a82a766ffaf"
+source = "git+https://github.com/alplabai/winit.git?rev=cb4f2acd880df0eb0983393c0be98a95b4fdc032#cb4f2acd880df0eb0983393c0be98a95b4fdc032"
 dependencies = [
  "ahash",
  "android-activity",

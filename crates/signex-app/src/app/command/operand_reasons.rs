@@ -280,6 +280,11 @@ pub(crate) fn needs_operands_reason(command: &AppCommandId) -> Option<&'static s
              while routing, Shift+Space steps the corner mode and Tab pauses \
              the route for its width in Properties",
         ),
+        // #3522: a person right-clicks the timing figure in the preview.
+        "notebook_timing_svg" => Some(
+            "`notebook_timing_svg` needs the operands `document` and `label` — \
+             right-click the timing figure in the notebook preview for Copy as SVG or Save SVG",
+        ),
         // Mockup row 199: a person uses the notebook's margin lane.
         "export_notebook_timeline" => Some(
             "`export_notebook_timeline` needs the operands `document`, a target and `path` — \

@@ -198,6 +198,16 @@ pub(super) fn insertion_named(kind: &str, name: Option<&str>) -> Result<Insertio
     match kind {
         "component" => Ok(Insertion::Reference(Reference::Component(named()?.into()))),
         "net" => Ok(Insertion::Reference(Reference::Net(named()?.into()))),
+        // #3522: `name` picks a template of Block ▸ Timing diagram ▸.
+        "timing" => match name.map(str::trim).filter(|name| !name.is_empty()) {
+            None => Ok(Insertion::Timing { template: None }),
+            Some(id) => Insertion::timing_template(id).ok_or_else(|| {
+                let known: Vec<&str> = signex_wavedrom::templates().iter().map(|t| t.id).collect();
+                Translatable::new(ids::NOTEBOOK_TAB_CMD_BAD_TEMPLATE)
+                    .arg("value", id.to_string())
+                    .arg("templates", known.join(", "))
+            }),
+        },
         "pin" => {
             let name = named()?;
             Reference::dotted_pin(name)

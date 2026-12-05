@@ -742,6 +742,9 @@ pub enum EditMsg {
     /// Bottom-up hierarchy (#1276): a sheet symbol from a sheet, and the
     /// sheet entry sync with its preview.
     SheetSync(crate::app::SheetSyncMsg),
+    /// Device Sheet Symbol (#3511): the picker of the open libraries'
+    /// device sheets.
+    DeviceSheet(crate::app::DeviceSheetMsg),
     /// A power rail rename's sheet reads finished (mockup row 45).
     RailRename(crate::app::RailRenameMsg),
     /// Schematic tables (#1300): contents sheet, CSV, cell edits.

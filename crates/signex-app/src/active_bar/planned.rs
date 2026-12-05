@@ -14,10 +14,10 @@ use super::ActiveBarAction;
 
 /// Every tool that is still a placeholder, with the name the Messages line
 /// uses when it refuses the click.
-pub const PLANNED_TOOLS: &[(ActiveBarAction, &str)] = &[(
-    ActiveBarAction::PlaceDeviceSheetSymbol,
-    "Device Sheet Symbol",
-)];
+///
+/// Empty: the last two were built (#3511, #3512); the machinery stays for
+/// the next planned tool.
+pub const PLANNED_TOOLS: &[(ActiveBarAction, &str)] = &[];
 
 /// The user-facing name of `action` when it is a planned placeholder.
 pub fn planned_name(action: &ActiveBarAction) -> Option<&'static str> {
@@ -47,8 +47,8 @@ mod tests {
     /// fails here; add a real tool instead, or — if a placeholder really
     /// must ship — add its name to this list in the same change and say
     /// why in the PR.
-    /// Reuse Block left with #3512.
-    const EXPECTED: &[&str] = &["Device Sheet Symbol"];
+    /// Reuse Block left with #3512, Device Sheet Symbol with #3511.
+    const EXPECTED: &[&str] = &[];
 
     #[test]
     fn planned_tool_set_can_only_shrink() {
@@ -179,16 +179,21 @@ mod tests {
     }
 
     #[test]
-    fn a_bar_button_whose_action_is_planned_says_so() {
+    fn the_built_sheet_tools_read_their_plain_tooltip() {
         use super::super::{ActiveBarMsg, bar::button_tooltip};
         use signex_i18n::ids;
         let i18n = signex_i18n::I18n::en_us();
-        // #1280: the Harness button is live now; a planned sheet tool stands
-        // in for the planned case.
-        let planned = ActiveBarMsg::Action(ActiveBarAction::PlaceDeviceSheetSymbol);
+        // #1280, #3511, #3512: the Harness button, Device Sheet Symbol and
+        // Reuse Block are live, so none carries the planned suffix.
+        let reuse = ActiveBarMsg::Action(ActiveBarAction::PlaceReuseBlock);
         assert_eq!(
-            button_tooltip(&planned, ids::CHROME_ACTIVE_BAR_SHEET_SYMBOL, &i18n),
-            "Sheet Symbol — Planned — not available yet"
+            button_tooltip(&reuse, ids::CHROME_ACTIVE_BAR_SHEET_SYMBOL, &i18n),
+            "Sheet Symbol"
+        );
+        let device = ActiveBarMsg::Action(ActiveBarAction::PlaceDeviceSheetSymbol);
+        assert_eq!(
+            button_tooltip(&device, ids::CHROME_ACTIVE_BAR_SHEET_SYMBOL, &i18n),
+            "Sheet Symbol"
         );
         let harness = ActiveBarMsg::Action(ActiveBarAction::PlaceSignalHarness);
         assert_eq!(

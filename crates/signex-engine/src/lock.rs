@@ -218,6 +218,7 @@ fn locked_targets(cmd: &Command) -> Option<(Vec<Uuid>, &'static str)> {
         | Command::UpdateChildSheetStyle { .. }
         | Command::ReorderObjects { .. }
         | Command::ReconcileChildSheetPins { .. }
+        | Command::ApplyLibrarySheetPorts { .. }
         | Command::RenameChildSheetFile { .. }
         | Command::ModifyChildSheet { .. }
         | Command::SetChildSheetInstances { .. }
@@ -227,6 +228,7 @@ fn locked_targets(cmd: &Command) -> Option<(Vec<Uuid>, &'static str)> {
         | Command::SetSheetColor { .. }
         | Command::SetPageOrigin { .. }
         | Command::SetPageFormat { .. }
+        | Command::ApplyPageTemplate { .. }
         | Command::SetTitleBlockField { .. }
         | Command::SetSheetVariable { .. }
         | Command::ArrangeDrawings { .. }

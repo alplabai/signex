@@ -233,6 +233,8 @@ fn build(request: &BuildRequest, design: Option<&DesignInputs>) -> Result<BuiltP
         trust: export_runner.trust,
         now: &now,
         cache: &mut cache,
+        // The tab's timing drawings: a broken block prints greyed (Q-N7).
+        timings: request.timings.as_ref(),
     };
     let (export, _report) =
         export_pdf_running_cells(&sources, &request.options, &ident, |r| names.has(r), cells)

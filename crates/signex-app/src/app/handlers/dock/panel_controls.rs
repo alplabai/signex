@@ -694,6 +694,10 @@ impl Signex {
                     self.apply_sheet_frame_edit(edit);
                 }
             }
+            crate::panels::PanelMsg::PageTemplate(msg) => {
+                // A pick is one engine edit: `app/sheet_templates/pick.rs`.
+                follow = self.handle_page_template(msg.clone());
+            }
             crate::panels::PanelMsg::SetPageFormatMode(mode) => {
                 // Stored in the sheet, so it is saved and undoes (#3482).
                 self.document_view.panel_ctx.page_format_mode = *mode;

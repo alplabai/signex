@@ -393,6 +393,7 @@ fn sheet_symbol() -> ChildSheet {
             user_moved: false,
         }],
         instances: Vec::new(),
+        library_sheet: None,
     }
 }
 

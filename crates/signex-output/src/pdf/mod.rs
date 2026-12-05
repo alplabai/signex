@@ -24,7 +24,7 @@ use signex_types::schematic::SheetOrientation;
 use thiserror::Error;
 
 use crate::expression::{ExpressionTables, build_expression_tables, sheet_cell_value};
-use crate::template::TemplateId;
+use crate::template::Template;
 use crate::{ExportContext, Exporter, SubstitutionContext};
 
 pub mod block_diagram;
@@ -78,7 +78,11 @@ pub struct PdfOptions {
     pub orientation: SheetOrientation,
     pub colour_mode: ColourMode,
     pub page_range: PageRange,
-    pub sheet_template: Option<TemplateId>,
+    /// The frame template each page draws its frame and title block with,
+    /// by [`crate::SheetSnapshot::path`] (#3510); a page not listed draws
+    /// [`Template::standard`]. The app fills it from each sheet's
+    /// `page_template`.
+    pub sheet_templates: std::collections::HashMap<std::path::PathBuf, Template>,
     pub margins: Margins,
     pub scale: PdfScale,
     pub include_title_block: bool,
@@ -293,7 +297,7 @@ impl Default for PdfOptions {
             orientation: SheetOrientation::Landscape,
             colour_mode: ColourMode::Colour,
             page_range: PageRange::All,
-            sheet_template: None,
+            sheet_templates: std::collections::HashMap::new(),
             margins: Margins {
                 top_mm: 10.0,
                 right_mm: 10.0,

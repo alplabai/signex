@@ -44,6 +44,7 @@ fn sheet_symbol(pins: Vec<SheetPin>) -> ChildSheet {
         fields_autoplaced: false,
         pins,
         instances: Vec::new(),
+        library_sheet: None,
     }
 }
 
@@ -854,4 +855,77 @@ fn a_symbol_deleted_before_the_child_read_is_said() {
     assert_eq!(state.problem, Some(super::SheetSyncProblem::Stale));
     assert!(state.preview().is_none(), "no preview");
     assert_eq!(no_preview_lines(&rig.child, mark).len(), 1);
+}
+
+/// `symbol` linked to a library device sheet (#3511).
+fn device_symbol(symbol: ChildSheet) -> ChildSheet {
+    ChildSheet {
+        library_sheet: Some(signex_types::schematic::LibrarySheetLink {
+            library: "Stock".into(),
+            path: "child.snxsch".into(),
+            sheet_uuid: Uuid::from_u128(0x3511),
+        }),
+        ..symbol
+    }
+}
+
+/// #3511: a device sheet's ports come from its library sheet, so the sync
+/// dialog does not open on a device sheet symbol and says why.
+#[test]
+fn the_sync_does_not_open_on_a_device_sheet_symbol() {
+    let mut rig = rig(
+        vec![pin("NEW", "output", 2.54, false)],
+        vec![hierarchical("OLD", "output", 10.0)],
+    );
+    let parent_path = rig.app.document_state.active_path.clone().expect("parent");
+    let parent = SchematicSheet {
+        child_sheets: vec![device_symbol(sheet_symbol(vec![pin(
+            "NEW", "output", 2.54, false,
+        )]))],
+        ..SchematicSheet::default()
+    };
+    let engine =
+        signex_engine::Engine::new_with_path(parent, Some(parent_path.clone())).expect("engine");
+    rig.app.document_state.engines.insert(parent_path, engine);
+    let _ = crate::diagnostics::init_logging();
+    let mark = crate::diagnostics::newest_entry_id();
+    send(&mut rig.app, SheetSyncMsg::Requested);
+    assert!(rig.app.ui_state.sheet_sync.is_none(), "no dialog");
+    let said: Vec<String> = crate::diagnostics::entries_since(mark)
+        .entries
+        .into_iter()
+        .map(|e| e.message.replace(['\u{2068}', '\u{2069}'], ""))
+        .filter(|m| m.contains("is a device sheet symbol"))
+        .collect();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].contains("use Update from Library"), "{}", said[0]);
+}
+
+/// #3511 guard: Symbol to Sheet refuses a device sheet symbol at its apply,
+/// so it can never write into a library file: the child is not loaded to
+/// be written, its file is unchanged, and the dialog says why.
+#[test]
+fn symbol_to_sheet_never_writes_the_child_of_a_device_sheet_symbol() {
+    let mut rig = rig(
+        vec![pin("NEW", "output", 2.54, false)],
+        vec![hierarchical("OLD", "output", 10.0)],
+    );
+    send(&mut rig.app, SheetSyncMsg::Requested);
+    send(
+        &mut rig.app,
+        SheetSyncMsg::DirectionPicked(SheetSyncDirection::SymbolToSheet),
+    );
+    let state = rig.app.ui_state.sheet_sync.as_ref().expect("dialog open");
+    let preview = state.preview().expect("the child was read").clone();
+    // NEW and OLD share a direction, so the preview reads them as a rename.
+    assert!(!preview.is_empty(), "there is something to write");
+    let device = device_symbol(sheet_symbol(vec![pin("NEW", "output", 2.54, false)]));
+
+    rig.app.write_sync_to_sheet(&device, &preview);
+
+    assert!(!rig.app.document_state.engines.contains_key(&rig.child));
+    let on_disk = std::fs::read_to_string(&rig.child).expect("child file");
+    assert_eq!(on_disk, rig.child_text);
+    let state = rig.app.ui_state.sheet_sync.as_ref().expect("dialog kept");
+    assert_eq!(state.problem, Some(super::SheetSyncProblem::DeviceSheet));
 }

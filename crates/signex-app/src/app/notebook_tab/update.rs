@@ -61,6 +61,7 @@ impl Signex {
             M::BlockMenuToggled { project_id } => {
                 self.on_notebook(project_id, |tab| {
                     tab.block_menu = !tab.block_menu;
+                    tab.timing.cascade = false;
                     tab.picker = None;
                 });
                 Task::none()
@@ -209,23 +210,9 @@ impl Signex {
                 answer,
             } => self.notebook_command_compiled(*waiting, &path, answer.as_ref()),
             M::Cells(msg) => self.dispatch_notebook_cells_message(msg),
+            M::Timing(msg) => self.dispatch_notebook_timing_message(msg),
             M::EscapePressed { project_id } => {
-                self.on_notebook(project_id, |tab| {
-                    if tab.picker.is_some() {
-                        tab.picker = None;
-                    } else if tab.preview.menu.is_some() {
-                        tab.preview.menu = None;
-                    } else if tab.find.is_some() {
-                        tab.find = None;
-                    } else if tab.panes.side_open {
-                        tab.panes.side_open = false;
-                    } else if tab.block_menu {
-                        tab.block_menu = false;
-                    } else {
-                        // Last, the badge banner (decision Q12).
-                        tab.from_schematic.origin = None;
-                    }
-                });
+                self.on_notebook(project_id, escape);
                 Task::none()
             }
             M::ZoomPicked { project_id, zoom } => self.notebook_zoom_picked(project_id, zoom),
@@ -492,6 +479,31 @@ impl Signex {
         }
         start_new(doc, tab, NotebookFile::new(body));
         self.notebook_edited(id)
+    }
+}
+
+/// Esc on the tab: the first of these that is open closes: the picker, the
+/// `#wav…` completion, the page's reference or timing figure menu, the find
+/// bar, the side panel over the editor, the Block menu (its cascade first),
+/// and last the badge banner (decision Q12).
+fn escape(tab: &mut super::NotebookTab) {
+    if tab.picker.is_some() {
+        tab.picker = None;
+    } else if tab.timing.completion.is_some() {
+        tab.timing.completion = None;
+    } else if tab.preview.menu.is_some() || tab.timing.figure_menu.is_some() {
+        tab.preview.menu = None;
+        tab.timing.figure_menu = None;
+    } else if tab.find.is_some() {
+        tab.find = None;
+    } else if tab.panes.side_open {
+        tab.panes.side_open = false;
+    } else if tab.timing.cascade {
+        tab.timing.cascade = false;
+    } else if tab.block_menu {
+        tab.block_menu = false;
+    } else {
+        tab.from_schematic.origin = None;
     }
 }
 

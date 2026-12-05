@@ -211,8 +211,13 @@ impl Signex {
     }
 
     /// Symbol to Sheet: the preview's port changes on the child sheet, as
-    /// one undo step, left unsaved.
-    fn write_sync_to_sheet(&mut self, symbol: &ChildSheet, preview: &SheetSyncPreview) {
+    /// one undo step, left unsaved. Never on a device sheet symbol, whose
+    /// child is a library sheet (#3511).
+    pub(super) fn write_sync_to_sheet(&mut self, symbol: &ChildSheet, preview: &SheetSyncPreview) {
+        if symbol.library_sheet.is_some() {
+            self.note_sheet_sync_problem(SheetSyncProblem::DeviceSheet);
+            return;
+        }
         let Some(state) = self.ui_state.sheet_sync.as_ref() else {
             return;
         };
@@ -318,6 +323,9 @@ pub(super) fn reason(i18n: &I18n, problem: &SheetSyncProblem) -> String {
         }
         SheetSyncProblem::Stale => return t!(i18n, ids::SHEET_SYNC_WHY_STALE).into_string(),
         SheetSyncProblem::Changed => return t!(i18n, ids::SHEET_SYNC_WHY_CHANGED).into_string(),
+        SheetSyncProblem::DeviceSheet => {
+            return t!(i18n, ids::SHEET_SYNC_WHY_DEVICE).into_string();
+        }
         SheetSyncProblem::Busy(path) => (ids::SHEET_SYNC_WHY_BUSY, path),
         SheetSyncProblem::ReadOnly(path) => (ids::SHEET_SYNC_WHY_READ_ONLY, path),
         SheetSyncProblem::NotLoaded(path) => (ids::SHEET_SYNC_WHY_NOT_LOADED, path),

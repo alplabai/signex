@@ -8,6 +8,9 @@ mod clipboard_harness;
 mod clipboard_text;
 mod curve_info;
 mod derived_ids;
+mod device_sheet;
+#[cfg(test)]
+mod device_sheet_tests;
 pub mod font_uses;
 mod notice;
 pub use notice::{BarePin, EngineNotice, NoticeMark, RefusedPinDot};
@@ -144,6 +147,9 @@ pub use command::{
     AnnotateMode, Command, CommandKind, DrawingArrange, MirrorAxis, ReorderDirection,
     SelectionTransform, SheetEntryRename, SheetPort, SymbolEntryRenames, SymbolFlag,
     SymbolTextField, TextNoteProps, TextTarget,
+};
+pub use device_sheet::{
+    DevicePortChanges, device_port_changes, device_sheet_symbol, update_from_library_command,
 };
 pub use error::EngineError;
 pub use exec::change_component::{
@@ -951,6 +957,7 @@ impl Engine {
             | Command::MoveSymbolAbsolute { .. }
             | Command::ReorderObjects { .. }
             | Command::ReconcileChildSheetPins { .. }
+            | Command::ApplyLibrarySheetPorts { .. }
             | Command::RenameChildSheetFile { .. }
             | Command::ModifyChildSheet { .. }
             | Command::SetChildSheetInstances { .. }
@@ -959,6 +966,7 @@ impl Engine {
             | Command::SetSheetColor { .. }
             | Command::SetPageOrigin { .. }
             | Command::SetPageFormat { .. }
+            | Command::ApplyPageTemplate { .. }
             | Command::SetTitleBlockField { .. }
             | Command::SetSheetVariable { .. }
             | Command::SetDocumentFontFamily { .. }
@@ -1292,6 +1300,7 @@ mod tests {
                 },
             ],
             instances: Vec::new(),
+            library_sheet: None,
         });
 
         let mut engine = Engine::new(document).unwrap();
@@ -1354,6 +1363,7 @@ mod tests {
                 user_moved: true,
             }],
             instances: Vec::new(),
+            library_sheet: None,
         });
 
         let mut engine = Engine::new(document).unwrap();
@@ -1405,6 +1415,7 @@ mod tests {
                 user_moved: false,
             }],
             instances: Vec::new(),
+            library_sheet: None,
         });
 
         let mut engine = Engine::new(document).unwrap();
@@ -1457,6 +1468,7 @@ mod tests {
             fields_autoplaced: false,
             pins,
             instances: Vec::new(),
+            library_sheet: None,
         }
     }
 
@@ -2178,6 +2190,7 @@ mod tests {
             fields_autoplaced: false,
             pins: Vec::new(),
             instances: Vec::new(),
+            library_sheet: None,
         });
 
         let mut engine = Engine::new(document).unwrap();
@@ -2229,6 +2242,7 @@ mod tests {
                 user_moved: false,
             }],
             instances: Vec::new(),
+            library_sheet: None,
         });
 
         let mut engine = Engine::new(document).unwrap();
@@ -2280,6 +2294,7 @@ mod tests {
                 user_moved: false,
             }],
             instances: Vec::new(),
+            library_sheet: None,
         }
     }
 

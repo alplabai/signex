@@ -167,8 +167,8 @@
       text(weight: "bold", size: 0.85em, "PYTHON")
       if label != none { h(0.6em); raw(label) }
       if cell != none { h(1fr); text(size: 0.85em, cell.caption) }
-      // The PDF export's "print Python source" option (docs/NOTEBOOK_PDF.md).
-      let source = _cells.print_source or _on("python-source", false)
+      // The PDF export's "print block source" option (docs/NOTEBOOK_PDF.md).
+      let source = _cells.print_source or _on("print-block-source", false)
       if source and body != none { parbreak(); body }
       if label == none {
         parbreak()
@@ -223,9 +223,14 @@
     {
       text(weight: "bold", size: 0.85em, kind)
       if label != none { h(0.6em); raw(label) }
-      if entry != none and entry.facts != "" { h(1fr); text(size: 0.85em, entry.facts) }
+      // A source that does not read names its error line in place of the
+      // last good drawing's facts.
+      if entry != none and entry.error_line != none {
+        h(1fr)
+        text(size: 0.85em, fill: _amber, "JSON error, line " + str(entry.error_line))
+      } else if entry != none and entry.facts != "" { h(1fr); text(size: 0.85em, entry.facts) }
       // One "print block source" option for Python cells and timing blocks.
-      let source = _timings.print_source or _on("python-source", false)
+      let source = _timings.print_source or _on("print-block-source", false)
       if source and body != none { parbreak(); body }
       if label == none {
         parbreak()
@@ -235,7 +240,11 @@
         text(size: 0.9em, [Not drawn yet.])
       } else {
         if entry.svg != none {
-          figure(image(entry.svg, width: 100%), caption: caption)
+          // In the preview the drawing is a link "signex-timing:<label>"
+          // the tab's page map finds, for its right-click menu.
+          let drawing = image(entry.svg, width: 100%)
+          if _preview { drawing = link("signex-timing:" + label, drawing) }
+          figure(drawing, caption: caption)
         }
         if entry.error != none {
           parbreak()

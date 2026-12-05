@@ -227,6 +227,8 @@ pub struct PanelContext {
     pub selected_child_sheet: Option<signex_types::schematic::ChildSheet>,
     /// The file that sheet symbol resolves to from the sheet showing it.
     pub selected_child_sheet_file: Option<std::path::PathBuf>,
+    /// That sheet symbol's library sheet, when it is a device sheet symbol.
+    pub selected_device_sheet: Option<crate::app::device_sheet::DeviceSheetFacts>,
     /// The selected Net Parameters directive or Net Blanket, as its
     /// Properties read it (#1281, #1489).
     pub directive_panel: Option<Box<super::DirectivePanel>>,
@@ -334,6 +336,8 @@ pub struct PanelContext {
     pub footprint_filter_presets: Vec<crate::active_bar::FootprintFilterPreset>,
     /// Page formatting mode (Template / Standard / Custom).
     pub page_format_mode: PageFormatMode,
+    /// Page Options ▸ Template: the frame templates and the sheet's id (#3510).
+    pub page_templates: super::PageTemplateFacts,
     /// The active sheet's frame settings: border, title block, zone counts.
     pub sheet_frame: signex_types::schematic::SheetFrameSettings,
     /// The active sheet's coordinate origin.

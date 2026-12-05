@@ -188,6 +188,15 @@ fn page_view<'a>(
     if let Some(menu) = menu {
         layers.push(reference_menu(look, menu, scale));
     }
+    // #3522: a timing figure's Copy as SVG, Save SVG… and Show in source.
+    if let Some(figure) = tab
+        .timing
+        .figure_menu
+        .as_ref()
+        .filter(|figure| figure.at.page == page)
+    {
+        layers.push(super::timing::figure_menu(look, figure, scale));
+    }
     let content = match layers.len() {
         1 => layers.remove(0),
         _ => Stack::with_children(layers).boxed(),

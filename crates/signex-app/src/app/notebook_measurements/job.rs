@@ -60,6 +60,12 @@ pub(crate) enum Ask {
         caption: String,
         targets: Vec<Reference>,
     },
+    /// `notebook_timing_svg` (#3522): the timing block `label` as SVG,
+    /// written to `path` when there is one.
+    TimingSvg {
+        label: String,
+        path: Option<PathBuf>,
+    },
 }
 
 /// One command's work, captured in `update`.
@@ -203,6 +209,12 @@ pub(crate) fn run(job: Job) -> Result<Done, Translatable> {
             tab_edit = edited;
             value
         }
+        Ask::TimingSvg { label, path } => crate::app::notebook_tab::timing_svg_answer(
+            &sources,
+            &label,
+            path.as_deref(),
+            place.confine,
+        )?,
     };
     answer["notebook"] = json!(notebook);
     answer["load_problems"] = to_value(&problems)?;
@@ -344,9 +356,20 @@ fn mark_valid(
 
 /// Where a job writes: the notebook folder, and for a headless or agent run
 /// the project folder every write must land inside (#3080).
-struct NotebookPlace<'a> {
-    folder: &'a Path,
-    confine: Option<&'a Path>,
+pub(crate) struct NotebookPlace<'a> {
+    pub(crate) folder: &'a Path,
+    pub(crate) confine: Option<&'a Path>,
+}
+
+/// Blocking: write `bytes` as the file `target`, replacing one that is
+/// there; a headless or agent write lands only inside the project, through
+/// no link (#3080). The attachment copy and a timing block's SVG (#3522).
+pub(crate) fn write_bytes(
+    place: &NotebookPlace<'_>,
+    target: PathBuf,
+    bytes: Vec<u8>,
+) -> std::io::Result<()> {
+    write_file_in(place.confine, &target, &bytes, Landing::Replace)
 }
 
 /// The bytes of the file `from` to attach. Confined, only a regular file
@@ -405,7 +428,7 @@ fn attach(
         crate::app::notebook_project::confined_write(place.confine, &main).map_err(because)?;
     }
     crate::app::notebook_project::confined_write(place.confine, &target).map_err(because)?;
-    write_file_in(place.confine, &target, &bytes, Landing::Replace)
+    write_bytes(place, target, bytes)
         .map_err(|e| because(format!("{NOTEBOOK_DIR}/{} was not written: {e}", copy.to)))?;
     let edit = TabEdit::Append { call: call.clone() };
     let handed = write_or_hand(

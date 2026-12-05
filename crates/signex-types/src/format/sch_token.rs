@@ -87,17 +87,27 @@ pub const SNXSCH_FORMAT_DIRECTIVE_DISPLAY: &str = "snxsch/1.10";
 pub const SNXSCH_FORMAT_NET_PARAMETERS: &str = "snxsch/1.11";
 
 /// Written while the sheet holds a timing diagram
-/// (`[[extras.sheet.timing_diagrams]]`, #3522), refs-only or embedding,
-/// whatever else the sheet holds (1.12 is 1.11 plus timing diagrams). A build
-/// that reads up to 1.11 keeps the rows as an unknown key but would not show
-/// or edit them, so it opens 1.12 read-only. A sheet without one keeps its
-/// token, byte for byte. Format: `docs/architecture/snxsch-timing-diagram.md`.
+/// (`[[extras.sheet.timing_diagrams]]`, #3522) and no device sheet link,
+/// refs-only or embedding, whatever else the sheet holds (1.12 is 1.11 plus
+/// timing diagrams). A build that reads up to 1.11 keeps the rows as an
+/// unknown key but would not show or edit them, so it opens 1.12 read-only. A
+/// sheet without one keeps its token, byte for byte. Format:
+/// `docs/architecture/snxsch-timing-diagram.md`.
 pub const SNXSCH_FORMAT_TIMING_DIAGRAMS: &str = "snxsch/1.12";
+
+/// Written while a sheet symbol links its child sheet to a library device
+/// schematic (`library_sheet` in `[extras.sheet] child_sheets`, #3511),
+/// refs-only or embedding, whatever else the sheet holds (1.13 is 1.12 plus
+/// device sheet links, so a sheet with both writes 1.13). A build that reads
+/// up to 1.12 drops the unknown key of its typed sheet symbol on save, so it
+/// opens 1.13 read-only. A sheet without a link keeps its token, byte for
+/// byte.
+pub const SNXSCH_FORMAT_DEVICE_SHEETS: &str = "snxsch/1.13";
 
 /// `.snxsch` version policy: a newer minor opens read-only. A save writes the
 /// lowest token its content needs ([`snxsch_token`]).
 pub const SNXSCH_VERSION: FormatVersion = FormatVersion {
-    current: SNXSCH_FORMAT_TIMING_DIAGRAMS,
+    current: SNXSCH_FORMAT_DEVICE_SHEETS,
     readable: &[
         "snxsch/1",
         SNXSCH_FORMAT_V1,
@@ -112,6 +122,7 @@ pub const SNXSCH_VERSION: FormatVersion = FormatVersion {
         SNXSCH_FORMAT_DIRECTIVE_DISPLAY,
         SNXSCH_FORMAT_NET_PARAMETERS,
         SNXSCH_FORMAT_TIMING_DIAGRAMS,
+        SNXSCH_FORMAT_DEVICE_SHEETS,
     ],
     newer_minor: NewerMinor::ReadOnly,
     missing: MissingToken::Refused,
@@ -148,20 +159,33 @@ fn has_net_parameters(sheet: &SchematicSheet) -> bool {
     sheet.net_parameters.values().any(|rows| !rows.is_empty())
 }
 
+/// Whether a sheet symbol of `sheet` links a library device schematic
+/// (#3511).
+fn has_device_sheets(sheet: &SchematicSheet) -> bool {
+    sheet
+        .child_sheets
+        .iter()
+        .any(|child| child.library_sheet.is_some())
+}
+
 /// Whether `sheet` holds a timing diagram (#3522).
 fn has_timing_diagrams(sheet: &SchematicSheet) -> bool {
     sheet.drawings.iter().any(SchDrawing::needs_timing_format)
 }
 
-/// The token a save of `sheet` writes: [`SNXSCH_FORMAT_TIMING_DIAGRAMS`]
-/// while it holds a timing diagram, else [`SNXSCH_FORMAT_NET_PARAMETERS`]
-/// while a net has a parameter; else a refs-only save (its bodies leave the
-/// file) writes [`SNXSCH_FORMAT_DIRECTIVE_DISPLAY`] when a directive has a
-/// Display other than Box, else [`SNXSCH_FORMAT_BLANKET_POURS`] when a Net
-/// Blanket asks for a board pour, else [`SNXSCH_FORMAT_PROJECT_BODIES`]; an
-/// embedding save writes [`snxsch_token`].
+/// The token a save of `sheet` writes: [`SNXSCH_FORMAT_DEVICE_SHEETS`] while
+/// a sheet symbol links a device schematic, else
+/// [`SNXSCH_FORMAT_TIMING_DIAGRAMS`] while it holds a timing diagram, else
+/// [`SNXSCH_FORMAT_NET_PARAMETERS`] while a net has a parameter; else a
+/// refs-only save (its bodies leave the file) writes
+/// [`SNXSCH_FORMAT_DIRECTIVE_DISPLAY`] when a directive has a Display other
+/// than Box, else [`SNXSCH_FORMAT_BLANKET_POURS`] when a Net Blanket asks for
+/// a board pour, else [`SNXSCH_FORMAT_PROJECT_BODIES`]; an embedding save
+/// writes [`snxsch_token`].
 pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'static str {
-    if has_timing_diagrams(sheet) {
+    if has_device_sheets(sheet) {
+        SNXSCH_FORMAT_DEVICE_SHEETS
+    } else if has_timing_diagrams(sheet) {
         SNXSCH_FORMAT_TIMING_DIAGRAMS
     } else if has_net_parameters(sheet) {
         SNXSCH_FORMAT_NET_PARAMETERS
@@ -177,6 +201,8 @@ pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'sta
 }
 
 /// The token an embedding save of `sheet` writes:
+/// [`SNXSCH_FORMAT_DEVICE_SHEETS`] when a sheet symbol links a device
+/// schematic, else
 /// [`SNXSCH_FORMAT_TIMING_DIAGRAMS`] when it holds a timing diagram, else
 /// [`SNXSCH_FORMAT_NET_PARAMETERS`] when a net has a parameter, else
 /// [`SNXSCH_FORMAT_DIRECTIVE_DISPLAY`] when a directive has a Display other
@@ -193,7 +219,9 @@ pub(super) fn snxsch_token_for(sheet: &SchematicSheet, refs_only: bool) -> &'sta
 /// a sheet whose last such object is removed goes back to the lower token. A
 /// refs-only save carries no body, so no explicit No fill either.
 pub fn snxsch_token(sheet: &SchematicSheet) -> &'static str {
-    if has_timing_diagrams(sheet) {
+    if has_device_sheets(sheet) {
+        SNXSCH_FORMAT_DEVICE_SHEETS
+    } else if has_timing_diagrams(sheet) {
         SNXSCH_FORMAT_TIMING_DIAGRAMS
     } else if has_net_parameters(sheet) {
         SNXSCH_FORMAT_NET_PARAMETERS

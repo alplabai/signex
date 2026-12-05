@@ -132,6 +132,7 @@ fn add_child(sheet: &mut SchematicSheet, rng: &mut Lcg) {
         fields_autoplaced: false,
         pins,
         instances: Vec::new(),
+        library_sheet: None,
     });
 }
 

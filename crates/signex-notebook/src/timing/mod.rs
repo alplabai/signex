@@ -2,12 +2,14 @@
 //! ... ```]` block holds WaveJSON, which `signex-wavedrom` draws as SVG.
 //! This module finds the blocks ([`timing_blocks`]), draws them for the
 //! page ([`TimingCache`], [`draw_timings`]) in the page's print theme
-//! ([`page_theme`]) and writes a new block ([`block_text`]). A file that
+//! ([`page_theme`]), draws one as SVG to copy or save ([`timing_svg`])
+//! and writes a new block ([`block_text`]). A file that
 //! holds a block is written as `snxnbk/1.1` ([`has_timing_block`]).
 //! Rules: `docs/WAVEFORMS.md` and `docs/FORMAT_VERSIONS.md`.
 
 mod cache;
 mod page;
+mod svg;
 mod theme;
 
 use std::collections::BTreeSet;
@@ -15,10 +17,12 @@ use std::collections::BTreeSet;
 use crate::fenced::{
     FencedKind, FencedProblem, calls_function, column_of, fence_for, fenced_calls, line_of,
 };
+use crate::outline::Outline;
 use crate::sources::NotebookSources;
 
 pub use cache::{TimingCache, draw_timings};
 pub use page::{PageTiming, PageTimings, TimingDrawing, TimingError, TimingKind, TimingWarning};
+pub use svg::{TimingSvgError, timing_svg};
 pub use theme::{greyed_theme, page_theme};
 
 /// The Typst function of a timing block.
@@ -145,6 +149,20 @@ pub fn block_text(label: &str, source: &str) -> String {
         crate::reference::quote(label)
     );
     format!("{open}\n{fence}{TIMING_LANGUAGE}\n{source}\n{fence}\n]\n")
+}
+
+/// `base`, or the first of `base-2`, `base-3`, … that no timing block of
+/// `outline` is labelled: a new block's label never takes another's
+/// drawing.
+pub(crate) fn free_label(base: &str, outline: &Outline) -> String {
+    let taken: BTreeSet<&str> = outline.timing_labels().collect();
+    if !taken.contains(base) {
+        return base.to_string();
+    }
+    (2u32..)
+        .map(|n| format!("{base}-{n}"))
+        .find(|label| !taken.contains(label.as_str()))
+        .unwrap_or_else(|| base.to_string())
 }
 
 fn read_blocks(

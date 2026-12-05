@@ -307,4 +307,18 @@ pub(super) const NOTEBOOK: &[CommandMetadata] = &[
         operands: super::operands::NOTEBOOK_ATTACH,
         ..CommandMetadata::DEFAULT
     },
+    // #3522, mockup row 230: a timing block's drawing as SVG, the right-click
+    // menu's Copy as SVG and Save SVG…. A `reports` row, so the export
+    // capability: with `path` it writes the file.
+    CommandMetadata {
+        id: "notebook_timing_svg",
+        category: "reports",
+        label: command_ids::CMD_NOTEBOOK_TIMING_SVG,
+        menu_label: None,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::NONE,
+        operands: super::operands::NOTEBOOK_TIMING_SVG,
+        ..CommandMetadata::DEFAULT
+    },
 ];
