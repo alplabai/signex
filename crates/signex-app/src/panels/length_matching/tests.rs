@@ -228,6 +228,10 @@ fn delete_group_asks_first_and_offers_the_rule() {
     let shown = texts(tab_view(&ctx));
     assert!(shows(&shown, "Delete group DDR_DQ?"), "{shown:?}");
     assert!(shows(&shown, "Cancel"), "{shown:?}");
+    assert!(
+        shows(&shown, "Also delete rule MatchedLengths_DDR_DQ"),
+        "{shown:?}"
+    );
     assert_eq!(
         ctx.length_matching_ui.deleting.map(|ask| ask.also_rule),
         Some(true)
@@ -236,6 +240,29 @@ fn delete_group_asks_first_and_offers_the_rule() {
         .apply(&LengthMatchingMsg::GroupDeleteCancelled);
     assert_eq!(ctx.length_matching_ui.deleting, None);
     assert!(!shows(&texts(tab_view(&ctx)), "Delete group DDR_DQ?"));
+}
+
+#[test]
+fn delete_group_offers_no_rule_the_project_lacks() {
+    let mut no_rule = facts();
+    no_rule.groups[0].has_rule = false;
+    let mut ctx = context(Some(no_rule));
+    let ui = &mut ctx.length_matching_ui;
+    ui.follow(std::path::Path::new("/b/board.snxpcb"));
+    ui.apply(&LengthMatchingMsg::GroupDeleteAsked(GROUP));
+    let shown = texts(tab_view(&ctx));
+    assert!(shows(&shown, "Delete group DDR_DQ?"), "{shown:?}");
+    assert!(
+        !shows(&shown, "Also delete rule MatchedLengths_DDR_DQ"),
+        "{shown:?}"
+    );
+    assert!(
+        shows(
+            &shown,
+            "The project has no rule MatchedLengths_DDR_DQ to delete."
+        ),
+        "{shown:?}"
+    );
 }
 
 #[test]

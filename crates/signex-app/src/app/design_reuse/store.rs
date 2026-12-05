@@ -222,3 +222,23 @@ fn write_new(path: &Path, bytes: &[u8], created: &mut Vec<PathBuf>) -> Result<()
     created.push(path.to_path_buf());
     Ok(())
 }
+
+/// The folders strictly inside `root` that hold `dirs` (each of `dirs` and
+/// its parents up to `root`), deepest first: what a failed write takes back
+/// after its files, so no folder it made is left to block a retry (#3519).
+/// Pure: nothing is probed.
+pub(crate) fn subfolders_within<'a>(
+    dirs: impl IntoIterator<Item = &'a Path>,
+    root: &Path,
+) -> Vec<PathBuf> {
+    let mut found: Vec<PathBuf> = dirs
+        .into_iter()
+        .flat_map(Path::ancestors)
+        .filter(|dir| dir.starts_with(root) && *dir != root)
+        .map(Path::to_path_buf)
+        .collect();
+    let depth = |dir: &PathBuf| dir.components().count();
+    found.sort_by(|a, b| depth(b).cmp(&depth(a)).then_with(|| a.cmp(b)));
+    found.dedup();
+    found
+}

@@ -333,6 +333,43 @@ fn an_effort_picked_after_a_board_change_keeps_decision_5() {
     }
 }
 
+/// #3573 (#3547 nit 13): a straight route has no corner, so its Weak gloss
+/// draws nothing. A board change under it lands the route as drawn, with
+/// no "landed without gloss" line: nothing drawn was dropped.
+#[test]
+fn a_board_change_under_a_gloss_that_drew_nothing_says_nothing() {
+    let _ = crate::diagnostics::init_logging();
+    let dir = tempfile::tempdir().unwrap();
+    let name = "gloss-3573-nothing-drawn.snxpcb";
+    let (mut app, path) = app_with(dir.path(), name);
+    run(&mut app, "place_board_route");
+    click(&mut app, 0.0, 0.0);
+    click(&mut app, 5.0, 0.0);
+    let session = app.interaction_state.pcb_tool.as_ref().unwrap();
+    let cache = session.router.as_ref().unwrap().gloss.cache.as_ref();
+    assert!(cache.is_some(), "the gloss ran after the click");
+    assert_eq!(drawn(&app), None, "and drew nothing");
+    let far = place_via(
+        board_of(&app, &path),
+        Uuid::from_u128(77),
+        Point::new(30.0, 30.0),
+    );
+    app.execute_board_commands(&path, vec![far], None)
+        .expect("an edit under the route");
+    let line = format!("{name}: the board changed under the route");
+    let said = || {
+        crate::diagnostics::recent_entries()
+            .into_iter()
+            .map(|e| e.message.replace(['\u{2068}', '\u{2069}'], ""))
+            .filter(|m| m.contains(&line))
+            .count()
+    };
+    let before = said();
+    escape(&mut app);
+    assert_eq!(tracks(&app, &path).len(), 1, "landed as drawn");
+    assert_eq!(said(), before, "no line for a gloss that drew nothing");
+}
+
 #[test]
 fn a_clicked_track_never_glosses() {
     let dir = tempfile::tempdir().unwrap();
@@ -430,6 +467,42 @@ fn place_board_track_refuses_gloss() {
         other => panic!("not refused: {other:?}"),
     }
     assert!(tracks(&app, &path).is_empty());
+}
+
+/// #3573 (#3547 nit 16): Track refuses `gloss_pushed` as it does
+/// `gloss_route`, and a gloss token that is not off, weak or strong is
+/// refused with the operand it came in, nothing placed either way.
+#[test]
+fn a_bad_gloss_token_or_gloss_pushed_on_track_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with(dir.path(), "gloss-3573-refused.snxpcb");
+    let refusals = [
+        (
+            "place_board_track",
+            "gloss_pushed=weak",
+            "Track does not gloss",
+        ),
+        (
+            "place_board_route",
+            "gloss_route=sideways",
+            "`gloss_route` is off, weak or strong",
+        ),
+        (
+            "place_board_route",
+            "gloss_pushed=sideways",
+            "`gloss_pushed` is off, weak or strong",
+        ),
+    ];
+    for (command, operand, why) in refusals {
+        match headless(&mut app, command, &bent(&path, &[operand])) {
+            CommandOutcome::Disabled { reason } => {
+                let reason = reason.render_en_us().replace(['\u{2068}', '\u{2069}'], "");
+                assert!(reason.contains(why), "{operand}: {reason}");
+            }
+            other => panic!("{operand} not refused: {other:?}"),
+        }
+        assert!(tracks(&app, &path).is_empty(), "{operand}");
+    }
 }
 
 /// `route_options` cannot set gloss: refused with the reason; its answer

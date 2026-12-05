@@ -31,7 +31,9 @@ gerber-measure-row-head = { $name } · { $mode }
 gerber-measure-row-ends = { $from } → { $to }
 gerber-measure-kept = Kept in this tab only. Nothing is written to a file.
 gerber-measure-details = { $name } details
-gerber-measure-remove-tip = Remove (Delete)
+# The row's trash button removes that row. The Delete key removes the
+# selected row, which may be another, so the tip names no key.
+gerber-measure-remove-tip = Remove this measurement
 
 ## The readout in the board's top-left corner.
 gerber-measure-readout-live = Live

@@ -269,7 +269,7 @@ pub enum RouteSection {
 }
 
 /// The page's model: in `InteractionState::route_page`.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct RoutePageState {
     pub toggles: RouteToggles,
     pub preview_hidden: bool,
@@ -289,6 +289,14 @@ pub struct RoutePageState {
     pub conflict_menu_open: bool,
 }
 
+impl Default for RoutePageState {
+    /// As the default prefs leave it, so the page agrees with what it
+    /// counts as saved (gloss Weak / Off).
+    fn default() -> Self {
+        Self::booted(RoutingPrefs::default())
+    }
+}
+
 impl RoutePageState {
     /// The page as `prefs` left it at launch.
     pub fn booted(prefs: RoutingPrefs) -> Self {
@@ -297,7 +305,10 @@ impl RoutePageState {
             preview_hidden: prefs.preview_hidden,
             gloss: prefs.gloss,
             saved: prefs,
-            ..Self::default()
+            overrides: RouteOverrides::default(),
+            drafts: Vec::new(),
+            folded: Vec::new(),
+            conflict_menu_open: false,
         }
     }
 
@@ -379,6 +390,16 @@ mod tests {
         assert_eq!(read.conflict_mode, RouteMode::Walkaround);
         assert!(read.toggles.length_gauge, "the default");
         assert!(read.toggles.terminate_at_pad);
+    }
+
+    /// #3573 (#3547 nit 15): the default page agrees with the default
+    /// saved prefs, gloss Weak / Off, so it holds no unsaved change.
+    #[test]
+    fn the_default_page_is_the_saved_default() {
+        let page = RoutePageState::default();
+        assert_eq!(page.gloss.route, GlossEffort::Weak);
+        assert_eq!(page.gloss.pushed, GlossEffort::Off);
+        assert_eq!(page.prefs(page.saved.conflict_mode), page.saved);
     }
 
     /// Ending a route forgets its overrides and drafts, never the switches.

@@ -223,10 +223,11 @@ struct Created {
 }
 
 impl Created {
-    /// Remove what this call created: its own files, then the folder with a
-    /// non-recursive `remove_dir` when this call made it (it fails safely if
-    /// something else landed there). Best effort; a leftover would make a
-    /// retry refuse.
+    /// Remove what this call created: its own files, then, when this call
+    /// made the folder, the subfolders holding them (a template's sheets,
+    /// #3519) deepest first and the folder, each with a non-recursive
+    /// `remove_dir` (it fails safely if something else landed there). Best
+    /// effort; a leftover would make a retry refuse.
     fn roll_back(&self, dir: &Path) {
         for file in &self.files {
             if let Err(e) = std::fs::remove_file(file) {
@@ -236,13 +237,17 @@ impl Created {
                 ));
             }
         }
-        if self.folder
-            && let Err(e) = std::fs::remove_dir(dir)
-        {
-            crate::diagnostics::log_warning(format!(
-                "[new project] could not remove {} after a failure: {e}",
-                dir.display()
-            ));
+        let parents = self.files.iter().filter_map(|file| file.parent());
+        let subfolders = crate::app::design_reuse::subfolders_within(parents, dir);
+        for dir in subfolders.iter().map(PathBuf::as_path).chain([dir]) {
+            if self.folder
+                && let Err(e) = std::fs::remove_dir(dir)
+            {
+                crate::diagnostics::log_warning(format!(
+                    "[new project] could not remove {} after a failure: {e}",
+                    dir.display()
+                ));
+            }
         }
     }
 }
@@ -688,6 +693,26 @@ mod tests {
         created.roll_back(&dir);
         assert!(!ours.exists());
         assert_eq!(std::fs::read(dir.join("notes.txt")).unwrap(), b"theirs");
+    }
+
+    /// #3519: a template sheet in a subfolder leaves no empty folder behind
+    /// to block a retry.
+    #[test]
+    fn a_rollback_removes_the_subfolders_our_files_are_in() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("P");
+        let sub = dir.join("sheets").join("power");
+        std::fs::create_dir_all(&sub).unwrap();
+        let ours = dir.join("P.snxprj");
+        std::fs::write(&ours, b"").unwrap();
+        let sheet = sub.join("Power.snxsch");
+        std::fs::write(&sheet, b"").unwrap();
+        let created = Created {
+            folder: true,
+            files: vec![ours, sheet],
+        };
+        created.roll_back(&dir);
+        assert!(!dir.exists(), "the folder and its subfolders are gone");
     }
 
     #[test]

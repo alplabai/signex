@@ -23,13 +23,14 @@ use signex_types::pcb_free::free_pad_frame;
 use uuid::Uuid;
 
 use crate::copper::{layer_mask, pad_layers, via_layers};
+use crate::drill_slot::pad_drill_slot;
 use crate::index::{ItemRef, track_shape, via_shape};
 use crate::obstacle::{
     Copper, KeepoutArea, NewCopper, Obstacle, clashes, copper_obstacles, keepout_areas,
 };
 use crate::shape::Shape;
-use crate::transform::pad_shape;
-use crate::units::PointNm;
+use crate::transform::{pad_shape, pad_world_center};
+use crate::units::{PointNm, mm_to_nm};
 
 /// What [`gloss`] changed.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -206,17 +207,37 @@ fn unplated_holes(board: &PcbBoard) -> Vec<Obstacle> {
     out
 }
 
-/// `pad` of `footprint` as an obstacle on every layer, when it is an
-/// unplated hole listing no copper layer.
-fn bare_hole(footprint: &Footprint, pad: &Pad, item: ItemRef) -> Option<Obstacle> {
+/// `pad` of `footprint` as obstacles on every layer, when it is an
+/// unplated hole listing no copper layer: its pad shape and its drill, so
+/// a pad smaller than its drill blocks as the hole the DRC measures.
+fn bare_hole(footprint: &Footprint, pad: &Pad, item: ItemRef) -> Vec<Obstacle> {
     let bare =
         pad.pad_type == PadType::NpThru && layer_mask(pad.layers.iter().map(String::as_str)) == 0;
-    let shape = pad_shape(footprint, pad).ok().filter(|_| bare)?;
-    Some(Obstacle {
-        item,
-        net: 0,
-        layers: u32::MAX,
-        copper: Copper::Shape(shape),
+    if !bare {
+        return Vec::new();
+    }
+    [pad_shape(footprint, pad).ok(), drill_cut(footprint, pad)]
+        .into_iter()
+        .flatten()
+        .map(|shape| Obstacle {
+            item,
+            net: 0,
+            layers: u32::MAX,
+            copper: Copper::Shape(shape),
+        })
+        .collect()
+}
+
+/// The hole `pad`'s drill cuts: its exact slot, else a disc of the drill at
+/// the pad's centre; `None` without a drill.
+fn drill_cut(footprint: &Footprint, pad: &Pad) -> Option<Shape> {
+    let drill = pad.drill.as_ref().filter(|d| d.diameter > 0.0)?;
+    if let Some(slot) = pad_drill_slot(footprint, pad).ok()? {
+        return Some(slot);
+    }
+    Some(Shape::Disc {
+        center: pad_world_center(footprint, pad).ok()?,
+        radius: mm_to_nm(drill.diameter, "pad drill").ok()? / 2,
     })
 }
 
