@@ -4,7 +4,7 @@
 
 use super::super::*;
 use iced::widget::{Column, Space, container, row};
-use iced::{Background, Border, Element, Length, Theme, Widget};
+use iced::{Element, Length, Widget};
 use iced_aw::DropDown;
 use iced_aw::drop_down::Alignment as DropAlignment;
 use signex_i18n::{I18n, Localized, Translatable, ids, t};
@@ -12,6 +12,11 @@ use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text};
 
 use crate::app::state::{BomColumnSet, TemplateMenu};
+use crate::kit::bar_faces::bordered_swap;
+use crate::kit::surface::fill;
+use crate::kit::tab_faces::{
+    MENU_STACK_GAP, hover_ink_rounded, line_pad, menu_popover, toggle_pad,
+};
 use crate::styles::tokens::resolve;
 use crate::styles::{DialogButtonKind, HAIRLINE, Radii, Spacing, TypeScale, dialog_button, ti};
 
@@ -54,21 +59,13 @@ pub(super) fn template_button<'a>(
     .align_y(iced::Alignment::Center);
     let toggle = button(face)
         .on_press(msg(BomColumnSetMsg::TemplateMenuToggled))
-        .padding([4.0, SP.m])
-        .style(move |_: &Theme, status: button::Status| button::Style {
-            background: Some(Background::Color(match status {
-                button::Status::Hovered => r.raised,
-                _ => r.field,
-            })),
-            text_color: ink,
-            border: Border {
-                width: HAIRLINE,
-                color: edge,
-                radius: Radii::GRAPHITE.button.into(),
-                ..Border::default()
-            },
-            ..button::Style::default()
-        })
+        .padding(toggle_pad())
+        .style(bordered_swap(
+            (r.field, r.raised),
+            edge,
+            ink,
+            Radii::GRAPHITE.button,
+        ))
         .boxed();
     let menu = match set.template_menu {
         Some(mode) => menu_card(set, mode, i18n, tokens),
@@ -107,7 +104,7 @@ fn menu_card<'a>(
                 .size(TS.caption)
                 .color(r.ink4),
         )
-        .padding([2.0, SP.m])
+        .padding(line_pad(SP.m))
         .boxed(),
     ];
     match mode {
@@ -129,10 +126,7 @@ fn menu_card<'a>(
                 container(Space::new())
                     .width(Length::Fill)
                     .height(HAIRLINE)
-                    .style(move |_: &Theme| container::Style {
-                        background: Some(Background::Color(line)),
-                        ..container::Style::default()
-                    })
+                    .style(fill(Some(line)))
                     .boxed(),
             );
             items.push(item(
@@ -149,7 +143,7 @@ fn menu_card<'a>(
                         .size(TS.caption)
                         .color(ti(tokens.warning)),
                 )
-                .padding([2.0, SP.m])
+                .padding(line_pad(SP.m))
                 .boxed(),
             );
             items.push(
@@ -176,24 +170,10 @@ fn menu_card<'a>(
     }
     let edge = ti(tokens.border);
     let shadow = r.shadow;
-    container(Column::with_children(items).spacing(2.0))
+    container(Column::with_children(items).spacing(MENU_STACK_GAP))
         .padding(SP.xs)
         .width(MENU_W)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(r.raised)),
-            border: Border {
-                width: HAIRLINE,
-                color: edge,
-                radius: Radii::GRAPHITE.button.into(),
-                ..Border::default()
-            },
-            shadow: iced::Shadow {
-                color: shadow,
-                offset: iced::Vector::new(0.0, 4.0),
-                blur_radius: 14.0,
-            },
-            ..container::Style::default()
-        })
+        .style(menu_popover(r.raised, edge, shadow))
         .boxed()
 }
 
@@ -213,14 +193,6 @@ fn item<'a>(
     .on_press(msg(on_press))
     .padding(crate::kit::inset::horizontal(SP.m))
     .width(Length::Fill)
-    .style(move |_: &Theme, status: button::Status| button::Style {
-        background: matches!(status, button::Status::Hovered).then_some(Background::Color(hover)),
-        text_color: ink,
-        border: Border {
-            radius: Radii::GRAPHITE.small.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    })
+    .style(hover_ink_rounded(Some(hover), ink, Radii::GRAPHITE.small))
     .boxed()
 }

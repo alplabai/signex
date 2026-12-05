@@ -4,7 +4,7 @@
 //! Save.
 
 use iced::widget::{Column, column, container, row};
-use iced::{Alignment, Element, Length, Widget as _};
+use iced::{Alignment, Element, Length, Padding, Widget as _};
 use signex_i18n::{MessageId, ids};
 use signex_notebook::Template;
 use signex_widgets::{button, text};
@@ -86,7 +86,7 @@ fn card<'a>(look: Look<'a>, template: Template, picked: bool) -> Element<'a, Not
             .style(crate::styles::card(look.tokens)),
     )
     .width(Length::FillPortion(1))
-    .padding(0)
+    .padding(Padding::ZERO)
     .style(crate::styles::ghost_button(look.tokens))
     .on_press(NotebookMsg::TemplateSelected {
         project_id: look.id,

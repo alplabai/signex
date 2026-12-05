@@ -8,7 +8,7 @@
 
 use iced::border::{Radius, Side};
 use iced::widget::{button, container, pick_list, text_editor, text_input};
-use iced::{Background, Border, Color, Padding, Theme};
+use iced::{Background, Border, Color, Padding, Shadow, Theme, Vector};
 use signex_widgets::constraint_grid::GridMetrics;
 use signex_widgets::dropdown_style::DropdownLook;
 
@@ -364,6 +364,102 @@ pub fn error_tinted_input(
     }
 }
 
+/// Gap between the items of a small popover menu.
+pub const MENU_STACK_GAP: f32 = 2.0;
+
+/// Padding of a text input in a form row (4 above and below, 6 at the sides).
+pub fn form_input_pad() -> Padding {
+    inset::xy(6.0, 4.0)
+}
+
+/// Padding of a one-line row, `x` at the sides and 2 above and below.
+pub fn line_pad(x: f32) -> Padding {
+    inset::xy(x, 2.0)
+}
+
+/// Padding of a drop-down toggle's face: the medium step at the sides, 4
+/// above and below.
+pub fn toggle_pad() -> Padding {
+    inset::xy(SP.m, 4.0)
+}
+
+/// Padding of a preview box (6 above and below, 8 at the sides).
+pub fn preview_pad() -> Padding {
+    inset::xy(8.0, 6.0)
+}
+
+/// A bare button in `ink` that takes `hover` (when there is one) under the
+/// pointer, not while pressed, with corners of `radius`.
+pub fn hover_ink_rounded(
+    hover: Option<Color>,
+    ink: Color,
+    radius: f32,
+) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    move |_: &Theme, status: button::Status| {
+        let lit = matches!(status, button::Status::Hovered);
+        rounded_ink(hover.filter(|_| lit), ink, radius)
+    }
+}
+
+/// [`hover_ink_rounded`] that holds the `hover` fill while pressed too.
+pub fn hover_press_ink_rounded(
+    hover: Option<Color>,
+    ink: Color,
+    radius: f32,
+) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    move |_: &Theme, status: button::Status| {
+        let lit = matches!(status, button::Status::Hovered | button::Status::Pressed);
+        rounded_ink(hover.filter(|_| lit), ink, radius)
+    }
+}
+
+fn rounded_ink(background: Option<Color>, ink: Color, radius: f32) -> button::Style {
+    button::Style {
+        background: background.map(Background::Color),
+        text_color: ink,
+        border: Border {
+            radius: radius.into(),
+            ..Border::default()
+        },
+        ..button::Style::default()
+    }
+}
+
+/// A table line as a button: its `rest` fill (a flagged or selected line
+/// keeps it), else `hover` under the pointer or while pressed, with `ink`
+/// text and no edge.
+pub fn line_button(
+    rest: Option<Color>,
+    hover: Color,
+    ink: Color,
+) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    move |_: &Theme, status: button::Status| {
+        let lit = matches!(status, button::Status::Hovered | button::Status::Pressed);
+        button::Style {
+            background: rest.or(lit.then_some(hover)).map(Background::Color),
+            text_color: ink,
+            ..button::Style::default()
+        }
+    }
+}
+
+/// A small popover menu card: `fill` inside a hairline `edge` at the button
+/// radius, a `shadow` colour dropped 4 below and blurred over 14.
+pub fn menu_popover(
+    fill: Color,
+    edge: Color,
+    shadow: Color,
+) -> impl Fn(&Theme) -> container::Style + 'static {
+    super::view_faces::shadowed(
+        super::surface::framed(Some(fill), edge, Radii::GRAPHITE.button),
+        Shadow {
+            color: shadow,
+            offset: Vector::new(0.0, 4.0),
+            blur_radius: 14.0,
+        },
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -564,5 +660,54 @@ mod tests {
         assert_eq!(s.background, Background::Color(B));
         let ok = error_tinted_input(false, A, B)(&Theme::Dark, text_input::Status::Active);
         assert_ne!(ok.value, A);
+    }
+
+    #[test]
+    fn the_bom_insets_keep_their_values() {
+        assert_eq!(MENU_STACK_GAP, 2.0);
+        assert_eq!(form_input_pad(), Padding::from([4.0, 6.0]));
+        assert_eq!(line_pad(SP.s), Padding::from([2.0, SP.s]));
+        assert_eq!(toggle_pad(), Padding::from([4.0, SP.m]));
+        assert_eq!(preview_pad(), Padding::from([6.0, 8.0]));
+    }
+
+    #[test]
+    fn a_hover_ink_button_fills_under_the_pointer_only() {
+        let theme = Theme::Dark;
+        let at = |status| hover_ink_rounded(Some(A), B, 3.0)(&theme, status);
+        assert_eq!(
+            at(button::Status::Hovered).background,
+            Some(Background::Color(A))
+        );
+        assert!(at(button::Status::Active).background.is_none());
+        assert!(at(button::Status::Pressed).background.is_none());
+        assert_eq!(at(button::Status::Active).text_color, B);
+        assert_eq!(at(button::Status::Active).border.radius, Radius::from(3.0));
+        let held = hover_press_ink_rounded(Some(A), B, 3.0)(&theme, button::Status::Pressed);
+        assert_eq!(held.background, Some(Background::Color(A)));
+        let none = hover_press_ink_rounded(None, B, 3.0)(&theme, button::Status::Hovered);
+        assert!(none.background.is_none());
+    }
+
+    #[test]
+    fn a_line_button_keeps_its_rest_fill_under_the_pointer() {
+        let theme = Theme::Dark;
+        let kept = line_button(Some(A), B, C)(&theme, button::Status::Hovered);
+        assert_eq!(kept.background, Some(Background::Color(A)));
+        let hot = line_button(None, B, C)(&theme, button::Status::Pressed);
+        assert_eq!(hot.background, Some(Background::Color(B)));
+        let idle = line_button(None, B, C)(&theme, button::Status::Active);
+        assert!(idle.background.is_none());
+        assert_eq!(idle.text_color, C);
+    }
+
+    #[test]
+    fn a_popover_has_its_edge_and_shadow() {
+        let s = menu_popover(A, B, C)(&Theme::Dark);
+        assert_eq!(s.background, Some(Background::Color(A)));
+        assert_eq!(s.border.color, B);
+        assert_eq!(s.shadow.color, C);
+        assert_eq!(s.shadow.offset, Vector::new(0.0, 4.0));
+        assert_eq!(s.shadow.blur_radius, 14.0);
     }
 }
