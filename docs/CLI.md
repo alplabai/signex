@@ -2648,7 +2648,12 @@ place_board_via document=<board> at=<pt> [net=..] [layers=<from>,<to>]
   the corner rule) or `strong` (any angle), off unless given, on every
   call: the person's efforts are never read. Interactive Routing and Quick
   Route take them; `place_board_track` refuses them with the reason; the
-  pair and Multi-Route forms do not take them. The glossed route is checked
+  pair and Multi-Route forms do not take them. A route of one net of a
+  differential pair (#3547) is not glossed at all, whatever both efforts
+  say: neither its own tracks nor the tracks it pushes, and `glossed` and
+  `glossed_away` answer empty, as for a gloss that cut nothing. A pushed
+  track of a pair's net or of a length group's member is never glossed.
+  The glossed route is checked
   in full as it lands and lands unglossed when any check fails. Rules:
   `docs/PCB_TOOLS.md`, "Interactive Routing", Gloss while routing.
 

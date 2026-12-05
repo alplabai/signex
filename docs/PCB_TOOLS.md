@@ -425,32 +425,45 @@ board".
   or copper arc ending where the joined track ends (an arc is read by the
   chord to its middle point, not its tangent there; a pad, free pad or via
   there joins on copper and is no bend; the route's own start or end in
-  free space is a bend like any other); Strong cuts at any angle (the page
+  free space is a bend like any other); a pushed track's own rule is read
+  from its run before the push: the loosest direction any track of that
+  run took (an axis: 90°; an exact diagonal: 45°; else any angle), 90°
+  when the run cannot be read (#3547). Strong cuts at any angle (the page
   warns that it ignores the corner rule). Interactive Routing and Quick
-  Route gloss; Track never does; Differential Pair Routing and Multi-Route
-  not yet (their rows are greyed with the reason), and a route of one net
-  of a differential pair is not glossed either, even by Interactive
-  Routing.
-  - The route drawn and extended stays unglossed: after each click a
-    glossed copy is checked and drawn, kept with the board revision it was
-    made on, dropped only by the next click or the end of the route. When
+  Route gloss; Track never does; Differential Pair Routing not yet (its
+  rows are greyed with the reason; Multi-Route has no routing page and
+  does not gloss either), and a route of one net of a differential pair
+  is not glossed either, even by Interactive Routing: neither its own
+  tracks nor those it pushes, and both rows are greyed with the reason
+  (#3547). The engine keeps the pair and length-group limits itself
+  (`route::gloss_limits`), whoever asks.
+  - The route drawn and extended stays unglossed: after each click, and
+    when an effort is picked mid-route, a glossed copy is checked and
+    drawn, kept with the board revision it was made on, dropped only by
+    the next click, an effort picked or the end of the route, so the gloss
+    drawn is the one that lands (#3547). When
     the route lands its gloss is made again and checked in full, and the
     glossed route lands in the route's undo step, with loop removal judged
     on it and the merged tracks and old runs taken off in one removal.
     When the board changed under a drawn gloss, the route lands unglossed
-    and Messages says so. Quick Route and the operand forms have no drawn
+    and Messages says so; an effort picked after that change does not
+    lift it, only the next click does. Quick Route and the operand forms have no drawn
     copy: they are glossed as they land.
   - A gloss lands only when: the glossed route fits the rules as a leg
     must; every item of the route's net, the pushed nets and the nets of
     the pours near a moved track keeps its island, both ways (no item
     comes loose, no two islands join; pours joined by their fill made
-    again, and no fill piece left touching nothing); no joined track
+    again, and no fill piece left touching nothing, judged piece by
+    piece: a lone piece after must overlap only pieces that were lone
+    before, of its net and layer, so a lone piece split in two passes:
+    it is no new floating copper); no joined track
     touches copper of its net that neither merged track touched; each
     joined track keeps the board-edge clearance its own net and layer ask,
     as the design rule check measures it (the widest any rule sets when its
     layer cannot be read), from the outline and through cutouts (touching
     counts with no rule written); an unplated hole listing no copper layer
-    blocks every layer; and no pushed net, nor any pushed chain of it, ends
+    blocks every layer, a footprint's or a free pad (a mounting hole
+    placed on its own); and no pushed net, nor any pushed chain of it, ends
     shorter than before the route (a tuned net keeps its length; a length
     that cannot be read fails). Else the route lands unglossed. Solid
     regions and fills of another net are held only to the gap between the

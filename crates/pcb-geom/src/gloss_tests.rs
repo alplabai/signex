@@ -253,6 +253,62 @@ fn an_npth_hole_blocks_a_chord_on_both_sides() {
     assert!(!gloss(&below, &both(), clearance).is_empty());
 }
 
+/// #3547 item 1: a mounting hole placed as a free pad (unplated, no copper
+/// layer) under the chord blocks it in strict gloss, on either side, as a
+/// footprint's hole does; the board tool still cuts.
+#[test]
+fn a_free_pad_npth_hole_blocks_a_chord_on_both_sides() {
+    for layer in ["TopCopper", "BottomCopper"] {
+        let mut holed = board();
+        for track in &mut holed.segments {
+            track.layer = layer.into();
+        }
+        let mut hole = pad_part(90, (0.0, 0.0), 0.8, 0).pads[0].clone();
+        hole.position = Point::new(2.5, 2.5);
+        hole.pad_type = PadType::NpThru;
+        hole.layers.clear();
+        holed.free.pads.push(hole);
+        assert!(
+            gloss_with(&holed, &both(), clearance, &strict(0)).is_empty(),
+            "{layer}"
+        );
+        assert!(!gloss(&holed, &both(), clearance).is_empty(), "{layer}");
+    }
+}
+
+/// #3547 item 6: a free pad of no net at the corner pins it by itself. The
+/// pad is no copper of the route's net, so nothing else refuses the cut:
+/// with no free pad the corner is cut.
+#[test]
+fn a_free_pad_of_no_net_at_the_corner_pins_it() {
+    let mut on_pad = board();
+    let mut pad = pad_part(40, (0.0, 0.0), 0.6, 0).pads[0].clone();
+    pad.position = Point::new(5.0, 0.0);
+    on_pad.free.pads.push(pad);
+    assert!(gloss(&on_pad, &both(), clearance).is_empty());
+    assert_eq!(gloss(&board(), &both(), clearance).removed, [id(2)]);
+}
+
+/// #3547 item 6: the end of a copper arc of no net at the corner makes it a
+/// three-way meeting: no cut. The arc is no copper of the route's net and
+/// lies clear of the chord, so only the end count refuses it.
+#[test]
+fn an_arc_end_of_no_net_at_the_corner_pins_it() {
+    let mut on_arc = board();
+    on_arc.free.arcs.push(signex_types::pcb_arc::TrackArc {
+        uuid: id(50),
+        start: Point::new(5.0, 0.0),
+        mid: Point::new(6.0, -1.0),
+        end: Point::new(7.0, 0.0),
+        width: 0.25,
+        layer: "TopCopper".into(),
+        net: 0,
+        locked: false,
+        end_cap: Default::default(),
+    });
+    assert!(gloss(&on_arc, &both(), clearance).is_empty());
+}
+
 /// #3498 review: a route's start in free space is a bend like any other:
 /// the joined track may not turn back sharply on a track ending there, even
 /// though the point is pinned. On a pad the tracks meet on copper: no turn.
