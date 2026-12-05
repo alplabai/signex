@@ -12,7 +12,7 @@
 )]
 
 use iced::widget::{container, mouse_area};
-use iced::{Background, Element, Length, Theme, Widget};
+use iced::{Element, Length, Widget};
 use signex_types::schematic::SelectedKind;
 use signex_widgets::property_illustration::{
     self as pi, DEFAULT_HEIGHT_EM, FieldId, Illustration, IllustrationHover, IllustrationMsg,
@@ -129,11 +129,7 @@ pub(crate) fn field_row<'a>(
     let is_lit = is_field_highlighted(ctx, &field);
     let row = container(content)
         .width(Length::Fill)
-        .style(move |theme: &Theme| container::Style {
-            background: is_lit
-                .then(|| Background::Color(super::form_look::FormLook::of(theme).selected_hover)),
-            ..container::Style::default()
-        });
+        .style(crate::kit::small_panel::hover_link_glow(is_lit));
     mouse_area(row)
         .on_enter(PanelMsg::Illustration(IllustrationMsg::FieldHovered(
             field.clone(),

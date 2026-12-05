@@ -10,6 +10,7 @@ use signex_types::theme::ThemeTokens;
 use signex_widgets::text;
 
 use super::{PourRow, PourState, SP, TS};
+use crate::kit::inset;
 use crate::panels::graphite::hint_tooltip;
 use crate::panels::{PanelContext, PanelMsg};
 use crate::styles::{PillTone, pill, ti, tokens::resolve};
@@ -34,7 +35,7 @@ pub(super) fn state_chip<'a>(
             .size(TS.caption)
             .wrapping(Wrapping::None),
     )
-    .padding([0.0, SP.s])
+    .padding(inset::horizontal(SP.s))
     .style(pill(tokens, tone(state)))
     .boxed()
 }

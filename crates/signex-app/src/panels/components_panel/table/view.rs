@@ -2,7 +2,7 @@
 //! reads the model and the cache `update` built.
 
 use iced::widget::{Column, column, container, pick_list, row};
-use iced::{Alignment, Background, Element, Length, Theme, Widget};
+use iced::{Alignment, Element, Length, Widget};
 use signex_i18n::{I18n, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::dropdown_style::GraphiteDropdown as _;
@@ -39,7 +39,7 @@ pub(crate) fn toolbar<'a>(
     })
     .graphite()
     .on_select(|e: super::category::CategoryEntry| msg(ComponentsTableMsg::CategoryPicked(e.key)))
-    .padding([3, 6])
+    .padding(crate::kit::inset::value_box())
     .width(Length::Fill);
     let active = table.filters().map_or(0, |f| f.active_count());
     let filter_label = if active > 0 {
@@ -157,14 +157,7 @@ fn tool_frame<'a>(
     .height(size.height)
     .padding(size.padding)
     .on_press(msg(pressed))
-    .style(move |theme: &Theme, status: button::Status| {
-        let mut style = frame(theme, status);
-        if on {
-            style.background = Some(Background::Color(selected));
-            style.text_color = selected_ink;
-        }
-        style
-    })
+    .style(crate::kit::button::lit(frame, on, selected, selected_ink))
     .boxed()
 }
 
@@ -178,7 +171,7 @@ pub(crate) fn table_block<'a>(
 ) -> Element<'a, LibraryMessage> {
     let table = &state.components_panel.table;
     let previews = state.components_panel.row_style.shows_previews();
-    let mut col: Column<Element<'a, LibraryMessage>> = column![].spacing(0).width(Length::Fill);
+    let mut col: Column<Element<'a, LibraryMessage>> = column![].width(Length::Fill);
     // One slot either way, so opening a popover keeps the table's widget
     // state (its scroll offset).
     col = col.push(match &table.popover {
@@ -200,7 +193,6 @@ pub(crate) fn table_block<'a>(
             header::view(table, previews, tokens, i18n),
             body::view(state, thumb_look, tokens, i18n)
         ]
-        .spacing(0)
         .height(Length::Fill);
         // While a column is being resized, the whole table follows the
         // pointer, so a drag that leaves the header strip still resizes.
@@ -291,7 +283,7 @@ fn status_line<'a>(
         .spacing(SP.s)
         .align_y(Alignment::Center),
     )
-    .padding([SP.xs, 10.0])
+    .padding(crate::kit::inset::xy(look::EDGE, SP.xs))
     .width(Length::Fill)
     .boxed()
 }
@@ -318,7 +310,7 @@ fn empty_table<'a>(
     let action =
         |label: signex_i18n::Localized, pressed: LibraryMessage| -> Element<'a, LibraryMessage> {
             button(text(label).size(HINT_TEXT_SIZE).color(ti(tokens.text)))
-                .padding([3.0, 8.0])
+                .padding(crate::kit::inset::outline_action())
                 .on_press(pressed)
                 .style(crate::styles::outline_button(tokens))
                 .boxed()
@@ -344,7 +336,7 @@ fn empty_table<'a>(
         ));
     }
     container(col)
-        .padding([SP.l, 10.0])
+        .padding(crate::kit::inset::xy(look::EDGE, SP.l))
         .width(Length::Fill)
         .center_x(Length::Fill)
         .boxed()

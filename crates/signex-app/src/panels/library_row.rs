@@ -4,17 +4,17 @@
 //! (Component and Storage). Every field here is read-only; editing a row
 //! stays in the Library Browser and the Component editor.
 
-use iced::widget::{Column, column, container, row, svg};
-use iced::{Alignment, Background, Border, Element, Font, Length, Padding, Theme, Widget};
+use iced::widget::{Column, column, container, row};
+use iced::{Alignment, Element, Font, Length, Padding, Widget};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{Label, button, text};
 
 use super::PanelMsg;
 use super::form_look::section_label;
-use crate::styles::tokens::{Overlay, composite_over, overlay, resolve};
+use crate::styles::tokens::resolve;
 use crate::styles::{
-    ChromeMetrics, PillTone, Radii, Spacing, TypeScale, dimmed_button, pill_colors, primary_button,
+    ChromeMetrics, PillTone, Radii, Spacing, TypeScale, pill_colors, primary_button,
     read_only_field, ti,
 };
 
@@ -195,7 +195,7 @@ fn header<'a>(d: &'a LibraryRowDetail, tokens: &ThemeTokens, i18n: &I18n) -> Ele
                 .boxed(),
             text(caption).size(TS.caption).color(r.ink4).boxed(),
         ]
-        .spacing(SP.xs / 2.0),
+        .spacing(crate::kit::metrics::STEP_XS_HALF),
     )
     .padding(Padding {
         top: SP.m,
@@ -221,20 +221,10 @@ fn pills<'a>(d: &'a LibraryRowDetail, tokens: &ThemeTokens, i18n: &I18n) -> Elem
         ));
     }
     let (_, tone_ink) = pill_colors(tokens, d.lifecycle_tone);
-    let dot = container(iced::widget::Space::new())
-        .width(DOT)
-        .height(DOT)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(tone_ink)),
-            border: Border {
-                radius: RADII.pill.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+    let dot = crate::kit::dot(tokens, Some(tone_ink), DOT);
     line = line.push(
         row![
-            dot.boxed(),
+            dot,
             text(UserText::new(d.lifecycle.as_str()))
                 .size(TS.caption)
                 .color(tone_ink)
@@ -291,7 +281,7 @@ fn field_row<'a>(
         v = v.font(mono());
     }
     let field = container(v.boxed())
-        .padding([0.0, SP.m])
+        .padding(crate::kit::inset::panel_sides())
         .height(FIELD_H)
         .center_y(FIELD_H)
         .width(Length::Fill)
@@ -310,7 +300,7 @@ fn field_row<'a>(
         .spacing(super::PROPERTY_ROW_GAP)
         .align_y(Alignment::Center),
     )
-    .padding([0.0, SP.m])
+    .padding(crate::kit::inset::panel_sides())
     .height(FIELD_ROW_H)
     .center_y(FIELD_ROW_H)
     .width(Length::Fill)
@@ -342,7 +332,7 @@ fn binding_card<'a>(b: Binding, tokens: &ThemeTokens, i18n: &I18n) -> Element<'a
         (CHECK, ok, r.ink3)
     };
     let (fill, edge) = if b.warn {
-        (Some(Background::Color(r.warn_soft)), warn)
+        (Some(r.warn_soft), warn)
     } else {
         (None, ti(tokens.border))
     };
@@ -357,14 +347,11 @@ fn binding_card<'a>(b: Binding, tokens: &ThemeTokens, i18n: &I18n) -> Element<'a
     };
     let card = container(
         row![
-            svg(crate::icons::static_glyph(glyph_bytes))
-                .width(GLYPH)
-                .height(GLYPH)
-                .style(move |_: &Theme, _| svg::Style {
-                    color: Some(glyph_ink),
-                    ..Default::default()
-                })
-                .boxed(),
+            crate::kit::svg_glyph(
+                crate::icons::static_glyph(glyph_bytes),
+                GLYPH,
+                Some(glyph_ink)
+            ),
             column![
                 text(b.title)
                     .size(TS.body)
@@ -386,16 +373,7 @@ fn binding_card<'a>(b: Binding, tokens: &ThemeTokens, i18n: &I18n) -> Element<'a
     )
     .padding([SP.m, SP.m + SP.xs])
     .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: fill,
-        border: Border {
-            width: 1.0,
-            color: edge,
-            radius: RADII.card.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    });
+    .style(crate::kit::surface::framed(fill, edge, RADII.card));
     container(card)
         .padding(Padding {
             top: SP.xs,
@@ -414,33 +392,17 @@ fn small_button<'a>(
     on_press: Option<PanelMsg>,
     tokens: &ThemeTokens,
 ) -> Element<'a, PanelMsg> {
-    let r = resolve(tokens);
-    let (ink, fill, edge) = (ti(tokens.text), r.field, ti(tokens.border));
-    let hover = composite_over(overlay(tokens, Overlay::Hover), fill);
+    let face = crate::kit::button_faces::labelled(
+        tokens,
+        false,
+        ti(tokens.text),
+        RADII.small,
+        on_press.is_some(),
+    );
     button(text(label).size(TS.caption))
         .padding([SP.xs, SP.m])
         .on_press_maybe(on_press)
-        .style(move |_: &Theme, status: button::Status| {
-            let style = button::Style {
-                background: Some(Background::Color(match status {
-                    button::Status::Hovered | button::Status::Pressed => hover,
-                    _ => fill,
-                })),
-                text_color: ink,
-                border: Border {
-                    width: 1.0,
-                    color: edge,
-                    radius: RADII.small.into(),
-                    ..Border::default()
-                },
-                ..button::Style::default()
-            };
-            if status == button::Status::Disabled {
-                dimmed_button(style)
-            } else {
-                style
-            }
-        })
+        .style(face)
         .boxed()
 }
 

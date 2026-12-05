@@ -12,6 +12,8 @@ use crate::kit::{RowFace, RowRules, TableEmpty, TableRow, TableSpec, table_with}
 use crate::styles::Radii;
 use crate::styles::tokens::resolve;
 use crate::styles::{ChromeMetrics, PillTone, Spacing, TypeScale};
+#[cfg(test)]
+use iced::Border;
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
