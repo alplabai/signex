@@ -277,7 +277,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let rendered = write_library(root)?;
     for file in &rendered {
-        let verb = if file.kept_committed { "kept " } else { "wrote" };
+        let verb = if file.kept_committed {
+            "kept "
+        } else {
+            "wrote"
+        };
         println!(
             "{verb} {:<44} name={:<22} pads={}",
             file.file_name, file.footprint_name, file.pad_count

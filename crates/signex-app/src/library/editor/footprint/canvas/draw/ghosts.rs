@@ -3,8 +3,8 @@
 //! the footprint content, below the sketch overlays. Extracted
 //! verbatim from `Program::draw`.
 
-use iced::widget::canvas::{self, Path, Stroke};
 use iced::Point;
+use iced::widget::canvas::{self, Path, Stroke};
 
 use super::super::{FootprintCanvas, FootprintCanvasState};
 use super::graphite::board_ink;

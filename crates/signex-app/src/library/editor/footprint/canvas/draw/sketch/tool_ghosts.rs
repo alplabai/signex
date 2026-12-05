@@ -6,8 +6,8 @@
 //! ghosts in `preview`: accent at low alpha, dashed.
 
 use crate::library::editor::footprint::state::FootprintContent;
-use iced::widget::canvas::{self, Path, Stroke};
 use iced::Point;
+use iced::widget::canvas::{self, Path, Stroke};
 use signex_sketch::SketchData;
 use signex_sketch::array::{ArrayId, ArrayKind};
 use signex_sketch::entity::{Entity, EntityKind};

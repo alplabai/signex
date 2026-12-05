@@ -330,34 +330,73 @@ mod tests {
             assert_eq!(ink.pad_ghost_fill, Color::from_rgb(0.85, 0.20, 0.20));
             assert_eq!(ink.pad_ghost_fill_paused, Color::from_rgb(0.55, 0.55, 0.55));
             assert_eq!(ink.pad_ghost_stroke, Color::from_rgb(1.0, 1.0, 1.0));
-            assert_eq!(ink.pad_ghost_stroke_paused, Color::from_rgb(0.40, 0.40, 0.40));
+            assert_eq!(
+                ink.pad_ghost_stroke_paused,
+                Color::from_rgb(0.40, 0.40, 0.40)
+            );
             assert_eq!(ink.pad_ghost_hole, Color::from_rgba(0.05, 0.05, 0.05, 0.95));
-            assert_eq!(ink.pad_ghost_hole_paused, Color::from_rgba(0.10, 0.10, 0.10, 0.85));
-            assert_eq!(ink.via_ghost_copper, Color::from_rgba(0.20, 0.75, 0.40, 0.85));
-            assert_eq!(ink.via_ghost_outline, Color::from_rgba(0.10, 0.95, 0.50, 1.0));
+            assert_eq!(
+                ink.pad_ghost_hole_paused,
+                Color::from_rgba(0.10, 0.10, 0.10, 0.85)
+            );
+            assert_eq!(
+                ink.via_ghost_copper,
+                Color::from_rgba(0.20, 0.75, 0.40, 0.85)
+            );
+            assert_eq!(
+                ink.via_ghost_outline,
+                Color::from_rgba(0.10, 0.95, 0.50, 1.0)
+            );
             assert_eq!(ink.pad_number, Color::from_rgb(0.05, 0.05, 0.05));
             assert_eq!(ink.pad_tool_ghost, Color::from_rgba(1.0, 1.0, 1.0, 0.55));
             assert_eq!(ink.hole_edge, Color::from_rgba(0.0, 0.0, 0.0, 0.85));
             assert_eq!(ink.renumber_dim, Color::from_rgba(0.5, 0.5, 0.5, 0.5));
             assert_eq!(ink.renumber_ink, Color::from_rgb(0.1, 0.1, 0.1));
-            assert_eq!(ink.renumber_tag_fill, Color::from_rgba(1.0, 1.0, 0.92, 0.95));
+            assert_eq!(
+                ink.renumber_tag_fill,
+                Color::from_rgba(1.0, 1.0, 0.92, 0.95)
+            );
             assert_eq!(ink.renumber_done, Color::from_rgb(0.15, 0.65, 0.3));
             assert_eq!(ink.pad_marker_fill, Color::from_rgb8(0xEC, 0xEA, 0xE5));
             assert_eq!(ink.pad_marker_edge, Color::from_rgb8(0x11, 0x12, 0x14));
-            assert_eq!(ink.replica_badge_fill, Color::from_rgba(0.96, 0.62, 0.18, 0.95));
+            assert_eq!(
+                ink.replica_badge_fill,
+                Color::from_rgba(0.96, 0.62, 0.18, 0.95)
+            );
             assert_eq!(ink.replica_badge_edge, Color::from_rgba(0.0, 0.0, 0.0, 0.6));
-            assert_eq!(ink.touch_lasso_line, Color::from_rgba(0.10, 0.55, 0.85, 1.00));
+            assert_eq!(
+                ink.touch_lasso_line,
+                Color::from_rgba(0.10, 0.55, 0.85, 1.00)
+            );
             assert_eq!(ink.select_fill, Color::from_rgba(0.30, 0.55, 0.90, 0.18));
-            assert_eq!(ink.select_rect_edge, Color::from_rgba(0.50, 0.75, 1.00, 0.95));
+            assert_eq!(
+                ink.select_rect_edge,
+                Color::from_rgba(0.50, 0.75, 1.00, 0.95)
+            );
             assert_eq!(ink.handle_fill, Color::from_rgba(0.20, 0.65, 0.95, 1.00));
-            assert_eq!(ink.handle_edge_unsolved, Color::from_rgba(0.05, 0.30, 0.55, 1.0));
-            assert_eq!(ink.loop_selected_plate, Color::from_rgba(0.30, 0.55, 0.92, 0.45));
-            assert_eq!(ink.loop_idle_plate, Color::from_rgba(0.55, 0.75, 0.98, 0.18));
+            assert_eq!(
+                ink.handle_edge_unsolved,
+                Color::from_rgba(0.05, 0.30, 0.55, 1.0)
+            );
+            assert_eq!(
+                ink.loop_selected_plate,
+                Color::from_rgba(0.30, 0.55, 0.92, 0.45)
+            );
+            assert_eq!(
+                ink.loop_idle_plate,
+                Color::from_rgba(0.55, 0.75, 0.98, 0.18)
+            );
             assert_eq!(ink.selection_orange, Color::from_rgb(1.00, 0.45, 0.05));
             assert_eq!(ink.snap_glyph, Color::from_rgba(0.10, 0.60, 0.90, 1.00));
             assert_eq!(ink.tool_ghost, Color::from_rgba(0.40, 0.70, 1.00, 0.85));
-            assert_eq!(ink.pill_focus_plate, Color::from_rgba(0.10, 0.20, 0.34, 0.95));
-            assert_eq!(ink.pill_focus_edge, Color::from_rgba(0.40, 0.70, 1.00, 0.95));
+            assert_eq!(
+                ink.pill_focus_plate,
+                Color::from_rgba(0.10, 0.20, 0.34, 0.95)
+            );
+            assert_eq!(
+                ink.pill_focus_edge,
+                Color::from_rgba(0.40, 0.70, 1.00, 0.95)
+            );
             assert_eq!(ink.pill_focus_text, Color::from_rgba(1.00, 1.00, 1.00, 1.0));
             assert_eq!(ink.pill_plate, Color::from_rgba(0.20, 0.22, 0.26, 0.92));
             assert_eq!(ink.pill_edge, Color::from_rgba(0.10, 0.12, 0.15, 1.0));

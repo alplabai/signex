@@ -3,8 +3,8 @@
 //! modeless numeric placement-input overlay.
 
 use crate::library::editor::footprint::state::FootprintContent;
-use iced::widget::canvas::{self, Path, Stroke};
 use iced::Point;
+use iced::widget::canvas::{self, Path, Stroke};
 
 use super::super::graphite::board_ink;
 use crate::library::editor::footprint::canvas::FootprintCanvasState;

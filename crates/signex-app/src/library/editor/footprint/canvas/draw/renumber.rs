@@ -76,10 +76,7 @@ impl FootprintCanvas<'_> {
             } else {
                 frame.fill_rectangle(rect.0, rect.1, ink.renumber_dim);
                 if hovered == Some(idx) {
-                    frame.stroke(
-                        &Path::rectangle(rect.0, rect.1),
-                        dashed(ink.renumber_ink),
-                    );
+                    frame.stroke(&Path::rectangle(rect.0, rect.1), dashed(ink.renumber_ink));
                 }
             }
         }

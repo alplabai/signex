@@ -23,10 +23,10 @@
 //! / Dark Gray / Light Gray / Cream per-symbol library.
 
 use iced::Color;
-use iced::{Rectangle, Renderer, Theme};
 use iced::event::Event;
 use iced::mouse;
 use iced::widget::canvas;
+use iced::{Rectangle, Renderer, Theme};
 use signex_gfx::scene::{DirtyFlags, Scene};
 use signex_library::{Symbol, SymbolGraphicKind, SymbolPin};
 use signex_renderer::schematic::{
