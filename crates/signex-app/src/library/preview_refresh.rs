@@ -207,7 +207,7 @@ impl LibraryState {
                         && state.draft.row.symbol_ref == item.reference =>
                 {
                     if let Some(fresh) = reresolve(*result, item.kind, &item.reference) {
-                        state.gui.symbol = fresh;
+                        state.gui.set_symbol(fresh);
                     }
                 }
                 Resolved::Footprint(result)

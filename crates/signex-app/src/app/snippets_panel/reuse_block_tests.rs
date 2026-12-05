@@ -77,21 +77,31 @@ fn block_sheet() -> SchematicSheet {
 /// A project in `dir` with `main.snxsch` open, and the project snippet
 /// `block` written where Save as Snippet writes it; the snippet's file.
 fn app_with_block(dir: &Path) -> (Signex, PathBuf) {
-    let mut app = app_workspace(&dir.to_string_lossy(), &["main.snxsch"]);
+    app_with_block_over(dir, &["main.snxsch"], main_sheet())
+}
+
+/// [`app_with_block`] whose project lists `pages` (the first, open, holds
+/// `main`; the others are on disk only when a test writes them).
+fn app_with_block_over(dir: &Path, pages: &[&str], main: SchematicSheet) -> (Signex, PathBuf) {
+    let mut app = app_workspace(&dir.to_string_lossy(), pages);
     app.ui_state.first_run_tour_open = false;
     app.ui_state.snap_enabled = true;
     app.ui_state.grid_size_mm = GRID as f32;
     // The default Designators on paste: Keep unless taken.
     app.ui_state.paste_designators = crate::paste_prefs::PasteDesignators::KeepIfFree;
-    add_sheet_with(&mut app, &dir.join("main.snxsch"), main_sheet());
+    add_sheet_with(&mut app, &dir.join("main.snxsch"), main);
     let folder = dir.join("snippets");
     std::fs::create_dir_all(&folder).expect("snippets folder");
     let file = folder.join("block.snxsch");
-    let text = SnxSchematic::new(block_sheet())
-        .write_string()
-        .expect("the block writes");
-    std::fs::write(&file, text).expect("the block is saved");
+    write_sheet(&file, block_sheet());
     (app, file)
+}
+
+fn write_sheet(file: &Path, sheet: SchematicSheet) {
+    let text = SnxSchematic::new(sheet)
+        .write_string()
+        .expect("the sheet writes");
+    std::fs::write(file, text).expect("the sheet is saved");
 }
 
 fn sheet(app: &Signex) -> &SchematicSheet {
@@ -276,6 +286,55 @@ fn with_the_keep_preference_two_placements_still_give_unique_designators() {
     assert_eq!(references, vec!["R1", "R2", "R3"]);
     assert_eq!(app.ui_state.paste_designators, PasteDesignators::Keep);
     assert_eq!(app.interaction_state.paste_designators_override, None);
+    assert!(app.ui_state.snippets.reuse_block_read.is_none());
+}
+
+/// #3552: Keep unless taken counts every sheet of the project. Sheet
+/// `other.snxsch`, on disk and not open, holds R1; the sheet in view holds
+/// nothing, so a block holding R1 places as R2, not as a second R1.
+#[test]
+fn a_designator_another_project_sheet_uses_is_not_kept() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let empty = SchematicSheet {
+        uuid: Uuid::now_v7(),
+        paper_size: "A4".to_string(),
+        ..Default::default()
+    };
+    let pages = ["main.snxsch", "other.snxsch"];
+    let (mut app, file) = app_with_block_over(dir.path(), &pages, empty);
+    write_sheet(&dir.path().join("other.snxsch"), main_sheet());
+    block_on_cursor(&mut app, &file);
+    let session = app.interaction_state.placement.as_ref().expect("armed");
+    let ghost: Vec<&str> = (session.ghost.fragment().symbols.iter())
+        .map(|symbol| symbol.reference.as_str())
+        .collect();
+    assert_eq!(ghost, vec!["R2"], "the ghost shows the click's number");
+    click(&mut app, 76.2, 50.8);
+    let references: Vec<&str> = (sheet(&app).symbols.iter())
+        .map(|symbol| symbol.reference.as_str())
+        .collect();
+    assert_eq!(references, vec!["R2"]);
+}
+
+/// #3549 item 6: a reuse block read that lands after a plain paste was
+/// armed is dropped, and the paste keeps numbering by the preference.
+#[test]
+fn a_stale_block_read_leaves_a_plain_paste_on_the_preference() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, file) = app_with_block(dir.path());
+    arm(&mut app);
+    send(&mut app, ReuseBlockMsg::CardPicked(file.clone()).into());
+    // The read starts and is still running.
+    let read = app.update(ReuseBlockMsg::PlacePressed.into());
+    // A plain paste lands on the cursor first, moving the epoch on.
+    let copied = app
+        .design_block_from(&file, Ok(std::sync::Arc::new(block_sheet())))
+        .expect("a fragment")
+        .copied;
+    app.arm_fragment(copied, &dir.path().join("main.snxsch"));
+    settle(&mut app, read);
+    let session = app.interaction_state.placement.as_ref().expect("armed");
+    assert_eq!(session.designators, None, "the preference still numbers it");
     assert!(app.ui_state.snippets.reuse_block_read.is_none());
 }
 

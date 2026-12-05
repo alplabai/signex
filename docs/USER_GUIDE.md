@@ -812,6 +812,14 @@ Library…**, disabled until copying a component to another library exists.
   (`SBU1_A`, `SBU1`); an abbreviation, two letters or more from the same
   first letter in order and the same digits (`SH`, `SHIELD`). Two pads
   equally near, or one pad near two pins, are reported instead.
+- **Accept** and **Accept all** check the pad against the map as it is
+  then, not as it was at the run: when another pin is on it now (you typed
+  that pad, removed an override that put a pin back on the pad of its own
+  number, or an earlier suggestion of the same Accept all took it), the
+  suggestion is not set and the report says which pin holds the pad. So an
+  Accept never puts two pins on one pad either.
+- Binding another symbol or footprint, or a re-read of the bound one, drops
+  the report and its suggestions, which named the old pins and pads.
 - Matched and accepted pads are stored as overrides, so they show
   **override** and are saved with the component.
 

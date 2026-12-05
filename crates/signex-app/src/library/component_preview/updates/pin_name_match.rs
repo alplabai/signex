@@ -43,37 +43,41 @@ pub(super) fn match_by_name(state: &mut RowEditorMut<'_>, replace_overrides: boo
     inline.name_match = Some(outcome);
 }
 
-/// Accept the suggestion for `pin`: the pin takes the suggested pad.
+/// Accept the suggestion for `pin`: the pin takes the suggested pad, unless
+/// another pin is on it now (#3550).
 pub(super) fn accept(state: &mut RowEditorMut<'_>, pin: &str) {
-    let Some(run) = state.gui.pin_map_state.name_match.as_mut() else {
-        return;
-    };
-    let Some(at) = run.suggestions.iter().position(|s| s.pin == pin) else {
-        return;
-    };
-    let suggestion = run.suggestions.remove(at);
-    set_override(
-        &mut state.draft.row.pin_map_overrides,
-        &suggestion.pin,
-        &suggestion.pad,
-    );
-    state.draft.mark_dirty();
+    accept_pins(state, &[pin.to_string()]);
 }
 
-/// Accept every suggestion of the last run.
+/// Accept every suggestion of the last run, as one edit. One whose pad
+/// another pin is on now, an earlier one of these included, is left.
 pub(super) fn accept_all(state: &mut RowEditorMut<'_>) {
-    let Some(run) = state.gui.pin_map_state.name_match.as_mut() else {
+    let waiting: Vec<String> = match state.gui.pin_map_state.name_match.as_ref() {
+        Some(run) => run.suggestions.iter().map(|s| s.pin.clone()).collect(),
+        None => return,
+    };
+    accept_pins(state, &waiting);
+}
+
+/// Set each of `pins` to its suggested pad, checked against the map as it
+/// is now, so no Accept puts two pins on one pad: a refused one is reported
+/// in the run (`NameMatch::take_suggestion`). Dirty only when one was set.
+fn accept_pins(state: &mut RowEditorMut<'_>, pins: &[String]) {
+    let gui = &mut *state.gui;
+    let (Some(run), Some(symbol)) = (gui.pin_map_state.name_match.as_mut(), gui.symbol.as_ref())
+    else {
         return;
     };
-    if run.suggestions.is_empty() {
-        return;
+    let numbers: Vec<&str> = symbol.pins.iter().map(|p| p.number.as_str()).collect();
+    let overrides = &mut state.draft.row.pin_map_overrides;
+    let mut set_any = false;
+    for pin in pins {
+        if let Some(taken) = run.take_suggestion(pin, &numbers, overrides) {
+            set_override(overrides, &taken.pin, &taken.pad);
+            set_any = true;
+        }
     }
-    for suggestion in std::mem::take(&mut run.suggestions) {
-        set_override(
-            &mut state.draft.row.pin_map_overrides,
-            &suggestion.pin,
-            &suggestion.pad,
-        );
+    if set_any {
+        state.draft.mark_dirty();
     }
-    state.draft.mark_dirty();
 }

@@ -572,12 +572,12 @@ impl Signex {
         match kind {
             PrimitiveKind::Symbol => {
                 state.draft.row.bind_default_symbol(primitive_ref);
-                state.gui.symbol = report_read_failure(
+                state.gui.set_symbol(report_read_failure(
                     self.library.set.resolve_symbol(&primitive_ref),
                     ResolvedKind::Symbol,
                     &primitive_ref,
                     "primitive pick",
-                );
+                ));
             }
             PrimitiveKind::Footprint => {
                 state.draft.row.footprint_ref = Some(primitive_ref);

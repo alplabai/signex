@@ -19,12 +19,15 @@ pub enum PlacementExtrasMsg {
     /// The design block dialog answered; `None` when it was cancelled.
     DesignBlockPicked(Option<PathBuf>),
     /// A design block file was read off the UI thread for the sheet
-    /// `target`, asked for at `epoch`.
+    /// `target`, asked for at `epoch`; with `seed`, the designators every
+    /// sheet of the project uses, read with it when the numbering counts
+    /// them (#3552).
     DesignBlockRead {
         path: PathBuf,
         target: PathBuf,
         epoch: u64,
         sheet: Result<Arc<SchematicSheet>, String>,
+        seed: Option<Arc<crate::app::handlers::paste::PasteSeed>>,
     },
     /// Ask for the DXF file to import.
     ImportGraphicsRequested,

@@ -1579,7 +1579,16 @@ arcs, free pads and dimensions (#3508). The rows, keys and menus are in
   not copied: the fill is worked out from the board after every edit
   (`pcb_geom::zone_fills`), so the pasted pour is filled where it lands,
   as a moved pour is. A pour that follows a Net Blanket is not carried:
-  Update PCB keeps one pour per blanket (#2664).
+  Update PCB keeps one pour per blanket (#2664). Neither is a pour whose
+  blanket link only a later build reads (it is kept as a foreign key), as
+  that build would see two pours following one blanket (#3549). Cut leaves
+  a pour it did not carry on the board: it deletes what it copied.
+- **Missing layers.** A paste or duplicate is refused whole when the copy
+  holds an item (an area, string, drawing, free arc, free pad, dimension,
+  track or via) on a copper layer the board does not have; the Messages
+  panel names the command and the layer (`pcb-paste-layer-missing`). Only
+  copper is checked, as the Layer Stack adds and removes copper only.
+  Components are not checked.
 - **Free pads** keep their number, as the Pad tool gives every pad the same
   number until it is changed.
 - **Radial dimensions** follow the arc or circle they measure. Pasted with
