@@ -116,6 +116,32 @@ impl Signex {
         self.apply_erc_run_result(generation, &outcome);
     }
 
+    /// Run ERC's job twice: on the inputs as built now (the active tab paired
+    /// with the render snapshot) and with the active sheet read from its
+    /// engine instead; each run's active pair and outcome - tests only (#2448).
+    #[cfg(test)]
+    pub(crate) fn erc_runs_render_and_engine(
+        &self,
+    ) -> [(
+        Option<(std::path::PathBuf, signex_types::schematic::SchematicSheet)>,
+        crate::app::core::checks::erc::ErcRunOutcome,
+    ); 2] {
+        let render = self.erc_run_inputs(self.active_erc_rule_settings());
+        let ds = &self.document_state;
+        let active = ds.tabs.get(ds.active_tab).and_then(|tab| {
+            let engine = ds.engines.get(&tab.path)?;
+            Some((tab.path.clone(), engine.document().clone()))
+        });
+        let engine = super::erc_job::ErcRunInputs {
+            active,
+            ..self.erc_run_inputs(self.active_erc_rule_settings())
+        };
+        [render, engine].map(|inputs| {
+            let active = inputs.active.clone();
+            (active, super::erc_job::run_erc_job(inputs))
+        })
+    }
+
     /// Capture the run's inputs from live state (memory only, no IO), claim a
     /// new generation and flag the run as in flight.
     pub(super) fn begin_erc_run(&mut self) -> (u64, super::erc_job::ErcRunInputs) {

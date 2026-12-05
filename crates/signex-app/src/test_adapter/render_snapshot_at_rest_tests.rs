@@ -5,6 +5,8 @@
 //! and that ERC finds the same on either. A state that is not at rest, or a
 //! pairing that differs today, is pinned by a test whose name ends `_today`.
 
+mod erc_input_parity;
+
 use std::path::{Path, PathBuf};
 
 use signex_types::schematic::{
