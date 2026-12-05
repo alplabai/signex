@@ -146,8 +146,16 @@ format or block library.
   the next free number of its prefix, `R?` stays `R?`, so placing a block
   again never repeats a designator. The rule rides on the block's placement
   session (`PlacementSession::designators`); a plain paste, and a Snippets
-  card, keep following the preference. The ghost shows the numbers the
-  click will give.
+  card, keep following the preference, also a plain paste armed while a
+  block read that then went stale was running. The ghost shows the numbers
+  the click will give.
+- "In use" means on any sheet of the project, open or not (#3552): the
+  block's read off the UI thread also reads the designators of every
+  project sheet, as a paste's numbering read does (`PasteSeed`), before
+  the block lands on the cursor. A Snippets card and Place Design Block
+  read them too whenever the paste preference counts them (Keep unless
+  taken, Next free). A sheet that cannot be read is named in Messages and
+  its designators are not counted.
 - Nets: every label keeps its text, so the block's nets join the sheet's
   nets of the same name. A local net label joins same-named nets on this
   sheet; a global label and a power port (by its value) join their net

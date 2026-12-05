@@ -77,10 +77,21 @@ where
     })
 }
 
+/// The zone's key that holds the link, also when it is kept unread as a
+/// foreign key (`format::foreign_blanket`).
+pub(crate) const BLANKET_KEY: &str = "blanket";
+
 impl Zone {
     /// Whether Update PCB made this pour from a Net Blanket.
     pub fn is_blanket_pour(&self) -> bool {
         self.blanket.is_some()
+    }
+
+    /// Whether this pour may follow a Net Blanket: it names one, or it
+    /// holds a `blanket` value this build cannot read, which a build that
+    /// reads it takes as a link (#3549).
+    pub fn may_follow_a_blanket(&self) -> bool {
+        self.is_blanket_pour() || self.unknown.contains_key(BLANKET_KEY)
     }
 }
 

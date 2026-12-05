@@ -45,8 +45,9 @@ impl Signex {
         })
     }
 
-    /// Cut on a board: copy, then delete the copied items as one step. A
-    /// locked footprint refuses the whole cut before anything is copied.
+    /// Cut on a board: copy, then delete the copied items as one step; an
+    /// item the copy leaves out stays. A locked footprint refuses the whole
+    /// cut before anything is copied.
     /// `None` when the active tab is not a board.
     pub(crate) fn cut_pcb_selection(&mut self) -> Option<Task<Message>> {
         if !self.has_active_pcb() {
@@ -64,6 +65,9 @@ impl Signex {
         let (Some(board), Some(path)) = (self.active_pcb(), self.active_tab_path()) else {
             return Some(Task::none());
         };
+        // Only what the copy carries is deleted: a pour that may follow a
+        // Net Blanket stays on the board (#3549).
+        let items = BoardClipboard::carried(board, &items);
         let commands = match placement::delete_commands(board, items) {
             Ok(commands) => commands,
             Err(refusal) => {

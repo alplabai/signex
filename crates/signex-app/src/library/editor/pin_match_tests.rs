@@ -384,6 +384,114 @@ fn the_toolbar_and_the_report_lay_out_inside_the_tab_in_light_and_dark() {
     }
 }
 
+/// #3550: pins 1 GND and 2 SH over pads 1 and SHIELD; the run suggests
+/// 2 → SHIELD.
+fn shield_run() -> ComponentPreviewState {
+    let mut state = ComponentPreviewState::from_row(test_row());
+    state.gui.symbol = Some(symbol(&[("1", "GND"), ("2", "SH")]));
+    state.gui.set_footprint(Some(footprint(&["1", "SHIELD"])));
+    press(&mut state, "Match by name");
+    let run = state.gui.pin_map_state.name_match.as_ref().expect("a run");
+    assert_eq!(run.suggestions.len(), 1, "{run:?}");
+    state
+}
+
+fn apply(state: &mut ComponentPreviewState, msg: EditorMsg) {
+    apply_inline_edit(&mut state.editor_mut(), msg);
+}
+
+/// The report's sentences, isolation marks dropped.
+fn report_texts(state: &ComponentPreviewState) -> Vec<String> {
+    let run = state.gui.pin_map_state.name_match.as_ref().expect("a run");
+    report_lines(run, &I18n::en_us())
+        .into_iter()
+        .map(|l| l.to_string().replace(['\u{2068}', '\u{2069}'], ""))
+        .collect()
+}
+
+const REFUSED: &str =
+    "Pin 2 (SH) was not set to pad SHIELD: pin 1 is on it now, so its pad is picked by hand.";
+
+/// #3550: a pad typed by hand after the run is not given to a second pin by
+/// Accept; the refusal is reported and no undo step is made.
+#[test]
+fn accept_never_puts_a_second_pin_on_a_pad_typed_since_the_run() {
+    let mut state = shield_run();
+    apply(
+        &mut state,
+        EditorMsg::PinMapAddOverride {
+            pin: "1".into(),
+            pad: "SHIELD".into(),
+        },
+    );
+    apply(
+        &mut state,
+        EditorMsg::PinMapSuggestionAccepted { pin: "2".into() },
+    );
+    assert_eq!(
+        state.draft.row.pin_map_overrides,
+        overrides(&[("1", "SHIELD")])
+    );
+    assert!(report_texts(&state).contains(&REFUSED.to_string()));
+    assert!(state.editor_mut().step_history(true), "the typed pad");
+    assert!(!state.draft.history.can_undo(), "the refusal made no step");
+}
+
+/// #3550: Accept all checks each suggestion against the map as it is now.
+#[test]
+fn accept_all_leaves_a_suggestion_whose_pad_was_typed_since_the_run() {
+    let mut state = shield_run();
+    apply(
+        &mut state,
+        EditorMsg::PinMapAddOverride {
+            pin: "1".into(),
+            pad: "SHIELD".into(),
+        },
+    );
+    apply(&mut state, EditorMsg::PinMapSuggestionsAllAccepted);
+    assert_eq!(
+        state.draft.row.pin_map_overrides,
+        overrides(&[("1", "SHIELD")])
+    );
+    assert!(report_texts(&state).contains(&REFUSED.to_string()));
+}
+
+/// #3550: a removed override puts its pin back on the pad of its own
+/// number, which Accept then does not give to another pin.
+#[test]
+fn accept_never_puts_a_second_pin_on_a_pad_freed_override_returned_to() {
+    let mut row = test_row();
+    row.pin_map_overrides = vec![PinPadOverride::new("P1", "SHIELD")];
+    let mut state = ComponentPreviewState::from_row(row);
+    state.gui.symbol = Some(symbol(&[("P1", "GND"), ("2", "P01")]));
+    state.gui.set_footprint(Some(footprint(&["P1", "SHIELD"])));
+    press(&mut state, "Match by name");
+    let run = state.gui.pin_map_state.name_match.as_ref().expect("a run");
+    assert_eq!(run.suggestions.len(), 1, "2 → P1: {run:?}");
+    apply(
+        &mut state,
+        EditorMsg::PinMapRemoveOverride { pin: "P1".into() },
+    );
+    apply(
+        &mut state,
+        EditorMsg::PinMapSuggestionAccepted { pin: "2".into() },
+    );
+    assert!(state.draft.row.pin_map_overrides.is_empty());
+}
+
+/// #3550 (#3549 item 2): binding or re-reading another symbol or footprint
+/// drops the report, so no Accept stores the old primitive's pad names.
+#[test]
+fn a_new_symbol_or_footprint_drops_the_report() {
+    let mut state = shield_run();
+    state.gui.set_footprint(Some(footprint(&["A", "B"])));
+    assert!(state.gui.pin_map_state.name_match.is_none(), "footprint");
+
+    let mut state = shield_run();
+    state.gui.set_symbol(Some(symbol(&[("1", "A")])));
+    assert!(state.gui.pin_map_state.name_match.is_none(), "symbol");
+}
+
 #[test]
 fn the_matched_pins_survive_a_save_and_a_read_of_the_row() {
     use signex_library::adapters::local_git::{LibraryInitOptions, LocalGitAdapter};

@@ -159,6 +159,31 @@ fn a_fresh_readout_replaces_the_resolved_symbol() {
     assert_eq!(fx.shown(), "New");
 }
 
+/// #3550 (#3549 item 2): a re-read symbol drops the last Match by name
+/// report, which named the old pins.
+#[test]
+fn a_fresh_symbol_drops_the_match_by_name_report() {
+    let mut fx = fixture();
+    let view = fx.state.editors.get_mut(&fx.address).expect("open");
+    view.pin_map_state.name_match = Some(signex_library::NameMatch::default());
+    let saved = fx.root.parent().unwrap().join("symbols/a.snxsym");
+    let plan = fx
+        .state
+        .plan_preview_refresh(&fx.drafts, &saved, crate::app::CaseFold::host_default())
+        .expect("a plan");
+    fx.store("New");
+
+    fx.state.apply_preview_readout(&mut fx.drafts, plan.read());
+
+    assert_eq!(fx.shown(), "New");
+    assert!(
+        fx.state.editors[&fx.address]
+            .pin_map_state
+            .name_match
+            .is_none()
+    );
+}
+
 #[test]
 fn a_readout_superseded_by_a_newer_plan_is_dropped() {
     let mut fx = fixture();

@@ -67,6 +67,16 @@ impl PasteSeed {
         sheets.dedup();
         sheets
     }
+
+    /// Name in the Messages panel each sheet that could not be counted.
+    pub(crate) fn report_unreadable(&self) {
+        for (path, why) in &self.unreadable {
+            crate::diagnostics::log_warning(format!(
+                "Designators on paste: {} could not be read ({why}), so its designators and net names are not counted.",
+                path.display()
+            ));
+        }
+    }
 }
 
 impl Signex {
@@ -112,30 +122,31 @@ impl Signex {
     /// Keep the numbers for the commits that follow, and name any sheet that
     /// could not be counted.
     pub(crate) fn store_paste_seed(&mut self, request: &PasteRequest, seed: &PasteSeed) {
-        for (path, why) in &seed.unreadable {
-            crate::diagnostics::log_warning(format!(
-                "Designators on paste: {} could not be read ({why}), so its designators and net names are not counted.",
-                path.display()
-            ));
-        }
+        seed.report_unreadable();
         // Kept for a failed read too: its net names are just as unknown.
         self.interaction_state.paste_unread_sheets = request
             .path
             .clone()
             .map(|target| (target, seed.sheets_unread()));
-        // A read that did not finish has no numbers: what an earlier read
-        // stored for this sheet stays, as it can only skip numbers.
+        if let Some(target) = request.path.clone() {
+            self.keep_paste_counters(target, seed);
+        }
+    }
+
+    /// Keep `seed`'s numbers for the pastes onto `target` that follow; a
+    /// design block read brings them too (#3552). A read that did not
+    /// finish has no numbers: what an earlier read stored for this sheet
+    /// stays, as it can only skip numbers.
+    pub(crate) fn keep_paste_counters(&mut self, target: PathBuf, seed: &PasteSeed) {
         if seed.failed {
             return;
         }
-        if let Some(target) = request.path.clone() {
-            self.interaction_state.paste_counters = Some(PasteCounters {
-                target,
-                counters: seed.counters.clone(),
-                used: seed.used.clone(),
-                net_names: seed.net_names.clone(),
-            });
-        }
+        self.interaction_state.paste_counters = Some(PasteCounters {
+            target,
+            counters: seed.counters.clone(),
+            used: seed.used.clone(),
+            net_names: seed.net_names.clone(),
+        });
     }
 }
 
