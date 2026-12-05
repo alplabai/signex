@@ -110,16 +110,16 @@ pub(crate) fn copy_project(file: &Path, into: &Path) -> Result<(), String> {
         .collect();
     names.extend(data.sheets.iter().map(|sheet| sheet.filename.clone()));
     names.extend(data.pcb_file.iter().cloned());
-    let mut made: Vec<PathBuf> = Vec::new();
-    // Every folder a sheet goes in, so a failure takes back the ones made.
-    let mut dirs: Vec<PathBuf> = Vec::new();
+    // The files written and every folder a sheet goes in, so a failure takes
+    // back the ones made.
+    let mut made = super::Made::default();
     let copied = names.iter().try_for_each(|name| {
         let source = super::store::inside(from, name)?;
         let target = super::store::inside(into, name)?;
         let bytes =
             std::fs::read(&source).map_err(|error| format!("{}: {error}", source.display()))?;
         if let Some(dir) = target.parent() {
-            dirs.push(dir.to_path_buf());
+            made.asked_for(dir);
             std::fs::create_dir_all(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
         }
         create_noclobber(&target, |out| out.write_all(&bytes))
@@ -128,17 +128,17 @@ pub(crate) fn copy_project(file: &Path, into: &Path) -> Result<(), String> {
         Ok::<(), String>(())
     });
     if let Err(why) = copied {
-        take_back(&made, &dirs, into);
+        take_back(&made, into);
         return Err(why);
     }
     Ok(())
 }
 
-/// Remove the files a failed copy `made`, then the subfolders of `dirs` it
-/// made inside its folder `into`, deepest first, and `into` itself; a folder
-/// is left when anything else is in it. Best effort, each failure said.
-fn take_back(made: &[PathBuf], dirs: &[PathBuf], into: &Path) {
-    for path in made {
+/// Remove the files a failed copy `made`, then the subfolders it made inside
+/// its folder `into`, deepest first, and `into` itself; a folder is left when
+/// anything else is in it. Best effort, each failure said.
+fn take_back(made: &super::Made, into: &Path) {
+    for path in made.files() {
         if let Err(error) = std::fs::remove_file(path) {
             crate::diagnostics::log_warning(format!(
                 "Save as template: could not remove {} after a failure: {error}",
@@ -147,7 +147,7 @@ fn take_back(made: &[PathBuf], dirs: &[PathBuf], into: &Path) {
         }
     }
     // `into` is new, so every folder inside it is this copy's (#3519).
-    let subfolders = super::store::subfolders_within(dirs.iter().map(PathBuf::as_path), into);
+    let subfolders = made.subfolders_within(into);
     for into in subfolders.iter().map(PathBuf::as_path).chain([into]) {
         if let Err(error) = std::fs::remove_dir(into) {
             crate::diagnostics::log_warning(format!(
