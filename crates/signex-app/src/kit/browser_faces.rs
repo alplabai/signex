@@ -146,6 +146,18 @@ mod tests {
         assert_eq!(right.border.left, Side::default());
     }
 
+    /// The pane rule sits on the left side only, on the pane's fill.
+    #[test]
+    fn a_left_ruled_pane_draws_one_edge() {
+        let pane = side_pane(A, B, true)(&Theme::Dark);
+        assert_eq!(pane.background, Some(Background::Color(A)));
+        assert_eq!(pane.border.color, B);
+        assert_eq!(pane.border.left.width, Some(HAIRLINE));
+        assert_eq!(pane.border.top.width, None);
+        assert_eq!(pane.border.bottom.width, None);
+        assert_eq!(pane.border.right.width, None);
+    }
+
     #[test]
     fn a_ringed_pill_is_a_filled_ring() {
         let style = ringed_pill(A, B)(&Theme::Dark);

@@ -21,14 +21,8 @@ pub fn confirm_body() -> Padding {
     Padding::from([14.0, SP.xl])
 }
 
-/// The padding of a text button inside a browser grid cell: 2 above and
-/// below, 6 at the sides.
-pub fn cell_button_pad() -> Padding {
-    Padding::from([2.0, 6.0])
-}
-
-/// The padding of the grid cell that holds [`cell_button_pad`]'s button:
-/// 2 on every side.
+/// The padding of the grid cell that holds the cell's button
+/// ([`super::inset::compact_button_tall`]): 2 on every side.
 pub fn cell_button_slot() -> Padding {
     Padding::new(2.0)
 }
@@ -46,20 +40,6 @@ pub fn empty_card_pad() -> Padding {
 /// The padding around the browser's empty-state card.
 pub fn empty_page_pad() -> Padding {
     Padding::new(32.0)
-}
-
-/// A pane of `fill` with a hairline `rule` on its left side only (the
-/// browser's preview pane).
-pub fn left_ruled(fill: Color, rule: Color) -> impl Fn(&Theme) -> container::Style + 'static {
-    move |_: &Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            color: rule,
-            left: Side::default().width(HAIRLINE),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    }
 }
 
 fn edge(color: Color) -> Side {
@@ -472,23 +452,10 @@ mod tests {
     /// drew by hand.
     #[test]
     fn the_browser_pads_keep_their_values() {
-        assert_eq!(cell_button_pad(), Padding::from([2.0, 6.0]));
         assert_eq!(cell_button_slot(), Padding::new(2.0));
         assert_eq!(empty_action_pad(), Padding::from([6.0, 14.0]));
         assert_eq!(empty_card_pad(), Padding::new(28.0));
         assert_eq!(empty_page_pad(), Padding::new(32.0));
-    }
-
-    /// The pane rule sits on the left side only, on the pane's fill.
-    #[test]
-    fn a_left_ruled_pane_draws_one_edge() {
-        let pane = left_ruled(A, B)(&Theme::Dark);
-        assert_eq!(pane.background, Some(Background::Color(A)));
-        assert_eq!(pane.border.color, B);
-        assert_eq!(pane.border.left.width, Some(HAIRLINE));
-        assert_eq!(pane.border.top.width, None);
-        assert_eq!(pane.border.bottom.width, None);
-        assert_eq!(pane.border.right.width, None);
     }
 
     /// The outlined card keeps one look at every status.

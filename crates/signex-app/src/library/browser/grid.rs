@@ -419,7 +419,7 @@ pub(super) fn view_grid<'a>(
                             .wrapping(iced::widget::text::Wrapping::None)
                             .color(text_c),
                     )
-                    .padding(crate::kit::library_faces::cell_button_pad())
+                    .padding(crate::kit::inset::compact_button_tall())
                     .width(Length::Fill)
                     .on_press(open)
                     .style(crate::kit::editor_faces::hover_ink(hover, None, text_c));

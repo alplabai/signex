@@ -200,7 +200,7 @@ pub(super) fn view_preview<'a>(
     )
     .width(Length::Fixed(PREVIEW_W))
     .height(Length::Fill)
-    .style(crate::kit::library_faces::left_ruled(panel, line))
+    .style(crate::kit::browser_faces::side_pane(panel, line, true))
     .boxed()
 }
 
