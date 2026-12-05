@@ -309,8 +309,14 @@ fn the_headless_cli_may_not_name_a_library_outside_the_project() {
     assert!(why.contains("outside the project folder"), "{why}");
 }
 
+/// #3571 changed this: an agent's run reaches only the libraries of its
+/// document's project, so an open library outside the project is refused to
+/// it like any other file outside the folder ("a library outside it, open or
+/// not, is refused", DECISIONS 2026-12-05). The window still reads it, as it
+/// did. (Was `an_agent_may_name_the_file_of_an_open_library_outside_the_project`,
+/// which accepted it for an agent.)
 #[test]
-fn an_agent_may_name_the_file_of_an_open_library_outside_the_project() {
+fn an_open_library_outside_the_project_is_read_in_the_window_and_refused_to_an_agent() {
     use std::collections::HashMap;
 
     use crate::library::state::{LibraryDisplaySettings, OpenLibrary};
@@ -337,8 +343,11 @@ fn an_agent_may_name_the_file_of_an_open_library_outside_the_project() {
         display: LibraryDisplaySettings::default(),
         provenance: Default::default(),
     });
-    app.agent.serving = true;
 
     let roots = roots_for(&app, &path, &file).expect("an open library is accepted");
     assert_eq!(roots.len(), 1);
+
+    app.agent.serving = true;
+    let why = roots_for(&app, &path, &file).expect_err("refused to an agent");
+    assert!(why.contains("outside the project folder"), "{why}");
 }

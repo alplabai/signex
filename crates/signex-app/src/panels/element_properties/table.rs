@@ -265,7 +265,7 @@ fn borders_row<'a>(rows: &Rows<'a>, table: &SchTable) -> Element<'a, PanelMsg> {
 /// rows, cell text as placeholder bars, Text size and Cell padding callouts.
 /// The view keeps room left of the grid for the Cell padding label and
 /// right of it for the Text size label, at the caption size the canvas draws
-/// them in at the default dock (mockup row 156, #3460).
+/// them in at a 300 px dock (mockup row 156, #3460).
 fn illustration(rows: &Rows<'_>, table: &SchTable) -> Illustration {
     const W: f32 = 330.0;
     const H: f32 = 150.0;
@@ -377,8 +377,9 @@ mod illustration_tests {
     use super::*;
     use signex_widgets::property_illustration::{Fit, fitted_label_boxes};
 
-    /// Mockup row 156 (#3460): at the default dock, "Cell padding" and
-    /// "Text size" sit clear of their callout lines and of the table outline.
+    /// Mockup row 156 (#3460): at a 300 px dock, narrower than the 320 px
+    /// default, "Cell padding" and "Text size" sit clear of their callout
+    /// lines and of the table outline.
     #[test]
     fn the_callout_labels_clear_their_lines_and_the_table() {
         let (app, _boot) = crate::app::Signex::new();
@@ -438,9 +439,9 @@ mod segmented_row_tests {
 
     /// #3460 review: `Rows::segmented` takes the caption size and narrow
     /// padding for every annotation picker; Borders (All / Outer / None)
-    /// stays on one line at the default 300 px dock.
+    /// stays on one line at a 300 px dock, narrower than the 320 px default.
     #[test]
-    fn borders_stay_on_one_line_at_the_default_dock() {
+    fn borders_stay_on_one_line_at_a_300_px_dock() {
         let (app, _boot) = crate::app::Signex::new();
         let ctx = app.document_view.panel_ctx.clone();
         let at = signex_types::schematic::Point::new(0.0, 0.0);

@@ -369,8 +369,8 @@ pub(crate) fn export_board_pdf(app: &mut Signex, args: &CommandArgs) -> Ran {
 
 /// `export_board_step document=<board> path=<file> [schema=ap214|ap242]
 /// [vias=true|false]`: the board and its parts as a STEP model, made and
-/// written off the UI thread, the via drills left out with `vias=false`
-/// (#2498); the answer says what is written where. Refused while another
+/// written off the UI thread, the via drills cut only with `vias=true`
+/// (#2498; `vias=false`, the default, leaves them out); the answer says what is written where. Refused while another
 /// STEP export runs.
 pub(crate) fn export_board_step(app: &mut Signex, args: &CommandArgs) -> Ran {
     let board = match app.named_output_board(args) {
@@ -395,7 +395,7 @@ pub(crate) fn export_board_step(app: &mut Signex, args: &CommandArgs) -> Ran {
             signex_i18n::Translatable::new(signex_i18n::ids::BOARD_STEP_RUNNING).render_en_us(),
         );
     }
-    let include_vias = flag(args, "vias").unwrap_or(true);
+    let include_vias = flag(args, "vias").unwrap_or(false);
     let answer = json!({
         "document": board.display().to_string(),
         "path": path.display().to_string(),

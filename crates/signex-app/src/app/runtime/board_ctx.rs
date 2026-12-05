@@ -106,10 +106,14 @@ impl Signex {
             .filter(|s| s.stats_key.as_ref() == Some(&key))
             .map_or_else(|| pcb_geom::BoardStats::of(board), |s| s.stats.clone());
         let ratsnest = &self.interaction_state.pcb_ratsnest;
-        // A step typed on another board is not this board's to show (#3477).
+        // What was typed on another board is not this board's to show
+        // (#3477 the step, #3519 the other fields).
         let mut view = self.ui_state.pcb_board_panel.clone();
         if view.grid_draft_board.as_ref() != Some(&tab.path) {
             view.grid_draft = None;
+        }
+        if view.drafts_board.as_ref() != Some(&tab.path) {
+            view.drafts.clear();
         }
         let summary = crate::panels::PcbBoardSummary {
             // The status bar's Unrouted count, one per ratsnest line.

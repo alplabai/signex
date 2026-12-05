@@ -128,12 +128,13 @@ pub(crate) fn read_project_template(folder: &Path) -> Result<ProjectTemplate, St
 /// first sheet `sheet_file`: its settings, the content of the sheet it
 /// starts at, its other sheets copied under their names, and its board as
 /// `<project>.snxpcb`. Each file written is new (never over another) and is
-/// pushed to `created`, so a failed creation takes it back.
+/// recorded in `created` with the folder it asked for, so a failed creation
+/// takes both back.
 pub(crate) fn apply_project_template_to(
     template: &ProjectTemplate,
     project_file: &Path,
     sheet_file: &Path,
-    created: &mut Vec<PathBuf>,
+    created: &mut Made,
 ) -> Result<(), String> {
     let dir = project_file
         .parent()
@@ -211,9 +212,11 @@ fn encode(sheet: SchematicSheet, path: &Path) -> Result<String, String> {
 }
 
 /// Write `bytes` as the new file `path`, its folder made when missing;
-/// refused when a file is there.
-fn write_new(path: &Path, bytes: &[u8], created: &mut Vec<PathBuf>) -> Result<(), String> {
+/// refused when a file is there. The folder is recorded in `created` before
+/// it is made, so a write that fails after making it still takes it back.
+fn write_new(path: &Path, bytes: &[u8], created: &mut Made) -> Result<(), String> {
     if let Some(parent) = path.parent() {
+        created.asked_for(parent);
         std::fs::create_dir_all(parent)
             .map_err(|error| format!("{}: {error}", parent.display()))?;
     }
@@ -221,4 +224,57 @@ fn write_new(path: &Path, bytes: &[u8], created: &mut Vec<PathBuf>) -> Result<()
         .map_err(|error| format!("{}: {error}", path.display()))?;
     created.push(path.to_path_buf());
     Ok(())
+}
+
+/// What a creation put on disk, so a failure can take it back: the files it
+/// wrote, and the folders it asked for them, each recorded before it is made
+/// (#3580). Pure bookkeeping: nothing here touches the disk.
+#[derive(Debug, Default)]
+pub(crate) struct Made {
+    files: Vec<PathBuf>,
+    dirs: Vec<PathBuf>,
+}
+
+impl Made {
+    /// A file this creation wrote.
+    pub(crate) fn push(&mut self, file: PathBuf) {
+        self.files.push(file);
+    }
+
+    /// A folder this creation is about to make if it is missing.
+    pub(crate) fn asked_for(&mut self, dir: &Path) {
+        self.dirs.push(dir.to_path_buf());
+    }
+
+    pub(crate) fn files(&self) -> &[PathBuf] {
+        &self.files
+    }
+
+    /// The folders strictly inside `root` this creation may have made,
+    /// deepest first: those it asked for and those its files are in.
+    pub(crate) fn subfolders_within(&self, root: &Path) -> Vec<PathBuf> {
+        let parents = self.files.iter().filter_map(|file| file.parent());
+        let asked = self.dirs.iter().map(PathBuf::as_path);
+        subfolders_within(parents.chain(asked), root)
+    }
+}
+
+/// The folders strictly inside `root` that hold `dirs` (each of `dirs` and
+/// its parents up to `root`), deepest first: what a failed write takes back
+/// after its files, so no folder it made is left to block a retry (#3519).
+/// Pure: nothing is probed.
+pub(crate) fn subfolders_within<'a>(
+    dirs: impl IntoIterator<Item = &'a Path>,
+    root: &Path,
+) -> Vec<PathBuf> {
+    let mut found: Vec<PathBuf> = dirs
+        .into_iter()
+        .flat_map(Path::ancestors)
+        .filter(|dir| dir.starts_with(root) && *dir != root)
+        .map(Path::to_path_buf)
+        .collect();
+    let depth = |dir: &PathBuf| dir.components().count();
+    found.sort_by(|a, b| depth(b).cmp(&depth(a)).then_with(|| a.cmp(b)));
+    found.dedup();
+    found
 }

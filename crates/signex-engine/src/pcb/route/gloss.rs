@@ -4,10 +4,10 @@
 //! cuts that keep the corner rules) or Strong (any angle).
 //!
 //! The draft a route is drawn and extended with is never glossed. A
-//! glossed draft is a value derived from it: [`gloss_draft`] makes it,
-//! [`checked_gloss`] makes it and checks it in full against the board as it
-//! is, and either gives `None` when it cannot be landed, so the unglossed
-//! draft lands as before. Rules and limits: `docs/PCB_TOOLS.md`, "Gloss
+//! glossed draft is a value derived from it, made only by
+//! [`checked_gloss`], which checks it in full against the board as it is
+//! and gives `None` when it cannot be landed, so the unglossed draft lands
+//! as before; the unchecked `gloss_draft` stays private to it. Rules and limits: `docs/PCB_TOOLS.md`, "Gloss
 //! while routing"; the decisions, `docs/DECISIONS.md` (2026-12-04, #3498).
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -153,8 +153,8 @@ pub fn gloss_limits(
 /// unchecked beyond what gloss itself keeps (clearance by net pair,
 /// keepouts, the board edge, no lost or new contact of a net). `None` when
 /// nothing is glossed: every effort off, a leg laid through obstacles, or
-/// no corner to cut.
-pub fn gloss_draft(board: &PcbBoard, draft: &RouteDraft, ask: &GlossAsk) -> Option<RouteDraft> {
+/// no corner to cut. Private: every caller lands through [`checked_gloss`].
+fn gloss_draft(board: &PcbBoard, draft: &RouteDraft, ask: &GlossAsk) -> Option<RouteDraft> {
     let (efforts, excluded) = gloss_limits(board, draft, ask);
     if draft.through_obstacles || efforts.is_off() || draft.tracks.is_empty() {
         return None;
@@ -184,8 +184,9 @@ pub fn gloss_draft(board: &PcbBoard, draft: &RouteDraft, ask: &GlossAsk) -> Opti
     (out != *draft).then_some(out)
 }
 
-/// [`gloss_draft`] checked in full against `board` as it is now, `None` on
-/// any doubt so the unglossed draft lands:
+/// `draft` glossed on `board` as `ask` asks, within [`gloss_limits`], and
+/// checked in full against `board` as it is now, `None` on any doubt so
+/// the unglossed draft lands:
 /// - the glossed draft fits under the router's rules ([`draft_fits`]);
 /// - every item of the route's nets, the pushed nets and the nets of the
 ///   pours near the moved tracks keeps its island, both ways, each board's

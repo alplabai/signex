@@ -173,7 +173,7 @@ fn a_net_label_is_drawn_in_its_colour_at_its_anchor() {
 #[test]
 fn text_is_drawn_where_the_note_sits_and_follows_the_theme() {
     let mut images = Vec::new();
-    for (name, _) in THEMES {
+    for (name, id) in THEMES {
         let dir = tempfile::tempdir().unwrap();
         let mut sheet = SchematicSheet::default();
         let note: TextNote = serde_json::from_value(json!({
@@ -191,6 +191,11 @@ fn text_is_drawn_where_the_note_sits_and_follows_the_theme() {
         assert!(dx > -1.0 && dx < 5.0 && dy.abs() < 2.0, "{name}: {dx},{dy}");
         assert!(ink.width_mm() > 4.0, "{name}: {} mm wide", ink.width_mm());
         assert!(ink.count > 100, "{name}: {} ink pixels", ink.count);
+        // A note with no colour of its own draws in the theme's text colour.
+        assert!(
+            pixels_of(&image, canvas_colors(id).value) > 20,
+            "{name}: the note is not in the theme's text colour"
+        );
         images.push(image);
     }
     assert_ne!(images[0].get_pixel(0, 0), images[1].get_pixel(0, 0));

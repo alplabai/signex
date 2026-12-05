@@ -82,6 +82,21 @@ pub struct LoadedContent {
     pub bytes: u64,
     /// Every family name the font system registered for it.
     pub families: Vec<String>,
+    /// The faces in the font system, each once: a collection is loaded face
+    /// by face, a project at a time.
+    pub faces: Vec<LoadedFace>,
+}
+
+/// One face of a file, in the font system.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoadedFace {
+    /// The face's index in the file; 0 for a file handed over whole.
+    pub index: usize,
+    /// Every family name the font system registered for the face.
+    pub families: Vec<String>,
+    /// The size of the standalone font cut out of a collection for it, which
+    /// counts toward a project's font budget; 0 for a file handed over whole.
+    pub cut_bytes: u64,
 }
 
 struct Registry {
@@ -114,13 +129,27 @@ pub fn loaded_content(name: &str) -> Option<LoadedContent> {
         .cloned()
 }
 
-/// Remember that the file named `name` is in the font system.
+/// Remember that the file named `name` is in the font system. A collection
+/// is loaded face by face, a project at a time: what was noted before stays,
+/// with the new family names and faces added.
 pub fn note_loaded(name: &str, content: LoadedContent) {
-    REGISTRY
-        .write()
-        .unwrap_or_else(|e| e.into_inner())
-        .content
-        .insert(name.to_string(), content);
+    let mut registry = REGISTRY.write().unwrap_or_else(|e| e.into_inner());
+    match registry.content.get_mut(name) {
+        Some(known) => {
+            known.bytes = known.bytes.max(content.bytes);
+            known.families.extend(content.families);
+            known.families.sort();
+            known.families.dedup();
+            for face in content.faces {
+                if !known.faces.iter().any(|seen| seen.index == face.index) {
+                    known.faces.push(face);
+                }
+            }
+        }
+        None => {
+            registry.content.insert(name.to_string(), content);
+        }
+    }
 }
 
 /// Whether a project other than the one in `project_dir` has registered
@@ -285,6 +314,7 @@ mod tests {
         let content = LoadedContent {
             bytes: 12,
             families: vec!["Reg Content".into()],
+            faces: Vec::new(),
         };
         note_loaded(name, content.clone());
         forget(Path::new("/registry-test/content"));

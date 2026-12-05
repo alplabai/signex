@@ -44,6 +44,34 @@ fn a_whole_pixel_pan_moves_the_gpu_text_layer_instead_of_rebuilding_it() {
     }
 }
 
+/// The GPU text layer holds outline texts only, so a fractional pan moves it
+/// too (#2128); past the clip margin it rebuilds.
+#[test]
+fn a_fractional_pan_moves_the_gpu_text_layer_and_a_far_pan_rebuilds_it() {
+    let slot = slot_with(&fixture());
+    let renderer = crate::layout_probe::headless_renderer();
+    let (overrides, filters) = (Default::default(), Default::default());
+    let prefs = test_prefs(&overrides, &filters);
+    let layer = || {
+        SchematicCanvas::new(&slot, prefs)
+            .gpu_overlay()
+            .static_text_layer(&renderer, bounds())
+    };
+    let rebuilds = || slot.gpu_text_surface.borrow().rebuilds();
+    layer();
+    assert_eq!(rebuilds(), 1, "the first frame builds");
+    for step in 1..=10 {
+        pan(&slot, 0.37, 0.21);
+        let shift = layer().shift;
+        assert_eq!(rebuilds(), 1, "pan step {step} rebuilt the text layer");
+        assert!((shift.x - 0.37 * step as f32).abs() < 1e-3, "{shift:?}");
+        assert!((shift.y - 0.21 * step as f32).abs() < 1e-3, "{shift:?}");
+    }
+    pan(&slot, WIDTH as f32 + 40.5, 0.0);
+    assert_eq!(layer().shift, Vector::ZERO);
+    assert_eq!(rebuilds(), 2, "a pan past the margin did not rebuild");
+}
+
 fn text_layer(slot: &CanvasSlot) -> iced::Element<'_, crate::app::Message> {
     let overrides = Box::leak(Box::new(std::collections::HashMap::new()));
     let filters = Box::leak(Box::new(std::collections::HashSet::new()));

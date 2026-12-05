@@ -39,7 +39,13 @@ impl Signex {
         board: &Path,
         project: Option<&LoadedProject>,
     ) -> impl FnOnce() -> Result<CheckReport, String> + Send + 'static {
-        self.drc_check_job_with(board, project, self.session_library_roots())
+        // On the agent channel only the project's own libraries are read
+        // (#3571); a person's run reads every open library.
+        let libraries = match self.project_library_ids(project) {
+            Some(ids) => self.session_library_roots_of(&ids),
+            None => self.session_library_roots(),
+        };
+        self.drc_check_job_with(board, project, libraries)
     }
 
     /// [`Self::drc_check_job`] reading the parts' 3D bodies from `libraries`

@@ -447,8 +447,11 @@ board".
     on it and the merged tracks and old runs taken off in one removal.
     When the board changed under a drawn gloss, the route lands unglossed
     and Messages says so; an effort picked after that change does not
-    lift it, only the next click does. Quick Route and the operand forms have no drawn
-    copy: they are glossed as they land.
+    lift it, only the next click does. Messages says so only when a
+    glossed copy was drawn or the effort is now Off: when the gloss cut
+    nothing, the route lands as drawn and no line is written. Quick Route
+    and the operand forms have no drawn copy: they are glossed as they
+    land.
   - A gloss lands only when: the glossed route fits the rules as a leg
     must; every item of the route's net, the pushed nets and the nets of
     the pours near a moved track keeps its island, both ways (no item

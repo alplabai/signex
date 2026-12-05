@@ -42,7 +42,7 @@ impl Signex {
                     .as_deref()
                     .is_some_and(|s| self.fab_output_kinds(s).step);
                 if step {
-                    self.with_fab_outputs(|s| s.step_without_vias = !s.step_without_vias);
+                    self.with_fab_outputs(|s| s.step_with_vias = !s.step_with_vias);
                 }
             }
             M::NameEdited(name) => self.with_fab_outputs(|s| s.name = name),
@@ -210,7 +210,7 @@ impl Signex {
                 name.clone(),
                 StepSchema::default(),
             )
-            .with_vias(!state.step_without_vias)
+            .with_vias(state.step_with_vias)
         });
         GenerateJob {
             board,

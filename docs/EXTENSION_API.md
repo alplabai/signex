@@ -898,11 +898,11 @@ new variant is an addition: a `match` on one of them from another crate
 needs a `_` arm, and one without it does not compile. (The repository has no
 `compile_fail` doctest for this; the attribute is the guard.)
 
-The application's own enums the API re-exports or names, `PanelPosition`,
-`SelectedKind`, `ItemRef`, `ViewedDocument`, `PrefNav`, `PanelGroup` and
-`MenuMessage`, are not (#3513): the application matches them exhaustively
-across its own crates. The application adds variants to them, so an
-extension that matches one gives the `match` a `_` arm.
+The application's own enums the API re-exports or names, the root `Message`,
+`PanelPosition`, `SelectedKind`, `ItemRef`, `ViewedDocument`, `PrefNav`,
+`PanelGroup` and `MenuMessage`, are not (#3513): the application matches
+them exhaustively across its own crates. The application adds variants to
+them, so an extension that matches one gives the `match` a `_` arm.
 `extension_api_doc::the_versioning_section_says_which_enums_are_exhaustive`
 checks this paragraph against the source.
 

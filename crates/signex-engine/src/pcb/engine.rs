@@ -174,6 +174,12 @@ impl BoardEngine {
             .any(|(at, g)| *g == group && *at <= position)
     }
 
+    /// Whether any step Undo or Redo can still reach carries `group`: the
+    /// group map holds only the steps the history holds.
+    pub fn holds_group(&self, group: UndoGroupId) -> bool {
+        self.groups.values().any(|g| *g == group)
+    }
+
     /// Undo the newest step. `None` when there is nothing to undo. On error
     /// the board and the history are unchanged.
     pub fn undo(&mut self) -> Result<Option<Vec<BoardPatch>>, BoardCommandError> {

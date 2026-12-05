@@ -97,10 +97,19 @@ fn offer_json(quote: &PriceQuote, quantity: u32) -> Value {
 /// Every open library's rows that match `search`: libraries in the order
 /// they were opened, tables by name, rows in table order; at most
 /// `search.limit` are listed and `count` says how many matched.
-pub(crate) fn search_parts(library: &LibraryState, i18n: &I18n, search: &PartSearch) -> Value {
+pub(crate) fn search_parts(
+    library: &LibraryState,
+    i18n: &I18n,
+    search: &PartSearch,
+    allowed: Option<&std::collections::HashSet<uuid::Uuid>>,
+) -> Value {
     let mut matches = Vec::new();
     let mut count = 0usize;
     for open in &library.open_libraries {
+        // An agent's scope: only the libraries its project lists (#3571).
+        if allowed.is_some_and(|ids| !ids.contains(&open.library_id)) {
+            continue;
+        }
         let mut tables: Vec<_> = open.tables.iter().collect();
         tables.sort_by(|a, b| a.0.cmp(b.0));
         for row in tables.into_iter().flat_map(|(_, rows)| rows) {

@@ -134,8 +134,9 @@ pub fn run(
                 );
             }
             // The app writes the access and edit journals; `Attached` names
-            // this program and its rights to it so they are recorded there.
-            let connection = peer.connect()?.with_mode(options.mode);
+            // this program, its rights and the policy's mode to it so they
+            // are recorded there.
+            let connection = peer.connect()?;
             let mut attached = Attached::new(connection, "signex-cli", policy, run_id, &project)?;
             drive(&mut attached, &options, input, out)
         }

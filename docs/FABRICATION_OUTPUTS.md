@@ -468,9 +468,9 @@ was last used with; the SVG files are Export Assembly SVG's drawings, the
 bottom read from below, in colour. Both draw what `docs/BOARD_OUTPUT.md`,
 "Assembly drawings", describes. The STEP model is File ▸ Export ▸ STEP 3D
 Model's (AP214), its parts' models read from the open libraries. The
-"Leave the vias out of the model" box under the STEP row (#2498), greyed
-until STEP is ticked, writes the board body without via drills; the dialog
-holds it, the project does not store it. With "Whole panel" ticked, the
+"Include vias" box under the STEP row (#2498), unticked by default and
+greyed until STEP is ticked, cuts the via drills into the board body; the
+dialog holds it, the project does not store it. With "Whole panel" ticked, the
 drawings and the model are of the panel too.
 
 What they leave out shows under the result and in the Messages warning:

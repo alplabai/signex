@@ -8,7 +8,7 @@
 
 use super::super::*;
 use super::scene::{ContentPass, ContentView};
-use crate::canvas::pan_reuse::{clip_margin, clip_rect, whole_pixel_shift};
+use crate::canvas::pan_reuse::{any_shift, clip_margin, clip_rect, whole_pixel_shift};
 use crate::schematic_runtime::ScreenTransform;
 
 /// What the retained geometry was built from.
@@ -74,8 +74,14 @@ impl RetainedContent {
     /// when it cannot be reused: another zoom, display or viewport, a pan
     /// past the clip rectangle, or one that is not a whole number of device
     /// pixels (the hairline snap works on that grid and only commutes with
-    /// whole-pixel shifts).
-    fn shift_to(&self, live: &ScreenTransform, viewport: iced::Size) -> Option<iced::Vector> {
+    /// whole-pixel shifts). With `any_fraction` (the outline-text layer: vector
+    /// meshes only, #2128) the pan may be any length within the margin.
+    fn shift_to(
+        &self,
+        live: &ScreenTransform,
+        viewport: iced::Size,
+        any_fraction: bool,
+    ) -> Option<iced::Vector> {
         let built = self.built?;
         let dpr = live.device_px_per_logical_px;
         if (built.scale - live.scale).abs() >= 0.0001
@@ -84,12 +90,16 @@ impl RetainedContent {
         {
             return None;
         }
-        whole_pixel_shift(
+        let (from, to, margin) = (
             built.offset,
             (live.offset_x, live.offset_y),
-            dpr,
             clip_margin(viewport, dpr),
-        )
+        );
+        if any_fraction {
+            any_shift(from, to, margin)
+        } else {
+            whole_pixel_shift(from, to, dpr, margin)
+        }
     }
 }
 
@@ -180,8 +190,11 @@ impl SchematicCanvas<'_> {
         } = request;
         let viewport = bounds.size();
         let mut retained = surface.borrow_mut();
+        // Only the outline-text pass is vector meshes; every other layer
+        // holds atlas text or hairlines and keeps the whole-pixel rule.
+        let any_fraction = pass == ContentPass::OutlineTexts;
         let mut shift = retained
-            .shift_to(transform, viewport)
+            .shift_to(transform, viewport, any_fraction)
             .filter(|s| allow_shift || (s.x == 0.0 && s.y == 0.0));
         // A moved camera needs the scene that covers it; if the scene cache
         // had to build another, the geometry is of the old one.
@@ -299,7 +312,7 @@ impl SchematicCanvas<'_> {
                 ..inputs
             });
         }
-        let shift = retained.layer.shift_to(&live, viewport);
+        let shift = retained.layer.shift_to(&live, viewport, false);
         let rebuild = shift.is_none();
         if rebuild {
             retained.layer.cache.clear();

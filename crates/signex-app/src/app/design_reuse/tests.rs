@@ -505,3 +505,57 @@ fn a_project_named_after_a_template_sheet_is_refused_with_the_reason() {
         assert!(!tmp.path().join(name).exists(), "{name}: nothing is made");
     }
 }
+
+/// #3580: a New Project from a template into an empty folder the user made
+/// that fails after a sheet in a subfolder is written leaves no subfolder
+/// behind, so the retry in that folder is not refused as "not empty".
+#[test]
+fn a_failed_template_project_in_the_users_empty_folder_leaves_no_subfolder() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let template = tmp.path().join("buck");
+    std::fs::create_dir_all(template.join("sheets").join("power")).expect("template folders");
+    let file = template.join("buck.snxprj");
+    let mut data =
+        signex_types::project::parse_project_bytes(&file, b"", |_| false).expect("blank");
+    data.schematic_root = Some("power.snxsch".to_string());
+    // The subfolder sheet listed twice: the second copy finds the first
+    // and the creation fails partway.
+    let nested = "sheets/power/Power.snxsch";
+    data.sheets = ["power.snxsch", nested, nested]
+        .into_iter()
+        .map(|name| serde_json::from_value(json!({"name": name, "filename": name})).expect("entry"))
+        .collect();
+    signex_types::project::write_project(&file, &data).expect("template project");
+    for name in ["power.snxsch", nested] {
+        let text = signex_types::format::SnxSchematic::new(sheet())
+            .write_string()
+            .expect("encodes");
+        std::fs::write(template.join(name), text).expect("template sheet");
+    }
+    let folder = tmp.path().join("Demo");
+    std::fs::create_dir(&folder).expect("the user's empty folder");
+    let seed = RuleSeed {
+        dir: Some(tmp.path().join("no-library-yet")),
+        ..RuleSeed::default()
+    };
+    let mut plan = NewProjectPlan {
+        layout: NewProjectLayout::NamedFolder,
+        setup: None,
+        template: Some(template.clone()),
+        extension_data: Default::default(),
+    };
+    let chosen = tmp.path().join("Demo.snxprj");
+
+    let failed = write_new_project_files_with(&chosen, &seed, &plan);
+
+    assert!(failed.is_err(), "the second copy is refused");
+    assert!(folder.is_dir(), "the user's folder stays");
+    let left: Vec<_> = std::fs::read_dir(&folder)
+        .expect("reads")
+        .map(|entry| entry.expect("entry").file_name())
+        .collect();
+    assert!(left.is_empty(), "nothing is left behind: {left:?}");
+    plan.template = None;
+    let written = write_new_project_files_with(&chosen, &seed, &plan).expect("the retry");
+    assert_eq!(written, folder.join("Demo.snxprj"));
+}
