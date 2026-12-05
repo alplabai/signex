@@ -14,7 +14,7 @@ use signex_types::schematic::{
     Label, LabelType, Point, SchematicSheet, SelectedItem, SelectedKind,
 };
 
-use super::gpu_mount_tests::{gpu, slot_with};
+use super::gpu_mount_tests::{Gpu, gpu, slot_with};
 use super::pan_reuse_pixel_tests::{DOCKED, differing, max_channel_diff, render_in};
 use super::surface::SurfaceLayers;
 use super::tests::test_prefs;
@@ -176,6 +176,61 @@ fn a_whole_pixel_pan_moves_the_rotated_text_layer_with_the_content() {
     assert_eq!(outline_texts(&slot), 16, "a pan laid out rotated text");
 }
 
+/// Outline text is vector meshes, so a pan of any fraction moves the layer
+/// (#2128): no rebuild, no text laid out, and the shift is the pan itself.
+#[test]
+fn a_fractional_pan_moves_the_rotated_text_layer_without_laying_out_text() {
+    let renderer = crate::layout_probe::headless_renderer();
+    let slot = slot_with(&labelled_sheet(16));
+    draw_frame(&slot, &renderer);
+    let laid_out = outline_texts(&slot);
+    for step in 1..=10 {
+        pan(&slot, 0.37, 0.21);
+        let frame = draw_frame(&slot, &renderer);
+        assert_eq!(text_layer_rebuilds(&slot), 1, "pan step {step} rebuilt");
+        let (_, shift) = frame.text_shift.expect("the text layer is moved");
+        assert!((shift.x - 0.37 * step as f32).abs() < 1e-3, "{shift:?}");
+        assert!((shift.y - 0.21 * step as f32).abs() < 1e-3, "{shift:?}");
+    }
+    assert_eq!(
+        outline_texts(&slot),
+        laid_out,
+        "a fractional pan laid out rotated text"
+    );
+}
+
+/// The whole-pixel rule is unchanged for the layer with atlas (bitmap) text:
+/// the content layer rebuilds on a fractional pan, the text layer does not.
+#[test]
+fn a_fractional_pan_still_rebuilds_the_atlas_text_layer() {
+    let renderer = crate::layout_probe::headless_renderer();
+    let slot = slot_with(&labelled_sheet(16));
+    draw_frame(&slot, &renderer);
+    let content_builds = || slot.content_surface.borrow().rebuilds();
+    assert_eq!(content_builds(), 1, "the first frame builds");
+    pan(&slot, 0.5, 0.0);
+    let frame = draw_frame(&slot, &renderer);
+    assert_eq!(content_builds(), 2, "the atlas layer slid off the pixel grid");
+    assert_eq!(frame.content_shift, None);
+    assert_eq!(text_layer_rebuilds(&slot), 1);
+}
+
+/// A pan past the clip margin still rebuilds the outline layer, fractional
+/// or not.
+#[test]
+fn a_pan_past_the_margin_rebuilds_the_rotated_text_layer() {
+    let renderer = crate::layout_probe::headless_renderer();
+    let slot = slot_with(&labelled_sheet(16));
+    draw_frame(&slot, &renderer);
+    pan(&slot, bounds().width + 40.5, 0.0);
+    let frame = draw_frame(&slot, &renderer);
+    assert_eq!(text_layer_rebuilds(&slot), 2);
+    assert_eq!(frame.text_shift, None);
+    pan(&slot, -5.25, 0.0);
+    draw_frame(&slot, &renderer);
+    assert_eq!(text_layer_rebuilds(&slot), 2, "the rebuilt layer is reused");
+}
+
 #[test]
 fn a_zoom_rebuilds_the_rotated_text_layer_once() {
     let renderer = crate::layout_probe::headless_renderer();
@@ -325,5 +380,52 @@ fn the_rotated_text_layer_renders_like_one_frame() {
         off.len(),
         max_channel_diff(&layered, &reference),
         off.first()
+    );
+}
+
+/// Per-channel tolerance (of 255) between a reused, sub-pixel-shifted text
+/// layer and one built fresh at the same camera. The meshes are the same;
+/// only where the rasteriser's anti-aliasing samples fall differs. A starting
+/// value: 2/255, to be tightened or widened by what the first run measures.
+const FRACTIONAL_PAN_TOLERANCE: u8 = 2;
+
+/// After fractional pans that reused the retained outline layer, the frame
+/// reads like one built fresh at the same camera (#2128): rotated text looks
+/// the same however the layer got to its place. The device pixel ratio of
+/// `test_prefs` is 1, so these pans are fractions of a device pixel.
+#[test]
+fn a_fractionally_panned_text_layer_renders_like_a_fresh_one() {
+    let mut gpu = gpu();
+    let sheet = labelled_sheet(12);
+    let render = |gpu: &mut Gpu, slot: &CanvasSlot| {
+        let overrides = Box::leak(Box::new(std::collections::HashMap::new()));
+        let filters = Box::leak(Box::new(std::collections::HashSet::new()));
+        let mut prefs = test_prefs(overrides, filters);
+        prefs.grid_visible = false;
+        let element = SchematicSurface::new(SchematicCanvas::new(slot, prefs)).boxed();
+        render_in(gpu, DOCKED, element)
+    };
+    let panned = slot_with(&sheet);
+    render(&mut gpu, &panned);
+    for _ in 0..4 {
+        pan(&panned, 0.37, 0.21);
+        render(&mut gpu, &panned);
+    }
+    let panned_frame = render(&mut gpu, &panned);
+    assert_eq!(
+        text_layer_rebuilds(&panned),
+        1,
+        "the fractional pans rebuilt the text layer"
+    );
+
+    let fresh = slot_with(&sheet);
+    fresh.camera_mut().offset = panned.camera().offset;
+    let fresh_frame = render(&mut gpu, &fresh);
+    assert_eq!(text_layer_rebuilds(&fresh), 1);
+
+    let diff = max_channel_diff(&panned_frame, &fresh_frame);
+    assert!(
+        diff <= FRACTIONAL_PAN_TOLERANCE,
+        "the reused layer differs from a fresh one by {diff}/255 per channel"
     );
 }
