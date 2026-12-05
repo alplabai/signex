@@ -350,6 +350,11 @@ the reset needs every run's facts, not the Linux ones a PR collects. A
 manual run of the CI workflow (`workflow_dispatch`) collects them on every
 OS, as the nightly does. The steps, on the PR's branch:
 
+0. Merge current `origin/trunk` into the branch first; the facts run and
+   the regeneration happen after the last trunk merge. If `origin/trunk`
+   moves before the PR merges, merge it again and redo steps 2 to 4. The PR
+   merges only when its head contains current trunk and the facts run was
+   on the commit the regeneration starts from.
 1. The PR touches no `crates/**`: `git diff --quiet origin/trunk... -- crates`
    holds, so the base and the head hold the same code, and the reset changes
    how IO is counted, not how much there is. (The base's facts cannot be
@@ -361,9 +366,11 @@ OS, as the nightly does. The steps, on the PR's branch:
    census step; the Linux census step and `io census · every OS` fail on
    the old baseline, which is expected here.
 3. `gh run download <run id> -p 'io-census-facts-*'`, then
-   `cat io-census-facts-*/facts.jsonl > all.jsonl`, and check it:
-   `bash scripts/io-census/verify_facts.sh all.jsonl HEAD` (every run is the
-   head commit's tree) and four runs present (`linux/workspace`,
+   `cat io-census-facts-*/facts.jsonl > all.jsonl`, and check it against the
+   exact commit the run used (`gh run view <run id> --json headSha`; step 4
+   adds a commit after it):
+   `bash scripts/io-census/verify_facts.sh all.jsonl <that sha>` (every run
+   is that commit's tree) and four runs present (`linux/workspace`,
    `linux/cell-worker`, `macos/workspace`, `windows/workspace`; `--generate`
    refuses fewer).
 4. `rm scripts/io-census-baseline.txt`, then
@@ -545,8 +552,13 @@ a checkout, build output left out: a build script, an asset its generated
 literal `rerun-if-changed=` line, the root `Cargo.toml`, `Cargo.lock` and
 `dylint.toml`, and `tools/dylint` without its build output, with the
 checkout's line endings normalised by git; a crate's key in `crate-key`
-covers the same for that crate) and a `name` line per catalogue
-name. The census stops when there is no meta line, when a meta line's key is
+covers the same for that crate) and a `name` line per catalogue name. A
+`rerun-if-changed` path outside `crates/` that the build script builds at
+run time (a `format!`) is not keyed; only literal paths are.
+`check_io_census.sh --unpack-tree <ref> <dir>` unpacks everything the tree
+key and the crate keys read (also `vendor/`, `rust-toolchain.toml` and
+`.cargo/config.toml`, which only `@global` reads), so an unpacked tree
+gives the same keys as its checkout. The census stops when there is no meta line, when a meta line's key is
 not this tree's, or when one of this tree's IO function names is not among
 the names. A missing run stops `--generate`, `--no-growth` and the base run,
 and is a notice in a plain check. The lib and the test build, and a macro that
