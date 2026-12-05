@@ -96,5 +96,17 @@ warning: {"callee":"main::confine::resolve","callee_file":"$DIR/main.rs","callee
 LL |     let _ = format!("{}", confine::resolve("g"));
    |                           ^^^^^^^^^^^^^^^^^^^^^
 
-warning: 16 warnings emitted
+warning: {"crate":"main","fact":"impl","impl":"<main::W<T> as main::Runner>::run","impl_file":"$DIR/main.rs","impl_line":89,"impl_module":"main","impl_role":"app","name":"run","trait_fn":"main::Runner::run"}
+  --> $DIR/main.rs:89:5
+   |
+LL |     fn run(&self) -> u8 {
+   |     ^^^^^^^^^^^^^^^^^^^
+
+warning: {"callee":"main::Runner::run","callee_file":"$DIR/main.rs","callee_line":37,"callee_module":"main","callee_role":"app","col":5,"crate":"main","dyn":false,"end":94,"fact":"call","file":"$DIR/main.rs","impl":"<main::W<T> as main::Runner>::run","impl_file":"$DIR/main.rs","impl_line":89,"impl_module":"main","impl_role":"app","line":94,"module":"main","name":"run","role":"app","shape":"method","unresolved":false}
+  --> $DIR/main.rs:94:5
+   |
+LL |     w.run()
+   |     ^^^^^^^
+
+warning: 18 warnings emitted
 

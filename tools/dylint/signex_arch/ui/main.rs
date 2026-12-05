@@ -79,4 +79,17 @@ pub fn uses() -> u8 {
 
 fn main() {
     uses();
+    let _ = via_w(&W(0u8));
+}
+
+// A concrete receiver whose type carries a parameter: resolved to the impl,
+// not a port call.
+pub struct W<T>(T);
+impl<T> Runner for W<T> {
+    fn run(&self) -> u8 {
+        0
+    }
+}
+fn via_w<T>(w: &W<T>) -> u8 {
+    w.run()
 }
