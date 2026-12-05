@@ -1369,6 +1369,25 @@ if [[ "$demo0" != "$demo1" && "$demo1" != "$demo2" && "$tree0" != "$tree1" && "$
 else
   echo "FAIL  build_inputs_move_the_crate_key — demo $demo0 $demo1 $demo2, tree $tree0 $tree1, global $global0 $same_global"; failures=$((failures + 1))
 fi
+# An unpacked tree (--unpack-tree) gives the same --crate-keys, @global
+# included, and the same --tree-key as its checkout.
+t="$(repo unpacked_keys)"
+put "$t" vendor/lib/src/lib.rs 'pub fn v() {}'
+put "$t" rust-toolchain.toml '[toolchain]'
+put "$t" .cargo/config.toml '[build]'
+put "$t" dylint.toml '[signex_arch.roles]'
+rm -f "$t/.census-default-roles"
+git -C "$t" -c user.name=t -c user.email=t@t add -A
+git -C "$t" -c user.name=t -c user.email=t@t commit -qm inputs
+mkdir "$TMP/unpacked_keys_tree"
+(cd "$t" && IO_CENSUS_ROOT="$t" bash "$GATE" --unpack-tree HEAD "$TMP/unpacked_keys_tree" >/dev/null 2>&1)
+keys_checkout="$(cd "$t" && IO_CENSUS_ROOT="$t" bash "$GATE" --crate-keys 2>/dev/null; IO_CENSUS_ROOT="$t" bash "$GATE" --tree-key 2>/dev/null)"
+keys_unpacked="$(IO_CENSUS_ROOT="$TMP/unpacked_keys_tree" bash "$GATE" --crate-keys 2>/dev/null; IO_CENSUS_ROOT="$TMP/unpacked_keys_tree" bash "$GATE" --tree-key 2>/dev/null)"
+if [[ -n "$keys_checkout" && "$keys_checkout" == "$keys_unpacked" ]] && grep -q '^@global' <<<"$keys_checkout"; then
+  echo "ok    unpacked_tree_keys_match_the_checkout"
+else
+  echo "FAIL  unpacked_tree_keys_match_the_checkout"; diff <(printf '%s\n' "$keys_checkout") <(printf '%s\n' "$keys_unpacked") | sed 's/^/      /'; failures=$((failures + 1))
+fi
 
 # ---- launch hits in test code are keyed by their test fn
 case_one launch_test_fn_keys 1 "$APP/app/menu.rs" '#[cfg(test)]

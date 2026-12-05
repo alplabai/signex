@@ -223,7 +223,11 @@ rerun_inputs() {
 # it, so all of them key the same files.
 unpack_tree() {
   local ref="$1" dir="$2" paths=(crates scripts) p extra=()
-  for p in "${FACT_INPUTS[@]}"; do git cat-file -e "$ref:$p" 2>/dev/null && paths+=("$p"); done
+  # Also what only the @global crate key reads, so an unpacked tree gives the
+  # same --crate-keys as its checkout, not only the same --tree-key.
+  for p in "${FACT_INPUTS[@]}" vendor rust-toolchain.toml .cargo/config.toml; do
+    git cat-file -e "$ref:$p" 2>/dev/null && paths+=("$p")
+  done
   git archive "$ref" -- "${paths[@]}" | tar -x -C "$dir" || return 1
   while IFS= read -r p; do
     [[ -n "$p" ]] && git cat-file -e "$ref:$p" 2>/dev/null && extra+=("$p")
