@@ -168,3 +168,16 @@ fn a_newer_minors_link_form_opens_read_only_and_keeps_its_value() {
     assert!(!file.board.zones[0].is_blanket_pour());
     assert!(file.board.zones[0].unknown.contains_key("blanket"));
 }
+
+/// #3549 item 5: a pour whose link this build cannot read may still follow
+/// a blanket, as a build that reads the link sees it; a plain pour does not.
+#[test]
+fn a_pour_with_an_unread_link_may_follow_a_blanket() {
+    let mut board = empty_board();
+    board.zones = vec![pour(1, Some(link())), pour(2, None)];
+    let text = save(&board).replace(&link().to_string(), "not-a-link");
+    let loaded = SnxPcb::parse(&text).expect("the board opens").board;
+    assert!(loaded.zones[0].may_follow_a_blanket());
+    assert!(!loaded.zones[1].may_follow_a_blanket());
+    assert!(board.zones[0].may_follow_a_blanket(), "a read link");
+}

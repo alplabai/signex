@@ -69,7 +69,9 @@ differential pair carries the pair's name.
 - **Drag.** A member dragged by its grip and let go over another group
   moves there (one undo step); let go anywhere else, nothing moves. While
   it is dragged its row is dimmed and the other groups' headers are lit as
-  drop targets.
+  drop targets. The drag ends on a left release anywhere, in the tab, over
+  another panel or outside the window, and when the pointer leaves the
+  tab; a later click on a group then moves nothing (#3519).
 - **Topology legend.** Under the groups, the four topology drawings (the
   ones a group uses lit) and how a member's length is measured.
 - **Editing.** Under the picked group: Name (on Enter), Add net (a net of
@@ -88,6 +90,8 @@ name), then the same groups; a header click folds a group. The panel and
 the tab share the filter; the tab, whose control has no one-group
 segment, reads a one-group pick as All. The net of a
 route being drawn on the board carries a "routing" pill, in the tab too.
+Both views draw it, and the tab's "rule" tag, on the neutral chip
+(#3245, #3519).
 The footer reads "Same groups and rules as the tab. Click a row to
 highlight it." The panel reads the board each time the panel context is
 rebuilt, so the bars follow each committed piece of the route.

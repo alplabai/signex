@@ -10,12 +10,12 @@ use std::sync::Arc;
 use iced::Task;
 use signex_engine::pcb::BoardItemId;
 use signex_i18n::{ids, t};
-use signex_types::project::{ProjectData, TaskTarget, UnknownJson};
+use signex_types::project::{TaskTarget, UnknownJson};
 use signex_types::schematic::SelectedKind;
 use uuid::Uuid;
 
 use crate::app::handlers::canvas::{AfterOpen, SheetOpen, reference_from};
-use crate::app::{LoadedProject, Message, Signex, TabKind};
+use crate::app::{LoadedProject, Message, Signex, TabKind, path_key_with};
 
 /// The file's name without its extension, for a link (`power_in`).
 pub(super) fn document_name(document: &str) -> String {
@@ -25,12 +25,39 @@ pub(super) fn document_name(document: &str) -> String {
     )
 }
 
-/// Whether the project's file names `document` (a listed sheet, its root
-/// sheet or its board), relative to its folder.
-fn project_lists(data: &ProjectData, document: &str) -> bool {
-    data.sheets.iter().any(|sheet| sheet.filename == document)
-        || data.schematic_root.as_deref() == Some(document)
-        || data.pcb_file.as_deref().map(str::trim) == Some(document)
+/// Whether `listed` and `document`, both relative to the project's folder,
+/// name one file: compared by path key under the project's volume rules
+/// (`./` and `a/..` resolved, case folded where the volume ignores it), as
+/// the rest of the project compares names (#3549 item 8).
+fn same_document(project: &LoadedProject, listed: &str, document: &str) -> bool {
+    let dir = project.dir();
+    let key = |name: &str| path_key_with(&dir.join(name), project.case_fold);
+    key(listed) == key(document)
+}
+
+/// The project's board name, when `document` names the board.
+fn project_board<'a>(project: &'a LoadedProject, document: &str) -> Option<&'a str> {
+    let board = project.data.pcb_file.as_deref().map(str::trim)?;
+    same_document(project, board, document).then_some(board)
+}
+
+/// Whether `document` is the project's board.
+pub(super) fn is_project_board(project: &LoadedProject, document: &str) -> bool {
+    project_board(project, document).is_some()
+}
+
+/// The name the project's file lists for `document` (a listed sheet, its
+/// root sheet or its board), relative to its folder. A link opens by this
+/// name, never by its own text: `lnk/../x` through a symlink, or a case
+/// variant, would name another file or a second tab.
+fn project_lists<'a>(project: &'a LoadedProject, document: &str) -> Option<&'a str> {
+    let data = &project.data;
+    let named = |listed: &&'a str| same_document(project, listed, document);
+    let sheets = data.sheets.iter().map(|sheet| sheet.filename.as_str());
+    sheets
+        .chain(data.schematic_root.as_deref())
+        .find(named)
+        .or_else(|| project_board(project, document))
 }
 
 impl Signex {
@@ -93,18 +120,16 @@ impl Signex {
     /// longer names its document, or the document is open and no longer
     /// holds it. A listed document that is not open is taken at its word.
     pub(super) fn is_todo_target_gone(&self, project: &LoadedProject, target: &TaskTarget) -> bool {
-        if !project_lists(&project.data, &target.document) {
+        let Some(listed) = project_lists(project, &target.document) else {
             return true;
-        }
-        let path = project.dir().join(&target.document);
+        };
+        let path = project.dir().join(listed);
         let docs = &self.document_state;
         if let Some(engine) = docs.engines.get(&path) {
             return engine.item_by_uuid(target.object).is_none();
         }
-        if let Some(board) = docs.pcb_board(&path) {
-            return BoardItemId::on_board(board, target.object).is_none();
-        }
-        !project_lists(&project.data, &target.document)
+        docs.pcb_board(&path)
+            .is_some_and(|board| BoardItemId::on_board(board, target.object).is_none())
     }
 
     /// Go to the object task `id` links to: its sheet opens with the object
@@ -125,19 +150,16 @@ impl Signex {
         let Some(target) = target else {
             return Task::none();
         };
-        // Only a document the project names is opened: a crafted `.snxprj`
-        // cannot point a link at `../x` or an absolute path outside it.
-        if !project_lists(&project.data, &target.document) {
+        // Only a document the project names is opened, and by the name it
+        // lists: a crafted `.snxprj` cannot point a link at `../x`, an
+        // absolute path or `lnk/../x` through a symlink.
+        let Some(listed) = project_lists(project, &target.document) else {
             self.say_todo_target_gone(Path::new(&target.document));
             return Task::none();
-        }
-        let path = project.dir().join(&target.document);
-        let on_board = project
-            .data
-            .pcb_file
-            .as_deref()
-            .is_some_and(|board| board.trim() == target.document)
-            || self.document_state.pcb_board(&path).is_some();
+        };
+        let path = project.dir().join(listed);
+        let on_board =
+            is_project_board(project, listed) || self.document_state.pcb_board(&path).is_some();
         if !on_board {
             let open = SheetOpen {
                 refuse_missing: true,

@@ -63,6 +63,20 @@ fn name_end_x(name: &str) -> f32 {
     NAME_X + label_width(name, TextRole::Caption)
 }
 
+/// Half the line box the fit pass draws a label in, in captions.
+const LABEL_HALF_LINE: f32 = 0.65;
+
+/// Where the Entry pitch line, at `pitch_x` from `top`, ends: at the first
+/// entry `first`, or above that entry's name when the name, ending at
+/// `name_end`, reaches the line, so the name is never struck through
+/// (#3519).
+fn pitch_line_end(top: f32, first: f32, name_end: f32, pitch_x: f32) -> f32 {
+    if name_end + 2.0 < pitch_x {
+        return first;
+    }
+    (first - caption_in_view() * LABEL_HALF_LINE - 2.0).max(top)
+}
+
 /// What the drawing shows of a connector beyond the connector itself.
 #[derive(Debug, Clone, Copy)]
 pub struct HarnessArt<'a> {
@@ -178,15 +192,17 @@ pub fn harness_connector(c: &HarnessConnector, art: HarnessArt<'_>, i18n: &I18n)
     // From the top edge to the first entry: one pitch, as on the sheet. The
     // lower extension starts past the first entry's name, so it never
     // strikes through it (mockup row 152, #3460). The line stops at
-    // `PITCH_X_MAX`; a name reaching past it gets no lower extension.
+    // `PITCH_X_MAX`; a name reaching past it gets no lower extension, and
+    // the line stops above it.
     let first = top + step;
     let name_end = c.entries.first().map_or(right, |e| name_end_x(&e.name));
     let reach = right.max(name_end);
     let pitch_x = (right + 14.0).max(name_end + 8.0).min(PITCH_X_MAX);
-    let mut pitch_callout = Callout::new(Point::new(pitch_x, top), Point::new(pitch_x, first))
+    let line_end = pitch_line_end(top, first, name_end, pitch_x);
+    let mut pitch_callout = Callout::new(Point::new(pitch_x, top), Point::new(pitch_x, line_end))
         .label(t!(i18n, ids::PANELS_HARNESS_PITCH))
         .label_at(
-            Point::new(pitch_x + 6.0, (top + first) / 2.0),
+            Point::new(pitch_x + 6.0, (top + line_end) / 2.0),
             Anchor::Start,
         )
         .extension(
@@ -403,15 +419,18 @@ mod tests {
 
     /// Mockup row 152 (#3460): the Entry pitch callout, its line and both
     /// extensions, crosses no entry name, at the default and the narrow
-    /// dock, for short and long names.
+    /// dock, for short and long names; a 20 character first name, which the
+    /// clamped line reaches, too (#3519).
     #[test]
     fn the_entry_pitch_callout_crosses_no_entry_name() {
         use signex_widgets::property_illustration::{Fit, fitted_label_boxes};
         let en = I18n::en_us();
         let caption = crate::styles::TypeScale::DEFAULT.caption;
+        let long = "N".repeat(20);
         for names in [
             ["SCK", "MOSI", "MISO", "CS"],
             ["ENTRY_1", "ENTRY_2", "ENTRY_3", "ENTRY_4"],
+            [long.as_str(), "MOSI", "MISO", "CS"],
         ] {
             let drawing = harness_connector(&connector(10.16, 5.08, &names), art(&[], &[]), &en);
             let pitch = callout(&drawing, &fields::ENTRY_PITCH);

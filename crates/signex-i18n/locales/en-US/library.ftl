@@ -230,7 +230,7 @@ library-panel-delete-needs-browser = Open the library in the Library Browser to 
 library-panel-place-no-row = Select a footprint in the list to place it
 library-panel-place-no-board = Open a board to place this footprint
 library-panel-place-several-boards = Several boards are open; keep one open to place this footprint
-library-panel-place-read-only-board = The open board is read-only in this version of Signex
+library-panel-place-read-only-board = The open board is read-only in this version of { -brand-name }
 library-panel-place-board-in-sketch = Leave sketch mode on the board to place this footprint
 library-panel-place-unsaved = Save this footprint to place it
 library-panel-place-not-in-library = Only a footprint saved in an open library can be placed
@@ -779,7 +779,7 @@ library-browser-more-actions = More actions
 # Item of the ⋯ menu: delete the selected row (asks first).
 library-browser-delete-selected = Delete Selected
 # Note in the preview pane of a library that cannot be edited.
-library-browser-read-only-note = This library ships with Signex and is not editable.
+library-browser-read-only-note = This library ships with { -brand-name } and is not editable.
 # A preview tile while its drawing is read.
 library-browser-preview-loading = Loading…
 # A preview tile whose drawing could not be read.
@@ -983,7 +983,7 @@ library-import-override-not-a-file = { $env } is set to { $path }, which is not 
 # $converter is a program name, $error the reason.
 library-import-describe-failed = Could not ask { $converter } what it imports: { $error }
 # $contract is a version such as 2.0.
-library-import-unsupported-contract = { $converter } speaks converter contract { $contract }, which this Signex does not support. Update Signex, or install an older converter.
+library-import-unsupported-contract = { $converter } speaks converter contract { $contract }, which this { -brand-name } does not support. Update { -brand-name }, or install an older converter.
 library-import-path-not-absolute = { $path } is not an absolute path.
 library-import-start-failed = Could not start { $path }: { $error }
 library-import-cancelled = The import was cancelled.
@@ -1003,7 +1003,7 @@ library-import-wait-failed = Could not wait for the converter: { $error }
 library-import-uncommitted = { $count ->
         [one] The library has an uncommitted change ({ $paths }). An update would overwrite it: commit or discard it first.
        *[other] The library has { $count } uncommitted changes ({ $paths }). An update would overwrite them: commit or discard them first.
-    } While an update runs, files added to the library folder from outside Signex are removed if it fails, and replaced by the imported snapshot if it succeeds.
+    } While an update runs, files added to the library folder from outside { -brand-name } are removed if it fails, and replaced by the imported snapshot if it succeeds.
 library-import-git-failed = The library was written, but its version history could not be recorded: { $error }
 library-import-no-library-file = { $path } holds no .snxlib library file.
 library-import-failed-title = Library Import Failed
@@ -1014,18 +1014,18 @@ library-import-done = Imported { $name } to { $path }: { $parts } parts, { $skip
 library-import-local-commits = { $count ->
         [one] The library has { $count } commit that is not an import. Updating replaces its content with the source; the commit stays in the history.
        *[other] The library has { $count } commits that are not imports. Updating replaces their content with the source; the commits stay in the history.
-    } Files added to the library folder from outside Signex during the update are removed if it fails, and replaced by the imported snapshot if it succeeds.
+    } Files added to the library folder from outside { -brand-name } during the update are removed if it fails, and replaced by the imported snapshot if it succeeds.
 # $path is the library being imported.
 library-import-running = An import of { $path } is still running; wait for it to finish or cancel it.
 library-import-no-project = No project is open to add the library to; it was added for all projects instead.
 # $path is the folder the converter reported, $output the one it was given.
 library-import-library-not-output = The converter reported the library at { $path }, not in { $output } where it was asked to write it.
 library-import-not-a-repository = { $path } has no version history, so it is not an imported library that can be updated. Import into a new folder instead.
-library-import-no-import-history = { $path } holds a library with version history, but Signex did not import it, so it is not updated over. Import into a new folder instead.
+library-import-no-import-history = { $path } holds a library with version history, but { -brand-name } did not import it, so it is not updated over. Import into a new folder instead.
 # $what names an unsaved document or editor.
-library-import-unsaved = The library has unsaved changes in Signex ({ $what }). Save or close them before updating it.
+library-import-unsaved = The library has unsaved changes in { -brand-name } ({ $what }). Save or close them before updating it.
 # $error is why the update failed.
-library-import-update-restored = The update failed, and the library was restored to its last import: { $error } Files added to the library folder from outside Signex while the update ran were removed too.
+library-import-update-restored = The update failed, and the library was restored to its last import: { $error } Files added to the library folder from outside { -brand-name } while the update ran were removed too.
 # $error is why the update failed, $reason why the restore did not happen.
 library-import-update-not-restored = The update failed: { $error } The library could not be restored to its last import ({ $reason }); check its folder before using it.
 # $path is the imported library, $other the mounted library with the same id.
@@ -1212,9 +1212,9 @@ library-import-dialog-report-summary = { $approximated } approximated · { $drop
 library-import-dialog-view-report = View loss report
 library-import-dialog-meaning-error = not imported
 library-import-dialog-meaning-dropped = imported without this item
-library-import-dialog-meaning-approximated = imported, drawn as close as Signex can
+library-import-dialog-meaning-approximated = imported, drawn as close as { -brand-name } can
 library-import-dialog-meaning-info = imported, nothing lost
-library-import-dialog-meaning-other = a kind of loss this Signex does not know
+library-import-dialog-meaning-other = a kind of loss this { -brand-name } does not know
 # $path is the library folder, $why what was wrong with its report.
 library-import-dialog-report-unreadable = { $path } has no readable import report ({ $why }). Only a library made by Import Library has one.
 # $converter and $version come from the report.
@@ -1266,7 +1266,7 @@ library-import-dialog-requires-open = { $name } (open)
 library-import-dialog-requires-missing = Library { $id } (not open; open it so the parts that use it resolve)
 # Import Library dialog, what went wrong (#3124).
 # $status is the process exit status.
-library-import-dialog-crashed = The converter ended without finishing ({ $status }): it crashed or was stopped from outside Signex.
+library-import-dialog-crashed = The converter ended without finishing ({ $status }): it crashed or was stopped from outside { -brand-name }.
 # $error is the converter's own message.
 library-import-dialog-fatal = The converter could not convert the library (exit 1): { $error }
 library-import-dialog-stderr = The converter's last error output:

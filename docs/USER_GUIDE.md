@@ -512,7 +512,11 @@ offered while a project is open and shows the tasks of the project in view.
 - Tick a task's box to check it off; it moves to the **Done** group. Tick
   it again to open it again. Click a group's heading to fold it.
 - Click a task's text to edit it: Enter saves, Esc puts the text back.
-  Point at a task and click the bin at its end to delete it.
+  Point at a task and click the bin at its end to delete it. An edit
+  belongs to the project it was opened in: when another project comes into
+  view, its box hides and the text waits until that project is in view
+  again, and Enter always saves it into its own project. Closing the panel
+  or the project drops an unsaved edit.
 - A linked task shows its link under the text, such as **R4 · power_in**.
   Click it to open that sheet or board with the object selected. When the
   object is no longer in the design, the link turns amber and reads **no
@@ -840,6 +844,14 @@ Library…**, disabled until copying a component to another library exists.
   (`SBU1_A`, `SBU1`); an abbreviation, two letters or more from the same
   first letter in order and the same digits (`SH`, `SHIELD`). Two pads
   equally near, or one pad near two pins, are reported instead.
+- **Accept** and **Accept all** check the pad against the map as it is
+  then, not as it was at the run: when another pin is on it now (you typed
+  that pad, removed an override that put a pin back on the pad of its own
+  number, or an earlier suggestion of the same Accept all took it), the
+  suggestion is not set and the report says which pin holds the pad. So an
+  Accept never puts two pins on one pad either.
+- Binding another symbol or footprint, or a re-read of the bound one, drops
+  the report and its suggestions, which named the old pins and pads.
 - Matched and accepted pads are stored as overrides, so they show
   **override** and are saved with the component.
 

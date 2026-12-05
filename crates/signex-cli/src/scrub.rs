@@ -216,7 +216,8 @@ mod tests {
 
     /// #2959: the keys the scrub judges are declared on the catalog rows, and
     /// these are the rows that declare any (the keys the scrub judged before
-    /// the catalog held them).
+    /// the catalog held them), and the two answers that name their document as
+    /// an object without being listed then (#3516).
     #[test]
     fn the_catalog_declares_the_path_keys_the_scrub_judged_before() {
         let document = PathKey::document;
@@ -240,6 +241,8 @@ mod tests {
                 ],
             ),
             ("read_document", vec![document("document")]),
+            ("render_view", vec![document("document")]),
+            ("query_provenance", vec![document("document")]),
             ("apply_edits", vec![sheets]),
             ("revert", vec![sheets]),
             ("relink_image", vec![sheets]),
@@ -290,6 +293,23 @@ mod tests {
         let kept = scrub_command(command("document_info"), project, &inside).unwrap();
         assert_eq!(kept["sheets"], json!([{"path": "/a/s"}]));
         assert_eq!(kept["save_writes"], json!(["/a/l"]));
+    }
+
+    /// #3516: `render_view` with no `document` draws the person's active tab,
+    /// which may be another open project's: an answer naming a document
+    /// outside, or a project outside, is gone; this run's drawing is whole.
+    #[test]
+    fn a_render_of_a_document_outside_is_gone() {
+        let render = |path: &str, project: &str| {
+            json!({"document": {"id": "d", "path": path, "kind": "schematic",
+                "project": {"path": project}},
+                "media_type": "image/png", "png_base64": "SECRET"})
+        };
+        let meta = command("render_view");
+        assert!(scrub_command(meta, render("/b/y.snxsch", "/b/Q.snxprj"), &inside).is_none());
+        assert!(scrub_command(meta, render("/a/y.snxsch", "/b/Q.snxprj"), &inside).is_none());
+        let mine = render("/a/y.snxsch", "/a/P.snxprj");
+        assert_eq!(scrub_command(meta, mine.clone(), &inside), Some(mine));
     }
 
     /// `find_items` filters its not-loaded files and recounts its elements.

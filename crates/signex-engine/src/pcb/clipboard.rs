@@ -70,8 +70,9 @@ impl BoardClipboard {
                 BoardItem::Segment(segment) => copy.segments.push(segment),
                 BoardItem::Via(via) => copy.vias.push(via),
                 // Update PCB keeps one pour per Net Blanket; a copy of it
-                // would be a second following the same blanket (#2664).
-                BoardItem::Zone(zone) if zone.is_blanket_pour() => {}
+                // would be a second following the same blanket (#2664),
+                // also of a link only a later build reads (#3549).
+                BoardItem::Zone(zone) if zone.may_follow_a_blanket() => {}
                 other => copy.others.push(other),
             }
         }
@@ -105,6 +106,18 @@ impl BoardClipboard {
             .map(|net| (net.number, net.name.clone()))
             .collect();
         Ok(Some(copy))
+    }
+
+    /// The ones of `items` a copy carries: all but a pour that may follow a
+    /// Net Blanket, so a Cut deletes exactly what it copies (#3549).
+    pub fn carried(board: &PcbBoard, items: &[BoardItemId]) -> Vec<BoardItemId> {
+        let left_out = |uuid: &Uuid| {
+            (board.zones.iter()).any(|zone| zone.uuid == *uuid && zone.may_follow_a_blanket())
+        };
+        (items.iter())
+            .filter(|id| !matches!(id, BoardItemId::Zone(uuid) if left_out(uuid)))
+            .copied()
+            .collect()
     }
 
     /// Where the copy sat on the board it was copied from.

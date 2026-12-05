@@ -95,8 +95,13 @@ pub fn tab_view(ctx: &PanelContext) -> Element<'_, PanelMsg> {
     // starts or the confirm opens.
     let mut shell = mouse_area(shell);
     if ours && ui.dragging.is_some() {
-        // A member let go outside every group ends the drag.
-        shell = shell.on_release(msg(LengthMatchingMsg::DragEnded));
+        // A member let go outside every group ends the drag, and so does
+        // the pointer leaving the tab (#3519): a release out there may be
+        // taken by another widget, and the window's own release is only
+        // sent for one nobody took.
+        shell = shell
+            .on_release(msg(LengthMatchingMsg::DragEnded))
+            .on_exit(msg(LengthMatchingMsg::DragEnded));
     }
     let confirm: Element<'_, PanelMsg> = match delete_ask(ctx, facts) {
         Some((ask, group)) => delete_confirm::layer(ctx, ask, group),

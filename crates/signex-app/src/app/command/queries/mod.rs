@@ -362,9 +362,13 @@ mod check_requirements_tests;
 #[cfg(test)]
 mod library_tests;
 #[cfg(test)]
+mod path_keys_tests;
+#[cfg(test)]
 pub(crate) mod power_tree_tests;
 #[cfg(test)]
 mod rail_budget_tests;
+#[cfg(test)]
+mod render_view_board_tests;
 #[cfg(test)]
 mod render_view_kinds_tests;
 #[cfg(test)]

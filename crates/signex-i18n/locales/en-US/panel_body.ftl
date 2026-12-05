@@ -212,13 +212,18 @@ panels-todo-empty-title = No tasks yet
 panels-todo-empty-body = Type a task above. Select an object first to link the task to it.
 panels-todo-no-project-title = No project open
 panels-todo-no-project-body = Open a project to keep its To-Do list.
-panels-todo-unreadable = A newer Signex wrote this project's To-Do list. It is kept as it is and cannot be edited here.
+panels-todo-unreadable = A newer { -brand-name } wrote this project's To-Do list. It is kept as it is and cannot be edited here.
 # Why a task edit was refused, in the Messages panel.
 panels-todo-refused-empty = A task needs text.
 # $max is a whole number.
 panels-todo-refused-too-long = A task is at most { $max } characters.
 # $why says why, as the app worded it.
 panels-todo-refused = The task was not changed: { $why }
+panels-todo-refused-unknown = The task was not changed: it is no longer in the project's To-Do list.
+# $why is the error the project file's writer gave.
+panels-todo-refused-not-stored = The task was not changed: the To-Do list could not be stored ({ $why }).
+# The task's project was closed while its text was being edited.
+panels-todo-refused-project-closed = The task was not changed: its project is no longer open.
 panels-todo-target-not-found = The task's object is no longer on { $document }.
 # The Snippets panel (#3141, mockup row 212).
 panels-snippets-search = Search snippets

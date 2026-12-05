@@ -38,6 +38,11 @@ impl Signex {
                 view.grid_draft_board = typed_on;
             }
             PcbBoardMsg::GridStepSubmitted => self.apply_pcb_grid_step(),
+            // #3519: Esc backs out; the blur that follows finds no draft.
+            PcbBoardMsg::GridStepEscaped => {
+                view.grid_draft = None;
+                view.grid_draft_board = None;
+            }
             PcbBoardMsg::FilterKindToggled(kind) => task = self.toggle_pcb_filter_kind(*kind),
             PcbBoardMsg::FilterAllToggled => {
                 let all = self.ui_state.pcb_pick_filter.is_all_on();
@@ -72,6 +77,9 @@ impl Signex {
                 view.drafts.insert(*field, text.clone());
             }
             PcbBoardMsg::FieldSubmitted(field) => self.submit_pcb_board_field(*field),
+            PcbBoardMsg::FieldEscaped(field) => {
+                view.drafts.remove(field);
+            }
             PcbBoardMsg::GuideAdded(kind) => {
                 view.guide_add_open = false;
                 self.add_pcb_guide(*kind);

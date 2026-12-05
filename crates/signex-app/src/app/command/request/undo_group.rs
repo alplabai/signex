@@ -8,16 +8,17 @@
 //!    `DocumentState::next_undo_group`. A run that moved that counter landed
 //!    in the newest id it minted, provided some history still holds it (a
 //!    rolled-back run leaves none).
-//! 2. A command that lands a plain step (`delete_selection`, z-order, ...)
-//!    leaves an edit with no group. On the headless and agent surfaces, the
-//!    run then gives every step it recorded (found by the step mark, the way
-//!    provenance finds them) a fresh group and records it, so Undo moves
-//!    those steps as one. The window surface keeps its plain steps: a
-//!    person's Ctrl+Z is unchanged, and nothing there reads the outcome.
+//! 2. A command that lands a plain step (`delete_selection`, z-order,
+//!    `color_net`, ...) leaves an edit with no group. On the headless and
+//!    agent surfaces, the run then gives every step it recorded (found by the
+//!    step mark, the way provenance finds them) a fresh `Command` group and
+//!    records it, so Undo moves those steps as one, in the window too. The
+//!    window surface keeps its plain steps: Ctrl+Z on the person's own edits
+//!    is unchanged, and nothing there reads the outcome.
 //!
 //! Only sheet and board histories carry groups. A run whose only effect is a
-//! net-class pick, a net colour, a project setting or a library row steps
-//! another history and reports `None`.
+//! net-class pick, a project setting or a library row steps another history
+//! and reports `None`.
 
 use super::{RequestOutcome, RequestSurface};
 use crate::app::Signex;

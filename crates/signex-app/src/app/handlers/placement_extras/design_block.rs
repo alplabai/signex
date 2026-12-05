@@ -11,6 +11,8 @@ use signex_i18n::ids;
 use signex_types::reuse::{ReuseKind, ReuseScope};
 use signex_types::schematic::SchematicSheet;
 
+use crate::app::handlers::paste::PasteSeed;
+use crate::app::project_sheets::{ProjectSheetPlan, plan_project_sheets_for};
 use crate::app::{EditMsg, Message, PlacementExtrasMsg, Signex};
 
 const WHAT: &str = "Place design block";
@@ -19,8 +21,42 @@ fn extras(msg: PlacementExtrasMsg) -> Message {
     Message::Edit(EditMsg::Extras(msg))
 }
 
+/// What a design block read reads: the block's sheet file and, when the
+/// paste numbering counts them, the project's sheets for the designators
+/// they use (#3552).
+pub(crate) struct BlockSheetRead {
+    path: PathBuf,
+    project: Option<ProjectSheetPlan>,
+}
+
+/// What a design block read found.
+pub(crate) struct BlockSheet {
+    sheet: Result<Arc<SchematicSheet>, String>,
+    seed: Option<Arc<PasteSeed>>,
+}
+
+impl BlockSheet {
+    /// A read that did not finish: no sheet, no numbers.
+    fn failed(why: String) -> Self {
+        Self {
+            sheet: Err(why),
+            seed: None,
+        }
+    }
+}
+
+/// Read the block's sheet and, when asked, the designators of the
+/// project's sheets. Blocking: run it off the UI thread.
+pub(crate) fn read_block_sheet(read: &BlockSheetRead) -> BlockSheet {
+    let seed = (read.project.as_ref()).map(|plan| Arc::new(PasteSeed::of(&plan.assemble())));
+    BlockSheet {
+        sheet: read_sheet_file(&read.path),
+        seed,
+    }
+}
+
 /// Read the sheet at `path`. Blocking: run it off the UI thread.
-pub(crate) fn read_block_sheet(path: &Path) -> Result<Arc<SchematicSheet>, String> {
+fn read_sheet_file(path: &Path) -> Result<Arc<SchematicSheet>, String> {
     match crate::app::project_sheets::load_sheet_file(path) {
         Ok(Some(sheet)) => Ok(Arc::new(sheet)),
         Ok(None) => Err(format!("there is no file at {}", path.display())),
@@ -98,12 +134,19 @@ impl Signex {
             return Task::none();
         };
         let epoch = self.interaction_state.placement_epoch;
+        let project = (self.block_numbering_reads_project(epoch))
+            .then(|| plan_project_sheets_for(&self.document_state, &target));
         Task::perform(
             async move {
-                let read = path.clone();
+                let read = BlockSheetRead {
+                    path: path.clone(),
+                    project,
+                };
                 let sheet = tokio::task::spawn_blocking(move || read_block_sheet(&read))
                     .await
-                    .unwrap_or_else(|error| Err(format!("the read failed: {error}")));
+                    .unwrap_or_else(|error| {
+                        BlockSheet::failed(format!("the read failed: {error}"))
+                    });
                 (path, sheet)
             },
             move |(path, sheet)| {
@@ -111,26 +154,49 @@ impl Signex {
                     path,
                     target: target.clone(),
                     epoch,
-                    sheet,
+                    sheet: sheet.sheet,
+                    seed: sheet.seed,
                 })
             },
         )
     }
 
-    /// The file was read: put its content on the cursor.
+    /// Whether a block read asked for at `epoch` also reads the designators
+    /// of every project sheet: the numbering in force counts them, or it is
+    /// the Reuse Block's read, which numbers Keep unless taken (#3552).
+    fn block_numbering_reads_project(&self, epoch: u64) -> bool {
+        let mode = (self.interaction_state.paste_designators_override)
+            .unwrap_or(self.ui_state.paste_designators);
+        mode.reads_project() || self.ui_state.snippets.reuse_block_read == Some(epoch)
+    }
+
+    /// The file was read: put its content on the cursor, numbered from
+    /// `seed` when the read brought the project's designators. Whether it
+    /// was put there: a read that went stale or failed puts nothing.
     pub(super) fn design_block_read(
         &mut self,
         path: &Path,
         target: &Path,
         epoch: u64,
         sheet: Result<Arc<SchematicSheet>, String>,
-    ) {
+        seed: Option<&PasteSeed>,
+    ) -> bool {
         if !self.fragment_read_is_current(target, epoch, WHAT) {
-            return;
+            return false;
         }
         match self.design_block_from(path, sheet) {
-            Ok(block) => self.arm_fragment(block.copied, target),
-            Err(reason) => crate::diagnostics::log_warning(format!("{WHAT}: {reason}")),
+            Ok(block) => {
+                if let Some(seed) = seed {
+                    seed.report_unreadable();
+                    self.keep_paste_counters(target.to_path_buf(), seed);
+                }
+                self.arm_fragment(block.copied, target);
+                true
+            }
+            Err(reason) => {
+                crate::diagnostics::log_warning(format!("{WHAT}: {reason}"));
+                false
+            }
         }
     }
 

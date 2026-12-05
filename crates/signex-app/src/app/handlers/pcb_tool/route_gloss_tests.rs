@@ -260,6 +260,79 @@ fn a_route_of_one_net_of_a_pair_is_not_glossed() {
     assert_eq!(tracks(&app, &path).len(), 2);
 }
 
+/// Pick `effort` for the route's own tracks on the routing page.
+fn pick_route_effort(app: &mut Signex, effort: GlossEffort) {
+    let picked = crate::panels::route_page::RoutePageMsg::GlossPicked {
+        pushed: false,
+        effort,
+    };
+    let _ = app.handle_route_page(&picked);
+}
+
+/// #3547 item 2: an effort picked mid-route draws the gloss again at once,
+/// so the gloss drawn is the one that lands. Off picked after a drawn
+/// gloss takes the drawn copy away and lands unglossed; Weak picked after
+/// a route drawn with Off draws the diagonal, and it lands.
+#[test]
+fn an_effort_picked_mid_route_is_drawn_and_lands() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with(dir.path(), "gloss-3547-off.snxpcb");
+    route_bent(&mut app, "place_board_route");
+    assert_eq!(drawn(&app), Some(vec![DIAGONAL]));
+    pick_route_effort(&mut app, GlossEffort::Off);
+    assert_eq!(drawn(&app), None, "Off draws no glossed copy");
+    escape(&mut app);
+    assert_eq!(tracks(&app, &path).len(), 2, "lands unglossed, as drawn");
+
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with(dir.path(), "gloss-3547-weak.snxpcb");
+    app.interaction_state.route_page.gloss.route = GlossEffort::Off;
+    route_bent(&mut app, "place_board_route");
+    assert_eq!(drawn(&app), None);
+    pick_route_effort(&mut app, GlossEffort::Weak);
+    assert_eq!(drawn(&app), Some(vec![DIAGONAL]), "Weak is drawn at once");
+    escape(&mut app);
+    assert_eq!(tracks(&app, &path), [DIAGONAL]);
+}
+
+/// #3547 review: an effort picked after the board changed under the route
+/// does not make the gloss fresh. The route still lands unglossed and
+/// Messages says why (Decision 5), also when Off came between.
+#[test]
+fn an_effort_picked_after_a_board_change_keeps_decision_5() {
+    let _ = crate::diagnostics::init_logging();
+    let said = |needle: &str| {
+        crate::diagnostics::recent_entries()
+            .into_iter()
+            .map(|e| e.message.replace(['\u{2068}', '\u{2069}'], ""))
+            .filter(|m| m.contains(needle))
+            .count()
+    };
+    let orders: [&[GlossEffort]; 2] =
+        [&[GlossEffort::Weak], &[GlossEffort::Off, GlossEffort::Weak]];
+    for (n, picks) in orders.into_iter().enumerate() {
+        let dir = tempfile::tempdir().unwrap();
+        let name = format!("gloss-3547-stale-{n}.snxpcb");
+        let (mut app, path) = app_with(dir.path(), &name);
+        route_bent(&mut app, "place_board_route");
+        let far = place_via(
+            board_of(&app, &path),
+            Uuid::from_u128(77),
+            Point::new(30.0, 30.0),
+        );
+        app.execute_board_commands(&path, vec![far], None)
+            .expect("an edit under the route");
+        for effort in picks {
+            pick_route_effort(&mut app, *effort);
+        }
+        let line = format!("{name}: the board changed under the route");
+        let before = said(&line);
+        escape(&mut app);
+        assert_eq!(tracks(&app, &path).len(), 2, "{picks:?}: unglossed");
+        assert_eq!(said(&line), before + 1, "{picks:?}: Messages says why");
+    }
+}
+
 #[test]
 fn a_clicked_track_never_glosses() {
     let dir = tempfile::tempdir().unwrap();
@@ -315,6 +388,30 @@ fn place_board_route_with_gloss_route_weak_lands_glossed() {
     let glossed = answered(headless(&mut app, "place_board_route", &asked));
     assert_eq!(glossed["glossed"].as_array().map(Vec::len), Some(1));
     assert_eq!(tracks(&app, &path), [DIAGONAL]);
+}
+
+/// #3547 decision 6: a route of one net of a pair asked to gloss answers
+/// why nothing was glossed (`gloss_skipped: "pair"`); a route the gloss
+/// ran on, or one not asked to gloss, has no such field.
+#[test]
+fn a_pair_route_answers_why_it_was_not_glossed() {
+    let dir = tempfile::tempdir().unwrap();
+    let pair = json!([{"number": 1, "name": "USB_P"}, {"number": 2, "name": "USB_N"}]);
+    let (mut app, path) = app_with_nets(dir.path(), "gloss-3547-skip.snxpcb", pair);
+    let asked = bent(&path, &["gloss_pushed=weak"]);
+    let skipped = answered(headless(&mut app, "place_board_route", &asked));
+    assert_eq!(skipped["gloss_skipped"], json!("pair"));
+    assert_eq!(skipped["glossed"], json!([]));
+    undo(&mut app);
+    let plain = answered(headless(&mut app, "place_board_route", &bent(&path, &[])));
+    assert!(plain.get("gloss_skipped").is_none(), "not asked to gloss");
+
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, path) = app_with(dir.path(), "gloss-3547-ran.snxpcb");
+    let asked = bent(&path, &["gloss_route=weak"]);
+    let glossed = answered(headless(&mut app, "place_board_route", &asked));
+    assert_eq!(glossed["glossed"].as_array().map(Vec::len), Some(1));
+    assert!(glossed.get("gloss_skipped").is_none(), "the gloss ran");
 }
 
 /// Track's operand form refuses a gloss operand with the reason.

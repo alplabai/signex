@@ -18,9 +18,9 @@ use crate::app::{EditMsg, Message, Signex, TabInfo, TabKind};
 use crate::dock::DockMessage;
 use crate::panels::{PanelKind, PanelMsg};
 
-const SHEET: &str = "a_root.snxsch";
+pub(super) const SHEET: &str = "a_root.snxsch";
 
-fn app(dir: &std::path::Path) -> Signex {
+pub(super) fn app(dir: &std::path::Path) -> Signex {
     let mut app = app_workspace(&dir.to_string_lossy(), &[SHEET]);
     app.ui_state.first_run_tour_open = false;
     // The Project tab shows the project's history, so Ctrl+Z steps it.
@@ -29,11 +29,11 @@ fn app(dir: &std::path::Path) -> Signex {
     app
 }
 
-fn send(app: &mut Signex, msg: TodoMsg) {
+pub(super) fn send(app: &mut Signex, msg: TodoMsg) {
     let _ = app.update(Message::Dock(DockMessage::Panel(PanelMsg::Todo(msg))));
 }
 
-fn add(app: &mut Signex, text: &str) {
+pub(super) fn add(app: &mut Signex, text: &str) {
     send(app, TodoMsg::DraftChanged(text.into()));
     send(app, TodoMsg::AddSubmitted);
 }
@@ -141,7 +141,7 @@ fn tasks_survive_a_save_and_a_read_of_the_project() {
 
 /// A sheet of the project with one net label, shown in the main window with
 /// that label selected.
-fn with_selected_label(app: &mut Signex, dir: &std::path::Path) -> (PathBuf, Uuid) {
+pub(super) fn with_selected_label(app: &mut Signex, dir: &std::path::Path) -> (PathBuf, Uuid) {
     let path = dir.join(SHEET);
     let label = Uuid::from_u128(77);
     let sheet = SchematicSheet {

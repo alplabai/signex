@@ -190,3 +190,54 @@ fn an_attached_runner_reports_the_client_name_it_was_built_with() {
     assert_eq!(sent["grants"], json!(["read", "edit"]));
     assert_eq!(sent["id"], "list_documents");
 }
+
+/// #3513: a Manual policy is given Edit and Save on an attached run only
+/// because the app asks its person, so the runner sends `mode: manual` itself.
+/// A connection built without a mode, or with a looser one, cannot leave the
+/// app to its person's own mode while the run holds those rights.
+#[test]
+fn an_attached_runner_sends_the_mode_of_its_policy() {
+    for set_on_connection in [None, Some(AgentPermissionMode::FullAuto)] {
+        let sent = first_request_of_a_manual_run(set_on_connection);
+        assert_eq!(sent["mode"], "manual", "{set_on_connection:?}: {sent}");
+        assert_eq!(sent["grants"], json!(["read", "edit", "save"]), "{sent}");
+    }
+}
+
+/// What a stand-in window of its own is sent for one `list_documents` of a
+/// Manual run whose connection was given `set_on_connection` beforehand.
+fn first_request_of_a_manual_run(set_on_connection: Option<AgentPermissionMode>) -> Value {
+    let (_guard, root) = temp_root();
+    let runtime_root = tempfile::Builder::new()
+        .prefix("s")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let fx = fixture(&root);
+    let project: PathBuf = std::fs::canonicalize(&fx.project).unwrap();
+    let (requests, _window) = serve_a_window(runtime_root.path(), &project);
+    let dir = runtime_root.path().join("signex-agent");
+    let Lookup::Gui(peer) = lookup(&dir, &project).expect("the registry reads") else {
+        panic!("the stand-in window is not found");
+    };
+    let connection = peer.connect().expect("connects");
+    let connection = match set_on_connection {
+        Some(mode) => connection.with_mode(mode),
+        None => connection,
+    };
+    let manual = policy(
+        AgentPermissionMode::Manual,
+        BTreeSet::from([Capability::Read]),
+    );
+    let mut attached = Attached::new(
+        connection,
+        "downstream-tool",
+        manual,
+        "run-2".into(),
+        &project,
+    )
+    .expect("an attached runner");
+    let request = request_from_args("list_documents", &[]).expect("a request");
+    let line = attached.execute(1, &request);
+    assert!(matches!(line.status, Status::Answered), "{:?}", line.reason);
+    requests.recv().expect("the app was sent the command")
+}

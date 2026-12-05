@@ -12,6 +12,8 @@ use signex_types::schematic::SchematicSheet;
 
 use crate::app::handlers::dock::project_navigation::add_io::create_noclobber;
 use crate::app::project_sheets::load_sheet_file;
+use crate::app::state::CaseFold;
+use crate::app::state::scope::path_key_with;
 
 /// Write `text` as the snippet file `file`, its folder made if missing. An
 /// existing snippet of that name is replaced only when `overwrite`; else the
@@ -136,6 +138,7 @@ pub(crate) fn apply_project_template_to(
     let dir = project_file
         .parent()
         .ok_or_else(|| format!("{} has no folder", project_file.display()))?;
+    refuse_sheet_named_as_root(template, dir, sheet_file)?;
     let mut data = signex_types::project::parse_project(project_file)
         .map_err(|error| format!("{}: {error}", project_file.display()))?;
     apply_project_template(&template.data, &mut data);
@@ -175,6 +178,30 @@ pub(crate) fn apply_project_template_to(
     let text = encode(root, sheet_file)?;
     signex_types::atomic_io::atomic_write(sheet_file, text.as_bytes())
         .map_err(|error| format!("{}: {error}", sheet_file.display()))
+}
+
+/// A template sheet listed under the name the new project's own sheet
+/// takes (`<project>.snxsch`, in any case: the new folder's volume is not
+/// probed) would land on that sheet: the template is refused, with the
+/// reason, before any of its files is written (#3519).
+fn refuse_sheet_named_as_root(
+    template: &ProjectTemplate,
+    dir: &Path,
+    sheet_file: &Path,
+) -> Result<(), String> {
+    let fold = CaseFold::from_probe(true);
+    let root = path_key_with(sheet_file, fold);
+    for (entry, _) in &template.others {
+        if path_key_with(&inside(dir, &entry.filename)?, fold) == root {
+            let project = sheet_file.file_stem().unwrap_or_default().to_string_lossy();
+            return Err(format!(
+                "the template has a sheet named `{}`, the name of the new \
+                 project's own sheet: give the project another name than `{project}`",
+                entry.filename
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn encode(sheet: SchematicSheet, path: &Path) -> Result<String, String> {

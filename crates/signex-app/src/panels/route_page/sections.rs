@@ -285,10 +285,12 @@ fn gloss_name(effort: GlossEffort) -> MessageId {
 }
 
 /// Gloss while routing (#3498): the route's own tracks and the tracks it
-/// pushes, Off / Weak / Strong each; greyed for a pair or bus with the
-/// reason, and a warning while either is Strong.
+/// pushes, Off / Weak / Strong each; greyed with the reason for a pair or
+/// bus, and for a route of one net of a pair (#3547: the engine glosses
+/// neither row then); a warning while either is Strong.
 fn gloss_rows<'a>(ctx: &'a PanelContext, f: &'a RoutePageFacts) -> Vec<Element<'a, PanelMsg>> {
     let i18n = &*ctx.i18n;
+    let greyed = f.is_pair_tool || f.half_of_pair.is_some();
     let mut rows = Vec::new();
     for (pushed, label, chosen) in [
         (false, ids::ROUTE_PAGE_GLOSS_ROUTE, f.gloss.route),
@@ -296,15 +298,13 @@ fn gloss_rows<'a>(ctx: &'a PanelContext, f: &'a RoutePageFacts) -> Vec<Element<'
     ] {
         let segments = GlossEffort::ALL
             .into_iter()
-            .map(|effort| {
-                Segment::new(effort, t!(i18n, gloss_name(effort))).enabled(!f.is_pair_tool)
-            })
+            .map(|effort| Segment::new(effort, t!(i18n, gloss_name(effort))).enabled(!greyed))
             .collect();
         let pick = move |effort| msg(RoutePageMsg::GlossPicked { pushed, effort });
         rows.push(caption(ctx, label));
         rows.push(crate::kit::segmented(&ctx.tokens, segments, chosen, pick));
     }
-    if f.is_pair_tool {
+    if greyed {
         rows.push(caption(ctx, ids::ROUTE_PAGE_GLOSS_PAIRS));
     } else if f.gloss.route == GlossEffort::Strong || f.gloss.pushed == GlossEffort::Strong {
         rows.push(caption(ctx, ids::ROUTE_PAGE_GLOSS_STRONG_WARNING));

@@ -37,21 +37,28 @@ pub(super) struct Pin {
     pin: Option<(String, String)>,
     /// The pad's copper, so a track end anywhere on it names the pin.
     shapes: Vec<Shape>,
+    /// The copper layer number the pad is flashed on: a track names only
+    /// a pad on its own layer (#3519).
+    copper: u32,
 }
 
-/// Every flash with a pin on the board's copper.
+/// Every flash with a pin on the board's copper, with its layer.
 pub(super) fn pins_of(reference: &Package) -> Vec<Pin> {
     reference
         .layers
         .iter()
-        .filter(|layer| layer.function.as_ref().is_some_and(FileFunction::is_copper))
-        .flat_map(|layer| layer.image.objects.iter())
-        .filter_map(|object| match object.kind {
+        .filter_map(|layer| match layer.function {
+            Some(FileFunction::Copper { number, .. }) => Some((number, &layer.image)),
+            _ => None,
+        })
+        .flat_map(|(copper, image)| image.objects.iter().map(move |o| (copper, o)))
+        .filter_map(|(copper, object)| match object.kind {
             ObjectKind::Flash { at } if object.attributes.pin.is_some() => Some(Pin {
                 at,
                 net: object.attributes.net.clone(),
                 pin: object.attributes.pin.clone(),
                 shapes: object.shapes.clone(),
+                copper,
             }),
             _ => None,
         })
@@ -230,14 +237,32 @@ fn row(
 }
 
 /// The board pin whose pad holds `at`, or whose pad is flashed within the
-/// tolerance of it.
+/// tolerance of it, on the track's own copper layer.
 fn pin_on(input: &LayerInput<'_>, at: PointNm) -> Option<(String, String)> {
-    input
-        .pins
-        .iter()
-        .find(|pad| {
-            near(pad.at, at, input.tolerance)
-                || pad.shapes.iter().any(|s| s.contains(at, input.tolerance))
+    pin_at(input.pins, input.board, at, input.tolerance)
+}
+
+/// [`pin_on`] over `pins`: only a pad on the copper layer `board` is (a
+/// track on any other layer touches none), the one flashed nearest `at`
+/// when several hold it (#3519).
+fn pin_at(
+    pins: &[Pin],
+    board: &FileFunction,
+    at: PointNm,
+    tolerance: i64,
+) -> Option<(String, String)> {
+    let FileFunction::Copper { number, .. } = *board else {
+        return None;
+    };
+    pins.iter()
+        .filter(|pad| pad.copper == number)
+        .filter(|pad| {
+            near(pad.at, at, tolerance) || pad.shapes.iter().any(|s| s.contains(at, tolerance))
+        })
+        .min_by_key(|pad| {
+            (pad.at.x - at.x)
+                .abs()
+                .saturating_add((pad.at.y - at.y).abs())
         })
         .and_then(|pad| pad.pin.clone())
 }
@@ -443,5 +468,46 @@ mod tests {
         };
         assert!(same_place(&hole, &hole, 0));
         assert!(!same_place(&hole, &slot, 10_000));
+    }
+
+    fn pad(designator: &str, copper: u32, at: PointNm) -> Pin {
+        Pin {
+            at,
+            net: None,
+            pin: Some((designator.to_string(), "1".to_string())),
+            shapes: Vec::new(),
+            copper,
+        }
+    }
+
+    /// #3519: a Top track ending over a bottom-side pad names no pin; the
+    /// pad on its own layer is named, and of two the nearer one.
+    #[test]
+    fn a_track_end_names_only_a_pad_on_its_own_layer() {
+        use crate::CopperSide;
+        let top = FileFunction::Copper {
+            number: 1,
+            side: CopperSide::Top,
+        };
+        let bottom = FileFunction::Copper {
+            number: 2,
+            side: CopperSide::Bottom,
+        };
+        let end = p(0, 0);
+        let pins = vec![pad("C5", 2, p(1_000, 0))];
+        assert_eq!(pin_at(&pins, &top, end, 10_000), None, "C5 is on Bottom");
+        assert_eq!(
+            pin_at(&pins, &bottom, end, 10_000),
+            Some(("C5".to_string(), "1".to_string()))
+        );
+        let pins = vec![
+            pad("C5", 2, p(1_000, 0)),
+            pad("U1", 1, p(8_000, 0)),
+            pad("R3", 1, p(2_000, 0)),
+        ];
+        let named = pin_at(&pins, &top, end, 10_000).map(|(d, _)| d);
+        assert_eq!(named.as_deref(), Some("R3"), "the nearer Top pad");
+        let legend = FileFunction::Legend(crate::Side::Top);
+        assert_eq!(pin_at(&pins, &legend, end, 10_000), None);
     }
 }
