@@ -46,6 +46,9 @@ pub struct CanvasInk {
     pub marquee_edge: Color,
     /// The wash over everything but the auto-focused part.
     pub dim_wash: Color,
+    /// The ring and cross of an informational ERC finding, before the
+    /// contrast pull against the sheet.
+    pub erc_info: Color,
 }
 
 impl CanvasInk {
@@ -70,6 +73,7 @@ impl CanvasInk {
             marquee_fill: Color::from_rgba(0.2, 0.4, 0.8, 0.15),
             marquee_edge: Color::from_rgba(0.3, 0.5, 1.0, 0.7),
             dim_wash: Color::from_rgba(0.05, 0.05, 0.08, 0.55),
+            erc_info: Color::from_rgb(0.30, 0.55, 0.85),
         }
     }
 
@@ -108,6 +112,7 @@ mod tests {
             assert_eq!(ink.marquee_fill, Color::from_rgba(0.2, 0.4, 0.8, 0.15));
             assert_eq!(ink.marquee_edge, Color::from_rgba(0.3, 0.5, 1.0, 0.7));
             assert_eq!(ink.dim_wash, Color::from_rgba(0.05, 0.05, 0.08, 0.55));
+            assert_eq!(ink.erc_info, Color::from_rgb(0.30, 0.55, 0.85));
         }
     }
 }

@@ -252,6 +252,7 @@ mod graphite_frame_tests {
             accent_soft: Color::from_rgb(0.9, 0.8, 0.7),
             warn: Color::from_rgb(0.9, 0.6, 0.1),
             err: Color::from_rgb(0.8, 0.1, 0.1),
+            info: Color::from_rgb(0.2, 0.4, 0.8),
             variant_value: Color::from_rgb(0.7, 0.3, 0.2),
         };
 

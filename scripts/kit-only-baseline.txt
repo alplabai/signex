@@ -94,10 +94,13 @@ crates/signex-app/src/layout_probe.rs inline_style_closures 1
 crates/signex-app/src/library/editor/symbol/canvas/graphite.rs raw_colors 1
 crates/signex-app/src/library/editor/symbol/canvas/mod.rs raw_colors 4
 crates/signex-app/src/library/editor/symbol/canvas/pins.rs raw_colors 10
+crates/signex-app/src/pcb_canvas/grid.rs raw_colors 1
 crates/signex-app/src/pcb_canvas/layer_style.rs raw_colors 2
+crates/signex-app/src/pcb_canvas/rooms.rs raw_colors 2
 crates/signex-app/src/render_config.rs raw_colors 1
 crates/signex-app/src/renderer_scene_canvas.rs raw_colors 1
 crates/signex-app/src/schematic_runtime/mod.rs raw_colors 2
+crates/signex-app/src/schematic_runtime/overlay.rs raw_colors 1
 crates/signex-app/src/styles/board_palette.rs raw_colors 2
 crates/signex-app/src/panels/layer_stack/section.rs raw_colors 1
 crates/signex-app/src/app/handlers/editing_commands/net_color_palette.rs raw_colors 2

@@ -63,22 +63,9 @@ const _: () = assert!(
 /// Least contrast (WCAG ratio) a marker's ring and cross keep against the sheet.
 const MARKER_MIN_CONTRAST: f32 = 3.0;
 
-fn severity_color(severity: ErcSeverity) -> Color {
-    match severity {
-        ErcSeverity::Error => Color::from_rgb(0.95, 0.25, 0.25),
-        ErcSeverity::Warning => Color::from_rgb(0.98, 0.72, 0.20),
-        ErcSeverity::Info => Color::from_rgb(0.30, 0.55, 0.85),
-    }
-}
-
-/// The ring and cross colour for `severity` on a sheet of `paper` and
-/// `background`: the severity colour, pulled toward black on a light sheet and
-/// toward white on a dark one until it reads against both (#1768).
-fn marker_stroke(severity: ErcSeverity, paper: Color, background: Color) -> Color {
-    marker_stroke_from(severity_color(severity), paper, background)
-}
-
-/// [`marker_stroke`] starting from `base` instead of the severity colour.
+/// The ring and cross colour from `base` on a sheet of `paper` and
+/// `background`: `base` pulled toward black on a light sheet and toward white
+/// on a dark one until it reads against both (#1768).
 fn marker_stroke_from(base: Color, paper: Color, background: Color) -> Color {
     use crate::styles::tokens::{contrast_ratio, relative_luminance};
     // Pull toward whichever pole sits farther from both sheet colours.
@@ -171,7 +158,7 @@ fn point_marker_stroke(
     match severity {
         ErcSeverity::Error => marker_stroke_from(graphite.err, paper, background),
         ErcSeverity::Warning => marker_stroke_from(graphite.warn, paper, background),
-        ErcSeverity::Info => marker_stroke(severity, paper, background),
+        ErcSeverity::Info => marker_stroke_from(graphite.info, paper, background),
     }
 }
 
@@ -547,6 +534,17 @@ mod tests {
     use super::*;
     use crate::styles::tokens::contrast_ratio;
     use signex_types::theme::{ThemeId, canvas_colors};
+
+    /// The stroke for `severity` from the fixed base inks the marker contrast
+    /// tests sweep.
+    fn marker_stroke(severity: ErcSeverity, paper: Color, background: Color) -> Color {
+        let base = match severity {
+            ErcSeverity::Error => Color::from_rgb(0.95, 0.25, 0.25),
+            ErcSeverity::Warning => Color::from_rgb(0.98, 0.72, 0.20),
+            ErcSeverity::Info => Color::from_rgb(0.30, 0.55, 0.85),
+        };
+        marker_stroke_from(base, paper, background)
+    }
 
     #[test]
     fn the_cross_keeps_a_screen_px_floor_and_grows_with_zoom_beyond_it() {
