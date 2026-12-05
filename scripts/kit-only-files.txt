@@ -556,3 +556,11 @@ crates/signex-app/src/panels/layer_stack/materials.rs
 crates/signex-app/src/panels/layer_stack/page.rs
 crates/signex-app/src/panels/navigator/view.rs
 crates/signex-app/src/panels/polygons/page.rs
+
+# kit3b U4 (#3501): the Library Browser sidebar, rails and toolbar.
+crates/signex-app/src/library/browser/mod.rs
+crates/signex-app/src/library/browser/rails.rs
+crates/signex-app/src/library/browser/sidebar.rs
+crates/signex-app/src/library/browser/toolbar.rs
+crates/signex-app/src/library/browser/tree.rs
+crates/signex-app/src/library/browser/window/mod.rs

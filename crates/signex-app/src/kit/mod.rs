@@ -22,6 +22,7 @@
 //! `scripts/check_style_ratchet.sh` counts what is still hand-written.
 
 pub mod bar_faces;
+pub mod browser_faces;
 pub mod button;
 pub mod button_faces;
 pub mod callout;

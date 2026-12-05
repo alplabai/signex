@@ -7,6 +7,8 @@
 
 use super::look;
 use super::*;
+use crate::kit::browser_faces;
+use crate::kit::library_faces::{lit_when, picked_row};
 use crate::library::import_dialog::{self, ImportDialogMsg};
 use iced::widget::{Row, column};
 
@@ -24,7 +26,6 @@ pub(super) fn view_libraries_tree<'a>(
     let (muted, line, pill_fill) = (r.ink3, r.line_soft, r.sunken);
     let active_bg = look::active_fill(tokens);
     let hover_bg = look::row_hover_fill(tokens);
-    let radius = crate::styles::Radii::GRAPHITE.small;
 
     let mut col: Column<Element<'a, LibraryMessage>> = column![
         container(
@@ -66,7 +67,7 @@ pub(super) fn view_libraries_tree<'a>(
                 .width(Length::Fill)
                 .boxed()
         ]
-        .spacing(6)
+        .spacing(crate::kit::metrics::LIST_LINE_GAP)
         .align_y(iced::Alignment::Center);
         if library_state.is_read_only(&lib.root) {
             label = label.push(
@@ -75,17 +76,8 @@ pub(super) fn view_libraries_tree<'a>(
                         .size(TS.caption)
                         .color(muted),
                 )
-                .padding([0.0, SP.s])
-                .style(move |_: &Theme| iced::widget::container::Style {
-                    background: Some(iced::Background::Color(pill_fill)),
-                    border: Border {
-                        width: 1.0,
-                        color: line,
-                        radius: crate::styles::Radii::GRAPHITE.pill.into(),
-                        ..Border::default()
-                    },
-                    ..iced::widget::container::Style::default()
-                })
+                .padding(crate::kit::inset::horizontal(SP.s))
+                .style(browser_faces::ringed_pill(pill_fill, line))
                 .boxed(),
             );
         }
@@ -99,23 +91,10 @@ pub(super) fn view_libraries_tree<'a>(
                 .boxed(),
         );
         let entry = button(label)
-            .padding([5.0, SP.m])
+            .padding(browser_faces::entry_row())
             .width(Length::Fill)
             .on_press(LibraryMessage::OpenLibraryBrowser(lib.root.clone()))
-            .style(move |_: &Theme, status: iced::widget::button::Status| {
-                let hovered = matches!(status, iced::widget::button::Status::Hovered);
-                iced::widget::button::Style {
-                    background: (is_current || hovered).then_some(iced::Background::Color(
-                        if is_current { active_bg } else { hover_bg },
-                    )),
-                    text_color: name_ink,
-                    border: Border {
-                        radius: radius.into(),
-                        ..Border::default()
-                    },
-                    ..iced::widget::button::Style::default()
-                }
-            });
+            .style(picked_row(is_current.then_some(active_bg), hover_bg, name_ink, false));
         let menu = import_dialog::msg(ImportDialogMsg::LibraryMenuToggled(lib.root.clone()));
         col = col.push(mouse_area(entry).on_right_press(menu).boxed());
         if library_state.import_menu.as_deref() == Some(lib.root.as_path()) {
@@ -132,7 +111,6 @@ pub(super) fn library_menu<'a>(
     tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, LibraryMessage> {
-    use iced::widget::button::{Status, Style};
     let ink = theme_ext::text_primary(tokens);
     let hover = look::row_hover_fill(tokens);
     let item = button(text(t!(i18n, ids::LIBRARY_IMPORT_DIALOG_MENU_VIEW_REPORT)).size(TS.body))
@@ -141,12 +119,7 @@ pub(super) fn library_menu<'a>(
         .on_press(import_dialog::msg(ImportDialogMsg::StoredReportRequested(
             root.to_path_buf(),
         )))
-        .style(move |_: &Theme, status: Status| Style {
-            background: matches!(status, Status::Hovered | Status::Pressed)
-                .then_some(iced::Background::Color(hover)),
-            text_color: ink,
-            ..Style::default()
-        });
+        .style(lit_when(false, hover, ink));
     container(item)
         .padding(SP.xs)
         .width(Length::Fill)
