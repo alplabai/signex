@@ -2,8 +2,10 @@
 //! read-out texts and the small controls the clusters are made of. Legacy
 //! themes never reach these helpers.
 
+#[cfg(test)]
+use iced::Background;
 use iced::widget::{Text, Widget, container, row};
-use iced::{Background, Border, Color, Element, Padding, Theme};
+use iced::{Color, Element, Padding, Theme};
 use signex_i18n::{I18n, Localized, MessageId, ids, t};
 use signex_types::coord::Unit;
 use signex_types::theme::ThemeTokens;
@@ -11,6 +13,7 @@ use signex_widgets::{button, raw, text};
 
 use super::ViewAngleReadout;
 use crate::app::StatusBarRequest;
+use crate::kit::{bar_faces, inset, note_face, surface};
 use crate::styles::tokens::resolve;
 use crate::styles::{ChromeMetrics, HAIRLINE, LINE_HEIGHT, Radii, Spacing, TypeScale, ti};
 
@@ -120,23 +123,11 @@ pub fn snap_pill(
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     let r = resolve(tokens);
     let (fill, ink) = if snapping {
-        (Some(Background::Color(r.ok_soft)), ti(tokens.success))
+        (Some(r.ok_soft), ti(tokens.success))
     } else {
         (None, r.ink3)
     };
-    let hover = ti(tokens.hover);
-    move |_, status| button::Style {
-        background: match (status, fill) {
-            (button::Status::Hovered, None) => Some(Background::Color(hover)),
-            _ => fill,
-        },
-        text_color: ink,
-        border: Border {
-            radius: BAR_CONTROL_RADIUS.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    }
+    bar_faces::snap_pill(fill, ink, ti(tokens.hover), BAR_CONTROL_RADIUS)
 }
 
 /// Active-layer pill: the `selected` fill and ink, a `hover` fill under the
@@ -146,33 +137,13 @@ pub fn layer_pill(
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     let r = resolve(tokens);
     let (fill, ink, hover) = (r.selected, r.selected_ink, ti(tokens.hover));
-    move |_, status| button::Style {
-        background: Some(Background::Color(match status {
-            button::Status::Hovered | button::Status::Pressed => hover,
-            _ => fill,
-        })),
-        text_color: ink,
-        border: Border {
-            radius: BAR_CONTROL_RADIUS.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    }
+    bar_faces::flat_swap((fill, hover), ink, BAR_CONTROL_RADIUS)
 }
 
 /// The active layer as a plain label (Strip layer switcher, mockup row 6):
 /// no fill, no hover, the text ink.
 pub fn layer_label(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
-    let ink = ti(tokens.text);
-    move |_| container::Style {
-        background: None,
-        text_color: Some(ink),
-        border: Border {
-            radius: BAR_CONTROL_RADIUS.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    }
+    bar_faces::label_frame(ti(tokens.text), BAR_CONTROL_RADIUS)
 }
 
 /// The selection summary as a button: a sunken pill in the text ink, since
@@ -181,18 +152,7 @@ pub fn selection_pill(
     tokens: &ThemeTokens,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     let (sunken, ink, hover) = (resolve(tokens).sunken, ti(tokens.text), ti(tokens.hover));
-    move |_, status| button::Style {
-        background: Some(Background::Color(match status {
-            button::Status::Hovered | button::Status::Pressed => hover,
-            _ => sunken,
-        })),
-        text_color: ink,
-        border: Border {
-            radius: BAR_CONTROL_RADIUS.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    }
+    bar_faces::flat_swap((sunken, hover), ink, BAR_CONTROL_RADIUS)
 }
 
 /// The bordered Panels button.
@@ -201,38 +161,14 @@ pub fn panels_button(
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     let (raised, line) = (resolve(tokens).raised, ti(tokens.border));
     let (hover, ink) = (ti(tokens.hover), ti(tokens.text));
-    move |_, status| button::Style {
-        background: Some(Background::Color(match status {
-            button::Status::Hovered | button::Status::Pressed => hover,
-            _ => raised,
-        })),
-        text_color: ink,
-        border: Border {
-            width: 1.0,
-            color: line,
-            radius: BAR_CONTROL_RADIUS.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    }
+    bar_faces::bordered_swap((raised, hover), line, ink, BAR_CONTROL_RADIUS)
 }
 
 /// The popover surface: raised fill, hairline, card radius, floating shadow.
 pub fn popup(tokens: &ThemeTokens) -> impl Fn(&Theme) -> container::Style + 'static {
     let (raised, line, ink) = (resolve(tokens).raised, ti(tokens.border), ti(tokens.text));
     let shadow = crate::styles::floating_shadow(tokens);
-    move |_| container::Style {
-        background: Some(Background::Color(raised)),
-        text_color: Some(ink),
-        border: Border {
-            width: 1.0,
-            color: line,
-            radius: Radii::GRAPHITE.card.into(),
-            ..Border::default()
-        },
-        shadow,
-        ..container::Style::default()
-    }
+    bar_faces::popover(raised, ink, line, (Radii::GRAPHITE.card, shadow))
 }
 
 /// A popover row: flat, with a `hover` fill and the small radius.
@@ -240,18 +176,7 @@ pub fn popup_row(
     tokens: &ThemeTokens,
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     let (hover, ink) = (ti(tokens.hover), ti(tokens.text));
-    move |_, status| button::Style {
-        background: match status {
-            button::Status::Hovered | button::Status::Pressed => Some(Background::Color(hover)),
-            _ => None,
-        },
-        text_color: ink,
-        border: Border {
-            radius: Radii::GRAPHITE.small.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    }
+    note_face::hover_row(hover, ink, iced::border::rounded(Radii::GRAPHITE.small))
 }
 
 /// The picked row of a popover list: the `selected` fill and ink, hovered or
@@ -261,15 +186,7 @@ pub fn popup_row_active(
 ) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
     let r = resolve(tokens);
     let (fill, ink) = (r.selected, r.selected_ink);
-    move |_, _| button::Style {
-        background: Some(Background::Color(fill)),
-        text_color: ink,
-        border: Border {
-            radius: Radii::GRAPHITE.small.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    }
+    bar_faces::solid_face(fill, ink, Radii::GRAPHITE.small)
 }
 
 /// Ink of the "open" check mark in a popover row.
@@ -288,10 +205,7 @@ pub(super) fn rule<'a>(tokens: &ThemeTokens) -> Element<'a, StatusBarRequest> {
     container(iced::widget::Space::new())
         .width(HAIRLINE)
         .height(RULE_HEIGHT)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(ink)),
-            ..container::Style::default()
-        })
+        .style(surface::fill(Some(ink)))
         .boxed()
 }
 
@@ -382,7 +296,7 @@ pub(super) fn mono_button(
     request: StatusBarRequest,
 ) -> button::Button<'static, StatusBarRequest, Text<'static>> {
     button(label)
-        .padding([1.0, SP.s])
+        .padding(bar_faces::readout_pad(SP.s))
         .style(button::text)
         .on_press(request)
 }
@@ -398,11 +312,11 @@ pub(super) fn footprint_grid_readout<'a>(
         .spacing(SP.xs)
         .align_y(iced::Alignment::Center);
     let toggle = button(face)
-        .padding([1.0, SP.s])
+        .padding(bar_faces::readout_pad(SP.s))
         .style(button::text)
         .on_press(StatusBarRequest::ToggleGrid);
     let caret = button(super::board::layer_chevron(tokens))
-        .padding([1.0, SP.xs])
+        .padding(bar_faces::readout_pad(SP.xs))
         .style(button::text)
         .on_press(StatusBarRequest::GridCaretClicked { window: None });
     row![toggle.boxed(), caret.boxed()]
@@ -425,7 +339,7 @@ pub(super) fn view_angle<'a>(
                 .spacing(SP.xs)
                 .align_y(iced::Alignment::Center),
         )
-        .padding([1.0, SP.s])
+        .padding(bar_faces::readout_pad(SP.s))
         .style(button::text)
         .on_press(StatusBarRequest::ViewAngleClicked);
         let tip = container(text(r.tooltip).size(TS.body))
@@ -445,27 +359,22 @@ pub(super) fn view_angle<'a>(
         .on_submit(StatusBarRequest::ViewAngleSubmitted)
         .font(mono_font())
         .size(TS.body)
-        .padding([0.0, SP.xs])
+        .padding(inset::horizontal(SP.xs))
         // Room for "-359.9" in the mono face.
         .width(TS.body * 5.0)
-        .style(move |_: &Theme, status| signex_widgets::text_input::Style {
-            background: Background::Color(field_bg),
-            border: Border {
-                width: 1.0,
-                color: match status {
-                    signex_widgets::text_input::Status::Focused { .. } => accent,
-                    _ => line,
-                },
-                radius: BAR_CONTROL_RADIUS.into(),
-                ..Border::default()
+        .style(bar_faces::focus_edged_input(
+            field_bg,
+            (line, accent),
+            BAR_CONTROL_RADIUS,
+            bar_faces::InputInk {
+                placeholder: muted,
+                value: ink,
+                selection: Color { a: 0.4, ..accent },
             },
-            placeholder: muted,
-            value: ink,
-            selection: Color { a: 0.4, ..accent },
-        });
+        ));
     row![
         button(caption)
-            .padding([1.0, SP.s])
+            .padding(bar_faces::readout_pad(SP.s))
             .style(button::text)
             .on_press(StatusBarRequest::ViewAngleClicked),
         field,
