@@ -59,10 +59,6 @@
 /scripts/check_domain_io.sh                      @hkngln @alpCaner
 /scripts/test_check_domain_io.sh                 @hkngln @alpCaner
 /scripts/domain-clippy/                          @hkngln @alpCaner
-# Crate roles (#3531): every role change is a line in this table, so a
-# maintainer's call; the mixed lines only go.
-/scripts/arch-roles.txt                          @hkngln @alpCaner
-/scripts/crate_roles.sh                          @hkngln @alpCaner
 
 # The edit-tail wrapper exception (#2704): the list may only shrink, and its
 # cap and name checksum live in the guard, so both need a maintainer.

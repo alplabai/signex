@@ -1,8 +1,8 @@
 # The architecture role of every workspace crate (#3531, #3541). It must equal
 # the `[package.metadata.signex] role` of each Cargo.toml (scripts/check_arch_guard.sh),
-# so a role change is a line here, code-owned by the maintainers.
-# Review rule: a crate never moves to `mixed`, and no new crate starts there;
-# the mixed lines only go. Vocabulary and rules: docs/architecture/crate-roles.md.
+# so a role change is a line here. Against the base, roles only tighten
+# (`--no-growth`): no crate moves to `mixed` or starts there, and no `domain`
+# crate takes another role. Vocabulary and rules: docs/architecture/crate-roles.md.
 chrome-catalog             app
 pcb-geom                   domain
 signex-3d-model-importer   domain

@@ -61,10 +61,30 @@ run_case() {
   printf '%s\n' "$edges" > "$TMP/$name.edges"
   with_roles "$packages" > "$TMP/$name.json"
   fixture_files "$TMP/$name"
+  # BASE_TABLE / BASE_GUARD: the base commit's scripts/arch-roles.txt and
+  # scripts/check_arch_guard.sh, committed to a scratch repository the case
+  # runs `--no-growth` against.
+  local repo="$TMP/$name.git" args=()
+  if [[ -n "${BASE_TABLE+set}" || -n "${BASE_GUARD+set}" ]]; then
+    mkdir -p "$repo/scripts"
+    if [[ -n "${BASE_TABLE+set}" ]]; then printf '%s\n' "$BASE_TABLE" > "$repo/scripts/arch-roles.txt"; fi
+    if [[ -n "${BASE_GUARD+set}" ]]; then printf '%s\n' "$BASE_GUARD" > "$repo/scripts/check_arch_guard.sh"; fi
+    git -C "$repo" init -q
+    git -C "$repo" add -A
+    git -C "$repo" -c user.name=control -c user.email=control@invalid -c commit.gpgsign=false \
+      commit -qm base
+    args=(--no-growth HEAD)
+  fi
   status=0
   out="$(ARCH_GUARD_EDGES="$TMP/$name.edges" ARCH_GUARD_METADATA="$TMP/$name.json" \
     ARCH_GUARD_ROLES="$TMP/$name.roles" ARCH_GUARD_DYLINT="$TMP/$name.dylint" \
-    bash "$GATE" 2>&1)" || status=$?
+    ARCH_GUARD_GIT="$repo" bash "$GATE" ${args[@]+"${args[@]}"} 2>&1)" || status=$?
+  # A pass case must print the OK line, and `message` too when one is given.
+  if [[ "$expect" == pass && -n "$want" && "$out" != *"$want"* ]]; then
+    echo "FAIL  $name — output lacks '$want': $out"
+    failures=$((failures + 1))
+    return
+  fi
   [[ "$expect" == pass ]] && want="Arch guard: OK"
   if [[ "$expect" == fail && $status -ne 1 ]] || [[ "$expect" == pass && $status -ne 0 ]]; then
     echo "FAIL  $name — expected $expect, gate exit $status"
@@ -286,6 +306,81 @@ view = ["signex_app::app::view"]
 paths = ["std::fs::", "signex_types"]' run_case dylint_multiline_and_module_paths pass \
   '# no workspace edges' \
   "[$TYPES, $CLI, {\"name\": \"signex-app\", \"dependencies\": []}]"
+
+# --- --no-growth <ref>: roles only tighten against the base ----------------
+
+leaf() { printf '{"name": "signex-leaf", %s, "dependencies": [%s]}' "$(role "$1")" "$(dep signex-types)"; }
+BASE='signex-types domain
+signex-leaf domain'
+
+# The review repro: a leaf domain crate turned mixed in Cargo.toml, the role
+# table and dylint.toml together passes rules 1-6, and must fail rule 7.
+BASE_TABLE="$BASE" run_case leaf_domain_to_mixed_with_every_file_edited fail \
+  'signex-leaf -> signex-types' \
+  "[$TYPES, $(leaf mixed)]" \
+  "crate 'signex-leaf' moves from 'domain' to mixed against HEAD"
+
+BASE_TABLE="$BASE" run_case leaf_domain_to_app fail \
+  'signex-leaf -> signex-types' \
+  "[$TYPES, $(leaf app)]" \
+  "crate 'signex-leaf' leaves domain for 'app' against HEAD"
+
+BASE_TABLE="$BASE" run_case leaf_domain_to_adapter fail \
+  'signex-leaf -> signex-types' \
+  "[$TYPES, $(leaf adapter)]" \
+  "crate 'signex-leaf' leaves domain for 'adapter' against HEAD"
+
+BASE_TABLE="$BASE
+signex-cli app" run_case app_crate_to_mixed fail \
+  'signex-leaf -> signex-types' \
+  "[$TYPES, $(leaf domain), {\"name\": \"signex-cli\", $(role mixed), \"dependencies\": []}]" \
+  "crate 'signex-cli' moves from 'app' to mixed against HEAD"
+
+BASE_TABLE="$BASE" run_case new_crate_starts_mixed fail \
+  'signex-leaf -> signex-types' \
+  "[$TYPES, $(leaf domain), $RENDERER]" \
+  "new crate 'signex-renderer' starts as mixed"
+
+BASE_TABLE="$BASE
+signex-renderer mixed
+signex-cli app" run_case mixed_to_domain_and_app_to_domain_pass pass \
+  'signex-leaf -> signex-types' \
+  "[$TYPES, $(leaf domain), {\"name\": \"signex-renderer\", $(role domain), \"dependencies\": []}, {\"name\": \"signex-cli\", $(role domain), \"dependencies\": []}]" \
+  "roles only tighten against HEAD"
+
+BASE_TABLE="$BASE
+signex-renderer mixed" run_case unchanged_roles_and_new_domain_crate_pass pass \
+  'signex-leaf -> signex-types
+signex-net -> signex-types' \
+  "[$TYPES, $(leaf domain), $RENDERER, $NET_OK]" \
+  "roles only tighten against HEAD"
+
+# First run: the base has no role table, only the DOMAIN array of the old guard.
+OLD_GUARD='set -euo pipefail
+DOMAIN=(
+  signex-types signex-leaf
+)'
+BASE_GUARD="$OLD_GUARD" run_case first_run_domain_to_mixed fail \
+  'signex-leaf -> signex-types' \
+  "[$TYPES, $(leaf mixed)]" \
+  "crate 'signex-leaf' moves from 'domain' to mixed against HEAD"
+
+BASE_GUARD="$OLD_GUARD" run_case first_run_domain_to_app fail \
+  'signex-leaf -> signex-types' \
+  "[$TYPES, $(leaf app)]" \
+  "crate 'signex-leaf' leaves domain for 'app' against HEAD"
+
+# Not on the old DOMAIN list and not app: mixed at the base, so mixed passes;
+# a new crate cannot be told apart on this run.
+BASE_GUARD="$OLD_GUARD" run_case first_run_derives_base_roles pass \
+  'signex-leaf -> signex-types' \
+  "[$TYPES, $(leaf domain), $RENDERER, $CLI]" \
+  "has no scripts/arch-roles.txt; its roles are its DOMAIN list"
+
+BASE_GUARD='echo no list here' run_case base_without_table_or_domain_list fail \
+  '# no workspace edges' \
+  "[$TYPES]" \
+  "has neither scripts/arch-roles.txt nor a DOMAIN list"
 
 # A table holding only comments is an empty table, not a crash.
 run_case comment_only_table_with_no_edges pass \

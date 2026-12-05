@@ -40,32 +40,41 @@ equal to the roles by rule 6 below.
    (`UI_STACK` in the script).
 4. A `domain` crate has normal dependencies on `domain` workspace crates only.
    Dev-dependencies are exempt.
-5. Every role change is reviewed. The roles must equal
-   `scripts/arch-roles.txt` (`<crate> <role>` per line, comments allowed),
-   crate for crate, and that table is code-owned by both maintainers. A
-   `Cargo.toml` role edit without its table line fails, and so does a table
-   line no `Cargo.toml` matches or a crate listed twice.
+5. The roles equal `scripts/arch-roles.txt` (`<crate> <role>` per line,
+   comments allowed), crate for crate. A `Cargo.toml` role edit without its
+   table line fails, and so does a table line no `Cargo.toml` matches or a
+   crate listed twice. The table makes every role change one visible line.
 6. The crate-level entries of `dylint.toml` `[signex_arch.roles]` agree with
    the roles: for `app`, `adapter` and any role that lists a crate there,
    dylint names exactly the crates with that role (as `snake_case` crate
-   names). Module paths such as `signex_app::app::view` are skipped. The IO
-   census and its lint keep reading `dylint.toml`; this rule only stops the
-   two from drifting.
+   names). Module paths such as `signex_app::app::view` are skipped.
+7. Roles only tighten, against the base (`--no-growth <ref>`; CI passes the
+   branch the change lands on, or the tip before a push, as for the core
+   closure guard). Against `<ref>`'s `scripts/arch-roles.txt` it fails:
+   - a crate that moves to `mixed` from any other role;
+   - a crate new since `<ref>` that starts as `mixed`;
+   - a `domain` crate that takes any other role (to `app` or `adapter` too:
+     that drops its UI-free and domain-edge rules).
 
-What the gate catches and what review catches:
+   `mixed` to anything, `app` to `domain` and the like are fine. So the mixed
+   crates never gain a name, whatever files a change edits together.
 
-- A role edit in `Cargo.toml` alone (for example `domain` to `app`, or any
-  crate to `mixed`) fails the gate.
-- A role edit in `Cargo.toml` together with its line in `arch-roles.txt`
-  passes the gate. CODEOWNERS on the table makes it a maintainer's review,
-  and the review rule there is that `mixed` only shrinks: no crate moves to
-  `mixed` and no new crate starts there.
+   **First run.** When `<ref>` has no `scripts/arch-roles.txt` (the change
+   that adds it), the base roles are derived: the crates of the `DOMAIN`
+   array in `<ref>`'s `scripts/check_arch_guard.sh` are `domain`, the head's
+   `app` crates are `app`, and every other crate is `mixed`. That run checks
+   the moves out of `domain`; it cannot tell a new crate from an old one. A
+   `<ref>` with neither the table nor a `DOMAIN` array fails.
 
-So the mixed crates are always exactly the table's mixed lines, as with the
-earlier mixed list. What the table cannot do without a base ref is refuse a
-reviewed move to `mixed` by itself; that is the maintainers' call. Without a
-base ref the gate gives the same answer locally, on a PR and in the merge
-queue.
+### Why `dylint.toml` keeps its own copy
+
+The `signex_arch` lint reads `[signex_arch.roles]` inside rustc, through the
+dylint config, where `cargo metadata` is not at hand; the IO census
+(`scripts/check_io_census.sh`) reads its `adapter` list, and its controls
+write their own `dylint.toml`. Moving both to the metadata is a larger change
+to the census flow, so the crate entries stay there as a copy that rule 6
+holds equal to the roles. This is an implementation choice, pending
+maintainer review.
 
 The controls are in `scripts/test_check_arch_guard.sh`.
 

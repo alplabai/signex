@@ -15,15 +15,21 @@
 #   3. Domain crates (role "domain") stay UI-free: no direct dependency on the
 #      UI / GPU stack (UI_STACK below).
 #   4. A domain crate depends only on domain crates (normal deps).
-#   5. Every role change is reviewed: the roles must equal the code-owned
-#      table scripts/arch-roles.txt (`<crate> <role>` per line), crate for
-#      crate. A Cargo.toml role edit without its table line fails, and so does
-#      a table line no Cargo.toml matches. That keeps the mixed crates exactly
-#      the table's mixed lines; that they only go is the table's review rule.
+#   5. The roles equal the table scripts/arch-roles.txt (`<crate> <role>`
+#      per line), crate for crate, so every role change is a visible line. A
+#      Cargo.toml role edit without its table line fails, and so does a table
+#      line no Cargo.toml matches or a crate listed twice.
 #   6. The crate-level entries of dylint.toml `[signex_arch.roles]` (crate
 #      names; module paths such as `signex_app::app::view` are skipped) agree
 #      with the roles: for `app`, `adapter` and any role listing a crate there,
 #      dylint names exactly the crates with that role.
+#   7. With --no-growth <ref>, roles only tighten against <ref>'s
+#      scripts/arch-roles.txt: no crate moves to mixed, no new crate starts as
+#      mixed, and no domain crate takes another role. mixed -> anything and
+#      app -> domain are fine. When <ref> has no table (the change that adds
+#      it), its roles come from its DOMAIN array (domain), the head's app
+#      crates (app) and mixed for the rest; that run cannot tell a new crate
+#      from an old one, so it only checks the moves.
 #   Vocabulary and plan: docs/architecture/crate-roles.md.
 #
 # jq.exe on Windows ends lines with CRLF; it is stripped so a local run
@@ -34,14 +40,22 @@
 # Usage:
 #   scripts/check_arch_guard.sh            # check (CI); exit 1 on a violation
 #   scripts/check_arch_guard.sh --generate # rewrite arch-edges.txt from the tree
+#   scripts/check_arch_guard.sh --no-growth <ref>  # check, and rule 7 (CI)
 #
 # ARCH_GUARD_METADATA=<file> reads metadata JSON from a file instead of running
 # cargo; ARCH_GUARD_ROLES=<file> and ARCH_GUARD_DYLINT=<file> replace the role
-# table and dylint.toml (all used by scripts/test_check_arch_guard.sh).
+# table and dylint.toml; ARCH_GUARD_GIT=<dir> is the repository <ref> is read
+# from (all used by scripts/test_check_arch_guard.sh).
 #
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+GIT_ROOT="${ARCH_GUARD_GIT:-$ROOT}"
+growth_ref=""
+if [[ "${1:-}" == "--no-growth" ]]; then
+  [[ -n "${2:-}" ]] || { echo "Arch guard: FAIL — --no-growth needs a git ref."; exit 2; }
+  growth_ref="$2"
+fi
 EDGES="${ARCH_GUARD_EDGES:-$ROOT/scripts/arch-edges.txt}"
 ROLE_FILE="${ARCH_GUARD_ROLES:-$ROOT/scripts/arch-roles.txt}"
 DYLINT="${ARCH_GUARD_DYLINT:-$ROOT/dylint.toml}"
@@ -81,10 +95,13 @@ current_edges() {
 # A table file's entries, one per line, without comments or blanks. `grep -v`
 # exits 1 when every line is a comment, which `set -e` / pipefail would turn
 # into a silent abort, so an all-comment table must read as empty.
+strip_table() {
+  { grep -v '^[[:space:]]*#' || true; } | tr -d '\r' \
+    | sed 's/[[:space:]]*#.*$//; s/[[:space:]]*$//; /^[[:space:]]*$/d' | sort -u
+}
 table_lines() {
   [[ -f "$1" ]] || return 0
-  { grep -v '^[[:space:]]*#' "$1" || true; } | tr -d '\r' \
-    | sed 's/[[:space:]]*#.*$//; s/[[:space:]]*$//; /^[[:space:]]*$/d' | sort -u
+  strip_table < "$1"
 }
 table_edges() { table_lines "$EDGES"; }
 
@@ -176,7 +193,7 @@ for crate in $(awk -F'\t' '$2 == "domain" { print $1 }' <<<"$role_table"); do
   done <<<"$deps"
 done
 
-# Rule 5: the declared roles equal the code-owned table, crate for crate.
+# Rule 5: the declared roles equal the table, crate for crate.
 table_roles="$(table_lines "$ROLE_FILE" | awk '{ print $1 "\t" $2 }' | sort -u)"
 meta_roles="$(awk -F'\t' '$2 != ""' <<<"$role_table" | sort -u)"
 while IFS= read -r crate; do
@@ -237,7 +254,57 @@ while IFS=$'\t' read -r crate role; do
   fail=1
 done < <(comm -23 <(echo "$dylint_crates") <(echo "$want_dylint"))
 
+# Rule 7: `<crate>\t<role>` at <ref>, from its table or, before the table
+# existed, derived as the header says.
+base_roles() {
+  local table guard
+  if table="$(git -C "$GIT_ROOT" show "$growth_ref:scripts/arch-roles.txt" 2>/dev/null)"; then
+    strip_table <<<"$table" | awk '{ print $1 "\t" $2 }'
+    return 0
+  fi
+  guard="$(git -C "$GIT_ROOT" show "$growth_ref:scripts/check_arch_guard.sh" 2>/dev/null)" || return 1
+  grep -q '^DOMAIN=(' <<<"$guard" || return 1
+  awk -F'\t' 'FNR == NR { d[$1] = 1; next }
+    $2 != "" { print $1 "\t" (($1 in d) ? "domain" : ($2 == "app" ? "app" : "mixed")) }' \
+    <(awk '/^DOMAIN=\(/ { on = 1; next } on && /^\)/ { exit } on' <<<"$guard" | tr -s '[:space:]' '\n') \
+    <(printf '%s\n' "$role_table")
+}
+growth_note=""
+if [[ -n "$growth_ref" ]]; then
+  first_run=0 base=""
+  git -C "$GIT_ROOT" cat-file -e "$growth_ref:scripts/arch-roles.txt" 2>/dev/null || first_run=1
+  if ! git -C "$GIT_ROOT" rev-parse -q --verify "$growth_ref^{commit}" >/dev/null; then
+    echo "Arch guard: --no-growth: $growth_ref is no commit here."
+    fail=1
+  elif ! base="$(base_roles)"; then
+    echo "Arch guard: --no-growth: $growth_ref has neither scripts/arch-roles.txt nor a DOMAIN list."
+    fail=1
+  else
+    if [[ $first_run -eq 1 ]]; then
+      echo "Arch guard: $growth_ref has no scripts/arch-roles.txt; its roles are its DOMAIN list (domain), the app crates (app) and mixed for the rest, and new crates are not told apart."
+    fi
+    growth_note="; roles only tighten against $growth_ref"
+    while IFS=$'\t' read -r crate role; do
+      [[ -z "$crate" ]] && continue
+      was="$(awk -F'\t' -v c="$crate" '$1 == c { print $2; exit }' <<<"$base")"
+      if [[ -z "$was" ]]; then
+        if [[ "$role" == mixed ]]; then
+          echo "Arch guard: new crate '$crate' starts as mixed; the mixed crates only shrink (#3531)."
+          echo "  Give it its role: domain, adapter or app."
+          fail=1
+        fi
+      elif [[ "$was" != mixed && "$role" == mixed ]]; then
+        echo "Arch guard: crate '$crate' moves from '$was' to mixed against $growth_ref; the mixed crates only shrink (#3531)."
+        fail=1
+      elif [[ "$was" == domain && "$role" != domain ]]; then
+        echo "Arch guard: crate '$crate' leaves domain for '$role' against $growth_ref; that drops its UI-free and domain-edge rules (#3531)."
+        fail=1
+      fi
+    done <<<"$meta_roles"
+  fi
+fi
+
 if [[ $fail -eq 0 ]]; then
-  echo "Arch guard: OK — $(echo "$actual" | grep -c .) workspace edges match the table; every crate has a role, as in scripts/arch-roles.txt and dylint.toml; domain crates are UI-free and depend only on domain crates."
+  echo "Arch guard: OK — $(echo "$actual" | grep -c .) workspace edges match the table; every crate has a role, as in scripts/arch-roles.txt and dylint.toml; domain crates are UI-free and depend only on domain crates$growth_note."
 fi
 exit $fail

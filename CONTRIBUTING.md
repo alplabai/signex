@@ -396,8 +396,9 @@ In short:
   `--generate` only regenerates the table after that decision. **A new crate
   needs a role**: `[package.metadata.signex] role = "..."` in its
   `Cargo.toml`, one of `domain`, `adapter`, `app`, `mixed`, and the same
-  line in `scripts/arch-roles.txt` (code-owned, so any role change is a
-  maintainer's review; a new crate does not start as `mixed`); an `app` or
+  line in `scripts/arch-roles.txt`. Roles only tighten against the base: a
+  new crate does not start as `mixed`, no crate moves to `mixed`, and a
+  `domain` crate keeps its role. An `app` or
   `adapter` crate is also listed in `dylint.toml` `[signex_arch.roles]`. A
   domain crate depends only on domain crates. See
   `docs/architecture/crate-roles.md`), the god-file and
