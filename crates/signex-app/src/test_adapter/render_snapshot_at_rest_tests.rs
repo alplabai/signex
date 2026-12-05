@@ -142,6 +142,11 @@ struct Fixture {
 }
 
 fn fixture() -> Fixture {
+    fixture_with(sheet(0))
+}
+
+/// [`fixture`] with `a` (the project root) written as `a_sheet`.
+fn fixture_with(a_sheet: SchematicSheet) -> Fixture {
     let adapter = TestAdapter::new();
     let dir = adapter.root().join("P");
     std::fs::create_dir_all(&dir).expect("the project folder");
@@ -150,7 +155,10 @@ fn fixture() -> Fixture {
         dir.join("b.snxsch"),
         dir.join("board.snxpcb"),
     );
-    std::fs::write(&a, sheet_text(0)).expect("write a");
+    let a_text = signex_types::format::SnxSchematic::new(a_sheet)
+        .write_string()
+        .expect("encode a");
+    std::fs::write(&a, a_text).expect("write a");
     std::fs::write(&b, sheet_text(0)).expect("write b");
     std::fs::write(&board, board_text()).expect("write the board");
     let project = dir.join("P.snxprj");
