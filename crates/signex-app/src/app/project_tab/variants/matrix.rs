@@ -25,7 +25,7 @@ use super::{
     tint_over_panel,
 };
 use crate::app::Message;
-use crate::kit::{inset, list_box, surface, tab_faces};
+use crate::kit::{inset, list_box, prefs_faces, surface, tab_faces};
 use crate::styles::tokens::resolve;
 use crate::styles::{HAIRLINE, PillTone, Radii, ti};
 
