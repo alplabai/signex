@@ -3268,8 +3268,12 @@ the agent gate.
 ## Library rows
 
 ```text
-query_library library=<id or path> [part=<row id or part number>] [text=<text>]
+query_library library=<id or path> [part=<row id or part number>] [text=<text>] [document=<sheet or project>]
 ```
+
+On the agent channel `document` is needed and names the project whose libraries
+may be read; a library outside it is refused as a library that does not exist
+(#3571, [AGENT_SOCKET.md](AGENT_SOCKET.md), "Library scope").
 
 `query_library` (#2944) answers the rows of one open library as the app
 holds them: no file is read and no library server is reached. `library`
