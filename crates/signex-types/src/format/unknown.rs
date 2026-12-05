@@ -116,6 +116,10 @@ pub struct SheetUnknown {
     /// relative to the sheet's folder (`body_table` in the manifest).
     #[serde(skip)]
     pub body_table: Option<String>,
+    /// The library a device sheet was opened from by Open Device Sheet
+    /// (#3511): the sheet is read-only while it is set. Never written.
+    #[serde(skip)]
+    pub library_device: Option<String>,
     /// Entries of `[extras.sheet.note_formats]` whose value this build does
     /// not know, by note uuid (#1114). The note reads as plain and the entry
     /// is written back while the note exists and stays plain.

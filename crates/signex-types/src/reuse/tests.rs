@@ -327,3 +327,29 @@ fn a_project_template_names_its_one_project_file() {
     std::fs::write(dir.path().join("other.snxprj"), "").unwrap();
     assert!(project_template_file(dir.path()).is_err_and(|why| why.contains("holds 2")));
 }
+
+/// #3510: frame templates are the `.snxsht` files of `templates/frames`,
+/// apart from the circuit templates of `templates/sheets`.
+#[test]
+fn a_frame_template_is_a_snxsht_in_the_frames_folder() {
+    let root = tempfile::tempdir().unwrap();
+    assert_eq!(
+        ReuseKind::FrameTemplate.entry_path(Path::new("root"), "acme"),
+        PathBuf::from("root/templates/frames/acme.snxsht")
+    );
+    let frames = ReuseKind::FrameTemplate.folder(root.path());
+    std::fs::create_dir_all(&frames).unwrap();
+    std::fs::write(frames.join("acme.snxsht"), "").unwrap();
+    std::fs::write(frames.join("circuit.snxsch"), "").unwrap();
+    let sheets = ReuseKind::SheetTemplate.folder(root.path());
+    std::fs::create_dir_all(&sheets).unwrap();
+    std::fs::write(sheets.join("stray.snxsht"), "").unwrap();
+
+    let roots = [(ReuseScope::Project, root.path().to_path_buf())];
+    let listing = list(&roots, &[ReuseKind::FrameTemplate]);
+    let names: Vec<&str> = listing.entries.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(names, ["acme"]);
+    assert_eq!(ReuseKind::FrameTemplate.template_token(), None);
+    let circuits = list(&roots, &[ReuseKind::SheetTemplate]);
+    assert!(circuits.entries.is_empty(), "{:?}", circuits.entries);
+}

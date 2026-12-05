@@ -476,6 +476,8 @@ pub(crate) fn needs(command: &AppCommandId) -> Option<Needs> {
         | "place_bus_entry"
         | "place_sheet_symbol"
         | "draw_hierarchical_sheet"
+        // #3511: the device sheet picker places onto the sheet in view.
+        | "place_device_sheet_symbol"
         | "place_no_connect"
         | "place_no_erc"
         | "place_text"

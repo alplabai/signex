@@ -26,6 +26,7 @@ use iced::Task;
 use signex_engine::SheetSyncDirection;
 
 pub use create::SymbolSheetReads;
+pub(crate) use open::read_child;
 pub use state::{
     ChildRead, SheetSyncEntries, SheetSyncPreviewMode, SheetSyncPreviews, SheetSyncProblem,
     SheetSyncState,

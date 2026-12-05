@@ -172,6 +172,7 @@ fn child_sheet(n: u128) -> ChildSheet {
             user_moved: false,
         }],
         instances: Vec::new(),
+        library_sheet: None,
     }
 }
 
@@ -385,6 +386,7 @@ fn changed_collections(a: &SchematicSheet, b: &SchematicSheet) -> DocumentPatch 
         lib_symbols,
         frame,
         page,
+        page_template,
     } = a;
     let mut patch = DocumentPatch::NONE;
     let mut flag = |changed: bool, bit: DocumentPatch| {
@@ -443,6 +445,7 @@ fn changed_collections(a: &SchematicSheet, b: &SchematicSheet) -> DocumentPatch 
             || differ(&sorted(title_block), &sorted(&b.title_block))
             || differ(variables, &b.variables)
             || differ(page, &b.page)
+            || differ(page_template, &b.page_template)
             || differ(frame, &b.frame),
         DocumentPatch::PAPER,
     );
@@ -462,7 +465,7 @@ fn assert_covers(
     );
 }
 
-const ALL_KINDS: [CommandKind; 83] = [
+const ALL_KINDS: [CommandKind; 85] = [
     CommandKind::SetRunEnd,
     CommandKind::UpdateTextNoteProps,
     CommandKind::ReplaceDocument,
@@ -512,6 +515,7 @@ const ALL_KINDS: [CommandKind; 83] = [
     CommandKind::MoveSymbolAbsolute,
     CommandKind::ReorderObjects,
     CommandKind::ReconcileChildSheetPins,
+    CommandKind::ApplyLibrarySheetPorts,
     CommandKind::RenameChildSheetFile,
     CommandKind::ModifyChildSheet,
     CommandKind::SetChildSheetInstances,
@@ -521,6 +525,7 @@ const ALL_KINDS: [CommandKind; 83] = [
     CommandKind::SetSheetColor,
     CommandKind::SetPageOrigin,
     CommandKind::SetPageFormat,
+    CommandKind::ApplyPageTemplate,
     CommandKind::SetTitleBlockField,
     CommandKind::SetSheetVariable,
     CommandKind::SetTextFontFamily,
@@ -602,6 +607,7 @@ fn every_kind_is_listed(kind: CommandKind) {
         | CommandKind::MoveSymbolAbsolute
         | CommandKind::ReorderObjects
         | CommandKind::ReconcileChildSheetPins
+        | CommandKind::ApplyLibrarySheetPorts
         | CommandKind::RenameChildSheetFile
         | CommandKind::ModifyChildSheet
         | CommandKind::SetChildSheetInstances
@@ -611,6 +617,7 @@ fn every_kind_is_listed(kind: CommandKind) {
         | CommandKind::SetSheetColor
         | CommandKind::SetPageOrigin
         | CommandKind::SetPageFormat
+        | CommandKind::ApplyPageTemplate
         | CommandKind::SetTitleBlockField
         | CommandKind::SetSheetVariable
         | CommandKind::SetTextFontFamily
@@ -1195,6 +1202,16 @@ fn samples() -> Vec<(String, Command)> {
         },
     );
     add(
+        "ApplyLibrarySheetPorts",
+        Command::ApplyLibrarySheetPorts {
+            sheet_id: uid(CHILD, 1),
+            ports: vec![crate::SheetPort {
+                name: "SCL".into(),
+                direction: "output".into(),
+            }],
+        },
+    );
+    add(
         "RenameChildSheetFile",
         Command::RenameChildSheetFile {
             from: "c1.snxsch".into(),
@@ -1260,6 +1277,20 @@ fn samples() -> Vec<(String, Command)> {
         "SetPageFormat",
         Command::SetPageFormat {
             format: signex_types::schematic::PageFormatMode::Custom,
+        },
+    );
+    add(
+        "ApplyPageTemplate",
+        Command::ApplyPageTemplate {
+            template: Some("iso-a3".into()),
+            format: signex_types::schematic::PageFormatMode::Template,
+            paper_size: "A3".into(),
+            frame: signex_types::schematic::SheetFrameSettings {
+                show_border: true,
+                show_title_block: true,
+                horizontal_zones: 8,
+                vertical_zones: 6,
+            },
         },
     );
     add(

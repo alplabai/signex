@@ -281,7 +281,7 @@ pub(crate) fn reconcile_child_sheet_pins(
 /// The first edge slot for `direction` that is neither in `taken` nor on a
 /// blocker, or `None` when the edge is full. Slots past the symbol's last row
 /// clamp onto it, so the search stops at the first repeated anchor.
-fn free_pin_anchor(
+pub(crate) fn free_pin_anchor(
     child: &ChildSheet,
     direction: &str,
     taken: &[Point],

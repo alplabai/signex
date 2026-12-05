@@ -57,6 +57,8 @@ mod harness_tests;
 #[cfg(test)]
 mod net_parameters_connectivity_tests;
 #[cfg(test)]
+mod page_template_tests;
+#[cfg(test)]
 mod patch_exactness_tests;
 #[cfg(test)]
 mod port_text_tests;

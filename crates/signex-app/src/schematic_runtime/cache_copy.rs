@@ -62,6 +62,7 @@ pub(crate) fn copy_invalidated(
         drawing_placements,
         frame,
         page,
+        page_template,
         variables,
     } = src;
 
@@ -129,6 +130,7 @@ pub(crate) fn copy_invalidated(
         dst.root_sheet_page.clone_from(root_sheet_page);
         dst.frame = *frame;
         dst.page = *page;
+        dst.page_template.clone_from(page_template);
         // A sheet-variable edit rides the PAPER patch with the title block.
         dst.variables.clone_from(variables);
     }

@@ -36,6 +36,7 @@ fn amp_placement() -> ChildSheet {
         fields_autoplaced: false,
         pins: Vec::new(),
         instances: Vec::new(),
+        library_sheet: None,
     }
 }
 

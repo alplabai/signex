@@ -26,6 +26,8 @@ mod compare_board;
 mod confirms;
 mod create_child_sheet;
 mod create_rooms;
+// #3511: the Device Sheet Symbol picker.
+mod device_sheet;
 // #1282: Design ▸ Differential Pair Classes….
 mod diff_pair_classes;
 mod erc;

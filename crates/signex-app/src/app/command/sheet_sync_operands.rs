@@ -216,6 +216,13 @@ impl Signex {
     ) -> Result<CommandOutcome, String> {
         let direction = direction_operand(args)?;
         let symbol = self.sheet_symbol_by_key(&text(args, "symbol")?)?.clone();
+        // Its child is a library sheet, which a sync never writes (#3511).
+        if symbol.library_sheet.is_some() {
+            return Err(format!(
+                "sheet symbol `{}` is a device sheet symbol: its ports come from its library sheet",
+                symbol.name
+            ));
+        }
         let sheet = self
             .document_state
             .edit_path()

@@ -117,6 +117,7 @@ pub(in crate::app) fn sheet(id: u128) -> SchematicSheet {
             fields_autoplaced: false,
             pins: Vec::new(),
             instances: Vec::new(),
+            library_sheet: None,
         }],
         ..Default::default()
     }

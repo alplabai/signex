@@ -1,6 +1,7 @@
 //! The marks a sheet or board canvas draws, read in `view`: the installed
-//! extensions' marks (#3068) and the host's own mark on text drawn in a
-//! stand-in font (#3401). Pure: nothing here changes a mark.
+//! extensions' marks (#3068), the host's own mark on text drawn in a
+//! stand-in font (#3401), and a device sheet symbol's link and stale pill
+//! (#3511). Pure: nothing here changes a mark.
 
 use std::path::Path;
 
@@ -15,7 +16,8 @@ impl Signex {
     /// theme's inks; `None` when nothing marks it.
     pub(crate) fn canvas_mark_layer(&self, path: Option<&Path>) -> Option<MarkLayer> {
         let path = path?;
-        let fonts = self.substituted_font_marks(path);
+        let mut host = self.substituted_font_marks(path);
+        host.extend(self.device_sheet_marks(path));
         let extension = if self.extensions.is_empty() {
             None
         } else {
@@ -29,12 +31,12 @@ impl Signex {
         };
         match extension {
             Some(mut layer) => {
-                let extension_marks = std::mem::replace(&mut layer.inputs, fonts);
+                let extension_marks = std::mem::replace(&mut layer.inputs, host);
                 layer.inputs.extend(extension_marks);
                 Some(layer)
             }
-            None => (!fonts.is_empty()).then(|| MarkLayer {
-                inputs: fonts,
+            None => (!host.is_empty()).then(|| MarkLayer {
+                inputs: host,
                 ink: MarkInk::from_tokens(&self.document_view.panel_ctx.tokens),
             }),
         }
@@ -97,6 +99,42 @@ impl Signex {
                 kind: MarkKind::Badge(words.into_string()),
                 tone: MarkTone::Warning,
             });
+        }
+        marks
+    }
+
+    /// Each device sheet symbol on the sheet at `path`: its link above it,
+    /// and a warning pill under it when its library sheet changed (#3511,
+    /// mockup row 230 state 3).
+    pub(crate) fn device_sheet_marks(&self, path: &Path) -> Vec<MarkInput> {
+        let Some(engine) = self.document_state.engines.get(path) else {
+            return Vec::new();
+        };
+        let i18n = &self.ui_state.i18n;
+        let mut marks = Vec::new();
+        for symbol in &engine.document().child_sheets {
+            let Some(facts) = self.device_sheet_facts(path, symbol.uuid) else {
+                continue;
+            };
+            let anchor = MarkAnchor::Object(symbol.uuid);
+            let link = t!(
+                i18n,
+                ids::SHEET_SYNC_DEVICE_LINK,
+                "library" => facts.link.library.as_str(),
+                "name" => facts.sheet_name.as_str()
+            );
+            marks.push(MarkInput {
+                anchor,
+                kind: MarkKind::Link(link.into_string()),
+                tone: MarkTone::Accent,
+            });
+            if let Some(changes) = &facts.changes {
+                marks.push(MarkInput {
+                    anchor,
+                    kind: MarkKind::Pill(crate::app::device_sheet::stale_pill(i18n, changes)),
+                    tone: MarkTone::Warning,
+                });
+            }
         }
         marks
     }
