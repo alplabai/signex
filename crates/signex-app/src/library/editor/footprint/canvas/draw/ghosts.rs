@@ -4,9 +4,10 @@
 //! verbatim from `Program::draw`.
 
 use iced::widget::canvas::{self, Path, Stroke};
-use iced::{Color, Point};
+use iced::Point;
 
 use super::super::{FootprintCanvas, FootprintCanvasState};
+use super::graphite::board_ink;
 
 impl FootprintCanvas<'_> {
     /// v0.16.1 — Pads-mode placement ghost: a shape-aware outline at
@@ -29,35 +30,16 @@ impl FootprintCanvas<'_> {
             let half_h = (defaults.size_y_mm.max(0.05) / 2.0) as f32 * cstate.scale;
             let centre = cstate.world_to_screen((cx, cy));
             let paused = self.state.placement_paused;
+            let ink = board_ink();
             let ghost_fill = if paused {
-                Color {
-                    r: 0.55,
-                    g: 0.55,
-                    b: 0.55,
-                    a: 1.0,
-                }
+                ink.pad_ghost_fill_paused
             } else {
-                Color {
-                    r: 0.85,
-                    g: 0.20,
-                    b: 0.20,
-                    a: 1.0,
-                }
+                ink.pad_ghost_fill
             };
             let ghost_stroke = if paused {
-                Color {
-                    r: 0.40,
-                    g: 0.40,
-                    b: 0.40,
-                    a: 1.0,
-                }
+                ink.pad_ghost_stroke_paused
             } else {
-                Color {
-                    r: 1.0,
-                    g: 1.0,
-                    b: 1.0,
-                    a: 1.0,
-                }
+                ink.pad_ghost_stroke
             };
 
             let path = match &defaults.shape {
@@ -176,19 +158,9 @@ impl FootprintCanvas<'_> {
                 let r_px = (d / 2.0) as f32 * cstate.scale;
                 if r_px > 0.5 {
                     let hole_color = if paused {
-                        Color {
-                            r: 0.10,
-                            g: 0.10,
-                            b: 0.10,
-                            a: 0.85,
-                        }
+                        ink.pad_ghost_hole_paused
                     } else {
-                        Color {
-                            r: 0.05,
-                            g: 0.05,
-                            b: 0.05,
-                            a: 0.95,
-                        }
+                        ink.pad_ghost_hole
                     };
                     // Round or slotted, as the placed pad draws it (#2895).
                     let hole = super::pad_hole::Hole::of_next_pad(defaults);
@@ -224,9 +196,12 @@ impl FootprintCanvas<'_> {
             let centre = cstate.world_to_screen((cx, cy));
             let r_px = (VIA_DIAMETER_MM / 2.0) as f32 * cstate.scale;
             let drill_r_px = (VIA_DRILL_MM / 2.0) as f32 * cstate.scale;
-            let copper = Color::from_rgba(0.20, 0.75, 0.40, 0.85);
-            let outline = Color::from_rgba(0.10, 0.95, 0.50, 1.0);
-            let hole = Color::from_rgba(0.05, 0.05, 0.05, 0.95);
+            let ink = board_ink();
+            let (copper, outline, hole) = (
+                ink.via_ghost_copper,
+                ink.via_ghost_outline,
+                ink.pad_ghost_hole,
+            );
             frame.fill(&Path::circle(centre, r_px), copper);
             frame.stroke(
                 &Path::circle(centre, r_px),

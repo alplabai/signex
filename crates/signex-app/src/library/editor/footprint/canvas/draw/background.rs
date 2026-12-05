@@ -7,7 +7,7 @@ use iced::widget::canvas::{self, Path, Stroke};
 use iced::{Color, Point, Rectangle};
 
 use super::super::{FootprintCanvas, FootprintCanvasState};
-use super::graphite::{board_look, dot_step_px, look_from_bg};
+use super::graphite::{board_ink, board_look, dot_step_px, look_from_bg};
 use super::grid::{draw_grid, draw_grid_dots};
 use super::grid_marks::{GridPaint, grid_paints};
 use crate::library::editor::footprint::state::{
@@ -18,12 +18,9 @@ use crate::pcb_canvas::{layer_style, stroke_origin_marker};
 /// Footprint canvas background: Altium-PCB black regardless of app theme.
 pub(crate) const BACKDROP_BG: Color = Color::BLACK;
 /// Footprint canvas grid colour (dark navy).
-pub(crate) const BACKDROP_GRID: Color = Color {
-    r: 0.32,
-    g: 0.36,
-    b: 0.55,
-    a: 1.0,
-};
+pub(crate) fn backdrop_grid() -> Color {
+    board_ink().board_grid
+}
 
 /// What the backdrop needs: colours, sketch-mode look and grid options.
 #[derive(Clone, Copy)]
@@ -143,7 +140,7 @@ fn paint_grid(
 
 /// Origin crosshair: yellow on the black pads canvas.
 pub(crate) fn draw_origin(frame: &mut canvas::Frame, cam: &FootprintCanvasState) {
-    draw_origin_in(frame, cam, Color::from_rgba(1.0, 0.95, 0.30, 0.85));
+    draw_origin_in(frame, cam, board_ink().origin_cross);
 }
 
 /// Origin crosshair in an explicit colour.
@@ -194,7 +191,7 @@ impl FootprintCanvas<'_> {
         cstate: &FootprintCanvasState,
         bounds: Rectangle,
     ) {
-        let guide_color = Color::from_rgba(0.30, 0.85, 0.95, 0.55);
+        let guide_color = board_ink().guide_line;
         let dash_segments: &[f32] = &[6.0, 4.0];
         for g in self.state.guides.iter().filter(|g| g.enabled) {
             let stroke = Stroke {
