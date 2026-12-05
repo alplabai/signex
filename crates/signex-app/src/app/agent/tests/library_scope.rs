@@ -14,7 +14,7 @@ use signex_library::{InternalPn, LibraryAdapter, PrimitiveRef};
 use signex_types::project::{LibraryEntry, LibraryEntryKind};
 use uuid::Uuid;
 
-use super::{AgentCall, AgentMsg, AgentReply, Input, app_in, line};
+use super::{AgentCall, AgentMsg, AgentReply, Input, app_in, call_settled, line};
 use crate::app::command::CommandArgs;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
@@ -175,22 +175,19 @@ fn every_row_refuses_the_other_projects_library_the_same_as_a_missing_one() {
     for (id, args) in rows {
         let mut said = Vec::new();
         for library in [id_b, missing] {
-            let request = line(&app, id, args(library.to_string()));
-            // A request that waits for reads has not touched B either: it
-            // plans none for a library outside the scope.
-            if let Some(reply) = reply_now(&mut app, request) {
-                let text = reply.to_string();
-                assert!(text.contains(RULE), "{id}: {text}");
-                assert!(
-                    !text.contains(&b.path().display().to_string()),
-                    "{id}: {text}"
-                );
-                said.push(text.replace(&library.to_string(), "<library>"));
-            }
+            // A request that waits for reads is driven to its reply, and a
+            // missing reply fails the test: no row is skipped.
+            let reply = call_settled(&mut app, id, args(library.to_string()));
+            let text = reply.to_string();
+            assert!(text.contains(RULE), "{id}: {text}");
+            assert!(
+                !text.contains(&b.path().display().to_string()),
+                "{id}: {text}"
+            );
+            said.push(text.replace(&library.to_string(), "<library>"));
         }
-        if let [for_b, for_missing] = said.as_slice() {
-            assert_eq!(for_b, for_missing, "{id}: B and a missing library differ");
-        }
+        assert_eq!(said.len(), 2, "{id}: a reply for B and one for a missing");
+        assert_eq!(said[0], said[1], "{id}: B and a missing library differ");
     }
     assert_eq!(
         app.document_state.engines[&sheet].revision(),

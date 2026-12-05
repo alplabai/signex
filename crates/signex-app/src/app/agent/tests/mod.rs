@@ -18,9 +18,12 @@ mod layout_plan;
 mod lease;
 mod library_scope;
 mod library_scope_alternates;
+mod library_scope_reads;
 mod library_scope_updates;
 #[cfg(unix)]
 mod live;
+#[cfg(unix)]
+mod live_library_scope;
 mod live_drawing_edit;
 mod net_class_membership;
 mod opened;

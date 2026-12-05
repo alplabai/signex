@@ -24,7 +24,7 @@ use super::super::wire::MAX_REQUEST_BYTES;
 use super::{app_at_work, line, path, revision, snapshot};
 use crate::app::{Message, Signex};
 
-fn runtime() -> tokio::runtime::Runtime {
+pub(super) fn runtime() -> tokio::runtime::Runtime {
     tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
@@ -50,7 +50,7 @@ fn app_and_config(root: &Path) -> (Signex, ListenerConfig, PathBuf) {
     (app, config, dir)
 }
 
-fn scratch() -> tempfile::TempDir {
+pub(super) fn scratch() -> tempfile::TempDir {
     tempfile::Builder::new()
         .prefix("snx-1924-live")
         .tempdir()
@@ -83,7 +83,7 @@ async fn read_reply(
     serde_json::from_str(text.trim_end()).unwrap_or(Value::Null)
 }
 
-async fn ask(
+pub(super) async fn ask(
     app: &mut Signex,
     messages: &mut mpsc::Receiver<Message>,
     client: &mut BufReader<UnixStream>,
@@ -95,7 +95,7 @@ async fn ask(
 }
 
 /// Start the listener and take the app through its `ListenerStarted`.
-async fn start(
+pub(super) async fn start(
     app: &mut Signex,
     config: &ListenerConfig,
 ) -> (
