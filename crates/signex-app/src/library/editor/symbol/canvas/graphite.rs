@@ -46,6 +46,7 @@ impl SymbolCanvas<'_> {
     /// Paint with the Graphite canvas colours of `tokens`.
     pub fn with_graphite(mut self, tokens: &ThemeTokens) -> Self {
         let ink = ink_for(tokens);
+        self.ink = crate::kit::canvas_ink::CanvasInk::from_tokens(tokens);
         self.bg_color = ink.ground;
         self.grid_color = ink.dot;
         self.body_color = ink.sym;

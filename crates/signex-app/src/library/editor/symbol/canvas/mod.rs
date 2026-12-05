@@ -135,6 +135,8 @@ pub struct SymbolCanvas<'a> {
     /// Altium-style "centre crosshair" so the symbol's anchor is
     /// always visible.
     pub axis_color: Color,
+    /// The canvas chrome colours (box selection).
+    pub ink: crate::kit::canvas_ink::CanvasInk,
     /// Device pixels per logical pixel in the window this editor draws in
     /// (`UiState::device_px_per_logical_px`); the stroke floor works in it
     /// (#1887). Set with [`Self::with_device_px_per_logical_px`].
@@ -208,6 +210,9 @@ impl<'a> SymbolCanvas<'a> {
             selected_color: accent_color,
             text_color: palette.text,
             axis_color: palette.axis,
+            ink: crate::kit::canvas_ink::CanvasInk::for_theme(
+                signex_types::theme::ThemeId::GraphiteLight,
+            ),
             device_px_per_logical_px: signex_types::schematic::UNSCALED_DEVICE_PX_PER_LOGICAL_PX,
             trackpad_pan: false,
             wheel_mode: Default::default(),

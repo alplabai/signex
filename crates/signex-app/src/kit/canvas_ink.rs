@@ -49,6 +49,19 @@ pub struct CanvasInk {
     /// The ring and cross of an informational ERC finding, before the
     /// contrast pull against the sheet.
     pub erc_info: Color,
+    // Symbol editor canvas and 3D preview (#3567).
+    /// The fill of a left-to-right (window) box selection.
+    pub window_select_fill: Color,
+    /// The outline of a left-to-right (window) box selection.
+    pub window_select_edge: Color,
+    /// The fill of a right-to-left (crossing) box selection.
+    pub crossing_select_fill: Color,
+    /// The outline of a right-to-left (crossing) box selection.
+    pub crossing_select_edge: Color,
+    /// The ground behind the 3D footprint preview.
+    pub model_view_backdrop: Color,
+    /// The hint label in the corner of the 3D footprint preview.
+    pub model_view_label: Color,
 }
 
 impl CanvasInk {
@@ -74,6 +87,13 @@ impl CanvasInk {
             marquee_edge: Color::from_rgba(0.3, 0.5, 1.0, 0.7),
             dim_wash: Color::from_rgba(0.05, 0.05, 0.08, 0.55),
             erc_info: Color::from_rgb(0.30, 0.55, 0.85),
+            // Symbol editor canvas and 3D preview (#3567).
+            window_select_fill: Color::from_rgba(0.15, 0.45, 0.95, 0.08),
+            window_select_edge: Color::from_rgba(0.15, 0.45, 0.95, 0.90),
+            crossing_select_fill: Color::from_rgba(0.1, 0.85, 0.25, 0.08),
+            crossing_select_edge: Color::from_rgba(0.1, 0.85, 0.25, 0.90),
+            model_view_backdrop: Color::from_rgb(0.06, 0.07, 0.08),
+            model_view_label: Color::from_rgba(0.85, 0.88, 0.92, 0.55),
         }
     }
 
@@ -113,6 +133,28 @@ mod tests {
             assert_eq!(ink.marquee_edge, Color::from_rgba(0.3, 0.5, 1.0, 0.7));
             assert_eq!(ink.dim_wash, Color::from_rgba(0.05, 0.05, 0.08, 0.55));
             assert_eq!(ink.erc_info, Color::from_rgb(0.30, 0.55, 0.85));
+            // Symbol editor canvas and 3D preview (#3567).
+            assert_eq!(
+                ink.window_select_fill,
+                Color::from_rgba(0.15, 0.45, 0.95, 0.08)
+            );
+            assert_eq!(
+                ink.window_select_edge,
+                Color::from_rgba(0.15, 0.45, 0.95, 0.90)
+            );
+            assert_eq!(
+                ink.crossing_select_fill,
+                Color::from_rgba(0.1, 0.85, 0.25, 0.08)
+            );
+            assert_eq!(
+                ink.crossing_select_edge,
+                Color::from_rgba(0.1, 0.85, 0.25, 0.90)
+            );
+            assert_eq!(ink.model_view_backdrop, Color::from_rgb(0.06, 0.07, 0.08));
+            assert_eq!(
+                ink.model_view_label,
+                Color::from_rgba(0.85, 0.88, 0.92, 0.55)
+            );
         }
     }
 }
