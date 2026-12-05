@@ -10,8 +10,8 @@ use signex_types::project::{FontEmbedding, ProjectFontFamily, ProjectFontFile};
 use signex_i18n::RenderTranslatable;
 
 use super::collection::{
-    CutRefusal, FaceFile, MAX_FACES_PER_COLLECTION, faces_to_load, is_collection, registered_families,
-    single_face,
+    CutRefusal, FaceFile, MAX_FACES_PER_COLLECTION, faces_to_load, is_collection,
+    registered_families, single_face,
 };
 use super::load::{ProjectFontRead, ReadPlan, present_families, read_font_files};
 use super::tests::{collection, spare_font};
@@ -86,7 +86,10 @@ fn a_face_cut_from_a_collection_is_a_font_of_its_own() {
     assert_eq!(registered_families(&second).len(), 1);
     assert!(single_face(&both, 2).is_none(), "no such face");
     assert!(single_face(&both[..40], 0).is_none(), "cut short");
-    assert!(single_face(&spare_font('a'), 0).is_none(), "not a collection");
+    assert!(
+        single_face(&spare_font('a'), 0).is_none(),
+        "not a collection"
+    );
 }
 
 /// An unlisted sibling family never reaches the font system: the one face
@@ -209,7 +212,11 @@ fn all_faces(bytes: &[u8], budget: u64) -> Result<Vec<FaceFile>, CutRefusal> {
 #[test]
 fn faces_sharing_one_table_directory_are_cut_once() {
     let many = shared_directory(&spare_font('m'), 5);
-    assert_eq!(registered_families(&many).len(), 5, "five faces to the database");
+    assert_eq!(
+        registered_families(&many).len(),
+        5,
+        "five faces to the database"
+    );
     let cut = all_faces(&many, u64::MAX).expect("cut");
     assert_eq!(cut.len(), 1, "one cut");
     assert!(names_of(&cut[0].bytes).contains(&"Robotm".to_string()));
@@ -236,7 +243,10 @@ fn more_faces_than_the_limit_are_refused_with_the_too_many_notice() {
     assert!(read.files.is_empty(), "nothing reaches the font system");
     let said = read.warnings[0].why.render_en_us();
     assert!(said.contains("at most 16"), "{said}");
-    assert!(said.contains("font faces"), "the cap counts faces, not files: {said}");
+    assert!(
+        said.contains("font faces"),
+        "the cap counts faces, not files: {said}"
+    );
 }
 
 /// What is cut counts toward the project's byte budget, on top of the file
@@ -262,7 +272,11 @@ fn the_cut_faces_count_toward_the_byte_budget() {
     };
 
     let tight = run(both.len() as u64 + font.len() as u64 / 2);
-    assert_eq!(tight.refused, [path.clone()], "the file fits, its cuts do not");
+    assert_eq!(
+        tight.refused,
+        [path.clone()],
+        "the file fits, its cuts do not"
+    );
     assert!(tight.files.is_empty());
     let said = tight.warnings[0].why.render_en_us();
     assert!(said.contains("MiB"), "{said}");

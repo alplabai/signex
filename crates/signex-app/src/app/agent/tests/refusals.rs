@@ -563,7 +563,10 @@ fn a_library_row_write_naming_another_projects_library_is_refused() {
             json!({"part": "R-1", "field": "description", "value": "x"}),
         ),
         ("library_remove_row", json!({"part": "R-1"})),
-        ("library_set_state", json!({"part": "R-1", "state": "released"})),
+        (
+            "library_set_state",
+            json!({"part": "R-1", "state": "released"}),
+        ),
         ("library_set_part", json!({"part": "R-1", "mpn": "X"})),
     ] {
         let mut args = extra;

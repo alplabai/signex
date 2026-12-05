@@ -214,9 +214,9 @@ pub(super) fn read_font_files(
             read.missing.push(path);
         } else if plan.rejected.contains(&path) {
             read.refused.push(path);
-        } else if let Some(content) = (plan.loaded)(&path)
-            .filter(|content| !lacks_listed_face(&path, &families_listing(plan.fonts, &path), content))
-        {
+        } else if let Some(content) = (plan.loaded)(&path).filter(|content| {
+            !lacks_listed_face(&path, &families_listing(plan.fonts, &path), content)
+        }) {
             if !std::fs::metadata(&target).is_ok_and(|meta| meta.is_file()) {
                 read.missing.push(path);
                 continue;

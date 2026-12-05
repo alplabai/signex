@@ -168,7 +168,12 @@ fn a_library_row_answers_only_the_library_object_it_declares() {
     for (id, is_a) in [(id_a, true), (id_b, false)] {
         let library = format!("library={id}");
         let found = answer(in_window(&mut app, &[library.as_str()]));
-        let mut keys: Vec<&str> = found.as_object().unwrap().keys().map(String::as_str).collect();
+        let mut keys: Vec<&str> = found
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
         keys.sort_unstable();
         assert_eq!(keys, ["count", "library", "rows"]);
         let named = found["library"].as_object().expect("the library object");

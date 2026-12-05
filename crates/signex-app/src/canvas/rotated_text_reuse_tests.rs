@@ -210,7 +210,11 @@ fn a_fractional_pan_still_rebuilds_the_atlas_text_layer() {
     assert_eq!(content_builds(), 1, "the first frame builds");
     pan(&slot, 0.5, 0.0);
     let frame = draw_frame(&slot, &renderer);
-    assert_eq!(content_builds(), 2, "the atlas layer slid off the pixel grid");
+    assert_eq!(
+        content_builds(),
+        2,
+        "the atlas layer slid off the pixel grid"
+    );
     assert_eq!(frame.content_shift, None);
     assert_eq!(text_layer_rebuilds(&slot), 1);
 }
