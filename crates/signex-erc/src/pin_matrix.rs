@@ -170,9 +170,21 @@ pub struct ErcConfig {
     /// missing for the sheet being checked (#1116, #3249): an image naming
     /// one is an `image_file_missing` finding.
     pub missing_images: std::collections::BTreeSet<(String, String)>,
+    /// The net names of the whole project a timing lane may link to after
+    /// its own sheet's (#3522): `signex_net::project_lane_nets` of the
+    /// project's sheets, the scope `signex_net::lane_net_scope` gives the
+    /// app. Empty checks lanes against their sheet alone.
+    pub project_net_names: std::sync::Arc<Vec<String>>,
 }
 
 impl ErcConfig {
+    /// This config with the project's lane net names.
+    #[must_use]
+    pub fn with_project_net_names(mut self, names: std::sync::Arc<Vec<String>>) -> Self {
+        self.project_net_names = names;
+        self
+    }
+
     /// A config carrying the user's pin-matrix overrides.
     pub fn with_pin_matrix_overrides(overrides: &HashMap<(u8, u8), Severity>) -> Self {
         Self {

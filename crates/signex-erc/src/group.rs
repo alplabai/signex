@@ -84,8 +84,11 @@ impl RuleKind {
             | RuleKind::PartWithoutLibraryBody
             | RuleKind::UnitsNotPlaced
             | RuleKind::SymbolOutsideSheet
-            // What else is placed on the sheet: an image (#1116).
-            | RuleKind::ImageFileMissing => RuleGroup::Parts,
+            // What else is placed on the sheet: an image (#1116), a timing
+            // diagram's lanes (#3522), beside the annotation rules.
+            | RuleKind::ImageFileMissing
+            | RuleKind::TimingLaneUnmatched
+            | RuleKind::TimingLaneBindingStale => RuleGroup::Parts,
         }
     }
 }
@@ -110,7 +113,7 @@ mod tests {
     #[test]
     fn every_group_holds_its_rules() {
         let sizes: Vec<usize> = RuleGroup::ALL.iter().map(|g| g.rules().count()).collect();
-        assert_eq!(sizes, [4, 10, 4, 6, 7, 9]);
+        assert_eq!(sizes, [4, 10, 4, 6, 7, 11]);
     }
 
     #[test]
@@ -157,6 +160,8 @@ mod tests {
             (RuleKind::NetClassConflict, Nets),
             (RuleKind::DiffPairPartnerMissing, Nets),
             (RuleKind::ImageFileMissing, Parts),
+            (RuleKind::TimingLaneUnmatched, Parts),
+            (RuleKind::TimingLaneBindingStale, Parts),
         ];
         assert_eq!(expected.len(), RuleKind::ALL.len());
         for (rule, group) in expected {

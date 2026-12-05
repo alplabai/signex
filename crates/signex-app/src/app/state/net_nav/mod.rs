@@ -61,6 +61,9 @@ pub struct WaitingCrossRefs {
 pub struct NetNavState {
     pub history: SheetHistory,
     pub highlight: Option<NetHighlight>,
+    /// The net of the timing lane under the pointer (#3522): drawn in the
+    /// highlight's place while the pointer rests on the lane, then gone.
+    pub lane_preview: Option<NetHighlight>,
     pub hover: HoverState,
     pub index: NetIndexCache,
     /// A command waiting for its project's index.

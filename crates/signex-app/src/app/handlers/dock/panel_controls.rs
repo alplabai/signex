@@ -113,6 +113,8 @@ impl Signex {
         // So is text typed into a note's Text box.
         self.commit_note_drafts_where(&matches);
         self.commit_zone_drafts_where(&matches);
+        // And a timing diagram's Source draft, one undo step (#3522 W5).
+        self.commit_timing_drafts_where(&matches);
     }
 
     /// Every sheet a draft is pending on: a title-block field, a sheet
@@ -125,13 +127,15 @@ impl Signex {
     }
 
     /// Every sheet a typed draft waits on: a title-block field, a sheet
-    /// variable, note text or a zone value typed without Enter.
+    /// variable, note text, a zone value or a timing diagram's source typed
+    /// without Enter.
     fn sheets_with_typed_drafts(&self) -> Vec<std::path::PathBuf> {
         let drafts = &self.document_view.drafts;
         (drafts.title_block_sheets().into_iter())
             .chain(drafts.sheet_variable_sheets())
             .chain(self.typed_note_sheets())
             .chain(self.zone_draft_sheets())
+            .chain(self.timing_draft_sheets())
             .collect()
     }
 

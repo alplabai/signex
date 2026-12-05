@@ -169,6 +169,7 @@ impl Signex {
         self.interaction_state.hover_screen_pos = None;
         self.interaction_state.hover_font_family = None;
         self.ui_state.annotations.hovered_badge = None;
+        self.clear_timing_lane_hover();
     }
 
     /// The part the selection is, when it is one part (its body, its

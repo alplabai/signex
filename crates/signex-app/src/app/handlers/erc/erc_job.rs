@@ -176,6 +176,15 @@ fn run_job(
         &snapshots,
         &inputs.images,
     );
+    // The net names a timing lane may link to past its own sheet (#3522),
+    // by the builder the app's Lanes and nets reads; none without a diagram.
+    let has_diagram = (snapshots.values()).any(|s| s.timing_diagrams().next().is_some());
+    let lane_nets = if has_diagram {
+        signex_net::project_lane_nets(project_paths.iter().filter_map(|p| snapshots.get(p)))
+    } else {
+        Vec::new()
+    };
+    let run_config = (inputs.config.clone()).with_project_net_names(std::sync::Arc::new(lane_nets));
     let mut by_path: ViolationsByPath = HashMap::new();
     // One memo for the whole run: a sheet reached from several parents (or
     // from several sheets' runs) is projected once (#998).
@@ -184,10 +193,10 @@ fn run_job(
         let sheet_config;
         let config = match missing_images.get(path) {
             Some(missing) => {
-                sheet_config = inputs.config.clone().with_missing_images(missing.clone());
+                sheet_config = run_config.clone().with_missing_images(missing.clone());
                 &sheet_config
             }
-            None => &inputs.config,
+            None => &run_config,
         };
         let key = project_sheets::sheet_key_with(path, base_dir.as_deref(), fold);
         let raw = signex_erc::run_with_project_memoised(

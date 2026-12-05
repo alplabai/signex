@@ -61,6 +61,10 @@ impl Signex {
         if let Some(card) = self.view_font_hover_card(window_id) {
             return Some(card);
         }
+        // #3522: a hovered timing lane says which net it stands for.
+        if let Some(card) = self.view_timing_probe_card(window_id) {
+            return Some(card);
+        }
         let interaction = &self.interaction_state;
         let uuid = interaction.hover_symbol_uuid?;
         let started = interaction.hover_started_at?;

@@ -513,6 +513,9 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
             "list_annotations",
             // #3067: the histories of the named sheet or project.
             "query_provenance",
+            // #3522: the named sheet's timing diagrams; the lanes' nets
+            // from the open sheets and the project's index in hand.
+            "query_timing_diagrams",
         ],
         Query,
         &[],

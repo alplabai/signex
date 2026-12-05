@@ -133,6 +133,7 @@ set_sheet_variable	edit	Set a sheet variable	-	Schematic	-	-	RequiresDocument(Sc
 set_text_note_format	edit	Set a text note to plain or rich text	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,format:text,document:document?
 set_text_note_frame	edit	Set the frame of a rich text note	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,frame:text,border:text?,padding:text?,document:document?
 set_text_note_size	edit	Set the size of a rich text note	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,sizing:text,width:text?,height:text?,document:document?
+set_timing_diagram	edit	Set the source, template, scale, turn or name of a timing diagram	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,source:text?,template:text?,scale:text?,rotation:angle/deg?,name:text?,document:document?
 apply_rich_note_edit	edit	Apply the edit of a rich text note	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	id:text,source:text?,document:document?
 edit_rich_note	edit	Edit a rich text note in place	-	Schematic	-	-	RequiresDocument(Schematic)	-	id:text,line:text?,column:text?
 cancel_rich_note_edit	edit	Cancel the edit of a rich text note	-	Schematic	-	-	RequiresDocument(Schematic)	-	id:text
@@ -200,6 +201,7 @@ place_blanket	place	Place net blanket	Net Blanket	Schematic	-	-	RequiresDocument
 place_text	place	Place text	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,text:text,document:document?
 place_text_string	place	Place text string	Text String	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,text:text,document:document?
 place_text_frame	place	Place text frame	Text Frame	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-
+place_timing_diagram	place	Place timing diagram	Timing Diagram	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	at:point/mm,template:text?,source:text?,scale:text?,name:text?,document:document?
 place_note	place	Place note	Note	Schematic	-	-	RequiresDocument(Schematic)	gui_only,mutates_doc,undoable	-
 place_graphic	place	Place graphic	Graphic…	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	path:path,at:point/mm,width:text?,document:document?
 place_board_component	place	Pick a library part and place its footprint on the board	Component…	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-
@@ -288,6 +290,8 @@ set_image	edit	Set one field of a placed image	-	Schematic	-	-	RequiresDocument(
 relink_image	edit	Point images at another image file	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	path:path,file:text?,id:text?,document:document?
 show_image_in_folder	edit	Show an image's file in its folder	-	Schematic	-	-	RequiresDocument(Schematic)	-	id:text,document:document?
 list_image_assets	file	List the project's image assets	-	General	-	-	Always	-	document:document
+bind_timing_lane	edit	Bind a timing diagram lane to a net	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document,id:text,lane:text,net:text?
+query_timing_diagrams	file	List a sheet's timing diagrams and their lanes' nets	-	General	-	-	Always	-	document:document
 cancel_current_tool	interactive	Cancel current stage / exit placement mode	-	General	-	-	Always	gui_only	-
 placement_accept	interactive	Accept current placement or move stage	-	General	-	-	Always	gui_only	-
 placement_properties	interactive	Edit properties of the object being placed or moved	-	General	-	-	Always	gui_only	-

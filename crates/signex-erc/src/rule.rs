@@ -58,6 +58,8 @@ impl RuleId {
             RuleKind::NetClassConflict => "builtin::net_class_conflict",
             RuleKind::DiffPairPartnerMissing => "builtin::diff_pair_partner_missing",
             RuleKind::ImageFileMissing => "builtin::image_file_missing",
+            RuleKind::TimingLaneUnmatched => "builtin::timing_lane_unmatched",
+            RuleKind::TimingLaneBindingStale => "builtin::timing_lane_binding_stale",
         };
         RuleId(id.to_string())
     }
@@ -175,7 +177,7 @@ mod tests {
 
     /// Every built-in id string is persisted in saved profiles and project
     /// rule sets, so it must never follow a label rewording.
-    const PINNED_IDS: [(RuleKind, &str); 40] = [
+    const PINNED_IDS: [(RuleKind, &str); 42] = [
         (RuleKind::UnusedPin, "builtin::unused_pin"),
         (
             RuleKind::DuplicateRefDesignator,
@@ -279,6 +281,14 @@ mod tests {
             "builtin::diff_pair_partner_missing",
         ),
         (RuleKind::ImageFileMissing, "builtin::image_file_missing"),
+        (
+            RuleKind::TimingLaneUnmatched,
+            "builtin::timing_lane_unmatched",
+        ),
+        (
+            RuleKind::TimingLaneBindingStale,
+            "builtin::timing_lane_binding_stale",
+        ),
     ];
 
     #[test]

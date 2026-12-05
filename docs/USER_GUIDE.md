@@ -467,6 +467,38 @@ description, as a numbered figure in the preview and the exported PDF:
 The WaveJSON subset and the Signex extensions are in
 [WAVEFORMS.md](WAVEFORMS.md).
 
+### Timing diagrams on a sheet
+
+A timing diagram can also sit on a schematic sheet, beside the circuit it
+describes, drawn in the sheet's own colours.
+
+- **Place one** with **Place ▸ Timing Diagram** (the menu bar, or the
+  canvas right-click menu under Directives and text, after Text Frame). The
+  timing skeleton, one lane `clk`, follows the cursor by its top-left
+  corner; one click places it as one undo step, Esc cancels.
+- **Properties** shows the diagram's header ("Timing diagram 1 · 1 lane"),
+  then **Name**, **Location** (Position, Rotation 0° / 90° / 180° / 270°,
+  Scale in percent), **Diagram** (Template ▾ and Source) and **State**
+  (Locked). An empty Name shows what the diagram goes by: its head text,
+  else "Timing diagram N". A diagram is never mirrored.
+- **Template ▾** lists the 18 templates in their five groups. Picking one
+  replaces the source as one undo step.
+- **Source** is the WaveJSON, with line numbers. The sheet follows as you
+  type; there is no separate preview. What you type is a draft: it becomes
+  one undo step when you leave the field (Ctrl+Enter, Esc, another row or
+  another selection), and before a save, an undo, a tab switch, a close or
+  a quit, so nothing typed is lost. A source that does not read is kept as
+  typed and saved with the sheet: the field marks the line and the column,
+  the error line under it gives the message, and the sheet keeps the last
+  good drawing, greyed.
+- A locked diagram, or one on a read-only sheet, shows its rows but takes
+  no edit; Locked unlocks it.
+- From the command line or an agent: `place_timing_diagram at=x,y
+  [template=<id> | source=<WaveJSON>] [scale=<percent>] [name=..]
+  [document=..]` places one, and `set_timing_diagram id=.. [source=.. |
+  template=..] [scale=..] [rotation=0|90|180|270] [name=..] [document=..]`
+  sets what Properties sets; see [CLI.md](CLI.md), "Timing diagrams".
+
 ### To-Do panel
 
 The To-Do panel keeps a task list for the project's design work. Open it
@@ -1289,6 +1321,40 @@ A signal joins through the net label on its bus-entry wire, so each side needs
 its entry wires labelled. A group (`{SDA SCL}`) joins only a group with the same
 content. Still to come: a bus joined to another bus by geometry across sheets,
 and bus-aware rendering of the pin (see #1049).
+
+### Timing lanes and nets
+
+Each named lane of a timing diagram on a sheet stands for a net. Properties ▸
+**Lanes and nets** lists the lanes of the selected diagram with the net each
+one has:
+
+- **auto (SCK):** a net carries the lane's name, or exactly one net does
+  when case is ignored. The sheet's own nets are asked first, then the
+  project's.
+- **A net with the bound pill:** you picked it. Open the lane's list to bind
+  it to any net or bus member (a bus `D[0..7]` offers `D0` to `D7`); "auto"
+  or "no net" at the top of the list removes the binding. Each pick is one
+  undo step.
+- **2 matches · choose:** two nets match ignoring case (`HOLD_N` and
+  `Hold_N`). The lane is never bound by itself; the line under it says which
+  nets and where, and its list shows them first.
+- **A net with the stale pill:** the lane was bound under another name and
+  has been renamed since. The binding stays on its net and never moves to
+  another lane; **Keep for DQ2** records the new name in one undo step, and
+  picking a net again rebinds it too.
+- **no net:** nothing matches.
+
+On the canvas, rest the pointer on a lane to light its net, with a line
+such as "SCK lane ↔ net SCK · 2 pins (U2 PA5, U5 CLK)"; it goes when the
+pointer leaves. Click a lane of the selected diagram to highlight its net on
+every sheet, and, with **Tools ▸ Cross Select Mode** on, the net of the same
+name on the board. The other way, highlighting a net or selecting one of its
+wires or labels lights the lanes that stand for it, and dims the diagram's
+other lanes. ERC reports a lane that matches no net and a stale binding as
+information (see [ERC_RULES.md](ERC_RULES.md), "Timing lanes"). From the
+command line or an agent, `bind_timing_lane` binds a lane and
+`query_timing_diagrams` lists each lane's net ([CLI.md](CLI.md), "Timing
+lanes and nets").
 
 ### Net colours
 

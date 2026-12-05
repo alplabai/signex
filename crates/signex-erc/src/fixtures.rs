@@ -36,6 +36,34 @@ pub(crate) fn empty() -> ErcContext {
         class_conflicts: Vec::new(),
         lone_pairs: Vec::new(),
         images: Vec::new(),
+        timing: Default::default(),
+    }
+}
+
+/// A diagram with one lane, `lane`, that matches no net, bound when
+/// `bound_as` names the lane's old name.
+fn timing_lane(lane: &str, bound_as: Option<&str>) -> crate::timing::ErcTiming {
+    let bindings = bound_as
+        .map(|old| signex_types::schematic::LaneBinding {
+            lane: 0,
+            lane_name: old.into(),
+            net: "D2".into(),
+            unknown: Default::default(),
+        })
+        .into_iter()
+        .collect();
+    crate::timing::ErcTiming {
+        diagrams: vec![crate::timing::ErcTimingDiagram {
+            uuid: Uuid::now_v7(),
+            name: "spi-read".into(),
+            lanes: vec![crate::timing::ErcTimingLane {
+                index: 0,
+                name: lane.into(),
+                at: pt(10.0, 10.0),
+            }],
+            bindings,
+        }],
+        sheet_nets: Vec::new(),
     }
 }
 
@@ -316,6 +344,8 @@ pub(crate) fn context_for(kind: RuleKind) -> ErcContext {
             centre: pt(10.0, 10.0),
             missing: true,
         }),
+        RuleKind::TimingLaneUnmatched => c.timing = timing_lane("WP_N", None),
+        RuleKind::TimingLaneBindingStale => c.timing = timing_lane("DQ2", Some("DATA2")),
     }
     c
 }

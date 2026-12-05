@@ -6,8 +6,8 @@
 
 use iced::widget::{Space, column, row};
 use iced::{Element, Length, Widget as _};
-use signex_i18n::{MessageId, ids, t};
-use signex_wavedrom::{TemplateGroup, templates};
+use signex_i18n::{ids, t};
+use signex_wavedrom::templates;
 use signex_widgets::{Label, button, text};
 
 use super::{Look, SP, TS, user};
@@ -45,42 +45,10 @@ pub(super) fn all_notes(tab: &NotebookTab) -> impl Iterator<Item = &TimingNote> 
         .flat_map(|outcome| outcome.timing.notes.iter())
 }
 
-/// The catalog name of a template group.
-fn group_label(group: TemplateGroup) -> MessageId {
-    match group {
-        TemplateGroup::Basic => ids::TIMING_TEMPLATE_GROUP_BASIC,
-        TemplateGroup::BusProtocols => ids::TIMING_TEMPLATE_GROUP_BUS_PROTOCOLS,
-        TemplateGroup::Memory => ids::TIMING_TEMPLATE_GROUP_MEMORY,
-        TemplateGroup::DebugAndTest => ids::TIMING_TEMPLATE_GROUP_DEBUG_AND_TEST,
-        TemplateGroup::Annotations => ids::TIMING_TEMPLATE_GROUP_ANNOTATIONS,
-    }
-}
-
-/// The catalog name of the template `id`; `None` for one the catalog does
-/// not know yet, which shows the crate's own title.
-pub(crate) fn template_label(id: &str) -> Option<MessageId> {
-    Some(match id {
-        "spi_transaction" => ids::TIMING_TEMPLATE_SPI_TRANSACTION,
-        "i2c_start_stop" => ids::TIMING_TEMPLATE_I2C_START_STOP,
-        "uart_byte" => ids::TIMING_TEMPLATE_UART_BYTE,
-        "handshake" => ids::TIMING_TEMPLATE_HANDSHAKE,
-        "axi4_read" => ids::TIMING_TEMPLATE_AXI4_READ,
-        "axi4_write" => ids::TIMING_TEMPLATE_AXI4_WRITE,
-        "can_frame" => ids::TIMING_TEMPLATE_CAN_FRAME,
-        "i2s_audio" => ids::TIMING_TEMPLATE_I2S_AUDIO,
-        "sdio_cmd" => ids::TIMING_TEMPLATE_SDIO_CMD,
-        "ddr_read" => ids::TIMING_TEMPLATE_DDR_READ,
-        "ddr4_write" => ids::TIMING_TEMPLATE_DDR4_WRITE,
-        "jtag_tap" => ids::TIMING_TEMPLATE_JTAG_TAP,
-        "pwm_output" => ids::TIMING_TEMPLATE_PWM_OUTPUT,
-        "arrows" => ids::TIMING_TEMPLATE_ARROWS,
-        "sharp_lines" => ids::TIMING_TEMPLATE_SHARP_LINES,
-        "grouped_signals" => ids::TIMING_TEMPLATE_GROUPED_SIGNALS,
-        "head_foot_ticks" => ids::TIMING_TEMPLATE_HEAD_FOOT_TICKS,
-        "threshold_levels" => ids::TIMING_TEMPLATE_THRESHOLD_LEVELS,
-        _ => return None,
-    })
-}
+// The catalog names of the templates and their groups, shared with the
+// sheet's Template list (#3522 W5).
+use crate::app::timing::place::template_group_label as group_label;
+pub(crate) use crate::app::timing::place::template_label;
 
 /// The cascade's lines: one head per template group, then its templates,
 /// in the crate's order. A row inserts a new block holding that template.

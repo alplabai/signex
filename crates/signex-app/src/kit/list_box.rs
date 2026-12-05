@@ -84,6 +84,16 @@ pub fn kind_tile<'a, M: 'a>(tokens: &ThemeTokens, code: impl Into<Label<'a>>) ->
 
 /// The neutral status pill that marks the newer of two versions.
 pub fn status_pill<'a, M: 'a>(tokens: &ThemeTokens, label: impl Into<Label<'a>>) -> Element<'a, M> {
+    tone_pill(tokens, PillTone::Neutral, label)
+}
+
+/// A status pill in `tone` (mockup v16 `.pill.info`, `.pill.warn`): a
+/// field's state beside it, as a timing lane's "choose" or "stale".
+pub fn tone_pill<'a, M: 'a>(
+    tokens: &ThemeTokens,
+    tone: PillTone,
+    label: impl Into<Label<'a>>,
+) -> Element<'a, M> {
     container(
         text(label)
             .size(TS.caption)
@@ -92,7 +102,7 @@ pub fn status_pill<'a, M: 'a>(tokens: &ThemeTokens, label: impl Into<Label<'a>>)
     .padding(inset::horizontal(PILL_PAD_X))
     .height(Length::Fixed(PILL_HEIGHT))
     .align_y(iced::alignment::Vertical::Center)
-    .style(pill(tokens, PillTone::Neutral))
+    .style(pill(tokens, tone))
     .boxed()
 }
 

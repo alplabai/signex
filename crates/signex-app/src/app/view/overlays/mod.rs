@@ -45,6 +45,8 @@ mod save_failed_file_tests;
 mod save_project_as_offer_tests;
 mod symbol_hover;
 mod text_edit;
+// #3522 W6: the probe line of a hovered timing lane.
+mod timing_probe;
 mod toasts;
 mod variant_part_edit;
 #[cfg(test)]

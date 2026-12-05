@@ -485,6 +485,10 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
         "set_image",
         "relink_image",
         "show_image_in_folder",
+        // #3522 W5: a timing diagram placed or set on the sheet in view or
+        // the named one.
+        "place_timing_diagram",
+        "set_timing_diagram",
         // #2665: Smart Paste's array, on the sheet in view or the named one.
         "smart_paste",
         // #1283: a snippet saved from, or placed on, the sheet in view or the
@@ -538,6 +542,9 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     "rules_add",
                     "rules_set",
                     "rules_remove",
+                    // #3522: the named sheet's timing diagrams and lanes.
+                    "bind_timing_lane",
+                    "query_timing_diagrams",
                     "rules_enable",
                     "rules_effective",
                     "rules_explain",

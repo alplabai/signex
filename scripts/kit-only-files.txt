@@ -170,6 +170,9 @@ crates/signex-app/src/panels/element_properties/rows.rs
 crates/signex-app/src/panels/element_properties/symbol.rs
 crates/signex-app/src/panels/element_properties/symbol_field.rs
 crates/signex-app/src/panels/element_properties/table.rs
+crates/signex-app/src/panels/element_properties/timing.rs
+crates/signex-app/src/panels/element_properties/timing_lanes.rs
+crates/signex-app/src/panels/element_properties/timing_state.rs
 crates/signex-app/src/panels/footprint_editor_properties/board.rs
 crates/signex-app/src/panels/footprint_editor_properties/body/generated_sections.rs
 crates/signex-app/src/panels/footprint_editor_properties/body/header.rs

@@ -58,6 +58,7 @@ signex-engine -> signex-net
 signex-engine -> signex-types
 signex-erc -> signex-net
 signex-erc -> signex-types
+signex-erc -> signex-wavedrom  # timing lane rules read lane names and bands (#3522)
 signex-erc-dsl -> signex-erc
 signex-erc-dsl -> signex-types
 signex-gerber -> pcb-geom
