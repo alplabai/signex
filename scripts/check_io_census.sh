@@ -12,8 +12,9 @@
 # (#3484): the io_call_sites lint (tools/dylint/signex_arch) reports each
 # call with its callee's place, scripts/io-census/collect_facts.sh collects
 # its facts per OS, and IO_CENSUS_FACTS names the merged file. A trait method
-# call counts when it lands on an IO impl, a `dyn` or generic call when any
-# impl of the trait method is IO. Missing facts, or facts of another tree,
+# call counts when it statically lands on an IO impl; a `dyn` or generic call
+# is a port call and counts only when the trait method's own default body is
+# IO, never by its impls (ADR-0006). Missing facts, or facts of another tree,
 # stop the census; it never falls back to names.
 # How to read and shrink the baseline: docs/architecture/io-census.md.
 #
@@ -77,8 +78,8 @@
 # (`.exists()`) counts.
 # Blind spots of the callers (documented limits): the lint sees calls, method
 # calls and fn items used as values; an operator, a Drop or a call made in
-# code no linted OS compiles is not counted, and a `dyn` call counts only
-# when an impl of the trait method in a crate the lint saw is IO. A helper
+# code no linted OS compiles is not counted, and a `dyn` or generic call
+# whose impl does IO is not counted at the caller (a port call by rule). A helper
 # call under a statement-level `#[cfg(test)]` inside a production fn counts
 # (a safe over-count: test calls are left out by test item ranges, and a
 # statement is no item). In --report, two fns with one name in one file
@@ -767,8 +768,7 @@ facts="$(jq -rn '
   | if .fact == "meta" then ["M", .os, .tree, ((.runs // []) | join(","))]
     elif .fact == "name" then ["N", .name]
     elif .fact == "call" then ["C", .file, .line, .end, .col, .name,
-      (.impl_file // .callee_file), (.impl_line // .callee_line), (if .dyn then .callee else "-" end)]
-    elif .fact == "impl" then ["I", .trait_fn, .impl_file, .impl_line, .name]
+      (.impl_file // .callee_file), (.impl_line // .callee_line)]
     else empty end
   | map(tostring) | @tsv' "$FACTS")" || stop "jq could not read the lint facts in $FACTS."
 key_now="$(tree_key)"
@@ -811,10 +811,11 @@ if [[ -n "$missing_runs" ]]; then
   fi
   echo "IO census: notice — the lint facts lack these runs:$missing_runs; helper calls in code only they compile are not counted here." >&2
 fi
-# Each call whose callee, or the impl it lands on, is an IO function (a
-# `dyn` or generic call of a trait method: when an impl of it is one, or
-# when the trait method's own default body is) is a `helper` hit, unless it
-# sits inside that IO function (recursion). Rows of
+# Each call whose callee, or the impl it statically lands on, is an IO
+# function is a `helper` hit, unless it sits inside that IO function
+# (recursion). A `dyn` or generic call of a trait method is a port call: it
+# counts only when the trait method's own default body is IO, never by its
+# impls (an impl's direct IO counts in the impl). Rows of
 # test files, shell-own paths and the adapter crates are left out by
 # in_scope, calls inside test items below. A helper hit does not make its
 # caller an IO function.
@@ -828,18 +829,16 @@ derived="$(awk -F'\t' -v OFS='\t' '
   FNR == 1 { part++ }
   part == 1 { if (NF) { n = ++nio; iof[n] = $1; ios[n] = $2 + 0; ioe[n] = $3 + 0; ion[n] = $4; byname[$4] = byname[$4] " " n } next }
   part == 2 { if (NF) { nt[$1]++; ts[$1, nt[$1]] = $2 + 0; te[$1, nt[$1]] = $3 + 0 } next }
-  part == 3 { if ($1 == "I" && !($2 in ioimpl)) { k = io_at($3, $4 + 0, $5); if (k) ioimpl[$2] = k } next }
   NF {
     for (i = 1; i <= nt[$1]; i++) if (ts[$1, i] <= $2 + 0 && $2 + 0 <= te[$1, i]) next
-    k = ($8 != "-" && ($8 in ioimpl)) ? ioimpl[$8] : 0
-    if (!k) k = io_at($6, $7 + 0, $5)
+    k = io_at($6, $7 + 0, $5)
     if (!k || (iof[k] == $1 && ios[k] <= $2 + 0 && $2 + 0 <= ioe[k])) next
     # The lib and test builds, and a macro expanding its argument twice,
     # report one call more than once.
     if (($1, $2, $4, k) in seen) next
     seen[$1, $2, $4, k] = 1
     print "hit", $1, $2, "helper", $3, $4, ion[k]
-  }' <(printf '%s\n' "$iofns") <(printf '\n%s\n' "$test_items") <(printf '%s\n' "$facts") \
+  }' <(printf '%s\n' "$iofns") <(printf '\n%s\n' "$test_items") \
     <(awk -F'\t' -v OFS='\t' '$1 == "C" { $1 = ""; sub(/^\t/, ""); print }' <<<"$facts" | grep -E '^crates/[^/]+/src/' | in_scope code))"
 # Hit rows: `<file>\t<line>\t<kind>\t<end>\t<col>\t<callee name or ->\t<edit end>`.
 hits="$(printf '%s\n%s\n' "$hits" "$(awk -F'\t' -v OFS='\t' '$1 == "hit" { print $2, $3, $4, $5, $6, $7, $5 }' <<<"$derived")" | grep -v '^$' || true)"

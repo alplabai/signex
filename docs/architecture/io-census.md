@@ -80,10 +80,14 @@ name: a call counts when the fn it resolves to is an IO function, so a fn
 that shares an IO function's name (`open`, `run`, `new`) adds nothing, and a
 method call on any receiver, a call through a re-export or a renamed import,
 `f::<T>()` and an IO fn used as a value (`.map(confine::resolve)`) all
-count. A trait method call counts when it lands on an IO impl; a `dyn` or
-generic call, whose impl is not known at the call, counts when any impl of
-that trait method is an IO function, or when the trait method's own default
-body is (an impl that does not override it runs that body). Every helper
+count. A trait method call counts when it statically lands on an IO impl (a
+concrete receiver, `<X as Trait>::f`). A `dyn` or generic call
+(`&mut dyn IdSource`, `Box<dyn LibraryAdapter>`, `I: IdSource`), whose impl
+is not known at the call, is a port call (ADR-0006) and is not the caller's
+IO, even when an impl of that trait method does IO: the impl's own direct IO
+counts in the impl (*decided 2026-12-05*, #3484). It counts only when the
+trait method's own default body is an IO function, since that body is
+shared code, not a port impl. Every helper
 call is watched by the edit
 rule. The name-based census before it had a guessed tier (a bare call of a
 shared name, counted but not watched) and a frozen list of shared names
@@ -98,9 +102,7 @@ that no linted build compiles: code under a `cfg` that is false on Linux,
 macOS and Windows alike (`cfg(target_arch = "wasm32")`, another OS, a
 `cfg(any())` stub), and the cell worker's code that only builds off Linux
 (only Linux lints it). Features are all on (`--all-features`), so a
-feature-gated call is seen. A `dyn` call counts only when the IO impl is in a crate
-the calling crate's build sees (a downstream impl of an upstream trait is
-not). A counted call that turns into one of these shapes lowers a total
+feature-gated call is seen. A counted call that turns into one of these shapes lowers a total
 without a port; with `--no-growth`, when a crate's totals fall the fns this
 change edited in that crate are printed as a review notice (a total cannot
 say which call left, so it is a notice, not a failure). Test calls are left
@@ -449,8 +451,7 @@ refused (controls `forged_*`).
   key differs (the lint, its config, the manifests and lockfile, `vendor/`,
   the root `.cargo/config.toml` and `rust-toolchain.toml`, the census
   rules), or when the IO function names grew (the earlier facts never kept
-  calls of a new name, for instance a `dyn` call of a trait method whose
-  impl became IO in a crate the caller does not depend on). It never
+  calls of a new name). It never
   matches by name. The build directory is cached (Linux, saved from trunk);
   with it warm a full run is already incremental in cargo, and `--reuse`
   lints with `-p` per crate, whose feature selection differs from
@@ -515,7 +516,8 @@ A fact is one JSON line:
   are module paths, `role` and `callee_role` their roles in `dylint.toml`;
   `dyn` marks a trait method call whose impl is not known at the call.
 - `{"fact":"impl", trait_fn, impl, impl_file, impl_line, name, …}`: an impl
-  method of a catalogue name, so a `dyn` call can be joined to its impls.
+  method of a catalogue name. The census does not read it: a `dyn` or
+  generic call is a port call and is not joined to its impls.
 
 **Which names, and where they come from.** The census decides which calls
 are IO by place: a fact counts when its callee's (or impl's) file and line

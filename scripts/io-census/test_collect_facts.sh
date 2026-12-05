@@ -126,7 +126,8 @@ check grep -q 'relinting 0 crate(s)' "$TMP/no-ghost.err"
 check test "$(grep -c 'crates/ghost/' "$TMP/no-ghost.jsonl" || true)" -eq 0
 # The IO names grow (the impl of a trait method starts doing IO in a crate the
 # dyn caller does not depend on): the earlier facts never kept calls of that
-# name, so the run is full, and the dyn call is in the facts.
+# name, so the run is full, and the dyn call is in the facts. The census
+# counts the impl's direct IO in the impl, not the dyn call (a port call).
 put crates/imp/src/lib.rs 'pub struct Imp;
 impl tr::Runner for Imp { fn run(&self) -> usize { std::fs::read("c").map(|v| v.len()).unwrap_or(0) } }'
 IO_CENSUS_ROOT="$t" bash "$COLLECT" -o "$TMP/grown.jsonl" --cell-worker --reuse "$TMP/no-ghost.jsonl" 2>"$TMP/grown.err" || cat "$TMP/grown.err" >> "$TMP/out"
@@ -134,7 +135,8 @@ check grep -q 'full run: the IO function names grew (run)' "$TMP/grown.err"
 dyn_call="$(jq -r 'select(.fact == "call" and .file == "crates/user/src/lib.rs" and .dyn) | .name' "$TMP/grown.jsonl")"
 check test "$dyn_call" = run
 (cd "$t" && IO_CENSUS_ROOT="$t" IO_CENSUS_FACTS="$TMP/grown.jsonl" bash "$CENSUS" --report "$TMP/report2") >>"$TMP/out" 2>&1 || true
-check grep -qxF 'user src/lib.rs::go helper 1' "$TMP/report2"
+check grep -qxF 'imp src/lib.rs::run file 1' "$TMP/report2"
+check test "$(grep -cF 'user src/lib.rs::go ' "$TMP/report2" || true)" -eq 0
 # Facts of another lint config are no base for reuse: a full run.
 printf '%s\n' '# changed' >> "$t/Cargo.toml"
 IO_CENSUS_ROOT="$t" bash "$COLLECT" -o "$TMP/incremental3.jsonl" --cell-worker --reuse "$TMP/grown.jsonl" 2>"$TMP/incremental3.err" || cat "$TMP/incremental3.err" >> "$TMP/out"

@@ -143,6 +143,13 @@ reported() {
     failures=$((failures + 1))
   fi
 }
+# not_reported <case> <fn key>: --report on the case's tree names no hit in <fn key>.
+not_reported() {
+  if (gate "$TMP/$1" --report) 2>/dev/null | grep -F "$2 " >/dev/null; then
+    echo "FAIL  $1 — --report counts: $2"
+    failures=$((failures + 1))
+  fi
+}
 case_one top_level_key 0 "$LIB" 'static T: std::sync::LazyLock<std::time::Instant> = std::sync::LazyLock::new(|| std::time::Instant::now());' 'demo clock 1'
 reported top_level_key 'demo src/lib.rs::<top> clock 1'
 case_one inner_fn_key 0 "$LIB" 'fn f() { fn g() { std::fs::read("a"); } }' 'demo file 1'
@@ -318,8 +325,10 @@ $LIB 3 3 34 crates/demo/src/other.rs 1 resolve"
 printf '%s\n' 'demo file 1' 'demo helper 1' > "$t/scripts/io-census-baseline.txt"
 expect same_name_non_io_not_counted 0 "$t"
 reported same_name_non_io_not_counted 'demo src/lib.rs::user helper 1'
-# A trait method call counts when it lands on an IO impl; a `dyn` call when
-# any impl of the trait method is IO; the call on the other impl does not.
+# A trait method call that statically lands on an IO impl counts (concrete
+# receiver or `<Io as Runner>::run`). A `dyn` or generic call is a port call,
+# not the caller's IO, even when an impl does IO: that IO counts in the impl
+# (decided 2026-12-05, #3484). The call on the pure impl does not count.
 t="$(tree trait_impl_and_dyn)"
 put "$t" "$LIB" 'pub trait Runner { fn run(&self); }
 pub struct Io;
@@ -328,18 +337,25 @@ pub struct Pure;
 impl Runner for Pure { fn run(&self) {} }
 fn on_io(x: &Io) { x.run(); }
 fn on_pure(x: &Pure) { x.run(); }
-fn on_dyn(x: &dyn Runner) { x.run(); }'
+fn on_dyn(x: &dyn Runner) { x.run(); }
+fn on_generic<R: Runner>(x: &R) { x.run(); }
+fn on_qualified(x: &Io) { <Io as Runner>::run(x); }'
 calls "$t" "impl demo::Runner::run $LIB 3 run
 impl demo::Runner::run $LIB 5 run
 $LIB 6 6 20 $LIB 3 run
 $LIB 7 7 24 $LIB 5 run
-$LIB 8 8 29 $LIB 1 run demo::Runner::run"
+$LIB 8 8 29 $LIB 1 run demo::Runner::run
+$LIB 9 9 35 $LIB 1 run demo::Runner::run
+$LIB 10 10 27 $LIB 3 run"
 printf '%s\n' 'demo file 1' 'demo helper 2' > "$t/scripts/io-census-baseline.txt"
 expect trait_impl_and_dyn 0 "$t"
 reported trait_impl_and_dyn 'demo src/lib.rs::on_io helper 1'
-reported trait_impl_and_dyn 'demo src/lib.rs::on_dyn helper 1'
-# A `dyn` call of a trait method whose own default body does IO counts, also
-# with no impl that overrides it.
+reported trait_impl_and_dyn 'demo src/lib.rs::on_qualified helper 1'
+not_reported trait_impl_and_dyn 'demo src/lib.rs::on_dyn'
+not_reported trait_impl_and_dyn 'demo src/lib.rs::on_generic'
+not_reported trait_impl_and_dyn 'demo src/lib.rs::on_pure'
+# A `dyn` call of a trait method whose own default body does IO counts (the
+# body is shared code, not a port impl), also with no impl that overrides it.
 t="$(tree trait_default_body_dyn)"
 put "$t" "$LIB" 'pub trait Store { fn save(&self) { std::fs::write("a", ""); } }
 pub struct S;
