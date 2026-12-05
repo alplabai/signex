@@ -47,6 +47,8 @@ mod shape_preview;
 mod shift_selection;
 mod special_strings;
 mod surface;
+// #3522: the scale grip of a selected timing diagram.
+mod timing_grip;
 #[cfg(test)]
 mod tool_click_tests;
 mod value_widths;
@@ -128,6 +130,8 @@ pub struct CanvasState {
     bezier_drag: Option<bezier_grip::BezierDrag>,
     /// Set while a drag holds one handle of a selected image (#1116).
     image_drag: Option<image_grip::ImageDrag>,
+    /// Set while a drag holds a selected timing diagram's scale grip (#3522).
+    timing_drag: Option<timing_grip::TimingScaleDrag>,
     // ─── Double-click detection ───
     /// Timestamp of last left-click (for double-click detection).
     last_click_time: Option<std::time::Instant>,
@@ -734,6 +738,9 @@ pub struct CanvasViewPrefs<'a> {
     /// The pictures of placed images read so far (#1116); `None` draws
     /// every image as still loading.
     pub image_cache: Option<&'a crate::app::images::ImageCache>,
+    /// The drawn timing diagrams (#3522); `None` draws every one as its
+    /// placeholder.
+    pub timing: Option<&'a crate::app::timing::TimingRenders>,
 }
 
 impl CanvasViewPrefs<'_> {
@@ -1237,6 +1244,7 @@ mod tests {
             rich_notes: None,
             device_px_per_logical_px: 1.0,
             image_cache: None,
+            timing: None,
         }
     }
 

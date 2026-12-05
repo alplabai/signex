@@ -62,6 +62,7 @@ impl SchematicCanvas<'_> {
         self.draw_bezier_drag(&mut frame, state, bounds);
         self.draw_image_handles(&mut frame, state, sheet, bounds);
         self.draw_image_drag(&mut frame, state, bounds);
+        self.draw_timing_grips(&mut frame, state, sheet, bounds);
 
         frame.into_geometry()
     }

@@ -114,6 +114,9 @@ pub(crate) mod reserved_variables;
 pub(crate) mod unnamed_net_parameters;
 // Mockup row 203 (#1114): rich text notes, their compiles and the editor.
 pub mod rich_note;
+// #3522, mockup #m231: timing diagrams on a sheet, drawn in tasks.
+pub mod timing;
+pub use timing::TimingMsg;
 pub(crate) mod rooms;
 mod row_editors;
 mod rules_tab;
@@ -376,6 +379,8 @@ impl Signex {
         // Rich text notes show their cached compile; a missing one compiles
         // in a task (#1114, mockup row 203).
         tasks.push(self.sync_rich_notes());
+        // Timing diagrams likewise: a missing drawing is made in a task (#3522).
+        tasks.push(self.sync_timing_diagrams());
         // A board that opened takes its kept view; a changed view is saved
         // soon (#2480).
         tasks.push(self.sync_pcb_layer_views());

@@ -1,0 +1,144 @@
+//! The open sheets' timing diagrams matched against the drawings after
+//! every update (#3522). A diagram whose key is drawn shows at once; a
+//! missing key is drawn in one task with the others missing, and a key
+//! being drawn is not asked for twice. Until the first drawing lands the
+//! canvas shows a dashed placeholder; a source that does not draw keeps the
+//! last good drawing on the sheet, greyed. The palette is the live one, so
+//! a theme switch draws every diagram again. A source is copied only when
+//! it is drawn or newly shown. Rules:
+//! `docs/architecture/snxsch-timing-diagram.md`, "Drawing".
+
+use std::collections::HashSet;
+use std::sync::Arc;
+
+use iced::Task;
+use signex_i18n::{Arg, I18n, ids};
+use signex_output::timing::TimingPalette;
+use signex_types::schematic::SchTimingDiagram;
+
+use super::draw::{TimingJob, draw_task};
+use super::palette::live_palette;
+use super::state::{ShownTiming, TimingKey, TimingOutcome, TimingRenders, timing_key};
+use crate::app::{Message, Signex};
+
+impl Signex {
+    /// The palette the canvas draws diagrams in now.
+    fn live_timing_palette(&self) -> TimingPalette {
+        let theme = self.ui_state.preferences_draft_theme;
+        live_palette(&self.canvas_colors_for(theme), &self.tokens_for(theme))
+    }
+
+    /// Show the drawn diagrams of the open sheets, caption them and draw
+    /// the missing ones in a task. Run after every update; nothing is
+    /// drawn here.
+    pub(crate) fn sync_timing_diagrams(&mut self) -> Task<Message> {
+        let palette = self.live_timing_palette();
+        let i18n = &self.ui_state.i18n;
+        let timing = &mut *self.ui_state.timing;
+        let mut changed = timing.renders.set_palette(palette);
+        let mut jobs: Vec<TimingJob> = Vec::new();
+        let mut in_use: HashSet<TimingKey> = HashSet::new();
+        let mut live: HashSet<uuid::Uuid> = HashSet::new();
+        for (path, engine) in &self.document_state.engines {
+            let text_mm = (self.document_state.schematic_defaults_for(path)).placed_text_mm();
+            for (index, diagram) in engine.document().timing_diagrams().enumerate() {
+                let key = timing_key(&diagram.source, &palette, text_mm);
+                in_use.insert(key);
+                live.insert(diagram.uuid);
+                match timing.drawn.get(&key) {
+                    Some(outcome) => {
+                        changed |= show_outcome(&mut timing.renders, diagram, key, outcome)
+                    }
+                    None if !timing.pending.contains(&key) && jobs.iter().all(|j| j.key != key) => {
+                        jobs.push(TimingJob::new(&diagram.source, palette, text_mm));
+                    }
+                    None => {}
+                }
+                let head = timing.renders.get(diagram.uuid).and_then(ShownTiming::head);
+                let caption = caption_text(i18n, diagram, index, head);
+                changed |= timing.renders.set_caption(diagram.uuid, caption);
+            }
+        }
+        timing.drawn.retain(|key, _| in_use.contains(key));
+        let before = timing.renders.revision();
+        timing.renders.retain(|id| live.contains(&id));
+        changed |= timing.renders.revision() != before;
+        timing.pending.extend(jobs.iter().map(|job| job.key));
+        timing.drawings += jobs.len() as u64;
+        if changed {
+            self.repaint_timing();
+        }
+        if jobs.is_empty() {
+            Task::none()
+        } else {
+            draw_task(jobs)
+        }
+    }
+
+    /// Drawings landed: keep them and show the diagrams they are for.
+    pub(super) fn timing_drawn(
+        &mut self,
+        outcomes: &[(TimingKey, Arc<TimingOutcome>)],
+    ) -> Task<Message> {
+        let timing = &mut self.ui_state.timing;
+        for (key, outcome) in outcomes {
+            timing.pending.remove(key);
+            timing.drawn.insert(*key, Arc::clone(outcome));
+        }
+        self.sync_timing_diagrams()
+    }
+
+    /// The canvases draw the diagrams again.
+    fn repaint_timing(&mut self) {
+        for canvas in self.interaction_state.all_schematic_canvases_mut() {
+            canvas.clear_overlay_cache();
+        }
+    }
+}
+
+/// "WaveJSON · spi-read · scale 100 %" under the `index`-th diagram of its
+/// sheet, named by its head text when it has no name (mockup #m231).
+pub(super) fn caption_text(
+    i18n: &I18n,
+    diagram: &SchTimingDiagram,
+    index: usize,
+    head: Option<&str>,
+) -> String {
+    i18n.message_plain(
+        ids::TIMING_CAPTION,
+        &[
+            ("name", Arg::from(diagram.display_name(index, head))),
+            ("scale", Arg::from(diagram.scale_percent.to_string())),
+        ],
+    )
+}
+
+/// Show `outcome`, drawn from `key`, for `diagram`: its drawing, or the
+/// last good one greyed when it did not draw. `true` when the canvas
+/// changes. The newest key shown already is left as it is.
+pub(super) fn show_outcome(
+    renders: &mut TimingRenders,
+    diagram: &SchTimingDiagram,
+    key: TimingKey,
+    outcome: &TimingOutcome,
+) -> bool {
+    let previous = renders.get(diagram.uuid);
+    if previous.is_some_and(|shown| shown.key == key) {
+        return false;
+    }
+    let shown = match &outcome.drawn {
+        Ok(drawn) => ShownTiming {
+            key,
+            drawn: Some(Arc::clone(drawn)),
+            failed: false,
+            last_good_source: Some(Arc::from(diagram.source.as_str())),
+        },
+        Err(_) => ShownTiming {
+            key,
+            drawn: previous.and_then(|p| p.drawn.clone()),
+            failed: true,
+            last_good_source: previous.and_then(|p| p.last_good_source.clone()),
+        },
+    };
+    renders.set(diagram.uuid, shown)
+}

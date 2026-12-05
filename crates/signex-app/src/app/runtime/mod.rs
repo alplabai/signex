@@ -713,6 +713,7 @@ impl Signex {
             rich_notes: Some(&self.ui_state.rich_notes.renders),
             device_px_per_logical_px: self.ui_state.device_px_per_logical_px(window),
             image_cache: Some(&self.ui_state.image_cache),
+            timing: Some(&self.ui_state.timing.renders),
         }
     }
 

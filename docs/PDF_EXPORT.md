@@ -164,6 +164,7 @@ With `layers: Some(PdfLayerVisibility)` the export writes optional content:
 | `NetLabelsAndPorts` | Net labels and ports | Net, global and hierarchical labels (ports) |
 | `PowerPorts` | Power ports | Power port symbols and power labels |
 | `TitleBlockAndBorder` | Title block and border | The sheet border, the template frame and the title block |
+| `TimingDiagrams` | Timing diagrams | The sheets' timing diagrams, drawn last on the page (#3522) |
 | `NotFittedParts` | Not-fitted parts | Parts not fitted in the printed variant or marked DNP: their bodies, pins, body fills and text (#2610) |
 | `Watermark` | Watermark | The watermark |
 
@@ -196,6 +197,20 @@ prints, even when the reader opened it hidden.
 With `layers: None` none of this is written: no `/OCProperties`, no
 `/Properties`, no marked content.
 
+## Timing diagrams
+
+A sheet's timing diagrams (#3522) print above everything else on the page,
+as vector paths with their text as outlines, the same drawing the canvas
+shows, in the print palette (`docs/architecture/snxsch-timing-diagram.md`,
+"Drawing"). Schematics include ▸ Timing diagrams
+(`PdfOptions::include_timing_diagrams`, on by default) leaves them out of
+the export, the print preview and the SVG. A diagram whose source does not
+read prints its last good drawing greyed, from
+`PdfOptions::timing_last_good` (what the canvas last drew), or its empty
+frame when it never drew; the export goes on, and
+`PdfOutput::broken_timing_diagrams` lists each with its sheet and error for
+the Messages line after the export (Caner, 2026-12-05).
+
 ## Pages
 
 The Pages field takes All, Current or Specific. Specific reads sheet numbers
@@ -213,7 +228,7 @@ starting from the options the dialog opens with (the sheet's paper, the
 theme's colours, the project's active variant). `pages` is `all`, `current`
 or the Pages list; `layers` is `all` or the ids of the groups visible on open
 (`wires`, `harnesses`, `parts`, `net_labels`, `power_ports`, `title_block`,
-`not_fitted`,
+`timing_diagrams`, `not_fitted`,
 `watermark`) and writes a flat PDF when left out; `variant` is Base or a
 variant the project defines. The watermark and link operands are under
 "Links" and in `docs/DECISIONS.md`. The answer names the sheet count, the

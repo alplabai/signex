@@ -34,6 +34,9 @@ mod rich_note;
 mod sch_table;
 mod symbols;
 mod text;
+mod timing;
+#[cfg(test)]
+mod timing_tests;
 mod wire_style;
 pub(crate) use drawings::annotation_extent;
 pub(crate) use images::decode_rgba;
@@ -121,6 +124,8 @@ pub struct SvgRenderContext {
     /// Rich notes printed as their source because their compile did not run
     /// to its end (#3248).
     pub unfinished_notes: usize,
+    /// Timing diagrams whose source did not draw, printed greyed (#3522).
+    pub broken_timing: Vec<crate::timing::BrokenTiming>,
 }
 
 pub struct SvgEvaluatorInputs<'a> {
@@ -295,6 +300,7 @@ mod tests {
             elements,
             paper,
             unfinished_notes: 0,
+            broken_timing: Vec::new(),
         }
     }
 
