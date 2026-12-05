@@ -233,6 +233,42 @@ filtered as you type; `U3.` lists the pins of U3. A part row reads its
 value, footprint and sheet (`R7 100 kΩ 1 % · 0402 · power`). The count
 and the keys are under the list. The read starts when the tab opens.
 
+## Timing blocks
+
+#3522, mockup row 230. The block, its drawing and the page are
+`signex_notebook::timing` (`docs/WAVEFORMS.md`, "In the notebook"); the
+tab's side is `notebook_tab/timing/`.
+
+- **Block ▾** has two sections, Annotation blocks and Computed. Computed
+  holds Python cell and Timing diagram ▸, whose cascade (`kit::menu`) lists
+  `signex_wavedrom::templates()` in the crate's order, one head per
+  `TemplateGroup`, names from `timing.ftl` by template id. A row inserts
+  `Insertion::Timing { template }`; the insert closes both menus.
+- **Completion.** `#` and two or more letters of `wavedrom` open a card
+  under the line (`signex_notebook::block_completions`) with the timing
+  and the register skeleton. ↑↓ move, Enter or Tab writes the highlighted
+  row over what was typed as one edit, Esc closes it; the editor leaves
+  those keys to the card while it is open. Any cursor move closes it.
+  Nothing completes inside the WaveJSON (Q-N5).
+- **Drawing and cache.** Each compile draws the blocks with the tab's
+  `TimingCache`, moved into the job and returned with the outcome, so only
+  a changed source is drawn again and a broken block keeps its last good
+  drawing greyed (Q-N7). The PDF export gets the same cache.
+- **Problems.** A source that does not read is a red gutter dot, a wavy
+  underline at its column (`kit::squiggle`) and a peek with the reader's
+  text; a block with no label (Caner #3), a duplicate label, a raw block
+  that is not `json` and an ignored argument are amber. They are their own
+  list in the Problems strip, never Typst diagnostics: the compile has not
+  failed. The footer adds "1 timing block does not parse · line 217" and
+  "1 timing block not drawn: no label · line 212".
+- **Figure menu.** A right-click on a timing figure in the preview
+  (`PageHit::Timing`) opens Copy as SVG, Save SVG… and Show in source; a
+  click moves the cursor to the block. The SVG is drawn from the text as
+  typed in the print theme on a transparent background (Q-N8). Copy goes
+  through the clipboard port, Save through the save dialog and the atomic
+  write; a block whose source does not read has no SVG and Messages says
+  why.
+
 ## Margin lane
 
 Beside the preview (Split or Preview; opening it from Source switches to
@@ -335,10 +371,18 @@ the project). JSON shapes:
   device name (`con.snxnbk`) leaves the notebook folder and is not read.
 - `notebook_insert {document, kind, name?, line?}` writes what an insert
   button writes into the open tab: `kind` is `calculation`, `measurement`,
-  `figure`, `note`, `issue`, `decision`, `bug`, `hazard` or `warning`, or
-  `component`, `pin` or `net`
+  `figure`, `note`, `issue`, `decision`, `bug`, `hazard`, `warning` or
+  `timing` (with `name` a template id, `axi4_read`, or the skeleton
+  without), or `component`, `pin` or `net`
   with `name` (`R7`, `U3.12`, `+3V3`). `line` (from 1, in the file) moves
   the cursor there first. Answers `inserted`, `id` and `line`.
+- `notebook_timing_svg {document, label, path?}` (#3522) draws the timing
+  block `label` as SVG in the print theme on a transparent background.
+  Without `path` it answers `label` and `svg`; with it, it writes the file
+  (relative to the project folder, an `.svg`, replacing one that is there,
+  as Save SVG… does) and answers `label`, `path` and `bytes`. Refused when
+  no block has the label or its source does not read. A `reports` row: the
+  export capability.
 - `notebook_view {document, view?, panel?, next_problem?}` picks the view
   (`source`, `split`, `preview`) and the side panel (`outline`, `pages`,
   `references`), and with `next_problem=true` moves the cursor to the next

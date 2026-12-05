@@ -1180,6 +1180,8 @@ pub enum PanelMsg {
     /// Document Options view events: Parameters filter, zone counts and the
     /// illustration hover (#2531).
     DocumentOptions(super::DocumentOptionsMsg),
+    /// Page Options ▸ Template: the frame template menu and its pick (#3510).
+    PageTemplate(super::PageTemplateMsg),
     /// The placed part's ⋯ menu, its focused pin and its illustration
     /// hover (mockup rows 42, 50).
     Part(super::PartPanelMsg),

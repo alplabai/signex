@@ -346,6 +346,7 @@ impl Signex {
         self.document_view.panel_ctx.selected_drawing_placement = Default::default();
         self.document_view.panel_ctx.selected_child_sheet = None;
         self.document_view.panel_ctx.selected_child_sheet_file = None;
+        self.document_view.panel_ctx.selected_device_sheet = None;
         self.document_view.panel_ctx.selected_wire_style = None;
         self.document_view.panel_ctx.multi_draft = None;
         self.document_view.panel_ctx.multi_groups = match self.document_state.active_engine() {
@@ -558,6 +559,8 @@ impl Signex {
                     .as_ref()
                     .and_then(|sheet| Self::child_sheet_file(&path, &sheet.filename));
                 self.document_view.panel_ctx.selected_child_sheet = sheet;
+                self.document_view.panel_ctx.selected_device_sheet =
+                    self.device_sheet_facts(&path, details.selected_uuid);
             }
         }
         self.document_view.panel_ctx.footprint_card = self.resolve_footprint_card();

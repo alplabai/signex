@@ -110,7 +110,7 @@ a stale one with the mark in the left margin.
 | `signex-export` | `true` while exporting |
 | `signex-paper` | `a4` or `us-letter`; absent keeps the document's paper |
 | `signex-title-block`, `signex-contents`, `signex-bookmarks` | `true` or `false` |
-| `signex-python-source` | `true` prints the source of Python cells |
+| `signex-print-block-source` | `true` prints the source of Python cells and timing blocks (`ExportOptions::print_block_source`; a setting saved as `python_source` reads into it) |
 | `signex-hidden-kinds` | the annotation kinds left out, comma separated |
 | `signex-variant` | the variant the references resolve in |
 | `signex-stale` | the names of the stale references, one per line |
@@ -132,13 +132,18 @@ and Open PDF launch through the platform's file manager and viewer.
 export_notebook_pdf document=<project or one of its documents> [path=<file>]
     [overwrite=true] [notebook=<file>] [pages=all|current|<n>|<n>-<m>] [paper=document|a4|letter]
     [variant=<name>] [annotations=all|none|<kind>,...] [stale=warn|fail]
-    [title_block=<bool>] [contents=<bool>] [bookmarks=<bool>] [python_source=<bool>]
+    [title_block=<bool>] [contents=<bool>] [bookmarks=<bool>] [block_source=<bool>]
 ```
+
+`block_source` is Print block source (#3522, Q-N6): the source of Python
+cells and timing blocks above what they print. `python_source` is its old
+name and is still read; `block_source` wins when both are given.
 
 In a window the command opens the dialog. Run with its operands it exports
 and answers once the file is written: the summary (`pages`, `page_count`,
 `first_page`, `last_page`, `paper`, `bytes`, `references`, `stale`,
-`variant`, `bookmarks`, `sha256`, `title`, `warnings`) with `path`,
+`variant`, `bookmarks`, `sha256`, `title`, `warnings`,
+`broken_timing_blocks`) with `path`,
 `notebook` and `project_dir`. A stale reference under `stale=fail`, a notebook
 that does not compile or a page selection that names no page is refused with
 the reason. It needs the `export` capability.
@@ -147,10 +152,11 @@ the reason. It needs the `export` capability.
 signex-cli notebook export-pdf --project buck-3v3.snxprj [--out <file>] [--overwrite]
     [--notebook generated/design-report] [--pages ...] [--paper ...]
     [--variant ...] [--annotations ...] [--stale warn|fail] [--no-title-block]
-    [--no-contents] [--no-bookmarks] [--python-source] [--json] [run options]
+    [--no-contents] [--no-bookmarks] [--print-block-source] [--json] [run options]
 ```
 
-`notebook export-pdf` runs `export_notebook_pdf` with the export capability;
+`--print-block-source` is `block_source=true`; the old `--python-source`
+still works. `notebook export-pdf` runs `export_notebook_pdf` with the export capability;
 a notebook named without an extension is a `.snxnbk` file. See
 [CLI.md](CLI.md), "Design Notebook".
 

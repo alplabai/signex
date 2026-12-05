@@ -49,6 +49,9 @@ pub struct PageTiming {
     /// Why the source does not read, as the page prints it: `line 217,
     /// column 22: …`, file positions.
     pub error: Option<String>,
+    /// The file line of that error: the header then reads "JSON error,
+    /// line N" in place of the facts.
+    pub error_line: Option<u32>,
     /// The facts at the right of the block's header: `5 lanes`.
     pub facts: String,
 }
@@ -104,6 +107,7 @@ impl PageTimings {
                     "svg": svg,
                     "greyed": block.greyed,
                     "error": block.error,
+                    "error_line": block.error_line,
                     "facts": block.facts,
                 }),
             );

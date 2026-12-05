@@ -275,8 +275,12 @@ impl Signex {
                     self.interaction_state.active_canvas_mut().drawing_mode = false;
                     self.interaction_state.current_tool = Tool::Select;
                     self.interaction_state.active_canvas_mut().tool_preview = None;
-                } else if self.interaction_state.current_tool == Tool::Sheet {
-                    // Drops the half-placed corner and the ghost, back to Select.
+                } else if matches!(
+                    self.interaction_state.current_tool,
+                    Tool::Sheet | Tool::DeviceSheet
+                ) {
+                    // Drops the half-placed corner or the device sheet on
+                    // the cursor, and the ghost, back to Select.
                     return self.update(Message::Tool(ToolMessage::SelectTool(Tool::Select)));
                 }
                 self.finish_update()
@@ -300,6 +304,8 @@ impl Signex {
                     self.end_sheet_pause();
                     self.clear_drawing_buffers();
                     self.leave_dimension_tool();
+                    // The device sheet on the cursor is that tool's (#3511).
+                    self.ui_state.device_sheet.placing = None;
                 }
                 self.interaction_state.current_tool = tool;
                 // Re-label the floating cursor tag so the user sees which
@@ -319,6 +325,7 @@ impl Signex {
                     Tool::Rectangle => Some("Rectangle".to_string()),
                     Tool::Circle => Some("Circle".to_string()),
                     Tool::Sheet => Some("Sheet".to_string()),
+                    Tool::DeviceSheet => Some("Device Sheet Symbol".to_string()),
                     Tool::SheetEntry => Some("Sheet Entry".to_string()),
                     Tool::Measure => Some("Measure".to_string()),
                     Tool::BreakWire => Some("Break Wire".to_string()),

@@ -4,7 +4,7 @@
 //! offers the palette colour again while the layer has its own.
 
 use iced::widget::{Column, Row, Space, container, row};
-use iced::{Alignment, Background, Border, Color, Element, Font, Length, Padding, Theme, Widget};
+use iced::{Alignment, Color, Element, Font, Length, Padding, Widget};
 use signex_i18n::{ids, t};
 use signex_types::pcb_layer::PcbLayer;
 use signex_widgets::{button, text, text_input};
@@ -16,6 +16,11 @@ use super::metrics::{
 use super::rows::{dot_face, medium};
 use super::{LayersPanelMsg, LayersPanelUi, PcbLayersPanel, SP, TS, row_button};
 use crate::app::PcbViewMsg;
+use crate::kit::layer_faces::ring_swatch;
+use crate::kit::note_face::raised_box;
+use crate::kit::surface;
+use crate::kit::svg_glyph::svg_ink;
+use crate::kit::swatch::opaque;
 use crate::panels::form_look;
 use crate::panels::{PanelContext, PanelMsg};
 use crate::pcb_canvas::layer_style;
@@ -97,17 +102,7 @@ pub(super) fn view<'a>(
     let card = container(body)
         .width(CARD)
         .padding(CARD_PAD)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                width: 1.0,
-                color: line,
-                radius: Radii::GRAPHITE.card.into(),
-                ..Border::default()
-            },
-            shadow,
-            ..container::Style::default()
-        });
+        .style(raised_box(fill, line, Radii::GRAPHITE.card, shadow));
     Some(
         container(card)
             .padding(Padding {
@@ -128,15 +123,9 @@ fn header<'a>(
     ctx: &PanelContext,
 ) -> Element<'a, PanelMsg> {
     let ink3 = resolve(&ctx.tokens).ink3;
-    let close = iced::widget::svg(crate::icons::icon_close(ctx.theme_id))
-        .width(ICON)
-        .height(ICON)
-        .style(move |_: &Theme, _| iced::widget::svg::Style {
-            color: Some(ink3),
-            ..Default::default()
-        });
+    let close = svg_ink(crate::icons::icon_close(ctx.theme_id), ICON, ink3);
     let close = button(container(close).center_x(EYE).center_y(EYE))
-        .padding(0)
+        .padding(Padding::ZERO)
         .style(row_button(&ctx.tokens))
         .on_press(PanelMsg::LayersPanel(LayersPanelMsg::ColourChipToggled(
             layer,
@@ -170,25 +159,8 @@ fn swatches<'a>(layer: PcbLayer, current: Color, ctx: &PanelContext) -> Element<
         button(Space::new())
             .width(SWATCH)
             .height(SWATCH)
-            .padding(0)
-            .style(move |_: &Theme, status| {
-                let hovered = matches!(status, iced::widget::button::Status::Hovered);
-                let (width, edge) = match (on, hovered) {
-                    (true, _) => (2.0, accent),
-                    (false, true) => (2.0, ring),
-                    (false, false) => (1.0, ring),
-                };
-                iced::widget::button::Style {
-                    background: Some(Background::Color(colour)),
-                    border: Border {
-                        width,
-                        color: edge,
-                        radius: SWATCH_RADIUS.into(),
-                        ..Border::default()
-                    },
-                    ..iced::widget::button::Style::default()
-                }
-            })
+            .padding(Padding::ZERO)
+            .style(ring_swatch(colour, on, accent, ring, SWATCH_RADIUS))
             .on_press(PanelMsg::PcbLayers(PcbViewMsg::LayerColourSet {
                 layer,
                 colour: Some(rgb(colour)),
@@ -220,7 +192,7 @@ fn hex_row<'a>(
 ) -> Element<'a, PanelMsg> {
     let typed = ui
         .hex_colour()
-        .map_or(current, |[r, g, b]| Color::from_rgb8(r, g, b));
+        .map_or(current, |[r, g, b]| opaque([r, g, b]));
     let line = resolve(&ctx.tokens).line_strong;
     let field = text_input(t!(panel.i18n, ids::PCB_LAYERS_HEX), ui.hex.clone())
         .on_input(|hex| PanelMsg::LayersPanel(LayersPanelMsg::HexEdited(hex)))
@@ -232,16 +204,7 @@ fn hex_row<'a>(
     let preview = container(Space::new())
         .width(HEX_FIELD)
         .height(HEX_FIELD)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(typed)),
-            border: Border {
-                width: 1.0,
-                color: line,
-                radius: Radii::GRAPHITE.control.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(surface::framed(Some(typed), line, Radii::GRAPHITE.control));
     row![field, preview]
         .spacing(SP.s)
         .align_y(Alignment::Center)

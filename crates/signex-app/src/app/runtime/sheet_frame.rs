@@ -1,11 +1,11 @@
 //! The active sheet's frame and title block for the canvas (#1079).
 //!
 //! Lowered with `signex_output::template::lower_sheet_frame`, the lowering
-//! the PDF export uses, and resolved with the same title-block values, so
-//! the canvas shows the sheet as it prints.
+//! the PDF export uses, from the sheet's own template (#3510) and with the
+//! same title-block values, so the canvas shows the sheet as it prints.
 
 use crate::canvas::SpecialStrings;
-use signex_output::template::{Frame, FramePrimitive, lower_sheet_frame, standard_title_block};
+use signex_output::template::{FramePrimitive, lower_sheet_frame};
 
 use super::super::*;
 
@@ -118,15 +118,15 @@ impl Signex {
         ) else {
             return Vec::new();
         };
-        let settings = &engine.document().frame;
+        // The sheet's template (#3510), as the PDF prints it.
+        let sheet = engine.document();
+        let template = self.ui_state.sheet_templates.for_sheet(sheet);
+        let (frame, title_block) = template.sheet_frame(&sheet.frame);
         lower_sheet_frame(
             f64::from(w_mm),
             f64::from(h_mm),
-            &Frame::default().with_sheet_settings(settings),
-            settings
-                .show_title_block
-                .then(standard_title_block)
-                .as_ref(),
+            &frame,
+            title_block,
             |text| special.resolve(text),
         )
     }

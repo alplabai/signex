@@ -4,6 +4,8 @@
 //!
 //! Leaf elements: [`button`], [`callout`], [`card`], [`check_pip`],
 //! [`chip`], [`divider`], [`field_row`], [`form`], [`inset`], [`key_cap`],
+//! [`menu`] (a menu card with section heads and a cascade row),
+//! [`squiggle`] (a wavy underline under a column of code),
 //! [`pane_scroll`], [`search_field`], [`stat_tile`], [`surface`],
 //! [`table_header`], [`tooltip`], [`unit_field`], the [`dialog_footer`]
 //! (plain or a band) and the [`dialog_header`].
@@ -20,6 +22,7 @@
 //! `scripts/check_style_ratchet.sh` counts what is still hand-written.
 
 pub mod button;
+pub mod button_faces;
 pub mod callout;
 pub mod card;
 pub mod check_pip;
@@ -36,13 +39,17 @@ pub(crate) mod entry_field;
 pub mod field_row;
 pub mod form;
 pub mod form_face;
+pub mod frame;
 pub mod glyph_button;
+pub mod held_faces;
 pub mod icon_button;
 pub mod inset;
 pub mod key_cap;
+pub mod layer_faces;
 pub mod list_box;
 pub mod list_panel;
 pub(crate) mod list_row;
+pub mod menu;
 pub mod metrics;
 pub mod modal;
 pub mod note_face;
@@ -59,6 +66,8 @@ pub mod search_field;
 pub mod section;
 pub mod section_header;
 pub mod segmented;
+pub mod small_panel;
+pub mod squiggle;
 pub(crate) mod star_toggle;
 pub mod stat_tile;
 pub mod surface;
@@ -93,6 +102,7 @@ pub use icon_button::{icon_button, icon_button_of};
 pub use key_cap::key_cap;
 pub use list_box::list_box;
 pub use list_panel::{ListPanel, list_panel};
+pub use menu::{MenuItem, menu, menu_height};
 pub use modal::{
     ModalChrome, ModalKeys, ModalSize, ModalSpec, fit_to_window, modal, modal_card, modal_height,
 };
@@ -111,6 +121,7 @@ pub use rule_card::{RuleCard, rule_card};
 pub use search_field::{SearchLook, search_field, search_field_enabled, search_field_in};
 pub use section::{Section, section, section_in};
 pub use segmented::{Segment, segmented};
+pub use squiggle::squiggle;
 pub use stat_tile::{Compact, Tone, compact_height, compact_tile, stat_tile, stat_tile_sized};
 pub use svg_glyph::svg_glyph;
 pub use table::{

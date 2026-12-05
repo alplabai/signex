@@ -37,6 +37,7 @@ impl SchematicCanvas<'_> {
             | Tool::Arc
             | Tool::Polyline
             | Tool::Sheet
+            | Tool::DeviceSheet
             | Tool::SheetEntry
             | Tool::Measure
             | Tool::BreakWire

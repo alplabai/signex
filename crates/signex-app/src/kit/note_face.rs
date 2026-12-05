@@ -156,4 +156,20 @@ mod tests {
         assert_eq!(hovered(true).border.color, Color::BLACK);
         assert_eq!(hovered(false).border.width, 1.0);
     }
+
+    /// A raised box at the card radius is its fill in a hairline under the
+    /// given shadow (the PCB Layers colour card).
+    #[test]
+    fn a_raised_card_keeps_its_shadow_and_hairline() {
+        use crate::styles::{HAIRLINE, Radii};
+        let shadow = Shadow {
+            blur_radius: 7.0,
+            ..Shadow::default()
+        };
+        let face = raised_box(Color::WHITE, Color::BLACK, Radii::GRAPHITE.card, shadow);
+        let card = face(&Theme::Dark);
+        assert_eq!(card.shadow, shadow);
+        assert_eq!(card.border.width, HAIRLINE);
+        assert_eq!(card.border.radius, Radii::GRAPHITE.card.into());
+    }
 }

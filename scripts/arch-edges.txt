@@ -29,6 +29,7 @@ signex-app -> signex-renderer
 signex-app -> signex-req
 signex-app -> signex-sketch
 signex-app -> signex-types
+signex-app -> signex-wavedrom  # the notebook's timing template cascade (#3522)
 signex-app -> signex-widgets
 signex-bake -> pcb-geom
 signex-bake -> signex-expr

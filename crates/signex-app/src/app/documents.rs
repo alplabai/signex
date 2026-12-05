@@ -1049,6 +1049,8 @@ pub enum Tool {
     Polyline,
     /// Two-click corner-to-corner hierarchical sheet symbol.
     Sheet,
+    /// One click places the picked library device sheet's symbol (#3511).
+    DeviceSheet,
     /// One click on a sheet symbol's border places an entry (pin) there.
     SheetEntry,
     /// Two clicks measure the offset between two points (#1256). Read-only.
@@ -1105,6 +1107,7 @@ impl std::fmt::Display for Tool {
             Tool::Arc => write!(f, "Draw Arc"),
             Tool::Polyline => write!(f, "Draw Polygon"),
             Tool::Sheet => write!(f, "Place Sheet"),
+            Tool::DeviceSheet => write!(f, "Place Device Sheet Symbol"),
             Tool::SheetEntry => write!(f, "Place Sheet Entry"),
             Tool::Measure => write!(f, "Measure Distance"),
             Tool::BreakWire => write!(f, "Break Wire"),

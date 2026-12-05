@@ -69,6 +69,7 @@ pub(super) fn power_sheet() -> SchematicSheet {
             user_moved: false,
         }],
         instances: Vec::new(),
+        library_sheet: None,
     });
     s.wires.push(Wire {
         uuid: id(8),

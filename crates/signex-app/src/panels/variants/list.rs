@@ -239,7 +239,7 @@ fn pill<'a>(
             .size(TS.caption)
             .wrapping(iced::widget::text::Wrapping::None),
     )
-    .padding([0.0, SP.s])
+    .padding(crate::kit::inset::horizontal(SP.s))
     .style(crate::styles::pill(&ctx.tokens, tone))
     .boxed()
 }

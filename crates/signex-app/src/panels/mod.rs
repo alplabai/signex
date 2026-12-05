@@ -1,7 +1,7 @@
 //! Panel implementations, built on signex-widgets.
 
 use iced::widget::{Column, Space, container, row, svg};
-use iced::{Background, Border, Color, Element, Length, Theme, Widget};
+use iced::{Background, Color, Element, Length, Theme, Widget};
 use signex_types::coord::Unit;
 use signex_types::theme::ThemeTokens;
 use signex_widgets::theme_ext;
@@ -196,7 +196,8 @@ pub use numeric_draft::{
 };
 pub use properties_parameters::{
     BuiltinParameter, DocumentOptionsMsg, DocumentOptionsUi, NetParametersRow, NetParamsTab,
-    OrphanNetParameters, PaperEdge, PaperEdgeDraft, ParameterRowView, PortNetParams,
+    OrphanNetParameters, PageTemplateFacts, PageTemplateGroup, PageTemplateGroupKind,
+    PageTemplateMsg, PageTemplateRow, PaperEdge, PaperEdgeDraft, ParameterRowView, PortNetParams,
     PortNetParamsMsg, SheetVariableMsg, TitleBlockDraft, TitleBlockField, TitleBlockSource,
     ZoneAxis, ZoneTake, net_of_object, orphan_parameters, shown_title_block_value,
     title_block_source, typed_mm,

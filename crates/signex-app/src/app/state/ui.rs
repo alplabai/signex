@@ -577,6 +577,9 @@ pub struct UiState {
     pub sheet_sync: Option<Box<crate::app::SheetSyncState>>,
     /// Generation of the newest sync dialog read, as `sheet_numbering_reads`.
     pub sheet_sync_reads: u64,
+    /// Device Sheet Symbol (#3511): the picker while open, and the device
+    /// sheet on the cursor. Boxed: one pointer (#2412).
+    pub device_sheet: Box<crate::app::device_sheet::DeviceSheetUi>,
     /// Tools ▸ Re-Annotate Board (#1312), while open. Execute is one board
     /// undo step; nothing is written to disk.
     pub board_reannotate: Option<crate::app::BoardReannotateState>,
@@ -656,6 +659,9 @@ pub struct UiState {
     /// The Snippets panel's listing, search and card drag (#3141). Boxed:
     /// the `UiState` size ceiling.
     pub snippets: Box<crate::app::snippets_panel::SnippetsPanelState>,
+    /// The frame templates of the open libraries and the project, read off
+    /// the update thread (#3510). Boxed: the `UiState` size ceiling.
+    pub sheet_templates: Box<crate::app::sheet_templates::SheetTemplates>,
     /// The To-Do panel's drafts, folds and waiting board link (#3505).
     /// Boxed: the `UiState` size ceiling.
     pub todo: Box<crate::app::todo_panel::TodoPanelState>,
@@ -1000,6 +1006,7 @@ mod tests {
             ("annotate_session", field_size(|ui| &ui.annotate_session)),
             ("validation_panels", field_size(|ui| &ui.validation_panels)),
             ("sheet_sync", field_size(|ui| &ui.sheet_sync)),
+            ("device_sheet", field_size(|ui| &ui.device_sheet)),
             ("profile_manager", field_size(|ui| &ui.profile_manager)),
             ("erc_rule_list", field_size(|ui| &ui.erc_rule_list)),
             ("parameter_table", field_size(|ui| &ui.parameter_table)),

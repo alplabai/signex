@@ -6599,6 +6599,7 @@ dependencies = [
  "signex-req",
  "signex-sketch",
  "signex-types",
+ "signex-wavedrom",
  "signex-widgets",
  "tempfile",
  "tokio",

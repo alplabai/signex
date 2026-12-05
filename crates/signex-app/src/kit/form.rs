@@ -446,6 +446,16 @@ mod tests {
         );
     }
 
+    /// A greyable ghost (the net class list's actions) mutes its label while
+    /// disabled.
+    #[test]
+    fn a_disabled_ghost_mutes() {
+        use crate::kit::form_face::ghost_face;
+        let live = greyable_button(true, ghost_face)(&Theme::Dark, button::Status::Active);
+        let off = greyable_button(false, ghost_face)(&Theme::Dark, button::Status::Disabled);
+        assert_ne!(live.text_color, off.text_color);
+    }
+
     /// Only a mixed field changes its placeholder.
     #[test]
     fn a_mixed_input_mutes_its_placeholder() {

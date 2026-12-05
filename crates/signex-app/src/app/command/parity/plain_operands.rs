@@ -116,6 +116,8 @@ pub(super) const NAMED_DOCUMENT_ONLY: &[&str] = &[
     "delete_selection",
     // Mockup row 199: the named project's notebook files.
     "export_notebook_timeline",
+    // #3522: a timing block of the named project's notebook.
+    "notebook_timing_svg",
     "mark_notebook_attachment_valid",
     "attach_notebook_file",
     // #2470: the area tools take their layer and net as operands,

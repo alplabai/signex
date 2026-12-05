@@ -62,4 +62,45 @@ define_ids! {
     SHEET_SYNC_WHY_NOT_LOADED = "sheet-sync-why-not-loaded";
     SHEET_SYNC_WHY_NOT_CHANGED = "sheet-sync-why-not-changed";
     SHEET_SYNC_WHY_DISK_CHANGED = "sheet-sync-why-disk-changed";
+    SHEET_SYNC_WHY_DEVICE = "sheet-sync-why-device";
+    // Device Sheet Symbol (#3511): the picker and the tool's Messages lines.
+    SHEET_SYNC_DEVICE_TITLE = "sheet-sync-device-title";
+    SHEET_SYNC_DEVICE_SEARCH = "sheet-sync-device-search";
+    SHEET_SYNC_DEVICE_GROUP = "sheet-sync-device-group";
+    SHEET_SYNC_DEVICE_CARD = "sheet-sync-device-card";
+    SHEET_SYNC_DEVICE_READING = "sheet-sync-device-reading";
+    SHEET_SYNC_DEVICE_NONE = "sheet-sync-device-none";
+    SHEET_SYNC_DEVICE_NO_MATCH = "sheet-sync-device-no-match";
+    SHEET_SYNC_DEVICE_FOOTER = "sheet-sync-device-footer";
+    SHEET_SYNC_DEVICE_CANCEL = "sheet-sync-device-cancel";
+    SHEET_SYNC_DEVICE_PLACE = "sheet-sync-device-place";
+    SHEET_SYNC_DEVICE_LOG_NO_SHEET = "sheet-sync-device-log-no-sheet";
+    SHEET_SYNC_DEVICE_LOG_LISTING_FAILED = "sheet-sync-device-log-listing-failed";
+    SHEET_SYNC_DEVICE_LOG_UNREADABLE = "sheet-sync-device-log-unreadable";
+    SHEET_SYNC_DEVICE_LOG_TARGET_GONE = "sheet-sync-device-log-target-gone";
+    SHEET_SYNC_DEVICE_LOG_OTHER_SHEET = "sheet-sync-device-log-other-sheet";
+    SHEET_SYNC_DEVICE_LOG_PLACED = "sheet-sync-device-log-placed";
+    SHEET_SYNC_DEVICE_LOG_REFUSED = "sheet-sync-device-log-refused";
+    // A placed device sheet symbol (#3511): its link, the stale check, Update
+    // from Library, Open Device Sheet and the greyed sync.
+    SHEET_SYNC_DEVICE_LINK = "sheet-sync-device-link";
+    SHEET_SYNC_DEVICE_STALE_PILL = "sheet-sync-device-stale-pill";
+    SHEET_SYNC_DEVICE_STALE_PILL_CHANGED = "sheet-sync-device-stale-pill-changed";
+    SHEET_SYNC_DEVICE_LOG_DIFFERS = "sheet-sync-device-log-differs";
+    SHEET_SYNC_DEVICE_LOG_CLOSED = "sheet-sync-device-log-closed";
+    SHEET_SYNC_DEVICE_LOG_CANNOT_READ = "sheet-sync-device-log-cannot-read";
+    SHEET_SYNC_DEVICE_LOG_REPLACED = "sheet-sync-device-log-replaced";
+    SHEET_SYNC_DEVICE_UPDATE = "sheet-sync-device-update";
+    SHEET_SYNC_DEVICE_OPEN = "sheet-sync-device-open";
+    SHEET_SYNC_DEVICE_WHY_CLOSED = "sheet-sync-device-why-closed";
+    SHEET_SYNC_DEVICE_WHY_CURRENT = "sheet-sync-device-why-current";
+    SHEET_SYNC_DEVICE_WHY_UNREADABLE = "sheet-sync-device-why-unreadable";
+    SHEET_SYNC_DEVICE_WHY_READING = "sheet-sync-device-why-reading";
+    SHEET_SYNC_DEVICE_WHY_PORTS = "sheet-sync-device-why-ports";
+    SHEET_SYNC_DEVICE_LOG_UPDATED = "sheet-sync-device-log-updated";
+    SHEET_SYNC_DEVICE_LOG_UPDATE_REFUSED = "sheet-sync-device-log-update-refused";
+    SHEET_SYNC_DEVICE_LOG_OPEN_CLOSED = "sheet-sync-device-log-open-closed";
+    SHEET_SYNC_DEVICE_LOG_OPEN_FAILED = "sheet-sync-device-log-open-failed";
+    SHEET_SYNC_DEVICE_LOG_SYNC_REFUSED = "sheet-sync-device-log-sync-refused";
+    SHEET_SYNC_DEVICE_PROPERTIES_TITLE = "sheet-sync-device-properties-title";
 }

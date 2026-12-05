@@ -131,6 +131,11 @@ impl Signex {
             ActiveBarAction::PlaceSheetSymbol => {
                 follow = self.update(Message::Tool(ToolMessage::SelectTool(Tool::Sheet)));
             }
+            // #3511: pick a device sheet of an open library; Place arms
+            // `Tool::DeviceSheet` with it on the cursor.
+            ActiveBarAction::PlaceDeviceSheetSymbol => {
+                follow = self.update(crate::app::DeviceSheetMsg::Requested.into());
+            }
             // Sheet entry has its own tool: one click on a sheet symbol's
             // border places an entry.
             ActiveBarAction::PlaceSheetEntry => {

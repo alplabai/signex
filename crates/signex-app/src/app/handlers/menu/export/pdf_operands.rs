@@ -187,6 +187,8 @@ impl Signex {
             draw_not_fitted: self.ui_state.cross_out_not_fitted,
             // Rich notes compile in the model's slots (#3248).
             note_compiler: self.ui_state.rich_notes.compiler.clone(),
+            // Each page's frame and title block are its template's (#3510).
+            sheet_templates: self.pdf_sheet_templates(ctx),
             ..PdfOptions::default()
         }
     }
@@ -294,8 +296,9 @@ pub(crate) fn export_schematic_pdf(app: &mut Signex, args: &CommandArgs) -> Ran 
     // as typed, as Export PDF in the dialog commits it (#2663).
     app.commit_drafts_in_scope_of(Some(&source));
     app.read_clock();
-    let Some((ctx, issues)) = super::build_export_scope_for_source(&app.document_state, &source)
-    else {
+    let templates = app.ui_state.sheet_templates.set().clone();
+    let scope = super::build_export_scope_for_source(&app.document_state, &source, &templates);
+    let Some((ctx, issues)) = scope else {
         return refused(Translatable::new(ids::PDF_PREVIEW_COMMAND_SHEET_CLOSED));
     };
     if issues.channel_naming_unreadable {

@@ -187,8 +187,9 @@ fn the_svg_page_draws_a_unit_not_fitted_when_its_part_is_dnp_on_the_root() {
 fn the_pdf_draws_a_child_unit_not_fitted_even_with_only_the_child_page_picked() {
     let app = split_part_app();
     let source: &Path = &path("top.snxsch");
-    let (mut ctx, _) =
-        super::super::build_export_scope_for_source(&app.document_state, source).expect("scope");
+    let templates = app.ui_state.sheet_templates.set();
+    let scope = super::super::build_export_scope_for_source(&app.document_state, source, templates);
+    let (mut ctx, _) = scope.expect("scope");
     let mut opts = PdfOptions {
         draw_not_fitted: true,
         ..PdfOptions::default()

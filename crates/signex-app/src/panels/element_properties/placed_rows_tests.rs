@@ -75,6 +75,7 @@ fn sheet(part_locked: bool) -> SchematicSheet {
             fields_autoplaced: false,
             pins: Vec::new(),
             instances: Vec::new(),
+            library_sheet: None,
         }],
         ..Default::default()
     }

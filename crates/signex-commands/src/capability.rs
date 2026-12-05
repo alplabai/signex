@@ -435,6 +435,8 @@ mod tests {
             (Capability::Export, "project_export_checklist_csv"),
             (Capability::Export, "export_block_diagram"),
             (Capability::Export, "export_notebook_timeline"),
+            // #3522: a `reports` row; with `path` it writes the SVG.
+            (Capability::Export, "notebook_timing_svg"),
             (Capability::Export, "export_notebook_pdf"),
             (Capability::Export, "fabrication_outputs"),
             (Capability::RunCells, "run_notebook_cells"),

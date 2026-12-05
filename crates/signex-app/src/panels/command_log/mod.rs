@@ -22,15 +22,16 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use iced::widget::{Column, Row, Space, column, container, row, svg};
-use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Widget as _};
+use iced::{Alignment, Color, Element, Length, Padding, Widget as _};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::theme::{ThemeId, ThemeTokens};
 use signex_widgets::{button, text};
 
 use super::{PanelContext, PanelMsg};
+use crate::kit::{self, button_faces, inset, surface};
 use crate::styles::{
-    self, ChromeMetrics, HAIRLINE, Radii, Spacing, TypeScale, ti,
-    tokens::{composite_over, hover_overlay, resolve},
+    self, ChromeMetrics, Radii, Spacing, TypeScale, ti,
+    tokens::{hover_overlay, resolve},
 };
 
 pub(crate) use toolbar::title_actions;
@@ -45,6 +46,10 @@ pub use script::{LeftOut, Script};
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
 const CM: ChromeMetrics = ChromeMetrics::DEFAULT;
+/// The gap between a glyph and its label, and between a hint's lines.
+const GLYPH_GAP: f32 = SP.s;
+/// The side padding of the footer, and the gap between its items.
+const FOOTER_PAD: f32 = SP.m + SP.xs;
 
 /// Width of the detail pane (mockup row 161).
 const DETAIL_WIDTH: f32 = 320.0;
@@ -321,34 +326,22 @@ fn footer<'a>(
             .boxed()
     };
     let line = row![
-        container(Space::new().width(LIVE_DOT).height(LIVE_DOT)).style(move |_: &iced::Theme| {
-            container::Style {
-                background: Some(Background::Color(dot)),
-                border: Border {
-                    radius: (LIVE_DOT / 2.0).into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            }
-        }),
+        kit::dot::<PanelMsg>(tokens, Some(dot), LIVE_DOT),
         caption(status),
         Space::new().width(Length::Fill),
         caption(count),
         caption(t!(i18n, ids::COMMAND_LOG_FOOTER_SESSION)),
     ]
-    .spacing(SP.m + SP.xs)
+    .spacing(FOOTER_PAD)
     .align_y(Alignment::Center);
     let chrome = ti(tokens.toolbar_bg);
     container(line)
-        .padding([0.0, SP.m + SP.xs])
+        .padding(inset::horizontal(FOOTER_PAD))
         .width(Length::Fill)
         .height(CM.status)
         .center_y(CM.status)
         .clip(true)
-        .style(move |_: &iced::Theme| container::Style {
-            background: Some(Background::Color(chrome)),
-            ..container::Style::default()
-        })
+        .style(surface::fill(Some(chrome)))
         .boxed()
 }
 
@@ -363,7 +356,7 @@ fn empty_hint<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
             .size(TS.caption)
             .font(mono()),
     )
-    .padding([0.0, SP.xs * 2.0])
+    .padding(inset::horizontal(GLYPH_GAP))
     .style(styles::key_cap(tokens));
     let card = column![
         text(t!(i18n, ids::COMMAND_LOG_EMPTY_TITLE))
@@ -384,21 +377,12 @@ fn empty_hint<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
         .spacing(SP.m)
         .align_y(Alignment::Center),
     ]
-    .spacing(SP.xs * 2.0)
+    .spacing(GLYPH_GAP)
     .align_x(Alignment::Center);
-    let line = r.line_strong;
     let framed = container(card)
         .padding(SP.l + SP.xs)
         .width(HINT_WIDTH)
-        .style(move |_: &iced::Theme| container::Style {
-            border: Border {
-                width: HAIRLINE,
-                color: line,
-                radius: Radii::GRAPHITE.card.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(surface::framed(None, r.line_strong, Radii::GRAPHITE.card));
     // Centred when it fits; a short dock scrolls it from its top (#3005).
     let scroll = crate::panels::panel_scrollable(
         container(framed)
@@ -428,27 +412,12 @@ fn no_match<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
 
 /// A hairline across the panel.
 fn rule<'a>(tokens: &ThemeTokens) -> Element<'a, PanelMsg> {
-    let line = resolve(tokens).line_soft;
-    container(Space::new())
-        .width(Length::Fill)
-        .height(HAIRLINE)
-        .style(move |_: &iced::Theme| container::Style {
-            background: Some(Background::Color(line)),
-            ..container::Style::default()
-        })
-        .boxed()
+    kit::divider::horizontal(tokens)
 }
 
 /// A monochrome glyph `side` px square, tinted `ink`.
 fn icon<'a>(handle: svg::Handle, side: f32, ink: Color) -> Element<'a, PanelMsg> {
-    svg(handle)
-        .width(side)
-        .height(side)
-        .style(move |_: &iced::Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        })
-        .boxed()
+    kit::svg_glyph(handle, side, Some(ink))
 }
 
 /// The UI face at a heavier weight.
@@ -490,46 +459,20 @@ fn labelled_button<'a>(
     let ink = if enabled { ink } else { styles::dimmed(ink) };
     let size = if small { TS.caption } else { TS.body };
     let content = row![icon(glyph, ICON, ink), text(label).size(size).color(ink)]
-        .spacing(SP.xs * 2.0)
+        .spacing(GLYPH_GAP)
         .align_y(Alignment::Center);
     let (height, pad, radius) = if small {
         (TS.body * 11.0 / 6.0, SP.m, Radii::GRAPHITE.small)
     } else {
         (CM.field, SP.m + SP.xs, Radii::GRAPHITE.button)
     };
-    let (field, line, hover) = (r.field, ti(tokens.border), hover_overlay(tokens));
-    let primary = styles::primary_button(tokens);
-    let b = button(container(content).center_y(Length::Fill))
+    let face = button_faces::labelled(tokens, look == Look::Primary, ink, radius, enabled);
+    button(container(content).center_y(Length::Fill))
         .height(height)
-        .padding([0.0, pad])
+        .padding(inset::horizontal(pad))
         .on_press_maybe(on_press)
-        .style(move |theme: &iced::Theme, status: button::Status| {
-            let mut style = match look {
-                Look::Primary => primary(theme, status),
-                Look::Field => button::Style {
-                    background: Some(Background::Color(match status {
-                        button::Status::Hovered | button::Status::Pressed => {
-                            composite_over(hover, field)
-                        }
-                        _ => field,
-                    })),
-                    border: Border {
-                        width: HAIRLINE,
-                        color: line,
-                        radius: radius.into(),
-                        ..Border::default()
-                    },
-                    ..button::Style::default()
-                },
-            };
-            style.text_color = ink;
-            style.border.radius = radius.into();
-            if !enabled {
-                style = styles::dimmed_button(style);
-            }
-            style
-        });
-    b.boxed()
+        .style(face)
+        .boxed()
 }
 
 /// A 24 px square icon button with a hover fill and a tooltip.
@@ -547,17 +490,12 @@ fn icon_button<'a>(
         .height(side)
         .padding(Padding::ZERO)
         .on_press(on_press)
-        .style(
-            move |_: &iced::Theme, status: button::Status| button::Style {
-                background: matches!(status, button::Status::Hovered | button::Status::Pressed)
-                    .then_some(Background::Color(hover)),
-                border: Border {
-                    radius: Radii::GRAPHITE.small.into(),
-                    ..Border::default()
-                },
-                ..button::Style::default()
-            },
-        );
+        .style(button_faces::washed(
+            hover,
+            hover,
+            None,
+            Radii::GRAPHITE.small,
+        ));
     super::graphite::hint_tooltip(
         face.boxed(),
         tip,
@@ -639,20 +577,13 @@ fn source_pill<'a>(tokens: &ThemeTokens, i18n: &I18n, source: &LogSource) -> Ele
                 .color(ink)
                 .wrapping(iced::widget::text::Wrapping::None),
         ]
-        .spacing(SP.xs * 2.0)
+        .spacing(GLYPH_GAP)
         .align_y(Alignment::Center),
     )
     .height(pill_height)
     .center_y(pill_height)
-    .padding([0.0, SP.s + SP.xs])
-    .style(move |_: &iced::Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            radius: Radii::GRAPHITE.pill.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .padding(inset::horizontal(SP.s + SP.xs))
+    .style(surface::rounded_fill(Some(fill), Radii::GRAPHITE.pill))
     .boxed()
 }
 

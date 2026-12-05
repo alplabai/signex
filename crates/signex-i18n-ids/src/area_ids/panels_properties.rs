@@ -10,7 +10,16 @@ define_ids! {
     PANELS_PROPERTIES_ONE_OBJECT_SELECTED = "panels-properties-one-object-selected";
     PANELS_PROPERTIES_TAB_GENERAL = "panels-properties-tab-general";
     PANELS_PROPERTIES_TAB_PARAMETERS = "panels-properties-tab-parameters";
-    PANELS_PROPERTIES_TEMPLATE_DEFAULTS = "panels-properties-template-defaults";
+    PANELS_PAGE_TEMPLATE = "panels-page-template";
+    PANELS_PAGE_TEMPLATE_DEFAULT = "panels-page-template-default";
+    PANELS_PAGE_TEMPLATE_GROUP_BUILTIN = "panels-page-template-group-builtin";
+    PANELS_PAGE_TEMPLATE_GROUP_LIBRARY = "panels-page-template-group-library";
+    PANELS_PAGE_TEMPLATE_GROUP_PROJECT = "panels-page-template-group-project";
+    PANELS_PAGE_TEMPLATE_MISSING = "panels-page-template-missing";
+    PANELS_PAGE_TEMPLATE_NOT_FOUND = "panels-page-template-not-found";
+    PANELS_PAGE_TEMPLATE_UNREADABLE = "panels-page-template-unreadable";
+    PANELS_PAGE_TEMPLATE_FOLDER_UNREADABLE = "panels-page-template-folder-unreadable";
+    PANELS_PAGE_TEMPLATE_SHADOWED = "panels-page-template-shadowed";
     PANELS_PROPERTIES_DOCUMENT_OPTIONS = "panels-properties-document-options";
     PANELS_PROPERTIES_UNITS = "panels-properties-units";
     PANELS_PROPERTIES_JUSTIFICATION = "panels-properties-justification";

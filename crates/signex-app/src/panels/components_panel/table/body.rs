@@ -7,7 +7,7 @@
 //! the part's symbol thumbnail (Caner, 2026-11-27).
 
 use iced::widget::{Column, Row, Space, column, container, mouse_area, row};
-use iced::{Alignment, Background, Element, Length, Theme, Widget};
+use iced::{Alignment, Element, Length, Widget};
 use signex_i18n::{I18n, ids, t};
 use signex_library::components_view::CellValue;
 use signex_library::templates::ColumnKey;
@@ -156,7 +156,7 @@ pub(super) fn view<'a>(
         thumbs: thumb_look,
         tokens,
     };
-    let mut col: Column<Element<'a, LibraryMessage>> = column![].spacing(0);
+    let mut col: Column<Element<'a, LibraryMessage>> = column![];
     if shown.start > 0 {
         col = col.push(Space::new().height(shown.start as f32 * lk.height).boxed());
     }
@@ -245,7 +245,7 @@ fn group_line<'a>(
             .size(HINT_TEXT_SIZE)
             .color(colors.muted),
     ]
-    .spacing(6)
+    .spacing(crate::kit::metrics::LIST_LINE_GAP)
     .align_y(Alignment::Center);
     let (hover, tint) = (colors.hover, colors.tint);
     let face = signex_widgets::button(line)
@@ -256,17 +256,7 @@ fn group_line<'a>(
         .height(lk.height)
         .width(Length::Fill)
         .on_press(msg(ComponentsTableMsg::GroupToggled(path.clone())))
-        .style(move |_: &Theme, status: iced::widget::button::Status| {
-            iced::widget::button::Style {
-                background: if highlighted {
-                    Some(Background::Color(tint))
-                } else {
-                    matches!(status, iced::widget::button::Status::Hovered)
-                        .then_some(Background::Color(hover))
-                },
-                ..iced::widget::button::Style::default()
-            }
-        });
+        .style(crate::kit::button::lit_row(highlighted, tint, hover));
     face.boxed()
 }
 
@@ -302,8 +292,7 @@ fn part_line<'a>(
         row_id: key.row_id,
     };
     let template = panel.table.cache.template_of(r);
-    let mut cells_row: Row<Element<'a, LibraryMessage>> =
-        row![].spacing(0).align_y(Alignment::Center);
+    let mut cells_row: Row<Element<'a, LibraryMessage>> = row![].align_y(Alignment::Center);
     if lk.previews {
         let thumb = match panel.thumbs.get(&row_data.symbol_ref) {
             Some(symbol) => lk.thumbs.thumb(symbol.clone()),
@@ -311,7 +300,7 @@ fn part_line<'a>(
         };
         cells_row = cells_row.push(
             container(thumb)
-                .padding([0.0, header::THUMB_PAD])
+                .padding(crate::kit::inset::horizontal(header::THUMB_PAD))
                 .width(Length::Fixed(header::thumb_cell_width()))
                 .height(lk.height)
                 .center_y(lk.height)
@@ -341,7 +330,7 @@ fn part_line<'a>(
         // hover and stays lit on a starred row (mockup row 224).
         let content: Element<'a, LibraryMessage> = if i == 0 && (flags.hovered || starred) {
             let mut first = row![cell.width(Length::Fill)]
-                .spacing(4)
+                .spacing(crate::kit::metrics::LIST_INLINE_GAP)
                 .align_y(Alignment::Center);
             if flags.hovered {
                 first = first.push(look::place_button(place.clone(), lk.tokens, i18n));
@@ -376,10 +365,7 @@ fn part_line<'a>(
     let fill = flags.fill(colors);
     let face = container(cells_row)
         .height(lk.height)
-        .style(move |_: &Theme| container::Style {
-            background: fill.map(Background::Color),
-            ..container::Style::default()
-        });
+        .style(crate::kit::surface::fill(fill));
     mouse_area(face)
         .on_press(LibraryMessage::ComponentsPanelRowPressed(key.clone()))
         .on_right_press(LibraryMessage::ComponentsPanelRowRightClicked(key.clone()))

@@ -214,6 +214,7 @@ impl Signex {
             options,
             generation: Some(dialog.generation),
             waiting: None,
+            timings: self.notebook_timing_cache(dialog.project),
         })
     }
 

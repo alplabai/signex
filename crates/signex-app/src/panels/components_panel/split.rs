@@ -4,7 +4,7 @@
 //! section takes the rest. Sizes derive from the row text size.
 
 use iced::widget::{Space, column, container};
-use iced::{Background, Border, Color, Element, Length, Theme, Widget};
+use iced::{Color, Element, Length, Widget};
 use signex_types::theme::ThemeTokens;
 
 use super::HINT_TEXT_SIZE;
@@ -53,17 +53,6 @@ impl HandleLook {
     }
 }
 
-fn filled(color: Color, radius: f32) -> container::Style {
-    container::Style {
-        background: Some(Background::Color(color)),
-        border: Border {
-            radius: radius.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    }
-}
-
 /// The draggable divider: a full-width line with a centred grip.
 pub(super) fn handle<'a>(
     is_hovered: bool,
@@ -74,11 +63,14 @@ pub(super) fn handle<'a>(
     let grip = container(Space::new())
         .width(GRIP_WIDTH)
         .height(GRIP_HEIGHT)
-        .style(move |_: &Theme| filled(look.grip, GRIP_HEIGHT / 2.0));
+        .style(crate::kit::surface::rounded_fill(
+            Some(look.grip),
+            GRIP_HEIGHT / 2.0,
+        ));
     let edge = container(Space::new())
         .width(Length::Fill)
         .height(crate::styles::HAIRLINE)
-        .style(move |_: &Theme| filled(look.edge, 0.0));
+        .style(crate::kit::surface::fill(Some(look.edge)));
     let body = column![
         edge,
         container(grip)
