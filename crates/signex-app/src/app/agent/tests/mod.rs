@@ -22,9 +22,9 @@ mod library_scope_reads;
 mod library_scope_updates;
 #[cfg(unix)]
 mod live;
+mod live_drawing_edit;
 #[cfg(unix)]
 mod live_library_scope;
-mod live_drawing_edit;
 mod net_class_membership;
 mod opened;
 mod opened_deferred;
