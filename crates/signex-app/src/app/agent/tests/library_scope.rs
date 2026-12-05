@@ -134,8 +134,11 @@ fn every_row_refuses_the_other_projects_library_the_same_as_a_missing_one() {
         ),
         (
             "apply_edits",
+            // At the sheet's current revision, so the library check is what
+            // answers, not the missing operand.
             Box::new(|id| {
-                json!({"document": doc(dir), "edits": [{"id": "place_component",
+                json!({"document": doc(dir), "expect_revision": revision,
+                    "edits": [{"id": "place_component",
                     "args": {"library": id, "part": "R-1", "at": [10, 10]}}]})
             }),
         ),
