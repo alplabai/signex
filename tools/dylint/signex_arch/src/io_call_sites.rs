@@ -290,7 +290,8 @@ impl<'tcx> LateLintPass<'tcx> for IoCallSites {
             self.def_fields(cx, "impl", r, &mut fact);
         }
         // A trait method reached through `dyn` or a generic bound: the impl
-        // is not known here; the census joins it with the `impl` facts.
+        // is not known here. The census does not read this flag: such a call
+        // is a port call, not the caller's IO (#3484, decided 2026-12-05).
         fact.insert(
             "dyn".into(),
             json!(cx.tcx.trait_of_assoc(id).is_some() && resolved.is_none()),
@@ -298,8 +299,10 @@ impl<'tcx> LateLintPass<'tcx> for IoCallSites {
         self.emit(cx, expr.span, Value::Object(fact));
     }
 
-    /// An impl method of a catalogue name: which trait method it implements,
-    /// so the census can count `dyn` and generic calls of that trait method.
+    /// An impl method of a catalogue name: which trait method it implements.
+    /// The census does not read these facts: a `dyn` or generic call of the
+    /// trait method is a port call, not joined to its impls (#3484, decided
+    /// 2026-12-05).
     fn check_impl_item(&mut self, cx: &LateContext<'tcx>, item: &'tcx ImplItem<'tcx>) {
         if !matches!(item.kind, ImplItemKind::Fn(..)) {
             return;

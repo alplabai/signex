@@ -97,8 +97,10 @@ if [[ -n "$reuse" ]]; then
       why="the lint, its config, the manifests, vendor/, the toolchain or the census rules changed (@global)"
     elif [[ -n "$added" ]]; then
       # The earlier facts were filtered by the names of their time: a call of
-      # a name that became IO since (a trait method reached through dyn from
-      # a crate that did not change) is not in them.
+      # a name that became IO since is not in them. A dyn or generic call of a
+      # trait method whose impl became IO is such a call, kept so the facts
+      # stay complete; the census no longer counts it at the caller (a port
+      # call, #3484, decided 2026-12-05).
       why="the IO function names grew (${added% })"
     fi
   fi
