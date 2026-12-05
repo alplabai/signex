@@ -502,6 +502,7 @@ define_ids! {
     PROJECT_FONTS_NOT_LOADED_RESERVED = "project-fonts-not-loaded-reserved";
     PROJECT_FONTS_NOT_LOADED_UNREADABLE = "project-fonts-not-loaded-unreadable";
     PROJECT_FONTS_NOT_LOADED_TOO_MANY = "project-fonts-not-loaded-too-many";
+    PROJECT_FONTS_NOT_LOADED_TOO_MANY_FACES = "project-fonts-not-loaded-too-many-faces";
     PROJECT_FONTS_NOT_LOADED_TOO_BIG = "project-fonts-not-loaded-too-big";
     PROJECT_FONTS_NOT_LOADED_NOT_HASHED = "project-fonts-not-loaded-not-hashed";
     PROJECT_FONTS_NOT_LOADED_FAMILY_ABSENT = "project-fonts-not-loaded-family-absent";

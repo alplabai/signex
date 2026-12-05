@@ -236,6 +236,7 @@ fn more_faces_than_the_limit_are_refused_with_the_too_many_notice() {
     assert!(read.files.is_empty(), "nothing reaches the font system");
     let said = read.warnings[0].why.render_en_us();
     assert!(said.contains("at most 16"), "{said}");
+    assert!(said.contains("font faces"), "the cap counts faces, not files: {said}");
 }
 
 /// What is cut counts toward the project's byte budget, on top of the file

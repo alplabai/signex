@@ -204,7 +204,7 @@ impl CutRefusal {
     pub(super) fn why(self, max_total_bytes: u64) -> Translatable {
         match self {
             Self::Unreadable => Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_UNREADABLE),
-            Self::TooManyFaces => Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_TOO_MANY)
+            Self::TooManyFaces => Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_TOO_MANY_FACES)
                 .arg("max", MAX_FACES_PER_COLLECTION),
             Self::OverBudget => Translatable::new(ids::PROJECT_FONTS_NOT_LOADED_TOO_BIG)
                 .arg("mib", max_total_bytes / (1024 * 1024)),
