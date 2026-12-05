@@ -402,8 +402,12 @@ every platform and language, not one name per face) is neither the bundled
 default, nor a family the machine has, nor one another open project
 registered; a face names at least one family the project lists for the
 file (a style-qualified second name is allowed), and from a collection only
-such faces are registered, the others skipped (#3401 Q12); and the file is
-named by
+such faces are registered, the others skipped (#3401 Q12). A collection is
+loaded face by face (#3453): each listed face is cut out as a standalone
+font, so an unlisted sibling family never reaches the font system, and only
+the listed faces' names are judged. A second project listing another family
+of the same file loads that family's faces too, and is not refused. The file
+is named by
 the SHA-256 of its content, as Add font file... names it. A file that fails,
 or is not a readable font, is refused with a Messages line naming it and is
 not read again until the project is reopened. Only names the file really
