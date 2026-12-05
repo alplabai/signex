@@ -58,6 +58,15 @@ Properties only. Dragging a card by its handle onto another puts it in that
 place of the order (#2600). The order is the priority, top is highest, and the
 caption under the cards says so. A drop is one undo step on the board, and the
 canvas draws the grids by that priority.
+
+Every Grid Manager field (the Global Snap Grid's step, in its card header
+and in its Properties, and an extra grid's step, Name and Origin X and Y)
+applies what was typed on Enter and when the field is left by a click
+elsewhere or Tab, as one undo step (#3477). Esc drops what was typed: the
+field shows the grid's value again and the board is not changed or marked
+modified (#3519), as Esc does in a drawing's number field (#2768). A step
+typed on one board and left after a switch to another board edits neither
+board, and the typed text is dropped without a message.
 Other ends with 'Board materials & finish → Open Layer Stack': solder mask,
 silkscreen, surface finish, copper weights and materials live in the Layer
 Stack, so Board Options holds none of them.

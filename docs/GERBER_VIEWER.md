@@ -261,7 +261,8 @@ shared viewer files only call into it.
   `B` is Place Bus in the classic profile), Esc clears the picked row and
   then stops the compare.
 - **On the board.** The board is white outlines (its copper faint) and its
-  keep-outs hatched `#FF80E0`, each labelled "Keep-Out K1 · Bottom" (K
+  keep-outs a 12 % wash of `#FF80E0` under a 45° hatch of it, each labelled
+  "Keep-Out K1 · Bottom" (K
   counts from 1 in the board's order; the side names the copper it keeps
   clear). Missing copper is drawn as its own shape in yellow dashes (a
   missing track along its path, as wide as the track), extra copper as its
@@ -272,22 +273,27 @@ shared viewer files only call into it.
   overlay shows); the top-right card reads "N differences". The canvas is
   one dark palette in both themes, so these are the dark-canvas tones; the
   list's swatches take the mockup's darker tones for their edge, and the
-  board row's swatch is the white ring on the dark canvas. Differences only
-  fades the Gerber layers.
+  board row's swatch is the white ring filled with the dark canvas colour.
+  Differences only fades the Gerber layers.
 - **The detail** also names what the object is and its size ("Track 0.250
   wide, 4.700 mm long", a pad or region's box, a hole's size) and, for a
   track, the board pins at its ends ("U1 pin 5 → R1 pin 1", "no pad" where
-  none is under an end). `signex_gerber::Difference` carries the object's
-  shapes, its `Figure` and its `ends` for this.
+  none is under an end). An end names only a pad on the track's own copper
+  layer, the one flashed nearest the end when several hold it; a track on a
+  layer that is not copper names none (#3519). A hole still names the pad
+  flashed where it is drilled, on any copper layer.
+  `signex_gerber::Difference` carries the object's shapes, its `Figure` and
+  its `ends` for this.
 - **Show on board.** The compared board's PCB tab comes forward, or opens,
   and the difference's net and the part of its pin are selected through
   Cross Probe. A difference with neither only brings the board forward.
 - **Tolerance** is typed in the viewer's unit (default 0.010 mm, at most
   5 mm); Enter compares again on the board already read. **Compare again**
-  reads the file again.
+  (its refresh icon) reads the file again.
 - **Layer matching.** The table, under File / Board layer / Result
   headers, lists each file (one line, a long name ends in an ellipsis) and
-  its board layer. A
+  its board layer. File and Board layer split the width 46 : 54 and Result
+  is a fixed 62/12 body ems (the mockup's 62 px). A
   file with no board layer, or one matched by hand, has a picker: any board
   layer, Leave as a drawing, or back to the file's own function. A choice
   compares again with the board already read.

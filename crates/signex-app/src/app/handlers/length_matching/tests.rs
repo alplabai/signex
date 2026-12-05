@@ -360,6 +360,45 @@ fn a_member_dragged_onto_another_group_moves_there_in_one_step() {
     assert_eq!(board(&app, &path).options, before);
 }
 
+/// #3519: a member let go outside the tab, where only the window's own
+/// release arrives, is let go; a later click on another group moves
+/// nothing.
+#[test]
+fn a_member_let_go_outside_the_tab_is_not_moved_by_a_later_click() {
+    let (mut app, path, _dir) = app();
+    send(&mut app, LengthMatchingMsg::TabOpened);
+    let ddr = add_ddr(&mut app);
+    send(
+        &mut app,
+        LengthMatchingMsg::NetAdded {
+            group: ddr,
+            net: "DDR_DQ6".into(),
+        },
+    );
+    let clk = add_clk(&mut app);
+    let before = board(&app, &path).options.clone();
+    send(
+        &mut app,
+        LengthMatchingMsg::MemberDragged {
+            group: ddr,
+            net: "DDR_DQ6".into(),
+        },
+    );
+    assert!(
+        app.is_pointer_drag_active(),
+        "the window's release is heard"
+    );
+    let window = iced::window::Id::unique();
+    let _ = app.update(Message::Ui(crate::app::UiMsg::DragEnd(window)));
+    assert_eq!(
+        app.document_view.panel_ctx.length_matching_ui.dragging,
+        None
+    );
+    // A plain click let go on the CLK group sends that group's release.
+    send(&mut app, LengthMatchingMsg::MemberDropped(clk));
+    assert_eq!(board(&app, &path).options, before, "nothing moved");
+}
+
 #[test]
 fn show_on_board_brings_the_board_tab_forward_with_the_net_highlighted() {
     let (mut app, path, _dir) = app();

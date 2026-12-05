@@ -25,7 +25,10 @@ reduced-motion setting has nothing to turn off.
   colour palette floats its toast over the foot of its list, Manage Layouts
   at the foot of the dialog, the board sketch just above its mode bar.
 - The shell's toasts (`OverlayId::ShellToasts`) sit centred at the foot of
-  the main window's canvas, at most 520 px wide, the newest at the bottom,
+  the main window's canvas (on a board that shows its layer strip, the
+  canvas above the strip, as the orientation tile and the zoom pill sit, so
+  a toast never covers a layer tab, #3519), at most 520 px wide, the newest
+  at the bottom,
   at most three (a fourth drops the oldest). They paint above the panels and
   under the menus and dialogs; Esc does not close them. Only the cards take
   the pointer.

@@ -512,14 +512,17 @@ impl<'a> Form<'a> {
 
     /// [`Self::input`] that also applies what was typed when the field
     /// loses focus (#3477): a click elsewhere or Tab is not a lost edit.
+    /// Esc sends `escaped` ahead of the blur, so the draft is dropped
+    /// before the blur could apply it (#3519).
     pub fn input_applied_on_leave(
         &self,
         placeholder: Localized,
         value: String,
         typed: impl Fn(String) -> PanelMsg + 'a,
         submitted: PanelMsg,
+        escaped: PanelMsg,
     ) -> Element<'a, PanelMsg> {
-        text_input(placeholder, value)
+        let input = text_input(placeholder, value)
             .size(TS.body)
             .padding([SP.xs, SP.s])
             .on_input(typed)
@@ -527,7 +530,10 @@ impl<'a> Form<'a> {
             .on_blur(submitted)
             .style(form_look::text_input_style)
             .width(Length::Fill)
-            .boxed()
+            .boxed();
+        signex_widgets::focused_escape::FocusedEscape::new(input, escaped)
+            .ahead_of_blur()
+            .into()
     }
 
     /// A text field that sends what is typed and Enter.
