@@ -28,9 +28,12 @@ pub(super) fn registered_faces(bytes: &[u8]) -> Vec<(usize, Vec<String>)> {
 /// families, so it is read again and the missing faces are loaded (#3453).
 pub(super) fn lacks_listed_face(path: &str, listed: &[&str], content: &LoadedContent) -> bool {
     is_collection_path(path)
-        && listed
-            .iter()
-            .any(|family| !content.families.iter().any(|name| is_listed(&[*family], name)))
+        && listed.iter().any(|family| {
+            !content
+                .families
+                .iter()
+                .any(|name| is_listed(&[*family], name))
+        })
 }
 
 pub(super) fn is_listed(listed: &[&str], family: &str) -> bool {
@@ -108,7 +111,11 @@ pub(super) fn single_face(bytes: &[u8], index: usize) -> Option<Vec<u8>> {
         let length = be32(bytes, record + 12)?;
         let data = bytes.get(start..start.checked_add(length)?)?;
         out.extend_from_slice(tag_and_sum);
-        out.extend(u32::try_from(header.checked_add(body.len())?).ok()?.to_be_bytes());
+        out.extend(
+            u32::try_from(header.checked_add(body.len())?)
+                .ok()?
+                .to_be_bytes(),
+        );
         out.extend(u32::try_from(length).ok()?.to_be_bytes());
         body.extend_from_slice(data);
         body.resize(body.len().next_multiple_of(4), 0);
@@ -136,9 +143,11 @@ pub(super) fn faces_to_load(
     budget: u64,
 ) -> Result<Vec<FaceFile>, CutRefusal> {
     let is_loaded = |names: &[String]| {
-        names
-            .iter()
-            .any(|name| loaded.iter().any(|l| l.trim().eq_ignore_ascii_case(name.trim())))
+        names.iter().any(|name| {
+            loaded
+                .iter()
+                .any(|l| l.trim().eq_ignore_ascii_case(name.trim()))
+        })
     };
     let wanted = faces
         .iter()

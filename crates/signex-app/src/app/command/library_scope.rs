@@ -52,9 +52,9 @@ impl Signex {
         let docs = &self.document_state;
         match args.operand("document") {
             Some(OperandValue::Document(target)) => self.project_named(target).ok(),
-            _ if docs.agent_edit_running() => {
-                docs.edit_path().and_then(|path| docs.document_project(path))
-            }
+            _ if docs.agent_edit_running() => docs
+                .edit_path()
+                .and_then(|path| docs.document_project(path)),
             _ => None,
         }
     }

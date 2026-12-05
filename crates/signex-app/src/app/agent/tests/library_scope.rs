@@ -149,9 +149,7 @@ fn every_row_refuses_the_other_projects_library_the_same_as_a_missing_one() {
         ),
         (
             "bom_add_alternate",
-            Box::new(|id| {
-                json!({"document": doc(dir), "line": "x", "library": id, "part": "R-1"})
-            }),
+            Box::new(|id| json!({"document": doc(dir), "line": "x", "library": id, "part": "R-1"})),
         ),
         (
             "bom_remove_alternate",
@@ -170,7 +168,10 @@ fn every_row_refuses_the_other_projects_library_the_same_as_a_missing_one() {
             if let Some(reply) = reply_now(&mut app, request) {
                 let text = reply.to_string();
                 assert!(text.contains(RULE), "{id}: {text}");
-                assert!(!text.contains(&b.path().display().to_string()), "{id}: {text}");
+                assert!(
+                    !text.contains(&b.path().display().to_string()),
+                    "{id}: {text}"
+                );
                 said.push(text.replace(&library.to_string(), "<library>"));
             }
         }
@@ -303,11 +304,16 @@ fn the_project_reads_see_only_their_own_libraries() {
     let (mut app, id_a, id_b) = two_projects(a.path(), b.path());
     let ids_of = |app: &Signex, at: usize| {
         let project = &app.document_state.projects[at];
-        app.project_library_ids(Some(project)).expect("on the channel")
+        app.project_library_ids(Some(project))
+            .expect("on the channel")
     };
     assert_eq!(ids_of(&app, 0), [id_a].into_iter().collect());
     assert_eq!(ids_of(&app, 1), [id_b].into_iter().collect());
-    assert!(app.project_library_ids(None).expect("on the channel").is_empty());
+    assert!(
+        app.project_library_ids(None)
+            .expect("on the channel")
+            .is_empty()
+    );
 
     let project = app.document_state.projects[0].clone();
     let rows = app.library_rows(&project);

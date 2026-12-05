@@ -430,7 +430,10 @@ mod tests {
         let none = Some("library `0194` is not a library of the document's project".to_string());
         assert_eq!(scrub_reason(none.clone(), &inside), none);
         let windows = Some("cannot read C:\\other\\parts.snxlib.".to_string());
-        assert_eq!(scrub_reason(windows, &inside).as_deref(), Some(OUTSIDE_REASON));
+        assert_eq!(
+            scrub_reason(windows, &inside).as_deref(),
+            Some(OUTSIDE_REASON)
+        );
         assert_eq!(scrub_reason(None, &inside), None);
     }
 
