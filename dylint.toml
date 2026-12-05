@@ -13,7 +13,10 @@
 # in scripts/io-census/adapter-users.txt name them. A crate joins it by its
 # crate name here, in a reviewed change; one that is not listed is counted,
 # whatever it is called. No adapter crate exists yet.
-# The other roles are read by no rule yet; the guard rules come with #3531.
+# The other roles are read by no rule yet. The arch guard reads crate roles
+# from each Cargo.toml (`[package.metadata.signex] role`,
+# docs/architecture/crate-roles.md); the crate entries here are the lint's
+# copy until it reads them from there too (#3531).
 [signex_arch.roles]
 adapter = []
 app = ["signex_app", "signex_cli", "chrome_catalog"]

@@ -1,5 +1,5 @@
 # Clippy config for scripts/check_domain_io.sh only (#2431, #2326 principle S3).
-# The DOMAIN crates (scripts/check_arch_guard.sh) do no IO and read no clock or
+# The DOMAIN crates (role "domain", scripts/crate_roles.sh) do no IO and read no clock or
 # randomness: file contents, file listings, time and ids come in as values or
 # through the host ports of ADR-0006. They make no blocking network call
 # either (#3220), so the reqwest::blocking request calls are banned too. The script points CLIPPY_CONF_DIR here,

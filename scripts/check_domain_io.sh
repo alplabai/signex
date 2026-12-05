@@ -4,7 +4,8 @@
 # "One IO path"). Both halves enforce one rule with one baseline: the census
 # (scripts/check_io_census.sh) counts every production IO site against
 # scripts/io-census-baseline.txt; this script makes sure the census sees every
-# call clippy's bans resolve in the DOMAIN crates (scripts/check_arch_guard.sh),
+# call clippy's bans resolve in the DOMAIN crates (role "domain", read by
+# scripts/crate_roles.sh),
 # so a renamed or glob import cannot hide one. It has no list of its own.
 #
 # Clippy's `disallowed-methods` with the ban list in
@@ -27,10 +28,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-# The one DOMAIN list lives in check_arch_guard.sh.
+# The domain crates: role "domain" in their Cargo.toml (scripts/crate_roles.sh).
 domain_crates() {
-  awk '/^DOMAIN=\(/ { on = 1; next } on && /^\)/ { exit } on' scripts/check_arch_guard.sh \
-    | tr -s '[:space:]' '\n' | grep -v '^$'
+  bash scripts/crate_roles.sh domain
 }
 
 clippy_json() {
@@ -41,7 +41,7 @@ clippy_json() {
   local args=() crate
   while IFS= read -r crate; do args+=(-p "$crate"); done < <(domain_crates)
   if [[ ${#args[@]} -eq 0 ]]; then
-    echo "Domain IO gate: FAIL — no DOMAIN list in scripts/check_arch_guard.sh." >&2
+    echo "Domain IO gate: FAIL — no crate has role \"domain\" (scripts/crate_roles.sh)." >&2
     exit 2
   fi
   CLIPPY_CONF_DIR="$ROOT/scripts/domain-clippy" \

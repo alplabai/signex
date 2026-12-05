@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Architecture guard (ADR-0001 D5: "a boundary that is not machine-checked
-# erodes"). Two rules, both read from `cargo metadata`:
+# erodes"). Five rules, all read from `cargo metadata`:
 #
 #   1. Workspace edges are an allow-list. Every normal (non-dev, non-build)
 #      dependency from one workspace crate on another must appear in
@@ -9,9 +9,17 @@
 #      deliberate, reviewed line in that file, not a side effect of a
 #      Cargo.toml edit. Removing an edge from the code without removing its
 #      line also fails, so the table stays the true graph.
-#   2. Domain crates stay UI-free. The crates listed under DOMAIN below may not
-#      depend on the UI / GPU stack (iced*, wgpu, winit, cryoglyph, rfd) or on
-#      signex-widgets / signex-app, directly.
+#   2. Every workspace crate has a role from a closed vocabulary (ROLES
+#      below), declared in its Cargo.toml as `[package.metadata.signex] role`
+#      and read through scripts/crate_roles.sh (#3531, #3541).
+#   3. Domain crates (role "domain") stay UI-free: no direct dependency on the
+#      UI / GPU stack (UI_STACK below).
+#   4. A domain crate depends only on domain crates (normal deps).
+#   5. "mixed" only shrinks: the mixed crates are exactly those listed in
+#      scripts/arch-mixed-crates.txt. A crate that becomes mixed (new, or from
+#      a stricter role) fails; a listed crate that is no longer mixed fails
+#      until its line is deleted.
+#   Vocabulary and plan: docs/architecture/crate-roles.md.
 #
 # jq.exe on Windows ends lines with CRLF; it is stripped so a local run
 # agrees with Linux CI.
@@ -23,23 +31,20 @@
 #   scripts/check_arch_guard.sh --generate # rewrite arch-edges.txt from the tree
 #
 # ARCH_GUARD_METADATA=<file> reads metadata JSON from a file instead of running
-# cargo (used by scripts/test_check_arch_guard.sh).
+# cargo, and ARCH_GUARD_MIXED=<file> replaces the mixed list (both used by
+# scripts/test_check_arch_guard.sh).
 #
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 EDGES="${ARCH_GUARD_EDGES:-$ROOT/scripts/arch-edges.txt}"
+MIXED="${ARCH_GUARD_MIXED:-$ROOT/scripts/arch-mixed-crates.txt}"
 
-# Crates holding domain logic: no UI toolkit, no GPU, no app.
-DOMAIN=(
-  signex-types signex-net signex-history signex-erc signex-erc-dsl signex-engine
-  signex-bom signex-output signex-library signex-sketch signex-bake
-  signex-3d-model-importer pcb-geom signex-drc signex-drc-dsl signex-i18n-ids
-  signex-commands signex-req signex-mcad signex-gerber signex-notebook signex-expr
-  signex-wavedrom
-)
-# signex-cell-runtime is not DOMAIN: it is the host side of Python cells (worker
-# processes, confinement, the runtime install), so it does IO by design.
+# The closed role vocabulary. `view`, `port` and `core` join when the first
+# crate or module of that kind exists (#3531).
+ROLES=(domain adapter app mixed)
+# signex-cell-runtime is mixed, not domain: it is the host side of Python cells
+# (worker processes, confinement, the runtime install), so it does IO by design.
 # scripts/arch-edges.txt still keeps UI crates out of it (DECISIONS, 2026-11-28).
 # Matched as exact names or, with a trailing *, as a prefix.
 UI_STACK=(iced 'iced_*' wgpu 'wgpu-*' naga winit cryoglyph glyphon rfd signex-widgets signex-i18n signex-app)
@@ -67,14 +72,15 @@ current_edges() {
   ' <<<"$META" | tr -d '\r' | sort -u
 }
 
-# The table's edges, one per line, without comments or blanks. `grep -v`
+# A table file's entries, one per line, without comments or blanks. `grep -v`
 # exits 1 when every line is a comment, which `set -e` / pipefail would turn
 # into a silent abort, so an all-comment table must read as empty.
-table_edges() {
-  [[ -f "$EDGES" ]] || return 0
-  { grep -v '^[[:space:]]*#' "$EDGES" || true; } \
+table_lines() {
+  [[ -f "$1" ]] || return 0
+  { grep -v '^[[:space:]]*#' "$1" || true; } | tr -d '\r' \
     | sed 's/[[:space:]]*#.*$//; s/[[:space:]]*$//; /^[[:space:]]*$/d' | sort -u
 }
+table_edges() { table_lines "$EDGES"; }
 
 if [[ "${1:-}" == "--generate" ]]; then
   # Keep the trailing `# ...` note of every edge that is still present, so a
@@ -120,7 +126,27 @@ while IFS= read -r edge; do
   fail=1
 done < <(comm -23 <(echo "$allowed") <(echo "$actual"))
 
-for crate in "${DOMAIN[@]}"; do
+# `<crate>\t<role>` per workspace crate, from the one reader of the roles.
+role_table="$(ARCH_GUARD_METADATA=<(printf '%s\n' "$META") bash "$ROOT/scripts/crate_roles.sh")"
+# The role of a crate: "-" when it is not a workspace crate.
+role_of() {
+  awk -F'\t' -v c="$1" '$1 == c { print $2; found = 1 } END { if (!found) print "-" }' <<<"$role_table"
+}
+
+while IFS=$'\t' read -r crate role; do
+  [[ -z "$crate" ]] && continue
+  if [[ -z "$role" ]]; then
+    echo "Arch guard: workspace crate '$crate' has no role."
+    echo "  Add [package.metadata.signex] role = \"...\" to its Cargo.toml, one of: ${ROLES[*]}."
+    echo "  See docs/architecture/crate-roles.md."
+    fail=1
+  elif [[ " ${ROLES[*]} " != *" $role "* ]]; then
+    echo "Arch guard: workspace crate '$crate' has the unknown role '$role'; the roles are: ${ROLES[*]}."
+    fail=1
+  fi
+done <<<"$role_table"
+
+for crate in $(awk -F'\t' '$2 == "domain" { print $1 }' <<<"$role_table"); do
   deps="$(jq -r --arg c "$crate" '
     .packages[] | select(.name == $c) | .dependencies[]
     | select(.kind == null) | .name
@@ -135,10 +161,31 @@ for crate in "${DOMAIN[@]}"; do
         fail=1
       fi
     done
+    dep_role="$(role_of "$dep")"
+    if [[ "$dep_role" != - && "$dep_role" != domain ]]; then
+      echo "Arch guard: domain crate '$crate' depends on '$dep', whose role is '${dep_role:-none}'."
+      echo "  A domain crate depends only on domain crates (#3531); move the code it needs into one."
+      fail=1
+    fi
   done <<<"$deps"
 done
 
+listed_mixed="$(table_lines "$MIXED")"
+actual_mixed="$(awk -F'\t' '$2 == "mixed" { print $1 }' <<<"$role_table" | sort -u)"
+while IFS= read -r crate; do
+  [[ -z "$crate" ]] && continue
+  echo "Arch guard: crate '$crate' is mixed but not listed in scripts/arch-mixed-crates.txt."
+  echo "  The mixed crates only shrink (#3531): give it a stricter role (domain, adapter or app)."
+  fail=1
+done < <(comm -13 <(echo "$listed_mixed") <(echo "$actual_mixed"))
+while IFS= read -r crate; do
+  [[ -z "$crate" ]] && continue
+  echo "Arch guard: scripts/arch-mixed-crates.txt lists '$crate', which is no longer a mixed crate."
+  echo "  Delete the line so the list only shrinks."
+  fail=1
+done < <(comm -23 <(echo "$listed_mixed") <(echo "$actual_mixed"))
+
 if [[ $fail -eq 0 ]]; then
-  echo "Arch guard: OK — $(echo "$actual" | grep -c .) workspace edges match the table; domain crates are UI-free."
+  echo "Arch guard: OK — $(echo "$actual" | grep -c .) workspace edges match the table; every crate has a role; domain crates are UI-free and depend only on domain crates; $(echo "$actual_mixed" | grep -c .) mixed crates, as listed."
 fi
 exit $fail

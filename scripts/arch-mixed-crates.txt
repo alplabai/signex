@@ -1,0 +1,10 @@
+# The workspace crates whose role is "mixed": code not yet moved to its
+# hexagonal place (#2326), which keeps only the edge allow-list and the rules
+# it already had. Checked by scripts/check_arch_guard.sh; the list only
+# shrinks. A crate leaves it in the PR that gives it a stricter role.
+signex-cell-runtime
+signex-gfx
+signex-i18n
+signex-library-server
+signex-renderer
+signex-widgets

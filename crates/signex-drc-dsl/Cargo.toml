@@ -27,3 +27,6 @@ test-support = ["dep:uuid"]
 
 [lints]
 workspace = true
+
+[package.metadata.signex]
+role = "domain"
