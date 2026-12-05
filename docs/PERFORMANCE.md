@@ -329,7 +329,7 @@ also starts a blocking-pool thread.
 To settle it on Windows, run the walk alone with its output:
 
 ```text
-cargo test -p signex-app --lib every_id_survives_junk_in_each_operand -- --exact --nocapture
+cargo test -p signex-app --lib test_adapter::hostile_tests::every_id_survives_junk_in_each_operand -- --exact --nocapture
 ```
 
 Read the result this way:
