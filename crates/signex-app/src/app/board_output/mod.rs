@@ -305,7 +305,7 @@ impl crate::app::Signex {
                     &board,
                     path,
                     signex_renderer::board3d::StepSchema::default(),
-                    true,
+                    false,
                 );
             }
             M::StepBuilt { board, path, built } => {
