@@ -302,8 +302,10 @@ fn classify(
 ) -> Vec<Option<(usize, f32)>> {
     let rgb = |p: &[u8]| [p[0], p[1], p[2]];
     pixels
-        .chunks_exact(4)
-        .zip(ground.chunks_exact(4))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(ground.as_chunks::<4>().0)
         .zip(mask)
         .map(|((px, under), masked)| {
             if *masked {
@@ -433,8 +435,10 @@ fn window_pixels(pcb: &PcbCanvas, layers_drawn: Layers) -> Vec<u8> {
 fn text_mask(with_text: &[u8], without: &[u8]) -> Vec<bool> {
     let side = SIDE as usize;
     let changed: Vec<bool> = with_text
-        .chunks_exact(4)
-        .zip(without.chunks_exact(4))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(without.as_chunks::<4>().0)
         .map(|(a, b)| a[..3] != b[..3])
         .collect();
     let mut mask = vec![false; changed.len()];
