@@ -26,7 +26,7 @@ define_ids! {
     FAB_OUTPUTS_ASSEMBLY_SVG = "fab-outputs-assembly-svg";
     FAB_OUTPUTS_ASSEMBLY_SVG_DETAIL = "fab-outputs-assembly-svg-detail";
     FAB_OUTPUTS_STEP = "fab-outputs-step";
-    FAB_OUTPUTS_STEP_NO_VIAS = "fab-outputs-step-no-vias";
+    FAB_OUTPUTS_STEP_INCLUDE_VIAS = "fab-outputs-step-include-vias";
     FAB_OUTPUTS_DESTINATION = "fab-outputs-destination";
     FAB_OUTPUTS_NAME = "fab-outputs-name";
     FAB_OUTPUTS_FOLDER = "fab-outputs-folder";

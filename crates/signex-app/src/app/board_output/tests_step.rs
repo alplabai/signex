@@ -249,3 +249,51 @@ fn the_cli_can_leave_the_vias_out() {
     settle(&mut app, task);
     assert!(read_step(&file).contains("=MANIFOLD_SOLID_BREP('Board'"));
 }
+
+/// #2498: without `vias` the model has no via hole walls and the answer
+/// says `vias` is false; the menu's file dialog path leaves them out too.
+#[test]
+fn the_cli_leaves_the_vias_out_by_default() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    let file = dir.path().join("default.step");
+    let document = format!("document={}", board.display());
+    let path = format!("path={}", file.display());
+    let (outcome, task) = headless(&mut app, &[&document, &path]);
+    let CommandOutcome::Answered(answer) = outcome else {
+        panic!("not answered: {outcome:?}");
+    };
+    assert_eq!(answer["vias"], false);
+    settle(&mut app, task);
+    let text = read_step(&file);
+    assert!(text.contains("=MANIFOLD_SOLID_BREP('Board'"));
+    assert!(!text.contains("Hole "), "no via hole wall");
+
+    let menu_file = dir.path().join("menu.step");
+    let task = output(
+        &mut app,
+        BoardOutputMsg::StepPathChosen {
+            board,
+            path: menu_file.clone(),
+        },
+    );
+    settle(&mut app, task);
+    assert!(!read_step(&menu_file).contains("Hole "), "no via hole wall");
+}
+
+/// #2498: `vias=true` cuts the via's hole wall into the board body.
+#[test]
+fn vias_true_cuts_the_vias() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board) = app_with_board(dir.path());
+    let file = dir.path().join("with-vias.step");
+    let document = format!("document={}", board.display());
+    let path = format!("path={}", file.display());
+    let (outcome, task) = headless(&mut app, &[&document, &path, "vias=true"]);
+    let CommandOutcome::Answered(answer) = outcome else {
+        panic!("not answered: {outcome:?}");
+    };
+    assert_eq!(answer["vias"], true);
+    settle(&mut app, task);
+    assert!(read_step(&file).contains("Hole "), "the via's hole wall");
+}
