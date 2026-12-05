@@ -837,8 +837,8 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     "query_bom",
                     "change_component",
                     // #3571: the library queries reach only the libraries of
-                    // the named document's project (optional: the active one
-                    // when left out).
+                    // the named document's project (optional in the catalog;
+                    // on the agent channel, refused when left out).
                     "query_library",
                     "search_parts",
                 ]

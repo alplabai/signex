@@ -19,7 +19,14 @@ impl Signex {
             return Err("`query_library` needs the operand `library`".to_string());
         };
         // On the agent channel `document` names the project whose libraries
-        // may be read (#3571).
+        // may be read, and is needed (#3571).
+        if self.agent.serving && args.operand("document").is_none() {
+            return Err(
+                "`query_library` needs the operand `document` on the agent channel: it reads \
+                 only the libraries of that document's project"
+                    .to_string(),
+            );
+        }
         let library = self.open_library_scoped(named, args)?;
         let one = match text_operand(args, "part") {
             Some(part) => Some(library_row(library, part)?),

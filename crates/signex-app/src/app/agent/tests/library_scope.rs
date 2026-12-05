@@ -281,6 +281,20 @@ fn the_window_still_reaches_every_open_library() {
     assert!(why.contains("is not open"), "{why}");
 }
 
+/// `query_library` on the channel needs its `document`, as `search_parts`
+/// does; it is not answered "not a library of the document's project".
+#[test]
+fn query_library_on_the_channel_needs_its_document() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (mut app, id_a, _) = two_projects(a.path(), b.path());
+    let bare = line(&app, "query_library", json!({"library": id_a.to_string()}));
+    let reply = reply_now(&mut app, bare).expect("answered");
+    assert_ne!(reply["status"], "answered", "{reply}");
+    let text = reply.to_string();
+    assert!(text.contains("needs the operand `document`"), "{text}");
+    assert!(!text.contains(RULE), "{text}");
+}
+
 /// `search_parts` on the channel needs a `document` and then lists only that
 /// project's libraries' parts; the window searches every open library.
 #[test]
