@@ -69,15 +69,33 @@ const MIN_COVERAGE: f32 = 0.05;
 /// How far the text mask is grown round the pixels the text layer changes:
 /// the anti-aliased fringe the two rasterisers place differently.
 const MASK_GROW_PX: usize = 2;
-/// Placeholder bound, to be set from a measured run: a colour's two counts
-/// may differ by the larger of this share of the render's count and
-/// `EDGE_SLACK` times the colour's edge length. Each rasteriser decides an
-/// edge pixel on its own coverage rule, so up to about half of the edge
-/// pixels can land on either side; 2 % covers a fill with a short edge.
+/// The bound: a colour's two ink totals may differ by the larger of this
+/// share of the render's total and [`EDGE_SLACK`] times the colour's edge
+/// pixels, since the rasterisers differ only in how they cover an edge.
+/// 2 % covers a fill with a short edge.
+///
+/// Measured 2026-12-05 on gw2 (vello_cpu) at 2ca7d3f18, Light and Dark
+/// identical, text mask 468 px (render / window / edge px):
+///
+/// | ink                  | render | window | edge |
+/// |----------------------|--------|--------|------|
+/// | top copper           | 2109.8 | 2110.0 | 1086 |
+/// | top copper a=0.38    | 6984.0 | 6984.3 |  334 |
+/// | bottom copper a=0.35 |  375.2 |  375.2 |   78 |
+/// | keepout              |  765.7 |  804.6 |  446 |
+/// | keepout a=0.50       |  331.4 |  268.1 |  338 |
+/// | board edge           | 3626.4 | 3745.7 | 1996 |
+/// | top silkscreen       | 2627.0 | 2623.8 |  460 |
+///
+/// The worst margin, keepout a=0.50, is 63.3, or 0.187 per edge pixel. It
+/// is anti-aliasing of the 2 px, half-alpha diagonal hatch line, which both
+/// sides draw the same way. [`EDGE_SLACK`] allows about twice that margin:
+/// 126.75 there, 167.25 for keepout (38.9 measured), 748.5 for the board
+/// edge (119.3 measured).
 const RELATIVE_SLACK: f64 = 0.02;
-/// See [`RELATIVE_SLACK`]: the share of a colour's edge pixels the two
-/// images may disagree on.
-const EDGE_SLACK: f64 = 0.5;
+/// See [`RELATIVE_SLACK`]: about twice the worst measured difference per
+/// edge pixel (0.187).
+const EDGE_SLACK: f64 = 0.375;
 /// The window's camera for the render's region: the origin at the centre
 /// of the image, 25 px per mm.
 const CAMERA: (f32, f32, f32) = (
