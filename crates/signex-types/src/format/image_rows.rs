@@ -57,9 +57,10 @@ pub(in crate::format) fn with_placements(
     placements
 }
 
-/// Whether `drawing` is written among the `drawings` (an image is not).
+/// Whether `drawing` is written among the `drawings`: an image and a timing
+/// diagram (`timing_rows`) are not.
 pub(in crate::format) fn is_drawing_row(drawing: &SchDrawing) -> bool {
-    !matches!(drawing, SchDrawing::Image(_))
+    !matches!(drawing, SchDrawing::Image(_) | SchDrawing::TimingDiagram(_))
 }
 
 #[cfg(test)]

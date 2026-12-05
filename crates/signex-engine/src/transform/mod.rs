@@ -677,7 +677,8 @@ impl Engine {
                         | SchDrawing::Dimension(_)
                         | SchDrawing::Table(_)
                         | SchDrawing::Image(_)
-                        | SchDrawing::Curve(_) => {}
+                        | SchDrawing::Curve(_)
+                        | SchDrawing::TimingDiagram(_) => {}
                     }
                     true
                 })

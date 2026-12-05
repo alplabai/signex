@@ -535,7 +535,7 @@ fn current_color(drawing: Option<&SchDrawing>) -> Option<StrokeColor> {
         SchDrawing::Bezier(b) => b.stroke_color,
         SchDrawing::Dimension(d) => d.stroke_color,
         SchDrawing::Curve(c) => c.stroke_color,
-        SchDrawing::Table(_) | SchDrawing::Image(_) => None,
+        SchDrawing::Table(_) | SchDrawing::Image(_) | SchDrawing::TimingDiagram(_) => None,
     })
 }
 
