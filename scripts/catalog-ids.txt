@@ -35,6 +35,7 @@ attach_notebook_file
 auto_place
 autoplace_fields
 back_annotate_schematics
+bind_timing_lane
 block_add
 block_group
 block_group_set
@@ -425,6 +426,7 @@ query_pins
 query_power_tree
 query_provenance
 query_rail_budget
+query_timing_diagrams
 read_document
 read_output_job
 reannotate_board

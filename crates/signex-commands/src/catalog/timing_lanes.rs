@@ -9,12 +9,12 @@ use super::{
 use signex_i18n_ids::command_ids;
 
 /// `bind_timing_lane`: lane `lane` (its index, from 0, spacers counted) of
-/// the diagram `uuid` bound to `net`, a net or a bus member's name; no
+/// the diagram `id` bound to `net`, a net or a bus member's name; no
 /// `net`, or an empty one, removes the binding. One undo step, as a pick
 /// in Properties ▸ Lanes and nets.
 pub const BIND_TIMING_LANE: &[Operand] = &[
     required("document", OperandKind::Document),
-    required("uuid", OperandKind::Text),
+    required("id", OperandKind::Text),
     required("lane", OperandKind::Text),
     optional("net", OperandKind::Text),
 ];

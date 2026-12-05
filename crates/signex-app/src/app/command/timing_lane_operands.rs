@@ -1,4 +1,4 @@
-//! `bind_timing_lane document=<sheet> uuid=<diagram> lane=<index> [net=..]`
+//! `bind_timing_lane document=<sheet> id=<diagram> lane=<index> [net=..]`
 //! (#3522 W6): lane `lane` of the timing diagram bound to `net`, or its
 //! binding removed when `net` is missing or empty; the same edit as a pick
 //! in Properties ▸ Lanes and nets, one undo step. Answers with the
@@ -13,11 +13,11 @@ use crate::app::{Message, Signex};
 
 type Ran = (CommandOutcome, Task<Message>);
 
-/// The `uuid` operand as a diagram id.
+/// The `id` operand as a diagram id.
 fn diagram_id(args: &CommandArgs) -> Result<Uuid, String> {
-    let id = text(args, "uuid")?;
+    let id = text(args, "id")?;
     Uuid::parse_str(id.trim())
-        .map_err(|_| format!("`uuid` must be a timing diagram id (a uuid), got `{id}`"))
+        .map_err(|_| format!("`id` must be a timing diagram id (a uuid), got `{id}`"))
 }
 
 /// The `lane` operand: a lane index from 0, spacers counted.
@@ -28,7 +28,7 @@ fn lane_index(args: &CommandArgs) -> Result<u32, String> {
         .map_err(|_| format!("`lane` must be a lane index from 0, got `{raw}`"))
 }
 
-/// `bind_timing_lane document=.. uuid=.. lane=.. [net=..]`.
+/// `bind_timing_lane document=.. id=.. lane=.. [net=..]`.
 pub(super) fn bind_timing_lane(app: &mut Signex, args: &CommandArgs) -> Ran {
     run_edit(app, args, |app| {
         let id = diagram_id(args)?;

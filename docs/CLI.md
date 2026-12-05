@@ -1340,11 +1340,11 @@ Properties row runs them.
 ## Timing lanes and nets
 
 ```text
-bind_timing_lane document=<sheet> uuid=<diagram> lane=<index> [net=<net>]
+bind_timing_lane document=<sheet> id=<diagram> lane=<index> [net=<net>]
 query_timing_diagrams document=<sheet>
 ```
 
-`bind_timing_lane` (#3522) binds lane `lane` of the timing diagram `uuid`
+`bind_timing_lane` (#3522) binds lane `lane` of the timing diagram `id`
 (its index from 0, spacers counted) to `net`, a net or a bus member such as
 `D3`, as a pick in Properties ▸ Lanes and nets does, one undo step. The
 binding records the lane's name now, so binding a stale lane again (or

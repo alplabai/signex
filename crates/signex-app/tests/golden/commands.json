@@ -170,6 +170,11 @@
     "category": "pcb_sync"
   },
   {
+    "id": "bind_timing_lane",
+    "group": "Schematic",
+    "category": "edit"
+  },
+  {
     "id": "block_add",
     "group": "General",
     "category": "edit"
@@ -2118,6 +2123,11 @@
     "id": "query_rail_budget",
     "group": "General",
     "category": "validation"
+  },
+  {
+    "id": "query_timing_diagrams",
+    "group": "General",
+    "category": "file"
   },
   {
     "id": "read_document",

@@ -33,6 +33,7 @@ attach_notebook_file	-	f2929686b07ef725
 auto_place	EditablePcb	22ecd9f10a206528
 autoplace_fields	-	4e7c417219dca1bf
 back_annotate_schematics	PcbSync	f376c8a55ce521dd
+bind_timing_lane	-	4e7c417219dca1bf
 block_add	-	4e7c417219dca1bf
 block_group	-	4e7c417219dca1bf
 block_group_set	-	4e7c417219dca1bf
@@ -423,6 +424,7 @@ query_pins	-	f2929686b07ef725
 query_power_tree	-	f2929686b07ef725
 query_provenance	-	f2929686b07ef725
 query_rail_budget	-	f2929686b07ef725
+query_timing_diagrams	-	f2929686b07ef725
 read_document	-	f2929686b07ef725
 read_output_job	-	f2929686b07ef725
 reannotate_board	Pcb	0cb63c9a2aad9cbf

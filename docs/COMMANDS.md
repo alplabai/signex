@@ -310,6 +310,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `query_power_tree` | Query the project's power tree | design | — | — |
 | `query_provenance` | Query who made each undo step | file | — | — |
 | `query_rail_budget` | Query the project's rail budget | validation | — | — |
+| `query_timing_diagrams` | List a sheet's timing diagrams and their lanes' nets | file | — | — |
 | `read_document` | Read document | file | — | — |
 | `read_output_job` | Read an Export Job: its outputs, profiles, history and run | design | — | — |
 | `recover_library` | Recover a library that is missing or has lost its history | file | — | — |
@@ -413,6 +414,7 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `assign_footprints` | Assign footprints | design | — | — |
 | `assign_net_class` | Assign net to class | design | — | — |
 | `back_annotate_schematics` | Back-annotate the board's designators and values to the schematic | pcb_sync | — | — |
+| `bind_timing_lane` | Bind a timing diagram lane to a net | edit | — | — |
 | `break_union` | Break the selected union | edit | — | — |
 | `bring_to_front` | Bring to front | modify | — | — |
 | `bring_to_front_of` | Bring to front of | modify | — | — |

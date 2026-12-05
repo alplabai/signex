@@ -414,6 +414,8 @@ signex_standard	hint	-	-	set_image
 signex_standard	hint	-	-	relink_image
 signex_standard	hint	-	-	show_image_in_folder
 signex_standard	hint	-	-	list_image_assets
+signex_standard	hint	-	-	bind_timing_lane
+signex_standard	hint	-	-	query_timing_diagrams
 signex_standard	hint	-	Esc	cancel_current_tool
 signex_standard	hint	-	Enter	placement_accept
 signex_standard	hint	-	Tab	placement_properties
@@ -1173,6 +1175,8 @@ classic	hint	-	-	set_image
 classic	hint	-	-	relink_image
 classic	hint	-	-	show_image_in_folder
 classic	hint	-	-	list_image_assets
+classic	hint	-	-	bind_timing_lane
+classic	hint	-	-	query_timing_diagrams
 classic	hint	-	Esc	cancel_current_tool
 classic	hint	-	-	placement_accept
 classic	hint	-	-	placement_properties

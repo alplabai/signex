@@ -112,6 +112,9 @@ back_annotate_schematics	operand_handler	run_operands: named document	core	origi
 back_annotate_schematics	in_window_rewrite	document_window	gui	window	routing
 back_annotate_schematics	refusal_needs	PcbSync	gui	active document,window	routing
 back_annotate_schematics	headless_missing_operand	needs `document`	core	none	routing
+bind_timing_lane	operand_handler	run_operands: named document	core	origin	handler
+bind_timing_lane	refusal_needs_operands	needs_operands_reason	gui	none	routing
+bind_timing_lane	headless_missing_operand	needs `document`	core	none	routing
 block_add	operand_handler	run_operands: named document	core	origin	handler
 block_add	refusal_needs_operands	needs_operands_reason	gui	none	routing
 block_add	headless_missing_operand	needs `document`	core	none	routing
@@ -1538,6 +1541,8 @@ query_provenance	query	run_query	core	origin	handler
 query_provenance	headless_missing_operand	needs `document`	core	none	routing
 query_rail_budget	query	run_query	core	origin	handler
 query_rail_budget	headless_missing_operand	needs `document`	core	none	routing
+query_timing_diagrams	query	run_query	core	origin	handler
+query_timing_diagrams	headless_missing_operand	needs `document`	core	none	routing
 read_document	query	run_query	core	origin	handler
 read_document	headless_missing_operand	needs `document`	core	none	routing
 read_output_job	operand_handler	run_operands: active-tab gate unless a document is named	gui	none	handler

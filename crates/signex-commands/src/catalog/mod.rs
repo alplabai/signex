@@ -790,6 +790,7 @@ mod tests {
             ("notebook.rs", include_str!("notebook.rs")),
             ("bom.rs", include_str!("bom.rs")),
             ("start_screen.rs", include_str!("start_screen.rs")),
+            ("timing_lanes.rs", include_str!("timing_lanes.rs")),
         ];
 
         let mut missing: Vec<String> = Vec::new();

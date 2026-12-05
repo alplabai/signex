@@ -29,7 +29,7 @@ fn builtin_profile_hash_and_bytes_are_unchanged_by_the_drc_section() {
     let p = builtin_profile();
     assert_eq!(
         p.content_sha256(),
-        "ef2afb4f0c977a5c7d2c88e4714fb527b7d2632a4cf1fbeaa1e034549dc61983"
+        "cb7b06bb452f32152f629872f92d69177f0158b882cb2bb1b30cbef13c8942f8"
     );
     assert!(
         !String::from_utf8(p.to_json_bytes())

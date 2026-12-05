@@ -201,7 +201,7 @@ fn bind_timing_lane_headless_binds_and_unbinds_in_one_step_each() {
     let dir = tempfile::tempdir().expect("tempdir");
     let (mut app, path) = app_in(dir.path());
     let document = format!("document={}", path.display());
-    let uuid = format!("uuid={}", diagram_id());
+    let uuid = format!("id={}", diagram_id());
 
     let bind = |app: &mut Signex, rest: &[&str]| {
         let mut operands = vec![document.as_str(), uuid.as_str()];

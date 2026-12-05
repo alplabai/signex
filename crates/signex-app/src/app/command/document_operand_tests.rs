@@ -538,6 +538,9 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     "rules_add",
                     "rules_set",
                     "rules_remove",
+                    // #3522: the named sheet's timing diagrams and lanes.
+                    "bind_timing_lane",
+                    "query_timing_diagrams",
                     "rules_enable",
                     "rules_effective",
                     "rules_explain",
