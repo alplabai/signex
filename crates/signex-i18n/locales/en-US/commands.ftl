@@ -1033,6 +1033,7 @@ cmd-notebook-attachments = List the notebook's attachments and their stale marks
 cmd-export-notebook-timeline = Export a measurement timeline as a CSV file
 cmd-mark-notebook-attachment-valid = Mark a stale attachment or reading as still valid
 cmd-attach-notebook-file = Copy a file into the notebook as an attachment
+cmd-notebook-timing-svg = Give a notebook timing block as SVG, or save it to a file
 # reports-rows
 # #2923, mockup row 4: Tools ▸ Reports rows for the board in view.
 cmd-board-print = Open Board Print / PDF on the board in view

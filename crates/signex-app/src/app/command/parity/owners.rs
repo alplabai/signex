@@ -803,6 +803,8 @@ const OPERAND_DOCUMENT: &[&str] = &[
     // Mockup row 196: the notebook tab's text, written on Save.
     "notebook_fix_reference",
     "notebook_insert",
+    // #3522: a timing block's SVG, written to `path` when it names one.
+    "notebook_timing_svg",
     "open_document",
     "panelize_board",
     "place_aligned_dimension",

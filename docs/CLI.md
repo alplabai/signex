@@ -2348,8 +2348,11 @@ signex-cli notebook export-pdf --project buck-3v3.snxprj [--out <file>] [--overw
     [--notebook generated/design-report] [--pages all|current|3-7]
     [--paper document|a4|letter] [--variant <name>] [--annotations <kinds>]
     [--stale warn|fail] [--no-title-block] [--no-contents] [--no-bookmarks]
-    [--python-source] [--json] [run options]
+    [--print-block-source] [--json] [run options]
 ```
+
+`--print-block-source` prints the source of Python cells and timing blocks
+above what they print (#3522); `--python-source`, its old name, still works.
 
 `export-pdf` is `run <project> export_notebook_pdf --arg document=<project>
 --arg ... --allow export`: it writes the notebook as a PDF file (the default
@@ -2360,6 +2363,21 @@ file. A stale reference under `--stale fail` refuses the export (exit code 1).
 The file is a `.pdf`, never a Signex document, and a file that is there (the
 default one included) is replaced only with `--overwrite`.
 The settings and the answer are in [NOTEBOOK_PDF.md](NOTEBOOK_PDF.md).
+
+```
+signex-cli run <project> notebook_timing_svg --arg document=<project> \
+    --arg label=<block> [--arg path=<file.svg>] --allow export
+```
+
+`notebook_timing_svg` (#3522) draws the notebook's timing block `label` as
+SVG, in the print theme on a transparent background. Without `path` the
+answer holds the SVG text (`label`, `svg`); with it the file is written
+(relative to the project folder, a `.svg`; a file there is replaced) and
+the answer holds `label`, `path` and `bytes`. A label
+no block has, or a block whose WaveJSON does not read, is refused with the
+reason. `notebook_insert --arg kind=timing --arg name=<template>` inserts a
+template into the open notebook tab. See
+[DESIGN_NOTEBOOK_TAB.md](DESIGN_NOTEBOOK_TAB.md), "Commands".
 
 ### Part heights
 
