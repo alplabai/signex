@@ -288,7 +288,7 @@ set_image	edit	Set one field of a placed image	-	Schematic	-	-	RequiresDocument(
 relink_image	edit	Point images at another image file	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	path:path,file:text?,id:text?,document:document?
 show_image_in_folder	edit	Show an image's file in its folder	-	Schematic	-	-	RequiresDocument(Schematic)	-	id:text,document:document?
 list_image_assets	file	List the project's image assets	-	General	-	-	Always	-	document:document
-bind_timing_lane	edit	Bind a timing diagram lane to a net	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document,uuid:text,lane:text,net:text?
+bind_timing_lane	edit	Bind a timing diagram lane to a net	-	Schematic	-	-	RequiresDocument(Schematic)	mutates_doc,undoable	document:document,id:text,lane:text,net:text?
 query_timing_diagrams	file	List a sheet's timing diagrams and their lanes' nets	-	General	-	-	Always	-	document:document
 cancel_current_tool	interactive	Cancel current stage / exit placement mode	-	General	-	-	Always	gui_only	-
 placement_accept	interactive	Accept current placement or move stage	-	General	-	-	Always	gui_only	-
