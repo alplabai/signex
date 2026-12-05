@@ -155,6 +155,69 @@ pub fn dialog() -> Padding {
     Padding::new(SP.xl)
 }
 
+/// A small ghost button's padding (a popover's close, a "Show all").
+pub fn compact_button() -> Padding {
+    xy(
+        super::metrics::COMPACT_BUTTON_PAD_X,
+        super::metrics::COMPACT_BUTTON_PAD_Y,
+    )
+}
+
+/// [`compact_button`] a little taller (a popover's Reset, Clear).
+pub fn compact_button_tall() -> Padding {
+    xy(
+        super::metrics::COMPACT_BUTTON_PAD_X,
+        super::metrics::COMPACT_BUTTON_TALL_PAD_Y,
+    )
+}
+
+/// A one-glyph step button (a column's move arrows): sides only.
+pub fn stepper() -> Padding {
+    horizontal(super::metrics::STEPPER_PAD_X)
+}
+
+/// An item of a small menu card.
+pub fn menu_item() -> Padding {
+    xy(
+        super::metrics::MENU_ITEM_PAD_X,
+        super::metrics::MENU_ITEM_PAD_Y,
+    )
+}
+
+/// The edge inside a small menu card.
+pub fn menu_card() -> Padding {
+    Padding::new(super::metrics::MENU_CARD_PAD)
+}
+
+/// An outlined action button (an empty state's "Clear filters").
+pub fn outline_action() -> Padding {
+    xy(
+        super::metrics::OUTLINE_ACTION_PAD_X,
+        super::metrics::OUTLINE_ACTION_PAD_Y,
+    )
+}
+
+/// The card a part's details open with.
+pub fn detail_card() -> Padding {
+    Padding::new(super::metrics::DETAIL_CARD_PAD)
+}
+
+#[cfg(test)]
+mod list_insets_tests {
+    use super::*;
+
+    #[test]
+    fn the_components_list_insets_keep_their_values() {
+        assert_eq!(compact_button(), Padding::from([1.0, 6.0]));
+        assert_eq!(compact_button_tall(), Padding::from([2.0, 6.0]));
+        assert_eq!(stepper(), Padding::from([0.0, 4.0]));
+        assert_eq!(menu_item(), Padding::from([5.0, 10.0]));
+        assert_eq!(menu_card(), Padding::new(4.0));
+        assert_eq!(outline_action(), Padding::from([3.0, 8.0]));
+        assert_eq!(detail_card(), Padding::new(10.0));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

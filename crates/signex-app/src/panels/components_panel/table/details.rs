@@ -80,7 +80,7 @@ pub(crate) fn details_extras<'a>(
         };
         col = col.push(
             button(text(label).size(HINT_TEXT_SIZE))
-                .padding([1.0, 6.0])
+                .padding(crate::kit::inset::compact_button())
                 .on_press(msg(ComponentsTableMsg::ShowAllParametersToggled))
                 .style(crate::panels::form_look::ghost_button)
                 .boxed(),
@@ -152,13 +152,9 @@ fn link_button<'a>(
     press: ComponentsTableMsg,
 ) -> Element<'a, LibraryMessage> {
     button(text(user_text(label)).size(ROW_TEXT_SIZE).color(link))
-        .padding(0)
+        .padding(iced::Padding::ZERO)
         .on_press(msg(press))
-        .style(move |_: &iced::Theme, _: button::Status| button::Style {
-            background: None,
-            text_color: link,
-            ..button::Style::default()
-        })
+        .style(crate::kit::button::flat_ink(link))
         .boxed()
 }
 

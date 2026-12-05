@@ -4,8 +4,8 @@
 
 use std::path::Path;
 
-use iced::widget::{Column, column, container, row, svg};
-use iced::{Background, Border, Color, Element, Length, Theme, Widget as _};
+use iced::widget::{Column, column, container, row};
+use iced::{Color, Element, Length, Widget as _};
 use signex_i18n::{Localized, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::tree_view::TreeIcon;
@@ -13,6 +13,7 @@ use signex_widgets::{button, text};
 
 use super::super::{PanelContext, PanelMsg};
 use super::{ProjectsMsg, SP, TS};
+use crate::kit::{self, button_faces, frame, inset, surface};
 use crate::styles::tokens::{Overlay, overlay, resolve};
 use crate::styles::{self, ChromeMetrics, Radii, ti};
 
@@ -48,14 +49,7 @@ pub(crate) fn view<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
 
 /// A project glyph of [`GLYPH`] px tinted `ink`.
 fn project_glyph<'a>(ink: Color) -> Element<'a, PanelMsg> {
-    svg(TreeIcon::SnxProject.svg())
-        .width(GLYPH)
-        .height(GLYPH)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        })
-        .boxed()
+    kit::svg_glyph(TreeIcon::SnxProject.svg(), GLYPH, Some(ink))
 }
 
 /// The dashed `line_strong` edge of a hint or empty card (mockup `.hint`,
@@ -80,14 +74,7 @@ fn empty_card<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
         .height(DISC)
         .center_x(DISC)
         .center_y(DISC)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(sunken)),
-            border: Border {
-                radius: (DISC / 2.0).into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(surface::rounded_fill(Some(sunken), DISC / 2.0));
     let title = text(t!(i18n, ids::PANELS_PROJECTS_NONE_OPEN))
         .size(TS.body)
         .color(ti(tokens.text))
@@ -152,28 +139,12 @@ fn card_button<'a>(
         .wrapping(iced::widget::text::Wrapping::None);
     let btn = button(container(face).center_y(Length::Fill))
         .height(ChromeMetrics::DEFAULT.field)
-        .padding([0.0, BUTTON_PAD_X])
+        .padding(inset::horizontal(BUTTON_PAD_X))
         .on_press(PanelMsg::Projects(msg));
     if primary {
         return btn.style(styles::primary_button(tokens)).boxed();
     }
-    let (field, edge) = (r.field, ti(tokens.border));
-    let hover = overlay(tokens, Overlay::Hover);
-    btn.style(move |_: &Theme, status: button::Status| button::Style {
-        background: Some(Background::Color(match status {
-            button::Status::Hovered | button::Status::Pressed => hover,
-            _ => field,
-        })),
-        text_color: ink,
-        border: Border {
-            width: 1.0,
-            color: edge,
-            radius: Radii::GRAPHITE.button.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    })
-    .boxed()
+    btn.style(button_faces::field_swap(tokens)).boxed()
 }
 
 /// The Recent projects header: a chevron and the uppercase label over a
@@ -207,21 +178,10 @@ fn recent_header<'a>(ctx: &'a PanelContext) -> Element<'a, PanelMsg> {
             left: 2.0,
         })
         .on_press(PanelMsg::Projects(ProjectsMsg::RecentToggled))
-        .style(|_: &Theme, _| button::Style::default());
-    let line = r.line_soft;
+        .style(kit::button::bare);
     let ruled = container(header)
         .width(Length::Fill)
-        .style(move |_: &Theme| {
-            let mut border = Border {
-                color: line,
-                ..Border::default()
-            };
-            border.top = iced::border::Side::default().width(1.0);
-            container::Style {
-                border,
-                ..container::Style::default()
-            }
-        });
+        .style(frame::top(r.line_soft));
     container(ruled)
         .padding(iced::Padding {
             top: SP.m,
@@ -262,25 +222,18 @@ fn recent_row<'a>(path: &'a Path, ctx: &'a PanelContext) -> Element<'a, PanelMsg
     let row_button = button(container(face).center_y(Length::Fill))
         .width(Length::Fill)
         .height(ChromeMetrics::DEFAULT.row)
-        .padding([0.0, ROW_GAP])
+        .padding(inset::horizontal(ROW_GAP))
         .on_press(PanelMsg::Projects(ProjectsMsg::RecentProjectPressed(
             path.to_path_buf(),
         )))
-        .style(move |_: &Theme, status: button::Status| button::Style {
-            background: match status {
-                button::Status::Hovered => Some(Background::Color(hover)),
-                button::Status::Pressed => Some(Background::Color(pressed)),
-                _ => None,
-            },
-            text_color: ink,
-            border: Border {
-                radius: Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            ..button::Style::default()
-        });
+        .style(button_faces::washed(
+            hover,
+            pressed,
+            Some(ink),
+            Radii::GRAPHITE.small,
+        ));
     container(row_button)
-        .padding([0.0, SP.s])
+        .padding(inset::horizontal(SP.s))
         .width(Length::Fill)
         .boxed()
 }

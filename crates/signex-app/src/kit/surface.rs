@@ -305,6 +305,42 @@ pub fn form_box(
     }
 }
 
+/// `fill` at `radius`, with a hairline `edge` only while `outlined` (a
+/// group chip a drag would land on).
+pub fn outlined_when(
+    fill: Color,
+    edge: Color,
+    outlined: bool,
+    radius: f32,
+) -> impl Fn(&Theme) -> container::Style + 'static {
+    move |theme: &Theme| {
+        if outlined {
+            framed(Some(fill), edge, radius)(theme)
+        } else {
+            rounded_fill(Some(fill), radius)(theme)
+        }
+    }
+}
+
+/// The light grey a readout is drawn in over the editors' fixed dark canvas
+/// backdrop.
+pub const CANVAS_READOUT_INK: Color = Color::from_rgb(0.80, 0.82, 0.85);
+
+#[cfg(test)]
+mod outlined_when_tests {
+    use super::*;
+
+    #[test]
+    fn the_outline_shows_only_while_on() {
+        let at = |on| outlined_when(Color::WHITE, Color::BLACK, on, 9.0)(&Theme::Dark);
+        assert_eq!(at(true).border.width, HAIRLINE);
+        assert_eq!(at(true).border.color, Color::BLACK);
+        assert_eq!(at(false).border.width, 0.0);
+        assert_eq!(at(false).border.radius, 9.0.into());
+        assert_eq!(at(false).background, Some(Background::Color(Color::WHITE)));
+    }
+}
+
 #[cfg(test)]
 mod footprint_properties_tests {
     use super::*;
