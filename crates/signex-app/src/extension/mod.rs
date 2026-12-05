@@ -53,6 +53,11 @@ use iced::Task;
 pub use crate::app::Message;
 /// The dock region a panel is docked in, for `Panels::add` (#3086).
 pub use crate::dock::PanelPosition;
+/// How an extension runs a catalog command, its own or a built-in one:
+/// `update` returns `Message::Menu(MenuMessage::Command(id))`, the message a
+/// menu row sends (#3513).
+pub use crate::keymap::AppCommandId;
+pub use crate::menu_bar::MenuMessage;
 /// What a [`SelectedObject`] holds: a sheet object's id and kind, and a
 /// board item's (#3085).
 pub use pcb_geom::ItemRef;

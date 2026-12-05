@@ -56,10 +56,12 @@ pub(super) const QUERY: &[CommandMetadata] = &[
         operands: operands::READ_DOCUMENT,
         ..CommandMetadata::DEFAULT
     },
-    // #3075: a sheet or a board drawn to a PNG in the temporary folder; it
-    // changes no document and answers with the file and the view bounds.
+    // #3075: a sheet or a board drawn to a PNG carried in the answer; it
+    // changes no document and answers with the image, the document drawn
+    // (judged by the CLI's scrub, #3516) and the view bounds.
     CommandMetadata {
         id: "render_view",
+        path_keys: super::path_keys::ANSWERED_DOCUMENT,
         category: "view",
         label: command_ids::CMD_RENDER_VIEW,
         menu_label: None,
@@ -122,6 +124,7 @@ pub(super) const QUERY: &[CommandMetadata] = &[
     // #3067: who made each applied undo step of a document.
     CommandMetadata {
         id: "query_provenance",
+        path_keys: super::path_keys::ANSWERED_DOCUMENT,
         category: "file",
         label: command_ids::CMD_QUERY_PROVENANCE,
         menu_label: None,

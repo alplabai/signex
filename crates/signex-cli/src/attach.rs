@@ -37,8 +37,9 @@ impl Attached {
     /// A run on `project` through `connection`. `client` is the calling
     /// program's name: it rides on every request, and the app records it in
     /// its access journal beside the run's rights. `policy` is made the
-    /// attached form here (`Policy::for_attached`); the connection's mode
-    /// (`Connection::with_mode`) is the caller's to set.
+    /// attached form here (`Policy::for_attached`), and the connection sends
+    /// the policy's mode, replacing any set on it before (#3513): a Manual
+    /// policy holds Edit and Save only because the app asks its person.
     pub fn new(
         connection: Connection,
         client: &str,
@@ -48,7 +49,9 @@ impl Attached {
     ) -> Result<Self, String> {
         let (project_dir, roots) = folder_and_roots(project)?;
         let policy = policy.for_attached();
-        let connection = connection.with_identity(client.to_string(), policy.grants());
+        let connection = connection
+            .with_identity(client.to_string(), policy.grants())
+            .with_mode(policy.mode);
         Ok(Self {
             connection,
             policy,
