@@ -129,6 +129,8 @@ pub(crate) fn timing_lanes(ctx: &ErcContext, project_nets: &[String], out: &mut 
     if ctx.timing.diagrams.is_empty() {
         return;
     }
+    // `signex_net::lane_net_scope`, its two halves read apart: the sheet's
+    // when the context was built, the project's by the run.
     let nets = NetNames::new(
         ctx.timing.sheet_nets.iter().cloned(),
         project_nets.iter().cloned(),

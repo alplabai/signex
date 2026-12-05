@@ -74,6 +74,7 @@ impl Signex {
         changed |= timing.renders.revision() != before;
         timing.pending.extend(jobs.iter().map(|job| job.key));
         timing.drawings += jobs.len() as u64;
+        self.sync_lane_net_cache();
         changed |= self.sync_timing_lane_marks();
         if changed {
             self.repaint_timing();

@@ -2,9 +2,12 @@
 //! the lanes as the drawing laid them out (or as the source names them
 //! before a drawing lands), the net names in scope, and the one rule,
 //! `signex_net::link_lanes`. Properties, the canvas cross-probe and
-//! `query_timing_diagrams` all read their links here.
+//! `query_timing_diagrams` all read their links here. The drawn state is
+//! keyed by sheet file and diagram id, as a copied sheet holds the same ids.
 
-use std::path::Path;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use signex_net::{LaneLink, NetNames, link_lanes, sheet_lane_nets};
 use signex_output::timing::TimingDrawing;
@@ -47,41 +50,74 @@ pub(crate) fn links_of(
     link_lanes(&lanes, &diagram.bindings, nets)
 }
 
+/// `signex_net::sheet_lane_nets` of each open sheet, by the engine revision
+/// it was read at: building a sheet's netlist on every update would cost
+/// what the panel and the probe ask for many times over.
+pub(crate) type LaneNetCache = HashMap<PathBuf, (u64, Arc<Vec<String>>)>;
+
 impl Signex {
-    /// The net names a lane of the sheet at `path` may link to: the sheet's
-    /// own, then every open sheet of its project and the nets of the
-    /// project index in hand.
+    /// The net names a lane of the sheet at `path` may link to, the scope
+    /// `signex_net::lane_net_scope` gives: the sheet's own, then every open
+    /// sheet of its project, each read by `signex_net::sheet_lane_nets`, the
+    /// builder ERC reads too.
     pub(crate) fn lane_net_names(&self, path: &Path) -> NetNames {
         let docs = &self.document_state;
         let Some(engine) = docs.engines.get(path) else {
             return NetNames::default();
         };
-        let sheet = sheet_lane_nets(engine.document());
+        let cache = &self.ui_state.timing.lane_nets;
+        let names_of = |at: &Path, engine: &signex_engine::Engine| {
+            let held = cache.get(at).filter(|(rev, _)| *rev == engine.revision());
+            match held {
+                Some((_, names)) => Arc::clone(names),
+                None => Arc::new(sheet_lane_nets(engine.document())),
+            }
+        };
+        let sheet = names_of(path, engine);
         let Some(project) = docs.document_project(path).map(|p| p.id) else {
-            return NetNames::new(sheet, Vec::new());
+            return NetNames::new(sheet.iter().cloned(), Vec::new());
         };
         let mut project_names: Vec<String> = Vec::new();
         let owners = docs.ownership_index();
         for (other, engine) in &docs.engines {
             let owner = owners.owner(&docs.projects, other).map(|p| p.id);
             if other != path && owner == Some(project) {
-                project_names.extend(sheet_lane_nets(engine.document()));
+                project_names.extend(names_of(other.as_path(), engine).iter().cloned());
             }
         }
         drop(owners);
-        if let Some(data) = self.document_view.net_nav.index.latest(project) {
-            project_names.extend(
-                (0..data.index.net_count())
-                    .filter_map(|net| data.index.net(net))
-                    .map(|net| net.name.clone()),
-            );
-        }
-        NetNames::new(sheet, project_names)
+        NetNames::new(sheet.iter().cloned(), project_names)
     }
 
-    /// The drawing the canvas shows for `diagram`, once one landed.
-    pub(crate) fn shown_timing_drawing(&self, diagram: uuid::Uuid) -> Option<&TimingDrawing> {
-        self.ui_state.timing.renders.get(diagram)?.drawing()
+    /// Read the lane nets of the open sheets whose revision moved; none
+    /// while no open sheet holds a timing diagram. Run after every update.
+    pub(super) fn sync_lane_net_cache(&mut self) {
+        let docs = &self.document_state;
+        let cache = &mut self.ui_state.timing.lane_nets;
+        let any = (docs.engines.values()).any(|e| e.document().timing_diagrams().next().is_some());
+        if !any {
+            cache.clear();
+            return;
+        }
+        cache.retain(|path, _| docs.engines.contains_key(path));
+        for (path, engine) in &docs.engines {
+            let revision = engine.revision();
+            if cache.get(path).is_some_and(|(held, _)| *held == revision) {
+                continue;
+            }
+            let names = Arc::new(sheet_lane_nets(engine.document()));
+            cache.insert(path.clone(), (revision, names));
+        }
+    }
+
+    /// The drawing the canvas shows for `diagram` of the sheet at `sheet`,
+    /// once one landed: a copied sheet holds the same ids.
+    pub(crate) fn shown_timing_drawing(
+        &self,
+        sheet: &Path,
+        diagram: uuid::Uuid,
+    ) -> Option<&TimingDrawing> {
+        self.ui_state.timing.renders.get(sheet, diagram)?.drawing()
     }
 
     /// The lanes of `diagram` and their links, on the sheet at `path`.
@@ -90,7 +126,7 @@ impl Signex {
         path: &Path,
         diagram: &SchTimingDiagram,
     ) -> (Vec<(u32, String)>, Vec<LaneLink>) {
-        let lanes = lanes_of(diagram, self.shown_timing_drawing(diagram.uuid));
+        let lanes = lanes_of(diagram, self.shown_timing_drawing(path, diagram.uuid));
         let links = links_of(diagram, &lanes, &self.lane_net_names(path));
         (lanes, links)
     }

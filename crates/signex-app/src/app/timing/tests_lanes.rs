@@ -4,7 +4,9 @@
 //! `query_timing_diagrams`.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
+use iced::widget::text_editor::{Action, Edit};
 use signex_net::LaneHow;
 use signex_types::schematic::{
     Label, LabelType, LaneBinding, Point, SchDrawing, SchTimingDiagram, SchematicSheet,
@@ -12,12 +14,12 @@ use signex_types::schematic::{
 };
 use uuid::Uuid;
 
-use super::{TimingLaneMsg, TimingMsg};
+use super::{TimingLaneMsg, TimingPanelMsg};
 use crate::app::command::{CommandArgs, CommandOutcome};
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::{EditMsg, Message, Signex};
 use crate::keymap::AppCommandId;
-use crate::panels::TimingLanesView;
+use crate::panels::{AnnotationPanelMsg, PanelMsg, TimingLanesView};
 
 const LANES: &str = r#"{ signal: [
   { name: "clk", wave: "p..." },
@@ -83,8 +85,18 @@ fn lanes_view(app: &mut Signex) -> std::sync::Arc<TimingLanesView> {
     ctx.annotation.timing_lanes.clone().expect("Lanes and nets")
 }
 
+/// `msg` through Properties ▸ Timing Diagram, the path a person's press
+/// takes, with the diagram selected.
+fn panel(app: &mut Signex, msg: TimingPanelMsg) {
+    if app.document_view.panel_ctx.selected_uuid != Some(diagram_id()) {
+        let _ = lanes_view(app);
+    }
+    let msg = PanelMsg::Annotation(AnnotationPanelMsg::Timing(msg));
+    let _ = app.update(Message::Dock(crate::dock::DockMessage::Panel(msg)));
+}
+
 fn lane(app: &mut Signex, msg: TimingLaneMsg) {
-    let _ = app.update(Message::Edit(EditMsg::Timing(TimingMsg::Lane(msg))));
+    panel(app, TimingPanelMsg::Lane(msg));
 }
 
 fn undo(app: &mut Signex) {
@@ -181,6 +193,28 @@ fn a_stale_binding_is_shown_stale_and_keep_for_rewrites_it_in_place() {
         [(3, "DATA2".into(), "D2".into())],
         "one undo step"
     );
+}
+
+/// A lane pick is an edit: a Source draft typed before it is written
+/// first, and both the typed source and the binding are on the sheet.
+#[test]
+fn a_pending_source_draft_is_written_before_a_lane_pick() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, _path) = app_in(dir.path());
+    let typed = LANES.replace("spi-read", "spi-read-2");
+    panel(&mut app, TimingPanelMsg::SourceActed(Action::SelectAll));
+    let paste = Edit::Paste(Arc::new(typed.clone()));
+    panel(&mut app, TimingPanelMsg::SourceActed(Action::Edit(paste)));
+    assert_eq!(diagram(&app).source, LANES, "still a draft");
+
+    let picked = TimingLaneMsg::NetPicked {
+        diagram: diagram_id(),
+        lane: 1,
+        net: Some("HOLD_N".to_string()),
+    };
+    lane(&mut app, picked);
+    assert_eq!(diagram(&app).source, typed, "the draft was written");
+    assert!(bindings(&app).contains(&(1, "hold_n".into(), "HOLD_N".into())));
 }
 
 #[test]

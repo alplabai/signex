@@ -253,6 +253,18 @@ impl<'a> SheetTimings<'a> {
     pub fn palette(&self) -> Option<&'a TimingPalette> {
         self.renders.palette()
     }
+
+    /// The lanes of `diagram` the cross-probe lights (#3522 W6).
+    #[must_use]
+    pub fn lit(&self, diagram: uuid::Uuid) -> &'a [u32] {
+        self.renders.marks().lit(self.sheet, diagram)
+    }
+
+    /// The lane of `diagram` under the pointer.
+    #[must_use]
+    pub fn hovered(&self, diagram: uuid::Uuid) -> Option<u32> {
+        self.renders.marks().hovered_on(self.sheet, diagram)
+    }
 }
 
 /// Everything the slice keeps; boxed on `UiState`.
@@ -268,6 +280,9 @@ pub struct TimingDiagrams {
     pub drawings: u64,
     /// The lane under the pointer and what the probe line says (#3522 W6).
     pub probe: super::probe::LaneProbe,
-    /// The lane whose net list is open in Properties ▸ Lanes and nets.
-    pub lane_pick: Option<(uuid::Uuid, u32)>,
+    /// The lane whose net list is open in Properties ▸ Lanes and nets: its
+    /// sheet, diagram and index.
+    pub lane_pick: Option<(std::path::PathBuf, uuid::Uuid, u32)>,
+    /// The lane nets of the open sheets (`lanes::LaneNetCache`).
+    pub(crate) lane_nets: super::lanes::LaneNetCache,
 }

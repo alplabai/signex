@@ -52,11 +52,19 @@ fn sorted_once(names: impl IntoIterator<Item = String>) -> Vec<String> {
     names
 }
 
-/// The net names `sheet` writes that a lane can name: its labels and power
-/// ports, and every member of a bus label (`D[0..7]` gives its eight
-/// members, named as the netlist names them).
+/// The net names of `sheet` a lane can name: every net its netlist names
+/// (`build_netlist`, auto `N$k` names left out), every label and power-port
+/// name, and every member of a bus label (`D[0..7]` gives its eight
+/// members, named as the netlist names them). The one input of
+/// [`lane_net_scope`], so ERC and the app link lanes against the same names.
 pub fn sheet_lane_nets(sheet: &SchematicSheet) -> Vec<String> {
-    let mut names = Vec::new();
+    let netlist = crate::build_netlist(sheet);
+    let mut names: Vec<String> = netlist
+        .nets
+        .into_iter()
+        .map(|net| net.name)
+        .filter(|name| !crate::is_auto_name(name))
+        .collect();
     for name in crate::sheet_net_names(sheet) {
         match parse_bus_name(name) {
             Ok(bus) => names.extend(bus.members()),
@@ -64,6 +72,22 @@ pub fn sheet_lane_nets(sheet: &SchematicSheet) -> Vec<String> {
         }
     }
     sorted_once(names)
+}
+
+/// The project scope of [`lane_net_scope`]: [`sheet_lane_nets`] of every
+/// sheet of the project.
+pub fn project_lane_nets<'a>(sheets: impl IntoIterator<Item = &'a SchematicSheet>) -> Vec<String> {
+    sorted_once(sheets.into_iter().flat_map(sheet_lane_nets))
+}
+
+/// The names a lane of `sheet` may link to, its project's other sheets
+/// being `project`: what Properties, the canvas, ERC and
+/// `query_timing_diagrams` all pass to [`link_lanes`].
+pub fn lane_net_scope<'a>(
+    sheet: &SchematicSheet,
+    project: impl IntoIterator<Item = &'a SchematicSheet>,
+) -> NetNames {
+    NetNames::new(sheet_lane_nets(sheet), project_lane_nets(project))
 }
 
 /// How a lane found its net.

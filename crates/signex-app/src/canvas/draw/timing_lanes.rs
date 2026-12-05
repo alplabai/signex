@@ -10,7 +10,7 @@ use signex_output::timing::{TimingDrawing, TimingLaneBand, TimingPlacement};
 
 use super::super::*;
 use super::timing::{rgba, to_screen};
-use crate::app::timing::TimingRenders;
+use crate::app::timing::SheetTimings;
 
 /// The halo's line, screen px.
 const HALO_LINE_PX: f32 = 2.0;
@@ -22,20 +22,19 @@ const DIM_ALPHA: f32 = 0.6;
 /// Where a mark lands: the camera, the canvas bounds, the diagram's map.
 pub(super) type At<'a> = (&'a Camera, Rectangle, &'a TimingPlacement);
 
-/// The marks of the diagram `id`, drawn as `drawn`.
+/// The marks of the diagram `id` of this canvas' sheet, drawn as `drawn`.
 pub(super) fn paint_lane_marks<R: GeometryRenderer>(
     frame: &mut canvas::Frame<R>,
     at: At<'_>,
     drawn: &TimingDrawing,
-    renders: &TimingRenders,
+    timings: SheetTimings<'_>,
     id: uuid::Uuid,
 ) {
-    let Some(palette) = renders.palette() else {
+    let Some(palette) = timings.palette() else {
         return;
     };
-    let marks = renders.marks();
-    let lit = marks.lit(id);
-    let hovered = marks.hovered().filter(|(d, _)| *d == id).map(|(_, l)| l);
+    let lit = timings.lit(id);
+    let hovered = timings.hovered(id);
     if lit.is_empty() && hovered.is_none() {
         return;
     }

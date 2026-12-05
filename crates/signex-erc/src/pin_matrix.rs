@@ -171,8 +171,9 @@ pub struct ErcConfig {
     /// one is an `image_file_missing` finding.
     pub missing_images: std::collections::BTreeSet<(String, String)>,
     /// The net names of the whole project a timing lane may link to after
-    /// its own sheet's (#3522): `signex_net::sheet_lane_nets` of every
-    /// project sheet. Empty checks lanes against their sheet alone.
+    /// its own sheet's (#3522): `signex_net::project_lane_nets` of the
+    /// project's sheets, the scope `signex_net::lane_net_scope` gives the
+    /// app. Empty checks lanes against their sheet alone.
     pub project_net_names: std::sync::Arc<Vec<String>>,
 }
 

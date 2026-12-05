@@ -176,11 +176,14 @@ fn run_job(
         &snapshots,
         &inputs.images,
     );
-    // The net names a timing lane may link to past its own sheet (#3522).
-    let lane_nets: Vec<String> = (project_paths.iter())
-        .filter_map(|p| snapshots.get(p))
-        .flat_map(signex_net::sheet_lane_nets)
-        .collect();
+    // The net names a timing lane may link to past its own sheet (#3522),
+    // by the builder the app's Lanes and nets reads; none without a diagram.
+    let has_diagram = (snapshots.values()).any(|s| s.timing_diagrams().next().is_some());
+    let lane_nets = if has_diagram {
+        signex_net::project_lane_nets(project_paths.iter().filter_map(|p| snapshots.get(p)))
+    } else {
+        Vec::new()
+    };
     let run_config = (inputs.config.clone()).with_project_net_names(std::sync::Arc::new(lane_nets));
     let mut by_path: ViolationsByPath = HashMap::new();
     // One memo for the whole run: a sheet reached from several parents (or

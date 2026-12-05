@@ -8,7 +8,7 @@
 //! for a hover, the canvas marks the bands over the drawing it has.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_i18n::{Arg, ids};
@@ -20,32 +20,48 @@ use super::lanes::links_of;
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex, Tool};
 
-/// The lanes the canvas marks: lit ones by diagram, and the one under the
-/// pointer.
+/// The lit lanes by sheet file, then diagram: a copied sheet holds the
+/// same diagram ids, so an id alone names no diagram.
+type LitLanes = BTreeMap<PathBuf, BTreeMap<Uuid, Vec<u32>>>;
+
+/// A lane of one diagram of one sheet: its file, the diagram and the index.
+pub type LaneOnSheet = (PathBuf, Uuid, u32);
+
+/// The lanes the canvas marks: lit ones by sheet and diagram, and the one
+/// under the pointer.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LaneMarks {
-    lit: BTreeMap<Uuid, Vec<u32>>,
-    hovered: Option<(Uuid, u32)>,
+    lit: LitLanes,
+    hovered: Option<LaneOnSheet>,
 }
 
 impl LaneMarks {
-    /// The lanes of `diagram` whose net is highlighted or selected.
+    /// The lanes of `diagram` of the sheet at `sheet` whose net is
+    /// highlighted or selected.
     #[must_use]
-    pub fn lit(&self, diagram: Uuid) -> &[u32] {
-        self.lit.get(&diagram).map_or(&[], Vec::as_slice)
+    pub fn lit(&self, sheet: &Path, diagram: Uuid) -> &[u32] {
+        let lanes = self.lit.get(sheet).and_then(|ids| ids.get(&diagram));
+        lanes.map_or(&[], Vec::as_slice)
+    }
+
+    /// The lane under the pointer, when it is one of `diagram` of `sheet`.
+    #[must_use]
+    pub fn hovered_on(&self, sheet: &Path, diagram: Uuid) -> Option<u32> {
+        let (at, id, lane) = self.hovered.as_ref()?;
+        (at.as_path() == sheet && *id == diagram).then_some(*lane)
     }
 
     /// The lane under the pointer.
     #[must_use]
-    pub fn hovered(&self) -> Option<(Uuid, u32)> {
-        self.hovered
+    pub fn hovered(&self) -> Option<&LaneOnSheet> {
+        self.hovered.as_ref()
     }
 }
 
 /// The lane under the pointer and the line the canvas card shows for it.
 #[derive(Debug, Clone, Default)]
 pub struct LaneProbe {
-    pub hovered: Option<(Uuid, u32)>,
+    pub hovered: Option<LaneOnSheet>,
     pub line: Option<String>,
     /// What the lit lanes were last worked out from, so a pointer move
     /// that changed none of it works nothing out again (R10).
@@ -69,7 +85,7 @@ impl Signex {
         let sheet = self.document_state.engines.get(path)?.document();
         let diagrams: Vec<_> = sheet.timing_diagrams().collect();
         diagrams.into_iter().rev().find_map(|diagram| {
-            let drawn = self.shown_timing_drawing(diagram.uuid)?;
+            let drawn = self.shown_timing_drawing(path, diagram.uuid)?;
             let size = (drawn.drawing.width_mm, drawn.drawing.height_mm);
             let placement = TimingPlacement::of(diagram, size);
             let (lo, hi) = placement.bounds();
@@ -117,7 +133,7 @@ impl Signex {
             self.clear_timing_lane_hover();
             return;
         };
-        let key = Some((hit.diagram, hit.lane));
+        let key = Some((hit.path.clone(), hit.diagram, hit.lane));
         if self.ui_state.timing.probe.hovered == key {
             return;
         }
@@ -210,13 +226,13 @@ impl Signex {
         timing.probe.lit_stamp = Some(stamp);
         let marks = LaneMarks {
             lit,
-            hovered: timing.probe.hovered,
+            hovered: timing.probe.hovered.clone(),
         };
         timing.renders.set_marks(marks)
     }
 
     /// A hash of what the lit lanes depend on: the lighting nets, the
-    /// sheets' revisions, the drawings shown and the project indexes.
+    /// sheets' revisions and the drawings shown.
     fn lit_stamp(&self, nets: &[(ProjectId, String)]) -> u64 {
         use std::hash::{Hash, Hasher};
         let mut hasher = std::hash::DefaultHasher::new();
@@ -227,12 +243,6 @@ impl Signex {
             .collect();
         engines.sort();
         engines.hash(&mut hasher);
-        for (project, _) in nets {
-            let index = self.document_view.net_nav.index.latest(*project);
-            index
-                .map(|data| std::sync::Arc::as_ptr(&data) as usize)
-                .hash(&mut hasher);
-        }
         hasher.finish()
     }
 
@@ -254,8 +264,8 @@ impl Signex {
         nets
     }
 
-    fn lit_timing_lanes(&self, nets: &[(ProjectId, String)]) -> BTreeMap<Uuid, Vec<u32>> {
-        let mut lit = BTreeMap::new();
+    fn lit_timing_lanes(&self, nets: &[(ProjectId, String)]) -> LitLanes {
+        let mut lit = LitLanes::new();
         let docs = &self.document_state;
         let has_diagrams =
             |e: &signex_engine::Engine| e.document().timing_diagrams().next().is_some();
@@ -274,17 +284,41 @@ impl Signex {
             }
             let scope = self.lane_net_names(path);
             for diagram in engine.document().timing_diagrams() {
-                let lanes =
-                    super::lanes::lanes_of(diagram, self.shown_timing_drawing(diagram.uuid));
+                let drawn = self.shown_timing_drawing(path, diagram.uuid);
+                let lanes = super::lanes::lanes_of(diagram, drawn);
                 let links = links_of(diagram, &lanes, &scope);
                 let mut on: Vec<u32> = names.iter().flat_map(|n| lanes_on_net(&links, n)).collect();
                 on.sort_unstable();
                 on.dedup();
                 if !on.is_empty() {
-                    lit.insert(diagram.uuid, on);
+                    let on_sheet = lit.entry(path.clone()).or_default();
+                    on_sheet.insert(diagram.uuid, on);
                 }
             }
         }
         lit
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A copied sheet holds the same diagram ids: the marks of one sheet
+    /// never show on the other.
+    #[test]
+    fn marks_of_two_sheets_holding_one_id_stay_apart() {
+        let id = Uuid::from_u128(1);
+        let (a, b) = (PathBuf::from("a.snxsch"), PathBuf::from("b.snxsch"));
+        let mut lit = LitLanes::new();
+        lit.entry(a.clone()).or_default().insert(id, vec![0]);
+        let marks = LaneMarks {
+            lit,
+            hovered: Some((a.clone(), id, 1)),
+        };
+        assert_eq!(marks.lit(&a, id), [0]);
+        assert!(marks.lit(&b, id).is_empty());
+        assert_eq!(marks.hovered_on(&a, id), Some(1));
+        assert_eq!(marks.hovered_on(&b, id), None);
     }
 }

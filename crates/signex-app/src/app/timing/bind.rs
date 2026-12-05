@@ -72,10 +72,13 @@ pub(crate) fn rebound(
 impl Signex {
     /// Route a Lanes and nets message.
     pub(crate) fn timing_lane_msg(&mut self, msg: TimingLaneMsg) {
+        // The list is open on the sheet in view: a copied sheet holds the
+        // same diagram ids.
+        let sheet = self.document_state.active_path.clone();
         let timing = &mut self.ui_state.timing;
         match msg {
             TimingLaneMsg::PickToggled { diagram, lane } => {
-                let open = Some((diagram, lane));
+                let open = sheet.map(|sheet| (sheet, diagram, lane));
                 timing.lane_pick = if timing.lane_pick == open { None } else { open };
             }
             TimingLaneMsg::PickClosed => timing.lane_pick = None,

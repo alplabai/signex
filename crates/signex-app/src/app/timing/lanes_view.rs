@@ -43,7 +43,7 @@ impl Signex {
         let sheet = self.document_state.engines.get(path)?.document();
         let diagram = sheet.timing_diagrams().find(|d| d.uuid == id)?;
         let nets = self.lane_net_names(path);
-        let lanes = lanes_of(diagram, self.shown_timing_drawing(id));
+        let lanes = lanes_of(diagram, self.shown_timing_drawing(path, id));
         let links = links_of(diagram, &lanes, &nets);
         let refs: Vec<(u32, &str)> = lanes.iter().map(|(i, n)| (*i, n.as_str())).collect();
         let auto: BTreeMap<u32, Option<String>> = link_lanes(&refs, &[], &nets)
@@ -67,14 +67,16 @@ impl Signex {
             .collect();
         let (sheet_nets, buses) = sheet_offers(sheet);
         let project_nets = project_offers(&nets, &sheet_nets, &buses);
-        let open = self.ui_state.timing.lane_pick.filter(|(d, _)| *d == id);
+        let open = (self.ui_state.timing.lane_pick.as_ref())
+            .filter(|(at, d, _)| at.as_path() == path && *d == id)
+            .map(|(_, _, lane)| *lane);
         Some(Arc::new(TimingLanesView {
             diagram: id,
             rows,
             sheet_nets,
             buses,
             project_nets,
-            open: open.map(|(_, lane)| lane),
+            open,
             editable: !diagram.locked && !sheet.is_read_only(),
         }))
     }

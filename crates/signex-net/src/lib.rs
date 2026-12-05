@@ -126,7 +126,10 @@ pub use names_in_use::sheet_net_names;
 mod lane_link;
 #[cfg(test)]
 mod lane_link_tests;
-pub use lane_link::{LaneHow, LaneLink, NetNames, lanes_on_net, link_lanes, sheet_lane_nets};
+pub use lane_link::{
+    LaneHow, LaneLink, NetNames, lane_net_scope, lanes_on_net, link_lanes, project_lane_nets,
+    sheet_lane_nets,
+};
 
 #[cfg(test)]
 mod net_tie_tests;

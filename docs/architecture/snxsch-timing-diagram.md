@@ -142,13 +142,16 @@ the lanes (index and name, spacers counted) and the net names in scope.
    scope that has any are a choice ("2 matches · choose"), never bound on
    their own.
 
-An unnamed lane or a spacer has no link. The names in scope are the
-sheet's labels and power ports, with every member of a bus label (`D[0..7]`
-gives `D0` to `D7`, as the netlist names them,
-`signex_net::sheet_lane_nets`); the project scope adds every other sheet of
-the project and, in the app, the nets of the project index in hand. A
-diagram is never a netlist input: `build_netlist` ignores it
-(`a_timing_diagram_adds_no_net`).
+An unnamed lane or a spacer has no link. The names in scope come from one
+builder, `signex_net::sheet_lane_nets`, read by ERC and the app alike: every
+net the sheet's netlist names (auto `N$k` names left out), every label and
+power-port name, and every member of a bus label (`D[0..7]` gives `D0` to
+`D7`, as the netlist names them). The project scope is the same builder
+over the project's other sheets (`project_lane_nets`, together
+`lane_net_scope`): the ERC run reads every project sheet, the app every
+open one, kept per sheet by its revision so the panel and the probe build
+no netlist twice. A diagram is never a netlist input: `build_netlist`
+ignores it (`a_timing_diagram_adds_no_net`).
 
 Cross-probe (`app/timing/probe.rs`, Q-S10): the drawing keeps each lane's
 band in mm (`TimingDrawing::lanes`), so the pointer is mapped back through
@@ -160,7 +163,11 @@ on every sheet, and with Cross Select Mode on the board's net of the same
 name. The other way, the highlighted net and the nets of the selection
 light the lanes that stand for them: the canvas strokes a halo on those
 bands and dims the other named lanes with the paper, over the drawing it
-already has; nothing is drawn again.
+already has; nothing is drawn again. The marks, the lane under the pointer
+and an open net list are kept by sheet file and diagram id, as the
+drawings are: a copied sheet holds the same ids. Every Lanes and nets press
+goes through Properties (`TimingPanelMsg::Lane`), which writes a pending
+Source draft before a binding.
 
 ERC (`signex-erc/src/timing.rs`): `timing_lane_unmatched`, "Lane {lane} of
 {diagram} matches no net", for a named lane with no net or an ambiguous

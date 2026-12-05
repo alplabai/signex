@@ -62,8 +62,6 @@ pub enum TimingMsg {
     ScaleDropped { id: uuid::Uuid, scale_percent: u16 },
     /// Place ▸ Timing Diagram: the skeleton goes on the cursor (#3522 W5).
     PlaceRequested,
-    /// Something happened in Properties ▸ Lanes and nets (#3522 W6).
-    Lane(TimingLaneMsg),
 }
 
 impl From<TimingMsg> for Message {
@@ -102,10 +100,6 @@ impl Signex {
             }
             TimingMsg::PlaceRequested => {
                 self.timing_place_requested();
-                self.finish_update()
-            }
-            TimingMsg::Lane(msg) => {
-                self.timing_lane_msg(msg);
                 self.finish_update()
             }
         }

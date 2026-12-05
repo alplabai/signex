@@ -6,13 +6,16 @@
 //! highlighted net lights the lanes that stand for it.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use serde_json::json;
+use signex_erc::{ErcConfig, RuleKind};
+use signex_net::LaneHow;
 use signex_output::timing::TimingPlacement;
 use signex_types::format::SnxSchematic;
 use signex_types::schematic::{
     InstancePath, LaneBinding, Point, SchDrawing, SchTimingDiagram, SchematicSheet, SelectedItem,
-    SelectedKind,
+    SelectedKind, Symbol,
 };
 use uuid::Uuid;
 
@@ -26,7 +29,8 @@ use crate::task_driver::TaskDriver;
 const SPI: &str = r#"{ signal: [
   { name: "SCK", wave: "p..." },
   { name: "MISO", wave: "x=x." },
-  { name: "DATA3", wave: "x=x." }
+  { name: "DATA3", wave: "x=x." },
+  { name: "GND", wave: "0..." }
 ], head: { text: "spi-read" } }"#;
 
 fn diagram_id() -> Uuid {
@@ -56,6 +60,11 @@ fn send(app: &mut Signex, msg: Message) {
 }
 
 fn probe() -> Probe {
+    probe_with(sheet_with_net("R2", "SCK", &[]))
+}
+
+/// The project with `other` as its second sheet.
+fn probe_with(other: SchematicSheet) -> Probe {
     let _ = crate::diagnostics::init_logging();
     let dir = tempfile::tempdir().expect("tempdir");
     let mut root = sheet_with_net("R1", "SCK", &["other.snxsch"]);
@@ -67,7 +76,7 @@ fn probe() -> Probe {
             [0.0, 0.0],
         )));
     let root = write(dir.path(), "root.snxsch", root);
-    let other = write(dir.path(), "other.snxsch", sheet_with_net("R2", "SCK", &[]));
+    let other = write(dir.path(), "other.snxsch", other);
     let mut app = app_workspace(
         &dir.path().to_string_lossy(),
         &["root.snxsch", "other.snxsch"],
@@ -98,7 +107,8 @@ impl Probe {
 
     /// The centre of lane `lane`'s band on the sheet.
     fn lane_point(&self, lane: u32) -> (f64, f64) {
-        let drawn = self.app.shown_timing_drawing(diagram_id()).expect("drawn");
+        let drawn = self.app.shown_timing_drawing(&self.root, diagram_id());
+        let drawn = drawn.expect("drawn");
         let size = (drawn.drawing.width_mm, drawn.drawing.height_mm);
         let placement = TimingPlacement::of(&self.diagram(), size);
         let band = drawn.lanes.iter().find(|l| l.index == lane).expect("lane");
@@ -137,7 +147,7 @@ impl Probe {
 
     fn lit(&self) -> Vec<u32> {
         let renders = &self.app.ui_state.timing.renders;
-        renders.marks().lit(diagram_id()).to_vec()
+        renders.marks().lit(&self.root, diagram_id()).to_vec()
     }
 }
 
@@ -155,10 +165,9 @@ fn hovering_a_lane_lights_its_net() {
     let line = p.line();
     assert!(line.starts_with("SCK lane ↔ net SCK"), "{line}");
     assert!(line.contains("R1"), "the line names the pins: {line}");
-    assert_eq!(
-        p.app.ui_state.timing.renders.marks().hovered(),
-        Some((diagram_id(), 0))
-    );
+    let marks = p.app.ui_state.timing.renders.marks();
+    assert_eq!(marks.hovered(), Some(&(p.root.clone(), diagram_id(), 0)));
+    assert_eq!(marks.hovered_on(&p.other, diagram_id()), None, "per sheet");
     let nav = &p.app.document_view.net_nav;
     assert!(nav.highlight.is_none(), "a hover is no click");
 
@@ -293,4 +302,42 @@ fn a_bound_lane_follows_its_bus_member() {
     });
     p.app.sync_timing_lane_marks();
     assert_eq!(p.lit(), [2], "DATA3 stands for the bus member D3");
+}
+
+/// One input builder (`signex_net::sheet_lane_nets`) feeds both: a lane
+/// named after a net only a power port names, on another sheet of the
+/// project, links in Properties and raises nothing in ERC, as the ERC run
+/// passes the project's names.
+#[test]
+fn a_lane_named_after_a_power_net_links_the_same_in_erc_and_properties() {
+    let mut other = sheet_with_net("R2", "SCK", &[]);
+    other.symbols.push(Symbol {
+        uuid: Uuid::from_u128(77),
+        lib_id: "power:GND".into(),
+        is_power: true,
+        value: "GND".into(),
+        ..Default::default()
+    });
+    let mut p = probe_with(other);
+    p.select_diagram();
+    p.app.update_selection_info();
+    p.app.refresh_panel_ctx();
+    let annotation = &p.app.document_view.panel_ctx.annotation;
+    let view = annotation.timing_lanes.clone().expect("Lanes and nets");
+    let gnd = view.rows.iter().find(|r| r.link.name == "GND");
+    let gnd = gnd.expect("GND");
+    assert_eq!(gnd.link.how, LaneHow::Exact);
+
+    let engines = &p.app.document_state.engines;
+    let sheets = engines.values().map(signex_engine::Engine::document);
+    let names = Arc::new(signex_net::project_lane_nets(sheets));
+    let config = ErcConfig::default().with_project_net_names(names);
+    let found = signex_erc::run_with_config(p.root_sheet(), &config);
+    let unmatched: Vec<&str> = (found.iter())
+        .filter(|v| v.rule == RuleKind::TimingLaneUnmatched)
+        .map(|v| v.message.as_str())
+        .collect();
+    assert!(unmatched.contains(&"Lane MISO of spi-read matches no net"));
+    let gnd_found = unmatched.iter().any(|m| m.starts_with("Lane GND "));
+    assert!(!gnd_found, "{unmatched:?}");
 }
