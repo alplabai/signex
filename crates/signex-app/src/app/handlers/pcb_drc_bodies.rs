@@ -104,6 +104,20 @@ impl Signex {
         Ok(confined)
     }
 
+    /// The open libraries whose id is in `ids`, as roots to read (#3571).
+    pub(crate) fn session_library_roots_of(
+        &self,
+        ids: &std::collections::HashSet<Uuid>,
+    ) -> DrcLibraries {
+        DrcLibraries::open(
+            self.open_library_roots()
+                .into_iter()
+                .filter(|(id, _)| ids.contains(id))
+                .map(|(id, file)| LibraryRoot::known(id, file))
+                .collect(),
+        )
+    }
+
     /// The session's open libraries, the roots a run from the GUI reads.
     pub(crate) fn session_library_roots(&self) -> DrcLibraries {
         DrcLibraries::open(

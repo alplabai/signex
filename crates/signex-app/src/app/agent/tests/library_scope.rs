@@ -266,3 +266,61 @@ fn the_window_still_reaches_every_open_library() {
     let why = app.open_library_scoped(&missing, &args).unwrap_err();
     assert!(why.contains("is not open"), "{why}");
 }
+
+/// `search_parts` on the channel needs a `document` and then lists only that
+/// project's libraries' parts; the window searches every open library.
+#[test]
+fn search_parts_reads_only_the_documents_projects_libraries() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (mut app, id_a, _) = two_projects(a.path(), b.path());
+
+    let bare = line(&app, "search_parts", json!({}));
+    let reply = reply_now(&mut app, bare).expect("answered");
+    assert!(reply.to_string().contains("needs `document`"), "{reply}");
+
+    let scoped = line(&app, "search_parts", json!({"document": doc(a.path())}));
+    let reply = reply_now(&mut app, scoped).expect("answered");
+    assert_eq!(reply["status"], "answered", "{reply}");
+    let found = reply["data"]["matches"].as_array().expect("matches");
+    assert_eq!(found.len(), 1, "{reply}");
+    assert_eq!(found[0]["library"], id_a.to_string());
+
+    app.agent.serving = false;
+    let (command, args) = args_of("search_parts", &[]);
+    let window = app.run_query(&command, &args).expect("a query").0;
+    let crate::app::command::CommandOutcome::Answered(all) = window else {
+        panic!("not answered");
+    };
+    assert_eq!(all["matches"].as_array().expect("matches").len(), 2);
+}
+
+/// The reads behind `query_bom`, `check_requirements`, Update PCB, Back
+/// Annotate and the requirement DRC take the project's library ids: A's for A,
+/// B's for B, none for no project, and everything off the channel.
+#[test]
+fn the_project_reads_see_only_their_own_libraries() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (mut app, id_a, id_b) = two_projects(a.path(), b.path());
+    let ids_of = |app: &Signex, at: usize| {
+        let project = &app.document_state.projects[at];
+        app.project_library_ids(Some(project)).expect("on the channel")
+    };
+    assert_eq!(ids_of(&app, 0), [id_a].into_iter().collect());
+    assert_eq!(ids_of(&app, 1), [id_b].into_iter().collect());
+    assert!(app.project_library_ids(None).expect("on the channel").is_empty());
+
+    let project = app.document_state.projects[0].clone();
+    let rows = app.library_rows(&project);
+    assert_eq!(rows.iter().map(|r| r.id).collect::<Vec<_>>(), [id_a]);
+    let book = |app: &Signex| {
+        crate::library::bom_prices::price_book_in(
+            &app.library,
+            app.project_library_ids(Some(&project)).as_ref(),
+        )
+    };
+    assert!(book(&app).is_empty());
+
+    app.agent.serving = false;
+    assert!(app.project_library_ids(Some(&project)).is_none());
+    assert_eq!(app.library_rows(&project).len(), 2);
+}

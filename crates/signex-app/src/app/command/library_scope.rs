@@ -4,6 +4,7 @@
 //! library (`agent.serving` is false for them). Rules: `docs/AGENT_SOCKET.md`,
 //! "Library scope".
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use uuid::Uuid;
@@ -93,6 +94,28 @@ impl Signex {
             .iter()
             .find(|library| library.library_id == id)
             .is_some_and(|library| self.library_in_scope(library, args))
+    }
+
+    /// The ids of the open libraries `project` lists, on the agent channel;
+    /// `None` off it, meaning every open library. A `None` project on the
+    /// channel lists none.
+    pub(crate) fn project_library_ids(
+        &self,
+        project: Option<&LoadedProject>,
+    ) -> Option<HashSet<Uuid>> {
+        self.agent.serving.then(|| {
+            self.library
+                .open_libraries
+                .iter()
+                .filter(|library| project.is_some_and(|p| project_lists(p, library)))
+                .map(|library| library.library_id)
+                .collect()
+        })
+    }
+
+    /// [`Self::project_library_ids`] of the project the request `args` names.
+    pub(crate) fn library_scope_ids(&self, args: &CommandArgs) -> Option<HashSet<Uuid>> {
+        self.project_library_ids(self.library_scope_project(args))
     }
 
     /// The open libraries' ids and files that the request may read: all of

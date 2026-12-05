@@ -218,7 +218,7 @@ impl Signex {
             project_dir: project.dir().to_path_buf(),
             board,
             revision,
-            libraries: self.library_rows(),
+            libraries: self.library_rows(project),
             open_revisions: self
                 .document_state
                 .engines

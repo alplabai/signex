@@ -757,9 +757,14 @@ library that does not exist, get one refusal: "library `X` is not a library of
 the document's project". The window and the headless CLI keep every open
 library (#3571).
 
-Not scoped yet: `search_parts`, `check_requirements`, `apply_library_updates`,
-`update_pcb_from_schematic` and the priced BOM read the open libraries as a
-whole.
+The reads that take a whole library set use the same scope: `search_parts`
+(which takes `document`, needed on the channel), the prices of `query_bom`,
+the part states and prices of `check_requirements`, the DRC run behind it, the
+library rows Update PCB, Back Annotate and Compare Board read, and
+`apply_library_updates`, which is refused whole when a waiting update is from
+a library outside the project. `variant_bom` answers only the project's own
+lines and no library data. The CLI's attached run also replaces an error
+reason that names a file outside its folders with the generic refusal.
 
 ## Known limits
 

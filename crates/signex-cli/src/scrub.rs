@@ -126,6 +126,37 @@ pub fn scrub_changed(changed: Vec<String>, inside: &dyn Fn(&str) -> bool) -> Vec
     changed.into_iter().filter(|path| inside(path)).collect()
 }
 
+/// What a refusal says when its text names a file outside the run's folders.
+pub(crate) const OUTSIDE_REASON: &str =
+    "the answer names files outside the folders this run may use";
+
+/// `reason`, the app's free text, unless it names an absolute path that
+/// `inside` does not accept: then the same generic refusal a scrubbed answer
+/// gets, so an error reason cannot show where another project's library is
+/// (#3568).
+pub(crate) fn scrub_reason(reason: Option<String>, inside: &dyn Fn(&str) -> bool) -> Option<String> {
+    let text = reason?;
+    let names_outside = text
+        .split(|c: char| c.is_whitespace() || matches!(c, '`' | '\'' | '"' | '(' | ')' | ','))
+        .map(|token| token.trim_end_matches(['.', ':', ';']))
+        .filter(|token| token.starts_with('/') || is_drive_path(token))
+        .any(|token| !inside(token));
+    Some(if names_outside {
+        OUTSIDE_REASON.to_string()
+    } else {
+        text
+    })
+}
+
+/// `C:\dir` or `C:/dir`.
+fn is_drive_path(token: &str) -> bool {
+    let mut chars = token.chars();
+    matches!(
+        (chars.next(), chars.next(), chars.next()),
+        (Some(drive), Some(':'), Some('\\' | '/')) if drive.is_ascii_alphabetic()
+    )
+}
+
 /// The answer of `resolve` for an id that is not known.
 pub(crate) fn unknown_id(id: &str) -> Value {
     json!({"found": false, "what": "unknown", "id": id})
@@ -333,6 +364,26 @@ mod tests {
             );
             assert!(scrub_data(other, &inside).is_none(), "{id}: fail closed");
         }
+    }
+
+    /// #3568: an error reason that names another project's library file is
+    /// the generic refusal; one that names a file inside, or none, is kept.
+    /// A library of B and a library that does not exist read alike.
+    #[test]
+    fn a_reason_naming_a_path_outside_is_the_generic_refusal() {
+        let b = Some("library `/b/parts.snxlib` has no part `X-9`".to_string());
+        assert_eq!(
+            scrub_reason(b, &inside).as_deref(),
+            Some(OUTSIDE_REASON),
+            "a path outside"
+        );
+        let own = Some("library `/a/parts.snxlib` has no part `X-9`".to_string());
+        assert_eq!(scrub_reason(own.clone(), &inside), own);
+        let none = Some("library `0194` is not a library of the document's project".to_string());
+        assert_eq!(scrub_reason(none.clone(), &inside), none);
+        let windows = Some("cannot read C:\\other\\parts.snxlib.".to_string());
+        assert_eq!(scrub_reason(windows, &inside).as_deref(), Some(OUTSIDE_REASON));
+        assert_eq!(scrub_reason(None, &inside), None);
     }
 
     /// `find_items` filters its not-loaded files and recounts its elements.
