@@ -376,11 +376,35 @@ nothing is deleted from either render path (Hakan's direction on #2128,
   unchanged on idle frames, moved on any pan within the clip margin (outline
   text is vector meshes, so a sub-pixel translation is exact; atlas layers
   still move by whole device pixels only; `any_shift` in `canvas::pan_reuse`),
-  rebuilt on a pan past the margin, a zoom, a
-  display or viewport change, another scene (theme, document, focus) and on
-  `clear_content_cache`. It opens with an empty atlas text, so its outlines
+  rebuilt on a pan past the margin, a display or viewport change, a scene
+  whose outline texts differ (theme, focus; see the zoom rule below) and on
+  `clear_content_cache` (a document change). The GPU mount's rotated-text
+  layer (`gpu_text_surface`) follows the same rules. It opens with an empty
+  atlas text, so its outlines
   start a renderer section above the content's atlas texts, as they did when
   both were one frame; the pixels do not change.
+- **Zoom inside one bucket reuses the layer** (Caner, 2026-12-05). A zoom
+  counts as a change of the transform only. While the device scale (px/mm
+  times the display scale) stays in one quarter-octave tolerance bucket,
+  the bucket the fork keys its glyph meshes on (#2230), the layer is drawn
+  scaled by the zoom ratio and moved, instead of being rebuilt
+  (`canvas/draw/zoom_reuse.rs`, `SurfaceLayers::scaled`). Inside a bucket the
+  scale changes by at most 2^(1/4), so the flattening error of the reused
+  meshes stays within that factor of the fork's tolerance. A zoom into another
+  bucket rebuilds the layer, as before. The layer is reused only when:
+  - the zoomed layer still covers the viewport;
+  - the live scene holds the same outline texts as the build, where both
+    clips overlap. Each text is compared by its world anchor and a digest of
+    its content, size, colour, face, rotation and alignment
+    (`zoom_reuse::TextMark`). So a theme change, a text that changes atlas or
+    outline at the new size, or a text sized in screen pixels rebuilds the
+    layer;
+  - no oversize text is on the layer, because its drawn part depends on the
+    camera (`oversize_text::reach`).
+
+  The same rule holds for the GPU mount's layer. A pan whose scene was rebuilt
+  goes through the same text comparison (a zoom ratio of 1) instead of
+  rebuilding outright.
 - **When it is not split.** If anything is drawn after the text bucket
   (overlay or ERC marker items; the content scene has none), the content layer
   keeps its outline texts and the text layer is empty. A move-drag draws the
@@ -392,7 +416,8 @@ nothing is deleted from either render path (Hakan's direction on #2128,
 
 `canvas::rotated_text_reuse_tests` counts what each layer lays out
 (`RetainedContent::outline_texts`, `text_runs`) and compares the split layers
-with one frame pixel for pixel.
+with one frame pixel for pixel, and a layer reused across fractional pans or a
+zoom inside one bucket with a fresh build.
 
 ## pcb-cpu-content — The CPU board layer (#2321)
 

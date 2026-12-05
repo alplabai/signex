@@ -433,3 +433,151 @@ fn a_fractionally_panned_text_layer_renders_like_a_fresh_one() {
         "the reused layer differs from a fresh one by {diff}/255 per channel"
     );
 }
+
+/// A scale inside the quarter-octave tolerance bucket that ends at 8 px/mm
+/// (`zoom_reuse::tolerance_bucket`), where these zoom tests start.
+const BUCKET_START_SCALE: f32 = 7.0;
+
+/// Zoom by `factor` about the middle of the viewport, as the wheel does.
+fn zoom(slot: &CanvasSlot, factor: f32) {
+    let centre = bounds().center();
+    let mut camera = slot.camera_mut();
+    camera.scale *= factor;
+    camera.offset.x = centre.x - (centre.x - camera.offset.x) * factor;
+    camera.offset.y = centre.y - (centre.y - camera.offset.y) * factor;
+}
+
+/// A zoom that stays inside one tolerance bucket draws the retained outline
+/// layer scaled and moved (#2128): no rebuild, no text laid out, and a world
+/// point of the layer lands where the live camera puts it.
+#[test]
+fn a_zoom_inside_one_bucket_scales_the_rotated_text_layer_without_a_rebuild() {
+    let renderer = crate::layout_probe::headless_renderer();
+    let slot = slot_with(&labelled_sheet(16));
+    slot.camera_mut().scale = BUCKET_START_SCALE;
+    draw_frame(&slot, &renderer);
+    let built = slot.camera().clone();
+    let laid_out = outline_texts(&slot);
+    for (step, factor) in [1.04_f32, 1.04, 1.04, 0.97].into_iter().enumerate() {
+        zoom(&slot, factor);
+        let frame = draw_frame(&slot, &renderer);
+        assert_eq!(text_layer_rebuilds(&slot), 1, "zoom step {step} rebuilt");
+        let (at, scale) = frame.scaled.expect("the text layer is scaled");
+        let (shifted, shift) = frame.text_shift.expect("and moved");
+        assert_eq!(at, shifted, "the scale and the shift are of one layer");
+        let live = slot.camera().clone();
+        assert!((scale - live.scale / built.scale).abs() < 1e-5, "{scale}");
+        let world = 37.0_f32;
+        let placed = (built.offset.x + world * built.scale) * scale + shift.x;
+        let wanted = live.offset.x + world * live.scale;
+        assert!((placed - wanted).abs() < 1e-2, "{placed} vs {wanted}");
+    }
+    assert_eq!(
+        outline_texts(&slot),
+        laid_out,
+        "a zoom laid out rotated text"
+    );
+    let idle = draw_frame(&slot, &renderer);
+    assert_eq!(text_layer_rebuilds(&slot), 1, "the idle frame after it");
+    assert!(
+        idle.scaled.is_some(),
+        "the idle frame keeps the reused layer"
+    );
+}
+
+/// A zoom out of the bucket rebuilds the layer, in or out.
+#[test]
+fn a_zoom_past_the_bucket_rebuilds_the_rotated_text_layer() {
+    let renderer = crate::layout_probe::headless_renderer();
+    let slot = slot_with(&labelled_sheet(16));
+    slot.camera_mut().scale = BUCKET_START_SCALE;
+    draw_frame(&slot, &renderer);
+    zoom(&slot, 1.25);
+    let frame = draw_frame(&slot, &renderer);
+    assert_eq!(
+        text_layer_rebuilds(&slot),
+        2,
+        "8.75 px/mm is the next bucket"
+    );
+    assert_eq!(frame.scaled, None);
+    assert_eq!(frame.text_shift, None);
+    zoom(&slot, 0.7);
+    let frame = draw_frame(&slot, &renderer);
+    assert_eq!(text_layer_rebuilds(&slot), 3, "6.1 px/mm is a bucket lower");
+    assert_eq!(frame.scaled, None);
+}
+
+/// A zoom inside the bucket with the text colours changed must not scale the
+/// old geometry: the live scene holds other texts, so the layer rebuilds.
+#[test]
+fn a_zoom_after_a_theme_change_rebuilds_the_rotated_text_layer() {
+    let renderer = crate::layout_probe::headless_renderer();
+    let slot = slot_with(&labelled_sheet(16));
+    slot.camera_mut().scale = BUCKET_START_SCALE;
+    draw_frame(&slot, &renderer);
+    zoom(&slot, 1.04);
+    let frame = draw_in(&slot, &renderer, signex_types::theme::ThemeId::GraphiteDark);
+    assert_eq!(text_layer_rebuilds(&slot), 2, "the old colours were scaled");
+    assert_eq!(frame.scaled, None);
+}
+
+/// `n` labels turned 90 degrees whose names are straight strokes only, so a
+/// glyph outline has no curve to flatten and the meshes at two scales of one
+/// bucket differ by the scale alone.
+fn straight_labelled_sheet(n: usize) -> SchematicSheet {
+    const NAMES: [&str; 4] = ["VIEW", "HALT", "LIFT", "ZINK"];
+    let mut sheet = SchematicSheet::default();
+    for i in 0..n {
+        let (x, y) = (5.0 + (i % 6) as f64 * 9.0, 5.0 + (i / 6) as f64 * 9.0);
+        sheet.labels.push(Label {
+            rotation: 90.0,
+            ..Label::new(
+                NAMES[i % NAMES.len()].to_string(),
+                Point::new(x, y),
+                LabelType::Net,
+            )
+        });
+    }
+    sheet
+}
+
+/// After zooms inside one bucket that reused the retained outline layer, the
+/// frame reads like one built fresh at the same camera (#2128), within the
+/// tolerance of the fractional-pan test.
+#[test]
+fn a_zoomed_text_layer_renders_like_a_fresh_one() {
+    let mut gpu = gpu();
+    let sheet = straight_labelled_sheet(12);
+    let render = |gpu: &mut Gpu, slot: &CanvasSlot| {
+        let overrides = Box::leak(Box::new(std::collections::HashMap::new()));
+        let filters = Box::leak(Box::new(std::collections::HashSet::new()));
+        let mut prefs = test_prefs(overrides, filters);
+        prefs.grid_visible = false;
+        let element = SchematicSurface::new(SchematicCanvas::new(slot, prefs)).boxed();
+        render_in(gpu, DOCKED, element)
+    };
+    let zoomed = slot_with(&sheet);
+    zoomed.camera_mut().scale = BUCKET_START_SCALE;
+    render(&mut gpu, &zoomed);
+    for _ in 0..3 {
+        zoom(&zoomed, 1.04);
+        render(&mut gpu, &zoomed);
+    }
+    let zoomed_frame = render(&mut gpu, &zoomed);
+    assert_eq!(
+        text_layer_rebuilds(&zoomed),
+        1,
+        "the zooms rebuilt the text layer"
+    );
+
+    let fresh = slot_with(&sheet);
+    *fresh.camera_mut() = zoomed.camera().clone();
+    let fresh_frame = render(&mut gpu, &fresh);
+    assert_eq!(text_layer_rebuilds(&fresh), 1);
+
+    let diff = max_channel_diff(&zoomed_frame, &fresh_frame);
+    assert!(
+        diff <= FRACTIONAL_PAN_TOLERANCE,
+        "the zoomed layer differs from a fresh one by {diff}/255 per channel"
+    );
+}

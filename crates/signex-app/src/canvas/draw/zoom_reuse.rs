@@ -1,0 +1,305 @@
+//! Reusing the retained outline-text layer across a zoom (#2128): drawn under
+//! a scale and a translation instead of laid out again, while the zoom stays
+//! inside one tessellation tolerance bucket. See `docs/RENDERING_RULES.md`,
+//! "sch-rotated-text".
+
+use std::hash::{Hash, Hasher};
+
+use iced::{Point, Rectangle, Size, Vector};
+use signex_gfx::primitive::text::{TextItem, TextRaster};
+use signex_gfx::scene::Scene;
+
+use crate::renderer_scene_canvas::SceneDrawOptions;
+use crate::renderer_scene_canvas::rotated_text::cpu_draws_beside_gpu;
+use crate::schematic_runtime::ScreenTransform;
+
+/// Tolerance buckets per doubling of the scale: the quarter octave the fork's
+/// glyph mesh cache keys its tessellation on (alplabai/iced#79, #2230).
+const BUCKETS_PER_OCTAVE: f64 = 4.0;
+
+/// The tolerance bucket of a device scale (device pixels per mm): its log2
+/// rounded up to a quarter octave, as the fork rounds a glyph transform.
+/// `None` for a scale that is not finite and positive.
+pub(crate) fn tolerance_bucket(scale: f32, device_px_per_logical_px: f32) -> Option<i32> {
+    let device = f64::from(scale) * f64::from(device_px_per_logical_px);
+    (device.is_finite() && device > 0.0).then(|| (device.log2() * BUCKETS_PER_OCTAVE).ceil() as i32)
+}
+
+/// How a retained layer built at one camera is drawn at another: scaled about
+/// the frame origin by `scale`, then moved by `shift`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Placement {
+    pub(crate) scale: f32,
+    pub(crate) shift: Vector,
+}
+
+/// The placement that carries geometry built at camera `from` to camera `to`,
+/// or `None` when the two scales are in different tolerance buckets, the
+/// display differs, or the moved `clip` (where the geometry was built) no
+/// longer covers the `viewport`.
+pub(crate) fn zoom_placement(
+    from: &ScreenTransform,
+    to: &ScreenTransform,
+    clip: Rectangle,
+    viewport: Size,
+) -> Option<Placement> {
+    if from.device_px_per_logical_px != to.device_px_per_logical_px {
+        return None;
+    }
+    let dpr = to.device_px_per_logical_px;
+    if tolerance_bucket(from.scale, dpr)? != tolerance_bucket(to.scale, dpr)? {
+        return None;
+    }
+    let scale = to.scale / from.scale;
+    let shift = Vector::new(
+        to.offset_x - scale * from.offset_x,
+        to.offset_y - scale * from.offset_y,
+    );
+    let moved = Rectangle::new(
+        Point::new(clip.x * scale + shift.x, clip.y * scale + shift.y),
+        Size::new(clip.width * scale, clip.height * scale),
+    );
+    let covers = moved.x <= 0.0
+        && moved.y <= 0.0
+        && moved.x + moved.width >= viewport.width
+        && moved.y + moved.height >= viewport.height;
+    covers.then_some(Placement { scale, shift })
+}
+
+/// A rectangle in world millimetres.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct WorldRect {
+    min: [f32; 2],
+    max: [f32; 2],
+}
+
+impl WorldRect {
+    /// The world area under the screen rectangle `screen` at `camera`.
+    pub(crate) fn under(screen: Rectangle, camera: &ScreenTransform) -> Self {
+        let world = |x: f32, y: f32| {
+            [
+                (x - camera.offset_x) / camera.scale,
+                (y - camera.offset_y) / camera.scale,
+            ]
+        };
+        Self {
+            min: world(screen.x, screen.y),
+            max: world(screen.x + screen.width, screen.y + screen.height),
+        }
+    }
+
+    pub(crate) fn intersection(self, other: Self) -> Self {
+        Self {
+            min: [self.min[0].max(other.min[0]), self.min[1].max(other.min[1])],
+            max: [self.max[0].min(other.max[0]), self.max[1].min(other.max[1])],
+        }
+    }
+
+    fn contains(&self, at: [f32; 2]) -> bool {
+        (self.min[0]..=self.max[0]).contains(&at[0]) && (self.min[1]..=self.max[1]).contains(&at[1])
+    }
+}
+
+/// One text of an outline layer: its world anchor and a digest of everything
+/// else it is drawn from (content, size, colour, face, turn, alignment).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct TextMark {
+    at: [u32; 2],
+    digest: u64,
+}
+
+impl TextMark {
+    fn of(text: &TextItem) -> Self {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        text.content.hash(&mut hasher);
+        text.position.map(f32::to_bits).hash(&mut hasher);
+        text.size_mm.to_bits().hash(&mut hasher);
+        text.color.map(f32::to_bits).hash(&mut hasher);
+        (text.bold, text.italic).hash(&mut hasher);
+        text.family.hash(&mut hasher);
+        text.rotation.to_bits().hash(&mut hasher);
+        std::mem::discriminant(&text.h_align).hash(&mut hasher);
+        std::mem::discriminant(&text.v_align).hash(&mut hasher);
+        Self {
+            at: text.position.map(f32::to_bits),
+            digest: hasher.finish(),
+        }
+    }
+
+    fn at(&self) -> [f32; 2] {
+        self.at.map(f32::from_bits)
+    }
+}
+
+/// The texts an outline layer draws from `scene` at `options`, or `None` when
+/// one of them is oversize: its drawn part depends on the camera
+/// (`oversize_text::reach`), so such a layer is not reused across a zoom.
+/// `drawn` is false when the layer draws nothing from this scene.
+pub(crate) fn outline_text_marks(
+    scene: &Scene,
+    options: SceneDrawOptions,
+    drawn: bool,
+) -> Option<Vec<TextMark>> {
+    if !drawn {
+        return Some(Vec::new());
+    }
+    scene
+        .texts
+        .iter()
+        .filter(|text| !text.content.is_empty() && cpu_draws_beside_gpu(text, options))
+        .map(|text| (options.text_raster(text) != TextRaster::Oversize).then(|| TextMark::of(text)))
+        .collect()
+}
+
+/// Whether `built` and `live` hold the same texts anchored in `region`: the
+/// layer built from `built` then shows what one built from `live` would.
+pub(crate) fn same_texts_in(built: &[TextMark], live: &[TextMark], region: WorldRect) -> bool {
+    let sum = |marks: &[TextMark]| {
+        marks
+            .iter()
+            .filter(|mark| region.contains(mark.at()))
+            .fold((0_usize, 0_u64), |(count, digest), mark| {
+                (count + 1, digest.wrapping_add(mark.digest))
+            })
+    };
+    sum(built) == sum(live)
+}
+
+/// What a retained outline layer keeps to decide a zoom reuse.
+#[derive(Default)]
+pub(crate) struct ZoomMarks {
+    /// The texts of the last build; `None` when it cannot be reused across a
+    /// zoom (an oversize text, or no build yet).
+    built: Option<Vec<TextMark>>,
+    /// The texts of the scene with this generation, kept so an idle frame
+    /// after a reused zoom does not digest every text again.
+    live: Option<(u64, Option<Vec<TextMark>>)>,
+}
+
+impl ZoomMarks {
+    pub(crate) fn clear(&mut self) {
+        *self = Self::default();
+    }
+
+    /// Take the live scene to be the one of `generation`; `marks` runs only
+    /// for a scene not seen before.
+    pub(crate) fn refresh(
+        &mut self,
+        generation: u64,
+        marks: impl FnOnce() -> Option<Vec<TextMark>>,
+    ) {
+        if self
+            .live
+            .as_ref()
+            .is_none_or(|(seen, _)| *seen != generation)
+        {
+            self.live = Some((generation, marks()));
+        }
+    }
+
+    /// The layer was rebuilt; what it was built from is not known yet.
+    pub(crate) fn drop_build(&mut self) {
+        self.built = None;
+    }
+
+    /// The layer was just built from the live scene.
+    pub(crate) fn keep_live_as_built(&mut self) {
+        self.built = self.live.as_ref().and_then(|(_, marks)| marks.clone());
+    }
+
+    /// Whether the build and the live scene hold the same texts in `region`.
+    pub(crate) fn built_matches_live(&self, region: WorldRect) -> bool {
+        match (&self.built, &self.live) {
+            (Some(built), Some((_, Some(live)))) => same_texts_in(built, live, region),
+            _ => false,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn camera(offset: f32, scale: f32) -> ScreenTransform {
+        ScreenTransform {
+            offset_x: offset,
+            offset_y: offset,
+            scale,
+            device_px_per_logical_px: 1.0,
+        }
+    }
+
+    fn clip() -> Rectangle {
+        Rectangle::new(Point::new(-100.0, -100.0), Size::new(300.0, 300.0))
+    }
+
+    #[test]
+    fn a_bucket_is_a_quarter_octave_rounded_up() {
+        assert_eq!(tolerance_bucket(8.0, 1.0), Some(12));
+        assert_eq!(tolerance_bucket(7.0, 1.0), Some(12));
+        assert_eq!(tolerance_bucket(8.5, 1.0), Some(13));
+        assert_eq!(tolerance_bucket(4.0, 2.0), Some(12), "device pixels count");
+        assert_eq!(tolerance_bucket(0.0, 1.0), None);
+        assert_eq!(tolerance_bucket(f32::NAN, 1.0), None);
+    }
+
+    #[test]
+    fn a_zoom_inside_the_bucket_places_the_layer_where_the_camera_went() {
+        let (from, to) = (camera(10.0, 7.0), camera(4.0, 7.7));
+        let placed = zoom_placement(&from, &to, clip(), Size::new(100.0, 100.0))
+            .expect("one bucket, covered");
+        // A world point lands where the live camera puts it.
+        let world = 3.0_f32;
+        let built = from.offset_x + world * from.scale;
+        let live = to.offset_x + world * to.scale;
+        assert!((built * placed.scale + placed.shift.x - live).abs() < 1e-4);
+    }
+
+    #[test]
+    fn a_zoom_across_a_bucket_or_out_of_the_clip_is_not_placed() {
+        let viewport = Size::new(100.0, 100.0);
+        let from = camera(10.0, 7.0);
+        assert_eq!(
+            zoom_placement(&from, &camera(10.0, 8.5), clip(), viewport),
+            None
+        );
+        assert_eq!(
+            zoom_placement(&from, &camera(150.0, 7.0), clip(), viewport),
+            None,
+            "the clip no longer covers the viewport"
+        );
+        let display = ScreenTransform {
+            device_px_per_logical_px: 2.0,
+            ..camera(10.0, 7.0)
+        };
+        assert_eq!(zoom_placement(&from, &display, clip(), viewport), None);
+    }
+
+    #[test]
+    fn marks_compare_only_inside_the_region() {
+        let text = |x: f32, content: &str| TextItem {
+            content: content.into(),
+            position: [x, 0.0],
+            size_mm: 1.0,
+            rotation: 1.5,
+            ..TextItem::default()
+        };
+        let built = [
+            TextMark::of(&text(1.0, "A")),
+            TextMark::of(&text(50.0, "B")),
+        ];
+        let live = [TextMark::of(&text(1.0, "A"))];
+        let near = WorldRect {
+            min: [0.0, -1.0],
+            max: [10.0, 1.0],
+        };
+        assert!(same_texts_in(&built, &live, near));
+        let all = WorldRect {
+            min: [0.0, -1.0],
+            max: [100.0, 1.0],
+        };
+        assert!(!same_texts_in(&built, &live, all));
+        let changed = [TextMark::of(&text(1.0, "C"))];
+        assert!(!same_texts_in(&built, &changed, near));
+    }
+}

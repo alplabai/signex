@@ -300,6 +300,7 @@ impl SchematicCanvas<'_> {
             Some(drag) => super::draw::RetainedLayer {
                 geometry: self.draw_drag_static_texts(renderer, local, &drag),
                 shift: iced::Vector::ZERO,
+                scale: 1.0,
             },
             // Idle: the content scene's rotated and oversize texts, retained
             // across pans like the CPU content layer (#2128).

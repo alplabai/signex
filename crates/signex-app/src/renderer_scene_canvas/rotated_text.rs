@@ -192,6 +192,17 @@ pub(crate) fn scene_ends_with_texts(scene: &Scene) -> bool {
         .all(|&bucket| bucket_is_empty(scene, bucket))
 }
 
+/// Whether the CPU canvas draws any text of `scene` on its outline-text
+/// layer: the scene can be split ([`scene_ends_with_texts`]) and holds a text
+/// the atlas does not draw.
+pub(crate) fn cpu_layer_draws_texts(scene: &Scene, options: SceneDrawOptions) -> bool {
+    scene_ends_with_texts(scene)
+        && scene
+            .texts
+            .iter()
+            .any(|text| cpu_draws_beside_gpu(text, options))
+}
+
 fn bucket_is_empty(scene: &Scene, bucket: SceneBucket) -> bool {
     match bucket {
         SceneBucket::Lines => scene.lines.is_empty(),

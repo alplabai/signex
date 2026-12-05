@@ -72,6 +72,44 @@ fn a_fractional_pan_moves_the_gpu_text_layer_and_a_far_pan_rebuilds_it() {
     assert_eq!(rebuilds(), 2, "a pan past the margin did not rebuild");
 }
 
+/// Zoom by `factor` about the middle of the viewport, as the wheel does.
+fn zoom(slot: &CanvasSlot, factor: f32) {
+    let centre = bounds().center();
+    let mut camera = slot.camera_mut();
+    camera.scale *= factor;
+    camera.offset.x = centre.x - (centre.x - camera.offset.x) * factor;
+    camera.offset.y = centre.y - (centre.y - camera.offset.y) * factor;
+}
+
+/// The GPU text layer is reused across a zoom inside one tolerance bucket
+/// like the CPU one (#2128), drawn scaled; a zoom past the bucket rebuilds.
+/// The fixture's 8 px/mm is the top of its bucket, so the in-bucket zoom is out.
+#[test]
+fn a_zoom_inside_one_bucket_scales_the_gpu_text_layer_and_one_past_it_rebuilds() {
+    let slot = slot_with(&fixture());
+    let renderer = crate::layout_probe::headless_renderer();
+    let (overrides, filters) = (Default::default(), Default::default());
+    let prefs = test_prefs(&overrides, &filters);
+    let layer = || {
+        SchematicCanvas::new(&slot, prefs)
+            .gpu_overlay()
+            .static_text_layer(&renderer, bounds())
+    };
+    let rebuilds = || slot.gpu_text_surface.borrow().rebuilds();
+    layer();
+    assert_eq!(rebuilds(), 1, "the first frame builds");
+    zoom(&slot, 0.9);
+    let zoomed = layer();
+    assert_eq!(rebuilds(), 1, "a zoom inside the bucket rebuilt");
+    assert!((zoomed.scale - 0.9).abs() < 1e-5, "{}", zoomed.scale);
+    assert!(zoomed.is_moved());
+    zoom(&slot, 1.25);
+    let past = layer();
+    assert_eq!(rebuilds(), 2, "9 px/mm is the next bucket");
+    assert_eq!(past.scale, 1.0);
+    assert_eq!(past.shift, Vector::ZERO);
+}
+
 fn text_layer(slot: &CanvasSlot) -> iced::Element<'_, crate::app::Message> {
     let overrides = Box::leak(Box::new(std::collections::HashMap::new()));
     let filters = Box::leak(Box::new(std::collections::HashSet::new()));
