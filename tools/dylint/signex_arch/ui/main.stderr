@@ -1,0 +1,112 @@
+warning: {"callee":"std::fs::canonicalize","callee_file":"/rustc/f7d782a3be46d6bb4b9792fe69a61db389ba1769/library/std/src/fs.rs","callee_line":3127,"callee_module":"std::fs","callee_role":null,"col":9,"crate":"main","dyn":false,"end":9,"fact":"call","file":"$DIR/main.rs","line":9,"module":"main::confine","name":"canonicalize","role":"adapter","shape":"call","unresolved":false}
+  --> $DIR/main.rs:9:9
+   |
+LL |         std::fs::canonicalize(p)
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(io_call_sites)]` on by default
+
+warning: {"crate":"main","fact":"impl","impl":"<main::IoThing as main::Runner>::run","impl_file":"$DIR/main.rs","impl_line":40,"impl_module":"main","impl_role":"app","name":"run","trait_fn":"main::Runner::run"}
+  --> $DIR/main.rs:40:5
+   |
+LL |     fn run(&self) -> u8 {
+   |     ^^^^^^^^^^^^^^^^^^^
+
+warning: {"crate":"main","fact":"impl","impl":"<main::PureThing as main::Runner>::run","impl_file":"$DIR/main.rs","impl_line":45,"impl_module":"main","impl_role":"app","name":"run","trait_fn":"main::Runner::run"}
+  --> $DIR/main.rs:45:5
+   |
+LL |     fn run(&self) -> u8 {
+   |     ^^^^^^^^^^^^^^^^^^^
+
+warning: {"callee":"main::Runner::run","callee_file":"$DIR/main.rs","callee_line":37,"callee_module":"main","callee_role":"app","col":5,"crate":"main","dyn":true,"end":51,"fact":"call","file":"$DIR/main.rs","line":51,"module":"main","name":"run","role":"app","shape":"method","unresolved":false}
+  --> $DIR/main.rs:51:5
+   |
+LL |     r.run()
+   |     ^^^^^^^
+
+warning: {"callee":"main::Runner::run","callee_file":"$DIR/main.rs","callee_line":37,"callee_module":"main","callee_role":"app","col":5,"crate":"main","dyn":true,"end":54,"fact":"call","file":"$DIR/main.rs","line":54,"module":"main","name":"run","role":"app","shape":"method","unresolved":false}
+  --> $DIR/main.rs:54:5
+   |
+LL |     r.run()
+   |     ^^^^^^^
+
+warning: {"callee":"main::confine::resolve","callee_file":"$DIR/main.rs","callee_line":8,"callee_module":"main::confine","callee_role":"adapter","col":13,"crate":"main","dyn":false,"end":65,"fact":"call","file":"$DIR/main.rs","line":65,"module":"main","name":"resolve","role":"app","shape":"call","unresolved":false}
+  --> $DIR/main.rs:65:13
+   |
+LL |     let _ = resolve("a");
+   |             ^^^^^^^^^^^^
+
+warning: {"callee":"main::confine::resolve","callee_file":"$DIR/main.rs","callee_line":8,"callee_module":"main::confine","callee_role":"adapter","col":13,"crate":"main","dyn":false,"end":66,"fact":"call","file":"$DIR/main.rs","line":66,"module":"main","name":"resolve","role":"app","shape":"call","unresolved":false}
+  --> $DIR/main.rs:66:13
+   |
+LL |     let _ = confine::resolve("b");
+   |             ^^^^^^^^^^^^^^^^^^^^^
+
+warning: {"callee":"main::other::resolve","callee_file":"$DIR/main.rs","callee_line":15,"callee_module":"main::other","callee_role":"app","col":13,"crate":"main","dyn":false,"end":67,"fact":"call","file":"$DIR/main.rs","line":67,"module":"main","name":"resolve","role":"app","shape":"call","unresolved":false}
+  --> $DIR/main.rs:67:13
+   |
+LL |     let _ = other::resolve("c");
+   |             ^^^^^^^^^^^^^^^^^^^
+
+warning: {"callee":"main::confine::resolve","callee_file":"$DIR/main.rs","callee_line":8,"callee_module":"main::confine","callee_role":"adapter","col":52,"crate":"main","dyn":false,"end":69,"fact":"call","file":"$DIR/main.rs","line":69,"module":"main","name":"resolve","role":"app","shape":"fn-ref","unresolved":false}
+  --> $DIR/main.rs:69:52
+   |
+LL |     let _: Vec<String> = vec!["e"].into_iter().map(confine::resolve).collect();
+   |                                                    ^^^^^^^^^^^^^^^^
+
+warning: {"callee":"main::IoThing::new","callee_file":"$DIR/main.rs","callee_line":25,"callee_module":"main","callee_role":"app","col":14,"crate":"main","dyn":false,"end":70,"fact":"call","file":"$DIR/main.rs","line":70,"module":"main","name":"new","role":"app","shape":"call","unresolved":false}
+  --> $DIR/main.rs:70:14
+   |
+LL |     let io = IoThing::new();
+   |              ^^^^^^^^^^^^^^
+
+warning: {"callee":"main::PureThing::new","callee_file":"$DIR/main.rs","callee_line":31,"callee_module":"main","callee_role":"app","col":16,"crate":"main","dyn":false,"end":71,"fact":"call","file":"$DIR/main.rs","line":71,"module":"main","name":"new","role":"app","shape":"call","unresolved":false}
+  --> $DIR/main.rs:71:16
+   |
+LL |     let pure = PureThing::new();
+   |                ^^^^^^^^^^^^^^^^
+
+warning: {"callee":"main::Runner::run","callee_file":"$DIR/main.rs","callee_line":37,"callee_module":"main","callee_role":"app","col":13,"crate":"main","dyn":false,"end":72,"fact":"call","file":"$DIR/main.rs","impl":"<main::IoThing as main::Runner>::run","impl_file":"$DIR/main.rs","impl_line":40,"impl_module":"main","impl_role":"app","line":72,"module":"main","name":"run","role":"app","shape":"method","unresolved":false}
+  --> $DIR/main.rs:72:13
+   |
+LL |     let _ = io.run();
+   |             ^^^^^^^^
+
+warning: {"callee":"main::Runner::run","callee_file":"$DIR/main.rs","callee_line":37,"callee_module":"main","callee_role":"app","col":13,"crate":"main","dyn":false,"end":73,"fact":"call","file":"$DIR/main.rs","impl":"<main::PureThing as main::Runner>::run","impl_file":"$DIR/main.rs","impl_line":45,"impl_module":"main","impl_role":"app","line":73,"module":"main","name":"run","role":"app","shape":"method","unresolved":false}
+  --> $DIR/main.rs:73:13
+   |
+LL |     let _ = pure.run();
+   |             ^^^^^^^^^^
+
+warning: {"callee":"main::Runner::run","callee_file":"$DIR/main.rs","callee_line":37,"callee_module":"main","callee_role":"app","col":13,"crate":"main","dyn":false,"end":74,"fact":"call","file":"$DIR/main.rs","impl":"<main::IoThing as main::Runner>::run","impl_file":"$DIR/main.rs","impl_line":40,"impl_module":"main","impl_role":"app","line":74,"module":"main","name":"run","role":"app","shape":"call","unresolved":false}
+  --> $DIR/main.rs:74:13
+   |
+LL |     let _ = <IoThing as Runner>::run(&io);
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: {"callee":"main::confine::resolve","callee_file":"$DIR/main.rs","callee_line":8,"callee_module":"main::confine","callee_role":"adapter","col":20,"crate":"main","dyn":false,"end":75,"fact":"call","file":"$DIR/main.rs","line":75,"module":"main","name":"resolve","role":"app","shape":"call","unresolved":false}
+  --> $DIR/main.rs:75:20
+   |
+LL |     let _ = twice!(confine::resolve("f"));
+   |                    ^^^^^^^^^^^^^^^^^^^^^
+
+warning: {"callee":"main::confine::resolve","callee_file":"$DIR/main.rs","callee_line":8,"callee_module":"main::confine","callee_role":"adapter","col":27,"crate":"main","dyn":false,"end":76,"fact":"call","file":"$DIR/main.rs","line":76,"module":"main","name":"resolve","role":"app","shape":"call","unresolved":false}
+  --> $DIR/main.rs:76:27
+   |
+LL |     let _ = format!("{}", confine::resolve("g"));
+   |                           ^^^^^^^^^^^^^^^^^^^^^
+
+warning: {"crate":"main","fact":"impl","impl":"<main::W<T> as main::Runner>::run","impl_file":"$DIR/main.rs","impl_line":89,"impl_module":"main","impl_role":"app","name":"run","trait_fn":"main::Runner::run"}
+  --> $DIR/main.rs:89:5
+   |
+LL |     fn run(&self) -> u8 {
+   |     ^^^^^^^^^^^^^^^^^^^
+
+warning: {"callee":"main::Runner::run","callee_file":"$DIR/main.rs","callee_line":37,"callee_module":"main","callee_role":"app","col":5,"crate":"main","dyn":false,"end":94,"fact":"call","file":"$DIR/main.rs","impl":"<main::W<T> as main::Runner>::run","impl_file":"$DIR/main.rs","impl_line":89,"impl_module":"main","impl_role":"app","line":94,"module":"main","name":"run","role":"app","shape":"method","unresolved":false}
+  --> $DIR/main.rs:94:5
+   |
+LL |     w.run()
+   |     ^^^^^^^
+
+warning: 18 warnings emitted
+

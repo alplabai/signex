@@ -22,8 +22,9 @@ dialogs, browsers and launchers only in `io_ports/native.rs`); rule
 type-resolved half, with no list of its own (maintainer decision of
 2026-12-02):
 
-- `scripts/check_io_census.sh` reads source text: it counts and holds the one
-  baseline.
+- `scripts/check_io_census.sh` reads source text for direct IO, takes the
+  calls of IO functions from a type-resolving lint (see "The type-resolved
+  callers"), and holds the one baseline.
 - `scripts/check_domain_io.sh` runs clippy's bans
   (`scripts/domain-clippy/clippy.toml`) over the DOMAIN crates' production
   code and fails on any banned call that is not inside a census hit
@@ -60,8 +61,7 @@ The rules are ast-grep rules in `scripts/io-census/rules/`, one per kind:
 | `watch` | file-system watchers |
 | `stdio` | `println!`, `eprintln!`, `dbg!`, the standard streams |
 | `thread` | threads and async runtimes |
-| `helper` | a call of an IO function the text ties to it (see below); certain |
-| `helper?` | a call that may be an IO function, of a name it shares with another fn (see below); guessed. In the baseline it counts in the `helper` total |
+| `helper` | a call of an IO function, resolved by type (see below) |
 
 The `file`, `clock`, `random`, `env`, `process` and `launch` rules also match
 a call inside a macro's arguments (`format!("{}", Uuid::now_v7())`,
@@ -70,65 +70,47 @@ a call inside a macro's arguments (`format!("{}", Uuid::now_v7())`,
 **Callers of IO functions, one level** (ADR-0006: as the engine-ids allowlist
 counts callers). A production fn whose body holds a direct hit (any kind but
 `helper`) is an IO function, and every call of it from another fn is a
-`helper` hit: from its own crate whatever its visibility, and from another
-crate only when the IO function is `pub` (or a trait method) and the calling
-crate lists its crate in `[dependencies]` or a `[target.*.dependencies]`
-table of its `Cargo.toml` (direct dependencies; dev-dependencies do not
-count). A fn of the same name in a crate the caller cannot reach (a binary
-crate nothing depends on) is not the callee. A helper hit does not make its caller an IO
-function, so a caller of a caller is not counted and the baseline keeps
-measuring direct IO and its first callers. Calls are found by name. The set
-is derived, not hand-picked, because a hand-picked list misses the functions
-nobody thought of.
+`helper` hit. A helper hit does not make its caller an IO function, so a
+caller of a caller is not counted and the baseline keeps measuring direct IO
+and its first callers. The set is derived, not hand-picked, because a
+hand-picked list misses the functions nobody thought of.
 
-**Shared names.** When an IO function shares its name with another fn
-(`open`, `run`), a call of that name counts where the text allows it to be the
-IO function. Certain (`helper`): a path call through its impl type or module
-(the last path segment: `SketchEntityId::new()`, `cache::cache_path()`,
-`super::compile::today()`, an inline `mod a { .. }` as `a::resolve()`), or
-through `Self`/`self` inside that type or module, and a method call on `self`
-inside that type. Guessed (`helper?`): a bare call of a free one, and a path
-call through bare `super`/`crate`; these over-count (a call of the other fn
-counts too). Both tiers count in the crate's `helper` total, so a guessed call
-that becomes certain (the other fn renamed) is no growth. The tier decides
-only whether the edit rule watches a line (see Rules): a certain line moves
-behind a port, a guessed one is not watched, and growth messages for the
-helper total send nobody to a port.
-
-**Guessed tier** (*decided 2026-12-03*, Hakan). Guessed calls count for growth
-only. Nine review rounds tried to pair them on the diff (per fn, on moved
-lines, with an import check); each round found a new way around, because a
-text census cannot resolve which fn a shared name means. So the limit is
-documented, not patched: a change may add a guessed call while it removes
-another helper call in the same crate, and the total stays equal. #3484 closes
-it by renaming the non-IO functions that share an IO function's name, which
-empties the guessed tier; then every helper call is certain and watched.
-Renaming the IO functions instead would fail the edit rule on each of their
-call lines (see Rules).
-
-A
-method call on any other receiver
-(`x.get()`, `.collect()`) is not counted: the receiver's type is not in the
-text, and counting every such call added about 15,000 lines that measure
-nothing. To keep that gap from growing, `scripts/io-census/helpers.txt` lists
-every shared IO name as `ambiguous`; it must match the tree, and with
-`--no-growth` a name the base lacks fails, so a new fn cannot take an IO
-function's name and hide its callers. `Type::name` entries in
-`rules/io-helper.yml` (`Engine::open`, `SignexDir::open_folder`) count
-qualified calls of a shared name directly, in the certain tier.
+The calls are resolved by type (*decided 2026-12-04*, #3484), not matched by
+name: a call counts when the fn it resolves to is an IO function, so a fn
+that shares an IO function's name (`open`, `run`, `new`) adds nothing, and a
+method call on any receiver, a call through a re-export or a renamed import,
+`f::<T>()` and an IO fn used as a value (`.map(confine::resolve)`) all
+count. A trait method call counts when it statically lands on an IO impl (a
+concrete receiver, `<X as Trait>::f`). A `dyn` or generic call
+(`&mut dyn IdSource`, `Box<dyn LibraryAdapter>`, `I: IdSource`), whose impl
+is not known at the call, is a port call (ADR-0006) and is not the caller's
+IO, even when an impl of that trait method does IO: the impl's own direct IO
+counts in the impl (*decided 2026-12-05*, #3484). It counts only when the
+trait method's own default body is an IO function, since that body is
+shared code, not a port impl. A port call is one whose trait `Self` at the
+call is a `dyn` type or a type parameter; a call on a concrete receiver the
+lint could not resolve is marked `unresolved` instead and counts when any
+impl of the trait method is an IO function, so a static call is never taken
+for a port call (an over-count at worst). Every helper
+call is watched by the edit
+rule. The name-based census before it had a guessed tier (a bare call of a
+shared name, counted but not watched) and a frozen list of shared names
+(`helpers.txt`); both are gone. How the calls are found: "The type-resolved
+callers" below.
 
 **Limits.** Direct IO sites are always counted, and in the DOMAIN crates the
-clippy half also catches direct calls the text rules miss. Callers are found
-by name, so these caller shapes are not counted: a method call on a receiver
-other than `self` for a shared (frozen) name, a generic call `f::<T>()`, a
-call through a fn pointer, and a call through a renamed import or a
-re-export path, and a call from a crate that reaches the IO function only
-through a transitive dependency. A `pub fn` inside a private module still
-counts as `pub` (an over-count). A counted call that turns into one of these shapes lowers a
-total without a port; with `--no-growth`, when a crate's totals fall the fns
-this change edited in that crate are printed as a review notice (a total
-cannot say which call left, so it is a notice, not a failure). Test calls are
-left out by the line ranges of test items, so a call under a statement-level
+clippy half also catches direct calls the text rules miss. The lint sees
+calls, method calls and fn items used as values; an operator (`a + b` on an
+IO impl of `Add`) and a `Drop` are not counted. Neither is a call in code
+that no linted build compiles: code under a `cfg` that is false on Linux,
+macOS and Windows alike (`cfg(target_arch = "wasm32")`, another OS, a
+`cfg(any())` stub), and the cell worker's code that only builds off Linux
+(only Linux lints it). Features are all on (`--all-features`), so a
+feature-gated call is seen. A counted call that turns into one of these shapes lowers a total
+without a port; with `--no-growth`, when a crate's totals fall the fns this
+change edited in that crate are printed as a review notice (a total cannot
+say which call left, so it is a notice, not a failure). Test calls are left
+out by the line ranges of test items, so a call under a statement-level
 `#[cfg(test)]` inside a production fn counts, a safe over-count.
 
 Production code only: `crates/*/src`. Test code is left out by module, never
@@ -137,16 +119,57 @@ an outline module under one (`#[cfg(test)] mod x;`, with its `#[path]`), and
 every module declared in such a file. Code behind the `test-support`,
 `test-identity` and `__internal_tests` features counts as test code too:
 only dev-dependencies enable those features, so it never ships. Comments
-never count. The `crates/signex-io-*` crates are out of the census (ADR-0006
-puts core-scope IO there): their direct IO, their fns and their calls are
-not counted, so moving a site into one lowers a total. What keeps adapter
+never count. The adapter crates are out of the census (ADR-0006 puts
+core-scope IO there): their direct IO, their fns and their calls are not
+counted, so moving a site into one lowers a total. An adapter crate is one
+that `dylint.toml` declares by its crate name under `[signex_arch.roles]
+adapter` (*decided 2026-12-04*, Hakan: guard policy never comes from a name
+pattern). The list holds exact crate names; a pattern entry (`signex_io_*`)
+fails the census and the lint, and a crate that is not declared is counted
+whatever it is called, so a crate named `signex-io-x` cannot leave the
+census by its name alone. Two more checks keep the list from becoming a way
+out of the census:
+
+- A declared name that matches no crate under `crates/` fails: a typo or a
+  stale entry would otherwise exempt a crate created later under that name.
+- With `--no-growth`, a newly declared adapter (one that is no adapter in
+  the base) fails when the base already has it as an undeclared crate: that
+  would take its existing IO out of the census without a port. The base has
+  it when its crate name is a crate of the base, or its folder is a crate
+  folder of the base (the package renamed in place).
+- With `--no-growth`, a change that newly declares any adapter fails when an
+  undeclared crate folder of the base is gone from the head. That catches a
+  whole crate renamed into the new adapter (folder and package), whatever
+  its files' content; it reads folders, not git's rename detection, so
+  padding the files or a large diff cannot hide it. An honest migration
+  (ADR-0006) passes: a module moved into a new adapter crate leaves its
+  source crate in place. Only a crate new in the change may join the list;
+  its arrival is printed as a notice for review.
+  A crate is its manifest: a base crate counts as gone when its
+  `crates/<d>/Cargo.toml` is gone, so a README or `.gitkeep` left in the old
+  folder does not keep it. With a new adapter declared, the base crates
+  whose IO totals all fall to 0 are printed as a notice.
+- Accepted limits, left to review:
+  - A crate deleted in one change and re-added as an adapter in a later one
+    passes the later change; the first is a visible removal of behaviour and
+    its IO, which review catches.
+  - A stub left in the old crate that calls the adapter names it, so it must
+    be a configurator listed in `adapter-users.txt`, where review sees it.
+  - An empty stub crate left in place (a `Cargo.toml` and an empty `lib.rs`
+    that calls nothing) lets a whole crate move into a new adapter. What
+    remains to see it: the new-adapter notice, the totals-to-0 notice, the
+    stale baseline totals, and CODEOWNERS on `dylint.toml`.
+- An honest deletion or rename of a crate in the same change that declares
+  a new adapter fails by design: split it into two changes.
+
+No adapter crate exists yet. What keeps adapter
 IO from being called around a port are the adapter checks instead (ADR-0006,
 "Where the adapters live": only configurators name an adapter crate; GUI and
 CLI adapter code never do). `scripts/io-census/adapter-users.txt` lists the
 configurator files; it is empty today, and the desktop and CLI `main.rs`
 (H6) join it at 5a.
 
-- A crate whose `Cargo.toml` depends on a `signex-io-*` crate, as a normal or
+- A crate whose `Cargo.toml` depends on an adapter crate, as a normal or
   build dependency (`[dependencies]`, `[build-dependencies]` or a
   `[target.*.]` form; dev-dependencies are free), fails unless one of its
   files is listed. The edge is found by the dependency's resolved path (a
@@ -155,16 +178,18 @@ configurator files; it is empty today, and the desktop and CLI `main.rs`
   rename at either level does not hide it. Listing any one file of a crate
   allows that crate's dependency edge; naming the adapter stays confined to
   the listed files (next point).
-- An adapter dependency keeps its package name as its key (no rename), and a
-  `crates/signex-io-*` folder's `[package] name` is the folder name.
-- A `signex_io_<x>` crate name (a path, `use`, `extern crate`, `use .. as`)
-  in production code of `crates/*/src/**/*.rs` outside the `signex-io-*`
+- An adapter dependency keeps its package name as its key (no rename). The
+  adapter is found by its package's crate name (`-` read as `_`, as cargo
+  does), whatever its folder is called.
+- A declared adapter's crate name (a path, `use`, `extern crate`, `use ..
+  as`) in production code of `crates/*/src/**/*.rs` outside the adapter
   crates may appear only in a listed file. It is read as syntax by an
   ast-grep rule, so comments and strings never count, and test modules and
   test items are left out as in the census (a test may use an adapter
   through a dev-dependency). A `::`-rooted path (`::signex_io_<x>::..`)
-  and a raw identifier (`r#signex_io_<x>`) count too. Any identifier named `signex_io_*` counts, so a local binding
-  such as `let signex_io_count` fails the check; rename it.
+  and a raw identifier (`r#signex_io_<x>`) count too. Any identifier
+  spelled exactly as a declared adapter crate counts, so a local binding of
+  that name fails the check; rename it.
 - A private alias in a listed file (`use signex_io_native::{self as io};`) is
   reachable from the file's child modules as `super::io::..`, which the name
   check cannot see; so a listed file declares no modules (`mod cmd;`). In a
@@ -174,15 +199,15 @@ configurator files; it is empty today, and the desktop and CLI `main.rs`
 - No file re-exports an adapter crate (`pub use signex_io_<x> ..`), listed
   files included: a re-export would hand the adapter to files that are not
   listed, under a name the check above cannot see.
-- A `signex-io-*` crate may depend on another one without a listing (an
-  adapter on a shared building block, ADR-0006). The accepted limit: the
-  census cannot tell an adapter from a building block, so an adapter-to-adapter
-  edge passes too; review catches it, and with `--no-growth` every new
-  `crates/signex-io-*` folder is printed as a notice (CODEOWNERS owns them).
+- An adapter crate may depend on another one without a listing (an adapter
+  on a shared building block, ADR-0006). The accepted limit: the census
+  cannot tell an adapter from a building block, so an adapter-to-adapter
+  edge passes too; review catches it, and with `--no-growth` every adapter
+  crate new against the base is printed as a notice (CODEOWNERS owns
+  `dylint.toml` and `crates/signex-io-*/`).
 
 An edge says nothing about which fns are called, so a wrapper or trait
-method cannot get around it, and an adapter's common fn names (`new`) never
-join helpers.txt. The paths in
+method cannot get around it. The paths in
 `scripts/io-census/shell-own.txt` are left out; each carries a `what:`,
 `evidence:` and `principle:` block, and a path joins only when all of its IO is
 shell-own in the sense of ADR-0006 (it changes nothing the core computes,
@@ -198,8 +223,7 @@ A baseline line is a total:
 signex-types helper 33
 ```
 
-crate, kind (`helper` holds both tiers), and how many such sites the crate's
-production code holds.
+crate, kind, and how many such sites the crate's production code holds.
 
 `bash scripts/check_io_census.sh --report [file]` prints the per-function
 list behind the totals, to stdout or a file; it is not committed and not
@@ -210,8 +234,8 @@ signex-types src/project.rs::write_project helper 1
 ```
 
 is crate, file under the crate, the function that encloses the call (`<top>`
-outside any function), the kind (`helper` or `helper?` apart here), and how
-many such calls that function holds.
+outside any function), the kind, and how many such calls that function
+holds.
 
 ## Rules
 
@@ -229,24 +253,44 @@ many such calls that function holds.
   up there too).
 - The edit rule works from the diff (ADR-0006: an edited IO site moves behind
   a port, hotfixes included): with `--no-growth`, any line the change adds or
-  modifies that holds a certain hit (a direct hit or a `helper` call) fails.
-  A certain hit, a `helper` call included, covers every line of its call
+  modifies that holds a hit (a direct hit or a `helper` call) fails. A hit,
+  a `helper` call included, covers every line of its call
   (`remove_dir_all(` / `temp,` / `);`, `with_retry(` / `"/tmp/scratch",` /
   `);`) except the inner lines of closure and async-block bodies inside it,
   which are ordinary code (`fs::write(path, rows.map(|r| { .. }))` watches
   `path` but not the closure body). A `thread` hit (a spawn or runtime call)
   watches its start line only: its argument is the work that runs there.
-  Guessed (`helper?`) hits are summed with the certain ones for growth and
-  not watched (see "Guessed tier" above).
   The base's watched lines come from the one base run, `--base-run` on the
   base tree (it prints the base totals for the cap and the watched lines, as
-  `--hits-all` alone does), which runs the shell-own and suppression checks but not the helpers.txt
-  comparison: helpers.txt follows the rules, and a change to the rules must
-  not stop the base run. For a certain line, an added line is a move,
-  not an edit, only when it pairs 1:1 with a removed line of the same text
-  (indentation and trailing whitespace ignored; whitespace inside the line,
-  string literals included, is kept) that held a certain hit in the base. The
-  base's hits come from running the census on the base tree, so one removed
+  `--hits-all` alone does), which runs the shell-own and suppression checks
+  too. An added line is a move, not an edit, only when it pairs 1:1 with a
+  removed line of the same text (indentation and trailing whitespace
+  ignored; whitespace inside the line, string literals included, is kept)
+  that held a hit in the base.
+- **`--no-growth` needs the base's facts** (`IO_CENSUS_BASE_FACTS`); without
+  them it stops (exit 2). Matching the base's helper lines by text instead
+  is not safe: a line of the same text can be a non-IO call in the base and
+  an IO call in the head (another `use` in scope), so a swap that keeps the
+  totals equal would pass as a move (control `same_text_swap_into_io_fails`),
+  and without the base's helper count the cap could not hold slack
+  (`resolution_change_into_slack_with_base_facts_fails`). CI produces the
+  base's facts cheaply (see "CI"). A local `--no-growth` run needs them too,
+  collected on the base's tree with this change's lint and rules:
+
+  ```
+  bash scripts/io-census/collect_facts.sh -o head.jsonl
+  git worktree add /tmp/census-base <base>
+  IO_CENSUS_ROOT=/tmp/census-base bash scripts/io-census/collect_facts.sh -o base.jsonl --reuse head.jsonl
+  git worktree remove /tmp/census-base
+  IO_CENSUS_FACTS=head.jsonl IO_CENSUS_BASE_FACTS=base.jsonl \
+    IO_CENSUS_REQUIRED_RUNS="<this OS>/workspace" bash scripts/check_io_census.sh --no-growth <base>
+  ```
+
+  (`--reuse` of the head's facts relints only the crates that differ; the
+  worktree gets its own build directory, so the first base run there is
+  cold. `<this OS>` is `macos`, `linux` or `windows`; the cell worker joins
+  with `--cell-worker` on Linux.)
+  The base's hits come from running the census on the base tree, so one removed
   line excuses one added copy, and a removed test-code line excuses nothing.
   Renaming the fn that holds an IO call, or moving the call to another fn,
   passes; a line moved and changed counts as edited. Renaming an IO function
@@ -258,7 +302,8 @@ many such calls that function holds.
   the rule off; `---`/`+++` lines are file headers only between
   `diff --git` and the first hunk.
 - With `--no-growth`, a change to `shell-own.txt`, the rule files
-  (`rules/`, `utils/`, `sgconfig.yml`) or the script against the base is
+  (`rules/`, `utils/`, `sgconfig.yml`), the script, `collect_facts.sh`, the
+  lint (`tools/dylint/`) or its config (`dylint.toml`) against the base is
   printed as a notice, with the shell-own paths added or removed, so review
   sees a scope change that lowers totals (CODEOWNERS covers these files; an
   admin merge does not).
@@ -266,39 +311,82 @@ many such calls that function holds.
   `ast-grep-ignore:io-file`, block and doc comments, a trailing comment), so
   only `ast-grep-ignore: <id>, ..` naming no `io-` or `census-` rule passes;
   any other comment that names ast-grep-ignore fails.
-- `scripts/io-census/helpers.txt` must list exactly the shared names of IO
-  functions (`ambiguous <name>`, names only, so a new non-IO fn with a listed
-  name changes nothing); `--generate` rewrites it, and with `--no-growth` it
-  may not gain a name against the base.
+- The lint facts must come from this tree: missing facts, facts whose tree
+  key differs, or facts collected without one of this tree's IO function
+  names stop the census (exit 2); it never falls back to matching names. A
+  facts file that lacks a run (an OS, the cell worker) stops `--generate`,
+  `--no-growth` and the base run (exit 2); a plain check prints a notice.
 - A file that any production `mod` reaches is production, even when a test
   module also names it through `#[path]`.
 
 The text rules' blind spots (renamed and glob imports, fn pointers other than
-`std::fs`, clocks and ids, a method on an already-built client, callers
-followed by name) are listed at the top of the script. In the DOMAIN crates the clippy half closes them for
+`std::fs`, clocks and ids, a method on an already-built client) are listed at
+the top of the script. In the DOMAIN crates the clippy half closes them for
 the calls `scripts/domain-clippy/clippy.toml` bans; elsewhere review does.
 
 ## Shrinking the baseline
 
 Pick a site from `--report`, move it behind a port (into a `signex-io-*`
 crate, reached through the port, not by a direct call), then run `--generate` in the same change to lower the
-total.
-
-**Bootstrap.** The PR that adds the census (IO-0) generates the baseline and
-helpers.txt from scratch on its final trunk merge; its base has no census, so
-`--no-growth` has nothing to compare. Every later PR only shrinks them.
-`--generate` refuses to raise a total while a baseline exists, so when trunk
-gains IO before the census lands (the IO-0 branch goes red with
-`listed N, found N+k`), recover by merging current trunk, deleting both
-files and generating them again:
+total. `--generate` needs the facts of every run, which no one machine
+collects: start a manual CI run (`workflow_dispatch`, which lints every OS)
+on the commit, download its `io-census-facts-*` artifacts
+(`gh run download <run> -p 'io-census-facts-*'`), merge them and run it on
+the same commit:
 
 ```
-git merge origin/trunk
-rm scripts/io-census-baseline.txt scripts/io-census/helpers.txt
-bash scripts/check_io_census.sh --generate
+cat io-census-facts-*/facts.jsonl > all.jsonl
+IO_CENSUS_FACTS=all.jsonl bash scripts/check_io_census.sh --generate
 ```
 
-After the census lands this is never needed: a PR that adds IO fails.
+**Bootstrap.** The PR that adds the census (IO-0) generated the baseline from
+scratch on its final trunk merge; its base had no census, so `--no-growth`
+had nothing to compare. Every later PR only shrinks it. `--generate` refuses
+to raise a total while a baseline exists, and `--no-growth` has no "the rules
+changed" exception.
+
+**One-time reset for #3484** (*proposed, needs the maintainer's sign-off and
+a `docs/DECISIONS.md` row*). Counting calls by type moves totals both ways
+(method calls on any receiver now count, same-name non-IO calls no longer
+do), so the baseline is regenerated once, from scratch. The baseline keeps
+one total per crate and kind over all runs merged: a site every OS compiles
+counts once (the census counts a call once per site and callee, whichever
+runs saw it), and a site only macOS or only Windows compiles counts too, so
+the reset needs every run's facts, not the Linux ones a PR collects. A
+manual run of the CI workflow (`workflow_dispatch`) collects them on every
+OS, as the nightly does. The steps, on the PR's branch:
+
+0. Merge current `origin/trunk` into the branch first; the facts run and
+   the regeneration happen after the last trunk merge. If `origin/trunk`
+   moves before the PR merges, merge it again and redo steps 2 to 4. The PR
+   merges only when its head contains current trunk and the facts run was
+   on the commit the regeneration starts from.
+1. The PR touches no `crates/**`: `git diff --quiet origin/trunk... -- crates`
+   holds, so the base and the head hold the same code, and the reset changes
+   how IO is counted, not how much there is. (The base's facts cannot be
+   reused for it: the tree key also covers the lint and its config, which
+   the base does not have yet.)
+2. Push the branch, then `gh workflow run ci.yml --ref <branch>`. In that
+   run every `check · <os>` job collects and uploads
+   `io-census-facts-<os>` (the Linux one with the cell worker) before its
+   census step; the Linux census step and `io census · every OS` fail on
+   the old baseline, which is expected here.
+3. `gh run download <run id> -p 'io-census-facts-*'`, then
+   `cat io-census-facts-*/facts.jsonl > all.jsonl`, and check it against the
+   exact commit the run used (`gh run view <run id> --json headSha`; step 4
+   adds a commit after it):
+   `bash scripts/io-census/verify_facts.sh all.jsonl <that sha>` (every run
+   is that commit's tree) and four runs present (`linux/workspace`,
+   `linux/cell-worker`, `macos/workspace`, `windows/workspace`; `--generate`
+   refuses fewer).
+4. `rm scripts/io-census-baseline.txt`, then
+   `IO_CENSUS_FACTS=all.jsonl bash scripts/check_io_census.sh --generate`,
+   and commit the baseline on its own (the baseline is outside the tree key,
+   so the facts stay valid).
+5. Add the `docs/DECISIONS.md` row (date, maintainer, #3484, the before and
+   after totals per crate). The PR's own `--no-growth` then fails on the
+   grown lines against trunk's baseline, as it must (there is no "rules
+   changed" exception); it merges on the maintainer's signed-off decision.
 
 **A tightened check against an offending base.** The `--no-growth` base run
 uses this change's script, so it runs this change's shell-own and
@@ -324,23 +412,201 @@ PRs that each lower a total still pass.
 
 ## CI
 
-CI installs ast-grep 0.51.1 (`.github/workflows/ci.yml`); another grammar
+CI installs ast-grep 0.51.3 (`.github/workflows/ci.yml`); another grammar
 version can change the counts, so the script warns when `ast-grep --version`
 differs, and a local run should use the same version.
 
-`lint · repo gates` runs the census with `--no-growth` against the base and
-its controls, plus a smoke run of `--no-growth HEAD` on the real tree with a
-comment line appended to one crate file in a scratch worktree, so the base
-run (`git archive`, `--base-run`) and the edit rule run on the real tree on
-every PR, including one whose base has no census yet. Once the census is on
-trunk the main step always takes the base path and the smoke step can go.
-With a base that has the census, a `--no-growth` run is two census runs:
-the head and one base run. The three `check · <os>` jobs run the plain census as well, as
-ADR-0006 decides. ast-grep reads source text whatever the `cfg`, so one run
-already sees the code of every OS. A run takes about 16-18 s on a 10-core
-Mac; most of it is the scans of every fn and call that the caller rule needs.
-`check · ubuntu-latest` also runs the clippy half (it needs a build), and
-`lint` its controls on canned clippy output.
+**On every run (PRs, the merge queue, trunk pushes): Linux** (*decided
+2026-12-05*, Hakan: the per-PR cost of three OSes and a base run was too
+high). `check · ubuntu-latest` collects the Linux facts (the workspace and
+the cell worker) of the base and of the head, uploads the head's as
+`io-census-facts-ubuntu-latest`, and runs `--no-growth` against the base
+with `IO_CENSUS_REQUIRED_RUNS="linux/workspace linux/cell-worker"`. It is
+part of `check`, so `ci · required` stands for it.
+
+- **The base's facts, cheaply.** Trunk's latest Linux facts when they are
+  the base's tree and trunk's commit has the head's census rules, lint and
+  `dylint.toml` (`verify_facts.sh --same-rules-as`; no lint run at all, the
+  common case for a PR). Otherwise (a change to the rules, the lint or its
+  config; a merge-queue entry after the first; a base whose trunk run is not
+  done or not green) the base is checked out in place and linted with
+  the head's tools and `--reuse`
+  of trunk's facts, so only the crates that differ between trunk's facts
+  and the base are linted. Without usable trunk facts that is a full run.
+  The census never runs without them (exit 2).
+- **The head's facts.** A full run on a warm build directory, where cargo
+  re-checks only what changed; `--reuse` of the base's facts on a cold one.
+
+Trunk's facts are trusted only by where they come from and what they
+claim: the artifact of the latest successful `push` run of this workflow on
+this repository's `trunk` (a run of a fork's branch that happens to be
+called `trunk`, or any PR run, is never read; artifacts are not looked up by
+name or branch alone), whose commit is the base or an ancestor of it (the
+compare API), and whose facts carry that commit's tree key
+(`scripts/io-census/verify_facts.sh`). Anything else is dropped: the base's
+and the head's facts are linted in full. A forged or mismatched file is
+refused (controls `forged_*`).
+
+- **`collect_facts.sh --reuse <facts>`** re-lints the crates whose key moved
+  or that are new, and every crate that depends on one (path dependencies,
+  `cargo metadata`); it keeps the earlier facts for the other crates this
+  tree still has (a deleted or renamed crate's old facts go). It runs in
+  full when the earlier facts are of another OS or run, when their `@global`
+  key differs (the lint, its config, the manifests and lockfile, `vendor/`,
+  the root `.cargo/config.toml` and `rust-toolchain.toml`, the census
+  rules), or when the IO function names grew (the earlier facts never kept
+  calls of a new name). It never
+  matches by name. The build directory is cached (Linux, saved from trunk);
+  with it warm a full run is already incremental in cargo, and `--reuse`
+  lints with `-p` per crate, whose feature selection differs from
+  `--workspace` and rebuilds some dependencies (on a 10-core Mac: 97 s
+  against 38 s for a warm full run after a change to one crate); hence the
+  head uses it on a cold build directory only.
+- **macOS and Windows: nightly, totals only.** The scheduled run (and a
+  manual one) collects every OS's facts in its `check` jobs, and `io census
+  · every OS (nightly)` merges them and runs the plain census with all four
+  runs: it fails when the totals exceed the baseline, and then opens, or
+  comments on, one issue. An IO call in code that only macOS or Windows
+  compiles is caught up to a day after it lands, not on its PR, and an
+  edited OS-only IO line is not edit-checked at all (only the totals are).
+  A PR prints a notice when the newest successful nightly run is over two
+  days old. The nightly job is not part of `ci · required`.
+
+`lint · repo gates` runs the controls on canned facts. ast-grep reads source
+text whatever the `cfg`, so the direct hits are the same on every OS; only
+the calls differ. `check · ubuntu-latest` also runs the clippy half (it
+needs a build), the lint's own tests (`cargo test` in the lint folder: the
+UI test and the config unit tests) and
+`scripts/io-census/test_collect_facts.sh` (the collector on real lint output
+from a fixture with a nested workspace, including `--reuse`); `lint` runs
+the clippy half's controls on canned clippy output.
+
+Cost and cache (estimates; the CI numbers are not measured yet). Locally on
+a 10-core Mac: a warm full lint run of the workspace 38 s (check 22 s plus
+the census's name listing), cold about 100 s plus dependencies. On a CI
+runner (4 cores) expect per PR, Linux only: warm cache about 2 to 4 min
+(toolchain restore, the base's facts from trunk with no lint run, the
+head's lint run, the census's head and base runs), plus about 1 to 2 min
+when the base's facts must be linted (a merge-queue entry after the first;
+only the crates that differ from trunk's facts), cold about 10 to 15 min
+(cargo-dylint build, the nightly download, every dependency checked once
+with the nightly). The cache entry is the nightly
+with rustc-dev (about 2 GB unpacked locally) and the build directory
+(9.3 GB unpacked locally with incremental data and debuginfo; CI sets
+`CARGO_INCREMENTAL=0` and line-tables debuginfo, so smaller), one entry on
+Linux only; its compressed size against the repository's 10 GB limit is
+to be read from the first trunk run.
+
+## The type-resolved callers
+
+**Mechanism and policy** (*decided 2026-12-04*, Hakan). The lint library
+`tools/dylint/signex_arch` is mechanism only: its lint `io_call_sites`
+resolves each call by type and reports it as a fact; it holds no list of IO
+functions, no crate roles, no counts and no verdict. Everything that decides
+is data: `dylint.toml` (the roles of crates and modules, the callee path
+prefixes to report, where the catalogue of names is) and this census with
+its baseline, shell-own list and adapter list. A migration slice changes
+data, never the lint. The library becomes the type-aware architecture guard
+(#3531); its rules read the same `dylint.toml`.
+
+A fact is one JSON line:
+
+- `{"fact":"call", file, line, col, end, shape, name, crate, module, role,
+  callee, callee_file, callee_line, callee_module, callee_role, impl,
+  impl_file, impl_line, …, dyn, unresolved}`: a call (`call`), method call (`method`)
+  or fn item used as a value (`fn-ref`) whose callee, or the impl it lands
+  on, has a catalogue name and is defined in the linted tree, or whose path
+  starts with a listed prefix (`std::fs::`, …). `module` and `callee_module`
+  are module paths, `role` and `callee_role` their roles in `dylint.toml`;
+  `dyn` marks a trait method call whose impl is not known at the call, and
+  `unresolved` the subset whose receiver is concrete (not a port call).
+- `{"fact":"impl", trait_fn, impl, impl_file, impl_line, name, …}`: an impl
+  method of a catalogue name, so an `unresolved` call can be joined to its
+  impls. A `dyn` or generic call is a port call and is not joined.
+
+**Which names, and where they come from.** The census decides which calls
+are IO by place: a fact counts when its callee's (or impl's) file and line
+fall inside an IO function of the same name. The lint only needs a filter,
+so it reports calls of the IO functions' names, and the names come from the
+census itself (`check_io_census.sh --io-names`): the production fns whose
+body holds a direct hit, the set the census counted callers of before
+(about 1,060 names on trunk d7bc66584). `helpers.txt` could not be the
+source, since it listed only the shared names (194), and a hand list misses
+what nobody thought of. Names, not places, keep the catalogue stable: it
+changes only when an IO function appears, goes or is renamed, so cargo
+re-runs the lint on every crate only then. `collect_facts.sh` writes it to
+`target/io-census/catalogue.txt` (the path in `dylint.toml`, relative to the
+repository root) only when it changed; the lint loads it through rustc's
+source map, so it is in each crate's dep-info and a changed list re-runs the
+lint. The config reaches the lint as `DYLINT_TOML`, which dylint tracks as an
+environment input; `collect_facts.sh` adds `[signex_arch.run] root`, the
+repository root, to it.
+
+**Files relative to the repository root.** rustc names a file relative to
+the folder it runs in, which for the cell worker (a workspace of its own) is
+`crates/signex-cell-worker`, and names a path dependency or an upstream crate
+absolute. The lint resolves every name against that folder and writes it
+relative to `run.root`, so a fact names `crates/signex-cell-worker/src/main.rs`
+and a call into a root-workspace crate names its callee
+`crates/<crate>/src/..`; a file outside the root (std, a registry crate)
+stays absolute and is no catalogue callee.
+
+**Fresh facts only.** `collect_facts.sh` writes a `meta` line per run (OS,
+`workspace` / `cell-worker`, and `check_io_census.sh --tree-key`: one hash
+of the path and content of every file under `crates/` (the tracked ones in
+a checkout, build output left out: a build script, an asset its generated
+`cfg` reads), every file outside `crates/` a `crates/*/build.rs` names in a
+literal `rerun-if-changed=` line, the root `Cargo.toml`, `Cargo.lock` and
+`dylint.toml`, and `tools/dylint` without its build output, with the
+checkout's line endings normalised by git; a crate's key in `crate-key`
+covers the same for that crate) and a `name` line per catalogue name. A
+`rerun-if-changed` path outside `crates/` that the build script builds at
+run time (a `format!`) is not keyed; only literal paths are.
+`check_io_census.sh --unpack-tree <ref> <dir>` unpacks everything the tree
+key and the crate keys read (also `vendor/`, `rust-toolchain.toml` and
+`.cargo/config.toml`, which only `@global` reads), so an unpacked tree
+gives the same keys as its checkout. The census stops when there is no meta line, when a meta line's key is
+not this tree's, or when one of this tree's IO function names is not among
+the names. A missing run stops `--generate`, `--no-growth` and the base run,
+and is a notice in a plain check. The lib and the test build, and a macro that
+expands its argument twice, report one call more than once; the census
+counts each call once (file, line, column, callee).
+
+**Coverage.** Each OS compiles its own `cfg(target_os)` code, so CI collects
+facts on Linux on every run and on macOS and Windows nightly, and merges them there (see "CI"). Each facts file also keys every crate (`crate-key` lines, `check_io_census.sh --crate-keys`), which `--reuse` compares. The cell worker is a
+workspace of its own; Linux lints it too (`--cell-worker`, pyo3 against
+CPython 3.12), as only Linux checks it. `--all-features` reaches
+feature-gated code; cargo's default targets (libraries and binaries; a crate with only a binary, as the cell worker, works too) leave tests, benches and examples out
+(the census counts only `crates/*/src` production code anyway).
+
+**Toolchain.** A lint library links rustc's own crates, so it builds with a
+pinned nightly with `rustc-dev` (`tools/dylint/signex_arch/rust-toolchain.toml`,
+`nightly-2026-08-20`, a 1.100.0 nightly: the release line of the workspace's
+pinned 1.100.1). The checked crates are built with that nightly too, with no
+lint capped: on the same release line it warns where the pinned stable
+warns, and the tree, `vendor/iced_aw` (which denies warnings) included, is
+clean under it. cargo-dylint itself builds with the workspace's stable.
+Bump the nightly with the workspace toolchain (a newer line may warn where
+the tree is not clean yet); the lint uses dylint's version-gated macros and a small set of
+rustc queries (def paths, spans, trait resolution), and its UI test
+(`cargo test` in the lint folder) shows what changed.
+
+**Locally.** `cargo install cargo-dylint dylint-link` once, then
+
+```
+bash scripts/io-census/collect_facts.sh -o facts.jsonl
+IO_CENSUS_FACTS=facts.jsonl bash scripts/check_io_census.sh
+```
+
+A local run sees only this OS's code, so the census prints a notice for the
+runs it lacks, and `--generate` refuses (see "Shrinking the baseline").
+
+**What the facts can replace later** (not in this change): the clippy half
+(`check_domain_io.sh`) matches banned calls to census hits by line; the
+`std::fs::`-style path facts resolve the same calls by type, so it can read
+them instead of a clippy run. The adapter-name check reads `signex_io_<x>`
+tokens as syntax; a role rule on the facts (`callee_role = "adapter"` from a
+non-configurator module) states it by type (#3531).
 
 ## Extension repositories
 
