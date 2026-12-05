@@ -3789,8 +3789,13 @@ in the middle of continues.
   in `path_keys` are judged (#2959): an object under `document`, `element`
   or `project` that is outside refuses the whole answer, and a list under
   `documents`, `sheets`, `elements` or `not_loaded` keeps what is inside.
-  Every row whose answer names a document as an object declares it, among
-  them `render_view` and `query_provenance` (#3516): a `render_view` with no
+  Every query whose answer names a document as an object declares it, among
+  them `render_view` and `query_provenance` (#3516). A test runs every query
+  on one fixture and fails for an answer with an undeclared top-level
+  document or element object; the queries that fixture cannot answer (they
+  need a board, a library, a notebook or files on disk) are listed in the
+  test with why, and a new query is checked unless it is added to that
+  list. A `render_view` with no
   `document` draws the person's active tab, and when that is another
   project's the answer is refused ("names files outside the folders this
   run may use"). The rest of an answer, such as a `read_document`'s
