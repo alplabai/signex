@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 
 use signex_engine::PlacementPayload;
 use signex_i18n::{MessageId, ids, t};
+use signex_types::object_id::{IdSource, UuidV7Ids};
 use signex_types::schematic::{Point, SchDrawing, SchTimingDiagram, SchematicSheet};
 use signex_wavedrom::{Template, TemplateGroup, templates};
-use uuid::Uuid;
 
 use crate::app::Signex;
 use crate::app::state::PlacementKind;
@@ -97,7 +97,7 @@ impl Signex {
     ) -> SchTimingDiagram {
         let text_mm = self.timing_text_mm(target);
         let size = signex_output::timing::timing_size_mm(&source, text_mm).unwrap_or([0.0, 0.0]);
-        SchTimingDiagram::new(Uuid::now_v7(), at, source, size)
+        SchTimingDiagram::new(UuidV7Ids.next_id(), at, source, size)
     }
 
     /// The sheet a new diagram lands on: the active schematic, when it
@@ -125,7 +125,7 @@ impl Signex {
         let at = Point::new(0.0, 0.0);
         let diagram = self.new_timing_diagram(&target, at, SHEET_TIMING_SKELETON.to_string());
         let fragment = SchematicSheet {
-            uuid: Uuid::now_v7(),
+            uuid: UuidV7Ids.next_id(),
             drawings: vec![SchDrawing::TimingDiagram(diagram)],
             ..SchematicSheet::default()
         };

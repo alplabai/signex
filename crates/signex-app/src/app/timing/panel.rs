@@ -10,7 +10,7 @@ use std::path::Path;
 use iced::Task;
 use iced::widget::text_editor;
 use signex_engine::Command;
-use signex_types::schematic::{Point, SchDrawing, SelectedItem, SelectedKind};
+use signex_types::schematic::{Point, SelectedItem, SelectedKind};
 use uuid::Uuid;
 
 use super::edit::TimingEdit;

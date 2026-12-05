@@ -1360,6 +1360,11 @@ place_text_string	operand_handler	run_operands: active-tab gate unless a documen
 place_text_string	in_window_rewrite	document_window	gui	window	routing
 place_text_string	refusal_needs	Schematic	gui	active document,window	routing
 place_text_string	headless_missing_operand	needs `at`	core	none	routing
+place_timing_diagram	bridge	Edit(Timing(PlaceRequested))	gui	active document,window	gate
+place_timing_diagram	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
+place_timing_diagram	in_window_rewrite	document_window	gui	window	routing
+place_timing_diagram	refusal_needs	Schematic	gui	active document,window	routing
+place_timing_diagram	headless_missing_operand	needs `at`	core	none	routing
 place_wire	bridge	ActiveBar(Action(DrawWire))	gui	active document,window	gate
 place_wire	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 place_wire	in_window_rewrite	document_window	gui	window	routing
@@ -1967,6 +1972,9 @@ set_text_note_frame	headless_missing_operand	needs `id`	core	none	routing
 set_text_note_size	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
 set_text_note_size	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_text_note_size	headless_missing_operand	needs `id`	core	none	routing
+set_timing_diagram	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
+set_timing_diagram	refusal_needs_operands	needs_operands_reason	gui	none	routing
+set_timing_diagram	headless_missing_operand	needs `id`	core	none	routing
 set_via_span	operand_handler	run_operands: named document	core	origin	handler
 set_via_span	refusal_needs	Pcb	core	active document,window	routing
 set_via_span	refusal_needs_operands	needs_operands_reason	gui	none	routing

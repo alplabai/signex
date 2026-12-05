@@ -224,12 +224,13 @@ fn set_timing_diagram_sets_its_fields_as_one_undo_step() {
 
     let why = refused(run_id(&mut app, "set_timing_diagram", &[&id]));
     assert!(why.contains("needs"), "{why}");
-    let why = refused(run_id(
-        &mut app,
-        "set_timing_diagram",
-        &[&id, "rotation=45"],
-    ));
-    assert!(why.contains("0, 90, 180 or 270"), "{why}");
+    // A turn that is not a quarter turn is refused where the operands are
+    // read, before the command runs.
+    let command = AppCommandId::new("set_timing_diagram").expect("a catalog id");
+    let error = CommandArgs::parse_operands(&command, &[&id, "rotation=45"])
+        .expect_err("45 is refused");
+    let why = format!("{error:?}");
+    assert!(why.contains("multiple of 90"), "{why}");
 }
 
 /// R6: after an edit the stored size is the drawing's own, so the box the

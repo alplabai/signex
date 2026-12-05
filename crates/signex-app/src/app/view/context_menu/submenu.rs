@@ -162,7 +162,7 @@ pub(super) fn place_entries(
         match row {
             PlaceRow::Head(id) => v.push(DropdownEntry::Header(text(i18n, *id))),
             PlaceRow::Command(icon, id) => {
-                v.push(dd_command(i18n, Some(icon(tid)), *id, &hint(id), None));
+                v.push(dd_command(i18n, Some(icon(tid)), id, &hint(id), None));
             }
             PlaceRow::Tool(icon, action) => match crate::active_bar::planned_name(action) {
                 Some(name) => planned.push(name),
