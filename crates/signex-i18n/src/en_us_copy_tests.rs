@@ -64,6 +64,42 @@ fn no_en_us_value_says_colour() {
     );
 }
 
+/// The entries that still say "Signex" in their text, waiting on a product
+/// call (#3513): the file family's name ("a Signex document"), the built-in
+/// title block's name and the library folder the code makes.
+const UNBRANDED: [&str; 9] = [
+    "setup-summary-block-default",
+    "dialog-new-project-sch-title-block-default",
+    "library-import-dialog-location-caption",
+    "notebook-tab-cmd-snx-target",
+    "output-job-clear-folder-note",
+    "output-job-package-kept-name",
+    "output-job-package-kept-on-disk",
+    "notebook-cells-worker-planted",
+    "preferences-notebook-runtime-help",
+];
+
+/// #2958, #3513: a value names the app through `{ -brand-name }`, so a
+/// binary's product name replaces it everywhere; only the term itself and
+/// the entries in [`UNBRANDED`] spell it out.
+#[test]
+fn every_en_us_value_names_the_app_through_the_brand_term() {
+    let spelled: Vec<(String, String)> = en_us_text()
+        .into_iter()
+        .filter(|(id, run)| run.contains("Signex") && id.trim_start_matches('-') != "brand-name")
+        .filter(|(id, _)| !UNBRANDED.contains(&id.as_str()))
+        .collect();
+    assert!(
+        spelled.is_empty(),
+        "en-US values that spell the product name: {spelled:?}"
+    );
+    let acme = I18n::new(&LanguagePref::Locale(EN_US.into())).with_brand_name("Acme EDA");
+    assert_eq!(
+        acme.message_plain(ids::COMMAND_LOG_CLIENT_WINDOW, &[]),
+        "Acme EDA window 1"
+    );
+}
+
 /// The values mockup rows 11, 224, 72, 83, 87 and 14 settle.
 #[test]
 fn the_chrome_copy_of_the_settled_mockup_rows() {

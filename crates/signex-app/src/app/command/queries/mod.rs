@@ -360,6 +360,8 @@ pub(crate) mod power_tree_tests;
 #[cfg(test)]
 mod rail_budget_tests;
 #[cfg(test)]
+mod render_view_board_tests;
+#[cfg(test)]
 mod render_view_kinds_tests;
 #[cfg(test)]
 mod render_view_tests;

@@ -212,7 +212,7 @@ panels-todo-empty-title = No tasks yet
 panels-todo-empty-body = Type a task above. Select an object first to link the task to it.
 panels-todo-no-project-title = No project open
 panels-todo-no-project-body = Open a project to keep its To-Do list.
-panels-todo-unreadable = A newer Signex wrote this project's To-Do list. It is kept as it is and cannot be edited here.
+panels-todo-unreadable = A newer { -brand-name } wrote this project's To-Do list. It is kept as it is and cannot be edited here.
 # Why a task edit was refused, in the Messages panel.
 panels-todo-refused-empty = A task needs text.
 # $max is a whole number.

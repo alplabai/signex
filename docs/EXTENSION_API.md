@@ -1053,7 +1053,14 @@ rule.
   `signex_app::launch::run_with(Branding::new("Acme EDA", "acme-eda"), extensions)`
   instead of `run`. The product name replaces the `-brand-name` catalog term,
   so the window title, the macOS app menu, dialog titles such as Quit and
-  Exit, About and every message that names the app show it. It also names the
+  Exit, About and every catalog message that names the app show it
+  (`every_en_us_value_names_the_app_through_the_brand_term` holds the
+  catalog to it). A few catalog entries still spell "Signex" pending a
+  product call: the file family's name ("a Signex document"), the built-in
+  title block's name and the `~/Signex/Libraries` folder the code makes.
+  English-only lines written in Rust (some Messages reasons, the agent
+  client's errors, file metadata) are not catalog messages and still say
+  Signex. It also names the
   app in the first log line, About's copied version block and the
   read-only-document warning. The binary name is what `--help`, `--version`
   and the `[name]` prefix of a refused launch show. `run(extensions)` keeps

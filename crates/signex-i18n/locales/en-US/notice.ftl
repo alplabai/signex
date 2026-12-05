@@ -164,9 +164,9 @@ notice-delete-failed = Could not delete "{ $name }": { $error }
 # Delete never removes a file permanently (#2652). $name is the document's
 # name; $bin is the platform's bin (dialog-recycle-bin-windows or
 # dialog-recycle-bin-other); $reason is the system's reason, in English.
-notice-delete-not-binned = "{ $name }" was not deleted: it could not be moved to the { $bin } ({ $reason }). Signex does not delete files permanently, so it is left where it was.
+notice-delete-not-binned = "{ $name }" was not deleted: it could not be moved to the { $bin } ({ $reason }). { -brand-name } does not delete files permanently, so it is left where it was.
 # $name is the document's name; $bin is the platform's bin.
-notice-delete-no-bin = "{ $name }" was not deleted: its folder has no { $bin } (a network share has none). Signex does not delete files permanently, so it is left where it was.
+notice-delete-no-bin = "{ $name }" was not deleted: its folder has no { $bin } (a network share has none). { -brand-name } does not delete files permanently, so it is left where it was.
 # Messages, after a delete. $path is the deleted file or folder; $bin is the
 # platform's bin.
 notice-delete-moved-to-bin = Moved { $path } to the { $bin }.
@@ -348,7 +348,7 @@ notice-link-launch-incomplete = The browser launch for { $url } did not complete
 notice-edit-locked-skipped = Skipped { $count } locked object(s): { $names }; unlock in Properties to change them
 # An edit refused on a sheet a newer Signex wrote. $name is the file name, or
 # notice-edit-this-sheet; $format is the newer format ("snxsch/1.7").
-notice-edit-read-only = Not changed: { $name } is read-only, written by a newer Signex ({ $format }). Edit it in that version.
+notice-edit-read-only = Not changed: { $name } is read-only, written by a newer { -brand-name } ({ $format }). Edit it in that version.
 notice-edit-this-sheet = This sheet
 # An edit refused on a library device sheet opened from a device sheet symbol
 # (#3511). $name is the file name, or notice-edit-this-sheet; $library is the

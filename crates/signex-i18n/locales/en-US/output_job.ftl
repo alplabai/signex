@@ -48,7 +48,7 @@ output-job-group-reports = Reports
 output-job-group-count = { $ticked }/{ $total }
 output-job-enabled = Enabled
 output-job-tick-note = Ticked = in this profile. An output switched off is in no run.
-output-job-unknown-kind = { $name }: a kind this Signex does not write ({ $kind }); kept in the file and left out of runs.
+output-job-unknown-kind = { $name }: a kind this { -brand-name } does not write ({ $kind }); kept in the file and left out of runs.
 output-job-kind-schematic-pdf = Schematic PDF
 output-job-kind-schematic-png = Schematic PNG
 output-job-kind-bom = BOM
@@ -161,7 +161,7 @@ output-job-trigger-off = Off
 output-job-trigger-always = Always run
 output-job-trigger-tag = Run on release or git tag
 output-job-trigger-tag-hint = Tag pattern, such as v*
-output-job-trigger-tag-note = Needs version control. Signex makes no release or tag yet, so the pattern is kept for when it does.
+output-job-trigger-tag-note = Needs version control. { -brand-name } makes no release or tag yet, so the pattern is kept for when it does.
 output-job-command-line = Command line, for CI
 output-job-command-line-note = Runs the same pipeline with no window. It stops with a non-zero exit code when a step stops on an error.
 output-job-copy = Copy

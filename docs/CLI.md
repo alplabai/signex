@@ -3421,11 +3421,16 @@ canvases build from the document, replayed as SVG and rasterised, so a
 sheet's wires, symbol bodies, pins, reference and value text, text notes, net,
 global and hierarchical labels, power ports and junction dots are drawn, and
 a board's copper tracks, pads, vias and pours (the computed copper, with the
-clearance cut) in the colours of the theme. Text is set in the bundled
-faces, so the image does not depend on the fonts of the machine. It is the
-canvas base layers; what the window adds over them is left out: selection,
-DRC and ERC markers, the ratsnest, the grid, and the board's outline stroke
-and footprint text, which the window draws on canvas layers of their own.
+clearance cut) in the board canvas colours, with the board area, its outline
+stroke, its cutouts and mounting holes drawn open, keepouts, and the
+silkscreen, fab and board drawings and not-fitted crosses over the copper
+(#3513). Text is set in the bundled faces, so the image does not depend on
+the fonts of the machine. A board is drawn from the document alone, whatever
+the window shows of it: every layer shown, no net in focus and nothing
+dimmed by Show only unrouted; its own layer colours and the project's active
+variant apply (#3513). What the window adds for editing is left out:
+selection, DRC and ERC markers, the ratsnest, the grid, and board and
+footprint text, which the window draws on a canvas layer of its own.
 The PNG is encoded in memory and the answer carries it
 as base64 text in `png_base64`, with `media_type` `image/png` and the
 image's `width` and `height`; no file is written, so nothing is left behind
