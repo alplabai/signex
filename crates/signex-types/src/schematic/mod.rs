@@ -1003,7 +1003,7 @@ mod sch_timing;
 mod sch_timing_tests;
 pub use sch_timing::{
     LaneBinding, SchTimingDiagram, TIMING_SCALE_FULL_PERCENT, TIMING_SCALE_MAX_PERCENT,
-    TIMING_SCALE_MIN_PERCENT,
+    TIMING_SCALE_MIN_PERCENT, timing_point_on_sheet,
 };
 mod sch_image_edit;
 pub use sch_image_edit::{

@@ -5,7 +5,7 @@
 
 use iced::alignment::Vertical;
 use iced::widget::{Column, Row, Space, container, mouse_area, scrollable};
-use iced::{Background, Border, Element, Length, Padding, Theme, Widget as _};
+use iced::{Element, Length, Theme, Widget as _};
 use signex_drc_dsl::table::catalog::{CatalogGroup, ColumnUnit};
 use signex_drc_dsl::table::scope_text;
 use signex_i18n::{Localized, MessageId, ids, t};
@@ -21,8 +21,9 @@ use crate::app::Message;
 use crate::app::rules_tab::RulesTabMsg;
 use crate::app::rules_tab::grid::{RowGroup, RowRef, RulesGrid, sets_on};
 use crate::app::rules_tab::search::{column_label, group_label, type_label};
+use crate::kit::{bar_faces, inset, surface, tab_faces};
 use crate::styles::tokens::resolve;
-use crate::styles::{HAIRLINE, Radii, ti};
+use crate::styles::{Radii, ti};
 
 /// The object column is this much wider than the widget's name column:
 /// it carries kind tags and set chips.
@@ -118,31 +119,17 @@ pub(super) fn later<'a>(frame: &Frame<'a>) -> Element<'a, Message> {
     )
     .padding([SP.s, SP.m])
     .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(r.warn_soft)),
-        border: Border {
-            radius: Radii::GRAPHITE.button.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(surface::soft(r.warn_soft))
     .boxed()
 }
 
-fn header_box(style: GridStyle, is_marked: bool) -> impl Fn(&Theme) -> container::Style {
-    move |_: &Theme| container::Style {
-        background: Some(Background::Color(if is_marked {
-            style.selected
-        } else {
-            style.header_fill
-        })),
-        border: Border {
-            color: style.line,
-            width: HAIRLINE,
-            ..Border::default()
-        },
-        ..container::Style::default()
-    }
+fn header_box(style: GridStyle, is_marked: bool) -> impl Fn(&Theme) -> container::Style + 'static {
+    let fill = if is_marked {
+        style.selected
+    } else {
+        style.header_fill
+    };
+    surface::framed(Some(fill), style.line, 0.0)
 }
 
 /// The group header row: a collapse chevron, the group's name and its
@@ -171,7 +158,7 @@ fn group_header<'a>(
     let (i18n, tokens) = (frame.i18n, frame.tokens);
     let is_open = !frame.grid().view.is_group_collapsed(id);
     let mut face: Row<Element<'a, Message>> = Row::new()
-        .spacing(m.pad / 2.0)
+        .spacing(tab_faces::grid_half_pad(m))
         .align_y(Vertical::Center)
         .push(chevron(is_open, TS.body, style.muted_ink).boxed());
     let full = t!(i18n, group_label(group.id)).into_string();
@@ -204,20 +191,16 @@ fn group_header<'a>(
         }
     }
     let press = button(face)
-        .padding(Padding::from([0.0, m.pad / 2.0]))
+        .padding(inset::horizontal(tab_faces::grid_half_pad(m)))
         .width(group_width(frame.grid(), id, m))
         .height(m.row_height)
         .on_press(act(frame, GridMessage::GroupToggled(id)))
-        .style(move |_: &Theme, _| button::Style {
-            background: Some(Background::Color(style.header_fill)),
-            text_color: style.ink,
-            border: Border {
-                color: style.line,
-                width: HAIRLINE,
-                ..Border::default()
-            },
-            ..button::Style::default()
-        });
+        .style(bar_faces::card_button(
+            style.header_fill,
+            style.ink,
+            (style.line, style.line),
+            0.0,
+        ));
     let tip = if is_open {
         ids::RULES_GROUP_COLLAPSE
     } else {
@@ -250,16 +233,9 @@ pub(super) fn badge<'a>(count: usize, fill: iced::Color, ink: iced::Color) -> El
     let m = signex_widgets::chips::ChipMetrics::from_text_size(TS.body);
     container(text(user(count.to_string())).size(m.badge_text).color(ink))
         .height(m.badge_height)
-        .padding(Padding::from([0.0, m.badge_pad_h]))
+        .padding(inset::horizontal(m.badge_pad_h))
         .align_y(Vertical::Center)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            border: Border {
-                radius: Radii::GRAPHITE.pill.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::rounded_fill(Some(fill), Radii::GRAPHITE.pill))
         .boxed()
 }
 
@@ -283,7 +259,7 @@ fn column_headers<'a>(frame: &Frame<'a>, style: GridStyle, m: GridMetrics) -> El
                 .size(TS.body)
                 .color(style.muted_ink),
         )
-        .padding(Padding::from([0.0, m.pad]))
+        .padding(inset::horizontal(m.pad))
         .width(name_width(m))
         .height(m.row_height)
         .align_y(Vertical::Center)
@@ -298,7 +274,7 @@ fn column_headers<'a>(frame: &Frame<'a>, style: GridStyle, m: GridMetrics) -> El
                         .size(TS.caption)
                         .color(style.muted_ink),
                 )
-                .padding(Padding::from([0.0, m.pad / 2.0]))
+                .padding(inset::horizontal(tab_faces::grid_half_pad(m)))
                 .width(m.collapsed_width)
                 .height(m.row_height)
                 .align_y(Vertical::Center)
@@ -330,7 +306,7 @@ fn column_headers<'a>(frame: &Frame<'a>, style: GridStyle, m: GridMetrics) -> El
             }
             line = line.push(
                 container(face)
-                    .padding(Padding::from([0.0, m.pad]))
+                    .padding(inset::horizontal(m.pad))
                     .width(m.cell_width)
                     .height(m.row_height)
                     .align_y(Vertical::Center)
@@ -357,7 +333,7 @@ fn heading_row<'a>(
         RowGroup::Scoped => ids::RULES_GRID_ROWS_SCOPED,
     };
     let face = Row::new()
-        .spacing(m.pad / 2.0)
+        .spacing(tab_faces::grid_half_pad(m))
         .align_y(Vertical::Center)
         .push(chevron(visible.is_open, TS.body, style.muted_ink).boxed())
         .push(
@@ -368,7 +344,7 @@ fn heading_row<'a>(
         );
     mouse_area(
         container(face)
-            .padding(Padding::from([0.0, m.pad]))
+            .padding(inset::horizontal(m.pad))
             .width(Length::Fill)
             .height(m.row_height)
             .align_y(Vertical::Center)
@@ -458,7 +434,7 @@ fn name_cell<'a>(
         Space::new().width(m.glyph).boxed()
     };
     let mut face: Row<Element<'a, Message>> = Row::new()
-        .spacing(m.pad / 2.0)
+        .spacing(tab_faces::grid_half_pad(m))
         .align_y(Vertical::Center)
         .push(Space::new().width(m.indent * visible.depth as f32).boxed())
         .push(toggle)
@@ -490,33 +466,25 @@ fn name_cell<'a>(
                     .size(TS.caption)
                     .color(r.chip_neutral_ink),
             )
-            .padding(Padding::from([0.0, SP.xs]))
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(r.chip_neutral)),
-                border: Border {
-                    radius: Radii::GRAPHITE.small.into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            })
+            .padding(inset::horizontal(SP.xs))
+            .style(surface::rounded_fill(
+                Some(r.chip_neutral),
+                Radii::GRAPHITE.small,
+            ))
             .boxed(),
         );
     }
     let cell = container(face)
-        .padding(Padding::from([0.0, m.pad]))
+        .padding(inset::horizontal(m.pad))
         .width(name_width(m))
         .height(m.row_height)
         .align_y(Vertical::Center)
         .clip(true)
-        .style(move |_: &Theme| container::Style {
-            background: is_selected.then_some(Background::Color(style.selected)),
-            border: Border {
-                color: style.line,
-                width: HAIRLINE,
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(surface::framed(
+            is_selected.then_some(style.selected),
+            style.line,
+            0.0,
+        ));
     match name_target(frame, visible.id) {
         Some(target) => mouse_area(cell)
             .on_press(act(frame, GridMessage::CellPressed(target)))
@@ -536,15 +504,8 @@ fn kind_tag<'a>(frame: &Frame<'a>, row: &RowRef) -> Element<'a, Message> {
         RowRef::Scoped(_) => ids::RULES_GRID_KIND_RULE,
     };
     container(text(t!(frame.i18n, label)).size(TS.caption).color(r.ink3))
-        .padding(Padding::from([0.0, SP.xs]))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(r.sunken)),
-            border: Border {
-                radius: Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .padding(inset::horizontal(SP.xs))
+        .style(surface::rounded_fill(Some(r.sunken), Radii::GRAPHITE.small))
         .boxed()
 }
 

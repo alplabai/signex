@@ -6,21 +6,20 @@
 //! them to the board.
 
 use iced::widget::{Space, column, container, row, stack};
-use iced::{Alignment, Background, Border, Color, Element, Font, Length, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Font, Length, Theme, Widget as _};
 
 use crate::app::gerber_viewer::GerberViewerMsg;
-use crate::styles::{Radii, Spacing};
+use crate::kit::tab_faces;
+use crate::styles::Spacing;
 
 const SP: Spacing = Spacing::DEFAULT;
 
 /// A card's fill: the canvas chrome at 92 %.
-pub(in crate::app::gerber_viewer) const CARD: Color = Color::from_rgba8(0x1D, 0x1F, 0x23, 0.92);
-/// A card's edge.
-pub(in crate::app::gerber_viewer) const EDGE: Color = Color::from_rgb8(0x34, 0x36, 0x3C);
+pub(in crate::app::gerber_viewer) const CARD: Color = tab_faces::CANVAS_CARD;
 /// Text on a card.
-pub(in crate::app::gerber_viewer) const INK: Color = Color::from_rgb8(0xEC, 0xEA, 0xE5);
+pub(in crate::app::gerber_viewer) const INK: Color = tab_faces::CANVAS_INK;
 /// A fact's name on a card.
-pub(in crate::app::gerber_viewer) const KEY: Color = Color::from_rgb8(0x8E, 0x90, 0x97);
+pub(in crate::app::gerber_viewer) const KEY: Color = tab_faces::CANVAS_KEY;
 /// The large value of the readout.
 pub(in crate::app::gerber_viewer) const STRONG: Color = Color::WHITE;
 
@@ -35,17 +34,7 @@ pub(in crate::app::gerber_viewer) fn card<'a>(
 ) -> Element<'a, GerberViewerMsg> {
     container(content.boxed())
         .padding([SP.xs, SP.s])
-        .style(|_: &Theme| container::Style {
-            background: Some(Background::Color(CARD)),
-            text_color: Some(INK),
-            border: Border {
-                color: EDGE,
-                width: 1.0,
-                radius: Radii::GRAPHITE.button.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(tab_faces::canvas_card())
         .boxed()
 }
 

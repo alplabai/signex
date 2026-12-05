@@ -5,6 +5,7 @@
 use iced::Color;
 use signex_types::theme::ThemeTokens;
 
+use crate::kit::canvas_ink::CanvasInk;
 use crate::render_config::to_iced;
 use crate::styles::tokens::resolve;
 
@@ -25,6 +26,8 @@ pub struct GraphiteCanvasInk {
     pub warn: Color,
     /// ERC error marker.
     pub err: Color,
+    /// ERC info marker, the kit's [`CanvasInk::erc_info`].
+    pub info: Color,
     /// A value the active variant gives a part (#3140): the accent text the
     /// Variant Manager outlines its selected cell in.
     pub variant_value: Color,
@@ -41,6 +44,7 @@ impl GraphiteCanvasInk {
             accent_soft: r.accent_soft,
             warn: to_iced(&tokens.warning),
             err: to_iced(&tokens.error),
+            info: CanvasInk::from_tokens(tokens).erc_info,
             variant_value: r.accent_text,
         }
     }
@@ -61,5 +65,6 @@ mod tests {
         );
         assert_eq!(ink.err, to_iced(&tokens.error));
         assert_eq!(ink.warn, to_iced(&tokens.warning));
+        assert_eq!(ink.info, CanvasInk::from_tokens(&tokens).erc_info);
     }
 }

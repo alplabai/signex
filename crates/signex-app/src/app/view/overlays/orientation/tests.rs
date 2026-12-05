@@ -331,6 +331,36 @@ fn the_board_cluster_sits_above_the_layer_strip() {
     );
 }
 
+/// #3519: a toast on a board sits above the layer strip, as the cluster
+/// does: the card ends its edge gap above the strip, its link inside it.
+#[test]
+fn a_toast_on_a_board_sits_above_the_layer_strip() {
+    use crate::app::ProjectId;
+    use crate::app::toast::ToastOpens;
+    use signex_i18n::{Translatable, ids};
+    let (mut app, main) = board_with_layers_app();
+    app.ui_state.toasts.push_link(
+        Translatable::new(ids::OVERLAY_TOAST_CHANGE_TIP),
+        ToastOpens::ProjectRules(ProjectId::test_id(7)),
+    );
+    let canvas = canvas_of(&app);
+    let strip_top = canvas.y + canvas.height - crate::app::view::pcb_strip::STRIP_HEIGHT;
+    let area = app.toast_canvas(main, LAID_OUT);
+    assert!((area.y + area.height - strip_top).abs() < 1e-3, "{area:?}");
+    let texts = lay_out_texts(app.view(main), LAID_OUT);
+    let link = texts
+        .iter()
+        .find(|t| plain(&t.text) == "Change…")
+        .expect("the toast's link");
+    // The toasts' edge gap (`toasts::EDGE_GAP`) above the strip.
+    let gap = 14.0;
+    assert!(
+        link.bounds.y + link.bounds.height <= strip_top - gap,
+        "{:?} reaches into the strip's {strip_top}",
+        link.bounds
+    );
+}
+
 /// The layer strip is cut off the canvas only where it shows.
 #[test]
 fn a_canvas_without_the_strip_keeps_its_height() {

@@ -8,9 +8,7 @@
 use std::collections::BTreeMap;
 
 use iced::widget::{Column, Row, Space, column, container, hover, row, text_input as input};
-use iced::{
-    Alignment, Background, Border, Color, Element, Font, Length, Padding, Theme, Widget as _,
-};
+use iced::{Alignment, Color, Element, Font, Length, Padding, Widget as _};
 use signex_i18n::{I18n, Localized, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_types::variables::{FieldText, TextTable, classify, variable_text};
@@ -26,6 +24,7 @@ use crate::app::project_tab::look::{
 use crate::app::project_tab::table::{SP, TS, section};
 use crate::app::project_tab::{ProjectTabMsg, ProjectTabState};
 use crate::app::state::{LoadedProject, ProjectId};
+use crate::kit::{form, inset, surface, tab_faces, view_faces};
 use crate::panels::TitleBlockField;
 use crate::styles::tokens::{danger, hover_overlay, resolve};
 use crate::styles::{ChromeMetrics, HAIRLINE, PillTone, Radii, ti};
@@ -174,29 +173,20 @@ impl Rows<'_> {
         .on_input(move |text| {
             tab_message(ProjectTabMsg::ParameterFilterEdited { project_id, text })
         })
-        .style(move |_: &Theme, _| bare_input(look))
+        .style(form::frameless_input(look.ink4, look.ink, look.accent))
         .size(TS.body)
-        .padding(0)
+        .padding(Padding::ZERO)
         .width(Length::Fill);
         let framed = container(
             row![glyph(Glyph::Search, TS.body, look.ink4), field]
                 .spacing(SP.s)
                 .align_y(Alignment::Center),
         )
-        .padding([0.0, SP.m])
+        .padding(inset::horizontal(SP.m))
         .height(METRICS.field)
         .width(TS.body * FILTER_EMS)
         .align_y(Alignment::Center)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(look.field)),
-            border: Border {
-                width: HAIRLINE,
-                color: look.line,
-                radius: RADII.control.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(surface::framed(Some(look.field), look.line, RADII.control));
         row![
             framed,
             Space::new().width(Length::Fill),
@@ -251,15 +241,7 @@ impl Rows<'_> {
         container(list)
             .width(Length::Fill)
             .clip(true)
-            .style(move |_: &Theme| container::Style {
-                border: Border {
-                    width: HAIRLINE,
-                    color: look.line,
-                    radius: RADII.button.into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            })
+            .style(surface::framed(None, look.line, RADII.button))
             .boxed()
     }
 
@@ -341,12 +323,8 @@ impl Rows<'_> {
         }
         let header = button(line)
             .width(Length::Fill)
-            .padding([0.0, SP.m])
-            .style(move |_: &Theme, _| iced::widget::button::Style {
-                background: Some(Background::Color(look.sunken)),
-                text_color: look.ink3,
-                ..iced::widget::button::Style::default()
-            })
+            .padding(inset::horizontal(SP.m))
+            .style(view_faces::fill_ink(Some(look.sunken), look.ink3))
             .on_press(tab_message(ProjectTabMsg::ParameterGroupToggled {
                 project_id,
                 group,
@@ -382,7 +360,7 @@ impl Rows<'_> {
                 .color(self.look.ink3)
                 .wrapping(iced::widget::text::Wrapping::None),
         )
-        .padding([0.0, SP.m])
+        .padding(inset::horizontal(SP.m))
         .width(TS.body * NAME_EMS)
         .clip(true);
         let line = value_line(name.boxed(), value_box, shows);
@@ -506,7 +484,7 @@ impl Rows<'_> {
             ]
             .spacing(SP.xs)
             .align_y(Alignment::Center)
-            .padding([0.0, SP.m]);
+            .padding(inset::horizontal(SP.m));
             noted = noted.push(reason.boxed());
         }
         // The bar is the ink fill showing through a left padding: a Fill
@@ -514,11 +492,11 @@ impl Rows<'_> {
         // (#2755).
         let soft_fill = container(noted)
             .width(Length::Fill)
-            .style(move |_: &Theme| filled(soft));
+            .style(surface::fill(Some(soft)));
         container(soft_fill)
             .width(Length::Fill)
             .padding(Padding::ZERO.left(HAIRLINE * ERROR_BAR_HAIRLINES))
-            .style(move |_: &Theme| filled(ink))
+            .style(surface::fill(Some(ink)))
             .boxed()
     }
 
@@ -561,7 +539,13 @@ impl Rows<'_> {
             t!(self.i18n, ids::PROJECT_PARAMETERS_NOT_SET)
         };
         let field = text_input(placeholder, value.to_string())
-            .style(move |_: &Theme, status| inline_style(look, status))
+            .style(tab_faces::hover_framed_field(
+                look.field,
+                look.line,
+                look.accent,
+                look.ink4,
+                look.ink,
+            ))
             .size(TS.body)
             .padding([SP.xs, SP.s])
             .width(Length::Fill);
@@ -601,7 +585,7 @@ fn value_line<'a>(
         .push(name)
         .push(container(value_box).width(Length::Fill).boxed());
     if let Some(shows) = shows {
-        line = line.push(container(shows).padding([0.0, SP.s]).boxed());
+        line = line.push(container(shows).padding(inset::horizontal(SP.s)).boxed());
     }
     line.push(Space::new().width(TS.body * REMOVE_EMS).boxed())
         .boxed()
@@ -633,7 +617,7 @@ fn wash<'a>(look: Look, remove: Option<Element<'a, Message>>) -> Element<'a, Mes
     container(top)
         .width(Length::Fill)
         .height(Length::Fill)
-        .style(move |_: &Theme| filled(look.hover))
+        .style(surface::fill(Some(look.hover)))
         .boxed()
 }
 
@@ -641,51 +625,10 @@ fn hairline<'a>(color: Color) -> Element<'a, Message> {
     container(Space::new())
         .width(Length::Fill)
         .height(HAIRLINE)
-        .style(move |_: &Theme| filled(color))
+        .style(surface::fill(Some(color)))
         .boxed()
-}
-
-fn filled(color: Color) -> container::Style {
-    container::Style {
-        background: Some(Background::Color(color)),
-        ..container::Style::default()
-    }
 }
 
 fn mono() -> Font {
     crate::fonts::iced_font_for_family(crate::fonts::CHROME_MONO_FONT)
-}
-
-/// A text box with no frame: the filter field inside its own frame.
-fn bare_input(look: Look) -> input::Style {
-    input::Style {
-        background: Background::Color(Color::TRANSPARENT),
-        border: Border::default(),
-        placeholder: look.ink4,
-        value: look.ink,
-        selection: Color {
-            a: 0.4,
-            ..look.accent
-        },
-    }
-}
-
-/// An inline box: no frame at rest, the field fill and a hairline on hover,
-/// the accent frame while focused.
-fn inline_style(look: Look, status: input::Status) -> input::Style {
-    let (background, frame) = match status {
-        input::Status::Focused { .. } => (look.field, look.accent),
-        input::Status::Hovered => (look.field, look.line),
-        input::Status::Active | input::Status::Disabled => (Color::TRANSPARENT, Color::TRANSPARENT),
-    };
-    input::Style {
-        background: Background::Color(background),
-        border: Border {
-            width: HAIRLINE,
-            color: frame,
-            radius: RADII.small.into(),
-            ..Border::default()
-        },
-        ..bare_input(look)
-    }
 }

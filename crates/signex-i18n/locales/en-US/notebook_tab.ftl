@@ -60,7 +60,7 @@ notebook-tab-errors = { $count ->
 notebook-tab-header-line = +++ header (TOML) · { $count ->
     [one] 1 reference
    *[other] { $count } references
-} · managed by Signex +++
+} · managed by { -brand-name } +++
 notebook-tab-go-to-error = Go to error
 notebook-tab-problems = Problems
 notebook-tab-last-good = last good compile { $time }
@@ -117,7 +117,7 @@ notebook-tab-status-saved = Saved
 notebook-tab-status-saved-at = Saved { $time }
 notebook-tab-status-saving = Saving…
 notebook-tab-status-save-failed = Save failed: { $why }
-notebook-tab-status-read-only = Read-only: a newer Signex wrote this notebook
+notebook-tab-status-read-only = Read-only: a newer { -brand-name } wrote this notebook
 notebook-tab-status-cursor = Ln { $line }, Col { $column } · Typst · UTF-8
 notebook-tab-status-none = No notebook
 
@@ -150,7 +150,7 @@ notebook-tab-empty-note = Creates notebook/design.snxnbk on Save; nothing is wri
 notebook-tab-cmd-because = { $why }
 notebook-tab-cmd-project-closed = the project is no longer open
 notebook-tab-cmd-not-open = the project's Design Notebook is not open: open it with Project ▸ Design Notebook
-notebook-tab-cmd-read-only = the notebook is read-only: a newer Signex wrote it
+notebook-tab-cmd-read-only = the notebook is read-only: a newer { -brand-name } wrote it
 notebook-tab-cmd-compile-stopped = the compile did not finish: { $why }
 notebook-tab-cmd-read-stopped = the notebook read stopped: { $why }
 notebook-tab-cmd-files-unreadable = the notebook files could not be read: { $why }
@@ -180,7 +180,7 @@ notebook-tab-cmd-chapter-held = { $file } is a chapter of the notebook open in i
 notebook-tab-cmd-not-found = { $what } is not in the notebook any more
 notebook-tab-cmd-in-chapter = { $what } is in the chapter { $file }: edit it there
 notebook-tab-cmd-bad-target-ext = `path` is a { $ext } file, not { $value }
-notebook-tab-cmd-snx-target = `path` names a Signex document ({ $value }): pick another file
+notebook-tab-cmd-snx-target = `path` names a { -brand-name } document ({ $value }): pick another file
 notebook-tab-cmd-target-exists = { $value } exists: pass overwrite=true to replace it
 # An export's target is a folder, a device or a pipe (#3250).
 notebook-tab-cmd-target-not-file = { $value } is not a regular file, so it is not replaced

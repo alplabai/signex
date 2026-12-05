@@ -21,6 +21,27 @@ pub fn confirm_body() -> Padding {
     Padding::from([14.0, SP.xl])
 }
 
+/// The padding of the grid cell that holds the cell's button
+/// ([`super::inset::compact_button_tall`]): 2 on every side.
+pub fn cell_button_slot() -> Padding {
+    Padding::new(2.0)
+}
+
+/// The padding of the browser's empty-state "Add Component" button.
+pub fn empty_action_pad() -> Padding {
+    Padding::from([6.0, 14.0])
+}
+
+/// The padding of the browser's empty-state card.
+pub fn empty_card_pad() -> Padding {
+    Padding::new(28.0)
+}
+
+/// The padding around the browser's empty-state card.
+pub fn empty_page_pad() -> Padding {
+    Padding::new(32.0)
+}
+
 fn edge(color: Color) -> Side {
     Side::default().width(HAIRLINE).color(color)
 }
@@ -425,6 +446,16 @@ mod tests {
     #[test]
     fn the_small_pads_keep_their_values() {
         assert_eq!(confirm_body(), Padding::from([14.0, SP.xl]));
+    }
+
+    /// The browser's cell and empty-state pads keep the values the views
+    /// drew by hand.
+    #[test]
+    fn the_browser_pads_keep_their_values() {
+        assert_eq!(cell_button_slot(), Padding::new(2.0));
+        assert_eq!(empty_action_pad(), Padding::from([6.0, 14.0]));
+        assert_eq!(empty_card_pad(), Padding::new(28.0));
+        assert_eq!(empty_page_pad(), Padding::new(32.0));
     }
 
     /// The outlined card keeps one look at every status.

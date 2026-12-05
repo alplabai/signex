@@ -117,17 +117,12 @@ fn approval_strip<'a>(
         bottom: SP.xs + SP.xs,
         left: SP.l,
     })
-    .style(move |_: &iced::Theme| container::Style {
-        background: Some(iced::Background::Color(raised)),
-        border: iced::Border {
-            width: 1.0,
-            color: edge,
-            radius: crate::styles::Radii::GRAPHITE.card.into(),
-            ..iced::Border::default()
-        },
+    .style(crate::kit::note_face::raised_box(
+        raised,
+        edge,
+        crate::styles::Radii::GRAPHITE.card,
         shadow,
-        ..container::Style::default()
-    })
+    ))
     .boxed()
 }
 

@@ -341,6 +341,8 @@ impl Signex {
         // Text typed into a note that is no longer selected (another pick, a
         // tab switch) goes to its own sheet as one edit.
         self.settle_owed_note_drafts();
+        // So is a timing diagram's Source draft, one undo step (#3522 W5).
+        self.settle_timing_drafts();
         // So is a label rename typed in Properties: its net parameters follow.
         self.settle_typed_label_renames();
         // A power port's rename in a project reads its closed sheets first.

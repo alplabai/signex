@@ -5,7 +5,7 @@
 
 use iced::alignment::Vertical;
 use iced::widget::{Column, Row, Space, column, container, pick_list, row, scrollable};
-use iced::{Background, Border, Element, Length, Padding, Theme, Widget as _};
+use iced::{Element, Length, Widget as _};
 use signex_drc_dsl::table::sets::values_text;
 use signex_i18n::{MessageId, ids, t};
 use signex_types::project::NamedRuleSet;
@@ -15,6 +15,7 @@ use signex_widgets::{PickListPlaceholder as _, button, text, text_input};
 use super::{Frame, SP, TS, up, user};
 use crate::app::Message;
 use crate::app::rules_tab::{RulesTabMsg, SetFormField};
+use crate::kit::{inset, surface};
 use crate::styles::tokens::resolve;
 use crate::styles::{Radii, ti, tokens};
 
@@ -92,7 +93,7 @@ fn card<'a>(frame: &Frame<'a>, name: &str, set: &NamedRuleSet) -> Element<'a, Me
     .color(r.ink3);
     let action = |label: MessageId, msg: RulesTabMsg| {
         button(text(t!(i18n, label)).size(TS.caption))
-            .padding([0.0, SP.s])
+            .padding(inset::horizontal(SP.s))
             .style(crate::styles::ghost_button(tokens))
             .on_press(up(msg))
     };
@@ -124,15 +125,11 @@ fn card<'a>(frame: &Frame<'a>, name: &str, set: &NamedRuleSet) -> Element<'a, Me
 fn scope_chip<'a>(frame: &Frame<'a>, scope: String) -> Element<'a, Message> {
     let r = resolve(frame.tokens);
     container(text(user(scope)).size(TS.caption).color(r.chip_neutral_ink))
-        .padding(Padding::from([0.0, SP.xs]))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(r.chip_neutral)),
-            border: Border {
-                radius: Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .padding(inset::horizontal(SP.xs))
+        .style(surface::rounded_fill(
+            Some(r.chip_neutral),
+            Radii::GRAPHITE.small,
+        ))
         .boxed()
 }
 

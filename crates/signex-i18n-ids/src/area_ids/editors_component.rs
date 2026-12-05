@@ -66,6 +66,7 @@ define_ids! {
     EDITORS_COMPONENT_PIN_MAP_SEVERAL_NEAR_PADS = "editors-component-pin-map-several-near-pads";
     EDITORS_COMPONENT_PIN_MAP_SHARED_NEAR_PAD = "editors-component-pin-map-shared-near-pad";
     EDITORS_COMPONENT_PIN_MAP_PAD_TAKEN = "editors-component-pin-map-pad-taken";
+    EDITORS_COMPONENT_PIN_MAP_SUGGESTION_TAKEN = "editors-component-pin-map-suggestion-taken";
     EDITORS_COMPONENT_PIN_MAP_SUGGESTED_COUNT = "editors-component-pin-map-suggested-count";
     EDITORS_COMPONENT_PIN_MAP_KEPT = "editors-component-pin-map-kept";
     EDITORS_COMPONENT_PIN_MAP_KEPT_PAIR = "editors-component-pin-map-kept-pair";

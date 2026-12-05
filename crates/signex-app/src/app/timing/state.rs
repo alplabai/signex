@@ -99,6 +99,8 @@ pub struct TimingRenders {
     shown: BySheet<ShownTiming>,
     captions: BySheet<String>,
     palette: Option<TimingPalette>,
+    /// The lanes the cross-probe lights (#3522 W6).
+    marks: super::probe::LaneMarks,
     revision: u64,
 }
 
@@ -126,6 +128,22 @@ impl TimingRenders {
     #[must_use]
     pub fn revision(&self) -> u64 {
         self.revision
+    }
+
+    /// The lanes the cross-probe lights and the one under the pointer.
+    #[must_use]
+    pub fn marks(&self) -> &super::probe::LaneMarks {
+        &self.marks
+    }
+
+    /// Light `marks`; `false` when they are lit already.
+    pub fn set_marks(&mut self, marks: super::probe::LaneMarks) -> bool {
+        if self.marks == marks {
+            return false;
+        }
+        self.marks = marks;
+        self.revision += 1;
+        true
     }
 
     /// What the canvas shows for `diagram` on `sheet`.
@@ -235,6 +253,18 @@ impl<'a> SheetTimings<'a> {
     pub fn palette(&self) -> Option<&'a TimingPalette> {
         self.renders.palette()
     }
+
+    /// The lanes of `diagram` the cross-probe lights (#3522 W6).
+    #[must_use]
+    pub fn lit(&self, diagram: uuid::Uuid) -> &'a [u32] {
+        self.renders.marks().lit(self.sheet, diagram)
+    }
+
+    /// The lane of `diagram` under the pointer.
+    #[must_use]
+    pub fn hovered(&self, diagram: uuid::Uuid) -> Option<u32> {
+        self.renders.marks().hovered_on(self.sheet, diagram)
+    }
 }
 
 /// Everything the slice keeps; boxed on `UiState`.
@@ -248,4 +278,11 @@ pub struct TimingDiagrams {
     pub renders: TimingRenders,
     /// How many drawings were asked for this session.
     pub drawings: u64,
+    /// The lane under the pointer and what the probe line says (#3522 W6).
+    pub probe: super::probe::LaneProbe,
+    /// The lane whose net list is open in Properties ▸ Lanes and nets: its
+    /// sheet, diagram and index.
+    pub lane_pick: Option<(std::path::PathBuf, uuid::Uuid, u32)>,
+    /// The lane nets of the open sheets (`lanes::LaneNetCache`).
+    pub(crate) lane_nets: super::lanes::LaneNetCache,
 }

@@ -235,3 +235,42 @@ fn islands_match_finds_a_pour_piece_left_alone() {
     assert!(islands_match(&inside, &inside, &one));
     assert!(!islands_match(&inside, &moved, &one));
 }
+
+/// #3547 item 3: a net-2 wall splits a net-1 pour into a left and a right
+/// piece. The track moving from the left piece into the right one leaves
+/// the left one alone though the count of lone pieces stays 1: refused.
+/// Each piece is compared, not the count.
+#[test]
+fn islands_match_compares_lone_pour_pieces_one_by_one() {
+    let pour = crate::tool_fixture::zone(30, 1, "pour", (0.0, 0.0, 20.0, 10.0));
+    let wall = track_at(20, (10.0, -1.0), (10.0, 11.0), 2);
+    let run = track_at(10, (2.0, 2.0), (8.0, 8.0), 1);
+    let mut left = board(Vec::new(), vec![run, wall]);
+    left.zones.push(pour);
+    let mut right = left.clone();
+    right.segments[0] = track_at(10, (12.0, 2.0), (18.0, 8.0), 1);
+    let one = nets(&[1]);
+    assert!(islands_match(&left, &left, &one));
+    assert!(islands_match(&right, &right, &one));
+    assert!(
+        !islands_match(&left, &right, &one),
+        "the left piece is left alone"
+    );
+}
+
+/// #3547 review: a net-1 pour no item holds, cut in two by a net-2 track
+/// moved across it, is two lone pieces where one was. Each lies on copper
+/// that was lone before, so no new floating copper area: it matches (the
+/// old count of lone pieces, 1 to 2, refused it).
+#[test]
+fn islands_match_takes_a_lone_pour_piece_split_in_two() {
+    let pour = crate::tool_fixture::zone(30, 1, "pour", (0.0, 0.0, 20.0, 10.0));
+    let away = track_at(20, (25.0, -1.0), (25.0, 11.0), 2);
+    let mut whole = board(Vec::new(), vec![away]);
+    whole.zones.push(pour);
+    let mut cut = whole.clone();
+    cut.segments[0] = track_at(20, (10.0, -1.0), (10.0, 11.0), 2);
+    let one = nets(&[1]);
+    assert!(islands_match(&whole, &cut, &one), "a lone piece split");
+    assert!(islands_match(&cut, &whole, &one), "two lone pieces joined");
+}

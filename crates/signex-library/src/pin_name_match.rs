@@ -38,6 +38,53 @@ impl NameMatch {
     pub fn changes_nothing(&self) -> bool {
         self.exact.is_empty()
     }
+
+    /// Take the suggestion for `pin` out of the run, if one waits. The run
+    /// was made against an older map, so the suggestion is returned only
+    /// while no other of `pins` (numbers) is on its pad under `overrides`;
+    /// otherwise it moves to `ambiguous` as [`Ambiguity::SuggestionTaken`]
+    /// and `None` is returned, so an Accept never puts two pins on one pad.
+    pub fn take_suggestion(
+        &mut self,
+        pin: &str,
+        pins: &[&str],
+        overrides: &[PinPadOverride],
+    ) -> Option<PinPadSuggestion> {
+        let at = self.suggestions.iter().position(|s| s.pin == pin)?;
+        let suggestion = self.suggestions.remove(at);
+        let others = pins_on_pad(pins, overrides, &suggestion.pad, pin);
+        if others.is_empty() {
+            return Some(suggestion);
+        }
+        let mut involved = vec![suggestion.pin];
+        involved.extend(others);
+        self.ambiguous.push(AmbiguousName {
+            name: suggestion.name,
+            pins: involved,
+            pads: vec![suggestion.pad],
+            why: Ambiguity::SuggestionTaken,
+        });
+        None
+    }
+}
+
+/// The pins of `pins` other than `except` that are on `pad` under
+/// `overrides` (a pin with no override is on the pad of its own number),
+/// each once, in `pins` order.
+fn pins_on_pad(
+    pins: &[&str],
+    overrides: &[PinPadOverride],
+    pad: &str,
+    except: &str,
+) -> Vec<String> {
+    let mut on: Vec<String> = Vec::new();
+    for &number in pins {
+        let is_on = PinPadOverride::pad_for_pin(overrides, number).0 == pad;
+        if number != except && is_on && !on.iter().any(|p| p == number) {
+            on.push(number.to_string());
+        }
+    }
+    on
 }
 
 /// A near match offered for one pin.
@@ -95,6 +142,10 @@ pub enum Ambiguity {
     /// The pin's name equals one pad, but another pin stays on that pad.
     /// `pins` lists the pin first, then the pins on the pad.
     PadTaken,
+    /// The pin's suggestion was accepted after another pin was put on its
+    /// pad, so it was not applied. `pins` lists the pin first, then the
+    /// pins on the pad.
+    SuggestionTaken,
 }
 
 /// An exact match held until no other pin is known to stay on its pad.

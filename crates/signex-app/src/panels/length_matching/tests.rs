@@ -262,6 +262,51 @@ fn a_dragged_member_is_let_go_by_a_drop_or_a_release_elsewhere() {
     assert_eq!(ui.dragging, None);
 }
 
+/// #3519: the tab's "rule" and "routing" tags take the colours of the dock
+/// panel's tag pill, the neutral chip, in every theme.
+#[test]
+fn the_tabs_tag_pills_match_the_panels_neutral_chip() {
+    use signex_types::theme::{ThemeId, theme_tokens};
+    for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        let tokens = theme_tokens(id);
+        let panel = signex_widgets::compact_group::CompactGroupStyle::from_tokens(&tokens, 12.0);
+        let tab = crate::styles::pill_colors(&tokens, super::tab_grid::TAG_TONE);
+        assert_eq!(tab, (panel.tag_pill.fill, panel.tag_pill.ink), "{id:?}");
+    }
+}
+
+/// #3519: the pointer leaving the tab with a member held ends the drag; a
+/// release out there may be taken by another widget and never reach it.
+#[test]
+fn a_dragged_member_is_let_go_when_the_pointer_leaves_the_tab() {
+    use iced::mouse::Event as Mouse;
+    let mut ctx = context(Some(facts()));
+    let ui = &mut ctx.length_matching_ui;
+    ui.follow(std::path::Path::new("/b/board.snxpcb"));
+    ui.apply(&LengthMatchingMsg::MemberDragged {
+        group: GROUP,
+        net: "DDR_DQ6".into(),
+    });
+    let window = iced::Size::new(1200.0, 900.0);
+    let mut sim: iced_test::Simulator<'_, crate::panels::PanelMsg> =
+        iced_test::Simulator::with_size(iced::Settings::default(), window, tab_view(&ctx));
+    let mut move_to = |x: f32, y: f32| {
+        let position = iced::Point::new(x, y);
+        sim.point_at(position);
+        let _ = sim.simulate([iced::Event::Mouse(Mouse::CursorMoved { position })]);
+    };
+    move_to(600.0, 450.0);
+    move_to(1300.0, 450.0);
+    let messages: Vec<_> = sim.into_messages().collect();
+    assert!(
+        messages.iter().any(|m| matches!(
+            m,
+            crate::panels::PanelMsg::LengthMatching(LengthMatchingMsg::DragEnded)
+        )),
+        "{messages:?}"
+    );
+}
+
 #[test]
 fn typing_in_a_group_header_picks_that_group() {
     let mut ui = LengthMatchingUi::default();

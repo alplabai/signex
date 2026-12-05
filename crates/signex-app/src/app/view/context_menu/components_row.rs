@@ -188,7 +188,7 @@ impl Signex {
                     .size(TS.caption)
                     .color(muted),
                 ]
-                .spacing(SP.xs / 2.0),
+                .spacing(crate::kit::metrics::STEP_XS_HALF),
             ]
             .spacing(SP.s)
             .align_y(iced::Alignment::Center),

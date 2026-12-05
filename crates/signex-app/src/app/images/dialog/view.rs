@@ -4,7 +4,7 @@
 //! state, whose pictures were read in a `Task`.
 
 use iced::widget::{Column, Row, Space, column, container, image, row, scrollable, svg};
-use iced::{Alignment, Background, Border, ContentFit, Element, Length, Theme, Widget as _};
+use iced::{Alignment, ContentFit, Element, Length, Widget as _};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::image_asset_report::AssetReport;
 use signex_types::theme::ThemeTokens;
@@ -12,6 +12,7 @@ use signex_widgets::{button, checkbox, text, text_input};
 
 use super::{DialogFile, PlaceDialog, PlaceDialogMsg};
 use crate::app::images::ImageEntry;
+use crate::kit::{surface, view_faces};
 use crate::styles::{
     DialogButtonKind, Radii, Spacing, TypeScale, chrome_px, dialog_button, dialog_footer_split, ti,
     tokens,
@@ -65,16 +66,11 @@ fn paper<'a>(
         .height(Length::Fixed(height))
         .padding(SP.xs)
         .clip(true)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(iced::Color::WHITE)),
-            border: Border {
-                width: 1.0,
-                color: edge,
-                radius: Radii::GRAPHITE.control.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::framed(
+            Some(iced::Color::WHITE),
+            edge,
+            Radii::GRAPHITE.control,
+        ))
         .boxed()
 }
 
@@ -127,24 +123,9 @@ fn thumb<'a>(
         .padding(SP.xs)
         .width(Length::Fill)
         .on_press(PlaceDialogMsg::Chosen(index))
-        .style(move |_: &Theme, status: button::Status| {
-            let hovered = matches!(status, button::Status::Hovered);
-            let fill = match (chosen, hovered) {
-                (true, _) => Some(selected),
-                (false, true) => Some(hover_fill),
-                (false, false) => None,
-            };
-            button::Style {
-                background: fill.map(Background::Color),
-                border: Border {
-                    width: if chosen { 1.5 } else { 0.0 },
-                    color: accent,
-                    radius: Radii::GRAPHITE.control.into(),
-                    ..Border::default()
-                },
-                ..button::Style::default()
-            }
-        })
+        .style(view_faces::thumb_button(
+            chosen, selected, hover_fill, accent,
+        ))
         .boxed()
 }
 

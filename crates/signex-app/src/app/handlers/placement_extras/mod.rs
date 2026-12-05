@@ -38,10 +38,12 @@ impl Signex {
                 target,
                 epoch,
                 sheet,
+                seed,
             } => {
-                self.design_block_read(&path, &target, epoch, sheet);
-                // The Reuse Block's read numbers Keep unless taken (#3512).
-                self.number_reuse_block(epoch);
+                let armed = self.design_block_read(&path, &target, epoch, sheet, seed.as_deref());
+                // The Reuse Block's read numbers Keep unless taken (#3512),
+                // only when it was the read put on the cursor (#3549 item 6).
+                self.number_reuse_block(epoch, armed);
                 // A Snippets card dropped while its file was read (#3141).
                 self.place_dropped_snippet(epoch)
             }

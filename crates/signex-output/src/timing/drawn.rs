@@ -27,6 +27,51 @@ pub struct TimingDrawing {
     pub head: Option<String>,
     /// The height of the caption band at the bottom of the frame, mm.
     pub band_mm: f64,
+    /// Where each lane was drawn, top to bottom, spacers included: the
+    /// cross-probe's hit boxes (#3522 W6).
+    pub lanes: Vec<TimingLaneBand>,
+}
+
+/// One lane's row across the waves, in drawing mm at 100 % and upright.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TimingLaneBand {
+    /// The lane's index, spacers counted.
+    pub index: u32,
+    /// Its name as plain text; empty for a spacer or an unnamed lane.
+    pub name: String,
+    /// Left, top, width and height, mm.
+    pub band: [f64; 4],
+}
+
+impl TimingLaneBand {
+    /// Whether `p` (drawing mm) lies in the band.
+    #[must_use]
+    pub fn contains(&self, p: [f64; 2]) -> bool {
+        let [x, y, w, h] = self.band;
+        p[0] >= x && p[0] <= x + w && p[1] >= y && p[1] <= y + h
+    }
+
+    /// The band's centre, drawing mm.
+    #[must_use]
+    pub fn centre(&self) -> [f64; 2] {
+        let [x, y, w, h] = self.band;
+        [x + w / 2.0, y + h / 2.0]
+    }
+}
+
+/// The lanes of `rendered` in drawing mm, one SVG unit `unit_mm`.
+#[must_use]
+pub fn lane_bands(rendered: &signex_wavedrom::Rendered, unit_mm: f64) -> Vec<TimingLaneBand> {
+    rendered
+        .lanes
+        .iter()
+        .map(|lane| TimingLaneBand {
+            index: u32::try_from(lane.index).unwrap_or(u32::MAX),
+            name: lane.name.clone(),
+            band: [lane.band.x, lane.band.y, lane.band.width, lane.band.height]
+                .map(|v| v * unit_mm),
+        })
+        .collect()
 }
 
 /// Why a diagram did not draw.
@@ -69,20 +114,63 @@ pub fn draw_timing(
     let document = signex_wavedrom::parse(source).map_err(TimingDrawError::Source)?;
     let theme = timing_theme(palette, greyed);
     let rendered = signex_wavedrom::render_document(&document, &theme, &RenderOptions::default());
-    let diagram =
-        svg_drawing(&rendered.svg, timing_unit_mm(text_mm)).map_err(TimingDrawError::Drawing)?;
+    let unit_mm = timing_unit_mm(text_mm);
+    let diagram = svg_drawing(&rendered.svg, unit_mm).map_err(TimingDrawError::Drawing)?;
     let em = text_em_mm(text_mm);
     let frame_ink = if greyed { palette.ink4 } else { palette.frame };
+    let size = frame_size(rendered.width, rendered.height, text_mm);
     Ok(TimingDrawing {
-        drawing: framed(diagram, palette.paper, frame_ink, em),
+        drawing: framed(diagram, size, [palette.paper, frame_ink], em),
         head: document.head_text().map(str::to_string),
         band_mm: CAPTION_BAND_EM * em,
+        lanes: lane_bands(&rendered, unit_mm),
     })
 }
 
-/// `diagram` on a paper frame with the caption band under it.
-fn framed(diagram: NoteDrawing, paper: [u8; 4], ink: [u8; 4], em: f64) -> NoteDrawing {
-    let (w, h) = (diagram.width_mm, diagram.height_mm + CAPTION_BAND_EM * em);
+/// The size [`draw_timing`] draws `source` at, 100 % and upright, mm: what
+/// a sheet stores as the diagram's `size_mm`, so the hit test and the
+/// selection box match the drawing (#3522 R6). It lays the diagram out
+/// without lowering it; the size does not depend on the palette.
+pub fn timing_size_mm(source: &str, text_mm: f64) -> Result<[f64; 2], signex_wavedrom::Error> {
+    let document = signex_wavedrom::parse(source)?;
+    let theme = timing_theme(&SIZE_PALETTE, false);
+    let rendered = signex_wavedrom::render_document(&document, &theme, &RenderOptions::default());
+    let (w, h) = frame_size(rendered.width, rendered.height, text_mm);
+    Ok([w, h])
+}
+
+/// Any palette will do for [`timing_size_mm`]: the layout reads the font
+/// and the stroke, never a colour.
+const SIZE_PALETTE: TimingPalette = TimingPalette {
+    paper: [255, 255, 255, 255],
+    wave: [0, 0, 0, 255],
+    ink: [0, 0, 0, 255],
+    frame: [0, 0, 0, 255],
+    ink3: [0, 0, 0, 255],
+    ink4: [0, 0, 0, 255],
+    grid: [0, 0, 0, 255],
+    accent: [0, 0, 0, 255],
+    error: [0, 0, 0, 255],
+};
+
+/// The frame around a diagram rendered `width` by `height` SVG units, mm:
+/// the diagram and the caption band under it. One size for the drawing and
+/// the stored size.
+fn frame_size(width: f64, height: f64, text_mm: f64) -> (f64, f64) {
+    let unit = timing_unit_mm(text_mm);
+    let band = CAPTION_BAND_EM * text_em_mm(text_mm);
+    (width * unit, height * unit + band)
+}
+
+/// `diagram` on a paper frame `size` mm, with the caption band under it;
+/// `[paper, ink]` fill and outline the frame.
+fn framed(
+    diagram: NoteDrawing,
+    size: (f64, f64),
+    [paper, ink]: [[u8; 4]; 2],
+    em: f64,
+) -> NoteDrawing {
+    let (w, h) = size;
     let outline = vec![
         NotePathOp::Move([0.0, 0.0]),
         NotePathOp::Line([w, 0.0]),

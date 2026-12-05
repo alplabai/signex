@@ -123,12 +123,124 @@ upright, so a scale or a turn needs no new size; placing a diagram and
 setting its source store it from the drawing (the Place and Properties
 commands, #3522 W5).
 
+## Lanes and nets
+
+Which net a lane stands for is decided in one place,
+`signex_net::link_lanes` (`signex-net/src/lane_link.rs`), read by
+Properties, the canvas cross-probe, ERC and `query_timing_diagrams`
+(DECISIONS, 2026-12-05). It never reads the renderer: the caller passes
+the lanes (index and name, spacers counted) and the net names in scope.
+
+1. A binding for the lane's index wins, whatever net or bus member it
+   names. When the lane at that index now has another name, the binding is
+   kept on its net and the lane is shown stale; it never moves to another
+   lane. Keep for <new name>, or picking a net again, records the new name
+   at the same index, one undo step.
+2. Else the net of the lane's exact name.
+3. Else the one net whose name matches ignoring case. The sheet's own nets
+   are asked first, then the project's; two or more matches in the first
+   scope that has any are a choice ("2 matches · choose"), never bound on
+   their own.
+
+An unnamed lane or a spacer has no link. The names in scope come from one
+builder, `signex_net::sheet_lane_nets`, read by ERC and the app alike: every
+net the sheet's netlist names (auto `N$k` names left out), every label and
+power-port name, and every member of a bus label (`D[0..7]` gives `D0` to
+`D7`, as the netlist names them). The project scope is the same builder
+over the project's other sheets (`project_lane_nets`, together
+`lane_net_scope`): the ERC run reads every project sheet, the app every
+open one, kept per sheet by its revision so the panel and the probe build
+no netlist twice. A diagram is never a netlist input: `build_netlist`
+ignores it (`a_timing_diagram_adds_no_net`).
+
+Cross-probe (`app/timing/probe.rs`, Q-S10): the drawing keeps each lane's
+band in mm (`TimingDrawing::lanes`), so the pointer is mapped back through
+`TimingPlacement::from_sheet` and tested only against diagrams whose box
+holds it. Hovering a lane previews its net, drawn as the net highlight is
+and gone when the pointer leaves, with a line "SCK lane ↔ net SCK · 2 pins
+(U2 PA5, U5 CLK)". Clicking a lane of a selected diagram highlights the net
+on every sheet, and with Cross Select Mode on the board's net of the same
+name. The other way, the highlighted net and the nets of the selection
+light the lanes that stand for them: the canvas strokes a halo on those
+bands and dims the other named lanes with the paper, over the drawing it
+already has; nothing is drawn again. The marks, the lane under the pointer
+and an open net list are kept by sheet file and diagram id, as the
+drawings are: a copied sheet holds the same ids. Every Lanes and nets press
+goes through Properties (`TimingPanelMsg::Lane`), which writes a pending
+Source draft before a binding.
+
+ERC (`signex-erc/src/timing.rs`): `timing_lane_unmatched`, "Lane {lane} of
+{diagram} matches no net", for a named lane with no net or an ambiguous
+one, and `timing_lane_binding_stale`, "Lane {lane} of {diagram} was bound
+as {bound name}". Both Info, in the Parts group beside the annotation
+rules, at the lane band's centre; {diagram} is `display_name` with the
+head text the parse read. The bands come from the renderer's layout scaled
+by the stored size, so ERC needs no drawing; `ErcConfig::project_net_names`
+carries the project scope.
+
+## Properties
+
+Place ▸ Timing Diagram (`place_timing_diagram`, menu bar and canvas
+right-click, after Text Frame) puts the timing skeleton on the cursor,
+anchored at its top-left corner; one click places it as one
+`PlaceSchDrawing` (`app/timing/place.rs`). Properties ▸ Timing Diagram
+(`panels/element_properties/timing.rs`) sets Name, Position, Rotation,
+Scale, Template, Source and Locked; every row but Source is one
+`UpdateSchDrawing` through `Signex::edit_timing_diagram`
+(`app/timing/edit.rs`), the edit `set_timing_diagram` runs.
+
+Every edit that can change the source stores `size_mm` from it in the same
+command: `signex_output::timing::timing_size_mm` lays the source out
+without lowering it and gives exactly the frame `draw_timing` draws, so
+the selection box is the drawn box. A source that does not read keeps the
+stored size, which is the size of its last good drawing, the one the
+canvas shows greyed; a new diagram whose source does not read takes the
+skeleton's size, so it still has a box to pick. The size is computed in
+`update`: it is the parse and
+layout half of a render, bounded by the renderer's input cap and limits,
+and runs once per commit, never per keystroke, so no follow-up edit and no
+unrecorded size write is needed. A sheet whose stored size drifted from a
+newer renderer's layout is corrected at its next edit.
+
+The Source field types a draft (`app/timing/draft.rs`). The canvas draws
+the draft in place of the stored source, so there is no thumbnail. One
+editing session lands as one `UpdateSchDrawing`, written on Ctrl+Enter or
+Esc in the field, on another row of the panel, when the diagram is no
+longer the selected one (a pick, a tab switch), and before every save,
+undo, redo, close, project close or switch, export and quit, through the
+draft commit those paths already run (`commit_title_block_drafts_where`).
+An undo first writes the draft and then takes it back, so a redo brings it
+again. A Delete or a Cut of the active sheet's selection writes it first
+too, so a Delete's undo brings the typed text back; the clipboard carries
+no drawing, so a Cut leaves the diagram, holding the typed text. An
+undocked window's Properties keeps drafts of its own: they are written by
+the same moments, and when the window closes or its tab is reattached they
+are owed to their sheets and written at once. A draft that does not read
+is written all the same: the text is the user's. A commit the engine
+refuses (a lock set meanwhile, a read-only sheet) keeps the draft, back in
+the Properties it came from, and says so in Messages; a draft whose
+diagram or sheet is gone is said in Messages and dropped.
+
+The person's draft comes before another edit of its sheet: an operand edit
+of a diagram (`place_timing_diagram`, `set_timing_diagram`, from the CLI
+or an agent), a delete by ids and an agent's save first write the typed
+text as its own undo step, outside any agent step, then apply. So an
+agent's source is what the sheet keeps, and an undo gives back the
+person's typed text; an open draft never overwrites a later edit. A discard of the sheet drops its draft with its other edits.
+iced's text editor sends no blur, so a click elsewhere that changes no
+selection leaves the draft drawn and owed until one of the moments above.
+
 ## Tests
 
+`signex-net` `lane_link_tests::*`; `signex-erc` `timing_tests::*`;
+`signex-app` `app::timing::tests_cross_probe::*`,
+`app::timing::tests_lanes::*`,
+`panels::element_properties::timing_lanes_tests::*`;
 `signex-types` `format::timing_rows::tests::*`,
 `format::body_storage_tests::a_project_sheet_with_a_timing_diagram_writes_1_12_with_refs_only`,
 `schematic::sch_timing_tests::*`; `signex-engine` `timing_diagram_tests::*`;
 `signex-notebook` `note::tests_svg_drawing::*`, `note::dash::tests::*`;
 `signex-output` `timing::tests::*`, `svg::timing_tests::*`; `signex-app`
-`app::timing::tests::*`, `canvas::draw::timing_tests::*`,
+`app::timing::tests::*`, `app::timing::tests_place::*`,
+`app::timing::tests_draft::*`, `canvas::draw::timing_tests::*`,
 `canvas::timing_grip::tests::*`.

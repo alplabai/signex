@@ -157,6 +157,8 @@ impl Signex {
                 self.observe_net_hover(hit, (x as f64, y as f64));
                 // Mockup row 197: a Notebook badge under the pointer shows its card.
                 self.observe_notebook_badge_hover(x as f64, y as f64);
+                // #3522: a timing lane under the pointer previews its net.
+                self.observe_timing_lane_hover(x as f64, y as f64);
                 // #3401: text drawn in a stand-in font names its family.
                 self.interaction_state.hover_font_family =
                     hit.and_then(|hit| self.substituted_family_of(hit));
@@ -213,6 +215,10 @@ impl Signex {
                 }
             }
             CanvasEvent::Clicked { world_x, world_y } => {
+                // #3522: a lane of a selected timing diagram highlights its net.
+                if let Some(task) = self.timing_lane_clicked(world_x, world_y) {
+                    return task;
+                }
                 return self.handle_canvas_clicked(world_x, world_y, WirePoint::EndsWire);
             }
             // #3211: Alt+click on a badge lists its blocks; elsewhere it is

@@ -120,6 +120,20 @@ fn the_text_em_is_the_sheets_default_text_size() {
     assert!((timing_unit_mm(1.27) * em_px - 1.27).abs() < 1e-12);
 }
 
+/// #3522 R6: the size a sheet stores is the drawn size exactly, in every
+/// palette and greyed or not, so the selection box is the drawing's box.
+#[test]
+fn the_stored_size_is_the_drawn_size_in_every_palette() {
+    let size = timing_size_mm(SOURCE, 1.27).expect("it reads");
+    let print = TimingPalette::print(&crate::SchematicPalette::classic());
+    for (palette, greyed) in [(palette(), false), (palette(), true), (print, false)] {
+        let drawn = draw_timing(SOURCE, &palette, greyed, 1.27).expect("it draws");
+        assert_eq!(size, [drawn.drawing.width_mm, drawn.drawing.height_mm]);
+    }
+    let error = timing_size_mm("{ \"signal\": [ { \"name\" } ] }", 1.27).expect_err("no size");
+    assert!(error.to_string().starts_with("line 1, column "), "{error}");
+}
+
 #[test]
 fn a_greyed_drawing_draws_its_inks_in_ink4() {
     let p = palette();
@@ -189,4 +203,37 @@ fn the_placement_turns_clockwise_inside_the_turned_box() {
         corners(3),
         ([10.0, 60.0], [10.0, 20.0], ([10.0, 20.0], [20.0, 60.0]))
     );
+}
+
+/// #3522 W6: a sheet point maps back to the drawing point it came from, in
+/// every turn and at any scale.
+#[test]
+fn from_sheet_undoes_to_sheet_in_every_turn() {
+    for rotation in 0..4 {
+        for scale in [50, 100, 250] {
+            let placed = TimingPlacement::of(&diagram(rotation, scale), (40.0, 10.0));
+            for p in [[0.0, 0.0], [40.0, 0.0], [12.5, 7.5]] {
+                let back = placed.from_sheet(placed.to_sheet(p)).expect("a scale");
+                assert!(
+                    (back[0] - p[0]).abs() < 1e-9 && (back[1] - p[1]).abs() < 1e-9,
+                    "{rotation} {scale} {p:?} -> {back:?}"
+                );
+            }
+        }
+    }
+}
+
+/// #3522 W6: the drawing keeps one band per lane, top to bottom, inside
+/// the frame, for the cross-probe's hit test.
+#[test]
+fn a_drawing_keeps_its_lane_bands_in_mm() {
+    let drawn = draw_timing(SOURCE, &palette(), false, 2.0).expect("draws");
+    let names: Vec<&str> = drawn.lanes.iter().map(|l| l.name.as_str()).collect();
+    assert_eq!(names, ["clk", "cs"]);
+    let (clk, cs) = (&drawn.lanes[0], &drawn.lanes[1]);
+    assert!(clk.band[1] < cs.band[1], "top to bottom");
+    assert!(clk.band[2] > 0.0 && clk.band[3] > 0.0);
+    assert!(clk.contains(clk.centre()) && !cs.contains(clk.centre()));
+    let [x, y, w, h] = cs.band;
+    assert!(x + w <= drawn.drawing.width_mm + 1e-6 && y + h <= drawn.drawing.height_mm);
 }

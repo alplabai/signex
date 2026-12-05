@@ -20,6 +20,7 @@ use crate::app::rules_tab::RulesTabMsg;
 use crate::app::rules_tab::grid::{CellShow, RowRef};
 use crate::app::rules_tab::json::layer_name;
 use crate::app::rules_tab::search::{column_label, group_label};
+use crate::kit::inset;
 use crate::panels::form_look::checkbox_style;
 use crate::styles::{ti, tokens};
 
@@ -179,7 +180,7 @@ fn rule_line<'a>(frame: &Frame<'a>, row: &RuleRow) -> Element<'a, Message> {
         signex_types::violation::Severity::Info => ids::RULES_SEVERITY_INFO,
     };
     let remove = button(text(t!(i18n, ids::RULES_REMOVE)).size(TS.caption))
-        .padding([0.0, SP.s])
+        .padding(inset::horizontal(SP.s))
         .style(crate::styles::danger_button(tokens))
         .on_press(up(RulesTabMsg::RuleRemoved {
             project_id: id,
@@ -230,7 +231,7 @@ fn field<'a>(
             .width(Length::Fill)
             .style(crate::panels::form_look::text_input_style);
         let cancel = button(text(t!(i18n, ids::RULES_CELL_CANCEL)).size(TS.caption))
-            .padding([0.0, SP.xs])
+            .padding(inset::horizontal(SP.xs))
             .style(crate::styles::ghost_button(frame.tokens))
             .on_press(up(RulesTabMsg::CellCancelled { project_id: id }));
         return row![input, cancel]
@@ -239,7 +240,7 @@ fn field<'a>(
             .boxed();
     }
     let face = button(text(user(shown)).size(TS.body))
-        .padding([0.0, SP.xs])
+        .padding(inset::horizontal(SP.xs))
         .style(crate::styles::ghost_button(frame.tokens));
     if row.text_only {
         return face.boxed();

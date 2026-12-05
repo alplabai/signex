@@ -104,7 +104,7 @@ dialog-new-project-sch-size = Sheet size
 
 dialog-new-project-sch-title-block = Title block
 
-dialog-new-project-sch-title-block-default = Signex default
+dialog-new-project-sch-title-block-default = { -brand-name } default
 
 dialog-new-project-sch-title-block-none = None
 
@@ -216,7 +216,7 @@ dialog-new-project-err-create-pending = This project is already being created.
 dialog-new-project-quit-held = A new project is still being created, so the app was not closed. Try again once it finishes.
 
 # Project Options, Project setup section: the stored section is not usable.
-dialog-new-project-setup-unreadable = The project's setup defaults are not readable by this version of Signex; they are kept unchanged and not applied. Editing a value here replaces that section when you save.
+dialog-new-project-setup-unreadable = The project's setup defaults are not readable by this version of { -brand-name }; they are kept unchanged and not applied. Editing a value here replaces that section when you save.
 
 # Placeholders of the name and location fields, shown while they are empty.
 dialog-new-project-name-placeholder = Project name

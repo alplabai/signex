@@ -6,6 +6,9 @@
 
 use super::look;
 use super::*;
+use crate::kit::browser_faces;
+use crate::kit::button::flat_ink;
+use crate::kit::library_faces::{lit_when, picked_row};
 use iced::widget::column;
 
 /// Default type / spacing scales; equal to the old literals at the default size.
@@ -42,15 +45,7 @@ pub(super) fn view_sidebar<'a>(
     container(crate::kit::pane_scroll(tokens, body.boxed()))
         .width(Length::Fixed(SIDEBAR_W))
         .height(Length::Fill)
-        .style(move |_: &Theme| iced::widget::container::Style {
-            background: Some(iced::Background::Color(panel)),
-            border: Border {
-                color: line,
-                right: iced::border::Side::default().width(1.0),
-                ..Border::default()
-            },
-            ..iced::widget::container::Style::default()
-        })
+        .style(browser_faces::side_pane(panel, line, false))
         .boxed()
 }
 
@@ -74,25 +69,14 @@ fn tables_header<'a>(
     read_only: bool,
 ) -> Element<'a, LibraryMessage> {
     let r = crate::styles::tokens::resolve(tokens);
-    let (accent_text, disabled) = (r.accent_text, r.ink4);
-    let hover = look::hover_fill(tokens);
     let add = button(text(t!(i18n, ids::LIBRARY_BROWSER_ADD_CLASS)).size(TS.caption))
-        .padding([0.0, SP.s])
+        .padding(crate::kit::inset::horizontal(SP.s))
         .on_press_maybe(add_table_message(library_path, read_only))
-        .style(move |_: &Theme, status| iced::widget::button::Style {
-            background: matches!(status, iced::widget::button::Status::Hovered)
-                .then_some(iced::Background::Color(hover)),
-            text_color: if status == iced::widget::button::Status::Disabled {
-                disabled
-            } else {
-                accent_text
-            },
-            border: Border {
-                radius: crate::styles::Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            ..iced::widget::button::Style::default()
-        });
+        .style(browser_faces::hover_link(
+            r.accent_text,
+            r.ink4,
+            look::hover_fill(tokens),
+        ));
     container(
         row![
             text(t!(i18n, ids::LIBRARY_BROWSER_TABLES))
@@ -129,7 +113,6 @@ fn view_table_list<'a>(
     let hover_bg = look::row_hover_fill(tokens);
     let wash_ink = look::ink_over_wash(tokens);
     let control_bg = look::control_fill(tokens);
-    let row_radius = crate::styles::Radii::GRAPHITE.small;
 
     let mut col: Column<Element<'a, LibraryMessage>> =
         column![tables_header(library_path, tokens, i18n, read_only)]
@@ -174,17 +157,7 @@ fn view_table_list<'a>(
         .on_press(LibraryMessage::BrowserCancelAddTable {
             library_path: library_for_cancel,
         })
-        .style(move |_: &Theme, _| iced::widget::button::Style {
-            background: Some(iced::Background::Color(control_bg)),
-            text_color: wash_ink,
-            border: Border {
-                width: 0.0,
-                radius: crate::styles::Radii::GRAPHITE.small.into(),
-                color: iced::Color::TRANSPARENT,
-                ..Border::default()
-            },
-            ..iced::widget::button::Style::default()
-        });
+        .style(picked_row(Some(control_bg), control_bg, wash_ink, false));
         let mut form: Column<Element<'a, LibraryMessage>> = column![
             name_input,
             row![cancel, Space::new().width(SP.s), confirm,].align_y(iced::Alignment::Center),
@@ -209,16 +182,11 @@ fn view_table_list<'a>(
     if let Some(err) = browser.delete_error.as_ref() {
         let (fill, ink) = crate::styles::pill_colors(tokens, crate::styles::PillTone::Err);
         let dismiss = button(text(raw("×")).size(BROWSER_TEXT_SIZE).color(ink))
-            .padding([0, 6])
+            .padding(crate::kit::inset::horizontal(browser_faces::DISMISS_PAD_X))
             .on_press(LibraryMessage::BrowserDismissDeleteError {
                 library_path: lib_pb.clone(),
             })
-            .style(move |_: &Theme, _| iced::widget::button::Style {
-                background: None,
-                text_color: ink,
-                border: Border::default(),
-                ..iced::widget::button::Style::default()
-            });
+            .style(flat_ink(ink));
         let banner = container(
             row![
                 text(raw(err.clone()))
@@ -230,14 +198,7 @@ fn view_table_list<'a>(
             .align_y(iced::Alignment::Center),
         )
         .padding([SP.s, SP.m])
-        .style(move |_: &Theme| iced::widget::container::Style {
-            background: Some(iced::Background::Color(fill)),
-            border: Border {
-                radius: row_radius.into(),
-                ..Border::default()
-            },
-            ..iced::widget::container::Style::default()
-        });
+        .style(browser_faces::small_fill(fill));
         col = col.push(container(banner).padding([SP.xs, SP.xs]).boxed());
     }
 
@@ -276,32 +237,22 @@ fn view_table_list<'a>(
                 ))
                 .color(quiet),
         ]
-        .spacing(6)
+        .spacing(crate::kit::metrics::LIST_LINE_GAP)
         .align_y(iced::Alignment::Center);
         let on_press = LibraryMessage::BrowserSelectTable {
             library_path: lib_pb.clone(),
             table: (*name).clone(),
         };
-        let bg_color = if is_active { Some(active_bg) } else { None };
         let row_btn = button(row_label)
-            .padding([5.0, SP.m])
+            .padding(browser_faces::entry_row())
             .width(Length::Fill)
             .on_press(on_press)
-            .style(move |_: &Theme, status: iced::widget::button::Status| {
-                let bg = bg_color.or(match status {
-                    iced::widget::button::Status::Hovered => Some(hover_bg),
-                    _ => None,
-                });
-                iced::widget::button::Style {
-                    background: bg.map(iced::Background::Color),
-                    text_color: name_ink,
-                    border: Border {
-                        radius: row_radius.into(),
-                        ..Border::default()
-                    },
-                    ..iced::widget::button::Style::default()
-                }
-            });
+            .style(picked_row(
+                is_active.then_some(active_bg),
+                hover_bg,
+                name_ink,
+                false,
+            ));
 
         // Rename and Remove live in the row's right-click menu. The adapter
         // refuses a non-empty remove; the error shows above the list.
@@ -343,7 +294,6 @@ fn table_menu<'a>(
     i18n: &I18n,
     read_only: bool,
 ) -> Element<'a, LibraryMessage> {
-    use iced::widget::button::{Status, Style};
     let ink = theme_ext::text_primary(tokens);
     let off = theme_ext::text_secondary(tokens);
     let hover = look::row_hover_fill(tokens);
@@ -354,12 +304,7 @@ fn table_menu<'a>(
             .padding([SP.xs, SP.m])
             .width(Length::Fill)
             .on_press_maybe(on_press)
-            .style(move |_: &Theme, status: Status| Style {
-                background: matches!(status, Status::Hovered | Status::Pressed)
-                    .then_some(iced::Background::Color(hover)),
-                text_color: colour,
-                ..Style::default()
-            })
+            .style(lit_when(false, hover, colour))
     };
     container(column![
         item(t!(i18n, ids::LIBRARY_BROWSER_TABLE_MENU_RENAME), rename),
@@ -411,12 +356,7 @@ fn rename_form<'a>(
         .on_press(LibraryMessage::BrowserCancelRenameTable {
             library_path: lib_pb.to_path_buf(),
         })
-        .style(move |_: &Theme, _| iced::widget::button::Style {
-            background: None,
-            text_color: wash_ink,
-            border: Border::default(),
-            ..iced::widget::button::Style::default()
-        });
+        .style(flat_ink(wash_ink));
     let mut form: Column<Element<'a, LibraryMessage>> = column![
         row![
             name_input,

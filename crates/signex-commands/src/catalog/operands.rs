@@ -8,6 +8,8 @@ mod notebook;
 pub use notebook::*;
 mod rich_note;
 pub use rich_note::*;
+mod timing_place;
+pub use timing_place::*;
 
 /// The shape of one operand's value, as written in text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

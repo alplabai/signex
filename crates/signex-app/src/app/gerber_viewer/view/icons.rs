@@ -4,8 +4,10 @@
 //! ink, so the theme the handle is fetched for does not show.
 
 use iced::widget::svg;
-use iced::{Color, Element, Theme, Widget as _};
+use iced::{Color, Element};
 use signex_types::theme::ThemeId;
+
+use crate::kit::svg_glyph::svg_glyph;
 
 /// The theme the monochrome glyphs are fetched for; the ink tints them.
 const GLYPH_THEME: ThemeId = ThemeId::GraphiteLight;
@@ -36,12 +38,5 @@ pub(in crate::app::gerber_viewer) fn icon<'a, M: 'a>(
     side: f32,
     ink: Color,
 ) -> Element<'a, M> {
-    svg(icon.handle())
-        .width(side)
-        .height(side)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..svg::Style::default()
-        })
-        .boxed()
+    svg_glyph(icon.handle(), side, Some(ink))
 }

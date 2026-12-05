@@ -56,7 +56,7 @@ impl<M> Program<M> for WatermarkOverlay {
         let [r, g, b] = self.watermark.colour_rgb;
         let colour = Color {
             a: f32::from(self.watermark.opacity_percent) / 100.0,
-            ..Color::from_rgb8(r, g, b)
+            ..crate::kit::surface::rgba8(r, g, b, 1.0)
         };
         let bold = Font {
             weight: iced::font::Weight::Bold,

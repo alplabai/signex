@@ -19,7 +19,7 @@ impl SchematicCanvas<'_> {
         let to_screen =
             |p: Point| cam.world_to_screen(iced::Point::new(p.x as f32, p.y as f32), bounds);
         let (a, b) = (to_screen(world_a), to_screen(world_b));
-        let accent = Color::from_rgb(0.94, 0.74, 0.28);
+        let accent = self.prefs.canvas_ink.amber;
         frame.stroke(
             &canvas::Path::line(a, b),
             canvas::Stroke::default().with_color(accent).with_width(1.5),
@@ -32,12 +32,12 @@ impl SchematicCanvas<'_> {
         let tag = super::hud_tag::layout_within(middle, &label, frame.size());
         frame.fill(
             &canvas::Path::rectangle(tag.chip.position(), tag.chip.size()),
-            Color::from_rgba(0.0, 0.0, 0.0, 0.75),
+            self.prefs.canvas_ink.readout_chip_fill,
         );
         frame.fill_text(canvas::Text {
             content: label,
             position: tag.text_origin,
-            color: Color::from_rgba(1.0, 1.0, 1.0, 0.95),
+            color: self.prefs.canvas_ink.chip_text,
             size: iced::Pixels(super::hud_tag::FONT_SIZE),
             font: crate::render_config::IOSEVKA,
             ..canvas::Text::default()

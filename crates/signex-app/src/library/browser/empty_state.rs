@@ -22,18 +22,17 @@ pub(super) fn view_empty_state<'a>(
     let lib_pb: std::path::PathBuf = library_path.to_path_buf();
 
     let library_for_add = lib_pb.clone();
-    let primary = crate::styles::primary_button(tokens);
     let add_btn = button(
         text(raw("Add Component"))
             .size(BROWSER_TEXT_SIZE)
             .color(crate::styles::tokens::resolve(tokens).primary_ink),
     )
-    .padding([6, 14])
+    .padding(crate::kit::library_faces::empty_action_pad())
     .on_press_maybe((!read_only).then(|| LibraryMessage::BrowserAddComponent {
         library_path: library_for_add,
         table: None,
     }))
-    .style(move |theme: &Theme, status| primary(theme, status));
+    .style(crate::styles::primary_button(tokens));
 
     let card_bg = super::look::inert_fill(tokens);
     let card_radius = crate::styles::Radii::GRAPHITE.card;
@@ -50,25 +49,51 @@ pub(super) fn view_empty_state<'a>(
             Space::new().height(14).boxed(),
             add_btn.boxed(),
         ]
-        .spacing(0)
         .align_x(iced::Alignment::Center),
     )
-    .padding(28)
-    .style(move |_: &Theme| iced::widget::container::Style {
-        background: Some(iced::Background::Color(card_bg)),
-        border: Border {
-            width: 1.0,
-            radius: card_radius.into(),
-            color: border,
-            ..Border::default()
-        },
-        ..Default::default()
-    })
+    .padding(crate::kit::library_faces::empty_card_pad())
+    .style(crate::kit::surface::framed(
+        Some(card_bg),
+        border,
+        card_radius,
+    ))
     .boxed();
 
     container(card)
-        .padding(32)
+        .padding(crate::kit::library_faces::empty_page_pad())
         .center(Length::Fill)
         .style(crate::styles::modal_card(tokens))
         .boxed()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::layout_probe::lay_out_texts;
+    use signex_types::theme::{ThemeId, theme_tokens};
+
+    /// The empty-state card draws its title, hint and action in both
+    /// Graphite themes.
+    #[test]
+    fn the_empty_state_builds_in_both_graphite_themes() {
+        let app = super::super::narrow_tests::app_with_the_stock_open();
+        let stock = super::super::narrow_tests::stock_file();
+        let lib = app
+            .library
+            .open_libraries
+            .iter()
+            .find(|lib| lib.root == stock)
+            .expect("the stock library is open");
+        for id in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            let tokens = theme_tokens(id);
+            let view = view_empty_state(&stock, lib, &tokens, false);
+            let texts = lay_out_texts(view, iced::Size::new(600.0, 400.0));
+            let shows = |label: &str| texts.iter().any(|t| t.text == label);
+            assert!(shows("Add Component"), "{id:?}: the action");
+            assert!(
+                shows("No components — Add Component to begin"),
+                "{id:?}: the hint"
+            );
+        }
+    }
 }

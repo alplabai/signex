@@ -58,6 +58,8 @@ impl RuleKind {
             RuleKind::ImageFileMissing => "image_file_missing",
             RuleKind::NetClassConflict => "net_class_conflict",
             RuleKind::DiffPairPartnerMissing => "diff_pair_partner_missing",
+            RuleKind::TimingLaneUnmatched => "timing_lane_unmatched",
+            RuleKind::TimingLaneBindingStale => "timing_lane_binding_stale",
         }
     }
 

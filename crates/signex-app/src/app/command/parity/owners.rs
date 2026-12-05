@@ -612,6 +612,8 @@ const MENU_SESSION: &[&str] = &[
     "place_text",
     "place_text_frame",
     "place_text_string",
+    // #3522 W5: the timing skeleton on the cursor.
+    "place_timing_diagram",
     "place_wire",
     "placement_properties",
     "polygon_manager",
@@ -715,6 +717,8 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "attach_notebook_file",
     "auto_place",
     "autoplace_fields",
+    // #3522: a timing lane's binding.
+    "bind_timing_lane",
     "block_add",
     "block_group",
     "block_group_set",
@@ -843,6 +847,8 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "place_snippet",
     "place_text",
     "place_text_string",
+    // #3522 W5: a timing diagram from its operands, and its Properties.
+    "place_timing_diagram",
     "place_wire",
     "project_add_checklist_item",
     "project_add_font",
@@ -948,6 +954,7 @@ const OPERAND_DOCUMENT: &[&str] = &[
     "set_text_note_format",
     "set_text_note_frame",
     "set_text_note_size",
+    "set_timing_diagram",
     "set_via_span",
     "stitch_vias",
     "swap_gates",

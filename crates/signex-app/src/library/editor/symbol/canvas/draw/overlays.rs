@@ -49,15 +49,9 @@ impl SymbolCanvas<'_> {
             //   cx < ox  (R→L) = Crossing selection → green fill + green outline
             let is_crossing = cx < ox;
             let (fill_color, stroke_color) = if is_crossing {
-                (
-                    Color::from_rgba(0.1, 0.85, 0.25, 0.08),
-                    Color::from_rgba(0.1, 0.85, 0.25, 0.90),
-                )
+                (self.ink.crossing_select_fill, self.ink.crossing_select_edge)
             } else {
-                (
-                    Color::from_rgba(0.15, 0.45, 0.95, 0.08),
-                    Color::from_rgba(0.15, 0.45, 0.95, 0.90),
-                )
+                (self.ink.window_select_fill, self.ink.window_select_edge)
             };
             let rect_origin = iced::Point::new(left, top);
             let rect_size = Size::new(width, height);

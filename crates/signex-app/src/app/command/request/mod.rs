@@ -129,6 +129,7 @@ impl Signex {
             return (RequestOutcome::of(command.as_str(), outcome), task);
         }
         self.settle_person_edit_before_save(command, args);
+        self.settle_person_timing_drafts(command, args);
         self.agent.serving = true;
         let ran = if is_query(command) {
             self.run_query_headless(command, args)
@@ -158,6 +159,22 @@ impl Signex {
             && let Some(path) = entry.path
         {
             self.commit_live_drawing_edit_where(|sheet| sheet == path);
+        }
+    }
+
+    /// The person's typed timing source on the sheet an agent saves or edits
+    /// diagrams on lands first, as its own undo step outside the agent's
+    /// step, so the agent's edit is what the sheet keeps (#3522). Without a
+    /// named document the edit acts on the sheet in view.
+    fn settle_person_timing_drafts(&mut self, command: &AppCommandId, args: &CommandArgs) {
+        if !super::timing_operands::lands_timing_drafts_first(command) {
+            return;
+        }
+        let named = super::document_operands::named(self, args).ok();
+        let target = (named.and_then(|entry| entry.path))
+            .or_else(|| self.document_state.active_path.clone());
+        if let Some(path) = target {
+            self.commit_timing_drafts_where(&|sheet: &std::path::Path| sheet == path);
         }
     }
 

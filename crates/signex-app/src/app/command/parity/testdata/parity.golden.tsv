@@ -112,6 +112,9 @@ back_annotate_schematics	operand_handler	run_operands: named document	core	origi
 back_annotate_schematics	in_window_rewrite	document_window	gui	window	routing
 back_annotate_schematics	refusal_needs	PcbSync	gui	active document,window	routing
 back_annotate_schematics	headless_missing_operand	needs `document`	core	none	routing
+bind_timing_lane	operand_handler	run_operands: named document	core	origin	handler
+bind_timing_lane	refusal_needs_operands	needs_operands_reason	gui	none	routing
+bind_timing_lane	headless_missing_operand	needs `document`	core	none	routing
 block_add	operand_handler	run_operands: named document	core	origin	handler
 block_add	refusal_needs_operands	needs_operands_reason	gui	none	routing
 block_add	headless_missing_operand	needs `document`	core	none	routing
@@ -1360,6 +1363,11 @@ place_text_string	operand_handler	run_operands: active-tab gate unless a documen
 place_text_string	in_window_rewrite	document_window	gui	window	routing
 place_text_string	refusal_needs	Schematic	gui	active document,window	routing
 place_text_string	headless_missing_operand	needs `at`	core	none	routing
+place_timing_diagram	bridge	Edit(Timing(PlaceRequested))	gui	active document,window	gate
+place_timing_diagram	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
+place_timing_diagram	in_window_rewrite	document_window	gui	window	routing
+place_timing_diagram	refusal_needs	Schematic	gui	active document,window	routing
+place_timing_diagram	headless_missing_operand	needs `at`	core	none	routing
 place_wire	bridge	ActiveBar(Action(DrawWire))	gui	active document,window	gate
 place_wire	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,tool state,origin	handler
 place_wire	in_window_rewrite	document_window	gui	window	routing
@@ -1538,6 +1546,8 @@ query_provenance	query	run_query	core	origin	handler
 query_provenance	headless_missing_operand	needs `document`	core	none	routing
 query_rail_budget	query	run_query	core	origin	handler
 query_rail_budget	headless_missing_operand	needs `document`	core	none	routing
+query_timing_diagrams	query	run_query	core	origin	handler
+query_timing_diagrams	headless_missing_operand	needs `document`	core	none	routing
 read_document	query	run_query	core	origin	handler
 read_document	headless_missing_operand	needs `document`	core	none	routing
 read_output_job	operand_handler	run_operands: active-tab gate unless a document is named	gui	none	handler
@@ -1967,6 +1977,9 @@ set_text_note_frame	headless_missing_operand	needs `id`	core	none	routing
 set_text_note_size	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
 set_text_note_size	refusal_needs_operands	needs_operands_reason	gui	none	routing
 set_text_note_size	headless_missing_operand	needs `id`	core	none	routing
+set_timing_diagram	operand_handler	run_operands: active-tab gate unless a document is named	core	active document,window,origin	handler
+set_timing_diagram	refusal_needs_operands	needs_operands_reason	gui	none	routing
+set_timing_diagram	headless_missing_operand	needs `id`	core	none	routing
 set_via_span	operand_handler	run_operands: named document	core	origin	handler
 set_via_span	refusal_needs	Pcb	core	active document,window	routing
 set_via_span	refusal_needs_operands	needs_operands_reason	gui	none	routing

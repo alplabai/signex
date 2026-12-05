@@ -166,7 +166,8 @@ mod scroll_margin_tests;
 
 pub use element_properties::{
     AnnotationField, AnnotationPanelMsg, AnnotationPanelState, DIMENSION_OVERRIDE_INPUT,
-    DIMENSION_TEXT_SECTION, DimensionToolForm, ImagePanelField, ImagePanelState,
+    DIMENSION_TEXT_SECTION, DimensionToolForm, ImagePanelField, ImagePanelState, TimingFacts,
+    TimingField, TimingPanelState, TimingReadOnly, TimingSource,
 };
 pub(crate) use element_properties::{
     BODY_ALTERNATE, BODY_ALTERNATE_MISSING, BODY_NORMAL, BODY_NORMAL_CAN_SWITCH, open_part_menu,
@@ -181,6 +182,8 @@ pub use element_properties::{
     OutlineField,
 };
 pub use element_properties::{HarnessField, HarnessMismatchRow, HarnessPanel, HarnessPanelMsg};
+// #3522 W6: Properties ▸ Lanes and nets of a timing diagram.
+pub use element_properties::timing_lanes::{LaneRowView, TimingLanesView, lanes_and_nets};
 use element_properties::{
     view_child_sheet_properties, view_drawing_properties, view_harness_definitions,
     view_selected_element_properties,

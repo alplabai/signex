@@ -91,14 +91,7 @@ pub(super) fn view_toolbar<'a>(
     let bar = container(line)
         .padding([SP.m, SP.l])
         .width(Length::Fill)
-        .style(move |_: &Theme| iced::widget::container::Style {
-            border: Border {
-                color: line_soft,
-                bottom: iced::border::Side::default().width(1.0),
-                ..Border::default()
-            },
-            ..iced::widget::container::Style::default()
-        })
+        .style(crate::kit::frame::bottom(line_soft))
         .boxed();
     if !chooser.browser.columns_menu_open {
         return bar;
@@ -119,7 +112,6 @@ fn column_button<'a>(
     tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, LibraryMessage> {
-    use iced::widget::button::{Status, Style};
     let r = crate::styles::tokens::resolve(tokens);
     let (edge, ink) = (theme_ext::border_color(tokens), r.ink3);
     let hover = crate::styles::tokens::overlay(tokens, crate::styles::tokens::Overlay::Hover);
@@ -128,22 +120,13 @@ fn column_button<'a>(
     let b = button(container(glyph).center(Length::Fill))
         .width(COLUMN_BUTTON)
         .height(COLUMN_BUTTON)
-        .padding(0)
+        .padding(iced::Padding::ZERO)
         .on_press(LibraryMessage::BrowserColumnsMenuToggled {
             library_path: chooser.library_path.to_path_buf(),
         })
-        .style(move |_: &Theme, status: Status| Style {
-            background: (open || matches!(status, Status::Hovered | Status::Pressed))
-                .then_some(iced::Background::Color(hover)),
-            text_color: ink,
-            border: Border {
-                width: 1.0,
-                color: edge,
-                radius: crate::styles::Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            ..Style::default()
-        });
+        .style(crate::kit::browser_faces::edged_toggle(
+            open, hover, ink, edge,
+        ));
     super::grid::with_tooltip(b.boxed(), t!(i18n, ids::LIBRARY_BROWSER_COLUMNS), tokens)
 }
 
@@ -154,7 +137,6 @@ fn column_card<'a>(
     tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, LibraryMessage> {
-    use iced::widget::button::{Status, Style};
     let r = crate::styles::tokens::resolve(tokens);
     let ink = theme_ext::text_primary(tokens);
     let hover = crate::styles::tokens::overlay(tokens, crate::styles::tokens::Overlay::Hover);
@@ -203,12 +185,7 @@ fn column_card<'a>(
                     library_path: chooser.library_path.to_path_buf(),
                     column_key: key,
                 })
-                .style(move |_: &Theme, status: Status| Style {
-                    background: matches!(status, Status::Hovered | Status::Pressed)
-                        .then_some(iced::Background::Color(hover)),
-                    text_color: ink,
-                    ..Style::default()
-                })
+                .style(crate::kit::library_faces::lit_when(false, hover, ink))
                 .boxed(),
         );
     }

@@ -666,6 +666,9 @@ pub struct CanvasViewPrefs<'a> {
     pub canvas_colors: signex_types::theme::CanvasColors,
     /// Graphite canvas inks (frame, halo, ERC).
     pub graphite: GraphiteCanvasInk,
+    /// The chrome colours of the canvas's own affordances (chips, ghosts,
+    /// previews, drag guides).
+    pub canvas_ink: crate::kit::canvas_ink::CanvasInk,
     pub snap_enabled: bool,
     pub snap_grid_mm: f64,
     /// Wire clicks jump to the nearest pin end, wire end or junction (Shift+E).
@@ -1208,6 +1211,9 @@ mod tests {
             graphite: GraphiteCanvasInk::from_tokens(&signex_types::theme::theme_tokens(
                 signex_types::theme::ThemeId::GraphiteLight,
             )),
+            canvas_ink: crate::kit::canvas_ink::CanvasInk::for_theme(
+                signex_types::theme::ThemeId::GraphiteLight,
+            ),
             snap_enabled: true,
             snap_grid_mm: 1.27,
             snap_hotspots: false,

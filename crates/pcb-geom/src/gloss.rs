@@ -18,7 +18,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use signex_types::corner::CornerMode;
-use signex_types::pcb::{PadType, PcbBoard, Point, Segment};
+use signex_types::pcb::{Footprint, Pad, PadType, PcbBoard, Point, Segment};
 use signex_types::pcb_free::free_pad_frame;
 use uuid::Uuid;
 
@@ -186,27 +186,38 @@ pub fn gloss_with<F: Fn(u32, u32) -> i64>(
 }
 
 /// An unplated hole that lists no copper layer, as copper of no net on
-/// every layer (its pad shape).
+/// every layer (its pad shape): a footprint's pad or a free pad, as the
+/// design rule check reads holes.
 fn unplated_holes(board: &PcbBoard) -> Vec<Obstacle> {
     let mut out = Vec::new();
     for footprint in &board.footprints {
         for pad in &footprint.pads {
-            let bare = pad.pad_type == PadType::NpThru
-                && layer_mask(pad.layers.iter().map(String::as_str)) == 0;
-            if let (true, Ok(shape)) = (bare, pad_shape(footprint, pad)) {
-                out.push(Obstacle {
-                    item: ItemRef::Pad {
-                        footprint: footprint.uuid,
-                        pad: pad.uuid,
-                    },
-                    net: 0,
-                    layers: u32::MAX,
-                    copper: Copper::Shape(shape),
-                });
-            }
+            let item = ItemRef::Pad {
+                footprint: footprint.uuid,
+                pad: pad.uuid,
+            };
+            out.extend(bare_hole(footprint, pad, item));
         }
     }
+    let frame = free_pad_frame();
+    for pad in &board.free.pads {
+        out.extend(bare_hole(&frame, pad, ItemRef::FreePad(pad.uuid)));
+    }
     out
+}
+
+/// `pad` of `footprint` as an obstacle on every layer, when it is an
+/// unplated hole listing no copper layer.
+fn bare_hole(footprint: &Footprint, pad: &Pad, item: ItemRef) -> Option<Obstacle> {
+    let bare =
+        pad.pad_type == PadType::NpThru && layer_mask(pad.layers.iter().map(String::as_str)) == 0;
+    let shape = pad_shape(footprint, pad).ok().filter(|_| bare)?;
+    Some(Obstacle {
+        item,
+        net: 0,
+        layers: u32::MAX,
+        copper: Copper::Shape(shape),
+    })
 }
 
 /// The board outline and its through cutouts as zero-width strokes, edge

@@ -4,13 +4,15 @@
 use std::sync::LazyLock;
 
 use iced::widget::{Space, container, row, svg};
-use iced::{Alignment, Background, Border, Element, Length, Widget as _};
+use iced::{Alignment, Element, Length, Padding, Widget as _};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{Label, button, text, tooltip};
 
 use super::clearance::Object;
 use super::{PreviewMsg, PreviewTarget};
+use crate::kit::button_faces;
+use crate::kit::svg_glyph::svg_ink;
 use crate::styles::tokens::{Overlay, muted_text, overlay, resolve};
 use crate::styles::{ChromeMetrics, Radii, Spacing, TypeScale, ti};
 
@@ -69,14 +71,7 @@ fn expand_button<'a>(
     let hover = overlay(tokens, Overlay::Hover);
     let pressed = overlay(tokens, Overlay::Pressed);
     let side = ChromeMetrics::DEFAULT.field;
-    let glyph =
-        svg(EXPAND.clone())
-            .width(TS.title)
-            .height(TS.title)
-            .style(move |_: &iced::Theme, _| svg::Style {
-                color: Some(ink),
-                ..Default::default()
-            });
+    let glyph = svg_ink(EXPAND.clone(), TS.title, ink);
     let btn = button(
         container(glyph)
             .center_x(Length::Fill)
@@ -84,21 +79,14 @@ fn expand_button<'a>(
     )
     .width(side)
     .height(side)
-    .padding(0)
+    .padding(Padding::ZERO)
     .on_press(PreviewMsg::ExpandToggled)
-    .style(move |_: &iced::Theme, status| button::Style {
-        background: match status {
-            button::Status::Hovered => Some(Background::Color(hover)),
-            button::Status::Pressed => Some(Background::Color(pressed)),
-            _ => None,
-        },
-        text_color: ink,
-        border: Border {
-            radius: Radii::GRAPHITE.control.into(),
-            ..Border::default()
-        },
-        ..button::Style::default()
-    });
+    .style(button_faces::washed(
+        hover,
+        pressed,
+        Some(ink),
+        Radii::GRAPHITE.control,
+    ));
     let tip = if is_expanded {
         ids::RULES_PREVIEW_COLLAPSE
     } else {

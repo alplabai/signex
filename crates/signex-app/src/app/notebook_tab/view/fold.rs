@@ -3,7 +3,7 @@
 //! the count of the lines it hides. Pure: reads the tab's `Folding`.
 
 use iced::widget::{Space, container, row};
-use iced::{Alignment, Background, Border, Color, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Length, Padding, Widget as _};
 use signex_i18n::{ids, t};
 use signex_widgets::{button, text};
 
@@ -11,7 +11,9 @@ use super::editor::Mark;
 use super::{Look, SP, TS};
 use crate::app::notebook_tab::NotebookMsg;
 use crate::app::notebook_tab::fold::Folding;
-use crate::styles::HAIRLINE;
+use crate::kit::inset;
+use crate::kit::surface::framed;
+use crate::kit::tab_faces::rule_below;
 use crate::styles::tokens::resolve;
 
 /// The worst mark of shown line `line`: a folded heading carries the marks
@@ -44,7 +46,7 @@ pub(super) fn control<'a>(
     };
     signex_widgets::tooltip(
         button(signex_widgets::chevron::chevron(!folded, TS.caption, ink))
-            .padding(0.0)
+            .padding(Padding::ZERO)
             .on_press(NotebookMsg::SectionFoldToggled {
                 project_id: look.id,
                 heading: line,
@@ -66,7 +68,7 @@ pub(super) fn band_row<'a>(
 ) -> Element<'a, NotebookMsg> {
     let mut line = row![Space::new().width(Length::Fill).boxed()]
         .height(line_px)
-        .padding([0.0, SP.m])
+        .padding(inset::horizontal(SP.m))
         .align_y(Alignment::Center);
     if let Some(count) = hidden {
         line = line.push(pill(look, count));
@@ -74,10 +76,7 @@ pub(super) fn band_row<'a>(
     container(line)
         .width(Length::Fill)
         .height(line_px)
-        .style(move |_: &Theme| container::Style {
-            background: band.map(Background::Color),
-            ..container::Style::default()
-        })
+        .style(rule_below(band, 0.0, None))
         .boxed()
 }
 
@@ -90,16 +89,7 @@ fn pill<'a>(look: Look<'a>, count: usize) -> Element<'a, NotebookMsg> {
             .size(TS.caption)
             .color(r.ink4),
     )
-    .padding([0.0, SP.xs])
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(fill)),
-        border: Border {
-            width: HAIRLINE,
-            color: edge,
-            radius: 4.0.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .padding(inset::horizontal(SP.xs))
+    .style(framed(Some(fill), edge, 4.0))
     .boxed()
 }

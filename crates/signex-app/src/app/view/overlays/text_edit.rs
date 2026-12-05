@@ -3,6 +3,7 @@
 //! short key hint above it for the first few uses.
 
 use super::*;
+use crate::kit::bar_faces::{self, InputInk};
 use iced::widget::{Space, column, container, row, stack};
 use signex_types::schematic::{HAlign, SelectedKind};
 
@@ -81,7 +82,7 @@ impl Signex {
                 canvas_family.unwrap_or_default(),
             ))
             .size(font_px)
-            .padding([1.0, SP.xs])
+            .padding(crate::kit::inset::tight_line(SP.xs))
             .width(approx_w)
             .style(editor_style(tokens));
         let ringed = container(input)
@@ -233,18 +234,12 @@ fn editor_style(
     // Text selection keeps the copper wash (#3245 ruling 1).
     // ast-grep-ignore: no-copper-wash
     let (placeholder, selection) = (r.ink4, r.accent_soft);
-    move |_: &iced::Theme, _status| iced::widget::text_input::Style {
-        background: iced::Background::Color(paper),
-        border: iced::Border {
-            color: accent,
-            width: 1.0,
-            radius: EDITOR_RADIUS.into(),
-            ..iced::Border::default()
-        },
+    let inks = InputInk {
         placeholder,
         value: ink,
         selection,
-    }
+    };
+    bar_faces::focus_edged_input(paper, (accent, accent), EDITOR_RADIUS, inks)
 }
 
 /// The 3 px soft accent ring around the editor.
@@ -254,14 +249,7 @@ fn focus_ring_style(
     // The focus ring keeps the copper wash (#3245).
     // ast-grep-ignore: no-copper-wash
     let ring = crate::styles::tokens::resolve(tokens).accent_soft;
-    move |_: &iced::Theme| container::Style {
-        background: Some(iced::Background::Color(ring)),
-        border: iced::Border {
-            radius: (EDITOR_RADIUS + FOCUS_RING).into(),
-            ..iced::Border::default()
-        },
-        ..container::Style::default()
-    }
+    crate::kit::surface::rounded_fill(Some(ring), EDITOR_RADIUS + FOCUS_RING)
 }
 
 /// Small accent cross marking the justification anchor.
@@ -272,10 +260,7 @@ fn anchor_cross<'a>(accent: iced::Color) -> Element<'a, Message> {
             container(Space::new())
                 .width(Length::Fixed(w))
                 .height(Length::Fixed(h))
-                .style(move |_: &iced::Theme| container::Style {
-                    background: Some(iced::Background::Color(accent)),
-                    ..container::Style::default()
-                }),
+                .style(crate::kit::surface::fill(Some(accent))),
         )
         .width(Length::Fixed(side))
         .height(Length::Fixed(side))
@@ -314,17 +299,12 @@ fn key_hint<'a>(
         ink3,
     ))
     .padding([SP.xs, SP.m])
-    .style(move |_: &iced::Theme| container::Style {
-        background: Some(iced::Background::Color(raised)),
-        border: iced::Border {
-            width: 1.0,
-            color: line,
-            radius: crate::styles::Radii::GRAPHITE.small.into(),
-            ..iced::Border::default()
-        },
+    .style(crate::kit::note_face::raised_box(
+        raised,
+        line,
+        crate::styles::Radii::GRAPHITE.small,
         shadow,
-        ..container::Style::default()
-    })
+    ))
     .boxed()
 }
 

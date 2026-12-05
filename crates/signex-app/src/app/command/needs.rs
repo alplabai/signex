@@ -483,6 +483,8 @@ pub(crate) fn needs(command: &AppCommandId) -> Option<Needs> {
         | "place_text"
         | "place_text_string"
         | "place_text_frame"
+        // #3522 W5: the timing skeleton lands on the sheet in view.
+        | "place_timing_diagram"
         | "place_note"
         | "draw_line"
         | "draw_graphic_line"

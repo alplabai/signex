@@ -4,6 +4,7 @@
 
 use iced::Size;
 use signex_notebook::Template;
+use signex_types::theme::{ThemeId, theme_tokens};
 
 use super::tests::{NOTEBOOK, app_in, app_with_notebook, open, send};
 use super::view::{Mark, marks};
@@ -86,6 +87,32 @@ fn the_empty_state_shows_both_templates_and_the_three_ways_in() {
         assert!(has(&texts, part), "{part} in {texts:?}");
     }
     assert!(!has(&texts, "Insert reference"), "nothing to insert into");
+}
+
+/// The empty state, the open notebook and a compile error build in both
+/// Graphite themes.
+#[test]
+fn the_tab_builds_in_both_graphite_themes() {
+    // One app at a time: three live apps on a 1 MB Windows test stack
+    // overflow it.
+    fn both_themes(mut app: Box<Signex>, id: ProjectId, part: &str) {
+        for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+            app.document_view.panel_ctx.tokens = theme_tokens(theme);
+            let texts = shown(&app, id);
+            assert!(has(&texts, part), "{theme:?}: {part} in {texts:?}");
+        }
+    }
+    let first = tempfile::tempdir().unwrap();
+    let (empty, empty_id) = app_in(first.path());
+    let mut empty = Box::new(empty);
+    open(&mut empty, empty_id);
+    both_themes(empty, empty_id, "Create from template");
+    let second = tempfile::tempdir().unwrap();
+    let (open_app, open_id) = app_with_notebook(second.path(), NOTEBOOK);
+    both_themes(Box::new(open_app), open_id, "Recompiles as you type");
+    let third = tempfile::tempdir().unwrap();
+    let (broken_app, broken_id) = app_with_notebook(third.path(), &broken());
+    both_themes(Box::new(broken_app), broken_id, "Go to error");
 }
 
 #[test]

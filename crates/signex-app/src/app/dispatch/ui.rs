@@ -145,6 +145,7 @@ impl Signex {
                     self.sync_pcb_board_summary();
                 }
                 self.end_fp_grid_drags();
+                self.end_length_member_drag();
                 // Mockup row 207: a document tab let go on an edge splits.
                 let pane_drop = self.pane_drop_on_release(released_in);
                 self.handle_layout_drag_finished();

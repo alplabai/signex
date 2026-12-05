@@ -106,7 +106,7 @@ fn version_row<'a>(
     let mut cells: Vec<Element<'a, Message>> = tile.into_iter().collect();
     // Clipped so a caption can never run under the pill.
     cells.push(
-        container(column![name, caption].spacing(SP.xs / 2.0))
+        container(column![name, caption].spacing(crate::kit::metrics::STEP_XS_HALF))
             .width(Length::Fill)
             .clip(true)
             .boxed(),

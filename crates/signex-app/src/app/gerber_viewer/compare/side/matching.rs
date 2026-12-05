@@ -15,6 +15,7 @@ use super::{SP, TS};
 use crate::app::gerber_viewer::GerberViewerMsg;
 use crate::app::gerber_viewer::state::OpenPackage;
 use crate::app::gerber_viewer::view::{Look, layers};
+use crate::kit::inset;
 use crate::styles::tokens::resolve;
 use crate::styles::{PillTone, ti};
 
@@ -83,7 +84,7 @@ fn match_row<'a>(
             .size(TS.caption)
             .wrapping(iced::widget::text::Wrapping::None),
     )
-    .padding([0.0, SP.xs])
+    .padding(inset::horizontal(SP.xs))
     .style(crate::styles::pill(look.tokens, tone));
     let mut board_line = row![board_cell].spacing(SP.xs).align_y(Alignment::Center);
     if board.is_none() || by_hand {
@@ -206,7 +207,7 @@ fn picker<'a>(
             layer,
         ));
     }
-    container(choices).padding([0.0, SP.m]).boxed()
+    container(choices).padding(inset::horizontal(SP.m)).boxed()
 }
 
 fn choice<'a>(
@@ -232,7 +233,7 @@ fn link<'a>(
     press: CompareMsg,
 ) -> Element<'a, GerberViewerMsg> {
     button(text(look.t(label)).size(TS.caption))
-        .padding([0.0, SP.xs])
+        .padding(inset::horizontal(SP.xs))
         .style(crate::styles::ghost_button(look.tokens))
         .on_press(GerberViewerMsg::Compare(press))
         .boxed()

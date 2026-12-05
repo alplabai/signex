@@ -35,6 +35,7 @@ attach_notebook_file
 auto_place
 autoplace_fields
 back_annotate_schematics
+bind_timing_lane
 block_add
 block_group
 block_group_set
@@ -364,6 +365,7 @@ place_table
 place_text
 place_text_frame
 place_text_string
+place_timing_diagram
 place_wire
 place_wire_to_bus_entry
 placement_accept
@@ -425,6 +427,7 @@ query_pins
 query_power_tree
 query_provenance
 query_rail_budget
+query_timing_diagrams
 read_document
 read_output_job
 reannotate_board
@@ -547,6 +550,7 @@ set_teardrop_rule
 set_text_note_format
 set_text_note_frame
 set_text_note_size
+set_timing_diagram
 set_via_span
 sheet_navigation_back
 sheet_navigation_forward

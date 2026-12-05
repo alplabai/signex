@@ -18,8 +18,8 @@ use signex_sketch::id::SketchEntityId;
 use signex_sketch::solver::FullSolveOutput;
 use signex_sketch::solver::state::point_xy;
 
-use super::SELECTION;
 use super::dimension_labels::{LabelInk, dimension_stroke, draw_value};
+use super::selection;
 use crate::library::editor::footprint::canvas::FootprintCanvasState;
 use crate::library::editor::footprint::canvas::glyph_layout::{
     GLYPH_TEXT, Glyph, GlyphFace, GlyphTarget, label_rect, pattern_value_label,
@@ -242,7 +242,7 @@ fn draw_instance_circle(
             .with_width(STROKE_PX)
             .with_color(iced::Color {
                 a: alpha,
-                ..SELECTION
+                ..selection()
             })
     };
     let c = cstate.world_to_screen(slot.at);

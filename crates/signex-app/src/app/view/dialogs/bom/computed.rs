@@ -4,15 +4,17 @@
 
 use super::super::*;
 use iced::widget::{Column, Space, container, row};
-use iced::{Background, Border, Color, Element, Length, Theme, Widget};
+use iced::{Color, Element, Length, Widget};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_output::ComputedCell;
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{button, text, text_input};
 
 use crate::app::state::{BomColumnSet, ComputedForm, NameProblem, name_problem};
+use crate::kit::surface::{fill, framed, rounded_fill};
+use crate::kit::tab_faces::{form_input_pad, hover_ink_rounded, line_pad, preview_pad};
 use crate::styles::tokens::resolve;
-use crate::styles::{DialogButtonKind, HAIRLINE, Radii, Spacing, TypeScale, dialog_button, ti};
+use crate::styles::{DialogButtonKind, Radii, Spacing, TypeScale, dialog_button, ti};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -38,14 +40,7 @@ pub(super) fn trail<'a>(name: &str, i18n: &I18n, tokens: &ThemeTokens) -> Elemen
                 .color(r.chip_neutral_ink),
         )
         .padding(crate::kit::inset::horizontal(SP.s))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(r.chip_neutral)),
-            border: Border {
-                radius: Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        }),
+        .style(rounded_fill(Some(r.chip_neutral), Radii::GRAPHITE.small)),
     )
     .on_press(msg(BomColumnSetMsg::EditFormOpened(name.to_string())))
     .padding(iced::Padding::ZERO)
@@ -94,10 +89,7 @@ pub(super) fn row_menu<'a>(name: &str, i18n: &I18n, tokens: &ThemeTokens) -> Ele
     )
     .padding([SP.xs, SP.m])
     .width(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(r.sunken)),
-        ..container::Style::default()
-    })
+    .style(fill(Some(r.sunken)))
     .boxed()
 }
 
@@ -151,7 +143,7 @@ fn form_card<'a>(
                 .on_input(|name| msg(BomColumnSetMsg::FormNameChanged(name)))
                 .on_submit(msg(BomColumnSetMsg::FormSubmitted))
                 .style(crate::panels::form_look::text_input_style)
-                .padding([4, 6])
+                .padding(form_input_pad())
                 .size(TS.body)
                 .width(Length::Fill)
                 .boxed(),
@@ -167,7 +159,7 @@ fn form_card<'a>(
             .on_submit(msg(BomColumnSetMsg::FormSubmitted))
             .style(crate::panels::form_look::text_input_style)
             .font(super::super::graphite::mono())
-            .padding([4, 6])
+            .padding(form_input_pad())
             .size(TS.body)
             .width(Length::Fill)
             .boxed(),
@@ -237,16 +229,7 @@ fn form_card<'a>(
     container(Column::with_children(body).spacing(SP.m))
         .padding(FORM_PAD)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(r.raised)),
-            border: Border {
-                width: HAIRLINE,
-                color: edge,
-                radius: Radii::GRAPHITE.button.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(framed(Some(r.raised), edge, Radii::GRAPHITE.button))
         .boxed()
 }
 
@@ -319,18 +302,9 @@ fn field_list<'a>(
         rows.push(
             button(line)
                 .on_press(msg(BomColumnSetMsg::FieldInserted(name.clone())))
-                .padding([2.0, SP.s])
+                .padding(line_pad(SP.s))
                 .width(Length::Fill)
-                .style(move |_: &Theme, status: button::Status| button::Style {
-                    background: matches!(status, button::Status::Hovered)
-                        .then_some(Background::Color(hover)),
-                    text_color: ink,
-                    border: Border {
-                        radius: Radii::GRAPHITE.small.into(),
-                        ..Border::default()
-                    },
-                    ..button::Style::default()
-                })
+                .style(hover_ink_rounded(Some(hover), ink, Radii::GRAPHITE.small))
                 .boxed(),
         );
     }
@@ -338,16 +312,7 @@ fn field_list<'a>(
     container(Column::with_children(rows))
         .padding(SP.xs)
         .width(Length::Fill)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(r.raised)),
-            border: Border {
-                width: HAIRLINE,
-                color: edge,
-                radius: Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(framed(Some(r.raised), edge, Radii::GRAPHITE.small))
         .boxed()
 }
 
@@ -410,16 +375,9 @@ fn preview_box<'a>(
     }
     Some(
         container(Column::with_children(lines).spacing(SP.xs))
-            .padding([6.0, 8.0])
+            .padding(preview_pad())
             .width(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(r.sunken)),
-                border: Border {
-                    radius: Radii::GRAPHITE.small.into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            })
+            .style(rounded_fill(Some(r.sunken), Radii::GRAPHITE.small))
             .boxed(),
     )
 }

@@ -17,10 +17,11 @@ use pcb_geom::{
     layer_mask, net_routed_length_mm, track_length_mm,
 };
 use signex_types::corner::CornerMode;
+use signex_types::net_class::NetClass;
 use signex_types::pcb::{PcbBoard, Point, Segment};
 use uuid::Uuid;
 
-use super::{ClearanceRule, RouteDraft, draft_fits};
+use super::{ClearanceRule, RouteDraft, diff_pair_of, draft_fits};
 
 /// How hard gloss smooths a set of tracks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -87,36 +88,95 @@ pub struct GlossAsk<'a> {
     /// The widest edge clearance any rule sets: for a track whose layer
     /// cannot be read.
     pub widest_edge: i64,
-    /// Pushed nets never glossed: a differential pair's, a length group's.
+    /// The board's net classes: what makes a net one of a differential
+    /// pair ([`diff_pair_of`]) for [`gloss_limits`].
+    pub classes: &'a [NetClass],
+    /// More pushed nets never glossed, besides those [`gloss_limits`]
+    /// leaves alone.
     pub excluded: &'a BTreeSet<u32>,
 }
 
-/// `draft` glossed on `board` as `ask` asks, unchecked beyond what gloss
-/// itself keeps (clearance by net pair, keepouts, the board edge, no lost
-/// or new contact of a net). `None` when nothing is glossed: every effort
-/// off, a leg laid through obstacles, or no corner to cut.
+/// Why a route asked to gloss was not glossed at all (#3547), as a route
+/// answer names it (`gloss_skipped`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GlossSkip {
+    /// The route is of one net of a differential pair (Decision 4).
+    Pair,
+}
+
+/// Why `draft`, asked to gloss with `efforts`, is not glossed at all;
+/// `None` when no effort is asked or the gloss may run.
+pub fn gloss_skip(
+    board: &PcbBoard,
+    draft: &RouteDraft,
+    efforts: RouteGloss,
+    classes: &[NetClass],
+) -> Option<GlossSkip> {
+    let route_net = draft.tracks.first().map_or(0, |t| t.net);
+    (!efforts.is_off() && diff_pair_of(board, classes, route_net).is_some())
+        .then_some(GlossSkip::Pair)
+}
+
+/// The efforts `draft` is glossed with and the pushed nets left alone,
+/// whoever asks (#3547): a route of one net of a differential pair is not
+/// glossed at all, its pushed tracks neither (Decision 4, [`gloss_skip`]);
+/// a pushed track of a pair's net or of a length group's member never is
+/// (Decision 9); nor one of `ask.excluded`.
+pub fn gloss_limits(
+    board: &PcbBoard,
+    draft: &RouteDraft,
+    ask: &GlossAsk,
+) -> (RouteGloss, BTreeSet<u32>) {
+    let in_pair = |net: u32| diff_pair_of(board, ask.classes, net).is_some();
+    let efforts = match gloss_skip(board, draft, ask.efforts, ask.classes) {
+        Some(_) => RouteGloss::default(),
+        None => ask.efforts,
+    };
+    let grouped: BTreeSet<&str> = (board.options.length_groups.iter())
+        .flat_map(|group| group.members.iter().map(String::as_str))
+        .collect();
+    let in_group = |net: u32| {
+        (board.nets.iter())
+            .find(|n| n.number == net)
+            .is_some_and(|n| grouped.contains(n.name.as_str()))
+    };
+    let mut excluded: BTreeSet<u32> = (draft.shoved.iter())
+        .map(|t| t.net)
+        .filter(|&net| in_pair(net) || in_group(net))
+        .collect();
+    excluded.extend(ask.excluded.iter().copied());
+    (efforts, excluded)
+}
+
+/// `draft` glossed on `board` as `ask` asks, within [`gloss_limits`],
+/// unchecked beyond what gloss itself keeps (clearance by net pair,
+/// keepouts, the board edge, no lost or new contact of a net). `None` when
+/// nothing is glossed: every effort off, a leg laid through obstacles, or
+/// no corner to cut.
 pub fn gloss_draft(board: &PcbBoard, draft: &RouteDraft, ask: &GlossAsk) -> Option<RouteDraft> {
-    if draft.through_obstacles || ask.efforts.is_off() || draft.tracks.is_empty() {
+    let (efforts, excluded) = gloss_limits(board, draft, ask);
+    if draft.through_obstacles || efforts.is_off() || draft.tracks.is_empty() {
         return None;
     }
     let mut working = draft.applied_to(board);
     let mut out = draft.clone();
     let pinned = pinned_points(draft, ask);
     let gap = |a: u32, b: u32| (ask.net_gap)(a, b);
-    if ask.efforts.route != GlossEffort::Off {
+    if efforts.route != GlossEffort::Off {
         let selected: BTreeSet<Uuid> = draft.tracks.iter().map(|t| t.uuid).collect();
-        let rules = gloss_rules(ask.efforts.route, ask, ask.laid, &pinned, &draft.tracks);
+        let rules = gloss_rules(efforts.route, ask, ask.laid, &pinned, &draft.tracks);
         let glossed = gloss_with(&working, &selected, gap, &rules);
         apply(&mut out.tracks, &glossed);
         apply(&mut working.segments, &glossed);
     }
-    if ask.efforts.pushed != GlossEffort::Off {
+    if efforts.pushed != GlossEffort::Off {
         let selected: BTreeSet<Uuid> = (draft.shoved.iter())
-            .filter(|t| !t.locked && !ask.excluded.contains(&t.net))
+            .filter(|t| !t.locked && !excluded.contains(&t.net))
             .map(|t| t.uuid)
             .collect();
-        let none = BTreeMap::new();
-        let rules = gloss_rules(ask.efforts.pushed, ask, &none, &pinned, &draft.shoved);
+        let laid = pushed_rules(draft);
+        let rules = gloss_rules(efforts.pushed, ask, &laid, &pinned, &draft.shoved);
         let glossed = gloss_with(&working, &selected, gap, &rules);
         apply(&mut out.shoved, &glossed);
         out.glossed_away.extend(glossed.removed.iter().copied());
@@ -302,6 +362,57 @@ fn keeps_pushed_lengths(
 /// How much shorter, in mm, a length may read and still be the same: the
 /// rounding of a track's ends to nm.
 const LENGTH_SLACK_MM: f64 = 1e-6;
+
+/// The corner rule Weak holds each pushed track to (#3547): the loosest
+/// direction any track of its chain ran in before the push (an axis: 90°;
+/// a diagonal, exactly in nm: 45°; else any angle). A pushed track with no
+/// place before the push, or one that cannot be read, keeps 90°.
+fn pushed_rules(draft: &RouteDraft) -> BTreeMap<Uuid, CornerMode> {
+    let nets: BTreeSet<u32> = draft.shoved_from.iter().map(|t| t.net).collect();
+    let mut rules: BTreeMap<Uuid, CornerMode> = (draft.shoved.iter())
+        .map(|t| (t.uuid, CornerMode::Ortho90))
+        .collect();
+    for chain in pushed_chains(draft, &nets) {
+        let rule = (draft.shoved_from.iter())
+            .filter(|t| chain.contains(&t.uuid))
+            .map(laid_direction)
+            .max_by_key(|&mode| looseness(mode))
+            .unwrap_or(CornerMode::Ortho90);
+        for uuid in chain {
+            rules.insert(uuid, rule);
+        }
+    }
+    rules
+}
+
+/// The corner rule `track` runs under, by its direction exactly in nm; 90°
+/// when its ends cannot be read.
+fn laid_direction(track: &Segment) -> CornerMode {
+    let ends = (
+        PointNm::from_mm(track.start, "pushed track"),
+        PointNm::from_mm(track.end, "pushed track"),
+    );
+    let (Ok(a), Ok(b)) = ends else {
+        return CornerMode::Ortho90;
+    };
+    let (dx, dy) = ((b.x - a.x).abs(), (b.y - a.y).abs());
+    if dx == 0 || dy == 0 {
+        CornerMode::Ortho90
+    } else if dx == dy {
+        CornerMode::Angle45End
+    } else {
+        CornerMode::FreeAngle
+    }
+}
+
+/// How loose a corner rule is: 90° tightest, then 45°, then any angle.
+fn looseness(mode: CornerMode) -> u8 {
+    match mode {
+        CornerMode::Ortho90 => 0,
+        CornerMode::Angle45Start | CornerMode::Angle45End => 1,
+        CornerMode::FreeAngle => 2,
+    }
+}
 
 /// The chains of pushed tracks of `nets`, as they were before the route:
 /// tracks of one net and layer joined end to end.

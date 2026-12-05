@@ -7,10 +7,10 @@
 //! reference picker under the cursor's line while it is open (#3100, Q32),
 //! else the peek of the first error under its line (#3101, Q31).
 
-use iced::advanced::text::{self as core_text, highlighter};
+use iced::advanced::text as core_text;
 use iced::widget::text::LineHeight;
 use iced::widget::{Column, Space, Stack, column, container, row, scrollable, text_editor};
-use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Length, Padding, Theme, Widget as _};
 use signex_i18n::{ids, t};
 use signex_notebook::{Diagnostic, DiagnosticSeverity, Token};
 use signex_widgets::{button, text};
@@ -20,8 +20,12 @@ use crate::app::notebook_tab::fold::clipboard_binding;
 use crate::app::notebook_tab::highlighter::{NotebookHighlighter, Paint, Paints};
 use crate::app::notebook_tab::open::MAIN_FILE;
 use crate::app::notebook_tab::{NotebookMsg, NotebookTab, NotebookText};
+use crate::kit::inset;
+use crate::kit::surface::{framed, rounded_fill};
+use crate::kit::tab_faces::{bare_editor, tinted_radius};
+use crate::kit::view_faces::span_look;
 use crate::styles::tokens::resolve;
-use crate::styles::{HAIRLINE, Radii, ti};
+use crate::styles::{Radii, ti};
 
 /// Line height of the code and its gutter, in em of the text size.
 const LINE_EM: f32 = 1.3;
@@ -268,19 +272,16 @@ fn code<'a>(
         .font(mono())
         .size(TS.body)
         .line_height(LineHeight::Relative(LINE_EM))
-        .padding([0.0, SP.m])
+        .padding(inset::horizontal(SP.m))
         .wrapping(core_text::Wrapping::None)
         .height(Length::Shrink)
-        .style(move |_: &Theme, _| text_editor::Style {
-            background: Background::Color(Color::TRANSPARENT),
-            border: Border::default(),
-            placeholder,
-            value,
-            selection,
-        })
+        .style(bare_editor(placeholder, value, selection))
         .highlight_with::<NotebookHighlighter>(
             Paints::new(text.highlights.clone(), tab.find.as_ref()).shown(folds.shown_lines()),
-            move |paint: Paint, _: &Theme| colours.style(paint),
+            move |paint: Paint, _: &Theme| {
+                let (color, font) = colours.span(paint);
+                span_look(Some(color), font)
+            },
         );
     let lines = shown.line_count().max(1);
     // The block a badge or Open in notebook landed on, for two seconds.
@@ -295,7 +296,8 @@ fn code<'a>(
             .is_some_and(|(first, last)| (first..=last).contains(&line))
     };
     let mut wash: Column<Element<'a, NotebookMsg>> = Column::new();
-    let mut gutter: Column<Element<'a, NotebookMsg>> = Column::new().padding([0.0, SP.s]);
+    let mut gutter: Column<Element<'a, NotebookMsg>> =
+        Column::new().padding(inset::horizontal(SP.s));
     for line in 0..lines {
         let body_line = folds.text_line(line);
         let mark = super::fold::worst(&marks, line);
@@ -361,7 +363,7 @@ fn code<'a>(
                 .boxed(),
         );
     }
-    let mut rows: Column<Element<'a, NotebookMsg>> = Column::new().padding([SP.s, 0.0]);
+    let mut rows: Column<Element<'a, NotebookMsg>> = Column::new().padding(inset::vertical(SP.s));
     if look.doc.header_lines > 0 {
         rows = rows.push(header_row(look, tab, line_px));
     }
@@ -379,16 +381,7 @@ fn code<'a>(
             .height(Length::Fill),
     )
     .height(Length::Fill)
-    .style(move |_: &Theme| container::Style {
-        background: Some(Background::Color(field)),
-        border: Border {
-            width: HAIRLINE,
-            color: line,
-            radius: Radii::GRAPHITE.control.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    })
+    .style(framed(Some(field), line, Radii::GRAPHITE.control))
     .boxed()
 }
 
@@ -409,14 +402,7 @@ fn gutter_row<'a>(
     let mark = container(Space::new())
         .width(dot)
         .height(dot)
-        .style(move |_: &Theme| container::Style {
-            background: colour.map(Background::Color),
-            border: Border {
-                radius: (dot / 2.0).into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(rounded_fill(colour, dot / 2.0));
     let ink = colour.unwrap_or(r.ink4);
     row![
         mark.boxed(),
@@ -455,7 +441,7 @@ fn header_row<'a>(look: Look<'a>, _tab: &NotebookTab, line_px: f32) -> Element<'
             .boxed(),
     ]
     .spacing(SP.m)
-    .padding([0.0, SP.s])
+    .padding(inset::horizontal(SP.s))
     .height(line_px)
     .align_y(Alignment::Center)
     .boxed()
@@ -487,15 +473,7 @@ fn peek<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Option<(usize, Element<'a, 
     let card = container(row![lines.width(Length::Fill).boxed(), go.boxed()].spacing(SP.s))
         .padding([SP.s, SP.m])
         .width(Length::Fill.max(TS.body * PEEK_EMS))
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(fill)),
-            text_color: Some(ink),
-            border: Border {
-                radius: Radii::GRAPHITE.control.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(tinted_radius(fill, ink, Radii::GRAPHITE.control))
         .boxed();
     Some((line, card))
 }
@@ -603,7 +581,7 @@ fn problem_row<'a>(look: Look<'a>, problem: &Diagnostic) -> Element<'a, Notebook
     .spacing(SP.s);
     let in_main = problem.file == MAIN_FILE && problem.line > 0;
     button(face)
-        .padding([0.0, SP.xs])
+        .padding(inset::horizontal(SP.xs))
         .width(Length::Fill)
         .style(crate::styles::ghost_button(look.tokens))
         .on_press_maybe(in_main.then_some(NotebookMsg::LinePicked {
@@ -648,13 +626,14 @@ impl Colours {
         }
     }
 
-    fn style(self, paint: Paint) -> highlighter::Style {
+    /// A paint's colour and font style.
+    fn span(self, paint: Paint) -> (Color, Option<iced::font::Style>) {
         let token = match paint {
             Paint::Typst(token) => token,
-            Paint::Found => return plain(self.found),
-            Paint::Current => return plain(self.current),
+            Paint::Found => return (self.found, None),
+            Paint::Current => return (self.current, None),
         };
-        let (color, font) = match token {
+        match token {
             Token::Heading => (self.heading, None),
             Token::Function => (self.function, None),
             Token::Reference => (self.reference, None),
@@ -665,18 +644,7 @@ impl Colours {
             Token::Comment => (self.comment, Some(iced::font::Style::Italic)),
             Token::Keyword => (self.keyword, None),
             Token::Emphasis => (self.heading, Some(iced::font::Style::Italic)),
-        };
-        highlighter::Style {
-            color: Some(color),
-            style: font,
         }
-    }
-}
-
-fn plain(color: Color) -> highlighter::Style {
-    highlighter::Style {
-        color: Some(color),
-        style: None,
     }
 }
 

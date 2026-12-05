@@ -65,16 +65,22 @@ fn empty(tag: &str) -> Bundle {
 /// The embedded sources of `tag`, parsed. The en-US catalog, which the
 /// pseudolocale shares, is parsed once per process: every app built here
 /// (each test fixture, each language change) parsed it twice, its locale's
-/// copy and the en-US fallback, at about 57 ms a build (#3534).
+/// copy and the en-US fallback, at about 57 ms a build (#3534). The cache is
+/// keyed on the catalog's tag, never on the address of its sources (#3546).
 fn catalog_resources(tag: &str) -> Vec<Arc<FluentResource>> {
     static EN_US_PARSED: OnceLock<Vec<Arc<FluentResource>>> = OnceLock::new();
-    let sources = catalog::sources(tag);
-    if std::ptr::eq(sources, catalog::sources(EN_US)) {
-        return EN_US_PARSED
-            .get_or_init(|| sources.iter().map(|source| parse(EN_US, source)).collect())
-            .clone();
+    if catalog::source_catalog(tag) == Some(EN_US) {
+        return EN_US_PARSED.get_or_init(|| parse_catalog(EN_US)).clone();
     }
-    sources.iter().map(|source| parse(tag, source)).collect()
+    parse_catalog(tag)
+}
+
+/// Every embedded source of `tag`, parsed afresh.
+fn parse_catalog(tag: &str) -> Vec<Arc<FluentResource>> {
+    catalog::sources(tag)
+        .iter()
+        .map(|source| parse(tag, source))
+        .collect()
 }
 
 /// Add one `.ftl` source to `bundle`. A source that does not parse keeps its
@@ -141,9 +147,31 @@ mod shared_parse_tests {
         let pseudo = catalog_resources(EN_XA);
         assert!(!first.is_empty());
         assert_eq!(first.len(), again.len());
+        assert_eq!(first.len(), pseudo.len());
         for ((a, b), c) in first.iter().zip(&again).zip(&pseudo) {
             assert!(Arc::ptr_eq(a, b), "a second build reuses the parse");
             assert!(Arc::ptr_eq(a, c), "the pseudolocale reuses the en-US parse");
+        }
+    }
+
+    /// The cache is keyed on the catalog a tag reads, so sharing does not
+    /// depend on where the compiler puts the sources (#3546). A tag with no
+    /// catalog parses nothing and shares nothing.
+    #[test]
+    fn the_parse_cache_is_keyed_on_the_catalog_tag() {
+        assert_eq!(catalog::source_catalog(EN_US), Some(EN_US));
+        assert_eq!(catalog::source_catalog(EN_XA), Some(EN_US));
+        assert_eq!(catalog::source_catalog("de-DE"), None);
+        assert!(catalog_resources("de-DE").is_empty());
+        let cached = catalog_resources(EN_XA);
+        let fresh = parse_catalog(EN_US);
+        assert_eq!(cached.len(), fresh.len());
+        assert_eq!(cached.len(), catalog::EN_US_SOURCES.len());
+        for (cached, fresh) in cached.iter().zip(&fresh) {
+            assert!(
+                !Arc::ptr_eq(cached, fresh),
+                "a fresh parse is not the cache"
+            );
         }
     }
 

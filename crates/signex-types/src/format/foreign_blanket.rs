@@ -7,8 +7,7 @@
 use serde::Deserialize;
 
 use crate::pcb::Zone;
-
-const BLANKET_KEY: &str = "blanket";
+use crate::zone_blanket::BLANKET_KEY;
 
 #[derive(Deserialize)]
 struct Raw {

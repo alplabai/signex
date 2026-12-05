@@ -833,6 +833,12 @@ editors-component-pin-map-pad-taken = { $count ->
     [one] Pin { $pin } ({ $name }) equals pad { $pad }, but pin { $others } stays on it, so its pad is picked by hand.
    *[other] Pin { $pin } ({ $name }) equals pad { $pad }, but pins { $others } stay on it, so its pad is picked by hand.
 }
+# A suggestion accepted after another pin was put on its pad: it was not
+# set. $others lists the pin numbers on that pad; $count is how many.
+editors-component-pin-map-suggestion-taken = { $count ->
+    [one] Pin { $pin } ({ $name }) was not set to pad { $pad }: pin { $others } is on it now, so its pad is picked by hand.
+   *[other] Pin { $pin } ({ $name }) was not set to pad { $pad }: pins { $others } are on it now, so its pad is picked by hand.
+}
 # How many suggestions wait below. $count is a whole number.
 editors-component-pin-map-suggested-count = { $count ->
     [one] 1 pin has a suggested match below.

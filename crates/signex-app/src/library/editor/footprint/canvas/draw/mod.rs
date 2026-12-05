@@ -52,7 +52,7 @@ mod sketch;
 // siblings and widen to `pub(in …canvas)` now that they sit one level
 // deeper, re-exported here so consumers name `draw::<item>` rather than
 // reaching into the private renderer submodules.
-pub(crate) use background::{BACKDROP_BG, BACKDROP_GRID, BackdropLook, draw_backdrop, draw_origin};
+pub(crate) use background::{BACKDROP_BG, BackdropLook, backdrop_grid, draw_backdrop, draw_origin};
 pub(crate) use graphite::look_for as graphite_look_for;
 #[cfg(test)]
 pub(crate) use layers::draw_pads;

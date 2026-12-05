@@ -173,6 +173,30 @@ impl SchTimingDiagram {
     }
 }
 
+/// `p`, a point of a diagram's drawing (mm from its top-left, at 100 % and
+/// upright, the drawing `size` mm), on the sheet: scaled by `scale`, turned
+/// `rotation` quarter turns clockwise on screen inside its turned box,
+/// whose top-left is `position`. The one map the canvas, the export and ERC
+/// place a drawing by.
+pub fn timing_point_on_sheet(
+    position: Point,
+    rotation: u8,
+    scale: f64,
+    size: (f64, f64),
+    p: [f64; 2],
+) -> [f64; 2] {
+    let (x, y) = (p[0] * scale, p[1] * scale);
+    let (w, h) = (size.0 * scale, size.1 * scale);
+    // Clockwise on screen, y down: right turns to down.
+    let (dx, dy) = match rotation % 4 {
+        1 => (h - y, x),
+        2 => (w - x, h - y),
+        3 => (y, w - x),
+        _ => (x, y),
+    };
+    [position.x + dx, position.y + dy]
+}
+
 impl SchematicSheet {
     /// The sheet's timing diagrams in drawing order: the order
     /// [`SchTimingDiagram::display_name`] numbers them in, kept by a save.

@@ -6,11 +6,14 @@
 //! primitives and rows by `PrimitiveRef { library_id, uuid }` and row id,
 //! so every pinned id must survive any edit (#323), and the wrapper must
 //! still open through the real adapter (#324). The seed generator itself
-//! must stay idempotent, so a `--force` reseed writes identical bytes.
+//! must stay idempotent, so a `--force` reseed writes identical bytes, and
+//! it must reproduce the committed library (#3472), so a reseed changes no
+//! file.
 
 #[path = "../../examples/build_stock_library/main.rs"]
 mod stock_gen;
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use signex_library::adapter::LibraryAdapter;
@@ -364,6 +367,129 @@ fn committed_footprints_equal_the_generator_output() {
             file.file_name
         );
     }
+}
+
+// ── The generator against the committed library (#3472) ──────────────
+
+/// Every file under `root`, keyed by its path relative to `root`.
+fn relative_snapshot(root: &Path) -> BTreeMap<String, Vec<u8>> {
+    snapshot(root)
+        .into_iter()
+        .map(|(path, bytes)| {
+            let rel = path.strip_prefix(root).expect("under root");
+            (rel.to_string_lossy().replace('\\', "/"), bytes)
+        })
+        .collect()
+}
+
+/// Copy the committed library into `dest`, folders and all.
+fn copy_committed_into(dest: &Path) {
+    for (rel, bytes) in relative_snapshot(&stock_root()) {
+        let target = dest.join(&rel);
+        std::fs::create_dir_all(target.parent().expect("parent")).expect("mkdir");
+        std::fs::write(&target, bytes).expect("copy committed file");
+    }
+}
+
+/// The `format = "…"` line of a file.
+fn format_line(text: &str) -> &str {
+    text.lines()
+        .find(|l| l.starts_with("format = "))
+        .unwrap_or_else(|| panic!("no format line"))
+}
+
+/// What `build_stock_library --force` does to the checkout: run over a copy
+/// of the committed library, it changes no file. Fails when a generator
+/// change was not reseeded, or a committed edit was not carried into the
+/// generator (docs/STOCK_LIBRARY.md, "Adding a part").
+#[test]
+fn reseeding_the_committed_library_changes_no_file() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    copy_committed_into(dir.path());
+    let before = relative_snapshot(dir.path());
+    let rendered = stock_gen::write_library(dir.path()).expect("reseed");
+    let after = relative_snapshot(dir.path());
+    for (rel, bytes) in &before {
+        assert!(
+            after.get(rel) == Some(bytes),
+            "--force would change {rel}: bring the generator in line with the committed file"
+        );
+    }
+    assert_eq!(
+        before.keys().collect::<Vec<_>>(),
+        after.keys().collect::<Vec<_>>(),
+        "--force would add or remove a file"
+    );
+    for file in rendered {
+        assert!(
+            file.kept_committed,
+            "{} was rewritten over a committed copy",
+            file.file_name
+        );
+    }
+}
+
+/// The generator's output, written into an empty folder, is the committed
+/// library: the same files with the same bytes. One documented
+/// normalisation: a footprint committed under the older token `snxfpt/1`
+/// is generated under `snxfpt/1.1` (the lowest token holding its content,
+/// `FootprintFile::format_token`); the two read the same, so the format line
+/// is the only line allowed to differ, and only by that pair of tokens.
+#[test]
+fn generator_output_pins_the_committed_library() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    stock_gen::write_library(dir.path()).expect("generate");
+    let generated = relative_snapshot(dir.path());
+    let committed = relative_snapshot(&stock_root());
+    assert_eq!(
+        committed.keys().collect::<Vec<_>>(),
+        generated.keys().collect::<Vec<_>>(),
+        "the generator and the committed library list different files"
+    );
+    for (rel, committed_bytes) in &committed {
+        let committed_text = String::from_utf8_lossy(committed_bytes).replace("\r\n", "\n");
+        let generated_text = String::from_utf8_lossy(&generated[rel]).replace("\r\n", "\n");
+        if !rel.starts_with("footprints/") {
+            assert_eq!(committed_text, generated_text, "{rel} drifted");
+            continue;
+        }
+        assert_eq!(
+            stock_gen::write::without_format_line(&committed_text),
+            stock_gen::write::without_format_line(&generated_text),
+            "{rel} drifted"
+        );
+        let (old, new) = (format_line(&committed_text), format_line(&generated_text));
+        assert!(
+            old == new || (old == "format = \"snxfpt/1\"" && new == "format = \"snxfpt/1.1\""),
+            "{rel}: committed token `{old}` against generated `{new}`"
+        );
+    }
+}
+
+/// A footprint whose content changed is rewritten whole, with the token its
+/// new content needs; the untouched ones stay as committed.
+#[test]
+fn a_changed_footprint_is_rewritten_and_the_rest_are_kept() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    copy_committed_into(dir.path());
+    let row = &stock_gen::ids::STOCK_IDS[0];
+    let path = dir.path().join("footprints").join(row.file_name());
+    let mut edited = std::fs::read_to_string(&path).expect("read");
+    edited.push_str("# edited by hand\n");
+    std::fs::write(&path, &edited).expect("edit");
+    let rendered = stock_gen::write_library(dir.path()).expect("reseed");
+    let this = rendered
+        .iter()
+        .find(|f| f.file_name == row.file_name())
+        .expect("rendered");
+    assert!(!this.kept_committed);
+    assert_eq!(std::fs::read_to_string(&path).expect("read"), this.text);
+    assert!(
+        rendered
+            .iter()
+            .filter(|f| f.file_name != row.file_name())
+            .all(|f| f.kept_committed)
+    );
 }
 
 // ── Datasheet-derived lands (#3285, #2479) ───────────────────────────
