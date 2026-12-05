@@ -10,8 +10,8 @@ use signex_types::project::{FontEmbedding, ProjectFontFamily, ProjectFontFile};
 use signex_i18n::RenderTranslatable;
 
 use super::collection::{
-    CutRefusal, FaceFile, MAX_FACES_PER_COLLECTION, faces_to_load, is_collection, registered_faces,
-    single_face,
+    CutRefusal, FaceFile, MAX_FACES_PER_COLLECTION, faces_to_load, is_collection,
+    registered_families, single_face,
 };
 use super::load::{ProjectFontRead, ReadPlan, present_families, read_font_files};
 use super::tests::{collection, spare_font};
@@ -65,7 +65,7 @@ fn held_by_other(dir: &'static Path) -> impl Fn(&str, Option<&str>) -> bool {
 }
 
 fn names_of(bytes: &[u8]) -> Vec<String> {
-    let mut names: Vec<String> = registered_faces(bytes)
+    let mut names: Vec<String> = registered_families(bytes)
         .into_iter()
         .flat_map(|(_, names)| names)
         .collect();
@@ -83,7 +83,7 @@ fn a_face_cut_from_a_collection_is_a_font_of_its_own() {
     let names = names_of(&second);
     assert!(names.iter().any(|name| name == "Robotb"), "{names:?}");
     assert!(!names.iter().any(|name| name == "Robota"), "{names:?}");
-    assert_eq!(registered_faces(&second).len(), 1);
+    assert_eq!(registered_families(&second).len(), 1);
     assert!(single_face(&both, 2).is_none(), "no such face");
     assert!(single_face(&both[..40], 0).is_none(), "cut short");
     assert!(
@@ -203,7 +203,7 @@ fn shared_directory(font: &[u8], faces: usize) -> Vec<u8> {
 }
 
 fn all_faces(bytes: &[u8], budget: u64) -> Result<Vec<FaceFile>, CutRefusal> {
-    let faces = registered_faces(bytes);
+    let faces = registered_families(bytes);
     faces_to_load(bytes.to_vec(), &faces, &|_| true, &[], budget)
 }
 
@@ -213,7 +213,7 @@ fn all_faces(bytes: &[u8], budget: u64) -> Result<Vec<FaceFile>, CutRefusal> {
 fn faces_sharing_one_table_directory_are_cut_once() {
     let many = shared_directory(&spare_font('m'), 5);
     assert_eq!(
-        registered_faces(&many).len(),
+        registered_families(&many).len(),
         5,
         "five faces to the database"
     );

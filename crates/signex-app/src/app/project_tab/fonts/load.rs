@@ -37,7 +37,7 @@ use crate::fonts::catalog::FontCatalog;
 use crate::fonts::project_fonts::LoadedContent;
 
 use super::collection::{
-    self, is_listed, lacks_listed_face, listed_face_names, names_listed, registered_faces,
+    self, is_listed, lacks_listed_face, listed_face_names, names_listed, registered_families,
 };
 
 /// One font file read from the project's folder and accepted.
@@ -283,8 +283,8 @@ pub(super) fn read_font_files(
             // What was read is spent, accepted or not.
             count += 1;
             total = total.saturating_add(bytes.len() as u64);
-            let indexed = registered_faces(&bytes);
-            let faces: Vec<Vec<String>> = indexed.iter().map(|(_, names)| names.clone()).collect();
+            let faces = registered_families(&bytes);
+            let names: Vec<Vec<String>> = faces.iter().map(|(_, names)| names.clone()).collect();
             let listed = families_listing(plan.fonts, &path);
             // A collection some project loaded for other families: the
             // faces already in the font system are not loaded again, and
@@ -293,12 +293,12 @@ pub(super) fn read_font_files(
             let content = prior.is_some().then_some(path.as_str());
             // Only the faces the project lists reach the font system, so
             // only their names are judged (#3453).
-            let judged: Vec<Vec<String>> = (faces.iter())
+            let judged: Vec<Vec<String>> = (names.iter())
                 .filter(|face| names_listed(face, &listed))
                 .cloned()
                 .collect();
             let why = if is_named_by_hash(&path, &bytes) {
-                let judged = if judged.is_empty() { &faces } else { &judged };
+                let judged = if judged.is_empty() { &names } else { &judged };
                 judge(judged, &listed, &|name| {
                     is_reserved(name) || (plan.held_elsewhere)(name, content)
                 })
@@ -314,7 +314,7 @@ pub(super) fn read_font_files(
                 Some(_) => Ok(Vec::new()),
                 None => collection::faces_to_load(
                     bytes,
-                    &indexed,
+                    &faces,
                     &|names| names_listed(names, &listed),
                     &loaded_names,
                     plan.max_total_bytes.saturating_sub(total),
@@ -334,7 +334,7 @@ pub(super) fn read_font_files(
                     if cut_bytes {
                         total += cut.iter().map(|face| face.bytes.len() as u64).sum::<u64>();
                     }
-                    let families = listed_face_names(faces, &listed);
+                    let families = listed_face_names(names, &listed);
                     warn_absent_families(&mut read, &path, &listed, &families);
                     read.names.insert(path.clone(), families);
                     if cut.is_empty() {

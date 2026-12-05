@@ -164,7 +164,7 @@ impl Signex {
         let board = board.to_path_buf();
         let stream = iced::stream::channel(PROGRESS_QUEUE, async move |mut out| {
             let progress = out.clone();
-            let worker = tokio::task::spawn_blocking(move || {
+            let worker = crate::io_ports::worker::run_job(move || {
                 let mut watch = StepWatch {
                     cancel,
                     progress,
