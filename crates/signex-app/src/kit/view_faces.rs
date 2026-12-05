@@ -14,9 +14,7 @@ use iced::{Background, Border, Color, Padding, Shadow, Theme};
 use signex_types::theme::{ThemeId, ThemeTokens};
 
 use super::inset;
-use crate::styles::{HAIRLINE, Radii, Spacing, ti, tokens};
-
-const SP: Spacing = Spacing::DEFAULT;
+use crate::styles::{HAIRLINE, Radii, ti, tokens};
 
 /// The gap of a form's rows in a profile dialog.
 pub const FORM_GAP: f32 = 6.0;

@@ -24,7 +24,9 @@ use crate::styles::{Radii, ti, tokens};
 #[cfg(test)]
 pub(in crate::app::view) use crate::kit::view_faces::setup_card_look as card_style;
 
-/// Width of a picked card's border: the mockup's 1 px `ink4` edge.
+/// Width of a picked card's border: the mockup's 1 px `ink4` edge. The
+/// face reads it from the kit; the tests read it here.
+#[cfg(test)]
 pub(super) const SELECTED_BORDER: f32 = view_faces::SETUP_CARD_PICKED_BORDER;
 
 /// Gap between the cards of the grid.
