@@ -5,7 +5,7 @@
 //! (`active_bar::presets::PresetKind`).
 
 use iced::widget::{Column, Row, Space, container};
-use iced::{Alignment, Background, Border, Color, Element, Length, Padding, Theme, Widget as _};
+use iced::{Alignment, Color, Element, Length, Padding, Widget as _};
 use pcb_geom::PickKind;
 use signex_i18n::{MessageId, UserText, ids, t};
 use signex_types::theme::ThemeTokens;
@@ -23,9 +23,7 @@ use crate::panels::graphite::hint_tooltip;
 use crate::panels::pcb_board_properties::pick_kind_label;
 use crate::panels::{PanelContext, PanelMsg};
 use crate::styles::tokens::resolve;
-use crate::styles::{
-    DashedOutline, HAIRLINE, Radii, Spacing, TypeScale, dashed_frame, dimmed, dimmed_button, ti,
-};
+use crate::styles::{DashedOutline, HAIRLINE, Radii, Spacing, TypeScale, dashed_frame, dimmed, ti};
 
 const TS: TypeScale = TypeScale::DEFAULT;
 const SP: Spacing = Spacing::DEFAULT;
@@ -203,7 +201,7 @@ pub(super) fn toggle_row<'a, K: FilterKind>(
         ..Padding::ZERO
     })
     .on_press_maybe(live.then_some(msg))
-    .style(face_style(tokens, on, live, line))
+    .style(crate::kit::small_panel::toggle_face(tokens, on, live, line))
     .boxed();
     let row = match dashed {
         Some(outline) => dashed_frame(face, outline),
@@ -214,32 +212,5 @@ pub(super) fn toggle_row<'a, K: FilterKind>(
     } else {
         let why = t!(i18n, ids::PCB_BOARD_FILTER_UNAVAILABLE);
         hint_tooltip(row, why, tokens, iced::widget::tooltip::Position::Bottom)
-    }
-}
-
-/// A toggle's face: the field fill (sunken on hover while live), its
-/// `line` hairline, faded as a whole while the kind is off.
-fn face_style(
-    tokens: &ThemeTokens,
-    on: bool,
-    live: bool,
-    line: Color,
-) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
-    let r = resolve(tokens);
-    let (fill, hover, ink) = (r.field, r.sunken, ti(tokens.text));
-    move |_: &Theme, status: button::Status| {
-        let hovered = live && matches!(status, button::Status::Hovered);
-        let style = button::Style {
-            background: Some(Background::Color(if hovered { hover } else { fill })),
-            text_color: ink,
-            border: Border {
-                width: HAIRLINE,
-                radius: Radii::GRAPHITE.control.into(),
-                color: line,
-                ..Border::default()
-            },
-            ..button::Style::default()
-        };
-        if on { style } else { dimmed_button(style) }
     }
 }

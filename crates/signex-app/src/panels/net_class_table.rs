@@ -4,7 +4,7 @@
 //! the Properties section alike (`net_class_panel::editor`).
 
 use iced::widget::{Column, Space, container, row};
-use iced::{Background, Border, Color, Element, Length, Theme, Widget as _};
+use iced::{Color, Element, Length, Theme, Widget as _};
 use signex_i18n::{I18n, Localized, UserText, ids, t};
 use signex_types::net_class::{NetClass, format_hex_color};
 use signex_widgets::{Label, button, text};
@@ -20,6 +20,8 @@ const COLUMNS: [u16; 4] = [3, 3, 2, 4];
 
 /// Side of the colour cell's swatch.
 const SWATCH: f32 = 10.0;
+/// Corner radius of that swatch.
+const SWATCH_RADIUS: f32 = 2.0;
 
 pub(super) fn view<'a>(
     classes: &[NetClass],
@@ -47,7 +49,9 @@ fn header<'a>(ink: Color, i18n: &I18n) -> Element<'a, PanelMsg> {
         line = line.push(clipped(face(title.into()).color(ink), portion));
     }
     // The row buttons' padding, so the titles sit over their cells.
-    container(line).padding([0.0, SP.m]).boxed()
+    container(line)
+        .padding(crate::kit::inset::panel_sides())
+        .boxed()
 }
 
 fn class_row<'a>(
@@ -58,10 +62,9 @@ fn class_row<'a>(
 ) -> Element<'a, PanelMsg> {
     let colour: Element<'a, PanelMsg> = match class.style.color {
         Some(c) => row![
-            container(Space::new())
-                .width(SWATCH)
-                .height(SWATCH)
-                .style(swatch_style(ti(c))),
+            container(Space::new()).width(SWATCH).height(SWATCH).style(
+                crate::kit::surface::rounded_fill(Some(ti(c)), SWATCH_RADIUS)
+            ),
             clipped(face(UserText::new(format_hex_color(c)).into()), 1),
         ]
         .spacing(SP.xs)
@@ -118,15 +121,4 @@ fn clipped<'a>(face: iced::widget::Text<'a, Theme>, portion: u16) -> Element<'a,
         .width(Length::FillPortion(portion))
         .clip(true)
         .boxed()
-}
-
-fn swatch_style(color: Color) -> impl Fn(&Theme) -> container::Style + use<> {
-    move |_: &Theme| container::Style {
-        background: Some(Background::Color(color)),
-        border: Border {
-            radius: 2.0.into(),
-            ..Border::default()
-        },
-        ..container::Style::default()
-    }
 }

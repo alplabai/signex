@@ -6,8 +6,8 @@
 use iced::alignment::Horizontal;
 use iced::font::Weight;
 use iced::widget::tooltip::Position;
-use iced::widget::{Column, Row, Space, container, row, svg};
-use iced::{Alignment, Background, Border, Color, Element, Font, Length, Padding, Theme, Widget};
+use iced::widget::{Column, Row, Space, container, row};
+use iced::{Alignment, Color, Element, Font, Length, Padding, Widget};
 use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
 use signex_renderer::pcb::BoardPaint;
 use signex_types::pcb_layer::PcbLayer;
@@ -21,10 +21,13 @@ use super::{
     LayersPanelMsg, LayersPanelUi, PcbLayersPanel, SP, TS, colour_card, eye_handle, row_button,
 };
 use crate::app::PcbViewMsg;
+use crate::kit::button::bare;
+use crate::kit::layer_faces::ring_button;
+use crate::kit::svg_glyph::svg_ink;
+use crate::kit::{inset, surface};
 use crate::panels::graphite::hint_tooltip;
 use crate::panels::{PanelContext, PanelMsg};
 use crate::styles::{PillTone, Radii, pill, ti, tokens::resolve};
-use iced::widget::button::Status;
 
 /// `content` with the "cannot do this yet" tooltip.
 pub(super) fn not_yet<'a>(
@@ -100,15 +103,9 @@ fn eye_with_tip<'a>(
     } else {
         ti(tokens.text)
     };
-    let icon = svg(eye_handle(hidden))
-        .width(ICON)
-        .height(ICON)
-        .style(move |_: &Theme, _| svg::Style {
-            color: Some(ink),
-            ..Default::default()
-        });
+    let icon = svg_ink(eye_handle(hidden), ICON, ink);
     let eye = button(container(icon).center_x(EYE).center_y(EYE))
-        .padding(0)
+        .padding(Padding::ZERO)
         .style(row_button(tokens))
         .on_press_maybe(on_press)
         .boxed();
@@ -140,16 +137,7 @@ pub(super) fn dot_face<'a>(
     container(Space::new())
         .width(DOT)
         .height(DOT)
-        .style(move |_: &Theme| container::Style {
-            background: fill.map(Background::Color),
-            border: Border {
-                width: 1.0,
-                color: ring,
-                radius: Radii::GRAPHITE.pill.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        })
+        .style(surface::framed(fill, ring, Radii::GRAPHITE.pill))
         .boxed()
 }
 
@@ -182,24 +170,7 @@ pub(super) fn chip<'a>(
     let (accent, hover) = (ti(ctx.tokens.accent), r.line_strong);
     let dot = button(face)
         .padding(DOT_RING + DOT_GAP)
-        .style(move |_: &Theme, status| {
-            let ring = if open {
-                accent
-            } else if matches!(status, Status::Hovered) {
-                hover
-            } else {
-                Color::TRANSPARENT
-            };
-            iced::widget::button::Style {
-                border: Border {
-                    width: DOT_RING,
-                    color: ring,
-                    radius: Radii::GRAPHITE.pill.into(),
-                    ..Border::default()
-                },
-                ..iced::widget::button::Style::default()
-            }
-        })
+        .style(ring_button(DOT_RING, open, accent, hover))
         .on_press(PanelMsg::LayersPanel(LayersPanelMsg::ColourChipToggled(
             layer,
         )))
@@ -228,14 +199,7 @@ fn accent_slot<'a>(active: bool, ctx: &PanelContext) -> Element<'a, PanelMsg> {
     let bar = container(Space::new())
         .width(ACCENT_BAR)
         .height(ROW - 2.0 * ACCENT_BAR_INSET)
-        .style(move |_: &Theme| container::Style {
-            background: active.then_some(Background::Color(accent)),
-            border: Border {
-                radius: ACCENT_BAR.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .style(surface::rounded_fill(active.then_some(accent), ACCENT_BAR));
     container(bar)
         .width(SP.s)
         .height(ROW)
@@ -254,15 +218,11 @@ pub(super) fn framed<'a>(
     let body = container(line.height(Length::Fill).align_y(Alignment::Center))
         .width(Length::Fill)
         .height(ROW)
-        .padding([0.0, SP.s])
-        .style(move |_: &Theme| container::Style {
-            background: active.then_some(Background::Color(fill)),
-            border: Border {
-                radius: Radii::GRAPHITE.small.into(),
-                ..Border::default()
-            },
-            ..container::Style::default()
-        });
+        .padding(inset::horizontal(SP.s))
+        .style(surface::rounded_fill(
+            active.then_some(fill),
+            Radii::GRAPHITE.small,
+        ));
     row![accent_slot(active, ctx), body, Space::new().width(SP.s)]
         .width(Length::Fill)
         .boxed()
@@ -276,7 +236,7 @@ fn active_pill<'a>(panel: &PcbLayersPanel, ctx: &PanelContext) -> Element<'a, Pa
             .size(TS.caption)
             .color(ink),
     )
-    .padding([0.0, PILL_PAD])
+    .padding(inset::horizontal(PILL_PAD))
     .height(PILL)
     .align_y(iced::alignment::Vertical::Center)
     .style(pill(&ctx.tokens, PillTone::Neutral))
@@ -287,7 +247,7 @@ fn active_pill<'a>(panel: &PcbLayersPanel, ctx: &PanelContext) -> Element<'a, Pa
 fn count_pill<'a>(count: Localized, ctx: &PanelContext) -> Element<'a, PanelMsg> {
     let ink = resolve(&ctx.tokens).ink3;
     container(text(count).size(TS.caption).color(ink))
-        .padding([0.0, PILL_PAD])
+        .padding(inset::horizontal(PILL_PAD))
         .height(PILL)
         .align_y(iced::alignment::Vertical::Center)
         .style(pill(&ctx.tokens, PillTone::Neutral))
@@ -342,7 +302,7 @@ pub(super) fn layer_row<'a>(
         named = named.push(text(kind).size(TS.caption).color(faint).boxed());
     }
     let name = button(named)
-        .padding([0.0, SP.xs])
+        .padding(inset::horizontal(SP.xs))
         .width(Length::Fill)
         .height(ROW)
         .style(row_button(tokens))
@@ -421,7 +381,7 @@ pub(super) fn section_with<'a>(
     if open {
         col = col.push(
             rows.into_iter()
-                .fold(Column::new().spacing(0), |col, row| col.push(row))
+                .fold(Column::new(), |col, row| col.push(row))
                 .boxed(),
         );
     }
@@ -456,11 +416,11 @@ fn section_header<'a>(
         label = label.push(count_pill(count, ctx));
     }
     let press = button(label)
-        .padding(0)
+        .padding(Padding::ZERO)
         .width(Length::Fill)
         .height(SECTION_HEAD)
         .on_press(PanelMsg::ToggleSection(toggle))
-        .style(|_: &Theme, _| iced::widget::button::Style::default());
+        .style(bare);
     let mut line = Row::<Element<'a, PanelMsg>>::new()
         .spacing(SP.s)
         .align_y(Alignment::Center)
@@ -472,10 +432,7 @@ fn section_header<'a>(
     let rule = container(Space::new())
         .width(Length::Fill)
         .height(1.0)
-        .style(move |_: &Theme| container::Style {
-            background: Some(Background::Color(line_soft)),
-            ..container::Style::default()
-        });
+        .style(surface::fill(Some(line_soft)));
     Column::<Element<'a, PanelMsg>>::new()
         .width(Length::Fill)
         .push(Space::new().height(SP.s).boxed())
