@@ -77,6 +77,29 @@ pub fn small_fill(fill: Color) -> impl Fn(&Theme) -> container::Style + 'static 
     }
 }
 
+/// An accent-text action with no edge: `hover` behind it under the pointer
+/// only (not while pressed), `disabled` ink while it is off, at the small
+/// corner.
+pub fn hover_link(
+    ink: Color,
+    disabled: Color,
+    hover: Color,
+) -> impl Fn(&Theme, button::Status) -> button::Style + 'static {
+    move |_: &Theme, status: button::Status| button::Style {
+        background: matches!(status, button::Status::Hovered).then_some(Background::Color(hover)),
+        text_color: if status == button::Status::Disabled {
+            disabled
+        } else {
+            ink
+        },
+        border: Border {
+            radius: Radii::GRAPHITE.small.into(),
+            ..Border::default()
+        },
+        ..button::Style::default()
+    }
+}
+
 /// A square toggle in `ink` inside a hairline `edge` at the small corner:
 /// `hover` while `on` and under the pointer, bare otherwise.
 pub fn edged_toggle(
@@ -137,6 +160,20 @@ mod tests {
         assert_eq!(style.background, Some(Background::Color(A)));
         assert_eq!(style.border.radius, Radii::GRAPHITE.small.into());
         assert_eq!(style.border.width, 0.0);
+    }
+
+    #[test]
+    fn a_hover_link_lights_on_hover_only_and_pressed_equals_rest() {
+        let look = |status| hover_link(A, B, B)(&Theme::Dark, status);
+        let rest = look(button::Status::Active);
+        let pressed = look(button::Status::Pressed);
+        assert_eq!(rest.background, None);
+        assert_eq!(pressed.background, rest.background);
+        assert_eq!(pressed.text_color, rest.text_color);
+        assert_eq!(look(button::Status::Hovered).background, Some(Background::Color(B)));
+        assert_eq!(look(button::Status::Disabled).text_color, B);
+        assert_eq!(rest.text_color, A);
+        assert_eq!(rest.border.radius, Radii::GRAPHITE.small.into());
     }
 
     #[test]

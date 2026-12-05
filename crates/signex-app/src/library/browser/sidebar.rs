@@ -7,7 +7,7 @@
 use super::look;
 use super::*;
 use crate::kit::browser_faces;
-use crate::kit::button::{flat_ink, link};
+use crate::kit::button::flat_ink;
 use crate::kit::library_faces::{lit_when, picked_row};
 use iced::widget::column;
 
@@ -68,10 +68,11 @@ fn tables_header<'a>(
     i18n: &I18n,
     read_only: bool,
 ) -> Element<'a, LibraryMessage> {
+    let r = crate::styles::tokens::resolve(tokens);
     let add = button(text(t!(i18n, ids::LIBRARY_BROWSER_ADD_CLASS)).size(TS.caption))
         .padding(crate::kit::inset::horizontal(SP.s))
         .on_press_maybe(add_table_message(library_path, read_only))
-        .style(link(tokens));
+        .style(browser_faces::hover_link(r.accent_text, r.ink4, look::hover_fill(tokens)));
     container(
         row![
             text(t!(i18n, ids::LIBRARY_BROWSER_TABLES))
