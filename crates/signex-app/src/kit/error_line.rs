@@ -33,20 +33,27 @@ pub fn error_line<'a, M: 'a>(
             text(title)
                 .size(TS.caption)
                 .color(ti(tokens.text))
-                .font(bold),
+                .font(bold)
+                .boxed(),
         )
         .push(
             text(message)
                 .size(TS.caption)
                 .color(ti(tokens.error))
                 .font(mono)
-                .wrapping(Wrapping::WordOrGlyph),
+                .wrapping(Wrapping::WordOrGlyph)
+                .boxed(),
         );
     let mut body = Column::<Element<'a, M>>::new()
         .spacing(SP.xs)
-        .push(head.wrap());
+        .push(head.wrap().boxed());
     if let Some(note) = note {
-        body = body.push(text(note).size(TS.caption).color(resolve(tokens).ink4));
+        body = body.push(
+            text(note)
+                .size(TS.caption)
+                .color(resolve(tokens).ink4)
+                .boxed(),
+        );
     }
     container(body)
         .padding([SP.xs, SP.l])

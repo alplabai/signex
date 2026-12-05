@@ -565,6 +565,7 @@ impl Signex {
             std::mem::take(&mut self.document_view.panel_ctx.orphan_net_parameters);
         // Moved, not cloned: a clone of an editor's content loses its cursor.
         let pcb_frame_text = self.document_view.panel_ctx.pcb_frame_text.take();
+        let timing_panel = self.take_timing_panel_state();
         let active_schematic_snapshot = self.active_render_snapshot();
         let active_pcb_snapshot = self.active_pcb_snapshot();
 
@@ -598,7 +599,7 @@ impl Signex {
         let selected_drawing = self.document_view.panel_ctx.selected_drawing.clone();
         let selected_drawing_placement = self.document_view.panel_ctx.selected_drawing_placement;
         let mut annotation = self.annotation_panel_state();
-        annotation.timing = self.take_timing_panel_state();
+        annotation.timing = timing_panel;
         let selected_child_sheet = self.document_view.panel_ctx.selected_child_sheet.clone();
         let selected_child_sheet_file = self
             .document_view

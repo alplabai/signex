@@ -144,11 +144,21 @@ fn labelled<'a>(
         .align_y(Alignment::Center)
         .width(Length::Fill);
     if let Some(prefix) = prefix {
-        line = line.push(text(rows.t(prefix)).size(TS.caption).color(rows.faint()));
+        line = line.push(
+            text(rows.t(prefix))
+                .size(TS.caption)
+                .color(rows.faint())
+                .boxed(),
+        );
     }
     line = line.push(input(rows, field, value));
-    line.push(text(rows.t(unit)).size(TS.caption).color(rows.faint()))
-        .boxed()
+    line.push(
+        text(rows.t(unit))
+            .size(TS.caption)
+            .color(rows.faint())
+            .boxed(),
+    )
+    .boxed()
 }
 
 /// Position X / Y (Y from the page origin), Rotation and Scale.

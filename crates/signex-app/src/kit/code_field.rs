@@ -109,7 +109,8 @@ fn gutter<'a, M: 'a>(
                 .line_height(LineHeight::Relative(LINE_EM))
                 .font(mono())
                 .color(ink)
-                .height(line_px),
+                .height(line_px)
+                .boxed(),
         );
     }
     container(gutter).padding([0.0, SP.xs]).boxed()
@@ -179,10 +180,11 @@ fn squiggle_at<'a, M: 'a>(
     let left = column_at.saturating_sub(1) as f32 * advance;
     let mark = super::squiggle(ti(tokens.error), advance * SQUIGGLE_CHARS, SQUIGGLE_HEIGHT);
     column![
-        Space::new().height(Length::Fixed(top.max(0.0))),
-        Row::new()
-            .push(Space::new().width(Length::Fixed(left.max(0.0))))
-            .push(mark),
+        Space::new().height(Length::Fixed(top.max(0.0))).boxed(),
+        Row::<Element<'a, M>>::new()
+            .push(Space::new().width(Length::Fixed(left.max(0.0))).boxed())
+            .push(mark)
+            .boxed(),
     ]
     .boxed()
 }
