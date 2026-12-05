@@ -7,6 +7,8 @@
 //! (`schematic_runtime::drawings_tests::a_timing_diagram_is_not_in_the_content_scene`),
 //! so a diagram is always above the wires.
 
+use std::path::Path;
+
 use iced::advanced::graphics::Mesh;
 use iced::advanced::graphics::color::pack;
 use iced::{Rectangle, Size};
@@ -20,6 +22,8 @@ use super::super::*;
 use crate::app::timing::{TimingRenders, shown_for_test};
 
 const GOOD: &str = r#"{ "signal": [ { "name": "clk", "wave": "p..." } ] }"#;
+/// The sheet file the canvas shows.
+const SHEET: &str = "main.snxsch";
 
 fn palette() -> TimingPalette {
     TimingPalette {
@@ -60,9 +64,14 @@ fn packed(c: [u8; 4]) -> [f32; 4] {
 
 /// The solid vertex colours the layer paints with `renders`, in order.
 fn layer_colours(renders: &TimingRenders) -> Vec<[f32; 4]> {
+    sheet_colours(renders, Path::new(SHEET))
+}
+
+/// The solid vertex colours the canvas of the sheet file `sheet` paints.
+fn sheet_colours(renders: &TimingRenders, sheet: &Path) -> Vec<[f32; 4]> {
     let (overrides, filters) = Default::default();
     let mut prefs = test_prefs(&overrides, &filters);
-    prefs.timing = Some(renders);
+    prefs.timing = Some(renders.of_sheet(sheet));
     let slot = CanvasSlot::new();
     *slot.camera_mut() = Camera {
         offset: iced::Point::new(0.0, 0.0),
@@ -92,11 +101,33 @@ fn renders_with(failed: Option<bool>) -> TimingRenders {
     renders.set_palette(palette());
     if let Some(failed) = failed {
         renders.set(
+            Path::new(SHEET),
             uuid::Uuid::from_u128(0x3522),
             shown_for_test(GOOD, palette(), failed),
         );
     }
     renders
+}
+
+/// #3522 review: a copied sheet holds the same diagram id; each sheet's
+/// canvas draws what was drawn for its own file.
+#[test]
+fn each_sheet_draws_its_own_diagram_of_a_shared_id() {
+    let mut renders = renders_with(Some(false));
+    let copy = Path::new("copy.snxsch");
+    renders.set(
+        copy,
+        uuid::Uuid::from_u128(0x3522),
+        shown_for_test(GOOD, palette(), true),
+    );
+    let wave = packed(palette().wave);
+    assert!(
+        layer_colours(&renders).contains(&wave),
+        "the sheet draws plain"
+    );
+    let greyed = sheet_colours(&renders, copy);
+    assert!(!greyed.contains(&wave), "the copy draws its own, greyed");
+    assert!(greyed.contains(&packed(palette().ink4)));
 }
 
 #[test]

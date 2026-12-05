@@ -4,6 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use signex_output::timing::{TimingDrawing, TimingLastGood, TimingPalette};
@@ -86,15 +87,39 @@ impl PartialEq for ShownTiming {
     }
 }
 
-/// What the canvas draws, by diagram uuid: the drawings, the caption under
-/// each and the palette of the placeholder. `revision` moves with every
-/// change.
+/// Per sheet file, per diagram id: a copied sheet holds the same ids, so
+/// the id alone would name two diagrams (#3522 review).
+type BySheet<T> = HashMap<PathBuf, HashMap<uuid::Uuid, T>>;
+
+/// What the canvas draws, by sheet and diagram: the drawings, the caption
+/// under each and the palette of the placeholder. `revision` moves with
+/// every change.
 #[derive(Debug, Clone, Default)]
 pub struct TimingRenders {
-    shown: HashMap<uuid::Uuid, ShownTiming>,
-    captions: HashMap<uuid::Uuid, String>,
+    shown: BySheet<ShownTiming>,
+    captions: BySheet<String>,
     palette: Option<TimingPalette>,
     revision: u64,
+}
+
+/// Put `value` at `sheet`, `diagram`; `false` when it was there already.
+fn put<T: PartialEq>(map: &mut BySheet<T>, sheet: &Path, diagram: uuid::Uuid, value: T) -> bool {
+    let on_sheet = map.entry(sheet.to_path_buf()).or_default();
+    if on_sheet.get(&diagram) == Some(&value) {
+        return false;
+    }
+    on_sheet.insert(diagram, value);
+    true
+}
+
+/// Keep what `keep` says yes to; `true` when anything went.
+fn keep_only<T>(map: &mut BySheet<T>, keep: &impl Fn(&Path, uuid::Uuid) -> bool) -> bool {
+    let before: usize = map.values().map(HashMap::len).sum();
+    for (sheet, on_sheet) in map.iter_mut() {
+        on_sheet.retain(|id, _| keep(sheet, *id));
+    }
+    map.retain(|_, on_sheet| !on_sheet.is_empty());
+    map.values().map(HashMap::len).sum::<usize>() != before
 }
 
 impl TimingRenders {
@@ -103,15 +128,35 @@ impl TimingRenders {
         self.revision
     }
 
+    /// What the canvas shows for `diagram` on `sheet`.
     #[must_use]
-    pub fn get(&self, diagram: uuid::Uuid) -> Option<&ShownTiming> {
-        self.shown.get(&diagram)
+    pub fn get(&self, sheet: &Path, diagram: uuid::Uuid) -> Option<&ShownTiming> {
+        self.shown.get(sheet)?.get(&diagram)
     }
 
-    /// The caption under `diagram` ("WaveJSON · name · scale 100 %").
+    /// The caption under `diagram` on `sheet` ("WaveJSON · name · scale
+    /// 100 %").
     #[must_use]
-    pub fn caption(&self, diagram: uuid::Uuid) -> Option<&str> {
-        self.captions.get(&diagram).map(String::as_str)
+    pub fn caption(&self, sheet: &Path, diagram: uuid::Uuid) -> Option<&str> {
+        self.captions.get(sheet)?.get(&diagram).map(String::as_str)
+    }
+
+    /// The drawings of the one sheet `sheet`, as its canvas reads them.
+    #[must_use]
+    pub fn of_sheet<'a>(&'a self, sheet: &'a Path) -> SheetTimings<'a> {
+        SheetTimings {
+            renders: self,
+            sheet,
+        }
+    }
+
+    /// The drawings of the one sheet `sheet`, as a canvas reads them.
+    #[must_use]
+    pub fn of_sheet<'a>(&'a self, sheet: &'a Path) -> SheetTimings<'a> {
+        SheetTimings {
+            renders: self,
+            sheet,
+        }
     }
 
     /// The live palette the drawings were asked for.
@@ -120,24 +165,20 @@ impl TimingRenders {
         self.palette.as_ref()
     }
 
-    /// Show `shown` for `diagram`; `false` when it was shown already.
-    pub fn set(&mut self, diagram: uuid::Uuid, shown: ShownTiming) -> bool {
-        if self.shown.get(&diagram) == Some(&shown) {
-            return false;
-        }
-        self.shown.insert(diagram, shown);
-        self.revision += 1;
-        true
+    /// Show `shown` for `diagram` on `sheet`; `false` when it was shown
+    /// already.
+    pub fn set(&mut self, sheet: &Path, diagram: uuid::Uuid, shown: ShownTiming) -> bool {
+        let changed = put(&mut self.shown, sheet, diagram, shown);
+        self.revision += u64::from(changed);
+        changed
     }
 
-    /// Caption `diagram` with `caption`; `false` when it was already.
-    pub fn set_caption(&mut self, diagram: uuid::Uuid, caption: String) -> bool {
-        if self.captions.get(&diagram) == Some(&caption) {
-            return false;
-        }
-        self.captions.insert(diagram, caption);
-        self.revision += 1;
-        true
+    /// Caption `diagram` on `sheet` with `caption`; `false` when it was
+    /// already.
+    pub fn set_caption(&mut self, sheet: &Path, diagram: uuid::Uuid, caption: String) -> bool {
+        let changed = put(&mut self.captions, sheet, diagram, caption);
+        self.revision += u64::from(changed);
+        changed
     }
 
     /// Ask for drawings in `palette` from now on; `false` when it is the
@@ -151,26 +192,57 @@ impl TimingRenders {
         true
     }
 
-    /// Forget the diagrams `keep` says no to (gone from every open sheet).
-    pub fn retain(&mut self, keep: impl Fn(uuid::Uuid) -> bool) {
-        let before = (self.shown.len(), self.captions.len());
-        self.shown.retain(|id, _| keep(*id));
-        self.captions.retain(|id, _| keep(*id));
-        if (self.shown.len(), self.captions.len()) != before {
+    /// Forget the diagrams `keep` says no to (gone from their sheet, or the
+    /// sheet closed).
+    pub fn retain(&mut self, keep: impl Fn(&Path, uuid::Uuid) -> bool) {
+        let shown = keep_only(&mut self.shown, &keep);
+        let captions = keep_only(&mut self.captions, &keep);
+        if shown || captions {
             self.revision += 1;
         }
     }
 
-    /// The last good source of every diagram that drew, for an export.
+    /// The last good source of every diagram that drew, by sheet, for an
+    /// export.
     #[must_use]
     pub fn last_good(&self) -> TimingLastGood {
         let mut last_good = TimingLastGood::default();
-        for (diagram, shown) in &self.shown {
-            if let Some(source) = &shown.last_good_source {
-                last_good.insert(*diagram, Arc::clone(source));
+        for (sheet, on_sheet) in &self.shown {
+            for (diagram, shown) in on_sheet {
+                if let Some(source) = &shown.last_good_source {
+                    last_good.insert(sheet, *diagram, Arc::clone(source));
+                }
             }
         }
         last_good
+    }
+}
+
+/// The drawings of one sheet, as that sheet's canvas reads them: the same
+/// diagram id on another sheet is another diagram.
+#[derive(Debug, Clone, Copy)]
+pub struct SheetTimings<'a> {
+    renders: &'a TimingRenders,
+    sheet: &'a Path,
+}
+
+impl<'a> SheetTimings<'a> {
+    /// What the canvas shows for `diagram`.
+    #[must_use]
+    pub fn get(&self, diagram: uuid::Uuid) -> Option<&'a ShownTiming> {
+        self.renders.get(self.sheet, diagram)
+    }
+
+    /// The caption under `diagram`.
+    #[must_use]
+    pub fn caption(&self, diagram: uuid::Uuid) -> Option<&'a str> {
+        self.renders.caption(self.sheet, diagram)
+    }
+
+    /// The live palette the drawings were asked for.
+    #[must_use]
+    pub fn palette(&self) -> Option<&'a TimingPalette> {
+        self.renders.palette()
     }
 }
 

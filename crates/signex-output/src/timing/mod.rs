@@ -13,6 +13,7 @@ mod theme;
 mod tests;
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 pub use drawn::{
@@ -21,23 +22,28 @@ pub use drawn::{
 pub use placement::TimingPlacement;
 pub use theme::{Rgba, TimingPalette, mix, opaque, timing_theme};
 
-/// The last source of each diagram that drew, by diagram uuid. An export
-/// prints a diagram whose source no longer reads from it, greyed, as the
-/// canvas shows it (Caner, 2026-12-05). The app fills it from what its
-/// canvas last drew; a diagram not in it prints as its empty frame.
+/// The last source of each diagram that drew, by sheet file
+/// (`SheetSnapshot::path`) and diagram uuid: a copied sheet holds the same
+/// ids. An export prints a diagram whose source no longer reads from it,
+/// greyed, as the canvas shows it (Caner, 2026-12-05). The app fills it
+/// from what its canvas last drew; a diagram not in it prints as its empty
+/// frame.
 #[derive(Debug, Clone, Default)]
-pub struct TimingLastGood(HashMap<uuid::Uuid, Arc<str>>);
+pub struct TimingLastGood(HashMap<PathBuf, HashMap<uuid::Uuid, Arc<str>>>);
 
 impl TimingLastGood {
-    /// Keep `source` as the last good source of `diagram`.
-    pub fn insert(&mut self, diagram: uuid::Uuid, source: Arc<str>) {
-        self.0.insert(diagram, source);
+    /// Keep `source` as the last good source of `diagram` on `sheet`.
+    pub fn insert(&mut self, sheet: &Path, diagram: uuid::Uuid, source: Arc<str>) {
+        self.0
+            .entry(sheet.to_path_buf())
+            .or_default()
+            .insert(diagram, source);
     }
 
-    /// The last good source of `diagram`.
+    /// The last good source of `diagram` on `sheet`.
     #[must_use]
-    pub fn get(&self, diagram: uuid::Uuid) -> Option<&str> {
-        self.0.get(&diagram).map(|source| &**source)
+    pub fn get(&self, sheet: &Path, diagram: uuid::Uuid) -> Option<&str> {
+        self.0.get(sheet)?.get(&diagram).map(|source| &**source)
     }
 
     #[must_use]
