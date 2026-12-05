@@ -14,7 +14,7 @@ use signex_types::schematic::{
     Label, LabelType, Point, SchematicSheet, SelectedItem, SelectedKind,
 };
 
-use super::gpu_mount_tests::{gpu, slot_with};
+use super::gpu_mount_tests::{Gpu, gpu, slot_with};
 use super::pan_reuse_pixel_tests::{DOCKED, differing, max_channel_diff, render_in};
 use super::surface::SurfaceLayers;
 use super::tests::test_prefs;
@@ -397,7 +397,7 @@ const FRACTIONAL_PAN_TOLERANCE: u8 = 2;
 fn a_fractionally_panned_text_layer_renders_like_a_fresh_one() {
     let mut gpu = gpu();
     let sheet = labelled_sheet(12);
-    let render = |gpu: &mut _, slot: &CanvasSlot| {
+    let render = |gpu: &mut Gpu, slot: &CanvasSlot| {
         let overrides = Box::leak(Box::new(std::collections::HashMap::new()));
         let filters = Box::leak(Box::new(std::collections::HashSet::new()));
         let mut prefs = test_prefs(overrides, filters);
