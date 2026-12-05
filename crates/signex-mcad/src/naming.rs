@@ -7,6 +7,8 @@
 //! distinct name gets its own attribute id, which is what keeps two names
 //! apart when faces merge.
 
+use std::collections::HashMap;
+
 use solidcore::EntityRef;
 use solidcore::geom::attribute::{Attribute, Behavior};
 use solidcore::topology::{Brep, FaceId};
@@ -47,15 +49,19 @@ const NAME_ATTRIBUTE_BASE: u64 = 0x5347_4E00_0000;
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct NameTable {
     names: Vec<FaceName>,
+    /// Position of each name in `names`, so a lookup is not a scan (one
+    /// name per hole on a dense board).
+    index: HashMap<FaceName, usize>,
 }
 
 impl NameTable {
     /// The attribute id of `name`, added to the table when new.
     fn id_of(&mut self, name: FaceName) -> u64 {
-        let index = match self.names.iter().position(|n| *n == name) {
-            Some(index) => index,
+        let index = match self.index.get(&name) {
+            Some(&index) => index,
             None => {
                 self.names.push(name);
+                self.index.insert(name, self.names.len() - 1);
                 self.names.len() - 1
             }
         };

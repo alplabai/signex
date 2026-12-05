@@ -22,7 +22,7 @@ use crate::edits::{authorize_edits, named_document_paths, scrub_sheets};
 use crate::policy::{Approved, Policy};
 use crate::protocol::{Mode, Request, ResultLine, Status};
 use crate::roots::folder_and_roots;
-use crate::scrub::{scrub_changed, scrub_command, unknown_id};
+use crate::scrub::{scrub_changed, scrub_command, scrub_reason, unknown_id};
 use signex_app::keymap::capability::{Capability, capability_of};
 
 pub struct Attached {
@@ -135,6 +135,10 @@ impl Attached {
         // duplicate document id, another thread's line in the shared log), so
         // no command's are shown. The app's own Messages panel keeps them all.
         reply.messages.clear();
+        // An error reason is free text too: one that names a file outside
+        // the run's folders (a library of another project) is the generic
+        // refusal (#3568).
+        reply.reason = scrub_reason(reply.reason.take(), &inside);
         if let Some(mut data) = reply.data.take() {
             // First: a `sheets` entry outside the call's named files is dropped
             // here, not left to make the whole answer refused below.

@@ -90,10 +90,15 @@ pub(crate) struct StepContext {
 
 impl StepContext {
     /// The context with the via drills cut into the board body, or left
-    /// out (#2498).
+    /// out (#2498); left out is the default.
     pub(crate) fn with_vias(mut self, include_vias: bool) -> Self {
         self.include_vias = include_vias;
         self
+    }
+
+    /// Whether the via drills are cut into the board body.
+    pub(crate) fn includes_vias(&self) -> bool {
+        self.include_vias
     }
 }
 
@@ -221,8 +226,8 @@ impl Signex {
     }
 
     /// What the STEP model of `pcb` is made from besides the board, for a
-    /// file named `file_name` whose product is `product`; the vias are cut
-    /// unless [`StepContext::with_vias`] says otherwise.
+    /// file named `file_name` whose product is `product`; the vias are left
+    /// out unless [`StepContext::with_vias`] says otherwise.
     pub(crate) fn step_context(
         &self,
         pcb: &PcbBoard,
@@ -253,7 +258,7 @@ impl Signex {
                 system: format!("Signex {}", env!("CARGO_PKG_VERSION")),
             },
             product,
-            include_vias: true,
+            include_vias: false,
         }
     }
 

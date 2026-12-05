@@ -298,7 +298,7 @@ impl Signex {
             project_dir,
             board,
             revision,
-            libraries: self.library_rows(),
+            libraries: self.library_rows(project),
             open_revisions: self
                 .document_state
                 .engines
@@ -464,11 +464,21 @@ impl Signex {
     }
 
     /// Every open library's rows, snapshotted on the update thread for the
-    /// design read of Update PCB and Back Annotate.
-    pub(crate) fn library_rows(&self) -> Vec<LibraryRows> {
+    /// design read of Update PCB and Back Annotate. On the agent channel only
+    /// the libraries `project` lists (#3571).
+    pub(crate) fn library_rows(
+        &self,
+        project: &crate::app::state::LoadedProject,
+    ) -> Vec<LibraryRows> {
+        let scope = self.project_library_ids(Some(project));
         self.library
             .open_libraries
             .iter()
+            .filter(|lib| {
+                scope
+                    .as_ref()
+                    .is_none_or(|ids| ids.contains(&lib.library_id))
+            })
             .map(|lib| LibraryRows {
                 id: lib.library_id,
                 root: lib.root.clone(),

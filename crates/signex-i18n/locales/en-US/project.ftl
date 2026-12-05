@@ -694,6 +694,7 @@ project-fonts-not-loaded-wrong-family = the font inside names { $found }, which 
 project-fonts-not-loaded-reserved = { $family } is a bundled or installed font, and a project font cannot take its name
 project-fonts-not-loaded-unreadable = it is not a font this build can read
 project-fonts-not-loaded-too-many = a project loads at most { $max } font files
+project-fonts-not-loaded-too-many-faces = a font collection loads at most { $max } font faces
 project-fonts-not-loaded-too-big = a project loads at most { $mib } MiB of fonts
 project-fonts-not-loaded-not-hashed = its name is not the SHA-256 of its content, which Add font file… gives every project font
 project-fonts-not-loaded-family-absent = the font inside does not contain the family { $family } the project lists for it, so that name is not registered

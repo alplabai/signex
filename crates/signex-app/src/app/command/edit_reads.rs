@@ -598,7 +598,7 @@ impl Signex {
             "change_footprint" | "assign_footprint" => {
                 if let Ok(address) = self.footprint_operand(args) {
                     plan.footprints.push(address);
-                    plan.open_libraries = self.open_library_roots();
+                    plan.open_libraries = self.scoped_open_library_roots(args);
                 }
             }
             _ => {}
@@ -670,19 +670,16 @@ impl Signex {
     fn plan_part_read(&self, args: &CommandArgs, plan: &mut ReadPlan) {
         let named = text(args, "library").ok().zip(text(args, "part").ok());
         let Some((library, part)) = named else { return };
-        let Ok(found) = self.open_library_named(&library) else {
+        // Out of the agent's scope the row is not prefetched: nothing of
+        // another project's library is read (#3571).
+        let Ok(found) = self.open_library_scoped(&library, args) else {
             return;
         };
         let Ok((table, row)) = super::part_operands::library_row(found, &part) else {
             return;
         };
         plan.parts.push((found.root.clone(), table, row));
-        plan.open_libraries = self
-            .library
-            .open_libraries
-            .iter()
-            .map(|lib| (lib.library_id, lib.root.clone()))
-            .collect();
+        plan.open_libraries = self.scoped_open_library_roots(args);
     }
 
     /// The closed child file a `sync_sheet_pins` reads.

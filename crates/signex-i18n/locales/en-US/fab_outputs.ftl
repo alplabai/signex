@@ -29,7 +29,7 @@ fab-outputs-assembly-svg = Assembly drawings (SVG)
 fab-outputs-assembly-svg-detail = A file for each side
 fab-outputs-step = STEP model of the board and its parts
 # Under the STEP row; greyed until STEP is ticked.
-fab-outputs-step-no-vias = Leave the vias out of the model
+fab-outputs-step-include-vias = Include vias
 fab-outputs-destination = Destination
 fab-outputs-name = File name
 fab-outputs-folder = Output folder
