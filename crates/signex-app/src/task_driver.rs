@@ -107,13 +107,15 @@ impl TaskDriver {
         }
     }
 
-    /// How much work one call may do.
-    pub fn limits(&self) -> DriverLimits {
+    /// How much work one call may do. Test-only: not part of the API (#3546).
+    #[cfg(test)]
+    pub(crate) fn limits(&self) -> DriverLimits {
         self.limits
     }
 
-    /// Change how much work later calls may do.
-    pub fn set_limits(&mut self, limits: DriverLimits) {
+    /// Change how much work later calls may do. Test-only (#3546).
+    #[cfg(test)]
+    pub(crate) fn set_limits(&mut self, limits: DriverLimits) {
         self.limits = limits;
     }
 
