@@ -93,6 +93,7 @@ mod library_row_lock_tests;
 #[cfg(test)]
 mod library_row_operand_tests;
 mod library_row_operands;
+mod library_scope;
 #[cfg(test)]
 mod library_update_operand_tests;
 mod library_update_operands;

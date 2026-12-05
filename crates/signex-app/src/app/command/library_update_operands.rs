@@ -201,6 +201,22 @@ pub(super) fn apply_library_updates(app: &mut Signex, args: &CommandArgs) -> Ran
                 .arg("sheet", sheet.display().to_string()),
         );
     };
+    // On the agent channel an update from a library outside the document's
+    // project is refused whole, and the dialog stays as it was (#3571).
+    let foreign = if app.agent.serving {
+        let outside = |id| !app.library_id_in_scope(id, args);
+        waiting_state
+            .entries
+            .iter()
+            .find(|entry| outside(entry.library_id))
+            .map(|entry| entry.library_id.to_string())
+    } else {
+        None
+    };
+    if let Some(named) = foreign {
+        put_back(app, waiting_state, waiting);
+        return refused(super::library_scope::outside_project(&named));
+    }
     // Ticked on a copy: a refusal leaves the dialog as it was.
     let mut state = waiting_state.clone();
     let chosen =

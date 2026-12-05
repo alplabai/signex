@@ -427,6 +427,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::MUTATES_NOT_UNDOABLE,
         operands: LIBRARY_ADD_ROW,
+        path_keys: super::path_keys::LIBRARY_ROWS,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -438,6 +439,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::MUTATES_NOT_UNDOABLE,
         operands: LIBRARY_SET_ROW,
+        path_keys: super::path_keys::LIBRARY_ROWS,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -449,6 +451,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::MUTATES_NOT_UNDOABLE,
         operands: LIBRARY_REMOVE_ROW,
+        path_keys: super::path_keys::LIBRARY_ROWS,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -460,6 +463,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::MUTATES_NOT_UNDOABLE,
         operands: LIBRARY_SET_STATE,
+        path_keys: super::path_keys::LIBRARY_ROWS,
         ..CommandMetadata::DEFAULT
     },
     CommandMetadata {
@@ -471,6 +475,7 @@ pub(super) const LIBRARY: &[CommandMetadata] = &[
         enable: Enablement::Always,
         flags: CommandFlags::MUTATES_NOT_UNDOABLE,
         operands: LIBRARY_SET_PART,
+        path_keys: super::path_keys::LIBRARY_ROWS,
         ..CommandMetadata::DEFAULT
     },
     // Mockup row 220 (#3256): Pad Actions ▸ Renumber Pads…, a tool mode of the

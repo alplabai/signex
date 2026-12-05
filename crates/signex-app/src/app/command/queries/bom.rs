@@ -110,7 +110,11 @@ impl Signex {
         };
         let job = self.project_bom_job(project, variant.clone());
         let alternates = data.bom_alternates.clone();
-        let prices = crate::library::bom_prices::price_book(&self.library);
+        // On the agent channel only the project's own libraries price it.
+        let prices = crate::library::bom_prices::price_book_in(
+            &self.library,
+            self.project_library_ids(Some(project)).as_ref(),
+        );
         let project_path = project.path.clone();
         let header = json!({
             "project": project_path.display().to_string(),
@@ -162,6 +166,16 @@ impl Signex {
                     .to_string(),
             );
         }
+        // On the agent channel the search reads only the libraries of the
+        // project `document` names, and needs it (#3571).
+        if self.agent.serving && args.operand("document").is_none() {
+            return Err(
+                "`search_parts` needs `document` on the agent channel: it searches only the \
+                 libraries of that document's project"
+                    .to_string(),
+            );
+        }
+        let scope = self.library_scope_ids(args);
         // The answer does not follow the window's language: words fold by
         // the invariant (en-US) rules, so `pic` finds `PIC16F` under tr-TR
         // too (#2986).
@@ -181,6 +195,6 @@ impl Signex {
             quantity: whole(args, "quantity", MAX_QUANTITY)?.unwrap_or(1),
             limit: whole(args, "limit", MAX_LIMIT)?.unwrap_or(DEFAULT_LIMIT) as usize,
         };
-        Ok(search_parts(&self.library, i18n, &search))
+        Ok(search_parts(&self.library, i18n, &search, scope.as_ref()))
     }
 }

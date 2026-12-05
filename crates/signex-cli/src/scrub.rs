@@ -126,6 +126,65 @@ pub fn scrub_changed(changed: Vec<String>, inside: &dyn Fn(&str) -> bool) -> Vec
     changed.into_iter().filter(|path| inside(path)).collect()
 }
 
+/// What a refusal says when its text names a file outside the run's folders.
+pub(crate) const OUTSIDE_REASON: &str =
+    "the answer names files outside the folders this run may use";
+
+/// `reason`, the app's free text, kept only when every path it holds can be
+/// judged whole: the same generic refusal a scrubbed answer gets otherwise, so
+/// an error reason cannot show where another project's library is (#3568).
+/// Fail closed: the app quotes a path in backticks (spaces and all), so a
+/// backticked span is one path, accepted only if absolute and `inside`; path-like
+/// text anywhere else cannot be parsed whole and replaces the reason.
+pub(crate) fn scrub_reason(
+    reason: Option<String>,
+    inside: &dyn Fn(&str) -> bool,
+) -> Option<String> {
+    let text = reason?;
+    let pieces: Vec<&str> = text.split('`').collect();
+    let judged = pieces.iter().enumerate().all(|(index, piece)| {
+        // An odd piece with a backtick after it is a closed span; an unclosed
+        // tail is plain text.
+        let quoted = index % 2 == 1 && index + 1 < pieces.len();
+        !names_a_path(piece) || (quoted && is_absolute(piece) && inside(piece))
+    });
+    Some(if judged {
+        text
+    } else {
+        OUTSIDE_REASON.to_string()
+    })
+}
+
+/// Whether `text` holds anything path-like: a `/` or `\` (which also covers
+/// `~/`, `\\server\share` and relative paths), a drive prefix (`C:`) or a
+/// `file:` scheme.
+fn names_a_path(text: &str) -> bool {
+    if text.contains(['/', '\\']) {
+        return true;
+    }
+    let bytes = text.as_bytes();
+    (0..bytes.len()).any(|at| {
+        let word_start = at == 0 || !bytes[at - 1].is_ascii_alphanumeric();
+        word_start
+            && ((bytes[at].is_ascii_alphabetic() && bytes.get(at + 1) == Some(&b':'))
+                || bytes[at..]
+                    .get(..5)
+                    .is_some_and(|head| head.eq_ignore_ascii_case(b"file:")))
+    })
+}
+
+/// `/dir`, `C:\dir` or `C:/dir`: a path that needs no base to be read. A UNC
+/// start (`//` or `\\`) is not one.
+fn is_absolute(path: &str) -> bool {
+    let bytes = path.as_bytes();
+    let rooted = match bytes {
+        [b'/', rest @ ..] => rest.first() != Some(&b'/'),
+        [drive, b':', b'\\' | b'/', ..] => drive.is_ascii_alphabetic(),
+        _ => false,
+    };
+    rooted && !path.starts_with("/\\")
+}
+
 /// The answer of `resolve` for an id that is not known.
 pub(crate) fn unknown_id(id: &str) -> Value {
     json!({"found": false, "what": "unknown", "id": id})
@@ -244,6 +303,13 @@ mod tests {
             ("revert", vec![sheets]),
             ("relink_image", vec![sheets]),
             ("project_settings", vec![sheets]),
+            // #3568: the library every library row answers names.
+            ("query_library", vec![document("library")]),
+            ("library_add_row", vec![document("library")]),
+            ("library_set_row", vec![document("library")]),
+            ("library_remove_row", vec![document("library")]),
+            ("library_set_state", vec![document("library")]),
+            ("library_set_part", vec![document("library")]),
         ];
         let mut declared: Vec<(&str, Vec<PathKey>)> = all_command_ids()
             .filter(|id| !command(id).path_keys.is_empty())
@@ -290,6 +356,123 @@ mod tests {
         let kept = scrub_command(command("document_info"), project, &inside).unwrap();
         assert_eq!(kept["sheets"], json!([{"path": "/a/s"}]));
         assert_eq!(kept["save_writes"], json!(["/a/l"]));
+    }
+
+    /// #3568: project A is attached and project B is open in the same app.
+    /// Every library row's answer for B's library is gone, for A's it stays
+    /// whole, and the scrub also drops the answer when run without the row
+    /// (the fail-closed form).
+    #[test]
+    fn a_library_row_answer_of_another_projects_library_is_dropped() {
+        let answer = |path: &str| {
+            json!({
+                "library": {"id": "1", "name": "parts", "path": path},
+                "count": 1,
+                "rows": [{"id": "r", "internal_pn": "SECRET-PN"}],
+            })
+        };
+        for id in [
+            "query_library",
+            "library_add_row",
+            "library_set_row",
+            "library_remove_row",
+            "library_set_state",
+            "library_set_part",
+        ] {
+            let own = answer("/a/parts.snxlib");
+            assert_eq!(
+                scrub_command(command(id), own.clone(), &inside),
+                Some(own),
+                "{id}: the run's own library stays"
+            );
+            let other = answer("/b/parts.snxlib");
+            assert!(
+                scrub_command(command(id), other.clone(), &inside).is_none(),
+                "{id}: another project's library is dropped"
+            );
+            assert!(scrub_data(other, &inside).is_none(), "{id}: fail closed");
+        }
+    }
+
+    /// #3568: an error reason that names another project's library file is
+    /// the generic refusal; one that names a file inside, or none, is kept.
+    /// A library of B and a library that does not exist read alike.
+    #[test]
+    fn a_reason_naming_a_path_outside_is_the_generic_refusal() {
+        let b = Some("library `/b/parts.snxlib` has no part `X-9`".to_string());
+        assert_eq!(
+            scrub_reason(b, &inside).as_deref(),
+            Some(OUTSIDE_REASON),
+            "a path outside"
+        );
+        let own = Some("library `/a/parts.snxlib` has no part `X-9`".to_string());
+        assert_eq!(scrub_reason(own.clone(), &inside), own);
+        let none = Some("library `0194` is not a library of the document's project".to_string());
+        assert_eq!(scrub_reason(none.clone(), &inside), none);
+        let windows = Some("cannot read C:\\other\\parts.snxlib.".to_string());
+        assert_eq!(scrub_reason(windows, &inside).as_deref(), Some(OUTSIDE_REASON));
+        assert_eq!(scrub_reason(None, &inside), None);
+    }
+
+    /// #3568: the app quotes a path in backticks, spaces included; the span is
+    /// judged whole.
+    #[test]
+    fn a_backticked_path_with_spaces_is_judged_whole() {
+        let outside = Some("library `/b/my parts/a b.snxlib` has no part `X-9`".to_string());
+        assert_eq!(
+            scrub_reason(outside, &inside).as_deref(),
+            Some(OUTSIDE_REASON)
+        );
+        let own = Some("library `/a/my parts/a b.snxlib` has no part `X-9`".to_string());
+        assert_eq!(scrub_reason(own.clone(), &inside), own);
+        // Text beside an accepted span that is path-like itself is not judged.
+        let beside = Some("`/a/x.snxlib` and /b/y.snxlib".to_string());
+        assert_eq!(
+            scrub_reason(beside, &inside).as_deref(),
+            Some(OUTSIDE_REASON)
+        );
+    }
+
+    /// #3568: a path form that cannot be judged whole is the generic refusal,
+    /// quoted or not.
+    #[test]
+    fn a_path_form_that_cannot_be_judged_is_the_generic_refusal() {
+        for reason in [
+            r"cannot read \\server\share\parts.snxlib",
+            "cannot read `\\\\server\\share\\parts.snxlib`",
+            "cannot read ~/x",
+            "cannot read `~/x`",
+            "cannot read file:///x",
+            "cannot read `file:///x`",
+            r"cannot read C:\x",
+            "cannot read `C:\\x`",
+            "cannot read ../x",
+            "cannot read `../x`",
+            "cannot read `a/x`",
+            "cannot read `//a/x`",
+            "cannot read `/a/x",
+            "cannot read /a/x with `unclosed",
+        ] {
+            assert_eq!(
+                scrub_reason(Some(reason.to_string()), &inside).as_deref(),
+                Some(OUTSIDE_REASON),
+                "{reason}"
+            );
+        }
+    }
+
+    /// #3568: a reason with nothing path-like reads as the app wrote it.
+    #[test]
+    fn a_reason_with_no_path_is_unchanged() {
+        for reason in [
+            "no document has the id",
+            "library `0194` is not a library of the document's project",
+            "operand `document`: expected a string, got `7`",
+            "the profile: café is not a unit",
+        ] {
+            let text = Some(reason.to_string());
+            assert_eq!(scrub_reason(text.clone(), &inside), text, "{reason}");
+        }
     }
 
     /// `find_items` filters its not-loaded files and recounts its elements.
