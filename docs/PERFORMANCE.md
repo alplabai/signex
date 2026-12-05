@@ -304,3 +304,43 @@ or a threshold was missed. Attach `routing-stress.json` and
 one failure; `--no-bench` skips the bench. Per PR, the cheap mode is
 `soak_short`: 150 actions with the fixed seed `0x2482` on the fixed
 boards, with every `cargo test`.
+
+## Hostile-operand walk timings (#3534, #3546)
+
+`test_adapter::hostile_tests::every_id_survives_junk_in_each_operand` gives
+each call under test 5 s (`DELIVER_LIMIT`) and the fixture's setup the
+adapter's 30 s. A Windows run once failed in setup; whether that was a
+runner stall or a real slow open is not settled. The walk prints every step
+that takes 1 s or more:
+
+- `SLOW setup open_document` / `SLOW setup open_from_tree`: one fixture
+  open, its handler and its delivery together.
+- `SLOW handler <id>`: the synchronous part of a call. It runs before the
+  5 s limit starts, so it is never counted as a hang.
+- `SLOW delivery <id>`: the background work of a call, under the 5 s limit.
+
+What the limit covers: one `TaskDriver::settle`, wall clock. The `update`
+calls it feeds messages through run on the test thread between task polls
+and cannot be interrupted, so a slow `update` uses up the limit and the next
+poll that waits fails. Each fixture builds a new multi-thread tokio runtime;
+document reads go through `spawn_blocking`, so a new fixture's first read
+also starts a blocking-pool thread.
+
+To settle it on Windows, run the walk alone with its output:
+
+```text
+cargo test -p signex-app --lib test_adapter::hostile_tests::every_id_survives_junk_in_each_operand -- --exact --nocapture
+```
+
+Read the result this way:
+
+- No `SLOW` lines and the walk passes: the earlier failure was a stall
+  outside this test's control.
+- `SLOW setup` lines spread across the run: opens are slow on that machine,
+  a real slowdown that the 30 s setup limit hides. Look into the open path
+  (file reads, scanning of new temp files) before raising any limit.
+- One cluster of `SLOW` lines of any kind at the same moment: a machine
+  stall. A cluster that reaches a call under test is the flake the issue
+  describes, with the 5 s limit unchanged.
+- `SLOW delivery` for the same ids on every run: that call is slow on that
+  machine, and a hang waiting to happen.

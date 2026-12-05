@@ -6,7 +6,8 @@ pub(crate) const EN_US: &str = "en-US";
 /// that are hardcoded or that overflow.
 pub(crate) const EN_XA: &str = "en-XA";
 
-pub(crate) const EN_US_SOURCES: [&str; 76] = [
+/// A `static`, not a `const`: one array at one address in every build.
+pub(crate) static EN_US_SOURCES: [&str; 76] = [
     include_str!("../locales/en-US/back_annotate.ftl"),
     include_str!("../locales/en-US/compare_board.ftl"),
     include_str!("../locales/en-US/board_query.ftl"),
@@ -88,10 +89,19 @@ pub(crate) const EN_US_SOURCES: [&str; 76] = [
 /// Every locale negotiation may pick, in language-code order.
 pub(crate) const AVAILABLE: [&str; 2] = [EN_US, EN_XA];
 
-/// The `.ftl` sources of `tag`; the pseudolocale reads the `en-US` ones.
-pub(crate) fn sources(tag: &str) -> &'static [&'static str] {
+/// The catalog whose sources `tag` reads, `None` for a tag with none. The
+/// pseudolocale reads the `en-US` catalog.
+pub(crate) fn source_catalog(tag: &str) -> Option<&'static str> {
     match tag {
-        EN_US | EN_XA => &EN_US_SOURCES,
+        EN_US | EN_XA => Some(EN_US),
+        _ => None,
+    }
+}
+
+/// The `.ftl` sources of `tag`, through [`source_catalog`].
+pub(crate) fn sources(tag: &str) -> &'static [&'static str] {
+    match source_catalog(tag) {
+        Some(EN_US) => &EN_US_SOURCES,
         _ => &[],
     }
 }
