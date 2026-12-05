@@ -32,7 +32,7 @@ use std::path::Path;
 
 use iced::advanced::renderer::Headless as _;
 use iced::widget::{canvas, stack};
-use iced::{Color, Element, Length, Rectangle, Size, Theme};
+use iced::{Color, Element, Length, Rectangle, Size, Theme, Widget as _};
 use iced_runtime::UserInterface;
 use iced_runtime::user_interface::Cache;
 use serde_json::json;
@@ -342,9 +342,9 @@ fn window_pixels(pcb: &PcbCanvas, with_text: bool) -> Vec<u8> {
         let texts = canvas(pcb.text_layer())
             .width(Length::Fill)
             .height(Length::Fill);
-        layers = layers.push(texts);
+        layers = layers.push(texts.boxed());
     }
-    let element: Element<'_, Message> = layers.width(Length::Fill).height(Length::Fill).into();
+    let element: Element<'_, Message> = layers.width(Length::Fill).height(Length::Fill).boxed();
     let window = Size::new(SIDE as f32, SIDE as f32);
     let mut renderer = crate::layout_probe::headless_renderer();
     let mut ui = UserInterface::build(element, window, Cache::default(), &mut renderer);
