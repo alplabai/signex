@@ -120,9 +120,13 @@ pub(super) fn view<'a>(look: Look<'a>, review: &'a ResyncReview) -> Element<'a, 
         ]
         .spacing(SP.xs);
         // Hovering the row outlines its block on the diagram.
-        let hover = mouse_area(container(body).padding(inset::horizontal(SP.m)).width(Length::Fill))
-            .on_enter(sent(ReviewEvent::RowHovered(Some(block))))
-            .on_exit(sent(ReviewEvent::RowHovered(None)));
+        let hover = mouse_area(
+            container(body)
+                .padding(inset::horizontal(SP.m))
+                .width(Length::Fill),
+        )
+        .on_enter(sent(ReviewEvent::RowHovered(Some(block))))
+        .on_exit(sent(ReviewEvent::RowHovered(None)));
         list = list.push(hover.boxed());
     }
     list = list.push(note(look, look.t(ids::BLOCK_DIAGRAM_REVIEW_MANUAL)));

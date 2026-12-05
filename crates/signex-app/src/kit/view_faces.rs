@@ -354,9 +354,11 @@ mod tests {
         assert_eq!(b.background, Some(Background::Color(Color::WHITE)));
         assert_eq!(b.text_color, Color::BLACK);
         assert_eq!(b.border, Border::default());
-        assert!(fill_ink(None, Color::BLACK)(&Theme::Dark, button::Status::Active)
-            .background
-            .is_none());
+        assert!(
+            fill_ink(None, Color::BLACK)(&Theme::Dark, button::Status::Active)
+                .background
+                .is_none()
+        );
     }
 
     /// The set button fills when primary and otherwise lights on hover; the
@@ -364,12 +366,26 @@ mod tests {
     #[test]
     fn the_picker_buttons_light_by_state() {
         let set = set_button(None, Color::WHITE, Color::BLACK);
-        assert!(set(&Theme::Dark, button::Status::Active).background.is_none());
-        assert!(set(&Theme::Dark, button::Status::Hovered).background.is_some());
+        assert!(
+            set(&Theme::Dark, button::Status::Active)
+                .background
+                .is_none()
+        );
+        assert!(
+            set(&Theme::Dark, button::Status::Hovered)
+                .background
+                .is_some()
+        );
         let primary = set_button(Some(Color::WHITE), Color::BLACK, Color::BLACK);
-        assert_eq!(primary(&Theme::Dark, button::Status::Active).border.width, 0.0);
+        assert_eq!(
+            primary(&Theme::Dark, button::Status::Active).border.width,
+            0.0
+        );
         let thumb = thumb_button(true, Color::WHITE, Color::BLACK, Color::BLACK);
-        assert_eq!(thumb(&Theme::Dark, button::Status::Active).border.width, 1.5);
+        assert_eq!(
+            thumb(&Theme::Dark, button::Status::Active).border.width,
+            1.5
+        );
         let off = thumb_button(false, Color::WHITE, Color::BLACK, Color::BLACK);
         assert_eq!(off(&Theme::Dark, button::Status::Active).border.width, 0.0);
     }
@@ -402,7 +418,10 @@ mod tests {
         assert_eq!(picked.border.width, SETUP_CARD_PICKED_BORDER);
         assert_eq!(picked.border.radius, Radii::GRAPHITE.card.into());
         let rest = setup_card(tokens, false)(&Theme::Light, button::Status::Active);
-        assert_eq!(rest.background, Some(Background::Color(ti(tokens.panel_bg))));
+        assert_eq!(
+            rest.background,
+            Some(Background::Color(ti(tokens.panel_bg)))
+        );
         let row = profile_row_look(&tokens, true, button::Status::Active);
         assert_eq!(row.background, picked.background);
         assert_eq!(row.border.radius, Radii::GRAPHITE.button.into());
@@ -435,7 +454,10 @@ mod tests {
         assert_eq!(e.background, Background::Color(w));
         assert_eq!((e.border.width, e.border.color), (1.0, k));
         let s = span_look(Some(w), Some(iced::font::Style::Italic));
-        assert_eq!((s.color, s.style), (Some(w), Some(iced::font::Style::Italic)));
+        assert_eq!(
+            (s.color, s.style),
+            (Some(w), Some(iced::font::Style::Italic))
+        );
     }
 
     /// The view insets are the values the views drew by hand.

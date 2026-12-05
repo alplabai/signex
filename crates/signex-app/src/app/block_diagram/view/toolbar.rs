@@ -179,7 +179,10 @@ pub(super) fn view<'a>(
 pub(super) fn show_ground<'a>(look: Look<'a>, on: bool) -> Element<'a, TabEvent> {
     let ink = ti(look.tokens.text);
     checkbox(on)
-        .style(form::checkbox_ink(ink, crate::panels::form_look::checkbox_style))
+        .style(form::checkbox_ink(
+            ink,
+            crate::panels::form_look::checkbox_style,
+        ))
         .size(TS.body)
         .labelled(look.t(ids::BLOCK_DIAGRAM_SHOW_GND))
         .text_size(TS.dense)

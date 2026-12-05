@@ -294,7 +294,11 @@ pub(super) fn quiet_pill<'a>(
         .height(m.badge_height)
         .padding(inset::horizontal(m.badge_pad_h))
         .align_y(Vertical::Center)
-        .style(tab_faces::tinted_radius(r.sunken, r.ink3, Radii::GRAPHITE.pill))
+        .style(tab_faces::tinted_radius(
+            r.sunken,
+            r.ink3,
+            Radii::GRAPHITE.pill,
+        ))
         .boxed()
 }
 

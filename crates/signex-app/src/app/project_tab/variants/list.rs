@@ -18,8 +18,8 @@ use super::super::{ProjectTabMsg, VariantRenameDraft};
 use super::edits::problem_words;
 use super::{GLYPH_PLUS, GLYPH_STAR, Manager, VariantManagerMsg, glyph, medium, pill, semibold};
 use crate::app::Message;
-use crate::styles::tokens::resolve;
 use crate::kit::tab_faces;
+use crate::styles::tokens::resolve;
 use crate::styles::{HAIRLINE, PillTone, Radii, ti};
 
 /// Width of the list, in `body`-size characters.

@@ -213,7 +213,11 @@ fn bar<'a>(look: Look<'a>, content: Element<'a, ReportTabMsg>) -> Element<'a, Re
     container(content)
         .padding([SP.xs, SP.m])
         .width(Length::Fill)
-        .style(crate::kit::tab_faces::tinted_radius(fill, ink, Radii::GRAPHITE.control))
+        .style(crate::kit::tab_faces::tinted_radius(
+            fill,
+            ink,
+            Radii::GRAPHITE.control,
+        ))
         .boxed()
 }
 

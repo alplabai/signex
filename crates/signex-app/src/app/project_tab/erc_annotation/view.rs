@@ -22,8 +22,8 @@ use super::super::table::{SP, TS, section};
 use super::{ErcFacts, ErcSource};
 use crate::app::Message;
 use crate::app::state::{LoadedProject, ProjectId};
-use crate::styles::tokens::resolve;
 use crate::kit::surface;
+use crate::styles::tokens::resolve;
 use crate::styles::{PillTone, Radii, ti};
 
 /// The words and tone of the rule source pill in the ERC rules card header.

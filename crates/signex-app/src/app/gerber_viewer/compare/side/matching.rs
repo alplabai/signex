@@ -207,9 +207,7 @@ fn picker<'a>(
             layer,
         ));
     }
-    container(choices)
-        .padding(inset::horizontal(SP.m))
-        .boxed()
+    container(choices).padding(inset::horizontal(SP.m)).boxed()
 }
 
 fn choice<'a>(

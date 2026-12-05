@@ -3,9 +3,9 @@
 //! count chips; the chosen tab has the `selected` fill and a 2 px
 //! accent underline.
 
-use iced::widget::{Row, Space, column, container, row, svg};
 #[cfg(test)]
 use iced::Background;
+use iced::widget::{Row, Space, column, container, row, svg};
 use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{UserText, ids, t};
 use signex_widgets::chips::ChipMetrics;

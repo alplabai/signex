@@ -20,10 +20,10 @@ use super::super::table::{SP, TS, TableRow, grid_table, icon_move_buttons, mono_
 use super::SheetRow;
 use super::preview;
 use crate::app::new_project::NewProjectState;
-use crate::kit::tab_faces;
 use crate::app::state::LoadedProject;
 use crate::app::view::dialogs::new_project::customize;
 use crate::app::{Message, ProjectMsg};
+use crate::kit::tab_faces;
 use crate::styles::{PillTone, ti, tokens::resolve};
 
 /// Width of the Page column (56 px).

@@ -10,9 +10,9 @@ use signex_widgets::{text, text_input};
 
 use super::{SWATCH, hatched, swatch, swatch_button};
 use crate::app::contracts::Channel;
-use crate::kit::{form, surface, view_faces};
 use crate::app::handlers::editing_commands::net_color_palette::{hex_of, parse_hex};
 use crate::app::{Message, NetColorMsg, Signex};
+use crate::kit::{form, surface, view_faces};
 use crate::styles::{
     DialogButtonKind, Radii, Spacing, TypeScale, chrome_px, dialog_body, dialog_button,
     dialog_footer, ti, tokens::resolve,
@@ -342,7 +342,12 @@ fn channel_gradient<'a>(
     let (knob, ring) = (r.raised, r.line_strong);
     let drag = slider(0..=u8::MAX, value, move |v| channel_dragged(chan, v))
         .height(2.0 * KNOB_RADIUS)
-        .style(view_faces::channel_slider(knob, ring, GRADIENT_H, KNOB_RADIUS));
+        .style(view_faces::channel_slider(
+            knob,
+            ring,
+            GRADIENT_H,
+            KNOB_RADIUS,
+        ));
     stack![lane, drag].width(Length::Fill).boxed()
 }
 

@@ -123,7 +123,9 @@ fn thumb<'a>(
         .padding(SP.xs)
         .width(Length::Fill)
         .on_press(PlaceDialogMsg::Chosen(index))
-        .style(view_faces::thumb_button(chosen, selected, hover_fill, accent))
+        .style(view_faces::thumb_button(
+            chosen, selected, hover_fill, accent,
+        ))
         .boxed()
 }
 

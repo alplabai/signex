@@ -16,9 +16,9 @@ use super::candidates::{
 use super::state::EditedPart;
 use super::wiring::{PinProblem, pin_problem};
 use crate::app::Message;
-use crate::library::alternate_supply_words::{SupplyValue, lifecycle_words, source_line};
 use crate::kit::metrics::STEP_XS_HALF as LINE_GAP;
 use crate::kit::{inset, surface};
+use crate::library::alternate_supply_words::{SupplyValue, lifecycle_words, source_line};
 use crate::library::picker::mono;
 use crate::styles::tokens::resolve;
 use crate::styles::{PillTone, Radii, Spacing, TypeScale, medium_font, pill, pill_colors, ti};

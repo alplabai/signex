@@ -429,7 +429,10 @@ mod tests {
     #[test]
     fn a_tint_carries_its_ink_only_while_set() {
         let on = tint_when(Some((A, B)), 2.0)(&Theme::Dark);
-        assert_eq!((on.background, on.text_color), (Some(Background::Color(A)), Some(B)));
+        assert_eq!(
+            (on.background, on.text_color),
+            (Some(Background::Color(A)), Some(B))
+        );
         let off = tint_when(None, 2.0)(&Theme::Dark);
         assert_eq!((off.background, off.text_color), (None, None));
         let s = tinted_radius(A, B, 5.0)(&Theme::Dark);
@@ -454,14 +457,21 @@ mod tests {
     #[test]
     fn a_drop_zone_washes_in_its_accent() {
         let s = drop_zone(A, 2.0, 4.0)(&Theme::Dark);
-        assert_eq!(s.background, Some(Background::Color(Color { a: 0.06, ..A })));
+        assert_eq!(
+            s.background,
+            Some(Background::Color(Color { a: 0.06, ..A }))
+        );
         assert_eq!(s.border.width, 2.0);
     }
 
     #[test]
     fn the_overlay_button_lights_under_the_pointer_unless_selected() {
         let rest = overlay_button(None, A, B, 2.0);
-        assert!(rest(&Theme::Dark, button::Status::Active).background.is_none());
+        assert!(
+            rest(&Theme::Dark, button::Status::Active)
+                .background
+                .is_none()
+        );
         assert_eq!(
             rest(&Theme::Dark, button::Status::Hovered).background,
             Some(Background::Color(A))
@@ -486,7 +496,11 @@ mod tests {
     fn the_plain_buttons_keep_their_fill_and_edge() {
         let r = card_button(A, B, (C, C), 0.0)(&Theme::Dark, button::Status::Active);
         assert_eq!((r.border.color, r.border.width), (C, HAIRLINE));
-        assert!(lit_cell(None, 0.0)(&Theme::Dark, button::Status::Active).background.is_none());
+        assert!(
+            lit_cell(None, 0.0)(&Theme::Dark, button::Status::Active)
+                .background
+                .is_none()
+        );
         let w = swatch_button(A, B, 3.0)(&Theme::Dark, button::Status::Active);
         assert_eq!(w.border.radius, Radius::from(3.0));
     }
@@ -501,9 +515,18 @@ mod tests {
             edge: B,
         };
         let bg = |on, status| choice_card(card, on)(&Theme::Dark, status).background;
-        assert_eq!(bg(true, button::Status::Hovered), Some(Background::Color(B)));
-        assert_eq!(bg(false, button::Status::Hovered), Some(Background::Color(C)));
-        assert_eq!(bg(false, button::Status::Active), Some(Background::Color(A)));
+        assert_eq!(
+            bg(true, button::Status::Hovered),
+            Some(Background::Color(B))
+        );
+        assert_eq!(
+            bg(false, button::Status::Hovered),
+            Some(Background::Color(C))
+        );
+        assert_eq!(
+            bg(false, button::Status::Active),
+            Some(Background::Color(A))
+        );
     }
 
     #[test]
@@ -514,7 +537,10 @@ mod tests {
         let rest = hover_framed_field(A, B, C, A, B)(&Theme::Dark, text_input::Status::Active);
         assert_eq!(rest.border.color, Color::TRANSPARENT);
         let hovered = hover_framed_field(A, B, C, A, B)(&Theme::Dark, text_input::Status::Hovered);
-        assert_eq!((hovered.background, hovered.border.color), (Background::Color(A), B));
+        assert_eq!(
+            (hovered.background, hovered.border.color),
+            (Background::Color(A), B)
+        );
         let editor = bare_editor(A, B, C)(&Theme::Dark, text_editor::Status::Active);
         assert_eq!(editor.value, B);
     }
@@ -525,7 +551,10 @@ mod tests {
         let quiet = built_in_pick(look, true)(&Theme::Dark, pick_list::Status::Active);
         assert_eq!(quiet.text_color, look.ink3);
         let set = built_in_pick(look, false)(&Theme::Dark, pick_list::Status::Active);
-        assert_eq!(set.text_color, look.field_style(pick_list::Status::Active).text_color);
+        assert_eq!(
+            set.text_color,
+            look.field_style(pick_list::Status::Active).text_color
+        );
     }
 
     #[test]

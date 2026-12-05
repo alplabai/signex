@@ -6,9 +6,7 @@
 
 use iced::alignment::{Horizontal, Vertical};
 use iced::widget::{canvas, column, container, row, stack};
-use iced::{
-    Alignment, Color, Element, Length, Point, Rectangle, Size, Theme, Widget as _, mouse,
-};
+use iced::{Alignment, Color, Element, Length, Point, Rectangle, Size, Theme, Widget as _, mouse};
 use signex_i18n::{I18n, UserText, ids, t};
 use signex_output::template::{Frame, FramePrimitive, lower_sheet_frame, standard_title_block};
 use signex_types::project::SheetDefaults;

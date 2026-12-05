@@ -8,8 +8,8 @@ use iced::{Element, Length, Widget as _};
 use signex_types::theme::ThemeTokens;
 
 use crate::app::Message;
-use crate::kit::surface;
 use crate::dock::{DockLayoutSnapshot, RegionLayout};
+use crate::kit::surface;
 use crate::styles::{Radii, ti, tokens};
 
 /// Gap between the blocks and around them, as in the mock.

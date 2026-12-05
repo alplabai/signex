@@ -202,9 +202,11 @@ fn more_menu<'a>(ctx: &Ctx) -> Element<'a, Message> {
     ]
     .spacing(SP.xs);
     let (fill, line) = (ti(tokens.panel_bg), ti(tokens.border));
-    let menu = container(rows)
-        .padding(SP.s)
-        .style(surface::framed(Some(fill), line, Radii::GRAPHITE.card));
+    let menu = container(rows).padding(SP.s).style(surface::framed(
+        Some(fill),
+        line,
+        Radii::GRAPHITE.card,
+    ));
     row![Space::new().width(Length::Fill), menu].boxed()
 }
 
