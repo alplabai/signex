@@ -4,13 +4,14 @@
 //! the first edit (decision Q12).
 
 use iced::widget::{column, container, row};
-use iced::{Alignment, Background, Border, Element, Length, Theme, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{ids, t};
 use signex_widgets::{button, text};
 
 use super::{Look, SP, TS};
 use crate::app::Message;
 use crate::app::notebook_tab::{NotebookMsg, NotebookTab};
+use crate::kit::tab_faces::tinted_radius;
 use crate::styles::Radii;
 
 /// `body` under the banner, when the tab was opened from a badge.
@@ -59,15 +60,7 @@ pub(super) fn banner<'a>(look: Look<'a>, tab: &'a NotebookTab) -> Option<Element
         container(content.wrap().vertical_spacing(SP.xs))
             .padding([SP.xs, SP.m])
             .width(Length::Fill)
-            .style(move |_: &Theme| container::Style {
-                background: Some(Background::Color(fill)),
-                text_color: Some(ink),
-                border: Border {
-                    radius: Radii::GRAPHITE.control.into(),
-                    ..Border::default()
-                },
-                ..container::Style::default()
-            })
+            .style(tinted_radius(fill, ink, Radii::GRAPHITE.control))
             .boxed(),
     )
 }

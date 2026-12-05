@@ -4,7 +4,7 @@
 
 use super::super::*;
 use iced::widget::{Row, Space, container, row, svg};
-use iced::{Background, Border, Color, Element, Length, Widget};
+use iced::{Color, Element, Length, Widget};
 use signex_i18n::{I18n, ids, t};
 use signex_output::{BomGrouping, BomValidationReport};
 use signex_types::theme::{ThemeId, ThemeTokens};
@@ -14,6 +14,7 @@ use signex_widgets::{Label, segmented, text, text_input};
 
 use crate::app::state::BomSidebarTab;
 use crate::choice::Choice;
+use crate::kit::form::frameless_input;
 use crate::styles::tokens::resolve;
 use crate::styles::{ChromeMetrics, Spacing, TypeScale, ti};
 
@@ -109,13 +110,7 @@ impl Signex {
             .padding(iced::Padding::ZERO)
             .size(TS.body)
             .width(Length::Fill)
-            .style(move |_: &iced::Theme, _| iced::widget::text_input::Style {
-                background: Background::Color(Color::TRANSPARENT),
-                border: Border::default(),
-                placeholder: ink4,
-                value: ink,
-                selection: Color { a: 0.4, ..ink },
-            });
+            .style(frameless_input(ink4, ink, ink));
         container(
             row![icon, input]
                 .spacing(SP.s)

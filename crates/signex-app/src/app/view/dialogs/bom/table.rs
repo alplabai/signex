@@ -10,7 +10,7 @@
 
 use super::super::*;
 use iced::widget::{Row, Space, column, container, mouse_area, row, scrollable};
-use iced::{Background, Color, Element, Length, Theme, Widget};
+use iced::{Color, Element, Length, Widget};
 use signex_i18n::UserText;
 use signex_output::{BomColumn, BomIssueSeverity, BomRow, ComputedCell};
 use signex_types::theme::ThemeTokens;
@@ -18,6 +18,8 @@ use signex_widgets::constraint_grid::{GridMetrics, GridStyle};
 use signex_widgets::{button, raw, text};
 
 use crate::app::state::BomPreviewState;
+use crate::kit::surface;
+use crate::kit::tab_faces::line_button;
 use crate::styles::tokens::resolve;
 use crate::styles::{ChromeMetrics, HAIRLINE, Spacing, TypeScale, ti};
 
@@ -297,14 +299,6 @@ pub(super) fn header_scrolled(source: scrollable::Source, x: f32) -> Message {
     Message::BomPreview(BomPreviewMsg::HeaderScrolled(x))
 }
 
-/// A container filled with `color`.
-fn filled(color: Option<Color>) -> impl Fn(&Theme) -> container::Style + 'static {
-    move |_| container::Style {
-        background: color.map(Background::Color),
-        ..container::Style::default()
-    }
-}
-
 impl Signex {
     /// The data grid: the sticky header over the scrolling lines.
     pub(super) fn bom_table(&self) -> Element<'_, Message> {
@@ -433,7 +427,7 @@ impl Signex {
                 })
                 .align_y(iced::alignment::Vertical::Center)
                 .clip(true)
-                .style(filled(fill));
+                .style(surface::fill(fill));
             // The release lands on the head under the cursor: the pressed
             // head itself sorts, another one takes the dragged column.
             heads = heads.push(
@@ -453,7 +447,7 @@ impl Signex {
                 let rule = container(Space::new())
                     .width(HAIRLINE)
                     .height(Length::Fill)
-                    .style(filled(Some(style.line)));
+                    .style(surface::fill(Some(style.line)));
                 let handle = container(rule)
                     .width(HANDLE_W)
                     .height(m.row_height)
@@ -481,11 +475,11 @@ impl Signex {
         column![
             container(strip)
                 .width(Length::Fill)
-                .style(filled(Some(style.header_fill))),
+                .style(surface::fill(Some(style.header_fill))),
             container(Space::new())
                 .width(Length::Fill)
                 .height(HAIRLINE)
-                .style(filled(Some(style.line))),
+                .style(surface::fill(Some(style.line))),
         ]
         .boxed()
     }
@@ -546,7 +540,7 @@ fn table_line<'a>(
         container(Space::new())
             .width(FLAG_EDGE)
             .height(Length::Fill)
-            .style(filled(edge)),
+            .style(surface::fill(edge)),
         number,
     ]
     .width(GUTTER_W)
@@ -597,7 +591,7 @@ fn table_line<'a>(
         container(Space::new())
             .width(Length::Fill)
             .height(HAIRLINE)
-            .style(filled(Some(style.line))),
+            .style(surface::fill(Some(style.line))),
     ]
     .width(Length::Fixed(table_width));
 
@@ -607,16 +601,7 @@ fn table_line<'a>(
         .padding(iced::Padding::ZERO)
         .width(Length::Fixed(table_width))
         .on_press(Message::BomPreview(BomPreviewMsg::RowSelected(row_idx)))
-        .style(move |_: &Theme, status: button::Status| {
-            let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
-            // A flagged or selected line keeps its fill under the pointer.
-            let fill = rest.or(hovered.then_some(hover));
-            button::Style {
-                background: fill.map(Background::Color),
-                text_color: ink,
-                ..button::Style::default()
-            }
-        })
+        .style(line_button(rest, hover, ink))
         .boxed()
 }
 

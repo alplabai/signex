@@ -32,15 +32,6 @@ crates/signex-app/src/app/view/dialogs/board_output/print_plan.rs inline_style_c
 crates/signex-app/src/app/view/dialogs/board_output/reports_table.rs inline_style_closures 1
 crates/signex-app/src/app/view/dialogs/board_output/reports_table.rs numeric_padding_spacing 1
 crates/signex-app/src/app/view/dialogs/board_reannotate.rs inline_style_closures 3
-crates/signex-app/src/app/view/dialogs/bom/computed.rs inline_style_closures 6
-crates/signex-app/src/app/view/dialogs/bom/computed.rs numeric_padding_spacing 4
-crates/signex-app/src/app/view/dialogs/bom/rules.rs inline_style_closures 2
-crates/signex-app/src/app/view/dialogs/bom/sidebar.rs inline_style_closures 3
-crates/signex-app/src/app/view/dialogs/bom/sidebar.rs numeric_padding_spacing 1
-crates/signex-app/src/app/view/dialogs/bom/table.rs inline_style_closures 3
-crates/signex-app/src/app/view/dialogs/bom/template_menu.rs inline_style_closures 4
-crates/signex-app/src/app/view/dialogs/bom/template_menu.rs numeric_padding_spacing 4
-crates/signex-app/src/app/view/dialogs/bom/toolbar.rs inline_style_closures 1
 crates/signex-app/src/app/view/dialogs/change_component/compare.rs inline_style_closures 3
 crates/signex-app/src/app/view/dialogs/change_component/list.rs inline_style_closures 3
 crates/signex-app/src/app/view/dialogs/change_component/pin_map.rs inline_style_closures 3

@@ -4,6 +4,7 @@
 
 use iced::Size;
 use signex_notebook::Template;
+use signex_types::theme::{ThemeId, theme_tokens};
 
 use super::tests::{NOTEBOOK, app_in, app_with_notebook, open, send};
 use super::view::{Mark, marks};
@@ -86,6 +87,33 @@ fn the_empty_state_shows_both_templates_and_the_three_ways_in() {
         assert!(has(&texts, part), "{part} in {texts:?}");
     }
     assert!(!has(&texts, "Insert reference"), "nothing to insert into");
+}
+
+/// The empty state, the open notebook and a compile error build in both
+/// Graphite themes.
+#[test]
+fn the_tab_builds_in_both_graphite_themes() {
+    let (first, second, third) = (
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+    );
+    let (mut empty, empty_id) = app_in(first.path());
+    open(&mut empty, empty_id);
+    let (open_app, open_id) = app_with_notebook(second.path(), NOTEBOOK);
+    let (broken_app, broken_id) = app_with_notebook(third.path(), &broken());
+    let mut cases = [
+        (empty, empty_id, "Create from template"),
+        (open_app, open_id, "Recompiles as you type"),
+        (broken_app, broken_id, "Go to error"),
+    ];
+    for theme in [ThemeId::GraphiteLight, ThemeId::GraphiteDark] {
+        for (app, id, part) in &mut cases {
+            app.document_view.panel_ctx.tokens = theme_tokens(theme);
+            let texts = shown(app, *id);
+            assert!(has(&texts, part), "{theme:?}: {part} in {texts:?}");
+        }
+    }
 }
 
 #[test]
