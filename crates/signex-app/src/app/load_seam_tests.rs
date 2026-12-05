@@ -277,6 +277,31 @@ fn a_failed_active_install_lists_its_notice() {
     assert_listed_once(&name, before, &full);
 }
 
+/// T8, #2723: a sheet not in view whose engine fails to start lists its
+/// notice once. `Engine::new_with_path` cannot fail today, so the test runs
+/// the core call and projection of `install_schematic_at` with a failure.
+#[test]
+fn a_failed_install_behind_a_tab_lists_its_notice_once() {
+    let (mut app, _a) = opened("t8behind.snxsch", sheet("A4"));
+    let name = unique("t8gone");
+    let b = sheet_path(&name);
+    let stale = signex_engine::Engine::new_with_path(sheet("A4"), Some(b.clone())).unwrap();
+    app.document_state.engines.insert(b.clone(), stale);
+    let before = crate::diagnostics::logged_count(&name);
+
+    let failed = Err(signex_engine::EngineError::MissingPath);
+    let install = app.document_state.replace_engine_at(&b, failed);
+    assert!(!app.project_replaced_engine(&b, install));
+
+    assert!(!app.document_state.engines.contains_key(&b), "dropped");
+    let full = format!(
+        "[git] restore: {} was restored but its engine could not start: \
+         engine document path is not set",
+        b.display()
+    );
+    assert_listed_once(&name, before, &full);
+}
+
 /// T8: the placeholder notice for a symbol whose library entry is missing.
 #[test]
 fn opening_a_sheet_with_a_missing_library_entry_lists_the_placeholder_notice() {

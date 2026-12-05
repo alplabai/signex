@@ -5,8 +5,8 @@ use iced::widget::{container, text_input};
 use iced::{Background, Border, Color, Theme};
 use signex_types::theme::ThemeTokens;
 
+use super::paint::theme_color as ti;
 use crate::styles::radii::Radii;
-use crate::styles::ti;
 use crate::styles::tokens::resolve;
 
 /// Alpha of the sunken fill behind a read-only property row. A wash, not a

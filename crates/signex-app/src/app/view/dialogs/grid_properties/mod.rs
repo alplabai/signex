@@ -28,8 +28,9 @@ use super::*;
 use crate::app::GridPropertiesState;
 use crate::app::contracts::grid_properties::MULTIPLIERS;
 use crate::app::state::ModalId;
+use crate::kit::dialog_footer::FooterKind;
 use crate::library::editor::footprint::GridDisplay;
-use crate::styles::{DialogButtonKind, dialog_button, dialog_footer_split, ti};
+use crate::styles::ti;
 use preview::PreviewSize;
 
 /// Default type / spacing scales.
@@ -64,58 +65,45 @@ impl Signex {
         let tokens = &self.document_view.panel_ctx.tokens;
         let i18n: &I18n = self.ui_state.i18n.as_ref();
 
-        let header = self.modal_header(
-            graphite_header(
-                i18n.message_plain(ids::DIALOG_TITLE_GRID_PROPERTIES, &[]),
-                Some(i18n.message_plain(ids::DIALOG_GRID_NOTE, &[])),
-                None,
+        // The title bar's X closes like Cancel; Enter belongs to the step
+        // field (its `on_submit`), so the spec claims none.
+        let mut spec = self
+            .kit_dialog_spec(
+                "grid-properties",
+                ModalId::GridProperties,
+                t!(i18n, ids::DIALOG_TITLE_GRID_PROPERTIES).into(),
                 msg(GridPropertiesMsg::CancelPressed),
-                DIALOG_HEADER_H,
-                tokens,
-            ),
-            ModalId::GridProperties,
-        );
+                super::sizes::GRID_PROPERTIES,
+            )
+            .subtitle(t!(i18n, ids::DIALOG_GRID_NOTE).into())
+            .hint(t!(i18n, ids::DIALOG_GRID_FOOTER).into());
+        for (label, kind, action) in footer_buttons() {
+            spec = spec.action(kind, t!(i18n, label).into(), Some(msg(action)));
+        }
         let width = super::widgets::modal_card_width(
             self.ui_state.window_size,
             super::sizes::GRID_PROPERTIES.0,
         );
         let size = PreviewSize::new(width, st.preview_expanded, TS.caption);
-        let footer = dialog_footer_split(
-            vec![caption(t!(i18n, ids::DIALOG_GRID_FOOTER), tokens)],
-            footer_buttons()
-                .into_iter()
-                .map(|(label, kind, action)| {
-                    dialog_button(t!(i18n, label), kind, Some(msg(action)), tokens)
-                })
-                .collect(),
-        );
-
-        container(
-            column![
-                header,
-                grid_preview(st, size, i18n),
-                container(grid_form(st, i18n, tokens)).padding(SP.l),
-                footer,
-            ]
-            .width(self.dialog_width(ModalId::GridProperties, super::sizes::GRID_PROPERTIES)),
-        )
-        .style(crate::styles::modal_card(tokens))
-        .clip(true)
-        .boxed()
+        let body = column![
+            grid_preview(st, size, i18n),
+            container(grid_form(st, i18n, tokens)).padding(SP.l),
+        ];
+        crate::kit::modal_card(tokens, spec, body.boxed(), None)
     }
 }
 
 /// The footer buttons, left to right: Cancel discards, OK applies.
-pub(crate) fn footer_buttons() -> [(MessageId, DialogButtonKind, GridPropertiesMsg); 2] {
+pub(crate) fn footer_buttons() -> [(MessageId, FooterKind, GridPropertiesMsg); 2] {
     [
         (
             ids::DIALOG_BUTTON_CANCEL,
-            DialogButtonKind::Cancel,
+            FooterKind::Cancel,
             GridPropertiesMsg::CancelPressed,
         ),
         (
             ids::DIALOG_BUTTON_OK,
-            DialogButtonKind::Primary,
+            FooterKind::Primary,
             GridPropertiesMsg::Apply,
         ),
     ]

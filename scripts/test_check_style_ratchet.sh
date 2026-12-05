@@ -67,6 +67,14 @@ t="$(new_tree color_from_rgba8)"
 put "$t" $APP/x.rs 'let c = iced::Color::from_rgba8(1, 2, 3, 0.5);'
 expect color_from_rgba8 fail "$t"
 
+t="$(new_tree kit_opaque_rgb)"
+put "$t" $APP/x.rs 'let c = crate::kit::chrome_faces::paint::opaque_rgb(0.9, 0.1, 0.1);'
+expect kit_opaque_rgb fail "$t"
+
+t="$(new_tree kit_black_at)"
+put "$t" $APP/x.rs 'let c = black_at(0.4);'
+expect kit_black_at fail "$t"
+
 t="$(new_tree padding_number)"
 put "$t" $APP/x.rs 'column![].padding(4)'
 expect padding_number fail "$t"
@@ -84,6 +92,10 @@ expect spacing_float fail "$t"
 t="$(new_tree token_padding_and_spacing)"
 put "$t" $APP/x.rs 'column![].padding(SP.m).spacing(SP.s).padding(pad.0).spacing(s2)'
 expect token_padding_and_spacing pass "$t"
+
+t="$(new_tree longer_name_is_not_a_kit_constructor)"
+put "$t" $APP/x.rs 'let c = shade_black_at(tokens); let d = is_opaque_rgb(c);'
+expect longer_name_is_not_a_kit_constructor pass "$t"
 
 t="$(new_tree style_by_name)"
 put "$t" $APP/x.rs 'button(x).style(kit::button::primary(tokens)).style(card_style)'
