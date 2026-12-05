@@ -32,8 +32,9 @@ thread, the commands). Board reuse blocks are a separate store
   standard, schematic defaults, channel naming, harness and differential
   pair classes, sheet, board and profile defaults) and its files (#3456):
   its first sheet becomes the template's root sheet (else its first listed
-  sheet) whole, the other listed sheets are copied under their names with
-  new ids and listed, and the board is copied as `<project>.snxpcb`. A
+  sheet) whole, the other listed sheets are copied under their names, each
+  with a new sheet id (the objects on it keep theirs, as the root sheet's
+  do), and listed, and the board is copied as `<project>.snxpcb`. A
   listed file that is missing or outside the template folder refuses the
   template. So does a project named after one of the template's other
   sheets, in any case (`feedback` for a `feedback.snxsch`): its own first
@@ -206,7 +207,10 @@ New Schematic still asks where to save.
   user's library; the sheet picker's writes the sheet in view of that
   project, unsaved edits included, as `templates/sheets/<sheet name>.snxsch`
   of the project. A name already taken is refused; nothing is replaced. The
-  picker is read again after it.
+  picker is read again after it. New Project's footer keeps its "Enter to
+  create · Esc to cancel" hint beside the button; the sheet picker's footer
+  has no hint (Enter and Esc still create and cancel), while the plain
+  sheet and board setup dialogs keep it.
 
 The folders are read off the update thread when a picker first shows
 (`app/design_reuse/picker.rs`, `template_read.rs`); until then the

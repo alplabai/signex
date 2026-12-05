@@ -29,6 +29,7 @@ pub use picker::{TemplateFor, TemplateGroupKind, TemplatePicker, TemplatePickerM
 pub(crate) use save_template::PickerOwner;
 pub(crate) use store::{
     ProjectTemplate, apply_project_template_to, read_project_template, sheet_from_template,
+    subfolders_within,
 };
 
 use crate::app::agent::WaitingCommand;

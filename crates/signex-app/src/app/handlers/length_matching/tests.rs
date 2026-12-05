@@ -526,6 +526,30 @@ fn delete_group_with_also_delete_rule_takes_the_rule_from_the_project() {
 }
 
 #[test]
+fn a_machine_rule_is_not_offered_as_the_projects() {
+    // The project stores no rules, so this machine's stand in for Run DRC;
+    // the group's rule there is not the project's to delete (#3519).
+    let (mut app, path, _dir) = app();
+    app.document_state.projects[0].data.pcb_file = Some("board.snxpcb".into());
+    app.ui_state.machine_drc_rules.dsl = Some(RULES.into());
+    send(&mut app, LengthMatchingMsg::TabOpened);
+    let group = add_ddr(&mut app);
+    let facts = app.document_view.panel_ctx.length_matching.clone();
+    assert!(
+        facts.is_some_and(|f| !f.groups[0].has_rule),
+        "a machine rule is not the project's"
+    );
+    send(&mut app, LengthMatchingMsg::GroupDeleteAsked(group));
+    send(&mut app, LengthMatchingMsg::DeleteRuleToggled(true));
+    send(&mut app, LengthMatchingMsg::GroupDeleted(group));
+    assert!(board(&app, &path).options.length_groups.is_empty());
+    assert!(
+        app.document_state.projects[0].data.rules.is_none(),
+        "the machine's rules are not stored in the project"
+    );
+}
+
+#[test]
 fn delete_group_without_the_tick_keeps_the_rule() {
     let (mut app, path, _dir) = app();
     with_rules(&mut app);

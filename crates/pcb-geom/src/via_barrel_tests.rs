@@ -1,5 +1,6 @@
 use super::*;
 use signex_types::pcb::{LayerDef, PcbBoard, Point, Segment, Via, ViaType};
+use signex_types::pcb_arc::TrackArc;
 use uuid::Uuid;
 
 /// Centre of top copper to centre of bottom copper in the stack a 1.6 mm
@@ -94,6 +95,29 @@ fn a_via_left_on_one_layer_or_on_another_net_adds_nothing() {
     assert_eq!(net_via_barrels_mm(&b, 1), 0.0);
     assert!(close(net_matched_length_mm(&b, 1).unwrap(), 4.0));
     assert_eq!(net_via_barrels_mm(&b, 0), 0.0);
+}
+
+#[test]
+fn a_copper_arc_leaving_the_via_counts_its_barrel() {
+    // 4 mm on top into the via, then a bottom copper arc out of it: the
+    // routed length counts the arc, so the barrel between them counts too.
+    let mut b = board(
+        vec![track(1, (0.0, 0.0), (4.0, 0.0), "TopCopper", 1)],
+        vec![via(10, (4.0, 0.0), 1)],
+    );
+    b.free.arcs.push(TrackArc {
+        uuid: Uuid::from_u128(2),
+        start: Point::new(4.0, 0.0),
+        mid: Point::new(5.0, 1.0),
+        end: Point::new(6.0, 0.0),
+        width: 0.2,
+        layer: "BottomCopper".into(),
+        net: 1,
+        locked: false,
+        end_cap: Default::default(),
+    });
+    let barrels = net_via_barrels_mm(&b, 1);
+    assert!(close(barrels, THROUGH_BARREL_MM), "{barrels}");
 }
 
 #[test]

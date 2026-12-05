@@ -296,6 +296,19 @@ fn add_pcb_without_a_project_setup_opens_the_dialog() {
     }
 }
 
+/// #3519: a project whose stored board rules the dialog would not create
+/// (a via drill as wide as the via) gets the dialog, not a board made from
+/// them, even with every task Add PCB starts run.
+#[test]
+fn add_pcb_with_stored_board_rules_in_error_opens_the_dialog() {
+    let mut defaults = ProjectSetup::from_profile(SetupProfile::Advanced).defaults();
+    let pcb = defaults.pcb.as_mut().expect("the stored board rules");
+    pcb.via_drill_mm = pcb.via_diameter_mm;
+    let mut rig = rig_with(defaults);
+    add(&mut rig.app, menu_row("new_pcb_document"));
+    assert_dialog_and_nothing_made(&rig, "File/New/PCB, drill as wide as the via");
+}
+
 /// A second Add PCB is refused: the project holds one board (#1312).
 #[test]
 fn a_second_add_pcb_is_refused_and_shows_no_second_toast() {

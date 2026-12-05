@@ -76,6 +76,9 @@ pub struct PcbBoardPanelView {
     pub grid_draft_board: Option<std::path::PathBuf>,
     /// Other fields being typed, until Enter applies them (#2374).
     pub drafts: BTreeMap<BoardField, String>,
+    /// The board those fields were typed on: only that board shows or takes
+    /// them, as with the step (#3519).
+    pub drafts_board: Option<std::path::PathBuf>,
     /// The grid card whose ⋯ menu is open (#2386).
     pub grid_menu: Option<GridCard>,
     /// The grid card whose fields are shown under it.

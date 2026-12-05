@@ -64,9 +64,10 @@ and in its Properties, and an extra grid's step, Name and Origin X and Y)
 applies what was typed on Enter and when the field is left by a click
 elsewhere or Tab, as one undo step (#3477). Esc drops what was typed: the
 field shows the grid's value again and the board is not changed or marked
-modified (#3519), as Esc does in a drawing's number field (#2768). A step
-typed on one board and left after a switch to another board edits neither
-board, and the typed text is dropped without a message.
+modified (#3519), as Esc does in a drawing's number field (#2768). What is
+typed in any of these fields on one board and left after a switch to another
+board edits neither board, even a copy of the board holding a grid of the
+same id, and the typed text is dropped without a message (#3477, #3519).
 Other ends with 'Board materials & finish → Open Layer Stack': solder mask,
 silkscreen, surface finish, copper weights and materials live in the Layer
 Stack, so Board Options holds none of them.
