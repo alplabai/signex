@@ -96,7 +96,8 @@ impl StepContext {
         self
     }
 
-    /// Whether the via drills are cut into the board body.
+    /// Whether the via drills are cut into the board body (for tests).
+    #[cfg(test)]
     pub(crate) fn includes_vias(&self) -> bool {
         self.include_vias
     }
