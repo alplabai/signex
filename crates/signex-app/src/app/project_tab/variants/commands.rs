@@ -85,7 +85,8 @@ impl Signex {
             active_variant: Some(variant.clone()).filter(|name| !is_base_variant(name)),
             ..BomOptions::default()
         };
-        let (table, _) = self.bom_table_of(ctx, &opts);
+        let scope = self.project_library_ids(Some(project));
+        let (table, _) = self.bom_table_of(ctx, &opts, scope.as_ref());
         let lines: Vec<Value> = table
             .rows
             .iter()
