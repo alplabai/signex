@@ -9,7 +9,8 @@ use uuid::Uuid;
 use super::library_scope::{doc, entry, two_projects};
 use super::{call_settled, library_scope::RULE};
 
-const LINE: &str = "mpn:x";
+/// The stored form of the line key: an MPN is upper-cased.
+const LINE: &str = "mpn:X";
 
 fn key(library: Uuid, part: Uuid) -> String {
     format!("{library}/{part}")

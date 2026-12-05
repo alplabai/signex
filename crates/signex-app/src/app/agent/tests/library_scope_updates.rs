@@ -56,6 +56,17 @@ fn only_the_parts_the_request_updates_are_checked_for_scope() {
     let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let (mut app, id_a, id_b) = two_projects(a.path(), b.path());
     waiting(&mut app, a.path(), id_a, id_b);
+    let ticks = |app: &Signex| -> Vec<(String, bool)> {
+        let state = app.library.library_updates.as_ref().expect("waiting");
+        let mut ticks: Vec<_> = state
+            .entries
+            .iter()
+            .map(|entry| (entry.ref_des.clone(), entry.selected))
+            .collect();
+        ticks.sort();
+        ticks
+    };
+    let started = ticks(&app);
 
     let refused = call_settled(
         &mut app,
@@ -66,7 +77,7 @@ fn only_the_parts_the_request_updates_are_checked_for_scope() {
     assert!(refused.to_string().contains(RULE), "{refused}");
     let still = app.library.library_updates.as_ref().expect("still waiting");
     assert_eq!(still.entries.len(), 2, "the dialog is as it was");
-    assert!(still.entries.iter().all(|entry| !entry.selected));
+    assert_eq!(ticks(&app), started, "the ticks are as they were");
 
     let reply = call_settled(
         &mut app,

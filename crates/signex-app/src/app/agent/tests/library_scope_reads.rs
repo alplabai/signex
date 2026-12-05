@@ -205,7 +205,8 @@ fn update_pcb_with_the_board_closed_reads_only_the_projects_libraries() {
     // read runs with it off, which is the leak this test is for.
     app.agent.serving = false;
     closed_board(&mut app, a.path());
-    std::fs::remove_dir_all(b.path().join("B.snxlib")).expect("remove B's folder");
+    // B's root is its `.snxlib` file.
+    std::fs::remove_file(b.path().join("B.snxlib")).expect("remove B's library file");
     let named = b.path().display().to_string();
     let ask = |app: &mut Signex| {
         let reply = call_settled(
