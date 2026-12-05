@@ -71,6 +71,13 @@ impl Signex {
         self.document_view.dock.locate(kind).is_some() || self.detached_panel_window(kind).is_some()
     }
 
+    /// Whether `kind` is on screen: a detached window, a floating panel or
+    /// the front tab of an expanded dock region. A panel docked behind
+    /// another tab, or in a collapsed region, is open but not shown.
+    pub(crate) fn is_panel_shown(&self, kind: PanelKind) -> bool {
+        self.detached_panel_window(kind).is_some() || self.document_view.dock.is_frontmost(kind)
+    }
+
     /// Every panel kind that is open somewhere, in `ALL_PANELS` order.
     pub(crate) fn open_panels(&self) -> Vec<PanelKind> {
         crate::panels::ALL_PANELS

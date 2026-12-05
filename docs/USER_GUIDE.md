@@ -480,7 +480,11 @@ offered while a project is open and shows the tasks of the project in view.
 - Tick a task's box to check it off; it moves to the **Done** group. Tick
   it again to open it again. Click a group's heading to fold it.
 - Click a task's text to edit it: Enter saves, Esc puts the text back.
-  Point at a task and click the bin at its end to delete it.
+  Point at a task and click the bin at its end to delete it. An edit
+  belongs to the project it was opened in: when another project comes into
+  view, its box hides and the text waits until that project is in view
+  again, and Enter always saves it into its own project. Closing the panel
+  or the project drops an unsaved edit.
 - A linked task shows its link under the text, such as **R4 · power_in**.
   Click it to open that sheet or board with the object selected. When the
   object is no longer in the design, the link turns amber and reads **no
