@@ -10,8 +10,9 @@ use iced::{Color, Element, Point, Rectangle, Size};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::Label;
 use signex_widgets::property_illustration::{
-    Anchor, Callout, Cap, Fill, Illustration, Ink, Metrics, Paint, Part, Primitive, Stroke, Style,
-    TextLabel, TextRole, Tint, Weight, inert_illustration, label_width_em,
+    Anchor, Callout, Cap, FieldId, Fill, Illustration, IllustrationHover, IllustrationMsg, Ink,
+    Metrics, Paint, Part, Primitive, Stroke, Style, TextLabel, TextRole, Tint, Weight,
+    inert_illustration, label_width_em, property_illustration,
 };
 
 use super::metrics::{
@@ -79,6 +80,25 @@ pub struct ViaSectionSpec {
     pub hole_label: Label<'static>,
     pub depth_label: Label<'static>,
     pub caption: Label<'static>,
+    /// The fields each kind of part shows, so hovering a field lights them
+    /// (#3618); the default links none.
+    pub links: SectionLinks,
+}
+
+/// The fields the side view's parts are linked to, by what the part is.
+/// The surface names the fields; the kit only knows the parts.
+#[derive(Debug, Clone, Default)]
+pub struct SectionLinks {
+    /// The copper ring on each row, and the Diameter dimension.
+    pub ring: Vec<FieldId>,
+    /// The barrel's walls; the first is the Drill dimension's.
+    pub barrel: Vec<FieldId>,
+    /// The depth dimension.
+    pub depth: Vec<FieldId>,
+    /// The solder mask lines of both faces.
+    pub mask: Vec<FieldId>,
+    /// The fill, the plugs and the caps.
+    pub protection: Vec<FieldId>,
 }
 
 /// Where the side view puts things, in view units. Top to bottom: the
@@ -261,15 +281,18 @@ pub fn via_section_illustration(spec: &ViaSectionSpec) -> Illustration {
                 x = vx + reach + COPPER_GAP;
             }
             if rung {
-                parts.push(Part::new(
-                    rect(
-                        vx - g.pad_half,
-                        y - PAD_HALF_H,
-                        2.0 * g.pad_half,
-                        2.0 * PAD_HALF_H,
-                    ),
-                    edge_filled(colour, Tint::Strong, muted),
-                ));
+                parts.push(
+                    Part::new(
+                        rect(
+                            vx - g.pad_half,
+                            y - PAD_HALF_H,
+                            2.0 * g.pad_half,
+                            2.0 * PAD_HALF_H,
+                        ),
+                        edge_filled(colour, Tint::Strong, muted),
+                    )
+                    .linked_all(spec.links.ring.iter().cloned()),
+                );
             }
         }
         // A row outside the span is never bare (mockup row 96b). A bare
@@ -289,42 +312,53 @@ pub fn via_section_illustration(spec: &ViaSectionSpec) -> Illustration {
         }
     }
     parts.extend(protection::parts(spec, &g));
+    let links = &spec.links;
     for &vx in &g.via_x {
-        parts.extend(barrel(&g, vx, spec.is_micro, muted));
+        let walls = barrel(&g, vx, spec.is_micro, muted);
+        parts.extend(walls.into_iter().map(|w| w.linked_all(links.barrel.iter().cloned())));
     }
     let vx = g.via_x[0];
     let (diameter_label, diameter_line) = g.diameter_y;
-    parts.push(Part::callout(
-        Callout::new(
-            Point::new(vx - g.pad_half, diameter_line),
-            Point::new(vx + g.pad_half, diameter_line),
+    parts.push(
+        Part::callout(
+            Callout::new(
+                Point::new(vx - g.pad_half, diameter_line),
+                Point::new(vx + g.pad_half, diameter_line),
+            )
+            .label(spec.diameter_label.clone())
+            .label_at(Point::new(vx, diameter_label), Anchor::Middle),
         )
-        .label(spec.diameter_label.clone())
-        .label_at(Point::new(vx, diameter_label), Anchor::Middle),
-    ));
+        .linked_all(links.ring.iter().cloned()),
+    );
     let (hole_line, hole_label) = g.hole_y;
-    parts.push(Part::callout(
-        Callout::new(
-            Point::new(vx - g.hole_half, hole_line),
-            Point::new(vx + g.hole_half, hole_line),
+    parts.push(
+        Part::callout(
+            Callout::new(
+                Point::new(vx - g.hole_half, hole_line),
+                Point::new(vx + g.hole_half, hole_line),
+            )
+            .label(spec.hole_label.clone())
+            .label_at(Point::new(vx, hole_label), Anchor::Middle),
         )
-        .label(spec.hole_label.clone())
-        .label_at(Point::new(vx, hole_label), Anchor::Middle),
-    ));
+        .linked_all(links.barrel.first().cloned()),
+    );
     // The depth's label is centred on its line, right of it.
     let middle = (g.barrel.0 + g.barrel.1) / 2.0;
     let caption_h = text.line_height(TextRole::Caption);
-    parts.push(Part::callout(
-        Callout::new(
-            Point::new(g.depth_x, g.barrel.0),
-            Point::new(g.depth_x, g.barrel.1),
+    parts.push(
+        Part::callout(
+            Callout::new(
+                Point::new(g.depth_x, g.barrel.0),
+                Point::new(g.depth_x, g.barrel.1),
+            )
+            .label(spec.depth_label.clone())
+            .label_at(
+                Point::new(g.depth_x + gap / 2.0, middle + caption_h / 2.0),
+                Anchor::Start,
+            ),
         )
-        .label(spec.depth_label.clone())
-        .label_at(
-            Point::new(g.depth_x + gap / 2.0, middle + caption_h / 2.0),
-            Anchor::Start,
-        ),
-    ));
+        .linked_all(links.depth.iter().cloned()),
+    );
     let units_per_em = VIA_SECTION_VIEW_H / VIA_SECTION_VIEW_EM;
     Illustration::new(VIA_SECTION_VIEW_W, g.height)
         .height_em(g.height / units_per_em)
@@ -366,6 +400,21 @@ fn barrel(g: &SectionGeometry, vx: f32, is_micro: bool, muted: bool) -> Vec<Part
 pub fn via_section<'a, M: 'a>(tokens: &ThemeTokens, spec: &ViaSectionSpec) -> Element<'a, M> {
     inert_illustration(
         via_section_illustration(spec),
+        tokens,
+        TypeScale::DEFAULT.caption,
+    )
+}
+
+/// [`via_section`] lighting the parts `hover` points at, by the spec's
+/// `links`; its messages go to the surface's [`IllustrationHover`].
+pub fn via_section_linked<'a>(
+    tokens: &ThemeTokens,
+    spec: &ViaSectionSpec,
+    hover: &IllustrationHover,
+) -> Element<'a, IllustrationMsg> {
+    property_illustration(
+        via_section_illustration(spec),
+        hover,
         tokens,
         TypeScale::DEFAULT.caption,
     )

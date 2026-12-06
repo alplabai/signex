@@ -49,9 +49,12 @@ pub(super) fn parts(spec: &ViaSectionSpec, g: &SectionGeometry) -> Vec<Part> {
             .get(row)
             .map_or(Paint::Ink(Ink::Secondary), |c| Paint::Document(c.colour))
     };
+    let links = &spec.links;
+    let protecting = |part: Part| part.linked_all(links.protection.iter().cloned());
+    let masking = |part: Part| part.linked_all(links.mask.iter().cloned());
     let mut parts = Vec::new();
     for &vx in &g.via_x {
-        parts.extend(hole(g, vx, p, colour_of(top)));
+        parts.extend(hole(g, vx, p, colour_of(top)).into_iter().map(protecting));
     }
     let (first, last) = (g.rows_y[0], g.rows_y[rows - 1]);
     let faces = [
@@ -63,10 +66,10 @@ pub(super) fn parts(spec: &ViaSectionSpec, g: &SectionGeometry) -> Vec<Part> {
         if capped {
             let y = if is_top { edge - CAP_H } else { edge };
             for &vx in &g.via_x {
-                parts.push(Part::new(
+                parts.push(protecting(Part::new(
                     rect(vx - g.pad_half, y, 2.0 * g.pad_half, CAP_H),
                     edge_filled(colour_of(row), Tint::Strong, spec.read_only),
-                ));
+                )));
             }
         }
         let tented = if is_top {
@@ -80,7 +83,8 @@ pub(super) fn parts(spec: &ViaSectionSpec, g: &SectionGeometry) -> Vec<Part> {
             sp.expansion_mm.1
         };
         let opening = (reaches && !tented).then(|| opening_half(spec, sp, expansion));
-        parts.extend(mask(g, y, reaches && !spec.read_only, sp.mask, opening));
+        let lines = mask(g, y, reaches && !spec.read_only, sp.mask, opening);
+        parts.extend(lines.into_iter().map(masking));
     }
     parts
 }

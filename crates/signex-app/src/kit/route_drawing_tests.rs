@@ -39,6 +39,7 @@ fn spec(span: (usize, usize), diameter: f64, hole: f64) -> ViaSectionSpec {
         hole_label: label("Hole 0.200"),
         depth_label: label("1.677"),
         caption: label("Side view"),
+        links: Default::default(),
     }
 }
 

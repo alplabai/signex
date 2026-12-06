@@ -6,19 +6,21 @@
 //! Tools ▸ Restore Pad Shapes puts a ring back. Under it, a caption counts
 //! the removed rings, or names the rows a blind via does not drill. The
 //! faces carry the via's protection as the panel's cross-section did (mask,
-//! tent, fill, plug, caps; `kit::SectionProtection`).
+//! tent, fill, plug, caps; `kit::SectionProtection`), and its parts are
+//! linked to the fields they show, so hovering a field lights them.
 
-use iced::Element;
+use iced::{Element, Widget as _};
 use signex_i18n::{I18n, ListKind, Localized, MessageId, ids, t};
 use signex_types::pcb_layer::{PcbLayer, TechnicalLayer};
 use signex_types::pcb_pad_mask::MaskValue;
 use signex_types::pcb_via_protection::ViaProtection;
 use signex_widgets::Label;
 
+use super::drawing::{pad as pad_fields, via as via_fields};
 use super::rows::Look;
 use super::stack_rows::caption;
-use super::{MaskSideFacts, PadFacts, SideViewFacts, ViaFacts};
-use crate::kit::{RULE_OPENING_MM, SectionCopper, SectionProtection, ViaSectionSpec};
+use super::{MaskSideFacts, PadFacts, PcbPrimitiveMsg, PrimitiveCommon, SideViewFacts, ViaFacts};
+use crate::kit::{RULE_OPENING_MM, SectionCopper, SectionLinks, SectionProtection, ViaSectionSpec};
 use crate::panels::PanelMsg;
 use crate::pcb_canvas::layer_style::layer_colour;
 
@@ -125,16 +127,19 @@ impl SideSizes {
     }
 }
 
-/// The side view and the caption under it, as Via Stack and Pad Stack rows.
+/// The side view and the caption under it, as Via Stack and Pad Stack rows;
+/// the drawing lights the parts of the field `common.hover` points at.
 pub(super) fn rows<'a>(
     look: Look<'a>,
+    common: &PrimitiveCommon,
     side: &SideViewFacts,
     sizes: &SideSizes,
 ) -> Vec<Element<'a, PanelMsg>> {
-    let mut rows = vec![crate::kit::via_section(
-        look.tokens(),
-        &spec(look, side, sizes),
-    )];
+    let section = spec(look, side, sizes);
+    let drawn = crate::kit::via_section_linked(look.tokens(), &section, &common.hover)
+        .map(|m| PanelMsg::PcbPrimitive(PcbPrimitiveMsg::IllustrationHovered(m)))
+        .boxed();
+    let mut rows = vec![drawn];
     rows.extend(
         notes(&look.ctx.i18n, side)
             .into_iter()
@@ -198,6 +203,32 @@ pub(super) fn spec(look: Look<'_>, side: &SideViewFacts, sizes: &SideSizes) -> V
         hole_label: value(hole_id, sizes.hole_mm),
         depth_label: value(ids::PCB_PRIM_SIDE_DEPTH, side.depth_mm),
         caption: caption.into(),
+        links: links(sizes.is_pad),
+    }
+}
+
+/// The fields the side view's parts show, as the panels' own cross-sections
+/// linked them: a via's rings its Diameter, the barrel its Drill and Span,
+/// the depth its Span, the mask its tenting, the fill and caps its
+/// protection; a pad's copper its X-Size and layer, the barrel its hole,
+/// the mask its solder mask.
+fn links(is_pad: bool) -> SectionLinks {
+    if is_pad {
+        SectionLinks {
+            ring: vec![pad_fields::SIZE_X, pad_fields::LAYER],
+            barrel: vec![pad_fields::HOLE],
+            depth: Vec::new(),
+            mask: vec![pad_fields::MASK],
+            protection: Vec::new(),
+        }
+    } else {
+        SectionLinks {
+            ring: vec![via_fields::DIAMETER],
+            barrel: vec![via_fields::DRILL, via_fields::SPAN],
+            depth: vec![via_fields::SPAN],
+            mask: vec![via_fields::TENT],
+            protection: vec![via_fields::PROTECTION],
+        }
     }
 }
 

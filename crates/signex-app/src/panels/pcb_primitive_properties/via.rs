@@ -388,7 +388,7 @@ fn via_stack<'a>(look: Look<'a>, f: &'a ViaFacts) -> Option<Element<'a, PanelMsg
         s.push_row(chips);
     }
     if let (Some(side), Some(sizes)) = (&f.side, SideSizes::of_via(f)) {
-        for row in side_view::rows(look, side, &sizes) {
+        for row in side_view::rows(look, common, side, &sizes) {
             s.push_row(row);
         }
     }

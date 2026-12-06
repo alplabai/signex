@@ -392,6 +392,7 @@ fn the_side_view_follows_the_via_style_and_the_fields() {
         hole_label: signex_i18n::UserText::new("h").into(),
         depth_label: signex_i18n::UserText::new("x").into(),
         caption: signex_i18n::UserText::new("c").into(),
+        links: Default::default(),
     });
     let ratio = f64::from(side.pad_half / side.hole_half);
     assert!((ratio - 0.7 / 0.3).abs() < 1e-3, "{ratio}");
