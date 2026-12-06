@@ -93,6 +93,8 @@ pub struct EditState {
     pub add: Option<AddMpn>,
     pub review: Option<Vec<Proposal>>,
     pub approved: Option<ApprovedList>,
+    /// The list with no line (by its key) whose Move to line… is open.
+    pub moving: Option<String>,
 }
 
 impl EditState {

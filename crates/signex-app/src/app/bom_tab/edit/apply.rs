@@ -216,9 +216,13 @@ impl Signex {
         close(self);
         if edit.field == EditField::Mpn
             && let Some(next) = id_after_mpn(&line.id, &text)
-            && let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&project)
         {
-            tab.selected = Some(next);
+            if let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&project) {
+                tab.selected = Some(next.clone());
+            }
+            // The approved list follows the MPN: a General step of its own,
+            // right after the sheet edit.
+            self.bom_follow_mpn(project, &line.id, &next);
         }
         self.request_bom_studio_build(project)
     }

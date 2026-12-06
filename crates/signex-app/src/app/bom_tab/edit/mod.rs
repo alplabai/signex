@@ -16,6 +16,7 @@ mod card;
 mod keys;
 mod msg;
 mod state;
+mod stranded;
 mod suggest;
 mod update;
 mod view;
@@ -23,7 +24,7 @@ mod view;
 pub use msg::EditEvent;
 pub use state::EditState;
 
-pub(super) use card::{approved_block, review_panel};
+pub(super) use card::{approved_block, review_panel, stranded_block};
 pub(super) use keys::edit_key;
 pub(super) use view::{decorate_row, layers, mpn_cell, selection_bar, supplier_cell};
 

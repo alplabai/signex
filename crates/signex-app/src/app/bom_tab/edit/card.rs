@@ -378,3 +378,71 @@ pub(in crate::app::bom_tab) fn approved_block<'a>(
     }
     Some(block.boxed())
 }
+
+/// The most lines Move to line… offers.
+const MOVE_CHOICES: usize = 8;
+
+/// Each approved list that has no line, with Move to line…, which offers the
+/// selected line first and a few others. `None` when there is none.
+pub(in crate::app::bom_tab) fn stranded_block<'a>(s: &Studio<'a>) -> Option<Element<'a, Message>> {
+    let model = s.tab.model()?;
+    let keys = super::stranded::stranded_keys(s.alternates, model);
+    if keys.is_empty() {
+        return None;
+    }
+    let r = resolve(s.tokens);
+    let send = |event| s.send(TabEvent::Edit(event));
+    let mut block = Column::<Element<'a, Message>>::new()
+        .width(Length::Fill)
+        .spacing(SP.s)
+        .padding(SP.m);
+    for key in keys {
+        let mpn = super::stranded::mpn_of(&key).to_string();
+        block = block
+            .push(
+                text(t!(s.i18n, ids::BOM_STUDIO_STRANDED, "mpn" => mpn))
+                    .size(TS.body)
+                    .color(ti(s.tokens.warning))
+                    .wrapping(Wrapping::WordOrGlyph)
+                    .boxed(),
+            )
+            .push(s.button(
+                s.words(ids::BOM_STUDIO_MOVE_TO_LINE).into(),
+                kit_button::small(s.tokens),
+                Some(send(EditEvent::MoveListRequested(key.clone()))),
+            ));
+        if s.tab.edit.moving.as_deref() != Some(key.as_str()) {
+            continue;
+        }
+        let selected = s.tab.selected_line().map(|line| line.id.clone());
+        let mut lines: Vec<&StudioLine> = model
+            .lines
+            .iter()
+            .filter(|line| super::apply::is_keyed(&line.id) && line.id != key)
+            .collect();
+        lines.sort_by_key(|line| Some(&line.id) != selected.as_ref());
+        block = block.push(
+            text(s.words(ids::BOM_STUDIO_MOVE_PICK))
+                .size(TS.caption)
+                .color(r.ink3)
+                .boxed(),
+        );
+        for line in lines.into_iter().take(MOVE_CHOICES) {
+            let name = format!("{} · {}", line.value, line.designators.join(", "));
+            block = block.push(s.button(
+                UserText::new(name).into(),
+                kit_button::small(s.tokens),
+                Some(send(EditEvent::ListMoved {
+                    from: key.clone(),
+                    to: line.id.clone(),
+                })),
+            ));
+        }
+        block = block.push(s.button(
+            s.words(ids::BOM_STUDIO_ADD_CANCEL).into(),
+            kit_button::small(s.tokens),
+            Some(send(EditEvent::MoveListCancelled)),
+        ));
+    }
+    Some(block.boxed())
+}

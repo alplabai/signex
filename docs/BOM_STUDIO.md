@@ -170,8 +170,19 @@ Code: `crates/signex-app/src/app/bom_tab/edit/`.
 - **Find alternates** (the selection bar, or the row menu for one line) takes
   the details column: one proposal per ticked line with Accept and Reject, and
   Accept all. Accept all is one step.
-- Known limit: a line named `mpn:<MPN>` takes the new MPN as its key, so its
-  approved list under the old key is left behind, not moved.
+- **The list follows the MPN.** A line named `mpn:<MPN>` takes the new MPN as
+  its key, so an MPN edit moves its approved list to the new key as a General
+  step right after the sheet edit (two undo steps: sheets, then project) and
+  says so in Messages ("the approved list moved with the MPN: old → new"). A new
+  key that already has a list keeps it; the missing rows join after it, in
+  order, with no duplicate.
+- **Lists with no line.** The sheet and project undo stacks are separate, so
+  undoing one side can leave a list under an `mpn:` key no line has. Each such
+  list shows at the top of the details column as "Approved list for <MPN> has no
+  line" (and as a Messages line once per build) with **Move to line…**, which
+  offers the selected line first and a few others and moves the list there as
+  one General step, merged as above. Undoing that step strands it again, in
+  view.
 
 ## Empty states
 

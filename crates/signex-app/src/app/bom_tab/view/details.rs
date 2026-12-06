@@ -25,6 +25,19 @@ const KEY_WIDTH: f32 = 96.0;
 
 /// The details of the selected line, or the empty state.
 pub(super) fn view<'a>(s: &Studio<'a>) -> Element<'a, Message> {
+    // Approved lists with no line are shown above whatever else the column
+    // shows, so none is ever out of sight.
+    let main = shown(s);
+    match crate::app::bom_tab::edit::stranded_block(s) {
+        Some(block) => Column::<Element<'a, Message>>::new()
+            .push(container(block).width(Length::Fill))
+            .push(main)
+            .boxed(),
+        None => main,
+    }
+}
+
+fn shown<'a>(s: &Studio<'a>) -> Element<'a, Message> {
     // The Find alternates review takes the column's place.
     if let Some(review) = crate::app::bom_tab::edit::review_panel(s) {
         return pane_scroll_room(s.tokens, review).boxed();

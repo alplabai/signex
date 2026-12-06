@@ -488,3 +488,99 @@ fn suggestions_match_the_lines_package_and_rating() {
     );
     assert_eq!(rating_text("Resistor thick film"), None);
 }
+
+impl Fixture {
+    fn stranded(&self) -> Vec<String> {
+        self.app.bom_stranded(self.id)
+    }
+
+    /// `row(n)` listed under `key`, straight into the project.
+    fn list(&mut self, key: &str, rows: &[u128]) {
+        for n in rows {
+            self.app.document_state.projects[0]
+                .data
+                .add_bom_alternate(key, &row(*n))
+                .expect("listed");
+        }
+    }
+}
+
+#[test]
+fn an_mpn_edit_moves_the_approved_list_as_a_step_of_its_own() {
+    let mut f = fixture();
+    let line = f.line_of("10k");
+    f.list(&line.id, &[10, 11]);
+    let said = |needle: &str| crate::diagnostics::logged_count(needle);
+    let before = said("NEW-MV");
+    f.type_mpn(&line.id, "NEW-MV");
+    assert!(f.approved("mpn:OLD").is_empty());
+    assert_eq!(f.approved("mpn:NEW-MV"), vec![row(10), row(11)]);
+    assert_eq!(said("NEW-MV"), before + 1, "Messages says so");
+    // Two undo steps: the project's, then the sheets'.
+    assert!(f.app.step_project_tab_history(f.id, true));
+    assert_eq!(f.approved("mpn:OLD"), vec![row(10), row(11)]);
+    assert_eq!(f.mpn_on(&f.a, 1), "NEW-MV", "the sheets are still edited");
+    let a = f.a.clone();
+    assert_eq!(f.app.step_sheet_on(&a, true), Ok(true));
+    assert_eq!(f.mpn_on(&f.a, 1), "OLD");
+}
+
+#[test]
+fn undoing_only_the_sheet_strands_the_list_and_the_tab_says_so() {
+    let mut f = fixture();
+    let line = f.line_of("10k");
+    f.list(&line.id, &[10]);
+    f.type_mpn(&line.id, "NEW-S");
+    f.rebuild();
+    assert!(f.stranded().is_empty());
+    let a = f.a.clone();
+    assert_eq!(f.app.step_sheet_on(&a, true), Ok(true));
+    let said = crate::diagnostics::logged_count("NEW-S");
+    f.rebuild();
+    assert_eq!(f.stranded(), vec!["mpn:NEW-S".to_string()]);
+    assert_eq!(
+        crate::diagnostics::logged_count("NEW-S"),
+        said + 1,
+        "one Messages line per build"
+    );
+    let _ = f.app.view_bom_studio_tab(f.id);
+}
+
+#[test]
+fn move_to_line_fixes_it_as_one_step_and_undo_strands_it_again() {
+    let mut f = fixture();
+    let line = f.line_of("10k");
+    f.list(&line.id, &[10]);
+    f.type_mpn(&line.id, "NEW-T");
+    let a = f.a.clone();
+    assert_eq!(f.app.step_sheet_on(&a, true), Ok(true));
+    f.rebuild();
+    assert_eq!(f.stranded(), vec!["mpn:NEW-T".to_string()]);
+    f.edit(EditEvent::MoveListRequested("mpn:NEW-T".into()));
+    f.edit(EditEvent::ListMoved {
+        from: "mpn:NEW-T".into(),
+        to: "mpn:OLD".into(),
+    });
+    f.rebuild();
+    assert_eq!(f.approved("mpn:OLD"), vec![row(10)]);
+    assert!(f.stranded().is_empty());
+    assert!(tab(&f.app, f.id).edit.moving.is_none());
+    assert!(f.app.step_project_tab_history(f.id, true));
+    f.rebuild();
+    assert_eq!(f.stranded(), vec!["mpn:NEW-T".to_string()], "one undo");
+}
+
+#[test]
+fn moving_into_a_key_with_a_list_keeps_its_order_and_adds_no_duplicate() {
+    let mut f = fixture();
+    let line = f.line_of("10k");
+    f.list(&line.id, &[10, 11]);
+    f.list("mpn:NEW-M", &[11, 12]);
+    f.type_mpn(&line.id, "NEW-M");
+    assert_eq!(
+        f.approved("mpn:NEW-M"),
+        vec![row(11), row(12), row(10)],
+        "its own rows first, then the ones it lacked"
+    );
+    assert!(f.approved("mpn:OLD").is_empty());
+}

@@ -41,6 +41,8 @@ pub(super) struct Studio<'a> {
     pub i18n: &'a I18n,
     /// The project's variants besides Base.
     pub variants: &'a [String],
+    /// The project's approved lists, by line key.
+    pub alternates: &'a [signex_types::project::BomLineAlternates],
 }
 
 impl<'a> Studio<'a> {
@@ -110,6 +112,7 @@ impl Signex {
             tokens,
             i18n,
             variants: &project.data.variant_definitions,
+            alternates: &project.data.bom_alternates,
         };
         let body = Column::<Element<'_, Message>>::new()
             .width(Length::Fill)

@@ -123,4 +123,8 @@ define_ids! {
     BOM_STUDIO_NO_PROPOSAL = "bom-studio-no-proposal";
     BOM_STUDIO_APPROVED_TITLE = "bom-studio-approved-title";
     BOM_STUDIO_APPROVED_NONE = "bom-studio-approved-none";
+    BOM_STUDIO_LIST_MOVED = "bom-studio-list-moved";
+    BOM_STUDIO_STRANDED = "bom-studio-stranded";
+    BOM_STUDIO_MOVE_TO_LINE = "bom-studio-move-to-line";
+    BOM_STUDIO_MOVE_PICK = "bom-studio-move-pick";
 }

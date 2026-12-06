@@ -164,3 +164,9 @@ bom-studio-rejected = Rejected
 bom-studio-no-proposal = No equivalent found
 bom-studio-approved-title = Approved MPNs
 bom-studio-approved-none = No approved MPNs yet.
+# $old and $new are the MPNs (or line keys) the approved list moved between.
+bom-studio-list-moved = BOM Studio: the approved list moved with the MPN: { $old } → { $new }
+# $mpn is the MPN the list is kept under.
+bom-studio-stranded = Approved list for { $mpn } has no line
+bom-studio-move-to-line = Move to line…
+bom-studio-move-pick = Pick the line it belongs to:

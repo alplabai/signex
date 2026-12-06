@@ -110,6 +110,17 @@ impl Signex {
                     tab.edit.review = None;
                 }
             }
+            EditEvent::MoveListRequested(key) => {
+                if let Some(edit) = self.bom_edit_state(id) {
+                    edit.moving = Some(key);
+                }
+            }
+            EditEvent::MoveListCancelled => {
+                if let Some(edit) = self.bom_edit_state(id) {
+                    edit.moving = None;
+                }
+            }
+            EditEvent::ListMoved { from, to } => return self.bom_finish_move(id, &from, &to),
         }
         Task::none()
     }

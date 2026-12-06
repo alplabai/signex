@@ -45,4 +45,12 @@ pub enum EditEvent {
     ReviewClosed,
     /// Clear in the selection bar.
     SelectionCleared,
+    /// Move to line… of the list with no line, by its key.
+    MoveListRequested(String),
+    MoveListCancelled,
+    /// The list of `from` goes to the line `to`.
+    ListMoved {
+        from: String,
+        to: String,
+    },
 }
