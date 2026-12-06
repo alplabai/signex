@@ -98,12 +98,14 @@ impl BoardEngine {
             return Ok(Vec::new());
         }
         self.check_lease(&commands)?;
-        // #2507: a radial dimension follows its arc or circle in this step.
+        // #2507, #2906: a dimension follows what it measures in this step;
+        // one that follows an object's move needs where it was before.
         // #3499: a removed via or pad ring that copper of its net now
         // touches comes back in this step.
+        let marks = super::dimension_follow::follow_marks(&self.board);
         let (inverses, patches) = apply_all(&mut self.board, commands)
             .and_then(|(inverses, patches)| {
-                super::dimension_refit::refit_after(&mut self.board, inverses, patches)
+                super::dimension_refit::refit_after(&mut self.board, &marks, inverses, patches)
             })
             .and_then(|(inverses, patches)| {
                 restore_touched_rings(&mut self.board, inverses, patches)

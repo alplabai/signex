@@ -19,10 +19,15 @@ mod command;
 pub mod component;
 pub mod component_edit;
 pub mod designators;
+pub mod dimension_edges;
+pub mod dimension_follow;
 pub mod dimension_refit;
+#[cfg(test)]
+mod dimension_refit_kinds_tests;
 #[cfg(test)]
 mod dimension_refit_tests;
 pub mod draw;
+mod draw_dimension_kinds;
 mod draw_free;
 #[cfg(test)]
 mod draw_free_tests;

@@ -339,6 +339,11 @@ pub use super::draw_free::{
     new_radial_dimension,
 };
 
+pub use super::draw_dimension_kinds::{
+    AngularRefusal, EDGE_PICK_REACH_MM, LEADER_PICK_REACH_MM, angular_edge, angular_edges,
+    new_angular_dimension, new_circle_dimension, new_listed_dimension, with_leader_object,
+};
+
 /// Whether the polygon encloses any area, in integer nm (exact): false for
 /// fewer than three points, points on one line, or a point the geometry
 /// cannot hold.
