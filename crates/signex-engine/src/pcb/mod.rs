@@ -85,6 +85,8 @@ mod grid_tests;
 #[cfg(test)]
 mod pad_shape_tests;
 #[cfg(test)]
+mod perf_next6_tests;
+#[cfg(test)]
 mod replace_tests;
 #[cfg(test)]
 mod replay_guard_tests;
