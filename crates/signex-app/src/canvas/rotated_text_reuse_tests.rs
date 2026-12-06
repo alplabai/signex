@@ -548,8 +548,10 @@ fn straight_labelled_sheet(n: usize) -> SchematicSheet {
 /// reuse may differ from a fresh build in single edge pixels: the 26.6 fixed
 /// point the unhinted outlines are rounded to (alplabai/iced#157) flips the
 /// coverage of an aliased mesh pixel now and then. A zoomed frame passes when:
-/// (1) at most this share of the inked pixels is over 2/255;
-const ZOOM_OVER_SHARE_MAX: f64 = 0.001;
+/// (1) at most this share of the inked pixels is over 2/255. Approved by
+/// Caner 2026-12-06: measured 2/904 = 0.22%, so 2.3x headroom; the flips come
+/// from the 26.6 outline rounding;
+const ZOOM_OVER_SHARE_MAX: f64 = 0.005;
 /// (2) its ink mass is within this share of the fresh frame's;
 const ZOOM_INK_MASS_SHARE_MAX: f64 = 0.005;
 /// (3) and the whole-pixel shift, searched this far on each axis, that best
@@ -560,13 +562,62 @@ const ZOOM_SHIFT_SEARCH_PX: i32 = 3;
 /// the same camera's empty sheet, the sum of its three colour channels; a
 /// pixel is inked when that distance passes 2/255 in a channel in either
 /// frame.
-#[derive(Debug)]
 struct ZoomComparison {
     over: usize,
     inked: usize,
     zoomed_mass: f64,
     fresh_mass: f64,
     best_shift: (i32, i32),
+}
+
+impl ZoomComparison {
+    /// The conditions of the zoom pixel criterion this comparison fails.
+    fn tripped(&self) -> Vec<String> {
+        let tolerance = FRACTIONAL_PAN_TOLERANCE;
+        let mut tripped = Vec::new();
+        if self.over as f64 > ZOOM_OVER_SHARE_MAX * self.inked as f64 {
+            tripped.push(format!(
+                "(1) {} pixels over {tolerance}/255 of {} inked, more than {:.1}%",
+                self.over,
+                self.inked,
+                ZOOM_OVER_SHARE_MAX * 100.0
+            ));
+        }
+        if (self.zoomed_mass - self.fresh_mass).abs() > ZOOM_INK_MASS_SHARE_MAX * self.fresh_mass {
+            tripped.push(format!(
+                "(2) ink mass {:.0} against {:.0}, more than {:.1}% apart",
+                self.zoomed_mass,
+                self.fresh_mass,
+                ZOOM_INK_MASS_SHARE_MAX * 100.0
+            ));
+        }
+        if self.best_shift != (0, 0) {
+            tripped.push(format!(
+                "(3) best-matching shift {:?}, not (0, 0)",
+                self.best_shift
+            ));
+        }
+        tripped
+    }
+
+    /// The measurements, for the test output.
+    fn summary(&self) -> String {
+        let share = if self.inked == 0 {
+            0.0
+        } else {
+            100.0 * self.over as f64 / self.inked as f64
+        };
+        format!(
+            "{} pixels over {}/255 of {} inked ({share:.2}%), ink mass {:.0} vs {:.0}, \
+             best shift {:?}",
+            self.over,
+            FRACTIONAL_PAN_TOLERANCE,
+            self.inked,
+            self.zoomed_mass,
+            self.fresh_mass,
+            self.best_shift
+        )
+    }
 }
 
 /// Compare `zoomed` with `fresh` by the zoom pixel criterion, `blank` being
@@ -639,29 +690,11 @@ fn zoom_criterion(
         fresh_mass,
         best_shift: (best.0, best.1),
     };
-    let mut tripped = Vec::new();
-    if over as f64 > ZOOM_OVER_SHARE_MAX * inked as f64 {
-        tripped.push(format!(
-            "(1) {over} pixels over {tolerance}/255 of {inked} inked, more than {:.1}%",
-            ZOOM_OVER_SHARE_MAX * 100.0
-        ));
-    }
-    if (zoomed_mass - fresh_mass).abs() > ZOOM_INK_MASS_SHARE_MAX * fresh_mass {
-        tripped.push(format!(
-            "(2) ink mass {zoomed_mass:.0} against {fresh_mass:.0}, more than {:.1}% apart",
-            ZOOM_INK_MASS_SHARE_MAX * 100.0
-        ));
-    }
-    if measured.best_shift != (0, 0) {
-        tripped.push(format!(
-            "(3) best-matching shift {:?}, not (0, 0)",
-            measured.best_shift
-        ));
-    }
+    let tripped = measured.tripped();
     if tripped.is_empty() {
         Ok(measured)
     } else {
-        Err(format!("{}\n{measured:?}", tripped.join("; ")))
+        Err(format!("{}\n{}", tripped.join("; "), measured.summary()))
     }
 }
 
@@ -692,10 +725,9 @@ fn shifted_frame(
 
 /// After zooms inside one bucket that reused the retained outline layer, the
 /// frame reads like one built fresh at the same camera (#2128), by the zoom
-/// pixel criterion above. Measured: 2 pixels over 2/255 of
-/// <N: INKED COUNT, PENDING THE GW2 RUN> inked (2026-12-06, gw2, signex at
-/// the next4 head with iced at the alplabai/iced#157 rev), ink mass 63832 vs
-/// 63832, best shift (0,0). The criterion is checked against itself first:
+/// pixel criterion above. Measured: 2 pixels over 2/255 of 904 inked
+/// (0.22%), ink mass 364812 vs 364812, best shift (0,0) — 2026-12-06, gw2,
+/// iced at alplabai/iced#157. The criterion is checked against itself first:
 /// a frame moved by one pixel, and one missing a label, must fail it.
 #[test]
 fn a_zoomed_text_layer_renders_like_a_fresh_one() {
@@ -748,7 +780,7 @@ fn a_zoomed_text_layer_renders_like_a_fresh_one() {
     assert!(caught.contains("(2)"), "the missing label: {caught}");
 
     match zoom_criterion(&zoomed_frame, &fresh_frame, &blank) {
-        Ok(measured) => eprintln!("zoom pixel criterion passed: {measured:?}"),
+        Ok(measured) => eprintln!("zoom pixel criterion passed: {}", measured.summary()),
         Err(tripped) => panic!(
             "the zoomed layer differs from a fresh one: {tripped}\n\
              camera: built scale {BUCKET_START_SCALE}, live {:?}\n{}",

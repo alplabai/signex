@@ -411,7 +411,9 @@ nothing is deleted from either render path (Hakan's direction on #2128,
     scaled; stems are slightly softer than hinted ones. Hinting fitted each
     size to the pixel grid on its own, which a scaled layer cannot match. The
     zoom pixel test allows the single-pixel flips the 26.6 outline rounding
-    leaves (`zoom_criterion` in `canvas::rotated_text_reuse_tests`).
+    leaves (`zoom_criterion` in `canvas::rotated_text_reuse_tests`): per-pixel
+    2/255, ≤ 0.5% of inked pixels over it (measured 0.22%), ink mass within
+    0.5%, best whole-pixel shift (0, 0); approved by Caner 2026-12-06.
 
   The layer is reused only when:
   - the zoomed layer still covers the viewport;
