@@ -451,7 +451,24 @@ impl Signex {
                 .iter()
                 .find(|s| s.uuid == details.selected_uuid)
                 .map(|s| {
-                    crate::library::placed_part::part_supply(&self.library, s.library_id, s.row_id)
+                    // A part placed without its row link is matched by its
+                    // MPN field, as the BOM matches it.
+                    let mpn = signex_types::schematic::MPN_FIELDS
+                        .iter()
+                        .find_map(|wanted| {
+                            s.fields
+                                .iter()
+                                .find(|(key, value)| {
+                                    key.eq_ignore_ascii_case(wanted) && !value.trim().is_empty()
+                                })
+                                .map(|(_, value)| value.as_str())
+                        });
+                    crate::library::placed_part::part_supply(
+                        &self.library,
+                        s.library_id,
+                        s.row_id,
+                        mpn,
+                    )
                 });
             // Library name + drift for a placed library symbol (#912).
             if let Some(lib_id) = self

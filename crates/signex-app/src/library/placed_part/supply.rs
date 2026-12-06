@@ -1,10 +1,12 @@
 //! What a placed part's Properties show of its library row's supply (#1297):
 //! the lifecycle state and the best cached stock offer. Read from the open
 //! libraries' memory only; nothing is fetched. A part links to its row by
-//! `(library_id, row_id)`; one placed without that link has no supply.
+//! `(library_id, row_id)`, else by its MPN as the BOM matches it; one with
+//! neither has no supply.
 
 use chrono::Duration;
 use signex_library::{LifecycleState, best_stock_offer, current_pricing};
+use signex_output::bom::mpn_key;
 use uuid::Uuid;
 
 use crate::library::state::LibraryState;
@@ -36,26 +38,45 @@ pub struct PartSupply {
     pub offer: Option<StockOffer>,
 }
 
-/// The supply of the row `(library_id, row_id)` among the open libraries;
-/// empty when the link is missing or the row is not open.
+/// The supply of the row `(library_id, row_id)` among the open libraries,
+/// else of the first open row whose MPN is the part's `mpn` (the BOM's own
+/// matching, `bom_prices`); empty when neither finds a row.
 pub fn part_supply(
     library: &LibraryState,
     library_id: Option<Uuid>,
     row_id: Option<Uuid>,
+    mpn: Option<&str>,
 ) -> PartSupply {
-    let (Some(library_id), Some(row_id)) = (library_id, row_id) else {
+    let linked = library_id.zip(row_id).and_then(|(library_id, row_id)| {
+        let open = library
+            .open_libraries
+            .iter()
+            .find(|l| l.library_id == library_id)?;
+        let row = open
+            .tables
+            .values()
+            .flatten()
+            .find(|r| r.row_id == row_id)?;
+        Some((open, row))
+    });
+    let by_mpn = || {
+        let key = mpn_key(mpn?);
+        if key.is_empty() {
+            return None;
+        }
+        library.open_libraries.iter().find_map(|open| {
+            let row = open
+                .tables
+                .values()
+                .flatten()
+                .find(|r| mpn_key(&r.primary_mpn.mpn) == key)?;
+            Some((open, row))
+        })
+    };
+    let Some((open, row)) = linked.or_else(by_mpn) else {
         return PartSupply::default();
     };
-    let Some(open) = library
-        .open_libraries
-        .iter()
-        .find(|l| l.library_id == library_id)
-    else {
-        return PartSupply::default();
-    };
-    let Some(row) = open.tables.values().flatten().find(|r| r.row_id == row_id) else {
-        return PartSupply::default();
-    };
+    let row_id = row.row_id;
     let offer = open.pricing.get(&row_id).and_then(|cached| {
         let best = best_stock_offer(row, cached)?;
         let (distributor, price) = current_pricing(row, cached)
@@ -140,7 +161,7 @@ mod tests {
     #[test]
     fn a_fresh_offer_is_not_stale_and_names_its_distributor() {
         let (state, lib, row) = library_with_price(3, Some(41_200));
-        let supply = part_supply(&state, Some(lib), Some(row));
+        let supply = part_supply(&state, Some(lib), Some(row), None);
         assert_eq!(supply.state, Some(LifecycleState::Released));
         assert_eq!(
             supply.offer,
@@ -158,7 +179,9 @@ mod tests {
     fn an_offer_older_than_seven_days_is_stale() {
         let at = |days| {
             let (state, lib, row) = library_with_price(days, Some(10));
-            part_supply(&state, Some(lib), Some(row)).offer.unwrap()
+            part_supply(&state, Some(lib), Some(row), None)
+                .offer
+                .unwrap()
         };
         assert!(!at(STALE_PRICE_DAYS - 1).stale);
         assert!(at(STALE_PRICE_DAYS + 1).stale);
@@ -168,18 +191,44 @@ mod tests {
     #[test]
     fn unknown_stock_or_no_link_has_no_offer() {
         let (state, lib, row) = library_with_price(1, None);
-        let supply = part_supply(&state, Some(lib), Some(row));
+        let supply = part_supply(&state, Some(lib), Some(row), None);
         assert_eq!(supply.state, Some(LifecycleState::Released));
         assert_eq!(supply.offer, None);
         assert_eq!(
-            part_supply(&state, None, Some(row)),
+            part_supply(&state, None, Some(row), None),
             PartSupply::default(),
-            "a part placed without its link"
+            "a part placed without its link or an MPN"
         );
         assert_eq!(
-            part_supply(&state, Some(lib), Some(Uuid::now_v7())),
+            part_supply(&state, Some(lib), Some(Uuid::now_v7()), None),
             PartSupply::default(),
             "a row that is not open"
+        );
+    }
+
+    /// A part placed without its row link is found by its MPN, matched as
+    /// the BOM matches it (spaces and case ignored); an MPN no open row
+    /// has finds nothing.
+    #[test]
+    fn a_part_without_its_link_is_found_by_its_mpn() {
+        let (state, _, _) = library_with_price(2, Some(500));
+        let mpn = state.open_libraries[0]
+            .tables
+            .values()
+            .flatten()
+            .next()
+            .expect("the row")
+            .primary_mpn
+            .mpn
+            .clone();
+        assert!(!mpn.is_empty(), "the fixture row has an MPN");
+        let typed = format!("  {}  ", mpn.to_lowercase());
+        let supply = part_supply(&state, None, None, Some(&typed));
+        assert_eq!(supply.state, Some(LifecycleState::Released));
+        assert_eq!(supply.offer.map(|o| o.stock), Some(500));
+        assert_eq!(
+            part_supply(&state, None, None, Some("NOT-IN-ANY-LIBRARY")),
+            PartSupply::default()
         );
     }
 }
