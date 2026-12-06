@@ -31,7 +31,9 @@ partial last line, a line of a newer version) goes to standard error. See
 `docs/AGENT_JOURNALS.md`.
 
 `<project>` is a `.snxprj` (or a loose `.snxsch`). The exit code is `0` when
-every command was ok, `1` when a command was refused or failed, `2` for a
+every command was ok, `1` when a command was refused or failed or a headless
+run ended with a typed timing source its sheet refused (each is named on
+standard error and in the end-of-run Messages, #3579), `2` for a
 usage error, a project that cannot be opened or a run that cannot be placed
 (`--attach` or `--headless` below, an unsafe token file), and `2` for an
 internal error (the run's thread could not start, or the run panicked; the

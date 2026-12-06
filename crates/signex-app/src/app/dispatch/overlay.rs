@@ -84,6 +84,8 @@ impl Signex {
             OverlayMsg::DiskConflictOverwriteChosen => self.handle_disk_conflict_overwrite(),
             OverlayMsg::DiskConflictReloadChosen => self.handle_disk_conflict_reload(),
             OverlayMsg::DiskConflictSaveAsChosen => self.handle_disk_conflict_save_as(),
+            OverlayMsg::TimingDraftKeepOpenChosen => self.held_drafts_kept_open(),
+            OverlayMsg::TimingDraftDiscardChosen => self.held_drafts_discarded(),
             OverlayMsg::ErrorNoticeCopyPressed => match &self.document_view.error_notice {
                 Some(notice) => {
                     iced::clipboard::write(notice.copy_text(&self.ui_state.i18n)).discard()

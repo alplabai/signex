@@ -153,6 +153,7 @@ impl Signex {
         match self.write_timing_draft(&draft) {
             Landed::Written => {}
             Landed::Refused(reason) => {
+                draft.refusal = Some(reason.clone());
                 if retry || !draft.refused {
                     crate::diagnostics::log_warning(
                         t!(self.ui_state.i18n, ids::TIMING_DRAFT_REFUSED,
@@ -206,7 +207,7 @@ impl Signex {
     }
 
     /// What Messages calls the draft's diagram.
-    fn timing_draft_label(&self, draft: &TimingSource) -> String {
+    pub(super) fn timing_draft_label(&self, draft: &TimingSource) -> String {
         let engine = self.document_state.engines.get(&draft.sheet);
         let sheet = engine.map(signex_engine::Engine::document);
         let found = sheet.and_then(|sheet| {
@@ -237,24 +238,50 @@ impl Signex {
         Some((sheet, diagram.uuid))
     }
 
-    /// The sheets a typed timing draft waits on, in every Properties.
-    pub(crate) fn timing_draft_sheets(&self) -> Vec<std::path::PathBuf> {
+    /// Every typed timing draft, in every Properties.
+    pub(super) fn timing_drafts(&self) -> impl Iterator<Item = &TimingSource> {
         let docs = &self.document_view;
         std::iter::once(&docs.panel_ctx)
             .chain(docs.window_panel_ctx.values())
             .flat_map(|ctx| ctx.annotation.timing.drafts())
+    }
+
+    /// The sheets a typed timing draft waits on, in every Properties.
+    pub(crate) fn timing_draft_sheets(&self) -> Vec<std::path::PathBuf> {
+        (self.timing_drafts())
+            .map(|draft| draft.sheet.clone())
+            .collect()
+    }
+
+    /// [`Self::timing_draft_sheets`] without the refused drafts: what a
+    /// Save All can write (#3579).
+    pub(crate) fn writable_timing_draft_sheets(&self) -> Vec<std::path::PathBuf> {
+        (self.timing_drafts())
+            .filter(|draft| !draft.refused)
             .map(|draft| draft.sheet.clone())
             .collect()
     }
 
     /// Drop the timing drafts of the sheets `matches` picks, unwritten: a
-    /// discard throws them away with the sheet's other edits.
+    /// discard throws them away with the sheet's other edits. Each dropped
+    /// draft is said in Messages (#3578).
     pub(crate) fn drop_timing_drafts_where(&mut self, matches: &dyn Fn(&Path) -> bool) {
+        let mut dropped = Vec::new();
         for (_, panel) in self.timing_panels_mut() {
-            panel.owed.retain(|draft| !matches(&draft.sheet));
-            if panel.source.as_ref().is_some_and(|s| matches(&s.sheet)) {
-                panel.source = None;
+            dropped.extend(panel.owed.extract_if(.., |draft| matches(&draft.sheet)));
+            if let Some(source) = panel.source.take_if(|s| matches(&s.sheet))
+                && source.is_draft()
+            {
+                dropped.push(source);
             }
+        }
+        for draft in &dropped {
+            let label = self.timing_draft_label(draft);
+            crate::diagnostics::log_warning(
+                t!(self.ui_state.i18n, ids::TIMING_DRAFT_DISCARDED,
+                    "name" => label, "sheet" => draft.sheet.display().to_string())
+                .into_string(),
+            );
         }
     }
 

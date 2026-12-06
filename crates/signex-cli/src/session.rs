@@ -133,8 +133,9 @@ impl Session {
     }
 
     /// End the session: flush, exit, and name the documents with changes
-    /// that were not saved (nothing is saved at exit).
-    pub fn finish(mut self) -> Result<Vec<PathBuf>, String> {
+    /// that were not saved (nothing is saved at exit), and the line said for
+    /// each typed timing source left unwritten (#3579).
+    pub fn finish(mut self) -> Result<(Vec<PathBuf>, Vec<String>), String> {
         let mut unsaved: Vec<PathBuf> = self
             .app
             .document_state
@@ -152,7 +153,7 @@ impl Session {
         self.driver
             .settle(&mut self.app, end)
             .map_err(|error| format!("ending the session: {error}"))?;
-        Ok(unsaved)
+        Ok((unsaved, self.app.unwritten_timing_draft_lines()))
     }
 
     fn run(&mut self, request: &Request) -> (Status, Option<String>, Option<Value>) {

@@ -8,7 +8,8 @@ use signex_cli::{agent_log, catalog, run};
 
 /// A usage or boot error: the command line or the project is wrong.
 const EXIT_ERROR: u8 = 2;
-/// The run finished and a command was refused or failed.
+/// The run finished and a command was refused or failed, or a headless run
+/// ended with a typed timing source unwritten (#3579).
 const EXIT_NOT_OK: u8 = 1;
 /// The run's thread stack: the app's update path runs deep, and the main
 /// thread's stack is 1 MB on Windows (#2325).
@@ -29,7 +30,7 @@ fn main() -> ExitCode {
                 Err(error) => return fail(&format!("starting the run thread: {error}")),
             };
             match joined {
-                Ok(Ok(report)) if report.not_ok == 0 => ExitCode::SUCCESS,
+                Ok(Ok(report)) if report.is_ok() => ExitCode::SUCCESS,
                 Ok(Ok(_)) => ExitCode::from(EXIT_NOT_OK),
                 Ok(Err(error)) => fail(&error),
                 // The panic message is already on stderr (the default hook).

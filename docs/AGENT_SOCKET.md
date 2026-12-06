@@ -439,6 +439,8 @@ The last three are open to agents by the maintainer's decision (#1924):
   closing would drop their unconfirmed typing. The close route itself refuses
   an agent's close of a sheet with a pending title-block or paper-edge draft,
   naming the draft, so the person's text is never committed or dropped by an agent (#2546).
+  Both refuse the same way for a typed timing source draft on that sheet,
+  pending or refused, in the main window's Properties or a window's (#3578).
   A close that leaves the tab open, because the board's sketch could not be
   applied, is refused with that reason, never reported as run, for every
   caller.

@@ -60,6 +60,18 @@ pub struct RunReport {
     pub commands: u64,
     /// Lines whose status was not ok.
     pub not_ok: u64,
+    /// Typed timing sources a headless run ended with unwritten (#3579): the
+    /// run exits 1 when there is any.
+    pub unwritten_drafts: u64,
+}
+
+impl RunReport {
+    /// Whether the run exits 0: every line ok and nothing typed left
+    /// unwritten.
+    #[must_use]
+    pub fn is_ok(&self) -> bool {
+        self.not_ok == 0 && self.unwritten_drafts == 0
+    }
 }
 
 /// Where the commands of a run go.
@@ -182,9 +194,14 @@ fn run_headless(
     if options.capabilities.contains(&Capability::RunCells) {
         session.allow_cells(signex_app::headless::user_cell_trust_answers());
     }
-    let report = drive(&mut session, options, input, out)?;
+    let mut report = drive(&mut session, options, input, out)?;
 
-    let unsaved = session.finish()?;
+    let (unsaved, unwritten) = session.finish()?;
+    // Each is in Messages already; standard error says it too (#3579).
+    for line in &unwritten {
+        eprintln!("[signex-cli] {line}");
+    }
+    report.unwritten_drafts = unwritten.len() as u64;
     let saves = options.capabilities.contains(&Capability::Save);
     let note = if unsaved.is_empty() {
         "no unsaved changes".to_string()
@@ -215,6 +232,7 @@ fn drive(
     let mut report = RunReport {
         commands: 0,
         not_ok: 0,
+        unwritten_drafts: 0,
     };
     let mut emit_line = |line: &ResultLine| -> Result<(), String> {
         report.commands += 1;

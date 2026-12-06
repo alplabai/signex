@@ -346,6 +346,10 @@ impl Signex {
                 // so the sheet parks dirty like any other edit. Another
                 // sheet's drafts stay pending.
                 self.commit_title_block_drafts_where(|sheet| sheet == path);
+                // A timing source the sheet refused asks first (#3579).
+                if self.ask_if_held_on(&path) {
+                    return Task::none();
+                }
             }
             // A board in sketch mode takes its sketch before the dirty
             // check parks it; a refused bake keeps the tab open (#2234).
@@ -595,6 +599,10 @@ impl Signex {
                     .filter(|&i| i != keep_idx)
                     .collect();
                 indices.sort_unstable_by(|a, b| b.cmp(a));
+                // A refused timing draft asks before anything closes (#3579).
+                if self.ask_before_closing_tabs(&indices) {
+                    return Task::none();
+                }
                 let mut tasks = Vec::with_capacity(indices.len());
                 for i in indices {
                     tasks.push(self.close_tab_parking_dirty(i));
@@ -606,6 +614,10 @@ impl Signex {
                 }
             }
             A::CloseAll => {
+                let all: Vec<usize> = (0..self.document_state.tabs.len()).collect();
+                if self.ask_before_closing_tabs(&all) {
+                    return Task::none();
+                }
                 self.cancel_in_flight_reads();
                 let mut tasks = Vec::new();
                 for idx in (0..self.document_state.tabs.len()).rev() {
@@ -623,6 +635,9 @@ impl Signex {
                 // leaves the indices still to visit where they were.
                 let mut indices = self.strip_tabs_right_of(idx);
                 indices.reverse();
+                if self.ask_before_closing_tabs(&indices) {
+                    return Task::none();
+                }
                 let tasks: Vec<Task<Message>> = indices
                     .into_iter()
                     .map(|i| self.close_tab_parking_dirty(i))

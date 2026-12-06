@@ -86,3 +86,16 @@ properties-timing-read-only-sheet = This sheet is read-only.
 timing-draft-refused = The source typed for timing diagram { $name } was not written: { $reason }. It stays in Properties.
 # Messages: the diagram a typed source belonged to is gone from its sheet.
 timing-draft-dropped = The source typed for timing diagram { $name } was not written: the diagram is no longer on { $sheet }.
+# Messages: a typed source dropped with its sheet (a close that discards, Discard draft).
+timing-draft-discarded = The source typed for timing diagram { $name } on { $sheet } was dropped unwritten.
+# Messages: a headless session ended with a typed source its sheet refused.
+timing-draft-unwritten-at-end = Headless session ended with the typed timing source of diagram { $name } on { $sheet } not written: { $reason }.
+# The card a close or quit opens over typed sources that could not be written (#3579).
+timing-draft-held-title = Timing Source Not Written
+timing-draft-held-detail = These sheets hold a timing source that could not be written: { $drafts }
+timing-draft-held-line = { $sheet }, timing diagram { $name } ({ $reason })
+timing-draft-held-close-note = Keep open leaves these sheets open and closes the rest. Discard draft drops the typed text, then closes them.
+timing-draft-held-project-note = Discard draft drops the typed text, then closes the project.
+timing-draft-held-quit-note = Save All cannot write it. Discard draft drops the typed text, then quits.
+timing-draft-keep-open = Keep open
+timing-draft-discard = Discard draft

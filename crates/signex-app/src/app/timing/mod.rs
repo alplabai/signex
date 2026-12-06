@@ -14,6 +14,8 @@ mod sync;
 // #3522 W5: placing a diagram, its Properties and the Source draft.
 mod draft;
 pub(crate) mod edit;
+// #3578, #3579: a refused draft asks before a close or a quit.
+mod held;
 mod panel;
 pub(crate) mod place;
 // #3522 W6: lane ↔ net links, the cross-probe, bindings and the query.
@@ -32,6 +34,8 @@ mod tests_draft;
 #[cfg(test)]
 mod tests_draft_agent;
 #[cfg(test)]
+mod tests_draft_answer;
+#[cfg(test)]
 mod tests_draft_close;
 #[cfg(test)]
 mod tests_draft_quit;
@@ -43,6 +47,7 @@ mod tests_place;
 mod tests_window;
 
 pub use bind::TimingLaneMsg;
+pub use held::{HeldDraftsWait, HeldTimingDraft};
 pub use panel::TimingPanelMsg;
 pub use probe::{LaneMarks, LaneProbe};
 
