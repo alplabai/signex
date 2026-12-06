@@ -1621,7 +1621,8 @@ fn random_rubber_band_moves_never_change_the_netlist() {
 }
 
 /// Cases `(seed, index)` skipped by `property_run`: the engine refuses the
-/// move though the plain move joins the pin to nothing new (#TBD).
+/// move though the plain move joins the pin to nothing new (#3617; the
+/// cause is likely, not yet confirmed for case 723).
 pub(crate) const OVER_REFUSED: [(u64, usize); 1] = [(0x5EED_0963, 723)];
 
 /// One seeded run. Every case is held to the closure oracle, the overlap and
@@ -1638,8 +1639,8 @@ fn property_run(seed: u64, cases: usize) -> RunCounts {
             continue;
         };
         // An over-refusal known and safe (no wrong netlist), pinned apart by
-        // `the_over_refused_case_is_pinned` in carry_guard_tests (#TBD, see
-        // docs: issue-overrefusal). The draw above still advances the rng.
+        // `the_over_refused_case_is_pinned` in carry_guard_tests (#3617).
+        // The draw above still advances the rng.
         if OVER_REFUSED.contains(&(seed, index)) {
             continue;
         }

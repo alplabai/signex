@@ -498,7 +498,7 @@ fn the_collected_property_cases_hold() {
 /// over-refusal (safe: no wrong netlist). Skipped by `property_run` through
 /// `OVER_REFUSED`; held to every check of `property_case` here until fixed.
 #[test]
-#[ignore = "#TBD: joined_through_wire_end refuses when the wire end under the tip is the pin's own net (seed 0x5eed0963 case 723)"]
+#[ignore = "#3617: joined_through_wire_end likely refuses when the wire end under the tip is on the pin's own net (not yet confirmed for seed 0x5eed0963 case 723)"]
 fn the_over_refused_case_is_pinned() {
     let (seed, index) = (0x5EED_0963, 723);
     let case = case_at(seed, index).expect("the generator still draws this case");
