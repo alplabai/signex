@@ -91,7 +91,7 @@ pub(super) fn head<'a>(s: &Studio<'a>, supplier: &str) -> Element<'a, Message> {
     container(
         Column::<Element<'a, Message>>::new()
             .push(title.boxed())
-            .push(names),
+            .push(names.boxed()),
     )
     .height(Length::Fixed(TABLE_HEADER_HEIGHT))
     .padding(Padding {
@@ -213,9 +213,9 @@ pub(super) fn cell<'a>(
     TableCell::Element(
         Row::<Element<'a, Message>>::new()
             .align_y(Alignment::Center)
-            .push(stock)
-            .push(price)
-            .push(last)
+            .push(stock.boxed())
+            .push(price.boxed())
+            .push(last.boxed())
             .boxed(),
     )
 }

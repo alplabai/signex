@@ -55,7 +55,11 @@ pub(super) fn view<'a>(s: &Studio<'a>) -> Element<'a, Message> {
         .push(header)
         .push(crate::kit::divider::horizontal(s.tokens));
     if !s.tab.sourcing.collapsed {
-        pane = pane.push(pane_scroll_room(s.tokens, blocks(s, &lines)).height(Length::Fill));
+        pane = pane.push(
+            pane_scroll_room(s.tokens, blocks(s, &lines))
+                .height(Length::Fill)
+                .boxed(),
+        );
     }
     container(pane)
         .width(Length::Fill)
@@ -236,7 +240,7 @@ fn overage_field<'a>(s: &Studio<'a>, line: &StudioLine) -> Element<'a, Message> 
         .spacing(SP.s)
         .align_y(Alignment::Center)
         .push(caption(s, s.words(ids::BOM_STUDIO_OVERAGE)))
-        .push(value)
+        .push(value.boxed())
         .push(tag)
         .boxed()
 }
@@ -287,7 +291,7 @@ fn block<'a>(s: &Studio<'a>, line: &StudioLine, stacked: bool) -> Element<'a, Me
         for item in summary_items(s, line) {
             head = head.push(item);
         }
-        block = block.push(head);
+        block = block.push(head.boxed());
     }
     match sourced {
         Some(sourced) => {
@@ -340,9 +344,11 @@ fn legend<'a>(s: &Studio<'a>) -> Element<'a, Message> {
                         .width(Length::Fixed(10.0))
                         .height(Length::Fixed(10.0)),
                 )
-                .style(super::compare::frame_of(Some(fill), ring)),
+                .style(super::compare::frame_of(Some(fill), ring))
+                .boxed(),
             )
             .push(caption(s, s.words(words)))
+            .boxed()
     };
     let legend = Row::<Element<'a, Message>>::new()
         .spacing(SP.m)
@@ -355,7 +361,7 @@ fn legend<'a>(s: &Studio<'a>) -> Element<'a, Message> {
         .push(key(r.warn_soft, None, ids::BOM_STUDIO_SRC_LEGEND_SHORT));
     Column::<Element<'a, Message>>::new()
         .spacing(SP.xs)
-        .push(legend)
+        .push(legend.boxed())
         .push(caption(s, s.words(ids::BOM_STUDIO_SRC_LEGEND_NOTE)))
         .push(caption(s, s.words(ids::BOM_STUDIO_SRC_LEGEND_STORED)))
         .boxed()

@@ -89,7 +89,7 @@ pub(super) fn sheet_from(
         .iter()
         .map(|column| heading(i18n, column, currency))
         .collect();
-    let listed: Vec<Vec<Approved>> = lines.iter().map(|line| approved(*line)).collect();
+    let listed: Vec<Vec<Approved>> = lines.iter().map(|line| approved(line)).collect();
     let most = listed.iter().map(Vec::len).max().unwrap_or(0);
     let extra = if alternates == Alternates::ExtraColumns {
         most.saturating_sub(1)

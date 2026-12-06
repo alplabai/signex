@@ -186,6 +186,7 @@ fn cell(mpn: &str, distributor: &str) -> signex_types::project::BomFixedCell {
     signex_types::project::BomFixedCell {
         mpn: mpn.into(),
         distributor: distributor.into(),
+        unknown: Default::default(),
     }
 }
 

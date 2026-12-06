@@ -194,7 +194,8 @@ fn each_pick_rule_is_stored_for_the_line_and_read_back_on_a_reopen() {
         fixed,
         Some(&BomFixedCell {
             mpn: "P-1".into(),
-            distributor: "Mouser".into()
+            distributor: "Mouser".into(),
+            unknown: Default::default(),
         })
     );
     let reopened = sourced_built(&data(&app).bom_alternates, None);
@@ -247,6 +248,7 @@ fn a_fixed_cell_that_is_no_longer_offered_stays_saved_and_warns() {
         fixed: Some(BomFixedCell {
             mpn: "P-1".into(),
             distributor: "Gone".into(),
+            unknown: Default::default(),
         }),
         ..Default::default()
     }];
@@ -278,14 +280,16 @@ fn the_bulk_pick_fixes_every_ticked_line_with_stock_in_one_undo_step() {
         fixed(LINE_1),
         Some(BomFixedCell {
             mpn: "P-1".into(),
-            distributor: "Mouser".into()
+            distributor: "Mouser".into(),
+            unknown: Default::default(),
         })
     );
     assert_eq!(
         fixed(LINE_3),
         Some(BomFixedCell {
             mpn: "Q-1".into(),
-            distributor: "Mouser".into()
+            distributor: "Mouser".into(),
+            unknown: Default::default(),
         })
     );
     assert_eq!(fixed(LINE_2), None, "an unticked line is left alone");

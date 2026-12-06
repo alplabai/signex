@@ -84,7 +84,8 @@ fn heading<'a>(s: &Studio<'a>, suppliers: &[String]) -> Element<'a, Message> {
                     .color(r.ink3)
                     .font(semibold),
             )
-            .width(Length::Fixed(MPN_WIDTH)),
+            .width(Length::Fixed(MPN_WIDTH))
+            .boxed(),
         );
     for supplier in suppliers {
         row = row.push(
@@ -102,7 +103,8 @@ fn heading<'a>(s: &Studio<'a>, suppliers: &[String]) -> Element<'a, Message> {
                         .size(TS.caption)
                         .color(r.ink4)
                         .boxed(),
-                ),
+                )
+                .boxed(),
         );
     }
     row.push(
@@ -111,7 +113,8 @@ fn heading<'a>(s: &Studio<'a>, suppliers: &[String]) -> Element<'a, Message> {
             kit_button::small(s.tokens),
             None::<Message>,
         ))
-        .width(Length::Fixed(ADD_WIDTH)),
+        .width(Length::Fixed(ADD_WIDTH))
+        .boxed(),
     )
     .padding([SP.xs, SP.s])
     .boxed()
@@ -132,10 +135,11 @@ fn part_row<'a>(
     for supplier in suppliers {
         row = row.push(
             container(supplier_cell(s, line, sourced, part, supplier))
-                .width(Length::FillPortion(1)),
+                .width(Length::FillPortion(1))
+                .boxed(),
         );
     }
-    let row = row.push(Space::new().width(Length::Fixed(ADD_WIDTH)));
+    let row = row.push(Space::new().width(Length::Fixed(ADD_WIDTH)).boxed());
     let is_held = s
         .tab
         .sourcing
@@ -290,7 +294,8 @@ fn name_column<'a>(
                         .wrapping(Wrapping::None)
                         .boxed(),
                 )
-                .push(about),
+                .push(about.boxed())
+                .boxed(),
         )
         .push(remove)
         .boxed()
@@ -332,12 +337,14 @@ fn supplier_cell<'a>(
             .push(
                 text(s.words(ids::BOM_STUDIO_NONE))
                     .size(TS.body)
-                    .color(r.ink4),
+                    .color(r.ink4)
+                    .boxed(),
             )
             .push(
                 text(s.words(ids::BOM_STUDIO_SRC_NOT_CARRIED))
                     .size(TS.caption)
-                    .color(r.ink4),
+                    .color(r.ink4)
+                    .boxed(),
             )
             .boxed()
     };
@@ -516,8 +523,10 @@ fn tier_table<'a>(
                             .color(ink)
                             .font(mono()),
                     )
-                    .align_x(Horizontal::Right),
-                ),
+                    .align_x(Horizontal::Right)
+                    .boxed(),
+                )
+                .boxed(),
         );
     }
     table.boxed()

@@ -32,10 +32,10 @@ fn run(
     run_plan(plan, &mut resolve, &AtomicBool::new(false))
 }
 
-fn plan_of(path: &PathBuf, rows: &[Uuid]) -> RefreshPlan {
+fn plan_of(path: &std::path::Path, rows: &[Uuid]) -> RefreshPlan {
     RefreshPlan {
         libraries: vec![LibraryTarget {
-            path: path.clone(),
+            path: path.to_path_buf(),
             name: "Parts".into(),
             rows: rows.iter().copied().collect::<HashSet<_>>(),
         }],
@@ -265,11 +265,12 @@ fn the_plan_asks_for_the_rows_the_lines_use_and_no_others() {
     let (mpn_id, alt_id) = (by_mpn.row_id, alternate.row_id);
     let state = open_library(lib, vec![by_mpn, alternate.clone(), stranger]);
     let lines = built().model.lines;
-    let alternates = serde_json::from_value(serde_json::json!([{
-        "line": "lib/c10",
-        "rows": [format!("{lib}/{alt_id}")],
-    }]))
-    .expect("alternates");
+    let alternates: Vec<signex_types::project::BomLineAlternates> =
+        serde_json::from_value(serde_json::json!([{
+            "line": "lib/c10",
+            "rows": [format!("{lib}/{alt_id}")],
+        }]))
+        .expect("alternates");
 
     let plan = RefreshPlan::of(&lines, &alternates, &state);
     assert_eq!(plan.libraries.len(), 1);

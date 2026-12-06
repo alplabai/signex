@@ -17,9 +17,11 @@ use std::sync::Arc;
 use iced::Task;
 use signex_i18n::{ids, t};
 
-pub use job::{LibraryRefresh, RefreshOutcome, run_plan};
+pub use job::{RefreshOutcome, run_plan};
 pub use lines::message_lines;
-pub use plan::{LibraryTarget, RefreshPlan};
+#[cfg(test)]
+pub use plan::LibraryTarget;
+pub use plan::RefreshPlan;
 pub(super) use view::button;
 
 use super::msg::BomStudioMsg;

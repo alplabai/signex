@@ -3,7 +3,7 @@ use crate::layout_probe::{
     find, lay_out_containers, lay_out_scrollables, lay_out_texts, messages_on_click,
 };
 use iced::widget::container;
-use iced::{Element, Length, Size, Widget as _};
+use iced::{Element, Length, Size};
 use signex_i18n::UserText;
 use signex_types::theme::{ThemeId, theme_tokens};
 use signex_widgets::{Label, text};

@@ -193,6 +193,7 @@ impl Signex {
         Some(BomFixedCell {
             mpn: cell.mpn.clone(),
             distributor: cell.distributor.clone(),
+            unknown: Default::default(),
         })
     }
 
@@ -205,6 +206,7 @@ impl Signex {
             cell: BomFixedCell {
                 mpn: cell.mpn,
                 distributor: cell.distributor,
+                unknown: Default::default(),
             },
         };
         if self.bom_edit(id, &command) {
@@ -232,6 +234,7 @@ impl Signex {
                 BomFixedCell {
                     mpn: pick.cell.mpn,
                     distributor: pick.cell.distributor,
+                    unknown: Default::default(),
                 },
             ));
             lines.push(pick.id);
