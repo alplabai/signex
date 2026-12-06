@@ -363,18 +363,55 @@ fn quitting_cancels_the_refresh_and_waits_for_its_worker_to_finish() {
     );
     // The quit waits on the run's own flag: a worker that is saving sets it
     // when its commit is done, and the wait returns then, not before.
-    let finished = std::sync::Arc::clone(&run.finished);
-    let worker = std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_millis(150));
-        finished.store(true, Ordering::SeqCst);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            std::thread::sleep(std::time::Duration::from_millis(150));
+            run.finished.store(true, Ordering::SeqCst);
+        });
+        let start = std::time::Instant::now();
+        assert!(PricingRefreshRun::wait_finished(
+            std::slice::from_ref(&run.finished),
+            std::time::Duration::from_secs(5)
+        ));
+        assert!(start.elapsed() >= std::time::Duration::from_millis(100));
     });
-    let start = std::time::Instant::now();
-    assert!(PricingRefreshRun::wait_finished(
-        &run.finished,
-        std::time::Duration::from_secs(5)
+}
+
+#[test]
+fn one_quit_wait_covers_the_refresh_and_the_pricing_walk() {
+    let (mut app, _) = shown();
+    assert!(app.library.refresh_finished_flags().is_empty());
+    let run = register_run(&mut app, "/libs/Parts/Parts.snxlib");
+    assert_eq!(app.library.refresh_finished_flags().len(), 1);
+    app.library.pricing_refresh = Some(PricingRefreshRun {
+        library_path: PathBuf::from("/libs/Other/Other.snxlib"),
+        cancel: Default::default(),
+        finished: Default::default(),
+    });
+    let flags = app.library.refresh_finished_flags();
+    assert_eq!(flags.len(), 2);
+    assert!(
+        flags
+            .iter()
+            .any(|flag| std::sync::Arc::ptr_eq(flag, &run.finished))
+    );
+    // The wait holds until the slower of the two is done.
+    assert!(!PricingRefreshRun::wait_finished(
+        &flags,
+        std::time::Duration::from_millis(60)
     ));
-    assert!(start.elapsed() >= std::time::Duration::from_millis(100));
-    worker.join().unwrap();
+    run.finished.store(true, Ordering::SeqCst);
+    assert!(!PricingRefreshRun::wait_finished(
+        &flags,
+        std::time::Duration::from_millis(60)
+    ));
+    for flag in &flags {
+        flag.store(true, Ordering::SeqCst);
+    }
+    assert!(PricingRefreshRun::wait_finished(
+        &flags,
+        std::time::Duration::from_millis(60)
+    ));
 }
 
 #[test]

@@ -210,4 +210,8 @@ define_ids! {
     // Review fixes: refusals of the Preferred radio and of an MPN edit.
     BOM_STUDIO_PREFER_NEEDS_BASE = "bom-studio-prefer-needs-base";
     BOM_STUDIO_EDIT_MPN_FROM_LIBRARY = "bom-studio-edit-mpn-from-library";
+    // Lint fixes: the marks of the sourcing pane's buttons.
+    BOM_STUDIO_SRC_REMOVE_MARK = "bom-studio-src-remove-mark";
+    BOM_STUDIO_SRC_PANE_OPEN_MARK = "bom-studio-src-pane-open-mark";
+    BOM_STUDIO_SRC_PANE_CLOSED_MARK = "bom-studio-src-pane-closed-mark";
 }

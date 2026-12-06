@@ -84,7 +84,7 @@ fn pencil<'a>(s: &Studio<'a>, line: &StudioLine, field: EditField) -> Element<'a
     let ink = resolve(s.tokens).ink3;
     let face = tinted_glyph(crate::icons::static_glyph(PENCIL), TS.body, ink);
     button(face)
-        .padding(0)
+        .padding(iced::Padding::ZERO)
         .style(kit_button::bare)
         .on_press(s.edit_msg(EditEvent::Started {
             line: line.id.clone(),
@@ -169,7 +169,7 @@ pub(in crate::app::bom_tab) fn mpn_cell<'a>(
                 .color(r.ink4)
                 .wrapping(Wrapping::None),
         )
-        .padding(0)
+        .padding(iced::Padding::ZERO)
         .style(kit_button::bare)
         .on_press(s.edit_msg(EditEvent::Started {
             line: line.id.clone(),
@@ -346,7 +346,7 @@ pub(in crate::app::bom_tab) fn layers<'a>(
                 .width(Length::Fill)
                 .height(Length::Fill)
                 .align_x(Horizontal::Center)
-                .padding([SP.xl, 0.0])
+                .padding(inset::vertical(SP.xl))
                 .boxed(),
         );
     }

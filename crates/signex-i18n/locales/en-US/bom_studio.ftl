@@ -281,3 +281,7 @@ bom-studio-prefer-old-unlisted = BOM Studio: { $new } was not made the preferred
 # Review fixes: refusals that keep an edit from splitting the sheet from the library or the variants.
 bom-studio-prefer-needs-base = BOM Studio: the preferred MPN was not changed. Switch to Base to change the preferred MPN; it applies to every variant. Nothing changed.
 bom-studio-edit-mpn-from-library = BOM Studio: the MPN was not changed. It comes from the library part: change the part in its library, or replace it. Nothing changed.
+# Lint fixes: the marks of the sourcing pane's buttons, as catalog text.
+bom-studio-src-remove-mark = ×
+bom-studio-src-pane-open-mark = ▾
+bom-studio-src-pane-closed-mark = ▸

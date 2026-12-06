@@ -105,17 +105,17 @@ impl Signex {
         Task::none()
     }
 
-    /// Quit path: stop the pricing walk and wait (briefly) for its worker, so
-    /// the app never exits between the library write and its commit, which
-    /// would leave `.git/index.lock` behind. A walk that has not started
-    /// writing stops at its next check; one that is writing finishes first.
+    /// Quit path: stop the pricing walk and the BOM Studio refresh, and wait
+    /// (briefly) for their workers, so the app never exits between a library
+    /// write and its commit, which would leave `.git/index.lock` behind. A
+    /// walk that has not started writing stops at its next check; one that is
+    /// writing finishes first.
     pub(crate) fn wait_for_pricing_then(&mut self, next: Task<Message>) -> Task<Message> {
         self.library.cancel_pricing_refresh();
-        let next = self.wait_for_bom_refresh_then(next);
-        let Some(run) = &self.library.pricing_refresh else {
+        let finished = self.library.refresh_finished_flags();
+        if finished.is_empty() {
             return next;
-        };
-        let finished = Arc::clone(&run.finished);
+        }
         Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || {
@@ -127,7 +127,7 @@ impl Signex {
             |finished| {
                 if !finished {
                     crate::diagnostics::log_warning(
-                        "Quit: the pricing refresh was still saving after 5 s; exiting anyway.",
+                        "Quit: a price refresh was still saving after 5 s; exiting anyway.",
                     );
                 }
                 Message::noop()

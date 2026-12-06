@@ -188,7 +188,7 @@ pub(super) fn cell<'a>(
             .font(mono())
             .wrapping(Wrapping::None),
     )
-    .padding([0.0, SP.s])
+    .padding(crate::kit::inset::horizontal(SP.s))
     .style(kit_button::bare)
     .on_press(press);
     let price = container(price)

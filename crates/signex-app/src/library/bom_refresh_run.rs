@@ -28,6 +28,14 @@ impl LibraryState {
         }
     }
 
+    /// The `finished` flag of every refresh run still registered, the
+    /// pricing walk's and the BOM Studio refresh's, for one quit wait.
+    pub fn refresh_finished_flags(&self) -> Vec<Arc<AtomicBool>> {
+        let pricing = self.pricing_refresh.iter().map(|run| &run.finished);
+        let bom = self.bom_refresh.iter().map(|run| &run.finished);
+        pricing.chain(bom).map(Arc::clone).collect()
+    }
+
     /// Stop the BOM Studio refresh if it may write one of `libraries` (a
     /// library unmounting).
     pub fn cancel_bom_refresh_of(&self, libraries: &[PathBuf]) {
