@@ -11,8 +11,8 @@ use signex_library::{ComponentRow, ParamValue};
 use signex_output::bom::PriceQuote;
 
 use super::bom_prices::row_quotes;
+use super::search_words::{SearchKeys, SearchQuery, ValueWord};
 use super::state::LibraryState;
-use crate::panels::components_panel::query::{PanelQuery, SearchKeys, ValueWord};
 
 /// The parameters a `rating` is read from, in order: the generic rating,
 /// a voltage, a power and a current rating.
@@ -28,7 +28,7 @@ pub(crate) enum ValueFilter {
 /// What a search asks.
 #[derive(Debug, Clone)]
 pub(crate) struct PartSearch {
-    pub(crate) query: PanelQuery,
+    pub(crate) query: SearchQuery,
     pub(crate) value: Option<ValueFilter>,
     pub(crate) package: Option<String>,
     /// At most this tolerance.

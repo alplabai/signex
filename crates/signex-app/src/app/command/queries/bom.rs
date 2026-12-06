@@ -18,7 +18,7 @@ use crate::app::document_ids::NoProjectNamed;
 use crate::app::{Message, Signex};
 use crate::keymap::AppCommandId;
 use crate::library::part_search::{PartSearch, ValueFilter, search_parts};
-use crate::panels::components_panel::query::{PanelQuery, ValueWord};
+use crate::library::search_words::{SearchQuery, ValueWord};
 
 /// The most boards a build is priced for, and the most parts a search
 /// lists.
@@ -186,7 +186,7 @@ impl Signex {
             None => ValueFilter::Text(text.to_string()),
         });
         let search = PartSearch {
-            query: PanelQuery::parse(i18n, text_operand(args, "query").unwrap_or_default()),
+            query: SearchQuery::parse(i18n, text_operand(args, "query").unwrap_or_default()),
             value,
             package: trimmed(args, "package").map(str::to_string),
             tolerance: number(args, "tolerance")?,
