@@ -70,6 +70,41 @@ fn an_other_net_pour_keeps_clear_of_a_bare_barrel_and_fills_the_old_ring() {
     );
 }
 
+/// A 2.0 x 1.2 mm through pad with an older 0.8 mm `oval` drill (no exact
+/// slot), net 2, its Inner 1 ring removed, under the same net-1 pour. The
+/// drill cuts a slot along the pad's long side, x from -0.8 to 0.8 mm;
+/// a disc of the drill would end at 0.4 mm and let the pour flood into the
+/// plated slot wall.
+#[test]
+fn an_other_net_pour_keeps_clear_of_an_oval_drills_slot_tips() {
+    use signex_types::pcb::{DrillDef, PadShape, PadType};
+    let mut b = empty_board();
+    let mut part = crate::tool_fixture::pad_part(10, (0.0, 0.0), 1.0, 2);
+    let pad = &mut part.pads[0];
+    pad.pad_type = PadType::Thru;
+    pad.shape = PadShape::Oval;
+    pad.size = Point::new(2.0, 1.2);
+    pad.drill = Some(DrillDef {
+        diameter: 0.8,
+        shape: "oval".into(),
+        slot: None,
+    });
+    pad.removed_rings = vec!["Inner1Copper".into()];
+    b.footprints.push(part);
+    let mut pour = zone(2, 1, POUR_FILL, (-5.0, -5.0, 5.0, 5.0));
+    pour.layer = "Inner1Copper".into();
+    pour.clearance = 0.1;
+    b.zones.push(pour);
+    // Tip 0.8 mm out, clearance 0.1 mm: nothing inside 0.9 mm on the axis.
+    for x in [0.5, 0.6, 0.8, 0.85, -0.85] {
+        assert!(!filled_at(&b, at(x)), "filled {x} mm along the slot");
+    }
+    assert!(filled_at(&b, at(0.95)), "past the tip's clearance");
+    // Across the slot: 0.4 mm wall, so filled from 0.5 mm.
+    let across = PointNm::from_mm(Point::new(0.0, 0.55), "at").expect("a point");
+    assert!(filled_at(&b, across));
+}
+
 #[test]
 fn with_the_ring_kept_the_pour_keeps_clear_of_the_ring() {
     let kept = board(false);

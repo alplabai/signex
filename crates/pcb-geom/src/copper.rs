@@ -11,7 +11,7 @@ use signex_types::pcb_free::free_pad_frame;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 
 use crate::drawn_copper::{board_graphic_copper, board_text_copper, drawn_copper};
-use crate::drill_slot::pad_drill_slot;
+use crate::drill_slot::pad_hole_shape;
 use crate::free::arc_shapes;
 use crate::index::{ItemRef, track_shape, via_shape};
 use crate::pick_filter::PickKind;
@@ -298,22 +298,15 @@ pub fn via_pieces_full(via: &Via) -> Result<Vec<(u32, Shape)>, GeomError> {
 
 /// The copper a pad has: its [`pad_pieces_full`], and on a layer whose
 /// ring Remove Unused Pad Shapes took off (#3499) only the plated barrel:
-/// its slot, or a disc of the drill's size.
+/// the hole its drill cuts ([`pad_hole_shape`]: an exact slot, an older
+/// oval drill's slot, or a disc of the drill).
 pub fn pad_pieces(footprint: &Footprint, pad: &Pad) -> Result<Vec<(u32, Shape)>, GeomError> {
     let removed = pad_removed_layers(footprint, pad);
     let pieces = pad_pieces_full(footprint, pad)?;
     if removed == 0 {
         return Ok(pieces);
     }
-    let barrel = match pad_drill_slot(footprint, pad)? {
-        Some(slot) => Some(slot),
-        None => {
-            let diameter = pad.drill.as_ref().map_or(0.0, |d| d.diameter);
-            let radius = (mm_to_nm(diameter, "pad.drill")? / 2).abs();
-            let center = pad_world_center(footprint, pad)?;
-            (radius > 0).then_some(Shape::Disc { center, radius })
-        }
-    };
+    let barrel = pad_hole_shape(footprint, pad)?;
     Ok(with_barrel(pieces, removed, barrel))
 }
 

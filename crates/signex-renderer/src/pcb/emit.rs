@@ -263,14 +263,15 @@ fn pad_drill_mm(pad: &Pad) -> f32 {
     }
 }
 
-/// The outline of a through-hole pad's exact slot (#3128) in board mm, from
-/// `pcb-geom`; empty for a round drill or a slot that cannot be cut.
+/// The outline of a through-hole pad's slot in board mm, the hole the drill
+/// file cuts (`pcb_geom::pad_hole_shape`): an exact slot (#3128) or an
+/// older oval drill's; empty for a round drill or a slot that cannot be cut.
 fn pad_slot_outline(footprint: &Footprint, pad: &Pad) -> Vec<[f32; 2]> {
     if pad_drill_mm(pad) <= 0.0 {
         return Vec::new();
     }
-    match pcb_geom::pad_drill_slot(footprint, pad) {
-        Ok(Some(slot)) => slot
+    match pcb_geom::pad_hole_shape(footprint, pad) {
+        Ok(Some(slot @ pcb_geom::Shape::Capsule { .. })) => slot
             .ring(PAD_ARC_STEPS)
             .into_iter()
             .map(|p| point_to_xy(p.to_mm()))

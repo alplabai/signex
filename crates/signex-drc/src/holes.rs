@@ -9,8 +9,8 @@ use signex_types::pcb_layer::CopperLayer;
 use signex_types::pcb_stack::board_copper_layers;
 
 use pcb_geom::{
-    ItemRef, PointNm, Shape, layer_bit, mm_to_nm, pad_drill_slot, pad_layers, pad_removed_layers,
-    pad_shape, pad_world_center, via_layers, via_pieces, via_removed_layers,
+    ItemRef, PointNm, Shape, layer_bit, mm_to_nm, pad_drill_slot, pad_hole_shape, pad_layers,
+    pad_removed_layers, pad_shape, pad_world_center, via_layers, via_pieces, via_removed_layers,
 };
 
 use crate::limits::Object;
@@ -30,7 +30,8 @@ struct Hole {
     /// ring Remove Unused Pad Shapes took off (#3499), where only the
     /// barrel is left and no ring is checked.
     ring_layers: u32,
-    /// An exact slot's cut (#3128); `None` for a round hole at `object.at`.
+    /// A slot's cut, an exact one (#3128) or an older oval drill's
+    /// (`pcb_geom::pad_hole_shape`); `None` for a round hole at `object.at`.
     slot: Option<Shape>,
 }
 
@@ -146,10 +147,17 @@ fn pad_hole(footprint: &Footprint, pad: &Pad, item: ItemRef) -> Option<Hole> {
     let at = pad_world_center(footprint, pad).ok()?;
     let plated = pad.pad_type == PadType::Thru;
     let copper = mm_to_nm(pad.size.x.min(pad.size.y), "pad size").ok()?;
-    let slot = pad_drill_slot(footprint, pad).ok()?;
-    let ring = match &slot {
+    let ring = match pad_drill_slot(footprint, pad).ok()? {
         Some(_) => slot_ring(pad, drill)?,
+        // A round hole, or an older oval drill's slot, which keeps the
+        // ring the pad has across it.
         None => (copper - drill) / 2,
+    };
+    // The hole the drill file cuts (#3499): an older oval drill's slot
+    // too, not a disc.
+    let slot = match pad_hole_shape(footprint, pad).ok()? {
+        Some(cut @ Shape::Capsule { .. }) => Some(cut),
+        _ => None,
     };
     // A hole goes through the board: an unplated one is read on every
     // layer, so a board-wide rule applies to it.
