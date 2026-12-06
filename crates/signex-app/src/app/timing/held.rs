@@ -227,10 +227,11 @@ impl Signex {
     }
 
     /// A headless session ends: each refused timing draft is said in
-    /// Messages (#3579).
+    /// Messages (#3579), whole: the full path would push the reason past
+    /// the 160-byte record cut. `signex-cli` prints it on standard error.
     pub(crate) fn say_unwritten_timing_drafts(&self) {
         for line in self.unwritten_timing_draft_lines() {
-            crate::diagnostics::log_warning(line);
+            crate::diagnostics::log_worded_warning(line);
         }
     }
 }

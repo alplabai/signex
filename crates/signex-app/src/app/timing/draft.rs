@@ -277,7 +277,8 @@ impl Signex {
         }
         for draft in &dropped {
             let label = self.timing_draft_label(draft);
-            crate::diagnostics::log_warning(
+            // Whole: the full path would push the point past the record cut.
+            crate::diagnostics::log_worded_warning(
                 t!(self.ui_state.i18n, ids::TIMING_DRAFT_DISCARDED,
                     "name" => label, "sheet" => draft.sheet.display().to_string())
                 .into_string(),
