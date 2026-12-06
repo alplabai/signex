@@ -178,23 +178,18 @@ impl Findings {
 
 /// Every copper list entry the index entry `hit` stands for: for an item
 /// held as several parts, the part of its shape; else every per-layer copy.
-fn copies_of(
-    slots: &HashMap<ItemRef, Vec<usize>>,
-    items: &[CopperItem],
-    hit: &IndexedItem,
-) -> Vec<usize> {
-    let Some(copies) = slots.get(&hit.item) else {
-        return Vec::new();
-    };
-    if hit.item.is_multi_part() {
-        copies
-            .iter()
-            .copied()
-            .filter(|&j| items[j].shape == hit.shape)
-            .collect()
-    } else {
-        copies.clone()
-    }
+fn copies_of<'a>(
+    slots: &'a HashMap<ItemRef, Vec<usize>>,
+    items: &'a [CopperItem],
+    hit: &'a IndexedItem,
+) -> impl Iterator<Item = usize> + 'a {
+    let parts = hit.item.is_multi_part();
+    slots
+        .get(&hit.item)
+        .into_iter()
+        .flatten()
+        .copied()
+        .filter(move |&j| !parts || items[j].shape == hit.shape)
 }
 
 /// Whether `new` says more than `old` about one pair of items: a short over
