@@ -2,9 +2,9 @@
 //! units (`UNITS CUST 1`: millimetres in thousandths). See
 //! `docs/FABRICATION_OUTPUTS.md`, "Test netlist".
 
-use pcb_geom::{PointNm, mm_to_nm, pad_world_rotation_deg};
+use pcb_geom::{GeomError, PointNm, mm_to_nm, pad_world_rotation_deg};
 use signex_types::designator::{DesignatorStandard, stored_reference};
-use signex_types::pcb::{Footprint, Pad, PadType, PcbBoard};
+use signex_types::pcb::{Footprint, Pad, PadType, PcbBoard, Via};
 use signex_types::pcb_layer::CopperLayer;
 
 use super::collect::{pad_aperture, pad_openings};
@@ -31,6 +31,26 @@ impl Access {
             Access::Bottom => CopperLayer::Bottom,
         }
     }
+}
+
+/// Where a via is probed and its land there, nm: a face whose ring was
+/// removed (#3499) has no land, so it is probed from the other one; with
+/// both removed the plated hole is still probed from either, its size the
+/// drill's.
+fn via_access(via: &Via) -> (Access, Result<i64, GeomError>) {
+    let top = via.ring_removed_on(CopperLayer::Top);
+    let bottom = via.ring_removed_on(CopperLayer::Bottom);
+    let access = match (top, bottom) {
+        (true, false) => Access::Bottom,
+        (false, true) => Access::Top,
+        _ => Access::Both,
+    };
+    let mm = if top && bottom {
+        via.drill
+    } else {
+        via.diameter_on(access.copper())
+    };
+    (access, mm_to_nm(mm, "via.diameter"))
 }
 
 /// One test record before it is laid out.
@@ -80,7 +100,7 @@ pub(crate) fn write_ipc356(
     }
     for via in &board.vias {
         let at = PointNm::from_mm(via.position, "via.position");
-        let size = mm_to_nm(via.diameter_on(Access::Both.copper()), "via.diameter");
+        let (access, size) = via_access(via);
         let drill = mm_to_nm(via.drill, "via.drill");
         let (Ok(at), Ok(size), Ok(drill)) = (at, size, drill) else {
             *skipped += 1;
@@ -92,7 +112,7 @@ pub(crate) fn write_ipc356(
             designator: "VIA".to_string(),
             pin: String::new(),
             hole: Some((drill.abs(), true)),
-            access: Access::Both,
+            access,
             at: frame.point(at),
             size: (size.abs(), size.abs()),
             udeg: 0,
