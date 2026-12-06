@@ -47,15 +47,12 @@ impl LiveErcOutcome {
 
 pub(super) fn run_live_erc_job(inputs: LiveErcInputs) -> LiveErcOutcome {
     let LiveErcInputs { run, baselines } = inputs;
-    // The sheets as the run reads them: the active tab's render snapshot wins.
-    let mut read: HashMap<PathBuf, Arc<SchematicSheet>> = run
+    // The sheets as the run reads them: each engine's document.
+    let read: HashMap<PathBuf, Arc<SchematicSheet>> = run
         .open
         .iter()
         .map(|(path, sheet)| (path.clone(), Arc::new(sheet.clone())))
         .collect();
-    if let Some((path, snapshot)) = &run.active {
-        read.insert(path.clone(), Arc::new(snapshot.clone()));
-    }
     let scopes: HashMap<PathBuf, EditScope> = read
         .iter()
         .map(|(path, sheet)| {
