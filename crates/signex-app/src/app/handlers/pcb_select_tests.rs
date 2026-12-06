@@ -508,6 +508,108 @@ fn string_and_graphics_tools_place_from_canvas_clicks() {
     }
 }
 
+/// What the board canvas draws: the strokes, rings and fills of the scene
+/// both the CPU and the GPU mount render, and the texts its text layer
+/// paints.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Drawn {
+    lines: usize,
+    arcs: usize,
+    circles: usize,
+    polygons: usize,
+    texts: usize,
+}
+
+fn drawn(canvas: &PcbCanvas) -> Drawn {
+    let scene = canvas.gpu_scene().expect("the board is drawn");
+    let snapshot = canvas.active_renderer_snapshot().expect("a board snapshot");
+    Drawn {
+        lines: scene.lines.len() + scene.overlay_lines.len(),
+        arcs: scene.arcs.len(),
+        circles: scene.circles.len() + scene.overlay_circles.len(),
+        polygons: scene.polygons.len() + scene.top_polygons.len() + scene.overlay_polygons.len(),
+        texts: snapshot.texts.len(),
+    }
+}
+
+/// #2869 — what String and each Graphics tool place on the top overlay is
+/// in the board canvas's render: a string adds one text, a line one stroke,
+/// a circle one ring, and an arc, a rectangle and a text frame add strokes
+/// or text lines. Undo leaves the render as it was.
+#[test]
+fn string_and_graphics_tools_place_what_the_board_canvas_draws() {
+    use signex_types::pcb_layer::{PcbLayer, TechnicalLayer};
+    type Count = fn(&Drawn) -> usize;
+    fn lines(drawn: &Drawn) -> usize {
+        drawn.lines
+    }
+    fn circles(drawn: &Drawn) -> usize {
+        drawn.circles
+    }
+    fn texts(drawn: &Drawn) -> usize {
+        drawn.texts
+    }
+    // The tool, its clicks, what it adds to and whether by exactly one.
+    let cases: [(&str, &[(f64, f64)], Count, bool); 6] = [
+        ("place_board_string", &[(30.0, 22.0)], texts, true),
+        (
+            "place_board_line",
+            &[(26.0, 20.0), (34.0, 20.0)],
+            lines,
+            true,
+        ),
+        (
+            "place_board_graphic_arc",
+            &[(30.0, 22.0), (34.0, 22.0), (30.0, 26.0)],
+            lines,
+            false,
+        ),
+        (
+            "place_board_circle",
+            &[(30.0, 22.0), (33.0, 22.0)],
+            circles,
+            true,
+        ),
+        (
+            "place_board_rectangle",
+            &[(26.0, 18.0), (34.0, 26.0)],
+            lines,
+            false,
+        ),
+        (
+            "place_board_text_frame",
+            &[(26.0, 18.0), (34.0, 26.0)],
+            texts,
+            false,
+        ),
+    ];
+    let overlay = PcbLayer::Technical(TechnicalLayer::SilkscreenTop);
+    for (command, points, count, by_one) in cases {
+        let mut rig = rig();
+        let pick = crate::app::PcbViewMsg::ActiveLayerPicked(overlay);
+        let _ = rig.app.update(Message::Pcb(crate::app::PcbMsg::View(pick)));
+        let id = AppCommandId::new(command).expect("a catalog id");
+        let _ = rig.app.update(Message::Menu(MenuMessage::Command(id)));
+        let before = drawn(rig.canvas());
+        for &at in points {
+            rig.click(at);
+        }
+        assert_eq!(
+            placed_layers(rig.board()),
+            ["TopSilkscreen"],
+            "{command} placed one object"
+        );
+        let after = drawn(rig.canvas());
+        if by_one {
+            assert_eq!(count(&after), count(&before) + 1, "{command}: {after:?}");
+        } else {
+            assert!(count(&after) > count(&before), "{command}: {after:?}");
+        }
+        let _ = rig.app.update(Message::Edit(EditMsg::Undo));
+        assert_eq!(drawn(rig.canvas()), before, "{command}: undone");
+    }
+}
+
 fn board_json(app: &Signex, path: &std::path::Path) -> String {
     serde_json::to_string(app.document_state.pcb_board(path).expect("board")).unwrap()
 }
