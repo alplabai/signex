@@ -485,7 +485,16 @@ fn a_plain_pin_onto_a_wire_end_of_its_own_net_is_moved_not_refused() {
     assert!(engine.can_undo(), "the move did not go through\n{seen}");
     assert_eq!(net_of_pin(after, r1, "1").as_deref(), Some("A"), "{seen}");
     assert_eq!(net_of_pin(after, r1, "2").as_deref(), Some("B"), "{seen}");
-    assert_ne!(net_shape(after), net_shape(&sheet), "{seen}");
+    // The nets are the sheet's own (pin 1 on A, pin 2 on B), and R1 itself
+    // moved down by the move's 15 mm.
+    assert_eq!(net_shape(after), net_shape(&sheet), "{seen}");
+    let at = |s: &SchematicSheet| {
+        (s.symbols.iter())
+            .find(|symbol| symbol.uuid == r1)
+            .expect("R1")
+            .position
+    };
+    assert_eq!(at(after).y - at(&sheet).y, 15.0, "R1 moved\n{seen}");
 }
 
 /// The same move onto the end of a wire of another net (label C, a new label
