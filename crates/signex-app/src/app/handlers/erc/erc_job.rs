@@ -6,10 +6,11 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use signex_types::schematic::SchematicSheet;
+
 use crate::app::core::checks::erc::ViolationsByPath;
 use crate::app::core::checks::erc::{ErcRunOutcome, WaivedFinding};
 use crate::app::project_sheets::{self, OpenSheets};
-use crate::schematic_runtime::SchematicRenderSnapshot;
 
 /// Everything the job needs, captured from `update` as plain owned data.
 pub(super) struct ErcRunInputs {
@@ -17,8 +18,6 @@ pub(super) struct ErcRunInputs {
     pub open: OpenSheets,
     /// Open tabs that have an engine.
     pub tab_paths: Vec<PathBuf>,
-    /// The active tab's render snapshot, which wins over its engine's.
-    pub active: Option<(PathBuf, SchematicRenderSnapshot)>,
     /// Declared pages of the owning project.
     pub pages: Vec<PathBuf>,
     /// The netlist root; `None` when there is no active document.
@@ -62,6 +61,15 @@ pub(super) fn run_erc_check_job(
     run_job(inputs, false, confine)
 }
 
+/// The sheets of the open tabs as the run reads them: each engine's document.
+pub(super) fn open_tab_sheets(inputs: &ErcRunInputs) -> HashMap<PathBuf, SchematicSheet> {
+    inputs
+        .tab_paths
+        .iter()
+        .filter_map(|p| inputs.open.get(p).map(|s| (p.clone(), s.clone())))
+        .collect()
+}
+
 /// `logged`: a refused child reference is said in Messages as it is met;
 /// otherwise it is a warning of the outcome.
 fn run_job(
@@ -84,15 +92,7 @@ fn run_job(
         &mut warnings,
     );
 
-    // Live snapshots for open tabs; the active tab's render snapshot wins.
-    let mut snapshots: HashMap<PathBuf, SchematicRenderSnapshot> = inputs
-        .tab_paths
-        .iter()
-        .filter_map(|p| inputs.open.get(p).map(|s| (p.clone(), s.clone())))
-        .collect();
-    if let Some((path, snapshot)) = inputs.active {
-        snapshots.insert(path, snapshot);
-    }
+    let mut snapshots = open_tab_sheets(&inputs);
 
     // The project itself, from the one assembler the export and the cached
     // canvas netlist also use (#406).
@@ -298,7 +298,7 @@ fn run_job(
 /// their symbols, and the nets of the project netlist (of each sheet on its
 /// own when the run has no project root).
 fn checked_counts(
-    snapshots: &HashMap<PathBuf, SchematicRenderSnapshot>,
+    snapshots: &HashMap<PathBuf, SchematicSheet>,
     graph: &project_sheets::AssembledGraph,
     roots: &[signex_net::ProjectRoot],
     naming: &signex_types::project::ChannelNaming,
@@ -348,7 +348,7 @@ fn split_net_waived(
 /// of waivers that lapsed because an involved object changed.
 fn apply_violation_waivers(
     by_path: &mut ViolationsByPath,
-    snapshots: &HashMap<PathBuf, SchematicRenderSnapshot>,
+    snapshots: &HashMap<PathBuf, SchematicSheet>,
     waivers: &[signex_types::project::ErcWaiver],
 ) -> (
     Vec<WaivedFinding>,
@@ -487,7 +487,7 @@ fn file_project_findings(
 /// tab outside the project keeps its own per-sheet findings.
 fn add_project_units_not_placed(
     by_path: &mut ViolationsByPath,
-    snapshots: &HashMap<PathBuf, SchematicRenderSnapshot>,
+    snapshots: &HashMap<PathBuf, SchematicSheet>,
     project_paths: &std::collections::HashSet<PathBuf>,
     overrides: &HashMap<signex_erc::RuleKind, signex_erc::Severity>,
 ) {
@@ -498,7 +498,7 @@ fn add_project_units_not_placed(
             list.retain(|v| !is_units(v));
         }
     }
-    let mut sheets: Vec<(&PathBuf, &SchematicRenderSnapshot)> = snapshots
+    let mut sheets: Vec<(&PathBuf, &SchematicSheet)> = snapshots
         .iter()
         .filter(|(path, _)| project_paths.contains(*path))
         .collect();

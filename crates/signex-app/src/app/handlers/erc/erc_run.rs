@@ -116,30 +116,14 @@ impl Signex {
         self.apply_erc_run_result(generation, &outcome);
     }
 
-    /// Run ERC's job twice: on the inputs as built now (the active tab paired
-    /// with the render snapshot) and with the active sheet read from its
-    /// engine instead; each run's active pair and outcome - tests only (#2448).
+    /// The open tab sheets Run ERC would read now - tests only (#2448).
     #[cfg(test)]
-    pub(crate) fn erc_runs_render_and_engine(
+    pub(crate) fn erc_run_sheets(
         &self,
-    ) -> [(
-        Option<(std::path::PathBuf, signex_types::schematic::SchematicSheet)>,
-        crate::app::core::checks::erc::ErcRunOutcome,
-    ); 2] {
-        let render = self.erc_run_inputs(self.active_erc_rule_settings());
-        let ds = &self.document_state;
-        let active = ds.tabs.get(ds.active_tab).and_then(|tab| {
-            let engine = ds.engines.get(&tab.path)?;
-            Some((tab.path.clone(), engine.document().clone()))
-        });
-        let engine = super::erc_job::ErcRunInputs {
-            active,
-            ..self.erc_run_inputs(self.active_erc_rule_settings())
-        };
-        [render, engine].map(|inputs| {
-            let active = inputs.active.clone();
-            (active, super::erc_job::run_erc_job(inputs))
-        })
+    ) -> std::collections::HashMap<std::path::PathBuf, signex_types::schematic::SchematicSheet>
+    {
+        let inputs = self.erc_run_inputs(self.active_erc_rule_settings());
+        super::erc_job::open_tab_sheets(&inputs)
     }
 
     /// Capture the run's inputs from live state (memory only, no IO), claim a
@@ -159,24 +143,26 @@ impl Signex {
     }
 
     /// What an ERC run reads, from live state (memory only, no IO), with the
-    /// rule settings `rules`; Run ERC and a live check share it.
+    /// rule settings `rules`; Run ERC and a live check share it. Every sheet
+    /// comes from its engine, never from a canvas render snapshot (#2448).
     pub(super) fn erc_run_inputs(
         &self,
         (overrides, pin_matrix_overrides): (RuleOverrides, PinMatrixOverrides),
     ) -> super::erc_job::ErcRunInputs {
         let rule_set = self.current_rule_set_identity();
         let ds = &self.document_state;
+        debug_assert!(
+            (ds.tabs.iter())
+                .filter(|t| matches!(t.kind, crate::app::TabKind::Schematic))
+                .all(|t| ds.engines.contains_key(&t.path)),
+            "every schematic tab has an engine, so ERC reads every open sheet"
+        );
         let tab_paths = ds
             .tabs
             .iter()
             .filter(|t| ds.engines.contains_key(&t.path))
             .map(|t| t.path.clone())
             .collect();
-        let active = ds
-            .tabs
-            .get(ds.active_tab)
-            .zip(self.active_render_snapshot())
-            .map(|(tab, snapshot)| (tab.path.clone(), snapshot.clone()));
         let pages = crate::app::project_sheets::declared_pages(ds);
         let root = ds
             .active_path
@@ -185,7 +171,6 @@ impl Signex {
         super::erc_job::ErcRunInputs {
             open: crate::app::project_sheets::open_sheets_snapshot(ds),
             tab_paths,
-            active,
             pages,
             root,
             project_dir: ds.active_document_project().map(|p| p.dir().to_path_buf()),
