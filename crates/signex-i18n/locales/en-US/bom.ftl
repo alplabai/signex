@@ -65,6 +65,9 @@ bom-column-price-age = Price Age
 # results (#1988).
 bom-computed-differs = Members differ
 bom-column-alternates = Alternates
+# The library state of each line's parts (#1297): Active, NRND, EOL, Draft,
+# In review or Unknown.
+bom-column-lifecycle = Lifecycle
 bom-no-issues-found = No issues found.
 # Issue list heading; $count is how many errors (a whole number).
 bom-issues-errors = Errors ({ $count })

@@ -40,9 +40,7 @@ pub(super) fn column_name(c: &BomColumn) -> Option<signex_i18n::MessageId> {
         BomColumn::Value => ids::BOM_COLUMN_VALUE,
         BomColumn::Footprint => ids::BOM_COLUMN_FOOTPRINT,
         BomColumn::Description => ids::BOM_COLUMN_DESCRIPTION,
-        // Lifecycle (#1297) has no catalog name yet: its header is the
-        // exported word.
-        BomColumn::Custom(_) | BomColumn::Computed(_) | BomColumn::Lifecycle => return None,
+        BomColumn::Custom(_) | BomColumn::Computed(_) => return None,
         BomColumn::UnitPrice => ids::BOM_COLUMN_UNIT_PRICE,
         BomColumn::BuyQty => ids::BOM_COLUMN_BUY_QTY,
         BomColumn::ExtendedPrice => ids::BOM_COLUMN_EXT_PRICE,
@@ -51,6 +49,8 @@ pub(super) fn column_name(c: &BomColumn) -> Option<signex_i18n::MessageId> {
         BomColumn::Distributor => ids::BOM_COLUMN_DISTRIBUTOR,
         BomColumn::PriceAge => ids::BOM_COLUMN_PRICE_AGE,
         BomColumn::Alternates => ids::BOM_COLUMN_ALTERNATES,
+        // The library state of the line's parts (#1297).
+        BomColumn::Lifecycle => ids::BOM_COLUMN_LIFECYCLE,
     })
 }
 
