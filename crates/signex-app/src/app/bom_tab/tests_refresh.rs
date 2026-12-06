@@ -4,7 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use chrono::Utc;
 use signex_library::{ClientUnavailable, LibraryAdapter};
@@ -20,7 +20,8 @@ use super::refresh::{
 use super::tests_data::{built, shown, tab};
 use super::tests_refresh_data::{FakeDistributor, library_on_disk, row};
 use crate::app::Message;
-use crate::library::pricing::LineLevel;
+use crate::library::bom_refresh_run::BomRefreshRun;
+use crate::library::pricing::{LineLevel, PricingRefreshRun};
 use crate::library::state::{LibraryDisplaySettings, LibraryState, OpenLibrary};
 
 /// Run `plan` with `resolve`.
@@ -338,4 +339,65 @@ fn once_the_libraries_are_read_again_the_tab_builds_and_the_button_returns() {
     let _ = app.update(Message::from(RefreshMsg::Reloaded(id)));
     assert!(!tab(&app, id).refreshing);
     assert_eq!(tab(&app, id).build.generation, generation + 1);
+}
+
+fn register_run(app: &mut crate::app::Signex, path: &str) -> BomRefreshRun {
+    let run = BomRefreshRun {
+        libraries: vec![PathBuf::from(path)],
+        cancel: Default::default(),
+        finished: Default::default(),
+    };
+    app.library.bom_refresh = Some(run.clone());
+    run
+}
+
+#[test]
+fn quitting_cancels_the_refresh_and_waits_for_its_worker_to_finish() {
+    let (mut app, _) = shown();
+    let run = register_run(&mut app, "/libs/Parts/Parts.snxlib");
+    let _ = app.flush_quit_writes_then(iced::Task::none());
+    assert!(
+        run.cancel.load(Ordering::Relaxed),
+        "the run is told to stop"
+    );
+    // The quit waits on the run's own flag: a worker that is saving sets it
+    // when its commit is done, and the wait returns then, not before.
+    let finished = std::sync::Arc::clone(&run.finished);
+    let worker = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        finished.store(true, Ordering::SeqCst);
+    });
+    let start = std::time::Instant::now();
+    assert!(PricingRefreshRun::wait_finished(
+        &run.finished,
+        std::time::Duration::from_secs(5)
+    ));
+    assert!(start.elapsed() >= std::time::Duration::from_millis(100));
+    worker.join().unwrap();
+}
+
+#[test]
+fn closing_its_library_cancels_the_refresh_and_another_library_does_not() {
+    let (mut app, _) = shown();
+    let run = register_run(&mut app, "/libs/Parts/Parts.snxlib");
+    app.library
+        .cancel_bom_refresh_of(&[PathBuf::from("/libs/Other/Other.snxlib")]);
+    assert!(!run.cancel.load(Ordering::Relaxed));
+    app.library
+        .cancel_bom_refresh_of(&[PathBuf::from("/libs/Parts/Parts.snxlib")]);
+    assert!(run.cancel.load(Ordering::Relaxed));
+}
+
+#[test]
+fn a_finished_refresh_frees_the_quit_slot_and_a_running_one_refuses_a_second() {
+    let (mut app, id) = shown();
+    let _ = register_run(&mut app, "/libs/Parts/Parts.snxlib");
+    let _ = app.update(Message::from(RefreshMsg::Pressed(id)));
+    assert!(!tab(&app, id).refreshing, "refused while one runs");
+    let outcome = std::sync::Arc::new(Err::<RefreshOutcome, String>("offline".into()));
+    let _ = app.update(Message::from(RefreshMsg::Finished {
+        project_id: id,
+        outcome,
+    }));
+    assert!(app.library.bom_refresh.is_none());
 }

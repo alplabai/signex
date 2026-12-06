@@ -26,7 +26,8 @@ use super::msg::BomStudioMsg;
 use super::state::BomStudioTab;
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
-use crate::library::pricing::{LineLevel, resolve_client};
+use crate::library::bom_refresh_run::BomRefreshRun;
+use crate::library::pricing::{LineLevel, PricingRefreshRun, QUIT_WAIT, SetOnDrop, resolve_client};
 use crate::library::refresh::RefreshFollowUp;
 
 /// What happened in a refresh.
@@ -86,7 +87,7 @@ impl Signex {
             .unwrap_or_default();
         let lines = tab.model().map(|model| model.lines.as_slice());
         let mut plan = RefreshPlan::of(lines.unwrap_or_default(), &alternates, &self.library);
-        if self.library.pricing_refresh.is_some() {
+        if self.library.pricing_refresh.is_some() || self.library.bom_refresh.is_some() {
             self.log_bom_refresh(
                 LineLevel::Warning,
                 t!(self.ui_state.i18n, ids::BOM_STUDIO_REFRESH_BUSY).into_string(),
@@ -106,11 +107,19 @@ impl Signex {
         if let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&id) {
             tab.refreshing = true;
         }
+        // Registered for quit and library close, as Refresh All Pricing is.
+        let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let finished = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.library.bom_refresh = Some(BomRefreshRun {
+            libraries: plan.libraries.iter().map(|t| t.path.clone()).collect(),
+            cancel: Arc::clone(&cancel),
+            finished: Arc::clone(&finished),
+        });
         let enabled = self.library.settings.preferred_order.clone();
         Task::perform(
             async move {
                 crate::io_ports::worker::run_job(move || {
-                    let cancel = std::sync::atomic::AtomicBool::new(false);
+                    let _done = SetOnDrop(finished);
                     run_plan(&plan, &mut |name| resolve_client(name, &enabled), &cancel)
                 })
                 .await
@@ -132,6 +141,7 @@ impl Signex {
         id: ProjectId,
         outcome: &Arc<Result<RefreshOutcome, String>>,
     ) -> Task<Message> {
+        self.library.bom_refresh = None;
         for (level, line) in message_lines(&self.ui_state.i18n, outcome) {
             self.log_bom_refresh(level, line);
         }
@@ -147,6 +157,35 @@ impl Signex {
             .map(|path| self.refresh_library_task(path, RefreshFollowUp::PricingSaved))
             .collect();
         Task::batch(reloads).chain(Task::done(Message::from(RefreshMsg::Reloaded(id))))
+    }
+
+    /// Quit path: wait (briefly) for the refresh worker, so the app never
+    /// exits between its library write and its commit. The caller has
+    /// already cancelled it, so a run that has not begun writing stops at its
+    /// next check; one that is writing finishes first.
+    pub(crate) fn wait_for_bom_refresh_then(&mut self, next: Task<Message>) -> Task<Message> {
+        let Some(run) = &self.library.bom_refresh else {
+            return next;
+        };
+        let finished = Arc::clone(&run.finished);
+        Task::perform(
+            async move {
+                tokio::task::spawn_blocking(move || {
+                    PricingRefreshRun::wait_finished(&finished, QUIT_WAIT)
+                })
+                .await
+                .unwrap_or(false)
+            },
+            |finished| {
+                if !finished {
+                    crate::diagnostics::log_warning(
+                        "Quit: the BOM Studio price refresh was still saving after 5 s; exiting anyway.",
+                    );
+                }
+                Message::noop()
+            },
+        )
+        .chain(next)
     }
 
     fn log_bom_refresh(&mut self, level: LineLevel, line: String) {

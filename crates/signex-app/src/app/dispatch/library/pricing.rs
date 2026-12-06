@@ -111,6 +111,7 @@ impl Signex {
     /// writing stops at its next check; one that is writing finishes first.
     pub(crate) fn wait_for_pricing_then(&mut self, next: Task<Message>) -> Task<Message> {
         self.library.cancel_pricing_refresh();
+        let next = self.wait_for_bom_refresh_then(next);
         let Some(run) = &self.library.pricing_refresh else {
             return next;
         };
