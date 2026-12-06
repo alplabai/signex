@@ -39,8 +39,8 @@ pub enum DimensionValue {
     /// One length in mm per measured point, in order: a baseline's
     /// distances from its base, a datum's signed offsets from its origin.
     Lengths(Vec<f64>),
-    /// Nothing measured: a leader, a centre mark, or a dimension missing
-    /// what its kind measures from.
+    /// Nothing measured: a leader, a centre mark, a kind this build does
+    /// not know, or a dimension missing what its kind measures from.
     Unmeasured,
 }
 
@@ -65,6 +65,7 @@ impl LinearDimension {
     /// `origin` measures from `start`, and without an `axis` along X.
     pub fn value(&self) -> DimensionValue {
         match self.kind {
+            _ if self.unknown_kind.is_some() => DimensionValue::Unmeasured,
             DimensionKind::Aligned
             | DimensionKind::Horizontal
             | DimensionKind::Vertical

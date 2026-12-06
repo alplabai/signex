@@ -89,6 +89,13 @@ pub struct LinearDimension {
     /// circle's radius.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mark_size: Option<f64>,
+    /// A kind this build does not know, as the file names it (a later
+    /// build's kind). Such a dimension draws and measures nothing, its
+    /// board opens read-only and its token is written back unchanged.
+    /// `kind` is then a placeholder. Kept beside `kind` so `DimensionKind`
+    /// stays `Copy` for the tools that carry it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unknown_kind: Option<String>,
 }
 
 /// The default `LinearDimension::text_at`.
@@ -141,6 +148,7 @@ impl LinearDimension {
             origin: None,
             axis: None,
             mark_size: None,
+            unknown_kind: None,
         };
         dimension.text_at = dimension.above_text_at();
         dimension
@@ -168,9 +176,27 @@ impl LinearDimension {
     /// a list or nothing: [`LinearDimension::value`]). The value as drawn
     /// is [`LinearDimension::value_text`].
     pub fn value_mm(&self) -> f64 {
+        if self.unknown_kind.is_some() {
+            return 0.0;
+        }
         self.kind
             .measure(self.start, self.end)
             .map_or(0.0, |(_, length)| length)
+    }
+
+    /// Every point of the dimension mapped by `f`: `start`, `end`, and the
+    /// `vertex`, `origin` and `points` of the #2906 kinds. A move, a paste
+    /// or any other transform of the dimension goes through here, so no
+    /// point is left behind. `text_at` is relative to the line and stays.
+    pub fn map_points(&mut self, mut f: impl FnMut(Point) -> Point) {
+        self.start = f(self.start);
+        self.end = f(self.end);
+        for p in (self.vertex.iter_mut())
+            .chain(self.origin.iter_mut())
+            .chain(self.points.iter_mut())
+        {
+            *p = f(*p);
+        }
     }
 
     /// How many of `DimensionDrawing::strokes` are extension lines, first:
@@ -209,6 +235,17 @@ impl LinearDimension {
         self.style.text_width * self.value_text().chars().count().max(1) as f64
     }
 
+    /// The drawing of a kind that draws nothing: no strokes, no arrows.
+    fn empty_drawing(&self) -> DimensionDrawing {
+        DimensionDrawing {
+            strokes: Vec::new(),
+            filled_arrows: Vec::new(),
+            label_at: self.start,
+            label_rotation_deg: 0.0,
+            value_mm: self.value_mm(),
+        }
+    }
+
     /// What the dimension draws; `None` when it measures nothing (its
     /// points the same, or level for a horizontal or vertical one), a
     /// number in it is not finite or its text height is not above zero.
@@ -216,6 +253,7 @@ impl LinearDimension {
     /// on the circle and no extension lines.
     pub fn drawing(&self) -> Option<DimensionDrawing> {
         match self.kind {
+            _ if self.unknown_kind.is_some() => return Some(self.empty_drawing()),
             DimensionKind::Aligned
             | DimensionKind::Horizontal
             | DimensionKind::Vertical
@@ -227,15 +265,7 @@ impl LinearDimension {
             | DimensionKind::Baseline
             | DimensionKind::Datum
             | DimensionKind::Leader
-            | DimensionKind::CenterMark => {
-                return Some(DimensionDrawing {
-                    strokes: Vec::new(),
-                    filled_arrows: Vec::new(),
-                    label_at: self.start,
-                    label_rotation_deg: 0.0,
-                    value_mm: self.value_mm(),
-                });
-            }
+            | DimensionKind::CenterMark => return Some(self.empty_drawing()),
         }
         let (along, length) = self.kind.measure(self.start, self.end)?;
         let style = &self.style;

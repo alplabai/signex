@@ -75,3 +75,44 @@ fn a_locked_item_refuses_the_whole_move() {
         Err(PlacementRefusal::NothingSelected)
     ));
 }
+
+/// #2906: a datum and an angular dimension move whole: start, end, the
+/// vertex, the origin and every point, and keep what they measure.
+#[test]
+fn a_datum_and_an_angular_dimension_move_every_point() {
+    use signex_types::pcb_dimension::LinearDimension;
+    use signex_types::pcb_dimension_kind::DimensionKind;
+    use signex_types::pcb_dimension_value::DatumAxis;
+
+    let mut angular = LinearDimension::new(Uuid::from_u128(11), p(10.0, 0.0), p(0.0, 5.0), 0.0);
+    angular.kind = DimensionKind::Angular;
+    angular.vertex = Some(p(0.0, 0.0));
+    let mut datum = LinearDimension::new(Uuid::from_u128(12), p(1.0, 1.0), p(1.0, 1.0), 0.0);
+    datum.kind = DimensionKind::Datum;
+    datum.origin = Some(p(2.0, 2.0));
+    datum.axis = Some(DatumAxis::Y);
+    datum.points = vec![p(3.0, 4.0), p(5.0, -1.0)];
+    let mut before = board();
+    before.free.dimensions = vec![angular.clone(), datum.clone()];
+    let ids = BTreeSet::from([
+        BoardItemId::Dimension(Uuid::from_u128(11)),
+        BoardItemId::Dimension(Uuid::from_u128(12)),
+    ]);
+    let commands = move_items(&before, &ids, p(1.0, 2.0)).unwrap();
+    let mut engine = BoardEngine::new(before, 0);
+    engine.execute_batch(commands).expect("the move applies");
+    let [a, d] = &engine.board().free.dimensions[..] else {
+        panic!("two dimensions");
+    };
+    assert_eq!(
+        (a.start, a.end, a.vertex),
+        (p(11.0, 2.0), p(1.0, 7.0), Some(p(1.0, 2.0)))
+    );
+    assert_eq!(a.value(), angular.value(), "the same angle");
+    assert_eq!(
+        (d.start, d.end, d.origin),
+        (p(2.0, 3.0), p(2.0, 3.0), Some(p(3.0, 4.0)))
+    );
+    assert_eq!(d.points, vec![p(4.0, 6.0), p(6.0, 1.0)]);
+    assert_eq!(d.value(), datum.value(), "the same offsets");
+}
