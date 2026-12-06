@@ -410,6 +410,44 @@ fn an_unreadable_user_default_is_reported_and_never_replaced_by_an_edit() {
     assert_eq!(std::fs::read(&file).unwrap(), b"{not json");
 }
 
+/// #3600: the rules count as the user's `User Default` only once a write of
+/// them landed; a refused write leaves the report saying why the built-in
+/// defaults stand in.
+#[test]
+fn the_rule_source_turns_user_default_only_when_the_profile_write_lands() {
+    let mut app = no_project();
+    let _ = app.handle_user_default_loaded(&Err("bad json".into()));
+    assert_eq!(
+        app.document_state.machine_rules.rule_source(false),
+        "built_in_defaults"
+    );
+
+    let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Off);
+    assert_eq!(
+        app.document_state.machine_rules.rule_source(false),
+        "built_in_defaults",
+        "queued, not yet written"
+    );
+    let _ = app.handle_profile_write_finished(&Err("refused".into()));
+    assert_eq!(
+        app.document_state.machine_rules.rule_source(false),
+        "built_in_defaults"
+    );
+    assert!(app.rule_source_note(false).unwrap().contains("bad json"));
+
+    let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Info);
+    let _ = app.handle_profile_write_finished(&Ok(WriteOutcome::Done(None)));
+    assert_eq!(
+        app.document_state.machine_rules.rule_source(false),
+        "user_default"
+    );
+    assert_eq!(app.rule_source_note(false), None);
+    assert_eq!(
+        app.document_state.machine_rules.rule_source(true),
+        "project"
+    );
+}
+
 #[test]
 fn the_migration_is_followed_by_loading_the_user_default() {
     let mut app = no_project();

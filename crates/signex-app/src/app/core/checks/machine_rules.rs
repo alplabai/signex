@@ -64,30 +64,6 @@ impl MachineRules {
         }
     }
 
-    /// Why a check that uses the machine's rules runs with the built-in
-    /// defaults, in en-US (the check report's language); `None` when it
-    /// does not.
-    pub fn rule_source_note(&self, project_stores_rules: bool) -> Option<String> {
-        if project_stores_rules {
-            return None;
-        }
-        match &self.origin {
-            MachineRulesOrigin::UserDefault => None,
-            MachineRulesOrigin::NotRead => {
-                Some("no User Default rule profile was read; built-in defaults used".into())
-            }
-            MachineRulesOrigin::NoProfile => Some(
-                "the User Default rule profile does not exist on this machine; built-in \
-                 defaults used"
-                    .into(),
-            ),
-            MachineRulesOrigin::Unreadable(why) => Some(format!(
-                "the User Default rule profile could not be read, so built-in defaults were \
-                 used: {why}"
-            )),
-        }
-    }
-
     /// Record where the rules came from.
     pub fn set_origin(&mut self, origin: MachineRulesOrigin) {
         self.origin = origin;

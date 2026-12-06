@@ -139,7 +139,9 @@ impl std::error::Error for HeadlessBootError {}
 impl Signex {
     /// Boot for a headless run, opening `paths` like a command-line launch
     /// and checking a project that stores no rules with `rules`, standing in
-    /// for the machine's User Default profile, which is not read.
+    /// for the machine's User Default profile, which is not read. A check
+    /// report names `rules` as `rule_source: "user_default"`, since they take
+    /// that profile's place.
     ///
     /// Unlike [`Signex::boot`] it does not sweep or move recovery copies,
     /// scan fonts (see [`crate::fonts::catalog::install_before_boot`]),
@@ -230,10 +232,10 @@ impl Signex {
     /// report names them (`user_default` or `built_in_defaults`, with why),
     /// for a runner's log.
     pub fn machine_rule_source(&self) -> String {
-        let machine = &self.document_state.machine_rules;
-        match machine.rule_source_note(false) {
-            Some(note) => format!("{} ({note})", machine.rule_source(false)),
-            None => machine.rule_source(false).to_string(),
+        let source = self.document_state.machine_rules.rule_source(false);
+        match self.rule_source_note(false) {
+            Some(note) => format!("{source} ({note})"),
+            None => source.to_string(),
         }
     }
 

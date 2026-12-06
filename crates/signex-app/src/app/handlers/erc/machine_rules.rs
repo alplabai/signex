@@ -107,9 +107,6 @@ impl Signex {
             &self.document_state.machine_rules.pin_matrix,
         );
         self.show_machine_rules(&erc);
-        // Edited here, they are the user's rules now, not the built-in ones.
-        self.document_state
-            .set_machine_rules_origin(MachineRulesOrigin::UserDefault);
         self.submit_profile_write(USER_DEFAULT_PROFILE_NAME, QueuedWrite::UserDefault(erc))
     }
 
@@ -194,6 +191,9 @@ impl Signex {
             Ok(WriteOutcome::Done(done)) => {
                 if machine {
                     self.ui_state.machine_rules_problem = None;
+                    // Stored in the profile, they are the user's rules now.
+                    self.document_state
+                        .set_machine_rules_origin(MachineRulesOrigin::UserDefault);
                 } else if self.ui_state.profile_manager.failed_write == key {
                     self.ui_state.profile_manager.failed_write = None;
                 }
@@ -264,9 +264,33 @@ impl Signex {
             "rule_source".into(),
             machine.rule_source(project_stores_rules).into(),
         );
-        let note = machine.rule_source_note(project_stores_rules)?;
+        let note = self.rule_source_note(project_stores_rules)?;
         rule_set.insert("rule_source_note".into(), note.clone().into());
         matches!(machine.origin, MachineRulesOrigin::Unreadable(_)).then_some(note)
+    }
+
+    /// Why a check that uses the machine's rules runs with the built-in
+    /// defaults, in en-US (the check report's language); `None` when it
+    /// does not.
+    pub(crate) fn rule_source_note(&self, project_stores_rules: bool) -> Option<String> {
+        if project_stores_rules {
+            return None;
+        }
+        match &self.document_state.machine_rules.origin {
+            MachineRulesOrigin::UserDefault => None,
+            MachineRulesOrigin::NotRead => {
+                Some("no User Default rule profile was read; built-in defaults used".into())
+            }
+            MachineRulesOrigin::NoProfile => Some(
+                "the User Default rule profile does not exist on this machine; built-in \
+                 defaults used"
+                    .into(),
+            ),
+            MachineRulesOrigin::Unreadable(why) => Some(format!(
+                "the User Default rule profile could not be read, so built-in defaults were \
+                 used: {why}"
+            )),
+        }
     }
 
     /// Boot task, after the migration: read the `User Default` profile into
