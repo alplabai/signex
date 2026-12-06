@@ -90,6 +90,13 @@ impl DimensionKind {
         };
         (length.is_finite() && length > 0.0).then_some((along, length))
     }
+
+    /// Whether this kind sits on an arc or circle it names in `measures`:
+    /// `start` its centre, `end` a point on it. Radial, diameter and centre
+    /// mark; each follows its circle as it moves.
+    pub fn measures_circle(self) -> bool {
+        matches!(self, Self::Radial | Self::Diameter | Self::CenterMark)
+    }
 }
 
 /// 1 or -1: the side of zero `v` is on, zero counted positive.
@@ -133,18 +140,33 @@ impl LinearDimension {
     /// A radial dimension measuring `circle`, its leader from the centre
     /// toward `toward`, otherwise as [`LinearDimension::new`] makes one.
     pub fn radial(id: Uuid, circle: &MeasuredCircle, toward: Point) -> Self {
+        Self::on_circle(DimensionKind::Radial, id, circle, toward)
+    }
+
+    /// A dimension of `kind` (radial, diameter or centre mark, #2906)
+    /// measuring `circle`, from its centre toward `toward`, otherwise as
+    /// [`LinearDimension::new`] makes one.
+    pub fn on_circle(
+        kind: DimensionKind,
+        id: Uuid,
+        circle: &MeasuredCircle,
+        toward: Point,
+    ) -> Self {
         let mut dimension = Self::new(id, circle.centre, circle.point_toward(toward), 0.0);
-        dimension.set_kind(DimensionKind::Radial);
+        dimension.set_kind(kind);
         dimension.measures = Some(circle.uuid);
         dimension
     }
 
-    /// This radial dimension put on `circle`, its leader keeping its
-    /// direction; `None` for another kind (one this build does not know
-    /// included) or a dimension already on it (within
+    /// This radial, diameter or centre-mark dimension put on `circle`, its
+    /// leader keeping its direction; `None` for another kind (one this
+    /// build does not know included) or a dimension already on it (within
     /// [`RADIAL_FIT_TOLERANCE_MM`]).
     pub fn refit_to(&self, circle: &MeasuredCircle) -> Option<LinearDimension> {
-        if self.effective_kind() != Some(DimensionKind::Radial) {
+        if !self
+            .effective_kind()
+            .is_some_and(DimensionKind::measures_circle)
+        {
             return None;
         }
         let off_centre = (self.start.x - circle.centre.x).hypot(self.start.y - circle.centre.y);

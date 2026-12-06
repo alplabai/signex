@@ -14,8 +14,8 @@ use signex_types::pcb_dimension_kind::DimensionKind;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer, TechnicalLayer};
 use uuid::Uuid;
 
-use super::dimension_refit::circle_near;
 use super::draw::net_under;
+use super::draw_dimension_kinds::{new_circle_dimension, new_listed_dimension};
 
 /// The size of a new free pad, mm: round, 1.5 mm across.
 pub const FREE_PAD_SIZE_MM: f64 = 1.5;
@@ -298,10 +298,12 @@ pub const RADIAL_PICK_REACH_MM: f64 = 1.0;
 /// A dimension of `kind` from `start` to `end`, its line through
 /// `through`, on `layer` (#2507): an aligned one is [`new_dimension`]; a
 /// horizontal or vertical one measures across or up, its offset how far
-/// `through` stands off `start` across its line. `None` when it measures
-/// nothing, for a radial one, which [`new_radial_dimension`] places on
-/// a circle, and for the #2906 kinds, which are not placed from three
-/// points.
+/// `through` stands off `start` across its line; a baseline, datum or
+/// leader one (#2906) takes the three as its clicks
+/// ([`new_listed_dimension`]). `None` when it measures nothing, and for a
+/// kind that sits on what it measures (radial, diameter, centre mark on a
+/// circle: [`new_circle_dimension`]; angular on two edges:
+/// [`new_angular_dimension`](super::draw_dimension_kinds::new_angular_dimension)).
 pub fn new_kind_dimension(
     kind: DimensionKind,
     id: Uuid,
@@ -313,10 +315,10 @@ pub fn new_kind_dimension(
         DimensionKind::Radial
         | DimensionKind::Diameter
         | DimensionKind::Angular
-        | DimensionKind::Baseline
-        | DimensionKind::Datum
-        | DimensionKind::Leader
         | DimensionKind::CenterMark => return None,
+        DimensionKind::Baseline | DimensionKind::Datum | DimensionKind::Leader => {
+            return new_listed_dimension(kind, id, &[start, end, through], layer);
+        }
         DimensionKind::Horizontal | DimensionKind::Vertical => {}
     }
     let (along, _) = kind.measure(start, end)?;
@@ -336,8 +338,5 @@ pub fn new_radial_dimension(
     at: Point,
     layer: PcbLayer,
 ) -> Option<LinearDimension> {
-    let circle = circle_near(board, at, RADIAL_PICK_REACH_MM)?;
-    let mut dimension = LinearDimension::radial(id, &circle, at);
-    dimension.layer = pcb_layer_token(layer);
-    Some(dimension)
+    new_circle_dimension(DimensionKind::Radial, board, id, at, layer)
 }

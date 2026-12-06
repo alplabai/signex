@@ -1169,6 +1169,61 @@ both back. While the arc or circle is dragged, the drag preview draws the
 dimension following it. A radial dimension moved on its own goes back onto
 its circle; one whose arc or circle is deleted stays where it is.
 
+#### Placing the #2906 kinds {#dimension-kinds-placing}
+
+Each placement is one undo step and starts from the dimension settings
+(#2868: the project's, else Preferences ▸ PCB Defaults), then the values
+set in the tool's form. The clicks
+(`app/handlers/pcb_tool/free_dimension_*.rs`, built by
+`signex_engine::pcb::draw_dimension_kinds`):
+
+- **Diameter** and **Center Mark**: one click on or within 1 mm of an arc
+  or circle, as Radial. Start is the centre, End the point on the circle
+  toward the click. A click on none adds nothing and says so.
+- **Angular**: a click on the first straight edge, one on the second, then
+  one for the arc. An edge is a track or a drawn line (a board-edge line is
+  a drawn line on the board-edge layer) within 1 mm of the click
+  (`draw::EDGE_PICK_REACH_MM`); the nearest wins. A click on nothing
+  straight (an arc, a pad, bare board), or a second edge that is the first
+  or parallel to it, is not kept and says why. The vertex is where the
+  edges' lines cross; the arc's click sets the radius (its distance from
+  the vertex, kept in `offset`) and which of the four angles is measured
+  (the one holding the click). Start and End lie on the edges at that
+  radius.
+- **Baseline**: the base, then each measured point; Esc, a right-click or
+  a double-click places it once it has the base and one point. With the
+  base alone Esc drops it.
+- **Datum**: the origin, then each feature; Esc, a right-click or a
+  double-click places it once it has one feature not on the origin. The
+  axis is X; Tab pauses placing for the form (#2393), so there is no key
+  to switch it while placing: Y is set in Properties afterwards. End is
+  the feature farthest from the origin.
+- **Leader**: the tip, then each elbow, then where the text goes, finished
+  by a double-click there (or Esc or a right-click after it). The tip
+  points at the object under it, within 0.5 mm
+  (`draw::LEADER_PICK_REACH_MM`): a track, via, part (through its pad or
+  body), string, free arc or pad, drawing or area; on bare board it points
+  at nothing. The note starts empty and is written in Properties. There is
+  no Enter key for it: Enter is not routed to the board tools.
+
+What follows what, in the edit's own undo step (`dimension_refit`,
+`dimension_edges`, `dimension_follow`); a locked dimension follows nothing,
+and so does a kind this build does not know:
+
+- **Diameter** and **Center Mark** follow their circle as Radial does.
+- **Angular** follows its two edges (`measures`, `measures_2`): the vertex
+  goes back where they cross, each arm keeping its length and its side of
+  the vertex; edges that turn parallel leave it where it is.
+- **Leader**: its tip moves by as much as its object's anchor moved (a
+  track's start, a part's or pad's position, a drawing's start), so a turn
+  of the object is not followed. The elbows and the text stay. A leader
+  moved by the same edit is left where the edit put it.
+- **Baseline** and **Datum**: their points are free points and follow
+  nothing; there is no per-point attachment in this batch. One that names
+  an object in `measures` (no tool sets it) moves whole with that object.
+
+The drag preview draws each of them following, as the drop leaves them.
+
 The lengths (Start, End, Offset, Line Width, Text Height) and the Value
 card follow the board's Units, mm or mils (Caner, 2026-11-24, mockup row
 101); in mils the Value is the measured length to the dimension's
