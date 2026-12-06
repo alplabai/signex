@@ -33,8 +33,8 @@ pub fn board_circles(board: &PcbBoard) -> impl Iterator<Item = MeasuredCircle> +
     ranked_circles(board).map(|(circle, _)| circle)
 }
 
-/// Which of two circles whose edges are as near a click wins: a drill
-/// hole, the finished hole (#2587), before any other.
+/// Which of two circles whose edges are as near a click wins: the drill
+/// hole before any other.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum PickRank {
     Hole,
@@ -154,8 +154,9 @@ fn pad_circle_by_id(board: &PcbBoard, uuid: Uuid) -> Option<MeasuredCircle> {
 }
 
 /// The arc or circle of `board` whose edge is nearest `at`, when it is
-/// within `reach` mm of it. Two edges as near: a drill hole wins (#3611:
-/// a round pad's rim and its hole compete for every click inside the pad).
+/// within `reach` mm of it. Two edges as near, to the nm: a drill hole
+/// wins (#3611: a round pad's rim and its hole compete for every click
+/// inside the pad).
 pub fn circle_near(
     board: &PcbBoard,
     at: signex_types::pcb::Point,
@@ -164,8 +165,14 @@ pub fn circle_near(
     ranked_circles(board)
         .map(|(circle, rank)| (circle.edge_distance(at), rank, circle))
         .filter(|(distance, _, _)| *distance <= reach)
-        .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)))
+        .min_by_key(|(distance, rank, _)| (whole_nm(*distance), *rank))
         .map(|(_, _, circle)| circle)
+}
+
+/// `mm` rounded to whole nm, the storage unit: distances that round alike
+/// are a tie. An integer key keeps the order total, as `min_by` needs.
+fn whole_nm(mm: f64) -> i64 {
+    (mm * 1e6).round() as i64
 }
 
 /// `dimension` put back on what it measures on `board`: a radial, diameter
