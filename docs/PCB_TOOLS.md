@@ -115,17 +115,18 @@ opened round the ring (or the hole's edge) by the face's expansion, or by a
 nominal opening while the rule decides; a faint closed mask on a face the
 via does not reach; the fill through the hole (a conductive fill in the
 copper colour), a plug on its side, and a copper cap on each reached face
-of a filled, capped via. A selection whose vias differ in protection
-draws none of it. A through-hole pad's mask opens on both faces by its own
-expansion. The routing page's side view draws the via style's protection
+of a filled, capped via. A through-hole pad's mask opens on both faces by
+its own expansion. The routing page's side view draws the via style's protection
 the same way. Under the drawing
 a caption counts and names the removed rings ("1 ring removed (L2).
 Restore it with Tools ▸ Restore Pad Shapes.") or, for a via that does not
 drill every row, names the rows outside its span ("L3 and L4 are outside
 the span."). The view is read-only (Caner, 2026-12-06): Tools ▸ Restore
 Pad Shapes puts a ring back. A selection of several vias or pads shows it
-only when they agree on kind, span and removed rings; otherwise it is left
-out and the fields show their mixed values. A pad's top view then stands
+only when they agree on everything it draws: kind, span, removed rings,
+protection and each face's mask expansion (a via's opening from the hole
+edge too; a pad's solder mask expansion). Otherwise it is left out
+entirely and the fields show their mixed values (mockup row 96b). A pad's top view then stands
 alone, as the side view is drawn by the kit; a surface pad keeps its own
 small side view. The facts are built in
 `app/handlers/pcb_primitive/side_view.rs`, the view in

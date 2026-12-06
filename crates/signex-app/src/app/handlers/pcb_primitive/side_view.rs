@@ -6,7 +6,9 @@
 use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::{Pad, PadType, PcbBoard, Via, ViaType};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
+use signex_types::pcb_pad_mask::MaskKind;
 use signex_types::pcb_stack::{LayerStack, StackLayerKind, copper_at};
+use signex_types::pcb_via_protection::ViaProtection;
 
 use crate::panels::pcb_primitive_properties::{SideViewFacts, shared};
 
@@ -78,18 +80,27 @@ pub(crate) fn stack_section(board: &PcbBoard, span: Option<(usize, usize)>) -> S
     }
 }
 
-/// The side view of `vias` (#3618): only when they share a kind, a span
-/// and removed rings, the panel's mixed rule; `None` otherwise.
+/// The side view of `vias` (#3618): only when they share everything it
+/// draws, a kind, a span, removed rings, protection and each face's mask
+/// opening (mockup row 96b's multi-selection rule); `None` otherwise, so a
+/// mixed selection shows no side view at all.
 pub(super) fn via_side(
     board: &PcbBoard,
     stack: &[CopperLayer],
     vias: &[&Via],
 ) -> Option<SideViewFacts> {
-    let (kind, span, rings) = shared(vias.iter().map(|v| {
+    let (kind, span, rings, _drawn) = shared(vias.iter().map(|v| {
+        let a = &v.attributes;
         (
             v.via_type,
             pcb_geom::via_span(stack, v),
             sorted(v.effective_rings()),
+            (
+                ViaProtection::of_via(v),
+                a.top.expansion,
+                a.bottom.expansion,
+                a.from_hole_edge,
+            ),
         )
     }))?;
     let section = stack_section(board, Some(span?));
@@ -97,13 +108,17 @@ pub(super) fn via_side(
 }
 
 /// The side view of `pads` (#3618): plated through-hole pads that share
-/// their removed rings; `None` for any other pad or a mixed selection.
+/// their removed rings and solder mask expansion; `None` for any other pad
+/// or a mixed selection.
 pub(super) fn pad_side(board: &PcbBoard, pads: &[&Pad]) -> Option<SideViewFacts> {
-    let rings = shared(pads.iter().map(|p| {
+    let (rings, _mask) = shared(pads.iter().map(|p| {
         let plated = p.pad_type == PadType::Thru && p.drill.is_some();
-        plated.then(|| sorted(p.effective_rings()))
-    }))??;
-    Some(side_facts(stack_section(board, None), &rings, false))
+        (
+            plated.then(|| sorted(p.effective_rings())),
+            board.pad_mask_value(p, MaskKind::Solder),
+        )
+    }))?;
+    Some(side_facts(stack_section(board, None), &rings?, false))
 }
 
 fn sorted(mut rings: Vec<CopperLayer>) -> Vec<CopperLayer> {
