@@ -27,10 +27,7 @@ fn inner(n: u8) -> CopperLayer {
 fn four(span: (usize, usize), bare: &[usize]) -> SideViewFacts {
     let layers = [CopperLayer::Top, inner(1), inner(2), CopperLayer::Bottom];
     SideViewFacts {
-        copper: layers
-            .into_iter()
-            .zip([0.079, 1.4, 0.079, 0.0])
-            .collect(),
+        copper: layers.into_iter().zip([0.079, 1.4, 0.079, 0.0]).collect(),
         span,
         bare_rows: bare.to_vec(),
         depth_mm: 1.677,

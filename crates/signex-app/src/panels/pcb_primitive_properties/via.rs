@@ -4,6 +4,9 @@
 //! (IPC-4761); Solder Mask Expansion; and the rows the board does not store
 //! yet.
 //!
+//! Via Stack draws the top view, then the side view on the board's stack
+//! with the removed rings as bare rows (`side_view`, #3618).
+//!
 //! A via picks a via type; span, drill pair, stack and protection come from
 //! it. The types the Layer Stack Manager stores come first, then those
 //! derived from the board's other vias (`signex_engine::pcb::via_types`,
@@ -29,6 +32,7 @@ use super::mask::{greyed_unless, via_mask_section};
 use super::rows::{
     Look, Section, labelled, mm_field, net_row, stack, sunken_value, value_box, with_tip,
 };
+use super::side_view::{self, SideSizes};
 use super::stack_rows::{
     caption, illustration, linked, mode_tiles, size_rows, tagged, unstored, unstored_row,
     warn_callout,
@@ -370,6 +374,11 @@ fn via_stack<'a>(look: Look<'a>, f: &'a ViaFacts) -> Option<Element<'a, PanelMsg
     s.push_row(illustration(look, common, drawing::illustration(look, f)));
     if let Some(chips) = layer_chips(look, f) {
         s.push_row(chips);
+    }
+    if let Some(side) = &f.side {
+        for row in side_view::rows(look, side, &SideSizes::of_via(f)) {
+            s.push_row(row);
+        }
     }
     if !common.target.is_placement() && f.overridden == Some(true) {
         s.push_row(caption(look, look.t(ids::PCB_PRIM_OVERRIDE_NOTE)));

@@ -232,6 +232,7 @@ pub(super) fn side_spec(ctx: &PanelContext, f: &RoutePageFacts) -> ViaSectionSpe
         span: s.span,
         // A via style keeps every ring (#3499).
         bare_rows: Vec::new(),
+        bare_label: None,
         diameter_mm: f.via_diameter.value_mm,
         hole_mm: f.via_hole.value_mm,
         is_micro: s.is_micro,

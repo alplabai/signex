@@ -85,14 +85,41 @@ Diameter and Drill are greyed with a "from type" tag until Override is on.
 A via whose diameter or drill already differs from its type shows Override
 on, its own values in bold with a reset arrow each; a reset arrow puts one
 back, and Override off puts both back in one undo step. A small
-illustration shows the via on the chosen layer and a cross-section of L1
-(Top) to Ln (Bottom); Protection names its IPC-4761 type on a chip in its
-header and keeps Tented Top and Bottom editable per via. The closed Via
+illustration shows the via on the chosen layer, headed by its drill pair
+and protection type, and the side view below it draws L1 (Top) to Ln
+(Bottom) (see "Placed via and pad side view"); Protection names its
+IPC-4761 type on a chip in its header and keeps Tented Top and Bottom
+editable per via. The closed Via
 Type field shows the type's span glyph (the copper layers, with a bar over
 the ones it spans), its name and diameter / drill; Position, Diameter,
 Drill and Finished Hole read in mm. A microvia type lists Stacked / Staggered
 greyed under "Not stored yet". The form of the via about to be placed keeps
 Diameter and Drill editable.
+
+### Placed via and pad side view {#side-view}
+
+Via Stack, and a plated through-hole pad's Pad Stack, draw the side view on
+the board's stack (#3618, mockup row 96b): the copper rows named by their
+place, L1 to Ln (#2569), the dielectric between them as the stack sets it,
+and the drilled span. It is the routing page's side view
+(`kit::via_section`, #3497), fed by a placed item: a ring that Tools ▸
+Remove Unused Pad Shapes took off (#3499) is a bare row, with no pad, the
+plated barrel running through, the row name kept and a muted "ring
+removed" caption. Only the effective rings count (`Via::effective_rings`,
+`Pad::effective_rings`): a stale token, for a layer the via does not span
+or the stack does not have, or an outer layer of a pad, draws no bare row.
+A blind or buried via draws the rows of its span only. Under the drawing
+a caption counts and names the removed rings ("1 ring removed (L2).
+Restore it with Tools ▸ Restore Pad Shapes.") or, for a via that does not
+drill every row, names the rows outside its span ("L3 and L4 are outside
+the span."). The view is read-only (Caner, 2026-12-06): Tools ▸ Restore
+Pad Shapes puts a ring back. A selection of several vias or pads shows it
+only when they agree on kind, span and removed rings; otherwise it is left
+out and the fields show their mixed values. A pad's top view then stands
+alone, as the side view is drawn by the kit; a surface pad keeps its own
+small side view. The facts are built in
+`app/handlers/pcb_primitive/side_view.rs`, the view in
+`panels/pcb_primitive_properties/side_view.rs`.
 
 ## Track
 

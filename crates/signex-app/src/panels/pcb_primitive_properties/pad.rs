@@ -6,7 +6,8 @@
 //! A surface pad sits on one layer: its stack is one copper row, with no
 //! stack tiles and no hole (maintainer decision on mockup rows 97 and 125).
 //! A through-hole pad keeps the Simple / Top-Middle-Bottom / Full Stack
-//! tiles (#2401) and shows a row per layer its stack sets.
+//! tiles (#2401) and shows a row per layer its stack sets, and the side view
+//! on the board's stack with its removed rings as bare rows (#3618).
 
 use iced::widget::{Row, column, container, row};
 use iced::{Element, Length, Theme, Widget as _};
@@ -23,6 +24,7 @@ use super::rows::{
     Look, Section, dropdown, field, fixed_degrees, fixed_mm, labelled, mm_field, net_row, stack,
     sunken_box, sunken_ink, sunken_value, with_tip,
 };
+use super::side_view::{self, SideSizes};
 use super::stack_rows::{illustration, linked, mode_tiles, rows_column, unstored, unstored_row};
 use super::{
     PadFacts, PadMaskFacts, PcbPrimitiveMsg, PrimitiveCommon, PrimitiveField as F, SP, TS,
@@ -150,6 +152,11 @@ fn pad_stack<'a>(look: Look<'a>, f: &'a PadFacts) -> Option<Element<'a, PanelMsg
         );
     }
     s.push_row(illustration(look, common, drawing::illustration(look, f)));
+    if let Some(side) = &f.side {
+        for row in side_view::rows(look, side, &SideSizes::of_pad(f)) {
+            s.push_row(row);
+        }
+    }
     s.push(
         common,
         ids::PCB_PRIM_COPPER,

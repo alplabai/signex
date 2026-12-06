@@ -1,0 +1,175 @@
+//! The side view of a placed via or through-hole pad (#3618, mockup row
+//! 96b): the board's copper rows L1 to Ln (#2569), the drilled span, and a
+//! bare row with a "ring removed" caption where Remove Unused Pad Shapes
+//! took the ring off (#3499). It is drawn by the kit's `via_section`, the
+//! one side view the routing page draws too (#3480), and is read-only:
+//! Tools ▸ Restore Pad Shapes puts a ring back. Under it, a caption counts
+//! the removed rings, or names the rows a blind via does not drill.
+
+use iced::Element;
+use signex_i18n::{I18n, ListKind, Localized, MessageId, ids, t};
+use signex_types::pcb_layer::PcbLayer;
+use signex_widgets::Label;
+
+use super::rows::Look;
+use super::stack_rows::caption;
+use super::{PadFacts, SideViewFacts, ViaFacts};
+use crate::kit::{SectionCopper, ViaSectionSpec};
+use crate::panels::PanelMsg;
+use crate::pcb_canvas::layer_style::layer_colour;
+
+/// What the side view sizes and names, from the panel's fields.
+pub(super) struct SideSizes {
+    pub diameter_mm: f64,
+    pub hole_mm: f64,
+    /// A pad's copper is labelled Pad and its hole Hole; a via's Diameter
+    /// and Drill.
+    pub is_pad: bool,
+    /// The via type's or the pad's name, for the caption under the drawing.
+    pub name: Option<String>,
+}
+
+impl SideSizes {
+    /// A via's sizes; the type's while the vias' own differ.
+    pub(super) fn of_via(f: &ViaFacts) -> Self {
+        let size = f.type_size;
+        Self {
+            diameter_mm: f.diameter.or(size.map(|s| s.0)).unwrap_or(0.6),
+            hole_mm: f.hole.or(size.map(|s| s.1)).unwrap_or(0.3),
+            is_pad: false,
+            name: f.via_type.as_ref().map(|t| t.name.clone()),
+        }
+    }
+
+    /// A through-hole pad's sizes: its X-Size and its hole.
+    pub(super) fn of_pad(f: &PadFacts) -> Self {
+        let diameter = f.size_x.or(f.size_y).unwrap_or(1.0);
+        let name = match (&f.component_designator, &f.designator) {
+            (Some(component), Some(pad)) => Some(format!("{component}-{pad}")),
+            (None, Some(pad)) => Some(pad.clone()),
+            _ => None,
+        };
+        Self {
+            diameter_mm: diameter,
+            hole_mm: f.hole.unwrap_or(diameter / 2.0),
+            is_pad: true,
+            name,
+        }
+    }
+}
+
+/// The side view and the caption under it, as Via Stack and Pad Stack rows.
+pub(super) fn rows<'a>(
+    look: Look<'a>,
+    side: &SideViewFacts,
+    sizes: &SideSizes,
+) -> Vec<Element<'a, PanelMsg>> {
+    let mut rows = vec![crate::kit::via_section(
+        look.tokens(),
+        &spec(look, side, sizes),
+    )];
+    rows.extend(
+        notes(&look.ctx.i18n, side)
+            .into_iter()
+            .map(|words| caption(look, words)),
+    );
+    rows
+}
+
+/// The kit's side view of `side`.
+pub(super) fn spec(look: Look<'_>, side: &SideViewFacts, sizes: &SideSizes) -> ViaSectionSpec {
+    let i18n = &*look.ctx.i18n;
+    let copper = side
+        .copper
+        .iter()
+        .enumerate()
+        .map(|(row, &(layer, below))| SectionCopper {
+            name: row_name(i18n, row),
+            colour: layer_colour(PcbLayer::Copper(layer), look.tokens()),
+            dielectric_below_mm: below,
+        })
+        .collect();
+    let value =
+        |id: MessageId, mm: f64| -> Label<'static> { t!(i18n, id, "value" => mm3(mm)).into() };
+    let (diameter_id, hole_id) = if sizes.is_pad {
+        (ids::PCB_PRIM_SIDE_PAD, ids::PCB_PRIM_SIDE_HOLE)
+    } else {
+        (ids::PCB_PRIM_SIDE_DIAMETER, ids::PCB_PRIM_SIDE_DRILL)
+    };
+    let (from, to) = side.span;
+    let drilled = to.saturating_sub(from) + 1;
+    let caption = match &sizes.name {
+        Some(name) => t!(
+            i18n,
+            ids::PCB_PRIM_SIDE_CAPTION,
+            "name" => name.clone(),
+            "rings" => drilled.saturating_sub(side.bare_rows.len()),
+            "rows" => drilled
+        ),
+        None => t!(i18n, ids::PCB_PRIM_SIDE_VIEW),
+    };
+    ViaSectionSpec {
+        copper,
+        span: side.span,
+        bare_rows: side.bare_rows.clone(),
+        bare_label: Some(t!(i18n, ids::PCB_PRIM_RING_REMOVED).into()),
+        diameter_mm: sizes.diameter_mm,
+        hole_mm: sizes.hole_mm,
+        is_micro: side.is_micro,
+        is_pair: false,
+        read_only: false,
+        diameter_label: value(diameter_id, sizes.diameter_mm),
+        hole_label: value(hole_id, sizes.hole_mm),
+        depth_label: value(ids::PCB_PRIM_SIDE_DEPTH, side.depth_mm),
+        caption: caption.into(),
+    }
+}
+
+/// The captions under the side view: the removed rings, counted and
+/// named, and the rows outside a blind or buried via's span.
+pub(super) fn notes(i18n: &I18n, side: &SideViewFacts) -> Vec<Localized> {
+    let names = |rows: &[usize]| -> Vec<String> {
+        rows.iter()
+            .map(|&row| row_name(i18n, row).as_str().to_string())
+            .collect()
+    };
+    let mut notes = Vec::new();
+    if !side.bare_rows.is_empty() {
+        // The rows read as a short code list, "L2, L3" (mockup row 96b).
+        let layers = names(&side.bare_rows).join(", ");
+        notes.push(t!(
+            i18n,
+            ids::PCB_PRIM_RINGS_REMOVED,
+            "count" => side.bare_rows.len(),
+            "layers" => layers
+        ));
+    }
+    let (from, to) = side.span;
+    let outside: Vec<usize> = (0..side.copper.len())
+        .filter(|row| !(from..=to).contains(row))
+        .collect();
+    if !outside.is_empty() {
+        let layers = i18n.list(names(&outside).as_slice(), ListKind::And);
+        notes.push(t!(
+            i18n,
+            ids::PCB_PRIM_OUTSIDE_SPAN,
+            "count" => outside.len(),
+            "layers" => layers
+        ));
+    }
+    notes
+}
+
+/// A copper row by its place in the stack: L1 is the top (#2569).
+fn row_name(i18n: &I18n, row: usize) -> Label<'static> {
+    t!(i18n, ids::PCB_PRIM_LAYER_POSITION, "n" => row + 1).into()
+}
+
+/// A length as the side view labels it, three decimals.
+fn mm3(value: f64) -> String {
+    format!("{value:.3}")
+}
+
+#[cfg(test)]
+#[path = "side_view_tests.rs"]
+mod tests;
