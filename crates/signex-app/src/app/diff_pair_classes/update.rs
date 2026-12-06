@@ -211,9 +211,15 @@ impl Signex {
                 self.refresh_panel_ctx();
             }
             Ok(false) => {}
-            Err(problem) => crate::diagnostics::log_warning(format!(
-                "Differential Pair Classes: not stored, {problem}"
-            )),
+            Err(problem) => {
+                use signex_types::diff_pair_class::DiffPairClassProblem as P;
+                let id = match problem {
+                    P::BlankName => signex_i18n::ids::DIALOG_DPC_BLANK_NAME,
+                    P::DuplicateName(_) => signex_i18n::ids::DIALOG_DPC_DUPLICATE_NAME,
+                };
+                let line = signex_i18n::t!(self.ui_state.i18n, id);
+                crate::diagnostics::log_warning(line.into_string());
+            }
         }
     }
 }

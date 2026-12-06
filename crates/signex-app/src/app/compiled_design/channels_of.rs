@@ -71,17 +71,10 @@ impl Signex {
     }
 
     /// Show the sheet at `sheet` on channel `channel`, or on Editor for
-    /// `None`: the document-side list every edit gate reads (#2737).
+    /// `None`: the document-side list every edit gate reads (#2737),
+    /// written by the core (`DocumentState::show_channel`).
     pub(crate) fn set_shown_channel(&mut self, sheet: PathBuf, channel: Option<u32>) {
-        let views = &mut self.document_state.compiled_design.channel_views;
-        match channel {
-            Some(index) => {
-                views.insert(sheet, index);
-            }
-            None => {
-                views.remove(&sheet);
-            }
-        }
+        self.document_state.show_channel(sheet, channel);
     }
 
     /// A tab of the channel strip was picked.
