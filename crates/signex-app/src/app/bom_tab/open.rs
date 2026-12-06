@@ -33,13 +33,15 @@ impl Signex {
             .tabs
             .iter()
             .position(|tab| tab.kind.as_bom_studio() == Some(id));
+        // The tab's state follows its page tab, so a page tab kept without
+        // its state (a reopen) gets a fresh one.
+        self.ensure_bom_studio_tab(id);
         let idx = match existing {
             Some(idx) => idx,
             None => {
                 let kind = TabKind::BomStudio(id);
                 let title =
                     bom_studio_title(&self.ui_state.i18n, self.document_state.project_by_id(id));
-                self.ensure_bom_studio_tab(id);
                 self.document_state.tabs.push(TabInfo {
                     title,
                     path,

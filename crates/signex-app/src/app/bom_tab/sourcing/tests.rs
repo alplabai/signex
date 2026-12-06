@@ -232,7 +232,19 @@ fn a_press_on_a_price_fixes_the_line_and_one_undo_takes_it_back() {
     assert_eq!(line.stock, Some(5000));
     assert!(line.issues.contains(&StudioIssue::Alternate));
 
+    // The rebuild the pick asked for lands, as it does in the app, so the
+    // tab is not left waiting on it.
     let generation = tab(&app, id).build.generation;
+    assert!(tab(&app, id).build.pending, "the pick asked for a rebuild");
+    let stored = data(&app).bom_alternates.clone();
+    let _ = app.update(crate::app::Message::from(
+        crate::app::bom_tab::BomStudioMsg::Built {
+            project_id: id,
+            generation,
+            result: Box::new(Ok(sourced_built(&stored, None))),
+        },
+    ));
+    assert!(!tab(&app, id).build.pending);
     assert!(app.step_project_tab_history(id, true), "one step back");
     assert!(data(&app).bom_alternates.is_empty(), "the whole edit");
     let _ = app.sync_bom_studio();

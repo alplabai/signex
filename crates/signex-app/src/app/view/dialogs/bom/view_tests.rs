@@ -119,8 +119,9 @@ fn the_dialog_builds_in_both_graphite_themes() {
     }
 }
 
-/// Mockup row 112: the Columns list ends with its last row (Alternates)
-/// wholly inside the card, with no rule under it, in both themes.
+/// Mockup row 112: the Columns list ends with its last row (Lifecycle, the
+/// row after Alternates since #1297) wholly inside the card, with no rule
+/// under it, in both themes.
 #[test]
 fn the_last_columns_row_sits_inside_the_list() {
     use signex_types::theme::{ThemeId, theme_tokens};
@@ -142,9 +143,9 @@ fn the_last_columns_row_sits_inside_the_list() {
         let texts = lay_out_texts(app.view_bom_preview_body(), window);
         let last = texts
             .iter()
-            .filter(|t| t.text == "Alternates" && t.bounds.y >= list.y)
+            .filter(|t| t.text == "Lifecycle" && t.bounds.y >= list.y)
             .max_by(|a, b| a.bounds.y.total_cmp(&b.bounds.y))
-            .expect("the Alternates row");
+            .expect("the Lifecycle row");
         let bottom = last.bounds.y + last.bounds.height;
         assert!(
             last.bounds.y >= list.y && bottom <= list.y + list.height,

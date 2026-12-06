@@ -471,7 +471,9 @@ fn tiers_text(s: &Studio<'_>, held: &Offer, currency: &str) -> UserText {
     let lines: Vec<String> = tier_prices(held)
         .into_iter()
         .map(|(qty, price)| {
-            let label = t!(s.i18n, ids::BOM_STUDIO_SRC_TIER, "qty" => qty).into_string();
+            // A break reads "1000+" as in the saving note, not grouped.
+            let label =
+                t!(s.i18n, ids::BOM_STUDIO_SRC_TIER, "qty" => qty.to_string()).into_string();
             let price = price.map_or_else(
                 || s.words(ids::BOM_STUDIO_NONE).into_string(),
                 |price| words::money(price, 3, Some(currency)),
@@ -497,7 +499,7 @@ fn tier_table<'a>(
         .max();
     let mut table = Column::<Element<'a, Message>>::new().width(Length::Fill);
     for (qty, price) in tier_prices(held) {
-        let label = t!(s.i18n, ids::BOM_STUDIO_SRC_TIER, "qty" => qty).into_string();
+        let label = t!(s.i18n, ids::BOM_STUDIO_SRC_TIER, "qty" => qty.to_string()).into_string();
         let price = price.map_or_else(
             || s.words(ids::BOM_STUDIO_NONE).into_string(),
             |price| words::money(price, 3, Some(currency)),

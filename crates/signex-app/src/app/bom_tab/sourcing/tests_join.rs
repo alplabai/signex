@@ -17,7 +17,7 @@ use super::SourcingEvent;
 use super::tests::{LINE_1, app_with};
 use crate::app::bom_tab::build::{BuildExtras, build_studio};
 use crate::app::bom_tab::msg::{BomStudioMsg, TabEvent};
-use crate::app::bom_tab::tests_data::{send, tab};
+use crate::app::bom_tab::tests_data::{ctrl_z_on_sheet, send, tab};
 use crate::app::handlers::menu::export::tests::{app_workspace, open_with};
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
@@ -389,7 +389,7 @@ fn the_radio_makes_an_alternate_the_preferred_part_and_the_old_one_takes_its_pla
     assert!(f.approved("mpn:NEW-SWAP").is_empty());
     assert_eq!(f.mpn_on(&f.a, 1), "NEW-SWAP", "the sheets are still edited");
     let a = f.a.clone();
-    assert_eq!(f.app.step_sheet_on(&a, true), Ok(true));
+    assert!(ctrl_z_on_sheet(&mut f.app, &a));
     assert_eq!(f.mpn_on(&f.a, 1), "OLD-SWAP");
     assert_eq!(f.mpn_on(&f.b, 2), "OLD-SWAP");
 }

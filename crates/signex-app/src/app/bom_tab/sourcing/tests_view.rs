@@ -11,7 +11,7 @@ use crate::app::Signex;
 use crate::app::bom_tab::msg::TabEvent;
 use crate::app::bom_tab::tests_data::{send, tab};
 use crate::app::state::ProjectId;
-use crate::layout_probe::{LaidOutText, lay_out_texts, messages_on_click};
+use crate::layout_probe::{LaidOutText, lay_out_inputs, lay_out_texts, messages_on_click};
 
 /// Wide enough for the three supplier groups beside the pinned columns.
 const WINDOW: Size = Size::new(2000.0, 1000.0);
@@ -117,7 +117,7 @@ fn the_sourcing_pane_shows_the_line_its_rule_and_the_cells_texts() {
         "need 306 (300 + 2 %)",
         "3 MPNs × 3 distributors",
         "Overage",
-        "2 %",
+        "%",
         "project",
         "Preferred MPN first",
         "Cheapest in stock",
@@ -143,6 +143,44 @@ fn the_sourcing_pane_shows_the_line_its_rule_and_the_cells_texts() {
             t.iter().map(|t| &t.text).collect::<Vec<_>>()
         );
     }
+    // The line's "2 %" is the overage box (a text field, so not a laid-out
+    // text) showing "2", with the "%" label right after it on the row of the
+    // "Overage" label.
+    let inputs = lay_out_inputs(app.view_bom_studio_tab(id), WINDOW);
+    let same_row = |a: &LaidOutText, b: &LaidOutText| {
+        a.bounds.y < b.bounds.y + b.bounds.height && b.bounds.y < a.bounds.y + a.bounds.height
+    };
+    let shown = inputs
+        .iter()
+        .filter(|input| input.text == "2")
+        .any(|input| {
+            let right = input.bounds.x + input.bounds.width;
+            let percent = t.iter().any(|p| {
+                p.text == "%"
+                    && same_row(p, input)
+                    && p.bounds.x >= right - 1.0
+                    && p.bounds.x - right < 40.0
+            });
+            let label = t
+                .iter()
+                .any(|l| l.text == "Overage" && same_row(l, input) && l.bounds.x < input.bounds.x);
+            percent && label
+        });
+    assert!(
+        shown,
+        "an Overage box showing 2 with % after it: inputs {:?}",
+        inputs
+            .iter()
+            .map(|i| (&i.text, i.bounds))
+            .collect::<Vec<_>>()
+    );
+    // And the box's 2 is the line's own percentage, tagged project.
+    let line = tab(&app, id)
+        .model()
+        .and_then(|model| model.lines.iter().find(|line| line.id == LINE_1))
+        .expect("line 1");
+    assert_eq!(crate::bom_overage::percent_text(line.overage), "2");
+    assert!(!line.overage_is_override, "the tag says project");
     // A part a distributor does not carry is a dash and "not carried".
     assert!(has(&t, "not carried"));
 }

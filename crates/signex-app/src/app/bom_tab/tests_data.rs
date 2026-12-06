@@ -7,12 +7,13 @@ use std::path::PathBuf;
 use chrono::{DateTime, TimeZone, Utc};
 use signex_output::bom::studio::{RowFactsBook, Sourcing, StudioModel, StudioSettings};
 use signex_output::bom::{BomRow, BomTable, PriceBook, PriceQuote};
+use signex_types::schematic::SchematicSheet;
 use uuid::Uuid;
 
 use super::build::price_cache_of;
 use super::msg::BomStudioMsg;
 use super::state::{PartPlace, StudioBuilt};
-use crate::app::handlers::menu::export::tests::app_workspace;
+use crate::app::handlers::menu::export::tests::{app_workspace, open_with};
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 
@@ -160,6 +161,15 @@ pub(super) fn shown_with(built: StudioBuilt) -> (Signex, ProjectId) {
     let mut app = app_workspace("/work/dcdc", &["top.snxsch"]);
     let id = app.document_state.projects[0].id;
     app.document_state.active_project = Some(id);
+    // A new app opens its first-run tour over the tab, which takes the keys.
+    app.ui_state.first_run_tour_open = false;
+    // The project's sheet is open, so a rebuild an edit asks for can read it
+    // (it runs off-thread and is not awaited here) and the shown build stays.
+    open_with(
+        &mut app.document_state,
+        &PathBuf::from("/work/dcdc").join("top.snxsch"),
+        SchematicSheet::default(),
+    );
     let _ = app.open_bom_studio_tab(id);
     let epoch = app.document_state.sheet_content_epoch;
     let tab = app
@@ -195,4 +205,12 @@ pub(super) fn send(app: &mut Signex, id: ProjectId, event: super::TabEvent) {
         project_id: id,
         event,
     }));
+}
+
+/// A person's Ctrl+Z with the sheet at `path` in view: the active sheet's
+/// undo, which moves a whole undo group (a BOM edit of a line on several
+/// sheets) as one step. `step_sheet_on` refuses such a group.
+pub(super) fn ctrl_z_on_sheet(app: &mut Signex, path: &std::path::Path) -> bool {
+    app.document_state.active_path = Some(path.to_path_buf());
+    app.undo_active_sheet()
 }

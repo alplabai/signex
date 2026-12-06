@@ -19,7 +19,7 @@ use super::suggest::{package_candidates, rating_text};
 use super::view::menu_live;
 use crate::app::bom_tab::build::{BuildExtras, build_studio};
 use crate::app::bom_tab::msg::{BomStudioMsg, TabEvent};
-use crate::app::bom_tab::tests_data::{built, send, tab};
+use crate::app::bom_tab::tests_data::{built, ctrl_z_on_sheet, send, tab};
 use crate::app::handlers::menu::export::tests::{app_workspace, open_with};
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
@@ -193,7 +193,7 @@ fn an_mpn_edit_changes_every_part_of_the_line_on_two_sheets_as_one_undo_step() {
     assert!(f.app.document_state.is_document_dirty(&f.b));
     // One Undo on either sheet takes the whole line back.
     let a = f.a.clone();
-    assert_eq!(f.app.step_sheet_on(&a, true), Ok(true));
+    assert!(ctrl_z_on_sheet(&mut f.app, &a));
     assert_eq!(f.mpn_on(&f.a, 1), "OLD");
     assert_eq!(f.mpn_on(&f.b, 2), "OLD");
 }
@@ -531,7 +531,7 @@ fn an_mpn_edit_moves_the_approved_list_as_a_step_of_its_own() {
     assert_eq!(f.approved("mpn:OLD"), vec![row(10), row(11)]);
     assert_eq!(f.mpn_on(&f.a, 1), "NEW-MV", "the sheets are still edited");
     let a = f.a.clone();
-    assert_eq!(f.app.step_sheet_on(&a, true), Ok(true));
+    assert!(ctrl_z_on_sheet(&mut f.app, &a));
     assert_eq!(f.mpn_on(&f.a, 1), "OLD");
 }
 
@@ -544,7 +544,7 @@ fn undoing_only_the_sheet_strands_the_list_and_the_tab_says_so() {
     f.rebuild();
     assert!(f.stranded().is_empty());
     let a = f.a.clone();
-    assert_eq!(f.app.step_sheet_on(&a, true), Ok(true));
+    assert!(ctrl_z_on_sheet(&mut f.app, &a));
     let said = crate::diagnostics::logged_count("NEW-S");
     f.rebuild();
     assert_eq!(f.stranded(), vec!["mpn:NEW-S".to_string()]);
@@ -563,7 +563,7 @@ fn move_to_line_fixes_it_as_one_step_and_undo_strands_it_again() {
     f.list(&line.id, &[10]);
     f.type_mpn(&line.id, "NEW-T");
     let a = f.a.clone();
-    assert_eq!(f.app.step_sheet_on(&a, true), Ok(true));
+    assert!(ctrl_z_on_sheet(&mut f.app, &a));
     f.rebuild();
     assert_eq!(f.stranded(), vec!["mpn:NEW-T".to_string()]);
     f.edit(EditEvent::MoveListRequested("mpn:NEW-T".into()));
@@ -625,7 +625,7 @@ fn a_rule_and_a_fixed_cell_follow_the_mpn_with_no_alternates_and_strand_visibly(
     assert!(f.stranded().is_empty());
     // Only the sheet undone: the entry has no rows, and is still listed.
     let a = f.a.clone();
-    assert_eq!(f.app.step_sheet_on(&a, true), Ok(true));
+    assert!(ctrl_z_on_sheet(&mut f.app, &a));
     f.rebuild();
     assert_eq!(f.stranded(), vec!["mpn:NEW-F".to_string()]);
 }

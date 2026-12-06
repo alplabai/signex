@@ -167,8 +167,13 @@ fn a_pick_rule_and_a_fixed_cell_round_trip_in_the_project_file() {
 fn a_project_without_a_pick_saves_byte_identical() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("P.snxprj");
-    let mut data = project();
-    data.add_bom_alternate(LINE, ALT_A).unwrap();
+    let mut first = project();
+    first.add_bom_alternate(LINE, ALT_A).unwrap();
+    write_project(&path, &first).unwrap();
+    // A saved project is one that was opened: `parse_project` fills `dir`
+    // from the path and every save writes it, so the baseline is the bytes
+    // of write, reopen, write.
+    let mut data = parse_project(&path).unwrap();
     write_project(&path, &data).unwrap();
     let before = std::fs::read(&path).unwrap();
     let text = String::from_utf8(before.clone()).unwrap();
@@ -203,6 +208,22 @@ fn a_project_without_a_pick_saves_byte_identical() {
         .set_bom_pick(LINE, BomPickRule::PreferredFirst)
         .unwrap();
     assert!(other.bom_alternates.is_empty());
+}
+
+/// #2793: a `.snxprj` as the build before the picks saved it (a line with
+/// rows, no pick, fixed cell or variants) reopens and saves the same bytes.
+/// The fixture's `dir` is a placeholder for the temp folder, which is what
+/// `parse_project` fills in on a reopen.
+#[test]
+fn a_project_saved_by_the_previous_build_reopens_and_saves_byte_identical() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("P.snxprj");
+    let escaped = serde_json::to_string(&dir.path().display().to_string()).unwrap();
+    let fixture = include_str!("../../tests/fixtures/project/previous_build_bom_alternates.snxprj")
+        .replace("\"@DIR@\"", &escaped);
+    std::fs::write(&path, &fixture).unwrap();
+    write_project(&path, &parse_project(&path).unwrap()).unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), fixture);
 }
 
 /// #2793: a build before the pick (which declares only `line` and `rows`)
