@@ -571,6 +571,23 @@ pcb-prim-dim-show-unit = Show unit
 pcb-prim-dim-prefix = Prefix
 pcb-prim-dim-suffix = Suffix
 pcb-prim-dim-trailing-zeros = Trailing zeros
+## A dimension's kind and the fields of the kinds of #2906.
+# The read-only row naming what the dimension measures.
+pcb-prim-dim-type = Type
+pcb-prim-dim-type-aligned = Aligned
+pcb-prim-dim-type-horizontal = Linear Horizontal
+pcb-prim-dim-type-vertical = Linear Vertical
+pcb-prim-dim-type-radial = Radial
+pcb-prim-dim-type-diameter = Diameter
+pcb-prim-dim-type-angular = Angular
+pcb-prim-dim-type-baseline = Baseline
+pcb-prim-dim-type-datum = Datum
+pcb-prim-dim-type-leader = Leader
+pcb-prim-dim-type-center-mark = Center Mark
+# A leader's text.
+pcb-prim-dim-note = Note
+# The axis a datum dimension measures its offsets along: X or Y.
+pcb-prim-dim-axis = Axis
 # mockup row 96
 # The closed Via Type field's sizes; $diameter and $drill are in mm.
 pcb-prim-via-type-sizes = { $diameter }/{ $drill }

@@ -161,6 +161,12 @@ pub(super) fn dimension_facts(
         // Any layer, copper included (Caner, 2026-11-21).
         layers: layer_choices(board, i18n, |_| true),
         style: super::dimension_style::style_facts(dimensions),
+        note: shared(
+            dimensions
+                .iter()
+                .map(|d| d.text.clone().unwrap_or_default()),
+        ),
+        axis: shared(dimensions.iter().map(|d| d.axis.unwrap_or_default())),
         common,
     }
 }
@@ -343,6 +349,10 @@ pub(crate) fn dimension_edit(
     if let Some(style) = super::dimension_style_edit(edit) {
         return Some(Ok(DimensionEdit::Style(style)));
     }
+    // #2906: a leader's note is its Text field.
+    if let PrimitiveEdit::Text(note) = edit {
+        return Some(Ok(DimensionEdit::Text(note.clone())));
+    }
     Some(Ok(match *edit {
         PrimitiveEdit::Number(F::StartX, v) => DimensionEdit::StartX(v),
         PrimitiveEdit::Number(F::StartY, v) => DimensionEdit::StartY(v),
@@ -356,6 +366,7 @@ pub(crate) fn dimension_edit(
             None => return Some(Err(PrimitiveEditRefusal::OutOfRange)),
         },
         PrimitiveEdit::AreaLayer(layer) => DimensionEdit::Layer(layer),
+        PrimitiveEdit::DatumAxis(axis) => DimensionEdit::Axis(axis),
         _ => return None,
     }))
 }
