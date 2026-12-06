@@ -78,6 +78,7 @@ impl Signex {
                 // is where it used to live: the card is not export-only
                 // (#532), so neither is clearing it.
                 self.decline_origin_trust();
+                self.held_drafts_card_dismissed();
                 self.document_view.error_notice = None;
                 Task::none()
             }

@@ -38,12 +38,19 @@ pub enum HeldDraftsWait {
     },
     /// Close Project.
     Project(ProjectId),
+    /// Close Project asked again once its sheet read landed: its
+    /// before-close Export Jobs already ran, so they do not run again.
+    ProjectAfterRead(ProjectId),
     /// A quit.
     Quit,
     /// A branch switch, not started yet.
     BranchSwitch(Box<SwitchRequest>),
-    /// Remove from Project's choice; its dialog stays open meanwhile.
-    Remove(RemoveChoice),
+    /// Remove from Project's choice on the dialog for `target`, which stays
+    /// open meanwhile.
+    Remove {
+        choice: RemoveChoice,
+        target: PathBuf,
+    },
 }
 
 impl HeldDraftsWait {
@@ -51,10 +58,10 @@ impl HeldDraftsWait {
     fn note(&self) -> signex_i18n::MessageId {
         match self {
             Self::Tabs { .. } => ids::TIMING_DRAFT_HELD_CLOSE_NOTE,
-            Self::Project(_) => ids::TIMING_DRAFT_HELD_PROJECT_NOTE,
+            Self::Project(_) | Self::ProjectAfterRead(_) => ids::TIMING_DRAFT_HELD_PROJECT_NOTE,
             Self::Quit => ids::TIMING_DRAFT_HELD_QUIT_NOTE,
             Self::BranchSwitch(_) => ids::TIMING_DRAFT_HELD_SWITCH_NOTE,
-            Self::Remove(_) => ids::TIMING_DRAFT_HELD_REMOVE_NOTE,
+            Self::Remove { .. } => ids::TIMING_DRAFT_HELD_REMOVE_NOTE,
         }
     }
 }
@@ -122,8 +129,13 @@ impl Signex {
 
     /// Close Project of `project`: a refused timing draft on a sheet it
     /// closes asks first, a sheet its tabs hold or its files list. `true`
-    /// when it asked.
-    pub(crate) fn ask_before_closing_project(&mut self, project: ProjectId) -> bool {
+    /// when it asked. `after_read`: asked again once its sheet read landed,
+    /// past its before-close Export Jobs.
+    pub(crate) fn ask_before_closing_project(
+        &mut self,
+        project: ProjectId,
+        after_read: bool,
+    ) -> bool {
         let state = &self.document_state;
         let tabs: Vec<PathBuf> = (state.tabs.iter())
             .filter(|tab| tab.project_id == Some(project))
@@ -137,7 +149,12 @@ impl Signex {
             .collect();
         let picks = |sheet: &Path| sheets.iter().any(|path| path == sheet);
         let held = self.land_timing_drafts_holding(&picks);
-        self.ask_if_any(held, HeldDraftsWait::Project(project))
+        let wait = if after_read {
+            HeldDraftsWait::ProjectAfterRead(project)
+        } else {
+            HeldDraftsWait::Project(project)
+        };
+        self.ask_if_any(held, wait)
     }
 
     /// A branch switch of the repository at `request.root`, before it
@@ -156,7 +173,11 @@ impl Signex {
     pub(crate) fn ask_before_removing(&mut self, target: &Path, choice: RemoveChoice) -> bool {
         let under = |sheet: &Path| sheet.starts_with(target);
         let held = self.land_timing_drafts_holding(&under);
-        self.ask_if_any(held, HeldDraftsWait::Remove(choice))
+        let wait = HeldDraftsWait::Remove {
+            choice,
+            target: target.to_path_buf(),
+        };
+        self.ask_if_any(held, wait)
     }
 
     /// A quit, after `prepare_quit` tried every draft again: a refused one
@@ -208,8 +229,38 @@ impl Signex {
             Translatable::new(ids::TIMING_DRAFT_HELD_DETAIL).arg("drafts", lines.join("; "));
         let mut notice = ErrorNotice::new(ids::TIMING_DRAFT_HELD_TITLE, detail);
         notice.note = Some(wait.note());
+        self.ui_state.timing.shown_held = Some(wait.clone());
         notice.action = Some(NoticeAction::HeldTimingDrafts { held, wait });
         self.document_view.error_notice = Some(notice);
+    }
+
+    /// The held-drafts card was dismissed (Cancel, Esc, its window closed):
+    /// what it asked about does not come back.
+    pub(crate) fn held_drafts_card_dismissed(&mut self) {
+        let shown = self.document_view.error_notice.as_ref();
+        if shown.is_some_and(|n| matches!(n.action, Some(NoticeAction::HeldTimingDrafts { .. }))) {
+            self.ui_state.timing.shown_held = None;
+        }
+    }
+
+    /// A held-drafts card that went without an answer (another card set
+    /// over it, by a task or a handler) puts its request back at the head
+    /// of the queue, so it is never forgotten.
+    fn requeue_replaced_held_card(&mut self) {
+        let Some(wait) = self.ui_state.timing.shown_held.clone() else {
+            return;
+        };
+        let up = (self.document_view.error_notice.as_ref()).is_some_and(|notice| {
+            matches!(&notice.action, Some(NoticeAction::HeldTimingDrafts { wait: w, .. }) if *w == wait)
+        });
+        if up {
+            return;
+        }
+        self.ui_state.timing.shown_held = None;
+        let queue = &mut self.ui_state.timing.waiting_held;
+        if !queue.contains(&wait) {
+            queue.push_front(wait);
+        }
     }
 
     /// Whether a card waiting on a choice is up: File Changed on Disk, a
@@ -234,7 +285,7 @@ impl Signex {
         for draft in held {
             crate::diagnostics::log_worded_warning(
                 t!(self.ui_state.i18n, ids::TIMING_DRAFT_HELD_WAITING,
-                    "sheet" => draft.sheet.display().to_string())
+                    "sheet" => self.sheet_place(&draft.sheet))
                 .into_string(),
             );
         }
@@ -244,10 +295,12 @@ impl Signex {
     /// Run after every message: the closes, quits, branch switches and
     /// Removes that waited behind a card come back, in order, once no card
     /// waits on a choice; each until one asks again (its card is then up,
-    /// and the rest wait for its answer).
+    /// and the rest wait for its answer). A branch switch's checkout holds
+    /// the rest until it ends, as the app is modal meanwhile.
     pub(crate) fn resume_held_drafts_wait(&mut self) -> Task<Message> {
+        self.requeue_replaced_held_card();
         let mut tasks = Vec::new();
-        while !self.a_choice_card_waits() {
+        while !self.a_choice_card_waits() && self.document_state.branch_switch.is_none() {
             let Some(wait) = self.ui_state.timing.waiting_held.pop_front() else {
                 break;
             };
@@ -260,6 +313,11 @@ impl Signex {
             }
         }
         Task::batch(tasks)
+    }
+
+    /// Whether the open Remove dialog is the one for `target`.
+    fn remove_dialog_targets(&self, target: &Path) -> bool {
+        (self.ui_state.remove_dialog.as_ref()).is_some_and(|d| d.target_path == target)
     }
 
     /// One waiting request through its own entry, which tries the drafts
@@ -283,14 +341,28 @@ impl Signex {
                 }
                 self.close_tabs_of(&closing, cancels_reads)
             }
-            HeldDraftsWait::Project(project) => self.close_project_by_id(project),
+            other => self.go_on_after_held_drafts(other),
+        }
+    }
+
+    /// What waited goes on through its own entry: Close Project (past its
+    /// Export Jobs when they ran), the quit, the branch switch, or the
+    /// Remove on its own dialog; a Remove whose dialog closed or now names
+    /// another target is dropped.
+    fn go_on_after_held_drafts(&mut self, wait: HeldDraftsWait) -> Task<Message> {
+        match wait {
+            HeldDraftsWait::Tabs {
+                closing,
+                cancels_reads,
+            } => self.close_tabs_of(&closing, cancels_reads),
+            HeldDraftsWait::Project(project) => self.close_project_by_id(project, true),
+            HeldDraftsWait::ProjectAfterRead(project) => self.close_project_by_id(project, false),
             HeldDraftsWait::Quit => self.handle_app_quit_requested(),
             HeldDraftsWait::BranchSwitch(request) => self.request_branch_switch(*request),
-            HeldDraftsWait::Remove(choice) if self.ui_state.remove_dialog.is_some() => {
+            HeldDraftsWait::Remove { choice, target } if self.remove_dialog_targets(&target) => {
                 self.handle_remove_confirm(choice)
             }
-            // The Remove dialog was closed meanwhile: nothing waits any more.
-            HeldDraftsWait::Remove(_) => Task::none(),
+            HeldDraftsWait::Remove { .. } => Task::none(),
         }
     }
 
@@ -299,6 +371,7 @@ impl Signex {
         let notice = self.document_view.error_notice.take_if(|notice| {
             matches!(notice.action, Some(NoticeAction::HeldTimingDrafts { .. }))
         })?;
+        self.ui_state.timing.shown_held = None;
         match notice.action {
             Some(NoticeAction::HeldTimingDrafts { held, wait }) => Some((held, wait)),
             _ => None,
@@ -323,9 +396,10 @@ impl Signex {
             }
             // Not offered there: nothing goes on.
             HeldDraftsWait::Project(_)
+            | HeldDraftsWait::ProjectAfterRead(_)
             | HeldDraftsWait::Quit
             | HeldDraftsWait::BranchSwitch(_)
-            | HeldDraftsWait::Remove(_) => Task::none(),
+            | HeldDraftsWait::Remove { .. } => Task::none(),
         }
     }
 
@@ -340,16 +414,7 @@ impl Signex {
             draft.refused && held.iter().any(|h| draft.is_of(&h.sheet, h.diagram))
         };
         self.drop_timing_drafts_matching(&listed);
-        match wait {
-            HeldDraftsWait::Tabs {
-                closing,
-                cancels_reads,
-            } => self.close_tabs_of(&closing, cancels_reads),
-            HeldDraftsWait::Project(project) => self.close_project_by_id(project),
-            HeldDraftsWait::Quit => self.handle_app_quit_requested(),
-            HeldDraftsWait::BranchSwitch(request) => self.request_branch_switch(*request),
-            HeldDraftsWait::Remove(choice) => self.handle_remove_confirm(choice),
-        }
+        self.go_on_after_held_drafts(wait)
     }
 
     /// The person's close of every tab of the documents `paths`, the last

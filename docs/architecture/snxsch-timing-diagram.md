@@ -293,7 +293,12 @@ Remove comes back through its own entry, tries the drafts again and asks
 about what is still refused; a close with nothing left held goes on. A
 held-drafts card up makes a new one wait the same way. The waiting
 requests queue in order, each once, and come back one at a time: the next
-after the card the one before raised is answered. The
+after the card the one before raised is answered, right after the message
+that answered it. A branch switch's checkout holds the rest until it ends;
+a held-drafts card another card was set over comes back once that one is
+answered (Cancel, Esc or closing its window drops it); a waiting Remove
+goes on only on the dialog for its own target; Close Project asked again
+after its sheet read does not run its before-close Export Jobs again. The
 card names a
 sheet by its path in its project. A refusal is said once per message
 however many commits run, and a headless end says each draft once.
@@ -316,5 +321,6 @@ selection leaves the draft drawn and owed until one of the moments above.
 `app::timing::tests_draft_quit::*`, `app::timing::tests_draft_answer::*`,
 `app::timing::tests_draft_cancel::*`, `app::timing::tests_draft_review::*`,
 `app::timing::tests_draft_nits::*`, `app::timing::tests_draft_wait::*`,
+`app::timing::tests_draft_requeue::*`,
 `app::agent::tests::timing_draft_close::*`, `canvas::draw::timing_tests::*`,
 `canvas::timing_grip::tests::*`.

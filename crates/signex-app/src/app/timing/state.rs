@@ -293,4 +293,7 @@ pub struct TimingDiagrams {
     /// each asks in turn once no card waits (`resume_held_drafts_wait`,
     /// #3579).
     pub(crate) waiting_held: std::collections::VecDeque<super::held::HeldDraftsWait>,
+    /// What the held-drafts card up asks about, until it is answered or
+    /// dismissed: a card set over it puts this back in the queue.
+    pub(crate) shown_held: Option<super::held::HeldDraftsWait>,
 }

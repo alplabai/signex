@@ -44,11 +44,16 @@ impl Signex {
         }
     }
 
-    /// Close Project of `project`, as its row in the project tree does.
-    pub(crate) fn close_project_by_id(&mut self, project: ProjectId) -> Task<Message> {
+    /// Close Project of `project`, as its row in the project tree does;
+    /// `run_auto`: false when its before-close Export Jobs already ran.
+    pub(crate) fn close_project_by_id(
+        &mut self,
+        project: ProjectId,
+        run_auto: bool,
+    ) -> Task<Message> {
         let projects = &self.document_state.projects;
         match projects.iter().position(|p| p.id == project) {
-            Some(index) => self.close_project_at_tree_path(&[index]),
+            Some(index) => self.close_project_at(&[index], run_auto),
             None => Task::none(),
         }
     }
@@ -70,6 +75,12 @@ impl Signex {
     /// in [`handle_close_refs_resolved`](Self::handle_close_refs_resolved)
     /// when the result comes back.
     pub(super) fn close_project_at_tree_path(&mut self, tree_path: &[usize]) -> Task<Message> {
+        self.close_project_at(tree_path, true)
+    }
+
+    /// [`Self::close_project_at_tree_path`]; `run_auto` runs the
+    /// before-close Export Jobs.
+    fn close_project_at(&mut self, tree_path: &[usize], run_auto: bool) -> Task<Message> {
         let Some(&project_idx) = tree_path.first() else {
             return Task::none();
         };
@@ -84,7 +95,7 @@ impl Signex {
             return Task::none();
         }
         // A timing source one of its sheets refused asks first (#3579).
-        if self.ask_before_closing_project(project_id) {
+        if self.ask_before_closing_project(project_id, !run_auto) {
             return Task::none();
         }
         // A board of this project in sketch mode takes its sketch before the
@@ -97,8 +108,12 @@ impl Signex {
         if sketched && !self.settle_board_sketch_of(None) {
             return Task::none();
         }
-        // Export Job profiles that run before close (mockup row 114).
-        let before = self.auto_runs_before_close(project_id);
+        // Export Job profiles that run before close (mockup row 114), once.
+        let before = if run_auto {
+            self.auto_runs_before_close(project_id)
+        } else {
+            Task::none()
+        };
         Task::batch([before, self.spawn_close_refs_resolve(project_id)])
     }
 
@@ -152,8 +167,9 @@ impl Signex {
         // The gate below reads the dirty marks: a draft typed while the read
         // ran is an edit of its sheet like any other.
         self.commit_drafts_of_project(project_id);
-        // A timing source refused while the read ran asks again (#3579).
-        if self.ask_before_closing_project(project_id) {
+        // A timing source refused while the read ran asks again (#3579);
+        // its Export Jobs already ran.
+        if self.ask_before_closing_project(project_id, true) {
             return Task::none();
         }
         let sheet_refs = match result {

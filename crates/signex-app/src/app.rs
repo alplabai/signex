@@ -336,6 +336,9 @@ impl Signex {
         if self.ui_state.command_replay.leave_update() {
             self.expire_replay_pending();
         }
+        // A close or quit that waited behind a card asks now, before the
+        // hooks below follow up on what it closed (#3579).
+        tasks.push(self.resume_held_drafts_wait());
         // A row view exists exactly when its draft does (#2326 slice 4a).
         self.reconcile_row_views();
         // A row whose tab closed gives up its library-server edit lock (#3425).
@@ -445,8 +448,6 @@ impl Signex {
         // The extensions hear of a changed project, document or selection
         // at the next frame (#3085).
         self.sync_extension_context();
-        // A close or quit that waited behind another card asks now (#3579).
-        tasks.push(self.resume_held_drafts_wait());
         self.reset_timing_refusals_said();
         if tasks.len() == 1 {
             return tasks.pop().expect("one task");

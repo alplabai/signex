@@ -8,11 +8,13 @@ use std::path::Path;
 use super::tests_draft::{
     TYPED, app_with_diagram, diagram_id, send, sheet_with_diagram, type_source,
 };
-use super::tests_draft_agent::select;
+use super::tests_draft_agent::{project_with_diagram, select};
 use super::tests_draft_close::{holds_typed, refuse_the_draft_on};
 use crate::app::handlers::editing_commands::net_color_driver::add_sheet_with;
 use crate::app::state::{ErrorNotice, NoticeAction};
-use crate::app::{Message, OverlayMsg, Signex, WindowMsg};
+use crate::app::{
+    Message, OverlayMsg, RemoveChoice, RemoveDialogState, RemoveMsg, Signex, WindowMsg,
+};
 use crate::tab_bar::TabMessage;
 
 fn has_tab(app: &Signex, sheet: &Path) -> bool {
@@ -115,4 +117,50 @@ fn two_waiting_closes_each_ask_in_turn() {
         assert!(has_tab(&app, sheet), "the tab is still open");
         assert!(holds_typed(&app, sheet), "the draft is intact");
     }
+}
+
+/// A Remove that waited behind the File Changed card, its dialog closed
+/// meanwhile, is dropped from the queue and leaves everything as it was:
+/// no card, the sheet listed and open, its draft still typed and refused,
+/// nothing discarded or said dropped.
+#[test]
+fn a_waiting_remove_whose_dialog_closed_leaves_everything_untouched() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = project_with_diagram(dir.path());
+    type_source(&mut app, TYPED);
+    refuse_the_draft_on(&mut app, &path);
+    disk_changed_card(&mut app, dir.path());
+    app.ui_state.remove_dialog = Some(RemoveDialogState {
+        target_path: path.clone(),
+        tree_path: vec![0, 0],
+        project_id: Some(app.document_state.projects[0].id),
+        display_name: "main.snxsch".to_string(),
+        is_outside_project: false,
+        unsaved_prompt: false,
+        is_directory_package: false,
+        choice: None,
+    });
+    let confirm = RemoveMsg::Confirm(RemoveChoice::ExcludeFromProject);
+    send(&mut app, Message::Remove(confirm));
+    assert!(is_disk_card(&app), "the other card stays");
+    assert!(app.ui_state.remove_dialog.is_some(), "the Remove waits");
+    send(&mut app, Message::Remove(RemoveMsg::Close));
+    assert!(app.ui_state.remove_dialog.is_none(), "the dialog closed");
+    send(&mut app, Message::Overlay(OverlayMsg::DismissErrorNotice));
+    assert!(app.document_view.error_notice.is_none(), "no card for it");
+    let listed = (app.document_state.projects[0].data.sheets.iter())
+        .any(|sheet| sheet.filename == "main.snxsch");
+    assert!(listed, "the sheet is still in the project");
+    assert!(has_tab(&app, &path), "its tab is open");
+    let docs = &app.document_view;
+    let refused = (std::iter::once(&docs.panel_ctx).chain(docs.window_panel_ctx.values()))
+        .flat_map(|ctx| ctx.annotation.timing.drafts())
+        .any(|d| d.sheet == path && d.text() == TYPED && d.refused);
+    assert!(refused, "the draft is intact and still refused");
+    let dropped = crate::diagnostics::said_whole(&path, "dropped unwritten");
+    assert!(!dropped, "nothing was said dropped");
+    assert!(
+        app.ui_state.timing.waiting_held.is_empty(),
+        "the queue is empty"
+    );
 }
