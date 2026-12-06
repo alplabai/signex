@@ -229,6 +229,27 @@ fn append_missing_rows(kept: &mut Vec<String>, moved: Vec<String>, line: &str) {
     }
 }
 
+/// Let `kept` take the rule and cell of `moved` where its own are unset. A
+/// default rule that takes a Fixed rule takes its cell with it; a cell
+/// `kept` holds under another rule stays.
+fn take_unset_pick(
+    kept: (&mut BomPickRule, &mut Option<BomFixedCell>),
+    moved: (BomPickRule, Option<BomFixedCell>),
+) {
+    let (pick, fixed) = kept;
+    let (moved_pick, moved_fixed) = moved;
+    if pick.is_default() && !moved_pick.is_default() {
+        *pick = moved_pick;
+        if moved_pick == BomPickRule::Fixed && moved_fixed.is_some() {
+            *fixed = moved_fixed;
+            return;
+        }
+    }
+    if fixed.is_none() {
+        *fixed = moved_fixed;
+    }
+}
+
 /// What an edit reads and writes: the line's own rows, rule and cell, or
 /// one variant's override of them.
 struct Scope<'a> {
@@ -336,7 +357,7 @@ impl ProjectData {
         let known = |name: &str| {
             self.variant_definitions
                 .iter()
-                .any(|variant| variant.trim().eq_ignore_ascii_case(name.trim()))
+                .any(|variant| variant == name)
         };
         self.bom_alternates
             .iter()
@@ -465,6 +486,16 @@ impl ProjectData {
         if pick == BomPickRule::Fixed && self.bom_pick_in(variant, &line).1.is_none() {
             return Err(BomAlternateProblem::NoFixedCell(line));
         }
+        // A variant with no override already has this rule: no override is
+        // written for it.
+        let has_override = variant.is_some_and(|name| {
+            self.bom_alternates
+                .iter()
+                .any(|entry| entry.line == line && entry.variants.contains_key(name))
+        });
+        if variant.is_some() && !has_override && self.bom_pick_in(variant, &line).0 == pick {
+            return Ok(());
+        }
         let at = self.bom_line_entry(&line);
         *scope(&mut self.bom_alternates[at], variant).pick = pick;
         self.prune_bom_line(at);
@@ -546,12 +577,7 @@ impl ProjectData {
         let target = if target > at { target - 1 } else { target };
         let kept = &mut self.bom_alternates[target];
         append_missing_rows(&mut kept.rows, moved.rows, &to);
-        if kept.pick.is_default() {
-            kept.pick = moved.pick;
-        }
-        if kept.fixed.is_none() {
-            kept.fixed = moved.fixed;
-        }
+        take_unset_pick((&mut kept.pick, &mut kept.fixed), (moved.pick, moved.fixed));
         for (name, over) in moved.variants {
             match kept.variants.entry(name) {
                 std::collections::btree_map::Entry::Vacant(slot) => {
@@ -560,12 +586,7 @@ impl ProjectData {
                 std::collections::btree_map::Entry::Occupied(mut slot) => {
                     let held = slot.get_mut();
                     append_missing_rows(&mut held.rows, over.rows, &to);
-                    if held.pick.is_default() {
-                        held.pick = over.pick;
-                    }
-                    if held.fixed.is_none() {
-                        held.fixed = over.fixed;
-                    }
+                    take_unset_pick((&mut held.pick, &mut held.fixed), (over.pick, over.fixed));
                 }
             }
         }

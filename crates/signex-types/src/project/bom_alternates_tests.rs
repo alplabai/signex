@@ -319,6 +319,81 @@ fn picking_in_a_variant_writes_only_that_variants_override() {
     assert_eq!(snxprj_token(&only), SNXPRJ_FORMAT_BOM_PICKS);
 }
 
+/// #2793: the rule a variant already has, with no override, changes nothing.
+#[test]
+fn the_rule_a_variant_already_has_writes_no_override() {
+    let mut data = project();
+    data.set_bom_pick_in(Some("Lite"), LINE, BomPickRule::PreferredFirst)
+        .unwrap();
+    assert!(data.bom_alternates.is_empty(), "no empty entry");
+    assert!(!data.holds_bom_picks());
+    // A line on another rule: the default is a change for the variant.
+    data.set_bom_pick(LINE, BomPickRule::CheapestInStock)
+        .unwrap();
+    data.set_bom_pick_in(Some("Lite"), LINE, BomPickRule::CheapestInStock)
+        .unwrap();
+    assert!(data.bom_alternates[0].variants.is_empty());
+    data.set_bom_pick_in(Some("Lite"), LINE, BomPickRule::PreferredFirst)
+        .unwrap();
+    assert_eq!(
+        data.bom_pick_in(Some("Lite"), LINE).0,
+        BomPickRule::PreferredFirst
+    );
+    assert_eq!(data.bom_pick_of(LINE).0, BomPickRule::CheapestInStock);
+}
+
+/// #2793: an override is found by its exact name, so the stale list agrees
+/// with the lookup.
+#[test]
+fn a_variant_name_in_another_case_is_stale() {
+    let mut data = project();
+    data.variant_definitions.push("lite".into());
+    data.fix_bom_cell_in(Some("Lite"), LINE, cell("A-1", "LCSC"))
+        .unwrap();
+    assert_eq!(
+        data.stale_bom_variants(),
+        vec![(LINE.to_string(), "Lite".to_string())]
+    );
+    assert_eq!(
+        data.bom_pick_in(Some("lite"), LINE).0,
+        BomPickRule::default()
+    );
+}
+
+/// #2793: a Fixed list moved onto a line with the default rule brings its
+/// cell; two overrides of one variant merge their rows.
+#[test]
+fn moving_a_list_takes_the_fixed_cell_with_the_pick_and_merges_overrides() {
+    let to = "mpn:B-1";
+    let from = "mpn:A-1";
+    let mut data = project();
+    data.add_bom_alternate(to, ALT_A).unwrap();
+    data.fix_bom_cell_in(None, to, cell("OLD", "LCSC")).unwrap();
+    data.set_bom_pick(to, BomPickRule::PreferredFirst).unwrap();
+    data.fix_bom_cell(from, cell("A-1", "Mouser")).unwrap();
+    let alt_c = "019df45d-af5e-7a00-8c3b-dd3bf89b40ae/019df45d-af5e-7a00-8c3b-00000000000c";
+    data.add_bom_alternate_in(Some("Lite"), to, alt_c).unwrap();
+    data.add_bom_alternate_in(Some("Lite"), from, ALT_B)
+        .unwrap();
+    data.move_bom_list(from, to).unwrap();
+    assert_eq!(data.bom_alternates.len(), 1);
+    let kept = &data.bom_alternates[0];
+    assert_eq!(kept.pick, BomPickRule::Fixed);
+    assert_eq!(kept.fixed, Some(cell("A-1", "Mouser")), "from's cell");
+    assert_eq!(kept.variants["Lite"].rows, [ALT_A, alt_c, ALT_B], "merged");
+}
+
+/// #2793: a rule `to` has keeps its own cell.
+#[test]
+fn moving_a_list_keeps_the_rule_and_cell_the_target_has() {
+    let (from, to) = ("mpn:A-1", "mpn:B-1");
+    let mut data = project();
+    data.fix_bom_cell(to, cell("OWN", "LCSC")).unwrap();
+    data.fix_bom_cell(from, cell("A-1", "Mouser")).unwrap();
+    data.move_bom_list(from, to).unwrap();
+    assert_eq!(data.bom_alternates[0].fixed, Some(cell("OWN", "LCSC")));
+}
+
 /// #2793: a project with no override writes no `variants` key.
 #[test]
 fn a_line_without_an_override_writes_no_variants_key() {
