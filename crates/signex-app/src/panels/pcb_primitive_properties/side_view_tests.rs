@@ -38,6 +38,7 @@ fn four(span: (usize, usize), bare: &[usize]) -> SideViewFacts {
 fn sizes() -> SideSizes {
     SideSizes {
         diameter_mm: 0.6,
+        row_diameters_mm: None,
         hole_mm: 0.3,
         is_pad: false,
         name: Some("Thru 1:4".into()),

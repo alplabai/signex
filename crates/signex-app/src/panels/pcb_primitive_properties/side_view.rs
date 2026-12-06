@@ -11,8 +11,9 @@
 
 use iced::{Element, Widget as _};
 use signex_i18n::{I18n, ListKind, Localized, MessageId, ids, t};
-use signex_types::pcb_layer::{PcbLayer, TechnicalLayer};
+use signex_types::pcb_layer::{CopperLayer, PcbLayer, TechnicalLayer};
 use signex_types::pcb_pad_mask::MaskValue;
+use signex_types::pcb_stack::StackMode;
 use signex_types::pcb_via_protection::ViaProtection;
 use signex_widgets::Label;
 
@@ -27,6 +28,9 @@ use crate::pcb_canvas::layer_style::layer_colour;
 /// What the side view sizes and names, from the panel's fields.
 pub(super) struct SideSizes {
     pub diameter_mm: f64,
+    /// Each copper row's ring, top first, for a via sized per layer (the
+    /// kit's `row_diameters_mm`); `None` draws every ring at `diameter_mm`.
+    pub row_diameters_mm: Option<Vec<f64>>,
     pub hole_mm: f64,
     /// A pad's copper is labelled Pad and its hole Hole; a via's Diameter
     /// and Drill.
@@ -87,6 +91,7 @@ impl SideSizes {
         };
         Some(Self {
             diameter_mm,
+            row_diameters_mm: row_diameters(f, diameter_mm),
             hole_mm,
             is_pad: false,
             name: f.via_type.as_ref().map(|t| t.name.clone()),
@@ -115,6 +120,7 @@ impl SideSizes {
         };
         Some(Self {
             diameter_mm,
+            row_diameters_mm: None,
             hole_mm,
             is_pad: true,
             name,
@@ -125,6 +131,23 @@ impl SideSizes {
             }),
         })
     }
+}
+
+/// Each side view row's ring for vias sized per layer (Top-Middle-Bottom or
+/// Full), as the panel's cross-section drew them: the size the row's layer
+/// sets, else `diameter`. `None` in Simple mode, or with no side view.
+fn row_diameters(f: &ViaFacts, diameter: f64) -> Option<Vec<f64>> {
+    if !matches!(f.mode, Some(StackMode::TopMiddleBottom | StackMode::Full)) {
+        return None;
+    }
+    let side = f.side.as_ref()?;
+    let size_of = |layer: CopperLayer| {
+        (f.layer_sizes.iter())
+            .find(|r| r.layer == layer)
+            .and_then(|r| r.x)
+            .unwrap_or(diameter)
+    };
+    Some(side.copper.iter().map(|&(layer, _)| size_of(layer)).collect())
 }
 
 /// The side view and the caption under it, as Via Stack and Pad Stack rows;
@@ -195,6 +218,7 @@ pub(super) fn spec(look: Look<'_>, side: &SideViewFacts, sizes: &SideSizes) -> V
             ),
         }),
         diameter_mm: sizes.diameter_mm,
+        row_diameters_mm: sizes.row_diameters_mm.clone(),
         hole_mm: sizes.hole_mm,
         is_micro: side.is_micro,
         is_pair: false,

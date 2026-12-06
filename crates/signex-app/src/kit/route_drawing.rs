@@ -68,7 +68,13 @@ pub struct ViaSectionSpec {
     /// The mask, tent, fill, plug and caps on each face (`protection`);
     /// `None` draws none, as for a selection whose vias differ.
     pub protection: Option<SectionProtection>,
+    /// The Diameter the dimension line measures, and every ring's size
+    /// unless `row_diameters_mm` gives each row its own.
     pub diameter_mm: f64,
+    /// Each copper row's ring size, top first, as `copper`: a via sized per
+    /// layer (Top-Middle-Bottom or Full). `None` sizes every ring by
+    /// `diameter_mm`.
+    pub row_diameters_mm: Option<Vec<f64>>,
     pub hole_mm: f64,
     /// A laser via: a tapered, filled barrel.
     pub is_micro: bool,
@@ -115,9 +121,11 @@ pub struct SectionGeometry {
     pub pads: Vec<usize>,
     /// The drilled barrel's top and bottom y.
     pub barrel: (f32, f32),
-    /// Half the pad width and half the hole, at one scale.
+    /// Half the Diameter and half the hole, at one scale.
     pub pad_half: f32,
     pub hole_half: f32,
+    /// Half each row's ring, at the same scale.
+    pub ring_half: Vec<f32>,
     /// Each via's centre x.
     pub via_x: Vec<f32>,
     /// The copper rows' left and right x: the row names stand left of
@@ -207,10 +215,13 @@ pub fn section_geometry(spec: &ViaSectionSpec) -> SectionGeometry {
     let hole_label = hole_line + gap / 2.0 + caption_h;
     let top = spec.span.0.min(rows - 1);
     let bottom = spec.span.1.clamp(top, rows - 1);
-    let largest = spec.diameter_mm.max(spec.hole_mm).max(f64::EPSILON);
-    let scale = VIA_DRAWN as f64 / largest;
+    let scale = drawn_scale(spec);
     let pad_half = (spec.diameter_mm * scale / 2.0) as f32;
     let hole_half = (spec.hole_mm * scale / 2.0) as f32;
+    let ring_half: Vec<f32> = (0..rows_y.len())
+        .map(|row| (row_diameter(spec, row) * scale / 2.0) as f32)
+        .collect();
+    let widest = ring_half.iter().copied().fold(pad_half, f32::max);
     // A bare row's caption stands right of the via, in the rows.
     let bare = spec
         .bare_label
@@ -219,7 +230,7 @@ pub fn section_geometry(spec: &ViaSectionSpec) -> SectionGeometry {
         .map_or(0.0, |l| width(l, TextRole::Note, &text) + gap);
     let middle = (left + right - bare) / 2.0;
     let via_x = if spec.is_pair {
-        let pitch = 2.0 * pad_half + 2.0 * COPPER_GAP + VIA_DRAWN / 2.0;
+        let pitch = 2.0 * widest + 2.0 * COPPER_GAP + VIA_DRAWN / 2.0;
         vec![middle - pitch / 2.0, middle + pitch / 2.0]
     } else {
         vec![middle]
@@ -232,6 +243,7 @@ pub fn section_geometry(spec: &ViaSectionSpec) -> SectionGeometry {
             .collect(),
         pad_half,
         hole_half,
+        ring_half,
         via_x,
         section_x: (left, right),
         mask_y: (first - face, last + face),
@@ -241,6 +253,23 @@ pub fn section_geometry(spec: &ViaSectionSpec) -> SectionGeometry {
         depth_x: right + gap,
         height: hole_label + clear,
     }
+}
+
+/// The ring size of copper row `row`, mm: its own, else the Diameter.
+fn row_diameter(spec: &ViaSectionSpec, row: usize) -> f64 {
+    (spec.row_diameters_mm.as_ref())
+        .and_then(|rows| rows.get(row).copied())
+        .unwrap_or(spec.diameter_mm)
+}
+
+/// View units per mm: the largest of the Diameter, every row's ring and
+/// the hole drawn `VIA_DRAWN` across, so nothing leaves the view.
+fn drawn_scale(spec: &ViaSectionSpec) -> f64 {
+    let rings = spec.row_diameters_mm.iter().flatten().copied();
+    let largest = rings
+        .fold(spec.diameter_mm.max(spec.hole_mm), f64::max)
+        .max(f64::EPSILON);
+    f64::from(VIA_DRAWN) / largest
 }
 
 /// The side view as line art.
@@ -272,9 +301,10 @@ pub fn via_section_illustration(spec: &ViaSectionSpec) -> Illustration {
         }
         let plane = line_style(colour, muted);
         let rung = g.pads.contains(&row);
+        let ring_half = g.ring_half.get(row).copied().unwrap_or(g.pad_half);
         let mut x = left;
         for &vx in &g.via_x {
-            let reach = if rung { g.pad_half } else { g.hole_half };
+            let reach = if rung { ring_half } else { g.hole_half };
             let in_barrel = rung || (y > g.barrel.0 && y < g.barrel.1);
             if in_barrel {
                 parts.push(Part::new(line(x, y, vx - reach - COPPER_GAP, y), plane));
@@ -284,9 +314,9 @@ pub fn via_section_illustration(spec: &ViaSectionSpec) -> Illustration {
                 parts.push(
                     Part::new(
                         rect(
-                            vx - g.pad_half,
+                            vx - ring_half,
                             y - PAD_HALF_H,
-                            2.0 * g.pad_half,
+                            2.0 * ring_half,
                             2.0 * PAD_HALF_H,
                         ),
                         edge_filled(colour, Tint::Strong, muted),

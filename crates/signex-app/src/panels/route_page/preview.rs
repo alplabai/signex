@@ -247,6 +247,7 @@ pub(super) fn side_spec(ctx: &PanelContext, f: &RoutePageFacts) -> ViaSectionSpe
             ),
         }),
         diameter_mm: f.via_diameter.value_mm,
+        row_diameters_mm: None,
         hole_mm: f.via_hole.value_mm,
         is_micro: s.is_micro,
         is_pair: f.is_pair_tool,

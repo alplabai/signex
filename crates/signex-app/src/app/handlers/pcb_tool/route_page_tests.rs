@@ -384,6 +384,7 @@ fn the_side_view_follows_the_via_style_and_the_fields() {
         bare_label: None,
         protection: None,
         diameter_mm: f.via_diameter.value_mm,
+        row_diameters_mm: None,
         hole_mm: f.via_hole.value_mm,
         is_micro: f.section.is_micro,
         is_pair: f.is_pair_tool,

@@ -31,6 +31,7 @@ fn spec(span: (usize, usize), diameter: f64, hole: f64) -> ViaSectionSpec {
         bare_label: None,
         protection: None,
         diameter_mm: diameter,
+        row_diameters_mm: None,
         hole_mm: hole,
         is_micro: false,
         is_pair: false,
