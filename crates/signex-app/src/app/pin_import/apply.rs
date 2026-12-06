@@ -1,18 +1,19 @@
 //! The preview's plan, worked out from the live sheets, and Apply: the
 //! ticked rows become net labels at the pin tips, written as one undo step.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_engine::{Command, pin_label};
 use signex_output::pin_assign::{self, PinPlan, PinPlanError, PinPlanRow};
 use signex_types::object_id::{IdSource, UuidV7Ids};
-use signex_types::schematic::{LabelType, SchematicSheet};
+use signex_types::schematic::{LabelType, SchematicSheet, SelectedItem, SelectedKind};
+use uuid::Uuid;
 
 use super::PinRowKey;
 use crate::app::state::ModalId;
-use crate::app::{Message, Signex};
+use crate::app::{Message, Signex, UndoGroupKind};
 
 /// What the typed reference gives.
 #[derive(Debug, Clone)]
@@ -34,14 +35,26 @@ pub(crate) struct PinImportPlan {
 
 /// One `PlaceLabel` per row, grouped by the sheet it goes on. Each label is a
 /// local net label named for the row's net, on the pin's tip and reading
-/// outward, under an id from `ids`.
+/// outward, under an id from `ids`. A row that replaces labels on its tip
+/// deletes them first, in the same batch.
 fn label_commands(
     rows: &[&PinPlanRow],
     paths: &[PathBuf],
     ids: &mut dyn IdSource,
 ) -> BTreeMap<PathBuf, Vec<Command>> {
     let mut by_sheet: BTreeMap<PathBuf, Vec<Command>> = BTreeMap::new();
+    let mut deleted: HashSet<Uuid> = HashSet::new();
     for row in rows {
+        let doomed: Vec<SelectedItem> = (row.replaces.iter())
+            .filter(|id| deleted.insert(**id))
+            .map(|id| SelectedItem::new(*id, SelectedKind::Label))
+            .collect();
+        if !doomed.is_empty() {
+            by_sheet
+                .entry(paths[row.sheet].clone())
+                .or_default()
+                .push(Command::DeleteSelection { items: doomed });
+        }
         let label = pin_label(
             ids.next_id(),
             LabelType::Net,
@@ -132,7 +145,7 @@ impl Signex {
         let by_sheet = label_commands(&rows, &plan.paths, &mut UuidV7Ids);
         // An open typing run would fold the import into the last cell's step.
         self.end_parameter_edit_runs();
-        if !self.apply_parameter_commands(by_sheet) {
+        if !self.apply_sheet_commands(by_sheet, "Pin import", UndoGroupKind::PinImport) {
             return Task::none();
         }
         self.close_pin_import()

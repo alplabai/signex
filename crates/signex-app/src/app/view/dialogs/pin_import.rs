@@ -224,7 +224,7 @@ impl Signex {
                     user(shown_name(&plan.paths[row.sheet])),
                     user(pin_text(row)),
                     user(row.net.clone()),
-                    TableCell::from(state_text(i18n, &row.state)),
+                    TableCell::from(state_text(i18n, row)),
                 ]);
                 match row.state {
                     PinRowState::Same => line,
@@ -252,17 +252,20 @@ fn pin_text(row: &PinPlanRow) -> String {
     }
 }
 
-/// What the pin carries now, against the file's net.
-fn state_text<'a>(i18n: &signex_i18n::I18n, state: &PinRowState) -> signex_widgets::Label<'a> {
-    match state {
+/// What the pin carries now, against the file's net, and for a conflict
+/// whether Apply replaces the label on the tip or joins the net.
+fn state_text<'a>(i18n: &signex_i18n::I18n, row: &PinPlanRow) -> signex_widgets::Label<'a> {
+    match &row.state {
         PinRowState::New => t!(i18n, ids::PIN_IMPORT_STATE_NEW).into(),
         PinRowState::Same => t!(i18n, ids::PIN_IMPORT_STATE_SAME).into(),
-        PinRowState::Conflict { existing } => t!(
-            i18n,
-            ids::PIN_IMPORT_STATE_CONFLICT,
-            "existing" => existing.clone()
-        )
-        .into(),
+        PinRowState::Conflict { existing } => {
+            let id = if row.replaces.is_empty() {
+                ids::PIN_IMPORT_STATE_JOINS
+            } else {
+                ids::PIN_IMPORT_STATE_REPLACES
+            };
+            t!(i18n, id, "existing" => existing.clone()).into()
+        }
     }
 }
 

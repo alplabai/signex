@@ -78,7 +78,7 @@ net, and what the pin carries now. A row's state:
 |---|---|---|
 | New label | no label on the pin's tip and the tip is on no named net | ticked |
 | Already labelled | the tip already carries this name | not tickable: nothing to do |
-| Conflict | the tip carries a different name (a label on it, or the name of the net it is on) | unticked |
+| Conflict | the tip carries a different name: "Replaces label X" (a label on the tip) or "Joins net X" (the tip is on a named net, with no label on it) | unticked |
 
 Changing the reference plans again and puts the ticks back to their defaults.
 The plan is worked out from the live sheets each time it is drawn, so a
@@ -89,8 +89,17 @@ wired to nothing names only a stub; that is the intent.
 
 Each ticked row becomes one local Net label at the pin's tip, named as the
 file names the net, reading outward from the pin. Apply is **one undo step
-across all the sheets**, through the Parameter Manager's multi-sheet write. A
-conflict is never renamed or removed by the import.
+across all the sheets**, through the Parameter Manager's multi-sheet write,
+recorded as its own undo group, "Pin import".
+
+A ticked conflict **replaces** what is on the tip:
+
+- **Replaces label X.** The name comes from labels exactly on the pin's tip.
+  Apply deletes them and places the file's label in the same step, so the tip
+  holds one label, and one Undo brings the old one back.
+- **Joins net X.** The tip is on a named net but no label sits on it (a label
+  further along the wire, or a power port). Nothing is deleted: the new label
+  is added, and the net's own name stays where it is.
 
 ## Whole project means the open sheets
 
@@ -113,7 +122,8 @@ reason, and nothing is applied.
 - An XDC line cannot be read: a `PACKAGE_PIN` without exactly one port, or
   unbalanced braces, brackets or quotes (the message names the line).
 - At Apply, a sheet of the import that is not open, is held, or is read-only
-  refuses the whole import, and the preview stays open.
+  refuses the whole import, and the preview stays open. A locked label to be
+  replaced refuses it the same way.
 - A reference that no placed symbol has shows "No placed symbol has the
   reference …" and Apply does nothing; so does Apply with no row ticked.
 - Cancelling the file dialog opens nothing.

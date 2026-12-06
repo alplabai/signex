@@ -16,8 +16,9 @@
 //! several ground pins). The row's state compares the net with what the pin's
 //! tip already carries: a label sitting exactly on the tip, else the name of
 //! the net the tip is on (`signex_net::net_signatures_at`, which also counts
-//! wires, junctions and power ports). Nothing here removes or renames a label;
-//! a differing name is only reported as a [`PinRowState::Conflict`].
+//! wires, junctions and power ports). Nothing here edits a sheet; a differing
+//! name is reported as a [`PinRowState::Conflict`], and the labels on the tip
+//! that applying it would replace are listed in [`PinPlanRow::replaces`].
 //! Assignments no pin takes are listed, with their line; pins of the part no
 //! assignment names are not.
 
@@ -59,6 +60,11 @@ pub struct PinPlanRow {
     pub outward: (f64, f64),
     pub net: String,
     pub state: PinRowState,
+    /// For a [`PinRowState::Conflict`] whose name comes from labels exactly
+    /// on the tip: those labels, which applying the row replaces. Empty when
+    /// the name comes from a net the tip joins further along (a wire label,
+    /// a power port): that label is left alone and the new one joins it.
+    pub replaces: Vec<Uuid>,
 }
 
 /// The rows of an import and the assignments no pin takes.
@@ -159,7 +165,7 @@ pub fn plan(
     plan.rows = matched
         .into_iter()
         .zip(states)
-        .map(|((pin, assignment), state)| PinPlanRow {
+        .map(|((pin, assignment), (state, replaces))| PinPlanRow {
             sheet: pin.sheet,
             symbol_uuid: pin.symbol.uuid,
             unit: pin.symbol.unit,
@@ -169,6 +175,7 @@ pub fn plan(
             outward: pin_outward(pin.pin, pin.symbol),
             net: assignment.net.clone(),
             state,
+            replaces,
         })
         .collect();
     Ok(plan)
@@ -208,8 +215,8 @@ fn name_matches(key: &str, pin_name: &str) -> bool {
 fn states(
     project_sheets: &[(&Path, &SchematicSheet)],
     matched: &[(&PartPin<'_>, &PinAssignment)],
-) -> Vec<PinRowState> {
-    let mut out: Vec<Option<PinRowState>> = vec![None; matched.len()];
+) -> Vec<(PinRowState, Vec<Uuid>)> {
+    let mut out: Vec<Option<(PinRowState, Vec<Uuid>)>> = vec![None; matched.len()];
     for (sheet, (_, doc)) in project_sheets.iter().enumerate() {
         let rows: Vec<usize> = (0..matched.len())
             .filter(|&i| matched[i].0.sheet == sheet)
@@ -229,31 +236,40 @@ fn states(
         }
     }
     out.into_iter()
-        .map(|s| s.unwrap_or(PinRowState::New))
+        .map(|s| s.unwrap_or((PinRowState::New, Vec::new())))
         .collect()
 }
 
-/// A label exactly on the tip decides first; else the name of the tip's net.
-fn state_of(doc: &SchematicSheet, tip: Point, net_name: &str, net: &str) -> PinRowState {
+/// A label exactly on the tip decides first, and a conflict with it lists
+/// the labels to replace; else the name of the tip's net decides, and
+/// nothing is replaced.
+fn state_of(
+    doc: &SchematicSheet,
+    tip: Point,
+    net_name: &str,
+    net: &str,
+) -> (PinRowState, Vec<Uuid>) {
     let key = pt_key(&tip);
-    let at_tip: Vec<&str> = (doc.labels.iter())
+    let at_tip: Vec<(Uuid, &str)> = (doc.labels.iter())
         .filter(|l| pt_key(&l.position) == key)
-        .map(|l| l.text.trim())
-        .filter(|t| !t.is_empty())
+        .map(|l| (l.uuid, l.text.trim()))
+        .filter(|(_, t)| !t.is_empty())
         .collect();
-    if at_tip.contains(&net) {
-        return PinRowState::Same;
+    if at_tip.iter().any(|(_, text)| *text == net) {
+        return (PinRowState::Same, Vec::new());
     }
-    if let Some(existing) = at_tip.first() {
-        return PinRowState::Conflict {
+    if let Some((_, existing)) = at_tip.first() {
+        let state = PinRowState::Conflict {
             existing: (*existing).to_string(),
         };
+        return (state, at_tip.iter().map(|(id, _)| *id).collect());
     }
-    match net_name {
+    let state = match net_name {
         "" => PinRowState::New,
         name if name == net => PinRowState::Same,
         name => PinRowState::Conflict {
             existing: name.to_string(),
         },
-    }
+    };
+    (state, Vec::new())
 }

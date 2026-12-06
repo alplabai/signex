@@ -408,7 +408,18 @@ impl Signex {
     /// CSV import (`parameter_io`).
     pub(crate) fn apply_parameter_commands(
         &mut self,
+        by_sheet: BTreeMap<PathBuf, Vec<Command>>,
+    ) -> bool {
+        self.apply_sheet_commands(by_sheet, "Parameter Manager", UndoGroupKind::Parameters)
+    }
+
+    /// [`Self::apply_parameter_commands`] for a run that names its own undo
+    /// group: `label` and `kind` are what the group is called (Pin import).
+    pub(crate) fn apply_sheet_commands(
+        &mut self,
         mut by_sheet: BTreeMap<PathBuf, Vec<Command>>,
+        label: &'static str,
+        kind: UndoGroupKind,
     ) -> bool {
         by_sheet.retain(|_, commands| !commands.is_empty());
         // A closed sheet is opened before it is edited: change nothing and
@@ -437,9 +448,9 @@ impl Signex {
         self.end_parameter_edit_runs();
         let loaded = HashMap::new();
         let write = SheetWrite {
-            label: "Parameter Manager",
+            label,
             outcome: "edited",
-            kind: UndoGroupKind::Parameters,
+            kind,
             loaded: &loaded,
         };
         match self.write_sheets_as_group(&write, by_sheet, |_, commands| commands.clone()) {

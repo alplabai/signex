@@ -50,7 +50,7 @@ pin-import-summary =
 # many lines of the file named a pin but no net.
 pin-import-file-counts = { $unmatched } not on the part, { $skipped } skipped in the file.
 # Under the counts.
-pin-import-undo = Apply is one undo step across the sheets. Nothing changes until you apply. A conflict is left off: ticking it adds a second label at that pin.
+pin-import-undo = Apply is one undo step across the sheets. Nothing changes until you apply. A conflict is left off: ticking it replaces the label on that pin, or joins the net it is on.
 # $part is the reference, $list the assignments no pin takes, comma
 # separated.
 pin-import-unmatched = Not on { $part }: { $list }
@@ -75,8 +75,13 @@ pin-import-column-state = Now
 # The state cell of a row.
 pin-import-state-new = New label
 pin-import-state-same = Already labelled
-# $existing is the name the pin carries now.
-pin-import-state-conflict = Has { $existing }
+# A conflict whose name is a label on the pin's tip: ticking it replaces that
+# label. $existing is its text.
+pin-import-state-replaces = Replaces label { $existing }
+# A conflict whose name comes from a net the tip joins (a label further along
+# the wire, a power port): ticking it adds a label and leaves that one.
+# $existing is the net's name.
+pin-import-state-joins = Joins net { $existing }
 
 # The preview's confirm button. $count is how many labels are ticked.
 pin-import-apply =

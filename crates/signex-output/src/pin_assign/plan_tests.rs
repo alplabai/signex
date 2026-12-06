@@ -180,6 +180,13 @@ fn rows_are_new_same_or_conflict_by_the_label_at_the_tip() {
     assert_eq!(plan.rows[0].symbol_uuid, Uuid::from_u128(1));
     assert_eq!(plan.rows[2].symbol_uuid, Uuid::from_u128(2));
     assert_eq!(plan.rows[2].sheet, 0);
+    assert!(plan.rows[0].replaces.is_empty(), "Same replaces nothing");
+    assert_eq!(
+        plan.rows[1].replaces,
+        [Uuid::from_u128(11)],
+        "a conflict names the label on its tip"
+    );
+    assert!(plan.rows[2].replaces.is_empty(), "New replaces nothing");
 }
 
 /// A tip wired to a named net, with no label on the tip itself.
@@ -200,6 +207,10 @@ fn a_named_net_at_the_tip_is_same_or_conflict_by_its_name() {
         }
     );
     assert_eq!(plan.rows[1].state, PinRowState::Same);
+    assert!(
+        plan.rows[0].replaces.is_empty(),
+        "the label further along the wire is not the tip's to replace"
+    );
 }
 
 #[test]

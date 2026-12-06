@@ -34,6 +34,7 @@ define_ids! {
     PIN_IMPORT_COLUMN_STATE = "pin-import-column-state";
     PIN_IMPORT_STATE_NEW = "pin-import-state-new";
     PIN_IMPORT_STATE_SAME = "pin-import-state-same";
-    PIN_IMPORT_STATE_CONFLICT = "pin-import-state-conflict";
+    PIN_IMPORT_STATE_REPLACES = "pin-import-state-replaces";
+    PIN_IMPORT_STATE_JOINS = "pin-import-state-joins";
     PIN_IMPORT_APPLY = "pin-import-apply";
 }

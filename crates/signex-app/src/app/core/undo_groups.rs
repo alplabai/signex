@@ -58,6 +58,8 @@ pub enum UndoGroupKind {
     LibraryUpdate,
     /// A missing font replaced on every sheet of a project (#3401).
     FontReplace,
+    /// File ▸ Import ▸ Pin Assignments… labelling pins across sheets (#1303).
+    PinImport,
     /// A command run from the CLI or the agent socket whose plain steps were
     /// grouped after the fact (`command/request/undo_group.rs`).
     Command,
@@ -81,6 +83,7 @@ impl UndoGroupSheets {
             UndoGroupKind::Parameters => "parameter edit",
             UndoGroupKind::LibraryUpdate => "library update",
             UndoGroupKind::FontReplace => "font replace",
+            UndoGroupKind::PinImport => "pin import",
             UndoGroupKind::Command => "command",
         }
     }
@@ -115,6 +118,7 @@ impl UndoGroupSheets {
             UndoGroupKind::Parameters => "Parameter Manager",
             UndoGroupKind::LibraryUpdate => "Update from library",
             UndoGroupKind::FontReplace => "Replace font",
+            UndoGroupKind::PinImport => "Pin import",
             UndoGroupKind::Command => "the command",
         }
     }

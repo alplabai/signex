@@ -276,11 +276,106 @@ fn the_default_ticks_are_new_on_conflict_off_same_not_tickable() {
     assert_eq!(state.ticked_rows(&planned).len(), 2);
 
     send(&mut app, PinImportMsg::PreviewAccepted);
+    let mut texts: Vec<String> = labels_on(&app, &power_path)
+        .into_iter()
+        .map(|l| l.text)
+        .collect();
+    texts.sort();
     assert_eq!(
-        labels_on(&app, &power_path).len(),
-        3,
-        "the ticked conflict adds a label beside the old ones"
+        texts,
+        ["CLK", "LED"],
+        "the ticked conflict replaces the old label"
     );
+}
+
+/// A ticked conflict at a labelled tip leaves exactly one label there, with
+/// the file's name, and one Undo brings the old label back.
+#[test]
+fn a_ticked_conflict_replaces_the_label_at_the_tip_and_undo_restores_it() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut power = mcu_sheet(1, (100.0, 50.0));
+    let pb1 = tip_of(&power, "11");
+    power.labels.push(net_label(11, "OLD", pb1));
+    let (mut app, answers, power_path, _logic) =
+        two_sheets(dir.path(), power, mcu_sheet(2, (50.0, 80.0)));
+    import(&mut app, &answers, dir.path(), "pins.csv", PINS);
+    let planned = planned(&app);
+    let row = (planned.rows.iter())
+        .find(|r| r.sheet == 0 && r.pin_number == "11")
+        .expect("row");
+    assert_eq!(row.replaces, [Uuid::from_u128(11)]);
+    // Tick only that conflict: untick the new rows.
+    for r in planned.rows.iter().filter(|r| r.state == PinRowState::New) {
+        send(&mut app, PinImportMsg::RowToggled(PinRowKey::of(r)));
+    }
+    send(&mut app, PinImportMsg::RowToggled(PinRowKey::of(row)));
+
+    send(&mut app, PinImportMsg::PreviewAccepted);
+    let at_tip: Vec<Label> = labels_on(&app, &power_path)
+        .into_iter()
+        .filter(|l| l.position == pb1)
+        .collect();
+    assert_eq!(at_tip.len(), 1, "exactly one label on the tip");
+    assert_eq!(at_tip[0].text, "CLK");
+
+    let _ = app.update(Message::Edit(EditMsg::Undo));
+    let back = labels_on(&app, &power_path);
+    assert_eq!(back.len(), 1);
+    assert_eq!(back[0].text, "OLD", "one Undo restores the old label");
+    assert_eq!(back[0].uuid, Uuid::from_u128(11));
+}
+
+/// A ticked conflict on a named net with no label on the tip places its label
+/// and deletes the label further along the wire.
+#[test]
+fn a_ticked_conflict_on_a_named_net_places_a_label_and_deletes_nothing() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut power = mcu_sheet(1, (100.0, 50.0));
+    let pb1 = tip_of(&power, "11");
+    let far = Point::new(pb1.x - 10.0, pb1.y);
+    power.wires.push(signex_types::schematic::Wire {
+        uuid: Uuid::from_u128(20),
+        start: pb1,
+        end: far,
+        ..Default::default()
+    });
+    power.labels.push(net_label(21, "BUS", far));
+    let (mut app, answers, power_path, _logic) =
+        two_sheets(dir.path(), power, mcu_sheet(2, (50.0, 80.0)));
+    import(&mut app, &answers, dir.path(), "pins.csv", PINS);
+    let planned = planned(&app);
+    let row = (planned.rows.iter())
+        .find(|r| r.sheet == 0 && r.pin_number == "11")
+        .expect("row");
+    assert!(matches!(row.state, PinRowState::Conflict { .. }));
+    assert!(row.replaces.is_empty(), "the far label is not the tip's");
+    for r in planned.rows.iter().filter(|r| r.state == PinRowState::New) {
+        send(&mut app, PinImportMsg::RowToggled(PinRowKey::of(r)));
+    }
+    send(&mut app, PinImportMsg::RowToggled(PinRowKey::of(row)));
+
+    send(&mut app, PinImportMsg::PreviewAccepted);
+    let labels = labels_on(&app, &power_path);
+    assert!(
+        labels.iter().any(|l| l.text == "BUS" && l.position == far),
+        "the label along the wire stays"
+    );
+    assert!(labels.iter().any(|l| l.text == "CLK" && l.position == pb1));
+    assert_eq!(labels.len(), 2);
+}
+
+/// Apply across several sheets records its undo group as a Pin import.
+#[test]
+fn the_multi_sheet_apply_records_a_pin_import_undo_group() {
+    use crate::app::UndoGroupKind;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, answers, _power, _logic) = plain_sheets(dir.path());
+    import(&mut app, &answers, dir.path(), "pins.csv", PINS);
+    send(&mut app, PinImportMsg::PreviewAccepted);
+    let kinds: Vec<UndoGroupKind> = (app.document_state.undo_groups.values())
+        .map(|group| group.kind)
+        .collect();
+    assert_eq!(kinds, [UndoGroupKind::PinImport]);
 }
 
 /// Apply puts a net label named for the net on every pin tip, on both
