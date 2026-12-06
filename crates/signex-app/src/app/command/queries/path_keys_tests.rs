@@ -2,12 +2,16 @@
 //! `project` it belongs to) under a top-level key declares that key in its
 //! catalog row's `path_keys`. The CLI's scrub judges only declared keys, so a
 //! row that forgets one shows an attached run another open project's file.
-//! Every query is run on one fixture and checked; the few it cannot run are
-//! listed in [`NOT_RUN`] with why.
+//! Every query is run on one fixture and checked, the board queries
+//! ([`BOARD_QUERIES`]) on a project with its board open; the few neither
+//! fixture can run are listed in [`NOT_RUN`] with why.
+
+use std::path::Path;
 
 use serde_json::Value;
 use signex_types::project::{DrcRuleSet, ProjectRules};
 
+use super::check_drc_tests::{BOARD, open_board, run_drc, sample_board, write_board};
 use super::query_command_ids;
 use super::render_view_tests;
 use super::tests::{WIRE_A, answer, path, uid};
@@ -96,18 +100,6 @@ const NOT_RUN: &[(&str, &str)] = &[
     // Refused: the root sheet's child sheet is not read, so the hierarchy
     // the pins are listed through is unknown.
     ("query_pins", "the fixture's sheet hierarchy is not read"),
-    // Each reads a board, and the fixture has none.
-    ("check_drc", "needs a board"),
-    ("rules_effective", "needs a board"),
-    ("rules_explain", "needs a board"),
-    ("rules_conflicts", "needs a board"),
-    ("measure_board", "needs a board"),
-    ("query_board_nets", "needs a board"),
-    ("board_panel", "needs a board"),
-    ("check_board_against_schematic", "needs a board"),
-    ("board_status", "needs a board"),
-    ("layout_plan_get", "needs a board"),
-    ("layout_plan_status", "needs a board"),
     // Each reads the project's files or folders on disk off the UI thread;
     // the fixture keeps its sheets in memory and writes no file.
     ("query_cross_references", "reads the project's net index"),
@@ -127,6 +119,22 @@ const NOT_RUN: &[(&str, &str)] = &[
     ("notebook_measurements", "needs a notebook"),
     ("notebook_timeline", "needs a notebook"),
     ("notebook_attachments", "needs a notebook"),
+];
+
+/// The queries that read a board: [`app_asked`] has none, so each is run on
+/// [`board_app_asked`] instead.
+const BOARD_QUERIES: &[&str] = &[
+    "check_drc",
+    "rules_effective",
+    "rules_explain",
+    "rules_conflicts",
+    "measure_board",
+    "query_board_nets",
+    "board_panel",
+    "check_board_against_schematic",
+    "board_status",
+    "layout_plan_get",
+    "layout_plan_status",
 ];
 
 /// The one rule [`app_asked`] stores, so the Rules reads have a row.
@@ -173,8 +181,13 @@ fn operands_for(id: &str) -> Vec<String> {
 
 /// Query `id` run as a headless run runs it, its reads settled.
 fn run_headless(app: &mut Signex, id: &str) -> CommandOutcome {
+    run_headless_with(app, id, operands_for(id))
+}
+
+/// Query `id` with `owned` operands run as a headless run runs it, its
+/// reads settled.
+fn run_headless_with(app: &mut Signex, id: &str, owned: Vec<String>) -> CommandOutcome {
     let command = AppCommandId::new(id).expect("a catalog id");
-    let owned = operands_for(id);
     let operands: Vec<&str> = owned.iter().map(String::as_str).collect();
     let args = if operands.is_empty() {
         CommandArgs::none()
@@ -197,7 +210,7 @@ fn every_query_declares_the_documents_its_answer_names() {
     let mut wrong = Vec::new();
     let mut checked = 0;
     for id in query_command_ids() {
-        if NOT_RUN.iter().any(|(skipped, _)| *skipped == id) {
+        if NOT_RUN.iter().any(|(skipped, _)| *skipped == id) || BOARD_QUERIES.contains(&id) {
             continue;
         }
         match run_headless(&mut app, id) {
@@ -225,4 +238,86 @@ fn the_queries_not_run_are_queries() {
         assert!(seen.insert(*id), "{id} is listed twice");
         assert!(!why.is_empty(), "{id} says why");
     }
+}
+
+/// [`BOARD_QUERIES`] names queries only, each once, none of them also in
+/// [`NOT_RUN`], so it cannot hide a row by a stale or misspelt id.
+#[test]
+fn the_board_queries_are_queries() {
+    let mut seen = std::collections::BTreeSet::new();
+    for id in BOARD_QUERIES {
+        assert!(query_command_ids().any(|query| query == *id), "{id}");
+        assert!(seen.insert(*id), "{id} is listed twice");
+        assert!(
+            !NOT_RUN.iter().any(|(skipped, _)| skipped == id),
+            "{id} is also not run"
+        );
+    }
+}
+
+/// [`project_app`] (sheets `top` and `child` on disk) with [`RULE`] stored,
+/// `board.snxpcb` ([`sample_board`]) listed, written and open, and Run DRC
+/// done on it; the board's path and the index of a clearance finding of
+/// that run, the one `rules_explain` is asked about.
+fn board_app_asked(dir: &tempfile::TempDir) -> (Signex, std::path::PathBuf, usize) {
+    let mut app = project_app(dir);
+    let board = dir.path().join(BOARD);
+    write_board(&board, sample_board());
+    let project = &mut app.document_state.projects[0].data;
+    project.pcb_file = Some(BOARD.into());
+    project.rules = Some(ProjectRules {
+        drc: DrcRuleSet {
+            dsl: Some(RULE.into()),
+            ..DrcRuleSet::default()
+        },
+        ..ProjectRules::default()
+    });
+    open_board(&mut app, &board);
+    let report = run_drc(&mut app, &board);
+    let clearance = report
+        .violations
+        .iter()
+        .position(|v| matches!(v.kind, signex_drc::ViolationKind::Clearance))
+        .expect("GND and VCC 0.1 mm apart break the clearance");
+    (app, board, clearance)
+}
+
+/// The operands board query `id` is run with on [`board_app_asked`]: the
+/// project file for a Rules read, the board for every other one, and what
+/// its required operands need.
+fn board_operands_for(id: &str, project: &Path, board: &Path, violation: usize) -> Vec<String> {
+    let project = format!("document={}", project.display());
+    let board = format!("document={}", board.display());
+    match id {
+        "rules_effective" => vec![project, "net=SIG".to_string()],
+        "rules_explain" => vec![project, format!("violation={violation}")],
+        "rules_conflicts" => vec![project],
+        "measure_board" => vec![board, "start=0,0".to_string(), "end=3,4".to_string()],
+        _ => vec![board],
+    }
+}
+
+/// #3575 item 12: every board query answers on a project with its board
+/// open and declares each top-level document or element object its answer
+/// carries, as [`every_query_declares_the_documents_its_answer_names`]
+/// holds the other queries to.
+#[test]
+fn every_board_query_declares_the_documents_its_answer_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, board, violation) = board_app_asked(&dir);
+    let project = app.document_state.projects[0].path.clone();
+    let mut wrong = Vec::new();
+    for id in BOARD_QUERIES {
+        let operands = board_operands_for(id, &project, &board, violation);
+        match run_headless_with(&mut app, id, operands) {
+            CommandOutcome::Answered(value) => {
+                let undeclared = undeclared_document_keys(id, &value);
+                if !undeclared.is_empty() {
+                    wrong.push(format!("{id} does not declare {undeclared:?}"));
+                }
+            }
+            other => wrong.push(format!("{id} did not answer on the board: {other:?}")),
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
