@@ -2,12 +2,14 @@
 //!
 //! The geometry is tessellated once, at the camera it was built at, over a
 //! clip rectangle larger than the viewport. A pan then moves it by a
-//! translation (see `canvas::surface`) instead of tessellating again. Rules
-//! in `docs/RENDERING_RULES.md`, "sch-pan-reuse"; the rotated-text layer in
-//! "sch-rotated-text".
+//! translation (see `canvas::surface`) instead of tessellating again; the
+//! rotated-text layer also moves by a scale across a zoom inside one
+//! tolerance bucket (`zoom_reuse`). Rules in `docs/RENDERING_RULES.md`,
+//! "sch-pan-reuse"; the rotated-text layer in "sch-rotated-text".
 
 use super::super::*;
 use super::scene::{ContentPass, ContentView};
+use super::zoom_reuse::{Placement, WorldRect, ZoomMarks, outline_text_marks, zoom_placement};
 use crate::canvas::pan_reuse::{any_shift, clip_margin, clip_rect, whole_pixel_shift};
 use crate::schematic_runtime::ScreenTransform;
 
@@ -22,10 +24,23 @@ struct BuiltAt {
     scene_generation: Option<u64>,
 }
 
+impl BuiltAt {
+    fn camera(&self) -> ScreenTransform {
+        ScreenTransform {
+            offset_x: self.offset.0,
+            offset_y: self.offset.1,
+            scale: self.scale,
+            device_px_per_logical_px: self.device_px_per_logical_px,
+        }
+    }
+}
+
 #[derive(Default)]
 pub(in crate::canvas) struct RetainedContent {
     cache: canvas::Cache,
     built: Option<BuiltAt>,
+    /// The texts an outline-text layer was built from, for a zoom reuse.
+    zoom: ZoomMarks,
     /// Test-only: how often the geometry was tessellated.
     #[cfg(test)]
     rebuilds: std::cell::Cell<u32>,
@@ -44,6 +59,7 @@ impl RetainedContent {
     pub(in crate::canvas) fn clear(&mut self) {
         self.cache.clear();
         self.built = None;
+        self.zoom.clear();
     }
 
     #[cfg(test)]
@@ -103,10 +119,20 @@ impl RetainedContent {
     }
 }
 
-/// The retained layer and the translation to draw it under.
+/// The retained layer and the transform to draw it under: scaled about the
+/// frame origin by `scale`, then translated by `shift`. `scale` is 1 except
+/// for an outline-text layer reused across a zoom (#2128).
 pub(in crate::canvas) struct RetainedLayer {
     pub(in crate::canvas) geometry: canvas::Geometry,
     pub(in crate::canvas) shift: iced::Vector,
+    pub(in crate::canvas) scale: f32,
+}
+
+impl RetainedLayer {
+    /// Whether the layer is drawn other than where it was built.
+    pub(in crate::canvas) fn is_moved(&self) -> bool {
+        self.shift != iced::Vector::ZERO || self.scale != 1.0
+    }
 }
 
 /// What a retained scene layer is drawn for.
@@ -197,8 +223,12 @@ impl SchematicCanvas<'_> {
             .shift_to(transform, viewport, any_fraction)
             .filter(|s| allow_shift || (s.x == 0.0 && s.y == 0.0));
         // A moved camera needs the scene that covers it; if the scene cache
-        // had to build another, the geometry is of the old one.
-        if shift.is_some_and(|s| s.x != 0.0 || s.y != 0.0) {
+        // had to build another, the geometry is of the old one. The
+        // outline-text layer checks at the build camera too (#3592): a scene
+        // rebuilt without `clear_content_cache` goes to the text comparison
+        // below, and an unchanged generation skips it.
+        let moved = shift.is_some_and(|s| s.x != 0.0 || s.y != 0.0);
+        if moved || (any_fraction && shift.is_some()) {
             let generation = snapshot.and_then(|snapshot| {
                 self.content_scene.borrow_mut().generation_for(
                     snapshot,
@@ -213,7 +243,32 @@ impl SchematicCanvas<'_> {
                 shift = None;
             }
         }
-        let rebuild = shift.is_none();
+        let mut placement = shift.map(|shift| Placement { scale: 1.0, shift });
+        if placement.is_none()
+            && allow_shift
+            && any_fraction
+            && let Some(snapshot) = snapshot
+        {
+            let view = ContentView {
+                snapshot,
+                transform,
+                bounds,
+                focus_set,
+            };
+            placement = self.zoomed_outline_layer(&mut retained, view);
+            // At the build camera the comparison covered the whole clip, so
+            // the layer stands for the live scene: later frames skip it.
+            let in_place = Placement {
+                scale: 1.0,
+                shift: iced::Vector::ZERO,
+            };
+            if placement == Some(in_place)
+                && let Some(built) = retained.built.as_mut()
+            {
+                built.scene_generation = self.content_scene.borrow().generation();
+            }
+        }
+        let rebuild = placement.is_none();
         if rebuild {
             retained.cache.clear();
         }
@@ -245,11 +300,80 @@ impl SchematicCanvas<'_> {
                 viewport,
                 scene_generation: self.content_scene.borrow().generation(),
             });
+            retained.zoom.drop_build();
+            if any_fraction && let Some(snapshot) = snapshot {
+                let view = ContentView {
+                    snapshot,
+                    transform,
+                    bounds,
+                    focus_set,
+                };
+                if self.refresh_live_marks(&mut retained.zoom, view).is_some() {
+                    retained.zoom.keep_live_as_built();
+                }
+            }
         }
+        let placement = placement.unwrap_or(Placement {
+            scale: 1.0,
+            shift: iced::Vector::ZERO,
+        });
         RetainedLayer {
             geometry,
-            shift: shift.unwrap_or(iced::Vector::ZERO),
+            shift: placement.shift,
+            scale: placement.scale,
         }
+    }
+
+    /// Where the outline-text layer built at another zoom is drawn for
+    /// `view`, if it can stand for a fresh build (#2128): the zoom stayed in
+    /// its tolerance bucket, the moved layer covers the viewport, and the live
+    /// scene holds the same texts where the layer is seen.
+    fn zoomed_outline_layer(
+        &self,
+        retained: &mut RetainedContent,
+        view: ContentView<'_>,
+    ) -> Option<Placement> {
+        let built = retained.built?;
+        let viewport = view.bounds.size();
+        if built.viewport != viewport {
+            return None;
+        }
+        let clip = clip_rect(viewport, view.transform.device_px_per_logical_px);
+        let from = built.camera();
+        let placement = zoom_placement(&from, view.transform, clip, viewport)?;
+        self.refresh_live_marks(&mut retained.zoom, view)?;
+        let region =
+            WorldRect::under(clip, &from).intersection(WorldRect::under(clip, view.transform));
+        retained
+            .zoom
+            .built_matches_live(region)
+            .then_some(placement)
+    }
+
+    /// Bring `zoom`'s marks of the live scene up to the scene for `view`:
+    /// the texts this canvas's outline layer draws from it. `None` when the
+    /// sheet draws nothing.
+    fn refresh_live_marks(&self, zoom: &mut ZoomMarks, view: ContentView<'_>) -> Option<()> {
+        let mut scenes = self.content_scene.borrow_mut();
+        let scene = std::sync::Arc::clone(scenes.scene_for(
+            view.snapshot,
+            view.transform,
+            &self.prefs.canvas_colors,
+            view.bounds,
+            view.focus_set,
+            self.scene_overrides(),
+        )?);
+        let generation = scenes.generation()?;
+        drop(scenes);
+        let options = crate::schematic_runtime::schematic_draw_options(view.transform);
+        zoom.refresh(generation, || {
+            let drawn = self.mode == ContentMode::GpuOverlay
+                || crate::renderer_scene_canvas::rotated_text::cpu_layer_draws_texts(
+                    &scene, options,
+                );
+            outline_text_marks(&scene, options, drawn)
+        });
+        Some(())
     }
 }
 
@@ -343,6 +467,7 @@ impl SchematicCanvas<'_> {
         RetainedLayer {
             geometry,
             shift: shift.unwrap_or(iced::Vector::ZERO),
+            scale: 1.0,
         }
     }
 }

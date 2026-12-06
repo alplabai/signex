@@ -27,3 +27,5 @@ mod timing;
 mod timing_lanes;
 #[cfg(test)]
 mod timing_tests;
+// #2128: the outline-text layer reused across a zoom inside one bucket.
+mod zoom_reuse;
