@@ -88,15 +88,22 @@ impl Signex {
             return;
         }
         let seeded = match self.document_state.project_by_id(id) {
-            Some(project) => BomStudioTab::seeded(
-                project
-                    .data
-                    .active_variant
-                    .clone()
-                    .filter(|name| !signex_types::project::is_base_variant(name)),
-                self.document_view.bom_boards.boards_for(&project.path),
-                self.document_view.bom_overage.overage_for(&project.path),
-            ),
+            Some(project) => {
+                let mut tab = BomStudioTab::seeded(
+                    project
+                        .data
+                        .active_variant
+                        .clone()
+                        .filter(|name| !signex_types::project::is_base_variant(name)),
+                    self.document_view.bom_boards.boards_for(&project.path),
+                    self.document_view.bom_overage.overage_for(&project.path),
+                );
+                tab.line_overage = self
+                    .document_view
+                    .bom_overage
+                    .line_overages_for(&project.path);
+                tab
+            }
             None => BomStudioTab::default(),
         };
         self.document_view.bom_studio_tabs.insert(id, seeded);

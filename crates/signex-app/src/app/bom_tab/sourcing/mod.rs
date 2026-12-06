@@ -5,6 +5,8 @@
 //! the tab follows the stored data. See docs/BOM_STUDIO.md, "Sourcing".
 
 mod msg;
+mod overage;
+mod prefer;
 mod update;
 mod view_state;
 
@@ -13,5 +15,7 @@ pub use view_state::{ColumnMode, SourcingView};
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_join;
 #[cfg(test)]
 mod tests_view;

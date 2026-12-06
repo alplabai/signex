@@ -18,6 +18,7 @@ use super::state::EditField;
 use super::update::CELL_ID;
 use crate::app::Message;
 use crate::app::bom_tab::msg::TabEvent;
+use crate::app::bom_tab::sourcing::SourcingEvent;
 use crate::app::bom_tab::view::Studio;
 use crate::kit::button as kit_button;
 use crate::kit::{SearchLook, TableCell, TableRow, inset, search_field_in, surface};
@@ -214,8 +215,9 @@ pub(in crate::app::bom_tab) fn supplier_cell<'a>(
     editable(s, line, EditField::Supplier, shown)
 }
 
-/// "N lines selected · Find alternates · Clear" over the table; nothing while
-/// no line is ticked.
+/// "N lines selected · Find alternates · Pick cheapest in stock · Clear" over
+/// the table: the one selection bar of the tab, with the edits' and the pick
+/// rules' actions; nothing while no line is ticked.
 pub(in crate::app::bom_tab) fn selection_bar<'a>(s: &Studio<'a>) -> Element<'a, Message> {
     let ticked = s.tab.checked.len();
     if ticked == 0 {
@@ -235,6 +237,11 @@ pub(in crate::app::bom_tab) fn selection_bar<'a>(s: &Studio<'a>) -> Element<'a, 
             s.words(ids::BOM_STUDIO_FIND_ALTERNATES).into(),
             kit_button::primary(s.tokens),
             Some(s.edit_msg(EditEvent::FindRequested(None))),
+        ))
+        .push(s.button(
+            s.words(ids::BOM_STUDIO_SRC_PICK_CHEAPEST).into(),
+            kit_button::small(s.tokens),
+            Some(s.send(TabEvent::Sourcing(SourcingEvent::CheapestPickRequested))),
         ))
         .push(s.button(
             s.words(ids::BOM_STUDIO_CLEAR).into(),

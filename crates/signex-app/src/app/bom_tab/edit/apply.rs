@@ -53,12 +53,12 @@ pub(super) fn field_key(symbol: Option<&Symbol>, field: EditField) -> String {
 }
 
 /// Whether a line can keep an approved list: its id is a line key.
-pub(super) fn is_keyed(line: &str) -> bool {
+pub(in crate::app::bom_tab) fn is_keyed(line: &str) -> bool {
     bom_line_key(line).is_ok()
 }
 
 /// The id a line has once its MPN is `text`, for a line named by its MPN.
-pub(super) fn id_after_mpn(old: &str, text: &str) -> Option<String> {
+pub(in crate::app::bom_tab) fn id_after_mpn(old: &str, text: &str) -> Option<String> {
     (old.starts_with(signex_types::project::MPN_LINE_PREFIX) && !text.trim().is_empty()).then(
         || {
             format!(
@@ -72,7 +72,11 @@ pub(super) fn id_after_mpn(old: &str, text: &str) -> Option<String> {
 
 impl Signex {
     /// The line `id` of project `project`'s tab, as the model holds it.
-    pub(super) fn bom_edit_line(&self, project: ProjectId, id: &str) -> Option<StudioLine> {
+    pub(in crate::app::bom_tab) fn bom_edit_line(
+        &self,
+        project: ProjectId,
+        id: &str,
+    ) -> Option<StudioLine> {
         self.document_view
             .bom_studio_tabs
             .get(&project)?
@@ -119,7 +123,7 @@ impl Signex {
 
     /// Set `field` to `text` on every part of `line`, as one undo step across
     /// the sheets. `false`, with a Messages line, when nothing changed.
-    pub(super) fn bom_write_line_field(
+    pub(in crate::app::bom_tab) fn bom_write_line_field(
         &mut self,
         project: ProjectId,
         line: &StudioLine,

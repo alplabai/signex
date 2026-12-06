@@ -15,13 +15,18 @@ use signex_widgets::{button, text};
 use super::pick_rule::{caption, choice_of, rule_control, sourcing};
 use super::{SP, Studio, TS, matrix};
 use crate::app::Message;
+use crate::app::bom_tab::edit::{EditEvent, is_keyed};
+use crate::app::bom_tab::msg::TabEvent;
 use crate::app::bom_tab::sourcing::SourcingEvent;
 use crate::kit::button as kit_button;
 use crate::kit::pane_scroll::pane_scroll_room;
 use crate::kit::tooltip::tooltip;
-use crate::kit::{EmptyState, empty_state, surface};
+use crate::kit::{EmptyState, empty_state, surface, unit_field};
 use crate::styles::tokens::resolve;
 use crate::styles::{PillTone, pill, ti};
+
+/// Width of a line's Overage box, with its unit.
+const OVERAGE_WIDTH: f32 = 76.0;
 
 /// The lines the pane shows: the ticked ones in table order, else the
 /// selected one.
@@ -181,21 +186,40 @@ fn summary_items<'a>(s: &Studio<'a>, line: &StudioLine) -> Vec<Element<'a, Messa
     if let Some(sourced) = sourced {
         items.push(rule_control(s, &line.id, choice_of(&sourced.sourcing.rule)));
     }
-    items.push(add_mpn(s));
+    items.push(add_mpn(s, line));
     items
 }
 
 /// "Overage 2 %" with its tag: "project", or "line" for a per-line override.
+/// The box is the line's own: a percentage sets the override, an empty box
+/// gives the line the project's overage again.
 fn overage_field<'a>(s: &Studio<'a>, line: &StudioLine) -> Element<'a, Message> {
-    let r = resolve(s.tokens);
-    let value = container(
-        text(UserText::new(line.overage.label()))
-            .size(TS.body)
-            .font(mono())
-            .color(ti(s.tokens.text)),
-    )
-    .padding([SP.xs, SP.m])
-    .style(surface::field_box(r.field, ti(s.tokens.border)));
+    let (id, line_id) = (s.project_id, line.id.clone());
+    let typed = match &s.tab.sourcing.overage_draft {
+        Some((held, text)) if *held == line.id => text.clone(),
+        _ => crate::bom_overage::percent_text(line.overage),
+    };
+    let is_refused =
+        !typed.trim().is_empty() && crate::bom_overage::parse_percent(&typed).is_none();
+    let edited = move |text: String| {
+        sourcing(
+            id,
+            SourcingEvent::LineOverageEdited {
+                line: line_id.clone(),
+                text,
+            },
+        )
+    };
+    let submitted = edited(typed.clone());
+    let value = container(unit_field(
+        s.tokens,
+        typed,
+        s.words(ids::BOM_STUDIO_PERCENT),
+        is_refused,
+        edited,
+        submitted,
+    ))
+    .width(Length::Fixed(OVERAGE_WIDTH));
     let tag: Element<'a, Message> = if line.overage_is_override {
         container(
             text(s.words(ids::BOM_STUDIO_SRC_OVERAGE_LINE))
@@ -217,13 +241,15 @@ fn overage_field<'a>(s: &Studio<'a>, line: &StudioLine) -> Element<'a, Message> 
         .boxed()
 }
 
-/// "+ Add MPN": the add-MPN message belongs to the edits of BOM Studio and
-/// is not in this tab yet, so the button is drawn and inert.
-fn add_mpn<'a>(s: &Studio<'a>) -> Element<'a, Message> {
+/// "+ Add MPN": the row menu's Add MPN… for this line, which opens the same
+/// card; inert for a line that can keep no approved list (`is_keyed`).
+fn add_mpn<'a>(s: &Studio<'a>, line: &StudioLine) -> Element<'a, Message> {
+    let opens = is_keyed(&line.id)
+        .then(|| s.send(TabEvent::Edit(EditEvent::AddRequested(line.id.clone()))));
     kit_button::small_labelled(
         s.words(ids::BOM_STUDIO_SRC_ADD_MPN).into(),
         kit_button::small(s.tokens),
-        None::<Message>,
+        opens,
     )
 }
 

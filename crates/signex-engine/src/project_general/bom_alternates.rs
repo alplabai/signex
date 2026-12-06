@@ -54,6 +54,10 @@ pub enum ProjectBomCommand {
     FixCells {
         cells: Vec<(String, BomFixedCell)>,
     },
+    /// Each edit in order as one step, all or none: the list of a line that
+    /// follows its MPN and its parts swapped in one undo (BOM Studio's
+    /// Preferred radio).
+    Steps(Vec<ProjectBomCommand>),
     /// `edit` in one variant's override of the rows and the pick instead of
     /// the line's own (Base is the line's own).
     InVariant {
@@ -112,6 +116,16 @@ impl ProjectBomCommand {
                 }
                 Ok(())
             }
+            Self::Steps(steps) => {
+                let before = data.bom_alternates.clone();
+                for step in steps {
+                    if let Err(problem) = step.apply_in(data, variant) {
+                        data.bom_alternates = before;
+                        return Err(problem);
+                    }
+                }
+                Ok(())
+            }
             Self::InVariant { variant, edit } => edit.apply_in(data, Some(variant.as_str())),
         }
     }
@@ -127,6 +141,7 @@ impl ProjectBomCommand {
             Self::AddAlternates { adds } => adds.first().map_or("", |(line, _)| line),
             Self::MoveList { from, .. } => from,
             Self::FixCells { cells } => cells.first().map_or("", |(line, _)| line),
+            Self::Steps(steps) => steps.first().map_or("", ProjectBomCommand::line),
             Self::InVariant { edit, .. } => edit.line(),
         }
     }

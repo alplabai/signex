@@ -37,6 +37,9 @@ pub struct SourcingView {
     pub divider_held: bool,
     /// The grip held in the pane: the line's id and the part's place.
     pub part_drag: Option<(String, usize)>,
+    /// What the Overage box of a line shows while it is typed in, valid or
+    /// not: the line's id and the text.
+    pub overage_draft: Option<(String, String)>,
 }
 
 impl SourcingView {
@@ -51,6 +54,7 @@ impl SourcingView {
             collapsed: false,
             divider_held: false,
             part_drag: None,
+            overage_draft: None,
         }
     }
 

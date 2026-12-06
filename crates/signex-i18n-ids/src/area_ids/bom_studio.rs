@@ -199,7 +199,12 @@ define_ids! {
     BOM_STUDIO_SRC_LEGEND_NOTE = "bom-studio-src-legend-note";
     BOM_STUDIO_SRC_LEGEND_STORED = "bom-studio-src-legend-stored";
     BOM_STUDIO_SRC_TIER = "bom-studio-src-tier";
-    BOM_STUDIO_SRC_SELECTED = "bom-studio-src-selected";
     BOM_STUDIO_SRC_PICK_CHEAPEST = "bom-studio-src-pick-cheapest";
     BOM_STUDIO_SRC_STALE_VARIANT = "bom-studio-src-stale-variant";
+    // BOM Studio join: the Preferred radio, the line's own overage.
+    BOM_STUDIO_SRC_MAKE_PREFERRED = "bom-studio-src-make-preferred";
+    BOM_STUDIO_PREFER_DONE = "bom-studio-prefer-done";
+    BOM_STUDIO_PREFER_DONE_LISTED = "bom-studio-prefer-done-listed";
+    BOM_STUDIO_PREFER_NO_ROW = "bom-studio-prefer-no-row";
+    BOM_STUDIO_PREFER_OLD_UNLISTED = "bom-studio-prefer-old-unlisted";
 }

@@ -29,6 +29,12 @@ impl Signex {
             SourcingEvent::PartDropped { line, onto } => self.bom_part_dropped(id, &line, onto),
             SourcingEvent::PartRemoved { line, part } => self.bom_part_removed(id, &line, part),
             SourcingEvent::CheapestPickRequested => self.bom_cheapest_picked(id),
+            SourcingEvent::PreferredPicked { line, part } => {
+                return self.bom_preferred_picked(id, &line, part);
+            }
+            SourcingEvent::LineOverageEdited { line, text } => {
+                return self.bom_line_overage_edited(id, line, text);
+            }
             view => {
                 if let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&id) {
                     follow_view_event(tab, view);
@@ -46,16 +52,8 @@ impl Signex {
 
     /// Apply one edit as one undo step; a refusal is said in Messages and
     /// changes nothing. `true` when it was not refused.
-    fn bom_edit(&mut self, id: ProjectId, command: &ProjectBomCommand) -> bool {
-        // While a variant other than Base is shown, an edit writes that
-        // variant's override.
-        let command = match self.bom_shown_variant(id) {
-            Some(variant) => ProjectBomCommand::InVariant {
-                variant,
-                edit: Box::new(command.clone()),
-            },
-            None => command.clone(),
-        };
+    pub(super) fn bom_edit(&mut self, id: ProjectId, command: &ProjectBomCommand) -> bool {
+        let command = self.bom_in_shown_variant(id, command);
         match self.apply_bom_alternate(id, &command) {
             Ok(_) => true,
             Err(problem) => {
@@ -68,6 +66,22 @@ impl Signex {
                 self.sync_diagnostics_panel_ctx();
                 false
             }
+        }
+    }
+
+    /// `command` as an edit of what the tab shows: while a variant other
+    /// than Base is shown, it writes that variant's override.
+    pub(super) fn bom_in_shown_variant(
+        &self,
+        id: ProjectId,
+        command: &ProjectBomCommand,
+    ) -> ProjectBomCommand {
+        match self.bom_shown_variant(id) {
+            Some(variant) => ProjectBomCommand::InVariant {
+                variant,
+                edit: Box::new(command.clone()),
+            },
+            None => command.clone(),
         }
     }
 
@@ -303,6 +317,8 @@ fn follow_view_event(tab: &mut BomStudioTab, event: SourcingEvent) {
         | SourcingEvent::CellPicked { .. }
         | SourcingEvent::PartDropped { .. }
         | SourcingEvent::PartRemoved { .. }
-        | SourcingEvent::CheapestPickRequested => {}
+        | SourcingEvent::CheapestPickRequested
+        | SourcingEvent::PreferredPicked { .. }
+        | SourcingEvent::LineOverageEdited { .. } => {}
     }
 }

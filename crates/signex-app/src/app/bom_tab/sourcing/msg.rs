@@ -55,4 +55,16 @@ pub enum SourcingEvent {
     PaneToggled,
     /// Pick cheapest in stock, for the ticked lines.
     CheapestPickRequested,
+    /// The Preferred radio of an approved part: it becomes the line's
+    /// preferred part.
+    PreferredPicked {
+        line: String,
+        part: usize,
+    },
+    /// The line's Overage box was edited to this text; empty gives the line
+    /// the project's overage again.
+    LineOverageEdited {
+        line: String,
+        text: String,
+    },
 }

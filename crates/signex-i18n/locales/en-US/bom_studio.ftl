@@ -265,10 +265,16 @@ bom-studio-src-legend-note = Each cell uses the break that fits the order quanti
 bom-studio-src-legend-stored = Stored on the components in the project, the same list as schematic Properties ▸ Part ▸ Manufacturer parts. Project default rule: Preferred MPN first (BOM Studio settings).
 # $qty is a price break's quantity.
 bom-studio-src-tier = { $qty }+
-bom-studio-src-selected = { $count ->
-        [one] 1 line selected
-       *[other] { $count } lines selected
-    }
 bom-studio-src-pick-cheapest = Pick cheapest in stock
 # $variant is the name of a variant the project no longer has.
 bom-studio-src-stale-variant = Variant { $variant } is no longer in the project. Its sourcing for this line is kept.
+# BOM Studio join: the Preferred radio, the line's own overage, the one selection bar.
+bom-studio-src-make-preferred = Make this the preferred MPN
+# $new is the MPN made preferred, $line the line's value.
+bom-studio-prefer-done = BOM Studio: { $new } is now the preferred MPN of { $line }.
+# $old is the MPN that was preferred, $new the one that is now.
+bom-studio-prefer-done-listed = BOM Studio: { $old } joined the approved list where { $new } was.
+# $new is the MPN picked as preferred.
+bom-studio-prefer-no-row = BOM Studio: { $new } was not made the preferred MPN: the library that holds it is not open. Nothing changed.
+# $new is the MPN picked as preferred, $old the MPN that is preferred now.
+bom-studio-prefer-old-unlisted = BOM Studio: { $new } was not made the preferred MPN: { $old } is no row of an open library other than the line's own, so it could not join the approved list. Nothing changed.

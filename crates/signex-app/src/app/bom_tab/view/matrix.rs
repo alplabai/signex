@@ -199,6 +199,26 @@ fn name_column<'a>(
             .boxed()
     };
     let radio = dot(s.tokens, is_own.then(|| ti(s.tokens.accent)), 10.0);
+    // An alternate's radio makes it the preferred part.
+    let radio: Element<'a, Message> = if is_own {
+        radio
+    } else {
+        tooltip(
+            mouse_area(radio)
+                .on_press(sourcing(
+                    s.project_id,
+                    SourcingEvent::PreferredPicked {
+                        line: line.id.clone(),
+                        part,
+                    },
+                ))
+                .interaction(iced::mouse::Interaction::Pointer)
+                .boxed(),
+            s.words(ids::BOM_STUDIO_SRC_MAKE_PREFERRED),
+            s.tokens,
+            Position::Right,
+        )
+    };
     let mut about = Row::<Element<'a, Message>>::new()
         .spacing(SP.s)
         .align_y(Alignment::Center);

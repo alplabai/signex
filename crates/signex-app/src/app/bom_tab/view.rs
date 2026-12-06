@@ -131,7 +131,6 @@ impl Signex {
             .height(Length::Fill)
             .push(toolbar::filter_row(&studio))
             .push(super::edit::selection_bar(&studio))
-            .push(pick_rule::selection_bar(&studio))
             .push(content(&studio));
         // The row menu opens at the pointer, in window points.
         let area = self.document_area_in(None);

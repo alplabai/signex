@@ -85,6 +85,9 @@ pub struct BomStudioTab {
     pub overage: Overage,
     /// What the Overage box shows, valid or not.
     pub overage_text: String,
+    /// The lines that have an overage of their own, by line id; the others
+    /// follow `overage`. Kept for the project with it.
+    pub line_overage: std::collections::BTreeMap<String, Overage>,
     /// The currency picked; `None` takes the first priced line's.
     pub currency: Option<String>,
     pub query: StudioQuery,
@@ -128,6 +131,7 @@ impl BomStudioTab {
             boards_text: boards.to_string(),
             overage,
             overage_text: crate::bom_overage::percent_text(overage),
+            line_overage: std::collections::BTreeMap::new(),
             currency: None,
             query: StudioQuery::default(),
             selected: None,

@@ -71,6 +71,53 @@ fn a_batch_of_adds_is_one_step_in_order_and_skips_what_is_listed() {
 }
 
 #[test]
+fn steps_are_one_undo_step_and_a_refused_one_puts_every_step_back() {
+    let mut data = project();
+    let mut history = ProjectGeneralHistory::default();
+    let seed = ProjectBomCommand::AddAlternates {
+        adds: vec![("mpn:OLD".into(), ALT.into())],
+    };
+    assert_eq!(history.apply_bom_alternate(&mut data, &seed), Ok(true));
+    // The list follows the MPN, then another part takes the place of ALT.
+    let steps = ProjectBomCommand::Steps(vec![
+        ProjectBomCommand::MoveList {
+            from: "mpn:OLD".into(),
+            to: "mpn:NEW".into(),
+        },
+        ProjectBomCommand::AddAlternate {
+            line: "mpn:NEW".into(),
+            row: ALT2.into(),
+        },
+        ProjectBomCommand::RemoveAlternate {
+            line: "mpn:NEW".into(),
+            row: ALT.into(),
+        },
+    ]);
+    assert_eq!(history.apply_bom_alternate(&mut data, &steps), Ok(true));
+    assert_eq!(data.bom_alternates_of("mpn:NEW"), [ALT2]);
+    assert!(data.bom_alternates_of("mpn:OLD").is_empty());
+    assert!(history.undo(&mut data), "one undo takes all three");
+    assert_eq!(data.bom_alternates_of("mpn:OLD"), [ALT]);
+    assert!(data.bom_alternates_of("mpn:NEW").is_empty());
+    // A step that is refused puts the ones before it back.
+    let bad = ProjectBomCommand::Steps(vec![
+        ProjectBomCommand::AddAlternate {
+            line: "mpn:OLD".into(),
+            row: ALT2.into(),
+        },
+        ProjectBomCommand::RemoveAlternate {
+            line: "mpn:OLD".into(),
+            row: "019df45d-af5e-7a00-8c3b-dd3bf89b40ae/019df45d-af5e-7a00-8c3b-0000000000ff".into(),
+        },
+    ]);
+    assert!(matches!(
+        history.apply_bom_alternate(&mut data, &bad),
+        Err(BomAlternateProblem::NotListed { .. })
+    ));
+    assert_eq!(data.bom_alternates_of("mpn:OLD"), [ALT]);
+}
+
+#[test]
 fn a_batch_with_a_bad_key_changes_nothing() {
     let mut data = project();
     let mut history = ProjectGeneralHistory::default();

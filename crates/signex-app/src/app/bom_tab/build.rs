@@ -40,6 +40,7 @@ impl Signex {
             tab.overage,
             tab.currency.clone(),
         );
+        let line_overage = tab.line_overage.clone();
         let gathered = self.gather_bom_inputs(id, variant, boards);
         let alternates = self.project_bom_alternates(id);
         let facts = self.approved_row_facts(id);
@@ -64,7 +65,7 @@ impl Signex {
         let settings = StudioSettings {
             build_quantity: boards,
             overage,
-            line_overage: Default::default(),
+            line_overage,
             currency,
         };
         let newest = BuildExtras {

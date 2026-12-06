@@ -17,7 +17,7 @@ use super::msg::EditEvent;
 use super::state::{AddMode, AddMpn, EditField, Proposal, Suggestion, Verdict};
 use super::suggest::{package_candidates, rating_text};
 use super::view::menu_live;
-use crate::app::bom_tab::build::build_studio;
+use crate::app::bom_tab::build::{BuildExtras, build_studio};
 use crate::app::bom_tab::msg::{BomStudioMsg, TabEvent};
 use crate::app::bom_tab::tests_data::{built, send, tab};
 use crate::app::handlers::menu::export::tests::{app_workspace, open_with};
@@ -92,7 +92,7 @@ impl Fixture {
             build_quantity: 1,
             ..Default::default()
         };
-        let answer = build_studio(ctx, opts, settings, None);
+        let answer = build_studio(ctx, opts, settings, BuildExtras::default());
         let tab = self
             .app
             .document_view

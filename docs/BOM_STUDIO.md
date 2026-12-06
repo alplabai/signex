@@ -58,7 +58,8 @@ Row one is the shell's toolbar:
   as hundredths of a percent per project (`bom_overage.rs`); 2 % is the default
   and is not stored. Both writes go through the ordered prefs write, off the UI
   thread. Text that is no number is kept in its box, marked refused, and
-  changes nothing.
+  changes nothing. A line's own overage is kept in the same `bom_overage`
+  entry; see "A line's own overage" below.
 - The **currency** select lists only the currencies the price cache holds.
   Nothing is converted: a quote in another currency is no price.
 - The four tiles, Lines, Parts, Per board and Total for N, each a dash while
@@ -78,8 +79,6 @@ Row one is the shell's toolbar:
   distributor) is a Messages line naming the distributor and the reason; what
   was fetched is kept, the rest keeps its old price and time, and the price
   cache is written by the library's atomic save only.
-- **Export** is drawn and inert. Its popover is a later unit.
-- "Prices cached HH:MM", the time of the newest cached price.
 - **Export** opens a popover; see "Export and .snxbom" below.
 
 Row two is the filter box (Ctrl+F focuses it), the chips All, Issues, No price
@@ -98,7 +97,8 @@ height, so they line up. The kit part is `kit::table::pinned_table`.
 - A heading sorts by its column; a second press turns the sort around. The
   sorted column's arrow is the accent colour.
 - The tick column's heading selects every shown line, with a dash when only
-  some are ticked. The selection bar these ticks are for is a later unit.
+  some are ticked. The ticks show one selection bar over the table (see
+  "The selection bar").
 - The ▸ of a line with several parts shows its parts as rows
   `designator · sheet`. The sheet is read from the project's printed sheets.
 - An issue line has an amber Status pill (the first issue: No MPN, No
@@ -149,15 +149,63 @@ cheapest, the line's pick has the accent ring, and a press on a price picks it.
 
 **The Sourcing pane** splits the tab under the table, full width: its header
 carries the line, its need, "N MPNs × K distributors", the Overage (tagged
-"project" or "line"), the pick rule, Add MPN (inert until the edits of BOM
-Studio send it) and the Price breaks toggle. A row per approved MPN, preferred
-first, has a grip (an alternate's grip reorders the list), the manufacturer and
+"project" or "line"; the box is editable, see below), the pick rule, + Add MPN
+and the Price breaks toggle. + Add MPN opens the Add MPN card of the line, the
+card the row menu opens, and is inert for a line that can keep no approved
+list. A row per approved MPN, preferred first, has a grip (an alternate's grip
+reorders the list), a Preferred radio (see below), the manufacturer and
 lifecycle and a remove button; a column per distributor shows stock, the unit
 price at the break, the extended cost, the order and the supplier PN, with the
 saving note only when a bigger order costs less. Hover a cell, or turn on Price
 breaks, for the 1, 10, 100 and 1000 breaks. The divider drags (the share is kept
 in the tab), a double-click on it or the collapse button folds the pane, and
 ticked lines stack one block each.
+
+### The selection bar
+
+Ticking lines shows one bar over the table (`edit::selection_bar`): "N lines
+selected", **Find alternates**, **Pick cheapest in stock** and **Clear**. Find
+alternates opens the review of the edits; Pick cheapest in stock fixes each
+ticked line on the cell it would choose, as one undo step. Nothing shows while
+no line is ticked.
+
+### The Preferred radio
+
+The radio of an alternate in the Sourcing pane makes it the line's preferred
+part (`sourcing/prefer.rs`). By decision 1 a line's parts live in the
+schematic, so this is an MPN edit of **every part of the line**, through the
+edits' own commit path (`bom_write_line_field`, the Parameter Manager's
+writer): one undo step across the sheets. A closed sheet or a held sheet
+refuses it, as for any MPN edit.
+
+The project's side follows as one General step (`ProjectBomCommand::Steps`,
+made of `MoveList`, `AddAlternate`, `MoveAlternate` and `RemoveAlternate`): a
+line named by its MPN moves its list to the new MPN's key, the old preferred
+part joins the list at the place the new one had, and the new one leaves the
+list. Undo takes the project's step, then the sheets', as for an MPN edit that
+moves a list. Messages says what changed: "<new> is now the preferred MPN of
+<value>." and "<old> joined the approved list where <new> was."
+
+The list holds library rows, so the old preferred part must be a row of an open
+library, and so must the new one. A swap that cannot name them, a line whose own
+part is the library row the line is keyed by (it cannot list itself) and a
+swap with a closed or held sheet are refused before anything changes, with a
+Messages line saying why. The radio of the preferred part does nothing.
+
+### A line's own overage
+
+The pane's Overage box is the line's: a percentage from 0 to 100 gives the line
+an overage of its own (tagged "line"), and an empty box gives it the
+project's again (tagged "project"). The model reads it through
+`StudioSettings.line_overage`, and the lines are priced again at once.
+
+It is a view setting like Build qty, kept in `prefs.json` under `bom_overage`
+(`crate::bom_overage`) and **not in the project file, so it is not shared
+through git**. A project's entry is the bare number of hundredths of a percent
+as before, or, once a line has an override, `{"project": 250, "lines":
+{"<line id>": 500}}` (`project` is left out while it is the default 2 %). The
+line id is the one the table uses (the library row, or `mpn:<MPN>`). Text that
+is no number stays in the box and changes nothing.
 
 Save as column preset… asks for a file and writes the shown columns as a BOM
 template (`snxbomt/1`, `docs/BOM_COLUMNS.md`) through the BOM dialog's template
@@ -287,19 +335,10 @@ come back the same on open.
 
 ## Not built yet
 
-Compare suppliers and the per-supplier columns' data, pick rules, the
-Sourcing matrix and its pane, inline edits (MPN, Supplier, the line's own
-overage), alternates management, Export's popover and
-Sourcing matrix and its pane, the line's own overage, reordering and removing
-approved MPNs, Refresh prices, Export's popover and
-Inline edits (MPN, Supplier, the line's own overage), alternates management
-(Add MPN, making an alternate the preferred part, + Distributor), Refresh
-prices, Export's popover and
-`.snxbom`. The controls for them are left out of the tab, except Export and
-Search suppliers…, which are drawn disabled to keep the layout.
-overage), alternates management and Refresh prices. The controls for them are
-left out of the tab, except Search suppliers…, which is drawn disabled to keep
-the layout.
++ Distributor in the matrix heading and Search suppliers… in the details column
+are drawn and inert to keep the layout. Add MPN and Find alternates write the
+line's own approved list, not a variant's override; the Preferred radio, like
+the pick rules, writes the override of the variant shown.
 
 Known limits: the heading row scrolls away with the rows (it is not sticky);
 the sheet of a part is read from the printed sheets only, so a part of a
