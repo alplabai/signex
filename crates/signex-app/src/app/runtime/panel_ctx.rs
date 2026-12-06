@@ -586,6 +586,7 @@ impl Signex {
         let snap_grid_draft = self.document_view.panel_ctx.snap_grid_draft.clone();
         let symbol_choices = self.document_view.panel_ctx.symbol_choices.clone();
         let footprint_choices = self.document_view.panel_ctx.footprint_choices.clone();
+        let part_supply = self.document_view.panel_ctx.part_supply.clone();
         let footprint_card = self.document_view.panel_ctx.footprint_card.clone();
         let drawing_edit_buf_page =
             active_schematic_snapshot.map(|sheet| (sheet.page.origin, sheet.paper_size.clone()));
@@ -795,6 +796,7 @@ impl Signex {
             snap_grid_draft,
             symbol_choices,
             footprint_choices,
+            part_supply,
             footprint_card,
             drawing_edit_buf,
             drawing_edit_buf_for,

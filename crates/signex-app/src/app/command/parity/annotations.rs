@@ -98,6 +98,8 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
             "stitch_vias",
             "add_teardrops",
             "remove_teardrops",
+            "remove_unused_pad_shapes",
+            "restore_pad_shapes",
             "gloss_selected_routes",
             "board_shape_from_selection",
             "keepout_from_selection",
@@ -968,6 +970,9 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
             "repour_selected",
             "unfill_selected",
             "remove_teardrops",
+            // #3499: the dialog opens on the selection's vias, pads and nets.
+            "remove_unused_pad_shapes",
+            "restore_pad_shapes",
         ],
         Bridge,
         &[Selection],

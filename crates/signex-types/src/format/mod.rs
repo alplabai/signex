@@ -19,6 +19,7 @@ use crate::pcb::{PcbBoard, Zone};
 use crate::schematic::SchematicSheet;
 
 mod board_dimension;
+mod board_dimension_tokens;
 mod board_free;
 mod board_layout_plan;
 mod board_mask_expansion;
@@ -40,6 +41,7 @@ mod net_parameter_repair;
 mod note_format_extras;
 mod note_layout_extras;
 mod pad_mask_cells;
+mod pad_ring_cells;
 mod pad_shape_cells;
 mod pad_slot_cells;
 mod pad_thermal_cells;
@@ -73,6 +75,8 @@ mod wire_color_repair;
 mod board_close_up_tests;
 #[cfg(test)]
 mod board_dimension_kind_tests;
+#[cfg(test)]
+mod board_dimension_new_kinds_tests;
 #[cfg(test)]
 mod board_dimension_tests;
 #[cfg(test)]
@@ -178,6 +182,8 @@ mod pour_cutouts_tests;
 #[cfg(test)]
 mod refinement_tests;
 #[cfg(test)]
+mod removed_rings_tests;
+#[cfg(test)]
 mod sheet_frame_tests;
 #[cfg(test)]
 mod sheet_page_tests;
@@ -227,8 +233,8 @@ pub use pcb_token::{
     SNXPCB_FORMAT_ROOMS, SNXPCB_FORMAT_V1, SNXPCB_FORMAT_V1_8, SNXPCB_FORMAT_V1_9,
     SNXPCB_FORMAT_V1_10, SNXPCB_FORMAT_V1_11, SNXPCB_FORMAT_V1_12, SNXPCB_FORMAT_V1_13,
     SNXPCB_FORMAT_V1_15, SNXPCB_FORMAT_V1_16, SNXPCB_FORMAT_V1_17, SNXPCB_FORMAT_V1_18,
-    SNXPCB_FORMAT_V1_19, SNXPCB_VERSION, snxpcb_opens_read_only, snxpcb_read, snxpcb_refuse_save,
-    snxpcb_token,
+    SNXPCB_FORMAT_V1_19, SNXPCB_FORMAT_V1_20, SNXPCB_FORMAT_V1_21, SNXPCB_VERSION,
+    snxpcb_opens_read_only, snxpcb_read, snxpcb_refuse_save, snxpcb_token,
 };
 pub use sch_rows::{SchComponentRow, SchJunctionRow, SchLabelRow, SchWireRow};
 pub use sch_token::{
@@ -770,9 +776,10 @@ impl SnxPcb {
     /// True when the file was written by a newer minor version than this
     /// build knows, or carries the rooms token: it loaded for viewing but
     /// `write_string` refuses to save it (unknown content would be lost);
-    /// the caller should warn.
+    /// the caller should warn. A board holding a dimension kind this build
+    /// does not know is read-only the same way (#2906).
     pub fn is_from_newer_minor(&self) -> bool {
-        snxpcb_opens_read_only(&self.format)
+        snxpcb_opens_read_only(&self.format) || self.board.unknown.newer_minor_source.is_some()
     }
 
     /// Serialise to a TOML+TSV string for writing to disk.
@@ -782,6 +789,7 @@ impl SnxPcb {
             snxpcb_refuse_save(src)?;
         }
         pcb_footprints::check_unique_footprint_uuids(&self.board.footprints)?;
+        pad_ring_cells::check_removed_rings(&self.board)?;
         let mut out = String::new();
 
         // Manifest header.
@@ -1019,6 +1027,13 @@ impl SnxPcb {
                 load_repairs: Vec::new(),
             },
         };
+        // A dimension kind from a later build opens the board read-only.
+        if board_free::has_unknown_dimension_kind(&board.free) {
+            board
+                .unknown
+                .newer_minor_source
+                .get_or_insert_with(|| format.clone());
+        }
         board.unknown.load_repairs = pcb_uuid_repair::repair_duplicate_uuids(&mut board);
 
         Ok(SnxPcb { format, board })

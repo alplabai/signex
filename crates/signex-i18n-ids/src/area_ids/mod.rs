@@ -14,6 +14,7 @@ mod board_sketch;
 mod board_status;
 mod board_view;
 mod bom;
+mod bom_studio;
 mod checklist;
 mod chrome;
 mod command_log;
@@ -99,6 +100,7 @@ mod panels_pcb_filters;
 mod panels_project_summary;
 mod panels_properties;
 mod pcb_layers;
+mod pcb_pad_shapes;
 mod pcb_properties;
 mod pcb_reannotate;
 mod preferences_appearance;
@@ -122,6 +124,7 @@ pub use board_sketch::*;
 pub use board_status::*;
 pub use board_view::*;
 pub use bom::*;
+pub use bom_studio::*;
 pub use checklist::*;
 pub use chrome::*;
 pub use command_log::*;
@@ -206,6 +209,7 @@ pub use panels_pcb_filters::*;
 pub use panels_project_summary::*;
 pub use panels_properties::*;
 pub use pcb_layers::*;
+pub use pcb_pad_shapes::*;
 pub use pcb_properties::*;
 pub use pcb_reannotate::*;
 pub use preferences_appearance::*;
@@ -232,6 +236,7 @@ pub(crate) fn area_lists() -> Vec<crate::MessageId> {
         board_status::BOARD_STATUS,
         board_view::BOARD_VIEW,
         bom::BOM,
+        bom_studio::BOM_STUDIO,
         checklist::CHECKLIST,
         chrome::CHROME,
         command_log::COMMAND_LOG,
@@ -316,6 +321,7 @@ pub(crate) fn area_lists() -> Vec<crate::MessageId> {
         panels_project_summary::PANELS_PROJECT_SUMMARY,
         panels_properties::PANELS_PROPERTIES,
         pcb_layers::PCB_LAYERS,
+        pcb_pad_shapes::PCB_PAD_SHAPES,
         pcb_properties::PCB_PROPERTIES,
         pcb_reannotate::PCB_REANNOTATE,
         preferences_appearance::PREFERENCES_APPEARANCE,

@@ -224,15 +224,19 @@ fn draw_set(
     let mask = copper_mask(set);
     if mask != 0 {
         // Each pad and via at its size on this page's layers (#2401); a
-        // not-fitted footprint's pads faint (#3376).
+        // not-fitted footprint's pads faint (#3376). A layer whose ring was
+        // removed (#3499) has no copper of it, as in the Gerber: only the
+        // drill hole shows there.
         for fp in &board.footprints {
             let pad_ink = footprint_ink(fp);
             for pad in &fp.pads {
-                fill_pieces(s, frame, pcb_geom::pad_pieces(fp, pad), mask, pad_ink);
+                let on = mask & !pcb_geom::pad_removed_layers(fp, pad);
+                fill_pieces(s, frame, pcb_geom::pad_pieces(fp, pad), on, pad_ink);
             }
         }
         for via in &board.vias {
-            fill_pieces(s, frame, pcb_geom::via_pieces(via), mask, rgb);
+            let on = mask & !pcb_geom::via_removed_layers(via);
+            fill_pieces(s, frame, pcb_geom::via_pieces(via), on, rgb);
         }
     }
     for fp in &board.footprints {

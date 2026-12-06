@@ -338,6 +338,25 @@ const COMMAND_ROW_NAMES: &[(&str, &str)] = &[
         "PlaceBoardDimensionVertical",
     ),
     ("place_board_dimension_radial", "PlaceBoardDimensionRadial"),
+    // #2906: the further dimension kinds, fixture names only.
+    (
+        "place_board_dimension_diameter",
+        "PlaceBoardDimensionDiameter",
+    ),
+    (
+        "place_board_dimension_angular",
+        "PlaceBoardDimensionAngular",
+    ),
+    (
+        "place_board_dimension_baseline",
+        "PlaceBoardDimensionBaseline",
+    ),
+    ("place_board_dimension_datum", "PlaceBoardDimensionDatum"),
+    ("place_board_dimension_leader", "PlaceBoardDimensionLeader"),
+    (
+        "place_board_dimension_center_mark",
+        "PlaceBoardDimensionCenterMark",
+    ),
     // #2424: Place ▸ Graphics on a board, fixture names only.
     ("place_board_line", "PlaceBoardLine"),
     ("place_board_graphic_arc", "PlaceBoardGraphicArc"),
@@ -492,6 +511,9 @@ const COMMAND_ROW_NAMES: &[(&str, &str)] = &[
     ("stitch_vias", "StitchVias"),
     ("add_teardrops", "AddTeardrops"),
     ("remove_teardrops", "RemoveTeardrops"),
+    // #3499: fixture names only.
+    ("remove_unused_pad_shapes", "RemoveUnusedPadShapes"),
+    ("restore_pad_shapes", "RestorePadShapes"),
     ("gloss_selected_routes", "GlossSelectedRoutes"),
     ("board_shape_from_selection", "BoardShapeFromSelection"),
     ("keepout_from_selection", "KeepoutFromSelection"),

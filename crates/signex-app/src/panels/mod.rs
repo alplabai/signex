@@ -694,11 +694,8 @@ pub fn panel_body<'a>(kind: PanelKind, ctx: &'a PanelContext) -> PanelBody<'a, P
         // Opens as the Export Job document tab (mockup row 114); never docked.
         PanelKind::OutputJobs => iced::widget::Space::new().boxed(),
         PanelKind::ObjectList => return PanelBody::Own(object_list::view(ctx)),
-        PanelKind::BomStudio => view_stub(
-            ids::PANELS_KIND_BOM_STUDIO,
-            ids::PANELS_STUB_BOM_STUDIO,
-            ctx,
-        ),
+        // Opens as the BOM Studio document tab (#2793); never docked.
+        PanelKind::BomStudio => iced::widget::Space::new().boxed(),
         // The search stays put and the list scrolls (#3141, mockup row 212).
         PanelKind::Snippets => return PanelBody::Own(snippets::view(ctx)),
         // The add field stays put and the list scrolls (#3505, mockup row 225).

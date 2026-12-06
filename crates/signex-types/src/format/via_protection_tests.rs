@@ -24,6 +24,7 @@ fn via(attributes: ViaAttributes) -> Via {
         via_type: ViaType::Through,
         locked: false,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         attributes,
         unknown_columns: Default::default(),
     }

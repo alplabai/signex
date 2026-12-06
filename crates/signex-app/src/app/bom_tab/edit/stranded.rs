@@ -1,0 +1,128 @@
+//! Approved lists that follow an MPN, and the ones left without a line.
+//!
+//! A line named by its MPN (`mpn:<MPN>`) keeps its approved list under that
+//! key. An MPN edit moves the list to the new key as a General step right
+//! after the sheet edit (two undo steps: the sheets and the project). Because
+//! the two undo stacks are separate, undoing only one side can leave a list
+//! under a key no line has; every such list is shown in the tab and can be
+//! moved to a line as one step, so no list is ever out of sight.
+
+use iced::Task;
+use signex_engine::ProjectBomCommand;
+use signex_i18n::{ids, t};
+use signex_output::bom::studio::StudioModel;
+use signex_types::project::{BomLineAlternates, MPN_LINE_PREFIX};
+
+use crate::app::state::ProjectId;
+use crate::app::{Message, Signex};
+
+/// The `mpn:` keys of `alternates` that hold data (rows, a rule, a fixed
+/// cell, an override) and that no line of `model` has, in the order the
+/// project lists them.
+pub(super) fn stranded_keys(alternates: &[BomLineAlternates], model: &StudioModel) -> Vec<String> {
+    alternates
+        .iter()
+        .filter(|entry| entry.line.starts_with(MPN_LINE_PREFIX) && entry.holds_data())
+        .filter(|entry| !model.lines.iter().any(|line| line.id == entry.line))
+        .map(|entry| entry.line.clone())
+        .collect()
+}
+
+/// A key's MPN: the key without its `mpn:` prefix.
+pub(super) fn mpn_of(key: &str) -> &str {
+    key.strip_prefix(MPN_LINE_PREFIX).unwrap_or(key)
+}
+
+impl Signex {
+    /// The lists with no line, for the tab of `id` as the project holds them
+    /// now.
+    pub(super) fn bom_stranded(&self, id: ProjectId) -> Vec<String> {
+        let model = self
+            .document_view
+            .bom_studio_tabs
+            .get(&id)
+            .and_then(|tab| tab.model());
+        let project = self.document_state.project_by_id(id);
+        match (model, project) {
+            (Some(model), Some(project)) => stranded_keys(&project.data.bom_alternates, model),
+            _ => Vec::new(),
+        }
+    }
+
+    /// One Messages line per list with no line, after a build.
+    pub(crate) fn bom_note_stranded(&mut self, id: ProjectId) {
+        for key in self.bom_stranded(id) {
+            let line = t!(
+                self.ui_state.i18n,
+                ids::BOM_STUDIO_STRANDED,
+                "mpn" => mpn_of(&key).to_string()
+            );
+            crate::diagnostics::log_warning(line.into_string());
+        }
+    }
+
+    /// Move the approved list of `from` to `to` as one General step.
+    /// `false`, with a Messages line, when nothing moved.
+    pub(super) fn bom_move_list(&mut self, id: ProjectId, from: &str, to: &str) -> bool {
+        let command = ProjectBomCommand::MoveList {
+            from: from.to_string(),
+            to: to.to_string(),
+        };
+        match self.apply_bom_alternate(id, &command) {
+            Ok(changed) => changed,
+            Err(problem) => {
+                let line = t!(
+                    self.ui_state.i18n,
+                    ids::BOM_STUDIO_ALTERNATES_REFUSED,
+                    "why" => problem.to_string()
+                );
+                crate::diagnostics::log_warning(line.into_string());
+                false
+            }
+        }
+    }
+
+    /// An MPN edit changed line `old` to `new`: its entry (rows, rule, fixed
+    /// cell, overrides) goes along, and Messages says so. Nothing happens for
+    /// a line with no entry.
+    pub(super) fn bom_follow_mpn(&mut self, id: ProjectId, old: &str, new: &str) {
+        let has_list = self
+            .document_state
+            .project_by_id(id)
+            .is_some_and(|project| {
+                project
+                    .data
+                    .bom_alternates
+                    .iter()
+                    .any(|entry| entry.line == old && entry.holds_data())
+            });
+        if !has_list || old == new || !self.bom_move_list(id, old, new) {
+            return;
+        }
+        let line = t!(
+            self.ui_state.i18n,
+            ids::BOM_STUDIO_LIST_MOVED,
+            "old" => mpn_of(old).to_string(),
+            "new" => mpn_of(new).to_string()
+        );
+        crate::diagnostics::log_info(line.into_string());
+    }
+
+    /// Move to line…: the list of `from` goes to line `to`, as one step.
+    pub(super) fn bom_finish_move(&mut self, id: ProjectId, from: &str, to: &str) -> Task<Message> {
+        if !super::apply::is_keyed(to) || !self.bom_move_list(id, from, to) {
+            return Task::none();
+        }
+        if let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&id) {
+            tab.edit.moving = None;
+        }
+        let line = t!(
+            self.ui_state.i18n,
+            ids::BOM_STUDIO_LIST_MOVED,
+            "old" => mpn_of(from).to_string(),
+            "new" => mpn_of(to).to_string()
+        );
+        crate::diagnostics::log_info(line.into_string());
+        self.request_bom_studio_build(id)
+    }
+}

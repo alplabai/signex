@@ -98,6 +98,7 @@ fn pad(number: &str) -> Pad {
         custom_outline: Vec::new(),
         rotation: 0.0,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         net_locked: false,
         thermal: Default::default(),
         mask: Default::default(),
@@ -529,6 +530,7 @@ fn copper_on(pcb: &mut PcbBoard, number: u32, name: &str) {
         net: number,
         locked: false,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         via_type: ViaType::Through,
         unknown_columns: Default::default(),
     });

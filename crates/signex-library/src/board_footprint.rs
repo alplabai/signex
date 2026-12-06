@@ -344,6 +344,7 @@ fn copper_pad(pad: &Pad, ids: &mut impl IdSource) -> Result<pcb::Pad, FootprintR
         custom_outline,
         rotation: pad.rotation,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         net_locked: false,
         // #2593: the pour connecting to the board pad reads these.
         thermal: pad.thermal,

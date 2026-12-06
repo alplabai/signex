@@ -286,6 +286,9 @@ impl OpenOverlays {
             OverlayId::BoardReannotate => self
                 .board_reannotate_open
                 .then(|| Message::from(crate::app::BoardReannotateMsg::CancelRequested)),
+            OverlayId::BoardPadShapes => self
+                .board_pad_shapes_open
+                .then(|| Message::from(crate::app::PadShapesMsg::CancelRequested)),
             OverlayId::CreateRooms => self
                 .create_rooms_open
                 .then(|| Message::from(crate::app::rooms::CreateRoomsMsg::Cancelled)),

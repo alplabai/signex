@@ -293,6 +293,68 @@ pub(super) const DRAWING: &[CommandMetadata] = &[
         flags: CommandFlags::GUI_MUTATES,
         ..CommandMetadata::DEFAULT
     },
+    // #2906: the further dimension kinds, after Radial in the same menus.
+    // No default keys.
+    CommandMetadata {
+        id: "place_board_dimension_diameter",
+        category: "place",
+        label: command_ids::CMD_PLACE_BOARD_DIMENSION_DIAMETER,
+        menu_label: Some(command_ids::CMD_MENU_PLACE_BOARD_DIMENSION_DIAMETER),
+        group: CommandGroup::Pcb,
+        enable: Enablement::RequiresDocument(DocumentKind::Pcb),
+        flags: CommandFlags::GUI_MUTATES,
+        ..CommandMetadata::DEFAULT
+    },
+    CommandMetadata {
+        id: "place_board_dimension_angular",
+        category: "place",
+        label: command_ids::CMD_PLACE_BOARD_DIMENSION_ANGULAR,
+        menu_label: Some(command_ids::CMD_MENU_PLACE_BOARD_DIMENSION_ANGULAR),
+        group: CommandGroup::Pcb,
+        enable: Enablement::RequiresDocument(DocumentKind::Pcb),
+        flags: CommandFlags::GUI_MUTATES,
+        ..CommandMetadata::DEFAULT
+    },
+    CommandMetadata {
+        id: "place_board_dimension_baseline",
+        category: "place",
+        label: command_ids::CMD_PLACE_BOARD_DIMENSION_BASELINE,
+        menu_label: Some(command_ids::CMD_MENU_PLACE_BOARD_DIMENSION_BASELINE),
+        group: CommandGroup::Pcb,
+        enable: Enablement::RequiresDocument(DocumentKind::Pcb),
+        flags: CommandFlags::GUI_MUTATES,
+        ..CommandMetadata::DEFAULT
+    },
+    CommandMetadata {
+        id: "place_board_dimension_datum",
+        category: "place",
+        label: command_ids::CMD_PLACE_BOARD_DIMENSION_DATUM,
+        menu_label: Some(command_ids::CMD_MENU_PLACE_BOARD_DIMENSION_DATUM),
+        group: CommandGroup::Pcb,
+        enable: Enablement::RequiresDocument(DocumentKind::Pcb),
+        flags: CommandFlags::GUI_MUTATES,
+        ..CommandMetadata::DEFAULT
+    },
+    CommandMetadata {
+        id: "place_board_dimension_leader",
+        category: "place",
+        label: command_ids::CMD_PLACE_BOARD_DIMENSION_LEADER,
+        menu_label: Some(command_ids::CMD_MENU_PLACE_BOARD_DIMENSION_LEADER),
+        group: CommandGroup::Pcb,
+        enable: Enablement::RequiresDocument(DocumentKind::Pcb),
+        flags: CommandFlags::GUI_MUTATES,
+        ..CommandMetadata::DEFAULT
+    },
+    CommandMetadata {
+        id: "place_board_dimension_center_mark",
+        category: "place",
+        label: command_ids::CMD_PLACE_BOARD_DIMENSION_CENTER_MARK,
+        menu_label: Some(command_ids::CMD_MENU_PLACE_BOARD_DIMENSION_CENTER_MARK),
+        group: CommandGroup::Pcb,
+        enable: Enablement::RequiresDocument(DocumentKind::Pcb),
+        flags: CommandFlags::GUI_MUTATES,
+        ..CommandMetadata::DEFAULT
+    },
     // #2424: the Graphics tools, on the active non-copper layer. Each arms
     // its tool on the board in view; each drawing is one undo step. No
     // default keys.

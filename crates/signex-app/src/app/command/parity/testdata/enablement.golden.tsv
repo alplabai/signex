@@ -309,7 +309,13 @@ place_board_circle	EditablePcb	22ecd9f10a206528
 place_board_component	EditablePcb	22ecd9f10a206528
 place_board_diff_pair	EditablePcb	22ecd9f10a206528
 place_board_dimension	EditablePcb	22ecd9f10a206528
+place_board_dimension_angular	EditablePcb	22ecd9f10a206528
+place_board_dimension_baseline	EditablePcb	22ecd9f10a206528
+place_board_dimension_center_mark	EditablePcb	22ecd9f10a206528
+place_board_dimension_datum	EditablePcb	22ecd9f10a206528
+place_board_dimension_diameter	EditablePcb	22ecd9f10a206528
 place_board_dimension_horizontal	EditablePcb	22ecd9f10a206528
+place_board_dimension_leader	EditablePcb	22ecd9f10a206528
 place_board_dimension_radial	EditablePcb	22ecd9f10a206528
 place_board_dimension_vertical	EditablePcb	22ecd9f10a206528
 place_board_fill	EditablePcb	22ecd9f10a206528
@@ -441,6 +447,7 @@ remove_last_vertex	VertexTarget	ababbac020415415
 remove_length_group	Pcb	0cb63c9a2aad9cbf
 remove_recent_project	-	f2929686b07ef725
 remove_teardrops	Pcb	0cb63c9a2aad9cbf
+remove_unused_pad_shapes	Pcb	0cb63c9a2aad9cbf
 rename_net_class	-	4e7c417219dca1bf
 render_view	-	f2929686b07ef725
 repair_pin_junctions	Schematic	8e09f593453af6e9
@@ -454,6 +461,7 @@ reset_local_coordinates	-	f2929686b07ef725
 reset_schematic_designators	-	4e7c417219dca1bf
 reset_workspace_layout	-	f2929686b07ef725
 resolve	-	f2929686b07ef725
+restore_pad_shapes	Pcb	0cb63c9a2aad9cbf
 restore_workspace_snapshot	-	f2929686b07ef725
 revert	-	4e7c417219dca1bf
 rotate_clockwise	Turn	5981fbbf293997ca

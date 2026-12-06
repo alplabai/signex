@@ -405,6 +405,30 @@ pub(super) const WIRING: &[CommandMetadata] = &[
         operands: super::operands::TEARDROPS,
         ..CommandMetadata::DEFAULT
     },
+    // #3499: the rings of vias and through-hole pads on layers where nothing
+    // connects, taken off and put back; one undo step each.
+    CommandMetadata {
+        id: "remove_unused_pad_shapes",
+        category: "pcb",
+        label: command_ids::CMD_REMOVE_UNUSED_PAD_SHAPES,
+        menu_label: Some(command_ids::CMD_MENU_REMOVE_UNUSED_PAD_SHAPES),
+        group: CommandGroup::Pcb,
+        enable: Enablement::RequiresDocument(DocumentKind::Pcb),
+        flags: CommandFlags::MUTATES,
+        operands: super::operands::REMOVE_PAD_SHAPES,
+        ..CommandMetadata::DEFAULT
+    },
+    CommandMetadata {
+        id: "restore_pad_shapes",
+        category: "pcb",
+        label: command_ids::CMD_RESTORE_PAD_SHAPES,
+        menu_label: Some(command_ids::CMD_MENU_RESTORE_PAD_SHAPES),
+        group: CommandGroup::Pcb,
+        enable: Enablement::RequiresDocument(DocumentKind::Pcb),
+        flags: CommandFlags::MUTATES,
+        operands: super::operands::RESTORE_PAD_SHAPES,
+        ..CommandMetadata::DEFAULT
+    },
     // The board's teardrop rule and a pad's own teardrop setting (PCB
     // Routing): board data, one undo step each, that Add Teardrops reads.
     // No menu row or mockup yet; operands only. No default key.

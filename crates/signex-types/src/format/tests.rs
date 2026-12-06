@@ -454,6 +454,7 @@ fn snxpcb_round_trip_with_data() {
         custom_outline: Vec::new(),
         rotation: 0.0,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         net_locked: false,
         thermal: Default::default(),
         mask: Default::default(),
@@ -478,6 +479,7 @@ fn snxpcb_round_trip_with_data() {
         custom_outline: Vec::new(),
         rotation: 0.0,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         net_locked: false,
         thermal: Default::default(),
         mask: Default::default(),
@@ -551,6 +553,7 @@ fn snxpcb_round_trip_with_data() {
         net: 1,
         locked: false,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         via_type: ViaType::Through,
     });
 

@@ -443,6 +443,12 @@ const HANDLERS: &[(&str, OperandHandler)] = &[
     ("stitch_vias", tools::stitch_by_operands),
     ("add_teardrops", tools::add_teardrops_by_operands),
     ("remove_teardrops", tools::remove_teardrops_by_operands),
+    // #3499: via and through-hole pad rings on the named board.
+    (
+        "remove_unused_pad_shapes",
+        tools::remove_unused_pad_shapes_by_operands,
+    ),
+    ("restore_pad_shapes", tools::restore_pad_shapes_by_operands),
     // The board's teardrop rule, a pad's own setting, a pour's fill rules.
     ("set_teardrop_rule", board_rule::set_teardrop_rule),
     ("set_pad_teardrop", board_rule::set_pad_teardrop),

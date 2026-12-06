@@ -6,8 +6,8 @@
 use std::collections::BTreeMap;
 
 use pcb_geom::{
-    Polygon, Side, difference, intersection, layer_bit, layer_mask, pad_layers, pad_shape, union,
-    via_layers, zone_area,
+    Polygon, Side, difference, intersection, layer_bit, layer_mask, pad_layers, pad_removed_layers,
+    pad_shape, union, via_layers, via_removed_layers, zone_area,
 };
 use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::{Footprint, Pad, PadType, PcbBoard};
@@ -163,7 +163,7 @@ fn face_art(
     let mut tents = Vec::new();
     for via in drills {
         if via.tented(face) {
-            tents.extend(via.disc.clone());
+            tents.extend(via.disc(face).clone());
         } else {
             through.extend(via.drill.clone());
         }
@@ -184,19 +184,28 @@ fn face_art(
     }
 }
 
-/// A via's drill and copper disc, and whether each side is tented.
+/// A via's drill, its copper disc on each face (the drill's where its ring
+/// was removed, #3499), and whether each side is tented.
 struct ViaDrill {
     drill: Option<Polygon>,
-    disc: Option<Polygon>,
+    discs: [Option<Polygon>; 2],
     tented: [bool; 2],
 }
 
 impl ViaDrill {
-    fn tented(&self, face: Face) -> bool {
+    fn side(face: Face) -> usize {
         match face {
-            Face::Top => self.tented[0],
-            Face::Bottom => self.tented[1],
+            Face::Top => 0,
+            Face::Bottom => 1,
         }
+    }
+
+    fn tented(&self, face: Face) -> bool {
+        self.tented[Self::side(face)]
+    }
+
+    fn disc(&self, face: Face) -> &Option<Polygon> {
+        &self.discs[Self::side(face)]
     }
 }
 
@@ -215,10 +224,21 @@ fn via_drills(input: &ArtInput<'_>) -> Vec<ViaDrill> {
         .vias
         .iter()
         .zip(&input.every.vias)
-        .map(|(via, drawn)| ViaDrill {
-            drill: disc(drawn.center, drawn.drill_mm * 0.5),
-            disc: disc(drawn.center, drawn.diameter_mm * 0.5),
-            tented: [via.attributes.top.tented, via.attributes.bottom.tented],
+        .map(|(via, drawn)| {
+            let on = |copper| {
+                let bare = via.ring_removed_on(copper);
+                let across = if bare {
+                    drawn.drill_mm
+                } else {
+                    drawn.diameter_mm
+                };
+                disc(drawn.center, across * 0.5)
+            };
+            ViaDrill {
+                drill: disc(drawn.center, drawn.drill_mm * 0.5),
+                discs: [on(CopperLayer::Top), on(CopperLayer::Bottom)],
+                tented: [via.attributes.top.tented, via.attributes.bottom.tented],
+            }
         })
         .collect()
 }
@@ -264,12 +284,14 @@ fn pad_polygon(footprint: &Footprint, pad: &Pad) -> Option<Polygon> {
     (ring.len() >= 3).then(|| in_view_frame(&Polygon::new(ring, Vec::new())))
 }
 
-/// The copper layers a pad reaches: a non-plated pad only those it lists.
+/// The copper layers a pad reaches: a non-plated pad only those it lists,
+/// and none whose ring was removed (#3499); the plated drill stays.
 fn pad_copper(footprint: &Footprint, pad: &Pad) -> u32 {
-    match pad.pad_type {
+    let reach = match pad.pad_type {
         PadType::NpThru => layer_mask(pad.layers.iter().map(String::as_str)),
         _ => pad_layers(footprint, pad),
-    }
+    };
+    reach & !pad_removed_layers(footprint, pad)
 }
 
 /// The copper of each layer of the stack, as the layer eyes show it.
@@ -324,7 +346,9 @@ fn copper_by_layer(input: &ArtInput<'_>) -> BTreeMap<CopperLayer, Vec<Polygon>> 
             if view.shows_via(&via.layers)
                 && let Some(shape) = disc(drawn.center, drawn.diameter_mm * 0.5)
             {
-                put_on_layers(&mut out, view, via_layers(via), &shape);
+                // No ring where it was removed (#3499); the barrel stays.
+                let rings = via_layers(via) & !via_removed_layers(via);
+                put_on_layers(&mut out, view, rings, &shape);
             }
         }
     }
@@ -413,15 +437,18 @@ fn mask_openings(input: &ArtInput<'_>, face: Face) -> Vec<Polygon> {
         }
     });
     for (via, drawn) in board.vias.iter().zip(&input.every.vias) {
-        let side = match face {
-            Face::Top => via.attributes.top,
-            Face::Bottom => via.attributes.bottom,
+        let (side, copper) = match face {
+            Face::Top => (via.attributes.top, CopperLayer::Top),
+            Face::Bottom => (via.attributes.bottom, CopperLayer::Bottom),
         };
         if side.tented {
             continue;
         }
         let grow = side.expansion.manual_mm().unwrap_or(0.0) as f32;
-        let base = if via.attributes.from_hole_edge {
+        // A face whose ring was removed (#3499) opens round the bare
+        // barrel, from the hole's edge, as the design rule check reads it.
+        let bare = via.ring_removed_on(copper);
+        let base = if via.attributes.from_hole_edge || bare {
             drawn.drill_mm
         } else {
             drawn.diameter_mm

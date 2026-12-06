@@ -51,6 +51,10 @@ pub struct ViaSectionSpec {
     pub copper: Vec<SectionCopper>,
     /// The first and last copper layer the via spans, 0-based, top first.
     pub span: (usize, usize),
+    /// Rows of the span whose ring was removed (#3499), 0-based, top
+    /// first: drawn as the bare barrel. A via style has none; only a placed
+    /// via's side view would set them.
+    pub bare_rows: Vec<usize>,
     pub diameter_mm: f64,
     pub hole_mm: f64,
     /// A laser via: a tapered, filled barrel.
@@ -70,7 +74,7 @@ pub struct ViaSectionSpec {
 pub struct SectionGeometry {
     /// Each copper row's y, top first.
     pub rows_y: Vec<f32>,
-    /// The rows that carry a pad: every row of the span.
+    /// The rows that carry a pad: every row of the span but its bare ones.
     pub pads: Vec<usize>,
     /// The drilled barrel's top and bottom y.
     pub barrel: (f32, f32),
@@ -123,7 +127,9 @@ pub fn section_geometry(spec: &ViaSectionSpec) -> SectionGeometry {
     SectionGeometry {
         barrel: (rows_y[top] - PAD_HALF_H, rows_y[bottom] + PAD_HALF_H),
         rows_y,
-        pads: (top..=bottom).collect(),
+        pads: (top..=bottom)
+            .filter(|row| !spec.bare_rows.contains(row))
+            .collect(),
         pad_half,
         hole_half,
         via_x,
