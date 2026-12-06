@@ -12,11 +12,11 @@ use crate::app::state::ProjectId;
 use crate::app::{AppQuitConfirmState, ProjectCloseChoice, ProjectCloseConfirmState, Signex};
 use crate::persist::run_task::outputs;
 
-/// One project, read as `snxprj/1.8`, with unsaved settings.
+/// One project, read as `snxprj/1.99`, with unsaved settings.
 fn read_only_workspace() -> (Signex, ProjectId, PathBuf) {
     let mut app = app_workspace("/ro", &[]);
     let project = &mut app.document_state.projects[0];
-    project.data.unknown.newer_minor_source = Some("snxprj/1.8".into());
+    project.data.unknown.newer_minor_source = Some("snxprj/1.99".into());
     let (id, path) = (project.id, project.path.clone());
     app.document_state.mark_document_dirty(&path);
     (app, id, path)
@@ -46,7 +46,7 @@ fn a_read_only_project_save_is_refused_with_its_own_sentence() {
     assert!(ReadOnlyProjectSave::find(&error).is_some(), "{error:#}");
     let chain = format!("{error:#}");
     assert!(
-        chain.contains("is read-only") && chain.contains("snxprj/1.8"),
+        chain.contains("is read-only") && chain.contains("snxprj/1.99"),
         "{chain}"
     );
 
@@ -56,7 +56,7 @@ fn a_read_only_project_save_is_refused_with_its_own_sentence() {
     assert!(
         detail.contains("'ProjectA'")
             && detail.contains("read-only")
-            && detail.contains("snxprj/1.8"),
+            && detail.contains("snxprj/1.99"),
         "{detail}"
     );
     assert!(app.document_state.is_document_dirty(&path));
@@ -294,7 +294,7 @@ fn a_rename_in_a_read_only_project_is_refused_before_anything_moves() {
     );
     assert!(
         refusal.contains("'ProjectA'")
-            && refusal.contains("snxprj/1.8")
+            && refusal.contains("snxprj/1.99")
             && refusal.contains("Nothing was changed"),
         "{refusal}"
     );
@@ -342,7 +342,7 @@ fn the_project_tab_of_a_read_only_project_carries_the_banner() {
             .find(|t| t.starts_with("Read-only: this project"))
     };
     let shown = banner(&app).expect("the banner");
-    assert!(shown.contains("snxprj/1.8"), "{shown}");
+    assert!(shown.contains("snxprj/1.99"), "{shown}");
     app.document_state.projects[0]
         .data
         .unknown

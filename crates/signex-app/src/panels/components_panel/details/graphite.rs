@@ -8,10 +8,9 @@ use signex_types::theme::ThemeTokens;
 use signex_widgets::{text, theme_ext};
 
 use super::ComponentDetails;
-use crate::library::editor::kit::{
-    TableColumn, lifecycle_label, lifecycle_tone, table_header, table_row, toned_pill,
-};
+use crate::library::editor::kit::{TableColumn, table_header, table_row, toned_pill};
 use crate::library::messages::LibraryMessage;
+use crate::panels::components_panel::lifecycle_words::lifecycle_words;
 use crate::styles::tokens::resolve;
 use crate::styles::{Radii, Spacing, TypeScale, ti};
 
@@ -48,9 +47,11 @@ pub(super) fn header_card<'a>(
     subtitle: Option<signex_widgets::Label<'a>>,
     place: Element<'a, LibraryMessage>,
     tokens: &ThemeTokens,
+    i18n: &I18n,
 ) -> Element<'a, LibraryMessage> {
     let r = resolve(tokens);
     let ink = ti(tokens.text);
+    let (state_word, state_tone) = lifecycle_words(Some(d.state));
     let title = row![
         text(signex_i18n::UserText::new(d.internal_pn.as_str()))
             .size(TS.body)
@@ -61,11 +62,7 @@ pub(super) fn header_card<'a>(
             .color(ink)
             .width(Length::Fill)
             .boxed(),
-        toned_pill(
-            lifecycle_label(d.state).to_string(),
-            lifecycle_tone(d.state),
-            tokens
-        ),
+        toned_pill(t!(i18n, state_word).into_string(), state_tone, tokens),
         place,
     ]
     .spacing(crate::kit::metrics::LIST_TITLE_GAP)

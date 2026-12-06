@@ -189,6 +189,46 @@ fn a_dimension_keeps_two_ends_and_a_sane_precision() {
     assert_eq!(wild, Err(PrimitiveEditRefusal::OutOfRange));
 }
 
+/// #2906: a leader's note and a datum's axis are edits of those kinds
+/// only; an empty note clears it, and a datum's ends may meet.
+#[test]
+fn a_leader_takes_a_note_and_a_datum_an_axis() {
+    use signex_types::pcb_dimension_kind::DimensionKind;
+    use signex_types::pcb_dimension_value::DatumAxis;
+
+    let mut b = board();
+    let ids = [Uuid::from_u128(4)];
+    let note = DimensionEdit::Text("See note 3".into());
+    assert_eq!(
+        dimension_edit_command(&b, &ids, note.clone()),
+        Err(PrimitiveEditRefusal::NotOfDimensionKind),
+        "an aligned dimension has no note"
+    );
+    b.free.dimensions[0].set_kind(DimensionKind::Leader);
+    run!(&mut b, dimension_edit_command(&b, &ids, note).unwrap());
+    assert_eq!(b.free.dimensions[0].text.as_deref(), Some("See note 3"));
+    run!(
+        &mut b,
+        dimension_edit_command(&b, &ids, DimensionEdit::Text(String::new())).unwrap(),
+    );
+    assert_eq!(b.free.dimensions[0].text, None);
+
+    let axis = DimensionEdit::Axis(DatumAxis::Y);
+    assert_eq!(
+        dimension_edit_command(&b, &ids, axis.clone()),
+        Err(PrimitiveEditRefusal::NotOfDimensionKind)
+    );
+    b.free.dimensions[0].set_kind(DimensionKind::Datum);
+    run!(&mut b, dimension_edit_command(&b, &ids, axis).unwrap());
+    assert_eq!(b.free.dimensions[0].axis, Some(DatumAxis::Y));
+    let start = b.free.dimensions[0].start;
+    run!(
+        &mut b,
+        dimension_edit_command(&b, &ids, DimensionEdit::EndX(start.x)).unwrap(),
+    );
+    assert_eq!(b.free.dimensions[0].end, start, "a datum's ends may meet");
+}
+
 #[test]
 fn a_free_pad_moves_and_turns_on_the_board() {
     let mut b = board();

@@ -228,6 +228,7 @@ impl Signex {
                     row_id: k.row_id,
                 }))
             }
+            ComponentsRowAction::SwapSelectedPart => self.swap_selected_part_with(k.row_id.0),
             ComponentsRowAction::CopyPartNumber => match self.components_row_part_number(&k) {
                 Some(part_number) => iced::clipboard::write(part_number).discard(),
                 None => Task::none(),

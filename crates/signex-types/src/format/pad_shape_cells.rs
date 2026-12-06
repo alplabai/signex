@@ -14,7 +14,11 @@ use crate::pcb_pad_shape::pad_shape_fault;
 pub(in crate::format) const TRAPEZOID_DELTA_COLUMN: &str = "trapezoid_delta";
 pub(in crate::format) const CUSTOM_OUTLINE_COLUMN: &str = "custom_outline";
 
-fn point_cell(p: Point, field: &'static str) -> Result<String, NonFiniteField> {
+/// `p` as `<x>,<y>` in whole nm; also the dimension point keys (#2906).
+pub(in crate::format) fn point_cell(
+    p: Point,
+    field: &'static str,
+) -> Result<String, NonFiniteField> {
     Ok(format!(
         "{},{}",
         mm_to_nm(p.x, field)?,
@@ -22,7 +26,8 @@ fn point_cell(p: Point, field: &'static str) -> Result<String, NonFiniteField> {
     ))
 }
 
-fn read_point(text: &str) -> Option<Point> {
+/// A `<x>,<y>` cell in whole nm as a point; `None` when it does not read.
+pub(in crate::format) fn read_point(text: &str) -> Option<Point> {
     let (x, y) = text.split_once(',')?;
     Some(Point::new(
         nm_to_mm(x.trim().parse().ok()?),

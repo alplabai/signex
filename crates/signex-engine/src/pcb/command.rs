@@ -22,6 +22,7 @@ use super::items::{self, BoardItem, BoardItemId, RemovedItem};
 use super::lock;
 use super::options;
 use super::panel;
+use super::primitive_edit::rings::{self, RingSet};
 use super::replace::{self, FootprintPad, Values};
 use super::rooms;
 use super::setup;
@@ -233,6 +234,15 @@ pub enum BoardCommand {
     /// gone, or a footprint or free pad. The inverse sets the states it
     /// replaced.
     SetItemsLocked { items: Vec<(BoardItemId, bool)> },
+    /// Set the removed rings of vias and through-hole pads (#3499), each
+    /// item's whole list. Refused for an item gone or named twice, or a list
+    /// the file could not store; locks are not read. The inverse is a
+    /// [`BoardCommand::RestoreRemovedRings`].
+    SetRemovedRings { rings: Vec<RingSet> },
+    /// Put back the removed-ring lists a [`BoardCommand::SetRemovedRings`]
+    /// replaced, unchecked but for the items, so an undo or redo always
+    /// replays; the inverse of that and of itself.
+    RestoreRemovedRings { rings: Vec<RingSet> },
     /// Append board drawings (#2410, a DXF import onto a layer). Refused for
     /// a number that is not finite. The inverse is a
     /// [`BoardCommand::RemoveGraphics`].
@@ -330,6 +340,9 @@ pub enum BoardPatchKind {
     LayerStackChanged,
     /// The lock of tracks and vias.
     ItemsLockSet,
+    /// The removed rings of vias and pads (#3499). The items are the vias,
+    /// free pads and the footprints of the pads.
+    RingsSet,
     /// Board drawings added or removed. Names no items.
     GraphicsChanged,
     /// The panel (#2410). Names no items.
@@ -432,6 +445,8 @@ impl BoardCommand {
             Self::SetViaTypes { types } => stack::set_via_types(board, types),
             Self::RestoreLayerStack(snapshot) => stack::restore(board, *snapshot),
             Self::SetItemsLocked { items: locks } => lock::set_locked(board, locks),
+            Self::SetRemovedRings { rings: sets } => rings::set(board, sets),
+            Self::RestoreRemovedRings { rings: sets } => rings::restore(board, sets),
             Self::AddGraphics { graphics } => graphics::add(board, graphics),
             Self::RemoveGraphics { graphics } => graphics::remove(board, graphics),
             Self::SetBoardPanel { panel: new } => panel::set(board, new.map(|p| *p)),

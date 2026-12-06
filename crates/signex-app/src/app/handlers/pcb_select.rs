@@ -86,14 +86,15 @@ impl Signex {
                     return self.close_context_menu_on_press();
                 }
                 // The second click lands as a click; a shape with three
-                // corners then closes, as a right-click closes it.
+                // corners then closes, as a right-click closes it, and a
+                // baseline, datum or leader dimension is placed (#2906).
                 let click = PcbCanvasMsg::Clicked {
                     at,
                     tolerance_mm,
                     mode: pcb_geom::ClickMode::Replace,
                 };
                 let task = self.dispatch_pcb_canvas_message(click);
-                if self.close_board_region() {
+                if self.close_board_region() || self.finish_listed_dimension() {
                     self.refresh_pcb_highlight();
                 }
                 task

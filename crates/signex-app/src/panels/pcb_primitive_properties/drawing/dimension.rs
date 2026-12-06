@@ -1,7 +1,8 @@
 //! The dimension illustration (#2523, mockup row 101): the two points it measures,
 //! the extension lines out to the dimension line, the Offset, and the
 //! measured value on the line; a radial one (#2507) as its leader from the
-//! centre with no extension lines and no Offset. A selection whose points
+//! centre with no extension lines and no Offset; the #2906 kinds as the
+//! closest of those two (`draws_as_radial`). A selection whose points
 //! differ, or a dimension not placed yet, is drawn as a 10 mm one.
 
 use iced::Point;
@@ -43,8 +44,9 @@ pub(in crate::panels::pcb_primitive_properties) fn illustration(
         _ => ((0.0, 0.0), (10.0, 0.0)),
     };
     // #2507: a radial dimension is a leader from the centre to the circle,
-    // with no offset and no extension lines.
-    let is_radial = f.kind == Some(DimensionKind::Radial);
+    // with no offset and no extension lines; #2906: a diameter, a leader
+    // and a centre mark are drawn as it is.
+    let is_radial = f.kind.is_some_and(draws_as_radial);
     let offset = f
         .offset
         .filter(|o| o.is_finite() && !is_radial)
@@ -101,6 +103,25 @@ pub(in crate::panels::pcb_primitive_properties) fn illustration(
         );
     }
     art
+}
+
+/// Whether the illustration draws `kind` as the radial leader, with no
+/// extension lines and no Offset. The kinds of #2906 have no drawing of
+/// their own here: a diameter, leader or centre mark is closest to the
+/// radial one; an angular, baseline or datum one to the aligned one.
+fn draws_as_radial(kind: DimensionKind) -> bool {
+    match kind {
+        DimensionKind::Radial
+        | DimensionKind::Diameter
+        | DimensionKind::Leader
+        | DimensionKind::CenterMark => true,
+        DimensionKind::Aligned
+        | DimensionKind::Horizontal
+        | DimensionKind::Vertical
+        | DimensionKind::Angular
+        | DimensionKind::Baseline
+        | DimensionKind::Datum => false,
+    }
 }
 
 /// The start, end and the two ends of the dimension line, in view units:
@@ -184,6 +205,8 @@ mod tests {
             layer: None,
             layers: Vec::new(),
             style: Default::default(),
+            note: Some(String::new()),
+            axis: Some(Default::default()),
         }
     }
 
@@ -204,6 +227,34 @@ mod tests {
             3,
             "two extension lines and the Offset callout"
         );
+    }
+
+    /// #2906: each new kind falls back to the closest drawing: a diameter,
+    /// leader or centre mark to the radial leader, an angular, baseline or
+    /// datum one to the aligned drawing.
+    #[test]
+    fn each_new_kind_draws_as_the_closest_earlier_one() {
+        let i18n = I18n::en_us_ref();
+        let offset_parts = |kind| {
+            illustration(&facts(kind), i18n)
+                .visible_parts()
+                .filter(|part| part.is_linked_to(&OFFSET))
+                .count()
+        };
+        for kind in [
+            DimensionKind::Diameter,
+            DimensionKind::Leader,
+            DimensionKind::CenterMark,
+        ] {
+            assert_eq!(offset_parts(kind), 0, "{kind:?}");
+        }
+        for kind in [
+            DimensionKind::Angular,
+            DimensionKind::Baseline,
+            DimensionKind::Datum,
+        ] {
+            assert_eq!(offset_parts(kind), 3, "{kind:?}");
+        }
     }
 
     #[test]

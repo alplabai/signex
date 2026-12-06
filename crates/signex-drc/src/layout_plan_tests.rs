@@ -31,6 +31,7 @@ fn pad(n: u128, net: u32) -> Pad {
         rotation: 0.0,
         net_locked: false,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         thermal: Default::default(),
         mask: Default::default(),
         unknown: Default::default(),

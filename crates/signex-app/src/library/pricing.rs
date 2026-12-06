@@ -49,10 +49,14 @@ impl Drop for SetOnDrop {
 pub const QUIT_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 
 impl PricingRefreshRun {
-    /// Block until the worker is done or `limit` passes; true if it is done.
-    pub fn wait_finished(finished: &AtomicBool, limit: std::time::Duration) -> bool {
+    /// Block until every worker in `finished` is done or `limit` passes; true
+    /// if all are done.
+    pub fn wait_finished(finished: &[Arc<AtomicBool>], limit: std::time::Duration) -> bool {
         let start = std::time::Instant::now();
-        while !finished.load(std::sync::atomic::Ordering::SeqCst) {
+        while !finished
+            .iter()
+            .all(|flag| flag.load(std::sync::atomic::Ordering::SeqCst))
+        {
             if start.elapsed() >= limit {
                 return false;
             }
@@ -437,7 +441,7 @@ mod tests {
         };
         let start = std::time::Instant::now();
         assert!(PricingRefreshRun::wait_finished(
-            &finished,
+            std::slice::from_ref(&finished),
             std::time::Duration::from_secs(5)
         ));
         assert!(
@@ -445,9 +449,9 @@ mod tests {
             "returned before the worker finished"
         );
         flipper.join().unwrap();
-        let never = AtomicBool::new(false);
+        let never = Arc::new(AtomicBool::new(false));
         assert!(!PricingRefreshRun::wait_finished(
-            &never,
+            std::slice::from_ref(&never),
             std::time::Duration::from_millis(60)
         ));
     }

@@ -22,6 +22,7 @@
 mod arc;
 mod board_text;
 mod dimension;
+mod dimension_kind;
 mod dimension_style;
 mod drawing;
 mod facts;
@@ -48,6 +49,7 @@ use signex_engine::pcb::draw::ArcMode;
 use signex_engine::pcb::primitive_edit::DimensionStyleEdit;
 use signex_i18n::{Localized, MessageId, ids, t};
 use signex_types::pcb::PadShape;
+use signex_types::pcb_dimension_value::DatumAxis;
 use signex_types::pcb_end_cap::EndCap;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_types::pcb_stack::StackMode;
@@ -220,6 +222,11 @@ pub enum PcbPrimitiveMsg {
     DimensionStylePicked {
         target: PrimitiveTarget,
         edit: DimensionStyleEdit,
+    },
+    /// A datum dimension's Axis segment was picked (#2906): one undo step.
+    DatumAxisPicked {
+        target: PrimitiveTarget,
+        axis: DatumAxis,
     },
     /// The armed Arc tool's Placement was picked: how the next arc is drawn.
     ArcModePicked(ArcMode),

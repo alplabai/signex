@@ -70,12 +70,19 @@ impl BoardPlaceTool {
         Self::Room,
     ];
 
-    /// Place ▸ Dimension on a board, top to bottom (#2507).
-    pub(crate) const DIMENSION_MENU: [Self; 4] = [
+    /// Place ▸ Dimension on a board, top to bottom (#2507, #2906): every
+    /// kind, in `DimensionKind::ALL` order.
+    pub(crate) const DIMENSION_MENU: [Self; 10] = [
         Self::Dimension(DimensionKind::Aligned),
         Self::Dimension(DimensionKind::Horizontal),
         Self::Dimension(DimensionKind::Vertical),
         Self::Dimension(DimensionKind::Radial),
+        Self::Dimension(DimensionKind::Diameter),
+        Self::Dimension(DimensionKind::Angular),
+        Self::Dimension(DimensionKind::Baseline),
+        Self::Dimension(DimensionKind::Datum),
+        Self::Dimension(DimensionKind::Leader),
+        Self::Dimension(DimensionKind::CenterMark),
     ];
 
     /// Place ▸ Graphics on a board, top to bottom (#2424).
@@ -111,6 +118,12 @@ impl BoardPlaceTool {
             Self::Dimension(DimensionKind::Horizontal) => "place_board_dimension_horizontal",
             Self::Dimension(DimensionKind::Vertical) => "place_board_dimension_vertical",
             Self::Dimension(DimensionKind::Radial) => "place_board_dimension_radial",
+            Self::Dimension(DimensionKind::Diameter) => "place_board_dimension_diameter",
+            Self::Dimension(DimensionKind::Angular) => "place_board_dimension_angular",
+            Self::Dimension(DimensionKind::Baseline) => "place_board_dimension_baseline",
+            Self::Dimension(DimensionKind::Datum) => "place_board_dimension_datum",
+            Self::Dimension(DimensionKind::Leader) => "place_board_dimension_leader",
+            Self::Dimension(DimensionKind::CenterMark) => "place_board_dimension_center_mark",
             Self::Line => "place_board_line",
             Self::GraphicArc => "place_board_graphic_arc",
             Self::FullCircle => "place_board_circle",
@@ -141,6 +154,12 @@ impl BoardPlaceTool {
             Self::Dimension(DimensionKind::Horizontal) => ids::PCB_TOOL_DIMENSION_HORIZONTAL,
             Self::Dimension(DimensionKind::Vertical) => ids::PCB_TOOL_DIMENSION_VERTICAL,
             Self::Dimension(DimensionKind::Radial) => ids::PCB_TOOL_DIMENSION_RADIAL,
+            Self::Dimension(DimensionKind::Diameter) => ids::PCB_TOOL_DIMENSION_DIAMETER,
+            Self::Dimension(DimensionKind::Angular) => ids::PCB_TOOL_DIMENSION_ANGULAR,
+            Self::Dimension(DimensionKind::Baseline) => ids::PCB_TOOL_DIMENSION_BASELINE,
+            Self::Dimension(DimensionKind::Datum) => ids::PCB_TOOL_DIMENSION_DATUM,
+            Self::Dimension(DimensionKind::Leader) => ids::PCB_TOOL_DIMENSION_LEADER,
+            Self::Dimension(DimensionKind::CenterMark) => ids::PCB_TOOL_DIMENSION_CENTER_MARK,
             Self::Keepout => ids::PCB_TOOL_KEEPOUT,
             Self::Room => ids::ROOMS_TOOL,
             Self::Line => ids::PCB_TOOL_LINE,
@@ -185,21 +204,7 @@ impl BoardPlaceTool {
             // The Arc hint names the mode: `Signex::board_tool_hint`.
             Self::Arc => (ids::PCB_BAR_ARC_TOOLTIP, ids::PCB_TOOL_HINT_ARC),
             Self::TextString => (ids::PCB_BAR_STRING_TOOLTIP, ids::PCB_TOOL_HINT_STRING),
-            Self::Dimension(DimensionKind::Aligned) => {
-                (ids::PCB_BAR_DIMENSION_TOOLTIP, ids::PCB_TOOL_HINT_DIMENSION)
-            }
-            Self::Dimension(DimensionKind::Horizontal) => (
-                ids::PCB_BAR_DIMENSION_HORIZONTAL_TOOLTIP,
-                ids::PCB_TOOL_HINT_DIMENSION_HORIZONTAL,
-            ),
-            Self::Dimension(DimensionKind::Vertical) => (
-                ids::PCB_BAR_DIMENSION_VERTICAL_TOOLTIP,
-                ids::PCB_TOOL_HINT_DIMENSION_VERTICAL,
-            ),
-            Self::Dimension(DimensionKind::Radial) => (
-                ids::PCB_BAR_DIMENSION_RADIAL_TOOLTIP,
-                ids::PCB_TOOL_HINT_DIMENSION_RADIAL,
-            ),
+            Self::Dimension(kind) => dimension_texts(kind),
             Self::Component => (ids::PCB_BAR_COMPONENT_TOOLTIP, Self::Component.name()),
             Self::Line => (ids::PCB_BAR_LINE_TOOLTIP, ids::PCB_TOOL_HINT_LINE),
             Self::GraphicArc => (
@@ -258,5 +263,50 @@ impl BoardPlaceTool {
             Self::Dimension(kind) => Some(kind),
             _ => None,
         }
+    }
+}
+
+/// The Active Bar tooltip and armed hint of the Dimension tool of `kind`
+/// (#2507, #2906).
+fn dimension_texts(kind: DimensionKind) -> (MessageId, MessageId) {
+    use DimensionKind as K;
+    match kind {
+        K::Aligned => (ids::PCB_BAR_DIMENSION_TOOLTIP, ids::PCB_TOOL_HINT_DIMENSION),
+        K::Horizontal => (
+            ids::PCB_BAR_DIMENSION_HORIZONTAL_TOOLTIP,
+            ids::PCB_TOOL_HINT_DIMENSION_HORIZONTAL,
+        ),
+        K::Vertical => (
+            ids::PCB_BAR_DIMENSION_VERTICAL_TOOLTIP,
+            ids::PCB_TOOL_HINT_DIMENSION_VERTICAL,
+        ),
+        K::Radial => (
+            ids::PCB_BAR_DIMENSION_RADIAL_TOOLTIP,
+            ids::PCB_TOOL_HINT_DIMENSION_RADIAL,
+        ),
+        K::Diameter => (
+            ids::PCB_BAR_DIMENSION_DIAMETER_TOOLTIP,
+            ids::PCB_TOOL_HINT_DIMENSION_DIAMETER,
+        ),
+        K::Angular => (
+            ids::PCB_BAR_DIMENSION_ANGULAR_TOOLTIP,
+            ids::PCB_TOOL_HINT_DIMENSION_ANGULAR,
+        ),
+        K::Baseline => (
+            ids::PCB_BAR_DIMENSION_BASELINE_TOOLTIP,
+            ids::PCB_TOOL_HINT_DIMENSION_BASELINE,
+        ),
+        K::Datum => (
+            ids::PCB_BAR_DIMENSION_DATUM_TOOLTIP,
+            ids::PCB_TOOL_HINT_DIMENSION_DATUM,
+        ),
+        K::Leader => (
+            ids::PCB_BAR_DIMENSION_LEADER_TOOLTIP,
+            ids::PCB_TOOL_HINT_DIMENSION_LEADER,
+        ),
+        K::CenterMark => (
+            ids::PCB_BAR_DIMENSION_CENTER_MARK_TOOLTIP,
+            ids::PCB_TOOL_HINT_DIMENSION_CENTER_MARK,
+        ),
     }
 }

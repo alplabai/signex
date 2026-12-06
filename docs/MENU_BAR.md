@@ -115,9 +115,8 @@ Force Annotate All Schematics (Shift+Alt+A), Back Annotate Schematics... (see
 
 **Tools ▸ Reports** (outputs of the open schematic, all greyed without one):
 
-- Bill of Materials... (the one BOM dialog). File ▸ Export ▸ Export BOM…
-  opens the same dialog. This row keeps its name until BOM Studio (mockup
-  row 113) takes the Reports row.
+- Bill of Materials... opens the project's BOM Studio tab (#2793). The BOM
+  template dialog is File ▸ Export ▸ Export BOM….
 - Netlist (.NET)...
 - ERC Report...
 
@@ -975,15 +974,24 @@ also in the status bar's Panels list. See
 
 ## Tools: board edits {#tools-board-edits}
 
-Seven rows under Net Inspector (#2408, #2409) edit the board in view, each
-as one undo step: Via Stitching (`stitch_vias`), Add Teardrops
-(`add_teardrops`), Remove Teardrops (`remove_teardrops`), Gloss Selected
-Routes (`gloss_selected_routes`), Board Shape from Selection
-(`board_shape_from_selection`), Keepout from Selection
-(`keepout_from_selection`) and Arrange in Box (`arrange_in_box`).
+Nine rows under Net Inspector (#2408, #2409, #3499) edit the board in view,
+each as one undo step: Via Stitching (`stitch_vias`), Add Teardrops
+(`add_teardrops`), Remove Teardrops (`remove_teardrops`), Remove Unused
+Pad Shapes… (`remove_unused_pad_shapes`), Restore Pad Shapes…
+(`restore_pad_shapes`), Gloss Selected Routes (`gloss_selected_routes`),
+Board Shape from Selection (`board_shape_from_selection`), Keepout from
+Selection (`keepout_from_selection`) and Arrange in Box (`arrange_in_box`).
 
 - Via Stitching and the two teardrop rows are live with a board open; with
   nothing selected they act on every pour or every net.
+- The two pad shape rows are live with a board open and open a dialog: the
+  scope (whole board, the selection, or chosen nets), the items (vias,
+  through-hole pads or both), Include outer layers (vias) for Remove or a
+  layer pick for Restore, and a table of the via and pad rings per copper
+  layer the run would change. Nothing changes until OK, one undo step.
+  Remove Unused Pad Shapes… is also on the board's right-click menu with
+  vias or components selected. See [PCB_TOOLS.md](PCB_TOOLS.md), "Remove
+  Unused Pad Shapes and Restore Pad Shapes".
 - Gloss, Board Shape and Keepout need something selected on the board in
   view; Arrange in Box needs unlocked components selected. Otherwise the
   rows are greyed with the reason.

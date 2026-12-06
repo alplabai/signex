@@ -19,10 +19,15 @@ mod command;
 pub mod component;
 pub mod component_edit;
 pub mod designators;
+pub mod dimension_edges;
+pub mod dimension_follow;
 pub mod dimension_refit;
+#[cfg(test)]
+mod dimension_refit_kinds_tests;
 #[cfg(test)]
 mod dimension_refit_tests;
 pub mod draw;
+mod draw_dimension_kinds;
 mod draw_free;
 #[cfg(test)]
 mod draw_free_tests;
@@ -79,6 +84,8 @@ mod footprint_cutouts_tests;
 mod grid_tests;
 #[cfg(test)]
 mod pad_shape_tests;
+#[cfg(test)]
+mod perf_next6_tests;
 #[cfg(test)]
 mod replace_tests;
 #[cfg(test)]

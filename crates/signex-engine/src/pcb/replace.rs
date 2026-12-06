@@ -400,8 +400,13 @@ pub(super) fn replace_pads(
 }
 
 /// A changed size is positive on both axes; a changed hole is positive and
-/// fits inside the pad; a changed net is in the table under its own name.
+/// fits inside the pad; a changed net is in the table under its own name; a
+/// removed ring it newly lists is an inner one (#3499).
 fn check_pad(board: &PcbBoard, old: &Pad, new: &Pad) -> Result<(), BoardCommandError> {
+    let held = &old.removed_rings;
+    if let Some(fault) = signex_types::pcb_pad_rings::outer_pad_fault(&new.removed_rings, held) {
+        return Err(BoardCommandError::RemovedRings(fault));
+    }
     if new.layer_sizes != old.layer_sizes
         && let Some(sizes) = new.layer_sizes.as_ref()
     {

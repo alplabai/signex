@@ -9,12 +9,15 @@
 //! runs off the UI thread through the shell's effect runner, [`worker`]
 //! (#3522).
 
+mod capped_read;
 mod clock;
 mod native;
 mod picker;
+pub(crate) mod prefs;
 mod recycle_bin;
 pub(crate) mod worker;
 
+pub(crate) use capped_read::read_capped;
 pub use clock::Clock;
 pub(crate) use clock::sleep;
 pub(crate) use picker::replace_refusal;

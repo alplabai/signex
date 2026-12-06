@@ -233,6 +233,8 @@ fn command_edits_shown_board(message: &Message) -> bool {
                 | BoardToolsMsg::BoardShapeRequested
                 | BoardToolsMsg::KeepoutRequested
                 | BoardToolsMsg::ArrangeRequested
+                | BoardToolsMsg::PadShapesRemoveRequested
+                | BoardToolsMsg::PadShapesRestoreRequested
         ),
         PcbMsg::Net(net) => matches!(
             net,

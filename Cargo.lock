@@ -6638,6 +6638,7 @@ name = "signex-bom"
 version = "26.11.1"
 dependencies = [
  "serde",
+ "serde_json",
  "signex-types",
 ]
 

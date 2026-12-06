@@ -422,6 +422,20 @@ define_ids! {
     PCB_PRIM_DIM_PREFIX = "pcb-prim-dim-prefix";
     PCB_PRIM_DIM_SUFFIX = "pcb-prim-dim-suffix";
     PCB_PRIM_DIM_TRAILING_ZEROS = "pcb-prim-dim-trailing-zeros";
+    // dimension kinds (#2906)
+    PCB_PRIM_DIM_TYPE = "pcb-prim-dim-type";
+    PCB_PRIM_DIM_TYPE_ALIGNED = "pcb-prim-dim-type-aligned";
+    PCB_PRIM_DIM_TYPE_HORIZONTAL = "pcb-prim-dim-type-horizontal";
+    PCB_PRIM_DIM_TYPE_VERTICAL = "pcb-prim-dim-type-vertical";
+    PCB_PRIM_DIM_TYPE_RADIAL = "pcb-prim-dim-type-radial";
+    PCB_PRIM_DIM_TYPE_DIAMETER = "pcb-prim-dim-type-diameter";
+    PCB_PRIM_DIM_TYPE_ANGULAR = "pcb-prim-dim-type-angular";
+    PCB_PRIM_DIM_TYPE_BASELINE = "pcb-prim-dim-type-baseline";
+    PCB_PRIM_DIM_TYPE_DATUM = "pcb-prim-dim-type-datum";
+    PCB_PRIM_DIM_TYPE_LEADER = "pcb-prim-dim-type-leader";
+    PCB_PRIM_DIM_TYPE_CENTER_MARK = "pcb-prim-dim-type-center-mark";
+    PCB_PRIM_DIM_NOTE = "pcb-prim-dim-note";
+    PCB_PRIM_DIM_AXIS = "pcb-prim-dim-axis";
     // mockup row 96
     PCB_PRIM_VIA_TYPE_SIZES = "pcb-prim-via-type-sizes";
     // diff-pair-track (#2585, mockup row 95)

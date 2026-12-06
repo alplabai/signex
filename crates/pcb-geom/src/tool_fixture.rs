@@ -64,6 +64,7 @@ pub(crate) fn via(n: u128, at: (f64, f64), diameter: f64, net: u32) -> Via {
         unknown_columns: Default::default(),
         attributes: Default::default(),
         layer_sizes: None,
+        removed_rings: Vec::new(),
         locked: false,
     }
 }
@@ -91,6 +92,7 @@ pub(crate) fn pad_part(n: u128, at: (f64, f64), size: f64, net: u32) -> Footprin
         thermal: Default::default(),
         mask: Default::default(),
         layer_sizes: None,
+        removed_rings: Vec::new(),
         unknown: Default::default(),
         unknown_columns: Default::default(),
     };

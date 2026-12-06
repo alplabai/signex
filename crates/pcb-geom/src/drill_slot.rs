@@ -6,7 +6,7 @@
 use signex_types::pcb::{Footprint, Pad};
 
 use crate::shape::Shape;
-use crate::transform::{Placement, rotate, sin_cos_deg};
+use crate::transform::{Placement, pad_world_center, pad_world_rotation_deg, rotate, sin_cos_deg};
 use crate::units::{GeomError, PointNm, mm_to_nm};
 
 /// The slot `pad`'s drill cuts, a capsule between its end-cap centres as
@@ -32,6 +32,48 @@ pub fn pad_drill_slot(footprint: &Footprint, pad: &Pad) -> Result<Option<Shape>,
         a: end(PointNm::new(-tip.x, -tip.y)),
         b: end(tip),
         radius: width / 2,
+    }))
+}
+
+/// The hole `pad`'s drill cuts, the one outline the drill file, the
+/// plated barrel of a removed ring (#3499), DRC and the board views read:
+/// its exact slot ([`pad_drill_slot`]); for an older `oval` drill with no
+/// slot, a slot along the pad's longer side, as long as the drill plus the
+/// pad's length less its width (keeping the ring the pad has across it);
+/// else a disc of the drill. `None` without a drill or for a zero one.
+pub fn pad_hole_shape(footprint: &Footprint, pad: &Pad) -> Result<Option<Shape>, GeomError> {
+    let Some(drill) = &pad.drill else {
+        return Ok(None);
+    };
+    let diameter = mm_to_nm(drill.diameter, "pad.drill")?.abs();
+    if diameter == 0 {
+        return Ok(None);
+    }
+    if let Some(slot) = pad_drill_slot(footprint, pad)? {
+        return Ok(Some(slot));
+    }
+    let center = pad_world_center(footprint, pad)?;
+    let w = mm_to_nm(pad.size.x, "pad.size")?.abs();
+    let h = mm_to_nm(pad.size.y, "pad.size")?.abs();
+    let reach = (w.max(h) - w.min(h)) / 2;
+    if drill.shape != "oval" || reach == 0 {
+        return Ok(Some(Shape::Disc {
+            center,
+            radius: diameter / 2,
+        }));
+    }
+    let (sin, cos) = pad_world_rotation_deg(footprint, pad)?
+        .to_radians()
+        .sin_cos();
+    let (ax, ay) = if w > h { (1.0, 0.0) } else { (0.0, 1.0) };
+    let tip = PointNm::new(
+        ((ax * cos - ay * sin) * reach as f64).round() as i64,
+        ((ax * sin + ay * cos) * reach as f64).round() as i64,
+    );
+    Ok(Some(Shape::Capsule {
+        a: center.minus(tip),
+        b: center.plus(tip),
+        radius: diameter / 2,
     }))
 }
 
@@ -64,6 +106,7 @@ mod tests {
             custom_outline: Vec::new(),
             rotation,
             layer_sizes: None,
+            removed_rings: Vec::new(),
             net_locked: false,
             thermal: Default::default(),
             mask: Default::default(),

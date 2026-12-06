@@ -124,6 +124,7 @@ fn accessors_keep_unknown_names_as_strings() {
         net: 0,
         locked: false,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         via_type: crate::pcb::ViaType::Through,
         unknown_columns: Default::default(),
     };

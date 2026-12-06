@@ -246,6 +246,8 @@ const PROJECT_WIDE: &[(&str, &str)] = &[
     ("stitch_vias", BOARD_EDIT),
     ("add_teardrops", BOARD_EDIT),
     ("remove_teardrops", BOARD_EDIT),
+    ("remove_unused_pad_shapes", BOARD_EDIT),
+    ("restore_pad_shapes", BOARD_EDIT),
     ("set_teardrop_rule", BOARD_EDIT),
     ("set_pad_teardrop", BOARD_EDIT),
     ("set_pour_properties", BOARD_EDIT),

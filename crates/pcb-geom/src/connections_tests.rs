@@ -23,6 +23,7 @@ fn pad(n: u128, x: f64, net: u32) -> Pad {
         custom_outline: Vec::new(),
         rotation: 0.0,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         net_locked: false,
         thermal: Default::default(),
         mask: Default::default(),
@@ -234,6 +235,32 @@ fn a_shelved_pour_will_not_connect_a_pad_outside_it() {
     let c = counts(&board(three_pads(), Vec::new(), vec![zone]));
     assert_eq!((c.total, c.unrouted, c.routed()), (2, 2, 0));
     assert!(!c.per_net[&1].pour_will_connect);
+}
+
+/// #3499: a pad is every piece of its copper. A through pad 1 mm on top
+/// and 2 mm on the bottom (its first piece is the top one) meets a
+/// same-net bottom pad only on the bottom: one island, as the ratsnest
+/// draws it, so no connection is counted.
+#[test]
+fn a_pad_joins_through_any_of_its_per_layer_pieces() {
+    use signex_types::pcb::LayerSizes;
+    let mut through = pad(1, 0.0, 1);
+    through.pad_type = PadType::Thru;
+    through.layer_sizes = Some(LayerSizes::TopMiddleBottom {
+        top: Point::new(1.0, 1.0),
+        middle: Point::new(1.0, 1.0),
+        bottom: Point::new(2.0, 2.0),
+    });
+    let mut below = pad(2, 1.3, 1);
+    below.layers = vec!["BottomCopper".into()];
+    let b = board(
+        vec![part("J1", 1, vec![through]), part("R1", 2, vec![below])],
+        Vec::new(),
+        Vec::new(),
+    );
+    assert!(crate::ratsnest(&b).is_empty(), "the ratsnest joins them");
+    let c = counts(&b);
+    assert_eq!((c.total, c.unrouted), (0, 0));
 }
 
 #[test]

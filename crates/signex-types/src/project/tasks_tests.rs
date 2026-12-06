@@ -143,7 +143,7 @@ fn a_build_before_1_7_opens_tasks_read_only() {
     assert!(!SNXPRJ_VERSION.is_newer_minor(SNXPRJ_FORMAT_TASKS));
     assert!(SNXPRJ_VERSION.refuse_save(SNXPRJ_FORMAT_TASKS).is_ok());
     assert!(!snxprj_opens_read_only(SNXPRJ_FORMAT_TASKS));
-    assert!(snxprj_opens_read_only("snxprj/1.8"));
+    assert!(snxprj_opens_read_only("snxprj/1.99"));
 }
 
 /// Read as a newer minor (what a 1.6 build does with a 1.7 file), the list
@@ -152,7 +152,7 @@ fn a_build_before_1_7_opens_tasks_read_only() {
 fn a_newer_minor_keeps_the_list_as_written() {
     let dir = tempfile::tempdir().unwrap();
     let mut body = bare();
-    body["format"] = json!("snxprj/1.8");
+    body["format"] = json!("snxprj/1.99");
     body[TASKS_KEY] = json!([{"id": 1, "text": "Kept", "priority": 2}]);
     let path = write_raw(dir.path(), &body);
     let data = parse_project(&path).unwrap();
