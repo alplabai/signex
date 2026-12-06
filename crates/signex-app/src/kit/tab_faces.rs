@@ -4,7 +4,7 @@
 //! takes the colours its caller resolved from the theme tokens, so a tab
 //! names the face it wants instead of building a style by hand. An edged
 //! box is `prefs_faces::framed_with_width`, a framed ground with ink
-//! `frame::framed_ink`, a bare field `chrome_faces::fields::bare_search_input`.
+//! `frame::framed_ink`, a bare field `form::frameless_input_with_selection`.
 
 use iced::border::{Radius, Side};
 use iced::widget::{button, container, pick_list, text_editor, text_input};
@@ -493,7 +493,7 @@ mod tests {
     use super::*;
     use crate::kit::bar_faces::{card_button, lit_cell};
     use crate::kit::chrome_faces::dialog_faces::row_ground;
-    use crate::kit::chrome_faces::fields::bare_search_input;
+    use crate::kit::form::frameless_input_with_selection;
     use crate::kit::frame::framed_ink;
     use crate::kit::prefs_faces::framed_with_width;
 
@@ -578,6 +578,12 @@ mod tests {
         assert_eq!(s.border.color, CANVAS_EDGE);
     }
 
+    /// A fact's name on a board card keeps its grey, #8E9097.
+    #[test]
+    fn the_board_card_key_keeps_its_grey() {
+        assert_eq!(CANVAS_KEY.into_rgba8(), [0x8E, 0x90, 0x97, 0xFF]);
+    }
+
     #[test]
     fn a_drop_zone_washes_in_its_accent() {
         let s = drop_zone(A, 2.0, 4.0)(&Theme::Dark);
@@ -655,7 +661,8 @@ mod tests {
 
     #[test]
     fn the_bare_fields_draw_no_frame_and_the_inline_one_frames_on_focus() {
-        let bare = bare_search_input(B, A, C)(&Theme::Dark, text_input::Status::Active);
+        let bare =
+            frameless_input_with_selection(A, B, C)(&Theme::Dark, text_input::Status::Active);
         assert_eq!(bare.background, Background::Color(Color::TRANSPARENT));
         assert_eq!((bare.placeholder, bare.value, bare.selection), (A, B, C));
         let rest = hover_framed_field(A, B, C, A, B)(&Theme::Dark, text_input::Status::Active);

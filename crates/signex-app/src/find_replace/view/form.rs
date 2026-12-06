@@ -10,7 +10,6 @@ use signex_widgets::{Label, button, segmented, text, text_input};
 use super::{LABEL_W, SP, TS, segmented_style};
 use crate::find_replace::{FindReplaceMsg, FindReplaceState, FindScope};
 use crate::kit::chrome_faces::buttons::toggle_cell;
-use crate::kit::chrome_faces::fields::bare_search_input;
 use crate::kit::chrome_faces::strips::edged;
 use crate::kit::inset;
 use crate::kit::svg_glyph::glyph_ink;
@@ -94,7 +93,7 @@ fn bare_input(
     // Text selection keeps its copper highlight (#3245 ruling 1).
     // ast-grep-ignore: no-copper-wash
     let selection = tokens::selection_tint(theme_tokens);
-    bare_search_input(value, placeholder, selection)
+    crate::kit::form::frameless_input_with_selection(placeholder, value, selection)
 }
 
 /// The Find field: search glyph, the query, the match pill and the three
