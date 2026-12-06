@@ -1,16 +1,46 @@
 use std::path::PathBuf;
 
 use iced::Task;
+use iced::futures::SinkExt as _;
+use iced::futures::channel::mpsc;
 use signex_engine::ProjectGeneralCommand;
 use signex_i18n::{ids, t};
 use signex_renderer::board3d::StepSchema;
 use signex_types::pcb::PcbBoard;
 
 use super::documents::{DocumentsJob, assembly_pdf_options, step_file_name};
+use super::stop::{FabStepWatch, PROGRESS_QUEUE, StopFlag};
 use super::write::{GenerateJob, run_generate};
 use super::{FabOutputKinds, FabOutputsMsg, FabOutputsState, FabProblem};
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
+use crate::ignore::IgnoreResult as _;
+
+/// `job` with Stop: its STEP model reports to `progress` as run
+/// `generation` and stops when `stop` is set, and the files are written
+/// only when it is not (#2498).
+fn watched_job(
+    mut job: GenerateJob,
+    generation: u64,
+    stop: StopFlag,
+    progress: mpsc::Sender<Message>,
+) -> GenerateJob {
+    if let Some(context) = job.documents.step.take() {
+        let watch = FabStepWatch::new(generation, stop.clone(), progress);
+        job.documents.step = Some(context.watched_by(Box::new(watch)));
+    }
+    job.stop = Some(stop);
+    job
+}
+
+/// A STEP model Stop ended comes back as refused; it is a stopped run,
+/// which wrote nothing.
+fn stopped_or(stop: &StopFlag, problem: FabProblem) -> FabProblem {
+    match problem {
+        FabProblem::StepRefused(_) if stop.is_set() => FabProblem::Stopped,
+        problem => problem,
+    }
+}
 
 impl Signex {
     pub(crate) fn dispatch_fab_outputs_message(&mut self, msg: FabOutputsMsg) -> Task<Message> {
@@ -54,6 +84,11 @@ impl Signex {
             M::BrowseRequested => return self.browse_fab_outputs_folder(),
             M::GenerateRequested => return self.generate_fab_outputs(),
             M::Written { generation, result } => self.fab_outputs_written(generation, result),
+            M::Progressed {
+                generation,
+                percent,
+            } => self.fab_outputs_progressed(generation, percent),
+            M::StopRequested => self.stop_fab_outputs(),
             M::CommandWritten { run, result } => return self.fab_command_written(*run, result),
             M::FolderOpenRequested => return self.open_fab_outputs_folder(),
             M::FolderOpenFailed { folder, why } => {
@@ -227,6 +262,8 @@ impl Signex {
             designator_standard: self.document_state.designator_standard_for(&state.board),
             // The dialog writes the writer's own Gerber (#1299).
             gerber: Default::default(),
+            // Generate sets it (`watched_job`); `fabrication_outputs` has none.
+            stop: None,
         }
     }
 
@@ -255,20 +292,48 @@ impl Signex {
             state.outcome = Some(Err(FabProblem::BoardGone));
             return Task::none();
         };
+        let stop = StopFlag::default();
         state.writing = Some(generation);
+        state.step_percent = None;
+        state.stop = Some(stop.clone());
         state.outcome = None;
         state.generated_at = None;
-        Task::perform(
-            crate::app::path_op_jobs::run_blocking(move || run_generate(job)),
-            move |result| {
-                Message::from(FabOutputsMsg::Written {
-                    generation,
-                    result: result
-                        .map_err(FabProblem::WriteFailed)
-                        .and_then(|written| written),
-                })
-            },
-        )
+        // The STEP model's progress comes back as `Progressed` on the way,
+        // the outcome as `Written` (#2498).
+        let stream = iced::stream::channel(PROGRESS_QUEUE, async move |mut out| {
+            let job = watched_job(job, generation, stop.clone(), out.clone());
+            let result = crate::io_ports::worker::run_job(move || run_generate(job))
+                .await
+                .map_err(FabProblem::WriteFailed)
+                .and_then(|written| written)
+                .map_err(|problem| stopped_or(&stop, problem));
+            out.send(Message::from(FabOutputsMsg::Written { generation, result }))
+                .await
+                .ignore("the runtime stopped listening; nothing is left to tell");
+        });
+        Task::run(stream, |message| message)
+    }
+
+    /// Write `generation`'s STEP model reached `percent`; an answer for a
+    /// closed or newer run is dropped.
+    fn fab_outputs_progressed(&mut self, generation: u64, percent: u8) {
+        if let Some(state) = self.ui_state.fab_outputs.as_mut()
+            && state.writing == Some(generation)
+        {
+            state.step_percent = Some(percent.min(100));
+        }
+    }
+
+    /// Stop: the write in flight ends at the kernel's next step and writes
+    /// nothing; its `Written` still arrives and ends the run.
+    fn stop_fab_outputs(&mut self) {
+        if let Some(state) = self.ui_state.fab_outputs.as_deref()
+            && state.writing.is_some()
+            && let Some(stop) = &state.stop
+        {
+            stop.set();
+            log::info!("Fabrication Outputs: stopping {}", state.folder);
+        }
     }
 
     /// A write finished: the outcome shows in the dialog and in Messages,
@@ -284,6 +349,8 @@ impl Signex {
             && state.writing == Some(generation)
         {
             state.writing = None;
+            state.step_percent = None;
+            state.stop = None;
             state.outcome = Some(result);
             // The clock is read here, when the outcome arrives, never in view.
             state.generated_at = Some(chrono::Local::now().time());
@@ -296,9 +363,10 @@ impl Signex {
     pub(super) fn log_fab_outcome(&self, result: Result<&super::FabWritten, &FabProblem>) {
         let (line, is_warning) = match result {
             Ok(written) => super::written_message(written, &self.ui_state.i18n),
+            // A stopped run is no error (#2498).
             Err(problem) => (
                 super::problem_text(problem, &self.ui_state.i18n).into_string(),
-                true,
+                *problem != FabProblem::Stopped,
             ),
         };
         if is_warning {

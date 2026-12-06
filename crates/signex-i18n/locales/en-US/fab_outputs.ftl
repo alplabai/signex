@@ -55,6 +55,12 @@ fab-outputs-generate = Generate
 fab-outputs-cancel = Cancel
 fab-outputs-close = Close
 fab-outputs-writing = Writing the files…
+# The footer while the STEP model is made (#2498); its percent.
+fab-outputs-writing-step = Making the STEP model… { $percent }%
+# The footer button that stops a run; the run writes nothing.
+fab-outputs-stop = Stop
+fab-outputs-stopping = Stopping…
+fab-outputs-stopped = Generate was stopped. Nothing was written; the files already in the folder are unchanged.
 fab-outputs-written = { $count ->
     [one] One file written to { $folder }.
    *[other] { $count } files written to { $folder }.

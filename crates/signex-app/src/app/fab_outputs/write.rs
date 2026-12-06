@@ -8,7 +8,7 @@ use signex_output::fab::{FabExtras, FabFileKind, FabNote, FabOptions, check_job,
 use signex_types::pcb::PcbBoard;
 
 use super::documents::{DocumentsJob, MadeFile, make_documents};
-use super::{BoardNote, FabOutputKinds, FabProblem, fab_options};
+use super::{BoardNote, FabOutputKinds, FabProblem, StopFlag, fab_options};
 
 /// The extensions of the files Generate writes; a file of the same stem
 /// with one of them, left by an earlier run, is reported as stale.
@@ -48,6 +48,9 @@ pub(crate) struct GenerateJob {
     /// How the Gerber images are written: an Export Job's Gerber output's
     /// settings (#1299), the writer's own from the dialog.
     pub gerber: signex_types::output_job::GerberSettings,
+    /// The dialog's Stop (#2498): once set, nothing is written; `None`
+    /// cannot be stopped.
+    pub stop: Option<StopFlag>,
 }
 
 /// One written file as the `fabrication_outputs` answer lists it (#2470):
@@ -79,7 +82,7 @@ impl FileFacts {
 pub type Listed = (FabWritten, Vec<FileFacts>);
 
 /// Run `job`: make every file first, then write them all; when one cannot
-/// be made, nothing is written.
+/// be made, or Stop was asked for by then (#2498), nothing is written.
 pub(crate) fn run_generate(job: GenerateJob) -> Result<FabWritten, FabProblem> {
     run_generate_listed(job).map(|(written, _)| written)
 }
@@ -132,6 +135,12 @@ pub(crate) fn make_generate(job: GenerateJob) -> Result<Made, FabProblem> {
         job.documents,
         &mut board_notes,
     )?);
+    // Stop asked for by now (#2498): nothing is written, so the folder's
+    // older files stay as they were. A STEP model it stopped has already
+    // come back as an error; the dialog reports either as stopped.
+    if job.stop.as_ref().is_some_and(StopFlag::is_set) {
+        return Err(FabProblem::Stopped);
+    }
     Ok(Made {
         name,
         files: made,
