@@ -270,6 +270,7 @@ notebook_timeline
 notebook_timing_svg
 notebook_view
 number_schematic_sheets
+open_annotations_panel
 open_child_sheet
 open_command_palette
 open_compiled_design

@@ -95,6 +95,8 @@ fn rotation_operand(args: &CommandArgs) -> Result<Option<u8>, String> {
 /// sheet it acts on, as its own undo step: the operand edits of timing
 /// diagrams, a delete by ids and an agent's save (#3522). The edit then
 /// applies over the typed text instead of being overwritten by it later.
+/// `apply_edits` lands every sheet's drafts itself, after its revision
+/// checks (`agent_edits::apply`, #3577).
 pub(super) fn lands_timing_drafts_first(command: &AppCommandId) -> bool {
     matches!(
         command.as_str(),
@@ -103,7 +105,7 @@ pub(super) fn lands_timing_drafts_first(command: &AppCommandId) -> bool {
 }
 
 /// Write the typed timing drafts of the sheet the edit acts on. An agent's
-/// request has done it already, outside its own step.
+/// request or edit list has done it already, outside its own step.
 fn land_drafts_of_target(app: &mut Signex) {
     if let Some(path) = app.document_state.edit_path().map(Path::to_path_buf) {
         app.commit_timing_drafts_where(&|sheet: &Path| sheet == path);

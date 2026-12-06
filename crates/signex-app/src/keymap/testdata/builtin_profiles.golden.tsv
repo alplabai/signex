@@ -715,6 +715,7 @@ signex_standard	hint	-	F4	toggle_floating_panels
 signex_standard	hint	-	F11	toggle_properties_panel
 signex_standard	hint	-	F12	toggle_schematic_filter_panel
 signex_standard	hint	-	Shift+F12	toggle_schematic_list_panel
+signex_standard	hint	-	-	open_annotations_panel
 signex_standard	hint	-	-	apply_layout_schematic
 signex_standard	hint	-	-	apply_layout_board
 signex_standard	hint	-	-	apply_layout_review
@@ -1487,6 +1488,7 @@ classic	hint	-	-	toggle_floating_panels
 classic	hint	-	-	toggle_properties_panel
 classic	hint	-	-	toggle_schematic_filter_panel
 classic	hint	-	-	toggle_schematic_list_panel
+classic	hint	-	-	open_annotations_panel
 classic	hint	-	-	apply_layout_schematic
 classic	hint	-	-	apply_layout_board
 classic	hint	-	-	apply_layout_review

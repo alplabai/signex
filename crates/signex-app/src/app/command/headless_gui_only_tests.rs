@@ -41,6 +41,7 @@ const PANELS: &[&str] = &[
     "toggle_search_panel",
     "toggle_floating_panels",
     "open_components_panel",
+    "open_annotations_panel",
     "next_document_tab",
     "toggle_schematic_list_panel",
     // Mockup row 207: the document area's panes.

@@ -203,6 +203,7 @@ define_ids! {
         CMD_TOGGLE_PROPERTIES_PANEL = "cmd-toggle-properties-panel";
         CMD_TOGGLE_SCHEMATIC_FILTER_PANEL = "cmd-toggle-schematic-filter-panel";
         CMD_TOGGLE_SCHEMATIC_LIST_PANEL = "cmd-toggle-schematic-list-panel";
+        CMD_OPEN_ANNOTATIONS_PANEL = "cmd-open-annotations-panel";
         CMD_TOGGLE_SEARCH_PANEL = "cmd-toggle-search-panel";
         CMD_TOGGLE_SELECTION = "cmd-toggle-selection";
         CMD_MENU_TOGGLE_SELECTION = "cmd-menu-toggle-selection";
