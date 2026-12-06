@@ -115,7 +115,7 @@ by Caner on 2026-11-27). Four modes:
 | Mode | Edits in a document (in memory, one undo step each) | Writes to disk (save, export, library writes, removals) | Reads and queries |
 |---|---|---|---|
 | Plan | refused | refused | allowed |
-| Manual (the default) | each call asks the person | each call asks | allowed |
+| Manual (the default) | each call asks the person, with "Allow for this session" | each call asks, with "Allow for this session" | allowed |
 | Auto-edit | allowed | asks, with "Allow for this session" | allowed |
 | Full auto | allowed | allowed, inside the project | allowed |
 
