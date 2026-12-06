@@ -320,11 +320,15 @@ impl BoardClipboard {
             items.push(item);
         }
         // A radial dimension follows the circle it names (#2507); naming
-        // the source's would pull the pasted one back onto it.
+        // the source's would pull the pasted one back onto it. An angular
+        // one names its second edge the same way (#2906).
         for item in &mut items {
             if let BoardItem::Dimension(dimension) = item {
                 dimension.measures = dimension
                     .measures
+                    .and_then(|old| renewed.get(&old).copied());
+                dimension.measures_2 = dimension
+                    .measures_2
                     .and_then(|old| renewed.get(&old).copied());
             }
         }

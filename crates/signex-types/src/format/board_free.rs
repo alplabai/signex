@@ -206,11 +206,30 @@ fn read_pad(row: usize, p: PadRaw) -> Result<Pad, FormatError> {
     Ok(pad)
 }
 
+/// Whether a dimension of `free` has a kind this build does not know
+/// (#2906): the board opens read-only.
+pub(in crate::format) fn has_unknown_dimension_kind(free: &FreePrimitives) -> bool {
+    free.dimensions.iter().any(|d| d.unknown_kind.is_some())
+}
+
 /// Append `[free]` to `out`; nothing for a board without free primitives.
+/// A dimension of a kind this build does not know is refused: this build
+/// cannot tell which of its keys it would drop.
 pub(in crate::format) fn write(out: &mut String, board: &PcbBoard) -> Result<(), FormatError> {
     let free = &board.free;
     if free.is_empty() {
         return Ok(());
+    }
+    if let Some((row, kind)) = (free.dimensions.iter().enumerate())
+        .find_map(|(row, d)| d.unknown_kind.as_ref().map(|kind| (row, kind)))
+    {
+        return Err(FormatError::UnwritableField {
+            block: DIMENSIONS.to_string(),
+            row,
+            field: "kind".to_string(),
+            value: kind.clone(),
+            why: "this build does not know the dimension kind; the board is read-only".to_string(),
+        });
     }
     let refuse = |block: &str, row: usize, e: NonFiniteField| FormatError::NonFiniteField {
         block: block.to_string(),

@@ -201,11 +201,14 @@ fn the_token_follows_the_new_kinds_and_keys_both_ways() {
     assert_eq!(snxpcb_token(&board), SNXPCB_FORMAT_V1_20);
 }
 
-/// A build whose policy stops at `snxpcb/1.19` opens a board with a #2906
-/// dimension read-only and refuses its saves, instead of dropping the
-/// kinds.
+/// A 1.20 board is a newer minor to a 1.19 policy, which would refuse its
+/// saves. A shipped 1.19 build never gets that far: its `DimensionKind` has
+/// no fallback, so it refuses the whole board at load ("unknown variant"),
+/// which the maintainer accepted (DECISIONS 2026-12-06). From this build on,
+/// a kind a later build adds opens read-only instead
+/// (`a_later_kind_opens_read_only_and_refuses_its_save`).
 #[test]
-fn a_new_dimension_kind_opens_read_only_in_a_build_that_knows_only_1_19() {
+fn a_1_20_board_is_a_newer_minor_to_a_1_19_policy() {
     let one_nineteen = FormatVersion {
         current: SNXPCB_FORMAT_V1_19,
         readable: &[
@@ -286,12 +289,56 @@ fn a_malformed_new_key_is_a_load_error_naming_the_row() {
         assert!(error.contains(&format!("row {row}")), "{key}: {error}");
         assert!(error.contains(key), "{key}: {error}");
     }
-    // An unknown kind or axis is refused by the reader as well.
-    for (text, from, to) in [
-        (&datum, "kind = \"datum\"", "kind = \"spiral\""),
-        (&datum, "axis = \"y\"", "axis = \"z\""),
+    // A kind that is not a token, or an axis other than x or y, is a load
+    // error naming the row and the key too.
+    for (text, from, to, key) in [
+        (&datum, "kind = \"datum\"", "kind = \"Spiral!\"", "kind"),
+        (&datum, "kind = \"datum\"", "kind = \"\"", "kind"),
+        (&datum, "axis = \"y\"", "axis = \"z\"", "axis"),
     ] {
-        assert!(SnxPcb::parse(&broken(text, from, to)).is_err(), "{to}");
+        let Err(error) = SnxPcb::parse(&broken(text, from, to)) else {
+            panic!("{to} loaded");
+        };
+        let error = error.to_string();
+        assert!(error.contains("free.dimensions"), "{to}: {error}");
+        assert!(error.contains("row 0"), "{to}: {error}");
+        assert!(error.contains(key), "{to}: {error}");
+    }
+}
+
+/// A kind a later build adds (a well-formed token this build does not
+/// know) loads: the dimension keeps the token, draws and measures nothing,
+/// and the board opens read-only. Its save is refused naming the row, even
+/// with the read-only mark cleared, and the row writer gives the token
+/// back unchanged.
+#[test]
+fn a_later_kind_opens_read_only_and_refuses_its_save() {
+    let datum = new_kinds().swap_remove(3).0;
+    let text = saved(vec![base(DimensionKind::Aligned), datum]);
+    let later = broken(&text, "kind = \"datum\"", "kind = \"spiral\"");
+    let file = SnxPcb::parse(&later).expect("a later kind loads");
+    assert!(file.is_from_newer_minor(), "it opens read-only");
+    assert!(file.board.unknown.newer_minor_source.is_some());
+    let spiral = &file.board.free.dimensions[1];
+    assert_eq!(spiral.unknown_kind.as_deref(), Some("spiral"));
+    assert_eq!(
+        spiral.value(),
+        crate::pcb_dimension_value::DimensionValue::Unmeasured
+    );
+    assert!(spiral.drawing().expect("a drawing").strokes.is_empty());
+    assert_eq!(file.board.free.dimensions[0].unknown_kind, None);
+
+    let row = super::board_dimension::write(spiral).expect("the row writes");
+    let row = toml::to_string(&row).expect("serialises");
+    assert!(row.contains("kind = \"spiral\""), "{row}");
+
+    let mut forced = file.clone();
+    forced.board.unknown.newer_minor_source = None;
+    for attempt in [&file, &forced] {
+        let error = attempt.write_string().unwrap_err().to_string();
+        assert!(error.contains("free.dimensions"), "{error}");
+        assert!(error.contains("row 1"), "{error}");
+        assert!(error.contains("spiral"), "{error}");
     }
 }
 

@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::FormatError;
+use super::board_dimension_tokens::{ReadKind, axis_token, kind_token, read_axis, read_kind};
 use super::pad_shape_cells::{point_cell, read_point};
 use super::pcb_rows::row_field_error;
 use super::units::{NonFiniteField, mm_to_nm, nm_to_mm};
@@ -32,7 +33,6 @@ use crate::pcb_dimension_kind::DimensionKind;
 use crate::pcb_dimension_style::{
     ArrowStyle, BoardFont, DimensionStyle, DimensionTextPosition, DimensionUnits,
 };
-use crate::pcb_dimension_value::DatumAxis;
 
 /// The block a dimension row's errors name.
 pub(in crate::format) const DIMENSIONS: &str = "free.dimensions";
@@ -49,9 +49,10 @@ pub(in crate::format) struct DimensionRaw {
     line_width: i64,
     text_height: i64,
     precision: u8,
-    /// Absent for an aligned dimension.
+    /// Absent for an aligned dimension; read as text
+    /// (`board_dimension_tokens`) so a bad value names its row.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    kind: Option<DimensionKind>,
+    kind: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     measures: Option<Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -67,8 +68,9 @@ pub(in crate::format) struct DimensionRaw {
     /// `"<x>,<y>"` in nm.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     origin: Option<String>,
+    /// `x` or `y`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    axis: Option<DatumAxis>,
+    axis: Option<String>,
     /// Whole nm, above zero.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     mark_size: Option<i64>,
@@ -200,9 +202,13 @@ pub(in crate::format) fn read(row: usize, d: DimensionRaw) -> Result<LinearDimen
         trailing_zeros: d.trailing_zeros.unwrap_or(legacy.trailing_zeros),
     };
     let manual = Point::new(mm(d.text_along, 0.0), mm(d.text_across, 0.0));
+    let (kind, unknown_kind) = match read_kind(d.kind.as_deref(), row)? {
+        ReadKind::Known(kind) => (kind, None),
+        ReadKind::Unknown(token) => (DimensionKind::Aligned, Some(token)),
+    };
     let mut dimension = LinearDimension {
         uuid: d.uuid,
-        kind: d.kind.unwrap_or_default(),
+        kind,
         start: point(d.start_x, d.start_y),
         end: point(d.end_x, d.end_y),
         measures: d.measures,
@@ -219,8 +225,9 @@ pub(in crate::format) fn read(row: usize, d: DimensionRaw) -> Result<LinearDimen
         text: d.text,
         points: read_points_key(d.points.as_deref(), row)?,
         origin: read_point_key(d.origin.as_deref(), row, "origin")?,
-        axis: d.axis,
+        axis: read_axis(d.axis.as_deref(), row)?,
         mark_size: read_mark_size(d.mark_size, row)?,
+        unknown_kind,
     };
     if dimension.style.text_position != DimensionTextPosition::Manual {
         dimension.text_at = dimension.above_text_at();
@@ -239,6 +246,7 @@ pub(in crate::format) fn dimension_uses_1_20_keys(d: &LinearDimension) -> bool {
             | DimensionKind::Radial
     );
     !earlier_kind
+        || d.unknown_kind.is_some()
         || d.measures_2.is_some()
         || d.vertex.is_some()
         || d.text.is_some()
@@ -270,6 +278,7 @@ pub fn dimension_uses_style(d: &LinearDimension) -> bool {
         origin: None,
         axis: None,
         mark_size: None,
+        unknown_kind: None,
         ..d.clone()
     };
     write(&plain).ok().as_ref() != Some(&row)
@@ -354,14 +363,16 @@ pub(in crate::format) fn write(d: &LinearDimension) -> Result<DimensionRaw, NonF
         line_width,
         text_height,
         precision: d.precision,
-        kind: changed(&d.kind, &DimensionKind::Aligned),
+        // An unknown kind goes back as the file named it.
+        kind: (d.unknown_kind.clone())
+            .or_else(|| (d.kind != DimensionKind::Aligned).then(|| kind_token(d.kind).to_string())),
         measures: d.measures,
         measures_2: d.measures_2,
         vertex: point_key(d.vertex, "vertex")?,
         text: d.text.clone(),
         points: points_key(d)?,
         origin: point_key(d.origin, "origin")?,
-        axis: d.axis,
+        axis: d.axis.map(|axis| axis_token(axis).to_string()),
         mark_size: mark_size_key(d)?,
         arrow_style: changed(&s.arrow_style, &legacy.arrow_style),
         arrow_length: length(s.arrow_length, legacy.arrow_length, "arrow_length")?,
