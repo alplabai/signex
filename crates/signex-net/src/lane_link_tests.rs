@@ -102,6 +102,27 @@ fn a_stale_binding_is_kept_and_shown_stale() {
 }
 
 #[test]
+fn a_binding_to_a_net_not_in_scope_is_unmatched() {
+    // NOPE was never a net; SCK was renamed CLK after the bind.
+    let nets = NetNames::new(names(&["CLK", "MOSI"]), names(&["MISO"]));
+    let bound = [binding(0, "DATA", "NOPE"), binding(1, "SCK", "SCK")];
+    let links = link_lanes(&[(0, "DATA"), (1, "SCK")], &bound, &nets);
+    for (link, net) in links.iter().zip(["NOPE", "SCK"]) {
+        assert_eq!(link.how, LaneHow::None, "{link:?}");
+        assert_eq!(link.net, None);
+        assert_eq!(link.missing_net.as_deref(), Some(net));
+        assert_eq!(link.stale_as, None);
+    }
+    // The lane's own name is not tried: SCK is bound, its net is gone.
+    assert!(lanes_on_net(&links, "SCK").is_empty());
+    // A binding to a project net is in scope.
+    let bound = [binding(0, "DATA", "MISO")];
+    let link = &link_lanes(&[(0, "DATA")], &bound, &nets)[0];
+    assert_eq!(link.how, LaneHow::Bound);
+    assert_eq!(link.missing_net, None);
+}
+
+#[test]
 fn sheet_lane_nets_are_labels_power_and_bus_members_once() {
     let mut sheet = empty_sheet();
     for text in ["SCK", "SCK", "A[0..1]"] {

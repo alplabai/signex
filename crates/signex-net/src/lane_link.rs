@@ -3,8 +3,9 @@
 //! `query_timing_diagrams`. Rules: `docs/architecture/snxsch-timing-diagram.md`,
 //! "Lanes and nets".
 //!
-//! Order: an explicit binding (any net or bus member, kept even when the
-//! lane was renamed since, then shown stale), then the net of the lane's
+//! Order: an explicit binding (any net or bus member in scope, kept even
+//! when the lane was renamed since, then shown stale; a binding to a net
+//! not in scope leaves the lane unmatched), then the net of the lane's
 //! exact name, then the one net whose name matches ignoring case. The
 //! sheet's nets are asked first, then the project's; a case-insensitive
 //! match counts only when it is unique in the first scope that has one, so
@@ -133,6 +134,9 @@ pub struct LaneLink {
     /// For a binding made when the lane had another name, that name: the
     /// binding is kept, its lane is shown stale.
     pub stale_as: Option<String>,
+    /// For a binding to a net no name in scope holds, that net: the lane
+    /// is unmatched ([`LaneHow::None`]) and the binding stays in the sheet.
+    pub missing_net: Option<String>,
 }
 
 impl LaneLink {
@@ -171,8 +175,15 @@ fn link_one(lane: u32, name: &str, binding: Option<&LaneBinding>, nets: &NetName
         how: LaneHow::None,
         candidates: Vec::new(),
         stale_as: None,
+        missing_net: None,
     };
     if let Some(binding) = binding {
+        // A binding to a net not in scope (never there, or renamed or
+        // removed since) stands for no net: unmatched, never bound.
+        if !nets.contains(&binding.net) {
+            link.missing_net = Some(binding.net.clone());
+            return link;
+        }
         link.net = Some(binding.net.clone());
         link.how = LaneHow::Bound;
         link.stale_as = (!binding.is_current(Some(name))).then(|| binding.lane_name.clone());
