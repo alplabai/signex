@@ -212,7 +212,7 @@ pub struct NetColorCustomState {
 }
 
 /// The custom net colour a fresh picker opens on.
-const NET_COLOR_SEED: iced::Color = iced::Color::from_rgb(0.40, 0.40, 0.93);
+pub(crate) const NET_COLOR_SEED: iced::Color = iced::Color::from_rgb(0.40, 0.40, 0.93);
 
 impl Default for NetColorCustomState {
     fn default() -> Self {
