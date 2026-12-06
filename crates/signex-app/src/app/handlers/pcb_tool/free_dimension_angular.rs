@@ -9,14 +9,15 @@
 
 use signex_engine::pcb::draw::{self, AngularRefusal};
 use signex_i18n::{MessageId, ids, t};
+use signex_types::object_id::{IdSource, UuidV7Ids};
 use signex_types::pcb::{PcbBoard, Point};
 use signex_types::pcb_dimension::LinearDimension;
 use signex_types::pcb_dimension_kind::DimensionKind;
 use signex_types::pcb_dimension_style::DimensionDefaults;
 use signex_types::pcb_layer::PcbLayer;
-use uuid::Uuid;
 
 use super::BoardToolDefaults;
+use super::free::PreviewId;
 use crate::app::Signex;
 
 /// What the Messages panel and the status bar say for `why`.
@@ -35,11 +36,11 @@ impl BoardToolDefaults {
         &self,
         board: &PcbBoard,
         base: &DimensionDefaults,
-        id: Uuid,
+        ids: &mut dyn IdSource,
         clicks: (Point, Point, Point),
         layer: PcbLayer,
     ) -> Result<LinearDimension, AngularRefusal> {
-        let dimension = draw::new_angular_dimension(board, id, clicks, layer)?;
+        let dimension = draw::new_angular_dimension(board, ids.next_id(), clicks, layer)?;
         Ok(self.styled_dimension(base, dimension))
     }
 
@@ -55,7 +56,7 @@ impl BoardToolDefaults {
         let &[first, second, toward] = clicks else {
             return None;
         };
-        self.angular_dimension(board, base, Uuid::nil(), (first, second, toward), layer)
+        self.angular_dimension(board, base, &mut PreviewId, (first, second, toward), layer)
             .ok()
     }
 }
@@ -79,7 +80,7 @@ impl Signex {
                 let defaults = &self.interaction_state.pcb_tool_defaults;
                 let clicks = (first, second, at);
                 defaults
-                    .angular_dimension(board, &base, Uuid::now_v7(), clicks, layer)
+                    .angular_dimension(board, &base, &mut UuidV7Ids, clicks, layer)
                     .map(Some)
             }
         };

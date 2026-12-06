@@ -5,9 +5,9 @@
 //! (`signex_engine::pcb::dimension_refit`).
 
 use signex_i18n::{ids, t};
+use signex_types::object_id::UuidV7Ids;
 use signex_types::pcb::Point;
 use signex_types::pcb_dimension_kind::DimensionKind;
-use uuid::Uuid;
 
 use crate::app::Signex;
 use crate::app::pcb_tools::BoardPlaceTool;
@@ -22,7 +22,7 @@ impl Signex {
         };
         let base = self.tool_dimension_defaults();
         let defaults = &self.interaction_state.pcb_tool_defaults;
-        match defaults.circle_dimension(kind, board, &base, Uuid::now_v7(), at, layer) {
+        match defaults.circle_dimension(kind, board, &base, &mut UuidV7Ids, at, layer) {
             Some(dimension) => self.place_dimension(kind, dimension),
             None if kind == DimensionKind::Radial => {
                 let note = t!(self.ui_state.i18n, ids::PCB_TOOL_NO_RADIAL_DIMENSION);
