@@ -346,11 +346,14 @@ impl<'a> RouteWorld<'a> {
 
     /// Whether the track or via `id` comes closer than the rule to another
     /// net's copper, or sits in a keepout that forbids it. False for an
-    /// item this world does not hold.
+    /// item this world does not hold. A via is read piece by piece (#3499).
     pub fn is_crowded(&self, id: ItemRef) -> bool {
-        let Some(index) = self.items.iter().position(|c| c.item == id) else {
-            return false;
-        };
+        (0..self.items.len())
+            .filter(|&index| self.items[index].item == id)
+            .any(|index| self.piece_crowded(index))
+    }
+
+    fn piece_crowded(&self, index: usize) -> bool {
         let item = &self.items[index];
         let kind = match item.item {
             ItemRef::Via(_) => NewKind::Via,

@@ -143,21 +143,16 @@ fn board_copper(board: &PcbBoard, nets: Nets) -> Vec<CopperItem> {
             if !nets.takes(net) || layers == 0 {
                 continue;
             }
-            let (Ok(center), Ok(shape)) =
-                (pad_world_center(footprint, pad), pad_shape(footprint, pad))
+            let (Ok(center), Ok(pieces)) =
+                (pad_world_center(footprint, pad), pad_pieces(footprint, pad))
             else {
                 continue;
             };
-            nodes.push(CopperItem {
-                item: ItemRef::Pad {
-                    footprint: footprint.uuid,
-                    pad: pad.uuid,
-                },
-                net,
-                layers,
-                shape,
-                pad_center: Some(center),
-            });
+            let item = ItemRef::Pad {
+                footprint: footprint.uuid,
+                pad: pad.uuid,
+            };
+            push_pieces(&mut nodes, (item, net, layers), pieces, Some(center));
         }
     }
     for segment in &board.segments {
@@ -181,17 +176,39 @@ fn board_copper(board: &PcbBoard, nets: Nets) -> Vec<CopperItem> {
             continue;
         }
         let layers = via_layers(via);
-        if let (Ok(shape), true) = (via_shape(via), layers != 0) {
-            nodes.push(CopperItem {
-                item: ItemRef::Via(via.uuid),
-                net: via.net,
-                layers,
-                shape,
-                pad_center: None,
-            });
+        if let (Ok(pieces), true) = (via_pieces(via), layers != 0) {
+            let item = (ItemRef::Via(via.uuid), via.net, layers);
+            push_pieces(&mut nodes, item, pieces, None);
         }
     }
     nodes
+}
+
+/// One [`CopperItem`] per piece of a pad's or via's copper ([`pad_pieces`]
+/// / [`via_pieces`]) on the layers it reaches, so a per-layer size and a
+/// removed ring's bare barrel (#3499) are what is checked and connected.
+/// The pieces share the item's identity; the first alone holds
+/// `pad_center`, so a pad ends ratsnest lines once.
+fn push_pieces(
+    nodes: &mut Vec<CopperItem>,
+    (item, net, layers): (ItemRef, u32, u32),
+    pieces: Vec<(u32, Shape)>,
+    pad_center: Option<PointNm>,
+) {
+    let mut center = pad_center;
+    for (mask, shape) in pieces {
+        let on = mask & layers;
+        if on == 0 {
+            continue;
+        }
+        nodes.push(CopperItem {
+            item,
+            net,
+            layers: on,
+            shape,
+            pad_center: center.take(),
+        });
+    }
 }
 
 /// The free pads and copper arcs (#2373) of the `nets` collection. A free
@@ -205,17 +222,12 @@ fn free_copper(board: &PcbBoard, nets: Nets, nodes: &mut Vec<CopperItem>) {
         if !nets.takes(net) || layers == 0 {
             continue;
         }
-        let (Ok(center), Ok(shape)) = (pad_world_center(&frame, pad), pad_shape(&frame, pad))
+        let (Ok(center), Ok(pieces)) = (pad_world_center(&frame, pad), pad_pieces(&frame, pad))
         else {
             continue;
         };
-        nodes.push(CopperItem {
-            item: ItemRef::FreePad(pad.uuid),
-            net,
-            layers,
-            shape,
-            pad_center: Some(center),
-        });
+        let item = (ItemRef::FreePad(pad.uuid), net, layers);
+        push_pieces(nodes, item, pieces, Some(center));
     }
     for arc in &board.free.arcs {
         let layers = layer_mask(std::iter::once(arc.layer.as_str()));
@@ -248,8 +260,7 @@ pub fn via_layers(via: &Via) -> u32 {
 /// a disc of the drill's size, so a pour or a clearance check still keeps
 /// clear of the hole there.
 pub fn via_pieces(via: &Via) -> Result<Vec<(u32, Shape)>, GeomError> {
-    // A stale token (outside the span) takes no effect.
-    let removed = bits(via.effective_rings()) & via_layers(via);
+    let removed = via_removed_layers(via);
     let pieces = via_pieces_full(via)?;
     if removed == 0 {
         return Ok(pieces);
@@ -289,9 +300,7 @@ pub fn via_pieces_full(via: &Via) -> Result<Vec<(u32, Shape)>, GeomError> {
 /// ring Remove Unused Pad Shapes took off (#3499) only the plated barrel:
 /// its slot, or a disc of the drill's size.
 pub fn pad_pieces(footprint: &Footprint, pad: &Pad) -> Result<Vec<(u32, Shape)>, GeomError> {
-    // A stale token, or any token on a surface or unplated pad, takes no
-    // effect.
-    let removed = bits(pad.effective_rings()) & pad_layers(footprint, pad);
+    let removed = pad_removed_layers(footprint, pad);
     let pieces = pad_pieces_full(footprint, pad)?;
     if removed == 0 {
         return Ok(pieces);
@@ -306,6 +315,19 @@ pub fn pad_pieces(footprint: &Footprint, pad: &Pad) -> Result<Vec<(u32, Shape)>,
         }
     };
     Ok(with_barrel(pieces, removed, barrel))
+}
+
+/// The [`layer_bit`] mask of the layers whose ring Remove Unused Pad
+/// Shapes took off `via` (#3499). A stale token (outside the span) takes
+/// no effect.
+pub fn via_removed_layers(via: &Via) -> u32 {
+    bits(via.effective_rings()) & via_layers(via)
+}
+
+/// [`via_removed_layers`] for a pad of `footprint`: a stale token, or any
+/// token on a surface or unplated pad, takes no effect.
+pub fn pad_removed_layers(footprint: &Footprint, pad: &Pad) -> u32 {
+    bits(pad.effective_rings()) & pad_layers(footprint, pad)
 }
 
 /// The [`layer_bit`] mask of `layers`.
@@ -433,6 +455,10 @@ pub fn net_at(board: &PcbBoard, at: PointNm, layers: u32) -> Option<u32> {
 #[cfg(test)]
 #[path = "copper_rings_tests.rs"]
 mod rings_tests;
+
+#[cfg(test)]
+#[path = "copper_collect_rings_tests.rs"]
+mod collect_rings_tests;
 
 #[cfg(test)]
 mod tests {

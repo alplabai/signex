@@ -74,7 +74,8 @@ pub use closed_path::{PathRefusal, closed_path};
 pub use connections::{ConnectionCounts, NetUnrouted, PadName, connection_counts};
 pub use copper::{
     CopperItem, collect_copper, copper_layers, layer_bit, layer_mask, net_at, no_net_copper,
-    pad_layers, pad_pieces, pad_pieces_full, pieces_on, via_layers, via_pieces, via_pieces_full,
+    pad_layers, pad_pieces, pad_pieces_full, pad_removed_layers, pieces_on, via_layers, via_pieces,
+    via_pieces_full, via_removed_layers,
 };
 pub use drawn_copper::{DrawnCopperFault, board_graphic_copper, board_text_copper, drawn_copper};
 pub use drill_slot::pad_drill_slot;
