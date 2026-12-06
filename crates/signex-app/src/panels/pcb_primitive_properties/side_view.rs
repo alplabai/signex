@@ -173,3 +173,7 @@ fn mm3(value: f64) -> String {
 #[cfg(test)]
 #[path = "side_view_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "side_view_protection_tests.rs"]
+mod protection_tests;
