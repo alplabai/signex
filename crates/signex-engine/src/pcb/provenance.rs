@@ -106,7 +106,8 @@ fn board_changes(patches: &[BoardPatch]) -> ObjectChanges {
             | BoardPatchKind::FootprintLockSet
             | BoardPatchKind::FootprintPropertySet
             | BoardPatchKind::FootprintComponentSet
-            | BoardPatchKind::ItemsLockSet => changes.changed.extend(items),
+            | BoardPatchKind::ItemsLockSet
+            | BoardPatchKind::RingsSet => changes.changed.extend(items),
             BoardPatchKind::OutlineReplaced => setting(&mut changes, "outline"),
             BoardPatchKind::BoardSketchReplaced => setting(&mut changes, "sketch"),
             BoardPatchKind::GridChanged => setting(&mut changes, "grid"),

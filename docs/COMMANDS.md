@@ -633,7 +633,13 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `place_board_component` | Pick a library part and place its footprint on the board | place | — | — |
 | `place_board_diff_pair` | Route a differential pair side by side at its coupled width and gap, around other nets | place | — | — |
 | `place_board_dimension` | Place an aligned dimension on the board, measured along its two points | place | — | — |
+| `place_board_dimension_angular` | Place an angular dimension on the board, the angle between two edges | place | — | — |
+| `place_board_dimension_baseline` | Place a baseline dimension on the board, each point measured from one base | place | — | — |
+| `place_board_dimension_center_mark` | Place a center mark on an arc or circle of the board | place | — | — |
+| `place_board_dimension_datum` | Place a datum dimension on the board, each point's offset from an origin | place | — | — |
+| `place_board_dimension_diameter` | Place a diameter dimension on an arc or circle of the board | place | — | — |
 | `place_board_dimension_horizontal` | Place a linear dimension on the board, measured across | place | — | — |
+| `place_board_dimension_leader` | Place a leader on the board, a note with an arrow | place | — | — |
 | `place_board_dimension_radial` | Place a radial dimension on an arc or circle of the board | place | — | — |
 | `place_board_dimension_vertical` | Place a linear dimension on the board, measured up or down | place | — | — |
 | `place_board_fill` | Place a rectangle of solid copper on the active copper layer | place | `P F` | `Shift+Alt+F` |
@@ -663,11 +669,13 @@ Ids and where each file kind stores one: [DOCUMENT_IDS.md](DOCUMENT_IDS.md).
 | `remove_board_panel` | Remove the board's panel | pcb | — | — |
 | `remove_length_group` | Remove a length-matching group of a board; its nets stay | pcb | — | — |
 | `remove_teardrops` | Remove the teardrops of the selected nets, or of every net | pcb | — | — |
+| `remove_unused_pad_shapes` | Remove the rings of vias and through-hole pads on inner layers where nothing connects to them | pcb | — | — |
 | `rename_net_class` | Rename a net class | design | — | — |
 | `repour_all` | Fill every polygon pour of the board again and report their copper | pcb | — | — |
 | `repour_selected` | Fill the selected polygon pours again and report their copper | pcb | — | — |
 | `reset_board_origin` | Move the board origin to the bottom-left of the board outline | edit | — | — |
 | `reset_layer_colors` | Give every layer the board palette color again | view | — | — |
+| `restore_pad_shapes` | Put back the removed rings of vias and through-hole pads | pcb | — | — |
 | `route_options` | Read or set the Interactive Routing options of a board | pcb | — | — |
 | `rules_add` | Add a design rule | design | — | — |
 | `rules_conflicts` | List shadowed and conflicting design rules | validation | — | — |

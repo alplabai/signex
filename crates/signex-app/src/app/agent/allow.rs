@@ -445,6 +445,8 @@ mod tests {
                 "remove_board_panel",
                 "remove_length_group",
                 "remove_teardrops",
+                // #3499: the pad rings of the named board.
+                "remove_unused_pad_shapes",
                 "rename_net_class",
                 // #3075: a sheet or a board drawn to a PNG, a query; without
                 // `document` it reads the person's active tab (read only).
@@ -455,6 +457,7 @@ mod tests {
                 "reset_board_origin",
                 "reset_layer_colors",
                 "resolve",
+                "restore_pad_shapes",
                 "revert",
                 // #2719: the routing options on the named board.
                 "route_options",

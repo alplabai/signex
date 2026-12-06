@@ -513,6 +513,7 @@ impl Signex {
         crate::library::drift::apply_library_names(&mut ctx, &self.names_in_scope(scope));
         let opts = BomOptions {
             price_book: crate::library::bom_prices::price_book_in(&self.library, scope),
+            lifecycle_book: crate::library::bom_prices::lifecycle_book_in(&self.library, scope),
             board_left_out: self.active_board_left_out_of_bom(),
             alternates: self
                 .document_state
@@ -601,6 +602,7 @@ impl Signex {
         // picker's intent.
         opts.format = BomFormat::from_output_path(&save_path);
         opts.price_book = crate::library::bom_prices::price_book(&self.library);
+        opts.lifecycle_book = crate::library::bom_prices::lifecycle_book_in(&self.library, None);
         opts.board_left_out = self.board_left_out_of_bom(&source);
         opts.alternates = self.bom_alternates_of(&source);
 
@@ -651,7 +653,7 @@ impl Signex {
     /// [`Self::board_left_out_of_bom`] for the document in view.
     /// The alternates per line of `source`'s project (#2938), for the
     /// Alternates column; none for a sheet outside a project.
-    pub(super) fn bom_alternates_of(
+    pub(crate) fn bom_alternates_of(
         &self,
         source: &std::path::Path,
     ) -> Vec<signex_types::project::BomLineAlternates> {
@@ -672,7 +674,7 @@ impl Signex {
     /// The parts whose footprint on the board of `source`'s project is of a
     /// type the BOM leaves out (#2365). Read from the board while it is
     /// open; a board that is not open leaves every part in.
-    pub(super) fn board_left_out_of_bom(
+    pub(crate) fn board_left_out_of_bom(
         &self,
         source: &std::path::Path,
     ) -> Vec<signex_types::pcb::SymbolLink> {

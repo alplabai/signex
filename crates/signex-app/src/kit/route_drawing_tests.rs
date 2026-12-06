@@ -27,6 +27,7 @@ fn spec(span: (usize, usize), diameter: f64, hole: f64) -> ViaSectionSpec {
     ViaSectionSpec {
         copper: four_layers(),
         span,
+        bare_rows: Vec::new(),
         diameter_mm: diameter,
         hole_mm: hole,
         is_micro: false,
@@ -62,6 +63,21 @@ fn the_drilled_span_and_its_pads_follow_the_via_style() {
             );
         }
     }
+}
+
+/// #3499: a bare row (its ring removed) has no pad and the barrel still
+/// runs through it; with none, every spanned row has its pad, so the via
+/// style's side view is unchanged.
+#[test]
+fn a_bare_row_has_no_pad_and_the_barrel_runs_through_it() {
+    let full = section_geometry(&spec((0, 3), 0.45, 0.2));
+    let mut bare = spec((0, 3), 0.45, 0.2);
+    bare.bare_rows = vec![1, 2];
+    let g = section_geometry(&bare);
+    assert_eq!(full.pads, vec![0, 1, 2, 3]);
+    assert_eq!(g.pads, vec![0, 3]);
+    assert_eq!(g.barrel, full.barrel);
+    assert!(via_section_illustration(&bare).visible_parts().count() > 0);
 }
 
 /// The rows follow the stack: the core gap is the widest, and a thin

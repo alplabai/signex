@@ -422,8 +422,6 @@ variant-manager-style-marked = Fitted, marked
 variant-manager-style-marked-detail = Normal with an NF mark
 variant-manager-style-delta = Normal + Δ
 variant-manager-style-delta-detail = Normal look, Δ badge
-# Messages line when Open in BOM Studio finds no sheet of the project open.
-variant-manager-bom-no-sheet = Open a sheet of the project to open its BOM.
 variant-manager-duplicate = Duplicate
 variant-manager-set-default = Set as default
 # Pill on the default variant's row and card.

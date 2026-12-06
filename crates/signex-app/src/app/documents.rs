@@ -100,6 +100,10 @@ pub enum TabKind {
     /// `notebook/generated/design-report.snxnbk`, which its Save writes
     /// (`app/notebook_generate/report_tab`).
     DesignReport(super::state::ProjectId),
+    /// The project's BOM Studio as a page tab (#2793), one tab per project.
+    /// Tab state lives in [`crate::app::DocumentViewState::bom_studio_tabs`]
+    /// keyed by this id; `TabInfo.path` is the `.snxprj` path (`app/bom_tab`).
+    BomStudio(super::state::ProjectId),
 }
 
 impl TabKind {
@@ -203,6 +207,14 @@ impl TabKind {
         }
     }
 
+    /// `Some(id)` if this tab is a project's BOM Studio tab.
+    pub fn as_bom_studio(&self) -> Option<super::state::ProjectId> {
+        match self {
+            TabKind::BomStudio(id) => Some(*id),
+            _ => None,
+        }
+    }
+
     /// `Some(id)` if this tab is a project's Design Checklist tab.
     pub fn as_design_checklist(&self) -> Option<super::state::ProjectId> {
         match self {
@@ -241,7 +253,8 @@ impl TabKind {
     }
 
     /// A page tab, not a drawing: the Project, Rules, Layer Stack, Pin
-    /// table, Variant Manager, Design Checklist and Design Notebook tabs.
+    /// table, Variant Manager, Design Checklist, Design Notebook and BOM
+    /// Studio tabs.
     /// None is undocked or restored from History.
     pub fn is_project_page(&self) -> bool {
         // Mockup rows 178 and 107: the Polygon Manager and Length Matching
@@ -259,6 +272,7 @@ impl TabKind {
                 | TabKind::DesignChecklist(_)
                 | TabKind::Notebook(_)
                 | TabKind::DesignReport(_)
+                | TabKind::BomStudio(_)
         )
     }
 }

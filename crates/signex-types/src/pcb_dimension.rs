@@ -14,6 +14,7 @@ use crate::pcb_dimension_kind::DimensionKind;
 use crate::pcb_dimension_style::{
     ArrowStyle, DimensionDefaults, DimensionStyle, DimensionTextPosition,
 };
+use crate::pcb_dimension_value::DatumAxis;
 use crate::pcb_layer::{PcbLayer, TechnicalLayer};
 use crate::schematic::Point;
 
@@ -30,8 +31,11 @@ pub const EXTENSION_STROKES: usize = 2;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LinearDimension {
     pub uuid: Uuid,
+    /// Read it through [`LinearDimension::effective_kind`], set it through
+    /// [`LinearDimension::set_kind`]: while `unknown_kind` is set this is a
+    /// placeholder that must never act.
     #[serde(default)]
-    pub kind: DimensionKind,
+    pub(crate) kind: DimensionKind,
     pub start: Point,
     pub end: Point,
     /// The arc or circle a radial dimension measures (`start` is its
@@ -63,6 +67,39 @@ pub struct LinearDimension {
     /// unlocked (#2582); a locked radial one no longer follows its circle.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub locked: bool,
+    // The fields of the #2906 kinds; each is empty for the kinds before
+    // them (see `DimensionKind` for which kind reads which).
+    /// An angular dimension's second edge (`measures` is the first).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub measures_2: Option<Uuid>,
+    /// An angular dimension's vertex, where its two directions meet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vertex: Option<Point>,
+    /// A leader's note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// A baseline's further measured points, a datum's features, or a
+    /// leader's elbows, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub points: Vec<Point>,
+    /// A datum's origin; `None` measures from `start`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Point>,
+    /// A datum's axis; `None` is X.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub axis: Option<DatumAxis>,
+    /// A centre mark's arm length in mm; `None` draws it a fifth of the
+    /// circle's radius.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark_size: Option<f64>,
+    /// A kind this build does not know, as the file names it (a later
+    /// build's kind). Such a dimension draws and measures nothing, its
+    /// board opens read-only and its token is written back unchanged.
+    /// `kind` is then a placeholder and [`LinearDimension::effective_kind`]
+    /// is `None`. Kept beside `kind` so `DimensionKind` stays `Copy` for
+    /// the tools that carry it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unknown_kind: Option<String>,
 }
 
 /// The default `LinearDimension::text_at`.
@@ -86,6 +123,21 @@ pub struct DimensionDrawing {
     pub label_rotation_deg: f64,
     /// The measured distance in mm.
     pub value_mm: f64,
+    /// Every text the dimension draws, in order: its value, one value per
+    /// measured point of a baseline or datum dimension (a datum's origin
+    /// first), a leader's note, none for a centre mark. The first sits at
+    /// `label_at`.
+    pub labels: Vec<DimensionLabel>,
+}
+
+/// One text a dimension draws, in board mm.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DimensionLabel {
+    /// The centre of the text.
+    pub at: Point,
+    /// The text's turn in degrees, above -90 and at most 90.
+    pub rotation_deg: f64,
+    pub text: String,
 }
 
 impl LinearDimension {
@@ -108,6 +160,14 @@ impl LinearDimension {
             style: DimensionStyle::default(),
             text_at: Point::new(0.0, 0.0),
             locked: false,
+            measures_2: None,
+            vertex: None,
+            text: None,
+            points: Vec::new(),
+            origin: None,
+            axis: None,
+            mark_size: None,
+            unknown_kind: None,
         };
         dimension.text_at = dimension.above_text_at();
         dimension
@@ -129,33 +189,60 @@ impl LinearDimension {
         parse_pcb_layer(&self.layer)
     }
 
-    /// The measured distance in mm: along the points, across, up or the
-    /// radius, as the kind says; 0 when nothing is measured.
+    /// The kind that acts: `None` while the dimension has a kind this build
+    /// does not know (`unknown_kind`). Every reader of the kind goes through
+    /// here and skips on `None`: it draws, measures, edits, refits and
+    /// outputs nothing.
+    pub fn effective_kind(&self) -> Option<DimensionKind> {
+        self.unknown_kind.is_none().then_some(self.kind)
+    }
+
+    /// Make this a dimension of `kind`; a kind this build did not know is
+    /// replaced.
+    pub fn set_kind(&mut self, kind: DimensionKind) {
+        self.kind = kind;
+        self.unknown_kind = None;
+    }
+
+    /// The measured distance in mm: along the points, across, up, the
+    /// radius or the diameter, as the kind says; 0 when nothing is
+    /// measured and for a kind whose value is not one length (an angle,
+    /// a list or nothing: [`LinearDimension::value`]). The value as drawn
+    /// is [`LinearDimension::value_text`].
     pub fn value_mm(&self) -> f64 {
-        self.kind
-            .measure(self.start, self.end)
+        self.effective_kind()
+            .and_then(|kind| kind.measure(self.start, self.end))
             .map_or(0.0, |(_, length)| length)
     }
 
-    /// The value as drawn: prefix, the distance to `precision` decimals in
-    /// the style's unit, the unit and the suffix. A radius reads `R` before
-    /// the number.
-    pub fn value_text(&self) -> String {
-        if self.kind == DimensionKind::Radial {
-            let mut style = self.style.clone();
-            style.prefix.push('R');
-            return style.value_text(self.value_mm(), self.precision);
+    /// Every point of the dimension mapped by `f`: `start`, `end`, and the
+    /// `vertex`, `origin` and `points` of the #2906 kinds. A move, a paste
+    /// or any other transform of the dimension goes through here, so no
+    /// point is left behind. `text_at` is relative to the line and stays.
+    pub fn map_points(&mut self, mut f: impl FnMut(Point) -> Point) {
+        self.start = f(self.start);
+        self.end = f(self.end);
+        for p in (self.vertex.iter_mut())
+            .chain(self.origin.iter_mut())
+            .chain(self.points.iter_mut())
+        {
+            *p = f(*p);
         }
-        self.style.value_text(self.value_mm(), self.precision)
     }
 
     /// How many of `DimensionDrawing::strokes` are extension lines, first:
-    /// a radial dimension has none.
+    /// two for an aligned, horizontal, vertical or angular dimension, one
+    /// more per further point of a baseline, none for the other kinds.
     pub fn extension_strokes(&self) -> usize {
-        if self.kind == DimensionKind::Radial {
-            0
-        } else {
-            EXTENSION_STROKES
+        match self.effective_kind() {
+            Some(
+                DimensionKind::Aligned
+                | DimensionKind::Horizontal
+                | DimensionKind::Vertical
+                | DimensionKind::Angular,
+            ) => EXTENSION_STROKES,
+            Some(DimensionKind::Baseline) => EXTENSION_STROKES + self.points.len(),
+            _ => 0,
         }
     }
 
@@ -169,7 +256,7 @@ impl LinearDimension {
     }
 
     /// The side of `start`–`end` the dimension line stands on: 1 or -1.
-    fn side(&self) -> f64 {
+    pub(crate) fn side(&self) -> f64 {
         if self.offset < 0.0 { -1.0 } else { 1.0 }
     }
 
@@ -181,16 +268,37 @@ impl LinearDimension {
 
     /// The length of the value's text along its line.
     pub fn label_length(&self) -> f64 {
-        self.style.text_width * self.value_text().chars().count().max(1) as f64
+        self.text_length(&self.value_text())
+    }
+
+    /// The length of `text` written in the dimension's style, along its
+    /// line; at least one character long.
+    pub fn text_length(&self, text: &str) -> f64 {
+        self.style.text_width * text.chars().count().max(1) as f64
     }
 
     /// What the dimension draws; `None` when it measures nothing (its
     /// points the same, or level for a horizontal or vertical one), a
     /// number in it is not finite or its text height is not above zero.
     /// A radial dimension draws its leader from the centre with one arrow
-    /// on the circle and no extension lines.
+    /// on the circle and no extension lines. The #2906 kinds draw as
+    /// `pcb_dimension_drawing` says. A kind this build does not know draws
+    /// nothing (`None`).
     pub fn drawing(&self) -> Option<DimensionDrawing> {
-        let (along, length) = self.kind.measure(self.start, self.end)?;
+        let kind = self.effective_kind()?;
+        match kind {
+            DimensionKind::Aligned
+            | DimensionKind::Horizontal
+            | DimensionKind::Vertical
+            | DimensionKind::Radial => {}
+            DimensionKind::Diameter => return self.diameter_drawing(),
+            DimensionKind::CenterMark => return self.center_mark_drawing(),
+            DimensionKind::Angular => return self.angular_drawing(),
+            DimensionKind::Baseline => return self.baseline_drawing(),
+            DimensionKind::Datum => return self.datum_drawing(),
+            DimensionKind::Leader => return self.leader_drawing(),
+        }
+        let (along, length) = kind.measure(self.start, self.end)?;
         let style = &self.style;
         let numbers = [
             self.start.x,
@@ -212,14 +320,11 @@ impl LinearDimension {
         let normal = Point::new(-along.y, along.x);
         let side = self.side();
         let shift = |p: Point, by: Point, k: f64| Point::new(p.x + by.x * k, p.y + by.y * k);
-        let is_radial = self.kind == DimensionKind::Radial;
+        let is_radial = kind == DimensionKind::Radial;
         let offset = if is_radial { 0.0 } else { self.offset };
         // A horizontal or vertical line measures `end` brought level with
         // `start`; its extension line runs from `end` to that line.
-        let levelled = matches!(
-            self.kind,
-            DimensionKind::Horizontal | DimensionKind::Vertical
-        );
+        let levelled = matches!(kind, DimensionKind::Horizontal | DimensionKind::Vertical);
         let far = if levelled {
             shift(self.start, along, length)
         } else {
@@ -296,19 +401,25 @@ impl LinearDimension {
             DimensionTextPosition::Manual => self.text_at,
         };
         let label_at = shift(shift(middle, along, text_at.x), normal, text_at.y);
+        let label_rotation_deg = upright(along.y.atan2(along.x).to_degrees());
         Some(DimensionDrawing {
             strokes,
             filled_arrows,
             label_at,
-            label_rotation_deg: upright(along.y.atan2(along.x).to_degrees()),
+            label_rotation_deg,
             value_mm: length,
+            labels: vec![DimensionLabel {
+                at: label_at,
+                rotation_deg: label_rotation_deg,
+                text: self.value_text(),
+            }],
         })
     }
 }
 
 /// `degrees` turned half a turn when it would read upside down, into
 /// `-90 < degrees <= 90`: text running straight down reads bottom to top.
-fn upright(degrees: f64) -> f64 {
+pub(crate) fn upright(degrees: f64) -> f64 {
     if degrees > 90.0 {
         degrees - 180.0
     } else if degrees <= -90.0 {

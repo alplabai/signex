@@ -319,8 +319,6 @@ define_ids! {
     VARIANT_MANAGER_STYLE_MARKED_DETAIL = "variant-manager-style-marked-detail";
     VARIANT_MANAGER_STYLE_DELTA = "variant-manager-style-delta";
     VARIANT_MANAGER_STYLE_DELTA_DETAIL = "variant-manager-style-delta-detail";
-    // Open in BOM Studio with no sheet of the project open (#2949).
-    VARIANT_MANAGER_BOM_NO_SHEET = "variant-manager-bom-no-sheet";
     VARIANT_MANAGER_DUPLICATE = "variant-manager-duplicate";
     VARIANT_MANAGER_SET_DEFAULT = "variant-manager-set-default";
     VARIANT_MANAGER_DEFAULT = "variant-manager-default";

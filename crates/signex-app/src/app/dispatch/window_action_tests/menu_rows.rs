@@ -61,6 +61,9 @@ const BOARD_ROWS: &[&str] = &[
     "board_sketch",
     "gloss_selected_routes",
     "add_teardrops",
+    // #3499: the dialog opens on the board the window shows.
+    "remove_unused_pad_shapes",
+    "restore_pad_shapes",
     "board_shape_from_selection",
     "keepout_from_selection",
     "arrange_in_box",

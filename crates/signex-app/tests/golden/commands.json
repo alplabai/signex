@@ -1550,7 +1550,37 @@
     "category": "place"
   },
   {
+    "id": "place_board_dimension_angular",
+    "group": "Pcb",
+    "category": "place"
+  },
+  {
+    "id": "place_board_dimension_baseline",
+    "group": "Pcb",
+    "category": "place"
+  },
+  {
+    "id": "place_board_dimension_center_mark",
+    "group": "Pcb",
+    "category": "place"
+  },
+  {
+    "id": "place_board_dimension_datum",
+    "group": "Pcb",
+    "category": "place"
+  },
+  {
+    "id": "place_board_dimension_diameter",
+    "group": "Pcb",
+    "category": "place"
+  },
+  {
     "id": "place_board_dimension_horizontal",
+    "group": "Pcb",
+    "category": "place"
+  },
+  {
+    "id": "place_board_dimension_leader",
     "group": "Pcb",
     "category": "place"
   },
@@ -2215,6 +2245,11 @@
     "category": "pcb"
   },
   {
+    "id": "remove_unused_pad_shapes",
+    "group": "Pcb",
+    "category": "pcb"
+  },
+  {
     "id": "rename_net_class",
     "group": "Pcb",
     "category": "design"
@@ -2278,6 +2313,11 @@
     "id": "resolve",
     "group": "General",
     "category": "file"
+  },
+  {
+    "id": "restore_pad_shapes",
+    "group": "Pcb",
+    "category": "pcb"
   },
   {
     "id": "restore_workspace_snapshot",

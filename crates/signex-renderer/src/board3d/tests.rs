@@ -67,6 +67,7 @@ fn pad(layer: &str) -> Pad {
         custom_outline: Vec::new(),
         rotation: 0.0,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         net_locked: false,
         thermal: Default::default(),
         mask: Default::default(),
@@ -128,6 +129,7 @@ fn board() -> PcbBoard {
             net: 1,
             locked: false,
             layer_sizes: None,
+            removed_rings: Vec::new(),
             via_type: ViaType::Through,
             unknown_columns: Default::default(),
         }],
@@ -380,6 +382,7 @@ fn via_at(id: u128, x: f64, y: f64) -> Via {
         unknown_columns: Default::default(),
         attributes: Default::default(),
         layer_sizes: None,
+        removed_rings: Vec::new(),
         locked: false,
     }
 }

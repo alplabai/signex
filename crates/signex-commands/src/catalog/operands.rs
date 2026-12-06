@@ -1186,11 +1186,13 @@ pub const SET_PAD_THERMAL_RELIEF: &[Operand] = &[
 
 mod block_diagram;
 mod board;
+mod pad_shapes;
 mod pcb_sync;
 mod project;
 mod rooms;
 pub use block_diagram::{GENERATE_BLOCK_DIAGRAM, REGENERATE_BLOCK_DIAGRAM};
 pub use board::*;
+pub use pad_shapes::{REMOVE_PAD_SHAPES, RESTORE_PAD_SHAPES};
 pub use pcb_sync::*;
 pub use project::PROJECT_SET_RAIL;
 pub use rooms::{ARRANGE_ROOM, AUTO_PLACE, CREATE_ROOMS, PLACE_ROOM};

@@ -65,6 +65,7 @@ pub fn kind_glyph(kind: &TabKind) -> signex_i18n::MessageId {
         TabKind::DesignChecklist(_) => ids::CHECKLIST_TAB_KIND,
         TabKind::BlockDiagram(_) => ids::BLOCK_DIAGRAM_TAB_KIND,
         TabKind::Notebook(_) | TabKind::DesignReport(_) => ids::NOTEBOOK_TAB_KIND,
+        TabKind::BomStudio(_) => ids::PANELS_TAB_KIND_BOM_STUDIO,
     }
 }
 

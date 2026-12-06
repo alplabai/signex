@@ -241,6 +241,10 @@ mod board_dimension_settings;
 // arc in the same undo step.
 #[path = "regression/board_dimension_kinds.rs"]
 mod board_dimension_kinds;
+// #2906: diameter, centre mark, angular, baseline, datum and leader
+// dimensions placed, following what they measure, saved and read back.
+#[path = "regression/board_dimension_kinds_2906.rs"]
+mod board_dimension_kinds_2906;
 // #1312 PR 2: Back Annotate.
 #[path = "regression/back_annotate.rs"]
 mod back_annotate;

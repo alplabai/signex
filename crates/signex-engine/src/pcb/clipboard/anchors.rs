@@ -70,8 +70,16 @@ fn pad_anchors(pad: &Pad) -> Vec<Point> {
     vec![pad.position]
 }
 
+/// Every point of a dimension: `start`, `end`, then an angular vertex, a
+/// datum origin and the listed points (#2906), so two baselines sharing a
+/// base and a first point but not the rest are not one copy.
 fn dimension_anchors(dimension: &LinearDimension) -> Vec<Point> {
-    vec![dimension.start, dimension.end]
+    [dimension.start, dimension.end]
+        .into_iter()
+        .chain(dimension.vertex)
+        .chain(dimension.origin)
+        .chain(dimension.points.iter().copied())
+        .collect()
 }
 
 fn graphic_anchors(graphic: &BoardGraphic) -> Vec<Point> {

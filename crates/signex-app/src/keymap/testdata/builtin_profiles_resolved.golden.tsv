@@ -377,6 +377,8 @@ signex_standard	hint	-	-	set_via_span
 signex_standard	hint	-	-	stitch_vias
 signex_standard	hint	-	-	add_teardrops
 signex_standard	hint	-	-	remove_teardrops
+signex_standard	hint	-	-	remove_unused_pad_shapes
+signex_standard	hint	-	-	restore_pad_shapes
 signex_standard	hint	-	-	set_teardrop_rule
 signex_standard	hint	-	-	set_pad_teardrop
 signex_standard	hint	-	-	gloss_selected_routes
@@ -402,6 +404,12 @@ signex_standard	hint	-	-	place_board_dimension
 signex_standard	hint	-	-	place_board_dimension_horizontal
 signex_standard	hint	-	-	place_board_dimension_vertical
 signex_standard	hint	-	-	place_board_dimension_radial
+signex_standard	hint	-	-	place_board_dimension_diameter
+signex_standard	hint	-	-	place_board_dimension_angular
+signex_standard	hint	-	-	place_board_dimension_baseline
+signex_standard	hint	-	-	place_board_dimension_datum
+signex_standard	hint	-	-	place_board_dimension_leader
+signex_standard	hint	-	-	place_board_dimension_center_mark
 signex_standard	hint	-	-	place_board_line
 signex_standard	hint	-	-	place_board_graphic_arc
 signex_standard	hint	-	-	place_board_circle
@@ -1142,6 +1150,8 @@ classic	hint	-	-	set_via_span
 classic	hint	-	-	stitch_vias
 classic	hint	-	-	add_teardrops
 classic	hint	-	-	remove_teardrops
+classic	hint	-	-	remove_unused_pad_shapes
+classic	hint	-	-	restore_pad_shapes
 classic	hint	-	-	set_teardrop_rule
 classic	hint	-	-	set_pad_teardrop
 classic	hint	-	-	gloss_selected_routes
@@ -1167,6 +1177,12 @@ classic	hint	-	-	place_board_dimension
 classic	hint	-	-	place_board_dimension_horizontal
 classic	hint	-	-	place_board_dimension_vertical
 classic	hint	-	-	place_board_dimension_radial
+classic	hint	-	-	place_board_dimension_diameter
+classic	hint	-	-	place_board_dimension_angular
+classic	hint	-	-	place_board_dimension_baseline
+classic	hint	-	-	place_board_dimension_datum
+classic	hint	-	-	place_board_dimension_leader
+classic	hint	-	-	place_board_dimension_center_mark
 classic	hint	-	-	place_board_line
 classic	hint	-	-	place_board_graphic_arc
 classic	hint	-	-	place_board_circle

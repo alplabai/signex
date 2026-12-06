@@ -1,6 +1,7 @@
 //! The Dimension panel (#2373, #2523, mockup row 101): the measured Value
 //! on a headline card (the header puts it above the search), the
-//! illustration, then where it stands (Start, End, Offset) and under a
+//! illustration, then its Type, where it stands (Start, End, Offset), a
+//! leader's Note or a datum's Axis (`dimension_kind`, #2906) and under a
 //! Style subhead: line width, text height, decimals and layer; then its
 //! Arrows, Text, Extension Lines, and Units and Format (`dimension_style`,
 //! #2868). Lengths and the Value follow the board's Units, mm or mils
@@ -16,6 +17,7 @@ use signex_types::pcb_dimension_kind::DimensionKind;
 use signex_types::schematic::Point;
 use uuid::Uuid;
 
+use super::dimension_kind;
 use super::drawing::dimension as dd;
 use super::linked::{
     Segment, illustration, linked, linked_row, prefixed, segments, two_fields, unit, with_unit,
@@ -66,23 +68,27 @@ fn length_unit(look: Look<'_>) -> (Unit, MessageId) {
 
 /// The Value the card shows: as drawn (in mm) while the board shows mm; in
 /// mils the length its kind measures to the same decimals, a radius after
-/// `R` (#2507). A selection whose points, kinds or decimals differ keeps
-/// the drawn text. `None` before it is placed.
+/// `R` (#2507), a diameter after `⌀` (#2906). An angle, a list of values or
+/// a note (#2906), and a selection whose points, kinds or decimals differ,
+/// keep the drawn text. `None` before it is placed.
 fn headline(look: Look<'_>, f: &DimensionFacts) -> Option<String> {
     let drawn = f.value.clone()?;
     let in_mils = || {
         let ((Some(x0), Some(y0)), (Some(x1), Some(y1))) = (f.start, f.end) else {
             return None;
         };
+        let kind = f.kind?;
+        let mark = match kind {
+            DimensionKind::Aligned | DimensionKind::Horizontal | DimensionKind::Vertical => "",
+            DimensionKind::Radial => "R",
+            DimensionKind::Diameter => "⌀",
+            _ => return None,
+        };
         let mut measured =
             LinearDimension::new(Uuid::nil(), Point::new(x0, y0), Point::new(x1, y1), 0.0);
-        measured.kind = f.kind?;
+        measured.set_kind(kind);
         let mils = measured.value_mm() / mm_per(Unit::Mil);
-        let number = format!("{:.*}", usize::from(f.precision?), mils);
-        let number = match measured.kind {
-            DimensionKind::Radial => format!("R{number}"),
-            _ => number,
-        };
+        let number = format!("{mark}{:.*}", usize::from(f.precision?), mils);
         let line = t!(look.ctx.i18n, ids::PCB_PRIM_DIM_VALUE_MIL, "value" => number);
         Some(line.into_string())
     };
@@ -166,9 +172,11 @@ fn properties<'a>(look: Look<'a>, f: &'a DimensionFacts) -> Option<Element<'a, P
         false,
         None,
     );
+    dimension_kind::push_type_row(&mut s, look, f);
     // What a dimension not placed yet measures is its clicks'.
     if !common.target.is_placement() {
         push_placement_rows(&mut s, look, f);
+        dimension_kind::push_kind_rows(&mut s, look, f);
     }
     s.push(
         common,
@@ -321,6 +329,8 @@ mod tests {
             layer: None,
             layers: Vec::new(),
             style: Default::default(),
+            note: Some(String::new()),
+            axis: Some(Default::default()),
         };
         let section = properties(Look::of(&ctx), &f).expect("the section");
         let note = t!(ctx.i18n, ids::PCB_PRIM_DIM_LAYER_NOTE).into_string();
@@ -343,6 +353,8 @@ mod tests {
             layer: None,
             layers: Vec::new(),
             style: Default::default(),
+            note: Some(String::new()),
+            axis: Some(Default::default()),
         }
     }
 
@@ -514,5 +526,75 @@ mod tests {
         assert_eq!(typed_length_mm("wide", Unit::Mil), None);
         assert!(is_dimension_length(F::LineWidth));
         assert!(!is_dimension_length(F::Precision));
+    }
+
+    /// #2906: a read-only Type row names the kind, Mixed for kinds that
+    /// differ.
+    #[test]
+    fn the_type_row_names_the_kind() {
+        let ctx = ctx_in(Unit::Mm);
+        let name = |id| t!(ctx.i18n, id).into_string();
+        let (texts, _) = shown(&ctx, &sample());
+        assert!(texts.contains(&name(ids::PCB_PRIM_DIM_TYPE)), "{texts:?}");
+        assert!(texts.contains(&name(ids::PCB_PRIM_DIM_TYPE_ALIGNED)));
+        let diameter = DimensionFacts {
+            kind: Some(DimensionKind::Diameter),
+            ..sample()
+        };
+        let (texts, _) = shown(&ctx, &diameter);
+        assert!(texts.contains(&name(ids::PCB_PRIM_DIM_TYPE_DIAMETER)));
+        let mixed = DimensionFacts {
+            kind: None,
+            ..sample()
+        };
+        let (texts, _) = shown(&ctx, &mixed);
+        assert!(texts.contains(&name(ids::PCB_PRIM_MIXED)), "{texts:?}");
+    }
+
+    /// #2906: a leader shows its note in a Note field, a datum its Axis;
+    /// neither row shows for another kind.
+    #[test]
+    fn a_leader_shows_its_note_and_a_datum_its_axis() {
+        let ctx = ctx_in(Unit::Mm);
+        let name = |id| t!(ctx.i18n, id).into_string();
+        let (texts, _) = shown(&ctx, &sample());
+        assert!(!texts.contains(&name(ids::PCB_PRIM_DIM_NOTE)), "{texts:?}");
+        assert!(!texts.contains(&name(ids::PCB_PRIM_DIM_AXIS)), "{texts:?}");
+        let leader = DimensionFacts {
+            kind: Some(DimensionKind::Leader),
+            note: Some("See note 3".into()),
+            ..sample()
+        };
+        let (texts, inputs) = shown(&ctx, &leader);
+        assert!(texts.contains(&name(ids::PCB_PRIM_DIM_NOTE)), "{texts:?}");
+        assert!(inputs.iter().any(|i| i == "See note 3"), "{inputs:?}");
+        let datum = DimensionFacts {
+            kind: Some(DimensionKind::Datum),
+            ..sample()
+        };
+        let (texts, _) = shown(&ctx, &datum);
+        assert!(texts.contains(&name(ids::PCB_PRIM_DIM_AXIS)), "{texts:?}");
+        assert!(!texts.contains(&name(ids::PCB_PRIM_DIM_NOTE)));
+    }
+
+    /// #2906: in mils a diameter reads `⌀` before its number; an angle
+    /// keeps its drawn text, which has no length unit.
+    #[test]
+    fn in_mils_a_diameter_reads_its_sign_and_an_angle_its_degrees() {
+        let ctx = ctx_in(Unit::Mil);
+        let diameter = DimensionFacts {
+            kind: Some(DimensionKind::Diameter),
+            end: (Some(0.0), Some(12.7)),
+            value: Some("⌀25.40mm".into()),
+            ..sample()
+        };
+        let value = t!(ctx.i18n, ids::PCB_PRIM_DIM_VALUE_MIL, "value" => "⌀1000.00").into_string();
+        assert!(headline_texts(&ctx, &diameter).contains(&value));
+        let angle = DimensionFacts {
+            kind: Some(DimensionKind::Angular),
+            value: Some("90.00°".into()),
+            ..sample()
+        };
+        assert!(headline_texts(&ctx, &angle).contains(&"90.00°".to_string()));
     }
 }

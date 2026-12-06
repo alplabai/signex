@@ -253,6 +253,10 @@ pub struct Pad {
     /// on every layer. Saved in the optional `layer_sizes` pad column.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layer_sizes: Option<LayerSizes<Point>>,
+    /// Copper layers whose ring Remove Unused Pad Shapes took off (#3499),
+    /// as layer tokens; the hole stays. See [`crate::pcb_pad_rings`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub removed_rings: Vec<String>,
     /// The pad's own thermal relief values (#2593), each `None` following
     /// the pour. Saved in the optional `thermal` pad column.
     #[serde(default, skip_serializing_if = "PadThermal::is_rule")]
@@ -438,6 +442,10 @@ pub struct Via {
     /// on every layer. Saved in the optional `layer_sizes` via column.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layer_sizes: Option<LayerSizes<f64>>,
+    /// Copper layers whose ring Remove Unused Pad Shapes took off (#3499),
+    /// as layer tokens; the barrel stays. See [`crate::pcb_pad_rings`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub removed_rings: Vec<String>,
     /// Mask and tenting settings (#2378); the lock is `locked`.
     #[serde(default, skip_serializing_if = "ViaAttributes::is_default")]
     pub attributes: ViaAttributes,

@@ -319,6 +319,7 @@ fn history_target_of(
         | crate::app::TabKind::LayerStack
         | crate::app::TabKind::PinTable
         | crate::app::TabKind::VariantManager(_)
+        | crate::app::TabKind::BomStudio(_)
         | crate::app::TabKind::DesignChecklist(_) => None,
         // The diagram's own file; a restore reads it back into the tab.
         crate::app::TabKind::BlockDiagram(path) => Some(path.clone()),

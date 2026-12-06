@@ -127,6 +127,20 @@ fn row_fields_and_facts_fill_their_columns() {
     }
 }
 
+/// #1297: the Lifecycle column holds the row's state key, whatever the
+/// facts say; the panel words it.
+#[test]
+fn the_lifecycle_column_holds_the_rows_state_key() {
+    let mut r = row("C1", &[]);
+    for state in crate::LifecycleState::ALL {
+        r.state = state;
+        assert_eq!(
+            column_value(&r, &RowFacts::default(), None, &ColumnKey::Lifecycle),
+            CellValue::Text(state.as_str().into())
+        );
+    }
+}
+
 #[test]
 fn empty_and_unreadable_values_are_not_set() {
     let r = row(

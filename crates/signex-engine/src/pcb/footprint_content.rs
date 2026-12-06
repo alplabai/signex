@@ -337,7 +337,9 @@ fn check_property_finite(property: &PcbProperty) -> Result<(), BoardCommandError
 /// its pad. A number `old` lacks gets no net. Refused, before anything is
 /// written, when `new` has fewer pads of a number than `old` and one of the
 /// old pads left over holds a net or a lock ([`carry_would_lose`]); a count
-/// difference that loses nothing is carried as far as it goes.
+/// difference that loses nothing is carried as far as it goes. The removed
+/// rings (#3499) are carried the same way; a number `new` lacks drops its
+/// pad's list, and a token the new pad does not span stays, stale.
 fn carry_pad_nets(old: &Footprint, new: &mut Footprint) -> Result<(), BoardCommandError> {
     if let Some(lost) = carry_would_lose(old, new) {
         return Err(lost);
@@ -346,7 +348,7 @@ fn carry_pad_nets(old: &Footprint, new: &mut Footprint) -> Result<(), BoardComma
     for pad in &old.pads {
         old_by_number.entry(&pad.number).or_default().push(pad);
     }
-    let carried: Vec<(Option<PadNet>, bool)> = {
+    let carried: Vec<(Option<PadNet>, bool, Vec<String>)> = {
         let mut seen: HashMap<&str, usize> = HashMap::new();
         new.pads
             .iter()
@@ -359,13 +361,15 @@ fn carry_pad_nets(old: &Footprint, new: &mut Footprint) -> Result<(), BoardComma
                 (
                     from.and_then(|p| p.net.clone()),
                     from.is_some_and(|p| p.net_locked),
+                    from.map(|p| p.removed_rings.clone()).unwrap_or_default(),
                 )
             })
             .collect()
     };
-    for (pad, (net, locked)) in new.pads.iter_mut().zip(carried) {
+    for (pad, (net, locked, rings)) in new.pads.iter_mut().zip(carried) {
         pad.net = net;
         pad.net_locked = locked;
+        pad.removed_rings = rings;
     }
     Ok(())
 }

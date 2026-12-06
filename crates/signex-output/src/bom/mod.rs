@@ -32,6 +32,8 @@ pub(crate) mod csv;
 mod expression_tests;
 mod html;
 #[cfg(test)]
+mod lifecycle_tests;
+#[cfg(test)]
 mod pricing_tests;
 mod template;
 #[cfg(test)]
@@ -42,11 +44,13 @@ mod xlsx;
 pub use cells::{MEMBERS_DIFFER, cell_number, cell_text, money, total_lines, unit_money};
 pub use csv::emit as csv_emit;
 pub use html::emit as html_emit;
+pub use signex_bom::lifecycle;
+pub use signex_bom::studio;
 pub use signex_bom::{
     BomGrouping, BomIssueSeverity, BomMetadata, BomPrice, BomRow, BomRule, BomRuleOptions,
     BomTable, BomValidationIssue, BomValidationReport, BuildOrder, ComputedCell, ComputedColumn,
-    ComputedIssue, PriceBook, PriceQuote, PricedBom, Shortfall, library_row_key, line_fields,
-    line_key, mpn_key, price_of, price_totals, priced_bom,
+    ComputedIssue, LifecycleBook, PriceBook, PriceQuote, PricedBom, Shortfall, library_row_key,
+    line_fields, line_key, mpn_key, price_of, price_totals, priced_bom,
 };
 pub use template::{columns_of_template, template_of_columns};
 pub use xlsx::emit as xlsx_emit;
@@ -78,6 +82,9 @@ pub struct BomOptions {
     /// The project's alternates per BOM line (#2938), shown in the
     /// Alternates column. Empty: the column stays blank.
     pub alternates: Vec<signex_types::project::BomLineAlternates>,
+    /// The library state of each part (#1297), shown in the Lifecycle
+    /// column. Empty: every part reads Unknown.
+    pub lifecycle_book: signex_bom::LifecycleBook,
     /// Boards built (#3463): Buy Qty and Ext. Price are priced for this
     /// many boards (`signex_bom::apply_prices_for_boards`); Qty stays per
     /// board. 0 reads as 1.
@@ -104,6 +111,7 @@ impl Default for BomOptions {
             price_book: signex_bom::PriceBook::default(),
             board_left_out: Vec::new(),
             alternates: Vec::new(),
+            lifecycle_book: signex_bom::LifecycleBook::default(),
             boards: 1,
         }
     }
@@ -141,6 +149,9 @@ pub enum BomColumn {
     Computed(signex_bom::ComputedColumn),
     /// The line's alternate parts, most preferred first (#2938).
     Alternates,
+    /// The line's library lifecycle: Active, NRND, EOL, Draft, In review or
+    /// Unknown; the worst among a grouped line's parts (#1297).
+    Lifecycle,
 }
 
 impl BomColumn {
@@ -175,6 +186,7 @@ impl BomColumn {
             Self::PriceAge => "Price Age",
             Self::Computed(column) => column.name(),
             Self::Alternates => "Alternates",
+            Self::Lifecycle => "Lifecycle",
         }
     }
 }
@@ -244,6 +256,12 @@ fn rolled_up(ctx: &ExportContext, opts: &BomOptions) -> (BomContext, BomTable) {
     let (mut table, members) = build_table_with_members(&bom_ctx, &engine_options_from_opts(opts));
     signex_bom::apply_prices_for_boards(&mut table, &opts.price_book, opts.boards);
     signex_bom::apply_alternates(&mut table, &opts.alternates);
+    signex_bom::apply_lifecycles(
+        &mut table,
+        &members,
+        &bom_ctx.components,
+        &opts.lifecycle_book,
+    );
     signex_bom::apply_computed_columns(
         &mut table,
         &members,

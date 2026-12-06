@@ -251,6 +251,8 @@ set_via_span	modify	Set the copper layers vias span	-	PCB	-	-	RequiresDocument(P
 stitch_vias	pcb	Fill the selected areas, or every pour, with vias of their net on a grid, clear of other nets	Via Stitching	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,id:text?,start:point/mm?,end:point/mm?,net:text?,pitch:length/mm?
 add_teardrops	pcb	Add teardrops where tracks of the selected nets, or of every net, enter a pad or via	Add Teardrops	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,net:text?
 remove_teardrops	pcb	Remove the teardrops of the selected nets, or of every net	Remove Teardrops	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,net:text?
+remove_unused_pad_shapes	pcb	Remove the rings of vias and through-hole pads on inner layers where nothing connects to them	Remove Unused Pad Shapes…	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets?,nets:text?,kinds:text?,include_outer:bool?
+restore_pad_shapes	pcb	Put back the removed rings of vias and through-hole pads	Restore Pad Shapes…	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets?,nets:text?,kinds:text?,layers:text?
 set_teardrop_rule	pcb	Set the board's teardrop rule: which pads and vias take teardrops, and how wide and long they are	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,pads:bool?,vias:bool?,width_share:text?,length_share:text?
 set_pad_teardrop	pcb	Set whether pads take teardrops: always, never, or as the board's teardrop rule says	-	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets,teardrop:text
 gloss_selected_routes	pcb	Shorten the selected routes by cutting their corners where the clearance allows	Gloss Selected Routes	PCB	-	-	RequiresDocument(Pcb)	mutates_doc,undoable	document:document,ids:targets
@@ -276,6 +278,12 @@ place_board_dimension	place	Place an aligned dimension on the board, measured al
 place_board_dimension_horizontal	place	Place a linear dimension on the board, measured across	Linear Horizontal	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-
 place_board_dimension_vertical	place	Place a linear dimension on the board, measured up or down	Linear Vertical	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-
 place_board_dimension_radial	place	Place a radial dimension on an arc or circle of the board	Radial	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-
+place_board_dimension_diameter	place	Place a diameter dimension on an arc or circle of the board	Diameter	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-
+place_board_dimension_angular	place	Place an angular dimension on the board, the angle between two edges	Angular	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-
+place_board_dimension_baseline	place	Place a baseline dimension on the board, each point measured from one base	Baseline	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-
+place_board_dimension_datum	place	Place a datum dimension on the board, each point's offset from an origin	Datum	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-
+place_board_dimension_leader	place	Place a leader on the board, a note with an arrow	Leader	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-
+place_board_dimension_center_mark	place	Place a center mark on an arc or circle of the board	Center Mark	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-
 place_board_line	place	Draw lines on the active layer, as tracks on copper	Line	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-
 place_board_graphic_arc	place	Draw an arc by its centre, start and end on the active layer, as a track arc on copper	Arc	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-
 place_board_circle	place	Draw a full circle by its centre and a point on it on the active layer	Full Circle	PCB	-	-	RequiresDocument(Pcb)	gui_only,mutates_doc,undoable	-

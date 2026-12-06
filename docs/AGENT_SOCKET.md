@@ -256,10 +256,12 @@ Derived from the command catalog (`allow.rs`), not listed by hand:
   solid or hatched fill with its width and gap; one undo step each,
   answered with the pours and their fill, [PCB_TOOLS.md](PCB_TOOLS.md),
   "Corners and hatched fill"), and the board
-  Tools edits (#2408, #2409) `stitch_vias`, `add_teardrops`,
-  `remove_teardrops`, `gloss_selected_routes`, `board_shape_from_selection`,
+  Tools edits (#2408, #2409, #3499) `stitch_vias`, `add_teardrops`,
+  `remove_teardrops`, `remove_unused_pad_shapes`, `restore_pad_shapes`,
+  `gloss_selected_routes`, `board_shape_from_selection`,
   `keepout_from_selection` and `arrange_in_box`, each one board undo step
-  answered with the uuids it added, removed and changed
+  answered with the uuids it added, removed and changed (the pad shape
+  tools also with `pad_shapes`, the rings per copper layer)
   ([PCB_TOOLS.md](PCB_TOOLS.md), "Board Tools"), the board rule edits
   `set_teardrop_rule`, `set_pad_teardrop` and `set_pour_properties` (one
   board undo step each, answered with the rule, the pads or the pours as
