@@ -542,8 +542,7 @@ fn a_sheet_shown_as_a_channel_refuses_edits_from_the_table() {
     let _ = crate::diagnostics::init_logging();
     let mut app = app();
     all_sheets(&mut app);
-    let channels = &mut app.ui_state.compiled_design.channel_tabs;
-    channels.insert(PathBuf::from(B), 1);
+    app.set_shown_channel(PathBuf::from(B), Some(1));
     let said = crate::diagnostics::said_on_this_thread();
     typed(&mut app, B, 3, "12%");
     assert_eq!(field(&app, B, 3, "Tolerance").as_deref(), Some("10%"));

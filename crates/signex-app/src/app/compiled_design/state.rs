@@ -28,8 +28,8 @@ pub struct NamingMenu {
     pub custom: String,
 }
 
-/// The view state of the Compiled Design panel, the channel tabs and the
-/// Repeat rows of Properties.
+/// The view state of the Compiled Design panel and the Repeat rows of
+/// Properties.
 #[derive(Debug, Default)]
 pub struct CompiledDesignUi {
     pub mode: CompiledMode,
@@ -40,8 +40,8 @@ pub struct CompiledDesignUi {
     pub expanded: HashSet<usize>,
     /// The selected tree row, by row index of the result.
     pub selected: Option<usize>,
-    /// The channel each sheet file shows (1-based index); absent is Editor.
-    pub channel_tabs: HashMap<PathBuf, u32>,
+    // The channel each sheet file shows is document state, which the edit
+    // gates read (`CompiledDesigns::channel_views`, #2737).
     pub repeat_draft: Option<RepeatDraft>,
     pub naming_menu: Option<NamingMenu>,
     pub illustration_hover: IllustrationHover,

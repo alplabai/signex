@@ -377,7 +377,7 @@ fn a_channel_view_or_a_read_only_sheet_refuses_the_refresh() {
 
     let mut app = app_with_sheet(sheet_with_pin_table());
     let path = app.document_state.active_path.clone().expect("active");
-    app.ui_state.compiled_design.channel_tabs.insert(path, 1);
+    app.set_shown_channel(path, Some(1));
     refresh_says_why(&mut app, "a channel tab");
     assert_eq!(pin_table(&app).cell(0, 1), "OLD", "a channel tab");
 
