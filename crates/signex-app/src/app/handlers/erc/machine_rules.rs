@@ -19,6 +19,7 @@ use super::super::super::state::rule_profile_ui::{
 };
 use super::super::super::*;
 use super::rule_profiles::blocking;
+use crate::app::core::checks::machine_rules::MachineRulesOrigin;
 use crate::rule_profiles::{self, ProfileKind, USER_DEFAULT_PROFILE_NAME};
 
 impl Signex {
@@ -190,6 +191,9 @@ impl Signex {
             Ok(WriteOutcome::Done(done)) => {
                 if machine {
                     self.ui_state.machine_rules_problem = None;
+                    // Stored in the profile, they are the user's rules now.
+                    self.document_state
+                        .set_machine_rules_origin(MachineRulesOrigin::UserDefault);
                 } else if self.ui_state.profile_manager.failed_write == key {
                     self.ui_state.profile_manager.failed_write = None;
                 }
@@ -246,10 +250,59 @@ impl Signex {
         Task::none()
     }
 
+    /// Put where a check's rules came from in its report's `rule_set` (#3600):
+    /// `rule_source`, and `rule_source_note` when the built-in defaults stand
+    /// in for the machine's rules. Returns the warning the report carries
+    /// when the `User Default` profile could not be read.
+    pub(crate) fn insert_rule_source(
+        &self,
+        project_stores_rules: bool,
+        rule_set: &mut serde_json::Map<String, serde_json::Value>,
+    ) -> Option<String> {
+        let machine = &self.document_state.machine_rules;
+        rule_set.insert(
+            "rule_source".into(),
+            machine.rule_source(project_stores_rules).into(),
+        );
+        let note = self.rule_source_note(project_stores_rules)?;
+        rule_set.insert("rule_source_note".into(), note.clone().into());
+        matches!(machine.origin, MachineRulesOrigin::Unreadable(_)).then_some(note)
+    }
+
+    /// Why a check that uses the machine's rules runs with the built-in
+    /// defaults, in en-US (the check report's language); `None` when it
+    /// does not.
+    pub(crate) fn rule_source_note(&self, project_stores_rules: bool) -> Option<String> {
+        if project_stores_rules {
+            return None;
+        }
+        match &self.document_state.machine_rules.origin {
+            MachineRulesOrigin::UserDefault => None,
+            MachineRulesOrigin::NotRead => {
+                Some("no User Default rule profile was read; built-in defaults used".into())
+            }
+            MachineRulesOrigin::NoProfile => Some(
+                "the User Default rule profile does not exist on this machine; built-in \
+                 defaults used"
+                    .into(),
+            ),
+            MachineRulesOrigin::Unreadable(why) => Some(format!(
+                "the User Default rule profile could not be read, so built-in defaults were \
+                 used: {why}"
+            )),
+        }
+    }
+
     /// Boot task, after the migration: read the `User Default` profile into
     /// the in-memory machine rules.
     pub(crate) fn load_user_default_task() -> Task<Message> {
-        let Some(dir) = rule_profiles::profiles_dir() else {
+        Self::load_user_default_task_from(rule_profiles::profiles_dir())
+    }
+
+    /// [`Self::load_user_default_task`] from the profile library `dir`; a
+    /// headless run reads the user's own (`rule_profiles::user_profiles_dir`).
+    pub(crate) fn load_user_default_task_from(dir: Option<std::path::PathBuf>) -> Task<Message> {
+        let Some(dir) = dir else {
             return Task::done(Message::Erc(ErcMsg::UserDefaultLoaded(Arc::new(Ok(None)))));
         };
         blocking(
@@ -272,6 +325,8 @@ impl Signex {
                     resolved.pin_matrix,
                     profile.drc.clone(),
                 );
+                self.document_state
+                    .set_machine_rules_origin(MachineRulesOrigin::UserDefault);
                 if !resolved.unrecognised.is_empty() {
                     crate::diagnostics::log_info(format!(
                         "The User Default rule profile holds {} entries from a newer Signex; \
@@ -280,7 +335,11 @@ impl Signex {
                     ));
                 }
             }
-            Ok(None) => self.ui_state.machine_rules_problem = None,
+            Ok(None) => {
+                self.ui_state.machine_rules_problem = None;
+                self.document_state
+                    .set_machine_rules_origin(MachineRulesOrigin::NoProfile);
+            }
             // The file stays as it is: a later edit refuses to replace an
             // unreadable profile, so the user's file is never overwritten.
             Err(why) => {
@@ -290,6 +349,8 @@ impl Signex {
                     rule_profiles::file_name_for(USER_DEFAULT_PROFILE_NAME)
                 ));
                 self.ui_state.machine_rules_problem = Some(why.clone());
+                self.document_state
+                    .set_machine_rules_origin(MachineRulesOrigin::Unreadable(why.clone()));
             }
         }
         Task::none()

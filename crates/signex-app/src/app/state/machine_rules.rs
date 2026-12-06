@@ -31,6 +31,14 @@ impl DocumentState {
         self.machine_rules.adopt(severity, pin_matrix, drc);
     }
 
+    /// [`MachineRules::set_origin`](crate::app::core::checks::machine_rules::MachineRules::set_origin).
+    pub(crate) fn set_machine_rules_origin(
+        &mut self,
+        origin: crate::app::core::checks::machine_rules::MachineRulesOrigin,
+    ) {
+        self.machine_rules.set_origin(origin);
+    }
+
     /// [`MachineRules::lock`](crate::app::core::checks::machine_rules::MachineRules::lock).
     pub(crate) fn lock_machine_rules(&mut self, why: String) {
         self.machine_rules.lock(why);
