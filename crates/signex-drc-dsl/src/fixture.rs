@@ -316,6 +316,7 @@ fn via(n: u128, at: (f64, f64), net: u32) -> Via {
         net,
         locked: false,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         via_type: ViaType::Through,
         unknown_columns: Default::default(),
     }
@@ -342,6 +343,7 @@ fn pad(n: u128, at: (f64, f64), net: Option<u32>, pad_type: PadType) -> Pad {
         trapezoid_delta: Default::default(),
         custom_outline: Vec::new(),
         layer_sizes: None,
+        removed_rings: Vec::new(),
         net_locked: false,
         thermal: Default::default(),
         mask: Default::default(),

@@ -30,6 +30,7 @@ fn pad(n: u128, x: f64, y: f64, net: u32) -> Pad {
         thermal: Default::default(),
         mask: Default::default(),
         layer_sizes: None,
+        removed_rings: Vec::new(),
         unknown: Default::default(),
         unknown_columns: Default::default(),
     }
@@ -83,6 +84,7 @@ fn via(n: u128, at: (f64, f64), net: u32) -> Via {
         unknown_columns: Default::default(),
         attributes: Default::default(),
         layer_sizes: None,
+        removed_rings: Vec::new(),
         locked: false,
     }
 }

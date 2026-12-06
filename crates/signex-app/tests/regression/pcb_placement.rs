@@ -42,6 +42,7 @@ fn pad(uuid: Uuid, shape: PadShape, at: (f64, f64), size: (f64, f64), rotation: 
         custom_outline: Vec::new(),
         rotation,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         net_locked: false,
         thermal: Default::default(),
         mask: Default::default(),

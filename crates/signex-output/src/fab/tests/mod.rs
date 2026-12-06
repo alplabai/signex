@@ -520,6 +520,7 @@ fn via_on(id: u128, at: Point, via_type: ViaType, layers: &[&str]) -> Via {
         unknown_columns: Default::default(),
         attributes: Default::default(),
         layer_sizes: None,
+        removed_rings: Vec::new(),
         locked: false,
     }
 }

@@ -486,6 +486,7 @@ mod tests {
             via_type: ViaType::Through,
             locked: false,
             layer_sizes: None,
+            removed_rings: Vec::new(),
             unknown_columns: Default::default(),
             attributes: Default::default(),
         };

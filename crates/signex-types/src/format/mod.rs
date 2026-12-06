@@ -40,6 +40,7 @@ mod net_parameter_repair;
 mod note_format_extras;
 mod note_layout_extras;
 mod pad_mask_cells;
+mod pad_ring_cells;
 mod pad_shape_cells;
 mod pad_slot_cells;
 mod pad_thermal_cells;
@@ -176,6 +177,8 @@ mod pour_clearance_token_tests;
 #[cfg(test)]
 mod pour_cutouts_tests;
 #[cfg(test)]
+mod removed_rings_tests;
+#[cfg(test)]
 mod refinement_tests;
 #[cfg(test)]
 mod sheet_frame_tests;
@@ -227,8 +230,8 @@ pub use pcb_token::{
     SNXPCB_FORMAT_ROOMS, SNXPCB_FORMAT_V1, SNXPCB_FORMAT_V1_8, SNXPCB_FORMAT_V1_9,
     SNXPCB_FORMAT_V1_10, SNXPCB_FORMAT_V1_11, SNXPCB_FORMAT_V1_12, SNXPCB_FORMAT_V1_13,
     SNXPCB_FORMAT_V1_15, SNXPCB_FORMAT_V1_16, SNXPCB_FORMAT_V1_17, SNXPCB_FORMAT_V1_18,
-    SNXPCB_FORMAT_V1_19, SNXPCB_VERSION, snxpcb_opens_read_only, snxpcb_read, snxpcb_refuse_save,
-    snxpcb_token,
+    SNXPCB_FORMAT_V1_19, SNXPCB_FORMAT_V1_21, SNXPCB_VERSION, snxpcb_opens_read_only, snxpcb_read,
+    snxpcb_refuse_save, snxpcb_token,
 };
 pub use sch_rows::{SchComponentRow, SchJunctionRow, SchLabelRow, SchWireRow};
 pub use sch_token::{

@@ -28,6 +28,7 @@ fn via(via_type: ViaType, layers: &[&str]) -> Via {
         net: 1,
         locked: false,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         via_type,
         unknown_columns: Default::default(),
     }

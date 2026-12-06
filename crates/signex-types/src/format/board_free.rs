@@ -12,6 +12,7 @@ use uuid::Uuid;
 use super::FormatError;
 use super::board_dimension::{self, DimensionRaw};
 use super::finite_toml;
+use super::pad_ring_cells::{read_removed_rings, removed_rings_cell};
 use super::pad_shape_cells::{
     check_shape, delta_cell, outline_cell, read_delta, read_outline, refuse_unreadable_shape,
 };
@@ -104,6 +105,10 @@ struct PadRaw {
     /// `drill_slot` cell form; absent for a pad without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     drill_slot: Option<String>,
+    /// The removed rings (#3499), in the `pads` rows' `removed_rings` cell
+    /// form; absent for a pad with every ring.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    removed_rings: Option<String>,
 }
 
 fn point(x: i64, y: i64) -> Point {
@@ -166,7 +171,8 @@ fn read_pad(row: usize, p: PadRaw) -> Result<Pad, FormatError> {
     };
     let width = p.drill.map(nm_to_mm);
     let slot = read_drill_slot(p.drill_slot.as_deref(), width, PADS, row)?;
-    let pad = Pad {
+    let removed_rings = p.removed_rings;
+    let mut pad = Pad {
         uuid: p.uuid,
         number: p.number,
         pad_type: p.pad_type,
@@ -191,9 +197,11 @@ fn read_pad(row: usize, p: PadRaw) -> Result<Pad, FormatError> {
         thermal: Default::default(),
         mask: Default::default(),
         layer_sizes,
+        removed_rings: Vec::new(),
         unknown: Default::default(),
         unknown_columns: Default::default(),
     };
+    pad.removed_rings = read_removed_rings(removed_rings.as_deref(), pad.ring_span(), PADS, row)?;
     check_shape(&pad, PADS, row)?;
     Ok(pad)
 }
@@ -307,5 +315,6 @@ fn write_pad(p: &Pad) -> Result<PadRaw, NonFiniteField> {
         trapezoid_delta: delta_cell(p)?,
         custom_outline: outline_cell(p)?,
         drill_slot: drill_slot_cell(p.drill.as_ref())?,
+        removed_rings: removed_rings_cell(&p.removed_rings, p.ring_span())?,
     })
 }

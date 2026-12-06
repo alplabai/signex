@@ -11,6 +11,7 @@
 
 use super::extras::{FootprintExtras, PadExtras};
 use super::pad_mask_cells::{take_mask_cell, with_mask_cell};
+use super::pad_ring_cells::{take_removed_rings_cell, with_removed_rings_cell};
 use super::pad_shape_cells::{
     check_shape, refuse_unreadable_shape, take_shape_cells, with_shape_cells,
 };
@@ -682,24 +683,31 @@ pub(in crate::format) fn pad_to_row(
         net_number,
         net_name,
         roundrect_ratio: pad.roundrect_ratio,
-        unknown_columns: with_mask_cell(
-            with_drill_slot_cell(
-                with_thermal_cell(
-                    with_shape_cells(
-                        with_layer_sizes_cell(
-                            with_rotation_cell(
-                                with_net_locked_cell(pad.unknown_columns.clone(), pad.net_locked),
-                                pad.rotation,
+        unknown_columns: with_removed_rings_cell(
+            with_mask_cell(
+                with_drill_slot_cell(
+                    with_thermal_cell(
+                        with_shape_cells(
+                            with_layer_sizes_cell(
+                                with_rotation_cell(
+                                    with_net_locked_cell(
+                                        pad.unknown_columns.clone(),
+                                        pad.net_locked,
+                                    ),
+                                    pad.rotation,
+                                )?,
+                                pad.layer_sizes.as_ref(),
                             )?,
-                            pad.layer_sizes.as_ref(),
+                            pad,
                         )?,
-                        pad,
+                        &pad.thermal,
                     )?,
-                    &pad.thermal,
+                    pad.drill.as_ref(),
                 )?,
-                pad.drill.as_ref(),
+                &pad.mask,
             )?,
-            &pad.mask,
+            &pad.removed_rings,
+            pad.ring_span(),
         )?,
     })
 }
@@ -743,7 +751,7 @@ pub(in crate::format) fn row_to_pad(
     } else {
         None
     };
-    let pad = Pad {
+    let mut pad = Pad {
         uuid: row.uuid,
         number: row.pin,
         pad_type: parse_pad_type(&row.pad_type),
@@ -765,11 +773,14 @@ pub(in crate::format) fn row_to_pad(
         custom_outline,
         net_locked,
         layer_sizes,
+        removed_rings: Vec::new(),
         thermal,
         mask,
         unknown: extras.unknown,
         unknown_columns: row.unknown_columns,
     };
+    let span = pad.ring_span();
+    pad.removed_rings = take_removed_rings_cell(&mut pad.unknown_columns, span, block, index)?;
     check_shape(&pad, block, index)?;
     Ok(pad)
 }
@@ -823,12 +834,16 @@ pub(in crate::format) fn via_to_row(v: &Via) -> Result<PcbViaRow, NonFiniteField
         diameter: mm_to_nm(v.diameter, "diameter")?,
         layers: join_layers(&v.layers),
         via_type: via_type_str(v.via_type).to_string(),
-        unknown_columns: with_via_cells(
-            with_layer_sizes_cell(
-                with_locked_cell(v.unknown_columns.clone(), v.locked),
-                v.layer_sizes.as_ref(),
+        unknown_columns: with_removed_rings_cell(
+            with_via_cells(
+                with_layer_sizes_cell(
+                    with_locked_cell(v.unknown_columns.clone(), v.locked),
+                    v.layer_sizes.as_ref(),
+                )?,
+                &v.attributes,
             )?,
-            &v.attributes,
+            &v.removed_rings,
+            v.ring_span(),
         )?,
     })
 }
@@ -837,7 +852,7 @@ fn row_to_via(mut row: PcbViaRow, block: &str, index: usize) -> Result<Via, Form
     let locked = take_locked_cell(&mut row.unknown_columns);
     let layer_sizes = take_layer_sizes_cell(&mut row.unknown_columns, block, index)?;
     let attributes = take_via_cells(&mut row.unknown_columns, block, index)?;
-    Ok(Via {
+    let mut via = Via {
         uuid: row.uuid,
         position: PcbPoint {
             x: nm_to_mm(row.pos_x),
@@ -850,9 +865,13 @@ fn row_to_via(mut row: PcbViaRow, block: &str, index: usize) -> Result<Via, Form
         via_type: parse_via_type(&row.via_type),
         locked,
         layer_sizes,
+        removed_rings: Vec::new(),
         attributes,
         unknown_columns: row.unknown_columns,
-    })
+    };
+    let span = via.ring_span();
+    via.removed_rings = take_removed_rings_cell(&mut via.unknown_columns, span, block, index)?;
+    Ok(via)
 }
 
 /// The `[tracks]` rows as tracks, refusing a row with an unreadable cell.

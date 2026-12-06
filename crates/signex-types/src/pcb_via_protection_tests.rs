@@ -100,6 +100,7 @@ fn a_via_reads_its_stored_tenting_and_no_fill_or_cap() {
         via_type: ViaType::Through,
         locked: false,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         attributes: Default::default(),
         unknown_columns: Default::default(),
     };
