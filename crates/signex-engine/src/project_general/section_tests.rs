@@ -237,6 +237,40 @@ fn an_unreadable_schematic_design_section_refuses_every_edit() {
     assert!(!history.can_undo());
 }
 
+/// #2737: the engine refuses a class set with a blank name or a name used
+/// twice, with nothing changed and nothing recorded; a good set is stored
+/// as one step. The bare command stores no bad set either.
+#[test]
+fn a_class_set_with_a_blank_or_doubled_name_is_refused() {
+    use signex_types::diff_pair_class::{DiffPairClass, DiffPairClassProblem};
+    let named = |names: &[&str]| -> Vec<DiffPairClass> {
+        names.iter().map(|n| DiffPairClass::named(*n)).collect()
+    };
+    let mut data = project();
+    let mut history = ProjectGeneralHistory::default();
+    assert_eq!(
+        history.apply_diff_pair_classes(&mut data, named(&["USB", ""])),
+        Err(DiffPairClassProblem::BlankName)
+    );
+    assert_eq!(
+        history.apply_diff_pair_classes(&mut data, named(&["USB", "USB "])),
+        Err(DiffPairClassProblem::DuplicateName("USB".to_string()))
+    );
+    let bare = ProjectGeneralCommand::SetDiffPairClasses(named(&["PCIE", "PCIE"]));
+    assert!(
+        !history.apply(&mut data, bare),
+        "the bare command stores none"
+    );
+    assert!(data.schematic_design.diff_pair_classes.is_empty());
+    assert!(!history.can_undo(), "nothing recorded");
+    assert_eq!(
+        history.apply_diff_pair_classes(&mut data, named(&["USB", "PCIE"])),
+        Ok(true)
+    );
+    assert_eq!(data.schematic_design.diff_pair_classes.len(), 2);
+    assert!(history.can_undo());
+}
+
 #[test]
 fn clearing_the_annotate_choice_over_an_unreadable_section_records_nothing() {
     let text = br#"{"name":"P","dir":"","schematic_root":null,"pcb_file":null,"annotation":{"designator_standard":"iso9999"}}"#;

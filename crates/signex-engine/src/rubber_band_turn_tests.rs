@@ -199,18 +199,35 @@ fn warned_but_left_bare(
     sheet: &signex_types::schematic::SchematicSheet,
     unkept: &[String],
     tips: &[crate::PinTip],
-) -> std::collections::BTreeSet<Item> {
-    let left_bare: Vec<String> = (engine.take_notices().into_iter())
+    plain: &signex_types::schematic::SchematicSheet,
+) -> (std::collections::BTreeSet<Item>, usize) {
+    let notices = engine.take_notices();
+    // #3617: the known over-refusal is let through and counted (safe, no
+    // wrong netlist); every other unwarranted refusal fails.
+    let warranted = crate::carry_guard_tests::check_refusals_known(sheet, plain, tips, &notices)
+        .and_then(|over_refused| {
+            crate::carry_guard_tests::check_left_bare_warranted(
+                sheet,
+                plain,
+                &crate::carry_guard_tests::left_bare_pins(&notices, tips),
+            )
+            .map(|()| over_refused)
+        });
+    let over_refused = match warranted {
+        Ok(n) => n,
+        Err(why) => panic!("{why}\nBEFORE {}", describe(sheet)),
+    };
+    let left_bare: Vec<String> = (notices.iter())
         .filter_map(|n| match n {
             crate::EngineNotice::PinsLeftBare { pins } => Some(pins),
             _ => None,
         })
         .flatten()
-        .map(|pin| pin.pin)
+        .map(|pin| pin.pin.clone())
         .collect();
     let mut warned = warned_items(sheet, unkept);
     if left_bare.is_empty() {
-        return warned;
+        return (warned, over_refused);
     }
     let nets = signex_net::net_signatures(engine.document());
     let reported = |t: &&crate::PinTip| left_bare.iter().any(|l| l == t.label());
@@ -233,7 +250,7 @@ fn warned_but_left_bare(
         );
         warned.remove(&item);
     }
-    warned
+    (warned, over_refused)
 }
 
 #[test]
@@ -242,6 +259,8 @@ fn random_turns_never_change_the_netlist_beyond_the_plain_turn() {
     let mut rerouted = 0;
     for seed in [0x5EED_1115, 0xFACE_FEED, 0x00DD_BA11] {
         let mut rng = Lcg(seed);
+        // #3617: the known over-refusal, let through and counted.
+        let mut over_refused = 0;
         for index in 0..800 {
             let Some(Case { sheet, moves, .. }) = random_case(&mut rng) else {
                 continue;
@@ -283,7 +302,9 @@ fn random_turns_never_change_the_netlist_beyond_the_plain_turn() {
             let _warnings = engine.take_warnings();
             let unkept = engine.take_unkept_pins();
             let tips = crate::moved_pin_tips(&sheet, &items);
-            let warned = warned_but_left_bare(&mut engine, &sheet, &unkept, &tips);
+            let (warned, over) =
+                warned_but_left_bare(&mut engine, &sheet, &unkept, &tips, plain.document());
+            over_refused += over;
             exercised += 1;
             rerouted += usize::from(engine.document().wires.len() != sheet.wires.len());
             for w in &engine.document().wires {
@@ -309,6 +330,7 @@ fn random_turns_never_change_the_netlist_beyond_the_plain_turn() {
                 );
             }
         }
+        eprintln!("seed {seed:#x}: {over_refused} refusals over-refused (#3617)");
     }
     assert!(exercised > 500, "only {exercised} cases");
     assert!(rerouted > 50, "only {rerouted} cases rerouted wires");

@@ -88,6 +88,49 @@ fn answer(app: &mut Signex, answer: ApprovalAnswer) -> iced::Task<Message> {
     }))
 }
 
+/// The answer guard's time passes, as its subscription reports it.
+fn guard_passes(app: &mut Signex) {
+    if let Some(guard) = app.agent.permission.answer_guard {
+        let _ = app.update(Message::Agent(AgentMsg::AnswerGuardEnded { guard }));
+    }
+}
+
+/// #3320 (Caner, 2026-12-06): after an answer, an answer to the next
+/// request within 400 ms (the second click of a double-click on Allow) does
+/// nothing; once the guard's time passed it runs. An older guard's end
+/// leaves a newer one on.
+#[test]
+fn a_second_click_within_the_guard_does_not_answer_the_next_request() {
+    let mut app = app_in_mode(Mode::Manual);
+    let mut first = send(&mut app, PID, "color_net", color("b.snxsch"));
+    let mut second = send(&mut app, PID, "color_net", color("a.snxsch"));
+    assert_eq!(app.agent.permission.pending.len(), 2);
+    let _ = answer(&mut app, ApprovalAnswer::Allow);
+    assert_eq!(first.reply().expect("the first ran")["status"], "ran");
+    let guard = app.agent.permission.answer_guard.expect("the guard is on");
+
+    let _ = answer(&mut app, ApprovalAnswer::Allow);
+    assert!(
+        second.reply().is_none(),
+        "the second click answered nothing"
+    );
+    assert_eq!(net_colors(&app, "a.snxsch"), 0);
+    assert_eq!(app.agent.permission.pending.len(), 1, "it still waits");
+
+    let _ = app.update(Message::Agent(AgentMsg::AnswerGuardEnded {
+        guard: guard.wrapping_sub(1),
+    }));
+    assert_eq!(
+        app.agent.permission.answer_guard,
+        Some(guard),
+        "an older guard's end leaves this one on"
+    );
+    guard_passes(&mut app);
+    assert!(app.agent.permission.answer_guard.is_none());
+    let _ = answer(&mut app, ApprovalAnswer::Allow);
+    assert_eq!(second.reply().expect("answered now")["status"], "ran");
+}
+
 /// A project the person never set a mode for is Manual: its agent's edit
 /// waits for them.
 #[test]
@@ -343,6 +386,8 @@ fn asks_answers_timeouts_and_mode_changes_are_access_lines() {
         };
         let task = app.update(Message::Agent(message));
         driver.settle(&mut app, task).unwrap();
+        // The person answers the next request after the 400 ms guard (#3320).
+        guard_passes(&mut app);
     }
     app.ui_state.preferences_pages.agent_mode = app.agent_mode_draft();
     if let Some(draft) = app.ui_state.preferences_pages.agent_mode.as_mut() {

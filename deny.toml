@@ -144,6 +144,8 @@ allow-git = [
     "https://github.com/alplabai/winit.git",
     # The wgpu family, patched to the rev the iced fork uses (#2848).
     "https://github.com/alplabai/wgpu.git",
+    # The solidcore fork, until upstream ships the planar-face index (#2498).
+    "https://github.com/alplabai/solidcore",
     # Transitive deps of the alplabai/iced fork, which pins them by git.
     "https://github.com/hecrj/cosmic-text.git",
     "https://github.com/iced-rs/cryoglyph.git",

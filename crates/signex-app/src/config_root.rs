@@ -76,11 +76,13 @@ pub fn default_config_root() -> Option<PathBuf> {
 }
 
 /// The user's own config root, whatever [`set_config_root_override`] says:
-/// for the two documented carve-outs from a headless run's throwaway root,
-/// the keyboard-shortcut commands of `signex-cli` (`docs/CLI.md`, #2495)
+/// for the three documented carve-outs from a headless run's throwaway root,
+/// the keyboard-shortcut commands of `signex-cli` (`docs/CLI.md`, #2495),
 /// and, read-only, the Python-cell answers a run holding `run-cells` runs
-/// cells by (`crate::headless::user_cell_trust_answers`, #2977). Does not
-/// count as a config read. Nothing else may use it.
+/// cells by (`crate::headless::user_cell_trust_answers`, #2977) and the
+/// `User Default` rule profile a check runs with
+/// (`crate::rule_profiles::user_profiles_dir`, #3600). Does not count as a
+/// config read. Nothing else may use it.
 ///
 /// Under the test redirect it is the folder [`TEST_USER_CONFIG_ROOT_ENV`]
 /// names, else the redirect root: a `signex-cli` binary built with the

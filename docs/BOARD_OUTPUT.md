@@ -279,8 +279,10 @@ board as it is in memory and changes nothing.
   every hole is cut one by one instead, as before. Turning the faces
   outward for the file casts its rays through a box tree over the
   triangles. The target is 2000 vias on a 100 x 80 mm board built and
-  written in under ten seconds in a release build; the latest run takes
-  12.5 s, with a byte-identical STEP file, so the `signex-mcad` test
+  written in under ten seconds in a release build. With the solidcore fork
+  (alplabai/solidcore, pinned by rev until upstream takes the change), the
+  latest run takes about 17 s (12.5 s for the body, 4.5 s for the file),
+  with a byte-identical STEP file, so the `signex-mcad` test
   `dense_board_timing::two_thousand_vias_export_in_under_ten_seconds`
   stays ignored until the target is met.
 - **Progress and cancel** (#2498): while the model is made the status bar

@@ -30,9 +30,45 @@ pub struct MachineRules {
     /// could not record it, or `User Default` could not be read), so an edit
     /// now could be overwritten by that migration on a later launch.
     pub locked: Option<String>,
+    /// Where the rules above came from, for a check report to name (#3600).
+    pub origin: MachineRulesOrigin,
+}
+
+/// Where the machine's rule set came from. Anything but `UserDefault` means
+/// the run uses the built-in defaults.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum MachineRulesOrigin {
+    /// No profile was read: the built-in defaults.
+    #[default]
+    NotRead,
+    /// The `User Default` profile file.
+    UserDefault,
+    /// There is no `User Default` profile file (a fresh machine, CI).
+    NoProfile,
+    /// The `User Default` profile file could not be read, for the reason
+    /// given; the file is left as it is.
+    Unreadable(String),
 }
 
 impl MachineRules {
+    /// Which rules a check of a project uses (#3600): `project` when the
+    /// project stores its own, else `user_default` when the profile was read,
+    /// else `built_in_defaults`.
+    pub fn rule_source(&self, project_stores_rules: bool) -> &'static str {
+        if project_stores_rules {
+            "project"
+        } else if self.origin == MachineRulesOrigin::UserDefault {
+            "user_default"
+        } else {
+            "built_in_defaults"
+        }
+    }
+
+    /// Record where the rules came from.
+    pub fn set_origin(&mut self, origin: MachineRulesOrigin) {
+        self.origin = origin;
+    }
+
     /// The boot task reads the profile when `pending`; edits wait for it.
     pub fn expect_load(&mut self, pending: bool) {
         self.loading = pending;

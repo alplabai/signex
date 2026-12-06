@@ -30,6 +30,8 @@ mod tests_cross_probe;
 #[cfg(test)]
 mod tests_draft;
 #[cfg(test)]
+mod tests_draft_agent;
+#[cfg(test)]
 mod tests_lanes;
 #[cfg(test)]
 mod tests_place;
