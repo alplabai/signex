@@ -27,8 +27,8 @@ mod symbol_shape;
 pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     // Core edits and runs that read past their gate.
     // A project without rules runs with the machine's ERC overrides
-    // (`erc_rule_settings`).
-    (&["run_erc"], Bridge, &[RenderCache, Settings]),
+    // (`erc_rule_settings`). Its sheets come from the engines (#2448).
+    (&["run_erc"], Bridge, &[Settings]),
     // The active document's project: its sheets to compile or to list.
     (
         &["compile_project", "add_table_of_contents"],

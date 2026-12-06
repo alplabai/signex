@@ -1,8 +1,7 @@
 //! Epic #2326 decision D10: at rest, the main canvas's render snapshot is the
-//! engine's document. Run ERC and Live ERC both pair the active tab's path
-//! with `active_render_snapshot()` (`erc_run_inputs`), and that snapshot wins
-//! over the engine's copy, so every settled state checks both the equality
-//! and that ERC finds the same on either. A state that is not at rest, or a
+//! engine's document, so every settled state checks both the equality and
+//! that ERC finds the same on either. Run ERC and Live ERC read the engine
+//! only (#2448, `erc_input_parity`). A state that is not at rest, or a
 //! pairing that differs today, is pinned by a test whose name ends `_today`.
 
 mod erc_input_parity;
@@ -231,8 +230,7 @@ fn findings(sheet: &SchematicSheet) -> Vec<String> {
     found
 }
 
-/// The pair `erc_run_inputs` builds: the active tab's path and the main
-/// canvas's render snapshot.
+/// The active tab's path and the main canvas's render snapshot.
 fn erc_pair(app: &Signex) -> (&Path, Option<&SchematicSheet>) {
     let ds = &app.document_state;
     let tab = &ds.tabs[ds.active_tab];
@@ -357,9 +355,8 @@ fn render_snapshot_at_rest_after_a_tab_switch() {
     assert_at_rest(fx.app(), "after a switch back to a");
 }
 
-/// With the board active the main canvas holds no sheet, so the zip in
-/// `erc_run_inputs` pairs nothing: ERC reads every sheet from its engine and
-/// files nothing under the board's path.
+/// With the board active the main canvas holds no sheet: ERC reads every
+/// sheet from its engine and files nothing under the board's path.
 #[test]
 fn render_snapshot_with_a_pcb_tab_active_is_none_and_erc_files_nothing_under_the_board() {
     let mut fx = fixture();
