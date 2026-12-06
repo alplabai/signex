@@ -40,7 +40,9 @@ pub(super) fn column_name(c: &BomColumn) -> Option<signex_i18n::MessageId> {
         BomColumn::Value => ids::BOM_COLUMN_VALUE,
         BomColumn::Footprint => ids::BOM_COLUMN_FOOTPRINT,
         BomColumn::Description => ids::BOM_COLUMN_DESCRIPTION,
-        BomColumn::Custom(_) | BomColumn::Computed(_) => return None,
+        // Lifecycle (#1297) has no catalog name yet: its header is the
+        // exported word.
+        BomColumn::Custom(_) | BomColumn::Computed(_) | BomColumn::Lifecycle => return None,
         BomColumn::UnitPrice => ids::BOM_COLUMN_UNIT_PRICE,
         BomColumn::BuyQty => ids::BOM_COLUMN_BUY_QTY,
         BomColumn::ExtendedPrice => ids::BOM_COLUMN_EXT_PRICE,
@@ -159,7 +161,7 @@ pub(in crate::app) fn default_column_width(c: &BomColumn) -> f32 {
         BomColumn::UnitPrice | BomColumn::ExtendedPrice => 74.0,
         BomColumn::BuyQty | BomColumn::Stock => 66.0,
         BomColumn::Currency => 70.0,
-        BomColumn::Distributor | BomColumn::PriceAge => 100.0,
+        BomColumn::Distributor | BomColumn::PriceAge | BomColumn::Lifecycle => 100.0,
         BomColumn::Alternates => 160.0,
     }
 }

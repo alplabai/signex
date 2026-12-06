@@ -131,7 +131,7 @@ pub use library_file::{
     ClassEntry, FORMAT_TOKEN, LibraryFile, LibraryFileError, LibraryProvenance, LibraryRow,
     LibrarySection, LibraryTable, SnxlibManifest,
 };
-pub use lifecycle::LifecycleState;
+pub use lifecycle::{BOM_UNKNOWN, LifecycleState};
 pub use manifest::{
     LibraryMeta, LibraryMode, Manifest, TableConfig, UserEntry, UsersConfig, WorkflowConfig,
     WorkflowMode,
