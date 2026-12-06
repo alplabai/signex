@@ -2,9 +2,8 @@
 //! Pure: no clock and no file. The time taken is passed in; the tab that
 //! comes back is the one a `.snxbom` opens as, with no project behind it.
 //!
-//! Not in the file, because the model does not hold them yet: the approved
-//! MPNs past the preferred one, a pick other than the default and the break
-//! an offer was priced at (the order quantity stands in for it). A line's
+//! The file holds each line's stored pick rule and fixed cell, and the break
+//! its offer was priced at; they are read from the tab's sourcing. A line's
 //! order quantity and total are worked out again on open from the offer, so
 //! they are the ones the table showed.
 
@@ -13,7 +12,8 @@ use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use signex_output::bom::studio::{
-    CellQuote, Offer, Overage, StudioFilter, StudioIssue, StudioLine, StudioModel, StudioQuery,
+    CellKey, CellQuote, Claims, LinePick, LineSourcing, Offer, Overage, PickRule, Resolution,
+    SourcedLine, Sourcing, StudioFilter, StudioIssue, StudioLine, StudioModel, StudioQuery,
     StudioSort, StudioStats,
 };
 use signex_types::bom_snapshot::{
@@ -47,7 +47,11 @@ pub(super) fn snapshot_of(
         taken_at,
         price_cache_at: built.cache.newest.map(rfc3339),
         layout: layout_of(tab),
-        lines: model.lines.iter().map(|line| line_of(line, book)).collect(),
+        lines: model
+            .lines
+            .iter()
+            .map(|line| line_of(line, book, &built.sourcing))
+            .collect(),
         unknown: Default::default(),
     })
 }
@@ -93,7 +97,7 @@ fn layout_of(tab: &BomStudioTab) -> SnapshotLayout {
     }
 }
 
-fn line_of(line: &StudioLine, book: &ApprovedBook) -> SnapshotLine {
+fn line_of(line: &StudioLine, book: &ApprovedBook, sourcing: &Sourcing) -> SnapshotLine {
     SnapshotLine {
         id: line.id.clone(),
         value: line.value.clone(),
@@ -111,38 +115,62 @@ fn line_of(line: &StudioLine, book: &ApprovedBook) -> SnapshotLine {
                 preferred: at == 0,
             })
             .collect(),
-        pick: SnapshotPickRule::PreferredFirst,
-        offer: offer_of(line),
+        pick: pick_rule_of(line, sourcing),
+        offer: offer_of(line, sourcing),
         issues: line.issues.iter().filter_map(issue_of).collect(),
         unknown: Default::default(),
     }
 }
 
-/// The offer a line was priced from. A price the file cannot hold (see
-/// [`unit_price_micros`]) leaves the offer out.
-fn offer_of(line: &StudioLine) -> Option<SnapshotOffer> {
+/// The rule and fixed cell the line stores; the default for a line with no
+/// sourcing.
+fn pick_rule_of(line: &StudioLine, sourcing: &Sourcing) -> SnapshotPickRule {
+    match sourcing
+        .line(&line.id)
+        .map(|sourced| &sourced.sourcing.rule)
+    {
+        Some(PickRule::CheapestInStock) => SnapshotPickRule::CheapestInStock,
+        Some(PickRule::Fixed(cell)) => SnapshotPickRule::Fixed {
+            mpn: cell.mpn.clone(),
+            distributor: cell.distributor.clone(),
+        },
+        Some(PickRule::PreferredFirst) | None => SnapshotPickRule::PreferredFirst,
+    }
+}
+
+/// The offer a line was priced from, at the break its quote used. A price
+/// the file cannot hold (see [`unit_price_micros`]) leaves the offer out.
+fn offer_of(line: &StudioLine, sourcing: &Sourcing) -> Option<SnapshotOffer> {
+    let break_qty = sourcing
+        .pick(&line.id)
+        .and_then(|pick| pick.quote.as_ref())
+        .map(|quote| quote.break_qty)
+        .or(line.buy_qty)
+        .unwrap_or(1)
+        .max(1);
     let distributor = line.supplier.clone()?;
     let micros = unit_price_micros(line.unit_price?)?;
     Some(SnapshotOffer {
         distributor,
         supplier_pn: line.supplier_pn.clone(),
         unit_price_micros: micros,
-        break_qty: line.buy_qty.unwrap_or(1).max(1),
+        break_qty,
         stock: line.stock,
         age: line.price_age.clone(),
         unknown: Default::default(),
     })
 }
 
-/// `Alternate` and `PreferredLifecycle` are read off the pick and the
-/// lifecycle again; the file keeps the faults.
+/// `Alternate`, `PreferredLifecycle` and `FixedGone` are read off the pick
+/// (its stored rule and cell) and the lifecycle again; the file keeps the
+/// faults.
 fn issue_of(issue: &StudioIssue) -> Option<SnapshotIssue> {
     match issue {
         StudioIssue::NoMpn => Some(SnapshotIssue::NoMpn),
         StudioIssue::NoFootprint => Some(SnapshotIssue::NoFootprint),
         StudioIssue::NoPrice => Some(SnapshotIssue::NoPrice),
         StudioIssue::ShortStock => Some(SnapshotIssue::ShortStock),
-        StudioIssue::Alternate | StudioIssue::PreferredLifecycle => None,
+        StudioIssue::Alternate | StudioIssue::PreferredLifecycle | StudioIssue::FixedGone => None,
     }
 }
 
@@ -195,6 +223,7 @@ pub(super) fn tab_of(snapshot: &Snapshot, file: PathBuf) -> BomStudioTab {
             .and_then(|text| DateTime::parse_from_rfc3339(text).ok())
             .map(|time| time.with_timezone(&Utc)),
     };
+    let built_lines = lines.clone();
     tab.apply_built(StudioBuilt {
         model: StudioModel {
             lines,
@@ -202,6 +231,7 @@ pub(super) fn tab_of(snapshot: &Snapshot, file: PathBuf) -> BomStudioTab {
             build_quantity: boards,
             stats,
         },
+        sourcing: sourcing_of(snapshot, &built_lines),
         places: HashMap::new(),
         cache,
     });
@@ -229,11 +259,9 @@ pub(super) fn tab_of(snapshot: &Snapshot, file: PathBuf) -> BomStudioTab {
     tab
 }
 
-fn studio_line(line: &SnapshotLine, index: usize, boards: u32, project: Overage) -> StudioLine {
-    let own = line.overage_basis_points.map(Overage::from_basis_points);
-    let overage = own.unwrap_or(project);
-    let need = overage.need(line.per_board, boards);
-    let quote = line.offer.as_ref().and_then(|offer| {
+/// What the offer of a snapshot line costs at `need`.
+fn quote_of(line: &SnapshotLine, need: u32) -> Option<CellQuote> {
+    line.offer.as_ref().and_then(|offer| {
         let offer = Offer {
             distributor: offer.distributor.clone(),
             stock: offer.stock,
@@ -244,7 +272,64 @@ fn studio_line(line: &SnapshotLine, index: usize, boards: u32, project: Overage)
             age: offer.age.clone().unwrap_or_default(),
         };
         CellQuote::at(&offer, need)
-    });
+    })
+}
+
+/// The sourcing of a snapshot tab: each line's stored rule and the quote the
+/// file holds. The approved parts and their offers are not re-read, so no
+/// pick is worked out again; the picks are the file's.
+fn sourcing_of(snapshot: &Snapshot, lines: &[StudioLine]) -> Sourcing {
+    let mut sourced = Vec::new();
+    let mut picks = Vec::new();
+    for (stored, line) in snapshot.lines.iter().zip(lines) {
+        let rule = match &stored.pick {
+            SnapshotPickRule::PreferredFirst => PickRule::PreferredFirst,
+            SnapshotPickRule::CheapestInStock => PickRule::CheapestInStock,
+            SnapshotPickRule::Fixed { mpn, distributor } => PickRule::Fixed(CellKey {
+                mpn: mpn.clone(),
+                distributor: distributor.clone(),
+            }),
+        };
+        sourced.push(SourcedLine {
+            sourcing: LineSourcing {
+                id: line.id.clone(),
+                need: line.need,
+                parts: Vec::new(),
+                lifecycle: None,
+                rule,
+            },
+            facts: Vec::new(),
+            stored_key: None,
+            override_variants: Vec::new(),
+        });
+        picks.push(LinePick {
+            id: line.id.clone(),
+            cell: None,
+            quote: quote_of(stored, line.need),
+            stock: line.stock,
+            supplier_pn: line.supplier_pn.clone(),
+            age: line.price_age.clone(),
+            alternate: false,
+            short: false,
+            preferred_worn: false,
+            has_offers: stored.offer.is_some(),
+            fixed_gone: false,
+        });
+    }
+    Sourcing {
+        lines: sourced,
+        resolution: Resolution {
+            picks,
+            claims: Claims::default(),
+        },
+    }
+}
+
+fn studio_line(line: &SnapshotLine, index: usize, boards: u32, project: Overage) -> StudioLine {
+    let own = line.overage_basis_points.map(Overage::from_basis_points);
+    let overage = own.unwrap_or(project);
+    let need = overage.need(line.per_board, boards);
+    let quote = quote_of(line, need);
     let offer = line.offer.as_ref();
     let preferred = line
         .approved

@@ -11,7 +11,7 @@
 use std::collections::BTreeMap;
 
 use signex_i18n::{I18n, ids};
-use signex_output::bom::studio::{StudioColumn, StudioIssue, StudioLine};
+use signex_output::bom::studio::{StudioColumn, StudioLine};
 use signex_output::bom::{BomColumn, BomError, BomRow, BomTable};
 
 use super::approved::{ApprovedBook, approved_in};
@@ -220,13 +220,7 @@ fn status(i18n: &I18n, line: &StudioLine) -> String {
     }
     line.issues
         .iter()
-        .map(|issue| match issue {
-            StudioIssue::NoMpn
-            | StudioIssue::NoFootprint
-            | StudioIssue::NoPrice
-            | StudioIssue::ShortStock => i18n.message_plain(words::issue_label(*issue), &[]),
-            other => other.label().to_string(),
-        })
+        .map(|issue| i18n.message_plain(words::issue_label(*issue), &[]))
         .collect::<Vec<_>>()
         .join("; ")
 }
