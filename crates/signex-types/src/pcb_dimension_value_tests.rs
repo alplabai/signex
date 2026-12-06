@@ -159,16 +159,3 @@ fn a_leader_and_a_centre_mark_measure_nothing() {
         None
     );
 }
-
-/// Until their geometry lands, the #2906 kinds draw an empty drawing with
-/// no extension lines.
-#[test]
-fn a_new_kind_draws_nothing_yet() {
-    for k in &DimensionKind::ALL[4..] {
-        let d = kind(*k, p(0.0, 0.0), p(5.0, 5.0));
-        let drawing = d.drawing().expect("a drawing");
-        assert!(drawing.strokes.is_empty(), "{k:?}");
-        assert!(drawing.filled_arrows.is_empty(), "{k:?}");
-        assert_eq!(d.extension_strokes(), 0, "{k:?}");
-    }
-}

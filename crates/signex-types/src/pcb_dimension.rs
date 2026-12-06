@@ -112,6 +112,21 @@ pub struct DimensionDrawing {
     pub label_rotation_deg: f64,
     /// The measured distance in mm.
     pub value_mm: f64,
+    /// Every text the dimension draws, in order: its value, one value per
+    /// measured point of a baseline or datum dimension (a datum's origin
+    /// first), a leader's note, none for a centre mark. The first sits at
+    /// `label_at`.
+    pub labels: Vec<DimensionLabel>,
+}
+
+/// One text a dimension draws, in board mm.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DimensionLabel {
+    /// The centre of the text.
+    pub at: Point,
+    /// The text's turn in degrees, above -90 and at most 90.
+    pub rotation_deg: f64,
+    pub text: String,
 }
 
 impl LinearDimension {
@@ -174,12 +189,15 @@ impl LinearDimension {
     }
 
     /// How many of `DimensionDrawing::strokes` are extension lines, first:
-    /// only an aligned, horizontal or vertical dimension has them.
+    /// two for an aligned, horizontal, vertical or angular dimension, one
+    /// more per further point of a baseline, none for the other kinds.
     pub fn extension_strokes(&self) -> usize {
         match self.kind {
-            DimensionKind::Aligned | DimensionKind::Horizontal | DimensionKind::Vertical => {
-                EXTENSION_STROKES
-            }
+            DimensionKind::Aligned
+            | DimensionKind::Horizontal
+            | DimensionKind::Vertical
+            | DimensionKind::Angular => EXTENSION_STROKES,
+            DimensionKind::Baseline => EXTENSION_STROKES + self.points.len(),
             _ => 0,
         }
     }
@@ -194,7 +212,7 @@ impl LinearDimension {
     }
 
     /// The side of `start`–`end` the dimension line stands on: 1 or -1.
-    fn side(&self) -> f64 {
+    pub(crate) fn side(&self) -> f64 {
         if self.offset < 0.0 { -1.0 } else { 1.0 }
     }
 
@@ -206,36 +224,34 @@ impl LinearDimension {
 
     /// The length of the value's text along its line.
     pub fn label_length(&self) -> f64 {
-        self.style.text_width * self.value_text().chars().count().max(1) as f64
+        self.text_length(&self.value_text())
+    }
+
+    /// The length of `text` written in the dimension's style, along its
+    /// line; at least one character long.
+    pub fn text_length(&self, text: &str) -> f64 {
+        self.style.text_width * text.chars().count().max(1) as f64
     }
 
     /// What the dimension draws; `None` when it measures nothing (its
     /// points the same, or level for a horizontal or vertical one), a
     /// number in it is not finite or its text height is not above zero.
     /// A radial dimension draws its leader from the centre with one arrow
-    /// on the circle and no extension lines.
+    /// on the circle and no extension lines. The #2906 kinds draw as
+    /// `pcb_dimension_drawing` says.
     pub fn drawing(&self) -> Option<DimensionDrawing> {
-        match self.kind {
+        // A kind from a newer file draws nothing.
+        match self.effective_kind()? {
             DimensionKind::Aligned
             | DimensionKind::Horizontal
             | DimensionKind::Vertical
             | DimensionKind::Radial => {}
-            // The #2906 kinds draw nothing yet: their geometry is still to
-            // come.
-            DimensionKind::Diameter
-            | DimensionKind::Angular
-            | DimensionKind::Baseline
-            | DimensionKind::Datum
-            | DimensionKind::Leader
-            | DimensionKind::CenterMark => {
-                return Some(DimensionDrawing {
-                    strokes: Vec::new(),
-                    filled_arrows: Vec::new(),
-                    label_at: self.start,
-                    label_rotation_deg: 0.0,
-                    value_mm: self.value_mm(),
-                });
-            }
+            DimensionKind::Diameter => return self.diameter_drawing(),
+            DimensionKind::CenterMark => return self.center_mark_drawing(),
+            DimensionKind::Angular => return self.angular_drawing(),
+            DimensionKind::Baseline => return self.baseline_drawing(),
+            DimensionKind::Datum => return self.datum_drawing(),
+            DimensionKind::Leader => return self.leader_drawing(),
         }
         let (along, length) = self.kind.measure(self.start, self.end)?;
         let style = &self.style;
@@ -343,19 +359,25 @@ impl LinearDimension {
             DimensionTextPosition::Manual => self.text_at,
         };
         let label_at = shift(shift(middle, along, text_at.x), normal, text_at.y);
+        let label_rotation_deg = upright(along.y.atan2(along.x).to_degrees());
         Some(DimensionDrawing {
             strokes,
             filled_arrows,
             label_at,
-            label_rotation_deg: upright(along.y.atan2(along.x).to_degrees()),
+            label_rotation_deg,
             value_mm: length,
+            labels: vec![DimensionLabel {
+                at: label_at,
+                rotation_deg: label_rotation_deg,
+                text: self.value_text(),
+            }],
         })
     }
 }
 
 /// `degrees` turned half a turn when it would read upside down, into
 /// `-90 < degrees <= 90`: text running straight down reads bottom to top.
-fn upright(degrees: f64) -> f64 {
+pub(crate) fn upright(degrees: f64) -> f64 {
     if degrees > 90.0 {
         degrees - 180.0
     } else if degrees <= -90.0 {

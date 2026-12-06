@@ -1101,11 +1101,16 @@ Line Width, Text Height, Precision and Layer (every board layer,
 copper included; a caption under the row says a dimension on copper is a
 drawing only).
 Precision is a 0 to 6 segmented control, so a precision outside that range
-cannot be entered from the panel. Each edit is one undo step. There is no
-Type row: a dimension keeps the kind it was placed with. Angular,
-diameter, leader, datum, baseline and centre-mark dimensions (#2906) have
-their model and their `snxpcb/1.20` keys (below); their tools come with the
-rest of #2906.
+cannot be entered from the panel. Each edit is one undo step. A read-only
+Type row above Start names the kind (Mixed for kinds that differ): a
+dimension keeps the kind it was placed with (#2906). A placed leader shows
+its Note, a text field that commits on Enter as a string's Text does (an
+empty note clears it); a placed datum shows its Axis, an X or Y segmented
+control. The illustration draws a diameter, leader or centre mark as the
+radial leader and an angular, baseline or datum dimension as the aligned
+one. Angular, diameter, leader, datum, baseline and centre-mark dimensions
+(#2906) have their model, their `snxpcb/1.20` keys and their drawing
+(below); their tools come with the rest of #2906.
 
 ### Dimension kinds {#dimension-kinds}
 
@@ -1135,24 +1140,49 @@ last. Each kind takes the dimension look settings below.
 
 The #2906 kinds follow in the menu order Diameter, Angular, Baseline,
 Datum, Leader, Center Mark (`DimensionKind::ALL`). Their model and file
-keys exist (`snxpcb/1.20`, [FORMAT_VERSIONS.md](FORMAT_VERSIONS.md));
-their tools and their drawing come with the rest of #2906, and until then
-they draw nothing. What each measures
-(`signex_types::pcb_dimension_value`, `LinearDimension::value`):
+keys exist (`snxpcb/1.20`, [FORMAT_VERSIONS.md](FORMAT_VERSIONS.md)) and
+they draw (`signex_types::pcb_dimension_drawing*`); their tools come with
+the rest of #2906. What each measures
+(`signex_types::pcb_dimension_value`, `LinearDimension::value`) and draws:
 
 - **Diameter**: twice the distance from Start (the centre) to End (a point
   on the circle); the value reads `⌀` before the number (after any prefix).
+  It draws a line across the circle through the centre with an arrow on
+  each rim point, the value placed as an aligned one's (Inline breaks the
+  line).
 - **Angular**: the angle in degrees, 0 to 180, at `vertex` between the
   directions to Start and End; `measures` and `measures_2` name the two
-  edges. The value reads the number and `°`, with no length unit.
+  edges. The value reads the number and `°`, with no length unit. It draws
+  an arc about the vertex, the shorter way round, of radius Offset (the
+  placing click's distance from the vertex; the nearer of Start and End
+  while Offset is 0), an arrow at each end, an extension line along each
+  direction from its point to past the arc, and the value on the arc's
+  middle: Above outside the arc, Inline on it (the arc does not break),
+  Manual at the Text Point from it.
 - **Baseline**: one distance per point from the base at Start, measured
-  along Start to End: End's first, then each of `points`.
+  along Start to End: End's first, then each of `points`. It draws one
+  dimension line per point, the first Offset off the base line and each
+  further one two text heights further out, one extension line up the base
+  and one from each point (drawn at the extension width), and each value
+  over its line.
 - **Datum**: the signed X or Y offset (`axis`, X when unset) of each of
-  `points` from `origin` (Start when unset).
+  `points` from `origin` (Start when unset). It draws a tick one text
+  height long across the axis at the origin and at each point, on the
+  side Offset says, each with its offset running past the tick's end; the
+  origin reads 0. The text position does not move these values.
 - **Leader**: no value; it shows its `text`, its leader through the
-  `points` elbows.
+  `points` elbows. It draws an arrow at Start, the line through the elbows
+  to End and the text level beside End, on the side the last piece runs
+  toward (Manual: the Text Point from End, in board axes); no text while
+  it has none.
 - **Center Mark**: no value; a cross on the centre, `mark_size` long (a
-  fifth of the radius when unset).
+  fifth of the radius when unset), never past the rim, with no text.
+
+An arc is drawn as straight strokes of at most 5°
+(`pcb_dimension_drawing::ARC_STEP_DEG`), so the canvas, the assembly
+drawing and the PDF plot it as they plot every other stroke. A baseline or
+datum draws one text per value (`DimensionDrawing::labels`), and each is
+picked by its own box.
 
 In mils the Value card reads the length each kind measures (across, up or
 down, or the radius after `R`); a selection of different kinds shows the

@@ -59,8 +59,10 @@ pub fn arc_shapes(arc: &TrackArc) -> Result<Vec<Shape>, GeomError> {
         .collect())
 }
 
-/// A dimension as the capsules of its strokes and the box of its value.
-/// None for a dimension that draws nothing (`LinearDimension::drawing`).
+/// A dimension as the capsules of its strokes and the box of each text it
+/// draws (#2906: a baseline or datum has one per point, a centre mark
+/// none). None for a dimension that draws nothing
+/// (`LinearDimension::drawing`).
 pub fn dimension_shapes(dimension: &LinearDimension) -> Result<Vec<Shape>, GeomError> {
     let Some(drawing) = dimension.drawing() else {
         return Ok(Vec::new());
@@ -81,12 +83,14 @@ pub fn dimension_shapes(dimension: &LinearDimension) -> Result<Vec<Shape>, GeomE
     for arrow in &drawing.filled_arrows {
         shapes.push(triangle(arrow)?);
     }
-    shapes.push(text_box(
-        drawing.label_at,
-        dimension.label_length(),
-        dimension.text_height,
-        drawing.label_rotation_deg,
-    )?);
+    for label in &drawing.labels {
+        shapes.push(text_box(
+            label.at,
+            dimension.text_length(&label.text),
+            dimension.text_height,
+            label.rotation_deg,
+        )?);
+    }
     Ok(shapes)
 }
 
@@ -169,3 +173,7 @@ pub fn free_copper_on(board: &PcbBoard, net: u32) -> impl Iterator<Item = crate:
         .map(|p| crate::ItemRef::FreePad(p.uuid));
     arcs.chain(pads)
 }
+
+#[cfg(test)]
+#[path = "free_dimension_tests.rs"]
+mod dimension_tests;
