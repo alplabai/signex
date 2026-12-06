@@ -70,6 +70,10 @@ bom-studio-issue-no-mpn = No MPN
 bom-studio-issue-no-footprint = No footprint
 bom-studio-issue-no-price = No price
 bom-studio-issue-short-stock = Short stock
+# The pick is not the line's preferred MPN (decision 10): a status, not a fault.
+bom-studio-issue-alternate = Alternate
+# The preferred MPN is NRND or EOL (decision 9); allowed, never refused.
+bom-studio-issue-preferred-lifecycle = Preferred part is NRND/EOL
 # The Value cell of a part row under its expanded line.
 bom-studio-kid-part = part
 

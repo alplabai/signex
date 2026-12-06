@@ -139,8 +139,8 @@ pub use squiggle::squiggle;
 pub use stat_tile::{Compact, Tone, compact_height, compact_tile, stat_tile, stat_tile_sized};
 pub use svg_glyph::svg_glyph;
 pub use table::{
-    ChevronSpec, HeaderLook, HeaderStyle, PinnedSection, PinnedTable, RowFace, RowHeight,
-    RowRules, TableCell, TableColumn, TableEmpty, TableHeader, TableRow, TableSpec, pinned_table,
+    ChevronSpec, HeaderLook, HeaderStyle, PinnedSection, PinnedTable, RowFace, RowHeight, RowRules,
+    TableCell, TableColumn, TableEmpty, TableHeader, TableRow, TableSpec, pinned_table,
     row_chevron, row_chevron_with, table, table_header_band, table_header_band_in, table_rule,
     table_with,
 };

@@ -57,6 +57,8 @@ define_ids! {
     BOM_STUDIO_ISSUE_NO_FOOTPRINT = "bom-studio-issue-no-footprint";
     BOM_STUDIO_ISSUE_NO_PRICE = "bom-studio-issue-no-price";
     BOM_STUDIO_ISSUE_SHORT_STOCK = "bom-studio-issue-short-stock";
+    BOM_STUDIO_ISSUE_ALTERNATE = "bom-studio-issue-alternate";
+    BOM_STUDIO_ISSUE_PREFERRED_LIFECYCLE = "bom-studio-issue-preferred-lifecycle";
     BOM_STUDIO_KID_PART = "bom-studio-kid-part";
     BOM_STUDIO_STATUS_LINE = "bom-studio-status-line";
     BOM_STUDIO_FOOTER_PRICES = "bom-studio-footer-prices";

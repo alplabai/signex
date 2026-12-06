@@ -44,6 +44,7 @@ mod xlsx;
 pub use cells::{MEMBERS_DIFFER, cell_number, cell_text, money, total_lines, unit_money};
 pub use csv::emit as csv_emit;
 pub use html::emit as html_emit;
+pub use signex_bom::lifecycle;
 pub use signex_bom::studio;
 pub use signex_bom::{
     BomGrouping, BomIssueSeverity, BomMetadata, BomPrice, BomRow, BomRule, BomRuleOptions,
@@ -51,7 +52,6 @@ pub use signex_bom::{
     ComputedIssue, LifecycleBook, PriceBook, PriceQuote, PricedBom, Shortfall, library_row_key,
     line_fields, line_key, mpn_key, price_of, price_totals, priced_bom,
 };
-pub use signex_bom::lifecycle;
 pub use template::{columns_of_template, template_of_columns};
 pub use xlsx::emit as xlsx_emit;
 
