@@ -18,7 +18,7 @@ fn has_tab(app: &Signex, sheet: &Path) -> bool {
 
 /// `main.snxsch` with a refused draft and `other.snxsch` open, and Close
 /// All asked about the draft.
-fn close_all_asked(dir: &Path) -> (Signex, PathBuf, PathBuf) {
+pub(super) fn close_all_asked(dir: &Path) -> (Signex, PathBuf, PathBuf) {
     let (mut app, path) = app_with_diagram(dir);
     type_source(&mut app, TYPED);
     refuse_the_draft_on(&mut app, &path);
