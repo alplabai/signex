@@ -339,6 +339,7 @@ impl Signex {
         self.document_view.panel_ctx.selection_info.clear();
         self.document_view.panel_ctx.symbol_choices.clear();
         self.document_view.panel_ctx.footprint_choices.clear();
+        self.document_view.panel_ctx.part_supply = None;
         self.document_view.panel_ctx.footprint_card = None;
         self.document_view.panel_ctx.selected_uuid = None;
         self.document_view.panel_ctx.selected_kind = None;
@@ -443,6 +444,15 @@ impl Signex {
                 .map(|s| self.footprint_choices_for(s))
                 .unwrap_or_default();
             self.document_view.panel_ctx.footprint_choices = footprints;
+            // The row's lifecycle and best cached stock (#1297).
+            self.document_view.panel_ctx.part_supply = engine
+                .document()
+                .symbols
+                .iter()
+                .find(|s| s.uuid == details.selected_uuid)
+                .map(|s| {
+                    crate::library::placed_part::part_supply(&self.library, s.library_id, s.row_id)
+                });
             // Library name + drift for a placed library symbol (#912).
             if let Some(lib_id) = self
                 .document_view

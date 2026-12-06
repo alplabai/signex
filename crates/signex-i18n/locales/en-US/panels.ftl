@@ -1636,6 +1636,7 @@ panels-components-column-library-ref = Library Ref
 panels-components-column-footprint = Footprint
 panels-components-column-stock = Stock
 panels-components-column-price = Price
+panels-components-column-lifecycle = Lifecycle
 # A min-to-max value in one cell: $low and $high are formatted values.
 panels-components-range = { $low } to { $high }
 # A min-to-max value with only its low end set ($value is that end).

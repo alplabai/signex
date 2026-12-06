@@ -213,6 +213,8 @@ fn general_rows<'a>(
         &ctx.tokens,
         i18n,
     ));
+    // The row's lifecycle pill and best cached stock (#1297).
+    c = super::supply_rows::push_supply_rows(c, ctx.part_supply.as_ref(), muted, i18n, &ctx.tokens);
     c = super::net_tie::push_net_tie_rows(c, ctx, id, muted);
     c = super::library_rows::push_symbol_choice_row(c, id, &ctx.symbol_choices, muted, i18n);
     c = super::body_row::push_body_row(c, id, &get("Body Style"), i18n);

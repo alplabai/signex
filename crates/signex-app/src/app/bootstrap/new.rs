@@ -805,6 +805,7 @@ impl Signex {
                     snap_grid_draft: None,
                     symbol_choices: vec![],
                     footprint_choices: vec![],
+                    part_supply: None,
                     footprint_card: None,
                     drawing_edit_buf: std::collections::HashMap::new(),
                     drawing_edit_buf_for: None,

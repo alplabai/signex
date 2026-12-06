@@ -227,7 +227,7 @@ fn group_line<'a>(
     i18n: &I18n,
 ) -> Element<'a, LibraryMessage> {
     let colors = lk.colors;
-    let shown = cells::shown(value, i18n);
+    let shown = cells::group_shown(column, value, i18n);
     let is_set = shown.is_some();
     let value_text =
         shown.unwrap_or_else(|| i18n.message_plain(ids::PANELS_COMPONENTS_NOT_SET, &[]));
