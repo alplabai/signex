@@ -7,7 +7,7 @@
 
 use std::path::Path;
 
-use crate::app::state::untrusted_file::{UntrustedRead, read_regular_file};
+use crate::app::untrusted_file::{UntrustedRead, read_regular_file};
 
 /// Blocking: the bytes of the regular file at `path`, at most `max_bytes`.
 pub(crate) fn read_capped(path: &Path, max_bytes: u64) -> Result<Vec<u8>, UntrustedRead> {
