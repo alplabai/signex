@@ -173,6 +173,12 @@ in each lane's `not_checked`, with `closed_project_sheets` on the answer),
 and `bind_timing_lane` binds such a net instead of refusing it. ERC reads
 every sheet, so it is unchanged (`tests_lanes_scope`).
 
+A `.snxprj` page or child reference that names no file, or a path reached
+through a symlink or joined another way, never matches an open sheet, so it
+counts as closed and the scope stays incomplete: bindings stay "Not checked"
+and a bind to an unknown net is not refused. ERC still reports the dangling
+reference. Reading the closed sheets' nets, as ERC does, is #3626.
+
 Cross-probe (`app/timing/probe.rs`, Q-S10): the drawing keeps each lane's
 band in mm (`TimingDrawing::lanes`), so the pointer is mapped back through
 `TimingPlacement::from_sheet` and tested only against diagrams whose box
