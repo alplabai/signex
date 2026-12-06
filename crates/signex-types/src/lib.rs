@@ -3,6 +3,7 @@ pub mod anchor2d;
 pub mod atomic_io;
 pub mod block_diagram;
 pub mod bom_expression;
+pub mod bom_snapshot;
 pub mod bom_template;
 pub mod check;
 pub mod coord;
