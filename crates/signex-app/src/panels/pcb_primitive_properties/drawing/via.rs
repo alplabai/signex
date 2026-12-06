@@ -18,8 +18,8 @@ use signex_widgets::property_illustration::{
 
 use super::super::ViaFacts;
 use super::super::rows::Look;
-use super::{VIEW_H, VIEW_W, canvas, layer_paint as paint};
-use crate::kit::RULE_OPENING_MM;
+use super::{UNITS_PER_EM, VIEW_W, canvas_of_height, layer_paint as paint};
+use crate::kit::{RULE_OPENING_MM, drawing_text};
 use crate::styles::board_palette::BoardPalette;
 
 /// The fields the callouts are linked to.
@@ -34,10 +34,11 @@ pub(in crate::panels::pcb_primitive_properties) const TENT: FieldId = FieldId::n
 /// The mask opening: drawn only while a side has one.
 const OPENING: FieldId = FieldId::new("via-mask-expansion");
 
-/// Top view centre: the middle of the view box.
-const TOP_VIEW: (f32, f32) = (VIEW_W / 2.0, 64.0);
-/// The right edge the header and the fill note end at.
-const NOTE_RIGHT: f32 = VIEW_W - 6.0;
+/// The tent's rim past the copper, how far a dimension line stands off the
+/// view, and how far its extension lines run past it, in view units.
+const TENT_RIM: f32 = 3.0;
+const DIMENSION_OFF: f32 = 9.0;
+const EXTENSION_PAST: f32 = 3.0;
 
 /// What the drawing reads off the facts.
 struct Shape {
@@ -111,7 +112,10 @@ impl Shape {
     }
 }
 
-/// The via illustration for `f`.
+/// The via illustration for `f`: top to bottom, the header's band, the
+/// Diameter label's band, the top view, the Drill label's band, then a band
+/// each for the view's name and the fill. A band is one line of its text
+/// (`kit::drawing_text`), so no drawing sits under text.
 pub(in crate::panels::pcb_primitive_properties) fn illustration(
     look: Look<'_>,
     f: &ViaFacts,
@@ -119,19 +123,51 @@ pub(in crate::panels::pcb_primitive_properties) fn illustration(
     let shape = Shape::of(f);
     let surface = (shape.shown == 0 || shape.shown + 1 == shape.rows) && shape.in_span(shape.shown);
     let opening = surface && !shape.tented(shape.shown);
-    let mut drawing = canvas().feature(OPENING, opening);
-    drawing = drawing.parts(top_view(look, f, &shape, surface));
-    drawing.parts(notes(look, f, &shape))
+    let text = drawing_text(UNITS_PER_EM);
+    let (note_h, clear) = (text.line_height(TextRole::Note), text.clearance());
+    let header_y = clear + note_h / 2.0;
+    let (mut parts, below, caption) = top_view(look, f, &shape, surface, header_y + note_h / 2.0);
+    let caption_y = below + clear + note_h / 2.0;
+    let fill_y = caption_y + note_h + clear;
+    parts.extend(notes(
+        look,
+        f,
+        &shape,
+        caption,
+        [header_y, caption_y, fill_y],
+    ));
+    canvas_of_height(fill_y + note_h / 2.0 + clear)
+        .feature(OPENING, opening)
+        .parts(parts)
 }
 
-fn top_view(look: Look<'_>, f: &ViaFacts, shape: &Shape, surface: bool) -> Vec<Part> {
-    let (cx, cy) = TOP_VIEW;
-    let centre = Point::new(cx, cy);
+/// The top view under `band_top`, and the bottom of its lowest label.
+fn top_view(
+    look: Look<'_>,
+    f: &ViaFacts,
+    shape: &Shape,
+    surface: bool,
+    band_top: f32,
+) -> (Vec<Part>, f32, Label<'static>) {
+    let text = drawing_text(UNITS_PER_EM);
+    let (caption_h, gap, clear) = (
+        text.line_height(TextRole::Caption),
+        text.label_gap(),
+        text.clearance(),
+    );
     let scale = 48.0 / (shape.largest() + 2.0 * shape.expansion);
     let copper = (shape.diameters[shape.shown] / 2.0 * scale) as f32;
     let hole = (shape.hole / 2.0 * scale) as f32;
     let reach = if shape.hole_edge { hole } else { copper };
     let opening = reach + ((shape.expansion * scale) as f32).max(2.5);
+    let outer = opening.max(copper + TENT_RIM);
+    // The Diameter label's band, then its dimension line with the extension
+    // lines running past it, then the view.
+    let diameter_label = band_top + clear + caption_h;
+    let top = diameter_label + gap / 2.0 + EXTENSION_PAST;
+    let cx = VIEW_W / 2.0;
+    let cy = top + DIMENSION_OFF + outer;
+    let centre = Point::new(cx, cy);
     let tent = surface && shape.tented(shape.shown);
     let p = shape.protection;
     let shown_layer = f.layers.get(shape.shown).map(|c| c.layer);
@@ -161,50 +197,57 @@ fn top_view(look: Look<'_>, f: &ViaFacts, shape: &Shape, surface: bool) -> Vec<P
     if tent {
         parts.push(
             Part::new(
-                circle(centre, copper + 3.0),
+                circle(centre, copper + TENT_RIM),
                 edge_filled(mask_paint(), Tint::Body),
             )
             .linked(TENT),
         );
     }
-    let outer = opening.max(copper + 3.0);
-    let top = cy - outer - 9.0;
     parts.push(
         Part::callout(
             Callout::new(Point::new(cx - copper, top), Point::new(cx + copper, top))
                 .label(word(look, ids::PCB_PRIM_DIAMETER))
+                .label_at(Point::new(cx, diameter_label), Anchor::Middle)
                 .extension(
                     Point::new(cx - copper, cy),
-                    Point::new(cx - copper, top - 3.0),
+                    Point::new(cx - copper, top - EXTENSION_PAST),
                 )
                 .extension(
                     Point::new(cx + copper, cy),
-                    Point::new(cx + copper, top - 3.0),
+                    Point::new(cx + copper, top - EXTENSION_PAST),
                 ),
         )
         .linked(DIAMETER),
     );
-    let below = cy + outer + 9.0;
+    let below = cy + outer + DIMENSION_OFF;
+    // The Drill label's band starts past the extension lines.
+    let drill_label = below + EXTENSION_PAST + gap / 2.0 + caption_h;
     parts.push(
         Part::callout(
             Callout::new(Point::new(cx - hole, below), Point::new(cx + hole, below))
                 .label(word(look, ids::PCB_PRIM_DRILL))
-                .label_at(Point::new(cx, below + 12.0), Anchor::Middle)
+                .label_at(Point::new(cx, drill_label), Anchor::Middle)
                 .extension(
                     Point::new(cx - hole, cy),
-                    Point::new(cx - hole, below + 3.0),
+                    Point::new(cx - hole, below + EXTENSION_PAST),
                 )
                 .extension(
                     Point::new(cx + hole, cy),
-                    Point::new(cx + hole, below + 3.0),
+                    Point::new(cx + hole, below + EXTENSION_PAST),
                 ),
         )
         .linked(DRILL),
     );
+    // The Expansion label stands right of the view, level with the point
+    // its leader starts at.
+    let at = Point::new(
+        cx + opening * std::f32::consts::FRAC_1_SQRT_2,
+        cy + opening * std::f32::consts::FRAC_1_SQRT_2,
+    );
     parts.push(
         Part::leader(Leader {
-            at: Point::new(cx + opening * 0.71, cy + opening * 0.71),
-            label_at: Point::new(cx + 46.0, 104.0),
+            at,
+            label_at: Point::new(cx + outer + gap, at.y),
             label: word(look, ids::PCB_PRIM_EXPANSION),
             anchor: Anchor::Start,
         })
@@ -225,14 +268,23 @@ fn top_view(look: Look<'_>, f: &ViaFacts, shape: &Shape, surface: bool) -> Vec<P
         }
         _ => word(look, ids::PCB_PRIM_TOP_VIEW),
     };
-    parts.push(note(Point::new(6.0, VIEW_H - 4.0), caption, Anchor::Start).linked(TYPE));
-    parts
+    (parts, drill_label, caption)
 }
 
-/// The header (drill pair and protection type) and the fill note.
-fn notes(look: Look<'_>, f: &ViaFacts, shape: &Shape) -> Vec<Part> {
+/// The header (drill pair and protection type), the view's name and the
+/// fill note, each on its own line at the `[header, caption, fill]` centres.
+fn notes(
+    look: Look<'_>,
+    f: &ViaFacts,
+    shape: &Shape,
+    caption: Label<'static>,
+    [header_y, caption_y, fill_y]: [f32; 3],
+) -> Vec<Part> {
+    let left = drawing_text(UNITS_PER_EM).label_gap();
     let p = shape.protection;
-    let class = look.t(super::super::via_protection::class_label(p.class()));
+    // The short name keeps the header on one line in a narrow dock; the
+    // Protection section names the type in full.
+    let class = super::super::via_protection::class_short(&look.ctx.i18n, p.class());
     let header = match &f.drill_pair {
         Some(pair) => t!(
             look.ctx.i18n,
@@ -243,12 +295,13 @@ fn notes(look: Look<'_>, f: &ViaFacts, shape: &Shape) -> Vec<Part> {
         None => class,
     };
     vec![
-        note(Point::new(NOTE_RIGHT, 12.0), header.into(), Anchor::End)
+        note(Point::new(left, header_y), header.into(), Anchor::Start)
             .linked_all([SPAN, PROTECTION]),
+        note(Point::new(left, caption_y), caption, Anchor::Start).linked(TYPE),
         note(
-            Point::new(NOTE_RIGHT, VIEW_H - 4.0),
+            Point::new(left, fill_y),
             fill_summary(look, p).into(),
-            Anchor::End,
+            Anchor::Start,
         )
         .linked(PROTECTION),
     ]

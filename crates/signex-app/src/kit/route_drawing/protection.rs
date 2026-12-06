@@ -11,8 +11,7 @@ use signex_types::pcb_via_protection::{PlugSide, ViaFill, ViaProtection};
 use signex_widgets::property_illustration::{Ink, Paint, Part, Stroke, Style, Tint, Weight};
 
 use super::{
-    PAD_HALF_H, SECTION_X, SectionGeometry, VIA_DRAWN, ViaSectionSpec, edge_filled, filled, line,
-    rect,
+    CAP_H, PAD_HALF_H, SectionGeometry, VIA_DRAWN, ViaSectionSpec, edge_filled, filled, line, rect,
 };
 
 /// The mask opening drawn while the rule decides, mm: the drawing shows an
@@ -22,9 +21,6 @@ pub const RULE_OPENING_MM: f64 = 0.05;
 /// hole's depth.
 const PLUG_ONE: f32 = 0.45;
 const PLUG_EACH: f32 = 0.32;
-/// A cap's drawn thickness, and the mask line's gap past it.
-const CAP_H: f32 = 3.0;
-const MASK_GAP: f32 = 1.0;
 
 /// What the side view draws on a via's faces.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -59,10 +55,10 @@ pub(super) fn parts(spec: &ViaSectionSpec, g: &SectionGeometry) -> Vec<Part> {
     }
     let (first, last) = (g.rows_y[0], g.rows_y[rows - 1]);
     let faces = [
-        (top == 0, first - PAD_HALF_H, -1.0, 0),
-        (bottom + 1 == rows, last + PAD_HALF_H, 1.0, rows - 1),
+        (top == 0, first - PAD_HALF_H, g.mask_y.0, 0),
+        (bottom + 1 == rows, last + PAD_HALF_H, g.mask_y.1, rows - 1),
     ];
-    for (is_top, (reaches, edge, out, row)) in [true, false].into_iter().zip(faces) {
+    for (is_top, (reaches, edge, y, row)) in [true, false].into_iter().zip(faces) {
         let capped = reaches && p.capped && p.fill.is_filled();
         if capped {
             let y = if is_top { edge - CAP_H } else { edge };
@@ -73,7 +69,6 @@ pub(super) fn parts(spec: &ViaSectionSpec, g: &SectionGeometry) -> Vec<Part> {
                 ));
             }
         }
-        let y = edge + out * (CAP_H + MASK_GAP);
         let tented = if is_top {
             p.tented_top
         } else {
@@ -154,15 +149,16 @@ fn mask(
         }),
         fill: None,
     };
+    let (left, right) = g.section_x;
     let Some(half) = opening else {
-        return vec![Part::new(line(SECTION_X.0, y, SECTION_X.1, y), style)];
+        return vec![Part::new(line(left, y, right, y), style)];
     };
     let mut parts = Vec::new();
-    let mut x = SECTION_X.0;
+    let mut x = left;
     for &vx in &g.via_x {
         parts.push(Part::new(line(x, y, vx - half, y), style));
         x = vx + half;
     }
-    parts.push(Part::new(line(x, y, SECTION_X.1, y), style));
+    parts.push(Part::new(line(x, y, right, y), style));
     parts
 }

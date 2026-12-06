@@ -279,8 +279,14 @@ pub const ROUTE_TOP_VIEW_W: f32 = 264.0;
 pub const ROUTE_TOP_VIEW_H: f32 = 120.0;
 pub const ROUTE_TOP_VIEW_EM: f32 = 12.0;
 pub const VIA_SECTION_VIEW_W: f32 = 264.0;
+/// The side view's scale: this many view units are this many captions.
+/// Its height follows its text bands and rows (`section_geometry`).
 pub const VIA_SECTION_VIEW_H: f32 = 120.0;
 pub const VIA_SECTION_VIEW_EM: f32 = 12.0;
+/// The narrowest fit of a property drawing in a dock, as a share of its
+/// view box (a 240 px dock): its text, which keeps its size, is then this
+/// much larger against the drawing, so text bands are sized for it.
+pub const NARROWEST_DRAWING_FIT: f32 = 0.9;
 
 /// The Components panel's list: the small buttons and menu items of its
 /// popovers and tool line, and the gaps inside its lines.

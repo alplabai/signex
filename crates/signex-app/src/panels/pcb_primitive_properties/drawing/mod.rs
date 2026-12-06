@@ -59,6 +59,16 @@ pub(super) fn canvas() -> Illustration {
     Illustration::new(VIEW_W, VIEW_H).height_em(HEIGHT_EM)
 }
 
+/// View units per caption: what a drawing's text bands are sized from
+/// (`kit::drawing_text`).
+pub(super) const UNITS_PER_EM: f32 = VIEW_H / HEIGHT_EM;
+
+/// An empty illustration as wide as the view box and `height` view units
+/// tall, at the scale of `canvas`: for a drawing laid out in text bands.
+pub(super) fn canvas_of_height(height: f32) -> Illustration {
+    Illustration::new(VIEW_W, height).height_em(height / UNITS_PER_EM)
+}
+
 /// The board palette colour of `layer`, as a document paint.
 pub(super) fn layer_paint(layer: PcbLayer) -> Paint {
     Paint::Document(BoardPalette::new().layer(layer))
