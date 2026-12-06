@@ -174,6 +174,9 @@ pub struct RenderedSymbol {
     pub pin_count: usize,
     pub designator: String,
     pub text: String,
+    /// Set by `write_library`: the file on disk did not already hold this
+    /// text, so it was written.
+    pub written: bool,
 }
 
 /// Every stock symbol, family by family.
@@ -209,6 +212,7 @@ pub fn render_all() -> Result<Vec<RenderedSymbol>, Box<dyn Error>> {
             pin_count,
             designator,
             text: file.to_toml_string()?,
+            written: false,
         });
     }
     Ok(out)

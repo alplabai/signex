@@ -219,7 +219,7 @@ fn bare_input(
     let ink = ti(frame.tokens.text);
     // Text selection keeps the copper wash (#3245 ruling 1).
     // ast-grep-ignore: no-copper-wash
-    crate::kit::chrome_faces::fields::bare_search_input(ink, r.ink4, r.accent_soft)
+    crate::kit::form::frameless_input_with_selection(r.ink4, ink, r.accent_soft)
 }
 
 /// What the find box landed on, how many it matched, or that it matched

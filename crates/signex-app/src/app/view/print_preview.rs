@@ -525,6 +525,22 @@ fn notice_choice_buttons<'a>(
                 Message::Library(confirmed),
             )];
         }
+        // #3579: Keep open (the default) only where tabs close.
+        Some(NoticeAction::HeldTimingDrafts { wait, .. }) => {
+            let mut buttons = vec![act(
+                FooterKind::Danger,
+                t!(i18n, ids::TIMING_DRAFT_DISCARD),
+                Message::Overlay(OverlayMsg::TimingDraftDiscardChosen),
+            )];
+            if matches!(wait, crate::app::timing::HeldDraftsWait::Tabs { .. }) {
+                buttons.push(act(
+                    FooterKind::Primary,
+                    t!(i18n, ids::TIMING_DRAFT_KEEP_OPEN),
+                    Message::Overlay(OverlayMsg::TimingDraftKeepOpenChosen),
+                ));
+            }
+            return buttons;
+        }
         None => return Vec::new(),
     };
     let choice = |label: Localized, kind: FooterKind, message: OverlayMsg| {

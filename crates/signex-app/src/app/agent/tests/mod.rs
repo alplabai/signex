@@ -41,6 +41,7 @@ mod refusals;
 mod request_path;
 mod round_trip;
 mod sheet_entry_sync;
+mod timing_draft_close;
 mod update_pcb;
 mod view_rotate;
 mod window_layout;

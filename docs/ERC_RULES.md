@@ -308,7 +308,7 @@ at the centre of its band, selecting the diagram:
 
 | Rule | Message | When |
 |---|---|---|
-| `timing_lane_unmatched` | "Lane {lane} of {diagram} matches no net" | A named lane stands for no net: no net has its name, or two or more match ignoring case and none is bound |
+| `timing_lane_unmatched` | "Lane {lane} of {diagram} matches no net"; for a lane bound to a missing net, "Lane {lane} of {diagram} is bound to {net}, which is not a net of this design" | A named lane stands for no net: no net has its name, or two or more match ignoring case and none is bound, or it is bound to a net no sheet of the design names (never there, or renamed or removed since; #3575) |
 | `timing_lane_binding_stale` | "Lane {lane} of {diagram} was bound as {bound name}" | The lane was bound under another name and has been renamed since; Keep for <new name> clears it |
 
 {diagram} is the diagram's name, else its head text, else "Timing diagram

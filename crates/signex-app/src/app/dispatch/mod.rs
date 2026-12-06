@@ -325,7 +325,10 @@ impl Signex {
                             }
                             // A window that went away without a close
                             // request is a Cancel, never a Discard.
-                            ModalId::ErrorNotice => self.document_view.error_notice = None,
+                            ModalId::ErrorNotice => {
+                                self.held_drafts_card_dismissed();
+                                self.document_view.error_notice = None;
+                            }
                             ModalId::NetlistIncompletePrompt => {
                                 self.document_view.netlist_incomplete_prompt = None
                             }

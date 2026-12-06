@@ -72,6 +72,8 @@ pub struct TimingSource {
     /// Its last commit was refused: tried again at the next save, undo,
     /// switch or close, or once typed in again.
     pub refused: bool,
+    /// Why its last commit was refused, for the close and quit prompts.
+    pub refusal: Option<String>,
 }
 
 impl TimingSource {
@@ -87,6 +89,7 @@ impl TimingSource {
             name: None,
             facts: TimingFacts::of(source),
             refused: false,
+            refusal: None,
         }
     }
 
@@ -139,6 +142,7 @@ impl Clone for TimingSource {
             name: self.name.clone(),
             facts: self.facts.clone(),
             refused: self.refused,
+            refusal: self.refusal.clone(),
         }
     }
 }

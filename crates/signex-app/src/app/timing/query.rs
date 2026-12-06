@@ -8,13 +8,16 @@
 use std::path::Path;
 
 use serde_json::{Value, json};
-use signex_net::LaneLink;
+use signex_i18n::RenderTranslatable as _;
+use signex_net::{LaneLink, NetNames};
 use signex_types::schematic::SchTimingDiagram;
 
-use super::lanes::{lanes_of, links_of};
+use super::lanes::{lanes_of, links_of, not_checked};
 use crate::app::Signex;
 
-fn lane_json(link: &LaneLink) -> Value {
+/// One lane; `not_checked` says why a bound net was not checked (#3575 S4).
+fn lane_json(link: &LaneLink, nets: &NetNames) -> Value {
+    let unchecked = link.unchecked.then(|| not_checked(nets.closed_sheets));
     json!({
         "index": link.lane,
         "name": link.name,
@@ -22,6 +25,7 @@ fn lane_json(link: &LaneLink) -> Value {
         "how": link.how.key(),
         "candidates": link.candidates,
         "stale_as": link.stale_as,
+        "not_checked": unchecked.map(|line| line.render_en_us()),
     })
 }
 
@@ -48,11 +52,15 @@ impl Signex {
             .enumerate()
             .map(|(index, diagram)| diagram_json(diagram, index, &nets))
             .collect();
-        Ok(json!({ "document": path.display().to_string(), "diagrams": diagrams }))
+        Ok(json!({
+            "document": path.display().to_string(),
+            "closed_project_sheets": nets.closed_sheets,
+            "diagrams": diagrams,
+        }))
     }
 }
 
-fn diagram_json(diagram: &SchTimingDiagram, index: usize, nets: &signex_net::NetNames) -> Value {
+fn diagram_json(diagram: &SchTimingDiagram, index: usize, nets: &NetNames) -> Value {
     let parsed = signex_wavedrom::parse(&diagram.source);
     let (kind, head, error, warnings) = match &parsed {
         Ok(document) => (
@@ -80,7 +88,7 @@ fn diagram_json(diagram: &SchTimingDiagram, index: usize, nets: &signex_net::Net
         "locked": diagram.locked,
         "error": error,
         "warnings": warnings,
-        "lanes": links.iter().map(lane_json).collect::<Vec<_>>(),
+        "lanes": links.iter().map(|link| lane_json(link, nets)).collect::<Vec<_>>(),
         "bindings": diagram
             .bindings
             .iter()

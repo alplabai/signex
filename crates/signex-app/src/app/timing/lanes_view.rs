@@ -78,6 +78,7 @@ impl Signex {
             project_nets,
             open,
             editable: !diagram.locked && !sheet.is_read_only(),
+            closed_sheets: nets.closed_sheets,
         }))
     }
 
