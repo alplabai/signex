@@ -177,4 +177,8 @@ pub enum BoardCommandError {
     /// A removed-ring list the board file could not store (#3499).
     #[error("the removed pad shapes cannot be set: {0}")]
     RemovedRings(signex_types::pcb_pad_rings::RemovedRingsFault),
+    /// A dimension of a kind this build does not know (#2906): on this
+    /// board it would make every save fail.
+    #[error("dimension {dimension} is of a kind this build does not know ({kind:?})")]
+    UnknownDimensionKind { dimension: Uuid, kind: String },
 }

@@ -65,17 +65,18 @@ pub(super) struct Candidate {
 }
 
 impl Candidate {
+    /// `effective` is the item's own effective rings (`Via::effective_rings`
+    /// or `Pad::effective_rings`); those the board has take effect.
     fn new(
         item: RingItem,
         net: u32,
         span: RingSpan,
         tokens: &[String],
+        effective: Vec<CopperLayer>,
         copper: &[CopperLayer],
     ) -> Self {
-        let removed = (tokens.iter())
-            .filter_map(|token| parse_pcb_layer(token)?.copper())
-            .filter(|layer| span.contains(*layer) && copper.contains(layer))
-            .collect();
+        let mut removed = effective;
+        removed.retain(|layer| copper.contains(layer));
         Self {
             item,
             net,
@@ -122,8 +123,14 @@ pub(super) fn candidates(board: &PcbBoard, scope: &PadShapeScope) -> Vec<Candida
     if scope.kinds != PadShapeKinds::Pads {
         for via in (board.vias.iter()).filter(|v| named(&[v.uuid]) && on_net(v.net)) {
             let item = RingItem::Via(via.uuid);
-            let mut candidate =
-                Candidate::new(item, via.net, via.ring_span(), &via.removed_rings, &copper);
+            let mut candidate = Candidate::new(
+                item,
+                via.net,
+                via.ring_span(),
+                &via.removed_rings,
+                via.effective_rings(),
+                &copper,
+            );
             candidate.locked = via.locked;
             out.push(candidate);
         }
@@ -138,6 +145,7 @@ pub(super) fn candidates(board: &PcbBoard, scope: &PadShapeScope) -> Vec<Candida
             pad_net(pad),
             pad.ring_span(),
             &pad.removed_rings,
+            pad.effective_rings(),
             &copper,
         );
         candidate.locked = locked;
@@ -226,12 +234,13 @@ fn unused_layers(
 }
 
 /// What Remove would do: each changed item's new list, the layers it takes
-/// off, and how many locked items it leaves.
+/// off, how many locked items it leaves and how many it could not judge.
 struct Plan {
     sets: Vec<RingSet>,
     counts: Counts,
     changed: Vec<Uuid>,
-    skipped: usize,
+    locked: usize,
+    unreadable: usize,
 }
 
 #[derive(Default)]
@@ -269,11 +278,12 @@ fn plan_removal(board: &PcbBoard, scope: &PadShapeScope, include_outer: bool) ->
         sets: Vec::new(),
         counts: Counts::default(),
         changed: Vec::new(),
-        skipped: locked.len(),
+        locked: locked.len(),
+        unreadable: 0,
     };
     for candidate in &open {
         let Some(&contact) = contacts.get(&candidate.item) else {
-            plan.skipped += 1;
+            plan.unreadable += 1;
             continue;
         };
         let unused = unused_layers(candidate, &copper, contact, include_outer);
@@ -306,7 +316,8 @@ pub fn unused_pad_shapes_preview(
 /// Take off the rings of the vias and through-hole pads in `scope` on the
 /// inner layers (and a via's outer layers with `include_outer`) where
 /// nothing of their net connects, as one edit. Locked vias and pads of a
-/// locked footprint are left and counted as skipped.
+/// locked footprint are left and counted as locked; an item whose net's
+/// copper cannot be read is left and counted as unreadable.
 pub fn remove_unused_pad_shapes(
     board: &PcbBoard,
     scope: &PadShapeScope,
@@ -320,7 +331,8 @@ pub fn remove_unused_pad_shapes(
         commands: vec![BoardCommand::SetRemovedRings { rings: plan.sets }],
         report: ToolReport {
             changed: plan.changed,
-            skipped: plan.skipped,
+            locked: plan.locked,
+            unreadable: plan.unreadable,
             pad_shapes: plan.counts.rows(),
             ..ToolReport::default()
         },

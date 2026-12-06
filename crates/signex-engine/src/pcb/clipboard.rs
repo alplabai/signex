@@ -233,8 +233,12 @@ impl BoardClipboard {
             return Err(BoardCommandError::LayerNotOnBoard(layer.to_owned()));
         }
         let nets = PasteNets::new(target, &self.net_names);
-        // #3499: a removed-ring token of a layer the target lacks is dropped.
+        // #3499: a removed-ring token of a layer the target lacks is dropped,
+        // and a pad's outer token (stale: a pad keeps its outer rings).
         let copper = board_copper_layers(&target.layers);
+        let inner: Vec<_> = (copper.iter().copied())
+            .filter(|layer| matches!(layer, signex_types::pcb_layer::CopperLayer::Inner(_)))
+            .collect();
         let shift = |p: Point| Point::new(p.x + at.x, p.y + at.y);
         let mut items = Vec::with_capacity(self.len());
         // Every pasted item's new id by its source's, for the dimensions
@@ -264,7 +268,7 @@ impl BoardClipboard {
             for pad in &mut fp.pads {
                 pad.uuid = new_id();
                 pad.net = nets.pad(pad.net.take());
-                retain_on(&mut pad.removed_rings, &copper);
+                retain_on(&mut pad.removed_rings, &inner);
             }
             items.push(BoardItem::Footprint(fp));
         }
@@ -289,7 +293,7 @@ impl BoardClipboard {
         let mut others = self.paste_others(at, &nets, new_id, &mut renewed);
         for item in &mut others {
             if let BoardItem::FreePad(pad) = item {
-                retain_on(&mut pad.removed_rings, &copper);
+                retain_on(&mut pad.removed_rings, &inner);
             }
         }
         relink_dimensions(&mut others, &renewed);
@@ -298,9 +302,18 @@ impl BoardClipboard {
         Ok((BoardCommand::AddItems { items }, ids))
     }
 
+    /// How many dimensions of the copy have a kind this build does not know
+    /// (copied from a read-only board of a later build). A paste leaves
+    /// them out: on this board they would make every save fail. The caller
+    /// says so in Messages.
+    pub fn unknown_kind_dimensions(&self) -> usize {
+        self.others.iter().filter(|item| unknown_kind(item)).count()
+    }
+
     /// The areas, strings, free arcs, pads and dimensions, and drawings of
     /// the copy moved by `at`, each with an id from `new_id`, noted in
-    /// `renewed` by its source's, and its net found by name in `nets`.
+    /// `renewed` by its source's, and its net found by name in `nets`; a
+    /// dimension of an unknown kind is left out.
     fn paste_others(
         &self,
         at: Point,
@@ -309,7 +322,7 @@ impl BoardClipboard {
         renewed: &mut HashMap<Uuid, Uuid>,
     ) -> Vec<BoardItem> {
         let mut items = Vec::with_capacity(self.others.len());
-        for source in &self.others {
+        for source in self.others.iter().filter(|item| !unknown_kind(item)) {
             let mut item = source.clone();
             let id = new_id();
             renewed.insert(item.id().uuid(), id);
@@ -384,6 +397,11 @@ impl BoardClipboard {
             .for_each(|via| shift(&mut via.position));
         self.others.iter_mut().for_each(|item| shift_item(item, by));
     }
+}
+
+/// Whether `item` is a dimension of a kind this build does not know.
+fn unknown_kind(item: &BoardItem) -> bool {
+    matches!(item, BoardItem::Dimension(d) if d.unknown_kind.is_some())
 }
 
 /// The copy's nets, held by name, as numbers of the board a paste lands on.

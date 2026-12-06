@@ -35,10 +35,30 @@ impl RingSpan {
 pub enum RemovedRingsFault {
     #[error("{0:?} is not a copper layer")]
     NotCopper(String),
-    #[error("{0} is outside the layers the item spans")]
+    #[error("{0} is not on a copper layer this item spans or the board has")]
     OutsideSpan(String),
     #[error("{0} is listed twice")]
     Repeated(String),
+    /// A pad loses inner rings only: without its outer ring the mask and
+    /// paste would open over a bare hole.
+    #[error("{0} is an outer layer: a pad keeps its outer rings")]
+    OuterOnPad(String),
+}
+
+/// The first token of `rings` on an outer layer that `held` does not hold
+/// already: what a pad may not newly take (a stale one the file kept stays).
+pub fn new_outer_pad_token<'a>(rings: &'a [String], held: &[String]) -> Option<&'a String> {
+    rings.iter().find(|token| {
+        !held.contains(token)
+            && parse_pcb_layer(token)
+                .and_then(PcbLayer::copper)
+                .is_some_and(|layer| !matches!(layer, CopperLayer::Inner(_)))
+    })
+}
+
+/// [`new_outer_pad_token`] as a fault.
+pub fn outer_pad_fault(rings: &[String], held: &[String]) -> Option<RemovedRingsFault> {
+    new_outer_pad_token(rings, held).map(|token| RemovedRingsFault::OuterOnPad(token.clone()))
 }
 
 /// The first reason `rings` cannot be stored; `None` for a list of
@@ -132,10 +152,13 @@ impl Pad {
         }
     }
 
-    /// The removed rings inside the pad's span: none on a surface or
-    /// unplated pad.
+    /// The removed inner rings of a plated through-hole pad: none on a
+    /// surface or unplated pad, and an outer token is stale (a pad keeps
+    /// its outer rings).
     pub fn effective_rings(&self) -> Vec<CopperLayer> {
-        effective(&self.removed_rings, self.ring_span())
+        let mut layers = effective(&self.removed_rings, self.ring_span());
+        layers.retain(|layer| matches!(layer, CopperLayer::Inner(_)));
+        layers
     }
 
     /// Whether the ring on `layer` was removed.

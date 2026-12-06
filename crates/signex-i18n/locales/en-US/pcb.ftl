@@ -714,3 +714,7 @@ pcb-pocket-depth-unplaced = Pocket { $id }: the layer stack does not give every 
 # Paste, Paste Special or Duplicate ($command) of a copy holding an item on a
 # copper layer ($layer) the board does not have (#3508): nothing is pasted.
 pcb-paste-layer-missing = { $command }: nothing was pasted. The copy holds an item on { $layer }, which this board does not have. Add the layer in the Layer Stack, or leave that item out of the copy.
+# A paste ($command) left out $count dimensions of a kind this build does
+# not know (copied from a board of a later build): on this board they would
+# make every save fail.
+pcb-paste-unknown-dimensions = { $command }: { $count } dimensions of a kind this version does not know were left out. Paste them in the version that made them.

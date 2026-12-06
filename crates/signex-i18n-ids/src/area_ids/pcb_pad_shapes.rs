@@ -4,6 +4,8 @@
 define_ids! {
     PCB_PAD_SHAPES;
     PCB_BOARD_TOOL_PAD_SHAPES = "pcb-board-tool-pad-shapes";
+    PCB_BOARD_TOOL_PAD_SHAPES_LOCKED = "pcb-board-tool-pad-shapes-locked";
+    PCB_BOARD_TOOL_PAD_SHAPES_UNREADABLE = "pcb-board-tool-pad-shapes-unreadable";
     PCB_PAD_SHAPES_REMOVE_TITLE = "pcb-pad-shapes-remove-title";
     PCB_PAD_SHAPES_RESTORE_TITLE = "pcb-pad-shapes-restore-title";
     PCB_PAD_SHAPES_SUBTITLE = "pcb-pad-shapes-subtitle";

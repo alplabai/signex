@@ -10,7 +10,9 @@ use std::collections::HashSet;
 use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::{Pad, PcbBoard};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
-use signex_types::pcb_pad_rings::{RemovedRingsFault, RingSpan, removed_rings_fault, ring_layers};
+use signex_types::pcb_pad_rings::{
+    RemovedRingsFault, RingSpan, outer_pad_fault, removed_rings_fault, ring_layers,
+};
 use signex_types::pcb_stack::board_copper_layers;
 use uuid::Uuid;
 
@@ -88,7 +90,15 @@ pub(in crate::pcb) fn set(
         if let Some(fault) = removed_rings_fault(&set.rings) {
             return Err(BoardCommandError::RemovedRings(fault));
         }
-        let held = rings_of(board, set.item).map_or_else(Vec::new, |r| ring_layers(r));
+        let held_tokens = rings_of(board, set.item).cloned().unwrap_or_default();
+        let is_pad = !matches!(set.item, RingItem::Via(_));
+        if let Some(fault) = (is_pad)
+            .then(|| outer_pad_fault(&set.rings, &held_tokens))
+            .flatten()
+        {
+            return Err(BoardCommandError::RemovedRings(fault));
+        }
+        let held = ring_layers(&held_tokens);
         let missing = (set.rings.iter().zip(ring_layers(&set.rings))).find(|(_, layer)| {
             !held.contains(layer) && !(copper.contains(layer) && span.contains(*layer))
         });

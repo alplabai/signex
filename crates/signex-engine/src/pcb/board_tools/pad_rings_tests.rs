@@ -148,7 +148,9 @@ fn the_report_and_the_preview_count_each_layer_by_vias_and_pads() {
         },
     ];
     assert_eq!(edit.report.pad_shapes, expected);
-    assert_eq!(edit.report.skipped, 1, "the locked via");
+    assert_eq!(edit.report.locked, 1, "the locked via");
+    assert_eq!(edit.report.unreadable, 0);
+    assert_eq!(edit.report.skipped, 0, "locked items have their own count");
     assert_eq!(edit.report.changed.len(), 4);
     assert_eq!(
         unused_pad_shapes_preview(&board, &everything(), false),
@@ -440,13 +442,16 @@ fn adding_or_replacing_an_item_refuses_a_list_the_file_could_not_store() {
     assert_eq!(engine.undo_len(), 0);
 }
 
-/// Part 50 with through-hole pads 1 and 2, each with Inner 1 removed.
+/// Part 50 with through-hole pads 1 and 2, 5 mm apart (pads of no net that
+/// overlapped would be one copper, and the live restore would rightly put
+/// the ring back), each with Inner 1 removed.
 fn part_with_rings() -> PcbBoard {
     let mut b = board();
     let fp = &mut b.footprints[0];
     let mut second = fp.pads[0].clone();
     second.uuid = id(52);
     second.number = "2".into();
+    second.position = signex_types::pcb::Point::new(5.0, 0.0);
     second.net = None;
     fp.pads[0].net = None;
     fp.pads.push(second);
@@ -500,4 +505,133 @@ fn a_new_placement_starts_with_every_ring() {
     let part = crate::pcb::part_place::PartToPlace::new(template, "J", "").expect("a part");
     let placed = part.footprint_at(id(300), signex_types::pcb::Point::new(5.0, 5.0), "J2");
     assert!(placed.pads.iter().all(|p| p.removed_rings.is_empty()));
+}
+
+/// A SIG track on a layer that is not copper makes SIG's copper unreadable:
+/// vias 20 and 30 are counted as such, apart from the locked via 70.
+#[test]
+fn locked_and_unreadable_items_are_counted_apart() {
+    let mut b = board();
+    let silk: signex_types::pcb::Segment =
+        serde_json::from_value(track(96, (0.0, 10.0), (5.0, 10.0), "TopSilkscreen", 2))
+            .expect("a track");
+    b.segments.push(silk);
+    let edit = remove_unused_pad_shapes(&b, &everything(), false).expect("removes");
+    assert_eq!((edit.report.locked, edit.report.unreadable), (1, 2));
+    assert_eq!(edit.report.skipped, 0);
+    assert!(
+        !edit.report.changed.contains(&id(20)) && !edit.report.changed.contains(&id(30)),
+        "nothing planned for SIG"
+    );
+}
+
+/// A pad loses inner rings only (#3499, N4); a via may lose its outer ones.
+#[test]
+fn a_pad_refuses_a_new_outer_token_and_a_via_takes_one() {
+    let mut engine = BoardEngine::new(board(), 1);
+    let on = |item, tokens: &[&str]| BoardCommand::SetRemovedRings {
+        rings: vec![RingSet {
+            item,
+            rings: rings(tokens),
+        }],
+    };
+    let pad = RingItem::Pad {
+        footprint: id(50),
+        pad: id(51),
+    };
+    assert_eq!(
+        engine.execute(on(pad, &["TopCopper"])),
+        Err(BoardCommandError::RemovedRings(
+            RemovedRingsFault::OuterOnPad("TopCopper".into())
+        ))
+    );
+    let mut part = engine.board().footprints[0].clone();
+    part.pads[0].removed_rings = rings(&["BottomCopper"]);
+    let replace = BoardCommand::ReplacePads {
+        pads: vec![crate::pcb::FootprintPad {
+            footprint: id(50),
+            pad: part.pads[0].clone(),
+        }],
+    };
+    assert_eq!(
+        engine.execute(replace),
+        Err(BoardCommandError::RemovedRings(
+            RemovedRingsFault::OuterOnPad("BottomCopper".into())
+        ))
+    );
+    engine
+        .execute(on(RingItem::Via(id(20)), &["TopCopper"]))
+        .expect("a via may lose its outer ring");
+}
+
+/// A pad's outer token from a file is stale: kept, with no effect.
+#[test]
+fn a_pads_outer_token_from_a_file_is_stale() {
+    let mut b = board();
+    b.footprints[0].pads[0].removed_rings = rings(&["TopCopper", INNER_1]);
+    let pad = &b.footprints[0].pads[0];
+    assert_eq!(
+        pad.effective_rings(),
+        vec![signex_types::pcb_layer::CopperLayer::Inner(
+            signex_types::pcb_layer::InnerCopper::new(1).expect("inner 1")
+        )]
+    );
+    let scope = PadShapeScope {
+        ids: Some([id(51)].into()),
+        ..everything()
+    };
+    let mut engine = BoardEngine::new(b, 1);
+    let edit = restore_pad_shapes(engine.board(), &scope, None).expect("restores");
+    engine.execute_batch(edit.commands).expect("applies");
+    assert_eq!(pad_rings(engine.board()), rings(&["TopCopper"]), "kept");
+}
+
+/// S2: a dimension of a kind this build does not know cannot be added; a
+/// paste leaves it out and says how many.
+#[test]
+fn an_unknown_kind_dimension_is_refused_and_a_paste_leaves_it_out() {
+    let mut engine = BoardEngine::new(board(), 1);
+    let mut dimension = signex_types::pcb_dimension::LinearDimension::new(
+        id(97),
+        signex_types::pcb::Point::new(0.0, 20.0),
+        signex_types::pcb::Point::new(10.0, 20.0),
+        2.0,
+    );
+    dimension.unknown_kind = Some("spiral".into());
+    assert_eq!(
+        engine.execute(BoardCommand::AddItems {
+            items: vec![BoardItem::Dimension(dimension.clone())],
+        }),
+        Err(BoardCommandError::UnknownDimensionKind {
+            dimension: id(97),
+            kind: "spiral".into(),
+        })
+    );
+    let mut source = board();
+    source.free.dimensions.push(dimension);
+    let copy = crate::pcb::BoardClipboard::copy(
+        &source,
+        &[
+            crate::pcb::BoardItemId::Dimension(id(97)),
+            crate::pcb::BoardItemId::Segment(id(21)),
+        ],
+        1.0,
+    )
+    .expect("copies")
+    .expect("items are carried");
+    assert_eq!(copy.unknown_kind_dimensions(), 1);
+    let mut next = 500u128;
+    let mut new_id = || {
+        next += 1;
+        id(next)
+    };
+    let at = signex_types::pcb::Point::new(30.0, 30.0);
+    let (command, _) = copy
+        .paste_command(engine.board(), at, &mut new_id, &mut |_| None)
+        .expect("pastes");
+    let BoardCommand::AddItems { items } = &command else {
+        panic!("a paste adds items");
+    };
+    assert!(!items.iter().any(|i| matches!(i, BoardItem::Dimension(_))));
+    engine.execute(command).expect("the rest pastes");
 }

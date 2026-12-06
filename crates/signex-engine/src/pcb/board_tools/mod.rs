@@ -115,6 +115,13 @@ pub struct ToolReport {
     /// The pad shapes taken off or put back per copper layer (#3499).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub pad_shapes: Vec<PadShapeCount>,
+    /// Locked items a pad shape tool left as they are (#3499).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub locked: usize,
+    /// Items a pad shape tool could not judge, as the copper of their net
+    /// could not be read; their rings are left as they are (#3499).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub unreadable: usize,
 }
 
 fn is_zero(n: &usize) -> bool {
