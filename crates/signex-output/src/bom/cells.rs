@@ -35,6 +35,7 @@ pub fn cell_text(row: &BomRow, column: &BomColumn) -> String {
             Some(ComputedCell::Error { .. }) | None => String::new(),
         },
         BomColumn::Alternates => row.alternates.join(", "),
+        BomColumn::Lifecycle => row.lifecycle_word().to_string(),
     }
 }
 

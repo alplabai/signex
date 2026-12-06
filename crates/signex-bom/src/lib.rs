@@ -8,6 +8,8 @@ pub use computed::{
     ComputedCell, ComputedColumn, ComputedColumnError, ComputedIssue, MemberVariables,
     apply_computed_columns, computed_issues, line_fields,
 };
+pub mod lifecycle;
+pub use lifecycle::{LifecycleBook, apply_lifecycles};
 mod priced;
 mod pricing;
 pub use priced::{
@@ -318,6 +320,11 @@ pub struct BomRow {
     /// once [`apply_alternates`] has run (#2938).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub alternates: Vec<String>,
+    /// The line's lifecycle word once [`apply_lifecycles`] has run (#1297):
+    /// the worst among the line's parts, EOL > NRND > Unknown > Draft and
+    /// In review > Active.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lifecycle: Option<String>,
 }
 
 /// Generated BOM table.
@@ -456,6 +463,7 @@ fn grouped_row(key: GroupKey, parts: &[&BomComponent]) -> BomRow {
         price: None,
         computed: BTreeMap::new(),
         alternates: Vec::new(),
+        lifecycle: None,
     }
 }
 
@@ -477,6 +485,7 @@ fn single_row(component: &BomComponent) -> BomRow {
         price: None,
         computed: BTreeMap::new(),
         alternates: Vec::new(),
+        lifecycle: None,
     }
 }
 
