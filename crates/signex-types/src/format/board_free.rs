@@ -201,7 +201,7 @@ fn read_pad(row: usize, p: PadRaw) -> Result<Pad, FormatError> {
         unknown: Default::default(),
         unknown_columns: Default::default(),
     };
-    pad.removed_rings = read_removed_rings(removed_rings.as_deref(), pad.ring_span(), PADS, row)?;
+    pad.removed_rings = read_removed_rings(removed_rings.as_deref(), PADS, row)?;
     check_shape(&pad, PADS, row)?;
     Ok(pad)
 }
@@ -315,6 +315,6 @@ fn write_pad(p: &Pad) -> Result<PadRaw, NonFiniteField> {
         trapezoid_delta: delta_cell(p)?,
         custom_outline: outline_cell(p)?,
         drill_slot: drill_slot_cell(p.drill.as_ref())?,
-        removed_rings: removed_rings_cell(&p.removed_rings, p.ring_span())?,
+        removed_rings: removed_rings_cell(&p.removed_rings)?,
     })
 }

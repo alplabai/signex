@@ -215,15 +215,22 @@ fn a_malformed_via_cell_is_a_load_error_not_an_empty_list() {
 }
 
 #[test]
-fn a_ring_outside_a_blind_vias_span_is_a_load_error() {
+fn a_stale_token_outside_a_blind_vias_span_loads_saves_and_takes_no_effect() {
     let mut board = board(&["Inner1Copper"], &[], &[]);
     board.vias[0].via_type = ViaType::Blind;
     board.vias[0].layers = vec!["TopCopper".into(), "Inner1Copper".into()];
     let text = save(&board);
     assert!(text.contains("removed_rings"), "{text}");
-    let outside = text.replacen("Inner1Copper\n", "Inner2Copper\n", 1);
+    let outside = text.replacen("Inner1Copper\n", "Inner2Copper;Inner9Copper\n", 1);
     assert_ne!(outside, text, "the cell is the last of the row");
-    assert_refused(&outside, "vias", 0);
+    let back = SnxPcb::parse(&outside).expect("a stale token loads");
+    let via = &back.board.vias[0];
+    assert_eq!(via.removed_rings, rings(&["Inner2Copper", "Inner9Copper"]));
+    assert!(
+        via.effective_rings().is_empty(),
+        "no effect outside the span"
+    );
+    assert_eq!(save(&back.board), outside, "saved back byte for byte");
 }
 
 #[test]
@@ -237,20 +244,33 @@ fn a_malformed_pad_cell_and_free_pad_key_are_load_errors() {
 }
 
 #[test]
-fn a_surface_pad_with_a_removed_ring_is_refused_on_save_and_load() {
+fn a_surface_pad_with_a_stale_token_loads_saves_and_takes_no_effect() {
     let mut smd = empty_board();
     smd.footprints
-        .push(footprint(vec![pad(PadType::Smd, &["Inner1Copper"])]));
+        .push(footprint(vec![pad(PadType::Smd, &["TopCopper"])]));
+    let text = save(&smd);
+    assert!(text.contains("removed_rings"), "{text}");
+    let back = SnxPcb::parse(&text).expect("a stale token loads");
+    let pad = &back.board.footprints[0].pads[0];
+    assert_eq!(pad.removed_rings, rings(&["TopCopper"]));
     assert!(
-        SnxPcb::new(smd.clone()).write_string().is_err(),
-        "the writer refuses it"
+        pad.effective_rings().is_empty(),
+        "a surface pad has no ring"
     );
-    let mut thru = smd.clone();
-    thru.footprints[0].pads[0].pad_type = PadType::Thru;
-    let text = save(&thru);
-    let as_smd = text.replacen(" thru ", " smd ", 1);
-    assert_ne!(as_smd, text, "the pad row names its type");
-    assert_refused(&as_smd, "pads", 0);
+    assert_eq!(save(&back.board), text, "saved back byte for byte");
+}
+
+#[test]
+fn a_cell_that_is_not_copper_tokens_is_still_a_load_error() {
+    let text = save(&board(&["Inner1Copper", "Inner2Copper"], &[], &[]));
+    for bad in [
+        "Inner1Copper,Inner2Copper",
+        "inner1copper",
+        "Inner01Copper",
+        ";",
+    ] {
+        assert_refused(&text.replace(INNER, bad), "vias", 0);
+    }
 }
 
 #[test]
