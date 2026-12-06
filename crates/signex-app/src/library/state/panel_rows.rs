@@ -9,7 +9,8 @@
 //! a library name changes.
 
 use super::*;
-use crate::panels::components_panel::query::{MatchLine, PanelQuery, SearchKeys, match_summary};
+use crate::library::search_words::{SearchKeys, SearchQuery};
+use crate::panels::components_panel::query::{MatchLine, match_summary};
 
 /// One cached row: where it lives, plus the keys the panel's value-aware
 /// search matches against (mockup row 52).
@@ -51,7 +52,7 @@ impl LibraryRows {
     }
 
     /// Every word must match the row or the library name.
-    fn filter(&mut self, name_lc: String, query: &PanelQuery) {
+    fn filter(&mut self, name_lc: String, query: &SearchQuery) {
         let words: Vec<_> = query
             .words()
             .iter()
@@ -130,7 +131,7 @@ impl PanelRows {
             counters::KEY_BUILDS.with(|c| c.set(c.get() + 1));
         }
         let needle_changed = self.needle.as_deref() != Some(needle.as_str());
-        let query = PanelQuery::parse(i18n, &needle);
+        let query = SearchQuery::parse(i18n, &needle);
         let mut refiltered = false;
         for lib in libraries {
             let name_lc = i18n.fold_for_search(&lib.display_name);

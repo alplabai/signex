@@ -409,7 +409,13 @@ impl Engine {
                     .filter(|&i| policy.plain.contains(&contacts.tips[i].old_key()))
                     .collect();
                 let preview = self.preset_sheet.is_some();
-                if let Some(i) = self.joined_through_wire_end(&plain_held, &left_out, &tips_now) {
+                let joined = self.joined_through_wire_end(
+                    (&plain_held, &contacts.tips),
+                    (before, at.plain),
+                    &left_out,
+                    &tips_now,
+                );
+                if let Some(i) = joined {
                     self.refuse_move(before, &contacts.tips[i], !preview);
                     return DocumentPatch::NONE;
                 }
@@ -613,22 +619,45 @@ impl Engine {
     /// The first of `plain_held` (indices into the tips: pins the guard would
     /// hold, left plain) whose new tip lies on a wire end of the sheet in
     /// hand, joining it to that wire, where no plain dot was left out
-    /// (#3198). A plain pin's own wire stays behind, so the end is another's.
+    /// (#3198), and whose net in the plain move holds a terminal, label or
+    /// sheet pin it was not on before (#3617: a wire end of a net the pin is
+    /// already on joins it to nothing). `held` is the plain-held indices with
+    /// the tips they index; `sheets` the sheet before the move and the plain
+    /// move. The nets are derived only when a pin lies on a wire end.
     fn joined_through_wire_end(
         &self,
-        plain_held: &[usize],
+        held: (&[usize], &[crate::PinTip]),
+        sheets: (&SchematicSheet, &SchematicSheet),
         left_out: &HashSet<signex_net::uf::Key>,
         tips_now: &[Option<Point>],
     ) -> Option<usize> {
         use signex_net::pt_key;
-        plain_held.iter().copied().find(|&i| {
-            tips_now[i].is_some_and(|p| {
-                let k = pt_key(&p);
-                !left_out.contains(&k)
-                    && (self.document.wires.iter())
-                        .any(|w| pt_key(&w.start) == k || pt_key(&w.end) == k)
+        let (plain_held, tips) = held;
+        let (before, plain) = sheets;
+        let on_end: Vec<usize> = (plain_held.iter().copied())
+            .filter(|&i| {
+                tips_now[i].is_some_and(|p| {
+                    let k = pt_key(&p);
+                    !left_out.contains(&k)
+                        && (self.document.wires.iter())
+                            .any(|w| pt_key(&w.start) == k || pt_key(&w.end) == k)
+                })
             })
-        })
+            .collect();
+        if on_end.is_empty() {
+            return None;
+        }
+        let was: std::sync::Arc<Vec<signex_net::NetSignature>> = match &self.preset_before {
+            Some(nets) => nets.clone(),
+            None => crate::before_nets(before),
+        };
+        let now = match self.preset_base.as_deref() {
+            Some(base) => base.derive_at(plain, &[]).0,
+            None => signex_net::net_signatures(plain),
+        };
+        on_end
+            .into_iter()
+            .find(|&i| brings_something_new(&was, &now, tips[i].ident()))
     }
 
     /// Refuse the move: put the sheet back as it was before it (`before`)
@@ -674,6 +703,36 @@ impl Engine {
         let notice = crate::transform::left_bare_notice(before, at.plain, &self.document, &pins);
         self.notices.extend(notice);
     }
+}
+
+/// Whether the net of `ident` in `now` (the plain move) holds a terminal,
+/// label or sheet pin, other than `ident`, that its net in `was` (before the
+/// move) did not. A pin on no net in `now` counts as joining, as it did.
+fn brings_something_new(
+    was: &[signex_net::NetSignature],
+    now: &[signex_net::NetSignature],
+    ident: &crate::PinIdent,
+) -> bool {
+    let on = |net: &signex_net::NetSignature| match ident {
+        crate::PinIdent::Terminal(s, p) => net.terminals.contains(&(*s, p.clone())),
+        crate::PinIdent::SheetPin(u) => net.sheet_pins.contains(u),
+    };
+    let Some(then) = now.iter().find(|net| on(net)) else {
+        return true;
+    };
+    let nothing = signex_net::NetSignature {
+        terminals: Default::default(),
+        labels: Default::default(),
+        sheet_pins: Default::default(),
+        name: String::new(),
+    };
+    let old = was.iter().find(|net| on(net)).unwrap_or(&nothing);
+    let other_pin = |s: &Uuid, p: &String| *ident != crate::PinIdent::Terminal(*s, p.clone());
+    (then.terminals.iter())
+        .any(|(s, p)| other_pin(s, p) && !old.terminals.contains(&(*s, p.clone())))
+        || (then.sheet_pins.iter())
+            .any(|u| *ident != crate::PinIdent::SheetPin(*u) && !old.sheet_pins.contains(u))
+        || then.labels.iter().any(|l| !old.labels.contains(l))
 }
 
 /// The places of the plain move's pin dots left out for the pins the guard

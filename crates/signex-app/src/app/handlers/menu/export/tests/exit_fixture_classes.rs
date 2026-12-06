@@ -121,8 +121,8 @@ fn execute_in_the_dialog_applies_classes_alone() {
         Some(board_path.clone()),
         false,
     );
-    state.job = 1;
-    state.phase = Phase::Computing;
+    state.core.job = 1;
+    state.core.phase = Phase::Computing;
     app.ui_state.update_pcb = Some(Box::new(state));
     let _ = app.update(Message::from(UpdatePcbMsg::Computed {
         job: 1,
