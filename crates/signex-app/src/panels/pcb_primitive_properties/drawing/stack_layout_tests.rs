@@ -178,9 +178,18 @@ fn meet(a: &Rectangle, b: &Rectangle) -> bool {
 /// other label, at every scale.
 fn assert_text_clear(drawing: &Illustration, what: &str) {
     let view = drawing.view_size();
-    let metrics = Metrics::new(TS.caption);
     for scale in SCALES {
         let bounds = Size::new(view.width * scale, view.height * scale);
+        assert_text_clear_in(drawing, bounds, &format!("{what} at {scale}"));
+    }
+}
+
+/// As `assert_text_clear`, for `drawing` drawn in `bounds`.
+fn assert_text_clear_in(drawing: &Illustration, bounds: Size, what: &str) {
+    let view = drawing.view_size();
+    let metrics = Metrics::new(TS.caption);
+    let scale = format!("{bounds:?}");
+    {
         let fit = Fit::new(view, bounds);
         let shapes: Vec<(Rectangle, String)> = drawing
             .visible_parts()
@@ -223,7 +232,7 @@ fn assert_via_stack_clear(f: &ViaFacts, what: &str) {
     let ctx = context();
     let look = Look::of(&ctx);
     assert_text_clear(
-        &super::via::illustration(look, f),
+        &super::via::illustration(look, f, None),
         &format!("{what} top view"),
     );
     let s = spec(
@@ -283,4 +292,41 @@ fn a_through_hole_pads_side_view_keeps_its_text_clear() {
         &SideSizes::of_pad(&f),
     );
     assert_text_clear(&via_section_illustration(&s), "through-hole pad side view");
+}
+
+/// The top view's header names the protection type in full when the
+/// panel's width holds it, measured with the drawing's own text metrics,
+/// and by its short name when it does not; either way no text overlaps.
+#[test]
+fn the_header_names_the_type_in_full_when_the_panel_is_wide_enough() {
+    use signex_types::pcb_via_protection::Ipc4761;
+    let ctx = context();
+    let look = Look::of(&ctx);
+    let class = Ipc4761::IVB;
+    let f = via((0, 3), &[], class.preset().expect("a Type IV-b preset"));
+    let full = plain(
+        &look
+            .t(crate::panels::pcb_primitive_properties::class_label(class))
+            .into_string(),
+    );
+    let short = plain(
+        &crate::panels::pcb_primitive_properties::class_short(&ctx.i18n, class).into_string(),
+    );
+    assert!(full.starts_with(&short) && full.len() > short.len());
+    for (width, in_full) in [(600.0_f32, true), (240.0, false)] {
+        let drawing = super::via::illustration(look, &f, Some(width));
+        let header = drawing
+            .visible_parts()
+            .find_map(|p| match &p.primitive {
+                Primitive::Label(l) if plain(l.text.as_str()).starts_with("Through 1–4") => {
+                    Some(plain(l.text.as_str()))
+                }
+                _ => None,
+            })
+            .expect("the header");
+        assert_eq!(header.contains(&full), in_full, "{width} px: {header:?}");
+        assert!(header.contains(&short), "{width} px: {header:?}");
+        let bounds = Size::new(width, drawing.height_in_em() * TS.caption);
+        assert_text_clear_in(&drawing, bounds, &format!("top view at {width} px"));
+    }
 }

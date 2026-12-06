@@ -371,7 +371,11 @@ fn via_stack<'a>(look: Look<'a>, f: &'a ViaFacts) -> Option<Element<'a, PanelMsg
         ids::PCB_PRIM_STACK_SIMPLE,
         mode_tiles(look, common, f.mode, true, ids::PCB_PRIM_STACK_TIP),
     );
-    s.push_row(illustration(look, common, drawing::illustration(look, f)));
+    s.push_row(illustration(
+        look,
+        common,
+        drawing::illustration(look, f, None),
+    ));
     if let Some(chips) = layer_chips(look, f) {
         s.push_row(chips);
     }

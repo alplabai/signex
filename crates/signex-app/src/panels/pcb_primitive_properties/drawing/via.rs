@@ -119,6 +119,7 @@ impl Shape {
 pub(in crate::panels::pcb_primitive_properties) fn illustration(
     look: Look<'_>,
     f: &ViaFacts,
+    _available: Option<f32>,
 ) -> Illustration {
     let shape = Shape::of(f);
     let surface = (shape.shown == 0 || shape.shown + 1 == shape.rows) && shape.in_span(shape.shown);
