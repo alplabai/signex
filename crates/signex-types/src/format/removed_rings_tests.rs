@@ -215,15 +215,22 @@ fn a_malformed_via_cell_is_a_load_error_not_an_empty_list() {
 }
 
 #[test]
-fn a_ring_outside_a_blind_vias_span_is_a_load_error() {
+fn a_stale_token_outside_a_blind_vias_span_loads_saves_and_takes_no_effect() {
     let mut board = board(&["Inner1Copper"], &[], &[]);
     board.vias[0].via_type = ViaType::Blind;
     board.vias[0].layers = vec!["TopCopper".into(), "Inner1Copper".into()];
     let text = save(&board);
     assert!(text.contains("removed_rings"), "{text}");
-    let outside = text.replacen("Inner1Copper\n", "Inner2Copper\n", 1);
+    let outside = text.replacen("Inner1Copper\n", "Inner2Copper;Inner9Copper\n", 1);
     assert_ne!(outside, text, "the cell is the last of the row");
-    assert_refused(&outside, "vias", 0);
+    let back = SnxPcb::parse(&outside).expect("a stale token loads");
+    let via = &back.board.vias[0];
+    assert_eq!(via.removed_rings, rings(&["Inner2Copper", "Inner9Copper"]));
+    assert!(
+        via.effective_rings().is_empty(),
+        "no effect outside the span"
+    );
+    assert_eq!(save(&back.board), outside, "saved back byte for byte");
 }
 
 #[test]
@@ -237,24 +244,114 @@ fn a_malformed_pad_cell_and_free_pad_key_are_load_errors() {
 }
 
 #[test]
-fn a_surface_pad_with_a_removed_ring_is_refused_on_save_and_load() {
+fn a_surface_pad_with_a_stale_token_loads_saves_and_takes_no_effect() {
     let mut smd = empty_board();
     smd.footprints
-        .push(footprint(vec![pad(PadType::Smd, &["Inner1Copper"])]));
+        .push(footprint(vec![pad(PadType::Smd, &["TopCopper"])]));
+    let text = save(&smd);
+    assert!(text.contains("removed_rings"), "{text}");
+    let back = SnxPcb::parse(&text).expect("a stale token loads");
+    let pad = &back.board.footprints[0].pads[0];
+    assert_eq!(pad.removed_rings, rings(&["TopCopper"]));
     assert!(
-        SnxPcb::new(smd.clone()).write_string().is_err(),
-        "the writer refuses it"
+        pad.effective_rings().is_empty(),
+        "a surface pad has no ring"
     );
-    let mut thru = smd.clone();
-    thru.footprints[0].pads[0].pad_type = PadType::Thru;
-    let text = save(&thru);
-    let as_smd = text.replacen(" thru ", " smd ", 1);
-    assert_ne!(as_smd, text, "the pad row names its type");
-    assert_refused(&as_smd, "pads", 0);
+    assert_eq!(save(&back.board), text, "saved back byte for byte");
+}
+
+#[test]
+fn a_cell_that_is_not_copper_tokens_is_still_a_load_error() {
+    let text = save(&board(&["Inner1Copper", "Inner2Copper"], &[], &[]));
+    for bad in [
+        "Inner1Copper,Inner2Copper",
+        "inner1copper",
+        "Inner01Copper",
+        ";",
+    ] {
+        assert_refused(&text.replace(INNER, bad), "vias", 0);
+    }
 }
 
 #[test]
 fn the_writer_refuses_a_list_it_could_not_read_back() {
     let board = board(&["Inner1Copper", "Inner1Copper"], &[], &[]);
     assert!(SnxPcb::new(board).write_string().is_err());
+}
+
+/// The refusal names the block, the row, the item and the token, not a
+/// number that is not finite.
+#[test]
+fn a_save_refusal_names_the_item_and_the_token() {
+    let mut via_board = board(&["Inner1Copper", "Silk"], &[], &[]);
+    via_board.vias[0].uuid = Uuid::from_u128(0x77);
+    let error = SnxPcb::new(via_board).write_string().unwrap_err();
+    let FormatError::UnwritableField {
+        block, row, field, ..
+    } = &error
+    else {
+        panic!("not an unwritable field: {error:?}");
+    };
+    assert_eq!(
+        (block.as_str(), *row, field.as_str()),
+        ("vias", 0, "removed_rings")
+    );
+    let message = error.to_string();
+    assert!(
+        message.contains("\"Silk\" is not a copper layer"),
+        "{message}"
+    );
+    assert!(
+        message.contains(&Uuid::from_u128(0x77).to_string()),
+        "{message}"
+    );
+    let repeated = board(&[], &["Inner2Copper", "Inner2Copper"], &[]);
+    let message = SnxPcb::new(repeated)
+        .write_string()
+        .unwrap_err()
+        .to_string();
+    assert!(message.contains("pad 1 of J1"), "{message}");
+    assert!(
+        message.contains("Inner2Copper is listed twice"),
+        "{message}"
+    );
+}
+
+/// A list of stale tokens alone keeps its data, so it still writes 1.21.
+#[test]
+fn a_list_of_stale_tokens_alone_still_writes_1_21() {
+    let mut smd = empty_board();
+    smd.footprints
+        .push(footprint(vec![pad(PadType::Smd, &["Inner5Copper"])]));
+    assert_eq!(snxpcb_token(&smd), SNXPCB_FORMAT_V1_21);
+    assert_eq!(token_of(&save(&smd)), SNXPCB_FORMAT_V1_21);
+}
+
+/// With the content of a lower token (a dimension that is not aligned), a
+/// ring still writes 1.21, and clearing the last ring writes what the rest
+/// of the board needs. Once the dimension kinds of #2906 write 1.20, this is
+/// the 1.20 / 1.21 pair.
+#[test]
+fn a_ring_outranks_lower_content_and_clearing_it_writes_that_token() {
+    let mut both = board(&["Inner1Copper"], &[], &[]);
+    let mut dimension = crate::pcb_dimension::LinearDimension::new(
+        Uuid::from_u128(0x91),
+        Point::new(0.0, 0.0),
+        Point::new(20.0, 5.0),
+        -2.5,
+    );
+    dimension.kind = crate::pcb_dimension_kind::DimensionKind::Horizontal;
+    both.free.dimensions.push(dimension);
+    let lower = {
+        let mut cleared = both.clone();
+        cleared.vias[0].removed_rings.clear();
+        snxpcb_token(&cleared)
+    };
+    assert_ne!(lower, SNXPCB_FORMAT_V1, "the dimension needs its own token");
+    assert_ne!(lower, SNXPCB_FORMAT_V1_21);
+    assert_eq!(token_of(&save(&both)), SNXPCB_FORMAT_V1_21);
+    both.vias[0].removed_rings.clear();
+    let text = save(&both);
+    assert_eq!(token_of(&text), lower, "back to the dimension's token");
+    assert!(!text.contains("removed_rings"), "{text}");
 }

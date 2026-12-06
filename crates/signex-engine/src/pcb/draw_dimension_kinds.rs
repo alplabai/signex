@@ -93,7 +93,7 @@ pub fn new_angular_dimension(
     // arc click's distance from the vertex, which `start` and `end` lie at.
     let radius = distance(vertex, toward);
     let mut dimension = LinearDimension::new(id, start, end, radius);
-    dimension.kind = DimensionKind::Angular;
+    dimension.set_kind(DimensionKind::Angular);
     dimension.measures = Some(first.uuid);
     dimension.measures_2 = Some(second.uuid);
     dimension.vertex = Some(vertex);
@@ -160,7 +160,7 @@ pub fn new_listed_dimension(
         | DimensionKind::Angular
         | DimensionKind::CenterMark => return None,
     };
-    dimension.kind = kind;
+    dimension.set_kind(kind);
     dimension.layer = pcb_layer_token(layer);
     Some(dimension)
 }

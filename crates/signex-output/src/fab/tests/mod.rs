@@ -17,6 +17,7 @@ mod origin;
 mod panel;
 mod pockets;
 mod reference_sign;
+mod removed_rings;
 mod same_net;
 mod via_protection;
 mod via_protection_spec;

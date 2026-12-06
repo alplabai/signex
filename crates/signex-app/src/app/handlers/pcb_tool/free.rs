@@ -439,7 +439,7 @@ impl Signex {
         let end = Point::new(at.x + 10.0, at.y);
         let aligned = DimensionKind::Aligned;
         let mut stand_in = defaults.dimension(aligned, &base, Uuid::nil(), (at, end, at), layer)?;
-        stand_in.kind = kind;
+        stand_in.set_kind(kind);
         Some(stand_in)
     }
 

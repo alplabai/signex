@@ -212,6 +212,7 @@ pub(crate) fn fixture_board() -> PcbBoard {
         unknown_columns: Default::default(),
         attributes: Default::default(),
         layer_sizes: None,
+        removed_rings: Vec::new(),
         locked: false,
     }];
     board

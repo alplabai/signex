@@ -236,9 +236,13 @@ pub enum BoardCommand {
     SetItemsLocked { items: Vec<(BoardItemId, bool)> },
     /// Set the removed rings of vias and through-hole pads (#3499), each
     /// item's whole list. Refused for an item gone or named twice, or a list
-    /// the file could not store; locks are not read. The inverse sets the
-    /// lists it replaced.
+    /// the file could not store; locks are not read. The inverse is a
+    /// [`BoardCommand::RestoreRemovedRings`].
     SetRemovedRings { rings: Vec<RingSet> },
+    /// Put back the removed-ring lists a [`BoardCommand::SetRemovedRings`]
+    /// replaced, unchecked but for the items, so an undo or redo always
+    /// replays; the inverse of that and of itself.
+    RestoreRemovedRings { rings: Vec<RingSet> },
     /// Append board drawings (#2410, a DXF import onto a layer). Refused for
     /// a number that is not finite. The inverse is a
     /// [`BoardCommand::RemoveGraphics`].
@@ -442,6 +446,7 @@ impl BoardCommand {
             Self::RestoreLayerStack(snapshot) => stack::restore(board, *snapshot),
             Self::SetItemsLocked { items: locks } => lock::set_locked(board, locks),
             Self::SetRemovedRings { rings: sets } => rings::set(board, sets),
+            Self::RestoreRemovedRings { rings: sets } => rings::restore(board, sets),
             Self::AddGraphics { graphics } => graphics::add(board, graphics),
             Self::RemoveGraphics { graphics } => graphics::remove(board, graphics),
             Self::SetBoardPanel { panel: new } => panel::set(board, new.map(|p| *p)),

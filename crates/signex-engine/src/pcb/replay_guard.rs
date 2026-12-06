@@ -322,6 +322,7 @@ fn targets_of(board: &PcbBoard, command: &BoardCommand) -> Option<Vec<Target>> {
         | C::AddItems { .. }
         | C::RestoreReplacedItems { .. }
         | C::RestoreReplacedPads { .. }
+        | C::RestoreRemovedRings { .. }
         | C::RestoreFootprint { .. }
         | C::RestoreFootprintText { .. }
         | C::RestoreLayerStack(_)

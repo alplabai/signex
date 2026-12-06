@@ -31,8 +31,11 @@ pub const EXTENSION_STROKES: usize = 2;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LinearDimension {
     pub uuid: Uuid,
+    /// Read it through [`LinearDimension::effective_kind`], set it through
+    /// [`LinearDimension::set_kind`]: while `unknown_kind` is set this is a
+    /// placeholder that must never act.
     #[serde(default)]
-    pub kind: DimensionKind,
+    pub(crate) kind: DimensionKind,
     pub start: Point,
     pub end: Point,
     /// The arc or circle a radial dimension measures (`start` is its
@@ -89,6 +92,14 @@ pub struct LinearDimension {
     /// circle's radius.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mark_size: Option<f64>,
+    /// A kind this build does not know, as the file names it (a later
+    /// build's kind). Such a dimension draws and measures nothing, its
+    /// board opens read-only and its token is written back unchanged.
+    /// `kind` is then a placeholder and [`LinearDimension::effective_kind`]
+    /// is `None`. Kept beside `kind` so `DimensionKind` stays `Copy` for
+    /// the tools that carry it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unknown_kind: Option<String>,
 }
 
 /// The default `LinearDimension::text_at`.
@@ -141,6 +152,7 @@ impl LinearDimension {
             origin: None,
             axis: None,
             mark_size: None,
+            unknown_kind: None,
         };
         dimension.text_at = dimension.above_text_at();
         dimension
@@ -162,22 +174,52 @@ impl LinearDimension {
         parse_pcb_layer(&self.layer)
     }
 
+    /// The kind that acts: `None` while the dimension has a kind this build
+    /// does not know (`unknown_kind`). Every reader of the kind goes through
+    /// here and skips on `None`: it draws, measures, edits, refits and
+    /// outputs nothing.
+    pub fn effective_kind(&self) -> Option<DimensionKind> {
+        self.unknown_kind.is_none().then_some(self.kind)
+    }
+
+    /// Make this a dimension of `kind`; a kind this build did not know is
+    /// replaced.
+    pub fn set_kind(&mut self, kind: DimensionKind) {
+        self.kind = kind;
+        self.unknown_kind = None;
+    }
+
     /// The measured distance in mm: along the points, across, up, the
     /// radius or the diameter, as the kind says; 0 when nothing is
     /// measured and for a kind whose value is not one length (an angle,
     /// a list or nothing: [`LinearDimension::value`]). The value as drawn
     /// is [`LinearDimension::value_text`].
     pub fn value_mm(&self) -> f64 {
-        self.kind
-            .measure(self.start, self.end)
+        self.effective_kind()
+            .and_then(|kind| kind.measure(self.start, self.end))
             .map_or(0.0, |(_, length)| length)
+    }
+
+    /// Every point of the dimension mapped by `f`: `start`, `end`, and the
+    /// `vertex`, `origin` and `points` of the #2906 kinds. A move, a paste
+    /// or any other transform of the dimension goes through here, so no
+    /// point is left behind. `text_at` is relative to the line and stays.
+    pub fn map_points(&mut self, mut f: impl FnMut(Point) -> Point) {
+        self.start = f(self.start);
+        self.end = f(self.end);
+        for p in (self.vertex.iter_mut())
+            .chain(self.origin.iter_mut())
+            .chain(self.points.iter_mut())
+        {
+            *p = f(*p);
+        }
     }
 
     /// How many of `DimensionDrawing::strokes` are extension lines, first:
     /// only an aligned, horizontal or vertical dimension has them.
     pub fn extension_strokes(&self) -> usize {
-        match self.kind {
-            DimensionKind::Aligned | DimensionKind::Horizontal | DimensionKind::Vertical => {
+        match self.effective_kind() {
+            Some(DimensionKind::Aligned | DimensionKind::Horizontal | DimensionKind::Vertical) => {
                 EXTENSION_STROKES
             }
             _ => 0,
@@ -209,13 +251,26 @@ impl LinearDimension {
         self.style.text_width * self.value_text().chars().count().max(1) as f64
     }
 
+    /// The drawing of a kind that draws nothing: no strokes, no arrows.
+    fn empty_drawing(&self) -> DimensionDrawing {
+        DimensionDrawing {
+            strokes: Vec::new(),
+            filled_arrows: Vec::new(),
+            label_at: self.start,
+            label_rotation_deg: 0.0,
+            value_mm: self.value_mm(),
+        }
+    }
+
     /// What the dimension draws; `None` when it measures nothing (its
     /// points the same, or level for a horizontal or vertical one), a
     /// number in it is not finite or its text height is not above zero.
     /// A radial dimension draws its leader from the centre with one arrow
-    /// on the circle and no extension lines.
+    /// on the circle and no extension lines. A kind this build does not
+    /// know draws nothing (`None`).
     pub fn drawing(&self) -> Option<DimensionDrawing> {
-        match self.kind {
+        let kind = self.effective_kind()?;
+        match kind {
             DimensionKind::Aligned
             | DimensionKind::Horizontal
             | DimensionKind::Vertical
@@ -227,17 +282,9 @@ impl LinearDimension {
             | DimensionKind::Baseline
             | DimensionKind::Datum
             | DimensionKind::Leader
-            | DimensionKind::CenterMark => {
-                return Some(DimensionDrawing {
-                    strokes: Vec::new(),
-                    filled_arrows: Vec::new(),
-                    label_at: self.start,
-                    label_rotation_deg: 0.0,
-                    value_mm: self.value_mm(),
-                });
-            }
+            | DimensionKind::CenterMark => return Some(self.empty_drawing()),
         }
-        let (along, length) = self.kind.measure(self.start, self.end)?;
+        let (along, length) = kind.measure(self.start, self.end)?;
         let style = &self.style;
         let numbers = [
             self.start.x,
@@ -259,14 +306,11 @@ impl LinearDimension {
         let normal = Point::new(-along.y, along.x);
         let side = self.side();
         let shift = |p: Point, by: Point, k: f64| Point::new(p.x + by.x * k, p.y + by.y * k);
-        let is_radial = self.kind == DimensionKind::Radial;
+        let is_radial = kind == DimensionKind::Radial;
         let offset = if is_radial { 0.0 } else { self.offset };
         // A horizontal or vertical line measures `end` brought level with
         // `start`; its extension line runs from `end` to that line.
-        let levelled = matches!(
-            self.kind,
-            DimensionKind::Horizontal | DimensionKind::Vertical
-        );
+        let levelled = matches!(kind, DimensionKind::Horizontal | DimensionKind::Vertical);
         let far = if levelled {
             shift(self.start, along, length)
         } else {

@@ -76,10 +76,11 @@ fn headline(look: Look<'_>, f: &DimensionFacts) -> Option<String> {
         };
         let mut measured =
             LinearDimension::new(Uuid::nil(), Point::new(x0, y0), Point::new(x1, y1), 0.0);
-        measured.kind = f.kind?;
+        let kind = f.kind?;
+        measured.set_kind(kind);
         let mils = measured.value_mm() / mm_per(Unit::Mil);
         let number = format!("{:.*}", usize::from(f.precision?), mils);
-        let number = match measured.kind {
+        let number = match kind {
             DimensionKind::Radial => format!("R{number}"),
             _ => number,
         };

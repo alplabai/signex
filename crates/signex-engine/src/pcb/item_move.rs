@@ -43,7 +43,7 @@ pub(super) fn shift_item(item: &mut BoardItem, by: Point) {
             .into_iter()
             .for_each(s),
         BoardItem::FreePad(p) => s(&mut p.position),
-        BoardItem::Dimension(d) => [&mut d.start, &mut d.end].into_iter().for_each(s),
+        BoardItem::Dimension(d) => d.map_points(|p| Point::new(p.x + by.x, p.y + by.y)),
         BoardItem::Graphic(g) => (g.start.iter_mut())
             .chain(g.end.iter_mut())
             .chain(g.center.iter_mut())

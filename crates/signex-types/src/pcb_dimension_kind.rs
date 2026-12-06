@@ -153,16 +153,20 @@ impl LinearDimension {
         toward: Point,
     ) -> Self {
         let mut dimension = Self::new(id, circle.centre, circle.point_toward(toward), 0.0);
-        dimension.kind = kind;
+        dimension.set_kind(kind);
         dimension.measures = Some(circle.uuid);
         dimension
     }
 
     /// This radial, diameter or centre-mark dimension put on `circle`, its
-    /// leader keeping its direction; `None` for another kind or a dimension
-    /// already on it (within [`RADIAL_FIT_TOLERANCE_MM`]).
+    /// leader keeping its direction; `None` for another kind (one this
+    /// build does not know included) or a dimension already on it (within
+    /// [`RADIAL_FIT_TOLERANCE_MM`]).
     pub fn refit_to(&self, circle: &MeasuredCircle) -> Option<LinearDimension> {
-        if !self.kind.measures_circle() {
+        if !self
+            .effective_kind()
+            .is_some_and(DimensionKind::measures_circle)
+        {
             return None;
         }
         let off_centre = (self.start.x - circle.centre.x).hypot(self.start.y - circle.centre.y);

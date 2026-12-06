@@ -65,7 +65,7 @@ fn an_angular_dimension_follows_its_edges_keeping_radius_and_side() {
     let up = line(2, p(0.0, 0.0), p(0.0, 10.0));
     let (vertex, start, end) = angular_points(&across, &up, p(-3.0, 4.0)).unwrap();
     let mut d = LinearDimension::new(Uuid::from_u128(9), start, end, 0.0);
-    d.kind = DimensionKind::Angular;
+    d.set_kind(DimensionKind::Angular);
     d.vertex = Some(vertex);
     assert_eq!(refit_angular(&d, &across, &up), None, "on its edges");
     // The upright edge moves 4 mm right: the vertex goes with it.
@@ -77,6 +77,6 @@ fn an_angular_dimension_follows_its_edges_keeping_radius_and_side() {
     let parallel = line(2, p(0.0, 3.0), p(10.0, 3.0));
     assert_eq!(refit_angular(&d, &across, &parallel), None, "no vertex");
     let mut aligned = d.clone();
-    aligned.kind = DimensionKind::Aligned;
+    aligned.set_kind(DimensionKind::Aligned);
     assert_eq!(refit_angular(&aligned, &across, &moved), None);
 }

@@ -3,7 +3,10 @@
 //! stays. The list holds copper layer tokens (`Inner1Copper`) and is saved
 //! in the optional `removed_rings` via and pad column (`snxpcb/1.21`).
 //! [`removed_rings_fault`] is the one rule for what a list may hold, read
-//! by the file reader and writer and by the board command alike.
+//! by the file reader and writer and by the board command alike. A copper
+//! token outside the item's span or naming a layer the board lacks is
+//! stale, not malformed: it is kept as it is and has no effect
+//! ([`Via::effective_rings`], [`Pad::effective_rings`]).
 
 use crate::format::{parse_pcb_layer, pcb_layer_token};
 use crate::pcb::{Pad, PadType, PcbBoard, Via, ViaType};
@@ -38,17 +41,15 @@ pub enum RemovedRingsFault {
     Repeated(String),
 }
 
-/// The first reason `rings` cannot be stored on an item of `span`; `None`
-/// for a list of distinct copper layer tokens inside the span.
-pub fn removed_rings_fault(rings: &[String], span: RingSpan) -> Option<RemovedRingsFault> {
+/// The first reason `rings` cannot be stored; `None` for a list of
+/// distinct copper layer tokens. Where the layers lie is not read: a token
+/// outside the item's span is stale and kept (DECISIONS 2026-12-06).
+pub fn removed_rings_fault(rings: &[String]) -> Option<RemovedRingsFault> {
     let mut seen: Vec<CopperLayer> = Vec::with_capacity(rings.len());
     for token in rings {
         let Some(layer) = parse_pcb_layer(token).and_then(PcbLayer::copper) else {
             return Some(RemovedRingsFault::NotCopper(token.clone()));
         };
-        if !span.contains(layer) {
-            return Some(RemovedRingsFault::OutsideSpan(token.clone()));
-        }
         if seen.contains(&layer) {
             return Some(RemovedRingsFault::Repeated(token.clone()));
         }
@@ -91,10 +92,23 @@ impl Via {
         }
     }
 
+    /// The removed rings inside the via's span: the ones that take effect.
+    pub fn effective_rings(&self) -> Vec<CopperLayer> {
+        effective(&self.removed_rings, self.ring_span())
+    }
+
     /// Whether the ring on `layer` was removed.
     pub fn ring_removed_on(&self, layer: CopperLayer) -> bool {
-        ring_layers(&self.removed_rings).contains(&layer)
+        self.effective_rings().contains(&layer)
     }
+}
+
+/// The layers of `rings` inside `span`; a stale token is left out.
+fn effective(rings: &[String], span: RingSpan) -> Vec<CopperLayer> {
+    ring_layers(rings)
+        .into_iter()
+        .filter(|layer| span.contains(*layer))
+        .collect()
 }
 
 impl Pad {
@@ -107,9 +121,15 @@ impl Pad {
         }
     }
 
+    /// The removed rings inside the pad's span: none on a surface or
+    /// unplated pad.
+    pub fn effective_rings(&self) -> Vec<CopperLayer> {
+        effective(&self.removed_rings, self.ring_span())
+    }
+
     /// Whether the ring on `layer` was removed.
     pub fn ring_removed_on(&self, layer: CopperLayer) -> bool {
-        ring_layers(&self.removed_rings).contains(&layer)
+        self.effective_rings().contains(&layer)
     }
 }
 

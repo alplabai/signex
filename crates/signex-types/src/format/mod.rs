@@ -19,6 +19,7 @@ use crate::pcb::{PcbBoard, Zone};
 use crate::schematic::SchematicSheet;
 
 mod board_dimension;
+mod board_dimension_tokens;
 mod board_free;
 mod board_layout_plan;
 mod board_mask_expansion;
@@ -775,9 +776,10 @@ impl SnxPcb {
     /// True when the file was written by a newer minor version than this
     /// build knows, or carries the rooms token: it loaded for viewing but
     /// `write_string` refuses to save it (unknown content would be lost);
-    /// the caller should warn.
+    /// the caller should warn. A board holding a dimension kind this build
+    /// does not know is read-only the same way (#2906).
     pub fn is_from_newer_minor(&self) -> bool {
-        snxpcb_opens_read_only(&self.format)
+        snxpcb_opens_read_only(&self.format) || self.board.unknown.newer_minor_source.is_some()
     }
 
     /// Serialise to a TOML+TSV string for writing to disk.
@@ -787,6 +789,7 @@ impl SnxPcb {
             snxpcb_refuse_save(src)?;
         }
         pcb_footprints::check_unique_footprint_uuids(&self.board.footprints)?;
+        pad_ring_cells::check_removed_rings(&self.board)?;
         let mut out = String::new();
 
         // Manifest header.
@@ -1024,6 +1027,13 @@ impl SnxPcb {
                 load_repairs: Vec::new(),
             },
         };
+        // A dimension kind from a later build opens the board read-only.
+        if board_free::has_unknown_dimension_kind(&board.free) {
+            board
+                .unknown
+                .newer_minor_source
+                .get_or_insert_with(|| format.clone());
+        }
         board.unknown.load_repairs = pcb_uuid_repair::repair_duplicate_uuids(&mut board);
 
         Ok(SnxPcb { format, board })
