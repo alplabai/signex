@@ -138,8 +138,8 @@ impl std::error::Error for HeadlessBootError {}
 
 impl Signex {
     /// Boot for a headless run, opening `paths` like a command-line launch
-    /// and checking ERC with `rules`, never the machine's User Default
-    /// profile.
+    /// and checking a project that stores no rules with `rules`, standing in
+    /// for the machine's User Default profile, which is not read.
     ///
     /// Unlike [`Signex::boot`] it does not sweep or move recovery copies,
     /// scan fonts (see [`crate::fonts::catalog::install_before_boot`]),
@@ -150,7 +150,20 @@ impl Signex {
         paths: Vec<PathBuf>,
         rules: &RuleProfile,
     ) -> Result<(Box<Self>, Task<Message>), HeadlessBootError> {
-        Self::boot_headless_inner(paths, rules, None)
+        Self::boot_headless_inner(paths, Some(rules), None)
+    }
+
+    /// [`Self::boot_headless`] checking a project that stores no rules with
+    /// the user's own `User Default` profile, as the window does (#3600). It
+    /// is read, never written, from the user's config root past the run's
+    /// throwaway one ([`crate::rule_profiles::user_profiles_dir`]). No file
+    /// means the built-in defaults; a file that does not read means the
+    /// built-in defaults and a warning. A check report names which
+    /// (`rule_set.rule_source`).
+    pub fn boot_headless_with_user_default(
+        paths: Vec<PathBuf>,
+    ) -> Result<(Box<Self>, Task<Message>), HeadlessBootError> {
+        Self::boot_headless_inner(paths, None, None)
     }
 
     /// [`Self::boot_headless`] keeping `undo_depth` undo steps in every
@@ -164,12 +177,12 @@ impl Signex {
         rules: &RuleProfile,
         undo_depth: &str,
     ) -> Result<(Box<Self>, Task<Message>), HeadlessBootError> {
-        Self::boot_headless_inner(paths, rules, Some(undo_depth))
+        Self::boot_headless_inner(paths, Some(rules), Some(undo_depth))
     }
 
     fn boot_headless_inner(
         paths: Vec<PathBuf>,
-        rules: &RuleProfile,
+        rules: Option<&RuleProfile>,
         undo_depth: Option<&str>,
     ) -> Result<(Box<Self>, Task<Message>), HeadlessBootError> {
         if !crate::config_root::is_override_active() {
@@ -194,7 +207,16 @@ impl Signex {
         app.ui_state.live_erc.runs_here = false;
         // And lists no project: the run holds its own (`agent_client::hold`).
         app.agent.lists_projects = false;
-        let rules_applied = app.handle_user_default_loaded(&Ok(Some(rules.clone())));
+        let rules_applied = match rules {
+            Some(rules) => app.handle_user_default_loaded(&Ok(Some(rules.clone()))),
+            // The window's read of the profile, from the user's library; its
+            // edits wait for it as they do in the window.
+            None => {
+                let dir = crate::rule_profiles::user_profiles_dir();
+                app.document_state.expect_machine_rules_load(dir.is_some());
+                Self::load_user_default_task_from(dir)
+            }
+        };
         let opens = Self::startup_open_messages(paths)
             .into_iter()
             .map(Task::done);
@@ -202,6 +224,17 @@ impl Signex {
             app,
             Task::batch([boot, rules_applied].into_iter().chain(opens)),
         ))
+    }
+
+    /// Which rules a project that stores none is checked with, as a check
+    /// report names them (`user_default` or `built_in_defaults`, with why),
+    /// for a runner's log.
+    pub fn machine_rule_source(&self) -> String {
+        let machine = &self.document_state.machine_rules;
+        match machine.rule_source_note(false) {
+            Some(note) => format!("{} ({note})", machine.rule_source(false)),
+            None => machine.rule_source(false).to_string(),
+        }
     }
 
     /// Journal this run's agent commands in the project's `.signex/` (#2253):

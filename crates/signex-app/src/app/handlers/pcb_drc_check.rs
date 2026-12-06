@@ -69,12 +69,13 @@ impl Signex {
         };
         let confined = self.headless_answers().is_some() || self.agent.serving;
         let confine = project.filter(|_| confined).map(|p| p.dir().to_path_buf());
-        let rule_set = self.drc_rule_set(project, stored);
-        let warnings: Vec<String> = project
+        let mut rule_set = self.drc_rule_set(project, stored);
+        let mut warnings: Vec<String> = project
             .is_none()
             .then(|| LOOSE_BOARD_WARNING.to_string())
             .into_iter()
             .collect();
+        warnings.extend(self.insert_rule_source(stored.is_some(), &mut rule_set));
         let path = board.to_path_buf();
         move || {
             let board = match open {
