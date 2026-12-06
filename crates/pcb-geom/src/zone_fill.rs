@@ -312,3 +312,7 @@ fn ring_nm(points: &[signex_types::pcb::Point]) -> Option<Vec<PointNm>> {
 #[cfg(test)]
 #[path = "zone_fill_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "zone_fill_rings_tests.rs"]
+mod rings_tests;

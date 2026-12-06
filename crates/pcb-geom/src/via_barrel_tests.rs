@@ -164,3 +164,28 @@ fn a_blind_via_counts_an_inner_layer_between_the_ends_it_names() {
     let barrels = net_via_barrels_mm(&b, 1);
     assert!(close(barrels, TOP_TO_INNER1_MM), "{barrels}");
 }
+
+/// #3499: where the via's ring was removed, a track end on the old ring
+/// but off the barrel does not leave the via there; one on the barrel does.
+#[test]
+fn a_removed_ring_counts_only_a_track_ending_on_the_barrel() {
+    let mut v = via(10, (4.0, 0.0), 1);
+    v.removed_rings = vec!["BottomCopper".into()];
+    // Ring radius 0.3 mm, drill radius 0.15 mm: 4.25 is on the old ring.
+    let on_old_ring = board(
+        vec![
+            track(1, (0.0, 0.0), (4.0, 0.0), "TopCopper", 1),
+            track(2, (4.25, 0.0), (4.25, 3.0), "BottomCopper", 1),
+        ],
+        vec![v.clone()],
+    );
+    assert_eq!(net_via_barrels_mm(&on_old_ring, 1), 0.0);
+    let on_barrel = board(
+        vec![
+            track(1, (0.0, 0.0), (4.0, 0.0), "TopCopper", 1),
+            track(2, (4.1, 0.0), (4.1, 3.0), "BottomCopper", 1),
+        ],
+        vec![v],
+    );
+    assert!(close(net_via_barrels_mm(&on_barrel, 1), THROUGH_BARREL_MM));
+}

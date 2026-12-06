@@ -5,12 +5,10 @@
 use std::collections::{HashMap, HashSet};
 
 use signex_types::pcb::PcbBoard;
-use signex_types::pcb_free::free_pad_frame;
 use uuid::Uuid;
 
 use pcb_geom::{
-    BoardIndex, CopperItem, IndexedItem, ItemRef, PointNm, collect_copper, no_net_copper,
-    pad_pieces, ratsnest, via_pieces,
+    BoardIndex, CopperItem, IndexedItem, ItemRef, PointNm, collect_copper, no_net_copper, ratsnest,
 };
 
 use super::{DrcReport, DrcRules, Violation, ViolationKind};
@@ -28,8 +26,10 @@ pub fn run_with_bodies(
     rules: &DrcRules,
     models: &crate::BodyModels,
 ) -> DrcReport {
-    let items = per_layer_sizes(board, collect_copper(board));
-    let no_net = per_layer_sizes(board, no_net_copper(board));
+    // A pad or via is one item per piece of its copper: its size on each
+    // layer (#2401), and the bare barrel where its ring was removed (#3499).
+    let items = collect_copper(board);
+    let no_net = no_net_copper(board);
     let index = BoardIndex::build(board);
     let ties = net_tie_footprints(board);
     let mut violations = copper_pairs(&items, &no_net, &index, rules, &ties);
@@ -68,48 +68,6 @@ pub fn run_with_bodies(
         skipped,
         skipped_keepouts: keepouts.keepouts,
     }
-}
-
-/// A pad or via with per-layer sizes is checked with its copper on each
-/// layer (#2401): one item per group of layers that share a size. The
-/// ratsnest keeps one item per pad and via, so only the check splits them.
-fn per_layer_sizes(board: &PcbBoard, items: Vec<CopperItem>) -> Vec<CopperItem> {
-    let free_frame = free_pad_frame();
-    let mut out = Vec::with_capacity(items.len());
-    for item in items {
-        let pieces = match item.item {
-            ItemRef::Via(id) => board
-                .vias
-                .iter()
-                .find(|v| v.uuid == id && v.layer_sizes.is_some())
-                .and_then(|v| via_pieces(v).ok()),
-            ItemRef::Pad { footprint, pad } => board
-                .footprints
-                .iter()
-                .find(|f| f.uuid == footprint)
-                .and_then(|f| Some((f, f.pads.iter().find(|p| p.uuid == pad)?)))
-                .filter(|(_, p)| p.layer_sizes.is_some())
-                .and_then(|(f, p)| pad_pieces(f, p).ok()),
-            ItemRef::FreePad(id) => board
-                .free
-                .pads
-                .iter()
-                .find(|p| p.uuid == id && p.layer_sizes.is_some())
-                .and_then(|p| pad_pieces(&free_frame, p).ok()),
-            _ => None,
-        };
-        match pieces {
-            Some(pieces) => out.extend(pieces.into_iter().map(|(layers, shape)| CopperItem {
-                item: item.item,
-                net: item.net,
-                layers,
-                shape,
-                pad_center: item.pad_center,
-            })),
-            None => out.push(item),
-        }
-    }
-    out
 }
 
 /// The footprints whose pads may short each other: net ties (#1277).
@@ -156,12 +114,15 @@ fn copper_pairs(
     let mut found = Findings::default();
     for (i, a) in items.iter().enumerate() {
         let near = a.shape.aabb().inflate(rules.reach_of(a.net));
-        for hit in index.bounds_meeting(&near) {
-            let Some(j) = slot_of(&slots, items, hit).filter(|&j| j != i) else {
-                continue;
-            };
+        // Every copy of what is hit: two vias' bare barrels (#3499) are
+        // both copies after the first, and still a pair.
+        let hits = index.bounds_meeting(&near);
+        for j in hits.flat_map(|hit| copies_of(&slots, items, hit)) {
             // A pair is looked at once, from whichever side finds it first.
-            if !seen.insert((i.min(j), i.max(j))) || is_tie_bridge(a.item, items[j].item, ties) {
+            if j == i
+                || !seen.insert((i.min(j), i.max(j)))
+                || is_tie_bridge(a.item, items[j].item, ties)
+            {
                 continue;
             }
             found.keep(check_pair(a, &items[j], rules));
@@ -233,24 +194,6 @@ fn copies_of(
             .collect()
     } else {
         copies.clone()
-    }
-}
-
-/// The copper list entry the index entry `hit` is: the first copy of its
-/// identity, or, for an item held as several parts, the part of its shape.
-fn slot_of(
-    slots: &HashMap<ItemRef, Vec<usize>>,
-    items: &[CopperItem],
-    hit: &IndexedItem,
-) -> Option<usize> {
-    let copies = slots.get(&hit.item)?;
-    if hit.item.is_multi_part() {
-        copies
-            .iter()
-            .copied()
-            .find(|&j| items[j].shape == hit.shape)
-    } else {
-        copies.first().copied()
     }
 }
 

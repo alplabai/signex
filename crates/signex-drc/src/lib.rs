@@ -212,6 +212,8 @@ mod no_net_copper_tests;
 #[cfg(test)]
 mod profile_tests;
 #[cfg(test)]
+mod removed_rings_tests;
+#[cfg(test)]
 mod severity_tests;
 #[cfg(test)]
 mod slot_hole_tests;

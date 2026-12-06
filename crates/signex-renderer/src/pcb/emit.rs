@@ -44,19 +44,26 @@ fn traces_of(
 }
 
 /// A via as drawn: its ring on `layer` when it has per-layer sizes (#2401),
-/// else its one diameter.
+/// else its one diameter. Where its ring was removed (#3499) it is only
+/// the barrel: as wide as the drill, drawn as the hole.
 pub(super) fn via_from_board_via(
     via: &Via,
     layer: Option<signex_types::pcb_layer::CopperLayer>,
 ) -> ViaInput {
+    let drill_mm = mm_with_floor(via.drill, PCB_DEFAULT_VIA_DRILL_MM, PCB_VIA_MIN_DRILL_MM);
+    let bare = layer.is_some_and(|layer| via.ring_removed_on(layer));
     ViaInput {
         center: point_to_xy(via.position),
-        diameter_mm: mm_with_floor(
-            layer.map_or(via.diameter, |layer| via.diameter_on(layer)),
-            PCB_DEFAULT_VIA_DIAMETER_MM,
-            PCB_VIA_MIN_DIAMETER_MM,
-        ),
-        drill_mm: mm_with_floor(via.drill, PCB_DEFAULT_VIA_DRILL_MM, PCB_VIA_MIN_DRILL_MM),
+        diameter_mm: if bare {
+            drill_mm
+        } else {
+            mm_with_floor(
+                layer.map_or(via.diameter, |layer| via.diameter_on(layer)),
+                PCB_DEFAULT_VIA_DIAMETER_MM,
+                PCB_VIA_MIN_DIAMETER_MM,
+            )
+        },
+        drill_mm,
         net: via.net,
         dimmed: false,
         ink: CopperInk::Unknown,
@@ -86,9 +93,16 @@ pub(super) fn pad_from_footprint(
     ];
     let mut drawn = pad.clone();
     drawn.size = signex_types::pcb::Point::new(f64::from(size_mm[0]), f64::from(size_mm[1]));
-    let outline = pcb_geom::pad_shape(footprint, &drawn)
-        .ok()?
-        .ring(PAD_ARC_STEPS);
+    // Where its ring was removed (#3499) the pad is only its barrel, the
+    // piece the copper list holds there; it draws as the hole.
+    let shape = match layer.filter(|&layer| pad.ring_removed_on(layer)) {
+        Some(layer) => {
+            let pieces = pcb_geom::pad_pieces(footprint, pad).ok()?;
+            pcb_geom::pieces_on(pieces, 1 << pcb_geom::layer_bit(layer)).next()?
+        }
+        None => pcb_geom::pad_shape(footprint, &drawn).ok()?,
+    };
+    let outline = shape.ring(PAD_ARC_STEPS);
     Some(PadInput {
         center: point_to_xy(center),
         size_mm,
