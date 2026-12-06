@@ -571,6 +571,31 @@ fn move_to_line_fixes_it_as_one_step_and_undo_strands_it_again() {
 }
 
 #[test]
+fn a_rule_and_a_fixed_cell_follow_the_mpn_with_no_alternates_and_strand_visibly() {
+    let mut f = fixture();
+    let line = f.line_of("10k");
+    let cell = signex_types::project::BomFixedCell {
+        mpn: "OLD".into(),
+        distributor: "LCSC".into(),
+    };
+    f.app.document_state.projects[0]
+        .data
+        .fix_bom_cell(&line.id, cell.clone())
+        .expect("fixed");
+    f.type_mpn(&line.id, "NEW-F");
+    let data = &f.app.document_state.projects[0].data;
+    assert!(data.bom_alternates.iter().all(|e| e.line != "mpn:OLD"));
+    assert_eq!(data.bom_pick_in(None, "mpn:NEW-F").1, Some(&cell));
+    f.rebuild();
+    assert!(f.stranded().is_empty());
+    // Only the sheet undone: the entry has no rows, and is still listed.
+    let a = f.a.clone();
+    assert_eq!(f.app.step_sheet_on(&a, true), Ok(true));
+    f.rebuild();
+    assert_eq!(f.stranded(), vec!["mpn:NEW-F".to_string()]);
+}
+
+#[test]
 fn moving_into_a_key_with_a_list_keeps_its_order_and_adds_no_duplicate() {
     let mut f = fixture();
     let line = f.line_of("10k");

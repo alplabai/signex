@@ -16,12 +16,13 @@ use signex_types::project::{BomLineAlternates, MPN_LINE_PREFIX};
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
 
-/// The `mpn:` keys of `alternates` that hold rows and that no line of
-/// `model` has, in the order the project lists them.
+/// The `mpn:` keys of `alternates` that hold data (rows, a rule, a fixed
+/// cell, an override) and that no line of `model` has, in the order the
+/// project lists them.
 pub(super) fn stranded_keys(alternates: &[BomLineAlternates], model: &StudioModel) -> Vec<String> {
     alternates
         .iter()
-        .filter(|entry| entry.line.starts_with(MPN_LINE_PREFIX) && !entry.rows.is_empty())
+        .filter(|entry| entry.line.starts_with(MPN_LINE_PREFIX) && entry.holds_data())
         .filter(|entry| !model.lines.iter().any(|line| line.id == entry.line))
         .map(|entry| entry.line.clone())
         .collect()
@@ -81,13 +82,20 @@ impl Signex {
         }
     }
 
-    /// An MPN edit changed line `old` to `new`: its list goes along, and
-    /// Messages says so. Nothing happens for a line with no list.
+    /// An MPN edit changed line `old` to `new`: its entry (rows, rule, fixed
+    /// cell, overrides) goes along, and Messages says so. Nothing happens for
+    /// a line with no entry.
     pub(super) fn bom_follow_mpn(&mut self, id: ProjectId, old: &str, new: &str) {
         let has_list = self
             .document_state
             .project_by_id(id)
-            .is_some_and(|project| !project.data.bom_alternates_of(old).is_empty());
+            .is_some_and(|project| {
+                project
+                    .data
+                    .bom_alternates
+                    .iter()
+                    .any(|entry| entry.line == old && entry.holds_data())
+            });
         if !has_list || old == new || !self.bom_move_list(id, old, new) {
             return;
         }

@@ -95,6 +95,18 @@ pub struct BomLineAlternates {
     pub unknown: UnknownJson,
 }
 
+impl BomLineAlternates {
+    /// Whether the entry holds anything a person set: alternates, a rule, a
+    /// fixed cell, a variant override or a key of a newer build.
+    pub fn holds_data(&self) -> bool {
+        !self.rows.is_empty()
+            || !self.pick.is_default()
+            || self.fixed.is_some()
+            || !self.variants.is_empty()
+            || !self.unknown.is_empty()
+    }
+}
+
 /// The file's `bom_alternates` value: read when it is a list of lines;
 /// anything else is kept verbatim for the next save, said in the log, and
 /// the project still opens (edits of the alternates are refused then).
@@ -532,13 +544,7 @@ impl ProjectData {
     /// Drop the entry at `at` when it holds nothing: no alternate, the
     /// default rule, no fixed cell, no override and no key of a newer build.
     fn prune_bom_line(&mut self, at: usize) {
-        let entry = &self.bom_alternates[at];
-        if entry.rows.is_empty()
-            && entry.pick.is_default()
-            && entry.fixed.is_none()
-            && entry.variants.is_empty()
-            && entry.unknown.is_empty()
-        {
+        if !self.bom_alternates[at].holds_data() {
             self.bom_alternates.remove(at);
         }
     }
