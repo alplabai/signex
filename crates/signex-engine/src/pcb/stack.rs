@@ -83,6 +83,8 @@ pub(super) fn set(
     // The via types have their own command too; they follow their copper.
     stack.via_types = carried_via_types(board, &renames, &removed);
     let layers = copper_defs(&board.layers, &stack, &origins)?;
+    // Read before the layer list is replaced: the copper the tokens name now.
+    let on_board = board_copper_layers(&board.layers);
     let snapshot = StackSnapshot {
         stackup: board.stackup.clone(),
         layers: std::mem::replace(&mut board.layers, layers),
@@ -92,7 +94,7 @@ pub(super) fn set(
             .map(|(a, b)| (b.clone(), a.clone()))
             .collect(),
         sizes: drop_removed_sizes(board, &removed),
-        rings: rings::drop_layers(board, &removed),
+        rings: rings::drop_layers(board, &removed, &on_board),
     };
     rename_layers(board, &renames);
     let total = stack.total_thickness_mm();

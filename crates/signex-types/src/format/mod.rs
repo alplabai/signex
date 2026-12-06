@@ -177,9 +177,9 @@ mod pour_clearance_token_tests;
 #[cfg(test)]
 mod pour_cutouts_tests;
 #[cfg(test)]
-mod removed_rings_tests;
-#[cfg(test)]
 mod refinement_tests;
+#[cfg(test)]
+mod removed_rings_tests;
 #[cfg(test)]
 mod sheet_frame_tests;
 #[cfg(test)]
@@ -785,6 +785,7 @@ impl SnxPcb {
             snxpcb_refuse_save(src)?;
         }
         pcb_footprints::check_unique_footprint_uuids(&self.board.footprints)?;
+        pad_ring_cells::check_removed_rings(&self.board)?;
         let mut out = String::new();
 
         // Manifest header.
