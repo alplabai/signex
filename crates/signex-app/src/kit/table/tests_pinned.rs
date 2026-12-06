@@ -18,7 +18,7 @@ fn label(words: impl Into<String>) -> Label<'static> {
 }
 
 fn head(words: &str, width: f32) -> Element<'static, u8> {
-    container(text(label(words)).size(12.0))
+    container(text(label(words)).size(crate::styles::TypeScale::DEFAULT.body))
         .width(Length::Fixed(width))
         .boxed()
 }
