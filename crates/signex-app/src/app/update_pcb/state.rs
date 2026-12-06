@@ -175,12 +175,6 @@ impl UpdatePcbCore {
     pub fn execute_count(&self) -> usize {
         self.list.as_ref().map_or(0, super::table::applied_count)
     }
-
-    /// Start a new worker job: results of earlier jobs are dropped.
-    pub(crate) fn next_job(&mut self) -> u64 {
-        self.job += 1;
-        self.job
-    }
 }
 
 impl UpdatePcbState {

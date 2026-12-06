@@ -44,6 +44,9 @@ pub(crate) struct AgentState {
     /// change list, with its caller's ticket (#2470, #2987): its state and
     /// its call, apart from the person's dialog (#3032).
     pub(crate) update_pcb_run: Option<Box<crate::app::update_pcb::UpdatePcbRun>>,
+    /// The last Update PCB read-job number given out. One counter for the
+    /// dialog and the runs, so a late result never matches another's read.
+    update_pcb_reads: u64,
     /// Who the command running now comes from; the person outside
     /// [`Signex::with_origin`].
     pub(crate) origin: super::Origin,
@@ -113,6 +116,12 @@ pub(crate) struct AgentState {
 }
 
 impl AgentState {
+    /// A new Update PCB read-job number, unique across the dialog and runs.
+    pub(crate) fn next_update_pcb_job(&mut self) -> u64 {
+        self.update_pcb_reads += 1;
+        self.update_pcb_reads
+    }
+
     pub(crate) fn new() -> Self {
         let ids = boot_id().zip(Token::generate());
         let (runtime_dir, test_dir) = if cfg!(test) {
@@ -131,6 +140,7 @@ impl AgentState {
             serving: false,
             from_view: false,
             update_pcb_run: None,
+            update_pcb_reads: 0,
             origin: super::Origin::Person,
             journals_on: false,
             run_client: None,

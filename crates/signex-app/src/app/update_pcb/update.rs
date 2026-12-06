@@ -322,10 +322,11 @@ impl Signex {
                 .collect(),
             previous,
         };
+        let job = self.agent.next_update_pcb_job();
         let Some(state) = self.update_pcb_core_mut() else {
             return Task::none();
         };
-        let job = state.next_job();
+        state.job = job;
         state.phase = Phase::Computing;
         if let Some(dialog) = self.ui_state.update_pcb.as_mut() {
             dialog.validation = None;
@@ -416,7 +417,8 @@ impl Signex {
         let (Some(snapshot), Some(list)) = (state.snapshot.clone(), state.list.clone()) else {
             return Task::none();
         };
-        let job = state.next_job();
+        let job = self.agent.next_update_pcb_job();
+        state.job = job;
         state.phase = Phase::Computing;
         Task::perform(
             async move {
