@@ -20,8 +20,8 @@ fn app_with_sheet() -> (Signex, uuid::Uuid) {
     let mut app = app_workspace(&dir.to_string_lossy(), &["a_root.snxsch"]);
     // `Signex::new` loads the machine preferences, which other tests write;
     // Store seeds from them, and an edit that matches the seed is a no-op.
-    app.ui_state.erc_severity_override.clear();
-    app.ui_state.pin_matrix_overrides.clear();
+    app.document_state.machine_rules.severity.clear();
+    app.document_state.machine_rules.pin_matrix.clear();
     let path = dir.join("a_root.snxsch");
     let symbol = uuid::Uuid::now_v7();
     let sheet = signex_types::schematic::SchematicSheet {

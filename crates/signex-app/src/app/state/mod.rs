@@ -33,6 +33,7 @@ mod keymap_status;
 mod keymap_writing;
 pub(crate) mod library_entry;
 mod link_policy;
+mod machine_rules;
 pub(crate) mod navigator_job;
 pub(crate) mod net_class_styles;
 pub(crate) mod net_nav;
@@ -570,6 +571,9 @@ pub struct DocumentState {
     /// The schematic ERC run in flight and the newest results (#2448);
     /// written through `state/erc_run.rs`.
     pub erc: crate::app::core::checks::erc::ErcRun,
+    /// The machine's rule set from the `User Default` profile (#1608,
+    /// #2448); written through `state/machine_rules.rs`.
+    pub machine_rules: crate::app::core::checks::machine_rules::MachineRules,
     /// The board DRC run in flight and the last report (#2222); written
     /// through `state/pcb_drc.rs`.
     pub pcb_drc: crate::app::core::checks::drc::PcbDrc,

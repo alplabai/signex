@@ -50,8 +50,8 @@ impl Signex {
         let (severity_map, pin_map) = match &stored {
             Some(resolved) => (&resolved.severity, &resolved.pin_matrix),
             None => (
-                &self.ui_state.erc_severity_override,
-                &self.ui_state.pin_matrix_overrides,
+                &self.document_state.machine_rules.severity,
+                &self.document_state.machine_rules.pin_matrix,
             ),
         };
 

@@ -78,8 +78,9 @@ impl Signex {
                 RulesOrigin::Project,
             ),
             None => (
-                self.ui_state
-                    .machine_drc_rules
+                self.document_state
+                    .machine_rules
+                    .drc
                     .dsl
                     .clone()
                     .unwrap_or_default(),
@@ -127,7 +128,7 @@ impl Signex {
         let project = self.document_state.project_by_id(id)?;
         let (profile, layer) = crate::app::handlers::pcb_drc::drc_layers(
             project.data.rules.as_ref(),
-            &self.ui_state.machine_drc_rules,
+            &self.document_state.machine_rules.drc,
         );
         layer.or(profile)
     }
@@ -145,7 +146,7 @@ impl Signex {
         let classes = &project.data.net_classes;
         let (profile, layer) = crate::app::handlers::pcb_drc::drc_layers(
             project.data.rules.as_ref(),
-            &self.ui_state.machine_drc_rules,
+            &self.document_state.machine_rules.drc,
         );
         let written = signex_drc_dsl::compile_layers(profile, layer);
         let rules = DrcRules::for_board(board, classes)
@@ -178,7 +179,7 @@ impl Signex {
         let project = self.document_state.project_by_id(id)?;
         Some(match &project.data.rules {
             Some(rules) => rules.drc.clone(),
-            None => self.ui_state.machine_drc_rules.clone(),
+            None => self.document_state.machine_rules.drc.clone(),
         })
     }
 

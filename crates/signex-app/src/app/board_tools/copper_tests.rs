@@ -359,7 +359,7 @@ fn stitching_keeps_a_written_clearance_rule() {
     vcc.start.y = -1.275;
     vcc.end.y = -1.275;
     let (mut app, path) = app_with(dir.path(), board);
-    app.ui_state.machine_drc_rules = signex_types::project::DrcRuleSet::default();
+    app.document_state.machine_rules.drc = signex_types::project::DrcRuleSet::default();
     // Edge to edge from the VCC track: via radius 0.3, track half width 0.125.
     let gaps = |app: &Signex| -> Vec<f64> {
         board_of(app, &path)
@@ -384,7 +384,7 @@ fn stitching_keeps_a_written_clearance_rule() {
     undo(&mut app);
     assert_eq!(live(&app, &path), before);
 
-    app.ui_state.machine_drc_rules.dsl = Some(
+    app.document_state.machine_rules.drc.dsl = Some(
         "rule vcc_wide on clearance when net == \"VCC\" require clearance >= 0.5mm then error"
             .into(),
     );

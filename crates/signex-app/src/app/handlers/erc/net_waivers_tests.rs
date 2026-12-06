@@ -31,8 +31,8 @@ fn app_with_two_failing_nets() -> (Signex, std::path::PathBuf) {
         sheet_with_net("R_T", "NET_T", &["child.snxsch"]),
     );
     app.document_state.active_path = Some(top);
-    app.ui_state.erc_severity_override.clear();
-    app.ui_state.pin_matrix_overrides.clear();
+    app.document_state.machine_rules.severity.clear();
+    app.document_state.machine_rules.pin_matrix.clear();
     (app, dir)
 }
 

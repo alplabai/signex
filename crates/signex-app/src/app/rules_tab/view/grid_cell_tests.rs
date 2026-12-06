@@ -58,7 +58,7 @@ fn machine_rules_tab(dir: &tempfile::TempDir) -> (Signex, ProjectId) {
 /// As [`machine_rules_tab`], with `open` as the open board, or none.
 fn rules_tab_with(dir: &tempfile::TempDir, open: Option<PcbBoard>) -> (Signex, ProjectId) {
     let mut app = app_workspace(&dir.path().to_string_lossy(), &["top.snxsch"]);
-    app.ui_state.machine_drc_rules = DrcRuleSet::default();
+    app.document_state.machine_rules.drc = DrcRuleSet::default();
     let project = &mut app.document_state.projects[0].data;
     project.pcb_file = Some("board.snxpcb".into());
     project.net_classes = classes();

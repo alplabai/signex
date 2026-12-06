@@ -41,7 +41,7 @@ impl Signex {
         signex_erc::project_rules::severity_counts(
             stored
                 .as_ref()
-                .unwrap_or(&self.ui_state.erc_severity_override),
+                .unwrap_or(&self.document_state.machine_rules.severity),
         )
     }
 

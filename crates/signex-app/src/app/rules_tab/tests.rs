@@ -244,7 +244,7 @@ fn a_project_without_rules_stores_them_with_its_first_rule() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, id, _) = app_with_board(&dir);
     app.document_state.projects[0].data.rules = None;
-    app.ui_state.machine_drc_rules.dsl =
+    app.document_state.machine_rules.drc.dsl =
         Some("rule base on clearance require clearance >= 0.2mm then error\n".into());
     open(&mut app);
     let _ = app.view_rules_tab(id);

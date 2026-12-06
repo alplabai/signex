@@ -176,7 +176,7 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     (&["toggle_live_erc"], Operand, &[Settings]),
     (&["toggle_live_erc"], HeadlessWithoutOperands, &[Settings]),
     // A project without rules of its own edits from the machine rules
-    // (`rules_text_of` falls back on `ui_state.machine_drc_rules`); a preset
+    // (`rules_text_of` falls back on `document_state.machine_rules.drc`); a preset
     // comes from the machine's profile library.
     (
         &[
@@ -431,7 +431,7 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     // Checks read from memory, the active tab's render snapshot not used
     // (`erc_check_inputs`), confined by the origin. A project without rules
     // is checked with the machine's ERC overrides (`erc_rule_settings_quiet`)
-    // or DRC rules (`ui_state.machine_drc_rules`): configuration. `check_drc`
+    // or DRC rules (`document_state.machine_rules.drc`): configuration. `check_drc`
     // reads the parts' 3D bodies from its `libraries` operand's files, else
     // from the open libraries (core library state, `drc_library_roots`,
     // #3032).
@@ -448,7 +448,7 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     // (`document_state.pcb_drc`, `PcbDrc` in app/core/checks/drc.rs), which
     // is core-bound session state (check results, an ADR-0006 core category
     // in scripts/uifree-state.txt), not an implicit input. A project without
-    // rules reads the machine rules (`ui_state.machine_drc_rules`), a preset
+    // rules reads the machine rules (`document_state.machine_rules.drc`), a preset
     // diff the machine's profile library, and the project settings the
     // machine's annotate undo default: configuration.
     (

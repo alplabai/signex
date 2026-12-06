@@ -13,8 +13,8 @@ use crate::app::handlers::menu::export::tests::app_workspace;
 fn workspace(tag: &str) -> crate::app::Signex {
     let dir = std::env::temp_dir().join(format!("signex-prof-{tag}-{}", uuid::Uuid::now_v7()));
     let mut app = app_workspace(&dir.to_string_lossy(), &["a_root.snxsch"]);
-    app.ui_state.erc_severity_override.clear();
-    app.ui_state.pin_matrix_overrides.clear();
+    app.document_state.machine_rules.severity.clear();
+    app.document_state.machine_rules.pin_matrix.clear();
     app
 }
 
@@ -198,8 +198,9 @@ fn storing_the_untouched_defaults_records_the_shipped_profile() {
 
     let mut custom = workspace("seedref-custom");
     custom
-        .ui_state
-        .erc_severity_override
+        .document_state
+        .machine_rules
+        .severity
         .insert(RuleKind::DanglingWire, Severity::Off);
     let _ = custom.handle_store_erc_rules_in_project();
     assert!(rules(&custom).unwrap().profile.is_none());

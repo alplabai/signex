@@ -15,8 +15,8 @@ fn project_tab_with_stored_rules() -> Signex {
     let dir = std::env::temp_dir().join(format!("signex-prj-undo-{}", uuid::Uuid::now_v7()));
     let mut app = app_workspace(&dir.to_string_lossy(), &["a_root.snxsch"]);
     // Store seeds from machine preferences other tests write.
-    app.ui_state.erc_severity_override.clear();
-    app.ui_state.pin_matrix_overrides.clear();
+    app.document_state.machine_rules.severity.clear();
+    app.document_state.machine_rules.pin_matrix.clear();
     app.open_project_tab(0);
     let _ = app.handle_store_erc_rules_in_project();
     app

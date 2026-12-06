@@ -31,8 +31,8 @@ fn app_with_two_failing_nets() -> (Signex, std::path::PathBuf, SchematicSheet) {
     let top = sheet_with_net("R_T", "NET_T", &["child.snxsch"]);
     open_with(&mut app.document_state, &top_path, top.clone());
     app.document_state.active_path = Some(top_path);
-    app.ui_state.erc_severity_override.clear();
-    app.ui_state.pin_matrix_overrides.clear();
+    app.document_state.machine_rules.severity.clear();
+    app.document_state.machine_rules.pin_matrix.clear();
     (app, dir, top)
 }
 
@@ -732,8 +732,8 @@ fn a_waived_part_finding_names_its_sheet_and_part_and_show_selects_it() {
     app.document_state.active_tab = app.document_state.tabs.len() - 1;
     app.document_state.active_path = Some(top_path.clone());
     app.ui_state.first_run_tour_open = false;
-    app.ui_state.erc_severity_override.clear();
-    app.ui_state.pin_matrix_overrides.clear();
+    app.document_state.machine_rules.severity.clear();
+    app.document_state.machine_rules.pin_matrix.clear();
     app.run_erc_blocking();
 
     let entry = app

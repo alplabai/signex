@@ -62,7 +62,7 @@ impl Signex {
             .map(|p| p.data.net_classes.clone())
             .unwrap_or_default();
         let stored = project.and_then(|p| p.data.rules.as_ref());
-        let (profile, project_layer) = drc_layers(stored, &self.ui_state.machine_drc_rules);
+        let (profile, project_layer) = drc_layers(stored, &self.document_state.machine_rules.drc);
         let layers = Layers {
             profile: profile.cloned(),
             project: project_layer.cloned(),
@@ -99,7 +99,7 @@ impl Signex {
     ) -> Map<String, Value> {
         let (source, section) = match stored {
             Some(rules) => ("project", &rules.drc),
-            None => ("machine", &self.ui_state.machine_drc_rules),
+            None => ("machine", &self.document_state.machine_rules.drc),
         };
         let mut out = Map::new();
         out.insert("source".into(), json!(source));

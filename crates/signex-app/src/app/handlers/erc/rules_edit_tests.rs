@@ -14,8 +14,8 @@ fn workspace(tag: &str) -> crate::app::Signex {
     // `Signex::new` loads the machine preferences, which tests in this module
     // write; Store seeds from them, and an edit that matches the seed is a
     // no-op, so start from none.
-    app.ui_state.erc_severity_override.clear();
-    app.ui_state.pin_matrix_overrides.clear();
+    app.document_state.machine_rules.severity.clear();
+    app.document_state.machine_rules.pin_matrix.clear();
     app
 }
 
@@ -27,8 +27,9 @@ fn is_dirty(app: &crate::app::Signex) -> bool {
 #[test]
 fn storing_seeds_the_project_from_machine_preferences_and_marks_it_dirty() {
     let mut app = workspace("store");
-    app.ui_state
-        .erc_severity_override
+    app.document_state
+        .machine_rules
+        .severity
         .insert(RuleKind::DanglingWire, Severity::Off);
     assert!(!is_dirty(&app));
     let _ = app.handle_store_erc_rules_in_project();
@@ -38,7 +39,7 @@ fn storing_seeds_the_project_from_machine_preferences_and_marks_it_dirty() {
     assert!(is_dirty(&app));
 
     // The run now uses the project set even after the machine changes.
-    app.ui_state.erc_severity_override = HashMap::new();
+    app.document_state.machine_rules.severity = HashMap::new();
     let (_, inputs) = app.begin_erc_run();
     assert_eq!(inputs.overrides[&RuleKind::DanglingWire], Severity::Off);
 }
@@ -47,11 +48,11 @@ fn storing_seeds_the_project_from_machine_preferences_and_marks_it_dirty() {
 fn an_edit_lands_in_the_project_not_the_preferences() {
     let mut app = workspace("edit");
     let _ = app.handle_store_erc_rules_in_project();
-    let before = app.ui_state.erc_severity_override.clone();
+    let before = app.document_state.machine_rules.severity.clone();
     let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Info);
     let rules = app.document_state.projects[0].data.rules.clone().unwrap();
     assert_eq!(rules.erc.severity["unused_pin"], "info");
-    assert_eq!(app.ui_state.erc_severity_override, before);
+    assert_eq!(app.document_state.machine_rules.severity, before);
 }
 
 #[test]
@@ -86,7 +87,7 @@ fn a_project_without_rules_keeps_editing_the_preferences() {
     let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Info);
     assert!(app.document_state.projects[0].data.rules.is_none());
     assert_eq!(
-        app.ui_state.erc_severity_override[&RuleKind::UnusedPin],
+        app.document_state.machine_rules.severity[&RuleKind::UnusedPin],
         Severity::Info
     );
     assert!(!is_dirty(&app));

@@ -65,7 +65,7 @@ fn board_app(dir: &tempfile::TempDir) -> (Signex, PathBuf) {
     let mut app = app_workspace(&dir.path().to_string_lossy(), &[]);
     app.ui_state.first_run_tour_open = false;
     // The built-in severities, whatever the shared test prefs hold.
-    app.ui_state.machine_drc_rules = Default::default();
+    app.document_state.machine_rules.drc = Default::default();
     app.document_state.projects[0].data.pcb_file = Some(BOARD.into());
     let path = dir.path().join(BOARD);
     app.open_pcb_tab(path.clone(), BOARD.into(), board());

@@ -12,8 +12,8 @@ use crate::rule_profiles::{self, ProfileKind};
 
 fn app() -> crate::app::Signex {
     let (mut app, _) = crate::app::Signex::new();
-    app.ui_state.erc_severity_override.clear();
-    app.ui_state.pin_matrix_overrides.clear();
+    app.document_state.machine_rules.severity.clear();
+    app.document_state.machine_rules.pin_matrix.clear();
     app
 }
 
@@ -143,7 +143,7 @@ fn editing_the_machine_profile_uses_the_same_store_as_the_erc_dialog() {
         Severity::Off,
     ));
     assert_eq!(
-        app.ui_state.erc_severity_override[&RuleKind::UnusedPin],
+        app.document_state.machine_rules.severity[&RuleKind::UnusedPin],
         Severity::Off
     );
     assert!(matches!(
@@ -496,13 +496,14 @@ fn reset_to_shipped_asks_first_and_covers_library_machine_and_shipped_profiles()
     );
 
     // The machine's rules go back to the shipped ones through the dialog's store.
-    app.ui_state
-        .erc_severity_override
+    app.document_state
+        .machine_rules
+        .severity
         .insert(RuleKind::UnusedPin, Severity::Off);
     select(&mut app, "User Default");
     let _ = app.handle_profiles_message(ProfilesMsg::ResetRequested);
     let _ = app.handle_profiles_message(ProfilesMsg::ResetConfirmed);
-    assert!(app.ui_state.erc_severity_override.is_empty());
+    assert!(app.document_state.machine_rules.severity.is_empty());
     assert!(matches!(
         app.ui_state.profile_writes.running().map(|d| &d.write),
         Some(QueuedWrite::UserDefault(_))

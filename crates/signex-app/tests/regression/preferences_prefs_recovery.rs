@@ -375,7 +375,7 @@ fn erc_severity_override_equal_to_the_default_is_stored_verbatim() {
     let rule = RuleKind::BadHierSheetPin;
     let default = rule.default_severity();
     let (mut app, _t) = Signex::new();
-    app.ui_state.erc_severity_override.clear();
+    app.document_state.machine_rules.severity.clear();
 
     // Act: ERC dialog
     {
@@ -385,7 +385,7 @@ fn erc_severity_override_equal_to_the_default_is_stored_verbatim() {
 
     // Assert
     assert_eq!(
-        app.ui_state.erc_severity_override.get(&rule),
+        app.document_state.machine_rules.severity.get(&rule),
         Some(&default),
         "the ERC dialog must keep an override equal to the default"
     );
@@ -406,7 +406,7 @@ fn pin_matrix_cell_cycle_persists_and_drives_the_rule_matrix() {
     let _guard = PrefsPathGuard::capture();
     let _profiles = crate::rule_profiles_ui::ProfilesDirGuard::empty();
     let (mut app, _t) = Signex::new();
-    app.ui_state.pin_matrix_overrides.clear();
+    app.document_state.machine_rules.pin_matrix.clear();
     let output_output = |m: &PinMatrix| m.pair_severity(PinAxis::Output, PinAxis::Output);
     let restart_matrix = || {
         let stored = crate::rule_profiles_ui::stored_machine_rules();
@@ -459,18 +459,18 @@ fn pin_matrix_cell_cycle_keeps_the_mirror_cell_in_step() {
     let _guard = PrefsPathGuard::capture();
     let _profiles = crate::rule_profiles_ui::ProfilesDirGuard::empty();
     let (mut app, _t) = Signex::new();
-    app.ui_state.pin_matrix_overrides.clear();
+    app.document_state.machine_rules.pin_matrix.clear();
 
     // Act: Output (1) x PowerOut (4), baseline Error.
     let _ = app.update(Message::Erc(ErcMsg::PinMatrixCellCycled { row: 1, col: 4 }));
 
     // Assert
     assert_eq!(
-        app.ui_state.pin_matrix_overrides.get(&(1, 4)),
+        app.document_state.machine_rules.pin_matrix.get(&(1, 4)),
         Some(&Severity::Warning)
     );
     assert_eq!(
-        app.ui_state.pin_matrix_overrides.get(&(4, 1)),
+        app.document_state.machine_rules.pin_matrix.get(&(4, 1)),
         Some(&Severity::Warning)
     );
 }

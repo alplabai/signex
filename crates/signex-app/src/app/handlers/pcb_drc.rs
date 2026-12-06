@@ -90,7 +90,7 @@ impl Signex {
             .unwrap_or_default();
         let (profile, project_layer) = drc_layers(
             project.and_then(|p| p.data.rules.as_ref()),
-            &self.ui_state.machine_drc_rules,
+            &self.document_state.machine_rules.drc,
         );
         let layers = Layers {
             profile: profile.cloned(),
