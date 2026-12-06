@@ -772,11 +772,21 @@ fn a_zoomed_text_layer_renders_like_a_fresh_one() {
 
     // The criterion catches a misplaced layer and a missing label.
     let moved = shifted_frame(&zoomed_frame, 1, &blank);
-    let caught = zoom_criterion(&moved, &fresh_frame, &blank)
-        .expect_err("a frame moved by one pixel passed the criterion");
+    let caught = match zoom_criterion(&moved, &fresh_frame, &blank) {
+        Ok(passed) => panic!(
+            "a frame moved by one pixel passed the criterion: {}",
+            passed.summary()
+        ),
+        Err(tripped) => tripped,
+    };
     assert!(caught.contains("(3)"), "the one-pixel move: {caught}");
-    let caught = zoom_criterion(&zoomed_frame, &missing, &blank)
-        .expect_err("a frame missing a label passed the criterion");
+    let caught = match zoom_criterion(&zoomed_frame, &missing, &blank) {
+        Ok(passed) => panic!(
+            "a frame missing a label passed the criterion: {}",
+            passed.summary()
+        ),
+        Err(tripped) => tripped,
+    };
     assert!(caught.contains("(2)"), "the missing label: {caught}");
 
     match zoom_criterion(&zoomed_frame, &fresh_frame, &blank) {
