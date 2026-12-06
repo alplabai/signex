@@ -40,7 +40,11 @@ mod tests_draft_cancel;
 #[cfg(test)]
 mod tests_draft_close;
 #[cfg(test)]
+mod tests_draft_nits;
+#[cfg(test)]
 mod tests_draft_quit;
+#[cfg(test)]
+mod tests_draft_review;
 #[cfg(test)]
 mod tests_lanes;
 #[cfg(test)]

@@ -305,6 +305,23 @@ mod tests {
     use crate::cli::{Invocation, parse};
     use crate::protocol::{Mode, Status};
 
+    fn report(not_ok: u64, unwritten_drafts: u64) -> RunReport {
+        RunReport {
+            commands: 1,
+            not_ok,
+            unwritten_drafts,
+        }
+    }
+
+    /// #3579: a run that ends with a typed timing source unwritten exits 1
+    /// (`main` maps `is_ok` to the exit code); a clean run exits 0.
+    #[test]
+    fn an_unwritten_timing_draft_fails_the_run() {
+        assert!(report(0, 0).is_ok(), "exit 0");
+        assert!(!report(0, 1).is_ok(), "exit 1: a draft left unwritten");
+        assert!(!report(1, 0).is_ok(), "exit 1: a line not ok");
+    }
+
     /// A runner that answers every command with `data`.
     struct Answers(serde_json::Value);
 
