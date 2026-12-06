@@ -98,6 +98,8 @@ impl PartToPlace {
             pad.uuid = stable_uuid(&[b"placed-pad", uuid.as_bytes(), &(i as u64).to_le_bytes()]);
             pad.net = None;
             pad.net_locked = false;
+            // #3499: a new placement starts with every ring.
+            pad.removed_rings.clear();
         }
         for (i, cutout) in fp.cutouts.iter_mut().enumerate() {
             cutout.uuid =

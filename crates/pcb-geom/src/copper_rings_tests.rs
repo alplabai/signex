@@ -76,6 +76,25 @@ fn a_via_with_every_ring_removed_keeps_only_its_barrel() {
     assert!(radii_on(&pieces, inner(2)).is_empty(), "outside its span");
 }
 
+/// A stale token (outside the item's span, or on a surface pad) changes no
+/// copper.
+#[test]
+fn a_stale_token_takes_no_effect_on_the_copper() {
+    let mut v = via(1, (0.0, 0.0), 0.6, 1);
+    v.via_type = signex_types::pcb::ViaType::Blind;
+    v.layers = removed(&["TopCopper", "Inner1Copper"]);
+    v.removed_rings = removed(&["Inner2Copper", "Inner9Copper"]);
+    assert_eq!(via_pieces(&v), via_pieces_full(&v));
+    let mut part = pad_part(10, (0.0, 0.0), 1.6, 1);
+    part.pads[0].removed_rings = removed(&["TopCopper"]);
+    let (fp, pad) = (&part, &part.pads[0]);
+    assert_eq!(pad_pieces(fp, pad), pad_pieces_full(fp, pad));
+    assert_eq!(
+        radii_on(&pad_pieces(fp, pad).expect("pieces"), CopperLayer::Top),
+        vec![8 * MM / 10]
+    );
+}
+
 #[test]
 fn a_removed_through_hole_pad_ring_leaves_the_barrel() {
     let mut part = pad_part(10, (0.0, 0.0), 1.6, 1);

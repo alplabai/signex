@@ -159,3 +159,64 @@ fn a_leader_and_a_centre_mark_measure_nothing() {
         None
     );
 }
+
+/// A quarter turn about (0, 0), counter-clockwise.
+fn turned(q: Point) -> Point {
+    p(-q.y, q.x)
+}
+
+/// `map_points` turns every point of an angular dimension: its angle stays.
+#[test]
+fn a_turned_angular_dimension_turns_its_vertex_and_keeps_its_angle() {
+    let mut d = kind(DimensionKind::Angular, p(10.0, 0.0), p(3.0, 3.0));
+    d.vertex = Some(p(1.0, 0.0));
+    let before = d.value();
+    d.map_points(turned);
+    assert_eq!((d.start, d.end), (p(0.0, 10.0), p(-3.0, 3.0)));
+    assert_eq!(d.vertex, Some(p(0.0, 1.0)));
+    let (DimensionValue::Angle(was), DimensionValue::Angle(now)) = (before, d.value()) else {
+        panic!("an angle before and after");
+    };
+    assert!((was - now).abs() < 1e-9, "{was} vs {now}");
+}
+
+/// `map_points` turns a datum's origin and features with its ends, so a
+/// quarter turn makes its Y offsets the X offsets negated.
+#[test]
+fn a_turned_datum_turns_its_origin_and_every_feature() {
+    let mut d = kind(DimensionKind::Datum, p(1.0, 1.0), p(1.0, 1.0));
+    d.origin = Some(p(2.0, 0.0));
+    d.points = vec![p(5.0, 4.0), p(-1.0, 3.0)];
+    d.axis = Some(DatumAxis::X);
+    assert_lengths(d.value(), &[3.0, -3.0]);
+    d.map_points(turned);
+    assert_eq!((d.start, d.end), (p(-1.0, 1.0), p(-1.0, 1.0)));
+    assert_eq!(d.origin, Some(p(0.0, 2.0)));
+    assert_eq!(d.points, vec![p(-4.0, 5.0), p(-3.0, -1.0)]);
+    d.axis = Some(DatumAxis::Y);
+    assert_lengths(d.value(), &[3.0, -3.0]);
+}
+
+/// A kind from a later build measures and draws nothing, whatever the
+/// placeholder kind is: a radial placeholder neither reads `R` nor refits.
+#[test]
+fn an_unknown_kind_measures_and_draws_nothing() {
+    for placeholder in DimensionKind::ALL {
+        let mut d = kind(placeholder, p(0.0, 0.0), p(5.0, 0.0));
+        d.unknown_kind = Some("spiral".into());
+        assert_eq!(d.effective_kind(), None, "{placeholder:?}");
+        assert_eq!(d.value(), DimensionValue::Unmeasured, "{placeholder:?}");
+        assert_eq!(d.value_mm(), 0.0, "{placeholder:?}");
+        assert_eq!(d.value_text(), "", "{placeholder:?}");
+        assert!(d.drawing().is_none(), "{placeholder:?}");
+        assert_eq!(d.extension_strokes(), 0, "{placeholder:?}");
+        let circle = crate::pcb_dimension_kind::MeasuredCircle {
+            uuid: Uuid::from_u128(9),
+            centre: p(1.0, 1.0),
+            radius: 2.0,
+        };
+        assert!(d.refit_to(&circle).is_none(), "{placeholder:?}");
+        d.set_kind(placeholder);
+        assert_eq!(d.effective_kind(), Some(placeholder), "set_kind clears it");
+    }
+}

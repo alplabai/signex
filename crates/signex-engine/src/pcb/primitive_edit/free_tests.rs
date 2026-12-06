@@ -204,7 +204,7 @@ fn a_leader_takes_a_note_and_a_datum_an_axis() {
         Err(PrimitiveEditRefusal::NotOfDimensionKind),
         "an aligned dimension has no note"
     );
-    b.free.dimensions[0].kind = DimensionKind::Leader;
+    b.free.dimensions[0].set_kind(DimensionKind::Leader);
     run!(&mut b, dimension_edit_command(&b, &ids, note).unwrap());
     assert_eq!(b.free.dimensions[0].text.as_deref(), Some("See note 3"));
     run!(
@@ -218,7 +218,7 @@ fn a_leader_takes_a_note_and_a_datum_an_axis() {
         dimension_edit_command(&b, &ids, axis.clone()),
         Err(PrimitiveEditRefusal::NotOfDimensionKind)
     );
-    b.free.dimensions[0].kind = DimensionKind::Datum;
+    b.free.dimensions[0].set_kind(DimensionKind::Datum);
     run!(&mut b, dimension_edit_command(&b, &ids, axis).unwrap());
     assert_eq!(b.free.dimensions[0].axis, Some(DatumAxis::Y));
     let start = b.free.dimensions[0].start;

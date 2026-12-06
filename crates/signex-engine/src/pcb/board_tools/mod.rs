@@ -13,6 +13,7 @@ mod gloss;
 mod keepout;
 mod outline;
 mod pad_rings;
+mod ring_live;
 mod stitch;
 mod teardrop;
 
@@ -23,11 +24,11 @@ pub(crate) use arrange::{ARRANGE_GAP_MM, PackGrid, packing_order};
 pub use gloss::gloss_tracks;
 pub use keepout::keepout_from_selection;
 pub use outline::outline_from_tracks;
-pub(crate) use pad_rings::restore_touched_rings;
 pub use pad_rings::{
     PadShapeCount, PadShapeKinds, PadShapeScope, remove_unused_pad_shapes, restore_pad_shapes,
     unused_pad_shapes_preview,
 };
+pub(crate) use ring_live::restore_touched_rings;
 pub use stitch::{DEFAULT_STITCH_PITCH_MM, StitchArea, default_stitch_pitch_mm, stitch_vias};
 pub use teardrop::{add_teardrops, remove_teardrops};
 

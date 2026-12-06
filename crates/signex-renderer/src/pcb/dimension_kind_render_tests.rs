@@ -23,7 +23,7 @@ fn drawn(dimension: LinearDimension) -> PcbSnapshot {
 /// A dimension of `kind` from `start` to `end`, standing `offset` off.
 fn of_kind(kind: DimensionKind, start: Point, end: Point, offset: f64) -> LinearDimension {
     let mut d = LinearDimension::new(Uuid::from_u128(2), start, end, offset);
-    d.kind = kind;
+    d.set_kind(kind);
     d
 }
 

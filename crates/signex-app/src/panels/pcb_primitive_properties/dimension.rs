@@ -86,7 +86,7 @@ fn headline(look: Look<'_>, f: &DimensionFacts) -> Option<String> {
         };
         let mut measured =
             LinearDimension::new(Uuid::nil(), Point::new(x0, y0), Point::new(x1, y1), 0.0);
-        measured.kind = kind;
+        measured.set_kind(kind);
         let mils = measured.value_mm() / mm_per(Unit::Mil);
         let number = format!("{mark}{:.*}", usize::from(f.precision?), mils);
         let line = t!(look.ctx.i18n, ids::PCB_PRIM_DIM_VALUE_MIL, "value" => number);

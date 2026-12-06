@@ -258,9 +258,10 @@ fn needs_1_19(board: &PcbBoard) -> bool {
 
 /// Written while a board dimension is one of the #2906 kinds (diameter,
 /// angular, baseline, datum, leader, centre mark) or sets a key only they
-/// read (DECISIONS 2026-12-06). A build that knows only 1.19 cannot read
-/// those kinds, so it opens the board read-only. A board without one keeps
-/// its token, byte for byte.
+/// read (DECISIONS 2026-12-06). A shipped 1.19 build refuses such a board
+/// at load (its kind has no fallback); from this build on, a kind it does
+/// not know opens read-only. A board without one keeps its token, byte for
+/// byte.
 pub const SNXPCB_FORMAT_V1_20: &str = "snxpcb/1.20";
 
 /// Whether `board` holds content only [`SNXPCB_FORMAT_V1_20`] carries.

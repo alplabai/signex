@@ -23,7 +23,7 @@ fn of_kind(kind: DimensionKind) -> LinearDimension {
         Point::new(10.0, 0.0),
         2.0,
     );
-    d.kind = kind;
+    d.set_kind(kind);
     d
 }
 

@@ -707,7 +707,6 @@ pub(in crate::format) fn pad_to_row(
                 &pad.mask,
             )?,
             &pad.removed_rings,
-            pad.ring_span(),
         )?,
     })
 }
@@ -779,8 +778,7 @@ pub(in crate::format) fn row_to_pad(
         unknown: extras.unknown,
         unknown_columns: row.unknown_columns,
     };
-    let span = pad.ring_span();
-    pad.removed_rings = take_removed_rings_cell(&mut pad.unknown_columns, span, block, index)?;
+    pad.removed_rings = take_removed_rings_cell(&mut pad.unknown_columns, block, index)?;
     check_shape(&pad, block, index)?;
     Ok(pad)
 }
@@ -843,7 +841,6 @@ pub(in crate::format) fn via_to_row(v: &Via) -> Result<PcbViaRow, NonFiniteField
                 &v.attributes,
             )?,
             &v.removed_rings,
-            v.ring_span(),
         )?,
     })
 }
@@ -869,8 +866,7 @@ fn row_to_via(mut row: PcbViaRow, block: &str, index: usize) -> Result<Via, Form
         attributes,
         unknown_columns: row.unknown_columns,
     };
-    let span = via.ring_span();
-    via.removed_rings = take_removed_rings_cell(&mut via.unknown_columns, span, block, index)?;
+    via.removed_rings = take_removed_rings_cell(&mut via.unknown_columns, block, index)?;
     Ok(via)
 }
 

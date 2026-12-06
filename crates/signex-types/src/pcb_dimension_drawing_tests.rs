@@ -35,7 +35,7 @@ fn assert_stroke(drawing: &DimensionDrawing, index: usize, a: Point, b: Point) {
 /// asks for them.
 fn kind(kind: DimensionKind, start: Point, end: Point, offset: f64) -> LinearDimension {
     let mut d = LinearDimension::new(Uuid::from_u128(1), start, end, offset);
-    d.kind = kind;
+    d.set_kind(kind);
     d.text_height = 1.0;
     d.style = DimensionStyle::for_text_height(1.0, 0.1);
     d.style.arrow_style = ArrowStyle::None;

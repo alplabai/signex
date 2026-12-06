@@ -138,7 +138,7 @@ pub(super) fn dimension_facts(
 ) -> DimensionFacts {
     let origin = board.options.origin;
     DimensionFacts {
-        // A kind from a newer file shows as no shared kind (#2906).
+        // A kind this build does not know reads as no kind.
         kind: shared(dimensions.iter().map(|d| d.effective_kind())).flatten(),
         start: (
             shared(dimensions.iter().map(|d| origin.user_x(d.start.x))),

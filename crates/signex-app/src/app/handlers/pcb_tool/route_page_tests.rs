@@ -380,6 +380,7 @@ fn the_side_view_follows_the_via_style_and_the_fields() {
     let side = crate::kit::section_geometry(&crate::kit::ViaSectionSpec {
         copper: Vec::new(),
         span: f.section.span,
+        bare_rows: Vec::new(),
         diameter_mm: f.via_diameter.value_mm,
         hole_mm: f.via_hole.value_mm,
         is_micro: f.section.is_micro,

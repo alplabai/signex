@@ -7,7 +7,8 @@ use std::collections::BTreeMap;
 
 use pcb_geom::{
     GeomError, Placement, PointNm, Polygon, Side, layer_bit, layer_mask, mm_to_nm, pad_layers,
-    pad_shape, pad_world_center, pad_world_rotation_deg, via_layers,
+    pad_removed_layers, pad_shape, pad_world_center, pad_world_rotation_deg, via_layers,
+    via_removed_layers,
 };
 use signex_types::pcb::{Footprint, Pad, PadShape, PadType, PcbBoard, Point, Segment, Via};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
@@ -282,13 +283,16 @@ fn pad_function(pad: &Pad) -> Function {
     }
 }
 
-/// The copper layers a pad reaches. A non-plated pad has copper only on
-/// the layers it lists.
+/// The copper layers a pad is flashed on. A non-plated pad has copper only
+/// on the layers it lists. A layer whose ring was removed (#3499) has no
+/// flash: the plated barrel there is made by the drill and plating, and a
+/// drill-sized flash would read as a pad with no annular ring.
 fn pad_copper(footprint: &Footprint, pad: &Pad) -> u32 {
-    match pad.pad_type {
+    let reach = match pad.pad_type {
         PadType::NpThru => layer_mask(pad.layers.iter().map(String::as_str)),
         _ => pad_layers(footprint, pad),
-    }
+    };
+    reach & !pad_removed_layers(footprint, pad)
 }
 
 /// The mask openings and paste of a pad: the mask and paste layers it
@@ -564,7 +568,9 @@ fn vias(
     tally: &mut Tally,
 ) {
     for via in &board.vias {
-        let flashes = copper_layers(stack, via_layers(via))
+        // No flash where its ring was removed (#3499), as for a pad.
+        let flashed = via_layers(via) & !via_removed_layers(via);
+        let flashes = copper_layers(stack, flashed)
             .map(|copper| Ok((copper, via_flash(via, copper, frame)?)))
             .collect::<Result<Vec<_>, GeomError>>();
         let Ok(flashes) = flashes else {
