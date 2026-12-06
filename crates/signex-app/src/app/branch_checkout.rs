@@ -195,6 +195,7 @@ fn pcb_during_checkout(message: &crate::app::PcbMsg) -> DuringCheckout {
         | M::Board3d(Board3dMsg::ScreenshotSaved { .. } | Board3dMsg::ModelsRead { .. })
         | M::FabOutputs(
             FabOutputsMsg::Written { .. }
+            | FabOutputsMsg::Progressed { .. }
             | FabOutputsMsg::CommandWritten { .. }
             | FabOutputsMsg::FolderOpenFailed { .. },
         )
