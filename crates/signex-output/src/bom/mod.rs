@@ -42,6 +42,7 @@ mod xlsx;
 pub use cells::{MEMBERS_DIFFER, cell_number, cell_text, money, total_lines, unit_money};
 pub use csv::emit as csv_emit;
 pub use html::emit as html_emit;
+pub use signex_bom::studio;
 pub use signex_bom::{
     BomGrouping, BomIssueSeverity, BomMetadata, BomPrice, BomRow, BomRule, BomRuleOptions,
     BomTable, BomValidationIssue, BomValidationReport, BuildOrder, ComputedCell, ComputedColumn,

@@ -720,6 +720,10 @@ impl Signex {
                     prefs,
                     std::sync::Arc::new(crate::bom_boards::PrefsBomBoardsStore::user_prefs()),
                 ),
+                bom_overage: crate::bom_overage::BomOverageState::boot(
+                    prefs,
+                    std::sync::Arc::new(crate::bom_overage::PrefsBomOverageStore::user_prefs()),
+                ),
                 navigator_job: Default::default(),
                 window_hierarchies: Default::default(),
                 missing_fonts: Default::default(),

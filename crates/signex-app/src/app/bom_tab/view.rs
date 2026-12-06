@@ -1,24 +1,189 @@
-//! The BOM Studio tab's view: the shared document-tab shell around an empty
-//! body, until the full view lands (#2793).
+//! The BOM Studio tab's view (mockup row 113): the shared document-tab shell
+//! with the top bar's first row as its toolbar, then the second row, the
+//! table and its details column as the body, and the status line and the
+//! price sources as the footer. Pure: it reads the tab's state and the theme
+//! and draws them; every press is a [`TabEvent`].
 
-use iced::widget::Space;
-use iced::{Element, Length};
-use signex_widgets::doc_tab_shell::{DocTabShell, DocTabShellStyle};
+mod columns;
+mod details;
+mod empty;
+mod table;
+pub(super) mod text;
+mod toolbar;
 
+use iced::widget::button::{Status, Style};
+use iced::widget::{Column, Row, container};
+use iced::{Alignment, Element, Length, Widget as _};
+use signex_i18n::{I18n, Localized, MessageId, UserText, ids, t};
+use signex_output::bom::studio::StudioColumn;
+use signex_types::theme::ThemeTokens;
+use signex_widgets::doc_tab_shell::{DocTabShell, DocTabShellStyle, Footer};
+use signex_widgets::{Label, button, text as label_text};
+
+use super::msg::{BomStudioMsg, TabEvent};
+use super::state::BomStudioTab;
 use crate::app::state::ProjectId;
 use crate::app::{Message, Signex};
-use crate::styles::TypeScale;
+use crate::kit::button as kit_button;
+use crate::styles::{Spacing, TypeScale};
+
+const SP: Spacing = Spacing::DEFAULT;
+const TS: TypeScale = TypeScale::DEFAULT;
+
+/// Width of the details column.
+pub(super) const DETAILS_WIDTH: f32 = 320.0;
+
+/// What every part of the tab reads while it draws.
+pub(super) struct Studio<'a> {
+    pub project_id: ProjectId,
+    pub tab: &'a BomStudioTab,
+    pub tokens: &'a ThemeTokens,
+    pub i18n: &'a I18n,
+    /// The project's variants besides Base.
+    pub variants: &'a [String],
+}
+
+impl<'a> Studio<'a> {
+    /// `event` of this tab as the message that carries it.
+    pub fn send(&self, event: TabEvent) -> Message {
+        Message::from(BomStudioMsg::Tab {
+            project_id: self.project_id,
+            event,
+        })
+    }
+
+    pub fn words(&self, id: MessageId) -> Localized {
+        t!(self.i18n, id)
+    }
+
+    /// The name a column carries in the table and the chooser: the catalog's
+    /// words, or a supplier's own name.
+    pub fn column_name(&self, column: &StudioColumn) -> Label<'a> {
+        match (text::column_label(column), column) {
+            (Some(id), _) => self.words(id).into(),
+            (None, StudioColumn::PerSupplier(name)) => UserText::new(name.clone()).into(),
+            (None, _) => UserText::new(String::new()).into(),
+        }
+    }
+
+    /// The currency the lines are priced in.
+    pub fn currency(&self) -> Option<&'a str> {
+        self.tab.model().and_then(|m| m.currency.as_deref())
+    }
+
+    /// A text button at the regular size in `face`; inert without
+    /// `on_press`.
+    pub fn button(
+        &self,
+        label: Label<'a>,
+        face: impl Fn(&iced::Theme, Status) -> Style + 'static,
+        on_press: Option<Message>,
+    ) -> Element<'a, Message> {
+        let size = kit_button::size(false);
+        button(label_text(label).size(TS.body))
+            .height(size.height)
+            .padding(size.padding)
+            .style(face)
+            .on_press_maybe(on_press)
+            .boxed()
+    }
+}
 
 impl Signex {
-    /// The BOM Studio tab of `project_id`. Pure: reads nothing but the theme.
-    pub(crate) fn view_bom_studio_tab(&self, _project_id: ProjectId) -> Element<'_, Message> {
+    /// The BOM Studio tab of `project_id`. Pure: reads the tab's state and
+    /// the theme. A project that is gone reads as "No project open".
+    pub(crate) fn view_bom_studio_tab(&self, project_id: ProjectId) -> Element<'_, Message> {
         let tokens = &self.document_view.panel_ctx.tokens;
-        let body: Element<'_, Message> =
-            Space::new().width(Length::Fill).height(Length::Fill).into();
-        DocTabShell::new(
-            body,
-            DocTabShellStyle::from_tokens(tokens, TypeScale::default().body),
-        )
-        .view()
+        let i18n = self.ui_state.i18n.as_ref();
+        let style = DocTabShellStyle::from_tokens(tokens, TS.body);
+        let project = self.document_state.project_by_id(project_id);
+        let tab = self.document_view.bom_studio_tabs.get(&project_id);
+        let (Some(project), Some(tab)) = (project, tab) else {
+            let nothing = Footer::new(t!(i18n, ids::BOM_STUDIO_FOOTER_NOTHING));
+            return DocTabShell::new(empty::no_project(tokens, i18n), style)
+                .footer(nothing)
+                .view();
+        };
+        let studio = Studio {
+            project_id,
+            tab,
+            tokens,
+            i18n,
+            variants: &project.data.variant_definitions,
+        };
+        let body = Column::<Element<'_, Message>>::new()
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .push(toolbar::filter_row(&studio))
+            .push(content(&studio));
+        DocTabShell::new(body.boxed(), style)
+            .toolbar(toolbar::top_row(&studio))
+            .footer(footer(&studio))
+            .view()
     }
+}
+
+/// The table and the details column, or why there is no table.
+fn content<'a>(s: &Studio<'a>) -> Element<'a, Message> {
+    if s.tab.model().is_none() {
+        return empty::without_model(s);
+    }
+    Row::<Element<'a, Message>>::new()
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .align_y(Alignment::Start)
+        .push(table::view(s))
+        .push(crate::kit::divider::vertical(s.tokens))
+        .push(
+            container(details::view(s))
+                .width(Length::Fixed(DETAILS_WIDTH))
+                .height(Length::Fill)
+                .padding(SP.m)
+                .boxed(),
+        )
+        .boxed()
+}
+
+/// The status line and the price sources.
+fn footer<'a>(s: &Studio<'a>) -> Footer<'a> {
+    let Some(model) = s.tab.model() else {
+        return Footer::new(s.words(ids::BOM_STUDIO_FOOTER_NOTHING));
+    };
+    let sort = &s.tab.query.sort;
+    let arrow = if sort.descending {
+        ids::BOM_STUDIO_SORT_DESCENDING
+    } else {
+        ids::BOM_STUDIO_SORT_ASCENDING
+    };
+    let column = s.column_name(&sort.column).as_str().to_owned();
+    let filter = s
+        .words(text::filter_label(s.tab.query.filter))
+        .into_string();
+    let group = s.words(ids::BOM_STUDIO_GROUP_VALUE_FOOTPRINT).into_string();
+    let status = t!(
+        s.i18n,
+        ids::BOM_STUDIO_STATUS_LINE,
+        "shown" => s.tab.visible_lines().len(),
+        "total" => model.lines.len(),
+        "filter" => filter,
+        "group" => group,
+        "column" => column,
+        "arrow" => s.words(arrow).into_string()
+    );
+    let sources = match s.tab.built.as_ref().map(|built| &built.cache) {
+        Some(cache) if !cache.distributors.is_empty() => {
+            let when = cache
+                .newest
+                .map(|at| text::stamps(&at.with_timezone(&chrono::Local)).1)
+                .unwrap_or_default();
+            t!(
+                s.i18n,
+                ids::BOM_STUDIO_FOOTER_PRICES,
+                "distributors" => cache.distributors.join(", "),
+                "when" => when
+            )
+        }
+        _ => s.words(ids::BOM_STUDIO_FOOTER_NO_PRICES),
+    };
+    Footer::new(status).note(sources)
 }

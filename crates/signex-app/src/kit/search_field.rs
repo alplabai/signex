@@ -66,6 +66,8 @@ pub struct SearchLook {
     pub width: Length,
     /// The glyph in front of the input; the search icon when `None`.
     pub glyph: Option<svg::Handle>,
+    /// The input's widget id, for a key that focuses it; none by default.
+    pub id: Option<&'static str>,
 }
 
 impl SearchLook {
@@ -80,6 +82,7 @@ impl SearchLook {
         height: FIELD_HEIGHT,
         width: Length::Fill,
         glyph: None,
+        id: None,
     };
 }
 
@@ -98,7 +101,11 @@ pub fn search_field_in<'a, M: Clone + 'a>(
     // The text input's selection highlight, which the rule allows (not a row or selected state).
     // ast-grep-ignore: no-copper-wash
     let selection = selection_tint(tokens);
-    let input = text_input(placeholder, value)
+    let mut input = text_input(placeholder, value);
+    if let Some(id) = look.id {
+        input = input.id(iced::widget::Id::new(id));
+    }
+    let input = input
         .on_input_maybe(enabled.then_some(on_input))
         .on_submit_maybe(on_submit.filter(|_| enabled))
         .padding(super::inset::horizontal(look.input_pad_x))

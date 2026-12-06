@@ -651,7 +651,7 @@ impl Signex {
     /// [`Self::board_left_out_of_bom`] for the document in view.
     /// The alternates per line of `source`'s project (#2938), for the
     /// Alternates column; none for a sheet outside a project.
-    pub(super) fn bom_alternates_of(
+    pub(crate) fn bom_alternates_of(
         &self,
         source: &std::path::Path,
     ) -> Vec<signex_types::project::BomLineAlternates> {
@@ -672,7 +672,7 @@ impl Signex {
     /// The parts whose footprint on the board of `source`'s project is of a
     /// type the BOM leaves out (#2365). Read from the board while it is
     /// open; a board that is not open leaves every part in.
-    pub(super) fn board_left_out_of_bom(
+    pub(crate) fn board_left_out_of_bom(
         &self,
         source: &std::path::Path,
     ) -> Vec<signex_types::pcb::SymbolLink> {

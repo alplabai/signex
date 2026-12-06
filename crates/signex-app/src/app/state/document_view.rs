@@ -20,6 +20,8 @@ pub struct DocumentViewState {
     pub search_prefs: crate::persist::SearchPrefsSync,
     /// The BOM dialog's Boards quantity kept per project (#3463).
     pub bom_boards: crate::bom_boards::BomBoardsState,
+    /// The BOM Studio tab's Overage kept per project (#2793), beside it.
+    pub bom_overage: crate::bom_overage::BomOverageState,
     /// Off-thread Navigator hierarchy assembly (#1470).
     pub navigator_job: navigator_job::NavigatorJob,
     /// Hierarchies of the other projects undocked windows show (#2021).

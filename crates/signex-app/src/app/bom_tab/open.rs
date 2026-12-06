@@ -3,6 +3,7 @@
 use iced::Task;
 use signex_i18n::{I18n, ids, t};
 
+use super::state::BomStudioTab;
 use crate::app::page_tab::{page_title, project_display_name};
 use crate::app::state::ProjectId;
 use crate::app::{LoadedProject, Message, Signex, TabInfo, TabKind};
@@ -37,7 +38,7 @@ impl Signex {
             None => {
                 let kind = TabKind::BomStudio(id);
                 let title = self.page_tab_title(&kind).unwrap_or_default();
-                self.document_view.bom_studio_tabs.entry(id).or_default();
+                self.ensure_bom_studio_tab(id);
                 self.document_state.tabs.push(TabInfo {
                     title,
                     path,
@@ -65,12 +66,40 @@ impl Signex {
         if self.document_state.project_by_id(id).is_none() {
             return Task::none();
         }
-        self.document_view
+        self.ensure_bom_studio_tab(id);
+        let changed = self
+            .document_view
             .bom_studio_tabs
-            .entry(id)
-            .or_default()
-            .variant = variant;
-        self.open_bom_studio_tab(id)
+            .get_mut(&id)
+            .is_some_and(|tab| std::mem::replace(&mut tab.variant, variant.clone()) != variant);
+        let opened = self.open_bom_studio_tab(id);
+        if changed {
+            // The lines read for the other variant are no longer the ones.
+            Task::batch([opened, self.request_bom_studio_build(id)])
+        } else {
+            opened
+        }
+    }
+
+    /// The project's tab state, started with its active variant, the
+    /// Build qty and the Overage kept for it.
+    fn ensure_bom_studio_tab(&mut self, id: ProjectId) {
+        if self.document_view.bom_studio_tabs.contains_key(&id) {
+            return;
+        }
+        let seeded = match self.document_state.project_by_id(id) {
+            Some(project) => BomStudioTab::seeded(
+                project
+                    .data
+                    .active_variant
+                    .clone()
+                    .filter(|name| !signex_types::project::is_base_variant(name)),
+                self.document_view.bom_boards.boards_for(&project.path),
+                self.document_view.bom_overage.overage_for(&project.path),
+            ),
+            None => BomStudioTab::default(),
+        };
+        self.document_view.bom_studio_tabs.insert(id, seeded);
     }
 
     /// Open the BOM Studio tab of the active document's project; Messages
