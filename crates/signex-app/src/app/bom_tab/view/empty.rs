@@ -12,6 +12,8 @@ use signex_widgets::{button, text};
 
 use super::{SP, Studio, TS};
 use crate::app::Message;
+use crate::app::bom_tab::export::ExportEvent;
+use crate::app::bom_tab::msg::BomStudioMsg;
 use crate::kit::button as kit_button;
 use crate::kit::{EmptyState, empty_state};
 use crate::menu_bar::MenuMessage;
@@ -27,12 +29,21 @@ pub(super) fn no_project<'a>(tokens: &ThemeTokens, i18n: &I18n) -> Element<'a, M
         .style(kit_button::primary(tokens))
         .on_press(Message::Menu(MenuMessage::OpenProject))
         .boxed();
+    // Open .snxbom…: a saved snapshot, read-only (mockup row 113).
+    let open_snapshot = button(text(t!(i18n, ids::BOM_STUDIO_SNAPSHOT_OPEN)).size(TS.body))
+        .height(size.height)
+        .padding(size.padding)
+        .style(kit_button::secondary(tokens))
+        .on_press(Message::from(BomStudioMsg::Export(
+            ExportEvent::SnapshotOpenRequested,
+        )))
+        .boxed();
     let state = empty_state(
         tokens,
         EmptyState {
             title: t!(i18n, ids::BOM_STUDIO_NO_PROJECT_TITLE).into(),
             hint: Some(t!(i18n, ids::BOM_STUDIO_NO_PROJECT_TEXT).into()),
-            actions: vec![open],
+            actions: vec![open, open_snapshot],
         },
     );
     container(state).center(Length::Fill).boxed()

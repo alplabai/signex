@@ -13,6 +13,8 @@ use signex_output::bom::studio::{
 };
 use uuid::Uuid;
 
+use super::export::{ExportState, SnapshotMeta};
+
 /// Where a designator sits: the sheet to open and the part to select there.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PartPlace {
@@ -95,6 +97,10 @@ pub struct BomStudioTab {
     pub refreshing: bool,
     /// The in-place edits, the row menu, Add MPN and Find alternates.
     pub edit: super::edit::EditState,
+    /// The Export popover.
+    pub export: ExportState,
+    /// `Some` for a tab opened from a `.snxbom`: read-only, never built.
+    pub snapshot: Option<SnapshotMeta>,
 }
 
 impl Default for BomStudioTab {
@@ -128,6 +134,8 @@ impl BomStudioTab {
             build: BuildState::default(),
             refreshing: false,
             edit: super::edit::EditState::default(),
+            export: ExportState::default(),
+            snapshot: None,
         }
     }
 

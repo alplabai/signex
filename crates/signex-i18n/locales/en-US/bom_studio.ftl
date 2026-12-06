@@ -188,3 +188,33 @@ bom-studio-list-moved = BOM Studio: the approved list moved with the MPN: { $old
 bom-studio-stranded = Approved list for { $mpn } has no line
 bom-studio-move-to-line = Move to line…
 bom-studio-move-pick = Pick the line it belongs to:
+# Export popover, CSV / XLSX and .snxbom (#2793, export unit).
+bom-studio-export-csv = CSV…
+bom-studio-export-xlsx = XLSX…
+bom-studio-export-snapshot = Save as .snxbom…
+bom-studio-export-note = CSV and XLSX use the visible columns, sort and filter. .snxbom keeps the lines, offers and edits for later.
+bom-studio-export-alternates = Approved MPNs in CSV / XLSX
+bom-studio-export-alt-preferred = Preferred MPN only
+bom-studio-export-alt-columns = Alternates as extra columns
+bom-studio-export-alt-columns-detail = MPN 2, Manufacturer 2, MPN 3…
+bom-studio-export-alt-rows = Alternates as extra rows
+bom-studio-export-alt-rows-detail = One row per MPN under its line
+# $n is the place in the approved list, from 2.
+bom-studio-export-mpn-n = MPN { $n }
+bom-studio-export-manufacturer-n = Manufacturer { $n }
+bom-studio-snapshot-save-title = Save BOM snapshot
+bom-studio-snapshot-open-title = Open BOM snapshot
+bom-studio-snapshot-filter = BOM snapshot
+bom-studio-snapshot-open = Open .snxbom…
+# The tab's page name: "<file> — BOM (snapshot)".
+bom-studio-snapshot-page = BOM (snapshot)
+# $why is the reason in words.
+bom-studio-export-not-made = The BOM was not exported: { $why }
+bom-studio-snapshot-not-saved = The BOM snapshot was not saved: { $why }
+# $file is the full path, $why the typed reason.
+bom-studio-snapshot-not-opened = The BOM snapshot { $file } was not opened: { $why }
+# $count is how many approved MPNs were not found in an open library.
+bom-studio-export-unresolved = { $count ->
+    [one] One approved MPN is in no open library, so its row key stands in its place.
+   *[other] { $count } approved MPNs are in no open library, so their row keys stand in their place.
+}

@@ -371,11 +371,11 @@ fn with_no_project_the_tab_offers_to_open_one() {
         "No project open",
         "BOM Studio builds the bill of materials from the open project's schematics. Open a project, or open a saved .snxbom.",
         "Open Project…",
+        "Open .snxbom…",
         "Nothing to show",
     ] {
         assert!(has(&t, label), "no {label:?} in {t:#?}");
     }
-    assert!(!has(&t, "Open .snxbom…"), "that button is a later unit");
     let sent = messages_on_click(app.view_bom_studio_tab(id), WINDOW, "Open Project…");
     assert!(
         sent.iter()

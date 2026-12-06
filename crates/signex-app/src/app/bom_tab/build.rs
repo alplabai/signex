@@ -29,6 +29,10 @@ impl Signex {
         let Some(tab) = self.document_view.bom_studio_tabs.get(&id) else {
             return Task::none();
         };
+        // A snapshot is read from its file and never built again.
+        if tab.snapshot.is_some() {
+            return Task::none();
+        }
         let (variant, boards, overage, currency) = (
             tab.variant.clone(),
             tab.boards,

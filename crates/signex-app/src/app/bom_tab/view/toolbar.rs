@@ -16,8 +16,8 @@ use crate::app::bom_tab::msg::{BomStudioMsg, TabEvent};
 use crate::app::bom_tab::state::Menu;
 use crate::app::bom_tab::update::FILTER_ID;
 use crate::kit::{
-    DropdownItem, DropdownMenu, SearchLook, button as kit_button, dropdown_menu, search_field_in,
-    stat_tile, surface, unit_field,
+    DropdownItem, DropdownMenu, SearchLook, dropdown_menu, search_field_in, stat_tile, surface,
+    unit_field,
 };
 use crate::styles::ti;
 use crate::styles::tokens::resolve;
@@ -59,12 +59,7 @@ pub(super) fn top_row<'a>(s: &Studio<'a>) -> Toolbar<'a, Message> {
         bar = bar.push_end(cached);
     }
     bar = bar.push_end(crate::app::bom_tab::refresh::button(s));
-    // Export's popover is a later unit: the button is drawn, and inert.
-    bar.push_end(s.button(
-        s.words(ids::BOM_STUDIO_EXPORT).into(),
-        kit_button::primary(s.tokens),
-        None,
-    ))
+    bar.push_end(crate::app::bom_tab::export::export_button(s))
 }
 
 fn variant_select<'a>(s: &Studio<'a>) -> Element<'a, Message> {
