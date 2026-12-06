@@ -30,8 +30,17 @@ fn main() -> ExitCode {
                 Err(error) => return fail(&format!("starting the run thread: {error}")),
             };
             match joined {
-                Ok(Ok(report)) if report.is_ok() => ExitCode::SUCCESS,
-                Ok(Ok(_)) => ExitCode::from(EXIT_NOT_OK),
+                Ok(Ok(report)) => {
+                    // The drafts a log level kept from standard error (#3579).
+                    for line in &report.unwritten_lines {
+                        eprintln!("[signex-cli] {line}");
+                    }
+                    if report.is_ok() {
+                        ExitCode::SUCCESS
+                    } else {
+                        ExitCode::from(EXIT_NOT_OK)
+                    }
+                }
                 Ok(Err(error)) => fail(&error),
                 // The panic message is already on stderr (the default hook).
                 Err(_) => fail("the run stopped on an internal error (panic)"),

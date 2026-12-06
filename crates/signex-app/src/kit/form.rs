@@ -197,7 +197,9 @@ pub fn frameless_input(
     value: Color,
     accent: Color,
 ) -> impl Fn(&Theme, text_input::Status) -> text_input::Style + 'static {
-    frameless_input_with_selection(placeholder, value, Color { a: 0.4, ..accent })
+    // The text-input selection highlight, the kept copper (#3245).
+    let selection = Color { a: 0.4, ..accent };
+    frameless_input_with_selection(placeholder, value, selection)
 }
 
 /// [`frameless_input`] with the `selection` colour as given, for a field
