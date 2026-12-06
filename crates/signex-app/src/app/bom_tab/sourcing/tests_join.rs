@@ -1,5 +1,5 @@
-//! #2793, where the units meet: the one selection bar, the Sourcing pane's
-//! + Add MPN, the Preferred radio (an MPN edit of the whole line and a swap
+//! #2793, where the units meet: the one selection bar, the Sourcing
+//! pane's "+ Add MPN", the Preferred radio (an MPN edit of the whole line and a swap
 //! in its approved list) and a line's own overage.
 
 use std::collections::{BTreeMap, HashMap};

@@ -23,8 +23,8 @@ pub fn opens_by_name(file_name: &str) -> bool {
         .is_some_and(|ext| ext.eq_ignore_ascii_case(signex_types::bom_snapshot::SNXBOM_EXTENSION))
 }
 
-pub use msg::{ExportEvent, ExportKind, Prepared};
-pub use state::{Alternates, ExportState, SnapshotMeta};
+pub use msg::ExportEvent;
+pub use state::{ExportState, SnapshotMeta};
 pub(super) use update::refused_on_snapshot;
 pub(super) use view::export_button;
 

@@ -32,10 +32,10 @@ fn run(
     run_plan(plan, &mut resolve, &AtomicBool::new(false))
 }
 
-fn plan_of(path: &PathBuf, rows: &[Uuid]) -> RefreshPlan {
+fn plan_of(path: &std::path::Path, rows: &[Uuid]) -> RefreshPlan {
     RefreshPlan {
         libraries: vec![LibraryTarget {
-            path: path.clone(),
+            path: path.to_path_buf(),
             name: "Parts".into(),
             rows: rows.iter().copied().collect::<HashSet<_>>(),
         }],
