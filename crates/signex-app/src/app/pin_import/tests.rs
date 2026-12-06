@@ -336,3 +336,88 @@ fn cancel_closes_the_preview_and_changes_nothing() {
     assert!(labels_on(&app, &power).is_empty());
     assert!(labels_on(&app, &logic).is_empty());
 }
+
+/// The live File ▸ Import ▸ Pin Assignments… row of the bar the app would
+/// draw now, as its enabled flag and click message.
+fn menu_row(app: &Signex) -> (bool, crate::menu_bar::MenuMessage) {
+    use crate::menu_bar::model::{ItemState, MenuEntry, menu_bar_model};
+    let ctx = crate::menu_bar::MenuContext {
+        commands: app.command_context(None),
+        ..crate::menu_bar::MenuContext::default()
+    };
+    let model = menu_bar_model(&ctx);
+    let file = model
+        .menus
+        .iter()
+        .find(|m| m.title == "File")
+        .expect("File");
+    let import = file
+        .entries
+        .iter()
+        .find_map(|e| match e {
+            MenuEntry::Submenu(s) if s.title == "Import" => Some(s),
+            _ => None,
+        })
+        .expect("File > Import");
+    let row = import
+        .entries
+        .iter()
+        .find_map(|e| match e {
+            MenuEntry::Item(i) if i.label == "Pin Assignments…" => Some(i),
+            _ => None,
+        })
+        .expect("File > Import > Pin Assignments… row");
+    let ItemState::Live { action, is_enabled } = &row.state else {
+        panic!("the row must be live, not a stub");
+    };
+    (*is_enabled, action.clone())
+}
+
+/// Clicking File ▸ Import ▸ Pin Assignments… opens the same flow as the
+/// message: a picked file opens the preview; a cancelled picker opens
+/// nothing.
+#[test]
+fn the_menu_row_opens_the_pin_import_picker_flow() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, answers, _power, _logic) = plain_sheets(dir.path());
+    let (enabled, action) = menu_row(&app);
+    assert!(enabled, "a schematic is in view");
+    assert!(matches!(
+        &action,
+        crate::menu_bar::MenuMessage::Command(id) if id.as_str() == "import_pin_assignments"
+    ));
+
+    TaskDriver::new()
+        .send(&mut app, Message::Menu(action.clone()))
+        .expect("settles");
+    assert!(
+        app.ui_state.pin_import.is_none(),
+        "the picker answered None"
+    );
+
+    let file = dir.path().join("pins.csv");
+    std::fs::write(&file, PINS).expect("write the pin file");
+    answers.set("path", file.display().to_string());
+    TaskDriver::new()
+        .send(&mut app, Message::Menu(action))
+        .expect("settles");
+    assert!(app.ui_state.pin_import.is_some(), "the preview opens");
+}
+
+/// The command, run by id as the palette does, reaches the same flow.
+#[test]
+fn the_command_opens_the_pin_import_flow() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, answers, _power, _logic) = plain_sheets(dir.path());
+    let id = crate::keymap::AppCommandId::new("import_pin_assignments").expect("an id");
+    let message = crate::app::command::bridge::core_to_message(
+        &id,
+        &crate::app::command::CommandArgs::none(),
+    )
+    .expect("the command resolves");
+    let file = dir.path().join("pins.csv");
+    std::fs::write(&file, PINS).expect("write the pin file");
+    answers.set("path", file.display().to_string());
+    TaskDriver::new().send(&mut app, message).expect("settles");
+    assert!(app.ui_state.pin_import.is_some());
+}

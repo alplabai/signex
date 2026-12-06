@@ -168,7 +168,12 @@ for the file and imports it as one undo step (#2410, see
 after the project import row and is always enabled: it opens the Import
 Library dialog, which turns a library made in another tool into a native
 library through an installed library converter (mockup row 211, #3117; see
-[LIBRARY_CONVERTER_CONTRACT.md](LIBRARY_CONVERTER_CONTRACT.md)). **File ▸
+[LIBRARY_CONVERTER_CONTRACT.md](LIBRARY_CONVERTER_CONTRACT.md)). Pin
+Assignments… (`import_pin_assignments`, also in the command palette; no
+default key) follows Library…, greyed without a schematic in view: it asks
+for an `.ioc`, XDC or pin,net CSV file and opens a preview of the net labels
+it would place, applied as one undo step (#1303, see
+[PIN_IMPORT.md](PIN_IMPORT.md)). **File ▸
 Export** has PDF…, Export BOM… (the BOM export dialog, named by its result,
 greyed without a schematic; mockup row 112, Caner 2026-11-20), STEP 3D
 Model… and Design Notebook PDF… (see

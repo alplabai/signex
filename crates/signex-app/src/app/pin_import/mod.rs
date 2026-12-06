@@ -3,11 +3,9 @@
 //! and Apply placing the ticked rows as net labels at the pin tips, as one
 //! undo step across the project's sheets. The formats and the plan are
 //! `signex_output::pin_assign`; the file dialog and the read run in a
-//! `Task`. Decisions: docs/DECISIONS.md, "Import Pin Assignments".
-//!
-//! Nothing opens this flow from a menu or a command yet; the command, its
-//! bridge and the menu row come next (#1303). Until then a
-//! `PinImportMsg::ImportRequested` starts it.
+//! `Task`. File ▸ Import ▸ Pin Assignments… and the `import_pin_assignments`
+//! command send `PinImportMsg::ImportRequested`. Rules: docs/PIN_IMPORT.md;
+//! decisions: docs/DECISIONS.md, "Import Pin Assignments".
 
 mod apply;
 mod read;

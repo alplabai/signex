@@ -202,6 +202,18 @@ pub(super) const DOCUMENTS: &[CommandMetadata] = &[
         flags: CommandFlags::GUI_ONLY,
         ..CommandMetadata::DEFAULT
     },
+    // #1303: File > Import > Pin Assignments…, the preview of net labels
+    // from an .ioc, XDC or CSV file. No default key.
+    CommandMetadata {
+        id: "import_pin_assignments",
+        category: "file",
+        label: command_ids::CMD_IMPORT_PIN_ASSIGNMENTS,
+        menu_label: Some(command_ids::CMD_MENU_IMPORT_PIN_ASSIGNMENTS),
+        group: CommandGroup::Schematic,
+        enable: Enablement::RequiresDocument(DocumentKind::Schematic),
+        flags: CommandFlags::GUI_ONLY,
+        ..CommandMetadata::DEFAULT
+    },
     CommandMetadata {
         id: "revert",
         path_keys: super::path_keys::SHEETS,

@@ -525,6 +525,8 @@ const MENU_SESSION: &[&str] = &[
     // #3117: the Import Library dialog.
     "import_library",
     "import_parameters",
+    // #1303: a picker and a preview; Apply is the preview's answer.
+    "import_pin_assignments",
     "lasso_select",
     "leave_sheet",
     "length_matching",
