@@ -134,16 +134,17 @@ impl LinearDimension {
     /// toward `toward`, otherwise as [`LinearDimension::new`] makes one.
     pub fn radial(id: Uuid, circle: &MeasuredCircle, toward: Point) -> Self {
         let mut dimension = Self::new(id, circle.centre, circle.point_toward(toward), 0.0);
-        dimension.kind = DimensionKind::Radial;
+        dimension.set_kind(DimensionKind::Radial);
         dimension.measures = Some(circle.uuid);
         dimension
     }
 
     /// This radial dimension put on `circle`, its leader keeping its
-    /// direction; `None` for another kind or a dimension already on it
-    /// (within [`RADIAL_FIT_TOLERANCE_MM`]).
+    /// direction; `None` for another kind (one this build does not know
+    /// included) or a dimension already on it (within
+    /// [`RADIAL_FIT_TOLERANCE_MM`]).
     pub fn refit_to(&self, circle: &MeasuredCircle) -> Option<LinearDimension> {
-        if self.kind != DimensionKind::Radial {
+        if self.effective_kind() != Some(DimensionKind::Radial) {
             return None;
         }
         let off_centre = (self.start.x - circle.centre.x).hypot(self.start.y - circle.centre.y);

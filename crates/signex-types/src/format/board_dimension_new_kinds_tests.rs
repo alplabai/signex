@@ -325,7 +325,8 @@ fn a_later_kind_opens_read_only_and_refuses_its_save() {
         spiral.value(),
         crate::pcb_dimension_value::DimensionValue::Unmeasured
     );
-    assert!(spiral.drawing().expect("a drawing").strokes.is_empty());
+    assert_eq!(spiral.effective_kind(), None, "the placeholder never acts");
+    assert!(spiral.drawing().is_none(), "it draws nothing");
     assert_eq!(file.board.free.dimensions[0].unknown_kind, None);
 
     let row = super::board_dimension::write(spiral).expect("the row writes");

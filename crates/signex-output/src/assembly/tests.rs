@@ -336,3 +336,37 @@ fn a_dimensions_filled_arrows_and_extension_width_are_printed() {
         .collect();
     assert_eq!(widths, [0.3, 0.3, 0.1], "two extensions, then the line");
 }
+
+/// #2906: a dimension of a kind this build does not know prints nothing
+/// on the assembly drawing (the PDF's page), whatever its placeholder
+/// kind; the Gerber set never plots a dimension of any kind.
+#[test]
+fn a_dimension_of_an_unknown_kind_is_not_printed() {
+    use crate::fab::{FabExtras, FabFileKind, FabOptions, generate};
+    let known = board();
+    let mut unknown = known.clone();
+    unknown.free.dimensions[0].unknown_kind = Some("spiral".into());
+    for side in [BoardSide::Top, BoardSide::Bottom] {
+        let drawing = assembly_drawing(&unknown, side);
+        assert!(!inks(&drawing).contains(&AssemblyInk::Dimension));
+    }
+    assert!(inks(&assembly_drawing(&known, BoardSide::Top)).contains(&AssemblyInk::Dimension));
+    let gerber_only = FabOptions {
+        drill: false,
+        centroid: false,
+        test_netlist: false,
+        ipc2581: false,
+        odb: None,
+        ..FabOptions::all("fab")
+    };
+    let gerbers = |b: &PcbBoard| -> Vec<(String, String)> {
+        let set = generate(b, &FabExtras::default(), &gerber_only).expect("generates");
+        (set.files.into_iter())
+            .filter(|f| matches!(f.kind, FabFileKind::Gerber { .. }))
+            .map(|f| (f.name, f.contents))
+            .collect()
+    };
+    let mut without = known.clone();
+    without.free.dimensions.clear();
+    assert!(gerbers(&unknown) == gerbers(&without) && gerbers(&known) == gerbers(&without));
+}

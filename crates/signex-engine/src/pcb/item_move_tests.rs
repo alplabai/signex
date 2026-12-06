@@ -85,10 +85,10 @@ fn a_datum_and_an_angular_dimension_move_every_point() {
     use signex_types::pcb_dimension_value::DatumAxis;
 
     let mut angular = LinearDimension::new(Uuid::from_u128(11), p(10.0, 0.0), p(0.0, 5.0), 0.0);
-    angular.kind = DimensionKind::Angular;
+    angular.set_kind(DimensionKind::Angular);
     angular.vertex = Some(p(0.0, 0.0));
     let mut datum = LinearDimension::new(Uuid::from_u128(12), p(1.0, 1.0), p(1.0, 1.0), 0.0);
-    datum.kind = DimensionKind::Datum;
+    datum.set_kind(DimensionKind::Datum);
     datum.origin = Some(p(2.0, 2.0));
     datum.axis = Some(DatumAxis::Y);
     datum.points = vec![p(3.0, 4.0), p(5.0, -1.0)];

@@ -210,14 +210,26 @@ fn a_turned_datum_turns_its_origin_and_every_feature() {
     assert_lengths(d.value(), &[3.0, -3.0]);
 }
 
-/// A kind from a later build measures and draws nothing.
+/// A kind from a later build measures and draws nothing, whatever the
+/// placeholder kind is: a radial placeholder neither reads `R` nor refits.
 #[test]
 fn an_unknown_kind_measures_and_draws_nothing() {
-    let mut d = kind(DimensionKind::Aligned, p(0.0, 0.0), p(5.0, 0.0));
-    d.unknown_kind = Some("spiral".into());
-    assert_eq!(d.value(), DimensionValue::Unmeasured);
-    assert_eq!(d.value_mm(), 0.0);
-    assert_eq!(d.value_text(), "");
-    let drawing = d.drawing().expect("a drawing");
-    assert!(drawing.strokes.is_empty() && drawing.filled_arrows.is_empty());
+    for placeholder in DimensionKind::ALL {
+        let mut d = kind(placeholder, p(0.0, 0.0), p(5.0, 0.0));
+        d.unknown_kind = Some("spiral".into());
+        assert_eq!(d.effective_kind(), None, "{placeholder:?}");
+        assert_eq!(d.value(), DimensionValue::Unmeasured, "{placeholder:?}");
+        assert_eq!(d.value_mm(), 0.0, "{placeholder:?}");
+        assert_eq!(d.value_text(), "", "{placeholder:?}");
+        assert!(d.drawing().is_none(), "{placeholder:?}");
+        assert_eq!(d.extension_strokes(), 0, "{placeholder:?}");
+        let circle = crate::pcb_dimension_kind::MeasuredCircle {
+            uuid: Uuid::from_u128(9),
+            centre: p(1.0, 1.0),
+            radius: 2.0,
+        };
+        assert!(d.refit_to(&circle).is_none(), "{placeholder:?}");
+        d.set_kind(placeholder);
+        assert_eq!(d.effective_kind(), Some(placeholder), "set_kind clears it");
+    }
 }
