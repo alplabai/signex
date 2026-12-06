@@ -33,7 +33,7 @@ fn send(app: &mut Signex, msg: PadShapesMsg) {
     let _ = app.update(Message::from(msg));
 }
 
-fn live(app: &Signex, path: &Path) -> &PcbBoard {
+fn live<'a>(app: &'a Signex, path: &Path) -> &'a PcbBoard {
     app.document_state.pcb_board(path).expect("board")
 }
 

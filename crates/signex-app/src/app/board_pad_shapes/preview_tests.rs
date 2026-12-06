@@ -170,6 +170,7 @@ fn the_selection_names_vias_pads_and_footprints_and_ticks_their_nets() {
     ];
     assert_eq!(selection_ids(&items), BTreeSet::from([id(20), id(51)]));
     assert_eq!(selected_nets(&b, &items), BTreeSet::from([2, 3]));
-    let names: Vec<&str> = net_choices(&b).iter().map(|n| n.name.as_str()).collect();
+    let choices = net_choices(&b);
+    let names: Vec<&str> = choices.iter().map(|n| n.name.as_str()).collect();
     assert_eq!(names, ["GND", "PWR", "SIG"]);
 }

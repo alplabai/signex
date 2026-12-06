@@ -86,7 +86,7 @@ impl Signex {
                     .can_execute()
                     .then(|| ps(PadShapesMsg::ExecuteRequested)),
             );
-        crate::kit::modal_card(tokens, spec, body.into(), None)
+        crate::kit::modal_card(tokens, spec, body.boxed(), None)
     }
 }
 
@@ -253,7 +253,7 @@ fn tick_list<'a>(
         .boxed();
     scrollable(crate::kit::table(tokens, &columns, rows, note))
         .height(Length::Fixed(PICK_LIST_H))
-        .into()
+        .boxed()
 }
 
 fn net_list<'a>(

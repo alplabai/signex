@@ -70,6 +70,17 @@ pub fn ring_tokens(layers: impl IntoIterator<Item = CopperLayer>) -> Vec<String>
         .collect()
 }
 
+/// Keeps only the tokens of `rings` that name one of `copper`: a paste onto
+/// another board drops the rings of layers that board does not have
+/// (#3499). A token that is not copper is dropped too.
+pub fn retain_on(rings: &mut Vec<String>, copper: &[CopperLayer]) {
+    rings.retain(|token| {
+        parse_pcb_layer(token)
+            .and_then(PcbLayer::copper)
+            .is_some_and(|layer| copper.contains(&layer))
+    });
+}
+
 /// The copper layers a list names; a token that is not copper is skipped.
 pub fn ring_layers(rings: &[String]) -> Vec<CopperLayer> {
     rings
