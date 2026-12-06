@@ -238,17 +238,18 @@ fn free_drawings(board: &PcbBoard, view: Option<&PcbLayerView>, out: &mut Drawin
         }));
         // #2906: a baseline or datum draws a value per point, a centre
         // mark none.
-        out.texts.extend(drawing.labels.into_iter().map(|label| FootprintTextInput {
-            content: label.text,
-            position: point_to_xy(label.at),
-            rotation_deg: label.rotation_deg as f32,
-            size_mm: text_size_mm(dimension.text_height),
-            mirrored: false,
-            layer,
-            justify: HAlign::Center,
-            designator: false,
-            face: dimension_face(dimension),
-        }));
+        out.texts
+            .extend(drawing.labels.into_iter().map(|label| FootprintTextInput {
+                content: label.text,
+                position: point_to_xy(label.at),
+                rotation_deg: label.rotation_deg as f32,
+                size_mm: text_size_mm(dimension.text_height),
+                mirrored: false,
+                layer,
+                justify: HAlign::Center,
+                designator: false,
+                face: dimension_face(dimension),
+            }));
     }
 }
 

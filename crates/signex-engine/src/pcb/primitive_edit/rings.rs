@@ -188,7 +188,7 @@ pub(in crate::pcb) fn drop_layers(
         if !list.iter().any(goes) {
             continue;
         }
-        let kept: Vec<String> = list.iter().filter(|token| !goes(*token)).cloned().collect();
+        let kept: Vec<String> = list.iter().filter(|token| !goes(token)).cloned().collect();
         let old = std::mem::replace(list, kept);
         held.push(RingSet { item, rings: old });
     }

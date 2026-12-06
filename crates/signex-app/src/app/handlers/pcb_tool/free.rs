@@ -18,6 +18,7 @@ use std::path::Path;
 use signex_engine::pcb::BoardItem;
 use signex_engine::pcb::draw::{self, ArcMode};
 use signex_i18n::{MessageId, ids, t};
+use signex_types::object_id::IdSource;
 use signex_types::pcb::{BoardText, Pad, PadNet, PcbBoard, Point};
 use signex_types::pcb_arc::TrackArc;
 use signex_types::pcb_dimension::LinearDimension;
@@ -30,6 +31,15 @@ use super::outline_preview::open_outline;
 use super::{BoardToolDefaults, BoardToolSession};
 use crate::app::Signex;
 use crate::app::pcb_tools::BoardPlaceTool;
+
+/// The id of a dimension only previewed, never placed: nil.
+pub(super) struct PreviewId;
+
+impl IdSource for PreviewId {
+    fn next_id(&mut self) -> Uuid {
+        Uuid::nil()
+    }
+}
 
 /// The sentence of the Arc hint that says how `mode` draws.
 pub(crate) fn arc_mode_hint(mode: ArcMode) -> MessageId {
@@ -133,11 +143,11 @@ impl BoardToolDefaults {
         kind: DimensionKind,
         board: &PcbBoard,
         base: &DimensionDefaults,
-        id: Uuid,
+        ids: &mut dyn IdSource,
         at: Point,
         layer: PcbLayer,
     ) -> Option<LinearDimension> {
-        let dimension = draw::new_circle_dimension(kind, board, id, at, layer)?;
+        let dimension = draw::new_circle_dimension(kind, board, ids.next_id(), at, layer)?;
         Some(self.styled_dimension(base, dimension))
     }
 
@@ -331,11 +341,11 @@ impl Signex {
         let cursor = *clicks.last()?;
         match kind {
             DimensionKind::Radial | DimensionKind::Diameter | DimensionKind::CenterMark => {
-                defaults.circle_dimension(kind, board, base, Uuid::nil(), cursor, layer)
+                defaults.circle_dimension(kind, board, base, &mut PreviewId, cursor, layer)
             }
             DimensionKind::Angular => defaults.angular_preview(board, base, clicks, layer),
             DimensionKind::Baseline | DimensionKind::Datum | DimensionKind::Leader => {
-                defaults.listed_dimension(kind, base, Uuid::nil(), clicks, layer)
+                defaults.listed_dimension(kind, base, &mut PreviewId, clicks, layer)
             }
             DimensionKind::Aligned | DimensionKind::Horizontal | DimensionKind::Vertical => {
                 let through = clicks.get(2).copied().unwrap_or(clicks[0]);
@@ -431,7 +441,7 @@ impl Signex {
             .then(|| self.active_pcb())
             .flatten()
             .and_then(|board| {
-                defaults.circle_dimension(kind, board, &base, Uuid::nil(), at, layer)
+                defaults.circle_dimension(kind, board, &base, &mut PreviewId, at, layer)
             });
         if on_circle.is_some() {
             return on_circle;

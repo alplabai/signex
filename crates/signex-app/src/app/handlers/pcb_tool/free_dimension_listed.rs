@@ -11,12 +11,12 @@
 //! datum points are free points: they follow nothing.
 
 use signex_engine::pcb::draw;
+use signex_types::object_id::{IdSource, UuidV7Ids};
 use signex_types::pcb::Point;
 use signex_types::pcb_dimension::LinearDimension;
 use signex_types::pcb_dimension_kind::DimensionKind;
 use signex_types::pcb_dimension_style::DimensionDefaults;
 use signex_types::pcb_layer::PcbLayer;
-use uuid::Uuid;
 
 use super::BoardToolDefaults;
 use crate::app::Signex;
@@ -38,11 +38,11 @@ impl BoardToolDefaults {
         &self,
         kind: DimensionKind,
         base: &DimensionDefaults,
-        id: Uuid,
+        ids: &mut dyn IdSource,
         clicks: &[Point],
         layer: PcbLayer,
     ) -> Option<LinearDimension> {
-        let dimension = draw::new_listed_dimension(kind, id, clicks, layer)?;
+        let dimension = draw::new_listed_dimension(kind, ids.next_id(), clicks, layer)?;
         Some(self.styled_dimension(base, dimension))
     }
 }
@@ -77,7 +77,7 @@ impl Signex {
         };
         let base = self.tool_dimension_defaults();
         let defaults = &self.interaction_state.pcb_tool_defaults;
-        let made = defaults.listed_dimension(kind, &base, Uuid::now_v7(), &session.points, layer);
+        let made = defaults.listed_dimension(kind, &base, &mut UuidV7Ids, &session.points, layer);
         let Some(dimension) = made else {
             return false;
         };

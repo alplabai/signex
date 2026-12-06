@@ -76,7 +76,7 @@ fn via_at(k: u128) -> Point {
 
 /// GND on every third via, the 39 signal nets in turn on the others.
 fn via_net(k: u128) -> u32 {
-    if k % 3 == 0 {
+    if k.is_multiple_of(3) {
         GND
     } else {
         2 + (k % u128::from(NETS - 1)) as u32
@@ -140,7 +140,7 @@ fn add_copper(board: &mut PcbBoard) {
             net,
             ..via.clone()
         });
-        let outer = if (k / COLUMNS) % 2 == 0 {
+        let outer = if (k / COLUMNS).is_multiple_of(2) {
             "TopCopper"
         } else {
             "BottomCopper"
@@ -207,7 +207,7 @@ fn add_dimensions(board: &mut PcbBoard) {
         let arc = new_arc(board, id(ARC + i), points, overlay(), 0.2).expect("an arc");
         board.free.arcs.push(arc);
         let circle = circle_by_id(board, id(ARC + i)).expect("its circle");
-        let kind = if i % 2 == 0 {
+        let kind = if i.is_multiple_of(2) {
             DimensionKind::Radial
         } else {
             DimensionKind::Diameter
