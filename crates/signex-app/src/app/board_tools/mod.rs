@@ -317,6 +317,15 @@ impl Signex {
                     .into_string(),
                 );
                 say_pad_shapes(i18n, &tool, &report.pad_shapes);
+                let left = [
+                    (report.locked, ids::PCB_BOARD_TOOL_PAD_SHAPES_LOCKED),
+                    (report.unreadable, ids::PCB_BOARD_TOOL_PAD_SHAPES_UNREADABLE),
+                ];
+                for (count, id) in left.into_iter().filter(|(count, _)| *count > 0) {
+                    crate::diagnostics::log_warning(
+                        t!(i18n, id, "tool" => tool.clone(), "count" => count).into_string(),
+                    );
+                }
                 if report.skipped > 0 {
                     crate::diagnostics::log_warning(
                         t!(i18n, ids::PCB_BOARD_TOOL_SKIPPED,

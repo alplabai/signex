@@ -3,6 +3,10 @@
 # Messages line per copper layer after a run; $tool is its menu name,
 # $layer the layer, $vias and $pads the rings it took off or put back.
 pcb-board-tool-pad-shapes = { $tool }, { $layer }: { $vias } via rings, { $pads } pad rings
+# $count locked vias and pads of locked parts the run left as they are.
+pcb-board-tool-pad-shapes-locked = { $tool }: { $count } locked vias or pads left as they are
+# $count vias and pads whose net's copper could not be read, left as they are.
+pcb-board-tool-pad-shapes-unreadable = { $tool }: { $count } vias or pads left as they are, as the copper of their net could not be read
 pcb-pad-shapes-remove-title = Remove Unused Pad Shapes
 pcb-pad-shapes-restore-title = Restore Pad Shapes
 # $board is the board's tab name.

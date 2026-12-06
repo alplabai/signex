@@ -279,6 +279,17 @@ pub(super) fn add(
         }
     }
     items.iter().try_for_each(check_finite)?;
+    // A new pad loses inner rings only (#3499).
+    let added_pads = items.iter().flat_map(|item| match item {
+        BoardItem::Footprint(fp) => fp.pads.as_slice(),
+        BoardItem::FreePad(pad) => std::slice::from_ref(pad),
+        _ => &[],
+    });
+    for pad in added_pads {
+        if let Some(fault) = signex_types::pcb_pad_rings::outer_pad_fault(&pad.removed_rings, &[]) {
+            return Err(BoardCommandError::RemovedRings(fault));
+        }
+    }
     check_item_uuids(board, &ids)?;
     let new_pads = items.iter().flat_map(|item| match item {
         BoardItem::Footprint(fp) => fp.pads.as_slice(),
@@ -378,10 +389,18 @@ pub(super) fn check_finite(item: &BoardItem) -> Result<(), BoardCommandError> {
             check_pads_finite(std::slice::from_ref(p))?;
             (true, true)
         }
-        BoardItem::Dimension(d) => (
-            finite(d.start) && finite(d.end) && d.offset.is_finite(),
-            true,
-        ),
+        BoardItem::Dimension(d) => {
+            if let Some(kind) = &d.unknown_kind {
+                return Err(BoardCommandError::UnknownDimensionKind {
+                    dimension: d.uuid,
+                    kind: kind.clone(),
+                });
+            }
+            (
+                finite(d.start) && finite(d.end) && d.offset.is_finite(),
+                true,
+            )
+        }
         BoardItem::Graphic(g) => {
             let points = [g.start, g.end, g.center].into_iter().flatten();
             let placed = points.chain(g.points.iter().copied()).all(finite);
