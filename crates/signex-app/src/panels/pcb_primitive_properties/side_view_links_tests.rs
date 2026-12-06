@@ -2,13 +2,15 @@
 //! its fields, as the panel's own cross-section was: hovering a field lights
 //! the parts that show it (a via's Diameter its rings, Drill and Span the
 //! barrel, Span the depth, Tented the mask, Protection the fill and caps; a
-//! pad's X-Size and Layer its copper, Mask the mask, Hole the barrel). The
-//! drawing is read back from the kit's primitives.
+//! pad's X-Size and Layer its copper, Mask the mask, Hole the barrel). In
+//! Full stack mode each ring is drawn at its own row's size. The drawing is
+//! read back from the kit's primitives.
 
 use iced::Rectangle;
 use pcb_geom::ItemRef;
 use signex_types::pcb_layer::{CopperLayer, InnerCopper};
 use signex_types::pcb_pad_mask::MaskValue;
+use signex_types::pcb_stack::StackMode;
 use signex_types::pcb_via_protection::{ViaFill, ViaProtection};
 use signex_widgets::property_illustration::{
     FieldId, IllustrationHover, IllustrationMsg, Part, Primitive,
@@ -25,7 +27,7 @@ use crate::panels::pcb_primitive_properties::drawing::{
 };
 use crate::panels::pcb_primitive_properties::rows::Look;
 use crate::panels::pcb_primitive_properties::{
-    MaskSideFacts, PadFacts, PadMaskFacts, SideViewFacts, ViaFacts,
+    LayerSizeRow, MaskSideFacts, PadFacts, PadMaskFacts, SideViewFacts, ViaFacts,
 };
 
 /// Slack for comparing drawn coordinates.
@@ -173,6 +175,14 @@ impl Drawn {
         (centred && on_row).then_some(rect)
     }
 
+    /// The ring rects of `row`.
+    fn rings(&self, row: usize) -> Vec<Rectangle> {
+        self.parts
+            .iter()
+            .filter_map(|p| self.ring_on(row, p))
+            .collect()
+    }
+
     /// Whether `part` is a ring on a row of the span.
     fn is_ring(&self, part: &Part) -> bool {
         self.g.pads.iter().any(|&row| self.ring_on(row, part).is_some())
@@ -290,4 +300,47 @@ fn hovering_a_pads_hole_lights_the_barrel() {
     let d = Drawn::of_pad(&th_pad());
     let lit = d.lit(&pad_fields::HOLE);
     assert!(lit.iter().any(|p| d.is_barrel_wall(p)), "{lit:?}");
+}
+
+/// A via in Full stack mode whose L2 ring is 0.9 and the others 0.6.
+fn full_stack_via() -> ViaFacts {
+    let mut f = via(ViaProtection::default());
+    f.mode = Some(StackMode::Full);
+    f.layer_sizes = (layers().into_iter().zip([0.6, 0.9, 0.6, 0.6]))
+        .map(|(layer, x)| LayerSizeRow {
+            layer,
+            label: String::new(),
+            x: Some(x),
+            y: None,
+        })
+        .collect();
+    f
+}
+
+/// In Full stack mode each copper row's ring is drawn at that row's own
+/// size, as the panel's cross-section drew it: a larger L2 ring is wider.
+#[test]
+fn a_full_stack_draws_each_ring_at_its_rows_size() {
+    let d = Drawn::of_via(&full_stack_via());
+    let width = |row: usize| {
+        let rings = d.rings(row);
+        assert_eq!(rings.len(), 1, "row {row}: {rings:?}");
+        rings[0].width
+    };
+    let (l1, l2, l3) = (width(0), width(1), width(2));
+    assert!(l2 > l1 + 1.0, "L2 {l2} wider than L1 {l1}");
+    assert!(l2 > l3 + 1.0, "L2 {l2} wider than L3 {l3}");
+    assert!((l1 - l3).abs() < EPS, "L1 {l1} and L3 {l3} alike");
+}
+
+/// A removed ring stays bare at any size its row has.
+#[test]
+fn a_bare_row_stays_bare_in_a_full_stack() {
+    let mut f = full_stack_via();
+    if let Some(side) = f.side.as_mut() {
+        side.bare_rows = vec![1];
+    }
+    let d = Drawn::of_via(&f);
+    assert!(d.rings(1).is_empty(), "{:?}", d.rings(1));
+    assert_eq!(d.rings(0).len(), 1);
 }
