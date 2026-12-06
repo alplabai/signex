@@ -175,7 +175,7 @@ fn answers(out: &Output) -> (&Value, &Value) {
 // `rules=user_default` reads `User Default`, only when named, and only reads.
 
 /// The refusal reason of `line`, or a panic naming what came back.
-fn refusal<'a>(out: &'a Output, line: usize) -> &'a str {
+fn refusal(out: &Output, line: usize) -> &str {
     let line = &out.lines[line];
     assert_eq!(line["status"], "refused", "{}\n{}", out.stdout, out.stderr);
     line["reason"].as_str().expect("reason")

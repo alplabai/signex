@@ -1549,6 +1549,7 @@ query_provenance	query	run_query	core	origin	handler
 query_provenance	headless_missing_operand	needs `document`	core	none	routing
 query_rail_budget	query	run_query	core	origin	handler
 query_rail_budget	headless_missing_operand	needs `document`	core	none	routing
+query_rule_profiles	query	run_query	core	settings	handler
 query_timing_diagrams	query	run_query	core	origin	handler
 query_timing_diagrams	headless_missing_operand	needs `document`	core	none	routing
 read_document	query	run_query	core	origin	handler

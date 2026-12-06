@@ -426,6 +426,7 @@ query_pins	-	f2929686b07ef725
 query_power_tree	-	f2929686b07ef725
 query_provenance	-	f2929686b07ef725
 query_rail_budget	-	f2929686b07ef725
+query_rule_profiles	-	f2929686b07ef725
 query_timing_diagrams	-	f2929686b07ef725
 read_document	-	f2929686b07ef725
 read_output_job	-	f2929686b07ef725

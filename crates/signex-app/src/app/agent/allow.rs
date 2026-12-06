@@ -436,6 +436,8 @@ mod tests {
                 // #3067: who made each applied undo step.
                 "query_provenance",
                 "query_rail_budget",
+                // #3625: the person's rule profiles, read-only.
+                "query_rule_profiles",
                 // #3522: a query, the named sheet's timing diagrams.
                 "query_timing_diagrams",
                 "read_document",

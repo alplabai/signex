@@ -2135,6 +2135,11 @@
     "category": "validation"
   },
   {
+    "id": "query_rule_profiles",
+    "group": "General",
+    "category": "validation"
+  },
+  {
     "id": "query_timing_diagrams",
     "group": "General",
     "category": "file"
