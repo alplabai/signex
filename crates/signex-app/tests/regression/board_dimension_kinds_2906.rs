@@ -142,9 +142,12 @@ fn replace(f: &mut Fixture, item: BoardItem) {
         .expect("the edit applies");
 }
 
+/// A placement command, the kind it places and its clicks in mm.
+type KindClicks = (&'static str, DimensionKind, &'static [(f64, f64)]);
+
 /// Place each kind with its clicks: one undo step each.
 fn place_every_kind(f: &mut Fixture) {
-    let kinds: [(&str, DimensionKind, &[(f64, f64)]); 6] = [
+    let kinds: [KindClicks; 6] = [
         (
             "place_board_dimension_diameter",
             DimensionKind::Diameter,
