@@ -7,7 +7,7 @@ pub(crate) const EN_US: &str = "en-US";
 pub(crate) const EN_XA: &str = "en-XA";
 
 /// A `static`, not a `const`: one array at one address in every build.
-pub(crate) static EN_US_SOURCES: [&str; 78] = [
+pub(crate) static EN_US_SOURCES: [&str; 79] = [
     include_str!("../locales/en-US/back_annotate.ftl"),
     include_str!("../locales/en-US/compare_board.ftl"),
     include_str!("../locales/en-US/board_query.ftl"),
