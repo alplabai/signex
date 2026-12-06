@@ -120,6 +120,25 @@ fn a_binding_to_a_net_not_in_scope_is_unmatched() {
     let link = &link_lanes(&[(0, "DATA")], &bound, &nets)[0];
     assert_eq!(link.how, LaneHow::Bound);
     assert_eq!(link.missing_net, None);
+    assert!(!link.unchecked);
+}
+
+/// #3575 S4: with a sheet of the project left out, a net the names lack
+/// may be on it, so the binding stands, not checked; a net in scope is
+/// checked as before.
+#[test]
+fn a_binding_out_of_scope_stays_bound_while_a_sheet_is_left_out() {
+    let nets = NetNames::new(names(&["CLK"]), Vec::new()).with_closed_sheets(2);
+    assert!(!nets.is_complete());
+    let bound = [binding(0, "CS", "SPI_CS"), binding(1, "CLK", "CLK")];
+    let links = link_lanes(&[(0, "CS"), (1, "CLK")], &bound, &nets);
+    assert_eq!(links[0].how, LaneHow::Bound);
+    assert_eq!(links[0].net.as_deref(), Some("SPI_CS"));
+    assert_eq!(links[0].missing_net, None);
+    assert!(links[0].unchecked);
+    assert_eq!(links[1].how, LaneHow::Bound);
+    assert!(!links[1].unchecked, "a net in scope is checked");
+    assert!(NetNames::new(names(&["CLK"]), Vec::new()).is_complete());
 }
 
 #[test]

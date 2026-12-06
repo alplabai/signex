@@ -138,7 +138,10 @@ the lanes (index and name, spacers counted) and the net names in scope.
    at the same index, one undo step. A binding to a net not in scope (never
    there, or renamed or removed since) leaves the lane unmatched, `how`
    `none`, and `LaneLink::missing_net` names that net for ERC; the binding
-   stays in the sheet and the lane's own name is not tried (#3575).
+   stays in the sheet and the lane's own name is not tried (#3575). That
+   holds only while the scope is the whole design (`NetNames::is_complete`):
+   with a project sheet left out, the binding stays `bound` and
+   `LaneLink::unchecked` is set, as the net may be on that sheet.
 2. Else the net of the lane's exact name.
 3. Else the one net whose name matches ignoring case. The sheet's own nets
    are asked first, then the project's; two or more matches in the first
@@ -155,6 +158,20 @@ over the project's other sheets (`project_lane_nets`, together
 open one, kept per sheet by its revision so the panel and the probe build
 no netlist twice. A diagram is never a netlist input: `build_netlist`
 ignores it (`a_timing_diagram_adds_no_net`).
+
+Because the app reads open sheets only, its scope is the whole design only
+when every sheet of the project has an engine (#3575 S4). The app counts
+the closed ones without reading a file (`app/timing/lanes.rs`,
+`closed_sheets`): the pages the `.snxprj` lists and the children its open
+sheets name, by folded key, less the open ones. A closed sheet's own
+children are not known, so the count can be low, but it is zero only when
+every sheet is open. While it is above zero, closing a sheet never flips a
+binding: a lane bound to a net no open sheet names stays bound in
+Properties, the cross-probe and `query_timing_diagrams`, which say "Not
+checked: 1 project sheet is closed" (`timing-lanes-not-checked`; the query
+in each lane's `not_checked`, with `closed_project_sheets` on the answer),
+and `bind_timing_lane` binds such a net instead of refusing it. ERC reads
+every sheet, so it is unchanged (`tests_lanes_scope`).
 
 Cross-probe (`app/timing/probe.rs`, Q-S10): the drawing keeps each lane's
 band in mm (`TimingDrawing::lanes`), so the pointer is mapped back through

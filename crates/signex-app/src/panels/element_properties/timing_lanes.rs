@@ -9,7 +9,7 @@
 use iced::overlay::Position;
 use iced::widget::{Column, Row};
 use iced::{Alignment, Element, Length, Widget as _};
-use signex_i18n::{I18n, Localized, UserText, ids, t};
+use signex_i18n::{I18n, Localized, RenderTranslatable as _, Translatable, UserText, ids, t};
 use signex_net::{LaneHow, LaneLink};
 use signex_types::theme::ThemeTokens;
 use signex_widgets::{Label, text};
@@ -50,6 +50,16 @@ pub struct TimingLanesView {
     pub open: Option<u32>,
     /// The diagram can be edited: not locked, the sheet not read-only.
     pub editable: bool,
+    /// How many sheets of the project are closed, so their nets unread.
+    pub closed_sheets: usize,
+}
+
+impl TimingLanesView {
+    /// The line under `row` when it is bound to a net no open sheet names
+    /// while sheets of the project are closed (#3575 S4).
+    pub fn not_checked(&self, row: &LaneRowView) -> Option<Translatable> {
+        (row.link.unchecked).then(|| crate::app::timing::not_checked(self.closed_sheets))
+    }
 }
 
 /// The section: header with the lane count, the rows, the caption. A press
@@ -111,10 +121,17 @@ fn lane_row<'a, M: Clone + 'a>(
         control = control.push(list_box::tone_pill(tokens, tone, label));
     }
     let line = field_row::property_row(name, control.boxed(), Alignment::Center, SP.m);
-    match note(tokens, i18n, view, row, on) {
-        Some(note) => Column::new().spacing(SP.xs).push(line).push(note).boxed(),
-        None => line,
+    let unchecked = (view.not_checked(row))
+        .map(|said| callout::callout(tokens, DialogIcon::Info, said.localized(i18n)));
+    let notes: Vec<Element<'a, M>> = (unchecked.into_iter())
+        .chain(note(tokens, i18n, view, row, on))
+        .collect();
+    if notes.is_empty() {
+        return line;
     }
+    Column::with_children(std::iter::once(line).chain(notes))
+        .spacing(SP.xs)
+        .boxed()
 }
 
 /// What the field shows for `link`.
@@ -341,6 +358,7 @@ mod tests {
             project_nets: vec!["HOLD_N".into(), "Hold_N".into()],
             open: Some(2),
             editable: true,
+            closed_sheets: 0,
         }
     }
 

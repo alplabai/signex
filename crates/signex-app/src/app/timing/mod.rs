@@ -44,12 +44,15 @@ mod tests_draft_quit;
 #[cfg(test)]
 mod tests_lanes;
 #[cfg(test)]
+mod tests_lanes_scope;
+#[cfg(test)]
 mod tests_place;
 #[cfg(test)]
 mod tests_window;
 
 pub use bind::TimingLaneMsg;
 pub use held::{HeldDraftsWait, HeldTimingDraft};
+pub(crate) use lanes::not_checked;
 pub use panel::TimingPanelMsg;
 pub use probe::{LaneMarks, LaneProbe};
 
