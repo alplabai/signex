@@ -58,6 +58,28 @@ define_ids! {
     PCB_TOOL_HINT_DIMENSION_VERTICAL = "pcb-tool-hint-dimension-vertical";
     PCB_TOOL_HINT_DIMENSION_RADIAL = "pcb-tool-hint-dimension-radial";
     PCB_TOOL_NO_RADIAL_DIMENSION = "pcb-tool-no-radial-dimension";
+    // #2906: the further dimension kinds.
+    PCB_TOOL_DIMENSION_DIAMETER = "pcb-tool-dimension-diameter";
+    PCB_TOOL_DIMENSION_ANGULAR = "pcb-tool-dimension-angular";
+    PCB_TOOL_DIMENSION_BASELINE = "pcb-tool-dimension-baseline";
+    PCB_TOOL_DIMENSION_DATUM = "pcb-tool-dimension-datum";
+    PCB_TOOL_DIMENSION_LEADER = "pcb-tool-dimension-leader";
+    PCB_TOOL_DIMENSION_CENTER_MARK = "pcb-tool-dimension-center-mark";
+    PCB_BAR_DIMENSION_DIAMETER_TOOLTIP = "pcb-bar-dimension-diameter-tooltip";
+    PCB_BAR_DIMENSION_ANGULAR_TOOLTIP = "pcb-bar-dimension-angular-tooltip";
+    PCB_BAR_DIMENSION_BASELINE_TOOLTIP = "pcb-bar-dimension-baseline-tooltip";
+    PCB_BAR_DIMENSION_DATUM_TOOLTIP = "pcb-bar-dimension-datum-tooltip";
+    PCB_BAR_DIMENSION_LEADER_TOOLTIP = "pcb-bar-dimension-leader-tooltip";
+    PCB_BAR_DIMENSION_CENTER_MARK_TOOLTIP = "pcb-bar-dimension-center-mark-tooltip";
+    PCB_TOOL_HINT_DIMENSION_DIAMETER = "pcb-tool-hint-dimension-diameter";
+    PCB_TOOL_HINT_DIMENSION_ANGULAR = "pcb-tool-hint-dimension-angular";
+    PCB_TOOL_HINT_DIMENSION_BASELINE = "pcb-tool-hint-dimension-baseline";
+    PCB_TOOL_HINT_DIMENSION_DATUM = "pcb-tool-hint-dimension-datum";
+    PCB_TOOL_HINT_DIMENSION_LEADER = "pcb-tool-hint-dimension-leader";
+    PCB_TOOL_HINT_DIMENSION_CENTER_MARK = "pcb-tool-hint-dimension-center-mark";
+    PCB_TOOL_NO_CIRCLE_DIMENSION = "pcb-tool-no-circle-dimension";
+    PCB_TOOL_ANGULAR_NOT_STRAIGHT = "pcb-tool-angular-not-straight";
+    PCB_TOOL_ANGULAR_PARALLEL = "pcb-tool-angular-parallel";
     PCB_ARC_MODE_CENTRE = "pcb-arc-mode-centre";
     PCB_ARC_MODE_EDGE = "pcb-arc-mode-edge";
     PCB_ARC_MODE_ANY = "pcb-arc-mode-any";
@@ -275,4 +297,5 @@ define_ids! {
     PCB_REANNOTATE_COMMAND_REFUSED = "pcb-reannotate-command-refused";
     PCB_POCKET_DEPTH_UNPLACED = "pcb-pocket-depth-unplaced";
     PCB_PASTE_LAYER_MISSING = "pcb-paste-layer-missing";
+    PCB_PASTE_UNKNOWN_DIMENSIONS = "pcb-paste-unknown-dimensions";
 }

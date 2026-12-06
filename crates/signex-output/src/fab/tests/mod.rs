@@ -14,9 +14,11 @@ mod layer_sizes;
 mod odb;
 mod odb_eda;
 mod origin;
+mod oval_barrel;
 mod panel;
 mod pockets;
 mod reference_sign;
+mod removed_rings;
 mod same_net;
 mod via_protection;
 mod via_protection_spec;
@@ -520,6 +522,7 @@ fn via_on(id: u128, at: Point, via_type: ViaType, layers: &[&str]) -> Via {
         unknown_columns: Default::default(),
         attributes: Default::default(),
         layer_sizes: None,
+        removed_rings: Vec::new(),
         locked: false,
     }
 }

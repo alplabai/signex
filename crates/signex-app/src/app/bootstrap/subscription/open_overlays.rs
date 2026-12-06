@@ -66,6 +66,7 @@ impl Signex {
             sheet_numbering_open: self.ui_state.sheet_numbering.is_some(),
             sheet_sync_open: self.ui_state.sheet_sync.is_some(),
             board_reannotate_open: self.ui_state.board_reannotate.is_some(),
+            board_pad_shapes_open: self.ui_state.pad_shapes.is_some(),
             create_rooms_open: self.ui_state.rooms.create.is_some(),
             fab_outputs_open: self.ui_state.fab_outputs.is_some(),
             diff_pair_classes_open: self.ui_state.diff_pair_classes.is_some(),

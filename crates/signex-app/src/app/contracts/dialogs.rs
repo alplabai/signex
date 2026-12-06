@@ -590,6 +590,8 @@ pub enum ExportMsg {
     },
     /// An Export Job run or a PNG export (#1299).
     OutputJob(crate::app::OutputJobMsg),
+    /// The BOM Studio tab (#2793), routed to `dispatch_bom_studio_message`.
+    BomStudio(crate::app::bom_tab::BomStudioMsg),
     /// A block diagram's SVG or PDF export (#2796).
     BlockDiagram(crate::app::BlockDiagramExportMsg),
     /// Export Design Notebook PDF (mockup row 202), routed to

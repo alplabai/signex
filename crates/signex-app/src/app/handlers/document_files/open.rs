@@ -341,6 +341,8 @@ impl Signex {
             "snxlib" => self.handle_open_library_browser(path),
             // A block diagram opens in its own tab (mockup row 171).
             "snxblk" => self.open_block_diagram_file(path),
+            // A BOM Studio snapshot opens read-only (#2793, mockup row 113).
+            "snxbom" => self.open_bom_snapshot_file(path),
             _ => anyhow::bail!("unsupported file type: .{ext}"),
         };
 

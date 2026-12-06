@@ -286,7 +286,9 @@ pub(crate) fn view<'a>(
         || Space::new().boxed(),
         |key| place_button(key, tokens, i18n),
     );
-    col = col.push(graphite::header_card(d, maker, subtitle, place, tokens));
+    col = col.push(graphite::header_card(
+        d, maker, subtitle, place, tokens, i18n,
+    ));
     col = col.push(actions::buttons(panel, tokens, i18n));
     let title = |label| graphite::section_label(t!(i18n, label), tokens);
 

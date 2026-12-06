@@ -1,0 +1,20 @@
+{
+  "active_variant": null,
+  "bom_alternates": [
+    {
+      "line": "019df45d-af5e-7a00-8c3b-dd3bf89b40ae/019df45d-af5e-7a00-8c3b-000000000001",
+      "rows": [
+        "019df45d-af5e-7a00-8c3b-dd3bf89b40ae/019df45d-af5e-7a00-8c3b-00000000000a"
+      ]
+    }
+  ],
+  "dir": "@DIR@",
+  "enable_git": false,
+  "format": "snxprj/1",
+  "libraries": [],
+  "name": "P",
+  "pcb_file": null,
+  "schematic_root": null,
+  "sheets": [],
+  "variant_definitions": []
+}

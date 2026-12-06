@@ -25,6 +25,7 @@ fn pad(n: u128, locked: bool) -> Pad {
         custom_outline: Vec::new(),
         rotation: 0.0,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         net_locked: locked,
         thermal: Default::default(),
         mask: Default::default(),

@@ -41,6 +41,11 @@ impl Signex {
         if kind == PanelKind::OutputJobs {
             return self.open_project_output_job();
         }
+        // BOM Studio is a document tab too (#2793, DECISIONS 2026-12-06):
+        // its row opens the project's tab, or focuses it.
+        if kind == PanelKind::BomStudio {
+            return self.open_bom_studio_for_active_project();
+        }
         // On a board, Net Classes is a mode of the PCB panel (mockup row 106).
         if kind == PanelKind::NetClasses && self.has_active_pcb() {
             self.document_view.panel_ctx.pcb_panel.mode = crate::panels::PcbPanelMode::NetClasses;

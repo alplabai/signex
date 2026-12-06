@@ -22,7 +22,8 @@ use signex_types::pcb_sketch::PcbKeepout;
 
 use pcb_geom::{
     GeomError, ItemRef, PointNm, RectNm, Rejected, Shape, Side, checked_body, layer_bit,
-    layer_mask, pad_pieces, pad_shape, track_shape, via_pieces, via_shape,
+    layer_mask, pad_pieces, pad_removed_layers, pad_shape, track_shape, via_pieces,
+    via_removed_layers, via_shape,
 };
 
 use super::{SkippedKeepout, Violation, ViolationKind};
@@ -128,13 +129,14 @@ impl<'a> Area<'a> {
         }
         if forbids.no_vias || forbids.no_drilling || copper {
             for via in &board.vias {
-                // Its copper at its size on each layer (#2401); drilled, its
-                // base disc on every layer as well.
+                // Its copper at its size on each layer (#2401), the bare
+                // barrel where its ring was removed (#3499); drilled, its
+                // base disc on every other layer as well.
                 let mut pieces = via_pieces(via).unwrap_or_default();
                 if forbids.no_drilling
                     && let Ok(shape) = via_shape(via)
                 {
-                    pieces.push((u32::MAX, shape));
+                    pieces.push((!via_removed_layers(via), shape));
                 }
                 self.meet_pieces(ItemRef::Via(via.uuid), via.net, &pieces, found);
             }
@@ -176,18 +178,24 @@ impl<'a> Area<'a> {
     }
 
     /// A pad of `footprint` the keepout forbids: as copper, at its size on
-    /// each layer (#2401), or drilled, its base shape on every layer.
+    /// each layer (#2401), or drilled, its base shape on every layer; on a
+    /// layer whose ring was removed (#3499), either way its bare barrel.
     fn pad(&self, footprint: &Footprint, pad: &Pad, item: ItemRef, found: &mut Vec<Violation>) {
         let forbids = self.keepout.forbids;
-        let mut pieces = Vec::new();
-        if forbids.no_copper {
-            pieces = pad_pieces(footprint, pad).unwrap_or_default();
+        let removed = pad_removed_layers(footprint, pad);
+        let mut pieces = pad_pieces(footprint, pad).unwrap_or_default();
+        if !forbids.no_copper {
+            // Drilled only: the barrel where the ring was removed.
+            pieces.retain_mut(|(on, _)| {
+                *on &= removed;
+                *on != 0
+            });
         }
         if forbids.no_drilling
             && pad.drill.is_some()
             && let Ok(shape) = pad_shape(footprint, pad)
         {
-            pieces.push((u32::MAX, shape));
+            pieces.push((!removed, shape));
         }
         let net = pad.net.as_ref().map_or(0, |n| n.number);
         self.meet_pieces(item, net, &pieces, found);

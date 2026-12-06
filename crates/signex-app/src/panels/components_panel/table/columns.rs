@@ -18,6 +18,7 @@ pub fn caption(column: &ColumnKey, i18n: &I18n) -> String {
         ColumnKey::Footprint => ids::PANELS_COMPONENTS_COLUMN_FOOTPRINT,
         ColumnKey::Stock => ids::PANELS_COMPONENTS_COLUMN_STOCK,
         ColumnKey::Price => ids::PANELS_COMPONENTS_COLUMN_PRICE,
+        ColumnKey::Lifecycle => ids::PANELS_COMPONENTS_COLUMN_LIFECYCLE,
         ColumnKey::Param(name) => return parameter_caption(i18n, name),
     };
     i18n.message_plain(id, &[])
@@ -34,6 +35,7 @@ pub fn default_width(column: &ColumnKey, template: Option<&ParameterTemplate>) -
         ColumnKey::Footprint => 170.0,
         ColumnKey::Stock => 66.0,
         ColumnKey::Price => 62.0,
+        ColumnKey::Lifecycle => 76.0,
         ColumnKey::Param(name) => match template {
             Some(t) if t.range(name).is_some() => 112.0,
             Some(t)
