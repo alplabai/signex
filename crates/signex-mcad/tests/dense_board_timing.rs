@@ -1,7 +1,8 @@
 //! The board body and its STEP export on a dense board (#2488, #2498): the
 //! target is 2000 vias built and written in under ten seconds. It is not met
-//! yet (2000 vias take about 12.5 s in a release build, with byte-identical
-//! STEP output), so the check is ignored until it is; run it with
+//! yet (2000 vias take about 17 s in a release build, 12.5 s for the body and
+//! 4.5 s for the file, with byte-identical STEP output), so the check is
+//! ignored until it is; run it with
 //! `cargo test --release -p signex-mcad --test dense_board_timing -- --ignored --nocapture`.
 
 use std::time::{Duration, Instant};
@@ -86,7 +87,7 @@ fn export(count: usize) -> (Duration, Duration, usize) {
 }
 
 #[test]
-#[ignore = "2000 vias take about 12.5 s against the 10 s target, #2498"]
+#[ignore = "2000 vias take about 17 s against the 10 s target, #2498"]
 fn two_thousand_vias_export_in_under_ten_seconds() {
     for count in [250, 500, 1000] {
         let (body, step, size) = export(count);

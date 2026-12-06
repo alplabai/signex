@@ -135,6 +135,7 @@ impl Signex {
             folder: PathBuf::new(),
             designator_standard: self.document_state.designator_standard_for(&path),
             gerber: output.gerber.clone(),
+            stop: None,
         };
         Ok(JobWork::Board {
             output: output.name.clone(),
