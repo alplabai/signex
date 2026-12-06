@@ -226,7 +226,10 @@ of a diagram (`place_timing_diagram`, `set_timing_diagram`, from the CLI
 or an agent), a delete by ids and an agent's save first write the typed
 text as its own undo step, outside any agent step, then apply. So an
 agent's source is what the sheet keeps, and an undo gives back the
-person's typed text; an open draft never overwrites a later edit. A discard of the sheet drops its draft with its other edits.
+person's typed text; an open draft never overwrites a later edit. An
+agent's `apply_edits` list writes every draft, on every sheet, after its
+revision checks and before its transactions open, each as its own step,
+so a list that refuses leaves the typed text written (#3577). A discard of the sheet drops its draft with its other edits.
 iced's text editor sends no blur, so a click elsewhere that changes no
 selection leaves the draft drawn and owed until one of the moments above.
 

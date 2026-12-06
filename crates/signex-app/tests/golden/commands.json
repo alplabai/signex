@@ -1345,6 +1345,11 @@
     "category": "design"
   },
   {
+    "id": "open_annotations_panel",
+    "group": "General",
+    "category": "panels"
+  },
+  {
     "id": "open_child_sheet",
     "group": "Schematic",
     "category": "navigation"

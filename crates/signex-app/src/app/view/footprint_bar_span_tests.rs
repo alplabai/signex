@@ -283,3 +283,65 @@ fn in_a_tiled_window_the_bar_sits_under_the_pane_strip() {
     );
     assert!(press_trigger(&app, main, WINDOW, FpActiveBarMenu::Snap));
 }
+
+/// The Pads bar with its Filter card open and the docks open, alone in the
+/// window or among `tiles` documents side by side: the card's texts as laid
+/// out, and the bar as placed under the Filter trigger.
+fn filter_card(
+    tiles: Option<usize>,
+) -> (Vec<crate::layout_probe::LaidOutText>, PlacedBar, BarSpan) {
+    let (mut app, main) = app_in_sketch();
+    let state = &mut app
+        .document_state
+        .footprint_editors
+        .get_mut(&PathBuf::from(PATH))
+        .expect("the editor")
+        .gui
+        .state;
+    state.mode = EditorMode::Normal;
+    state.active_bar_menu = Some(FpActiveBarMenu::Filter);
+    if let Some(count) = tiles {
+        tile(&mut app, count);
+    }
+    let span = app.active_bar_span(main);
+    let bar = placed_on(&app, span, FpActiveBarMenu::Filter);
+    let mut layers = app.footprint_active_bar_overlay(main);
+    assert_eq!(layers.len(), 2, "the bar and its open dropdown");
+    let texts = crate::layout_probe::lay_out_texts(layers.remove(1), WINDOW);
+    assert!(!texts.is_empty(), "the Filter card has rows");
+    (texts, bar, span)
+}
+
+/// #3328: the Filter card, sized by its content, is placed by its laid-out
+/// width: under its button and ending on the canvas.
+#[test]
+fn the_filter_card_ends_on_the_canvas_under_its_button() {
+    let (texts, bar, span) = filter_card(None);
+    let trigger = bar.trigger_x.expect("the Filter trigger");
+    let right = span.x + span.width - crate::active_bar::PANEL_EDGE_MARGIN;
+    for text in &texts {
+        assert!(
+            text.bounds.x >= trigger,
+            "{text:?} is left of the trigger at {trigger}"
+        );
+        assert!(
+            text.bounds.x + text.bounds.width <= right,
+            "{text:?} runs past the canvas edge {right}"
+        );
+    }
+}
+
+/// #3328: in a 272 px tile, narrower than the bar, the Filter card stays
+/// inside the window.
+#[test]
+fn the_filter_card_stays_in_the_window_in_a_272_px_tile() {
+    let (texts, _bar, span) = filter_card(Some(3));
+    assert_eq!(span.width, 272.0);
+    for text in &texts {
+        assert!(text.bounds.x >= 0.0, "{text:?} off the left edge");
+        assert!(
+            text.bounds.x + text.bounds.width <= WINDOW.width,
+            "{text:?} off the right edge"
+        );
+    }
+}

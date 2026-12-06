@@ -548,6 +548,7 @@ const MENU_SESSION: &[&str] = &[
     "next_sheet",
     "next_signal_layer",
     "number_schematic_sheets",
+    "open_annotations_panel",
     "open_child_sheet",
     "open_command_palette",
     "open_compiled_design",
