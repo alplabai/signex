@@ -115,8 +115,12 @@ impl Signex {
             .width(Length::Fill)
             .height(Length::Fill)
             .push(toolbar::filter_row(&studio))
+            .push(super::edit::selection_bar(&studio))
             .push(content(&studio));
-        DocTabShell::new(body.boxed(), style)
+        // The row menu opens at the pointer, in window points.
+        let area = self.document_area_in(None);
+        let body = super::edit::layers(&studio, (area.x, area.y), body.boxed());
+        DocTabShell::new(body, style)
             .toolbar(toolbar::top_row(&studio))
             .footer(footer(&studio))
             .view()

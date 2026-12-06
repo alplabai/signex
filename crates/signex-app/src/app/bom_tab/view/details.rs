@@ -25,6 +25,10 @@ const KEY_WIDTH: f32 = 96.0;
 
 /// The details of the selected line, or the empty state.
 pub(super) fn view<'a>(s: &Studio<'a>) -> Element<'a, Message> {
+    // The Find alternates review takes the column's place.
+    if let Some(review) = crate::app::bom_tab::edit::review_panel(s) {
+        return pane_scroll_room(s.tokens, review).boxed();
+    }
     match s.tab.selected_line() {
         Some(line) => pane_scroll_room(s.tokens, of_line(s, line)).boxed(),
         None => empty_state(
@@ -84,6 +88,9 @@ fn of_line<'a>(s: &Studio<'a>, line: &StudioLine) -> Element<'a, Message> {
             kit_button::link(s.tokens),
             Some(s.send(TabEvent::CrossProbeRequested(line.id.clone()))),
         ));
+    if let Some(approved) = crate::app::bom_tab::edit::approved_block(s, line) {
+        column = column.push(approved);
+    }
     if line.mpn.is_none() && !line.dnp {
         column = column.push(no_mpn_note(s));
     }
@@ -132,7 +139,7 @@ fn parameters<'a>(s: &Studio<'a>, line: &StudioLine) -> Element<'a, Message> {
         (
             ids::BOM_STUDIO_PARAM_FOOTPRINT,
             if line.footprint.trim().is_empty() {
-                dash()
+                s.words(ids::BOM_STUDIO_ISSUE_NO_FOOTPRINT).into()
             } else {
                 user(&line.footprint)
             },

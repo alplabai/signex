@@ -91,6 +91,8 @@ pub struct BomStudioTab {
     pub drag: Option<StudioColumn>,
     pub built: Option<StudioBuilt>,
     pub build: BuildState,
+    /// The in-place edits, the row menu, Add MPN and Find alternates.
+    pub edit: super::edit::EditState,
 }
 
 impl Default for BomStudioTab {
@@ -122,6 +124,7 @@ impl BomStudioTab {
             drag: None,
             built: None,
             build: BuildState::default(),
+            edit: super::edit::EditState::default(),
         }
     }
 

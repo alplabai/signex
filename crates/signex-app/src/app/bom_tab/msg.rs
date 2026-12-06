@@ -80,4 +80,6 @@ pub enum TabEvent {
     ColumnPresetRequested,
     /// Cross-probe to schematic, for a line by its id.
     CrossProbeRequested(String),
+    /// An in-place edit, the row menu, Add MPN or Find alternates.
+    Edit(super::edit::EditEvent),
 }
