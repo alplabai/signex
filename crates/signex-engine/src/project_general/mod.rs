@@ -367,8 +367,12 @@ impl ProjectGeneralHistory {
             }
             ProjectGeneralCommand::SetFabOutputs(kinds) => data.fab_outputs = kinds,
             ProjectGeneralCommand::SetDiffPairClasses(classes) => {
-                // An unreadable section is never replaced (DECISIONS 2026-11-23).
-                if !data.has_unreadable_schematic_design() {
+                // An unreadable section is never replaced (DECISIONS 2026-11-23),
+                // and a set with a blank or doubled name is never stored
+                // (#2737; `Self::apply_diff_pair_classes` says why).
+                if !data.has_unreadable_schematic_design()
+                    && signex_types::diff_pair_class::check_class_names(&classes).is_ok()
+                {
                     data.schematic_design.diff_pair_classes = classes;
                 }
             }
@@ -387,6 +391,19 @@ impl ProjectGeneralHistory {
             self.run_open = !is_pick;
         }
         true
+    }
+
+    /// Store the project's differential pair classes (#1282) as
+    /// [`ProjectGeneralCommand::SetDiffPairClasses`] does, refusing a set
+    /// with a blank name or a name used twice (#2737): nothing changes and
+    /// nothing is recorded then.
+    pub fn apply_diff_pair_classes(
+        &mut self,
+        data: &mut ProjectData,
+        classes: Vec<signex_types::diff_pair_class::DiffPairClass>,
+    ) -> Result<bool, signex_types::diff_pair_class::DiffPairClassProblem> {
+        signex_types::diff_pair_class::check_class_names(&classes)?;
+        Ok(self.apply(data, ProjectGeneralCommand::SetDiffPairClasses(classes)))
     }
 
     /// Apply one section edit (#1689-#1693) as an undo step of its own.

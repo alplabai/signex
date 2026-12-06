@@ -633,7 +633,8 @@ impl Signex {
             // Painted by the Length Matching tab in its page.
             OverlayId::LengthGroupDeleteConfirm => {}
             OverlayId::PlacementPaused => layers.extend(self.placement_paused_overlay(window_id)),
-            OverlayId::AgentApproval => layers.extend(self.agent_approval_overlay(window_id)),
+            // Every window paints it (#3320).
+            OverlayId::AgentApproval => layers.extend(self.agent_approval_overlay()),
             OverlayId::SchematicActiveBar => layers.extend(scoped_to_window(
                 self.schematic_active_bar_overlay(window_id),
                 self.overlay_owner(window_id),

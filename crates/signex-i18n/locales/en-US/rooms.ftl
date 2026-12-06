@@ -10,8 +10,6 @@ rooms-drc-detail = { $measured } mm outside its room, margin { $margin } mm
 rooms-tool = Room
 rooms-bar-tooltip = Place Room (two corners)
 rooms-tool-hint = Room: click two corners to draw a room, then edit it in Properties; Esc drops the first corner, then ends the tool
-# The name a drawn room takes, before its number: "Room 1".
-rooms-default-name = Room
 
 ## Undo labels and refusals
 rooms-undo-place = Place room
