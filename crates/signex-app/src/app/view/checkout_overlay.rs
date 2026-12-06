@@ -3,7 +3,7 @@
 //! takes every press, with "Switching branch…" and the branch. Pure.
 
 use iced::widget::{column, container, opaque};
-use iced::{Alignment, Color, Element, Length, Widget as _};
+use iced::{Alignment, Element, Length, Widget as _};
 use signex_i18n::{ids, t};
 use signex_widgets::text;
 
@@ -42,10 +42,7 @@ impl Signex {
             .width(Length::Fill)
             .height(Length::Fill)
             .center(Length::Fill)
-            .style(surface::fill(Some(Color {
-                a: 0.45,
-                ..Color::BLACK
-            })));
+            .style(surface::scrim(tokens));
         iced::widget::stack![content, opaque(cover).capture_scroll(true).boxed()]
             .width(Length::Fill)
             .height(Length::Fill)
