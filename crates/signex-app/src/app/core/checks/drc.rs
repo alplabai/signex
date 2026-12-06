@@ -52,14 +52,6 @@ impl DrcDone {
     pub fn edits_since(&self, revision: u64) -> u64 {
         revision.saturating_sub(self.revision)
     }
-
-    /// When the run finished, local time as "HH:MM:SS": the one form the
-    /// DRC popover and the Health Check card show (#2583).
-    pub fn finished_time(&self) -> String {
-        chrono::DateTime::<chrono::Local>::from(self.finished_at)
-            .format("%H:%M:%S")
-            .to_string()
-    }
 }
 
 #[derive(Debug, Default)]

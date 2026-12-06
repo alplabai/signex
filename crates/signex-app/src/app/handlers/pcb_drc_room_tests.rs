@@ -246,5 +246,6 @@ fn a_finished_run_records_when_it_ran() {
     press_run_drc(&mut app);
     let done = app.document_state.pcb_drc.done_for(&path).expect("ran");
     let panel = app.document_view.panel_ctx.pcb_drc.as_ref().expect("panel");
-    assert_eq!(panel.last_run, Some(done.finished_time()));
+    let shown = crate::panels::messages_row::clock_time(done.finished_at.into());
+    assert_eq!(panel.last_run, Some(shown));
 }
