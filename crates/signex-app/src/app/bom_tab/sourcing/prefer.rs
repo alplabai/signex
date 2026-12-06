@@ -6,8 +6,10 @@
 //! (`MoveList`), the old preferred part takes the new one's place in it
 //! (`AddAlternate`, `MoveAlternate`) and the new one leaves it. The old part
 //! needs a library row to be listed, so a swap that cannot list it is
-//! refused before anything changes. See docs/BOM_STUDIO.md, "The Preferred
-//! radio".
+//! refused before anything changes, as is a swap in a variant view (the
+//! sheet's MPN applies to every variant) and one on a line named by its
+//! library row (its MPN comes from the library part). See
+//! docs/BOM_STUDIO.md, "The Preferred radio".
 
 use iced::Task;
 use signex_engine::ProjectBomCommand;
@@ -101,6 +103,13 @@ impl Signex {
         line: &str,
         part: usize,
     ) -> Task<Message> {
+        // The sheet's MPN is the same for every variant: only Base changes it.
+        if self.bom_shown_variant(id).is_some() {
+            crate::diagnostics::log_warning(
+                t!(self.ui_state.i18n, ids::BOM_STUDIO_PREFER_NEEDS_BASE).into_string(),
+            );
+            return Task::none();
+        }
         let Some(swap) = self.bom_plan_swap(id, line, part) else {
             return Task::none();
         };

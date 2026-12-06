@@ -278,3 +278,6 @@ bom-studio-prefer-done-listed = BOM Studio: { $old } joined the approved list wh
 bom-studio-prefer-no-row = BOM Studio: { $new } was not made the preferred MPN: the library that holds it is not open. Nothing changed.
 # $new is the MPN picked as preferred, $old the MPN that is preferred now.
 bom-studio-prefer-old-unlisted = BOM Studio: { $new } was not made the preferred MPN: { $old } is no row of an open library other than the line's own, so it could not join the approved list. Nothing changed.
+# Review fixes: refusals that keep an edit from splitting the sheet from the library or the variants.
+bom-studio-prefer-needs-base = BOM Studio: the preferred MPN was not changed. Switch to Base to change the preferred MPN; it applies to every variant. Nothing changed.
+bom-studio-edit-mpn-from-library = BOM Studio: the MPN was not changed. It comes from the library part: change the part in its library, or replace it. Nothing changed.

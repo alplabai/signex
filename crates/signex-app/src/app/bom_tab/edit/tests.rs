@@ -47,6 +47,16 @@ fn part(n: u128, reference: &str, value: &str, mpn: &str) -> Symbol {
 /// Sheet a holds R1, sheet b holds R2 (the same 10k line, MPN OLD) and C1
 /// (a 1uF line, MPN CAP); the tab shows what the build read.
 fn fixture() -> Fixture {
+    fixture_of(None)
+}
+
+/// [`fixture`] with R1 and R2 placed from the library row `linked`, if any.
+fn fixture_of(linked: Option<(Uuid, Uuid)>) -> Fixture {
+    let placed = |mut symbol: Symbol| {
+        symbol.library_id = linked.map(|(library, _)| library);
+        symbol.row_id = linked.map(|(_, row)| row);
+        symbol
+    };
     let dir = tempfile::tempdir().expect("a folder");
     let mut app = app_workspace(&dir.path().to_string_lossy(), &["a.snxsch", "b.snxsch"]);
     let (a, b) = (dir.path().join("a.snxsch"), dir.path().join("b.snxsch"));
@@ -57,13 +67,13 @@ fn fixture() -> Fixture {
     open_with(
         &mut app.document_state,
         &a,
-        sheet(vec![part(1, "R1", "10k", "OLD")]),
+        sheet(vec![placed(part(1, "R1", "10k", "OLD"))]),
     );
     open_with(
         &mut app.document_state,
         &b,
         sheet(vec![
-            part(2, "R2", "10k", "OLD"),
+            placed(part(2, "R2", "10k", "OLD")),
             part(3, "C1", "1uF", "CAP"),
         ]),
     );
@@ -568,6 +578,30 @@ fn move_to_line_fixes_it_as_one_step_and_undo_strands_it_again() {
     assert!(f.app.step_project_tab_history(f.id, true));
     f.rebuild();
     assert_eq!(f.stranded(), vec!["mpn:NEW-T".to_string()], "one undo");
+}
+
+#[test]
+fn an_mpn_edit_of_a_line_named_by_its_library_row_is_refused_and_changes_nothing() {
+    let mut f = fixture_of(Some((Uuid::from_u128(77), Uuid::from_u128(5))));
+    let line = f.line_of("10k");
+    assert!(
+        !line.id.starts_with("mpn:"),
+        "named by its row: {}",
+        line.id
+    );
+    let before = crate::diagnostics::logged_count("comes from the library part");
+    f.type_mpn(&line.id, "NEW-LIB");
+    assert_eq!(f.mpn_on(&f.a, 1), "OLD");
+    assert_eq!(f.mpn_on(&f.b, 2), "OLD");
+    assert_eq!(
+        crate::diagnostics::logged_count("comes from the library part"),
+        before + 1,
+        "Messages says why"
+    );
+    assert!(
+        tab(&f.app, f.id).edit.cell.is_some(),
+        "the cell stays open with what was typed"
+    );
 }
 
 #[test]

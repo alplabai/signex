@@ -35,7 +35,13 @@ impl Signex {
             SourcingEvent::LineOverageEdited { line, text } => {
                 return self.bom_line_overage_edited(id, line, text);
             }
-            view => {
+            view @ (SourcingEvent::ModePicked(_)
+            | SourcingEvent::PartGripPressed { .. }
+            | SourcingEvent::BreaksToggled
+            | SourcingEvent::DividerPressed
+            | SourcingEvent::DividerMoved(_)
+            | SourcingEvent::DividerReleased
+            | SourcingEvent::PaneToggled) => {
                 if let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&id) {
                     follow_view_event(tab, view);
                 }
@@ -86,7 +92,7 @@ impl Signex {
     }
 
     /// The variant the tab shows, `None` for Base.
-    fn bom_shown_variant(&self, id: ProjectId) -> Option<String> {
+    pub(super) fn bom_shown_variant(&self, id: ProjectId) -> Option<String> {
         let tab = self.document_view.bom_studio_tabs.get(&id)?;
         tab.variant
             .clone()

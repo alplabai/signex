@@ -207,4 +207,7 @@ define_ids! {
     BOM_STUDIO_PREFER_DONE_LISTED = "bom-studio-prefer-done-listed";
     BOM_STUDIO_PREFER_NO_ROW = "bom-studio-prefer-no-row";
     BOM_STUDIO_PREFER_OLD_UNLISTED = "bom-studio-prefer-old-unlisted";
+    // Review fixes: refusals of the Preferred radio and of an MPN edit.
+    BOM_STUDIO_PREFER_NEEDS_BASE = "bom-studio-prefer-needs-base";
+    BOM_STUDIO_EDIT_MPN_FROM_LIBRARY = "bom-studio-edit-mpn-from-library";
 }

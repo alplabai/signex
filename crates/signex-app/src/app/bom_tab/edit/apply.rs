@@ -57,6 +57,12 @@ pub(in crate::app::bom_tab) fn is_keyed(line: &str) -> bool {
     bom_line_key(line).is_ok()
 }
 
+/// Whether the line is named by the library row its parts were placed from
+/// (not by its MPN, nor by its designators): its MPN comes from that part.
+fn is_library_line(id: &str) -> bool {
+    !id.starts_with(signex_types::project::MPN_LINE_PREFIX) && !id.starts_with("refs:")
+}
+
 /// The id a line has once its MPN is `text`, for a line named by its MPN.
 pub(in crate::app::bom_tab) fn id_after_mpn(old: &str, text: &str) -> Option<String> {
     (old.starts_with(signex_types::project::MPN_LINE_PREFIX) && !text.trim().is_empty()).then(
@@ -130,6 +136,13 @@ impl Signex {
         field: EditField,
         text: &str,
     ) -> bool {
+        // A part placed from a library row prices by that row, so a sheet MPN
+        // that differs from the row's would show one part and price another.
+        if field == EditField::Mpn && is_library_line(&line.id) {
+            let why = t!(self.ui_state.i18n, ids::BOM_STUDIO_EDIT_MPN_FROM_LIBRARY);
+            crate::diagnostics::log_warning(why.into_string());
+            return false;
+        }
         let parts = self.bom_line_symbols(project, line);
         if parts.is_empty() {
             let why = t!(self.ui_state.i18n, ids::BOM_STUDIO_EDIT_NO_PARTS);

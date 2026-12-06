@@ -457,3 +457,23 @@ fn the_preferred_parts_own_radio_changes_nothing() {
     assert_eq!(f.mpn_on(&f.a, 1), "OLD-OWN");
     assert_eq!(f.approved("mpn:OLD-OWN"), vec![f.new_row.clone()]);
 }
+
+#[test]
+fn a_variant_view_refuses_the_swap_and_changes_nothing() {
+    let mut f = swap_fixture("OLD-VAR", "NEW-VAR");
+    f.app
+        .document_view
+        .bom_studio_tabs
+        .get_mut(&f.id)
+        .expect("the tab")
+        .variant = Some("Lite".to_string());
+    let before = said("Switch to Base");
+    f.prefer("mpn:OLD-VAR", 1);
+    assert_eq!(f.mpn_on(&f.a, 1), "OLD-VAR");
+    assert_eq!(f.mpn_on(&f.b, 2), "OLD-VAR");
+    assert_eq!(f.approved("mpn:OLD-VAR"), vec![f.new_row.clone()]);
+    assert!(f.approved("mpn:NEW-VAR").is_empty());
+    let data = &f.app.document_state.projects[0].data;
+    assert!(!data.holds_bom_picks(), "no override was written");
+    assert_eq!(said("Switch to Base"), before + 1, "Messages says why");
+}
