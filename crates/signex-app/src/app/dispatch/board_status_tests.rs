@@ -282,7 +282,7 @@ fn the_drc_counter_ages_and_counts_the_edits_since() {
         skipped_keepouts: Vec::new(),
     };
     let landed = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
-    let drc = &mut app.interaction_state.pcb_drc;
+    let drc = &mut app.document_state.pcb_drc;
     let generation = drc.begin(DrcInput {
         path: path.clone(),
         revision,

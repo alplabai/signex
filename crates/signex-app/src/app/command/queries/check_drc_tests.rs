@@ -158,7 +158,7 @@ fn run_drc_held(app: &mut Signex, path: &Path) -> signex_drc::DrcReport {
     crate::task_driver::TaskDriver::new()
         .settle(app, task)
         .expect("the run lands");
-    let done = app.interaction_state.pcb_drc.done_for(path);
+    let done = app.document_state.pcb_drc.done_for(path);
     done.expect("Run DRC reported").report.clone()
 }
 
@@ -409,7 +409,7 @@ fn a_baseline_of_another_board_or_an_erc_run_is_refused() {
 /// The DRC state and panel, as text.
 fn drc_state(app: &Signex) -> (String, Option<crate::panels::DrcPanel>) {
     (
-        format!("{:?}", app.interaction_state.pcb_drc),
+        format!("{:?}", app.document_state.pcb_drc),
         app.pcb_drc_panel(),
     )
 }

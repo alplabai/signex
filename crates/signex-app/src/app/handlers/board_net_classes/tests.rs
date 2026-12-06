@@ -140,7 +140,7 @@ fn a_class_made_in_the_panel_is_the_project_table_and_drc_uses_its_clearance() {
         .settle(&mut app, task)
         .expect("the run lands");
     let report = &app
-        .interaction_state
+        .document_state
         .pcb_drc
         .done_for(&path)
         .expect("a report")

@@ -579,7 +579,7 @@ fn a_waiver_stores_the_fingerprint_of_its_objects() {
     let key = waive_clearance(&mut app, "ok");
     let board = app.document_state.pcb_board(&path).unwrap();
     let violation = app
-        .interaction_state
+        .document_state
         .pcb_drc
         .done_for(&path)
         .unwrap()

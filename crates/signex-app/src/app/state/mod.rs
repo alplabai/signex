@@ -78,6 +78,7 @@ mod window_sizes;
 mod window_tab;
 
 pub use crate::app::core::case_fold::CaseFold;
+pub(crate) use crate::app::core::checks::drc::{DrcDone, DrcInput};
 pub use crate::app::core::document_times::DocumentTimes;
 pub use agent_edits::AgentEdits;
 pub(crate) use agent_edits::JoinedSheet;
@@ -103,7 +104,6 @@ pub use keymap_writing::{KeymapWriting, WriteEnded};
 pub use omitted_page::{OmittedPage, OmittedReason};
 pub use pane_canvases::PaneCanvases;
 pub use parameter_table::{ClosedSheetCopies, ParameterCell, ParameterTableState};
-pub(crate) use pcb_drc::{DrcDone, DrcInput};
 pub(crate) use pcb_ratsnest::{PcbRatsnest, RatsnestKey, RouteRatsKey};
 pub use pdf_dialog::{
     ANGLE_PRESETS, PdfDialogState, PdfSection, WATERMARK_SWATCHES, WatermarkDraft, WatermarkPreset,
@@ -566,6 +566,9 @@ pub struct DocumentState {
     pub agent_edits: AgentEdits,
     /// The last runs of `check_erc`, for a later run's baseline (#2199).
     pub(crate) check_runs: crate::app::core::check_runs::CheckRuns,
+    /// The board DRC run in flight and the last report (#2222); written
+    /// through `state/pcb_drc.rs`.
+    pub pcb_drc: crate::app::core::checks::drc::PcbDrc,
     /// Each open project's design reuse blocks, read or saved (#2410).
     pub(crate) reuse_blocks: crate::app::board_reuse::ReuseBlockStore,
     pub compiled_design: crate::app::core::compiled_design::CompiledDesigns,

@@ -69,7 +69,7 @@ impl Signex {
                 total: counts.total,
                 unrouted: counts.unrouted,
             });
-        let drc = match self.interaction_state.pcb_drc.done_for(&path) {
+        let drc = match self.document_state.pcb_drc.done_for(&path) {
             None => DrcTally::NotRun,
             Some(done) => DrcTally::Ran {
                 violations: done.report.violations.len(),
@@ -234,7 +234,7 @@ impl Signex {
 
     /// The last DRC run of the board: when, the edits since, its violations.
     fn drc_list(&self, path: &Path, board: &PcbBoard) -> DrcList {
-        let drc = &self.interaction_state.pcb_drc;
+        let drc = &self.document_state.pcb_drc;
         let running = drc.is_running_for(path);
         let Some(run) = self.drc_run_for(path) else {
             return DrcList {

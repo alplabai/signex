@@ -256,7 +256,7 @@ impl Signex {
     /// What the last DRC of `board` found for rule `id`; `null` when the
     /// board was never checked.
     fn rule_result_json(&self, board: &std::path::Path, id: &str) -> Value {
-        let Some(done) = self.interaction_state.pcb_drc.done_for(board) else {
+        let Some(done) = self.document_state.pcb_drc.done_for(board) else {
             return Value::Null;
         };
         let revision = self
@@ -316,7 +316,7 @@ impl Signex {
             .rules_board(project)
             .ok_or("the project's board is not open")?;
         let done = self
-            .interaction_state
+            .document_state
             .pcb_drc
             .done_for(&path)
             .ok_or("the board has not been checked: run DRC first")?;

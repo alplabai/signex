@@ -228,7 +228,7 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     // The DRC results act on the board in view only (`drc_results_board`,
     // handlers/pcb_drc_results.rs); Show also centres that window's camera
     // (`center_on_world` reads the canvas `viewport`). The last DRC run
-    // (`interaction_state.pcb_drc`, `PcbDrc` in app/state/pcb_drc.rs) is
+    // (`document_state.pcb_drc`, `PcbDrc` in app/core/checks/drc.rs) is
     // core-bound session state, check results being an ADR-0006 core
     // category listed in scripts/uifree-state.txt, so it is no implicit input.
     (&["show_drc_violation"], Operand, &[ActiveDocument, Window]),
@@ -445,7 +445,7 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
     // The answer names the view angle of the board's canvas.
     (&["document_info"], Query, &[Window]),
     // `rules_explain` and `rules_get` read the board's last DRC run
-    // (`interaction_state.pcb_drc`, `PcbDrc` in app/state/pcb_drc.rs), which
+    // (`document_state.pcb_drc`, `PcbDrc` in app/core/checks/drc.rs), which
     // is core-bound session state (check results, an ADR-0006 core category
     // in scripts/uifree-state.txt), not an implicit input. A project without
     // rules reads the machine rules (`ui_state.machine_drc_rules`), a preset
