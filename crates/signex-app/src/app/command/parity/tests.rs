@@ -227,7 +227,8 @@ fn the_kill_list_is_in_progress_edit_or_render_cache_only() {
 /// in progress; the turn, paste and select rows left it as GUI or split
 /// routers, and the two close routes joined it as D-writes. `assign_net_class`
 /// left it when it stopped reading the GUI's style cache (#2549, Hakan
-/// 2026-11-19).
+/// 2026-11-19). `run_erc` left it when Run ERC stopped reading the render
+/// cache (#2448, Hakan 2026-12-06).
 const KILL_LIST: &[(&str, &str)] = &[
     ("close_active_document", "bridge"),
     ("close_active_document", "operand_handler"),
@@ -236,7 +237,6 @@ const KILL_LIST: &[(&str, &str)] = &[
     ("project_remove_requirement", "operand_handler"),
     ("redo", "operand_handler"),
     ("revert", "operand_handler"),
-    ("run_erc", "bridge"),
     ("save_all", "bridge"),
     ("undo", "operand_handler"),
 ];
