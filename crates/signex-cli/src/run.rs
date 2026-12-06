@@ -197,10 +197,8 @@ fn run_headless(
     let mut report = drive(&mut session, options, input, out)?;
 
     let (unsaved, unwritten) = session.finish()?;
-    // Each is in Messages already; standard error says it too (#3579).
-    for line in &unwritten {
-        eprintln!("[signex-cli] {line}");
-    }
+    // Each was said at the end, in Messages and on standard error, as every
+    // worded warning is (#3579); here it only fails the run.
     report.unwritten_drafts = unwritten.len() as u64;
     let saves = options.capabilities.contains(&Capability::Save);
     let note = if unsaved.is_empty() {

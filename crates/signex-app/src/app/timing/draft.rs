@@ -130,7 +130,10 @@ impl Signex {
             self.land_timing_draft(origin, draft, false);
         }
         self.follow_stored_timing_source();
-        // The message ends: the next one says its own refusals.
+    }
+
+    /// A message starts or ends: its refusals are said afresh (#3579).
+    pub(crate) fn reset_timing_refusals_said(&mut self) {
         self.ui_state.timing.refusals_said.clear();
     }
 

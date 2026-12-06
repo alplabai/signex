@@ -321,6 +321,8 @@ impl Signex {
         let Some(message) = self.admit_during_checkout(message) else {
             return Task::none();
         };
+        // A timing draft's refusal is said once per message (#3579).
+        self.reset_timing_refusals_said();
         // Messages that complete a save, delete, rename or library write may
         // have changed the disk under an unchanged path set; the probe below
         // then runs now instead of at the next 2 s tick.
@@ -443,6 +445,7 @@ impl Signex {
         // The extensions hear of a changed project, document or selection
         // at the next frame (#3085).
         self.sync_extension_context();
+        self.reset_timing_refusals_said();
         if tasks.len() == 1 {
             return tasks.pop().expect("one task");
         }
