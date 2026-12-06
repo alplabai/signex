@@ -1619,7 +1619,7 @@ repeat_last_item	bridge	Edit(RepeatLastItem)	gui	active document,window	gate
 repeat_last_item	in_window_rewrite	document_window	gui	window	routing
 repeat_last_item	refusal_needs	Schematic	gui	active document,window	routing
 repeat_last_item	headless_refusal	headless_refusal	gui	none	routing
-report_manager_bom	bridge	Menu(ExportBom)	gui	active document	gate
+report_manager_bom	bridge	Menu(OpenBomStudio)	gui	active document	gate
 report_manager_bom	in_window_rewrite	document_window	gui	window	routing
 report_manager_bom	refusal_needs	Schematic	gui	active document	routing
 report_manager_bom	headless_refusal	headless_refusal	gui	none	routing
