@@ -2,13 +2,12 @@
 //! Caner): Settings... shows the not-fitted style picker (#3238, mockup row
 //! 59) and Compare variants... two variants side by side (mockup row 59,
 //! view d), each in place of the cards and the matrix, and Open in BOM
-//! Studio opens the project's BOM with the variant picked. The picker and
+//! Studio opens the project's BOM Studio tab with the variant picked. The picker and
 //! the comparison are view state only; no action changes the project.
 
 use std::path::PathBuf;
 
 use iced::Task;
-use signex_i18n::{ids, t};
 use signex_types::project::is_base_variant;
 
 use super::manager::CompareSides;
@@ -104,22 +103,14 @@ impl Signex {
         tab.variant_manager.compare.as_mut()
     }
 
-    /// Open in BOM Studio: the BOM of the project's sheets with `variant`
-    /// picked. With no sheet of the project open, Messages says so and
-    /// nothing opens.
+    /// Open in BOM Studio: the project's BOM Studio tab opens, or is
+    /// focused, with `variant` picked (`None` is Base; #2793).
     pub(in crate::app::project_tab) fn open_variant_bom(
         &mut self,
         project_id: ProjectId,
         variant: Option<String>,
     ) -> Task<Message> {
-        match self.project_bom_source(project_id) {
-            Some(source) => self.open_bom_preview_in(source, variant),
-            None => {
-                let words = t!(self.ui_state.i18n, ids::VARIANT_MANAGER_BOM_NO_SHEET);
-                crate::diagnostics::log_warning(words.into_string());
-                Task::none()
-            }
-        }
+        self.open_bom_studio_with_variant(project_id, variant)
     }
 
     /// The open sheet the BOM of `project_id` is built from: its root sheet

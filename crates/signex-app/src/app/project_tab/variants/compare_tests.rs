@@ -1,8 +1,8 @@
 //! #2949, the GUI path of the Variant Manager's top bar actions: Compare
 //! variants shows two variants side by side in place of the cards and the
 //! matrix (mockup row 59, view d), the sides are picked and swapped, Close
-//! brings the matrix back, and Open in BOM Studio opens the BOM preview
-//! with the variant picked. Neither action changes the project.
+//! brings the matrix back, and Open in BOM Studio opens the BOM Studio tab
+//! with the variant picked (#2793). Neither action changes the project.
 
 use super::manager::{CompareSides, VariantManagerMsg};
 use super::manager_tests::{app, data, manage, open_manager};
@@ -174,7 +174,7 @@ fn an_unknown_side_shows_why_it_cannot_compare() {
 }
 
 #[test]
-fn open_in_bom_studio_opens_the_bom_with_the_variant_picked() {
+fn open_in_bom_studio_opens_the_tab_with_the_variant_picked() {
     let (mut app, id, _dir) = app();
     open_manager(&mut app, id);
     let _ = manage(
@@ -184,15 +184,11 @@ fn open_in_bom_studio_opens_the_bom_with_the_variant_picked() {
             variant: side(Some("Lite")),
         },
     );
-    let preview = app
-        .document_view
-        .bom_preview
-        .as_ref()
-        .expect("the BOM preview opened");
-    assert_eq!(preview.options.active_variant.as_deref(), Some("Lite"));
+    let active = &app.document_state.tabs[app.document_state.active_tab];
+    assert_eq!(active.kind.as_bom_studio(), Some(id));
     assert_eq!(
-        preview.source,
-        app.document_state.projects[0].dir().join("a.snxsch")
+        app.document_view.bom_studio_tabs[&id].variant.as_deref(),
+        Some("Lite")
     );
 
     let _ = manage(
@@ -200,12 +196,20 @@ fn open_in_bom_studio_opens_the_bom_with_the_variant_picked() {
         id,
         VariantManagerMsg::BomRequested { variant: None },
     );
-    let preview = app.document_view.bom_preview.as_ref().expect("reopened");
-    assert_eq!(preview.options.active_variant, None, "None is Base");
+    assert_eq!(
+        app.document_view.bom_studio_tabs[&id].variant, None,
+        "None is Base"
+    );
+    let tabs = (app.document_state.tabs.iter())
+        .filter(|tab| tab.kind.as_bom_studio() == Some(id))
+        .count();
+    assert_eq!(tabs, 1, "the second request focuses the tab");
 }
 
+/// The tab is the project's, not a sheet's: it opens with no sheet open, and
+/// the template dialog stays shut.
 #[test]
-fn open_in_bom_studio_without_an_open_sheet_opens_nothing() {
+fn open_in_bom_studio_without_an_open_sheet_still_opens_the_tab() {
     let (mut app, id, _dir) = app();
     open_manager(&mut app, id);
     app.document_state.engines.clear();
@@ -216,6 +220,8 @@ fn open_in_bom_studio_without_an_open_sheet_opens_nothing() {
             variant: side(Some("Lite")),
         },
     );
+    let active = &app.document_state.tabs[app.document_state.active_tab];
+    assert_eq!(active.kind.as_bom_studio(), Some(id));
     assert!(app.document_view.bom_preview.is_none());
 }
 

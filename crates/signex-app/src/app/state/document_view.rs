@@ -43,6 +43,8 @@ pub struct DocumentViewState {
     /// Project tab state per loaded project (#1202): selected section and
     /// the General history. Outlives the tab, dropped with the project.
     pub project_tabs: std::collections::HashMap<ProjectId, crate::app::ProjectTabState>,
+    /// BOM Studio tab state per project (#2793); dropped with the project.
+    pub bom_studio_tabs: std::collections::HashMap<ProjectId, crate::app::bom_tab::BomStudioTab>,
     /// The one store of half-typed title-block and paper-edge text (#2027);
     /// every panel context holds a handle to it.
     pub drafts: crate::panels::PanelDrafts,

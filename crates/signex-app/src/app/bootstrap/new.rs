@@ -727,6 +727,7 @@ impl Signex {
                 installed_font_picker: None,
                 pad_clipboard: None,
                 project_tabs: std::collections::HashMap::new(),
+                bom_studio_tabs: std::collections::HashMap::new(),
                 window_panel_ctx: std::collections::HashMap::new(),
                 window_panel_ctx_keys: std::collections::HashMap::new(),
                 panel_ctx: crate::panels::PanelContext {

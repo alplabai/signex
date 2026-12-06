@@ -847,6 +847,7 @@ fn restore_kind_of(kind: &crate::app::TabKind) -> Option<RestoreKind> {
         | crate::app::TabKind::LayerStack
         | crate::app::TabKind::PinTable
         | crate::app::TabKind::VariantManager(_)
+        | crate::app::TabKind::BomStudio(_)
         | crate::app::TabKind::DesignChecklist(_)
         | crate::app::TabKind::Notebook(_)
         | crate::app::TabKind::DesignReport(_) => None,
