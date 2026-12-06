@@ -36,6 +36,7 @@ const SP: Spacing = Spacing::DEFAULT;
 pub mod details;
 mod empty;
 pub mod global_prefs;
+pub(crate) mod lifecycle_words;
 mod look;
 pub(crate) mod query;
 pub mod recent;

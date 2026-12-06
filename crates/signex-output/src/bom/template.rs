@@ -9,7 +9,7 @@ use super::BomColumn;
 
 /// The standard columns by their template key, in the order the keys are
 /// documented.
-const STANDARD: [(&str, BomColumn); 16] = [
+const STANDARD: [(&str, BomColumn); 17] = [
     ("name", BomColumn::Name),
     ("designator", BomColumn::Designator),
     ("lib_ref", BomColumn::LibRef),
@@ -26,6 +26,7 @@ const STANDARD: [(&str, BomColumn); 16] = [
     ("distributor", BomColumn::Distributor),
     ("price_age", BomColumn::PriceAge),
     ("alternates", BomColumn::Alternates),
+    ("lifecycle", BomColumn::Lifecycle),
 ];
 
 impl BomColumn {
@@ -50,7 +51,8 @@ impl BomColumn {
             | Self::Stock
             | Self::Distributor
             | Self::PriceAge
-            | Self::Alternates => STANDARD
+            | Self::Alternates
+            | Self::Lifecycle => STANDARD
                 .iter()
                 .find(|(_, column)| column == self)
                 .map(|(key, _)| *key),

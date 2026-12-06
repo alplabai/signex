@@ -108,6 +108,7 @@ pub(crate) fn pad(
         thermal: Default::default(),
         mask: Default::default(),
         layer_sizes: None,
+        removed_rings: Vec::new(),
         unknown: Default::default(),
         unknown_columns: Default::default(),
     }
@@ -211,6 +212,7 @@ pub(crate) fn fixture_board() -> PcbBoard {
         unknown_columns: Default::default(),
         attributes: Default::default(),
         layer_sizes: None,
+        removed_rings: Vec::new(),
         locked: false,
     }];
     board

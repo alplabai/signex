@@ -11,6 +11,8 @@ use std::collections::{BTreeMap, HashMap};
 
 use signex_types::pcb::{Footprint, PadNet, PcbBoard, Point, Segment, Via};
 use signex_types::pcb_options::GridUse;
+use signex_types::pcb_pad_rings::retain_on;
+use signex_types::pcb_stack::board_copper_layers;
 use uuid::Uuid;
 
 use super::command::BoardCommand;
@@ -212,8 +214,10 @@ impl BoardClipboard {
     /// copy of a placed part does not claim its symbol. Copper (and a drawn
     /// area) keeps its net when `target` has a net of that name, and has
     /// none otherwise. A free pad keeps its number, as the Pad tool places
-    /// pads of one number. A radial dimension measures the pasted copy of
-    /// its arc or circle when that is pasted with it, and nothing otherwise.
+    /// pads of one number. A dimension measures the pasted copy of what it
+    /// names (an arc or circle, an angular edge, a leader's object: any
+    /// pasted item, part, track and via included) when that is pasted with
+    /// it, and nothing otherwise.
     ///
     /// Refused whole when an item is on a copper layer `target` does not
     /// have, as the command refuses any other item it cannot add: saved
@@ -229,11 +233,21 @@ impl BoardClipboard {
             return Err(BoardCommandError::LayerNotOnBoard(layer.to_owned()));
         }
         let nets = PasteNets::new(target, &self.net_names);
+        // #3499: a removed-ring token of a layer the target lacks is dropped,
+        // and a pad's outer token (stale: a pad keeps its outer rings).
+        let copper = board_copper_layers(&target.layers);
+        let inner: Vec<_> = (copper.iter().copied())
+            .filter(|layer| matches!(layer, signex_types::pcb_layer::CopperLayer::Inner(_)))
+            .collect();
         let shift = |p: Point| Point::new(p.x + at.x, p.y + at.y);
         let mut items = Vec::with_capacity(self.len());
+        // Every pasted item's new id by its source's, for the dimensions
+        // pasted with what they measure (`relink_dimensions`).
+        let mut renewed: HashMap<Uuid, Uuid> = HashMap::with_capacity(self.len());
         for source in &self.footprints {
             let mut fp = source.clone();
             fp.uuid = new_id();
+            renewed.insert(source.uuid, fp.uuid);
             fp.position = shift(fp.position);
             if let Some(designator) = rename(&fp.reference) {
                 fp.reference = designator;
@@ -254,12 +268,14 @@ impl BoardClipboard {
             for pad in &mut fp.pads {
                 pad.uuid = new_id();
                 pad.net = nets.pad(pad.net.take());
+                retain_on(&mut pad.removed_rings, &inner);
             }
             items.push(BoardItem::Footprint(fp));
         }
         for source in &self.segments {
             let mut segment = source.clone();
             segment.uuid = new_id();
+            renewed.insert(source.uuid, segment.uuid);
             segment.start = shift(segment.start);
             segment.end = shift(segment.end);
             segment.net = nets.number(segment.net);
@@ -268,27 +284,45 @@ impl BoardClipboard {
         for source in &self.vias {
             let mut via = source.clone();
             via.uuid = new_id();
+            renewed.insert(source.uuid, via.uuid);
             via.position = shift(via.position);
             via.net = nets.number(via.net);
+            retain_on(&mut via.removed_rings, &copper);
             items.push(BoardItem::Via(via));
         }
-        items.extend(self.paste_others(at, &nets, new_id));
+        let mut others = self.paste_others(at, &nets, new_id, &mut renewed);
+        for item in &mut others {
+            if let BoardItem::FreePad(pad) = item {
+                retain_on(&mut pad.removed_rings, &inner);
+            }
+        }
+        relink_dimensions(&mut others, &renewed);
+        items.extend(others);
         let ids = items.iter().map(BoardItem::id).collect();
         Ok((BoardCommand::AddItems { items }, ids))
     }
 
+    /// How many dimensions of the copy have a kind this build does not know
+    /// (copied from a read-only board of a later build). A paste leaves
+    /// them out: on this board they would make every save fail. The caller
+    /// says so in Messages.
+    pub fn unknown_kind_dimensions(&self) -> usize {
+        self.others.iter().filter(|item| unknown_kind(item)).count()
+    }
+
     /// The areas, strings, free arcs, pads and dimensions, and drawings of
-    /// the copy moved by `at`, each with an id from `new_id` and its net
-    /// found by name in `nets`.
+    /// the copy moved by `at`, each with an id from `new_id`, noted in
+    /// `renewed` by its source's, and its net found by name in `nets`; a
+    /// dimension of an unknown kind is left out.
     fn paste_others(
         &self,
         at: Point,
         nets: &PasteNets<'_>,
         new_id: &mut impl FnMut() -> Uuid,
+        renewed: &mut HashMap<Uuid, Uuid>,
     ) -> Vec<BoardItem> {
         let mut items = Vec::with_capacity(self.others.len());
-        let mut renewed: HashMap<Uuid, Uuid> = HashMap::with_capacity(self.others.len());
-        for source in &self.others {
+        for source in self.others.iter().filter(|item| !unknown_kind(item)) {
             let mut item = source.clone();
             let id = new_id();
             renewed.insert(item.id().uuid(), id);
@@ -318,15 +352,6 @@ impl BoardClipboard {
                 BoardItem::Footprint(_) | BoardItem::Segment(_) | BoardItem::Via(_) => {}
             }
             items.push(item);
-        }
-        // A radial dimension follows the circle it names (#2507); naming
-        // the source's would pull the pasted one back onto it.
-        for item in &mut items {
-            if let BoardItem::Dimension(dimension) = item {
-                dimension.measures = dimension
-                    .measures
-                    .and_then(|old| renewed.get(&old).copied());
-            }
         }
         items
     }
@@ -374,6 +399,11 @@ impl BoardClipboard {
     }
 }
 
+/// Whether `item` is a dimension of a kind this build does not know.
+fn unknown_kind(item: &BoardItem) -> bool {
+    matches!(item, BoardItem::Dimension(d) if d.unknown_kind.is_some())
+}
+
 /// The copy's nets, held by name, as numbers of the board a paste lands on.
 struct PasteNets<'a> {
     target: HashMap<&'a str, u32>,
@@ -414,6 +444,21 @@ impl<'a> PasteNets<'a> {
     }
 }
 
+/// Each pasted dimension names the pasted copy of what it measures, found
+/// in `renewed` (every pasted item's new id by its source's), or nothing
+/// when that was not pasted with it: naming the source's would pull the
+/// pasted one back onto it (a radial or angular refit, #2507, #2906) or
+/// move it with the source (a leader, baseline or datum on an object).
+fn relink_dimensions(items: &mut [BoardItem], renewed: &HashMap<Uuid, Uuid>) {
+    let relinked = |id: Option<Uuid>| id.and_then(|old| renewed.get(&old).copied());
+    for item in items {
+        if let BoardItem::Dimension(dimension) = item {
+            dimension.measures = relinked(dimension.measures);
+            dimension.measures_2 = relinked(dimension.measures_2);
+        }
+    }
+}
+
 #[cfg(test)]
 #[path = "clipboard_tests.rs"]
 mod tests;
@@ -421,3 +466,7 @@ mod tests;
 #[cfg(test)]
 #[path = "clipboard_kinds_tests.rs"]
 mod kinds_tests;
+
+#[cfg(test)]
+#[path = "clipboard_dimension_tests.rs"]
+mod dimension_tests;

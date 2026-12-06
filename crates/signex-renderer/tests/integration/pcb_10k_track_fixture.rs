@@ -120,6 +120,7 @@ pub fn board_10k_tracks() -> PcbBoard {
                 net,
                 locked: false,
                 layer_sizes: None,
+                removed_rings: Vec::new(),
                 via_type: ViaType::Through,
                 unknown_columns: Default::default(),
             });
@@ -239,6 +240,7 @@ fn two_pad_part(
             custom_outline: Vec::new(),
             rotation: 0.0,
             layer_sizes: None,
+            removed_rings: Vec::new(),
             net_locked: false,
             thermal: Default::default(),
             mask: Default::default(),

@@ -7,7 +7,7 @@
 //! that link is matched by MPN instead.
 
 use signex_library::{ComponentRow, age_label, current_pricing};
-use signex_output::bom::{PriceBook, PriceQuote, library_row_key, mpn_key};
+use signex_output::bom::{LifecycleBook, PriceBook, PriceQuote, library_row_key, mpn_key};
 
 use super::state::{LibraryState, OpenLibrary};
 
@@ -51,6 +51,64 @@ pub fn price_book_in(
         }
     }
     book
+}
+
+/// The lifecycle word of every row of every open library (#1297), found the
+/// way the prices are: by `(library_id, row_id)`, and by MPN for a part
+/// placed without the link (the first row wins, in the order of
+/// [`price_book_in`]). `allowed` limits the libraries as there.
+pub fn lifecycle_book_in(
+    library: &LibraryState,
+    allowed: Option<&std::collections::HashSet<uuid::Uuid>>,
+) -> LifecycleBook {
+    let mut book = LifecycleBook::default();
+    for open in &library.open_libraries {
+        if allowed.is_some_and(|ids| !ids.contains(&open.library_id)) {
+            continue;
+        }
+        let mut tables: Vec<_> = open.tables.iter().collect();
+        tables.sort_by(|a, b| a.0.cmp(b.0));
+        for row in tables.into_iter().flat_map(|(_, rows)| rows) {
+            let word = row.state.bom_word().to_string();
+            let mpn = mpn_key(&row.primary_mpn.mpn);
+            if !mpn.is_empty() {
+                book.by_mpn.entry(mpn).or_insert_with(|| word.clone());
+            }
+            book.by_row.insert(
+                library_row_key(&open.library_id.to_string(), &row.row_id.to_string()),
+                word,
+            );
+        }
+    }
+    book
+}
+
+/// The MPN, manufacturer and lifecycle word of every row of every open
+/// library, by `(library_id, row_id)`: what BOM Studio names an approved
+/// part by, when the part is an alternate (#2793). `allowed` limits the
+/// libraries as in [`price_book_in`].
+pub fn row_facts_in(
+    library: &LibraryState,
+    allowed: Option<&std::collections::HashSet<uuid::Uuid>>,
+) -> signex_output::bom::studio::RowFactsBook {
+    let mut facts = signex_output::bom::studio::RowFactsBook::new();
+    for open in &library.open_libraries {
+        if allowed.is_some_and(|ids| !ids.contains(&open.library_id)) {
+            continue;
+        }
+        for row in open.tables.values().flatten() {
+            let manufacturer = row.primary_mpn.manufacturer.trim();
+            facts.insert(
+                library_row_key(&open.library_id.to_string(), &row.row_id.to_string()),
+                signex_output::bom::studio::RowFacts {
+                    mpn: row.primary_mpn.mpn.clone(),
+                    manufacturer: (!manufacturer.is_empty()).then(|| manufacturer.to_string()),
+                    lifecycle: Some(row.state.bom_word().to_string()),
+                },
+            );
+        }
+    }
+    facts
 }
 
 /// The cached quotes of `row` of `open`, in its listing order; empty when
@@ -207,6 +265,38 @@ mod tests {
             price_book(&state).by_mpn["RC0603"][0].breaks,
             vec![(1, 0.1)]
         );
+    }
+
+    /// #1297: the library's words are the ones the BOM ranks.
+    #[test]
+    fn the_library_words_are_the_words_the_bom_ranks() {
+        use signex_library::{BOM_UNKNOWN, LifecycleState};
+        use signex_output::bom::lifecycle as word;
+        assert_eq!(LifecycleState::Released.bom_word(), word::ACTIVE);
+        assert_eq!(LifecycleState::Deprecated.bom_word(), word::NRND);
+        assert_eq!(LifecycleState::Obsolete.bom_word(), word::EOL);
+        assert_eq!(LifecycleState::Draft.bom_word(), word::DRAFT);
+        assert_eq!(LifecycleState::InReview.bom_word(), word::IN_REVIEW);
+        assert_eq!(BOM_UNKNOWN, word::UNKNOWN);
+    }
+
+    #[test]
+    fn a_row_is_found_by_its_library_row_and_its_mpn_with_its_state_word() {
+        let mut released = row("RC0603", "DK-1");
+        released.state = signex_library::LifecycleState::Released;
+        let mut obsolete = row("GRM188", "DK-2");
+        obsolete.state = signex_library::LifecycleState::Obsolete;
+        let (released_id, obsolete_id) = (released.row_id, obsolete.row_id);
+        let (state, library_id) = library(vec![released, obsolete], HashMap::new());
+
+        let book = lifecycle_book_in(&state, None);
+
+        let key = |row: Uuid| library_row_key(&library_id.to_string(), &row.to_string());
+        assert_eq!(book.by_row[&key(released_id)], "Active");
+        assert_eq!(book.by_row[&key(obsolete_id)], "EOL");
+        assert_eq!(book.by_mpn["GRM188"], "EOL");
+        let none = std::collections::HashSet::new();
+        assert!(lifecycle_book_in(&state, Some(&none)).by_row.is_empty());
     }
 
     #[test]

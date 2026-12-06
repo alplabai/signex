@@ -97,12 +97,11 @@ pub(crate) fn copper_islands(
     }
     let zones = collect_zones(board, fills);
     let mut islands = UnionFind::new(nodes.len() + zones.len());
-    // The parts of one item are one copper.
-    for (item, parts) in &slots {
-        if item.is_multi_part() {
-            for pair in parts.windows(2) {
-                islands.union(pair[0], pair[1]);
-            }
+    // The parts of one item are one copper: an arc's chords, and a pad's or
+    // via's pieces, joined through its barrel (#3499).
+    for parts in slots.values() {
+        for pair in parts.windows(2) {
+            islands.union(pair[0], pair[1]);
         }
     }
     let copies = |hit: &ItemRef| slots.get(hit).into_iter().flatten().copied();

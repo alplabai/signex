@@ -21,10 +21,13 @@ pub(crate) mod block_diagram_export;
 pub(crate) mod block_diagram_sync;
 pub use block_diagram_sync::BlockDiagramSyncMsg;
 pub(crate) mod board_output;
+pub(crate) mod board_pad_shapes;
 pub(crate) mod board_panel;
 pub(crate) mod board_reannotate;
 pub(crate) mod board_reuse;
 pub(crate) mod board_tools;
+// #2793: the BOM Studio page tab.
+pub(crate) mod bom_tab;
 mod bootstrap;
 pub(crate) mod branch_checkout;
 pub(crate) mod channel_view;
@@ -169,6 +172,7 @@ pub mod window_geometry;
 pub(crate) use state::library_entry;
 pub(crate) use state::rule_profile_ui;
 pub(crate) use state::scope::{deepest_owner, deepest_owners, path_key_with};
+pub(crate) use state::untrusted_file;
 pub(crate) use state::volume_case::probe_directory_case;
 // The Library dialogs' window-size tests name the modal they open.
 #[cfg(test)]
@@ -226,6 +230,7 @@ pub use board_output::{
     BoardOutputDialog, BoardOutputMsg, BoardOutputState, BoardPrintFlag, BoardPrintState,
     BoardReportsState,
 };
+pub use board_pad_shapes::{PadShapesMsg, PadShapesState};
 pub use board_panel::BoardPanelMsg;
 pub use board_reannotate::{BoardReannotateMsg, BoardReannotateState, ReannotateProblem};
 pub use board_reuse::ReuseBlockMsg;

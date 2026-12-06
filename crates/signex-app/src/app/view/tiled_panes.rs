@@ -130,6 +130,10 @@ impl Signex {
                 .kind
                 .as_variant_manager()
                 .map(|id| self.view_variant_manager_tab(id)),
+            Some(tab) if tab.kind.as_bom_studio().is_some() => tab
+                .kind
+                .as_bom_studio()
+                .map(|id| self.view_bom_studio_tab(id)),
             Some(tab) if tab.kind.as_design_checklist().is_some() => tab
                 .kind
                 .as_design_checklist()

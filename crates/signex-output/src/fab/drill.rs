@@ -2,10 +2,7 @@
 //! the drill table. Format: metric, absolute, decimal point, three decimals
 //! (micrometres). See `docs/FABRICATION_OUTPUTS.md`, "Drill".
 
-use pcb_geom::{
-    GeomError, PointNm, Shape, layer_bit, mm_to_nm, pad_drill_slot, pad_world_center,
-    pad_world_rotation_deg, via_layers,
-};
+use pcb_geom::{GeomError, PointNm, Shape, layer_bit, mm_to_nm, pad_hole_shape, via_layers};
 use signex_types::pcb::{Footprint, Pad, PadType, PcbBoard, Via};
 use signex_types::pcb_via_protection::{Ipc4761, ViaProtection};
 
@@ -208,10 +205,10 @@ fn via_span(via: &Via, stack: &CopperStack) -> Option<Span> {
     Some(Span { from, to })
 }
 
-/// A pad's hole. An exact slot (#3128) is cut between its own ends
-/// (`pcb_geom::pad_drill_slot`). An older oval drill is a slot along the
-/// pad's longer side, keeping the annular ring the pad has across it: its
-/// length is the drill width plus the pad's length minus its width.
+/// A pad's hole: the one outline `pcb_geom::pad_hole_shape` gives (an
+/// exact slot, #3128; an older oval drill's slot along the pad's longer
+/// side; else a round hole), so the plated barrel of a removed ring
+/// (#3499), DRC and the views cut the same hole.
 fn pad_hole(
     footprint: &Footprint,
     pad: &Pad,
@@ -222,50 +219,20 @@ fn pad_hole(
         return Ok(None);
     };
     let diameter = mm_to_nm(drill.diameter, "pad.drill")?.abs();
-    if diameter == 0 {
-        return Ok(None);
-    }
     let plated = pad.pad_type != PadType::NpThru;
-    if let Some(Shape::Capsule { a, b, .. }) = pad_drill_slot(footprint, pad)? {
-        return Ok(Some(Hole {
-            at: frame.point(a),
-            diameter,
-            plated,
-            span,
-            slot_to: (a != b).then(|| frame.point(b)),
-            protection: None,
-        }));
-    }
-    let center = pad_world_center(footprint, pad)?;
-    let w = mm_to_nm(pad.size.x, "pad.size")?.abs();
-    let h = mm_to_nm(pad.size.y, "pad.size")?.abs();
-    let reach = (w.max(h) - w.min(h)) / 2;
-    if drill.shape != "oval" || reach == 0 {
-        return Ok(Some(Hole {
-            at: frame.point(center),
-            diameter,
-            plated,
-            span,
-            slot_to: None,
-            protection: None,
-        }));
-    }
-    let (sin, cos) = pad_world_rotation_deg(footprint, pad)?
-        .to_radians()
-        .sin_cos();
-    let (ax, ay) = if w > h { (1.0, 0.0) } else { (0.0, 1.0) };
-    let tip = PointNm::new(
-        ((ax * cos - ay * sin) * reach as f64).round() as i64,
-        ((ax * sin + ay * cos) * reach as f64).round() as i64,
-    );
-    Ok(Some(Hole {
-        at: frame.point(center.minus(tip)),
+    let hole = |at: PointNm, slot_to: Option<PointNm>| Hole {
+        at: frame.point(at),
         diameter,
         plated,
         span,
-        slot_to: Some(frame.point(center.plus(tip))),
+        slot_to: slot_to.map(|b| frame.point(b)),
         protection: None,
-    }))
+    };
+    Ok(match pad_hole_shape(footprint, pad)? {
+        Some(Shape::Capsule { a, b, .. }) => Some(hole(a, (a != b).then_some(b))),
+        Some(Shape::Disc { center, .. }) => Some(hole(center, None)),
+        _ => None,
+    })
 }
 
 /// The drill files `holes` fill, in writing order: the plated through

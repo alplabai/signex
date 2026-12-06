@@ -144,16 +144,31 @@ impl DimensionStyle {
     /// `mm` written in this style: prefix, the number to `precision`
     /// decimals in the unit, the unit's symbol and the suffix.
     pub fn value_text(&self, mm: f64, precision: u8) -> String {
-        let mut number = format!("{:.*}", usize::from(precision), self.unit.from_mm(mm));
-        if !self.trailing_zeros && number.contains('.') {
-            number.truncate(number.trim_end_matches('0').trim_end_matches('.').len());
-        }
+        let number = self.number_text(self.unit.from_mm(mm), precision);
         let unit = if self.show_unit {
             self.unit.suffix()
         } else {
             ""
         };
         format!("{}{number}{unit}{}", self.prefix, self.suffix)
+    }
+
+    /// `degrees` written in this style (#2906): prefix, the number to
+    /// `precision` decimals, `°` and the suffix. An angle has no length
+    /// unit, so the unit and its symbol do not apply.
+    pub fn angle_text(&self, degrees: f64, precision: u8) -> String {
+        let number = self.number_text(degrees, precision);
+        format!("{}{number}°{}", self.prefix, self.suffix)
+    }
+
+    /// `value` to `precision` decimals, trailing zeros dropped unless the
+    /// style keeps them.
+    fn number_text(&self, value: f64, precision: u8) -> String {
+        let mut number = format!("{:.*}", usize::from(precision), value);
+        if !self.trailing_zeros && number.contains('.') {
+            number.truncate(number.trim_end_matches('0').trim_end_matches('.').len());
+        }
+        number
     }
 }
 

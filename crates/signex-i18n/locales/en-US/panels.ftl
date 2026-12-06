@@ -1622,6 +1622,12 @@ panels-pcb-classes-diff-pair = Diff pair
 # Kind code of an Export Job (.snxout) document, as on its tab and in the
 # unsaved list of the Exit confirm.
 panels-tab-kind-output-job = OUT
+# The BOM Studio page tab (#2793): its kind code, and its page name in the
+# tab title "<project> — BOM".
+panels-tab-kind-bom-studio = BOM
+panels-tab-bom-studio-page = BOM
+# Messages line when BOM Studio is asked for with no project open.
+panels-bom-studio-no-project = BOM Studio: open a project first.
 # The refusals of `set_dock_panel` (#2470), a command for agents and scripts.
 panels-dock-command-unknown-panel = `panel` is one of { $panels }.
 panels-dock-command-unknown-state = `state` is one of open, close, collapse, expand.
@@ -1636,6 +1642,7 @@ panels-components-column-library-ref = Library Ref
 panels-components-column-footprint = Footprint
 panels-components-column-stock = Stock
 panels-components-column-price = Price
+panels-components-column-lifecycle = Lifecycle
 # A min-to-max value in one cell: $low and $high are formatted values.
 panels-components-range = { $low } to { $high }
 # A min-to-max value with only its low end set ($value is that end).

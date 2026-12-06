@@ -161,7 +161,6 @@ panels-components-details-footprint-unnamed = Default
 panels-components-details-no-parameters = No parameters.
 
 ## Planned panels: what each will do, under its name and the planned note
-panels-stub-bom-studio = Bill of Materials management
 panels-stub-snippets = Reusable schematic snippets
 panels-stub-library = Open a library from the Projects panel to browse it.
 

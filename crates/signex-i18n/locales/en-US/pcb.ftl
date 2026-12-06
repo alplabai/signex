@@ -183,6 +183,13 @@ pcb-tool-dimension = Aligned Dimension
 pcb-tool-dimension-horizontal = Linear Horizontal Dimension
 pcb-tool-dimension-vertical = Linear Vertical Dimension
 pcb-tool-dimension-radial = Radial Dimension
+# #2906: the further dimension kinds.
+pcb-tool-dimension-diameter = Diameter Dimension
+pcb-tool-dimension-angular = Angular Dimension
+pcb-tool-dimension-baseline = Baseline Dimension
+pcb-tool-dimension-datum = Datum Dimension
+pcb-tool-dimension-leader = Leader
+pcb-tool-dimension-center-mark = Center Mark
 pcb-tool-keepout = Keepout
 # Tooltips of the PCB Active Bar's live placement tools (#2373).
 pcb-bar-via-tooltip = Place Via
@@ -198,6 +205,12 @@ pcb-bar-dimension-tooltip = Place Aligned Dimension
 pcb-bar-dimension-horizontal-tooltip = Place Linear Horizontal Dimension
 pcb-bar-dimension-vertical-tooltip = Place Linear Vertical Dimension
 pcb-bar-dimension-radial-tooltip = Place Radial Dimension (click an arc or circle)
+pcb-bar-dimension-diameter-tooltip = Place Diameter Dimension (click an arc or circle)
+pcb-bar-dimension-angular-tooltip = Place Angular Dimension
+pcb-bar-dimension-baseline-tooltip = Place Baseline Dimension
+pcb-bar-dimension-datum-tooltip = Place Datum Dimension
+pcb-bar-dimension-leader-tooltip = Place Leader
+pcb-bar-dimension-center-mark-tooltip = Place Center Mark (click an arc or circle)
 # What the Messages panel says when a board placement tool is armed (#2373).
 pcb-tool-hint-via = Via: click to place a via on the net under it; Esc or a right-click ends the tool
 pcb-tool-hint-track = Track: click to start a run on the active copper layer (a pad not on it starts with a via), then click each corner; change the layer to add a via. Click the run's end, Esc or a right-click to end the run
@@ -225,9 +238,20 @@ pcb-tool-hint-dimension = Aligned Dimension: click the two points to measure, th
 pcb-tool-hint-dimension-horizontal = Linear Horizontal Dimension: click the two points to measure across, then where the dimension line goes. Esc drops the dimension being drawn, then ends the tool
 pcb-tool-hint-dimension-vertical = Linear Vertical Dimension: click the two points to measure up or down, then where the dimension line goes. Esc drops the dimension being drawn, then ends the tool
 pcb-tool-hint-dimension-radial = Radial Dimension: click on an arc or circle to measure its radius; the leader runs from its centre toward the click. Esc or a right-click ends the tool
+# #2906: the further dimension kinds.
+pcb-tool-hint-dimension-diameter = Diameter Dimension: click on an arc or circle to measure its diameter. Esc or a right-click ends the tool
+pcb-tool-hint-dimension-angular = Angular Dimension: click the first edge, then the second, then where the arc goes (it picks the quadrant). Esc drops the dimension being drawn, then ends the tool
+pcb-tool-hint-dimension-baseline = Baseline Dimension: click the base, then each point to measure from it; Esc, a right-click or a double-click finishes it
+pcb-tool-hint-dimension-datum = Datum Dimension: click the origin, then each feature to give its offset from it; Esc, a right-click or a double-click finishes it
+pcb-tool-hint-dimension-leader = Leader: click where the arrow points, then each elbow, then the end; Esc, a right-click or a double-click finishes it
+pcb-tool-hint-dimension-center-mark = Center Mark: click on an arc or circle to mark its centre. Esc or a right-click ends the tool
 pcb-tool-no-arc = Arc: those points make no arc, so nothing was added
 pcb-tool-no-dimension = Dimension: its two points measure nothing, so nothing was added
 pcb-tool-no-radial-dimension = Radial Dimension: no arc or circle under the click, so nothing was added
+# #2906: a Diameter or Center Mark click on no arc or circle; $tool is its name.
+pcb-tool-no-circle-dimension = { $tool }: no arc or circle under the click, so nothing was added
+pcb-tool-angular-not-straight = Angular: pick two straight edges (tracks or lines)
+pcb-tool-angular-parallel = Angular: the two edges are parallel, so there is no angle
 # How the Arc tool's clicks make an arc; `cycle_arc_mode` steps through them.
 pcb-arc-mode-centre = click the centre, the start, then where the arc ends (it runs counter-clockwise)
 pcb-arc-mode-edge = click the two ends of a quarter circle
@@ -696,3 +720,8 @@ pcb-cut-kept-blanket-pours = Cut: { $count ->
     [one] 1 Net Blanket pour stays
    *[other] { $count } Net Blanket pours stay
 } on the board. Update PCB keeps one pour per Net Blanket, so a pour that follows one is not copied or cut.
+
+# A paste ($command) left out $count dimensions of a kind this build does
+# not know (copied from a board of a later build): on this board they would
+# make every save fail.
+pcb-paste-unknown-dimensions = { $command }: { $count } dimensions of a kind this version does not know were left out. Paste them in the version that made them.

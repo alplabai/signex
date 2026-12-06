@@ -95,12 +95,18 @@ impl PcbBarGroup {
                 Command("repour_all"),
                 Command("unfill_selected"),
             ],
-            // #2507: one row per dimension kind.
+            // #2507, #2906: one row per dimension kind.
             Self::Dimensions => &[
                 Tool(T::Dimension(DimensionKind::Aligned)),
                 Tool(T::Dimension(DimensionKind::Horizontal)),
                 Tool(T::Dimension(DimensionKind::Vertical)),
                 Tool(T::Dimension(DimensionKind::Radial)),
+                Tool(T::Dimension(DimensionKind::Diameter)),
+                Tool(T::Dimension(DimensionKind::Angular)),
+                Tool(T::Dimension(DimensionKind::Baseline)),
+                Tool(T::Dimension(DimensionKind::Datum)),
+                Tool(T::Dimension(DimensionKind::Leader)),
+                Tool(T::Dimension(DimensionKind::CenterMark)),
             ],
             Self::Text => &[Tool(T::TextString)],
             Self::Graphics => &[
@@ -280,6 +286,28 @@ mod tests {
             kinds.current(PcbBarGroup::Dimensions),
             PcbBarRow::Tool(BoardPlaceTool::Dimension(DimensionKind::Radial))
         );
+    }
+
+    /// #2906: the Dimensions group lists every kind in menu order and its
+    /// button follows each of them once used.
+    #[test]
+    fn the_dimensions_group_remembers_every_kind() {
+        let tools = DimensionKind::ALL.map(BoardPlaceTool::Dimension);
+        assert_eq!(tools, BoardPlaceTool::DIMENSION_MENU);
+        let rows = tools.map(PcbBarRow::Tool);
+        assert_eq!(PcbBarGroup::Dimensions.rows(), rows.as_slice());
+        let mut last = PcbBarLastTools::default();
+        for tool in tools.into_iter().skip(1) {
+            assert!(
+                last.remember(PcbBarGroup::Dimensions, tool.command()),
+                "{tool:?}"
+            );
+            assert_eq!(
+                last.current(PcbBarGroup::Dimensions),
+                PcbBarRow::Tool(tool),
+                "{tool:?}"
+            );
+        }
     }
 
     /// The `prefs.json` value round-trips and skips what it cannot use.

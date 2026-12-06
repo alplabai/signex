@@ -575,6 +575,9 @@ pub struct UiState {
     pub board_reannotate: Option<crate::app::BoardReannotateState>,
     /// The options Re-Annotate Board was last used with, for its next opening.
     pub board_reannotate_options: signex_engine::pcb::designators::ReannotateOptions,
+    /// Remove Unused Pad Shapes or Restore Pad Shapes (#3499), while open.
+    /// OK is one board undo step. Boxed: one pointer (#2412).
+    pub pad_shapes: Option<Box<crate::app::PadShapesState>>,
     /// Rooms (#2457): the Room Properties drafts and illustration hover, and
     /// Create Rooms from Sheets while open. Boxed: a pointer of the size
     /// budget (#2412).

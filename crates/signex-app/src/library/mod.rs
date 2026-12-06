@@ -24,6 +24,7 @@
 pub mod alternate_reads;
 pub mod alternate_supply_words;
 pub mod bom_prices;
+pub mod bom_refresh_run;
 pub mod browser;
 pub mod close_prompt;
 pub mod closed_sheets;

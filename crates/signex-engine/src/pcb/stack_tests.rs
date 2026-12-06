@@ -8,7 +8,7 @@ use crate::pcb::{BoardCommand, BoardCommandError, BoardPatchKind};
 
 /// `copper` layers listed (Top, Inner 1.., Bottom), a silkscreen layer, and
 /// one track on `track_layer`.
-fn board(copper: usize, track_layer: &str) -> PcbBoard {
+pub(super) fn board(copper: usize, track_layer: &str) -> PcbBoard {
     let mut layers = vec![serde_json::json!({"id": 50, "name": "TopSilkscreen", "layer_type": ""})];
     for i in 0..copper {
         let name =
@@ -41,7 +41,7 @@ fn copper_names(board: &PcbBoard) -> Vec<String> {
 }
 
 /// The index of the `n`-th copper row of `stack`.
-fn copper_row(stack: &LayerStack, n: usize) -> usize {
+pub(super) fn copper_row(stack: &LayerStack, n: usize) -> usize {
     stack
         .layers
         .iter()
@@ -53,7 +53,7 @@ fn copper_row(stack: &LayerStack, n: usize) -> usize {
 }
 
 /// A dielectric and a new signal layer below the `n`-th copper row.
-fn add_inner_below(stack: &mut LayerStack, n: usize) {
+pub(super) fn add_inner_below(stack: &mut LayerStack, n: usize) {
     let at = copper_row(stack, n) + 1;
     stack
         .layers

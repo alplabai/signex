@@ -8,11 +8,15 @@ history, which the ERC dialog and the Rules tab share.
 
 ## Page tabs (#2523)
 
-The Project, Rules, Layer Stack, Variant Manager and Design Checklist
-([DESIGN_CHECKLIST.md](DESIGN_CHECKLIST.md)) tabs are page tabs:
+The Project, Rules, Layer Stack, Variant Manager, BOM Studio and Design
+Checklist ([DESIGN_CHECKLIST.md](DESIGN_CHECKLIST.md)) tabs are page tabs:
 document tabs that show one of a project's pages rather than a drawing. The
-later page kinds (Length Matching, Polygon Manager, BOM Studio, Export Job,
-Design Notebook) join them. Two rules hold for every page tab, in
+later page kinds (Length Matching, Polygon Manager, Export Job, Design
+Notebook) join them. A BOM Studio tab (`app/bom_tab`, #2793) is one per
+project, titled `<project> — BOM` with the kind code `BOM`, and opens from
+Tools ▸ Reports ▸ Bill of Materials…, its panel row or the Variant Manager's
+Open in BOM Studio, which picks that variant; the BOM template dialog is File
+▸ Export ▸ BOM…. Two rules hold for every page tab, in
 `app/page_tab.rs`:
 
 - **Title.** `<project> — <page>`, for example `dcdc-buck — Rules` or

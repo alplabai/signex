@@ -198,6 +198,9 @@ pub struct PanelContext {
     /// The footprints the selected placed symbol's library row offers, when
     /// it has alternates; empty otherwise (#1234).
     pub footprint_choices: Vec<FootprintChoiceItem>,
+    /// The lifecycle and best cached stock of the selected placed part's
+    /// library row; `None` unless one placed symbol is selected (#1297).
+    pub part_supply: Option<crate::library::placed_part::PartSupply>,
     /// The FOOTPRINT card of the selected placed part; `None` when it has
     /// no footprint or the selection is not one placed part.
     pub footprint_card: Option<super::FootprintCardView>,

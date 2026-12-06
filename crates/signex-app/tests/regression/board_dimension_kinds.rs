@@ -118,7 +118,7 @@ fn a_horizontal_and_a_vertical_dimension_measure_across_and_up_in_one_step_each(
         click(&mut f.app, 54.0, 62.0);
         let placed = live(&f.app).free.dimensions;
         assert_eq!(placed.len(), 1, "{command}");
-        assert_eq!(placed[0].kind, kind);
+        assert_eq!(placed[0].effective_kind(), Some(kind));
         assert_eq!(placed[0].value_text(), value, "{command}");
         send(&mut f.app, Message::Edit(EditMsg::Undo));
         assert_eq!(snapshot(&f.app), before, "{command}: one undo step");
@@ -133,7 +133,7 @@ fn a_radial_dimension_measures_the_arc_clicked_and_follows_it() {
     click(&mut f.app, 20.0, 25.0);
     let placed = live(&f.app).free.dimensions;
     assert_eq!(placed.len(), 1, "one click places it");
-    assert_eq!(placed[0].kind, DimensionKind::Radial);
+    assert_eq!(placed[0].effective_kind(), Some(DimensionKind::Radial));
     assert_eq!(placed[0].measures, Some(ARC));
     assert_eq!(placed[0].value_text(), "R5.00mm");
     let placed_state = snapshot(&f.app);
@@ -179,7 +179,7 @@ fn a_radial_dimension_is_saved_with_its_kind_and_read_back() {
     );
     let saved = SnxPcb::parse(&text).unwrap().board;
     let dimension = &saved.free.dimensions[0];
-    assert_eq!(dimension.kind, DimensionKind::Radial);
+    assert_eq!(dimension.effective_kind(), Some(DimensionKind::Radial));
     assert_eq!(dimension.measures, Some(ARC));
     assert_eq!(dimension.value_text(), "R5.00mm");
 }

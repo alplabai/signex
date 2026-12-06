@@ -311,7 +311,13 @@ place_board_circle
 place_board_component
 place_board_diff_pair
 place_board_dimension
+place_board_dimension_angular
+place_board_dimension_baseline
+place_board_dimension_center_mark
+place_board_dimension_datum
+place_board_dimension_diameter
 place_board_dimension_horizontal
+place_board_dimension_leader
 place_board_dimension_radial
 place_board_dimension_vertical
 place_board_fill
@@ -443,6 +449,7 @@ remove_last_vertex
 remove_length_group
 remove_recent_project
 remove_teardrops
+remove_unused_pad_shapes
 rename_net_class
 render_view
 repair_pin_junctions
@@ -456,6 +463,7 @@ reset_local_coordinates
 reset_schematic_designators
 reset_workspace_layout
 resolve
+restore_pad_shapes
 restore_workspace_snapshot
 revert
 rotate_clockwise

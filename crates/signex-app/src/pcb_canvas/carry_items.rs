@@ -5,7 +5,8 @@
 
 use std::collections::BTreeSet;
 
-use signex_engine::pcb::dimension_refit::refit_on;
+use signex_engine::pcb::dimension_follow::{follow_marks, follow_object};
+use signex_engine::pcb::dimension_refit::refit_in;
 use signex_engine::pcb::item_move::moved_item;
 use signex_engine::pcb::{BoardItem, BoardItemId};
 use signex_types::pcb::{PcbBoard, Point};
@@ -33,8 +34,8 @@ pub fn carried_item_ids(board: &PcbBoard, carried: &BTreeSet<Uuid>) -> Vec<Board
 }
 
 /// The points a drag of the carried items snaps by: track and arc ends,
-/// pad centres, area corners, string origins, dimension ends, drawing
-/// points.
+/// pad centres, area corners, string origins, every dimension point,
+/// drawing points.
 pub fn item_points(board: &PcbBoard, carried: &BTreeSet<Uuid>) -> Vec<Point> {
     let mut points = Vec::new();
     for id in carried_item_ids(board, carried) {
@@ -44,7 +45,11 @@ pub fn item_points(board: &PcbBoard, carried: &BTreeSet<Uuid>) -> Vec<Point> {
             Some(BoardItem::FreePad(p)) => points.push(p.position),
             Some(BoardItem::Zone(z)) => points.extend(z.outline),
             Some(BoardItem::Text(t)) => points.push(t.position),
-            Some(BoardItem::Dimension(d)) => points.extend([d.start, d.end]),
+            Some(BoardItem::Dimension(d)) => {
+                // #2906: an angular vertex, a datum origin, listed points.
+                points.extend([d.start, d.end].into_iter().chain(d.vertex).chain(d.origin));
+                points.extend(d.points);
+            }
             Some(BoardItem::Graphic(g)) => {
                 points.extend([g.start, g.end, g.center].into_iter().flatten());
                 points.extend(g.points);
@@ -109,22 +114,33 @@ fn put(board: &mut PcbBoard, item: BoardItem, replace: bool) {
     }
 }
 
-/// The radial dimensions of `board` a drag does not carry whose arc or
-/// circle it does (#2507), each on that arc or circle as `into` holds it
-/// moved: the drop puts them there (the engine's refit), so the drag
-/// shows them following.
+/// The dimensions of `board` a drag does not carry that measure what it
+/// does, each as the drop leaves them (the engine's refit), so the drag
+/// shows them following: a radial, diameter or centre-mark one on its arc
+/// or circle as `into` holds it moved (#2507), an angular one where its
+/// edges cross, one carried or both (#2906), a leader's tip, or a baseline
+/// or datum dimension on an object, moved with its object.
 fn following_dimensions(
     board: &PcbBoard,
     carried: &BTreeSet<Uuid>,
     into: &PcbBoard,
 ) -> Vec<BoardItem> {
+    let marks = follow_marks(board);
+    let measured = |id: Option<Uuid>| id.is_some_and(|m| carried.contains(&m));
     board
         .free
         .dimensions
         .iter()
-        .filter(|d| !carried.contains(&d.uuid))
-        .filter(|d| d.measures.is_some_and(|m| carried.contains(&m)))
-        .filter_map(|d| refit_on(d, into))
+        .filter(|d| !carried.contains(&d.uuid) && d.effective_kind().is_some())
+        .filter(|d| measured(d.measures) || measured(d.measures_2))
+        .filter_map(|d| {
+            // `into` may hold the carried items alone: what is not
+            // carried is found on `board`.
+            refit_in(d, &[into, board]).or_else(|| {
+                let mark = marks.iter().find(|m| m.dimension == d.uuid)?;
+                follow_object(d, mark, into)
+            })
+        })
         .map(BoardItem::Dimension)
         .collect()
 }

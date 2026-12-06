@@ -5,11 +5,12 @@
 
 use signex_types::pcb::{Footprint, Pad, PadShape, PadType, PcbBoard};
 use signex_types::pcb_free::free_pad_frame;
+use signex_types::pcb_layer::CopperLayer;
 use signex_types::pcb_stack::board_copper_layers;
 
 use pcb_geom::{
-    ItemRef, PointNm, Shape, mm_to_nm, pad_drill_slot, pad_layers, pad_shape, pad_world_center,
-    via_layers, via_shape,
+    ItemRef, PointNm, Shape, layer_bit, mm_to_nm, pad_drill_slot, pad_hole_shape, pad_layers,
+    pad_removed_layers, pad_shape, pad_world_center, via_layers, via_pieces, via_removed_layers,
 };
 
 use crate::limits::Object;
@@ -25,7 +26,12 @@ struct Hole {
     /// The narrowest copper ring around it, nm; `None` for a hole without
     /// plated copper.
     ring: Option<i64>,
-    /// An exact slot's cut (#3128); `None` for a round hole at `object.at`.
+    /// The layers [`Hole::ring`] is read on: the object's, less those whose
+    /// ring Remove Unused Pad Shapes took off (#3499), where only the
+    /// barrel is left and no ring is checked.
+    ring_layers: u32,
+    /// A slot's cut, an exact one (#3128) or an older oval drill's
+    /// (`pcb_geom::pad_hole_shape`); `None` for a round hole at `object.at`.
     slot: Option<Shape>,
 }
 
@@ -57,8 +63,11 @@ pub(crate) fn violations(board: &PcbBoard, rules: &DrcRules) -> Vec<Violation> {
             hole.object
                 .check(rules, LimitKind::MaxHoleSize, hole.drill, &mut found);
             if let Some(ring) = hole.ring {
-                hole.object
-                    .check(rules, LimitKind::MinAnnularRing, ring, &mut found);
+                let on_rings = Object {
+                    layers: hole.ring_layers,
+                    ..hole.object
+                };
+                on_rings.check(rules, LimitKind::MinAnnularRing, ring, &mut found);
             }
         }
         if rules.sets(LimitKind::MinHoleToHole) {
@@ -85,22 +94,34 @@ fn holes(board: &PcbBoard) -> Vec<Hole> {
     let copper = board_copper_layers(&board.layers);
     let mut out = Vec::new();
     for via in &board.vias {
+        let removed = via_removed_layers(via);
+        // The narrowest ring among the layers that keep one.
+        let kept: Vec<CopperLayer> = copper
+            .iter()
+            .copied()
+            .filter(|&layer| removed & (1 << layer_bit(layer)) == 0)
+            .collect();
         let (Ok(at), Ok(drill), Ok(ring)) = (
             PointNm::from_mm(via.position, "via position"),
             mm_to_nm(via.drill, "via drill"),
-            mm_to_nm(via.min_diameter(&copper), "via diameter"),
+            mm_to_nm(via.min_diameter(&kept), "via diameter"),
         ) else {
             continue;
         };
+        let layers = via_layers(via);
         out.push(Hole {
             object: Object {
                 item: ItemRef::Via(via.uuid),
                 net: via.net,
-                layers: via_layers(via),
+                layers,
                 at,
             },
             drill,
             ring: Some((ring - drill) / 2),
+            ring_layers: match removed {
+                0 => layers,
+                _ => layers & kept.iter().fold(0, |m, &l| m | 1 << layer_bit(l)),
+            },
             slot: None,
         });
     }
@@ -126,25 +147,34 @@ fn pad_hole(footprint: &Footprint, pad: &Pad, item: ItemRef) -> Option<Hole> {
     let at = pad_world_center(footprint, pad).ok()?;
     let plated = pad.pad_type == PadType::Thru;
     let copper = mm_to_nm(pad.size.x.min(pad.size.y), "pad size").ok()?;
-    let slot = pad_drill_slot(footprint, pad).ok()?;
-    let ring = match &slot {
+    let ring = match pad_drill_slot(footprint, pad).ok()? {
         Some(_) => slot_ring(pad, drill)?,
+        // A round hole, or an older oval drill's slot, which keeps the
+        // ring the pad has across it.
         None => (copper - drill) / 2,
+    };
+    // The hole the drill file cuts (#3499): an older oval drill's slot
+    // too, not a disc.
+    let slot = match pad_hole_shape(footprint, pad).ok()? {
+        Some(cut @ Shape::Capsule { .. }) => Some(cut),
+        _ => None,
+    };
+    // A hole goes through the board: an unplated one is read on every
+    // layer, so a board-wide rule applies to it.
+    let layers = match pad_layers(footprint, pad) {
+        0 => u32::MAX,
+        layers => layers,
     };
     Some(Hole {
         object: Object {
             item,
             net: pad.net.as_ref().map_or(0, |n| n.number),
-            // A hole goes through the board: an unplated one is read on
-            // every layer, so a board-wide rule applies to it.
-            layers: match pad_layers(footprint, pad) {
-                0 => u32::MAX,
-                layers => layers,
-            },
+            layers,
             at,
         },
         drill,
         ring: plated.then_some(ring),
+        ring_layers: layers & !pad_removed_layers(footprint, pad),
         slot,
     })
 }
@@ -248,22 +278,27 @@ fn vias_in_pads(board: &PcbBoard, rules: &DrcRules, found: &mut Vec<Violation>) 
     }
     for via in &board.vias {
         let layers = via_layers(via);
-        let Ok(disc) = via_shape(via) else {
+        // Its copper on each layer: the bare barrel where its ring was
+        // removed (#3499).
+        let Ok(pieces) = via_pieces(via) else {
             continue;
         };
         let Some((limit, rule)) = rules.object_limit(LimitKind::MinViaPadGap, via.net, layers)
         else {
             continue;
         };
-        let near = disc.aabb().inflate(limit);
         for (pad, net, pad_layers, shape) in &pads {
             if layers & pad_layers == 0 || (*net != 0 && *net != via.net) {
                 continue;
             }
-            if !near.intersects(&shape.aabb()) {
-                continue;
-            }
-            let Some((gap, at)) = gap_under(&disc, shape, limit) else {
+            let closest = pieces
+                .iter()
+                .filter(|(on, disc)| {
+                    on & pad_layers != 0 && disc.aabb().inflate(limit).intersects(&shape.aabb())
+                })
+                .filter_map(|(_, disc)| gap_under(disc, shape, limit))
+                .min_by_key(|(gap, _)| *gap);
+            let Some((gap, at)) = closest else {
                 continue;
             };
             let via_item = ItemRef::Via(via.uuid);

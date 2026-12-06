@@ -1,10 +1,10 @@
-//! Right-click menu of a Components panel row (Place, Edit Component, Copy
-//! Part Number) and
+//! Right-click menu of a Components panel row (Place, Edit Component, Swap
+//! Selected Part, Copy Part Number) and
 //! the card that follows a row dragged toward the canvas (#2535).
 
 use super::*;
 
-use super::items::{dd_msg, text};
+use super::items::{dd_disabled, dd_msg, text};
 use crate::dock::{PanelPosition, PanelSite};
 use crate::library::messages::LibraryMessage;
 use crate::library::state::ComponentsRowAction;
@@ -16,13 +16,28 @@ use signex_widgets::active_bar_dropdown::{DropdownEntry, MenuMetrics};
 /// Menu rows: pure data, so the labels and messages are tested without a
 /// renderer. `place_hint` is the key the active profile binds to
 /// [`ROW_PLACE_COMMAND`] ("" when it binds none), the key that places while
-/// the menu is open; the icon column aligns the labels.
+/// the menu is open; the icon column aligns the labels. `can_swap` is true
+/// while exactly one placed part is selected on the canvas: Swap Selected
+/// Part is greyed otherwise (#1297).
 pub(super) fn components_row_menu_entries(
     i18n: &I18n,
     theme: ThemeId,
     place_hint: &str,
+    can_swap: bool,
 ) -> Vec<DropdownEntry<Message>> {
     let pick = |action| Message::Library(LibraryMessage::ComponentsPanelRowMenuPicked(action));
+    let swap_icon = Some(crate::icons::icon_dd_part_actions(theme));
+    let swap_label = text(i18n, menu_ids::CTX_COMPONENTS_ROW_SWAP);
+    let swap = if can_swap {
+        dd_msg(
+            swap_icon,
+            &swap_label,
+            "",
+            pick(ComponentsRowAction::SwapSelectedPart),
+        )
+    } else {
+        dd_disabled(swap_icon, &swap_label, None)
+    };
     vec![
         dd_msg(
             Some(crate::icons::icon_plus(theme)),
@@ -36,6 +51,7 @@ pub(super) fn components_row_menu_entries(
             "",
             pick(ComponentsRowAction::Open),
         ),
+        swap,
         DropdownEntry::Separator,
         dd_msg(
             Some(crate::icons::icon_dd_copy(theme)),
@@ -83,6 +99,7 @@ impl Signex {
             &self.ui_state.i18n,
             self.ui_state.effective_theme_id(),
             &self.keymap_shortcut_label(ROW_PLACE_COMMAND),
+            self.selected_placed_part().is_some(),
         );
         let pointer = (menu_ctx.x, menu_ctx.y);
         let anchor = match menu_ctx.window {
@@ -221,12 +238,13 @@ mod tests {
             .collect()
     }
 
-    /// Place (with Enter on the right), Edit Component and, below a
-    /// separator, Copy Part Number, all with an icon so the labels align.
+    /// Place (with Enter on the right), Edit Component, Swap Selected Part
+    /// and, below a separator, Copy Part Number, all with an icon so the
+    /// labels align.
     #[test]
     fn the_menu_offers_place_with_its_key_and_edit_component() {
         let entries =
-            components_row_menu_entries(I18n::en_us_ref(), ThemeId::GraphiteDark, "Enter");
+            components_row_menu_entries(I18n::en_us_ref(), ThemeId::GraphiteDark, "Enter", true);
         assert!(entries.iter().all(|e| match e {
             DropdownEntry::Item(item) => item.icon.is_some(),
             _ => true,
@@ -236,6 +254,7 @@ mod tests {
             [
                 ("Place".to_owned(), Some("Enter".to_owned())),
                 ("Edit Component".to_owned(), None),
+                ("Swap Selected Part".to_owned(), None),
                 ("Copy Part Number".to_owned(), None),
             ]
         );
@@ -244,8 +263,34 @@ mod tests {
     /// A profile that binds no key to the place command shows no hint.
     #[test]
     fn an_unbound_place_key_shows_no_hint() {
-        let entries = components_row_menu_entries(I18n::en_us_ref(), ThemeId::GraphiteLight, "");
+        let entries =
+            components_row_menu_entries(I18n::en_us_ref(), ThemeId::GraphiteLight, "", false);
         assert_eq!(labels_and_hints(entries)[0].1, None);
+    }
+
+    /// #1297: Swap Selected Part is a live row only while one placed part is
+    /// selected; otherwise it is greyed and presses nothing.
+    #[test]
+    fn swap_selected_part_is_greyed_unless_one_part_is_selected() {
+        let swap = |can_swap| {
+            components_row_menu_entries(I18n::en_us_ref(), ThemeId::GraphiteDark, "", can_swap)
+                .into_iter()
+                .find_map(|e| match e {
+                    DropdownEntry::Item(item) if item.label == "Swap Selected Part" => Some(item),
+                    _ => None,
+                })
+                .expect("the menu lists Swap Selected Part")
+        };
+        let off = swap(false);
+        assert!(off.disabled && off.on_press.is_none());
+        let on = swap(true);
+        assert!(!on.disabled);
+        assert!(matches!(
+            on.on_press,
+            Some(Message::Library(
+                LibraryMessage::ComponentsPanelRowMenuPicked(ComponentsRowAction::SwapSelectedPart)
+            ))
+        ));
     }
 
     /// The menu opens right-aligned inside the dock holding the panel.

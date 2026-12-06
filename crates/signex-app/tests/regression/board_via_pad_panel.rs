@@ -42,6 +42,7 @@ fn via(uuid: Uuid, x: f64, kind: ViaType, layers: [&str; 2], size: (f64, f64)) -
         net: 1,
         locked: false,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         via_type: kind,
         unknown_columns: Default::default(),
     }
@@ -79,6 +80,7 @@ fn pad(uuid: Uuid, number: &str, x: f64, smd: bool) -> Pad {
         custom_outline: Vec::new(),
         rotation: 0.0,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         net_locked: false,
         thermal: Default::default(),
         mask: Default::default(),

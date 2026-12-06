@@ -419,7 +419,8 @@ fn block_diagram_during_checkout(message: &crate::app::BlockDiagramMsg) -> Durin
 /// held: the job file read, the PNG pages written, a started run's steps, a
 /// job file read, written or listed for its tab, and the jobs scanned after
 /// a save. Starting a run (from a key, the palette or a save's wait), and
-/// every edit in the Export Job tab, is refused.
+/// every edit in the Export Job tab, is refused. A BOM Studio message is
+/// sorted by `bom_tab::checkout`.
 fn export_during_checkout(message: &crate::app::ExportMsg) -> DuringCheckout {
     use crate::app::ExportMsg as M;
     use crate::app::OutputJobMsg as J;
@@ -454,6 +455,7 @@ fn export_during_checkout(message: &crate::app::ExportMsg) -> DuringCheckout {
         | M::NetlistCancelIncomplete
         | M::BlockDiagram { .. }
         | M::NotebookPdf { .. } => DuringCheckout::Refuse,
+        M::BomStudio(studio) => crate::app::bom_tab::bom_studio_during_checkout(studio),
     }
 }
 

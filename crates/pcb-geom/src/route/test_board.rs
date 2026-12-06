@@ -39,6 +39,7 @@ pub(crate) fn pad_at(n: u128, x: f64, y: f64, size: f64, net: u32) -> Footprint 
         thermal: Default::default(),
         mask: Default::default(),
         layer_sizes: None,
+        removed_rings: Vec::new(),
         unknown: Default::default(),
         unknown_columns: Default::default(),
     };

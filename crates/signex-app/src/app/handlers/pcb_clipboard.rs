@@ -319,6 +319,14 @@ impl Signex {
                 };
                 self.select_pcb_items(&picked);
                 self.refresh_pcb_highlight();
+                let left_out = copy.unknown_kind_dimensions();
+                if left_out > 0 {
+                    crate::diagnostics::log_warning(
+                        t!(self.ui_state.i18n, ids::PCB_PASTE_UNKNOWN_DIMENSIONS,
+                            "command" => what, "count" => left_out)
+                        .into_string(),
+                    );
+                }
             }
             Err(error) => {
                 crate::diagnostics::log_warning(format!("{what}: {error}; nothing changed"));

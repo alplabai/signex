@@ -1,0 +1,85 @@
+{
+  "format": "snxbom/1",
+  "project": {
+    "name": "Power Board",
+    "path": "power.snxprj"
+  },
+  "variant": "Industrial",
+  "build_qty": 100,
+  "overage_basis_points": 200,
+  "currency": "EUR",
+  "taken_at": "2026-12-06T09:30:00Z",
+  "price_cache_at": "2026-12-06T08:15:00Z",
+  "layout": {
+    "columns": [
+      "index",
+      "designators",
+      "mpn"
+    ],
+    "visible": [
+      "index",
+      "mpn"
+    ],
+    "sort_column": "designators",
+    "sort_descending": false,
+    "filter": "all",
+    "text": "",
+    "mode": "chosen"
+  },
+  "lines": [
+    {
+      "id": "100n|C_0603",
+      "value": "100n",
+      "footprint": "C_0603",
+      "designators": [
+        "C1",
+        "C2"
+      ],
+      "per_board": 2,
+      "overage_basis_points": 500,
+      "approved": [
+        {
+          "mpn": "GRM188R71H104KA93D",
+          "preferred": true
+        },
+        {
+          "mpn": "CL10B104KB8NNNC"
+        }
+      ],
+      "pick": {
+        "rule": "preferred_first"
+      },
+      "offer": {
+        "distributor": "Mouser",
+        "supplier_pn": "81-GRM188R71H104KA3D",
+        "unit_price_micros": 1200,
+        "break_qty": 100,
+        "stock": 50000,
+        "age": "2 h"
+      },
+      "issues": []
+    },
+    {
+      "id": "10k|R_0603",
+      "value": "10k",
+      "footprint": "R_0603",
+      "designators": [
+        "R1"
+      ],
+      "per_board": 1,
+      "approved": [
+        {
+          "mpn": "RC0603FR-0710KL"
+        }
+      ],
+      "pick": {
+        "rule": "fixed",
+        "mpn": "RC0603FR-0710KL",
+        "distributor": "Digi-Key"
+      },
+      "issues": [
+        "no_price"
+      ]
+    }
+  ]
+}

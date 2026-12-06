@@ -13,6 +13,7 @@ use signex_types::pcb_dimension_kind::DimensionKind;
 use signex_types::pcb_dimension_style::{
     ArrowStyle, BoardFont, DimensionTextPosition, DimensionUnits,
 };
+use signex_types::pcb_dimension_value::DatumAxis;
 use signex_types::pcb_end_cap::EndCap;
 use signex_types::pcb_graphic::BoardGraphicKind;
 use signex_types::pcb_layer::{BoardSide, CopperLayer, PcbLayer};
@@ -589,6 +590,12 @@ pub struct DimensionFacts {
     pub layers: Vec<AreaLayerChoice>,
     /// Arrows, text, extension lines and number format (#2868).
     pub style: DimensionStyleFacts,
+    /// The note the selected leaders share (#2906); `None` where they
+    /// differ, empty for no note.
+    pub note: Option<String>,
+    /// The axis the selected datum dimensions share (#2906), X when unset;
+    /// `None` where they differ.
+    pub axis: Option<DatumAxis>,
 }
 
 /// The look the selected dimensions share (#2868); `None` where they

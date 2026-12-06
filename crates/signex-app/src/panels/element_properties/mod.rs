@@ -49,6 +49,7 @@ mod power_port;
 mod rich_note;
 pub(in crate::panels) mod rows;
 mod selected;
+mod supply_rows;
 mod symbol;
 mod symbol_field;
 mod table;

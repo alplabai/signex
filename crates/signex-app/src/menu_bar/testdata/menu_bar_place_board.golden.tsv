@@ -20,6 +20,12 @@ Place/Dimension/Aligned	item	Aligned	-	-	PlaceBoardDimension	1
 Place/Dimension/Linear Horizontal	item	Linear Horizontal	-	-	PlaceBoardDimensionHorizontal	1
 Place/Dimension/Linear Vertical	item	Linear Vertical	-	-	PlaceBoardDimensionVertical	1
 Place/Dimension/Radial	item	Radial	-	-	PlaceBoardDimensionRadial	1
+Place/Dimension/Diameter	item	Diameter	-	-	PlaceBoardDimensionDiameter	1
+Place/Dimension/Angular	item	Angular	-	-	PlaceBoardDimensionAngular	1
+Place/Dimension/Baseline	item	Baseline	-	-	PlaceBoardDimensionBaseline	1
+Place/Dimension/Datum	item	Datum	-	-	PlaceBoardDimensionDatum	1
+Place/Dimension/Leader	item	Leader	-	-	PlaceBoardDimensionLeader	1
+Place/Dimension/Center Mark	item	Center Mark	-	-	PlaceBoardDimensionCenterMark	1
 Place/Keepout	item	Keepout	-	-	PlaceBoardKeepout	1
 Place/Room	item	Room	-	-	PlaceBoardRoom	1
 Place/Graphics	submenu	Graphics	-	-	-	-

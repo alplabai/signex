@@ -11,6 +11,7 @@ use signex_types::pcb_free::free_pad_frame;
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 
 use crate::drawn_copper::{board_graphic_copper, board_text_copper, drawn_copper};
+use crate::drill_slot::pad_hole_shape;
 use crate::free::arc_shapes;
 use crate::index::{ItemRef, track_shape, via_shape};
 use crate::pick_filter::PickKind;
@@ -142,21 +143,16 @@ fn board_copper(board: &PcbBoard, nets: Nets) -> Vec<CopperItem> {
             if !nets.takes(net) || layers == 0 {
                 continue;
             }
-            let (Ok(center), Ok(shape)) =
-                (pad_world_center(footprint, pad), pad_shape(footprint, pad))
+            let (Ok(center), Ok(pieces)) =
+                (pad_world_center(footprint, pad), pad_pieces(footprint, pad))
             else {
                 continue;
             };
-            nodes.push(CopperItem {
-                item: ItemRef::Pad {
-                    footprint: footprint.uuid,
-                    pad: pad.uuid,
-                },
-                net,
-                layers,
-                shape,
-                pad_center: Some(center),
-            });
+            let item = ItemRef::Pad {
+                footprint: footprint.uuid,
+                pad: pad.uuid,
+            };
+            push_pieces(&mut nodes, (item, net, layers), pieces, Some(center));
         }
     }
     for segment in &board.segments {
@@ -180,17 +176,39 @@ fn board_copper(board: &PcbBoard, nets: Nets) -> Vec<CopperItem> {
             continue;
         }
         let layers = via_layers(via);
-        if let (Ok(shape), true) = (via_shape(via), layers != 0) {
-            nodes.push(CopperItem {
-                item: ItemRef::Via(via.uuid),
-                net: via.net,
-                layers,
-                shape,
-                pad_center: None,
-            });
+        if let (Ok(pieces), true) = (via_pieces(via), layers != 0) {
+            let item = (ItemRef::Via(via.uuid), via.net, layers);
+            push_pieces(&mut nodes, item, pieces, None);
         }
     }
     nodes
+}
+
+/// One [`CopperItem`] per piece of a pad's or via's copper ([`pad_pieces`]
+/// / [`via_pieces`]) on the layers it reaches, so a per-layer size and a
+/// removed ring's bare barrel (#3499) are what is checked and connected.
+/// The pieces share the item's identity; the first alone holds
+/// `pad_center`, so a pad ends ratsnest lines once.
+fn push_pieces(
+    nodes: &mut Vec<CopperItem>,
+    (item, net, layers): (ItemRef, u32, u32),
+    pieces: Vec<(u32, Shape)>,
+    pad_center: Option<PointNm>,
+) {
+    let mut center = pad_center;
+    for (mask, shape) in pieces {
+        let on = mask & layers;
+        if on == 0 {
+            continue;
+        }
+        nodes.push(CopperItem {
+            item,
+            net,
+            layers: on,
+            shape,
+            pad_center: center.take(),
+        });
+    }
 }
 
 /// The free pads and copper arcs (#2373) of the `nets` collection. A free
@@ -204,17 +222,12 @@ fn free_copper(board: &PcbBoard, nets: Nets, nodes: &mut Vec<CopperItem>) {
         if !nets.takes(net) || layers == 0 {
             continue;
         }
-        let (Ok(center), Ok(shape)) = (pad_world_center(&frame, pad), pad_shape(&frame, pad))
+        let (Ok(center), Ok(pieces)) = (pad_world_center(&frame, pad), pad_pieces(&frame, pad))
         else {
             continue;
         };
-        nodes.push(CopperItem {
-            item: ItemRef::FreePad(pad.uuid),
-            net,
-            layers,
-            shape,
-            pad_center: Some(center),
-        });
+        let item = (ItemRef::FreePad(pad.uuid), net, layers);
+        push_pieces(nodes, item, pieces, Some(center));
     }
     for arc in &board.free.arcs {
         let layers = layer_mask(std::iter::once(arc.layer.as_str()));
@@ -242,10 +255,27 @@ pub fn via_layers(via: &Via) -> u32 {
     }
 }
 
-/// A via's copper per group of the layers it reaches that share one
-/// diameter (#2401): one piece, its [`via_shape`], for a via without
-/// per-layer sizes. The layers are a [`layer_bit`] mask.
+/// The copper a via has: its [`via_pieces_full`], and on a layer whose
+/// ring Remove Unused Pad Shapes took off (#3499) only the plated barrel,
+/// a disc of the drill's size, so a pour or a clearance check still keeps
+/// clear of the hole there.
 pub fn via_pieces(via: &Via) -> Result<Vec<(u32, Shape)>, GeomError> {
+    let removed = via_removed_layers(via);
+    let pieces = via_pieces_full(via)?;
+    if removed == 0 {
+        return Ok(pieces);
+    }
+    let center = PointNm::from_mm(via.position, "via.position")?;
+    let radius = (mm_to_nm(via.drill, "via.drill")? / 2).abs();
+    let barrel = (radius > 0).then_some(Shape::Disc { center, radius });
+    Ok(with_barrel(pieces, removed, barrel))
+}
+
+/// A via's copper per group of the layers it reaches that share one
+/// diameter (#2401), every ring included: one piece, its [`via_shape`], for
+/// a via without per-layer sizes. The layers are a [`layer_bit`] mask.
+/// Whether a removed ring is still used reads these (#3499).
+pub fn via_pieces_full(via: &Via) -> Result<Vec<(u32, Shape)>, GeomError> {
     let layers = via_layers(via);
     if via.layer_sizes.is_none() {
         return Ok(vec![(layers, via_shape(via)?)]);
@@ -266,10 +296,62 @@ pub fn via_pieces(via: &Via) -> Result<Vec<(u32, Shape)>, GeomError> {
     Ok(pieces)
 }
 
-/// A pad's copper per group of the layers it reaches that share one size
-/// (#2401): one piece, its [`pad_shape`], for a pad without per-layer
-/// sizes. The layers are a [`layer_bit`] mask.
+/// The copper a pad has: its [`pad_pieces_full`], and on a layer whose
+/// ring Remove Unused Pad Shapes took off (#3499) only the plated barrel:
+/// the hole its drill cuts ([`pad_hole_shape`]: an exact slot, an older
+/// oval drill's slot, or a disc of the drill).
 pub fn pad_pieces(footprint: &Footprint, pad: &Pad) -> Result<Vec<(u32, Shape)>, GeomError> {
+    let removed = pad_removed_layers(footprint, pad);
+    let pieces = pad_pieces_full(footprint, pad)?;
+    if removed == 0 {
+        return Ok(pieces);
+    }
+    let barrel = pad_hole_shape(footprint, pad)?;
+    Ok(with_barrel(pieces, removed, barrel))
+}
+
+/// The [`layer_bit`] mask of the layers whose ring Remove Unused Pad
+/// Shapes took off `via` (#3499). A stale token (outside the span) takes
+/// no effect.
+pub fn via_removed_layers(via: &Via) -> u32 {
+    bits(via.effective_rings()) & via_layers(via)
+}
+
+/// [`via_removed_layers`] for a pad of `footprint`: a stale token, or any
+/// token on a surface or unplated pad, takes no effect.
+pub fn pad_removed_layers(footprint: &Footprint, pad: &Pad) -> u32 {
+    bits(pad.effective_rings()) & pad_layers(footprint, pad)
+}
+
+/// The [`layer_bit`] mask of `layers`.
+fn bits(layers: Vec<CopperLayer>) -> u32 {
+    layers
+        .into_iter()
+        .fold(0, |mask, layer| mask | 1 << layer_bit(layer))
+}
+
+/// `pieces` with the layers of the [`layer_bit`] mask `removed` taken off
+/// each, a piece left on no layer dropped, and `barrel` on those layers.
+fn with_barrel(
+    pieces: Vec<(u32, Shape)>,
+    removed: u32,
+    barrel: Option<Shape>,
+) -> Vec<(u32, Shape)> {
+    let mut kept: Vec<(u32, Shape)> = pieces
+        .into_iter()
+        .filter_map(|(mask, shape)| {
+            let kept = mask & !removed;
+            (kept != 0).then_some((kept, shape))
+        })
+        .collect();
+    kept.extend(barrel.map(|shape| (removed, shape)));
+    kept
+}
+
+/// A pad's copper per group of the layers it reaches that share one size
+/// (#2401), every ring included: one piece, its [`pad_shape`], for a pad
+/// without per-layer sizes. The layers are a [`layer_bit`] mask.
+pub fn pad_pieces_full(footprint: &Footprint, pad: &Pad) -> Result<Vec<(u32, Shape)>, GeomError> {
     let layers = pad_layers(footprint, pad);
     if pad.layer_sizes.is_none() {
         return Ok(vec![(layers, pad_shape(footprint, pad)?)]);
@@ -362,6 +444,14 @@ pub fn net_at(board: &PcbBoard, at: PointNm, layers: u32) -> Option<u32> {
         .find(|item| item.layers & layers != 0 && item.shape.contains(at, 0))
         .map(|item| item.net)
 }
+
+#[cfg(test)]
+#[path = "copper_rings_tests.rs"]
+mod rings_tests;
+
+#[cfg(test)]
+#[path = "copper_collect_rings_tests.rs"]
+mod collect_rings_tests;
 
 #[cfg(test)]
 mod tests {
@@ -486,6 +576,7 @@ mod tests {
             via_type: ViaType::Through,
             locked: false,
             layer_sizes: None,
+            removed_rings: Vec::new(),
             unknown_columns: Default::default(),
             attributes: Default::default(),
         };

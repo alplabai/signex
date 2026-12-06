@@ -415,9 +415,10 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         "open_harness_definitions" => Message::Dock(crate::dock::DockMessage::Panel(
             crate::panels::PanelMsg::Harness(crate::panels::HarnessPanelMsg::DefinitionsOpened),
         )),
-        // `ExportBom` reaches `handle_bom_preview_open`, the BOM dialog;
-        // Tools ▸ Reports ▸ Bill of Materials opens the same one.
-        "report_manager_bom" => Message::Menu(MenuMessage::ExportBom),
+        // Tools ▸ Reports ▸ Bill of Materials opens the BOM Studio tab
+        // (#2793); the template dialog is File ▸ Export ▸ BOM…
+        // (`ExportBom`).
+        "report_manager_bom" => Message::Menu(MenuMessage::OpenBomStudio),
         "reset_schematic_designators" => Message::Annotate(AnnotateMsg::OpenResetConfirm),
         "rotate_clockwise" => Message::Edit(EditMsg::RotateSelectedClockwise),
         "rotate_counterclockwise" => Message::Edit(EditMsg::RotateSelectedCounterclockwise),
@@ -597,6 +598,25 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         "place_board_dimension_radial" => {
             board_tool(BoardPlaceTool::Dimension(DimensionKind::Radial))
         }
+        // #2906: the further kinds.
+        "place_board_dimension_diameter" => {
+            board_tool(BoardPlaceTool::Dimension(DimensionKind::Diameter))
+        }
+        "place_board_dimension_angular" => {
+            board_tool(BoardPlaceTool::Dimension(DimensionKind::Angular))
+        }
+        "place_board_dimension_baseline" => {
+            board_tool(BoardPlaceTool::Dimension(DimensionKind::Baseline))
+        }
+        "place_board_dimension_datum" => {
+            board_tool(BoardPlaceTool::Dimension(DimensionKind::Datum))
+        }
+        "place_board_dimension_leader" => {
+            board_tool(BoardPlaceTool::Dimension(DimensionKind::Leader))
+        }
+        "place_board_dimension_center_mark" => {
+            board_tool(BoardPlaceTool::Dimension(DimensionKind::CenterMark))
+        }
         "cycle_arc_mode" => Message::Pcb(PcbMsg::ArcModeStepped),
         "change_footprint" => Message::Pcb(PcbMsg::FootprintSwap(
             crate::app::FootprintSwapMsg::Requested,
@@ -637,6 +657,9 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         "board_shape_from_selection" => board_tools(BoardToolsMsg::BoardShapeRequested),
         "keepout_from_selection" => board_tools(BoardToolsMsg::KeepoutRequested),
         "arrange_in_box" => board_tools(BoardToolsMsg::ArrangeRequested),
+        // #3499: each opens its dialog with a preview.
+        "remove_unused_pad_shapes" => board_tools(BoardToolsMsg::PadShapesRemoveRequested),
+        "restore_pad_shapes" => board_tools(BoardToolsMsg::PadShapesRestoreRequested),
         // #2410: the two pads selected on the board name the pins or gates.
         "swap_pins" => part_swap(signex_engine::pcb::pad_swap::SwapKind::Pins),
         "swap_gates" => part_swap(signex_engine::pcb::pad_swap::SwapKind::Gates),
@@ -1077,10 +1100,10 @@ mod tests {
             resolve("place_wire_to_bus_entry"),
             Message::Tool(ToolMessage::SelectTool(Tool::BusEntry))
         ));
-        // The BOM command opens the BOM dialog (`ExportBom`).
+        // The BOM command opens the BOM Studio tab (`OpenBomStudio`).
         assert!(matches!(
             resolve("report_manager_bom"),
-            Message::Menu(MenuMessage::ExportBom)
+            Message::Menu(MenuMessage::OpenBomStudio)
         ));
         assert!(matches!(
             resolve("zoom_to_all_objects"),

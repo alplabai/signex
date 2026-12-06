@@ -189,6 +189,13 @@ impl Signex {
                 None => Task::none(),
             };
         }
+        // mockup row 113: a `.snxbom` row opens the snapshot, read-only.
+        if crate::app::bom_tab::opens_by_name(&label) {
+            return match self.tree_path_to_file_path(path) {
+                Some(file) => self.open_bom_snapshot_file(file),
+                None => Task::none(),
+            };
+        }
         match self.open_project_tree_document(path, label) {
             Ok(task) => task,
             Err(error) => {
@@ -472,6 +479,7 @@ fn tree_row_opens(node: &signex_widgets::tree_view::TreeNode) -> bool {
             | TreeIcon::SnxBlockDiagram
     ) || crate::app::gerber_viewer::opens_by_name(&node.label)
         || crate::app::output_job::opens_by_name(&node.label)
+        || crate::app::bom_tab::opens_by_name(&node.label)
         || crate::app::notebook_project::is_notebook_row(&node.label)
 }
 

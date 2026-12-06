@@ -121,6 +121,29 @@ fn a_tented_via_has_no_exposed_copper_on_its_tented_side() {
     );
 }
 
+/// #3499: a via whose top ring was removed shows no copper ring on top;
+/// its bottom ring stays.
+#[test]
+fn a_removed_via_ring_shows_no_copper_on_its_layer() {
+    let mut board = board();
+    board.vias[0].removed_rings = vec!["TopCopper".into()];
+    let scene = layers_of(&board);
+    assert_ne!(seen(&scene, VIA_RING, Face::Top), colors().finish);
+    assert_eq!(seen(&scene, VIA_RING, Face::Bottom), colors().finish);
+}
+
+/// #3499: on a face whose ring was removed, an untented via's mask opens
+/// from the hole's edge, as the design rule check reads it, so the mask
+/// covers where the ring was; the other face opens round its ring.
+#[test]
+fn a_removed_via_ring_opens_the_mask_only_round_the_hole() {
+    let mut board = board();
+    board.vias[0].removed_rings = vec!["TopCopper".into()];
+    let scene = layers_of(&board);
+    assert_eq!(seen(&scene, VIA_RING, Face::Top), colors().mask);
+    assert_ne!(seen(&scene, VIA_RING, Face::Bottom), colors().mask);
+}
+
 /// #2581: a track with a manual mask expansion bares its copper in the
 /// finish; tented on its own side it is covered again, and tenting the
 /// other side changes nothing.

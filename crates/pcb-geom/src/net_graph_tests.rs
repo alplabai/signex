@@ -83,6 +83,7 @@ fn a_via_touches_an_inner_track_only_by_its_inner_copper() {
             middle: 0.4,
             bottom: 1.0,
         }),
+        removed_rings: Vec::new(),
         unknown_columns: Default::default(),
         attributes: Default::default(),
     };
@@ -160,6 +161,7 @@ fn every_edge_of_the_graph_is_joined_by_the_ratsnest() {
         via_type: ViaType::Through,
         locked: false,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         unknown_columns: Default::default(),
         attributes: Default::default(),
     });

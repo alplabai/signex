@@ -845,6 +845,45 @@ fn reset_to_match_by_number_drops_the_hand_mapping() {
     );
 }
 
+/// [`app_listing_the_new_row`] with no dialog open and `selected` (symbol
+/// ids of the sheet) selected on the canvas.
+fn app_with_selected(selected: &[u128]) -> (Signex, PlacedPartTarget) {
+    use signex_types::schematic::{SelectedItem, SelectedKind};
+    let (mut app, target) = app_listing_the_new_row();
+    app.library.picker = None;
+    app.interaction_state.active_canvas_mut().selected = selected
+        .iter()
+        .map(|id| SelectedItem::new(Uuid::from_u128(*id), SelectedKind::Symbol))
+        .collect();
+    (app, target)
+}
+
+/// #1297: Swap Selected Part does nothing with no part or several selected.
+#[test]
+fn swap_selected_part_needs_exactly_one_selected_part() {
+    for selected in [&[][..], &[1, 2][..]] {
+        let (mut app, _) = app_with_selected(selected);
+        let _ = app.swap_selected_part_with(NEW_ROW);
+        assert!(app.library.picker.is_none(), "{selected:?}: no dialog");
+    }
+}
+
+/// #1297: with one part selected the dialog opens on it with the row picked,
+/// even when the Same symbol chip would hide that row.
+#[test]
+fn swap_selected_part_opens_change_component_with_the_row_picked() {
+    let (mut app, target) = app_with_selected(&[1]);
+    let _ = app.swap_selected_part_with(NEW_ROW);
+    let picker = app.library.picker.as_ref().expect("the dialog opens");
+    let PickerMode::ChangeComponent(session) = &picker.mode else {
+        panic!("expected the pick step, got {:?}", picker.mode);
+    };
+    assert_eq!(session.target, target);
+    assert!(!session.hidden.contains(&NEW_ROW), "the pick is listed");
+    let picked = picker.selected.as_ref().map(|(_, summary)| summary.row_id);
+    assert_eq!(picked, Some(NEW_ROW));
+}
+
 /// Leaving a pin unconnected is applied as mapped, in one undo step.
 #[test]
 fn a_pin_left_unconnected_is_applied_in_one_undo_step() {

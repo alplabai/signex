@@ -12,10 +12,20 @@
 //! The kind keys (#2507) follow the same rule: `kind` is written only for a
 //! kind other than aligned, the kind every dimension had before, with
 //! `measures`, the arc or circle a radial dimension measures.
+//!
+//! The keys of the #2906 kinds (`snxpcb/1.20`) are each written only while
+//! set: `measures_2`, `vertex`, `text`, `points`, `origin`, `axis` and
+//! `mark_size`. A point is `"<x>,<y>"` and a point list
+//! `"<x>,<y>;<x>,<y>;.."` in whole nm, as the pad outline cell; a value
+//! that does not read is a load error naming the row.
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use super::FormatError;
+use super::board_dimension_tokens::{ReadKind, axis_token, kind_token, read_axis, read_kind};
+use super::pad_shape_cells::{point_cell, read_point};
+use super::pcb_rows::row_field_error;
 use super::units::{NonFiniteField, mm_to_nm, nm_to_mm};
 use crate::pcb::Point;
 use crate::pcb_dimension::LinearDimension;
@@ -23,6 +33,9 @@ use crate::pcb_dimension_kind::DimensionKind;
 use crate::pcb_dimension_style::{
     ArrowStyle, BoardFont, DimensionStyle, DimensionTextPosition, DimensionUnits,
 };
+
+/// The block a dimension row's errors name.
+pub(in crate::format) const DIMENSIONS: &str = "free.dimensions";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(in crate::format) struct DimensionRaw {
@@ -36,11 +49,31 @@ pub(in crate::format) struct DimensionRaw {
     line_width: i64,
     text_height: i64,
     precision: u8,
-    /// Absent for an aligned dimension.
+    /// Absent for an aligned dimension; read as text
+    /// (`board_dimension_tokens`) so a bad value names its row.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    kind: Option<DimensionKind>,
+    kind: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     measures: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    measures_2: Option<Uuid>,
+    /// `"<x>,<y>"` in nm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    vertex: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    text: Option<String>,
+    /// `"<x>,<y>;<x>,<y>;.."` in nm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    points: Option<String>,
+    /// `"<x>,<y>"` in nm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    origin: Option<String>,
+    /// `x` or `y`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    axis: Option<String>,
+    /// Whole nm, above zero.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mark_size: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     arrow_style: Option<ArrowStyle>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -91,9 +124,62 @@ fn point(x: i64, y: i64) -> Point {
     Point::new(nm_to_mm(x), nm_to_mm(y))
 }
 
-/// The dimension a row holds; a look key it lacks reads the look of its
-/// text height and line width.
-pub(in crate::format) fn read(d: DimensionRaw) -> LinearDimension {
+/// A point key of row `row`; absent is `None`, a value that does not read
+/// a load error.
+fn read_point_key(cell: Option<&str>, row: usize, key: &str) -> Result<Option<Point>, FormatError> {
+    cell.map(|text| {
+        read_point(text).ok_or_else(|| {
+            row_field_error(
+                DIMENSIONS,
+                row,
+                key,
+                text,
+                "a point must be <x>,<y> in whole nm",
+            )
+        })
+    })
+    .transpose()
+}
+
+/// The `points` key of row `row`; absent or empty is no points.
+fn read_points_key(cell: Option<&str>, row: usize) -> Result<Vec<Point>, FormatError> {
+    match cell {
+        None | Some("") => Ok(Vec::new()),
+        Some(text) => text
+            .split(';')
+            .map(read_point)
+            .collect::<Option<Vec<_>>>()
+            .ok_or_else(|| {
+                row_field_error(
+                    DIMENSIONS,
+                    row,
+                    "points",
+                    text,
+                    "points must be <x>,<y>;<x>,<y>;.. in whole nm",
+                )
+            }),
+    }
+}
+
+/// The `mark_size` key of row `row` in mm; a size not above zero is a load
+/// error.
+fn read_mark_size(nm: Option<i64>, row: usize) -> Result<Option<f64>, FormatError> {
+    match nm {
+        Some(size) if size <= 0 => Err(row_field_error(
+            DIMENSIONS,
+            row,
+            "mark_size",
+            &size.to_string(),
+            "a centre mark size must be above zero",
+        )),
+        size => Ok(size.map(nm_to_mm)),
+    }
+}
+
+/// The dimension row `row` holds; a look key it lacks reads the look of
+/// its text height and line width. A #2906 key that does not read is a
+/// load error.
+pub(in crate::format) fn read(row: usize, d: DimensionRaw) -> Result<LinearDimension, FormatError> {
     let legacy = DimensionStyle::for_text_height(nm_to_mm(d.text_height), nm_to_mm(d.line_width));
     let mm = |v: Option<i64>, or: f64| v.map_or(or, nm_to_mm);
     let style = DimensionStyle {
@@ -116,9 +202,13 @@ pub(in crate::format) fn read(d: DimensionRaw) -> LinearDimension {
         trailing_zeros: d.trailing_zeros.unwrap_or(legacy.trailing_zeros),
     };
     let manual = Point::new(mm(d.text_along, 0.0), mm(d.text_across, 0.0));
+    let (kind, unknown_kind) = match read_kind(d.kind.as_deref(), row)? {
+        ReadKind::Known(kind) => (kind, None),
+        ReadKind::Unknown(token) => (DimensionKind::Aligned, Some(token)),
+    };
     let mut dimension = LinearDimension {
         uuid: d.uuid,
-        kind: d.kind.unwrap_or_default(),
+        kind,
         start: point(d.start_x, d.start_y),
         end: point(d.end_x, d.end_y),
         measures: d.measures,
@@ -130,19 +220,49 @@ pub(in crate::format) fn read(d: DimensionRaw) -> LinearDimension {
         style,
         text_at: manual,
         locked: d.locked,
+        measures_2: d.measures_2,
+        vertex: read_point_key(d.vertex.as_deref(), row, "vertex")?,
+        text: d.text,
+        points: read_points_key(d.points.as_deref(), row)?,
+        origin: read_point_key(d.origin.as_deref(), row, "origin")?,
+        axis: read_axis(d.axis.as_deref(), row)?,
+        mark_size: read_mark_size(d.mark_size, row)?,
+        unknown_kind,
     };
     if dimension.style.text_position != DimensionTextPosition::Manual {
         dimension.text_at = dimension.above_text_at();
     }
-    dimension
+    Ok(dimension)
+}
+
+/// Whether saving `d` writes a key of the #2906 kinds: its kind is one of
+/// them, or a field only they read is set.
+pub(in crate::format) fn dimension_uses_1_20_keys(d: &LinearDimension) -> bool {
+    let earlier_kind = matches!(
+        d.effective_kind(),
+        Some(
+            DimensionKind::Aligned
+                | DimensionKind::Horizontal
+                | DimensionKind::Vertical
+                | DimensionKind::Radial
+        )
+    );
+    !earlier_kind
+        || d.measures_2.is_some()
+        || d.vertex.is_some()
+        || d.text.is_some()
+        || !d.points.is_empty()
+        || d.origin.is_some()
+        || d.axis.is_some()
+        || d.mark_size.is_some()
 }
 
 /// Whether saving `d` writes any key a reader from before the look
 /// settings would drop: its look differs, to the nm, from the look of its
 /// own text height and line width, it is Manual (its point is written only
-/// then), or it is not aligned (#2507: `kind`, `measures`). A dimension the
-/// file cannot hold (a number that is not finite) is refused on save and
-/// answers `false`.
+/// then), or it is not aligned (#2507: `kind`, `measures`; #2906: the keys
+/// of its kinds). A dimension the file cannot hold (a number that is not
+/// finite) is refused on save and answers `false`.
 pub fn dimension_uses_style(d: &LinearDimension) -> bool {
     let Ok(row) = write(d) else {
         return false;
@@ -152,6 +272,14 @@ pub fn dimension_uses_style(d: &LinearDimension) -> bool {
         measures: None,
         style: DimensionStyle::for_text_height(nm_to_mm(row.text_height), nm_to_mm(row.line_width)),
         text_at: Point::new(0.0, 0.0),
+        measures_2: None,
+        vertex: None,
+        text: None,
+        points: Vec::new(),
+        origin: None,
+        axis: None,
+        mark_size: None,
+        unknown_kind: None,
         ..d.clone()
     };
     write(&plain).ok().as_ref() != Some(&row)
@@ -190,9 +318,37 @@ fn changed<T: PartialEq + Clone>(v: &T, was: &T) -> Option<T> {
     (v != was).then(|| v.clone())
 }
 
+/// The `points` key of `d`; `None` for no points.
+fn points_key(d: &LinearDimension) -> Result<Option<String>, NonFiniteField> {
+    if d.points.is_empty() {
+        return Ok(None);
+    }
+    let cells = d
+        .points
+        .iter()
+        .map(|&p| point_cell(p, "points"))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(Some(cells.join(";")))
+}
+
+/// The `mark_size` key of `d` in nm. A size that is not above zero once in
+/// nm is refused on save, as the reader would refuse it.
+fn mark_size_key(d: &LinearDimension) -> Result<Option<i64>, NonFiniteField> {
+    let Some(mm) = d.mark_size else {
+        return Ok(None);
+    };
+    let nm = mm_to_nm(mm, "mark_size")?;
+    if nm <= 0 {
+        return Err(NonFiniteField("mark_size"));
+    }
+    Ok(Some(nm))
+}
+
 /// The row of `d`; its look keys only where they differ from the look of
 /// its stored text height and line width.
 pub(in crate::format) fn write(d: &LinearDimension) -> Result<DimensionRaw, NonFiniteField> {
+    let point_key =
+        |p: Option<Point>, field: &'static str| p.map(|p| point_cell(p, field)).transpose();
     let text_height = mm_to_nm(d.text_height, "text_height")?;
     let line_width = mm_to_nm(d.line_width, "line_width")?;
     let s = &d.style;
@@ -208,8 +364,20 @@ pub(in crate::format) fn write(d: &LinearDimension) -> Result<DimensionRaw, NonF
         line_width,
         text_height,
         precision: d.precision,
-        kind: changed(&d.kind, &DimensionKind::Aligned),
+        // An unknown kind goes back as the file named it.
+        kind: match d.effective_kind() {
+            None => d.unknown_kind.clone(),
+            Some(DimensionKind::Aligned) => None,
+            Some(kind) => Some(kind_token(kind).to_string()),
+        },
         measures: d.measures,
+        measures_2: d.measures_2,
+        vertex: point_key(d.vertex, "vertex")?,
+        text: d.text.clone(),
+        points: points_key(d)?,
+        origin: point_key(d.origin, "origin")?,
+        axis: d.axis.map(|axis| axis_token(axis).to_string()),
+        mark_size: mark_size_key(d)?,
         arrow_style: changed(&s.arrow_style, &legacy.arrow_style),
         arrow_length: length(s.arrow_length, legacy.arrow_length, "arrow_length")?,
         arrow_width: length(s.arrow_width, legacy.arrow_width, "arrow_width")?,
