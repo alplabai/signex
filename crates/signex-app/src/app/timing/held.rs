@@ -188,13 +188,10 @@ impl Signex {
     /// The card over `held`, with `wait` waiting on its answer: one line per
     /// draft, its sheet and why the sheet refused it. A card already up
     /// with a choice of its own is not replaced: the close or quit waits,
-    /// and Messages says so (#3579).
+    /// Messages says so, and it comes back once that card is answered
+    /// (`resume_held_drafts_wait`, #3579).
     fn ask_about_held_timing_drafts(&mut self, held: Vec<HeldTimingDraft>, wait: HeldDraftsWait) {
-        let other_choice = (self.document_view.error_notice.as_ref()).is_some_and(|notice| {
-            notice.action.is_some()
-                && !matches!(notice.action, Some(NoticeAction::HeldTimingDrafts { .. }))
-        });
-        if other_choice {
+        if self.another_card_waits() {
             for draft in &held {
                 crate::diagnostics::log_worded_warning(
                     t!(self.ui_state.i18n, ids::TIMING_DRAFT_HELD_WAITING,
@@ -202,6 +199,7 @@ impl Signex {
                     .into_string(),
                 );
             }
+            self.ui_state.timing.waiting_held = Some(wait);
             return;
         }
         let lines: Vec<String> = (held.iter())
@@ -219,6 +217,54 @@ impl Signex {
         notice.note = Some(wait.note());
         notice.action = Some(NoticeAction::HeldTimingDrafts { held, wait });
         self.document_view.error_notice = Some(notice);
+    }
+
+    /// Whether a card other than the held drafts' is up, waiting on its own
+    /// choice (File Changed on Disk, a trust or Save Project As card).
+    fn another_card_waits(&self) -> bool {
+        (self.document_view.error_notice.as_ref()).is_some_and(|notice| {
+            notice.action.is_some()
+                && !matches!(notice.action, Some(NoticeAction::HeldTimingDrafts { .. }))
+        })
+    }
+
+    /// Run after every message: a close, quit, branch switch or Remove that
+    /// waited behind another card comes back once that card is answered.
+    /// It goes through its own entry, which tries the drafts again and asks
+    /// about what is still refused; what the answer closed or reloaded is
+    /// not asked about, and a close with nothing left held goes on.
+    pub(crate) fn resume_held_drafts_wait(&mut self) -> Task<Message> {
+        if self.another_card_waits() {
+            return Task::none();
+        }
+        let Some(wait) = self.ui_state.timing.waiting_held.take() else {
+            return Task::none();
+        };
+        match wait {
+            HeldDraftsWait::Tabs {
+                closing,
+                cancels_reads,
+            } => {
+                let picks = |sheet: &Path| closing.iter().any(|path| path == sheet);
+                let held = self.land_timing_drafts_holding(&picks);
+                let again = HeldDraftsWait::Tabs {
+                    closing: closing.clone(),
+                    cancels_reads,
+                };
+                if self.ask_if_any(held, again) {
+                    return Task::none();
+                }
+                self.close_tabs_of(&closing, cancels_reads)
+            }
+            HeldDraftsWait::Project(project) => self.close_project_by_id(project),
+            HeldDraftsWait::Quit => self.handle_app_quit_requested(),
+            HeldDraftsWait::BranchSwitch(request) => self.request_branch_switch(*request),
+            HeldDraftsWait::Remove(choice) if self.ui_state.remove_dialog.is_some() => {
+                self.handle_remove_confirm(choice)
+            }
+            // The Remove dialog was closed meanwhile: nothing waits any more.
+            HeldDraftsWait::Remove(_) => Task::none(),
+        }
     }
 
     /// The held drafts' card, taken down: what it held and what waits.

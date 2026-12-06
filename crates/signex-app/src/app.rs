@@ -445,6 +445,8 @@ impl Signex {
         // The extensions hear of a changed project, document or selection
         // at the next frame (#3085).
         self.sync_extension_context();
+        // A close or quit that waited behind another card asks now (#3579).
+        tasks.push(self.resume_held_drafts_wait());
         self.reset_timing_refusals_said();
         if tasks.len() == 1 {
             return tasks.pop().expect("one task");

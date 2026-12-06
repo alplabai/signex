@@ -259,7 +259,11 @@ its sheet read lands, for a draft refused meanwhile. A typed or headless
 refused one, since nobody can answer a card there. Discard draft drops only
 the drafts the card listed; one typed since stays and is written by the
 close. The card never replaces a card waiting on its own choice (File
-Changed on Disk): the close waits and Messages says so. The card names a
+Changed on Disk): the close waits and Messages says so, and once that card
+is answered (any choice, or its dismiss) the close, quit, branch switch or
+Remove comes back through its own entry, tries the drafts again and asks
+about what is still refused; a close with nothing left held goes on. The
+card names a
 sheet by its path in its project. A refusal is said once per message
 however many commits run, and a headless end says each draft once.
 iced's text editor sends no blur, so a click elsewhere that changes no
@@ -280,6 +284,6 @@ selection leaves the draft drawn and owed until one of the moments above.
 `app::timing::tests_draft::*`, `app::timing::tests_draft_close::*`,
 `app::timing::tests_draft_quit::*`, `app::timing::tests_draft_answer::*`,
 `app::timing::tests_draft_cancel::*`, `app::timing::tests_draft_review::*`,
-`app::timing::tests_draft_nits::*`,
+`app::timing::tests_draft_nits::*`, `app::timing::tests_draft_wait::*`,
 `app::agent::tests::timing_draft_close::*`, `canvas::draw::timing_tests::*`,
 `canvas::timing_grip::tests::*`.
