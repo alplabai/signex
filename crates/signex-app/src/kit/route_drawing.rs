@@ -116,11 +116,12 @@ pub struct SectionGeometry {
     pub height: f32,
 }
 
-/// The text metrics of a property drawing whose caption is `units_per_em`
-/// view units tall, in view units, at its narrowest fit: what a text band
-/// is sized from.
-pub fn drawing_text(units_per_em: f32) -> Metrics {
-    Metrics::new(units_per_em / NARROWEST_DRAWING_FIT)
+/// The text metrics, in view units, of a property drawing whose labels are
+/// drawn at `caption_px`, at its narrowest fit (`NARROWEST_DRAWING_FIT` px
+/// per view unit): the size the widget draws a label at, measured against
+/// the drawing as the fit scales it. What a text band is sized from.
+pub fn drawing_text(caption_px: f32) -> Metrics {
+    Metrics::new(caption_px / NARROWEST_DRAWING_FIT)
 }
 
 /// The width of `label` drawn in `role` with `text`, in view units.
@@ -130,7 +131,9 @@ fn width(label: &Label<'_>, role: TextRole, text: &Metrics) -> f32 {
 
 /// The side view's layout for `spec`.
 pub fn section_geometry(spec: &ViaSectionSpec) -> SectionGeometry {
-    let text = drawing_text(VIA_SECTION_VIEW_H / VIA_SECTION_VIEW_EM);
+    // The labels are drawn at the caption size `via_section` hands the
+    // widget.
+    let text = drawing_text(TypeScale::DEFAULT.caption);
     let note_h = text.line_height(TextRole::Note);
     let caption_h = text.line_height(TextRole::Caption);
     let (gap, clear) = (text.label_gap(), text.clearance());
@@ -144,16 +147,20 @@ pub fn section_geometry(spec: &ViaSectionSpec) -> SectionGeometry {
     let left = gap + names + gap / 2.0;
     let depth = width(&spec.depth_label, TextRole::Caption, &text);
     let right = VIA_SECTION_VIEW_W - gap - depth - gap / 2.0 - gap;
-    // Down: the caption's band, the Diameter label's band, its line.
+    // Down: the caption's band, the Diameter label's band, its line. Two
+    // labels' bands stand a label gap apart: the fit pass's clearance is
+    // their floor, and a band only that far off sits on it at the narrowest
+    // fit, so the pass would move the label.
     let caption_y = clear + note_h / 2.0;
-    let diameter_label = caption_y + note_h / 2.0 + clear + caption_h;
+    let diameter_label = caption_y + note_h / 2.0 + gap + caption_h;
     let diameter_line = diameter_label + gap / 2.0;
     // A face keeps its pad, cap and mask, and a bare outer row's caption,
     // off the next band.
     let face = (PAD_HALF_H + CAP_H + MASK_GAP).max(note_h / 2.0 + clear);
     let first = diameter_line + gap / 2.0 + face;
-    // Every gap fits a row name's line; the rest is shared by thickness.
-    let floor = MIN_ROW_GAP.max(note_h + clear);
+    // Every gap fits a row name's line and a label gap; the rest is shared
+    // by thickness.
+    let floor = MIN_ROW_GAP.max(note_h + gap);
     let count = (rows - 1) as f32;
     let height = ROWS_H.max(floor * count);
     let gaps: Vec<f64> = (0..rows - 1)
@@ -219,7 +226,7 @@ pub fn section_geometry(spec: &ViaSectionSpec) -> SectionGeometry {
 /// The side view as line art.
 pub fn via_section_illustration(spec: &ViaSectionSpec) -> Illustration {
     let g = section_geometry(spec);
-    let text = drawing_text(VIA_SECTION_VIEW_H / VIA_SECTION_VIEW_EM);
+    let text = drawing_text(TypeScale::DEFAULT.caption);
     let gap = text.label_gap();
     let muted = spec.read_only;
     let (left, right) = g.section_x;

@@ -283,9 +283,10 @@ pub const VIA_SECTION_VIEW_W: f32 = 264.0;
 /// Its height follows its text bands and rows (`section_geometry`).
 pub const VIA_SECTION_VIEW_H: f32 = 120.0;
 pub const VIA_SECTION_VIEW_EM: f32 = 12.0;
-/// The narrowest fit of a property drawing in a dock, as a share of its
-/// view box (a 240 px dock): its text, which keeps its size, is then this
-/// much larger against the drawing, so text bands are sized for it.
+/// The narrowest fit of a property drawing in a dock, in px per view unit
+/// (the drawing 0.9 of its view box wide): its text, which keeps its px
+/// size, is then largest against the drawing, so text bands with no known
+/// width are sized for it.
 pub const NARROWEST_DRAWING_FIT: f32 = 0.9;
 
 /// The Components panel's list: the small buttons and menu items of its

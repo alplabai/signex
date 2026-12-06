@@ -133,11 +133,14 @@ pub(in crate::panels::pcb_primitive_properties) fn illustration(
     let opening = surface && !shape.tented(shape.shown);
     let text = frame.text;
     let (note_h, clear) = (text.line_height(TextRole::Note), text.clearance());
+    // Two labels' bands stand a label gap apart; the fit pass's clearance is
+    // only their floor, and a band that close moves at the narrowest fit.
+    let gap = text.label_gap();
     let header_y = clear + note_h / 2.0;
     let (mut parts, below, caption) =
         top_view(look, f, &shape, surface, frame, header_y + note_h / 2.0);
-    let caption_y = below + clear + note_h / 2.0;
-    let fill_y = caption_y + note_h + clear;
+    let caption_y = below + gap + note_h / 2.0;
+    let fill_y = caption_y + note_h + gap;
     parts.extend(notes(
         look,
         f,
@@ -173,7 +176,7 @@ impl Frame {
             }
             None => Self {
                 width: VIEW_W,
-                text: drawing_text(UNITS_PER_EM),
+                text: drawing_text(TS.caption),
             },
         }
     }
@@ -189,11 +192,7 @@ fn top_view(
     band_top: f32,
 ) -> (Vec<Part>, f32, Label<'static>) {
     let text = frame.text;
-    let (caption_h, gap, clear) = (
-        text.line_height(TextRole::Caption),
-        text.label_gap(),
-        text.clearance(),
-    );
+    let (caption_h, gap) = (text.line_height(TextRole::Caption), text.label_gap());
     let scale = 48.0 / (shape.largest() + 2.0 * shape.expansion);
     let copper = (shape.diameters[shape.shown] / 2.0 * scale) as f32;
     let hole = (shape.hole / 2.0 * scale) as f32;
@@ -202,7 +201,7 @@ fn top_view(
     let outer = opening.max(copper + TENT_RIM);
     // The Diameter label's band, then its dimension line with the extension
     // lines running past it, then the view.
-    let diameter_label = band_top + clear + caption_h;
+    let diameter_label = band_top + gap + caption_h;
     let top = diameter_label + gap / 2.0 + EXTENSION_PAST;
     let cx = frame.width / 2.0;
     let cy = top + DIMENSION_OFF + outer;

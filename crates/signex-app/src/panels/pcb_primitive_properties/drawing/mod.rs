@@ -59,8 +59,8 @@ pub(super) fn canvas() -> Illustration {
     Illustration::new(VIEW_W, VIEW_H).height_em(HEIGHT_EM)
 }
 
-/// View units per caption: what a drawing's text bands are sized from
-/// (`kit::drawing_text`).
+/// View units per caption height of the widget: the scale a drawing is
+/// drawn at when its height, not the panel's width, decides the fit.
 pub(super) const UNITS_PER_EM: f32 = VIEW_H / HEIGHT_EM;
 
 /// An empty illustration `width` by `height` view units, at the scale of
