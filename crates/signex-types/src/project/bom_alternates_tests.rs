@@ -99,6 +99,7 @@ fn cell(mpn: &str, distributor: &str) -> BomFixedCell {
     BomFixedCell {
         mpn: mpn.into(),
         distributor: distributor.into(),
+        unknown: Default::default(),
     }
 }
 
@@ -487,5 +488,154 @@ fn a_malformed_alternates_value_still_opens_the_project_and_is_kept() {
         written["bom_alternates"],
         serde_json::json!({"not": "a list"}),
         "kept as written"
+    );
+}
+
+fn bom_project_bytes(lines: serde_json::Value) -> Vec<u8> {
+    serde_json::to_vec(&serde_json::json!({
+        "format": SNXPRJ_FORMAT_BOM_PICKS,
+        "name": "P",
+        "dir": "",
+        "schematic_root": null,
+        "pcb_file": null,
+        "bom_alternates": lines,
+    }))
+    .unwrap()
+}
+
+fn parsed(bytes: &[u8]) -> ProjectData {
+    parse_project_bytes(std::path::Path::new("P.snxprj"), bytes, |_| false)
+        .expect("the project opens")
+}
+
+/// #3622: a key a newer build wrote on a variant override or on a fixed
+/// cell, in the line or in an override, is kept through a load and a save.
+#[test]
+fn unknown_keys_on_an_override_and_a_fixed_cell_survive_a_round_trip() {
+    let first = parsed(&bom_project_bytes(serde_json::json!([{
+        "line": LINE,
+        "rows": [ALT_A],
+        "pick": "fixed",
+        "fixed": {"mpn": "A-1", "distributor": "LCSC", "buyer_note": "checked"},
+        "variants": {"Lite": {
+            "rows": [ALT_B],
+            "pick": "fixed",
+            "approved_by": "ops",
+            "fixed": {"mpn": "B-1", "distributor": "Mouser", "lead_days": 12},
+        }},
+    }])));
+    let line = &first.bom_alternates[0];
+    let own = line.fixed.as_ref().unwrap();
+    assert_eq!(
+        own.unknown.get("buyer_note"),
+        Some(&serde_json::json!("checked"))
+    );
+    let lite = &line.variants["Lite"];
+    assert_eq!(
+        lite.unknown.get("approved_by"),
+        Some(&serde_json::json!("ops"))
+    );
+    let lite_cell = lite.fixed.as_ref().unwrap();
+    assert_eq!(
+        lite_cell.unknown.get("lead_days"),
+        Some(&serde_json::json!(12))
+    );
+
+    let saved = encode_project(&first).unwrap();
+    let written: serde_json::Value = serde_json::from_slice(&saved).unwrap();
+    let line = &written["bom_alternates"][0];
+    assert_eq!(line["fixed"]["buyer_note"], "checked");
+    assert_eq!(line["variants"]["Lite"]["approved_by"], "ops");
+    assert_eq!(line["variants"]["Lite"]["fixed"]["lead_days"], 12);
+    assert_eq!(
+        encode_project(&parsed(&saved)).unwrap(),
+        saved,
+        "a reopen and save writes the same bytes"
+    );
+}
+
+/// #3622: with no unknown key on an override or a cell, they write the keys
+/// they wrote before and no more, and a reopen saves the same bytes.
+#[test]
+fn an_override_and_a_fixed_cell_without_unknown_keys_save_as_before() {
+    let mut data = project();
+    data.add_bom_alternate(LINE, ALT_A).unwrap();
+    data.fix_bom_cell(LINE, cell("A-1", "LCSC")).unwrap();
+    data.fix_bom_cell_in(Some("Lite"), LINE, cell("B-1", "Mouser"))
+        .unwrap();
+    let saved = encode_project(&data).unwrap();
+    let written: serde_json::Value = serde_json::from_slice(&saved).unwrap();
+    let line = &written["bom_alternates"][0];
+    assert_eq!(
+        line["fixed"],
+        serde_json::json!({"mpn": "A-1", "distributor": "LCSC"})
+    );
+    assert_eq!(
+        line["variants"]["Lite"],
+        serde_json::json!({
+            "rows": [ALT_A],
+            "pick": "fixed",
+            "fixed": {"mpn": "B-1", "distributor": "Mouser"},
+        })
+    );
+    assert_eq!(encode_project(&parsed(&saved)).unwrap(), saved);
+}
+
+/// #3622: two overrides of one variant, and the cells they hold, that meet
+/// in a move keep the unknown keys of both; where both name a key, the
+/// target's value stays.
+#[test]
+fn moving_a_list_keeps_the_unknown_keys_of_both_overrides_and_cells() {
+    let (from, to) = ("mpn:A-1", "mpn:B-1");
+    let mut data = parsed(&bom_project_bytes(serde_json::json!([
+        {
+            "line": to,
+            "pick": "cheapest_in_stock",
+            "fixed": {"mpn": "OWN", "distributor": "LCSC", "own_key": 1, "both": "to"},
+            "variants": {"Lite": {
+                "rows": [ALT_A],
+                "to_key": true,
+                "both": "to",
+                "fixed": {"mpn": "OWN-L", "distributor": "LCSC", "own_cell_key": 1},
+            }},
+        },
+        {
+            "line": from,
+            "fixed": {"mpn": "A-1", "distributor": "Mouser", "moved_key": 2, "both": "from"},
+            "variants": {"Lite": {
+                "rows": [ALT_B],
+                "pick": "fixed",
+                "from_key": true,
+                "both": "from",
+                "fixed": {"mpn": "A-L", "distributor": "Mouser", "moved_cell_key": 2},
+            }},
+        },
+    ])));
+    data.move_bom_list(from, to).unwrap();
+    assert_eq!(data.bom_alternates.len(), 1);
+    let kept = &data.bom_alternates[0];
+
+    let cell = kept.fixed.as_ref().unwrap();
+    assert_eq!(cell.mpn, "OWN", "the target's cell stays");
+    assert_eq!(cell.unknown.get("own_key"), Some(&serde_json::json!(1)));
+    assert_eq!(cell.unknown.get("moved_key"), Some(&serde_json::json!(2)));
+    assert_eq!(cell.unknown.get("both"), Some(&serde_json::json!("to")));
+
+    let lite = &kept.variants["Lite"];
+    assert_eq!(lite.unknown.get("to_key"), Some(&serde_json::json!(true)));
+    assert_eq!(lite.unknown.get("from_key"), Some(&serde_json::json!(true)));
+    assert_eq!(lite.unknown.get("both"), Some(&serde_json::json!("to")));
+    // The override had the default rule, so it takes the moved Fixed cell
+    // and keeps the keys of the cell it replaces.
+    assert_eq!(lite.pick, BomPickRule::Fixed);
+    let lite_cell = lite.fixed.as_ref().unwrap();
+    assert_eq!(lite_cell.mpn, "A-L");
+    assert_eq!(
+        lite_cell.unknown.get("moved_cell_key"),
+        Some(&serde_json::json!(2))
+    );
+    assert_eq!(
+        lite_cell.unknown.get("own_cell_key"),
+        Some(&serde_json::json!(1))
     );
 }

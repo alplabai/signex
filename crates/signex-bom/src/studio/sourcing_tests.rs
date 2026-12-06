@@ -101,6 +101,7 @@ fn stored(pick: BomPickRule, fixed: Option<(&str, &str)>) -> Vec<BomLineAlternat
         fixed: fixed.map(|(mpn, distributor)| BomFixedCell {
             mpn: mpn.into(),
             distributor: distributor.into(),
+            unknown: Default::default(),
         }),
         ..Default::default()
     }]
@@ -236,6 +237,7 @@ fn a_variant_uses_its_override_when_it_has_one_else_the_lines_own() {
             rows: Vec::new(),
             pick: BomPickRule::CheapestInStock,
             fixed: None,
+            unknown: Default::default(),
         },
     );
     // Base and a variant with no override: the line's own rule and rows.

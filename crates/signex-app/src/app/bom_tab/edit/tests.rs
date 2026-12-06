@@ -611,6 +611,7 @@ fn a_rule_and_a_fixed_cell_follow_the_mpn_with_no_alternates_and_strand_visibly(
     let cell = signex_types::project::BomFixedCell {
         mpn: "OLD".into(),
         distributor: "LCSC".into(),
+        unknown: Default::default(),
     };
     f.app.document_state.projects[0]
         .data

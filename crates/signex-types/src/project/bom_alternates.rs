@@ -55,6 +55,10 @@ impl BomPickRule {
 pub struct BomFixedCell {
     pub mpn: String,
     pub distributor: String,
+    /// Keys written by a newer build that this one does not know; kept so a
+    /// save does not drop them (#3622).
+    #[serde(default, flatten, skip_serializing_if = "UnknownJson::is_empty")]
+    pub unknown: UnknownJson,
 }
 
 /// One variant's override of a line's approved rows and pick (DECISIONS
@@ -68,6 +72,10 @@ pub struct BomVariantPick {
     pub pick: BomPickRule,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fixed: Option<BomFixedCell>,
+    /// Keys written by a newer build that this one does not know; kept so a
+    /// save does not drop them (#3622).
+    #[serde(default, flatten, skip_serializing_if = "UnknownJson::is_empty")]
+    pub unknown: UnknownJson,
 }
 
 /// One BOM line's alternates, most preferred first, and its pick.
@@ -171,6 +179,7 @@ fn checked_cell(cell: BomFixedCell) -> Result<BomFixedCell, BomAlternateProblem>
     Ok(BomFixedCell {
         mpn: mpn.to_string(),
         distributor: distributor.to_string(),
+        unknown: cell.unknown,
     })
 }
 
@@ -253,12 +262,18 @@ fn take_unset_pick(
     if pick.is_default() && !moved_pick.is_default() {
         *pick = moved_pick;
         if moved_pick == BomPickRule::Fixed && moved_fixed.is_some() {
+            let replaced = fixed.take();
             *fixed = moved_fixed;
+            if let (Some(taken), Some(lost)) = (fixed.as_mut(), replaced.as_ref()) {
+                taken.unknown.fill_missing_from(&lost.unknown);
+            }
             return;
         }
     }
-    if fixed.is_none() {
-        *fixed = moved_fixed;
+    match (fixed.as_mut(), moved_fixed) {
+        (Some(held), Some(other)) => held.unknown.fill_missing_from(&other.unknown),
+        (None, other) => *fixed = other,
+        (Some(_), None) => {}
     }
 }
 
@@ -285,6 +300,7 @@ fn scope<'a>(entry: &'a mut BomLineAlternates, variant: Option<&str>) -> Scope<'
         rows: entry.rows.clone(),
         pick: entry.pick,
         fixed: entry.fixed.clone(),
+        unknown: UnknownJson::default(),
     };
     let held = entry.variants.entry(name.to_string()).or_insert(copy);
     Scope {
@@ -533,9 +549,17 @@ impl ProjectData {
         self.alternates_editable()?;
         let variant = checked_variant(variant)?;
         let line = bom_line_key(line)?;
-        let cell = checked_cell(cell)?;
+        let mut cell = checked_cell(cell)?;
         let at = self.bom_line_entry(&line);
         let held = scope(&mut self.bom_alternates[at], variant);
+        // Picking the cell the line is already fixed on keeps its keys.
+        if let Some(old) = held
+            .fixed
+            .as_ref()
+            .filter(|old| old.mpn == cell.mpn && old.distributor == cell.distributor)
+        {
+            cell.unknown.fill_missing_from(&old.unknown);
+        }
         *held.pick = BomPickRule::Fixed;
         *held.fixed = Some(cell);
         Ok(())
@@ -593,6 +617,7 @@ impl ProjectData {
                     let held = slot.get_mut();
                     append_missing_rows(&mut held.rows, over.rows, &to);
                     take_unset_pick((&mut held.pick, &mut held.fixed), (over.pick, over.fixed));
+                    held.unknown.fill_missing_from(&over.unknown);
                 }
             }
         }
