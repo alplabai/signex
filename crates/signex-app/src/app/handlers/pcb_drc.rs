@@ -228,7 +228,9 @@ impl Signex {
         let done = run.done;
         let report = &done.report;
         panel.ran = true;
-        panel.last_run = Some(done.finished_time());
+        panel.last_run = Some(crate::panels::messages_row::clock_time(
+            done.finished_at.into(),
+        ));
         panel.stale = run.stale;
         if report.rules.from_default {
             panel.default_clearance_mm =
