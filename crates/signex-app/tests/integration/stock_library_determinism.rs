@@ -115,6 +115,30 @@ fn writing_the_library_twice_is_byte_identical_and_never_inits_git() {
     assert!(dir.path().join("symbols").is_dir());
 }
 
+/// #3575 item 15: the writer says which files it wrote, so a rerun over its
+/// own output reports every symbol and the manifest unchanged.
+#[test]
+fn a_rerun_reports_every_file_unchanged() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let first = stock_gen::write_library(dir.path()).expect("first write");
+    assert!(first.manifest_written, "an empty folder gets the manifest");
+    assert!(
+        first.symbols.iter().all(|s| s.written),
+        "every symbol is new"
+    );
+    assert!(first.footprints.iter().all(|f| !f.kept_committed));
+    let second = stock_gen::write_library(dir.path()).expect("second write");
+    assert!(!second.manifest_written, "the manifest is unchanged");
+    let rewritten: Vec<&str> = second
+        .symbols
+        .iter()
+        .filter(|s| s.written)
+        .map(|s| s.file_name.as_str())
+        .collect();
+    assert_eq!(rewritten, Vec::<&str>::new(), "no symbol is written again");
+    assert!(second.footprints.iter().all(|f| f.kept_committed));
+}
+
 // ── Identity of the committed library ────────────────────────────────
 
 #[test]

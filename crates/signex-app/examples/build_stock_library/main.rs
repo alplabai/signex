@@ -275,8 +275,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         );
         std::process::exit(2);
     }
-    let rendered = write_library(root)?;
-    for file in &rendered {
+    let written = write_library(root)?;
+    let written_or_unchanged = |written: bool| if written { "wrote    " } else { "unchanged" };
+    for file in &written.footprints {
         let verb = if file.kept_committed {
             "kept "
         } else {
@@ -287,15 +288,25 @@ fn main() -> Result<(), Box<dyn Error>> {
             file.file_name, file.footprint_name, file.pad_count
         );
     }
-    for sym in symbols::render_all()? {
+    for sym in &written.symbols {
         println!(
-            "wrote {:<44} name={:<22} pins={} designator={}",
-            sym.file_name, sym.symbol_name, sym.pin_count, sym.designator
+            "{} {:<44} name={:<22} pins={} designator={}",
+            written_or_unchanged(sym.written),
+            sym.file_name,
+            sym.symbol_name,
+            sym.pin_count,
+            sym.designator
         );
     }
     println!(
-        "\n{} footprint(s) and {} written to {}",
-        rendered.len(),
+        "{} {}",
+        written_or_unchanged(written.manifest_written),
+        manifest::SNXLIB_FILE_NAME
+    );
+    println!(
+        "\n{} footprint(s), {} symbol(s) and {} in {}",
+        written.footprints.len(),
+        written.symbols.len(),
         manifest::SNXLIB_FILE_NAME,
         root.display()
     );
