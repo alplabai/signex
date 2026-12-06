@@ -600,7 +600,7 @@ impl Signex {
                     .collect();
                 indices.sort_unstable_by(|a, b| b.cmp(a));
                 // A refused timing draft asks before anything closes (#3579).
-                if self.ask_before_closing_tabs(&indices) {
+                if self.ask_before_closing_tabs(&indices, false) {
                     return Task::none();
                 }
                 let mut tasks = Vec::with_capacity(indices.len());
@@ -615,7 +615,7 @@ impl Signex {
             }
             A::CloseAll => {
                 let all: Vec<usize> = (0..self.document_state.tabs.len()).collect();
-                if self.ask_before_closing_tabs(&all) {
+                if self.ask_before_closing_tabs(&all, true) {
                     return Task::none();
                 }
                 self.cancel_in_flight_reads();
@@ -635,7 +635,7 @@ impl Signex {
                 // leaves the indices still to visit where they were.
                 let mut indices = self.strip_tabs_right_of(idx);
                 indices.reverse();
-                if self.ask_before_closing_tabs(&indices) {
+                if self.ask_before_closing_tabs(&indices, false) {
                     return Task::none();
                 }
                 let tasks: Vec<Task<Message>> = indices

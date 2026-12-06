@@ -152,6 +152,10 @@ impl Signex {
         // The gate below reads the dirty marks: a draft typed while the read
         // ran is an edit of its sheet like any other.
         self.commit_drafts_of_project(project_id);
+        // A timing source refused while the read ran asks again (#3579).
+        if self.ask_before_closing_project(project_id) {
+            return Task::none();
+        }
         let sheet_refs = match result {
             Ok(refs) => *refs,
             Err(reason) => {

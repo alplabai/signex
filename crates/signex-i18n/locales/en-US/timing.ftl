@@ -97,5 +97,9 @@ timing-draft-held-line = { $sheet }, timing diagram { $name } ({ $reason })
 timing-draft-held-close-note = Keep open leaves these sheets open and closes the rest. Discard draft drops the typed text, then closes them.
 timing-draft-held-project-note = Discard draft drops the typed text, then closes the project.
 timing-draft-held-quit-note = Save All cannot write it. Discard draft drops the typed text, then quits.
+timing-draft-held-switch-note = The switch closes and reopens these sheets. Discard draft drops the typed text, then switches the branch.
+timing-draft-held-remove-note = Discard draft drops the typed text, then goes on with the removal.
+# Messages: a close or quit found a refused timing source while another card waits on its own choice.
+timing-draft-held-waiting = The close waits: the typed timing source on { $sheet } could not be written, and another card waits for your choice. Answer it, then close again.
 timing-draft-keep-open = Keep open
 timing-draft-discard = Discard draft

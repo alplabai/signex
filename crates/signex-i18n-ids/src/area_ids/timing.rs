@@ -74,6 +74,9 @@ define_ids! {
     TIMING_DRAFT_HELD_CLOSE_NOTE = "timing-draft-held-close-note";
     TIMING_DRAFT_HELD_PROJECT_NOTE = "timing-draft-held-project-note";
     TIMING_DRAFT_HELD_QUIT_NOTE = "timing-draft-held-quit-note";
+    TIMING_DRAFT_HELD_SWITCH_NOTE = "timing-draft-held-switch-note";
+    TIMING_DRAFT_HELD_REMOVE_NOTE = "timing-draft-held-remove-note";
+    TIMING_DRAFT_HELD_WAITING = "timing-draft-held-waiting";
     TIMING_DRAFT_KEEP_OPEN = "timing-draft-keep-open";
     TIMING_DRAFT_DISCARD = "timing-draft-discard";
 }

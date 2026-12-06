@@ -1,21 +1,26 @@
 //! A timing Source draft its sheet refused (a lock, a read-only sheet) is
-//! never dropped silently (#3578, #3579): the person's close of its sheet
-//! and a quit ask first, and a headless end says each one. An agent's close
-//! of a sheet holding any draft is refused at the close itself. Rules:
+//! never dropped silently (#3578, #3579): the person's close of its sheet,
+//! Remove from Project, a branch switch and a quit ask first, and a headless
+//! end says each one. An agent's or a typed close of a sheet holding one is
+//! refused at the close itself. Rules:
 //! `docs/architecture/snxsch-timing-diagram.md`, "Properties".
 
 use std::path::{Path, PathBuf};
 
 use iced::Task;
 use signex_i18n::{Translatable, ids, t};
+use uuid::Uuid;
 
+use crate::app::project_git::SwitchRequest;
 use crate::app::state::{ErrorNotice, NoticeAction, ProjectId};
-use crate::app::{Message, Signex};
+use crate::app::{Message, RemoveChoice, Signex};
+use crate::panels::TimingSource;
 
 /// A typed timing source its sheet refused, kept in Properties.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HeldTimingDraft {
     pub sheet: PathBuf,
+    pub diagram: Uuid,
     /// What Messages calls its diagram.
     pub name: String,
     /// Why the sheet refused it.
@@ -25,19 +30,33 @@ pub struct HeldTimingDraft {
 /// What waits on the person's answer about held drafts.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HeldDraftsWait {
-    /// The person's close of the tabs of these documents.
-    Tabs { closing: Vec<PathBuf> },
+    /// The person's close of the tabs of these documents; `cancels_reads`
+    /// for Close All, which cancels the reads in flight first.
+    Tabs {
+        closing: Vec<PathBuf>,
+        cancels_reads: bool,
+    },
     /// Close Project.
     Project(ProjectId),
     /// A quit.
     Quit,
+    /// A branch switch, not started yet.
+    BranchSwitch(Box<SwitchRequest>),
+    /// Remove from Project's choice; its dialog stays open meanwhile.
+    Remove(RemoveChoice),
 }
 
-fn file_name(path: &Path) -> String {
-    path.file_name().map_or_else(
-        || path.display().to_string(),
-        |name| name.to_string_lossy().into_owned(),
-    )
+impl HeldDraftsWait {
+    /// The card's sentence after the list: what its choices do.
+    fn note(&self) -> signex_i18n::MessageId {
+        match self {
+            Self::Tabs { .. } => ids::TIMING_DRAFT_HELD_CLOSE_NOTE,
+            Self::Project(_) => ids::TIMING_DRAFT_HELD_PROJECT_NOTE,
+            Self::Quit => ids::TIMING_DRAFT_HELD_QUIT_NOTE,
+            Self::BranchSwitch(_) => ids::TIMING_DRAFT_HELD_SWITCH_NOTE,
+            Self::Remove(_) => ids::TIMING_DRAFT_HELD_REMOVE_NOTE,
+        }
+    }
 }
 
 impl Signex {
@@ -50,6 +69,7 @@ impl Signex {
             .filter(|draft| draft.refused && matches(&draft.sheet))
             .map(|draft| HeldTimingDraft {
                 sheet: draft.sheet.clone(),
+                diagram: draft.diagram,
                 name: self.timing_draft_label(draft),
                 reason: draft.refusal.clone().unwrap_or_default(),
             })
@@ -68,8 +88,13 @@ impl Signex {
 
     /// The person's close of the tabs `indices`: their sheets' timing drafts
     /// land first, and when one is refused the close asks and closes nothing
-    /// yet. `true` when it asked.
-    pub(crate) fn ask_before_closing_tabs(&mut self, indices: &[usize]) -> bool {
+    /// yet. `cancels_reads`: Close All, replayed the same way. `true` when it
+    /// asked.
+    pub(crate) fn ask_before_closing_tabs(
+        &mut self,
+        indices: &[usize],
+        cancels_reads: bool,
+    ) -> bool {
         let tabs = &self.document_state.tabs;
         let closing: Vec<PathBuf> = (indices.iter())
             .filter_map(|&index| tabs.get(index))
@@ -77,43 +102,61 @@ impl Signex {
             .collect();
         let picks = |sheet: &Path| closing.iter().any(|path| path == sheet);
         let held = self.land_timing_drafts_holding(&picks);
-        if held.is_empty() {
-            return false;
-        }
-        self.ask_about_held_timing_drafts(held, HeldDraftsWait::Tabs { closing });
-        true
+        let wait = HeldDraftsWait::Tabs {
+            closing,
+            cancels_reads,
+        };
+        self.ask_if_any(held, wait)
     }
 
     /// The person's close of `sheet`'s tab, its drafts just tried: a refused
     /// one asks instead. `true` when it asked.
     pub(crate) fn ask_if_held_on(&mut self, sheet: &Path) -> bool {
         let held = self.held_timing_drafts_where(&|s: &Path| s == sheet);
-        if held.is_empty() {
-            return false;
-        }
-        let closing = vec![sheet.to_path_buf()];
-        self.ask_about_held_timing_drafts(held, HeldDraftsWait::Tabs { closing });
-        true
+        let wait = HeldDraftsWait::Tabs {
+            closing: vec![sheet.to_path_buf()],
+            cancels_reads: false,
+        };
+        self.ask_if_any(held, wait)
     }
 
-    /// Close Project of `project`: a refused timing draft on one of its
-    /// sheets asks first. `true` when it asked.
+    /// Close Project of `project`: a refused timing draft on a sheet it
+    /// closes asks first, a sheet its tabs hold or its files list. `true`
+    /// when it asked.
     pub(crate) fn ask_before_closing_project(&mut self, project: ProjectId) -> bool {
         let state = &self.document_state;
+        let tabs: Vec<PathBuf> = (state.tabs.iter())
+            .filter(|tab| tab.project_id == Some(project))
+            .map(|tab| tab.path.clone())
+            .collect();
         let sheets: Vec<PathBuf> = (self.timing_draft_sheets().into_iter())
             .filter(|sheet| {
-                state
-                    .document_project(sheet)
-                    .is_some_and(|p| p.id == project)
+                tabs.contains(sheet)
+                    || (state.document_project(sheet)).is_some_and(|p| p.id == project)
             })
             .collect();
         let picks = |sheet: &Path| sheets.iter().any(|path| path == sheet);
         let held = self.land_timing_drafts_holding(&picks);
-        if held.is_empty() {
-            return false;
-        }
-        self.ask_about_held_timing_drafts(held, HeldDraftsWait::Project(project));
-        true
+        self.ask_if_any(held, HeldDraftsWait::Project(project))
+    }
+
+    /// A branch switch of the repository at `request.root`, before it
+    /// starts: a refused timing draft under it asks first, since the switch
+    /// closes and reopens its projects. `true` when it asked.
+    pub(crate) fn ask_before_switching_branch(&mut self, request: &SwitchRequest) -> bool {
+        let root = request.root.clone();
+        let held = self.held_timing_drafts_where(&|sheet: &Path| sheet.starts_with(&root));
+        let wait = HeldDraftsWait::BranchSwitch(Box::new(request.clone()));
+        self.ask_if_any(held, wait)
+    }
+
+    /// Remove from Project of `target` (a sheet, or a folder holding some):
+    /// its timing drafts land first, so the unsaved prompt sees them, and a
+    /// refused one asks. `true` when it asked.
+    pub(crate) fn ask_before_removing(&mut self, target: &Path, choice: RemoveChoice) -> bool {
+        let under = |sheet: &Path| sheet.starts_with(target);
+        let held = self.land_timing_drafts_holding(&under);
+        self.ask_if_any(held, HeldDraftsWait::Remove(choice))
     }
 
     /// A quit, after `prepare_quit` tried every draft again: a refused one
@@ -121,21 +164,41 @@ impl Signex {
     /// `true` when it asked.
     pub(crate) fn ask_before_quitting_with_held_drafts(&mut self) -> bool {
         let held = self.held_timing_drafts_where(&|_: &Path| true);
+        self.ask_if_any(held, HeldDraftsWait::Quit)
+    }
+
+    /// The card over `held` when there is any. `true` when the caller
+    /// waits: the card is up, or another card waits on its own choice.
+    fn ask_if_any(&mut self, held: Vec<HeldTimingDraft>, wait: HeldDraftsWait) -> bool {
         if held.is_empty() {
             return false;
         }
-        self.ask_about_held_timing_drafts(held, HeldDraftsWait::Quit);
+        self.ask_about_held_timing_drafts(held, wait);
         true
     }
 
+    /// Where Messages and the card name `sheet`: its path in its project,
+    /// else its whole path, so two sheets of one name read apart.
+    fn sheet_place(&self, sheet: &Path) -> String {
+        let project = self.document_state.document_project(sheet);
+        let inner = project.and_then(|project| sheet.strip_prefix(project.dir()).ok());
+        inner.unwrap_or(sheet).display().to_string()
+    }
+
     /// The card over `held`, with `wait` waiting on its answer: one line per
-    /// draft, its sheet and why the sheet refused it.
+    /// draft, its sheet and why the sheet refused it. A card already up
+    /// with a choice of its own is not replaced: the close or quit waits,
+    /// Messages says so, and it comes back once that card is answered
+    /// (`resume_held_drafts_wait`, #3579).
     fn ask_about_held_timing_drafts(&mut self, held: Vec<HeldTimingDraft>, wait: HeldDraftsWait) {
-        let i18n = &self.ui_state.i18n;
+        if self.a_choice_card_waits() {
+            self.queue_held_drafts_wait(&held, wait);
+            return;
+        }
         let lines: Vec<String> = (held.iter())
             .map(|draft| {
-                t!(i18n, ids::TIMING_DRAFT_HELD_LINE,
-                    "sheet" => file_name(&draft.sheet),
+                t!(self.ui_state.i18n, ids::TIMING_DRAFT_HELD_LINE,
+                    "sheet" => self.sheet_place(&draft.sheet),
                     "name" => draft.name.as_str(),
                     "reason" => draft.reason.as_str())
                 .into_string()
@@ -144,13 +207,91 @@ impl Signex {
         let detail =
             Translatable::new(ids::TIMING_DRAFT_HELD_DETAIL).arg("drafts", lines.join("; "));
         let mut notice = ErrorNotice::new(ids::TIMING_DRAFT_HELD_TITLE, detail);
-        notice.note = Some(match wait {
-            HeldDraftsWait::Tabs { .. } => ids::TIMING_DRAFT_HELD_CLOSE_NOTE,
-            HeldDraftsWait::Project(_) => ids::TIMING_DRAFT_HELD_PROJECT_NOTE,
-            HeldDraftsWait::Quit => ids::TIMING_DRAFT_HELD_QUIT_NOTE,
-        });
+        notice.note = Some(wait.note());
         notice.action = Some(NoticeAction::HeldTimingDrafts { held, wait });
         self.document_view.error_notice = Some(notice);
+    }
+
+    /// Whether a card waiting on a choice is up: File Changed on Disk, a
+    /// trust or Save Project As card, or a held-drafts card of its own.
+    fn a_choice_card_waits(&self) -> bool {
+        (self.document_view.error_notice.as_ref()).is_some_and(|notice| notice.action.is_some())
+    }
+
+    /// `wait` waits behind the card that is up: queued once, in order, and
+    /// said in Messages. The same request again, or the one the card up is
+    /// asking about, is not queued twice.
+    fn queue_held_drafts_wait(&mut self, held: &[HeldTimingDraft], wait: HeldDraftsWait) {
+        let shown =
+            (self.document_view.error_notice.as_ref()).and_then(|notice| match &notice.action {
+                Some(NoticeAction::HeldTimingDrafts { wait, .. }) => Some(wait),
+                _ => None,
+            });
+        let queue = &self.ui_state.timing.waiting_held;
+        if shown == Some(&wait) || queue.contains(&wait) {
+            return;
+        }
+        for draft in held {
+            crate::diagnostics::log_worded_warning(
+                t!(self.ui_state.i18n, ids::TIMING_DRAFT_HELD_WAITING,
+                    "sheet" => draft.sheet.display().to_string())
+                .into_string(),
+            );
+        }
+        self.ui_state.timing.waiting_held.push_back(wait);
+    }
+
+    /// Run after every message: the closes, quits, branch switches and
+    /// Removes that waited behind a card come back, in order, once no card
+    /// waits on a choice; each until one asks again (its card is then up,
+    /// and the rest wait for its answer).
+    pub(crate) fn resume_held_drafts_wait(&mut self) -> Task<Message> {
+        let mut tasks = Vec::new();
+        while !self.a_choice_card_waits() {
+            let Some(wait) = self.ui_state.timing.waiting_held.pop_front() else {
+                break;
+            };
+            // A quit that does not exit (its unsaved prompt) lets the rest
+            // wait for the next message.
+            let quit = wait == HeldDraftsWait::Quit;
+            tasks.push(self.resume_one_held_drafts_wait(wait));
+            if quit {
+                break;
+            }
+        }
+        Task::batch(tasks)
+    }
+
+    /// One waiting request through its own entry, which tries the drafts
+    /// again and asks about what is still refused; what the answer closed
+    /// or reloaded is not asked about, and a close with nothing left held
+    /// goes on.
+    fn resume_one_held_drafts_wait(&mut self, wait: HeldDraftsWait) -> Task<Message> {
+        match wait {
+            HeldDraftsWait::Tabs {
+                closing,
+                cancels_reads,
+            } => {
+                let picks = |sheet: &Path| closing.iter().any(|path| path == sheet);
+                let held = self.land_timing_drafts_holding(&picks);
+                let again = HeldDraftsWait::Tabs {
+                    closing: closing.clone(),
+                    cancels_reads,
+                };
+                if self.ask_if_any(held, again) {
+                    return Task::none();
+                }
+                self.close_tabs_of(&closing, cancels_reads)
+            }
+            HeldDraftsWait::Project(project) => self.close_project_by_id(project),
+            HeldDraftsWait::Quit => self.handle_app_quit_requested(),
+            HeldDraftsWait::BranchSwitch(request) => self.request_branch_switch(*request),
+            HeldDraftsWait::Remove(choice) if self.ui_state.remove_dialog.is_some() => {
+                self.handle_remove_confirm(choice)
+            }
+            // The Remove dialog was closed meanwhile: nothing waits any more.
+            HeldDraftsWait::Remove(_) => Task::none(),
+        }
     }
 
     /// The held drafts' card, taken down: what it held and what waits.
@@ -171,35 +312,53 @@ impl Signex {
             return Task::none();
         };
         match wait {
-            HeldDraftsWait::Tabs { closing } => {
+            HeldDraftsWait::Tabs {
+                closing,
+                cancels_reads,
+            } => {
                 let rest: Vec<PathBuf> = (closing.into_iter())
                     .filter(|path| !held.iter().any(|draft| &draft.sheet == path))
                     .collect();
-                self.close_tabs_of(&rest)
+                self.close_tabs_of(&rest, cancels_reads)
             }
-            // Not offered there: the project or the app stays open.
-            HeldDraftsWait::Project(_) | HeldDraftsWait::Quit => Task::none(),
+            // Not offered there: nothing goes on.
+            HeldDraftsWait::Project(_)
+            | HeldDraftsWait::Quit
+            | HeldDraftsWait::BranchSwitch(_)
+            | HeldDraftsWait::Remove(_) => Task::none(),
         }
     }
 
-    /// Discard draft: the held drafts are dropped, each said in Messages,
-    /// then the close or quit goes on.
+    /// Discard draft: the drafts the card listed are dropped, each said in
+    /// Messages, then what waited goes on. A draft typed since the card
+    /// opened is not one of them and stays.
     pub(crate) fn held_drafts_discarded(&mut self) -> Task<Message> {
         let Some((held, wait)) = self.take_held_drafts_card() else {
             return Task::none();
         };
-        let sheets: Vec<PathBuf> = held.into_iter().map(|draft| draft.sheet).collect();
-        self.drop_timing_drafts_where(&|sheet: &Path| sheets.iter().any(|path| path == sheet));
+        let listed = |draft: &TimingSource| {
+            draft.refused && held.iter().any(|h| draft.is_of(&h.sheet, h.diagram))
+        };
+        self.drop_timing_drafts_matching(&listed);
         match wait {
-            HeldDraftsWait::Tabs { closing } => self.close_tabs_of(&closing),
+            HeldDraftsWait::Tabs {
+                closing,
+                cancels_reads,
+            } => self.close_tabs_of(&closing, cancels_reads),
             HeldDraftsWait::Project(project) => self.close_project_by_id(project),
             HeldDraftsWait::Quit => self.handle_app_quit_requested(),
+            HeldDraftsWait::BranchSwitch(request) => self.request_branch_switch(*request),
+            HeldDraftsWait::Remove(choice) => self.handle_remove_confirm(choice),
         }
     }
 
     /// The person's close of every tab of the documents `paths`, the last
-    /// first so the indices still to visit stay where they were.
-    fn close_tabs_of(&mut self, paths: &[PathBuf]) -> Task<Message> {
+    /// first so the indices still to visit stay where they were; Close All
+    /// cancels the reads in flight first, as it does unasked.
+    fn close_tabs_of(&mut self, paths: &[PathBuf], cancels_reads: bool) -> Task<Message> {
+        if cancels_reads {
+            self.cancel_in_flight_reads();
+        }
         let indices: Vec<usize> = (self.document_state.tabs.iter().enumerate())
             .filter(|(_, tab)| paths.contains(&tab.path))
             .map(|(index, _)| index)
@@ -227,8 +386,9 @@ impl Signex {
     }
 
     /// A headless session ends: each refused timing draft is said in
-    /// Messages (#3579), whole: the full path would push the reason past
-    /// the 160-byte record cut. `signex-cli` prints it on standard error.
+    /// Messages (#3579), once and whole: the full path would push the
+    /// reason past the 160-byte record cut. A worded warning is printed on
+    /// standard error too.
     pub(crate) fn say_unwritten_timing_drafts(&self) {
         for line in self.unwritten_timing_draft_lines() {
             crate::diagnostics::log_worded_warning(line);

@@ -132,6 +132,20 @@ impl Signex {
         self.follow_stored_timing_source();
     }
 
+    /// A message starts or ends: its refusals are said afresh (#3579).
+    pub(crate) fn reset_timing_refusals_said(&mut self) {
+        self.ui_state.timing.refusals_said.clear();
+    }
+
+    /// The drafts a headless end says itself (`say_unwritten_timing_drafts`):
+    /// the commits before it do not say them again (#3579).
+    pub(crate) fn hush_timing_refusals(&mut self) {
+        let keys: Vec<_> = (self.timing_drafts())
+            .map(|draft| (draft.sheet.clone(), draft.diagram))
+            .collect();
+        self.ui_state.timing.refusals_said.extend(keys);
+    }
+
     /// The timing drafts of a Properties that goes away (a window closed or
     /// reattached): owed to their sheets in the main slot, which the next
     /// settle writes. The field is taken only when typed in.
@@ -154,7 +168,10 @@ impl Signex {
             Landed::Written => {}
             Landed::Refused(reason) => {
                 draft.refusal = Some(reason.clone());
-                if retry || !draft.refused {
+                // Said once per message however many commits it runs (#3579).
+                let first = (self.ui_state.timing.refusals_said)
+                    .insert((draft.sheet.clone(), draft.diagram));
+                if (retry || !draft.refused) && first {
                     crate::diagnostics::log_warning(
                         t!(self.ui_state.i18n, ids::TIMING_DRAFT_REFUSED,
                             "name" => label, "reason" => reason)
@@ -266,10 +283,16 @@ impl Signex {
     /// discard throws them away with the sheet's other edits. Each dropped
     /// draft is said in Messages (#3578).
     pub(crate) fn drop_timing_drafts_where(&mut self, matches: &dyn Fn(&Path) -> bool) {
+        self.drop_timing_drafts_matching(&|draft: &TimingSource| matches(&draft.sheet));
+    }
+
+    /// Drop the timing drafts `picks` chooses, each said in Messages; a
+    /// field it picks goes even when it holds no draft.
+    pub(super) fn drop_timing_drafts_matching(&mut self, picks: &dyn Fn(&TimingSource) -> bool) {
         let mut dropped = Vec::new();
         for (_, panel) in self.timing_panels_mut() {
-            dropped.extend(panel.owed.extract_if(.., |draft| matches(&draft.sheet)));
-            if let Some(source) = panel.source.take_if(|s| matches(&s.sheet))
+            dropped.extend(panel.owed.extract_if(.., |draft| picks(draft)));
+            if let Some(source) = panel.source.take_if(|s| picks(s))
                 && source.is_draft()
             {
                 dropped.push(source);

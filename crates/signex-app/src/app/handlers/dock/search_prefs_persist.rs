@@ -79,6 +79,8 @@ impl Signex {
     /// each is reported, and so is each typed timing source its sheet
     /// refused (`unwritten_timing_draft_lines`, #3579).
     pub fn end_headless_session(&mut self) -> Task<Message> {
+        // The end says each unwritten draft once, below (#3579).
+        self.hush_timing_refusals();
         if !self.prepare_quit() {
             return Task::none();
         }

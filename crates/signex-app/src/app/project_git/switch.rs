@@ -524,6 +524,11 @@ impl Signex {
     }
 
     fn start_branch_switch(&mut self, request: SwitchRequest) -> Task<Message> {
+        // The switch closes and reopens its projects: a timing source a
+        // sheet under it refused asks first (#3579).
+        if self.ask_before_switching_branch(&request) {
+            return Task::none();
+        }
         let SwitchRequest {
             surface,
             root,

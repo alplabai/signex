@@ -365,6 +365,17 @@ pub(super) fn close(app: &mut Signex, args: &CommandArgs) -> Ran {
             file_name(&tab_path)
         ));
     }
+    // Any other caller lands the sheet's timing drafts; one the sheet
+    // refuses keeps it open, said here: a headless run cannot answer the
+    // card (#3579).
+    app.commit_timing_drafts_where(&|sheet: &std::path::Path| sheet == tab_path);
+    let held = app.held_timing_drafts_where(&|sheet: &std::path::Path| sheet == tab_path);
+    if let Some(draft) = held.first() {
+        return refused(format!(
+            "{} holds a timing source draft its sheet refused ({}); it stays open until the draft is written or discarded",
+            entry.name, draft.reason
+        ));
+    }
     // An agent's close of another tab leaves the person's session alone.
     let task = if app.agent.serving && index != app.document_state.active_tab {
         // The person's typed title-block or page-settings text is theirs to

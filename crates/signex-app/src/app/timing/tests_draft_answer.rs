@@ -109,7 +109,7 @@ fn discard_draft_on_quit_drops_it_and_quits() {
     let msg = Message::Overlay(OverlayMsg::TimingDraftDiscardChosen);
     let task = app.update(msg);
     let mut driver = crate::task_driver::TaskDriver::new();
-    let _ = driver.settle(&mut app, task);
+    driver.settle(&mut app, task).expect("the quit settles");
     assert!(
         !holds_typed(&app, &path),
         "the draft was discarded, as asked"
@@ -118,6 +118,8 @@ fn discard_draft_on_quit_drops_it_and_quits() {
         app.document_view.error_notice.is_none(),
         "it no longer asks"
     );
+    // The main window closed, which ends the app: the quit went on.
+    assert!(driver.has_exited(), "the quit went on");
 }
 
 /// T4: a headless end reports the draft, so the CLI exits 1.
