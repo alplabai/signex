@@ -1,14 +1,15 @@
 //! The scale grip's drop (#3522, mockup #m231): one `UpdateSchDrawing` with
-//! the new scale, one undo step, as the image handles drop (`images/edit.rs`).
-//! A locked diagram, or a scale the drag left as it was, sends nothing.
+//! the new scale and the size read again (`edit::edited`), one undo step, as
+//! the image handles drop (`images/edit.rs`). A locked diagram, or a scale
+//! the drag left as it was, sends nothing.
 
 use signex_types::schematic::{
-    SchDrawing, SchTimingDiagram, TIMING_SCALE_MAX_PERCENT, TIMING_SCALE_MIN_PERCENT,
+    SchTimingDiagram, TIMING_SCALE_MAX_PERCENT, TIMING_SCALE_MIN_PERCENT,
 };
 use uuid::Uuid;
 
+use super::edit::TimingEdit;
 use crate::app::Signex;
-use crate::app::mutation_gateway::MutationOutcome;
 
 /// The diagram `id` on `sheet`.
 pub(crate) fn timing_diagram_in(
@@ -38,21 +39,11 @@ impl Signex {
         if diagram.scale_percent == scale {
             return Ok(());
         }
-        let command = signex_engine::Command::UpdateSchDrawing {
-            drawing: SchDrawing::TimingDiagram(SchTimingDiagram {
-                scale_percent: scale,
-                ..diagram.clone()
-            }),
+        // Through `edited`, as every edit, so the stored size is read again.
+        let edit = TimingEdit {
+            scale_percent: Some(scale),
+            ..TimingEdit::default()
         };
-        if let Some(reason) = engine.lock_refusal(&command) {
-            return Err(reason);
-        }
-        let (outcome, reason) = self.apply_engine_commands_reporting(vec![command], true, true);
-        match outcome {
-            MutationOutcome::Changed | MutationOutcome::Unchanged => Ok(()),
-            MutationOutcome::Failed => {
-                Err(reason.unwrap_or_else(|| "the engine refused the edit".to_string()))
-            }
-        }
+        self.edit_timing_diagram(id, &edit).map(|_| ())
     }
 }
