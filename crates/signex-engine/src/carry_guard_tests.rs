@@ -169,13 +169,32 @@ pub(crate) fn refusal_warranted(
     }
     // A net with no label or power port carries the netlist's own name
     // (`N$<id>`, numbered on the engine's sheet, not this one): only a
-    // net the sheet names can be matched by name.
+    // net the sheet names can be matched by name. Two nets of one label
+    // are told apart by a `_<n>` suffix (`dedup_net_names`), numbered on
+    // the sheet the name was taken from, so names are matched without it.
+    let named = |name: &str| {
+        let base = undeduped(name);
+        joined.names.iter().any(|n| undeduped(n) == base)
+    };
     match net {
-        Some(name) if !name.starts_with("N$") && !joined.names.contains(name) => Err(format!(
+        Some(name) if !name.starts_with("N$") && !named(name) => Err(format!(
             "{pin}: refused for net {name:?}, but the plain move joins {:?}",
             joined.names
         )),
         _ => Ok(()),
+    }
+}
+
+/// `name` without the `_<n>` suffix the netlist adds to the second and later
+/// nets of one label (`signex_net` `dedup_net_names`: `GND`, `GND_2`, ...).
+fn undeduped(name: &str) -> &str {
+    match name.rsplit_once('_') {
+        Some((base, n))
+            if !base.is_empty() && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) =>
+        {
+            base
+        }
+        _ => name,
     }
 }
 
@@ -671,4 +690,15 @@ fn a_dragged_segment_never_leaves_a_bare_touch_on_a_pin_end() {
         kept.is_subset(&plain),
         "new bare touches: {kept:?} over {plain:?}"
     );
+}
+
+/// The refusal oracle matches a net name without the netlist's `_<n>`
+/// suffix for a second net of one label, and only that suffix.
+#[test]
+fn a_deduplicated_net_name_matches_its_label() {
+    assert_eq!(undeduped("GND_4"), "GND");
+    assert_eq!(undeduped("GND"), "GND");
+    assert_eq!(undeduped("VCC_3V3"), "VCC_3V3", "not a number");
+    assert_eq!(undeduped("_2"), "_2", "no base");
+    assert_eq!(undeduped("NET_"), "NET_", "no number");
 }
