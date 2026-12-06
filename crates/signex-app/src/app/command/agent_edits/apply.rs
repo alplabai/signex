@@ -313,5 +313,18 @@ pub(in crate::app::command) fn apply_edits(app: &mut Signex, args: &CommandArgs)
         );
     }
     let label = label_for(text(args, "summary"), &specs);
+    land_person_drafts(app);
     run_group(app, &path, &sheets, &edits, label)
+}
+
+/// What the person is typing lands before the list's transactions open: the
+/// timing Source drafts of every sheet, from every Properties, and a drawing
+/// value still being typed, each as its own undo step outside the agent's
+/// group, kept when the list refuses (#3577, as #3522 does for one command).
+/// After the revision checks, as a request checks `if_revision` before its
+/// own settle. A transaction would land the drawing value in the engine
+/// too, but leave the box's edit open and the sheet not marked unsaved.
+fn land_person_drafts(app: &mut Signex) {
+    app.commit_live_drawing_edit_where(|_| true);
+    app.commit_timing_drafts_where(&|_| true);
 }
