@@ -29,6 +29,7 @@ impl Signex {
     pub(crate) fn dispatch_bom_studio_message(&mut self, msg: BomStudioMsg) -> Task<Message> {
         match msg {
             BomStudioMsg::Tab { project_id, event } => self.bom_studio_event(project_id, event),
+            BomStudioMsg::Refresh(msg) => self.dispatch_bom_refresh(msg),
             BomStudioMsg::Built {
                 project_id,
                 generation,

@@ -91,6 +91,8 @@ pub struct BomStudioTab {
     pub drag: Option<StudioColumn>,
     pub built: Option<StudioBuilt>,
     pub build: BuildState,
+    /// A Refresh prices run is going: the button is inert until it ends.
+    pub refreshing: bool,
 }
 
 impl Default for BomStudioTab {
@@ -122,6 +124,7 @@ impl BomStudioTab {
             drag: None,
             built: None,
             build: BuildState::default(),
+            refreshing: false,
         }
     }
 

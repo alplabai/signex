@@ -50,6 +50,7 @@ pub mod pin_name_match;
 pub mod placed_value;
 pub mod pricing;
 pub mod pricing_refresh;
+pub mod pricing_refresh_rows;
 pub mod primitive;
 pub mod range_filter;
 #[cfg(feature = "local-git")]
@@ -156,6 +157,7 @@ pub use pricing_refresh::{
     ClientResult, ClientUnavailable, FailureKind, PricingRefreshReport, RowFailure,
     refresh_library_pricing, refresh_pricing_for_rows,
 };
+pub use pricing_refresh_rows::refresh_selected_pricing;
 pub use primitive::{
     BODY_ALTERNATE, BODY_COMMON, BODY_NORMAL, Body3D, BodyShape, CHAIN_ARC_SAMPLES,
     CHAIN_ENDPOINT_EPSILON_MM, ChainError, ChainSegment, ComponentType, ContainerMerge, Drill,

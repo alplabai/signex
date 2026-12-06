@@ -114,3 +114,18 @@ bom-studio-no-line-text = Pick a line to see its parameters.
 bom-studio-overage-not-kept = The Overage was not kept for the project: { $why }
 bom-studio-preset-title = Save column preset
 bom-studio-preset-not-saved = The column preset was not saved: { $why }
+
+# Refresh prices (#2793, live prices unit).
+bom-studio-refresh = Refresh prices
+bom-studio-refreshing = Refreshing…
+# Messages lines. $count is a number of parts, $updated and $failed too.
+bom-studio-refresh-done = Prices refreshed for { $count } parts. Fixed picks keep their cell.
+bom-studio-refresh-partial = Prices refreshed for { $updated } parts; { $failed } could not be refreshed and keep their old price.
+bom-studio-refresh-none = No price was refreshed. The old prices and their time stay.
+bom-studio-refresh-nothing = No line has a library part whose price can be refreshed.
+# $distributor is the distributor's name, $count the parts, $why the reason.
+bom-studio-refresh-failed = Prices from { $distributor } were not refreshed ({ $count } parts): { $why }
+# $library is the library's name, $why the reason.
+bom-studio-refresh-library-failed = Prices of library { $library } were not refreshed: { $why }
+bom-studio-refresh-not-run = Prices were not refreshed: { $why }
+bom-studio-refresh-busy = Prices were not refreshed: another pricing refresh is still running.

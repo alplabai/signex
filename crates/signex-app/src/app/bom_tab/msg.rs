@@ -18,6 +18,8 @@ impl From<BomStudioMsg> for Message {
 /// build that finished, or a kept setting that was written.
 #[derive(Debug, Clone)]
 pub enum BomStudioMsg {
+    /// Refresh prices: pressed, finished, or the libraries read again.
+    Refresh(super::refresh::RefreshMsg),
     /// Something happened in `project_id`'s tab.
     Tab {
         project_id: ProjectId,
