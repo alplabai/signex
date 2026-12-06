@@ -15,7 +15,6 @@ use signex_app::headless::{
 };
 use signex_app::io_ports::HeadlessAnswers;
 use signex_app::task_driver::TaskDriver;
-use signex_types::project::{ErcRules, RuleProfile};
 
 use crate::edits::{authorize_edits, named_document_paths, scrub_sheets};
 use crate::policy::{Approved, Policy};
@@ -39,12 +38,13 @@ pub struct Session {
 }
 
 impl Session {
-    /// Boot the app with `project` open (a `.snxprj`, or a loose sheet), with
-    /// an explicit ERC profile, and wait until it is loaded.
+    /// Boot the app with `project` open (a `.snxprj`, or a loose sheet),
+    /// checking a project that stores no rules with the user's `User
+    /// Default` profile (read, never written; #3600), and wait until it is
+    /// loaded.
     pub fn start(project: PathBuf, policy: Policy, run_id: String) -> Result<Self, String> {
         let (project_dir, roots) = folder_and_roots(&project)?;
-        let rules = RuleProfile::new("Signex headless default", "1", ErcRules::default());
-        let (mut app, boot) = Signex::boot_headless(vec![project.clone()], &rules)
+        let (mut app, boot) = Signex::boot_headless_with_user_default(vec![project.clone()])
             .map_err(|error| error.to_string())?;
         let mut driver = TaskDriver::new();
         driver
@@ -63,10 +63,9 @@ impl Session {
             return Err(format!("could not open {}: {detail}", project.display()));
         }
         diagnostics::log_info(format!(
-            "[run {run_id}] opened {}; ERC rules: {} v{}",
+            "[run {run_id}] opened {}; rules of a project that stores none: {}",
             project.display(),
-            rules.name,
-            rules.version
+            app.machine_rule_source()
         ));
         // A run that may not write leaves the project folder as it found it:
         // no `.signex/`, no journals. One that may save journals what it does.

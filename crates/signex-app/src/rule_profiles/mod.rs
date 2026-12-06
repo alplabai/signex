@@ -37,8 +37,17 @@ pub const USER_DEFAULT_PROFILE_NAME: &str = "User Default";
 /// Folder of the user's profile library, or `None` when the platform has no
 /// config directory.
 pub fn profiles_dir() -> Option<PathBuf> {
-    Some(crate::config_root::config_root()?.join("rule-profiles"))
+    Some(crate::config_root::config_root()?.join(PROFILES_DIR_NAME))
 }
+
+/// The profile library in the user's own config root, past a headless run's
+/// throwaway one: read-only, for the `User Default` profile a headless check
+/// runs with (#3600, the carve-out of [`crate::config_root::user_config_root`]).
+pub fn user_profiles_dir() -> Option<PathBuf> {
+    Some(crate::config_root::user_config_root()?.join(PROFILES_DIR_NAME))
+}
+
+const PROFILES_DIR_NAME: &str = "rule-profiles";
 
 /// File name a profile of `name` is stored under: lower-case, anything that
 /// is not a letter or digit collapsed to `-`.

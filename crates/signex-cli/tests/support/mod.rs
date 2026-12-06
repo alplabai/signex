@@ -341,12 +341,26 @@ pub fn run_cli(args: &[&str], stdin: impl AsRef<[u8]>) -> Output {
 }
 
 /// [`run_cli`] with environment variables set for the child. Unless `env`
-/// names `XDG_RUNTIME_DIR`, the child's agent registry is a folder of its own.
+/// names `XDG_RUNTIME_DIR`, the child's agent registry is a folder of its own;
+/// unless it names `HOME`, `XDG_CONFIG_HOME` or the test user config root,
+/// they are an empty folder too, so the child never reads the developer's
+/// own config (such as their `User Default` rule profile, #3600).
+/// Windows runs of `-p signex-cli` stay non-hermetic: its config folder comes
+/// from the Known Folder API, not the environment.
 pub fn run_cli_env(args: &[&str], stdin: impl AsRef<[u8]>, env: &[(&str, &Path)]) -> Output {
     let runtime = tempfile::tempdir().expect("runtime dir");
+    let home = tempfile::tempdir().expect("home dir");
+    let config = home.path().join(".config");
+    let user_root = home.path().join("user-config");
     let mut child = Command::new(env!("CARGO_BIN_EXE_signex-cli"))
         .args(args)
         .env("XDG_RUNTIME_DIR", runtime.path())
+        .env("HOME", home.path())
+        .env("XDG_CONFIG_HOME", &config)
+        .env(
+            signex_app::config_root::TEST_USER_CONFIG_ROOT_ENV,
+            &user_root,
+        )
         .envs(env.iter().copied())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

@@ -1542,7 +1542,8 @@ too):
  "lapsed": [{"kind": "finding", "rule_id": "...", "objects": ["..."], "...": "..."}],
  "warnings": ["ERC: sheet /abs/x.snxsch could not be read (<error>)",
    "ERC: sheet /abs/../y.snxsch is not read: /abs/../y.snxsch is outside the project folder (or a link out of it); a headless run does not read it"],
- "rule_set": {"source": "project", "profile": "...", "sha256": "<64 hex>"},
+ "rule_set": {"source": "project", "profile": "...", "sha256": "<64 hex>",
+   "rule_source": "project"},
  "baseline": {"run": 1, "new": ["<key>"], "gone": ["<key>"]}}
 ```
 
@@ -1578,8 +1579,17 @@ too):
 - `rule_set` (a field every check may fill, its content the check's own):
   for ERC, `source` (`project`: the project's stored rule set; `machine`:
   this machine's ERC rules, used when the project has none or one this build
-  cannot read), `profile` (the profile it was saved from, or `null`) and
-  `sha256` (the rule set's hash, as the ERC report prints it).
+  cannot read), `profile` (the profile it was saved from, or `null`),
+  `sha256` (the rule set's hash, as the ERC report prints it), `rule_source`
+  and, when the built-in defaults ran, `rule_source_note` (why).
+- `rule_source` (#3600, ERC and DRC): `project` (the project's stored rule
+  set), `user_default` (the user's `User Default` rule profile, as the window
+  uses it) or `built_in_defaults`. A headless run reads `User Default`,
+  read-only, from the user's own config root (see "Security"); with no such
+  file (CI, a fresh machine) the built-in defaults run and
+  `rule_source_note` says the profile does not exist. A file that does not
+  read is left as it is, the built-in defaults run, and the note (also in
+  `warnings`) says it could not be read and why, as the window warns.
 - For a sheet of a project, in a headless run or for an agent, the check
   reads from disk only what a query may read (`docs/AGENT_SOCKET.md`,
   "Security"): a page, the root, a child sheet or `erc.dsl` outside the
@@ -1727,8 +1737,10 @@ The answer is a check report (above), `"check": "drc"`:
   taken from the default; then one line per keepout and per item the run
   could not check (#2300).
 - `rule_set`: `source` (`project` or `machine`), `profile` (as for ERC),
-  `sha256` (the hash of the `drc` section the run used), `clearance_nm` and
-  `from_default` (no clearance set in Board Setup).
+  `sha256` (the hash of the `drc` section the run used), `clearance_nm`,
+  `from_default` (no clearance set in Board Setup), and `rule_source` and
+  `rule_source_note` (as for ERC; the profile layer is the `drc` section of
+  `User Default`).
 - `waived` and `lapsed` come from the board's own waivers, the ones the DRC
   panel and Run DRC read (`[board_options] drc_waivers` in the `.snxpcb`,
   #2307). A waived finding is in `waived` with its waiver, not in
@@ -4130,7 +4142,12 @@ is enforced before the app sees a command.
   it. See `docs/KEYBOARD_SHORTCUTS.md`, "Key bindings from the CLI". A second,
   read-only one (#2977): a run that holds `run-cells` reads the Python-cell
   answers kept in the user's `prefs.json`, so its export runs only the
-  cells the person allowed for that project folder. Nothing else in the run
+  cells the person allowed for that project folder. A third, read-only one
+  (#3600, decided by Hakan 2026-12-06): the run reads the user's `User
+  Default` rule profile (`rule-profiles/user-default.snxrules`) once at
+  start, so `check_erc` and `check_drc` of a project that stores no rules
+  check it as the window does; it never writes it (an edit of the machine's
+  rules in the run lands in the throwaway root). Nothing else in the run
   reads the user's config.
   Launching a browser, viewer or file manager is refused by
   the app's headless ports. Every `library` command is `gui_only` but a

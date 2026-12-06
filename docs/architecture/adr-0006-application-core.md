@@ -8,6 +8,7 @@
 - **Amended 2026-12-01** (Hakan, 2026-12-01/02 design thread): the crate name `signex-core` (epic D4); `CoreEvent` and its payload types move down into `signex-commands` (epic D11); the terms shell, configurator and effect runner (Bernhardt's functional core, imperative shell); `ports/` split out; one context list. Each changed place carries an "amended 2026-12-01" note.
 - **Amended 2026-12-02** (Hakan, 2026-12-01/02 design thread and the decisions of 2026-12-02): the module map (`project/` and `document/` as separate contexts; `registry.rs`, `DocumentKind` and a registry open at construction; the contexts `notebook/`, `output/`, `requirements/` and `vcs/`), "One IO path", the crates and the port table, the effect contract (N10), admission and confine (N12), origins, `PersonalStore` (N11), fonts (N4), "Native IO", wake-ups, compatibility, S3, the slice gates and a new section "Open decisions". Each changed place carries an "amended 2026-12-02" note. Two items are conditions from the refutation of the port design, not decisions: the path-operation walkthroughs before `SaveBarrier` goes, and the separate git commit policy.
 - **Amended 2026-12-02 (ADR-0007):** [ADR-0007](adr-0007-cloud-boundary.md) D5 and #2431 are accepted, with Hakan's decision and [Caner's ack](https://github.com/alplabai/signex/pull/3454#issuecomment-7356127164); the rest of ADR-0007 stays proposed. The domain-crate IO lint runs in CI. CI checks the viewer's crates for wasm32 (ci.yml, 'Check the viewer core for wasm32'); driving that check from the DOMAIN set is still to do. The browser viewer is a system that hosts no core. The places it amends carry a pointer.
+- **Amended 2026-12-06** (Hakan): "Where the tiers live" in "Testing through the ports": one test binary with a module per tier until the lift, the core tier in its own test crate at slice 9 (choice 8, #3601).
 - **Scope:** an iced-free application core shared by the GUI, `signex-cli` and later front ends; the crates `signex-commands`, `signex-i18n-ids`, `signex-core`, `signex-io`, the `signex-io-<env>` adapters and `signex-shell-io` (all but the first two planned)
 - **Amends:** [ADR-0001](adr-0001-app-structure-and-boundaries.md) A1, A2, A3.2, D1, D5, D8 and three Part C bullets, each of which carries a short note pointing here
 - **Builds on:** [ADR-0003](adr-0003-deferred-work-and-consistent-history.md) (owed work, the boundary flush, late results)
@@ -844,6 +845,15 @@ A listed helper is a loophole: a new test that calls a helper that writes the st
 
 A trial on trunk `d771b66fb` (`interaction_state` only) lists about 500 functions, tests and helpers, and runs in a few seconds. Six controls fail it as they should: a planted write in a `*_tests.rs` file, a write through a `&mut` alias, two forging functions with one name, a stale entry, a duplicate, and a line added against base. Close to a thousand more tests reach a listed helper; matching by name alone would have counted half again as many, the files that keep a helper of their own under the same name. Those callers are recorded once when the helper-call check lands and are not rewritten; from then on the list only shrinks. An earlier trial missed every `*_tests.rs` file, which is why the controls now include one.
 
+### Where the tiers live
+
+*Amended 2026-12-06 (maintainer decision, Hakan; #3601).*
+
+A tier is a unit of the test suite, not yet a crate. Until the lift, the core lives inside `signex-app` (`src/app/core/`), and `test_adapter` drives the whole `Signex`. A separate "core tests" crate would therefore link the same `signex-app`, iced and wgpu included, as a second test binary: it would gain no isolation and add one more link. What costs build time is the number of test binaries, each of which links `signex-app` once (#3586).
+
+- **Until the lift:** `signex-app`'s integration tests are one binary, `crates/signex-app/tests/it/main.rs`, with one module per tier: `it/core/` drives the core through `test_adapter`, `it/gui/` drives `Signex::update` through `test_gui`, and `it/fixtures/` holds shared start states (#3503). CI can run one tier by module filter. The drivers stay inside `signex-app`, behind the `__internal_tests` feature, because they call its crate-private front doors. #3601 does the move once its scope is set against #2966.
+- **At the lift (slice 9):** the core tier moves into a test crate over `signex-core` and `signex-io-memory` (with the contract crates they expose, such as `signex-commands`) and no GUI crate: no iced, wgpu or winit. It links no GUI stack, and the compiler then holds it to the core's public port. Its tests move by swapping the driver (Rules, "Two layers"), not by rewriting them. The GUI tier stays in `signex-app`'s single binary.
+
 ### Choices
 
 1. **Record:** [x] this section in ADR-0006 · [ ] a `docs/DECISIONS.md` row only · [ ] neither
@@ -853,6 +863,7 @@ A trial on trunk `d771b66fb` (`interaction_state` only) lists about 500 function
 5. **Ratchet mode:** [x] blocks from the pilot, with the base comparison, the helper-call check and the `approved` line · [ ] reports only during the pilot, blocks after it · [ ] none
 6. **Test (e) from #2558** (`held_rotate_window_tests.rs` sets `wire_drawing` with no point placed): [x] stays listed until a driver scenario reaches that state; rebuilt on it if one does, deleted with its own issue if the state proves unreachable · [ ] rebuilt now on the undocked-schematic route · [ ] deleted now (a behaviour change with its own issue)
 7. **Pilot:** [x] the #2966 set (`held_rotate_window_tests.rs`, the `pcb_placement_window_tests.rs` rig), where its pass criteria are defined · [ ] smaller
+8. **Where the tiers live** (2026-12-06, #3601): [x] one integration-test binary in `signex-app` with a module per tier until the lift; at slice 9 the core tier becomes its own test crate over `signex-core` and `signex-io-memory`, with no GUI crate · [ ] two test crates now (core and GUI) · [ ] one binary per test file, as before
 
 ### Sources
 

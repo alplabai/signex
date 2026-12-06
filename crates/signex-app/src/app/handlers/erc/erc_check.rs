@@ -36,14 +36,18 @@ impl Signex {
         sheet: &Path,
         project: Option<&LoadedProject>,
     ) -> impl FnOnce() -> CheckReport + Send + 'static {
-        let (inputs, notes) = self.erc_check_inputs(sheet, project);
+        let (inputs, mut notes) = self.erc_check_inputs(sheet, project);
         let confined = self.headless_answers().is_some() || self.agent.serving;
         let confine = project.filter(|_| confined).map(|p| p.dir().to_path_buf());
-        let rule_set = json!({
-            "source": if project.and_then(|p| p.data.rules.as_ref()).is_some() { "project" } else { "machine" },
+        let stores_rules = project.and_then(|p| p.data.rules.as_ref()).is_some();
+        let mut rule_set = json!({
+            "source": if stores_rules { "project" } else { "machine" },
             "profile": inputs.rule_set.profile_name,
             "sha256": inputs.rule_set.sha256,
         });
+        if let Some(fields) = rule_set.as_object_mut() {
+            notes.extend(self.insert_rule_source(stores_rules, fields));
+        }
         move || {
             let report = erc_check_report(inputs, confine.as_deref(), notes);
             report.with_rule_set(rule_set)
