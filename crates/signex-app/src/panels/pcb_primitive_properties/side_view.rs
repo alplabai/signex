@@ -253,3 +253,7 @@ mod tests;
 #[cfg(test)]
 #[path = "side_view_protection_tests.rs"]
 mod protection_tests;
+
+#[cfg(test)]
+#[path = "side_view_links_tests.rs"]
+mod links_tests;
