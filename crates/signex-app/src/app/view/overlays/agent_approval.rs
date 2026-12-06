@@ -1,7 +1,9 @@
-//! The agent approval line (#2274): one line at the bottom of the main window
-//! while an agent's request waits for the person's answer, with Allow, Allow
-//! for this session and Deny. Never a dialog: only the line takes the
-//! pointer, so the person keeps working around it.
+//! The agent approval line (#2274): one line at the bottom of every open
+//! window (an agent may act on an undocked board, #2550) while an agent's
+//! request waits for the person's answer, with Allow, Allow for this
+//! session and Deny; an answer in any window answers it (#3320). Never a
+//! dialog: only the line takes the pointer, so the person keeps working
+//! around it.
 
 use super::*;
 use iced::widget::{Row, Space, column, container};
@@ -15,14 +17,11 @@ const TS: crate::styles::TypeScale = crate::styles::TypeScale::DEFAULT;
 const SP: crate::styles::Spacing = crate::styles::Spacing::DEFAULT;
 
 impl Signex {
-    /// The line for the oldest waiting request, in the main window only.
-    pub(in crate::app::view) fn agent_approval_overlay(
-        &self,
-        window_id: iced::window::Id,
-    ) -> Option<Element<'_, Message>> {
-        if self.ui_state.main_window_id != Some(window_id) {
-            return None;
-        }
+    /// The line for the oldest waiting request, the same in every window
+    /// (decided by Caner 2026-12-06, #3320). Its answers are greyed while
+    /// the last answer's guard is on.
+    pub(in crate::app::view) fn agent_approval_overlay(&self) -> Option<Element<'_, Message>> {
+        let inert = self.agent.permission.answer_guard.is_some();
         let pending = &self.agent.permission.pending;
         let (ticket, oldest) = pending.iter().next()?;
         let i18n = &self.ui_state.i18n;
@@ -34,7 +33,7 @@ impl Signex {
             "command" => oldest.request.command.as_str(),
             "document" => oldest.document.as_str(),
         );
-        let strip = approval_strip(*ticket, line, pending.len() - 1, tokens, i18n);
+        let strip = approval_strip(*ticket, line, pending.len() - 1, inert, tokens, i18n);
         let above_status_bar = crate::status_bar::status_bar_height(tokens) + SP.m;
         Some(
             column![
@@ -49,18 +48,20 @@ impl Signex {
     }
 }
 
-/// The request, how many more wait, and the three answers, on one line.
+/// The request, how many more wait, and the three answers, on one line;
+/// `inert` greys the answers (#3320).
 fn approval_strip<'a>(
     ticket: u64,
     line: Localized,
     more: usize,
+    inert: bool,
     tokens: &ThemeTokens,
     i18n: &I18n,
 ) -> Element<'a, Message> {
     use crate::styles::DialogButtonKind as Kind;
     let r = crate::styles::tokens::resolve(tokens);
     let answer = |answer| {
-        Some(Message::Agent(AgentMsg::ApprovalAnswered {
+        (!inert).then_some(Message::Agent(AgentMsg::ApprovalAnswered {
             ticket,
             answer,
         }))
@@ -130,19 +131,70 @@ fn approval_strip<'a>(
 mod tests {
     use super::*;
 
-    /// The line shows only while a request waits, in the main window.
-    #[test]
-    fn the_line_shows_while_a_request_waits_and_only_in_the_main_window() {
+    use crate::app::state::WindowKind;
+
+    const WINDOW: iced::Size = iced::Size::new(1400.0, 900.0);
+
+    /// The app with a main window and an undocked board window; their ids.
+    fn two_windows() -> (Signex, iced::window::Id, iced::window::Id) {
         let mut app = crate::app::agent::tests::app_at_work();
         let main = iced::window::Id::unique();
         app.ui_state.main_window_id = Some(main);
-        assert!(app.agent_approval_overlay(main).is_none());
-        crate::app::agent::tests::park_a_request(&mut app);
-        assert!(app.agent_approval_overlay(main).is_some());
-        assert!(
-            app.agent_approval_overlay(iced::window::Id::unique())
-                .is_none()
+        let board = iced::window::Id::unique();
+        app.ui_state.windows.insert(
+            board,
+            WindowKind::UndockedTab {
+                path: std::path::PathBuf::from("board.snxpcb"),
+                title: "board".to_string(),
+            },
         );
+        (app, main, board)
+    }
+
+    /// How many overlay layers `window` paints.
+    fn layers(app: &Signex, window: iced::window::Id) -> usize {
+        app.collect_overlays(None, window).len()
+    }
+
+    /// Whether a click on the line's Allow sends an answer.
+    fn allow_answers(app: &Signex) -> bool {
+        let allow = t!(app.ui_state.i18n, ids::OVERLAY_AGENT_APPROVAL_ALLOW).into_string();
+        let line = || app.agent_approval_overlay().expect("the line");
+        let laid = crate::layout_probe::lay_out_texts(line(), WINDOW);
+        let at = crate::layout_probe::find(&laid, &allow).bounds.center();
+        crate::layout_probe::messages_on_click_at(line(), WINDOW, None, at)
+            .iter()
+            .any(|m| matches!(m, Message::Agent(AgentMsg::ApprovalAnswered { .. })))
+    }
+
+    /// #3320 (Caner, 2026-12-06): while a request waits, the line paints in
+    /// every open window, an undocked board's too; once it is answered it
+    /// is gone from all of them.
+    #[test]
+    fn the_line_shows_in_every_window_and_an_answer_clears_it_in_all() {
+        let (mut app, main, board) = two_windows();
+        let (main_before, board_before) = (layers(&app, main), layers(&app, board));
+        crate::app::agent::tests::park_a_request(&mut app);
+        assert_eq!(layers(&app, main), main_before + 1, "the main window");
+        assert_eq!(layers(&app, board), board_before + 1, "the undocked board");
+        let ticket = *app.agent.permission.pending.keys().next().expect("waits");
+        let _ = app.update(Message::Agent(AgentMsg::ApprovalAnswered {
+            ticket,
+            answer: ApprovalAnswer::Deny,
+        }));
+        assert_eq!(layers(&app, main), main_before, "gone from the main window");
+        assert_eq!(layers(&app, board), board_before, "and from the board's");
+    }
+
+    /// #3320: while the answer guard is on, the line's answers are greyed
+    /// and a click on Allow sends nothing.
+    #[test]
+    fn the_answers_are_greyed_while_the_guard_is_on() {
+        let (mut app, ..) = two_windows();
+        crate::app::agent::tests::park_a_request(&mut app);
+        assert!(allow_answers(&app), "live with no guard");
+        app.agent.permission.answer_guard = Some(1);
+        assert!(!allow_answers(&app), "greyed while the guard is on");
     }
 
     /// The line's wording, as #2274 asks for it.

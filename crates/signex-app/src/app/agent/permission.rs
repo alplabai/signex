@@ -27,6 +27,11 @@ use crate::keymap::permission::{AgentPermissionMode, PermissionClass, Permission
 /// How long a request waits for the person's answer before it is refused.
 pub(crate) const APPROVAL_TIMEOUT: Duration = Duration::from_secs(60);
 
+/// How long the next request's answers take no click after the person
+/// answered one, so the second click of a double-click on Allow does not
+/// answer it (decided by Caner 2026-12-06, #3320).
+pub(crate) const ANSWER_GUARD: Duration = Duration::from_millis(400);
+
 /// A connection as the person sees it: its process and the name its client
 /// gives. Session allowances and a connection's own mode belong to it.
 pub type AgentPeer = (Option<u32>, Option<String>);
@@ -82,6 +87,12 @@ pub(crate) struct PermissionState {
     /// The requests waiting for the person's answer, by ticket (oldest
     /// first).
     pub(crate) pending: BTreeMap<u64, PendingApproval>,
+    /// Set by an answer for [`ANSWER_GUARD`]: the next request's answers
+    /// are greyed and an answer is dropped. The number names the guard, so
+    /// an older guard's end leaves a newer one on.
+    pub(crate) answer_guard: Option<u64>,
+    /// The number the next guard takes.
+    guards: u64,
 }
 
 impl PermissionState {
@@ -278,7 +289,7 @@ impl Signex {
     /// One timer per waiting request: it reports the ticket timed out after
     /// [`APPROVAL_TIMEOUT`], and ends with the wait (an answer drops it).
     pub(super) fn approval_timers(&self) -> Subscription<Message> {
-        Subscription::batch(self.agent.permission.pending.keys().map(|ticket| {
+        let timeouts = self.agent.permission.pending.keys().map(|ticket| {
             Subscription::run_with(*ticket, |ticket| {
                 let ticket = *ticket;
                 iced::futures::stream::once(async move {
@@ -286,19 +297,47 @@ impl Signex {
                     Message::Agent(AgentMsg::ApprovalTimedOut { ticket })
                 })
             })
-        }))
+        });
+        // The answer guard's end (#3320), while one is on.
+        let guard = self.agent.permission.answer_guard.map(|guard| {
+            Subscription::run_with(("agent-answer-guard", guard), |(_, guard)| {
+                let guard = *guard;
+                iced::futures::stream::once(async move {
+                    tokio::time::sleep(ANSWER_GUARD).await;
+                    Message::Agent(AgentMsg::AnswerGuardEnded { guard })
+                })
+            })
+        });
+        Subscription::batch(timeouts.chain(guard))
+    }
+
+    /// The answer guard `guard` ran its time: the waiting request's answers
+    /// take clicks again. An older guard's end leaves a newer one on.
+    pub(super) fn handle_answer_guard_ended(&mut self, guard: u64) {
+        let state = &mut self.agent.permission;
+        if state.answer_guard == Some(guard) {
+            state.answer_guard = None;
+        }
     }
 
     /// The person answered the request waiting on `ticket`. An answer to a
-    /// request already answered (or timed out) does nothing.
+    /// request already answered (or timed out) does nothing, and neither
+    /// does one within [`ANSWER_GUARD`] of the last answer (#3320): its
+    /// buttons were greyed.
     pub(super) fn handle_approval_answered(
         &mut self,
         ticket: u64,
         answer: ApprovalAnswer,
     ) -> Task<Message> {
+        if self.agent.permission.answer_guard.is_some() {
+            return Task::none();
+        }
         let Some(pending) = self.agent.permission.pending.remove(&ticket) else {
             return Task::none();
         };
+        let state = &mut self.agent.permission;
+        state.guards += 1;
+        state.answer_guard = Some(state.guards);
         let event = match answer {
             ApprovalAnswer::Deny => {
                 let journaled = self.journal_approval(&pending, "denied");
