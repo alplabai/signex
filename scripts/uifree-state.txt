@@ -108,9 +108,9 @@ struct crates/signex-app/src/persist/document_save.rs DocumentSaveJob
 struct crates/signex-app/src/persist/document_save.rs InFlight
 struct crates/signex-app/src/app/state/mod.rs MovedProjectDir
 # Check results and profiles (slice 4b): kept ERC runs, the ERC outcome, the
-# ERC run state and results, the board DRC, the profile file writes waiting their turn, and from UiState the
-# ERC/profile/machine/io fields plus the listed extras (`pin_matrix_overrides`,
-# ERC configuration persisted beside `erc_severity_override`). Every new
+# ERC run state and results, the machine's rule set (#2448), the board DRC,
+# the profile file writes waiting their turn, and from UiState the
+# ERC/profile/machine/io fields. Every new
 # `erc_*`, `profile_*` or `machine_*` field of UiState is scanned. Each `!`
 # below is a scan boundary, not a waiver: the field is GUI state, not
 # core-bound data. They are the waiver being typed, the dialog flag, the
@@ -127,6 +127,7 @@ struct crates/signex-app/src/app/core/check_runs.rs KeptRun
 struct crates/signex-app/src/app/core/checks/erc.rs ErcRunOutcome
 struct crates/signex-app/src/app/core/checks/erc.rs WaivedFinding
 struct crates/signex-app/src/app/core/checks/erc.rs ErcRun
+struct crates/signex-app/src/app/core/checks/machine_rules.rs MachineRules
 struct crates/signex-app/src/app/core/checks/drc.rs PcbDrc
 struct crates/signex-app/src/app/core/checks/drc.rs DrcDone
 struct crates/signex-app/src/app/core/checks/drc.rs DrcInput
@@ -135,7 +136,7 @@ struct crates/signex-app/src/app/state/rule_profile_ui.rs Dispatch
 struct crates/signex-app/src/app/state/rule_profile_ui.rs WriteGate
 enum crates/signex-app/src/app/state/rule_profile_ui.rs QueuedWrite
 enum crates/signex-app/src/rule_profiles/manage.rs RuleEdit
-struct crates/signex-app/src/app/state/ui.rs UiState erc_*,!erc_waive_draft,!erc_dialog_open,!erc_focus_global_index,!erc_rule_list,profile_*,!profile_manager,machine_*,io,pin_matrix_overrides
+struct crates/signex-app/src/app/state/ui.rs UiState erc_*,!erc_waive_draft,!erc_dialog_open,!erc_focus_global_index,!erc_rule_list,profile_*,!profile_manager,machine_*,io
 # The agent journal (slice 5a).
 struct crates/signex-app/src/app/agent/journal/queue.rs JournalQueue
 struct crates/signex-app/src/app/agent/journal/queue.rs ProjectQueue

@@ -149,8 +149,8 @@ impl Signex {
             None => signex_output::ErcReportRuleSet {
                 profile_name: None,
                 sha256: signex_erc::project_rules::seed_from_overrides(
-                    &self.ui_state.erc_severity_override,
-                    &self.ui_state.pin_matrix_overrides,
+                    &self.document_state.machine_rules.severity,
+                    &self.document_state.machine_rules.pin_matrix,
                 )
                 .sha256_hex(),
             },
@@ -658,7 +658,7 @@ impl Signex {
             Ok(_) => {}
             Err(why) => {
                 crate::diagnostics::log_warning(why);
-                self.ui_state.machine_rules_locked = Some(why.clone());
+                self.document_state.lock_machine_rules(why.clone());
             }
         }
         Self::load_user_default_task()

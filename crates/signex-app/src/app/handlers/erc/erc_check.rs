@@ -115,8 +115,8 @@ impl Signex {
                     .into_iter()
                     .collect();
                 (
-                    self.ui_state.erc_severity_override.clone(),
-                    self.ui_state.pin_matrix_overrides.clone(),
+                    self.document_state.machine_rules.severity.clone(),
+                    self.document_state.machine_rules.pin_matrix.clone(),
                     notes,
                 )
             }

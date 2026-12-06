@@ -30,9 +30,10 @@ fn a_project_rule_set_overrides_the_machine_preferences() {
         HashMap::new(),
         HashMap::from([(RuleKind::DanglingWire, Severity::Error)]),
     ] {
-        app.ui_state.erc_severity_override = machine_prefs;
-        app.ui_state
-            .pin_matrix_overrides
+        app.document_state.machine_rules.severity = machine_prefs;
+        app.document_state
+            .machine_rules
+            .pin_matrix
             .insert((0, 0), Severity::Error);
         let (_, inputs) = app.begin_erc_run();
         resolved.push(inputs.overrides);
@@ -52,8 +53,9 @@ fn a_project_without_rules_still_uses_the_machine_preferences() {
     let dir = std::env::temp_dir().join(format!("signex-erc-norules-{}", uuid::Uuid::now_v7()));
     let mut app = app_workspace(&dir.to_string_lossy(), &["a_root.snxsch"]);
     assert!(app.document_state.projects[0].data.rules.is_none());
-    app.ui_state
-        .erc_severity_override
+    app.document_state
+        .machine_rules
+        .severity
         .insert(RuleKind::DanglingWire, Severity::Off);
     let (_, inputs) = app.begin_erc_run();
     assert_eq!(inputs.overrides[&RuleKind::DanglingWire], Severity::Off);
@@ -92,8 +94,9 @@ fn an_unreadable_project_rule_set_falls_back_to_the_machine_preferences() {
     project.rules = parsed.rules;
     project.unknown = parsed.unknown;
 
-    app.ui_state
-        .erc_severity_override
+    app.document_state
+        .machine_rules
+        .severity
         .insert(RuleKind::DanglingWire, Severity::Error);
     let (_, inputs) = app.begin_erc_run();
     assert_eq!(inputs.overrides[&RuleKind::DanglingWire], Severity::Error);

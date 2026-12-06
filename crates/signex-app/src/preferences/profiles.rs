@@ -286,8 +286,8 @@ mod tests {
             rule_profiles::save_named_profile(lib, "Company", "1.0", ErcRules::default(), false)
                 .unwrap();
             let (mut app, _) = Signex::new();
-            app.ui_state.erc_severity_override.clear();
-            app.ui_state.pin_matrix_overrides.clear();
+            app.document_state.machine_rules.severity.clear();
+            app.document_state.machine_rules.pin_matrix.clear();
             relist(&mut app, lib);
             app
         }
@@ -324,7 +324,10 @@ mod tests {
             assert_eq!(shown.get(&RuleKind::UnusedPin), Some(&Severity::Off));
             assert_eq!(
                 shown.get(&RuleKind::UnusedPin),
-                app.ui_state.erc_severity_override.get(&RuleKind::UnusedPin),
+                app.document_state
+                    .machine_rules
+                    .severity
+                    .get(&RuleKind::UnusedPin),
             );
         }
 

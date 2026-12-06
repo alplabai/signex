@@ -20,7 +20,7 @@ fn project_without_rules() -> Signex {
         sheet_with_net("R1", "NET_A", &[]),
     );
     app.document_state.active_path = Some(top);
-    app.ui_state.machine_drc_rules = set("builtin::clearance", "warning");
+    app.document_state.machine_rules.drc = set("builtin::clearance", "warning");
     app
 }
 
@@ -31,7 +31,7 @@ fn clearance(app: &Signex) -> Option<Severity> {
         .document_state
         .active_document_project()
         .and_then(|p| p.data.rules.as_ref());
-    drc_severities(rules, &app.ui_state.machine_drc_rules).of(ViolationKind::Clearance)
+    drc_severities(rules, &app.document_state.machine_rules.drc).of(ViolationKind::Clearance)
 }
 
 fn stores_rules(app: &Signex) -> bool {
@@ -57,7 +57,7 @@ fn storing_erc_rules_in_the_project_keeps_the_drc_severities() {
 #[test]
 fn storing_erc_rules_without_machine_drc_rules_writes_no_drc_key() {
     let mut app = project_without_rules();
-    app.ui_state.machine_drc_rules = DrcRuleSet::default();
+    app.document_state.machine_rules.drc = DrcRuleSet::default();
     let _ = app.handle_store_erc_rules_in_project();
     let rules = app
         .document_state

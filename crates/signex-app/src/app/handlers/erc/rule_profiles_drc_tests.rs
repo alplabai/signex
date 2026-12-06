@@ -11,9 +11,9 @@ use crate::app::handlers::menu::export::tests::app_workspace;
 fn workspace(tag: &str) -> crate::app::Signex {
     let dir = std::env::temp_dir().join(format!("signex-drcprof-{tag}-{}", uuid::Uuid::now_v7()));
     let mut app = app_workspace(&dir.to_string_lossy(), &["a_root.snxsch"]);
-    app.ui_state.erc_severity_override.clear();
-    app.ui_state.pin_matrix_overrides.clear();
-    app.ui_state.machine_drc_rules = DrcRuleSet::default();
+    app.document_state.machine_rules.severity.clear();
+    app.document_state.machine_rules.pin_matrix.clear();
+    app.document_state.machine_rules.drc = DrcRuleSet::default();
     app
 }
 
@@ -182,10 +182,10 @@ fn a_drc_only_edit_marks_the_erc_report_rule_set_modified() {
 #[test]
 fn storing_rules_with_machine_drc_records_no_shipped_profile() {
     let mut app = workspace("machine-drc");
-    app.ui_state.machine_drc_rules.dsl = Some("rule a on via then info".into());
+    app.document_state.machine_rules.drc.dsl = Some("rule a on via then info".into());
     let _ = app.handle_store_erc_rules_in_project();
     let stored = rules(&app);
-    assert_eq!(stored.drc, app.ui_state.machine_drc_rules);
+    assert_eq!(stored.drc, app.document_state.machine_rules.drc);
     assert!(stored.profile.is_none());
 }
 

@@ -25,7 +25,7 @@
 //!
 //! When the marker cannot be written the migration is refused and the app
 //! keeps the machine's rules read-only for the session
-//! (`UiState::machine_rules_locked`), so nothing edited in that session can be
+//! (`MachineRules::locked`), so nothing edited in that session can be
 //! overwritten by the fold of a later launch.
 
 use std::path::Path;

@@ -78,7 +78,7 @@ impl Signex {
         let source = ErcSource::of(project);
         let overrides = match project.data.rules.as_ref() {
             Some(rules) => signex_erc::project_rules::resolve(&rules.erc).severity,
-            None => self.ui_state.erc_severity_override.clone(),
+            None => self.document_state.machine_rules.severity.clone(),
         };
         ErcFacts {
             source,

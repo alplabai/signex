@@ -341,8 +341,9 @@ fn run() {
     let mut driver = TaskDriver::new();
     driver.settle(&mut app, boot).expect("boot settled");
     assert_eq!(
-        app.ui_state
-            .erc_severity_override
+        app.document_state
+            .machine_rules
+            .severity
             .get(&signex_erc::RuleKind::UnusedPin),
         Some(&signex_erc::Severity::Off),
         "the explicit rule profile is in force"

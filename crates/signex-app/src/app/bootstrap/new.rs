@@ -72,7 +72,8 @@ impl Signex {
         });
         // The old prefs.json rules become the user's default profile; here,
         // not in `new`, so a test app never writes a profile library.
-        app.ui_state.machine_rules_loading = crate::rule_profiles::profiles_dir().is_some();
+        app.document_state
+            .expect_machine_rules_load(crate::rule_profiles::profiles_dir().is_some());
         let profile_migration = Self::migrate_default_profile_task();
         let controls_probe = Self::detect_window_controls_task();
         // The one-time macOS shortcut question opens a native dialog and
@@ -566,15 +567,9 @@ impl Signex {
                 erc_focus_global_index: None,
                 pending_profile_update: None,
                 live_erc: Box::new(crate::app::handlers::erc::LiveErc::new(live_erc)),
-                // The machine's rules live in the `User Default` profile; the
-                // boot task loads them (`ErcMsg::UserDefaultLoaded`).
-                erc_severity_override: std::collections::HashMap::new(),
-                machine_drc_rules: Default::default(),
                 profile_manager: Default::default(),
                 default_rule_profile,
-                machine_rules_loading: false,
                 machine_rules_problem: None,
-                machine_rules_locked: None,
                 save_profile_dialog: None,
                 profile_writes: Default::default(),
                 net_colors: std::collections::HashMap::new(),
@@ -606,7 +601,6 @@ impl Signex {
                 parameter_import: None,
                 reorder_picker: None,
                 move_pick: None,
-                pin_matrix_overrides: std::collections::HashMap::new(),
                 erc_rule_list: Default::default(),
                 annotate_locked: std::collections::HashSet::new(),
                 annotate_preview: Default::default(),
@@ -681,6 +675,9 @@ impl Signex {
                 agent_edits: Default::default(),
                 check_runs: Default::default(),
                 erc: Default::default(),
+                // The machine's rules live in the `User Default` profile; the
+                // boot task loads them (`ErcMsg::UserDefaultLoaded`).
+                machine_rules: Default::default(),
                 pcb_drc: Default::default(),
                 reuse_blocks: Default::default(),
                 compiled_design: Default::default(),

@@ -531,7 +531,7 @@ fn a_machine_rule_is_not_offered_as_the_projects() {
     // the group's rule there is not the project's to delete (#3519).
     let (mut app, path, _dir) = app();
     app.document_state.projects[0].data.pcb_file = Some("board.snxpcb".into());
-    app.ui_state.machine_drc_rules.dsl = Some(RULES.into());
+    app.document_state.machine_rules.drc.dsl = Some(RULES.into());
     send(&mut app, LengthMatchingMsg::TabOpened);
     let group = add_ddr(&mut app);
     let facts = app.document_view.panel_ctx.length_matching.clone();

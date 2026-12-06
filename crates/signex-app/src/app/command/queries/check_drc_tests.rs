@@ -284,7 +284,7 @@ fn a_project_rule_layer_is_applied_with_its_severity() {
             .all(|f| !f["rule"].as_str().unwrap().starts_with("user::"))
     );
     // The machine layer is not read once the project stores rules.
-    app.ui_state.machine_drc_rules =
+    app.document_state.machine_rules.drc =
         dsl("rule machine on clearance require clearance >= 5mm then error");
     set_rules(
         &mut app,
@@ -318,7 +318,7 @@ fn a_loose_board_is_checked_with_the_machine_layer_and_says_so() {
     let mut app = project_app(&dir);
     let loose = dir.path().join("elsewhere").join("loose.snxpcb");
     app.open_pcb_tab(loose.clone(), "loose.snxpcb".into(), sample_board());
-    app.ui_state.machine_drc_rules =
+    app.document_state.machine_rules.drc =
         dsl("rule loose_wide on clearance require clearance >= 1mm then info");
     let checked = report(&mut app, &loose, &[]);
     assert_eq!(warnings(&checked)[0], LOOSE_BOARD_WARNING, "{checked}");

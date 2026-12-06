@@ -1,4 +1,6 @@
-//! Check runs (ERC, DRC): run results and their vocabulary.
+//! Check runs (ERC, DRC): run results, their vocabulary and the machine's
+//! rule set.
 
 pub(crate) mod drc;
 pub(crate) mod erc;
+pub(crate) mod machine_rules;

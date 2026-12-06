@@ -10,16 +10,16 @@ use crate::app::{ErcMsg, ErcProfileAction, Signex};
 fn workspace(tag: &str) -> Signex {
     let dir = std::env::temp_dir().join(format!("signex-ercdlg-{tag}-{}", uuid::Uuid::now_v7()));
     let mut app = app_workspace(&dir.to_string_lossy(), &["a_root.snxsch"]);
-    app.ui_state.erc_severity_override.clear();
-    app.ui_state.pin_matrix_overrides.clear();
+    app.document_state.machine_rules.severity.clear();
+    app.document_state.machine_rules.pin_matrix.clear();
     app
 }
 
 fn no_project() -> Signex {
     let (mut app, _) = Signex::new();
     assert!(app.document_state.active_document_project().is_none());
-    app.ui_state.erc_severity_override.clear();
-    app.ui_state.pin_matrix_overrides.clear();
+    app.document_state.machine_rules.severity.clear();
+    app.document_state.machine_rules.pin_matrix.clear();
     app
 }
 
@@ -44,8 +44,9 @@ fn tile_counts_follow_the_machine_rules_and_cover_every_rule() {
         .into_iter()
         .find(|r| r.default_severity() == Severity::Error && !r.is_on_off_only())
         .expect("a rule that defaults to Error");
-    app.ui_state
-        .erc_severity_override
+    app.document_state
+        .machine_rules
+        .severity
         .insert(rule, Severity::Off);
     let after = app.erc_dialog_severity_counts();
     assert_eq!(count_of(after, Severity::Error), errors - 1);
@@ -74,7 +75,7 @@ fn tile_counts_read_the_project_rules_once_it_stores_them() {
     let errors = count_of(app.erc_dialog_severity_counts(), Severity::Error);
     let _ = app.handle_erc_severity_changed(rule, Severity::Warning);
     // The edit went to the project, not the machine.
-    assert!(app.ui_state.erc_severity_override.is_empty());
+    assert!(app.document_state.machine_rules.severity.is_empty());
     assert_eq!(
         count_of(app.erc_dialog_severity_counts(), Severity::Error),
         errors - 1
@@ -195,7 +196,7 @@ fn closing_the_dialog_closes_the_profile_menu() {
 #[test]
 fn the_read_only_notice_has_no_run_of_spaces() {
     let mut app = no_project();
-    app.ui_state.machine_rules_locked = Some("the old file is unreadable.".into());
+    app.document_state.machine_rules.locked = Some("the old file is unreadable.".into());
     let notice = app.machine_rules_notice().expect("a notice while locked");
     assert!(!notice.contains("  "), "double space in {notice:?}");
     assert!(
@@ -207,11 +208,11 @@ fn the_read_only_notice_has_no_run_of_spaces() {
 #[test]
 fn every_machine_rules_notice_has_single_spaces() {
     let mut app = no_project();
-    app.ui_state.machine_rules_locked = None;
-    app.ui_state.machine_rules_loading = true;
+    app.document_state.machine_rules.locked = None;
+    app.document_state.machine_rules.loading = true;
     let loading = app.machine_rules_notice().expect("a notice while loading");
     assert!(!loading.contains("  "), "{loading:?}");
-    app.ui_state.machine_rules_loading = false;
+    app.document_state.machine_rules.loading = false;
     app.ui_state.machine_rules_problem = Some("disk full.".into());
     let problem = app
         .machine_rules_notice()

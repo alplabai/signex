@@ -33,8 +33,8 @@ fn part(reference: &str, value: &str, fields: &[(&str, &str)]) -> Symbol {
 pub(super) fn app() -> (Signex, ProjectId, tempfile::TempDir) {
     let dir = tempfile::tempdir().expect("a folder");
     let mut app = app_workspace(&dir.path().to_string_lossy(), &["a.snxsch"]);
-    app.ui_state.erc_severity_override.clear();
-    app.ui_state.pin_matrix_overrides.clear();
+    app.document_state.machine_rules.severity.clear();
+    app.document_state.machine_rules.pin_matrix.clear();
     let sheet = SchematicSheet {
         symbols: vec![
             part("R1", "1k", &[("Tolerance", "1%")]),

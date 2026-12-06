@@ -11,16 +11,16 @@ use crate::rule_profiles::{self, SaveOutcome};
 fn workspace(tag: &str) -> crate::app::Signex {
     let dir = std::env::temp_dir().join(format!("signex-dlg-{tag}-{}", uuid::Uuid::now_v7()));
     let mut app = app_workspace(&dir.to_string_lossy(), &["a_root.snxsch"]);
-    app.ui_state.erc_severity_override.clear();
-    app.ui_state.pin_matrix_overrides.clear();
+    app.document_state.machine_rules.severity.clear();
+    app.document_state.machine_rules.pin_matrix.clear();
     app
 }
 
 fn no_project() -> crate::app::Signex {
     let (mut app, _) = crate::app::Signex::new();
     assert!(app.document_state.active_document_project().is_none());
-    app.ui_state.erc_severity_override.clear();
-    app.ui_state.pin_matrix_overrides.clear();
+    app.document_state.machine_rules.severity.clear();
+    app.document_state.machine_rules.pin_matrix.clear();
     app
 }
 
@@ -275,7 +275,7 @@ fn the_no_project_dialog_writes_the_user_default_profile_not_prefs() {
     let mut app = no_project();
     let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Off);
     assert_eq!(
-        app.ui_state.erc_severity_override[&RuleKind::UnusedPin],
+        app.document_state.machine_rules.severity[&RuleKind::UnusedPin],
         Severity::Off
     );
 
@@ -301,11 +301,11 @@ fn the_no_project_dialog_writes_the_user_default_profile_not_prefs() {
 
     // Loading it back gives the dialog the same rules (a restart).
     let mut fresh = no_project();
-    fresh.ui_state.machine_rules_loading = true;
+    fresh.document_state.machine_rules.loading = true;
     let _ = fresh.handle_user_default_loaded(&Ok(Some(stored)));
-    assert!(!fresh.ui_state.machine_rules_loading);
+    assert!(!fresh.document_state.machine_rules.loading);
     assert_eq!(
-        fresh.ui_state.erc_severity_override[&RuleKind::UnusedPin],
+        fresh.document_state.machine_rules.severity[&RuleKind::UnusedPin],
         Severity::Off
     );
 
@@ -326,7 +326,7 @@ fn a_pin_matrix_click_with_no_project_is_stored_in_the_profile_too() {
         1,
         "one cell differs from the factory matrix"
     );
-    assert!(!app.ui_state.pin_matrix_overrides.is_empty());
+    assert!(!app.document_state.machine_rules.pin_matrix.is_empty());
 }
 
 #[test]
@@ -372,24 +372,24 @@ fn a_project_with_its_own_rules_leaves_the_machine_rules_alone() {
     let _ = app.handle_store_erc_rules_in_project();
     let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Off);
     let _ = app.handle_pin_matrix_cell_cycled(1, 1);
-    assert!(app.ui_state.erc_severity_override.is_empty());
-    assert!(app.ui_state.pin_matrix_overrides.is_empty());
+    assert!(app.document_state.machine_rules.severity.is_empty());
+    assert!(app.document_state.machine_rules.pin_matrix.is_empty());
     assert!(app.ui_state.profile_writes.is_idle());
 }
 
 #[test]
 fn machine_rules_are_not_editable_until_the_profile_has_loaded() {
     let mut app = no_project();
-    app.ui_state.machine_rules_loading = true;
+    app.document_state.machine_rules.loading = true;
     let task = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Off);
     assert_eq!(task.units(), 0);
-    assert!(app.ui_state.erc_severity_override.is_empty());
+    assert!(app.document_state.machine_rules.severity.is_empty());
     assert!(
         app.ui_state.profile_writes.is_idle(),
         "no snapshot of defaults is written"
     );
     assert_eq!(app.handle_pin_matrix_cell_cycled(1, 1).units(), 0);
-    assert!(app.ui_state.pin_matrix_overrides.is_empty());
+    assert!(app.document_state.machine_rules.pin_matrix.is_empty());
 }
 
 #[test]
@@ -399,10 +399,10 @@ fn an_unreadable_user_default_is_reported_and_never_replaced_by_an_edit() {
     std::fs::write(&file, b"{not json").unwrap();
 
     let mut app = no_project();
-    app.ui_state.machine_rules_loading = true;
+    app.document_state.machine_rules.loading = true;
     let why = rule_profiles::load_user_default(lib.path()).unwrap_err();
     let _ = app.handle_user_default_loaded(&Err(why));
-    assert!(!app.ui_state.machine_rules_loading);
+    assert!(!app.document_state.machine_rules.loading);
 
     let _ = app.handle_erc_severity_changed(RuleKind::UnusedPin, Severity::Off);
     let write = app.ui_state.profile_writes.running().cloned().unwrap();
@@ -433,7 +433,7 @@ fn loading_a_profile_with_rules_from_a_newer_build_keeps_the_known_ones() {
         .insert("future_rule".into(), "error".into());
     let _ = app.handle_user_default_loaded(&Ok(Some(profile)));
     assert_eq!(
-        app.ui_state.erc_severity_override[&RuleKind::UnusedPin],
+        app.document_state.machine_rules.severity[&RuleKind::UnusedPin],
         Severity::Off
     );
 }
@@ -445,7 +445,7 @@ fn the_dialog_says_when_the_machine_rules_are_loading_or_not_saving() {
     let mut app = no_project();
     assert_eq!(app.machine_rules_notice(), None);
 
-    app.ui_state.machine_rules_loading = true;
+    app.document_state.machine_rules.loading = true;
     assert!(app.machine_rules_notice().unwrap().contains("Loading"));
     let _ = app.handle_user_default_loaded(&Err("bad json".into()));
     let notice = app.machine_rules_notice().unwrap();
@@ -534,8 +534,8 @@ fn a_refused_migration_keeps_the_machine_rules_read_only_for_the_session() {
         0
     );
     assert_eq!(app.handle_pin_matrix_cell_cycled(1, 1).units(), 0);
-    assert!(app.ui_state.erc_severity_override.is_empty());
-    assert!(app.ui_state.pin_matrix_overrides.is_empty());
+    assert!(app.document_state.machine_rules.severity.is_empty());
+    assert!(app.document_state.machine_rules.pin_matrix.is_empty());
     assert!(
         app.ui_state.profile_writes.is_idle(),
         "nothing queued, nothing written"

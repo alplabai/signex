@@ -99,10 +99,10 @@ impl Signex {
     /// exactly that profile.
     pub(crate) fn seeded_project_rules(&self) -> ProjectRules {
         let erc = signex_erc::project_rules::seed_from_overrides(
-            &self.ui_state.erc_severity_override,
-            &self.ui_state.pin_matrix_overrides,
+            &self.document_state.machine_rules.severity,
+            &self.document_state.machine_rules.pin_matrix,
         );
-        let drc = &self.ui_state.machine_drc_rules;
+        let drc = &self.document_state.machine_rules.drc;
         let shipped = signex_erc::project_rules::profile::builtin_profile();
         let seeded = signex_types::project::rule_set_sha256(&erc, drc);
         let profile = (seeded == shipped.content_sha256()).then(|| {

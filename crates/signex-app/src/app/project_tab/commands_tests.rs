@@ -17,8 +17,8 @@ use crate::keymap::AppCommandId;
 fn app() -> (Signex, ProjectId) {
     let dir = std::env::temp_dir().join(format!("signex-prj-cmd-{}", uuid::Uuid::now_v7()));
     let mut app = app_workspace(&dir.to_string_lossy(), &["a.snxsch", "b.snxsch"]);
-    app.ui_state.erc_severity_override.clear();
-    app.ui_state.pin_matrix_overrides.clear();
+    app.document_state.machine_rules.severity.clear();
+    app.document_state.machine_rules.pin_matrix.clear();
     let id = app.document_state.projects[0].id;
     (app, id)
 }

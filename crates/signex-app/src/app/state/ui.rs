@@ -88,16 +88,6 @@ pub struct UiState {
     pub preferences_draft_component_classes: Vec<crate::fonts::ComponentClassEntry>,
     /// Preferences ▸ Rule Profiles (#1608).
     pub profile_manager: Box<crate::app::state::rule_profile_ui::ProfileManager>,
-    /// The boot task is still reading the `User Default` profile into
-    /// `erc_severity_override` / `pin_matrix_overrides`. Edits of the machine's
-    /// rules wait for it: writing the maps back before they hold the file's
-    /// rules would replace them with defaults.
-    pub machine_rules_loading: bool,
-    /// Why the machine's rules are read-only this session: the migration of
-    /// the old preferences into `User Default` was refused (the preferences
-    /// file could not record it, or `User Default` could not be read), so an
-    /// edit now could be overwritten by that migration on a later launch.
-    pub machine_rules_locked: Option<String>,
     /// Why the machine's rules are not being saved (the `User Default` file
     /// could not be read or written), shown in the ERC dialog and on the Rule
     /// Profiles page. `None` when they are.
@@ -706,15 +696,6 @@ pub struct UiState {
     /// diff it would apply (#1085). Nothing is changed until confirmed.
     /// Boxed like `new_project`.
     pub pending_profile_update: Option<Box<crate::app::state::PendingProfileUpdate>>,
-    /// The machine's rule set, as the `User Default` profile holds it (#1608):
-    /// per-rule severity overrides, used by a project that stores no rules of
-    /// its own. If empty, each rule's default is used. Loaded from the profile
-    /// at launch and written back to it on every edit.
-    pub erc_severity_override:
-        std::collections::HashMap<signex_erc::RuleKind, signex_erc::Severity>,
-    /// The `drc` section of the `User Default` profile (#2307): the DRC
-    /// profile layer of a project that stores no rules of its own.
-    pub machine_drc_rules: signex_types::project::DrcRuleSet,
     /// Net-color overrides keyed by net-label text. Drives the Active-Bar
     /// net-colour menu state and the net-color modal; the canvas paints
     /// from each sheet's own net colours (`SchematicSheet::net_colors`).
@@ -773,12 +754,6 @@ pub struct UiState {
     /// Armed click-click Move / Move Selection (#271). The canvas mirrors it
     /// in `CanvasSlot::move_pick`; the picking press consumes it.
     pub move_pick: Option<crate::canvas::MovePick>,
-    /// Pin-connection matrix overrides — sparse map keyed by (row, col)
-    /// pin-type index. Any entry present replaces the default severity
-    /// for that pair; missing entries fall back to the hard-coded
-    /// baseline in `pin_matrix_view`. Persisted alongside the ERC
-    /// severity map.
-    pub pin_matrix_overrides: std::collections::HashMap<(u8, u8), signex_erc::Severity>,
     /// The ERC dialog rule editor's list filter (#1289).
     pub erc_rule_list: Box<crate::preferences::RuleListFilter>,
     /// Symbols whose designator the user locked against reannotation.

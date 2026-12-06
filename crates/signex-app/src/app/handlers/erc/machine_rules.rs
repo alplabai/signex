@@ -2,9 +2,9 @@
 //! own runs with, and what the ERC dialog edits when no project is open.
 //!
 //! They live in the `User Default` rule profile, the same store as every other
-//! profile, not in `prefs.json`. `UiState::erc_severity_override` and
-//! `pin_matrix_overrides` are the in-memory copy the ERC run and the dialog
-//! read; every edit updates them and queues a write of the profile. File IO
+//! profile, not in `prefs.json`. `DocumentState::machine_rules` is the
+//! in-memory copy the ERC run and the dialog read; every edit updates it and
+//! queues a write of the profile. File IO
 //! runs in a `Task`, one write at a time (see `ProfileWriteQueue`), and the
 //! quit path waits for the queue (`wait_for_profile_writes_then`).
 
@@ -26,13 +26,13 @@ impl Signex {
     /// boot task is still reading them: a write would store defaults over the
     /// user's file. The ERC dialog says so (`machine_rules_issue`).
     fn machine_rules_editable(&self) -> bool {
-        if let Some(why) = &self.ui_state.machine_rules_locked {
+        if let Some(why) = &self.document_state.machine_rules.locked {
             crate::diagnostics::log_warning(format!(
                 "The machine's ERC rules are read-only this session: {why}"
             ));
             return false;
         }
-        if self.ui_state.machine_rules_loading {
+        if self.document_state.machine_rules.loading {
             crate::diagnostics::log_warning(
                 "The machine's ERC rules are still loading from the User Default profile; \
                  try the change again in a moment.",
@@ -45,14 +45,15 @@ impl Signex {
     /// Why edits of the machine's rules are not being saved, for the ERC
     /// dialog and the Rule Profiles page.
     pub(crate) fn machine_rules_issue(&self) -> Option<MachineRulesIssue<'_>> {
-        let ui = &self.ui_state;
-        if let Some(why) = ui.machine_rules_locked.as_deref() {
+        let machine = &self.document_state.machine_rules;
+        if let Some(why) = machine.locked.as_deref() {
             return Some(MachineRulesIssue::ReadOnly(why));
         }
-        if ui.machine_rules_loading {
+        if machine.loading {
             return Some(MachineRulesIssue::Loading);
         }
-        ui.machine_rules_problem
+        self.ui_state
+            .machine_rules_problem
             .as_deref()
             .map(MachineRulesIssue::NotSaving)
     }
@@ -73,35 +74,18 @@ impl Signex {
         if !self.machine_rules_editable() {
             return Task::none();
         }
-        // Store the choice verbatim: a rule that grades its own findings
-        // (BadHierSheetPin) must be flattenable to its default level too. The
-        // one exception is an on/off-only row (Pin type conflict), whose
-        // severities come from the pin matrix.
-        self.ui_state
-            .erc_severity_override
-            .insert(rule, rule.normalize_override(severity));
+        self.document_state
+            .set_machine_rule_severity(rule, severity);
         self.persist_machine_rules()
     }
 
-    /// Cycle one pin-matrix cell Error -> Warning -> Info -> Off -> Error in
-    /// the machine's rules and queue the write. A pair of pin types is
-    /// unordered, so the mirrored cell is written with it: the dialog then
-    /// never shows two different verdicts for the same pair. A value equal to
-    /// the baseline drops the override instead of storing it.
+    /// Cycle one pin-matrix cell (and its mirror, so the dialog never shows
+    /// two verdicts for one pair) in the machine's rules and queue the write.
     pub(crate) fn cycle_machine_pin_cell(&mut self, row: u8, col: u8) -> Task<Message> {
-        use signex_erc::pin_matrix::{baseline_cell, pair_cell};
         if !self.machine_rules_editable() {
             return Task::none();
         }
-        // From the level the pair shows, either cell, as the check reads it.
-        let next = pair_cell(&self.ui_state.pin_matrix_overrides, row, col).cycled();
-        for key in [(row, col), (col, row)] {
-            if next == baseline_cell(key.0, key.1) {
-                self.ui_state.pin_matrix_overrides.remove(&key);
-            } else {
-                self.ui_state.pin_matrix_overrides.insert(key, next);
-            }
-        }
+        self.document_state.cycle_machine_pin_pair(row, col);
         self.persist_machine_rules()
     }
 
@@ -110,8 +94,7 @@ impl Signex {
         if !self.machine_rules_editable() {
             return Task::none();
         }
-        self.ui_state.erc_severity_override.clear();
-        self.ui_state.pin_matrix_overrides.clear();
+        self.document_state.reset_machine_erc_rules();
         self.persist_machine_rules()
     }
 
@@ -119,8 +102,8 @@ impl Signex {
     /// profile, and show them in an open Preferences profile list.
     fn persist_machine_rules(&mut self) -> Task<Message> {
         let erc = signex_erc::project_rules::seed_from_overrides(
-            &self.ui_state.erc_severity_override,
-            &self.ui_state.pin_matrix_overrides,
+            &self.document_state.machine_rules.severity,
+            &self.document_state.machine_rules.pin_matrix,
         );
         self.show_machine_rules(&erc);
         self.submit_profile_write(USER_DEFAULT_PROFILE_NAME, QueuedWrite::UserDefault(erc))
@@ -148,8 +131,8 @@ impl Signex {
             return;
         }
         let erc = signex_erc::project_rules::seed_from_overrides(
-            &self.ui_state.erc_severity_override,
-            &self.ui_state.pin_matrix_overrides,
+            &self.document_state.machine_rules.severity,
+            &self.document_state.machine_rules.pin_matrix,
         );
         self.show_machine_rules(&erc);
     }
@@ -279,14 +262,16 @@ impl Signex {
         &mut self,
         result: &Result<Option<RuleProfile>, String>,
     ) -> Task<Message> {
-        self.ui_state.machine_rules_loading = false;
+        self.document_state.end_machine_rules_load();
         match result {
             Ok(Some(profile)) => {
                 self.ui_state.machine_rules_problem = None;
                 let resolved = signex_erc::project_rules::resolve(&profile.erc);
-                self.ui_state.erc_severity_override = resolved.severity;
-                self.ui_state.pin_matrix_overrides = resolved.pin_matrix;
-                self.ui_state.machine_drc_rules = profile.drc.clone();
+                self.document_state.adopt_machine_rules(
+                    resolved.severity,
+                    resolved.pin_matrix,
+                    profile.drc.clone(),
+                );
                 if !resolved.unrecognised.is_empty() {
                     crate::diagnostics::log_info(format!(
                         "The User Default rule profile holds {} entries from a newer Signex; \

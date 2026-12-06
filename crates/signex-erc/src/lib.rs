@@ -304,7 +304,8 @@ impl RuleKind {
     /// stamps it on every diagnostic and the ERC dialog highlights it.
     /// `BadHierSheetPin` is the sole rule that grades individual findings
     /// below this level. Users override per rule via
-    /// `ui_state.erc_severity_override`; see [`apply_overrides`]. The
+    /// the app's machine rule set (`MachineRules::severity`); see
+    /// [`apply_overrides`]. The
     /// completeness rules (#1286) default low so existing projects are not
     /// flooded: see `docs/ERC_RULES.md`, "Completeness rules".
     pub fn default_severity(self) -> Severity {

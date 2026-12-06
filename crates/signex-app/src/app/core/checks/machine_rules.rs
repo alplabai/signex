@@ -1,0 +1,94 @@
+//! The machine's rule set (#1608, #2307): the rules of the per-user `User
+//! Default` profile, which a project that stores no rules of its own runs
+//! with. Core state (#2448, ADR-0006 slice 4b); reading and writing the
+//! profile file stays outside the core.
+
+use std::collections::HashMap;
+
+use signex_erc::{RuleKind, Severity};
+use signex_types::project::DrcRuleSet;
+
+/// The machine's rule set and whether it may be edited now. Reads go through
+/// the fields; a handler writes through the `impl DocumentState` methods of
+/// `app/state/machine_rules.rs`.
+#[derive(Debug, Default)]
+pub struct MachineRules {
+    /// Per-rule severity overrides; a rule with none uses its default.
+    pub severity: HashMap<RuleKind, Severity>,
+    /// Pin-connection matrix overrides keyed by (row, col) pin-type index.
+    /// An entry replaces the default severity for that pair; a missing one
+    /// falls back to the baseline.
+    pub pin_matrix: HashMap<(u8, u8), Severity>,
+    /// The profile's `drc` section: the DRC profile layer.
+    pub drc: DrcRuleSet,
+    /// The boot task is still reading the profile. Edits wait for it:
+    /// writing the rules back before they hold the file's would replace them
+    /// with defaults.
+    pub loading: bool,
+    /// Why the rules are read-only this session: the migration of the old
+    /// preferences into `User Default` was refused (the preferences file
+    /// could not record it, or `User Default` could not be read), so an edit
+    /// now could be overwritten by that migration on a later launch.
+    pub locked: Option<String>,
+}
+
+impl MachineRules {
+    /// The boot task reads the profile when `pending`; edits wait for it.
+    pub fn expect_load(&mut self, pending: bool) {
+        self.loading = pending;
+    }
+
+    /// The boot task's read ended, with or without a profile.
+    pub fn end_load(&mut self) {
+        self.loading = false;
+    }
+
+    /// Take the rules the profile file holds.
+    pub fn adopt(
+        &mut self,
+        severity: HashMap<RuleKind, Severity>,
+        pin_matrix: HashMap<(u8, u8), Severity>,
+        drc: DrcRuleSet,
+    ) {
+        self.severity = severity;
+        self.pin_matrix = pin_matrix;
+        self.drc = drc;
+    }
+
+    /// Make the rules read-only for the session, for `why`.
+    pub fn lock(&mut self, why: String) {
+        self.locked = Some(why);
+    }
+
+    /// Set one rule's severity. The choice is stored verbatim: a rule that
+    /// grades its own findings (BadHierSheetPin) must be flattenable to its
+    /// default level too. The one exception is an on/off-only row (Pin type
+    /// conflict), whose severities come from the pin matrix.
+    pub fn set_severity(&mut self, rule: RuleKind, severity: Severity) {
+        self.severity
+            .insert(rule, rule.normalize_override(severity));
+    }
+
+    /// Cycle one pin-matrix pair Error -> Warning -> Info -> Off -> Error. A
+    /// pair of pin types is unordered, so the mirrored cell is written with
+    /// it and the two never disagree. A value equal to the baseline drops the
+    /// override instead of storing it.
+    pub fn cycle_pin_pair(&mut self, row: u8, col: u8) {
+        use signex_erc::pin_matrix::{baseline_cell, pair_cell};
+        // From the level the pair shows, either cell, as the check reads it.
+        let next = pair_cell(&self.pin_matrix, row, col).cycled();
+        for key in [(row, col), (col, row)] {
+            if next == baseline_cell(key.0, key.1) {
+                self.pin_matrix.remove(&key);
+            } else {
+                self.pin_matrix.insert(key, next);
+            }
+        }
+    }
+
+    /// Back to the shipped ERC rules; the DRC section is left as it is.
+    pub fn reset_erc(&mut self) {
+        self.severity.clear();
+        self.pin_matrix.clear();
+    }
+}
