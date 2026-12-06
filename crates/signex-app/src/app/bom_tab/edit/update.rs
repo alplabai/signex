@@ -1,0 +1,322 @@
+//! Routing the in-place edits of a BOM Studio tab: the cell being typed in,
+//! the row menu, the Add MPN card, the approved list and the Find alternates
+//! review. The writes themselves are in `apply`.
+
+use std::collections::BTreeSet;
+
+use iced::Task;
+use signex_output::bom::studio::StudioLine;
+
+use super::apply::is_keyed;
+use super::msg::EditEvent;
+use super::state::{
+    AddMode, AddMpn, ApprovedList, CellEdit, EditField, EditState, Proposal, Verdict,
+};
+use crate::app::state::ProjectId;
+use crate::app::{Message, Signex};
+
+/// The widget id of the cell being typed in, for the focus.
+pub(crate) const CELL_ID: &str = "bom_studio.cell_edit";
+
+impl Signex {
+    fn bom_edit_state(&mut self, id: ProjectId) -> Option<&mut EditState> {
+        self.document_view
+            .bom_studio_tabs
+            .get_mut(&id)
+            .map(|tab| &mut tab.edit)
+    }
+
+    /// Route one edit event of `id`'s tab.
+    pub(in crate::app::bom_tab) fn bom_studio_edit_event(
+        &mut self,
+        id: ProjectId,
+        event: EditEvent,
+    ) -> Task<Message> {
+        match event {
+            EditEvent::Hovered(line) => {
+                if let Some(edit) = self.bom_edit_state(id) {
+                    edit.hovered = line;
+                }
+            }
+            EditEvent::Started { line, field } => return self.bom_start_cell(id, line, field),
+            EditEvent::Typed(text) => {
+                if let Some(cell) = self.bom_edit_state(id).and_then(|e| e.cell.as_mut()) {
+                    cell.text = text;
+                }
+            }
+            EditEvent::Committed => return self.bom_commit_cell(id),
+            EditEvent::Cancelled => {
+                if let Some(edit) = self.bom_edit_state(id) {
+                    edit.cell = None;
+                }
+            }
+            EditEvent::MenuOpened(line) => {
+                let at = self.interaction_state.last_mouse_pos;
+                if let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&id) {
+                    tab.selected = Some(line.clone());
+                    tab.edit.cell = None;
+                    tab.edit.menu = Some(super::state::RowMenu { line, at });
+                }
+            }
+            EditEvent::MenuClosed => {
+                if let Some(edit) = self.bom_edit_state(id) {
+                    edit.menu = None;
+                }
+            }
+            EditEvent::AddRequested(line) => self.bom_open_add(id, &line),
+            EditEvent::ApprovedShown(line) => self.bom_show_approved(id, line),
+            EditEvent::FindRequested(line) => self.bom_open_review(id, line),
+            EditEvent::CrossProbeRequested(line) => {
+                if let Some(edit) = self.bom_edit_state(id) {
+                    edit.menu = None;
+                }
+                return self.bom_studio_cross_probe(id, &line);
+            }
+            EditEvent::MpnCopied(line) => {
+                if let Some(edit) = self.bom_edit_state(id) {
+                    edit.menu = None;
+                }
+                let mpn = self.bom_edit_line(id, &line).and_then(|line| line.mpn);
+                if let Some(mpn) = mpn {
+                    return iced::clipboard::write(mpn).discard();
+                }
+            }
+            EditEvent::AddModeChanged(mode) => self.bom_search_again(id, Some(mode), None),
+            EditEvent::AddQueryEdited(text) => self.bom_search_again(id, None, Some(text)),
+            EditEvent::AddTicked(row) => {
+                if let Some(add) = self.bom_edit_state(id).and_then(|e| e.add.as_mut())
+                    && !add.ticked.remove(&row)
+                {
+                    add.ticked.insert(row);
+                }
+            }
+            EditEvent::AddCancelled => {
+                if let Some(edit) = self.bom_edit_state(id) {
+                    edit.add = None;
+                }
+            }
+            EditEvent::AddConfirmed => return self.bom_confirm_add(id),
+            EditEvent::ProposalAccepted(line) => return self.bom_judge(id, Some(&line), true),
+            EditEvent::ProposalRejected(line) => return self.bom_judge(id, Some(&line), false),
+            EditEvent::AcceptAll => return self.bom_judge(id, None, true),
+            EditEvent::ReviewClosed => {
+                if let Some(edit) = self.bom_edit_state(id) {
+                    edit.review = None;
+                }
+            }
+            EditEvent::SelectionCleared => {
+                if let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&id) {
+                    tab.checked.clear();
+                    tab.edit.review = None;
+                }
+            }
+            EditEvent::MoveListRequested(key) => {
+                if let Some(edit) = self.bom_edit_state(id) {
+                    edit.moving = Some(key);
+                }
+            }
+            EditEvent::MoveListCancelled => {
+                if let Some(edit) = self.bom_edit_state(id) {
+                    edit.moving = None;
+                }
+            }
+            EditEvent::ListMoved { from, to } => return self.bom_finish_move(id, &from, &to),
+        }
+        Task::none()
+    }
+
+    /// The pencil of a cell: the line is selected and its cell takes the
+    /// keyboard, holding what the cell shows.
+    fn bom_start_cell(&mut self, id: ProjectId, line: String, field: EditField) -> Task<Message> {
+        let Some(found) = self.bom_edit_line(id, &line) else {
+            return Task::none();
+        };
+        let text = match field {
+            EditField::Mpn => found.mpn,
+            EditField::Supplier => found.supplier,
+        }
+        .unwrap_or_default();
+        let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&id) else {
+            return Task::none();
+        };
+        tab.selected = Some(line.clone());
+        tab.edit.menu = None;
+        tab.edit.cell = Some(CellEdit { line, field, text });
+        iced::widget::operation::focus(iced::widget::Id::new(CELL_ID))
+    }
+
+    /// Add MPN… of `line`: the card opens on the parametric suggestions.
+    fn bom_open_add(&mut self, id: ProjectId, line: &str) {
+        let Some(found) = self.bom_edit_line(id, line) else {
+            return;
+        };
+        if !is_keyed(&found.id) {
+            let why = signex_i18n::t!(self.ui_state.i18n, signex_i18n::ids::BOM_STUDIO_ADD_NO_KEY);
+            crate::diagnostics::log_warning(why.into_string());
+            return;
+        }
+        let suggestions = self.bom_suggestions(id, &found, AddMode::Parametric, "");
+        if let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&id) {
+            tab.selected = Some(found.id.clone());
+            tab.edit.menu = None;
+            tab.edit.add = Some(AddMpn {
+                line: found.id,
+                mode: AddMode::Parametric,
+                query: String::new(),
+                found: suggestions,
+                ticked: BTreeSet::new(),
+            });
+        }
+    }
+
+    /// The card's mode or words changed: search again, nothing ticked.
+    fn bom_search_again(&mut self, id: ProjectId, mode: Option<AddMode>, query: Option<String>) {
+        let Some(add) = self
+            .document_view
+            .bom_studio_tabs
+            .get(&id)
+            .and_then(|tab| tab.edit.add.clone())
+        else {
+            return;
+        };
+        let (mode, query) = (mode.unwrap_or(add.mode), query.unwrap_or(add.query));
+        let found = match self.bom_edit_line(id, &add.line) {
+            Some(line) => self.bom_suggestions(id, &line, mode, &query),
+            None => Vec::new(),
+        };
+        if let Some(card) = self.bom_edit_state(id).and_then(|e| e.add.as_mut()) {
+            card.mode = mode;
+            card.query = query;
+            card.found = found;
+            card.ticked.clear();
+        }
+    }
+
+    /// Add selected: the ticked suggestions join the end of the line's
+    /// approved list, in the order the card lists them, as one step. A
+    /// refusal leaves the card open.
+    fn bom_confirm_add(&mut self, id: ProjectId) -> Task<Message> {
+        let Some(add) = self
+            .document_view
+            .bom_studio_tabs
+            .get(&id)
+            .and_then(|tab| tab.edit.add.clone())
+        else {
+            return Task::none();
+        };
+        let adds: Vec<(String, String)> = add
+            .found
+            .iter()
+            .filter(|found| add.ticked.contains(&found.row))
+            .map(|found| (add.line.clone(), found.row.clone()))
+            .collect();
+        if adds.is_empty() || !self.bom_add_approved(id, adds) {
+            return Task::none();
+        }
+        if let Some(edit) = self.bom_edit_state(id) {
+            edit.add = None;
+        }
+        self.request_bom_studio_build(id)
+    }
+
+    /// Show approved MPNs: the line's list, in words, in the details column.
+    fn bom_show_approved(&mut self, id: ProjectId, line: String) {
+        let rows = self
+            .document_state
+            .project_by_id(id)
+            .map(|project| project.data.bom_alternates_of(&line).to_vec())
+            .unwrap_or_default();
+        let parts: Vec<String> = rows.iter().map(|row| self.bom_row_label(row)).collect();
+        if let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&id) {
+            tab.selected = Some(line.clone());
+            tab.edit.menu = None;
+            tab.edit.approved = Some(ApprovedList { line, parts });
+        }
+    }
+
+    /// Find alternates: for `line` alone (ticked, as the mockup does), or for
+    /// every ticked line. One proposal per line: the first equivalent.
+    fn bom_open_review(&mut self, id: ProjectId, line: Option<String>) {
+        let lines: Vec<StudioLine> = {
+            let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&id) else {
+                return;
+            };
+            if let Some(line) = line {
+                tab.checked = BTreeSet::from([line]);
+            }
+            let Some(model) = tab.model() else {
+                return;
+            };
+            model
+                .lines
+                .iter()
+                .filter(|l| tab.checked.contains(&l.id))
+                .cloned()
+                .collect()
+        };
+        let proposals: Vec<Proposal> = lines
+            .iter()
+            .map(|line| Proposal {
+                line: line.id.clone(),
+                found: is_keyed(&line.id)
+                    .then(|| self.bom_suggestions(id, line, AddMode::Parametric, ""))
+                    .and_then(|found| found.into_iter().next()),
+                verdict: Verdict::Pending,
+            })
+            .collect();
+        if let Some(edit) = self.bom_edit_state(id) {
+            edit.menu = None;
+            edit.review = Some(proposals);
+        }
+    }
+
+    /// Accept (or reject) the proposal of `line`, or, with no line, accept
+    /// every one still pending. All the accepted parts join their lines'
+    /// approved lists as one step.
+    fn bom_judge(&mut self, id: ProjectId, line: Option<&str>, accept: bool) -> Task<Message> {
+        let Some(review) = self
+            .document_view
+            .bom_studio_tabs
+            .get(&id)
+            .and_then(|tab| tab.edit.review.clone())
+        else {
+            return Task::none();
+        };
+        let chosen: Vec<&Proposal> = review
+            .iter()
+            .filter(|p| p.verdict == Verdict::Pending)
+            .filter(|p| line.is_none_or(|line| p.line == line))
+            .collect();
+        let adds: Vec<(String, String)> = if accept {
+            chosen
+                .iter()
+                .filter_map(|p| Some((p.line.clone(), p.found.as_ref()?.row.clone())))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let lines: Vec<String> = chosen.iter().map(|p| p.line.clone()).collect();
+        let verdict = if accept {
+            Verdict::Accepted
+        } else {
+            Verdict::Rejected
+        };
+        let added = !adds.is_empty();
+        if added && !self.bom_add_approved(id, adds) {
+            return Task::none();
+        }
+        if let Some(proposals) = self.bom_edit_state(id).and_then(|e| e.review.as_mut()) {
+            for proposal in proposals.iter_mut().filter(|p| lines.contains(&p.line)) {
+                // A line with nothing proposed has nothing to accept.
+                if !accept || proposal.found.is_some() {
+                    proposal.verdict = verdict;
+                }
+            }
+        }
+        if added {
+            self.request_bom_studio_build(id)
+        } else {
+            Task::none()
+        }
+    }
+}

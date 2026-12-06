@@ -66,7 +66,11 @@ pub enum MenuMessage {
     CloseProject,
     ExportPdf,
     ExportNetlist,
+    /// File ▸ Export ▸ BOM… — the BOM template dialog (#112).
     ExportBom,
+    /// Tools ▸ Reports ▸ Bill of Materials… — opens the project's BOM Studio
+    /// tab (#2793).
+    OpenBomStudio,
     ExportErcReport,
     /// File ▸ Exit — closes the main window via the same path as the
     /// chrome ✕ button (`Message::Window(WindowMsg::CloseMainWindow)`). Wired through
@@ -246,6 +250,7 @@ impl MenuMessage {
             | Self::ExportPdf
             | Self::ExportNetlist
             | Self::ExportBom
+            | Self::OpenBomStudio
             | Self::ExportErcReport
             | Self::Exit
             | Self::LibraryOpenLibrary

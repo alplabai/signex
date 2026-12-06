@@ -14,6 +14,7 @@ mod board_sketch;
 mod board_status;
 mod board_view;
 mod bom;
+mod bom_studio;
 mod checklist;
 mod chrome;
 mod command_log;
@@ -123,6 +124,7 @@ pub use board_sketch::*;
 pub use board_status::*;
 pub use board_view::*;
 pub use bom::*;
+pub use bom_studio::*;
 pub use checklist::*;
 pub use chrome::*;
 pub use command_log::*;
@@ -234,6 +236,7 @@ pub(crate) fn area_lists() -> Vec<crate::MessageId> {
         board_status::BOARD_STATUS,
         board_view::BOARD_VIEW,
         bom::BOM,
+        bom_studio::BOM_STUDIO,
         checklist::CHECKLIST,
         chrome::CHROME,
         command_log::COMMAND_LOG,

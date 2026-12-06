@@ -62,13 +62,13 @@ pub fn with_extension_panels(
 
 /// The group `kind` is listed under. A tool document leaves the list only
 /// once it opens as a document tab (DECISIONS 2026-11-24, mockup row 7):
-/// Layer Stack does, so it has none; BOM Studio and Variants are still
-/// panels and keep their Project row. Export Jobs keeps its row, which
+/// Layer Stack and BOM Studio (#2793) do, so they have none; Variants is
+/// still a panel and keeps its Project row. Export Jobs keeps its row, which
 /// opens the Export Job tab (mockup row 114). To-Do is a dock panel of the
 /// Project group (Caner, 2026-12-03; mockup row 225).
 pub fn panel_group(kind: PanelKind) -> Option<PanelGroup> {
     let group = match kind {
-        PanelKind::LayerStack => return None,
+        PanelKind::LayerStack | PanelKind::BomStudio => return None,
         // Listed under Extensions by `with_extension_panels`, not by kind.
         PanelKind::Extension(_) => return None,
         PanelKind::Projects
@@ -81,7 +81,6 @@ pub fn panel_group(kind: PanelKind) -> Option<PanelGroup> {
         | PanelKind::Todo
         // Tool documents that do not open as tabs yet; Export Jobs' row
         // opens its tab (mockup row 114).
-        | PanelKind::BomStudio
         | PanelKind::OutputJobs
         | PanelKind::Variants
         // Classes belong to the project (#2417); on a board they are a mode
@@ -128,17 +127,13 @@ mod tests {
 
     /// The tool documents that do not open as document tabs yet, so they
     /// keep their panel row (DECISIONS 2026-11-24).
-    const PANEL_TOOL_DOCUMENTS: [PanelKind; 3] = [
-        PanelKind::BomStudio,
-        PanelKind::OutputJobs,
-        PanelKind::Variants,
-    ];
+    const PANEL_TOOL_DOCUMENTS: [PanelKind; 2] = [PanelKind::OutputJobs, PanelKind::Variants];
 
-    /// The panel the list leaves out: Layer Stack, which opens as a tab
-    /// (mockup row 7). To-Do is listed since it became a dock panel
-    /// (Caner, 2026-12-03; mockup row 225).
+    /// The panels the list leaves out: Layer Stack and BOM Studio, which
+    /// open as tabs (mockup row 7; #2793). To-Do is listed since it became a
+    /// dock panel (Caner, 2026-12-03; mockup row 225).
     fn is_unlisted(kind: PanelKind) -> bool {
-        kind == PanelKind::LayerStack
+        matches!(kind, PanelKind::LayerStack | PanelKind::BomStudio)
     }
 
     /// Every panel of the list sits in exactly one group, so grouping
@@ -148,7 +143,7 @@ mod tests {
         let grouped = grouped_panels(|_| true);
         let listed: Vec<PanelKind> = grouped.iter().flat_map(|(_, k)| k.clone()).collect();
         let unlisted = ALL_PANELS.iter().filter(|&&k| is_unlisted(k)).count();
-        assert_eq!(unlisted, 1);
+        assert_eq!(unlisted, 2);
         assert_eq!(listed.len(), ALL_PANELS.len() - unlisted);
         for kind in ALL_PANELS {
             let expected = usize::from(!is_unlisted(*kind));
@@ -161,17 +156,19 @@ mod tests {
     }
 
     /// DECISIONS 2026-11-24, mockup row 7: a tool document leaves the list
-    /// only once it opens as a tab. BOM Studio, Export Jobs and Variants do
-    /// not yet, so they keep their Project row; Layer
-    /// Stack does, so it has no group and is still a panel kind the command
-    /// palette reaches.
+    /// only once it opens as a tab. Export Jobs and Variants do not yet, so
+    /// they keep their Project row; Layer Stack and BOM Studio (#2793) do, so
+    /// they have no group and are still panel kinds the command palette
+    /// reaches.
     #[test]
     fn tool_documents_stay_listed_until_they_open_as_tabs() {
         for kind in PANEL_TOOL_DOCUMENTS {
             assert_eq!(panel_group(kind), Some(PanelGroup::Project), "{kind:?}");
         }
-        assert!(ALL_PANELS.contains(&PanelKind::LayerStack));
-        assert_eq!(panel_group(PanelKind::LayerStack), None);
+        for kind in [PanelKind::LayerStack, PanelKind::BomStudio] {
+            assert!(ALL_PANELS.contains(&kind), "{kind:?}");
+            assert_eq!(panel_group(kind), None, "{kind:?}");
+        }
         let listed: Vec<PanelKind> = grouped_panels(|_| true)
             .into_iter()
             .flat_map(|(_, kinds)| kinds)
@@ -183,6 +180,7 @@ mod tests {
             "{listed:?}"
         );
         assert!(!listed.contains(&PanelKind::LayerStack), "{listed:?}");
+        assert!(!listed.contains(&PanelKind::BomStudio), "{listed:?}");
     }
 
     /// The groups and their members as mockup row 7 lists them; inside a
@@ -208,7 +206,6 @@ mod tests {
                 K::Library,
                 K::Navigator,
                 K::Annotations,
-                K::BomStudio,
                 K::Favorites,
                 K::Snippets,
                 K::Todo,

@@ -305,6 +305,7 @@ impl Signex {
             active_variant: (!is_base_variant(variant)).then(|| variant.to_string()),
             format: BomFormat::from_output_path(Path::new(&output.file)),
             price_book: crate::library::bom_prices::price_book(&self.library),
+            lifecycle_book: crate::library::bom_prices::lifecycle_book_in(&self.library, None),
             board_left_out: self.board_left_out_of_bom(source),
             ..BomOptions::default()
         };

@@ -101,7 +101,7 @@ impl BomBoardsState {
 
 /// The key a project's quantity is kept under: its project file, with `/`
 /// separators on every platform, so the same file always has one key.
-fn project_key(project: &Path) -> String {
+pub(crate) fn project_key(project: &Path) -> String {
     neutral_separators(&project.display().to_string())
 }
 

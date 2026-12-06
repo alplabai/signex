@@ -26,6 +26,8 @@ pub(crate) mod board_panel;
 pub(crate) mod board_reannotate;
 pub(crate) mod board_reuse;
 pub(crate) mod board_tools;
+// #2793: the BOM Studio page tab.
+pub(crate) mod bom_tab;
 mod bootstrap;
 pub(crate) mod branch_checkout;
 pub(crate) mod channel_view;

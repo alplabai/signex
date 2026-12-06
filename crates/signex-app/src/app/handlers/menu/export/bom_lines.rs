@@ -127,6 +127,10 @@ impl Signex {
             grouping,
             active_variant: variant.clone(),
             price_book: crate::library::bom_prices::price_book_in(&self.library, scope.as_ref()),
+            lifecycle_book: crate::library::bom_prices::lifecycle_book_in(
+                &self.library,
+                scope.as_ref(),
+            ),
             board_left_out: self.board_left_out_of_bom(source),
             alternates: self.bom_alternates_of(source),
             ..BomOptions::default()

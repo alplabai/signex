@@ -49,6 +49,8 @@ pub(super) fn column_name(c: &BomColumn) -> Option<signex_i18n::MessageId> {
         BomColumn::Distributor => ids::BOM_COLUMN_DISTRIBUTOR,
         BomColumn::PriceAge => ids::BOM_COLUMN_PRICE_AGE,
         BomColumn::Alternates => ids::BOM_COLUMN_ALTERNATES,
+        // The library state of the line's parts (#1297).
+        BomColumn::Lifecycle => ids::BOM_COLUMN_LIFECYCLE,
     })
 }
 
@@ -159,7 +161,7 @@ pub(in crate::app) fn default_column_width(c: &BomColumn) -> f32 {
         BomColumn::UnitPrice | BomColumn::ExtendedPrice => 74.0,
         BomColumn::BuyQty | BomColumn::Stock => 66.0,
         BomColumn::Currency => 70.0,
-        BomColumn::Distributor | BomColumn::PriceAge => 100.0,
+        BomColumn::Distributor | BomColumn::PriceAge | BomColumn::Lifecycle => 100.0,
         BomColumn::Alternates => 160.0,
     }
 }

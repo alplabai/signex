@@ -1276,8 +1276,9 @@ library-import-dialog-partial = { $count ->
        *[other] Imported with losses: { $count } items were dropped or not imported. The loss report lists each one.
     }
 library-import-dialog-unreadable-hint = Install a library converter that reads this kind of file, then press Look again.
-# A manufacturer part's lifecycle as its maker states it (#3046); not the
-# library row's own Draft / Released state.
+# A manufacturer part's lifecycle as its maker states it (#3046). The
+# Components panel words a row's Released, Deprecated and Obsolete states
+# with the same three (#1297).
 library-mfr-lifecycle-active = Active
 library-mfr-lifecycle-nrnd = NRND
 library-mfr-lifecycle-eol = EOL

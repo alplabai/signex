@@ -49,6 +49,7 @@ pub(crate) static EN_US_SOURCES: [&str; 78] = [
     include_str!("../locales/en-US/rules.ftl"),
     include_str!("../locales/en-US/dialog_text.ftl"),
     include_str!("../locales/en-US/bom.ftl"),
+    include_str!("../locales/en-US/bom_studio.ftl"),
     include_str!("../locales/en-US/pdf_preview.ftl"),
     include_str!("../locales/en-US/find.ftl"),
     include_str!("../locales/en-US/chrome.ftl"),

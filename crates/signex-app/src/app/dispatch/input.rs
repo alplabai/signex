@@ -461,6 +461,11 @@ impl Signex {
                         tabs_shown
                             .then(|| self.notebook_badge_menu_key(event))
                             .flatten()
+                    })
+                    .or_else(|| {
+                        tabs_shown
+                            .then(|| self.bom_studio_key(window, event))
+                            .flatten()
                     });
                 match (target, key) {
                     (InputTarget::Main | InputTarget::UndockedTab, Some(message)) => {

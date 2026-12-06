@@ -93,18 +93,18 @@ fn snxprj_1_1_opens_read_only_in_a_build_that_knows_only_1() {
 fn a_newer_minor_opens_read_only_and_refuses_saves() {
     let dir = tempfile::tempdir().unwrap();
     let mut body = bare();
-    body["format"] = json!("snxprj/1.8");
+    body["format"] = json!("snxprj/1.99");
     body["future"] = json!(1);
     let path = write_raw(dir.path(), &body);
     let before = std::fs::read(&path).unwrap();
-    assert!(snxprj_opens_read_only("snxprj/1.8"));
+    assert!(snxprj_opens_read_only("snxprj/1.99"));
     let data = parse_project(&path).expect("a newer minor opens");
     assert!(data.is_from_newer_minor());
     assert!(data.refuse_save().is_err());
     assert!(encode_project(&data).is_err(), "no bytes for a save");
     match write_project(&path, &data) {
         Err(ProjectError::ReadOnly { source, .. }) => {
-            assert!(source.to_string().contains("snxprj/1.8"), "{source}");
+            assert!(source.to_string().contains("snxprj/1.99"), "{source}");
         }
         other => panic!("expected ReadOnly, got {other:?}"),
     }

@@ -273,7 +273,7 @@ mod label_tests {
                 assert_ne!(a, b);
             }
         }
-        assert_eq!(planned_icon(ids::PANELS_KIND_BOM_STUDIO), GLYPH_PLANNED);
+        assert_eq!(planned_icon(ids::PANELS_KIND_LIBRARY), GLYPH_PLANNED);
     }
 
     /// #2347: every property label takes the fixed column, so a wide dock

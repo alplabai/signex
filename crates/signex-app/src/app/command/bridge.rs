@@ -415,9 +415,10 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         "open_harness_definitions" => Message::Dock(crate::dock::DockMessage::Panel(
             crate::panels::PanelMsg::Harness(crate::panels::HarnessPanelMsg::DefinitionsOpened),
         )),
-        // `ExportBom` reaches `handle_bom_preview_open`, the BOM dialog;
-        // Tools ▸ Reports ▸ Bill of Materials opens the same one.
-        "report_manager_bom" => Message::Menu(MenuMessage::ExportBom),
+        // Tools ▸ Reports ▸ Bill of Materials opens the BOM Studio tab
+        // (#2793); the template dialog is File ▸ Export ▸ BOM…
+        // (`ExportBom`).
+        "report_manager_bom" => Message::Menu(MenuMessage::OpenBomStudio),
         "reset_schematic_designators" => Message::Annotate(AnnotateMsg::OpenResetConfirm),
         "rotate_clockwise" => Message::Edit(EditMsg::RotateSelectedClockwise),
         "rotate_counterclockwise" => Message::Edit(EditMsg::RotateSelectedCounterclockwise),
@@ -1099,10 +1100,10 @@ mod tests {
             resolve("place_wire_to_bus_entry"),
             Message::Tool(ToolMessage::SelectTool(Tool::BusEntry))
         ));
-        // The BOM command opens the BOM dialog (`ExportBom`).
+        // The BOM command opens the BOM Studio tab (`OpenBomStudio`).
         assert!(matches!(
             resolve("report_manager_bom"),
-            Message::Menu(MenuMessage::ExportBom)
+            Message::Menu(MenuMessage::OpenBomStudio)
         ));
         assert!(matches!(
             resolve("zoom_to_all_objects"),

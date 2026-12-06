@@ -1749,8 +1749,8 @@ The PDF is under **File ▸ Export**; the BOM, netlist and ERC report are under 
 
 **BOM (bill of materials)**
 
-1. Choose **Tools ▸ Reports ▸ Bill of Materials…** or **File ▸ Export ▸
-   Export BOM…**.
+1. Choose **File ▸ Export ▸ Export BOM…**. (**Tools ▸ Reports ▸ Bill of
+   Materials…** opens the BOM Studio tab of the project instead.)
 2. The Bill of Materials dialog opens on the table. The toolbar holds the
    **Filter lines** field, the **Variant** picker, the **Grouped** /
    **Ungrouped** / **Flat** switch and, when validation finds something, a
