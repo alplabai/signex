@@ -1104,8 +1104,7 @@ Precision is a 0 to 6 segmented control, so a precision outside that range
 cannot be entered from the panel. Each edit is one undo step. There is no
 Type row: a dimension keeps the kind it was placed with. Angular,
 diameter, leader, datum, baseline and centre-mark dimensions (#2906) have
-their model and their `snxpcb/1.20` keys (below); their tools come with the
-rest of #2906.
+their model and their `snxpcb/1.20` keys (below).
 
 ### Dimension kinds {#dimension-kinds}
 
@@ -1134,10 +1133,10 @@ last. Each kind takes the dimension look settings below.
   leader, with no extension lines and no Offset callout.
 
 The #2906 kinds follow in the menu order Diameter, Angular, Baseline,
-Datum, Leader, Center Mark (`DimensionKind::ALL`). Their model and file
-keys exist (`snxpcb/1.20`, [FORMAT_VERSIONS.md](FORMAT_VERSIONS.md));
-their tools and their drawing come with the rest of #2906, and until then
-they draw nothing. What each measures
+Datum, Leader, Center Mark (`DimensionKind::ALL`), each its own command
+(`place_board_dimension_diameter`, `_angular`, `_baseline`, `_datum`,
+`_leader`, `_center_mark`, no default keys). Their file keys are
+`snxpcb/1.20` ([FORMAT_VERSIONS.md](FORMAT_VERSIONS.md)). What each measures
 (`signex_types::pcb_dimension_value`, `LinearDimension::value`):
 
 - **Diameter**: twice the distance from Start (the centre) to End (a point

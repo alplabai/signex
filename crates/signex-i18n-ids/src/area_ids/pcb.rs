@@ -77,6 +77,9 @@ define_ids! {
     PCB_TOOL_HINT_DIMENSION_DATUM = "pcb-tool-hint-dimension-datum";
     PCB_TOOL_HINT_DIMENSION_LEADER = "pcb-tool-hint-dimension-leader";
     PCB_TOOL_HINT_DIMENSION_CENTER_MARK = "pcb-tool-hint-dimension-center-mark";
+    PCB_TOOL_NO_CIRCLE_DIMENSION = "pcb-tool-no-circle-dimension";
+    PCB_TOOL_ANGULAR_NOT_STRAIGHT = "pcb-tool-angular-not-straight";
+    PCB_TOOL_ANGULAR_PARALLEL = "pcb-tool-angular-parallel";
     PCB_ARC_MODE_CENTRE = "pcb-arc-mode-centre";
     PCB_ARC_MODE_EDGE = "pcb-arc-mode-edge";
     PCB_ARC_MODE_ANY = "pcb-arc-mode-any";
