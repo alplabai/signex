@@ -29,10 +29,10 @@ pub const EXTENSION_STROKES: usize = 2;
 
 /// A dimension measuring from `start` to `end` the way its kind says.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct LinearDimension {
+pub struct BoardDimension {
     pub uuid: Uuid,
-    /// Read it through [`LinearDimension::effective_kind`], set it through
-    /// [`LinearDimension::set_kind`]: while `unknown_kind` is set this is a
+    /// Read it through [`BoardDimension::effective_kind`], set it through
+    /// [`BoardDimension::set_kind`]: while `unknown_kind` is set this is a
     /// placeholder that must never act.
     #[serde(default)]
     pub(crate) kind: DimensionKind,
@@ -95,14 +95,14 @@ pub struct LinearDimension {
     /// A kind this build does not know, as the file names it (a later
     /// build's kind). Such a dimension draws and measures nothing, its
     /// board opens read-only and its token is written back unchanged.
-    /// `kind` is then a placeholder and [`LinearDimension::effective_kind`]
+    /// `kind` is then a placeholder and [`BoardDimension::effective_kind`]
     /// is `None`. Kept beside `kind` so `DimensionKind` stays `Copy` for
     /// the tools that carry it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unknown_kind: Option<String>,
 }
 
-/// The default `LinearDimension::text_at`.
+/// The default `BoardDimension::text_at`.
 fn middle_of_the_line() -> Point {
     Point::new(0.0, 0.0)
 }
@@ -140,7 +140,7 @@ pub struct DimensionLabel {
     pub text: String,
 }
 
-impl LinearDimension {
+impl BoardDimension {
     /// A dimension from `start` to `end` standing `offset` mm off them, on
     /// the Dimensions layer with the PCB default line width and text height
     /// and the look dimensions had before their settings; its Manual point
@@ -207,8 +207,8 @@ impl LinearDimension {
     /// The measured distance in mm: along the points, across, up, the
     /// radius or the diameter, as the kind says; 0 when nothing is
     /// measured and for a kind whose value is not one length (an angle,
-    /// a list or nothing: [`LinearDimension::value`]). The value as drawn
-    /// is [`LinearDimension::value_text`].
+    /// a list or nothing: [`BoardDimension::value`]). The value as drawn
+    /// is [`BoardDimension::value_text`].
     pub fn value_mm(&self) -> f64 {
         self.effective_kind()
             .and_then(|kind| kind.measure(self.start, self.end))

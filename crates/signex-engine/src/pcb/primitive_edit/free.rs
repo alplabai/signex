@@ -6,7 +6,7 @@
 use signex_types::format::pcb_layer_token;
 use signex_types::pcb::{BoardText, Pad, PcbBoard, Point};
 use signex_types::pcb_arc::{ArcSweep, TrackArc};
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 use signex_types::pcb_dimension_kind::DimensionKind;
 use signex_types::pcb_dimension_value::DatumAxis;
 use signex_types::pcb_end_cap::EndCap;
@@ -229,7 +229,7 @@ pub fn dimension_edit_command(
 
 /// `edit` applied to `dimension`.
 pub fn apply_dimension(
-    dimension: &mut LinearDimension,
+    dimension: &mut BoardDimension,
     edit: DimensionEdit,
 ) -> Result<(), PrimitiveEditRefusal> {
     match edit {
@@ -265,7 +265,7 @@ pub fn apply_dimension(
 /// (#2373), a leader with every elbow there too. A datum reads from its
 /// `origin` and a centre mark can have its own size (#2906), so their
 /// ends may meet.
-fn measures_nothing(dimension: &LinearDimension) -> bool {
+fn measures_nothing(dimension: &BoardDimension) -> bool {
     let (start, end) = (dimension.start, dimension.end);
     match dimension.effective_kind() {
         Some(DimensionKind::Datum | DimensionKind::CenterMark) => false,

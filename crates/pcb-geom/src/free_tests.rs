@@ -3,7 +3,7 @@
 
 use signex_types::pcb::{BoardText, DrillDef, Pad, PadNet, PadShape, PadType, PcbBoard, Point};
 use signex_types::pcb_arc::TrackArc;
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 use signex_types::pcb_layer::CopperLayer;
 use uuid::Uuid;
 
@@ -197,7 +197,7 @@ fn strings_and_dimensions_are_picked_on_what_they_draw() {
         rotation: 0.0,
         locked: false,
     });
-    b.free.dimensions.push(LinearDimension::new(
+    b.free.dimensions.push(BoardDimension::new(
         Uuid::from_u128(6),
         Point::new(0.0, 40.0),
         Point::new(20.0, 40.0),

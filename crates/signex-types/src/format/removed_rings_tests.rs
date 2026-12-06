@@ -332,7 +332,7 @@ fn a_list_of_stale_tokens_alone_still_writes_1_21() {
 #[test]
 fn a_ring_outranks_lower_content_and_clearing_it_writes_that_token() {
     let mut both = board(&["Inner1Copper"], &[], &[]);
-    let mut dimension = crate::pcb_dimension::LinearDimension::new(
+    let mut dimension = crate::pcb_dimension::BoardDimension::new(
         Uuid::from_u128(0x91),
         Point::new(0.0, 0.0),
         Point::new(20.0, 5.0),

@@ -6,7 +6,7 @@ use signex_types::pcb::{
     BoardGraphic, BoardText, Footprint, Pad, PcbBoard, Point, Segment, Via, Zone,
 };
 use signex_types::pcb_arc::TrackArc;
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 use uuid::Uuid;
 
 use super::command::{Applied, BoardCommand, BoardPatch, BoardPatchKind};
@@ -39,7 +39,7 @@ pub enum BoardItem {
     Text(BoardText),
     Arc(TrackArc),
     FreePad(Pad),
-    Dimension(LinearDimension),
+    Dimension(BoardDimension),
     Graphic(BoardGraphic),
 }
 

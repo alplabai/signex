@@ -8,7 +8,7 @@
 //! back together. A locked dimension stays where it is.
 
 use signex_types::pcb::PcbBoard;
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 use signex_types::pcb_dimension_kind::{DimensionKind, MeasuredCircle};
 use signex_types::pcb_graphic::BoardGraphicKind;
 use uuid::Uuid;
@@ -76,14 +76,14 @@ pub fn circle_near(
 /// `board`, it already sits on it, or it is locked (#2582: a locked
 /// dimension does not move). A leader, baseline or datum dimension follows
 /// its object by the object's move instead (`dimension_follow`).
-pub fn refit_on(dimension: &LinearDimension, board: &PcbBoard) -> Option<LinearDimension> {
+pub fn refit_on(dimension: &BoardDimension, board: &PcbBoard) -> Option<BoardDimension> {
     refit_in(dimension, &[board])
 }
 
 /// [`refit_on`] finding what `dimension` measures on the first of `boards`
 /// that holds it: a drag preview holds the carried items alone, so an
 /// angular dimension with one edge carried finds the other on the board.
-pub fn refit_in(dimension: &LinearDimension, boards: &[&PcbBoard]) -> Option<LinearDimension> {
+pub fn refit_in(dimension: &BoardDimension, boards: &[&PcbBoard]) -> Option<BoardDimension> {
     // A kind this build does not know follows nothing.
     let kind = dimension.effective_kind()?;
     if dimension.locked {
@@ -107,7 +107,7 @@ pub fn refit_in(dimension: &LinearDimension, boards: &[&PcbBoard]) -> Option<Lin
 /// back on it, and those whose object moved since `marks` were taken (the
 /// board before the edit), each moved with it. A dimension whose object is
 /// gone stays where it is.
-pub fn refit_dimensions(board: &PcbBoard, marks: &[FollowMark]) -> Vec<LinearDimension> {
+pub fn refit_dimensions(board: &PcbBoard, marks: &[FollowMark]) -> Vec<BoardDimension> {
     board
         .free
         .dimensions

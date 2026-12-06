@@ -10,7 +10,7 @@ use super::tests::empty_board;
 use super::*;
 use crate::format_version::FormatVersion;
 use crate::pcb::Point;
-use crate::pcb_dimension::LinearDimension;
+use crate::pcb_dimension::BoardDimension;
 use crate::pcb_dimension_kind::DimensionKind;
 use crate::pcb_dimension_value::DatumAxis;
 
@@ -50,8 +50,8 @@ const EARLIER_KEYS: &[&str] = &[
     "locked",
 ];
 
-fn base(kind: DimensionKind) -> LinearDimension {
-    let mut d = LinearDimension::new(
+fn base(kind: DimensionKind) -> BoardDimension {
+    let mut d = BoardDimension::new(
         Uuid::from_u128(41),
         Point::new(1.0, 2.0),
         Point::new(11.0, 2.0),
@@ -66,7 +66,7 @@ fn base(kind: DimensionKind) -> LinearDimension {
 
 /// Each #2906 kind with every field it reads, and the key and kind token
 /// it writes.
-fn new_kinds() -> Vec<(LinearDimension, &'static str, Vec<&'static str>)> {
+fn new_kinds() -> Vec<(BoardDimension, &'static str, Vec<&'static str>)> {
     let mut diameter = base(DimensionKind::Diameter);
     diameter.measures = Some(Uuid::from_u128(51));
     let mut angular = base(DimensionKind::Angular);
@@ -95,7 +95,7 @@ fn new_kinds() -> Vec<(LinearDimension, &'static str, Vec<&'static str>)> {
     ]
 }
 
-fn saved(dimensions: Vec<LinearDimension>) -> String {
+fn saved(dimensions: Vec<BoardDimension>) -> String {
     let mut board = empty_board();
     board.free.dimensions = dimensions;
     SnxPcb::new(board).write_string().expect("writes")

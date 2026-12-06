@@ -1087,7 +1087,7 @@ the active layer, whichever layer it is, copper included (Caner,
 Dimensions layer"). A dimension on copper is a drawing only: the copper
 list, ratsnest, design rule check and the Gerber, drill and IPC-356 outputs
 do not read dimensions on any layer, so it is drawn by the board renderer
-but never fabricated. The model is `signex_types::pcb_dimension::LinearDimension`, kept in
+but never fabricated. The model is `signex_types::pcb_dimension::BoardDimension`, kept in
 `PcbBoard::free.dimensions`: two extension lines, the dimension line, an
 arrow at each end and the value (`value_text`, to `precision` decimals, at
 most 6), drawn by the board renderer and picked by its strokes and the box
@@ -1144,7 +1144,7 @@ Datum, Leader, Center Mark (`DimensionKind::ALL`), each its own command
 `_leader`, `_center_mark`, no default keys). Their file keys are
 `snxpcb/1.20` ([FORMAT_VERSIONS.md](FORMAT_VERSIONS.md)) and they draw
 through `signex_types::pcb_dimension_drawing*`. What each measures
-(`signex_types::pcb_dimension_value`, `LinearDimension::value`) and draws:
+(`signex_types::pcb_dimension_value`, `BoardDimension::value`) and draws:
 
 - **Diameter**: twice the distance from Start (the centre) to End (a point
   on the circle); the value reads `⌀` before the number (after any prefix).

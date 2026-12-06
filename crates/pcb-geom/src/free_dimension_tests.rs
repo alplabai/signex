@@ -2,13 +2,13 @@
 //! point of a baseline and none for a centre mark.
 
 use signex_types::pcb::Point;
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 use signex_types::pcb_dimension_kind::DimensionKind;
 use uuid::Uuid;
 
 use super::*;
 
-fn text_boxes(dimension: &LinearDimension) -> usize {
+fn text_boxes(dimension: &BoardDimension) -> usize {
     dimension_shapes(dimension)
         .expect("shapes")
         .iter()
@@ -16,8 +16,8 @@ fn text_boxes(dimension: &LinearDimension) -> usize {
         .count()
 }
 
-fn of_kind(kind: DimensionKind) -> LinearDimension {
-    let mut d = LinearDimension::new(
+fn of_kind(kind: DimensionKind) -> BoardDimension {
+    let mut d = BoardDimension::new(
         Uuid::from_u128(1),
         Point::new(0.0, 0.0),
         Point::new(10.0, 0.0),

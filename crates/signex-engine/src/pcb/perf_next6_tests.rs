@@ -13,7 +13,7 @@ use serde_json::json;
 use signex_types::corner::CornerRule;
 use signex_types::object_id::UuidV7Ids;
 use signex_types::pcb::{PcbBoard, Point, Segment, Via};
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 use signex_types::pcb_dimension_kind::DimensionKind;
 use signex_types::pcb_layer::{PcbLayer, TechnicalLayer};
 use uuid::Uuid;
@@ -192,8 +192,8 @@ fn add_parts(board: &mut PcbBoard) {
 /// leaders on vias, 20 baselines measuring the first 20 leaders' vias, 20
 /// free datum dimensions.
 fn add_dimensions(board: &mut PcbBoard) {
-    let mut dims: Vec<LinearDimension> = Vec::new();
-    let next = |dims: &[LinearDimension]| id(DIMENSION + dims.len() as u128);
+    let mut dims: Vec<BoardDimension> = Vec::new();
+    let next = |dims: &[BoardDimension]| id(DIMENSION + dims.len() as u128);
     for i in 0..40u128 {
         let at = via_at(36 * i);
         let through = p(at.x + 2.0, at.y - 1.5);
@@ -212,7 +212,7 @@ fn add_dimensions(board: &mut PcbBoard) {
         } else {
             DimensionKind::Diameter
         };
-        let mut d = LinearDimension::on_circle(kind, next(&dims), &circle, p(x + 3.0, -17.0));
+        let mut d = BoardDimension::on_circle(kind, next(&dims), &circle, p(x + 3.0, -17.0));
         d.layer = signex_types::format::pcb_layer_token(overlay());
         dims.push(d);
     }

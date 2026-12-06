@@ -4,7 +4,7 @@
 
 use signex_types::pcb::{BoardGraphic, BoardText, Pad, PcbBoard, Point, Zone};
 use signex_types::pcb_arc::TrackArc;
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 
 use crate::pcb::items::BoardItem;
 
@@ -73,7 +73,7 @@ fn pad_anchors(pad: &Pad) -> Vec<Point> {
 /// Every point of a dimension: `start`, `end`, then an angular vertex, a
 /// datum origin and the listed points (#2906), so two baselines sharing a
 /// base and a first point but not the rest are not one copy.
-fn dimension_anchors(dimension: &LinearDimension) -> Vec<Point> {
+fn dimension_anchors(dimension: &BoardDimension) -> Vec<Point> {
     [dimension.start, dimension.end]
         .into_iter()
         .chain(dimension.vertex)

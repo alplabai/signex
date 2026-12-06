@@ -1,7 +1,7 @@
 //! What a diameter and a centre mark dimension draw (#2906). See
 //! docs/PCB_TOOLS.md, "Dimension kinds".
 
-use crate::pcb_dimension::{DimensionDrawing, LinearDimension};
+use crate::pcb_dimension::{BoardDimension, DimensionDrawing};
 use crate::pcb_dimension_drawing::{Sketch, reversed, shift, unit_toward, upright_along};
 use crate::pcb_dimension_style::DimensionTextPosition;
 use crate::schematic::Point;
@@ -9,7 +9,7 @@ use crate::schematic::Point;
 /// A centre mark's arm without a `mark_size`, as a share of the radius.
 pub const CENTER_MARK_DEFAULT_SHARE: f64 = 0.2;
 
-impl LinearDimension {
+impl BoardDimension {
     /// A diameter dimension: a line across the circle through its centre
     /// `start` and the rim point `end`, an arrow on the rim at each end and
     /// the value (`⌀` and the diameter) placed as an aligned one's. `None`

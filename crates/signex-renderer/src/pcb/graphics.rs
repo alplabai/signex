@@ -18,7 +18,7 @@ use signex_types::pcb::{
     BoardGraphic, BoardText, Footprint, FpGraphic, PCB_DEFAULT_GRAPHIC_WIDTH_MM,
     PCB_DEFAULT_TEXT_SIZE_MM, PcbBoard,
 };
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 use signex_types::pcb_dimension_style::GLYPH_ADVANCE;
 use signex_types::pcb_end_cap::{EndCap, stroke_pieces};
 use signex_types::pcb_graphic::BoardGraphicKind;
@@ -255,7 +255,7 @@ fn free_drawings(board: &PcbBoard, view: Option<&PcbLayerView>, out: &mut Drawin
 
 /// The glyphs of a dimension's value: its font, weight, slant, and its
 /// text width over the plain glyph width at its height.
-fn dimension_face(dimension: &LinearDimension) -> TextFace {
+fn dimension_face(dimension: &BoardDimension) -> TextFace {
     let style = &dimension.style;
     let plain = dimension.text_height * GLYPH_ADVANCE;
     let stretch = style.text_width / plain;

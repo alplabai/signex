@@ -4,7 +4,7 @@
 //! dimension, not only its two ends.
 
 use signex_types::pcb::{PcbBoard, Point};
-use signex_types::pcb_dimension::LinearDimension;
+use signex_types::pcb_dimension::BoardDimension;
 use signex_types::pcb_dimension_kind::DimensionKind;
 use uuid::Uuid;
 
@@ -43,7 +43,7 @@ fn board() -> PcbBoard {
         "vias": [{"uuid": VIA, "position": {"x": 20.0, "y": 14.0}, "diameter": 0.6}]
     }))
     .unwrap();
-    let mut leader = LinearDimension::new(LEADER, p(20.0, 14.2), p(25.0, 18.0), 0.0);
+    let mut leader = BoardDimension::new(LEADER, p(20.0, 14.2), p(25.0, 18.0), 0.0);
     leader.set_kind(DimensionKind::Leader);
     leader.measures = Some(VIA);
     board.free.dimensions.push(leader);
@@ -119,7 +119,7 @@ fn a_leader_pasted_without_its_object_points_at_nothing() {
 #[test]
 fn a_dimension_is_a_copy_only_when_every_point_matches() {
     let baseline = |further: Point| {
-        let mut d = LinearDimension::new(Uuid::from_u128(7), p(0.0, 0.0), p(4.0, 0.0), 0.0);
+        let mut d = BoardDimension::new(Uuid::from_u128(7), p(0.0, 0.0), p(4.0, 0.0), 0.0);
         d.set_kind(DimensionKind::Baseline);
         d.points = vec![further];
         d
