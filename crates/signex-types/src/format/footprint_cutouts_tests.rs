@@ -182,7 +182,7 @@ fn a_footprint_pocket_opens_read_only_in_a_build_that_knows_only_1_14() {
     );
 }
 
-/// A token newer than this build's newest (1.19, the pour clearance) opens
+/// A token newer than this build's newest (1.20, the #2906 dimensions) opens
 /// read-only here and its save is refused by name.
 #[test]
 fn a_newer_snxpcb_token_is_refused_by_name() {

@@ -1103,8 +1103,9 @@ drawing only).
 Precision is a 0 to 6 segmented control, so a precision outside that range
 cannot be entered from the panel. Each edit is one undo step. There is no
 Type row: a dimension keeps the kind it was placed with. Angular,
-diameter, leader, datum, baseline and centre-mark dimensions have no model
-yet and are not offered (#2906).
+diameter, leader, datum, baseline and centre-mark dimensions (#2906) have
+their model and their `snxpcb/1.20` keys (below); their tools come with the
+rest of #2906.
 
 ### Dimension kinds {#dimension-kinds}
 
@@ -1131,6 +1132,27 @@ last. Each kind takes the dimension look settings below.
   circle adds nothing and says so. Start is the centre and End the leader's
   point on the circle. The Dimension panel's illustration draws it as the
   leader, with no extension lines and no Offset callout.
+
+The #2906 kinds follow in the menu order Diameter, Angular, Baseline,
+Datum, Leader, Center Mark (`DimensionKind::ALL`). Their model and file
+keys exist (`snxpcb/1.20`, [FORMAT_VERSIONS.md](FORMAT_VERSIONS.md));
+their tools and their drawing come with the rest of #2906, and until then
+they draw nothing. What each measures
+(`signex_types::pcb_dimension_value`, `LinearDimension::value`):
+
+- **Diameter**: twice the distance from Start (the centre) to End (a point
+  on the circle); the value reads `⌀` before the number (after any prefix).
+- **Angular**: the angle in degrees, 0 to 180, at `vertex` between the
+  directions to Start and End; `measures` and `measures_2` name the two
+  edges. The value reads the number and `°`, with no length unit.
+- **Baseline**: one distance per point from the base at Start, measured
+  along Start to End: End's first, then each of `points`.
+- **Datum**: the signed X or Y offset (`axis`, X when unset) of each of
+  `points` from `origin` (Start when unset).
+- **Leader**: no value; it shows its `text`, its leader through the
+  `points` elbows.
+- **Center Mark**: no value; a cross on the centre, `mark_size` long (a
+  fifth of the radius when unset).
 
 In mils the Value card reads the length each kind measures (across, up or
 down, or the radius after `R`); a selection of different kinds shows the

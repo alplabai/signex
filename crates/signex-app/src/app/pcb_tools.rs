@@ -111,6 +111,9 @@ impl BoardPlaceTool {
             Self::Dimension(DimensionKind::Horizontal) => "place_board_dimension_horizontal",
             Self::Dimension(DimensionKind::Vertical) => "place_board_dimension_vertical",
             Self::Dimension(DimensionKind::Radial) => "place_board_dimension_radial",
+            // The #2906 kinds are in no menu yet; until their tools land
+            // they read as the Dimension tool.
+            Self::Dimension(_) => "place_board_dimension",
             Self::Line => "place_board_line",
             Self::GraphicArc => "place_board_graphic_arc",
             Self::FullCircle => "place_board_circle",
@@ -141,6 +144,7 @@ impl BoardPlaceTool {
             Self::Dimension(DimensionKind::Horizontal) => ids::PCB_TOOL_DIMENSION_HORIZONTAL,
             Self::Dimension(DimensionKind::Vertical) => ids::PCB_TOOL_DIMENSION_VERTICAL,
             Self::Dimension(DimensionKind::Radial) => ids::PCB_TOOL_DIMENSION_RADIAL,
+            Self::Dimension(_) => ids::PCB_TOOL_DIMENSION,
             Self::Keepout => ids::PCB_TOOL_KEEPOUT,
             Self::Room => ids::ROOMS_TOOL,
             Self::Line => ids::PCB_TOOL_LINE,
@@ -200,6 +204,7 @@ impl BoardPlaceTool {
                 ids::PCB_BAR_DIMENSION_RADIAL_TOOLTIP,
                 ids::PCB_TOOL_HINT_DIMENSION_RADIAL,
             ),
+            Self::Dimension(_) => (ids::PCB_BAR_DIMENSION_TOOLTIP, ids::PCB_TOOL_HINT_DIMENSION),
             Self::Component => (ids::PCB_BAR_COMPONENT_TOOLTIP, Self::Component.name()),
             Self::Line => (ids::PCB_BAR_LINE_TOOLTIP, ids::PCB_TOOL_HINT_LINE),
             Self::GraphicArc => (

@@ -38,6 +38,7 @@ pub mod pcb_copper_order;
 pub mod pcb_dimension;
 pub mod pcb_dimension_kind;
 pub mod pcb_dimension_style;
+pub mod pcb_dimension_value;
 pub mod pcb_drill_slot;
 pub mod pcb_end_cap;
 pub mod pcb_free;
