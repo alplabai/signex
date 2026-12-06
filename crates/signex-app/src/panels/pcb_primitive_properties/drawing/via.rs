@@ -12,13 +12,13 @@ use signex_types::pcb_stack::StackMode;
 use signex_types::pcb_via_protection::{PlugSide, ViaFill, ViaProtection};
 use signex_widgets::Label;
 use signex_widgets::property_illustration::{
-    Anchor, Callout, FieldId, Illustration, Ink, Leader, Paint, Part, Primitive, Style, TextLabel,
-    TextRole, Tint,
+    Anchor, Callout, FieldId, Illustration, Ink, Leader, Metrics, Paint, Part, Primitive, Style,
+    TextLabel, TextRole, Tint, label_width_em,
 };
 
-use super::super::ViaFacts;
 use super::super::rows::Look;
-use super::{UNITS_PER_EM, VIEW_W, canvas_of_height, layer_paint as paint};
+use super::super::{TS, ViaFacts};
+use super::{UNITS_PER_EM, VIEW_W, canvas_sized, layer_paint as paint};
 use crate::kit::{RULE_OPENING_MM, drawing_text};
 use crate::styles::board_palette::BoardPalette;
 
@@ -116,30 +116,67 @@ impl Shape {
 /// Diameter label's band, the top view, the Drill label's band, then a band
 /// each for the view's name and the fill. A band is one line of its text
 /// (`kit::drawing_text`), so no drawing sits under text.
+///
+/// `available` is the panel's width in px. A panel wider than the view box
+/// widens it at the same scale; a narrower one fits it smaller, so its text
+/// is larger against it. The bands and the header's choice of the full or
+/// short type name are measured with the text at that fit; with no width
+/// known, at the narrowest fit (`kit::drawing_text`).
 pub(in crate::panels::pcb_primitive_properties) fn illustration(
     look: Look<'_>,
     f: &ViaFacts,
-    _available: Option<f32>,
+    available: Option<f32>,
 ) -> Illustration {
+    let frame = Frame::of(available);
     let shape = Shape::of(f);
     let surface = (shape.shown == 0 || shape.shown + 1 == shape.rows) && shape.in_span(shape.shown);
     let opening = surface && !shape.tented(shape.shown);
-    let text = drawing_text(UNITS_PER_EM);
+    let text = frame.text;
     let (note_h, clear) = (text.line_height(TextRole::Note), text.clearance());
     let header_y = clear + note_h / 2.0;
-    let (mut parts, below, caption) = top_view(look, f, &shape, surface, header_y + note_h / 2.0);
+    let (mut parts, below, caption) =
+        top_view(look, f, &shape, surface, frame, header_y + note_h / 2.0);
     let caption_y = below + clear + note_h / 2.0;
     let fill_y = caption_y + note_h + clear;
     parts.extend(notes(
         look,
         f,
         &shape,
+        frame,
         caption,
         [header_y, caption_y, fill_y],
     ));
-    canvas_of_height(fill_y + note_h / 2.0 + clear)
+    canvas_sized(frame.width, fill_y + note_h / 2.0 + clear)
         .feature(OPENING, opening)
         .parts(parts)
+}
+
+/// The view box's width and the text metrics, in view units, for a panel
+/// `available` px wide.
+#[derive(Clone, Copy)]
+struct Frame {
+    width: f32,
+    text: Metrics,
+}
+
+impl Frame {
+    fn of(available: Option<f32>) -> Self {
+        match available.filter(|w| *w > 0.0) {
+            Some(px) => {
+                // The view units the panel holds at the drawing's full scale.
+                let held = px * UNITS_PER_EM / TS.caption;
+                let width = held.max(VIEW_W);
+                Self {
+                    width,
+                    text: Metrics::new(UNITS_PER_EM * width / held),
+                }
+            }
+            None => Self {
+                width: VIEW_W,
+                text: drawing_text(UNITS_PER_EM),
+            },
+        }
+    }
 }
 
 /// The top view under `band_top`, and the bottom of its lowest label.
@@ -148,9 +185,10 @@ fn top_view(
     f: &ViaFacts,
     shape: &Shape,
     surface: bool,
+    frame: Frame,
     band_top: f32,
 ) -> (Vec<Part>, f32, Label<'static>) {
-    let text = drawing_text(UNITS_PER_EM);
+    let text = frame.text;
     let (caption_h, gap, clear) = (
         text.line_height(TextRole::Caption),
         text.label_gap(),
@@ -166,7 +204,7 @@ fn top_view(
     // lines running past it, then the view.
     let diameter_label = band_top + clear + caption_h;
     let top = diameter_label + gap / 2.0 + EXTENSION_PAST;
-    let cx = VIEW_W / 2.0;
+    let cx = frame.width / 2.0;
     let cy = top + DIMENSION_OFF + outer;
     let centre = Point::new(cx, cy);
     let tent = surface && shape.tented(shape.shown);
@@ -278,15 +316,13 @@ fn notes(
     look: Look<'_>,
     f: &ViaFacts,
     shape: &Shape,
+    frame: Frame,
     caption: Label<'static>,
     [header_y, caption_y, fill_y]: [f32; 3],
 ) -> Vec<Part> {
-    let left = drawing_text(UNITS_PER_EM).label_gap();
+    let left = frame.text.label_gap();
     let p = shape.protection;
-    // The short name keeps the header on one line in a narrow dock; the
-    // Protection section names the type in full.
-    let class = super::super::via_protection::class_short(&look.ctx.i18n, p.class());
-    let header = match &f.drill_pair {
+    let header = |class: Localized| match &f.drill_pair {
         Some(pair) => t!(
             look.ctx.i18n,
             ids::PCB_PRIM_VIA_SECTION_HEADER,
@@ -295,9 +331,24 @@ fn notes(
         ),
         None => class,
     };
+    // The type's full name when its line fits the view as this panel draws
+    // it, else its short name; the Protection section names it in full.
+    let full = Label::from(header(
+        look.t(super::super::via_protection::class_label(p.class())),
+    ));
+    let room = frame.width - 2.0 * left;
+    let fits = label_width_em(full.as_str(), TextRole::Note) * frame.text.text_size <= room;
+    let header: Label<'static> = if fits {
+        full
+    } else {
+        header(super::super::via_protection::class_short(
+            &look.ctx.i18n,
+            p.class(),
+        ))
+        .into()
+    };
     vec![
-        note(Point::new(left, header_y), header.into(), Anchor::Start)
-            .linked_all([SPAN, PROTECTION]),
+        note(Point::new(left, header_y), header, Anchor::Start).linked_all([SPAN, PROTECTION]),
         note(Point::new(left, caption_y), caption, Anchor::Start).linked(TYPE),
         note(
             Point::new(left, fill_y),

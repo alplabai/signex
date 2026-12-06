@@ -371,11 +371,19 @@ fn via_stack<'a>(look: Look<'a>, f: &'a ViaFacts) -> Option<Element<'a, PanelMsg
         ids::PCB_PRIM_STACK_SIMPLE,
         mode_tiles(look, common, f.mode, true, ids::PCB_PRIM_STACK_TIP),
     );
-    s.push_row(illustration(
-        look,
-        common,
-        drawing::illustration(look, f, None),
-    ));
+    // The drawing is laid out for the width the panel gives it, so a wide
+    // panel names the protection type in full.
+    s.push_row(
+        iced::widget::responsive(move |size: iced::Size| {
+            illustration(
+                look,
+                common,
+                drawing::illustration(look, f, Some(size.width)),
+            )
+        })
+        .height(Length::Shrink)
+        .boxed(),
+    );
     if let Some(chips) = layer_chips(look, f) {
         s.push_row(chips);
     }
