@@ -391,7 +391,7 @@ impl Signex {
         let Some(state) = self.ui_state.update_pcb.take() else {
             return;
         };
-        let Some(from) = state.board.or_else(|| self.update_pcb_source()) else {
+        let Some(from) = state.core.board.or_else(|| self.update_pcb_source()) else {
             return;
         };
         self.interaction_state.cross_select.pending = Some(PendingProbe {
