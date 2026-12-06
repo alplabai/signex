@@ -400,6 +400,8 @@ fn a_tool_report_reads_back_as_it_was_written() {
             vias: 6,
             pads: 7,
         }],
+        locked: 8,
+        unreadable: 9,
     };
     let answer = serde_json::to_value(&report).unwrap();
     assert_eq!(
