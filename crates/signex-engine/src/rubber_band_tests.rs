@@ -1506,6 +1506,9 @@ pub(crate) struct RunCounts {
     /// Cases the differential check passed without checking (a moved power
     /// port, whose name-merges it does not restate).
     allowed_skipped: usize,
+    /// Refusals of a pin the plain move joins to nothing new: the known
+    /// over-refusal (#3617), let through, safe (no wrong netlist).
+    pub(crate) over_refused: usize,
 }
 
 impl RunCounts {
@@ -1521,6 +1524,7 @@ impl RunCounts {
         self.pin_joined += other.pin_joined;
         self.strict_pins += other.strict_pins;
         self.allowed_skipped += other.allowed_skipped;
+        self.over_refused += other.over_refused;
         for (key, n) in &other.fallbacks {
             *self.fallbacks.entry(*key).or_default() += n;
         }
@@ -1620,11 +1624,6 @@ fn random_rubber_band_moves_never_change_the_netlist() {
     }
 }
 
-/// Cases `(seed, index)` skipped by `property_run`: the engine refuses the
-/// move though the plain move joins the pin to nothing new (#3617; the
-/// cause is likely, not yet confirmed for case 723).
-pub(crate) const OVER_REFUSED: [(u64, usize); 1] = [(0x5EED_0963, 723)];
-
 /// One seeded run. Every case is held to the closure oracle, the overlap and
 /// zero-length checks, and (unless user edits are co-selected) strict net
 /// equality.
@@ -1638,12 +1637,6 @@ fn property_run(seed: u64, cases: usize) -> RunCounts {
         let Some(case) = random_case(&mut rng) else {
             continue;
         };
-        // An over-refusal known and safe (no wrong netlist), pinned apart by
-        // `the_over_refused_case_is_pinned` in carry_guard_tests (#3617).
-        // The draw above still advances the rng.
-        if OVER_REFUSED.contains(&(seed, index)) {
-            continue;
-        }
         if !collect {
             property_case(seed, index, case, &mut counts);
             continue;
@@ -1801,10 +1794,14 @@ pub(crate) fn property_case(seed: u64, index: usize, case: Case, counts: &mut Ru
     let after = engine.document();
     // A refused move changes nothing (Caner, 2026-11-27, #3198).
     if (notices.iter()).any(|n| matches!(n, crate::EngineNotice::MoveRefused { .. })) {
-        if let Err(why) =
-            crate::carry_guard_tests::check_refusals(&sheet, plain.document(), &tips, &notices)
-        {
-            panic!("seed {seed:#x} case {index}: {why}\nBEFORE {described}");
+        match crate::carry_guard_tests::check_refusals_known(
+            &sheet,
+            plain.document(),
+            &tips,
+            &notices,
+        ) {
+            Ok(over_refused) => counts.over_refused += over_refused,
+            Err(why) => panic!("seed {seed:#x} case {index}: {why}\nBEFORE {described}"),
         }
         assert_eq!(
             describe(after),

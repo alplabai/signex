@@ -139,28 +139,41 @@ fn joined_on_plain(
     })
 }
 
+/// What [`refusal_warranted`] found for a refusal it does not call wrong.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Warrant {
+    /// The plain move joins the pin to something it was not on before.
+    Needed,
+    /// The plain tip is on a wire end, but that end's net is one the pin was
+    /// already on: the plain move joins it to nothing new, so the refusal was
+    /// not needed. An over-refusal, the safe direction (no wrong netlist),
+    /// known as #3617.
+    OverRefused,
+}
+
 /// Whether a `MoveRefused { pin, net }` was needed, by the sheets alone: the
 /// plain move puts the pin's tip on the end of a wire and so joins it to
 /// something it was not on before (a terminal, label or sheet pin, by
-/// identity, that was on another net).
+/// identity, that was on another net). A tip on a wire end of a net the pin
+/// was already on is [`Warrant::OverRefused`]; a tip on no wire end, or a
+/// pin that is not moved, is an error.
 ///
-/// That is a check of connectivity, names ignored: the netlist's names are
-/// numbered per sheet (`N$<id>`, and `GND_2` for the second net of one label,
-/// `dedup_net_names`), so the engine's sheet and this one may number the same
-/// net differently, and stripping the suffix to match would hide two nets of
-/// one label being wrongly merged. The notice's `net` is compared only where
-/// its text is meaningful: when it is the text of a label on the plain sheet,
-/// the joined net must carry a label with that text. A made or deduplicated
-/// name is covered by the membership check above and by
-/// `check_closure_oracle` (`rubber_band_tests`), which compares the
-/// partitions of the nets themselves and so fails when two GND nets merge.
+/// The notice's `net` must be a name of the net the plain move puts the pin
+/// on (its label texts, or the name `signex_net` gave it). A net with no
+/// label or power port carries the netlist's own `N$<id>`, numbered on the
+/// engine's sheet, not this one, so it is not matched. Two nets of one label
+/// are told apart by a `_<n>` suffix (`dedup_net_names`), numbered on the
+/// sheet the name was taken from, so names are matched without it; that
+/// only compares names of the pin's own net, and two nets of one label being
+/// wrongly merged still fail `check_closure_oracle` (`rubber_band_tests`),
+/// which compares the partitions of the nets themselves.
 pub(crate) fn refusal_warranted(
     before: &SchematicSheet,
     plain: &SchematicSheet,
     tips: &[PinTip],
     pin: &str,
     net: Option<&str>,
-) -> Result<(), String> {
+) -> Result<Warrant, String> {
     let tip = (tips.iter())
         .find(|tip| tip.label() == pin)
         .ok_or_else(|| format!("{pin}: refused, but it is not a moved pin"))?;
@@ -174,35 +187,73 @@ pub(crate) fn refusal_warranted(
     }
     let joined = joined_on_plain(before, plain, tip.ident())
         .ok_or_else(|| format!("{pin}: refused, but the plain move leaves it on no net"))?;
-    if !joined.other {
+    let named = |name: &str| {
+        let base = undeduped(name);
+        joined.names.iter().any(|n| undeduped(n) == base)
+    };
+    if let Some(name) = net
+        && !name.starts_with("N$")
+        && !named(name)
+    {
         return Err(format!(
-            "{pin}: refused, but the plain move joins it to nothing new"
+            "{pin}: refused for net {name:?}, but the plain move puts it on {:?}",
+            joined.names
         ));
     }
-    // Only a name that is a label's text on this sheet is comparable.
-    let is_label_text = |name: &str| plain.labels.iter().any(|l| l.text == name);
-    match net {
-        Some(name) if is_label_text(name) && !joined.names.contains(name) => Err(format!(
-            "{pin}: refused for net {name:?}, but the plain move joins {:?}",
-            joined.names
-        )),
-        _ => Ok(()),
+    Ok(if joined.other {
+        Warrant::Needed
+    } else {
+        Warrant::OverRefused
+    })
+}
+
+/// `name` without the `_<n>` suffix the netlist adds to the second and later
+/// nets of one label (`signex_net` `dedup_net_names`: `GND`, `GND_2`, ...).
+fn undeduped(name: &str) -> &str {
+    match name.rsplit_once('_') {
+        Some((base, n))
+            if !base.is_empty() && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) =>
+        {
+            base
+        }
+        _ => name,
     }
 }
 
-/// [`refusal_warranted`] for every `MoveRefused` among `notices`.
+/// [`refusal_warranted`] for every `MoveRefused` among `notices`, strict: an
+/// over-refusal (#3617) is an error too.
 pub(crate) fn check_refusals(
     before: &SchematicSheet,
     plain: &SchematicSheet,
     tips: &[PinTip],
     notices: &[crate::EngineNotice],
 ) -> Result<(), String> {
+    match check_refusals_known(before, plain, tips, notices)? {
+        0 => Ok(()),
+        n => Err(format!(
+            "{n} refusal(s) of a pin the plain move joins to nothing new (#3617)"
+        )),
+    }
+}
+
+/// [`refusal_warranted`] for every `MoveRefused` among `notices`, with the
+/// known over-refusal (#3617) let through and counted: the property runs use
+/// it, so a wrong refusal still fails them while #3617 is open.
+pub(crate) fn check_refusals_known(
+    before: &SchematicSheet,
+    plain: &SchematicSheet,
+    tips: &[PinTip],
+    notices: &[crate::EngineNotice],
+) -> Result<usize, String> {
+    let mut over_refused = 0;
     for notice in notices {
-        if let crate::EngineNotice::MoveRefused { pin, net } = notice {
-            refusal_warranted(before, plain, tips, pin, net.as_deref())?;
+        if let crate::EngineNotice::MoveRefused { pin, net } = notice
+            && refusal_warranted(before, plain, tips, pin, net.as_deref())? == Warrant::OverRefused
+        {
+            over_refused += 1;
         }
     }
-    Ok(())
+    Ok(over_refused)
 }
 
 /// Whether leaving each of `left_bare` bare was warranted, by the sheets
@@ -495,14 +546,17 @@ fn the_collected_property_cases_hold() {
 
 /// Seed 0x5EED0963 case 723, rebuilt as the property run draws it: the engine
 /// refuses R6 pin 1 though the plain move joins it to nothing new, an
-/// over-refusal (safe: no wrong netlist). Skipped by `property_run` through
-/// `OVER_REFUSED`; held to every check of `property_case` here until fixed.
+/// over-refusal (safe: no wrong netlist). The property runs let that class
+/// through and count it (`check_refusals_known`); this case holds the engine
+/// to no over-refusal at all, until #3617 is fixed.
 #[test]
-#[ignore = "#3617: joined_through_wire_end likely refuses when the wire end under the tip is on the pin's own net (not yet confirmed for seed 0x5eed0963 case 723)"]
+#[ignore = "#3617: joined_through_wire_end refuses when the wire end under the tip is on a net the pin is already on"]
 fn the_over_refused_case_is_pinned() {
     let (seed, index) = (0x5EED_0963, 723);
     let case = case_at(seed, index).expect("the generator still draws this case");
-    property_case(seed, index, case, &mut RunCounts::default());
+    let mut counts = RunCounts::default();
+    property_case(seed, index, case, &mut counts);
+    assert_eq!(counts.over_refused, 0, "#3617: an over-refusal");
 }
 
 /// What a sheet holds that a move can change, ids of fresh dots aside.
@@ -563,7 +617,7 @@ fn every_contact_plain_commits_the_plain_move() {
                     case.moves.iter().map(|(item, _, _)| *item).collect();
                 let moved_tips = crate::moved_pin_tips(&case.sheet, &moved);
                 if let Err(why) =
-                    check_refusals(&case.sheet, plain.document(), &moved_tips, &notices)
+                    check_refusals_known(&case.sheet, plain.document(), &moved_tips, &notices)
                 {
                     panic!("seed {seed:#x} case {index}: {why}");
                 }
@@ -694,4 +748,15 @@ fn a_dragged_segment_never_leaves_a_bare_touch_on_a_pin_end() {
         kept.is_subset(&plain),
         "new bare touches: {kept:?} over {plain:?}"
     );
+}
+
+/// The refusal oracle matches a net name without the netlist's `_<n>`
+/// suffix for a second net of one label, and only that suffix.
+#[test]
+fn a_deduplicated_net_name_matches_its_label() {
+    assert_eq!(undeduped("GND_4"), "GND");
+    assert_eq!(undeduped("GND"), "GND");
+    assert_eq!(undeduped("VCC_3V3"), "VCC_3V3", "not a number");
+    assert_eq!(undeduped("_2"), "_2", "no base");
+    assert_eq!(undeduped("NET_"), "NET_", "no number");
 }

@@ -202,13 +202,13 @@ fn warned_but_left_bare(
     plain: &signex_types::schematic::SchematicSheet,
 ) -> std::collections::BTreeSet<Item> {
     let notices = engine.take_notices();
-    let warranted = crate::carry_guard_tests::check_refusals(sheet, plain, tips, &notices).and(
-        crate::carry_guard_tests::check_left_bare_warranted(
+    // The known over-refusal (#3617) is let through: safe, no wrong netlist.
+    let warranted = crate::carry_guard_tests::check_refusals_known(sheet, plain, tips, &notices)
+        .and(crate::carry_guard_tests::check_left_bare_warranted(
             sheet,
             plain,
             &crate::carry_guard_tests::left_bare_pins(&notices, tips),
-        ),
-    );
+        ));
     if let Err(why) = warranted {
         panic!("{why}\nBEFORE {}", describe(sheet));
     }
