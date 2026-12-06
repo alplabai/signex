@@ -571,8 +571,9 @@ mod marker_caption_tests {
             finding(RuleKind::HarnessEntryMismatch, "extra:sensor:CS2"),
             finding(RuleKind::HarnessTypeConflict, "far:sensor:CS_ADC"),
         ];
-        app.ui_state
-            .erc_violations_by_path
+        app.document_state
+            .erc
+            .violations_by_path
             .insert(path.clone(), findings);
         app.refresh_active_erc_from_cache(Some(&path));
         let captions: Vec<Option<String>> = app
@@ -628,8 +629,9 @@ mod marker_caption_tests {
             finding(RuleKind::HarnessEntryMismatch, "definition:CS_ADC"),
             through(finding(RuleKind::HarnessTypeConflict, "far:sensor:CS_ADC")),
         ];
-        app.ui_state
-            .erc_violations_by_path
+        app.document_state
+            .erc
+            .violations_by_path
             .insert(path.clone(), findings);
         app.refresh_active_erc_from_cache(Some(&path));
         let badged: Vec<Option<uuid::Uuid>> = app

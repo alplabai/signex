@@ -137,7 +137,7 @@ fn an_edit_that_removes_a_selected_wire_drops_it_from_the_selection_through_both
 /// Findings cached for another sheet only, and a marker on the active canvas
 /// that no recomputation from that cache would draw.
 fn stale_marker(app: &mut Signex) {
-    app.ui_state.erc_violations_by_path.insert(
+    app.document_state.erc.violations_by_path.insert(
         std::env::temp_dir().join("edit-tail-seam-other.snxsch"),
         Vec::new(),
     );

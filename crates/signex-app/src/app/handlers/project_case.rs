@@ -27,7 +27,7 @@ impl Signex {
             .document_state
             .active_document_project()
             .is_some_and(|p| p.id == project_id);
-        let erc_on_screen = !self.ui_state.erc_violations_by_path.is_empty()
+        let erc_on_screen = !self.document_state.erc.violations_by_path.is_empty()
             || !self.ui_state.erc_violations.is_empty();
         if erc_project_changed && erc_on_screen {
             crate::diagnostics::log_info(
@@ -137,8 +137,9 @@ mod tests {
         let _ = crate::diagnostics::init_logging();
         let mut app = app_with_two_spellings(CaseFold::from_probe(false));
         let id = app.document_state.projects[0].id;
-        app.ui_state
-            .erc_violations_by_path
+        app.document_state
+            .erc
+            .violations_by_path
             .insert(PathBuf::from("/w/pc-694/Top.snxsch"), Vec::new());
         let count = || {
             crate::diagnostics::recent_entries()

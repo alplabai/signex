@@ -210,8 +210,9 @@ fn the_report_header_carries_the_profile_name_and_rule_set_hash() {
     let mut app = workspace("report");
     let _ = app.handle_store_erc_rules_in_project();
     app.run_erc_blocking();
-    app.ui_state
-        .erc_violations_by_path
+    app.document_state
+        .erc
+        .violations_by_path
         .insert(std::path::PathBuf::from("a_root.snxsch"), Vec::new());
     let stored = rules(&app).unwrap();
 
@@ -245,7 +246,7 @@ fn an_old_project_stays_without_rules_and_clean_through_every_profile_path() {
     assert!(rules(&app).is_none());
     assert!(!is_dirty(&app));
     assert!(app.ui_state.pending_profile_update.is_none());
-    let report_set = app.ui_state.erc_run_rule_set.clone().expect("identity");
+    let report_set = app.document_state.erc.rule_set.clone().expect("identity");
     assert_eq!(report_set.profile_name, None);
 }
 
@@ -449,8 +450,9 @@ fn a_drift_check_that_failed_is_logged() {
 fn a_project_without_a_profile_exports_the_plain_csv() {
     let mut app = workspace("csv-plain");
     app.run_erc_blocking();
-    app.ui_state
-        .erc_violations_by_path
+    app.document_state
+        .erc
+        .violations_by_path
         .insert(std::path::PathBuf::from("a_root.snxsch"), Vec::new());
     let opts = app.erc_report_options(ErcReportFormat::Csv);
     assert!(
@@ -481,14 +483,15 @@ fn the_report_rule_set_follows_the_rows_not_the_run_start() {
     let mut app = edited_project("hdr");
     let (first, inputs) = app.begin_erc_run();
     assert!(
-        app.ui_state.erc_run_rule_set.is_none(),
+        app.document_state.erc.rule_set.is_none(),
         "starting a run names no set before rows exist"
     );
     let outcome = Ok(crate::app::handlers::erc::erc_job::run_erc_job(inputs));
     assert!(app.apply_erc_run_result(first, &outcome));
     let produced = app
-        .ui_state
-        .erc_run_rule_set
+        .document_state
+        .erc
+        .rule_set
         .clone()
         .expect("set after success");
 
@@ -497,10 +500,10 @@ fn the_report_rule_set_follows_the_rows_not_the_run_start() {
 
     // A run in flight under the new rules must not rename the old rows.
     let (second, _) = app.begin_erc_run();
-    assert_eq!(app.ui_state.erc_run_rule_set, Some(produced.clone()));
+    assert_eq!(app.document_state.erc.rule_set, Some(produced.clone()));
     // ...nor does a failed run.
     assert!(!app.apply_erc_run_result(second, &Err("worker died".into())));
-    assert_eq!(app.ui_state.erc_run_rule_set, Some(produced));
+    assert_eq!(app.document_state.erc.rule_set, Some(produced));
 }
 
 /// #1503 - Apply keeps a hand-written `source: "file"` instead of rewriting

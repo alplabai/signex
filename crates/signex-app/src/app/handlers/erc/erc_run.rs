@@ -151,13 +151,11 @@ impl Signex {
         // This run reads the sheets as they are now; an edit from here on
         // leaves its results stale. The cached results keep their own epoch
         // until this run's are applied.
-        self.ui_state.erc_run_epoch = self.document_state.sheet_edit_epoch;
-        self.ui_state.erc_run_generation += 1;
-        self.ui_state.erc_running = true;
+        let generation = self.document_state.begin_erc_run();
         // This run replaces every finding: a live check still out is dropped.
         self.ui_state.live_erc.supersede();
         self.refresh_panel_ctx();
-        (self.ui_state.erc_run_generation, inputs)
+        (generation, inputs)
     }
 
     /// What an ERC run reads, from live state (memory only, no IO), with the
@@ -241,10 +239,9 @@ impl Signex {
         generation: u64,
         result: &Result<crate::app::core::checks::erc::ErcRunOutcome, String>,
     ) -> bool {
-        if generation != self.ui_state.erc_run_generation {
+        if !self.document_state.end_erc_run(generation) {
             return false;
         }
-        self.ui_state.erc_running = false;
         let outcome = match result {
             Ok(outcome) => outcome,
             Err(why) => {
@@ -253,9 +250,6 @@ impl Signex {
                 return false;
             }
         };
-        // The rows now in the cache were produced under this rule set; only a
-        // successful, current run may name it in the report header.
-        self.ui_state.erc_run_rule_set = Some(outcome.rule_set.clone());
         let [sheets, symbols, nets] = outcome.checked;
         self.ui_state.validation_panels.erc_checked = Some(crate::panels::ErcChecked {
             sheets,
@@ -263,7 +257,6 @@ impl Signex {
             nets,
             at: chrono::Utc::now(),
         });
-        self.ui_state.erc_epoch = self.ui_state.erc_run_epoch;
         for warning in &outcome.warnings {
             crate::diagnostics::log_warning(warning);
         }
@@ -278,11 +271,9 @@ impl Signex {
             .tabs
             .get(self.document_state.active_tab)
             .map(|t| t.path.clone());
-        self.ui_state.erc_violations_by_path = outcome.by_path.clone();
-        self.ui_state.erc_waived_hidden = outcome.waived_hidden.clone();
-        self.ui_state.erc_waived_findings = outcome.waived_findings.clone();
-        self.ui_state.erc_lapsed_waivers = outcome.lapsed_waivers.clone();
-        self.ui_state.erc_page_frames = outcome.page_frames.clone();
+        // The rows now kept were produced under the run's rule set, and the
+        // results date from the epoch the run read.
+        self.document_state.keep_erc_outcome(outcome);
         // A new run renumbers its findings: no row stays selected.
         self.ui_state.erc_focus_global_index = None;
         self.refresh_active_erc_from_cache(active_path.as_ref());
@@ -300,7 +291,7 @@ impl Signex {
     ) {
         let violations: Vec<signex_erc::Violation> = active_path
             .and_then(|p| {
-                let cached = self.ui_state.erc_violations_by_path.get(p)?;
+                let cached = self.document_state.erc.violations_by_path.get(p)?;
                 let present = self.findings_present_in(p, cached);
                 Some(
                     cached
@@ -359,16 +350,18 @@ impl Signex {
         if let Some(engine) = self.document_state.engines.get(path) {
             return engine.document().page_y(y);
         }
-        self.ui_state
-            .erc_page_frames
+        self.document_state
+            .erc
+            .page_frames
             .get(path)
             .map_or(y, |(origin, height)| origin.map_y(y, *height))
     }
 
     pub(crate) fn build_erc_diagnostic_entries(&self) -> Vec<crate::panels::ErcDiagnosticEntry> {
         let mut paths: Vec<_> = self
-            .ui_state
-            .erc_violations_by_path
+            .document_state
+            .erc
+            .violations_by_path
             .keys()
             .cloned()
             .collect();
@@ -383,7 +376,7 @@ impl Signex {
                 .file_name()
                 .map(|n| n.to_string_lossy().to_string())
                 .unwrap_or_else(|| path.display().to_string());
-            if let Some(list) = self.ui_state.erc_violations_by_path.get(&path) {
+            if let Some(list) = self.document_state.erc.violations_by_path.get(&path) {
                 let present = self.findings_present_in(&path, list);
                 for (v, present) in list.iter().zip(present) {
                     let global_index = cache_index;

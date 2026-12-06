@@ -38,8 +38,9 @@ fn app_with_two_failing_nets() -> (Signex, std::path::PathBuf, SchematicSheet) {
 
 fn flagged(app: &Signex) -> Vec<String> {
     let mut nets: Vec<String> = app
-        .ui_state
-        .erc_violations_by_path
+        .document_state
+        .erc
+        .violations_by_path
         .values()
         .flatten()
         .filter(|v| v.rule_id.to_string() == RULE)
@@ -90,7 +91,7 @@ fn a_waived_finding_is_hidden_from_results_but_listed_as_waived() {
 
     waive_net_t(&mut app, "pulled up off-board");
     assert_eq!(flagged(&app), ["NET_C"]);
-    assert_eq!(app.ui_state.erc_waived_findings.len(), 1);
+    assert_eq!(app.document_state.erc.waived_findings.len(), 1);
     let entries = app.erc_violation_waiver_entries();
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].status, ErcWaiverStatus::Waiving(1));
@@ -242,8 +243,9 @@ fn top_with_drifting_wire(top: &SchematicSheet) -> (SchematicSheet, Uuid) {
 }
 
 fn dangling_on(app: &Signex, wire: Uuid) -> usize {
-    app.ui_state
-        .erc_violations_by_path
+    app.document_state
+        .erc
+        .violations_by_path
         .values()
         .flatten()
         .filter(|v| v.builtin_kind() == Some(signex_erc::RuleKind::DanglingWire))
@@ -438,17 +440,18 @@ fn undoing_a_waiver_reruns_erc() {
     let (mut app, dir, _) = app_with_two_failing_nets();
     app.run_erc_blocking();
     waive_net_t(&mut app, "accepted");
-    assert!(!app.ui_state.erc_running);
+    assert!(!app.document_state.erc.running);
     let _ = app.update(Message::Erc(ErcMsg::RulesUndone));
-    assert!(app.ui_state.erc_running, "undo starts a fresh run");
+    assert!(app.document_state.erc.running, "undo starts a fresh run");
     std::fs::remove_dir_all(&dir).ok();
 }
 
 /// Paths whose `RULE` findings are still reported.
 fn flagged_paths(app: &Signex) -> Vec<std::path::PathBuf> {
     let mut paths: Vec<std::path::PathBuf> = app
-        .ui_state
-        .erc_violations_by_path
+        .document_state
+        .erc
+        .violations_by_path
         .iter()
         .filter(|(_, list)| list.iter().any(|v| v.rule_id.to_string() == RULE))
         .map(|(p, _)| p.clone())

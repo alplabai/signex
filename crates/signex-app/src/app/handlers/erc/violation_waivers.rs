@@ -27,8 +27,9 @@ impl Signex {
             .iter()
             .map(|w| {
                 let hidden: Vec<&signex_erc::Violation> = self
-                    .ui_state
-                    .erc_waived_findings
+                    .document_state
+                    .erc
+                    .waived_findings
                     .iter()
                     .filter(|f| f.waiver.same_identity(&w.rule_id, &w.objects))
                     .map(|f| &f.violation)
@@ -44,7 +45,7 @@ impl Signex {
                     ErcWaiverStatus::Incomplete
                 } else if waived > 0 {
                     ErcWaiverStatus::Waiving(waived)
-                } else if self.ui_state.erc_lapsed_waivers.contains(&identity) {
+                } else if self.document_state.erc.lapsed_waivers.contains(&identity) {
                     ErcWaiverStatus::Lapsed
                 } else {
                     ErcWaiverStatus::Unmatched
@@ -231,8 +232,9 @@ impl Signex {
         path: &std::path::Path,
         key: &signex_erc::waivers::violation::WaiverKey,
     ) -> Option<&signex_erc::Violation> {
-        self.ui_state
-            .erc_violations_by_path
+        self.document_state
+            .erc
+            .violations_by_path
             .get(path)?
             .iter()
             .find(|v| {

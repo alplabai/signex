@@ -22,6 +22,7 @@ mod document_load;
 mod document_view;
 #[cfg(test)]
 mod draft_ownership_tests;
+mod erc_run;
 mod error_notice;
 #[cfg(test)]
 mod error_notice_tests;
@@ -566,6 +567,9 @@ pub struct DocumentState {
     pub agent_edits: AgentEdits,
     /// The last runs of `check_erc`, for a later run's baseline (#2199).
     pub(crate) check_runs: crate::app::core::check_runs::CheckRuns,
+    /// The schematic ERC run in flight and the newest results (#2448);
+    /// written through `state/erc_run.rs`.
+    pub erc: crate::app::core::checks::erc::ErcRun,
     /// The board DRC run in flight and the last report (#2222); written
     /// through `state/pcb_drc.rs`.
     pub pcb_drc: crate::app::core::checks::drc::PcbDrc,

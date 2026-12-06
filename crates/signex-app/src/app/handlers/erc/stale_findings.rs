@@ -93,14 +93,14 @@ impl Signex {
     /// While a run is in flight the cache is still the previous run's, so it is
     /// judged against that run's epoch, not the new one's.
     pub(crate) fn erc_results_stale(&self) -> bool {
-        !self.ui_state.erc_violations_by_path.is_empty()
-            && self.document_state.sheet_edit_epoch != self.ui_state.erc_epoch
+        !self.document_state.erc.violations_by_path.is_empty()
+            && self.document_state.sheet_edit_epoch != self.document_state.erc.epoch
     }
 
     /// After an edit to the active sheet: its markers and list follow the
     /// document again.
     pub(crate) fn refresh_erc_after_edit(&mut self) {
-        if self.ui_state.erc_violations_by_path.is_empty() {
+        if self.document_state.erc.violations_by_path.is_empty() {
             return;
         }
         if let Some(path) = self.document_state.active_path.clone() {

@@ -153,7 +153,7 @@ impl Signex {
     /// ERC has run when the per-sheet cache has an entry (a clean sheet is an
     /// entry with no violations); an empty cache means it never has.
     fn erc_has_been_run(&self) -> bool {
-        !self.ui_state.erc_violations_by_path.is_empty()
+        !self.document_state.erc.violations_by_path.is_empty()
     }
 
     /// The Messages panel's rows, or `None` when ERC has never been run.
@@ -176,7 +176,7 @@ impl Signex {
         ErcReportOptions {
             format,
             violations: self.erc_report_rows(),
-            rule_set: self.ui_state.erc_run_rule_set.clone(),
+            rule_set: self.document_state.erc.rule_set.clone(),
             results_stale: self.erc_results_stale(),
             waivers: self
                 .erc_violation_waiver_entries()

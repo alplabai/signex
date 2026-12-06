@@ -108,7 +108,7 @@ struct crates/signex-app/src/persist/document_save.rs DocumentSaveJob
 struct crates/signex-app/src/persist/document_save.rs InFlight
 struct crates/signex-app/src/app/state/mod.rs MovedProjectDir
 # Check results and profiles (slice 4b): kept ERC runs, the ERC outcome, the
-# board DRC, the profile file writes waiting their turn, and from UiState the
+# ERC run state and results, the board DRC, the profile file writes waiting their turn, and from UiState the
 # ERC/profile/machine/io fields plus the listed extras (`pin_matrix_overrides`,
 # ERC configuration persisted beside `erc_severity_override`). Every new
 # `erc_*`, `profile_*` or `machine_*` field of UiState is scanned. Each `!`
@@ -126,6 +126,7 @@ struct crates/signex-app/src/app/core/check_runs.rs CheckRuns
 struct crates/signex-app/src/app/core/check_runs.rs KeptRun
 struct crates/signex-app/src/app/core/checks/erc.rs ErcRunOutcome
 struct crates/signex-app/src/app/core/checks/erc.rs WaivedFinding
+struct crates/signex-app/src/app/core/checks/erc.rs ErcRun
 struct crates/signex-app/src/app/core/checks/drc.rs PcbDrc
 struct crates/signex-app/src/app/core/checks/drc.rs DrcDone
 struct crates/signex-app/src/app/core/checks/drc.rs DrcInput

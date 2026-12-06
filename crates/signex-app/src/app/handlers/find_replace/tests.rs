@@ -1166,7 +1166,7 @@ fn project_replace_skips_a_locked_label_and_replaces_the_rest() {
 fn project_replace_leaves_the_erc_results_stale() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, top, _child) = placed_twice_on_disk(&dir);
-    app.ui_state.erc_violations_by_path.insert(
+    app.document_state.erc.violations_by_path.insert(
         top,
         vec![signex_erc::Violation::new(
             signex_erc::RuleId::builtin(signex_erc::RuleKind::UnusedPin),
@@ -1176,7 +1176,7 @@ fn project_replace_leaves_the_erc_results_stale() {
             signex_types::schematic::Point::new(0.0, 0.0),
         )],
     );
-    app.ui_state.erc_epoch = app.document_state.sheet_edit_epoch;
+    app.document_state.erc.epoch = app.document_state.sheet_edit_epoch;
     assert!(!app.erc_results_stale());
     replace_in_project(&mut app, "net", "X");
     assert!(app.erc_results_stale());
@@ -1200,7 +1200,7 @@ fn with_saved_cached_child() -> (Signex, tempfile::TempDir, PathBuf, PathBuf) {
 #[test]
 fn a_replace_on_a_non_active_sheet_marks_the_erc_results_stale() {
     let (mut app, _dir, top, child) = with_saved_cached_child();
-    app.ui_state.erc_violations_by_path.insert(
+    app.document_state.erc.violations_by_path.insert(
         top,
         vec![signex_erc::Violation::new(
             signex_erc::RuleId::builtin(signex_erc::RuleKind::UnusedPin),
@@ -1210,7 +1210,7 @@ fn a_replace_on_a_non_active_sheet_marks_the_erc_results_stale() {
             signex_types::schematic::Point::new(0.0, 0.0),
         )],
     );
-    app.ui_state.erc_epoch = app.document_state.sheet_edit_epoch;
+    app.document_state.erc.epoch = app.document_state.sheet_edit_epoch;
     assert!(!app.erc_results_stale());
     replace_in_project(&mut app, "child", "Y");
     assert_eq!(first_label(&app, &child), "Y_NET");

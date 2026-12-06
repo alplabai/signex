@@ -245,8 +245,9 @@ mod tests {
             "finding",
             signex_types::schematic::Point::new(12.346, -6.0),
         );
-        app.ui_state
-            .erc_violations_by_path
+        app.document_state
+            .erc
+            .violations_by_path
             .insert(path, vec![finding]);
         let entries = app.build_erc_diagnostic_entries();
         let i18n = signex_i18n::I18n::en_us();
