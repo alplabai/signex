@@ -114,7 +114,8 @@ fn card<'a>(s: &Studio<'a>) -> Element<'a, Message> {
             kit_button::small(s.tokens),
             Some(s.send(TabEvent::ColumnPresetRequested)),
         ));
-    let scrolled = pane_scroll_room(s.tokens, list).height(Length::Fixed(CHOOSER_LIST_HEIGHT));
+    let scrolled =
+        pane_scroll_room(s.tokens, list.boxed()).height(Length::Fixed(CHOOSER_LIST_HEIGHT));
     container(
         Column::<Element<'a, Message>>::new()
             .spacing(SP.s)

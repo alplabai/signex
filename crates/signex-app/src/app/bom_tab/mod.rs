@@ -7,6 +7,7 @@
 //! details column; see docs/BOM_STUDIO.md.
 
 mod build;
+mod checkout;
 mod edit;
 mod export;
 mod keys;
@@ -19,6 +20,7 @@ mod state;
 mod update;
 mod view;
 
+pub(crate) use checkout::bom_studio_during_checkout;
 pub use export::{Alternates, ExportEvent, ExportKind, Prepared, SnapshotMeta, opens_by_name};
 pub use msg::{BomStudioMsg, TabEvent};
 pub use state::{BomStudioTab, PartPlace, PriceCache, StudioBuilt};

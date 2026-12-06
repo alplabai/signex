@@ -30,7 +30,7 @@ pub(super) fn view<'a>(s: &Studio<'a>) -> Element<'a, Message> {
     let main = shown(s);
     match crate::app::bom_tab::edit::stranded_block(s) {
         Some(block) => Column::<Element<'a, Message>>::new()
-            .push(container(block).width(Length::Fill))
+            .push(container(block).width(Length::Fill).boxed())
             .push(main)
             .boxed(),
         None => main,
@@ -80,7 +80,7 @@ fn of_line<'a>(s: &Studio<'a>, line: &StudioLine) -> Element<'a, Message> {
         );
     let header = Row::<Element<'a, Message>>::new()
         .align_y(Alignment::Start)
-        .push(title)
+        .push(title.boxed())
         .push(Space::new().width(Length::Fill).boxed())
         .push(table::status_mark(s, line));
     let summary = t!(
@@ -94,7 +94,7 @@ fn of_line<'a>(s: &Studio<'a>, line: &StudioLine) -> Element<'a, Message> {
     let mut column = Column::<Element<'a, Message>>::new()
         .width(Length::Fill)
         .spacing(SP.m)
-        .push(header)
+        .push(header.boxed())
         .push(text(summary).size(TS.caption).color(r.ink3).boxed())
         .push(kit_button::small_labelled(
             s.words(ids::BOM_STUDIO_CROSS_PROBE).into(),
@@ -217,7 +217,8 @@ fn parameters<'a>(s: &Studio<'a>, line: &StudioLine) -> Element<'a, Message> {
                         .width(Length::Fixed(KEY_WIDTH))
                         .boxed(),
                 )
-                .push(shown.boxed()),
+                .push(shown.boxed())
+                .boxed(),
         );
     }
     grid.boxed()

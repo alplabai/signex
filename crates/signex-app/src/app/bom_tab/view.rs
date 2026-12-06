@@ -168,9 +168,14 @@ fn split<'a>(s: &Studio<'a>, size: Size) -> Element<'a, Message> {
     let body = Column::<Element<'a, Message>>::new()
         .width(Length::Fill)
         .height(Length::Fill)
-        .push(container(upper(s)).width(Length::Fill).height(top))
+        .push(container(upper(s)).width(Length::Fill).height(top).boxed())
         .push(divider(s))
-        .push(container(pane::view(s)).width(Length::Fill).height(below));
+        .push(
+            container(pane::view(s))
+                .width(Length::Fill)
+                .height(below)
+                .boxed(),
+        );
     let body = mouse_area(body);
     if !view.divider_held {
         return body.boxed();

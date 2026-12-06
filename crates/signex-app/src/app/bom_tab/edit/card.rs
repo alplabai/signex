@@ -145,7 +145,7 @@ pub(super) fn add_card<'a>(s: &Studio<'a>, add: &AddMpn) -> Element<'a, Message>
                 .boxed(),
         )
         .push(Space::new().width(Length::Fill).boxed())
-        .push(container(mode).width(Length::Fixed(176.0)));
+        .push(container(mode).width(Length::Fixed(176.0)).boxed());
     let search = crate::kit::search_field::search_field_enabled(
         s.tokens,
         s.words(ids::BOM_STUDIO_ADD_SEARCH),
@@ -179,7 +179,8 @@ pub(super) fn add_card<'a>(s: &Studio<'a>, add: &AddMpn) -> Element<'a, Message>
                     .size(TS.caption)
                     .color(r.ink3),
             )
-            .padding([SP.s, SP.xs]),
+            .padding([SP.s, SP.xs])
+            .boxed(),
         );
     }
     let list = crate::kit::pane_scroll::pane_scroll_room(s.tokens, list.boxed());
@@ -205,7 +206,7 @@ pub(super) fn add_card<'a>(s: &Studio<'a>, add: &AddMpn) -> Element<'a, Message>
         ));
     let body = Column::<Element<'a, Message>>::new()
         .spacing(SP.s)
-        .push(head)
+        .push(head.boxed())
         .push(search)
         .push(
             text(s.words(ids::BOM_STUDIO_ADD_MATCHES))
@@ -213,10 +214,10 @@ pub(super) fn add_card<'a>(s: &Studio<'a>, add: &AddMpn) -> Element<'a, Message>
                 .color(r.ink3)
                 .boxed(),
         )
-        .push(chips)
-        .push(container(list).height(Length::Fixed(LIST_HEIGHT)))
-        .push(foot);
-    container(crate::kit::card(s.tokens, body))
+        .push(chips.boxed())
+        .push(container(list).height(Length::Fixed(LIST_HEIGHT)).boxed())
+        .push(foot.boxed());
+    container(crate::kit::card(s.tokens, body.boxed()))
         .width(Length::Fixed(CARD_WIDTH))
         .boxed()
 }
@@ -242,7 +243,8 @@ pub(in crate::app::bom_tab) fn review_panel<'a>(s: &Studio<'a>) -> Option<Elemen
                         .size(TS.caption)
                         .color(r.ink3)
                         .boxed(),
-                ),
+                )
+                .boxed(),
         )
         .push(Space::new().width(Length::Fill).boxed())
         .push(s.button(
@@ -332,16 +334,17 @@ pub(in crate::app::bom_tab) fn review_panel<'a>(s: &Studio<'a>) -> Option<Elemen
                         .boxed(),
                 )
                 .push(found)
-                .push(verdict),
+                .push(verdict)
+                .boxed(),
         );
     }
     Some(
         Column::<Element<'a, Message>>::new()
             .width(Length::Fill)
             .spacing(SP.m)
-            .push(head)
-            .push(all)
-            .push(rows)
+            .push(head.boxed())
+            .push(all.boxed())
+            .push(rows.boxed())
             .boxed(),
     )
 }

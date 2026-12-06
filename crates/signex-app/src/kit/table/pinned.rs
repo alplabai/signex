@@ -100,7 +100,7 @@ pub fn pinned_table<'a, M: Clone + 'a>(
         .push(right);
     let mut whole = Column::<Element<'a, M>>::new()
         .width(Length::Fill)
-        .push(line);
+        .push(line.boxed());
     if is_empty {
         whole = whole.push(empty);
     }
@@ -125,7 +125,7 @@ fn section<'a, M: Clone + 'a>(
         &spec.show_header(false),
         &columns,
         rows,
-        TableEmpty::Note(Space::new().into()),
+        TableEmpty::Note(Space::new().boxed()),
     );
     Column::<Element<'a, M>>::new()
         .width(Length::Fixed(width))
