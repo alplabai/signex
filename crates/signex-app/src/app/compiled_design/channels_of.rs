@@ -65,9 +65,14 @@ impl Signex {
     }
 
     /// The channel (1-based index) the sheet at `path` shows, `None` for
-    /// Editor.
+    /// Editor. A view counts only while the sheet still has that channel:
+    /// once its parent is closed or its Repeat is gone the strip hides,
+    /// and a view left behind would lock the sheet against edits with no
+    /// tab to switch back with (#2737).
     pub(crate) fn shown_channel(&self, path: &Path) -> Option<u32> {
-        self.document_state.compiled_design.shown_channel(path)
+        let index = self.document_state.compiled_design.shown_channel(path)?;
+        let channels = self.sheet_channels(path);
+        channels.iter().any(|c| c.index == index).then_some(index)
     }
 
     /// Show the sheet at `sheet` on channel `channel`, or on Editor for
@@ -168,12 +173,18 @@ impl Signex {
     /// not (the Parameter Manager's other listed sheets).
     pub(crate) fn refuse_if_channel_view_at(&mut self, path: &Path) -> Option<String> {
         let path = path.to_path_buf();
-        let index = self.shown_channel(&path)?;
-        let name = self
+        let listed = self.document_state.compiled_design.shown_channel(&path)?;
+        let Some(channel) = self
             .sheet_channels(&path)
             .into_iter()
-            .find(|c| c.index == index)
-            .map_or_else(|| index.to_string(), |c| c.name);
+            .find(|c| c.index == listed)
+        else {
+            // The sheet no longer has that channel: the view is gone, and
+            // the edit goes ahead.
+            self.document_state.show_channel(path, None);
+            return None;
+        };
+        let (index, name) = (channel.index, channel.name);
         let i18n: &signex_i18n::I18n = &self.ui_state.i18n;
         let line = signex_i18n::t!(
             i18n,

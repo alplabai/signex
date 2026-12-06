@@ -542,6 +542,8 @@ fn a_sheet_shown_as_a_channel_refuses_edits_from_the_table() {
     let _ = crate::diagnostics::init_logging();
     let mut app = app();
     all_sheets(&mut app);
+    // A real repeated sheet: a view counts only while the sheet has it.
+    crate::app::compiled_design::channel_view_tests::place_as_repeat(&mut app, Path::new(B));
     app.set_shown_channel(PathBuf::from(B), Some(1));
     let said = crate::diagnostics::said_on_this_thread();
     typed(&mut app, B, 3, "12%");
