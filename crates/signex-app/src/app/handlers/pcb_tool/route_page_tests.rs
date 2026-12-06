@@ -381,6 +381,7 @@ fn the_side_view_follows_the_via_style_and_the_fields() {
         copper: Vec::new(),
         span: f.section.span,
         bare_rows: Vec::new(),
+        bare_label: None,
         diameter_mm: f.via_diameter.value_mm,
         hole_mm: f.via_hole.value_mm,
         is_micro: f.section.is_micro,
