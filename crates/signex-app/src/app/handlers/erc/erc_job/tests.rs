@@ -276,7 +276,6 @@ fn colliding_job() -> (ErcRunInputs, PathBuf, PathBuf, PathBuf) {
     let inputs = ErcRunInputs {
         tab_paths: open.keys().cloned().collect(),
         open,
-        active: None,
         pages: Vec::new(),
         root: Some(root_path.clone()),
         project_dir: Some(dir),

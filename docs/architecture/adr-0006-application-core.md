@@ -966,7 +966,7 @@ A structural sweep (2026-11-17) found more core facts held in UI types. Each get
 - **Before 4b:** `ErcRunOutcome`, `WaivedFinding` and `PageFrames` move to a UI-free module.
 - **Before slice C needs them (done, #2456):** `Origin`, `ResolvedPlacement`, `ProjectId`, `CaseFold`, `DocumentKey` and `NewLibraryDefaults` moved to the application core module `app/core/`; `persist::project_save` imports `CaseFold` and `NewLibraryDefaults` from there. The gateway's `CommandOutcome` is now `MutationOutcome`, so it no longer shares a name with the command one.
 
-Two items waited for a maintainer decision. One is decided (*amended 2026-11-29*): component row drafts (unsaved rows, staged datasheet bytes) move into the core in 4a ([maintainer decision 2026-11-28](https://github.com/alplabai/signex/issues/2326#issuecomment-7239070786)); a second driver, such as an agent saving the library, must see them, so they pass step 1 of the classification test, like the symbol draft. Two, still open: Run ERC takes the active sheet from the canvas render cache, which the core does not have; it moves to the engine document only after a test proves the two are equal at rest.
+Two items waited for a maintainer decision. One is decided (*amended 2026-11-29*): component row drafts (unsaved rows, staged datasheet bytes) move into the core in 4a ([maintainer decision 2026-11-28](https://github.com/alplabai/signex/issues/2326#issuecomment-7239070786)); a second driver, such as an agent saving the library, must see them, so they pass step 1 of the classification test, like the symbol draft. Two, decided (*amended 2026-12-06*, Hakan, #2448): Run ERC and live ERC read every sheet from its engine document; the canvas render cache is no longer an ERC input.
 
 **Stage C** (*amended 2026-11-27*, [maintainer decision](https://github.com/alplabai/signex/issues/2326#issuecomment-7219395928)). Four items are decided by the classification test under "Core and adapter state":
 - **`tabs` and `active_tab` are GUI state.** They are layout (H7). A port call that needs the active document gets it as an argument (epic D1, "Driving ports").
@@ -1005,7 +1005,7 @@ Two items waited for a maintainer decision. One is decided (*amended 2026-11-29*
 The other items listed here on 2026-12-02 were decided the same day and moved into their sections; Extension API v2 and the cells snapshot became slice preconditions (see "Slice gates").
 - **Port design decisions 1-9** (5a). Decided in the body: 2 (`signex-io` holds the storage contracts), 3 (the core owns the effect envelope), 5 (a separate native adapter crate), 6 (the terms), 7 (`StoreKey`). Still open: 1 (the design as a whole for the write ledger and the removal of `SaveBarrier`, behind the walkthrough condition), 2's dependency set (`serde` and `sha2` only), 4 (a core-owned `Tools` struct holding the tool ports), 8 (`StoreTraits` from the configurator, and `cfg!(windows)` banned in core code), 9 (the order key stays the over-folded `ledger_key`; `FileIdentity` is never an order key).
 - **Stack frames** (9): run Clippy `large_stack_frames` on the core (see "Enforcement").
-- **Run ERC's active sheet** (before it moves): it moves to the engine document only after a test proves the canvas render cache and the engine document are equal at rest (see "Safety net before the high-risk slices").
+- **Run ERC's active sheet**: decided 2026-12-06 (Hakan, #2448), Run ERC and live ERC read the engine document, not the canvas render cache.
 
 ## Consequences
 

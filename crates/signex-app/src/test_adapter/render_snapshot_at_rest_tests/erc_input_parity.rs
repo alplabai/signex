@@ -1,70 +1,93 @@
-//! #2448 step 2: before Run ERC reads its active sheet from the engine
-//! instead of the render snapshot, the two give the same input and the same
-//! outcome at rest, with a sheet, the board or no sheet active.
-//!
-//! With the board active or no sheet open, both sides have `active == None`,
-//! so outcome parity there holds by construction; the evidence in those cases
-//! is that no stale sheet snapshot is paired with the board.
+//! #2448 step 2 (Hakan, 2026-12-06): Run ERC and live ERC read every open
+//! sheet from its engine, never from the canvas render snapshot, with a
+//! sheet, the board or no sheet active. The render snapshot only lags the
+//! engine: the partial refresh does not copy `net_parameters`, so the
+//! snapshot lags them until the next full refresh, and a net parameter edit
+//! is the case where the two inputs differ.
 
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use signex_types::schematic::{ChildSheet, FillType, Point, SchematicSheet, SheetPin};
+use signex_types::schematic::{
+    ChildSheet, FillType, Label, LabelType, Point, SchematicSheet, SelectedItem, SelectedKind,
+    SheetPin,
+};
 
 use super::{Fixture, Origin, fixture, fixture_with, sheet};
-use crate::app::Signex;
-use crate::app::core::checks::erc::ErcRunOutcome;
+use crate::app::{Message, TabKind};
+use crate::dock::DockMessage;
+use crate::panels::{PanelMsg, PortNetParamsMsg};
 
-type ActivePair = Option<(PathBuf, SchematicSheet)>;
-
-fn encoded(active: &ActivePair) -> Option<(PathBuf, serde_json::Value)> {
-    let (path, sheet) = active.as_ref()?;
-    Some((path.clone(), serde_json::to_value(sheet).expect("encode")))
+fn encoded(sheet: &SchematicSheet) -> serde_json::Value {
+    serde_json::to_value(sheet).expect("encode")
 }
 
-/// The outcome with its maps in path order, so equal runs print equal.
-fn canonical(outcome: &ErcRunOutcome) -> String {
-    let by_path: BTreeMap<_, _> = outcome.by_path.iter().collect();
-    let frames: BTreeMap<_, _> = outcome.page_frames.iter().collect();
-    format!(
-        "{by_path:#?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{frames:?}\n{:?}",
-        outcome.warnings,
-        outcome.infos,
-        outcome.rule_set,
-        outcome.waived_hidden,
-        outcome.waived_findings,
-        outcome.lapsed_waivers,
-        outcome.checked,
-    )
+/// The paths of the schematic tabs; each is a key in `engines`.
+fn schematic_tabs(fx: &Fixture, state: &str) -> BTreeSet<PathBuf> {
+    let ds = &fx.app().document_state;
+    let tabs: BTreeSet<PathBuf> = (ds.tabs.iter())
+        .filter(|t| matches!(t.kind, TabKind::Schematic))
+        .map(|t| t.path.clone())
+        .collect();
+    for path in &tabs {
+        assert!(
+            ds.engines.contains_key(path),
+            "{state}: the schematic tab {} has no engine",
+            path.display()
+        );
+    }
+    tabs
 }
 
-/// Run ERC's input from the render snapshot equals the one from the engine,
-/// and so do the two runs' outcomes. Returns whether a render snapshot was
-/// paired in, and how many findings the run filed.
-fn assert_parity(app: &Signex, state: &str) -> (bool, usize) {
-    let [(render_active, render), (engine_active, engine)] = app.erc_runs_render_and_engine();
+/// A live check reads every open sheet as its engine holds it: each becomes
+/// its next baseline.
+fn assert_live_reads_engines(fx: &mut Fixture, state: &str) {
+    assert!(fx.adapter.app.run_live_erc_blocking(), "{state}: applied");
+    let app = fx.app();
+    for (path, engine) in &app.document_state.engines {
+        let baseline = (app.ui_state.live_erc.baselines.get(path).cloned()).flatten();
+        assert_eq!(
+            baseline.map(|s| encoded(&s)),
+            Some(encoded(engine.document())),
+            "{state}: live ERC reads {} not as its engine holds it",
+            path.display()
+        );
+    }
+}
+
+/// Run ERC reads one sheet per schematic tab, each its engine's document, and
+/// so does a live check. Returns whether the active tab's sheet is read, and
+/// how many findings Run ERC filed.
+fn assert_engine_input(fx: &mut Fixture, state: &str) -> (bool, usize) {
+    let tabs = schematic_tabs(fx, state);
+    let app = fx.app();
+    let read = app.erc_run_sheets();
+    let read_paths: BTreeSet<PathBuf> = read.keys().cloned().collect();
     assert_eq!(
-        encoded(&render_active),
-        encoded(&engine_active),
-        "{state}: the active sheet Run ERC reads is not the engine document"
+        read_paths, tabs,
+        "{state}: Run ERC reads the schematic tabs"
     );
-    assert_eq!(
-        canonical(&render),
-        canonical(&engine),
-        "{state}: ERC from the render snapshot differs from ERC from the engine"
-    );
-    let found = render.by_path.values().map(Vec::len).sum();
-    (render_active.is_some(), found)
+    for (path, sheet) in &read {
+        assert_eq!(
+            encoded(sheet),
+            encoded(app.document_state.engines[path].document()),
+            "{state}: Run ERC reads {} not as its engine holds it",
+            path.display()
+        );
+    }
+    let ds = &app.document_state;
+    let active = (ds.tabs.get(ds.active_tab)).is_some_and(|t| read.contains_key(&t.path));
+    assert_live_reads_engines(fx, state);
+    fx.adapter.app.run_erc_blocking();
+    let filed = &fx.app().document_state.erc.violations_by_path;
+    (active, filed.values().map(Vec::len).sum())
 }
 
-/// [`assert_parity`] with a sheet active: its render snapshot is paired in
-/// and the run finds something, so the parity is not vacuous.
-fn assert_sheet_parity(app: &Signex, state: &str) {
-    let (paired, found) = assert_parity(app, state);
-    assert!(
-        paired,
-        "{state}: the active sheet's render snapshot is paired in"
-    );
+/// [`assert_engine_input`] with a sheet active: its sheet is read and the run
+/// finds something, so the check is not vacuous.
+fn assert_sheet_engine_input(fx: &mut Fixture, state: &str) {
+    let (active, found) = assert_engine_input(fx, state);
+    assert!(active, "{state}: the active sheet is read");
     assert!(found > 0, "{state}: the run has a finding");
 }
 
@@ -75,22 +98,22 @@ fn run_on_a(fx: &mut Fixture, id: &str) {
 }
 
 #[test]
-fn erc_input_parity_with_a_sheet_active_after_open_edit_undo_and_redo() {
+fn erc_input_engine_with_a_sheet_active_after_open_edit_undo_and_redo() {
     let mut fx = fixture();
-    assert_sheet_parity(fx.app(), "fresh open");
+    assert_sheet_engine_input(&mut fx, "fresh open");
     fx.place_text(&fx.a.clone(), Origin::Person);
     assert_eq!(fx.notes(&fx.a), 1, "the edit landed");
-    assert_sheet_parity(fx.app(), "after an edit");
+    assert_sheet_engine_input(&mut fx, "after an edit");
     run_on_a(&mut fx, "undo");
     assert_eq!(fx.notes(&fx.a), 0, "the undo landed");
-    assert_sheet_parity(fx.app(), "after undo");
+    assert_sheet_engine_input(&mut fx, "after undo");
     run_on_a(&mut fx, "redo");
     assert_eq!(fx.notes(&fx.a), 1, "the redo landed");
-    assert_sheet_parity(fx.app(), "after redo");
+    assert_sheet_engine_input(&mut fx, "after redo");
 }
 
 #[test]
-fn erc_input_parity_with_a_sheet_active_after_an_edit_is_saved() {
+fn erc_input_engine_with_a_sheet_active_after_an_edit_is_saved() {
     let mut fx = fixture();
     fx.place_text(&fx.a.clone(), Origin::Person);
     run_on_a(&mut fx, "save_document");
@@ -100,7 +123,7 @@ fn erc_input_parity_with_a_sheet_active_after_an_edit_is_saved() {
         on_disk.is_ok_and(|s| s.sheet.text_notes.len() == 1),
         "the edit was saved"
     );
-    assert_sheet_parity(fx.app(), "after save");
+    assert_sheet_engine_input(&mut fx, "after save");
 }
 
 /// `a` with a sheet symbol for `b` whose pin `SUB` no label in `b` answers.
@@ -133,43 +156,115 @@ fn parent_of_b() -> SchematicSheet {
 }
 
 #[test]
-fn erc_input_parity_in_a_hierarchy_with_parent_and_child_each_active() {
+fn erc_input_engine_in_a_hierarchy_with_parent_and_child_each_active() {
     let mut fx = fixture_with(parent_of_b());
-    assert_sheet_parity(fx.app(), "parent active");
-    let [(_, outcome), _] = fx.app().erc_runs_render_and_engine();
+    assert_sheet_engine_input(&mut fx, "parent active");
+    let filed = &fx.app().document_state.erc.violations_by_path;
     assert!(
-        format!("{:?}", outcome.by_path).contains("SUB"),
+        format!("{filed:?}").contains("SUB"),
         "the unanswered sheet pin is a finding, so the hierarchy is checked"
     );
     let b = fx.b.clone();
     fx.adapter.activate(&b).expect("the child has a tab");
-    assert_sheet_parity(fx.app(), "child active");
+    assert_sheet_engine_input(&mut fx, "child active");
     fx.place_text(&b, Origin::Person);
-    assert_sheet_parity(fx.app(), "child active after an edit");
+    assert_sheet_engine_input(&mut fx, "child active after an edit");
     let a = fx.a.clone();
     fx.adapter.activate(&a).expect("the parent has a tab");
-    assert_sheet_parity(fx.app(), "parent active after an edit to the child");
+    assert_sheet_engine_input(&mut fx, "parent active after an edit to the child");
 }
 
 #[test]
-fn erc_input_parity_with_the_board_active_after_an_edit_undo_and_redo() {
+fn erc_input_engine_with_the_board_active_after_an_edit_undo_and_redo() {
     let mut fx = fixture();
     fx.place_text(&fx.a.clone(), Origin::Person);
     let board = fx.board.clone();
     fx.adapter.activate(&board).expect("the board has a tab");
-    let (paired, found) = assert_parity(fx.app(), "board active after an edit to a");
-    assert!(!paired, "no render snapshot is paired with the board");
+    let (active, found) = assert_engine_input(&mut fx, "board active after an edit to a");
+    assert!(!active, "the board is no sheet ERC reads");
     assert!(found > 0, "a is still checked");
     run_on_a(&mut fx, "undo");
     assert_eq!(fx.notes(&fx.a), 0, "the undo landed");
-    assert_parity(fx.app(), "board active after undo in a");
+    assert_engine_input(&mut fx, "board active after undo in a");
     run_on_a(&mut fx, "redo");
     assert_eq!(fx.notes(&fx.a), 1, "the redo landed");
-    assert_parity(fx.app(), "board active after redo in a");
+    assert_engine_input(&mut fx, "board active after redo in a");
+}
+
+/// `a` with a net label CLK on its wire, then a parameter added to CLK from
+/// Properties: the engine holds it, the render snapshot does not (the edit
+/// takes the partial refresh, which does not copy `net_parameters`,
+/// `schematic_runtime/cache_copy.rs`, so the snapshot lags them until the
+/// next full refresh).
+fn fixture_with_a_net_parameter_added() -> Fixture {
+    let mut a = sheet(0);
+    let on_wire = a.wires[0].start;
+    a.labels.push(Label::new("CLK", on_wire, LabelType::Net));
+    let wire = a.wires[0].uuid;
+    let mut fx = fixture_with(a);
+    let app = &mut fx.adapter.app;
+    app.interaction_state.active_canvas_mut().selected =
+        vec![SelectedItem::new(wire, SelectedKind::Wire)];
+    app.update_selection_info();
+    for event in [
+        PortNetParamsMsg::AddMenuToggled,
+        PortNetParamsMsg::ParameterAddChosen,
+    ] {
+        fx.send(Message::Dock(DockMessage::Panel(PanelMsg::PortNetParams(
+            event,
+        ))));
+    }
+    let app = fx.app();
+    let engine = &app.document_state.engines[&fx.a].document().net_parameters;
+    assert_eq!(engine.get("CLK").map(Vec::len), Some(1), "the edit landed");
+    let render = &app
+        .active_render_snapshot()
+        .expect("a snapshot")
+        .net_parameters;
+    assert_ne!(
+        render, engine,
+        "precondition: the render snapshot lags the net parameters"
+    );
+    fx
+}
+
+/// The net parameter edit the render snapshot lags is what Run ERC reads.
+#[test]
+fn run_erc_reads_a_net_parameter_edit_from_the_engine() {
+    let mut fx = fixture_with_a_net_parameter_added();
+    let read = fx.app().erc_run_sheets();
+    let engine = fx.app().document_state.engines[&fx.a].document();
+    assert_eq!(
+        read.get(&fx.a).map(|s| &s.net_parameters),
+        Some(&engine.net_parameters),
+        "Run ERC reads a's net parameters as the engine holds them"
+    );
+    assert_sheet_engine_input(&mut fx, "after a net parameter edit");
+}
+
+/// A live check reads the edit too, and keeps it as a's next baseline.
+#[test]
+fn live_erc_reads_a_net_parameter_edit_from_the_engine() {
+    let mut fx = fixture_with_a_net_parameter_added();
+    assert!(fx.adapter.app.run_live_erc_blocking(), "the check applied");
+    let app = fx.app();
+    let engine = app.document_state.engines[&fx.a].document();
+    let baseline = app
+        .ui_state
+        .live_erc
+        .baselines
+        .get(&fx.a)
+        .cloned()
+        .flatten();
+    assert_eq!(
+        baseline.map(|s| s.net_parameters.clone()),
+        Some(engine.net_parameters.clone()),
+        "the live check read a's net parameters as the engine holds them"
+    );
 }
 
 #[test]
-fn erc_input_parity_with_no_sheet_open() {
+fn erc_input_engine_with_no_sheet_open() {
     let mut fx = fixture();
     for path in [fx.a.clone(), fx.b.clone()] {
         fx.adapter.activate(&path).expect("a tab");
@@ -178,8 +273,8 @@ fn erc_input_parity_with_no_sheet_open() {
     let ds = &fx.app().document_state;
     assert_eq!(ds.tabs.len(), 1, "only the board is left");
     assert!(ds.engines.is_empty(), "no sheet engine is left");
-    assert!(!assert_parity(fx.app(), "only the board open").0);
+    assert!(!assert_engine_input(&mut fx, "only the board open").0);
     fx.run("close_active_document", &[], Origin::Person);
     assert!(fx.app().document_state.tabs.is_empty(), "no tab is left");
-    assert!(!assert_parity(fx.app(), "no tab open").0);
+    assert!(!assert_engine_input(&mut fx, "no tab open").0);
 }

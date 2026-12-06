@@ -63,7 +63,6 @@ impl Signex {
         let inputs = ErcRunInputs {
             open: open_sheets_snapshot(&self.document_state),
             tab_paths: Vec::new(),
-            active: None,
             pages: project_pages(project),
             root: Some(
                 project
