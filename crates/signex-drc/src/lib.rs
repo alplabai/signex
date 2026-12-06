@@ -210,6 +210,8 @@ mod net_tie_tests;
 #[cfg(test)]
 mod no_net_copper_tests;
 #[cfg(test)]
+mod per_layer_pairs_tests;
+#[cfg(test)]
 mod profile_tests;
 #[cfg(test)]
 mod removed_rings_tests;
