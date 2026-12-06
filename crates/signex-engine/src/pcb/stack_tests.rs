@@ -53,7 +53,7 @@ pub(super) fn copper_row(stack: &LayerStack, n: usize) -> usize {
 }
 
 /// A dielectric and a new signal layer below the `n`-th copper row.
-fn add_inner_below(stack: &mut LayerStack, n: usize) {
+pub(super) fn add_inner_below(stack: &mut LayerStack, n: usize) {
     let at = copper_row(stack, n) + 1;
     stack
         .layers
