@@ -34,8 +34,8 @@ pub fn carried_item_ids(board: &PcbBoard, carried: &BTreeSet<Uuid>) -> Vec<Board
 }
 
 /// The points a drag of the carried items snaps by: track and arc ends,
-/// pad centres, area corners, string origins, dimension ends, drawing
-/// points.
+/// pad centres, area corners, string origins, every dimension point,
+/// drawing points.
 pub fn item_points(board: &PcbBoard, carried: &BTreeSet<Uuid>) -> Vec<Point> {
     let mut points = Vec::new();
     for id in carried_item_ids(board, carried) {
@@ -45,7 +45,11 @@ pub fn item_points(board: &PcbBoard, carried: &BTreeSet<Uuid>) -> Vec<Point> {
             Some(BoardItem::FreePad(p)) => points.push(p.position),
             Some(BoardItem::Zone(z)) => points.extend(z.outline),
             Some(BoardItem::Text(t)) => points.push(t.position),
-            Some(BoardItem::Dimension(d)) => points.extend([d.start, d.end]),
+            Some(BoardItem::Dimension(d)) => {
+                // #2906: an angular vertex, a datum origin, listed points.
+                points.extend([d.start, d.end].into_iter().chain(d.vertex).chain(d.origin));
+                points.extend(d.points);
+            }
             Some(BoardItem::Graphic(g)) => {
                 points.extend([g.start, g.end, g.center].into_iter().flatten());
                 points.extend(g.points);
