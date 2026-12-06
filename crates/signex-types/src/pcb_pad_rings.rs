@@ -1,0 +1,126 @@
+//! Removed pad shapes (#3499): the copper layers on which Remove Unused Pad
+//! Shapes took the ring off a via or a through-hole pad. The plated hole
+//! stays. The list holds copper layer tokens (`Inner1Copper`) and is saved
+//! in the optional `removed_rings` via and pad column (`snxpcb/1.21`).
+//! [`removed_rings_fault`] is the one rule for what a list may hold, read
+//! by the file reader and writer and by the board command alike.
+
+use crate::format::{parse_pcb_layer, pcb_layer_token};
+use crate::pcb::{Pad, PadType, PcbBoard, Via, ViaType};
+use crate::pcb_layer::{CopperLayer, PcbLayer};
+
+/// The copper layers an item has a ring on that can be removed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RingSpan {
+    /// None: a surface or unplated pad, or a via whose span names no copper.
+    Empty,
+    /// Every copper layer from the first to the second, both included.
+    Between(CopperLayer, CopperLayer),
+}
+
+impl RingSpan {
+    pub fn contains(self, layer: CopperLayer) -> bool {
+        match self {
+            Self::Empty => false,
+            Self::Between(top, bottom) => (top..=bottom).contains(&layer),
+        }
+    }
+}
+
+/// Why a removed-ring list cannot be stored.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum RemovedRingsFault {
+    #[error("{0:?} is not a copper layer")]
+    NotCopper(String),
+    #[error("{0} is outside the layers the item spans")]
+    OutsideSpan(String),
+    #[error("{0} is listed twice")]
+    Repeated(String),
+}
+
+/// The first reason `rings` cannot be stored on an item of `span`; `None`
+/// for a list of distinct copper layer tokens inside the span.
+pub fn removed_rings_fault(rings: &[String], span: RingSpan) -> Option<RemovedRingsFault> {
+    let mut seen: Vec<CopperLayer> = Vec::with_capacity(rings.len());
+    for token in rings {
+        let Some(layer) = parse_pcb_layer(token).and_then(PcbLayer::copper) else {
+            return Some(RemovedRingsFault::NotCopper(token.clone()));
+        };
+        if !span.contains(layer) {
+            return Some(RemovedRingsFault::OutsideSpan(token.clone()));
+        }
+        if seen.contains(&layer) {
+            return Some(RemovedRingsFault::Repeated(token.clone()));
+        }
+        seen.push(layer);
+    }
+    None
+}
+
+/// The tokens of `layers`, top to bottom and each once: the order the
+/// board tools store.
+pub fn ring_tokens(layers: impl IntoIterator<Item = CopperLayer>) -> Vec<String> {
+    let mut layers: Vec<CopperLayer> = layers.into_iter().collect();
+    layers.sort_unstable();
+    layers.dedup();
+    layers
+        .into_iter()
+        .map(|layer| pcb_layer_token(PcbLayer::Copper(layer)))
+        .collect()
+}
+
+/// The copper layers a list names; a token that is not copper is skipped.
+pub fn ring_layers(rings: &[String]) -> Vec<CopperLayer> {
+    rings
+        .iter()
+        .filter_map(|token| parse_pcb_layer(token).and_then(PcbLayer::copper))
+        .collect()
+}
+
+impl Via {
+    /// A through via spans every copper layer; a blind or micro via the
+    /// layers between the outermost ones it names.
+    pub fn ring_span(&self) -> RingSpan {
+        if self.via_type == ViaType::Through {
+            return RingSpan::Between(CopperLayer::Top, CopperLayer::Bottom);
+        }
+        let ends = ring_layers(&self.layers);
+        match (ends.iter().min(), ends.iter().max()) {
+            (Some(&top), Some(&bottom)) => RingSpan::Between(top, bottom),
+            _ => RingSpan::Empty,
+        }
+    }
+
+    /// Whether the ring on `layer` was removed.
+    pub fn ring_removed_on(&self, layer: CopperLayer) -> bool {
+        ring_layers(&self.removed_rings).contains(&layer)
+    }
+}
+
+impl Pad {
+    /// A plated through-hole pad spans every copper layer; any other pad
+    /// has no ring to remove.
+    pub fn ring_span(&self) -> RingSpan {
+        match self.pad_type {
+            PadType::Thru => RingSpan::Between(CopperLayer::Top, CopperLayer::Bottom),
+            PadType::Smd | PadType::Connect | PadType::NpThru => RingSpan::Empty,
+        }
+    }
+
+    /// Whether the ring on `layer` was removed.
+    pub fn ring_removed_on(&self, layer: CopperLayer) -> bool {
+        ring_layers(&self.removed_rings).contains(&layer)
+    }
+}
+
+/// Whether a via, footprint pad or free pad of `board` has a ring removed:
+/// the `snxpcb/1.21` content.
+pub fn board_has_removed_rings(board: &PcbBoard) -> bool {
+    board.vias.iter().any(|v| !v.removed_rings.is_empty())
+        || board
+            .footprints
+            .iter()
+            .flat_map(|f| &f.pads)
+            .chain(&board.free.pads)
+            .any(|p| !p.removed_rings.is_empty())
+}

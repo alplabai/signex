@@ -62,6 +62,7 @@ pub fn new_via(board: &PcbBoard, id: Uuid, at: Point) -> Via {
         net: net_under(board, at, u32::MAX),
         locked: false,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         via_type: ViaType::Through,
         unknown_columns: Default::default(),
     }

@@ -687,6 +687,10 @@ define_ids! {
         CMD_MENU_ADD_TEARDROPS = "cmd-menu-add-teardrops";
         CMD_REMOVE_TEARDROPS = "cmd-remove-teardrops";
         CMD_MENU_REMOVE_TEARDROPS = "cmd-menu-remove-teardrops";
+        CMD_REMOVE_UNUSED_PAD_SHAPES = "cmd-remove-unused-pad-shapes";
+        CMD_MENU_REMOVE_UNUSED_PAD_SHAPES = "cmd-menu-remove-unused-pad-shapes";
+        CMD_RESTORE_PAD_SHAPES = "cmd-restore-pad-shapes";
+        CMD_MENU_RESTORE_PAD_SHAPES = "cmd-menu-restore-pad-shapes";
         CMD_SET_TEARDROP_RULE = "cmd-set-teardrop-rule";
         CMD_SET_PAD_TEARDROP = "cmd-set-pad-teardrop";
         CMD_SET_POUR_PROPERTIES = "cmd-set-pour-properties";

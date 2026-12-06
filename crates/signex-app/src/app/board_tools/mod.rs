@@ -16,6 +16,7 @@
 
 mod arrange_box;
 mod operands;
+mod pad_shape_operands;
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -35,6 +36,9 @@ pub(crate) use arrange_box::ArrangeBox;
 pub(crate) use operands::{
     add_teardrops_by_operands, arrange_in_box_by_operands, board_shape_by_operands,
     gloss_by_operands, keepout_by_operands, remove_teardrops_by_operands, stitch_by_operands,
+};
+pub(crate) use pad_shape_operands::{
+    remove_unused_pad_shapes_by_operands, restore_pad_shapes_by_operands,
 };
 
 use crate::app::command::{CommandOutcome, OperandValue, translator};

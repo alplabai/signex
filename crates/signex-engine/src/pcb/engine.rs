@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use signex_history::{DEFAULT_UNDO_DEPTH, History};
 use signex_types::pcb::PcbBoard;
 
+use super::board_tools::restore_touched_rings;
 use super::command::{BoardCommand, BoardPatch};
 use super::error::BoardCommandError;
 use crate::UndoGroupId;
@@ -98,9 +99,14 @@ impl BoardEngine {
         }
         self.check_lease(&commands)?;
         // #2507: a radial dimension follows its arc or circle in this step.
+        // #3499: a removed via or pad ring that copper of its net now
+        // touches comes back in this step.
         let (inverses, patches) = apply_all(&mut self.board, commands)
             .and_then(|(inverses, patches)| {
                 super::dimension_refit::refit_after(&mut self.board, inverses, patches)
+            })
+            .and_then(|(inverses, patches)| {
+                restore_touched_rings(&mut self.board, inverses, patches)
             })
             .inspect_err(|error| self.note_failure(error))?;
         // A new edit cuts the redo branch, labels and all.

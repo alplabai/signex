@@ -9,6 +9,7 @@ mod dimension_style;
 mod free;
 mod graphic;
 mod pad;
+pub(in crate::pcb) mod rings;
 mod track;
 mod via;
 mod zone;
@@ -32,6 +33,7 @@ pub use free::{
 };
 pub use graphic::{GraphicEdit, apply_graphic_edit, graphic_edit_command};
 pub use pad::{PadEdit, pad_edit_command};
+pub use rings::{RingItem, RingSet, rings_of};
 pub use track::{TrackEdit, track_edit_command, track_location};
 pub use via::{ViaEdit, edit_vias, via_edit_command};
 pub use zone::{

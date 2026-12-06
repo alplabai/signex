@@ -102,13 +102,26 @@ pub(super) fn refit_command(board: &PcbBoard) -> Option<BoardCommand> {
 /// refit puts back what the run did.
 pub(super) fn refit_after(
     board: &mut PcbBoard,
+    inverses: Vec<BoardCommand>,
+    patches: Vec<BoardPatch>,
+) -> Result<(Vec<BoardCommand>, Vec<BoardPatch>), BoardCommandError> {
+    match refit_command(board) {
+        Some(refit) => follow_up(board, inverses, patches, refit),
+        None => Ok((inverses, patches)),
+    }
+}
+
+/// `command`, owed by a run, applied after it in the same step: its inverse
+/// and patch join the run's. All or nothing: a refused command puts back
+/// what the run did. The radial refit and the live ring restore (#3499)
+/// use it.
+pub(super) fn follow_up(
+    board: &mut PcbBoard,
     mut inverses: Vec<BoardCommand>,
     mut patches: Vec<BoardPatch>,
+    command: BoardCommand,
 ) -> Result<(Vec<BoardCommand>, Vec<BoardPatch>), BoardCommandError> {
-    let Some(refit) = refit_command(board) else {
-        return Ok((inverses, patches));
-    };
-    match refit.apply(board) {
+    match command.apply(board) {
         Ok(applied) => {
             inverses.push(applied.inverse);
             patches.push(applied.patch);

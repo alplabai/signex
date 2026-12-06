@@ -24,6 +24,7 @@ pub(super) fn pad(n: u128, x: f64, size: (f64, f64), shape: PadShape, rotation: 
         custom_outline: Vec::new(),
         rotation,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         net_locked: false,
         thermal: Default::default(),
         mask: Default::default(),

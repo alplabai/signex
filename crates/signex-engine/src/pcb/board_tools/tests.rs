@@ -395,6 +395,11 @@ fn a_tool_report_reads_back_as_it_was_written() {
         changed: vec![id(3)],
         skipped: 4,
         outline_points: 5,
+        pad_shapes: vec![PadShapeCount {
+            layer: "Inner1Copper".into(),
+            vias: 6,
+            pads: 7,
+        }],
     };
     let answer = serde_json::to_value(&report).unwrap();
     assert_eq!(

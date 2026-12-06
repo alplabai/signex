@@ -78,6 +78,7 @@ fn pad(net: u32) -> Pad {
         thermal: Default::default(),
         mask: Default::default(),
         layer_sizes: None,
+        removed_rings: Vec::new(),
         unknown: Default::default(),
         unknown_columns: Default::default(),
     }

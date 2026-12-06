@@ -98,6 +98,8 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
             "stitch_vias",
             "add_teardrops",
             "remove_teardrops",
+            "remove_unused_pad_shapes",
+            "restore_pad_shapes",
             "gloss_selected_routes",
             "board_shape_from_selection",
             "keepout_from_selection",

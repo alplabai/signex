@@ -40,6 +40,7 @@ pub(super) fn via(n: u128, at: (f64, f64), net: u32) -> Via {
         net,
         locked: false,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         via_type: ViaType::Through,
         unknown_columns: Default::default(),
     }
@@ -64,6 +65,7 @@ pub(super) fn pad(n: u128, at: (f64, f64), net: u32, pad_type: PadType, layer: &
         custom_outline: Vec::new(),
         rotation: 0.0,
         layer_sizes: None,
+        removed_rings: Vec::new(),
         net_locked: false,
         thermal: Default::default(),
         mask: Default::default(),
