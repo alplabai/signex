@@ -695,6 +695,9 @@ pub struct LibraryState {
     /// The Refresh All Pricing walk in progress, if any. One at a time: a
     /// second request is refused with a Messages-panel line.
     pub pricing_refresh: Option<super::pricing::PricingRefreshRun>,
+    /// The BOM Studio Refresh prices run in progress, if any; quit and a
+    /// library close reach it as they reach `pricing_refresh`.
+    pub bom_refresh: Option<super::bom_refresh_run::BomRefreshRun>,
     /// The write order of each library (#893): library mutations run on
     /// workers, one library at a time, in the order the user made them.
     pub writes: super::writes::LibraryWrites,

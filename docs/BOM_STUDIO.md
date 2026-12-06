@@ -63,7 +63,21 @@ Row one is the shell's toolbar:
   Nothing is converted: a quote in another currency is no price.
 - The four tiles, Lines, Parts, Per board and Total for N, each a dash while
   there is no model.
-- "Prices cached HH:MM", the time of the newest cached price.
+- "Prices cached HH:MM", the time of the newest cached price, and **Refresh
+  prices** beside it. It asks the distributors, off the update thread and
+  through the one pricing fetcher of Refresh All Pricing
+  (`signex_library::refresh_selected_pricing`), for the library rows the lines
+  use: each line's own row, its approved alternates' rows, and the rows of its
+  MPN. Which distributors may be asked, and with which credentials, is the
+  Distributor APIs setting, as for Refresh All Pricing. The button reads
+  "Refreshing…" and is inert while a run goes; a second press is ignored. Then
+  the libraries are read again and the tab builds again, so the caption time
+  and the footer's "Prices from … · cached …" move. A Fixed pick is never
+  changed by a refresh; a cell that ran out of stock shows as a Short stock
+  issue on its line. A failure (no network, missing credentials, a refused
+  distributor) is a Messages line naming the distributor and the reason; what
+  was fetched is kept, the rest keeps its old price and time, and the price
+  cache is written by the library's atomic save only.
 - **Export** is drawn and inert. Its popover is a later unit.
 
 Row two is the filter box (Ctrl+F focuses it), the chips All, Issues, No price
@@ -145,7 +159,7 @@ box that has the keyboard takes the keys it types with first.
 
 Compare suppliers and the per-supplier columns' data, pick rules, the
 Sourcing matrix and its pane, inline edits (MPN, Supplier, the line's own
-overage), alternates management, Refresh prices, Export's popover and
+overage), alternates management, Export's popover and
 `.snxbom`. The controls for them are left out of the tab, except Export and
 Search suppliers…, which are drawn disabled to keep the layout.
 

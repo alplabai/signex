@@ -11,6 +11,7 @@ mod keys;
 mod msg;
 mod open;
 mod preset;
+mod refresh;
 mod state;
 mod update;
 mod view;
@@ -22,6 +23,10 @@ pub use state::{BomStudioTab, PartPlace, PriceCache, StudioBuilt};
 mod tests;
 #[cfg(test)]
 mod tests_data;
+#[cfg(test)]
+mod tests_refresh;
+#[cfg(test)]
+mod tests_refresh_data;
 #[cfg(test)]
 mod tests_update;
 #[cfg(test)]

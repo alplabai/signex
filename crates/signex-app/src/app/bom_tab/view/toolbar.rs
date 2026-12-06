@@ -58,6 +58,7 @@ pub(super) fn top_row<'a>(s: &Studio<'a>) -> Toolbar<'a, Message> {
     if let Some(cached) = cached_caption(s) {
         bar = bar.push_end(cached);
     }
+    bar = bar.push_end(crate::app::bom_tab::refresh::button(s));
     // Export's popover is a later unit: the button is drawn, and inert.
     bar.push_end(s.button(
         s.words(ids::BOM_STUDIO_EXPORT).into(),

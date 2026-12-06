@@ -88,4 +88,15 @@ define_ids! {
     BOM_STUDIO_OVERAGE_NOT_KEPT = "bom-studio-overage-not-kept";
     BOM_STUDIO_PRESET_TITLE = "bom-studio-preset-title";
     BOM_STUDIO_PRESET_NOT_SAVED = "bom-studio-preset-not-saved";
+    // Refresh prices (#2793, live prices unit).
+    BOM_STUDIO_REFRESH = "bom-studio-refresh";
+    BOM_STUDIO_REFRESHING = "bom-studio-refreshing";
+    BOM_STUDIO_REFRESH_DONE = "bom-studio-refresh-done";
+    BOM_STUDIO_REFRESH_PARTIAL = "bom-studio-refresh-partial";
+    BOM_STUDIO_REFRESH_NONE = "bom-studio-refresh-none";
+    BOM_STUDIO_REFRESH_NOTHING = "bom-studio-refresh-nothing";
+    BOM_STUDIO_REFRESH_FAILED = "bom-studio-refresh-failed";
+    BOM_STUDIO_REFRESH_LIBRARY_FAILED = "bom-studio-refresh-library-failed";
+    BOM_STUDIO_REFRESH_NOT_RUN = "bom-studio-refresh-not-run";
+    BOM_STUDIO_REFRESH_BUSY = "bom-studio-refresh-busy";
 }
