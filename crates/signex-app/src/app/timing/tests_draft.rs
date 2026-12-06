@@ -75,19 +75,19 @@ fn panel(app: &mut Signex, msg: TimingPanelMsg) {
 }
 
 /// Replace the Source field's text with `text`, as typing does.
-fn type_source(app: &mut Signex, text: &str) {
+pub(super) fn type_source(app: &mut Signex, text: &str) {
     panel(app, TimingPanelMsg::SourceActed(Action::SelectAll));
     let paste = Edit::Paste(Arc::new(text.to_string()));
     panel(app, TimingPanelMsg::SourceActed(Action::Edit(paste)));
 }
 
-fn diagram_on(app: &Signex, path: &Path) -> SchTimingDiagram {
+pub(super) fn diagram_on(app: &Signex, path: &Path) -> SchTimingDiagram {
     let engine = &app.document_state.engines[path];
     let mut diagrams = engine.document().timing_diagrams();
     diagrams.next().expect("the diagram").clone()
 }
 
-fn diagram_count(app: &Signex, path: &Path) -> usize {
+pub(super) fn diagram_count(app: &Signex, path: &Path) -> usize {
     let engine = &app.document_state.engines[path];
     engine.document().timing_diagrams().count()
 }
@@ -96,7 +96,7 @@ pub(super) fn stored_on(app: &Signex, path: &Path) -> String {
     diagram_on(app, path).source
 }
 
-fn field_text(app: &Signex) -> Option<String> {
+pub(super) fn field_text(app: &Signex) -> Option<String> {
     let timing = &app.document_view.panel_ctx.annotation.timing;
     timing.source.as_ref().map(|source| source.text())
 }
