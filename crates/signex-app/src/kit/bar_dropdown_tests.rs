@@ -4,7 +4,7 @@
 
 use iced::advanced::widget::Id;
 use iced::widget::{Space, container};
-use iced::{Element, Length, Rectangle, Size};
+use iced::{Element, Length, Rectangle, Size, Widget as _};
 
 use super::bar_dropdown;
 use crate::active_bar::{BarSpan, PANEL_EDGE_MARGIN};
@@ -23,11 +23,11 @@ const CARD_ID: &str = "kit.bar_dropdown.test_card";
 const OLD_ESTIMATE: f32 = 220.0;
 
 fn card(width: f32) -> Element<'static, ()> {
-    container(Space::new())
+    container::<_, iced::Theme>(Space::new())
         .id(Id::new(CARD_ID))
         .width(Length::Fixed(width))
         .height(Length::Fixed(40.0))
-        .into()
+        .boxed()
 }
 
 /// Where a card `width` wide lands under the trigger at `trigger_x`.
