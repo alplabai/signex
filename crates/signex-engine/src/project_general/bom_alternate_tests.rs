@@ -45,3 +45,92 @@ fn an_alternate_edit_is_one_undo_step_and_a_refused_one_records_nothing() {
     assert!(history.undo(&mut data));
     assert_eq!(data.bom_alternates_of(LINE), [ALT]);
 }
+
+const ALT2: &str = "019df45d-af5e-7a00-8c3b-dd3bf89b40ae/019df45d-af5e-7a00-8c3b-00000000000b";
+
+#[test]
+fn a_batch_of_adds_is_one_step_in_order_and_skips_what_is_listed() {
+    let mut data = project();
+    let mut history = ProjectGeneralHistory::default();
+    let first = ProjectBomCommand::AddAlternate {
+        line: LINE.into(),
+        row: ALT.into(),
+    };
+    assert_eq!(history.apply_bom_alternate(&mut data, &first), Ok(true));
+    let batch = ProjectBomCommand::AddAlternates {
+        adds: vec![
+            (LINE.into(), ALT2.into()),
+            (LINE.into(), ALT.into()),
+            (LINE.into(), LINE.into()),
+        ],
+    };
+    assert_eq!(history.apply_bom_alternate(&mut data, &batch), Ok(true));
+    assert_eq!(data.bom_alternates_of(LINE), [ALT, ALT2]);
+    assert!(history.undo(&mut data), "one undo takes the whole batch");
+    assert_eq!(data.bom_alternates_of(LINE), [ALT]);
+}
+
+#[test]
+fn a_batch_with_a_bad_key_changes_nothing() {
+    let mut data = project();
+    let mut history = ProjectGeneralHistory::default();
+    let batch = ProjectBomCommand::AddAlternates {
+        adds: vec![(LINE.into(), ALT.into()), ("refs:R1".into(), ALT2.into())],
+    };
+    assert!(matches!(
+        history.apply_bom_alternate(&mut data, &batch),
+        Err(BomAlternateProblem::BadLine(_))
+    ));
+    assert!(data.bom_alternates.is_empty(), "the first add was put back");
+    assert!(!history.can_undo());
+}
+
+#[test]
+fn moving_a_list_renames_it_and_is_one_undo_step() {
+    let mut data = project();
+    let mut history = ProjectGeneralHistory::default();
+    let add = ProjectBomCommand::AddAlternates {
+        adds: vec![
+            ("mpn:OLD".into(), ALT.into()),
+            ("mpn:OLD".into(), ALT2.into()),
+        ],
+    };
+    assert_eq!(history.apply_bom_alternate(&mut data, &add), Ok(true));
+    let mv = ProjectBomCommand::MoveList {
+        from: "mpn:OLD".into(),
+        to: "mpn:NEW".into(),
+    };
+    assert_eq!(history.apply_bom_alternate(&mut data, &mv), Ok(true));
+    assert!(data.bom_alternates_of("mpn:OLD").is_empty());
+    assert_eq!(data.bom_alternates_of("mpn:NEW"), [ALT, ALT2]);
+    assert!(history.undo(&mut data));
+    assert_eq!(data.bom_alternates_of("mpn:OLD"), [ALT, ALT2]);
+    // Nothing to move changes nothing and records nothing.
+    let none = ProjectBomCommand::MoveList {
+        from: "mpn:GONE".into(),
+        to: "mpn:NEW".into(),
+    };
+    assert_eq!(history.apply_bom_alternate(&mut data, &none), Ok(false));
+}
+
+#[test]
+fn moving_into_a_list_keeps_its_order_and_adds_no_duplicate() {
+    let mut data = project();
+    let mut history = ProjectGeneralHistory::default();
+    let add = ProjectBomCommand::AddAlternates {
+        adds: vec![
+            ("mpn:NEW".into(), ALT2.into()),
+            ("mpn:OLD".into(), ALT.into()),
+            ("mpn:OLD".into(), ALT2.into()),
+        ],
+    };
+    assert_eq!(history.apply_bom_alternate(&mut data, &add), Ok(true));
+    let mv = ProjectBomCommand::MoveList {
+        from: "mpn:OLD".into(),
+        to: "mpn:NEW".into(),
+    };
+    assert_eq!(history.apply_bom_alternate(&mut data, &mv), Ok(true));
+    assert_eq!(data.bom_alternates_of("mpn:NEW"), [ALT2, ALT]);
+    assert!(data.bom_alternates_of("mpn:OLD").is_empty());
+    assert_eq!(data.bom_alternates.len(), 1);
+}

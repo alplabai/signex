@@ -7,6 +7,7 @@
 //! details column; see docs/BOM_STUDIO.md.
 
 mod build;
+mod edit;
 mod keys;
 mod msg;
 mod open;

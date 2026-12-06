@@ -143,9 +143,60 @@ other parts of the line are not selected.
 | Enter, Space | the selected line's parts show or hide |
 | Ctrl+F (Cmd+F) | the filter box takes the keyboard |
 | Esc | clears the filter box, then the chip |
+| Enter, Esc in a cell | commit or cancel the cell being typed in |
+| Esc on the row menu or the Add MPN card | closes it |
 
 They act only while the tab is shown and no dialog or menu is over it. A text
 box that has the keyboard takes the keys it types with first.
+
+## In-place edits
+
+Code: `crates/signex-app/src/app/bom_tab/edit/`.
+
+- **MPN and Supplier cells.** A pencil shows on the hovered line and on the
+  selected one; an empty MPN cell reads "Add MPN" and starts the edit too. The
+  field says "Type an MPN" (or "Type a supplier"); Enter commits, Esc cancels.
+  A commit sets the `MPN` (or `Supplier`) parameter of **every part of the
+  line**, through the Parameter Manager's writer
+  (`apply_parameter_commands`): one undo step across the sheets, the sheets
+  marked unsaved, written when they are saved. The key written is the one a
+  part already carries (`MPN`, `Manufacturer Part Number`, `Part Number`), else
+  `MPN` / `Supplier`. A Supplier parameter shows before the priced distributor.
+- **Refusals change nothing.** A part on a sheet that is not open refuses the
+  whole line with the Parameter Manager's Messages line naming the sheets (open
+  them and edit again), the same choice that dialog makes. A held sheet
+  refuses with the extension's lease reason. The cell stays open with what was
+  typed.
+- **Approved MPNs** are the project's `bom_alternates` of the line (item 8),
+  edited as one step of the project's General history
+  (`ProjectBomCommand::AddAlternates`). A line can keep a list only when its id
+  is a line key (`<library id>/<row id>` or `mpn:<MPN>`); a line named by its
+  parts refuses with a Messages line. The per-variant override of mockup row 113
+  is not stored yet.
+- **Row menu** (right press): Add MPN…, Show approved MPNs, Find alternates,
+  Cross-probe to schematic, Copy MPN. Each is greyed when it has nothing to act
+  on (`menu_live`). It opens at the pointer.
+- **Add MPN** card: an MPN / Parametric switch, "Suggested equivalents match:"
+  with the line's value, footprint and rating, and the equivalents to tick.
+  They come from `search_parts` over the open libraries' cache, minus the
+  line's own part and what it lists. Add selected appends the ticked ones in the
+  card's order, as one step.
+- **Find alternates** (the selection bar, or the row menu for one line) takes
+  the details column: one proposal per ticked line with Accept and Reject, and
+  Accept all. Accept all is one step.
+- **The list follows the MPN.** A line named `mpn:<MPN>` takes the new MPN as
+  its key, so an MPN edit moves its approved list to the new key as a General
+  step right after the sheet edit (two undo steps: sheets, then project) and
+  says so in Messages ("the approved list moved with the MPN: old → new"). A new
+  key that already has a list keeps it; the missing rows join after it, in
+  order, with no duplicate.
+- **Lists with no line.** The sheet and project undo stacks are separate, so
+  undoing one side can leave a list under an `mpn:` key no line has. Each such
+  list shows at the top of the details column as "Approved list for <MPN> has no
+  line" (and as a Messages line once per build) with **Move to line…**, which
+  offers the selected line first and a few others and moves the list there as
+  one General step, merged as above. Undoing that step strands it again, in
+  view.
 
 ## Empty states
 
@@ -160,6 +211,8 @@ box that has the keyboard takes the keys it types with first.
 Compare suppliers and the per-supplier columns' data, pick rules, the
 Sourcing matrix and its pane, inline edits (MPN, Supplier, the line's own
 overage), alternates management, Export's popover and
+Sourcing matrix and its pane, the line's own overage, reordering and removing
+approved MPNs, Refresh prices, Export's popover and
 `.snxbom`. The controls for them are left out of the tab, except Export and
 Search suppliers…, which are drawn disabled to keep the layout.
 

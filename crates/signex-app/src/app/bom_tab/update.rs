@@ -124,6 +124,7 @@ impl Signex {
             }
             TabEvent::ColumnPresetRequested => return self.save_bom_column_preset(id),
             TabEvent::CrossProbeRequested(line) => return self.bom_studio_cross_probe(id, &line),
+            TabEvent::Edit(event) => return self.bom_studio_edit_event(id, event),
         }
         Task::none()
     }
@@ -214,7 +215,7 @@ impl Signex {
 
     /// Cross-probe to schematic: open the sheet of the line's first part and
     /// reveal that part there.
-    fn bom_studio_cross_probe(&mut self, id: ProjectId, line: &str) -> Task<Message> {
+    pub(super) fn bom_studio_cross_probe(&mut self, id: ProjectId, line: &str) -> Task<Message> {
         let Some(place) = self
             .document_view
             .bom_studio_tabs

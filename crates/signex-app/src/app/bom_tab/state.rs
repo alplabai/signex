@@ -93,6 +93,8 @@ pub struct BomStudioTab {
     pub build: BuildState,
     /// A Refresh prices run is going: the button is inert until it ends.
     pub refreshing: bool,
+    /// The in-place edits, the row menu, Add MPN and Find alternates.
+    pub edit: super::edit::EditState,
 }
 
 impl Default for BomStudioTab {
@@ -125,6 +127,7 @@ impl BomStudioTab {
             built: None,
             build: BuildState::default(),
             refreshing: false,
+            edit: super::edit::EditState::default(),
         }
     }
 

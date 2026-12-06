@@ -128,7 +128,7 @@ fn section<'a>(
         if !line.issues.is_empty() {
             row = row.fill(resolve(s.tokens).warn_soft);
         }
-        rows.push(row);
+        rows.push(crate::app::bom_tab::edit::decorate_row(s, row, &line.id));
         if s.tab.expanded.contains(&line.id) {
             for designator in &line.designators {
                 let mut cells = Vec::new();
@@ -265,10 +265,10 @@ fn cell<'a>(s: &Studio<'a>, line: &StudioLine, column: &StudioColumn) -> TableCe
             TableCell::Element(warned(s, ids::BOM_STUDIO_ISSUE_NO_FOOTPRINT))
         }
         StudioColumn::Footprint => plain(line.footprint.clone()),
-        StudioColumn::Mpn => mpn_cell(s, line),
+        StudioColumn::Mpn => crate::app::bom_tab::edit::mpn_cell(s, line),
         StudioColumn::Manufacturer => optional(s, line.manufacturer.clone()),
         StudioColumn::Description => plain(line.description.clone()),
-        StudioColumn::Supplier => optional(s, line.supplier.clone()),
+        StudioColumn::Supplier => crate::app::bom_tab::edit::supplier_cell(s, line),
         StudioColumn::SupplierPn => optional(s, line.supplier_pn.clone()),
         StudioColumn::UnitPrice => optional(s, line.unit_price.map(|v| words::money(v, 3, None))),
         StudioColumn::LineTotal => optional(s, line.line_total.map(|v| words::money(v, 2, None))),
@@ -309,41 +309,6 @@ fn value_cell<'a>(s: &Studio<'a>, line: &StudioLine) -> TableCell<'a, Message> {
             .push(value.boxed())
             .boxed(),
     )
-}
-
-/// The MPN, with "+N" after it when the line lists alternates.
-fn mpn_cell<'a>(s: &Studio<'a>, line: &StudioLine) -> TableCell<'a, Message> {
-    let r = resolve(s.tokens);
-    let mpn: Element<'a, Message> = match &line.mpn {
-        Some(mpn) => text(UserText::new(mpn.clone()))
-            .size(TS.body)
-            .font(crate::fonts::iced_font_for_family(
-                crate::fonts::CHROME_MONO_FONT,
-            ))
-            .wrapping(Wrapping::None)
-            .boxed(),
-        None => text(s.words(ids::BOM_STUDIO_NONE))
-            .size(TS.body)
-            .color(r.ink4)
-            .boxed(),
-    };
-    let mut line_of = Row::<Element<'a, Message>>::new()
-        .spacing(SP.s)
-        .align_y(Alignment::Center)
-        .push(mpn);
-    if line.alternates > 0 {
-        line_of = line_of.push(
-            container(
-                text(UserText::new(format!("+{}", line.alternates)))
-                    .size(TS.caption)
-                    .wrapping(Wrapping::None),
-            )
-            .padding(inset::horizontal(SP.s))
-            .style(pill(s.tokens, PillTone::Neutral))
-            .boxed(),
-        );
-    }
-    TableCell::Element(line_of.boxed())
 }
 
 /// A missing value in the warning ink.
@@ -416,8 +381,12 @@ fn kid_cell<'a>(
             })
         }
         StudioColumn::Qty => plain("1"),
-        StudioColumn::Footprint => {
-            optional(s, Some(line.footprint.clone()).filter(|f| !f.is_empty()))
+        StudioColumn::Footprint if line.footprint.trim().is_empty() => {
+            TableCell::Text(s.words(ids::BOM_STUDIO_ISSUE_NO_FOOTPRINT).into())
+        }
+        StudioColumn::Footprint => plain(line.footprint.clone()),
+        StudioColumn::Mpn if line.mpn.is_none() => {
+            TableCell::Text(s.words(ids::BOM_STUDIO_ADD_MPN_CELL).into())
         }
         StudioColumn::Mpn => optional(s, line.mpn.clone()),
         _ => blank(),

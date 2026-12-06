@@ -133,3 +133,58 @@ bom-studio-refresh-failed = Prices from { $distributor } were not refreshed ({ $
 bom-studio-refresh-library-failed = Prices of library { $library } were not refreshed: { $why }
 bom-studio-refresh-not-run = Prices were not refreshed: { $why }
 bom-studio-refresh-busy = Prices were not refreshed: another pricing refresh is still running.
+# In-place edits, Add MPN and Find alternates (#2793, unit ln2-bs-edits).
+bom-studio-add-mpn-cell = Add MPN
+bom-studio-type-mpn = Type an MPN
+bom-studio-type-supplier = Type a supplier
+# $field is the cell's name, $parts how many parts, $sheets how many sheets.
+bom-studio-edit-done = BOM Studio: { $field } changed on { $parts ->
+    [one] 1 part
+   *[other] { $parts } parts
+} on { $sheets ->
+    [one] 1 sheet
+   *[other] { $sheets } sheets
+}; save the sheets to keep it.
+bom-studio-edit-no-parts = BOM Studio: the line's parts are not on a sheet of this project; nothing changed.
+bom-studio-add-no-key = BOM Studio: this line has no library part or MPN to keep approved MPNs under; give it an MPN first. Nothing changed.
+# $why is the reason in words.
+bom-studio-alternates-refused = BOM Studio: the approved MPNs were not changed: { $why }
+bom-studio-selected-count = { $count ->
+    [one] 1 line selected
+   *[other] { $count } lines selected
+}
+bom-studio-find-alternates = Find alternates
+bom-studio-clear = Clear
+bom-studio-ctx-add-mpn = Add MPN…
+bom-studio-ctx-show-approved = Show approved MPNs
+bom-studio-ctx-copy-mpn = Copy MPN
+bom-studio-add-title = Add MPN
+bom-studio-add-mode-mpn = MPN
+bom-studio-add-mode-parametric = Parametric
+bom-studio-add-search = Search MPN or parameters
+bom-studio-add-matches = Suggested equivalents match:
+bom-studio-add-note = Tick one or more. They join the end of the approved list.
+bom-studio-add-none = No equivalents match all the parameters. Search by MPN instead.
+bom-studio-add-cancel = Cancel
+bom-studio-add-selected = Add selected
+# $value is what the line has.
+bom-studio-match-value = Value { $value }
+bom-studio-match-footprint = Footprint { $value }
+bom-studio-match-rating = Rating ≥ { $value }
+bom-studio-review-caption = Equivalents matching value, footprint and ratings
+bom-studio-review-note = Accepted parts join the end of each line's approved list.
+bom-studio-review-close = Close
+bom-studio-accept-all = Accept all
+bom-studio-accept = Accept
+bom-studio-reject = Reject
+bom-studio-accepted = Accepted
+bom-studio-rejected = Rejected
+bom-studio-no-proposal = No equivalent found
+bom-studio-approved-title = Approved MPNs
+bom-studio-approved-none = No approved MPNs yet.
+# $old and $new are the MPNs (or line keys) the approved list moved between.
+bom-studio-list-moved = BOM Studio: the approved list moved with the MPN: { $old } → { $new }
+# $mpn is the MPN the list is kept under.
+bom-studio-stranded = Approved list for { $mpn } has no line
+bom-studio-move-to-line = Move to line…
+bom-studio-move-pick = Pick the line it belongs to:

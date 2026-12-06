@@ -157,6 +157,7 @@ impl Signex {
             Ok(built) => {
                 tab.build.error = None;
                 tab.apply_built(built);
+                self.bom_note_stranded(id);
             }
             Err(why) => {
                 tab.build.error = Some(why);

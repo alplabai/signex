@@ -188,6 +188,15 @@ fn manufacturer_of(row: &BomRow) -> Option<String> {
     })
 }
 
+/// The supplier a part's `Supplier` parameter names: what an edit of the
+/// Supplier cell writes, taken before the priced distributor.
+fn supplier_of(row: &BomRow) -> Option<String> {
+    row.custom
+        .iter()
+        .find(|(key, value)| key.eq_ignore_ascii_case("Supplier") && !value.trim().is_empty())
+        .map(|(_, value)| value.trim().to_string())
+}
+
 fn same_currency(a: &str, b: &str) -> bool {
     a.trim().eq_ignore_ascii_case(b.trim())
 }
@@ -317,7 +326,7 @@ fn studio_line(
         alternates: row.alternates.len(),
         manufacturer: manufacturer_of(row),
         description: row.description.clone(),
-        supplier: price.as_ref().map(|p| p.distributor.clone()),
+        supplier: supplier_of(row).or_else(|| price.as_ref().map(|p| p.distributor.clone())),
         supplier_pn: None,
         unit_price: price.as_ref().map(|p| p.unit_price),
         line_total: price.as_ref().map(|p| p.extended_price),

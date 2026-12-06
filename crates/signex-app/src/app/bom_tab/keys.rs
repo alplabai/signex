@@ -29,6 +29,10 @@ impl Signex {
         if self.escape_overlay_message().is_some() {
             return None;
         }
+        // An open edit takes its own keys first.
+        if let Some(message) = super::edit::edit_key(project_id, tab, key.as_ref()) {
+            return Some(message);
+        }
         let send = |event| Some(Message::from(BomStudioMsg::Tab { project_id, event }));
         let plain = modifiers.is_empty();
         match key.as_ref() {
