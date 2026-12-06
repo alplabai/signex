@@ -313,5 +313,15 @@ pub(in crate::app::command) fn apply_edits(app: &mut Signex, args: &CommandArgs)
         );
     }
     let label = label_for(text(args, "summary"), &specs);
+    land_person_drafts(app);
     run_group(app, &path, &sheets, &edits, label)
+}
+
+/// What the person is typing lands before the list's transactions open: the
+/// timing Source drafts of every sheet, from every Properties, each as its
+/// own undo step outside the agent's group, kept when the list refuses
+/// (#3577, as #3522 does for one command). After the revision checks, as a
+/// request checks `if_revision` before its own settle.
+fn land_person_drafts(app: &mut Signex) {
+    app.commit_timing_drafts_where(&|_| true);
 }
