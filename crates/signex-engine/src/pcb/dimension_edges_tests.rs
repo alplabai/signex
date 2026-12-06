@@ -30,6 +30,29 @@ fn two_edges_cross_where_their_lines_meet_and_parallel_ones_nowhere() {
     assert_eq!(crossing(&across, &across), None, "an edge with itself");
 }
 
+/// Edges under 0.1° apart cross far off any board: they count as parallel,
+/// so a refit onto them leaves the dimension where it is.
+#[test]
+fn nearly_parallel_edges_meet_nowhere() {
+    let across = line(1, p(0.0, 0.0), p(10.0, 0.0));
+    let rise = |degrees: f64| 1.0 + 10.0 * degrees.to_radians().tan();
+    let shallow = line(2, p(0.0, 1.0), p(10.0, rise(0.05)));
+    assert_eq!(crossing(&across, &shallow), None, "0.05°");
+    let steep = line(2, p(0.0, 1.0), p(10.0, rise(0.2)));
+    assert!(crossing(&across, &steep).is_some(), "0.2°");
+
+    let up = line(2, p(0.0, 0.0), p(0.0, 10.0));
+    let (vertex, start, end) = angular_points(&across, &up, p(3.0, 4.0)).unwrap();
+    let mut d = LinearDimension::new(Uuid::from_u128(9), start, end, 5.0);
+    d.set_kind(DimensionKind::Angular);
+    d.vertex = Some(vertex);
+    assert_eq!(
+        refit_angular(&d, &across, &shallow),
+        None,
+        "left where it is"
+    );
+}
+
 #[test]
 fn a_line_is_near_a_click_by_its_piece_not_its_whole_line() {
     let across = line(1, p(0.0, 0.0), p(10.0, 0.0));
