@@ -32,8 +32,9 @@ impl Signex {
     /// A tile, group heading or row hover in the ERC panel.
     pub(crate) fn handle_erc_panel_view(&mut self, msg: ErcPanelMsg) {
         let has_findings = self
-            .ui_state
-            .erc_violations_by_path
+            .document_state
+            .erc
+            .violations_by_path
             .values()
             .any(|list| !list.is_empty());
         self.ui_state.validation_panels.erc.apply(msg, has_findings);
@@ -117,7 +118,7 @@ impl Signex {
                 draft.author.clone_from(&author);
             }
         }
-        if let Some(draft) = self.interaction_state.pcb_drc.waive_draft.as_mut() {
+        if let Some(draft) = self.interaction_state.pcb_drc_waive_draft.as_mut() {
             draft.awaits_identity = false;
             if draft.author.trim().is_empty() {
                 draft.author = author;

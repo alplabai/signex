@@ -647,8 +647,9 @@ mod tests {
         app.run_erc_blocking();
 
         let checked: Vec<std::path::PathBuf> = app
-            .ui_state
-            .erc_violations_by_path
+            .document_state
+            .erc
+            .violations_by_path
             .keys()
             .cloned()
             .collect();

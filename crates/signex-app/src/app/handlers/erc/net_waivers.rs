@@ -29,8 +29,9 @@ impl Signex {
                     rule_id: rule_id.clone(),
                     net: net.clone(),
                     hidden: self
-                        .ui_state
-                        .erc_waived_hidden
+                        .document_state
+                        .erc
+                        .waived_hidden
                         .get(&(rule_id.clone(), net.clone()))
                         .copied()
                         .unwrap_or(0),

@@ -5,6 +5,8 @@
 //! and that ERC finds the same on either. A state that is not at rest, or a
 //! pairing that differs today, is pinned by a test whose name ends `_today`.
 
+mod erc_input_parity;
+
 use std::path::{Path, PathBuf};
 
 use signex_types::schematic::{
@@ -140,6 +142,11 @@ struct Fixture {
 }
 
 fn fixture() -> Fixture {
+    fixture_with(sheet(0))
+}
+
+/// [`fixture`] with `a` (the project root) written as `a_sheet`.
+fn fixture_with(a_sheet: SchematicSheet) -> Fixture {
     let adapter = TestAdapter::new();
     let dir = adapter.root().join("P");
     std::fs::create_dir_all(&dir).expect("the project folder");
@@ -148,7 +155,10 @@ fn fixture() -> Fixture {
         dir.join("b.snxsch"),
         dir.join("board.snxpcb"),
     );
-    std::fs::write(&a, sheet_text(0)).expect("write a");
+    let a_text = signex_types::format::SnxSchematic::new(a_sheet)
+        .write_string()
+        .expect("encode a");
+    std::fs::write(&a, a_text).expect("write a");
     std::fs::write(&b, sheet_text(0)).expect("write b");
     std::fs::write(&board, board_text()).expect("write the board");
     let project = dir.join("P.snxprj");
@@ -366,7 +376,7 @@ fn render_snapshot_with_a_pcb_tab_active_is_none_and_erc_files_nothing_under_the
     );
     assert!(snapshot.is_none(), "the main canvas holds no sheet");
     fx.adapter.app.run_erc_blocking();
-    let filed = &fx.adapter.app.ui_state.erc_violations_by_path;
+    let filed = &fx.adapter.app.document_state.erc.violations_by_path;
     assert!(
         !filed.contains_key(&board),
         "nothing is filed under the board"

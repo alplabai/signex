@@ -49,7 +49,7 @@ fn waived_counts_every_finding_of_the_report_not_the_panel_rows() {
     }];
     app.open_pcb_tab(path.clone(), "board.snxpcb".into(), board);
     let revision = app.board_revision(&path);
-    let drc = &mut app.interaction_state.pcb_drc;
+    let drc = &mut app.document_state.pcb_drc;
     let generation = drc.begin(DrcInput {
         path: path.clone(),
         revision,
@@ -93,7 +93,7 @@ fn violations_leave_out_the_findings_of_a_rule_switched_off() {
         .new_board();
     app.open_pcb_tab(path.clone(), "board.snxpcb".into(), board);
     let revision = app.board_revision(&path);
-    let drc = &mut app.interaction_state.pcb_drc;
+    let drc = &mut app.document_state.pcb_drc;
     let generation = drc.begin(DrcInput {
         path: path.clone(),
         revision,

@@ -424,12 +424,7 @@ fn effective_conflicts_and_explain_answer_from_the_board() {
     crate::task_driver::TaskDriver::new()
         .settle(&mut app, task)
         .expect("the run lands");
-    let report = &app
-        .interaction_state
-        .pcb_drc
-        .done_for(&path)
-        .unwrap()
-        .report;
+    let report = &app.document_state.pcb_drc.done_for(&path).unwrap().report;
     let index = report
         .violations
         .iter()

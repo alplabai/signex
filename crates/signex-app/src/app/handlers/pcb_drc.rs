@@ -45,13 +45,13 @@ impl Signex {
             .get(&path)
             .copied()
             .unwrap_or(0);
-        if self.interaction_state.pcb_drc.is_running_for(&path) {
+        if self.document_state.pcb_drc.is_running_for(&path) {
             // One run per board at a time: its result is what the panel will show.
             crate::diagnostics::log_info("DRC: a check of this board is already running");
             return Task::none();
         }
         let (loose, classes, layers) = self.drc_inputs(&path);
-        let generation = self.interaction_state.pcb_drc.begin(DrcInput {
+        let generation = self.document_state.begin_pcb_drc(DrcInput {
             path,
             revision,
             net_classes: classes.clone(),
@@ -121,7 +121,7 @@ impl Signex {
     ) {
         match result {
             Err(reason) => {
-                if self.interaction_state.pcb_drc.abandon(generation) {
+                if self.document_state.abandon_pcb_drc(generation) {
                     crate::diagnostics::log_warning(format!("DRC could not run: {reason}"));
                 }
             }
@@ -129,7 +129,7 @@ impl Signex {
                 // The clock is read here, once: the status bar and its DRC
                 // popover say how long ago this was (#2460).
                 let now = std::time::SystemTime::now();
-                if self.interaction_state.pcb_drc.finish(
+                if self.document_state.finish_pcb_drc(
                     generation,
                     report.clone(),
                     net_names.clone(),
@@ -142,7 +142,7 @@ impl Signex {
                     }
                     // The board names a room finding's part and room (#3058).
                     let board = self
-                        .interaction_state
+                        .document_state
                         .pcb_drc
                         .last()
                         .and_then(|done| self.document_state.pcb_board(&done.path));
@@ -157,7 +157,7 @@ impl Signex {
     /// One Messages line when the last run found waivers whose objects
     /// changed since they were waived (#2307): those findings are back.
     fn log_lapsed_drc_waivers(&self) {
-        let Some(done) = self.interaction_state.pcb_drc.last() else {
+        let Some(done) = self.document_state.pcb_drc.last() else {
             return;
         };
         let Some(board) = self.document_state.pcb_board(&done.path) else {
@@ -212,12 +212,12 @@ impl Signex {
     ) -> crate::panels::DrcPanel {
         let path = path.to_path_buf();
         let waivers = &pcb.options.drc_waivers;
-        let drc = &self.interaction_state.pcb_drc;
+        let drc = &self.document_state.pcb_drc;
         let mut panel = crate::panels::DrcPanel {
             running: drc.is_running_for(&path),
-            filter: drc.filter.clone(),
+            filter: self.interaction_state.pcb_drc_filter.clone(),
             view: self.ui_state.validation_panels.drc.clone(),
-            waive_draft: drc.waive_draft.clone(),
+            waive_draft: self.interaction_state.pcb_drc_waive_draft.clone(),
             copper: pcb.copper_order(),
             ..Default::default()
         };
@@ -228,7 +228,9 @@ impl Signex {
         let done = run.done;
         let report = &done.report;
         panel.ran = true;
-        panel.last_run = Some(done.finished_time());
+        panel.last_run = Some(crate::panels::messages_row::clock_time(
+            done.finished_at.into(),
+        ));
         panel.stale = run.stale;
         if report.rules.from_default {
             panel.default_clearance_mm =
@@ -305,7 +307,7 @@ impl Signex {
             return;
         };
         let Some(items) = self
-            .interaction_state
+            .document_state
             .pcb_drc
             .done_for(&path)
             .and_then(|d| d.report.violations.get(index))

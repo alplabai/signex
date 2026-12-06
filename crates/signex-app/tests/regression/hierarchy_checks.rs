@@ -178,8 +178,9 @@ fn run_erc(root: SchematicSheet, child: SchematicSheet, active: Active) -> Vec<V
     app.document_state.active_path = Some(path);
 
     crate::settle_support::settle(&mut app, Message::Erc(ErcMsg::Run));
-    app.ui_state
-        .erc_violations_by_path
+    app.document_state
+        .erc
+        .violations_by_path
         .values()
         .flatten()
         .cloned()

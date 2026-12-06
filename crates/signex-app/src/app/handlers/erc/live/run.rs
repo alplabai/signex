@@ -78,7 +78,7 @@ impl Signex {
             return Task::none();
         }
         // One check at a time: after the one out, or the Run ERC, wait again.
-        if self.ui_state.erc_running || live.is_running() {
+        if self.document_state.erc.running || live.is_running() {
             live.rearm();
             return Task::none();
         }
@@ -140,14 +140,14 @@ impl Signex {
             }
         };
         let mut paths: BTreeSet<PathBuf> = outcome.by_path.keys().cloned().collect();
-        paths.extend(self.ui_state.erc_violations_by_path.keys().cloned());
+        paths.extend(self.document_state.erc.violations_by_path.keys().cloned());
         let mut changed = false;
         for path in paths {
             let scope = outcome.scope_of(&path);
             if scope.is_empty() {
                 continue;
             }
-            let cache = &mut self.ui_state.erc_violations_by_path;
+            let cache = &self.document_state.erc.violations_by_path;
             let cached = cache.get(&path).map(Vec::as_slice).unwrap_or_default();
             let fresh = outcome
                 .by_path
@@ -160,12 +160,11 @@ impl Signex {
             if merged.is_empty() && !cache.contains_key(&path) {
                 continue;
             }
-            cache.insert(path, merged);
+            self.document_state.file_erc_sheet(path, merged);
             changed = true;
         }
-        for (path, frame) in &outcome.page_frames {
-            self.ui_state.erc_page_frames.insert(path.clone(), *frame);
-        }
+        self.document_state
+            .add_erc_page_frames(&outcome.page_frames);
         let live = &mut self.ui_state.live_erc;
         for (path, sheet) in &outcome.read {
             live.baselines.insert(path.clone(), Some(sheet.clone()));

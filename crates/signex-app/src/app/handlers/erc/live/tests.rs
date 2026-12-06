@@ -119,7 +119,12 @@ fn markers_follow_an_edit_only_once_the_user_turned_live_erc_on() {
         ))));
     }
     assert!(app.interaction_state.active_canvas().erc_markers.is_empty());
-    assert!(!app.ui_state.erc_violations_by_path.contains_key(&path));
+    assert!(
+        !app.document_state
+            .erc
+            .violations_by_path
+            .contains_key(&path)
+    );
 
     // Opted in, the next edit is checked and its findings are drawn.
     let _write = app.set_live_erc(true);
@@ -179,7 +184,7 @@ fn a_live_check_marks_only_what_the_edit_touched() {
     draw(&mut app, &new);
     assert!(app.run_live_erc_blocking());
 
-    let cached = &app.ui_state.erc_violations_by_path[&path];
+    let cached = &app.document_state.erc.violations_by_path[&path];
     assert!(!cached.is_empty(), "the new wire's dangling ends are found");
     assert!(
         cached.iter().all(|v| on(&new, v)),
@@ -189,11 +194,14 @@ fn a_live_check_marks_only_what_the_edit_touched() {
     let markers = &app.interaction_state.active_canvas().erc_markers;
     assert_eq!(markers.len(), cached.len());
     assert_eq!(app.build_erc_diagnostic_entries().len(), cached.len());
-    assert!(!app.ui_state.erc_running, "the panel never showed a run");
+    assert!(
+        !app.document_state.erc.running,
+        "the panel never showed a run"
+    );
 
     // Run ERC stays the full check.
     app.run_erc_blocking();
-    let full = &app.ui_state.erc_violations_by_path[&path];
+    let full = &app.document_state.erc.violations_by_path[&path];
     assert!(full.iter().any(|v| on(&old, v)), "{full:?}");
 }
 
@@ -203,14 +211,14 @@ fn an_undo_takes_the_findings_of_the_undone_edit_away() {
     let new = wire(Point::new(100.0, 0.0), Point::new(110.0, 0.0));
     draw(&mut app, &new);
     assert!(app.run_live_erc_blocking());
-    assert!(!app.ui_state.erc_violations_by_path[&path].is_empty());
+    assert!(!app.document_state.erc.violations_by_path[&path].is_empty());
 
     let waiting = app.ui_state.live_erc.pending();
     let _ = app.update(Message::Edit(EditMsg::Undo));
     let after = app.ui_state.live_erc.pending();
     assert!(after.is_some() && after != waiting, "an undo is an edit");
     assert!(app.run_live_erc_blocking());
-    assert!(app.ui_state.erc_violations_by_path[&path].is_empty());
+    assert!(app.document_state.erc.violations_by_path[&path].is_empty());
     assert!(app.interaction_state.active_canvas().erc_markers.is_empty());
 }
 
@@ -218,14 +226,14 @@ fn an_undo_takes_the_findings_of_the_undone_edit_away() {
 fn a_finding_already_shown_on_an_untouched_wire_stays() {
     let (mut app, path, old) = app_with_a_dangling_wire();
     app.run_erc_blocking();
-    let before = app.ui_state.erc_violations_by_path[&path].len();
+    let before = app.document_state.erc.violations_by_path[&path].len();
     assert!(before > 0);
     draw(
         &mut app,
         &wire(Point::new(100.0, 0.0), Point::new(110.0, 0.0)),
     );
     assert!(app.run_live_erc_blocking());
-    let after = &app.ui_state.erc_violations_by_path[&path];
+    let after = &app.document_state.erc.violations_by_path[&path];
     assert_eq!(after.iter().filter(|v| on(&old, v)).count(), before);
     assert!(after.len() > before, "the new wire's findings join them");
 }
@@ -241,7 +249,12 @@ fn a_run_erc_started_meanwhile_drops_the_live_check() {
     let outcome = Ok(super::job::run_live_erc_job(inputs));
     let _ = app.begin_erc_run();
     assert!(!app.apply_live_erc_result(generation, &outcome));
-    assert!(!app.ui_state.erc_violations_by_path.contains_key(&path));
+    assert!(
+        !app.document_state
+            .erc
+            .violations_by_path
+            .contains_key(&path)
+    );
 }
 
 #[test]
@@ -262,14 +275,14 @@ fn a_superseded_wait_starts_nothing_and_a_run_in_flight_waits_again() {
     );
     assert!(!app.ui_state.live_erc.is_running());
 
-    app.ui_state.erc_running = true;
+    app.document_state.erc.running = true;
     let due = Message::Erc(ErcMsg::Live(LiveErcMsg::DebounceElapsed(token)));
     let _ = app.update(due);
     let again = app.ui_state.live_erc.pending().expect("waits again");
     assert_ne!(again, token);
     assert!(!app.ui_state.live_erc.is_running());
 
-    app.ui_state.erc_running = false;
+    app.document_state.erc.running = false;
     let due = Message::Erc(ErcMsg::Live(LiveErcMsg::DebounceElapsed(again)));
     let task = app.update(due);
     assert!(app.ui_state.live_erc.is_running(), "the check is out");
@@ -285,7 +298,12 @@ fn a_failed_worker_is_said_once_and_changes_nothing() {
     let generation = app.ui_state.live_erc.begin();
     assert!(!app.apply_live_erc_result(generation, &Err(line.to_string())));
     assert_eq!(crate::diagnostics::logged_count(line), before + 1);
-    assert!(!app.ui_state.erc_violations_by_path.contains_key(&path));
+    assert!(
+        !app.document_state
+            .erc
+            .violations_by_path
+            .contains_key(&path)
+    );
     assert!(!app.ui_state.live_erc.is_running());
 }
 
@@ -302,7 +320,7 @@ fn a_sheet_first_seen_in_its_editing_update_is_checked_whole() {
         Some(None)
     ));
     assert!(app.run_live_erc_blocking());
-    let cached = &app.ui_state.erc_violations_by_path[&path];
+    let cached = &app.document_state.erc.violations_by_path[&path];
     assert!(cached.iter().any(|v| on(&old, v)), "{cached:?}");
 }
 

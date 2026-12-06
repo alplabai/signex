@@ -245,8 +245,9 @@ fn the_erc_report_write_holds_the_folder_rename_until_it_lands() {
     let mut fx = fixture(root.path(), "Foo", false);
     // ERC has run, with nothing to report.
     fx.app
-        .ui_state
-        .erc_violations_by_path
+        .document_state
+        .erc
+        .violations_by_path
         .insert(fx.sheet.clone(), Vec::new());
     let report = fx.folder.join("erc.csv");
     let task = fx.app.handle_erc_report_path_chosen(Ok(report.clone()));

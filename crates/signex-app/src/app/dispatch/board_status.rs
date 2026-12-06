@@ -305,7 +305,7 @@ impl Signex {
     /// last run has landed is shown in a window, so it costs nothing
     /// otherwise.
     pub(crate) fn board_clock_subscription(&self) -> iced::Subscription<Message> {
-        let Some(done) = self.interaction_state.pcb_drc.last() else {
+        let Some(done) = self.document_state.pcb_drc.last() else {
             return iced::Subscription::none();
         };
         let in_main = self.active_pcb().is_some()

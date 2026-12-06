@@ -385,13 +385,13 @@ fn a_finding_a_net_waiver_hides_is_listed_with_that_net_waiver() {
 
 /// The ERC results, the panel's flags and what Messages was told.
 fn erc_state(app: &Signex) -> (u64, bool, u64, usize, usize, usize) {
-    let ui = &app.ui_state;
+    let erc = &app.document_state.erc;
     (
-        ui.erc_run_generation,
-        ui.erc_running,
-        ui.erc_epoch,
-        ui.erc_violations_by_path.len(),
-        ui.erc_violations.len(),
+        erc.generation,
+        erc.running,
+        erc.epoch,
+        erc.violations_by_path.len(),
+        app.ui_state.erc_violations.len(),
         app.document_state.erc_fallback_noted.len(),
     )
 }
@@ -612,8 +612,9 @@ fn a_check_finds_what_run_erc_finds() {
     let checked = report(&mut app, &top(&dir), &[]);
     app.run_erc_blocking();
     let mut ran: Vec<(String, String)> = app
-        .ui_state
-        .erc_violations_by_path
+        .document_state
+        .erc
+        .violations_by_path
         .iter()
         .flat_map(|(path, list)| {
             list.iter()
@@ -691,7 +692,7 @@ fn run_erc_counts_the_one_finding_a_net_waiver_hides() {
         .insert(rule.clone(), ["LONELY".to_string()].into_iter().collect());
     set_rules(&mut app, rules);
     app.run_erc_blocking();
-    let hidden = &app.ui_state.erc_waived_hidden;
+    let hidden = &app.document_state.erc.waived_hidden;
     assert_eq!(
         hidden.get(&(rule, "LONELY".to_string())),
         Some(&1),

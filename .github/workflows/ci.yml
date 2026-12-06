@@ -75,7 +75,6 @@ jobs:
         id: decide
         env:
           CI_EVENT: ${{ github.event_name }}
-          CI_REF: ${{ github.ref }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           GH_TOKEN: ${{ github.token }}
@@ -128,15 +127,14 @@ jobs:
           echo "routing_corpus=$routing_corpus" >> "$GITHUB_OUTPUT"
           echo "Routing corpus fetched and load-checked: $routing_corpus"
           echo "Postgres job needed: $library_server"
-          # The macOS tests (#3352): macOS has 5 runners org-wide, so they run
-          # on trunk pushes, the nightly schedule, manual runs and PRs
-          # labelled `ci:macos`, as one part; Windows always runs three. The
-          # label is read live, because a re-run reuses the old payload. A
-          # failed lookup leaves macOS out; its tests are not required.
+          # The macOS tests (#3352, #3586): macOS has 5 runners org-wide, so
+          # they run on the nightly schedule, manual runs and PRs labelled
+          # `ci:macos`, as one part, but not on trunk pushes; Windows always
+          # runs three. The label is read live, because a re-run reuses the
+          # old payload. A failed lookup leaves macOS out; its tests are not
+          # required.
           macos=false
           if [ "$CI_EVENT" = schedule ] || [ "$CI_EVENT" = workflow_dispatch ]; then
-            macos=true
-          elif [ "$CI_EVENT" = push ] && [ "$CI_REF" = refs/heads/trunk ]; then
             macos=true
           elif [ -n "$PR_NUMBER" ]; then
             labels=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json labels --jq '.labels[].name') || { echo "::warning::ci:macos label lookup failed; macOS tests skipped"; labels=""; }
@@ -264,35 +262,40 @@ jobs:
         with:
           tool: ast-grep@0.51.3
 
-      # The lint's nightly (with rustc-dev) and cargo-dylint, and on Linux the
-      # lint's build directory: with it warm, cargo re-checks only the crates
-      # a change touches and their dependents, and replays the rest. Saved
-      # from trunk only, like rust-cache.
-      - name: Restore the lint toolchain and build
+      # Only the lint's build directory is cached (Linux, saved from trunk,
+      # like rust-cache): with it warm, cargo re-checks only the crates a
+      # change touches and their dependents. The nightly is downloaded and
+      # cargo-dylint comes prebuilt, so neither takes cache space (#3587:
+      # the repository's caches share 10 GB).
+      - name: Restore the lint build
         id: io-cache
         if: ${{ !cancelled() && env.IO_FACTS_RUN == 'true' }}
         uses: actions/cache/restore@v4
         with:
-          path: |
-            ~/.rustup/toolchains/nightly-2026-08-20-*
-            ~/.rustup/update-hashes/nightly-2026-08-20-*
-            ~/.cargo/bin/cargo-dylint*
-            ~/.cargo/bin/dylint-link*
-            ~/.dylint_drivers
-            ${{ runner.temp }}/dylint-target
-          key: io-facts-${{ runner.os }}-${{ hashFiles('tools/dylint/**', 'Cargo.lock') }}
-          restore-keys: io-facts-${{ runner.os }}-
+          path: ${{ runner.temp }}/dylint-target
+          key: io-facts-target-${{ runner.os }}-${{ hashFiles('tools/dylint/**', 'Cargo.lock') }}
+          restore-keys: io-facts-target-${{ runner.os }}-
+
+      # Prebuilt binaries from the dylint releases (through cargo-binstall).
+      - name: Install cargo-dylint
+        if: ${{ !cancelled() && env.IO_FACTS_RUN == 'true' }}
+        continue-on-error: true
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-dylint@6.4.0,dylint-link@6.4.0
 
       - name: Install the lint toolchain
         id: install-lint
         if: ${{ !cancelled() && env.IO_FACTS_RUN == 'true' }}
         shell: bash
         working-directory: ${{ runner.temp }}
-        # cargo-dylint builds with the job's toolchain (1.100.1, the default
-        # outside the repo); the nightly is only for the lint library.
+        # The nightly is only for the lint library. If the prebuilt
+        # cargo-dylint was not installed, it builds with the job's toolchain
+        # (1.100.1, the default outside the repo).
         run: |
           rustup toolchain install nightly-2026-08-20 --profile minimal --component rustc-dev,llvm-tools-preview
           if ! command -v cargo-dylint >/dev/null || ! command -v dylint-link >/dev/null; then
+            echo "::warning title=IO census::prebuilt cargo-dylint/dylint-link missing; building them from source"
             cargo install --locked cargo-dylint@6.4.0 dylint-link@6.4.0
           fi
 
@@ -442,20 +445,23 @@ jobs:
           (cd tools/dylint/signex_arch && cargo test)
           bash scripts/io-census/test_collect_facts.sh
 
+      # The sizes behind the cache entry, so the 10 GB budget is measured,
+      # not guessed (#3587).
+      - name: Report the lint cache size
+        if: ${{ !cancelled() && runner.os == 'Linux' && steps.io-facts.outcome == 'success' }}
+        shell: bash
+        run: |
+          du -h -d1 "$RUNNER_TEMP/dylint-target" 2>/dev/null || true
+          du -sh ~/.rustup/toolchains/nightly-2026-08-20-* ~/.dylint_drivers 2>/dev/null || true
+
       # Linux only: the nightly macOS and Windows runs start cold rather than
       # spend the repository's cache on a build directory per OS.
-      - name: Save the lint toolchain and build
+      - name: Save the lint build
         if: ${{ !cancelled() && runner.os == 'Linux' && github.ref == 'refs/heads/trunk' && steps.io-facts.outcome == 'success' }}
         uses: actions/cache/save@v4
         with:
-          path: |
-            ~/.rustup/toolchains/nightly-2026-08-20-*
-            ~/.rustup/update-hashes/nightly-2026-08-20-*
-            ~/.cargo/bin/cargo-dylint*
-            ~/.cargo/bin/dylint-link*
-            ~/.dylint_drivers
-            ${{ runner.temp }}/dylint-target
-          key: io-facts-${{ runner.os }}-${{ hashFiles('tools/dylint/**', 'Cargo.lock') }}
+          path: ${{ runner.temp }}/dylint-target
+          key: io-facts-target-${{ runner.os }}-${{ hashFiles('tools/dylint/**', 'Cargo.lock') }}
 
       # Trunk's push runs leave the Linux facts for the next PRs (reuse and
       # base facts); the schedule leaves every OS's for io-census-os.
@@ -646,8 +652,23 @@ jobs:
         with:
           tool: cargo-nextest
 
+      # macOS only (#3586): linking ~60 integration-test binaries in parallel
+      # on a 3-vCPU, 7 GB runner made links 4x slower in slow runs; memory
+      # pressure is the suspect. Set here, not in `env:`, so other OSes keep
+      # cargo's default rather than an empty value.
+      - name: Limit build parallelism on macOS
+        if: runner.os == 'macOS'
+        run: echo "CARGO_BUILD_JOBS=2" >> "$GITHUB_ENV"
+
       - name: Build the test archive
         run: cargo nextest archive --workspace --profile ci --archive-file nextest-${{ matrix.os }}.tar.zst
+
+      # Confirms or rules out memory pressure on a slow run (#3586).
+      - name: Report memory pressure (macOS)
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: |
+          memory_pressure || true
+          vm_stat || true
 
       - uses: actions/upload-artifact@v4
         with:

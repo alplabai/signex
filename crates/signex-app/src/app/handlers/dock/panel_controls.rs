@@ -258,11 +258,8 @@ impl Signex {
             }
             crate::panels::PanelMsg::ClearErc => {
                 // Drop any in-flight run's result too.
-                self.ui_state.erc_run_generation += 1;
-                self.ui_state.erc_running = false;
+                self.document_state.clear_erc_results();
                 self.ui_state.erc_violations.clear();
-                self.ui_state.erc_epoch = self.document_state.sheet_edit_epoch;
-                self.ui_state.erc_violations_by_path.clear();
                 self.ui_state.erc_focus_global_index = None;
                 self.interaction_state
                     .active_canvas_mut()

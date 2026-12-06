@@ -169,11 +169,16 @@ field histories undo_depth
 group agent_journal 37
 field agent_journal agent_edits
 
-# what: the kept ERC check runs.
-# evidence: 3 on e72fe7d47.
+# what: the kept ERC check runs, the ERC run state and results (#2448) and
+#   the board DRC run state (#2449).
+# evidence: 3 on e72fe7d47; `erc` and `pcb_drc` add none, their writers are
+#   the `impl DocumentState` methods of app/state/erc_run.rs and
+#   app/state/pcb_drc.rs.
 # principle: check results are core state (ADR-0006 slice table, #2199).
 group check_results 3
 field check_results check_runs
+field check_results erc
+field check_results pcb_drc
 
 # what: the loaded projects, their ids and the setup profiles.
 # evidence: 33 on e72fe7d47.

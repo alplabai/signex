@@ -295,7 +295,7 @@ impl Signex {
         src: String,
         origin: RulesOrigin,
     ) -> Frame<'a> {
-        let drc = &self.interaction_state.pcb_drc;
+        let drc = &self.document_state.pcb_drc;
         let board = self.rules_board(id);
         let running = board
             .as_ref()

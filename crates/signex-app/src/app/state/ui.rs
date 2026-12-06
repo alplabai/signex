@@ -685,26 +685,11 @@ pub struct UiState {
     /// while the dialog is visible; the eight-bool draft mirror
     /// commits on Apply, discards on Cancel. Boxed as `find_similar`.
     pub selection_filter_custom: Option<Box<crate::app::SelectionFilterCustomState>>,
-    /// ERC results for the currently-visible sheet. Driven by the
-    /// per-sheet cache below — switching tabs repoints this at the
-    /// cached violations for that sheet, so markers and the Messages
-    /// panel always match what's on the canvas.
+    /// ERC results for the currently-visible sheet: a projection of the
+    /// per-sheet results (`DocumentState::erc`) — switching tabs repoints
+    /// this at that sheet's findings, so markers and the Messages panel
+    /// always match what's on the canvas.
     pub erc_violations: Vec<signex_erc::Violation>,
-    /// Per-sheet ERC violation cache, keyed by the sheet's on-disk
-    /// file path. Run ERC populates this for every sheet in the
-    /// project; tab switches point `erc_violations` at the matching
-    /// entry without rerunning the analysis.
-    pub erc_violations_by_path:
-        std::collections::HashMap<std::path::PathBuf, Vec<signex_erc::Violation>>,
-    /// Findings each waived (rule id, net) pair hid in the newest run
-    /// (#1581); 0 hidden means the waiver matched nothing (e.g. renamed net).
-    pub erc_waived_hidden: std::collections::BTreeMap<(String, String), usize>,
-    /// Findings a per-finding waiver hid in the newest run (#1285).
-    pub erc_waived_findings: Vec<crate::app::core::checks::erc::WaivedFinding>,
-    /// (rule id, objects) of waivers that lapsed in the newest run.
-    pub erc_lapsed_waivers: std::collections::BTreeSet<(String, Vec<String>)>,
-    /// The page frame of each sheet the newest run checked (#2034).
-    pub erc_page_frames: crate::app::core::checks::erc::PageFrames,
     /// The waiver being written in the ERC panel, if any (#1285).
     pub erc_waive_draft: Option<crate::panels::ErcWaiveDraft>,
     /// What the ERC and Messages panels show, the cached user identity and
@@ -712,24 +697,11 @@ pub struct UiState {
     /// growth stays off `UiState` (#2412).
     pub validation_panels: Box<crate::panels::ValidationPanels>,
     /// The selected ERC finding: its index into the flattened list spanning
-    /// all sheets in `erc_violations_by_path`.
+    /// all sheets in `DocumentState::erc`.
     pub erc_focus_global_index: Option<usize>,
-    /// Token of the newest ERC run; a finished run applies only if it still
-    /// matches (#111).
-    pub erc_run_generation: u64,
-    /// An ERC run is in flight; the ERC panel shows "Running…".
-    pub erc_running: bool,
     /// Live ERC (#1288): the preference, the wait after an edit and the
     /// sheets the last live check read. Boxed: its maps stay off `UiState`.
     pub(crate) live_erc: Box<crate::app::handlers::erc::LiveErc>,
-    /// `DocumentState::sheet_edit_epoch` when the sheets behind the cached ERC
-    /// results were read; the results are stale once the document is past it.
-    pub erc_epoch: u64,
-    /// The epoch the newest run read the sheets at, adopted by `erc_epoch` when
-    /// that run's results are applied (#1768).
-    pub erc_run_epoch: u64,
-    /// The rule set the newest ERC run used, for the report header (#1085).
-    pub erc_run_rule_set: Option<signex_output::ErcReportRuleSet>,
     /// An "Update from profile" waiting for the user's confirmation, with the
     /// diff it would apply (#1085). Nothing is changed until confirmed.
     /// Boxed like `new_project`.

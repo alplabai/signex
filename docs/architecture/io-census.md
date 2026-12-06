@@ -485,17 +485,20 @@ Cost and cache (estimates; the CI numbers are not measured yet). Locally on
 a 10-core Mac: a warm full lint run of the workspace 38 s (check 22 s plus
 the census's name listing), cold about 100 s plus dependencies. On a CI
 runner (4 cores) expect per PR, Linux only: warm cache about 2 to 4 min
-(toolchain restore, the base's facts from trunk with no lint run, the
+(the nightly download, the base's facts from trunk with no lint run, the
 head's lint run, the census's head and base runs), plus about 1 to 2 min
 when the base's facts must be linted (a merge-queue entry after the first;
 only the crates that differ from trunk's facts), cold about 10 to 15 min
-(cargo-dylint build, the nightly download, every dependency checked once
-with the nightly). The cache entry is the nightly
-with rustc-dev (about 2 GB unpacked locally) and the build directory
-(9.3 GB unpacked locally with incremental data and debuginfo; CI sets
-`CARGO_INCREMENTAL=0` and line-tables debuginfo, so smaller), one entry on
-Linux only; its compressed size against the repository's 10 GB limit is
-to be read from the first trunk run.
+(the nightly download, every dependency checked once with the nightly).
+Every run also rebuilds the dylint driver (`~/.dylint_drivers` is not
+cached); it builds into the cached target directory, so a warm run redoes
+only its root crate and link.
+The cache entry is the lint's build directory only, one entry on Linux
+only. The nightly is downloaded with rustup, and cargo-dylint and
+dylint-link are installed as prebuilt release binaries, because the
+first entry, toolchain included, took 1.43 GB of the repository's
+10 GB and pushed other caches out (#3587). The CI step "Report the lint
+cache size" prints what the entry holds.
 
 ## The type-resolved callers
 

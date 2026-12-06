@@ -118,7 +118,7 @@ fn a_room_finding_is_counted_in_the_other_tile() {
     let dir = tempfile::tempdir().unwrap();
     let (mut app, path) = room_app(&dir);
     press_run_drc(&mut app);
-    let done = app.interaction_state.pcb_drc.done_for(&path).expect("ran");
+    let done = app.document_state.pcb_drc.done_for(&path).expect("ran");
     let kinds: Vec<ViolationKind> = done.report.violations.iter().map(|v| v.kind).collect();
     assert!(kinds.contains(&ViolationKind::PartOutsideRoom), "{kinds:?}");
     let others = kinds
@@ -244,7 +244,8 @@ fn a_finished_run_records_when_it_ran() {
     let before = app.document_view.panel_ctx.pcb_drc.as_ref();
     assert_eq!(before.and_then(|p| p.last_run.clone()), None);
     press_run_drc(&mut app);
-    let done = app.interaction_state.pcb_drc.done_for(&path).expect("ran");
+    let done = app.document_state.pcb_drc.done_for(&path).expect("ran");
     let panel = app.document_view.panel_ctx.pcb_drc.as_ref().expect("panel");
-    assert_eq!(panel.last_run, Some(done.finished_time()));
+    let shown = crate::panels::messages_row::clock_time(done.finished_at.into());
+    assert_eq!(panel.last_run, Some(shown));
 }

@@ -92,7 +92,7 @@ impl Signex {
     /// waivers shown match the rules again, when there are results to
     /// refresh.
     pub(crate) fn rerun_erc_after_rules_edit(&mut self, changed: bool) -> Task<Message> {
-        if changed && !self.ui_state.erc_violations_by_path.is_empty() {
+        if changed && !self.document_state.erc.violations_by_path.is_empty() {
             self.handle_run_erc()
         } else {
             Task::none()
