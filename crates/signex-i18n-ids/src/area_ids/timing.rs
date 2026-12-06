@@ -66,4 +66,14 @@ define_ids! {
     PROPERTIES_TIMING_READ_ONLY_SHEET = "properties-timing-read-only-sheet";
     TIMING_DRAFT_REFUSED = "timing-draft-refused";
     TIMING_DRAFT_DROPPED = "timing-draft-dropped";
+    TIMING_DRAFT_DISCARDED = "timing-draft-discarded";
+    TIMING_DRAFT_UNWRITTEN_AT_END = "timing-draft-unwritten-at-end";
+    TIMING_DRAFT_HELD_TITLE = "timing-draft-held-title";
+    TIMING_DRAFT_HELD_DETAIL = "timing-draft-held-detail";
+    TIMING_DRAFT_HELD_LINE = "timing-draft-held-line";
+    TIMING_DRAFT_HELD_CLOSE_NOTE = "timing-draft-held-close-note";
+    TIMING_DRAFT_HELD_PROJECT_NOTE = "timing-draft-held-project-note";
+    TIMING_DRAFT_HELD_QUIT_NOTE = "timing-draft-held-quit-note";
+    TIMING_DRAFT_KEEP_OPEN = "timing-draft-keep-open";
+    TIMING_DRAFT_DISCARD = "timing-draft-discard";
 }

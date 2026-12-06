@@ -235,6 +235,24 @@ person's typed text; an open draft never overwrites a later edit. An
 agent's `apply_edits` list writes every draft, on every sheet, after its
 revision checks and before its transactions open, each as its own step,
 so a list that refuses leaves the typed text written (#3577). A discard of the sheet drops its draft with its other edits.
+
+A draft is never dropped silently (#3578, #3579). Every draft a close or a
+discard drops is said in Messages, naming its sheet. An agent's close of a
+sheet holding a draft, pending or refused, in any Properties, is refused
+at the channel's gate and in the close itself, as for a title-block draft
+(#2546). The person's close of a sheet whose draft its sheet refused (the
+tab's close button, Close, Close All, Close All Others, Close to the Right,
+the project tree's Close All Documents, Close Document in an undocked
+window, Close Project) and a quit first try every draft again and then ask
+on one card listing each refused draft and why (`app/timing/held.rs`). A
+tab close offers Keep open (the default: those sheets stay open with their
+drafts, the other tabs close), Discard draft (dropped, said in Messages,
+then everything closes) and Cancel (nothing closes). Close Project and a
+quit offer Discard draft and Cancel only; Save All cannot write a refused
+draft, so it does not count one, and the quit card offers no Save. A
+headless end says each refused draft in Messages and the CLI exits 1
+(`docs/CLI.md`). A lock from Properties (`ToggleItemLocked`) writes the
+active sheet's draft first, as its own step.
 iced's text editor sends no blur, so a click elsewhere that changes no
 selection leaves the draft drawn and owed until one of the moments above.
 
@@ -250,5 +268,8 @@ selection leaves the draft drawn and owed until one of the moments above.
 `signex-notebook` `note::tests_svg_drawing::*`, `note::dash::tests::*`;
 `signex-output` `timing::tests::*`, `svg::timing_tests::*`; `signex-app`
 `app::timing::tests::*`, `app::timing::tests_place::*`,
-`app::timing::tests_draft::*`, `canvas::draw::timing_tests::*`,
+`app::timing::tests_draft::*`, `app::timing::tests_draft_close::*`,
+`app::timing::tests_draft_quit::*`, `app::timing::tests_draft_answer::*`,
+`app::timing::tests_draft_cancel::*`,
+`app::agent::tests::timing_draft_close::*`, `canvas::draw::timing_tests::*`,
 `canvas::timing_grip::tests::*`.

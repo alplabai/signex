@@ -44,6 +44,15 @@ impl Signex {
         }
     }
 
+    /// Close Project of `project`, as its row in the project tree does.
+    pub(crate) fn close_project_by_id(&mut self, project: ProjectId) -> Task<Message> {
+        let projects = &self.document_state.projects;
+        match projects.iter().position(|p| p.id == project) {
+            Some(index) => self.close_project_at_tree_path(&[index]),
+            None => Task::none(),
+        }
+    }
+
     /// Close every tab backed by the project whose root is at
     /// `tree_path[0]`, then drop the project from the workspace and
     /// promote a sibling (or `None`) to active. Mirrors Altium's
@@ -72,6 +81,10 @@ impl Signex {
             self.document_view.error_notice = Some(crate::app::state::ErrorNotice::delete(
                 crate::app::state::untranslated(refusal.to_string()),
             ));
+            return Task::none();
+        }
+        // A timing source one of its sheets refused asks first (#3579).
+        if self.ask_before_closing_project(project_id) {
             return Task::none();
         }
         // A board of this project in sketch mode takes its sketch before the
@@ -827,6 +840,11 @@ impl Signex {
             return self
                 .detached_window_of(crate::app::state::ModalId::AppQuitConfirm)
                 .map_or_else(Task::none, iced::window::gain_focus);
+        }
+        // A timing source its sheet refused asks first; Save All cannot
+        // write it (#3579). The app stays open until Discard draft.
+        if self.ask_before_quitting_with_held_drafts() {
+            return Self::decline_quit();
         }
         let unsaved = self.unsaved_set();
         if unsaved.is_empty() {
