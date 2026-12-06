@@ -185,6 +185,23 @@ fn a_cancelled_save_writes_nothing() {
     );
 }
 
+/// #3620: the size is checked before the read. A file over the cap is
+/// refused by its size, a file at the cap is read, and a folder is no file.
+#[test]
+fn an_oversize_snapshot_is_refused_before_it_is_read() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let path = dir.path().join("big.snxbom");
+    std::fs::write(&path, "x".repeat(11)).expect("the file");
+    let why = super::update::read_snapshot_capped(&path, 10).expect_err("over the cap");
+    assert_eq!(why, "the file is larger than 10 bytes");
+    assert_eq!(
+        super::update::read_snapshot_capped(&path, 11).expect("at the cap"),
+        "x".repeat(11)
+    );
+    let why = super::update::read_snapshot_capped(dir.path(), 10).expect_err("a folder");
+    assert_eq!(why, "it is not a regular file");
+}
+
 #[test]
 fn a_csv_is_written_with_its_bom_and_an_xlsx_as_a_workbook() {
     let (mut app, id) = shown();
