@@ -98,7 +98,9 @@ impl Signex {
         let style = DocTabShellStyle::from_tokens(tokens, TS.body);
         let project = self.document_state.project_by_id(project_id);
         let tab = self.document_view.bom_studio_tabs.get(&project_id);
-        let (Some(project), Some(tab)) = (project, tab) else {
+        // A tab opened from a `.snxbom` has no project behind it.
+        let is_snapshot = tab.is_some_and(|tab| tab.snapshot.is_some());
+        let (Some(tab), true) = (tab, project.is_some() || is_snapshot) else {
             let nothing = Footer::new(t!(i18n, ids::BOM_STUDIO_FOOTER_NOTHING));
             return DocTabShell::new(empty::no_project(tokens, i18n), style)
                 .footer(nothing)
@@ -109,7 +111,9 @@ impl Signex {
             tab,
             tokens,
             i18n,
-            variants: &project.data.variant_definitions,
+            variants: project
+                .map(|project| project.data.variant_definitions.as_slice())
+                .unwrap_or_default(),
         };
         let body = Column::<Element<'_, Message>>::new()
             .width(Length::Fill)

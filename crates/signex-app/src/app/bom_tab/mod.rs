@@ -7,6 +7,7 @@
 //! details column; see docs/BOM_STUDIO.md.
 
 mod build;
+mod export;
 mod keys;
 mod msg;
 mod open;
@@ -15,6 +16,7 @@ mod state;
 mod update;
 mod view;
 
+pub use export::{Alternates, ExportEvent, ExportKind, Prepared, SnapshotMeta, opens_by_name};
 pub use msg::{BomStudioMsg, TabEvent};
 pub use state::{BomStudioTab, PartPlace, PriceCache, StudioBuilt};
 

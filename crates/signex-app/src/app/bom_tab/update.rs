@@ -46,6 +46,7 @@ impl Signex {
                 }
                 Task::none()
             }
+            BomStudioMsg::Export(event) => self.bom_export_event(event),
         }
     }
 
@@ -53,6 +54,10 @@ impl Signex {
         let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&id) else {
             return Task::none();
         };
+        // A snapshot is data to read: what would build it again is refused.
+        if tab.snapshot.is_some() && super::export::refused_on_snapshot(&event) {
+            return Task::none();
+        }
         match event {
             TabEvent::VariantMenuToggled => tab.menu = toggled(tab.menu, Menu::Variant),
             TabEvent::VariantPicked(variant) => {

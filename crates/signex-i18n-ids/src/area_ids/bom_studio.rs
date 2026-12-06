@@ -86,4 +86,25 @@ define_ids! {
     BOM_STUDIO_OVERAGE_NOT_KEPT = "bom-studio-overage-not-kept";
     BOM_STUDIO_PRESET_TITLE = "bom-studio-preset-title";
     BOM_STUDIO_PRESET_NOT_SAVED = "bom-studio-preset-not-saved";
+    // Export popover, CSV / XLSX and .snxbom (#2793, export unit).
+    BOM_STUDIO_EXPORT_CSV = "bom-studio-export-csv";
+    BOM_STUDIO_EXPORT_XLSX = "bom-studio-export-xlsx";
+    BOM_STUDIO_EXPORT_SNAPSHOT = "bom-studio-export-snapshot";
+    BOM_STUDIO_EXPORT_NOTE = "bom-studio-export-note";
+    BOM_STUDIO_EXPORT_ALTERNATES = "bom-studio-export-alternates";
+    BOM_STUDIO_EXPORT_ALT_PREFERRED = "bom-studio-export-alt-preferred";
+    BOM_STUDIO_EXPORT_ALT_COLUMNS = "bom-studio-export-alt-columns";
+    BOM_STUDIO_EXPORT_ALT_COLUMNS_DETAIL = "bom-studio-export-alt-columns-detail";
+    BOM_STUDIO_EXPORT_ALT_ROWS = "bom-studio-export-alt-rows";
+    BOM_STUDIO_EXPORT_ALT_ROWS_DETAIL = "bom-studio-export-alt-rows-detail";
+    BOM_STUDIO_EXPORT_MPN_N = "bom-studio-export-mpn-n";
+    BOM_STUDIO_EXPORT_MANUFACTURER_N = "bom-studio-export-manufacturer-n";
+    BOM_STUDIO_SNAPSHOT_SAVE_TITLE = "bom-studio-snapshot-save-title";
+    BOM_STUDIO_SNAPSHOT_OPEN_TITLE = "bom-studio-snapshot-open-title";
+    BOM_STUDIO_SNAPSHOT_FILTER = "bom-studio-snapshot-filter";
+    BOM_STUDIO_SNAPSHOT_OPEN = "bom-studio-snapshot-open";
+    BOM_STUDIO_SNAPSHOT_PAGE = "bom-studio-snapshot-page";
+    BOM_STUDIO_EXPORT_NOT_MADE = "bom-studio-export-not-made";
+    BOM_STUDIO_SNAPSHOT_NOT_SAVED = "bom-studio-snapshot-not-saved";
+    BOM_STUDIO_SNAPSHOT_NOT_OPENED = "bom-studio-snapshot-not-opened";
 }

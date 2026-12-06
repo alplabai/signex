@@ -1,0 +1,331 @@
+//! Routing the export part of BOM Studio: the popover, the three files it
+//! writes and the opening of a `.snxbom`.
+//!
+//! A file is made when it is asked for, so it holds the tab of that moment,
+//! and then waits for the person to name its place. It is written through
+//! the export write (atomic, off the UI thread, refused while the project's
+//! folder moves), which reports a failure in Messages. The time a snapshot
+//! was taken is read here, from the clock port, and handed to the codec.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use chrono::Utc;
+use iced::Task;
+use signex_i18n::ids;
+use signex_types::bom_snapshot::{self, SNXBOM_EXTENSION, SnapshotProject};
+
+use super::msg::{ExportEvent, ExportKind, Prepared};
+use super::rows::sheet_of;
+use super::snapshot::{rfc3339, snapshot_of, tab_of, with_folder};
+use crate::app::bom_tab::msg::{BomStudioMsg, TabEvent};
+use crate::app::page_tab::{page_title, project_display_name};
+use crate::app::state::ProjectId;
+use crate::app::{Message, Signex, TabInfo, TabKind};
+
+/// The largest `.snxbom` Open reads; a snapshot is lines of text.
+const MAX_SNAPSHOT_BYTES: u64 = 64 * 1024 * 1024;
+
+fn message(event: ExportEvent) -> Message {
+    Message::from(BomStudioMsg::Export(event))
+}
+
+/// Whether `event` would change what a snapshot tab shows from its build
+/// (a variant, a quantity, an overage, a currency) or reach into a project
+/// it does not have. A snapshot is data to read: these are refused.
+pub(in crate::app::bom_tab) fn refused_on_snapshot(event: &TabEvent) -> bool {
+    matches!(
+        event,
+        TabEvent::VariantMenuToggled
+            | TabEvent::VariantPicked(_)
+            | TabEvent::BuildQtyEdited(_)
+            | TabEvent::OverageEdited(_)
+            | TabEvent::CurrencyMenuToggled
+            | TabEvent::CurrencyPicked(_)
+            | TabEvent::CrossProbeRequested(_)
+    )
+}
+
+impl Signex {
+    /// Route one export message.
+    pub(in crate::app::bom_tab) fn bom_export_event(
+        &mut self,
+        event: ExportEvent,
+    ) -> Task<Message> {
+        match event {
+            ExportEvent::MenuToggled { project_id } => {
+                if let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&project_id) {
+                    tab.menu = None;
+                    tab.export.is_open = !tab.export.is_open;
+                }
+                Task::none()
+            }
+            ExportEvent::AlternatesPicked {
+                project_id,
+                alternates,
+            } => {
+                if let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&project_id) {
+                    tab.export.alternates = alternates;
+                }
+                Task::none()
+            }
+            ExportEvent::FileRequested { project_id, kind } => {
+                self.ask_for_export_place(project_id, kind)
+            }
+            ExportEvent::FilePicked { file, path } => match path {
+                Some(path) => self.write_prepared(file, path),
+                None => Task::none(),
+            },
+            ExportEvent::SnapshotOpenRequested => self.pick_bom_snapshot(),
+            ExportEvent::SnapshotPicked(path) => match path {
+                Some(path) => self.open_bom_snapshot_file(path),
+                None => Task::none(),
+            },
+            ExportEvent::SnapshotRead { path, text } => {
+                self.show_read_snapshot(path, text);
+                Task::none()
+            }
+        }
+    }
+
+    /// Close the popover, make the file of `kind` from the tab as it is now
+    /// and ask where to save it.
+    fn ask_for_export_place(&mut self, id: ProjectId, kind: ExportKind) -> Task<Message> {
+        let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&id) else {
+            return Task::none();
+        };
+        tab.export.is_open = false;
+        let Some(file) = self.prepare_export(id, kind) else {
+            return Task::none();
+        };
+        let (title, filter, ext) = match kind {
+            ExportKind::Csv => (ids::FILE_DIALOG_EXPORT_BOM, ids::FILE_FILTER_CSV_EXT, "csv"),
+            ExportKind::Xlsx => (
+                ids::FILE_DIALOG_EXPORT_BOM,
+                ids::FILE_FILTER_XLSX_EXT,
+                "xlsx",
+            ),
+            ExportKind::Snapshot => (
+                ids::BOM_STUDIO_SNAPSHOT_SAVE_TITLE,
+                ids::BOM_STUDIO_SNAPSHOT_FILTER,
+                SNXBOM_EXTENSION,
+            ),
+        };
+        let source = self.project_bom_source(id);
+        let target = self.save_target(source.as_deref());
+        let i18n = &self.ui_state.i18n;
+        let dialog = self
+            .ui_state
+            .io
+            .picker
+            .dialog()
+            .title_in(i18n, title)
+            .filter_in(i18n, filter, &[ext])
+            .set_file_name(target.file_name("bom", "-bom", ext));
+        Task::perform(
+            async move { target.dialog(dialog).await.save_file().await },
+            move |path| {
+                message(ExportEvent::FilePicked {
+                    file: file.clone(),
+                    path,
+                })
+            },
+        )
+    }
+
+    /// The file of `kind` for `id`'s tab as it is now; Messages says why
+    /// when it cannot be made.
+    pub(super) fn prepare_export(&self, id: ProjectId, kind: ExportKind) -> Option<Prepared> {
+        let tab = self.document_view.bom_studio_tabs.get(&id)?;
+        if kind == ExportKind::Snapshot {
+            if tab.snapshot.is_some() {
+                return None;
+            }
+            let project = self.document_state.project_by_id(id)?;
+            let named = SnapshotProject {
+                name: project_display_name(project),
+                path: project.path.display().to_string(),
+            };
+            // The clock is read here, in update; the codec never reads it.
+            let taken_at = rfc3339(self.ui_state.io.clock.now().with_timezone(&Utc));
+            let snapshot = snapshot_of(tab, named, taken_at)?;
+            return Some(Prepared::Snapshot(Box::new(snapshot)));
+        }
+        let sheet = sheet_of(&self.ui_state.i18n, tab, tab.export.alternates)?;
+        let made = match kind {
+            ExportKind::Csv => sheet.csv(),
+            _ => sheet.xlsx(),
+        };
+        match made {
+            Ok(bytes) => Some(Prepared::Sheet(kind, Arc::new(bytes))),
+            Err(why) => {
+                crate::diagnostics::log_worded_warning(self.ui_state.i18n.message_plain(
+                    ids::BOM_STUDIO_EXPORT_NOT_MADE,
+                    &[("why", why.to_string().into())],
+                ));
+                None
+            }
+        }
+    }
+
+    /// Write the prepared file to `path` through the export write.
+    fn write_prepared(&mut self, file: Prepared, path: PathBuf) -> Task<Message> {
+        match file {
+            Prepared::Sheet(kind, bytes) => {
+                let ext = if kind == ExportKind::Csv {
+                    "csv"
+                } else {
+                    "xlsx"
+                };
+                let path = named_with(path, ext);
+                let log = format!("Wrote {}", path.display());
+                self.write_export(path, bytes.to_vec(), "BOM", log, None, Vec::new())
+            }
+            Prepared::Snapshot(snapshot) => {
+                let path = named_with(path, SNXBOM_EXTENSION);
+                let folder = path.parent().map(Path::to_path_buf).unwrap_or_default();
+                let text = bom_snapshot::encode(&with_folder(*snapshot, &folder));
+                let log = format!("Wrote {}", path.display());
+                self.write_export(
+                    path,
+                    text.into_bytes(),
+                    "BOM snapshot",
+                    log,
+                    None,
+                    Vec::new(),
+                )
+            }
+        }
+    }
+
+    /// Ask for a `.snxbom` to open.
+    fn pick_bom_snapshot(&mut self) -> Task<Message> {
+        let target = self.save_target(None);
+        let i18n = &self.ui_state.i18n;
+        let dialog = self
+            .ui_state
+            .io
+            .picker
+            .dialog()
+            .title_in(i18n, ids::BOM_STUDIO_SNAPSHOT_OPEN_TITLE)
+            .filter_in(i18n, ids::BOM_STUDIO_SNAPSHOT_FILTER, &[SNXBOM_EXTENSION]);
+        Task::perform(
+            async move { target.dialog(dialog).await.pick_file().await },
+            |path| message(ExportEvent::SnapshotPicked(path)),
+        )
+    }
+
+    /// Open the `.snxbom` at `path` as a read-only tab: focus the tab the
+    /// file is already open in, else read it off the UI thread.
+    pub(crate) fn open_bom_snapshot_file(&mut self, path: PathBuf) -> Task<Message> {
+        if self.focus_bom_snapshot_tab(&path) {
+            return Task::none();
+        }
+        Task::perform(
+            async move {
+                let read = path.clone();
+                let text = crate::io_ports::worker::run_job(move || read_snapshot(&read))
+                    .await
+                    .and_then(std::convert::identity);
+                (path, text)
+            },
+            |(path, text)| message(ExportEvent::SnapshotRead { path, text }),
+        )
+    }
+
+    /// Show the tab of the snapshot file at `path`, if one is open.
+    fn focus_bom_snapshot_tab(&mut self, path: &Path) -> bool {
+        let found = self.document_state.tabs.iter().position(|tab| {
+            tab.kind.as_bom_studio().is_some_and(|id| {
+                self.document_view
+                    .bom_studio_tabs
+                    .get(&id)
+                    .and_then(|state| state.snapshot.as_ref())
+                    .is_some_and(|meta| meta.file == path)
+            })
+        });
+        let Some(at) = found else {
+            return false;
+        };
+        if at != self.document_state.active_tab {
+            self.park_active_schematic_session();
+            self.document_state.active_tab = at;
+            self.sync_active_tab();
+        }
+        true
+    }
+
+    /// A file was read, or not: decode it and show it, or say in Messages
+    /// which file and why not, and open nothing.
+    fn show_read_snapshot(&mut self, path: PathBuf, text: Result<String, String>) {
+        let decoded = text.and_then(|text| bom_snapshot::decode(&text).map_err(|e| e.to_string()));
+        let snapshot = match decoded {
+            Ok(snapshot) => snapshot,
+            Err(why) => {
+                crate::diagnostics::log_worded_warning(self.ui_state.i18n.message_plain(
+                    ids::BOM_STUDIO_SNAPSHOT_NOT_OPENED,
+                    &[
+                        ("file", path.display().to_string().into()),
+                        ("why", why.into()),
+                    ],
+                ));
+                return;
+            }
+        };
+        if self.focus_bom_snapshot_tab(&path) {
+            return;
+        }
+        let id = self.document_state.mint_project_id();
+        // A state whose tab was closed is gone with it.
+        let open: Vec<ProjectId> = self
+            .document_state
+            .tabs
+            .iter()
+            .filter_map(|tab| tab.kind.as_bom_studio())
+            .collect();
+        self.document_view
+            .bom_studio_tabs
+            .retain(|key, tab| tab.snapshot.is_none() || open.contains(key));
+        self.document_view
+            .bom_studio_tabs
+            .insert(id, tab_of(&snapshot, path.clone()));
+        let name = path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        self.document_state.tabs.push(TabInfo {
+            title: page_title(&self.ui_state.i18n, &name, ids::BOM_STUDIO_SNAPSHOT_PAGE),
+            path,
+            project_id: None,
+            kind: TabKind::BomStudio(id),
+        });
+        self.park_active_schematic_session();
+        self.document_state.active_tab = self.document_state.tabs.len() - 1;
+        self.sync_active_tab();
+    }
+}
+
+/// `path`, with `ext` added when it has no extension.
+fn named_with(mut path: PathBuf, ext: &str) -> PathBuf {
+    if path.extension().is_none() {
+        path.set_extension(ext);
+    }
+    path
+}
+
+/// Blocking: the text of the `.snxbom` at `path`, refused over
+/// [`MAX_SNAPSHOT_BYTES`].
+fn read_snapshot(path: &Path) -> Result<String, String> {
+    use std::io::Read as _;
+    let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut text = String::new();
+    file.take(MAX_SNAPSHOT_BYTES + 1)
+        .read_to_string(&mut text)
+        .map_err(|e| e.to_string())?;
+    if text.len() as u64 > MAX_SNAPSHOT_BYTES {
+        return Err(format!(
+            "the file is larger than {MAX_SNAPSHOT_BYTES} bytes"
+        ));
+    }
+    Ok(text)
+}

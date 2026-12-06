@@ -64,7 +64,7 @@ Row one is the shell's toolbar:
 - The four tiles, Lines, Parts, Per board and Total for N, each a dash while
   there is no model.
 - "Prices cached HH:MM", the time of the newest cached price.
-- **Export** is drawn and inert. Its popover is a later unit.
+- **Export** opens a popover; see "Export and .snxbom" below.
 
 Row two is the filter box (Ctrl+F focuses it), the chips All, Issues, No price
 and DNP with their counts, the grouping (Value + Footprint, the only one), and
@@ -141,13 +141,47 @@ box that has the keyboard takes the keys it types with first.
 - A table with no line: "Nothing to show" for a project with no part, the
   DNP chip's own sentence, or "No lines match the filter."
 
+## Export and .snxbom
+
+The Export popover has **CSV…**, **XLSX…** and **Save as .snxbom…**, a note,
+and three radios for the approved MPNs in a CSV or XLSX: Preferred MPN only,
+Alternates as extra columns (the default, "MPN 2, Manufacturer 2, MPN 3…")
+and Alternates as extra rows (one row per further MPN under its line, with the
+line's # and Value, in the MPN and Manufacturer columns).
+
+- **CSV and XLSX** write the shown columns in the table's order, for the lines
+  the filter and sort show (`bom_tab/export/rows.rs`). Every cell is text as the
+  table writes it, a price to three places and a total to two with the
+  currency in the heading; a dash is an empty cell; Status lists every issue.
+  The signex-output writers do the quoting and the formula guard. The file is
+  made when the item is pressed, then saved through the export write (atomic,
+  off the UI thread).
+- **Save as .snxbom…** writes the snapshot of the whole model, with the layout,
+  sort and filter as they are (`export/snapshot.rs`). The price becomes
+  `unit_price_micros` in `export/money.rs`: the product with a million, rounded
+  half to even; a negative or non-finite price leaves the offer out. The
+  time taken is read from the clock port in update. The project path is made
+  relative to the file's folder where it can be.
+- **Open .snxbom…** (the No project open card, or a double-click on a
+  `.snxbom` row of Projects) reads the file off the UI thread and decodes it. A tab titled
+  `<file> — BOM (snapshot)` shows it: no build, and Variant, Build qty,
+  Overage and the currency change nothing. A refused file (a newer or missing
+  token, bad JSON, a missing field, a read error) is said in Messages with its
+  full path and the typed reason, and nothing opens.
+
+The model holds the preferred MPN and the count of alternates, not their MPNs,
+so a snapshot lists the preferred MPN only and the extra-column and extra-row
+ways have nothing more to write until it does. The price break an offer was
+priced at is not kept either: the order quantity stands in, and the line total
+and order quantity come back the same on open.
+
 ## Not built yet
 
 Compare suppliers and the per-supplier columns' data, pick rules, the
 Sourcing matrix and its pane, inline edits (MPN, Supplier, the line's own
-overage), alternates management, Refresh prices, Export's popover and
-`.snxbom`. The controls for them are left out of the tab, except Export and
-Search suppliers…, which are drawn disabled to keep the layout.
+overage), alternates management and Refresh prices. The controls for them are
+left out of the tab, except Search suppliers…, which is drawn disabled to keep
+the layout.
 
 Known limits: the heading row scrolls away with the rows (it is not sticky);
 the sheet of a part is read from the printed sheets only, so a part of a
