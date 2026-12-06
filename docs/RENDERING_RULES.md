@@ -406,6 +406,12 @@ nothing is deleted from either render path (Hakan's direction on #2128,
     A curved edge of a reused layer and of a fresh build at the same camera
     can differ by about (1 + 2^(1/4))·tol. Straight edges are the same. A pan
     (k = 1) is exact.
+  - **Unhinted outlines.** Outline glyphs are drawn without hinting
+    (alplabai/iced#157), so a glyph at one size is the glyph at another
+    scaled; stems are slightly softer than hinted ones. Hinting fitted each
+    size to the pixel grid on its own, which a scaled layer cannot match. The
+    zoom pixel test allows the single-pixel flips the 26.6 outline rounding
+    leaves (`zoom_criterion` in `canvas::rotated_text_reuse_tests`).
 
   The layer is reused only when:
   - the zoomed layer still covers the viewport;
