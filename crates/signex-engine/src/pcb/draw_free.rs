@@ -298,8 +298,9 @@ pub const RADIAL_PICK_REACH_MM: f64 = 1.0;
 /// `through`, on `layer` (#2507): an aligned one is [`new_dimension`]; a
 /// horizontal or vertical one measures across or up, its offset how far
 /// `through` stands off `start` across its line. `None` when it measures
-/// nothing, and for a radial one, which [`new_radial_dimension`] places on
-/// a circle.
+/// nothing, for a radial one, which [`new_radial_dimension`] places on
+/// a circle, and for the #2906 kinds, which are not placed from three
+/// points.
 pub fn new_kind_dimension(
     kind: DimensionKind,
     id: Uuid,
@@ -308,7 +309,13 @@ pub fn new_kind_dimension(
 ) -> Option<LinearDimension> {
     match kind {
         DimensionKind::Aligned => return new_dimension(id, start, end, through, layer),
-        DimensionKind::Radial => return None,
+        DimensionKind::Radial
+        | DimensionKind::Diameter
+        | DimensionKind::Angular
+        | DimensionKind::Baseline
+        | DimensionKind::Datum
+        | DimensionKind::Leader
+        | DimensionKind::CenterMark => return None,
         DimensionKind::Horizontal | DimensionKind::Vertical => {}
     }
     let (along, _) = kind.measure(start, end)?;

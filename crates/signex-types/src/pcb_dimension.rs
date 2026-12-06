@@ -14,6 +14,7 @@ use crate::pcb_dimension_kind::DimensionKind;
 use crate::pcb_dimension_style::{
     ArrowStyle, DimensionDefaults, DimensionStyle, DimensionTextPosition,
 };
+use crate::pcb_dimension_value::DatumAxis;
 use crate::pcb_layer::{PcbLayer, TechnicalLayer};
 use crate::schematic::Point;
 
@@ -63,6 +64,31 @@ pub struct LinearDimension {
     /// unlocked (#2582); a locked radial one no longer follows its circle.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub locked: bool,
+    // The fields of the #2906 kinds; each is empty for the kinds before
+    // them (see `DimensionKind` for which kind reads which).
+    /// An angular dimension's second edge (`measures` is the first).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub measures_2: Option<Uuid>,
+    /// An angular dimension's vertex, where its two directions meet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vertex: Option<Point>,
+    /// A leader's note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// A baseline's further measured points, a datum's features, or a
+    /// leader's elbows, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub points: Vec<Point>,
+    /// A datum's origin; `None` measures from `start`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Point>,
+    /// A datum's axis; `None` is X.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub axis: Option<DatumAxis>,
+    /// A centre mark's arm length in mm; `None` draws it a fifth of the
+    /// circle's radius.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark_size: Option<f64>,
 }
 
 /// The default `LinearDimension::text_at`.
@@ -108,6 +134,13 @@ impl LinearDimension {
             style: DimensionStyle::default(),
             text_at: Point::new(0.0, 0.0),
             locked: false,
+            measures_2: None,
+            vertex: None,
+            text: None,
+            points: Vec::new(),
+            origin: None,
+            axis: None,
+            mark_size: None,
         };
         dimension.text_at = dimension.above_text_at();
         dimension
@@ -129,33 +162,25 @@ impl LinearDimension {
         parse_pcb_layer(&self.layer)
     }
 
-    /// The measured distance in mm: along the points, across, up or the
-    /// radius, as the kind says; 0 when nothing is measured.
+    /// The measured distance in mm: along the points, across, up, the
+    /// radius or the diameter, as the kind says; 0 when nothing is
+    /// measured and for a kind whose value is not one length (an angle,
+    /// a list or nothing: [`LinearDimension::value`]). The value as drawn
+    /// is [`LinearDimension::value_text`].
     pub fn value_mm(&self) -> f64 {
         self.kind
             .measure(self.start, self.end)
             .map_or(0.0, |(_, length)| length)
     }
 
-    /// The value as drawn: prefix, the distance to `precision` decimals in
-    /// the style's unit, the unit and the suffix. A radius reads `R` before
-    /// the number.
-    pub fn value_text(&self) -> String {
-        if self.kind == DimensionKind::Radial {
-            let mut style = self.style.clone();
-            style.prefix.push('R');
-            return style.value_text(self.value_mm(), self.precision);
-        }
-        self.style.value_text(self.value_mm(), self.precision)
-    }
-
     /// How many of `DimensionDrawing::strokes` are extension lines, first:
-    /// a radial dimension has none.
+    /// only an aligned, horizontal or vertical dimension has them.
     pub fn extension_strokes(&self) -> usize {
-        if self.kind == DimensionKind::Radial {
-            0
-        } else {
-            EXTENSION_STROKES
+        match self.kind {
+            DimensionKind::Aligned | DimensionKind::Horizontal | DimensionKind::Vertical => {
+                EXTENSION_STROKES
+            }
+            _ => 0,
         }
     }
 
@@ -190,6 +215,28 @@ impl LinearDimension {
     /// A radial dimension draws its leader from the centre with one arrow
     /// on the circle and no extension lines.
     pub fn drawing(&self) -> Option<DimensionDrawing> {
+        match self.kind {
+            DimensionKind::Aligned
+            | DimensionKind::Horizontal
+            | DimensionKind::Vertical
+            | DimensionKind::Radial => {}
+            // The #2906 kinds draw nothing yet: their geometry is still to
+            // come.
+            DimensionKind::Diameter
+            | DimensionKind::Angular
+            | DimensionKind::Baseline
+            | DimensionKind::Datum
+            | DimensionKind::Leader
+            | DimensionKind::CenterMark => {
+                return Some(DimensionDrawing {
+                    strokes: Vec::new(),
+                    filled_arrows: Vec::new(),
+                    label_at: self.start,
+                    label_rotation_deg: 0.0,
+                    value_mm: self.value_mm(),
+                });
+            }
+        }
         let (along, length) = self.kind.measure(self.start, self.end)?;
         let style = &self.style;
         let numbers = [

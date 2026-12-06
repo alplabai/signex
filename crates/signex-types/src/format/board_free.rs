@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::FormatError;
-use super::board_dimension::{self, DimensionRaw};
+use super::board_dimension::{self, DIMENSIONS, DimensionRaw};
 use super::finite_toml;
 use super::pad_shape_cells::{
     check_shape, delta_cell, outline_cell, read_delta, read_outline, refuse_unreadable_shape,
@@ -26,7 +26,6 @@ use crate::pcb_free::FreePrimitives;
 
 const ARCS: &str = "free.arcs";
 const PADS: &str = "free.pads";
-const DIMENSIONS: &str = "free.dimensions";
 
 /// `[free]` as stored.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -139,8 +138,9 @@ pub(in crate::format) fn read(raw: Option<FreeRaw>) -> Result<FreePrimitives, Fo
     let dimensions = raw
         .dimensions
         .into_iter()
-        .map(board_dimension::read)
-        .collect();
+        .enumerate()
+        .map(|(row, d)| board_dimension::read(row, d))
+        .collect::<Result<_, _>>()?;
     Ok(FreePrimitives {
         arcs,
         pads,

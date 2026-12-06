@@ -1,5 +1,6 @@
 //! The kinds of board dimension (#2507): aligned, linear horizontal, linear
-//! vertical and radial, and the circle a radial dimension measures. A
+//! vertical and radial, then diameter, angular, baseline, datum, leader and
+//! centre mark (#2906), and the circle a radial dimension measures. A
 //! radial dimension names the arc or circle it measures and follows it as
 //! it moves or changes size; the board engine finds that circle on the
 //! board (`signex_engine::pcb::dimension_refit`). See docs/PCB_TOOLS.md,
@@ -31,19 +32,45 @@ pub enum DimensionKind {
     /// The radius of an arc or circle: `start` is the centre, `end` the
     /// point on the circle the leader runs to.
     Radial,
+    /// The diameter of an arc or circle (#2906): `start` is the centre,
+    /// `end` a point on the circle; the value is twice their distance.
+    Diameter,
+    /// The angle at `vertex` between the directions to `start` and `end`
+    /// (#2906), in degrees; `measures` and `measures_2` name the two edges.
+    Angular,
+    /// Distances from a base (#2906): `start` is on the base, `end` the
+    /// first measured point and `points` the further ones, each measured
+    /// along `start` to `end`.
+    Baseline,
+    /// Signed X or Y offsets of `points` from `origin` (#2906).
+    Datum,
+    /// A note with an arrow (#2906): `text`, its leader from `start`
+    /// through the `points` elbows to `end`. It measures nothing.
+    Leader,
+    /// A cross on the centre of an arc or circle (#2906): `start` is the
+    /// centre, `mark_size` the arm length. It measures nothing.
+    CenterMark,
 }
 
 impl DimensionKind {
-    pub const ALL: [Self; 4] = [
+    /// Every kind, in Place ▸ Dimension menu order.
+    pub const ALL: [Self; 10] = [
         Self::Aligned,
         Self::Horizontal,
         Self::Vertical,
         Self::Radial,
+        Self::Diameter,
+        Self::Angular,
+        Self::Baseline,
+        Self::Datum,
+        Self::Leader,
+        Self::CenterMark,
     ];
 
     /// The direction from `start` to `end` the value is measured along, a
     /// unit vector, and the measured length; `None` when the length is
-    /// zero or not a number.
+    /// zero or not a number, and for a kind whose value is not one length
+    /// from `start` to `end` (`LinearDimension::value` has every kind's).
     pub fn measure(self, start: Point, end: Point) -> Option<(Point, f64)> {
         let (dx, dy) = (end.x - start.x, end.y - start.y);
         let (along, length) = match self {
@@ -51,8 +78,15 @@ impl DimensionKind {
                 let length = dx.hypot(dy);
                 (Point::new(dx / length, dy / length), length)
             }
+            Self::Diameter => {
+                let radius = dx.hypot(dy);
+                (Point::new(dx / radius, dy / radius), 2.0 * radius)
+            }
             Self::Horizontal => (Point::new(sign(dx), 0.0), dx.abs()),
             Self::Vertical => (Point::new(0.0, sign(dy)), dy.abs()),
+            Self::Angular | Self::Baseline | Self::Datum | Self::Leader | Self::CenterMark => {
+                return None;
+            }
         };
         (length.is_finite() && length > 0.0).then_some((along, length))
     }
