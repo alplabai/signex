@@ -254,14 +254,18 @@ fn a_turned_bottom_side_pad_is_measured_where_it_sits_and_followed_as_it_turns_a
     place(&mut engine, &rim);
     place(&mut engine, &hole);
 
+    // `Rotate` sets the footprint's rotation (it is not a turn by): a
+    // further quarter turn from 90 is 180.
     engine
         .execute(BoardCommand::Rotate {
             footprint: U2,
-            degrees: 90.0,
+            degrees: 180.0,
         })
         .unwrap();
     let turned = pad_centre(engine.board(), U2, TURNED);
     assert!(!close(turned, centre), "the pad moved with the turn");
+    // Mirrored to (-2, 0), then turned half way round: (2, 0) from (30, 10).
+    assert!(close(turned, p(32.0, 10.0)), "{turned:?}");
     assert!(close(dimension(&engine, 0x53).start, turned));
     assert!(close(dimension(&engine, 0x54).start, turned));
 
