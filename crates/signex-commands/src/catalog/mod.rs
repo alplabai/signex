@@ -508,6 +508,7 @@ const GLOBAL_COMMANDS: &[&str] = &[
     "open_library_browser",
     "open_net_inspector",
     "open_compiled_design",
+    "open_annotations_panel",
     "show_current_command_hotkeys",
     "show_current_command_shortcuts",
     "toggle_floating_panels",

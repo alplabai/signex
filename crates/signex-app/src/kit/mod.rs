@@ -3,7 +3,8 @@
 //! come from `ThemeTokens`, `Radii` and `Spacing`.
 //!
 //! Leaf elements: [`button`], [`callout`], [`card`], [`check_pip`],
-//! [`chip`], [`divider`], [`field_row`], [`form`], [`inset`], [`key_cap`],
+//! [`chip`], `bar_dropdown` (an Active Bar dropdown placed by its laid-out
+//! width), [`divider`], [`field_row`], [`form`], [`inset`], [`key_cap`],
 //! [`menu`] (a menu card with section heads and a cascade row),
 //! [`squiggle`] (a wavy underline under a column of code), [`code_field`]
 //! (line-numbered code with its error marked) and [`error_line`],
@@ -22,6 +23,7 @@
 //!
 //! `scripts/check_style_ratchet.sh` counts what is still hand-written.
 
+pub(crate) mod bar_dropdown;
 pub mod bar_faces;
 pub mod browser_faces;
 pub mod button;

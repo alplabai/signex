@@ -398,6 +398,10 @@ pub(super) fn resolve(command: &AppCommandId, args: &CommandArgs) -> Option<Mess
         "open_compiled_design" => Message::Overlay(OverlayMsg::OpenPanel(
             crate::panels::PanelKind::CompiledDesign,
         )),
+        // #3335: the palette's and keymap's route to the Annotations panel.
+        "open_annotations_panel" => {
+            Message::Overlay(OverlayMsg::OpenPanel(crate::panels::PanelKind::Annotations))
+        }
         // #2416: View ▸ Selection Filter opens the Active Bar's filter.
         "open_selection_filter" => Message::ActiveBar(crate::active_bar::ActiveBarMsg::ToggleMenu(
             crate::active_bar::ActiveBarMenu::Filter,

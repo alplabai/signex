@@ -954,6 +954,9 @@ number_schematic_sheets	bridge	Project(SheetNumbering(Requested))	gui	active doc
 number_schematic_sheets	in_window_rewrite	document_window	gui	window	routing
 number_schematic_sheets	refusal_needs	ProjectSheet	gui	active document	routing
 number_schematic_sheets	headless_refusal	headless_refusal	gui	none	routing
+open_annotations_panel	bridge	Overlay(OpenPanel(Annotations))	gui	none	handler
+open_annotations_panel	in_window_rewrite	document_window	gui	window	routing
+open_annotations_panel	headless_refusal	headless_refusal	gui	none	routing
 open_child_sheet	bridge	ContextMenu(Action(OpenChildSheet))	gui	selection	handler
 open_child_sheet	in_window_rewrite	document_window	gui	window	routing
 open_child_sheet	headless_refusal	headless_refusal	gui	none	routing

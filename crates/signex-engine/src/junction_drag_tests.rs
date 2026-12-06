@@ -343,6 +343,49 @@ fn moving_j1_onto_the_gnd_wire_end_is_refused() {
     assert_eq!(pin_1.as_deref(), Some("GND"));
 }
 
+/// The J1 refusal is warranted by the sheets alone (#3320): the plain move
+/// puts pin 1 on the GND wire end, and a refusal naming another net is not.
+#[test]
+fn the_j1_refusal_is_warranted_by_the_plain_move() {
+    let (sheet, _) = sample();
+    let j1 = (sheet.symbols.iter())
+        .find(|s| s.reference == "J1")
+        .expect("J1")
+        .uuid;
+    let item = symbol_item(j1);
+    let run = |keep_wires: bool| {
+        let mut engine = Engine::new(sheet.clone()).expect("engine");
+        engine
+            .execute(Command::MoveSelection {
+                items: vec![item],
+                dx: 0.0,
+                dy: 2.0 * STEP,
+                keep_wires,
+                wiring: DragWiringMode::Auto,
+            })
+            .expect("move");
+        engine
+    };
+    let plain = run(false);
+    let notices = run(true).take_notices();
+    let tips = crate::moved_pin_tips(&sheet, &[item]);
+    assert!(
+        notices
+            .iter()
+            .any(|n| matches!(n, crate::EngineNotice::MoveRefused { .. })),
+        "{notices:?}"
+    );
+    crate::carry_guard_tests::check_refusals(&sheet, plain.document(), &tips, &notices)
+        .expect("the refusal is warranted");
+    let wrong = [crate::EngineNotice::MoveRefused {
+        pin: "J1 pin 1".to_string(),
+        net: Some("NO_SUCH_NET".to_string()),
+    }];
+    assert!(
+        crate::carry_guard_tests::check_refusals(&sheet, plain.document(), &tips, &wrong).is_err()
+    );
+}
+
 /// #3198 in a mixed round (#3301; scope widened, Caner, 2026-11-29). R1 at
 /// (50, 50): pin 1 at (45, 50) on net A, its wire going left; pin 2 at
 /// (55, 50) on net B, its wire going right; a GND wire ends at (45, 65),
