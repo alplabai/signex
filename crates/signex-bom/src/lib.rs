@@ -12,6 +12,7 @@ pub mod lifecycle;
 pub use lifecycle::{LifecycleBook, apply_lifecycles};
 mod priced;
 mod pricing;
+pub mod studio;
 pub use priced::{
     BuildOrder, PricedAlternate, PricedBom, PricedLine, ServedBy, Shortfall, apply_alternates,
     line_key, priced_bom,

@@ -115,9 +115,8 @@ Force Annotate All Schematics (Shift+Alt+A), Back Annotate Schematics... (see
 
 **Tools ▸ Reports** (outputs of the open schematic, all greyed without one):
 
-- Bill of Materials... (the one BOM dialog). File ▸ Export ▸ Export BOM…
-  opens the same dialog. This row keeps its name until BOM Studio (mockup
-  row 113) takes the Reports row.
+- Bill of Materials... opens the project's BOM Studio tab (#2793). The BOM
+  template dialog is File ▸ Export ▸ Export BOM….
 - Netlist (.NET)...
 - ERC Report...
 

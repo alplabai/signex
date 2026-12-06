@@ -580,6 +580,10 @@ define_ids! {
     PANELS_PCB_CLASSES_DIFF_PAIR = "panels-pcb-classes-diff-pair";
     // quit-list-snxout-cap
     PANELS_TAB_KIND_OUTPUT_JOB = "panels-tab-kind-output-job";
+    // #2793: the BOM Studio page tab.
+    PANELS_TAB_KIND_BOM_STUDIO = "panels-tab-kind-bom-studio";
+    PANELS_TAB_BOM_STUDIO_PAGE = "panels-tab-bom-studio-page";
+    PANELS_BOM_STUDIO_NO_PROJECT = "panels-bom-studio-no-project";
     // #2470: the refusals of `set_dock_panel`.
     PANELS_DOCK_COMMAND_UNKNOWN_PANEL = "panels-dock-command-unknown-panel";
     PANELS_DOCK_COMMAND_UNKNOWN_STATE = "panels-dock-command-unknown-state";

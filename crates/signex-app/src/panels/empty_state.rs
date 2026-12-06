@@ -291,7 +291,6 @@ mod tests {
         let (app, _boot) = crate::app::Signex::new();
         let ctx = app.document_view.panel_ctx.clone();
         for (kind, what) in [
-            (ids::PANELS_KIND_BOM_STUDIO, ids::PANELS_STUB_BOM_STUDIO),
             (ids::PANELS_KIND_SNIPPETS, ids::PANELS_STUB_SNIPPETS),
             (ids::PANELS_KIND_LIBRARY, ids::PANELS_STUB_LIBRARY),
         ] {

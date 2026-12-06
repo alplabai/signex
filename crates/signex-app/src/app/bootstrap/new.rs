@@ -720,6 +720,10 @@ impl Signex {
                     prefs,
                     std::sync::Arc::new(crate::bom_boards::PrefsBomBoardsStore::user_prefs()),
                 ),
+                bom_overage: crate::bom_overage::BomOverageState::boot(
+                    prefs,
+                    std::sync::Arc::new(crate::bom_overage::PrefsBomOverageStore::user_prefs()),
+                ),
                 navigator_job: Default::default(),
                 window_hierarchies: Default::default(),
                 missing_fonts: Default::default(),
@@ -727,6 +731,7 @@ impl Signex {
                 installed_font_picker: None,
                 pad_clipboard: None,
                 project_tabs: std::collections::HashMap::new(),
+                bom_studio_tabs: std::collections::HashMap::new(),
                 window_panel_ctx: std::collections::HashMap::new(),
                 window_panel_ctx_keys: std::collections::HashMap::new(),
                 panel_ctx: crate::panels::PanelContext {

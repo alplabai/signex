@@ -1,0 +1,230 @@
+//! Building a BOM Studio tab's model off the update thread. The update thread
+//! gathers what the BOM export gathers (the project's sheets, the library
+//! part names, the cached prices, the alternates and the parts the board
+//! leaves out, as `bom_lines_answer` does); the roll-up and the model run on
+//! the worker port. A tab asks again when its settings change and when the
+//! sheets it was built from have changed (`sync_bom_studio`, after every
+//! update).
+
+use std::collections::{BTreeSet, HashMap};
+
+use chrono::{DateTime, Utc};
+use iced::Task;
+use signex_i18n::{ids, t};
+use signex_output::ExportContext;
+use signex_output::bom::studio::{StudioModel, StudioSettings};
+use signex_output::bom::{BomGrouping, BomOptions, PriceBook, rollup_with_validation};
+
+use super::msg::BomStudioMsg;
+use super::state::{PartPlace, PriceCache, StudioBuilt};
+use crate::app::handlers::menu::export::build_bom_export_scope_for_source;
+use crate::app::state::ProjectId;
+use crate::app::{Message, Signex};
+
+impl Signex {
+    /// Build the model of `id`'s tab again. The answer comes back as
+    /// `BomStudioMsg::Built`; an earlier request still running is superseded.
+    pub(crate) fn request_bom_studio_build(&mut self, id: ProjectId) -> Task<Message> {
+        let epoch = self.document_state.sheet_content_epoch;
+        let Some(tab) = self.document_view.bom_studio_tabs.get(&id) else {
+            return Task::none();
+        };
+        let (variant, boards, overage, currency) = (
+            tab.variant.clone(),
+            tab.boards,
+            tab.overage,
+            tab.currency.clone(),
+        );
+        let gathered = self.gather_bom_inputs(id, variant, boards);
+        let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&id) else {
+            return Task::none();
+        };
+        tab.build.generation += 1;
+        tab.build.epoch = Some(epoch);
+        let generation = tab.build.generation;
+        let (ctx, opts) = match gathered {
+            Ok(inputs) => inputs,
+            Err(why) => {
+                // Nothing to build: the tab says why.
+                tab.build.pending = false;
+                tab.build.error = Some(why);
+                tab.built = None;
+                return Task::none();
+            }
+        };
+        tab.build.pending = true;
+        let settings = StudioSettings {
+            build_quantity: boards,
+            overage,
+            line_overage: Default::default(),
+            currency,
+        };
+        let newest = newest_price(&self.library);
+        Task::perform(
+            async move {
+                crate::io_ports::worker::run_job(move || build_studio(ctx, opts, settings, newest))
+                    .await
+            },
+            move |result| {
+                Message::from(BomStudioMsg::Built {
+                    project_id: id,
+                    generation,
+                    result: Box::new(result),
+                })
+            },
+        )
+    }
+
+    /// What the roll-up reads: the project's sheets as the BOM export reads
+    /// them, and the options with the library's names, the cached prices
+    /// and the variant. `Err` is the reason in words.
+    pub(super) fn gather_bom_inputs(
+        &self,
+        id: ProjectId,
+        variant: Option<String>,
+        boards: u32,
+    ) -> Result<(ExportContext, BomOptions), String> {
+        let words = |key: signex_i18n::MessageId| t!(self.ui_state.i18n, key).into_string();
+        let project = self
+            .document_state
+            .project_by_id(id)
+            .ok_or_else(|| words(ids::BOM_STUDIO_NO_PROJECT_TITLE))?;
+        let source = self
+            .project_bom_source(id)
+            .ok_or_else(|| words(ids::NOTICE_BOM_NO_SHEET))?;
+        let (mut ctx, issues) = build_bom_export_scope_for_source(&self.document_state, &source)
+            .ok_or_else(|| words(ids::NOTICE_BOM_NO_SHEET))?;
+        if issues.channel_naming_unreadable {
+            return Err(words(ids::DIALOG_SCHEMATIC_DESIGN_UNREADABLE));
+        }
+        // On the agent channel only the project's own libraries name and
+        // price it (#3571).
+        let scope = self.project_library_ids(Some(project));
+        crate::library::drift::apply_library_names(&mut ctx, &self.names_in_scope(scope.as_ref()));
+        let opts = BomOptions {
+            grouping: BomGrouping::Grouped,
+            // The DNP chip counts the parts a variant leaves out.
+            include_not_fitted: true,
+            active_variant: variant.filter(|name| !signex_types::project::is_base_variant(name)),
+            price_book: crate::library::bom_prices::price_book_in(&self.library, scope.as_ref()),
+            board_left_out: self.board_left_out_of_bom(&source),
+            alternates: self.bom_alternates_of(&source),
+            boards,
+            ..BomOptions::default()
+        };
+        Ok((ctx, opts))
+    }
+
+    /// Ask again for the shown tab when the sheets changed since its last
+    /// build; none while a build runs. Runs after every update.
+    pub(crate) fn sync_bom_studio(&mut self) -> Task<Message> {
+        let docs = &self.document_state;
+        let Some(id) = docs
+            .tabs
+            .get(docs.active_tab)
+            .and_then(|tab| tab.kind.as_bom_studio())
+        else {
+            return Task::none();
+        };
+        let epoch = docs.sheet_content_epoch;
+        let stale = self
+            .document_view
+            .bom_studio_tabs
+            .get(&id)
+            .is_some_and(|tab| !tab.build.pending && tab.build.epoch != Some(epoch));
+        if stale {
+            self.request_bom_studio_build(id)
+        } else {
+            Task::none()
+        }
+    }
+
+    /// A build finished: kept when it answers the latest request.
+    pub(crate) fn bom_studio_built(
+        &mut self,
+        id: ProjectId,
+        generation: u64,
+        result: Result<StudioBuilt, String>,
+    ) {
+        let Some(tab) = self.document_view.bom_studio_tabs.get_mut(&id) else {
+            return;
+        };
+        if tab.build.generation != generation {
+            return;
+        }
+        tab.build.pending = false;
+        match result {
+            Ok(built) => {
+                tab.build.error = None;
+                tab.apply_built(built);
+            }
+            Err(why) => {
+                tab.build.error = Some(why);
+                tab.built = None;
+            }
+        }
+    }
+}
+
+/// The newest time any open library fetched a price.
+fn newest_price(library: &crate::library::LibraryState) -> Option<DateTime<Utc>> {
+    library
+        .open_libraries
+        .iter()
+        .flat_map(|open| open.pricing.values())
+        .flat_map(|row| row.values())
+        .flat_map(|per_sku| per_sku.values())
+        .map(|price| price.fetched_at)
+        .max()
+}
+
+/// The roll-up and the model: runs on the worker port.
+pub(super) fn build_studio(
+    ctx: ExportContext,
+    opts: BomOptions,
+    settings: StudioSettings,
+    newest: Option<DateTime<Utc>>,
+) -> StudioBuilt {
+    let (table, _) = rollup_with_validation(&ctx, &opts);
+    StudioBuilt {
+        model: StudioModel::build(Some(&table), &opts.price_book, &settings),
+        places: places_of(&ctx),
+        cache: price_cache_of(&opts.price_book, newest),
+    }
+}
+
+/// Where each designator of the printed sheets sits.
+pub(super) fn places_of(ctx: &ExportContext) -> HashMap<String, PartPlace> {
+    let mut places = HashMap::new();
+    for sheet in &ctx.sheets {
+        for symbol in &sheet.schematic.symbols {
+            places
+                .entry(symbol.reference.clone())
+                .or_insert_with(|| PartPlace {
+                    sheet: sheet.sheet_name.clone(),
+                    path: sheet.path.clone(),
+                    symbol: symbol.uuid,
+                });
+        }
+    }
+    places
+}
+
+/// The currencies and distributors `book` holds, sorted, with the time of
+/// the newest price.
+pub(super) fn price_cache_of(book: &PriceBook, newest: Option<DateTime<Utc>>) -> PriceCache {
+    let quotes = || book.by_row.values().chain(book.by_mpn.values()).flatten();
+    let currencies: BTreeSet<String> = quotes()
+        .map(|quote| quote.currency.trim().to_uppercase())
+        .filter(|code| !code.is_empty())
+        .collect();
+    let distributors: BTreeSet<String> = quotes()
+        .map(|quote| quote.distributor.trim().to_string())
+        .filter(|name| !name.is_empty())
+        .collect();
+    PriceCache {
+        currencies: currencies.into_iter().collect(),
+        distributors: distributors.into_iter().collect(),
+        newest,
+    }
+}

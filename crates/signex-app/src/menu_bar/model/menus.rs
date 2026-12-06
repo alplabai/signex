@@ -131,8 +131,8 @@ fn export(ctx: &MenuContext) -> Vec<MenuEntry> {
             MenuMessage::ExportPdf,
             enabled(ctx, "print"),
         ),
-        // The BOM export dialog, the one Tools ▸ Reports ▸ Bill of Materials… opens,
-        // named by its result (mockup row 112).
+        // The BOM template dialog (#112), named by its result (mockup row
+        // 112); Tools ▸ Reports ▸ Bill of Materials… opens BOM Studio.
         item_if(
             ctx,
             menu_ids::MENU_FILE_EXPORT_BOM,
@@ -577,14 +577,15 @@ pub(super) fn project(ctx: &MenuContext) -> Vec<MenuEntry> {
 }
 
 /// Tools ▸ Reports: every output of the open schematic, then the board's
-/// reports. The BOM row is the one working BOM dialog (#1251).
+/// reports. The BOM row opens the BOM Studio tab (#2793); the BOM template
+/// dialog is File ▸ Export ▸ BOM….
 fn reports(ctx: &MenuContext) -> Vec<MenuEntry> {
     let has_schematic = ctx.commands.has_schematic;
     vec![
         item_if(
             ctx,
             menu_ids::MENU_REPORTS_BOM,
-            MenuMessage::ExportBom,
+            MenuMessage::OpenBomStudio,
             has_schematic,
         ),
         item_if(
