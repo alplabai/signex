@@ -336,8 +336,8 @@ pub(super) fn save_as(app: &mut Signex, args: &CommandArgs) -> Ran {
 /// closing the active one moves the active tab to a neighbour, as that button
 /// does (a headless run opens a document and closes it by name). A close the
 /// tab survives (a refused board sketch bake) is refused with the reason, and
-/// so is an agent's close of a sheet holding the person's title-block or
-/// page-settings draft.
+/// so is an agent's close of a sheet holding the person's title-block,
+/// page-settings or timing source draft.
 pub(super) fn close(app: &mut Signex, args: &CommandArgs) -> Ran {
     let entry = match named(app, args) {
         Ok(entry) => entry,
@@ -356,6 +356,26 @@ pub(super) fn close(app: &mut Signex, args: &CommandArgs) -> Ran {
         return refused(format!("{} is not open in a tab", entry.name));
     };
     let tab_path = app.document_state.tabs[index].path.clone();
+    // The person's typed timing source, pending or refused, in any
+    // Properties, is theirs to land or drop (#3578).
+    if app.agent.serving && app.timing_draft_sheets().contains(&tab_path) {
+        return refused(format!(
+            "{} holds the person's pending timing source draft on {}; it stays open until they commit or drop it",
+            entry.name,
+            file_name(&tab_path)
+        ));
+    }
+    // Any other caller lands the sheet's timing drafts; one the sheet
+    // refuses keeps it open, said here: a headless run cannot answer the
+    // card (#3579).
+    app.commit_timing_drafts_where(&|sheet: &std::path::Path| sheet == tab_path);
+    let held = app.held_timing_drafts_where(&|sheet: &std::path::Path| sheet == tab_path);
+    if let Some(draft) = held.first() {
+        return refused(format!(
+            "{} holds a timing source draft its sheet refused ({}); it stays open until the draft is written or discarded",
+            entry.name, draft.reason
+        ));
+    }
     // An agent's close of another tab leaves the person's session alone.
     let task = if app.agent.serving && index != app.document_state.active_tab {
         // The person's typed title-block or page-settings text is theirs to

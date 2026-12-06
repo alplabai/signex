@@ -117,6 +117,45 @@ fn esc_puts_an_edited_text_back() {
     assert_eq!(stored(&app), vec![("Keep me".to_string(), false)]);
 }
 
+/// #3575 item 14: an undo that removes the task being edited closes its
+/// box, so the next Esc goes to the canvas and a task added under the
+/// same id opens with no old text.
+#[test]
+fn an_undo_that_removes_the_edited_task_closes_its_box() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut app = app(tmp.path());
+    add(&mut app, "Gone soon");
+    let id = first_id(&app);
+    send(&mut app, TodoMsg::EditStarted(id));
+    send(&mut app, TodoMsg::EditChanged("typed".into()));
+    undo(&mut app);
+    assert!(stored(&app).is_empty(), "the add is undone");
+    assert!(app.ui_state.todo.editing.is_none(), "the box closes");
+
+    add(&mut app, "Next");
+    assert_eq!(first_id(&app), id, "the id is used again");
+    assert!(app.ui_state.todo.editing.is_none(), "no old text opens");
+    let _ = app.finish_update();
+    let view = &app.document_view.panel_ctx.todo;
+    assert_eq!(view.open[0].editing, None, "the row shows no box");
+}
+
+/// An undo that leaves the edited task keeps its box and what was typed.
+#[test]
+fn an_undo_that_keeps_the_edited_task_keeps_its_box() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut app = app(tmp.path());
+    add(&mut app, "Stays");
+    let id = first_id(&app);
+    add(&mut app, "Undone");
+    send(&mut app, TodoMsg::EditStarted(id));
+    send(&mut app, TodoMsg::EditChanged("typed".into()));
+    undo(&mut app);
+    assert_eq!(stored(&app), vec![("Stays".to_string(), false)]);
+    let edit = app.ui_state.todo.editing.as_ref().expect("the box stays");
+    assert_eq!((edit.id, edit.text.as_str()), (id, "typed"));
+}
+
 #[test]
 fn tasks_survive_a_save_and_a_read_of_the_project() {
     let tmp = tempfile::tempdir().unwrap();

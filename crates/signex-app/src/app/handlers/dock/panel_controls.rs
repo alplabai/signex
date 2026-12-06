@@ -121,28 +121,35 @@ impl Signex {
     /// variable, typed note text, a zone value or a drawing value still being
     /// typed.
     pub(crate) fn sheets_with_pending_drafts(&self) -> Vec<std::path::PathBuf> {
-        (self.sheets_with_typed_drafts().into_iter())
+        (self.sheets_with_typed_drafts(true).into_iter())
             .chain((self.document_view.live_drawing_edit.iter()).map(|live| live.path.clone()))
             .collect()
     }
 
     /// Every sheet a typed draft waits on: a title-block field, a sheet
     /// variable, note text, a zone value or a timing diagram's source typed
-    /// without Enter.
-    fn sheets_with_typed_drafts(&self) -> Vec<std::path::PathBuf> {
+    /// without Enter. `refused_too` counts a timing source its sheet refused.
+    fn sheets_with_typed_drafts(&self, refused_too: bool) -> Vec<std::path::PathBuf> {
         let drafts = &self.document_view.drafts;
+        let timing = if refused_too {
+            self.timing_draft_sheets()
+        } else {
+            self.writable_timing_draft_sheets()
+        };
         (drafts.title_block_sheets().into_iter())
             .chain(drafts.sheet_variable_sheets())
             .chain(self.typed_note_sheets())
             .chain(self.zone_draft_sheets())
-            .chain(self.timing_draft_sheets())
+            .chain(timing)
             .collect()
     }
 
     /// Whether a typed draft waits on an open sheet: unsaved work that
-    /// File ▸ Save All commits and writes (#3222).
+    /// File ▸ Save All commits and writes (#3222). A timing source its sheet
+    /// refused is left out: Save All cannot write it, and the quit asks
+    /// about it instead (#3579).
     pub(crate) fn has_typed_sheet_draft(&self) -> bool {
-        (self.sheets_with_typed_drafts().iter())
+        (self.sheets_with_typed_drafts(false).iter())
             .any(|sheet| self.document_state.engines.contains_key(sheet))
     }
 

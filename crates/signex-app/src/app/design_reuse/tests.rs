@@ -503,7 +503,50 @@ fn a_project_named_after_a_template_sheet_is_refused_with_the_reason() {
         assert!(refused.contains("`feedback.snxsch`"), "{name}: {refused}");
         assert!(refused.contains("another name"), "{name}: {refused}");
         assert!(!tmp.path().join(name).exists(), "{name}: nothing is made");
+        // The reason is the catalog's message (#3575 item 16).
+        let said = en_us(
+            signex_i18n::ids::SETUP_TEMPLATE_SHEET_NAMED_AS_ROOT,
+            &[("sheet", "feedback.snxsch"), ("project", name)],
+        );
+        assert!(refused.contains(&said), "{name}: {refused}");
     }
+}
+
+/// `id` with `args` in the catalog's en-US words.
+fn en_us(id: signex_i18n::MessageId, args: &[(&str, &str)]) -> String {
+    let args: Vec<(&str, signex_i18n::Arg)> = args
+        .iter()
+        .map(|(key, value)| (*key, signex_i18n::Arg::from(*value)))
+        .collect();
+    signex_i18n::I18n::en_us().message_plain(id, &args)
+}
+
+/// #3575 item 16: a template's refusals are catalog messages, in the
+/// words they had: a listed name outside the folder and a missing folder.
+#[test]
+fn a_templates_refusals_are_catalog_messages() {
+    let folder = Path::new("tpl");
+    let outside = super::store::inside(folder, "../x.snxsch").expect_err("outside");
+    let said = en_us(
+        signex_i18n::ids::SETUP_TEMPLATE_NOT_INSIDE,
+        &[("folder", "tpl"), ("name", "../x.snxsch")],
+    );
+    assert_eq!(outside, said);
+    assert_eq!(
+        outside,
+        "tpl: `../x.snxsch` is not a file inside the template"
+    );
+
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let gone = tmp.path().join("gone");
+    let missing = super::read_project_template(&gone).expect_err("no folder");
+    let shown = gone.display().to_string();
+    let said = en_us(
+        signex_i18n::ids::SETUP_TEMPLATE_NO_PROJECT,
+        &[("path", shown.as_str())],
+    );
+    assert_eq!(missing, said);
+    assert_eq!(missing, format!("there is no project template at {shown}"));
 }
 
 /// #3580: a New Project from a template into an empty folder the user made

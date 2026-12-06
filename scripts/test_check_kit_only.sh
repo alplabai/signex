@@ -68,6 +68,39 @@ expect comment_ignored pass "$t"
 t="$(new_tree alpha_over_token 'fn v() { let a = Color { a: 0.4, ..ink }; }')"
 expect alpha_over_token pass "$t"
 
+t="$(new_tree alpha_over_base 'fn v() { let a = Color { a: 0.4, ..base }; }')"
+expect alpha_over_base pass "$t"
+
+t="$(new_tree alpha_over_token_call 'fn v() {
+    let a = Color {
+        a: 0.4,
+        ..ti(tokens.text)
+    };
+    let b = Color { a: 0.5, ..kit::swatch::opaque([r, g, b]) };
+}')"
+expect alpha_over_token_call pass "$t"
+
+t="$(new_tree split_literal_counts_once 'fn v() -> Color {
+    Color {
+        g: 0.3,
+        r: 0.2,
+        b: 0.4,
+        a: 1.0,
+    }
+}' "$F raw_colors 1")"
+expect split_literal_counts_once pass "$t"
+
+t="$(new_tree parse_hex_on_typed_text 'pub(crate) fn parse_hex(text: &str) -> Option<Color> {
+    None
+}
+fn bad(h: &str) -> bool { parse_hex(h).is_none() }')"
+expect parse_hex_on_typed_text pass "$t"
+
+t="$(new_tree colour_impl_body 'impl Color {
+    const fn grey(v: f32) -> Self { v.into() }
+}')"
+expect colour_impl_body pass "$t"
+
 t="$(new_tree colour_returning_body 'fn ink(t: &T) -> Color {
     t.text
 }
@@ -105,6 +138,49 @@ t="$(new_tree added_split_colour_literal 'fn v() -> Color {
     }
 }')"
 expect added_split_colour_literal fail "$t"
+
+t="$(new_tree added_green_first_literal 'fn v() { Color { g: 0.3, r: 0.2, b: 0.4, a: 1.0 } }')"
+expect added_green_first_literal fail "$t"
+
+t="$(new_tree added_blue_first_literal 'fn v() { Color { b: 0.4, g: 0.3, r: 0.2, a: 1.0 } }')"
+expect added_blue_first_literal fail "$t"
+
+t="$(new_tree added_alpha_first_literal 'fn v() { Color { a: 1.0, r: 0.2, g: 0.3, b: 0.4 } }')"
+expect added_alpha_first_literal fail "$t"
+
+t="$(new_tree added_split_green_first_literal 'fn v() -> Color {
+    Color {
+        g: 0.3,
+        r: 0.2,
+        b: 0.4,
+        a: 1.0,
+    }
+}')"
+expect added_split_green_first_literal fail "$t"
+
+t="$(new_tree added_split_alpha_first_literal 'fn v(c: Color) {
+    s.with_color(Color {
+        a: 1.0,
+        r: c.r * 0.6,
+        g: c.g * 0.6,
+        b: c.b * 0.6,
+    })
+}')"
+expect added_split_alpha_first_literal fail "$t"
+
+t="$(new_tree added_one_channel_over_base 'fn v() { Color { b: 0.9, ..base } }')"
+expect added_one_channel_over_base fail "$t"
+
+t="$(new_tree added_alpha_over_const 'fn v() { Color { a: 0.45, ..BLACK } }')"
+expect added_alpha_over_const fail "$t"
+
+t="$(new_tree added_split_alpha_over_type_const 'fn v() {
+    let dim = iced::Color {
+        a: 0.22,
+        ..iced::Color::BLACK
+    };
+}')"
+expect added_split_alpha_over_type_const fail "$t"
 
 t="$(new_tree added_parse_hex 'fn v() { Color::parse_hex("#336699") }')"
 expect added_parse_hex fail "$t"

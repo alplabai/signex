@@ -516,7 +516,7 @@ offered while a project is open and shows the tasks of the project in view.
   belongs to the project it was opened in: when another project comes into
   view, its box hides and the text waits until that project is in view
   again, and Enter always saves it into its own project. Closing the panel
-  or the project drops an unsaved edit.
+  or the project, or an undo that removes the task, drops an unsaved edit.
 - A linked task shows its link under the text, such as **R4 · power_in**.
   Click it to open that sheet or board with the object selected. When the
   object is no longer in the design, the link turns amber and reads **no

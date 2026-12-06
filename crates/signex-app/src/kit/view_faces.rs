@@ -478,6 +478,76 @@ mod tests {
         assert_eq!(key_cap_span_pad(10.0), Padding::from([1.0, 2.5]));
     }
 
+    /// The view gaps are the values the views spaced by hand.
+    #[test]
+    fn the_view_gaps_keep_their_values() {
+        assert_eq!(FORM_GAP, 6.0);
+        assert_eq!(STACK_GAP, 3.0);
+        assert_eq!(TAB_TIP_PAD_X, 10.0);
+    }
+
+    fn toast_shadow() -> Shadow {
+        Shadow {
+            color: Color::BLACK,
+            offset: iced::Vector::new(0.0, 2.0),
+            blur_radius: 6.0,
+        }
+    }
+
+    /// A backed container has its background at its radius and no edge.
+    #[test]
+    fn a_backed_container_has_its_background_and_radius_only() {
+        let s = backed(Background::Color(Color::WHITE), 4.0)(&Theme::Dark);
+        assert_eq!(s.background, Some(Background::Color(Color::WHITE)));
+        assert_eq!(s.border.radius, 4.0_f32.into());
+        assert_eq!(s.border.width, 0.0);
+        assert_eq!(s.text_color, None);
+        assert_eq!(s.shadow, Shadow::default());
+    }
+
+    /// A shadowed face is its base with the shadow added.
+    #[test]
+    fn a_shadowed_face_keeps_its_base_and_adds_the_shadow() {
+        let s =
+            shadowed(backed(Background::Color(Color::WHITE), 4.0), toast_shadow())(&Theme::Dark);
+        assert_eq!(s.background, Some(Background::Color(Color::WHITE)));
+        assert_eq!(s.border.radius, 4.0_f32.into());
+        assert_eq!(s.shadow, toast_shadow());
+    }
+
+    /// A toast ground carries its fill, ink, radius and shadow, no edge.
+    #[test]
+    fn a_toast_ground_carries_its_fill_ink_and_shadow() {
+        let s = ground_ink(Color::WHITE, Color::BLACK, 5.0, toast_shadow())(&Theme::Dark);
+        assert_eq!(s.background, Some(Background::Color(Color::WHITE)));
+        assert_eq!(s.text_color, Some(Color::BLACK));
+        assert_eq!(s.border.radius, 5.0_f32.into());
+        assert_eq!(s.border.width, 0.0);
+        assert_eq!(s.shadow, toast_shadow());
+    }
+
+    /// A channel slider draws no rail of its own and a round knob ringed in
+    /// a hairline of its ring colour, whatever the status.
+    #[test]
+    fn a_channel_slider_has_a_clear_rail_and_a_ringed_knob() {
+        let face = channel_slider(Color::WHITE, Color::BLACK, 8.0, 7.0);
+        for status in [slider::Status::Active, slider::Status::Dragged] {
+            let s = face(&Theme::Dark, status);
+            assert_eq!(
+                s.rail.backgrounds,
+                (
+                    Background::Color(Color::TRANSPARENT),
+                    Background::Color(Color::TRANSPARENT)
+                )
+            );
+            assert_eq!(s.rail.width, 8.0);
+            assert_eq!(s.handle.shape, slider::HandleShape::Circle { radius: 7.0 });
+            assert_eq!(s.handle.background, Background::Color(Color::WHITE));
+            assert_eq!(s.handle.border_width, HAIRLINE);
+            assert_eq!(s.handle.border_color, Color::BLACK);
+        }
+    }
+
     /// Each Graphite look keeps its own name.
     #[test]
     fn the_graphite_themes_keep_their_names() {

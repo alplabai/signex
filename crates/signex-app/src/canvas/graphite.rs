@@ -55,16 +55,23 @@ mod tests {
     use super::*;
     use signex_types::theme::{ThemeId, theme_tokens};
 
+    fn rgb(r: u8, g: u8, b: u8) -> Color {
+        to_iced(&signex_types::theme::Color::new(r, g, b, 255))
+    }
+
+    /// Each ink is the theme's value, written out: Graphite Light's err
+    /// #A8301F and warn #8A5A10, Graphite Dark's #F2A093 and #E8C97A, and
+    /// the ERC info blue in both.
     #[test]
     fn the_inks_are_the_token_colours() {
-        let tokens = theme_tokens(ThemeId::GraphiteLight);
-        let ink = GraphiteCanvasInk::from_tokens(&tokens);
-        assert_eq!(
-            ink.line_strong,
-            to_iced(&signex_types::theme::Color::new(0xDC, 0xD9, 0xD1, 255))
-        );
-        assert_eq!(ink.err, to_iced(&tokens.error));
-        assert_eq!(ink.warn, to_iced(&tokens.warning));
-        assert_eq!(ink.info, CanvasInk::from_tokens(&tokens).erc_info);
+        let light = GraphiteCanvasInk::from_tokens(&theme_tokens(ThemeId::GraphiteLight));
+        assert_eq!(light.line_strong, rgb(0xDC, 0xD9, 0xD1));
+        assert_eq!(light.err, rgb(0xA8, 0x30, 0x1F));
+        assert_eq!(light.warn, rgb(0x8A, 0x5A, 0x10));
+        assert_eq!(light.info, Color::from_rgb(0.30, 0.55, 0.85));
+        let dark = GraphiteCanvasInk::from_tokens(&theme_tokens(ThemeId::GraphiteDark));
+        assert_eq!(dark.err, rgb(0xF2, 0xA0, 0x93));
+        assert_eq!(dark.warn, rgb(0xE8, 0xC9, 0x7A));
+        assert_eq!(dark.info, Color::from_rgb(0.30, 0.55, 0.85));
     }
 }

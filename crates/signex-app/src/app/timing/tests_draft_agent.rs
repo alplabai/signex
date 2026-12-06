@@ -36,7 +36,7 @@ fn unknown_id() -> String {
     Uuid::from_u128(0x3577_0001).to_string()
 }
 
-fn empty_sheet() -> SchematicSheet {
+pub(super) fn empty_sheet() -> SchematicSheet {
     SchematicSheet {
         uuid: Uuid::now_v7(),
         paper_size: "A4".into(),
@@ -46,7 +46,10 @@ fn empty_sheet() -> SchematicSheet {
 
 /// A project in `dir` listing `sheets`, each open in a tab of that project,
 /// the last one in view; and their paths.
-fn project_with(dir: &Path, sheets: Vec<(&str, SchematicSheet)>) -> (Signex, Vec<PathBuf>) {
+pub(super) fn project_with(
+    dir: &Path,
+    sheets: Vec<(&str, SchematicSheet)>,
+) -> (Signex, Vec<PathBuf>) {
     let names: Vec<&str> = sheets.iter().map(|(name, _)| *name).collect();
     let mut app = app_workspace(&dir.to_string_lossy(), &names);
     app.ui_state.first_run_tour_open = false;
@@ -63,7 +66,7 @@ fn project_with(dir: &Path, sheets: Vec<(&str, SchematicSheet)>) -> (Signex, Vec
 }
 
 /// A project whose one sheet `main.snxsch` holds the diagram, selected.
-fn project_with_diagram(dir: &Path) -> (Signex, PathBuf) {
+pub(super) fn project_with_diagram(dir: &Path) -> (Signex, PathBuf) {
     let (mut app, paths) = project_with(dir, vec![("main.snxsch", sheet_with_diagram())]);
     select(&mut app, diagram_id());
     (app, paths[0].clone())
@@ -129,7 +132,7 @@ fn undo(app: &mut Signex) {
     send(app, Message::Edit(EditMsg::Undo));
 }
 
-fn select(app: &mut Signex, id: Uuid) {
+pub(super) fn select(app: &mut Signex, id: Uuid) {
     app.interaction_state.active_canvas_mut().selected =
         vec![SelectedItem::new(id, SelectedKind::Drawing)];
     app.update_selection_info();

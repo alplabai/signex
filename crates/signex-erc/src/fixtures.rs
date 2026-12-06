@@ -41,7 +41,7 @@ pub(crate) fn empty() -> ErcContext {
 }
 
 /// A diagram with one lane, `lane`, that matches no net, bound when
-/// `bound_as` names the lane's old name.
+/// `bound_as` names the lane's old name; the bound net, D2, is the sheet's.
 fn timing_lane(lane: &str, bound_as: Option<&str>) -> crate::timing::ErcTiming {
     let bindings = bound_as
         .map(|old| signex_types::schematic::LaneBinding {
@@ -63,7 +63,7 @@ fn timing_lane(lane: &str, bound_as: Option<&str>) -> crate::timing::ErcTiming {
             }],
             bindings,
         }],
-        sheet_nets: Vec::new(),
+        sheet_nets: vec!["D2".into()],
     }
 }
 

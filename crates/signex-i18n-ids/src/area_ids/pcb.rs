@@ -297,5 +297,6 @@ define_ids! {
     PCB_REANNOTATE_COMMAND_REFUSED = "pcb-reannotate-command-refused";
     PCB_POCKET_DEPTH_UNPLACED = "pcb-pocket-depth-unplaced";
     PCB_PASTE_LAYER_MISSING = "pcb-paste-layer-missing";
+    PCB_CUT_KEPT_BLANKET_POURS = "pcb-cut-kept-blanket-pours";
     PCB_PASTE_UNKNOWN_DIMENSIONS = "pcb-paste-unknown-dimensions";
 }

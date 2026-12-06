@@ -9,9 +9,13 @@
 #
 #   inline_style_closures   `.style(|`, `.style(move |` or `<mod>::Style {`
 #   raw_colors              `Color::from_rgb`, `from_rgba`, `from_rgb8`, `from_rgba8`,
-#                           a `Color { .. }` literal or a `parse_hex(` call; a
-#                           `-> Color {` or `for Color {` (a body, not a colour)
-#                           is not counted
+#                           `parse_hex("…")` on a written hex code, or a
+#                           `Color { .. }` literal that sets `r`, `g` or `b` (in
+#                           any order, on any line of the literal) or spreads
+#                           a type or constant (`..Color::BLACK`, `..BLACK`).
+#                           Only alpha over a lowercase name (`..ink`,
+#                           `..ti(tokens.text)`) is free. A `-> Color {`, `for Color {` or
+#                           `impl Color {` (a body, not a colour) is not counted
 #   numeric_padding_spacing `.padding(` / `.spacing(` with a numeric literal
 #
 # A line counts once per kind; comment lines are not counted.
@@ -53,17 +57,56 @@ found_counts() {
   done < <(listed_files)
   ((${#files[@]})) || return 0
   printf '%s\0' "${files[@]}" | xargs -0 awk '
+    # The index just past the `{` of the first `Color {` in `s` that opens a
+    # literal, 0 for none. `Color {` after `->`, `for` or `impl` opens a body.
+    function open_at(s,    off, rest, p, pre) {
+      off = 0
+      rest = s
+      while (match(rest, /Color[[:space:]]*\{/)) {
+        p = off + RSTART
+        pre = substr(s, 1, p - 1)
+        if (pre !~ /[A-Za-z0-9_]$/ && pre !~ type_pos) return p + RLENGTH
+        off = p + RLENGTH - 1
+        rest = substr(s, off + 1)
+      }
+      return 0
+    }
+    # Walks `s` inside an open literal (state: lit, depth, want_field,
+    # counted). Sets hit when a field of the literal builds a colour; returns
+    # the index just past the closing `}`, or 0 while the literal stays open.
+    function scan(s,    i, c, field) {
+      for (i = 1; i <= length(s); i++) {
+        c = substr(s, i, 1)
+        if (want_field && c ~ /[[:space:]]/) continue
+        if (want_field) {
+          want_field = 0
+          field = substr(s, i)
+          if (!counted && (field ~ channel || field ~ const_spread)) {
+            hit = 1
+            counted = 1
+          }
+        }
+        if (c ~ /[{([]/) depth++
+        else if (c ~ /[)\]]/) depth--
+        else if (c == "}" && --depth == 0) { lit = 0; return i + 1 }
+        else if (c == "," && depth == 1) want_field = 1
+      }
+      return 0
+    }
     BEGIN {
       kinds[1] = "inline_style_closures"
       pats[1]  = "\\.style\\((move[[:space:]]+)?\\||[a-z_]+::Style[[:space:]]*\\{"
       kinds[2] = "raw_colors"
-      # A literal that sets the red channel builds a colour; one that only
-      # sets alpha over a token (`Color { a: 0.4, ..ink }`) does not count.
-      pats[2]  = "Color::from_rgba?8?\\(|parse_hex\\(|(^|[^A-Za-z0-9_])Color[[:space:]]*\\{[[:space:]]*r[[:space:]]*[:,]"
-      # A `Color {` that ends its line, unless it opens a body
-      # (`-> Color {`, `for Color {`): the next line decides.
-      open_lit = "(^|[^A-Za-z0-9_])Color[[:space:]]*\\{[[:space:]]*$"
-      type_pos = "(->|[^A-Za-z0-9_]for)[[:space:]]+([A-Za-z0-9_]+::)*Color[[:space:]]*\\{[[:space:]]*$"
+      # `parse_hex(` counts only on a written code: the parser itself and a
+      # validity check on typed text build no colour.
+      pats[2]  = "Color::from_rgba?8?\\(|parse_hex\\([[:space:]]*\""
+      # `Color { .. }` literals are walked by scan(): one counts when it sets
+      # a channel or spreads a type or constant path (`..Color::BLACK`,
+      # `..BLACK`); alpha over a lowercase name, a variable or a token call
+      # (`Color { a: 0.4, ..ink }`, `..ti(tokens.text)`), does not.
+      type_pos = "(->[[:space:]]*|(^|[^A-Za-z0-9_])(for|impl)[[:space:]]+)([A-Za-z0-9_]+::)*$"
+      channel = "^[rgb][[:space:]]*([:,}]|$)"
+      const_spread = "^\\.\\.[[:space:]]*([a-z_][A-Za-z0-9_]*::)*[A-Z]"
       kinds[3] = "numeric_padding_spacing"
       pats[3]  = "\\.(padding|spacing)\\(([^)]*[^A-Za-z0-9_.])?[0-9]"
     }
@@ -86,10 +129,19 @@ found_counts() {
       }
       if (line ~ /^[[:space:]]*#\[cfg\(test\)\]/) { pending = 1; next }
       if (line ~ /^[[:space:]]*\/\//) { next }
-      split_red = (lit && line ~ /^[[:space:]]*r[[:space:]]*[:,]/)
-      lit = (line ~ open_lit && line !~ type_pos)
+      hit = 0
+      rest = line
+      if (lit) {
+        e = scan(rest)
+        rest = e ? substr(rest, e) : ""
+      }
+      while (rest != "" && (o = open_at(rest))) {
+        lit = 1; depth = 1; want_field = 1; counted = 0
+        e = scan(substr(rest, o))
+        rest = e ? substr(rest, o + e - 1) : ""
+      }
       for (i = 1; i <= 3; i++)
-        if (line ~ pats[i] || (i == 2 && split_red)) n[FILENAME " " kinds[i]]++
+        if (line ~ pats[i] || (i == 2 && hit)) n[FILENAME " " kinds[i]]++
     }
     END { for (k in n) print k, n[k] }
   ' | sort

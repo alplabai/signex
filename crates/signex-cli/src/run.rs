@@ -60,6 +60,22 @@ pub struct RunReport {
     pub commands: u64,
     /// Lines whose status was not ok.
     pub not_ok: u64,
+    /// Typed timing sources a headless run ended with unwritten (#3579): the
+    /// run exits 1 when there is any.
+    pub unwritten_drafts: u64,
+    /// The lines naming them that `main` prints on standard error: set only
+    /// when the log level hid the app's own warning line, so each is said
+    /// once (`unwritten_lines_to_print`).
+    pub unwritten_lines: Vec<String>,
+}
+
+impl RunReport {
+    /// Whether the run exits 0: every line ok and nothing typed left
+    /// unwritten.
+    #[must_use]
+    pub fn is_ok(&self) -> bool {
+        self.not_ok == 0 && self.unwritten_drafts == 0
+    }
 }
 
 /// Where the commands of a run go.
@@ -182,9 +198,15 @@ fn run_headless(
     if options.capabilities.contains(&Capability::RunCells) {
         session.allow_cells(signex_app::headless::user_cell_trust_answers());
     }
-    let report = drive(&mut session, options, input, out)?;
+    let mut report = drive(&mut session, options, input, out)?;
 
-    let unsaved = session.finish()?;
+    let (unsaved, unwritten) = session.finish()?;
+    // Each was said at the end, in Messages and on standard error, as every
+    // worded warning is (#3579). A log level that hides warnings hid it, so
+    // `main` prints it then: the reason before the exit 1, once.
+    report.unwritten_drafts = unwritten.len() as u64;
+    report.unwritten_lines =
+        unwritten_lines_to_print(diagnostics::configured_level_label(), unwritten);
     let saves = options.capabilities.contains(&Capability::Save);
     let note = if unsaved.is_empty() {
         "no unsaved changes".to_string()
@@ -204,6 +226,23 @@ fn run_headless(
     Ok(report)
 }
 
+/// Whether the log level `label` (`configured_level_label`) prints a
+/// warning on standard error.
+fn shows_warnings(label: &str) -> bool {
+    !matches!(label, "off" | "error")
+}
+
+/// The unwritten-draft `lines` `main` must print itself at the log level
+/// `label`: all of them when it hides warnings, else none (the app's
+/// warning line already said each).
+fn unwritten_lines_to_print(label: &str, lines: Vec<String>) -> Vec<String> {
+    if shows_warnings(label) {
+        Vec::new()
+    } else {
+        lines
+    }
+}
+
 /// Read the commands (one, or a line each from `input`) and print one result
 /// line for each, stopping at the first that is not ok unless `--keep-going`.
 fn drive(
@@ -215,6 +254,8 @@ fn drive(
     let mut report = RunReport {
         commands: 0,
         not_ok: 0,
+        unwritten_drafts: 0,
+        unwritten_lines: Vec::new(),
     };
     let mut emit_line = |line: &ResultLine| -> Result<(), String> {
         report.commands += 1;
@@ -286,6 +327,39 @@ mod tests {
     use super::*;
     use crate::cli::{Invocation, parse};
     use crate::protocol::{Mode, Status};
+
+    fn report(not_ok: u64, unwritten_drafts: u64) -> RunReport {
+        RunReport {
+            commands: 1,
+            not_ok,
+            unwritten_drafts,
+            unwritten_lines: Vec::new(),
+        }
+    }
+
+    /// #3579: a run that ends with a typed timing source unwritten exits 1
+    /// (`main` maps `is_ok` to the exit code); a clean run exits 0.
+    #[test]
+    fn an_unwritten_timing_draft_fails_the_run() {
+        assert!(report(0, 0).is_ok(), "exit 0");
+        assert!(!report(0, 1).is_ok(), "exit 1: a draft left unwritten");
+        assert!(!report(1, 0).is_ok(), "exit 1: a line not ok");
+    }
+
+    /// #3579: at a level that hides warnings the CLI prints the unwritten
+    /// drafts itself; where the worded warning shows, it does not again.
+    #[test]
+    fn the_unwritten_lines_are_printed_once_at_any_level() {
+        let lines = || vec!["one".to_string(), "two".to_string()];
+        for label in ["off", "error"] {
+            let printed = unwritten_lines_to_print(label, lines());
+            assert_eq!(printed, lines(), "{label}: the CLI prints them");
+        }
+        for label in ["warn", "info", "debug", "trace"] {
+            let printed = unwritten_lines_to_print(label, lines());
+            assert!(printed.is_empty(), "{label}: the warning said them");
+        }
+    }
 
     /// A runner that answers every command with `data`.
     struct Answers(serde_json::Value);
