@@ -282,6 +282,9 @@ pub(super) mod fixture {
 mod layout_tests;
 
 #[cfg(test)]
+mod stack_layout_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use signex_types::pcb_layer::InnerCopper;
