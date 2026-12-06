@@ -20,6 +20,10 @@ use super::metrics::{
 };
 use crate::styles::TypeScale;
 
+mod protection;
+
+pub use protection::{RULE_OPENING_MM, SectionProtection};
+
 /// The drawn width of the largest via ring, in view units.
 const VIA_DRAWN: f32 = 44.0;
 /// The first and last copper row of the side view, in view units.
@@ -52,9 +56,14 @@ pub struct ViaSectionSpec {
     /// The first and last copper layer the via spans, 0-based, top first.
     pub span: (usize, usize),
     /// Rows of the span whose ring was removed (#3499), 0-based, top
-    /// first: drawn as the bare barrel. A via style has none; only a placed
-    /// via's side view would set them.
+    /// first: drawn as the bare barrel. A via style has none; a placed via
+    /// or through-hole pad sets them (#3618).
     pub bare_rows: Vec<usize>,
+    /// The muted caption on each bare row, "ring removed" (mockup row 96b).
+    pub bare_label: Option<Label<'static>>,
+    /// The mask, tent, fill, plug and caps on each face (`protection`);
+    /// `None` draws none, as for a selection whose vias differ.
+    pub protection: Option<SectionProtection>,
     pub diameter_mm: f64,
     pub hole_mm: f64,
     /// A laser via: a tapered, filled barrel.
@@ -179,7 +188,17 @@ pub fn via_section_illustration(spec: &ViaSectionSpec) -> Illustration {
             }
         }
         parts.push(Part::new(line(x, y, SECTION_X.1, y), plane));
+        // A row outside the span is never bare (mockup row 96b).
+        let is_bare = spec.bare_rows.contains(&row) && y > g.barrel.0 && y < g.barrel.1;
+        if let Some(label) = spec.bare_label.as_ref().filter(|_| is_bare) {
+            parts.push(note(
+                Point::new(SECTION_X.1 - 2.0, y - 2.0),
+                label.clone(),
+                Anchor::End,
+            ));
+        }
     }
+    parts.extend(protection::parts(spec, &g));
     for &vx in &g.via_x {
         parts.extend(barrel(&g, vx, spec.is_micro, muted));
     }

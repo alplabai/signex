@@ -34,6 +34,7 @@ mod net_info;
 mod pad;
 mod pour_shape;
 mod rows;
+mod side_view;
 mod stack_rows;
 mod track;
 mod unstored;
@@ -61,6 +62,7 @@ pub(crate) use dimension::{is_dimension_length, typed_length_mm};
 #[cfg(test)]
 pub(crate) use drawing::graphic::corner_notes;
 pub use facts::PairFacts;
+pub use facts::SideViewFacts;
 pub use facts::ViaTypeChoice;
 pub use facts::{
     ArcFacts, AreaLayerChoice, DimensionFacts, DimensionStyleFacts, Editability, GraphicFacts,

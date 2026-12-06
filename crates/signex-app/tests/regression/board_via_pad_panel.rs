@@ -10,7 +10,7 @@ use signex_app::app::{EditMsg, FileMsg, Message, Signex};
 use signex_app::diagnostics;
 use signex_app::dock::DockMessage;
 use signex_app::panels::pcb_primitive_properties::{
-    PcbPrimitiveFacts, PrimitiveField, PrimitiveTarget, ViaMsg,
+    PcbPrimitiveFacts, PrimitiveField, PrimitiveTarget, SideViewFacts, ViaMsg,
 };
 use signex_app::panels::{PanelMsg, PcbPrimitiveMsg};
 use signex_app::pcb_canvas::PcbCanvasMsg;
@@ -534,6 +534,182 @@ fn a_through_hole_pad_keeps_its_stack() {
         "Multi-Layer"
     );
     assert_eq!(pad.component_designator.as_deref(), Some("U1"));
+}
+
+/// The side view the panel shows (#3618, mockup row 96b): a via's or a
+/// pad's, `None` when it shows none.
+fn side_view(app: &Signex) -> Option<SideViewFacts> {
+    match facts(app) {
+        PcbPrimitiveFacts::Via(via) => via.side,
+        PcbPrimitiveFacts::Pad(pad) => pad.side,
+        _ => panic!("a via or pad panel shows"),
+    }
+}
+
+fn add_to_selection(app: &mut Signex, x: f64) {
+    send(
+        app,
+        Message::PcbCanvas(PcbCanvasMsg::Clicked {
+            at: Point::new(x, 10.0),
+            tolerance_mm: 0.05,
+            mode: ClickMode::Add,
+        }),
+    );
+}
+
+/// The rows of the span that keep their ring.
+fn ringed(side: &SideViewFacts) -> Vec<usize> {
+    (side.span.0..=side.span.1)
+        .filter(|row| !side.bare_rows.contains(row))
+        .collect()
+}
+
+/// #3618: a through via whose L2 ring was removed shows L2 as a bare row
+/// and its pads on L1, L3 and L4, on the board's four rows.
+#[test]
+fn a_via_with_its_l2_ring_removed_shows_l2_bare_and_the_others_with_pads() {
+    let mut b = board();
+    b.vias[0].removed_rings = vec!["Inner1Copper".into()];
+    let mut f = open(b);
+    select_via(&mut f, 40.0, V1);
+    let side = side_view(&f.app).expect("one via shows its side view");
+    assert_eq!(side.copper.len(), 4, "the board's copper rows");
+    assert_eq!(side.span, (0, 3));
+    assert_eq!(side.bare_rows, [1], "L2 is bare");
+    assert_eq!(ringed(&side), [0, 2, 3]);
+    assert!(!side.is_micro);
+    assert!(side.depth_mm > 0.0);
+}
+
+/// #3618: a blind via (L1 to L2) draws only its span; L3 and L4 are
+/// outside it and are never bare.
+#[test]
+fn a_blind_via_shows_only_its_span() {
+    let mut f = open_board();
+    select_via(&mut f, 52.0, V3);
+    let side = side_view(&f.app).expect("one via shows its side view");
+    assert_eq!(side.copper.len(), 4);
+    assert_eq!(side.span, (0, 1));
+    assert!(side.bare_rows.is_empty());
+    let through = {
+        select_via(&mut f, 40.0, V1);
+        side_view(&f.app).expect("the through via")
+    };
+    assert!(
+        side.depth_mm < through.depth_mm,
+        "the blind via drills less"
+    );
+}
+
+/// #3618: a removed-ring token the via does not span (L3 on a blind
+/// L1–L2 via) or the board does not have (Inner 5 on four layers) draws
+/// no bare row.
+#[test]
+fn stale_ring_tokens_show_no_bare_row() {
+    let mut b = board();
+    b.vias[0].removed_rings = vec!["Inner5Copper".into()];
+    b.vias[2].removed_rings = vec!["Inner2Copper".into(), "BottomCopper".into()];
+    let mut f = open(b);
+    select_via(&mut f, 40.0, V1);
+    let side = side_view(&f.app).expect("the through via");
+    assert!(side.bare_rows.is_empty(), "{:?}", side.bare_rows);
+    assert_eq!(ringed(&side), [0, 1, 2, 3]);
+    select_via(&mut f, 52.0, V3);
+    let side = side_view(&f.app).expect("the blind via");
+    assert!(side.bare_rows.is_empty(), "{:?}", side.bare_rows);
+    assert_eq!(side.span, (0, 1));
+}
+
+/// #3618, the panel's mixed rule: two vias show the side view only when
+/// they agree on span and removed rings; otherwise none is drawn.
+#[test]
+fn a_mixed_selection_shows_no_side_view() {
+    let mut b = board();
+    b.vias[0].removed_rings = vec!["Inner1Copper".into()];
+    let mut f = open(b.clone());
+    select_via(&mut f, 40.0, V1);
+    add_to_selection(&mut f.app, 44.0);
+    let PcbPrimitiveFacts::Via(via) = facts(&f.app) else {
+        panic!("the via panel shows");
+    };
+    assert_eq!(via.common.target.items.len(), 2, "V1 and V2");
+    assert_eq!(via.side, None, "L2 removed on one, kept on the other");
+
+    select_via(&mut f, 40.0, V1);
+    add_to_selection(&mut f.app, 52.0);
+    assert_eq!(side_view(&f.app), None, "a through and a blind via");
+
+    b.vias[1].removed_rings = vec!["Inner1Copper".into()];
+    let mut f = open(b);
+    select_via(&mut f, 40.0, V1);
+    add_to_selection(&mut f.app, 44.0);
+    let side = side_view(&f.app).expect("both agree");
+    assert_eq!(side.bare_rows, [1]);
+}
+
+/// #3618 (mockup row 96b's multi-selection rule, Caner 2026-12-06): vias
+/// of one type and the same removed rings that differ in protection, or in
+/// a face's mask expansion, show no side view at all.
+#[test]
+fn vias_that_differ_in_protection_show_no_side_view() {
+    use signex_types::pcb::MaskExpansion;
+    let mut b = board();
+    b.vias[1].attributes.top.tented = true;
+    let mut f = open(b);
+    select_via(&mut f, 40.0, V1);
+    add_to_selection(&mut f.app, 44.0);
+    assert_eq!(side_view(&f.app), None, "one tented, one open");
+
+    let mut b = board();
+    b.vias[1].attributes.bottom.expansion = MaskExpansion::Manual { mm: 0.2 };
+    let mut f = open(b);
+    select_via(&mut f, 40.0, V1);
+    add_to_selection(&mut f.app, 44.0);
+    assert_eq!(side_view(&f.app), None, "the bottom openings differ");
+}
+
+/// #3618: two through-hole pads whose solder mask expansion differs show no
+/// side view; with the same, they show one.
+#[test]
+fn through_hole_pads_that_differ_in_mask_expansion_show_no_side_view() {
+    use signex_types::pcb_pad_mask::MaskValue;
+    let pair = |solder: Option<MaskValue>| {
+        let mut b = board();
+        let mut th = pad(Uuid::from_u128(0x304), "3", 2.0, false);
+        th.mask.solder = solder;
+        b.footprints[0].pads.push(th);
+        let mut f = open(b);
+        click(&mut f.app, 60.0, 10.0);
+        add_to_selection(&mut f.app, 62.0);
+        let PcbPrimitiveFacts::Pad(pad) = facts(&f.app) else {
+            panic!("the pad panel shows");
+        };
+        assert_eq!(pad.common.target.items.len(), 2, "both pads");
+        pad.side
+    };
+    assert_eq!(
+        pair(Some(MaskValue::Length { mm: 0.2 })),
+        None,
+        "one pad opens wider"
+    );
+    assert!(pair(None).is_some(), "both follow the rule");
+}
+
+/// #3618 (mockup row 96b, Caner 2026-12-06): a through-hole pad with an
+/// inner ring removed shows that row bare; an outer token is stale, and a
+/// surface pad has no side view.
+#[test]
+fn a_through_hole_pad_with_an_inner_ring_removed_shows_the_bare_row() {
+    let mut b = board();
+    b.footprints[0].pads[0].removed_rings = vec!["Inner2Copper".into(), "TopCopper".into()];
+    let mut f = open(b);
+    click(&mut f.app, 60.0, 10.0);
+    let side = side_view(&f.app).expect("a through-hole pad shows its side view");
+    assert_eq!(side.span, (0, 3));
+    assert_eq!(side.bare_rows, [2], "L3 bare, the Top token stale");
+    assert_eq!(ringed(&side), [0, 1, 3]);
+    click(&mut f.app, 65.0, 10.0);
+    assert_eq!(side_view(&f.app), None, "a surface pad has none");
 }
 
 fn smd_mask(app: &Signex) -> signex_types::pcb_pad_mask::PadMask {

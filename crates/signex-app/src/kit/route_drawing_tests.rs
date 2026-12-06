@@ -28,6 +28,8 @@ fn spec(span: (usize, usize), diameter: f64, hole: f64) -> ViaSectionSpec {
         copper: four_layers(),
         span,
         bare_rows: Vec::new(),
+        bare_label: None,
+        protection: None,
         diameter_mm: diameter,
         hole_mm: hole,
         is_micro: false,
@@ -78,6 +80,38 @@ fn a_bare_row_has_no_pad_and_the_barrel_runs_through_it() {
     assert_eq!(g.pads, vec![0, 3]);
     assert_eq!(g.barrel, full.barrel);
     assert!(via_section_illustration(&bare).visible_parts().count() > 0);
+}
+
+/// The texts `spec`'s side view draws.
+fn drawn_texts(spec: &ViaSectionSpec) -> Vec<String> {
+    via_section_illustration(spec)
+        .visible_parts()
+        .filter_map(|p| match &p.primitive {
+            Primitive::Label(l) => Some(l.text.as_str().to_owned()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// #3618 (mockup row 96b): a placed via's bare row keeps its name and
+/// carries the "ring removed" caption, once per bare row; a via style has
+/// no caption to draw.
+#[test]
+fn a_bare_row_carries_its_caption_once() {
+    let mut bare = spec((0, 3), 0.6, 0.3);
+    bare.bare_rows = vec![1];
+    bare.bare_label = Some(label("ring removed"));
+    let texts = drawn_texts(&bare);
+    let captions = texts.iter().filter(|t| *t == "ring removed").count();
+    assert_eq!(captions, 1, "{texts:?}");
+    for name in ["L1", "L2", "L3", "L4"] {
+        assert!(texts.iter().any(|t| t == name), "{name} in {texts:?}");
+    }
+    bare.bare_rows = vec![1, 2];
+    let two = drawn_texts(&bare);
+    assert_eq!(two.iter().filter(|t| *t == "ring removed").count(), 2);
+    let style = drawn_texts(&spec((0, 3), 0.6, 0.3));
+    assert!(!style.iter().any(|t| t == "ring removed"), "{style:?}");
 }
 
 /// The rows follow the stack: the core gap is the widest, and a thin

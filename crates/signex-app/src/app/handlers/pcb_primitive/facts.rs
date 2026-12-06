@@ -441,6 +441,7 @@ pub(super) fn via_facts(
         min_drill: None,
         reaches: (true, true),
         view_layer: None,
+        side: super::side_view::via_side(board, &stack, vias),
     };
     stack_facts::fill_via_type_facts(&mut facts, board, &stack, vias, rules, plating, i18n);
     facts
@@ -538,6 +539,7 @@ pub(super) fn pad_facts(
         .flatten(),
         paste_mask,
         solder_mask,
+        side: super::side_view::pad_side(board, &only_pads),
     }
 }
 
