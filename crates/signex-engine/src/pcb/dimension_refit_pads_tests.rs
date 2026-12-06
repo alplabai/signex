@@ -290,6 +290,12 @@ fn a_turned_bottom_side_pad_is_measured_where_it_sits_and_followed_as_it_turns_a
         .execute(BoardCommand::Flip { footprint: U2 })
         .unwrap();
     let flipped = pad_centre(engine.board(), U2, TURNED);
+    assert!(!close(flipped, turned), "the pad moved with the flip");
+    // `flip_footprint` puts U2 on the top and its rotation to
+    // (-180).rem_euclid(360) = 180. `Placement::to_world` on the top does
+    // not mirror: local (2, 0) turned half way round is (-2, 0), and from
+    // (30, 10) that is (28, 10).
+    assert!(close(flipped, p(28.0, 10.0)), "{flipped:?}");
     assert!(close(dimension(&engine, 0x53).start, flipped));
     assert_eq!(dimension(&engine, 0x53).value_text(), "⌀1.60mm");
     assert!(close(dimension(&engine, 0x54).start, flipped));
