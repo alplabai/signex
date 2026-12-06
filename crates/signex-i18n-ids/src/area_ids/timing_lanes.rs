@@ -32,4 +32,5 @@ define_ids! {
     TIMING_LANES_PROBE = "timing-lanes-probe";
     TIMING_LANES_PROBE_PINS = "timing-lanes-probe-pins";
     TIMING_LANES_PROBE_NONE = "timing-lanes-probe-none";
+    TIMING_LANES_NET_UNKNOWN = "timing-lanes-net-unknown";
 }

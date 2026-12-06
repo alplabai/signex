@@ -37,8 +37,9 @@ fn label(text: &str) -> Label {
     Label::new(text, Point::new(0.0, 0.0), LabelType::Net)
 }
 
-/// One sheet: nets CLK, HOLD_N and Hold_N, and the diagram, its lane DQ2
-/// (index 3, after a spacer) bound as DATA2 to D2.
+/// One sheet: nets CLK, HOLD_N, Hold_N, D2 and WP, and the diagram, its
+/// lane DQ2 (index 3, after a spacer) bound as DATA2 to D2. A binding to a
+/// net the design lacks is unmatched (#3575), so D2 and WP are labelled.
 fn app_in(dir: &Path) -> (Signex, PathBuf) {
     let (mut app, _task) = Signex::new();
     let mut diagram = SchTimingDiagram::new(
@@ -55,7 +56,13 @@ fn app_in(dir: &Path) -> (Signex, PathBuf) {
     });
     let sheet = SchematicSheet {
         paper_size: "A4".into(),
-        labels: vec![label("CLK"), label("HOLD_N"), label("Hold_N")],
+        labels: vec![
+            label("CLK"),
+            label("HOLD_N"),
+            label("Hold_N"),
+            label("D2"),
+            label("WP"),
+        ],
         drawings: vec![SchDrawing::TimingDiagram(diagram)],
         ..Default::default()
     };
@@ -255,6 +262,51 @@ fn bind_timing_lane_headless_binds_and_unbinds_in_one_step_each() {
     let refused = bind(&mut app, &["lane=9", "net=X"]);
     let is_refused = matches!(refused, CommandOutcome::Disabled { .. });
     assert!(is_refused, "{refused:?}");
+}
+
+/// #3575: a net no sheet of the design names is refused, saying which;
+/// nothing is bound and no undo step is made.
+#[test]
+fn bind_timing_lane_refuses_a_net_the_design_lacks() {
+    use signex_i18n::RenderTranslatable as _;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let (mut app, path) = app_in(dir.path());
+    let document = format!("document={}", path.display());
+    let uuid = format!("id={}", diagram_id());
+    let before = bindings(&app);
+    let revision = |app: &Signex| {
+        app.document_state
+            .active_engine()
+            .expect("engine")
+            .revision()
+    };
+    let at = revision(&app);
+
+    let operands = [document.as_str(), uuid.as_str(), "lane=0", "net=NOPE"];
+    let refused = run(&mut app, "bind_timing_lane", &operands);
+    let CommandOutcome::Disabled { reason } = &refused else {
+        panic!("not refused: {refused:?}");
+    };
+    let reason = reason.render_en_us();
+    assert!(reason.contains("NOPE"), "{reason}");
+    assert!(reason.contains("is not a net of this design"), "{reason}");
+    assert_eq!(bindings(&app), before);
+    assert_eq!(revision(&app), at, "no undo step");
+
+    // A net of the design binds; a lane the diagram lacks is still refused
+    // for the lane, with a known net.
+    let operands = [document.as_str(), uuid.as_str(), "lane=0", "net=CLK"];
+    let answer = answered(run(&mut app, "bind_timing_lane", &operands));
+    assert_eq!(answer["changed"], true);
+    let operands = [document.as_str(), uuid.as_str(), "lane=9", "net=CLK"];
+    let refused = run(&mut app, "bind_timing_lane", &operands);
+    let CommandOutcome::Disabled { reason } = &refused else {
+        panic!("not refused: {refused:?}");
+    };
+    assert!(
+        !reason.render_en_us().contains("is not a net"),
+        "{refused:?}"
+    );
 }
 
 #[test]

@@ -49,3 +49,5 @@ timing-lanes-probe-pins = { $lane } lane ↔ net { $net } · { $count ->
        *[other] { $count } pins
     } ({ $pins })
 timing-lanes-probe-none = Lane { $lane } matches no net
+# `bind_timing_lane` refusing a net no sheet of the design names (#3575).
+timing-lanes-net-unknown = { $net } is not a net of this design; nothing was bound

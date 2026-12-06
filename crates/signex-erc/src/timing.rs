@@ -1,6 +1,7 @@
 //! The timing lane rules (#3522, mockup #85): `timing_lane_unmatched`, a
-//! named lane of a timing diagram that stands for no net (none matches, or
-//! several match ignoring case and none is bound), and
+//! named lane of a timing diagram that stands for no net (none matches,
+//! several match ignoring case and none is bound, or it is bound to a net
+//! the design does not have, which the message names), and
 //! `timing_lane_binding_stale`, a binding made when its lane had another
 //! name. Both Info, one finding per lane at its band's centre. Which net a
 //! lane stands for is `signex_net::link_lanes`'s answer, never decided here.
@@ -148,7 +149,13 @@ pub(crate) fn timing_lanes(ctx: &ErcContext, project_nets: &[String], out: &mut 
             let item = SelectedItem::new(diagram.uuid, SelectedKind::Drawing);
             let tag = format!("lane-{}", link.lane);
             if matches!(link.how, LaneHow::None | LaneHow::Ambiguous) {
-                let message = format!("Lane {} of {} matches no net", link.name, diagram.name);
+                let message = match &link.missing_net {
+                    Some(net) => format!(
+                        "Lane {} of {} is bound to {net}, which is not a net of this design",
+                        link.name, diagram.name
+                    ),
+                    None => format!("Lane {} of {} matches no net", link.name, diagram.name),
+                };
                 out.push(
                     Diagnostic::new(RuleKind::TimingLaneUnmatched, message, lane.at)
                         .with_primary(item)

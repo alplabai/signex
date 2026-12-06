@@ -272,7 +272,15 @@ fn highlighting_a_net_lights_its_lanes() {
 
 #[test]
 fn a_bound_lane_follows_its_bus_member() {
-    let mut p = probe();
+    // The bus D[0..3] on the other sheet: a binding to a net the design
+    // lacks is unmatched (#3575), so D3 must be a member of the project.
+    let mut other = sheet_with_net("R2", "SCK", &[]);
+    other.labels.push(signex_types::schematic::Label::new(
+        "D[0..3]",
+        Point::new(0.0, 20.0),
+        signex_types::schematic::LabelType::Net,
+    ));
+    let mut p = probe_with(other);
     let bound = SchTimingDiagram {
         bindings: vec![LaneBinding {
             lane: 2,

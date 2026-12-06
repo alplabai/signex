@@ -42,6 +42,15 @@ fn sheet_with(source: &str, name: &str, size_mm: [f64; 2]) -> SchematicSheet {
     sheet
 }
 
+/// A net label `name` on `sheet`, so a binding to `name` is in scope.
+fn net_label(sheet: &mut SchematicSheet, name: &str) {
+    sheet.labels.push(signex_types::schematic::Label::new(
+        name,
+        Point::new(0.0, 0.0),
+        LabelType::Net,
+    ));
+}
+
 fn bind(sheet: &mut SchematicSheet, binding: LaneBinding) {
     if let Some(SchDrawing::TimingDiagram(d)) = sheet.drawings.last_mut() {
         d.bindings.push(binding);
@@ -103,6 +112,7 @@ fn a_project_net_matches_and_two_ignoring_case_do_not() {
 #[test]
 fn a_stale_binding_is_its_own_info_and_not_unmatched() {
     let mut sheet = sheet_with(SPI, "", [0.0, 0.0]);
+    net_label(&mut sheet, "D2");
     bind(
         &mut sheet,
         LaneBinding {
@@ -129,6 +139,7 @@ fn a_stale_binding_is_its_own_info_and_not_unmatched() {
 #[test]
 fn a_current_binding_raises_nothing() {
     let mut sheet = sheet_with(NO_HEAD, "", [0.0, 0.0]);
+    net_label(&mut sheet, "WP");
     bind(
         &mut sheet,
         LaneBinding {
@@ -141,6 +152,39 @@ fn a_current_binding_raises_nothing() {
     let config = ErcConfig::default();
     assert!(found(&sheet, &config, RuleKind::TimingLaneUnmatched).is_empty());
     assert!(found(&sheet, &config, RuleKind::TimingLaneBindingStale).is_empty());
+}
+
+#[test]
+fn a_binding_to_a_net_the_design_lacks_is_unmatched_and_names_the_net() {
+    // Bound to NOPE, never a net; and to D2, a project net, which links.
+    let mut sheet = sheet_with(SPI, "", [0.0, 0.0]);
+    for (lane, name, net) in [(1, "WP_N", "NOPE"), (2, "DQ2", "D2")] {
+        let binding = LaneBinding {
+            lane,
+            lane_name: name.into(),
+            net: net.into(),
+            unknown: Default::default(),
+        };
+        bind(&mut sheet, binding);
+    }
+    let config = ErcConfig::default().with_project_net_names(Arc::new(vec!["D2".into()]));
+    let hits = found(&sheet, &config, RuleKind::TimingLaneUnmatched);
+    assert_eq!(
+        messages(&hits),
+        ["Lane WP_N of spi-read is bound to NOPE, which is not a net of this design"]
+    );
+    assert_eq!(hits[0].severity, Severity::Info);
+    assert!(found(&sheet, &config, RuleKind::TimingLaneBindingStale).is_empty());
+
+    // The same binding once D2 is gone from the project: named, not silent.
+    let hits = found(&sheet, &ErcConfig::default(), RuleKind::TimingLaneUnmatched);
+    assert_eq!(
+        messages(&hits),
+        [
+            "Lane WP_N of spi-read is bound to NOPE, which is not a net of this design",
+            "Lane DQ2 of spi-read is bound to D2, which is not a net of this design"
+        ]
+    );
 }
 
 #[test]
