@@ -147,10 +147,10 @@ fn a_picked_file_builds_the_preview() {
     assert_eq!(app.pin_import_subtitle().as_deref(), Some("pins.csv"));
     let plan = app.pin_import_plan().expect("a plan");
     assert_eq!(plan.paths, vec![power.clone(), logic.clone()]);
-    let planned = planned(&app);
-    assert_eq!(planned.rows.len(), 4, "two pins on each of two sheets");
-    assert!(planned.rows.iter().all(|r| r.state == PinRowState::New));
-    assert!(planned.unmatched.is_empty());
+    let first = planned(&app);
+    assert_eq!(first.rows.len(), 4, "two pins on each of two sheets");
+    assert!(first.rows.iter().all(|r| r.state == PinRowState::New));
+    assert!(first.unmatched.is_empty());
     assert!(labels_on(&app, &power).is_empty(), "nothing changes yet");
 
     send(&mut app, PinImportMsg::PartChanged("U9".to_string()));
