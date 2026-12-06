@@ -481,3 +481,45 @@ fn the_profiles_are_listed_as_the_window_lists_them_and_left_as_they_are() {
     );
     assert_eq!(std::fs::read(dir.join("quiet.snxrules")).unwrap(), quiet);
 }
+
+/// #3625: a project whose stored rule set this build cannot read is checked
+/// with the profile `rules=` names, and its warning names that profile, not
+/// "the User Default profile".
+#[test]
+fn an_unreadable_project_rule_set_warns_with_the_profile_that_ran() {
+    let (_guard, root) = temp_root();
+    let (_home_guard, home) = temp_root();
+    let user_root = user_root(&home);
+    write_user_default(&user_root);
+    write_profile(&user_root, "Quiet", true);
+    let project = project(&root, false);
+    let mut data = signex_types::project::parse_project(&project).expect("project");
+    // A rule set a newer build wrote: kept for re-save, never applied (#1180).
+    data.unknown =
+        serde_json::from_value(json!({"rules": {"schema": 99, "erc": {}}})).expect("unknown keys");
+    signex_types::project::write_project(&project, &data).expect("project");
+
+    let cases = [
+        ("Quiet", "named_profile", "\"Quiet\""),
+        ("user_default", "user_default", "\"User Default\""),
+    ];
+    for (rules, source, named) in cases {
+        let out = check_both_with(&project, &home, rules);
+        let (erc, _) = answers(&out);
+        assert_eq!(erc["rule_set"]["rule_source"], source, "{}", out.stdout);
+        let warnings: Vec<&str> = erc["warnings"]
+            .as_array()
+            .expect("warnings")
+            .iter()
+            .filter_map(Value::as_str)
+            .filter(|w| w.contains("cannot be read by this version"))
+            .collect();
+        assert_eq!(warnings.len(), 1, "{}", out.stdout);
+        assert!(warnings[0].contains(named), "{}", warnings[0]);
+        assert!(
+            !warnings[0].contains("machine's ERC rules"),
+            "{}",
+            warnings[0]
+        );
+    }
+}

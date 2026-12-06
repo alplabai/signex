@@ -13,7 +13,7 @@ use serde_json::{Map, Value};
 use signex_types::project::{DrcRuleSet, RuleProfile};
 
 use super::erc_job::ErcRunInputs;
-use super::erc_run::unrecognised_rule_note;
+use super::erc_run::{UNREADABLE_RULES_NOTE, unrecognised_rule_note};
 use crate::rule_profiles::{self, USER_DEFAULT_PROFILE_NAME};
 
 /// The `rules=` value that names the person's `User Default` profile.
@@ -85,8 +85,21 @@ impl NamedRules {
             profile_name: Some(self.name.clone()),
             sha256: sha256.clone(),
         };
+        // The project's unreadable rule set note names the rules that ran.
+        for note in notes.iter_mut().filter(|n| *n == UNREADABLE_RULES_NOTE) {
+            *note = self.unreadable_project_rules_note();
+        }
         notes.extend(resolved.unrecognised.iter().map(unrecognised_rule_note));
         self.name_in(rule_set, sha256);
+    }
+
+    /// [`UNREADABLE_RULES_NOTE`] for a check that runs this profile.
+    fn unreadable_project_rules_note(&self) -> String {
+        format!(
+            "This project's rule set cannot be read by this version of Signex; it is kept \
+             unchanged, and the rule profile \"{}\" that `rules=` names is used.",
+            self.name
+        )
     }
 
     /// The DRC profile layer `profile` gives, with the report's `rule_set`
