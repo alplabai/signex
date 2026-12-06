@@ -304,6 +304,68 @@ fn a_bound_lane_follows_its_bus_member() {
     assert_eq!(p.lit(), [2], "DATA3 stands for the bus member D3");
 }
 
+impl Probe {
+    /// Store `bindings` on the diagram as one edit; no drawing task runs.
+    fn bind(&mut self, bindings: Vec<LaneBinding>) {
+        let bound = SchTimingDiagram {
+            bindings,
+            ..self.diagram()
+        };
+        let command = signex_engine::Command::UpdateSchDrawing {
+            drawing: SchDrawing::TimingDiagram(bound),
+        };
+        let (outcome, _) = (self.app).apply_engine_commands_reporting(vec![command], true, true);
+        assert_ne!(outcome, MutationOutcome::Failed);
+    }
+
+    /// Hold the highlight on `net` of the project.
+    fn highlight(&mut self, net: &str) {
+        let project = self.app.document_state.projects[0].id;
+        let anchor = signex_net::NetAnchor::new(
+            signex_net::SheetKey::new("root.snxsch"),
+            Uuid::nil(),
+            InstancePath::root(),
+        );
+        self.app.document_view.net_nav.highlight = Some(NetHighlight {
+            project,
+            name: net.into(),
+            anchor,
+            cursor: None,
+            elements: Default::default(),
+        });
+    }
+}
+
+/// #3575 item 11: a binding edit while a highlight is held moves the lit
+/// lanes with it. The edit leaves the source, the drawing and the caption
+/// as they were, so only the sheet's revision in `lit_stamp` says the
+/// lanes must be worked out again.
+#[test]
+fn a_binding_edit_under_a_held_highlight_moves_the_lit_lanes() {
+    let mut p = probe();
+    p.highlight("SCK");
+    p.app.sync_timing_lane_marks();
+    assert_eq!(p.lit(), [0], "the SCK lane, not MISO");
+    assert!(
+        !p.app.sync_timing_lane_marks(),
+        "a second sync with nothing changed changes no mark"
+    );
+
+    p.bind(vec![LaneBinding {
+        lane: 1,
+        lane_name: "MISO".into(),
+        net: "SCK".into(),
+        unknown: Default::default(),
+    }]);
+    p.app.sync_timing_lane_marks();
+    assert_eq!(p.lit(), [0, 1], "MISO now stands for SCK and lights too");
+    assert!(!p.app.sync_timing_lane_marks());
+
+    p.bind(Vec::new());
+    p.app.sync_timing_lane_marks();
+    assert_eq!(p.lit(), [0], "the binding gone, MISO goes dark again");
+}
+
 /// One input builder (`signex_net::sheet_lane_nets`) feeds both: a lane
 /// named after a net only a power port names, on another sheet of the
 /// project, links in Properties and raises nothing in ERC, as the ERC run
