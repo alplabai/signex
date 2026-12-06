@@ -268,6 +268,18 @@ pub(super) const WORKSPACE: &[CommandMetadata] = &[
         flags: CommandFlags::GUI_ONLY,
         ..CommandMetadata::DEFAULT
     },
+    // #3335: the Annotations panel for the palette and the keymap. No
+    // default key; View ▸ Annotations keeps its own menu message.
+    CommandMetadata {
+        id: "open_annotations_panel",
+        category: "panels",
+        label: command_ids::CMD_OPEN_ANNOTATIONS_PANEL,
+        menu_label: None,
+        group: CommandGroup::General,
+        enable: Enablement::Always,
+        flags: CommandFlags::GUI_ONLY,
+        ..CommandMetadata::DEFAULT
+    },
     // Workspace layouts (mockup row 166): View ▸ Window ▸ Layouts. Unbound by default:
     // docs/WORKSPACE_LAYOUTS.md, "Shortcuts".
     CommandMetadata {
