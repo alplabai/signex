@@ -34,7 +34,7 @@ mod xdc_tests;
 use std::collections::HashMap;
 
 pub use csv::{NET_COLUMNS, PIN_COLUMNS};
-pub use plan::{PinPlan, PinPlanError, PinPlanRow, PinRowState, plan};
+pub use plan::{PinPlan, PinPlanError, PinPlanRow, PinRowState, plan, suggest_part};
 
 /// How an assignment names its pin, and so which pin field it matches.
 #[derive(Debug, Clone, PartialEq, Eq)]

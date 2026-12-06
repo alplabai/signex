@@ -274,3 +274,26 @@ fn a_reference_no_symbol_has_is_part_not_found() {
         }
     );
 }
+
+#[test]
+fn a_row_carries_the_way_its_pin_reads_outward() {
+    // The fixture's pins point right from their tip into the body, so the
+    // tip's outward side is left.
+    let doc = sheet();
+    let plan = plan_one(&doc, &[(name("PB1"), "NEW")]);
+    assert_eq!(plan.rows[0].outward, (-1.0, 0.0));
+}
+
+#[test]
+fn the_suggested_part_is_the_first_whose_pins_most_assignments_name() {
+    let doc = sheet();
+    let sheets = [(Path::new("mcu.snxsch"), &doc)];
+    // U1 and R1 both own PA5 and PB1; the first in sheet order wins.
+    let both = file(&[(name("PA5"), "A"), (name("PB1"), "B")]);
+    assert_eq!(suggest_part(&sheets, &both).as_deref(), Some("U1"));
+    // Only a unit-2 pin: U1 (unit 2 is placed) and R1 (unit 1 only) differ.
+    let unit_two = file(&[(number("A1"), "X")]);
+    assert_eq!(suggest_part(&sheets, &unit_two).as_deref(), Some("U1"));
+    let none = file(&[(number("Z9"), "X")]);
+    assert_eq!(suggest_part(&sheets, &none), None);
+}

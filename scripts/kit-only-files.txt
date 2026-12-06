@@ -57,6 +57,7 @@ crates/signex-app/src/app/view/dialogs/new_project/cards.rs
 crates/signex-app/src/app/view/dialogs/new_project/customize.rs
 crates/signex-app/src/app/view/dialogs/notebook_generate.rs
 crates/signex-app/src/app/view/dialogs/parameter_import.rs
+crates/signex-app/src/app/view/dialogs/pin_import.rs
 crates/signex-app/src/app/view/dialogs/project.rs
 crates/signex-app/src/app/view/dialogs/remove.rs
 crates/signex-app/src/app/view/dialogs/rule_editor/pin_matrix.rs

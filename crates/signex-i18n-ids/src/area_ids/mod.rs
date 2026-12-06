@@ -47,6 +47,7 @@ mod panels;
 mod parameter_io;
 mod passive_calculator;
 mod pcb;
+mod pin_import;
 mod pcb_board;
 mod pcb_component;
 mod pcb_graphics;
@@ -156,6 +157,7 @@ pub use panel_body::*;
 pub use panels::*;
 pub use parameter_io::*;
 pub use passive_calculator::*;
+pub use pin_import::*;
 pub use pcb::*;
 pub use pcb_board::*;
 pub use pcb_component::*;
@@ -268,6 +270,7 @@ pub(crate) fn area_lists() -> Vec<crate::MessageId> {
         panels::PANELS,
         parameter_io::PARAMETER_IO,
         passive_calculator::PASSIVE_CALCULATOR,
+        pin_import::PIN_IMPORT,
         pcb::PCB,
         pcb_board::PCB_BOARD,
         pcb_component::PCB_COMPONENT,

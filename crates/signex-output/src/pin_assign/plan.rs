@@ -21,11 +21,12 @@
 //! Assignments no pin takes are listed, with their line; pins of the part no
 //! assignment names are not.
 
+use std::collections::HashSet;
 use std::path::Path;
 
 use signex_net::{net_signatures_at, pt_key};
-use signex_types::schematic::pin_tips;
 use signex_types::schematic::{LibPin, Point, SchematicSheet, Symbol};
+use signex_types::schematic::{pin_outward, pin_tips};
 use uuid::Uuid;
 
 use super::{PinAssignment, PinFile, PinKey};
@@ -53,6 +54,9 @@ pub struct PinPlanRow {
     pub pin_name: String,
     /// The pin's connection point, world mm.
     pub tip: Point,
+    /// Unit vector from the pin's body end to its tip, sheet space: the way
+    /// a label on the tip reads (`signex_types::schematic::pin_outward`).
+    pub outward: (f64, f64),
     pub net: String,
     pub state: PinRowState,
 }
@@ -79,15 +83,15 @@ struct PartPin<'a> {
     tip: Point,
 }
 
-/// The plan for `file` on the part `part_ref` of `project_sheets`.
-pub fn plan(
-    project_sheets: &[(&Path, &SchematicSheet)],
+/// Every pin of every placed unit referenced `part_ref`; `None` when no
+/// symbol has that reference.
+fn part_pins<'a>(
+    project_sheets: &[(&Path, &'a SchematicSheet)],
     part_ref: &str,
-    file: &PinFile,
-) -> Result<PinPlan, PinPlanError> {
+) -> Option<Vec<PartPin<'a>>> {
     let mut found = false;
-    let mut pins: Vec<PartPin<'_>> = Vec::new();
-    for (sheet, (_, doc)) in project_sheets.iter().enumerate() {
+    let mut pins: Vec<PartPin<'a>> = Vec::new();
+    for (sheet, &(_, doc)) in project_sheets.iter().enumerate() {
         for symbol in doc.symbols.iter().filter(|s| s.reference == part_ref) {
             found = true;
             let Some(lib) = doc.body_of(symbol) else {
@@ -101,11 +105,46 @@ pub fn plan(
             }));
         }
     }
-    if !found {
+    found.then_some(pins)
+}
+
+/// The reference whose pins the most assignments of `file` name, the first
+/// such one in sheet order on a tie; `None` when no part takes any. Power
+/// symbols are not parts. It plans nothing: the preview's default part.
+pub fn suggest_part(project_sheets: &[(&Path, &SchematicSheet)], file: &PinFile) -> Option<String> {
+    let mut best: Option<(usize, &str)> = None;
+    let mut seen: HashSet<&str> = HashSet::new();
+    for &(_, doc) in project_sheets {
+        for symbol in doc.symbols.iter().filter(|s| !s.is_power) {
+            let reference = symbol.reference.as_str();
+            if reference.is_empty() || !seen.insert(reference) {
+                continue;
+            }
+            let Some(pins) = part_pins(project_sheets, reference) else {
+                continue;
+            };
+            let named = (file.assignments.iter())
+                .filter(|a| !matching_pins(&pins, &a.key).is_empty())
+                .count();
+            if named > best.map_or(0, |(count, _)| count) {
+                best = Some((named, reference));
+            }
+        }
+    }
+    best.map(|(_, reference)| reference.to_string())
+}
+
+/// The plan for `file` on the part `part_ref` of `project_sheets`.
+pub fn plan(
+    project_sheets: &[(&Path, &SchematicSheet)],
+    part_ref: &str,
+    file: &PinFile,
+) -> Result<PinPlan, PinPlanError> {
+    let Some(pins) = part_pins(project_sheets, part_ref) else {
         return Err(PinPlanError::PartNotFound {
             part_ref: part_ref.to_string(),
         });
-    }
+    };
     let mut plan = PinPlan::default();
     // The row's pin, and the net it is planned for, in row order.
     let mut matched: Vec<(&PartPin<'_>, &PinAssignment)> = Vec::new();
@@ -127,6 +166,7 @@ pub fn plan(
             pin_number: pin.pin.pin.number.clone(),
             pin_name: pin.pin.pin.name.clone(),
             tip: pin.tip,
+            outward: pin_outward(pin.pin, pin.symbol),
             net: assignment.net.clone(),
             state,
         })

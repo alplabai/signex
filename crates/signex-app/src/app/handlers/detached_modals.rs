@@ -107,6 +107,7 @@ impl Signex {
             | ModalId::NetColorPalette
             | ModalId::ParameterManager
             | ModalId::ParameterImport
+            | ModalId::PinImport
             | ModalId::Preferences
             | ModalId::PrintPreview
             | ModalId::BomPreview => return None,

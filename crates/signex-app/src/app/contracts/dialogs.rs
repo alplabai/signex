@@ -111,6 +111,10 @@ pub enum ParameterManagerMsg {
     /// The table's CSV export and import (#1295), routed to
     /// `app::parameter_io`.
     Io(crate::app::parameter_io::ParameterIoMsg),
+    /// Import Pin Assignments (#1303), routed to `app::pin_import`. It sits
+    /// here beside the CSV import: both read a file into a preview that
+    /// applies as one undo step across the project's sheets.
+    PinImport(crate::app::pin_import::PinImportMsg),
     /// The closed project sheets All sheets lists were read from disk, under
     /// read `generation`; `unread` names each sheet that could not be read,
     /// with why.
