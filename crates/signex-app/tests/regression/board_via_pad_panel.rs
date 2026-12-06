@@ -647,6 +647,54 @@ fn a_mixed_selection_shows_no_side_view() {
     assert_eq!(side.bare_rows, [1]);
 }
 
+/// #3618 (mockup row 96b's multi-selection rule, Caner 2026-12-06): vias
+/// of one type and the same removed rings that differ in protection, or in
+/// a face's mask expansion, show no side view at all.
+#[test]
+fn vias_that_differ_in_protection_show_no_side_view() {
+    use signex_types::pcb::MaskExpansion;
+    let mut b = board();
+    b.vias[1].attributes.top.tented = true;
+    let mut f = open(b);
+    select_via(&mut f, 40.0, V1);
+    add_to_selection(&mut f.app, 44.0);
+    assert_eq!(side_view(&f.app), None, "one tented, one open");
+
+    let mut b = board();
+    b.vias[1].attributes.bottom.expansion = MaskExpansion::Manual { mm: 0.2 };
+    let mut f = open(b);
+    select_via(&mut f, 40.0, V1);
+    add_to_selection(&mut f.app, 44.0);
+    assert_eq!(side_view(&f.app), None, "the bottom openings differ");
+}
+
+/// #3618: two through-hole pads whose solder mask expansion differs show no
+/// side view; with the same, they show one.
+#[test]
+fn through_hole_pads_that_differ_in_mask_expansion_show_no_side_view() {
+    use signex_types::pcb_pad_mask::MaskValue;
+    let pair = |solder: Option<MaskValue>| {
+        let mut b = board();
+        let mut th = pad(Uuid::from_u128(0x304), "3", 2.0, false);
+        th.mask.solder = solder;
+        b.footprints[0].pads.push(th);
+        let mut f = open(b);
+        click(&mut f.app, 60.0, 10.0);
+        add_to_selection(&mut f.app, 62.0);
+        let PcbPrimitiveFacts::Pad(pad) = facts(&f.app) else {
+            panic!("the pad panel shows");
+        };
+        assert_eq!(pad.common.target.items.len(), 2, "both pads");
+        pad.side
+    };
+    assert_eq!(
+        pair(Some(MaskValue::Length { mm: 0.2 })),
+        None,
+        "one pad opens wider"
+    );
+    assert!(pair(None).is_some(), "both follow the rule");
+}
+
 /// #3618 (mockup row 96b, Caner 2026-12-06): a through-hole pad with an
 /// inner ring removed shows that row bare; an outer token is stale, and a
 /// surface pad has no side view.
