@@ -925,6 +925,7 @@ pub(super) const ANNOTATIONS: &[(&[&str], Form, &[Input])] = &[
             "find",
             "find_text",
             "find_and_replace",
+            "open_annotations_panel",
             "open_command_palette",
             "open_compiled_design",
             "open_grid_properties",
