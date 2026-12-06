@@ -3,7 +3,6 @@
 //! step, Cancel and Esc drop it.
 
 use iced::Task;
-use signex_engine::ProjectGeneralCommand;
 
 use super::{
     DiffPairClassesMsg, DiffPairClassesState, PairClassField, PairMemberRow, free_name, new_class,
@@ -203,11 +202,18 @@ impl Signex {
             return;
         };
         let history = document.general_history.entry(project_id).or_default();
-        let command = ProjectGeneralCommand::SetDiffPairClasses(classes);
-        if history.apply(&mut project.data, command) {
-            // Classes feed the board, not ERC.
-            document.sync_project_history_dirty(project_id, false);
-            self.refresh_panel_ctx();
+        // The engine holds the name rule too (#2737); OK checked it first,
+        // so a refusal here is a rule the two disagree on.
+        match history.apply_diff_pair_classes(&mut project.data, classes) {
+            Ok(true) => {
+                // Classes feed the board, not ERC.
+                document.sync_project_history_dirty(project_id, false);
+                self.refresh_panel_ctx();
+            }
+            Ok(false) => {}
+            Err(problem) => crate::diagnostics::log_warning(format!(
+                "Differential Pair Classes: not stored, {problem}"
+            )),
         }
     }
 }
