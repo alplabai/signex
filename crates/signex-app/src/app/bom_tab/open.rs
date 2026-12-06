@@ -37,7 +37,8 @@ impl Signex {
             Some(idx) => idx,
             None => {
                 let kind = TabKind::BomStudio(id);
-                let title = self.page_tab_title(&kind).unwrap_or_default();
+                let title =
+                    bom_studio_title(&self.ui_state.i18n, self.document_state.project_by_id(id));
                 self.ensure_bom_studio_tab(id);
                 self.document_state.tabs.push(TabInfo {
                     title,

@@ -50,7 +50,7 @@ fn app_with_alternates() -> (Signex, ProjectId, String) {
     app.document_state.projects[0].data.bom_alternates = vec![BomLineAlternates {
         line: line.clone(),
         rows: vec![key(1001), key(1002), lost_key()],
-        unknown: Default::default(),
+        ..Default::default()
     }];
     app.library.open_libraries.push(OpenLibrary {
         root: PathBuf::from("/tmp/approved/P.snxlib"),
@@ -256,7 +256,7 @@ fn nothing_is_said_when_every_alternate_is_named_or_not_written() {
     app.document_state.projects[0].data.bom_alternates = vec![BomLineAlternates {
         line,
         rows: vec![key(1001)],
-        unknown: Default::default(),
+        ..Default::default()
     }];
     app.document_view
         .bom_studio_tabs
