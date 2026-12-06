@@ -25,3 +25,9 @@ impl Clock {
         }
     }
 }
+
+/// Wait `duration` of real time: the one timer a subscription waits on,
+/// such as the agent approval line's answer guard (#3320).
+pub async fn sleep(duration: std::time::Duration) {
+    tokio::time::sleep(duration).await;
+}

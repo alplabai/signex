@@ -84,6 +84,10 @@ impl Signex {
                 self.handle_approval_answered(ticket, answer)
             }
             AgentMsg::ApprovalTimedOut { ticket } => self.handle_approval_timed_out(ticket),
+            AgentMsg::AnswerGuardEnded { guard } => {
+                self.handle_answer_guard_ended(guard);
+                Task::none()
+            }
             AgentMsg::PeerRefused { pid, reason } => {
                 let reason = printable(&reason);
                 crate::diagnostics::log_warning(format!(
