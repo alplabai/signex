@@ -238,7 +238,7 @@ fn assert_via_stack_clear(f: &ViaFacts, what: &str) {
     let s = spec(
         look,
         f.side.as_ref().expect("a side view"),
-        &SideSizes::of_via(f),
+        &SideSizes::of_via(f).expect("shared sizes"),
     );
     assert_text_clear(&via_section_illustration(&s), &format!("{what} side view"));
 }
@@ -289,7 +289,7 @@ fn a_through_hole_pads_side_view_keeps_its_text_clear() {
     let s = spec(
         Look::of(&ctx),
         f.side.as_ref().expect("a side view"),
-        &SideSizes::of_pad(&f),
+        &SideSizes::of_pad(&f).expect("shared sizes"),
     );
     assert_text_clear(&via_section_illustration(&s), "through-hole pad side view");
 }

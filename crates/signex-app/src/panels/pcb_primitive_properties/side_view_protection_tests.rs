@@ -85,7 +85,8 @@ impl Drawn {
     fn of(f: &ViaFacts) -> Self {
         let ctx = context();
         let side = f.side.clone().expect("the via has a side view");
-        let s = spec(Look::of(&ctx), &side, &SideSizes::of_via(f));
+        let sizes = SideSizes::of_via(f).expect("shared sizes");
+        let s = spec(Look::of(&ctx), &side, &sizes);
         Self {
             g: section_geometry(&s),
             parts: via_section_illustration(&s)

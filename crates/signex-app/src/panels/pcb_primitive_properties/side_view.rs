@@ -45,10 +45,37 @@ pub(super) struct SideProtection {
     pub from_hole_edge: bool,
 }
 
+impl ViaFacts {
+    /// The diameter and drill the vias' side view draws: their own when
+    /// they share it, else the type's when every via follows the type in
+    /// it. `None` when the selection shares no size, and then it shows no
+    /// side view (#3618: a size is never made up).
+    pub(crate) fn side_sizes(&self) -> Option<(f64, f64)> {
+        // `overridden_sizes` is set with `type_size`, when the vias share a
+        // type: a size none of them overrides is the type's.
+        let follows = self.overridden_sizes.map(|o| (!o.diameter, !o.drill));
+        let (diameter_typed, drill_typed) = follows.unwrap_or((false, false));
+        let typed = |follows: bool| self.type_size.filter(|_| follows);
+        let diameter = self.diameter.or(typed(diameter_typed).map(|s| s.0))?;
+        let hole = self.hole.or(typed(drill_typed).map(|s| s.1))?;
+        Some((diameter, hole))
+    }
+}
+
+impl PadFacts {
+    /// The copper across (the X-Size) and the hole the pads' side view
+    /// draws, when every pad shares them; `None` otherwise, and then it
+    /// shows no side view (#3618).
+    pub(crate) fn side_sizes(&self) -> Option<(f64, f64)> {
+        Some((self.size_x?, self.hole?))
+    }
+}
+
 impl SideSizes {
-    /// A via's sizes; the type's while the vias' own differ.
-    pub(super) fn of_via(f: &ViaFacts) -> Self {
-        let size = f.type_size;
+    /// A via's sizes ([`ViaFacts::side_sizes`]); `None` when the vias share
+    /// none.
+    pub(super) fn of_via(f: &ViaFacts) -> Option<Self> {
+        let (diameter_mm, hole_mm) = f.side_sizes()?;
         // A face whose expansion the rule decides, or the vias differ on,
         // draws an opening, not a value.
         let reach = |side: MaskSideFacts| {
@@ -56,9 +83,9 @@ impl SideSizes {
                 .and_then(|e| e.manual_mm())
                 .unwrap_or(RULE_OPENING_MM)
         };
-        Self {
-            diameter_mm: f.diameter.or(size.map(|s| s.0)).unwrap_or(0.6),
-            hole_mm: f.hole.or(size.map(|s| s.1)).unwrap_or(0.3),
+        Some(Self {
+            diameter_mm,
+            hole_mm,
             is_pad: false,
             name: f.via_type.as_ref().map(|t| t.name.clone()),
             protection: f.protection.map(|protection| SideProtection {
@@ -66,12 +93,13 @@ impl SideSizes {
                 expansion_mm: (reach(f.top), reach(f.bottom)),
                 from_hole_edge: f.from_hole_edge == Some(true),
             }),
-        }
+        })
     }
 
-    /// A through-hole pad's sizes: its X-Size and its hole.
-    pub(super) fn of_pad(f: &PadFacts) -> Self {
-        let diameter = f.size_x.or(f.size_y).unwrap_or(1.0);
+    /// A through-hole pad's sizes ([`PadFacts::side_sizes`]); `None` when
+    /// the pads share none.
+    pub(super) fn of_pad(f: &PadFacts) -> Option<Self> {
+        let (diameter_mm, hole_mm) = f.side_sizes()?;
         let name = match (&f.component_designator, &f.designator) {
             (Some(component), Some(pad)) => Some(format!("{component}-{pad}")),
             (None, Some(pad)) => Some(pad.clone()),
@@ -83,9 +111,9 @@ impl SideSizes {
             Some(MaskValue::Length { mm }) => mm,
             _ => RULE_OPENING_MM,
         };
-        Self {
-            diameter_mm: diameter,
-            hole_mm: f.hole.unwrap_or(diameter / 2.0),
+        Some(Self {
+            diameter_mm,
+            hole_mm,
             is_pad: true,
             name,
             protection: Some(SideProtection {
@@ -93,7 +121,7 @@ impl SideSizes {
                 expansion_mm: (reach, reach),
                 from_hole_edge: false,
             }),
-        }
+        })
     }
 }
 

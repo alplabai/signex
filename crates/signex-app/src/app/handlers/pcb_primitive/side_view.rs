@@ -83,7 +83,8 @@ pub(crate) fn stack_section(board: &PcbBoard, span: Option<(usize, usize)>) -> S
 /// The side view of `vias` (#3618): only when they share everything it
 /// draws, a kind, a span, removed rings, protection and each face's mask
 /// opening (mockup row 96b's multi-selection rule); `None` otherwise, so a
-/// mixed selection shows no side view at all.
+/// mixed selection shows no side view at all. The drawn diameter and drill
+/// are checked once the type is known (`ViaFacts::side_sizes`).
 pub(super) fn via_side(
     board: &PcbBoard,
     stack: &[CopperLayer],
@@ -109,7 +110,8 @@ pub(super) fn via_side(
 
 /// The side view of `pads` (#3618): plated through-hole pads that share
 /// their removed rings and solder mask expansion; `None` for any other pad
-/// or a mixed selection.
+/// or a mixed selection. The size and hole are checked with the other
+/// facts (`PadFacts::side_sizes`).
 pub(super) fn pad_side(board: &PcbBoard, pads: &[&Pad]) -> Option<SideViewFacts> {
     let (rings, _mask) = shared(pads.iter().map(|p| {
         let plated = p.pad_type == PadType::Thru && p.drill.is_some();
