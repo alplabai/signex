@@ -442,6 +442,7 @@ remove_last_vertex
 remove_length_group
 remove_recent_project
 remove_teardrops
+remove_unused_pad_shapes
 rename_net_class
 render_view
 repair_pin_junctions
@@ -455,6 +456,7 @@ reset_local_coordinates
 reset_schematic_designators
 reset_workspace_layout
 resolve
+restore_pad_shapes
 restore_workspace_snapshot
 revert
 rotate_clockwise

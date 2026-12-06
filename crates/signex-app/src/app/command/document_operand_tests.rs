@@ -570,6 +570,9 @@ fn the_catalog_declares_the_document_operand_where_a_command_acts_on_one() {
                     "stitch_vias",
                     "add_teardrops",
                     "remove_teardrops",
+                    // #3499: the pad rings of the named board.
+                    "remove_unused_pad_shapes",
+                    "restore_pad_shapes",
                     "set_teardrop_rule",
                     "set_pad_teardrop",
                     "set_pour_properties",

@@ -278,6 +278,7 @@ fn targets_of(board: &PcbBoard, command: &BoardCommand) -> Option<Vec<Target>> {
         C::Rotate { footprint, .. } => vec![Target::Rotation(*footprint)],
         C::ReplaceItems { items } => items.iter().map(|i| Target::Item(i.id())).collect(),
         C::SetItemsLocked { items } => items.iter().map(|(id, _)| Target::Item(*id)).collect(),
+        C::SetRemovedRings { rings } => rings.iter().map(|set| ring_target(set.item)).collect(),
         C::ReplacePads { pads } => pads
             .iter()
             .map(|p| Target::Pad(p.footprint, p.pad.uuid))
@@ -330,6 +331,16 @@ fn targets_of(board: &PcbBoard, command: &BoardCommand) -> Option<Vec<Target>> {
         | C::RestoreRoom { .. }
         | C::PlaceRoom { .. } => return None,
     })
+}
+
+/// A removed-ring list is part of its via or pad (#3499).
+fn ring_target(item: super::primitive_edit::RingItem) -> Target {
+    use super::primitive_edit::RingItem;
+    match item {
+        RingItem::Via(id) => Target::Item(BoardItemId::Via(id)),
+        RingItem::Pad { footprint, pad } => Target::Pad(footprint, pad),
+        RingItem::FreePad(id) => Target::Item(BoardItemId::FreePad(id)),
+    }
 }
 
 fn net_targets(edit: &BoardNetEdit) -> Vec<Target> {

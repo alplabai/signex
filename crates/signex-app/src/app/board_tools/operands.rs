@@ -20,7 +20,7 @@ use super::{clearance_rules, pair_gap};
 use crate::app::command::{CommandArgs, CommandOutcome, OperandError, OperandValue, parse_targets};
 use crate::app::{DocumentKey, Message, Signex};
 
-type Ran = (CommandOutcome, Task<Message>);
+pub(super) type Ran = (CommandOutcome, Task<Message>);
 
 fn refused(reason: impl Into<String>) -> Ran {
     (CommandOutcome::disabled(reason), Task::none())
@@ -130,7 +130,7 @@ fn net(board: &PcbBoard, args: &CommandArgs) -> Result<Option<u32>, ToolRefusal>
 /// Build an edit on the named board with `build`, run it as one undo step
 /// and answer with its report. A tool that lays copper (`copper`) is
 /// refused when the board's clearance rule cannot be read.
-fn run(
+pub(super) fn run(
     app: &mut Signex,
     args: &CommandArgs,
     copper: bool,

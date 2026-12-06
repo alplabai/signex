@@ -576,6 +576,7 @@ fn rename_layers(board: &mut PcbBoard, renames: &[(String, String)]) {
     }
     for v in &mut board.vias {
         v.layers.iter_mut().for_each(swap);
+        v.removed_rings.iter_mut().for_each(swap);
         if let Some(LayerSizes::Full { layers }) = v.layer_sizes.as_mut() {
             layers.iter_mut().for_each(|l| swap(&mut l.layer));
         }
@@ -596,6 +597,7 @@ fn rename_layers(board: &mut PcbBoard, renames: &[(String, String)]) {
         }
         for p in &mut fp.pads {
             p.layers.iter_mut().for_each(swap);
+            p.removed_rings.iter_mut().for_each(swap);
             if let Some(LayerSizes::Full { layers }) = p.layer_sizes.as_mut() {
                 layers.iter_mut().for_each(|l| swap(&mut l.layer));
             }
@@ -610,6 +612,7 @@ fn rename_layers(board: &mut PcbBoard, renames: &[(String, String)]) {
     }
     for p in &mut free.pads {
         p.layers.iter_mut().for_each(swap);
+        p.removed_rings.iter_mut().for_each(swap);
         if let Some(LayerSizes::Full { layers }) = p.layer_sizes.as_mut() {
             layers.iter_mut().for_each(|l| swap(&mut l.layer));
         }

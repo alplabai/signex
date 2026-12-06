@@ -720,6 +720,11 @@ cmd-add-teardrops = Add teardrops where tracks of the selected nets, or of every
 cmd-menu-add-teardrops = Add Teardrops
 cmd-remove-teardrops = Remove the teardrops of the selected nets, or of every net
 cmd-menu-remove-teardrops = Remove Teardrops
+# #3499: via and through-hole pad rings on layers where nothing connects.
+cmd-remove-unused-pad-shapes = Remove the rings of vias and through-hole pads on inner layers where nothing connects to them
+cmd-menu-remove-unused-pad-shapes = Remove Unused Pad Shapes
+cmd-restore-pad-shapes = Put back the removed rings of vias and through-hole pads
+cmd-menu-restore-pad-shapes = Restore Pad Shapes
 cmd-set-teardrop-rule = Set the board's teardrop rule: which pads and vias take teardrops, and how wide and long they are
 cmd-set-pad-teardrop = Set whether pads take teardrops: always, never, or as the board's teardrop rule says
 cmd-set-pour-properties = Set the fill priority and island removal of polygon pours
