@@ -137,7 +137,7 @@ impl Signex {
     }
 
     fn rules_shown_key(&self, id: ProjectId) -> ShownKey {
-        let drc = &self.interaction_state.pcb_drc;
+        let drc = &self.document_state.pcb_drc;
         let running = self
             .rules_board_path(id)
             .is_some_and(|path| drc.is_running_for(&path));
@@ -189,7 +189,7 @@ impl Signex {
         let Some((path, _)) = self.rules_board(id) else {
             return Checked::NoBoard;
         };
-        let Some(done) = self.interaction_state.pcb_drc.done_for(&path) else {
+        let Some(done) = self.document_state.pcb_drc.done_for(&path) else {
             return Checked::NotRun;
         };
         let revision = self

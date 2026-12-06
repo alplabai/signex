@@ -209,7 +209,7 @@ fn a_drc_pick_on_a_hidden_layer_selects_nothing_and_delete_deletes_nothing() {
     send(&mut app, Message::Pcb(PcbMsg::DrcRequested));
     drop(serial);
     let violations = app
-        .interaction_state
+        .document_state
         .pcb_drc
         .done_for(&path)
         .map(|d| d.report.violations.len());

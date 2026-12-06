@@ -53,7 +53,7 @@ impl Signex {
                 None
             }
             DrcPanelMsg::FilterPicked(choice) => {
-                let filter = &mut self.interaction_state.pcb_drc.filter;
+                let filter = &mut self.interaction_state.pcb_drc_filter;
                 match choice {
                     DrcFilterChoice::Rule(rule) => filter.rule = rule,
                     DrcFilterChoice::Layer(layer) => filter.layer = layer,
@@ -62,7 +62,7 @@ impl Signex {
                 None
             }
             DrcPanelMsg::WaivedShownToggled(on) => {
-                self.interaction_state.pcb_drc.filter.show_waived = on;
+                self.interaction_state.pcb_drc_filter.show_waived = on;
                 None
             }
             DrcPanelMsg::RuleOpened(rule) => {
@@ -82,7 +82,7 @@ impl Signex {
                 None
             }
             DrcPanelMsg::ReasonActed(action) => {
-                if let Some(draft) = self.interaction_state.pcb_drc.waive_draft.as_mut() {
+                if let Some(draft) = self.interaction_state.pcb_drc_waive_draft.as_mut() {
                     draft.blank &= !action.is_edit();
                     draft.reason.perform(action);
                 }
@@ -90,7 +90,7 @@ impl Signex {
             }
             DrcPanelMsg::WaiveConfirmed => self.confirm_drc_waiver(&path),
             DrcPanelMsg::WaiveCancelled => {
-                self.interaction_state.pcb_drc.waive_draft = None;
+                self.interaction_state.pcb_drc_waive_draft = None;
                 None
             }
             DrcPanelMsg::Unwaived(key) => self.set_drc_waiver(&path, &key, None).err(),
@@ -117,13 +117,13 @@ impl Signex {
     /// already open keeps what was typed.
     fn start_drc_waiver(&mut self, key: String) -> Task<Message> {
         self.ui_state.validation_panels.drc.selected = Some(key.clone());
-        let drafts = &self.interaction_state.pcb_drc.waive_draft;
+        let drafts = &self.interaction_state.pcb_drc_waive_draft;
         if drafts.as_ref().is_some_and(|d| d.key == key) {
             return Task::none();
         }
         let ask = self.ask_user_identity();
         let identity = &self.ui_state.validation_panels.identity;
-        self.interaction_state.pcb_drc.waive_draft = Some(DrcWaiveDraft {
+        self.interaction_state.pcb_drc_waive_draft = Some(DrcWaiveDraft {
             key,
             author: identity.author(),
             awaits_identity: matches!(identity, UserIdentity::Asking),
@@ -135,12 +135,12 @@ impl Signex {
     /// Store the form's waiver; the reason is required (mockup row 88).
     /// The form stays open until the waiver is stored.
     fn confirm_drc_waiver(&mut self, path: &Path) -> Option<String> {
-        let draft = self.interaction_state.pcb_drc.waive_draft.clone()?;
+        let draft = self.interaction_state.pcb_drc_waive_draft.clone()?;
         if draft.awaits_identity {
             return None;
         }
         if draft.reason.is_empty() {
-            if let Some(open) = self.interaction_state.pcb_drc.waive_draft.as_mut() {
+            if let Some(open) = self.interaction_state.pcb_drc_waive_draft.as_mut() {
                 open.blank = true;
             }
             return None;
@@ -151,7 +151,7 @@ impl Signex {
         };
         let refused = self.set_drc_waiver(path, &draft.key, Some(text)).err();
         if refused.is_none() {
-            self.interaction_state.pcb_drc.waive_draft = None;
+            self.interaction_state.pcb_drc_waive_draft = None;
         }
         refused
     }
@@ -261,7 +261,7 @@ impl Signex {
     pub(crate) fn show_drc_violation(&mut self, board: &Path, key: &str) -> Result<Value, String> {
         self.drc_results_board(board)?;
         let done = self
-            .interaction_state
+            .document_state
             .pcb_drc
             .done_for(board)
             .ok_or("the board has no DRC run yet; run `run_drc` first")?;
@@ -316,7 +316,7 @@ impl Signex {
             .copied()
             .unwrap_or(0);
         let stale = self
-            .interaction_state
+            .document_state
             .pcb_drc
             .done_for(board)
             .is_some_and(|done| done.is_stale(revision, self.board_net_classes(board)));
@@ -326,7 +326,7 @@ impl Signex {
             );
         }
         let violation = self
-            .interaction_state
+            .document_state
             .pcb_drc
             .done_for(board)
             .and_then(|done| {
@@ -380,9 +380,7 @@ impl Signex {
             .map_err(|e| e.to_string())?;
         let to = self.document_state.pcb_revisions.get(board).copied();
         if let (Some(from), Some(to)) = (from, to) {
-            self.interaction_state
-                .pcb_drc
-                .carry_revision(board, from, to);
+            self.document_state.carry_pcb_drc_revision(board, from, to);
         }
         self.refresh_panel_ctx();
         Ok(json!({
@@ -436,9 +434,7 @@ impl Signex {
             } == *now;
         let to = self.document_state.pcb_revisions.get(board).copied();
         if let (true, Some(to)) = (unchecked_only, to) {
-            self.interaction_state
-                .pcb_drc
-                .carry_revision(board, from, to);
+            self.document_state.carry_pcb_drc_revision(board, from, to);
         }
     }
 
@@ -450,7 +446,7 @@ impl Signex {
         filter: DrcFilter,
     ) -> Result<Value, String> {
         self.drc_results_board(board)?;
-        self.interaction_state.pcb_drc.filter = filter;
+        self.interaction_state.pcb_drc_filter = filter;
         self.refresh_panel_ctx();
         Ok(self.drc_results_json())
     }

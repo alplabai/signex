@@ -104,7 +104,7 @@ fn the_check_lists_the_close_pair_and_clicking_it_selects_both_tracks() {
     run_drc(&mut app);
 
     let done = app
-        .interaction_state
+        .document_state
         .pcb_drc
         .done_for(&path)
         .expect("a report for the open board");
@@ -141,7 +141,7 @@ fn the_check_does_not_edit_the_board() {
     let board_before = board_dump(&app);
     let file_before = std::fs::read(&path).unwrap();
     run_drc(&mut app);
-    assert!(app.interaction_state.pcb_drc.done_for(&path).is_some());
+    assert!(app.document_state.pcb_drc.done_for(&path).is_some());
     assert_eq!(board_dump(&app), board_before);
     assert_eq!(std::fs::read(&path).unwrap(), file_before);
     assert_eq!(app.document_state.dirty_document_count(), 0);
@@ -157,11 +157,7 @@ fn the_tools_menu_row_runs_the_check_and_is_greyed_without_a_board() {
     };
     let (mut app, _tmp, path) = open_board();
     run_row(&mut app);
-    let done = app
-        .interaction_state
-        .pcb_drc
-        .done_for(&path)
-        .expect("report");
+    let done = app.document_state.pcb_drc.done_for(&path).expect("report");
     assert_eq!(done.report.violations.len(), 1);
 
     let (mut none, _boot) = Signex::new();
@@ -176,7 +172,7 @@ fn the_panel_button_message_runs_the_check() {
     let _serial = drc_serial();
     let task = app.update(Message::Dock(DockMessage::Panel(PanelMsg::RunDrc)));
     crate::drive::drive(&mut app, task);
-    assert!(app.interaction_state.pcb_drc.done_for(&path).is_some());
+    assert!(app.document_state.pcb_drc.done_for(&path).is_some());
 }
 
 #[test]
@@ -196,7 +192,7 @@ fn a_run_carries_the_severities_of_the_machine_profile_and_finds_the_same() {
     use signex_types::violation::Severity;
     let (mut app, _tmp, path) = open_board();
     run_drc(&mut app);
-    let plain = app.interaction_state.pcb_drc.done_for(&path).unwrap();
+    let plain = app.document_state.pcb_drc.done_for(&path).unwrap();
     let plain = plain.report.clone();
     assert_eq!(plain.rules.severities, signex_drc::DrcSeverities::builtin());
     assert_eq!(
@@ -214,7 +210,7 @@ fn a_run_carries_the_severities_of_the_machine_profile_and_finds_the_same() {
     )));
     crate::drive::drive(&mut app, task);
     run_drc(&mut app);
-    let done = app.interaction_state.pcb_drc.done_for(&path).unwrap();
+    let done = app.document_state.pcb_drc.done_for(&path).unwrap();
     assert_eq!(done.report.violations, plain.violations);
     assert_eq!(
         done.report.severity_of(&done.report.violations[0]),
@@ -319,7 +315,7 @@ fn without_rule_text_the_report_and_its_messages_are_unchanged() {
         let (mut app, _tmp, path) = open_board();
         load_profile_dsl(&mut app, dsl);
         assert_eq!(drc_lines_of_a_run(&mut app), pinned, "{dsl:?}");
-        let done = app.interaction_state.pcb_drc.done_for(&path).unwrap();
+        let done = app.document_state.pcb_drc.done_for(&path).unwrap();
         assert_eq!(done.report.violations.len(), 1);
         assert_eq!(done.report.violations[0].rule, None);
         assert_eq!(done.report.rules.user_rules().count(), 0);
@@ -396,7 +392,7 @@ fn rule_text_in_the_profile_is_applied_by_the_run() {
         ),
     );
     let lines = drc_lines_of_a_run(&mut app);
-    let done = app.interaction_state.pcb_drc.done_for(&path).unwrap();
+    let done = app.document_state.pcb_drc.done_for(&path).unwrap();
     let kinds: Vec<_> = done.report.violations.iter().map(|v| v.kind).collect();
     assert_eq!(kinds, [ViolationKind::TrackWidth; 3], "{lines:?}");
     let v = &done.report.violations[0];
@@ -465,7 +461,7 @@ fn rule_text_with_a_syntax_error_is_said_beside_the_results() {
             .any(|l| l.starts_with("DRC: 1 clearance") && l.ends_with("mm)")),
         "{lines:?}"
     );
-    let done = app.interaction_state.pcb_drc.done_for(&path).unwrap();
+    let done = app.document_state.pcb_drc.done_for(&path).unwrap();
     assert_eq!(done.report.violations.len(), 1);
     let panel = app.document_view.panel_ctx.pcb_drc.as_ref().unwrap();
     assert!(panel.rule_text_unparsed && !panel.written_clearance);
@@ -496,7 +492,7 @@ fn a_rule_that_does_not_compile_is_reported_and_skipped() {
         lines.contains(&"DRC DSL: applying 1 rule(s)".to_string()),
         "{lines:?}"
     );
-    let done = app.interaction_state.pcb_drc.done_for(&path).unwrap();
+    let done = app.document_state.pcb_drc.done_for(&path).unwrap();
     // `tight` loosens the 0.2 mm default to 0.1 mm: the 0.15 mm gap passes.
     assert!(done.report.violations.is_empty(), "{:?}", done.report);
     // A clean board with a skipped rule still says so, on its own line.
@@ -537,7 +533,7 @@ fn keepouts_are_counted_and_an_unchecked_keepout_is_said() {
     let (mut app, _tmp, path) = open(b);
     let lines = drc_lines_of_a_run(&mut app);
 
-    let done = app.interaction_state.pcb_drc.done_for(&path).unwrap();
+    let done = app.document_state.pcb_drc.done_for(&path).unwrap();
     assert_eq!(
         done.report.count(ViolationKind::Keepout),
         1,
@@ -610,7 +606,7 @@ fn an_unchecked_item_is_named_in_messages() {
     let (mut app, _tmp, path) = open(b);
     let lines = drc_lines_of_a_run(&mut app);
 
-    let done = app.interaction_state.pcb_drc.done_for(&path).unwrap();
+    let done = app.document_state.pcb_drc.done_for(&path).unwrap();
     assert_eq!(done.report.skipped.len(), 1, "{:?}", done.report);
     assert_eq!(
         done.report.skipped[0].item,
@@ -709,7 +705,7 @@ fn run_drc_uses_the_boards_own_project_not_the_active_one() {
     assert_ne!(own, other);
 
     let lines = drc_lines_of_a_run(&mut app);
-    let done = app.interaction_state.pcb_drc.done_for(&path).unwrap();
+    let done = app.document_state.pcb_drc.done_for(&path).unwrap();
     // The own project's rule loosens the clearance; the active project's
     // width rule is not applied.
     assert!(done.report.violations.is_empty(), "{:?}", done.report);
@@ -729,7 +725,7 @@ fn run_drc_on_a_loose_board_ignores_the_active_projects_rules() {
     assert_eq!(app.document_state.active_project, Some(other));
 
     let lines = drc_lines_of_a_run(&mut app);
-    let done = app.interaction_state.pcb_drc.done_for(&path).unwrap();
+    let done = app.document_state.pcb_drc.done_for(&path).unwrap();
     // The active project's 0.1 mm rule would pass the 0.15 mm gap.
     assert_eq!(done.report.violations.len(), 1, "{:?}", done.report);
     assert_eq!(done.report.violations[0].kind, ViolationKind::Clearance);

@@ -68,8 +68,12 @@ pub struct InteractionState {
     /// The active board's footprints not fitted in the active variant, with
     /// what they were decided from (#3152). Boxed: it is rarely read.
     pub(crate) board_fits: Box<crate::app::runtime::board_not_fitted::BoardFits>,
-    /// The board check the Messages panel lists (#2222).
-    pub pcb_drc: super::pcb_drc::PcbDrc,
+    /// What the DRC results panel shows of the report (#2399): view state,
+    /// never board data. The run and its report are core state
+    /// (`DocumentState::pcb_drc`).
+    pub pcb_drc_filter: crate::panels::DrcFilter,
+    /// The waiver being written in the DRC panel (reason and author, AV-13).
+    pub pcb_drc_waive_draft: Option<crate::panels::DrcWaiveDraft>,
     /// The board Net Classes panel's draft and notice (#2400).
     pub board_net_classes: super::BoardNetClassPanelState,
     /// Cross Select Mode, what it last saw and a pending Cross Probe (#1312).
