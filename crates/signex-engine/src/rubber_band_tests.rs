@@ -1790,6 +1790,11 @@ pub(crate) fn property_case(seed: u64, index: usize, case: Case, counts: &mut Ru
     let after = engine.document();
     // A refused move changes nothing (Caner, 2026-11-27, #3198).
     if (notices.iter()).any(|n| matches!(n, crate::EngineNotice::MoveRefused { .. })) {
+        if let Err(why) =
+            crate::carry_guard_tests::check_refusals(&sheet, plain.document(), &tips, &notices)
+        {
+            panic!("seed {seed:#x} case {index}: {why}\nBEFORE {described}");
+        }
         assert_eq!(
             describe(after),
             described,
@@ -1851,6 +1856,14 @@ pub(crate) fn property_case(seed: u64, index: usize, case: Case, counts: &mut Ru
     // the plain move put it (2026-11-27, #2680, #3198): it must be alone, and
     // `check_allowed` holds it on no net.
     let left_bare = crate::carry_guard_tests::left_bare_pins(&notices, &tips);
+    if let Err(why) =
+        crate::carry_guard_tests::check_left_bare_warranted(&sheet, plain.document(), &left_bare)
+    {
+        panic!(
+            "seed {seed:#x} case {index}: {why}\nBEFORE {described}\nAFTER {}",
+            describe(after)
+        );
+    }
     for ident in &left_bare {
         assert!(
             crate::carry_guard_tests::alone_in(after, ident),

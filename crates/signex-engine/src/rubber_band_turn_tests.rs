@@ -199,14 +199,26 @@ fn warned_but_left_bare(
     sheet: &signex_types::schematic::SchematicSheet,
     unkept: &[String],
     tips: &[crate::PinTip],
+    plain: &signex_types::schematic::SchematicSheet,
 ) -> std::collections::BTreeSet<Item> {
-    let left_bare: Vec<String> = (engine.take_notices().into_iter())
+    let notices = engine.take_notices();
+    let warranted = crate::carry_guard_tests::check_refusals(sheet, plain, tips, &notices).and(
+        crate::carry_guard_tests::check_left_bare_warranted(
+            sheet,
+            plain,
+            &crate::carry_guard_tests::left_bare_pins(&notices, tips),
+        ),
+    );
+    if let Err(why) = warranted {
+        panic!("{why}\nBEFORE {}", describe(sheet));
+    }
+    let left_bare: Vec<String> = (notices.iter())
         .filter_map(|n| match n {
             crate::EngineNotice::PinsLeftBare { pins } => Some(pins),
             _ => None,
         })
         .flatten()
-        .map(|pin| pin.pin)
+        .map(|pin| pin.pin.clone())
         .collect();
     let mut warned = warned_items(sheet, unkept);
     if left_bare.is_empty() {
@@ -283,7 +295,8 @@ fn random_turns_never_change_the_netlist_beyond_the_plain_turn() {
             let _warnings = engine.take_warnings();
             let unkept = engine.take_unkept_pins();
             let tips = crate::moved_pin_tips(&sheet, &items);
-            let warned = warned_but_left_bare(&mut engine, &sheet, &unkept, &tips);
+            let warned =
+                warned_but_left_bare(&mut engine, &sheet, &unkept, &tips, plain.document());
             exercised += 1;
             rerouted += usize::from(engine.document().wires.len() != sheet.wires.len());
             for w in &engine.document().wires {

@@ -91,6 +91,132 @@ pub(crate) fn left_bare_pins(notices: &[crate::EngineNotice], tips: &[PinTip]) -
         .collect()
 }
 
+/// Whether `a` holds something besides `own` that `b` also holds.
+fn shares_besides(a: &NetSignature, b: &NetSignature, own: &PinIdent) -> bool {
+    (a.terminals.iter()).any(|(s, p)| {
+        b.terminals.contains(&(*s, p.clone())) && *own != PinIdent::Terminal(*s, p.clone())
+    }) || (a.sheet_pins.iter()).any(|u| b.sheet_pins.contains(u) && *own != PinIdent::SheetPin(*u))
+        || a.labels.iter().any(|l| b.labels.contains(l))
+}
+
+/// What the plain move put on the net of a pin that it was not on before.
+struct Joined {
+    /// Something other than the pin itself came onto its net.
+    other: bool,
+    /// The names that net may carry: its own and its new labels' texts.
+    names: BTreeSet<String>,
+}
+
+/// What `ident` joins in `plain` against its net in `before`, worked out from
+/// the two sheets alone; `None` when it is on no net in `plain`.
+fn joined_on_plain(
+    before: &SchematicSheet,
+    plain: &SchematicSheet,
+    ident: &PinIdent,
+) -> Option<Joined> {
+    let was = net_signatures(before);
+    let now = net_signatures(plain);
+    let then = now.iter().find(|net| on(net, ident))?;
+    let nothing = empty();
+    let old = was.iter().find(|net| on(net, ident)).unwrap_or(&nothing);
+    let new_terminal = (then.terminals.iter()).any(|(s, p)| {
+        *ident != PinIdent::Terminal(*s, p.clone()) && !old.terminals.contains(&(*s, p.clone()))
+    });
+    let new_pin = (then.sheet_pins.iter())
+        .any(|u| *ident != PinIdent::SheetPin(*u) && !old.sheet_pins.contains(u));
+    let new_labels: Vec<Uuid> = (then.labels.iter())
+        .filter(|l| !old.labels.contains(l))
+        .copied()
+        .collect();
+    let mut names: BTreeSet<String> = (plain.labels.iter())
+        .filter(|l| new_labels.contains(&l.uuid))
+        .map(|l| l.text.clone())
+        .collect();
+    names.insert(then.name.clone());
+    Some(Joined {
+        other: new_terminal || new_pin || !new_labels.is_empty(),
+        names,
+    })
+}
+
+/// Whether a `MoveRefused { pin, net }` was needed, by the sheets alone: the
+/// plain move puts the pin's tip on the end of a wire and so joins it to
+/// something it was not on before, named `net` when that is told.
+pub(crate) fn refusal_warranted(
+    before: &SchematicSheet,
+    plain: &SchematicSheet,
+    tips: &[PinTip],
+    pin: &str,
+    net: Option<&str>,
+) -> Result<(), String> {
+    let tip = (tips.iter())
+        .find(|tip| tip.label() == pin)
+        .ok_or_else(|| format!("{pin}: refused, but it is not a moved pin"))?;
+    let at = (tip.now(plain)).ok_or_else(|| format!("{pin}: refused, but it is gone"))?;
+    let key = pt_key(&at);
+    let on_end = (plain.wires.iter()).any(|w| pt_key(&w.start) == key || pt_key(&w.end) == key);
+    if !on_end {
+        return Err(format!(
+            "{pin}: refused, but its plain tip is on no wire end"
+        ));
+    }
+    let joined = joined_on_plain(before, plain, tip.ident())
+        .ok_or_else(|| format!("{pin}: refused, but the plain move leaves it on no net"))?;
+    if !joined.other {
+        return Err(format!(
+            "{pin}: refused, but the plain move joins it to nothing new"
+        ));
+    }
+    match net {
+        Some(name) if !joined.names.contains(name) => Err(format!(
+            "{pin}: refused for net {name:?}, but the plain move joins {:?}",
+            joined.names
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// [`refusal_warranted`] for every `MoveRefused` among `notices`.
+pub(crate) fn check_refusals(
+    before: &SchematicSheet,
+    plain: &SchematicSheet,
+    tips: &[PinTip],
+    notices: &[crate::EngineNotice],
+) -> Result<(), String> {
+    for notice in notices {
+        if let crate::EngineNotice::MoveRefused { pin, net } = notice {
+            refusal_warranted(before, plain, tips, pin, net.as_deref())?;
+        }
+    }
+    Ok(())
+}
+
+/// Whether leaving each of `left_bare` bare was warranted, by the sheets
+/// alone: it was on a net before, and the plain move puts it on one that
+/// shares nothing with it but the pin itself (a pin on no net there is on
+/// another by default).
+pub(crate) fn check_left_bare_warranted(
+    before: &SchematicSheet,
+    plain: &SchematicSheet,
+    left_bare: &[PinIdent],
+) -> Result<(), String> {
+    let was = net_signatures(before);
+    let now = net_signatures(plain);
+    let nothing = empty();
+    for ident in left_bare {
+        let Some(old) = was.iter().find(|net| on(net, ident)) else {
+            return Err(format!("{ident:?} reported left bare, on no net before"));
+        };
+        let then = now.iter().find(|net| on(net, ident)).unwrap_or(&nothing);
+        if shares_besides(old, then, ident) {
+            return Err(format!(
+                "{ident:?} reported left bare, but the plain move keeps it on its net"
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Whether `ident` is on no net in `sheet` with anything else.
 pub(crate) fn alone_in(sheet: &SchematicSheet, ident: &PinIdent) -> bool {
     (net_signatures(sheet).iter())
@@ -407,6 +533,14 @@ fn every_contact_plain_commits_the_plain_move() {
             // net through a wire end is refused and changes nothing (Caner,
             // 2026-11-27, #3198).
             if (notices.iter()).any(|n| matches!(n, crate::EngineNotice::MoveRefused { .. })) {
+                let moved: Vec<SelectedItem> =
+                    case.moves.iter().map(|(item, _, _)| *item).collect();
+                let moved_tips = crate::moved_pin_tips(&case.sheet, &moved);
+                if let Err(why) =
+                    check_refusals(&case.sheet, plain.document(), &moved_tips, &notices)
+                {
+                    panic!("seed {seed:#x} case {index}: {why}");
+                }
                 assert_eq!(
                     shape(kept.document()),
                     shape(&case.sheet),
@@ -456,6 +590,31 @@ fn every_contact_plain_commits_the_plain_move() {
         }
     }
     assert!(checked > 1000, "only {checked} cases");
+}
+
+/// A refusal needs the plain tip on another net's wire end: R1 moved down
+/// lands on free ground, not on any wire end, so naming its pin is unwarranted.
+#[test]
+fn a_refusal_with_no_wire_end_at_the_plain_tip_is_unwarranted() {
+    use crate::rubber_band_tests::{add_label, add_resistor, add_wire, symbol_item};
+    let mut sheet = crate::test_support::test_sheet();
+    let r1 = add_resistor(&mut sheet, "R1", Point::new(50.0, 50.0));
+    add_wire(&mut sheet, (30.0, 50.0), (45.0, 50.0));
+    add_label(&mut sheet, "A", (30.0, 50.0));
+    let mut engine = Engine::new(sheet.clone()).expect("engine");
+    engine
+        .execute(Command::MoveSelection {
+            items: vec![symbol_item(r1)],
+            dx: 0.0,
+            dy: 15.0,
+            keep_wires: false,
+            wiring: signex_types::corner::DragWiringMode::Auto,
+        })
+        .expect("move");
+    let tips = crate::moved_pin_tips(&sheet, &[symbol_item(r1)]);
+    let why = refusal_warranted(&sheet, engine.document(), &tips, "R1 pin 1", None)
+        .expect_err("no wire end waits at the plain tip");
+    assert!(why.contains("no wire end"), "{why}");
 }
 
 /// The name the netlist gives a join of two named nets: the best of its
