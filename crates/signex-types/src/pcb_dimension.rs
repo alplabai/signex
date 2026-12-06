@@ -39,7 +39,9 @@ pub struct BoardDimension {
     pub start: Point,
     pub end: Point,
     /// The arc or circle a radial dimension measures (`start` is its
-    /// centre); `None` for the other kinds.
+    /// centre): see [`crate::pcb_dimension_kind::MeasuredCircle::uuid`]
+    /// for the ids of a pad's rim and drill hole; `None` for the other
+    /// kinds.
     #[serde(default)]
     pub measures: Option<Uuid>,
     /// How far the dimension line stands off `start`–`end`, in mm, along the

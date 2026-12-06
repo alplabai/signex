@@ -237,19 +237,20 @@ pcb-tool-hint-string = String: click to place a string on the active silkscreen,
 pcb-tool-hint-dimension = Aligned Dimension: click the two points to measure, then where the dimension line goes. Esc drops the dimension being drawn, then ends the tool
 pcb-tool-hint-dimension-horizontal = Linear Horizontal Dimension: click the two points to measure across, then where the dimension line goes. Esc drops the dimension being drawn, then ends the tool
 pcb-tool-hint-dimension-vertical = Linear Vertical Dimension: click the two points to measure up or down, then where the dimension line goes. Esc drops the dimension being drawn, then ends the tool
-pcb-tool-hint-dimension-radial = Radial Dimension: click on an arc or circle to measure its radius; the leader runs from its centre toward the click. Esc or a right-click ends the tool
+pcb-tool-hint-dimension-radial = Radial Dimension: click on an arc, a circle, a round pad or a round hole to measure its radius; the leader runs from its centre toward the click. Esc or a right-click ends the tool
 # #2906: the further dimension kinds.
-pcb-tool-hint-dimension-diameter = Diameter Dimension: click on an arc or circle to measure its diameter. Esc or a right-click ends the tool
+pcb-tool-hint-dimension-diameter = Diameter Dimension: click on an arc, a circle, a round pad or a round hole to measure its diameter. Esc or a right-click ends the tool
 pcb-tool-hint-dimension-angular = Angular Dimension: click the first edge, then the second, then where the arc goes (it picks the quadrant). Esc drops the dimension being drawn, then ends the tool
 pcb-tool-hint-dimension-baseline = Baseline Dimension: click the base, then each point to measure from it; Esc, a right-click or a double-click finishes it
 pcb-tool-hint-dimension-datum = Datum Dimension: click the origin, then each feature to give its offset from it; Esc, a right-click or a double-click finishes it
 pcb-tool-hint-dimension-leader = Leader: click where the arrow points, then each elbow, then the end; Esc, a right-click or a double-click finishes it
-pcb-tool-hint-dimension-center-mark = Center Mark: click on an arc or circle to mark its centre. Esc or a right-click ends the tool
+pcb-tool-hint-dimension-center-mark = Center Mark: click on an arc, a circle, a round pad or a round hole to mark its centre. Esc or a right-click ends the tool
 pcb-tool-no-arc = Arc: those points make no arc, so nothing was added
 pcb-tool-no-dimension = Dimension: its two points measure nothing, so nothing was added
-pcb-tool-no-radial-dimension = Radial Dimension: no arc or circle under the click, so nothing was added
+pcb-tool-no-radial-dimension = Radial Dimension: no arc, circle, round pad or round hole under the click, so nothing was added
 # #2906: a Diameter or Center Mark click on no arc or circle; $tool is its name.
-pcb-tool-no-circle-dimension = { $tool }: no arc or circle under the click, so nothing was added
+# #3611: a pad that is not round (or a slotted hole) offers no circle.
+pcb-tool-no-circle-dimension = { $tool }: no arc, circle, round pad or round hole under the click, so nothing was added
 pcb-tool-angular-not-straight = Angular: pick two straight edges (tracks or lines)
 pcb-tool-angular-parallel = Angular: the two edges are parallel, so there is no angle
 # How the Arc tool's clicks make an arc; `cycle_arc_mode` steps through them.

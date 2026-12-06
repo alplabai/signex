@@ -114,6 +114,71 @@ fn a_leader_pasted_without_its_object_points_at_nothing() {
     assert_eq!(pasted.measures, None);
 }
 
+/// #3611: dimensions on a part's pad rim and drill, and on a free pad's,
+/// pasted with the part and the free pad, measure the pasted pads' circles,
+/// not the source's.
+#[test]
+fn dimensions_on_pads_pasted_with_them_measure_the_pasted_pads() {
+    let pad = |id: u128, at: (f64, f64)| {
+        serde_json::json!({
+            "uuid": Uuid::from_u128(id), "number": "1", "pad_type": "thru",
+            "shape": "circle", "position": {"x": at.0, "y": at.1},
+            "size": {"x": 1.6, "y": 1.6}, "drill": {"diameter": 0.8},
+            "layers": ["TopCopper", "BottomCopper"], "net": null
+        })
+    };
+    let mut source: PcbBoard = serde_json::from_value(serde_json::json!({
+        "uuid": Uuid::from_u128(1),
+        "setup": {"grid_size": 1.0},
+        "footprints": [{"uuid": Uuid::from_u128(0x1000), "reference": "U1",
+                        "position": {"x": 10.0, "y": 10.0}, "layer": "TopCopper",
+                        "pads": [pad(0x1001, (0.0, 0.0))]}],
+        "free": {"pads": [pad(0x1002, (40.0, 10.0))]}
+    }))
+    .unwrap();
+    let clicks = [
+        (DimensionKind::Diameter, p(10.9, 10.0)),
+        (DimensionKind::Radial, p(10.45, 10.0)),
+        (DimensionKind::Diameter, p(40.9, 10.0)),
+        (DimensionKind::Radial, p(40.45, 10.0)),
+    ];
+    let mut placed = Vec::new();
+    for (i, (kind, at)) in clicks.into_iter().enumerate() {
+        let id = Uuid::from_u128(0x1100 + i as u128);
+        let layer = signex_types::pcb_layer::PcbLayer::Technical(
+            signex_types::pcb_layer::TechnicalLayer::SilkscreenTop,
+        );
+        let d = crate::pcb::draw::new_circle_dimension(kind, &source, id, at, layer)
+            .unwrap_or_else(|| panic!("{kind:?} at {at:?}: a circle there"));
+        placed.push(d);
+    }
+    source.free.dimensions = placed.clone();
+    let mut items = vec![
+        BoardItemId::Footprint(Uuid::from_u128(0x1000)),
+        BoardItemId::FreePad(Uuid::from_u128(0x1002)),
+    ];
+    items.extend(placed.iter().map(|d| BoardItemId::Dimension(d.uuid)));
+    let copy = BoardClipboard::copy(&source, &items, 1.0).unwrap().unwrap();
+    let mut engine = BoardEngine::new(source.clone(), 1);
+    paste(&mut engine, &copy, p(0.0, 20.0));
+    let board = engine.board();
+    let pasted: Vec<&BoardDimension> = (board.free.dimensions.iter())
+        .filter(|d| placed.iter().all(|s| s.uuid != d.uuid))
+        .collect();
+    assert_eq!(pasted.len(), placed.len());
+    for (copy, original) in pasted.into_iter().zip(&placed) {
+        let (named, was) = (copy.measures.expect("measures"), original.measures);
+        assert_ne!(Some(named), was, "the pasted pad's, not the source's");
+        let circle = crate::pcb::dimension_refit::circle_by_id(board, named).expect("found");
+        let source_circle =
+            crate::pcb::dimension_refit::circle_by_id(&source, was.unwrap()).expect("source");
+        let shifted = p(source_circle.centre.x, source_circle.centre.y + 20.0);
+        assert!(close(circle.centre, shifted), "{:?}", circle.centre);
+        assert!((circle.radius - source_circle.radius).abs() < 1e-9);
+        assert!(close(copy.start, shifted), "{:?}", copy.start);
+    }
+}
+
 /// Two baselines on one base and first point but other further points are
 /// two dimensions, not a copy of one.
 #[test]

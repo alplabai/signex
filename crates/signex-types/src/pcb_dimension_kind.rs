@@ -107,7 +107,9 @@ fn sign(v: f64) -> f64 {
 /// An arc or circle on the board a radial dimension can measure.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MeasuredCircle {
-    /// The free arc's or the board drawing's uuid.
+    /// The free arc's or the board drawing's uuid; a round pad's for its
+    /// rim, or the id derived from it for its drill hole
+    /// (`signex_engine::pcb::dimension_refit::pad_hole_id`, #3611).
     pub uuid: Uuid,
     pub centre: Point,
     pub radius: f64,

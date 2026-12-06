@@ -1130,9 +1130,11 @@ last. Each kind takes the dimension look settings below.
   each other add nothing and say so.
 - **Radial** (`place_board_dimension_radial`): one click on or within 1 mm
   of the edge of an arc or circle (`draw::RADIAL_PICK_REACH_MM`): a free
-  arc, copper or not, or a board drawing that is an arc or a full circle;
-  the nearest edge wins. The dimension is a leader from the centre toward
-  the click with one arrow on the circle and no extension lines; the value
+  arc, copper or not, a board drawing that is an arc or a full circle, or
+  a round pad or round drill hole (#3611, see "Dimensions on pads and
+  holes" below); the nearest edge wins. The dimension is a leader from the
+  centre toward the click with one arrow on the circle and no extension
+  lines; the value
   reads `R` before the radius (after any prefix). A click on no arc or
   circle adds nothing and says so. Start is the centre and End the leader's
   point on the circle. The Dimension panel's illustration draws it as the
@@ -1200,6 +1202,39 @@ both back. While the arc or circle is dragged, the drag preview draws the
 dimension following it. A radial dimension moved on its own goes back onto
 its circle; one whose arc or circle is deleted stays where it is.
 
+#### Dimensions on pads and holes {#dimension-pads}
+
+Radial, Diameter and Center Mark also measure a pad (#3611), on a part or
+a free pad (`dimension_refit::board_circles`):
+
+- **What offers a circle.** A pad's rim when its copper is drawn as a disc
+  (`pcb_geom::pad_shape`: a round pad, or an oval as wide as it is long),
+  radius half its size; its drill hole when the hole is round
+  (`pcb_geom::pad_hole_shape`), radius half the drill. A rectangle, a
+  round-rect, a trapezoid, a custom pad and an oval longer than it is wide
+  offer no rim; a slot (an exact slotted drill, or an older `oval` drill in
+  an oval pad) offers no hole. A click there adds nothing, and the note
+  names arcs, circles, round pads and round holes. Vias are not measured.
+- **Which wins.** Inside a round through pad the rim and the hole compete:
+  the nearer edge wins, and on a tie the drill hole wins, the finished hole
+  (#2587). The tie rule holds between any hole and any other circle
+  (`dimension_refit::circle_near`). To confirm by Caner (DECISIONS
+  2026-12-06).
+- **What `measures` names.** The rim by the pad's uuid; the hole by an id
+  derived from the pad's uuid (`dimension_refit::pad_hole_id`), never
+  stored on the pad. Pad uuids are unique on a board (one id space with
+  every board item, checked on every add and repaired on load), so the
+  pair needs no footprint id and the `.snxpcb` row is the one it was: no
+  format change. To confirm by Caner (DECISIONS 2026-12-06).
+- **Following.** The refit above finds the pad wherever it now is: a part
+  moved, turned or flipped, a free pad moved or resized, each in the
+  edit's own undo step; a locked dimension stays. A part swapped for
+  another footprint, or given another library footprint by Update PCB,
+  gets new pad ids (`eco::remint_pads_and_cutouts`), so its dimensions
+  stay where they are, as for a deleted circle. Pasted
+  with its part or free pad, a dimension measures the pasted pad's rim or
+  hole.
+
 #### Placing the #2906 kinds {#dimension-kinds-placing}
 
 Each placement is one undo step and starts from the dimension settings
@@ -1209,7 +1244,7 @@ set in the tool's form. The clicks
 `signex_engine::pcb::draw_dimension_kinds`):
 
 - **Diameter** and **Center Mark**: one click on or within 1 mm of an arc
-  or circle, as Radial. Start is the centre, End the point on the circle
+  or circle (a round pad or round hole included), as Radial. Start is the centre, End the point on the circle
   toward the click. A click on none adds nothing and says so.
 - **Angular**: a click on the first straight edge, one on the second, then
   one for the arc. An edge is a track or a drawn line (a board-edge line is
@@ -1478,7 +1513,9 @@ older board reads and re-saves byte-identical; an older reader skips the
 keys (and drops them if it saves).
 The kind (#2507) follows the same rule: `kind` (`horizontal`, `vertical`,
 `radial`) is written only for a kind other than aligned, and a radial row
-also writes `measures`, the uuid of its arc or circle; a row without
+also writes `measures`, the uuid of its arc or circle (of a pad, or the
+id derived for its drill hole, #3611, see "Dimensions on pads and
+holes"); a row without
 `kind` reads as aligned.
 `signex_types::format::board_uses_dimension_style` says whether a save
 writes any of these keys; only such a board (or one with a pour cutout or
@@ -1716,7 +1753,8 @@ arcs, free pads and dimensions (#3508). The rows, keys and menus are in
 - **Free pads** keep their number, as the Pad tool gives every pad the same
   number until it is changed.
 - **Radial dimensions** follow the arc or circle they measure. Pasted with
-  it, a radial dimension measures the pasted copy; pasted without it, it
+  it, a radial dimension measures the pasted copy (a pad's rim or hole
+  with the pasted part or free pad, #3611); pasted without it, it
   measures nothing and stays where it was pasted.
 - **One undo step.** A paste is one `AddItems`; Cut is a copy and one
   delete, so a cut and a paste move the objects in two steps.
