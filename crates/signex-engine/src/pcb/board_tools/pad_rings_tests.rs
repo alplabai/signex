@@ -305,3 +305,199 @@ fn the_command_refuses_a_list_the_file_could_not_store() {
     );
     assert_eq!(engine.undo_len(), 0, "nothing applied");
 }
+
+/// Via 30 made blind, Top to Inner 1, holding Inner 1 and a stale Inner 2.
+fn with_stale_token() -> PcbBoard {
+    let mut b = board();
+    let via = b
+        .vias
+        .iter_mut()
+        .find(|v| v.uuid == id(30))
+        .expect("via 30");
+    via.via_type = signex_types::pcb::ViaType::Blind;
+    via.layers = rings(&["TopCopper", INNER_1]);
+    via.removed_rings = rings(&[INNER_1, INNER_2]);
+    b
+}
+
+#[test]
+fn restore_leaves_a_stale_token_uncounted_and_its_undo_replays_exactly() {
+    let mut engine = BoardEngine::new(with_stale_token(), 1);
+    let scope = PadShapeScope {
+        ids: Some([id(30)].into()),
+        ..everything()
+    };
+    let edit = restore_pad_shapes(engine.board(), &scope, None).expect("restores");
+    assert_eq!(
+        edit.report.pad_shapes,
+        vec![PadShapeCount {
+            layer: INNER_1.into(),
+            vias: 1,
+            pads: 0,
+        }],
+        "the stale token is not counted"
+    );
+    engine.execute_batch(edit.commands).expect("applies");
+    assert_eq!(
+        via_rings(engine.board(), 30),
+        rings(&[INNER_2]),
+        "stale kept"
+    );
+    engine.undo().expect("the undo replays");
+    assert_eq!(via_rings(engine.board(), 30), rings(&[INNER_1, INNER_2]));
+    engine.redo().expect("the redo replays");
+    assert_eq!(via_rings(engine.board(), 30), rings(&[INNER_2]));
+    let stale_only = PadShapeScope {
+        ids: Some([id(30)].into()),
+        ..everything()
+    };
+    assert_eq!(
+        restore_pad_shapes(engine.board(), &stale_only, None),
+        Err(ToolRefusal::NoRemovedPadShapes),
+        "a stale token alone is nothing to restore"
+    );
+}
+
+#[test]
+fn an_undo_of_set_removed_rings_replays_a_stale_token() {
+    let mut engine = BoardEngine::new(with_stale_token(), 1);
+    let set = BoardCommand::SetRemovedRings {
+        rings: vec![RingSet {
+            item: RingItem::Via(id(30)),
+            rings: Vec::new(),
+        }],
+    };
+    engine.execute(set).expect("clears the list");
+    engine.undo().expect("puts back a token outside the span");
+    assert_eq!(via_rings(engine.board(), 30), rings(&[INNER_1, INNER_2]));
+}
+
+/// A GND track touching via 40's barrel on Inner 1 brings that ring back;
+/// the SIG via 20 is left as it was.
+#[test]
+fn the_live_restore_reads_the_net_that_changed_and_leaves_the_others() {
+    let mut engine = removed();
+    add_track(&mut engine, track(93, (40.0, 0.0), (40.0, 4.0), INNER_1, 1));
+    assert!(
+        via_rings(engine.board(), 40).is_empty(),
+        "GND's ring is back"
+    );
+    assert_eq!(via_rings(engine.board(), 20), rings(&[INNER_1, INNER_2]));
+    add_track(
+        &mut engine,
+        track(94, (60.0, 10.0), (70.0, 10.0), INNER_2, 3),
+    );
+    assert_eq!(
+        via_rings(engine.board(), 20),
+        rings(&[INNER_1, INNER_2]),
+        "an edit of another net far away"
+    );
+}
+
+#[test]
+fn the_live_restore_acts_on_a_locked_via() {
+    let mut engine = BoardEngine::new(board(), 1);
+    let set = BoardCommand::SetRemovedRings {
+        rings: vec![RingSet {
+            item: RingItem::Via(id(70)),
+            rings: rings(&[INNER_1]),
+        }],
+    };
+    engine
+        .execute(set)
+        .expect("the command does not read locks");
+    assert_eq!(via_rings(engine.board(), 70), rings(&[INNER_1]));
+    add_track(&mut engine, track(95, (80.0, 0.0), (85.0, 0.0), INNER_1, 2));
+    assert!(
+        via_rings(engine.board(), 70).is_empty(),
+        "it only adds copper"
+    );
+}
+
+#[test]
+fn adding_or_replacing_an_item_refuses_a_list_the_file_could_not_store() {
+    let mut engine = BoardEngine::new(board(), 1);
+    let mut bad = engine.board().vias[0].clone();
+    bad.removed_rings = rings(&["Silk"]);
+    assert_eq!(
+        engine.execute(BoardCommand::ReplaceItems {
+            items: vec![BoardItem::Via(bad.clone())],
+        }),
+        Err(BoardCommandError::RemovedRings(
+            RemovedRingsFault::NotCopper("Silk".into())
+        ))
+    );
+    bad.uuid = id(99);
+    bad.removed_rings = rings(&[INNER_1, INNER_1]);
+    assert_eq!(
+        engine.execute(BoardCommand::AddItems {
+            items: vec![BoardItem::Via(bad)],
+        }),
+        Err(BoardCommandError::RemovedRings(
+            RemovedRingsFault::Repeated(INNER_1.into())
+        ))
+    );
+    assert_eq!(engine.undo_len(), 0);
+}
+
+/// Part 50 with through-hole pads 1 and 2, each with Inner 1 removed.
+fn part_with_rings() -> PcbBoard {
+    let mut b = board();
+    let fp = &mut b.footprints[0];
+    let mut second = fp.pads[0].clone();
+    second.uuid = id(52);
+    second.number = "2".into();
+    second.net = None;
+    fp.pads[0].net = None;
+    fp.pads.push(second);
+    for pad in &mut fp.pads {
+        pad.removed_rings = rings(&[INNER_1]);
+    }
+    b
+}
+
+/// The template of an update: pads 1 and 3, fresh uuids, top side.
+fn update_template(board: &PcbBoard) -> signex_types::pcb::Footprint {
+    let mut template = board.footprints[0].clone();
+    template.uuid = id(200);
+    template.position = signex_types::pcb::Point::new(0.0, 0.0);
+    for (pad, (n, number)) in template.pads.iter_mut().zip([(201, "1"), (202, "3")]) {
+        pad.uuid = id(n);
+        pad.number = number.into();
+        pad.removed_rings.clear();
+    }
+    template
+}
+
+#[test]
+fn a_footprint_update_carries_rings_by_pad_number_and_drops_a_lost_number() {
+    let board = part_with_rings();
+    let template = update_template(&board);
+    let mut engine = BoardEngine::new(board, 1);
+    engine
+        .execute(BoardCommand::ReplaceFootprint {
+            footprint: id(50),
+            with: Box::new(template),
+        })
+        .expect("replaces");
+    let pads = &engine.board().footprints[0].pads;
+    let by_number = |n: &str| pads.iter().find(|p| p.number == n);
+    assert_eq!(
+        by_number("1").expect("pad 1").removed_rings,
+        rings(&[INNER_1])
+    );
+    assert!(by_number("3").expect("pad 3").removed_rings.is_empty());
+    assert!(by_number("2").is_none(), "number 2 is gone, and its list");
+}
+
+#[test]
+fn a_new_placement_starts_with_every_ring() {
+    let board = part_with_rings();
+    let mut template = update_template(&board);
+    for pad in &mut template.pads {
+        pad.removed_rings = rings(&[INNER_1]);
+    }
+    let part = crate::pcb::part_place::PartToPlace::new(template, "J", "").expect("a part");
+    let placed = part.footprint_at(id(300), signex_types::pcb::Point::new(5.0, 5.0), "J2");
+    assert!(placed.pads.iter().all(|p| p.removed_rings.is_empty()));
+}

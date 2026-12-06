@@ -13,6 +13,7 @@ use super::FormatError;
 use super::UnknownColumns;
 use super::pcb_rows::row_field_error;
 use super::units::NonFiniteField;
+use crate::pcb::PcbBoard;
 use crate::pcb_pad_rings::removed_rings_fault;
 
 pub(in crate::format) const REMOVED_RINGS_COLUMN: &str = "removed_rings";
@@ -52,6 +53,41 @@ pub(in crate::format) fn read_removed_rings(
             &format!("{fault}: removed rings are distinct copper layers, joined by ;"),
         )),
     }
+}
+
+/// Refuse a save, before anything is written, while a via, footprint pad or
+/// free pad holds a list the reader would refuse, naming the row, the item
+/// and the token: written, the board could not reopen.
+pub(in crate::format) fn check_removed_rings(board: &PcbBoard) -> Result<(), FormatError> {
+    let refuse = |block: &str, row: usize, item: String, rings: &[String]| {
+        removed_rings_fault(rings).map(|fault| FormatError::UnwritableField {
+            block: block.to_string(),
+            row,
+            field: REMOVED_RINGS_COLUMN.to_string(),
+            value: rings.join(";"),
+            why: format!("{item}: {fault}"),
+        })
+    };
+    for (row, via) in board.vias.iter().enumerate() {
+        let item = format!("via {}", via.uuid);
+        if let Some(error) = refuse("vias", row, item, &via.removed_rings) {
+            return Err(error);
+        }
+    }
+    let pads = (board.footprints.iter()).flat_map(|fp| fp.pads.iter().map(move |pad| (fp, pad)));
+    for (row, (fp, pad)) in pads.enumerate() {
+        let item = format!("pad {} of {}", pad.number, fp.reference);
+        if let Some(error) = refuse("pads", row, item, &pad.removed_rings) {
+            return Err(error);
+        }
+    }
+    for (row, pad) in board.free.pads.iter().enumerate() {
+        let item = format!("free pad {}", pad.uuid);
+        if let Some(error) = refuse("free.pads", row, item, &pad.removed_rings) {
+            return Err(error);
+        }
+    }
+    Ok(())
 }
 
 pub(in crate::format) fn with_removed_rings_cell(

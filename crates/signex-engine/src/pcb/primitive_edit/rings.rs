@@ -7,7 +7,9 @@
 
 use std::collections::HashSet;
 
+use signex_types::format::parse_pcb_layer;
 use signex_types::pcb::{Pad, PcbBoard};
+use signex_types::pcb_layer::{CopperLayer, PcbLayer};
 use signex_types::pcb_pad_rings::{RemovedRingsFault, RingSpan, removed_rings_fault, ring_layers};
 use signex_types::pcb_stack::board_copper_layers;
 use uuid::Uuid;
@@ -96,6 +98,25 @@ pub(in crate::pcb) fn set(
             ));
         }
     }
+    write_lists(board, sets)
+}
+
+/// Put back lists a [`set`] replaced: the inverse of it and of itself.
+/// Only the items are checked; the lists were on the board before, so an
+/// undo or redo always replays, stale tokens and all.
+pub(in crate::pcb) fn restore(
+    board: &mut PcbBoard,
+    sets: Vec<RingSet>,
+) -> Result<Applied, BoardCommandError> {
+    if let Some(set) = sets.iter().find(|set| rings_of(board, set.item).is_none()) {
+        return Err(not_found(set.item));
+    }
+    write_lists(board, sets)
+}
+
+/// Write each list, the items checked present; the inverse holds the old
+/// lists.
+fn write_lists(board: &mut PcbBoard, sets: Vec<RingSet>) -> Result<Applied, BoardCommandError> {
     let mut previous = Vec::with_capacity(sets.len());
     let mut items = Vec::with_capacity(sets.len());
     for set in sets {
@@ -111,7 +132,7 @@ pub(in crate::pcb) fn set(
         }
     }
     Ok(Applied {
-        inverse: BoardCommand::SetRemovedRings { rings: previous },
+        inverse: BoardCommand::RestoreRemovedRings { rings: previous },
         patch: BoardPatch {
             kind: BoardPatchKind::RingsSet,
             items,
@@ -132,25 +153,32 @@ fn ring_items(board: &PcbBoard) -> Vec<RingItem> {
     vias.chain(pads).chain(free).collect()
 }
 
-/// A stack edit that takes the copper layers `removed` off (#3499): drop
-/// their tokens from every list. The lists it changed, as they were, so the
-/// stack's inverse puts them back in the same undo step.
-pub(in crate::pcb) fn drop_layers(board: &mut PcbBoard, removed: &[String]) -> Vec<RingSet> {
+/// A stack edit (#3499), before its rename: drop from every list the
+/// tokens of the copper layers `removed` takes off, and every token of a
+/// layer `on_board` (the board's copper before the edit) lacks, as the
+/// rename would give such a stale token a layer it never named. The lists
+/// it changed, as they were, so the stack's inverse puts them back in the
+/// same undo step.
+pub(in crate::pcb) fn drop_layers(
+    board: &mut PcbBoard,
+    removed: &[String],
+    on_board: &[CopperLayer],
+) -> Vec<RingSet> {
+    let goes = |token: &String| {
+        removed.contains(token)
+            || parse_pcb_layer(token)
+                .and_then(PcbLayer::copper)
+                .is_none_or(|layer| !on_board.contains(&layer))
+    };
     let mut held = Vec::new();
-    if removed.is_empty() {
-        return held;
-    }
     for item in ring_items(board) {
         let Some(list) = slot(board, item) else {
             continue;
         };
-        if !list.iter().any(|token| removed.contains(token)) {
+        if !list.iter().any(goes) {
             continue;
         }
-        let kept: Vec<String> = (list.iter())
-            .filter(|token| !removed.contains(*token))
-            .cloned()
-            .collect();
+        let kept: Vec<String> = list.iter().filter(|token| !goes(*token)).cloned().collect();
         let old = std::mem::replace(list, kept);
         held.push(RingSet { item, rings: old });
     }

@@ -4,23 +4,23 @@
 //! plating stay. Whether a ring is used is read on every ring, removed or
 //! not ([`pcb_geom::net_graph_all_rings`]): an item of its net touching it,
 //! or the outline of a zone of its net over it, filled or not. Each run is
-//! one [`BoardCommand::SetRemovedRings`], so one undo step.
+//! one [`BoardCommand::SetRemovedRings`], so one undo step. Both read only
+//! the effective rings (in the item's span, on the board's copper); a stale
+//! token stays in the list as it is. The live restore is `ring_live`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use pcb_geom::{ItemRef, NetGraph, copper_layers, layer_bit, net_graph_all_rings};
+use pcb_geom::{ItemRef, NetGraph, layer_bit, net_graph_all_rings};
 use serde::{Deserialize, Serialize};
-use signex_types::format::pcb_layer_token;
-use signex_types::pcb::PcbBoard;
+use signex_types::format::{parse_pcb_layer, pcb_layer_token};
+use signex_types::pcb::{Pad, PcbBoard};
 use signex_types::pcb_layer::{CopperLayer, PcbLayer};
-use signex_types::pcb_pad_rings::{RingSpan, ring_layers, ring_tokens};
+use signex_types::pcb_pad_rings::RingSpan;
 use signex_types::pcb_stack::board_copper_layers;
 use uuid::Uuid;
 
 use super::{ToolEdit, ToolRefusal, ToolReport};
-use crate::pcb::command::{BoardCommand, BoardPatch};
-use crate::pcb::dimension_refit::follow_up;
-use crate::pcb::error::BoardCommandError;
+use crate::pcb::command::BoardCommand;
 use crate::pcb::primitive_edit::{RingItem, RingSet};
 
 /// Which items a pad shape tool takes.
@@ -53,15 +53,39 @@ pub struct PadShapeCount {
 }
 
 /// One via or pad in scope.
-struct Candidate {
-    item: RingItem,
-    net: u32,
+pub(super) struct Candidate {
+    pub(super) item: RingItem,
+    pub(super) net: u32,
     span: RingSpan,
-    removed: Vec<CopperLayer>,
+    /// The whole list as stored, stale tokens included.
+    tokens: Vec<String>,
+    /// The removed rings that take effect: in the span, on the board.
+    pub(super) removed: Vec<CopperLayer>,
     locked: bool,
 }
 
 impl Candidate {
+    fn new(
+        item: RingItem,
+        net: u32,
+        span: RingSpan,
+        tokens: &[String],
+        copper: &[CopperLayer],
+    ) -> Self {
+        let removed = (tokens.iter())
+            .filter_map(|token| parse_pcb_layer(token)?.copper())
+            .filter(|layer| span.contains(*layer) && copper.contains(layer))
+            .collect();
+        Self {
+            item,
+            net,
+            span,
+            tokens: tokens.to_vec(),
+            removed,
+            locked: false,
+        }
+    }
+
     fn is_via(&self) -> bool {
         matches!(self.item, RingItem::Via(_))
     }
@@ -72,9 +96,21 @@ impl Candidate {
             RingItem::Pad { pad, .. } => pad,
         }
     }
+
+    /// The stored list without the tokens of `layers`; every other token,
+    /// stale ones too, stays in its place.
+    pub(super) fn tokens_without(&self, layers: &[CopperLayer]) -> Vec<String> {
+        let gone = |token: &String| {
+            parse_pcb_layer(token)
+                .and_then(PcbLayer::copper)
+                .is_some_and(|layer| layers.contains(&layer))
+        };
+        self.tokens.iter().filter(|t| !gone(t)).cloned().collect()
+    }
 }
 
-fn candidates(board: &PcbBoard, scope: &PadShapeScope) -> Vec<Candidate> {
+pub(super) fn candidates(board: &PcbBoard, scope: &PadShapeScope) -> Vec<Candidate> {
+    let copper = board_copper_layers(&board.layers);
     let named = |ids: &[Uuid]| {
         scope
             .ids
@@ -84,24 +120,29 @@ fn candidates(board: &PcbBoard, scope: &PadShapeScope) -> Vec<Candidate> {
     let on_net = |net: u32| scope.nets.as_ref().is_none_or(|nets| nets.contains(&net));
     let mut out = Vec::new();
     if scope.kinds != PadShapeKinds::Pads {
-        for via in board
-            .vias
-            .iter()
-            .filter(|v| named(&[v.uuid]) && on_net(v.net))
-        {
-            out.push(Candidate {
-                item: RingItem::Via(via.uuid),
-                net: via.net,
-                span: via.ring_span(),
-                removed: ring_layers(&via.removed_rings),
-                locked: via.locked,
-            });
+        for via in (board.vias.iter()).filter(|v| named(&[v.uuid]) && on_net(v.net)) {
+            let item = RingItem::Via(via.uuid);
+            let mut candidate =
+                Candidate::new(item, via.net, via.ring_span(), &via.removed_rings, &copper);
+            candidate.locked = via.locked;
+            out.push(candidate);
         }
     }
     if scope.kinds == PadShapeKinds::Vias {
         return out;
     }
-    let pad_net = |pad: &signex_types::pcb::Pad| pad.net.as_ref().map_or(0, |n| n.number);
+    let pad_net = |pad: &Pad| pad.net.as_ref().map_or(0, |n| n.number);
+    let pad_candidate = |item: RingItem, pad: &Pad, locked: bool| {
+        let mut candidate = Candidate::new(
+            item,
+            pad_net(pad),
+            pad.ring_span(),
+            &pad.removed_rings,
+            &copper,
+        );
+        candidate.locked = locked;
+        candidate
+    };
     for fp in &board.footprints {
         let locked = fp.locked || fp.component.lock_primitives;
         for pad in &fp.pads {
@@ -110,33 +151,17 @@ fn candidates(board: &PcbBoard, scope: &PadShapeScope) -> Vec<Candidate> {
                 pad: pad.uuid,
             };
             if named(&[fp.uuid, pad.uuid]) && on_net(pad_net(pad)) {
-                out.push(pad_candidate(item, pad, pad_net(pad), locked));
+                out.push(pad_candidate(item, pad, locked));
             }
         }
     }
     for pad in &board.free.pads {
         if named(&[pad.uuid]) && on_net(pad_net(pad)) {
-            let item = RingItem::FreePad(pad.uuid);
-            out.push(pad_candidate(item, pad, pad_net(pad), false));
+            out.push(pad_candidate(RingItem::FreePad(pad.uuid), pad, false));
         }
     }
     out.retain(|c| c.span != RingSpan::Empty);
     out
-}
-
-fn pad_candidate(
-    item: RingItem,
-    pad: &signex_types::pcb::Pad,
-    net: u32,
-    locked: bool,
-) -> Candidate {
-    Candidate {
-        item,
-        net,
-        span: pad.ring_span(),
-        removed: ring_layers(&pad.removed_rings),
-        locked,
-    }
 }
 
 fn item_ref(item: RingItem) -> ItemRef {
@@ -151,7 +176,7 @@ fn item_ref(item: RingItem) -> ItemRef {
 /// meets each of `items` (item, net) on every ring. An item missing from the
 /// answer could not be read: the graph of its net could not be built, or
 /// it has no copper; its rings are left as they are.
-fn ring_contacts(
+pub(super) fn ring_contacts(
     board: &PcbBoard,
     items: &[(RingItem, u32)],
 ) -> BTreeMap<RingItem, u32> {
@@ -256,7 +281,9 @@ fn plan_removal(board: &PcbBoard, scope: &PadShapeScope, include_outer: bool) ->
             continue;
         }
         plan.counts.add(&unused, candidate.is_via());
-        let rings = ring_tokens(candidate.removed.iter().copied().chain(unused));
+        // The new tokens go after the stored ones, which keep their place.
+        let mut rings = candidate.tokens.clone();
+        rings.extend((unused.into_iter()).map(|layer| pcb_layer_token(PcbLayer::Copper(layer))));
         plan.sets.push(RingSet {
             item: candidate.item,
             rings,
@@ -300,9 +327,9 @@ pub fn remove_unused_pad_shapes(
     })
 }
 
-/// Put back the removed rings of the items in `scope` on `layers` (every
-/// removed ring when `None`), as one edit. Locks are not read: a ring put
-/// back only adds copper.
+/// Put back the effective removed rings of the items in `scope` on `layers`
+/// (every one when `None`), as one edit. A stale token stays in the list
+/// and is not counted. Locks are not read: a ring put back only adds copper.
 pub fn restore_pad_shapes(
     board: &PcbBoard,
     scope: &PadShapeScope,
@@ -312,16 +339,16 @@ pub fn restore_pad_shapes(
     let mut sets = Vec::new();
     let mut changed = Vec::new();
     for candidate in candidates(board, scope) {
-        let (back, kept): (Vec<CopperLayer>, Vec<CopperLayer>) = (candidate.removed.iter())
-            .copied()
-            .partition(|layer| layers.is_none_or(|chosen| chosen.contains(layer)));
+        let back: Vec<CopperLayer> = (candidate.removed.iter().copied())
+            .filter(|layer| layers.is_none_or(|chosen| chosen.contains(layer)))
+            .collect();
         if back.is_empty() {
             continue;
         }
         counts.add(&back, candidate.is_via());
         sets.push(RingSet {
             item: candidate.item,
-            rings: ring_tokens(kept),
+            rings: candidate.tokens_without(&back),
         });
         changed.push(candidate.uuid());
     }
@@ -336,50 +363,4 @@ pub fn restore_pad_shapes(
             ..ToolReport::default()
         },
     })
-}
-
-/// The live restore (#3499), run by the board engine after every new edit:
-/// the inverses and patches of the run, with [`touched_rings_command`]
-/// applied after it when it owes one, in the same undo step.
-pub(crate) fn restore_touched_rings(
-    board: &mut PcbBoard,
-    inverses: Vec<BoardCommand>,
-    patches: Vec<BoardPatch>,
-) -> Result<(Vec<BoardCommand>, Vec<BoardPatch>), BoardCommandError> {
-    match touched_rings_command(board) {
-        Some(restore) => follow_up(board, inverses, patches, restore),
-        None => Ok((inverses, patches)),
-    }
-}
-
-/// The command that puts back each removed ring that copper of its item's
-/// net now touches, on every via and pad, locked or not (it only adds
-/// copper); `None` when there is none. A pass-by that does not touch the
-/// ring brings nothing back. Cheap on a board with no removed ring.
-fn touched_rings_command(board: &PcbBoard) -> Option<BoardCommand> {
-    if !signex_types::pcb_pad_rings::board_has_removed_rings(board) {
-        return None;
-    }
-    let scope = PadShapeScope::default();
-    let removed: Vec<Candidate> = candidates(board, &scope)
-        .into_iter()
-        .filter(|c| !c.removed.is_empty())
-        .collect();
-    let items: Vec<(RingItem, u32)> = removed.iter().map(|c| (c.item, c.net)).collect();
-    let contacts = ring_contacts(board, &items);
-    let sets: Vec<RingSet> = removed
-        .iter()
-        .filter_map(|candidate| {
-            let contact = *contacts.get(&candidate.item)?;
-            let touched = copper_layers(contact);
-            let kept: Vec<CopperLayer> = (candidate.removed.iter().copied())
-                .filter(|layer| !touched.contains(layer))
-                .collect();
-            (kept.len() < candidate.removed.len()).then(|| RingSet {
-                item: candidate.item,
-                rings: ring_tokens(kept),
-            })
-        })
-        .collect();
-    (!sets.is_empty()).then_some(BoardCommand::SetRemovedRings { rings: sets })
 }

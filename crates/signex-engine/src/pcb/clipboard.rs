@@ -11,6 +11,8 @@ use std::collections::{BTreeMap, HashMap};
 
 use signex_types::pcb::{Footprint, PadNet, PcbBoard, Point, Segment, Via};
 use signex_types::pcb_options::GridUse;
+use signex_types::pcb_pad_rings::retain_on;
+use signex_types::pcb_stack::board_copper_layers;
 use uuid::Uuid;
 
 use super::command::BoardCommand;
@@ -229,6 +231,8 @@ impl BoardClipboard {
             return Err(BoardCommandError::LayerNotOnBoard(layer.to_owned()));
         }
         let nets = PasteNets::new(target, &self.net_names);
+        // #3499: a removed-ring token of a layer the target lacks is dropped.
+        let copper = board_copper_layers(&target.layers);
         let shift = |p: Point| Point::new(p.x + at.x, p.y + at.y);
         let mut items = Vec::with_capacity(self.len());
         for source in &self.footprints {
@@ -254,6 +258,7 @@ impl BoardClipboard {
             for pad in &mut fp.pads {
                 pad.uuid = new_id();
                 pad.net = nets.pad(pad.net.take());
+                retain_on(&mut pad.removed_rings, &copper);
             }
             items.push(BoardItem::Footprint(fp));
         }
@@ -270,9 +275,16 @@ impl BoardClipboard {
             via.uuid = new_id();
             via.position = shift(via.position);
             via.net = nets.number(via.net);
+            retain_on(&mut via.removed_rings, &copper);
             items.push(BoardItem::Via(via));
         }
-        items.extend(self.paste_others(at, &nets, new_id));
+        let mut others = self.paste_others(at, &nets, new_id);
+        for item in &mut others {
+            if let BoardItem::FreePad(pad) = item {
+                retain_on(&mut pad.removed_rings, &copper);
+            }
+        }
+        items.extend(others);
         let ids = items.iter().map(BoardItem::id).collect();
         Ok((BoardCommand::AddItems { items }, ids))
     }

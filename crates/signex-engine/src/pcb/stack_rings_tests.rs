@@ -7,8 +7,8 @@ use signex_types::pcb::PcbBoard;
 use signex_types::pcb_stack::LayerStack;
 use uuid::Uuid;
 
-use super::tests::{board, copper_row};
-use crate::pcb::{BoardCommand, BoardEngine};
+use super::tests::{add_inner_below, board, copper_row};
+use crate::pcb::{BoardClipboard, BoardCommand, BoardEngine, BoardItem, BoardItemId};
 
 fn rings(tokens: &[&str]) -> Vec<String> {
     tokens.iter().map(|t| t.to_string()).collect()
@@ -75,4 +75,81 @@ fn removing_a_copper_layer_drops_its_ring_tokens_and_one_undo_brings_both_back()
         engine.board().vias[0].removed_rings,
         rings(&["Inner1Copper"])
     );
+}
+
+/// A stale token of a layer the board lacks (Inner 3 on four layers) is
+/// dropped before the rename: renamed with Inner 2's, it would repeat it, or
+/// take effect on the new layer. One undo brings it back.
+#[test]
+fn inserting_a_copper_layer_drops_an_off_board_token_before_the_rename() {
+    let mut start = with_removed_rings();
+    start.vias[0].removed_rings = rings(&["Inner2Copper", "Inner3Copper"]);
+    let mut engine = BoardEngine::new(start, 1);
+    let before = json(engine.board());
+    let mut stack = LayerStack::derived(&engine.board().layers, engine.board().thickness);
+    add_inner_below(&mut stack, 1);
+    engine
+        .execute(BoardCommand::SetLayerStack {
+            stack: Box::new(stack),
+        })
+        .expect("a layer is added");
+    assert_eq!(
+        engine.board().vias[0].removed_rings,
+        rings(&["Inner3Copper"]),
+        "Inner 2 moved down to Inner 3; the stale Inner 3 is gone"
+    );
+    signex_types::format::SnxPcb::new(engine.board().clone())
+        .write_string()
+        .expect("the board saves");
+    engine.undo().expect("undoes");
+    assert_eq!(json(engine.board()), before, "the stale token is back");
+}
+
+/// A paste onto a board without the inner layers drops their tokens.
+#[test]
+fn a_paste_onto_another_board_drops_tokens_of_layers_it_lacks() {
+    let source = with_removed_rings();
+    let copy = BoardClipboard::copy(&source, &[BoardItemId::Via(Uuid::from_u128(9))], 1.0)
+        .expect("copies")
+        .expect("a via is carried");
+    let target = board(2, "TopCopper");
+    let mut next = 100u128;
+    let mut new_id = || {
+        next += 1;
+        Uuid::from_u128(next)
+    };
+    let (command, _) = copy
+        .paste_command(
+            &target,
+            signex_types::pcb::Point::new(20.0, 20.0),
+            &mut new_id,
+            &mut |_| None,
+        )
+        .expect("pastes");
+    let BoardCommand::AddItems { items } = command else {
+        panic!("a paste adds items");
+    };
+    let via = items
+        .iter()
+        .find_map(|item| match item {
+            BoardItem::Via(via) => Some(via),
+            _ => None,
+        })
+        .expect("the via");
+    assert!(via.removed_rings.is_empty(), "{:?}", via.removed_rings);
+    let same = copy
+        .paste_command(
+            &source,
+            signex_types::pcb::Point::new(20.0, 20.0),
+            &mut new_id,
+            &mut |_| None,
+        )
+        .expect("pastes");
+    let BoardCommand::AddItems { items } = same.0 else {
+        panic!("a paste adds items");
+    };
+    assert!(items.iter().any(|item| matches!(
+        item,
+        BoardItem::Via(via) if via.removed_rings == rings(&["Inner1Copper", "Inner2Copper"])
+    )));
 }

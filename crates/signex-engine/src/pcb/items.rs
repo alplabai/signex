@@ -367,7 +367,10 @@ pub(super) fn check_finite(item: &BoardItem) -> Result<(), BoardCommandError> {
             (finite(fp.position), fp.rotation.is_finite())
         }
         BoardItem::Segment(s) => (finite(s.start) && finite(s.end), true),
-        BoardItem::Via(v) => (finite(v.position), true),
+        BoardItem::Via(v) => {
+            check_ring_list(&v.removed_rings)?;
+            (finite(v.position), true)
+        }
         BoardItem::Zone(z) => (z.outline.iter().all(|p| finite(*p)), true),
         BoardItem::Text(t) => (finite(t.position), t.rotation.is_finite()),
         BoardItem::Arc(a) => (finite(a.start) && finite(a.mid) && finite(a.end), true),
@@ -405,9 +408,20 @@ pub(super) fn check_finite(item: &BoardItem) -> Result<(), BoardCommandError> {
     Ok(())
 }
 
-/// A footprint's pads must sit at a number and turn by one.
+/// A removed-ring list (#3499) must be one the board file can store, or
+/// every later save would be refused: copper layer tokens, each once.
+fn check_ring_list(rings: &[String]) -> Result<(), BoardCommandError> {
+    match signex_types::pcb_pad_rings::removed_rings_fault(rings) {
+        Some(fault) => Err(BoardCommandError::RemovedRings(fault)),
+        None => Ok(()),
+    }
+}
+
+/// A footprint's pads must sit at a number and turn by one, and hold a
+/// removed-ring list the file can store.
 pub(super) fn check_pads_finite(pads: &[Pad]) -> Result<(), BoardCommandError> {
     for pad in pads {
+        check_ring_list(&pad.removed_rings)?;
         if !pad.position.x.is_finite() || !pad.position.y.is_finite() {
             return Err(BoardCommandError::NonFinite {
                 field: "pad position",
