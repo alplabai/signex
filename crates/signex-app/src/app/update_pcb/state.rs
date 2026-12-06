@@ -1,6 +1,8 @@
-//! The Update PCB dialog's state: the project and board it updates, where
-//! the list is in its life, and the list itself.
+//! The Update PCB state: the core a dialog and a run from operands share
+//! (the project and board it updates, where the list is in its life, and the
+//! list itself), the dialog's own state around it, and the run's.
 
+use std::ops::{Deref, DerefMut};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -35,10 +37,8 @@ pub(crate) enum BoardStatus {
     ReadOnly,
 }
 
-/// A run of `update_pcb_from_schematic` from operands, waiting for its list
-/// (#2470). The job, with the ticket its caller waits on, is held with the
-/// agent's deferred work (`AgentState::update_pcb_job`), not in the dialog's
-/// state (#2987).
+/// The call of a run of `update_pcb_from_schematic` from operands (#2470):
+/// the ticket its caller waits on and what it asked for.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct UpdatePcbJob {
     pub(crate) waiting: crate::app::agent::WaitingCommand,
@@ -50,9 +50,10 @@ pub(crate) struct UpdatePcbJob {
     pub(crate) libraries: Option<std::collections::HashSet<uuid::Uuid>>,
 }
 
-/// The Update PCB dialog, while open (or a run from operands).
+/// What a dialog and a run from operands share: the project and board, the
+/// phase, the design as read and the list built from it (#3032).
 #[derive(Debug, Clone)]
-pub struct UpdatePcbState {
+pub struct UpdatePcbCore {
     pub(crate) project: ProjectId,
     /// The project's file name, for the subtitle.
     pub(crate) project_name: String,
@@ -61,26 +62,56 @@ pub struct UpdatePcbState {
     pub(crate) phase: Phase,
     /// The newest worker job; a result of another job is dropped.
     pub(crate) job: u64,
-    /// No dialog: the run of `update_pcb_from_schematic` from operands. It
-    /// executes the default ticks once the list is ready, or answers the
-    /// list (its [`UpdatePcbJob`] says which).
+    /// Execute the default ticks once the list is ready, with no dialog to
+    /// confirm: every run from operands, and a headless apply.
     pub(crate) apply: bool,
     /// The design as read and the list built from it.
     pub(crate) snapshot: Option<Arc<DesignSnapshot>>,
     pub(crate) list: Option<EcoChangeList>,
-    /// The last Validate: `Ok` or why it refused.
-    pub(crate) validation: Option<Result<(), String>>,
-    /// Filters, folds and the focused row of the table.
-    pub(crate) table: TableState,
     /// Libraries whose open failure was already logged: a recompute logs
-    /// each once per dialog.
+    /// each once per dialog or run.
     pub(crate) logged_library_errors: std::collections::HashSet<PathBuf>,
     /// Schematic rules left out that were already logged, likewise once.
     pub(crate) logged_rule_problems:
         std::collections::HashSet<super::rules_from_schematic::RuleProblem>,
 }
 
-impl UpdatePcbState {
+/// A run of `update_pcb_from_schematic` from operands, waiting for its list
+/// (#2470). It is held with the agent's deferred work
+/// (`AgentState::update_pcb_run`), not in the dialog's UI state (#2987,
+/// #3032): its call, with the ticket its caller waits on, and the core.
+#[derive(Debug, Clone)]
+pub(crate) struct UpdatePcbRun {
+    pub(crate) core: UpdatePcbCore,
+    pub(crate) call: UpdatePcbJob,
+}
+
+/// The Update PCB dialog, while open: the shared core, which it reaches
+/// through `Deref`, and what only a person's dialog has.
+#[derive(Debug, Clone)]
+pub struct UpdatePcbState {
+    pub(crate) core: UpdatePcbCore,
+    /// The last Validate: `Ok` or why it refused.
+    pub(crate) validation: Option<Result<(), String>>,
+    /// Filters, folds and the focused row of the table.
+    pub(crate) table: TableState,
+}
+
+impl Deref for UpdatePcbState {
+    type Target = UpdatePcbCore;
+
+    fn deref(&self) -> &UpdatePcbCore {
+        &self.core
+    }
+}
+
+impl DerefMut for UpdatePcbState {
+    fn deref_mut(&mut self) -> &mut UpdatePcbCore {
+        &mut self.core
+    }
+}
+
+impl UpdatePcbCore {
     pub(crate) fn new(
         project: ProjectId,
         project_name: String,
@@ -102,8 +133,6 @@ impl UpdatePcbState {
             logged_library_errors: std::collections::HashSet::new(),
             logged_rule_problems: std::collections::HashSet::new(),
             list: None,
-            validation: None,
-            table: TableState::default(),
         }
     }
 
@@ -112,7 +141,7 @@ impl UpdatePcbState {
         self.board.as_deref().map(file_name).unwrap_or_default()
     }
 
-    /// The list, while the dialog shows one.
+    /// The list, while it is ready to review.
     pub(crate) fn ready_list(&self) -> Option<&EcoChangeList> {
         matches!(self.phase, Phase::Ready)
             .then_some(self.list.as_ref())
@@ -137,14 +166,40 @@ impl UpdatePcbState {
         }
     }
 
-    /// The board the dialog updates.
+    /// The board it updates.
     pub fn board(&self) -> Option<&Path> {
         self.board.as_deref()
     }
 
-    /// The change list shown, ticks included.
+    /// The change list, ticks included.
     pub fn list(&self) -> Option<&EcoChangeList> {
         self.list.as_ref()
+    }
+
+    /// How many rows Execute applies now.
+    pub fn execute_count(&self) -> usize {
+        self.list.as_ref().map_or(0, super::table::applied_count)
+    }
+
+    /// Start a new worker job: results of earlier jobs are dropped.
+    pub(crate) fn next_job(&mut self) -> u64 {
+        self.job += 1;
+        self.job
+    }
+}
+
+impl UpdatePcbState {
+    pub(crate) fn new(
+        project: ProjectId,
+        project_name: String,
+        board: Option<PathBuf>,
+        apply: bool,
+    ) -> Self {
+        Self {
+            core: UpdatePcbCore::new(project, project_name, board, apply),
+            validation: None,
+            table: TableState::default(),
+        }
     }
 
     /// The last Validate: `Ok` or why it refused.
@@ -180,17 +235,6 @@ impl UpdatePcbState {
         self.list
             .as_ref()
             .is_some_and(|list| self.table.is_folded(list, group))
-    }
-
-    /// How many rows Execute applies now.
-    pub fn execute_count(&self) -> usize {
-        self.list.as_ref().map_or(0, super::table::applied_count)
-    }
-
-    /// Start a new worker job: results of earlier jobs are dropped.
-    pub(crate) fn next_job(&mut self) -> u64 {
-        self.job += 1;
-        self.job
     }
 }
 

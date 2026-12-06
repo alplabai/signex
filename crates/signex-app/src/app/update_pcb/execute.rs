@@ -23,7 +23,7 @@ fn board_missing_text(i18n: &signex_i18n::I18n, board: &str) -> String {
 impl Signex {
     /// What the dialog's board lets Execute do; `None` with no board loaded.
     pub(crate) fn update_pcb_board_status(&self) -> Option<BoardStatus> {
-        let board = self.ui_state.update_pcb.as_ref()?.board.as_deref()?;
+        let board = self.update_pcb_core()?.board.as_deref()?;
         self.board_status(board)
     }
 
@@ -44,7 +44,7 @@ impl Signex {
     /// past its revision, or a sheet it read was edited, closed or opened
     /// since (revisions are unique, so a reopened sheet reads as changed).
     pub fn update_pcb_stale(&self) -> bool {
-        let Some(state) = self.ui_state.update_pcb.as_ref() else {
+        let Some(state) = self.update_pcb_core() else {
             return false;
         };
         let (Some(list), Some(snapshot), Some(board)) = (
@@ -82,7 +82,7 @@ impl Signex {
     /// [`Self::update_pcb_execute_block`] in a given language (Messages
     /// takes en-US).
     pub(super) fn update_pcb_execute_block_in(&self, i18n: &signex_i18n::I18n) -> Option<String> {
-        let state = self.ui_state.update_pcb.as_ref()?;
+        let state = self.update_pcb_core()?;
         if let Some(why) = self.board_block_in(state.board.as_deref()?, i18n) {
             return Some(why);
         }
@@ -140,7 +140,7 @@ impl Signex {
     /// Execute: the ticked rows as one labelled undo step at the list's
     /// revision. On success the dialog closes and the board comes forward.
     pub(super) fn execute_update_pcb(&mut self) -> Task<Message> {
-        let Some(state) = self.ui_state.update_pcb.as_ref() else {
+        let Some(state) = self.update_pcb_core() else {
             return Task::none();
         };
         let (Some(list), Some(board)) = (state.ready_list().cloned(), state.board.clone()) else {
@@ -172,7 +172,7 @@ impl Signex {
                 self.refuse_execute(why);
                 return Task::none();
             }
-            self.ui_state.update_pcb = None;
+            self.end_update_pcb();
             return Task::none();
         }
         if let Some(why) = self.update_pcb_execute_block() {
@@ -207,7 +207,7 @@ impl Signex {
                 {
                     crate::diagnostics::log_warning(why);
                 }
-                self.ui_state.update_pcb = None;
+                self.end_update_pcb();
                 crate::diagnostics::log_info(
                     t!(
                         self.ui_state.i18n,
@@ -277,14 +277,15 @@ impl Signex {
     /// language) word the reason differently.
     fn refuse_execute_as(&mut self, logged: &str, why: String) {
         self.log_update_pcb_refused(logged);
-        let from_operands = self.is_update_pcb_run();
+        // A run from operands answers why, in en-US (`headless.rs`).
+        if let Some(run) = self.agent.update_pcb_run.as_mut() {
+            run.core.phase = Phase::Failed(logged.to_string());
+            return;
+        }
         let Some(state) = self.ui_state.update_pcb.as_mut() else {
             return;
         };
-        // A run from operands answers why, in en-US (`headless.rs`).
-        if from_operands {
-            state.phase = Phase::Failed(logged.to_string());
-        } else if state.apply {
+        if state.apply {
             self.ui_state.update_pcb = None;
         } else {
             state.validation = Some(Err(why));
